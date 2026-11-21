@@ -587,25 +587,19 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_kind_wakes_external_waiter_with_internal() {
-        let _g = crate::driver::WAITERS_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        crate::driver::bridge::reset();
+    fn interrupted_kind_reaches_public_as_internal() {
+        let _g = crate::driver::fresh_bridge();
+        use crate::driver::bridge;
         let p = pending(PasskeyOp::SignIn);
-        let (id, rx) = crate::driver::bridge::begin_external().expect("空き");
-        // 応答前に Activity が破棄され、Java が中断(5)を届ける。
-        assert!(crate::driver::bridge::deliver(
-            id,
-            decode_reply(&p, 5, None)
-        ));
-        assert_eq!(rx.recv(), Ok(Err(PasskeySigninError::Internal)));
-        // 二重に届いても待ちは既に外れていて何も起きない。
-        assert!(!crate::driver::bridge::deliver(
-            id,
-            decode_reply(&p, 5, None)
-        ));
-        crate::driver::bridge::reset();
+        let id = bridge::begin_public(PasskeyOp::SignIn, |_, _| Ok(())).expect("空き");
+        // 応答前に Activity が破棄され、Java が中断(5)を届ける。成功ではなく `Internal` を受け取る。
+        assert!(bridge::deliver(id, decode_reply(&p, 5, None)));
+        assert_eq!(
+            bridge::PUBLIC.poll(&bridge::SLOT, id, bridge::lost),
+            Some(Err(PasskeySigninError::Internal))
+        );
+        // 二重に届いても何も起きない。
+        assert!(!bridge::deliver(id, decode_reply(&p, 5, None)));
     }
 
     #[test]
