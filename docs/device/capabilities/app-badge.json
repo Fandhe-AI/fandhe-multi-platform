@@ -10,7 +10,7 @@
       "status": "done",
       "api": "`UNUserNotificationCenter.setBadgeCount(_:)`（iOS 16+）",
       "url": "https://developer.apple.com/documentation/usernotifications/unusernotificationcenter/setbadgecount(_:withcompletionhandler:)",
-      "note": "実装済み（旧#1361）。0 は許可要求なしで消去、1 以上は `.badge` のみ要求し `badgeSetting` を確認してから設定する。成功は「OS へ渡した」までで表示は確かめられない（Submitted）。許可が未決定のまま閉じたら Cancelled、拒否や `badgeSetting` 無効は PermissionDenied、iOS 16 未満は Unsupported。値は 0〜9999、範囲検証は OS 型へ変換する前。期限は設けない。守る範囲: 1 プロセス内の要求と完了の順序・嘘の成功の禁止・資源の解放。守らない範囲: 設定後に OS や利用者がバッジを消したときの画面表示値との食い違い、アプリ終了時にバッジが残るか消えるか。既知の天井: 通知機能（旧#1005）で `.alert` だけ先に許可した端末ではバッジ要求のダイアログが再表示されず「許可されていません」になることがある（設定アプリで変更可）",
+      "note": "実装済み（旧#1361）。0 は許可要求なしで消去、1 以上は `.badge` のみ要求し `badgeSetting` を確認してから設定する。成功は「OS へ渡した」までで表示は確かめられない（Submitted）。許可が未決定のまま閉じたら Cancelled、拒否や `badgeSetting` 無効は PermissionDenied、iOS 16 未満は Unsupported。値は 0〜9999、範囲検証は OS 型へ変換する前。期限は設けない。守る範囲: 1 プロセス内の要求と完了の順序・嘘の成功の禁止・資源の解放。守らない範囲: 設定後に OS や利用者がバッジを消したときの画面表示値との食い違い、アプリ終了時にバッジが残るか消えるか。既知の天井: 通知機能（旧#1005）で `.alert` だけ先に許可した端末ではバッジ要求のダイアログが再表示されず「許可されていません」になることがある（設定アプリで変更可）。 画面の外からの入口: 同期の `platform_app_badge().set` は OS の完了まで待つ。待ちを打ち切るときは `begin_app_badge` / `poll_app_badge` / `discard_app_badge` を使う（discard した要求は未確定で、OS 側で後から設定されうる。結果は id で照合して捨て、OS が進行中の間は次の要求を busy で断る）。守らない範囲: OS の結果が届かないまま失われると、プロセス終了（Android は再生成の reset）まで busy が続く。先行を置き換えて後から効く設定と食い違わないための上限",
       "detail": "できている（iOS 実機確認待ち）",
       "implStatus": "iOS 実機確認待ち（#28）",
       "impl": "crates/fandhe-cap-app-badge/src/ios.rs + crates/fandhe-cap-app-badge/ios/fandhe_ios_app_badge.m + crates/fandhe-cap-app-badge/src/driver.rs + crates/fandhe-core/src/screens/app_badge_set.rs + crates/fandhe-cap-app-badge/src/contract.rs、Issue 旧#1361"
@@ -19,7 +19,7 @@
       "status": "done",
       "api": "`NotificationCompat.Builder.setNumber`（API 26+）。タグ付きの固定 ID 通知 1 件、0 で cancel、専用チャンネル `IMPORTANCE_LOW`",
       "url": "https://developer.android.com/develop/ui/views/notifications/badges",
-      "note": "実装済み（旧#1362）。バッジ専用 API はないため無音の通知を 1 件出す（通知が 1 件増える）。表示はドットと長押しメニューの件数で、アイコン上の数字はランチャー依存で保証しない。API 24〜25 は Unsupported。0 は消去で許可を求めない。結果は Submitted までで Cancelled は出さない。Activity 再生成時は保留中の要求を破棄する。守る範囲: 1 プロセス内の要求順序・拒否/通知オフ/チャンネルブロックを成功に畳まないこと。守らない範囲: 通知のスワイプ等で OS 側が消えたときの画面表示値との食い違い。実機確認で、件数の入力欄が描画されず確認できなかった（#74）。",
+      "note": "実装済み（旧#1362）。バッジ専用 API はないため無音の通知を 1 件出す（通知が 1 件増える）。表示はドットと長押しメニューの件数で、アイコン上の数字はランチャー依存で保証しない。API 24〜25 は Unsupported。0 は消去で許可を求めない。結果は Submitted までで Cancelled は出さない。Activity 再生成時は保留中の要求を破棄する。守る範囲: 1 プロセス内の要求順序・拒否/通知オフ/チャンネルブロックを成功に畳まないこと。守らない範囲: 通知のスワイプ等で OS 側が消えたときの画面表示値との食い違い。実機確認で、件数の入力欄が描画されず確認できなかった（#74）。 画面の外からの入口: 同期の `platform_app_badge().set` は OS の完了まで待つ。待ちを打ち切るときは `begin_app_badge` / `poll_app_badge` / `discard_app_badge` を使う（discard した要求は未確定で、OS 側で後から設定されうる。結果は id で照合して捨て、OS が進行中の間は次の要求を busy で断る）。守らない範囲: OS の結果が届かないまま失われると、プロセス終了（Android は再生成の reset）まで busy が続く。先行を置き換えて後から効く設定と食い違わないための上限",
       "detail": "できている（実機確認で不具合あり）",
       "implStatus": "実装済み（実機確認で不具合あり）",
       "impl": "crates/fandhe-cap-app-badge/src/android.rs + crates/fandhe-cap-app-badge/android/java/com/fandhe/platform/AppBadgeHelper.java + crates/fandhe-cap-app-badge/src/driver.rs + crates/fandhe-core/src/screens/app_badge_set.rs + crates/fandhe-cap-app-badge/src/contract.rs、Issue 旧#1362"

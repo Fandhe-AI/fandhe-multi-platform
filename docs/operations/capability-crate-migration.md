@@ -874,6 +874,14 @@ calendar の `platform_calendar().add_event` と live-activity の `run_live_act
 | 旧版からの変更 | 画面の slot は画面用の結果（`AddOutcome`・`LiveResult`）ではなく生の値を持つ。画面が Android の再生成の `reset` で要求を失ったときは、失敗で終える |
 | ホストのテスト | `bridge` を `test` でもコンパイルし、打ち切り・遅れて届いた結果の破棄・次の要求・画面との排他・同期の待ちの復帰を確かめる |
 
+### app-badge（#1450）
+
+| 項目 | 扱い |
+| --- | --- |
+| 入口 | `begin_app_badge(BadgeValue)`・`poll_app_badge`・`discard_app_badge`（iOS・Android）。macOS・Windows は同期の `set` が OS への 1 回の呼び出しで戻るため、ほかの OS と同じく `Unsupported`・`None`・`false` |
+| slot | 依頼した値と OS の生の結果（`(u32, Result<BadgeOutcome, AppBadgeError>)`）を置く。画面は `begin_excluding(&[PUBLIC])`（旧版は公開側の未取得の結果を守らなかった）、公開入口は `PublicEntry::begin`。依頼の失敗は `abort` |
+| busy・失われた要求 | どちらも `Internal`（エラー型に文言を持たない） |
+
 ## 34. 終了処理と再生成時の破棄を登録表へ移す（#1453）
 
 入口の `lifecycle.rs` が feature つきで呼んでいた終了処理・画面の破棄・Android の再生成時の破棄を、`fandhe-runtime` の登録表

@@ -8,7 +8,8 @@
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `platform_app_badge()` は状態型に依存しないため、
-//! フレームワークの外のアプリも使える。
+//! フレームワークの外のアプリも使える。iOS・Android の同期の `set` は OS の完了まで待つ。待ちを打ち切れる入口は
+//! [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`]（打ち切った要求は OS 側で後から設定されうる）。
 
 // unsafe は OS 実装の FFI・JNI エクスポートに限る（`// SAFETY:` を付ける）。該当 OS だけ deny へ緩める。
 #![cfg_attr(
@@ -49,9 +50,9 @@ mod macos;
 mod windows;
 
 pub use contract::*;
-pub use driver::platform_app_badge;
 #[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
+pub use driver::{begin_app_badge, discard_app_badge, platform_app_badge, poll_app_badge};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
