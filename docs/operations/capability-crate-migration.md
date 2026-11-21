@@ -129,6 +129,14 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   内側の `mod web` は親と同名で clippy に怒られるため `mod browser` などにする。ブラウザ側の解放が要る機能は
   effect の入口で `fandhe_platform_web::on_mount_release` を呼び、`fandhe-web-dom` の `release_features` から行を消す。
   `fandhe-web-dom` は機能 crate に依存して `demo.rs` から effect を呼ぶ
+- Web の移行の完了条件: `platform_<stem>()` の wasm32 分岐（`#[cfg(target_arch = "wasm32")]` で `web.rs` の実装を返し、
+  fallback 行の `not(any(...))` にも `target_arch = "wasm32"` を足す）、または wasm32 の begin / poll があり、
+  `#[fandhe::main]`（egui の canvas）の Web から呼べること。`Applier` 版の effect だけを移すと DOM 出力の画面にしか届かず、
+  利用者のアプリでは `Unsupported` のまま残る（#1456）。前例は `fandhe-cap-network-status`（同期の入口と `setInterval` の画面 effect が
+  同じ読み取り関数を使う）と `fandhe-cap-eye-dropper`（begin / poll と画面 effect が同じ slot を使う）。
+  wasm32 では `std::time::Instant::now()` が panic するので、wasm32 の道で時刻が要るときは `web_time` を使う
+- 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
+  「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す
 - 純関数のテストが private 関数に触れる場合は、元のモジュールに残る関数のテストを元の場所へ戻す
 
