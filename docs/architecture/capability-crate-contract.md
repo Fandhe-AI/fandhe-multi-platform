@@ -88,8 +88,8 @@ begin / poll / discard 型の入口も出します。同期の入口が OS の�
 ### 3.4 終了処理と再生成時の破棄の登録
 
 終了処理・画面の破棄・Android の再生成時の破棄は、機能 crate が `fandhe_runtime::teardown` の登録表へ自分で登録します。
-登録表と本節の API（`register`・`Teardown`・`Stage`）は #1453 で入ります。入るまでは、標準機能の分を入口 crate `fandhe` が
-feature に応じて呼び（`crates/fandhe/src/entry/lifecycle.rs`）、直接依存で選んだ標準機能と第三者の機能では走りません。
+登録表と本節の API（`register`・`Teardown`・`Stage`）は #1453 で入りました。それより前は標準機能の分を入口 crate `fandhe` が
+feature に応じて呼んでいました（`crates/fandhe/src/entry/lifecycle.rs`。今は起動前の登録だけが残ります）。
 使っていない機能は OS 資源を持たないため片付けも要らず、初めて使われたときの登録で足ります。feature で選んだ標準機能、
 直接依存で選んだ標準機能、第三者の機能が同じ口を通ります。表を回すのは描画層（アプリの終了と画面の破棄）と Android の入口
 （再生成の前）で、機能 crate は回しません。
@@ -121,7 +121,7 @@ pub fn platform_hello() -> &'static dyn Greeter {
 }
 ```
 
-標準機能では、#1453 で入る `crates/fandhe/tests/features.rs` の検査が、登録（`register_teardown` の本体の
+標準機能では、`crates/fandhe/tests/features.rs` の検査が、登録（`register_teardown` の本体の
 `fandhe_runtime::teardown::register(…)`・`Teardown::new("<id>")`・各関数の `.on_exit(crate::…)`・`.on_android_recreate(crate::…)`）と、
 入口の先頭の `register_teardown()` を見ます。入口は、crate ルートから出す関数、`driver.rs`・`lib.rs` の `pub fn`、
 公開型（`driver.rs`・`lib.rs` の `pub struct` / `pub enum` と crate ルートが名前で出す型）の `impl` の `fn` です。
@@ -254,7 +254,7 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 - Android の `android_main` と Web の `start` は生成されるため、前に処理を挟めません。Android で起動時に要る処理は、
   宣言した provider（4 節）がプロセス開始時に行います。前のプロセスが残した OS の状態（固定 id の通知など）の片付けも、
   初めて使われるまで登録表に載らないため、provider で行います（#1453 で live-activity の `LiveActivityHelper.attach`・
-  now-playing-controls の `NowPlayingHelper.attach` へ移す）
+  now-playing-controls の `NowPlayingHelper.attach` へ移した）
 
 ### 5.4 Swift 薄層・弱リンクを持つ機能（`links` の出し直し）
 
