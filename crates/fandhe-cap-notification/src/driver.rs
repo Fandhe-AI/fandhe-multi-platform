@@ -98,6 +98,7 @@ fn to_outcome(outcome: NotifyOutcome) -> CoreOutcome {
 /// （cfg を揃える、`device-bridge-contracts.md`「7. 対応表・権限」の cfg 一致チェック）。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える入口。iOS / Android は権限ダイアログの結果を
 /// コールバックで受けるため、[`NativeNotifier`]（結果が届くまで呼び出しスレッドを塞ぐ。UI スレッドから呼ばない）を返す。
+/// 待ちを打ち切りたいときは [`begin_notification`] / [`poll_notification`] / [`discard_notification`] を使う。
 pub fn platform_notification() -> Arc<dyn Notifier> {
     register_teardown();
     implementation()
@@ -175,7 +176,7 @@ fn implementation_desktop() -> Arc<dyn Notifier> {
 ///     `SecurityException` 以外の `RuntimeException` を送出 | `Err(Internal("notification
 ///     add"))` |
 /// | 5 | **出ない** | 権限ダイアログ待ちの Activity 破棄（利用者のキャンセルではない。
-///     公開入口の待ち手を残さないため破棄時に 1 回だけ確定する） |
+///     公開側の poll や同期の待ちを止めたままにしないため破棄時に 1 回だけ確定する） |
 ///     `Err(Internal("notification interrupted"))` |
 /// | それ以外 | 未知のコード | 未知のコード | `Err(Internal("notification"))`（偽の成功・
 ///     偽のキャンセルを作らない、`outcome_from_reply` と同じ方針） |
@@ -194,94 +195,81 @@ pub(crate) fn outcome_from_code(code: i32) -> Result<NotifyOutcome, Notification
 
 /// iOS/Android 共通: OS 側コールバックとの橋渡し（pull 型、`fandhe-runtime/src/request_slot.rs::
 /// RequestSlot` の facade。モジュール doc 参照、`biometric_auth::bridge` と同型）。
-#[cfg(any(target_os = "ios", target_os = "android"))]
+///
+/// 本機能専用の [`SLOT`](bridge::SLOT) を、画面 effect（`SCREEN_OWNER`）と公開入口（[`begin_notification`]・同期の
+/// [`NativeNotifier`]、`PUBLIC`）が持ち主の印で分けて共有する（`consumer-app-structure.md` §8.2）。
+/// 結果は OS の生の値（[`outcome_from_code`] の戻り値）で置き、画面用への写像（`to_outcome`・`to_message`）は
+/// 画面が取り出すときに行う。ホストのテストでも slot の扱いを確かめるため、`test` でもコンパイルする（OS 呼び出しは含まない）。
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 pub(crate) mod bridge {
-    use fandhe_core::screens::notification_send::NotifyOutcome as CoreOutcome;
+    use crate::contract::{NotificationRequest, NotifyOutcome};
+    use crate::error::NotificationError;
 
-    use fandhe_runtime::request_slot::RequestSlot;
+    use fandhe_runtime::request_slot::{PublicEntry, RequestSlot, SlotOwner};
 
-    /// 画面へ反映する完了結果（`super::to_outcome`/`super::to_message` 後の形）。
-    pub(crate) type Outcome = Result<CoreOutcome, String>;
+    pub(crate) type Outcome = Result<NotifyOutcome, NotificationError>;
+
+    /// busy で断るときの失敗の識別子（先行の要求が進行中、または公開側の結果が未取得）。
+    pub(crate) const BUSY: &str = "notification busy";
+    /// 要求が失われた（Activity 再生成の `reset`）ときの失敗の識別子。
+    pub(crate) const RESET: &str = "notification reset";
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
+    /// 画面 effect が追う自分の分の要求。
+    pub(crate) static SCREEN_OWNER: SlotOwner = SlotOwner::new();
+    /// 公開入口が追う自分の分の要求（poll・discard の直列化を含む）。
+    pub(crate) static PUBLIC: PublicEntry = PublicEntry::new();
 
-    /// 画面側の要求の持ち主印。公開入口の要求が [`SLOT`] を置き換えたとき、画面を処理中のまま止めず
-    /// キャンセルで完了させるため、自分の分の id だけを追う。
-    pub(crate) static SCREEN_OWNER: fandhe_runtime::request_slot::SlotOwner =
-        fandhe_runtime::request_slot::SlotOwner::new();
-
-    type Raw = Result<super::NotifyOutcome, crate::error::NotificationError>;
-
-    /// 画面を介さない同期入口（[`super::NativeNotifier`]）の待ち手。要求は 1 本だけで、新しい要求は古い待ち手を捨てて置き換える。
-    static WAITER: std::sync::Mutex<Option<(u64, std::sync::mpsc::Sender<Raw>)>> =
-        std::sync::Mutex::new(None);
-
-    /// 採番から OS への提示依頼までの直列化ロック。並行呼び出しで開始順が逆転し、
-    /// 古い依頼が新しい要求の追跡を置き換えるのを防ぐ（OS コールバックはこのロックを取らない）。
-    pub(crate) static START: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    pub(crate) fn set_waiter(request_id: u64, tx: std::sync::mpsc::Sender<Raw>) {
-        *WAITER.lock().unwrap_or_else(|e| e.into_inner()) = Some((request_id, tx));
+    /// 画面側の開始。進行中の要求と、公開側の未取得の結果は置き換えない。自分の未取得の結果は置き換える。
+    /// OS 側（iOS の completion・Android の `RequestTracker`）は同時に 1 要求しか持てず、後続が先行を置き換えても
+    /// 先行の通知は取り消せない（キャンセルと返したのに後から表示される）ため、置き換えない。
+    pub(crate) fn begin_screen() -> Option<u64> {
+        SCREEN_OWNER.begin_excluding(&SLOT, &[PUBLIC.owner()])
     }
 
-    fn take_waiter(request_id: u64) -> Option<std::sync::mpsc::Sender<Raw>> {
-        let mut g = WAITER.lock().unwrap_or_else(|e| e.into_inner());
-        if g.as_ref().is_some_and(|(id, _)| *id == request_id) {
-            g.take().map(|(_, tx)| tx)
-        } else {
-            None
+    /// 公開入口の開始。進行中の要求と自分の未取得の結果があれば `Internal(BUSY)`。画面側の届いた未取得の結果は
+    /// 捨てずに画面の受け取り待ちへ移す。登録できたら `present` で OS へ依頼し、依頼自体が受理されなければ
+    /// slot と印を空けて `Internal("notification present")` を返す（結果は届かない）。
+    /// ホストのテストが `present` を差し替えるため、OS 呼び出しを引数で受ける。
+    pub(crate) fn begin_public(
+        request: &NotificationRequest,
+        present: impl FnOnce(u64, &str, &str) -> bool,
+    ) -> Result<u64, NotificationError> {
+        let request_id = PUBLIC
+            .begin(&SLOT, &SCREEN_OWNER)
+            .ok_or(NotificationError::Internal(BUSY))?;
+        if !present(request_id, request.title(), request.body()) {
+            PUBLIC.abort(&SLOT, request_id);
+            return Err(NotificationError::Internal("notification present"));
         }
+        Ok(request_id)
     }
 
-    /// 提示直前に呼ぶ。戻り値の `request_id` を OS へ渡す。
-    ///
-    /// 古い要求の待ち手は捨てる（`Sender` を drop すると [`super::NativeNotifier`] の `recv` が
-    /// `Err` で戻り、`Ok(Cancelled)` として呼び出しが終わる）。置き換えられた要求の完了は
-    /// 世代不一致で届かないため、捨てないと同期呼び出しが永久に塞がる。
-    pub(crate) fn begin() -> u64 {
-        drop(WAITER.lock().unwrap_or_else(|e| e.into_inner()).take());
-        SLOT.begin()
+    /// OS からの結果（[`super::outcome_from_code`] 経由の生の `Result`）を置く（任意スレッド。実際には `.m` 側は
+    /// main queue、Android は UI スレッドから呼ぶ契約、`src/ios.rs`/`android.rs` の doc 参照）。`request_id`
+    /// 不一致・未登録・既に結果ありは捨てて `false`（先に届いたものだけを採る）。打ち切られた要求の遅れた結果は
+    /// 持ち主がいないため、次の開始が置き換えて捨てる。
+    pub(crate) fn deliver(request_id: u64, result: Outcome) -> bool {
+        SLOT.deliver(request_id, result)
     }
 
-    /// OS からの結果（[`super::outcome_from_code`] 経由の生の `Result`）を
-    /// `super::to_outcome`/`super::to_message` で画面用へ変換してから置く
-    /// （任意スレッド。実際には `.m` 側は main queue、Android は UI スレッドから
-    /// 呼ぶ契約、`src/ios.rs`/`android.rs` の doc 参照）。`request_id`
-    /// 不一致・未登録・既に結果ありは捨てて `false`。
-    pub(crate) fn deliver(
-        request_id: u64,
-        result: Result<super::NotifyOutcome, crate::error::NotificationError>,
-    ) -> bool {
-        if let Some(tx) = take_waiter(request_id) {
-            let sent = tx.send(result).is_ok();
-            SLOT.clear(request_id);
-            return sent;
-        }
-        SLOT.deliver(
-            request_id,
-            result.map(super::to_outcome).map_err(super::to_message),
-        )
+    /// 失われた要求を公開側へ知らせる値。
+    pub(crate) fn lost() -> Outcome {
+        Err(NotificationError::Internal(RESET))
     }
 
     /// Android 専用: Activity 再生成直後に登録表（`fandhe_runtime::teardown`）から呼ばれる（`biometric_auth::
-    /// bridge::reset` と同じ位置づけ）。[`SLOT`] はプロセス static のため Activity
-    /// 再生成をまたいで残るが、画面状態（`NotificationSendState`）は再生成のたびに
-    /// `Default`（`Idle`）で作り直される。放置すると、再生成前に開始した権限確認が
-    /// その後完了しても [`super::drive_callback`] は新しい `Idle` 状態を見て早期
-    /// return するため、結果が画面へ一切反映されず黙って失われる（`biometric_auth::
-    /// bridge::reset` doc の codex-review 指摘と同じ理由）。ここで [`SLOT`] を丸ごと
-    /// 捨て、以後届く旧 `request_id` の [`deliver`] を確実に無視させる。
-    ///
-    /// 呼び出し元（`android::android_main`）は Android にのみ存在するため、それ以外の
-    /// ターゲット（host 上の `cargo test`）では未使用になるが、`outcome_from_code` と
-    /// 同じ理由で `cfg` を割らず `allow(dead_code)` に留める。
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    /// bridge::reset` と同じ位置づけ）。[`SLOT`] はプロセス static のため Activity 再生成をまたいで残るが、画面状態
+    /// （`NotificationSendState`）は再生成のたびに `Default`（`Idle`）で作り直される。保留中の要求は復元せず破棄し、
+    /// 以後届く旧 `request_id` の [`deliver`] を無視させる。持ち主の印は残し、画面は次の poll で失敗に、公開側
+    /// （同期の待ちを含む）は次の poll で失われた要求を 1 度だけ通知される。公開側の届いた未取得の結果は残し、そのまま
+    /// 取り出させる（表示済みの通知を失敗にしない。`PublicEntry::reset`）。そのため権限ダイアログ待ちで旧 Activity の
+    /// `detach` が先に中断（`Internal("notification interrupted")`）を届けていれば、公開側はその値を受け取る。
+    /// 届く前に reset が走ったときだけ、失われた要求（`Internal("notification reset")`）になる。
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     pub(crate) fn reset() {
-        // 再生成で要求ごと破棄するため、同期入口の待ち手も捨てる。旧 Activity の `detach` が先に走った通常の
-        // 順序では、待ち手は中断（`Internal("notification interrupted")`）で既に戻っている。ここで捨てた
-        // 待ち手が残っていた場合だけ `Cancelled` で戻る（後から届く旧 id の結果は [`deliver`] が捨てる）。
-        drop(WAITER.lock().unwrap_or_else(|e| e.into_inner()).take());
-        SLOT.reset()
+        PUBLIC.reset(&SLOT);
     }
 }
 
@@ -299,8 +287,9 @@ fn present(request_id: u64, title: &str, body: &str) -> bool {
     crate::android::request_notification(request_id, title, body)
 }
 
-/// 画面を介さない同期入口（iOS・Android）。権限確認の結果が届くまで呼び出しスレッドを塞ぐ（OS は完了を必ず呼ぶ契約で、
-/// 権限ダイアログは利用者次第のため期限は設けない）。UI スレッドから呼ばない。別の要求に置き換えられたら `Ok(Cancelled)`。
+/// 画面を介さない同期入口（iOS・Android）。[`begin_notification`] と同じ経路で始め、結果が届くか要求が失われるまで
+/// 呼び出しスレッドを塞ぐ（権限ダイアログは利用者次第のため期限は設けない）。UI スレッドから呼ばない。
+/// 待ちの終わり方と打ち切り方は [`Notifier::notify`] の doc。
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub struct NativeNotifier;
 
@@ -311,43 +300,116 @@ impl Notifier for NativeNotifier {
         request: &crate::contract::NotificationRequest,
     ) -> Result<NotifyOutcome, NotificationError> {
         register_teardown();
-        let (tx, rx) = std::sync::mpsc::channel();
-        {
-            let _guard = bridge::START.lock().unwrap_or_else(|e| e.into_inner());
-            let request_id = bridge::begin();
-            bridge::set_waiter(request_id, tx);
-            if !present(request_id, request.title(), request.body()) {
-                bridge::deliver(
-                    request_id,
-                    Err(NotificationError::Internal("notification present")),
-                );
-            }
-        }
-        rx.recv().unwrap_or(Ok(NotifyOutcome::Cancelled))
+        let request_id = begin_notification(request)?;
+        bridge::PUBLIC.wait(&bridge::SLOT, request_id, bridge::lost)
     }
 }
 
-/// iOS/Android 共通: `notification_send` の要求 1 件を処理する effect ドライバ本体
-/// （`biometric_auth::drive_callback` と同型）。
+/// 公開入口（iOS / Android）: 検査済みの通知を OS へ渡し（初回は権限ダイアログ）、結果を受け取るための要求 id を返す。
+/// 結果は [`poll_notification`] で 1 度だけ取り出す。待ちを打ち切るときは [`discard_notification`] で捨てる
+/// （同期の [`NativeNotifier`] は OS の完了まで待つ。打ち切れるのはこちら）。塞がないので UI スレッドから呼んでもよい。
+///
+/// - 進行中の要求（画面経由を含む）・自分の結果が未取得の間・失われた要求をまだ poll / discard で回収していない間は
+///   `Internal("notification busy")` で断る（先行は置き換えない）
+/// - 画面側の届いた未取得の結果は捨てずに画面の受け取り待ちへ移して始める（画面はそのまま受け取る）
+/// - 依頼自体の失敗は `Err(Internal("notification present"))`（結果は届かない）
+/// - iOS・Android 以外は `Unsupported`。macOS・Windows は同期の `platform_notification().notify` が OS の結果まで
+///   待って戻るため、そちらを使う（Linux・Web はどちらも `Unsupported`）
 #[cfg(any(target_os = "ios", target_os = "android"))]
-fn drive_callback(state: &NotificationSendState, sender: &CompletionSender<NotificationSendState>) {
+pub fn begin_notification(
+    request: &crate::contract::NotificationRequest,
+) -> Result<u64, NotificationError> {
+    register_teardown();
+    bridge::begin_public(request, present)
+}
+
+/// iOS・Android 以外では成功へ倒さず `Unsupported`。
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub fn begin_notification(
+    request: &crate::contract::NotificationRequest,
+) -> Result<u64, NotificationError> {
+    register_teardown();
+    let _ = request;
+    Err(NotificationError::Unsupported("notification"))
+}
+
+/// [`begin_notification`] の結果を取り出す。届いていれば 1 度だけ `Some`。未着（`None` のまま）なら OS はまだ進行中で、
+/// 待てないときは [`discard_notification`] で打ち切る。旧 id・公開入口でない id・取り出し済み・捨てた id・0・
+/// 対象外の OS は `None`。要求が失われた（Android の Activity 再生成）ときは `Err(Internal("notification reset"))` を 1 度だけ返す。
+///
+/// 打ち切った（`discard` した）要求は、OS 側で後から通知が出されうる（未確定）。そのため結果は届かない。
+/// 並行して同じ id を poll しても、結果が二重に返ることはない。
+pub fn poll_notification(request_id: u64) -> Option<Result<NotifyOutcome, NotificationError>> {
+    register_teardown();
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    {
+        bridge::PUBLIC.poll(&bridge::SLOT, request_id, bridge::lost)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_notification`] の自分の要求を捨てて待ちを打ち切る。`request_id` が公開入口の現在の要求のときだけ `true`
+/// （他人の id・取り出し済み・0・対象外の OS は `false`）。以後 [`poll_notification`] は `None`。
+///
+/// 外すのは受け取りの印だけ（OS が進行中なら slot は残す）で、権限ダイアログは閉じず、通知の依頼も取り消せない。
+/// 捨てた要求は OS 側で後から通知が出されうる（未確定）。後から届いた結果は id で照合して捨て、新しい要求へ結びつけない。
+/// OS がまだ進行中の間は、次の開始（画面・公開とも）は `Internal("notification busy")` で断られる（先行を置き換えないため）。
+pub fn discard_notification(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    {
+        bridge::PUBLIC.discard(&bridge::SLOT, request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
+/// 公開入口などの先行が進行中で、画面の依頼を受けられないときの表示。
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+const BUSY_MESSAGE: &str = "他の通知の送信が処理中です。完了後にもう一度お試しください";
+
+/// 依頼が失われた（Activity 再生成）ときの表示。
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+const LOST_MESSAGE: &str = "通知の送信が中断されました。もう一度お試しください";
+
+/// iOS/Android 共通: `notification_send` の要求 1 件を処理する effect ドライバ本体
+/// （`biometric_auth::drive_callback` と同型）。先行（公開入口の要求）が進行中・未取得なら置き換えず、
+/// 画面には処理中の失敗を返す。ホストのテストが OS 呼び出しを差し替えるため、提示（`present`）を引数で受ける。
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+fn drive_callback(
+    state: &NotificationSendState,
+    sender: &CompletionSender<NotificationSendState>,
+    present: fn(u64, &str, &str) -> bool,
+) {
     use crate::contract::NotificationRequest as DeviceRequest;
+    use fandhe_core::screens::notification_send::NotificationPhase;
 
     if let Some(request) = take_request(state) {
         let _ = sender.send(Box::new(mark_sending));
-
-        let _guard = bridge::START.lock().unwrap_or_else(|e| e.into_inner());
-        let request_id = bridge::begin();
-        bridge::SCREEN_OWNER.adopt(request_id);
+        let generation = request.generation;
+        let Some(request_id) = bridge::begin_screen() else {
+            let _ = sender.send(Box::new(move |s: &mut NotificationSendState| {
+                finish_notify(s, generation, Err(BUSY_MESSAGE.to_string()));
+            }));
+            return;
+        };
         match DeviceRequest::new(&request.title, &request.body) {
             Ok(validated) => {
                 if !present(request_id, validated.title(), validated.body()) {
                     // 提示依頼自体が同期的に失敗した（completion は二度と来ない）。
                     bridge::deliver(
                         request_id,
-                        Err(crate::error::NotificationError::Internal(
-                            "notification present",
-                        )),
+                        Err(NotificationError::Internal("notification present")),
                     );
                 }
             }
@@ -359,7 +421,7 @@ fn drive_callback(state: &NotificationSendState, sender: &CompletionSender<Notif
         return;
     }
 
-    if state.phase != fandhe_core::screens::notification_send::NotificationPhase::Sending {
+    if state.phase != NotificationPhase::Sending {
         return;
     }
     let generation = state.generation;
@@ -368,21 +430,21 @@ fn drive_callback(state: &NotificationSendState, sender: &CompletionSender<Notif
         &bridge::SCREEN_OWNER,
         sender,
         |_request_id| {},
-        move |s: &mut NotificationSendState, outcome| {
+        move |s: &mut NotificationSendState, raw| {
             // 反映できる状態か（`Idle` へ既に戻っていないか）を確かめてから
             // `finish_notify` し、反映できたときだけ `true` を返す（`RequestSlot`
             // 側がそれを見て `clear` する）。
-            if s.phase != fandhe_core::screens::notification_send::NotificationPhase::Idle {
-                finish_notify(s, generation, outcome);
+            if s.phase != NotificationPhase::Idle {
+                finish_notify(s, generation, raw.map(to_outcome).map_err(to_message));
                 true
             } else {
                 false
             }
         },
-        // 公開入口・Activity 再生成で自分の要求が置き換わった／失われた。処理中のまま止めない。
+        // Activity 再生成で自分の要求が失われた。処理中のまま止めず失敗で終える（利用者のキャンセルではない）。
         move |s: &mut NotificationSendState| {
-            if s.phase != fandhe_core::screens::notification_send::NotificationPhase::Idle {
-                finish_notify(s, generation, Ok(CoreOutcome::Cancelled));
+            if s.phase != NotificationPhase::Idle {
+                finish_notify(s, generation, Err(LOST_MESSAGE.to_string()));
             }
         },
     );
@@ -425,7 +487,7 @@ pub fn notification_send_effect(
     sender: &CompletionSender<NotificationSendState>,
 ) {
     register_teardown();
-    drive_callback(state, sender);
+    drive_callback(state, sender, present);
 }
 
 /// `registry.rs` の `effect` 区画から `notification_send` 画面用に配線される
@@ -669,5 +731,275 @@ mod outcome_from_code_tests {
         let message = to_message(e);
         assert!(!message.contains("送信しました"));
         assert!(!message.contains("表示しました"));
+    }
+}
+
+/// 公開入口（begin / poll / discard と同期の待ち）の slot の扱い。OS 呼び出しを含まないためホストで走る。
+#[cfg(test)]
+mod bridge_tests {
+    use super::bridge;
+    use super::*;
+    use crate::contract::NotificationRequest;
+    use fandhe_core::screens::notification_send::NotificationPhase;
+
+    /// `bridge` のプロセス共有 static を触るテストを直列化し、始める前に空へ戻す。
+    static BRIDGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn fresh() -> std::sync::MutexGuard<'static, ()> {
+        let g = BRIDGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::SLOT.reset();
+        bridge::SCREEN_OWNER.release(bridge::SCREEN_OWNER.current());
+        bridge::PUBLIC
+            .owner()
+            .release(bridge::PUBLIC.owner().current());
+        g
+    }
+
+    fn req() -> NotificationRequest {
+        NotificationRequest::new("t", "b").unwrap()
+    }
+
+    fn begin() -> Result<u64, NotificationError> {
+        bridge::begin_public(&req(), |_, _, _| true)
+    }
+
+    fn poll(id: u64) -> Option<bridge::Outcome> {
+        bridge::PUBLIC.poll(&bridge::SLOT, id, bridge::lost)
+    }
+
+    const BUSY: NotificationError = NotificationError::Internal(bridge::BUSY);
+
+    #[test]
+    fn stale_request_id_is_dropped_and_second_deliver_ignored() {
+        let _g = fresh();
+        let id = begin().unwrap();
+        assert!(!bridge::deliver(id + 1000, Ok(NotifyOutcome::Submitted)));
+        assert_eq!(poll(id), None);
+        assert!(bridge::deliver(id, outcome_from_code(2)));
+        assert!(!bridge::deliver(id, Ok(NotifyOutcome::Submitted)));
+        assert_eq!(
+            poll(id),
+            Some(Err(NotificationError::PermissionDenied("notification")))
+        );
+        assert_eq!(poll(id), None);
+    }
+
+    /// 先行が進行中・未取得の間は busy（旧版のように置き換えて先行を `Cancelled` にしない）。
+    /// 提示依頼の失敗は slot を空けて返し、次を受け付ける。
+    #[test]
+    fn busy_while_in_flight_and_failed_present_frees_the_slot() {
+        let _g = fresh();
+        let first = begin().unwrap();
+        assert_eq!(begin(), Err(BUSY));
+        assert!(bridge::deliver(first, Ok(NotifyOutcome::Submitted)));
+        assert_eq!(begin(), Err(BUSY));
+        assert_eq!(poll(first), Some(Ok(NotifyOutcome::Submitted)));
+
+        assert_eq!(
+            bridge::begin_public(&req(), |_, _, _| false),
+            Err(NotificationError::Internal("notification present"))
+        );
+        assert!(bridge::SLOT.snapshot().is_none());
+        assert!(begin().is_ok(), "依頼の失敗の後は次を受け付ける");
+    }
+
+    /// 提示へ渡すのは検査済みの要求のタイトルと本文で、id は登録した要求のもの。
+    #[test]
+    fn present_receives_the_registered_id_and_request() {
+        let _g = fresh();
+        let mut seen = None;
+        let id = bridge::begin_public(&req(), |id, t, b| {
+            seen = Some((id, t.to_string(), b.to_string()));
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, Some((id, "t".to_string(), "b".to_string())));
+    }
+
+    /// 打ち切り: poll は `None` のまま戻れ、OS が進行中の間は次の開始が busy。後から届いた結果は捨て、
+    /// 次の要求へ結びつかない。
+    #[test]
+    fn discard_gives_up_waiting_and_drops_the_late_result() {
+        let _g = fresh();
+        let first = begin().unwrap();
+        assert_eq!(poll(first), None);
+        assert!(bridge::PUBLIC.discard(&bridge::SLOT, first));
+        assert!(!bridge::PUBLIC.discard(&bridge::SLOT, first));
+        assert_eq!(poll(first), None);
+        assert_eq!(begin(), Err(BUSY));
+        assert!(bridge::begin_screen().is_none());
+        assert!(bridge::deliver(first, Ok(NotifyOutcome::Submitted)));
+        let second = begin().expect("OS の完了後は次を受け付ける");
+        assert_ne!(first, second);
+        assert_eq!(poll(first), None);
+        assert_eq!(poll(second), None, "古い結果が新しい要求へ結びつかない");
+        assert!(bridge::deliver(second, Ok(NotifyOutcome::Cancelled)));
+        assert_eq!(poll(second), Some(Ok(NotifyOutcome::Cancelled)));
+    }
+
+    /// 同期の待ち（`NativeNotifier` が使う `wait`）は、結果が届けば戻り、再生成の `reset` でも
+    /// `Internal("notification reset")` で戻る。戻らなければ期限で落とす（テストを止めない）。
+    #[test]
+    fn sync_wait_returns_on_result_and_on_reset() {
+        let _g = fresh();
+        let wait = |id: u64| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(bridge::PUBLIC.wait(&bridge::SLOT, id, bridge::lost));
+            });
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            rx
+        };
+        let limit = std::time::Duration::from_secs(5);
+
+        let id = begin().unwrap();
+        let rx = wait(id);
+        assert!(bridge::deliver(id, Ok(NotifyOutcome::Submitted)));
+        assert_eq!(rx.recv_timeout(limit), Ok(Ok(NotifyOutcome::Submitted)));
+
+        let id = begin().unwrap();
+        let rx = wait(id);
+        bridge::reset();
+        assert_eq!(
+            rx.recv_timeout(limit),
+            Ok(Err(NotificationError::Internal(bridge::RESET)))
+        );
+        assert!(begin().is_ok());
+    }
+
+    /// 再生成の reset は、公開側の届いた未取得の結果を消さない（表示済みの通知や、先に届いた中断を失われた要求にしない）。
+    #[test]
+    fn reset_keeps_public_ready_result() {
+        let _g = fresh();
+        let id = begin().unwrap();
+        assert!(bridge::deliver(id, outcome_from_code(5)));
+        bridge::reset();
+        assert_eq!(
+            poll(id),
+            Some(Err(NotificationError::Internal("notification interrupted")))
+        );
+    }
+
+    /// 画面と公開入口は互いの進行中の要求を置き換えない。画面側の届いた未取得の結果は、公開入口の開始が
+    /// 捨てずに画面の受け取り待ちへ移す。
+    #[test]
+    fn screen_and_public_exclude_each_other() {
+        let _g = fresh();
+        let screen = bridge::begin_screen().unwrap();
+        assert_eq!(begin(), Err(BUSY));
+        assert!(bridge::deliver(screen, Ok(NotifyOutcome::Submitted)));
+        let public = begin().expect("画面の結果は退避して始める");
+        assert_eq!(
+            bridge::SLOT.snapshot_of(screen),
+            Some(Some(Ok(NotifyOutcome::Submitted)))
+        );
+        assert!(bridge::begin_screen().is_none());
+        assert!(bridge::deliver(public, Ok(NotifyOutcome::Cancelled)));
+        // 公開側の未取得の結果は画面から守る。
+        assert!(bridge::begin_screen().is_none());
+        assert_eq!(poll(public), Some(Ok(NotifyOutcome::Cancelled)));
+        assert!(bridge::begin_screen().is_some());
+    }
+
+    /// 画面側の 1 フレーム（`drive_callback`）。送られた更新を状態へ適用する。
+    fn frame(s: &mut NotificationSendState, present: fn(u64, &str, &str) -> bool) {
+        struct NoopWaker;
+        impl fandhe_runtime::RepaintWaker for NoopWaker {
+            fn wake(&self) {}
+            fn wake_after(&self, _delay: std::time::Duration) {}
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let sender = CompletionSender::new(tx, std::sync::Arc::new(NoopWaker));
+        drive_callback(&s.clone(), &sender, present);
+        while let Ok(apply) = rx.try_recv() {
+            apply(s);
+        }
+    }
+
+    static PRESENTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn counting_present(_id: u64, _t: &str, _b: &str) -> bool {
+        PRESENTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        true
+    }
+
+    /// 送信ボタンを押した状態。
+    fn requested() -> NotificationSendState {
+        let mut s = NotificationSendState::default();
+        fandhe_core::screens::notification_send::set_title(&mut s, "t".into());
+        fandhe_core::screens::notification_send::notify(&mut s);
+        s
+    }
+
+    /// 公開入口の要求が進行中なら、画面は OS を呼ばず処理中の失敗で終える（先行を置き換えない）。
+    #[test]
+    fn screen_request_is_busy_while_public_is_in_flight() {
+        let _g = fresh();
+        let public = begin().unwrap();
+        let before = PRESENTED.load(std::sync::atomic::Ordering::SeqCst);
+        let mut s = requested();
+        frame(&mut s, counting_present);
+        assert_eq!(PRESENTED.load(std::sync::atomic::Ordering::SeqCst), before);
+        assert_eq!(s.phase, NotificationPhase::Idle);
+        assert!(s.error.contains(BUSY_MESSAGE));
+        assert!(bridge::SLOT.is_pending(public), "公開側の要求は残る");
+    }
+
+    /// 画面の要求が `reset` で失われたら、処理中のまま止まらず失敗で終え、持ち主の印も外す（キャンセルにはしない）。
+    #[test]
+    fn screen_request_fails_instead_of_hanging_when_slot_is_reset() {
+        let _g = fresh();
+        let mut s = requested();
+        frame(&mut s, |_, _, _| true);
+        assert_eq!(s.phase, NotificationPhase::Sending);
+        bridge::reset();
+        frame(&mut s, |_, _, _| true);
+        assert_eq!(s.phase, NotificationPhase::Idle);
+        assert!(s.error.contains(LOST_MESSAGE));
+        assert!(s.status.is_empty());
+        assert_eq!(bridge::SCREEN_OWNER.current(), 0);
+    }
+
+    /// 画面は取り出すときに生の結果を写す（成功は送信の文言、拒否は失敗の文言）。
+    #[test]
+    fn screen_maps_raw_result_when_taking_it() {
+        let _g = fresh();
+        let mut s = requested();
+        frame(&mut s, |_, _, _| true);
+        assert!(bridge::deliver(
+            bridge::SCREEN_OWNER.current(),
+            Ok(NotifyOutcome::Submitted)
+        ));
+        frame(&mut s, |_, _, _| true);
+        assert_eq!(
+            s.status,
+            fandhe_core::screens::notification_send::SUBMITTED_STATUS
+        );
+
+        let mut s = requested();
+        frame(&mut s, |_, _, _| true);
+        assert!(bridge::deliver(
+            bridge::SCREEN_OWNER.current(),
+            outcome_from_code(2)
+        ));
+        frame(&mut s, |_, _, _| true);
+        assert!(s.status.is_empty());
+        assert!(
+            s.error
+                .contains(&to_message(NotificationError::PermissionDenied(
+                    "notification"
+                )))
+        );
+    }
+
+    /// iOS・Android 以外の公開入口は成功へ倒さない。
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[test]
+    fn public_entry_is_unsupported_off_mobile() {
+        assert_eq!(
+            begin_notification(&req()),
+            Err(NotificationError::Unsupported("notification"))
+        );
+        assert_eq!(poll_notification(1), None);
+        assert!(!discard_notification(1));
     }
 }

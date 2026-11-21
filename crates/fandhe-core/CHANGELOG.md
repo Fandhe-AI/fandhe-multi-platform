@@ -93,6 +93,14 @@
   画面の開始は、公開側の届いた未取得の結果を置き換えない
 - 機能 crate `fandhe-cap-passkey-signin` に `begin_passkey_signin` / `poll_passkey_signin` / `discard_passkey_signin`
   （Android。ほかは `Unsupported`、Issue #1450）。同期の `platform_passkey_signin().run` は同じ経路の上で OS の完了まで待つ
+- 機能 crate `fandhe-cap-notification` に `begin_notification` / `poll_notification` / `discard_notification`
+  （iOS・Android。ほかは `Unsupported`、Issue #1450）。同期の `NativeNotifier::notify` は同じ経路の上で OS の完了まで待つ
+
+### 挙動の変更（Issue #1450）
+
+- notification（iOS・Android）: 後から来た要求（画面・同期の `NativeNotifier::notify` とも）は先行を置き換えず、
+  `Internal("notification busy")` で断る。旧版は先行の待ちを `Cancelled` で戻していた（先行の通知は後から出うる）。
+  画面が Android の再生成の `reset` で要求を失ったときは、`Cancelled` ではなく失敗で終える
 
 ### 移行手順
 
