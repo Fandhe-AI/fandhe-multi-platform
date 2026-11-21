@@ -10,6 +10,7 @@
 //! 本文上限・期限・件数上限を超えさせないこと（失敗を成功に畳まない）。守らない範囲: 取得先サーバーの正しさ、
 //! 平文 http 先の盗聴（開発・実機検証用の固定 URL 前提）。
 //! 画面の状態型を参照してよいのは `driver` だけ（`web` は状態型に依存しない fetch の口だけを持つ）。
+//! 同期の入口 [`platform_http_get`] は wasm32 で [`UnsupportedHttp`] を返す（`#[fandhe::main]` の Web からは取得できない。#1456）。
 
 #![forbid(unsafe_code)]
 
@@ -21,10 +22,9 @@ mod error;
 mod web;
 
 pub use contract::*;
-#[cfg(not(target_arch = "wasm32"))]
-pub use driver::fetch_items;
-#[cfg(not(target_arch = "wasm32"))]
-pub use driver::platform_http_get;
+pub use driver::{fetch_items, platform_http_get};
+// 同期の入口は全ターゲットで出す（#1456。wasm32 で cfg に外すと、`#[fandhe::main]` の Web で利用者のコードが
+// コンパイルできなくなる。wasm32 は `Unsupported` を返す）。
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;

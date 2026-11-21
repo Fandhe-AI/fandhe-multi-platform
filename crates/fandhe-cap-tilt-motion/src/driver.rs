@@ -60,13 +60,16 @@ static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 
 /// 共有の傾き状態を `Motion` として返す入口。画面の状態型に依存しないため、フレームワークの外のアプリも使える
 /// （`DummyMotion` は clone しても状態を共有する）。iOS は effect ドライバが毎フレーム pull して書き込み、Android は Java からの
-/// push が書き込み、デスクトップは画面のスライダー値が書き込む。
+/// push が書き込み、デスクトップは画面のスライダー値が書き込む。wasm32 は `UnsupportedMotion`（Web の実装は
+/// `fandhe-web-dom` に残り、`#[fandhe::main]` の Web には書き込む者がいないため。#1456）。
 pub fn platform_tilt_motion() -> Box<dyn Motion> {
     // iOS は画面の effect を経由しなくても測れるよう、実センサを直接 pull する実装を返す
     // （共有値は effect ドライバだけが書くため、返しても初期値のままになる）。
     #[cfg(target_os = "ios")]
     return Box::new(crate::ios::IosMotion);
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_arch = "wasm32")]
+    return Box::new(crate::contract::UnsupportedMotion);
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     Box::new(shared_motion().clone())
 }
 
@@ -212,6 +215,18 @@ pub fn tilt_ball_effect(state: &TiltBallState, sender: &CompletionSender<TiltBal
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// wasm32 の dispatch が共有の `DummyMotion`（初期値 `(0, 0)` の嘘の成功）へ落ちないこと（#1456）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
+    #[test]
+    fn wasm32_dispatch_returns_unsupported() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Box::new(crate::contract::", "UnsupportedMotion)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
 
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;

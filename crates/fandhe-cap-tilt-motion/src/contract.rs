@@ -71,19 +71,21 @@ impl Motion for DummyMotion {
     }
 }
 
+/// 常に非対応を返す実装（wasm32 の [`crate::platform_tilt_motion`] が返す、#1456）。Web の実装は
+/// `fandhe-web-dom` に残り、canvas のアプリには値を書き込む者がいないため、[`DummyMotion`] の初期値 `(0, 0)` を
+/// 成功として返さない。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct UnsupportedMotion;
+
+impl Motion for UnsupportedMotion {
+    fn tilt(&self) -> Result<(f32, f32), TiltMotionError> {
+        Err(TiltMotionError::Unsupported("motion"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `Motion` 契約側のエラー経路（`Unsupported`）を確認するための最小モック。
-    /// `DummyMotion` 自体は常に成功する契約のため、この最小モックで検証する。
-    struct UnsupportedMotion;
-
-    impl Motion for UnsupportedMotion {
-        fn tilt(&self) -> Result<(f32, f32), TiltMotionError> {
-            Err(TiltMotionError::Unsupported("motion"))
-        }
-    }
 
     #[test]
     fn set_then_tilt_returns_latest_value() {
