@@ -21,7 +21,9 @@
 //!   - API・コマンドが無い（Linux、`osascript` 不在等） → `Unsupported("notification")`
 //!   - 子プロセス異常終了・期限超過・OS 呼び出し失敗 → `Internal("notification ...")`
 //!   - Android で権限ダイアログの回答前に Activity が破棄された → `Internal("notification interrupted")`
-//!     （利用者のキャンセルではない。待ち手を残さないため破棄時に 1 回だけ確定する）
+//!     （利用者のキャンセルではない。公開側の poll や同期の待ちを止めたままにしないため破棄時に 1 回だけ確定する）
+//!   - iOS・Android で先行の要求が進行中・未取得 → `Internal("notification busy")`（先行は置き換えない）
+//!   - Android の Activity 再生成で要求が失われた → `Internal("notification reset")`
 //! - タイトル・本文はログにも、エラーの文言にも出さない（security.md A09）
 //! - 初期化に失敗した実装は `Unsupported` を返し、ダミーの成功実装へは倒さない
 //!   （`device-bridge-contracts.md` の「6. 嘘の成功」参照。[`UnsupportedNotifier`] を使う）
@@ -104,6 +106,20 @@ impl NotificationRequest {
 /// ローカル通知の契約（モジュール doc の「契約」節を参照）。
 pub trait Notifier: Send + Sync {
     /// OS へ通知の表示を 1 回依頼する。
+    ///
+    /// コールバック型の OS（iOS・Android）では、[`platform_notification`](crate::platform_notification) が返す実装
+    /// （`NativeNotifier`）は OS の完了（権限ダイアログの応答を含む）まで呼び出しスレッドを塞ぐ。待ちの終わり方は、OS の結果が
+    /// 届く・同時に 1 件のため先行（画面経由を含む）があれば `Internal("notification busy")` で即座に戻る・Android の Activity
+    /// 再生成か、別スレッドが同じ id を打ち切ったときに `Internal("notification reset")` で戻る、のいずれか。Android で権限
+    /// ダイアログの回答前に Activity が破棄されたときは、旧 Activity の破棄が届けた `Internal("notification interrupted")` で戻る
+    /// （再生成の reset は公開側の届いた結果を残す）。それが届く前に reset が走ったときだけ `Internal("notification reset")`。
+    /// OS のコールバックが失われると戻らない。待ちを打ち切りたいときは [`begin_notification`](crate::begin_notification) /
+    /// [`poll_notification`](crate::poll_notification) / [`discard_notification`](crate::discard_notification) を使う。
+    /// discard した要求は「未確定」で、失敗ではない。OS 側で後から通知が出されうる（結果は届かず、id で照合して捨てる）。
+    /// OS が進行中の間は次の要求を busy で断る（先行を置き換えると、キャンセルと返した通知が後から出るため）。
+    ///
+    /// 守らない範囲: OS の結果が届かないまま失われると、プロセス終了（Android は再生成の reset）まで busy が続く。
+    /// 先行を置き換えないための上限。
     fn notify(&self, request: &NotificationRequest) -> Result<NotifyOutcome, NotificationError>;
 }
 

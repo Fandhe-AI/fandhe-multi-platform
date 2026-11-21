@@ -866,7 +866,7 @@ calendar の `platform_calendar().add_event` と live-activity の `run_live_act
 | --- | --- |
 | 入口 | calendar は `begin_add_event(&EventDraft)`・`poll_add_event`・`discard_add_event`（macOS・iOS・Android。ほかは `Unsupported`・`None`・`false`）。live-activity は `begin_live_activity(op)`・`poll_live_activity`・`discard_live_activity`。crate ルートから出す |
 | 同期の入口 | 残す。`begin` と同じ経路で始め、`PublicEntry::wait` が結果か失われた要求まで待つ。doc に「OS の完了まで待つ。打ち切りたいときは begin / poll / discard を使う」と書いた |
-| 共通部品 | `fandhe_runtime::request_slot::PublicEntry`。`RequestSlot` と `SlotOwner` の上に、公開入口の持ち主の印と poll・discard の直列化だけを足した（各 crate に複製していた `WAITERS`・`begin_external`・`cancel_external` を消した）。#1450 で app-badge・passkey-signin・notification も載せる |
+| 共通部品 | `fandhe_runtime::request_slot::PublicEntry`。`RequestSlot` と `SlotOwner` の上に、公開入口の持ち主の印と poll・discard の直列化だけを足した（各 crate に複製していた `WAITERS`・`begin_external`・`cancel_external` を消した）。#1450 で app-badge・passkey-signin・notification も載せた（下の各節） |
 | slot | 結果は OS の生の値（`Result<AddEventOutcome, CalendarError>`・`Result<LiveOutcome, LiveActivityError>`）で置き、画面が取り出すときに写す。画面は `begin_excluding(&[PUBLIC])` と `poll_and_finish_owned`、公開入口は `begin_parking`（前例は compose-mail-sms） |
 | 未確定 | `poll` が `None` のまま `discard` した要求。失敗ではなく、OS 側で後から完了しうる。結果は届かない（id で照合して捨てる） |
 | busy | 進行中の要求（画面経由を含む）と公開側の未取得の結果は、どちらの開始も `Internal("… busy")` で断る。discard は OS の操作を取り消さず、OS の結果が届くまで slot を残す（完了の通知が来るまで記録を消さない）。OS の結果が届かないままなら、プロセス終了まで busy のまま残る（天井。Android は `reset` で解ける） |
@@ -889,6 +889,15 @@ calendar の `platform_calendar().add_event` と live-activity の `run_live_act
 | 入口 | `begin_passkey_signin(PasskeyOp)`・`poll_passkey_signin`・`discard_passkey_signin`（Android）。Windows は同期の `run` が OS の UI の応答まで塞いで実結果を返すため、ほかの OS と同じく `Unsupported`・`None`・`false` |
 | slot | OS の生の結果を置く（旧版と同じ）。Android の画面は `begin_excluding(&[PUBLIC])`、公開入口は `PublicEntry::begin`。Windows の画面のワーカーは同じ `SLOT` を従来どおり `begin` で使う（公開入口と同時には走らない） |
 | busy・失われた要求 | どちらも `Internal`（エラー型に文言を持たない）。RP ID 未設定・不正は OS を呼ばずに `Unsupported` で、slot を空ける |
+
+### notification（#1450）
+
+| 項目 | 扱い |
+| --- | --- |
+| 入口 | `begin_notification(&NotificationRequest)`・`poll_notification`・`discard_notification`（iOS・Android）。macOS・Windows は同期の `notify` が OS の結果まで待って戻るため、ほかの OS と同じく `Unsupported`・`None`・`false` |
+| slot | 画面用へ写した値ではなく OS の生の結果（`Result<NotifyOutcome, NotificationError>`）を置き、画面が取り出すときに写す。画面は `begin_excluding(&[PUBLIC])`、公開入口は `PublicEntry::begin`。開始順をそろえていた `START` のロックは、先行があれば断るため不要になり消した |
+| 旧版からの変更 | 旧版は後から来た要求（画面・同期の入口とも）が先行を置き換え、先行の待ちを `Cancelled` で戻していた（先行の通知は後から出うる）。今は先行があれば busy（`Internal("notification busy")`）で断る。画面が Android の再生成の `reset` で要求を失ったときは、`Cancelled` ではなく失敗で終える |
+| 失われた要求 | 進行中の要求は、公開側の `poll`（同期の待ちを含む）が `Internal("notification reset")` を 1 度だけ返す。届いた未取得の結果（旧 Activity の破棄が先に届けた `Internal("notification interrupted")` を含む）は `PublicEntry::reset` が残す |
 
 ## 34. 終了処理と再生成時の破棄を登録表へ移す（#1453）
 

@@ -30,7 +30,7 @@ unsafe extern "C" {
 
 /// `.m` 側の `fandhe_ios_notification_post` を呼び、通知の提示を依頼する
 /// （本 crate の `driver` の iOS 経路から呼ばれる契約）。`request_id` は
-/// `crate::bridge::begin` が払い出したプロセス内一意な ID
+/// `bridge::begin_screen` / `bridge::begin_public` が払い出したプロセス内一意な ID
 /// （画面の `generation` ではない、`fandhe-cap-biometric-auth` の `apple.rs::present` と同じ設計）。
 ///
 /// `title`/`body` の `CString` 化が失敗する（内部 NUL 混入）ことは通常起きない
