@@ -165,6 +165,7 @@ pub fn platform_location() -> &'static SharedLocation {
 /// （iOS・macOS は main の run loop、つまり egui のイベントループが回っていること）。契約は consumer-app-structure.md §8.2。
 ///
 /// - 測位が止まっていれば始め、失敗中なら測位をやり直す（権限ダイアログが出ることがある）。測位中なら止めずに続ける
+///   （Windows の測位 1 回の `Timeout` は、子プロセスが測位を続けているので測位中として扱う）
 /// - 結果は [`poll_location`] で 1 度だけ受け取る。この呼び出しより後に届いた最初の位置だけで、前から持っていた位置は返さない
 /// - 期限は呼び出しから [`LOCATION_TIMEOUT`]（単調時計）。権限ダイアログの応答待ちも含む。期限までに届かなければ
 ///   `Err(Timeout)` で、期限後に届いた位置は成功にしない。測位とダイアログはそのまま続き、押し直せば次の位置を取る
@@ -276,18 +277,18 @@ fn begin_with(
         id
     };
     start();
-    match shared.last_fix() {
-        Err(LocationError::Unsupported) => {
-            discard_with(slot, id);
-            Err(LocationError::Unsupported)
-        }
-        Err(_) => {
-            restart(shared);
-            Ok(id)
-        }
-        // 取得中・測位中は始め直さない（2 重起動を防ぐ）。
-        Ok(_) => Ok(id),
+    // 失敗中だけやり直す。取得中・測位中は始め直さない（2 重起動を防ぐ）。Windows の `Timeout` は測位 1 回の期限で、
+    // 子プロセスは測位を続けるので終端の失敗ではない（やり直すと測位中の子を止めてしまう）。
+    if matches!(shared.last_fix(), Err(e) if e != LocationError::Unsupported && e != LocationError::Timeout)
+    {
+        restart(shared);
     }
+    // やり直しで起動できなかったとき（Windows で powershell.exe が無い等）も、初回と同じく `Unsupported` を返す。
+    if shared.last_fix() == Err(LocationError::Unsupported) {
+        discard_with(slot, id);
+        return Err(LocationError::Unsupported);
+    }
+    Ok(id)
 }
 
 /// [`poll_location`] の本体。判定と slot の解放を同じロックの内側で行い、結果を 1 度だけ返す。
@@ -874,6 +875,25 @@ mod tests {
         reset_once(&slot);
         begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
         assert_eq!(restarts, 1);
+        // Windows の測位 1 回の Timeout では、測位を続けている子を止めない。
+        shared.push_failure(LocationFailure::Timeout);
+        reset_once(&slot);
+        begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
+        assert_eq!(restarts, 1);
+    }
+
+    #[test]
+    fn begin_is_unsupported_when_restart_cannot_start() {
+        // 失敗中のやり直しで起動できなかった（Windows で powershell.exe が無い等）ときも、初回と同じく Unsupported。
+        let shared = SharedLocation::new();
+        let slot = empty_slot();
+        shared.push_failure(LocationFailure::Failed);
+        let restart = |s: &SharedLocation| s.push_failure(LocationFailure::Unsupported);
+        assert_eq!(
+            begin_with(&slot, &shared, Instant::now(), || {}, restart),
+            Err(LocationError::Unsupported)
+        );
+        assert!(slot.lock().unwrap().current.is_none());
     }
 
     #[test]
