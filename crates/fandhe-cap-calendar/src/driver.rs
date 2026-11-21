@@ -155,9 +155,10 @@ pub(crate) mod bridge {
     /// Android: Activity 再生成直後に登録表（`fandhe_runtime::teardown`）から呼ばれる。[`SLOT`] はプロセス static のため再生成をまたいで残る。
     /// 保留中の要求は復元せず破棄し、以後届く旧 `request_id` の [`deliver`] を無視させる。持ち主の印は残し、
     /// 画面は次の poll で失敗に、公開側（同期の待ちを含む）は次の poll で失われた要求を 1 度だけ通知される。
+    /// 公開側の届いた未取得の結果は残し、そのまま取り出させる（保存済みの予定を失敗にしない。[`PublicEntry::reset`]）。
     #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     pub(crate) fn reset() {
-        SLOT.reset();
+        PUBLIC.reset(&SLOT);
     }
 }
 
@@ -580,6 +581,16 @@ mod bridge_tests {
             Err(CalendarError::Internal(bridge::RESET))
         );
         assert!(bridge::begin_public().is_some());
+    }
+
+    /// 再生成の reset は、公開側の届いた未取得の結果を消さない（保存済みを失敗にしない）。
+    #[test]
+    fn reset_keeps_public_ready_result() {
+        let _g = fresh();
+        let id = bridge::begin_public().unwrap();
+        assert!(bridge::deliver(id, Ok(AddEventOutcome::Saved)));
+        bridge::reset();
+        assert_eq!(poll(id), Some(Ok(AddEventOutcome::Saved)));
     }
 
     /// 画面と公開入口は互いの進行中の要求を置き換えない。画面側の届いた未取得の結果は、公開入口の開始が

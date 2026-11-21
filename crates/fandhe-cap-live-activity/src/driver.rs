@@ -225,9 +225,10 @@ pub fn live_activity_show_effect(
 
 /// Android: Activity 再生成直後に登録表（`fandhe_runtime::teardown`）から呼ばれる。保留中の要求は復元せず破棄して以後届く旧
 /// `request_id` の完了を無視させ、OS 側の表示も閉じる。再生成後の画面は `Idle` から始まるため、
-/// 表示を残すと「開始」の次の操作と食い違う（契約表 1・9）。
+/// 表示を残すと「開始」の次の操作と食い違う（契約表 1・9）。公開側の届いた未取得の結果は残し、そのまま取り出させる
+/// （OS で済んだ操作を失敗にしない。表示はこの後閉じるので、次の更新は `Dismissed` になる）。
 pub fn reset_pending_tracking() {
-    bridge::SLOT.reset();
+    bridge::PUBLIC.reset(&bridge::SLOT);
     platform_live_activity().dismiss_all();
 }
 
@@ -544,12 +545,22 @@ mod tests {
         let id = bridge::begin_public().unwrap();
         let h = std::thread::spawn(move || bridge::PUBLIC.wait(&bridge::SLOT, id, bridge::lost));
         std::thread::sleep(std::time::Duration::from_millis(60));
-        bridge::SLOT.reset();
+        reset_pending_tracking();
         assert_eq!(
             h.join().unwrap(),
             Err(LiveActivityError::Internal("live_activity reset"))
         );
         assert!(bridge::begin_public().is_some());
+    }
+
+    /// 再生成の reset は、公開側の届いた未取得の結果を消さない（済んだ開始を失敗にしない）。
+    #[test]
+    fn reset_keeps_public_ready_result() {
+        let _g = fresh();
+        let id = bridge::begin_public().unwrap();
+        assert!(bridge::deliver(id, Ok(LiveOutcome::Started)));
+        reset_pending_tracking();
+        assert_eq!(poll(id), Some(Ok(LiveOutcome::Started)));
     }
 
     /// 公開入口の進行中は画面の依頼を OS へ渡さず、処理中の失敗を画面へ返す。画面の進行中は公開入口も断る。
