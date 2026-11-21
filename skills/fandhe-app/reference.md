@@ -203,9 +203,27 @@ crate doc、契約の trait の doc を読んでから書きます。形は次�
 | begin / poll / discard | `begin_*` が要求 id を返し、`poll_*(id)` で結果を 1 度だけ受け取る。要らなくなった要求は `discard_*(id)` | `begin_file_pick()`・`poll_file_pick(id)`・`discard_file_pick(id)` |
 | 共有状態を読み続ける | `platform_<stem>()` が OS から値が届き続ける共有状態を返し、effect から定期的に読む | `platform_location().last_fix()` |
 
-- 共有状態を読み続ける形は、OS ごとに測定・受信を始める条件が違います（`platform_<stem>()` を呼ぶだけで始まる OS と、
-  別の関数を main スレッドで呼ぶ OS がある）。機能 crate の `platform_<stem>` の doc を読み、OS ごとの始め方をそのとおりに書きます。
-  location の入口は #1458 で整える予定です
+- 共有状態を読み続ける形は、機能によって OS ごとに測定・受信を始める条件が違います。機能 crate の `platform_<stem>` の doc を読み、
+  OS ごとの始め方をそのとおりに書きます。location は `platform_location()` の初回呼び出しで始まります（Linux・Web は `Unsupported`）
+- 継続して届く値を「ボタンで 1 回だけ取る」なら begin / poll / discard の入口を使います。location は `begin_location()`・
+  `poll_location(id)`（`Option<Result<Fix, LocationError>>`）・`discard_location(id)` で、OS の分岐は要りません。
+  begin の後に届いた最初の位置だけを返し、期限（`LOCATION_TIMEOUT`、30 秒）を過ぎると `Err(Timeout)` です。
+  期限内で未回収（poll も discard もしていない）の要求がある間の begin は `Err(Busy)` です。
+  Linux・Web と、Windows で測位プロセス（powershell.exe）を起動できないときは `Err(Unsupported)` です。
+  下の file-picker の例の begin・poll・discard を置き換え、poll の結果の分岐を次にします（feature `location`）
+
+  ```rust
+  use fandhe::location::{Fix, LocationError};
+
+  /// `poll_location(id)` が `Some` で返した結果を表示の文字にする。
+  fn message(result: Result<Fix, LocationError>) -> String {
+      match result {
+          Ok(fix) => format!("{:.5}, {:.5}", fix.latitude_deg, fix.longitude_deg),
+          Err(e) => format!("取れません: {e}"),
+      }
+  }
+  ```
+
 - 同じ機能でも OS で入口が分かれることがあります（file-picker は macOS・Windows が同期、iOS・Android が begin / poll。
   合わない OS では `Unsupported` を返します）。crate doc の OS ごとの記述を読みます
 - 値が繰り返し変わる機能（接続状態・センサー）は、effect で読むたびに値が変わったときだけ `send` し、

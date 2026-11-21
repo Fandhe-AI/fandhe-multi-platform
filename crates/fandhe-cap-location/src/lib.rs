@@ -2,15 +2,57 @@
 //!
 //! # アプリからの使い方
 //!
-//! [`platform_location`] が返す共有の測位状態を [`Location::last_fix`] で読む。測位が続く間、値は繰り返し
-//! 更新される（継続配信型。`Ok(None)` は未取得、`Err` は失敗）。期限は持たない（[`Location::last_fix`] の doc 参照）。
-//! 測位の始まり方は OS ごとに違う。
+//! ボタンで 1 回だけ取るなら [`begin_location`] / [`poll_location`] / [`discard_location`] を使う。OS の分岐は要らない。
+//! 期限は [`LOCATION_TIMEOUT`]（30 秒）で、過ぎると `Err(LocationError::Timeout)`。
+//!
+//! ```no_run
+//! use fandhe_cap_location::{Fix, begin_location, discard_location, poll_location};
+//!
+//! /// 画面の状態。`request` が `Some` の間は取得中。
+//! struct Here {
+//!     request: Option<u64>,
+//!     message: String,
+//! }
+//!
+//! /// 「現在地を取る」ボタンを押したとき。
+//! fn on_press(s: &mut Here) {
+//!     match begin_location() {
+//!         Ok(id) => (s.request, s.message) = (Some(id), "取得中".to_string()),
+//!         // Busy（取得中の要求がある）・Unsupported（Linux・Web）など。
+//!         Err(e) => s.message = e.to_string(),
+//!     }
+//! }
+//!
+//! /// フレームごと（effect）に呼ぶ。`None` の間は `POLL_INTERVAL` 後に読み直す。
+//! fn on_frame(s: &mut Here) {
+//!     let Some(id) = s.request else { return };
+//!     match poll_location(id) {
+//!         None => {}
+//!         Some(Ok(Fix { latitude_deg, longitude_deg, .. })) => {
+//!             s.message = format!("{latitude_deg:.5}, {longitude_deg:.5}");
+//!             s.request = None;
+//!         }
+//!         Some(Err(e)) => (s.request, s.message) = (None, e.to_string()),
+//!     }
+//! }
+//!
+//! /// 画面を捨てるときは未回収の要求を捨てる（捨てないと期限まで次の begin が Busy）。
+//! fn on_close(s: &mut Here) {
+//!     if let Some(id) = s.request.take() {
+//!         discard_location(id);
+//!     }
+//! }
+//! ```
+//!
+//! 位置を表示し続けるなら、[`platform_location`] が返す共有の測位状態を [`Location::last_fix`] で読む。
+//! 測位が続く間、値は繰り返し更新される（継続配信型。`Ok(None)` は未取得、`Err` は失敗）。期限は持たない
+//! （[`Location::last_fix`] の doc 参照）。測位は `platform_location()` の初回呼び出しで始まる。
 //!
 //! | OS | 測位の開始 |
 //! |---|---|
-//! | Windows | `platform_location()` の初回呼び出しで PowerShell の子プロセスを起動する |
-//! | Android | `platform_location()` の初回呼び出しで権限要求と測位開始を依頼する（Activity が前面にないときは次の `onResume`） |
-//! | iOS・macOS | `platform_location()` だけでは始まらない。`start_apple_location_once()` を 1 度呼ぶ（どのスレッドからでもよいが、main の run loop、つまり egui のイベントループが要る） |
+//! | Windows | PowerShell の子プロセスを起動する |
+//! | Android | 権限要求と測位開始を依頼する（Activity が前面にないときは次の `onResume`） |
+//! | iOS・macOS | CoreLocation を起動する（どのスレッドからでもよいが、main の run loop、つまり egui のイベントループが要る） |
 //! | Linux・wasm32 | 始まらない。`last_fix()` は `Err(LocationError::Unsupported)` |
 //!
 //! `restart_location`（Windows・Android・iOS・macOS だけにある）は、持っている座標と失敗を捨てて「取得中」へ戻し、
@@ -66,8 +108,8 @@ pub use driver::restart_location;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use driver::start_apple_location_once;
 pub use driver::{
-    POLL_INTERVAL, platform_location, shared_location, shared_location_precise,
-    stop_shared_location,
+    LOCATION_TIMEOUT, POLL_INTERVAL, begin_location, discard_location, platform_location,
+    poll_location, shared_location, shared_location_precise, stop_shared_location,
 };
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]

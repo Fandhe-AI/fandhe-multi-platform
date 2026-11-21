@@ -61,8 +61,9 @@ pub trait Location: Send + Sync {
     /// （`(0.0, 0.0)` を「未取得」の代用にしない、モジュール doc 参照）。
     ///
     /// 期限は持たない。OS から何も届かなければ `Ok(None)` が続く（Windows だけは子プロセスが
-    /// 測位 1 回ごとに 30 秒の期限を持ち、超えると `Err(LocationError::Internal("location timeout"))` になって測位を続ける）。
-    /// 待ちに案内を出すなら、呼び出し側が自分の経過時間で判断する。
+    /// 測位 1 回ごとに 30 秒の期限を持ち、超えると `Err(LocationError::Timeout)` になって測位を続ける）。
+    /// 待ちは呼び出し側の経過時間で測る。受信からの鮮度は [`SharedLocation::fix_age`] で見る。
+    /// 1 回だけ取るなら [`crate::begin_location`] を使う（期限つき）。
     fn last_fix(&self) -> Result<Option<Fix>, LocationError>;
 }
 
@@ -80,24 +81,58 @@ enum LocationStatus {
 /// 書き手（OS 別の実装）は [`push_fix`](Self::push_fix) / [`push_failure`](Self::push_failure)
 /// を、読み手は [`Location`] 経由で [`last_fix`](Location::last_fix) のみを呼ぶ。
 #[derive(Clone)]
-pub struct SharedLocation(Arc<Mutex<LocationStatus>>);
+pub struct SharedLocation(Arc<Mutex<Inner>>);
+
+struct Inner {
+    status: LocationStatus,
+    /// 1 回取得（`driver.rs` の `begin_location`）の見張り。`Some` の間、最初に届いた有効な `Fix` と受信時刻を
+    /// 中に残す（後の `Fix` で上書きされても、期限内に届いた最初の値を返すため）。
+    first_fix: Option<Option<(Fix, Instant)>>,
+}
 
 impl SharedLocation {
     /// 初期状態は「未取得」（`Waiting`）。
     pub fn new() -> Self {
-        Self(Arc::new(Mutex::new(LocationStatus::Waiting)))
+        Self(Arc::new(Mutex::new(Inner {
+            status: LocationStatus::Waiting,
+            first_fix: None,
+        })))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        // 他所の panic に由来する poison を呼び出し側へ伝播させない
+        // （coding-rust.md: unwrap/expect を本実装コードで使わない方針）。
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// 1 回取得の見張りを始め直す（前の見張りで残した `Fix` は捨てる）。`driver.rs` の begin が slot のロックの内側で呼ぶ。
+    pub(crate) fn watch_first_fix(&self) {
+        self.lock().first_fix = Some(None);
+    }
+
+    /// 1 回取得の判定材料。見張り始めてから届いた最初の `Fix` と受信時刻があればそれ、なければ現在の失敗か `Ok(None)`。
+    pub(crate) fn first_fix_or_failure(&self) -> Result<Option<(Fix, Instant)>, LocationError> {
+        let inner = self.lock();
+        match (inner.first_fix, inner.status) {
+            (Some(Some(first)), _) => Ok(Some(first)),
+            (_, LocationStatus::Failed(failure)) => Err(failure_to_device_error(failure)),
+            _ => Ok(None),
+        }
     }
 
     /// 測位結果を書き込む。範囲外・非有限値は保存せず [`LocationFailure::Failed`] へ
     /// 倒す（`DummyMotion::set` の `clamp_finite` と同じ fail-safe。OS・橋渡し側が
     /// 異常値を push しても下流へそのまま伝播させない、security.md A08）。
     pub fn push_fix(&self, fix: Fix) {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *state = if is_valid_fix(fix) {
-            LocationStatus::Fixed(fix, Instant::now())
+        let mut inner = self.lock();
+        inner.status = if is_valid_fix(fix) {
+            let now = Instant::now();
+            if let Some(first @ None) = &mut inner.first_fix {
+                *first = Some((fix, now));
+            }
+            LocationStatus::Fixed(fix, now)
         } else {
             LocationStatus::Failed(LocationFailure::Failed)
         };
@@ -106,11 +141,7 @@ impl SharedLocation {
     /// 失敗を書き込む。保持していた `Fix` は破棄する（権限拒否後に古い座標を
     /// 返さないため、モジュール doc・§3.1 参照）。
     pub fn push_failure(&self, failure: LocationFailure) {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *state = LocationStatus::Failed(failure);
+        self.lock().status = LocationStatus::Failed(failure);
     }
 
     /// 「未取得」へ戻す。明示的な再試行でドライバを再起動する直前に呼ぶ契約
@@ -118,21 +149,13 @@ impl SharedLocation {
     /// 古い失敗・座標を保持したまま再起動すると、新ドライバが初回結果を出す前に
     /// 画面が旧結果へ一瞬戻ってしまうため、先に「取得中」へ倒す）。
     pub fn reset_to_waiting(&self) {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *state = LocationStatus::Waiting;
+        self.lock().status = LocationStatus::Waiting;
     }
 
     /// 現在の `Fix` を受け取ってからの経過時間。`Fix` を持たない（未取得・失敗）ときは `None`。
     /// 画面が「位置の受信: N 秒前」を出すための値（鮮度の判定には使わない）。
     pub fn fix_age(&self) -> Option<Duration> {
-        let state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match *state {
+        match self.lock().status {
             LocationStatus::Fixed(_, at) => Some(at.elapsed()),
             _ => None,
         }
@@ -163,7 +186,7 @@ fn failure_to_device_error(failure: LocationFailure) -> LocationError {
     match failure {
         LocationFailure::PermissionDenied => LocationError::PermissionDenied,
         LocationFailure::ServiceDisabled => LocationError::Disabled("location"),
-        LocationFailure::Timeout => LocationError::Internal("location timeout"),
+        LocationFailure::Timeout => LocationError::Timeout,
         LocationFailure::Unsupported => LocationError::Unsupported,
         LocationFailure::Failed => LocationError::Internal("location"),
     }
@@ -171,13 +194,7 @@ fn failure_to_device_error(failure: LocationFailure) -> LocationError {
 
 impl Location for SharedLocation {
     fn last_fix(&self) -> Result<Option<Fix>, LocationError> {
-        // 他所の panic に由来する poison を呼び出し側へ伝播させない
-        // （coding-rust.md: unwrap/expect を本実装コードで使わない方針）。
-        let state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match *state {
+        match self.lock().status {
             LocationStatus::Waiting => Ok(None),
             LocationStatus::Fixed(fix, _) => Ok(Some(fix)),
             LocationStatus::Failed(failure) => Err(failure_to_device_error(failure)),
@@ -257,7 +274,7 @@ try {
 
     $culture = [System.Globalization.CultureInfo]::InvariantCulture
     $maxAge = [TimeSpan]::FromSeconds(0)
-    $timeout = [TimeSpan]::FromSeconds(30)
+    $timeout = [TimeSpan]::FromSeconds({TIMEOUT_SECS})
     while ($true) {
         if ($geolocator.LocationStatus -eq [Windows.Devices.Geolocation.PositionStatus]::Disabled) {
             Write-Output "ERR disabled"
@@ -313,7 +330,11 @@ fn windows_location_command() -> LocationCommand {
             "-NoProfile".to_string(),
             "-NonInteractive".to_string(),
             "-Command".to_string(),
-            WINDOWS_LOCATION_SCRIPT.to_string(),
+            // 期限は `LOCATION_TIMEOUT` を正にする（1 回取得の期限と揃える）。
+            WINDOWS_LOCATION_SCRIPT.replace(
+                "{TIMEOUT_SECS}",
+                &crate::LOCATION_TIMEOUT.as_secs().to_string(),
+            ),
         ],
     }
 }
@@ -534,13 +555,41 @@ mod tests {
     }
 
     #[test]
-    fn push_failure_timeout_maps_to_internal_timeout() {
+    fn push_failure_timeout_maps_to_timeout() {
         let shared = SharedLocation::new();
         shared.push_failure(LocationFailure::Timeout);
-        match shared.last_fix() {
-            Err(LocationError::Internal(msg)) => assert!(msg.contains("timeout")),
-            other => panic!("got: {other:?}"),
-        }
+        assert!(matches!(shared.last_fix(), Err(LocationError::Timeout)));
+    }
+
+    #[test]
+    fn first_fix_is_kept_while_later_fixes_overwrite_status() {
+        let shared = SharedLocation::new();
+        shared.push_fix(valid_fix());
+        // 見張る前の Fix は 1 回取得の結果にしない。
+        shared.watch_first_fix();
+        assert!(matches!(shared.first_fix_or_failure(), Ok(None)));
+        shared.push_fix(valid_fix());
+        let Ok(Some((_, first_at))) = shared.first_fix_or_failure() else {
+            panic!("見張り後の最初の Fix が残る");
+        };
+        shared.push_fix(Fix {
+            latitude_deg: 1.0,
+            ..valid_fix()
+        });
+        assert!(
+            matches!(shared.first_fix_or_failure(), Ok(Some((f, at))) if f == valid_fix() && at == first_at)
+        );
+    }
+
+    #[test]
+    fn windows_script_timeout_matches_location_timeout() {
+        // `begin_location` の期限は Windows の測位 1 回の期限に揃える（§8.2）。
+        let script = windows_location_command().args.pop().unwrap_or_default();
+        let line = format!(
+            "$timeout = [TimeSpan]::FromSeconds({})",
+            crate::LOCATION_TIMEOUT.as_secs()
+        );
+        assert!(script.contains(&line) && !script.contains("{TIMEOUT_SECS}"));
     }
 
     #[test]
