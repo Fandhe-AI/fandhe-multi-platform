@@ -49,8 +49,8 @@
       "api": "CSS メディアクエリ `prefers-reduced-motion` / `prefers-contrast`（`matchMedia` で変更も監視）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion",
       "safari": "対応との認識（MDN の互換表では未確認）",
-      "note": "実装済み（旧#1311）。`matchMedia` で `prefers-reduced-motion: reduce` と `prefers-contrast: more` を 1 秒間隔で読む（`change` は購読しない）。未対応（`media` が `not all`、または肯定クエリと `no-preference` の両方が偽）はその項目を不明にし、丸は動き枠は通常。`no-preference` が真ならオフ。経過時間は `performance.now()` で測り、時計が無いときは毎 tick 読み取る。守る範囲: 嘘の「オン」「オフ」を出さないこと、「オン」のあいだ丸を止めること、マウント破棄時のタイマー解放。守らない範囲: 反映の遅れ（最大 1 秒 + 1 tick。背景タブはさらに遅れる）、複数タブ間の食い違い、`forced-colors` / `prefers-contrast: custom` の扱い、OS 間の意味の一致。実ブラウザ確認は #21",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1311）。`matchMedia` で `prefers-reduced-motion: reduce` と `prefers-contrast: more` を 1 秒間隔で読む（`change` は購読しない）。未対応（`media` が `not all`、または肯定クエリと `no-preference` の両方が偽）はその項目を不明にし、丸は動き枠は通常。`no-preference` が真ならオフ。経過時間は `performance.now()` で測り、時計が無いときは毎 tick 読み取る。守る範囲: 嘘の「オン」「オフ」を出さないこと、「オン」のあいだ丸を止めること、マウント破棄時のタイマー解放。守らない範囲: 反映の遅れ（最大 1 秒 + 1 tick。背景タブはさらに遅れる）、複数タブ間の食い違い、`forced-colors` / `prefers-contrast: custom` の扱い、OS 間の意味の一致。実ブラウザ確認は #21",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#21）",
       "impl": "crates/fandhe-web-dom/src/accessibility_prefs.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/accessibility_prefs_show.rs、Issue 旧#1311"
     }

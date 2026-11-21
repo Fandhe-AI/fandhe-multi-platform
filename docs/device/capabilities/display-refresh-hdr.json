@@ -68,8 +68,8 @@
         "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/color-gamut"
       ],
       "safari": "対応（dynamic-range は 2022-05、color-gamut は 2023-02 から全主要ブラウザで Baseline）",
-      "note": "実装済み（#873）。今の Hz・最大 Hz とも常に「この OS では取れない」（`requestAnimationFrame` の間隔からの推定は推測なのでやらない）。両クエリが偽・`not all` は「取れない」。`match_media` の例外は固定文言の失敗、`window` なしは非対応、HDR と広色域の両方が取れなければ失敗。守らない範囲: `change` の追従、ブラウザと出力機器の組による意味の差、複数タブ、wasm canvas 経路。",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#873）。今の Hz・最大 Hz とも常に「この OS では取れない」（`requestAnimationFrame` の間隔からの推定は推測なのでやらない）。両クエリが偽・`not all` は「取れない」。`match_media` の例外は固定文言の失敗、`window` なしは非対応、HDR と広色域の両方が取れなければ失敗。守らない範囲: `change` の追従、ブラウザと出力機器の組による意味の差、複数タブ、wasm canvas 経路。",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#868）",
       "impl": "crates/fandhe-web-dom/src/display_refresh_hdr.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/display_refresh_hdr_show.rs + crates/fandhe-cap-display-refresh-hdr/src/contract.rs、Issue #873"
     }

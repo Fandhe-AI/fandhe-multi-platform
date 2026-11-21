@@ -210,9 +210,9 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
   初めて使われたときに自分で登録するため、直接依存でも走ります（#1453）。起動前の登録が要る機能（URL scheme の受信・
   ファイルを開く・背景処理など）だけは、feature で選ぶか `src/main.rs` で呼びます。見分け方と第三者の機能の作り方は
   `docs/architecture/capability-crate-contract.md` 3.3 節・3.4 節・5 節です
-- Web では、実装が DOM 出力側（`fandhe-web-dom`）に残っている機能は、`#[fandhe::main]` のアプリから `Unsupported` を返します（#1456）。
-  network-status はその 1 つで、Web では「このプラットフォームでは未対応です」から始まる文言が出ます。
-  該当する機能はまだ洗い出しておらず、対応表で Web が done の機能でも `Unsupported` になりえます
+- Web では、実装が DOM 出力側（`fandhe-web-dom`）に残っている機能は、`#[fandhe::main]` のアプリから未対応を示すエラーを返します
+  （文言は機能ごと。#1456）。対応表（`docs/device/capabilities/<id>.json`）の web セルの `detail` に「DOM 出力のみ」とある機能がそれで、
+  `note` の先頭にその機能が返すものを書いています。network-status は機能 crate へ移したので、Web でも接続状態を返します
 
 ## 6. 権限の説明文を書く
 
@@ -427,7 +427,7 @@ alarm・image-generation・live-activity・on-device-llm・screen-capture・tran
 - **Android では `forbid(unsafe_code)` にできない**: `android_main` が `no_mangle` を伴うため、4 節のように Android だけ `deny` にします
 - **wasm-bindgen の版**: `fandhe` が `wasm-bindgen` を `=` で固定しているため、CLI は `Cargo.lock` の版に合わせます（8.2 節）
 - **起動前の登録を持つ機能の直接依存**: 5 節。feature で選ぶか `src/main.rs` で呼びます（#1453）
-- **Web で `Unsupported` になる機能**: 5 節。対応表で Web が done でも、`#[fandhe::main]` のアプリでは未対応のことがあります（#1456）
+- **Web で未対応になる機能**: 5 節。対応表の web セルに「DOM 出力のみ」とある機能は、`#[fandhe::main]` のアプリでは未対応です（#1456）
 - **`gen/` に手を入れない**: 毎回作り直します。変えたいときは追記か `--eject` を使います（7 節）
 
 ## 11. AI に画面と機能を書かせる
@@ -479,7 +479,7 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | 4 節・5 節の `cargo fandhe run` | 画面が出て、接続状態（Wi-Fi）が出る |
 | 6.1 節の説明文なしの `cargo fandhe gen` | 6.1 節の 2 行で終了コード 1 |
 | 6.2 節の説明文ありの `cargo fandhe check`・`gen` | 終了コード 0。Info.plist に文言、Manifest に権限 |
-| 8.2 節の `build --os web`・`run --os web` | Chrome で画面が出る（接続状態は未対応の表示、#1456） |
+| 8.2 節の `build --os web`・`run --os web` | Chrome で画面が出る。接続状態は #1456 の後に、この行だけ依存を path にしてヘッドレス Chrome で確かめた。「あり（Unknown）」と出て、オフラインにすると `Offline` に変わる（デスクトップの Chrome は接続の種別を返さない） |
 | 8.3 節の `build --os android`・`run --os android` | エミュレータ（API 34）で起動し、ボタンで回数が増える |
 | 9.1 節の keystore の作成と `build --os android --release` | 署名済みの `.aab` ができる（jarsigner の検証が通る） |
 | 10.1 節の 6 機能の組み込み | screen-capture は、`build.rs` が無いと macOS のリンクが `Undefined symbols` で失敗し、手順どおりに足すと通って起動する。alarm は、`.cargo/config.toml` が無いと 10.1 節の文言で止まり、`build.rs` が無いと iOS シミュレータ向けのリンクが失敗し、両方を足すと通る |

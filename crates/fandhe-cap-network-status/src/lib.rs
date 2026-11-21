@@ -1,6 +1,8 @@
 //! network-status（接続の有無・種別・従量制を読む）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! iOS・macOS は `NWPathMonitor`、Android は `ConnectivityManager`、Windows は `NetworkInformation`。Web は `fandhe-web-dom` 側が実装し、契約の定数を共有する。
-//! 呼び出し元は `fandhe-gallery` の画面登録（`registry.rs` の `effect` 区画）が登録する effect ドライバ（`driver`）で、[`READ_INTERVAL`] ごとに pull で読む。
+//! iOS・macOS は `NWPathMonitor`、Android は `ConnectivityManager`、Windows は `NetworkInformation`、Web は `navigator.onLine`（`web.rs`、#1456 で
+//! `fandhe-web-dom` から移した。`#[fandhe::main]` の Web でも [`platform_network_status`] で読める）。
+//! 呼び出し元は `fandhe-gallery` の画面登録（`registry.rs` の `effect` 区画）が登録する effect ドライバ（`driver`）と、DOM 出力の
+//! `fandhe-web-dom` のマウント（wasm32 版の effect）で、[`READ_INTERVAL`] ごとに pull で読む。
 //!
 //! 守る範囲: 取得できないときに「接続あり」と偽らないこと（`Unknown`）、値をログへ出さないこと、資源（`NWPathMonitor`）をプロセス寿命で 1 つに限ること。
 //! 守らない範囲: インターネット到達性、変化の反映遅れ（最大 [`READ_INTERVAL`] 程度）、複数プロセスの表示差。詳細は `contract.rs` の契約を参照。
@@ -32,6 +34,11 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+#[cfg(target_arch = "wasm32")]
+mod web;
+// ブラウザ API に触れない写像。wasm32 以外ではテストでだけ使う。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web_snapshot;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
 

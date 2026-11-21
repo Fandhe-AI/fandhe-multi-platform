@@ -54,8 +54,8 @@
       "api": "Contact Picker API（`navigator.contacts.select()`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Contact_Picker_API",
       "safari": "未対応。iOS Safari は 14.5 以降で実験的機能フラグがあるが既定は無効。デスクトップ Safari は非対応。Chrome は Android 版のみ（デスクトップ Chrome・Firefox も非対応）",
-      "note": "実装済み（旧#1223）。`navigator.contacts.select(['name'], { multiple: false })` をボタン押下の同期処理の中で呼び、選んだ 1 件の表示名だけを返す。機能検出（`navigator.contacts`・`select`・secure context）に失敗したら Unsupported。空配列はキャンセル、名前が取れない・空白だけ・reject・同期 throw は失敗で、成功に畳まない（PermissionDenied は権限ダイアログがないため使わない）。名前と例外の message はログに出さない。守る範囲: 1 タブ内の要求と完了の順序、偽の成功の禁止。守らない範囲: Android Chrome 系以外、複数タブの同時操作、bfcache 退避中のピッカー、ページからピッカーを閉じられないこと（期限なし）、名前以外の属性。実機（Android Chrome）の確認は #9 で行う",
-      "detail": "できている（Chrome で確認・他ブラウザは未確認）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1223）。`navigator.contacts.select(['name'], { multiple: false })` をボタン押下の同期処理の中で呼び、選んだ 1 件の表示名だけを返す。機能検出（`navigator.contacts`・`select`・secure context）に失敗したら Unsupported。空配列はキャンセル、名前が取れない・空白だけ・reject・同期 throw は失敗で、成功に畳まない（PermissionDenied は権限ダイアログがないため使わない）。名前と例外の message はログに出さない。守る範囲: 1 タブ内の要求と完了の順序、偽の成功の禁止。守らない範囲: Android Chrome 系以外、複数タブの同時操作、bfcache 退避中のピッカー、ページからピッカーを閉じられないこと（期限なし）、名前以外の属性。実機（Android Chrome）の確認は #9 で行う",
+      "detail": "できている（DOM 出力のみ・Chrome で確認・他ブラウザは未確認）",
       "implStatus": "実装済み（Chrome で確認済み・Firefox / Safari は未確認）",
       "impl": "crates/fandhe-web-dom/src/contact_picker.rs + crates/fandhe-web-dom/src/demo.rs（mount_contact_pick_screen） + crates/fandhe-web-dom/web/index.html（?screen=contact_pick） + crates/fandhe-core/src/screens/contact_pick.rs + crates/fandhe-cap-contacts/src/contract.rs、Issue 旧#1223"
     }

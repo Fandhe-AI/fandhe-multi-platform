@@ -49,8 +49,8 @@
       "api": "Window Management API（`window.getScreenDetails()` の `screens`：`width` / `height` / `devicePixelRatio` / `isPrimary` / `label`）、`navigator.permissions.query`（取り消しの追跡）。`screenschange` は使わず 1 秒ごとの pull",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window_Management_API",
       "safari": "非対応",
-      "note": "実装済み（旧#1344）。Chromium のみ（MDN は Experimental）。サイズは CSS px × devicePixelRatio の約。倍率が不明なら一覧全体を失敗にする。守る範囲: 嘘の値を出さない・許可なしを空の一覧にしない・取り消し後に一覧を出し続けない（PermissionStatus が得られる場合）・古い世代の完了を捨てる・1 マウント内でタイマーを漏らさない・個体識別子を取らない。守らない範囲: Chromium 以外（非対応表示）、サイズの丸め（約）、反映遅れ（最大 1 秒＋背景タブの間引き）、許可ダイアログの応答待ちの期限、permissions.query が無い環境での取り消し検知、複数タブ・複数マウント、ミラーリングの扱い、画面の位置・並び、画面ごとの別描画。実ブラウザ目視は #25",
-      "detail": "できている（Chrome で確認・他ブラウザは未確認）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1344）。Chromium のみ（MDN は Experimental）。サイズは CSS px × devicePixelRatio の約。倍率が不明なら一覧全体を失敗にする。守る範囲: 嘘の値を出さない・許可なしを空の一覧にしない・取り消し後に一覧を出し続けない（PermissionStatus が得られる場合）・古い世代の完了を捨てる・1 マウント内でタイマーを漏らさない・個体識別子を取らない。守らない範囲: Chromium 以外（非対応表示）、サイズの丸め（約）、反映遅れ（最大 1 秒＋背景タブの間引き）、許可ダイアログの応答待ちの期限、permissions.query が無い環境での取り消し検知、複数タブ・複数マウント、ミラーリングの扱い、画面の位置・並び、画面ごとの別描画。実ブラウザ目視は #25",
+      "detail": "できている（DOM 出力のみ・Chrome で確認・他ブラウザは未確認）",
       "implStatus": "実装済み（Chrome で確認済み・Firefox / Safari は未確認）",
       "impl": "crates/fandhe-web-dom/src/multi_display.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-core/src/screens/multi_display_show.rs + crates/fandhe-cap-multi-display/src/contract.rs、Issue 旧#1344"
     }

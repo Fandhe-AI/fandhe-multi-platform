@@ -87,8 +87,6 @@
 //!   [`location`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
 //!   [`location`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
-//! - [`network_status`]: 「ネットワーク接続状態」画面の Web 経路（親 #1130、Issue #1285）。
-//!   純関数（`onLine` / `connection.type` → 表示値）のみ `wasm32` gate の外に置く
 //! - [`media_transcode`]: 「動画・音声の変換」画面の Web 経路（親 #91、Issue #315）。WebCodecs を Reflect で呼ぶ。
 //! - [`video_transcode`]: 「動画の変換」画面の Web 経路（親 #340、Issue #1018）。WebCodecs を Reflect で呼ぶ。
 //! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`location`] と同じ理由で
@@ -364,8 +362,6 @@ pub mod media_cast;
 pub mod memory_pressure;
 /// 型サンプル「ジャイロ・磁気・線形加速度」の Web 経路（Issue #902）。[`haptics`] と同じ理由で純関数は native からもテストできるよう gate を外す。
 pub mod motion_raw_sensors;
-/// 型サンプル「ネットワーク接続状態」の Web 経路（Issue #1285）。[`haptics`] と同じ理由で gate を外す。
-pub mod network_status;
 /// 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046）。[`haptics`] と同じ理由で gate を外す。
 pub mod nfc;
 /// 型サンプル「単語分割」の Web 経路（Issue #1094）。[`haptics`] と同じ理由で純関数は native からも

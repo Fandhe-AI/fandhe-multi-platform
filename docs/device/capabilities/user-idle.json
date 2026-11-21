@@ -46,10 +46,10 @@
         "https://developer.chrome.com/docs/capabilities/web-apis/idle-detection"
       ],
       "safari": "非対応",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#627）",
       "impl": "crates/fandhe-web-dom/src/user_idle.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/user_idle_show.rs、Issue #632",
-      "note": "実装済み（Issue #632）。Chromium 系のみ（Chrome 94〜）。Firefox は negative、Safari は非対応で、非対応表示にする。経過秒は取れず、操作中 / 離席中（`userState`）と画面ロック（`screenState`）だけを出す。ページ内イベントで経過を数えて代用しない。守る範囲: 非対応・拒否・失敗・一時停止・null や未知の状態を「操作中」と表示しない、古い世代の完了を捨てる、pagehide とマウント破棄で abort・リスナー解除・clearTimeout をする、`start()` に呼び出しを起点とした 10 秒の期限を置く。守らない範囲: 許可ダイアログの応答待ちの期限、Permissions Policy の拒否と利用者の拒否の区別（どちらも許可なし）、iframe 埋め込み、複数タブ。実ブラウザ確認は #627"
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue #632）。Chromium 系のみ（Chrome 94〜）。Firefox は negative、Safari は非対応で、非対応表示にする。経過秒は取れず、操作中 / 離席中（`userState`）と画面ロック（`screenState`）だけを出す。ページ内イベントで経過を数えて代用しない。守る範囲: 非対応・拒否・失敗・一時停止・null や未知の状態を「操作中」と表示しない、古い世代の完了を捨てる、pagehide とマウント破棄で abort・リスナー解除・clearTimeout をする、`start()` に呼び出しを起点とした 10 秒の期限を置く。守らない範囲: 許可ダイアログの応答待ちの期限、Permissions Policy の拒否と利用者の拒否の区別（どちらも許可なし）、iframe 埋め込み、複数タブ。実ブラウザ確認は #627"
     }
   },
   "note": "macOS / Windows は OS 全体の無操作時間を取れる。モバイルは OS API がなく no、Web は Chromium 系のみ。screen-wake-lock（別 id）とは逆向きで、本機能は離席検知。今回の範囲: デスクトップは最後の操作からの経過秒を 1 秒ごとに表示し、Web は操作中 / 離席中と画面ロックの状態だけを表示する。しきい値は全 OS で 60 秒（Web の下限にそろえる）を超えたら「離席中」。画面ロックは Web だけ。守る範囲: 嘘の値を出さない（NaN・負・未来の tick を 0 秒や前回値にしない）、経過は単調な時計で測る、非対応・許可なし・失敗を「操作中」と見せない、Web で経過秒を偽らない、1 プロセス内の順序、Web のリスナーをマウント破棄で解放する。守らない範囲: OS 間の「入力」の定義の差（合成入力・タブレット・ゲームパッド）、反映遅れ（最大 1 秒）、スリープ中の時間の扱いの OS 差、別セッション（ファストユーザースイッチ・RDP）の入力、デスクトップの画面ロック、最小化中・App Nap 中の更新遅れ、Web の複数タブ、Chromium 系以外のブラウザ（非対応表示）"

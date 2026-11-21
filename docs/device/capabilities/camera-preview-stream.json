@@ -86,8 +86,8 @@
         "https://w3c.github.io/mediacapture-image/#zoom"
       ],
       "safari": "getUserMedia・requestVideoFrameCallback（15.4 以上）は対応。ズームは範囲外",
-      "note": "実装済み（#815）。開始は `video.play()` の resolve で確定し、期限は張らない（開始待ちは「止める」で取り消せる）。トラックが `mute` なら中断中、`unmute` で映像中へ戻る。`ended`（権限の取り消し・取り外し）は実行中の失敗にして解放する。映像の開始後に背景へ移った（`visibilitychange`）ら背景停止、`pagehide`（bfcache を含む）は画面を離れた停止で、どちらも戻っても自動では再開しない。許可ダイアログの表示中に `hidden` になるモバイル Chromium に備え、`visibilitychange` はストリーム取得後にだけ効かせ、取得時に `hidden` なら再生せず visible になるまでストリームを保持する。`requestVideoFrameCallback` が無い環境、secure context でない環境は API の有無だけで非対応にする。画面に出すフレームは前回から 200 ミリ秒以上空いたものだけ（再描画の負荷としきい値は実ブラウザで見直す）で、受信数には全フレームを数える。ズームは範囲外で、要求には常に「この環境では使えない」を返す。`mount_with_effect` が画面を固定するため、トグルの文言は「映像を始める」のまま変わらずズームのボタンも出ない（mic-record の Web と同じ既存の制約）。背景タブで `requestVideoFrameCallback` がいつ止まるかは公式の記載が無い",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#815）。開始は `video.play()` の resolve で確定し、期限は張らない（開始待ちは「止める」で取り消せる）。トラックが `mute` なら中断中、`unmute` で映像中へ戻る。`ended`（権限の取り消し・取り外し）は実行中の失敗にして解放する。映像の開始後に背景へ移った（`visibilitychange`）ら背景停止、`pagehide`（bfcache を含む）は画面を離れた停止で、どちらも戻っても自動では再開しない。許可ダイアログの表示中に `hidden` になるモバイル Chromium に備え、`visibilitychange` はストリーム取得後にだけ効かせ、取得時に `hidden` なら再生せず visible になるまでストリームを保持する。`requestVideoFrameCallback` が無い環境、secure context でない環境は API の有無だけで非対応にする。画面に出すフレームは前回から 200 ミリ秒以上空いたものだけ（再描画の負荷としきい値は実ブラウザで見直す）で、受信数には全フレームを数える。ズームは範囲外で、要求には常に「この環境では使えない」を返す。`mount_with_effect` が画面を固定するため、トグルの文言は「映像を始める」のまま変わらずズームのボタンも出ない（mic-record の Web と同じ既存の制約）。背景タブで `requestVideoFrameCallback` がいつ止まるかは公式の記載が無い",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#808）",
       "impl": "crates/fandhe-web-dom/src/camera_preview_stream.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/camera_preview_stream_show.rs + crates/fandhe-cap-camera-preview-stream/src/contract.rs、Issue #815"
     }

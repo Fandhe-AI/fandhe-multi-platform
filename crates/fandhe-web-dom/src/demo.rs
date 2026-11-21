@@ -1553,7 +1553,7 @@ pub fn mount_nlp_segment_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「ネットワーク接続状態」（Issue #1285）をマウントする
-/// 検証専用エントリポイント。`super::network_status::network_status_show_effect` が
+/// 検証専用エントリポイント。`fandhe_cap_network_status::driver::network_status_show_effect`（#1456 で機能 crate へ移した）が
 /// 1 秒ごとに `navigator.onLine` 等を読み直す。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -1564,7 +1564,7 @@ pub fn mount_network_status_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         network_status_show_screen(),
         NetworkStatusShowState::default(),
-        super::network_status::network_status_show_effect,
+        fandhe_cap_network_status::driver::network_status_show_effect,
     )
 }
 

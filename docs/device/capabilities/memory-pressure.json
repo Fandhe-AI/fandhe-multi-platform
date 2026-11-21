@@ -64,8 +64,8 @@
         "https://w3c.github.io/compute-pressure/"
       ],
       "safari": "非対応",
-      "note": "実装済み（#914）。メモリではなく CPU の負荷として明記して出す（メモリの枠・今の状態は「この OS では取れない」）。`PressureObserver` がない、または `knownSources` に `cpu` がない場合は非対応（開始ボタンなし）。Chromium 系のみ・secure context 必須。`observe` の例外は `NotSupportedError` を非対応、`NotAllowedError`（Permissions Policy 拒否）を許可なし（別の文言）、その他を開始失敗に写す。未知の source・state の記録は捨てる（捏造しない）。`pagehide` で observer を止めて「画面を離れたため止めました」（正常）にする（bfcache 復帰後の配信が仕様上確かでないため）。停止・破棄は `disconnect` で、解除後の記録は捨てる。届くのは implicit focus を持つ文書だけで、変化が多いと間引かれる（仕様、守らない範囲）。`thermals` は仕様で at-risk のため扱わない。",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#914）。メモリではなく CPU の負荷として明記して出す（メモリの枠・今の状態は「この OS では取れない」）。`PressureObserver` がない、または `knownSources` に `cpu` がない場合は非対応（開始ボタンなし）。Chromium 系のみ・secure context 必須。`observe` の例外は `NotSupportedError` を非対応、`NotAllowedError`（Permissions Policy 拒否）を許可なし（別の文言）、その他を開始失敗に写す。未知の source・state の記録は捨てる（捏造しない）。`pagehide` で observer を止めて「画面を離れたため止めました」（正常）にする（bfcache 復帰後の配信が仕様上確かでないため）。停止・破棄は `disconnect` で、解除後の記録は捨てる。届くのは implicit focus を持つ文書だけで、変化が多いと間引かれる（仕様、守らない範囲）。`thermals` は仕様で at-risk のため扱わない。",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#884）",
       "impl": "crates/fandhe-web-dom/src/memory_pressure.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/memory_pressure_show.rs + crates/fandhe-cap-memory-pressure/src/contract.rs、Issue #914"
     }

@@ -57,11 +57,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（DOM 出力のみ・未確認）",
       "api": "ブラウザの既定フォントサイズ / CSS `rem`・`text-size-adjust`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-size-adjust",
       "safari": "対応（既定フォントサイズ設定自体が無いため常に 1.00 倍表示）",
-      "note": "実装済み（旧#915）。**Canvas（wasm egui 経路）は対象外、DOM 出力のみ**。`getComputedStyle(document.documentElement).fontSize / 16` を倍率として画面へ注入し、テキスト自体は UA 既定（`medium` / `h1 2em`）を継承する rem 相当でブラウザ設定に追従する（`px` 固定なし、回帰テスト `text_scale::tests::dom_output_has_no_pixel_font_size` で固定）。`ResizeObserver` で再読込。読めない環境は `Unavailable`（`1.0` を代用しない）。Rust 側から倍率を再適用しない（二重拡大回避）。スライダーは DOM 側で未描画（`Node::Widget` プレースホルダ、既存の天井）。目視結果は PR 本文",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#915）。**Canvas（wasm egui 経路）は対象外、DOM 出力のみ**。`getComputedStyle(document.documentElement).fontSize / 16` を倍率として画面へ注入し、テキスト自体は UA 既定（`medium` / `h1 2em`）を継承する rem 相当でブラウザ設定に追従する（`px` 固定なし、回帰テスト `text_scale::tests::dom_output_has_no_pixel_font_size` で固定）。`ResizeObserver` で再読込。読めない環境は `Unavailable`（`1.0` を代用しない）。Rust 側から倍率を再適用しない（二重拡大回避）。スライダーは DOM 側で未描画（`Node::Widget` プレースホルダ、既存の天井）。目視結果は PR 本文",
       "sourceName": [
         "文字サイズ設定の追従"
       ],

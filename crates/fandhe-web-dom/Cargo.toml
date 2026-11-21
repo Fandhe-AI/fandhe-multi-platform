@@ -45,7 +45,7 @@ fandhe-cap-dynamic-type = { path = "../fandhe-cap-dynamic-type" }
 fandhe-cap-share-sheet = { path = "../fandhe-cap-share-sheet" }
 # flashlight の契約（`CONFIRM_TIMEOUT`・`CONFIRM_POLL`・`READ_INTERVAL`）。Web 実装本体は本クレートに残る。
 fandhe-cap-flashlight = { path = "../fandhe-cap-flashlight" }
-# network-status の契約（`READ_INTERVAL`）の正本。Web 経路の実装本体は `src/network_status.rs` に残る。
+# network-status の Web 実装（`network_status_show_effect`）は機能 crate へ移した（Issue #1456）。demo.rs が effect として渡す。
 fandhe-cap-network-status = { path = "../fandhe-cap-network-status" }
 # location の契約（`is_valid_fix`・`Fix`）の正本。Web 経路の実装本体は `src/location.rs` に残る。
 fandhe-cap-location = { path = "../fandhe-cap-location" }

@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use crate::error::NetworkStatusError;
 
-/// 画面側が OS を読み直す間隔。本 crate の driver と `fandhe-web-dom` が共有する唯一の値。
+/// 画面側が OS を読み直す間隔。本 crate の driver（native）と `web.rs` の `setInterval`（wasm32）が共有する唯一の値。
 pub const READ_INTERVAL: Duration = Duration::from_secs(1);
 
 /// 接続種別。判定できない環境は [`ConnectionKind::Unknown`]。

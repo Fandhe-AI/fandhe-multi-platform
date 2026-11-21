@@ -45,10 +45,10 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "api": "manifest `share_target`（`method: GET`、Service Worker 不要）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/share_target",
-      "note": "実装済み（#608）。MDN は Limited availability 表示。Chromium は対応、Safari・Gecko は非対応と認識（報告より）。インストール済みの PWA のみ。GET はクエリを置き換えるため、画面の選択はパラメーター名で行う。本文が URL に載るので、配信サーバーのアクセスログに残りうる。`share_target` には機能検出 API が無く、このブラウザが共有先になれるかは JS から判定できない。パラメーター名は `share_text` / `share_url`。両方あるとき、text が url を含まなければ「text、改行、url」を 1 件として扱い、含めば text のみ、片方が空なら他方を使う。読み込み時に 1 回だけ読み、直後に `history.replaceState` で共有パラメーターを消す（再読み込みで二重に数えない）。secure context 外は PWA を入れられないため未対応と表示する",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#608）。MDN は Limited availability 表示。Chromium は対応、Safari・Gecko は非対応と認識（報告より）。インストール済みの PWA のみ。GET はクエリを置き換えるため、画面の選択はパラメーター名で行う。本文が URL に載るので、配信サーバーのアクセスログに残りうる。`share_target` には機能検出 API が無く、このブラウザが共有先になれるかは JS から判定できない。パラメーター名は `share_text` / `share_url`。両方あるとき、text が url を含まなければ「text、改行、url」を 1 件として扱い、含めば text のみ、片方が空なら他方を使う。読み込み時に 1 回だけ読み、直後に `history.replaceState` で共有パラメーターを消す（再読み込みで二重に数えない）。secure context 外は PWA を入れられないため未対応と表示する",
       "safari": "非対応と認識",
       "implStatus": "実ブラウザ確認待ち（#601）",
       "impl": "crates/fandhe-web-dom/src/share_receive.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/manifest.webmanifest + crates/fandhe-cap-share-receive/Cargo.toml + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/share_receive_show.rs + crates/fandhe-cap-share-receive/src/lib.rs、Issue #608"

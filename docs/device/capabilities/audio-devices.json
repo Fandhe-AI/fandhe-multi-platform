@@ -49,8 +49,8 @@
       "api": "`navigator.mediaDevices.enumerateDevices()`（`kind` / `label` のみ）。出力の可否は `HTMLMediaElement.prototype.setSinkId` の有無で判定",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/enumerateDevices",
       "safari": "出力は列挙しないので「取得できません」と出す",
-      "note": "実装済み（旧#1333）。範囲は入出力デバイス名の一覧のみ（出力先の選択 `selectAudioOutput` / `setSinkId` は範囲外）。`deviceId` / `groupId` は読まない。許可前は名前も件数も出さず「マイクの許可後に表示」。守る範囲: 0 件・取得不可・許可前の区別、失敗を成功値へ畳まないこと、ID を取らないこと、1 マウント内の取得順序。守らない範囲: ブラウザ間の表記の一致、Chrome の「既定」「通信」擬似エントリ、読み取り後の接続・取り外しの反映（`devicechange` 非購読、再取得まで）、複数タブ間の一致、非表示タブで解決しない場合の期限、入力 0 台で許可できない環境の出力表示。実ブラウザの目視は #23",
-      "detail": "できている（Chrome で確認・他ブラウザは未確認）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1333）。範囲は入出力デバイス名の一覧のみ（出力先の選択 `selectAudioOutput` / `setSinkId` は範囲外）。`deviceId` / `groupId` は読まない。許可前は名前も件数も出さず「マイクの許可後に表示」。守る範囲: 0 件・取得不可・許可前の区別、失敗を成功値へ畳まないこと、ID を取らないこと、1 マウント内の取得順序。守らない範囲: ブラウザ間の表記の一致、Chrome の「既定」「通信」擬似エントリ、読み取り後の接続・取り外しの反映（`devicechange` 非購読、再取得まで）、複数タブ間の一致、非表示タブで解決しない場合の期限、入力 0 台で許可できない環境の出力表示。実ブラウザの目視は #23",
+      "detail": "できている（DOM 出力のみ・Chrome で確認・他ブラウザは未確認）",
       "implStatus": "実装済み（Chrome で確認済み・Firefox / Safari は未確認）",
       "impl": "crates/fandhe-web-dom/src/audio_devices.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/audio_devices_show.rs、Issue 旧#1333"
     }
