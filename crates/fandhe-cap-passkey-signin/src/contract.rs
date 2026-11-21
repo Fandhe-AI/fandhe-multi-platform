@@ -8,7 +8,7 @@
 //! 端末依存ゼロ）へは本クレートの effect ドライバ（`src/driver.rs`）が写像する。
 //! Windows（#343）・Web（#344）が [`Passkey`] を実装し、写像の純関数（[`outcome_from_dom_error`]・
 //! base64url・検証）を共有する。Android（#1280）は Credential Manager がコールバック型のため、画面の effect は
-//! 同じ写像・検証を使って bridge へ直接届け、`platform_passkey_signin()` は OS の完了まで `run` を block する。iOS・macOS は対応表で保留（`deferred`）のため配線しない。
+//! 同じ写像・検証を使って bridge へ直接届け、`platform_passkey_signin()` は OS の完了まで `run` を block する（打ち切れる入口は `begin_passkey_signin` / `poll_passkey_signin` / `discard_passkey_signin`）。iOS・macOS は対応表で保留（`deferred`）のため配線しない。
 //!
 //! # 結果の種類（[`PasskeyOutcome`]）
 //!
@@ -283,12 +283,24 @@ pub fn verify_response(
     })
 }
 
-/// パスキーの登録・サインイン UI を出す。Android では画面の effect と `platform_passkey_signin()` が別々の待ち口を持ち、
+/// パスキーの登録・サインイン UI を出す。Android では画面の effect と画面の外の入口が 1 つの要求の受け口を共有し、
 /// 併用時は先行が終わるまで後続を拒否する（画面側には「処理中」の失敗を表示する）。先行の結果は後続に落とされない。
 /// OS ごとの実装は本クレート（Windows は `src/windows.rs`、Android は `src/android.rs`）と
 /// `fandhe-web-dom`（Web）が持つ。
 pub trait Passkey: Send + Sync {
     /// ブロッキングで OS の UI を出し、結果を返す。ワーカースレッドから呼ぶ前提。
+    ///
+    /// コールバック型の Android では、[`platform_passkey_signin`](crate::platform_passkey_signin) が返す実装は
+    /// Credential Manager の完了まで呼び出しスレッドを塞ぐ。待ちの終わり方は、OS の結果が届く・同時に 1 件のため先行があれば
+    /// `Internal` で即座に戻る・RP ID 未設定／不正なら OS を呼ばずに `Unsupported` で戻る・Activity 再生成か、別スレッドが同じ id を
+    /// 打ち切ったときに `Internal` で戻る、のいずれか。OS のコールバックが失われると戻らない。待ちを打ち切りたいときは
+    /// [`begin_passkey_signin`](crate::begin_passkey_signin) / [`poll_passkey_signin`](crate::poll_passkey_signin) /
+    /// [`discard_passkey_signin`](crate::discard_passkey_signin) を使う。discard した要求は「未確定」で、失敗ではない。
+    /// OS 側で後から完了しうる（登録なら資格情報が作られうる。結果は届かず、id で照合して捨てる）。
+    /// OS が進行中の間は次の要求を busy（`Internal`）で断る（OS の UI を重ねないため）。
+    ///
+    /// 守らない範囲: OS の結果が届かないまま失われると、プロセス終了か Activity 再生成の reset まで busy が続く。
+    /// OS の UI を重ねないための上限。
     fn run(&self, op: PasskeyOp) -> Result<PasskeyOutcome, PasskeySigninError>;
 }
 

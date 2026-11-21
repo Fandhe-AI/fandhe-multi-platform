@@ -9,7 +9,9 @@
 //!   `windows_passkey::implementation()`（#343 で実装済み。**dispatch はここで最終形にしてあり、
 //!   後続 issue は OS 別モジュールだけを埋める**）
 //! - Android（#1280）: Credential Manager はコールバック型のため、`Passkey` trait は実装せず、
-//!   `android_passkey::begin` が JNI で依頼して結果を同じ [`bridge`] へ [`drive_callback`] が毎フレーム反映する
+//!   `android_passkey::begin` が JNI で依頼して結果を同じ [`bridge`] へ [`drive_callback`] が毎フレーム反映する。
+//!   画面の外の入口（同期の [`platform_passkey_signin`] と打ち切れる [`begin_passkey_signin`] /
+//!   [`poll_passkey_signin`] / [`discard_passkey_signin`]）も同じ slot を使う
 //! - macOS / Linux / iOS: 対応表で保留または非対応のため、同期で `UnsupportedPasskey`
 //!   を呼び「使えない」を表示する。Web は `fandhe-web-dom`（#344）
 
@@ -22,8 +24,10 @@ use fandhe_core::screens::passkey_signin::{
 use fandhe_runtime::CompletionSender;
 
 /// OS 別の [`Passkey`] 実装を返す（画面の状態型に依存しない入口、`docs/architecture/consumer-app-structure.md` §8.2）。
-/// Android はコールバック型のため、Credential Manager の完了まで `run` を block する（期限は置かない）。
-/// 同時に 1 件だけで、先行が終わるまで後から呼ぶと `Internal` で即座に戻る。UI スレッドから呼ばない。
+/// Android はコールバック型のため、`run` は Credential Manager の完了まで待つ（期限は置かない。OS の UI の応答待ちを
+/// 推測の期限で失敗にしない）。UI スレッドから呼ばない。待ちを打ち切りたいときは [`begin_passkey_signin`] /
+/// [`poll_passkey_signin`] / [`discard_passkey_signin`] を使う。同時に 1 件だけで、先行が終わるまで後から呼ぶと
+/// `Internal` で即座に戻る（先行は置き換えない）。Activity 再生成で待っている呼び出しは `Internal` で戻る。
 /// Windows 以外の非対応 OS は常に `Unsupported`。
 pub fn platform_passkey_signin() -> Box<dyn crate::contract::Passkey> {
     register_teardown();
@@ -71,6 +75,10 @@ fn to_outcome(result: Result<PasskeyOutcome, PasskeySigninError>) -> Result<Core
 
 /// ワーカースレッド・OS コールバックと UI スレッドの橋渡し（Windows・Android、pull 型、
 /// `RequestSlot` の facade）。他機能とは共有しない本機能専用の [`SLOT`](bridge::SLOT)。
+///
+/// Android では、画面 effect（`SCREEN_OWNER`）と公開入口（[`begin_passkey_signin`]・同期の
+/// [`platform_passkey_signin`]、`PUBLIC`）が持ち主の印で分けて共有する（`consumer-app-structure.md` §8.2）。
+/// Windows は画面のワーカーだけが使う。ホストのテストでも slot の扱いを確かめるため、`test` でもコンパイルする。
 #[cfg(any(target_os = "windows", target_os = "android", test))]
 #[cfg_attr(
     not(any(target_os = "windows", target_os = "android")),
@@ -81,111 +89,155 @@ pub(crate) mod bridge {
     use crate::error::PasskeySigninError;
 
     use fandhe_runtime::request_slot::RequestSlot;
+    #[cfg(any(target_os = "android", test))]
+    use fandhe_runtime::request_slot::{PublicEntry, SlotOwner};
 
     /// OS の生の結果。画面用への写像は取り出す側が行う
-    /// （画面経由でも公開入口 `poll_passkey` でも同じ slot を使う）。
+    /// （画面経由でも公開入口 `poll_passkey_signin` でも同じ slot を使う）。
     pub(crate) type Outcome = Result<PasskeyOutcome, PasskeySigninError>;
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
 
-    /// 依頼直前に呼ぶ。戻り値の `request_id` をワーカーへ渡す（Windows 用。Android は `SLOT` を直接使う）。
+    /// 依頼直前に呼ぶ。戻り値の `request_id` をワーカーへ渡す（Windows 用。Android は持ち主の印で登録する）。
     #[cfg(any(target_os = "windows", test))]
     pub(crate) fn begin() -> u64 {
         SLOT.begin()
     }
 
-    type Waiter = std::sync::mpsc::Sender<Outcome>;
-
-    /// 画面を経ない呼び出し（`platform_passkey_signin`、Android）の待ち合わせ。画面の [`SLOT`] とは別に持ち、
-    /// 互いの保留を上書きしない（`fandhe-cap-calendar` と同形）。ID は [`SLOT`] の払い出しと衝突しないよう上位ビットを立てる。
-    static WAITERS: std::sync::Mutex<Vec<(u64, Waiter)>> = std::sync::Mutex::new(Vec::new());
+    /// 画面 effect が追う自分の分の要求（Android）。
     #[cfg(any(target_os = "android", test))]
-    static NEXT_EXTERNAL_ID: std::sync::atomic::AtomicU64 =
-        std::sync::atomic::AtomicU64::new(1 << 62);
-
-    /// 画面を経ない呼び出しの待ちを登録して `(request_id, 受信側)` を返す。先行（画面の進行中の保留・別の待ち）が
-    /// あれば `Internal` で拒否する。判定と登録は `WAITERS` のロックの内側で行い、[`begin_screen`] と直列化する。
-    /// 結果は受信側のチャネルに入るため、[`SLOT`] の未取得の結果を置き換えない。
+    pub(crate) static SCREEN_OWNER: SlotOwner = SlotOwner::new();
+    /// 公開入口が追う自分の分の要求（Android。poll・discard の直列化を含む）。
     #[cfg(any(target_os = "android", test))]
-    pub(crate) fn begin_external()
-    -> Result<(u64, std::sync::mpsc::Receiver<Outcome>), PasskeySigninError> {
-        let mut w = WAITERS.lock().unwrap_or_else(|e| e.into_inner());
-        if !w.is_empty() || SLOT.snapshot().is_some_and(|(_, r)| r.is_none()) {
-            return Err(PasskeySigninError::Internal);
-        }
-        let id = NEXT_EXTERNAL_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let (tx, rx) = std::sync::mpsc::channel();
-        w.push((id, tx));
-        Ok((id, rx))
-    }
+    pub(crate) static PUBLIC: PublicEntry = PublicEntry::new();
 
-    /// 登録済みの待ちを外す（依頼自体が同期的に失敗したとき）。
-    #[cfg(any(target_os = "android", test))]
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(crate) fn cancel_external(request_id: u64) {
-        WAITERS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|(id, _)| *id != request_id);
-    }
-
-    /// 画面の依頼を登録する。画面を経ない待ちが残っているとき、または `slot` に進行中の保留があるときは
-    /// `None`（置き換えない）。
+    /// 画面側の開始。進行中の要求と、公開側（`public`）の未取得の結果は置き換えない。自分の未取得の結果は置き換える。
+    /// Credential Manager の UI は同時に 1 要求しか持てず、後続が先行を置き換えても先行の UI は取り消せないため、置き換えない。
+    /// ホストのテストが独立の slot で回すため、slot と持ち主を引数で受ける。
     #[cfg(any(target_os = "android", test))]
     pub(crate) fn begin_screen(
         slot: &RequestSlot<Outcome>,
-        owner: &fandhe_runtime::request_slot::SlotOwner,
+        owner: &SlotOwner,
+        public: &SlotOwner,
     ) -> Option<u64> {
-        let w = WAITERS.lock().unwrap_or_else(|e| e.into_inner());
-        if !w.is_empty() {
-            return None;
-        }
-        owner.begin(slot)
+        owner.begin_excluding(slot, &[public])
     }
 
-    /// OS・ワーカーからの結果を置く。画面を経ない待ちの id ならその待ちへ、そうでなければ [`SLOT`] へ。
-    /// `request_id` 不一致・未登録・既に結果ありは捨てて `false`（先に届いたものだけを採る）。
+    /// 公開入口の開始。進行中の要求と自分の未取得の結果があれば `None`（busy）。画面側の届いた未取得の結果は
+    /// 捨てずに画面の受け取り待ちへ移す。登録できたら `start` で OS へ依頼し、依頼自体の失敗は slot と印を空けて返す
+    /// （結果は届かない）。ホストのテストが `start` を差し替えるため、OS 呼び出しを引数で受ける。
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn begin_public(
+        op: crate::contract::PasskeyOp,
+        start: impl FnOnce(u64, crate::contract::PasskeyOp) -> Result<(), PasskeySigninError>,
+    ) -> Result<u64, PasskeySigninError> {
+        let request_id = PUBLIC
+            .begin(&SLOT, &SCREEN_OWNER)
+            .ok_or(PasskeySigninError::Internal)?;
+        if let Err(e) = start(request_id, op) {
+            PUBLIC.abort(&SLOT, request_id);
+            return Err(e);
+        }
+        Ok(request_id)
+    }
+
+    /// OS・ワーカーからの結果を置く。`request_id` 不一致・未登録・既に結果ありは捨てて `false`（先に届いたものだけを採る）。
+    /// 打ち切られた要求の遅れた結果は持ち主がいないため、次の開始が置き換えて捨てる。
     pub(crate) fn deliver(
         request_id: u64,
         result: Result<PasskeyOutcome, PasskeySigninError>,
     ) -> bool {
-        let waiter = {
-            let mut w = WAITERS.lock().unwrap_or_else(|e| e.into_inner());
-            w.iter()
-                .position(|(id, _)| *id == request_id)
-                .map(|i| w.remove(i).1)
-        };
-        if let Some(tx) = waiter {
-            return tx.send(result).is_ok();
-        }
         SLOT.deliver(request_id, result)
     }
 
-    /// Activity 再生成直後に呼ぶ。保留中の要求は復元せず破棄し、旧 `request_id` の完了を無視させる。
+    /// 失われた要求を公開側へ知らせる値。
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn lost() -> Outcome {
+        Err(PasskeySigninError::Internal)
+    }
+
+    /// Activity 再生成直後に呼ぶ。保留中の要求は復元せず破棄し、旧 `request_id` の完了を無視させる。持ち主の印は残し、
+    /// 画面は次の poll で失敗に、公開側（同期の待ちを含む）は次の poll で失われた要求を 1 度だけ通知される。
+    /// 公開側の届いた未取得の結果は残し、そのまま取り出させる（登録済みの資格情報を失敗にせず、再試行で重複させない。
+    /// `PublicEntry::reset`）。
     #[cfg(any(target_os = "android", test))]
     pub(crate) fn reset() {
-        SLOT.reset();
-        // 待っている呼び出しは送信側を捨てて起こす（受信側は `Internal` で戻る）。
-        WAITERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        PUBLIC.reset(&SLOT);
     }
 }
 
-/// Android 版の [`Passkey`]（[`platform_passkey_signin`]）。Credential Manager の完了まで `run` を block する
-/// （期限は置かない。OS の UI の応答待ちを推測の期限で失敗にしない）。RP ID 未設定・不正は `Unsupported`（OS を呼ばない）。
-/// 同時に 1 件だけで、先行（画面の保留・別の待ち）が終わるまで後から呼ぶと `Internal` で即座に戻る。
-/// Activity 再生成で待っている呼び出しは `Internal` で戻る。
+/// Android 版の [`Passkey`]（[`platform_passkey_signin`]）。[`begin_passkey_signin`] と同じ経路で始め、
+/// 結果が届くか要求が失われるまで待つ。
 #[cfg(target_os = "android")]
 struct CallbackPasskey;
 
 #[cfg(target_os = "android")]
 impl crate::contract::Passkey for CallbackPasskey {
     fn run(&self, op: PasskeyOp) -> Result<PasskeyOutcome, PasskeySigninError> {
-        let (request_id, rx) = bridge::begin_external()?;
-        if let Err(e) = crate::android::begin(request_id, op) {
-            bridge::cancel_external(request_id);
-            return Err(e);
-        }
-        rx.recv().unwrap_or(Err(PasskeySigninError::Internal))
+        let request_id = begin_passkey_signin(op)?;
+        bridge::PUBLIC.wait(&bridge::SLOT, request_id, bridge::lost)
+    }
+}
+
+/// 公開入口（Android）: パスキーの登録・サインインを Credential Manager へ依頼し、結果を受け取るための要求 id を返す。
+/// 結果は [`poll_passkey_signin`] で 1 度だけ取り出す。待ちを打ち切るときは [`discard_passkey_signin`] で捨てる
+/// （同期の [`platform_passkey_signin`] は OS の完了まで待つ。打ち切れるのはこちら）。塞がないので UI スレッドから呼んでもよい。
+///
+/// - 進行中の要求（画面経由を含む）・自分の結果が未取得の間・失われた要求をまだ poll / discard で回収していない間は
+///   `Internal` で断る（busy）
+/// - 画面側の届いた未取得の結果は捨てずに画面の受け取り待ちへ移して始める（画面はそのまま受け取る）
+/// - 依頼自体の失敗は `Err`（結果は届かない）。RP ID 未設定・不正は OS を呼ばずに `Unsupported`
+/// - Android 以外は `Unsupported`。Windows は同期の `platform_passkey_signin().run` が OS の UI の応答まで塞いで実結果を返すため、
+///   ワーカースレッドからそちらを使う（そのほかの OS はどちらも `Unsupported`）
+#[cfg(target_os = "android")]
+pub fn begin_passkey_signin(op: PasskeyOp) -> Result<u64, PasskeySigninError> {
+    register_teardown();
+    bridge::begin_public(op, crate::android::begin)
+}
+
+/// Android 以外では成功へ倒さず `Unsupported`。
+#[cfg(not(target_os = "android"))]
+pub fn begin_passkey_signin(op: PasskeyOp) -> Result<u64, PasskeySigninError> {
+    register_teardown();
+    let _ = op;
+    Err(PasskeySigninError::Unsupported)
+}
+
+/// [`begin_passkey_signin`] の結果を取り出す。届いていれば 1 度だけ `Some`。未着（`None` のまま）なら OS はまだ進行中で、
+/// 待てないときは [`discard_passkey_signin`] で打ち切る。旧 id・公開入口でない id・取り出し済み・捨てた id・0・
+/// 対象外の OS は `None`。要求が失われた（Activity 再生成）ときは `Err(Internal)` を 1 度だけ返す。
+///
+/// 打ち切った（`discard` した）要求は、OS 側で後から完了しうる（未確定。登録なら資格情報が作られうる）。そのため結果は届かない。
+/// 並行して同じ id を poll しても、結果が二重に返ることはない。
+pub fn poll_passkey_signin(request_id: u64) -> Option<Result<PasskeyOutcome, PasskeySigninError>> {
+    register_teardown();
+    #[cfg(target_os = "android")]
+    {
+        bridge::PUBLIC.poll(&bridge::SLOT, request_id, bridge::lost)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_passkey_signin`] の自分の要求を捨てて待ちを打ち切る。`request_id` が公開入口の現在の要求のときだけ `true`
+/// （他人の id・取り出し済み・0・対象外の OS は `false`）。以後 [`poll_passkey_signin`] は `None`。
+///
+/// 外すのは受け取りの印だけ（OS が進行中なら slot は残す）で、OS の UI は閉じない。捨てた要求は OS 側で後から完了しうる（未確定）。
+/// 後から届いた結果は id で照合して捨て、新しい要求へ結びつけない。OS がまだ進行中の間は、次の開始
+/// （画面・公開とも）は busy で断られる（OS の UI を重ねないため）。
+pub fn discard_passkey_signin(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(target_os = "android")]
+    {
+        bridge::PUBLIC.discard(&bridge::SLOT, request_id)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = request_id;
+        false
     }
 }
 
@@ -195,12 +247,6 @@ pub fn reset_pending_tracking() {
     bridge::reset();
     crate::android::reset();
 }
-
-/// 画面用 effect が追う自分の分の要求（公開入口 [`platform_passkey_signin`] は別の待ち口を使う）。
-#[cfg(any(target_os = "android", test))]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-static SCREEN_OWNER: fandhe_runtime::request_slot::SlotOwner =
-    fandhe_runtime::request_slot::SlotOwner::new();
 
 /// 公開入口などの先行が進行中で、画面の依頼を受けられないときの表示。
 #[cfg(any(target_os = "android", test))]
@@ -220,6 +266,7 @@ fn drive_callback(
     sender: &CompletionSender<PasskeySigninState>,
     slot: &'static fandhe_runtime::request_slot::RequestSlot<bridge::Outcome>,
     owner: &'static fandhe_runtime::request_slot::SlotOwner,
+    public: &'static fandhe_runtime::request_slot::SlotOwner,
     begin: fn(u64, PasskeyOp) -> Result<(), PasskeySigninError>,
 ) {
     use fandhe_core::screens::passkey_signin::{PasskeyPhase, finish, mark_running};
@@ -227,7 +274,7 @@ fn drive_callback(
     if let Some(view) = take_request(state) {
         let _ = sender.send(Box::new(mark_running));
         let generation = view.generation;
-        let Some(request_id) = bridge::begin_screen(slot, owner) else {
+        let Some(request_id) = bridge::begin_screen(slot, owner, public) else {
             let _ = sender.send(Box::new(move |s: &mut PasskeySigninState| {
                 finish(s, generation, Err(BUSY_MESSAGE.to_string()));
             }));
@@ -273,7 +320,8 @@ pub fn passkey_signin_effect(
         state,
         sender,
         &bridge::SLOT,
-        &SCREEN_OWNER,
+        &bridge::SCREEN_OWNER,
+        bridge::PUBLIC.owner(),
         crate::android::begin,
     );
 }
@@ -360,9 +408,21 @@ pub fn passkey_signin_effect(
     drive_sync(state, sender, &crate::contract::UnsupportedPasskey);
 }
 
-/// 画面を経ない待ち合わせ（プロセス static）を触るテストと `frame` を直列化する。
+/// `bridge` のプロセス static を触るテストと `frame` を直列化する。
 #[cfg(test)]
-pub(crate) static WAITERS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static BRIDGE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 本物の `bridge` の static を触るテストの前処理。[`BRIDGE_TEST_LOCK`] を取り、slot と画面・公開側の持ち主の印を空へ戻す。
+#[cfg(test)]
+pub(crate) fn fresh_bridge() -> std::sync::MutexGuard<'static, ()> {
+    let g = BRIDGE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    bridge::SLOT.reset();
+    bridge::SCREEN_OWNER.release(bridge::SCREEN_OWNER.current());
+    bridge::PUBLIC
+        .owner()
+        .release(bridge::PUBLIC.owner().current());
+    g
+}
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
@@ -425,7 +485,7 @@ mod tests {
 
     #[test]
     fn bridge_drops_stale_request_id_and_second_deliver() {
-        let _g = WAITERS_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = BRIDGE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let id = bridge::begin();
         assert!(!bridge::deliver(id + 1000, Ok(PasskeyOutcome::NotAllowed)));
         assert!(bridge::SLOT.snapshot().is_some_and(|(_, r)| r.is_none()));
@@ -450,18 +510,22 @@ mod tests {
             s: &mut PasskeySigninState,
             slot: &'static RequestSlot<bridge::Outcome>,
             owner: &'static SlotOwner,
+            public: &'static SlotOwner,
             begin: fn(u64, PasskeyOp) -> Result<(), PasskeySigninError>,
         ) {
-            let _g = crate::driver::WAITERS_TEST_LOCK
+            let _g = crate::driver::BRIDGE_TEST_LOCK
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
             let (tx, rx) = std::sync::mpsc::channel();
             let sender = CompletionSender::new(tx, std::sync::Arc::new(NoopWaker));
-            drive_callback(s, &sender, slot, owner, begin);
+            drive_callback(s, &sender, slot, owner, public, begin);
             while let Ok(apply) = rx.try_recv() {
                 apply(s);
             }
         }
+
+        /// 公開入口の要求が無いことを表す持ち主（独立 slot のテスト用）。
+        static NO_PUBLIC: SlotOwner = SlotOwner::new();
 
         fn ok_begin(_id: u64, _op: PasskeyOp) -> Result<(), PasskeySigninError> {
             Ok(())
@@ -490,15 +554,15 @@ mod tests {
             static OWNER: SlotOwner = SlotOwner::new();
             let mut s = PasskeySigninState::default();
             screen::sign_in(&mut s);
-            frame(&mut s, &SLOT, &OWNER, counting_begin_pending);
+            frame(&mut s, &SLOT, &OWNER, &NO_PUBLIC, counting_begin_pending);
             assert_eq!(s.phase, screen::PasskeyPhase::Running);
             let (id, _) = SLOT.snapshot().expect("begin 済み");
             // 保留中に再度観測しても begin は二度呼ばれない。
             let before = CALLS_PENDING.load(Ordering::SeqCst);
-            frame(&mut s, &SLOT, &OWNER, counting_begin_pending);
+            frame(&mut s, &SLOT, &OWNER, &NO_PUBLIC, counting_begin_pending);
             assert_eq!(CALLS_PENDING.load(Ordering::SeqCst), before);
             assert!(SLOT.deliver(id, Ok(PasskeyOutcome::NotAllowed)));
-            frame(&mut s, &SLOT, &OWNER, counting_begin_pending);
+            frame(&mut s, &SLOT, &OWNER, &NO_PUBLIC, counting_begin_pending);
             assert_ne!(s.phase, screen::PasskeyPhase::Running);
             assert!(SLOT.snapshot().is_none());
         }
@@ -509,8 +573,8 @@ mod tests {
             static OWNER_U: SlotOwner = SlotOwner::new();
             let mut s = PasskeySigninState::default();
             screen::register(&mut s);
-            frame(&mut s, &SLOT_U, &OWNER_U, unsupported_begin);
-            frame(&mut s, &SLOT_U, &OWNER_U, unsupported_begin);
+            frame(&mut s, &SLOT_U, &OWNER_U, &NO_PUBLIC, unsupported_begin);
+            frame(&mut s, &SLOT_U, &OWNER_U, &NO_PUBLIC, unsupported_begin);
             assert_eq!(s.status, screen::UNSUPPORTED_STATUS);
             assert!(s.registered.is_none());
 
@@ -518,8 +582,8 @@ mod tests {
             static OWNER_F: SlotOwner = SlotOwner::new();
             let mut s = PasskeySigninState::default();
             screen::sign_in(&mut s);
-            frame(&mut s, &SLOT_F, &OWNER_F, failing_begin);
-            frame(&mut s, &SLOT_F, &OWNER_F, failing_begin);
+            frame(&mut s, &SLOT_F, &OWNER_F, &NO_PUBLIC, failing_begin);
+            frame(&mut s, &SLOT_F, &OWNER_F, &NO_PUBLIC, failing_begin);
             assert!(s.status.is_empty() && s.error.starts_with(screen::FAILED_PREFIX));
         }
 
@@ -527,49 +591,22 @@ mod tests {
         fn public_request_is_not_replaced_and_not_taken_by_screen() {
             static SLOT: RequestSlot<bridge::Outcome> = RequestSlot::new();
             static OWNER: SlotOwner = SlotOwner::new();
-            // 公開入口の待ちが進行中のとき、画面の要求は OS を呼ばず「処理中」の失敗になる。
-            let public = SLOT.try_begin().expect("空き");
+            static PUBLIC_OWNER: SlotOwner = SlotOwner::new();
+            // 公開入口の要求が進行中のとき、画面の要求は OS を呼ばず「処理中」の失敗になる。
+            let public = PUBLIC_OWNER.begin(&SLOT).expect("空き");
             let before = CALLS_BUSY.load(Ordering::SeqCst);
             let mut s = PasskeySigninState::default();
             screen::sign_in(&mut s);
-            frame(&mut s, &SLOT, &OWNER, counting_begin_busy);
+            frame(&mut s, &SLOT, &OWNER, &PUBLIC_OWNER, counting_begin_busy);
             assert_eq!(CALLS_BUSY.load(Ordering::SeqCst), before);
             assert_eq!(s.phase, screen::PasskeyPhase::Idle);
             assert!(s.error.contains(BUSY_MESSAGE));
             // 公開側の id は置き換わらず、結果も画面に取られない。
             assert!(SLOT.deliver(public, Ok(PasskeyOutcome::NotAllowed)));
-            frame(&mut s, &SLOT, &OWNER, counting_begin_busy);
+            frame(&mut s, &SLOT, &OWNER, &PUBLIC_OWNER, counting_begin_busy);
             let (id, ready) = SLOT.snapshot().expect("公開側の保留が残る");
             assert_eq!(id, public);
             assert!(ready.is_some());
-        }
-
-        #[test]
-        fn external_wait_is_isolated_and_second_run_does_not_drop_first() {
-            let _g = crate::driver::WAITERS_TEST_LOCK
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            bridge::reset();
-            static SLOT: RequestSlot<bridge::Outcome> = RequestSlot::new();
-            static OWNER: SlotOwner = SlotOwner::new();
-            let (id1, rx1) = bridge::begin_external().expect("空き");
-            // 待ちの間は画面の依頼も 2 つ目の待ちも拒否される。
-            assert!(bridge::begin_screen(&SLOT, &OWNER).is_none());
-            assert_eq!(
-                bridge::begin_external().err(),
-                Some(PasskeySigninError::Internal)
-            );
-            assert!(bridge::deliver(id1, Ok(PasskeyOutcome::NotAllowed)));
-            // 2 回目が来ても 1 回目の成功は落ちない。
-            let (_id2, _rx2) = bridge::begin_external().expect("1 回目の配送後は空き");
-            assert_eq!(rx1.recv(), Ok(Ok(PasskeyOutcome::NotAllowed)));
-            // 再生成で待っている呼び出しは起こされる。
-            bridge::reset();
-            let (_id3, rx3) = bridge::begin_external().expect("再生成後は空き");
-            let t = std::thread::spawn(move || rx3.recv());
-            std::thread::sleep(std::time::Duration::from_millis(30));
-            bridge::reset();
-            assert!(t.join().unwrap().is_err());
         }
 
         #[test]
@@ -578,11 +615,11 @@ mod tests {
             static OWNER: SlotOwner = SlotOwner::new();
             let mut s = PasskeySigninState::default();
             screen::sign_in(&mut s);
-            frame(&mut s, &SLOT, &OWNER, ok_begin);
+            frame(&mut s, &SLOT, &OWNER, &NO_PUBLIC, ok_begin);
             assert_eq!(s.phase, screen::PasskeyPhase::Running);
             // Activity 再生成で slot が空になっても、画面は Running のまま止まらず失敗で確定する。
             SLOT.reset();
-            frame(&mut s, &SLOT, &OWNER, ok_begin);
+            frame(&mut s, &SLOT, &OWNER, &NO_PUBLIC, ok_begin);
             assert_eq!(s.phase, screen::PasskeyPhase::Idle);
             assert!(s.error.contains(LOST_MESSAGE));
         }
@@ -593,6 +630,144 @@ mod tests {
             let id = SLOT.begin();
             SLOT.reset();
             assert!(!SLOT.deliver(id, Ok(PasskeyOutcome::NotAllowed)));
+        }
+
+        /// 公開入口（begin / poll / discard と同期の待ち）の slot の扱い。本物の `bridge` の static を使う。
+        mod public_entry {
+            use super::*;
+
+            use crate::driver::fresh_bridge as fresh;
+
+            fn begin() -> Result<u64, PasskeySigninError> {
+                bridge::begin_public(PasskeyOp::SignIn, ok_begin)
+            }
+
+            fn poll(id: u64) -> Option<bridge::Outcome> {
+                bridge::PUBLIC.poll(&bridge::SLOT, id, bridge::lost)
+            }
+
+            fn screen_begin() -> Option<u64> {
+                bridge::begin_screen(&bridge::SLOT, &bridge::SCREEN_OWNER, bridge::PUBLIC.owner())
+            }
+
+            /// 先行が進行中・未取得の間は busy。依頼自体の失敗（RP ID 未設定の `Unsupported` 等）は slot を空けて返し、次を受け付ける。
+            #[test]
+            fn busy_while_in_flight_and_failed_start_frees_the_slot() {
+                let _g = fresh();
+                let first = begin().unwrap();
+                assert_eq!(begin(), Err(PasskeySigninError::Internal));
+                assert!(bridge::deliver(first, Ok(PasskeyOutcome::NotAllowed)));
+                assert_eq!(begin(), Err(PasskeySigninError::Internal));
+                assert_eq!(poll(first), Some(Ok(PasskeyOutcome::NotAllowed)));
+                assert_eq!(poll(first), None);
+
+                assert_eq!(
+                    bridge::begin_public(PasskeyOp::Register, unsupported_begin),
+                    Err(PasskeySigninError::Unsupported)
+                );
+                assert!(bridge::SLOT.snapshot().is_none());
+                assert!(begin().is_ok(), "依頼の失敗の後は次を受け付ける");
+            }
+
+            /// 打ち切り: poll は `None` のまま戻れ、OS が進行中の間は次の開始が busy。後から届いた結果は捨て、
+            /// 次の要求へ結びつかない（OS の UI を重ねない）。
+            #[test]
+            fn discard_gives_up_waiting_and_drops_the_late_result() {
+                let _g = fresh();
+                let first = begin().unwrap();
+                assert_eq!(poll(first), None);
+                assert!(bridge::PUBLIC.discard(&bridge::SLOT, first));
+                assert!(!bridge::PUBLIC.discard(&bridge::SLOT, first));
+                assert_eq!(poll(first), None);
+                assert!(begin().is_err());
+                assert!(screen_begin().is_none());
+                assert!(bridge::deliver(first, Ok(PasskeyOutcome::NotAllowed)));
+                let second = begin().expect("OS の完了後は次を受け付ける");
+                assert_ne!(first, second);
+                assert_eq!(poll(first), None);
+                assert_eq!(poll(second), None, "古い結果が新しい要求へ結びつかない");
+                assert!(bridge::deliver(
+                    second,
+                    Err(PasskeySigninError::Unsupported)
+                ));
+                assert_eq!(poll(second), Some(Err(PasskeySigninError::Unsupported)));
+            }
+
+            /// 同期の待ち（`platform_passkey_signin` が使う `wait`）は、結果が届けば戻り、再生成の `reset` でも
+            /// `Internal` で戻る。戻らなければ期限で落とす（テストを止めない）。
+            #[test]
+            fn sync_wait_returns_on_result_and_on_reset() {
+                let _g = fresh();
+                let wait = |id: u64| {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(bridge::PUBLIC.wait(&bridge::SLOT, id, bridge::lost));
+                    });
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                    rx
+                };
+                let limit = std::time::Duration::from_secs(5);
+
+                let id = begin().unwrap();
+                let rx = wait(id);
+                assert!(bridge::deliver(id, Ok(PasskeyOutcome::NotAllowed)));
+                assert_eq!(rx.recv_timeout(limit), Ok(Ok(PasskeyOutcome::NotAllowed)));
+
+                let id = begin().unwrap();
+                let rx = wait(id);
+                bridge::reset();
+                assert_eq!(
+                    rx.recv_timeout(limit),
+                    Ok(Err(PasskeySigninError::Internal))
+                );
+                assert!(begin().is_ok());
+            }
+
+            /// 再生成の reset は、公開側の届いた未取得の結果を消さない（登録済みを失敗にせず、再試行で重複させない）。
+            #[test]
+            fn reset_keeps_public_ready_result() {
+                let _g = fresh();
+                let id = begin().unwrap();
+                assert!(bridge::deliver(id, Ok(PasskeyOutcome::NotAllowed)));
+                bridge::reset();
+                assert_eq!(poll(id), Some(Ok(PasskeyOutcome::NotAllowed)));
+            }
+
+            /// 画面と公開入口は互いの進行中の要求を置き換えない。画面側の届いた未取得の結果は、公開入口の開始が
+            /// 捨てずに画面の受け取り待ちへ移す。
+            #[test]
+            fn screen_and_public_exclude_each_other() {
+                let _g = fresh();
+                let screen = screen_begin().unwrap();
+                assert!(begin().is_err());
+                assert!(bridge::deliver(screen, Ok(PasskeyOutcome::NotAllowed)));
+                let public = begin().expect("画面の結果は退避して始める");
+                assert_eq!(
+                    bridge::SLOT.snapshot_of(screen),
+                    Some(Some(Ok(PasskeyOutcome::NotAllowed)))
+                );
+                assert!(screen_begin().is_none());
+                assert!(bridge::deliver(
+                    public,
+                    Err(PasskeySigninError::Unsupported)
+                ));
+                // 公開側の未取得の結果は画面から守る。
+                assert!(screen_begin().is_none());
+                assert_eq!(poll(public), Some(Err(PasskeySigninError::Unsupported)));
+                assert!(screen_begin().is_some());
+            }
+
+            /// Android 以外の公開入口は成功へ倒さない。
+            #[cfg(not(target_os = "android"))]
+            #[test]
+            fn public_entry_is_unsupported_off_android() {
+                assert_eq!(
+                    begin_passkey_signin(PasskeyOp::SignIn),
+                    Err(PasskeySigninError::Unsupported)
+                );
+                assert_eq!(poll_passkey_signin(1), None);
+                assert!(!discard_passkey_signin(1));
+            }
         }
     }
 

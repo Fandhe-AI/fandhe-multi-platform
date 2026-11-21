@@ -882,6 +882,14 @@ calendar の `platform_calendar().add_event` と live-activity の `run_live_act
 | slot | 依頼した値と OS の生の結果（`(u32, Result<BadgeOutcome, AppBadgeError>)`）を置く。画面は `begin_excluding(&[PUBLIC])`（旧版は公開側の未取得の結果を守らなかった）、公開入口は `PublicEntry::begin`。依頼の失敗は `abort` |
 | busy・失われた要求 | どちらも `Internal`（エラー型に文言を持たない） |
 
+### passkey-signin（#1450）
+
+| 項目 | 扱い |
+| --- | --- |
+| 入口 | `begin_passkey_signin(PasskeyOp)`・`poll_passkey_signin`・`discard_passkey_signin`（Android）。Windows は同期の `run` が OS の UI の応答まで塞いで実結果を返すため、ほかの OS と同じく `Unsupported`・`None`・`false` |
+| slot | OS の生の結果を置く（旧版と同じ）。Android の画面は `begin_excluding(&[PUBLIC])`、公開入口は `PublicEntry::begin`。Windows の画面のワーカーは同じ `SLOT` を従来どおり `begin` で使う（公開入口と同時には走らない） |
+| busy・失われた要求 | どちらも `Internal`（エラー型に文言を持たない）。RP ID 未設定・不正は OS を呼ばずに `Unsupported` で、slot を空ける |
+
 ## 34. 終了処理と再生成時の破棄を登録表へ移す（#1453）
 
 入口の `lifecycle.rs` が feature つきで呼んでいた終了処理・画面の破棄・Android の再生成時の破棄を、`fandhe-runtime` の登録表
