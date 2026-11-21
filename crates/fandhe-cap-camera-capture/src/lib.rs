@@ -56,9 +56,9 @@ const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 
 /// デスクトップ向けダミーカメラの撮影サイズ（[`DummyCamera`] へ渡す）。
 /// Android・iOS は実カメラのため対象外。
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 const DUMMY_WIDTH: u32 = 160;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 const DUMMY_HEIGHT: u32 = 120;
 
 /// 撮影結果の画像。`rgba.len()` は常に `width * height * 4`（RGBA・行優先・パディングなし）。
@@ -147,8 +147,20 @@ impl Camera for DummyCamera {
     }
 }
 
+/// 常に非対応を返す実装（wasm32 の [`platform_camera_capture`] が返す、#1456）。Web の実装は `fandhe-web-dom` に残るため、
+/// `#[fandhe::main]` の Web で [`DummyCamera`] の格子画像を撮影の成功として返さない。
+#[cfg(any(target_arch = "wasm32", test))]
+struct UnsupportedCamera;
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl Camera for UnsupportedCamera {
+    fn capture(&self) -> Result<Image, CameraError> {
+        Err(CameraError::Unsupported("camera"))
+    }
+}
+
 /// 実行対象プラットフォームに応じたカメラ実装を返す（[`camera_capture_effect`] から
-/// 撮影開始時のみ呼ばれる）。Android・iOS は実カメラ、それ以外（デスクトップ）は [`DummyCamera`]。
+/// 撮影開始時のみ呼ばれる）。Android・iOS は実カメラ、wasm32 は非対応、それ以外（デスクトップ）は [`DummyCamera`]。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 pub fn platform_camera_capture() -> Arc<dyn Camera> {
     #[cfg(target_os = "android")]
@@ -159,7 +171,11 @@ pub fn platform_camera_capture() -> Arc<dyn Camera> {
     {
         Arc::new(ios::IosCamera)
     }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(UnsupportedCamera)
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     {
         Arc::new(DummyCamera {
             width: DUMMY_WIDTH,
@@ -171,6 +187,26 @@ pub fn platform_camera_capture() -> Arc<dyn Camera> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsupported_camera_never_returns_image() {
+        assert!(matches!(
+            UnsupportedCamera.capture(),
+            Err(CameraError::Unsupported("camera"))
+        ));
+    }
+
+    /// wasm32 の dispatch が [`DummyCamera`]（格子画像の嘘の成功）へ落ちないこと（#1456）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
+    #[test]
+    fn wasm32_dispatch_returns_unsupported() {
+        let src = include_str!("lib.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(", "UnsupportedCamera)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
 
     #[test]
     fn dummy_rgba_length_matches_dimensions() {

@@ -24,8 +24,11 @@
 //! （「取得」ボタン）で固定する。`Failed` 時の「再試行」ボタンは表示されないが、「取得」の `start_fetch` は
 //! `Failed` からも `Requested` へ進むため、`Failed` の表示のまま再度「取得」を押せば再試行できる。
 
+use crate::contract::Http;
+#[cfg(target_arch = "wasm32")]
+use crate::contract::UnsupportedHttp;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::contract::{Http, UreqHttp};
+use crate::contract::UreqHttp;
 use fandhe_core::screens::http_fetch::{FetchPhase, HttpFetchState, finish_fetch, mark_loading};
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
@@ -43,11 +46,21 @@ const ITEMS_URL: &str = match option_env!("FANDHE_ITEMS_URL") {
     None => "http://127.0.0.1:8787/items.json",
 };
 
-/// 取得に使う共通の `Http` 実装（[`UreqHttp`]）を返す。ネイティブのみ（Web は `web.rs` が fetch を使う）。
+/// 取得に使う共通の `Http` 実装を返す。ネイティブは [`UreqHttp`]。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
-#[cfg(not(target_arch = "wasm32"))]
+///
+/// wasm32 は [`UnsupportedHttp`]（`get` が常に `HttpGetError::Unsupported`）。ブラウザの `fetch` は非同期で同期の
+/// `Http::get` に載らないため。`#[fandhe::main]` の Web からも呼べるが取得はできない（#1456。状態型に依存しない
+/// 非同期の入口は後続）。DOM 出力の画面 effect（wasm32 版 [`http_fetch_effect`]）は `web.rs` の fetch を使う。
 pub fn platform_http_get() -> Box<dyn Http> {
-    Box::new(UreqHttp::new())
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Box::new(UreqHttp::new())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Box::new(UnsupportedHttp)
+    }
 }
 
 /// `url` が `http://<host>...` 形式（スキームの後にホスト部が 1 文字以上続き、
@@ -103,8 +116,7 @@ const _: () = assert!(
 /// （`crate::contract::MAX_ITEMS`）は Web 実装（`web.rs`）と共有する
 /// `crate::contract::parse_items` に委譲する（Issue #985、二重管理を避ける SSOT 方針）。
 /// エラーメッセージに応答本文・URL 全体は含めない（security.md A09 ログ方針、
-/// `DeviceError` の踏襲）。
-#[cfg(not(target_arch = "wasm32"))]
+/// `DeviceError` の踏襲）。wasm32 では [`platform_http_get`] が非対応のため、それを渡すと `Unsupported` の文言で失敗する。
 pub fn fetch_items(http: &dyn Http, url: &str) -> Result<Vec<String>, String> {
     let body = http.get(url).map_err(|err| err.to_string())?;
     crate::contract::parse_items(&body)

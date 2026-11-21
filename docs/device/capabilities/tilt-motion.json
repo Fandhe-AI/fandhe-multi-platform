@@ -56,11 +56,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "api": "`DeviceOrientationEvent`（`beta`/`gamma`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/deviceorientation_event",
       "safari": "対応（ただし上記 `requestPermission()` 未配線のため許可ボタンが無く、Safari では「取得できない」表示になる）",
-      "note": "`DeviceOrientationEvent` の `beta`/`gamma`（度）から重力ベクトル相当の傾きへ変換し、`screen.orientation.angle` で画面回転を補正する（`fandhe_cap_tilt_motion::driver::gravity_to_tilt` と同じ回転表）。null（センサ無し環境で 1 回だけ出る）・非有限値・API 不在・非 secure context・3 秒間無応答は「取得できない」（`SensorStatus::Unavailable`）にし、0 の傾きを成功値として出さない。初期表示は「取得しています」（`Waiting`）。`document.hidden`・`pagehide` でリスナーを外し `Waiting` に戻す（最後の値を使い続けない）、`pageshow`・可視化復帰で再登録する。iOS Safari の `requestPermission()`（ユーザー操作起因の許可ボタン）は未配線（out-of-scope-tracking.md 対象）。横持ちでの軸の向きは実機未確認（人間担当）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。`DeviceOrientationEvent` の `beta`/`gamma`（度）から重力ベクトル相当の傾きへ変換し、`screen.orientation.angle` で画面回転を補正する（`fandhe_cap_tilt_motion::driver::gravity_to_tilt` と同じ回転表）。null（センサ無し環境で 1 回だけ出る）・非有限値・API 不在・非 secure context・3 秒間無応答は「取得できない」（`SensorStatus::Unavailable`）にし、0 の傾きを成功値として出さない。初期表示は「取得しています」（`Waiting`）。`document.hidden`・`pagehide` でリスナーを外し `Waiting` に戻す（最後の値を使い続けない）、`pageshow`・可視化復帰で再登録する。iOS Safari の `requestPermission()`（ユーザー操作起因の許可ボタン）は未配線（out-of-scope-tracking.md 対象）。横持ちでの軸の向きは実機未確認（人間担当）",
       "sourceName": [
         "センサ（傾き）"
       ],

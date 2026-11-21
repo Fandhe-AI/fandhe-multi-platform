@@ -20,7 +20,8 @@ pub trait Http: Send + Sync {
     /// 私設 IPv4 許可の経緯は Issue #660。この平文許可は開発・実機検証用の固定 URL
     /// を前提とし、実行時のユーザー入力 URL には適用しない。SSRF の到達範囲が
     /// 私設網まで広がるため）。応答本文には実装ごとの上限があり、
-    /// リダイレクトは追跡しない契約（`UreqHttp` のコメント参照）。
+    /// リダイレクトは追跡しない契約（`UreqHttp` のコメント参照）。同期の入口が無いターゲット（wasm32）は
+    /// [`UnsupportedHttp`] が `HttpGetError::Unsupported` を返す。
     fn get(&self, url: &str) -> Result<Vec<u8>, HttpGetError>;
 }
 
@@ -43,6 +44,17 @@ pub fn parse_items(body: &[u8]) -> Result<Vec<String>, String> {
     let items: Vec<String> =
         serde_json::from_slice(body).map_err(|_| "応答の解析に失敗しました".to_string())?;
     Ok(items.into_iter().take(MAX_ITEMS).collect())
+}
+
+/// 常に非対応を返す実装（wasm32 の [`crate::platform_http_get`] が返す）。ブラウザの `fetch` は非同期で、
+/// 同期の [`Http::get`] に載らないため（#1456）。成功へは倒さない。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct UnsupportedHttp;
+
+impl Http for UnsupportedHttp {
+    fn get(&self, _url: &str) -> Result<Vec<u8>, HttpGetError> {
+        Err(HttpGetError::Unsupported("http_get"))
+    }
 }
 
 /// `ureq` + rustls（ring バックエンド）による共通 `Http` 実装（desktop 向け）。
@@ -217,6 +229,14 @@ mod parse_items_tests {
         assert_eq!(
             parse_items(body),
             Ok(vec!["りんご".to_string(), "みかん".to_string()])
+        );
+    }
+
+    #[test]
+    fn unsupported_never_returns_body() {
+        assert_eq!(
+            UnsupportedHttp.get("https://example.com/"),
+            Err(HttpGetError::Unsupported("http_get"))
         );
     }
 
