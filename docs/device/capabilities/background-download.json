@@ -53,8 +53,8 @@
       "api": "Background Fetch API",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Background_Fetch_API",
       "safari": "非対応（Chrome 74 以降のみ。Firefox も非対応）",
-      "note": "実装済み（#393）。専用の Service Worker と専用 scope で `backgroundFetch.fetch` を呼び、同一オリジンの小さなファイル 1 つを依頼する。結果と本文は Cache Storage に置き、取り消し（失敗にしない）・HTTP エラー・0 バイト・保存ファイル欠落・許可外の最終 URL（失敗）を分ける。守る範囲: 1 マウント内の順序、世代による古い完了の破棄、嘘の成功の禁止。守らない範囲: 複数タブ、再起動後の完了理由の正確さ、ブラウザ UI から取り消したときの反映の時間差。タブを閉じても続くか、Firefox・Safari の非対応表示、シークレットは #380 の目視で確かめる。進捗と取り消しはブラウザの UI にも出る",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#393）。専用の Service Worker と専用 scope で `backgroundFetch.fetch` を呼び、同一オリジンの小さなファイル 1 つを依頼する。結果と本文は Cache Storage に置き、取り消し（失敗にしない）・HTTP エラー・0 バイト・保存ファイル欠落・許可外の最終 URL（失敗）を分ける。守る範囲: 1 マウント内の順序、世代による古い完了の破棄、嘘の成功の禁止。守らない範囲: 複数タブ、再起動後の完了理由の正確さ、ブラウザ UI から取り消したときの反映の時間差。タブを閉じても続くか、Firefox・Safari の非対応表示、シークレットは #380 の目視で確かめる。進捗と取り消しはブラウザの UI にも出る",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#380）",
       "impl": "crates/fandhe-web-dom/src/background_download.rs + crates/fandhe-web-dom/web/background-download-sw.js + crates/fandhe-core/src/screens/background_download.rs + crates/fandhe-cap-background-download/src/contract.rs、Issue #393"
     }

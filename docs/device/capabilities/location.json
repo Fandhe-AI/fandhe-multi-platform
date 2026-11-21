@@ -60,11 +60,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（DOM 出力のみ・未確認）",
       "api": "Geolocation API",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API",
       "safari": "対応（macOS / iOS Safari とも）",
-      "note": "実装済み（旧#891）。`navigator.geolocation.watchPosition` による継続 push、`clearWatch` による購読解除（再試行時・`pagehide` 時）。`PositionError` の `PERMISSION_DENIED` → 拒否表示、`POSITION_UNAVAILABLE`/`TIMEOUT`/その他 → 再試行可能表示、`navigator.geolocation` 無し・非 secure context・起動失敗 → 使えない表示に対応づけ。Web は OS の位置情報サービス無効を区別する API が無いため「サービスがオフ」表示は出ない。座標・エラー文言は console 等へ一切出力しない。自動運転環境のため実ブラウザでの権限ダイアログ操作は未確認",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#891）。`navigator.geolocation.watchPosition` による継続 push、`clearWatch` による購読解除（再試行時・`pagehide` 時）。`PositionError` の `PERMISSION_DENIED` → 拒否表示、`POSITION_UNAVAILABLE`/`TIMEOUT`/その他 → 再試行可能表示、`navigator.geolocation` 無し・非 secure context・起動失敗 → 使えない表示に対応づけ。Web は OS の位置情報サービス無効を区別する API が無いため「サービスがオフ」表示は出ない。座標・エラー文言は console 等へ一切出力しない。自動運転環境のため実ブラウザでの権限ダイアログ操作は未確認",
       "sourceName": [
         "位置情報"
       ],

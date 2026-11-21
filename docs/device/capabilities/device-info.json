@@ -50,8 +50,8 @@
       "api": "`navigator.userAgentData`（`platform` / `getHighEntropyValues` の `platformVersion` と `model`）、`navigator.userAgent`（OS 名の判定のみ）、`navigator.deviceMemory`。空き容量の API は使わない",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/NavigatorUAData/getHighEntropyValues",
       "safari": "`userAgentData`・`deviceMemory` は非対応。OS 名は UA から粗く判定し、版・機種・メモリは不明",
-      "note": "実装済み（旧#1307）。Web は `DeviceInfo` トレイトを経由しない。空き容量は常に不明（`StorageManager.estimate()` はオリジンへの割当の見積りで端末の空き容量ではないため呼ばない）。Windows の `platformVersion` は 13 以上が Windows 11 を表す符号。`deviceMemory` はブラウザが 2 のべき乗へ丸め上限も付けるため実際の搭載量より小さく出ることがあり、画面の「約」表示は未対応。UA 文字列は表示せず固定の OS 名だけを判定する。個体識別子は取らない。守る範囲: 1 マウント内の取得・不明／0／失敗の区別・失敗を成功値へ畳まないこと・個体識別子を取らないこと。守らない範囲: OS 間・ブラウザ間の粒度の一致、`deviceMemory` の丸めと上限、UA の偽装、複数タブ間の一致、`getHighEntropyValues` が解決しない場合の期限。実ブラウザの目視は #20",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1307）。Web は `DeviceInfo` トレイトを経由しない。空き容量は常に不明（`StorageManager.estimate()` はオリジンへの割当の見積りで端末の空き容量ではないため呼ばない）。Windows の `platformVersion` は 13 以上が Windows 11 を表す符号。`deviceMemory` はブラウザが 2 のべき乗へ丸め上限も付けるため実際の搭載量より小さく出ることがあり、画面の「約」表示は未対応。UA 文字列は表示せず固定の OS 名だけを判定する。個体識別子は取らない。守る範囲: 1 マウント内の取得・不明／0／失敗の区別・失敗を成功値へ畳まないこと・個体識別子を取らないこと。守らない範囲: OS 間・ブラウザ間の粒度の一致、`deviceMemory` の丸めと上限、UA の偽装、複数タブ間の一致、`getHighEntropyValues` が解決しない場合の期限。実ブラウザの目視は #20",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#20）",
       "impl": "crates/fandhe-web-dom/src/device_info.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/device_info_show.rs、Issue 旧#1307"
     }

@@ -57,11 +57,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "api": "Web Authentication API（WebAuthn）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API",
       "safari": "対応（Touch ID / Face ID 経由の platform authenticator）",
-      "note": "実装済み（旧#909）。サーバーを持たないため、platform authenticator が user verification を行ったことを `authenticatorData` の UV フラグで端末ローカルに確認する用途に限る。サーバー検証を伴う本人認証ではない。初回は `navigator.credentials.create`（platform / userVerification required / residentKey preferred）で登録し credential ID のみ `localStorage` に保持、2 回目以降は `get`。公開鍵・署名は保持しない。`NotAllowedError` はキャンセル扱い（credential 消失時もキャンセルに見える天井あり）。wasm32 ビルド通過。ブラウザ目視で「認証する」ボタン描画・secure context/`navigator.credentials` 判定・`create()` 呼び出しまで到達することを確認（自動運転セッションは仮想 authenticator・Touch ID の操作ができないため、実際の認証成立・キャンセル系の目視は人間確認待ち）。**注意**: WebAuthn の UV は PIN 等の生体以外の方式でも成立しうる（Windows Hello を PIN のみで設定した端末等）。macOS の `LAPolicyDeviceOwnerAuthenticationWithBiometrics` 固定とは異なり、Web 経路の「認証した」は生体認証成功を保証しない（ブラウザ側に生体方式を区別する標準 API が無いための既知の天井、`crates/fandhe-web-dom/src/biometric_auth.rs` モジュール doc 参照）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#909）。サーバーを持たないため、platform authenticator が user verification を行ったことを `authenticatorData` の UV フラグで端末ローカルに確認する用途に限る。サーバー検証を伴う本人認証ではない。初回は `navigator.credentials.create`（platform / userVerification required / residentKey preferred）で登録し credential ID のみ `localStorage` に保持、2 回目以降は `get`。公開鍵・署名は保持しない。`NotAllowedError` はキャンセル扱い（credential 消失時もキャンセルに見える天井あり）。wasm32 ビルド通過。ブラウザ目視で「認証する」ボタン描画・secure context/`navigator.credentials` 判定・`create()` 呼び出しまで到達することを確認（自動運転セッションは仮想 authenticator・Touch ID の操作ができないため、実際の認証成立・キャンセル系の目視は人間確認待ち）。**注意**: WebAuthn の UV は PIN 等の生体以外の方式でも成立しうる（Windows Hello を PIN のみで設定した端末等）。macOS の `LAPolicyDeviceOwnerAuthenticationWithBiometrics` 固定とは異なり、Web 経路の「認証した」は生体認証成功を保証しない（ブラウザ側に生体方式を区別する標準 API が無いための既知の天井、`crates/fandhe-web-dom/src/biometric_auth.rs` モジュール doc 参照）",
       "sourceName": [
         "生体認証"
       ],

@@ -50,8 +50,8 @@
       "api": "`location.href` で `mailto:` / `sms:` へ遷移（URL は `ComposeRequest::to_url` が組み立てる）",
       "url": "https://www.rfc-editor.org/rfc/rfc6068",
       "safari": "実ブラウザ確認（#34）で確かめる",
-      "note": "実装済み（旧#1387）。To（複数）/ CC / BCC は `mailto:` の `,` 連結と `cc=` / `bcc=` で渡す（Issue #33）。結果は `HandedOff` のみ（遷移を依頼しただけ。ハンドラの有無・送信は取れない）。入力不正は遷移せず失敗、`set_href` の例外は固定文言の失敗。守る範囲: 入力検査と URL への注入防止、`HandedOff` を送信済みと見せないこと、発送記録の解放。守らない範囲: ハンドラの有無、作成画面を開いた後の操作、ブラウザ差によるページ遷移扱い、デスクトップでの `sms:` の無反応、複数タブ、wasm canvas 経路",
-      "detail": "できている（Chrome で確認・他ブラウザは未確認）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1387）。To（複数）/ CC / BCC は `mailto:` の `,` 連結と `cc=` / `bcc=` で渡す（Issue #33）。結果は `HandedOff` のみ（遷移を依頼しただけ。ハンドラの有無・送信は取れない）。入力不正は遷移せず失敗、`set_href` の例外は固定文言の失敗。守る範囲: 入力検査と URL への注入防止、`HandedOff` を送信済みと見せないこと、発送記録の解放。守らない範囲: ハンドラの有無、作成画面を開いた後の操作、ブラウザ差によるページ遷移扱い、デスクトップでの `sms:` の無反応、複数タブ、wasm canvas 経路",
+      "detail": "できている（DOM 出力のみ・Chrome で確認・他ブラウザは未確認）",
       "implStatus": "実装済み（Chrome で確認済み・Firefox / Safari は未確認）",
       "impl": "crates/fandhe-web-dom/src/compose_mail_sms.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/compose_mail_sms.rs + crates/fandhe-cap-compose-mail-sms/src/contract.rs、Issue 旧#1387、Issue #33"
     }

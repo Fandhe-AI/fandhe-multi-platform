@@ -46,9 +46,9 @@
       "status": "done",
       "api": "`navigator.setAppBadge(n)`（0 で消去。`clearAppBadge` は使わない）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Badging_API",
-      "note": "実装済み（旧#1363）。成功は「ブラウザへ渡した」までで、PWA 未インストール時は表示されない（PWA かどうかは推定しない）。UA が 99+ 等へ丸めうる。写像: 10000 以上は API を呼ばず失敗 / `setAppBadge` が無い・`SecurityError` は `Unsupported` / `NotAllowedError` は `Denied` / その他の reject は固定文言の失敗（例外の内容は出さない）。守る範囲: 1 マウント内の要求と完了の順序・嘘の成功の禁止・資源の解放（`release_mount`）。守らない範囲: PWA 未インストール時の無表示・複数タブ間の一致・OS や利用者がバッジを消したときの表示値との食い違い・Promise が解決しない場合の期限・egui canvas 経路。実機確認で、件数の入力欄が描画されず確認できなかった（#74）。",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1363）。成功は「ブラウザへ渡した」までで、PWA 未インストール時は表示されない（PWA かどうかは推定しない）。UA が 99+ 等へ丸めうる。写像: 10000 以上は API を呼ばず失敗 / `setAppBadge` が無い・`SecurityError` は `Unsupported` / `NotAllowedError` は `Denied` / その他の reject は固定文言の失敗（例外の内容は出さない）。守る範囲: 1 マウント内の要求と完了の順序・嘘の成功の禁止・資源の解放（`release_mount`）。守らない範囲: PWA 未インストール時の無表示・複数タブ間の一致・OS や利用者がバッジを消したときの表示値との食い違い・Promise が解決しない場合の期限・egui canvas 経路。実機確認で、件数の入力欄が描画されず確認できなかった（#74）。",
       "safari": "Safari の対応状況と許可の扱いは実ブラウザ確認（#28）で確かめる",
-      "detail": "できている（実機確認で不具合あり）",
+      "detail": "できている（DOM 出力のみ・実機確認で不具合あり）",
       "implStatus": "実装済み（実機確認で不具合あり）",
       "impl": "crates/fandhe-web-dom/src/app_badge.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/app_badge_set.rs + crates/fandhe-cap-app-badge/src/contract.rs、Issue 旧#1363"
     }

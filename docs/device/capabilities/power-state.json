@@ -50,8 +50,8 @@
       "api": "Battery Status API（`navigator.getBattery()`）。熱・省電力の API は無し",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Battery_Status_API",
       "safari": "非対応（Firefox も非対応との認識。MDN の互換表では未確認）",
-      "note": "実装済み（旧#1277）。1 秒間隔の pull で、`getBattery()` はマウントごとに 1 回だけ呼ぶ。電池なしの組（level 1・充電中・chargingTime 0・dischargingTime ∞）は満充電と区別できないため不明として表示し、満充電は出さない。省電力・熱は API が無く常に不明。API が無いブラウザ（Safari・Firefox）・非 secure context・NotAllowedError / SecurityError は非対応表示、その他の reject は失敗表示で止まる（再取得しない）。守る範囲: 1 マウント内の取得・電池なしを偽らない・失敗を成功値へ畳まないこと。守らない範囲: 複数タブ間の一致、変化の反映遅れ（最大 1 秒）、ブラウザによる level の丸め。Chromium のみ（MDN は Limited availability）。熱状態は Compute Pressure API（Chromium・Experimental）が別にある（本 issue の対象外）。実ブラウザの目視は #16",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1277）。1 秒間隔の pull で、`getBattery()` はマウントごとに 1 回だけ呼ぶ。電池なしの組（level 1・充電中・chargingTime 0・dischargingTime ∞）は満充電と区別できないため不明として表示し、満充電は出さない。省電力・熱は API が無く常に不明。API が無いブラウザ（Safari・Firefox）・非 secure context・NotAllowedError / SecurityError は非対応表示、その他の reject は失敗表示で止まる（再取得しない）。守る範囲: 1 マウント内の取得・電池なしを偽らない・失敗を成功値へ畳まないこと。守らない範囲: 複数タブ間の一致、変化の反映遅れ（最大 1 秒）、ブラウザによる level の丸め。Chromium のみ（MDN は Limited availability）。熱状態は Compute Pressure API（Chromium・Experimental）が別にある（本 issue の対象外）。実ブラウザの目視は #16",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#16）",
       "impl": "crates/fandhe-web-dom/src/power_state.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/power_state_show.rs、Issue 旧#1277"
     }

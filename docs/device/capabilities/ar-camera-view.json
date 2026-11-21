@@ -46,9 +46,9 @@
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API",
       "safari": "非対応（iOS / iPadOS の Safari は WebXR 自体が無く、visionOS の Safari は immersive-vr のみ）",
       "impl": "crates/fandhe-web-dom/src/ar.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-core/src/screens/ar_show.rs + crates/fandhe-cap-ar/src/contract.rs、Issue #309",
-      "detail": "できている（ヘッドレス Chrome で非対応表示まで確認・実機は未確認）",
+      "detail": "できている（DOM 出力のみ・ヘッドレス Chrome で非対応表示まで確認・実機は未確認）",
       "implStatus": "実装済み・ヘッドレス Chrome で非対応表示まで確認。ARCore 対応 Android 端末の Chrome での確認は #306",
-      "note": "`ar` の Web 実装で、WebXR `immersive-ar` のブラウザがカメラ映像を合成している。マウント先の DOM を `dom-overlay` の root にしてカメラ映像へ重ねる。実質 Android Chrome 限定（Safari 非対応）"
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。`ar` の Web 実装で、WebXR `immersive-ar` のブラウザがカメラ映像を合成している。マウント先の DOM を `dom-overlay` の root にしてカメラ映像へ重ねる。実質 Android Chrome 限定（Safari 非対応）"
     }
   },
   "note": "カメラ映像を背景に AR を重ねて出す。`ar`（追跡の数値だけを出す）から切り出した行。iOS は `ar` の画面（`ar_show`）に映像を足す。Web と同じく、1 つの AR セッションの映像と追跡の数値を 1 画面に出す。Web は WebXR `immersive-ar` で実装済み。Android・macOS・Windows は `ar` と同じ理由で no",

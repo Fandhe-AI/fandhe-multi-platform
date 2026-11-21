@@ -56,11 +56,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（DOM 出力のみ・未確認）",
       "api": "`MediaDevices.getUserMedia` + `MediaRecorder`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia",
       "safari": "対応",
-      "note": "実装済み（実ブラウザ未確認）。`navigator.mediaDevices.getUserMedia({audio: true})` でマイクを取得し `MediaRecorder`（`dataavailable`/`onstop`/`onerror`）で録音、`Blob` を`ArrayBuffer` へ読み切ってバイト列化する。期限は `setTimeout`（30 秒、Rust 側 `MAX_RECORD_MS`と同じ値）で OS 側からも自動停止し、Rust 側の `tick` 自動停止と揃える（両者とも`state() === \"recording\"` を確認してから `stop()` するため二重停止は無害）。経過秒数の反映は `rAF` ではなく `setInterval`（1 秒間隔、`Date.now()` の実測差分）を使い、タブ非表示中も自動停止経路が止まらないようにする。mime はブラウザ差があり（Chrome/Firefox は`audio/webm`、Safari は `audio/mp4`）`MediaRecorder.mimeType`/`Blob.type` から解決する。権限確認・録音完了が非同期のため `MicRecorder` トレイトは通さず、`fandhe_core::screens::mic_record` へ直接書き戻す。`pagehide`（bfcache 退避含む）で録音中のセッションを破棄し「録音が中断されました」を返す（再開はしない）。0 バイト・`duration 0`・8 MiB 超は`fandhe_cap_mic_record::build_recording` の SSOT で失敗にする。既知の天井: `mount_with_effect`は状態から `Screen` を再構築しないため、Web の検証エントリポイントでは録音中の「停止」ボタンが表示されず、v1 は 30 秒自動停止でのみ正常系を観測する（`take_stop_request` 経路自体は実装済み）。bfcache からの再開なし・`timeslice` 分割やビットレート指定なし。実ブラウザ（Chrome/Safari/Firefox）での目視確認は人間確認待ち",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（実ブラウザ未確認）。`navigator.mediaDevices.getUserMedia({audio: true})` でマイクを取得し `MediaRecorder`（`dataavailable`/`onstop`/`onerror`）で録音、`Blob` を`ArrayBuffer` へ読み切ってバイト列化する。期限は `setTimeout`（30 秒、Rust 側 `MAX_RECORD_MS`と同じ値）で OS 側からも自動停止し、Rust 側の `tick` 自動停止と揃える（両者とも`state() === \"recording\"` を確認してから `stop()` するため二重停止は無害）。経過秒数の反映は `rAF` ではなく `setInterval`（1 秒間隔、`Date.now()` の実測差分）を使い、タブ非表示中も自動停止経路が止まらないようにする。mime はブラウザ差があり（Chrome/Firefox は`audio/webm`、Safari は `audio/mp4`）`MediaRecorder.mimeType`/`Blob.type` から解決する。権限確認・録音完了が非同期のため `MicRecorder` トレイトは通さず、`fandhe_core::screens::mic_record` へ直接書き戻す。`pagehide`（bfcache 退避含む）で録音中のセッションを破棄し「録音が中断されました」を返す（再開はしない）。0 バイト・`duration 0`・8 MiB 超は`fandhe_cap_mic_record::build_recording` の SSOT で失敗にする。既知の天井: `mount_with_effect`は状態から `Screen` を再構築しないため、Web の検証エントリポイントでは録音中の「停止」ボタンが表示されず、v1 は 30 秒自動停止でのみ正常系を観測する（`take_stop_request` 経路自体は実装済み）。bfcache からの再開なし・`timeslice` 分割やビットレート指定なし。実ブラウザ（Chrome/Safari/Firefox）での目視確認は人間確認待ち",
       "sourceName": [
         "カメラ・マイク"
       ],

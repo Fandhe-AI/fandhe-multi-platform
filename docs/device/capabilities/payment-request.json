@@ -53,9 +53,9 @@
         "https://developer.mozilla.org/en-US/docs/Web/API/Payment_Request_API",
         "https://developers.google.com/pay/api/web/guides/paymentrequest/tutorial"
       ],
-      "note": "TEST 環境で固定 1 円の決済シートを出す。返ったトークンは読まずに `complete(\"success\")` だけを呼ぶ（失敗なら失敗扱い）。`canMakePayment()` が false なら使えないと表示する。`AbortError` は利用者の取り消しか中断か区別できない。成功まで通すには Google アカウントでのログインが要る。`basic-card` は Chrome 96 で非推奨。Firefox は `PaymentRequest` が無く使えない。守る範囲: 1 ページ内の要求の順序・失敗を成功にしないこと・課金できるトークンを作らないこと。守らない範囲: 複数タブ・取り消しとアプリの中断の区別",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。TEST 環境で固定 1 円の決済シートを出す。返ったトークンは読まずに `complete(\"success\")` だけを呼ぶ（失敗なら失敗扱い）。`canMakePayment()` が false なら使えないと表示する。`AbortError` は利用者の取り消しか中断か区別できない。成功まで通すには Google アカウントでのログインが要る。`basic-card` は Chrome 96 で非推奨。Firefox は `PaymentRequest` が無く使えない。守る範囲: 1 ページ内の要求の順序・失敗を成功にしないこと・課金できるトークンを作らないこと。守らない範囲: 複数タブ・取り消しとアプリの中断の区別",
       "safari": "Apple Pay（`https://apple.com/apple-pay`）は加盟店の検証（Merchant Identity 証明書・ドメイン検証・サーバー）が要るため保留。Google Pay を指定した要求は使えないと返す",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザでの確認は確認用 issue #540 で追う",
       "impl": "crates/fandhe-web-dom/src/payment_request.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-core/src/screens/payment_request.rs + crates/fandhe-cap-payment-request/src/contract.rs、Issue #542"
     }

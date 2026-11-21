@@ -9,24 +9,34 @@
 //!
 //! dispatch（[`platform_network_status`]）は全対象 OS の最終形。iOS は
 //! `ios.rs`（Apple 共用実装）を返し、Android は `android.rs`
-//! （`ConnectivityManager`、#1284）を返す。Web は `fandhe-web-dom` 側（#1285）。
+//! （`ConnectivityManager`、#1284）を返す。Web は `web.rs`（`navigator.onLine`、#1285。#1456 で `fandhe-web-dom` から移した）を返す。
+//!
+//! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
+//! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::READ_INTERVAL;
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedNetworkStatus;
-use crate::contract::{ConnectionKind, NetworkSnapshot, NetworkStatus, READ_INTERVAL};
+use crate::contract::{ConnectionKind, NetworkSnapshot, NetworkStatus};
 use crate::error::NetworkStatusError;
 use fandhe_core::screens::network_status_show::{
     KindView, NetworkStatusShowState, ReadFailure, Reading, apply_read,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた実装を返す（プロセスで 1 個。macOS の monitor を
@@ -53,11 +63,16 @@ pub fn platform_network_status() -> Arc<dyn NetworkStatus> {
             {
                 crate::android::implementation()
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                Arc::new(crate::web::WebNetworkStatus)
+            }
             #[cfg(not(any(
                 target_os = "windows",
                 target_os = "macos",
                 target_os = "ios",
-                target_os = "android"
+                target_os = "android",
+                target_arch = "wasm32"
             )))]
             {
                 Arc::new(UnsupportedNetworkStatus)
@@ -92,9 +107,11 @@ fn to_result(r: Result<NetworkSnapshot, NetworkStatusError>) -> Result<Reading, 
 }
 
 /// 最終読取時刻（プロセス全体で 1 つ。`fandhe-cap-gamepad` の `driver.rs::LAST_TICK` と同じ位置づけ）。
+#[cfg(not(target_arch = "wasm32"))]
 static LAST_READ: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 間隔判定・読取・送信省略を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &NetworkStatusShowState,
     sender: &CompletionSender<NetworkStatusShowState>,
@@ -125,6 +142,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `network_status_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn network_status_show_effect(
     state: &NetworkStatusShowState,
     sender: &CompletionSender<NetworkStatusShowState>,
@@ -139,6 +158,22 @@ pub fn network_status_show_effect(
         Instant::now(),
         &mut last,
     );
+}
+
+/// Web の画面 effect（`fandhe-web-dom` の `mount_with_effect` へ effect として渡す）。マウントごとに 1 度だけ
+/// `web.rs` がタイマーを張り、最初の値と変化だけが届く。画面の状態への反映だけをここで行う。
+#[cfg(target_arch = "wasm32")]
+pub fn network_status_show_effect(
+    _state: &NetworkStatusShowState,
+    applier: &fandhe_platform_web::Applier<NetworkStatusShowState>,
+) {
+    crate::web::register_release();
+    let mount_id = applier.mount_id();
+    let applier = applier.clone();
+    crate::web::start_screen(mount_id, move |r| {
+        let result = to_result(r);
+        applier.apply(move |s| apply_read(s, result));
+    });
 }
 
 #[cfg(test)]
@@ -272,6 +307,18 @@ mod tests {
         drive(&state, &tx, &failing, t0 + READ_INTERVAL, &mut last);
         apply_all(&rx, &mut state);
         assert!(!matches!(state.view, NetworkView::Online { .. }));
+    }
+
+    /// Web の dispatch が `Unsupported` へ落ちないこと（#1456。`#[fandhe::main]` の Web が未対応になった）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebNetworkStatus)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     #[test]

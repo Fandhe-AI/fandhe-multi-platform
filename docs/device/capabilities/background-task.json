@@ -55,11 +55,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（Chrome 系・secure context 限定）",
+      "detail": "できている（DOM 出力のみ・Chrome 系・secure context 限定）",
       "api": "Background Synchronization API（Service Worker の `sync` イベント）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API",
       "safari": "非対応（WebKit Standards Positions で否定的。Chrome 系のみ対応）",
-      "note": "実装済み（Issue 旧#1047）。保存先は IndexedDB（ページと Service Worker の両方が読むため、SW から読めない localStorage は使わない）。契約を単純化（オーナー承認済み方針、10/2）: 実行記録は実行した側（SW）が時刻付きで保存し新しい方を残す、予約状態は `sync.getTags()` の tag か自前の「予約した」印をそのまま出す参考値（正確さは保証しない）、取り消しはベストエフォート（Background Sync に取り消し API は無く、IDB の印を削除するのみ。直前に始まった実行は記録に残り得る）。非対応条件は secure context 外・`serviceWorker`/`SyncManager`/`indexedDB` のいずれかが無い環境、保存失敗は `Err`。本 PR は隔離環境での実装・`cargo test`/`cargo clippy`/`wasm-bindgen` ビルドのみで検証（実ブラウザでの目視確認は main 側で実施）。未確認（人間担当）: Safari/Firefox 実機での `Unsupported` 表示、サイト設定でバックグラウンド同期を拒否したときの `PermissionDenied`、タブを閉じた状態での発火",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue 旧#1047）。保存先は IndexedDB（ページと Service Worker の両方が読むため、SW から読めない localStorage は使わない）。契約を単純化（オーナー承認済み方針、10/2）: 実行記録は実行した側（SW）が時刻付きで保存し新しい方を残す、予約状態は `sync.getTags()` の tag か自前の「予約した」印をそのまま出す参考値（正確さは保証しない）、取り消しはベストエフォート（Background Sync に取り消し API は無く、IDB の印を削除するのみ。直前に始まった実行は記録に残り得る）。非対応条件は secure context 外・`serviceWorker`/`SyncManager`/`indexedDB` のいずれかが無い環境、保存失敗は `Err`。本 PR は隔離環境での実装・`cargo test`/`cargo clippy`/`wasm-bindgen` ビルドのみで検証（実ブラウザでの目視確認は main 側で実施）。未確認（人間担当）: Safari/Firefox 実機での `Unsupported` 表示、サイト設定でバックグラウンド同期を拒否したときの `PermissionDenied`、タブを閉じた状態での発火",
       "sourceName": [
         "バックグラウンド処理"
       ],

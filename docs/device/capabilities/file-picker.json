@@ -61,11 +61,11 @@
       "api": "File API（`<input type=\"file\">`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/file",
       "safari": "対応（`showOpenFilePicker` は非対応のため `<input type=\"file\">` 固定）",
-      "note": "実装済み（旧#875）。`fandhe-web-dom` の `mount_with_effect` + `file_picker` モジュールが非表示 `<input type=\"file\">` を `click()` し、`change` で `arrayBuffer()` 読み切り（8 MiB 上限）、`cancel` でキャンセルを返す。`cancel` 非対応の旧ブラウザでは未選択のまま残す（固定タイムアウト無し）。実ブラウザでの確認は未了",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では `platform_file_picker()` が「この環境ではファイル選択ダイアログを使えません」の `Err`、`begin_file_pick` が `Unsupported` を返す。機能 crate への移行は #1456 の後続。実装済み（旧#875）。`fandhe-web-dom` の `mount_with_effect` + `file_picker` モジュールが非表示 `<input type=\"file\">` を `click()` し、`change` で `arrayBuffer()` 読み切り（8 MiB 上限）、`cancel` でキャンセルを返す。`cancel` 非対応の旧ブラウザでは未選択のまま残す（固定タイムアウト無し）。実ブラウザでの確認は未了",
       "sourceName": [
         "ファイルダイアログ"
       ],
-      "detail": "できている（未確認）",
+      "detail": "できている（DOM 出力のみ・未確認）",
       "implStatus": "実装済み（実ブラウザ未確認）",
       "impl": "`crates/fandhe-web-dom/src/file_picker.rs` + `crates/fandhe-web-dom/src/mount.rs`（`mount_with_effect`）、Issue 旧#875"
     }

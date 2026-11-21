@@ -57,11 +57,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（DOM 出力のみ・未確認）",
       "api": "Clipboard API（`navigator.clipboard`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API",
       "safari": "対応（一部読み取り API に制限あり）",
-      "note": "実装済み（旧#859）。`fandhe-web-dom` の `mount_with_effect` + `clipboard` モジュールが `navigator.clipboard` へ配線する（wasm32 では `fandhe-device` の `Clipboard` トレイトを通らない）。secure context（https / localhost）必須で、読み取りはブラウザごとに追加の許可が要る。実ブラウザでの確認は未了",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では `platform_clipboard()` が「この環境では OS のクリップボードを使えません」の `Err` を返す。機能 crate への移行は #1456 の後続。実装済み（旧#859）。`fandhe-web-dom` の `mount_with_effect` + `clipboard` モジュールが `navigator.clipboard` へ配線する（wasm32 では `fandhe-device` の `Clipboard` トレイトを通らない）。secure context（https / localhost）必須で、読み取りはブラウザごとに追加の許可が要る。実ブラウザでの確認は未了",
       "sourceName": [
         "クリップボード"
       ],

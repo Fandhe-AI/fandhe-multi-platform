@@ -82,8 +82,8 @@
         "https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/duration"
       ],
       "safari": "iOS Safari はカメラで撮る選択肢を出す（`capture` 属性そのものは無視し、選択肢の一覧から選ばせる）。`cancel` イベントは 16.4 以上",
-      "note": "実装済み（#824）。取り消しは `cancel` とファイルなしの `change`（失敗にしない）。0 バイトは空、`<video>` の `error` と寸法 0 は読めない動画、NaN・Infinity の長さは「長さを読めません」。検査は `VideoClip::from_os` を通し、動画の中身は読まない。object URL・`src`・リスナーは成功・失敗・取り消し・画面の破棄の全経路で解放する。ページが隠れても取り消さない（モバイルはカメラアプリを開くと隠れるのが正常）。守らない範囲: `cancel` 非対応の古いブラウザで通知が届かない場合（画面は撮影中のまま）、ブラウザが回転を当てた寸法を返す前提（未確認。#819 の実ブラウザ確認で縦撮りを見る）、撮影中のブラウザのプロセス死、複数タブ。`capture` はモバイルのブラウザでカメラを開き、デスクトップのブラウザでは無視されて通常のファイル選択になる（MDN）。その場合は既存の動画ファイルを選ぶことになり、「撮った動画」ではなく「受け取った動画」として出す。`cancel` は Chrome 113・Firefox 91・Safari 16.4 以上で、同じファイルを選び直したときも発火する（MDN）。`duration` はメディアが無ければ NaN、長さが不明なら Infinity（MDN）で、その場合は長さを出さない。`MediaRecorder` で自前に録る方式は、カメラ・マイクの許可を新しく求め、撮影の画面を自前で組むことになるため使わない",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#824）。取り消しは `cancel` とファイルなしの `change`（失敗にしない）。0 バイトは空、`<video>` の `error` と寸法 0 は読めない動画、NaN・Infinity の長さは「長さを読めません」。検査は `VideoClip::from_os` を通し、動画の中身は読まない。object URL・`src`・リスナーは成功・失敗・取り消し・画面の破棄の全経路で解放する。ページが隠れても取り消さない（モバイルはカメラアプリを開くと隠れるのが正常）。守らない範囲: `cancel` 非対応の古いブラウザで通知が届かない場合（画面は撮影中のまま）、ブラウザが回転を当てた寸法を返す前提（未確認。#819 の実ブラウザ確認で縦撮りを見る）、撮影中のブラウザのプロセス死、複数タブ。`capture` はモバイルのブラウザでカメラを開き、デスクトップのブラウザでは無視されて通常のファイル選択になる（MDN）。その場合は既存の動画ファイルを選ぶことになり、「撮った動画」ではなく「受け取った動画」として出す。`cancel` は Chrome 113・Firefox 91・Safari 16.4 以上で、同じファイルを選び直したときも発火する（MDN）。`duration` はメディアが無ければ NaN、長さが不明なら Infinity（MDN）で、その場合は長さを出さない。`MediaRecorder` で自前に録る方式は、カメラ・マイクの許可を新しく求め、撮影の画面を自前で組むことになるため使わない",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#819）",
       "impl": "crates/fandhe-web-dom/src/video_capture.rs + crates/fandhe-web-dom/src/file_picker.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html、Issue #824"
     }

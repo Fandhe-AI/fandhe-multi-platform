@@ -103,7 +103,8 @@ const OS_EXTRA = {
     `Windows のセルは \`detail\` を「できている（Windows 実機確認待ち）」、\`implStatus\` を「Windows 実機確認待ち（#${chk}）」にする`,
   ],
   web: (chk) => [
-    "Web の実装は機能 crate の `src/web.rs` と `driver.rs` の Applier 版 effect に置き、`fandhe-web-dom` にはマウント（`src/demo.rs`・`web/index.html`・`Cargo.toml` の依存）だけを足す。前例は `fandhe-cap-eye-dropper`",
+    "Web の実装は機能 crate の `src/web.rs` と `driver.rs` の Applier 版 effect に置き、`fandhe-web-dom` にはマウント（`src/demo.rs`・`web/index.html`・`Cargo.toml` の依存）だけを足す。前例は `fandhe-cap-network-status`・`fandhe-cap-eye-dropper`",
+    "`platform_<stem>()` の wasm32 分岐、または wasm32 の begin / poll があり、`#[fandhe::main]` の Web から呼べる（Applier 版 effect だけでは DOM 出力の画面にしか届かない。#1456）",
     "wasm32 ビルドが通る",
     "ヘッドレス Chrome で確認できる範囲を確認する",
     `Web のセルは \`detail\` を「できている（実ブラウザ確認待ち）」、\`implStatus\` を「実ブラウザ確認待ち（#${chk}）」にする`,

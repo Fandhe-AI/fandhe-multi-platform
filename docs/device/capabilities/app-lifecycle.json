@@ -63,8 +63,8 @@
         "https://developer.chrome.com/docs/web-platform/page-lifecycle-api"
       ],
       "safari": "一部対応（visibilitychange / pageshow は対応、freeze / resume は非対応）",
-      "note": "実装済み（#896）。`freeze` / `resume` は `document.onfreeze` があるとき（Chromium 系）だけ購読し、無ければ「この OS では取れない」と出す。bfcache 中もリスナーを保ち、`pageshow` の `persisted` が真のときだけ記録して今の状態を読み直す。`isTrusted` が偽の出来事は捨てる。`visibilitychange` は届いた時点の `visibilityState` で見えなくなった・見えるようになったに分け、それ以外は出来事にしない。今の状態は `hasFocus()` と `visibilityState` を問い直し、読めない値は前面・見えているに畳まない。停止・マウント破棄・登録失敗でリスナーを外す。守らない範囲は画面を開く前と止めた後の出来事、複数タブ・複数マウント、iframe 内のフォーカス移動、ブラウザ間の「見える」の定義差。破棄（discard）は観測できない。",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#896）。`freeze` / `resume` は `document.onfreeze` があるとき（Chromium 系）だけ購読し、無ければ「この OS では取れない」と出す。bfcache 中もリスナーを保ち、`pageshow` の `persisted` が真のときだけ記録して今の状態を読み直す。`isTrusted` が偽の出来事は捨てる。`visibilitychange` は届いた時点の `visibilityState` で見えなくなった・見えるようになったに分け、それ以外は出来事にしない。今の状態は `hasFocus()` と `visibilityState` を問い直し、読めない値は前面・見えているに畳まない。停止・マウント破棄・登録失敗でリスナーを外す。守らない範囲は画面を開く前と止めた後の出来事、複数タブ・複数マウント、iframe 内のフォーカス移動、ブラウザ間の「見える」の定義差。破棄（discard）は観測できない。",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#883）",
       "impl": "crates/fandhe-web-dom/src/app_lifecycle.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/app_lifecycle_show.rs + crates/fandhe-cap-app-lifecycle/src/contract.rs、Issue #896"
     }

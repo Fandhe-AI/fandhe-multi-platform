@@ -50,10 +50,10 @@
       "api": "`navigator.onLine` と `online` / `offline` イベント。接続種別は Network Information API（`navigator.connection`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Network_Information_API",
       "safari": "`navigator.onLine` は対応。`navigator.connection` は非対応との認識（MDN の互換表では未確認）",
-      "note": "実装済み（旧#1285）。`navigator.onLine` と `navigator.connection.type` を `READ_INTERVAL`（1 秒）ごとの `setInterval` で読み直す（`online` / `offline` イベントは購読しない）。`onLine=false` は接続なし、`type=\"none\"` は矛盾するので接続ありにせず不明。種別は Chromium の一部環境だけで、Safari / Firefox / デスクトップ Chrome では「不明」。従量制を示す API は無く常に「不明」。タイマーはマウント破棄時に `clearInterval` と closure 解放を行い、登録に失敗したら失敗表示にする。守る範囲: 嘘の「接続あり」を出さないこと、1 マウント 1 タイマーの解放。守らない範囲: インターネット到達性（`onLine` は経路の有無のみ）、反映遅れ（最大 1 秒。背景タブはブラウザの間引きでさらに遅れる）、複数タブ間の食い違い。実ブラウザの目視は #18",
+      "note": "実装済み（旧#1285。#1456 で `fandhe-web-dom` から機能 crate へ移した）。同期の入口 `platform_network_status().read()` が、呼ばれるたびに `navigator.onLine` と `navigator.connection.type` を読む。`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読める。DOM 出力の画面は `READ_INTERVAL`（1 秒）ごとの `setInterval` で読み直す（`online` / `offline` イベントは購読しない）。`onLine=false` は接続なし、`type=\"none\"` は矛盾するので接続ありにせず不明。種別は Chromium の一部環境だけで、Safari / Firefox / デスクトップ Chrome では「不明」。従量制を示す API は無く常に「不明」。DOM 出力のタイマーはマウント破棄時に `clearInterval` と closure 解放を行い、登録に失敗したら失敗表示にする。守る範囲: 嘘の「接続あり」を出さないこと、1 マウント 1 タイマーの解放。守らない範囲: インターネット到達性（`onLine` は経路の有無のみ）、反映遅れ（最大 1 秒。背景タブはブラウザの間引きでさらに遅れる）、複数タブ間の食い違い。実ブラウザの目視は #18",
       "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "crates/fandhe-web-dom/src/network_status.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-core/src/screens/network_status_show.rs、Issue 旧#1285"
+      "impl": "crates/fandhe-cap-network-status/src/web.rs + crates/fandhe-cap-network-status/src/web_snapshot.rs + crates/fandhe-cap-network-status/src/driver.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/network_status_show.rs、Issue 旧#1285、#1456"
     }
   },
   "note": "全 OS に公開 API あり。Web は `onLine`（広く対応）と `connection`（Chromium のみ）。http-get（既存 id）との違い: http-get は取得そのもので、本機能は接続の有無・種別の監視。wifi-info（別 id）は SSID 等の詳細で本機能の範囲外。今回の範囲: オンライン / オフラインと接続種別（Wi-Fi・モバイル・有線）を表示し、切り替わりで更新する。種別が取れない OS は種別欄を「不明」にする"

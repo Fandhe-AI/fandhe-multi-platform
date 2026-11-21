@@ -56,11 +56,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "api": "Web Share API（`navigator.share`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share",
       "safari": "対応（macOS / iOS Safari とも）",
-      "note": "実装済み（旧#900）。cargo build --target wasm32-unknown-unknown 通過済み。実ブラウザでの目視確認（正常系・失敗系とも）は自動運転セッションでは未実施・人間確認待ち",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#900）。cargo build --target wasm32-unknown-unknown 通過済み。実ブラウザでの目視確認（正常系・失敗系とも）は自動運転セッションでは未実施・人間確認待ち",
       "sourceName": [
         "共有"
       ],

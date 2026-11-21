@@ -69,7 +69,7 @@ Step 2 の子 issue と、implement-issue-tree へ渡す指示はこの節を前
 
 - Web の実装も機能 crate に置く。ブラウザ API の呼び出しは `src/web.rs`、wasm32 の effect は `driver.rs` の
   `fandhe_platform_web::Applier` 版、マウント破棄時の解放は `fandhe_platform_web::on_mount_release`
-  （consumer-app-structure.md 7 節。前例は `fandhe-cap-eye-dropper`）。
+  （consumer-app-structure.md 7 節。前例は `fandhe-cap-network-status`・`fandhe-cap-eye-dropper`）。
   **Web の完了条件**: `platform_<stem>()` の wasm32 分岐（`#[cfg(target_arch = "wasm32")]` で `web.rs` の実装を返す）、
   または wasm32 の begin / poll があり、`#[fandhe::main]`（egui の canvas）の Web から呼べること。
   `Applier` 版の effect は DOM 出力（`fandhe-web-dom`）の画面にしか届かないため、effect だけでは `done` にしない（#1456）。

@@ -44,9 +44,9 @@
       "status": "done",
       "api": "manifest `file_handlers`（`text/plain` → `.txt`）+ `window.launchQueue.setConsumer`（Reflect で呼ぶ）。`FileSystemFileHandle.getFile()` で読む",
       "url": "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/file_handlers",
-      "note": "実装済み（#419）。bcd では Chrome / Edge 102+ のデスクトップ版のみ。Chrome Android・Firefox・Safari は非対応で、画面は「この OS では未対応です」を出す。PWA としてインストールし、.txt を「このアプリで開く」で渡すと、名前・サイズ・先頭 16 バイト・受信時刻を出す。拡張子・種別の検査を通らないものは件数だけ数え、読めない・8 MiB 超・フォルダは失敗として理由を出す。通常起動（ファイル無し）は失敗にしない。守る範囲: 1 プロセス内の受信順、不正入力の非表示、非対応ブラウザで偽の成功を出さないこと。守らない範囲: 未インストールの PWA、Chromium 以外・Chrome Android、`launch_handler` を指定しないため複数ウィンドウが開きうること、複数タブ。実ブラウザでの確認は #414",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#419）。bcd では Chrome / Edge 102+ のデスクトップ版のみ。Chrome Android・Firefox・Safari は非対応で、画面は「この OS では未対応です」を出す。PWA としてインストールし、.txt を「このアプリで開く」で渡すと、名前・サイズ・先頭 16 バイト・受信時刻を出す。拡張子・種別の検査を通らないものは件数だけ数え、読めない・8 MiB 超・フォルダは失敗として理由を出す。通常起動（ファイル無し）は失敗にしない。守る範囲: 1 プロセス内の受信順、不正入力の非表示、非対応ブラウザで偽の成功を出さないこと。守らない範囲: 未インストールの PWA、Chromium 以外・Chrome Android、`launch_handler` を指定しないため複数ウィンドウが開きうること、複数タブ。実ブラウザでの確認は #414",
       "safari": "非対応（bcd で false）",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#414）",
       "impl": "crates/fandhe-web-dom/src/file_association.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/web/manifest.webmanifest + scripts/web/build-wasm-dom.sh + crates/fandhe-cap-file-association/src/contract.rs + crates/fandhe-core/src/screens/file_association_show.rs、Issue #419"
     }

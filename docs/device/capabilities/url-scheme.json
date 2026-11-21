@@ -50,11 +50,11 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（実ブラウザ確認待ち）",
+      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "api": "`navigator.registerProtocolHandler()`（受信側）。起動側はリンク / `location.href` で独自 scheme へ遷移",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/registerProtocolHandler",
       "safari": "未対応（Can I use: Safari desktop / iOS とも非対応）。Chrome 13+ / Edge 79+ / Firefox は対応、Chrome for Android は非対応",
-      "note": "実装済み（Issue 旧#1219）。型サンプル画面のボタンから `registerProtocolHandler(\"web+fandhe\", <自オリジン>?screen=url_scheme_show&url=%s)` を呼び、ハンドラ起動で遷移した読み込み時に 1 回だけクエリ `url` を共通コアの検査（`web+fandhe`・長さ・制御文字）へ通す（ポーリングなし）。弾いたものは件数のみ。API が無い環境（Safari・Chrome for Android）は Unsupported 表示、非 secure context と例外は失敗表示で、成功文言は「登録を要求した」までに留める。ヘッドレス Chrome でクエリ引数からの受信を確認済み（登録ダイアログは未確認）。Safari・Firefox の目視は #8 で追う。守らない範囲: 複数タブ間の受信。scheme は `web+` 接頭辞（小文字 ASCII）か許可リスト（mailto / tel 等）のみで、任意の独自 scheme は登録不可。ハンドラ URL は同一オリジンの https で `%s` を含む。Safari では受け取れず、起動側（ネイティブアプリを開く方向）のみ",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue 旧#1219）。型サンプル画面のボタンから `registerProtocolHandler(\"web+fandhe\", <自オリジン>?screen=url_scheme_show&url=%s)` を呼び、ハンドラ起動で遷移した読み込み時に 1 回だけクエリ `url` を共通コアの検査（`web+fandhe`・長さ・制御文字）へ通す（ポーリングなし）。弾いたものは件数のみ。API が無い環境（Safari・Chrome for Android）は Unsupported 表示、非 secure context と例外は失敗表示で、成功文言は「登録を要求した」までに留める。ヘッドレス Chrome でクエリ引数からの受信を確認済み（登録ダイアログは未確認）。Safari・Firefox の目視は #8 で追う。守らない範囲: 複数タブ間の受信。scheme は `web+` 接頭辞（小文字 ASCII）か許可リスト（mailto / tel 等）のみで、任意の独自 scheme は登録不可。ハンドラ URL は同一オリジンの https で `%s` を含む。Safari では受け取れず、起動側（ネイティブアプリを開く方向）のみ",
       "implStatus": "実装済み（実ブラウザ未確認）",
       "impl": "crates/fandhe-web-dom/src/url_scheme.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/url_scheme_show.rs、Issue 旧#1219"
     }
