@@ -181,8 +181,8 @@ pub struct App {
     pub android_gen: Option<BTreeMap<String, String>>,
     /// `eject/android/shell/` に置いたファイル（置き場からの相対）。Android のときだけ読む。殻へ重ねる。
     pub shell_overlay: Vec<String>,
-    /// `cargo fandhe gen`（iOS の分だけ）の出力。iOS のときだけ作る。
-    pub ios_gen: Option<BTreeMap<String, String>>,
+    /// `cargo fandhe gen`（対象 OS の分だけ）の出力。Apple の OS（今は iOS）のときだけ作る。
+    pub apple_gen: Option<BTreeMap<String, String>>,
     /// `fandhe-app.ios.bundle-id`（iOS のときだけ読む）。`simctl launch` に渡す。
     pub bundle_id: Option<String>,
 }
@@ -282,6 +282,7 @@ fn resolve_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
 
 /// 対象 OS を決め、アプリを読む前に分かる不足で止める（`run_cli` が `load_app` の前に、`prepare` も同じく呼ぶ）。
 /// `--device` は #1425 まで未対応で、`--os ios` 以外でも使えない。`--os ios` は macOS でだけ組める。
+/// デスクトップ OS はホストと同じときだけ（アプリを読む前に 1 行で止める）。
 /// `load_app` は gen を走らせるため、これより後に判定すると gen のエラーが先に出て原因が分からなくなる。
 pub fn check_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
     let os = resolve_os(opts, host)?;
@@ -291,6 +292,12 @@ pub fn check_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
         (Os::Ios, false) if host != Some(Os::Macos) => Err(vec![format!(
             "--os ios は macOS でだけビルドできます（ホスト: {}）",
             host.map_or("対応外", Os::name)
+        )]),
+        (Os::Macos | Os::Windows | Os::Linux, false) if host != Some(os) => Err(vec![format!(
+            "--os {} はホスト（{}）と違うため、クロスビルドの実行はできません。{} 上で実行してください",
+            os.name(),
+            host.map_or("対応外", Os::name),
+            os.name()
         )]),
         _ => Ok(os),
     }
@@ -311,30 +318,18 @@ pub fn prepare(app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<Stri
         Os::Web => web::prepare(app, opts, env, &out_dir(app, os)),
         Os::Android => android::prepare(app, opts, env, &out_dir(app, os)),
         Os::Ios => ios::prepare(app, opts, env, &out_dir(app, os)),
-        Os::Macos | Os::Windows | Os::Linux => desktop_prepare(os, app, opts, env),
+        Os::Macos | Os::Windows | Os::Linux => desktop_prepare(app, opts, env),
     }
 }
 
-fn desktop_prepare(os: Os, app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<String>> {
-    let mut problems = Vec::new();
-    if env.host != Some(os) {
-        let host = env.host.map_or("対応外", Os::name);
-        problems.push(format!(
-            "--os {} はホスト（{host}）と違うため、クロスビルドの実行はできません。{} 上で実行してください",
-            os.name(),
-            os.name()
-        ));
-    }
+/// デスクトップは cargo へ委譲する（ホストとの一致は `check_os` が見る）。
+fn desktop_prepare(app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<String>> {
     if app.bins.is_empty() {
-        problems.push(
+        return Err(vec![
             "実行体（bin）がありません。src/main.rs か `[[bin]]` を足してください".to_string(),
-        );
+        ]);
     }
-    if problems.is_empty() {
-        Ok(vec![Op::Spawn(cargo_step(app, opts, env, &[]))])
-    } else {
-        Err(problems)
-    }
+    Ok(vec![Op::Spawn(cargo_step(app, opts, env, &[]))])
 }
 
 /// `cargo <build|run> [extra] [--release] --manifest-path <app>`。
@@ -395,7 +390,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         application_attributes: BTreeMap::new(),
         android_gen: None,
         shell_overlay: Vec::new(),
-        ios_gen: None,
+        apple_gen: None,
         bundle_id: None,
     };
     match os {
@@ -457,7 +452,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             for n in g.notes.iter().filter(|n| n.starts_with(EJECT_NOTE)) {
                 eprintln!("{n}");
             }
-            app.ios_gen = Some(g.files);
+            app.apple_gen = Some(g.files);
             app.bundle_id = shell.ios_bundle_id;
         }
         Os::Macos | Os::Windows | Os::Linux => {}

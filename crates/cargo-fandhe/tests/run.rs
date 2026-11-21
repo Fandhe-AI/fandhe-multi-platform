@@ -143,14 +143,14 @@ fn desktop_os_defaults_to_host_and_cross_is_refused() {
 
 #[test]
 fn desktop_without_bin_is_refused() {
-    let mut app = gallery(Os::Macos);
+    let mut app = gallery(Os::Linux);
     app.bins.clear();
     let p = errs(prepare(
         &app,
-        &opts(Action::Build, Os::Macos, false),
-        &env(Os::Macos, &[], "0"),
+        &opts(Action::Build, Os::Linux, false),
+        &env(Os::Linux, &[], "0"),
     ));
-    assert!(p[0].contains("bin"), "{p:?}");
+    assert!(p[0].contains("実行体（bin）がありません"), "{p:?}");
 }
 
 fn out(app: &App) -> PathBuf {
@@ -1362,7 +1362,7 @@ fn parse_args_accepts_ios_and_device_once() {
 fn ios_build_sequence_for_gallery() {
     let app = gallery(Os::Ios);
     assert_eq!(app.bundle_id.as_deref(), Some("com.fandhe.iosapp"));
-    let files = app.ios_gen.as_ref().expect("生成する");
+    let files = app.apple_gen.as_ref().expect("生成する");
     // gen は iOS の分だけ。
     assert!(files
         .keys()
@@ -1634,7 +1634,7 @@ fn entitlements_path_changes_with_its_content() {
     };
     let mut other = app.clone();
     other
-        .ios_gen
+        .apple_gen
         .as_mut()
         .expect("生成済み")
         .entry("ios/App.entitlements".into())
@@ -1643,7 +1643,7 @@ fn entitlements_path_changes_with_its_content() {
     assert_eq!(link(&app), link(&app.clone()));
     // entitlements が無ければ追加引数も無い。
     other
-        .ios_gen
+        .apple_gen
         .as_mut()
         .expect("生成済み")
         .remove("ios/App.entitlements");
@@ -1657,7 +1657,7 @@ fn entitlements_path_changes_with_its_content() {
 #[test]
 fn ios_requires_gen_output_bundle_id_and_one_bin() {
     let mut app = gallery(Os::Ios);
-    app.ios_gen = None;
+    app.apple_gen = None;
     app.bundle_id = None;
     app.bins.push("second".into());
     let p = errs(prepare(&app, &opts(Action::Build, Os::Ios, false), &ienv()));
@@ -1679,7 +1679,7 @@ fn ios_generation_is_limited_to_ios_and_leaves_the_apps_gen_alone() {
     );
     let app = load(&m, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(app.bundle_id.as_deref(), Some("com.example.myapp"));
-    let files = app.ios_gen.as_ref().expect("生成する");
+    let files = app.apple_gen.as_ref().expect("生成する");
     assert!(files["ios/Info.plist"].contains("<string>my-app-desktop</string>"));
     assert!(files
         .keys()
@@ -1749,6 +1749,11 @@ fn check_os_refuses_device_and_non_mac_ios_before_reading_the_app() {
         assert!(p[0].contains("macOS でだけ"), "{p:?}");
     }
     assert_eq!(check_os(&o(Os::Ios, false), Some(Os::Macos)), Ok(Os::Ios));
+    // デスクトップ OS も、ホストと違えばアプリを読む前に止める。
+    assert!(
+        check_os(&o(Os::Macos, false), Some(Os::Linux)).expect_err("止まる")[0]
+            .contains("クロスビルドの実行はできません")
+    );
     assert_eq!(
         check_os(&o(Os::Android, false), Some(Os::Linux)),
         Ok(Os::Android)
@@ -1778,7 +1783,7 @@ fn run_cli_checks_os_before_loading_the_app() {
 fn with_plist(app: &App, from: &str, to: &str) -> App {
     let mut a = app.clone();
     let p = a
-        .ios_gen
+        .apple_gen
         .as_mut()
         .expect("生成済み")
         .get_mut("ios/Info.plist")
@@ -1908,7 +1913,7 @@ fn ios_gen_resolves_dependencies_with_the_simulator_triple() {
     )
     .expect("書き込み");
     let app = load(&m, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"));
-    let plist = &app.ios_gen.as_ref().expect("生成済み")["ios/Info.plist"];
+    let plist = &app.apple_gen.as_ref().expect("生成済み")["ios/Info.plist"];
     assert!(plist.contains("NSCameraUsageDescription"), "{plist}");
 }
 
