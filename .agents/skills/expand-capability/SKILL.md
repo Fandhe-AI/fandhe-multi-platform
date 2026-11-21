@@ -69,7 +69,11 @@ Step 2 の子 issue と、implement-issue-tree へ渡す指示はこの節を前
 
 - Web の実装も機能 crate に置く。ブラウザ API の呼び出しは `src/web.rs`、wasm32 の effect は `driver.rs` の
   `fandhe_platform_web::Applier` 版、マウント破棄時の解放は `fandhe_platform_web::on_mount_release`
-  （consumer-app-structure.md 7 節。前例は `fandhe-cap-eye-dropper`・`fandhe-cap-http-get`）。
+  （consumer-app-structure.md 7 節。前例は `fandhe-cap-eye-dropper`）。
+  **Web の完了条件**: `platform_<stem>()` の wasm32 分岐（`#[cfg(target_arch = "wasm32")]` で `web.rs` の実装を返す）、
+  または wasm32 の begin / poll があり、`#[fandhe::main]`（egui の canvas）の Web から呼べること。
+  `Applier` 版の effect は DOM 出力（`fandhe-web-dom`）の画面にしか届かないため、effect だけでは `done` にしない（#1456）。
+  対応表に既にある「DOM 出力のみ」の `done` は、機能 crate への移行までの経過措置（#1456 の後続）で、新しい機能では使わない。
   `fandhe-web-dom/src/<stem>.rs` に Web の本体が残る機能は移行の残り（移すときは移行手順書 §7）で、新しい機能の手本にしない
 - 終了処理・画面の破棄・Android の再生成時の破棄が要る機能（crate ルートから `shutdown`・`reset_*`・`stop_shared_*` を出す機能）は、
   `driver.rs` の `register_teardown()` で `fandhe_runtime::teardown` の登録表へ登録し、公開の入口・effect・
@@ -197,7 +201,7 @@ gh issue list --state open --search "${ID} in:title" --limit 30 --json number,bo
 |----|------|-------------|------------|------|
 | (a) コア + デスクトップ | 機能 crate `crates/fandhe-cap-<id>/` の新設（契約・失敗型・`platform_<stem>()`・デスクトップ実装・宣言・片付けが要るときの `register_teardown()`）+ `fandhe` の feature と再公開 + 型サンプル画面（`fandhe-core` の画面とカタログの `registry.rs`）+ **失敗系テスト**（Mac 目視とキャプチャは Step 7 の確認用 issue） | platform-builder が主担当（画面の部分は core-builder へ分けて委譲） | macos / windows → `done` | — |
 | (b) モバイル | 機能 crate の iOS（ObjC + `extern "C"`、`ios.rs`）と Android（`<Pascal>Helper.java` + JNI、`android.rs`）の橋渡しと、その OS の宣言 | platform-builder | ios / android → `done` | `dependsOn: (a)` |
-| (c) Web | 機能 crate の `src/web.rs`・`driver.rs` の wasm32 版 effect と、`fandhe-web-dom` のマウント（`Cargo.toml` の依存・`src/demo.rs`・`web/index.html`） | web-builder | web → `done` | `dependsOn: (a)` |
+| (c) Web | 機能 crate の `src/web.rs`（`platform_<stem>()` の wasm32 分岐が返す実装、または wasm32 の begin / poll）・`driver.rs` の wasm32 版 effect と、`fandhe-web-dom` のマウント（`Cargo.toml` の依存・`src/demo.rs`・`web/index.html`）。`#[fandhe::main]` の Web から呼べることが `done` の条件 | web-builder | web → `done` | `dependsOn: (a)` |
 
 (c) は **JS API 1 つを呼ぶだけで済む**機能（例: `navigator.clipboard`）なら (a) へ併合してよい。
 (b) は**既定で iOS と Android に分けます**（PR が小さいほど codex の往復が減る。7 周目は 3 機能とも分けて
@@ -237,14 +241,16 @@ Windows がプロセス間転送・レジストリ等で 2h を明らかに超�
 
 - (a) は **全対象 OS の骨格を先に置く**。機能 crate（`fandhe-cap-<id>`）の dispatch（`driver.rs` の `platform_<stem>()` の `#[cfg(...)]` の分岐・
   `not(any(...))` の fallback 行と、`lib.rs` の OS 別 `mod` 列）を全対象 OS の最終形で書き、まだ実装しない OS は
-  `<Pascal>Error::Unsupported` を返す薄い関数 1 つのスタブを OS 別モジュールに置く。
+  `<Pascal>Error::Unsupported` を返す薄い関数 1 つのスタブを OS 別モジュールに置く。Web が対象なら、dispatch の
+  `#[cfg(target_arch = "wasm32")]` の分岐（fallback 行の `not(any(...))` にも `target_arch = "wasm32"` を足す）と `web.rs` のスタブも置く。
   後続の子は自分の OS のモジュールだけを埋め、dispatch・fallback 行・`mod` 列を触らない。
   機能 crate の新設に伴う `fandhe` の feature・再公開・`registry.rs`・`sync` の一覧・`register_teardown()` も (a) で済ませ、
   後続の子は触らない（後続が触るのは自分の OS のモジュール・薄層・宣言の OS 節 `[package.metadata.fandhe.<os>]`・
   その OS の依存だけ）。例外は 2 つ。Android の子は、再生成時の破棄（`reset_*`）を足すなら `register_teardown()` の
   `#[cfg(target_os = "android")]` 付きの `.on_android_recreate(...)` 1 行と、`lib.rs` の Android 限定の再公開を足してよい
   （(a) にスタブを置かせるより衝突が少ない）。Web の子は、`driver.rs` の wasm32 版 effect と `fandhe-web-dom` のマウント
-  （`Cargo.toml` の依存・`src/demo.rs`・`web/index.html`）を足してよい。
+  （`Cargo.toml` の依存・`src/demo.rs`・`web/index.html`）を足してよい。begin / poll を出す機能の Web の子は、その入口の
+  wasm32 の分岐も足してよい。Web の子の完了条件は、`#[fandhe::main]` の Web から `platform_<stem>()` か begin / poll で実機能に届くこと（#1456）。
   スタブは嘘の成功ではない（明示の `Unsupported` を返す）。スタブの OS は対応表で `possible` のまま、`impl` に書かない。
   スタブを置いた OS のクロスビルド（`cargo build --target ...` / `cargo ndk`）を (a) の受け入れ条件にする
   （CI が見るのはホスト・Android・Windows で、iOS のスタブは CI で検証されない）
