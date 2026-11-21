@@ -11,6 +11,7 @@
 |---------|-----------|----|
 | 共通コア（UI DSL・状態管理・AI 型安全 DSL） | core-builder | `Screen<S>` / `Node<S>` 実装、レイアウト |
 | プラットフォーム統合（iOS / Android / watchOS / visionOS / macOS / Windows / Linux） | platform-builder | Metal / Vulkan 切替、SwiftUI バインド |
+| 端末機能の機能 crate（`crates/fandhe-cap-<id>/`。手順は expand-capability の「機能 crate の足し方」節） | platform-builder が主担当（カタログ用の画面部分は core-builder へ分けて委譲。Web の `src/web.rs`・`driver.rs` の wasm32 版 effect・`fandhe-web-dom` のマウントは web-builder） | 契約・OS 別実装・宣言・片付けが要るときの `register_teardown()` |
 | Web（wasm32 / WebGL2） | web-builder | wasm ビルド、Safari 対策 |
 | ビルド・CI・配布（.github/ / クロスビルド・署名） | build-pipeline-builder | cargo-ndk、ストア提出パイプライン |
 | テスト実行・ビルド検証（コード修正なし） | test-runner | cargo test、クロスターゲット検証 |

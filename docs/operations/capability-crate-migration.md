@@ -4,6 +4,12 @@
 TASK-21.4）。構成の根拠は `docs/architecture/consumer-app-structure.md`（§8 が共有コードの扱い）、
 宣言の書き方は `docs/architecture/capability-declaration.md` です。
 
+native 側の移行と旧構造の撤去は済みました（§28）。移す元が無くなったため、`scaffold` は新しい機能には使えません。
+Web の本体が `fandhe-web-dom` に残る機能があり、機能 crate へ移すときは §7 の手順に従います。
+新しい機能を足す手順は `.claude/skills/expand-capability/SKILL.md` の「機能 crate の足し方」節と
+`docs/architecture/capability-crate-contract.md` が正です。本書のうち §29〜§34（`driver`・入口 crate・`#[fandhe::main]`・
+非同期の入口・登録表）は新しい機能にもそのまま効きます。
+
 先行 5 機能（camera-capture・document-scan・nfc-card-emulation・share-receive・home-widget）と、
 手順の試行に使った `device-identifier` が実例です。迷ったら `fandhe-cap-nfc-card-emulation`（Android の JNI）と
 `fandhe-cap-camera-capture`（iOS の FFI・ObjC）を見ます。

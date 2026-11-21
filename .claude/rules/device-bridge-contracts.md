@@ -22,12 +22,22 @@ OS の null を空と失敗のどちらへ写すかが 2 回反転し（#1050）
 
 ## 使う部品
 
+端末機能は 1 機能 1 crate（`crates/fandhe-cap-<id>/`）に置く。構成・公開 API・宣言・登録の契約は
+`docs/architecture/capability-crate-contract.md`、足す手順は expand-capability の「機能 crate の足し方」節が正。
+
 request/response 型（要求 1 件を出して 1 件の結果を待つ橋渡し）は、同じ仕組みを新しく書かず
 次を使う。
 
 - Rust 側の要求追跡: `crates/fandhe-runtime/src/request_slot.rs` の `RequestSlot` /
-  `poll_and_finish`（#943）
-- Android 側の要求 id 追跡: `crates/fandhe-platform-android/android/java/com/fandhe/platform/RequestTracker.java`（#944、共通層へ移した #1257）
+  `poll_and_finish`（#943）。画面と公開入口が同じ受け口を使うときは `SlotOwner` と `poll_and_finish_owned`
+- 画面の状態型に依存しない begin / poll / discard の入口: 同じファイルの `PublicEntry`
+  （公開入口の poll・discard・同期の待ち。#1304、契約 3.2 節）
+- Android 側の要求 id 追跡:
+  `crates/fandhe-platform-android/android/java/com/fandhe/platform/RequestTracker.java`（#944、共通層へ移した #1257）
+- 終了処理・画面の破棄・Android の再生成時の破棄: `crates/fandhe-runtime/src/teardown.rs` の登録表。
+  機能 crate が `register_teardown()` で登録し、公開の入口・effect・公開型のメソッドの先頭で呼ぶ（#1453、契約 3.4 節）。
+  入口 crate の `lifecycle.rs` には足さない
+- OS コールバックからの再描画: `fandhe_runtime::request_repaint()`
 
 継続配信型（location / gamepad / tilt のように結果が繰り返し届く機能）と camera は別型として扱う
 （採用しない理由は各モジュールの doc コメントを参照）。
@@ -77,7 +87,7 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
 
 - 送信を省略する分岐でも、pull 型は次回のポーリングを予約しているか
 - 失敗状態のまま再描画し続けていないか
-- iOS の delegate・completion（OS コールバック）が結果を共有状態へ入れた直後に、`crate::ios::request_repaint` で次フレームを起こしているか（入力がないと egui が描画せず、画面が処理中のまま止まる。calendar #1231・contacts #1232 で再発）
+- iOS の delegate・completion（OS コールバック）が結果を共有状態へ入れた直後に、`fandhe_runtime::request_repaint()` で次フレームを起こしているか（入力がないと egui が描画せず、画面が処理中のまま止まる。calendar #1231・contacts #1232 で再発）
 
 ### 5. FFI 境界（15 件）
 

@@ -34,6 +34,68 @@ user-invocable: true
 （対象選定・起票・PR 仕上げ・マージ・表の更新確認）です。
 並列度も implement-issue-tree に任せます（子 issue の `dependsOn` で順序が決まる）。
 
+## 機能 crate の足し方
+
+1 機能は 1 つの機能 crate `crates/fandhe-cap-<id>/` に置きます。`<stem>` は id の `-` を `_` にした名前です。
+契約（構成・公開 API・宣言・teardown 登録）の正は `docs/architecture/capability-crate-contract.md`、宣言の欄は
+`docs/architecture/capability-declaration.md`、置き場の根拠は `docs/architecture/consumer-app-structure.md` の 7 節・8 節です。
+Step 2 の子 issue と、implement-issue-tree へ渡す指示はこの節を前提にします。
+
+機能 crate の中身（`crates/fandhe-cap-<id>/`）:
+
+| 置き場 | 中身 |
+| --- | --- |
+| `Cargo.toml` | 依存と宣言 `[package.metadata.fandhe]`（`id`・OS ごとの権限・usage description のキー・framework・Android の `java`・`components`）。workspace の `members` は glob で拾うので足さない |
+| `src/lib.rs` | crate doc・unsafe の属性（`forbid`、FFI のある OS だけ `deny`）・`mod` 列・crate ルートの再公開（契約と、画面の状態型に依存しない入口だけ） |
+| `src/contract.rs`・`src/error.rs` | trait・型と、失敗の種類 `<Pascal>Error`（`Unsupported` を含む） |
+| `src/driver.rs` | 入口 `pub fn platform_<stem>()`（OS ごとの dispatch）・画面の effect・片付けが要るとき（crate ルートから `shutdown`・`reset_*`・`stop_shared_*` を出すとき）は `register_teardown()`・wasm32 の effect（`Applier` 版）。画面の状態型（`fandhe_core::screens`）を参照してよいのはここだけ |
+| `src/<os>.rs` | OS 実装（`android`・`apple`・`ios`・`macos`・`windows`・`web`） |
+| `ios/`・`macos/`・`apple/`・`build.rs` | ObjC・Swift の薄層。`build.rs` は `fandhe_platform_apple::build` の `compile_objc`（ObjC）・`compile_swift`（Swift、`SwiftLib`）で組む。Swift・弱リンクは `links` と `export_link_args()` で最終成果物へ出し直す（契約 5.4 節） |
+| `android/java/com/fandhe/platform/` | `<Pascal>Helper.java`（JNI の static 入口。Rust 側は `fandhe_platform_android::with_activity_class` で呼ぶ）。Activity のライフサイクルに参加するなら `FeatureLifecycleProvider` を継承した非公開 provider を宣言の `components` に書く |
+
+機能 crate の外で触る箇所:
+
+| 置き場 | 中身 |
+| --- | --- |
+| `crates/fandhe-core/src/screens/<screen>.rs`・`screens/mod.rs` | カタログ用の画面の状態型と `pub mod <screen>;` |
+| `crates/fandhe-gallery/src/screens/registry.rs` | `generated_screens!` に 1 件（4 行: `effect`・`#[cfg(not(target_arch = "wasm32"))]`・`"<screen>" => fandhe_core::screens::<screen>::current_screen,`・`fandhe_cap_<stem>::driver::<effect>,`）を足す |
+| `crates/fandhe-gallery/Cargo.toml` | 機能 crate の依存と `fandhe` の feature の一覧。`node scripts/device/migrate-capability.mjs sync` が書き直す（手で編集しない） |
+| `crates/fandhe/Cargo.toml`・`crates/fandhe/src/lib.rs` | feature `<id>`・optional 依存・`pub mod <stem>` の再公開（`docs/operations/capability-crate-migration.md` §30） |
+| `crates/fandhe/src/entry/lifecycle.rs` | 起動前の登録 `register` を crate ルートから出すときだけ、`before_launch` に feature 付きで足す（契約 3.3 節） |
+| `crates/fandhe-web-dom/Cargo.toml` | 機能 crate への依存（`fandhe-cap-<id> = { path = "../fandhe-cap-<id>" }`。前例は `fandhe-cap-eye-dropper`・`fandhe-cap-http-get`） |
+| `crates/fandhe-web-dom/src/demo.rs` | Web の確認用マウント（`#[wasm_bindgen]` の `mount_<名前>_screen`）。effect は機能 crate の `driver` を渡す |
+| `crates/fandhe-web-dom/web/index.html` | マウント関数の import と、画面名での呼び出し（`screen === "<名前>"` の分岐） |
+| `docs/device/capabilities/<id>.json` | 実装した OS の `status`・`impl`。既存の機能 crate に入れる機能は `crate` キーでその id を指す |
+
+- Web の実装も機能 crate に置く。ブラウザ API の呼び出しは `src/web.rs`、wasm32 の effect は `driver.rs` の
+  `fandhe_platform_web::Applier` 版、マウント破棄時の解放は `fandhe_platform_web::on_mount_release`
+  （consumer-app-structure.md 7 節。前例は `fandhe-cap-eye-dropper`・`fandhe-cap-http-get`）。
+  `fandhe-web-dom/src/<stem>.rs` に Web の本体が残る機能は移行の残り（移すときは移行手順書 §7）で、新しい機能の手本にしない
+- 終了処理・画面の破棄・Android の再生成時の破棄が要る機能（crate ルートから `shutdown`・`reset_*`・`stop_shared_*` を出す機能）は、
+  `driver.rs` の `register_teardown()` で `fandhe_runtime::teardown` の登録表へ登録し、公開の入口・effect・
+  公開型のメソッドの先頭で呼ぶ（契約 3.4 節・移行手順書 §34）。`cargo test -p fandhe --test features` はそれらを出す crate だけを検査する。
+  入口 crate の `lifecycle.rs` には足さない
+- OS の結果がコールバックで非同期に届き同期の入口では実機能に届かない OS がある機能と、同期の入口が OS の完了まで待つ機能は、
+  begin / poll / discard の入口（`begin_<stem>`・`poll_<stem>`・`discard_<stem>`）も crate ルートから出す。部品は
+  `fandhe_runtime::request_slot` の `RequestSlot`・`SlotOwner`・`PublicEntry`（契約 3.2 節・移行手順書 §32・§33）
+- `node scripts/device/migrate-capability.mjs scaffold` は旧構造からの移行専用で、新しい機能には使えない
+  （移す元が無いと止まる）。既存の機能 crate（例: `crates/fandhe-cap-clipboard/`）の形をなぞって手で作る
+
+push 前の検査（CI に無いものを含む）:
+
+| 確認 | コマンド |
+| --- | --- |
+| 宣言（id の一意・crate 名と id の一致） | `cargo run -p cargo-fandhe -- check` |
+| 一覧の同期・公開入口 `platform_<stem>()` の欠け | `node scripts/device/migrate-capability.mjs sync --check` |
+| `fandhe` の feature・再公開・起動前の登録・teardown 登録の足し忘れ | `cargo test -p fandhe --test features` |
+| カタログの各 OS の設定の生成（`cargo fandhe gen`。説明文の欠けで止まる） | `bash scripts/build/gen-gallery.sh` |
+| 対応表 | `node scripts/device/build-capabilities.mjs --check` |
+| unsafe | `bash scripts/audit/unsafe-audit.sh` |
+| iOS の cfg（CI では検査されない） | `scripts/ios/check-lib.sh` |
+
+選ばなかった機能の宣言が成果物に混ざらないことは、成果物を組んだときに
+`scripts/audit/verify-capability-scope.sh`（`cargo fandhe verify-scope`）で確かめます（必須 CI には載っていない）。
+
 ## 引数
 
 | 指定 | 挙動 |
@@ -133,9 +195,9 @@ gh issue list --state open --search "${ID} in:title" --limit 30 --json number,bo
 
 | 子 | 中身 | 担当 builder | JSON の更新 | 依存 |
 |----|------|-------------|------------|------|
-| (a) コア + デスクトップ | `fandhe-device` の trait + デスクトップ実装 + 型サンプル画面（画面レジストリ登録）+ **失敗系テスト**（Mac 目視とキャプチャは Step 7 の確認用 issue） | core-builder | macos / windows → `done` | — |
-| (b) モバイル | iOS（ObjC + `extern "C"`）と Android（JNI）の橋渡し | platform-builder | ios / android → `done` | `dependsOn: (a)` |
-| (c) Web | `fandhe-web-dom` の配線 | web-builder | web → `done` | `dependsOn: (a)` |
+| (a) コア + デスクトップ | 機能 crate `crates/fandhe-cap-<id>/` の新設（契約・失敗型・`platform_<stem>()`・デスクトップ実装・宣言・片付けが要るときの `register_teardown()`）+ `fandhe` の feature と再公開 + 型サンプル画面（`fandhe-core` の画面とカタログの `registry.rs`）+ **失敗系テスト**（Mac 目視とキャプチャは Step 7 の確認用 issue） | platform-builder が主担当（画面の部分は core-builder へ分けて委譲） | macos / windows → `done` | — |
+| (b) モバイル | 機能 crate の iOS（ObjC + `extern "C"`、`ios.rs`）と Android（`<Pascal>Helper.java` + JNI、`android.rs`）の橋渡しと、その OS の宣言 | platform-builder | ios / android → `done` | `dependsOn: (a)` |
+| (c) Web | 機能 crate の `src/web.rs`・`driver.rs` の wasm32 版 effect と、`fandhe-web-dom` のマウント（`Cargo.toml` の依存・`src/demo.rs`・`web/index.html`） | web-builder | web → `done` | `dependsOn: (a)` |
 
 (c) は **JS API 1 つを呼ぶだけで済む**機能（例: `navigator.clipboard`）なら (a) へ併合してよい。
 (b) は**既定で iOS と Android に分けます**（PR が小さいほど codex の往復が減る。7 周目は 3 機能とも分けて
@@ -149,7 +211,9 @@ Windows がプロセス間転送・レジストリ等で 2h を明らかに超�
 - 実装方針は `_meta.json` の `notes.implementationSteps`（5 段）を参照させ、
   **何段目を新たに踏むか**を書く（描画プリミティブ追加が不要なら明記する）
 - 同じ `bundle` の実装済み機能を**下敷きとして明示**する（例: `one-shot` なら `clipboard` の
-  `crates/fandhe-device/src/clipboard.rs`）。横展開であることを実装側へ伝えるため
+  `crates/fandhe-cap-clipboard/`）。横展開であることを実装側へ伝えるため
+- 「機能 crate の足し方」節（置き場・teardown 登録・begin / poll / discard の要否・push 前の検査）を参照させる。
+  非同期の入口が要るかどうかはここで判断して書く（OS の結果がコールバックで届く・同期の入口が OS の完了まで待つ機能）
 - **人手の確認（Mac 目視・iOS / Android / Windows の実機確認）は完了条件に含めない**ことを明記する。
   Step 7 の確認用 issue（実装ツリーの外）で追う
 - 契約表 `.claude/rules/device-bridge-contracts.md` の該当類型を参照させる（転記しない。
@@ -171,18 +235,26 @@ Windows がプロセス間転送・レジストリ等で 2h を明らかに超�
 **兄弟 PR が同じ行を触らないための条件**（7 周目の手作業の競合 5 件のうち 4 件は、iOS と Android の PR が
 共通ファイルの `#[cfg(any(target_os = ...))]` と fallback 行をそれぞれ広げたものだった）:
 
-- (a) は **全対象 OS の骨格を先に置く**。機能 crate（`fandhe-cap-<id>`）の dispatch（`driver.rs` の `platform_<id>()` の `#[cfg(...)]` の分岐・
+- (a) は **全対象 OS の骨格を先に置く**。機能 crate（`fandhe-cap-<id>`）の dispatch（`driver.rs` の `platform_<stem>()` の `#[cfg(...)]` の分岐・
   `not(any(...))` の fallback 行と、`lib.rs` の OS 別 `mod` 列）を全対象 OS の最終形で書き、まだ実装しない OS は
-  `fandhe_device::<feature>::Unsupported...` を返す薄い関数 1 つのスタブを OS 別モジュールに置く。
+  `<Pascal>Error::Unsupported` を返す薄い関数 1 つのスタブを OS 別モジュールに置く。
   後続の子は自分の OS のモジュールだけを埋め、dispatch・fallback 行・`mod` 列を触らない。
+  機能 crate の新設に伴う `fandhe` の feature・再公開・`registry.rs`・`sync` の一覧・`register_teardown()` も (a) で済ませ、
+  後続の子は触らない（後続が触るのは自分の OS のモジュール・薄層・宣言の OS 節 `[package.metadata.fandhe.<os>]`・
+  その OS の依存だけ）。例外は 2 つ。Android の子は、再生成時の破棄（`reset_*`）を足すなら `register_teardown()` の
+  `#[cfg(target_os = "android")]` 付きの `.on_android_recreate(...)` 1 行と、`lib.rs` の Android 限定の再公開を足してよい
+  （(a) にスタブを置かせるより衝突が少ない）。Web の子は、`driver.rs` の wasm32 版 effect と `fandhe-web-dom` のマウント
+  （`Cargo.toml` の依存・`src/demo.rs`・`web/index.html`）を足してよい。
   スタブは嘘の成功ではない（明示の `Unsupported` を返す）。スタブの OS は対応表で `possible` のまま、`impl` に書かない。
   スタブを置いた OS のクロスビルド（`cargo build --target ...` / `cargo ndk`）を (a) の受け入れ条件にする
   （CI が見るのはホスト・Android・Windows で、iOS のスタブは CI で検証されない）
 - (a) は **共通コア画面（`crates/fandhe-core/src/screens/`）の状態・定数・文言を全対象 OS 分**定義する。
   OS 固有の操作 UI（登録・解除ボタン等）も含む。後続の子は共通コア画面を触らない
   （url-scheme では Windows と Web が別設計の登録状態を同時に足して衝突した。#1241）
-- Android の子は Java を**機能ごとのヘルパークラス**に分け、`MainActivity` への追記を呼び出し・登録の最小限に留める
-  （機能をまたいだ競合は `MainActivity.java` と `android.rs` の追記だった）
+- Android の子は Java を機能 crate の `android/java/com/fandhe/platform/<Pascal>Helper.java`（static 入口）に置き、
+  `platforms/android` の `MainActivity.java` を触らない。Activity のライフサイクルへの参加は `FeatureLifecycleProvider` を
+  継承した非公開 provider を宣言の `components` に書く（機能をまたいだ競合は、共有の `MainActivity.java` と `android.rs` の
+  追記だった。機能 crate へ移した後は Java の受け口が機能ごとに分かれている。#1257・#1354）
 
 子 issue の起票・既存の使い回し・親への紐付けは `scripts/device/capability-child-issues.mjs` が行います。
 本文の目印 `<!-- capability-child: <id>/<層> -->` で既存を探すので、何度呼んでも同じ番号を返します。
@@ -362,7 +434,9 @@ done
 
 手で解くのは、再実行が止まる条件に当たったときだけです。その場合は解消後に、対象の全ターゲットで
 clippy（ホスト・`aarch64-apple-ios`・`cargo ndk`・Windows・wasm32 のうち触ったもの）と、
-Java を触ったら `gradle :app:compileDebugJavaWithJavac` を通してから push します。
+Java を触ったら `gradle :app:compileDebugJavaWithJavac` を通してから push します（Gradle は機能 crate の Java を
+`cargo fandhe gen` の出力から取り込むため、先に `bash scripts/build/gen-gallery.sh` を実行する）。
+宣言・一覧を触ったら「機能 crate の足し方」節の push 前の検査も通します。
 
 ### Step 5: 表の更新を確認する
 
@@ -591,7 +665,7 @@ du -sh .claude/worktrees
 ### Step 10: 指摘を契約表へ還流する
 
 ループ終了時に、その周の PR に付いた codex / Bugbot の指摘を
-`.claude/rules/device-bridge-contracts.md` の 8 類型へ当てはめます。
+`.claude/rules/device-bridge-contracts.md` の類型へ当てはめます。
 
 契約表に無い類型、または同じ類型が 2 機能以上で再発したものがあれば、契約表を更新する PR を出します
 （`.claude/` 配下なので人間が確認してマージします）。
@@ -639,6 +713,8 @@ gh pr view <N> --json createdAt,mergedAt --jq '[.createdAt,.mergedAt]|map(fromda
 
 implement-issue-tree へ渡す issue・指示には、契約表 `.claude/rules/device-bridge-contracts.md`
 を参照させます（失敗系テスト・Mac 目視・FFI 対称性・文書化した契約の遵守は契約表側にある）。
+置き場・登録・検査は「機能 crate の足し方」節と `docs/architecture/capability-crate-contract.md` を参照させます
+（旧構造の `fandhe-device` の trait・`fandhe-egui-proxy`・`MainActivity` への追記を前提にした指示を書かない）。
 
 ## よくある失敗
 
@@ -649,7 +725,7 @@ implement-issue-tree へ渡す issue・指示には、契約表 `.claude/rules/d
 | CI が全 pass なのでマージ可能と判断する | 未解決レビュースレッドを GraphQL で必ず併せて確認する |
 | codex の指摘を鵜呑みにして直す | 指摘の前提をコードで裏取りする。既に直っていてスレッドが残っているだけのことがある |
 | 生成物（`capabilities.md` / `.html`）をコミットする | 生成物は git に入れない（`.gitignore`）。SSOT は `capabilities/<id>.json` だけ |
-| 生成物をコミットしないので兄弟 PR は競合しないと考える | 共通ファイル（dispatch の cfg・機能 crate の `lib.rs`・`android.rs`・`MainActivity.java`・共通コア画面）で競合する。(a) で骨格を先に置き（Step 2）、残った競合は再実行で解かせる（Step 4） |
+| 生成物をコミットしないので兄弟 PR は競合しないと考える | 共通ファイル（dispatch の cfg・機能 crate の `lib.rs`・`Cargo.toml` の宣言・`crates/fandhe` の feature 一覧・カタログの `registry.rs`・共通コア画面）で競合する。(a) で骨格を先に置き（Step 2）、残った競合は再実行で解かせる（Step 4） |
 | 競合した PR の状態ファイル項目を消して再実行する | 再開できず実装からやり直しになる。`pr` と `branch` を持つ項目は残す（Step 4） |
 | 終わった run の worktree を放置して次の run を起動する | 容量ゲートで新規着手が止まる。Step 9 の手順で片付けてから起動する |
 | 再実行が `state-unverified` で全件空振りする | 状態ファイルの項目の照合（読み込み時のハッシュ）が 2 巡しても合わなかった。7 周目は、容量ゲートで止まった run が長い note 付きで書いた未着手項目が原因だった。`cp` で控えを取り、**`pr` が 0 か無く・`branch` が空で・worktree の実体が無い項目だけ** `jq 'del(.items["<n>"])'` で消して再実行する。ファイル全体の照合が合わないと言われた場合（implement-issue-tree は `mv <file> <file>.aside` を指示する）は、退避すると open な PR を持つ項目の記録も失われるため、止めて人間へ報告する |

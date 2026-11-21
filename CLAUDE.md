@@ -25,9 +25,9 @@ fandhe-multi-platform/
 │
 ├── crates/
 │   ├── cargo-fandhe/            # 機能宣言（[package.metadata.fandhe]）の検証と統合規則。`cargo fandhe check`（#1160）・`cargo fandhe gen`（#1176、ネイティブ設定の生成）・`cargo fandhe verify-scope`（#1178、選ばなかった機能の混入検査）・`cargo fandhe run`/`build`（#1201、OS 向けのビルドと起動。`docs/architecture/run-build-cli.md`）、forbid(unsafe_code)
-│   ├── fandhe/                  # 入口 crate。利用者が依存する 1 つの crate で、端末機能を feature（対応表の id）で選ぶ。契約だけを再公開し、画面の組み立ては `fandhe::app`（#1199、TASK-21.5）。各 OS の入口の中身（`src/entry/`、起動前の登録・終了処理・ソフトキーボード・iOS の入力欄）も持つ（#1200）
+│   ├── fandhe/                  # 入口 crate。利用者が依存する 1 つの crate で、端末機能を feature（対応表の id）で選ぶ。契約だけを再公開し、画面の組み立ては `fandhe::app`（#1199、TASK-21.5）。各 OS の入口の中身（`src/entry/`、起動前の登録・ソフトキーボード・iOS の入力欄）も持つ（#1200）。終了処理・再生成時の破棄は機能 crate が `fandhe-runtime` の登録表へ登録する（#1453）
 │   ├── fandhe-macros/           # `#[fandhe::main]`（画面を作る関数 1 つから各 OS の入口を生成する proc-macro、#1200）
-│   ├── fandhe-cap-*/            # 端末機能 1 つにつき 1 crate（契約・OS 別実装・宣言。egui 非依存。`crates/fandhe-cap-*` を workspace の glob で拾う。移行手順は `docs/operations/capability-crate-migration.md`、TASK-21.3・21.4）
+│   ├── fandhe-cap-*/            # 端末機能 1 つにつき 1 crate（契約・effect ドライバ `driver`・OS 別実装・宣言 `[package.metadata.fandhe]`。egui 非依存。`crates/fandhe-cap-*` を workspace の glob で拾う。契約は `docs/architecture/capability-crate-contract.md`、足す手順は expand-capability の「機能 crate の足し方」節、移行の記録は `docs/operations/capability-crate-migration.md`、TASK-21.3・21.4）
 │   ├── fandhe-core/             # 共通コア（UI DSL・状態管理・AI 型安全 DSL、forbid(unsafe_code)）
 │   │   ├── src/lib.rs           # 役割要約・モジュール地図（ui / state / token / screens）
 │   │   └── src/screens/         # AI が生成した画面モジュールの置き場（`ui/mod.rs` には手を入れない）
@@ -40,9 +40,9 @@ fandhe-multi-platform/
 │   ├── fandhe-platform-windows/ # Windows 共通層（メインウィンドウ HWND の保持・COM 初期化ガード `ComInit`、egui 非依存、TASK-21.4 / #1184）
 │   ├── fandhe-prototype/        # プロトタイプアプリ共通コード（TASK-2.2）
 │   ├── fandhe-render-egui/      # egui による実描画（Node → egui）とアプリ起動（デスクトップ・Android・iOS・Web）。eframe の型を公開しない（TASK-21.2 / #1164、forbid(unsafe_code)）
-│   ├── fandhe-runtime/          # 起床と完了通知・要求追跡（CompletionSender・EffectFn・RequestSlot）・画素の保管所（`image_store`、識別子ごとに複数枚・LRU）・時間予約（`timer`、`CompletionSender::after`）・描画層の口（HostView）と Renderer trait（egui 非依存、TASK-21.2 / #1162・#1163・#1302・#1291）
+│   ├── fandhe-runtime/          # 起床と完了通知・要求追跡（CompletionSender・EffectFn・RequestSlot・PublicEntry）・終了処理と再生成時の破棄の登録表（`teardown`、#1453）・画素の保管所（`image_store`、識別子ごとに複数枚・LRU）・時間予約（`timer`、`CompletionSender::after`）・描画層の口（HostView）と Renderer trait（egui 非依存、TASK-21.2 / #1162・#1163・#1302・#1291）
 │   ├── fandhe-swiftui-bridge/   # SwiftUI 統合レイヤ（codec・ffi・error）
-│   ├── fandhe-web-dom/          # Web ターゲット向け DOM 出力レンダラ（HTML・SEO・a11y）
+│   ├── fandhe-web-dom/          # Web ターゲット向け DOM 出力レンダラ（HTML・SEO・a11y）と Web の確認用マウント（`demo.rs`）。移行前からの機能の Web 実装も残る（新しい機能の Web は機能 crate の `src/web.rs`）
 │   └── fandhe-winit-ime/        # IME 統合レイヤ（winit ← → fandhe-core）
 │
 ├── docs/
@@ -118,6 +118,7 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 |------|------|------|
 | 共通コア（UI DSL・状態管理・AI 型安全 DSL） | explorer | core-builder |
 | プラットフォーム統合（iOS / Android / watchOS / visionOS / デスクトップ） | explorer | platform-builder |
+| 端末機能（機能 crate `crates/fandhe-cap-<id>/`。カタログ用の画面 `fandhe-core/src/screens/` は共通コア側） | explorer | platform-builder が主担当（画面部分は core-builder へ分けて委譲。Web の `src/web.rs`・`driver.rs` の wasm32 版 effect・`fandhe-web-dom` のマウントは web-builder） |
 | Web（wasm32 / WebGL2） | explorer | web-builder |
 | ビルド・CI・配布（.github/ / 署名・ストア提出） | explorer | build-pipeline-builder |
 | `docs/spec/`（読み取り専用） | explorer | —（spec リポ側で管理） |
@@ -160,7 +161,7 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 | `.claude/rules/code-comment-style.md` | コメント規約（役割・責務境界・呼び出し文脈の埋め込み） |
 | `.claude/rules/out-of-scope-tracking.md` | スコープ外事項の追跡規約（Issue 確認 → 承認 → 起票） |
 | `.claude/rules/ci.md` | CI 規約（**GitHub ホスト runner が原則**・必須チェック名・発火条件・ジョブ追加チェックリスト・キャッシュ方針） |
-| `.claude/rules/device-bridge-contracts.md` | 端末機能の橋渡し PR の push 前自己点検（8 類型のチェック表） |
+| `.claude/rules/device-bridge-contracts.md` | 端末機能の橋渡し PR の push 前自己点検（類型別のチェック表・使う部品） |
 | `.claude/rules/makefile.md` | Makefile / scripts 編集規約（薄い入口・ターゲット追加手順・スクリプト規約） |
 | `.claude/rules/git-hooks.md` | Git hooks（lefthook）編集規約（時間予算・CI との役割分担・明示的な例外） |
 | `.claude/rules/public-repo.md` | 公開リポジトリの記載規約（Issue・PR・コミット・コード・自動投稿に書かないもの、検証記録の置き場所） |
@@ -171,7 +172,7 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 
 ### ローカル skill（skills-lock.json 管理外）
 
-`expand-capability` — 対応表（`docs/device/capabilities/`）の「できそう」な端末機能を 1 件選び、issue 起票 → implement-issue-tree で実装 → PR 仕上げ → 表の更新確認まで回す。本リポジトリ固有のため upstream へは出さない。
+`expand-capability` — 対応表（`docs/device/capabilities/`）の「できそう」な端末機能を `priority` 順に選び、機能ごとに issue ツリー（(a) で機能 crate `crates/fandhe-cap-<id>/` を新設し、OS ごとの子で埋める）を起票 → implement-issue-tree で実装 → PR 仕上げ → マージ → 表の更新確認まで指定件数ぶん回す。本リポジトリ固有のため upstream へは出さない。
 
 ### ワークフロー系
 
