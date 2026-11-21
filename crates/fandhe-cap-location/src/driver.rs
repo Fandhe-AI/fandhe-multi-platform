@@ -17,9 +17,10 @@
 //!
 //! iOS / macOS（Apple、Issue #889）は [`location_effect`] が初回呼び出し時に
 //! `apple::start()` を呼ぶ（CoreLocation の `CLLocationManager` は
-//! 生成したスレッドの run loop を要求するため、egui の update ループ＝main スレッドで
-//! 呼ぶ必要があり、Windows のようにドライバ自体を子プロセスで起動する構成が
-//! 取れない。`shared_location()` からは起動しない: `cargo test`/clippy がテストの
+//! 生成したスレッドの run loop で delegate を呼ぶため、`.m` が main 以外からの呼び出しを
+//! main queue へ載せ替えて main スレッドで生成する。呼ぶスレッドは問わないが、main の
+//! run loop（egui のイベントループ）が回っている必要があり、Windows のようにドライバ自体を
+//! 子プロセスで起動する構成は取れない。`shared_location()` からは起動しない: `cargo test`/clippy がテストの
 //! 一部として `shared_location()` を呼ぶと `CLLocationManager` を生成し TCC
 //! プロンプトを出す事故になるため）。「再試行」ボタン押下時は `reset_to_waiting()`
 //! してから `start()` を再度呼ぶ（`.m` 側は冪等で現在の権限状態を再評価して
@@ -128,16 +129,18 @@ static UNSUPPORTED_PUSHED: OnceLock<()> = OnceLock::new();
 /// 画面の状態型に依存しない入口。共有の測位状態を返す（[`shared_location`] と同じ）。
 ///
 /// Apple（iOS・macOS）は、この関数だけでは測位が始まらず `last_fix()` が `Ok(None)` のままになる。
-/// `CLLocationManager` を main スレッドで起こすため、フレームワークの外のアプリは main スレッドで
-/// `start_apple_location_once()` を 1 度呼ぶこと（`location_effect` 経由の画面は自動で呼ぶ）。
-/// Windows は初回呼び出しで書き手を起動し、Android は `location_effect` が権限要求と開始を行う。
+/// フレームワークの外のアプリは `start_apple_location_once()` を 1 度呼ぶこと（どのスレッドからでもよいが、
+/// main の run loop が回っている必要がある。`location_effect` 経由の画面は自動で呼ぶ）。
+/// Windows は初回呼び出しで書き手（PowerShell の子プロセス）を起動する。Android は初回呼び出しで
+/// 権限要求と測位開始を依頼する（Activity が前面にないときは次の `onResume` で始まる）。
+/// Linux・wasm32 は初回呼び出しで `Unsupported` を入れる。
 pub fn platform_location() -> &'static SharedLocation {
     register_teardown();
     shared_location()
 }
 
-/// 共有 `SharedLocation` への参照を返す（Windows のみ未初期化時に書き手を起動・
-/// 登録する。Apple は `location_effect` 側が起動する、モジュール doc 参照）。
+/// 共有 `SharedLocation` への参照を返す（Windows・Android は初回呼び出しで測位を起動する。
+/// Apple は起動せず、`location_effect` か `start_apple_location_once` が起動する、モジュール doc 参照）。
 /// `registry.rs` の `effect` 区画・終了処理の登録表（`fandhe_runtime::teardown`）から参照される公開入口。
 pub fn shared_location() -> &'static SharedLocation {
     register_teardown();
@@ -229,8 +232,8 @@ fn ensure_windows_driver(shared: &SharedLocation, force: bool) {
 
 /// 測位を明示的に再起動する（location 画面の「再試行」と geofence 画面の再取得が共有する入口）。
 /// 古い失敗・座標を保持したまま再起動すると、新しい結果が出る前に画面が旧結果へ一瞬戻るため、
-/// 先に「取得中」へ倒してから各 OS の起動経路を呼ぶ。Apple は main スレッド（egui の update
-/// ループ）から呼ぶこと。対象外の OS では何もしない。
+/// 先に「取得中」へ倒してから各 OS の起動経路を呼ぶ。どのスレッドから呼んでもよい（Apple は `.m` が
+/// main queue へ載せ替えるが、main の run loop が回っている必要がある）。Linux・wasm32 にはない。
 #[cfg(any(
     target_os = "windows",
     target_os = "android",
@@ -269,7 +272,8 @@ pub fn stop_shared_location() {
 }
 
 /// Apple 専用: `apple::start()` を初回だけ呼ぶ。初回なら真。location と geofence の
-/// 両画面から呼ばれる（`CLLocationManager` は main スレッド = egui の update ループで起動する）。
+/// 両画面から呼ばれる。どのスレッドから呼んでもよい（`.m` が main queue へ載せ替えて
+/// `CLLocationManager` を main スレッドで生成するため、main の run loop が回っている必要がある）。
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub fn start_apple_location_once() -> bool {
     register_teardown();

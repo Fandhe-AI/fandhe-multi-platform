@@ -6,16 +6,17 @@
 //! 一切持たない（実在座標のため、`Motion` の `(0.0, 0.0)` 初期値と違って偽装の
 //! 余地を作らない）。
 //!
-//! 書き手（OS ごとの実測位）は本モジュール外（Windows は [`CommandLocation`]、
-//! iOS/Android/Web は #887 配下の別子 issue）が [`SharedLocation::push_fix`] /
-//! [`SharedLocation::push_failure`] を呼ぶ。読み手は [`Location::last_fix`] のみで、
-//! OS ごとの差異を意識しない。
+//! 書き手（OS ごとの実測位）が [`SharedLocation::push_fix`] / [`SharedLocation::push_failure`] を呼ぶ。
+//! 読み手は [`Location::last_fix`] のみで、OS ごとの差異を意識しない。書き手は OS ごとに次のとおり。
 //!
-//! Windows のみ本ファイルで実装する（本 issue のスコープ）。macOS/Linux は
-//! 本 crate の `driver.rs` が起動時に
-//! `push_failure(LocationFailure::Unsupported)` を 1 回入れる cfg カスケードで
-//! 「使えない」表示にする（デスクトップの CoreLocation 実装は別 issue、ダミー座標へ
-//! フォールバックしない）。
+//! - Windows: 本ファイルの [`CommandLocation`]（PowerShell の子プロセスで `Geolocator` を呼ぶ）
+//! - iOS・macOS: 本 crate の `apple.rs`（CoreLocation の delegate から push する）
+//! - Android: 本 crate の `android.rs`（`LocationManager` の JNI コールバックから push する）
+//! - Linux・wasm32: 本 crate の `driver.rs` が初回に `push_failure(LocationFailure::Unsupported)` を 1 回入れる
+//!   （ダミー座標へフォールバックしない）
+//!
+//! Web の DOM 出力は `fandhe-web-dom` の `location.rs` が `navigator.geolocation` で別に実装し、
+//! 本モジュールからは [`Fix`] と [`is_valid_fix`] だけを使う。
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -38,8 +39,8 @@ pub struct Fix {
     pub accuracy_m: f64,
 }
 
-/// 測位が失敗した理由。`LocationError` への写像は本モジュール doc の対応表どおり
-/// （[`SharedLocation::last_fix`] の実装 doc 参照）。
+/// 測位が失敗した理由。`LocationError` への写像は `failure_to_device_error` が持ち、
+/// [`Location::last_fix`] がそれを通して返す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocationFailure {
     /// ユーザー・OS が位置情報の利用を拒否した。
@@ -58,6 +59,10 @@ pub enum LocationFailure {
 pub trait Location: Send + Sync {
     /// 最新の測位結果を返す。**まだ 1 度も測位できていなければ `Ok(None)`**
     /// （`(0.0, 0.0)` を「未取得」の代用にしない、モジュール doc 参照）。
+    ///
+    /// 期限は持たない。OS から何も届かなければ `Ok(None)` が続く（Windows だけは子プロセスが
+    /// 測位 1 回ごとに 30 秒の期限を持ち、超えると `Err(LocationError::Internal("location timeout"))` になって測位を続ける）。
+    /// 待ちに案内を出すなら、呼び出し側が自分の経過時間で判断する。
     fn last_fix(&self) -> Result<Option<Fix>, LocationError>;
 }
 
@@ -153,7 +158,7 @@ impl Default for SharedLocation {
     }
 }
 
-/// [`LocationFailure`] を [`LocationError`] へ写す（モジュール doc の対応表）。
+/// [`LocationFailure`] を [`LocationError`] へ写す（[`Location::last_fix`] が返す失敗の写像の SSOT）。
 fn failure_to_device_error(failure: LocationFailure) -> LocationError {
     match failure {
         LocationFailure::PermissionDenied => LocationError::PermissionDenied,

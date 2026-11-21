@@ -24,8 +24,8 @@ unsafe extern "C" {
     fn fandhe_apple_location_start();
 }
 
-/// `.m` 側の `fandhe_apple_location_start` を呼ぶ（`driver.rs::location_effect`
-/// から、初回・再試行（「再試行」ボタン押下）の両方で呼ばれる契約）。冪等: `.m` 側は
+/// `.m` 側の `fandhe_apple_location_start` を呼ぶ（`driver.rs` の `location_effect`（初回・「再試行」ボタン押下）・
+/// `start_apple_location_once`・`restart_location` から呼ばれる）。冪等: `.m` 側は
 /// 初回のみ `CLLocationManager` を生成し、2 回目以降は現在の `authorizationStatus` を
 /// 再評価して結果を再 push する（`.m` ファイル冒頭コメント参照）。
 #[allow(unsafe_code)]
