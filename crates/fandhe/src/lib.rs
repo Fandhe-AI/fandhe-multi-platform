@@ -79,7 +79,8 @@ pub use fandhe_macros::main;
     doctest,
     feature = "egui",
     feature = "clipboard",
-    feature = "file-picker"
+    feature = "file-picker",
+    feature = "location"
 ))]
 #[doc = include_str!("../../../skills/fandhe-app/reference.md")]
 mod reference_md {}

@@ -15,8 +15,8 @@
 //! （継続 push 型のため Windows のような「本ファイル側が子プロセスを起動して push する」
 //! 形にはならない）。
 //!
-//! iOS / macOS（Apple、Issue #889）は [`location_effect`] が初回呼び出し時に
-//! `apple::start()` を呼ぶ（CoreLocation の `CLLocationManager` は
+//! iOS / macOS（Apple、Issue #889）は [`location_effect`]・[`platform_location`]・[`begin_location`] が
+//! 初回呼び出し時に `apple::start()` を呼ぶ（CoreLocation の `CLLocationManager` は
 //! 生成したスレッドの run loop で delegate を呼ぶため、`.m` が main 以外からの呼び出しを
 //! main queue へ載せ替えて main スレッドで生成する。呼ぶスレッドは問わないが、main の
 //! run loop（egui のイベントループ）が回っている必要があり、Windows のようにドライバ自体を
@@ -31,18 +31,12 @@
 //! 「使えない」表示にする（`fandhe-cap-clipboard` の `shared_clipboard` の cfg
 //! カスケードと同型。ここではダミー座標へフォールバックしない）。
 
-#[cfg(any(
-    target_os = "windows",
-    target_os = "android",
-    target_os = "ios",
-    target_os = "macos"
-))]
-use std::sync::Mutex;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 #[cfg(not(any(target_os = "ios", target_os = "macos")))]
 use crate::contract::LocationFailure;
-use crate::contract::{Location, SharedLocation};
+use crate::contract::{Fix, Location, SharedLocation};
 use crate::error::LocationError;
 use fandhe_core::screens::location_show::{FailureKind, apply_failure, apply_fix, apply_waiting};
 
@@ -51,7 +45,30 @@ use fandhe_runtime::CompletionSender;
 /// `drive` が変化無しのときに再描画予約する間隔（`fandhe-cap-tilt-motion` の `driver.rs` の
 /// `IOS_IDLE_POLL_INTERVAL` と同種の定期起床。測位は数秒間隔のため短すぎる
 /// ポーリングは不要）。
-pub const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+pub const POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+/// [`begin_location`] の期限。Windows の測位 1 回の期限（`contract.rs` のスクリプトの `{TIMEOUT_SECS}`）もこの値にする。
+pub const LOCATION_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 1 回取得の受け口（1 件だけ）。継続配信には要求ごとの配送がないので `RequestSlot` は使わず、要求 id と開始時刻だけを持ち、
+/// 結果は `SharedLocation` の見張り（[`SharedLocation::watch_first_fix`]）と時刻から決める（consumer-app-structure.md §8.2）。
+struct OnceSlot {
+    next_id: u64,
+    current: Option<OnceRequest>,
+}
+
+#[derive(Clone, Copy)]
+struct OnceRequest {
+    id: u64,
+    started: Instant,
+}
+
+/// 判定と状態更新は、このロックの内側で行う。ロックを持ったまま `shared_location()`・`restart_location`・
+/// Apple の start を呼ばない（OS の起動経路が `SharedLocation` や別のロックを取るため）。ロックの順は ONCE → `SharedLocation`。
+static ONCE: Mutex<OnceSlot> = Mutex::new(OnceSlot {
+    next_id: 1,
+    current: None,
+});
 
 /// プロセス内で共有する測位状態（読み手・書き手の橋渡し）。`apple.rs`
 /// からも push 元として参照するため `pub(super)`（Issue #889）。
@@ -110,6 +127,9 @@ pub fn reset_retry_tracking() {
         .lock()
         .unwrap_or_else(|p| p.into_inner());
     *last_seq = 0;
+    drop(last_seq);
+    // 1 回取得の要求も空ける（作り直された画面が、前の画面の要求で busy にならないように）。
+    reset_once(&ONCE);
 }
 
 /// Apple（iOS/macOS）で `apple::start()` を初回呼び出し済みかどうか
@@ -126,21 +146,182 @@ static APPLE_STARTED: OnceLock<()> = OnceLock::new();
 )))]
 static UNSUPPORTED_PUSHED: OnceLock<()> = OnceLock::new();
 
-/// 画面の状態型に依存しない入口。共有の測位状態を返す（[`shared_location`] と同じ）。
+/// 画面の状態型に依存しない入口。共有の測位状態を返し、初回呼び出しで測位を始める。
 ///
-/// Apple（iOS・macOS）は、この関数だけでは測位が始まらず `last_fix()` が `Ok(None)` のままになる。
-/// フレームワークの外のアプリは `start_apple_location_once()` を 1 度呼ぶこと（どのスレッドからでもよいが、
-/// main の run loop が回っている必要がある。`location_effect` 経由の画面は自動で呼ぶ）。
-/// Windows は初回呼び出しで書き手（PowerShell の子プロセス）を起動する。Android は初回呼び出しで
-/// 権限要求と測位開始を依頼する（Activity が前面にないときは次の `onResume` で始まる）。
-/// Linux・wasm32 は初回呼び出しで `Unsupported` を入れる。
+/// Windows は書き手（PowerShell の子プロセス）を起動する。Android は権限要求と測位開始を依頼する
+/// （Activity が前面にないときは次の `onResume` で始まる）。iOS・macOS は `start_apple_location_once()` で
+/// CoreLocation を起動する（どのスレッドからでもよいが、main の run loop が回っている必要がある）。
+/// Linux・wasm32 は `Unsupported` を入れる。1 回だけ取るなら [`begin_location`] を使う。
 pub fn platform_location() -> &'static SharedLocation {
     register_teardown();
-    shared_location()
+    let shared = shared_location();
+    // `SHARED` を作った後に始める（先に始めると、main で呼んだときの同期の push が `SHARED` 未初期化で落ちる）。
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    start_apple_location_once();
+    shared
+}
+
+/// 現在地を 1 回だけ取る要求を始め、要求 id を返す。OS の分岐なしで使え、どのスレッドから呼んでもよい
+/// （iOS・macOS は main の run loop、つまり egui のイベントループが回っていること）。契約は consumer-app-structure.md §8.2。
+///
+/// - 測位が止まっていれば始め、失敗中なら測位をやり直す（権限ダイアログが出ることがある）。測位中なら止めずに続ける
+///   （Windows の測位 1 回の `Timeout` は、子プロセスが測位を続けているので測位中として扱う）
+/// - 結果は [`poll_location`] で 1 度だけ受け取る。この呼び出しより後に届いた最初の位置だけで、前から持っていた位置は返さない
+/// - 期限は呼び出しから [`LOCATION_TIMEOUT`]（単調時計）。権限ダイアログの応答待ちも含む。期限までに届かなければ
+///   `Err(Timeout)` で、期限後に届いた位置は成功にしない。測位とダイアログはそのまま続き、押し直せば次の位置を取る
+/// - 期限内で未回収（poll も discard もしていない）の要求があれば `Err(Busy)`。期限を過ぎた要求は捨てて始める
+/// - Android の Activity 再生成で要求は捨てる（前の id の poll は `None`）
+/// - Linux・wasm32 と、Windows で測位プロセス（powershell.exe）を起動できないときは `Err(Unsupported)`
+///
+/// 守らない範囲: OS がキャッシュとして返す直近の位置（Apple の `CLLocationManager.location`）は、この呼び出しの後に
+/// 届いた値として扱う。期限後も poll されないまま次の begin に捨てられた id は、`None` を返し続ける。
+pub fn begin_location() -> Result<u64, LocationError> {
+    register_teardown();
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos"
+    ))]
+    {
+        begin_with(
+            &ONCE,
+            SHARED.get_or_init(SharedLocation::new),
+            Instant::now(),
+            || {
+                shared_location();
+                // 起動済みなら権限を評価し直させ、止まっている Mac でも既知の最新位置を push し直させる。
+                #[cfg(any(target_os = "ios", target_os = "macos"))]
+                if !start_apple_location_once() {
+                    crate::apple::start();
+                }
+            },
+            |shared| restart_location(shared, false),
+        )
+    }
+    // 配信の経路がない。wasm32 は `Instant::now()` が panic するので、時刻に触れる前に返す。
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos"
+    )))]
+    Err(LocationError::Unsupported)
+}
+
+/// [`begin_location`] の結果を取り出す。届いていれば 1 度だけ `Some`（期限切れは `Err(Timeout)`、権限拒否などの
+/// 配信の失敗はそのまま `Err`）。未着・他人の id・取り出し済み・捨てた id は `None`。
+pub fn poll_location(request_id: u64) -> Option<Result<Fix, LocationError>> {
+    register_teardown();
+    // slot が空なら時刻に触れない（wasm32 は begin が slot を埋めないので、ここで `Instant::now()` を呼ばない）。
+    poll_with(&ONCE, SHARED.get()?, request_id, Instant::now)
+}
+
+/// [`begin_location`] の要求を捨てる。`request_id` が現在の要求のときだけ `true`。測位は画面と共有なので止めず、
+/// 権限ダイアログもそのまま残る。
+pub fn discard_location(request_id: u64) -> bool {
+    register_teardown();
+    discard_with(&ONCE, request_id)
+}
+
+/// 1 回取得の結果を決める純関数。`status` は [`SharedLocation::first_fix_or_failure`] の値。
+fn decide(
+    status: Result<Option<(Fix, Instant)>, LocationError>,
+    started: Instant,
+    now: Instant,
+) -> Option<Result<Fix, LocationError>> {
+    let deadline = started + LOCATION_TIMEOUT;
+    match status {
+        // 期限内に届いた値は、poll が期限の後でも成功。
+        Ok(Some((fix, at))) if at >= started && at < deadline => Some(Ok(fix)),
+        // 配信の失敗は期限の前後を問わずそのまま返す。ただし Windows の `Timeout` は測位 1 回ごとに数えていて
+        // begin と起点がずれるので、自分の期限までは未着として扱う。
+        Err(e) if e != LocationError::Timeout => Some(Err(e)),
+        // 期限後に届いた値は成功にしない。
+        _ if now >= deadline => Some(Err(LocationError::Timeout)),
+        _ => None,
+    }
+}
+
+/// [`begin_location`] の本体（テストが slot・共有状態・起動の関数を差し替える）。`start` は測位の開始（起動済みなら
+/// 何もしない）、`restart` は失敗中のやり直し。どちらも slot のロックの外で呼ぶ。
+#[cfg_attr(
+    not(any(
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos"
+    )),
+    allow(dead_code)
+)]
+fn begin_with(
+    slot: &Mutex<OnceSlot>,
+    shared: &SharedLocation,
+    now: Instant,
+    start: impl FnOnce(),
+    restart: impl FnOnce(&SharedLocation),
+) -> Result<u64, LocationError> {
+    let id = {
+        let mut slot = slot.lock().unwrap_or_else(|p| p.into_inner());
+        if slot
+            .current
+            .is_some_and(|r| now < r.started + LOCATION_TIMEOUT)
+        {
+            return Err(LocationError::Busy);
+        }
+        let id = slot.next_id;
+        slot.next_id += 1;
+        slot.current = Some(OnceRequest { id, started: now });
+        // 起動より先に見張る（起動の途中で届く位置も、この要求の結果にする）。
+        shared.watch_first_fix();
+        id
+    };
+    start();
+    // 失敗中だけやり直す。取得中・測位中は始め直さない（2 重起動を防ぐ）。Windows の `Timeout` は測位 1 回の期限で、
+    // 子プロセスは測位を続けるので終端の失敗ではない（やり直すと測位中の子を止めてしまう）。
+    if matches!(shared.last_fix(), Err(e) if e != LocationError::Unsupported && e != LocationError::Timeout)
+    {
+        restart(shared);
+    }
+    // やり直しで起動できなかったとき（Windows で powershell.exe が無い等）も、初回と同じく `Unsupported` を返す。
+    if shared.last_fix() == Err(LocationError::Unsupported) {
+        discard_with(slot, id);
+        return Err(LocationError::Unsupported);
+    }
+    Ok(id)
+}
+
+/// [`poll_location`] の本体。判定と slot の解放を同じロックの内側で行い、結果を 1 度だけ返す。
+fn poll_with(
+    slot: &Mutex<OnceSlot>,
+    shared: &SharedLocation,
+    request_id: u64,
+    now: impl FnOnce() -> Instant,
+) -> Option<Result<Fix, LocationError>> {
+    let mut slot = slot.lock().unwrap_or_else(|p| p.into_inner());
+    let request = slot.current.filter(|r| r.id == request_id)?;
+    let result = decide(shared.first_fix_or_failure(), request.started, now())?;
+    slot.current = None;
+    Some(result)
+}
+
+/// id が一致したときだけ slot を空ける（[`discard_location`] と、begin の `Unsupported` の後始末が使う）。
+fn discard_with(slot: &Mutex<OnceSlot>, request_id: u64) -> bool {
+    let mut slot = slot.lock().unwrap_or_else(|p| p.into_inner());
+    let mine = slot.current.is_some_and(|r| r.id == request_id);
+    if mine {
+        slot.current = None;
+    }
+    mine
+}
+
+#[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
+fn reset_once(slot: &Mutex<OnceSlot>) {
+    slot.lock().unwrap_or_else(|p| p.into_inner()).current = None;
 }
 
 /// 共有 `SharedLocation` への参照を返す（Windows・Android は初回呼び出しで測位を起動する。
-/// Apple は起動せず、`location_effect` か `start_apple_location_once` が起動する、モジュール doc 参照）。
+/// Apple は起動せず、[`platform_location`]・`location_effect`・`start_apple_location_once` が起動する、モジュール doc 参照）。
 /// `registry.rs` の `effect` 区画・終了処理の登録表（`fandhe_runtime::teardown`）から参照される公開入口。
 pub fn shared_location() -> &'static SharedLocation {
     register_teardown();
@@ -617,6 +798,180 @@ mod tests {
         assert_eq!(
             applied.view,
             fandhe_core::screens::location_show::LocationView::Denied
+        );
+    }
+
+    fn fix(lat: f64) -> Fix {
+        Fix {
+            latitude_deg: lat,
+            longitude_deg: 0.0,
+            accuracy_m: 1.0,
+        }
+    }
+
+    fn empty_slot() -> Mutex<OnceSlot> {
+        Mutex::new(OnceSlot {
+            next_id: 1,
+            current: None,
+        })
+    }
+
+    #[test]
+    fn decide_follows_the_once_contract() {
+        let before = Instant::now();
+        let t0 = before + Duration::from_secs(1);
+        let deadline = t0 + LOCATION_TIMEOUT;
+        let just_before = deadline - Duration::from_millis(1);
+        let got = |at| Ok(Some((fix(1.0), at)));
+        let timeout = Some(Err(LocationError::Timeout));
+        for (status, now, want) in [
+            // begin より前の位置は返さない（類型 1）。
+            (got(before), t0, None),
+            // 期限内に届いた位置は、poll が期限の後でも成功。
+            (
+                got(just_before),
+                deadline + LOCATION_TIMEOUT,
+                Some(Ok(fix(1.0))),
+            ),
+            (Ok(None), just_before, None),
+            (Ok(None), deadline, timeout),
+            // 期限後に届いた位置は成功にしない。
+            (got(deadline), deadline, timeout),
+            // 配信の失敗は成功へ畳まない。
+            (
+                Err(LocationError::PermissionDenied),
+                t0,
+                Some(Err(LocationError::PermissionDenied)),
+            ),
+            // 期限後に poll しても、権限拒否を Timeout に化けさせない。
+            (
+                Err(LocationError::PermissionDenied),
+                deadline,
+                Some(Err(LocationError::PermissionDenied)),
+            ),
+            // 配信側（Windows の測位 1 回）の Timeout は、自分の期限までは未着。
+            (Err(LocationError::Timeout), just_before, None),
+            (Err(LocationError::Timeout), deadline, timeout),
+        ] {
+            assert_eq!(decide(status, t0, now), want, "{now:?}");
+        }
+    }
+
+    #[test]
+    fn begin_restarts_only_when_failed() {
+        // 取得中・測位中に始め直すと 2 重起動になる（Windows は子プロセスの再起動、Android は開始要求の出し直し）。
+        let shared = SharedLocation::new();
+        // 同じ時刻で begin し直すため、間で reset_once（Android の再生成で `reset_retry_tracking` が呼ぶ）で slot を空ける。
+        // reset_once が空けないと 2 回目が Busy で落ちる。
+        let mut restarts = 0;
+        let now = Instant::now();
+        let slot = empty_slot();
+        begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
+        shared.push_fix(fix(1.0));
+        reset_once(&slot);
+        begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
+        assert_eq!(restarts, 0);
+        shared.push_failure(LocationFailure::Failed);
+        reset_once(&slot);
+        begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
+        assert_eq!(restarts, 1);
+        // Windows の測位 1 回の Timeout では、測位を続けている子を止めない。
+        shared.push_failure(LocationFailure::Timeout);
+        reset_once(&slot);
+        begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
+        assert_eq!(restarts, 1);
+    }
+
+    #[test]
+    fn begin_is_unsupported_when_restart_cannot_start() {
+        // 失敗中のやり直しで起動できなかった（Windows で powershell.exe が無い等）ときも、初回と同じく Unsupported。
+        let shared = SharedLocation::new();
+        let slot = empty_slot();
+        shared.push_failure(LocationFailure::Failed);
+        let restart = |s: &SharedLocation| s.push_failure(LocationFailure::Unsupported);
+        assert_eq!(
+            begin_with(&slot, &shared, Instant::now(), || {}, restart),
+            Err(LocationError::Unsupported)
+        );
+        assert!(slot.lock().unwrap().current.is_none());
+    }
+
+    #[test]
+    fn begin_is_busy_within_deadline_and_replaces_expired_request() {
+        let shared = SharedLocation::new();
+        let slot = empty_slot();
+        let t0 = Instant::now();
+        let first = begin_with(&slot, &shared, t0, || {}, |_| {}).unwrap();
+        let near = t0 + LOCATION_TIMEOUT - Duration::from_millis(1);
+        assert_eq!(
+            begin_with(&slot, &shared, near, || {}, |_| {}),
+            Err(LocationError::Busy)
+        );
+        let after = t0 + LOCATION_TIMEOUT;
+        let second = begin_with(&slot, &shared, after, || {}, |_| {}).unwrap();
+        assert_ne!(first, second);
+        // 捨てられた id は結果を返さない。
+        assert_eq!(poll_with(&slot, &shared, first, || after), None);
+    }
+
+    #[test]
+    fn begin_frees_slot_when_unsupported() {
+        let shared = SharedLocation::new();
+        let slot = empty_slot();
+        let now = Instant::now();
+        let start = || shared.push_failure(LocationFailure::Unsupported);
+        assert_eq!(
+            begin_with(&slot, &shared, now, start, |_| {}),
+            Err(LocationError::Unsupported)
+        );
+        assert!(slot.lock().unwrap().current.is_none());
+    }
+
+    #[test]
+    fn poll_delivers_once_and_discard_checks_id() {
+        let shared = SharedLocation::new();
+        let slot = empty_slot();
+        let t0 = Instant::now();
+        // begin より前の位置は返さない。
+        shared.push_fix(fix(1.0));
+        let id = begin_with(&slot, &shared, t0, || {}, |_| {}).unwrap();
+        assert_eq!(poll_with(&slot, &shared, id, Instant::now), None);
+        shared.push_fix(fix(2.0));
+        assert_eq!(poll_with(&slot, &shared, id + 1, Instant::now), None);
+        assert_eq!(
+            poll_with(&slot, &shared, id, Instant::now),
+            Some(Ok(fix(2.0)))
+        );
+        assert_eq!(poll_with(&slot, &shared, id, Instant::now), None);
+
+        let id = begin_with(&slot, &shared, Instant::now(), || {}, |_| {}).unwrap();
+        assert!(!discard_with(&slot, id + 1));
+        assert!(discard_with(&slot, id));
+        assert!(slot.lock().unwrap().current.is_none());
+    }
+
+    #[test]
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos"
+    )))]
+    fn begin_location_is_unsupported_without_delivery_path() {
+        assert_eq!(begin_location(), Err(LocationError::Unsupported));
+        assert!(!discard_location(1));
+    }
+
+    #[test]
+    fn position_pushed_while_starting_is_the_result() {
+        // 起動より先に見張る。Apple を main で始めると、起動の中で位置が同期で push される。
+        let shared = SharedLocation::new();
+        let slot = empty_slot();
+        let start = || shared.push_fix(fix(3.0));
+        let id = begin_with(&slot, &shared, Instant::now(), start, |_| {}).unwrap();
+        assert_eq!(
+            poll_with(&slot, &shared, id, Instant::now),
+            Some(Ok(fix(3.0)))
         );
     }
 

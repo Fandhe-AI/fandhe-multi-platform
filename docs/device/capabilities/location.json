@@ -27,7 +27,7 @@
       "detail": "できている（未確認）",
       "api": "`LocationManager`（`android.location`、フレームワーク同梱。Play services は使わない）",
       "url": "https://developer.android.com/reference/android/location/LocationManager",
-      "note": "実装済み（旧#890）。provider は API 31 以降 `FUSED_PROVIDER`、それ未満（minSdk 24）は `NETWORK_PROVIDER`（GPS は使わない。FINE 許可時は fused / network が精密な値を返す）。開始要求は Rust 起点（位置情報画面が動いているときにだけ測位・権限ダイアログを出す。傾き（旧#831）のように常時センサ登録はしない）。`onResume`/`onPause` でセンサ登録・解除する `motionListener` と同型の対で `LocationManager.requestLocationUpdates`/`removeUpdates` を回す。実測位は Java の `LocationListener` から継続的に `nativeOnLocationChanged`/`nativeOnLocationFailure` で `SharedLocation` へ push する（request/response 型の mailbox は使わない）。`hasAccuracy()` が偽のサンプルは `Fix.accuracy_m`「有限・0 以上」の契約を偽装しないため Java 側で捨てる。AOSP で network provider 自体が存在しない場合は `requestLocationUpdates` が `IllegalArgumentException` を送出し、その他の失敗（code 3）として「再試行可能」表示に畳まれる天井がある。固定タイムアウトは実装しない（偽の失敗を作らないため、fix が来るまで「取得中」）。Activity 再生成中も `SharedLocation` はプロセス内 static の pull 型のため、camera/tts（旧#881/旧#885）のような sender 取り違えは構造上発生しない。Android 実機は未確認。到達不能と判明した場合は本行の `done` を取り下げる",
+      "note": "実装済み（旧#890）。provider は API 31 以降 `FUSED_PROVIDER`、それ未満（minSdk 24）は `NETWORK_PROVIDER`（GPS は使わない。FINE 許可時は fused / network が精密な値を返す）。開始要求は Rust 起点（位置情報画面が動いているときにだけ測位・権限ダイアログを出す。傾き（旧#831）のように常時センサ登録はしない）。`onResume`/`onPause` でセンサ登録・解除する `motionListener` と同型の対で `LocationManager.requestLocationUpdates`/`removeUpdates` を回す。実測位は Java の `LocationListener` から継続的に `nativeOnLocationChanged`/`nativeOnLocationFailure` で `SharedLocation` へ push する（request/response 型の mailbox は使わない）。`hasAccuracy()` が偽のサンプルは `Fix.accuracy_m`「有限・0 以上」の契約を偽装しないため Java 側で捨てる。AOSP で network provider 自体が存在しない場合は `requestLocationUpdates` が `IllegalArgumentException` を送出し、その他の失敗（code 3）として「再試行可能」表示に畳まれる天井がある。測位そのものは固定タイムアウトを持たない（偽の失敗を作らないため、fix が来るまで「取得中」）。Activity 再生成で 1 回取得の要求は捨てる。Activity 再生成中も `SharedLocation` はプロセス内 static の pull 型のため、camera/tts（旧#881/旧#885）のような sender 取り違えは構造上発生しない。Android 実機は未確認。到達不能と判明した場合は本行の `done` を取り下げる",
       "sourceName": [
         "位置情報"
       ],
@@ -72,5 +72,5 @@
       "impl": "`crates/fandhe-web-dom/src/location.rs` + `crates/fandhe-web-dom/src/mount.rs`（`mount_with_effect`）、Issue 旧#891"
     }
   },
-  "note": "`CLLocationManager` / `FusedLocationProviderClient` 等（`CoreLocation`）/ ブラウザ Geolocation API。5 OS とも公開 API 存在確認済み（列挙 3 本）"
+  "note": "`CLLocationManager` / `FusedLocationProviderClient` 等（`CoreLocation`）/ ブラウザ Geolocation API。5 OS とも公開 API 存在確認済み（列挙 3 本）。1 回取得の入口 `begin_location` / `poll_location` / `discard_location` は OS の分岐なしで使え、30 秒の期限を持つ（過ぎると Timeout）。Linux・wasm32（`#[fandhe::main]` の Web を含む）は Unsupported で、DOM 出力の Web（`fandhe-web-dom`）はこの入口を使わない"
 }
