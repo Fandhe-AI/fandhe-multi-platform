@@ -302,23 +302,23 @@ pub fn simulator_info_plist(body: &str) -> Result<String, String> {
     )
 }
 
-/// 最終の Info.plist が、Cargo.toml の bundle-id・bin 名・cargo へ渡す最小 OS と一致するかを見る。
-/// 食い違いは eject した Info.plist でしか起きない（gen は同じ値から作る）ため、直し方は eject 側を案内する。
-fn info_plist_problems(plist: &str, bundle: &str, bin: &str) -> Vec<String> {
-    [
-        ("CFBundleIdentifier", "Cargo.toml の bundle-id", bundle),
-        ("CFBundleExecutable", "実行体（bin）の名前", bin),
-        ("MinimumOSVersion", "cargo fandhe が cargo へ渡す最小 OS", IOS_MIN_VERSION),
-    ]
-    .into_iter()
-    .filter_map(|(key, what, want)| {
-        let got = plist_string(plist, key);
-        (got.as_deref() != Some(want)).then(|| {
-            let got = got.map_or("文字列で書かれていません".to_string(), |g| format!("`{g}` です"));
-            format!("Info.plist の {key} が {got}。{what}（`{want}`）にそろえてください。eject した `eject/ios/Info.plist` を直すか、消して生成へ戻してください")
+/// 最終の Info.plist の `checks`（キー・何の値か・期待値）が一致するかを見る（iOS と macOS の `prepare` が使う）。
+/// 食い違いは eject した Info.plist でしか起きない（gen は同じ値から作る）ため、直し方は `eject/<os>/Info.plist` を案内する。
+pub(super) fn info_plist_problems(
+    plist: &str,
+    os: &str,
+    checks: &[(&str, &str, &str)],
+) -> Vec<String> {
+    checks
+        .iter()
+        .filter_map(|&(key, what, want)| {
+            let got = plist_string(plist, key);
+            (got.as_deref() != Some(want)).then(|| {
+                let got = got.map_or("文字列で書かれていません".to_string(), |g| format!("`{g}` です"));
+                format!("Info.plist の {key} が {got}。{what}（`{want}`）にそろえてください。eject した `eject/{os}/Info.plist` を直すか、消して生成へ戻してください")
+            })
         })
-    })
-    .collect()
+        .collect()
 }
 
 /// 実行体に埋める entitlements。`application-identifier` が無ければ bundle id を値として足す
@@ -333,6 +333,24 @@ pub fn simulator_entitlements(body: &str, bundle: &str) -> Result<String, String
         "application-identifier",
         &format!("<string>{}</string>", esc_xml(bundle)),
     )
+}
+
+/// gen の出力に拡張（`<prefix><name>/`）があれば、`.app` に入れない旨の案内（iOS と macOS の `prepare` が使う）。
+pub(super) fn extensions_note(
+    os: &str,
+    files: &std::collections::BTreeMap<String, String>,
+    prefix: &str,
+) -> Option<Op> {
+    let names: std::collections::BTreeSet<&str> = files
+        .keys()
+        .filter_map(|k| k.strip_prefix(prefix)?.split('/').next())
+        .collect();
+    (!names.is_empty()).then(|| {
+        Op::Say(format!(
+            "{os}: 拡張（{}）は .app に入れません（cargo fandhe は拡張のビルドに未対応です）。拡張を要る機能は動きません",
+            names.into_iter().collect::<Vec<_>>().join("・")
+        ))
+    })
 }
 
 /// 前提を全件検査し、問題がなければ手順を返す。`dir` は `.app` と gen の出力の置き場。
@@ -371,7 +389,7 @@ pub(super) fn prepare(
     } else {
         None
     };
-    let plist = match app.ios_gen.as_ref().and_then(|g| g.get(INFO_PLIST)) {
+    let plist = match app.apple_gen.as_ref().and_then(|g| g.get(INFO_PLIST)) {
         Some(p) => simulator_info_plist(p).map_err(|e| problems.push(e)).ok(),
         None => {
             problems.push(
@@ -391,7 +409,7 @@ pub(super) fn prepare(
             None
         }
     };
-    let ents = match (&app.ios_gen, &app.bundle_id) {
+    let ents = match (&app.apple_gen, &app.bundle_id) {
         (Some(g), Some(b)) => g.get(ENTITLEMENTS).and_then(|e| {
             simulator_entitlements(e, b)
                 .map_err(|e| problems.push(e))
@@ -400,14 +418,26 @@ pub(super) fn prepare(
         _ => None,
     };
     if let (Some(p), Some(b), Some(n)) = (&plist, &app.bundle_id, bin) {
-        problems.extend(info_plist_problems(p, b, n));
+        problems.extend(info_plist_problems(
+            p,
+            "ios",
+            &[
+                ("CFBundleIdentifier", "Cargo.toml の bundle-id", b),
+                ("CFBundleExecutable", "実行体（bin）の名前", n),
+                (
+                    "MinimumOSVersion",
+                    "cargo fandhe が cargo へ渡す最小 OS",
+                    IOS_MIN_VERSION,
+                ),
+            ],
+        ));
     }
     let (Some(triple), Some(plist), Some(bundle), Some(bin), Some(files), true) = (
         triple,
         plist,
         &app.bundle_id,
         bin,
-        &app.ios_gen,
+        &app.apple_gen,
         problems.is_empty(),
     ) else {
         return Err(problems);
@@ -487,18 +517,7 @@ pub(super) fn prepare(
             env: Vec::new(),
         }),
     ]);
-    let extensions: Vec<&str> = files
-        .keys()
-        .filter_map(|k| k.strip_prefix(EXTENSIONS)?.split('/').next())
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    if !extensions.is_empty() {
-        ops.push(Op::Say(format!(
-            "iOS: 拡張（{}）は .app に入れません（cargo fandhe は拡張のビルドに未対応です）。拡張を要る機能は動きません",
-            extensions.join("・")
-        )));
-    }
+    ops.extend(extensions_note("iOS", files, EXTENSIONS));
     ops.push(Op::Say(format!(
         "iOS シミュレータ向けの成果物: {}",
         bundle_dir.display()

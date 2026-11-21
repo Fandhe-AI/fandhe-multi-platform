@@ -1361,26 +1361,26 @@ fn generate_for(
     manifest: Option<&Path>,
     only: Option<&str>,
     gen_dir: Option<PathBuf>,
-    ios_triple: &str,
+    triple: &str,
 ) -> Result<(Generated, ShellInput), Vec<String>> {
-    let (mut g, shell, dir) = generate_parts(manifest, only, gen_dir, ios_triple)?;
+    let (mut g, shell, dir) = generate_parts(manifest, only, gen_dir, triple)?;
     apply_eject(&dir, only, &mut g.files, &mut g.notes)?;
     Ok((g, shell))
 }
 
 /// eject の差し替え前の生成結果と、アプリの crate のディレクトリ。`--eject` の書き出し元（生成値そのもの）でもある。
-/// `ios_triple` は iOS の依存を解く triple（gen は実機向け、`run|build --os ios` はシミュレータ向け）。
+/// `triple` は iOS の依存を解く triple（gen は実機向け、`run|build --os ios` はシミュレータ向け）。
 fn generate_parts(
     manifest: Option<&Path>,
     only: Option<&str>,
     gen_dir: Option<PathBuf>,
-    ios_triple: &str,
+    triple: &str,
 ) -> Result<(Generated, ShellInput, PathBuf), Vec<String>> {
     let mut sets: Vec<Vec<Found>> = Vec::new();
     let mut app: Option<(PathBuf, Value, Value)> = None;
     for (os, triple) in [
         ("android", ANDROID_TRIPLE),
-        ("ios", ios_triple),
+        ("ios", triple),
         ("macos", MACOS_TRIPLE),
     ] {
         if only.is_some_and(|o| o != os) {
