@@ -86,6 +86,8 @@
   `platform_calendar().add_event` と `run_live_activity` は残し、同じ経路の上で OS の完了まで待つ。待ちを打ち切りたいときは begin と poll と discard を使う。
   discard した要求は OS 側で後から完了しうる（未確定）。後から届いた結果は id で照合して捨て、OS が進行中の間は次の開始を busy にする
 - 画面（calendar・live-activity）が Android の再生成の `reset` で要求を失ったとき、「処理中」のまま止まらず失敗で終える
+- `PublicEntry::reset`: Android の再生成の `reset` で、公開側の届いた未取得の結果を残す（Issue #1450）。
+  旧版は `RequestSlot::reset` が丸ごと捨て、OS で済んだ保存・開始が「失われた要求」の失敗になっていた（calendar・live-activity）
 
 ### 移行手順
 

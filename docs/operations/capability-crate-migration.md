@@ -870,7 +870,7 @@ calendar の `platform_calendar().add_event` と live-activity の `run_live_act
 | slot | 結果は OS の生の値（`Result<AddEventOutcome, CalendarError>`・`Result<LiveOutcome, LiveActivityError>`）で置き、画面が取り出すときに写す。画面は `begin_excluding(&[PUBLIC])` と `poll_and_finish_owned`、公開入口は `begin_parking`（前例は compose-mail-sms） |
 | 未確定 | `poll` が `None` のまま `discard` した要求。失敗ではなく、OS 側で後から完了しうる。結果は届かない（id で照合して捨てる） |
 | busy | 進行中の要求（画面経由を含む）と公開側の未取得の結果は、どちらの開始も `Internal("… busy")` で断る。discard は OS の操作を取り消さず、OS の結果が届くまで slot を残す（完了の通知が来るまで記録を消さない）。OS の結果が届かないままなら、プロセス終了まで busy のまま残る（天井。Android は `reset` で解ける） |
-| 失われた要求 | Android の再生成の `reset` で消えた要求は、`poll`（同期の待ちを含む）が `Internal("… reset")` を 1 度だけ返す |
+| 失われた要求 | Android の再生成の `reset` で消えた要求は、`poll`（同期の待ちを含む）が `Internal("… reset")` を 1 度だけ返す。公開側の届いた未取得の結果は `PublicEntry::reset` が残し、そのまま取り出せる（プロセスは生きていて、OS で済んだ操作を失敗にしない。#1450） |
 | 旧版からの変更 | 画面の slot は画面用の結果（`AddOutcome`・`LiveResult`）ではなく生の値を持つ。画面が Android の再生成の `reset` で要求を失ったときは、失敗で終える |
 | ホストのテスト | `bridge` を `test` でもコンパイルし、打ち切り・遅れて届いた結果の破棄・次の要求・画面との排他・同期の待ちの復帰を確かめる |
 

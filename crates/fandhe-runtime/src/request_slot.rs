@@ -283,8 +283,20 @@ impl<O> RequestSlot<O> {
     /// codex-review 指摘由来）。share / file_pick は呼ばない（既存挙動を変えない）。
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn reset(&self) {
+        self.reset_keeping_ready(0);
+    }
+
+    /// [`RequestSlot::reset`] の、`keep` の届いた結果だけは残す版（[`PublicEntry::reset`] から呼ぶ）。
+    /// 進行中の要求・受け取り待ちの結果・他の id の結果は捨てる。`keep` が 0 なら何も残さない。
+    fn reset_keeping_ready(&self, keep: u64) {
         let mut inner = self.lock();
-        let removed = (inner.current.take(), inner.parked.take());
+        let kept = keep != 0
+            && inner
+                .current
+                .as_ref()
+                .is_some_and(|p| p.request_id == keep && p.ready.is_some());
+        let current = if kept { None } else { inner.current.take() };
+        let removed = (current, inner.parked.take());
         drop(inner);
         drop(removed);
     }
@@ -511,6 +523,14 @@ impl PublicEntry {
         true
     }
 
+    /// Android の Activity 再生成での破棄（機能の `reset_pending_tracking` から呼ぶ）。`slot` を [`RequestSlot::reset`] と同じく捨てるが、
+    /// この入口の届いた未取得の結果は残す。プロセスは再生成をまたいで生きていて、公開側の poll は Activity に依存しないため、
+    /// OS で済んだ操作（設定・保存・登録・表示）を失敗にしない（再試行で重複させない）。進行中の要求は捨て、poll は失われた要求を 1 度だけ返す。
+    pub fn reset<O>(&self, slot: &RequestSlot<O>) {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        slot.reset_keeping_ready(self.owner.current());
+    }
+
     /// 依頼自体が失敗したときの後片付け（結果は届かないので slot と印を空ける）。
     pub fn abort<O>(&self, slot: &RequestSlot<O>, request_id: u64) {
         slot.clear(request_id);
@@ -607,6 +627,39 @@ mod tests {
         assert!(screen.begin_replacing(&slot, &[&public]).is_none());
         assert_eq!(slot.take_ready(p), Some(3));
         assert!(screen.begin_replacing(&slot, &[&public]).is_some());
+    }
+
+    /// 再生成の reset は、公開側の届いた未取得の結果を残して取り出させ、進行中の要求は失われた扱いにする。
+    /// 画面側の届いた結果（受け口・受け取り待ち）は従来どおり捨てる。
+    #[test]
+    fn public_reset_keeps_own_ready_result_and_drops_the_rest() {
+        let slot: RequestSlot<u8> = RequestSlot::new();
+        let (screen, public) = (SlotOwner::new(), PublicEntry::new());
+        let lost = || 0u8;
+        let id = public.begin(&slot, &screen).unwrap();
+        assert!(slot.deliver(id, 7));
+        public.reset(&slot);
+        assert_eq!(public.poll(&slot, id, lost), Some(7));
+
+        let id = public.begin(&slot, &screen).unwrap();
+        public.reset(&slot);
+        assert_eq!(public.poll(&slot, id, lost), Some(0), "進行中は失われる");
+
+        let s = screen.begin(&slot).unwrap();
+        assert!(slot.deliver(s, 1));
+        let p = public.begin(&slot, &screen).unwrap();
+        assert!(slot.deliver(p, 2));
+        assert_eq!(slot.snapshot_of(s), Some(Some(1)));
+        public.reset(&slot);
+        assert_eq!(slot.snapshot_of(s), None, "受け取り待ちは捨てる");
+        assert_eq!(public.poll(&slot, p, lost), Some(2));
+        // 公開側の印が残ったまま別の要求に置き換わった（印は p2 のまま）。その届いた結果は捨てる。
+        let p2 = public.begin(&slot, &screen).unwrap();
+        let other = slot.begin();
+        assert!(slot.deliver(other, 3));
+        public.reset(&slot);
+        assert_eq!(slot.snapshot_of(other), None, "他の id の結果は捨てる");
+        assert_eq!(public.poll(&slot, p2, lost), Some(0));
     }
 
     #[test]
