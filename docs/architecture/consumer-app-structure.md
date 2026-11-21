@@ -266,6 +266,25 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   戻れなくなったら discard します。discard は「未確定」を表し、失敗とは違います。OS 側で後から完了しうるので、結果は届かず、
   OS が進行中の間は次の begin が busy になります。同期の入口は begin と同じ経路の上で `PublicEntry::wait` が完了まで待つだけで、
   別の追跡を持ちません（実装は `fandhe_runtime::request_slot::PublicEntry`）
+- 継続配信型の機能（束 `continuous-push`。位置が繰り返し届く location など）は、`platform_<stem>()` で最新値を読み続けられます。
+  「ボタンで 1 回だけ取る」用途には `begin_<stem>` / `poll_<stem>` / `discard_<stem>` を公開します（location は #1458 で足します）。
+  継続配信には要求ごとの配送がないので `RequestSlot` は使わず、受け口 1 件の記録（要求 id と開始時刻）と、
+  共有の最新値とその受信時刻から結果を決めます
+  - begin は OS の分岐なしで、どのスレッドから呼んでもかまいません（iOS・macOS は main の run loop、
+    つまり egui のイベントループが回っていることが前提です）。配信が止まっていれば始め、失敗中ならやり直し
+    （権限ダイアログが出ることがあります）、配信中なら止めずに続けます。配信中のものを始め直しません
+  - 期限は begin の呼び出しから、単調時計（`Instant`）で測ります。location は 30 秒で、Windows の測位 1 回の期限に揃えます。
+    権限ダイアログの応答待ちも期限に含めます
+  - 結果は begin より後に届いた最初の値だけです。begin の前から持っていた値は返しません
+  - 期限内に届いた値は、poll が期限の後でも成功として返します。期限までに値が届かなければ期限切れの失敗とし、
+    期限後に届いた値は成功にしません。配信の失敗（権限拒否・サービス無効など）はそのまま失敗として返します
+  - 結果は要求ごとに 1 回だけ届けます。期限内で未回収の要求があれば、次の begin は busy で断ります。
+    期限を過ぎた要求は次の begin が捨てます
+  - 配信の経路を持たない OS（location では Linux と wasm32）では、begin が `Unsupported` を返します
+  - discard は id が一致したときだけ記録を捨てます。配信は画面と共有なので、discard でも期限切れでも止めません。
+    権限ダイアログもそのまま残り、次の begin はその後に届く値を取ります
+  - 守らない範囲: OS がキャッシュとして返す直近の値（Apple の `CLLocationManager.location`）は、begin の後に届いた値として
+    扱います。期限を過ぎても poll されないまま次の begin に捨てられた id は、poll が結果を返さない（`None`）ままです
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

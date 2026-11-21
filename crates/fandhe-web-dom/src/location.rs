@@ -10,7 +10,7 @@
 //! ただし座標の妥当性検証だけは [`fandhe_cap_location::is_valid_fix`] を共有する
 //! （検証ロジックの SSOT を 1 箇所に保つ）。
 //!
-//! # ブラウザ側の失敗種別の対応（`fandhe_cap_location` の契約 doc の対応表と対）
+//! # ブラウザ側の失敗種別の対応（`fandhe_cap_location` の `failure_to_device_error` と対）
 //!
 //! | `PositionError.code` | 画面の [`FailureKind`] |
 //! |---|---|
