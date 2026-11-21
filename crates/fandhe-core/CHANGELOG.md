@@ -88,6 +88,9 @@
 - 画面（calendar・live-activity）が Android の再生成の `reset` で要求を失ったとき、「処理中」のまま止まらず失敗で終える
 - `PublicEntry::reset`: Android の再生成の `reset` で、公開側の届いた未取得の結果を残す（Issue #1450）。
   旧版は `RequestSlot::reset` が丸ごと捨て、OS で済んだ保存・開始が「失われた要求」の失敗になっていた（calendar・live-activity）
+- 機能 crate `fandhe-cap-app-badge` に `begin_app_badge` / `poll_app_badge` / `discard_app_badge`
+  （iOS・Android。ほかは `Unsupported`、Issue #1450）。同期の `platform_app_badge().set` は同じ経路の上で OS の完了まで待つ。
+  画面の開始は、公開側の届いた未取得の結果を置き換えない
 
 ### 移行手順
 

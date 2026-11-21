@@ -31,8 +31,8 @@
 //!
 //! 守る: 1 プロセス内の要求と完了の順序、嘘の成功の禁止、資源の解放。
 //! 守らない: 設定後に OS や利用者がバッジを消したときの画面表示値との食い違い、アプリ終了時に
-//! バッジが残るか消えるか（終了時に消す処理は持たない）。並行経路は無い（モバイルは
-//! `RequestSlot` 1 本、デスクトップは UI スレッドで同期、Web は世代）。
+//! バッジが残るか消えるか（終了時に消す処理は持たない）。並行経路は `RequestSlot` 1 本に集約する
+//! （モバイルは画面と画面の外の入口が共有。デスクトップは UI スレッドで同期、Web は世代）。
 
 use crate::error::AppBadgeError;
 
@@ -73,10 +73,21 @@ pub enum BadgeOutcome {
 }
 
 /// バッジを設定する。デスクトップでは UI スレッドから同期で、ボタン押下ごとに 1 回呼ばれる
-/// （画面の effect はモバイルでは非同期の橋渡しを使う）。画面の effect と `platform_app_badge()` は
-/// モバイルで別々の待ち口を持ち、併用時は先行が終わるまで後続を拒否する（画面側には「処理中」の失敗を表示する）。先行の結果は後続に落とされない。モバイルの `platform_app_badge()` は OS の完了まで block する。
+/// （画面の effect はモバイルでは非同期の橋渡しを使う）。画面の effect と画面の外の入口はモバイルで 1 つの要求の受け口を
+/// 共有し、併用時は先行が終わるまで後続を拒否する（画面側には「処理中」の失敗を表示する）。先行の結果は後続に落とされない。
 pub trait AppBadge: Send + Sync {
     /// 値を設定する（0 は消去）。契約は本モジュール doc。
+    ///
+    /// コールバック型の OS（iOS・Android）では、[`platform_app_badge`](crate::platform_app_badge) が返す実装は
+    /// OS の完了（許可ダイアログの応答を含む）まで呼び出しスレッドを塞ぐ。待ちの終わり方は、OS の結果が届く・同時に 1 件のため
+    /// 先行があれば `Internal` で即座に戻る・Android の Activity 再生成か、別スレッドが同じ id を打ち切ったときに `Internal` で戻る、
+    /// のいずれか。OS のコールバックが失われると戻らない。待ちを打ち切りたいときは [`begin_app_badge`](crate::begin_app_badge) /
+    /// [`poll_app_badge`](crate::poll_app_badge) / [`discard_app_badge`](crate::discard_app_badge) を使う。
+    /// discard した要求は「未確定」で、失敗ではない。OS 側で後から設定されうる（結果は届かず、id で照合して捨てる）。
+    /// OS が進行中の間は次の要求を busy（`Internal`）で断る（先行の設定を置き換えないため）。
+    ///
+    /// 守らない範囲: OS の結果が届かないまま失われると、プロセス終了（Android は再生成の reset）まで busy が続く。
+    /// 先行を置き換えて後から効く設定と食い違わないための上限。
     fn set(&self, value: BadgeValue) -> Result<BadgeOutcome, AppBadgeError>;
 }
 
