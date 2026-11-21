@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build` の手順の組み立てと前提検査のテスト（Issue #1422・#1423・#1424）。
+//! `cargo fandhe run|build` の手順の組み立てと前提検査のテスト（Issue #1422・#1423・#1424・#1454）。
 //!
 //! 入力は fandhe-gallery の実メタデータ（`load_app`）と、引数で与える環境のスナップショット。
 //! 手順の組み立て（`prepare`）では実行せず、「何を書き、何を実行するか」と「何が足りないと止まるか」を固定する。
@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, execute, load_app, parse_adb_devices, parse_args, parse_booted_simulators, prepare,
-    run_cli, simulator_entitlements, simulator_info_plist, Action, AndroidEnv, App, Env, IosEnv,
-    Op, Options, Os, Simulator, Step,
+    check_os, execute, load_app, macos_host_triple, parse_adb_devices, parse_args,
+    parse_booted_simulators, prepare, run_cli, simulator_entitlements, simulator_info_plist,
+    Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Simulator, Step,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -97,16 +97,16 @@ fn parse_args_accepts_options_and_rejects_unknown() {
 }
 
 #[test]
-fn desktop_build_and_run_delegate_to_cargo() {
-    let app = gallery(Os::Macos);
-    let e = env(Os::Macos, &[], "0");
+fn windows_and_linux_build_and_run_delegate_to_cargo() {
+    let app = gallery(Os::Linux);
+    let e = env(Os::Linux, &[], "0");
     let manifest = app.manifest.display().to_string();
     for (action, release, want) in [
         (Action::Build, false, vec!["build"]),
         (Action::Run, false, vec!["run"]),
         (Action::Build, true, vec!["build", "--release"]),
     ] {
-        let ops = prepare(&app, &opts(action, Os::Macos, release), &e).expect("通る");
+        let ops = prepare(&app, &opts(action, Os::Linux, release), &e).expect("通る");
         let mut args: Vec<String> = want.iter().map(|s| s.to_string()).collect();
         args.extend(["--manifest-path".to_string(), manifest.clone()]);
         assert_eq!(
@@ -119,6 +119,264 @@ fn desktop_build_and_run_delegate_to_cargo() {
             })]
         );
     }
+}
+
+// ---- macOS（#1454）----
+
+fn macos_bundle(app: &App) -> PathBuf {
+    app.target_dir
+        .join("fandhe")
+        .join(&app.name)
+        .join("macos")
+        .join(format!("{}.app", app.name))
+}
+
+#[test]
+fn macos_build_wraps_the_binary_in_an_app_with_the_gen_info_plist() {
+    let app = gallery(Os::Macos);
+    assert_eq!(
+        app.bundle_id.as_deref(),
+        Some("com.fandhe.egui-proxy-desktop")
+    );
+    let files = app.apple_gen.as_ref().expect("生成する");
+    // gen は macOS の分だけ。
+    assert!(files
+        .keys()
+        .all(|k| !k.starts_with("android/") && !k.starts_with("ios/")));
+    let plist = &files["macos/Info.plist"];
+    // 宣言した説明文が .app の Info.plist に入る。
+    assert!(
+        plist.contains("<key>NSMicrophoneUsageDescription</key>"),
+        "{plist}"
+    );
+    let bundle = macos_bundle(&app);
+    let dir = bundle.parent().expect("親").to_path_buf();
+    let within = app.target_dir.clone();
+    let e = env(Os::Macos, &[], "0");
+    for (release, profile) in [(false, "debug"), (true, "release")] {
+        let ops = prepare(&app, &opts(Action::Build, Os::Macos, release), &e).expect("通る");
+        assert!(
+            matches!(&ops[0], Op::Gen { dir: d, within: w, .. } if *d == dir.join("gen") && *w == within)
+        );
+        // ホストの triple を明示する（アプリの `build.target` で出力先がずれて古い実行体を写さない）。
+        let triple = macos_host_triple();
+        let mut args: Vec<String> = [
+            "build",
+            "--bin",
+            "fandhe-gallery-desktop",
+            "--target",
+            triple,
+        ]
+        .map(String::from)
+        .into();
+        if release {
+            args.push("--release".into());
+        }
+        args.extend(["--manifest-path".into(), app.manifest.display().to_string()]);
+        assert_eq!(
+            ops[1..6],
+            [
+                Op::Spawn(Step {
+                    stage: "cargo",
+                    program: SECRET.into(),
+                    args,
+                    env: vec![],
+                }),
+                Op::Reset {
+                    dir: bundle.clone(),
+                    within: within.clone()
+                },
+                Op::Copy {
+                    from: app
+                        .target_dir
+                        .join(triple)
+                        .join(profile)
+                        .join("fandhe-gallery-desktop"),
+                    to: bundle.join("Contents/MacOS/fandhe-gallery-desktop"),
+                    within: within.clone(),
+                },
+                Op::Write {
+                    path: bundle.join("Contents/Info.plist"),
+                    within: within.clone(),
+                    body: plist.clone(),
+                },
+                Op::Spawn(Step {
+                    stage: "codesign",
+                    program: "codesign".into(),
+                    args: vec![
+                        "--force".into(),
+                        "--sign".into(),
+                        "-".into(),
+                        "--timestamp=none".into(),
+                        bundle.display().to_string()
+                    ],
+                    env: vec![],
+                }),
+            ]
+        );
+        // gallery の macOS の拡張は .app に入れず、その旨を出す。
+        assert!(
+            ops.iter().any(
+                |o| matches!(o, Op::Say(m) if m.starts_with("macOS: 拡張（FandheTextWidget）"))
+            ),
+            "{ops:?}"
+        );
+        // build は起動しない。
+        assert_eq!(
+            spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
+            ["cargo", "codesign"]
+        );
+    }
+}
+
+#[test]
+fn macos_run_launches_the_executable_inside_the_app_and_explains_tcc() {
+    let app = gallery(Os::Macos);
+    let ops = prepare(
+        &app,
+        &opts(Action::Run, Os::Macos, false),
+        &env(Os::Macos, &[], "0"),
+    )
+    .expect("通る");
+    let steps = spawns(&ops);
+    assert_eq!(
+        steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
+        ["cargo", "codesign", "app"]
+    );
+    // run でも cargo は build（.app に入れてから中の実行体を起動する）。
+    assert_eq!(steps[0].args[0], "build");
+    let bundle = macos_bundle(&app);
+    assert_eq!(
+        steps[2].program,
+        bundle
+            .join("Contents/MacOS/fandhe-gallery-desktop")
+            .as_os_str()
+    );
+    let open = format!("open {}", bundle.display());
+    assert!(
+        ops.iter().any(
+            |o| matches!(o, Op::Say(m) if m.contains("ターミナルの許可") && m.contains(&open))
+        ),
+        "{ops:?}"
+    );
+}
+
+#[test]
+fn macos_requires_bundle_id_one_bin_and_gen_output() {
+    let mut app = gallery(Os::Macos);
+    app.bundle_id = None;
+    app.bins.push("second".into());
+    let build = opts(Action::Build, Os::Macos, false);
+    let e = env(Os::Macos, &[], "0");
+    let p = errs(prepare(&app, &build, &e));
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(p.iter().any(|l| l.contains("ちょうど 1 つ")), "{p:?}");
+    // どこに何を書けばよいかを示す。
+    assert!(
+        p.iter().any(
+            |l| l.contains("[package.metadata.fandhe-app.macos]") && l.contains("bundle-id = ")
+        ),
+        "{p:?}"
+    );
+    let mut app = gallery(Os::Macos);
+    app.apple_gen = None;
+    assert!(errs(prepare(&app, &build, &e))[0].contains("macOS の gen 出力がありません"));
+    // bundle-id を書いていない単独アプリも、gen は通り、prepare が止める。
+    let m = standalone("macos-nobid", "");
+    let app = load(&m, Os::Macos).unwrap_or_else(|e| panic!("{e:?}"));
+    let p = errs(prepare(&app, &build, &e));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(p[0].contains("bundle-id"), "{p:?}");
+}
+
+#[test]
+fn macos_refuses_xcode_variables_and_mismatched_ejected_values() {
+    let app = gallery(Os::Macos);
+    let build = opts(Action::Build, Os::Macos, false);
+    let e = env(Os::Macos, &[], "0");
+    let edit = |from: &str, to: &str| {
+        let mut a = app.clone();
+        let p = a
+            .apple_gen
+            .as_mut()
+            .expect("生成済み")
+            .get_mut("macos/Info.plist")
+            .expect("Info.plist");
+        assert!(p.contains(from), "{from}");
+        *p = p.replace(from, to);
+        a
+    };
+    let p = errs(prepare(
+        &edit(
+            "<string>com.fandhe.egui-proxy-desktop</string>",
+            "<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>",
+        ),
+        &build,
+        &e,
+    ));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(
+        p[0].contains("Xcode の変数") && p[0].contains("eject/macos/Info.plist"),
+        "{p:?}"
+    );
+    let p = errs(prepare(
+        &edit(
+            "<string>com.fandhe.egui-proxy-desktop</string>",
+            "<string>com.other.app</string>",
+        ),
+        &build,
+        &e,
+    ));
+    assert!(
+        p.iter()
+            .any(|l| l.contains("CFBundleIdentifier") && l.contains("eject/macos/Info.plist")),
+        "{p:?}"
+    );
+    let p = errs(prepare(
+        &edit(
+            "<key>CFBundleExecutable</key>\n\t<string>fandhe-gallery-desktop</string>",
+            "<key>CFBundleExecutable</key>\n\t<string>other</string>",
+        ),
+        &build,
+        &e,
+    ));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(
+        p[0].contains("CFBundleExecutable") && p[0].contains("`other`"),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn macos_entitlements_are_not_signed_and_say_so() {
+    let mut app = gallery(Os::Macos);
+    let build = opts(Action::Build, Os::Macos, false);
+    let e = env(Os::Macos, &[], "0");
+    let note = |ops: &[Op]| {
+        ops.iter()
+            .any(|o| matches!(o, Op::Say(m) if m.contains("entitlements") && m.contains("ad-hoc")))
+    };
+    app.apple_gen
+        .as_mut()
+        .expect("生成済み")
+        .remove("macos/App.entitlements");
+    assert!(!note(&prepare(&app, &build, &e).expect("通る")));
+    app.apple_gen.as_mut().expect("生成済み").insert(
+        "macos/App.entitlements".into(),
+        "<plist><dict/></plist>".into(),
+    );
+    let ops = prepare(&app, &build, &e).expect("通る");
+    assert!(note(&ops), "{ops:?}");
+    // 署名の引数は entitlements を含まない。
+    let sign = spawns(&ops)
+        .into_iter()
+        .find(|s| s.stage == "codesign")
+        .expect("署名する");
+    assert!(
+        sign.args.iter().all(|a| !a.contains("entitlements")),
+        "{:?}",
+        sign.args
+    );
 }
 
 #[test]
@@ -1749,7 +2007,7 @@ fn check_os_refuses_device_and_non_mac_ios_before_reading_the_app() {
         assert!(p[0].contains("macOS でだけ"), "{p:?}");
     }
     assert_eq!(check_os(&o(Os::Ios, false), Some(Os::Macos)), Ok(Os::Ios));
-    // デスクトップ OS も、ホストと違えばアプリを読む前に止める。
+    // macOS も gen を走らせるため、ホストと違えばアプリを読む前に止める。
     assert!(
         check_os(&o(Os::Macos, false), Some(Os::Linux)).expect_err("止まる")[0]
             .contains("クロスビルドの実行はできません")

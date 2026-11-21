@@ -67,6 +67,9 @@ fandhe = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform" }
 [package.metadata.fandhe-app.ios]
 bundle-id = "com.example.myapp"
 
+[package.metadata.fandhe-app.macos]
+bundle-id = "com.example.myapp"
+
 [package.metadata.fandhe-app.android]
 application-id = "com.example.myapp"
 ```
@@ -74,6 +77,7 @@ application-id = "com.example.myapp"
 - `cdylib` は Android と Web が読み込む形です。`rlib` は `src/main.rs`（デスクトップ・iOS の実行体）から使うためです
 - `version` は数字とドットだけにします（iOS の版になるため、`1.0.0-rc.1` は `gen` が拒否します）
 - `bundle-id` は iOS の Info.plist に要ります。iOS を出さないアプリでも、`gen` は無ければ止まります
+- macOS の `bundle-id` は `cargo fandhe run|build --os macos` に要ります（`.app` の Info.plist に入ります。8.1 節）
 - `application-id` は `cargo fandhe run|build --os android` に要ります
 - clone したリポジトリを使うなら `fandhe = { path = "<clone 先>/crates/fandhe" }` と書きます
 
@@ -288,12 +292,21 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 ### 8.1 macOS・Windows・Linux
 
 ```sh
-cargo fandhe run      # cargo run と同じ
-cargo fandhe build    # cargo build と同じ
+cargo fandhe run      # macOS は .app を作り、中の実行体を起動する。Windows・Linux は cargo run と同じ
+cargo fandhe build    # macOS は .app を作る。Windows・Linux は cargo build と同じ
 ```
 
 ホストと違う OS はビルドできません（`--os windows はホスト（macos）と違うため、クロスビルドの実行はできません`）。
 各 OS の上で実行します。
+
+macOS では、`gen` の Info.plist（6 節の説明文を含む）を入れた `.app` を作り、ad-hoc 署名します。
+
+- 成果物は `target/fandhe/my-app/macos/my-app.app` です（`--release` も同じ場所）
+- 3 節の `[package.metadata.fandhe-app.macos]` の `bundle-id` が要ります。無ければ書く場所を示して止まります
+- 素の `cargo run` で動かすと、実行体に Info.plist が入りません。説明文を要する機能（位置情報・カメラ・マイク等）を使うなら `cargo fandhe run` を使います
+- `cargo fandhe run` はターミナルから実行体を直接起動するため、許可はアプリではなくターミナルの許可で判定されます。
+  アプリ自身の名前で許可ダイアログを確かめるときは `open target/fandhe/my-app/macos/my-app.app` で起動します
+- entitlements（App Group 等）は署名に入りません。宣言があれば、効かない旨が出ます
 
 ### 8.2 Web
 
@@ -422,8 +435,8 @@ alarm・image-generation・live-activity・on-device-llm・screen-capture・tran
 
 ### 10.2 そのほか
 
-- **macOS の実行体に Info.plist が入らない**: `cargo fandhe run`・`build` の macOS の実行体には、`gen/macos/Info.plist` が埋め込まれません（#1454）。
-  説明文を要する機能（位置情報・カメラ・マイク等）は、macOS で許可ダイアログが出ないことがあります
+- **macOS の素の `cargo run` には Info.plist が入らない**: 説明文を要する機能（位置情報・カメラ・マイク等）は、
+  `cargo fandhe run`・`build` が作る `.app` で動かします（8.1 節、#1454）
 - **Android では `forbid(unsafe_code)` にできない**: `android_main` が `no_mangle` を伴うため、4 節のように Android だけ `deny` にします
 - **wasm-bindgen の版**: `fandhe` が `wasm-bindgen` を `=` で固定しているため、CLI は `Cargo.lock` の版に合わせます（8.2 節）
 - **起動前の登録を持つ機能の直接依存**: 5 節。feature で選ぶか `src/main.rs` で呼びます（#1453）
@@ -479,6 +492,7 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | 4 節・5 節の `cargo fandhe run` | 画面が出て、接続状態（Wi-Fi）が出る |
 | 6.1 節の説明文なしの `cargo fandhe gen` | 6.1 節の 2 行で終了コード 1 |
 | 6.2 節の説明文ありの `cargo fandhe check`・`gen` | 終了コード 0。Info.plist に文言、Manifest に権限 |
+| 8.1 節の macOS の `build`・`run`（マイク録音 `mic-record` を選んだアプリ、依存は path） | `.app` ができ、Info.plist に説明文が入り、`codesign -dv` が通る。`run` で画面が出る。説明文を外した `.app` を `open` すると、マイクを求めた時点で TCC に異常終了させられる |
 | 8.2 節の `build --os web`・`run --os web` | Chrome で画面が出る。接続状態は #1456 の後に、この行だけ依存を path にしてヘッドレス Chrome で確かめた。「あり（Unknown）」と出て、オフラインにすると `Offline` に変わる（デスクトップの Chrome は接続の種別を返さない） |
 | 8.3 節の `build --os android`・`run --os android` | エミュレータ（API 34）で起動し、ボタンで回数が増える |
 | 9.1 節の keystore の作成と `build --os android --release` | 署名済みの `.aab` ができる（jarsigner の検証が通る） |
