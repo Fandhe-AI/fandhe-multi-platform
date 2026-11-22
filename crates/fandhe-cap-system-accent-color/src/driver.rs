@@ -20,6 +20,7 @@ use std::sync::Mutex;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
+use crate::contract as dev;
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
@@ -27,7 +28,6 @@ use std::time::{Duration, Instant};
     target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedAccentColor;
-use crate::contract::{self as dev};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::contract::{AccentColorSource, READ_INTERVAL};
 use crate::error::SystemAccentColorError;

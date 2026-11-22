@@ -25,7 +25,6 @@ use crate::error::SystemAccentColorError;
 
 /// `getComputedStyle` の `color`（`rgb(R, G, B)` / `rgba(R, G, B, A)`）を解析する純関数。
 /// 成分は 0..=255 の整数だけ受け、アルファは捨てる。それ以外（`color(srgb ...)` 等）は `None`。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn rgb_from_computed(value: &str) -> Option<Rgb> {
     let v = value.trim();
     let (body, has_alpha) = match v.strip_prefix("rgba(") {
@@ -56,7 +55,6 @@ pub(crate) fn rgb_from_computed(value: &str) -> Option<Rgb> {
 
 /// インライン指定の読み戻し（`inline`）と計算済みの色（`computed`）を読み取り結果へ写す。
 /// `inline` が空なら `AccentColor` を解さない環境なので、`computed`（継承色）は見ずに非対応。解析できなければ `Internal`。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn classify(
     inline: &str,
     computed: Option<&str>,
@@ -74,7 +72,7 @@ pub(crate) use browser::{WebAccentColor, start_screen};
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::rc::Rc;
 
@@ -157,7 +155,7 @@ mod browser {
         }
         let deliver = Rc::new(deliver);
         let initial = read();
-        let last = RefCell::new(initial);
+        let last = Cell::new(initial);
 
         let tick_deliver = deliver.clone();
         let closure = Closure::<dyn FnMut()>::new(move || {
