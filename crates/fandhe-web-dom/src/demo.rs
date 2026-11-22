@@ -651,7 +651,7 @@ pub fn mount_biometric_check_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「文字サイズ追従」（Issue #915）をマウントする
-/// 検証専用エントリポイント。`super::text_scale::text_scale_effect` を effect として
+/// 検証専用エントリポイント。`fandhe_cap_dynamic_type::driver::text_scale_effect`（#1485 で機能 crate へ移した）を effect として
 /// 渡すため、`getComputedStyle` 経由の既定フォントサイズ読み取り → 状態反映と、
 /// `ResizeObserver` 経由の再読込が動く。
 ///
@@ -669,7 +669,7 @@ pub fn mount_text_scale_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_text_scale_screen(&initial_state),
         initial_state,
-        super::text_scale::text_scale_effect,
+        fandhe_cap_dynamic_type::driver::text_scale_effect,
     )
 }
 

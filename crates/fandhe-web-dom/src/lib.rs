@@ -37,8 +37,6 @@
 //! - [`biometric_auth`]: 「生体認証」画面の Web 経路（Issue #909）。[`location`] と同じ
 //!   理由で純関数（UV フラグ判定・例外の `name` → 結果種別の対応・hex 符号化）のみ
 //!   `wasm32` gate の外に置く
-//! - [`text_scale`]: 「文字サイズ追従」画面の Web 経路（Issue #915）。[`location`] と同じ
-//!   理由で純関数（`getComputedStyle` の値 → 倍率の変換）のみ `wasm32` gate の外に置く
 //! - [`power_state`]: 「電源状態」画面の Web 経路（Issue #1277）。[`location`] と同じ理由で
 //!   純関数（Battery API の生値 → 表示・例外の `name` → 失敗種別）のみ `wasm32` gate の外に置く
 //! - [`device_info`]: 「端末・OS 情報」画面の Web 経路（Issue #1307）。[`location`] と同じ理由で
@@ -179,11 +177,6 @@ pub mod contact_picker;
 /// 型サンプル「生体認証」の Web 経路（Issue #909）。[`location`] と同じ理由で純関数は
 /// native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod biometric_auth;
-
-/// 型サンプル「文字サイズ追従」の Web 経路（Issue #915）。[`location`] と同じ理由で
-/// 純関数（`getComputedStyle` の値 → 倍率の変換）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod text_scale;
 
 /// 型サンプル「ゲームコントローラ」の Web 経路（Issue #936）。[`location`] と同じ理由で
 /// 純関数（生値 → スナップショット・次フレーム表示内容の変換）は native からも
