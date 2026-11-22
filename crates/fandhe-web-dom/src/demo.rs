@@ -1533,7 +1533,7 @@ pub fn mount_url_scheme_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「単語分割」（親 #1093、Issue #1094）をマウントする検証専用
-/// エントリポイント。`super::nlp::nlp_segment_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_nlp::driver::nlp_segment_effect`（#1490 で機能 crate へ移した）を effect として渡すため、
 /// `Intl.Segmenter` 経由の単語分割が動く。
 ///
 /// 画面は `current_screen(&NlpSegmentState::default())` で固定する（`mount` は `Screen<S>` の
@@ -1548,7 +1548,7 @@ pub fn mount_nlp_segment_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_nlp_segment_screen(&initial_state),
         initial_state,
-        super::nlp::nlp_segment_effect,
+        fandhe_cap_nlp::driver::nlp_segment_effect,
     )
 }
 

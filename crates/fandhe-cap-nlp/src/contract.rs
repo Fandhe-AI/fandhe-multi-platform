@@ -23,7 +23,7 @@
 //!   含む入力は `Err(InvalidInput)`（[`validate_input`]。実装は OS を呼ぶ前に必ず通す）。
 //!   切り詰めて成功にしない
 //! - **失敗の区別**: 非対応 OS・API 無し（Web で `Intl.Segmenter` が無い等）→
-//!   `Err(Unsupported)`、OS 呼び出しの失敗 → `Err(Internal)`。失敗を空リストの成功へ
+//!   `Err(Unsupported)`、OS 呼び出しの失敗（Web の `Intl.Segmenter` の例外を含む）→ `Err(Internal)`。失敗を空リストの成功へ
 //!   畳まない（`device-bridge-contracts.md`「6. 嘘の成功」）
 //!
 //! # 守る範囲と既知の制約

@@ -101,7 +101,7 @@ fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
 fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }
 # Issue #1187: AR 表示の純関数・定数（`checked_reading`・`READ_INTERVAL` など）の正本。Web 実装の本体は本クレートに残す。
 fandhe-cap-ar = { path = "../fandhe-cap-ar" }
-# Issue #1187: 単語分割の純関数・定数（`normalize_words`・`validate_input`・`MAX_INPUT_CHARS`）の正本。Web 実装の本体は本クレートに残す。
+# nlp の Web 実装（`nlp_segment_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-nlp = { path = "../fandhe-cap-nlp" }
 # mic-record の契約の純関数・定数・失敗型（`build_recording`・`MAX_RECORDING_BYTES`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
 fandhe-cap-mic-record = { path = "../fandhe-cap-mic-record" }

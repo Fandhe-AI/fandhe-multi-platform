@@ -1,10 +1,8 @@
-//! Phase 11（親 #1093）型サンプル「単語分割」の Web 経路（Issue #1094）。
+//! nlp の Web 経路（親 #1093、Issue #1094。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
 //!
-//! `fandhe_core::screens::nlp_segment`（端末依存ゼロ）の要求を
-//! [`super::mount::mount_with_effect`] の effect として観測し、`Intl.Segmenter`
-//! （granularity `word`）で分割して結果を書き戻す。契約（結果の形・失敗の区別）の SSOT は
-//! `fandhe_cap_nlp`。Web は `fandhe-device` のトレイトを通らない（`share.rs` と同じ理由）
-//! ため、共有できる `validate_input` / `normalize_words` だけを直接使う。
+//! 同期の入口 [`WebWordSegmenter`]: `driver::platform_nlp()` の wasm32 分岐が返し、`Intl.Segmenter`（granularity `word`）で
+//! 分割する。`#[fandhe::main]`（egui の canvas）のアプリと、`driver` の wasm32 版の画面 effect（DOM 出力）の両方が使う。
+//! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //!
 //! # ブラウザ側の制約
 //!
@@ -12,20 +10,14 @@
 //!   （web-sys に型は無く、`Reflect` で実在を境界で確かめる。security.md A03）
 //! - 判定順: API の有無 → `validate_input` → 空なら API を呼ばず `Ok(vec![])` → 分割 →
 //!   `isWordLike` が真のものだけ残して `normalize_words`
-//! - 構築・`segment`・反復で例外が出たら `Failed`（空リストの成功へ畳まない）。例外の中身は
+//! - 構築・`segment`・反復で例外が出たら `Internal`（空リストの成功へ畳まない）。例外の中身は
 //!   `console` へ出さない（security.md A09）
-//! - 分割は同期 API。同じ effect 呼び出しの中で完了まで済ませる
+//! - 分割は同期 API。呼び出しの中で完了まで済む
 
-use fandhe_cap_nlp::{normalize_words, validate_input, NlpError};
-use fandhe_core::screens::nlp_segment::SegmentFailure;
+use crate::contract::{normalize_words, validate_input};
+use crate::error::NlpError;
 
-/// 分割の呼び出しが例外で失敗したときの案内（例外の中身は載せない）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-const SEGMENT_FAILED: &str = "ブラウザの単語分割に失敗しました";
-
-/// `(segment, isWordLike)` の列を契約の形へ揃える純関数（ブラウザ API を呼ばないため
-/// native からもテストできる。`haptics.rs` の純関数と同じ理由で `wasm32` gate の外に置く）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// `(segment, isWordLike)` の列を契約の形へ揃える純関数（ブラウザ API を呼ばないため native からもテストできる）。
 pub(crate) fn words_from_segments(
     segments: impl IntoIterator<Item = (String, bool)>,
 ) -> Vec<String> {
@@ -36,37 +28,48 @@ pub(crate) fn words_from_segments(
     )
 }
 
-/// 判定順（モジュール doc）を実装する純関数。`call` は `Intl.Segmenter` 呼び出しで、
-/// 例外は `Err(())` で受ける。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// 判定順（モジュール doc）を実装する純関数。`call` は `Intl.Segmenter` 呼び出しで、例外は `Err(())` で受ける。
 pub(crate) fn segment_result(
     has_api: bool,
     text: &str,
     call: impl FnOnce(&str) -> Result<Vec<(String, bool)>, ()>,
-) -> Result<Vec<String>, SegmentFailure> {
+) -> Result<Vec<String>, NlpError> {
     if !has_api {
-        return Err(SegmentFailure::Unsupported);
+        return Err(NlpError::Unsupported);
     }
-    validate_input(text).map_err(|e| match e {
-        NlpError::InvalidInput => SegmentFailure::InvalidInput,
-        other => SegmentFailure::Failed(other.to_string()),
-    })?;
+    validate_input(text)?;
     if text.is_empty() {
         return Ok(Vec::new());
     }
     call(text)
         .map(words_from_segments)
-        .map_err(|()| SegmentFailure::Failed(SEGMENT_FAILED.to_string()))
+        .map_err(|()| NlpError::Internal)
 }
 
 #[cfg(target_arch = "wasm32")]
-mod web {
-    use fandhe_core::screens::nlp_segment::{finish_segment, take_request, NlpSegmentState};
+pub(crate) use browser::WebWordSegmenter;
+
+#[cfg(target_arch = "wasm32")]
+mod browser {
     use js_sys::{Array, Function, Object, Reflect};
     use wasm_bindgen::{JsCast, JsValue};
 
     use super::segment_result;
-    use crate::mount::Applier;
+    use crate::contract::WordSegmenter;
+    use crate::error::NlpError;
+
+    /// 同期の入口の Web 実装。状態を持たず、呼ばれるたびに `Intl.Segmenter` を作る（JS の値を保持しないので `Send + Sync`）。
+    pub(crate) struct WebWordSegmenter;
+
+    impl WordSegmenter for WebWordSegmenter {
+        fn segment(&self, text: &str) -> Result<Vec<String>, NlpError> {
+            let ctor = segmenter_ctor();
+            segment_result(ctor.is_some(), text, |text| {
+                // `has_api` が真のときだけ呼ばれるため `ctor` は `Some`。
+                ctor.as_ref().map_or(Err(()), |c| call_segmenter(c, text))
+            })
+        }
+    }
 
     /// グローバルの `Intl.Segmenter` コンストラクタ（関数として実在するときのみ）。
     fn segmenter_ctor() -> Option<Function> {
@@ -111,29 +114,12 @@ mod web {
         }
         Ok(out)
     }
-
-    /// `mount_with_effect` へ渡す effect。`nlp_segment` 画面の要求を処理する。
-    pub fn nlp_segment_effect(state: &NlpSegmentState, applier: &Applier<NlpSegmentState>) {
-        let Some(request) = take_request(state) else {
-            return;
-        };
-        let generation = request.generation;
-        let ctor = segmenter_ctor();
-        let result = segment_result(ctor.is_some(), &request.text, |text| {
-            // `has_api` が真のときだけ呼ばれるため `ctor` は `Some`。
-            ctor.as_ref().map_or(Err(()), |c| call_segmenter(c, text))
-        });
-        applier.apply(move |s| finish_segment(s, generation, result));
-    }
 }
-
-#[cfg(target_arch = "wasm32")]
-pub use web::nlp_segment_effect;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fandhe_cap_nlp::MAX_INPUT_CHARS;
+    use crate::contract::MAX_INPUT_CHARS;
 
     fn seg(items: &[(&str, bool)]) -> Vec<(String, bool)> {
         items.iter().map(|(t, w)| (t.to_string(), *w)).collect()
@@ -161,7 +147,7 @@ mod tests {
     fn missing_api_is_unsupported_even_for_empty_input() {
         for text in ["", "hello"] {
             let r = segment_result(false, text, |_| panic!("API 無しでは呼ばない"));
-            assert_eq!(r, Err(SegmentFailure::Unsupported));
+            assert_eq!(r, Err(NlpError::Unsupported));
         }
     }
 
@@ -170,7 +156,7 @@ mod tests {
         let long = "a".repeat(MAX_INPUT_CHARS + 1);
         for text in [long.as_str(), "a\0b"] {
             let r = segment_result(true, text, |_| panic!("検証前に呼ばない"));
-            assert_eq!(r, Err(SegmentFailure::InvalidInput));
+            assert_eq!(r, Err(NlpError::InvalidInput));
         }
     }
 
@@ -183,7 +169,7 @@ mod tests {
     #[test]
     fn api_exception_is_failure_not_empty_success() {
         let r = segment_result(true, "hello", |_| Err(()));
-        assert!(matches!(r, Err(SegmentFailure::Failed(_))));
+        assert_eq!(r, Err(NlpError::Internal));
     }
 
     #[test]
