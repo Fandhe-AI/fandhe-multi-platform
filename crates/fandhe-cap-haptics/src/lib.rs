@@ -4,13 +4,14 @@
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`haptics_tap_effect`] を画面
-//! （`fandhe_core::screens::haptics_tap`）の effect として登録する。Web の実装は `fandhe-web-dom` に残る。
+//! （`fandhe_core::screens::haptics_tap`）の effect として登録する。Web は本 crate の `web.rs`（#1490）が
+//! `navigator.vibrate` を呼び、DOM 出力（`fandhe-web-dom` の `demo.rs`）は wasm32 版の `haptics_tap_effect` を渡す。
 //! egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`Haptics`] の契約（`contract.rs`）を参照。
 
 // unsafe は Apple の FFI（`apple`）だけ。それ以外の OS では禁止する。Android の JNI 呼び出しは
-// 共通層（`fandhe-platform-android`）に閉じるため、unsafe を持たない。
+// 共通層（`fandhe-platform-android`）に閉じ、Web は `wasm_bindgen`・`js_sys` の safe API だけなので、unsafe を持たない。
 #![cfg_attr(not(any(target_os = "ios", target_os = "macos")), forbid(unsafe_code))]
 #![cfg_attr(any(target_os = "ios", target_os = "macos"), deny(unsafe_code))]
 
