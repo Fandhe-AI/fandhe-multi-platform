@@ -11,14 +11,20 @@ use cargo_fandhe::run::{
 use cargo_fandhe::{eject, generate, write};
 
 /// cdylib・bin・iOS の bundle-id・Android の application-id を持つ単独アプリ。`extra` は追加の TOML。
+///
+/// 殻の置き場は `<target_dir>/fandhe/<package>/`。`CARGO_TARGET_DIR` を共有の置き場にするとフィクスチャの外になるため（#1448）、
+/// package 名を `tag` ごとに変えて並列のテスト同士で殻を共有しないようにし、前回の実行の殻（symlink・壊れた控え）も消す。
+/// 外の置き場はこのテストを build した target（`CARGO_TARGET_TMPDIR` の親）と同じになる。既定の置き場ではフィクスチャの中にでき、`root` ごと消える。
 fn app(tag: &str, extra: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("eject-{tag}"));
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let root = tmp.join(format!("eject-{tag}"));
     let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(tmp.join(format!("../fandhe/my-app-{tag}")));
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
         root.join("Cargo.toml"),
         format!(
-            "[package]\nname = \"my-app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+            "[package]\nname = \"my-app-{tag}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
              [lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n\n[workspace]\n\n\
              [package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.app\"\n\
              [package.metadata.fandhe-app.android]\napplication-id = \"com.example.app\"\n{extra}"
