@@ -57,16 +57,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・未確認）",
+      "detail": "できている（未確認）",
       "api": "Gamepad API（`navigator.getGamepads`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API",
       "safari": "対応",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#936）。`requestAnimationFrame` の自己再スケジュールで毎フレーム `getGamepads()` を pull する（独自タイマー不使用）。`mapping === \"standard\"` のみ対応し、非標準配置は「未接続」に化けさせず「非対応（代替入力）」として区別する。null・`connected=false` で次フレームには速やかに「未接続」へ戻る（古い値を張り付かせない）。Web の `axes` は既に y 下が正のため他 OS と異なり符号反転しない。非 secure context・API 不在は `Unsupported`。DOM 出力のみが対象（wasm egui canvas 経路は対象外）で、盤面 Canvas（`Circle`）は Issue 旧#989（`tilt_ball` の Web 配線）で `Node::Widget` の実 DOM マッピングが入り、本画面でも描画されるようになった（`dom_tree.rs::convert_node` 参照）。代替入力スライダー・チェックボックスは引き続き `Node::Widget` の DOM プレースホルダとして未描画（既存の天井、観測できるのは案内文の `<p>` のみ）。入力値・デバイス名（`Gamepad.id`）は console 等へ出さない",
+      "note": "実装済み（旧#936。#1490 で `fandhe-web-dom` から機能 crate へ移した）。同期の入口 `platform_gamepad().read()` が `WebGamepad` を通り、呼ばれるたびに `getGamepads()` を読む。`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読める。DOM 出力の画面は `requestAnimationFrame` の自己再スケジュールで毎フレーム `getGamepads()` を pull する（独自タイマー不使用）。`mapping === \"standard\"` のみ対応し、非標準配置は「未接続」に化けさせず「非対応（代替入力）」として区別する。null・`connected=false` で次フレームには速やかに「未接続」へ戻る（古い値を張り付かせない）。Web の `axes` は既に y 下が正のため他 OS と異なり符号反転しない。非 secure context・API 不在は `Unsupported`。DOM 出力の盤面 Canvas（`Circle`）は Issue 旧#989（`tilt_ball` の Web 配線）で `Node::Widget` の実 DOM マッピングが入り、本画面でも描画されるようになった（`dom_tree.rs::convert_node` 参照）。代替入力スライダー・チェックボックスは引き続き `Node::Widget` の DOM プレースホルダとして未描画（既存の天井、観測できるのは案内文の `<p>` のみ）。入力値・デバイス名（`Gamepad.id`）は console 等へ出さない",
       "sourceName": [
         "ゲームコントローラ"
       ],
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "crates/fandhe-web-dom/src/gamepad.rs + crates/fandhe-web-dom/src/mount.rs（mount_with_effect）、Issue 旧#936"
+      "impl": "crates/fandhe-cap-gamepad/src/web.rs + crates/fandhe-cap-gamepad/src/driver.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs（mount_with_effect）、Issue 旧#936、#1490"
     }
   },
   "note": "`GCController` / Android `InputDevice`（`SOURCE_GAMEPAD`）/ macOS `GCController` / Windows `Windows.Gaming.Input` / Web Gamepad API。TV フォーカス（群 A・旧#280）が受けるのはリモコンの十字キー （`egui::Key::Arrow*` へ正規化済み）であり、ボタン・アナログスティックの入力は経路が別"

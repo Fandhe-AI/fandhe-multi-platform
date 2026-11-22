@@ -172,11 +172,6 @@ pub mod contact_picker;
 /// native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod biometric_auth;
 
-/// 型サンプル「ゲームコントローラ」の Web 経路（Issue #936）。[`location`] と同じ理由で
-/// 純関数（生値 → スナップショット・次フレーム表示内容の変換）は native からも
-/// テストできるようクレート単位の `wasm32` gate を外す。
-pub mod gamepad;
-
 /// 型サンプル「電源状態」の Web 経路（Issue #1277）。[`location`] と同じ理由で
 /// 純関数（Battery API の生値 → 表示・例外の `name` → 失敗種別）は native からも
 /// テストできるようクレート単位の `wasm32` gate を外す。

@@ -13,6 +13,9 @@
 //! （`android.rs` 参照）を使う。それ以外（Linux/その他）は常に
 //! `GamepadError::Unsupported("gamepad")` を返す `UnsupportedGamepad` にする
 //! （`fandhe-cap-location` の `driver.rs` の cfg カスケードと同型。ダミー座標へフォールバックしない）。
+//! Web（wasm32）は `web.rs` の `WebGamepad`（Gamepad API、#936。#1490 で `fandhe-web-dom` から移した）を返す。
+//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、`requestAnimationFrame` の
+//! タイムスタンプで dt を測る（`std::time::Instant` は wasm32 で panic するため、`LAST_TICK` と `drive` は native に限る）。
 //!
 //! 代替入力（スライダー・チェックボックス）は `fandhe_core::screens::gamepad_show::
 //! GamepadShowState` 自身の `alt_x`/`alt_y`/`alt_button` フィールドとして画面側で
@@ -23,9 +26,13 @@
 //! が状態の `alt_x`/`alt_y`/`alt_button` をそのまま読む設計、ponytail: 不要な抽象を
 //! 増やさない）。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
+#[cfg(any(target_arch = "wasm32", test))]
+use crate::contract::GamepadSnapshot;
 use crate::contract::{Gamepad, pressed_labels};
 use crate::error::GamepadError;
 use fandhe_core::screens::gamepad_show::{
@@ -33,6 +40,7 @@ use fandhe_core::screens::gamepad_show::{
     is_at_rest, pressed_text,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 1 フレームで進める時間の上限（`tilt_ball::step` と同じ値）。
@@ -68,7 +76,8 @@ const IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis
         target_os = "windows",
         target_os = "ios",
         target_os = "macos",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ),
     allow(dead_code)
 )]
@@ -96,11 +105,16 @@ pub fn platform_gamepad() -> Box<dyn Gamepad> {
     {
         Box::new(crate::android::AndroidGamepad)
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Box::new(crate::web::WebGamepad)
+    }
     #[cfg(not(any(
         target_os = "windows",
         target_os = "ios",
         target_os = "macos",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         Box::new(UnsupportedGamepad)
@@ -109,10 +123,12 @@ pub fn platform_gamepad() -> Box<dyn Gamepad> {
 
 /// 直近の `gamepad_show_effect` 呼び出し時刻（dt 実測用、`fandhe-cap-tilt-motion` の `driver.rs::LAST_TICK`
 /// と同じ役割）。
+#[cfg(not(target_arch = "wasm32"))]
 static LAST_TICK: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 前回呼び出しからの経過秒数を実測し、`[0.0, MAX_DT]` へクランプして返す
 /// （`fandhe-cap-tilt-motion` の `driver.rs::measure_dt` と同型）。
+#[cfg(not(target_arch = "wasm32"))]
 fn measure_dt() -> f32 {
     let mut last = LAST_TICK
         .lock()
@@ -130,6 +146,7 @@ fn measure_dt() -> f32 {
 /// `(表示状態, 左スティック x, y, 押下中ボタン名)` を決める純関数。実コントローラが
 /// 読めているとき（`Ok(Some(..))`）は代替入力を一切見ない（上書きしない契約、
 /// `gamepad_show` モジュール doc 参照）。
+#[cfg(not(target_arch = "wasm32"))]
 fn resolve_frame(
     state: &GamepadShowState,
     gamepad: &dyn Gamepad,
@@ -154,6 +171,7 @@ fn resolve_frame(
 }
 
 /// 代替入力（画面状態の `alt_x`/`alt_y`/`alt_button`）から表示情報を組み立てる。
+#[cfg(not(target_arch = "wasm32"))]
 fn alt_frame(state: &GamepadShowState, view: GamepadView) -> (GamepadView, f32, f32, String) {
     let pressed = if state.alt_button {
         "代替ボタン".to_string()
@@ -166,6 +184,7 @@ fn alt_frame(state: &GamepadShowState, view: GamepadView) -> (GamepadView, f32, 
 /// 傾き 0 かつ静止中・表示状態も押下も変化が無ければ完了送信をスキップしてよいかを
 /// 判定する純関数（`fandhe-cap-tilt-motion` の `driver.rs::can_skip_send` と同じ考え方。egui を無駄に
 /// 再描画させないため）。
+#[cfg(not(target_arch = "wasm32"))]
 fn can_skip_send(
     state: &GamepadShowState,
     view: GamepadView,
@@ -184,6 +203,7 @@ fn can_skip_send(
 /// [`apply_disconnected`]/[`apply_unsupported`] のいずれかを適用する完了を送る
 /// （テストから `cfg` 抜きで検証できるよう `gamepad_show_effect` 本体から切り出す、
 /// `fandhe-cap-tilt-motion` の `driver.rs::drive` と同型）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &GamepadShowState,
     sender: &CompletionSender<GamepadShowState>,
@@ -214,12 +234,174 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `gamepad_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn gamepad_show_effect(state: &GamepadShowState, sender: &CompletionSender<GamepadShowState>) {
     let dt = measure_dt();
     drive(state, sender, platform_gamepad().as_ref(), dt);
 }
 
-#[cfg(test)]
+/// DOM 出力で次フレームに画面へ適用する内容（[`Gamepad::read`] の結果から決まる、[`resolve_frame`] の Web 版。
+/// DOM 出力では代替入力が操作できないため alt を見ない）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Frame {
+    /// 実コントローラを読めている。`x`/`y` はデッドゾーン畳み込み済みの左スティック。
+    Connected { x: f32, y: f32, pressed: String },
+    /// 未接続（代替入力が効く）。
+    Disconnected,
+    /// 非対応（代替入力が効く。永続的な非対応・非標準配置のいずれも含む）。
+    Unsupported,
+}
+
+/// [`Gamepad::read`] の結果を [`Frame`] へ写す
+/// （`resolve_frame` と同じ判定基準）。
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn frame_from_read(read: Result<Option<GamepadSnapshot>, GamepadError>) -> Frame {
+    match read {
+        Ok(Some(snapshot)) => {
+            let pressed = pressed_labels(snapshot.buttons).join(LABEL_SEPARATOR);
+            let deadzone = |v: f32| if v.abs() <= STICK_EPSILON { 0.0 } else { v };
+            Frame::Connected {
+                x: deadzone(snapshot.left_stick.0),
+                y: deadzone(snapshot.left_stick.1),
+                pressed,
+            }
+        }
+        Ok(None) => Frame::Disconnected,
+        Err(GamepadError::Unsupported(_)) => Frame::Unsupported,
+        // タイムアウト・その他の一時的な読み取り失敗も未接続と同じ扱いへ倒す
+        // （`gamepad_show::GamepadView` は 3 状態のみのため、専用の失敗表示は
+        // 本 Issue のスコープ外、`resolve_frame`
+        // と同じ判断）。
+        Err(_) => Frame::Disconnected,
+    }
+}
+
+/// 直近の render で画面が表示している内容（`web::run_tick` が
+/// `applier.apply` 前後で更新する。効果は「変化が無ければ再描画をスキップする」
+/// 判定のためだけに使う）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Shown {
+    pub view: GamepadView,
+    pub pressed: String,
+    pub at_rest: bool,
+}
+
+/// `frame` を適用せずスキップしてよいかを判定する（`driver::
+/// can_skip_send` と同じ考え方。無駄な再描画を避ける）。
+///
+/// Web DOM 出力では代替入力ウィジェット（スライダー・チェックボックス）が
+/// `Node::Widget` の空 `div` プレースホルダとして描画され実際には操作できない
+/// （`dom_tree.rs` 参照、既存の天井）ため、`alt_x`/`alt_y`/`alt_button` は
+/// 常に既定値のままで変化しない。`DisconnectedAlt`/`UnsupportedAlt` の判定は
+/// view と静止状態の一致だけを見れば足り、`fandhe-cap-gamepad` の `driver.rs` 版のように
+/// alt 側を比較する必要はない。
+// ponytail: `Node::Widget` の実 DOM マッピングを導入して代替入力が実際に操作
+// できるようになったら、alt 側の変化も比較対象へ足す必要がある
+// （upgrade path、`dom_tree.rs`/`mount.rs` 側の実装が前提）。
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn can_skip(shown: &Shown, frame: &Frame) -> bool {
+    match frame {
+        Frame::Connected { x, y, pressed } => {
+            shown.view == GamepadView::Connected
+                && shown.at_rest
+                && &shown.pressed == pressed
+                && *x == 0.0
+                && *y == 0.0
+        }
+        Frame::Disconnected => shown.view == GamepadView::DisconnectedAlt && shown.at_rest,
+        Frame::Unsupported => shown.view == GamepadView::UnsupportedAlt && shown.at_rest,
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面 effect が使う、マウントごとの直近表示と直近フレームの時刻。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use super::Shown;
+
+    thread_local! {
+        /// マウント ID ごとの「直近表示内容」。エントリの有無は「このマウントの rAF ループが既に起動済みか」の判定にも使う。
+        pub(super) static SHOWN: RefCell<HashMap<u64, Shown>> = RefCell::new(HashMap::new());
+        /// マウント ID ごとの直近フレームタイムスタンプ（`DOMHighResTimeStamp`、ms）。dt の実測に使う。
+        pub(super) static LAST_TS_MS: RefCell<HashMap<u64, f64>> = RefCell::new(HashMap::new());
+    }
+}
+
+/// `mount_id` の直前フレームからの経過秒数を `requestAnimationFrame` のタイムスタンプ（ms）で実測し、`[0.0, MAX_DT]` へ
+/// クランプして返す（native の `measure_dt` と同じ役割）。
+#[cfg(target_arch = "wasm32")]
+fn measure_dt_web(mount_id: u64, ts_ms: f64) -> f32 {
+    web_screen::LAST_TS_MS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        let dt = match map.get(&mount_id) {
+            Some(prev) => (((ts_ms - prev) / 1000.0) as f32).clamp(0.0, MAX_DT),
+            None => DEFAULT_DT,
+        };
+        map.insert(mount_id, ts_ms);
+        dt
+    })
+}
+
+/// 1 フレームぶんの処理: 読み取り → 適用要否判定 → 必要なら適用。戻り値は「次フレームも再スケジュールするか」
+/// （`false` は永続的な非対応 `Unsupported("gamepad")` のときのみ。それ以外は接続・切断・差し替えを次フレームで検知し続ける）。
+#[cfg(target_arch = "wasm32")]
+fn run_tick_web(
+    mount_id: u64,
+    applier: &fandhe_platform_web::Applier<GamepadShowState>,
+    ts_ms: f64,
+) -> bool {
+    let dt = measure_dt_web(mount_id, ts_ms);
+    let read = platform_gamepad().read();
+    let persistent_unsupported = matches!(&read, Err(GamepadError::Unsupported(payload)) if *payload == crate::web::UNSUPPORTED_PLATFORM);
+    let frame = frame_from_read(read);
+    let shown = web_screen::SHOWN.with(|cell| cell.borrow().get(&mount_id).cloned());
+    if let Some(shown) = shown
+        && !can_skip(&shown, &frame)
+    {
+        applier.apply(move |state| match frame {
+            Frame::Connected { x, y, pressed } => apply_connected(state, x, y, pressed, dt),
+            Frame::Disconnected => apply_disconnected(state, dt),
+            Frame::Unsupported => apply_unsupported(state, dt),
+        });
+    }
+    !persistent_unsupported
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。[`Shown`] を常に最新の表示内容へ
+/// 更新しつつ、このマウントの rAF ループが未起動なら 1 度だけ起動する（以後は `requestAnimationFrame` が駆動する）。
+#[cfg(target_arch = "wasm32")]
+pub fn gamepad_show_effect(
+    state: &GamepadShowState,
+    applier: &fandhe_platform_web::Applier<GamepadShowState>,
+) {
+    let mount_id = applier.mount_id();
+    let already_running = web_screen::SHOWN.with(|cell| {
+        let mut map = cell.borrow_mut();
+        let existed = map.contains_key(&mount_id);
+        map.insert(
+            mount_id,
+            Shown {
+                view: state.view,
+                pressed: pressed_text(state).to_string(),
+                at_rest: is_at_rest(state),
+            },
+        );
+        existed
+    });
+    if already_running {
+        return;
+    }
+    let applier = applier.clone();
+    crate::web::start_raf_loop(move |ts_ms| run_tick_web(mount_id, &applier, ts_ms));
+}
+
+// native の `drive` と DOM 出力の判定（`frame_from_read`・`can_skip`）のテスト。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::{BUTTON_A, DummyGamepad, GamepadSnapshot};
@@ -385,5 +567,106 @@ mod tests {
         let (view, _, _, _) = resolve_frame(&state, &FailingGamepad);
         assert_ne!(view, GamepadView::Connected);
         assert_eq!(view, GamepadView::DisconnectedAlt);
+    }
+
+    // 以下は DOM 出力の判定（#1490 で Web の経路から移した）。
+    #[test]
+    fn frame_from_read_maps_unsupported_and_internal_and_none() {
+        assert_eq!(
+            frame_from_read(Err(GamepadError::Unsupported(
+                crate::web::UNSUPPORTED_PLATFORM
+            ))),
+            Frame::Unsupported
+        );
+        assert_eq!(
+            frame_from_read(Err(GamepadError::Unsupported(
+                crate::web::UNSUPPORTED_MAPPING
+            ))),
+            Frame::Unsupported
+        );
+        assert_eq!(
+            frame_from_read(Err(GamepadError::Internal("gamepad read"))),
+            Frame::Disconnected
+        );
+        assert_eq!(frame_from_read(Ok(None)), Frame::Disconnected);
+    }
+
+    #[test]
+    fn frame_from_read_folds_deadzone_to_zero() {
+        let snapshot = GamepadSnapshot {
+            left_stick: (0.01, -0.01),
+            right_stick: (0.0, 0.0),
+            left_trigger: 0.0,
+            right_trigger: 0.0,
+            buttons: 0,
+        };
+        match frame_from_read(Ok(Some(snapshot))) {
+            Frame::Connected { x, y, .. } => {
+                assert_eq!(x, 0.0);
+                assert_eq!(y, 0.0);
+            }
+            other => panic!("Connected を期待したが {other:?} だった"),
+        }
+    }
+
+    #[test]
+    fn can_skip_true_for_initial_disconnected_alt_at_rest() {
+        let shown = Shown {
+            view: GamepadView::DisconnectedAlt,
+            pressed: String::new(),
+            at_rest: true,
+        };
+        assert!(can_skip(&shown, &Frame::Disconnected));
+    }
+
+    #[test]
+    fn can_skip_false_when_view_transitions() {
+        let shown = Shown {
+            view: GamepadView::DisconnectedAlt,
+            pressed: String::new(),
+            at_rest: true,
+        };
+        assert!(!can_skip(&shown, &Frame::Unsupported));
+    }
+
+    #[test]
+    fn can_skip_false_when_pressed_changes() {
+        let shown = Shown {
+            view: GamepadView::Connected,
+            pressed: String::new(),
+            at_rest: true,
+        };
+        let frame = Frame::Connected {
+            x: 0.0,
+            y: 0.0,
+            pressed: "A".to_string(),
+        };
+        assert!(!can_skip(&shown, &frame));
+    }
+
+    #[test]
+    fn can_skip_false_when_stick_non_zero() {
+        let shown = Shown {
+            view: GamepadView::Connected,
+            pressed: String::new(),
+            at_rest: true,
+        };
+        let frame = Frame::Connected {
+            x: 0.5,
+            y: 0.0,
+            pressed: String::new(),
+        };
+        assert!(!can_skip(&shown, &frame));
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Box::new(crate::web::", "WebGamepad)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 }

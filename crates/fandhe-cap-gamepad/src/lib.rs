@@ -4,8 +4,8 @@
 //! 扱う範囲は「接続中の先頭 1 台のスティック・トリガ・ボタンの最新値を OS から読み、
 //! `fandhe_core::screens::gamepad_show` へ渡す」ところまで。契約（`contract`）、失敗の種類（`error`）、
 //! 画面向け effect ドライバ（[`gamepad_show_effect`]）、Android・Apple・Windows の実装、宣言
-//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 crate に集める。Web の実装本体は
-//! `fandhe-web-dom` に残り、契約だけをこの crate から使う（usb-device と同じ型）。
+//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 crate に集める。Web は本 crate の `web.rs`（#1490）が Gamepad API を
+//! 読み、DOM 出力（`fandhe-web-dom` の `demo.rs`）は wasm32 版の `gamepad_show_effect` を渡す。
 //! 利用者のアプリはこの crate を依存に足すだけで使える（`docs/architecture/consumer-app-structure.md` §4）。
 //!
 //! # 依存方向
@@ -58,6 +58,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 
