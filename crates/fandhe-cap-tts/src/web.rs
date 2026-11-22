@@ -88,7 +88,9 @@ mod browser {
         }
     }
 
-    /// `text` の発話を始める。終わり（`onend` は `Ok`、`onerror` は固定文言の `Err`）を `on_done` へ 1 度だけ渡す。
+    /// `text` の発話を始める。終わり（`onend` は `Ok`、`onerror` は固定文言の `Err`）を `on_done` へ最大 1 度渡す。
+    /// [`cancel`] や次の `speak_utterance` が先にハンドラを解放したときは `on_done` を呼ばない（完了待ちを組む側は
+    /// 停止・上書きを自分で確定させる）。
     /// `speechSynthesis` が無い・`Utterance` を作れないときは `on_done` を呼ばず `Err(Unsupported)`。
     /// 直前の発話のハンドラは上書き前に解放する。
     pub(crate) fn speak_utterance(
