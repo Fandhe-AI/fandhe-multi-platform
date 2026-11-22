@@ -138,9 +138,13 @@ mod browser {
     }
 
     /// `setInterval(FRAME_MS)` を張り、破棄済みでない間 `tick` を呼ぶ。登録できたかを返す（失敗も記録し、
-    /// 以後の [`ticking`] は真）。マウントごとに 1 度だけ呼ぶ（呼ぶ側が [`ticking`] で確かめる）。
+    /// 以後の [`ticking`] は真）。同じマウントで 2 度目以降は張らず、初回の成否を返す。
     pub(crate) fn start_ticker(mount_id: u64, mut tick: impl FnMut() + 'static) -> bool {
         on_mount_release("accessibility_prefs", release_mount);
+        // 2 度目の登録で古い closure を drop すると、止まっていない `setInterval` が解放済みの closure を呼ぶ。
+        if let Some(entry) = TIMERS.with(|t| t.borrow().get(&mount_id).map(Option::is_some)) {
+            return entry;
+        }
         let closure = Closure::<dyn FnMut()>::new(move || {
             if is_live(mount_id) {
                 tick();

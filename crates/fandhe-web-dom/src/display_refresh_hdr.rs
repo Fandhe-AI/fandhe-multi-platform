@@ -32,7 +32,7 @@
 use fandhe_cap_display_refresh_hdr::{require_any, DisplayCapabilities};
 use fandhe_core::screens::display_refresh_hdr_show::{DisplayReading, ReadFailure};
 
-use fandhe_platform_web::media_pref as pref_from;
+use fandhe_platform_web::media_pref;
 
 /// 失敗時の固定文言（例外の内容は含めない）。`fandhe-cap-display-refresh-hdr` の effect ドライバと揃える。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -50,8 +50,8 @@ pub(crate) fn reading_from_raw(
     let caps = DisplayCapabilities {
         current_hz: None,
         max_hz: None,
-        hdr: pref_from(hdr_high, hdr_standard),
-        wide_gamut: pref_from(gamut_p3, gamut_srgb),
+        hdr: media_pref(hdr_high, hdr_standard),
+        wide_gamut: media_pref(gamut_p3, gamut_srgb),
     };
     let c = require_any(caps).map_err(|_| ReadFailure::Failed(READ_FAILED.to_string()))?;
     Ok(DisplayReading {
