@@ -19,10 +19,8 @@
 //! 守らない範囲: 反映の遅れ（最大 `READ_INTERVAL` + 1 フレーム。背景タブではさらに遅れる）、
 //! 折りたためない端末と広げた端末の区別、複数タブ間の食い違い、zoom が 1 でないときの位置のずれ。
 
-use crate::contract::{PostureReading, SegmentRect, reading_from_raw};
+use crate::contract::{PostureReading, SegmentRect, bad, reading_from_raw};
 use crate::error::FoldablePostureError;
-
-const INTERNAL: FoldablePostureError = FoldablePostureError::Internal("foldable_posture read");
 
 /// `navigator.devicePosture` から読んだ生の姿勢。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,12 +52,12 @@ pub(crate) fn classify(
 ) -> Result<Option<PostureReading>, FoldablePostureError> {
     let type_str = match posture {
         RawPosture::Missing => return Err(FoldablePostureError::Unsupported("foldable_posture")),
-        RawPosture::NotString => return Err(INTERNAL),
+        RawPosture::NotString => return Err(bad()),
         RawPosture::Type(s) => s,
     };
     let list = match &segments {
         RawSegments::Missing => None,
-        RawSegments::NotArray => return Err(INTERNAL),
+        RawSegments::NotArray => return Err(bad()),
         RawSegments::List(v) => Some(v.as_slice()),
     };
     reading_from_raw(&type_str, list).map(Some)
@@ -78,7 +76,8 @@ mod browser {
     use js_sys::Reflect;
     use wasm_bindgen::prelude::*;
 
-    use super::{INTERNAL, RawPosture, RawSegments, classify};
+    use super::{RawPosture, RawSegments, classify};
+    use crate::contract::bad;
     use crate::contract::{FoldablePostureSource, PostureReading, READ_INTERVAL, SegmentRect};
     use crate::error::FoldablePostureError;
 
@@ -94,7 +93,7 @@ mod browser {
     }
 
     fn get(target: &JsValue, key: &str) -> Result<JsValue, FoldablePostureError> {
-        Reflect::get(target, &JsValue::from_str(key)).map_err(|_| INTERNAL)
+        Reflect::get(target, &JsValue::from_str(key)).map_err(|_| bad())
     }
 
     fn is_nullish(v: &JsValue) -> bool {
@@ -220,7 +219,7 @@ mod browser {
             // 最初の値を出し続けず失敗にする（嘘の成功を避ける）。
             None => {
                 TIMERS.with(|t| t.borrow_mut().insert(mount_id, None));
-                deliver(Err(INTERNAL));
+                deliver(Err(bad()));
             }
         }
     }

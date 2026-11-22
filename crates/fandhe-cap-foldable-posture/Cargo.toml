@@ -19,7 +19,6 @@ thiserror = { workspace = true }
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
 
-# 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 # Web 実装（`web.rs`）は Device Posture API と Viewport Segments API を `js_sys::Reflect` で読む（#1485 で `fandhe-web-dom` から移した）。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 fandhe-platform-web = { path = "../fandhe-platform-web" }
@@ -27,6 +26,7 @@ js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Navigator"] }
 
+# 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "foldable-posture"
 

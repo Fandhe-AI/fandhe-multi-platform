@@ -21,7 +21,7 @@
 //!   bfcache から戻ったときに古い値が残るため）
 //!
 //! - **未受信**: [`FoldablePostureSource::read`] の `Ok(None)`。画面は「読み取り中」に戻り、
-//!   前回値を残さない。ネイティブ OS 実装だけが返す（Web は値が常に読めるので返さない）
+//!   前回値を残さない。ネイティブ OS 実装だけが返す（Web は呼ばれるたびに同期で読むので未受信が無く、返さない）
 //!
 //! # Android の写像（Issue #1097 で確定、実装は #1098）
 //!
@@ -51,7 +51,7 @@ use std::time::Duration;
 
 use crate::error::FoldablePostureError;
 
-/// 画面側が読み直す間隔。本 crate の `driver` と `fandhe-web-dom` が共有する唯一の値。
+/// 画面側が読み直す間隔。本 crate の `driver`（native の間隔つき pull）と `web.rs`（`setInterval`）が共有する唯一の値。
 pub const READ_INTERVAL: Duration = Duration::from_secs(1);
 
 /// 区画の座標・大きさとして受け入れる上限（CSS px）。壊れた値を成功にしないための検査用。
@@ -139,7 +139,8 @@ impl FoldablePostureSource for UnsupportedFoldablePosture {
     }
 }
 
-fn bad() -> FoldablePostureError {
+/// 壊れた値の失敗（Web の `web.rs` も同じ値を使い、失敗どうしの比較で配信の回数を変えない）。
+pub(crate) fn bad() -> FoldablePostureError {
     FoldablePostureError::Internal("foldable_posture read")
 }
 
