@@ -31,6 +31,8 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 pub use contract::*;
 pub use driver::{platform_tts, shutdown};

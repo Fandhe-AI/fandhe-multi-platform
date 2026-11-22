@@ -59,16 +59,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "Web Speech API（`SpeechSynthesis`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis",
       "safari": "対応（ユーザー操作起点が必要）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では `platform_tts()` が「この環境では読み上げを使えません」の `Err` を返す。機能 crate への移行は #1456 の後続。実装済み（旧#867）。`fandhe-web-dom` の `mount_with_effect` + `tts` モジュールが `window.speechSynthesis` / `SpeechSynthesisUtterance` へ配線する（wasm32 では `fandhe-cap-tts` の `Tts` トレイトを通らない）。非対応ブラウザでは Err を返し偽の成功を出さない。スクリーンリーダーへの AX ツリー公開とは別 API。実ブラウザでの確認は未了",
+      "note": "実装済み（旧#867。#1490 で `fandhe-web-dom` から機能 crate へ移した）。`platform_tts()` が `WebTts`（`window.speechSynthesis` / `SpeechSynthesisUtterance`）を返し、`#[fandhe::main]`（egui の canvas）の Web でも `speak` / `stop` を同期で呼べる。発話の終わりは非同期のイベントで届くため `wait_outcome` は常に `Err(Unsupported)`（完了を成功と見せない。完了を受け取る非同期の入口は #1466 の後続）。DOM 出力の画面は `onend` / `onerror` で結果を書き戻す。非対応ブラウザでは Err を返し偽の成功を出さない。スクリーンリーダーへの AX ツリー公開とは別 API。実ブラウザでの確認は未了",
       "sourceName": [
         "読み上げ（TTS、任意テキストの音声合成）"
       ],
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "`crates/fandhe-web-dom/src/tts.rs` + `crates/fandhe-web-dom/src/mount.rs`（`mount_with_effect`）、Issue 旧#867"
+      "impl": "`crates/fandhe-cap-tts/src/web.rs`（`WebTts`）+ `crates/fandhe-cap-tts/src/driver.rs`（`tts_speak_effect`）+ `crates/fandhe-web-dom/src/demo.rs`（`mount_tts_screen`）、Issue 旧#867、#1490"
     }
   },
   "note": "`AVSpeechSynthesizer` / Android `TextToSpeech` / macOS `AVSpeechSynthesizer` / Windows `SpeechSynthesizer` / Web Speech API（`SpeechSynthesis`）。5 OS とも公開 API あり。**画面読み上げ（VoiceOver/TalkBack、群 A）とは別の機能**で、アプリが指定した文字列を発話させる API。群 A の行が iOS で「できない（上流未対応）」なのは accesskit 依存の話であり、本行とは経路が異なる"
