@@ -60,9 +60,10 @@ fn state_reverts_after_delay_and_periodic_update_repeats() {
         },
     )
     .with_effect(effect);
-    let mut h = Harness::new_state(|ctx, app: &mut ProxyApp<St>| EguiApp::update(app, ctx), app);
-
+    // `Harness` は生成時に 1 フレーム回し、そこで effect が期限を予約する。測り始めはその前に取る
+    // （後に取ると、生成にかかった時間だけ期限前に戻ったように見える）。
     let started = Instant::now();
+    let mut h = Harness::new_state(|ctx, app: &mut ProxyApp<St>| EguiApp::update(app, ctx), app);
     h.step();
     h.step();
     assert!(COPIED.load(SeqCst) == 1, "期限前は戻らない");
