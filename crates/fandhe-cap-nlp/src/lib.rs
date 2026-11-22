@@ -1,5 +1,5 @@
 //! 機能 crate「単語分割」（nlp）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
-//! OS 別実装（`android`＝`BreakIterator`、`apple`＝NaturalLanguage の ObjC、`windows`＝`WordsSegmenter`、
+//! OS 別実装（`android`＝`BreakIterator`、`apple`＝NaturalLanguage の ObjC、`windows`＝`WordsSegmenter`、`web`＝`Intl.Segmenter`、
 //! `apple/*.m`、`android/java/*`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
@@ -11,7 +11,7 @@
 //! 守る範囲と守らない範囲は [`WordSegmenter`] の契約（`contract.rs`）を参照。
 
 // unsafe は Apple の FFI（`apple`）だけ。それ以外の OS では禁止する。Android の JNI 呼び出しは
-// 共通層（`fandhe-platform-android`）に閉じるため、unsafe を持たない。
+// 共通層（`fandhe-platform-android`）に閉じ、Web は `wasm_bindgen`・`js_sys` の safe API だけなので、unsafe を持たない。
 #![cfg_attr(not(any(target_os = "ios", target_os = "macos")), forbid(unsafe_code))]
 #![cfg_attr(any(target_os = "ios", target_os = "macos"), deny(unsafe_code))]
 

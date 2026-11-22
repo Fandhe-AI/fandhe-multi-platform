@@ -10,13 +10,13 @@
 //!
 //! # 空入力を core で止めない理由
 //!
-//! 契約（`fandhe_device::nlp`）は「対応 OS は空入力で `Ok(vec![])`、非対応 OS は入力に
+//! 契約（`fandhe_cap_nlp`）は「対応 OS は空入力で `Ok(vec![])`、非対応 OS は入力に
 //! 関わらず `Unsupported`」。ここで止めると非対応 OS が「0 語」の成功に見えるため、
 //! 空入力でも要求を立てて OS 側の判定に任せる。
 //!
 //! # 状態機械
 //!
-//! 3 OS とも同期呼び出しのため `Sending` 相は持たない（`haptics_tap` との違い）。
+//! どの OS も同期呼び出しのため `Sending` 相は持たない（`haptics_tap` との違い）。
 //!
 //! ```text
 //! Idle --「分割」--> phase=Requested, generation += 1
@@ -33,7 +33,7 @@ pub const FAILED_PREFIX: &str = "失敗しました: ";
 /// 非対応 OS・API 無しのときの案内（失敗として表示する）。
 pub const UNSUPPORTED_STATUS: &str = "この端末では使えません";
 /// 入力が契約（長さ上限・NUL）に収まらないときの案内。上限値は SSOT
-/// （`fandhe_device::nlp::MAX_INPUT_CHARS`）の複製を避けるためここへ書かない。
+/// （`fandhe_cap_nlp::MAX_INPUT_CHARS`）の複製を避けるためここへ書かない。
 pub const INVALID_INPUT_STATUS: &str = "入力が長すぎるか、使えない文字を含んでいます";
 
 /// 分割操作の進行状態。
@@ -63,7 +63,7 @@ pub enum SegmentFailure {
 pub struct SegmentRequest {
     /// [`finish_segment`] へそのまま渡す世代番号。
     pub generation: u64,
-    /// 分割する文字列（検証・正規化は effect 側の `fandhe_device::nlp` に一本化する）。
+    /// 分割する文字列（検証・正規化は effect 側の `fandhe_cap_nlp` に一本化する）。
     pub text: String,
 }
 

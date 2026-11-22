@@ -11,7 +11,7 @@
 //! # スレッド
 //!
 //! macOS / iOS の `NLTokenizer`・Windows の `WordsSegmenter`・Android の `BreakIterator`
-//! （JNI 経由）はいずれも同期 API で、呼び出しごとに
+//! （JNI 経由）・Web の `Intl.Segmenter` はいずれも同期 API で、呼び出しごとに
 //! 分割器を作り共有状態を持たない。ワーカーは使わず、呼ばれたスレッド（egui の update）で
 //! 同期に呼んで完了を 1 件送る。要求は完了の適用（次フレーム先頭）までに effect が
 //! もう一度走っても、世代照合つきの `finish_segment` が二重適用を防ぐ。
@@ -225,7 +225,7 @@ mod tests {
         let state = run("x", Arc::new(Fake(Err(|| NlpError::InvalidInput))));
         assert_eq!(state.error, INVALID_INPUT_STATUS);
         let state = run("x", Arc::new(Fake(Err(|| NlpError::Internal))));
-        assert!(state.error.starts_with("失敗しました: "));
+        assert_eq!(state.error, "失敗しました: 内部エラーが発生しました: nlp");
         assert_eq!(state.status, "");
     }
 
