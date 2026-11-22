@@ -35,6 +35,13 @@
 //!   （同「1. ライフサイクル境界」「9. 失敗時のリソース解放」）。スキャンは固定時間
 //!   で自然に終わるため、期限は実装側の [`SCAN_DURATION_MS`] だけとし、呼び出し側で
 //!   別の期限を持たない
+//! - **待ちを戻す**: 同期の入口（`NativeBluetoothLe::scan`）は OS の完了か取り消しまで待つ。走査が始まった後は、
+//!   各 OS の実装が [`SCAN_DURATION_MS`] の自前のタイマーで必ず完了させる（Apple は `dispatch_after`、Android は
+//!   `postDelayed` と `onPause`・`onDestroy`、Windows は期限つきの待ち）。走査が始まる前（権限ダイアログの応答待ち、
+//!   Apple の Bluetooth の状態が決まるまで、Android で背景中に届いた許可の `onResume` 待ち）と、Windows のアダプタの取得・
+//!   停止の確認には期限がない。戻れなくなった呼び出し側は、別スレッドから
+//!   [`stop_shared_scan`](crate::stop_shared_scan) を呼ぶと `Err(Cancelled)` で戻る。画面の走査を同じ呼び出しで
+//!   `Cancelled` で終わらせるのは #1451 で入れる
 //!
 //! # 守る範囲と既知の制約
 //!

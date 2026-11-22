@@ -145,6 +145,10 @@ pub trait Tts: Send + Sync {
     fn speak(&self, text: &str) -> Result<u64, TtsError>;
 
     /// 発話中なら止める。発話していなければ何もせず `Ok(())`。
+    ///
+    /// `Ok(())` を返した後は、止める前の発話の [`Self::wait_outcome`] が戻る（OS の完了通知が来なくても戻す。
+    /// 待ちを打ち切る入口は本メソッドだけで、期限は置かない）。`CommandTts` は子プロセスを止めて回収するため満たす。
+    /// iOS・Android で OS の完了通知を待たずに戻すのは #1451 で入れる。
     fn stop(&self) -> Result<(), TtsError>;
 
     /// `speak` が返した世代 `generation` に対応する子プロセスの最終結果を

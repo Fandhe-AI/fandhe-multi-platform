@@ -266,6 +266,14 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   戻れなくなったら discard します。discard は「未確定」を表し、失敗とは違います。OS 側で後から完了しうるので、結果は届かず、
   OS が進行中の間は次の begin が busy になります。同期の入口は begin と同じ経路の上で `PublicEntry::wait` が完了まで待つだけで、
   別の追跡を持ちません（実装は `fandhe_runtime::request_slot::PublicEntry`）
+- 同期の入口が OS の完了まで待っても、OS 側の処理を取り消せる機能（bluetooth-le の走査・tts の発話）は begin / poll / discard を要しません。
+  すでに公開している停止の入口が、OS のコールバックが来なくても同期の入口の待ちを戻します。期限は置きません
+  （走査には権限ダイアログの応答待ちが入り、発話には長さの上限がないため）。discard は取り消せない操作のための部品で、
+  取り消せる操作に使うと、詰まった OS の要求の間は次の begin が busy のままになります
+  - bluetooth-le: 別スレッドから `stop_shared_scan` を呼ぶと、`scan` の待ちは `Cancelled` で戻ります。
+    画面の走査を同じ呼び出しで `Cancelled` で終わらせるのは #1451 で入れます
+  - tts: `Tts::stop` が `Ok` を返した後は、止める前の発話の `wait_outcome` が戻ります。macOS・Windows（`CommandTts`）は
+    子プロセスを止めて回収するので、すでに戻ります。iOS・Android で OS の完了通知を待たずに戻すのは #1451 で入れます
 - 継続配信型の機能（束 `continuous-push`。位置が繰り返し届く location など）は、`platform_<stem>()` で最新値を読み続けられます。
   「ボタンで 1 回だけ取る」用途には `begin_<stem>` / `poll_<stem>` / `discard_<stem>` を公開します（location は #1458 で足します）。
   継続配信には要求ごとの配送がないので `RequestSlot` は使わず、受け口 1 件の記録（要求 id と開始時刻）と、
