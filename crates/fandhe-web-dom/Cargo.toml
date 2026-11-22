@@ -73,7 +73,7 @@ fandhe-cap-video-capture = { path = "../fandhe-cap-video-capture" }
 fandhe-cap-display-refresh-hdr = { path = "../fandhe-cap-display-refresh-hdr" }
 # Issue #1187: 電源状態の純関数（`percent_from_raw`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の実装が cfg で外れる。
 fandhe-cap-media-cast = { path = "../fandhe-cap-media-cast" }
-# compose-mail-sms の契約（`ComposeRequest`・`ComposeAttachment`）。Web 実装本体は本クレートに残る。
+# compose-mail-sms の Web 実装（`compose_mail_sms_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-compose-mail-sms = { path = "../fandhe-cap-compose-mail-sms" }
 # barcode-scan の契約の純関数（`normalize_payloads`）。Web 実装本体は本クレートに残る。wasm32 では写真選択の crate に依存しない。
 fandhe-cap-barcode-scan = { path = "../fandhe-cap-barcode-scan" }

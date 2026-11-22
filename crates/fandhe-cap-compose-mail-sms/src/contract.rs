@@ -16,19 +16,20 @@
 //!   **送信済みではない**
 //! - `Saved`: 下書きとして保存された（iOS のメール）
 //! - `Cancelled`: 利用者が作成画面を閉じた。失敗ではない（取り消しを知れるのは iOS と Windows の添付だけ）
-//! - `HandedOff`: OS が依頼を受理しただけ。開いたか・送ったかは分からない（macOS・Windows・Android）
+//! - `HandedOff`: OS が依頼を受理しただけ。開いたか・送ったかは分からない（macOS・Windows・Android・Web）
 //! - `NoHandler`: メール / SMS を扱えるアプリや設定が無い。失敗ではない
 //!
 //! OS ごとに到達する値: macOS は `HandedOff` / `NoHandler`、Windows は `HandedOff` / `NoHandler`
 //! （添付付きは `HandedOff` / `Cancelled`）、iOS は `Queued` / `Saved` /
-//! `Cancelled` / `NoHandler`、Android は `HandedOff` / `NoHandler`。
+//! `Cancelled` / `NoHandler`、Android は `HandedOff` / `NoHandler`、Web は `HandedOff`（添付付き・`window` 無しは `Unsupported`）。
 //!
 //! | 状況 | 返す値 |
 //! |---|---|
 //! | 入力不正 | `InvalidInput("compose to" / "compose cc" / "compose bcc" / "compose subject" / "compose body")` |
 //! | 入力不正（添付） | `InvalidInput("compose attachment")` |
-//! | 非対応（Linux・Web ほか） | `Unsupported("compose")` |
+//! | 非対応（Linux ほか・Web の `window` 無し） | `Unsupported("compose")` |
 //! | 添付付き要求を Web で受けた（URL で添付を渡せない） | `Unsupported("compose attachment")` |
+//! | Web の `set_href` が例外（sandbox iframe の遷移拒否等） | `Internal(NAVIGATE)`（`"compose navigate"`） |
 //! | CC / BCC 付きの添付要求を macOS で受けた（`NSSharingService` に渡す API が無い） | `Unsupported("compose cc")` |
 //! | 添付の一時ファイルを用意できない | `Internal(ATTACHMENT_FILE)`（`"compose attachment file"`） |
 //! | 前回の一時ファイルを消せず、OS を呼ばなかった | `Internal(CLEANUP)`（`"compose cleanup"`） |
@@ -142,6 +143,8 @@ pub const CLEANUP: &str = "compose cleanup";
 pub const BUSY: &str = "compose busy";
 /// 要求が失われた（Android。Activity 再生成の reset で slot から消えた）。
 pub const LOST: &str = "compose lost";
+/// ブラウザが作成画面への遷移を拒否した（Web の `set_href` の例外）。
+pub const NAVIGATE: &str = "compose navigate";
 /// MAPI が失敗を返した（Windows の添付付き。`NoHandler` に読み替えない）。
 pub const MAPI: &str = "compose mapi";
 
