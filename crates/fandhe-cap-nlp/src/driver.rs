@@ -4,8 +4,8 @@
 //! 結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! Web（wasm32）は本経路を通らず `fandhe-web-dom` の
-//! `nlp.rs` が `Intl.Segmenter` へ直接配線する。契約（結果の形・失敗の区別）の SSOT は
+//! Web（wasm32）は `web.rs` の `WebWordSegmenter`（`Intl.Segmenter`、#1094。#1490 で `fandhe-web-dom` から移した）を返し、
+//! DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す。契約（結果の形・失敗の区別）の SSOT は
 //! `crate::contract`。
 //!
 //! # スレッド
@@ -20,7 +20,7 @@
 //!
 //! macOS / iOS: [`crate::apple::AppleWordSegmenter`]、Windows:
 //! [`crate::windows::WindowsWordSegmenter`]、Android:
-//! `android::AndroidWordSegmenter`（#1095）。それ以外（Linux）は
+//! `android::AndroidWordSegmenter`（#1095）、Web: `web::WebWordSegmenter`。それ以外（Linux）は
 //! `UnsupportedWordSegmenter` 固定（ダミーの成功実装へは倒さない）。
 
 use std::sync::Arc;
@@ -31,6 +31,7 @@ use fandhe_core::screens::nlp_segment::{
     NlpSegmentState, SegmentFailure, finish_segment, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた `WordSegmenter` 実装を返す（プロセスで 1 個）。
@@ -54,11 +55,16 @@ pub fn platform_nlp() -> Arc<dyn WordSegmenter> {
             {
                 Arc::new(crate::android::AndroidWordSegmenter)
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                Arc::new(crate::web::WebWordSegmenter)
+            }
             #[cfg(not(any(
                 target_os = "macos",
                 target_os = "ios",
                 target_os = "windows",
-                target_os = "android"
+                target_os = "android",
+                target_arch = "wasm32"
             )))]
             {
                 Arc::new(crate::contract::UnsupportedWordSegmenter)
@@ -88,6 +94,7 @@ fn to_failure(e: NlpError) -> SegmentFailure {
 }
 
 /// 要求 1 件を処理して完了を送る（テストから任意の実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &NlpSegmentState,
     sender: &CompletionSender<NlpSegmentState>,
@@ -105,11 +112,28 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `nlp_segment` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn nlp_segment_effect(state: &NlpSegmentState, sender: &CompletionSender<NlpSegmentState>) {
     drive(state, sender, platform_nlp());
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。分割は同期 API なので、
+/// 要求 1 件を同じ呼び出しの中で済ませ、世代照合つきの `finish_segment` で返す。
+#[cfg(target_arch = "wasm32")]
+pub fn nlp_segment_effect(
+    state: &NlpSegmentState,
+    applier: &fandhe_platform_web::Applier<NlpSegmentState>,
+) {
+    let Some(request) = take_request(state) else {
+        return;
+    };
+    let generation = request.generation;
+    let result = platform_nlp().segment(&request.text).map_err(to_failure);
+    applier.apply(move |s| finish_segment(s, generation, result));
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedWordSegmenter;
@@ -155,6 +179,17 @@ mod tests {
             .expect("完了が届く");
         c(&mut state);
         state
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebWordSegmenter)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     #[test]

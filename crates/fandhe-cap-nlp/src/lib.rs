@@ -4,9 +4,9 @@
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`nlp_segment_effect`] を画面
-//! （`fandhe_core::screens::nlp_segment`）の effect として登録する。Web の実装は `fandhe-web-dom` に残り、
-//! OS に触れない純関数・定数（[`normalize_words`]・[`validate_input`]・[`MAX_INPUT_CHARS`]）だけを本 crate の
-//! 契約から使う。egui・`fandhe-device` には依存しない。
+//! （`fandhe_core::screens::nlp_segment`）の effect として登録する。Web は本 crate の `web.rs`（#1490）が
+//! `Intl.Segmenter` で分割し、DOM 出力（`fandhe-web-dom` の `demo.rs`）は wasm32 版の `nlp_segment_effect` を渡す。
+//! egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`WordSegmenter`] の契約（`contract.rs`）を参照。
 
@@ -25,6 +25,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 

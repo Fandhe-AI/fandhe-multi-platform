@@ -325,9 +325,6 @@ pub mod memory_pressure;
 pub mod motion_raw_sensors;
 /// 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046）。[`location`] と同じ理由で gate を外す。
 pub mod nfc;
-/// 型サンプル「単語分割」の Web 経路（Issue #1094）。[`location`] と同じ理由で純関数は native からも
-/// テストできるようクレート単位の `wasm32` gate を外す。
-pub mod nlp;
 /// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`location`] と同じ理由で gate を外す。
 pub mod on_device_llm;
 /// 型サンプル「パスキー・サインイン連携」の Web 経路（Issue #344）。[`location`] と同じ理由で gate を外す。
