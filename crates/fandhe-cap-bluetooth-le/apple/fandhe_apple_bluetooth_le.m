@@ -12,10 +12,11 @@
 //     あれば完了コールバックなしで破棄して置き換える（古い request_id の結果は Rust 側が
 //     照合して捨てる）。duration_ms は Rust 側 `SCAN_DURATION_MS`（SSOT）で、PoweredOn
 //     になってからこの時間で `stopScan` して完了する（許可ダイアログの回答待ちには期限が
-//     無い。終了で止まる）。
+//     無い。終了か `stop_shared_scan` の取り消しで止まる）。
 //   void fandhe_apple_ble_stop(void)
-//     終了時専用。専用キューへ同期ディスパッチして `stopScan` と解放を行う。完了
-//     コールバックは呼ばない。呼び出し元は Rust 側のロックを握らないこと。
+//     終了処理と `stop_shared_scan`（取り消し）から呼ばれる。専用キューへ同期ディスパッチして
+//     `stopScan` と解放を行う。完了コールバックは呼ばない。呼び出し元は、コールバックが取る
+//     Rust 側のロック（観測バッファ・待ち手・受け口）を握らないこと。
 //   fandhe_rust_ble_device(request_id, id, name_or_null, rssi)
 //   fandhe_rust_ble_finished(request_id, code)
 //     Rust 側が公開する `extern "C"` 関数。code: 0 成功 / 1 Bluetooth オフ /

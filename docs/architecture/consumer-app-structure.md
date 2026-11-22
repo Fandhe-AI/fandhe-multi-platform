@@ -271,7 +271,7 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   （走査には権限ダイアログの応答待ちが入り、発話には長さの上限がないため）。discard は取り消せない操作のための部品で、
   取り消せる操作に使うと、詰まった OS の要求の間は次の begin が busy のままになります
   - bluetooth-le: 別スレッドから `stop_shared_scan` を呼ぶと、`scan` の待ちは `Cancelled` で戻ります。
-    画面の走査を同じ呼び出しで `Cancelled` で終わらせるのは #1451 で入れます
+    画面の走査も、結果がまだ画面へ渡っていなければ同じ呼び出しで `Cancelled` で終わります
   - tts: `Tts::stop` が `Ok` を返した後は、止める前の発話の `wait_outcome` が戻ります。macOS・Windows（`CommandTts`）は
     子プロセスを止めて回収するので、すでに戻ります。iOS・Android で OS の完了通知を待たずに戻すのは #1451 で入れます
 - 継続配信型の機能（束 `continuous-push`。位置が繰り返し届く location など）は、`platform_<stem>()` で最新値を読み続けられます。

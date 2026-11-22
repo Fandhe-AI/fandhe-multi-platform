@@ -39,12 +39,12 @@ pub(crate) fn present(request_id: u64, duration: Duration) -> bool {
     code == 0
 }
 
-/// 進行中のスキャンを止める（終了時専用。完了コールバックは呼ばれない）。
+/// 進行中のスキャンを止める（終了処理と `stop_shared_scan`（取り消し）から呼ばれる。完了コールバックは呼ばれない）。
 #[allow(unsafe_code)]
 pub(crate) fn stop() {
     // SAFETY: 引数なし。`.m` 側は専用キューへ同期ディスパッチして `stopScan` と解放を行う
     // （main queue は使わないため、呼び出し元がどのロックを持っていてもデッドロックしない。
-    // ただし呼び出し元は Rust 側のロックを握らない契約）。
+    // ただし呼び出し元は、コールバックが取る Rust 側のロック（観測バッファ・待ち手・受け口）を握らない契約）。
     unsafe { fandhe_apple_ble_stop() };
 }
 

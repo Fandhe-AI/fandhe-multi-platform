@@ -156,6 +156,22 @@ final class BluetoothLeHelper {
         activity.runOnUiThread(() -> helper.begin(requestId, durationMs));
     }
 
+    // Rust の `stop_shared_scan`（取り消し）から呼ばれる（Rust スレッド → UI スレッドへ集約。後に来る `requestBleScan` と
+    // 同じ UI スレッドのキューに積むので、取り消しが次の要求を消すことはない）。進行中の走査と `onResume` 待ちの開始を止め、
+    // 追跡中の要求を通知せずに外す（Rust 側は待ち手と受け口を既に捨てている）。権限ダイアログは閉じられないので残し、
+    // 後から届いた回答は追跡中の要求が無ければ捨てる（次の要求が来ていればその要求へ適用する）。
+    static void cancel(Activity activity) {
+        BluetoothLeHelper helper = HELPERS.get(activity);
+        if (helper == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            helper.stopScanQuietly();
+            helper.startPendingResume = false;
+            helper.request.take();
+        });
+    }
+
     // API 31 以上は `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`、30 以下は `ACCESS_FINE_LOCATION`
     // （宣言は Cargo.toml の `android.permissions`。API 31 以上のみ CONNECT を要求するため minSdk 未満の分岐は不要）。
     private static String[] permissions() {

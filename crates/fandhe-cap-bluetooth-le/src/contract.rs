@@ -40,8 +40,10 @@
 //!   `postDelayed` と `onPause`・`onDestroy`、Windows は期限つきの待ち）。走査が始まる前（権限ダイアログの応答待ち、
 //!   Apple の Bluetooth の状態が決まるまで、Android で背景中に届いた許可の `onResume` 待ち）と、Windows のアダプタの取得・
 //!   停止の確認には期限がない。戻れなくなった呼び出し側は、別スレッドから
-//!   [`stop_shared_scan`](crate::stop_shared_scan) を呼ぶと `Err(Cancelled)` で戻る。画面の走査を同じ呼び出しで
-//!   `Cancelled` で終わらせるのは #1451 で入れる
+//!   [`stop_shared_scan`](crate::stop_shared_scan) を呼ぶと `Err(Cancelled)` で戻る。画面の走査も、結果がまだ画面へ
+//!   渡っていなければ同じ呼び出しで `Cancelled` で終わる。まだ始まっていない走査も取り消す（Apple はセッションを破棄し、
+//!   Android は `onResume` 待ちの開始と要求の追跡を外し、Windows は開始の直前に合図を見て始めない）。権限ダイアログは
+//!   閉じられないので残り、後から許可されても取り消した要求の走査は始まらない
 //!
 //! # 守る範囲と既知の制約
 //!
