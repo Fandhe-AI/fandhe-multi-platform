@@ -19,8 +19,8 @@
 //! | 開けるアプリが無い | `Ok(NoHandler)`（macOS の `openURL:` が NO・Windows の `ERROR_NO_ASSOCIATION`・iOS の completion が `false`・Android の `ActivityNotFoundException`） |
 //! | 利用者のキャンセル | `Ok(Cancelled)`（Windows の `ERROR_CANCELLED`） |
 //! | この OS では開けない | `Ok(TargetUnavailable)`（Windows の地図） |
-//! | 非対応（Linux ほか。iOS / Android は実装が入るまで） | `Err(Unsupported("external app launch"))` |
-//! | 失敗（Windows のその他の失敗・Android の非前景・未知のコード） | `Err(Internal("external app ..."))` |
+//! | 非対応（Linux ほか・Web の `window` 無し。iOS / Android は実装が入るまで） | `Err(Unsupported("external app launch"))` |
+//! | 失敗（Windows のその他の失敗・Android の非前景・未知のコード・Web の `set_href` の例外） | `Err(Internal("external app ..."))` |
 //!
 //! 「OS に渡した」を「開いた」「発信した」と読める文言にしない。開けなかった操作を別の URL で
 //! 代わりに開くこともしない。
@@ -34,7 +34,8 @@
 //!   completion の `success` で `HandedOff` / `NoHandler`
 //! - Android: 電話は `ACTION_DIAL`、地図は `ACTION_VIEW` + [`GEO_URI`]。`ActivityNotFoundException` は
 //!   `NoHandler`。RESUMED でなければ起動せず失敗
-//! - Web: `location.href` へ [`PHONE_URI`] / [`GEO_URI`] を代入。`HandedOff` しか返せない
+//! - Web: `location.href` へ [`PHONE_URI`] / [`GEO_URI`] を代入。`HandedOff` しか返せない（#1490 で機能 crate へ移した）。`window` が無ければ `Unsupported`、
+//!   `set_href` の例外は `Internal`
 //!
 //! OS を正にする。事前判定（`canOpenURL`・`resolveActivity`・`AssocQueryStringW`）はしない。
 //! `LSApplicationQueriesSchemes`・`<queries>` は足さない。開いた後の状態は記憶も推測もせず、

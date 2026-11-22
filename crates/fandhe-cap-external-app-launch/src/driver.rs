@@ -9,7 +9,9 @@
 //! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
 //!   `drive_callback` が結果を反映する。iOS は実装済み（#862）、Android は (b-android) が埋めるまでスタブ
 //!   （`Unsupported`）。**dispatch はここで最終形にしてあり、後続 issue は OS 別モジュールだけを埋める**
-//! - Linux・それ以外: `UnsupportedExternalAppLaunch` で「非対応」を表示する（Web は `fandhe-web-dom`）
+//! - Web（wasm32）: `web.rs` の `WebExternalAppLaunch`（`location.href` へ固定の URI、#864。#1490 で `fandhe-web-dom` から
+//!   移した）を同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す
+//! - Linux・それ以外: `UnsupportedExternalAppLaunch` で「非対応」を表示する
 
 use crate::contract::{LaunchOutcome, LaunchTarget};
 use crate::error::ExternalAppLaunchError;
@@ -23,6 +25,7 @@ use fandhe_core::screens::external_app_launch_show::take_request;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use fandhe_core::screens::external_app_launch_show::{finish_launch, mark_launching, take_request};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `ExternalAppLaunchError` を画面用の結果へ写像する。内部構造は出さず固定文言だけにする（security.md A09）。
@@ -206,7 +209,7 @@ pub fn external_app_launch_show_effect(
 ///
 /// 画面の状態型に依存しない非同期の入口で、フレームワークの外のアプリも使える。1 プロセスに 1 要求で、
 /// 進行中の要求があるうちは `Internal`（busy）で断る。依頼自体の失敗は `Err`（結果は届かない）。
-/// macOS・Windows は同期の [`platform_external_app_launch`] を使う。Linux は `Unsupported`。
+/// macOS・Windows・Web は同期の [`platform_external_app_launch`] を使う。Linux は `Unsupported`。
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub fn begin_external_app_launch(target: LaunchTarget) -> Result<u64, ExternalAppLaunchError> {
     register_teardown();
@@ -242,7 +245,7 @@ pub fn poll_external_app_launch(
 }
 
 /// 同期経路（macOS・Windows・Linux）: [`ExternalAppLaunch`] を呼ぶ。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn drive(
     state: &ExternalAppLaunchState,
     sender: &CompletionSender<ExternalAppLaunchState>,
@@ -269,7 +272,9 @@ pub fn platform_external_app_launch() -> Box<dyn ExternalAppLaunch> {
     return crate::macos::implementation();
     #[cfg(target_os = "windows")]
     return crate::windows::implementation();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_arch = "wasm32")]
+    return Box::new(crate::web::WebExternalAppLaunch);
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
     return Box::new(crate::contract::UnsupportedExternalAppLaunch);
 }
 
@@ -277,7 +282,7 @@ pub fn platform_external_app_launch() -> Box<dyn ExternalAppLaunch> {
 ///
 /// ponytail: 他アプリの起動は OS への URI 1 回の軽い呼び出しなので UI スレッドで同期に呼ぶ
 /// （macOS は main thread 必須）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn external_app_launch_show_effect(
     state: &ExternalAppLaunchState,
     sender: &CompletionSender<ExternalAppLaunchState>,
@@ -287,6 +292,26 @@ pub fn external_app_launch_show_effect(
         return;
     }
     drive(state, sender, platform_external_app_launch().as_ref());
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。要求の世代ごとに 1 回だけ、
+/// クリックから同期に繋がる中で遷移させ、`finish_launch` が世代を照合して反映する。
+#[cfg(target_arch = "wasm32")]
+pub fn external_app_launch_show_effect(
+    state: &ExternalAppLaunchState,
+    applier: &fandhe_platform_web::Applier<ExternalAppLaunchState>,
+) {
+    register_teardown();
+    let Some(view) = take_request(state) else {
+        return;
+    };
+    let generation = view.generation;
+    if !crate::web::first_dispatch(applier.mount_id(), generation) {
+        return;
+    }
+    applier.apply(mark_launching);
+    let outcome = to_outcome(platform_external_app_launch().launch(to_target(view.kind)));
+    applier.apply(move |s| finish_launch(s, generation, outcome));
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
@@ -299,14 +324,27 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    /// 起床しないだけの口（受信側で完了を直接確かめる）。
+    /// 起床しないだけの口（受信側で完了を直接確かめる）。使う側の同期経路のテスト（`sync_path`）が iOS・Android では外れるため、
+    /// そこでは未使用を許す。
+    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
     struct NoopWaker;
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
         fn wake_after(&self, _delay: std::time::Duration) {}
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("return Box::new(crate::web::", "WebExternalAppLaunch)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     #[test]

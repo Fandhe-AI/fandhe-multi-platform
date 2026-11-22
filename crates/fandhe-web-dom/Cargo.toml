@@ -59,7 +59,7 @@ fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
 fandhe-cap-camera-preview-stream = { path = "../fandhe-cap-camera-preview-stream" }
 # memory-pressure の契約（`PressureEvent`・`EventLog`・`ALL_EVENTS`）。Web 実装本体は本クレートに残る。
 fandhe-cap-memory-pressure = { path = "../fandhe-cap-memory-pressure" }
-# external-app-launch の契約（`GEO_URI`・`PHONE_URI`）。Web 実装本体は本クレートに残る。
+# external-app-launch の Web 実装（`external_app_launch_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-external-app-launch = { path = "../fandhe-cap-external-app-launch" }
 # color-picker の契約（`color_from_input_value`・`INITIAL_RGB`・`ColorPickerError`）。Web 実装本体は本クレートに残る。
 fandhe-cap-color-picker = { path = "../fandhe-cap-color-picker" }
