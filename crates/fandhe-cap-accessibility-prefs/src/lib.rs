@@ -1,7 +1,7 @@
 //! accessibility-prefs（視差軽減・コントラスト増加の追従）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //!
-//! 呼び出し元は `fandhe-gallery` の画面登録（`accessibility_prefs_show_effect`）と、契約の定数
-//! （`READ_INTERVAL`）を共有する `fandhe-web-dom`（Web 実装本体は `fandhe-web-dom` に残る）。
+//! 呼び出し元は `fandhe-gallery` の画面登録（`accessibility_prefs_show_effect`）と、DOM 出力の画面に wasm32 版の
+//! effect を渡す `fandhe-web-dom`（Web 実装は本 crate の `web.rs`、#1485）。
 //! 間隔つき pull で OS を読み、変化通知は購読しない。守る範囲は嘘の「オン」「オフ」を出さないことと
 //! 1 プロセス内の取得で、反映の遅れ（間隔 + 1 フレーム）・OS 間の意味の一致・複数プロセスは守らない。
 //!
@@ -32,6 +32,8 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
 

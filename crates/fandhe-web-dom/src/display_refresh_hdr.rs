@@ -11,7 +11,7 @@
 //! - 広色域: `(color-gamut: p3)`（否定側は `srgb`）
 //! - 今の Hz・最大 Hz: 標準 API が無いため常に `None`。`requestAnimationFrame` の間隔から推定しない
 //!
-//! 肯定・否定の両方が偽、または `"not all"` / null は「取れない」（`accessibility_prefs::pref_from`）。
+//! 肯定・否定の両方が偽、または `"not all"` / null は「取れない」（`fandhe_platform_web::media_pref`）。
 //!
 //! # 結果の写像
 //!
@@ -32,7 +32,7 @@
 use fandhe_cap_display_refresh_hdr::{require_any, DisplayCapabilities};
 use fandhe_core::screens::display_refresh_hdr_show::{DisplayReading, ReadFailure};
 
-use crate::accessibility_prefs::pref_from;
+use fandhe_platform_web::media_pref as pref_from;
 
 /// 失敗時の固定文言（例外の内容は含めない）。`fandhe-cap-display-refresh-hdr` の effect ドライバと揃える。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]

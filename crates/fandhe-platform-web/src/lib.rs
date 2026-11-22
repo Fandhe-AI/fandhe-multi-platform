@@ -9,7 +9,7 @@
 //! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`is_live`]・[`root_of`]
 //!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]
 //! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
-//! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）
+//! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）
 //!
 //! # `web-sys` の feature
 //!
@@ -30,7 +30,9 @@
 
 #![forbid(unsafe_code)]
 
+mod media;
 mod query;
+pub use media::media_pref;
 pub use query::query_param_bytes;
 
 #[cfg(any(target_arch = "wasm32", test))]
