@@ -238,12 +238,8 @@ web-sys = { workspace = true, features = [
     "AuthenticatorAttestationResponse",
     "Storage",
     "Crypto",
-    # Issue #915: 文字サイズ追従（`text_scale` モジュール）。
-    # `getComputedStyle` の戻り値の型（`get_property_value` で参照する）。
+    # `getComputedStyle` の戻り値の型（`get_property_value` で参照する。`safe_area_insets` モジュール）。
     "CssStyleDeclaration",
-    # 既定フォントサイズ変更時の再読込（`ResizeObserver` で `document.documentElement`
-    # の高さ変化を検知する）。
-    "ResizeObserver",
     # Issue #936: ゲームコントローラ（`gamepad` モジュール、Gamepad API）。
     # `navigator.getGamepads()` の戻り値の要素型・ボタン型・配置種別の判定に使う。
     "Gamepad",

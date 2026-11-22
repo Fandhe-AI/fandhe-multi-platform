@@ -38,15 +38,12 @@
 //! ポインタを離した最初のフレームで、その時点の `state.scale`（＝ドラッグ終了時の値）を
 //! 一度だけ適用する。`HostView::pointer_primary_down` 参照。
 
-#[cfg(any(
-    not(any(
-        target_os = "windows",
-        target_os = "ios",
-        target_os = "android",
-        target_arch = "wasm32"
-    )),
-    all(test, not(target_arch = "wasm32"))
-))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "ios",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
 use crate::contract::UnsupportedTextScale;
 use crate::contract::{TextScale, read_scale};
 use crate::error::DynamicTypeError;
@@ -192,6 +189,7 @@ pub fn text_scale_effect(
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::contract::UnsupportedTextScale;
     use fandhe_core::screens::text_scale_preview::{SCALE_MAX, SCALE_MIN};
 
     fn sender_with_channel() -> (

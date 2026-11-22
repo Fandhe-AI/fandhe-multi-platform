@@ -61,7 +61,7 @@
       "api": "ブラウザの既定フォントサイズ / CSS `rem`・`text-size-adjust`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-size-adjust",
       "safari": "対応（既定フォントサイズ設定自体が無いため常に 1.00 倍表示）",
-      "note": "実装済み（旧#915。#1485 で `fandhe-web-dom` から機能 crate へ移した）。同期の入口 `platform_dynamic_type()` の `scale_factor` が呼ばれるたびにブラウザの既定フォントサイズを読み、`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読める（canvas へ倍率を反映するかはアプリの判断）。`window`・`document`・root 要素・`getComputedStyle` が取れなければ `Unsupported`、値を解釈できなければ `Internal`。DOM 出力の画面は `getComputedStyle(document.documentElement).fontSize / 16` を倍率として画面へ注入し、テキスト自体は UA 既定（`medium` / `h1 2em`）を継承する rem 相当でブラウザ設定に追従する（`px` 固定なし、回帰テスト `fandhe-web-dom` の `tests/text_scale_dom.rs` で固定）。`ResizeObserver` で再読込。読めない環境は `Unavailable`（`1.0` を代用しない）。Rust 側から倍率を再適用しない（二重拡大回避）。スライダーは DOM 側で未描画（`Node::Widget` プレースホルダ、既存の天井）。目視結果は PR 本文",
+      "note": "実装済み（旧#915。#1485 で `fandhe-web-dom` から機能 crate へ移した）。同期の入口 `platform_dynamic_type()` の `scale_factor` が呼ばれるたびにブラウザの既定フォントサイズを読み、`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読める（canvas へ倍率を反映するかはアプリの判断）。`window`・`document`・root 要素・`getComputedStyle` が取れなければ `Unsupported`、値を解釈できなければ `Internal`。DOM 出力の画面は `getComputedStyle(document.documentElement).fontSize / 16` を倍率として画面へ注入し、テキスト自体は UA 既定（`medium` / `h1 2em`）を継承する rem 相当でブラウザ設定に追従する（`px` 固定なし、回帰テスト `fandhe-web-dom` の `tests/text_scale_dom.rs` で固定）。`ResizeObserver` で再読込。画面では読めない環境を `Unavailable` にする（`1.0` を代用しない）。Rust 側から倍率を再適用しない（二重拡大回避）。スライダーは DOM 側で未描画（`Node::Widget` プレースホルダ、既存の天井）。目視結果は PR 本文",
       "sourceName": [
         "文字サイズ設定の追従"
       ],

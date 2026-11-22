@@ -11,11 +11,10 @@
 //! macOS は本 Issue の一次情報調査（Issue #912 実装計画 §2）の結果、第三者アプリ向けの
 //! 公開 API が無いため [`UnsupportedTextScale`] を返す。Linux も恒久的に未対応。
 //! Windows（`UISettings.TextScaleFactor`、Issue #913）・iOS/Android
-//! （`UIContentSizeCategory`/`Configuration.fontScale`、Issue #914）・Web（`rem`、
-//! Issue #915）は本トレイトの実装を追加する形で配線する（本 crate に
-//! `windows.rs` 等を置き、`apple/fandhe_apple_text_scale.m` は
-//! iOS 向けに #914 が新規作成する想定。`build.rs` の `compile_apple_*` 群と同型で
-//! 足せる、Issue #912 実装計画 §2 参照）。
+//! （`UIContentSizeCategory`/`Configuration.fontScale`、Issue #914）・Web（ブラウザの既定フォントサイズ、
+//! Issue #915。#1485 で機能 crate へ移した）が本トレイトを実装する。
+//! Web は `window`・`document`・root 要素・`getComputedStyle` が取れなければ `Unsupported`、`font-size` の取得失敗・
+//! `px` として解釈できない値は `Internal`。
 
 use crate::error::DynamicTypeError;
 
@@ -41,7 +40,8 @@ pub fn clamp_scale(value: f32) -> f32 {
 /// 文字サイズ追従の契約。
 pub trait TextScale: Send + Sync {
     /// OS の文字サイズ設定に基づく倍率を読む。読めない（本モジュール doc の契約）
-    /// 場合は `Err(DynamicTypeError::Unsupported)` を返す。
+    /// 場合は `Err(DynamicTypeError::Unsupported)` を返す。OS 呼び出しの失敗（Android の JNI・Windows の HRESULT・
+    /// Web の解釈失敗）は `Err(DynamicTypeError::Internal)`。
     fn scale_factor(&self) -> Result<f32, DynamicTypeError>;
 }
 
