@@ -10,9 +10,9 @@
 //!
 //! # 依存方向
 //!
-//! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-runtime`（`CompletionSender`・再描画）の一方向。
-//! egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録）と、Android の画面ゲートを切り替える
-//! 登録表（`fandhe_runtime::teardown`）。
+//! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-runtime`（`CompletionSender`・再描画）の一方向。wasm32 では
+//! `fandhe-platform-web`（`Applier`）にも依存する。egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録）、
+//! Android の画面ゲートを切り替える登録表（`fandhe_runtime::teardown`）、DOM 出力の画面を組む `fandhe-web-dom` の `demo.rs`。
 //!
 //! # Android の入力は `Window.Callback` を包んで観測する（Issue #1303）
 //!

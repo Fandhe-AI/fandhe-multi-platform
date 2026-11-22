@@ -172,7 +172,7 @@ mod web {
 
     /// マウント単位の状態。`on_*` はページが生きている間保持し続ける
     /// （モジュール冒頭「登録失敗時」節参照。アンマウント API が無いため 1 マウント
-    /// あたり最大 3 個で打ち止め、`tilt.rs`/`gamepad.rs` と共通の天井）。
+    /// あたり最大 3 個で打ち止め、`tilt.rs`/`fandhe-cap-gamepad` の `web.rs` と共通の天井）。
     #[derive(Default)]
     struct Entry {
         /// ドラッグ中のファイルが文書上にあるか（`dragover` の高頻度発火を

@@ -278,9 +278,8 @@ pub(crate) fn frame_from_read(read: Result<Option<GamepadSnapshot>, GamepadError
     }
 }
 
-/// 直近の render で画面が表示している内容（`web::run_tick` が
-/// `applier.apply` 前後で更新する。効果は「変化が無ければ再描画をスキップする」
-/// 判定のためだけに使う）。
+/// DOM 出力で直近の render が表示している内容（wasm32 版の `gamepad_show_effect` が描画のたびに更新し、
+/// `run_tick_web` が読む。「変化が無ければ再描画をスキップする」判定のためだけに使う）。
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Shown {
@@ -289,18 +288,17 @@ pub(crate) struct Shown {
     pub at_rest: bool,
 }
 
-/// `frame` を適用せずスキップしてよいかを判定する（`driver::
-/// can_skip_send` と同じ考え方。無駄な再描画を避ける）。
+/// `frame` を適用せずスキップしてよいかを判定する（native の `can_skip_send` と同じ考え方。無駄な再描画を避ける）。
 ///
 /// Web DOM 出力では代替入力ウィジェット（スライダー・チェックボックス）が
 /// `Node::Widget` の空 `div` プレースホルダとして描画され実際には操作できない
-/// （`dom_tree.rs` 参照、既存の天井）ため、`alt_x`/`alt_y`/`alt_button` は
+/// （`fandhe-web-dom` の `dom_tree.rs` 参照、既存の天井）ため、`alt_x`/`alt_y`/`alt_button` は
 /// 常に既定値のままで変化しない。`DisconnectedAlt`/`UnsupportedAlt` の判定は
-/// view と静止状態の一致だけを見れば足り、`fandhe-cap-gamepad` の `driver.rs` 版のように
+/// view と静止状態の一致だけを見れば足り、native の `can_skip_send` のように
 /// alt 側を比較する必要はない。
 // ponytail: `Node::Widget` の実 DOM マッピングを導入して代替入力が実際に操作
 // できるようになったら、alt 側の変化も比較対象へ足す必要がある
-// （upgrade path、`dom_tree.rs`/`mount.rs` 側の実装が前提）。
+// （upgrade path、`fandhe-web-dom` の `dom_tree.rs`/`mount.rs` 側の実装が前提）。
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn can_skip(shown: &Shown, frame: &Frame) -> bool {
     match frame {
@@ -356,7 +354,7 @@ fn run_tick_web(
     ts_ms: f64,
 ) -> bool {
     let dt = measure_dt_web(mount_id, ts_ms);
-    let read = platform_gamepad().read();
+    let read = crate::web::WebGamepad.read();
     let persistent_unsupported = matches!(&read, Err(GamepadError::Unsupported(payload)) if *payload == crate::web::UNSUPPORTED_PLATFORM);
     let frame = frame_from_read(read);
     let shown = web_screen::SHOWN.with(|cell| cell.borrow().get(&mount_id).cloned());

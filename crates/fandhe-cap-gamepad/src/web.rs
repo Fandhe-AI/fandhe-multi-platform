@@ -55,7 +55,7 @@ pub(crate) struct RawPad {
 }
 
 /// `getGamepads()` の配列（null 混在）から、先頭の「`Some` かつ `connected`」の
-/// 1 台だけを見て [`fandhe_cap_gamepad`] モジュール doc の 3 分岐へ写す。
+/// 1 台だけを見て [`Gamepad::read`](crate::Gamepad::read) の 3 分岐へ写す。
 ///
 /// - 該当する台が無い: `Ok(None)`（全 0 スナップショットを「未接続」の代用にしない）
 /// - `!standard`: `Err(GamepadError::Unsupported(UNSUPPORTED_MAPPING))`

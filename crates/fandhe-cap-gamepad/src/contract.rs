@@ -9,14 +9,15 @@
 //!   NaN を素通しするため先に有限値化しないと契約を破る）。
 //! - **軸の向き**: `fandhe_core::screens::tilt_ball` と同じ「画面座標系・y 下が正」に
 //!   統一する（キャンバス左上原点、x 右・y 下が正）。XInput / `Windows.Gaming.Input` /
-//!   `GCController` は y 上が正で返るため、**各 OS 実装側で符号を反転**してから
+//!   `GCController` は y 上が正で返るため、**各 OS 実装側で符号を反転**してから（Web の `axes` は既に y 下が正のため反転しない）
 //!   [`GamepadSnapshot`] へ詰める。玉が転がる型サンプルの絵をそのまま流用するための
 //!   統一であり、「上を正にする」慣例をここでは採らない。
 //! - **未接続 vs 非対応 vs 読み取り失敗**: [`Gamepad::read`] は 3 通りを型で区別する。
 //!   - 接続中のコントローラが無い: `Ok(None)`（全 0 の [`GamepadSnapshot`] を
 //!     「未接続」の代用にしない。`fandhe-cap-location` の `contract.rs` の「(0, 0) に測位できた」と
 //!     「まだ測位できていない」の区別と同じ設計判断）。
-//!   - 現在のプラットフォームでは未対応: `Err(GamepadError::Unsupported("gamepad"))`。
+//!   - 現在のプラットフォームでは未対応: `Err(GamepadError::Unsupported("gamepad"))`。Web の非標準配置
+//!     （`mapping !== "standard"`。コントローラの差し替えで解消しうる）は `Err(GamepadError::Unsupported("gamepad mapping"))`。
 //!   - 接続はしているが読み取りが一時的に失敗した: `Err(GamepadError::Internal("gamepad read"))`。
 //! - **複数台接続**: 先頭 1 台のみを扱う。2 台目以降は無視する（本 Issue のスコープ外、
 //!   複数台の合成・切替は将来課題）。
