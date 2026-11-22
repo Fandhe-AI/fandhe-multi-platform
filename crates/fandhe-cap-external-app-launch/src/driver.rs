@@ -209,7 +209,7 @@ pub fn external_app_launch_show_effect(
 ///
 /// 画面の状態型に依存しない非同期の入口で、フレームワークの外のアプリも使える。1 プロセスに 1 要求で、
 /// 進行中の要求があるうちは `Internal`（busy）で断る。依頼自体の失敗は `Err`（結果は届かない）。
-/// macOS・Windows は同期の [`platform_external_app_launch`] を使う。Linux は `Unsupported`。
+/// macOS・Windows・Web は同期の [`platform_external_app_launch`] を使う。Linux は `Unsupported`。
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub fn begin_external_app_launch(target: LaunchTarget) -> Result<u64, ExternalAppLaunchError> {
     register_teardown();
@@ -301,6 +301,7 @@ pub fn external_app_launch_show_effect(
     state: &ExternalAppLaunchState,
     applier: &fandhe_platform_web::Applier<ExternalAppLaunchState>,
 ) {
+    register_teardown();
     let Some(view) = take_request(state) else {
         return;
     };
@@ -326,7 +327,8 @@ pub(crate) fn register_teardown() {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    /// 起床しないだけの口（受信側で完了を直接確かめる）。iOS・Android では使う同期経路のテストが外れる。
+    /// 起床しないだけの口（受信側で完了を直接確かめる）。使う側の同期経路のテスト（`sync_path`）が iOS・Android では外れるため、
+    /// そこでは未使用を許す。
     #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
     struct NoopWaker;
     impl fandhe_runtime::RepaintWaker for NoopWaker {

@@ -19,8 +19,8 @@
 //! | 開けるアプリが無い | `Ok(NoHandler)`（macOS の `openURL:` が NO・Windows の `ERROR_NO_ASSOCIATION`・iOS の completion が `false`・Android の `ActivityNotFoundException`） |
 //! | 利用者のキャンセル | `Ok(Cancelled)`（Windows の `ERROR_CANCELLED`） |
 //! | この OS では開けない | `Ok(TargetUnavailable)`（Windows の地図） |
-//! | 非対応（Linux ほか。iOS / Android は実装が入るまで） | `Err(Unsupported("external app launch"))` |
-//! | 失敗（Windows のその他の失敗・Android の非前景・未知のコード） | `Err(Internal("external app ..."))` |
+//! | 非対応（Linux ほか・Web の `window` 無し。iOS / Android は実装が入るまで） | `Err(Unsupported("external app launch"))` |
+//! | 失敗（Windows のその他の失敗・Android の非前景・未知のコード・Web の `set_href` の例外） | `Err(Internal("external app ..."))` |
 //!
 //! 「OS に渡した」を「開いた」「発信した」と読める文言にしない。開けなかった操作を別の URL で
 //! 代わりに開くこともしない。

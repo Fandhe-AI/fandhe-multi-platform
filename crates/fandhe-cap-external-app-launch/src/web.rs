@@ -40,9 +40,7 @@ pub(crate) fn outcome_from_navigate(
 ) -> Result<LaunchOutcome, ExternalAppLaunchError> {
     match r {
         Ok(()) => Ok(LaunchOutcome::HandedOff),
-        Err(()) => Err(ExternalAppLaunchError::Internal(
-            "external-app-launch navigate",
-        )),
+        Err(()) => Err(ExternalAppLaunchError::Internal("external app navigate")),
     }
 }
 
@@ -66,7 +64,7 @@ mod browser {
     impl ExternalAppLaunch for WebExternalAppLaunch {
         fn launch(&self, target: LaunchTarget) -> Result<LaunchOutcome, ExternalAppLaunchError> {
             let w = web_sys::window()
-                .ok_or(ExternalAppLaunchError::Unsupported("external-app-launch"))?;
+                .ok_or(ExternalAppLaunchError::Unsupported("external app launch"))?;
             outcome_from_navigate(w.location().set_href(uri_for(target)).map_err(|_| ()))
         }
     }
