@@ -24,7 +24,7 @@
 //! 守らない: ハンドラの有無、作成画面を開いた後の利用者の操作、ブラウザ差によるページ遷移扱い、
 //! デスクトップでの `sms:` の無反応、複数タブ。
 
-use crate::contract::ComposeOutcome;
+use crate::contract::{ComposeOutcome, NAVIGATE};
 use crate::error::ComposeMailSmsError;
 
 /// `set_href` の結果の写像。
@@ -33,7 +33,7 @@ pub(crate) fn outcome_from_navigate(
 ) -> Result<ComposeOutcome, ComposeMailSmsError> {
     match r {
         Ok(()) => Ok(ComposeOutcome::HandedOff),
-        Err(()) => Err(ComposeMailSmsError::Internal("compose navigate")),
+        Err(()) => Err(ComposeMailSmsError::Internal(NAVIGATE)),
     }
 }
 
@@ -87,9 +87,9 @@ mod tests {
     #[test]
     fn navigate_maps_without_faking_success() {
         assert_eq!(outcome_from_navigate(Ok(())), Ok(ComposeOutcome::HandedOff));
-        assert!(matches!(
+        assert_eq!(
             outcome_from_navigate(Err(())),
-            Err(ComposeMailSmsError::Internal(_))
-        ));
+            Err(ComposeMailSmsError::Internal(NAVIGATE))
+        );
     }
 }

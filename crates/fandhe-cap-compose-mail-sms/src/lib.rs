@@ -6,7 +6,7 @@
 //! `mailto:` / `sms:` へ遷移させ、DOM 出力（`fandhe-web-dom`）は wasm32 版の effect を渡す。宛先・件名・本文・添付・例外の文言はログに出さない。
 //! 守る範囲は 1 プロセス内の要求の順序・NoHandler や非前景を成功に畳まないこと・添付の一時ファイルの追跡と回収
 //! （このプロセスが作った分だけ）、守らない範囲は作成画面へ渡した後の送信可否・複数プロセス・OS の一時領域に残る他者のファイル
-//! （`contract` の doc を参照）。macOS・Windows・iOS・Android が実装し、他の OS は `Unsupported`。
+//! （`contract` の doc を参照）。macOS・Windows・iOS・Android・Web が実装し、他の OS は `Unsupported`。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_compose_mail_sms()`（iOS / Android 以外）と

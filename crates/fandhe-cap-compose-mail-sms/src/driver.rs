@@ -65,6 +65,7 @@ fn to_outcome(
                 }
                 l if l == contract::BUSY => "前の作成画面が開いているか、前の結果がまだ受け取られていません",
                 l if l == contract::LOST => "作成画面の要求が失われました。もう一度お試しください",
+                l if l == contract::NAVIGATE => "ブラウザが作成画面への遷移を拒否しました",
                 l if l == contract::MAPI => {
                     "既定のメールアプリで添付付きの作成を開けませんでした（新しい Outlook は非対応）"
                 }
@@ -503,6 +504,20 @@ mod tests {
 
     #[test]
     fn to_outcome_covers_all_arms() {
+        assert_eq!(
+            to_outcome(Err(ComposeMailSmsError::InvalidInput("compose subject"))),
+            Err(ComposeFailure::Invalid("件名".to_string()))
+        );
+        assert_eq!(
+            to_outcome(Err(ComposeMailSmsError::InvalidInput("x"))),
+            Err(ComposeFailure::Invalid("入力".to_string()))
+        );
+        assert_eq!(
+            to_outcome(Err(ComposeMailSmsError::Internal(contract::NAVIGATE))),
+            Err(ComposeFailure::Failed(
+                "ブラウザが作成画面への遷移を拒否しました".to_string()
+            ))
+        );
         assert_eq!(
             to_outcome(Ok(ComposeOutcome::Queued)),
             Ok(CoreOutcome::Queued)
