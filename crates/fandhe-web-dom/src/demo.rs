@@ -1299,7 +1299,7 @@ pub fn mount_background_download_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「メール・SMS の作成」（親 #1142、Issue #1387）をマウントする
-/// 検証専用エントリポイント。`super::compose_mail_sms::compose_mail_sms_effect` が `mailto:` / `sms:` へ遷移する。
+/// 検証専用エントリポイント。`fandhe_cap_compose_mail_sms::driver::compose_mail_sms_effect`（#1490 で機能 crate へ移した）が `mailto:` / `sms:` へ遷移する。
 #[wasm_bindgen]
 pub fn mount_compose_mail_sms_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1309,7 +1309,7 @@ pub fn mount_compose_mail_sms_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_compose_mail_sms_screen(&initial_state),
         initial_state,
-        super::compose_mail_sms::compose_mail_sms_effect,
+        fandhe_cap_compose_mail_sms::driver::compose_mail_sms_effect,
     )
 }
 

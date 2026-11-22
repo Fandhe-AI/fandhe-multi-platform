@@ -327,7 +327,6 @@ fn release_features(mount_id: u64) {
     super::app_lifecycle::release_mount(mount_id);
     super::memory_pressure::release_mount(mount_id);
     super::motion_raw_sensors::release_mount(mount_id);
-    super::compose_mail_sms::release_mount(mount_id);
     super::print_page::release_mount(mount_id);
     super::passkey::release_mount(mount_id);
     super::digital_credentials::release_mount(mount_id);

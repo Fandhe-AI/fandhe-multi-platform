@@ -50,10 +50,10 @@
       "api": "`location.href` で `mailto:` / `sms:` へ遷移（URL は `ComposeRequest::to_url` が組み立てる）",
       "url": "https://www.rfc-editor.org/rfc/rfc6068",
       "safari": "実ブラウザ確認（#34）で確かめる",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1387）。To（複数）/ CC / BCC は `mailto:` の `,` 連結と `cc=` / `bcc=` で渡す（Issue #33）。結果は `HandedOff` のみ（遷移を依頼しただけ。ハンドラの有無・送信は取れない）。入力不正は遷移せず失敗、`set_href` の例外は固定文言の失敗。守る範囲: 入力検査と URL への注入防止、`HandedOff` を送信済みと見せないこと、発送記録の解放。守らない範囲: ハンドラの有無、作成画面を開いた後の操作、ブラウザ差によるページ遷移扱い、デスクトップでの `sms:` の無反応、複数タブ、wasm canvas 経路",
-      "detail": "できている（DOM 出力のみ・Chrome で確認・他ブラウザは未確認）",
+      "note": "実装済み（旧#1387。#1490 で `fandhe-web-dom` から機能 crate へ移した）。同期の入口 `platform_compose_mail_sms().compose()` が `WebComposeMailSms` を通り、`#[fandhe::main]`（egui の canvas）の Web でもこの入口で呼べる（`window` が無い・添付付きは `Unsupported`）。To（複数）/ CC / BCC は `mailto:` の `,` 連結と `cc=` / `bcc=` で渡す（Issue #33）。結果は `HandedOff` のみ（遷移を依頼しただけ。ハンドラの有無・送信は取れない）。入力不正は遷移せず失敗、`set_href` の例外は `Internal`（失敗）。守る範囲: 入力検査と URL への注入防止、`HandedOff` を送信済みと見せないこと、発送記録の解放。守らない範囲: ハンドラの有無、作成画面を開いた後の操作、ブラウザ差によるページ遷移扱い、デスクトップでの `sms:` の無反応、複数タブ",
+      "detail": "できている（Chrome で確認・他ブラウザは未確認）",
       "implStatus": "実装済み（Chrome で確認済み・Firefox / Safari は未確認）",
-      "impl": "crates/fandhe-web-dom/src/compose_mail_sms.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/compose_mail_sms.rs + crates/fandhe-cap-compose-mail-sms/src/contract.rs、Issue 旧#1387、Issue #33"
+      "impl": "crates/fandhe-cap-compose-mail-sms/src/web.rs + crates/fandhe-cap-compose-mail-sms/src/driver.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/compose_mail_sms.rs + crates/fandhe-cap-compose-mail-sms/src/contract.rs、Issue 旧#1387、Issue #33、#1490"
     }
   },
   "note": "compose-mail-sms は送信前の作成画面を OS 側で出す。share-sheet（既存 id）との違い: 共有は宛先を選ぶ汎用 UI、こちらは宛先・件名・本文を渡してメール / SMS の作成画面を直接開く。今回の範囲: 宛先（To 複数・CC・BCC）・件名・本文を固定値で渡して作成画面を開き、結果（取れる OS のみ）を画面に出す。添付は compose-mail-attachment（Issue #32）。"

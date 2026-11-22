@@ -12,6 +12,9 @@
 //!   `NSSharingService` を同期に呼び、完了は待たない）。Windows の添付付きは modal の Simple MAPI を
 //!   作業スレッドで呼び、結果を `CompletionSender` で後から届ける（#1043、`crate::windows`）。
 //!   Linux は `UnsupportedComposeMailSms` で「非対応」を表示する
+//! - Web（wasm32）: `web.rs` の `WebComposeMailSms`（`location.href` を `mailto:` / `sms:` へ、#1387。#1490 で
+//!   `fandhe-web-dom` から移した）を同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の
+//!   effect（`Applier` 版）を渡す
 
 use crate::contract::{self, ComposeAttachment, ComposeOutcome, ComposeRequest};
 use crate::error::ComposeMailSmsError;
@@ -25,6 +28,7 @@ use crate::contract::ComposeMailSms;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use fandhe_core::screens::compose_mail_sms::{finish_compose, mark_composing};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `ComposeMailSmsError` を画面用の結果へ写像する。内部構造・入力値は出さず固定文言だけにする
@@ -314,7 +318,7 @@ pub fn begin_compose_mail_sms(req: &ComposeRequest) -> Result<u64, ComposeMailSm
     Ok(request_id)
 }
 
-/// iOS / Android 以外では成功へ倒さず `Unsupported`（macOS・Windows は同期の [`platform_compose_mail_sms`]）。
+/// iOS / Android 以外では成功へ倒さず `Unsupported`（macOS・Windows・Web は同期の [`platform_compose_mail_sms`]）。
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn begin_compose_mail_sms(req: &ComposeRequest) -> Result<u64, ComposeMailSmsError> {
     register_teardown();
@@ -367,7 +371,7 @@ pub fn compose_mail_sms_effect(
 }
 
 /// 同期経路（macOS・Windows・Linux）: 検査してから [`ComposeMailSms`] を呼ぶ。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn drive(
     state: &ComposeMailSmsState,
     sender: &CompletionSender<ComposeMailSmsState>,
@@ -398,7 +402,7 @@ fn drive(
 }
 
 /// 結果を画面用に写像して、世代つきで完了キューへ送る（`finish_compose` が古い世代を捨てる）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn finish(
     sender: &CompletionSender<ComposeMailSmsState>,
     generation: u64,
@@ -419,7 +423,9 @@ pub fn platform_compose_mail_sms() -> Box<dyn ComposeMailSms> {
     return crate::macos::implementation();
     #[cfg(target_os = "windows")]
     return crate::windows::implementation();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_arch = "wasm32")]
+    return Box::new(crate::web::WebComposeMailSms);
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
     return Box::new(crate::contract::UnsupportedComposeMailSms);
 }
 
@@ -427,7 +433,7 @@ pub fn platform_compose_mail_sms() -> Box<dyn ComposeMailSms> {
 ///
 /// ponytail: 作成画面を開くのは OS への URL 1 回の軽い呼び出しなので UI スレッドで同期に呼ぶ。
 /// 戻らない呼び出しが見つかったら、作業スレッド + bridge へ移す。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn compose_mail_sms_effect(
     state: &ComposeMailSmsState,
     sender: &CompletionSender<ComposeMailSmsState>,
@@ -437,6 +443,27 @@ pub fn compose_mail_sms_effect(
         return;
     }
     drive(state, sender, platform_compose_mail_sms().as_ref());
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。要求の世代ごとに 1 回だけ、
+/// 検査してからクリックと同期に繋がる中で遷移させ、`finish_compose` が世代を照合して反映する。
+#[cfg(target_arch = "wasm32")]
+pub fn compose_mail_sms_effect(
+    state: &ComposeMailSmsState,
+    applier: &fandhe_platform_web::Applier<ComposeMailSmsState>,
+) {
+    register_teardown();
+    let Some(view) = take_request(state) else {
+        return;
+    };
+    let generation = view.generation;
+    if !crate::web::first_dispatch(applier.mount_id(), generation) {
+        return;
+    }
+    applier.apply(mark_composing);
+    let outcome =
+        to_outcome(build_request(&view).and_then(|r| platform_compose_mail_sms().compose(&r)));
+    applier.apply(move |s| finish_compose(s, generation, outcome));
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
@@ -449,7 +476,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use std::time::Duration;
@@ -462,6 +489,17 @@ mod tests {
         fn wake_after(&self, _delay: Duration) {}
     }
     use fandhe_core::screens::compose_mail_sms as screen;
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("return Box::new(crate::web::", "WebComposeMailSms)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
 
     #[test]
     fn to_outcome_covers_all_arms() {

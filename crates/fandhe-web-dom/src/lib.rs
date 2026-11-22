@@ -310,8 +310,6 @@ pub mod autofill_otp;
 pub mod barcode_scan;
 /// 型サンプル「方位（コンパス）」の Web 経路（Issue #1407）。[`location`] と同じ理由で gate を外す。
 pub mod compass;
-/// 型サンプル「メール・SMS の作成」の Web 経路（Issue #1387）。[`location`] と同じ理由で gate を外す。
-pub mod compose_mail_sms;
 /// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`location`] と同じ理由で gate を外す。
 pub mod digital_credentials;
 /// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`location`] と同じ理由で gate を外す。

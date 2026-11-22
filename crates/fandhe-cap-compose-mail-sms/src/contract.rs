@@ -27,8 +27,9 @@
 //! |---|---|
 //! | 入力不正 | `InvalidInput("compose to" / "compose cc" / "compose bcc" / "compose subject" / "compose body")` |
 //! | 入力不正（添付） | `InvalidInput("compose attachment")` |
-//! | 非対応（Linux・Web ほか） | `Unsupported("compose")` |
+//! | 非対応（Linux ほか・Web の `window` 無し） | `Unsupported("compose")` |
 //! | 添付付き要求を Web で受けた（URL で添付を渡せない） | `Unsupported("compose attachment")` |
+//! | Web の `set_href` が例外（sandbox iframe の遷移拒否等） | `Internal("compose navigate")` |
 //! | CC / BCC 付きの添付要求を macOS で受けた（`NSSharingService` に渡す API が無い） | `Unsupported("compose cc")` |
 //! | 添付の一時ファイルを用意できない | `Internal(ATTACHMENT_FILE)`（`"compose attachment file"`） |
 //! | 前回の一時ファイルを消せず、OS を呼ばなかった | `Internal(CLEANUP)`（`"compose cleanup"`） |
