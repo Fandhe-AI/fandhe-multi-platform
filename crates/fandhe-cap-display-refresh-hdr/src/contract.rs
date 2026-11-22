@@ -2,8 +2,7 @@
 //! リフレッシュレート・最大のリフレッシュレート・HDR 対応・広色域）を 1 回読む契約。
 //! `driver.rs` が「画面の表示能力を読む」ボタン押下時に
 //! [`DisplayRefreshHdr::read`] を 1 回だけ呼び、各 OS 実装（macOS / Windows: #870、iOS: #871、
-//! Android: #872）が本トレイトを実装する。Web は `fandhe-web-dom` 側（#873）で `matchMedia` を使い、
-//! 本トレイトは経由しない。
+//! Android: #872、Web: #873・#1485）が本トレイトを実装する。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -40,7 +39,7 @@
 //! - iOS（#871）: 今の Hz は常に `None`、HDR は `potentialEDRHeadroom`、広色域は `displayGamut`
 //!   （`.unspecified` は `None`）
 //! - Android（#872）: `Display` の Mode と `isHdr`、広色域は API 26+ のみ
-//! - Web（#873）: 本トレイトを経由せず `matchMedia`。Hz は `None`
+//! - Web（#873、#1485 で機能 crate へ移した）: `matchMedia`。Hz は `None`
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!

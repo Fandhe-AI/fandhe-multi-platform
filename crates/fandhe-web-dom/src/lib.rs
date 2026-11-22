@@ -338,8 +338,6 @@ pub mod compass;
 pub mod compose_mail_sms;
 /// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`haptics`] と同じ理由で gate を外す。
 pub mod digital_credentials;
-/// 型サンプル「画面のリフレッシュレート・HDR・広色域」の Web 経路（Issue #873）。[`location`] と同じ理由で gate を外す。
-pub mod display_refresh_hdr;
 /// 型サンプル「他アプリの起動（電話・地図）」の Web 経路（Issue #864）。[`haptics`] と同じ理由で gate を外す。
 pub mod external_app_launch;
 /// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`haptics`] と同じ理由で gate を外す。

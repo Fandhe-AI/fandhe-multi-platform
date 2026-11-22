@@ -333,7 +333,6 @@ fn release_features(mount_id: u64) {
     super::motion_raw_sensors::release_mount(mount_id);
     super::compose_mail_sms::release_mount(mount_id);
     super::external_app_launch::release_mount(mount_id);
-    super::display_refresh_hdr::release_mount(mount_id);
     super::print_page::release_mount(mount_id);
     super::passkey::release_mount(mount_id);
     super::digital_credentials::release_mount(mount_id);
