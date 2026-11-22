@@ -919,7 +919,7 @@ pub fn mount_safe_area_insets_show_screen(root_id: &str) -> Result<(), JsValue> 
 }
 
 /// `root_id` が指す要素へ型サンプル「折りたたみの姿勢・ヒンジ」（Issue #724）をマウントする検証専用
-/// エントリポイント。`super::foldable_posture::foldable_posture_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_foldable_posture::driver::foldable_posture_show_effect`（#1485 で機能 crate へ移した）を effect として渡すため、
 /// Device Posture API と Viewport Segments API の 1 秒ごとの読み直しが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -931,7 +931,7 @@ pub fn mount_foldable_posture_show_screen(root_id: &str) -> Result<(), JsValue> 
         root,
         foldable_posture_show_web_screen(),
         FoldablePostureShowState::default(),
-        super::foldable_posture::foldable_posture_show_effect,
+        fandhe_cap_foldable_posture::driver::foldable_posture_show_effect,
     )
 }
 

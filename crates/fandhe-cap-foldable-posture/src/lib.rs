@@ -1,6 +1,6 @@
 //! foldable-posture（折りたたみの姿勢・ヒンジ）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! Android は Jetpack WindowManager の `FoldingFeature`、Web は Window Segments / `screen.isExtended` 系の値を読む
-//! （Web の本体は `fandhe-web-dom` に残り、本 crate の契約と写像 `reading_from_raw` を使う）。他の OS は `Unsupported`。
+//! Android は Jetpack WindowManager の `FoldingFeature`、Web は本 crate の `web.rs`（#1485）が Device Posture API と
+//! Viewport Segments API を読む。他の OS は `Unsupported`。
 //! `fandhe-gallery` の画面登録から effect `foldable_posture_show_effect` が呼ばれ、`READ_INTERVAL` ごとに読み直す。
 //!
 //! 守る範囲: 未受信と失敗を「平ら」にしないこと、`onStop` 後に前回値を返さないこと、購読の登録と解除の対応。
@@ -10,7 +10,8 @@
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_foldable_posture()` は状態型に依存しないため、
 //! フレームワークの外のアプリも使える。
 
-// OS 実装は `fandhe_platform_android::with_activity_class` 経由の JNI だけで、本 crate は `unsafe` を持たない。
+// Android は `fandhe_platform_android::with_activity_class` 経由の JNI、Web は `wasm_bindgen`・`js_sys` の safe API だけで、
+// 本 crate は `unsafe` を持たない。
 #![forbid(unsafe_code)]
 
 #[cfg(any(target_os = "android", test))]
@@ -21,6 +22,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 
 pub use contract::*;
 pub use driver::platform_foldable_posture;
