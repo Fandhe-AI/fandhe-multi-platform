@@ -57,7 +57,7 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "Gamepad API（`navigator.getGamepads`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API",
       "safari": "対応",
