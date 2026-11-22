@@ -8,18 +8,26 @@
 //! （視差軽減オン）は状態が変わらなければ送信を省くが、次の読み取りまでの再描画を必ず予約する
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。iOS は本 crate の `ios.rs`
-//! （#1309）、Android は本 crate の `android.rs`（#1310）が返す。Web は
-//! `fandhe-web-dom` 側（#1311）。
+//! dispatch（[`platform_accessibility_prefs`]）は全対象 OS の最終形。iOS は本 crate の `ios.rs`
+//! （#1309）、Android は本 crate の `android.rs`（#1310）、Web は本 crate の `web.rs`（#1311。#1485 で
+//! `fandhe-web-dom` から移した）が返す。
+//!
+//! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、tick は
+//! `web.rs` の `setInterval` が刻み、経過時間は `performance.now()` で測る（`std::time::Instant` は wasm32 で
+//! panic するため、下の間隔つき pull は native に限る）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedAccessibilityPrefs;
 use crate::contract::{AccessibilityPrefs, AccessibilityPrefsSource, READ_INTERVAL};
@@ -28,6 +36,7 @@ use fandhe_core::screens::accessibility_prefs_show::{
     AccessibilityPrefsShowState, Prefs, ReadFailure, advance_phase, animates, apply_read,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 1 フレームで進める時間の上限（バックグラウンド復帰などの飛び対策）。
@@ -53,11 +62,16 @@ pub fn platform_accessibility_prefs() -> Arc<dyn AccessibilityPrefsSource> {
     {
         crate::android::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebAccessibilityPrefs)
+    }
     #[cfg(not(any(
         target_os = "windows",
         target_os = "macos",
         target_os = "ios",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         Arc::new(UnsupportedAccessibilityPrefs)
@@ -78,18 +92,21 @@ fn to_result(r: Result<AccessibilityPrefs, AccessibilityPrefsError>) -> Result<P
 }
 
 /// 最終読取・最終フレームの時刻（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Timing {
     last_read: Option<Instant>,
     last_tick: Option<Instant>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static TIMING: Mutex<Timing> = Mutex::new(Timing {
     last_read: None,
     last_tick: None,
 });
 
 /// 間隔判定・読取・送信省略を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &AccessibilityPrefsShowState,
     sender: &CompletionSender<AccessibilityPrefsShowState>,
@@ -139,6 +156,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `accessibility_prefs_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn accessibility_prefs_show_effect(
     state: &AccessibilityPrefsShowState,
     sender: &CompletionSender<AccessibilityPrefsShowState>,
@@ -155,7 +174,71 @@ pub fn accessibility_prefs_show_effect(
     );
 }
 
-#[cfg(test)]
+/// 読み取り結果で丸が動くか。core の `animates` に判定を任せる（ロジックを複製しない）。
+#[cfg(target_arch = "wasm32")]
+fn moving(r: &Result<Prefs, ReadFailure>) -> bool {
+    let mut s = AccessibilityPrefsShowState::default();
+    apply_read(&mut s, r.clone());
+    animates(&s)
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに 1 度だけ
+/// `web.rs` のタイマーを張り、tick ごとに丸の位相を進め、`READ_INTERVAL` ごとに読み直す。新しい値が無く丸が
+/// 止まっているときは `apply` を省く（次の読み取りは同じタイマーが担う）。タイマーを張れなければ、最初の値を
+/// 出し続けず失敗表示にする（嘘の成功を避ける）。
+#[cfg(target_arch = "wasm32")]
+pub fn accessibility_prefs_show_effect(
+    _state: &AccessibilityPrefsShowState,
+    applier: &fandhe_platform_web::Applier<AccessibilityPrefsShowState>,
+) {
+    use crate::web::{frame_dt, now_ms, read, read_due, start_ticker, ticking};
+
+    let mount_id = applier.mount_id();
+    if ticking(mount_id) {
+        return;
+    }
+    let initial = to_result(read());
+    let mut last = initial.clone();
+    let mut last_read_ms = now_ms();
+    let mut last_tick_ms = None;
+    let tick_applier = applier.clone();
+    let started = start_ticker(mount_id, move || {
+        let now = now_ms();
+        // 時計が無いときは 0 に固定せず、毎 tick 読み取り・dt は既定値で動かす。
+        let dt = now.map_or(DEFAULT_DT, |n| {
+            frame_dt(last_tick_ms, n, DEFAULT_DT, MAX_DT)
+        });
+        last_tick_ms = now;
+        let mut fresh = None;
+        if now.is_none_or(|n| read_due(last_read_ms, n, READ_INTERVAL.as_millis() as f64)) {
+            last_read_ms = now;
+            let r = to_result(read());
+            if r != last {
+                last = r.clone();
+                fresh = Some(r);
+            }
+        }
+        if fresh.is_none() && !moving(&last) {
+            return;
+        }
+        tick_applier.apply(move |s| {
+            if let Some(r) = fresh {
+                apply_read(s, r);
+            }
+            if animates(s) {
+                advance_phase(s, dt);
+            }
+        });
+    });
+    if started {
+        applier.apply(move |s| apply_read(s, initial));
+    } else {
+        applier.apply(|s| apply_read(s, Err(ReadFailure::Failed("設定の取得".to_string()))));
+    }
+}
+
+// native の間隔つき pull（`drive`）のテスト。wasm32 の道は `web.rs` の純関数のテストが受け持つ。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;
@@ -177,6 +260,17 @@ mod tests {
             CompletionSender::new(tx, std::sync::Arc::new(NoopWaker)),
             rx,
         )
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebAccessibilityPrefs)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     struct Fake {

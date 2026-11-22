@@ -37,7 +37,7 @@ fandhe-cap-background-download = { path = "../fandhe-cap-background-download" }
 # Issue #1173: 共有の受け取りの契約（`ShareInbox`・`validate_text`）の正本。wasm32 では
 # `fandhe-core`・`fandhe-runtime`・`thiserror` しか引かない（Android/macOS の実装は cfg で外れる）。
 fandhe-cap-share-receive = { path = "../fandhe-cap-share-receive" }
-# accessibility-prefs の契約（`READ_INTERVAL`）。Web 実装本体は本クレートに残る（`display_refresh_hdr` が `pref_from` を共用するため）。
+# accessibility-prefs の Web 実装（`accessibility_prefs_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-accessibility-prefs = { path = "../fandhe-cap-accessibility-prefs" }
 # dynamic-type の契約（`clamp_scale`）。Web 実装本体は本クレートに残る。
 fandhe-cap-dynamic-type = { path = "../fandhe-cap-dynamic-type" }

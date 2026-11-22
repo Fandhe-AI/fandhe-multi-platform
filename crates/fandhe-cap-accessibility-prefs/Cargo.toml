@@ -23,6 +23,12 @@ jni = { workspace = true }
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["UI_ViewManagement"] }
 
+# Web 実装（`web.rs`）は `matchMedia`・`performance.now()`・`setInterval` を使う（#1485 で `fandhe-web-dom` から移した）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "MediaQueryList", "Performance"] }
+
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }

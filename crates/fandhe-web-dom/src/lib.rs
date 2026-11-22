@@ -91,8 +91,6 @@
 //! - [`video_transcode`]: 「動画の変換」画面の Web 経路（親 #340、Issue #1018）。WebCodecs を Reflect で呼ぶ。
 //! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`location`] と同じ理由で
 //!   純関数（`play()` 拒否の写像・位置の検証・期限・中断判定）のみ `wasm32` gate の外に置く
-//! - [`accessibility_prefs`]: 「アクセシビリティ設定の追従」画面の Web 経路（親 #1132、Issue #1311）。
-//!   純関数（`matchMedia` の結果 → 設定値・読み取り期限・dt）のみ `wasm32` gate の外に置く
 //! - [`system_accent_color`]: 「システムのアクセント色」画面の Web 経路（親 #103、Issue #423）。
 //!   純関数（計算済み色の解析・非対応判定）のみ `wasm32` gate の外に置く
 //! - [`safe_area_insets`]: 「セーフエリア」画面の Web 経路（親 #105、Issue #447）。
@@ -199,10 +197,6 @@ pub mod gamepad;
 /// テストできるようクレート単位の `wasm32` gate を外す。
 pub mod power_state;
 
-/// 型サンプル「アクセシビリティ設定の追従」の Web 経路（Issue #1311）。[`location`] と同じ理由で
-/// 純関数（`matchMedia` の結果 → 設定値・読み取り期限・dt）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod accessibility_prefs;
 /// 型サンプル「音声デバイス」の Web 経路（Issue #1333）。[`location`] と同じ理由で
 /// 純関数（`kind` / `label` → 入出力の一覧）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
@@ -214,7 +208,7 @@ pub mod color_picker;
 /// 純関数（ブラウザの生値 → 表示用の読み取り結果）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
 pub mod device_info;
-/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。[`accessibility_prefs`] と同じ理由で
+/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。[`location`] と同じ理由で
 /// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod file_association;
 /// 型サンプル「フォルダの変更監視」の Web 経路（Issue #1414）。[`location`] と同じ理由で
@@ -239,7 +233,7 @@ pub mod multi_display;
 /// 型サンプル「セーフエリア」の Web 経路（Issue #447）。[`system_accent_color`] と同じ理由で
 /// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod safe_area_insets;
-/// 型サンプル「システムのアクセント色」の Web 経路（Issue #423）。[`accessibility_prefs`] と同じ理由で
+/// 型サンプル「システムのアクセント色」の Web 経路（Issue #423）。[`location`] と同じ理由で
 /// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod system_accent_color;
 
@@ -344,7 +338,7 @@ pub mod compass;
 pub mod compose_mail_sms;
 /// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`haptics`] と同じ理由で gate を外す。
 pub mod digital_credentials;
-/// 型サンプル「画面のリフレッシュレート・HDR・広色域」の Web 経路（Issue #873）。[`accessibility_prefs`] と同じ理由で gate を外す。
+/// 型サンプル「画面のリフレッシュレート・HDR・広色域」の Web 経路（Issue #873）。[`location`] と同じ理由で gate を外す。
 pub mod display_refresh_hdr;
 /// 型サンプル「他アプリの起動（電話・地図）」の Web 経路（Issue #864）。[`haptics`] と同じ理由で gate を外す。
 pub mod external_app_launch;
