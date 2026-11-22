@@ -4,7 +4,8 @@
 //! 結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! 非 wasm32 でのみ使われる（Web は #867 が別経路 `fandhe-web-dom` で配線する）。iOS/Android は本ファイルの
+//! native の effect はワーカースレッドで OS を呼ぶ。wasm32 では `web.rs` の `WebTts` を返し、DOM 出力の画面には
+//! wasm32 版の effect（`Applier` 版、#1490）を渡す（ワーカーキューは wasm32 から外す）。iOS/Android は本ファイルの
 //! [`platform_tts`] が `crate::ios::IosTts`/`crate::android::AndroidTts`（Issue #866）へ分岐する。
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`tts_speak_effect`）と終了処理の登録表（`fandhe_runtime::teardown`）（[`shutdown`]）。
 //!
@@ -81,15 +82,19 @@
 //! `generation` 照合を `fandhe-core` 側に世代付き復元 API として追加する必要があり
 //! （コア変更を要する）、得られる利得（文言 1 つ）に見合わないと判断した。
 
-use std::sync::{OnceLock, mpsc};
+use std::sync::OnceLock;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::mpsc;
 
 use crate::contract::Tts;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::TtsError;
 use fandhe_core::screens::tts_speak::{
     TtsSpeakState, finish_speak, finish_stop, mark_speak_dispatched, mark_stop_dispatched,
     take_speak_request, take_stop_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// プロセス内で共有する TTS 実装（接続失敗はエラーとして保持する）。
@@ -107,8 +112,8 @@ const UNAVAILABLE: &str = "この環境では読み上げを使えません";
 /// #859 の P1 指摘・親 #864 の再発防止点）。iOS/Android は #866 で
 /// `IosTts`/`AndroidTts` を配線したため常に接続できる（初期化自体が失敗しない
 /// 構成、実際の発話成否は `Tts::speak`/`wait_outcome` の戻り値で個別に判定する）。
-/// それ以外（macOS/Windows は `CommandTts`、Linux 等その他は未対応）は
-/// 従来どおり `CommandTts::new()` の成否に従う。
+/// Web（wasm32）は `WebTts`（`SpeechSynthesis`、#1490）で常に接続できる。それ以外（macOS/Windows は `CommandTts`、
+/// Linux 等その他は未対応）は従来どおり `CommandTts::new()` の成否に従う。
 pub fn platform_tts() -> Result<&'static dyn Tts, &'static str> {
     register_teardown();
     let cached = TTS.get_or_init(|| {
@@ -120,7 +125,11 @@ pub fn platform_tts() -> Result<&'static dyn Tts, &'static str> {
         {
             Ok(Box::new(crate::android::AndroidTts) as Box<dyn Tts>)
         }
-        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        #[cfg(target_arch = "wasm32")]
+        {
+            Ok(Box::new(crate::web::WebTts) as Box<dyn Tts>)
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
         {
             use crate::contract::CommandTts;
             CommandTts::new()
@@ -137,6 +146,7 @@ pub fn platform_tts() -> Result<&'static dyn Tts, &'static str> {
 }
 
 /// `TtsError` を画面へ渡す文言へ変換する（`fandhe-cap-clipboard` の `driver.rs::to_message` と同型）。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_message(e: TtsError) -> String {
     e.to_string()
 }
@@ -145,6 +155,7 @@ fn to_message(e: TtsError) -> String {
 /// （[`spawn_worker`]）が受信順（FIFO）に処理するため、`Tts::speak`/`Tts::stop`
 /// の実行順序が発送順序と一致する（モジュール doc「OS 呼び出しを 1 本のキューで
 /// 順序保証する理由」参照）。
+#[cfg(not(target_arch = "wasm32"))]
 enum TtsCommand {
     /// 発話要求。`generation` は [`fandhe_core::screens::tts_speak::take_speak_request`]
     /// が返した世代番号で、[`finish_speak`] へそのまま引き渡して完了通知の照合に使う
@@ -169,9 +180,11 @@ enum TtsCommand {
 
 /// [`TtsCommand`] を受け取る唯一のワーカースレッドへの送信端。
 /// 初回アクセス時にワーカースレッドを 1 個だけ起動する（[`worker_loop`]）。
+#[cfg(not(target_arch = "wasm32"))]
 static COMMAND_QUEUE: OnceLock<mpsc::Sender<TtsCommand>> = OnceLock::new();
 
 /// ワーカースレッドへの送信端を返す（未起動なら起動する）。
+#[cfg(not(target_arch = "wasm32"))]
 fn command_queue() -> &'static mpsc::Sender<TtsCommand> {
     COMMAND_QUEUE.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<TtsCommand>();
@@ -188,6 +201,7 @@ fn command_queue() -> &'static mpsc::Sender<TtsCommand> {
 /// 呼び出し順序を記録するモック `Tts` を注入し、[`TtsCommand`] を FIFO で処理する
 /// こと自体（＝発送順序どおりに `Tts::speak`/`Tts::stop` が呼ばれること）を
 /// 実行順序に依存せず検証できる。
+#[cfg(not(target_arch = "wasm32"))]
 fn worker_loop(
     rx: mpsc::Receiver<TtsCommand>,
     get_tts: impl Fn() -> Result<&'static dyn Tts, &'static str>,
@@ -238,23 +252,32 @@ fn worker_loop(
 /// 応答待ちには上限（2 秒）を設け、ワーカーが `wait_outcome` の長時間ポーリングで
 /// 詰まっている場合でもプロセス終了処理自体をブロックし続けない。
 pub fn shutdown() {
-    let Some(queue) = COMMAND_QUEUE.get() else {
-        if let Some(Ok(tts)) = TTS.get() {
-            // 終了処理のため、停止の失敗はこれ以上扱えない（子プロセスの回収は `stop` 自身が行う）。
-            let _ = tts.stop();
-        }
-        return;
-    };
-    let (ack_tx, ack_rx) = mpsc::channel();
-    if queue.send(TtsCommand::StopAndAck { ack: ack_tx }).is_err() {
-        // ワーカースレッドが既に終了している（通常は起きない）。これ以上は待てない。
-        return;
+    // wasm32 はキュー（ワーカースレッド）を持たない。ページの発話を止める（`WebTts` と DOM 出力の画面の両方に届く）。
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = crate::web::cancel();
     }
-    let _ = ack_rx.recv_timeout(std::time::Duration::from_secs(2));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let Some(queue) = COMMAND_QUEUE.get() else {
+            if let Some(Ok(tts)) = TTS.get() {
+                // 終了処理のため、停止の失敗はこれ以上扱えない（子プロセスの回収は `stop` 自身が行う）。
+                let _ = tts.stop();
+            }
+            return;
+        };
+        let (ack_tx, ack_rx) = mpsc::channel();
+        if queue.send(TtsCommand::StopAndAck { ack: ack_tx }).is_err() {
+            // ワーカースレッドが既に終了している（通常は起きない）。これ以上は待てない。
+            return;
+        }
+        let _ = ack_rx.recv_timeout(std::time::Duration::from_secs(2));
+    }
 }
 
 /// 未発送の発話要求があれば取り出し、[`mark_speak_dispatched`] を同期送信して
 /// 二重発送を防ぐ。実際の OS 呼び出しは呼び出し元が [`command_queue`] へ渡す。
+#[cfg(not(target_arch = "wasm32"))]
 fn dispatch_speak(
     state: &TtsSpeakState,
     sender: &CompletionSender<TtsSpeakState>,
@@ -269,6 +292,7 @@ fn dispatch_speak(
 /// 未発送の停止要求があれば取り出し、[`mark_stop_dispatched`] を同期送信して
 /// 二重発送を防ぐ（`dispatch_speak` の停止版。発話の発送状況とは独立に判定する、
 /// モジュール doc「発話と停止を独立に発送する理由」参照）。
+#[cfg(not(target_arch = "wasm32"))]
 fn dispatch_stop(state: &TtsSpeakState, sender: &CompletionSender<TtsSpeakState>) -> bool {
     if !take_stop_request(state) {
         return false;
@@ -286,6 +310,7 @@ fn dispatch_stop(state: &TtsSpeakState, sender: &CompletionSender<TtsSpeakState>
 /// Android の Activity 再生成時、`wait_outcome` から戻った完了は旧 `ProxyApp` の
 /// sender へ送られ無視される（`onDestroy` が既に確定させているため実結果は
 /// 不要、モジュール doc「Activity 再生成と完了の配送（#881 の判断）」参照）。
+#[cfg(not(target_arch = "wasm32"))]
 fn run_speak(
     tts: &'static dyn Tts,
     generation: u64,
@@ -317,6 +342,7 @@ fn run_speak(
 /// 発送済みの停止要求を OS へ渡し、結果を完了として送る（`run_speak` の停止版）。
 /// 発話待機スレッドが `wait_outcome` でブロッキング中でも、`Tts::stop` は
 /// 内部ロックを奪い合って並行に呼べる契約（`CommandTts::wait_outcome` doc 参照）。
+#[cfg(not(target_arch = "wasm32"))]
 fn run_stop(tts: &dyn Tts, sender: &CompletionSender<TtsSpeakState>) {
     let result = tts.stop().map_err(to_message);
     let _ = sender.send(Box::new(move |s: &mut TtsSpeakState| {
@@ -326,6 +352,7 @@ fn run_stop(tts: &dyn Tts, sender: &CompletionSender<TtsSpeakState>) {
 
 /// OS の読み上げへ接続できないときに、発送済みの発話要求を失敗として畳む
 /// （要求が残ったままだと画面のボタンが戻らず操作不能になる）。
+#[cfg(not(target_arch = "wasm32"))]
 fn fail_speak(
     sender: &CompletionSender<TtsSpeakState>,
     generation: u64,
@@ -339,6 +366,7 @@ fn fail_speak(
 
 /// OS の読み上げへ接続できないときに、発送済みの停止要求を失敗として畳む
 /// （`fail_speak` の停止版）。
+#[cfg(not(target_arch = "wasm32"))]
 fn fail_stop(sender: &CompletionSender<TtsSpeakState>, message: &'static str) {
     let message = message.to_string();
     let _ = sender.send(Box::new(move |s: &mut TtsSpeakState| {
@@ -355,6 +383,7 @@ fn fail_stop(sender: &CompletionSender<TtsSpeakState>, message: &'static str) {
 /// ワーカースレッドが FIFO で処理するため、`Tts::speak`/`Tts::stop` の実行順序は
 /// ここで発送した順序と一致する（モジュール doc「OS 呼び出しを 1 本のキューで
 /// 順序保証する理由」参照）。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn tts_speak_effect(state: &TtsSpeakState, sender: &CompletionSender<TtsSpeakState>) {
     register_teardown();
     if dispatch_stop(state, sender) {
@@ -371,6 +400,34 @@ pub fn tts_speak_effect(state: &TtsSpeakState, sender: &CompletionSender<TtsSpea
     }
 }
 
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。停止 → 発話の順で見る（native と
+/// 同じ順序）。ブラウザは発話の終わりを非同期のイベントで返すため、`web.rs` の [`crate::web::speak_utterance`] に渡した
+/// 完了で `finish_speak` を世代つきで書き戻す。クリックから effect までの同期チェーンの中で `speak()` を呼ぶ
+/// （Safari のユーザー操作起点の要件）。二重発送は状態側の `mark_*_dispatched` が防ぐ。
+#[cfg(target_arch = "wasm32")]
+pub fn tts_speak_effect(
+    state: &TtsSpeakState,
+    applier: &fandhe_platform_web::Applier<TtsSpeakState>,
+) {
+    register_teardown();
+    use crate::web::{UNAVAILABLE as WEB_UNAVAILABLE, cancel, speak_utterance};
+    if take_stop_request(state) {
+        applier.apply(mark_stop_dispatched);
+        let result = cancel().map_err(|_| WEB_UNAVAILABLE.to_string());
+        applier.apply(move |s| finish_stop(s, result));
+    }
+    if let Some((generation, text)) = take_speak_request(state) {
+        applier.apply(mark_speak_dispatched);
+        let done_applier = applier.clone();
+        let started = speak_utterance(&text, move |result| {
+            done_applier.apply(move |s| finish_speak(s, generation, result));
+        });
+        if started.is_err() {
+            applier.apply(move |s| finish_speak(s, generation, Err(WEB_UNAVAILABLE.to_string())));
+        }
+    }
+}
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -378,7 +435,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::tts_speak::{set_input, speak, stop};
@@ -430,6 +487,17 @@ mod tests {
         fn stop(&self) -> Result<(), TtsError> {
             Err(TtsError::Unsupported)
         }
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Ok(Box::new(crate::web::", "WebTts)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     #[test]

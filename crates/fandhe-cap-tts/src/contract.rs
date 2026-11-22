@@ -9,7 +9,7 @@
 //! - `tts::Tts` は `Send`/`Sync` を実装しない（`OnceLock<Box<dyn Tts>>` 方式が成立しない）
 //! - macOS 経路が保守終了気味の `objc 0.2` + `cocoa-foundation 0.1` に依存する
 //! - Linux 経路は `libspeechd` という C ライブラリ必須（CI runner の事故要因）
-//! - iOS/Android/Web は本クレートが担当しない（#866/#867 が FFI・ブラウザ API で配線）ため
+//! - iOS/Android/Web は OS の音声合成 API を直接使う（#866/#867 が FFI・ブラウザ API で配線）ため
 //!   共通化の利得が小さい
 //!
 //! 代替として **OS 同梱の音声合成コマンドを `std::process::Command` で起動する**方式を採る
@@ -22,8 +22,8 @@
 //! - それ以外（Linux・想定外ターゲット）は `TtsError::Unsupported`
 //!
 //! iOS/Android は本 crate の `ios`・`android`（FFI 境界を持つ OS 実装、#866）で実装する。
-//! Web は `fandhe-web-dom` 側でブラウザの `SpeechSynthesis` を使う（#867）。#1490 で機能 crate へ移し、[`Tts`] の Web 実装に
-//! する（`speak` / `stop` は同期で使える。発話の完了は取れないため `wait_outcome` は `Err(Unsupported)`。[`Tts::wait_outcome`] 参照）。
+//! Web は本 crate の `web`（ブラウザの `SpeechSynthesis`、#867。#1490 で機能 crate へ移した）が [`Tts`] を実装する
+//! （`speak` / `stop` は同期で使える。発話の完了は取れないため `wait_outcome` は `Err(Unsupported)`。[`Tts::wait_outcome`] 参照）。
 //!
 //! ponytail: サンドボックス配布（Mac App Store・MSIX）は子プロセス起動を拒否する
 //! 天井がある。上げ先は #866 で追加される ObjC 側 `AVSpeechSynthesizer` 橋渡しを
@@ -168,7 +168,7 @@ pub trait Tts: Send + Sync {
     /// 置き換わり済み）場合は、古い待機として即座に `Ok(())` を返す
     /// （デフォルト実装。子プロセスを持たないモック実装は上書き不要）。
     ///
-    /// **Web（wasm32、#1490 で入れる）は待てない**: ブラウザでは発話の終わり（`onend` / `onerror`）が非同期のイベントで届き、
+    /// **Web（wasm32、#1490）は待てない**: ブラウザでは発話の終わり（`onend` / `onerror`）が非同期のイベントで届き、
     /// 呼び出しスレッドを塞いで待てない。Web の実装は本メソッドで常に `Err(TtsError::Unsupported)` を返し、発話の完了を
     /// 成功と見せない（`Ok(())` に倒さない）。発話の完了を受け取る非同期の入口は #1466 の後続で足す。
     fn wait_outcome(&self, generation: u64) -> Result<(), TtsError> {

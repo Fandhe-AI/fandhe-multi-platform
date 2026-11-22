@@ -4,7 +4,7 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、
 //! `navigator.geolocation.watchPosition`（継続 push 型、`Motion` と同じ束）で
 //! 測位して結果を書き戻す。`fandhe-device` の `Location` トレイトは Windows 実装
-//! （Issue #888）のみが使う経路で、Web は `clipboard.rs`/`tts.rs`/`file_picker.rs` と
+//! （Issue #888）のみが使う経路で、Web は `clipboard.rs`/`file_picker.rs` と
 //! 同じ理由（機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））で
 //! これを通らず、本モジュールが DOM レンダラ側の対応実装にあたる。
 //! ただし座標の妥当性検証だけは [`fandhe_cap_location::is_valid_fix`] を共有する
@@ -85,7 +85,7 @@ mod web {
     use crate::mount::Applier;
 
     /// 測位中の watch 1 本ぶんの状態。`Closure` はブラウザから呼ばれ続ける間、
-    /// 生存させておく必要がある（`tts.rs::SpeakHandlers` と同じ理由）。
+    /// 生存させておく必要がある（`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` と同じ理由）。
     struct Watch {
         geolocation: web_sys::Geolocation,
         watch_id: i32,
