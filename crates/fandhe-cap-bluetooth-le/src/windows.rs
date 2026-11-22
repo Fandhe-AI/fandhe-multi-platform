@@ -111,7 +111,7 @@ pub(crate) fn present(request_id: u64, duration: Duration) -> Result<(), Bluetoo
     Ok(())
 }
 
-/// アプリ終了時に進行中のセッションへ停止を送る（`stop_shared_scan` から）。
+/// 進行中のセッションへ停止を送る（終了処理と `stop_shared_scan`（取り消し）から呼ばれる）。
 pub(crate) fn stop_shared() {
     let session = lock_session().take();
     if let Some(s) = session {
@@ -217,6 +217,10 @@ fn run_scan(
 
     // 開始から停止確定までの結果。成否に関わらず下で必ずハンドラを解除する。
     let outcome = (|| {
+        // 開始前（アダプタの取得中）に届いた停止の合図は取り消し。走査を始めず `Cancelled` で戻る（ハンドラは下で解除する）。
+        if !matches!(stop_rx.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            return Err(BluetoothLeError::Cancelled("bluetooth_le"));
+        }
         watcher
             .Start()
             .map_err(|e| map_win_error(&e, "bluetooth_le start"))?;

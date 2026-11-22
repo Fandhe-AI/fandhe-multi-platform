@@ -45,6 +45,29 @@ pub(crate) fn request_ble_scan(request_id: u64, duration_ms: i32) -> bool {
     .is_ok()
 }
 
+/// Java 側 `BluetoothLeHelper.cancel(Activity)` を呼び、進行中の走査・`onResume` 待ちの開始・要求の追跡を取り消す
+/// （`stop_shared_scan` から [`crate::driver`] の `START` の内側で呼ばれる。Java は UI スレッドへ積むだけで、Rust へ
+/// 同期でコールバックしない）。通知は来ない。JNI 呼び出しが失敗しても Rust 側の待ちは既に戻してあるため、
+/// Java に残った要求は id の照合で捨てられる（走査が始まっていれば `SCAN_DURATION_MS` で終わる）。
+pub(crate) fn cancel_ble_scan() {
+    let Some(app) = fandhe_platform_android::android_app() else {
+        return;
+    };
+    let _ = fandhe_platform_android::with_activity_class(
+        &app,
+        jni::jni_str!("com.fandhe.platform.BluetoothLeHelper"),
+        |env, activity, class| -> Result<(), JniCallFailed> {
+            env.call_static_method(
+                class,
+                jni::jni_str!("cancel"),
+                jni::jni_sig!((android.app.Activity) -> ()),
+                &[jni::objects::JValue::Object(activity)],
+            )?;
+            Ok(())
+        },
+    );
+}
+
 /// `BluetoothLeHelper.nativeOnBleScanResult`（Java 側）から呼ばれる JNI エクスポート関数（Issue #1062）。
 /// 広告 1 件を `OBSERVED` へ足す（要求 id 不一致は `Observer` が捨てる）。`address` が読めない・長すぎる広告は捨てる。
 /// `rssi` は Java の生値（取得不能の番兵も 127 のまま）を `rssi_from_apple` で `None` へ写す。

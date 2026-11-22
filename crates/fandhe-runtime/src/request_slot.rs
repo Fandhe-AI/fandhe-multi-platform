@@ -278,9 +278,9 @@ impl<O> RequestSlot<O> {
             .is_some_and(|p| p.request_id == request_id && p.ready.is_none())
     }
 
-    /// 照合なしで丸ごと捨てる（受け取り待ちの結果も捨てる。機能の破棄での解放）。Android の Activity 再生成直後に呼ぶ想定
-    /// （`biometric_auth::reset_pending_tracking` の唯一の呼び出し元、PR #917 の
-    /// codex-review 指摘由来）。share / file_pick は呼ばない（既存挙動を変えない）。
+    /// 照合なしで丸ごと捨てる（受け取り待ちの結果も捨てる）。各機能の driver が、機能の破棄（Android の Activity 再生成・
+    /// 終了処理）での解放や、停止の入口が進行中の要求を取り消すとき（bluetooth-le の `stop_shared_scan` 等）に呼ぶ。
+    /// 捨てた要求の持ち主は自分の id を見失い、遅れて届いた結果は id の照合で捨てられる。
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn reset(&self) {
         self.reset_keeping_ready(0);
