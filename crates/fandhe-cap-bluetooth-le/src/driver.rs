@@ -20,6 +20,8 @@
 //! 期限は `SCAN_DURATION_MS` だけ（OS 側へ渡して一致させる、同 3 節）。画面離脱は
 //! プロセス終了と同義（`FANDHE_PROXY_APP` は 1 プロセス 1 画面）のため、
 //! [`stop_shared_scan`] を終了処理の登録表（`fandhe_runtime::teardown`）から呼んでスキャンを止める。
+//! 走査が始まる前の待ちには期限がないため、[`stop_shared_scan`] は同期入口の待ち手と、結果がまだ画面へ渡っていない
+//! 画面の要求を `Cancelled` で戻し、まだ始まっていない走査を各 OS で取り消す（契約の「待ちを戻す」、#1451）。
 //! 再要求は古いセッションを置き換え、古い request_id の結果は照合して捨てる。
 //!
 //! # Android（#1062）
@@ -28,8 +30,8 @@
 //! （`BluetoothLeHelper.requestBleScan`）が `BluetoothLeScanner` を UI スレッド 1 本に集約して
 //! 動かし、広告ごとに `nativeOnBleScanResult`、終了時に 1 回 `nativeOnBleScanFinished`
 //! を呼ぶ（`crate::android`）。期限は `SCAN_DURATION_MS` を JNI 引数で渡し Java は
-//! それをそのまま使う。停止は Activity のライフサイクル（`onPause` / `onDestroy`）で
-//! 完結するため [`stop_shared_scan`] に Android 分岐は無い。
+//! それをそのまま使う。走査の停止は Activity のライフサイクル（`onPause` / `onDestroy`）で行い、
+//! [`stop_shared_scan`] は `BluetoothLeHelper.cancel` で進行中の走査・`onResume` 待ちの開始・要求の追跡を取り消す。
 //!
 //! # 上記 4 OS 以外
 //!
@@ -40,7 +42,7 @@
 //!
 //! 守る: 1 プロセス内の要求と完了の順序、失敗を成功と見せないこと、スキャンの停止。
 //! 守らない: 複数プロセスが同時にスキャンした場合の結果差、OS が広告を間引く影響、
-//! 許可ダイアログの回答待ち（期限なし。終了で止まる）。
+//! 許可ダイアログの回答待ち（期限なし。終了か別スレッドの [`stop_shared_scan`] で戻る）。
 //! 周辺機器の名前・識別子はログへ出さない（security.md A09）。
 
 use std::collections::HashMap;
@@ -342,7 +344,8 @@ fn start_native_scan(waiter: Option<WaiterTx>) {
 /// 画面を介さない同期入口（iOS・macOS・Windows・Android）。`scan` は結果が届くまで呼び出しスレッドを塞ぐため、
 /// UI スレッドから呼ばない。期限は実装側の [`SCAN_DURATION_MS`](crate::contract::SCAN_DURATION_MS) だけで、
 /// 権限ダイアログの回答待ちを含め呼び出し側では別の期限を持たない。画面側の新しい要求・Activity 再生成・
-/// [`stop_shared_scan`] で待ち手が捨てられたら `Cancelled` で戻る。
+/// [`stop_shared_scan`] で待ち手が捨てられたら `Cancelled` で戻る。走査が始まる前に戻れなくなった呼び出し側は、
+/// 別スレッドから [`stop_shared_scan`] を呼んで戻す（契約の「待ちを戻す」）。
 #[cfg(any(
     target_os = "ios",
     target_os = "macos",
@@ -362,8 +365,9 @@ impl BluetoothLe for NativeBluetoothLe {
         register_teardown();
         let (tx, rx) = std::sync::mpsc::channel();
         start_native_scan(Some(tx));
-        // 期限は掛けない（権限ダイアログの回答待ちを含め、OS が完了を必ず返す契約。契約の「呼び出し側で別の期限を持たない」）。
-        // 置き換え・再生成・終了で待ち手が捨てられたら `Sender` の drop で `Err` が返り、`Cancelled` で戻る。
+        // 期限は掛けない（契約の「呼び出し側で別の期限を持たない」）。走査が始まった後は各 OS の
+        // `SCAN_DURATION_MS` のタイマーが完了させるが、始まる前（権限ダイアログの回答待ち等）は OS の完了が来る保証がない。
+        // 置き換え・再生成・`stop_shared_scan` で待ち手が捨てられたら `Sender` の drop で `Err` が返り、`Cancelled` で戻る。
         rx.recv()
             .unwrap_or(Err(BluetoothLeError::Cancelled("bluetooth_le")))
     }
@@ -522,19 +526,32 @@ pub fn reset_pending_tracking() {
     OBSERVED.clear();
 }
 
-/// アプリ終了時に進行中のスキャンを止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。
-/// Rust 側のロックを握ったまま OS 側の停止を呼ばない（OS 側コールバックが同じ
-/// ロックを取るため、`device-bridge-contracts.md` 11 節）。
+/// 進行中のスキャンとまだ始まっていない走査を取り消し、同期入口（`NativeBluetoothLe::scan`）の待ちと、結果がまだ画面へ
+/// 渡っていない画面の要求を `Cancelled` で戻す（OS の完了を待たない、契約の「待ちを戻す」、#1451）。画面が結果を
+/// 受け取った後なら、画面には実際の結果が出る。アプリ終了時に終了処理の登録表（`fandhe_runtime::teardown`）から
+/// 呼ばれるほか、走査が始まる前の待ちから戻れなくなった呼び出し側が別スレッドから呼ぶ。止めた要求の完了が後から届いても、
+/// 観測バッファと受け口から消してあるため id の照合で捨てられる。Android は `BluetoothLeHelper.cancel` が走査・
+/// `onResume` 待ちの開始・要求の追跡を取り消すので、権限ダイアログの後に許可されても古い要求の走査は始まらない。
 ///
-/// 無効化も OS 側の停止も [`START`] の内側で行う。iOS / macOS の停止は専用キューへの同期ディスパッチで
+/// OS 側コールバックが取るロック（観測バッファ・待ち手・受け口）は握ったまま OS の停止を呼ばない
+/// （`device-bridge-contracts.md` 11 節）。無効化も OS 側の停止も [`START`] の内側で行う。iOS / macOS の停止は専用キューへの同期ディスパッチで
 /// main を使わず、そのキューのコールバックも `START` を取らないためデッドロックしない。Windows の停止は
-/// 送信のみ。いずれも利用者コードは走らない（待ち手の通知は別スレッドの `recv` が起こされるだけ）。
+/// 送信のみ。Android の取り消しは UI スレッドへ積むだけで Rust へ同期でコールバックしない（後に来る開始依頼と同じ
+/// キューに積むので、取り消しが次の要求を消さない）。いずれも利用者コードは走らない（待ち手の通知は別スレッドの `recv` が起こされるだけ）。
 pub fn stop_shared_scan() {
     let _guard = START.lock().unwrap_or_else(|e| e.into_inner());
     drop_waiter();
+    // 画面の要求も捨てる。結果がまだ画面へ渡っていなければ、画面の effect は自分の id を見失い
+    // （`poll_and_finish_owned` の `on_lost`）、`Cancelled` で終わる。
+    bridge::SLOT.reset();
     OBSERVED.clear();
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     crate::apple::stop();
+    #[cfg(target_os = "android")]
+    crate::android::cancel_ble_scan();
+    // ponytail: Windows のワーカーがアダプタの取得（`.get()`）や `Stopped` の待ちで詰まっていると、停止の合図は `.get()` が
+    // 戻るまで処理されない。新しいワーカーも同じ原因で詰まりうるが、そのつど `stop_shared_scan` で戻れる。
+    // 詰まりの報告が出たら、WinRT の完了をコールバックで受ける形（`SetCompleted`）へ直す。
     #[cfg(target_os = "windows")]
     crate::windows::stop_shared();
 }
@@ -553,11 +570,15 @@ pub(crate) fn register_teardown() {
 mod tests {
     use super::*;
 
+    /// 共有の static（`START`・`WAITER`・`bridge::SLOT`）を触るテストを直列にする。
+    static SHARED: Mutex<()> = Mutex::new(());
+
     /// 停止が [`START`] の外で無効化すると、停止の途中で登録された新しい要求の待ち手と観測を消す。
     /// `START` を保持した側が新しい要求を登録済みの状態で停止を並行させ、停止が解放を待つなら、
     /// 新しい要求の完了は待ち手へ届く。
     #[test]
     fn stop_does_not_invalidate_request_registered_before_it_acquires_start() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
         let (tx, rx) = std::sync::mpsc::channel();
         let start = START.lock().unwrap_or_else(|e| e.into_inner());
         let id = bridge::begin();
@@ -572,6 +593,77 @@ mod tests {
         );
         drop(start);
         stopper.join().unwrap();
+    }
+
+    /// 走査が始まる前で OS の完了が来ない要求も、`stop_shared_scan` で同期入口の待ち手と画面の要求の両方が戻る。
+    /// 受け口を空けないと、画面は自分の id を見失わず `Scanning` のまま残る（#1451）。
+    #[test]
+    fn stop_releases_waiter_and_screen_request_without_os_completion() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiter_id = {
+            let _start = START.lock().unwrap_or_else(|e| e.into_inner());
+            let id = bridge::begin();
+            *WAITER.lock().unwrap() = Some((id, tx));
+            OBSERVED.begin(id);
+            id
+        };
+        stop_shared_scan();
+        assert_eq!(
+            rx.recv_timeout(std::time::Duration::from_secs(1)),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+            "停止で同期入口の待ち手が戻らない"
+        );
+
+        let screen_id = {
+            let _start = START.lock().unwrap_or_else(|e| e.into_inner());
+            let id = bridge::begin();
+            OBSERVED.begin(id);
+            id
+        };
+        assert_ne!(waiter_id, screen_id);
+        stop_shared_scan();
+        assert!(
+            bridge::SLOT.snapshot_of(screen_id).is_none(),
+            "停止の後も画面の要求が受け口に残っている"
+        );
+        // 止めた要求の完了が後から届いても受け口へ戻らない。
+        finish(screen_id, Ok(()));
+        assert!(bridge::SLOT.snapshot_of(screen_id).is_none());
+    }
+
+    /// 停止の直後に始めた新しい要求へ、止めた要求の広告・完了が混ざらない。
+    #[test]
+    fn stale_completion_after_stop_does_not_leak_into_next_request() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        let old_id = {
+            let _start = START.lock().unwrap_or_else(|e| e.into_inner());
+            let id = bridge::begin();
+            OBSERVED.begin(id);
+            id
+        };
+        stop_shared_scan();
+        let new_id = {
+            let _start = START.lock().unwrap_or_else(|e| e.into_inner());
+            let id = bridge::begin();
+            OBSERVED.begin(id);
+            id
+        };
+        OBSERVED.observe(old_id, dev("old", None, Some(-10)));
+        finish(old_id, Err(BluetoothLeError::Disabled("x")));
+        assert_eq!(
+            bridge::SLOT.snapshot_of(new_id),
+            Some(None),
+            "止めた要求の完了が新しい要求を確定させた"
+        );
+        OBSERVED.observe(new_id, dev("new", None, Some(-50)));
+        finish(new_id, Ok(()));
+        let rows = bridge::SLOT.snapshot_of(new_id).flatten();
+        assert!(
+            matches!(&rows, Some(Ok(r)) if r.len() == 1 && r[0].id == "new"),
+            "止めた要求の広告が混ざった: {rows:?}"
+        );
+        bridge::SLOT.clear(new_id);
     }
 
     fn dev(id: &str, name: Option<&str>, rssi: Option<i16>) -> BleDevice {
