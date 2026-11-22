@@ -19,6 +19,12 @@ thiserror = { workspace = true }
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
 
+# Web 実装（`web.rs`）は探り用の要素の計算済みスタイルで `env(safe-area-inset-*)` を読む（#1485 で `fandhe-web-dom` から移した）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "HtmlElement", "CssStyleDeclaration", "Node", "Element"] }
+
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }
