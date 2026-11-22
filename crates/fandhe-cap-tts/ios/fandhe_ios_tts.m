@@ -27,10 +27,10 @@
 //     から呼ぶため、直前の発話の完了を待たずに次の発話が来ても壊れない）。
 //   fandhe_ios_tts_stop(void) -> 0 で成功。発話していなければ何もせず 0 を返す
 //     （`Tts::stop` の契約「発話していなければ何もせず Ok」と対）。停止によって
-//     中断された発話があれば `didCancelSpeechUtterance:` が自動的に発火し、
-//     その世代の `wait_outcome` を `Ok(())` で解決する（`AVSpeechSynthesizerDelegate`
-//     の契約。ユーザー操作による停止を失敗として扱わない、`CommandTts::wait_outcome`
-//     doc と同じ判断）。
+//     中断された発話があれば `didCancelSpeechUtterance:` が発火し、その世代を
+//     キャンセルとして通知する（ユーザー操作による停止を失敗として扱わない、`CommandTts::wait_outcome`
+//     doc と同じ判断）。Rust 側 `IosTts::stop` は 0 を受けた時点で delegate を待たずに
+//     `wait_outcome` を戻すため、この通知が来なくても待ちは残らない（#1451）。
 //
 // `fandhe_rust_tts_outcome`（Rust 側 `ios.rs` が公開する `extern "C"` 関数）は
 // AVFoundation が提供する delegate コールバックのスレッド（メインスレッド想定だが
@@ -38,9 +38,10 @@
 // スレッドからの呼び出しにも安全な `Mutex`/`Condvar` で受ける
 // （`ios.rs` の `TtsOutcome` 参照）。
 //
-// 呼び出しスレッド契約: proxy の TTS ワーカースレッド 1 本（`driver.rs` の
-// `worker_loop`）からのみを想定する。`UIPasteboard`/`CMMotionManager` と異なり
-// `AVSpeechSynthesizer` は main スレッド専用の契約を持たない（Apple のドキュメントに
+// 呼び出しスレッド契約: proxy の TTS ワーカースレッド（`driver.rs` の `worker_loop`）と、
+// 公開入口 `platform_tts()` を使う任意のスレッドから呼ばれる。`speak`/`stop` は Rust 側
+// （`ios.rs` の `TtsOutcome` の `ops`）で直列にしてから呼ぶ（#1451）。
+// `UIPasteboard`/`CMMotionManager` と異なり `AVSpeechSynthesizer` は main スレッド専用の契約を持たない（Apple のドキュメントに
 // main スレッド限定の明記が無い）ため、`fandhe-platform-apple` の `is_main_thread()` 検査を
 // 付けない（`ios.rs` の `IosTts` doc に理由を記載）。
 //
