@@ -11,7 +11,7 @@
 //! I/O を持たないため「端末依存」には当たらず、画面ファイルと一緒に削除できる
 //! （保存の実装は `fandhe-cap-local-storage-kv`）。
 //!
-//! `fandhe-cap-local-storage-kv` の driver が `fandhe_device::storage::FsStorage` を
+//! `fandhe-cap-local-storage-kv` の driver が `Storage`（`platform_local_storage_kv()`。Web は `localStorage`）を
 //! newtype で [`NoteStorage`] へ橋渡しし、レジストリの `init` 行が渡す状態ファクトリ
 //! （`fn() -> StorageNoteState`）が [`StorageNoteState::with_storage`] を呼んで
 //! 構築時に保存済みメモを読み込む（＝再起動後の復元）。`Default` 実装は保存先を

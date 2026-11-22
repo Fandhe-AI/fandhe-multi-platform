@@ -7,9 +7,6 @@
 use fandhe_core::screens::storage_note::{NoteStorage, NoteStorageError, StorageNoteState};
 use fandhe_device::storage::{Storage, StorageError};
 
-#[cfg(test)]
-use crate::contract::FsStorage;
-
 /// `fandhe_device::storage::StorageError` を `fandhe_core::screens::storage_note::NoteStorageError` へ変換する。
 /// `StorageError` の内部構造（`std::io::Error` 等）は `fandhe-core` 側へ漏らさず、`Display` の文言のみを転送する
 /// （security.md A09 準拠）。
@@ -63,6 +60,7 @@ pub fn storage_note_state() -> StorageNoteState {
 mod tests {
     use super::*;
     use crate::contract::DataDir;
+    use crate::contract::FsStorage;
     use std::sync::{Arc, Mutex};
 
     /// `fandhe_device::storage::Storage` のインメモリ実装。`Storage` トレイト側で

@@ -11,7 +11,7 @@
 //! 守らない範囲: 複数プロセスからの同時書き込みの調停、OS によるアプリデータの消去、暗号化（秘密値は
 //! `fandhe-cap-secure-credential` を使う）。
 //!
-//! 契約（`contract`）・失敗の種類（`error`）・ノート保存の橋渡し（`driver`）・保存先の解決（`android`・`ios`）を
+//! 契約（`contract`）・失敗の種類（`error`）・ノート保存の橋渡し（`driver`）・保存先の解決（`android`・`ios`）・Web の `localStorage`（`web`）を
 //! 1 つに集める。画面の状態型を参照してよいのは `driver` だけ。
 
 #![forbid(unsafe_code)]
@@ -35,7 +35,8 @@ pub(crate) use driver::*;
 pub use error::LocalStorageKvError;
 
 /// 現在の OS の保存先を返す。Android は内部ストレージ（`getFilesDir()` 相当）、iOS は `Documents/`、
-/// それ以外は `$HOME/.fandhe`。解決できなければ `Err`（ダミーの保存先へは倒さない）。
+/// それ以外は `$HOME/.fandhe`。解決できなければ `Err`（ダミーの保存先へは倒さない）。Web は保存先のディレクトリを
+/// 持たず `Unsupported` になる（Web の保存は [`platform_local_storage_kv`] を使う）。
 pub fn data_dir() -> Result<DataDir, LocalStorageKvError> {
     #[cfg(target_os = "android")]
     return android::data_dir();
@@ -48,6 +49,7 @@ pub fn data_dir() -> Result<DataDir, LocalStorageKvError> {
 
 /// 画面の状態型に依存しない入口。全 OS とも [`Storage`] として返す（#1490 で `FsStorage` から変えた。契約は `contract`）。
 /// Web はブラウザの `localStorage`、それ以外は [`data_dir`] を保存先にした `FsStorage`。保存先を解決できなければ `Err`。
+/// Web は常に `Ok` を返し、`localStorage` が使えないことは `read` / `write` の `Unsupported` で分かる（呼び出しごとに取り直すため）。
 pub fn platform_local_storage_kv() -> Result<Box<dyn Storage>, LocalStorageKvError> {
     #[cfg(target_arch = "wasm32")]
     return Ok(Box::new(web::WebLocalStorage));

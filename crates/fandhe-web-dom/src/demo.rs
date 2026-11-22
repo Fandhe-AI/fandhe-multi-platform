@@ -207,7 +207,7 @@ use fandhe_core::screens::sleep_lock_events_show::{
 use fandhe_core::screens::speech_recognize::{
     current_screen as current_speech_recognize_screen, SpeechRecognizeState,
 };
-use fandhe_core::screens::storage_note::{storage_note_screen, StorageNoteState};
+use fandhe_core::screens::storage_note::storage_note_screen;
 use fandhe_core::screens::system_accent_color_show::{
     system_accent_color_show_web_screen, SystemAccentColorShowState,
 };
@@ -1058,7 +1058,7 @@ pub fn mount_http_fetch_screen(root_id: &str) -> Result<(), JsValue> {
 pub fn mount_storage_note_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
 
-    let initial_state: StorageNoteState = fandhe_cap_local_storage_kv::driver::storage_note_state();
+    let initial_state = fandhe_cap_local_storage_kv::driver::storage_note_state();
     super::mount(root, storage_note_screen(), initial_state)
 }
 
