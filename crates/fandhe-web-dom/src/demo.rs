@@ -884,7 +884,7 @@ pub fn mount_accessibility_prefs_show_screen(root_id: &str) -> Result<(), JsValu
 }
 
 /// `root_id` が指す要素へ型サンプル「システムのアクセント色」（Issue #423）をマウントする
-/// 検証専用エントリポイント。`super::system_accent_color::system_accent_color_show_effect` を
+/// 検証専用エントリポイント。`fandhe_cap_system_accent_color::driver::system_accent_color_show_effect`（#1485 で機能 crate へ移した）を
 /// effect として渡すため、CSS `AccentColor` の 1 秒ごとの読み直しが動く。
 /// 画面は「ブラウザが返した色」の注記付き（`system_accent_color_show_web_screen`）。
 ///
@@ -897,7 +897,7 @@ pub fn mount_system_accent_color_show_screen(root_id: &str) -> Result<(), JsValu
         root,
         system_accent_color_show_web_screen(),
         SystemAccentColorShowState::default(),
-        super::system_accent_color::system_accent_color_show_effect,
+        fandhe_cap_system_accent_color::driver::system_accent_color_show_effect,
     )
 }
 

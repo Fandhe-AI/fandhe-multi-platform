@@ -1,32 +1,27 @@
-//! 型サンプル「システムのアクセント色」の Web 経路（親 #103、Issue #423）。
+//! system-accent-color の Web 経路（親 #103、Issue #423。#1485 で `fandhe-web-dom` から機能 crate へ移した）。
 //!
-//! `fandhe_core::screens::system_accent_color_show`（端末依存ゼロ）の画面を
-//! [`super::mount::mount_with_effect`] の effect として駆動する。値の取得は CSS システムカラー
-//! `AccentColor` を非表示の探り用要素の `color` に指定し、`getComputedStyle` で読み戻す。
-//! `AccentColorSource` トレイトは経由しない（トレイト doc どおり）。共有するのは
-//! `fandhe_cap_system_accent_color::READ_INTERVAL` だけ。
+//! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ [`read`] を使う。
+//! - 同期の入口 [`WebAccentColor`]: `driver::platform_system_accent_color()` の wasm32 分岐が返す。
+//!   `#[fandhe::main]`（egui の canvas）のアプリが effect から読む
+//! - 画面側 [`start_screen`]: `driver` の wasm32 版 `system_accent_color_show_effect`（DOM 出力の `mount_with_effect`）が
+//!   呼び、マウントごとに `setInterval(READ_INTERVAL)` で読み直して、最初の値と変化だけを渡す
 //!
-//! # 方式
-//!
-//! `setInterval(READ_INTERVAL)` を 1 マウント 1 本だけ張り、tick ごとに読み直す（`change` 系は
-//! 購読しない。bfcache 復帰で古い値が残らない）。値が変わったときだけ apply する。
-//! `AccentColor` を解さないブラウザではインライン指定が捨てられ空になる。その場合に継承色
-//! （黒など）を読むと嘘の成功になるため、先に非対応として弾く。探り用の要素は読むたびに作り、
-//! 読んだ直後に除去する。経過時間は測らない（間隔は `setInterval` 任せ。壁時計は使わない）。
+//! 値は CSS システムカラー `AccentColor` を非表示の探り用要素の `color` に指定し、`getComputedStyle` で読み戻す。
+//! `AccentColor` を解さないブラウザではインライン指定が捨てられ空になる。その場合に継承色（黒など）を読むと
+//! 嘘の成功になるため、先に非対応として弾く。探り用の要素は読むたびに作り、読んだ直後に除去する。
+//! `change` 系は購読しない（bfcache 復帰で古い値が残らない）。経過時間は測らない（間隔は `setInterval` 任せ）。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
-//! 守る: 嘘の色を出さない（非対応は「取得できません」、解析不能は失敗）、破棄時に
-//! `clearInterval` と closure・探り用要素を解放する、色を `console` やエラー文言へ出さない。
+//! 守る: 嘘の色を出さない（`window`・`document`・`body` が無い・`AccentColor` 非対応は `Unsupported`、
+//! 要素の作成・解析の失敗は `Internal`）、破棄時に `clearInterval` と closure を解放する（`on_mount_release`）、
+//! 色を `console` やエラー文言へ出さない。
 //! 守らない: 反映の遅れ（最大 `READ_INTERVAL` + 1 フレーム。背景タブではさらに遅れる）、
 //! ブラウザが返す固定値（青）を本物と区別しないこと（Safari 16.5+・Firefox 103+ 等）、
 //! 複数タブ間の食い違い、`forced-colors` / `color-scheme` による値の違い。
 
-use fandhe_core::screens::system_accent_color_show::{ReadFailure, Rgb};
-
-/// 取得失敗時の固定文言（ブラウザ固有の値を含めない）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-const FAILED_LABEL: &str = "アクセント色の取得";
+use crate::contract::Rgb;
+use crate::error::SystemAccentColorError;
 
 /// `getComputedStyle` の `color`（`rgb(R, G, B)` / `rgba(R, G, B, A)`）を解析する純関数。
 /// 成分は 0..=255 の整数だけ受け、アルファは捨てる。それ以外（`color(srgb ...)` 等）は `None`。
@@ -60,73 +55,66 @@ pub(crate) fn rgb_from_computed(value: &str) -> Option<Rgb> {
 }
 
 /// インライン指定の読み戻し（`inline`）と計算済みの色（`computed`）を読み取り結果へ写す。
-/// `inline` が空なら `AccentColor` を解さない環境なので、`computed`（継承色）は見ずに非対応。
+/// `inline` が空なら `AccentColor` を解さない環境なので、`computed`（継承色）は見ずに非対応。解析できなければ `Internal`。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn classify(inline: &str, computed: Option<&str>) -> Result<Rgb, ReadFailure> {
+pub(crate) fn classify(
+    inline: &str,
+    computed: Option<&str>,
+) -> Result<Rgb, SystemAccentColorError> {
     if inline.trim().is_empty() {
-        return Err(ReadFailure::Unsupported);
+        return Err(SystemAccentColorError::Unsupported);
     }
     computed
         .and_then(rgb_from_computed)
-        .ok_or_else(|| ReadFailure::Failed(FAILED_LABEL.to_string()))
+        .ok_or(SystemAccentColorError::Internal)
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use web::system_accent_color_show_effect;
-
-/// マウント破棄時にタイマーを解放する。`mount::release_features` から呼ばれる。
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::release_mount;
+pub(crate) use browser::{WebAccentColor, start_screen};
 
 #[cfg(target_arch = "wasm32")]
-mod web {
+mod browser {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
 
-    use fandhe_cap_system_accent_color::READ_INTERVAL;
-    use fandhe_core::screens::system_accent_color_show::{
-        apply_read, ReadFailure, Rgb, SystemAccentColorShowState,
-    };
+    use fandhe_platform_web::{is_live, on_mount_release};
     use wasm_bindgen::prelude::*;
 
-    use super::{classify, FAILED_LABEL};
-    use crate::mount::{is_live, Applier};
+    use super::classify;
+    use crate::contract::{AccentColorSource, READ_INTERVAL, Rgb};
+    use crate::error::SystemAccentColorError;
 
-    struct Entry {
-        handle: i32,
-        // 破棄まで closure を生存させるために保持する。
-        _closure: Closure<dyn FnMut()>,
-    }
+    type ReadResult = Result<Rgb, SystemAccentColorError>;
 
-    thread_local! {
-        /// マウントごとのタイマー（1 マウント 1 本）。`None` は登録失敗済みの印。
-        static TIMERS: RefCell<HashMap<u64, Option<Entry>>> = RefCell::new(HashMap::new());
-    }
+    /// 同期の入口の Web 実装。状態を持たず、呼ばれるたびにブラウザの値を読む（JS の値を保持しないので `Send + Sync`）。
+    pub(crate) struct WebAccentColor;
 
-    type ReadResult = Result<Rgb, ReadFailure>;
-
-    fn failed() -> ReadFailure {
-        ReadFailure::Failed(FAILED_LABEL.to_string())
+    impl AccentColorSource for WebAccentColor {
+        fn read(&self) -> ReadResult {
+            read()
+        }
     }
 
     /// 探り用の要素を作って読み、結果にかかわらず除去する。
     fn read() -> ReadResult {
-        let window = web_sys::window().ok_or(ReadFailure::Unsupported)?;
-        let document = window.document().ok_or(ReadFailure::Unsupported)?;
-        let body = document.body().ok_or(ReadFailure::Unsupported)?;
+        let window = web_sys::window().ok_or(SystemAccentColorError::Unsupported)?;
+        let document = window
+            .document()
+            .ok_or(SystemAccentColorError::Unsupported)?;
+        let body = document.body().ok_or(SystemAccentColorError::Unsupported)?;
         let probe = document
             .create_element("span")
-            .map_err(|_| failed())?
+            .map_err(|_| SystemAccentColorError::Internal)?
             .dyn_into::<web_sys::HtmlElement>()
-            .map_err(|_| failed())?;
+            .map_err(|_| SystemAccentColorError::Internal)?;
         let style = probe.style();
         if style.set_property("display", "none").is_err()
             || style.set_property("color", "AccentColor").is_err()
             || body.append_child(&probe).is_err()
         {
             probe.remove();
-            return Err(failed());
+            return Err(SystemAccentColorError::Internal);
         }
         let inline = style.get_property_value("color").unwrap_or_default();
         let computed = window
@@ -138,29 +126,48 @@ mod web {
         classify(&inline, computed.as_deref())
     }
 
-    /// `mount_with_effect` へ渡す effect。マウントごとに 1 度だけタイマーを張る。
-    pub fn system_accent_color_show_effect(
-        _state: &SystemAccentColorShowState,
-        applier: &Applier<SystemAccentColorShowState>,
-    ) {
-        let mount_id = applier.mount_id();
+    /// `Entry` が `None` のマウントは登録失敗済み。再描画のたびに effect が走り直しても
+    /// 失敗を繰り返し届けないための印。
+    struct Entry {
+        handle: i32,
+        // 破棄まで closure を生存させるために保持する。
+        _closure: Closure<dyn FnMut()>,
+    }
+
+    thread_local! {
+        /// マウントごとのタイマー（1 マウント 1 本）。
+        static TIMERS: RefCell<HashMap<u64, Option<Entry>>> = RefCell::new(HashMap::new());
+    }
+
+    /// マウント破棄時（`fandhe_platform_web::on_mount_release` 経由）にタイマーを止め、closure を解放する。
+    fn release_mount(mount_id: u64) {
+        if let Some(Some(entry)) = TIMERS.with(|t| t.borrow_mut().remove(&mount_id))
+            && let Some(w) = web_sys::window()
+        {
+            w.clear_interval_with_handle(entry.handle);
+        }
+    }
+
+    /// マウントごとに 1 度だけタイマーを張る（2 回目以降は何もしない）。`deliver` は登録の成否が決まったときに
+    /// 最初の値（登録失敗なら `Internal`）で 1 度、以後は値が変わったときだけ呼ぶ。破棄済みのマウントには届けない。
+    pub(crate) fn start_screen(mount_id: u64, deliver: impl Fn(ReadResult) + 'static) {
+        on_mount_release("system_accent_color", release_mount);
         if TIMERS.with(|t| t.borrow().contains_key(&mount_id)) {
             return;
         }
+        let deliver = Rc::new(deliver);
         let initial = read();
-        let last = Rc::new(RefCell::new(initial.clone()));
+        let last = RefCell::new(initial);
 
-        let tick_applier = applier.clone();
+        let tick_deliver = deliver.clone();
         let closure = Closure::<dyn FnMut()>::new(move || {
             if !is_live(mount_id) {
                 return;
             }
-            let r = read();
-            if r == *last.borrow() {
-                return;
+            let now = read();
+            if last.replace(now) != now {
+                tick_deliver(now);
             }
-            *last.borrow_mut() = r.clone();
-            tick_applier.apply(move |s| apply_read(s, r));
         });
 
         let handle = web_sys::window().and_then(|w| {
@@ -181,20 +188,12 @@ mod web {
                         }),
                     );
                 });
-                applier.apply(move |s| apply_read(s, initial));
+                deliver(initial);
             }
-            // 最初の値を出し続けず失敗表示にする（嘘の成功を避ける）。
+            // 最初の値を出し続けず失敗にする（嘘の成功を避ける）。
             None => {
                 TIMERS.with(|t| t.borrow_mut().insert(mount_id, None));
-                applier.apply(|s| apply_read(s, Err(failed())));
-            }
-        }
-    }
-
-    pub(crate) fn release_mount(mount_id: u64) {
-        if let Some(Some(entry)) = TIMERS.with(|t| t.borrow_mut().remove(&mount_id)) {
-            if let Some(w) = web_sys::window() {
-                w.clear_interval_with_handle(entry.handle);
+                deliver(Err(SystemAccentColorError::Internal));
             }
         }
     }
@@ -249,16 +248,16 @@ mod tests {
         // 非対応: インライン指定が捨てられた環境の継承色は読まない。
         assert_eq!(
             classify("", Some("rgb(0, 0, 0)")),
-            Err(ReadFailure::Unsupported)
+            Err(SystemAccentColorError::Unsupported)
         );
-        assert!(matches!(
+        assert_eq!(
             classify("AccentColor", None),
-            Err(ReadFailure::Failed(_))
-        ));
-        assert!(matches!(
+            Err(SystemAccentColorError::Internal)
+        );
+        assert_eq!(
             classify("AccentColor", Some("x")),
-            Err(ReadFailure::Failed(_))
-        ));
+            Err(SystemAccentColorError::Internal)
+        );
         assert_eq!(
             classify("accentcolor", Some("rgb(10, 132, 255)")),
             Ok(rgb(10, 132, 255))

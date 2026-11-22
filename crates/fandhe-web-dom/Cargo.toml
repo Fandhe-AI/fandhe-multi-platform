@@ -95,6 +95,7 @@ fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }
 # Issue #1303: ゲームコントローラの契約（`Gamepad`・`GamepadSnapshot`・`normalize_axis` 等）の正本。Web 実装の本体は本クレートに残す。
 fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }
 fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
+# system-accent-color の Web 実装（`system_accent_color_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }
 # Issue #1187: AR 表示の純関数・定数（`checked_reading`・`READ_INTERVAL` など）の正本。Web 実装の本体は本クレートに残す。
 fandhe-cap-ar = { path = "../fandhe-cap-ar" }
