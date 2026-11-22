@@ -5,7 +5,7 @@
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod window_management_show;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは本モジュール外
-//! （`fandhe-cap-window-management` の `driver.rs`、Web は `fandhe-web-dom`）が
+//! （`fandhe-cap-window-management` の `driver.rs`。Web の DOM 出力も同じ crate の wasm32 版 effect）が
 //! [`take_request`] で要求を観測し、[`finish`] / [`apply_observed`] / [`apply_support`] で読み戻した値を
 //! 注入する（`fullscreen_toggle.rs` と同型）。契約の SSOT は `fandhe_cap_window_management`。
 //! 後続の OS 実装（Windows #637・Web #638）が共通コア画面を触らないよう、状態・定数・文言は
@@ -29,10 +29,10 @@ pub const ALWAYS_ON_TOP_ON_BUTTON_ID: WidgetId = WidgetId::from_raw(3);
 pub const ALWAYS_ON_TOP_OFF_BUTTON_ID: WidgetId = WidgetId::from_raw(4);
 
 /// 既定の内側サイズ（幅, 高さ）。起動時のウィンドウサイズと「既定サイズに戻す」の目標の SSOT。
-/// `fandhe` の入口（`src/entry/mod.rs`）・`fandhe-cap-window-management` の effect ドライバ、`fandhe-web-dom` が参照する
+/// `fandhe` の入口（`src/entry/mod.rs`）・`fandhe-cap-window-management` の effect ドライバ（native・wasm32）が参照する
 /// （`fandhe-core` は `fandhe-device` に依存できないため、契約側ではなくここに置く）。
 pub const DEFAULT_INNER_SIZE: [f32; 2] = [480.0, 360.0];
-/// 操作の確定を待つ期限（秒）。全 OS 共通の契約で、proxy と web-dom が参照する。
+/// 操作の確定を待つ期限（秒）。全 OS 共通の契約で、`fandhe-cap-window-management` の effect ドライバ（native・wasm32）が参照する。
 pub const CONFIRM_TIMEOUT_SECS: u64 = 3;
 
 /// 左上へ移動するボタンの文言。

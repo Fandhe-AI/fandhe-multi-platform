@@ -16,9 +16,15 @@
 //! - 非表示中（最小化・背景）は位置と大きさを読めない値として扱う。全画面かどうかは `fullscreenElement` と
 //!   `display-mode: fullscreen` から読み、読めなければ `None`
 //!
+//! # DOM 出力の画面（`driver` の wasm32 版 effect）が守ること
+//!
+//! 二重発送しない（世代ごとに 1 回）、結果を届ける前に確認待ちを取り出して確定する（契約表 2）、破棄時に `clearTimeout`
+//! してから closure を drop する。bfcache 中はタイマーが凍結する。確認待ちは破棄せず、復帰後の最初の tick で期限を判定する
+//! （期限を過ぎていれば失敗で確定する）。
+//!
 //! # 結果の写像（`request`）
 //!
-//! 非対応・最前面は `Unsupported`、引数の検証（有限・値域・外枠と内側の差分）に落ちたら `Internal`（依頼を出さない）、
+//! 非対応・最前面は `Unsupported`、引数の検証（有限・値域）に落ちた・外枠と内側が読めないときは `Internal`（依頼を出さない）、
 //! `moveTo` / `resizeTo` の例外も `Internal`。作業領域が読めなければ `target` は `Internal`。
 //! 例外の `message`・座標・寸法はログにも画面にも出さない（security.md A09）。
 //!
@@ -182,7 +188,9 @@ mod browser {
         }
 
         fn target(&self) -> Result<WindowFrame, WindowManagementError> {
-            read_work_area().ok_or(WindowManagementError::Internal("window-management target"))
+            read_work_area().ok_or(WindowManagementError::Internal(
+                "window-management work area",
+            ))
         }
 
         fn request(&self, op: WindowOp) -> Result<(), WindowManagementError> {
@@ -190,8 +198,9 @@ mod browser {
                 return Err(WindowManagementError::Unsupported);
             }
             let snap = read_snapshot();
-            // 引数を検証してから丸める。検証に落ちたら依頼を出さない。
+            // 引数を検証してから丸める。検証に落ちた・外枠と内側が読めないときは依頼を出さない。
             let input = WindowManagementError::Internal("window-management input");
+            let frame = WindowManagementError::Internal("window-management frame");
             let win = web_sys::window().ok_or(WindowManagementError::Unsupported)?;
             let res = match op {
                 WindowOp::MoveTo { x, y } => {
@@ -200,7 +209,7 @@ mod browser {
                 }
                 WindowOp::ResizeInner { width, height } => {
                     let (w, h) =
-                        outer_for_inner(width, height, snap.outer, snap.inner).ok_or(input)?;
+                        outer_for_inner(width, height, snap.outer, snap.inner).ok_or(frame)?;
                     win.resize_to(w, h)
                 }
                 WindowOp::SetAlwaysOnTop(_) => return Err(WindowManagementError::Unsupported),
@@ -217,7 +226,7 @@ mod browser {
         get(o, key).as_f64()
     }
 
-    /// 単調時計（ミリ秒）。取れなければ 0（期限の判定が遅れるだけで成功にはならない）。
+    /// 単調時計（ミリ秒）。取れなければ 0（経過が進まず期限が来ないため反映中のまま残りうるが、成功にはならない）。
     pub(crate) fn now_ms() -> f64 {
         web_sys::window()
             .and_then(|w| w.performance())

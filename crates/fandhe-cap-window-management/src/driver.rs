@@ -9,7 +9,7 @@
 //! Web（wasm32）は `web.rs` の `WebWindowManager`（#638。#1485 で `fandhe-web-dom` から移した）を返す。
 //! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、毎フレームの
 //! 描画ループが無いため、確認待ちと平常時の読み直しを `web.rs` の `setTimeout` で刻み、期限は `performance.now()` で測る
-//! （`std::time::Instant` は wasm32 で panic するため、下の `drive` は native に限る）。判定（`plan`・`reached`）は共有する。
+//! （`std::time::Instant` は wasm32 で panic するため、下の `drive` は native に限る）。判定（`plan`・`reached`・`confirm_step`）と写像（`observed_from`・`to_failure`）は共有する。
 //!
 //! # 実装
 //!
@@ -22,7 +22,7 @@
 //!
 //! # スレッド・再描画
 //!
-//! 全 OS とも UI スレッド（egui の update ループ）で同期に呼び、ワーカーは作らない。
+//! デスクトップは UI スレッド（egui の update ループ）、Web は JS のメインスレッド（effect と `setTimeout`）で同期に呼び、ワーカーは作らない。
 //! 確認待ち中は [`request_slot::POLL_INTERVAL`] で次フレームを予約する（契約表 4）。平常時は
 //! 外部変化（ドラッグ・外部からの最前面変更）を拾うため 1 秒後の読み直しだけを予約し、
 //! 再描画ループは作らない。座標・画面の大きさはログへ出さない。
@@ -426,7 +426,8 @@ fn web_tick(applier: &fandhe_platform_web::Applier<WindowManagementState>, id: u
     use crate::web::{CONFIRM_POLL_MS, IDLE_REFRESH_MS};
     let snap = crate::web::read_snapshot();
     if let Some((op, elapsed_ms)) = crate::web::pending_elapsed(id) {
-        let elapsed = Duration::from_secs_f64(elapsed_ms.max(0.0) / 1000.0);
+        // `performance.now()` の差分は有限。念のため非有限・負は 0 として扱う（期限が来ず成功にもならない）。
+        let elapsed = Duration::try_from_secs_f64(elapsed_ms / 1000.0).unwrap_or_default();
         if let Some(result) = confirm_step(elapsed, &op, &snap) {
             web_complete(applier, id, result, snap);
         }
@@ -700,6 +701,28 @@ mod tests {
         let at = src.find(needle).expect("wasm32 の dispatch が無い");
         let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
         assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
+
+    /// Web の提供範囲（移動・サイズ変更はできるが最前面はできない）で最前面を頼むと、依頼を出さずに非対応で返す（#1485）。
+    #[test]
+    fn plan_refuses_always_on_top_when_only_move_resize_is_supported() {
+        let snap = WindowSnapshot {
+            fullscreen: Some(false),
+            ..Default::default()
+        };
+        let support = WindowSupport {
+            move_resize: true,
+            always_on_top: false,
+        };
+        assert_eq!(
+            plan(
+                WindowAction::SetAlwaysOnTop(true),
+                support,
+                &snap,
+                &UnsupportedWindowManager
+            ),
+            Err(WindowFailure::Unsupported)
+        );
     }
 
     /// 期限を一致より先に判定し、期限後の一致は失敗、読めない値は一致しない（#1485 で Web の経路から共有へ移した）。
