@@ -318,7 +318,6 @@ fn release_features(mount_id: u64) {
     super::camera_preview_stream::release_mount(mount_id);
     super::multi_display::release_mount(mount_id);
     super::window_management::release_mount(mount_id);
-    super::foldable_posture::release_mount(mount_id);
     super::file_association::release_mount(mount_id);
     super::fullscreen_immersive::release_mount(mount_id);
     super::screen_orientation::release_mount(mount_id);

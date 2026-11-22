@@ -2,7 +2,7 @@
 //! 端末が「平ら」か「折れている」か、折れ目がどこを通るかを取得するための橋渡しで、
 //! 本 crate の `driver` が間隔つきで
 //! [`FoldablePostureSource::read`] を呼ぶ（pull 型。OS の変更通知は購読しない）。
-//! Web は `fandhe-web-dom` が Device Posture API と Viewport Segments API を読み、
+//! Web は本 crate の `web.rs`（#1485）が Device Posture API と Viewport Segments API を読み、
 //! 生の値を本モジュールの [`reading_from_raw`] に通して契約の値へ写す。
 //!
 //! # 契約
@@ -21,7 +21,7 @@
 //!   bfcache から戻ったときに古い値が残るため）
 //!
 //! - **未受信**: [`FoldablePostureSource::read`] の `Ok(None)`。画面は「読み取り中」に戻り、
-//!   前回値を残さない。ネイティブ OS 実装だけが返す（Web は [`reading_from_raw`] を直接使う）
+//!   前回値を残さない。ネイティブ OS 実装だけが返す（Web は値が常に読めるので返さない）
 //!
 //! # Android の写像（Issue #1097 で確定、実装は #1098）
 //!
@@ -216,7 +216,7 @@ pub fn fold_from_segments(
 }
 
 /// Web で読んだ生の値を契約の値へ写す。SSOT。姿勢 API が無いこと（`Unsupported`）の判定は
-/// JS のオブジェクトを見る `fandhe-web-dom` の責務で、ここでは扱わない。
+/// JS のオブジェクトを見る `web.rs` の責務で、ここでは扱わない。
 pub fn reading_from_raw(
     type_str: &str,
     segments: Option<&[SegmentRect]>,

@@ -14,27 +14,40 @@
 //! dispatch（[`platform_foldable_posture`]）は**最終形**。Android は `crate::android`
 //! （#1098 で実装済み）、他のネイティブ OS は対応表で未評価・対象外・できないのため
 //! `UnsupportedFoldablePosture` に固定する。iOS が `possible` になったら別の (a) で分岐を足す。
-//! Web は `fandhe-web-dom` が担う。
+//! Web は `web.rs`（#724。#1485 で `fandhe-web-dom` から移した）が返す。
+//!
+//! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
+//! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-use crate::contract::{self as dev, FoldablePostureSource, READ_INTERVAL};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::READ_INTERVAL;
+use crate::contract::{self as dev, FoldablePostureSource};
 use crate::error::FoldablePostureError;
 use fandhe_core::screens::foldable_posture_show::{
     self as core_screen, FAILED_LABEL, FoldablePostureShowState, ReadFailure, apply_pending,
     apply_read,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
-/// 現在のプラットフォームに応じた実装を返す。Android 以外のネイティブ OS は非対応。
+/// 現在のプラットフォームに応じた実装を返す。Android・Web 以外は非対応。
 pub fn platform_foldable_posture() -> Arc<dyn FoldablePostureSource> {
     #[cfg(target_os = "android")]
     {
         crate::android::implementation()
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebFoldablePosture)
+    }
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     {
         Arc::new(crate::contract::UnsupportedFoldablePosture)
     }
@@ -92,12 +105,14 @@ fn apply(
 }
 
 /// 最終読取の時刻と直近の結果が非対応だったか（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Timing {
     last_read: Option<Instant>,
     unsupported: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static TIMING: Mutex<Timing> = Mutex::new(Timing {
     last_read: None,
     unsupported: false,
@@ -105,6 +120,7 @@ static TIMING: Mutex<Timing> = Mutex::new(Timing {
 
 /// 間隔判定・読取・送信省略を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
 /// 次に読み直すまでの待ち時間を返す（予約しないときは `None`）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &FoldablePostureShowState,
     sender: &CompletionSender<FoldablePostureShowState>,
@@ -151,6 +167,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `foldable_posture_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn foldable_posture_show_effect(
     state: &FoldablePostureShowState,
     sender: &CompletionSender<FoldablePostureShowState>,
@@ -172,12 +190,45 @@ pub fn foldable_posture_show_effect(
     }
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに 1 度だけ
+/// `web.rs` のタイマーを張り、最初の値と変化だけを画面へ書き戻す。
+#[cfg(target_arch = "wasm32")]
+pub fn foldable_posture_show_effect(
+    _state: &FoldablePostureShowState,
+    applier: &fandhe_platform_web::Applier<FoldablePostureShowState>,
+) {
+    let mount_id = applier.mount_id();
+    let applier = applier.clone();
+    crate::web::start_screen(mount_id, move |r| {
+        let result = to_result(r);
+        applier.apply(move |s| apply(s, result));
+    });
+}
+
+// native の間隔つき pull（`drive`）のテスト。wasm32 の道は `web.rs` の純関数のテストが受け持つ。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedFoldablePosture;
     use core_screen::FoldablePostureView as View;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebFoldablePosture)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
+
+    /// 画面の失敗文言は端末の値（数字）を含まない（security.md A09。#1485 で Web の経路から移した）。
+    #[test]
+    fn failed_label_has_no_digits() {
+        assert!(!FAILED_LABEL.chars().any(|c| c.is_ascii_digit()));
+    }
 
     type Rx = std::sync::mpsc::Receiver<fandhe_runtime::Completion<FoldablePostureShowState>>;
 
