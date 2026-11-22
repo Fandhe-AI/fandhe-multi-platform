@@ -34,7 +34,8 @@
 //!   completion の `success` で `HandedOff` / `NoHandler`
 //! - Android: 電話は `ACTION_DIAL`、地図は `ACTION_VIEW` + [`GEO_URI`]。`ActivityNotFoundException` は
 //!   `NoHandler`。RESUMED でなければ起動せず失敗
-//! - Web: `location.href` へ [`PHONE_URI`] / [`GEO_URI`] を代入。`HandedOff` しか返せない
+//! - Web: `location.href` へ [`PHONE_URI`] / [`GEO_URI`] を代入。`HandedOff` しか返せない（#1490 で機能 crate へ移した）。`window` が無ければ `Unsupported`、
+//!   `set_href` の例外は `Internal`
 //!
 //! OS を正にする。事前判定（`canOpenURL`・`resolveActivity`・`AssocQueryStringW`）はしない。
 //! `LSApplicationQueriesSchemes`・`<queries>` は足さない。開いた後の状態は記憶も推測もせず、
