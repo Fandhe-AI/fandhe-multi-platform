@@ -9,7 +9,7 @@
 //!
 //! [`platform_display_refresh_hdr`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()`
 //! を持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、iOS: `ios`（#871）、
-//! Android: `android`（#872）、Web: `web`（#873。#1485 で `fandhe-web-dom` から移した））。それ以外は
+//! Android: `android`（#872）。Web は `web::WebDisplayRefreshHdr` を直接返す（#873。#1485 で `fandhe-web-dom` から移した））。それ以外は
 //! `UnsupportedDisplayRefreshHdr` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、

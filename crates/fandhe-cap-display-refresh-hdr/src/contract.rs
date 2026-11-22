@@ -8,9 +8,9 @@
 //!
 //! - 読めた: [`DisplayCapabilities`]。項目ごとに値か「取れない」（`None`）。HDR「いいえ」は
 //!   `Some(false)` で `None` と区別する
-//! - 非対応: `Err(DisplayRefreshHdrError::Unsupported)`
-//! - 失敗: `Err(DisplayRefreshHdrError::Internal("display_refresh_hdr read"))`（OS 呼び出しの失敗・窓が無い・
-//!   全項目が取れなかった場合。[`require_any`]）
+//! - 非対応: `Err(DisplayRefreshHdrError::Unsupported)`（OS が非対応。Web は JS の `window` が無い実行環境（Worker 等））
+//! - 失敗: `Err(DisplayRefreshHdrError::Internal("display_refresh_hdr read"))`（OS 呼び出しの失敗・アプリの窓が無い・
+//!   全項目が取れなかった場合。[`require_any`]。Web の `matchMedia` の例外を含む）
 //!
 //! キャンセル・権限ダイアログの経路は無い（権限不要の同期読み取りのみ）。
 //!
@@ -39,7 +39,8 @@
 //! - iOS（#871）: 今の Hz は常に `None`、HDR は `potentialEDRHeadroom`、広色域は `displayGamut`
 //!   （`.unspecified` は `None`）
 //! - Android（#872）: `Display` の Mode と `isHdr`、広色域は API 26+ のみ
-//! - Web（#873、#1485 で機能 crate へ移した）: `matchMedia`。Hz は `None`
+//! - Web（#873、#1485 で機能 crate へ移した）: `matchMedia`。Hz は `None`。`window` が無ければ `Unsupported`、
+//!   `matchMedia` の例外は `Internal`
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
@@ -98,10 +99,14 @@ pub fn hdr_from_headroom(headroom: f64) -> Option<bool> {
     headroom.is_finite().then_some(headroom > 1.0)
 }
 
+/// 読み取りの失敗を表す `Internal` の識別子（`require_any` と Web の `matchMedia` の例外が共有する）。
+pub(crate) const READ_FAILED: DisplayRefreshHdrError =
+    DisplayRefreshHdrError::Internal("display_refresh_hdr read");
+
 /// 4 項目すべて `None` なら `Internal`（嘘の成功の禁止）。
 pub fn require_any(c: DisplayCapabilities) -> Result<DisplayCapabilities, DisplayRefreshHdrError> {
     if c == DisplayCapabilities::default() {
-        return Err(DisplayRefreshHdrError::Internal("display_refresh_hdr read"));
+        return Err(READ_FAILED);
     }
     Ok(c)
 }

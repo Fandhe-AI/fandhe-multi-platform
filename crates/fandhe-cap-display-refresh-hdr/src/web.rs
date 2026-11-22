@@ -62,11 +62,8 @@ mod browser {
     use fandhe_platform_web::on_mount_release;
 
     use super::caps_from_raw;
-    use crate::contract::{DisplayCapabilities, DisplayRefreshHdr};
+    use crate::contract::{DisplayCapabilities, DisplayRefreshHdr, READ_FAILED};
     use crate::error::DisplayRefreshHdrError;
-
-    const READ_FAILED: DisplayRefreshHdrError =
-        DisplayRefreshHdrError::Internal("display_refresh_hdr read");
 
     /// 同期の入口の Web 実装。状態を持たず、呼ばれるたびにブラウザの値を読む（JS の値を保持しないので `Send + Sync`）。
     pub(crate) struct WebDisplayRefreshHdr;
@@ -118,7 +115,7 @@ mod tests {
     const SRGB: &str = "(color-gamut: srgb)";
 
     fn failed() -> Result<DisplayCapabilities, DisplayRefreshHdrError> {
-        Err(DisplayRefreshHdrError::Internal("display_refresh_hdr read"))
+        Err(crate::contract::READ_FAILED)
     }
 
     #[test]
