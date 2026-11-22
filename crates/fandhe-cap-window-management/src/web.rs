@@ -132,13 +132,17 @@ pub(crate) fn to_i32(v: f64) -> Option<i32> {
 }
 
 /// `resizeTo` に渡す外枠の寸法。目標の内寸に `outer - inner` の差分を足す。
-/// 差分が負・非有限、結果が `(0, MAX_COORD]` 外なら `None`。
+/// 目標の内寸が正の有限値でない、差分が負・非有限、結果が `(0, MAX_COORD]` 外なら `None`。
 pub(crate) fn outer_for_inner(
     want_w: f64,
     want_h: f64,
     outer: Option<WindowFrame>,
     inner: Option<WindowFrame>,
 ) -> Option<(i32, i32)> {
+    // 差分を足すと負の内寸でも正の外枠になるため、足す前に内寸そのものを検証する（native の `driver` と同じ条件）。
+    if !(want_w.is_finite() && want_h.is_finite() && want_w > 0.0 && want_h > 0.0) {
+        return None;
+    }
     let (o, i) = (outer?, inner?);
     let (dw, dh) = (o.width - i.width, o.height - i.height);
     if !(dw.is_finite() && dh.is_finite()) || dw < 0.0 || dh < 0.0 {
@@ -200,7 +204,7 @@ mod browser {
             let snap = read_snapshot();
             // 引数を検証してから丸める。検証に落ちた・外枠と内側が読めないときは依頼を出さない。
             let input = WindowManagementError::Internal("window-management input");
-            let frame = WindowManagementError::Internal("window-management frame");
+            let resize = WindowManagementError::Internal("window-management resize");
             let win = web_sys::window().ok_or(WindowManagementError::Unsupported)?;
             let res = match op {
                 WindowOp::MoveTo { x, y } => {
@@ -209,7 +213,7 @@ mod browser {
                 }
                 WindowOp::ResizeInner { width, height } => {
                     let (w, h) =
-                        outer_for_inner(width, height, snap.outer, snap.inner).ok_or(frame)?;
+                        outer_for_inner(width, height, snap.outer, snap.inner).ok_or(resize)?;
                     win.resize_to(w, h)
                 }
                 WindowOp::SetAlwaysOnTop(_) => return Err(WindowManagementError::Unsupported),
@@ -508,5 +512,8 @@ mod tests {
         assert_eq!(outer_for_inner(480.0, 360.0, None, inner), None);
         assert_eq!(outer_for_inner(f64::NAN, 360.0, outer, inner), None);
         assert_eq!(outer_for_inner(1e9, 360.0, outer, inner), None);
+        // 負・0 の内寸は差分を足すと正になるが、足す前に弾く。
+        assert_eq!(outer_for_inner(-10.0, 360.0, outer, inner), None);
+        assert_eq!(outer_for_inner(480.0, 0.0, outer, inner), None);
     }
 }
