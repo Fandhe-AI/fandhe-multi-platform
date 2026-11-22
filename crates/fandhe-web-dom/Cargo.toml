@@ -39,7 +39,7 @@ fandhe-cap-background-download = { path = "../fandhe-cap-background-download" }
 fandhe-cap-share-receive = { path = "../fandhe-cap-share-receive" }
 # accessibility-prefs の Web 実装（`accessibility_prefs_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-accessibility-prefs = { path = "../fandhe-cap-accessibility-prefs" }
-# dynamic-type の契約（`clamp_scale`）。Web 実装本体は本クレートに残る。
+# dynamic-type の Web 実装（`text_scale_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-dynamic-type = { path = "../fandhe-cap-dynamic-type" }
 # share-sheet の契約（`ShareRequest` の入力検証）。Web 実装本体は本クレートに残る。
 fandhe-cap-share-sheet = { path = "../fandhe-cap-share-sheet" }

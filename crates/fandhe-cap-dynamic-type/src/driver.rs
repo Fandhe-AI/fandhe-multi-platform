@@ -10,7 +10,8 @@
 //! [`platform_dynamic_type`] は Windows では [`crate::windows::WindowsTextScale`]
 //! （`UISettings.TextScaleFactor` を読む、Issue #913）、iOS/Android では
 //! `IosTextScale`/`AndroidTextScale`（`crate::ios`/`crate::android`、
-//! Issue #914）を返し、それ以外のターゲットは `UnsupportedTextScale` を返す
+//! Issue #914）、Web では `crate::web::WebTextScale`（ブラウザの既定フォントサイズ、#915・#1485）を返し、
+//! それ以外のターゲットは `UnsupportedTextScale` を返す
 //! （macOS は一次情報調査の結果、第三者アプリ向け公開 API が無いため恒久的に
 //! `Unsupported`、`fandhe_device::text_scale` モジュール doc 参照）。
 //!
@@ -38,8 +39,13 @@
 //! 一度だけ適用する。`HostView::pointer_primary_down` 参照。
 
 #[cfg(any(
-    not(any(target_os = "windows", target_os = "ios", target_os = "android")),
-    test
+    not(any(
+        target_os = "windows",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    )),
+    all(test, not(target_arch = "wasm32"))
 ))]
 use crate::contract::UnsupportedTextScale;
 use crate::contract::{TextScale, read_scale};
@@ -48,6 +54,7 @@ use fandhe_core::screens::text_scale_preview::{
     OsScale, OsScaleError, TextScalePreviewState, finish_read,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// OS の文字サイズ追従実装（iOS 分岐、モジュール doc 参照）。
@@ -62,15 +69,19 @@ pub fn platform_dynamic_type() -> &'static dyn TextScale {
     &crate::android::AndroidTextScale
 }
 
-/// OS の文字サイズ追従実装（iOS/Android 以外の分岐、モジュール doc 参照。Windows は
-/// 実装済み、他は `UnsupportedTextScale` 固定）。
+/// OS の文字サイズ追従実装（iOS/Android 以外の分岐、モジュール doc 参照。Windows・Web（ブラウザの既定フォントサイズ、
+/// #1485 で `fandhe-web-dom` から移した）は実装済み、他は `UnsupportedTextScale` 固定）。
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn platform_dynamic_type() -> &'static dyn TextScale {
     #[cfg(target_os = "windows")]
     {
         &crate::windows::WindowsTextScale
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        &crate::web::WebTextScale
+    }
+    #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
     {
         &UnsupportedTextScale
     }
@@ -97,6 +108,7 @@ fn to_os_error(err: DynamicTypeError) -> OsScaleError {
 /// 検出し、そのとき一度だけ適用する。
 ///
 /// 戻り値は zoom を適用したか（テスト用）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &TextScalePreviewState,
     sender: &CompletionSender<TextScalePreviewState>,
@@ -132,6 +144,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `text_scale_preview` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn text_scale_effect(
     state: &TextScalePreviewState,
     sender: &CompletionSender<TextScalePreviewState>,
@@ -144,7 +158,38 @@ pub fn text_scale_effect(
     drive(state, sender, platform_dynamic_type(), &mut last, dragging);
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。`os_scale() == Unread` のときだけ
+/// 読み、あわせて root 要素の `ResizeObserver` を 1 度だけ登録する（要求が無ければ何もしない）。倍率は DOM へ掛け直さない
+/// （`web.rs` のモジュール doc「倍率を Rust 側から再適用しない理由」）。
+#[cfg(target_arch = "wasm32")]
+pub fn text_scale_effect(
+    state: &TextScalePreviewState,
+    applier: &fandhe_platform_web::Applier<TextScalePreviewState>,
+) {
+    if *state.os_scale() != OsScale::Unread {
+        return;
+    }
+    let result = read_scale(platform_dynamic_type()).map_err(to_os_error);
+    let mut last = result.as_ref().ok().copied();
+    applier.apply(move |s| finish_read(s, result));
+
+    let applier = applier.clone();
+    crate::web::watch_root(move || {
+        // `finish_read` は初回の後は `Read → Read`（値が実際に変わった場合のみ）しか許さない契約。直近が成功していた
+        // 場合にエラーを渡すと直前の正常値をエラーで上書きするため、成功した値の変化だけを反映し、失敗は無視する。
+        let Ok(value) = read_scale(platform_dynamic_type()) else {
+            return;
+        };
+        if last == Some(value) {
+            return;
+        }
+        last = Some(value);
+        applier.apply(move |s| finish_read(s, Ok(value)));
+    });
+}
+
+// native の `drive` のテスト。wasm32 の道は `web.rs` の純関数のテストが受け持つ。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::text_scale_preview::{SCALE_MAX, SCALE_MIN};

@@ -24,6 +24,8 @@ pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 

@@ -57,16 +57,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・未確認）",
+      "detail": "できている（未確認）",
       "api": "ブラウザの既定フォントサイズ / CSS `rem`・`text-size-adjust`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-size-adjust",
       "safari": "対応（既定フォントサイズ設定自体が無いため常に 1.00 倍表示）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#915）。**Canvas（wasm egui 経路）は対象外、DOM 出力のみ**。`getComputedStyle(document.documentElement).fontSize / 16` を倍率として画面へ注入し、テキスト自体は UA 既定（`medium` / `h1 2em`）を継承する rem 相当でブラウザ設定に追従する（`px` 固定なし、回帰テスト `text_scale::tests::dom_output_has_no_pixel_font_size` で固定）。`ResizeObserver` で再読込。読めない環境は `Unavailable`（`1.0` を代用しない）。Rust 側から倍率を再適用しない（二重拡大回避）。スライダーは DOM 側で未描画（`Node::Widget` プレースホルダ、既存の天井）。目視結果は PR 本文",
+      "note": "実装済み（旧#915。#1485 で `fandhe-web-dom` から機能 crate へ移した）。同期の入口 `platform_dynamic_type()` の `scale_factor` が呼ばれるたびにブラウザの既定フォントサイズを読み、`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読める（canvas へ倍率を反映するかはアプリの判断）。`window`・`document`・root 要素・`getComputedStyle` が取れなければ `Unsupported`、値を解釈できなければ `Internal`。DOM 出力の画面は `getComputedStyle(document.documentElement).fontSize / 16` を倍率として画面へ注入し、テキスト自体は UA 既定（`medium` / `h1 2em`）を継承する rem 相当でブラウザ設定に追従する（`px` 固定なし、回帰テスト `fandhe-web-dom` の `tests/text_scale_dom.rs` で固定）。`ResizeObserver` で再読込。読めない環境は `Unavailable`（`1.0` を代用しない）。Rust 側から倍率を再適用しない（二重拡大回避）。スライダーは DOM 側で未描画（`Node::Widget` プレースホルダ、既存の天井）。目視結果は PR 本文",
       "sourceName": [
         "文字サイズ設定の追従"
       ],
       "implStatus": "実装済み（実機未確認）",
-      "impl": "crates/fandhe-web-dom/src/text_scale.rs、Issue 旧#915"
+      "impl": "crates/fandhe-cap-dynamic-type/src/web.rs + crates/fandhe-cap-dynamic-type/src/driver.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/tests/text_scale_dom.rs、Issue 旧#915、#1485"
     }
   },
   "note": "iOS `UIFont.preferredFont(forTextStyle:)` / Android `Configuration.fontScale` / Windows `UISettings.TextScaleFactor` / Web はブラウザの既定フォントサイズ。macOS にも「システム設定 → アクセシビリティ → ディスプレイ → テキストサイズ」があり複数アプリの文字サイズを変えられるが、iOS の Dynamic Type のような全アプリ共通の text style と追従 API は無く、対応は個別アプリ側の実装依存（Issue 旧#912 で `no` 判定・根拠は macos 欄参照）。共通層（旧#912）実装済み。OS 別の配線は 旧#913〜旧#915",
