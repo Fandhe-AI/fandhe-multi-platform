@@ -1483,7 +1483,7 @@ pub fn mount_app_badge_set_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「触覚フィードバック」（親 #1090、Issue #1091）を
-/// マウントする検証専用エントリポイント。`super::haptics::haptics_tap_effect` を effect
+/// マウントする検証専用エントリポイント。`fandhe_cap_haptics::driver::haptics_tap_effect`（#1490 で機能 crate へ移した）を effect
 /// として渡すため、`navigator.vibrate` 経由の振動要求が動く。
 ///
 /// 画面は `current_screen(&HapticsTapState::default())` で固定する（`mount` は
@@ -1498,7 +1498,7 @@ pub fn mount_haptics_tap_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_haptics_tap_screen(&initial_state),
         initial_state,
-        super::haptics::haptics_tap_effect,
+        fandhe_cap_haptics::driver::haptics_tap_effect,
     )
 }
 

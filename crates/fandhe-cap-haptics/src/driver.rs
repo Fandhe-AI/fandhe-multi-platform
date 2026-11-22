@@ -4,8 +4,8 @@
 //! 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! Web（wasm32）は本経路を通らず
-//! `fandhe-web-dom` の `haptics.rs` が `navigator.vibrate` へ直接配線する。
+//! Web（wasm32）は `web.rs` の `WebHaptics`（`navigator.vibrate`。#1490 で `fandhe-web-dom` から移した）を返し、
+//! DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す。
 //! 契約（`Ok` の意味・`Unsupported` の条件・連打）の SSOT は `crate::contract`。
 //!
 //! # スレッド
@@ -19,7 +19,7 @@
 //! # 対応 OS
 //!
 //! macOS / iOS: `apple::AppleHaptics`、Windows: `windows::
-//! WindowsHaptics`、Android: `crate::android::AndroidHaptics`。それ以外（Linux）は
+//! WindowsHaptics`、Android: `crate::android::AndroidHaptics`、Web: `web::WebHaptics`。それ以外（Linux）は
 //! `UnsupportedHaptics` 固定（ダミーの成功実装へは倒さない）。
 
 use std::sync::Arc;
@@ -30,6 +30,7 @@ use fandhe_core::screens::haptics_tap::{
     HapticsTapState, TapFailure, finish_tap, mark_sending, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた `Haptics` 実装を返す（プロセスで 1 個）。
@@ -57,11 +58,16 @@ pub fn platform_haptics() -> Arc<dyn Haptics> {
             {
                 Arc::new(crate::android::AndroidHaptics)
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                Arc::new(crate::web::WebHaptics)
+            }
             #[cfg(not(any(
                 target_os = "macos",
                 target_os = "windows",
                 target_os = "ios",
-                target_os = "android"
+                target_os = "android",
+                target_arch = "wasm32"
             )))]
             {
                 Arc::new(crate::contract::UnsupportedHaptics)
@@ -80,6 +86,7 @@ fn to_failure(e: HapticsError) -> TapFailure {
 }
 
 /// 要求 1 件を処理して完了を送る（テストから任意の実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &HapticsTapState,
     sender: &CompletionSender<HapticsTapState>,
@@ -126,13 +133,36 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `haptics_tap` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn haptics_tap_effect(state: &HapticsTapState, sender: &CompletionSender<HapticsTapState>) {
     drive(state, sender, platform_haptics());
 }
 
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。`vibrate` は同期 API なので、
+/// 要求 1 件を同じ呼び出しの中で済ませ、`mark_sending` → `finish_tap` を 1 回の `apply` にまとめる。
+#[cfg(target_arch = "wasm32")]
+pub fn haptics_tap_effect(
+    state: &HapticsTapState,
+    applier: &fandhe_platform_web::Applier<HapticsTapState>,
+) {
+    let Some(request) = take_request(state) else {
+        return;
+    };
+    let generation = request.generation;
+    let result = platform_haptics().tap().map_err(to_failure);
+    applier.apply(move |s| {
+        mark_sending(s);
+        finish_tap(s, generation, result);
+    });
+}
+
 /// Java 側 `HapticsHelper.tap` の戻り値（0 = 要求を渡した / 1 = 振動子なし /
 /// それ以外 = 失敗）を契約のエラー種別へ写す。ホストでも検証できるよう OS 非依存の純関数。
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "android", all(test, not(target_arch = "wasm32")))),
+    allow(dead_code)
+)]
 pub(crate) fn decode_haptics_result(code: i32) -> Result<(), HapticsError> {
     match code {
         0 => Ok(()),
@@ -145,12 +175,15 @@ pub(crate) fn decode_haptics_result(code: i32) -> Result<(), HapticsError> {
 /// 実機なしで検証できるよう OS 非依存の純関数にしてある）。`click` と一致するものだけを選ぶ。
 /// 無ければ `None`（呼び出し側が `Unsupported` にする）。先頭波形などへは落とさない
 /// （長い・連続する振動が止まらず `tap` の「軽い単発」契約を破るため）。
-#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "windows", all(test, not(target_arch = "wasm32")))),
+    allow(dead_code)
+)]
 pub(crate) fn select_feedback_index(waveforms: &[u16], click: u16) -> Option<usize> {
     waveforms.iter().position(|w| *w == click)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedHaptics;
@@ -196,6 +229,17 @@ mod tests {
             c(&mut state);
         }
         state
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebHaptics)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     #[test]

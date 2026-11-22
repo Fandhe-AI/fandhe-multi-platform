@@ -17,7 +17,8 @@
 //!   おやすみモードでも何も返さない）は実際に振動したかを検知できないため、`Ok` は
 //!   「OS / ブラウザへ要求を渡した」までを意味する。iOS / Android / Windows の `Ok` は
 //!   「非搭載ではなく、要求を渡した」まで。いずれも「振動した」ことの保証ではない
-//! - **Web は `navigator.vibrate` が無い環境だけ `Err(Unsupported)`**（Safari 等）。
+//! - **Web は `window` または関数としての `navigator.vibrate` が無いとき `Err(Unsupported)`**（Safari 等）。
+//!   `vibrate` が `false` を返したとき（ユーザー操作が無い・iframe で許可されない等）は `Err(Internal)`。
 //!   ユーザー操作（ボタン押下）直後にのみ呼ぶ
 //! - **連打は待たない**: 前の振動の完了を待たず、次の要求をそのまま OS へ渡す
 //!   （キューイング・間引きをしない。重なった場合の挙動は OS 任せ）
@@ -42,7 +43,7 @@ pub trait Haptics: Send + Sync {
     /// 軽い振動を 1 回、OS へ要求する。
     ///
     /// 非搭載を判定できる OS では非搭載のとき `Err(Unsupported)`。判定できない
-    /// macOS / Web の `Ok` は「要求を渡した」まで。
+    /// macOS / Web の `Ok` は「要求を渡した」まで。Web は `vibrate` が `false` を返したとき `Err(Internal)`。
     fn tap(&self) -> Result<(), HapticsError>;
 }
 

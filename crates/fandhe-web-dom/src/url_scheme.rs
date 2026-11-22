@@ -3,7 +3,7 @@
 //! `fandhe_core::screens::url_scheme_show`（端末依存ゼロ）の画面を
 //! [`super::mount::mount_with_effect`] の effect として駆動する。
 //! 受信の検査・保持は `fandhe_device::url_scheme`（契約の SSOT）をそのまま使う。
-//! Web は `fandhe-device` の trait を通らない（`haptics.rs` と同じ理由）。
+//! Web は `fandhe-device` の trait を通らない。
 //!
 //! - 登録: ボタン押下で `navigator.registerProtocolHandler("web+fandhe", <自オリジンの URL>)`
 //! - 受信: ハンドラが起動されるとブラウザが自ページへ遷移するため、読み込み時に 1 回だけ
