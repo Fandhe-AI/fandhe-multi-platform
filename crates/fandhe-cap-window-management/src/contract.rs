@@ -48,8 +48,9 @@
 //!
 //! - Windows（#637）: `GetWindowLongW(GWL_EXSTYLE)` の `WS_EX_TOPMOST` と、`MonitorFromWindow` +
 //!   `GetMonitorInfoW` の `rcWork` を読む。外枠の見えない縁のため見た目は数 px 内側になる
-//! - Web（#638、#1485 で機能 crate へ移した）: インストールした PWA の窓で `moveTo` / `resizeTo`、`screenX` / `innerWidth` 等で
-//!   読み戻す。最前面は不可（`always_on_top` を `false` にする）。ブラウザのタブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無いときは
+//! - Web（#638）: 今は `fandhe-web-dom` の effect が本 trait を通らずに動かし（失敗は画面の `WindowFailure`）、wasm32 の
+//!   `platform_window_management()` は全操作 `Unsupported` を返す。#1485 で本 trait の Web 実装として機能 crate へ移した後は、
+//!   インストールした PWA の窓で `moveTo` / `resizeTo`、`screenX` / `innerWidth` 等で読み戻す。最前面は不可（`always_on_top` を `false` にする）。ブラウザのタブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無いときは
 //!   移動・サイズ変更も `Unsupported`。外枠・内側が読めない・引数の検証に落ちた・`moveTo` / `resizeTo` が例外・作業領域が読めないときは `Internal`
 
 use crate::error::WindowManagementError;
@@ -128,7 +129,7 @@ pub trait WindowManager: Send + Sync {
     /// 読み戻しで確認する。全画面中の拒否は呼び出し側（`driver` の `plan`）が受け持つ。
     /// - macOS・Windows: 描画層へコマンドを積むだけで、描画層が処理しなくても `Ok`。入力値の検査に落ちた場合だけ
     ///   `Err(Internal)`
-    /// - Web: 移動・サイズ変更が非対応（タブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無い）と最前面は
+    /// - Web（#1485 で機能 crate へ移した後。それまでは他 OS と同じ `Err(Unsupported)`）: 移動・サイズ変更が非対応（タブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無い）と最前面は
     ///   `Err(Unsupported)`。外枠・内側が読めない・引数の検証に落ちた・`moveTo` / `resizeTo` が例外を投げたときは
     ///   `Err(Internal)`（依頼を出さないか、出したが受け付けられなかった）
     /// - 他 OS: `Err(Unsupported)`
