@@ -164,9 +164,9 @@ impl Mailbox<()> {
     /// [`try_deliver`](Mailbox::try_deliver)、成功/失敗/`stop` によるキャンセル）、
     /// (2) 対象世代が別の発話 B へ置き換わる（[`begin_at`](Mailbox::begin_at)、
     /// 後続 speak による世代置換）。呼び出し元（`driver.rs::run_speak` が
-    /// 切り出す背景スレッド）が固まらないよう、`Tts::stop` は必ずどちらかを
-    /// 引き起こす契約（`stop` は現在発話中の世代を `onStop`/`didCancel` 経由で
-    /// (1) へ、後続 `speak` は (2) へ倒す）。
+    /// 切り出す背景スレッド）が固まらないよう、`Tts::stop` は `Ok` を返したときは必ずどちらかを
+    /// 引き起こしている契約（`stop` は `TtsHelper` が `onStop` を待たずに発話中の世代を
+    /// キャンセルで (1) へ、後続 `speak` は (2) へ倒す。#1451）。
     ///
     /// [`wait`](Mailbox::wait) をそのまま使わず専用ループにする理由（codex-review
     /// P1 再指摘）: `wait` は「自分が `begin_at_if_idle` した ID がそのまま `Ready` になる」
@@ -694,6 +694,36 @@ mod tts_tests {
         );
         outcome.deliver(id, Ok(()));
         assert!(outcome.wait_or_ok(id).is_ok());
+    }
+
+    /// `TtsHelper` の停止は、受理側が停止の id（S）を待っている間に、止めた発話（A）のキャンセルを S の結果より
+    /// 先に送る（#1451）。A の結果は受理側に合わず結果側へ回り、S の結果を待つ `stop` が戻る前に `wait_or_ok(A)` が
+    /// 戻ることを固定する。static の mailbox を経由するため [`TEST_LOCK`] で直列化する。
+    #[test]
+    fn stop_cancels_speaking_outcome_before_stop_result() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (a, stop) = (2_000_101, 2_000_102);
+        super::TTS_OUTCOME_MAILBOX.begin_at(a);
+        assert!(super::TTS_ACCEPT_MAILBOX.begin_at_if_idle(stop));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(super::TTS_OUTCOME_MAILBOX.wait_or_ok(a));
+        });
+
+        super::on_tts_result(a, 7);
+        assert!(
+            matches!(
+                rx.recv_timeout(std::time::Duration::from_secs(1)),
+                Ok(Ok(()))
+            ),
+            "停止の結果より先に送った発話のキャンセルで wait_or_ok が戻らない"
+        );
+        super::on_tts_result(stop, 0);
+        assert!(
+            super::TTS_ACCEPT_MAILBOX
+                .wait(stop, std::time::Duration::from_secs(1))
+                .is_ok()
+        );
     }
 
     /// codex-review P1 再指摘（本 PR）の再発防止: 単相応答（`nativeOnTtsAccepted` を

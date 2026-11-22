@@ -1,7 +1,8 @@
 //! iOS 向け読み上げ実装（`AVSpeechSynthesizer`、Issue #866）。`crate::driver` の `platform_tts` が iOS 経路で
 //! [`IosTts`] を返す。`ios/fandhe_ios_tts.m` を `unsafe extern "C"` 2 関数で呼び、`AVSpeechSynthesizerDelegate` の完了を
 //! `fandhe_rust_tts_outcome`（`.m` から呼ばれる受け口）で受けて [`TtsOutcome`] を解決する。呼び出し元は driver の
-//! TTS ワーカースレッド（`worker_loop`）。`unsafe` は FFI の呼び出しと受け口の `#[unsafe(no_mangle)]` に限る。
+//! TTS ワーカースレッド（`worker_loop`）と、公開入口 `platform_tts()` を使う任意のスレッド。`speak`/`stop` の Rust 側は
+//! [`TtsOutcome`] の `ops` で直列にする（#1451）。`unsafe` は FFI の呼び出しと受け口の `#[unsafe(no_mangle)]` に限る。
 
 #[cfg(target_os = "ios")]
 use std::sync::atomic::AtomicU64;
@@ -25,9 +26,15 @@ unsafe extern "C" {
 /// 仲介する（Android `android.rs` の `Mailbox` と同じ動機だが、
 /// `AVSpeechSynthesizerDelegate` は成功と中断（`Ok(())` に写像、`IosTts` doc 参照）
 /// しか通知しないため、運ぶ値は無く「到着したか」だけを追跡すれば足りる）。
+///
+/// `ops` は `speak` と `stop` の Rust 側（登録・OS の呼び出し・解放）を直列にする。公開入口 `platform_tts()` の
+/// `&'static dyn Tts` は別スレッドからも呼べるため、`stop` の OS の停止と解放の間に別スレッドの `speak` が登録した
+/// 世代を、解放が巻き込まないようにする。`state` とは別のロックで、delegate（[`fandhe_rust_tts_outcome`]）と
+/// main キューの遅延発話ブロックは `ops` を取らない。
 struct TtsOutcome {
     state: Mutex<TtsOutcomeState>,
     condvar: Condvar,
+    ops: Mutex<()>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,12 +52,13 @@ impl TtsOutcome {
         Self {
             state: Mutex::new(TtsOutcomeState::Idle),
             condvar: Condvar::new(),
+            ops: Mutex::new(()),
         }
     }
 
     /// `generation` の結果待ちを無条件に登録する（Android `Mailbox::begin_at` と
-    /// 同じく、単一飛行の保証は呼び出し元（`IosTts::speak` は TTS ワーカースレッド
-    /// 1 本に直列化済み）に委ねる）。登録済みの旧世代の待機があれば `notify_all` で
+    /// 同じく、単一飛行の保証は呼び出し元（`IosTts::speak` は `ops` を握って `stop` と直列にしてから呼ぶ）に
+    /// 委ねる）。登録済みの旧世代の待機があれば `notify_all` で
     /// 即座に起こし、「別世代に置き換わったら即座に `Ok(())`」契約
     /// （`Tts::wait_outcome` doc 参照）を満たす。
     fn begin(&self, generation: u64) {
@@ -66,6 +74,32 @@ impl TtsOutcome {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if *state == TtsOutcomeState::Pending(generation) {
             *state = TtsOutcomeState::Idle;
+        }
+    }
+
+    /// 結果待ちの世代を、delegate を待たずに `Idle` へ戻して待ち手を起こす（`stop` の OS の停止が成功した直後に
+    /// [`stop_with`](Self::stop_with) から呼ぶ）。後から届く delegate は [`resolve`](Self::resolve) が世代の
+    /// 不一致として捨てるため、二重に確定しない。届いて未消費の結果（`Ready`）は消さない。
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(*state, TtsOutcomeState::Pending(_)) {
+            *state = TtsOutcomeState::Idle;
+            self.condvar.notify_all();
+        }
+    }
+
+    /// `ops` の内側で OS の停止 `os_stop`（0 で成功）を呼び、成功したときだけ [`release`](Self::release) する
+    /// （`Tts::stop` の「`Ok` の後は `wait_outcome` が戻る」契約）。失敗したときは発話が続いている可能性があるので
+    /// 待ちを残す。`.m` の `fandhe_ios_tts_stop` は現状常に 0 を返し、失敗の分岐は将来の戻り値の写像に備えたもの。
+    /// `os_stop` の中で delegate が同期的に呼ばれても、`state` のロックは握っていない。
+    fn stop_with(&self, os_stop: impl FnOnce() -> i32) -> Result<(), TtsError> {
+        let _ops = self.ops.lock().unwrap_or_else(|e| e.into_inner());
+        match os_stop() {
+            0 => {
+                self.release();
+                Ok(())
+            }
+            _ => Err(TtsError::Internal("tts stop")),
         }
     }
 
@@ -91,14 +125,12 @@ impl TtsOutcome {
     /// `wait_outcome` も完了待ちに時間上限を持たない。固定時間で打ち切ると、
     /// 上限を超えて続く正常な発話が「まだ鳴っているのに失敗表示」になる）。
     /// 終了する条件は次のいずれかのみ: (1) 対象世代の結果が届く（[`resolve`]、
-    /// 発話完了 or `stop`/後続 speak によるキャンセル）、(2) 対象世代が別の発話へ
-    /// 置き換わる（[`begin`]、後続 speak による世代置換）。
+    /// 発話完了 or 後続 speak によるキャンセル）、(2) 対象世代が別の発話へ
+    /// 置き換わる（[`begin`]、後続 speak による世代置換）、(3) `stop` の成功で解放される（[`release`]）。
     ///
-    /// ponytail: `AVSpeechSynthesizerDelegate` のコールバック自体が欠落する
-    /// ケース（オーディオセッションの強制割り込み等、理論上あり得るが未確認）への
-    /// 安全網は持たない。delegate が来なくても、以後に `speak`/`stop` が
-    /// 1 回でも発行されれば世代置換（(2)）で復帰する。実機で恒久的な滞留の報告が
-    /// 出たら見直す。
+    /// `AVSpeechSynthesizerDelegate` が必ず呼ばれるという公式の保証は確認できていない（オーディオセッションの
+    /// 強制割り込み等で欠落しうる）。delegate が来なくても、呼び出し側は別スレッドから `stop` を呼べば (3) で
+    /// 戻れる（#1451）。
     fn wait(&self, generation: u64) -> Result<(), TtsError> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         loop {
@@ -145,10 +177,9 @@ extern "C" fn fandhe_rust_tts_outcome(generation: u64, _cancelled: i32) {
 
 /// iOS 実読み上げ実装（`AVSpeechSynthesizer`、Issue #866）。
 /// `driver.rs` の TTS ワーカースレッド（`worker_loop`、proxy の FIFO キューを
-/// 処理する唯一のスレッド）から呼ばれる。Rust → `.m` の呼び出し（`speak`/`stop`）は
-/// この 1 本のスレッドに直列化される契約のため、本実装自体は追加の排他制御を
-/// 持たない。ただし `.m` 側は `isSpeaking` 時にメインキューへ積む遅延発話ブロック
-/// （`fandhe_ios_tts_speak` 参照）が別スレッド（メインキュー）で走るため、ワーカー
+/// 処理する唯一のスレッド）から呼ばれる。公開入口 `platform_tts()` から別スレッドで呼ばれても、
+/// Rust → `.m` の呼び出し（`speak`/`stop`）は [`TtsOutcome`] の `ops` で直列にする（#1451）。
+/// `.m` 側は `isSpeaking` 時にメインキューへ積む遅延発話ブロック（`fandhe_ios_tts_speak` 参照）が別スレッド（メインキュー）で走るため、ワーカー
 /// スレッドとの間で `g_tts_lock` による排他制御を持つ（`.m` ファイルの
 /// `g_tts_lock` 宣言部コメント参照）。
 ///
@@ -205,6 +236,9 @@ impl Tts for IosTts {
             return Err(TtsError::InvalidInput("tts text"));
         };
 
+        // 登録から OS の呼び出しまでを `stop` と直列にする（`TtsOutcome` doc 参照）。
+        let _ops = TTS_OUTCOME.ops.lock().unwrap_or_else(|e| e.into_inner());
+
         // コールバックが呼ばれる前に登録する（JNI 版 `AndroidTts::speak` と同じ理由:
         // `fandhe_ios_tts_speak` が返った直後に delegate コールバックが届いても
         // 取りこぼさない）。
@@ -235,16 +269,14 @@ impl Tts for IosTts {
         }
     }
 
+    /// 発話を止め、成功したら止めた発話の `wait_outcome` を delegate の `didCancelSpeechUtterance:` を待たずに
+    /// 戻す（[`TtsOutcome::stop_with`]、`Tts::stop` の契約）。
     #[allow(unsafe_code)]
     fn stop(&self) -> Result<(), TtsError> {
         // SAFETY: `fandhe_ios_tts_stop` は引数を取らず、副作用は発話停止のみ
-        // （`.m` ファイル冒頭コメント）。停止によって中断された発話があれば
-        // `AVSpeechSynthesizerDelegate` の `didCancelSpeechUtterance:` が自動的に
-        // 発火し、その世代の `TTS_OUTCOME` を解決する（`.m` 側 doc 参照）。
-        match unsafe { fandhe_ios_tts_stop() } {
-            0 => Ok(()),
-            _ => Err(TtsError::Internal("tts stop")),
-        }
+        // （`.m` ファイル冒頭コメント）。main への同期ディスパッチをしないため、`ops` を握ったまま呼んでも
+        // main と相互に待たない。
+        TTS_OUTCOME.stop_with(|| unsafe { fandhe_ios_tts_stop() })
     }
 
     /// `speak` が返した世代の真の最終結果（発話完了 or 中断）を待つ
@@ -305,6 +337,62 @@ mod tts_outcome_tests {
             "1 は追跡されていないため即座に成功"
         );
         // 2 はまだ resolve されていないため、別スレッドで待つ。
+    }
+
+    /// 別スレッドで `wait(generation)` を始め、結果を受けるチャネルを返す（ハングさせず `recv_timeout` で失敗させる）。
+    fn spawn_wait(
+        outcome: &std::sync::Arc<TtsOutcome>,
+        generation: u64,
+    ) -> std::sync::mpsc::Receiver<Result<(), crate::error::TtsError>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let outcome = std::sync::Arc::clone(outcome);
+        std::thread::spawn(move || {
+            let _ = tx.send(outcome.wait(generation));
+        });
+        // 待ちが `condvar` に入るまでの猶予（入る前に解放しても、待ちは `Idle` を見て即座に戻る）。
+        std::thread::sleep(Duration::from_millis(50));
+        rx
+    }
+
+    /// delegate が来なくても、OS の停止が成功すれば止めた発話の待ちが戻る（#1451）。
+    #[test]
+    fn successful_stop_releases_waiter_without_delegate() {
+        let outcome = std::sync::Arc::new(TtsOutcome::new());
+        outcome.begin(1);
+        let rx = spawn_wait(&outcome, 1);
+        assert!(outcome.stop_with(|| 0).is_ok());
+        assert!(
+            matches!(rx.recv_timeout(Duration::from_secs(1)), Ok(Ok(()))),
+            "stop の後も wait が戻らない"
+        );
+        // 次の世代の待ち中に遅れて届いた止めた世代の delegate は捨てられ、次の世代を確定させない。
+        outcome.begin(2);
+        let rx = spawn_wait(&outcome, 2);
+        outcome.resolve(1);
+        assert!(
+            rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "遅れた delegate が次の世代を確定させた"
+        );
+        outcome.resolve(2);
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(1)),
+            Ok(Ok(()))
+        ));
+    }
+
+    /// OS の停止が失敗したときは発話が続きうるので待ちを残す（嘘の完了にしない）。
+    #[test]
+    fn failed_stop_keeps_waiter() {
+        let outcome = std::sync::Arc::new(TtsOutcome::new());
+        outcome.begin(1);
+        let rx = spawn_wait(&outcome, 1);
+        assert!(outcome.stop_with(|| 2).is_err());
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        outcome.resolve(1);
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(1)),
+            Ok(Ok(()))
+        ));
     }
 
     #[test]

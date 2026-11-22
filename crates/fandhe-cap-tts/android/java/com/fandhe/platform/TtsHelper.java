@@ -234,7 +234,9 @@ final class TtsHelper {
             // クリア済みの場合や、QUEUE_FLUSH で追い越された旧 utterance の
             // 遅延コールバックの場合はここで不一致になる、`speakingRequest`
             // doc 参照）。
-            speakingRequest.complete(requestId);
+            if (!speakingRequest.complete(requestId)) {
+                return;
+            }
             nativeOnTtsResult(requestId, status);
         } catch (NumberFormatException e) {
             // 数値へ変換できない utteranceId（契約違反。通常到達しない）。
@@ -363,6 +365,15 @@ final class TtsHelper {
                                 // エラー。既存の分類に「停止失敗」を新設するほどの
                                 // 呼び分けは Rust 側に無いため、既存の catch-all を使う）。
                                 int stopResult = tts.stop();
+                                if (stopResult == TextToSpeech.SUCCESS) {
+                                    // `stop()` が `onStop` を発火させる保証はないため（`destroy` と同じ）、発話中の要求を
+                                    // 停止の結果より先にキャンセルで確定させる。Rust 側の `stop` が戻った時点で
+                                    // `wait_outcome` も戻る（`Tts::stop` の契約、#1451）。失敗時は発話が続きうるので残す。
+                                    long stoppedRequestId = speakingRequest.take();
+                                    if (stoppedRequestId != RequestTracker.NONE) {
+                                        nativeOnTtsResult(stoppedRequestId, TTS_STATUS_CANCELLED);
+                                    }
+                                }
                                 nativeOnTtsResult(requestId, stopResult == TextToSpeech.SUCCESS ? 0 : 2);
                                 return;
                             }
