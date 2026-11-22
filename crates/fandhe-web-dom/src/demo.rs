@@ -866,7 +866,7 @@ pub fn mount_window_management_show_screen(root_id: &str) -> Result<(), JsValue>
 }
 
 /// `root_id` が指す要素へ型サンプル「アクセシビリティ設定の追従」（Issue #1311）をマウントする
-/// 検証専用エントリポイント。`super::accessibility_prefs::accessibility_prefs_show_effect` を
+/// 検証専用エントリポイント。`fandhe_cap_accessibility_prefs::driver::accessibility_prefs_show_effect`（#1485 で機能 crate へ移した）を
 /// effect として渡すため、`matchMedia` 経由の 1 秒ごとの読み取りと丸の更新が動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -879,7 +879,7 @@ pub fn mount_accessibility_prefs_show_screen(root_id: &str) -> Result<(), JsValu
         root,
         current_accessibility_prefs_screen(&initial_state),
         initial_state,
-        super::accessibility_prefs::accessibility_prefs_show_effect,
+        fandhe_cap_accessibility_prefs::driver::accessibility_prefs_show_effect,
     )
 }
 
