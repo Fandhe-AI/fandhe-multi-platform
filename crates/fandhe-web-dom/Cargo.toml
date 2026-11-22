@@ -39,6 +39,8 @@ fandhe-cap-background-download = { path = "../fandhe-cap-background-download" }
 fandhe-cap-share-receive = { path = "../fandhe-cap-share-receive" }
 # accessibility-prefs の Web 実装（`accessibility_prefs_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-accessibility-prefs = { path = "../fandhe-cap-accessibility-prefs" }
+# local-storage-kv の Web 実装（`localStorage`）は機能 crate にある（#1490）。demo.rs がノート保存の初期状態に使う。
+fandhe-cap-local-storage-kv = { path = "../fandhe-cap-local-storage-kv" }
 # haptics の Web 実装（`haptics_tap_effect`）は機能 crate にある（#1490）。demo.rs が effect として渡す。wasm32 では OS 別の依存が cfg で外れる。
 fandhe-cap-haptics = { path = "../fandhe-cap-haptics" }
 # dynamic-type の Web 実装（`text_scale_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
