@@ -8,20 +8,35 @@
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
 //! dispatch（[`platform_safe_area_insets`]）は全対象 OS の最終形。macOS は `macos.rs`、
-//! iOS は `ios.rs`、Android は `android.rs`（いずれも実装済み）。Web は `fandhe-web-dom` 側。
+//! iOS は `ios.rs`、Android は `android.rs`、Web は `web.rs`（#447。#1485 で `fandhe-web-dom` から移した）。
+//!
+//! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
+//! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::READ_INTERVAL;
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
 use crate::contract::UnsupportedSafeArea;
-use crate::contract::{self as dev, READ_INTERVAL, SafeAreaSource};
+use crate::contract::{self as dev, SafeAreaSource};
 use crate::error::SafeAreaInsetsError;
 use fandhe_core::screens::safe_area_insets_show::{
     Insets, ReadFailure, SafeAreaInsetsShowState, apply_read,
 };
 
-use fandhe_runtime::{CompletionSender, HostView};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_runtime::CompletionSender;
+use fandhe_runtime::HostView;
 
 /// 現在のプラットフォームに応じた実装を返す。Android は px から dp への換算に描画層の画素密度
 /// （`HostView::native_pixels_per_point`、他 OS では未使用）を使う。画面の状態型に依存しないため、
@@ -41,7 +56,17 @@ pub fn platform_safe_area_insets(host: &dyn HostView) -> Arc<dyn SafeAreaSource>
     {
         crate::android::implementation(host)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = host;
+        Arc::new(crate::web::WebSafeArea)
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    )))]
     {
         let _ = host;
         Arc::new(UnsupportedSafeArea)
@@ -66,14 +91,17 @@ fn to_result(
 }
 
 /// 最終読取の時刻（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Timing {
     last_read: Option<Instant>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static TIMING: Mutex<Timing> = Mutex::new(Timing { last_read: None });
 
 /// 間隔判定・読取・送信省略を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &SafeAreaInsetsShowState,
     sender: &CompletionSender<SafeAreaInsetsShowState>,
@@ -109,6 +137,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `safe_area_insets_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn safe_area_insets_show_effect(
     state: &SafeAreaInsetsShowState,
     sender: &CompletionSender<SafeAreaInsetsShowState>,
@@ -125,12 +155,40 @@ pub fn safe_area_insets_show_effect(
     );
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに 1 度だけ
+/// `web.rs` のタイマーを張り、最初の値と変化だけを画面へ書き戻す。
+#[cfg(target_arch = "wasm32")]
+pub fn safe_area_insets_show_effect(
+    _state: &SafeAreaInsetsShowState,
+    applier: &fandhe_platform_web::Applier<SafeAreaInsetsShowState>,
+) {
+    let mount_id = applier.mount_id();
+    let applier = applier.clone();
+    crate::web::start_screen(mount_id, move |r| {
+        let result = to_result(r);
+        applier.apply(move |s| apply_read(s, result));
+    });
+}
+
+// native の間隔つき pull（`drive`）のテスト。wasm32 の道は `web.rs` の純関数のテストが受け持つ。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedSafeArea as Unsupported;
     use fandhe_core::screens::safe_area_insets_show::SafeAreaView;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebSafeArea)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let block = &src[..at];
+        let (_, cfg) = block.rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
 
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;

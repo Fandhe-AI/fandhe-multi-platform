@@ -2658,9 +2658,12 @@ dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-runtime",
  "jni 0.22.4",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

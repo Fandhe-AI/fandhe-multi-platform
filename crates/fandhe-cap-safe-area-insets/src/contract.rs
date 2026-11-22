@@ -2,7 +2,9 @@
 //! 画面の 4 辺について「OS が内容を置くなと言っている余白」を論理単位で取得するための
 //! 橋渡しで、本 crate の `driver` が間隔つきで
 //! [`SafeAreaSource::read`] を呼ぶ（pull 型。OS の変更通知は購読しない）。
-//! Web は `fandhe-web-dom` が viewport の `env(safe-area-inset-*)` を読む。
+//! Web は本 crate の `web.rs` が viewport の `env(safe-area-inset-*)` を読む（#1485）。`window`・`document`・`body` が無い・
+//! `env()` 非対応は `Unsupported`、要素の作成・style 設定・計算済みスタイルの取得と解析の失敗、値域外は `Internal`。1 回の読み取りで探り用の要素を足して外すため、
+//! 毎フレームではなく [`READ_INTERVAL`] ごとに呼ぶ。
 //!
 //! # 契約
 //!
@@ -31,7 +33,7 @@ use std::time::Duration;
 
 use crate::error::SafeAreaInsetsError;
 
-/// 画面側が OS を読み直す間隔。本 crate の `driver` と `fandhe-web-dom` が共有する唯一の値。
+/// 画面側が OS を読み直す間隔。本 crate の `driver`（native の間隔つき pull）と `web.rs` の `setInterval`、同期の入口を呼ぶアプリが使う。
 pub const READ_INTERVAL: Duration = Duration::from_secs(1);
 
 /// 1 辺の余白として受け入れる上限（論理単位）。実在するセーフエリアより十分大きく、
