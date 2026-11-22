@@ -19,6 +19,12 @@ thiserror = { workspace = true }
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 
+# Web 実装（`web.rs`）は `localStorage` を使う（#1490 で `fandhe-web-dom` から移した）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Storage"] }
+
 # 機能宣言（capability-declaration.md）。端末の保存領域はアプリ専用領域で、権限・framework は要らない。
 [package.metadata.fandhe]
 id = "local-storage-kv"

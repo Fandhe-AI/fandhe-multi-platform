@@ -207,7 +207,7 @@ use fandhe_core::screens::sleep_lock_events_show::{
 use fandhe_core::screens::speech_recognize::{
     current_screen as current_speech_recognize_screen, SpeechRecognizeState,
 };
-use fandhe_core::screens::storage_note::{storage_note_screen, StorageNoteState};
+use fandhe_core::screens::storage_note::storage_note_screen;
 use fandhe_core::screens::system_accent_color_show::{
     system_accent_color_show_web_screen, SystemAccentColorShowState,
 };
@@ -1048,11 +1048,9 @@ pub fn mount_http_fetch_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「メモ保存」（Issue #987）をマウントする検証専用
-/// エントリポイント。`storage_note_screen()` は他画面と異なり effect を使わない
-/// （`storage_note.rs` モジュール doc「同期ブリッジ」節参照）。
-/// `StorageNoteState::with_storage` に `LocalNoteStorage`（`localStorage` 経由）を
-/// 渡すことで、保存済みメモの読み込みによる復元・保存・失敗表示は core 側の既存ロジック
-/// がそのまま処理する。
+/// エントリポイント。`storage_note_screen()` は他画面と異なり effect を使わない（`localStorage` は同期 API）。
+/// 初期状態は `fandhe_cap_local_storage_kv::driver::storage_note_state`（Web は `localStorage`。#1490 で機能 crate へ移した）で、
+/// 保存済みメモの読み込みによる復元・保存・失敗表示は core 側の既存ロジックがそのまま処理する。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
 /// （panic を API 契約にしない方針、coding-rust.md 準拠）。
@@ -1060,8 +1058,7 @@ pub fn mount_http_fetch_screen(root_id: &str) -> Result<(), JsValue> {
 pub fn mount_storage_note_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
 
-    let initial_state =
-        StorageNoteState::with_storage(Box::new(super::storage_note::LocalNoteStorage));
+    let initial_state = fandhe_cap_local_storage_kv::driver::storage_note_state();
     super::mount(root, storage_note_screen(), initial_state)
 }
 

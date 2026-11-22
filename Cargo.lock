@@ -2167,7 +2167,10 @@ dependencies = [
  "fandhe-core",
  "fandhe-device",
  "fandhe-platform-android",
+ "js-sys",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -3435,6 +3438,7 @@ dependencies = [
  "fandhe-cap-haptics",
  "fandhe-cap-http-get",
  "fandhe-cap-local-fonts",
+ "fandhe-cap-local-storage-kv",
  "fandhe-cap-location",
  "fandhe-cap-media-cast",
  "fandhe-cap-media-playback",

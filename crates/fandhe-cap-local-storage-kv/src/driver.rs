@@ -7,8 +7,6 @@
 use fandhe_core::screens::storage_note::{NoteStorage, NoteStorageError, StorageNoteState};
 use fandhe_device::storage::{Storage, StorageError};
 
-use crate::contract::FsStorage;
-
 /// `fandhe_device::storage::StorageError` を `fandhe_core::screens::storage_note::NoteStorageError` へ変換する。
 /// `StorageError` の内部構造（`std::io::Error` 等）は `fandhe-core` 側へ漏らさず、`Display` の文言のみを転送する
 /// （security.md A09 準拠）。
@@ -46,11 +44,12 @@ pub fn storage_note_state_with(storage: Box<dyn Storage>) -> StorageNoteState {
 
 /// レジストリの `init "storage_note"` 行から呼ばれる状態ファクトリ（`fn() -> StorageNoteState`）。
 ///
-/// 保存先は [`crate::data_dir`]（デスクトップは `$HOME/.fandhe`、Android は `getFilesDir()` 相当、iOS は
-/// アプリコンテナの `Documents/`）。解決できなければ状態の `status` に失敗を出す（ダミーの保存先へは倒さない）。
+/// 保存先は [`crate::platform_local_storage_kv`]（デスクトップは `$HOME/.fandhe`、Android は `getFilesDir()` 相当、iOS は
+/// アプリコンテナの `Documents/`、Web は `localStorage`）。DOM 出力のノート保存の画面（`fandhe-web-dom` の `demo.rs`）も
+/// 初期状態にこれを使う。解決できなければ状態の `status` に失敗を出す（ダミーの保存先へは倒さない）。
 pub fn storage_note_state() -> StorageNoteState {
-    match crate::data_dir() {
-        Ok(dir) => storage_note_state_with(Box::new(FsStorage::new(dir))),
+    match crate::platform_local_storage_kv() {
+        Ok(storage) => storage_note_state_with(storage),
         Err(e) => {
             StorageNoteState::default().with_status(format!("保存先の解決に失敗しました: {e}"))
         }
@@ -61,6 +60,7 @@ pub fn storage_note_state() -> StorageNoteState {
 mod tests {
     use super::*;
     use crate::contract::DataDir;
+    use crate::contract::FsStorage;
     use std::sync::{Arc, Mutex};
 
     /// `fandhe_device::storage::Storage` のインメモリ実装。`Storage` トレイト側で

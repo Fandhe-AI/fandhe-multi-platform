@@ -1550,7 +1550,7 @@ fn effect(s: &State, sender: &CompletionSender<State>) {
 画面 ↔ 端末実装の接続方式（上記「新規画面ファイルの置き場」節）の参照実装。
 `crates/fandhe-core/src/screens/storage_note.rs`（結合テストは
 `crates/fandhe-core/tests/storage_note.rs`）が画面本体と最小トレイト `NoteStorage` を持ち、
-`crates/fandhe-cap-local-storage-kv/src/driver.rs` が `fandhe_device::storage::FsStorage` への橋渡しと
+`crates/fandhe-cap-local-storage-kv/src/driver.rs` が `platform_local_storage_kv()`（`Box<dyn Storage>`。Web は `localStorage`）への橋渡しと
 `registry.rs` の `init` 行が呼ぶ状態ファクトリを持つ。`FANDHE_PROXY_APP=storage_note` で
 起動でき、保存したメモは `$HOME/.fandhe` 配下に残るため再起動後も一覧に残る。
 

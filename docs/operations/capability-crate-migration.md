@@ -601,7 +601,7 @@ photo-picker・image-recognition・barcode-scan の 3 機能は第 17 束（#135
 
 | 型 | 扱い |
 |----|------|
-| 保存先の解決を他機能が使う（local-storage-kv → background-task） | `fandhe-cap-local-storage-kv` が `data_dir()`（Android は `getFilesDir()` 相当、iOS は `Documents/`、デスクトップは `$HOME/.fandhe`）を公開し、`Storage`・`FsStorage`・`DataDir` は `fandhe-device` に残して契約から再公開する。保存先を使う機能 crate は全 OS で依存する。Web の保存は `fandhe-web-dom` が `NoteStorage` を直接実装する |
+| 保存先の解決を他機能が使う（local-storage-kv → background-task） | `fandhe-cap-local-storage-kv` が `data_dir()`（Android は `getFilesDir()` 相当、iOS は `Documents/`、デスクトップは `$HOME/.fandhe`）を公開し、`Storage`・`FsStorage`・`DataDir` は `fandhe-device` に残して契約から再公開する。保存先を使う機能 crate は全 OS で依存する。Web は #1490 で機能 crate の `web.rs` へ移し、`platform_local_storage_kv()` が `Box<dyn Storage>` を返す |
 | 機能 crate の失敗型が保存層の `DeviceError` を受ける（background-task・photo-library） | 契約の補助関数は `fandhe-device` の `Storage`・`PngImage` を呼ぶため、機能 crate の失敗型へ `From<DeviceError>` を足す。固定識別子を持つ種別は同じ種別へ、それ以外は文言を転送する `Storage(String)` か内部エラーへ畳む。この型は `Copy` にできない（background-task） |
 | 測位を共用する（location → geofence） | location が `shared_location_precise`・`restart_location`・`start_apple_location_once`・`to_failure_kind`・`POLL_INTERVAL` を `pub` で公開し、geofence が依存する。geofence の判定器は location の `LocationError` をそのまま受ける。`ACCESS_FINE_LOCATION` は geofence が、`ACCESS_COARSE_LOCATION` は location が宣言する |
 | 継続配信型の 1 回取得（location、#1458） | `begin_location`・`poll_location`・`discard_location` を全 OS で出す。`RequestSlot` は使わず、受け口 1 件（要求 id と開始時刻）と `SharedLocation` の「begin 後の最初の `Fix`」の見張りで結果を決める。期限は `LOCATION_TIMEOUT`（30 秒。Windows の測位スクリプトの期限もこの値で置き換える）。Linux・wasm32 と、Windows で測位プロセス（powershell.exe）を起動できないときは `Unsupported` |

@@ -3,13 +3,13 @@
 //! `fandhe-device` に置いたままで、ここから再公開する（`consumer-app-structure.md` §8）。
 //! 保存先の解決（OS ごとの既定の場所）は [`crate::data_dir`] が持つ。
 //!
-//! # 公開入口の型（#1490 で変える）
+//! # 公開入口の型（#1490 で変えた）
 //!
-//! [`crate::platform_local_storage_kv`] は、#1490 で全 OS とも `Result<Box<dyn Storage>, LocalStorageKvError>` を返す形に
-//! 変える（今は `Result<FsStorage, _>`。破壊的変更）。OS ごとに具体型を変えず、利用者のコードを全 OS で同じに書けるようにする。
+//! [`crate::platform_local_storage_kv`] は全 OS とも `Result<Box<dyn Storage>, LocalStorageKvError>` を返す
+//! （#1490 で `Result<FsStorage, _>` から変えた。破壊的変更）。OS ごとに具体型を変えず、利用者のコードを全 OS で同じに書けるようにする。
 //! 呼び出し側は [`Storage`] の `read` / `write` だけを使う。
 //!
-//! # Web（`localStorage`、#1490 で入れる）
+//! # Web（`localStorage`、#1490。実装は `web.rs`）
 //!
 //! - [`Storage`] は `Send + Sync` のまま緩めない。Web の実装は `web_sys::Storage`（JS の値）を保持せず、フィールドを持たない型にして
 //!   呼び出しごとに `window().localStorage` を取り直す
