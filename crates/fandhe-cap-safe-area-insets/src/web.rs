@@ -9,13 +9,14 @@
 //! 値は CSS `env()` の `safe-area-inset-*` を非表示の探り用要素の `padding` に指定し、`getComputedStyle` で読み戻す。
 //! `env()` を解さないブラウザではインライン指定が捨てられ空になる。その場合に計算値（0px）を読むと嘘の成功に
 //! なるため、先に非対応として弾く。探り用の要素は読むたびに作り、読んだ直後に除去する。経過時間は測らない。
-//! `viewport-fit=cover`（`fandhe-web-dom` の `web/index.html`）が無いと iPhone Safari でも 0 になる。
+//! ホストのページ（DOM 出力なら `fandhe-web-dom` の `web/index.html`）に `viewport-fit=cover` が無いと iPhone Safari でも 0 になる
+//! （ページが安全領域の内側に置かれるので、0 は嘘の値ではない）。
 //! 値域検査は契約の `insets_from_raw`（SSOT）を通す。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
 //! 守る: 非対応・解析不能を 0 に倒さない（`window`・`document`・`body` が無い・`env()` 非対応は `Unsupported`、
-//! 要素の作成・解析の失敗と値域外は `Internal`。クランプしない）、破棄時に `clearInterval` と closure を解放する
+//! 要素の作成・style 設定・計算済みスタイルの取得と解析の失敗、値域外は `Internal`。クランプしない）、破棄時に `clearInterval` と closure を解放する
 //! （探り用の要素は読むたびに除去する）、値を `console` やエラー文言へ出さない。
 //! 守らない範囲: 反映の遅れ（最大 `READ_INTERVAL` + 1 フレーム。背景タブではさらに遅れる）、
 //! viewport の `env()` を見ること、zoom が 1 でないときのずれ、複数タブ間の食い違い。
