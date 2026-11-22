@@ -1,8 +1,8 @@
 //! display-refresh-hdr（画面のリフレッシュレート・HDR・広色域の読み取り）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
 //!
-//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`display_refresh_hdr_show_effect`）と、契約の純関数
-//! （`require_any`・`DisplayCapabilities`）を共有する `fandhe-web-dom`（Web 実装本体は `fandhe-web-dom` に残る）。
-//! Android（`Display`）・iOS（`UIScreen`）・macOS（`NSScreen`）・Windows（DXGI）が押下ごとに 1 回読む。
+//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`display_refresh_hdr_show_effect`）と、DOM 出力の画面に
+//! wasm32 版の effect を渡す `fandhe-web-dom`（Web 実装は本 crate の `web.rs`、#1485）。
+//! Android（`Display`）・iOS（`UIScreen`）・macOS（`NSScreen`）・Windows（DXGI）・Web（`matchMedia`）が押下ごとに 1 回読む。
 //! 守る範囲は取れない項目を `None` にとどめ、全項目が取れないときは失敗にすること（嘘の成功を作らない）。
 //! 守らない範囲は読み取り後の画面モード変更（次の押下で読み直す）。
 //!
@@ -34,6 +34,8 @@ mod ios;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod macos;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;

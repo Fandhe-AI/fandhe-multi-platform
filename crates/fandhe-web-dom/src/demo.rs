@@ -1329,7 +1329,7 @@ pub fn mount_external_app_launch_show_screen(root_id: &str) -> Result<(), JsValu
 }
 
 /// `root_id` が指す要素へ型サンプル「画面のリフレッシュレート・HDR・広色域」（親 #177、Issue #873）をマウントする
-/// 検証専用エントリポイント。`super::display_refresh_hdr::display_refresh_hdr_show_effect` が `matchMedia` を読む。
+/// 検証専用エントリポイント。`fandhe_cap_display_refresh_hdr::driver::display_refresh_hdr_show_effect`（#1485 で機能 crate へ移した）が `matchMedia` を読む。
 #[wasm_bindgen]
 pub fn mount_display_refresh_hdr_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1339,7 +1339,7 @@ pub fn mount_display_refresh_hdr_show_screen(root_id: &str) -> Result<(), JsValu
         root,
         current_display_refresh_hdr_show_screen(&initial_state),
         initial_state,
-        super::display_refresh_hdr::display_refresh_hdr_show_effect,
+        fandhe_cap_display_refresh_hdr::driver::display_refresh_hdr_show_effect,
     )
 }
 

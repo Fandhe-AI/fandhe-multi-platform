@@ -55,7 +55,6 @@ fandhe-cap-background-task = { path = "../fandhe-cap-background-task" }
 fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
 # camera-preview-stream の契約（縮小の部品 `downscale_packed`・`preview_size` の再公開）。Web 実装本体は本クレートに残る。
 fandhe-cap-camera-preview-stream = { path = "../fandhe-cap-camera-preview-stream" }
-# display-refresh-hdr の契約（`require_any`・`DisplayCapabilities`）。Web 実装本体は本クレートに残る。
 # memory-pressure の契約（`PressureEvent`・`EventLog`・`ALL_EVENTS`）。Web 実装本体は本クレートに残る。
 fandhe-cap-memory-pressure = { path = "../fandhe-cap-memory-pressure" }
 # external-app-launch の契約（`GEO_URI`・`PHONE_URI`）。Web 実装本体は本クレートに残る。
@@ -68,6 +67,7 @@ fandhe-cap-digital-credentials = { path = "../fandhe-cap-digital-credentials" }
 fandhe-cap-app-lifecycle = { path = "../fandhe-cap-app-lifecycle" }
 # video-capture の契約（`VideoCaptureFailure`・`VideoClip`）。Web 実装本体は本クレートに残る。
 fandhe-cap-video-capture = { path = "../fandhe-cap-video-capture" }
+# display-refresh-hdr の Web 実装（`display_refresh_hdr_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-display-refresh-hdr = { path = "../fandhe-cap-display-refresh-hdr" }
 # Issue #1187: 電源状態の純関数（`percent_from_raw`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の実装が cfg で外れる。
 fandhe-cap-media-cast = { path = "../fandhe-cap-media-cast" }
