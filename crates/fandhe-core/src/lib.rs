@@ -33,8 +33,10 @@
 //!   されることは `tests/compile_fail.rs`（trybuild）で固定化している
 //! - `Widget<S>` 実装（widget 層）は `&mut S` に直接触れず、`state::Event` を返す
 //!   だけのブリッジとして実装する（依存方向: widget 層 → `state`）
-//! - `Node::Widget` は `fandhe-render-egui` / `render_headless` では描画未配線であり、AX ノードの
-//!   公開のみを行う
+//! - `Node::Widget` のうち `fandhe-render-egui` が描画するのは、`docs/ai/SCHEMA.md`
+//!   「egui で描画される部品・されない部品」の 18 種だけ。それ以外の `Widget<S>` 実装は描画されず、
+//!   macOS・Android・Windows では AX ノードだけを公開する。`render_headless` は `Node::Widget` 自身の
+//!   行を出さず、`Widget::children` が返す子ノードだけを書き出す
 //! - `ui::RenderMode` は Web 以外のプラットフォームレイヤが無視してよい
 //! - `token` の値解決はベース → テーマ差分 → エイリアス解決の順序で行い
 //!   （`token::TokenResolver`）、`validate_token_sets` を経た結果のみが
