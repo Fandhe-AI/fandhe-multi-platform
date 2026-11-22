@@ -41,7 +41,7 @@
 //! 通常経路では `clear_timeout_with_handle` でタイマーを解除して `Closure` を drop する
 //! （`fandhe-web-dom` の `mic_record.rs::Session` と同じ「`forget` しない」方針。`Closure::once_into_js` は
 //! 発火しない場合に `Closure` を解放しない既知の制約があるため使わない、
-//! `fandhe-web-dom` の `tts.rs::SpeakHandlers` の doc 参照）。
+//! `fandhe-cap-tts` の `web.rs` のモジュール doc 参照）。
 //!
 //! # 本文上限（`MAX_BODY_BYTES`）
 //!

@@ -9,7 +9,7 @@
 //! `<input type="file">` を `click()` して OS の「開く」ダイアログを起動、
 //! `change` イベントで得た `File` を読み切って結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `FilePicker` トレイトを通らない（`tts.rs`/`clipboard.rs` と
+//! Web は `fandhe-device` の `FilePicker` トレイトを通らない（`clipboard.rs` と
 //! 同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //! そのため本モジュールが DOM レンダラ側の対応実装にあたる。`fandhe_device::file_picker`
 //! からは上限バイト数 [`fandhe_device::file_picker::MAX_FILE_BYTES`] のみを参照し
@@ -29,7 +29,7 @@
 //!
 //! - **ユーザー操作起因が必須**: `input.click()` は、ボタンの `click` ハンドラから
 //!   始まる同期チェーン（click → 状態更新 → 再描画 → effect）の中で呼ぶ
-//!   （`tts.rs` の `speak()` と同じ論拠）。
+//!   （`fandhe-cap-tts` の `web.rs` の `speak()` と同じ論拠）。
 //! - **`cancel` イベントはキャンセル検知の努力目標**: Chrome 113+ / Firefox 91+ /
 //!   Safari 16.4+ で発火するが、非対応の古い環境では発火しない。発火しない場合は
 //!   固定タイムアウトで「失敗」に倒さず、`Picking` のまま（ボタンが出ない状態）を
@@ -106,7 +106,7 @@ fn to_size_message() -> String {
 struct PickHandlers {
     input: HtmlInputElement,
     // 発火はしないが、Drop されるまで JS 側から呼び出し可能な状態を保つために
-    // 保持するだけのフィールド（未読で許容する、`tts.rs::SpeakHandlers` と同型）。
+    // 保持するだけのフィールド（未読で許容する、`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` と同型）。
     #[allow(dead_code)]
     on_change: Closure<dyn FnMut(Event)>,
     #[allow(dead_code)]
@@ -119,7 +119,7 @@ thread_local! {
     /// マウント単位で持つ理由は `clipboard.rs::IN_FLIGHT` と同じ（同じページへ本画面を
     /// 2 つマウントしたときに一方の飛行中状態がもう一方を止めない、codex-review 指摘 P1
     /// 再発防止）。`change`/`cancel`/構築失敗のいずれの経路でも [`release`] を通し、
-    /// `<input>` 要素とハンドラを取りこぼさず解放する（`tts.rs` の P1 是正と同じ観点）。
+    /// `<input>` 要素とハンドラを取りこぼさず解放する（`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` の解放と同じ観点）。
     /// `file_pick`/`tsv_import` の 2 画面が同じマウント root へ同時に配線されることは
     /// ない（`demo.rs` のエントリポイントは 1 画面につき 1 つ）ため、`mount_id` の
     /// 衝突は起きない。
@@ -287,7 +287,7 @@ pub(crate) fn drive<S: 'static, R: 'static>(
     }
 
     // `change`: 選択された `File`（無ければキャンセル扱い）を読み取り、結果を返す。
-    // 実行中の `Closure` を自分自身の中で drop しない（`tts.rs` の P1 是正と異なる
+    // 実行中の `Closure` を自分自身の中で drop しない（`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` の解放と異なる
     // 回避策）: 必要な値をここで取り出したうえで `spawn_local` の非同期継続へ移し、
     // その中で [`release`]（＝この `Closure` 自身の drop）を行う。`release` が走る
     // 時点では、このクロージャの同期呼び出し自体は既に完了・リターンしているため

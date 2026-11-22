@@ -409,8 +409,8 @@ pub fn tts_speak_effect(
     state: &TtsSpeakState,
     applier: &fandhe_platform_web::Applier<TtsSpeakState>,
 ) {
-    use crate::web::{UNAVAILABLE as WEB_UNAVAILABLE, cancel, speak_utterance};
     register_teardown();
+    use crate::web::{UNAVAILABLE as WEB_UNAVAILABLE, cancel, speak_utterance};
     if take_stop_request(state) {
         applier.apply(mark_stop_dispatched);
         let result = cancel().map_err(|_| WEB_UNAVAILABLE.to_string());

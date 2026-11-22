@@ -4,7 +4,7 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、`navigator.share`
 //! （Web Share API）で共有シートを開いて結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `Share` トレイトを通らない（`clipboard.rs`/`tts.rs` と同じ
+//! Web は `fandhe-device` の `Share` トレイトを通らない（`clipboard.rs` と同じ
 //! 理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7）、
 //! consumer-app-structure.md §7 参照）。そのため本モジュールが DOM レンダラ側
 //! の対応実装にあたる。ただし入力検証だけは [`fandhe_cap_share_sheet::ShareRequest::new`]
@@ -15,7 +15,7 @@
 //! - **user activation が必須**: `navigator.share()` はボタンの `click` ハンドラから
 //!   始まる同期チェーンの中で呼ぶ必要がある。`mount.rs` の
 //!   `attach_click` → `trigger_rerender` → `render_once` → `effect` は同一タスク内で
-//!   同期実行される（`tts.rs` の `speak()` 呼び出しと同じ構造）ため、本モジュールの
+//!   同期実行される（`fandhe-cap-tts` の `web.rs` の `speak()` 呼び出しと同じ構造）ため、本モジュールの
 //!   `navigator.share_with_data()` 呼び出しも要件を満たす。`await` はこの呼び出しより
 //!   前に挟まない。
 //! - **secure context 必須・非対応ブラウザは失敗**: `navigator.share` 自体が存在しない
