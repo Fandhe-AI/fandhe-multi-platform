@@ -5,7 +5,7 @@
 //! 最前面の ON / OFF だけ。対象は macOS（#636）、Windows（#637）、Web の PWA 窓（#638）。
 //! 画面の列挙（multi-display）、全画面（fullscreen-immersive）、複数ウィンドウ、位置・大きさの保存と復元は扱わない。
 //! 本 crate の `driver` が UI スレッドから [`WindowManager::request`] で操作を依頼し、
-//! [`WindowManager::snapshot`] を毎フレーム読み戻して画面
+//! [`WindowManager::snapshot`] を読み戻して（デスクトップは毎フレーム、Web は `setTimeout` の間隔で）画面
 //! （`fandhe_core::screens::window_management_show`）へ返す。
 //!
 //! # 契約
@@ -19,7 +19,7 @@
 //! - **エラー種別**: 非対応 → `Err(Unsupported)`、OS 呼び出しの失敗・入力不正 → `Err(Internal)`。
 //!   権限は不要で利用者がキャンセルする経路も無いため `PermissionDenied` / `Cancelled` は返さない。
 //!   契約表 10 の三値のうちキャンセルは該当なしで、成功 / 失敗の二値
-//! - **書き込みは eframe の `ViewportCommand`**（`OuterPosition`・`InnerSize`・`WindowLevel`）。
+//! - **デスクトップの書き込みは eframe の `ViewportCommand`**（`OuterPosition`・`InnerSize`・`WindowLevel`）。
 //!   FFI は読み取り（最前面の読み戻しと作業領域）だけで、`SetWindowPos` 等を直接呼ばない
 //!   （winit が持つフラグと食い違うため）
 //! - **ログ**: 座標・画面の大きさ・OS のエラーコードをログへ出さない（利用環境の推定に使えるため）
@@ -48,8 +48,9 @@
 //!
 //! - Windows（#637）: `GetWindowLongW(GWL_EXSTYLE)` の `WS_EX_TOPMOST` と、`MonitorFromWindow` +
 //!   `GetMonitorInfoW` の `rcWork` を読む。外枠の見えない縁のため見た目は数 px 内側になる
-//! - Web（#638）: インストールした PWA の窓で `moveTo` / `resizeTo`、`screenX` / `innerWidth` 等で読み戻す。
-//!   最前面は不可（`always_on_top` を `false` にする）
+//! - Web（#638、#1485 で機能 crate へ移した）: インストールした PWA の窓で `moveTo` / `resizeTo`、`screenX` / `innerWidth` 等で
+//!   読み戻す。最前面は不可（`always_on_top` を `false` にする）。ブラウザのタブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無いときは
+//!   移動・サイズ変更も `Unsupported`。外枠・内側が読めない・引数の検証に落ちた・`moveTo` / `resizeTo` が例外・作業領域が読めないときは `Internal`
 
 use crate::error::WindowManagementError;
 
@@ -123,10 +124,14 @@ pub trait WindowManager: Send + Sync {
     /// 今いる画面の作業領域（メニューバー・Dock・タスクバーを除く）。`snapshot` と同じ座標系。
     fn target(&self) -> Result<WindowFrame, WindowManagementError>;
 
-    /// 操作を依頼する。完了は待たない。
-    /// 実装は macOS・Windows のみ（描画層へコマンドを積む）。`Ok` は依頼を出しただけを表し、
-    /// 描画層が処理しなくても `Ok` になる。成否は [`WindowManager::snapshot`] の読み戻しで確認する。
-    /// 実装を持つ macOS・Windows では入力値の検査に落ちた場合だけ `Err` を返す（他 OS は `Err(Unsupported)`）。
+    /// 操作を依頼する。完了は待たない。`Ok` は依頼を出しただけを表し、成否は [`WindowManager::snapshot`] の
+    /// 読み戻しで確認する。全画面中の拒否は呼び出し側（`driver` の `plan`）が受け持つ。
+    /// - macOS・Windows: 描画層へコマンドを積むだけで、描画層が処理しなくても `Ok`。入力値の検査に落ちた場合だけ
+    ///   `Err(Internal)`
+    /// - Web: 移動・サイズ変更が非対応（タブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無い）と最前面は
+    ///   `Err(Unsupported)`。外枠・内側が読めない・引数の検証に落ちた・`moveTo` / `resizeTo` が例外を投げたときは
+    ///   `Err(Internal)`（依頼を出さないか、出したが受け付けられなかった）
+    /// - 他 OS: `Err(Unsupported)`
     fn request(&self, op: WindowOp) -> Result<(), WindowManagementError>;
 }
 
