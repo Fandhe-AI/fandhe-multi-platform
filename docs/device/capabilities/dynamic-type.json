@@ -57,7 +57,7 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "ブラウザの既定フォントサイズ / CSS `rem`・`text-size-adjust`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-size-adjust",
       "safari": "対応（既定フォントサイズ設定自体が無いため常に 1.00 倍表示）",
