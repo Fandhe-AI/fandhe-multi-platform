@@ -292,7 +292,8 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 - 版の互換。0.x の間は `fandhe-runtime`・`fandhe-platform-*`・`fandhe-device` の契約が変わりえます（#1224）
 - `verify-scope` は、カタログ（`--catalog` の workspace）に無い機能の混入を検出しません。
   第三者の機能が選ばれていない成果物を検査するときは、その crate を含む workspace をカタログに渡します
-- 利用者アプリの macOS の実行体には、`cargo fandhe gen` の Info.plist がまだ届きません（#1454）
+- 利用者アプリの macOS の素の `cargo run` の実行体には、`cargo fandhe gen` の Info.plist が届きません。
+  届けるのは `cargo fandhe run|build` が作る `.app` です（#1454）
 - `fandhe::__private`（`#[fandhe::main]` の生成コード用）は互換を保証しません
 
 ## 8. 最小例（確かめた手順）

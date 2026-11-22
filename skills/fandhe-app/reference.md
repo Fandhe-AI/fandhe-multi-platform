@@ -352,6 +352,6 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 | 説明文に仮の文言を書いて `gen` を通す | 審査で差し戻される | 目的を利用者に確かめて書く |
 | `fandhe::screens::*` の状態型を使う | カタログの画面に縛られ、自分の画面と合わない | 状態型と画面は自分の crate に書く |
 
-OS ごとの既知の制約（macOS の実行体に Info.plist が入らない #1454、Web で `Unsupported` になる機能 #1456 など）は
+OS ごとの既知の制約（macOS の素の `cargo run` に Info.plist が入らない #1454、Web で `Unsupported` になる機能 #1456 など）は
 getting-started.md 10 節です。足した機能が対象 OS で動くかは対応表（`docs/device/capabilities/<id>.json`）で確かめ、
 `done` でない OS は利用者に伝えます。

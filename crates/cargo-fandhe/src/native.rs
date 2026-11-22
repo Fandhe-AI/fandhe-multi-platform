@@ -1348,6 +1348,16 @@ pub(crate) fn generate_ios(
     generate_for(manifest, Some("ios"), Some(gen_dir), triple)
 }
 
+/// macOS の分だけ生成する（`cargo fandhe run|build --os macos` 用の内部入口、#1454）。iOS・Android の必須条件を検査しない。
+/// 依存は `triple`（ビルドと同じホストの triple）で解く。出力先は `gen_dir`（アプリの `gen/` には触れない）。bundle id は戻りの [`ShellInput`] に入る。
+pub(crate) fn generate_macos(
+    manifest: Option<&Path>,
+    gen_dir: PathBuf,
+    triple: &str,
+) -> Result<(Generated, ShellInput), Vec<String>> {
+    generate_for(manifest, Some("macos"), Some(gen_dir), triple)
+}
+
 /// 殻（run・build が target 配下に作る Gradle プロジェクト・`.app`）へ渡すアプリの入力。gen の出力には入らない。
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ShellInput {
@@ -1355,6 +1365,8 @@ pub(crate) struct ShellInput {
     pub application_attributes: BTreeMap<String, String>,
     /// `fandhe-app.ios.bundle-id`。`run --os ios` が `simctl launch` に渡す。
     pub ios_bundle_id: Option<String>,
+    /// `fandhe-app.macos.bundle-id`。`run|build --os macos` が必須にする（gen は無くても通す）。
+    pub macos_bundle_id: Option<String>,
 }
 
 fn generate_for(
@@ -1369,7 +1381,8 @@ fn generate_for(
 }
 
 /// eject の差し替え前の生成結果と、アプリの crate のディレクトリ。`--eject` の書き出し元（生成値そのもの）でもある。
-/// `triple` は iOS の依存を解く triple（gen は実機向け、`run|build --os ios` はシミュレータ向け）。
+/// `triple` は `only` が `macos` なら macOS の、それ以外は iOS の依存を解く triple
+/// （gen は実機向け、`run|build --os ios` はシミュレータ向け、`run|build --os macos` はホスト向け）。
 fn generate_parts(
     manifest: Option<&Path>,
     only: Option<&str>,
@@ -1378,10 +1391,15 @@ fn generate_parts(
 ) -> Result<(Generated, ShellInput, PathBuf), Vec<String>> {
     let mut sets: Vec<Vec<Found>> = Vec::new();
     let mut app: Option<(PathBuf, Value, Value)> = None;
+    let (ios_triple, macos_triple) = if only == Some("macos") {
+        (IOS_TRIPLE, triple)
+    } else {
+        (triple, MACOS_TRIPLE)
+    };
     for (os, triple) in [
         ("android", ANDROID_TRIPLE),
-        ("ios", triple),
-        ("macos", MACOS_TRIPLE),
+        ("ios", ios_triple),
+        ("macos", macos_triple),
     ] {
         if only.is_some_and(|o| o != os) {
             sets.push(Vec::new());
@@ -1428,6 +1446,7 @@ fn generate_parts(
             application_id: cfg.android.application_id,
             application_attributes: cfg.android.application_attributes,
             ios_bundle_id: cfg.ios.bundle_id,
+            macos_bundle_id: cfg.macos.bundle_id,
         },
         dir,
     ))
@@ -2169,6 +2188,39 @@ mod tests {
         fs::write(root.join("gen/stale.txt"), "x").unwrap();
         write(&root.join("gen"), &files).unwrap();
         assert!(!root.join("gen/stale.txt").exists() && root.join("gen/a/b.txt").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn macos_gen_resolves_dependencies_with_the_given_triple() {
+        // `run|build --os macos` はホストの triple で解く。Intel でだけ効く依存の宣言は x86_64 のときだけ入る。
+        let root = std::env::temp_dir().join(format!("fandhe-native-mac-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (dir, toml) in [
+            ("", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n\
+                  [target.'cfg(all(target_os = \"macos\", target_arch = \"x86_64\"))'.dependencies]\n\
+                  fandhe-cap-cam = { path = \"cam\" }\n\
+                  [package.metadata.fandhe-app.macos]\nbundle-id = \"com.example.a\"\n\
+                  [package.metadata.fandhe-app.macos.usage-descriptions]\nNSCameraUsageDescription = \"c\"\n"),
+            ("cam", "[package]\nname = \"fandhe-cap-cam\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\
+                     [package.metadata.fandhe]\nid = \"cam\"\n\
+                     [package.metadata.fandhe.macos]\nusage-descriptions = [\"NSCameraUsageDescription\"]\n"),
+        ] {
+            fs::create_dir_all(root.join(dir).join("src")).unwrap();
+            fs::write(root.join(dir).join("Cargo.toml"), toml).unwrap();
+            fs::write(root.join(dir).join("src/lib.rs"), "").unwrap();
+        }
+        fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let m = root.join("Cargo.toml");
+        let plist = |t| {
+            generate_macos(Some(&m), root.join("out"), t)
+                .unwrap()
+                .0
+                .files["macos/Info.plist"]
+                .clone()
+        };
+        assert!(plist("x86_64-apple-darwin").contains("NSCameraUsageDescription"));
+        assert!(!plist("aarch64-apple-darwin").contains("NSCameraUsageDescription"));
         let _ = fs::remove_dir_all(&root);
     }
 

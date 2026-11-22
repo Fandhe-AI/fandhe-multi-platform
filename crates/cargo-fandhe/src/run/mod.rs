@@ -6,13 +6,14 @@
 //! - 入力の取得 [`load_app`]・[`detect_env`]: `cargo metadata` と実環境（PATH・rustup・wasm-bindgen の版）から入力を作る
 //! - 実行器 [`execute`]: 手順を順に実行するだけ。判断は持たない
 //!
-//! デスクトップ（macOS・Windows・Linux）は cargo への委譲、Web は `web` モジュール、Android は `android` モジュール
-//! （#1423）、iOS シミュレータは `ios` モジュール（#1424。実機の `--device` は #1425 で、今は前提の不足として止める）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
+//! Windows・Linux は cargo への委譲、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`、#1454）、Web は `web` モジュール、
+//! Android は `android` モジュール（#1423）、iOS シミュレータは `ios` モジュール（#1424。実機の `--device` は #1425 で、今は前提の不足として止める）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
 //! 終了コードは `main.rs` が決める（失敗は 1）。エラー文に環境変数の値は出さない（security.md）。
 //! 設計は `docs/architecture/run-build-cli.md`。
 
 mod android;
 mod ios;
+mod macos;
 mod serve;
 mod web;
 
@@ -20,14 +21,15 @@ pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
     parse_booted_simulators, simulator_entitlements, simulator_info_plist, IosEnv, Simulator,
 };
+pub use macos::host_triple as macos_host_triple;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::native::{
-    app_root, generate_android, generate_ios, generate_web, shell_overlay, AppInfo, ANDROID_TRIPLE,
-    EJECT_NOTE, WEB_MANIFEST_PATH, WEB_TRIPLE,
+    app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay, AppInfo,
+    ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH, WEB_TRIPLE,
 };
 use crate::workspace::run_metadata;
 
@@ -181,9 +183,9 @@ pub struct App {
     pub android_gen: Option<BTreeMap<String, String>>,
     /// `eject/android/shell/` に置いたファイル（置き場からの相対）。Android のときだけ読む。殻へ重ねる。
     pub shell_overlay: Vec<String>,
-    /// `cargo fandhe gen`（対象 OS の分だけ）の出力。Apple の OS（今は iOS）のときだけ作る。
+    /// `cargo fandhe gen`（対象 OS の分だけ）の出力。iOS・macOS のときだけ作る。
     pub apple_gen: Option<BTreeMap<String, String>>,
-    /// `fandhe-app.ios.bundle-id`（iOS のときだけ読む）。`simctl launch` に渡す。
+    /// `fandhe-app.<ios|macos>.bundle-id`（iOS・macOS のときだけ、対象 OS の分を読む）。iOS は `simctl launch` に渡す。
     pub bundle_id: Option<String>,
 }
 
@@ -282,7 +284,7 @@ fn resolve_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
 
 /// 対象 OS を決め、アプリを読む前に分かる不足で止める（`run_cli` が `load_app` の前に、`prepare` も同じく呼ぶ）。
 /// `--device` は #1425 まで未対応で、`--os ios` 以外でも使えない。`--os ios` は macOS でだけ組める。
-/// デスクトップ OS はホストと同じときだけ（アプリを読む前に 1 行で止める）。
+/// デスクトップ OS はホストと同じときだけ（macOS も gen を走らせるため、ここで止める）。
 /// `load_app` は gen を走らせるため、これより後に判定すると gen のエラーが先に出て原因が分からなくなる。
 pub fn check_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
     let os = resolve_os(opts, host)?;
@@ -318,11 +320,12 @@ pub fn prepare(app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<Stri
         Os::Web => web::prepare(app, opts, env, &out_dir(app, os)),
         Os::Android => android::prepare(app, opts, env, &out_dir(app, os)),
         Os::Ios => ios::prepare(app, opts, env, &out_dir(app, os)),
-        Os::Macos | Os::Windows | Os::Linux => desktop_prepare(app, opts, env),
+        Os::Macos => macos::prepare(app, opts, env, &out_dir(app, os)),
+        Os::Windows | Os::Linux => desktop_prepare(app, opts, env),
     }
 }
 
-/// デスクトップは cargo へ委譲する（ホストとの一致は `check_os` が見る）。
+/// Windows・Linux は cargo へ委譲する（ホストとの一致は `check_os` が見る）。
 fn desktop_prepare(app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<String>> {
     if app.bins.is_empty() {
         return Err(vec![
@@ -455,7 +458,21 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             app.apple_gen = Some(g.files);
             app.bundle_id = shell.ios_bundle_id;
         }
-        Os::Macos | Os::Windows | Os::Linux => {}
+        Os::Macos => {
+            // iOS と同じく、gen の出力はアプリの `gen/` ではなく成果物の置き場へ出す。
+            // 依存はビルド（`cargo build --target`）と同じホストの triple で解く。
+            let (g, shell) = generate_macos(
+                opts.manifest.as_deref(),
+                out_dir(&app, os).join("gen"),
+                macos::host_triple(),
+            )?;
+            for n in g.notes.iter().filter(|n| n.starts_with(EJECT_NOTE)) {
+                eprintln!("{n}");
+            }
+            app.apple_gen = Some(g.files);
+            app.bundle_id = shell.macos_bundle_id;
+        }
+        Os::Windows | Os::Linux => {}
     }
     Ok(app)
 }
