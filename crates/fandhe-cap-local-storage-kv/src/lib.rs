@@ -4,7 +4,8 @@
 //! `Documents/`、デスクトップは `$HOME/.fandhe`）と、それを使う入口 [`platform_local_storage_kv`]。
 //! (2) ノート保存の型サンプル画面（`fandhe_core::screens::storage_note`）への橋渡し [`storage_note_state`]。
 //! 呼び出し元は `fandhe-gallery` の画面登録と、保存先を共有する他の機能 crate（background-task）。
-//! Web は `fandhe-web-dom` の `storage_note.rs` が `NoteStorage` を直接実装して持つ（`localStorage`）。
+//! Web は `fandhe-web-dom` の `storage_note.rs` が `NoteStorage` を直接実装して持つ（`localStorage`）。#1490 で本 crate へ移し、
+//! 公開入口の型を全 OS で `Box<dyn Storage>` に揃える（契約は `contract` のモジュール doc）。
 //!
 //! 守る範囲: キーの検証（`validate_key`）と、読み書きの失敗を成功へ畳まないこと。
 //! 守らない範囲: 複数プロセスからの同時書き込みの調停、OS によるアプリデータの消去、暗号化（秘密値は
