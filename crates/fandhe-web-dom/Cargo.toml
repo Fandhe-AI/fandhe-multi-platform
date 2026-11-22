@@ -79,7 +79,7 @@ fandhe-cap-barcode-scan = { path = "../fandhe-cap-barcode-scan" }
 fandhe-cap-nfc = { path = "../fandhe-cap-nfc" }
 # print の契約（`PrintRequest` の検査）。Web 実装本体は本クレートに残る。
 fandhe-cap-print = { path = "../fandhe-cap-print" }
-# window-management の契約（`reached`・`WindowSnapshot` など）。Web 実装本体は本クレートに残る。
+# window-management の Web 実装（`window_management_show_effect`・`web_initial_state`）は機能 crate へ移した（#1485）。demo.rs が使う。
 fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }
 # screen-orientation の契約（`parse_reading`・`OrientationReading`）。Web 実装本体は本クレートに残る。
 fandhe-cap-screen-orientation = { path = "../fandhe-cap-screen-orientation" }
