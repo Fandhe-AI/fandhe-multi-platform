@@ -9,23 +9,37 @@
 //!
 //! dispatch（[`implementation`]）は全対象 OS の最終形。macOS は本 crate の `macos.rs`、
 //! Windows は本 crate の `windows.rs`、Android は本 crate の `android.rs`
-//! （JNI の同期 pull）。Web は `fandhe-web-dom` 側（#423）で、純粋な定数 `READ_INTERVAL` だけを本 crate から使う。
+//! （JNI の同期 pull）、Web は本 crate の `web.rs`（#423。#1485 で `fandhe-web-dom` から移した）が返す。
+//!
+//! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
+//! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+use crate::contract as dev;
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
 use crate::contract::UnsupportedAccentColor;
-use crate::contract::{self as dev, AccentColorSource, READ_INTERVAL};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{AccentColorSource, READ_INTERVAL};
 use crate::error::SystemAccentColorError;
 use fandhe_core::screens::system_accent_color_show::{
     ReadFailure, Rgb, SystemAccentColorShowState, apply_read,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた実装を返す。フレームワークの外のアプリも直接使える入口。
-pub fn platform_system_accent_color() -> Arc<dyn AccentColorSource> {
+pub fn platform_system_accent_color() -> Arc<dyn dev::AccentColorSource> {
     #[cfg(target_os = "windows")]
     {
         Arc::new(crate::windows::WindowsAccentColor)
@@ -38,7 +52,16 @@ pub fn platform_system_accent_color() -> Arc<dyn AccentColorSource> {
     {
         crate::android::implementation()
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebAccentColor)
+    }
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "android",
+        target_arch = "wasm32"
+    )))]
     {
         Arc::new(UnsupportedAccentColor)
     }
@@ -59,14 +82,17 @@ fn to_result(r: Result<dev::Rgb, SystemAccentColorError>) -> Result<Rgb, ReadFai
 }
 
 /// 最終読取の時刻（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Timing {
     last_read: Option<Instant>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static TIMING: Mutex<Timing> = Mutex::new(Timing { last_read: None });
 
 /// 間隔判定・読取・送信省略を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &SystemAccentColorShowState,
     sender: &CompletionSender<SystemAccentColorShowState>,
@@ -102,6 +128,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `system_accent_color_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn system_accent_color_show_effect(
     state: &SystemAccentColorShowState,
     sender: &CompletionSender<SystemAccentColorShowState>,
@@ -118,7 +146,23 @@ pub fn system_accent_color_show_effect(
     );
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに 1 度だけ
+/// `web.rs` のタイマーを張り、最初の値と変化だけを画面へ書き戻す。
+#[cfg(target_arch = "wasm32")]
+pub fn system_accent_color_show_effect(
+    _state: &SystemAccentColorShowState,
+    applier: &fandhe_platform_web::Applier<SystemAccentColorShowState>,
+) {
+    let mount_id = applier.mount_id();
+    let applier = applier.clone();
+    crate::web::start_screen(mount_id, move |r| {
+        let result = to_result(r);
+        applier.apply(move |s| apply_read(s, result));
+    });
+}
+
+// native の間隔つき pull（`drive`）のテスト。wasm32 の道は `web.rs` の純関数のテストが受け持つ。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedAccentColor as Unsupported;
@@ -130,6 +174,17 @@ mod tests {
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
         fn wake_after(&self, _delay: Duration) {}
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebAccentColor)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
     type Rx = std::sync::mpsc::Receiver<fandhe_runtime::Completion<SystemAccentColorShowState>>;

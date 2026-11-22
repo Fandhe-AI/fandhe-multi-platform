@@ -1,7 +1,7 @@
 //! システムのアクセント色の契約（Issue #421、親 #103）。OS のアクセント色を 1 つ
 //! （sRGB 8bit×3、アルファは捨てる）取得するための橋渡しで、機能 crate の
 //! `driver.rs` が間隔つきで [`AccentColorSource::read`] を呼ぶ
-//! （pull 型。OS の変化通知は購読しない）。Web は `fandhe-web-dom` が計算済みスタイルを読む。
+//! （pull 型。OS の変化通知は購読しない）。Web は本 crate の `web.rs` が計算済みスタイルを読む（#1485）。
 //!
 //! # 契約
 //!
@@ -11,6 +11,9 @@
 //!   利用者のキャンセル・権限ダイアログ・入力は無いので、キャンセルと権限拒否は該当なし
 //! - 購読・保留中の要求・世代を持たないので、古い世代の完了・期限・キャンセルの問題は
 //!   構造上起きない（契約表 1・2・3 は該当なし）
+//! - Web（#423、#1485 で機能 crate へ移した）: `window`・`document`・`body` が無い、または `AccentColor` を解さない
+//!   （インライン指定が空）なら `Unsupported`、要素の作成・style 設定・計算済み色の解析の失敗は `Internal`。
+//!   1 回の読み取りで探り用の要素を足して外し、スタイルを再計算させるため、毎フレームではなく [`READ_INTERVAL`] ごとに呼ぶ
 //! - 色の値は端末のフィンガープリントに使えるため、ログへ出さない
 //! - 「変更に追従」は最大 [`READ_INTERVAL`] + 1 フレームで反映される、と読み替える
 //!
@@ -26,7 +29,7 @@ use std::time::Duration;
 
 use crate::error::SystemAccentColorError;
 
-/// 画面側が OS を読み直す間隔。本 crate の driver と `fandhe-web-dom` が共有する唯一の値。
+/// 画面側が OS を読み直す間隔。本 crate の driver（native の間隔つき pull と wasm32 の `setInterval`）が使う。
 pub const READ_INTERVAL: Duration = Duration::from_secs(1);
 
 /// sRGB 8bit の色。
