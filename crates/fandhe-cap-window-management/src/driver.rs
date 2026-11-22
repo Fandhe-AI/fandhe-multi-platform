@@ -6,8 +6,10 @@
 //! 契約（依頼と完了の分離・全画面中の拒否・エラー種別・守る範囲）の SSOT は
 //! `contract` のモジュール doc。
 //!
-//! Web（wasm32）は本経路を通らず
-//! `fandhe-web-dom` が配線する（#638）。
+//! Web（wasm32）は `web.rs` の `WebWindowManager`（#638。#1485 で `fandhe-web-dom` から移した）を返す。
+//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、毎フレームの
+//! 描画ループが無いため、確認待ちと平常時の読み直しを `web.rs` の `setTimeout` で刻み、期限は `performance.now()` で測る
+//! （`std::time::Instant` は wasm32 で panic するため、下の `drive` は native に限る）。判定（`plan`・`reached`・`confirm_step`）と写像（`observed_from`・`to_failure`）は共有する。
 //!
 //! # 実装
 //!
@@ -20,32 +22,39 @@
 //!
 //! # スレッド・再描画
 //!
-//! 全 OS とも UI スレッド（egui の update ループ）で同期に呼び、ワーカーは作らない。
+//! デスクトップは UI スレッド（egui の update ループ）、Web は JS のメインスレッド（effect と `setTimeout`）で同期に呼び、ワーカーは作らない。
 //! 確認待ち中は [`request_slot::POLL_INTERVAL`] で次フレームを予約する（契約表 4）。平常時は
 //! 外部変化（ドラッグ・外部からの最前面変更）を拾うため 1 秒後の読み直しだけを予約し、
 //! 再描画ループは作らない。座標・画面の大きさはログへ出さない。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
 use crate::contract::UnsupportedWindowManager;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 use crate::contract::WindowFrame;
 use crate::contract::{WindowManager, WindowOp, WindowSnapshot, WindowSupport, reached};
 use crate::error::WindowManagementError;
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::window_management_show::WindowPhase;
 use fandhe_core::screens::window_management_show::{
     CONFIRM_TIMEOUT_SECS, DEFAULT_INNER_SIZE, NOT_APPLIED_REASON, UNREADABLE_REASON, WindowAction,
-    WindowFailure, WindowManagementState, WindowObserved, WindowPhase, WindowSupportView,
-    apply_observed, apply_support, finish, mark_applying, take_request,
+    WindowFailure, WindowManagementState, WindowObserved, WindowSupportView, apply_observed,
+    apply_support, finish, mark_applying, take_request,
 };
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 use fandhe_runtime::{WindowCommand, WindowRect, WindowState};
 
 use fandhe_runtime::CompletionSender;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::request_slot;
 
 /// 平常時に外部変化を読み直す間隔。
+#[cfg(not(target_arch = "wasm32"))]
 const IDLE_REFRESH: Duration = Duration::from_secs(1);
 
 /// egui の viewport 情報に無い 2 つの読み取り（OS 別実装）。Windows は #637 が実装するまで使われない。
@@ -134,7 +143,7 @@ impl<S, R: NativeReads> WindowManager for ViewportWindowManager<'_, S, R> {
 }
 
 /// 現在のプラットフォームに応じた `WindowManager` 実装を返す。全 OS の最終形（後続の子は触らない）。
-/// iOS・Android は対応表で `n-a`、Web は本経路を通らず `fandhe-web-dom`（#638）。
+/// iOS・Android は対応表で `n-a`。Web は `web.rs` の `WebWindowManager`（#638、#1485）。
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "windows")),
     allow(unused_variables)
@@ -148,13 +157,18 @@ pub fn platform_window_management<S>(sender: &CompletionSender<S>) -> Box<dyn Wi
     {
         crate::windows::implementation(sender)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        Box::new(crate::web::WebWindowManager)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
     {
         Box::new(UnsupportedWindowManager)
     }
 }
 
 /// 確認が確定した結果（`finish` へ渡す値）。`RequestSlot` に置いて `poll_and_finish` で画面へ返す。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
 struct Outcome {
     generation: u64,
@@ -165,9 +179,11 @@ struct Outcome {
 /// 要求の追跡（採番・結果・完了処理）は共通部品 `RequestSlot` / `poll_and_finish` に任せる。
 /// 本機能は OS が結果を push しないため、毎フレームの読み戻しが目標に一致するか期限が来た時点で
 /// 自分で `deliver` する。
+#[cfg(not(target_arch = "wasm32"))]
 static SLOT: request_slot::RequestSlot<Outcome> = request_slot::RequestSlot::new();
 
 /// 読み戻しと期限判定に要る確認条件（`SLOT` の要求 id に紐づく）。
+#[cfg(not(target_arch = "wasm32"))]
 struct Watch {
     request_id: u64,
     generation: u64,
@@ -177,6 +193,7 @@ struct Watch {
 
 // ponytail: 1 プロセス 1 ウィンドウ前提の static。複数 Context を扱うなら `ctx.data` へ移す。
 // 読み書きは UI スレッドからだけ。
+#[cfg(not(target_arch = "wasm32"))]
 static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
 
 /// `WindowManagementError` を画面の失敗種別へ写す。`Unsupported` 以外は `Display` の文言のみを転送する
@@ -241,7 +258,21 @@ fn plan(
     }
 }
 
+/// 期限の判定を一致の判定より先に行う確認待ちの 1 ステップ（native の `drive` と wasm32 の tick が共有する）。
+/// 完了時刻が取れないため、期限後に確認できた変化は成功にせず失敗で確定する。`None` は続行。
+fn confirm_step(
+    elapsed: Duration,
+    op: &WindowOp,
+    snap: &WindowSnapshot,
+) -> Option<Result<(), WindowFailure>> {
+    if elapsed >= Duration::from_secs(CONFIRM_TIMEOUT_SECS) {
+        return Some(Err(WindowFailure::Failed(NOT_APPLIED_REASON.to_string())));
+    }
+    reached(op, snap).then_some(Ok(()))
+}
+
 /// 1 フレーム分の処理（テストから実装と時刻を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &WindowManagementState,
     sender: &CompletionSender<WindowManagementState>,
@@ -284,17 +315,8 @@ fn drive(
             SLOT.reset();
         } else {
             let snap = mgr.snapshot();
-            // 期限判定を一致判定より先に行う。完了時刻が取れないため、期限後に
-            // 確認できた変化は成功にせず失敗で確定し、observed で実表示を反映する。
-            let result = if now.saturating_duration_since(w.started)
-                >= Duration::from_secs(CONFIRM_TIMEOUT_SECS)
-            {
-                Some(Err(WindowFailure::Failed(NOT_APPLIED_REASON.to_string())))
-            } else if reached(&w.op, &snap) {
-                Some(Ok(()))
-            } else {
-                None
-            };
+            // 期限後に確認できた変化は失敗で確定し、observed で実表示を反映する。
+            let result = confirm_step(now.saturating_duration_since(w.started), &w.op, &snap);
             if let Some(result) = result {
                 SLOT.deliver(
                     w.request_id,
@@ -344,6 +366,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `window_management_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn window_management_show_effect(
     state: &WindowManagementState,
     sender: &CompletionSender<WindowManagementState>,
@@ -356,7 +380,158 @@ pub fn window_management_show_effect(
     );
 }
 
-#[cfg(test)]
+/// 画面へ渡す提供範囲。Web はブラウザのタブかどうかも出す。
+#[cfg(target_arch = "wasm32")]
+fn web_support_view((support, in_tab): (WindowSupport, bool)) -> WindowSupportView {
+    WindowSupportView {
+        in_browser_tab: in_tab,
+        ..support_view(support)
+    }
+}
+
+/// DOM 出力用（`fandhe-web-dom` の `demo.rs`）。マウント時の提供範囲と観測値を入れた初期状態
+/// （DOM 出力の `mount` はボタン構成を組み直さないため、読んだ値で画面を作る）。
+#[cfg(target_arch = "wasm32")]
+pub fn web_initial_state() -> WindowManagementState {
+    WindowManagementState {
+        support: web_support_view(crate::web::read_support()),
+        observed: observed_from(&crate::web::read_snapshot()),
+        ..WindowManagementState::default()
+    }
+}
+
+/// 確認待ちの要求を確定する。先に記録から取り出して確定し、そのあと結果を届ける（契約表 2）。
+#[cfg(target_arch = "wasm32")]
+fn web_complete(
+    applier: &fandhe_platform_web::Applier<WindowManagementState>,
+    id: u64,
+    result: Result<(), WindowFailure>,
+    snap: WindowSnapshot,
+) {
+    crate::web::with_entry(id, |e| e.last_snapshot = Some(snap));
+    let Some(p) = crate::web::take_pending(id) else {
+        return;
+    };
+    let generation = p.generation;
+    let observed = observed_from(&snap);
+    applier.apply(move |s| {
+        mark_applying(s);
+        finish(s, generation, result, observed);
+    });
+}
+
+/// 確認待ちなら期限と一致を判定し、平常時は外部変化（観測値・提供範囲）を追従して、次の tick を予約する。
+#[cfg(target_arch = "wasm32")]
+fn web_tick(applier: &fandhe_platform_web::Applier<WindowManagementState>, id: u64) {
+    use crate::web::{CONFIRM_POLL_MS, IDLE_REFRESH_MS};
+    let snap = crate::web::read_snapshot();
+    if let Some((op, elapsed_ms)) = crate::web::pending_elapsed(id) {
+        // `performance.now()` の差分は有限。念のため非有限・負は 0 として扱う（期限が来ず成功にもならない）。
+        let elapsed = Duration::try_from_secs_f64(elapsed_ms / 1000.0).unwrap_or_default();
+        if let Some(result) = confirm_step(elapsed, &op, &snap) {
+            web_complete(applier, id, result, snap);
+        }
+    } else {
+        let support = crate::web::read_support();
+        let (snap_changed, sup_changed) = crate::web::with_entry(id, |e| {
+            let o = e.last_snapshot != Some(snap);
+            let s = e.last_support != Some(support);
+            e.last_snapshot = Some(snap);
+            e.last_support = Some(support);
+            (o, s)
+        })
+        .unwrap_or((false, false));
+        if snap_changed {
+            let observed = observed_from(&snap);
+            applier.apply(move |s| apply_observed(s, observed));
+        }
+        if sup_changed {
+            let view = web_support_view(support);
+            applier.apply(move |s| apply_support(s, view));
+        }
+    }
+    // 確認待ちが残っていれば短い間隔、なければ平常間隔で次回を予約する。
+    let still_pending = crate::web::pending_elapsed(id).is_some();
+    crate::web::schedule(
+        id,
+        if still_pending {
+            CONFIRM_POLL_MS
+        } else {
+            IDLE_REFRESH_MS
+        },
+    );
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに 1 度だけ記録と
+/// tick を用意し、要求の世代ごとに 1 度だけ `plan` → `WebWindowManager::request` で依頼する。期限の起点は依頼の直前で、
+/// 先に確認待ちを登録し、以降の全経路を `web_complete` で 1 度だけ確定する。要求が無ければ何もしない（再描画ループ防止）。
+#[cfg(target_arch = "wasm32")]
+pub fn window_management_show_effect(
+    state: &WindowManagementState,
+    applier: &fandhe_platform_web::Applier<WindowManagementState>,
+) {
+    use crate::web::{CONFIRM_POLL_MS, IDLE_REFRESH_MS, Pending, WebWindowManager};
+    let id = applier.mount_id();
+    let tick_applier = applier.clone();
+    if crate::web::install(id, move || web_tick(&tick_applier, id)) {
+        let support = crate::web::read_support();
+        let snap = crate::web::read_snapshot();
+        crate::web::with_entry(id, |e| {
+            e.last_support = Some(support);
+            e.last_snapshot = Some(snap);
+        });
+        crate::web::schedule(id, IDLE_REFRESH_MS);
+        let view = web_support_view(support);
+        let observed = observed_from(&snap);
+        applier.apply(move |s| {
+            apply_support(s, view);
+            apply_observed(s, observed);
+        });
+    }
+    let Some(req) = take_request(state) else {
+        return;
+    };
+    let generation = req.generation;
+    let fresh = crate::web::with_entry(id, |e| {
+        let fresh = e.started != Some(generation);
+        e.started = Some(generation);
+        fresh
+    })
+    .unwrap_or(false);
+    if !fresh {
+        return;
+    }
+    let mgr = WebWindowManager;
+    let snap = mgr.snapshot();
+    let op = match plan(req.action, mgr.support(), &snap, &mgr) {
+        Ok(op) => op,
+        Err(failure) => {
+            let observed = observed_from(&snap);
+            applier.apply(move |s| {
+                mark_applying(s);
+                finish(s, generation, Err(failure), observed);
+            });
+            return;
+        }
+    };
+    crate::web::set_pending(
+        id,
+        Pending {
+            generation,
+            op,
+            began_ms: crate::web::now_ms(),
+        },
+    );
+    if let Err(e) = mgr.request(op) {
+        web_complete(applier, id, Err(to_failure(e)), snap);
+        return;
+    }
+    applier.apply(mark_applying);
+    crate::web::schedule(id, CONFIRM_POLL_MS);
+}
+
+// native の `drive` と共有の判定のテスト。wasm32 の道は `web.rs` の純関数のテストが受け持つ。
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedWindowManager;
@@ -515,6 +690,68 @@ mod tests {
         apply_all(state, &rx);
         drive(state, &sender, mgr, t0 + wait);
         apply_all(state, &rx);
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Box::new(crate::web::", "WebWindowManager)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
+
+    /// Web の提供範囲（移動・サイズ変更はできるが最前面はできない）で最前面を頼むと、依頼を出さずに非対応で返す（#1485）。
+    #[test]
+    fn plan_refuses_always_on_top_when_only_move_resize_is_supported() {
+        let snap = WindowSnapshot {
+            fullscreen: Some(false),
+            ..Default::default()
+        };
+        let support = WindowSupport {
+            move_resize: true,
+            always_on_top: false,
+        };
+        assert_eq!(
+            plan(
+                WindowAction::SetAlwaysOnTop(true),
+                support,
+                &snap,
+                &UnsupportedWindowManager
+            ),
+            Err(WindowFailure::Unsupported)
+        );
+    }
+
+    /// 期限を一致より先に判定し、期限後の一致は失敗、読めない値は一致しない（#1485 で Web の経路から共有へ移した）。
+    #[test]
+    fn confirm_step_checks_deadline_before_match() {
+        let frame = |x, y, w, h| WindowFrame {
+            x,
+            y,
+            width: w,
+            height: h,
+        };
+        let op = WindowOp::MoveTo { x: 10.0, y: 20.0 };
+        let snap = WindowSnapshot {
+            outer: Some(frame(10.0, 20.0, 500.0, 420.0)),
+            inner: Some(frame(10.0, 20.0, 480.0, 360.0)),
+            always_on_top: None,
+            fullscreen: Some(false),
+        };
+        let early = Duration::from_millis(100);
+        assert_eq!(confirm_step(early, &op, &snap), Some(Ok(())));
+        assert_eq!(
+            confirm_step(early, &WindowOp::MoveTo { x: 99.0, y: 0.0 }, &snap),
+            None
+        );
+        assert!(matches!(
+            confirm_step(Duration::from_secs(CONFIRM_TIMEOUT_SECS), &op, &snap),
+            Some(Err(WindowFailure::Failed(_)))
+        ));
+        assert_eq!(confirm_step(early, &op, &WindowSnapshot::default()), None);
     }
 
     #[test]

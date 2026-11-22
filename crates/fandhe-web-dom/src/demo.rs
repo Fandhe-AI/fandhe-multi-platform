@@ -844,7 +844,7 @@ pub fn mount_multi_display_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「ウィンドウ管理」（Issue #638）をマウントする検証専用
-/// エントリポイント。`super::window_management::window_management_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_window_management::driver::window_management_show_effect`（#1485 で機能 crate へ移した）を effect として渡すため、
 /// ボタン押下で `moveTo` / `resizeTo` の依頼と読み戻しが動く。
 ///
 /// `mount` はボタン構成を組み直さないため、マウント時に読んだ display-mode で画面を作る。
@@ -856,12 +856,12 @@ pub fn mount_multi_display_show_screen(root_id: &str) -> Result<(), JsValue> {
 pub fn mount_window_management_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
 
-    let initial_state = super::window_management::web_initial_state();
+    let initial_state = fandhe_cap_window_management::driver::web_initial_state();
     super::mount::mount_with_effect(
         root,
         current_window_management_screen(&initial_state),
         initial_state,
-        super::window_management::window_management_show_effect,
+        fandhe_cap_window_management::driver::window_management_show_effect,
     )
 }
 
