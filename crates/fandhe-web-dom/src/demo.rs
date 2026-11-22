@@ -674,13 +674,13 @@ pub fn mount_text_scale_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「ゲームコントローラ」（Issue #936）をマウントする
-/// 検証専用エントリポイント。`super::gamepad::gamepad_show_effect` を effect として
+/// 検証専用エントリポイント。`fandhe_cap_gamepad::driver::gamepad_show_effect`（#1490 で機能 crate へ移した）を effect として
 /// 渡すため、`navigator.getGamepads()` 経由の毎フレームポーリングが動く。
 ///
 /// 画面は `current_screen(&GamepadShowState::default())`（= 未接続・代替入力状態）で
 /// 固定する。Web DOM 出力では代替入力ウィジェット（スライダー・チェックボックス）が
 /// `Node::Widget` の空 `div` プレースホルダとして描画され操作できない
-/// （`gamepad.rs` モジュール doc「非標準配置の扱い」節参照、既存の天井）ため、
+/// （既存の天井）ため、
 /// 盤面キャンバスの絵も含めて実際に観測できるのは `status_text`（接続状態・玉の位置・
 /// 押下中ボタン）の `<p>` のみ。
 ///
@@ -695,7 +695,7 @@ pub fn mount_gamepad_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_gamepad_screen(&initial_state),
         initial_state,
-        super::gamepad::gamepad_show_effect,
+        fandhe_cap_gamepad::driver::gamepad_show_effect,
     )
 }
 

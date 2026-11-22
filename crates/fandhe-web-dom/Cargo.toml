@@ -94,7 +94,7 @@ fandhe-cap-pen-stylus = { path = "../fandhe-cap-pen-stylus" }
 # video-transcode の契約（寸法・定数・出力の検査）。Web 実装本体は本クレートに残る。
 fandhe-cap-video-transcode = { path = "../fandhe-cap-video-transcode" }
 fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }
-# Issue #1303: ゲームコントローラの契約（`Gamepad`・`GamepadSnapshot`・`normalize_axis` 等）の正本。Web 実装の本体は本クレートに残す。
+# gamepad の Web 実装（`gamepad_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }
 fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
 # system-accent-color の Web 実装（`system_accent_color_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
@@ -240,11 +240,6 @@ web-sys = { workspace = true, features = [
     "AuthenticatorAttestationResponse",
     "Storage",
     "Crypto",
-    # Issue #936: ゲームコントローラ（`gamepad` モジュール、Gamepad API）。
-    # `navigator.getGamepads()` の戻り値の要素型・ボタン型・配置種別の判定に使う。
-    "Gamepad",
-    "GamepadButton",
-    "GamepadMappingType",
     # Issue #958: マイク録音（`mic_record` モジュール、`getUserMedia` + `MediaRecorder`）。
     "MediaDevices",
     "MediaStream",

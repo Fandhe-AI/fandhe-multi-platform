@@ -1934,8 +1934,12 @@ dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-runtime",
+ "js-sys",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "web-sys",
  "windows 0.61.3",
 ]
 

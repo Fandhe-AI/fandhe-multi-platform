@@ -22,7 +22,7 @@
 //!
 //! # 経過秒数の反映に `requestAnimationFrame` ではなく `setInterval` を使う理由
 //!
-//! `gamepad.rs` の毎フレームポーリングとは異なり、本画面が必要とするのは 1 秒粒度の
+//! `fandhe-cap-gamepad` の `web.rs` の毎フレームポーリングとは異なり、本画面が必要とするのは 1 秒粒度の
 //! 表示のみ。タブが非表示（他タブを見ている間）でも `rAF` は間引かれて停止し得るが、
 //! `setTimeout`/`setInterval` はその間も（間引かれつつ）動き続けるため、非表示中も
 //! [`MAX_RECORD_MS`](fandhe_core::screens::mic_record::MAX_RECORD_MS) 到達で自動停止する

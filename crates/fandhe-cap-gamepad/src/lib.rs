@@ -4,15 +4,15 @@
 //! 扱う範囲は「接続中の先頭 1 台のスティック・トリガ・ボタンの最新値を OS から読み、
 //! `fandhe_core::screens::gamepad_show` へ渡す」ところまで。契約（`contract`）、失敗の種類（`error`）、
 //! 画面向け effect ドライバ（[`gamepad_show_effect`]）、Android・Apple・Windows の実装、宣言
-//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 crate に集める。Web の実装本体は
-//! `fandhe-web-dom` に残り、契約だけをこの crate から使う（usb-device と同じ型）。
+//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 crate に集める。Web は本 crate の `web.rs`（#1490）が Gamepad API を
+//! 読み、DOM 出力（`fandhe-web-dom` の `demo.rs`）は wasm32 版の `gamepad_show_effect` を渡す。
 //! 利用者のアプリはこの crate を依存に足すだけで使える（`docs/architecture/consumer-app-structure.md` §4）。
 //!
 //! # 依存方向
 //!
-//! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-runtime`（`CompletionSender`・再描画）の一方向。
-//! egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録）と、Android の画面ゲートを切り替える
-//! 登録表（`fandhe_runtime::teardown`）。
+//! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-runtime`（`CompletionSender`・再描画）の一方向。wasm32 では
+//! `fandhe-platform-web`（`Applier`）にも依存する。egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録）、
+//! Android の画面ゲートを切り替える登録表（`fandhe_runtime::teardown`）、DOM 出力の画面を組む `fandhe-web-dom` の `demo.rs`。
 //!
 //! # Android の入力は `Window.Callback` を包んで観測する（Issue #1303）
 //!
@@ -58,6 +58,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 

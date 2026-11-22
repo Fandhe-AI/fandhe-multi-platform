@@ -5,7 +5,7 @@
 //! `window` の `deviceorientation`（継続 push 型、`Motion`/`location` と同じ束）から
 //! 重力ベクトル相当の傾きを取り、`step` を毎フレーム進める。`fandhe-device` の
 //! `Motion` トレイトは egui 経路（デスクトップのスライダー代替・iOS/Android の実センサ、
-//! `fandhe_cap_tilt_motion::driver` 参照）専用で、Web は `location.rs`/`gamepad.rs` と
+//! `fandhe_cap_tilt_motion::driver` 参照）専用で、Web は `location.rs`/`fandhe-cap-gamepad` の `web.rs` と
 //! 同じ理由（機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））で
 //! これを通らず、本モジュールが DOM レンダラ側の対応実装にあたる。
 //!
@@ -37,12 +37,12 @@
 //! `location.rs::stop` が踏んだ「drop 済み `Closure` への遅延コールバック」問題が
 //! 構造的に起きない。リークは 1 マウントあたり `deviceorientation` 用 + ライフサイクル用の
 //! 2 個で打ち止め（モジュール冒頭のリーク方針、`mount.rs` にアンマウント API が無い
-//! 天井は `gamepad.rs`/`location.rs` と共通）。
+//! 天井は `fandhe-cap-gamepad` の `web.rs`/`location.rs` と共通）。
 //!
 //! # 純関数を `wasm32` gate の外に置く理由
 //!
 //! [`tilt_from_orientation`]/[`Reading`]/[`Shown`]/[`can_skip`] はブラウザ API を
-//! 呼ばない変換・判定ロジックのみを持つ。`location.rs`/`gamepad.rs` と同じ観点で
+//! 呼ばない変換・判定ロジックのみを持つ。`location.rs`/`fandhe-cap-gamepad` の `web.rs` と同じ観点で
 //! native の `cargo test` から固定できるようにするため、ブラウザ API を直接使う部分
 //! （[`mod@web`]）だけを `wasm32` へ gate する。
 
@@ -58,7 +58,7 @@ const TILT_EPSILON: f32 = 0.02;
 /// 出力は必ず `-1.0..=1.0` に収まる。未知の `screen_angle` は `0` と同じ扱いにする
 /// （fail-safe、`gravity_to_tilt` の「その他」分岐と同じ判断）。
 // native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-// （`gamepad.rs`/`location.rs` と同じ理由）。
+// （`fandhe-cap-gamepad` の `web.rs`/`location.rs` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn tilt_from_orientation(
     beta: Option<f64>,
@@ -100,7 +100,7 @@ pub(crate) enum Reading {
     Live(f32, f32),
 }
 
-/// 直近の render で画面が表示している内容（`gamepad.rs::Shown` と同じ役割。
+/// 直近の render で画面が表示している内容（`fandhe-cap-gamepad` の `driver.rs::Shown` と同じ役割。
 /// 「変化が無ければ再描画をスキップする」判定のためだけに使う）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -174,7 +174,7 @@ mod web {
     /// 登録時刻から数え直すため、停止前の古いタイマーが新しい試行を失敗にしない）。
     const UNAVAILABLE_TIMEOUT_MS: f64 = 3_000.0;
 
-    /// rAF 自己再スケジュール用クロージャの保持型（`gamepad.rs::FrameClosureHolder` と同じ
+    /// rAF 自己再スケジュール用クロージャの保持型（`fandhe-cap-gamepad` の `web.rs::FrameClosureHolder` と同じ
     /// clippy::type_complexity 回避のエイリアス）。
     type FrameClosureHolder = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
     /// `deviceorientation`/ライフサイクルイベント購読クロージャの型
@@ -196,7 +196,7 @@ mod web {
     }
 
     thread_local! {
-        /// マウント ID ごとの傾き取得状態（`gamepad.rs::SHOWN`/`location.rs::ACTIVE` と
+        /// マウント ID ごとの傾き取得状態（`fandhe-cap-gamepad` の `driver.rs` の `SHOWN`/`location.rs::ACTIVE` と
         /// 同じくマウント単位で持つ）。エントリの有無は「このマウントが初期化済みか」の
         /// 判定にも使う（[`tilt_ball_effect`] 参照）。
         static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
@@ -212,7 +212,7 @@ mod web {
     }
 
     /// `target[name]` が呼び出し可能な関数として実在するかを確認する
-    /// （`gamepad.rs::has_function`/`share.rs::has_function` と同じ理由。型に現れない
+    /// （`fandhe-cap-gamepad` の `web.rs::has_function`/`share.rs::has_function` と同じ理由。型に現れない
     /// JS 側の実態を境界で検証する、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
@@ -418,7 +418,7 @@ mod web {
     }
 
     /// `mount_id` の直前フレームからの経過秒数を実測し、`[0.0, MAX_DT]` へクランプして
-    /// 返す（`gamepad.rs::measure_dt` と同じ役割）。
+    /// 返す（`fandhe-cap-gamepad` の `driver.rs::measure_dt_web` と同じ役割）。
     fn measure_dt(mount_id: u64, ts_ms: f64) -> f32 {
         ENTRIES.with(|cell| {
             let mut map = cell.borrow_mut();
@@ -434,7 +434,7 @@ mod web {
         })
     }
 
-    /// `window.requestAnimationFrame(closure)` を呼ぶ（`gamepad.rs::schedule_next` と同じ）。
+    /// `window.requestAnimationFrame(closure)` を呼ぶ（`fandhe-cap-gamepad` の `web.rs::schedule_next` と同じ）。
     fn schedule_next(closure_holder: &FrameClosureHolder) {
         let Some(window) = web_sys::window() else {
             return;
@@ -492,9 +492,9 @@ mod web {
         });
     }
 
-    /// `mount_id` の rAF ループを起動する（`gamepad.rs::start_loop` と同じ組み方。
+    /// `mount_id` の rAF ループを起動する（`fandhe-cap-gamepad` の `web.rs::start_raf_loop` と同じ組み方。
     /// マウントのアンマウント API が無いため、このクロージャはページ寿命ぶん
-    /// 生存し続ける、`gamepad.rs` と共通の天井）。
+    /// 生存し続ける、`fandhe-cap-gamepad` の `web.rs` と共通の天井）。
     // ponytail: `Closure` 1 個をページ寿命ぶん保持し続ける意図的なリーク。
     // upgrade path: `mount.rs` にアンマウント API が入ったら停止経路を足す。
     fn start_loop(mount_id: u64, applier: Applier<TiltBallState>) {
@@ -512,7 +512,7 @@ mod web {
     /// 要求が無ければ何もしない契約（`mount.rs` の「effect フック」節）を、
     /// 「[`SHOWN`] を常に最新の表示内容へ更新しつつ、このマウントが既に初期化済み
     /// （[`ENTRIES`] にエントリがある）なら以降は初期化しない」という形で満たす
-    /// （`gamepad.rs::gamepad_show_effect` と同じ考え方）。
+    /// （`fandhe-cap-gamepad` の `driver.rs` の wasm32 版 `gamepad_show_effect` と同じ考え方）。
     pub fn tilt_ball_effect(state: &TiltBallState, applier: &Applier<TiltBallState>) {
         let mount_id = applier.mount_id();
         SHOWN.with(|cell| {
