@@ -24,6 +24,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 

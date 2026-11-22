@@ -245,7 +245,7 @@ pub mod storage_note;
 /// からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod tilt;
 
-/// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`haptics`] と同じ理由で
+/// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`location`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod video_capture;
 
@@ -296,74 +296,71 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「バッジの設定」の Web 経路（Issue #1363）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「バッジの設定」の Web 経路（Issue #1363）。[`location`] と同じ理由で gate を外す。
 pub mod app_badge;
-/// 型サンプル「アプリの前面・背面」の Web 経路（Issue #896）。[`haptics`] と同じ理由で純関数は native からもテストできるよう gate を外す。
+/// 型サンプル「アプリの前面・背面」の Web 経路（Issue #896）。[`location`] と同じ理由で純関数は native からもテストできるよう gate を外す。
 pub mod app_lifecycle;
-/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`location`] と同じ理由で gate を外す。
 pub mod ar;
-/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`haptics`] と同じ理由で純関数は
+/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`location`] と同じ理由で純関数は
 /// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;
-/// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`haptics`] と同じ理由で純関数は native からも
+/// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`location`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod barcode_scan;
-/// 型サンプル「方位（コンパス）」の Web 経路（Issue #1407）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「方位（コンパス）」の Web 経路（Issue #1407）。[`location`] と同じ理由で gate を外す。
 pub mod compass;
-/// 型サンプル「メール・SMS の作成」の Web 経路（Issue #1387）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「メール・SMS の作成」の Web 経路（Issue #1387）。[`location`] と同じ理由で gate を外す。
 pub mod compose_mail_sms;
-/// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`location`] と同じ理由で gate を外す。
 pub mod digital_credentials;
-/// 型サンプル「他アプリの起動（電話・地図）」の Web 経路（Issue #864）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「他アプリの起動（電話・地図）」の Web 経路（Issue #864）。[`location`] と同じ理由で gate を外す。
 pub mod external_app_launch;
-/// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`location`] と同じ理由で gate を外す。
 pub mod flashlight;
-/// 型サンプル「全画面表示」の Web 経路（Issue #1315）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「全画面表示」の Web 経路（Issue #1315）。[`location`] と同じ理由で gate を外す。
 pub mod fullscreen_immersive;
-/// 型サンプル「触覚フィードバック」の Web 経路（Issue #1091）。[`location`] と同じ理由で
-/// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
-pub mod haptics;
-/// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`haptics`] と同じ理由で純関数は native からも
+/// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`location`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod media_cast;
-/// 型サンプル「メモリ逼迫・負荷」の Web 経路（Issue #914）。[`haptics`] と同じ理由で純関数は native からもテストできるよう gate を外す。
+/// 型サンプル「メモリ逼迫・負荷」の Web 経路（Issue #914）。[`location`] と同じ理由で純関数は native からもテストできるよう gate を外す。
 pub mod memory_pressure;
-/// 型サンプル「ジャイロ・磁気・線形加速度」の Web 経路（Issue #902）。[`haptics`] と同じ理由で純関数は native からもテストできるよう gate を外す。
+/// 型サンプル「ジャイロ・磁気・線形加速度」の Web 経路（Issue #902）。[`location`] と同じ理由で純関数は native からもテストできるよう gate を外す。
 pub mod motion_raw_sensors;
-/// 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046）。[`location`] と同じ理由で gate を外す。
 pub mod nfc;
-/// 型サンプル「単語分割」の Web 経路（Issue #1094）。[`haptics`] と同じ理由で純関数は native からも
+/// 型サンプル「単語分割」の Web 経路（Issue #1094）。[`location`] と同じ理由で純関数は native からも
 /// テストできるようクレート単位の `wasm32` gate を外す。
 pub mod nlp;
-/// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`location`] と同じ理由で gate を外す。
 pub mod on_device_llm;
-/// 型サンプル「パスキー・サインイン連携」の Web 経路（Issue #344）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「パスキー・サインイン連携」の Web 経路（Issue #344）。[`location`] と同じ理由で gate を外す。
 pub mod passkey;
-/// 型サンプル「物・サービスの決済」の Web 経路（Issue #542）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「物・サービスの決済」の Web 経路（Issue #542）。[`location`] と同じ理由で gate を外す。
 pub mod payment_request;
-/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`haptics`] と同じ理由で純関数は native からも
+/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`location`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
-/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`haptics`] と同じ理由で純関数は native からも
+/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`location`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod picture_in_picture;
-/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`location`] と同じ理由で gate を外す。
 pub mod print_page;
-/// 型サンプル「画面の向き」の Web 経路（Issue #658）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「画面の向き」の Web 経路（Issue #658）。[`location`] と同じ理由で gate を外す。
 pub mod screen_orientation;
-/// 型サンプル「画面スリープの抑止」の Web 経路（Issue #1281）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「画面スリープの抑止」の Web 経路（Issue #1281）。[`location`] と同じ理由で gate を外す。
 pub mod screen_wake_lock;
-/// 型サンプル「シリアルポート」の Web 経路（Issue #672）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「シリアルポート」の Web 経路（Issue #672）。[`location`] と同じ理由で gate を外す。
 pub mod serial_port;
-/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`location`] と同じ理由で gate を外す。
 pub mod share_receive;
-/// 型サンプル「スリープ・ロックの通知」の Web 経路（Issue #1063）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「スリープ・ロックの通知」の Web 経路（Issue #1063）。[`location`] と同じ理由で gate を外す。
 pub mod sleep_lock_events;
-/// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`location`] と同じ理由で gate を外す。
 pub mod translation;
-/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`location`] と同じ理由で gate を外す。
 pub mod url_scheme;
-/// 型サンプル「USB・HID 機器」の Web 経路（Issue #508）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「USB・HID 機器」の Web 経路（Issue #508）。[`location`] と同じ理由で gate を外す。
 pub mod usb_device;
-/// 型サンプル「無操作時間の検知」の Web 経路（Issue #632）。[`haptics`] と同じ理由で gate を外す。
+/// 型サンプル「無操作時間の検知」の Web 経路（Issue #632）。[`location`] と同じ理由で gate を外す。
 pub mod user_idle;
