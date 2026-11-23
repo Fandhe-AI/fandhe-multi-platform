@@ -78,6 +78,17 @@ fn permission_error(name: &str) -> RawSensorFailure {
     }
 }
 
+/// 届いた値を、使われている種類（`wanted`）の枠にだけ入れる。停止中の種類に値を残すと、後から `start` した直後の
+/// `read` が開始前の値を返すため（古い世代の値を捨てる契約）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn store(wanted: [bool; 2], latest: &mut [Option<RawReading>; 2], v: [Option<RawReading>; 2]) {
+    for ((w, l), v) in wanted.into_iter().zip(latest.iter_mut()).zip(v) {
+        if w {
+            *l = v;
+        }
+    }
+}
+
 /// Web で取れる種類の添字（0 が角速度、1 が線形加速度）。磁場は `None`。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn slot(kind: RawKind) -> Option<usize> {
@@ -99,7 +110,7 @@ mod browser {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
 
-    use super::{angular_from, linear_from, permission_error, permission_outcome, slot};
+    use super::{angular_from, linear_from, permission_error, permission_outcome, slot, store};
     use crate::contract::{MotionRawSensors, RawKind, RawReading, RawSensorFailure};
 
     #[derive(Clone, Copy, PartialEq)]
@@ -164,7 +175,7 @@ mod browser {
             };
             SUB.with(|s| {
                 if let Some(s) = s.borrow_mut().as_mut() {
-                    s.latest = v;
+                    store(s.wanted, &mut s.latest, v);
                 }
             });
         });
@@ -320,7 +331,10 @@ mod browser {
                         }
                     }
                 }
-                s.wanted[i] = true;
+                // 止まっていた種類は前の値を持たない状態から始める（開始済みへの `start` では消さない）。
+                if !std::mem::replace(&mut s.wanted[i], true) {
+                    s.latest[i] = None;
+                }
                 Ok(())
             })
         }
@@ -395,6 +409,27 @@ mod tests {
             RawSensorFailure::PermissionDenied
         );
         assert_eq!(permission_error("TypeError"), RawSensorFailure::Failed);
+    }
+
+    #[test]
+    fn store_skips_kinds_not_started() {
+        let a = Some(RawReading {
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
+            unit: RawUnit::DegPerSec,
+        });
+        let l = Some(RawReading {
+            x: 4.0,
+            y: 5.0,
+            z: 6.0,
+            unit: RawUnit::MetersPerSec2,
+        });
+        let mut latest = [None; 2];
+        store([true, false], &mut latest, [a, l]);
+        assert_eq!(latest, [a, None]);
+        store([true, true], &mut latest, [a, l]);
+        assert_eq!(latest, [a, l]);
     }
 
     #[test]
