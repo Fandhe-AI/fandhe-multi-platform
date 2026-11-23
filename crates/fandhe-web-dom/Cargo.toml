@@ -146,7 +146,7 @@ fandhe-cap-screen-capture = { path = "../fandhe-cap-screen-capture" }
 fandhe-cap-eye-dropper = { path = "../fandhe-cap-eye-dropper" }
 # Issue #1190: シリアルポートの純関数・定数（`LineAssembler`・`SerialPortFailure`・`BAUD_RATE` など）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の実装が cfg で外れる。
 fandhe-cap-serial-port = { path = "../fandhe-cap-serial-port" }
-# 契約の型・純関数（EventLog・LockState・SleepLockEvent 等）。Web 実装の本体はこの crate に残る（OS 別の依存は target で外れ、wasm32 でも通る）。
+# sleep-lock-events の Web 実装（`sleep_lock_events_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-sleep-lock-events = { path = "../fandhe-cap-sleep-lock-events" }
 # media-playback の契約の型・定数・純関数（`secs_to_ms`・`START_DEADLINE`・`POLL_INTERVAL`）。Web 実装の本体は本クレートに残す。
 fandhe-cap-media-playback = { path = "../fandhe-cap-media-playback" }
@@ -213,8 +213,6 @@ web-sys = { workspace = true, features = [
     # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。
     "MutationObserver",
     "MutationObserverInit",
-    # bfcache 復帰検知（`pageshow`、`sleep_lock_events`）。
-    "PageTransitionEvent",
     # Issue #900: 共有（`share` モジュール、Web Share API）。`navigator.share`/
     # `navigator.canShare` に渡す `ShareData` の構築に使う。
     "ShareData",

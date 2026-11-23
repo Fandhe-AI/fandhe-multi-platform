@@ -87,8 +87,6 @@
 //!   純関数（失敗種別の写像・ID の値域検査・行への写像）のみ `wasm32` gate の外に置く
 //! - [`serial_port`]: 「シリアルポート」画面の Web 経路（親 #131、Issue #672）。
 //!   純関数（例外名の写像・期限判定・受信チャンクの行組み立て）のみ `wasm32` gate の外に置く
-//! - [`sleep_lock_events`]: 「スリープ・ロックの通知」画面の Web 経路（親 #167、Issue #1063）。
-//!   Idle Detection の `screenState` でロック・解除を受ける。純関数のみ `wasm32` gate の外に置く
 //! - [`flashlight`]: 「ライト（トーチ）」画面の Web 経路（親 #106、Issue #462）。
 //!   純関数（失敗種別の写像・読み戻し・確認ループの判定）のみ `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
@@ -122,7 +120,7 @@ pub mod ime;
 mod png_data_url;
 
 /// 非同期の再開後に結果を採用してよいか（マウント生存・同じ世代がまだ動いている）。
-/// ar・sleep_lock_events が使う（compass の Web 経路を機能 crate へ移した #1506 でここへ残した）。
+/// ar が使う（compass の Web 経路を機能 crate へ移した #1506 でここへ残した）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -> bool {
     live && entry_session == Some(started)
@@ -302,8 +300,6 @@ pub mod screen_wake_lock;
 pub mod serial_port;
 /// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`share`] と同じ理由で gate を外す。
 pub mod share_receive;
-/// 型サンプル「スリープ・ロックの通知」の Web 経路（Issue #1063）。[`share`] と同じ理由で gate を外す。
-pub mod sleep_lock_events;
 /// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`share`] と同じ理由で gate を外す。
 pub mod translation;
 /// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`share`] と同じ理由で gate を外す。
