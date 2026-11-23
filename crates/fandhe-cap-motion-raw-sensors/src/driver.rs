@@ -274,7 +274,7 @@ mod web_screen {
 
     use super::{to_failure, to_kind_view, to_view};
     use crate::contract::{MotionRawSensors, READ_INTERVAL, RawKind, validate_reading};
-    use crate::web::{WebMotionRawSensors, hidden, set_on_visibility};
+    use crate::web::{WebMotionRawSensors, hidden};
     use fandhe_core::screens::motion_raw_sensors_show::{
         MotionRawSensorsShowState as State, RawFailureView, RawKindView, RawReadingView,
         apply_failure, apply_reading, display_equal, row_text,
@@ -282,6 +282,7 @@ mod web_screen {
     use fandhe_platform_web::{Applier, is_live, on_mount_release};
 
     type Failures = Vec<(RawKindView, u64, RawFailureView)>;
+    type Ticker = Closure<dyn FnMut()>;
 
     /// 添字は [`RawKind::ALL`] の順。closure は 1 度だけ作り、世代の切り替えでは set/clear だけを行う
     /// （tick の中で失敗を確定すると apply → effect が同期で進むため、実行中の closure を drop しない。
@@ -300,6 +301,35 @@ mod web_screen {
 
     thread_local! {
         static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+        /// 画面側の visibilitychange（ページ寿命で 1 本）。`web.rs` の監視は許可の応答後にしか付かないため、
+        /// 許可待ちの間の非表示 → 表示でも interval を戻せるよう別に持つ。`None` は未登録、`Some(false)` は登録失敗。
+        static VISIBILITY: RefCell<Option<Option<Ticker>>> = const { RefCell::new(None) };
+    }
+
+    /// 画面側の visibilitychange を 1 度だけ付ける。
+    fn watch_visibility() {
+        VISIBILITY.with(|v| {
+            let mut v = v.borrow_mut();
+            if v.is_some() {
+                return;
+            }
+            let closure = Closure::<dyn FnMut()>::new(on_visibility);
+            let ok = web_sys::window()
+                .and_then(|w| w.document())
+                .is_some_and(|d| {
+                    d.add_event_listener_with_callback(
+                        "visibilitychange",
+                        closure.as_ref().unchecked_ref(),
+                    )
+                    .is_ok()
+                });
+            *v = Some(ok.then_some(closure));
+        });
+    }
+
+    /// 非表示か。画面側の監視が付いていないときは常に `false`（外した interval を戻す経路が無いため外さない）。
+    fn hidden_and_watched() -> bool {
+        VISIBILITY.with(|v| matches!(*v.borrow(), Some(Some(_)))) && hidden()
     }
 
     /// 種類 `i` の購読を止める（冪等）。
@@ -312,7 +342,7 @@ mod web_screen {
 
     /// 表示中に動かしている種類があれば interval を張り、無い・非表示なら外す。張れなければ全種類を止めて失敗にする。
     fn sync_interval(e: &mut Entry, failures: &mut Failures) {
-        let any = e.active.iter().any(Option::is_some) && !hidden();
+        let any = e.active.iter().any(Option::is_some) && !hidden_and_watched();
         let Some(w) = web_sys::window() else { return };
         match (any, e.interval) {
             (false, Some(h)) => {
@@ -373,10 +403,10 @@ mod web_screen {
         true
     }
 
-    /// `web.rs` の visibilitychange の後に呼ばれる。非表示で interval を外して表示中の値を消し（古い値を出し続けない）、
+    /// 画面側の visibilitychange から呼ばれる。非表示で interval を外して表示中の値を消し（古い値を出し続けない）、
     /// 表示へ戻ったら動かしている種類の interval を張り直す。
     fn on_visibility() {
-        let hidden = hidden();
+        let hidden = hidden_and_watched();
         let work: Vec<_> = ENTRIES.with(|m| {
             let mut m = m.borrow_mut();
             // 外れたマウントは `release_mount` が片付ける。
@@ -491,7 +521,7 @@ mod web_screen {
     /// 再描画のたびに呼ばれ、種類ごとの `wanted` の立ち上がり・立ち下がり・世代の切り替えでだけ動く。
     pub(super) fn effect(state: &State, applier: &Applier<State>) {
         on_mount_release("motion_raw_sensors", release_mount);
-        set_on_visibility(on_visibility);
+        watch_visibility();
         let mount_id = applier.mount_id();
         let failures = ENTRIES.with(|m| {
             let mut m = m.borrow_mut();
@@ -843,8 +873,11 @@ mod tests {
     #[test]
     fn web_screen_interval_follows_visibility() {
         let src = include_str!("driver.rs");
-        assert!(src.contains(concat!("set_on_visibility(", "on_visibility);")));
-        assert!(src.contains(concat!(".any(Option::is_some) ", "&& !hidden();")));
-        assert!(include_str!("web.rs").contains(concat!("ON_VISIBILITY", ".get()")));
+        assert!(src.contains(concat!("Closure::<dyn FnMut()>::new(", "on_visibility)")));
+        assert!(src.contains(concat!("        watch_", "visibility();")));
+        assert!(src.contains(concat!(
+            ".any(Option::is_some) ",
+            "&& !hidden_and_watched();"
+        )));
     }
 }

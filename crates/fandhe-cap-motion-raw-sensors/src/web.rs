@@ -100,11 +100,11 @@ fn slot(kind: RawKind) -> Option<usize> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use browser::{WebMotionRawSensors, hidden, set_on_visibility};
+pub(crate) use browser::{WebMotionRawSensors, hidden};
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
 
     use js_sys::{Function, Promise, Reflect};
     use wasm_bindgen::prelude::*;
@@ -140,12 +140,6 @@ mod browser {
 
     thread_local! {
         static SUB: RefCell<Option<Sub>> = const { RefCell::new(None) };
-        /// 可視性が変わった後に呼ぶ口（`driver.rs` の DOM 版 effect が読み取りの interval を外す・戻すために入れる）。
-        static ON_VISIBILITY: Cell<Option<fn()>> = const { Cell::new(None) };
-    }
-
-    pub(crate) fn set_on_visibility(f: fn()) {
-        ON_VISIBILITY.set(Some(f));
     }
 
     pub(crate) fn hidden() -> bool {
@@ -200,10 +194,6 @@ mod browser {
                     s.phase = Phase::Failed(f);
                 }
             });
-            // SUB の borrow を落としてから呼ぶ（呼び先が `read` / `start` へ戻りうる）。
-            if let Some(f) = ON_VISIBILITY.get() {
-                f();
-            }
         });
         Sub {
             generation: 0,
