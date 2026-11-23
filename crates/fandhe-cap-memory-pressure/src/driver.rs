@@ -9,8 +9,8 @@
 //! [`platform_memory_pressure`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_memory_pressure`、Windows: `windows_memory_pressure`（いずれも
 //! #911）、iOS: `ios_memory_pressure`、Android: `android_memory_pressure`）。それ以外（Linux 等）は
-//! `UnsupportedMemoryPressure` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない
-//! （`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1507）は [`platform_memory_pressure`] の wasm32 分岐が
+//! `UnsupportedMemoryPressure` 固定で、ダミーの成功実装へは倒さない。Web（#1507 で `fandhe-web-dom` から移した）は
+//! [`platform_memory_pressure`] の wasm32 分岐が
 //! `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `memory_pressure_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）を持つ。どちらも先頭で `register_teardown()` を呼ぶ。OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。
 //! macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_memory_pressure_fire` を使う。
@@ -27,28 +27,35 @@
 //! エラー文言・ログに OS のコード・メッセージを出さない（security.md A09）。
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedMemoryPressure;
-use crate::contract::{
-    EventLog, EventSupport, MemoryLevel, MemoryPressure, OnSignal, PressureEvent, Signal,
-    SubscriptionGuard,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{EventLog, MemoryLevel, SubscriptionGuard};
+use crate::contract::{EventSupport, MemoryPressure, OnSignal, PressureEvent, Signal};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::MemoryPressureError;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::memory_pressure_show::{
-    CurrentView, EventKind, MemoryPressureShowState, Phase, StartFailure, SupportView, apply_init,
-    apply_snapshot, finish_start, mark_failed, take_init, take_start,
+    CurrentView, Phase, StartFailure, apply_init, apply_snapshot, finish_start, mark_failed,
+    take_init, take_start,
 };
+use fandhe_core::screens::memory_pressure_show::{EventKind, MemoryPressureShowState, SupportView};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
+#[cfg(not(target_arch = "wasm32"))]
 type Sender = CompletionSender<MemoryPressureShowState>;
 
 /// 現在のプラットフォームに応じた `MemoryPressure` 実装を返す（状態を持たないため呼び出しごとに構築）。
@@ -72,11 +79,16 @@ pub fn platform_memory_pressure() -> Arc<dyn MemoryPressure> {
     {
         crate::android::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebMemoryPressure)
+    }
     #[cfg(not(any(
         target_os = "windows",
         target_os = "macos",
         target_os = "ios",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         Arc::new(UnsupportedMemoryPressure)
@@ -157,7 +169,8 @@ fn support_view(s: EventSupport) -> SupportView {
 }
 
 /// OS の読み出し結果を表示用へ写す。読めない OS は `NotAvailable`、読み取りの失敗は `ReadFailed`
-/// （「不足ではない」へ畳まない）。
+/// （「不足ではない」へ畳まない）。Web は今の状態を読めないため使わない。
+#[cfg(not(target_arch = "wasm32"))]
 fn current_view(
     support: EventSupport,
     result: Result<Option<MemoryLevel>, MemoryPressureError>,
@@ -175,6 +188,7 @@ fn current_view(
 
 // ---- ドライバ ------------------------------------------------------------------------------
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 実行中の購読 1 件。
 struct ActiveSubscription {
     /// drop で OS の購読を解除する。
@@ -191,8 +205,10 @@ struct ActiveSubscription {
     log: EventLog,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static ACTIVE: Mutex<Option<ActiveSubscription>> = Mutex::new(None);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn wake(sender: &Sender) {
     // wake 用の空の完了。送信失敗（終了中）は無視してよい。
     let _ = sender.send(Box::new(|_: &mut MemoryPressureShowState| {}));
@@ -201,6 +217,7 @@ fn wake(sender: &Sender) {
     fandhe_runtime::request_repaint();
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn snapshot_completion(sender: &Sender, generation: u64, log: &EventLog, current: CurrentView) {
     let (recent, counts) = log.snapshot();
     let recent: Vec<(u64, EventKind)> = recent
@@ -212,6 +229,7 @@ fn snapshot_completion(sender: &Sender, generation: u64, log: &EventLog, current
     }));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 毎フレーム 1 回、UI スレッドで同期に処理する（テストから任意の実装を差し込めるよう切り出す）。
 fn drive(
     state: &MemoryPressureShowState,
@@ -275,6 +293,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn do_start(
     sender: &Sender,
     active: &Mutex<Option<ActiveSubscription>>,
@@ -339,15 +358,20 @@ fn do_start(
 /// 保持中の購読を止める（終了処理の登録表（`fandhe_runtime::teardown`）と `ProxyApp` の drop から呼ばれる）。画面を離れる / 終了する
 /// とき、停止ボタンや次回の `drive` を待たずに guard・通知登録・待機スレッドを解放する。
 /// 解除はロックの外で行う（OS コールバックが同じロックを取りうるため）。
+///
+/// wasm32 は購読を guard とマウントが持ち、破棄はそれぞれの drop・`on_mount_release` で行うため何もしない。
 pub fn shutdown() {
+    #[cfg(not(target_arch = "wasm32"))]
     take_active(&ACTIVE);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn take_active(active: &Mutex<Option<ActiveSubscription>>) {
     let stale = lock(active).take();
     drop(stale);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `memory_pressure_show` 画面用に配線される effect ドライバ。
 pub fn memory_pressure_show_effect(state: &MemoryPressureShowState, sender: &Sender) {
     register_teardown();
@@ -363,7 +387,294 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::memory_pressure_show::{
+        CurrentView, EventKind, KIND_COUNT, MemoryPressureShowState, Phase, StartFailure,
+        apply_init, apply_snapshot, finish_start, mark_failed, mark_left, status_text, take_init,
+        take_start,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+    use wasm_bindgen::prelude::*;
+
+    use super::{kind_from_device, support_view};
+    use crate::contract::EventLog;
+    use crate::error::MemoryPressureError;
+    use crate::web::Notice;
+
+    type State = MemoryPressureShowState;
+
+    /// マウントの購読 1 本（[`crate::web::subscribe`] の id と、その世代の受信記録）。
+    struct ScreenSub {
+        generation: u64,
+        sub_id: u64,
+        started: bool,
+        log: EventLog,
+    }
+
+    #[derive(Default)]
+    struct Entry {
+        init_sent: bool,
+        sub: Option<ScreenSub>,
+        /// pagehide は購読ではなく Entry が持つ（実行中の closure 自身を drop させないため）。
+        pagehide: Option<Closure<dyn FnMut(web_sys::Event)>>,
+    }
+
+    thread_local! {
+        /// マウントごとの状態（wasm32 は単一スレッド）。
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    fn snapshot_of(id: u64) -> (Vec<(u64, EventKind)>, [u64; KIND_COUNT]) {
+        ENTRIES.with(|m| {
+            m.borrow()
+                .get(&id)
+                .and_then(|e| e.sub.as_ref())
+                .map(|s| {
+                    let (recent, counts) = s.log.snapshot();
+                    (
+                        recent
+                            .into_iter()
+                            .map(|(n, e)| (n, kind_from_device(e)))
+                            .collect(),
+                        counts,
+                    )
+                })
+                .unwrap_or_default()
+        })
+    }
+
+    /// 状態文（先頭の `p`）だけを既存の DOM へ直接書く。要素が無ければ `false`（全再構築へ倒す）。
+    fn patch_status(root: &web_sys::Element, state: &State) -> bool {
+        match root.query_selector("p") {
+            Ok(Some(p)) => {
+                p.set_text_content(Some(&status_text(state)));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn failure_of(e: MemoryPressureError) -> StartFailure {
+        match e {
+            MemoryPressureError::Unsupported(_) => StartFailure::Unsupported,
+            MemoryPressureError::PermissionDenied(_) => StartFailure::NotAllowed,
+            MemoryPressureError::Internal(_) => StartFailure::Failed,
+        }
+    }
+
+    /// 現在の世代の購読なら `f` を借用の内側で当てる。外れていれば `None`。
+    fn with_current<T>(id: u64, generation: u64, f: impl FnOnce(&mut ScreenSub) -> T) -> Option<T> {
+        ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let sub = m.get_mut(&id)?.sub.as_mut()?;
+            (sub.generation == generation).then(|| f(sub))
+        })
+    }
+
+    /// 現在の世代の購読を外して返す。
+    fn take_current(id: u64, generation: u64) -> Option<ScreenSub> {
+        ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.get_mut(&id)?;
+            if e.sub.as_ref()?.generation != generation {
+                return None;
+            }
+            e.sub.take()
+        })
+    }
+
+    fn on_notice(applier: &Applier<State>, id: u64, generation: u64, notice: Notice) {
+        if !is_live(id) {
+            return;
+        }
+        // 記録・状態の更新は借用の内側、apply（同期で再描画と effect が走る）は借用を落としてから。
+        match notice {
+            Notice::Records(events) => {
+                let started = with_current(id, generation, |sub| {
+                    for ev in events {
+                        sub.log.record(ev);
+                    }
+                    sub.started
+                });
+                // 開始完了前の記録は残し、`Started` の反映時にまとめて出す。
+                if started != Some(true) {
+                    return;
+                }
+                let (recent, counts) = snapshot_of(id);
+                // 全再構築すると停止ボタンの click が成立しないため、状態文だけを書き換える。
+                applier.apply_in_place(
+                    move |s| apply_snapshot(s, generation, recent, counts, None),
+                    patch_status,
+                );
+            }
+            Notice::Started => {
+                let first = with_current(id, generation, |sub| {
+                    !std::mem::replace(&mut sub.started, true)
+                });
+                if first != Some(true) {
+                    return;
+                }
+                applier.apply(move |s| {
+                    finish_start(s, generation, Ok(()));
+                    let (recent, counts) = snapshot_of(id);
+                    apply_snapshot(s, generation, recent, counts, None);
+                });
+            }
+            Notice::Failed(err) => {
+                // 購読は web 側で外れている。記録だけ畳む。
+                let Some(sub) = take_current(id, generation) else {
+                    return;
+                };
+                if sub.started {
+                    applier.apply(move |s| mark_failed(s, generation));
+                } else {
+                    let f = failure_of(err);
+                    applier.apply(move |s| finish_start(s, generation, Err(f)));
+                }
+            }
+        }
+    }
+
+    fn do_start(applier: &Applier<State>, id: u64, generation: u64) {
+        // subscribe の前に枠を置く（解決が同期に近く届いても照合できるように）。
+        ENTRIES.with(|m| {
+            m.borrow_mut().entry(id).or_default().sub = Some(ScreenSub {
+                generation,
+                sub_id: 0,
+                started: false,
+                log: EventLog::new(),
+            });
+        });
+        let on = {
+            let applier = applier.clone();
+            Rc::new(move |n| on_notice(&applier, id, generation, n))
+        };
+        match crate::web::subscribe(on) {
+            Ok(sub_id) => {
+                let kept = with_current(id, generation, |s| s.sub_id = sub_id);
+                if kept.is_none() {
+                    crate::web::unsubscribe(sub_id);
+                }
+            }
+            Err(e) => {
+                take_current(id, generation);
+                let f = failure_of(e);
+                applier.apply(move |s| finish_start(s, generation, Err(f)));
+            }
+        }
+    }
+
+    /// マウントごとに 1 回、pagehide を登録する。bfcache 入りで止めて Left にする（契約表 1）。
+    /// 復帰では再開しない（再開経路は画面の開始操作だけ、#1525）。
+    fn ensure_pagehide(applier: &Applier<State>, id: u64) {
+        let has = ENTRIES.with(|m| m.borrow().get(&id).is_some_and(|e| e.pagehide.is_some()));
+        if has {
+            return;
+        }
+        let Some(win) = web_sys::window() else {
+            return;
+        };
+        let ap = applier.clone();
+        let closure = Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
+            if !ev.is_trusted() || !is_live(id) {
+                return;
+            }
+            let Some(sub) =
+                ENTRIES.with(|m| m.borrow_mut().get_mut(&id).and_then(|e| e.sub.take()))
+            else {
+                return;
+            };
+            crate::web::unsubscribe(sub.sub_id);
+            let generation = sub.generation;
+            ap.apply(move |s| mark_left(s, generation));
+        });
+        if win
+            .add_event_listener_with_callback("pagehide", closure.as_ref().unchecked_ref())
+            .is_ok()
+        {
+            ENTRIES.with(|m| {
+                if let Some(e) = m.borrow_mut().get_mut(&id) {
+                    e.pagehide = Some(closure);
+                }
+            });
+        }
+    }
+
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("memory_pressure", release_mount);
+        let id = applier.mount_id();
+        ENTRIES.with(|m| {
+            m.borrow_mut().entry(id).or_default();
+        });
+        ensure_pagehide(applier, id);
+        // 1. 照合: 停止・世代違いの購読を畳む（契約表 2・10）。
+        let stale = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.get_mut(&id)?;
+            let drop_it = e
+                .sub
+                .as_ref()
+                .is_some_and(|s| state.phase == Phase::Idle || s.generation != state.generation);
+            if drop_it { e.sub.take() } else { None }
+        });
+        if let Some(sub) = stale {
+            crate::web::unsubscribe(sub.sub_id);
+        }
+        // 2. 初回: 対応状況を読む。今の状態は Web では読めない。
+        let init_sent = ENTRIES.with(|m| m.borrow().get(&id).is_some_and(|e| e.init_sent));
+        if take_init(state) && !init_sent {
+            ENTRIES.with(|m| {
+                if let Some(e) = m.borrow_mut().get_mut(&id) {
+                    e.init_sent = true;
+                }
+            });
+            let support = support_view(crate::web::support());
+            applier.apply(move |s| apply_init(s, support, CurrentView::NotAvailable));
+        }
+        // 3. 開始: 同じ世代で二重に登録しない。
+        if let Some(generation) = take_start(state) {
+            let has_sub = ENTRIES.with(|m| {
+                m.borrow()
+                    .get(&id)
+                    .and_then(|e| e.sub.as_ref())
+                    .is_some_and(|s| s.generation == generation)
+            });
+            if !has_sub {
+                do_start(applier, id, generation);
+            }
+        }
+    }
+
+    fn release_mount(mount_id: u64) {
+        let Some(entry) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id)) else {
+            return;
+        };
+        if let Some(sub) = entry.sub {
+            crate::web::unsubscribe(sub.sub_id);
+        }
+        if let (Some(c), Some(win)) = (entry.pagehide, web_sys::window()) {
+            let _ = win.remove_event_listener_with_callback("pagehide", c.as_ref().unchecked_ref());
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに
+/// [`crate::web`] の購読を 1 本持ち、停止・世代違い・`pagehide`・マウント破棄で外す。
+#[cfg(target_arch = "wasm32")]
+pub fn memory_pressure_show_effect(
+    state: &MemoryPressureShowState,
+    applier: &fandhe_platform_web::Applier<MemoryPressureShowState>,
+) {
+    register_teardown();
+    web_screen::effect(state, applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::memory_pressure_show::{Outcome, RUNTIME_FAILED_TEXT, start, stop};
