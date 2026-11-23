@@ -12,6 +12,20 @@ use std::sync::{Arc, Mutex};
 /// 傾き検知の契約。戻り値は重力ベクトル `(x, y)` で各成分 `-1.0..=1.0` に正規化されている
 /// 前提（`Storage`/`Camera` と同じくスレッド間で共有されうるため `Send + Sync`、#745 参照）。
 /// 対応不可プラットフォームは `TiltMotionError::Unsupported("motion")` を返す契約とする。
+///
+/// # Web（wasm32）
+///
+/// Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1506）の契約。それまで wasm32 の
+/// [`crate::platform_tilt_motion`] は [`UnsupportedMotion`] を返す。
+///
+/// - 最初の `tilt` でページの `deviceorientation` を購読する（購読はページに 1 本で、DOM 出力の画面と共有する）。
+///   止める入口は持たず、購読はページの寿命ぶん続く
+/// - 最初の値が届くまでと、ページが非表示の間（`document.hidden`・`pagehide`）は `Err(TiltMotionError::NoReading)`。
+///   非表示になると最後の値を捨て、表示に戻ると再び最初の値を待つ（古い値を返し続けない）
+/// - API が無い・非 secure context・`beta` / `gamma` が null か非有限値（センサの無い環境で Chrome が出す）・
+///   購読してから 3 秒（`performance.now()` で測る）値が届かないときは `Err(TiltMotionError::Unsupported("motion"))`
+/// - 値が届いた後に途絶えても失敗にせず、最後の値を返す（Chrome は向きが変わったときだけイベントを出すため）
+/// - `NoReading` を返すのは今は Web だけ。Android は最初の値が届くまで `(0.0, 0.0)` を返す（既存の挙動のまま）
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;
