@@ -1,7 +1,8 @@
 //! motion-raw-sensors（ジャイロ・磁気・線形加速度の生値: 種類ごとに購読を始め、最新の 3 軸の値を画面に出す）の機能 crate
 //! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。iOS は `CMMotionManager`（共有の `CMMotionManager` は `fandhe-cap-tilt-motion` が持つため
 //! iOS で依存する）、Android は `SensorManager`、Windows は WinRT の `Gyrometer`・`Magnetometer`・`Accelerometer`。macOS は対象外、
-//! Web は `fandhe-web-dom`。`fandhe-gallery` の画面登録から effect `motion_raw_sensors_show_effect` が呼ばれる。
+//! Web は `DeviceMotionEvent`（`src/web.rs`、#1506 で `fandhe-web-dom` から移した。磁場は非対応）。
+//! `fandhe-gallery` の画面登録（Web は DOM 出力の `fandhe-web-dom`）から effect `motion_raw_sensors_show_effect` が呼ばれる。
 //! Windows の最小化の判定は共通層（`fandhe_platform_windows::minimize`）の受け口へ登録して受け取り、
 //! environment-sensors とは互いに依存しない。
 //!
@@ -30,6 +31,7 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;

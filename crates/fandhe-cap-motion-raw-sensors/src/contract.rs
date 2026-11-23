@@ -57,7 +57,7 @@
 //!   `is*Available` が false なら `NotPresent`
 //! - Android（#901）: `Sensor.TYPE_GYROSCOPE`（rad/s）・`TYPE_MAGNETIC_FIELD`（µT）・
 //!   `TYPE_LINEAR_ACCELERATION`（m/s²）。`onPause` で解除、`onDestroy` の後は `Failed`
-//! - Web（#902、`fandhe-web-dom`）: `DeviceMotionEvent`（`rotationRate` は °/s、`acceleration` は m/s²）。
+//! - Web（#902。#1506 で機能 crate の `src/web.rs` へ移した）: `DeviceMotionEvent`（`rotationRate` は °/s、`acceleration` は m/s²）。
 //!   磁場は `UnsupportedOnOs`。iOS Safari の `requestPermission()` は「開始」と同じ同期区間で呼ぶ。
 //!   非表示のときと成分が null のときは値なし
 

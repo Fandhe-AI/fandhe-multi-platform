@@ -100,8 +100,6 @@
 //!   Idle Detection の `screenState` でロック・解除を受ける。純関数のみ `wasm32` gate の外に置く
 //! - [`flashlight`]: 「ライト（トーチ）」画面の Web 経路（親 #106、Issue #462）。
 //!   純関数（失敗種別の写像・読み戻し・確認ループの判定）のみ `wasm32` gate の外に置く
-//! - [`motion_raw_sensors`]: 「ジャイロ・磁気・線形加速度」画面の Web 経路（親 #180、Issue #902）。
-//!   純関数（成分 → 値の写像・許可結果の写像・購読計画）のみ `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
 //!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
 //! - [`ar`]: 「AR 表示」画面の Web 経路（親 #90、Issue #309）。WebXR `immersive-ar` + `dom-overlay`。
@@ -307,8 +305,6 @@ pub mod fullscreen_immersive;
 pub mod media_cast;
 /// 型サンプル「メモリ逼迫・負荷」の Web 経路（Issue #914）。[`location`] と同じ理由で純関数は native からもテストできるよう gate を外す。
 pub mod memory_pressure;
-/// 型サンプル「ジャイロ・磁気・線形加速度」の Web 経路（Issue #902）。[`location`] と同じ理由で純関数は native からもテストできるよう gate を外す。
-pub mod motion_raw_sensors;
 /// 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046）。[`location`] と同じ理由で gate を外す。
 pub mod nfc;
 /// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`location`] と同じ理由で gate を外す。
