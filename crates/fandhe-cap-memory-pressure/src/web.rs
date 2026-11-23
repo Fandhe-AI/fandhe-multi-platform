@@ -28,7 +28,7 @@ use crate::error::MemoryPressureError;
 /// 有効にする。メモリの枠と今の状態は常に「取れない」。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn support_from(has_observer: bool, known_sources: Option<&[String]>) -> EventSupport {
-    let cpu = has_observer && known_sources.is_none_or(|s| s.iter().any(|x| x == "cpu"));
+    let cpu = has_observer && cpu_known(known_sources);
     let mut support = EventSupport::NONE;
     for e in [
         PressureEvent::CpuNominal,
@@ -39,6 +39,12 @@ fn support_from(has_observer: bool, known_sources: Option<&[String]>) -> EventSu
         support.events[e.index()] = cpu;
     }
     support
+}
+
+/// `knownSources` が `cpu` を含む（または読めない）か。対応の宣言と `subscribe` の事前判定が共用する。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn cpu_known(known_sources: Option<&[String]>) -> bool {
+    known_sources.is_none_or(|s| s.iter().any(|x| x == "cpu"))
 }
 
 /// `PressureRecord` を合図へ写す。`cpu` 以外の source、未知・欠けた state は `None`。
@@ -90,7 +96,7 @@ mod browser {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
 
-    use super::{Notice, error_from_name, event_from_record, support_from};
+    use super::{Notice, cpu_known, error_from_name, event_from_record, support_from};
     use crate::contract::{
         EventSupport, MemoryLevel, MemoryPressure, OnSignal, Signal, SubscriptionGuard,
     };
@@ -258,7 +264,8 @@ mod browser {
     /// observer を作って `observe("cpu")` を呼び、購読の id を返す。非対応は `Unsupported`、構築・呼び出しの
     /// 同期の失敗は `Internal`（OS 資源を残さない）。結果は `on` へ届く。
     pub(crate) fn subscribe(on: OnNotice) -> Result<u64, MemoryPressureError> {
-        let Some(ctor) = observer_ctor() else {
+        // 対応の宣言（`support`）と同じ判定。`cpu` を知らないと分かっている環境では `observe` を呼ばない。
+        let Some(ctor) = observer_ctor().filter(|c| cpu_known(known_sources(c).as_deref())) else {
             return Err(MemoryPressureError::Unsupported("memory_pressure"));
         };
         let id = NEXT_ID.with(|n| n.replace(n.get() + 1));
@@ -365,6 +372,9 @@ mod tests {
         let ok = support_from(true, Some(&["cpu".to_string()]));
         assert_eq!(cpu_slots(&ok), [true; 4]);
         assert!(ok.events[..7].iter().all(|e| !e) && !ok.current);
+        // `subscribe` の事前判定も同じ: 空の `knownSources` は非対応。
+        assert!(!cpu_known(Some(&[])));
+        assert!(cpu_known(None));
     }
 
     #[test]
