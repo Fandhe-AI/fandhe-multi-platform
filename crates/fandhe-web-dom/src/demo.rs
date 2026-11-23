@@ -564,7 +564,7 @@ pub fn mount_motion_raw_sensors_show_screen(root_id: &str) -> Result<(), JsValue
 }
 
 /// `root_id` が指す要素へ型サンプル「スリープ・ロックの通知」（Issue #1063）をマウントする検証専用
-/// エントリポイント。`super::sleep_lock_events::sleep_lock_events_show_effect` が Idle Detection API を駆動する。
+/// エントリポイント。`fandhe_cap_sleep_lock_events::driver::sleep_lock_events_show_effect`（#1507 で機能 crate へ移した）が Idle Detection API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、状態でラベルを切り替える `current_screen` の単一ボタンは
 /// 使えない（受信中も「始める」のまま固定される）。開始と停止を別ボタンに固定する。どちらも状態に
@@ -589,7 +589,7 @@ pub fn mount_sleep_lock_events_show_screen(root_id: &str) -> Result<(), JsValue>
                 sleep_lock_events_stop,
             ),
         initial_state,
-        super::sleep_lock_events::sleep_lock_events_show_effect,
+        fandhe_cap_sleep_lock_events::driver::sleep_lock_events_show_effect,
     )
 }
 

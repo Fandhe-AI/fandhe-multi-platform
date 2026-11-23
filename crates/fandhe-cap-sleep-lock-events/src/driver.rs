@@ -9,9 +9,9 @@
 //! [`platform_sleep_lock_events`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_sleep_lock_events`、Windows: `windows_sleep_lock_events`
 //! （いずれも #810）、Android: `android_sleep_lock_events`（#811 が埋めるスタブ））。それ以外（iOS・Linux 等）は
-//! `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない。本 crate の
-//! `web.rs` へ移した後（#1507）は [`platform_sleep_lock_events`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に
-//! 同名の wasm32 版 `sleep_lock_events_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。
+//! `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web（#1507 で `fandhe-web-dom` から移した）は
+//! [`platform_sleep_lock_events`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
+//! `sleep_lock_events_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS は `extern "C"` の
 //! 受け口 `fandhe_rust_sleep_lock_events_fire` を使う。
 //!
@@ -26,23 +26,36 @@
 //! エラー文言・ログに OS のコード・メッセージを出さない（security.md A09）。
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
 use crate::contract::UnsupportedSleepLockEvents;
-use crate::contract::{
-    CurrentState, EventLog, EventSupport, LockState, OnSignal, ScreenState, Signal, SleepLockEvent,
-    SleepLockEvents, SubscriptionGuard,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{CurrentState, EventLog, ScreenState, SubscriptionGuard};
+use crate::contract::{EventSupport, LockState, OnSignal, Signal, SleepLockEvent, SleepLockEvents};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::SleepLockEventsError;
 use fandhe_core::screens::sleep_lock_events_show::{
-    CurrentView, EventKind, LockView, Phase, ScreenView, SleepLockEventsShowState, StartFailure,
-    SupportView, apply_init, apply_snapshot, finish_start, mark_failed, take_init, take_start,
+    CurrentView, EventKind, LockView, ScreenView, SupportView,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::sleep_lock_events_show::{
+    Phase, SleepLockEventsShowState, StartFailure, apply_init, apply_snapshot, finish_start,
+    mark_failed, take_init, take_start,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
+#[cfg(not(target_arch = "wasm32"))]
 type Sender = CompletionSender<SleepLockEventsShowState>;
 
 /// 現在のプラットフォームに応じた `SleepLockEvents` 実装を返す（状態を持たないため呼び出しごとに構築）。
@@ -60,7 +73,16 @@ pub fn platform_sleep_lock_events() -> Arc<dyn SleepLockEvents> {
     {
         crate::android::implementation()
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebSleepLockEvents)
+    }
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "android",
+        target_arch = "wasm32"
+    )))]
     {
         Arc::new(UnsupportedSleepLockEvents)
     }
@@ -80,7 +102,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// OS コールバックが引く `id` を発行して合図の送り先を登録する。OS 側は生ポインタではなく
 /// この `id` だけを持ち、停止後に遅れて届いた呼び出しは [`fire`] が捨てる。
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows", test)),
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(test, not(target_arch = "wasm32"))
+    )),
     allow(dead_code)
 )]
 pub(crate) fn register(cb: OnSignal) -> u64 {
@@ -91,7 +117,11 @@ pub(crate) fn register(cb: OnSignal) -> u64 {
 
 /// 登録を外す。停止の最初に呼び、以後の [`fire`] は何もしない。
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows", test)),
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(test, not(target_arch = "wasm32"))
+    )),
     allow(dead_code)
 )]
 pub(crate) fn unregister(id: u64) {
@@ -100,7 +130,11 @@ pub(crate) fn unregister(id: u64) {
 
 /// 合図を送る。ロックの内側では呼ばず、登録表に無い `id`（停止後の遅れた呼び出し）は捨てる。
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows", test)),
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(test, not(target_arch = "wasm32"))
+    )),
     allow(dead_code)
 )]
 pub(crate) fn fire(id: u64, signal: Signal) {
@@ -131,6 +165,7 @@ fn support_view(s: EventSupport) -> SupportView {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// OS の読み出し結果を表示用へ写す。読めない OS は `NotAvailable`、読み取りの失敗は `ReadFailed`
 /// （「ロックされていない」へ畳まない）。
 fn current_view(
@@ -169,6 +204,7 @@ fn current_view(
 
 // ---- ドライバ ------------------------------------------------------------------------------
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 実行中の購読 1 件。
 struct ActiveSubscription {
     /// drop で OS の購読を解除する。
@@ -185,13 +221,16 @@ struct ActiveSubscription {
     log: EventLog,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static ACTIVE: Mutex<Option<ActiveSubscription>> = Mutex::new(None);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn wake(sender: &Sender) {
     // wake 用の空の完了。送信失敗（終了中）は無視してよい。
     let _ = sender.send(Box::new(|_: &mut SleepLockEventsShowState| {}));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn snapshot_completion(sender: &Sender, generation: u64, log: &EventLog, current: CurrentView) {
     let (recent, counts) = log.snapshot();
     let recent: Vec<(u64, EventKind)> = recent
@@ -203,6 +242,7 @@ fn snapshot_completion(sender: &Sender, generation: u64, log: &EventLog, current
     }));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 毎フレーム 1 回、UI スレッドで同期に処理する（テストから任意の実装を差し込めるよう切り出す）。
 fn drive(
     state: &SleepLockEventsShowState,
@@ -266,6 +306,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn do_start(
     sender: &Sender,
     active: &Mutex<Option<ActiveSubscription>>,
@@ -322,6 +363,7 @@ fn do_start(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 開始成功の完了と、その時点の今の状態を順に送る（完了は FIFO で届く）。
 fn snapshot_completion_after_start(
     sender: &Sender,
@@ -335,6 +377,7 @@ fn snapshot_completion_after_start(
     snapshot_completion(sender, generation, log, current);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `sleep_lock_events_show` 画面用に配線される effect ドライバ。
 pub fn sleep_lock_events_show_effect(state: &SleepLockEventsShowState, sender: &Sender) {
     drive(
@@ -345,7 +388,254 @@ pub fn sleep_lock_events_show_effect(state: &SleepLockEventsShowState, sender: &
     );
 }
 
-#[cfg(test)]
+// ---- Web の DOM 出力の画面（wasm32）---------------------------------------------------------
+
+/// DOM 出力の画面の effect が 1 回の再描画で取る動作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+enum Action {
+    /// 世代で新規に開始する（既存の検知は先に閉じる）。
+    Start(u64),
+    /// 何もしない（実行中。再描画ループを防ぐ）。
+    Keep,
+    /// 検知を閉じる。
+    Stop,
+}
+
+/// DOM 出力の画面の effect の判断。`receiving_gen` は `Receiving` のときだけ現在の世代、`session` は検知の世代。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn decide(start_gen: Option<u64>, receiving_gen: Option<u64>, session: Option<u64>) -> Action {
+    if let Some(generation) = start_gen {
+        return if session == Some(generation) {
+            Action::Keep
+        } else {
+            Action::Start(generation)
+        };
+    }
+    match receiving_gen {
+        Some(g) if session == Some(g) => Action::Keep,
+        _ => Action::Stop,
+    }
+}
+
+/// Web の開始前の今の状態。`screenState` は開始前 null のため、使える環境のロックは「不明」。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn web_initial_current(available: bool) -> CurrentView {
+    CurrentView {
+        lock: if available {
+            LockView::Unknown
+        } else {
+            LockView::NotAvailable
+        },
+        screen: ScreenView::NotAvailable,
+    }
+}
+
+/// Web で読んだロック状態を表示用へ写す。`None`（null・未知の値）は読み取り失敗で、解除へ畳まない。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn web_lock_view(v: Option<LockState>) -> CurrentView {
+    CurrentView {
+        lock: match v {
+            Some(LockState::Locked) => LockView::Locked,
+            Some(LockState::Unlocked) => LockView::Unlocked,
+            Some(LockState::Unknown) => LockView::Unknown,
+            None => LockView::ReadFailed,
+        },
+        screen: ScreenView::NotAvailable,
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面。マウントごとに [`crate::web`] の検知を 1 本持ち、
+/// 停止・世代違い・`pagehide`・マウント破棄で閉じる。`pagehide` の後は自動で再開しない。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::sleep_lock_events_show::{
+        Phase, SleepLockEventsShowState, StartFailure, apply_init, apply_snapshot, finish_start,
+        mark_left, take_init, take_start,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+    use wasm_bindgen::prelude::*;
+
+    use super::{
+        Action, decide, kind_from_device, support_view, web_initial_current, web_lock_view,
+    };
+    use crate::contract::{EventLog, SleepLockEvents};
+    use crate::web::{self, Failure, Notice, WebSleepLockEvents};
+
+    type State = SleepLockEventsShowState;
+
+    #[derive(Default)]
+    struct Entry {
+        init_sent: bool,
+        /// 動作中の検知（世代と検知の id）。
+        session: Option<(u64, u64)>,
+        log: EventLog,
+        /// pagehide はマウントが持つ（実行中の closure 自身を drop させないため）。
+        pagehide: Option<Closure<dyn FnMut(web_sys::Event)>>,
+    }
+
+    thread_local! {
+        /// マウントごとの状態（wasm32 は単一スレッド）。
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    fn with<R>(id: u64, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
+        ENTRIES.with(|m| m.borrow_mut().get_mut(&id).map(f))
+    }
+
+    /// 検知を外して閉じる（冪等）。外した世代を返す。
+    fn close(id: u64) -> Option<u64> {
+        let (generation, session) = with(id, |e| e.session.take()).flatten()?;
+        web::stop(session);
+        Some(generation)
+    }
+
+    fn start_failure(f: Failure) -> StartFailure {
+        match f {
+            Failure::Unsupported => StartFailure::Unsupported,
+            Failure::PermissionDenied => StartFailure::PermissionDenied,
+            Failure::Failed => StartFailure::Failed,
+        }
+    }
+
+    /// 検知からの通知。マウントが生きていて、世代と検知の id が今のものと一致するときだけ当てる。
+    fn on_notice(applier: &Applier<State>, id: u64, generation: u64, session: u64, n: Notice) {
+        if !is_live(id) || with(id, |e| e.session) != Some(Some((generation, session))) {
+            return;
+        }
+        match n {
+            Notice::Started(lock) => {
+                let current = web_lock_view(Some(lock));
+                applier.apply(move |s| {
+                    finish_start(s, generation, Ok(()));
+                    apply_snapshot(s, generation, Vec::new(), [0; 6], Some(current));
+                });
+            }
+            Notice::Changed { lock, event } => {
+                let Some((recent, counts)) = with(id, |e| {
+                    if let Some(ev) = event {
+                        e.log.record(ev);
+                    }
+                    e.log.snapshot()
+                }) else {
+                    return;
+                };
+                let recent: Vec<_> = recent
+                    .into_iter()
+                    .map(|(n, e)| (n, kind_from_device(e)))
+                    .collect();
+                let current = web_lock_view(lock);
+                applier
+                    .apply(move |s| apply_snapshot(s, generation, recent, counts, Some(current)));
+            }
+            Notice::Failed(f) => {
+                // 検知は閉じている。記録を外してから結果を届ける（契約表 2）。
+                with(id, |e| e.session = None);
+                let failure = start_failure(f);
+                applier.apply(move |s| finish_start(s, generation, Err(failure)));
+            }
+        }
+    }
+
+    /// window の pagehide を 1 マウントにつき 1 度だけ付ける。付けられなければ `false`。
+    fn ensure_pagehide(applier: &Applier<State>, id: u64) -> bool {
+        if with(id, |e| e.pagehide.is_some()) == Some(true) {
+            return true;
+        }
+        let Some(w) = web_sys::window() else {
+            return false;
+        };
+        let applier = applier.clone();
+        let c = Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
+            if !ev.is_trusted() {
+                return;
+            }
+            if let Some(generation) = close(id) {
+                applier.apply(move |s| mark_left(s, generation));
+            }
+        });
+        if w.add_event_listener_with_callback("pagehide", c.as_ref().unchecked_ref())
+            .is_err()
+        {
+            return false;
+        }
+        with(id, |e| e.pagehide = Some(c));
+        true
+    }
+
+    fn start(applier: &Applier<State>, id: u64, generation: u64) {
+        close(id);
+        with(id, |e| e.log = EventLog::new());
+        if !ensure_pagehide(applier, id) {
+            return applier.apply(move |s| finish_start(s, generation, Err(StartFailure::Failed)));
+        }
+        let session = {
+            let applier = applier.clone();
+            web::open(Rc::new(move |session, n| {
+                on_notice(&applier, id, generation, session, n)
+            }))
+        };
+        // 記録してから始める（同期に届く失敗も照合できるように）。
+        with(id, |e| e.session = Some((generation, session)));
+        web::begin(session, true);
+    }
+
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("sleep_lock_events", release_mount);
+        let id = applier.mount_id();
+        ENTRIES.with(|m| {
+            m.borrow_mut().entry(id).or_default();
+        });
+        // 1. 初回: 対応状況と開始前の状態。
+        if take_init(state)
+            && with(id, |e| !std::mem::replace(&mut e.init_sent, true)) == Some(true)
+        {
+            let support = WebSleepLockEvents.support();
+            let (view, current) = (support_view(support), web_initial_current(support.lock));
+            applier.apply(move |s| apply_init(s, view, current));
+        }
+        // 2. 開始 / 継続 / 停止。
+        let receiving = (state.phase == Phase::Receiving).then_some(state.generation);
+        let session = with(id, |e| e.session.map(|(g, _)| g)).flatten();
+        match decide(take_start(state), receiving, session) {
+            Action::Keep => {}
+            Action::Stop => {
+                close(id);
+            }
+            Action::Start(generation) => start(applier, id, generation),
+        }
+    }
+
+    /// マウント破棄時に検知・pagehide を外す。
+    fn release_mount(mount_id: u64) {
+        let Some(entry) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id)) else {
+            return;
+        };
+        if let Some((_, session)) = entry.session {
+            web::stop(session);
+        }
+        if let (Some(c), Some(w)) = (entry.pagehide, web_sys::window()) {
+            let _ = w.remove_event_listener_with_callback("pagehide", c.as_ref().unchecked_ref());
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
+#[cfg(target_arch = "wasm32")]
+pub fn sleep_lock_events_show_effect(
+    state: &fandhe_core::screens::sleep_lock_events_show::SleepLockEventsShowState,
+    applier: &fandhe_platform_web::Applier<
+        fandhe_core::screens::sleep_lock_events_show::SleepLockEventsShowState,
+    >,
+) {
+    web_screen::effect(state, applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::sleep_lock_events_show::{Outcome, RUNTIME_FAILED_TEXT, start, stop};
@@ -583,5 +873,40 @@ mod tests {
         unregister(id);
         fire(id, Signal::Failed);
         assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn web_decide_starts_once_per_generation() {
+        assert_eq!(decide(Some(1), None, None), Action::Start(1));
+        assert_eq!(decide(Some(1), None, Some(1)), Action::Keep);
+        assert_eq!(decide(Some(2), None, Some(1)), Action::Start(2));
+    }
+
+    #[test]
+    fn web_decide_stops_when_not_current() {
+        assert_eq!(decide(None, Some(4), Some(4)), Action::Keep);
+        assert_eq!(decide(None, Some(5), Some(4)), Action::Stop);
+        assert_eq!(decide(None, Some(5), None), Action::Stop);
+        assert_eq!(decide(None, None, Some(4)), Action::Stop);
+        assert_eq!(decide(None, None, None), Action::Stop);
+    }
+
+    #[test]
+    fn web_lock_is_never_folded_into_unlocked() {
+        let c = web_initial_current(true);
+        assert_eq!(
+            (c.lock, c.screen),
+            (LockView::Unknown, ScreenView::NotAvailable)
+        );
+        assert_eq!(web_initial_current(false).lock, LockView::NotAvailable);
+        assert_eq!(web_lock_view(None).lock, LockView::ReadFailed);
+        assert_eq!(
+            web_lock_view(Some(LockState::Locked)).lock,
+            LockView::Locked
+        );
+        assert_eq!(
+            web_lock_view(Some(LockState::Unlocked)).lock,
+            LockView::Unlocked
+        );
     }
 }

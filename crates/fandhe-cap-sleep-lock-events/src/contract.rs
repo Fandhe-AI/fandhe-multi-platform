@@ -1,9 +1,8 @@
 //! Phase 11 の拡充ループ（親 #167、Issue #810）: スリープ・画面の消灯と点灯・ロックと解除の
 //! 出来事を OS の通知で受け取る契約。本 crate の `driver`
 //! （effect ドライバ）が [`SleepLockEvents::start`] で購読を開始し、各 OS 実装（macOS・Windows: #810、
-//! Android: #811）が本トレイトを実装する。iOS は対応表で保留（`UnsupportedSleepLockEvents`）。Web は今は `fandhe-web-dom` の
-//! `sleep_lock_events` が本トレイトを通らずに同じ結果の種類で実装する（`EventLog` と本モジュールの純関数は共有する）。
-//! 本 crate の `web.rs` へ移した後（#1507）は wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
+//! Android: #811）が本トレイトを実装する。iOS は対応表で保留（`UnsupportedSleepLockEvents`）。Web（wasm32）は
+//! 本 crate の `web.rs`（#1507 で `fandhe-web-dom` から移した）が本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 出来事は OS の通知、今の状態は OS へ問い直す
 //!
@@ -46,7 +45,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
+//! 本 crate の `web.rs`（#1507）の契約。
 //!
 //! - [`SleepLockEvents::support`]: secure context かつ `IdleDetector` があるときだけ `Locked` / `Unlocked` とロック状態。
 //!   スリープ・復帰・画面の消灯と点灯は Web に通知が無く、知らせないと宣言する
