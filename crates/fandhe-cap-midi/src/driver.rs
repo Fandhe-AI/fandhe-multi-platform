@@ -9,10 +9,9 @@
 //! [`platform_midi`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS / iOS: `apple_midi`（iOS 14 以上。未満は失敗コードを返す）、
 //! Android: `android_midi`（#1400。再生成時は `reset_pending_tracking` を`android_main` が回す登録表（`fandhe_runtime::teardown`）が呼ぶ）、Windows: `windows_midi`（#1402））。それ以外は
-//! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない（`fandhe-web-dom`）。
-//! 本 crate の `web.rs` へ移した後（#1508）は [`platform_midi`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の
-//! 画面用に同名の wasm32 版 `midi_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）は
-//! wasm32 では外す。
+//! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web（#1508 で `fandhe-web-dom` から移した）は
+//! [`platform_midi`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `midi_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）は wasm32 では外す（Web は期限を張らない）。
 //!
 //! # 並行性
 //!
@@ -22,26 +21,34 @@
 //! 開始の期限は単調時計（`Instant`）で測り、`Starting` の間だけ `request_repaint_after` で判定を
 //! 予約する。期限切れ後は `stop()` を呼んで遅れて確定した購読を残さない。
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedMidiInput;
-use crate::contract::{
-    MAX_PENDING_BATCHES, MidiEvent, MidiInput, MidiSink, NoteEvent, START_DEADLINE,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{MAX_PENDING_BATCHES, MidiEvent, MidiSink, START_DEADLINE};
+use crate::contract::{MidiInput, NoteEvent};
 use crate::error::MidiError;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::midi_show::{
-    MidiCommand, MidiFailure, MidiNoteRow, MidiPhase, MidiShowState, MidiUpdate, apply_update,
-    expire_start, mark_command_taken, take_command,
+    MidiCommand, MidiPhase, MidiShowState, MidiUpdate, apply_update, expire_start,
+    mark_command_taken, take_command,
 };
+use fandhe_core::screens::midi_show::{MidiFailure, MidiNoteRow};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// プロセスに 1 つだけ持つ実装（`stop` が `start` と同じ実体に届くようにする）。
@@ -61,11 +68,16 @@ pub fn platform_midi() -> &'static Arc<dyn MidiInput> {
         {
             crate::android::implementation()
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Arc::new(crate::web::WebMidiInput)
+        }
         #[cfg(not(any(
             target_os = "windows",
             target_os = "macos",
             target_os = "ios",
-            target_os = "android"
+            target_os = "android",
+            target_arch = "wasm32"
         )))]
         {
             Arc::new(UnsupportedMidiInput)
@@ -73,12 +85,14 @@ pub fn platform_midi() -> &'static Arc<dyn MidiInput> {
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
 #[derive(Default)]
 struct Session {
     inner: Mutex<SessionInner>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct SessionInner {
     /// 開始待ちの世代・開始時刻（期限判定用）・開始完了と期限切れの排他確定フラグ。
@@ -91,15 +105,20 @@ struct SessionInner {
     cleared_epoch: u64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 開始の結果が未確定。
 const SETTLE_PENDING: u8 = 0;
+#[cfg(not(target_arch = "wasm32"))]
 /// `Started` が先に確定した（以後、期限切れにしない）。
 const SETTLE_STARTED: u8 = 1;
+#[cfg(not(target_arch = "wasm32"))]
 /// 期限切れが先に確定した（以後、遅れて届いた `Started` を捨てる）。
 const SETTLE_EXPIRED: u8 = 2;
 
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Session {
     /// 画面状態（generation 0 から再開）と食い違う記録を捨てる。作り直し前の `handled` が
     /// 作り直し後の同じ世代の「受信開始」を処理済みとして飲み込むのを防ぐ。poison は無視して進める。
@@ -114,6 +133,7 @@ impl Session {
 /// `onDestroy` が close 済みで、epoch が進むため旧通知は新しい購読に混ざらない。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn reset_pending_tracking() {
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(s) = SESSION.get() {
         s.reset();
     }
@@ -129,6 +149,7 @@ fn to_failure(e: &MidiError) -> MidiFailure {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn send_update(sender: &CompletionSender<MidiShowState>, generation: u64, update: MidiUpdate) {
     // 受信側がドロップ済み（終了中）の送信失敗は無視してよい。
     let _ = sender.send(Box::new(move |s: &mut MidiShowState| {
@@ -136,6 +157,7 @@ fn send_update(sender: &CompletionSender<MidiShowState>, generation: u64, update
     }));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 世代つきの sink を作る。`Notes` だけ保留数と上限を管理し、他の通知は捨てない。
 fn make_sink(
     sender: CompletionSender<MidiShowState>,
@@ -212,6 +234,7 @@ fn to_row(n: &NoteEvent) -> MidiNoteRow {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 1 フレームぶんの処理。要求の発送、開始の期限判定を行う。
 fn drive(
     state: &MidiShowState,
@@ -296,6 +319,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `midi_show` 画面用に配線される effect ドライバ。
 pub fn midi_show_effect(state: &MidiShowState, sender: &CompletionSender<MidiShowState>) {
     register_teardown();
@@ -306,6 +330,211 @@ pub fn midi_show_effect(state: &MidiShowState, sender: &CompletionSender<MidiSho
         SESSION.get_or_init(Session::default),
         START_DEADLINE,
     );
+}
+
+// ---- Web の DOM 出力の画面（wasm32）---------------------------------------------------------
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面。マウントごとに [`crate::web`] の受信を 1 本持ち、
+/// 停止・世代違い・`pagehide`・マウント破棄で閉じる。`pagehide` は利用者の停止と同じ扱いで、自動で再開しない。
+///
+/// 「消去」では開始確定前の保留ノートも捨て、保留の上限で捨てた累計を `DroppedBase` で返す。
+/// ponytail: ノート 1 件ごとに全再描画する。バーストで重ければ `requestAnimationFrame` でまとめる。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::midi_show::{
+        MidiCommand, MidiFailure, MidiPhase, MidiShowState, MidiUpdate, apply_update,
+        mark_command_taken, stop, take_command,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+    use wasm_bindgen::prelude::*;
+
+    use super::{to_failure, to_row};
+    use crate::web::{self, Notice};
+
+    type State = MidiShowState;
+
+    #[derive(Default)]
+    struct Entry {
+        /// 発送済みの要求の世代（同じ要求を二重に始めない）。
+        dispatched: Option<u64>,
+        /// 最後に見た `clear_epoch`。
+        epoch: Option<u64>,
+        /// 動作中の受信（世代と受信の id）。
+        session: Option<(u64, u64)>,
+        /// pagehide はマウントが持つ（実行中の closure 自身を drop させないため）。
+        pagehide: Option<Closure<dyn FnMut(web_sys::Event)>>,
+    }
+
+    thread_local! {
+        /// マウントごとの状態（wasm32 は単一スレッド）。
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    fn with<R>(id: u64, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
+        ENTRIES.with(|m| m.borrow_mut().get_mut(&id).map(f))
+    }
+
+    /// 受信を外して閉じる（冪等）。
+    fn close(id: u64) {
+        if let Some((_, session)) = with(id, |e| e.session.take()).flatten() {
+            web::stop(session);
+        }
+    }
+
+    /// 受信からの通知。マウントが生きていて、世代と受信の id が今のものと一致するときだけ当てる。
+    fn on_notice(applier: &Applier<State>, id: u64, generation: u64, session: u64, n: Notice) {
+        if !is_live(id) || with(id, |e| e.session) != Some(Some((generation, session))) {
+            return;
+        }
+        match n {
+            Notice::Started {
+                sources,
+                failed,
+                held,
+                dropped,
+            } => {
+                let rows: Vec<_> = held.iter().map(to_row).collect();
+                applier.apply(move |s| {
+                    apply_update(s, generation, MidiUpdate::Started(sources, failed));
+                    if !rows.is_empty() {
+                        apply_update(s, generation, MidiUpdate::Notes(rows, dropped));
+                    }
+                });
+            }
+            Notice::Sources { sources, failed } => applier
+                .apply(move |s| apply_update(s, generation, MidiUpdate::Sources(sources, failed))),
+            Notice::Notes(notes, dropped) => {
+                let rows: Vec<_> = notes.iter().map(to_row).collect();
+                applier
+                    .apply(move |s| apply_update(s, generation, MidiUpdate::Notes(rows, dropped)));
+            }
+            Notice::Failed(e) => {
+                // 受信は閉じている。記録を外してから結果を届ける（契約表 2）。
+                with(id, |x| x.session = None);
+                let f = to_failure(&e);
+                applier.apply(move |s| apply_update(s, generation, MidiUpdate::Failed(f)));
+            }
+        }
+    }
+
+    /// window の pagehide を 1 マウントにつき 1 度だけ付ける。付けられなければ `false`。
+    fn ensure_pagehide(applier: &Applier<State>, id: u64) -> bool {
+        if with(id, |e| e.pagehide.is_some()) == Some(true) {
+            return true;
+        }
+        let Some(w) = web_sys::window() else {
+            return false;
+        };
+        let applier = applier.clone();
+        let c = Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+            // 利用者の停止と同じ扱い（許可待ちも取り消す）。bfcache から戻ったら押し直す（契約表 1）。
+            if with(id, |e| e.session.is_some()) == Some(true) {
+                close(id);
+                applier.apply(stop);
+            }
+        });
+        if w.add_event_listener_with_callback("pagehide", c.as_ref().unchecked_ref())
+            .is_err()
+        {
+            return false;
+        }
+        with(id, |e| e.pagehide = Some(c));
+        true
+    }
+
+    fn start(applier: &Applier<State>, id: u64, generation: u64) {
+        close(id);
+        if !web::supported() {
+            // 非対応は同期区間で確定する（effect 実行中の apply は退避される）。
+            return applier.apply(move |s| {
+                apply_update(s, generation, MidiUpdate::Failed(MidiFailure::Unsupported))
+            });
+        }
+        if !ensure_pagehide(applier, id) {
+            let f = to_failure(&crate::MidiError::Internal);
+            return applier.apply(move |s| apply_update(s, generation, MidiUpdate::Failed(f)));
+        }
+        let session = {
+            let applier = applier.clone();
+            web::open(Rc::new(move |session, n| {
+                on_notice(&applier, id, generation, session, n)
+            }))
+        };
+        // 記録してから始める（届く通知を照合できるように）。
+        with(id, |e| e.session = Some((generation, session)));
+        web::begin(session);
+    }
+
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("midi", release_mount);
+        let id = applier.mount_id();
+        ENTRIES.with(|m| {
+            m.borrow_mut().entry(id).or_default();
+        });
+        let active = matches!(
+            state.phase,
+            MidiPhase::Starting | MidiPhase::Listening { .. }
+        );
+
+        // 0. 「消去」。開始確定前の保留ノートも捨て、取りこぼし累計を基準として画面へ返す。
+        let epoch_changed = with(id, |e| e.epoch.replace(state.clear_epoch))
+            .flatten()
+            .is_some_and(|p| p != state.clear_epoch);
+        if epoch_changed
+            && let Some(Some((g, session))) = with(id, |e| e.session)
+            && g == state.generation
+            && let Some(raw) = web::clear_held(session)
+        {
+            applier.apply(move |s| apply_update(s, g, MidiUpdate::DroppedBase(raw)));
+        }
+
+        // 1. 照合。停止・失敗・古い世代を 1 か所で吸収する。
+        if with(id, |e| e.session)
+            .flatten()
+            .is_some_and(|(g, _)| !active || g != state.generation)
+        {
+            close(id);
+        }
+
+        // 2. 発送。Stop は照合で片付く。
+        let Some((command, generation)) = take_command(state) else {
+            return;
+        };
+        if with(id, |e| e.dispatched.replace(generation)).flatten() == Some(generation) {
+            return;
+        }
+        applier.apply(move |s| mark_command_taken(s, generation));
+        if command == MidiCommand::Start {
+            start(applier, id, generation);
+        }
+    }
+
+    /// マウント破棄時に受信・pagehide を外す。
+    fn release_mount(mount_id: u64) {
+        let Some(entry) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id)) else {
+            return;
+        };
+        if let Some((_, session)) = entry.session {
+            web::stop(session);
+        }
+        if let (Some(c), Some(w)) = (entry.pagehide, web_sys::window()) {
+            let _ = w.remove_event_listener_with_callback("pagehide", c.as_ref().unchecked_ref());
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
+#[cfg(target_arch = "wasm32")]
+pub fn midi_show_effect(
+    state: &fandhe_core::screens::midi_show::MidiShowState,
+    applier: &fandhe_platform_web::Applier<fandhe_core::screens::midi_show::MidiShowState>,
+) {
+    register_teardown();
+    web_screen::effect(state, applier);
 }
 
 /// アプリ終了時に購読を外す（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。
@@ -322,7 +551,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;

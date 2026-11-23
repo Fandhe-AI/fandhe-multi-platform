@@ -1,9 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1137、Issue #1398）: 接続中の MIDI 入力から届いたノートオン / オフを
 //! 受ける契約。`fandhe-cap-midi`（`src/driver.rs`）（effect ドライバ）が [`MidiInput::start`] /
 //! [`MidiInput::stop`] を呼び、各 OS 実装（macOS: CoreMIDI = #1398、iOS: #1399、Android: #1400、
-//! Windows: #1402）が本トレイトを実装する。Web は今は `fandhe-web-dom` 側（#1401）の Web MIDI を使い、
-//! 本トレイトは経由しない。本 crate の `web.rs` へ移した後（#1508）は wasm32 も本トレイトを実装する
-//! （下の「Web（wasm32）」）。
+//! Windows: #1402）が本トレイトを実装する。Web（#1401。#1508 で `fandhe-web-dom` から本 crate の
+//! `web.rs` へ移した）も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! 範囲は「ノートオン / オフを新しい順に一覧へ出す」ことのみ。出力、SysEx、CC などの他メッセージ、
 //! MIDI 2.0 の高分解能値、デバイス名、タイムスタンプ、BLE ペアリング UI は扱わない。
@@ -13,7 +12,7 @@
 //! - 成功: `start` が `Ok`、続いて [`MidiEvent::Started`]。接続中の入力が 0 台でも成功（正常）
 //! - 非対応: `Err(MidiError::Unsupported)`。成功値へ倒さない
 //! - 失敗: `Err(MidiError::Internal)`、または非同期の [`MidiEvent::Failed`]
-//! - 利用者の停止は失敗ではない（[`MidiInput::stop`]）。`PermissionDenied` は Web 専用（移した後は非同期の
+//! - 利用者の停止は失敗ではない（[`MidiInput::stop`]）。`PermissionDenied` は Web 専用（非同期の
 //!   [`MidiEvent::Failed`] で届く）
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
@@ -29,7 +28,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1508）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（#1508 で `fandhe-web-dom` から移した）。
 //!
 //! - 入口: [`platform_midi`](crate::platform_midi) の wasm32 分岐が Web MIDI API の実装を返す。購読はページに 1 本で、
 //!   DOM 出力の画面と同じ部品を使う（画面は自分の購読をマウントごとに持つ）

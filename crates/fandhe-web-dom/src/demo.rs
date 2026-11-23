@@ -1764,7 +1764,7 @@ pub fn mount_video_transcode_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「MIDI 入力」（親 #1137、Issue #1401）をマウントする
-/// 検証専用エントリポイント。`super::midi::midi_show_effect` が Web MIDI を駆動する。
+/// 検証専用エントリポイント。`fandhe_cap_midi::driver::midi_show_effect`（#1508 で機能 crate へ移した）が Web MIDI を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、初期状態（`Idle`）の「受信開始」だけが固定される。
 /// 受信中・開始中でも止められるよう、「停止」「消去」を最初から足す（ID は画面内部の値と同じ）。
@@ -1776,7 +1776,12 @@ pub fn mount_midi_show_screen(root_id: &str) -> Result<(), JsValue> {
     let screen = current_midi_screen(&initial_state)
         .button(WidgetId::from_raw(2), MIDI_STOP_LABEL, midi_stop)
         .button(WidgetId::from_raw(3), MIDI_CLEAR_LABEL, midi_clear);
-    super::mount::mount_with_effect(root, screen, initial_state, super::midi::midi_show_effect)
+    super::mount::mount_with_effect(
+        root,
+        screen,
+        initial_state,
+        fandhe_cap_midi::driver::midi_show_effect,
+    )
 }
 
 /// `root_id` が指す要素へ型サンプル「AR 表示」（親 #90、Issue #309）をマウントする検証専用
