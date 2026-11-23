@@ -226,11 +226,6 @@ pub mod video_transcode;
 /// クレート単位の `wasm32` gate を外す。
 pub mod screen_capture;
 
-/// 型サンプル「傾きで玉が転がる」の Web 経路（Issue #989）。[`location`] と同じ理由で
-/// 純関数（`DeviceOrientationEvent` → 重力ベクトルの変換・スキップ判定）は native
-/// からもテストできるようクレート単位の `wasm32` gate を外す。
-pub mod tilt;
-
 /// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`location`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod video_capture;

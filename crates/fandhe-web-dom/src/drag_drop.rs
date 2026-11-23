@@ -6,7 +6,7 @@
 //! ホバー開始・取り消し・受け取りを反映する。デスクトップ版
 //! （`crates/fandhe-cap-drag-drop/src/driver.rs`）と同じ画面状態機械を使うが、
 //! egui の `RawInput::hovered_files`/`dropped_files` を経由しないため配線は別実装になる
-//! （`tilt.rs`/`location.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
+//! （`location.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //!
 //! # ドロップ領域（文書全体）
 //!
@@ -83,7 +83,7 @@
 //! # 純関数を `wasm32` gate の外に置く理由
 //!
 //! [`precheck`]/[`check_len`]/[`assemble`] はブラウザ API を呼ばない判定・組み立て
-//! ロジックのみを持つ。`tilt.rs`/`location.rs` と同じ観点で native の `cargo test`
+//! ロジックのみを持つ。`location.rs` と同じ観点で native の `cargo test`
 //! から固定できるようにするため、ブラウザ API を直接使う部分（[`mod@web`]）だけを
 //! `wasm32` へ gate する。
 
@@ -104,7 +104,7 @@ pub(crate) const UNAVAILABLE: &str = "このブラウザではドラッグ & ド
 /// 「読む前の事前判定」と同じ役割（TOCTOU 対策ではなく、巨大ファイルの
 /// `ArrayBuffer` 確保を避ける最適化、file_picker.rs モジュール doc 参照）。
 // native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-// （`tilt.rs`/`location.rs` と同じ理由）。
+// （`location.rs` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn precheck(is_directory: bool, size: f64) -> Result<(), DropError> {
     if is_directory {
@@ -172,7 +172,7 @@ mod web {
 
     /// マウント単位の状態。`on_*` はページが生きている間保持し続ける
     /// （モジュール冒頭「登録失敗時」節参照。アンマウント API が無いため 1 マウント
-    /// あたり最大 3 個で打ち止め、`tilt.rs`/`fandhe-cap-gamepad` の `web.rs` と共通の天井）。
+    /// あたり最大 3 個で打ち止め、`fandhe-cap-gamepad` の `web.rs` と共通の天井）。
     #[derive(Default)]
     struct Entry {
         /// ドラッグ中のファイルが文書上にあるか（`dragover` の高頻度発火を
@@ -203,7 +203,7 @@ mod web {
     }
 
     thread_local! {
-        /// マウント ID ごとの登録状態（`tilt.rs::ENTRIES` と同じくマウント単位）。
+        /// マウント ID ごとの登録状態。
         /// エントリの有無は「このマウントが初期化済みか」の判定にも使う
         /// （[`drag_drop_effect`] 参照）。
         static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
@@ -799,7 +799,7 @@ mod web {
     /// 継続駆動する。要求フラグを持たない画面（ホバー・ドロップはユーザー操作
     /// そのもの）のため、「[`ENTRIES`] に既にエントリがあれば以降は初期化しない」
     /// という形で「処理すべき要求が無ければ何もしない」契約を満たす
-    /// （`tilt.rs::tilt_ball_effect` と同じ考え方）。
+    /// （`fandhe-cap-tilt-motion` の wasm32 版 `tilt_ball_effect` と同じ考え方）。
     pub fn drag_drop_effect(_state: &DragDropState, applier: &Applier<DragDropState>) {
         let mount_id = applier.mount_id();
         let already_initialized = ENTRIES.with(|cell| cell.borrow().contains_key(&mount_id));
