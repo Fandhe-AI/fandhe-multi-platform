@@ -9,9 +9,10 @@
 //!
 //! - Android: `crate::android`（Issue #1045。`NfcReadHelper` を JNI で橋渡し）
 //! - iOS・Windows: 対応表で保留（スタブのモジュールは作らず `Unsupported` 固定）。macOS は対象外、Linux は非対応
-//! - Web: 今は本ドライバを通らず `fandhe-web-dom` が受け持つ（`NDEFReader`）。本 crate の `web.rs` へ移した後（#1508）は
-//!   wasm32 だけの `platform_web_nfc()` が `web.rs` の同期の入口を返し、DOM 出力の画面用に同名の wasm32 版
-//!   `nfc_read_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）とワーカーは wasm32 では外す
+//! - Web: `crate::web`（Issue #1046、#1508 で `fandhe-web-dom` から移した。`NDEFReader`）。ブロッキングの
+//!   [`NfcReader`] は通らず、wasm32 だけの `platform_web_nfc()` が `web.rs` の同期の入口を返す。DOM 出力の画面用に
+//!   同名の wasm32 版 `nfc_read_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）と
+//!   ワーカーは wasm32 では外す
 //!
 //! # 期限（契約表 3）
 //!
@@ -21,21 +22,31 @@
 //! 安全網で `TimedOut` を確定しても、`os_active` が下りるまで次の要求は発送しない。
 //! 確定後にワーカーが返す結果は画面側の世代・状態照合（`finish_read`）で捨てられる。
 
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-use crate::contract::{NdefRecordView, NfcReadFailure, NfcReadOutcome, NfcReader, READ_DEADLINE};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::READ_DEADLINE;
+use crate::contract::{NdefRecordView, NfcReadFailure, NfcReadOutcome, NfcReader};
 use fandhe_core::screens::nfc_read::{
-    CoreFailure, NfcReadState, Phase, ShownRecord, ShownTag, finish_read, mark_running,
-    take_request,
+    CoreFailure, NfcReadState, ShownRecord, ShownTag, finish_read,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::nfc_read::{Phase, mark_running, take_request};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::request_slot::{POLL_INTERVAL, RequestSlot, poll_and_finish};
 
 /// OS 層が期限後にリスナーを解除し終えるまでの猶予。仮の値で、#1040 で見直す。
 /// ponytail: 固定 5 秒。OS 層の解除が常にこれ以内に終わる保証は無い（超えても次の発送は `os_active` が止める）。
+#[cfg(not(target_arch = "wasm32"))]
 const SETTLE_GRACE: Duration = Duration::from_secs(5);
 
 type Outcome = Result<NfcReadOutcome, NfcReadFailure>;
@@ -54,6 +65,7 @@ pub fn platform_nfc() -> Arc<dyn NfcReader> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// ドライバの可変状態。要求の追跡は [`RequestSlot`] に任せ、ここは期限の起点だけを持つ。
 /// テストが並列で干渉しないよう static から切り出して引数で渡す
 /// （`poll_and_finish` が `'static` を要るためスロットは leak）。
@@ -70,6 +82,7 @@ struct Session {
     grace: Duration,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Default for Session {
     fn default() -> Self {
         Self {
@@ -82,6 +95,7 @@ impl Default for Session {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
 /// Activity 再生成時（`android_main` の再実行）に、保留中の要求を破棄する。
@@ -122,6 +136,7 @@ fn to_core_record(r: NdefRecordView) -> ShownRecord {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// ワーカーの本体: 読み取り → 期限の照合。期限後に届いた成功は成功にしない。
 fn run_worker(imp: &dyn NfcReader, started: Instant, deadline: Duration) -> Outcome {
     let result = imp.read_one(deadline.saturating_sub(started.elapsed()));
@@ -143,6 +158,7 @@ fn apply_outcome(s: &mut NfcReadState, generation: u64, outcome: Outcome) {
     finish_read(s, generation, result);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 1 フレームぶんの処理。要求の発送・期限判定・完了の画面反映を行う。
 fn drive(
     state: &NfcReadState,
@@ -234,6 +250,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `nfc_read` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn nfc_read_effect(state: &NfcReadState, sender: &CompletionSender<NfcReadState>) {
     register_teardown();
     static IMPL: OnceLock<Arc<dyn NfcReader>> = OnceLock::new();
@@ -247,6 +264,103 @@ pub fn nfc_read_effect(state: &NfcReadState, sender: &CompletionSender<NfcReadSt
     );
 }
 
+/// Web NFC の同期の入口（wasm32 だけ。契約は `crate::contract` の「Web（wasm32）」）。読み取りはページに 1 本で、
+/// 画面の状態型に依存しないため `#[fandhe::main]` のアプリも使える。
+#[cfg(target_arch = "wasm32")]
+pub fn platform_web_nfc() -> crate::web::WebNfc {
+    register_teardown();
+    crate::web::WebNfc(())
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `mount_nfc_read_screen`）の effect。要求 1 件ごとに 1 回だけ `scan()` を
+/// 依頼し、読み取りはマウントごとに持つ（ページに 1 本の [`platform_web_nfc`] とは別）。マウントの破棄で解除する。
+#[cfg(target_arch = "wasm32")]
+pub fn nfc_read_effect(state: &NfcReadState, applier: &fandhe_platform_web::Applier<NfcReadState>) {
+    register_teardown();
+    web_screen::effect(state, applier);
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::nfc_read::{NfcReadState, mark_running, take_request};
+    use fandhe_platform_web::{Applier, on_mount_release};
+
+    use super::apply_outcome;
+    use crate::web::{self, OnDone};
+
+    /// マウントごとの記録。`generation` は発送済みの世代（二重発送の防止）、`read` は飛行中の読み取りの id。
+    struct Entry {
+        generation: u64,
+        read: Option<u64>,
+    }
+
+    thread_local! {
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    pub(super) fn effect(state: &NfcReadState, applier: &Applier<NfcReadState>) {
+        on_mount_release("nfc", release_mount);
+        let Some(generation) = take_request(state) else {
+            return;
+        };
+        let mount = applier.mount_id();
+        // 同じ世代は発送済み。前の世代が飛行中なら解除してから置き換える。
+        let prev = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.get(&mount).map(|e| e.generation) == Some(generation) {
+                return None;
+            }
+            let read = None;
+            Some(
+                m.insert(mount, Entry { generation, read })
+                    .and_then(|e| e.read),
+            )
+        });
+        let Some(prev) = prev else {
+            return;
+        };
+        if let Some(id) = prev {
+            web::cancel(id);
+        }
+        applier.apply(mark_running);
+        let a = applier.clone();
+        let on_done: OnDone = Rc::new(move |id, r| {
+            let current = ENTRIES.with(|m| {
+                m.borrow_mut()
+                    .get_mut(&a.mount_id())
+                    .filter(|e| e.read == Some(id))
+                    .map(|e| e.read = None)
+                    .is_some()
+            });
+            if current {
+                a.apply(move |s| apply_outcome(s, generation, r));
+            }
+        });
+        match web::begin(on_done) {
+            Ok(id) => ENTRIES.with(|m| {
+                if let Some(e) = m.borrow_mut().get_mut(&mount) {
+                    e.read = Some(id);
+                }
+            }),
+            Err(f) => applier.apply(move |s| apply_outcome(s, generation, Err(f))),
+        }
+    }
+
+    /// マウント破棄時に飛行中の読み取りを解除して記録を消す。画面へは書き戻さない。
+    fn release_mount(mount: u64) {
+        if let Some(id) = ENTRIES
+            .with(|m| m.borrow_mut().remove(&mount))
+            .and_then(|e| e.read)
+        {
+            web::cancel(id);
+        }
+    }
+}
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -257,7 +371,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedNfcReader;

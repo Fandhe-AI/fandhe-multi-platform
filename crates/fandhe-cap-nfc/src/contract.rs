@@ -4,8 +4,8 @@
 //! 扱う範囲は「操作 1 回で、期限 [`READ_DEADLINE`] の間に最初にかざした 1 枚の NDEF を読む」
 //! ことまで。書き込み・UID・生データ・連続読み取り・intent の配送は扱わない。
 //! `driver`（effect ドライバ）が [`NfcReader`] をワーカースレッドから
-//! 呼び、Android の OS 層が実装する。Web は今は `fandhe-web-dom` が同じ表示型・定数で受け持つ。本 crate の
-//! `web.rs` へ移した後（#1508）は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
+//! 呼び、Android の OS 層が実装する。Web（#1046。#1508 で `fandhe-web-dom` から
+//! 本 crate の `web.rs` へ移した）は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
 //! NDEF の解釈は OS 非依存の純関数（[`parse_ndef`]）にまとめ、Android は
 //! `NdefMessage.toByteArray()` を渡すだけにする。
 //!
@@ -45,7 +45,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1508）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（#1508 で `fandhe-web-dom` から移した）。
 //!
 //! Web NFC は `JsValue` を持ち、待つ間にブロックできないため、[`NfcReader::read_one`]（ブロッキング）は wasm32 でも
 //! `Unsupported` のまま（`platform_nfc()` は [`UnsupportedNfcReader`]）。Web の値は別の同期の入口で読む。

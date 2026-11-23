@@ -325,7 +325,6 @@ fn release_features(mount_id: u64) {
     super::print_page::release_mount(mount_id);
     super::passkey::release_mount(mount_id);
     super::digital_credentials::release_mount(mount_id);
-    super::nfc::release_mount(mount_id);
     super::autofill_otp::release_mount(mount_id);
     super::payment_request::release_mount(mount_id);
     super::file_watch::release_mount(mount_id);
