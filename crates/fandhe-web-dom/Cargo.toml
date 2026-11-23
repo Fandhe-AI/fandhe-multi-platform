@@ -61,7 +61,7 @@ fandhe-cap-background-task = { path = "../fandhe-cap-background-task" }
 fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
 # camera-preview-stream の契約（縮小の部品 `downscale_packed`・`preview_size` の再公開）。Web 実装本体は本クレートに残る。
 fandhe-cap-camera-preview-stream = { path = "../fandhe-cap-camera-preview-stream" }
-# memory-pressure の契約（`PressureEvent`・`EventLog`・`ALL_EVENTS`）。Web 実装本体は本クレートに残る。
+# memory-pressure の Web 実装（`memory_pressure_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-memory-pressure = { path = "../fandhe-cap-memory-pressure" }
 # external-app-launch の Web 実装（`external_app_launch_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-external-app-launch = { path = "../fandhe-cap-external-app-launch" }

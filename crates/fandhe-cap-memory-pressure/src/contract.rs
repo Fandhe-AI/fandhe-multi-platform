@@ -2,8 +2,7 @@
 //! 通知で受け取る契約。`driver.rs`（effect ドライバ）が
 //! [`MemoryPressure::start`] で購読を開始し、各 OS 実装（macOS・Windows: #911、iOS: b-ios、Android:
 //! b-android）が本トレイトを実装する。それ以外の環境は [`UnsupportedMemoryPressure`] が非対応を返す。
-//! Web は今は `fandhe-web-dom` が本トレイトを通らずに同じ結果の種類で実装する。本 crate の `web.rs` へ移した後
-//! （#1507）は wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
+//! Web は `web.rs`（#1507 で `fandhe-web-dom` から移した）が本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 合図は OS の通知、今の状態は OS へ問い直す
 //!
@@ -36,8 +35,6 @@
 //! 合図に応じたメモリ解放などの処理はしない。
 //!
 //! # Web（wasm32）
-//!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
 //!
 //! - Web にメモリ逼迫の標準通知は無い。Compute Pressure API の `PressureObserver.observe("cpu")` で CPU の負荷段階を
 //!   [`PressureEvent::CpuNominal`] 〜 [`PressureEvent::CpuCritical`] として返す（メモリの合図ではない）。`cpu` 以外の

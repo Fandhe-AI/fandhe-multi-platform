@@ -528,7 +528,7 @@ pub fn mount_app_lifecycle_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「メモリ逼迫・負荷」（親 #179、Issue #914）をマウントする検証専用
-/// エントリポイント。`super::memory_pressure::memory_pressure_show_effect` が Compute Pressure API を駆動する。
+/// エントリポイント。`fandhe_cap_memory_pressure::driver::memory_pressure_show_effect`（#1507 で機能 crate へ移した）が Compute Pressure API を駆動する。
 #[wasm_bindgen]
 pub fn mount_memory_pressure_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -537,7 +537,7 @@ pub fn mount_memory_pressure_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_memory_pressure_show_screen(&initial_state),
         initial_state,
-        super::memory_pressure::memory_pressure_show_effect,
+        fandhe_cap_memory_pressure::driver::memory_pressure_show_effect,
     )
 }
 
