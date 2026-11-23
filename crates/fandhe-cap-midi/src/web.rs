@@ -387,6 +387,10 @@ mod browser {
     }
 
     async fn run(id: u64) {
+        // `begin` から実行までの間（同じターンの `stop`・差し替え）に閉じられていたら許可を求めない（契約表 2）。
+        if !alive(id) {
+            return;
+        }
         let Some(window) = web_sys::window() else {
             return fail(id, MidiError::Unsupported);
         };
