@@ -1,7 +1,7 @@
 //! share-sheet（OS の共有シートへ文字列と URL を渡す）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1302）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`share_text_effect`）と、入力検証（`ShareRequest`）を共有する
-//! `fandhe-web-dom`（Web 実装本体は `fandhe-web-dom` に残る）。macOS（`NSSharingServicePicker`）・iOS
+//! `fandhe-web-dom`（Web 実装本体は今は `fandhe-web-dom` に残る。#1509 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。macOS（`NSSharingServicePicker`）・iOS
 //! （`UIActivityViewController`）・Android（`Intent.createChooser`、`ShareSheetHelper` を `ShareSheetLifecycle` が束ねる）・
 //! Windows（`DataTransferManager`）が実装し、他は `Unsupported`。結果は OS のコールバックが `RequestSlot` へ置き、
 //! effect が毎フレーム拾う pull 型。Windows は「共有 UI を閉じた」イベントが無いため、フォーカスの復帰を

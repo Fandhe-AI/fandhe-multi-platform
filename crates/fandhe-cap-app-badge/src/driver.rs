@@ -9,6 +9,9 @@
 //!   打ち切れる [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`]）も同じ slot を使う。各 OS モジュールが実装済み。
 //!   **dispatch はここで最終形にしてあり、
 //!   後続 issue は OS 別モジュールだけを埋める**
+//! - Web（wasm32）: 今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1509）は、
+//!   [`begin_app_badge`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `app_badge_set_effect`
+//!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う
 //! - macOS / Windows / それ以外: [`AppBadge`] を UI スレッドで同期に呼ぶ。Linux は
 //!   `UnsupportedAppBadge` で「非対応」を表示する
 

@@ -10,7 +10,9 @@
 //! [`platform_device_info`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、
 //! iOS: `ios`（#1305）、Android: `android`（#1306））。それ以外は
-//! `UnsupportedDeviceInfo` 固定で、ダミーの成功実装へは倒さない。
+//! `UnsupportedDeviceInfo` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない（`fandhe-web-dom`）。
+//! 本 crate の `web.rs` へ移した後（#1509）は、wasm32 の `begin_device_info` 系と、DOM 出力の画面用に同名の wasm32 版
+//! `device_info_show_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `RequestSlot` を使う。
 //!
 //! # 同期読み取り
 //!

@@ -9,7 +9,9 @@
 //! [`platform_local_fonts`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos_local_fonts`、Windows: `windows_local_fonts`、
 //! iOS: `ios_local_fonts`（#1377）、Android: `android_local_fonts`（#1378））。それ以外は
-//! `UnsupportedLocalFonts` 固定で、ダミーの成功実装へは倒さない。Web は本ドライバを通らない（#1379）。
+//! `UnsupportedLocalFonts` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない（#1379）。本 crate の
+//! `web.rs` へ移した後（#1509）は、wasm32 の `begin_local_fonts` 系と、DOM 出力の画面用に同名の wasm32 版
+//! `local_fonts_show_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `RequestSlot` を使う。
 //!
 //! # 同期とワーカー
 //!

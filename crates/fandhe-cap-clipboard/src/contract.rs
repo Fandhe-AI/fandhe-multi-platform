@@ -15,6 +15,23 @@
 //! バックエンドを持たずコンパイルが通らないため、`Cargo.toml` の target 分岐と対で
 //! `cfg` を付けている）。どのプラットフォームでも使える [`DummyClipboard`] は
 //! プロセス内に閉じたフォールバックとして常に提供する。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! `navigator.clipboard` は Promise を返すため本トレイトは通らず（`platform_clipboard()` は wasm32 でも `Err`）、
+//! wasm32 だけの非同期の入口で読み書きする。
+//!
+//! - 入口: `begin_clipboard(ClipboardOp)`（`ClipboardOp::Read` / `ClipboardOp::Write(String)`）が要求 id を返し、
+//!   `poll_clipboard(id)` が `Option<Result<Option<String>, ClipboardError>>` を 1 度だけ返す。読みは空・非テキストを
+//!   `Ok(None)`、書きは `Ok(None)`。使わない要求は `discard_clipboard(id)` で捨てる。wasm32 以外の 3 関数は `Unsupported` /
+//!   `None` / `false`（同期の [`Clipboard`] を使う）
+//! - begin は押下に続く同期区間で `readText()` / `writeText()` を呼んでから戻る（`await` を挟まない）。secure context でない・
+//!   `navigator.clipboard` が無い → `Err(Unsupported)`。reject（拒否を含む）は `Err(Internal("clipboard read"))` /
+//!   `Err(Internal("clipboard write"))` で、例外の `message` は持たない（内容が載り得るため）
+//! - 画面 effect（DOM 出力の `clipboard_text`）と同じ要求の追跡を使う。どちらかが進行中・未取得の間の begin は
+//!   `Err(Internal("clipboard busy"))`。期限は張らず、Promise の確定まで次の begin は断る
+//! - 内容は返すだけで、`console`・保存・送信へ出さない
 
 use crate::error::ClipboardError;
 

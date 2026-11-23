@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1136、Issue #1330）: 接続中の音声入力・出力デバイスの名前を
 //! 一覧で 1 回読む契約。`fandhe-cap-audio-devices`（`src/driver.rs`） が起動時と「再取得」
 //! ボタン押下時に [`AudioDevices::list`] を 1 回だけ呼び、各 OS 実装（macOS: Core Audio、
-//! Windows: MMDevice、iOS: #1331、Android: #1332）が本トレイトを実装する。Web は
-//! `fandhe-web-dom` 側（#1333）で `enumerateDevices` を使い、本トレイトは経由しない。
+//! Windows: MMDevice、iOS: #1331、Android: #1332）が本トレイトを実装する。Web は今は
+//! `fandhe-web-dom` 側（#1333）で `enumerateDevices` を使い、本トレイトは経由しない（移した後は下の「Web（wasm32）」）。
 //!
 //! 範囲は「一覧を出すだけ」。出力先の選択・切り替え・音量操作は扱わない。
 //!
@@ -41,6 +41,23 @@
 //!
 //! Android の内蔵機器は機種名で並ぶ。iOS の入力一覧はマイクを使うセッション中のみ取れる
 //! （[`AudioDirection::OnlyWhileMicActive`]）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! `enumerateDevices()` は Promise を返すため `platform_audio_devices()` は wasm32 でも [`UnsupportedAudioDevices`]。
+//!
+//! - 入口: wasm32 だけの `begin_audio_devices()` が要求 id を返し、`poll_audio_devices(id)` が
+//!   `Option<Result<AudioDeviceList, AudioDevicesError>>` を 1 度だけ返す。使わない要求は `discard_audio_devices(id)`。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`AudioDevices`] を使う）
+//! - 各要素の `kind` と `label` だけを読む（`deviceId`・`groupId` は読まない）。`getUserMedia` は呼ばない
+//! - 許可前（要素はあるが名前が 1 件も無い）の方向は、件数も信用せず新しいバリアント `AudioDirection::AfterMicPermission`
+//!   （Web 専用。移すときに足す）。出力は `setSinkId` が無ければ `Unavailable`。Permissions Policy で禁止された方向、
+//!   判定 API が無く一覧が空の方向も `Unavailable`（確定の 0 件にしない）
+//! - 両方向とも `Unavailable` → `Err(Internal)`。secure context でない・`enumerateDevices` が無い → begin が
+//!   `Err(Unsupported)`。同期例外 → begin が `Err(Internal)`、reject → `Err(Internal)`
+//! - 画面 effect（DOM 出力の `audio_devices_show`）と同じ `RequestSlot` を使う。どちらかが進行中・未取得の間の begin は
+//!   `Err(Internal)`。期限は張らず、Promise の確定まで次の begin は断る
 
 use crate::error::AudioDevicesError;
 use fandhe_device::device_info::clean_text;

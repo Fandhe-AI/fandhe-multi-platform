@@ -4,9 +4,12 @@
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! Web（wasm32）のクリップボードは本経路を
+//! Web（wasm32）のクリップボードは今は本経路を
 //! 通らず `fandhe-web-dom` 側の `mount` が `navigator.clipboard` へ直接配線する
-//! （`crates/fandhe-web-dom/src/mount.rs` 参照）。
+//! （`crates/fandhe-web-dom/src/mount.rs` 参照）。本 crate の `web.rs` へ移した後（#1509）は、wasm32 の
+//! `begin_clipboard` / `poll_clipboard` / `discard_clipboard` と、DOM 出力の画面用に同名の wasm32 版
+//! `clipboard_text_effect`（`fandhe_platform_web::Applier` を受け取る）を持ち、両者が同じ要求の追跡を使う
+//! （`contract` の「Web（wasm32）」）。
 //!
 //! # スレッドを起こさない理由（`http_fetch`/`camera_capture` との差）
 //!

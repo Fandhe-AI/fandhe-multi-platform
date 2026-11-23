@@ -1,5 +1,5 @@
 //! device-info（端末・OS 情報: OS 名と版・機種・メモリ量・空き容量）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! 画面ボタンの押下ごとに 1 回だけ同期で読む（macOS・Windows・iOS・Android。Web は `fandhe-web-dom`）。
+//! 画面ボタンの押下ごとに 1 回だけ同期で読む（macOS・Windows・iOS・Android。Web は今は `fandhe-web-dom`。#1509 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で読む）。
 //! `fandhe-gallery` の画面登録から effect `device_info_show_effect` が呼ばれる。
 //! 文字列整形 `clean_text` は多数の機能が使うため `fandhe-device` に残し、`contract` から再公開する。
 //!

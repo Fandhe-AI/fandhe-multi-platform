@@ -1,7 +1,7 @@
 //! audio-devices（音声の入出力デバイス一覧） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`audio_devices_show_effect`）と、契約（`listed`・`AudioDirection`）を共有する
-//! `fandhe-web-dom`（Web 実装本体は `fandhe-web-dom` に残る）。起動時と再取得操作の 1 回だけ OS を読む。
+//! `fandhe-web-dom`（Web 実装本体は今は `fandhe-web-dom` に残る。#1509 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。起動時と再取得操作の 1 回だけ OS を読む。
 //! 守る範囲は取れなかった結果を「0 件」の成功にしないことと 1 プロセス内の取得で、接続・切断の追従・
 //! OS 間の件数の一致・複数プロセスは守らない。
 //!
