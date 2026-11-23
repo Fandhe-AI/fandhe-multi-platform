@@ -93,7 +93,7 @@ fn to_outcome(outcome: NotifyOutcome) -> CoreOutcome {
 /// macOS は [`crate::macos::OsascriptNotifier`]（初期化失敗時は
 /// `UnsupportedNotifier` へ、ダミーの成功実装へは倒さない。`device-bridge-contracts.md`
 /// の「6. 嘘の成功」参照）、Windows は `crate::windows::WindowsToastNotifier`。
-/// それ以外（Linux・Web）は `UnsupportedNotifier`。iOS/Android は [`bridge`]/
+/// それ以外（Linux・Web）は `UnsupportedNotifier`（Web は #1509 で移した後、非同期の [`begin_notification`] を使う）。iOS/Android は [`bridge`]/
 /// [`drive_callback`] 経由の別経路（モジュール doc 参照）のため本関数の対象外にする
 /// （cfg を揃える、`device-bridge-contracts.md`「7. 対応表・権限」の cfg 一致チェック）。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える入口。iOS / Android は権限ダイアログの結果を

@@ -21,6 +21,20 @@
 //!   同型の橋渡しを足す）
 //! - 対応不可プラットフォーム（Linux・本 Issue 時点の Windows）は
 //!   `Err(ShareSheetError::Unsupported)`
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! `navigator.share()` は Promise を返すため `platform_share_sheet()` は wasm32 でも [`UnsupportedShare`]。
+//!
+//! - 入口: `begin_share_sheet` / `poll_share_sheet` / `discard_share_sheet` の wasm32 分岐（Windows と同じ関数）。
+//!   begin は押下に続く同期区間で `navigator.share()` を呼んでから戻る（transient activation が要るため `await` を挟まない）
+//! - begin の `Err`: secure context でない・`navigator.share` が無い → `Unsupported`、`canShare()` が `false` → `InvalidInput`、
+//!   同期例外 → `Internal`。結果は届かない
+//! - 結果: resolve → `Ok(Shared)`、`AbortError` → `Ok(Cancelled)`（失敗ではない）、`DataError`・`TypeError` → `Err(InvalidInput)`、
+//!   その他（`NotAllowedError` を含む）→ `Err(Internal)`。`NoTarget`・`Unknown` は作らない（Web に信号が無い）
+//! - 画面 effect（DOM 出力の `share_text`）と同じ要求の追跡を使う。どちらかが進行中・未取得の間の begin は `Err(Internal)`。
+//!   期限は張らず、Promise の確定まで次の begin は断る。discard しても共有 UI は閉じない
 
 use crate::error::ShareSheetError;
 

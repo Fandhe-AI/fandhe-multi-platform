@@ -9,7 +9,9 @@
 //! [`platform_audio_devices`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos_audio_devices`、Windows: `windows_audio_devices`、
 //! iOS: `ios_audio_devices`（#1331）、Android: `android_audio_devices`（#1332））。それ以外は
-//! `UnsupportedAudioDevices` 固定で、ダミーの成功実装へは倒さない。
+//! `UnsupportedAudioDevices` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない（`fandhe-web-dom`）。
+//! 本 crate の `web.rs` へ移した後（#1509）は、wasm32 の `begin_audio_devices` 系と、DOM 出力の画面用に同名の wasm32 版
+//! `audio_devices_show_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `RequestSlot` を使う。
 //!
 //! # 同期とワーカー
 //!

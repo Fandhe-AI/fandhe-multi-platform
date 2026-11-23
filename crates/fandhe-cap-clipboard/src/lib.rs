@@ -3,7 +3,7 @@
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`clipboard_text_effect`）。クリップボードには他アプリのパスワード等が
 //! 載り得るため、内容・エラーの OS 文言をログに出さず、契約の「非テキストの内容は `Ok(None)`」と、接続できないときに
 //! ダミー実装へ倒さず失敗を返すこと（嘘の成功の禁止）を守る。守らない範囲は他アプリが同時に内容を書き換えること・
-//! iOS の許可アラートの待ち時間（`contract` の doc を参照）。Web の実装本体は `fandhe-web-dom` に残る。
+//! iOS の許可アラートの待ち時間（`contract` の doc を参照）。Web の実装本体は今は `fandhe-web-dom` に残る（#1509 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。
 //! macOS・Windows・Linux（`arboard`）・iOS（`UIPasteboard`）・Android（`ClipboardManager`）が実装する。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。

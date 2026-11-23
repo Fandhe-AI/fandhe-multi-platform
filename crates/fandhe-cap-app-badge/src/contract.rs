@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1141、Issue #1360）: アプリアイコンのバッジ数（Windows はタスクバー
 //! 進捗 %）を固定値に設定し、0 で消す契約。`fandhe-cap-app-badge`（`src/driver.rs`） が
 //! 「設定する」「消す」ボタン押下時に [`AppBadge::set`] を呼ぶ。macOS（`NSDockTile.badgeLabel`）と
-//! Windows（`ITaskbarList3`）が実装し、iOS（#1361）・Android（#1362）は後続、Web（#1363）は
-//! `fandhe-web-dom` 側で Badging API を使い本トレイトを経由しない。
+//! Windows（`ITaskbarList3`）が実装し、iOS（#1361）・Android（#1362）は後続、Web（#1363）は今は
+//! `fandhe-web-dom` 側で Badging API を使い本トレイトを経由しない（移した後は下の「Web（wasm32）」）。
 //!
 //! # 値
 //!
@@ -33,6 +33,19 @@
 //! 守らない: 設定後に OS や利用者がバッジを消したときの画面表示値との食い違い、アプリ終了時に
 //! バッジが残るか消えるか（終了時に消す処理は持たない）。並行経路は `RequestSlot` 1 本に集約する
 //! （モバイルは画面と画面の外の入口が共有。デスクトップは UI スレッドで同期、Web は世代）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! `setAppBadge` は Promise を返すため `platform_app_badge()` は wasm32 でも [`UnsupportedAppBadge`]。
+//!
+//! - 入口: `begin_app_badge` / `poll_app_badge` / `discard_app_badge` の wasm32 分岐（iOS・Android と同じ関数）。
+//!   begin は `navigator.setAppBadge(n)` を同期で呼んでから戻る（0 も `setAppBadge(0)`）。`setAppBadge` が関数でない
+//!   （secure context でない・非対応）→ `Err(Unsupported)`、同期例外 → `Err(Internal)`。結果は届かない
+//! - 結果: resolve → `Ok(Submitted)`（PWA 未導入で表示されなくても同じ）、`NotAllowedError` → `Err(PermissionDenied)`、
+//!   `SecurityError`（cross-origin iframe 等）→ `Err(Unsupported)`、その他 → `Err(Internal)`。`Cancelled` は返さない
+//! - 画面 effect（DOM 出力の `app_badge_set`）と同じ `RequestSlot` を使う。どちらかが進行中・未取得の間の begin は
+//!   `Err(Internal)`。期限は張らず、Promise の確定まで次の begin は断る
 
 use crate::error::AppBadgeError;
 

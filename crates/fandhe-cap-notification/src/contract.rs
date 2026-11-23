@@ -27,6 +27,24 @@
 //! - タイトル・本文はログにも、エラーの文言にも出さない（security.md A09）
 //! - 初期化に失敗した実装は `Unsupported` を返し、ダミーの成功実装へは倒さない
 //!   （`device-bridge-contracts.md` の「6. 嘘の成功」参照。[`UnsupportedNotifier`] を使う）
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 権限の要求が Promise を返すため `platform_notification()` は wasm32 でも [`UnsupportedNotifier`]。
+//!
+//! - 入口: `begin_notification` / `poll_notification` / `discard_notification` の wasm32 分岐（iOS・Android と同じ関数）。
+//!   begin は押下に続く同期区間で呼ぶ（`requestPermission()` の前に `await` を挟まない）
+//! - 呼び出し時点の `Notification.permission` で分ける: secure context でない・`Notification` が無い → begin が
+//!   `Err(Unsupported("notification"))`。`granted` → その場で `new Notification` を作り結果を置く。`denied` → ダイアログを出さず
+//!   `Err(PermissionDenied("notification"))` を置く。`default` → `requestPermission()` の解決を待ち、`granted` なら作る、
+//!   `denied` なら `PermissionDenied`、`default`（閉じただけ）なら `Ok(Cancelled)`
+//! - 作った結果は `Ok(Submitted)`（`Shown` は返さない。`show` イベントは OS の抑止を確かめられない）。`new Notification` の
+//!   `TypeError` → `Unsupported("notification")`、その他の例外 → `Internal("notification show")`、`requestPermission()` の
+//!   失敗・Promise を返さない実装 → `Internal("notification permission")` / `Unsupported("notification")`
+//! - 画面 effect（DOM 出力の `notification_send`）と同じ要求の追跡を使う。どちらかが進行中・未取得の間の begin は
+//!   `Err(Internal("notification busy"))`。権限ダイアログに期限は張らず、確定まで次の begin は断る。discard してもダイアログは閉じず、
+//!   後から許可されても通知は作らない（捨てた要求の続きは id の照合で止める）
 
 use crate::error::NotificationError;
 

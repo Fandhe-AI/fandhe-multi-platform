@@ -135,6 +135,17 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   利用者のアプリでは `Unsupported` のまま残る（#1456）。前例は `fandhe-cap-network-status`（同期の入口と `setInterval` の画面 effect が
   同じ読み取り関数を使う）と `fandhe-cap-eye-dropper`（begin / poll と画面 effect が同じ slot を使う）。
   wasm32 では `std::time::Instant::now()` が panic するので、wasm32 の道で時刻が要るときは `web_time` を使う
+- Promise を 1 回待つだけの機能（#1509 の clipboard・share-sheet・notification・app-badge・device-info・audio-devices・
+  local-fonts）は、wasm32 の入口を `begin_<stem>` / `poll_<stem>` / `discard_<stem>`（契約 3.2 節）にそろえる。
+  同期の `platform_<stem>()` は Promise を待てないため wasm32 でも `Unsupported` のまま残す。共通の部品は足さず、
+  各 driver の `bridge`（`RequestSlot`・画面の `SlotOwner`・`PublicEntry`）を wasm32 にも置いて画面 effect と同じ slot を使う
+  - begin はブラウザ API を同期で呼んでから戻る（transient activation が要る API の前に `await` を挟まない）。
+    API が無い・同期例外は `Err` で、結果は届かない
+  - Promise の確定を `spawn_local` で待ち、id で照合して結果を置いてから `fandhe_runtime::request_repaint()`。
+    discard 済み・古い id の結果は捨てる
+  - 期限は張らない（Promise は取り消せない）。確定するまで次の begin は画面・公開入口とも busy で断る
+  - 画面 effect はマウントごとの発送記録で同じ要求を二重に始めない。確定したら slot を片付けてから画面へ書き戻し、
+    破棄済みのマウントへは書かない
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

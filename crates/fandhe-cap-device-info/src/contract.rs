@@ -2,8 +2,8 @@
 //! 空き容量）を 1 回読む契約。本 crate の `driver` が「端末情報を読む」
 //! ボタン押下時に [`DeviceInfo::read`] を 1 回だけ呼び、各 OS 実装（macOS: `NSProcessInfo` +
 //! `sysctl` + `NSURL` のボリューム容量、Windows: `RtlGetVersion` + レジストリ + `GlobalMemoryStatusEx`
-//! と `GetDiskFreeSpaceExW`、iOS: #1305、Android: #1306）が本トレイトを実装する。Web は
-//! `fandhe-web-dom` 側（#1307）で `navigator` 系 API を使い、本トレイトは経由しない。
+//! と `GetDiskFreeSpaceExW`、iOS: #1305、Android: #1306）が本トレイトを実装する。Web は今は
+//! `fandhe-web-dom` 側（#1307）で `navigator` 系 API を使い、本トレイトは経由しない（移した後は下の「Web（wasm32）」）。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -38,6 +38,22 @@
 //!
 //! 並行性: 読み取りは UI スレッドの effect 1 本だけで、ワーカー・コールバック・購読を持たない。
 //! 集約すべき並行経路は無い。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 版と機種は Promise（`getHighEntropyValues`）で届くため `platform_device_info()` は wasm32 でも [`UnsupportedDeviceInfo`]。
+//!
+//! - 入口: wasm32 だけの `begin_device_info()` が要求 id を返し、`poll_device_info(id)` が
+//!   `Option<Result<DeviceInfoSnapshot, DeviceInfoError>>` を 1 度だけ返す。使わない要求は `discard_device_info(id)`。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`DeviceInfo`] を使う）
+//! - OS 名は `navigator.userAgentData.platform`（空・`Unknown` は不明）、無ければ `userAgent` から固定の OS 名だけを判定する。
+//!   版・機種は `getHighEntropyValues(["platformVersion","model"])` を加工せず使い、reject・非対応は項目を `None` にするだけ。
+//!   メモリは `navigator.deviceMemory`（GiB、ブラウザが丸める）。空き容量は常に `None`
+//! - 5 項目すべて `None` のときだけ `Err(Internal("device_info read"))`（OS 名も読んだ値なので [`require_any`] と違い判定に含める）。
+//!   `window` が無い → begin が `Err(Unsupported)`
+//! - 画面 effect（DOM 出力の `device_info_show`）と同じ `RequestSlot` を使う。どちらかが進行中・未取得の間の begin は
+//!   `Err(Internal("device_info busy"))`。期限は張らず、Promise の確定まで次の begin は断る
 
 use crate::error::DeviceInfoError;
 

@@ -27,7 +27,10 @@
 //! `Share` トレイト経由で呼び、`Unsupported("share")` を画面へ「この環境では共有
 //! シートを使えません」として表示する。
 //!
-//! Web は本 Issue のスコープ外（親 #896 の子 (d)）。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1509）は、
+//! [`begin_share_sheet`] / [`poll_share_sheet`] / [`discard_share_sheet`] の wasm32 分岐と、DOM 出力の画面用に同名の
+//! wasm32 版 `share_text_effect`（`fandhe_platform_web::Applier` を受け取る）を持ち、`bridge` の同じ slot を使う
+//! （`contract` の「Web（wasm32）」）。
 //!
 //! # 既知の天井（Issue #899 §2.6）
 //!
