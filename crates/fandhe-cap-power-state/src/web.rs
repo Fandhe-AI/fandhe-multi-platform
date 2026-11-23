@@ -135,6 +135,8 @@ mod browser {
                     &get(&e, "name").as_string().unwrap_or_default(),
                 )),
             });
+            // 入力が無いと次フレームが来ず、`#[fandhe::main]` の画面が解決待ちのまま止まる（契約表 4）。
+            fandhe_runtime::request_repaint();
         });
     }
 
