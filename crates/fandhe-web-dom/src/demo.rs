@@ -542,7 +542,7 @@ pub fn mount_memory_pressure_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「ジャイロ・磁気・線形加速度」（親 #180、Issue #902）をマウントする検証専用
-/// エントリポイント。`super::motion_raw_sensors::motion_raw_sensors_show_effect` が `devicemotion` を駆動する。
+/// エントリポイント。`fandhe_cap_motion_raw_sensors::driver::motion_raw_sensors_show_effect` が `devicemotion` を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、止められるよう「停止」を最初から足す
 /// （`stop_all` は冪等のため二重押下は実害にならない）。
@@ -559,7 +559,7 @@ pub fn mount_motion_raw_sensors_show_screen(root_id: &str) -> Result<(), JsValue
         root,
         screen,
         initial_state,
-        super::motion_raw_sensors::motion_raw_sensors_show_effect,
+        fandhe_cap_motion_raw_sensors::driver::motion_raw_sensors_show_effect,
     )
 }
 

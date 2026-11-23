@@ -13,24 +13,39 @@
 //! 1 つの種類の失敗で他の種類を止めない。判定と状態更新は `DRIVER` のロックの内側で行い、
 //! 経路はこのドライバ 1 本に集約する（契約表 2・11）。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。iOS・Android・Windows は各 OS モジュール
-//! （#900・#901・#899）、macOS・Linux・wasm32 は `UnsupportedMotionRawSensors` 固定。
-//! Web は `fandhe-web-dom`（#902）が配線する。
+//! dispatch（[`platform_motion_raw_sensors`]）は全対象 OS の最終形。iOS・Android・Windows は各 OS モジュール
+//! （#900・#901・#899）、Web（wasm32）は `src/web.rs` の `WebMotionRawSensors`（#902。#1506 で `fandhe-web-dom` から移した）、
+//! macOS・Linux は `UnsupportedMotionRawSensors` 固定。
+//!
+//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
+//! 再描画のたびではなく `setInterval(READ_INTERVAL)` で読む（`std::time::Instant` は wasm32 で panic するため、
+//! 上の間隔つき pull の `drive` と `motion_raw_sensors_show_effect` は native に限る）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-#[cfg(not(any(target_os = "windows", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "ios",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
 use crate::contract::UnsupportedMotionRawSensors;
-use crate::contract::{
-    MotionRawSensors, READ_INTERVAL, RawKind, RawReading, RawSensorFailure, RawUnit,
-    validate_reading,
+use crate::contract::{MotionRawSensors, RawKind, RawReading, RawSensorFailure, RawUnit};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{READ_INTERVAL, validate_reading};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::motion_raw_sensors_show::{
+    MotionRawSensorsShowState, RawSensorView, apply_failure, apply_reading, display_equal,
 };
 use fandhe_core::screens::motion_raw_sensors_show::{
-    MotionRawSensorsShowState, RawFailureView, RawKindView, RawReadingView, RawSensorView,
-    RawUnitView, apply_failure, apply_reading, display_equal,
+    RawFailureView, RawKindView, RawReadingView, RawUnitView,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた実装を返す（プロセスで 1 個。購読を二重に作らないため
@@ -52,7 +67,16 @@ pub fn platform_motion_raw_sensors() -> Arc<dyn MotionRawSensors> {
             {
                 crate::android::implementation()
             }
-            #[cfg(not(any(target_os = "windows", target_os = "ios", target_os = "android")))]
+            #[cfg(target_arch = "wasm32")]
+            {
+                Arc::new(crate::web::WebMotionRawSensors)
+            }
+            #[cfg(not(any(
+                target_os = "windows",
+                target_os = "ios",
+                target_os = "android",
+                target_arch = "wasm32"
+            )))]
             {
                 Arc::new(UnsupportedMotionRawSensors)
             }
@@ -94,6 +118,7 @@ fn to_failure(f: RawSensorFailure) -> RawFailureView {
 }
 
 /// 種類ごとの記憶。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct KindDriver {
     /// OS の購読を開始済みの世代。
@@ -104,13 +129,16 @@ struct KindDriver {
 }
 
 /// driver の記憶（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct DriverState {
     kinds: [KindDriver; 3],
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static DRIVER: Mutex<Option<DriverState>> = Mutex::new(None);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn send_failure(
     sender: &CompletionSender<MotionRawSensorsShowState>,
     kind: RawKindView,
@@ -123,6 +151,7 @@ fn send_failure(
 }
 
 /// 全種類を順に駆動する。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &MotionRawSensorsShowState,
     sender: &CompletionSender<MotionRawSensorsShowState>,
@@ -137,6 +166,7 @@ fn drive(
 
 /// 開始・停止・間隔判定・読取・送信省略を 1 種類について行う本体
 /// （テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_kind(
     kind: RawKind,
     state: &MotionRawSensorsShowState,
@@ -217,6 +247,8 @@ fn drive_kind(
 }
 
 /// `registry.rs` の `effect` 区画から `motion_raw_sensors_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn motion_raw_sensors_show_effect(
     state: &MotionRawSensorsShowState,
     sender: &CompletionSender<MotionRawSensorsShowState>,
@@ -232,7 +264,312 @@ pub fn motion_raw_sensors_show_effect(
     );
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う、マウントごとの状態。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use wasm_bindgen::prelude::*;
+
+    use super::{to_failure, to_kind_view, to_view};
+    use crate::contract::{MotionRawSensors, READ_INTERVAL, RawKind, validate_reading};
+    use crate::web::{WebMotionRawSensors, hidden};
+    use fandhe_core::screens::motion_raw_sensors_show::{
+        MotionRawSensorsShowState as State, RawFailureView, RawKindView, RawReadingView,
+        apply_failure, apply_reading, display_equal, row_text,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+
+    type Failures = Vec<(RawKindView, u64, RawFailureView)>;
+    type Ticker = Closure<dyn FnMut()>;
+
+    /// 添字は [`RawKind::ALL`] の順。closure は 1 度だけ作り、世代の切り替えでは set/clear だけを行う
+    /// （tick の中で失敗を確定すると apply → effect が同期で進むため、実行中の closure を drop しない。
+    /// drop は `release_mount` だけ）。
+    struct Entry {
+        /// 動かしている世代。`None` は停止。
+        active: [Option<u64>; 3],
+        /// 失敗を確定済みの世代（画面が反映するまで再 `start` しない）。
+        failed: [Option<u64>; 3],
+        /// 最後に画面へ送った値（外側 `None` は未送信）。
+        last_sent: [Option<Option<RawReadingView>>; 3],
+        interval: Option<i32>,
+        ticker: Closure<dyn FnMut()>,
+        applier: Applier<State>,
+    }
+
+    thread_local! {
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+        /// 画面側の visibilitychange（ページ寿命で 1 本）。`web.rs` の監視は許可の応答後にしか付かないため、
+        /// 許可待ちの間の非表示 → 表示でも interval を戻せるよう別に持つ。`None` は未登録、`Some(false)` は登録失敗。
+        static VISIBILITY: RefCell<Option<Option<Ticker>>> = const { RefCell::new(None) };
+    }
+
+    /// 画面側の visibilitychange を 1 度だけ付ける。
+    fn watch_visibility() {
+        VISIBILITY.with(|v| {
+            let mut v = v.borrow_mut();
+            if v.is_some() {
+                return;
+            }
+            let closure = Closure::<dyn FnMut()>::new(on_visibility);
+            let ok = web_sys::window()
+                .and_then(|w| w.document())
+                .is_some_and(|d| {
+                    d.add_event_listener_with_callback(
+                        "visibilitychange",
+                        closure.as_ref().unchecked_ref(),
+                    )
+                    .is_ok()
+                });
+            *v = Some(ok.then_some(closure));
+        });
+    }
+
+    /// 非表示か。画面側の監視が付いていないときは常に `false`（外した interval を戻す経路が無いため外さない）。
+    fn hidden_and_watched() -> bool {
+        VISIBILITY.with(|v| matches!(*v.borrow(), Some(Some(_)))) && hidden()
+    }
+
+    /// 種類 `i` の購読を止める（冪等）。
+    fn halt(e: &mut Entry, i: usize) {
+        if e.active[i].take().is_some() {
+            WebMotionRawSensors.stop(RawKind::ALL[i]);
+        }
+        e.last_sent[i] = None;
+    }
+
+    /// 表示中に動かしている種類があれば interval を張り、無い・非表示なら外す。張れなければ全種類を止めて失敗にする。
+    fn sync_interval(e: &mut Entry, failures: &mut Failures) {
+        let any = e.active.iter().any(Option::is_some) && !hidden_and_watched();
+        let Some(w) = web_sys::window() else { return };
+        match (any, e.interval) {
+            (false, Some(h)) => {
+                w.clear_interval_with_handle(h);
+                e.interval = None;
+            }
+            (true, None) => {
+                match w.set_interval_with_callback_and_timeout_and_arguments_0(
+                    e.ticker.as_ref().unchecked_ref(),
+                    READ_INTERVAL.as_millis() as i32,
+                ) {
+                    Ok(h) => e.interval = Some(h),
+                    Err(_) => {
+                        for i in 0..3 {
+                            if let Some(session) = e.active[i] {
+                                halt(e, i);
+                                e.failed[i] = Some(session);
+                                failures.push((
+                                    to_kind_view(RawKind::ALL[i]),
+                                    session,
+                                    RawFailureView::Failed,
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn fail(applier: &Applier<State>, failures: Failures) {
+        if failures.is_empty() {
+            return;
+        }
+        // 全種類を 1 度に確定する（反映途中の effect で片方だけ再開始させない）。
+        applier.apply(move |s| {
+            for (kind, session, f) in failures {
+                apply_failure(s, kind, session, f);
+            }
+        });
+    }
+
+    /// 3 行の文だけを既存の DOM へ直接書く。`p` がちょうど 3 件でなければ `false`（全再構築へ倒す）。
+    fn patch_rows(root: &web_sys::Element, state: &State) -> bool {
+        let Ok(ps) = root.query_selector_all("p") else {
+            return false;
+        };
+        if ps.length() != 3 {
+            return false;
+        }
+        for (i, kind) in RawKind::ALL.into_iter().enumerate() {
+            let Some(n) = ps.item(i as u32) else {
+                return false;
+            };
+            n.set_text_content(Some(&row_text(state, to_kind_view(kind))));
+        }
+        true
+    }
+
+    /// 画面側の visibilitychange から呼ばれる。非表示で interval を外して表示中の値を消し（古い値を出し続けない）、
+    /// 表示へ戻ったら動かしている種類の interval を張り直す。
+    fn on_visibility() {
+        let hidden = hidden_and_watched();
+        let work: Vec<_> = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            // 外れたマウントは `release_mount` が片付ける。
+            m.iter_mut()
+                .filter(|(id, _)| is_live(**id))
+                .map(|(_, e)| {
+                    let mut failures = Vec::new();
+                    let mut cleared = Vec::new();
+                    if hidden {
+                        for i in 0..3 {
+                            if let Some(session) = e.active[i]
+                                && e.last_sent[i] != Some(None)
+                            {
+                                e.last_sent[i] = Some(None);
+                                cleared.push((to_kind_view(RawKind::ALL[i]), session));
+                            }
+                        }
+                    }
+                    sync_interval(e, &mut failures);
+                    (e.applier.clone(), cleared, failures)
+                })
+                .collect()
+        });
+        for (applier, cleared, failures) in work {
+            if !cleared.is_empty() {
+                applier.apply_in_place(
+                    move |s| {
+                        for (kind, session) in cleared {
+                            apply_reading(s, kind, session, None);
+                        }
+                    },
+                    patch_rows,
+                );
+            }
+            fail(&applier, failures);
+        }
+    }
+
+    fn new_entry(mount_id: u64, applier: &Applier<State>) -> Entry {
+        let entry_applier = applier.clone();
+        let applier = applier.clone();
+        let ticker = Closure::<dyn FnMut()>::new(move || {
+            if !is_live(mount_id) {
+                return;
+            }
+            // ENTRIES の borrow は apply の前に落とす（apply → effect が再び借りるため）。
+            let (changes, failures) = ENTRIES.with(|m| {
+                let mut m = m.borrow_mut();
+                let mut changes = Vec::new();
+                let mut failures = Vec::new();
+                let Some(e) = m.get_mut(&mount_id) else {
+                    return (changes, failures);
+                };
+                for (i, kind) in RawKind::ALL.into_iter().enumerate() {
+                    let Some(session) = e.active[i] else { continue };
+                    match WebMotionRawSensors.read(kind) {
+                        Ok(r) => {
+                            let v = r.and_then(|r| validate_reading(kind, r)).map(to_view);
+                            let same = match (e.last_sent[i], v) {
+                                (Some(Some(a)), Some(b)) => display_equal(&a, &b),
+                                (Some(None), None) => true,
+                                _ => false,
+                            };
+                            if !same {
+                                e.last_sent[i] = Some(v);
+                                changes.push((to_kind_view(kind), session, v));
+                            }
+                        }
+                        Err(f) => {
+                            // 失敗の確定より前に購読を止める。
+                            halt(e, i);
+                            e.failed[i] = Some(session);
+                            failures.push((to_kind_view(kind), session, to_failure(f)));
+                        }
+                    }
+                }
+                sync_interval(e, &mut failures);
+                (changes, failures)
+            });
+            if !changes.is_empty() {
+                // 全再構築すると「停止」ボタンの click が成立しないため、行の文だけを書き換える（#815）。
+                applier.apply_in_place(
+                    move |s| {
+                        for (kind, session, v) in changes {
+                            apply_reading(s, kind, session, v);
+                        }
+                    },
+                    patch_rows,
+                );
+            }
+            fail(&applier, failures);
+        });
+        Entry {
+            active: [None; 3],
+            failed: [None; 3],
+            last_sent: [None; 3],
+            interval: None,
+            ticker,
+            applier: entry_applier,
+        }
+    }
+
+    fn release_mount(mount_id: u64) {
+        if let Some(mut e) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id)) {
+            for i in 0..3 {
+                halt(&mut e, i);
+            }
+            sync_interval(&mut e, &mut Vec::new());
+        }
+    }
+
+    /// 再描画のたびに呼ばれ、種類ごとの `wanted` の立ち上がり・立ち下がり・世代の切り替えでだけ動く。
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("motion_raw_sensors", release_mount);
+        watch_visibility();
+        let mount_id = applier.mount_id();
+        let failures = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m
+                .entry(mount_id)
+                .or_insert_with(|| new_entry(mount_id, applier));
+            let mut failures = Vec::new();
+            for (i, kind) in RawKind::ALL.into_iter().enumerate() {
+                let row = state.row(to_kind_view(kind));
+                let want = row.wanted.then_some(row.session);
+                if want.is_none() {
+                    e.failed[i] = None;
+                }
+                if e.active[i] == want || (want.is_some() && e.failed[i] == want) {
+                    continue;
+                }
+                halt(e, i);
+                let Some(session) = want else { continue };
+                // 「開始」押下の同期区間で呼ぶ（iOS Safari の `requestPermission()`）。
+                match WebMotionRawSensors.start(kind) {
+                    Ok(()) => e.active[i] = Some(session),
+                    Err(f) => {
+                        e.failed[i] = Some(session);
+                        failures.push((to_kind_view(kind), session, to_failure(f)));
+                    }
+                }
+            }
+            sync_interval(e, &mut failures);
+            failures
+        });
+        fail(applier, failures);
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。
+/// 種類ごとの `wanted` の立ち上がりで [`crate::web::WebMotionRawSensors`] の購読を始め、
+/// `setInterval(READ_INTERVAL)` で読む。磁場は `UnsupportedOnOs` で確定する。
+#[cfg(target_arch = "wasm32")]
+pub fn motion_raw_sensors_show_effect(
+    state: &fandhe_core::screens::motion_raw_sensors_show::MotionRawSensorsShowState,
+    applier: &fandhe_platform_web::Applier<
+        fandhe_core::screens::motion_raw_sensors_show::MotionRawSensorsShowState,
+    >,
+) {
+    web_screen::effect(state, applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
@@ -519,5 +856,28 @@ mod tests {
             assert_eq!(imp.start(k), Err(RawSensorFailure::UnsupportedOnOs));
             assert_eq!(imp.read(k), Err(RawSensorFailure::UnsupportedOnOs));
         }
+    }
+
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebMotionRawSensors)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
+
+    /// DOM 画面の読み取りの interval が非表示で外れ、表示へ戻ると張り直されること（wasm32 の分岐は native の test から
+    /// 呼べないため、ソースで固定する）。消すと非表示中も読み取りのタイマーが残る。
+    #[test]
+    fn web_screen_interval_follows_visibility() {
+        let src = include_str!("driver.rs");
+        assert!(src.contains(concat!("Closure::<dyn FnMut()>::new(", "on_visibility)")));
+        assert!(src.contains(concat!("        watch_", "visibility();")));
+        assert!(src.contains(concat!(
+            ".any(Option::is_some) ",
+            "&& !hidden_and_watched();"
+        )));
     }
 }
