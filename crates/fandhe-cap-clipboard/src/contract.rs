@@ -18,7 +18,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（#1509 で `fandhe-web-dom` から移した）。
 //! `navigator.clipboard` は Promise を返すため本トレイトは通らず（`platform_clipboard()` は wasm32 でも `Err`）、
 //! wasm32 だけの非同期の入口で読み書きする。
 //!
@@ -34,6 +34,16 @@
 //! - 内容は返すだけで、`console`・保存・送信へ出さない
 
 use crate::error::ClipboardError;
+
+/// Web（wasm32）の非同期の入口 `begin_clipboard` に渡す操作（モジュール doc の「Web（wasm32）」）。
+/// 書く内容がログへ出ないよう `Debug` は付けない。
+#[derive(Clone, PartialEq, Eq)]
+pub enum ClipboardOp {
+    /// `readText()`。空・非テキストは `Ok(None)`。
+    Read,
+    /// `writeText(text)`。成功は `Ok(None)`。
+    Write(String),
+}
 
 /// クリップボード読み書きの契約（`Storage`/`Camera` と同じくスレッド間で共有され
 /// うるため `Send + Sync`）。対応不可プラットフォームは

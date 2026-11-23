@@ -9,7 +9,7 @@
 //! `<input type="file">` を `click()` して OS の「開く」ダイアログを起動、
 //! `change` イベントで得た `File` を読み切って結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `FilePicker` トレイトを通らない（`clipboard.rs` と
+//! Web は `fandhe-device` の `FilePicker` トレイトを通らない（`fandhe_cap_clipboard` の `web.rs` と
 //! 同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //! そのため本モジュールが DOM レンダラ側の対応実装にあたる。`fandhe_device::file_picker`
 //! からは上限バイト数 [`fandhe_device::file_picker::MAX_FILE_BYTES`] のみを参照し
@@ -41,7 +41,7 @@
 //!   最適化に留まる）
 //!
 //! ファイル名・例外の詳細（`message`）は `console` 出力・送信を一切行わない
-//! （security.md A09。`clipboard.rs::to_message` と同じ方針）。バイト列そのものも
+//! （security.md A09。`fandhe_cap_clipboard` の `driver.rs::web_message` と同じ方針）。バイト列そのものも
 //! `file_pick` 側の画面状態には保持しない（[`fandhe_core::screens::file_pick::
 //! PickedSummary`] は名前とサイズのみ）。`tsv_import` 側はバイト列を
 //! `fandhe_core::tsv::parse_tsv` へ渡すためだけに 1 回だけ複製し、画面状態には
@@ -116,7 +116,7 @@ struct PickHandlers {
 thread_local! {
     /// 飛行中の選択要求を [`Applier::mount_id`] ごとに保持する。
     ///
-    /// マウント単位で持つ理由は `clipboard.rs::IN_FLIGHT` と同じ（同じページへ本画面を
+    /// マウント単位で持つ理由は `fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同じ（同じページへ本画面を
     /// 2 つマウントしたときに一方の飛行中状態がもう一方を止めない、codex-review 指摘 P1
     /// 再発防止）。`change`/`cancel`/構築失敗のいずれの経路でも [`release`] を通し、
     /// `<input>` 要素とハンドラを取りこぼさず解放する（`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` の解放と同じ観点）。

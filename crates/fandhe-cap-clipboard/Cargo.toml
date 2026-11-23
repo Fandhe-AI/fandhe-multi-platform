@@ -26,6 +26,14 @@ thiserror = { workspace = true }
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 arboard = { workspace = true }
 
+# Web（wasm32）の実装（web.rs）と DOM 出力の画面の effect（driver.rs）。Clipboard API は Reflect で呼ぶ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Navigator"] }
+
 [target.'cfg(target_os = "ios")'.dependencies]
 # main thread 判定（`UIPasteboard` は UIKit の main スレッド前提 API）。
 fandhe-platform-apple = { path = "../fandhe-platform-apple" }
