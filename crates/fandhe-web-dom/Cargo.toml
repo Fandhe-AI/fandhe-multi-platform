@@ -69,7 +69,7 @@ fandhe-cap-external-app-launch = { path = "../fandhe-cap-external-app-launch" }
 fandhe-cap-color-picker = { path = "../fandhe-cap-color-picker" }
 # digital-credentials の契約（`CredentialOutcome` と応答の検査）。Web 実装本体は本クレートに残る。
 fandhe-cap-digital-credentials = { path = "../fandhe-cap-digital-credentials" }
-# app-lifecycle の契約（`LifecycleEvent`・`EventLog`・`ALL_EVENTS`）。Web 実装本体は本クレートに残る。
+# app-lifecycle の Web 実装（`app_lifecycle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-app-lifecycle = { path = "../fandhe-cap-app-lifecycle" }
 # video-capture の契約（`VideoCaptureFailure`・`VideoClip`）。Web 実装本体は本クレートに残る。
 fandhe-cap-video-capture = { path = "../fandhe-cap-video-capture" }
@@ -211,7 +211,7 @@ web-sys = { workspace = true, features = [
     # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。
     "MutationObserver",
     "MutationObserverInit",
-    # bfcache 復帰検知（`pageshow`、`user_idle`・`app_lifecycle`）。
+    # bfcache 復帰検知（`pageshow`、`user_idle`）。
     "PageTransitionEvent",
     # Issue #900: 共有（`share` モジュール、Web Share API）。`navigator.share`/
     # `navigator.canShare` に渡す `ShareData` の構築に使う。
