@@ -1,8 +1,9 @@
 //! Phase 11 の拡充ループ（親 #1137、Issue #1398）: 接続中の MIDI 入力から届いたノートオン / オフを
 //! 受ける契約。`fandhe-cap-midi`（`src/driver.rs`）（effect ドライバ）が [`MidiInput::start`] /
 //! [`MidiInput::stop`] を呼び、各 OS 実装（macOS: CoreMIDI = #1398、iOS: #1399、Android: #1400、
-//! Windows: #1402）が本トレイトを実装する。Web は `fandhe-web-dom` 側（#1401）の Web MIDI を使い、
-//! 本トレイトは経由しない。
+//! Windows: #1402）が本トレイトを実装する。Web は今は `fandhe-web-dom` 側（#1401）の Web MIDI を使い、
+//! 本トレイトは経由しない。本 crate の `web.rs` へ移した後（#1508）は wasm32 も本トレイトを実装する
+//! （下の「Web（wasm32）」）。
 //!
 //! 範囲は「ノートオン / オフを新しい順に一覧へ出す」ことのみ。出力、SysEx、CC などの他メッセージ、
 //! MIDI 2.0 の高分解能値、デバイス名、タイムスタンプ、BLE ペアリング UI は扱わない。
@@ -12,7 +13,8 @@
 //! - 成功: `start` が `Ok`、続いて [`MidiEvent::Started`]。接続中の入力が 0 台でも成功（正常）
 //! - 非対応: `Err(MidiError::Unsupported)`。成功値へ倒さない
 //! - 失敗: `Err(MidiError::Internal)`、または非同期の [`MidiEvent::Failed`]
-//! - 利用者の停止は失敗ではない（[`MidiInput::stop`]）。`PermissionDenied` は Web 専用で本トレイトを通らない
+//! - 利用者の停止は失敗ではない（[`MidiInput::stop`]）。`PermissionDenied` は Web 専用（移した後は非同期の
+//!   [`MidiEvent::Failed`] で届く）
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
@@ -20,10 +22,34 @@
 //! （超過は捨てて数える。ドライバ側）、登録の解放。
 //! 守らない範囲: 複数プロセス・タブ間の一致、同一ミリ秒内の順序、停止との競合で 1 件だけ遅れて届く
 //! 通知（ドライバが世代で捨てる）、背景遷移中の受信継続、OS 側の抜き差し確定との時間差による
-//! 件数表示の一時的な食い違い。
+//! 件数表示の一時的な食い違い、Web の許可ダイアログ放置時の期限・Safari（非対応）・bfcache に入っている間のノート。
 //!
 //! 並行性の集約先は OS ごとに 1 本（macOS は `.m` の 1 ロックと受信スレッドから sink への 1 経路）。
 //! 受信内容（ノート・ベロシティ・バイト列）はログに出さない（security.md A09）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1508）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! - 入口: [`platform_midi`](crate::platform_midi) の wasm32 分岐が Web MIDI API の実装を返す。購読はページに 1 本で、
+//!   DOM 出力の画面と同じ部品を使う（画面は自分の購読をマウントごとに持つ）
+//! - [`MidiInput::start`]: secure context でない・`navigator.requestMIDIAccess` が無い → `Err(Unsupported)`。それ以外は
+//!   `requestMIDIAccess({ sysex: false })` を呼んで `Ok`（「開始を受け付けた」）。前の購読があれば閉じてから始め、
+//!   古い sink へは以後届けない
+//! - 開始の確定: 許可の解決後、接続中の入力ごとに `onmidimessage` を付けてから `open()` し、全部の `open()` が
+//!   確定したら [`MidiEvent::Started`]（`open()` に失敗した入力は `failed` に数える。0 台も成功）。拒否は種類で分けて
+//!   [`MidiEvent::Failed`] を 1 回届けて閉じる（`NotAllowedError`・`SecurityError` → `PermissionDenied`、
+//!   `NotSupportedError` → `Unsupported`、その他 → `Internal`）
+//! - 期限: 許可ダイアログを含み中断できないため [`START_DEADLINE`] を張らない（`stop` で取り消せる）。
+//!   遅れて解決した許可・`open()` は捨て、誰も使っていない開いた入力は閉じる
+//! - 開始の確定前に届いたノートは最大 [`MAX_SHOWN_EVENTS`] 件保留し、`Started` の後に順に届ける。超えた古い分は
+//!   捨てる（本トレイトの通知は取りこぼし数を持たない。DOM 出力の画面は数えて出す）
+//! - 抜き差し（`onstatechange`）: 新しく接続した入力を開き、確定後に [`MidiEvent::Sources`] を届ける
+//! - sink を呼んだ後に `fandhe_runtime::request_repaint()` で次フレームを起こす。sink が `false` を返したら購読を閉じる
+//! - [`MidiInput::stop`]: `onmidimessage`・`onstatechange` を外して入力を `close()` する（冪等）
+//! - `pagehide` で購読を閉じる。`pageshow`（`persisted` が真）で、開始が確定していた購読は `requestMIDIAccess` からやり直し、
+//!   確定したら `Sources` を届ける（`Started` は繰り返さない）。開始の確定前（許可待ちを含む）に離れた購読は、許可済み
+//!   として再開せず `Failed(Internal)` を 1 回届けて閉じる。DOM 出力の画面は今までどおり `pagehide` で止め、自動で再開しない
 //!
 //! 本ファイルの定数は仮置き値で、実機の確認（#1397）で見直しうる。
 

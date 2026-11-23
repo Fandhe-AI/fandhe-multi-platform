@@ -9,7 +9,9 @@
 //!
 //! - Android: `crate::android`（Issue #1045。`NfcReadHelper` を JNI で橋渡し）
 //! - iOS・Windows: 対応表で保留（スタブのモジュールは作らず `Unsupported` 固定）。macOS は対象外、Linux は非対応
-//! - Web: 本ドライバを通らず `fandhe-web-dom` が受け持つ（`NDEFReader`）
+//! - Web: 今は本ドライバを通らず `fandhe-web-dom` が受け持つ（`NDEFReader`）。本 crate の `web.rs` へ移した後（#1508）は
+//!   wasm32 だけの `platform_web_nfc()` が `web.rs` の同期の入口を返し、DOM 出力の画面用に同名の wasm32 版
+//!   `nfc_read_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）とワーカーは wasm32 では外す
 //!
 //! # 期限（契約表 3）
 //!
