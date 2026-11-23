@@ -151,7 +151,9 @@ static UNSUPPORTED_PUSHED: OnceLock<()> = OnceLock::new();
 /// Windows は書き手（PowerShell の子プロセス）を起動する。Android は権限要求と測位開始を依頼する
 /// （Activity が前面にないときは次の `onResume` で始まる）。iOS・macOS は `start_apple_location_once()` で
 /// CoreLocation を起動する（どのスレッドからでもよいが、main の run loop が回っている必要がある）。
-/// Linux・wasm32 は `Unsupported` を入れる。1 回だけ取るなら [`begin_location`] を使う。
+/// Linux は `Unsupported` を入れる。wasm32 は Web の実装を本 crate の `web.rs` へ移した後（#1506）は
+/// `navigator.geolocation.watchPosition` をページに 1 本だけ始める（移すまでは `Unsupported`）。
+/// 1 回だけ取るなら [`begin_location`] を使う。
 pub fn platform_location() -> &'static SharedLocation {
     register_teardown();
     let shared = shared_location();
@@ -171,7 +173,10 @@ pub fn platform_location() -> &'static SharedLocation {
 ///   `Err(Timeout)` で、期限後に届いた位置は成功にしない。測位とダイアログはそのまま続き、押し直せば次の位置を取る
 /// - 期限内で未回収（poll も discard もしていない）の要求があれば `Err(Busy)`。期限を過ぎた要求は捨てて始める
 /// - Android の Activity 再生成で要求は捨てる（前の id の poll は `None`）
-/// - Linux・wasm32 と、Windows で測位プロセス（powershell.exe）を起動できないときは `Err(Unsupported)`
+/// - Linux と、Windows で測位プロセス（powershell.exe）を起動できないときは `Err(Unsupported)`
+/// - wasm32 は、Web の実装を本 crate の `web.rs` へ移した後（#1506）は他の OS と同じ契約で動く。期限は
+///   `performance.now()` の単調時計で測り、失敗中のやり直しは `watchPosition` を張り直す（許可のプロンプトが出ることがある）。
+///   `geolocation` が無い・非 secure context は `Err(Unsupported)`。移すまでは `Err(Unsupported)`
 ///
 /// 守らない範囲: OS がキャッシュとして返す直近の位置（Apple の `CLLocationManager.location`）は、この呼び出しの後に
 /// 届いた値として扱う。期限後も poll されないまま次の begin に捨てられた id は、`None` を返し続ける。
