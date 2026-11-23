@@ -4,10 +4,9 @@
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`power_state_show_effect`] を画面
-//! （`fandhe_core::screens::power_state_show`）の effect として登録する。Web の実装は今は `fandhe-web-dom`
-//! に残り、OS に触れない純関数（[`percent_from_raw`]）だけを本 crate の契約から使う。#1507 で本 crate の
-//! `web.rs` へ移し、[`platform_power_state`] の wasm32 分岐と、DOM 出力の画面用の wasm32 版
-//! `driver::power_state_show_effect` から使う（契約は `contract.rs` の「Web（wasm32）」）。
+//! （`fandhe_core::screens::power_state_show`）の effect として登録する。Web の実装は `web`（Battery Status API、
+//! #1507 で `fandhe-web-dom` から移した）で、[`platform_power_state`] の wasm32 分岐と、DOM 出力の画面用の wasm32 版
+//! `driver::power_state_show_effect`（`fandhe-web-dom` の `demo.rs` が渡す）から使う（契約は `contract.rs` の「Web（wasm32）」）。
 //! egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`PowerState`] の契約（`contract.rs`）を参照。
@@ -39,6 +38,8 @@ mod macos;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
+// 純関数は native からもテストできるよう gate を外す（ブラウザに触れる部分は内側の `mod browser` だけ wasm32）。
+mod web;
 
 pub use contract::*;
 pub use driver::platform_power_state;

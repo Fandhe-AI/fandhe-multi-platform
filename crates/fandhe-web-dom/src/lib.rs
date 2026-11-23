@@ -33,8 +33,6 @@
 //! - [`biometric_auth`]: 「生体認証」画面の Web 経路（Issue #909）。[`share`] と同じ
 //!   理由で純関数（UV フラグ判定・例外の `name` → 結果種別の対応・hex 符号化）のみ
 //!   `wasm32` gate の外に置く
-//! - [`power_state`]: 「電源状態」画面の Web 経路（Issue #1277）。[`share`] と同じ理由で
-//!   純関数（Battery API の生値 → 表示・例外の `name` → 失敗種別）のみ `wasm32` gate の外に置く
 //! - [`device_info`]: 「端末・OS 情報」画面の Web 経路（Issue #1307）。[`share`] と同じ理由で
 //!   純関数（ブラウザの生値 → OS 名・版・機種・メモリ）のみ `wasm32` gate の外に置く
 //! - [`audio_devices`]: 「音声デバイス」画面の Web 経路（Issue #1333）。[`share`] と同じ理由で
@@ -160,11 +158,6 @@ pub mod contact_picker;
 /// 型サンプル「生体認証」の Web 経路（Issue #909）。[`share`] と同じ理由で純関数は
 /// native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod biometric_auth;
-
-/// 型サンプル「電源状態」の Web 経路（Issue #1277）。[`share`] と同じ理由で
-/// 純関数（Battery API の生値 → 表示・例外の `name` → 失敗種別）は native からも
-/// テストできるようクレート単位の `wasm32` gate を外す。
-pub mod power_state;
 
 /// 型サンプル「音声デバイス」の Web 経路（Issue #1333）。[`share`] と同じ理由で
 /// 純関数（`kind` / `label` → 入出力の一覧）は native からもテストできるよう

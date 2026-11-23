@@ -9,8 +9,7 @@
 //! [`platform_power_state`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、
 //! iOS: `ios`（#1275）、Android: `android`（#1276））。それ以外は
-//! `UnsupportedPowerState` 固定で、ダミーの成功実装へは倒さない。wasm32 は Web の実装を本 crate の `web.rs` へ
-//! 移した後（#1507）は `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `power_state_show_effect`
+//! `UnsupportedPowerState` 固定で、ダミーの成功実装へは倒さない。wasm32 は `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `power_state_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取り、マウントごとに 1 秒間隔で読む）を持つ。
 //!
 //! # 再描画の予約（契約表 4）
@@ -20,30 +19,37 @@
 //! - 非対応（`Unsupported`）だけは予約しない。恒久的で回復しないため、失敗状態のまま再描画を
 //!   回し続けない。一時失敗は 1Hz なので再描画嵐にならず、回復を待つために予約を続ける
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedPowerState;
 use crate::contract::{Battery, Charging, PowerSnapshot, PowerState, Thermal};
 use crate::error::PowerStateError;
 use fandhe_core::screens::power_state_show::{
-    BatteryView, ChargingView, PowerReadError, PowerReading, PowerStateShowState, PowerView,
-    ThermalView, finish_read, view,
+    BatteryView, ChargingView, PowerReadError, PowerReading, PowerStateShowState, ThermalView,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::power_state_show::{PowerView, finish_read, view};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// OS を読み直す間隔。
 const READ_INTERVAL: Duration = Duration::from_secs(1);
 
-/// 直近の読み取り時刻。
+/// 直近の読み取り時刻。wasm32 は DOM の画面がマウントごとに `setInterval` で読むため使わない。
 /// ponytail: プロセス内 1 画面前提のグローバル。複数 Context が要るなら Context 単位へ移す。
+#[cfg(not(target_arch = "wasm32"))]
 static LAST_READ: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 現在のプラットフォームに応じた `PowerState` 実装を返す（状態を持たないため呼び出しごとに構築）。
@@ -65,11 +71,16 @@ pub fn platform_power_state() -> Box<dyn PowerState> {
     {
         crate::android::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Box::new(crate::web::WebPowerState)
+    }
     #[cfg(not(any(
         target_os = "windows",
         target_os = "macos",
         target_os = "ios",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         Box::new(UnsupportedPowerState)
@@ -105,7 +116,18 @@ fn to_reading(s: PowerSnapshot) -> PowerReading {
     }
 }
 
+/// 読み取り結果を画面用の結果へ写す（native の `drive` と wasm32 の画面で共有する）。
+fn to_result(r: Result<PowerSnapshot, PowerStateError>) -> Result<PowerReading, PowerReadError> {
+    match r {
+        Ok(snapshot) => Ok(to_reading(snapshot)),
+        Err(PowerStateError::Unsupported) => Err(PowerReadError::Unavailable),
+        // 画面へは機能名程度の Display のみ（OS の生コードは出さない、security.md A09）。
+        Err(e) => Err(PowerReadError::Failed(e.to_string())),
+    }
+}
+
 /// 1 回分の処理。戻り値は予約した再描画の遅延（テスト用。予約しなければ `None`）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &PowerStateShowState,
     sender: &CompletionSender<PowerStateShowState>,
@@ -127,12 +149,7 @@ fn drive(
     }
     *last = Some(now);
 
-    let result = match ps.read() {
-        Ok(snapshot) => Ok(to_reading(snapshot)),
-        Err(PowerStateError::Unsupported) => Err(PowerReadError::Unavailable),
-        // 画面へは機能名程度の Display のみ（OS の生コードは出さない、security.md A09）。
-        Err(e) => Err(PowerReadError::Failed(e.to_string())),
-    };
+    let result = to_result(ps.read());
     let unchanged = match (&result, view(state)) {
         (Ok(r), PowerView::Read(prev)) => r == prev,
         (Err(PowerReadError::Unavailable), PowerView::Unavailable) => true,
@@ -154,6 +171,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `power_state_show` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn power_state_show_effect(
     state: &PowerStateShowState,
     sender: &CompletionSender<PowerStateShowState>,
@@ -170,7 +188,117 @@ pub fn power_state_show_effect(
     );
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use wasm_bindgen::prelude::*;
+
+    use super::{READ_INTERVAL, to_result};
+    use fandhe_core::screens::power_state_show::{
+        PowerReadError, PowerReading, PowerStateShowState, finish_read,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+
+    /// マウントごとの読み取り。失敗で止めた後も残し、再描画で effect が再起動しない（外すのは破棄時だけ）。
+    struct Entry {
+        interval: Option<i32>,
+        last: Option<Result<PowerReading, PowerReadError>>,
+        /// 発火中に drop しない（drop は `release_mount` だけ）。
+        _ticker: Closure<dyn FnMut()>,
+    }
+
+    thread_local! {
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    fn clear(interval: Option<i32>) {
+        if let (Some(h), Some(w)) = (interval, web_sys::window()) {
+            w.clear_interval_with_handle(h);
+        }
+    }
+
+    /// 1 回分。値が前回と同じなら反映しない。失敗（恒久）で止める。
+    fn tick(mount_id: u64, applier: &Applier<PowerStateShowState>) {
+        if !is_live(mount_id) {
+            return;
+        }
+        let Some(read) = crate::web::poll() else {
+            return;
+        };
+        let result = to_result(read);
+        // ENTRIES の borrow は apply の前に落とす（apply → effect が再び借りるため）。
+        let changed = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.get_mut(&mount_id)?;
+            if result.is_err() {
+                clear(e.interval.take());
+            }
+            (e.last.as_ref() != Some(&result)).then(|| {
+                e.last = Some(result.clone());
+            })
+        });
+        if changed.is_some() {
+            applier.apply(move |s| finish_read(s, result));
+        }
+    }
+
+    fn release_mount(mount_id: u64) {
+        if let Some(e) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id)) {
+            clear(e.interval);
+        }
+    }
+
+    pub(super) fn effect(applier: &Applier<PowerStateShowState>) {
+        on_mount_release("power_state", release_mount);
+        let mount_id = applier.mount_id();
+        if ENTRIES.with(|m| m.borrow().contains_key(&mount_id)) {
+            return;
+        }
+        let ticker = {
+            let applier = applier.clone();
+            Closure::<dyn FnMut()>::new(move || tick(mount_id, &applier))
+        };
+        let interval = web_sys::window().and_then(|w| {
+            w.set_interval_with_callback_and_timeout_and_arguments_0(
+                ticker.as_ref().unchecked_ref(),
+                READ_INTERVAL.as_millis() as i32,
+            )
+            .ok()
+        });
+        let scheduled = interval.is_some();
+        ENTRIES.with(|m| {
+            m.borrow_mut().insert(
+                mount_id,
+                Entry {
+                    interval,
+                    last: None,
+                    _ticker: ticker,
+                },
+            )
+        });
+        if scheduled {
+            // 初回はすぐ読む（`getBattery()` をここで始める）。
+            tick(mount_id, applier);
+        } else {
+            let failed = to_result(Err(crate::error::PowerStateError::Internal));
+            applier.apply(move |s| finish_read(s, failed));
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに 1 度だけ起動し、
+/// `setInterval(READ_INTERVAL)` で [`crate::web`] を読む（`getBattery()` はページに 1 回で、同期の入口と共有する）。
+#[cfg(target_arch = "wasm32")]
+pub fn power_state_show_effect(
+    _state: &PowerStateShowState,
+    applier: &fandhe_platform_web::Applier<PowerStateShowState>,
+) {
+    web_screen::effect(applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};

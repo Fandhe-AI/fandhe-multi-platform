@@ -700,7 +700,7 @@ pub fn mount_gamepad_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「電源状態」（Issue #1277）をマウントする検証専用
-/// エントリポイント。`super::power_state::power_state_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_power_state::driver::power_state_show_effect`（#1507 で機能 crate へ移した）を effect として渡すため、
 /// `navigator.getBattery()` 経由の 1 秒ごとの読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -714,7 +714,7 @@ pub fn mount_power_state_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_power_state_screen(&initial_state),
         initial_state,
-        super::power_state::power_state_show_effect,
+        fandhe_cap_power_state::driver::power_state_show_effect,
     )
 }
 

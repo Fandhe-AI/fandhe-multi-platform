@@ -53,6 +53,11 @@ pub(crate) fn start(build: super::BuildFn) -> Result<(), JsValue> {
         // WebGL2 固定・WebRunner の起動は `fandhe_render_egui::launch::start_web` が持つ。
         let start_result = fandhe_render_egui::launch::start_web(canvas, move |lc| {
             let ctx = lc.egui_ctx();
+            // 機能 crate がブラウザのコールバックから次フレームを起こす口（`fandhe_runtime::request_repaint`）。
+            // 登録しないと Promise の解決・イベントの後に入力が無い限り画面が止まる（#1507）。
+            fandhe_runtime::set_repaint_waker(std::sync::Arc::new(
+                fandhe_render_egui::app::EguiWaker::new(ctx.clone()),
+            ));
             // 取得に失敗（`None`）しても、アイコンの記号専用 family は登録する（Issue #1437）。
             fandhe_render_egui::font::apply_fonts(ctx, font_bytes);
             let app: Box<dyn fandhe_render_egui::EguiApp> = build(ctx);
