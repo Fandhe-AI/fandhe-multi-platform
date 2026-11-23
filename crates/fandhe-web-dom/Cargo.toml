@@ -91,6 +91,8 @@ fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }
 fandhe-cap-screen-orientation = { path = "../fandhe-cap-screen-orientation" }
 # autofill-otp の契約（`should_fill`・`WaitOutcome`・`WEBOTP_TIMEOUT_MS`）。Web 実装本体は本クレートに残る。
 fandhe-cap-autofill-otp = { path = "../fandhe-cap-autofill-otp" }
+# user-idle の Web 実装（`user_idle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
+fandhe-cap-user-idle = { path = "../fandhe-cap-user-idle" }
 # safe-area-insets の Web 実装（`safe_area_insets_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-safe-area-insets = { path = "../fandhe-cap-safe-area-insets" }
 # pen-stylus の契約（`PenSample`・`PointerKind`・`altitude_from_tilt_deg`）。Web 実装本体は本クレートに残る。
@@ -211,7 +213,7 @@ web-sys = { workspace = true, features = [
     # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。
     "MutationObserver",
     "MutationObserverInit",
-    # bfcache 復帰検知（`pageshow`、`user_idle`）。
+    # bfcache 復帰検知（`pageshow`、`sleep_lock_events`）。
     "PageTransitionEvent",
     # Issue #900: 共有（`share` モジュール、Web Share API）。`navigator.share`/
     # `navigator.canShare` に渡す `ShareData` の構築に使う。

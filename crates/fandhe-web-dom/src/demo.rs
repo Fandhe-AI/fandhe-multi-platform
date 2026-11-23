@@ -594,7 +594,7 @@ pub fn mount_sleep_lock_events_show_screen(root_id: &str) -> Result<(), JsValue>
 }
 
 /// `root_id` が指す要素へ型サンプル「無操作時間の検知」（親 #125、Issue #632）をマウントする検証専用
-/// エントリポイント。`super::user_idle::user_idle_show_effect` が Idle Detection API を駆動する。
+/// エントリポイント。`fandhe_cap_user_idle::driver::user_idle_show_effect`（#1507 で機能 crate へ移した）が Idle Detection API を駆動する。
 /// 許可ボタンは固定 Screen のため全状態で表示され、`request_watch` が再要求を担う。
 #[wasm_bindgen]
 pub fn mount_user_idle_show_screen(root_id: &str) -> Result<(), JsValue> {
@@ -604,7 +604,7 @@ pub fn mount_user_idle_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_user_idle_show_screen(&initial_state),
         initial_state,
-        super::user_idle::user_idle_show_effect,
+        fandhe_cap_user_idle::driver::user_idle_show_effect,
     )
 }
 
