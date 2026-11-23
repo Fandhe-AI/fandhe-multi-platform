@@ -251,8 +251,6 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「バッジの設定」の Web 経路（Issue #1363）。[`share`] と同じ理由で gate を外す。
-pub mod app_badge;
 /// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`share`] と同じ理由で gate を外す。
 pub mod ar;
 /// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`share`] と同じ理由で純関数は

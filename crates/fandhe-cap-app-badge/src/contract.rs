@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1141、Issue #1360）: アプリアイコンのバッジ数（Windows はタスクバー
 //! 進捗 %）を固定値に設定し、0 で消す契約。`fandhe-cap-app-badge`（`src/driver.rs`） が
 //! 「設定する」「消す」ボタン押下時に [`AppBadge::set`] を呼ぶ。macOS（`NSDockTile.badgeLabel`）と
-//! Windows（`ITaskbarList3`）が実装し、iOS（#1361）・Android（#1362）は後続、Web（#1363）は今は
-//! `fandhe-web-dom` 側で Badging API を使い本トレイトを経由しない（移した後は下の「Web（wasm32）」）。
+//! Windows（`ITaskbarList3`）が実装し、iOS（#1361）・Android（#1362）は後続、Web（#1363）は Badging API が
+//! Promise を返すため本トレイトを経由しない（下の「Web（wasm32）」）。
 //!
 //! # 値
 //!
@@ -36,7 +36,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1509 で `fandhe-web-dom` から移した）。
 //! `setAppBadge` は Promise を返すため `platform_app_badge()` は wasm32 でも [`UnsupportedAppBadge`]。
 //!
 //! - 入口: `begin_app_badge` / `poll_app_badge` / `discard_app_badge` の wasm32 分岐（iOS・Android と同じ関数）。

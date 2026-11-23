@@ -1465,7 +1465,7 @@ pub fn mount_print_screen_page_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「バッジの設定」（親 #1141、Issue #1363）をマウントする
-/// 検証専用エントリポイント。`super::app_badge::app_badge_set_effect` が Badging API を呼ぶ。
+/// 検証専用エントリポイント。`fandhe_cap_app_badge::driver::app_badge_set_effect`（#1509 で機能 crate へ移した）が Badging API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_app_badge_set_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1475,7 +1475,7 @@ pub fn mount_app_badge_set_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_app_badge_set_screen(&initial_state),
         initial_state,
-        super::app_badge::app_badge_set_effect,
+        fandhe_cap_app_badge::driver::app_badge_set_effect,
     )
 }
 

@@ -134,7 +134,7 @@ fandhe-cap-contacts = { path = "../fandhe-cap-contacts" }
 fandhe-cap-translation = { path = "../fandhe-cap-translation" }
 # media-transcode の契約（SAMPLE_RATE・TRANSCODE_DEADLINE・検査）。Web 実装本体は本クレートに残る（video_transcode が pick_codec を共用するため）。
 fandhe-cap-media-transcode = { path = "../fandhe-cap-media-transcode" }
-# app-badge の契約（BadgeValue）。Web 実装本体は本クレートに残る。
+# app-badge の Web 実装（`app_badge_set_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-app-badge = { path = "../fandhe-cap-app-badge" }
 # midi の Web 実装（`midi_show_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
 fandhe-cap-midi = { path = "../fandhe-cap-midi" }
