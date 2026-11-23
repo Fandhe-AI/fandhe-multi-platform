@@ -272,7 +272,7 @@ mod browser {
         Array::from(&it).iter().collect()
     }
 
-    /// 接続中の入力で、まだ登録していないものを付けて開く。`notify_sources` なら確定後に件数を届ける。
+    /// 接続中の入力で、まだ登録していないものを付けて開く。`notify_sources` なら、開始の確定後に限り件数を届ける。
     async fn sync_inputs(id: u64, notify_sources: bool) {
         let Some(access) = SESSIONS.with(|s| s.borrow().get(&id).and_then(|x| x.access.clone()))
         else {
@@ -283,7 +283,9 @@ mod browser {
                 attach(id, input).await;
             }
         }
-        if notify_sources && alive(id) {
+        // 確定前（`starting`）の変化は届けない。確定の通知（`Started` / 復帰の `Sources`）の件数に含まれる（契約）。
+        let confirmed = SESSIONS.with(|s| s.borrow().get(&id).is_some_and(|x| !x.starting));
+        if notify_sources && confirmed {
             let (sources, failed) = counts(id);
             notify(id, Notice::Sources { sources, failed });
         }
