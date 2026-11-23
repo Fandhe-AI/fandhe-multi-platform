@@ -4,7 +4,8 @@
 //! 扱う範囲は「操作 1 回で、期限 [`READ_DEADLINE`] の間に最初にかざした 1 枚の NDEF を読む」
 //! ことまで。書き込み・UID・生データ・連続読み取り・intent の配送は扱わない。
 //! `driver`（effect ドライバ）が [`NfcReader`] をワーカースレッドから
-//! 呼び、Android の OS 層が実装する。Web は `fandhe-web-dom` が同じ表示型・定数で受け持つ。
+//! 呼び、Android の OS 層が実装する。Web は今は `fandhe-web-dom` が同じ表示型・定数で受け持つ。本 crate の
+//! `web.rs` へ移した後（#1508）は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
 //! NDEF の解釈は OS 非依存の純関数（[`parse_ndef`]）にまとめ、Android は
 //! `NdefMessage.toByteArray()` を渡すだけにする。
 //!
@@ -39,7 +40,33 @@
 //!
 //! 守る範囲: 1 プロセス内での要求と結果の順序、嘘の成功の禁止（空・読めない・オフ・非対応を
 //! 成功にしない）、リスナーの解除。守らない範囲: 複数プロセス、かざした後の消失の時間差、
-//! 複数枚を同時にかざした場合にどの 1 枚が読まれるか。
+//! 複数枚を同時にかざした場合にどの 1 枚が読まれるか。Web の複数タブ・権限プロンプト中に非表示になった場合の扱い
+//! （ブラウザに従う）・Chrome for Android 以外（`NDEFReader` が無く `Unsupported`）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1508）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! Web NFC は `JsValue` を持ち、待つ間にブロックできないため、[`NfcReader::read_one`]（ブロッキング）は wasm32 でも
+//! `Unsupported` のまま（`platform_nfc()` は [`UnsupportedNfcReader`]）。Web の値は別の同期の入口で読む。
+//!
+//! - 入口: wasm32 だけの `platform_web_nfc()` が返す `WebNfc`（`start` / `read` / `stop`）。読み取りはページに 1 本で、
+//!   DOM 出力の画面と同じ部品を使う（画面は自分の読み取りをマウントごとに持つ）
+//! - `start`: 押下に続く同期区間で呼ぶ（`scan()` に transient activation が要るため、呼ぶ前に `await` を挟まない）。
+//!   前の結果を捨てて、操作 1 回で最初にかざした 1 枚を読む。読み取り中に呼んでも二重に始めない。
+//!   `reading`・`readingerror`・`visibilitychange`・`pagehide` のリスナーと期限タイマーを `scan({ signal })` より先に登録する
+//! - `read`: 開始前・読み取り中・停止後は `None`。確定した結果は `Some(Ok(_))` / `Some(Err(_))` で、次の `start` か
+//!   `stop` までそのまま返す。失敗は上の写像表の Web 列（`window` が secure context でない・`NDEFReader` が無い →
+//!   `Unsupported`、`scan()` の reject は例外の `name` で写す。`readingerror` → `Unreadable`）
+//! - 期限: `start` の呼び出しを起点に [`READ_DEADLINE`]。`performance.now()`（単調時計）で測り、期限後に届いた
+//!   `reading` は成功にせず `TimedOut`
+//! - 非表示（`visibilitychange` で `hidden`）・`pagehide` は期限まで待たず `Interrupted`（非表示の間は NFC が止まる仕様）。
+//!   bfcache から戻っても読み取りを再開しない（再開は次の `start` だけ）
+//! - 確定は 1 回だけ。確定の前にタイマー・リスナーを外して `abort()` し、結果を置いてから
+//!   `fandhe_runtime::request_repaint()` で次フレームを起こす。確定後に届いた `reading`・`AbortError` は捨てる
+//! - `stop`: 読み取り中なら解除と `abort()` を行い、結果を置かずに `None` へ戻す（利用者の取り消しは失敗にしない）
+//! - サイズ上限 [`MAX_NDEF_BYTES`] はメッセージの生バイトが無いためペイロード長の合計で近似する（コピーの前に判定する）。
+//!   UID（`serialNumber`）と record の `id` は読まない
 
 use std::fmt;
 use std::time::Duration;

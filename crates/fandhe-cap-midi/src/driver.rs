@@ -9,7 +9,10 @@
 //! [`platform_midi`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS / iOS: `apple_midi`（iOS 14 以上。未満は失敗コードを返す）、
 //! Android: `android_midi`（#1400。再生成時は `reset_pending_tracking` を`android_main` が回す登録表（`fandhe_runtime::teardown`）が呼ぶ）、Windows: `windows_midi`（#1402））。それ以外は
-//! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。
+//! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない（`fandhe-web-dom`）。
+//! 本 crate の `web.rs` へ移した後（#1508）は [`platform_midi`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の
+//! 画面用に同名の wasm32 版 `midi_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）は
+//! wasm32 では外す。
 //!
 //! # 並行性
 //!

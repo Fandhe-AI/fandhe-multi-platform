@@ -2,7 +2,8 @@
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`midi_show_effect`）、Activity 再生成時に `reset_pending_tracking` を呼ぶ登録表（`fandhe_runtime::teardown`）、
 //! 終了時に購読を止める終了処理の登録表（`fandhe_runtime::teardown`）（`shutdown`）。契約のパーサ
-//! （`MidiParser`・`NoteEvent`）は Web 実装（`fandhe-web-dom`、本体は web-dom に残る）と共有する。Android は Activity ごとの
+//! （`MidiParser`・`NoteEvent`）は Web 実装（今は `fandhe-web-dom`。#1508 で本 crate の `web.rs` へ移し、`platform_midi()` の
+//! wasm32 分岐と wasm32 版 `driver::midi_show_effect` から使う）と共有する。Android は Activity ごとの
 //! helper（`MidiLifecycle`）で購読と HandlerThread を持つ。守る範囲は購読の解放と、停止後に届く古い世代の入力を捨てることで、
 //! 背景での受信継続・出力・デバイス名は守らない。演奏内容はログへ出さない。
 //!
