@@ -5,7 +5,7 @@
 //! `navigator.mediaDevices.getUserMedia({video: true})` + 非表示 `<video>`/`<canvas>`
 //! でフレームを 1 枚取得してサムネイル化し、結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `Camera` トレインを通らない（`mic_record.rs`/`location.rs`
+//! Web は `fandhe-device` の `Camera` トレインを通らない（`mic_record.rs`/旧 `location.rs`
 //! と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7）、
 //! `docs/device/capabilities/camera-capture.json` の web 欄 note 参照）。そのため本モジュール
 //! が DOM レンダラ側の対応実装にあたる。サムネイル化（実画素へのブロック平均縮小）の不変条件だけは
@@ -18,7 +18,7 @@
 //! のみを持ち、要求ごとの世代番号を持たない（`finish_capture`/`cancel_capture` はいずれも
 //! `phase` の照合のみで世代引数を取らない）。そのため世代の管理は本モジュールの
 //! `thread_local`（`ACTIVE` の各エントリが持つ `generation`）に閉じる
-//! （`location.rs::Entry::generation` と同じ方針だが、単調カウンタは `ACTIVE` の
+//! （旧 `location.rs::Entry::generation` と同じ方針だが、単調カウンタは `ACTIVE` の
 //! エントリ自体に埋め込み、`allocate_generation` で払い出す）。
 //!
 //! # 期限は撮影開始後のフレーム待ちのみに張る（契約表「期限・キャンセル」節）
@@ -151,7 +151,7 @@ mod web {
     /// `pagehide`）が [`release`] を通して解放する（モジュール doc 参照）。
     struct Session {
         applier: Applier<CameraCaptureState>,
-        /// [`matches_current`] へ照合する世代番号（`location.rs::Entry::generation` と
+        /// [`matches_current`] へ照合する世代番号（旧 `location.rs::Entry::generation` と
         /// 同じ役割。古い世代の遅延コールバックを捨てる）。
         generation: u64,
         stream: Option<MediaStream>,
@@ -165,7 +165,7 @@ mod web {
         /// 止めないため）。
         static ACTIVE: RefCell<HashMap<u64, Session>> = RefCell::new(HashMap::new());
 
-        /// マウント ID ごとに払い出し済みの次の世代番号（`location.rs::NEXT_GENERATION`
+        /// マウント ID ごとに払い出し済みの次の世代番号（旧 `location.rs::NEXT_GENERATION`
         /// と同じ理由で `ACTIVE` とは独立して残り続ける）。
         static NEXT_GENERATION: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
     }
@@ -200,7 +200,7 @@ mod web {
             .unwrap_or(false)
     }
 
-    /// `mount_id` の次の世代番号を払い出す（`location.rs::allocate_generation` と同じ方針）。
+    /// `mount_id` の次の世代番号を払い出す（旧 `location.rs::allocate_generation` と同じ方針）。
     fn allocate_generation(mount_id: u64) -> u64 {
         NEXT_GENERATION.with(|next| {
             let mut map = next.borrow_mut();

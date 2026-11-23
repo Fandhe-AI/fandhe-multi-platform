@@ -43,7 +43,7 @@ use fandhe_core::screens::share_text::ShareOutcome;
 
 /// 非対応ブラウザ・secure context 外・`navigator.share` 取得失敗時の案内。
 /// native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-/// （`location.rs::failure_kind_from_code` と同じ理由）。
+/// （旧 `location.rs::failure_kind_from_code` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const UNAVAILABLE: &str =
     "このブラウザ・接続では共有シートを使えません（https か localhost が必要）";
@@ -56,7 +56,7 @@ const NOT_ALLOWED: &str =
 const SHARE_FAILED: &str = "共有に失敗しました";
 
 /// 例外オブジェクトの `name`（`DOMException`/`TypeError` の種別）を画面結果へ写す
-/// 純関数（ブラウザ API を呼ばないため native からもテストできる。`location.rs` の
+/// 純関数（ブラウザ API を呼ばないため native からもテストできる。旧 `location.rs` の
 /// `failure_kind_from_code` と同じ理由で `wasm32` gate の外に置く）。
 ///
 /// `message` は受け取らない・転送しない（モジュール doc「二重実行防止は不要」節の上、

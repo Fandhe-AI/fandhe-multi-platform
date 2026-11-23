@@ -4,13 +4,13 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、`navigator.mediaDevices.
 //! getUserMedia` + `MediaRecorder` で録音して結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `MicRecorder` トレイトを通らない（`location.rs`/`share.rs` と
+//! Web は `fandhe-device` の `MicRecorder` トレイトを通らない（旧 `location.rs`/`share.rs` と
 //! 同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7）、
 //! `fandhe_cap_mic_record` の `contract` の doc の「対応不可プラットフォーム」節参照）。
 //! そのため本モジュールが DOM レンダラ側の対応実装にあたる。ただし録音結果の不変条件
 //! （0 バイト禁止・`duration_ms == 0` 禁止・[`fandhe_cap_mic_record::MAX_RECORDING_BYTES`]
 //! 超過禁止）だけは [`fandhe_cap_mic_record::build_recording`] を共有する
-//! （検証ロジックの SSOT を 1 箇所に保つ、`location.rs` の `is_valid_fix` と同じ方針）。
+//! （検証ロジックの SSOT を 1 箇所に保つ、旧 `location.rs` の `is_valid_fix` と同じ方針）。
 //!
 //! # 期限は `MAX_RECORD_MS` の 1 定数で揃える
 //!
@@ -33,7 +33,7 @@
 //! # 純関数を `wasm32` gate の外に置く理由
 //!
 //! [`outcome_from_error_name`]・[`summary_from_bytes`]・[`resolve_mime`] はブラウザ API を
-//! 呼ばない変換・検証ロジックのみを持つ。`location.rs`/`share.rs` と同じ理由で native の
+//! 呼ばない変換・検証ロジックのみを持つ。旧 `location.rs`/`share.rs` と同じ理由で native の
 //! `cargo test` から固定できるよう、ブラウザ API を直接使う部分（[`mod@web`]）だけを
 //! `wasm32` へ gate する。
 //!
@@ -58,7 +58,7 @@ use fandhe_core::screens::mic_record::RecordSummary;
 
 /// 非対応ブラウザ・secure context 外・`MediaRecorder` 未定義時の案内。
 /// native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-/// （`location.rs::failure_kind_from_code` と同じ理由）。
+/// （旧 `location.rs::failure_kind_from_code` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const UNAVAILABLE: &str = "このブラウザではマイク録音を使えません";
 /// `NotAllowedError`/`PermissionDeniedError`（マイクの使用を拒否された）ときの案内。
@@ -160,11 +160,11 @@ mod web {
     /// `pagehide`）が [`release`] を通して解放する（モジュール doc 参照）。
     struct Session {
         /// `pagehide` からこのセッションを破棄するときに使う（`discard_all_sessions`
-        /// の唯一の呼び出し元）。`Applier` は `Rc` の複製のみで軽量（`location.rs::
+        /// の唯一の呼び出し元）。`Applier` は `Rc` の複製のみで軽量（旧 `location.rs::
         /// APPLIERS` の doc 参照）。
         applier: Applier<MicRecordState>,
         /// [`finish_record`] へ照合する世代番号（`Entry.generation` と同じ役割、
-        /// `location.rs::Entry` doc 参照。古い世代の遅延コールバックを捨てる）。
+        /// 旧 `location.rs::Entry` doc 参照。古い世代の遅延コールバックを捨てる）。
         generation: u64,
         /// 権限確認中（`getUserMedia` の Promise 待ち）に「停止」が押されたかどうか。
         /// `recorder` がまだ無い間の停止要求はこのフラグに畳み、Promise 解決後に
@@ -194,21 +194,21 @@ mod web {
     }
 
     thread_local! {
-        /// マウント ID ごとの録音セッション（`location.rs::ACTIVE` と同じくマウント単位で
+        /// マウント ID ごとの録音セッション（旧 `location.rs::ACTIVE` と同じくマウント単位で
         /// 持つ。同一ページへ本画面を 2 つマウントしたときに一方が他方の録音を
         /// 止めないため）。
         static ACTIVE: RefCell<HashMap<u64, Session>> = RefCell::new(HashMap::new());
     }
 
     /// `pagehide` イベント購読クロージャの型（clippy::type_complexity 回避の
-    /// エイリアス。`location.rs::web::PageLifecycleClosure` と同型だが、
+    /// エイリアス。旧 `location.rs::web::PageLifecycleClosure` と同型だが、
     /// 定義先の `mod web` がモジュール private なためここでは再利用せず
     /// 同じ形を別名で持つ）。
     type PagehideClosure = Closure<dyn FnMut(web_sys::Event)>;
 
     thread_local! {
         /// `pagehide` 購読を（未登録なら）1 度だけ登録するためのハンドル
-        /// （`location.rs::PAGEHIDE` と同型）。
+        /// （旧 `location.rs::PAGEHIDE` と同型）。
         static PAGEHIDE: RefCell<Option<PagehideClosure>> = const { RefCell::new(None) };
     }
 
@@ -296,7 +296,7 @@ mod web {
     }
 
     /// `mount_id`・`generation` が現在のセッションと一致するかを確認する
-    /// （`location.rs::update_last_applied` と同じ「古い世代の完了を照合して捨てる」
+    /// （旧 `location.rs::update_last_applied` と同じ「古い世代の完了を照合して捨てる」
     /// 判定）。一致しなければ `false`。
     fn matches_current(mount_id: u64, generation: u64) -> bool {
         ACTIVE.with(|active| {
@@ -535,7 +535,7 @@ mod web {
     }
 
     /// 全マウントの録音セッションを破棄する。`pagehide`（タブを離れる・bfcache への
-    /// 退避）から呼ばれる契約（`location.rs::stop_all_location_watches` と同型）。
+    /// 退避）から呼ばれる契約（旧 `location.rs::stop_all_location_watches` と同型）。
     /// bfcache から復帰しても古い値を返し続けないよう、再開はしない（実装計画
     /// 「対象外」節、`pageshow` の再開なし）。
     fn discard_all_sessions() {
@@ -596,7 +596,7 @@ mod web {
 
             // 先に「起動不能」を仮登録してから前提検査に入る（`apply` が起こす再描画で
             // effect が再入しても「既にエントリがある」判定で no-op になるようにする、
-            // `location.rs::mark_unavailable_and_report` の doc と同じ理由）。
+            // 旧 `location.rs::mark_unavailable_and_report` の doc と同じ理由）。
             ACTIVE.with(|active| {
                 active.borrow_mut().insert(
                     mount_id,

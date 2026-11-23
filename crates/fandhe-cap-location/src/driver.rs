@@ -26,20 +26,29 @@
 //! してから `start()` を再度呼ぶ（`.m` 側は冪等で現在の権限状態を再評価して
 //! 再 push する。`.m` ファイル冒頭コメント参照）。
 //!
-//! Windows/Android/iOS/macOS 以外（実質 Linux・Web）は [`shared_location`] が
+//! Web（wasm32）は [`shared_location`] が初回アクセス時に `web.rs` の購読（`watchPosition`）をページに 1 本始め、
+//! 結果は `web.rs` のコールバックが `SHARED` へ push する（#1506 で `fandhe-web-dom` から移した）。
+//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
+//! `web.rs` の変化の通知を受けて画面へ反映する。
+//!
+//! それ以外（実質 Linux）は [`shared_location`] が
 //! 初回アクセス時に `push_failure(LocationFailure::Unsupported)` を 1 回入れて
 //! 「使えない」表示にする（`fandhe-cap-clipboard` の `shared_clipboard` の cfg
 //! カスケードと同型。ここではダミー座標へフォールバックしない）。
 
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+// wasm32 の `std::time::Instant::now()` は panic するため、wasm32 で `performance.now()` を使う `web_time` にする。
+use web_time::Instant;
+
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_arch = "wasm32")))]
 use crate::contract::LocationFailure;
 use crate::contract::{Fix, Location, SharedLocation};
 use crate::error::LocationError;
 use fandhe_core::screens::location_show::{FailureKind, apply_failure, apply_fix, apply_waiting};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `drive` が変化無しのときに再描画予約する間隔（`fandhe-cap-tilt-motion` の `driver.rs` の
@@ -137,12 +146,13 @@ pub fn reset_retry_tracking() {
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 static APPLE_STARTED: OnceLock<()> = OnceLock::new();
 
-/// Windows・Android・Apple（iOS/macOS）以外で「使えない」を 1 度だけ push したかどうか。
+/// Windows・Android・Apple（iOS/macOS）・wasm32 以外で「使えない」を 1 度だけ push したかどうか。
 #[cfg(not(any(
     target_os = "windows",
     target_os = "android",
     target_os = "ios",
-    target_os = "macos"
+    target_os = "macos",
+    target_arch = "wasm32"
 )))]
 static UNSUPPORTED_PUSHED: OnceLock<()> = OnceLock::new();
 
@@ -151,8 +161,8 @@ static UNSUPPORTED_PUSHED: OnceLock<()> = OnceLock::new();
 /// Windows は書き手（PowerShell の子プロセス）を起動する。Android は権限要求と測位開始を依頼する
 /// （Activity が前面にないときは次の `onResume` で始まる）。iOS・macOS は `start_apple_location_once()` で
 /// CoreLocation を起動する（どのスレッドからでもよいが、main の run loop が回っている必要がある）。
-/// Linux は `Unsupported` を入れる。wasm32 は Web の実装を本 crate の `web.rs` へ移した後（#1506）は
-/// `navigator.geolocation.watchPosition` をページに 1 本だけ始める（移すまでは `Unsupported`）。
+/// Linux は `Unsupported` を入れる。wasm32 は本 crate の `web.rs` が `navigator.geolocation.watchPosition` を
+/// ページに 1 本だけ始める（非 secure context は `Unsupported`）。
 /// 1 回だけ取るなら [`begin_location`] を使う。
 pub fn platform_location() -> &'static SharedLocation {
     register_teardown();
@@ -174,9 +184,9 @@ pub fn platform_location() -> &'static SharedLocation {
 /// - 期限内で未回収（poll も discard もしていない）の要求があれば `Err(Busy)`。期限を過ぎた要求は捨てて始める
 /// - Android の Activity 再生成で要求は捨てる（前の id の poll は `None`）
 /// - Linux と、Windows で測位プロセス（powershell.exe）を起動できないときは `Err(Unsupported)`
-/// - wasm32 は、Web の実装を本 crate の `web.rs` へ移した後（#1506）は他の OS と同じ契約で動く。期限は
+/// - wasm32 も他の OS と同じ契約で動く。期限は
 ///   `performance.now()` の単調時計で測り、失敗中のやり直しは `watchPosition` を張り直す（許可のプロンプトが出ることがある）。
-///   `geolocation` が無い・非 secure context は `Err(Unsupported)`。移すまでは `Err(Unsupported)`
+///   `geolocation` が無い・非 secure context は `Err(Unsupported)`
 ///
 /// 守らない範囲: OS がキャッシュとして返す直近の位置（Apple の `CLLocationManager.location`）は、この呼び出しの後に
 /// 届いた値として扱う。期限後も poll されないまま次の begin に捨てられた id は、`None` を返し続ける。
@@ -186,7 +196,8 @@ pub fn begin_location() -> Result<u64, LocationError> {
         target_os = "windows",
         target_os = "android",
         target_os = "ios",
-        target_os = "macos"
+        target_os = "macos",
+        target_arch = "wasm32"
     ))]
     {
         begin_with(
@@ -204,12 +215,13 @@ pub fn begin_location() -> Result<u64, LocationError> {
             |shared| restart_location(shared, false),
         )
     }
-    // 配信の経路がない。wasm32 は `Instant::now()` が panic するので、時刻に触れる前に返す。
+    // 配信の経路がない。
     #[cfg(not(any(
         target_os = "windows",
         target_os = "android",
         target_os = "ios",
-        target_os = "macos"
+        target_os = "macos",
+        target_arch = "wasm32"
     )))]
     Err(LocationError::Unsupported)
 }
@@ -218,7 +230,6 @@ pub fn begin_location() -> Result<u64, LocationError> {
 /// 配信の失敗はそのまま `Err`）。未着・他人の id・取り出し済み・捨てた id は `None`。
 pub fn poll_location(request_id: u64) -> Option<Result<Fix, LocationError>> {
     register_teardown();
-    // slot が空なら時刻に触れない（wasm32 は begin が slot を埋めないので、ここで `Instant::now()` を呼ばない）。
     poll_with(&ONCE, SHARED.get()?, request_id, Instant::now)
 }
 
@@ -255,7 +266,8 @@ fn decide(
         target_os = "windows",
         target_os = "android",
         target_os = "ios",
-        target_os = "macos"
+        target_os = "macos",
+        target_arch = "wasm32"
     )),
     allow(dead_code)
 )]
@@ -320,7 +332,7 @@ fn discard_with(slot: &Mutex<OnceSlot>, request_id: u64) -> bool {
     mine
 }
 
-#[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn reset_once(slot: &Mutex<OnceSlot>) {
     slot.lock().unwrap_or_else(|p| p.into_inner()).current = None;
 }
@@ -365,11 +377,14 @@ fn shared_location_for(_precise: bool) -> &'static SharedLocation {
             });
         }
     }
+    #[cfg(target_arch = "wasm32")]
+    crate::web::start_once(shared);
     #[cfg(not(any(
         target_os = "windows",
         target_os = "android",
         target_os = "ios",
-        target_os = "macos"
+        target_os = "macos",
+        target_arch = "wasm32"
     )))]
     {
         UNSUPPORTED_PUSHED.get_or_init(|| {
@@ -419,12 +434,13 @@ fn ensure_windows_driver(shared: &SharedLocation, force: bool) {
 /// 測位を明示的に再起動する（location 画面の「再試行」と geofence 画面の再取得が共有する入口）。
 /// 古い失敗・座標を保持したまま再起動すると、新しい結果が出る前に画面が旧結果へ一瞬戻るため、
 /// 先に「取得中」へ倒してから各 OS の起動経路を呼ぶ。どのスレッドから呼んでもよい（Apple は `.m` が
-/// main queue へ載せ替えるが、main の run loop が回っている必要がある）。Linux・wasm32 にはない。
+/// main queue へ載せ替えるが、main の run loop が回っている必要がある）。wasm32 は購読を張り直す。Linux にはない。
 #[cfg(any(
     target_os = "windows",
     target_os = "android",
     target_os = "ios",
-    target_os = "macos"
+    target_os = "macos",
+    target_arch = "wasm32"
 ))]
 pub fn restart_location(shared: &SharedLocation, _precise: bool) {
     register_teardown();
@@ -442,6 +458,8 @@ pub fn restart_location(shared: &SharedLocation, _precise: bool) {
         shared.reset_to_waiting();
         crate::apple::start();
     }
+    #[cfg(target_arch = "wasm32")]
+    crate::web::restart(shared);
 }
 
 /// アプリ終了時に Windows の測位子プロセスを止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる契約。`static` は `Drop` が走らないため、
@@ -518,7 +536,8 @@ fn view_failure_kind(
         target_os = "windows",
         target_os = "android",
         target_os = "ios",
-        target_os = "macos"
+        target_os = "macos",
+        target_arch = "wasm32"
     )),
     allow(dead_code)
 )]
@@ -526,44 +545,53 @@ fn is_new_retry(current_seq: u64, last_processed_seq: u64) -> bool {
     current_seq > last_processed_seq
 }
 
+/// 表示（`view`）が測位結果 `next` と実質的に同じか。同じなら画面へ送らない。
+///
+/// `Waiting`・`Fixed`（同一座標）・失敗状態（同一種別）のいずれも、変化が無い間は送らない。
+/// 失敗状態をここに含めないと、測位に失敗している間フルフレームレートで再描画が張り付く（cursor[bot] 指摘、L111-132）。
+fn is_unchanged(
+    view: fandhe_core::screens::location_show::LocationView,
+    next: &Result<Option<Fix>, LocationError>,
+) -> bool {
+    use fandhe_core::screens::location_show::LocationView;
+    match next {
+        Ok(None) => matches!(view, LocationView::Waiting),
+        Ok(Some(fix)) => matches!(
+            view,
+            LocationView::Fixed { lat, lon, accuracy_m }
+                if fix.latitude_deg == lat && fix.longitude_deg == lon && fix.accuracy_m == accuracy_m
+        ),
+        Err(e) => view_failure_kind(view) == Some(to_failure_kind(e)),
+    }
+}
+
+/// 測位結果を画面の状態へ反映する（native の完了・wasm32 の `Applier` が共有する）。
+fn apply_result(
+    s: &mut fandhe_core::screens::location_show::LocationShowState,
+    next: Result<Option<Fix>, LocationError>,
+) {
+    match next {
+        Ok(Some(fix)) => apply_fix(s, fix.latitude_deg, fix.longitude_deg, fix.accuracy_m),
+        Ok(None) => apply_waiting(s),
+        Err(e) => apply_failure(s, to_failure_kind(&e)),
+    }
+}
+
 /// `location` から最新の測位結果を読み、変化があれば完了を送る（テストから
 /// プラットフォーム cfg 抜きで検証できるよう `location_effect` 本体から切り出す）。
+/// 変化が無ければ `POLL_INTERVAL` 後に再確認だけ予約する（予約し忘れると初回 fix の後に読みに戻らない、同 L119-125）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &fandhe_core::screens::location_show::LocationShowState,
     sender: &CompletionSender<fandhe_core::screens::location_show::LocationShowState>,
     location: &dyn Location,
 ) {
     let next = location.last_fix();
-
-    // 現在の表示と実質的に変わらないなら送信をスキップし、egui を無駄に再描画させない
-    // （同じ値の再送を省く考え方）。`Waiting`・`Fixed`（同一座標）・
-    // 失敗状態（同一種別）のいずれも、変化が無い間は `request_repaint_after` で
-    // `POLL_INTERVAL` 後に再確認するだけにとどめる。失敗状態をここに含めないと
-    // `send`（即時 `request_repaint`）が毎フレーム呼ばれ続け、測位に失敗している間
-    // フルフレームレートで張り付く（cursor[bot] 指摘、L111-132）。逆に `Fixed` の
-    // 分岐だけ再ポーリングを予約し忘れると、初回 fix 到達後に後続の値を読みに
-    // 戻らなくなる（同 L119-125）。
-    use fandhe_core::screens::location_show::LocationView;
-    let unchanged = match &next {
-        Ok(None) => matches!(state.view, LocationView::Waiting),
-        Ok(Some(fix)) => matches!(
-            state.view,
-            LocationView::Fixed { lat, lon, accuracy_m }
-                if fix.latitude_deg == lat && fix.longitude_deg == lon && fix.accuracy_m == accuracy_m
-        ),
-        Err(e) => view_failure_kind(state.view) == Some(to_failure_kind(e)),
-    };
-
-    if unchanged {
+    if is_unchanged(state.view, &next) {
         sender.request_repaint_after(POLL_INTERVAL);
         return;
     }
-
-    let _ = sender.send(Box::new(move |s| match next {
-        Ok(Some(fix)) => apply_fix(s, fix.latitude_deg, fix.longitude_deg, fix.accuracy_m),
-        Ok(None) => apply_waiting(s),
-        Err(e) => apply_failure(s, to_failure_kind(&e)),
-    }));
+    let _ = sender.send(Box::new(move |s| apply_result(s, next)));
 }
 
 /// `registry.rs` の `effect` 区画から `location_show` 画面用に配線される effect ドライバ。
@@ -575,7 +603,8 @@ fn drive(
 /// 大きいことだけを条件にする（[`is_new_retry`] の doc 参照）。OS 起点の回復通知
 /// （Android `onProviderEnabled`/`onResume` 等）は世代番号を進めないため、これだけで
 /// 「利用者が明示的に retry を押した」ときにのみ再要求・共有状態のリセットが走る
-/// （codex-review P1 指摘、PR #894）。
+/// （codex-review P1 指摘、PR #894）。wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn location_effect(
     state: &fandhe_core::screens::location_show::LocationShowState,
     sender: &CompletionSender<fandhe_core::screens::location_show::LocationShowState>,
@@ -613,6 +642,98 @@ pub fn location_effect(
     drive(state, sender, shared);
 }
 
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use fandhe_core::screens::location_show::{LocationShowState as State, LocationView};
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+
+    use super::{apply_result, is_new_retry, is_unchanged, restart_location, shared_location};
+    use crate::contract::Location;
+
+    struct Mount {
+        applier: Applier<State>,
+        /// 最後の effect で見た `retry_seq`（「再試行」の検知、[`is_new_retry`]）。
+        retry_seq: u64,
+        /// 最後の effect で見た表示。effect の外（`web.rs` の通知）で送るかどうかの比較に使う。
+        view: LocationView,
+    }
+
+    thread_local! {
+        static MOUNTS: RefCell<HashMap<u64, Mount>> = RefCell::new(HashMap::new());
+    }
+
+    fn release_mount(mount_id: u64) {
+        MOUNTS.with(|m| m.borrow_mut().remove(&mount_id));
+    }
+
+    /// 共有の測位結果を、表示と違うときだけ画面へ反映する。
+    fn sync(mount_id: u64) {
+        let next = shared_location().last_fix();
+        // MOUNTS の borrow は apply の前に落とす（apply → effect が再び借りるため）。
+        let applier = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.get_mut(&mount_id)?;
+            if is_unchanged(e.view, &next) {
+                return None;
+            }
+            // `view` は反映後の effect が書き直す（それまでに届いた通知は同じ値を重ねて送るだけ）。
+            Some(e.applier.clone())
+        });
+        if let Some(applier) = applier {
+            applier.apply(move |s| apply_result(s, next));
+        }
+    }
+
+    /// `web.rs` が状態の変化ごとに呼ぶ。破棄済みのマウントは記録を消す。
+    fn sync_all() {
+        let ids: Vec<u64> = MOUNTS.with(|m| m.borrow().keys().copied().collect());
+        for id in ids {
+            if is_live(id) {
+                sync(id);
+            } else {
+                release_mount(id);
+            }
+        }
+    }
+
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("location", release_mount);
+        crate::web::set_on_change(sync_all);
+        let mount_id = applier.mount_id();
+        let shared = shared_location();
+        let previous = MOUNTS.with(|m| {
+            m.borrow_mut()
+                .insert(
+                    mount_id,
+                    Mount {
+                        applier: applier.clone(),
+                        retry_seq: state.retry_seq,
+                        view: state.view,
+                    },
+                )
+                .map(|p| p.retry_seq)
+        });
+        if previous.is_some_and(|seq| is_new_retry(state.retry_seq, seq)) {
+            restart_location(shared, false);
+        }
+        sync(mount_id);
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。
+/// 初回に `web.rs` の購読を始め、`web.rs` の変化の通知で画面へ反映する。「再試行」（`retry_seq` の増加）で購読を張り直す。
+#[cfg(target_arch = "wasm32")]
+pub fn location_effect(
+    state: &fandhe_core::screens::location_show::LocationShowState,
+    applier: &fandhe_platform_web::Applier<fandhe_core::screens::location_show::LocationShowState>,
+) {
+    register_teardown();
+    web_screen::effect(state, applier);
+}
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -623,7 +744,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::{Fix, LocationFailure};
@@ -645,6 +766,15 @@ mod tests {
             CompletionSender::new(tx, std::sync::Arc::new(NoopWaker)),
             rx,
         )
+    }
+
+    /// wasm32 の初回アクセスと再試行が `web.rs` の購読へつながっていること（wasm32 の分岐は native の test から
+    /// 呼べないため、ソースで固定する）。消すと Web が `Unsupported` のまま・再試行が効かなくなる。
+    #[test]
+    fn wasm32_paths_reach_web_watch() {
+        let src = include_str!("driver.rs");
+        assert!(src.contains(concat!("crate::web::", "start_once(shared);")));
+        assert!(src.contains(concat!("crate::web::", "restart(shared);")));
     }
 
     #[test]
