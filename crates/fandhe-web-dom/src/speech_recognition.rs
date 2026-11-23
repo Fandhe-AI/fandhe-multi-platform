@@ -188,8 +188,8 @@ mod web {
         web_sys::window()
     }
 
-    /// `target[name]` が呼び出し可能な関数として実在するかを確認する（`share.rs::
-    /// has_function` と同型。型に現れない JS 側の実態を境界で検証する、security.md A03）。
+    /// `target[name]` が呼び出し可能な関数として実在するかを確認する（`fandhe_cap_share_sheet` の `web.rs::
+    /// method` と同型。型に現れない JS 側の実態を境界で検証する、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
             .map(|value| value.is_function())

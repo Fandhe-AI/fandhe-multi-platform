@@ -4,10 +4,10 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、Web Notifications API
 //! （`Notification`）でローカル通知を作成して結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `Notifier` トレイトを通らない（`share.rs` と同じ
+//! Web は `fandhe-device` の `Notifier` トレイトを通らない（`fandhe_cap_share_sheet` の `web.rs` と同じ
 //! 理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //! 入力検証だけは [`fandhe_cap_notification::NotificationRequest::new`] を共有する
-//! （`share.rs::ShareRequest::new` と同じ検証の SSOT 方針）。
+//! （`fandhe_cap_share_sheet::ShareRequest::new` と同じ検証の SSOT 方針）。
 //!
 //! # 権限状態ごとの流れ（対応表 `docs/device/capabilities/notification.json` の web 欄と対）
 //!
@@ -19,7 +19,7 @@
 //! | `default` | 同期チェーン内で `requestPermission()` を呼び、解決を待ってから分岐 |
 //!
 //! **`requestPermission()` はクリックの同期チェーン内で呼ぶ**（user activation 要件、
-//! `share.rs` の `navigator.share()` と同じ制約）。`await` はこの呼び出しより前に
+//! `fandhe_cap_share_sheet` の `web.rs` の `navigator.share()` と同じ制約）。`await` はこの呼び出しより前に
 //! 挟まない。
 //!
 //! # `Shown` は返さない（`Submitted` に留める）
@@ -52,12 +52,12 @@ use fandhe_core::screens::notification_send::NotifyOutcome;
 
 /// 非対応ブラウザ・secure context 外・`Notification` 未定義時の案内。
 /// native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-/// （`share.rs::UNAVAILABLE` と同じ理由）。
+/// （`fandhe_cap_share_sheet` の `driver.rs::web_message` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const UNAVAILABLE: &str = "この環境では通知を使えません（https か localhost が必要）";
 
 /// `requestPermission()` が解決した値（`"granted"`/`"denied"`/`"default"`）を画面結果へ
-/// 写す純関数（ブラウザ API を呼ばないため native からもテストできる。`share.rs::
+/// 写す純関数（ブラウザ API を呼ばないため native からもテストできる。`fandhe_cap_share_sheet` の `web.rs::
 /// outcome_from_error_name` と同じ理由で `wasm32` gate の外に置く）。
 ///
 /// `granted` は表示へ進む合図として `None` を返す（呼び出し元が [`show`] 相当の処理へ
@@ -107,7 +107,7 @@ mod web {
     use crate::mount::Applier;
 
     /// `target[name]` が呼び出し可能な関数として実在するかを確認する
-    /// （`share.rs::has_function` と同じ理由。型に現れない JS 側の実態を境界で
+    /// （`fandhe_cap_share_sheet` の `web.rs::method` と同じ理由。型に現れない JS 側の実態を境界で
     /// 検証する、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
@@ -156,7 +156,7 @@ mod web {
         };
 
         // 次の再描画から `take_request` が `None` を返すようにする
-        // （`share.rs` の「二重実行防止は不要」節と同じ理由）。
+        // （`fandhe_cap_share_sheet` の `driver.rs` の wasm32 版 `share_text_effect`と同じ理由）。
         applier.apply(mark_sending);
         let generation = request.generation;
 
@@ -178,7 +178,7 @@ mod web {
         let window_value: JsValue = window.clone().into();
 
         // secure context 外・`Notification` グローバル未定義の環境では、型に現れない
-        // JS 側の実態を境界で確認してから呼ぶ（`share.rs::has_function` と同じ理由、
+        // JS 側の実態を境界で確認してから呼ぶ（`fandhe_cap_share_sheet` の `web.rs::method` と同じ理由、
         // security.md A03）。未確認のまま `Notification::permission()` 等を呼ぶと
         // 存在しないグローバルの参照で例外になり `finish_notify` に到達しない。
         if !window.is_secure_context() || !has_function(&window_value, "Notification") {

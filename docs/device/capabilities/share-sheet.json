@@ -56,16 +56,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "Web Share API（`navigator.share`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share",
       "safari": "対応（macOS / iOS Safari とも）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#900）。cargo build --target wasm32-unknown-unknown 通過済み。実ブラウザでの目視確認（正常系・失敗系とも）は自動運転セッションでは未実施・人間確認待ち",
+      "note": "実装済み（旧#900。#1509 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web は `begin_share_sheet` / `poll_share_sheet` / `discard_share_sheet` で使う（begin が押下に続く同期区間で `navigator.share()` を呼ぶ。同期の `platform_share_sheet()` は wasm32 では `Unsupported`）。DOM 出力の画面と同じ要求の受け口を使い、Promise の確定まで次の begin は busy（`Internal`）。discard しても共有 UI は閉じない。写像: `share` が無い（secure context でない・非対応）は `Unsupported` / `canShare()` が `false` は `InvalidInput` / resolve は `Shared` / `AbortError` は `Cancelled`（失敗ではない） / `DataError`・`TypeError` は `InvalidInput` / その他（`NotAllowedError` を含む）は `Internal`（例外の内容は出さない）。`NoTarget`・`Unknown` は作らない。守る範囲: 要求 id の照合・嘘の成功の禁止。守らない範囲: 共有先アプリが実際に送ったか・Promise が確定しない場合の期限。実ブラウザでの目視確認（正常系・失敗系とも）は人間確認待ち",
       "sourceName": [
         "共有"
       ],
       "implStatus": "実装済み（実ブラウザ目視は人間確認待ち）",
-      "impl": "crates/fandhe-web-dom/src/share.rs、Issue 旧#900"
+      "impl": "crates/fandhe-cap-share-sheet/src/web.rs + crates/fandhe-cap-share-sheet/src/driver.rs + crates/fandhe-web-dom/src/demo.rs、Issue 旧#900、#1509"
     }
   },
   "note": "`UIActivityViewController` / `Intent.ACTION_SEND` / `NSSharingServicePicker` / `DataTransferManager` / Web Share API",

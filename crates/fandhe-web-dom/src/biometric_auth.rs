@@ -5,7 +5,7 @@
 //! （`navigator.credentials`）で platform authenticator の確認を求め結果を書き戻す。
 //!
 //! Web は `fandhe-device` の `BiometricAuth` トレイトを通らない（`fandhe_cap_clipboard` の `web.rs`/
-//! `share.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
+//! `fandhe_cap_share_sheet` の `web.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //!
 //! # サーバー無し・端末ローカル確認に限る（対応表 `docs/device/capabilities/biometric-auth.json`
 //! の web 欄と対）
@@ -51,7 +51,7 @@
 //! # ブラウザ側の制約
 //!
 //! - **user activation が必須**: `create`/`get` はボタンの `click` ハンドラから始まる
-//!   同期チェーンの中で呼ぶ必要がある（`share.rs` の `navigator.share()` と同じ制約）。
+//!   同期チェーンの中で呼ぶ必要がある（`fandhe_cap_share_sheet` の `web.rs` の `navigator.share()` と同じ制約）。
 //!   `mount.rs` の `attach_click` → `trigger_rerender` → `render_once` → `effect` は
 //!   同一タスク内で同期実行されるため、この呼び出しも要件を満たす。`await` はこの
 //!   呼び出しより前に挟まない。
@@ -66,7 +66,7 @@
 //!   trait doc と同じ方針）。
 //!
 //! 例外の `message` は `console` 出力・送信を一切行わない（security.md A09。
-//! `share.rs::outcome_from_error_name` と同じ方針。`name` のみで固定文言へ畳む）。
+//! `fandhe_cap_share_sheet` の `web.rs::outcome_from_error_name` と同じ方針。`name` のみで固定文言へ畳む）。
 
 use fandhe_core::screens::biometric_check::AuthOutcome;
 
@@ -115,7 +115,7 @@ pub(crate) fn attachment_is_platform(attachment: Option<&str>) -> bool {
 }
 
 /// 例外オブジェクトの `name` と可否判定の結果を画面結果へ写す純関数
-/// （`share.rs::outcome_from_error_name` と同じ理由で `wasm32` gate の外に置く）。
+/// （`fandhe_cap_share_sheet` の `web.rs::outcome_from_error_name` と同じ理由で `wasm32` gate の外に置く）。
 ///
 /// `platform_available`: `isUserVerifyingPlatformAuthenticatorAvailable()` の結果
 /// （取得できなかった場合は `None`）。`NotAllowedError` はキャンセルと「使えない」の
@@ -196,7 +196,7 @@ mod web {
     use crate::mount::Applier;
 
     /// `target[name]` が `undefined`/`null` ではない値として実在するかを確認する
-    /// （`share.rs::has_function` と同じ理由。型に現れない JS 側の実態を境界で検証する、
+    /// （`fandhe_cap_share_sheet` の `web.rs::method` と同じ理由。型に現れない JS 側の実態を境界で検証する、
     /// security.md A03）。`navigator.credentials` はメソッドではなくオブジェクトを返す
     /// getter のため、関数判定の [`has_function`]（`create`/`canShare` 等のメソッド用）
     /// ではなく本関数で存在確認する。
@@ -331,7 +331,7 @@ mod web {
         };
 
         // 次の再描画から `take_request` が `None` を返すようにする
-        // （`share.rs` の「二重実行防止は不要」節と同じ判断）。
+        // （`fandhe_cap_share_sheet` の `driver.rs` の wasm32 版 `share_text_effect`と同じ判断）。
         applier.apply(mark_authenticating);
         let generation = request.generation;
 

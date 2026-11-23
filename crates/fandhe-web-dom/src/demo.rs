@@ -441,7 +441,7 @@ pub fn mount_location_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「共有」（Issue #900）をマウントする検証専用
-/// エントリポイント。`super::share::share_text_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_share_sheet::driver::share_text_effect` を effect として渡すため、
 /// `navigator.share` 経由の共有シート表示 → 結果反映が動く。
 ///
 /// 画面は `current_screen(&ShareTextState::default())`（= 要求なしの状態）で固定する。
@@ -460,7 +460,7 @@ pub fn mount_share_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_share_screen(&initial_state),
         initial_state,
-        super::share::share_text_effect,
+        fandhe_cap_share_sheet::driver::share_text_effect,
     )
 }
 
