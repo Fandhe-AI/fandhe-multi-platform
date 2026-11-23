@@ -2,8 +2,8 @@
 //! この crate の `driver` が 1 秒間隔の pull で [`UserIdle::idle_for`] を
 //! 呼び、各 OS 実装（macOS: `CGEventSourceSecondsSinceLastEventType`、Windows: `GetLastInputInfo`
 //! と `GetTickCount`）が本トレイトを実装する。iOS・Android は OS 全体の値を返す公開 API が無く
-//! 対応表で `no`。Web は `fandhe-web-dom` 側（#632）で Idle Detection API を使い、本トレイトは
-//! 経由しない。
+//! 対応表で `no`。Web は今は `fandhe-web-dom` 側（#632）で Idle Detection API を使い、本トレイトは
+//! 経由しない。本 crate の `web.rs` へ移した後（#1507）の Web の入口は下の「Web（wasm32）」。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -24,6 +24,28 @@
 //! # 呼び出し契約
 //!
 //! UI スレッドから同期で呼ばれる。数 µs で戻り、ブロックしない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! Idle Detection API は経過秒を返さず、しきい値（`IDLE_THRESHOLD`、Web の下限 60 秒以上）を超えたかどうかと
+//! 画面ロックの状態だけを `change` で知らせる。経過秒を数えて代用しない（嘘の値になる）ため、wasm32 の
+//! [`UserIdle::idle_for`] は常に `Err(Unsupported)` を返し、Web の値は別の同期の入口で読む。
+//!
+//! - 入口: wasm32 だけの `platform_web_user_idle()` が返す `WebUserIdle`（`start` / `read` / `stop`）。購読はページに 1 本で、
+//!   DOM 出力の画面と同じ部品を使う（画面は自分の購読をマウントごとに持つ）
+//! - 値: `read` は `Ok(Some(在席状態と画面ロック))`。在席は操作中 / 離席中（`userState` の `active` / `idle`）、画面ロックは
+//!   ロック中 / ロックされていない（`screenState` の `locked` / `unlocked`）。型は本モジュールに足す（画面の状態型に依存しない）
+//! - `start`: 対応しない環境（非 secure context・`IdleDetector` が無い）は `Err(Unsupported)`。呼び出しの同期区間で
+//!   `IdleDetector.requestPermission()` を呼ぶ（transient activation が要る）。許可後に `new IdleDetector()`・`change` の購読・
+//!   `start({ threshold, signal })`。開始済み・開始中に呼んでも二重に始めない
+//! - 開始を待つ間・最初の `change` の前の `read` は `Ok(None)`。許可されない（`denied`・`NotAllowedError`）は以後の `read` が
+//!   `Err(PermissionDenied)`、その他の拒否・`start()` の期限（呼び出しを起点に 10 秒）切れ・null や未知の状態は
+//!   `Err(Internal)`（「操作中」に畳まない）。どちらも `stop` までそのまま
+//! - `stop`: abort・リスナー解除・`clearTimeout` を行い、以後の `read` は `Ok(None)`。後から解決した許可・開始の結果は捨てる
+//! - `pagehide` で abort して `read` を `Ok(None)` へ戻し、`pageshow`（`persisted` が真）で許可を求めずに `start` だけを
+//!   やり直す。DOM 出力の画面は今までどおり一時停止と再開を自分で出す
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!

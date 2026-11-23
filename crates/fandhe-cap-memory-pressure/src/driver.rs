@@ -9,8 +9,10 @@
 //! [`platform_memory_pressure`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_memory_pressure`、Windows: `windows_memory_pressure`（いずれも
 //! #911）、iOS: `ios_memory_pressure`、Android: `android_memory_pressure`）。それ以外（Linux 等）は
-//! `UnsupportedMemoryPressure` 固定で、ダミーの成功実装へは倒さない。Web は本ドライバを通らない
-//! （`fandhe-web-dom`）。OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。
+//! `UnsupportedMemoryPressure` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない
+//! （`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1507）は [`platform_memory_pressure`] の wasm32 分岐が
+//! `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `memory_pressure_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）を持つ。どちらも先頭で `register_teardown()` を呼ぶ。OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。
 //! macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_memory_pressure_fire` を使う。
 //!
 //! # 方式と並行性

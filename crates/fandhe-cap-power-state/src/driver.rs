@@ -9,7 +9,9 @@
 //! [`platform_power_state`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、
 //! iOS: `ios`（#1275）、Android: `android`（#1276））。それ以外は
-//! `UnsupportedPowerState` 固定で、ダミーの成功実装へは倒さない。
+//! `UnsupportedPowerState` 固定で、ダミーの成功実装へは倒さない。wasm32 は Web の実装を本 crate の `web.rs` へ
+//! 移した後（#1507）は `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `power_state_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取り、マウントごとに 1 秒間隔で読む）を持つ。
 //!
 //! # 再描画の予約（契約表 4）
 //!

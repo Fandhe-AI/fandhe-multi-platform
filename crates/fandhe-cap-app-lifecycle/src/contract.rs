@@ -1,8 +1,9 @@
 //! Phase 11 の拡充ループ（親 #178、Issue #893）: アプリの前面・背面・凍結の出来事を OS の通知で
 //! 受け取る契約。`driver.rs`（effect ドライバ）が
 //! [`AppLifecycle::start`] で購読を開始し、各 OS 実装（macOS・Windows: #893、iOS: b-ios、Android:
-//! b-android、Web: `fandhe-web-dom`）が本トレイトを実装する。それ以外の環境は
-//! [`UnsupportedAppLifecycle`] が非対応を返す。
+//! b-android）が本トレイトを実装する。それ以外の環境は [`UnsupportedAppLifecycle`] が非対応を返す。
+//! Web は今は `fandhe-web-dom` が本トレイトを通らずに同じ結果の種類で実装する。本 crate の `web.rs` へ移した後
+//! （#1507）は wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 出来事は OS の通知、今の状態は OS へ問い直す
 //!
@@ -33,6 +34,26 @@
 //! 同一セッションの他プロセスが送る偽の `WM_ACTIVATEAPP` / `WM_SIZE`（記録が増えるだけで、
 //! 今の状態は OS へ問い直す）。範囲外の出来事: 終了の通知、iOS の suspended、Android のキャッシュ凍結、
 //! macOS の App Nap、Web の discard、システムのスリープ・ロック（`sleep_lock_events` の担当）。
+//! Web で守らない範囲: iframe 内のフォーカス移動、ブラウザごとの「見える」の定義差、Firefox・Safari の
+//! freeze / resume（知らせないと宣言する）、複数タブ。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! - 出来事: window の `focus` / `blur`（対象が window のときだけ）→ `Activated` / `Deactivated`、document の
+//!   `visibilitychange`（届いた時点の `visibilityState` で分ける）→ `Hidden` / `Shown`、window の `pageshow`
+//!   （`persisted` が真のときだけ）→ `RestoredFromCache`、document の `freeze` / `resume` → `Frozen` / `Unfrozen`
+//!   （`onfreeze` があるとき、つまり Chromium 系だけ。無ければ [`EventSupport`] で知らせないと宣言する）。
+//!   `isTrusted` が偽の出来事（ページ内スクリプトの偽装）は数えない
+//! - [`AppLifecycle::start`][]: 呼ぶたびにリスナーを付ける（同期で完了する）。登録の途中で失敗したら付けた分を外して
+//!   `Err(Internal("app_lifecycle start"))`。guard は購読の id だけを持ち（`Send`）、drop でリスナーを外す。
+//!   外した後に届いた通知は捨てる。[`Signal::Failed`] は出さない（通知元が失われる経路が無い）
+//! - bfcache 中もリスナーを保つ（`pagehide` で外さない）。復帰は `RestoredFromCache` として届く
+//! - [`AppLifecycle::read_current`]: `document.hasFocus()` と `visibilityState` を読む。`hasFocus` の例外・
+//!   `visibilityState` が文字列でない → `Err(Internal("app_lifecycle read"))`。未知の文字列 → [`VisibilityState::Unknown`]
+//! - `document` が無い環境（worker 等）は [`EventSupport::NONE`] で、`start` / `read_current` は `Unsupported`
+//! - DOM 出力の画面も同じ購読の仕組みを使う（マウントごとに 1 本）
 //!
 //! # 後続 OS の要点
 //!

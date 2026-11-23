@@ -9,7 +9,9 @@
 //! [`platform_app_lifecycle`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_app_lifecycle`、Windows: `windows_app_lifecycle`（いずれも #893）、
 //! iOS: `ios_app_lifecycle`、Android: `android_app_lifecycle`）。それ以外（Linux 等）は `UnsupportedAppLifecycle` 固定で、ダミーの成功実装へは倒さない。
-//! Web は本ドライバを通らない（`fandhe-web-dom`）。OS のコールバックは [`register`] で得た `id` を持ち、
+//! Web は今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1507）は
+//! [`platform_app_lifecycle`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
+//! `app_lifecycle_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。Web の購読は本ファイルの登録表を通らない。OS のコールバックは [`register`] で得た `id` を持ち、
 //! [`fire`] を呼ぶ。macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_app_lifecycle_fire` を使う。
 //!
 //! # 方式と並行性
