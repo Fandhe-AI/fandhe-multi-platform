@@ -366,7 +366,8 @@ mod web_screen {
             Rc::new(move |sub, n| on_notice(&applier, id, generation, sub, n))
         };
         // 開いてから id を記録し、その後で始める（同期に届く失敗も照合できるように）。
-        let sub = web::open(on);
+        // しきい値は表示の文言（「60 秒以上操作なし」）と同じ画面の値を渡す。
+        let sub = web::open(on, fandhe_core::screens::user_idle_show::IDLE_THRESHOLD);
         if with(id, |e| e.sub = Some(sub)).is_none() {
             web::stop(sub);
             return;

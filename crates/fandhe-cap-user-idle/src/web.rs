@@ -19,7 +19,7 @@
 //!
 //! 在席状態・画面ロック・例外の `message` は console にも DOM にも出さない（security.md A09）。
 
-use fandhe_core::screens::user_idle_show::IDLE_THRESHOLD;
+use std::time::Duration;
 
 use crate::contract::{ScreenLock, UserPresence, WebIdleReading};
 use crate::error::UserIdleError;
@@ -67,10 +67,15 @@ pub(crate) enum Notice {
     Failed(Failure),
 }
 
-/// `start` に渡すしきい値（ms）。Web の下限 60,000 ms 以上。
+/// 同期の入口 [`WebUserIdle`] が使うしきい値。Idle Detection の下限（60 秒）。
+/// DOM 出力の画面は表示の文言と同じ値（画面の `IDLE_THRESHOLD`）を `driver.rs` から渡す（画面への参照は driver だけ、§8.1）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn threshold_ms() -> f64 {
-    IDLE_THRESHOLD.as_millis() as f64
+pub(crate) const WEB_THRESHOLD: Duration = Duration::from_secs(60);
+
+/// `start` に渡すしきい値（ms）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn threshold_ms(t: Duration) -> f64 {
+    t.as_millis() as f64
 }
 
 /// `requestPermission()` の結果文字列を写す。granted 以外を成功に畳まない。
@@ -118,14 +123,15 @@ mod browser {
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::rc::Rc;
+    use std::time::Duration;
 
     use js_sys::{Array, Function, Object, Promise, Reflect};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
 
     use super::{
-        Failure, Notice, START_TIMEOUT_MS, failure_from_error_name, permission_outcome,
-        reading_from, threshold_ms,
+        Failure, Notice, START_TIMEOUT_MS, WEB_THRESHOLD, failure_from_error_name,
+        permission_outcome, reading_from, threshold_ms,
     };
     use crate::contract::WebIdleReading;
     use crate::error::UserIdleError;
@@ -137,6 +143,8 @@ mod browser {
     /// 検知 1 本の資源。閉じるとき abort・`change` 解除・`clearTimeout` を行う。
     struct Session {
         on: OnNotice,
+        /// `start({ threshold })` に渡す値。
+        threshold: Duration,
         detector: Option<JsValue>,
         controller: Option<web_sys::AbortController>,
         start_timer: Option<i32>,
@@ -225,8 +233,8 @@ mod browser {
         }
     }
 
-    /// 検知の枠を作って id を返す。資源はまだ確保しない（[`begin`] で始める）。
-    pub(crate) fn open(on: OnNotice) -> u64 {
+    /// 検知の枠を作って id を返す。資源はまだ確保しない（[`begin`] で始める）。`threshold` は Web の下限 60 秒以上。
+    pub(crate) fn open(on: OnNotice, threshold: Duration) -> u64 {
         let id = NEXT_ID.with(|n| n.replace(n.get() + 1));
         let on_change = Closure::<dyn FnMut()>::new(move || {
             let Some((Some(detector), timer)) =
@@ -253,6 +261,7 @@ mod browser {
                 id,
                 Session {
                     on,
+                    threshold,
                     detector: None,
                     controller: None,
                     start_timer: None,
@@ -287,29 +296,27 @@ mod browser {
             return fail(id, Failure::Start);
         };
         let registered = with(id, |s| {
-            let Some(t) = detector.dyn_ref::<web_sys::EventTarget>() else {
-                return false;
-            };
+            let t = detector.dyn_ref::<web_sys::EventTarget>()?;
             if t.add_event_listener_with_callback("change", s.on_change.as_ref().unchecked_ref())
                 .is_err()
             {
-                return false;
+                return None;
             }
             s.detector = Some(detector.clone());
             s.controller = Some(controller.clone());
-            true
+            Some(s.threshold)
         });
-        match registered {
+        let threshold = match registered {
             // 閉じられていた（停止済み）。何も確定しない。
             None => return,
-            Some(false) => return fail(id, Failure::Start),
-            Some(true) => {}
-        }
+            Some(None) => return fail(id, Failure::Start),
+            Some(Some(t)) => t,
+        };
         let opts = Object::new();
         let _ = Reflect::set(
             &opts,
             &JsValue::from_str("threshold"),
-            &JsValue::from_f64(threshold_ms()),
+            &JsValue::from_f64(threshold_ms(threshold)),
         );
         let _ = Reflect::set(
             &opts,
@@ -445,7 +452,7 @@ mod browser {
 
     /// 検知を開いてから id を記録し、その後で始める（同期に届く失敗も照合できるように）。
     fn page_begin(request_permission: bool) {
-        let id = open(Rc::new(page_notice));
+        let id = open(Rc::new(page_notice), WEB_THRESHOLD);
         PAGE.with(|p| p.borrow_mut().sub = Some(id));
         begin(id, request_permission);
     }
@@ -548,7 +555,7 @@ mod tests {
 
     #[test]
     fn threshold_is_web_minimum_or_more() {
-        assert_eq!(threshold_ms(), 60_000.0);
+        assert_eq!(threshold_ms(WEB_THRESHOLD), 60_000.0);
     }
 
     #[test]
