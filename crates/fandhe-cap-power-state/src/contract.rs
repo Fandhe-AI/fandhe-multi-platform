@@ -1,9 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1128、Issue #1274）: 電源状態（電池残量・充電状態・省電力モード・
 //! 熱状態）を 1 回読む契約。`driver.rs` が 1 秒間隔の pull で
 //! [`PowerState::read`] を呼び、各 OS 実装（macOS: IOKit + `NSProcessInfo`、Windows:
-//! `GetSystemPowerStatus`、iOS: #1275、Android: #1276）が本トレイトを実装する。Web は今は
-//! `fandhe-web-dom` 側（#1277）で Battery Status API を使い、本トレイトは経由しない。Web の実装を本 crate の
-//! `web.rs` へ移した後（#1507）は、wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
+//! `GetSystemPowerStatus`、iOS: #1275、Android: #1276、Web: `web.rs` の Battery Status API（#1277。#1507 で
+//! `fandhe-web-dom` から移した）が本トレイトを実装する（Web は下の「Web（wasm32）」）。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -33,8 +32,6 @@
 //! にし、放電中とは偽らない。
 //!
 //! # Web（wasm32）
-//!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
 //!
 //! - `navigator.getBattery()` はページに 1 回だけ呼ぶ（初回の [`PowerState::read`] で始める）。DOM 出力の画面と
 //!   同じ `BatteryManager` を読む。解決後は `level` / `charging` / `chargingTime` / `dischargingTime` を読むたびに読み直す

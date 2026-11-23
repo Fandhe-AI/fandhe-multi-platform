@@ -102,6 +102,7 @@ fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }
 fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }
 # tilt-motion の Web 実装（`tilt_ball_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
 fandhe-cap-tilt-motion = { path = "../fandhe-cap-tilt-motion" }
+# power-state の Web 実装（`power_state_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
 # system-accent-color の Web 実装（`system_accent_color_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }

@@ -2,7 +2,7 @@
 name = "fandhe-cap-power-state"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の電源状態（power-state）の機能 crate（契約・OS 別実装・宣言。レンダラ非依存。Web の純関数は web-dom が使う）"
+description = "fandhe-multi-platform の電源状態（power-state）の機能 crate（契約・OS 別実装・宣言。レンダラ非依存。Web は web.rs）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
@@ -22,6 +22,14 @@ jni = { workspace = true }
 # GetSystemPowerStatus / SYSTEM_POWER_STATUS（`Win32_System_Power`）。
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["Win32_System_Power"] }
+
+# Web 実装（`web.rs`）は Battery Status API を使う（#1507 で `fandhe-web-dom` から移した）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Navigator"] }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
