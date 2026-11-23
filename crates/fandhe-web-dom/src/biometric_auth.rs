@@ -93,7 +93,7 @@ pub(crate) const NOT_PLATFORM: &str =
 
 /// `authenticatorData` の flags バイト（33 バイト目、0-indexed で 32）の UV ビット
 /// （0x04）を確認する純関数（ブラウザ API を呼ばないため native からもテストできる、
-/// `location.rs::failure_kind_from_code` と同じ理由で `wasm32` gate の外に置く）。
+/// 旧 `location.rs::failure_kind_from_code` と同じ理由で `wasm32` gate の外に置く）。
 ///
 /// rpIdHash（32 バイト）+ flags（1 バイト）+ signCount（4 バイト）の最小 37 バイトに
 /// 満たない場合は不正なデータとして `false` を返す（外部入力を検証せず解釈しない、

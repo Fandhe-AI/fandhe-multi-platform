@@ -14,6 +14,15 @@ fandhe-core = { path = "../fandhe-core" }
 # 完了通知の送り口（CompletionSender）・再描画。egui には依存しない。
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
+# 1 回取得の期限を測る単調時計。wasm32 は `performance.now()`（`std::time::Instant::now()` は panic する）。
+web-time = { workspace = true }
+
+# Web の位置情報（`src/web.rs`）と DOM 出力の画面 effect（`driver.rs` の wasm32 版）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Navigator", "Event", "EventTarget", "Geolocation", "Position", "Coordinates", "PositionError", "PositionOptions"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }

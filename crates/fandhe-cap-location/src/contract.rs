@@ -14,12 +14,12 @@
 //! - Android: 本 crate の `android.rs`（`LocationManager` の JNI コールバックから push する）
 //! - Linux: 本 crate の `driver.rs` が初回に `push_failure(LocationFailure::Unsupported)` を 1 回入れる
 //!   （ダミー座標へフォールバックしない）
-//! - wasm32: Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1506）は、`web.rs` が
+//! - wasm32: 本 crate の `web.rs`（#1506 で `fandhe-web-dom` から移した）が
 //!   `navigator.geolocation.watchPosition` の結果を push する（購読はページに 1 本で、DOM 出力の画面と共有する）。
 //!   `PositionError.code` は 1 → `PermissionDenied`、3 → `Timeout`、2・その他 → `Failed` へ写し、`geolocation` が無い・
 //!   非 secure context・`watchPosition` の起動失敗は `Unsupported` を入れる。Web には位置情報サービスの無効を区別する
 //!   API が無いため `ServiceDisabled` は入れない。`pagehide` で購読を外して「取得中」へ戻し（最後の座標を返し続けない）、
-//!   `pageshow` で購読し直す。移すまでは Linux と同じく `Unsupported` を入れる
+//!   `pageshow` で購読し直す
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -27,7 +27,9 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::error::LocationError;
 
@@ -167,7 +169,7 @@ impl SharedLocation {
 
 /// 緯度・経度・精度が実在しうる範囲内かつ有限であるかを検証する純関数。
 ///
-/// Web 経路（Issue #891。#1506 で本 crate の `web.rs` へ移す）も `navigator.geolocation` から
+/// Web 経路（本 crate の `web.rs`、Issue #891）も `navigator.geolocation` から
 /// 得た座標を同じ基準で検証するため `pub` にする（検証ロジックの SSOT を本関数に一本化する）。
 pub fn is_valid_fix(fix: Fix) -> bool {
     fix.latitude_deg.is_finite()

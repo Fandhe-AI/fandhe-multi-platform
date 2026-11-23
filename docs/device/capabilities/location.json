@@ -60,17 +60,17 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "Geolocation API",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API",
       "safari": "対応（macOS / iOS Safari とも）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#891）。`navigator.geolocation.watchPosition` による継続 push、`clearWatch` による購読解除（再試行時・`pagehide` 時）。`PositionError` の `PERMISSION_DENIED` → 拒否表示、`POSITION_UNAVAILABLE`/`TIMEOUT`/その他 → 再試行可能表示、`navigator.geolocation` 無し・非 secure context・起動失敗 → 使えない表示に対応づけ。Web は OS の位置情報サービス無効を区別する API が無いため「サービスがオフ」表示は出ない。座標・エラー文言は console 等へ一切出力しない。自動運転環境のため実ブラウザでの権限ダイアログ操作は未確認",
+      "note": "実装済み（旧#891。#1506 で機能 crate へ移した）。同期の入口 `platform_location()`・`begin_location()` が `#[fandhe::main]` の Web からも動き、DOM 出力の画面と購読（`navigator.geolocation.watchPosition`）をページに 1 本で共有する。`pagehide` で `clearWatch` して取得中へ戻し、`pageshow` で購読し直す。再試行は購読を張り直す。`PositionError` の `PERMISSION_DENIED` → 拒否、`TIMEOUT` → `Timeout`、`POSITION_UNAVAILABLE`・その他 → `Internal`（画面はいずれも再試行可能表示）、`navigator.geolocation` 無し・非 secure context・起動失敗 → `Unsupported` に対応づけ。1 回取得の期限は `performance.now()` で測る。Web は OS の位置情報サービス無効を区別する API が無いため「サービスがオフ」表示は出ない。座標・エラー文言は console 等へ一切出力しない。自動運転環境のため実ブラウザでの権限ダイアログ操作は未確認",
       "sourceName": [
         "位置情報"
       ],
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "`crates/fandhe-web-dom/src/location.rs` + `crates/fandhe-web-dom/src/mount.rs`（`mount_with_effect`）、Issue 旧#891"
+      "impl": "`crates/fandhe-cap-location/src/web.rs` + `crates/fandhe-cap-location/src/driver.rs`（`location_effect` の wasm32 版）、Issue 旧#891・#1506"
     }
   },
-  "note": "`CLLocationManager` / `FusedLocationProviderClient` 等（`CoreLocation`）/ ブラウザ Geolocation API。5 OS とも公開 API 存在確認済み（列挙 3 本）。1 回取得の入口 `begin_location` / `poll_location` / `discard_location` は OS の分岐なしで使え、30 秒の期限を持つ（過ぎると Timeout）。Linux・wasm32（`#[fandhe::main]` の Web を含む）は Unsupported で、DOM 出力の Web（`fandhe-web-dom`）はこの入口を使わない"
+  "note": "`CLLocationManager` / `FusedLocationProviderClient` 等（`CoreLocation`）/ ブラウザ Geolocation API。5 OS とも公開 API 存在確認済み（列挙 3 本）。1 回取得の入口 `begin_location` / `poll_location` / `discard_location` は OS の分岐なしで使え、30 秒の期限を持つ（過ぎると Timeout）。Linux は Unsupported。Web は `#[fandhe::main]` の Web と DOM 出力の画面が同じ購読（`watchPosition`）を共有し、`geolocation` が無い・非 secure context のときだけ Unsupported"
 }

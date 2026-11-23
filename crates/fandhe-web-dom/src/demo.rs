@@ -417,12 +417,12 @@ pub fn mount_otp_input_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「位置情報」（Issue #891）をマウントする検証専用
-/// エントリポイント。`super::location::location_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_location::driver::location_effect` を effect として渡すため、
 /// `navigator.geolocation.watchPosition` 経由の継続測位が動く。
 ///
 /// 画面は `current_screen(&LocationShowState::default())`（= 取得中）で固定する。
 /// 他画面と同じ理由（`mount` は `Screen<S>` の再構築に対応しない）で「再試行」ボタンは
-/// 常時表示されるが、押下は `location_show_effect` の再試行検知（`state.view` の変化）で
+/// 常時表示されるが、押下は `location_effect` の再試行検知（`state.retry_seq` の増加）で
 /// 拾えるため実害はない。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -436,7 +436,7 @@ pub fn mount_location_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_location_screen(&initial_state),
         initial_state,
-        super::location::location_show_effect,
+        fandhe_cap_location::driver::location_effect,
     )
 }
 
