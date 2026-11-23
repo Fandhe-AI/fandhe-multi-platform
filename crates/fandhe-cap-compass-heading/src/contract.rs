@@ -25,7 +25,7 @@
 
 use std::time::Duration;
 
-/// 画面側が OS を読み直す間隔。本 crate の `driver` と `fandhe-web-dom` が共有する唯一の値。
+/// 画面側が OS を読み直す間隔。本 crate の `driver`（native と Web の DOM 出力の画面）が共有する唯一の値。
 pub const READ_INTERVAL: Duration = Duration::from_millis(100);
 
 // 値が届かない時間の追跡（`WaitTracker`）と期限（`NO_READING_TIMEOUT_MS`）は ar・environment-sensors も使う OS に触れない部品なので

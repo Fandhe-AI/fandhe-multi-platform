@@ -1795,7 +1795,7 @@ pub fn mount_ar_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「方位（コンパス）」（親 #1154、Issue #1407）を
-/// マウントする検証専用エントリポイント。`super::compass::compass_show_effect` が
+/// マウントする検証専用エントリポイント。`fandhe_cap_compass_heading::driver::compass_show_effect`（#1506 で機能 crate へ移した）が
 /// 方位イベントを駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、止められるよう「停止」を最初から足す
@@ -1814,7 +1814,7 @@ pub fn mount_compass_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::compass::compass_show_effect,
+        fandhe_cap_compass_heading::driver::compass_show_effect,
     )
 }
 

@@ -152,7 +152,7 @@ mod web {
     ];
 
     /// マウント単位の状態。closure は 1 度だけ作り、drop は `release_mount` だけで行う
-    /// （実行中の closure を drop しない。compass と同じ方針）。
+    /// （実行中の closure を drop しない。`fandhe-cap-compass-heading` の Web の画面と同じ方針）。
     struct Entry {
         root: web_sys::Element,
         /// 画面の世代（effect が描画のたびに写す）。

@@ -102,8 +102,6 @@
 //!   純関数（失敗種別の写像・読み戻し・確認ループの判定）のみ `wasm32` gate の外に置く
 //! - [`motion_raw_sensors`]: 「ジャイロ・磁気・線形加速度」画面の Web 経路（親 #180、Issue #902）。
 //!   純関数（成分 → 値の写像・許可結果の写像・購読計画）のみ `wasm32` gate の外に置く
-//! - [`compass`]: 「方位（コンパス）」画面の Web 経路（親 #1154、Issue #1407）。
-//!   純関数（イベント値 → 方位・許可結果の写像・tick 判定・世代照合）のみ `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
 //!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
 //! - [`ar`]: 「AR 表示」画面の Web 経路（親 #90、Issue #309）。WebXR `immersive-ar` + `dom-overlay`。
@@ -133,6 +131,13 @@ pub mod dom_tree;
 pub mod html;
 pub mod ime;
 mod png_data_url;
+
+/// 非同期の再開後に結果を採用してよいか（マウント生存・同じ世代がまだ動いている）。
+/// ar・user_idle・sleep_lock_events が使う（compass の Web 経路を機能 crate へ移した #1506 でここへ残した）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -> bool {
+    live && entry_session == Some(started)
+}
 
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
@@ -291,8 +296,6 @@ pub mod autofill_otp;
 /// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`location`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod barcode_scan;
-/// 型サンプル「方位（コンパス）」の Web 経路（Issue #1407）。[`location`] と同じ理由で gate を外す。
-pub mod compass;
 /// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`location`] と同じ理由で gate を外す。
 pub mod digital_credentials;
 /// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`location`] と同じ理由で gate を外す。
