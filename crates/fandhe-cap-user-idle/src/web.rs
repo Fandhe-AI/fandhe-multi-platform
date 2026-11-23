@@ -420,6 +420,9 @@ mod browser {
     struct Page {
         /// `start` を受け付けて `stop` されていない。
         active: bool,
+        /// この `start` で検知の開始が一度でも確定した（許可済み）。確定前に `pagehide` が来たら `active` を外し、
+        /// 復帰で許可を求めずに始めない（次の利用者操作で許可の要求からやり直す）。
+        started: bool,
         sub: Option<u64>,
         value: Value,
         /// ページに 1 組の `pagehide` / `pageshow`（ページの寿命の間だけ持つ）。
@@ -428,7 +431,7 @@ mod browser {
 
     thread_local! {
         static PAGE: RefCell<Page> = const {
-            RefCell::new(Page { active: false, sub: None, value: Value::None, listeners: None })
+            RefCell::new(Page { active: false, started: false, sub: None, value: Value::None, listeners: None })
         };
     }
 
@@ -439,7 +442,11 @@ mod browser {
                 return;
             }
             match n {
-                Notice::Started(r) | Notice::Changed(r) => p.value = Value::Reading(r),
+                Notice::Started(r) => {
+                    p.started = true;
+                    p.value = Value::Reading(r);
+                }
+                Notice::Changed(r) => p.value = Value::Reading(r),
                 Notice::Failed(f) => {
                     p.sub = None;
                     p.value = Value::Failed(f.error());
@@ -467,6 +474,10 @@ mod browser {
                 let sub = p.sub.take();
                 if sub.is_some() {
                     p.value = Value::None;
+                    // 開始の確定前（許可待ちを含む）に離れた。許可済みとして再開しない。
+                    if !p.started {
+                        p.active = false;
+                    }
                 }
                 sub
             });
@@ -481,7 +492,7 @@ mod browser {
         let resume = persisted
             && PAGE.with(|p| {
                 let p = p.borrow();
-                p.active && p.sub.is_none() && !matches!(p.value, Value::Failed(_))
+                p.active && p.started && p.sub.is_none() && !matches!(p.value, Value::Failed(_))
             });
         if resume {
             page_begin(false);
@@ -516,7 +527,11 @@ mod browser {
             }
             let first = PAGE.with(|p| {
                 let mut p = p.borrow_mut();
-                !std::mem::replace(&mut p.active, true)
+                let first = !std::mem::replace(&mut p.active, true);
+                if first {
+                    p.started = false;
+                }
+                first
             });
             if first {
                 ensure_page_listeners();
