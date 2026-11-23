@@ -276,8 +276,6 @@ pub mod fullscreen_immersive;
 /// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`share`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod media_cast;
-/// 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046）。[`share`] と同じ理由で gate を外す。
-pub mod nfc;
 /// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`share`] と同じ理由で gate を外す。
 pub mod on_device_llm;
 /// 型サンプル「パスキー・サインイン連携」の Web 経路（Issue #344）。[`share`] と同じ理由で gate を外す。

@@ -1,44 +1,29 @@
-//! 型サンプル「NFC タグ読み取り」の Web 経路（Issue #1046、親 #157、共通部分は #1044）。
+//! nfc の Web（wasm32）実装（Issue #1046、#1508 で `fandhe-web-dom` から移した）。Web NFC（`NDEFReader.scan()`）で
+//! 最初にかざした 1 枚の NDEF を読む。契約（写像表の Web 列・期限・守る範囲）の SSOT は `crate::contract` の
+//! 「Web（wasm32）」節。
 //!
-//! `fandhe_core::screens::nfc_read`（端末依存ゼロ）の要求を [`super::mount::mount_with_effect`] の
-//! effect として観測し、Web NFC（`NDEFReader.scan()`）で最初にかざした 1 枚の NDEF を読んで
-//! `finish_read` へ書き戻す。呼び出し元は `demo.rs` の `mount_nfc_read_screen` と、
-//! マウント破棄時の `mount::release_features`（[`release_mount`]）。
-//!
-//! # ブロッキング trait を通らない理由
-//!
-//! `fandhe_cap_nfc::NfcReader` は `Send + Sync` のブロッキング API で、`JsValue` を持てない。
-//! Web は effect で非同期に処理し、契約（写像表・定数・`decode_text`・表示型）だけを
-//! `fandhe_cap_nfc` と共有する。写像表の Web 列は同モジュールの doc が SSOT。
+//! 純関数（レコードの写像・上限・例外名・期限）は gate の外に置き、ネイティブのテストで確かめる。ブラウザに触れる部分は
+//! wasm32 だけの `browser`。呼び出し元は wasm32 の `driver::platform_web_nfc()`（[`WebNfc`]、ページに 1 本）と、
+//! DOM 出力の画面の effect（`driver::nfc_read_effect` の wasm32 版、マウントごと）。どちらも同じ読み取りの部品
+//! （`begin` / `cancel`）を使う。画面の状態型（`fandhe_core::screens`）は参照しない（§8.1）。
 //!
 //! # 期限・ライフサイクル（契約表 1・2・3・9）
 //!
-//! - `scan()` は click から続く同期チェーンの中で呼ぶ（transient activation と権限プロンプトのため、
-//!   呼ぶ前に `await` を挟まない）。リスナーと期限タイマーは `scan()` より先に登録する
-//!   （`scan()` の直後に届くイベントを落とさない）。
-//! - 期限の起点は呼び出しの開始で、`performance.now()`（単調時計）で測る。期限後に届いた読み取りは
-//!   成功にしない。
-//! - 確定は 1 回だけ。確定の前にタイマー・リスナーを外し `abort()` してから結果を画面へ届けるので、
-//!   確定後に届いた `reading` や `AbortError` は捨てられる。実行中の Closure は次のマイクロタスクで drop する。
-//! - ページ非表示（`visibilitychange`）と `pagehide` は `Interrupted`（仕様上、非表示の間は NFC が止まるため
-//!   期限まで待たない）。
-//!
-//! # 守る範囲 / 守らない範囲
-//!
-//! 守る範囲は 1 画面内での要求と完了の順序、嘘の成功の禁止、リスナーの解除。守らない範囲は複数タブ、
-//! 権限プロンプト中に非表示になった場合の扱い（ブラウザに従う）、2 枚同時にかざした場合にどれが読まれるか
-//! （`nfc.json` の `note` と同じ）。サイズ上限は Web がメッセージの生バイトを持たないため、
-//! ペイロード長の合計で近似する（コピーの前に `byteLength` だけで判定する）。
+//! - `scan()` は押下から続く同期区間で呼ぶ（transient activation と権限プロンプトのため、呼ぶ前に `await` を挟まない）。
+//!   リスナーと期限タイマーは `scan()` より先に登録する（`scan()` の直後に届くイベントを落とさない）。
+//! - 期限の起点は呼び出しの開始で、`performance.now()`（単調時計）で測る。期限後に届いた読み取りは成功にしない。
+//! - 確定は 1 回だけ。確定の前にタイマー・リスナーを外し `abort()` してから結果を届けるので、確定後に届いた
+//!   `reading` や `AbortError` は捨てられる。実行中の Closure は次のマイクロタスクで drop する。
+//! - ページ非表示（`visibilitychange`）と `pagehide` は `Interrupted`（仕様上、非表示の間は NFC が止まるため期限まで待たない）。
 //!
 //! # 秘密値（契約表 8）
 //!
 //! タグの中身・URL・UID（`serialNumber`）・record の `id`・例外の `message` は読まない・出さない。
 //! テキストは trim せず、URL は開かない。
 
-use fandhe_cap_nfc::{
-    decode_text, NdefRecordView, NfcReadFailure, NfcReadOutcome, MAX_NDEF_BYTES, READ_DEADLINE,
+use crate::contract::{
+    MAX_NDEF_BYTES, NdefRecordView, NfcReadFailure, NfcReadOutcome, READ_DEADLINE, decode_text,
 };
-use fandhe_core::screens::nfc_read::{CoreFailure, ShownRecord, ShownTag};
 
 /// Web NFC の `NDEFRecord` から必要な値だけを写したもの。`id` と UID は読まない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -161,61 +146,34 @@ pub(crate) fn is_late(started_ms: f64, now_ms: f64) -> bool {
     now_ms - started_ms >= READ_DEADLINE.as_secs_f64() * 1000.0
 }
 
-/// 契約の結果を画面の結果へ写す。`fandhe-cap-nfc`（`src/driver.rs`）の `to_core_record` /
-/// `to_core_failure` と同期する（同クレートに依存しないため同じ写像をここに置く）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn to_core(r: Result<NfcReadOutcome, NfcReadFailure>) -> Result<ShownTag, CoreFailure> {
-    match r {
-        Ok(NfcReadOutcome::Read(rs)) => Ok(ShownTag::Records(
-            rs.into_iter()
-                .map(|v| match v {
-                    NdefRecordView::Text { lang, text } => ShownRecord::Text { lang, text },
-                    NdefRecordView::Uri(u) => ShownRecord::Uri(u),
-                    NdefRecordView::Mime { type_name, len } => ShownRecord::Mime { type_name, len },
-                    NdefRecordView::External { type_name, len } => {
-                        ShownRecord::External { type_name, len }
-                    }
-                    NdefRecordView::Other { type_name, len } => {
-                        ShownRecord::Other { type_name, len }
-                    }
-                })
-                .collect(),
-        )),
-        Ok(NfcReadOutcome::EmptyTag) => Ok(ShownTag::Empty),
-        Err(f) => Err(match f {
-            NfcReadFailure::Unreadable => CoreFailure::Unreadable,
-            NfcReadFailure::TooLarge => CoreFailure::TooLarge,
-            NfcReadFailure::Disabled => CoreFailure::Disabled,
-            NfcReadFailure::PermissionDenied => CoreFailure::PermissionDenied,
-            NfcReadFailure::TimedOut => CoreFailure::TimedOut,
-            NfcReadFailure::Interrupted => CoreFailure::Interrupted,
-            NfcReadFailure::Unsupported => CoreFailure::Unsupported,
-            NfcReadFailure::Failed => CoreFailure::Failed,
-        }),
-    }
-}
+#[cfg(target_arch = "wasm32")]
+pub use browser::WebNfc;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use browser::{OnDone, begin, cancel};
 
 #[cfg(target_arch = "wasm32")]
-mod web {
-    use std::cell::RefCell;
+mod browser {
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
+    use std::rc::Rc;
 
-    use fandhe_cap_nfc::{NfcReadFailure, NfcReadOutcome, READ_DEADLINE};
-    use fandhe_core::screens::nfc_read::{finish_read, mark_running, take_request, NfcReadState};
     use js_sys::{Array, DataView, Function, Reflect, Uint8Array};
-    use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
-    use wasm_bindgen_futures::{spawn_local, JsFuture};
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen_futures::{JsFuture, spawn_local};
     use web_sys::{AbortController, EventTarget};
 
     use super::{
-        exceeds_limit, failure_from_error_name, is_late, outcome_from_records, to_core, WebRecord,
+        NfcReadFailure, NfcReadOutcome, READ_DEADLINE, WebRecord, exceeds_limit,
+        failure_from_error_name, is_late, outcome_from_records,
     };
-    use crate::mount::Applier;
 
+    type Outcome = Result<NfcReadOutcome, NfcReadFailure>;
     type Cb = Closure<dyn FnMut(JsValue)>;
+    /// 確定した結果を受け取る。引数は [`begin`] が返した読み取りの id。`begin` の中からは呼ばれない。
+    pub(crate) type OnDone = Rc<dyn Fn(u64, Outcome)>;
 
-    /// 飛行中の読み取り 1 件。`finalize` で解除してから drop する。
+    /// 飛行中の読み取り 1 件。`teardown` で解除してから drop する。
     struct Active {
         ctrl: AbortController,
         reader: EventTarget,
@@ -225,16 +183,12 @@ mod web {
         on_hide: Cb,
         timer_id: i32,
         _timer_cb: Closure<dyn FnMut()>,
-    }
-
-    /// マウントごとの記録。`generation` は発送済みの世代（二重発送の防止）。
-    struct Entry {
-        generation: u64,
-        active: Option<Active>,
+        on_done: OnDone,
     }
 
     thread_local! {
-        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+        static ACTIVE: RefCell<HashMap<u64, Active>> = RefCell::new(HashMap::new());
+        static NEXT_ID: Cell<u64> = const { Cell::new(1) };
     }
 
     fn now() -> f64 {
@@ -280,47 +234,26 @@ mod web {
         spawn_local(async move { drop(a) });
     }
 
-    /// 現在の世代の読み取りを 1 回だけ確定する。確定できたときだけ true（解除済み）。
-    fn finalize(mount: u64, generation: u64) -> bool {
-        let taken = ENTRIES.with(|m| {
-            m.borrow_mut()
-                .get_mut(&mount)
-                .filter(|e| e.generation == generation)
-                .and_then(|e| e.active.take())
-        });
-        match taken {
-            Some(a) => {
-                teardown(a);
-                true
-            }
-            None => false,
-        }
+    /// 読み取りを 1 回だけ確定する。解除してから結果を届け、次フレームを起こす。確定済み・取り消し済みなら何もしない。
+    fn settle(id: u64, r: Outcome) {
+        let Some(a) = ACTIVE.with(|m| m.borrow_mut().remove(&id)) else {
+            return;
+        };
+        let on_done = a.on_done.clone();
+        teardown(a);
+        on_done(id, r);
+        fandhe_runtime::request_repaint();
     }
 
-    /// 解除してから結果を画面へ届ける。確定済み・古い世代なら何もしない（契約表 2・3）。
-    fn settle(
-        applier: &Applier<NfcReadState>,
-        generation: u64,
-        r: Result<NfcReadOutcome, NfcReadFailure>,
-    ) {
-        if finalize(applier.mount_id(), generation) {
-            applier.apply(move |s| {
-                finish_read(s, generation, to_core(r));
-            });
-        }
-    }
-
-    /// マウント破棄時（`mount::release_features` から）に解除して記録を消す。画面へは書き戻さない。
-    pub(crate) fn release_mount(mount: u64) {
-        if let Some(e) = ENTRIES.with(|m| m.borrow_mut().remove(&mount)) {
-            if let Some(a) = e.active {
-                teardown(a);
-            }
+    /// 結果を届けずに解除する（利用者の停止・マウントの破棄）。確定済みなら何もしない。
+    pub(crate) fn cancel(id: u64) {
+        if let Some(a) = ACTIVE.with(|m| m.borrow_mut().remove(&id)) {
+            teardown(a);
         }
     }
 
     /// `reading` イベントの `message.records` を読む。コピーの前に合計長で上限を判定する。
-    fn read_message(ev: &JsValue) -> Result<NfcReadOutcome, NfcReadFailure> {
+    fn read_message(ev: &JsValue) -> Outcome {
         let records = get(ev, "message")
             .and_then(|m| get(&m, "records"))
             .and_then(|r| r.dyn_into::<Array>().ok())
@@ -361,80 +294,39 @@ mod web {
         outcome_from_records(out)
     }
 
-    /// 事前判定。使える環境でなければ `Unsupported`。要求のたびに問う（機種判定は置かない）。
-    fn precheck(window: &web_sys::Window) -> bool {
+    /// 1 枚の読み取りを始め、id を返す。結果は後で `on_done` に 1 回だけ届く（[`cancel`] したら届かない）。
+    /// リスナー登録前・`scan()` の同期の失敗は `Err` で返し、`on_done` は呼ばない。
+    ///
+    /// 使える環境かは呼ぶたびに問う（`window` が secure context で `NDEFReader` がある。機種判定は置かない）。
+    pub(crate) fn begin(on_done: OnDone) -> Result<u64, NfcReadFailure> {
+        let window = web_sys::window().ok_or(NfcReadFailure::Unsupported)?;
         let win: JsValue = window.clone().into();
-        window.is_secure_context() && get(&win, "NDEFReader").is_some_and(|c| c.is_function())
-    }
-
-    /// `mount_with_effect` へ渡す effect。要求 1 件ごとに 1 回だけ `scan()` を依頼する。
-    pub fn nfc_read_effect(state: &NfcReadState, applier: &Applier<NfcReadState>) {
-        let Some(generation) = take_request(state) else {
-            return;
-        };
-        let mount = applier.mount_id();
-        let fresh = ENTRIES.with(|m| {
-            let mut m = m.borrow_mut();
-            if m.get(&mount).map(|e| e.generation) == Some(generation) {
-                return false;
-            }
-            // 前の世代が残っていれば解除してから置き換える。
-            if let Some(a) = m
-                .insert(
-                    mount,
-                    Entry {
-                        generation,
-                        active: None,
-                    },
-                )
-                .and_then(|e| e.active)
-            {
-                teardown(a);
-            }
-            true
-        });
-        if !fresh {
-            return;
-        }
-        applier.apply(mark_running);
-
-        let fail = |f: NfcReadFailure| settle_unstarted(applier, generation, f);
-        let Some(window) = web_sys::window() else {
-            return fail(NfcReadFailure::Unsupported);
-        };
-        if !precheck(&window) {
-            return fail(NfcReadFailure::Unsupported);
-        }
-        let started = now();
-        let win: JsValue = window.clone().into();
-        let Some(reader) = get(&win, "NDEFReader")
+        let ctor = get(&win, "NDEFReader")
+            .filter(|_| window.is_secure_context())
             .and_then(|c| c.dyn_into::<Function>().ok())
-            .and_then(|c| Reflect::construct(&c, &Array::new()).ok())
-        else {
-            return fail(NfcReadFailure::Failed);
-        };
-        let Ok(ctrl) = AbortController::new() else {
-            return fail(NfcReadFailure::Failed);
-        };
-        let Ok(target) = reader.clone().dyn_into::<EventTarget>() else {
-            return fail(NfcReadFailure::Failed);
-        };
+            .ok_or(NfcReadFailure::Unsupported)?;
+        let started = now();
+        let reader =
+            Reflect::construct(&ctor, &Array::new()).map_err(|_| NfcReadFailure::Failed)?;
+        let ctrl = AbortController::new().map_err(|_| NfcReadFailure::Failed)?;
+        let target = reader
+            .clone()
+            .dyn_into::<EventTarget>()
+            .map_err(|_| NfcReadFailure::Failed)?;
+        let scan = get(&reader, "scan")
+            .and_then(|f| f.dyn_into::<Function>().ok())
+            .ok_or(NfcReadFailure::Failed)?;
+        let id = NEXT_ID.with(|n| n.replace(n.get() + 1));
 
-        let settle_with = |r: Result<NfcReadOutcome, NfcReadFailure>| {
-            let a = applier.clone();
-            move || settle(&a, generation, r.clone())
-        };
-        let on_reading: Cb = {
-            let a = applier.clone();
-            Closure::new(move |ev: JsValue| {
-                let r = if is_late(started, now()) {
-                    Err(NfcReadFailure::TimedOut)
-                } else {
-                    read_message(&ev)
-                };
-                settle(&a, generation, r);
-            })
-        };
+        let settle_with = |r: Outcome| move || settle(id, r.clone());
+        let on_reading: Cb = Closure::new(move |ev: JsValue| {
+            let r = if is_late(started, now()) {
+                Err(NfcReadFailure::TimedOut)
+            } else {
+                read_message(&ev)
+            };
+            settle(id, r);
+        });
         let on_error: Cb = {
             let f = settle_with(Err(NfcReadFailure::Unreadable));
             Closure::new(move |_| f())
@@ -454,19 +346,16 @@ mod web {
             let f = settle_with(Err(NfcReadFailure::Interrupted));
             Closure::new(move |_| f())
         };
-        let timer_cb: Closure<dyn FnMut()> = {
-            let f = settle_with(Err(NfcReadFailure::TimedOut));
-            Closure::new(f)
-        };
+        let timer_cb: Closure<dyn FnMut()> =
+            Closure::new(settle_with(Err(NfcReadFailure::TimedOut)));
 
         // リスナーと期限タイマーを scan() より先に登録する（契約表 1）。
-        let ms = READ_DEADLINE.as_millis() as i32;
-        let Ok(timer_id) = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-            timer_cb.as_ref().unchecked_ref(),
-            ms,
-        ) else {
-            return fail(NfcReadFailure::Failed);
-        };
+        let timer_id = window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                timer_cb.as_ref().unchecked_ref(),
+                READ_DEADLINE.as_millis() as i32,
+            )
+            .map_err(|_| NfcReadFailure::Failed)?;
         let _ =
             target.add_event_listener_with_callback("reading", on_reading.as_ref().unchecked_ref());
         let _ = target
@@ -480,13 +369,10 @@ mod web {
             );
         }
         let signal = ctrl.signal();
-        ENTRIES.with(|m| {
-            if let Some(e) = m
-                .borrow_mut()
-                .get_mut(&mount)
-                .filter(|e| e.generation == generation)
-            {
-                e.active = Some(Active {
+        ACTIVE.with(|m| {
+            m.borrow_mut().insert(
+                id,
+                Active {
                     ctrl,
                     reader: target,
                     on_reading,
@@ -495,47 +381,90 @@ mod web {
                     on_hide,
                     timer_id,
                     _timer_cb: timer_cb,
-                });
-            }
+                    on_done,
+                },
+            )
         });
 
         // transient activation を保つため、ここまでに await を挟まない。
         let opts = js_sys::Object::new();
         let _ = Reflect::set(&opts, &JsValue::from_str("signal"), &signal);
-        let scan = get(&reader, "scan").and_then(|f| f.dyn_into::<Function>().ok());
-        let Some(scan) = scan else {
-            return settle(applier, generation, Err(NfcReadFailure::Failed));
-        };
         match scan.call1(&reader, &opts) {
             // resolve は何もしない（イベントを待つ）。reject は名前で確定する。
             Ok(p) => {
-                let a = applier.clone();
                 spawn_local(async move {
                     if let Err(e) = JsFuture::from(js_sys::Promise::resolve(&p)).await {
-                        settle(&a, generation, Err(failure_of(&e)));
+                        settle(id, Err(failure_of(&e)));
                     }
                 });
+                Ok(id)
             }
-            Err(e) => settle(applier, generation, Err(failure_of(&e))),
+            Err(e) => {
+                cancel(id);
+                Err(failure_of(&e))
+            }
         }
     }
 
-    /// リスナー登録前の失敗。記録だけあり `active` は無いので、そのまま結果を届ける。
-    fn settle_unstarted(applier: &Applier<NfcReadState>, generation: u64, f: NfcReadFailure) {
-        applier.apply(move |s| {
-            finish_read(s, generation, to_core(Err(f)));
-        });
+    /// ページに 1 本の読み取りの状態。
+    enum Page {
+        Idle,
+        Reading(u64),
+        Done(Outcome),
+    }
+
+    thread_local! {
+        static PAGE: RefCell<Page> = const { RefCell::new(Page::Idle) };
+    }
+
+    /// Web NFC の同期の入口（`driver::platform_web_nfc()` が返す、契約は `crate::contract` の「Web（wasm32）」）。
+    /// 読み取りはページに 1 本で、どの値から呼んでも同じ読み取りを指す。
+    #[derive(Debug, Clone, Copy)]
+    pub struct WebNfc(pub(crate) ());
+
+    impl WebNfc {
+        /// 前の結果を捨てて、操作 1 回で最初にかざした 1 枚を読み始める。押下に続く同期区間で呼ぶ。
+        /// 読み取り中に呼んでも二重に始めない。始められない失敗（非対応等）はすぐ [`WebNfc::read`] に出る。
+        pub fn start(&self) {
+            crate::driver::register_teardown();
+            if PAGE.with(|p| matches!(*p.borrow(), Page::Reading(_))) {
+                return;
+            }
+            let on_done: OnDone = Rc::new(|id, r| {
+                PAGE.with(|p| {
+                    let mut p = p.borrow_mut();
+                    if matches!(*p, Page::Reading(x) if x == id) {
+                        *p = Page::Done(r);
+                    }
+                })
+            });
+            let next = match begin(on_done) {
+                Ok(id) => Page::Reading(id),
+                Err(f) => Page::Done(Err(f)),
+            };
+            PAGE.with(|p| *p.borrow_mut() = next);
+        }
+
+        /// 確定した結果。開始前・読み取り中・停止後は `None`。次の `start` か `stop` まで同じ値を返す。
+        pub fn read(&self) -> Option<Result<NfcReadOutcome, NfcReadFailure>> {
+            crate::driver::register_teardown();
+            PAGE.with(|p| match &*p.borrow() {
+                Page::Done(r) => Some(r.clone()),
+                _ => None,
+            })
+        }
+
+        /// 読み取り中なら解除と `abort()` を行い、結果を置かずに `None` へ戻す（取り消しは失敗にしない）。
+        pub fn stop(&self) {
+            crate::driver::register_teardown();
+            if let Page::Reading(id) = PAGE.with(|p| p.replace(Page::Idle)) {
+                cancel(id);
+            }
+        }
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-pub use web::nfc_read_effect;
-
-/// マウント破棄時に飛行中の読み取りを解除する。`mount::release_features` から呼ばれる。
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::release_mount;
-
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use NfcReadFailure as F;
@@ -720,39 +649,5 @@ mod tests {
         assert!(!is_late(100.0, 30_099.0));
         assert!(is_late(100.0, 30_100.0));
         assert!(!is_late(100.0, f64::NAN));
-    }
-
-    #[test]
-    fn to_core_maps_every_arm() {
-        assert_eq!(to_core(Ok(NfcReadOutcome::EmptyTag)), Ok(ShownTag::Empty));
-        let r = to_core(Ok(NfcReadOutcome::Read(vec![
-            t("ja", "x"),
-            NdefRecordView::Uri("u".into()),
-            NdefRecordView::Mime {
-                type_name: "m".into(),
-                len: 1,
-            },
-            NdefRecordView::External {
-                type_name: "e".into(),
-                len: 2,
-            },
-            NdefRecordView::Other {
-                type_name: "o".into(),
-                len: 3,
-            },
-        ])));
-        assert!(matches!(r, Ok(ShownTag::Records(v)) if v.len() == 5));
-        for (f, c) in [
-            (F::Unreadable, CoreFailure::Unreadable),
-            (F::TooLarge, CoreFailure::TooLarge),
-            (F::Disabled, CoreFailure::Disabled),
-            (F::PermissionDenied, CoreFailure::PermissionDenied),
-            (F::TimedOut, CoreFailure::TimedOut),
-            (F::Interrupted, CoreFailure::Interrupted),
-            (F::Unsupported, CoreFailure::Unsupported),
-            (F::Failed, CoreFailure::Failed),
-        ] {
-            assert_eq!(to_core(Err(f)), Err(c));
-        }
     }
 }

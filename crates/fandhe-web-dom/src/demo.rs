@@ -1389,7 +1389,7 @@ pub fn mount_digital_credentials_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「NFC タグ読み取り」（親 #157、Issue #1046）をマウントする
-/// 検証専用エントリポイント。`super::nfc::nfc_read_effect` が Web NFC を呼ぶ。起動時には要求を出さず、
+/// 検証専用エントリポイント。`fandhe_cap_nfc::driver::nfc_read_effect`（#1508 で機能 crate へ移した）が Web NFC を呼ぶ。起動時には要求を出さず、
 /// ボタンを押したときに出す（`scan()` を利用者操作の同期チェーンで呼ぶため）。
 #[wasm_bindgen]
 pub fn mount_nfc_read_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1400,7 +1400,7 @@ pub fn mount_nfc_read_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_nfc_read_screen(&initial_state),
         initial_state,
-        super::nfc::nfc_read_effect,
+        fandhe_cap_nfc::driver::nfc_read_effect,
     )
 }
 

@@ -81,7 +81,7 @@ fandhe-cap-media-cast = { path = "../fandhe-cap-media-cast" }
 fandhe-cap-compose-mail-sms = { path = "../fandhe-cap-compose-mail-sms" }
 # barcode-scan の契約の純関数（`normalize_payloads`）。Web 実装本体は本クレートに残る。wasm32 では写真選択の crate に依存しない。
 fandhe-cap-barcode-scan = { path = "../fandhe-cap-barcode-scan" }
-# nfc の契約（`NfcReadOutcome`・`NfcReadFailure`・`READ_DEADLINE`・写像表）。Web 実装本体は本クレートに残る。
+# nfc の Web 実装（`nfc_read_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
 fandhe-cap-nfc = { path = "../fandhe-cap-nfc" }
 # print の契約（`PrintRequest` の検査）。Web 実装本体は本クレートに残る。
 fandhe-cap-print = { path = "../fandhe-cap-print" }
