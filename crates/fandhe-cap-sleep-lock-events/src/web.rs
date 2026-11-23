@@ -429,29 +429,34 @@ mod browser {
     }
 
     fn sub_notice(sub: u64, session: u64, n: Notice) {
-        let on = SUBS.with(|m| {
+        // 外: 今の購読に届いたか。内: 通知先へ渡す合図（開始の確定・出来事を伴わない変化は無い）。
+        let matched = SUBS.with(|m| {
             let mut m = m.borrow_mut();
             let s = m.get_mut(&sub).filter(|s| s.session == Some(session))?;
             let signal = match n {
                 Notice::Started(_) => {
                     s.started = true;
-                    return None;
+                    None
                 }
-                Notice::Changed { event: None, .. } => return None,
-                Notice::Changed { event: Some(e), .. } => Signal::Event(e),
+                Notice::Changed { event: None, .. } => None,
+                Notice::Changed { event: Some(e), .. } => Some(Signal::Event(e)),
                 Notice::Failed(_) => {
                     s.session = None;
                     s.failed = true;
-                    Signal::Failed
+                    Some(Signal::Failed)
                 }
             };
-            Some((s.on.clone(), signal))
+            Some(signal.map(|sig| (s.on.clone(), sig)))
         });
-        if let Some((on, signal)) = on {
+        let Some(deliver) = matched else {
+            return;
+        };
+        if let Some((on, signal)) = deliver {
             on(signal);
-            // `#[fandhe::main]` の画面は入力が無いと描画しない。通知の後に次フレームを起こす（契約表 4）。
-            fandhe_runtime::request_repaint();
         }
+        // `#[fandhe::main]` の画面は入力が無いと描画しない。合図が無くても `read_current` の値は変わるため、
+        // 今の購読に届いた通知ではすべて次フレームを起こす（契約表 4）。
+        fandhe_runtime::request_repaint();
     }
 
     /// 検知を開いてから id を記録し、その後で始める（同期に届く失敗も照合できるように）。
