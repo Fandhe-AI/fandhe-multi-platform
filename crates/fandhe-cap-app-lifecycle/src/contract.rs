@@ -2,8 +2,7 @@
 //! 受け取る契約。`driver.rs`（effect ドライバ）が
 //! [`AppLifecycle::start`] で購読を開始し、各 OS 実装（macOS・Windows: #893、iOS: b-ios、Android:
 //! b-android）が本トレイトを実装する。それ以外の環境は [`UnsupportedAppLifecycle`] が非対応を返す。
-//! Web は今は `fandhe-web-dom` が本トレイトを通らずに同じ結果の種類で実装する。本 crate の `web.rs` へ移した後
-//! （#1507）は wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
+//! Web は `web.rs`（#1507 で `fandhe-web-dom` から移した）が本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 出来事は OS の通知、今の状態は OS へ問い直す
 //!
@@ -38,8 +37,6 @@
 //! freeze / resume（知らせないと宣言する）、複数タブ。
 //!
 //! # Web（wasm32）
-//!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
 //!
 //! - 出来事: window の `focus` / `blur`（対象が window のときだけ）→ `Activated` / `Deactivated`、document の
 //!   `visibilitychange`（届いた時点の `visibilityState` で分ける）→ `Hidden` / `Shown`、window の `pageshow`

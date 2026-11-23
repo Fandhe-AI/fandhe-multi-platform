@@ -514,7 +514,7 @@ pub fn mount_serial_port_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「アプリの前面・背面」（親 #178、Issue #896）をマウントする検証専用
-/// エントリポイント。`super::app_lifecycle::app_lifecycle_show_effect` が focus / visibilitychange 等を購読する。
+/// エントリポイント。`fandhe_cap_app_lifecycle::driver::app_lifecycle_show_effect`（#1507 で機能 crate へ移した）が focus / visibilitychange 等を購読する。
 #[wasm_bindgen]
 pub fn mount_app_lifecycle_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -523,7 +523,7 @@ pub fn mount_app_lifecycle_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_app_lifecycle_show_screen(&initial_state),
         initial_state,
-        super::app_lifecycle::app_lifecycle_show_effect,
+        fandhe_cap_app_lifecycle::driver::app_lifecycle_show_effect,
     )
 }
 

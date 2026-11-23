@@ -1,8 +1,8 @@
 //! app-lifecycle（アプリの前面・背面・凍結の通知）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
 //!
-//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`app_lifecycle_show_effect`）と、契約の型（`LifecycleEvent`・`EventLog`・
-//! `ALL_EVENTS`）を共有する `fandhe-web-dom`（Web 実装本体は今は `fandhe-web-dom` に残る。#1507 で本 crate の `web.rs` へ移し、
-//! `platform_app_lifecycle()` の wasm32 分岐と wasm32 版 `driver::app_lifecycle_show_effect` から使う）。Android（Activity の Started / Stopped /
+//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`app_lifecycle_show_effect`）と、wasm32 版の同名 effect を渡す
+//! `fandhe-web-dom` の `demo.rs`。Web 実装は `web.rs`（#1507 で `fandhe-web-dom` から移した）で、
+//! `platform_app_lifecycle()` の wasm32 分岐と wasm32 版 `driver::app_lifecycle_show_effect` から使う。Android（Activity の Started / Stopped /
 //! Resumed / Paused）・iOS・macOS（`NSApplication` の通知）・Windows（メインウィンドウの観測）が実装する。
 //! 今の状態は覚えず、出来事が届くたびに OS へ問い直す。購読は id で照合し、停止後・再生成前の古い id の通知は捨てる。
 //! 守る範囲は 1 プロセス内の受信順・失敗と非対応を成功に畳まないこと・全終了経路での購読の解除。
@@ -48,6 +48,8 @@ mod macos;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
+// 純関数は native からもテストできるよう gate を外す（ブラウザに触れる部分は内側の `mod browser` だけ wasm32）。
+mod web;
 
 pub use contract::*;
 pub use driver::platform_app_lifecycle;

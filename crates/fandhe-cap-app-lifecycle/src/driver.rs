@@ -9,7 +9,7 @@
 //! [`platform_app_lifecycle`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_app_lifecycle`、Windows: `windows_app_lifecycle`（いずれも #893）、
 //! iOS: `ios_app_lifecycle`、Android: `android_app_lifecycle`）。それ以外（Linux 等）は `UnsupportedAppLifecycle` 固定で、ダミーの成功実装へは倒さない。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1507）は
+//! Web（#1507 で `fandhe-web-dom` から移した）は
 //! [`platform_app_lifecycle`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
 //! `app_lifecycle_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。Web の購読は本ファイルの登録表を通らない。OS のコールバックは [`register`] で得た `id` を持ち、
 //! [`fire`] を呼ぶ。macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_app_lifecycle_fire` を使う。
@@ -26,28 +26,39 @@
 //! エラー文言・ログに OS のコード・メッセージを出さない（security.md A09）。
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedAppLifecycle;
 use crate::contract::{
-    ActiveState, AppLifecycle, CurrentState, EventLog, EventSupport, LifecycleEvent, OnSignal,
-    Signal, SubscriptionGuard, VisibilityState,
+    ActiveState, AppLifecycle, CurrentState, EventSupport, LifecycleEvent, OnSignal, Signal,
+    VisibilityState,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{EventLog, SubscriptionGuard};
 use crate::error::AppLifecycleError;
 use fandhe_core::screens::app_lifecycle_show::{
-    ActiveView, AppLifecycleShowState, CurrentView, EventKind, Phase, StartFailure, SupportView,
-    VisibleView, apply_init, apply_snapshot, finish_start, mark_failed, take_init, take_start,
+    ActiveView, AppLifecycleShowState, CurrentView, EventKind, SupportView, VisibleView,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::app_lifecycle_show::{
+    Phase, StartFailure, apply_init, apply_snapshot, finish_start, mark_failed, take_init,
+    take_start,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
+#[cfg(not(target_arch = "wasm32"))]
 type Sender = CompletionSender<AppLifecycleShowState>;
 
 /// 現在のプラットフォームに応じた `AppLifecycle` 実装を返す（状態を持たないため呼び出しごとに構築）。
@@ -70,11 +81,16 @@ pub fn platform_app_lifecycle() -> Arc<dyn AppLifecycle> {
     {
         crate::android::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebAppLifecycle)
+    }
     #[cfg(not(any(
         target_os = "windows",
         target_os = "macos",
         target_os = "ios",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         Arc::new(UnsupportedAppLifecycle)
@@ -189,6 +205,7 @@ fn current_view(
 
 // ---- ドライバ ------------------------------------------------------------------------------
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 実行中の購読 1 件。
 struct ActiveSubscription {
     /// drop で OS の購読を解除する。
@@ -205,8 +222,10 @@ struct ActiveSubscription {
     log: EventLog,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static ACTIVE: Mutex<Option<ActiveSubscription>> = Mutex::new(None);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn wake(sender: &Sender) {
     // wake 用の空の完了。送信失敗（終了中）は無視してよい。
     let _ = sender.send(Box::new(|_: &mut AppLifecycleShowState| {}));
@@ -215,6 +234,7 @@ fn wake(sender: &Sender) {
     fandhe_runtime::request_repaint();
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn snapshot_completion(sender: &Sender, generation: u64, log: &EventLog, current: CurrentView) {
     let (recent, counts) = log.snapshot();
     let recent: Vec<(u64, EventKind)> = recent
@@ -226,6 +246,7 @@ fn snapshot_completion(sender: &Sender, generation: u64, log: &EventLog, current
     }));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 毎フレーム 1 回、UI スレッドで同期に処理する（テストから任意の実装を差し込めるよう切り出す）。
 fn drive(
     state: &AppLifecycleShowState,
@@ -289,6 +310,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn do_start(
     sender: &Sender,
     active: &Mutex<Option<ActiveSubscription>>,
@@ -345,6 +367,7 @@ fn do_start(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 開始成功の完了と、その時点の今の状態を順に送る（完了は FIFO で届く）。
 fn snapshot_completion_after_start(
     sender: &Sender,
@@ -358,12 +381,199 @@ fn snapshot_completion_after_start(
     snapshot_completion(sender, generation, log, current);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `app_lifecycle_show` 画面用に配線される effect ドライバ。
 pub fn app_lifecycle_show_effect(state: &AppLifecycleShowState, sender: &Sender) {
     drive(state, sender, &ACTIVE, platform_app_lifecycle().as_ref());
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::app_lifecycle_show::{
+        AppLifecycleShowState, CurrentView, EventKind, Phase, StartFailure, apply_init,
+        apply_snapshot, finish_start, status_text, take_init, take_start,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+
+    use super::{current_view, kind_from_device, support_view};
+    use crate::contract::{EventLog, LifecycleEvent};
+    use crate::error::AppLifecycleError;
+
+    type State = AppLifecycleShowState;
+
+    /// マウントの購読 1 本（[`crate::web::subscribe`] の id と、その世代の受信記録）。
+    struct ScreenSub {
+        generation: u64,
+        sub_id: u64,
+        log: EventLog,
+    }
+
+    #[derive(Default)]
+    struct Entry {
+        init_sent: bool,
+        sub: Option<ScreenSub>,
+    }
+
+    thread_local! {
+        /// マウントごとの状態（wasm32 は単一スレッド）。
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    fn read_current() -> CurrentView {
+        current_view(crate::web::support(), crate::web::read_current())
+    }
+
+    fn snapshot_of(id: u64) -> (Vec<(u64, EventKind)>, [u64; 7]) {
+        ENTRIES.with(|m| {
+            m.borrow()
+                .get(&id)
+                .and_then(|e| e.sub.as_ref())
+                .map(|s| {
+                    let (recent, counts) = s.log.snapshot();
+                    (
+                        recent
+                            .into_iter()
+                            .map(|(n, e)| (n, kind_from_device(e)))
+                            .collect(),
+                        counts,
+                    )
+                })
+                .unwrap_or_default()
+        })
+    }
+
+    /// 状態文（先頭の `p`）だけを既存の DOM へ直接書く。要素が無ければ `false`（全再構築へ倒す）。
+    fn patch_status(root: &web_sys::Element, state: &State) -> bool {
+        match root.query_selector("p") {
+            Ok(Some(p)) => {
+                p.set_text_content(Some(&status_text(state)));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn on_event(applier: &Applier<State>, id: u64, generation: u64, event: LifecycleEvent) {
+        if !is_live(id) {
+            return;
+        }
+        // 記録は借用の内側、apply（同期で再描画と effect が走る）は借用を落としてから。
+        let recorded = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let sub = m.get_mut(&id)?.sub.as_mut()?;
+            if sub.generation != generation {
+                return None;
+            }
+            sub.log.record(event);
+            Some(())
+        });
+        if recorded.is_none() {
+            return;
+        }
+        let (recent, counts) = snapshot_of(id);
+        let current = read_current();
+        // 全再構築すると停止ボタンの DOM が mousedown と mouseup の間に除去され、click が
+        // 成立しない（focus で戻った直後のクリック）。状態文だけを書き換えてボタンを残す。
+        applier.apply_in_place(
+            move |s| apply_snapshot(s, generation, recent, counts, Some(current)),
+            patch_status,
+        );
+    }
+
+    fn do_start(applier: &Applier<State>, id: u64, generation: u64) {
+        let on = {
+            let applier = applier.clone();
+            Rc::new(move |e| on_event(&applier, id, generation, e))
+        };
+        match crate::web::subscribe(on) {
+            Ok(sub_id) => {
+                ENTRIES.with(|m| {
+                    m.borrow_mut().entry(id).or_default().sub = Some(ScreenSub {
+                        generation,
+                        sub_id,
+                        log: EventLog::new(),
+                    });
+                });
+                // 開始完了前に届いた出来事を落とさないよう、記録と今の状態は反映時点で読む。
+                applier.apply(move |s| {
+                    finish_start(s, generation, Ok(()));
+                    let (recent, counts) = snapshot_of(id);
+                    apply_snapshot(s, generation, recent, counts, Some(read_current()));
+                });
+            }
+            Err(e) => {
+                let failure = match e {
+                    AppLifecycleError::Unsupported(_) => StartFailure::Unsupported,
+                    AppLifecycleError::Internal(_) => StartFailure::Failed,
+                };
+                applier.apply(move |s| finish_start(s, generation, Err(failure)));
+            }
+        }
+    }
+
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("app_lifecycle", release_mount);
+        let id = applier.mount_id();
+        // 1. 照合: 停止・世代違いの購読を畳む（契約表 2・10）。
+        let stale = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.entry(id).or_default();
+            let drop_it = e
+                .sub
+                .as_ref()
+                .is_some_and(|s| state.phase == Phase::Idle || s.generation != state.generation);
+            if drop_it { e.sub.take() } else { None }
+        });
+        if let Some(sub) = stale {
+            crate::web::unsubscribe(sub.sub_id);
+        }
+        // 2. 初回: 対応状況と今の状態を読む。
+        let init_sent = ENTRIES.with(|m| m.borrow().get(&id).is_some_and(|e| e.init_sent));
+        if take_init(state) && !init_sent {
+            ENTRIES.with(|m| m.borrow_mut().entry(id).or_default().init_sent = true);
+            let support = support_view(crate::web::support());
+            let current = read_current();
+            applier.apply(move |s| apply_init(s, support, current));
+        }
+        // 3. 開始: 同じ世代で二重に登録しない。
+        if let Some(generation) = take_start(state) {
+            let has_sub = ENTRIES.with(|m| {
+                m.borrow()
+                    .get(&id)
+                    .and_then(|e| e.sub.as_ref())
+                    .is_some_and(|s| s.generation == generation)
+            });
+            if !has_sub {
+                do_start(applier, id, generation);
+            }
+        }
+    }
+
+    fn release_mount(mount_id: u64) {
+        let sub = ENTRIES
+            .with(|m| m.borrow_mut().remove(&mount_id))
+            .and_then(|e| e.sub);
+        if let Some(sub) = sub {
+            crate::web::unsubscribe(sub.sub_id);
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。マウントごとに
+/// [`crate::web`] の購読を 1 本持ち、停止・世代違い・マウント破棄で外す。
+#[cfg(target_arch = "wasm32")]
+pub fn app_lifecycle_show_effect(
+    state: &AppLifecycleShowState,
+    applier: &fandhe_platform_web::Applier<AppLifecycleShowState>,
+) {
+    web_screen::effect(state, applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::app_lifecycle_show::{Outcome, RUNTIME_FAILED_TEXT, start, stop};
@@ -587,6 +797,13 @@ mod tests {
         e.tick();
         assert_eq!(e.drops(), 1);
         assert!(lock(&e.active).is_none());
+    }
+
+    #[test]
+    fn kind_covers_all_events() {
+        for (i, e) in crate::contract::ALL_EVENTS.iter().enumerate() {
+            assert_eq!(kind_from_device(*e).index(), i);
+        }
     }
 
     #[test]
