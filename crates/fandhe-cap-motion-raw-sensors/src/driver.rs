@@ -274,7 +274,7 @@ mod web_screen {
 
     use super::{to_failure, to_kind_view, to_view};
     use crate::contract::{MotionRawSensors, READ_INTERVAL, RawKind, validate_reading};
-    use crate::web::WebMotionRawSensors;
+    use crate::web::{WebMotionRawSensors, hidden, set_on_visibility};
     use fandhe_core::screens::motion_raw_sensors_show::{
         MotionRawSensorsShowState as State, RawFailureView, RawKindView, RawReadingView,
         apply_failure, apply_reading, display_equal, row_text,
@@ -295,6 +295,7 @@ mod web_screen {
         last_sent: [Option<Option<RawReadingView>>; 3],
         interval: Option<i32>,
         ticker: Closure<dyn FnMut()>,
+        applier: Applier<State>,
     }
 
     thread_local! {
@@ -309,9 +310,9 @@ mod web_screen {
         e.last_sent[i] = None;
     }
 
-    /// 動かしている種類があれば interval を張り、無ければ外す。張れなければ全種類を止めて失敗にする。
+    /// 表示中に動かしている種類があれば interval を張り、無い・非表示なら外す。張れなければ全種類を止めて失敗にする。
     fn sync_interval(e: &mut Entry, failures: &mut Failures) {
-        let any = e.active.iter().any(Option::is_some);
+        let any = e.active.iter().any(Option::is_some) && !hidden();
         let Some(w) = web_sys::window() else { return };
         match (any, e.interval) {
             (false, Some(h)) => {
@@ -372,7 +373,50 @@ mod web_screen {
         true
     }
 
+    /// `web.rs` の visibilitychange の後に呼ばれる。非表示で interval を外して表示中の値を消し（古い値を出し続けない）、
+    /// 表示へ戻ったら動かしている種類の interval を張り直す。
+    fn on_visibility() {
+        let hidden = hidden();
+        let work: Vec<_> = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            // 外れたマウントは `release_mount` が片付ける。
+            m.iter_mut()
+                .filter(|(id, _)| is_live(**id))
+                .map(|(_, e)| {
+                    let mut failures = Vec::new();
+                    let mut cleared = Vec::new();
+                    if hidden {
+                        for i in 0..3 {
+                            if let Some(session) = e.active[i]
+                                && e.last_sent[i] != Some(None)
+                            {
+                                e.last_sent[i] = Some(None);
+                                cleared.push((to_kind_view(RawKind::ALL[i]), session));
+                            }
+                        }
+                    }
+                    sync_interval(e, &mut failures);
+                    (e.applier.clone(), cleared, failures)
+                })
+                .collect()
+        });
+        for (applier, cleared, failures) in work {
+            if !cleared.is_empty() {
+                applier.apply_in_place(
+                    move |s| {
+                        for (kind, session) in cleared {
+                            apply_reading(s, kind, session, None);
+                        }
+                    },
+                    patch_rows,
+                );
+            }
+            fail(&applier, failures);
+        }
+    }
+
     fn new_entry(mount_id: u64, applier: &Applier<State>) -> Entry {
+        let entry_applier = applier.clone();
         let applier = applier.clone();
         let ticker = Closure::<dyn FnMut()>::new(move || {
             if !is_live(mount_id) {
@@ -431,6 +475,7 @@ mod web_screen {
             last_sent: [None; 3],
             interval: None,
             ticker,
+            applier: entry_applier,
         }
     }
 
@@ -446,6 +491,7 @@ mod web_screen {
     /// 再描画のたびに呼ばれ、種類ごとの `wanted` の立ち上がり・立ち下がり・世代の切り替えでだけ動く。
     pub(super) fn effect(state: &State, applier: &Applier<State>) {
         on_mount_release("motion_raw_sensors", release_mount);
+        set_on_visibility(on_visibility);
         let mount_id = applier.mount_id();
         let failures = ENTRIES.with(|m| {
             let mut m = m.borrow_mut();
@@ -790,5 +836,15 @@ mod tests {
         let at = src.find(needle).expect("wasm32 の dispatch が無い");
         let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
         assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
+    }
+
+    /// DOM 画面の読み取りの interval が非表示で外れ、表示へ戻ると張り直されること（wasm32 の分岐は native の test から
+    /// 呼べないため、ソースで固定する）。消すと非表示中も読み取りのタイマーが残る。
+    #[test]
+    fn web_screen_interval_follows_visibility() {
+        let src = include_str!("driver.rs");
+        assert!(src.contains(concat!("set_on_visibility(", "on_visibility);")));
+        assert!(src.contains(concat!(".any(Option::is_some) ", "&& !hidden();")));
+        assert!(include_str!("web.rs").contains(concat!("ON_VISIBILITY", ".get()")));
     }
 }
