@@ -40,6 +40,7 @@ paths:
 - `ci.yml` は `pull_request`（base: main）と `push`（main のみ）。同一ブランチの二重実行を作らない
 - `concurrency` は PR のみ `cancel-in-progress: true`、main への push は取り消さない（`${{ github.event_name == 'pull_request' }}`）
 - **必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない**（条件不一致だと check が pending のままマージ不能になる）。絞りたい場合は `ci.yml` の `changes` ジョブのようにジョブ内で変更検知し、ジョブ単位で skipped にして `ci-complete` で許容する。許可リストは「ビルド・テストに影響しないもの」だけを列挙し、判定不能なら重い側に倒す。変更ファイルは `git diff --no-renames` で取り、リネームの削除元も判定に含める（`docs/ai/SCHEMA.md` は crates が `include_str!` するため含めない）
+- **PR の差分実行（`Fandhe-AI/actions#227`）**: 上の許可リストはイベントを問わない既定とする。PR に限り、[AGENTS.md](../../AGENTS.md) の「CI の PR 差分実行」の条件をすべて満たす場合は、ビルド・テストに影響する変更でも、その変更に関係しない検査を省く、または同じ検査項目を網羅する検査へ置き換えてよい。`main` への push と release・deploy・publish・タグ更新の経路では省かない。省く job を増やすときは、同じ PR で上の `ci-complete` の許容範囲を更新する
 - draft PR は skip しない（エージェントが draft で CI を確認する運用があるため）。schedule は `update-external.yml` の日次のみ。頻度を上げない
 
 ## ジョブ・workflow を追加するときのチェックリスト
