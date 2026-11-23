@@ -39,8 +39,6 @@
 //!   純関数（`enumerateDevices` の kind / label → 入出力の一覧）のみ `wasm32` gate の外に置く
 //! - [`file_watch`]: 「フォルダの変更監視」画面の Web 経路（Issue #1414）。`FileSystemObserver` + OPFS。
 //!   [`share`] と同じ理由で純関数のみ `wasm32` gate の外に置く
-//! - [`midi`]: 「MIDI 入力」画面の Web 経路（Issue #1401）。Web MIDI API。
-//!   [`share`] と同じ理由で純関数のみ `wasm32` gate の外に置く
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。[`share`] と同じ理由で
 //!   純関数（`change` の値 → 結果）のみ `wasm32` gate の外に置く
 //! - [`local_fonts`]: 「OS 搭載フォント」画面の Web 経路（Issue #1379）。[`share`] と同じ理由で
@@ -175,10 +173,6 @@ pub mod file_watch;
 /// 純関数（`family` → 一覧・例外の `name` → 失敗種別）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
 pub mod local_fonts;
-/// 型サンプル「MIDI 入力」の Web 経路（Issue #1401）。[`share`] と同じ理由で
-/// 純関数（例外の `name` → 失敗種別・件数の集計・バイト列 → ノート行）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod midi;
 /// 型サンプル「複数ディスプレイ」の Web 経路（Issue #1344）。[`share`] と同じ理由で
 /// 純関数（生値 → 画面一覧・例外の `name` → 失敗種別）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。

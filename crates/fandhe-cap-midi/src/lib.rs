@@ -2,8 +2,9 @@
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`midi_show_effect`）、Activity 再生成時に `reset_pending_tracking` を呼ぶ登録表（`fandhe_runtime::teardown`）、
 //! 終了時に購読を止める終了処理の登録表（`fandhe_runtime::teardown`）（`shutdown`）。契約のパーサ
-//! （`MidiParser`・`NoteEvent`）は Web 実装（今は `fandhe-web-dom`。#1508 で本 crate の `web.rs` へ移し、`platform_midi()` の
-//! wasm32 分岐と wasm32 版 `driver::midi_show_effect` から使う）と共有する。Android は Activity ごとの
+//! （`MidiParser`・`NoteEvent`）は Web 実装（`web.rs`、#1508 で `fandhe-web-dom` から移した。`platform_midi()` の
+//! wasm32 分岐と wasm32 版 `driver::midi_show_effect` から使う）と共有する。機能 crate は wasm32 でも通るよう OS 別の依存を
+//! target で外す。Android は Activity ごとの
 //! helper（`MidiLifecycle`）で購読と HandlerThread を持つ。守る範囲は購読の解放と、停止後に届く古い世代の入力を捨てることで、
 //! 背景での受信継続・出力・デバイス名は守らない。演奏内容はログへ出さない。
 //!
@@ -31,6 +32,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+/// Web（wasm32）の実装。純関数は native でもテストするため gate の外に置く（中の `browser` だけ wasm32）。
+mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
