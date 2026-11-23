@@ -2934,8 +2934,12 @@ dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-runtime",
+ "js-sys",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -3477,6 +3481,7 @@ dependencies = [
  "fandhe-cap-sleep-lock-events",
  "fandhe-cap-speech-recognition",
  "fandhe-cap-system-accent-color",
+ "fandhe-cap-tilt-motion",
  "fandhe-cap-translation",
  "fandhe-cap-tts",
  "fandhe-cap-usb-device",

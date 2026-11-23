@@ -17,13 +17,28 @@
 //! 実センサの push コールバックから直接 `shared_motion().set(x, y)` を呼ぶ想定
 //! （`set` 呼び出し自体はデスクトップ/iOS 側の pull・Android の push で行い、
 //! 実機では [`drive`] のデスクトップ分岐が上書きしないようにする）。
+//!
+//! # Web（wasm32）
+//!
+//! [`platform_tilt_motion`] は `crate::web::WebMotion`（ページに 1 本の `deviceorientation` の購読）を返す。
+//! DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面は wasm32 版の `tilt_ball_effect`（`Applier` 版）が
+//! マウントごとに rAF ループを起こし、毎フレーム `WebMotion` を読んで [`step`] を進める（dt は rAF のタイムスタンプで測る）。
+//! native の [`drive`] / `tilt_ball_effect` は `Instant` を使うため wasm32 から外す。
 
-use std::sync::{Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+use std::sync::OnceLock;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
 use crate::contract::{DummyMotion, Motion};
+#[cfg(any(target_arch = "wasm32", test))]
+use crate::error::TiltMotionError;
+#[cfg(any(target_arch = "wasm32", test))]
+use fandhe_core::screens::tilt_ball::SensorStatus;
 use fandhe_core::screens::tilt_ball::{TiltBallState, is_at_rest, step};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 1 フレームで進める時間の上限（`fandhe_core::screens::tilt_ball::step` と同じ値。
@@ -60,15 +75,15 @@ static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 
 /// 共有の傾き状態を `Motion` として返す入口。画面の状態型に依存しないため、フレームワークの外のアプリも使える
 /// （`DummyMotion` は clone しても状態を共有する）。iOS は effect ドライバが毎フレーム pull して書き込み、Android は Java からの
-/// push が書き込み、デスクトップは画面のスライダー値が書き込む。wasm32 は `UnsupportedMotion`（Web の実装は
-/// `fandhe-web-dom` に残り、`#[fandhe::main]` の Web には書き込む者がいないため。#1456）。
+/// push が書き込み、デスクトップは画面のスライダー値が書き込む。wasm32 は `crate::web::WebMotion`
+/// （`deviceorientation` を読む。返す値の契約は [`crate::Motion`] の doc の「Web（wasm32）」節）。
 pub fn platform_tilt_motion() -> Box<dyn Motion> {
     // iOS は画面の effect を経由しなくても測れるよう、実センサを直接 pull する実装を返す
     // （共有値は effect ドライバだけが書くため、返しても初期値のままになる）。
     #[cfg(target_os = "ios")]
     return Box::new(crate::ios::IosMotion);
     #[cfg(target_arch = "wasm32")]
-    return Box::new(crate::contract::UnsupportedMotion);
+    return Box::new(crate::web::WebMotion);
     #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     Box::new(shared_motion().clone())
 }
@@ -112,6 +127,7 @@ pub(crate) fn gravity_to_tilt(gx: f32, gy: f32, rotation: i32) -> (f32, f32) {
 }
 
 /// 直近の `tilt_ball_effect` 呼び出し時刻（dt 実測用）。
+#[cfg(not(target_arch = "wasm32"))]
 static LAST_TICK: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 傾き 0 かつ静止中に完了送信をスキップしてよいかを判定する純関数（`drive` から
@@ -123,6 +139,7 @@ static LAST_TICK: Mutex<Option<Instant>> = Mutex::new(None);
 /// 水平へ戻した直後）にスキップすると、`state.tilt_x`/`tilt_y` が最後に傾けた値の
 /// まま更新されずステータス・スライダーが水平を示さない（人間レビュアー指摘 P2、PR
 /// #844）。収束するまでは `false` を返し、通常経路の完了送信で表示値を更新させる。
+#[cfg(not(target_arch = "wasm32"))]
 fn can_skip_send(state: &TiltBallState, x: f32, y: f32) -> bool {
     x.abs() <= TILT_EPSILON
         && y.abs() <= TILT_EPSILON
@@ -133,6 +150,7 @@ fn can_skip_send(state: &TiltBallState, x: f32, y: f32) -> bool {
 
 /// 前回呼び出しからの経過秒数を実測し、`[0.0, MAX_DT]` へクランプして返す。
 /// 初回呼び出し（`LAST_TICK` が `None`）は [`DEFAULT_DT`] を使う。
+#[cfg(not(target_arch = "wasm32"))]
 fn measure_dt() -> f32 {
     let mut last = LAST_TICK
         .lock()
@@ -158,6 +176,7 @@ fn measure_dt() -> f32 {
 /// みこのスキップ中も [`IOS_IDLE_POLL_INTERVAL`] 間隔で起こし直し、次のセンサ
 /// サンプルを取りこぼさないようにする（同 PR 是正、[`IOS_IDLE_POLL_INTERVAL`]
 /// のコメント参照）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &TiltBallState,
     sender: &CompletionSender<TiltBallState>,
@@ -207,22 +226,151 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `tilt_ball` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn tilt_ball_effect(state: &TiltBallState, sender: &CompletionSender<TiltBallState>) {
     let dt = measure_dt();
     drive(state, sender, shared_motion(), dt);
 }
 
-#[cfg(test)]
+/// DOM 出力の画面が直近に表示している内容（変化が無ければ適用を省くためだけに使う）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Shown {
+    sensor: SensorStatus,
+    tilt_x: f32,
+    tilt_y: f32,
+    at_rest: bool,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Shown {
+    fn from_state(state: &TiltBallState) -> Self {
+        Self {
+            sensor: state.sensor,
+            tilt_x: state.tilt_x,
+            tilt_y: state.tilt_y,
+            at_rest: is_at_rest(state),
+        }
+    }
+}
+
+/// `tilt` の結果を画面の表示状態へ写す。値は `Live`、未受信（`NoReading`）は `Waiting`、それ以外は `Unavailable`
+/// （0 の傾きを成功として出さない）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn sensor_of(read: &Result<(f32, f32), TiltMotionError>) -> SensorStatus {
+    match read {
+        Ok(_) => SensorStatus::Live,
+        Err(TiltMotionError::NoReading) => SensorStatus::Waiting,
+        Err(_) => SensorStatus::Unavailable,
+    }
+}
+
+/// `read` を適用せず省いてよいか（native の `can_skip_send` と同じ考え方）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn can_skip_web(shown: &Shown, read: &Result<(f32, f32), TiltMotionError>) -> bool {
+    match read {
+        Ok((x, y)) => {
+            shown.sensor == SensorStatus::Live
+                && x.abs() <= TILT_EPSILON
+                && y.abs() <= TILT_EPSILON
+                && shown.at_rest
+                && shown.tilt_x.abs() <= TILT_EPSILON
+                && shown.tilt_y.abs() <= TILT_EPSILON
+        }
+        Err(_) => shown.sensor == sensor_of(read),
+    }
+}
+
+/// 読んだ結果を状態へ反映する（`Live` のときだけ物理を進める）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn apply_read(s: &mut TiltBallState, read: Result<(f32, f32), TiltMotionError>, dt: f32) {
+    s.sensor = sensor_of(&read);
+    if let Ok((x, y)) = read {
+        s.tilt_x = x;
+        s.tilt_y = y;
+        let phys_x = if x.abs() <= TILT_EPSILON { 0.0 } else { x };
+        let phys_y = if y.abs() <= TILT_EPSILON { 0.0 } else { y };
+        step(s, (phys_x, phys_y), dt);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use super::Shown;
+
+    thread_local! {
+        /// マウント ID ごとの直近表示内容。エントリの有無は「このマウントの rAF ループが起動済みか」の判定にも使う。
+        pub(super) static SHOWN: RefCell<HashMap<u64, Shown>> = RefCell::new(HashMap::new());
+        /// マウント ID ごとの直近フレームのタイムスタンプ（`DOMHighResTimeStamp`、ms）。dt の実測に使う。
+        pub(super) static LAST_TS_MS: RefCell<HashMap<u64, f64>> = RefCell::new(HashMap::new());
+    }
+}
+
+/// 1 フレームぶんの処理。戻り値は「次フレームも続けるか」（マウントが破棄されたら止めて記録を消す）。
+#[cfg(target_arch = "wasm32")]
+fn run_tick_web(
+    mount_id: u64,
+    applier: &fandhe_platform_web::Applier<TiltBallState>,
+    ts_ms: f64,
+) -> bool {
+    if !fandhe_platform_web::is_live(mount_id) {
+        web_screen::SHOWN.with(|c| c.borrow_mut().remove(&mount_id));
+        web_screen::LAST_TS_MS.with(|c| c.borrow_mut().remove(&mount_id));
+        return false;
+    }
+    let dt = web_screen::LAST_TS_MS.with(|cell| {
+        let prev = cell.borrow_mut().insert(mount_id, ts_ms);
+        prev.map_or(DEFAULT_DT, |p| {
+            (((ts_ms - p) / 1000.0) as f32).clamp(0.0, MAX_DT)
+        })
+    });
+    let read = crate::web::WebMotion.tilt();
+    let shown = web_screen::SHOWN.with(|cell| cell.borrow().get(&mount_id).copied());
+    if let Some(shown) = shown
+        && !can_skip_web(&shown, &read)
+    {
+        applier.apply(move |s| apply_read(s, read, dt));
+    }
+    true
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。表示内容を記録しつつ、
+/// このマウントの rAF ループが未起動なら 1 度だけ起動する（以後は `requestAnimationFrame` が駆動する）。
+#[cfg(target_arch = "wasm32")]
+pub fn tilt_ball_effect(
+    state: &TiltBallState,
+    applier: &fandhe_platform_web::Applier<TiltBallState>,
+) {
+    let mount_id = applier.mount_id();
+    let already_running = web_screen::SHOWN.with(|cell| {
+        cell.borrow_mut()
+            .insert(mount_id, Shown::from_state(state))
+            .is_some()
+    });
+    if already_running {
+        return;
+    }
+    // 最初の読み出しで購読を始め、3 秒の期限を数え始める。
+    let _ = crate::web::WebMotion.tilt();
+    let applier = applier.clone();
+    crate::web::start_raf_loop(move |ts_ms| run_tick_web(mount_id, &applier, ts_ms));
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
-    /// wasm32 の dispatch が共有の `DummyMotion`（初期値 `(0, 0)` の嘘の成功）へ落ちないこと（#1456）。
+    /// wasm32 の dispatch が共有の `DummyMotion`（初期値 `(0, 0)` の嘘の成功）へ落ちず、Web の実装を返すこと（#1456・#1506）。
     /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
-    fn wasm32_dispatch_returns_unsupported() {
+    fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");
         // この行自体に一致しないよう、探す文字列を分けて書く。
-        let needle = concat!("Box::new(crate::contract::", "UnsupportedMotion)");
+        let needle = concat!("Box::new(crate::web::", "WebMotion)");
         let at = src.find(needle).expect("wasm32 の dispatch が無い");
         let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
         assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
@@ -406,5 +554,63 @@ mod tests {
         // （モジュール doc「デスクトップのスライダー代替と実機センサの関係」参照）。
         let (tilt_x, _) = gravity_to_tilt(-3.0 * GRAVITY_EARTH, 0.0, 0);
         assert!(tilt_x > 1.0);
+    }
+
+    fn shown(sensor: SensorStatus, tilt_x: f32, tilt_y: f32, at_rest: bool) -> Shown {
+        Shown {
+            sensor,
+            tilt_x,
+            tilt_y,
+            at_rest,
+        }
+    }
+
+    #[test]
+    fn sensor_of_does_not_turn_failures_into_live() {
+        assert_eq!(sensor_of(&Ok((0.0, 0.0))), SensorStatus::Live);
+        assert_eq!(
+            sensor_of(&Err(TiltMotionError::NoReading)),
+            SensorStatus::Waiting
+        );
+        assert_eq!(
+            sensor_of(&Err(TiltMotionError::Unsupported("motion"))),
+            SensorStatus::Unavailable
+        );
+    }
+
+    #[test]
+    fn can_skip_web_only_when_display_matches() {
+        let waiting = shown(SensorStatus::Waiting, 0.0, 0.0, true);
+        assert!(can_skip_web(&waiting, &Err(TiltMotionError::NoReading)));
+        assert!(!can_skip_web(&waiting, &Ok((0.0, 0.0))));
+        assert!(!can_skip_web(
+            &waiting,
+            &Err(TiltMotionError::Unsupported("motion"))
+        ));
+        let live = shown(SensorStatus::Live, 0.01, 0.0, true);
+        assert!(can_skip_web(&live, &Ok((0.01, -0.01))));
+        // 表示が収束していない・玉が動いている・傾いているときは省かない。
+        assert!(!can_skip_web(
+            &shown(SensorStatus::Live, 0.5, 0.0, true),
+            &Ok((0.0, 0.0))
+        ));
+        assert!(!can_skip_web(
+            &shown(SensorStatus::Live, 0.0, 0.0, false),
+            &Ok((0.0, 0.0))
+        ));
+        assert!(!can_skip_web(&live, &Ok((0.3, 0.0))));
+    }
+
+    #[test]
+    fn apply_read_moves_ball_only_when_live() {
+        let mut s = TiltBallState::default();
+        let start = s.ball_position();
+        apply_read(&mut s, Err(TiltMotionError::NoReading), 1.0 / 60.0);
+        assert_eq!(s.sensor, SensorStatus::Waiting);
+        assert_eq!(s.ball_position(), start);
+        apply_read(&mut s, Ok((1.0, 0.0)), 1.0 / 60.0);
+        assert_eq!(s.sensor, SensorStatus::Live);
+        assert_eq!(s.tilt_x, 1.0);
+        assert!(s.ball_position().0 > start.0);
     }
 }

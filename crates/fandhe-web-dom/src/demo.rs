@@ -1063,12 +1063,12 @@ pub fn mount_storage_note_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「傾きで玉が転がる」（Issue #989）をマウントする
-/// 検証専用エントリポイント。`super::tilt::tilt_ball_effect` を effect として渡すため、
+/// 検証専用エントリポイント。`fandhe_cap_tilt_motion::driver::tilt_ball_effect` を effect として渡すため、
 /// `window` の `deviceorientation` 経由の継続取得と毎フレームの物理更新が動く。
 ///
 /// 画面は `current_screen(&TiltBallState { sensor: Waiting, .. })`（= 取得中）で
 /// 固定する。センサ無し・許可されていない環境では `tilt_ball_effect` が
-/// `Unavailable` へ書き換える（`tilt.rs` モジュール doc「嘘の成功を出さない」節参照）。
+/// `Unavailable` へ書き換える（`fandhe_cap_tilt_motion::Motion` の doc の「Web（wasm32）」節）。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
 /// （panic を API 契約にしない方針、coding-rust.md 準拠）。
@@ -1082,7 +1082,7 @@ pub fn mount_tilt_ball_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_tilt_ball_screen(&initial_state),
         initial_state,
-        super::tilt::tilt_ball_effect,
+        fandhe_cap_tilt_motion::driver::tilt_ball_effect,
     )
 }
 

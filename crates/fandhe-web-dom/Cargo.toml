@@ -100,6 +100,8 @@ fandhe-cap-video-transcode = { path = "../fandhe-cap-video-transcode" }
 fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }
 # gamepad の Web 実装（`gamepad_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }
+# tilt-motion の Web 実装（`tilt_ball_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
+fandhe-cap-tilt-motion = { path = "../fandhe-cap-tilt-motion" }
 fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
 # system-accent-color の Web 実装（`system_accent_color_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }
@@ -262,9 +264,8 @@ web-sys = { workspace = true, features = [
     "ReadableStream",
     "ReadableStreamDefaultReader",
     "ReadableStreamReadResult",
-    # Issue #989: 傾き検出（`tilt` モジュール、`DeviceOrientationEvent`）。
-    # `Screen`/`ScreenOrientation` は画面回転（`screen.orientation.angle`）の
-    # 読み取りに使う。
+    # Issue #989 で傾き検出のために足した（傾きの実装は #1506 で機能 crate へ移した）。
+    # `Screen`/`ScreenOrientation` は画面回転（`screen.orientation.angle`）の読み取りに他のモジュールも使う。
     "DeviceOrientationEvent",
     "Screen",
     "ScreenOrientation",

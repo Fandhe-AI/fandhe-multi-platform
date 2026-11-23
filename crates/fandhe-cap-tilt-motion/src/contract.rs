@@ -15,8 +15,7 @@ use std::sync::{Arc, Mutex};
 ///
 /// # Web（wasm32）
 ///
-/// Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1506）の契約。それまで wasm32 の
-/// [`crate::platform_tilt_motion`] は [`UnsupportedMotion`] を返す。
+/// wasm32 の [`crate::platform_tilt_motion`] は本 crate の `web.rs` の実装を返す（#1506 で `fandhe-web-dom` から移した）。
 ///
 /// - 最初の `tilt` でページの `deviceorientation` を購読する（購読はページに 1 本で、DOM 出力の画面と共有する）。
 ///   止める入口は持たず、購読はページの寿命ぶん続く
@@ -85,9 +84,7 @@ impl Motion for DummyMotion {
     }
 }
 
-/// 常に非対応を返す実装（wasm32 の [`crate::platform_tilt_motion`] が返す、#1456）。Web の実装は
-/// `fandhe-web-dom` に残り、canvas のアプリには値を書き込む者がいないため、[`DummyMotion`] の初期値 `(0, 0)` を
-/// 成功として返さない。
+/// 常に非対応を返す実装。センサの無い環境の代替として使う（[`DummyMotion`] の初期値 `(0, 0)` を成功として返さない）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedMotion;
 
