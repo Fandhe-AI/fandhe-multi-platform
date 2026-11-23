@@ -9,8 +9,8 @@
 //! [`platform_user_idle`] の cfg 分岐が全対象 OS の最終形。macOS は `macos`、Windows は
 //! `windows` が `implementation()` を持つ。iOS・Android は OS 全体の値を返す公開 API が
 //! 無く対応表で `no` のため、fallback の `UnsupportedUserIdle`（常に `Unsupported`）が受け持ち、
-//! 専用のスタブモジュールは置かない。Web は今は `fandhe-web-dom`（#632）で本 dispatch を通らない。本 crate の `web.rs` へ
-//! 移した後（#1507）も wasm32 の [`platform_user_idle`] は `UnsupportedUserIdle` のまま（経過秒は取れない）で、Web の値は
+//! 専用のスタブモジュールは置かない。Web（`web.rs`、#1507 で `fandhe-web-dom` から移した）でも wasm32 の
+//! [`platform_user_idle`] は `UnsupportedUserIdle` のまま（経過秒は取れない）で、Web の値は
 //! `platform_web_user_idle()` で読む。DOM 出力の画面用に同名の wasm32 版 `user_idle_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）を持ち、native の 1 秒間隔の pull（`Instant`）は wasm32 では外す。
 //! ダミーの成功実装へは倒さない。
@@ -21,21 +21,31 @@
 //!   （入力が無いと egui が描画せず、pull が止まるため）
 //! - 非対応（`Unsupported`）だけは予約しない。恒久的で回復しないため
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::READ_INTERVAL;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use crate::contract::UnsupportedUserIdle;
-use crate::contract::{READ_INTERVAL, UserIdle};
+use crate::contract::{ScreenLock, UserIdle, UserPresence, WebIdleReading};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::UserIdleError;
+use crate::web::Failure;
 use fandhe_core::screens::user_idle_show::{
-    ReadFailure, UserIdleShowState, apply_read, elapsed_secs,
+    ReadFailure, ScreenLockView, UserIdleShowState, UserPresenceView, WebRequestKind,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::user_idle_show::{apply_read, elapsed_secs};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 直近の読み取り時刻（単調時計）。
 /// ponytail: プロセス内 1 画面前提のグローバル。複数 Context が要るなら Context 単位へ移す。
+#[cfg(not(target_arch = "wasm32"))]
 static LAST_READ: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 現在のプラットフォームに応じた `UserIdle` 実装を返す（状態を持たないため呼び出しごとに構築）。
@@ -54,8 +64,16 @@ pub fn platform_user_idle() -> Box<dyn UserIdle> {
     }
 }
 
+/// wasm32 の同期の入口（`contract` の「Web（wasm32）」）。在席状態と画面ロックを読む。経過秒は
+/// [`platform_user_idle`] でも取れない（常に `Unsupported`）。
+#[cfg(target_arch = "wasm32")]
+pub fn platform_web_user_idle() -> crate::WebUserIdle {
+    crate::WebUserIdle
+}
+
 /// 読み取りの失敗を画面用の理由へ写す。画面へは固定文言のみ（OS の生コードは出さない、
 /// security.md A09）。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_failure(e: UserIdleError) -> ReadFailure {
     match e {
         UserIdleError::Unsupported => ReadFailure::Unsupported,
@@ -65,6 +83,7 @@ fn to_failure(e: UserIdleError) -> ReadFailure {
 }
 
 /// 現在の画面状態が `result` と同じ内容か（同じなら送らない）。
+#[cfg(not(target_arch = "wasm32"))]
 fn unchanged(state: &UserIdleShowState, result: &Result<Duration, ReadFailure>) -> bool {
     let mut probe = state.clone();
     apply_read(&mut probe, result.clone());
@@ -72,6 +91,7 @@ fn unchanged(state: &UserIdleShowState, result: &Result<Duration, ReadFailure>) 
 }
 
 /// 1 回分の処理。戻り値は予約した再描画の遅延（テスト用。予約しなければ `None`）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &UserIdleShowState,
     sender: &CompletionSender<UserIdleShowState>,
@@ -112,6 +132,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `user_idle_show` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn user_idle_show_effect(
     state: &UserIdleShowState,
     sender: &CompletionSender<UserIdleShowState>,
@@ -128,9 +149,334 @@ pub fn user_idle_show_effect(
     );
 }
 
-#[cfg(test)]
+// ---- Web（wasm32）の DOM 出力の画面 ---------------------------------------------------------
+
+/// 開始失敗の固定文言（core の `error_text` が「失敗しました: 」を前に付ける）。
+const FAILED_START: &str = "離席検知の開始";
+/// 開始の時間切れの固定文言。
+const FAILED_TIMEOUT: &str = "離席検知の開始（時間切れ）";
+/// 状態が読めなかったときの固定文言。
+const FAILED_READ: &str = "在席状態の読み取り";
+
+/// Web の失敗を画面用の理由へ写す。種類ごとに固定文言（例外の `message` は出さない、security.md A09）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn failure_view(f: Failure) -> ReadFailure {
+    match f {
+        Failure::Unsupported => ReadFailure::Unsupported,
+        Failure::PermissionDenied => ReadFailure::PermissionDenied,
+        Failure::Start => ReadFailure::Failed(FAILED_START.to_string()),
+        Failure::Timeout => ReadFailure::Failed(FAILED_TIMEOUT.to_string()),
+        Failure::Read => ReadFailure::Failed(FAILED_READ.to_string()),
+    }
+}
+
+/// Web の値を表示用へ写す。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn reading_view(r: WebIdleReading) -> fandhe_core::screens::user_idle_show::WebIdleReading {
+    fandhe_core::screens::user_idle_show::WebIdleReading {
+        user: match r.user {
+            UserPresence::Active => UserPresenceView::Active,
+            UserPresence::Idle => UserPresenceView::Idle,
+        },
+        screen: match r.screen {
+            ScreenLock::Locked => ScreenLockView::Locked,
+            ScreenLock::Unlocked => ScreenLockView::Unlocked,
+        },
+    }
+}
+
+/// effect が 1 回の再描画で取る動作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+enum Action {
+    /// 世代と種別で新規に開始する（既存の検知は先に畳む）。
+    Start(u64, WebRequestKind),
+    /// 何もしない（実行中。再描画ループを防ぐ）。
+    Keep,
+    /// 検知を畳む。
+    Stop,
+}
+
+/// effect の判断。`watching_gen` は `Watching` のときだけ現在の世代。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn decide(
+    pending: Option<(u64, WebRequestKind)>,
+    watching_gen: Option<u64>,
+    entry_session: Option<u64>,
+) -> Action {
+    if let Some((generation, kind)) = pending {
+        return if entry_session == Some(generation) {
+            Action::Keep
+        } else {
+            Action::Start(generation, kind)
+        };
+    }
+    match watching_gen {
+        Some(g) if entry_session == Some(g) => Action::Keep,
+        _ => Action::Stop,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::user_idle_show::{
+        IdleView, UserIdleShowState, WebRequestKind, apply_web_change, finish_request, pause_web,
+        pending_request, resume_web,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+    use wasm_bindgen::prelude::*;
+
+    use super::{Action, FAILED_START, decide, failure_view, reading_view};
+    use crate::web::{self, Notice};
+
+    type State = UserIdleShowState;
+
+    /// マウントごとの状態。検知は [`crate::web`] の 1 本を世代ごとに開き直す。
+    struct Entry {
+        /// 動作中の要求の世代。
+        session: Option<u64>,
+        /// その世代の検知の id。
+        sub: Option<u64>,
+        lifecycle_registered: bool,
+        on_pagehide: Closure<dyn FnMut(web_sys::Event)>,
+        on_pageshow: Closure<dyn FnMut(web_sys::Event)>,
+    }
+
+    thread_local! {
+        /// マウントごとの状態（wasm32 は単一スレッド）。
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    /// 既存の Entry にだけ作用する。破棄済みマウントでは `None`（再生成して漏らさない）。
+    fn with<R>(id: u64, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
+        ENTRIES.with(|m| m.borrow_mut().get_mut(&id).map(f))
+    }
+
+    /// 検知を閉じて世代を外す（冪等）。
+    fn teardown(id: u64) {
+        if let Some(Some(sub)) = with(id, |e| {
+            e.session = None;
+            e.sub.take()
+        }) {
+            web::stop(sub);
+        }
+    }
+
+    fn new_entry(applier: &Applier<State>, id: u64) -> Entry {
+        let on_pagehide = {
+            let applier = applier.clone();
+            Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
+                if !ev.is_trusted() {
+                    return;
+                }
+                applier.apply(pause_web);
+                teardown(id);
+            })
+        };
+        let on_pageshow = {
+            let applier = applier.clone();
+            Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
+                let persisted = ev
+                    .dyn_ref::<web_sys::PageTransitionEvent>()
+                    .is_some_and(|e| e.persisted());
+                if ev.is_trusted() && persisted {
+                    applier.apply(resume_web);
+                }
+            })
+        };
+        Entry {
+            session: None,
+            sub: None,
+            lifecycle_registered: false,
+            on_pagehide,
+            on_pageshow,
+        }
+    }
+
+    /// window の pagehide / pageshow を 1 マウントにつき 1 度だけ登録する。失敗時は付けた分を外す。
+    fn install_lifecycle(id: u64) -> bool {
+        let Some(w) = web_sys::window() else {
+            return false;
+        };
+        with(id, |e| {
+            if e.lifecycle_registered {
+                return true;
+            }
+            if w.add_event_listener_with_callback(
+                "pagehide",
+                e.on_pagehide.as_ref().unchecked_ref(),
+            )
+            .is_err()
+            {
+                return false;
+            }
+            if w.add_event_listener_with_callback(
+                "pageshow",
+                e.on_pageshow.as_ref().unchecked_ref(),
+            )
+            .is_err()
+            {
+                let _ = w.remove_event_listener_with_callback(
+                    "pagehide",
+                    e.on_pagehide.as_ref().unchecked_ref(),
+                );
+                return false;
+            }
+            e.lifecycle_registered = true;
+            true
+        })
+        .unwrap_or(false)
+    }
+
+    fn on_notice(applier: &Applier<State>, id: u64, generation: u64, sub: u64, notice: Notice) {
+        // 現在の世代の検知か（世代の進んだ・破棄済みマウントへの通知は捨てる）。
+        let current = is_live(id)
+            && with(id, |e| e.session == Some(generation) && e.sub == Some(sub)).unwrap_or(false);
+        if !current {
+            return;
+        }
+        match notice {
+            Notice::Started(r) => {
+                let r = reading_view(r);
+                applier.apply(move |s| finish_request(s, generation, Ok(r)));
+            }
+            Notice::Changed(r) => {
+                let r = reading_view(r);
+                applier.apply(move |s| apply_web_change(s, generation, r));
+            }
+            Notice::Failed(f) => {
+                // 検知は web 側で閉じている。状態の確定を通知より先に行う（契約表 2・3）。
+                with(id, |e| {
+                    e.session = None;
+                    e.sub = None;
+                });
+                let f = failure_view(f);
+                applier.apply(move |s| finish_request(s, generation, Err(f)));
+            }
+        }
+    }
+
+    fn start(applier: &Applier<State>, id: u64, generation: u64, kind: WebRequestKind) {
+        let on: Rc<dyn Fn(u64, Notice)> = {
+            let applier = applier.clone();
+            Rc::new(move |sub, n| on_notice(&applier, id, generation, sub, n))
+        };
+        // 開いてから id を記録し、その後で始める（同期に届く失敗も照合できるように）。
+        let sub = web::open(on);
+        if with(id, |e| e.sub = Some(sub)).is_none() {
+            web::stop(sub);
+            return;
+        }
+        web::begin(sub, kind == WebRequestKind::Permission);
+    }
+
+    /// `mount_with_effect` へ渡す effect。実行中は `Keep` で何もしない（再描画ループ防止）。
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release("user_idle", release_mount);
+        let id = applier.mount_id();
+        let pending = pending_request(state);
+        let watching_gen = matches!(state.view, IdleView::Watching(_)).then_some(state.generation);
+        let session = ENTRIES.with(|m| {
+            m.borrow_mut()
+                .entry(id)
+                .or_insert_with(|| new_entry(applier, id))
+                .session
+        });
+        match decide(pending, watching_gen, session) {
+            Action::Keep => {}
+            Action::Stop => teardown(id),
+            Action::Start(generation, kind) => {
+                teardown(id);
+                with(id, |e| e.session = Some(generation));
+                if !install_lifecycle(id) {
+                    teardown(id);
+                    let f = super::ReadFailure::Failed(FAILED_START.to_string());
+                    applier.apply(move |s| finish_request(s, generation, Err(f)));
+                    return;
+                }
+                start(applier, id, generation, kind);
+            }
+        }
+    }
+
+    fn release_mount(mount_id: u64) {
+        let Some(entry) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id)) else {
+            return;
+        };
+        if let Some(sub) = entry.sub {
+            web::stop(sub);
+        }
+        if entry.lifecycle_registered
+            && let Some(w) = web_sys::window()
+        {
+            let _ = w.remove_event_listener_with_callback(
+                "pagehide",
+                entry.on_pagehide.as_ref().unchecked_ref(),
+            );
+            let _ = w.remove_event_listener_with_callback(
+                "pageshow",
+                entry.on_pageshow.as_ref().unchecked_ref(),
+            );
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。`pending_request` を観測して
+/// [`crate::web`] の検知をマウントごとに 1 本開き、結果を `finish_request` / `apply_web_change` で返す。
+/// `pagehide` で一時停止し、`pageshow`（`persisted`）で許可を求めずに開始し直す。
+#[cfg(target_arch = "wasm32")]
+pub fn user_idle_show_effect(
+    state: &UserIdleShowState,
+    applier: &fandhe_platform_web::Applier<UserIdleShowState>,
+) {
+    web_screen::effect(state, applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failure_view_is_fixed_text() {
+        assert_eq!(failure_view(Failure::Unsupported), ReadFailure::Unsupported);
+        assert_eq!(
+            failure_view(Failure::PermissionDenied),
+            ReadFailure::PermissionDenied
+        );
+        for (f, t) in [
+            (Failure::Start, FAILED_START),
+            (Failure::Timeout, FAILED_TIMEOUT),
+            (Failure::Read, FAILED_READ),
+        ] {
+            assert_eq!(failure_view(f), ReadFailure::Failed(t.to_string()));
+        }
+    }
+
+    #[test]
+    fn decide_starts_once_per_generation() {
+        let p = WebRequestKind::Permission;
+        assert_eq!(decide(Some((1, p)), None, None), Action::Start(1, p));
+        assert_eq!(decide(Some((1, p)), None, Some(1)), Action::Keep);
+        assert_eq!(decide(Some((2, p)), None, Some(1)), Action::Start(2, p));
+        assert_eq!(
+            decide(Some((3, WebRequestKind::Resume)), None, Some(2)),
+            Action::Start(3, WebRequestKind::Resume)
+        );
+    }
+
+    #[test]
+    fn decide_watching_and_idle_states() {
+        assert_eq!(decide(None, Some(4), Some(4)), Action::Keep);
+        assert_eq!(decide(None, Some(5), Some(4)), Action::Stop);
+        assert_eq!(decide(None, Some(5), None), Action::Stop);
+        // Paused・PermissionDenied・Unsupported・Failed・AwaitingRequest は pending も watching も無い。
+        assert_eq!(decide(None, None, Some(4)), Action::Stop);
+        assert_eq!(decide(None, None, None), Action::Stop);
+    }
 
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;

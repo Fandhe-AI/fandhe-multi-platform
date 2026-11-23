@@ -2,8 +2,8 @@
 //! この crate の `driver` が 1 秒間隔の pull で [`UserIdle::idle_for`] を
 //! 呼び、各 OS 実装（macOS: `CGEventSourceSecondsSinceLastEventType`、Windows: `GetLastInputInfo`
 //! と `GetTickCount`）が本トレイトを実装する。iOS・Android は OS 全体の値を返す公開 API が無く
-//! 対応表で `no`。Web は今は `fandhe-web-dom` 側（#632）で Idle Detection API を使い、本トレイトは
-//! 経由しない。本 crate の `web.rs` へ移した後（#1507）の Web の入口は下の「Web（wasm32）」。
+//! 対応表で `no`。Web は `web.rs`（#632、#1507 で `fandhe-web-dom` から移した）が Idle Detection API を使い、
+//! 本トレイトは経由しない。Web の入口は下の「Web（wasm32）」。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -27,8 +27,6 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
-//!
 //! Idle Detection API は経過秒を返さず、しきい値（`IDLE_THRESHOLD`、Web の下限 60 秒以上）を超えたかどうかと
 //! 画面ロックの状態だけを `change` で知らせる。経過秒を数えて代用しない（嘘の値になる）ため、wasm32 の
 //! [`UserIdle::idle_for`] は常に `Err(Unsupported)` を返し、Web の値は別の同期の入口で読む。
@@ -36,7 +34,7 @@
 //! - 入口: wasm32 だけの `platform_web_user_idle()` が返す `WebUserIdle`（`start` / `read` / `stop`）。購読はページに 1 本で、
 //!   DOM 出力の画面と同じ部品を使う（画面は自分の購読をマウントごとに持つ）
 //! - 値: `read` は `Ok(Some(在席状態と画面ロック))`。在席は操作中 / 離席中（`userState` の `active` / `idle`）、画面ロックは
-//!   ロック中 / ロックされていない（`screenState` の `locked` / `unlocked`）。型は本モジュールに足す（画面の状態型に依存しない）
+//!   ロック中 / ロックされていない（`screenState` の `locked` / `unlocked`）。型は [`WebIdleReading`]（画面の状態型に依存しない）
 //! - `start`: 対応しない環境（非 secure context・`IdleDetector` が無い）は `Err(Unsupported)`。呼び出しの同期区間で
 //!   `IdleDetector.requestPermission()` を呼ぶ（transient activation が要る）。許可後に `new IdleDetector()`・`change` の購読・
 //!   `start({ threshold, signal })`。開始済み・開始中に呼んでも二重に始めない
@@ -81,6 +79,33 @@ impl UserIdle for UnsupportedUserIdle {
     fn idle_for(&self) -> Result<Duration, UserIdleError> {
         Err(UserIdleError::Unsupported)
     }
+}
+
+/// Web の在席状態（Idle Detection API の `userState`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserPresence {
+    /// 操作中（`active`）。
+    Active,
+    /// 離席中（`idle`。しきい値を超えて入力が無い）。
+    Idle,
+}
+
+/// Web の画面ロック（Idle Detection API の `screenState`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenLock {
+    /// ロック中（`locked`）。
+    Locked,
+    /// ロックされていない（`unlocked`）。
+    Unlocked,
+}
+
+/// Web で読める値（経過秒は取れない。上の「Web（wasm32）」）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WebIdleReading {
+    /// 在席状態。
+    pub user: UserPresence,
+    /// 画面ロック。
+    pub screen: ScreenLock,
 }
 
 /// macOS が返す秒（`f64`）を経過時間へ。NaN・負・無限大・`Duration` に収まらない値は失敗

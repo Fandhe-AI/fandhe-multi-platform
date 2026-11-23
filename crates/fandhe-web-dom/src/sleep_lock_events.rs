@@ -10,7 +10,8 @@
 //!
 //! Idle Detection API の `screenState`（`locked` / `unlocked`）を `change` ごとに読み直し、同じ購読で
 //! 直前に読んだ値との違いだけをロック・解除とする（`change` は `userState` の変化でも届くため）。
-//! 呼び出しの部品（`IdleDetector` の取得・例外名）は同じ API を使う [`super::user_idle`] と共有する。
+//! 呼び出しの部品（`IdleDetector` の取得・例外名）は同じ API を使う user-idle の Web 実装（機能 crate へ移した、#1507）と
+//! 同じ形を本モジュールに持つ。
 //!
 //! - 押下に続く再描画の同期区間で `IdleDetector.requestPermission()`
 //! - 許可後に `new IdleDetector()`、`change` の購読、`start({ threshold, signal })`
@@ -164,7 +165,28 @@ mod web {
     };
     use crate::is_current;
     use crate::mount::{is_live, Applier};
-    use crate::user_idle::{detector_ctor, error_name, get, threshold_ms};
+
+    fn get(o: &JsValue, key: &str) -> JsValue {
+        Reflect::get(o, &JsValue::from_str(key)).unwrap_or(JsValue::UNDEFINED)
+    }
+
+    fn error_name(e: &JsValue) -> String {
+        get(e, "name").as_string().unwrap_or_default()
+    }
+
+    /// `IdleDetector` コンストラクタ。非 secure context・非対応では `None`。
+    fn detector_ctor() -> Option<Function> {
+        let w = web_sys::window()?;
+        if !w.is_secure_context() {
+            return None;
+        }
+        get(&w, "IdleDetector").dyn_into::<Function>().ok()
+    }
+
+    /// `start` に渡すしきい値（ms）。Web の下限 60,000 ms 以上。
+    fn threshold_ms() -> f64 {
+        fandhe_core::screens::user_idle_show::IDLE_THRESHOLD.as_millis() as f64
+    }
 
     type State = SleepLockEventsShowState;
 

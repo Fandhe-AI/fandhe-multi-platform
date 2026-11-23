@@ -338,7 +338,6 @@ fn release_features(mount_id: u64) {
     super::translation::release_mount(mount_id);
     super::pen_stylus::release_mount(mount_id);
     super::background_download::release_mount(mount_id);
-    super::user_idle::release_mount(mount_id);
     super::sleep_lock_events::release_mount(mount_id);
     super::serial_port::release_mount(mount_id);
     super::video_capture::release_mount(mount_id);

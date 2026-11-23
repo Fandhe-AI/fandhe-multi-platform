@@ -76,7 +76,7 @@
       "safari": "非対応（Idle Detection API）。visibilitychange は対応",
       "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#806）",
-      "impl": "crates/fandhe-web-dom/src/sleep_lock_events.rs + crates/fandhe-web-dom/src/user_idle.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/sleep_lock_events_show.rs + crates/fandhe-cap-sleep-lock-events/src/contract.rs、Issue #1063",
+      "impl": "crates/fandhe-web-dom/src/sleep_lock_events.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/sleep_lock_events_show.rs + crates/fandhe-cap-sleep-lock-events/src/contract.rs、Issue #1063",
       "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue #1063）。Chromium 系のみ（Chrome 94〜）。Idle Detection API は experimental で Baseline ではない（MDN）。`locked` はスクリーンセーバーも含む（仕様の定義）。`screenState` は `start()` 前は null のため、受け取りを始めるまでロック状態は「不明」と出す。`change` は `userState` の変化でも届き、どちらが変わったかは渡されないため、同じ購読の中で直前に読んだ `screenState` との違いでロック・解除を決める（今の状態の表示は毎回 `screenState` を読み直す）。null・未知の値は読み取り失敗とし、次に読めた値は基準にするだけで出来事にしない。許可の拒否は「許可されていない」と出し、開始失敗と分ける。開始の解決前に届いた `change` は基準を置くだけで出来事にしない。pagehide で止め（正常）、bfcache から戻っても自動で再開しない。`start()` の呼び出しを起点に 10 秒の期限を置く。`visibilitychange` では止めない（ロックで非表示になるのは受け取りたい場面そのもの）"
     }
   },
