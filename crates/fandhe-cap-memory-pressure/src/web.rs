@@ -69,8 +69,8 @@ fn error_from_name(name: Option<&str>) -> MemoryPressureError {
 /// 購読 1 本への通知。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) enum Notice {
-    /// 記録が届いた（写せた合図だけ。空では届けない）。
-    Records(Vec<PressureEvent>),
+    /// 記録が 1 件届いた（写せた合図だけ）。1 回の配信に複数あっても 1 件ずつ、購読が生きている間だけ届ける。
+    Record(PressureEvent),
     /// 最初の `observe()` が解決した。
     Started,
     /// `observe()` が拒否された。購読は外れている。
@@ -273,10 +273,12 @@ mod browser {
                         )
                     })
                     .collect();
-                // 外した後に届いた記録は捨てる。
-                let on = SUBS.with(|m| m.borrow().get(&id).map(|s| s.on.clone()));
-                if let (Some(on), false) = (on, events.is_empty()) {
-                    on(Notice::Records(events));
+                // 外した後に届いた記録は捨てる。通知先の中で購読が外れうるため、1 件ごとに確かめ直す。
+                for e in events {
+                    let Some(on) = SUBS.with(|m| m.borrow().get(&id).map(|s| s.on.clone())) else {
+                        break;
+                    };
+                    on(Notice::Record(e));
                 }
             });
         let failed = MemoryPressureError::Internal("memory_pressure start");
@@ -328,11 +330,7 @@ mod browser {
         ) -> Result<Box<dyn SubscriptionGuard>, MemoryPressureError> {
             let id = subscribe(Rc::new(move |n| {
                 match n {
-                    Notice::Records(events) => {
-                        for e in events {
-                            on_signal(Signal::Event(e));
-                        }
-                    }
+                    Notice::Record(e) => on_signal(Signal::Event(e)),
                     Notice::Started => return,
                     Notice::Failed(_) => on_signal(Signal::Failed),
                 }

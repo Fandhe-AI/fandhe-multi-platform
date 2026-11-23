@@ -494,11 +494,9 @@ mod web_screen {
         }
         // 記録・状態の更新は借用の内側、apply（同期で再描画と effect が走る）は借用を落としてから。
         match notice {
-            Notice::Records(events) => {
+            Notice::Record(ev) => {
                 let started = with_current(id, generation, |sub| {
-                    for ev in events {
-                        sub.log.record(ev);
-                    }
+                    sub.log.record(ev);
                     sub.started
                 });
                 // 開始完了前の記録は残し、`Started` の反映時にまとめて出す。
