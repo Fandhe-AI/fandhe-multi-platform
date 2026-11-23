@@ -1,9 +1,9 @@
 //! Phase 11 の拡充ループ（親 #167、Issue #810）: スリープ・画面の消灯と点灯・ロックと解除の
 //! 出来事を OS の通知で受け取る契約。本 crate の `driver`
 //! （effect ドライバ）が [`SleepLockEvents::start`] で購読を開始し、各 OS 実装（macOS・Windows: #810、
-//! Android: #811）が本トレイトを実装する。iOS は対応表で保留（`UnsupportedSleepLockEvents`）。Web は `fandhe-web-dom` の
-//! `sleep_lock_events` が本トレイトを通らずに同じ結果の種類で実装する（ブラウザの Promise・イベントは
-//! 同期のトレイトに載らない。`EventLog` と本モジュールの純関数は共有する）。
+//! Android: #811）が本トレイトを実装する。iOS は対応表で保留（`UnsupportedSleepLockEvents`）。Web は今は `fandhe-web-dom` の
+//! `sleep_lock_events` が本トレイトを通らずに同じ結果の種類で実装する（`EventLog` と本モジュールの純関数は共有する）。
+//! 本 crate の `web.rs` へ移した後（#1507）は wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 出来事は OS の通知、今の状態は OS へ問い直す
 //!
@@ -43,6 +43,24 @@
 //! Web の Chromium 系以外（非対応表示）・iframe 埋め込み・Permissions Policy の拒否と利用者の拒否の区別
 //! （どちらも許可なし）・許可ダイアログの応答待ちの期限・ページが非表示の間に届く `change` の遅れと、
 //! その間にロックと解除が続いたときの取りこぼし・スクリーンセーバーをロックとして数えること。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! - [`SleepLockEvents::support`]: secure context かつ `IdleDetector` があるときだけ `Locked` / `Unlocked` とロック状態。
+//!   スリープ・復帰・画面の消灯と点灯は Web に通知が無く、知らせないと宣言する
+//! - [`SleepLockEvents::start`]: 対応しない環境は `Err(Unsupported)`。呼び出しの同期区間で `IdleDetector.requestPermission()` を
+//!   呼ぶ（transient activation が要る。DOM 出力では「開始」押下の中で呼ばれる）。Promise のため `Ok` は「開始を受け付けた」で、
+//!   許可後に `new IdleDetector()`・`change` の購読・`start({ threshold, signal })` を行う。許可されない・拒否・`start()` の期限
+//!   （呼び出しを起点に 10 秒）切れは種類を区別せず [`Signal::Failed`] として 1 回届け、abort・リスナー解除・`clearTimeout` を行う。
+//!   DOM 出力の画面は同じ部品を使い、拒否を許可なし、それ以外を開始失敗として出す
+//! - 出来事は上の「方式」どおり `screenState` の差だけで決める。guard は購読の id だけを持ち（`Send`）、drop で abort して
+//!   リスナーを外す。外した後・古い購読に届いた `change` は捨てる
+//! - `pagehide` で abort し、`pageshow`（`persisted` が真）で許可を求めずに `start` だけをやり直す（直前の値は捨て、
+//!   読めない期間をまたぐ差を出来事にしない）。DOM 出力の画面は `pagehide` で止め、自動で再開しない
+//! - [`SleepLockEvents::read_current`]: ロックは生きている購読の `screenState` を読む（購読が無い・null・未知の値は
+//!   [`LockState::Unknown`]）。画面の状態は `None`。対応しない環境は `Err(Unsupported)`
 //!
 //! # 後続 OS の要点
 //!

@@ -9,7 +9,10 @@
 //! [`platform_user_idle`] の cfg 分岐が全対象 OS の最終形。macOS は `macos`、Windows は
 //! `windows` が `implementation()` を持つ。iOS・Android は OS 全体の値を返す公開 API が
 //! 無く対応表で `no` のため、fallback の `UnsupportedUserIdle`（常に `Unsupported`）が受け持ち、
-//! 専用のスタブモジュールは置かない。Web は `fandhe-web-dom`（#632）で本 dispatch を通らない。
+//! 専用のスタブモジュールは置かない。Web は今は `fandhe-web-dom`（#632）で本 dispatch を通らない。本 crate の `web.rs` へ
+//! 移した後（#1507）も wasm32 の [`platform_user_idle`] は `UnsupportedUserIdle` のまま（経過秒は取れない）で、Web の値は
+//! `platform_web_user_idle()` で読む。DOM 出力の画面用に同名の wasm32 版 `user_idle_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）を持ち、native の 1 秒間隔の pull（`Instant`）は wasm32 では外す。
 //! ダミーの成功実装へは倒さない。
 //!
 //! # 再描画の予約（契約表 4）

@@ -1,7 +1,8 @@
 //! user-idle の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。OS 全体の無操作時間を 1 秒間隔で読む。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`user_idle_show_effect`）。macOS（CoreGraphics）と Windows（`GetLastInputInfo`）が実装し、
-//! Web 実装は `fandhe-web-dom` に残る（`contract` の純関数・定数を共用）。iOS・Android は OS 全体の値を返す API が無く `Unsupported`。
+//! Web 実装は今は `fandhe-web-dom` に残る（`contract` の純関数・定数を共用。#1507 で本 crate の `web.rs` へ移し、
+//! wasm32 の入口 `platform_web_user_idle()` と wasm32 版 `driver::user_idle_show_effect` から使う）。iOS・Android は OS 全体の値を返す API が無く `Unsupported`。
 //! 守る範囲は不正値（NaN・負・折り返し）を成功に畳まないこと。守らない範囲は別セッション・RDP の入力。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。

@@ -1,8 +1,9 @@
 //! Phase 11 の拡充ループ（親 #179、Issue #911）: メモリ逼迫（と Web の CPU 負荷）の通知を OS の
 //! 通知で受け取る契約。`driver.rs`（effect ドライバ）が
 //! [`MemoryPressure::start`] で購読を開始し、各 OS 実装（macOS・Windows: #911、iOS: b-ios、Android:
-//! b-android、Web: `fandhe-web-dom`）が本トレイトを実装する。それ以外の環境は
-//! [`UnsupportedMemoryPressure`] が非対応を返す。
+//! b-android）が本トレイトを実装する。それ以外の環境は [`UnsupportedMemoryPressure`] が非対応を返す。
+//! Web は今は `fandhe-web-dom` が本トレイトを通らずに同じ結果の種類で実装する。本 crate の `web.rs` へ移した後
+//! （#1507）は wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 合図は OS の通知、今の状態は OS へ問い直す
 //!
@@ -16,9 +17,9 @@
 //! - 受信中: [`MemoryPressure::start`] が `Ok` で、guard が生きている間
 //! - 停止（利用者の操作・画面を離れた）= 正常。[`SubscriptionGuard`] の drop は失敗を生まない
 //! - 開始失敗: `Err(Internal("memory_pressure start"))`。失敗時は OS 資源を残さない
-//! - 許可なし（Web の Permissions Policy 拒否）: `Err(PermissionDenied("memory_pressure"))`。
+//! - 許可なし（Web の DOM 出力の画面での Permissions Policy 拒否）: `PermissionDenied("memory_pressure")`。
 //!   非対応とは別の文言で出す
-//! - 非対応（Web の `NotSupportedError` を含む）: `Err(Unsupported("memory_pressure"))`
+//! - 非対応（Web の DOM 出力の画面での `NotSupportedError` を含む）: `Err(Unsupported("memory_pressure"))`
 //! - 実行中の失敗: [`Signal::Failed`]（Windows の待機失敗など）。成功を装わない
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
@@ -30,15 +31,34 @@
 //!
 //! 守らない範囲: 画面を開く前・止めた後の合図、背景で停止中の合図、Windows の中間帯をまたぐ変化
 //! （Low → 中間 → Low 等）、Web の implicit focus を失った間の記録と間引き、OS 間の「逼迫」基準の差、
-//! システム全体の値でありプロセス単位でないこと、複数プロセス・複数窓・複数タブ、OS 側の通知の遅れ。
+//! システム全体の値でありプロセス単位でないこと、複数プロセス・複数窓・複数タブ、OS 側の通知の遅れ、
+//! Web の `thermals`（仕様で at-risk）・Firefox・Safari（非対応）・本トレイト経由での拒否の種類の区別。
 //! 合図に応じたメモリ解放などの処理はしない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! - Web にメモリ逼迫の標準通知は無い。Compute Pressure API の `PressureObserver.observe("cpu")` で CPU の負荷段階を
+//!   [`PressureEvent::CpuNominal`] 〜 [`PressureEvent::CpuCritical`] として返す（メモリの合図ではない）。`cpu` 以外の
+//!   source、未知・欠けた state の記録は捨てる
+//! - [`MemoryPressure::support`]: `PressureObserver` があり、`knownSources` が `cpu` を含む（または読めない）ときだけ CPU の
+//!   4 種類。今の状態は読めない（[`MemoryPressure::read_current`] は常に `Ok(None)`）
+//! - [`MemoryPressure::start`]: 対応しない環境は `Err(Unsupported)`。observer の構築・`observe` の呼び出しが同期で失敗したら
+//!   `Err(Internal("memory_pressure start"))`（OS 資源を残さない）。`observe()` は Promise のため、`Ok` は「開始を受け付けた」で、
+//!   後から届いた拒否（`NotSupportedError`・`NotAllowedError` を含む）は種類を区別せず [`Signal::Failed`] として 1 回届け、
+//!   observer を `disconnect` する。DOM 出力の画面は同じ部品を使い、拒否の種類を非対応・許可なし・開始失敗に分けて出す
+//! - guard は購読の id だけを持ち（`Send`）、drop で `disconnect` してリスナーを外す。外した後に届いた記録は捨てる
+//! - `pagehide` で `disconnect` し、`pageshow`（`persisted` が真）で `observe` し直す（bfcache 復帰後に observer が配信を続けるかは
+//!   仕様上確かめられないため）。DOM 出力の画面は `pagehide` で止め、「画面を離れたため止めました」と出す
+//! - `observe()` に許可ダイアログは無く、期限は置かない
 //!
 //! # 後続 OS の要点
 //!
 //! OS 資源は `id` で持ち、生ポインタを渡さない。停止は「登録解除 → OS の解除 → 解放」の順で、ロックの
 //! 内側では待たない。iOS はメモリ警告と dispatch source を [`event_from_apple`] の符号化で返す。
 //! Android は trim 値を [`PressureEvent::Trim`] にそのまま持ち（未知値も捨てない）、`lowMemory` は
-//! [`MemoryLevel::Low`] / [`MemoryLevel::NotLow`] で返す。Web は `fandhe-web-dom` が同じ型を使う。
+//! [`MemoryLevel::Low`] / [`MemoryLevel::NotLow`] で返す。
 
 use std::sync::Arc;
 

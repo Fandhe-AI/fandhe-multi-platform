@@ -9,7 +9,9 @@
 //! [`platform_sleep_lock_events`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_sleep_lock_events`、Windows: `windows_sleep_lock_events`
 //! （いずれも #810）、Android: `android_sleep_lock_events`（#811 が埋めるスタブ））。それ以外（iOS・Linux 等）は
-//! `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web は本ドライバを通らない。
+//! `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない。本 crate の
+//! `web.rs` へ移した後（#1507）は [`platform_sleep_lock_events`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に
+//! 同名の wasm32 版 `sleep_lock_events_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS は `extern "C"` の
 //! 受け口 `fandhe_rust_sleep_lock_events_fire` を使う。
 //!

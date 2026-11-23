@@ -1,8 +1,9 @@
 //! Phase 11 の拡充ループ（親 #1128、Issue #1274）: 電源状態（電池残量・充電状態・省電力モード・
 //! 熱状態）を 1 回読む契約。`driver.rs` が 1 秒間隔の pull で
 //! [`PowerState::read`] を呼び、各 OS 実装（macOS: IOKit + `NSProcessInfo`、Windows:
-//! `GetSystemPowerStatus`、iOS: #1275、Android: #1276）が本トレイトを実装する。Web は
-//! `fandhe-web-dom` 側（#1277）で Battery Status API を使い、本トレイトは経由しない。
+//! `GetSystemPowerStatus`、iOS: #1275、Android: #1276）が本トレイトを実装する。Web は今は
+//! `fandhe-web-dom` 側（#1277）で Battery Status API を使い、本トレイトは経由しない。Web の実装を本 crate の
+//! `web.rs` へ移した後（#1507）は、wasm32 も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -31,11 +32,27 @@
 //! 「充電中ビットかつ 100%」のときだけ。AC 接続で充電ビットが無い場合などは [`Charging::Unknown`]
 //! にし、放電中とは偽らない。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を本 crate の `web.rs` へ移した後（#1507）の契約。移すまで wasm32 は `Unsupported`。
+//!
+//! - `navigator.getBattery()` はページに 1 回だけ呼ぶ（初回の [`PowerState::read`] で始める）。DOM 出力の画面と
+//!   同じ `BatteryManager` を読む。解決後は `level` / `charging` / `chargingTime` / `dischargingTime` を読むたびに読み直す
+//! - 解決を待つ間の `read` は `Ok`（電池 [`Battery::Unknown`]・省電力 `None`・熱 [`Thermal::Unknown`]）。0% や電池なしで代用しない
+//! - 電池状態を報告できない環境が返す組（`level` 1・`charging` 真・`chargingTime` 0・`dischargingTime` ∞）は、
+//!   電池なしとも満充電とも断定せず [`Battery::Unknown`]。満充電を明示する手段が無いため [`Charging::Full`] は出さない
+//! - 型が想定外の項目は、その項目だけ不明（`level` は `None`、充電状態は [`Charging::Unknown`]）
+//! - 非 secure context・`getBattery` が無い・reject の例外名が `NotAllowedError` / `SecurityError`: 以後の `read` は
+//!   `Err(Unsupported)`。その他の reject・呼び出しの失敗: 以後の `read` は `Err(Internal)`。どちらもページの再読み込みまで
+//!   `getBattery` を呼び直さない
+//! - 省電力・熱に API は無く、常に `None` / [`Thermal::Unknown`]
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 嘘の値を出さない（電池なし・不明・0% の区別）、1 プロセス内の取得、失敗を成功値へ畳まない。
 //! 守らない: OS 間の値の一致、変化の反映遅れ（読み取り間隔 1 秒ぶん）、複数プロセス、
-//! スリープ復帰直後の古い値（OS 側の更新待ち）。
+//! スリープ復帰直後の古い値（OS 側の更新待ち）、Web の複数タブ間の一致・ブラウザによる `level` の丸め・
+//! 一時的な reject からの回復（再読み込みまで失敗のまま）。
 //!
 //! 並行性: 読み取りは UI スレッドの effect 1 本だけで、ワーカー・コールバック・変化通知の
 //! 購読を持たない。集約すべき並行経路は無い。
