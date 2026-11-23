@@ -38,7 +38,10 @@ use fandhe_core::screens::ar_show::{
 };
 use fandhe_device::compass::WaitTracker;
 
-use super::compass::STALE_MS;
+/// 受信から経過してよい上限（ms）。超えた値は「途絶」として値なし扱いにする
+/// （compass-heading の Web 実装と同じ値。#1506 で compass を機能 crate へ移したときにここへ置いた）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const STALE_MS: f64 = 2000.0;
 
 /// `getViewerPose` の結果から状態を作る。`None`（姿勢なし）は追跡不能、`emulatedPosition` は制限付き。
 /// 位置の検証は `checked_reading` に任せ、不正なら値なし。水平面は数えない。
@@ -166,7 +169,7 @@ mod web {
         classify_request_error, failure_view, on_visibility, reading_from_pose, reading_view, tick,
         Tick,
     };
-    use crate::compass::is_current;
+    use crate::is_current;
     use crate::mount::{is_live, root_of, Applier};
 
     type Latest = Rc<super::Stamped>;
@@ -591,7 +594,7 @@ mod web {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compass::is_current;
+    use crate::is_current;
 
     fn r() -> ArReading {
         reading_from_pose(Some(([0.0; 3], false))).unwrap()

@@ -147,7 +147,7 @@ mod web {
         decide, failure_from_error_name, permission_outcome, reading_from, threshold_ms, Action,
         FAILED_READ, FAILED_START, FAILED_TIMEOUT, START_TIMEOUT_MS,
     };
-    use crate::compass::is_current;
+    use crate::is_current;
     use crate::mount::{is_live, Applier};
 
     type State = UserIdleShowState;

@@ -162,7 +162,7 @@ mod web {
         decide, failure_from_error_name, initial_current, kind_from_device, lock_view,
         permission_outcome, support_from, Action, START_TIMEOUT_MS,
     };
-    use crate::compass::is_current;
+    use crate::is_current;
     use crate::mount::{is_live, Applier};
     use crate::user_idle::{detector_ctor, error_name, get, threshold_ms};
 
