@@ -59,8 +59,6 @@
 //!   純関数（`play()` 拒否の写像・位置の検証・期限・中断判定）のみ `wasm32` gate の外に置く
 //! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
 //!   純関数（ハンドルの検査・サイズ検査・失敗種別の写像）のみ `wasm32` gate の外に置く
-//! - [`flashlight`]: 「ライト（トーチ）」画面の Web 経路（親 #106、Issue #462）。
-//!   純関数（失敗種別の写像・読み戻し・確認ループの判定）のみ `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
 //!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
 //! - [`ar`]: 「AR 表示」画面の Web 経路（親 #90、Issue #309）。WebXR `immersive-ar` + `dom-overlay`。
@@ -189,8 +187,6 @@ pub mod autofill_otp;
 /// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod barcode_scan;
-/// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`color_picker`] と同じ理由で gate を外す。
-pub mod flashlight;
 /// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod media_cast;

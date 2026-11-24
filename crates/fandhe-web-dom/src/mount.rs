@@ -307,7 +307,6 @@ pub fn mount_with_effect<S: 'static>(
 fn release_features(mount_id: u64) {
     super::file_picker::release_mount(mount_id);
     super::ar::release_mount(mount_id);
-    super::flashlight::release_mount(mount_id);
     super::color_picker::release_mount(mount_id);
     super::camera_preview_stream::release_mount(mount_id);
     super::file_association::release_mount(mount_id);

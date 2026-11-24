@@ -4,7 +4,7 @@
 //! 扱う範囲は「ライトを点ける / 消す」と「OS から読み戻した点灯状態」だけ（明るさ調整・点滅は
 //! 扱わない）。対象は iOS / Android / Windows / Web（macOS は `n-a`）。本 crate の
 //! `driver`が [`Flashlight::set_on`] で要求し、[`Flashlight::is_on`] で読み戻した値を画面
-//! （`fandhe_core::screens::flashlight_toggle`）へ返す。Web は今は `fandhe-web-dom` が直接配線する（移した後は下の「Web（wasm32）」）。
+//! （`fandhe_core::screens::flashlight_toggle`）へ返す。Web は本 crate の `web.rs` が同じ契約で実装する（下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -35,12 +35,12 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）。
 //! 点灯は `getUserMedia`（許可ダイアログを含む）→ `applyConstraints` の Promise の連なりで、許可の拒否は reject でしか分からない。
 //! `set_on` で `PermissionDenied` を返せないため、同期の `platform_flashlight()` は wasm32 でも [`UnsupportedFlashlight`]。
 //!
-//! - 入口: 新しい `begin_flashlight(on)` が要求 id を返し、`poll_flashlight(id)` が `Option<Result<(), FlashlightError>>` を
-//!   1 度だけ返す。使わない要求は `discard_flashlight(id)` で捨てる。いまの点灯状態は新しい `flashlight_is_on()`（同期）が
+//! - 入口: `begin_flashlight(on)` が要求 id を返し、`poll_flashlight(id)` が `Option<Result<(), FlashlightError>>` を
+//!   1 度だけ返す。使わない要求は `discard_flashlight(id)` で捨てる。いまの点灯状態は `flashlight_is_on()`（同期）が
 //!   [`Flashlight::is_on`] と同じ型で答える。wasm32 以外の 4 関数は `Unsupported` / `None` / `false` / `Err(Unsupported)`
 //!   （同期の [`Flashlight`] を使う）
 //! - begin は API を同期で呼んでから戻る。secure context でない・`navigator.mediaDevices.getUserMedia` が無い → `Err(Unsupported)`、

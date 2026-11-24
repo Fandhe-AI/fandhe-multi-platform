@@ -1591,7 +1591,7 @@ pub fn mount_wake_lock_toggle_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「ライト（トーチ）」（親 #106、Issue #462）を
-/// マウントする検証専用エントリポイント。`super::flashlight::flashlight_toggle_effect` が
+/// マウントする検証専用エントリポイント。`fandhe_cap_flashlight::driver::flashlight_toggle_effect`（#1512 で機能 crate へ移した）が
 /// `getUserMedia` + `torch` 制約を駆動する。`Idle` の画面は点灯・消灯の両ボタンを持つため足さない。
 #[wasm_bindgen]
 pub fn mount_flashlight_toggle_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1602,7 +1602,7 @@ pub fn mount_flashlight_toggle_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::flashlight::flashlight_toggle_effect,
+        fandhe_cap_flashlight::driver::flashlight_toggle_effect,
     )
 }
 
