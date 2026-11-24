@@ -264,8 +264,8 @@ printf '%s\n\ndependsOn: #%s\n' "${A_BODY}" "${DOCS}" | gh issue edit "${A}" --b
   `<Pascal>Error::Unsupported` を返す薄い関数 1 つのスタブを OS 別モジュールに置く。Web が対象なら、dispatch の
   `#[cfg(target_arch = "wasm32")]` の分岐（fallback 行の `not(any(...))` にも `target_arch = "wasm32"` を足す）と `web.rs` のスタブも置く。
   後続の子は自分の OS のモジュールだけを埋め、dispatch・fallback 行・`mod` 列を触らない。
-  機能 crate の新設に伴う `fandhe` の feature・再公開・`registry.rs`・`sync` の一覧・`register_teardown()` も (a) で済ませ、
-  後続の子は触らない（後続が触るのは自分の OS のモジュール・薄層・宣言の OS 節 `[package.metadata.fandhe.<os>]`・
+  機能 crate の新設に伴う `fandhe` の feature・再公開・起動前の登録（`entry/lifecycle.rs`）・`registry.rs`・
+  `sync` の一覧・`register_teardown()` も (a) で済ませ、後続の子は触らない（後続が触るのは自分の OS のモジュール・薄層・宣言の OS 節 `[package.metadata.fandhe.<os>]`・
   その OS の依存だけ）。例外は 2 つ。Android の子は、再生成時の破棄（`reset_*`）を足すなら `register_teardown()` の
   `#[cfg(target_os = "android")]` 付きの `.on_android_recreate(...)` 1 行と、`lib.rs` の Android 限定の再公開を足してよい
   （(a) にスタブを置かせるより衝突が少ない）。Web の子は、`driver.rs` の wasm32 版 effect と `fandhe-web-dom` のマウント
@@ -438,7 +438,16 @@ fix ループが直せず残ったものは人間へ上げて止まります。*
 
 #### 兄弟 PR の競合
 
-生成物をコミットしなくても、兄弟 PR（同じ機能の別 OS・機能をまたいだ Android 同士等）は共通ファイルで競合します。
+生成物をコミットしなくても、兄弟 PR は共通ファイルで競合します。Android の Java の受け口・Rust 側は機能 crate ごとに
+分かれたので、`platforms/android` の `MainActivity.java` と機能 crate の `android.rs` は競合の元になりません。
+今の構成で同じ行を触りうるのは次のファイルです（Step 2 の (a) の骨格で減らせるのは同じ機能の分だけ）。
+
+| 兄弟 | 競合しうるファイル |
+| --- | --- |
+| 同じ機能の別 OS | 機能 crate の `Cargo.toml`（宣言の OS 節・OS 別の依存）・`lib.rs`（Android 限定の再公開）・`driver.rs`（Android の `.on_android_recreate(...)`・Web の wasm32 版 effect）、`Cargo.lock` |
+| 機能をまたぐ (a) どうし | `crates/fandhe` の `Cargo.toml`（feature 一覧）・`src/lib.rs`（再公開）・`src/entry/lifecycle.rs`（起動前の登録）、`crates/fandhe-gallery` の `Cargo.toml`（`sync` の一覧）・`src/screens/registry.rs`、`crates/fandhe-core/src/screens/mod.rs`、`Cargo.toml`（workspace の依存を足すとき）、`Cargo.lock` |
+| 機能をまたぐ Web の子どうし | `crates/fandhe-web-dom` の `Cargo.toml`・`src/demo.rs`・`web/index.html`、`Cargo.lock` |
+
 1 本マージするたびに、残りの open な PR の `mergeable` を確かめます（`UNKNOWN` は数十秒で確定する）。
 
 `CONFLICTING` になったら **main で手で解かず、その機能の `parent` で implement-issue-tree を再実行**します。
@@ -612,8 +621,8 @@ KNOWN_CONFLICTING="1260" scripts/device/wait-pr-ready.sh 1247 1248 1249  # 報�
   `git ls-remote origin 'refs/heads/*'` を見て、マージ済み PR のブランチが残っていれば消す
 
 マージは機能をまたいでも 1 本ずつ行います。マージで生じた残りの PR の競合は、回し直した待機スクリプトが
-`CONFLICTING` で拾います（Step 4「兄弟 PR の競合」）。共通ファイルに触る範囲が狭い PR（Web・Windows 等）から
-先に入れると、後続の競合が減ります。マージしたら、確認用 issue に PR 番号を書き足します（Step 7）。
+`CONFLICTING` で拾います（Step 4「兄弟 PR の競合」）。共通ファイルに触る範囲が狭い PR（iOS・Windows・macOS の子。
+自分の機能 crate だけを触る）から先に入れると、後続の競合が減ります。(a) と Web の子は機能をまたいで共通ファイルを触ります。マージしたら、確認用 issue に PR 番号を書き足します（Step 7）。
 
 #### CODEOWNERS 対象を除外する理由
 
@@ -752,7 +761,7 @@ implement-issue-tree へ渡す issue・指示には、契約表 `docs/architectu
 | CI が全 pass なのでマージ可能と判断する | 未解決レビュースレッドを GraphQL で必ず併せて確認する |
 | codex の指摘を鵜呑みにして直す | 指摘の前提をコードで裏取りする。既に直っていてスレッドが残っているだけのことがある |
 | 生成物（`capabilities.md` / `.html`）をコミットする | 生成物は git に入れない（`.gitignore`）。SSOT は `capabilities/<id>.json` だけ |
-| 生成物をコミットしないので兄弟 PR は競合しないと考える | 共通ファイル（dispatch の cfg・機能 crate の `lib.rs`・`Cargo.toml` の宣言・`crates/fandhe` の feature 一覧・カタログの `registry.rs`・共通コア画面）で競合する。(a) で骨格を先に置き（Step 2）、残った競合は再実行で解かせる（Step 4） |
+| 生成物をコミットしないので兄弟 PR は競合しないと考える | 共通ファイル（同じ機能では機能 crate の `Cargo.toml`・`lib.rs`・`driver.rs`、機能をまたぐと `crates/fandhe` の feature 一覧・カタログの `registry.rs`・`fandhe-web-dom` のマウント、どちらも `Cargo.lock`）で競合する。一覧は Step 4「兄弟 PR の競合」。(a) で骨格を先に置き（Step 2）、残った競合は再実行で解かせる（Step 4） |
 | 競合した PR の状態ファイル項目を消して再実行する | 再開できず実装からやり直しになる。`pr` と `branch` を持つ項目は残す（Step 4） |
 | 終わった run の worktree を放置して次の run を起動する | 容量ゲートで新規着手が止まる。Step 9 の手順で片付けてから起動する |
 | 再実行が `state-unverified` で全件空振りする | 状態ファイルの項目の照合（読み込み時のハッシュ）が 2 巡しても合わなかった。7 周目は、容量ゲートで止まった run が長い note 付きで書いた未着手項目が原因だった。`cp` で控えを取り、**`pr` が 0 か無く・`branch` が空で・worktree の実体が無い項目だけ** `jq 'del(.items["<n>"])'` で消して再実行する。ファイル全体の照合が合わないと言われた場合（implement-issue-tree は `mv <file> <file>.aside` を指示する）は、退避すると open な PR を持つ項目の記録も失われるため、止めて人間へ報告する |
