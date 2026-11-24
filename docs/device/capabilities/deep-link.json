@@ -45,11 +45,11 @@
       "note": "未実装。前提は iOS と同じ `apple-app-site-association` の配信（macOS 11 以上は Apple の CDN 経由、公式）。素の実行体には profile を置けず .app 化が要る（url-scheme の Mac 目視は `scripts/apple/bundle-macos-url-scheme.sh` で .app 化している）。winit 0.30 の application delegate は差し替えると panic する（`crates/fandhe-device/src/url_scheme.rs` の doc）"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "App URI handlers（package manifest の `windows.appUriHandler` + `windows-app-web-link` JSON）",
       "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/web-to-app-linking",
       "note": "公式に「Packaging required」と明記。独自 scheme の起動は url-scheme（レジストリ）で代替可",
-      "detail": "できない（`windows.appUriHandler` は packaged app 必須。前提の素の exe には identity が無く、レジストリ登録では https リンクのドメイン別検証付き横取りができない）"
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。`windows.appUriHandler` は「full MSIX package or a sparse package」と明記され、素の exe のレジストリ登録では https リンクのドメイン別検証付き横取りができない。本番は自分のドメインへ `windows-app-web-link` を置く（区分 A）。独自 scheme の起動は url-scheme で代替できる"
     },
     "web": {
       "status": "n-a"

@@ -42,13 +42,14 @@
       "note": "ベンダー単位の ID が無い。`IOPlatformUUID` は全アプリ共通の機体 ID で、Apple の『端末を一意に識別する目的で導き出さない』に触れうるため扱わない。自前 UUID は OS の値ではないため扱わない。"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "`SystemIdentification.GetSystemIdForPublisher`（unpackaged では全アプリで同じ値）",
       "url": [
         "https://learn.microsoft.com/en-us/uwp/api/windows.system.profile.systemidentification.getsystemidforpublisher",
         "https://learn.microsoft.com/en-us/uwp/api/windows.system.profile.systemidentification"
       ],
-      "note": "unpackaged では全アプリで同じ値（公式）で、発行元単位にならない。`MachineGuid` は公式文書が無い。自前 UUID は OS の値ではないため扱わない。"
+      "note": "unpackaged では全アプリで同じ値（公式）で、発行元単位にならない。`MachineGuid` は公式文書が無い。自前 UUID は OS の値ではないため扱わない。",
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。`GetSystemIdForPublisher` は unpackaged では全アプリで同じ値になり、発行元単位にならない。identity を持てば発行元ごとに値が分かれる見込み（区分 A）"
     },
     "web": {
       "status": "no",

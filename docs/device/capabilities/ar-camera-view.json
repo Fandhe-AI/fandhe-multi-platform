@@ -20,11 +20,10 @@
       "impl": "crates/fandhe-cap-ar/src/ios.rs + crates/fandhe-cap-ar/ios/fandhe_ios_ar.m + crates/fandhe-cap-ar/src/driver.rs + crates/fandhe-core/src/screens/ar_show.rs + crates/fandhe-cap-ar/src/contract.rs、Issue #1009"
     },
     "android": {
-      "status": "no",
+      "status": "possible",
       "api": "ARCore（`com.google.ar.core`）",
       "url": "https://developers.google.com/ar/develop/java/quickstart",
-      "note": "ARCore は Google Play Services for AR の導入・更新を要求する。GMS 系に依存するため前提に合わない。OS 標準（AOSP）の AR API は無い",
-      "detail": "できない（ARCore が Google Play Services for AR 必須）"
+      "note": "ARCore は Google Play Services for AR の導入・更新を要求する。ARCore を入れられない端末・非対応機では `Unsupported` を返す。GMS が無い・使えない端末では `Unsupported` を返す条件で GMS 依存を許す方針（document-scan・activity-recognition と同じ）に合わせ、`possible` に戻した（#335）。OS 標準（AOSP）の AR API は無い"
     },
     "macos": {
       "status": "no",

@@ -7,13 +7,14 @@
   "bundle": "os-callback",
   "platforms": {
     "ios": {
-      "status": "no",
+      "status": "possible",
       "api": "CoreNFC `CardSession`（iOS 17.4+。EEA 外での開発・テストは iOS 18.2+）",
       "url": [
         "https://developer.apple.com/documentation/corenfc/cardsession",
         "https://developer.apple.com/support/hce-transactions-in-apps/"
       ],
-      "note": "未実装。シミュレータでは使えない（NFC リーダーが無い。公式）。提示前に `CardSession.isEligible` で利用できるかを確かめる（公式の推奨）。macOS 版は無い（Apple 公式表記で iOS / iPadOS / Mac Catalyst のみ）。本リポジトリでは entitlement なしでは動作を確かめられない（シミュレータでは使えない。公式）ため、確かめていない橋渡しは出さない。entitlement を持つ利用者の環境で確認できたら `possible` へ戻す"
+      "note": "未実装。シミュレータでは使えない（NFC リーダーが無い。公式）。提示前に `CardSession.isEligible` で利用できるかを確かめる（公式の推奨）。macOS 版は無い（Apple 公式表記で iOS / iPadOS / Mac Catalyst のみ）。本リポジトリでは entitlement なしでは動作を確かめられない（シミュレータでは使えない。公式）ため、確かめていない橋渡しは出さない",
+      "approval": "HCE（`CardSession`）の entitlement は Apple への申請・承認で付き、対象の地域にも制限がある（HCE transactions in apps）。シミュレータでは使えない。承認を得たら着手できる"
     },
     "android": {
       "status": "done",

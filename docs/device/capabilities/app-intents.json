@@ -40,10 +40,11 @@
       "impl": "platforms/apple/FandheWidgetHost/Sources/FandheWidgetHost/FandheShowIntent.swift + platforms/apple/FandheWidgetHost/Sources/FandheWidgetHost/main.swift + crates/fandhe-core/src/screens/url_scheme_show.rs + crates/fandhe-cap-url-scheme/src/driver.rs + scripts/apple/build-macos-widget-host.sh、Issue #1148"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "App Actions on Windows（`Windows.AI.Actions`）",
       "url": "https://learn.microsoft.com/en-us/windows/ai/app-actions/",
-      "note": "公式は「Apps must have package identity in order to register an app action」とし、アクションの定義は MSIX のマニフェストから参照する JSON で行う。MSIX なし・identity なしの素の exe では登録できないため no（calendar と同じ扱い）"
+      "note": "公式は「Apps must have package identity in order to register an app action」とし、アクションの定義は MSIX のマニフェストから参照する JSON で行う。MSIX なし・identity なしの素の exe では登録できない（calendar と同じ扱い）",
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。公式は「Apps must have package identity in order to register an app action」とし、アクションの定義は MSIX のマニフェストから参照する JSON で行う。素の exe では登録できない。sparse package での定義 JSON の置き場は未確認（区分 A）"
     },
     "web": {
       "status": "no",

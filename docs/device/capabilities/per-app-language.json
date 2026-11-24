@@ -45,10 +45,11 @@
       "impl": "crates/fandhe-cap-per-app-language/src/apple.rs + crates/fandhe-cap-per-app-language/apple/fandhe_apple_per_app_language.m + crates/fandhe-cap-per-app-language/src/driver.rs + crates/fandhe-core/src/screens/per_app_language_show.rs + crates/fandhe-cap-per-app-language/src/contract.rs、Issue #1073"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "アプリ別の言語設定（`ApplicationLanguages`）はパッケージアプリ前提の見込み",
       "url": "",
-      "note": "要確認。unpackaged の代替は未確認。URL 未確認"
+      "note": "要確認。unpackaged の代替は未確認。URL 未確認",
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。`ApplicationLanguages` は公式の identity 必須一覧にある。OS 側のアプリ別言語設定にどう対応するかは未確認（区分 B）"
     },
     "web": {
       "status": "n-a",
