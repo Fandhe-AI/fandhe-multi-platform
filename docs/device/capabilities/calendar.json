@@ -43,11 +43,11 @@
       "verified": true
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "`Windows.ApplicationModel.Appointments`（`AppointmentManager.RequestStoreAsync` / `ShowAddAppointmentAsync`）",
       "url": "https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.appointments.appointmentmanager",
-      "note": "AppointmentManager のクラスページは capability `appointmentsSystem` を要件に挙げる。MSIX なし・identity なしの素の exe では宣言できない前提で no。`ShowAddAppointmentAsync` 等の UI 表示系を identity なしで呼べるかは公式に記載がなく、未検証。Win32 側に予定の公開 API は確認できなかった。",
-      "detail": "できない（予定ストアの WinRT API が package identity を要する前提のため）"
+      "note": "AppointmentManager のクラスページは capability `appointmentsSystem` を要件に挙げる。MSIX なし・identity なしの素の exe では宣言できない前提。`ShowAddAppointmentAsync` 等の UI 表示系を identity なしで呼べるかは公式に記載がなく、未検証。Win32 側に予定の公開 API は確認できなかった。",
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。`AppointmentManager` は restricted capability `appointmentsSystem` の宣言が要り、宣言は package manifest に載る。sideload に承認は不要だが、Store では原則承認されないと明記（区分 B）"
     },
     "web": {
       "status": "no",
@@ -58,5 +58,5 @@
       "detail": "できない（端末のカレンダーを読み書きするブラウザ API が無い）"
     }
   },
-  "note": "iOS / macOS は EventKit（iOS 17 以降 / macOS 14 以降は write-only / full access のキーが別）、Android は `CalendarContract`（インテント経由なら権限不要）で届く。Windows は `Windows.ApplicationModel.Appointments` が capability `appointmentsSystem`＝package identity を前提とするため no。Web は標準 API が無く no。今回の範囲: 予定を 1 件追加するだけ（読み取り・一覧・リマインダーは扱わない）。iOS は EventKitUI の `EKEventEditViewController`、Android は `Intent.ACTION_INSERT` で OS の編集画面を出す。macOS には OS の予定編集画面が無いため、アプリ側の入力欄（件名・開始・終了）の値を `EKEventStore` で保存する（write-only 権限）"
+  "note": "iOS / macOS は EventKit（iOS 17 以降 / macOS 14 以降は write-only / full access のキーが別）、Android は `CalendarContract`（インテント経由なら権限不要）で届く。Windows は `Windows.ApplicationModel.Appointments` が capability `appointmentsSystem`＝package identity を前提とするため保留（deferred。自己署名のフル MSIX の確認経路で見直す）。Web は標準 API が無く no。今回の範囲: 予定を 1 件追加するだけ（読み取り・一覧・リマインダーは扱わない）。iOS は EventKitUI の `EKEventEditViewController`、Android は `Intent.ACTION_INSERT` で OS の編集画面を出す。macOS には OS の予定編集画面が無いため、アプリ側の入力欄（件名・開始・終了）の値を `EKEventStore` で保存する（write-only 権限）"
 }

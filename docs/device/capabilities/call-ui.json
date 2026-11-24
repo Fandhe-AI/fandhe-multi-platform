@@ -35,11 +35,11 @@
       "detail": "できない（`CXProvider` の対応は iOS / iPadOS / Mac Catalyst / visionOS / watchOS のみで、macOS ネイティブは対象外）"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "`Windows.ApplicationModel.Calls.VoipCallCoordinator`",
       "url": "https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.calls.voipcallcoordinator",
       "note": "「identity 必須」は一次情報の明示記述ではなく、capability が manifest 宣言である仕組みからの推定（実機未検証）。デスクトップアプリ向けにリソース予約は不要との記述はあり",
-      "detail": "できない（`voipCall` capability はパッケージマニフェストでの宣言が前提と推定。package identity の無い素の exe では使えない。公式に identity 不要の記述なし）"
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。`VoipCallCoordinator` は `voipCall` capability の宣言が要る。identity 必須は capability が manifest 宣言である仕組みからの推定で、一次情報の明記は無い（区分 B）"
     },
     "web": {
       "status": "no",
@@ -50,5 +50,5 @@
       "detail": "できない（OS の着信 UI を出す API がブラウザに無い。Media Session は既に再生中のメディアのコントロール用）"
     }
   },
-  "note": "iOS は CallKit（`CXProvider`）、Android は self-managed `ConnectionService`（API 26+）。macOS は `CXProvider` が macOS ネイティブ非対応、Windows は `VoipCallCoordinator` が package identity 前提（推定）、Web は着信 UI の API なしのため no。n-a のセルなし（通話 UI 自体はどの OS にも概念あり）。今回の範囲: アプリ内の操作で疑似着信を 1 件出し、応答 / 拒否した結果を表示するだけ（実音声・VoIP push・通話履歴は扱わない）。iOS は CallKit の `reportNewIncomingCall` で OS の着信画面を出す。Android の self-managed `ConnectionService` は OS が着信画面を出さないため、アプリが着信通知（フルスクリーン intent）を出し、応答 / 拒否を `Connection` へ伝える"
+  "note": "iOS は CallKit（`CXProvider`）、Android は self-managed `ConnectionService`（API 26+）。macOS は `CXProvider` が macOS ネイティブ非対応、Web は着信 UI の API なしのため no。Windows は `VoipCallCoordinator` が package identity 前提（推定）のため保留（deferred）。n-a のセルなし（通話 UI 自体はどの OS にも概念あり）。今回の範囲: アプリ内の操作で疑似着信を 1 件出し、応答 / 拒否した結果を表示するだけ（実音声・VoIP push・通話履歴は扱わない）。iOS は CallKit の `reportNewIncomingCall` で OS の着信画面を出す。Android の self-managed `ConnectionService` は OS が着信画面を出さないため、アプリが着信通知（フルスクリーン intent）を出し、応答 / 拒否を `Connection` へ伝える"
 }

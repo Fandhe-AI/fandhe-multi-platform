@@ -38,10 +38,11 @@
       "impl": "crates/fandhe-cap-share-receive/src/macos.rs + crates/fandhe-cap-share-receive/macos/fandhe_macos_share_receive.m + crates/fandhe-cap-share-receive/src/lib.rs + crates/fandhe-core/src/screens/share_receive_show.rs + scripts/apple/bundle-macos-url-scheme.sh、Issue #606"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "`Windows.ApplicationModel.DataTransfer.ShareTarget`",
       "url": "https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.datatransfer.sharetarget",
-      "note": "Windows の共有ターゲットは UWP の ShareTarget 契約で、package identity が要ると認識。unpackaged での代替が見つからない（要確認）"
+      "note": "Windows の共有ターゲットは UWP の ShareTarget 契約で、package identity が要ると認識。unpackaged での代替が見つからない（要確認）",
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。共有ターゲットは `ShareTarget` 契約で、identity で使える機能に Share target が挙がる。素の exe での代替は見つかっていない。manifest の拡張と起動経路の新規実装が要る（区分 A）"
     },
     "web": {
       "status": "done",

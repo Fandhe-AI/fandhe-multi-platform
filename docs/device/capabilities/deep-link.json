@@ -45,16 +45,16 @@
       "note": "未実装。前提は iOS と同じ `apple-app-site-association` の配信（macOS 11 以上は Apple の CDN 経由、公式）。素の実行体には profile を置けず .app 化が要る（url-scheme の Mac 目視は `scripts/apple/bundle-macos-url-scheme.sh` で .app 化している）。winit 0.30 の application delegate は差し替えると panic する（`crates/fandhe-device/src/url_scheme.rs` の doc）"
     },
     "windows": {
-      "status": "no",
+      "status": "possible",
       "api": "App URI handlers（package manifest の `windows.appUriHandler` + `windows-app-web-link` JSON）",
       "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/web-to-app-linking",
       "note": "公式に「Packaging required」と明記。独自 scheme の起動は url-scheme（レジストリ）で代替可",
-      "detail": "できない（`windows.appUriHandler` は packaged app 必須。前提の素の exe には identity が無く、レジストリ登録では https リンクのドメイン別検証付き横取りができない）"
+      "deferred": "方針: 配布は Microsoft Store（MSIX）を本命とし、確認は自己署名のフル MSIX を opt-in 経路で足す（既定ビルドは素の exe のまま）。着手は素の exe の Windows 実機確認の後（docs/architecture/windows-package-identity-consideration.md）。以下は package identity を要する理由。`windows.appUriHandler` は「full MSIX package or a sparse package」と明記され、素の exe のレジストリ登録では https リンクのドメイン別検証付き横取りができない。本番は自分のドメインへ `windows-app-web-link` を置く（区分 A）。独自 scheme の起動は url-scheme で代替できる"
     },
     "web": {
       "status": "n-a"
     }
   },
-  "note": "url-scheme との違い: url-scheme はアプリ固有の scheme（`fandhe://`）で、宣言だけで受けられる（ドメインの検証なし・他アプリも同じ scheme を宣言できる）。本機能は https の URL を、ドメイン所有者がサーバーに置いた関連付けファイル（iOS / macOS は `apple-app-site-association`、Android は `assetlinks.json`）で OS が検証した場合にだけアプリへ渡す。iOS / macOS は Associated Domains capability が有料の開発者登録限定で登録が期限切れ、検証用ドメインも未定のため保留（passkey-signin と同じ理由）。Android は実装済みで実機確認済み。Windows は `windows.appUriHandler` が package identity 必須のため no。Web は https URL 自体がリンクで、アプリ側で受ける概念が無いため n-a。範囲（再開時の案）: 検証済みドメインの https URL で起動し、受け取った URL 文字列を画面に出すだけ（ルーティングは扱わない）。受け口・検査・最新 1 件の保持は url-scheme の受信箱と同じ契約で、検査の scheme を https とホストの一致に替える。検証の可否は OS が決めるため、アプリ側で事前判定も記憶もせず、届いた URL だけを数える。結果は受信（URL）・拒否（件数のみ）・非対応の 3 種で、ポーリングやタイマーで到着を推測しない",
+  "note": "url-scheme との違い: url-scheme はアプリ固有の scheme（`fandhe://`）で、宣言だけで受けられる（ドメインの検証なし・他アプリも同じ scheme を宣言できる）。本機能は https の URL を、ドメイン所有者がサーバーに置いた関連付けファイル（iOS / macOS は `apple-app-site-association`、Android は `assetlinks.json`）で OS が検証した場合にだけアプリへ渡す。iOS / macOS は Associated Domains capability が有料の開発者登録限定で登録が期限切れ、検証用ドメインも未定のため保留（passkey-signin と同じ理由）。Android は実装済みで実機確認済み。Windows は `windows.appUriHandler` が package identity が要るため保留（deferred。自己署名のフル MSIX の確認経路で見直す）。Web は https URL 自体がリンクで、アプリ側で受ける概念が無いため n-a。範囲（再開時の案）: 検証済みドメインの https URL で起動し、受け取った URL 文字列を画面に出すだけ（ルーティングは扱わない）。受け口・検査・最新 1 件の保持は url-scheme の受信箱と同じ契約で、検査の scheme を https とホストの一致に替える。検証の可否は OS が決めるため、アプリ側で事前判定も記憶もせず、届いた URL だけを数える。結果は受信（URL）・拒否（件数のみ）・非対応の 3 種で、ポーリングやタイマーで到着を推測しない",
   "capture": "captures/deep-link.png"
 }

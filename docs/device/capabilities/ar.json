@@ -19,11 +19,10 @@
       "impl": "crates/fandhe-cap-ar/ios/fandhe_ios_ar.m、crates/fandhe-cap-ar/src/ios.rs、crates/fandhe-cap-ar/src/driver.rs、crates/fandhe-core/src/screens/ar_show.rs、crates/fandhe-cap-ar/src/contract.rs、Issue #308"
     },
     "android": {
-      "status": "no",
+      "status": "possible",
       "api": "ARCore（`com.google.ar.core`）",
       "url": "https://developers.google.com/ar/develop/java/quickstart",
-      "note": "ARCore は Google Play Services for AR の導入・更新を要求する。GMS 系に依存するため前提に合わない。OS 標準（AOSP）の AR API は無い",
-      "detail": "できない（ARCore が Google Play Services for AR 必須）",
+      "note": "ARCore は Google Play Services for AR の導入・更新を要求する。ARCore を入れられない端末・非対応機では `Unsupported` を返す。GMS が無い・使えない端末では `Unsupported` を返す条件で GMS 依存を許す方針（document-scan・activity-recognition と同じ）に合わせ、`possible` に戻した（#335）。OS 標準（AOSP）の AR API は無い",
       "sourceName": [
         "AR"
       ]
@@ -53,5 +52,5 @@
       "implStatus": "実装済み・ヘッドレス Chrome で非対応表示まで確認。ARCore 対応 Android 端末の Chrome での確認は #306"
     }
   },
-  "note": "カメラ映像の表示は `ar-camera-view` に切り出した。iOS は ARKit（`ARSession`、追跡状態・位置・水平面の数を数値で表示。カメラ映像は `ar-camera-view` の範囲で、同じ画面・同じセッションに出す）、Web は WebXR（`immersive-ar`、実質 Android Chrome のみ・Safari 非対応）で届く見込み。Android は ARCore が Google Play Services for AR 必須、macOS は ARKit がカメラ AR セッション無し、Windows は Windows Mixed Reality が 24H2 で削除済みのため no。`ar` の範囲: iOS の ARKit で追跡状態・位置・水平面の数を表示する（アンカー・3D 物体配置は扱わない。映像は `ar-camera-view` の範囲で、同じ画面・同じセッションに出す）。Web（WebXR）は別 PR"
+  "note": "カメラ映像の表示は `ar-camera-view` に切り出した。iOS は ARKit（`ARSession`、追跡状態・位置・水平面の数を数値で表示。カメラ映像は `ar-camera-view` の範囲で、同じ画面・同じセッションに出す）、Web は WebXR（`immersive-ar`、実質 Android Chrome のみ・Safari 非対応）で届く見込み。Android は ARCore が Google Play Services for AR 必須で、入れられない端末では `Unsupported` を返す条件でできそう（#335）。macOS は ARKit がカメラ AR セッション無し、Windows は Windows Mixed Reality が 24H2 で削除済みのため no。`ar` の範囲: iOS の ARKit で追跡状態・位置・水平面の数を表示する（アンカー・3D 物体配置は扱わない。映像は `ar-camera-view` の範囲で、同じ画面・同じセッションに出す）。Web（WebXR）は別 PR"
 }

@@ -20,14 +20,13 @@
       "verified": true
     },
     "android": {
-      "status": "no",
+      "status": "possible",
       "api": "ML Kit Text Recognition v2 の bundled モデル（`com.google.mlkit:text-recognition` / 日本語は `com.google.mlkit:text-recognition-japanese`）",
       "url": "https://developers.google.com/ml-kit/vision/text-recognition/v2/android",
-      "note": "ML Kit Text Recognition v2 は bundled 版（`com.google.mlkit:text-recognition` / `-japanese` 16.0.1）でも、POM が `play-services-base` / `play-services-basement` / `play-services-mlkit-text-recognition-*` を直接依存に持つ（https://dl.google.com/android/maven2/com/google/mlkit/text-recognition-japanese/16.0.1/text-recognition-japanese-16.0.1.pom）。GMS 依存になるため見送った（GMS が無い・使えない端末で `Unsupported` とする条件なら許す方針になったが、本セルは見直していない）（旧#1253）。調査（#15）の結論: OS 標準（AOSP）の画像 OCR 公開 API は見つからなかった。`android.view.textclassifier.TextClassifier` は文字列を入力にする API で画像を受け取らない（https://developer.android.com/reference/android/view/textclassifier/TextClassifier）。GMS なしで日本語 OCR を動かすには、アプリに OSS エンジンを同梱するしかない。候補は Tesseract（Apache-2.0、`tessdata_fast` の `jpn` / `jpn_vert` も Apache-2.0。https://github.com/tesseract-ocr/tessdata_fast）と、PaddleOCR 系モデルを ONNX Runtime 等で動かす構成。`ocrs` はラテン文字のみで日本語に使えない（https://github.com/robertknight/ocrs）。同梱エンジンは OS の端末機能ではなく、Web セルと同じく判定に使わないため `no` を保つ。採否はネイティブ依存・モデル配布・ライセンス表記・APK 増分の判断が要るため人間の判断待ち。APK 増分と日本語精度は未計測。AICore / Gemini Nano の画像 OCR 用途は未確認",
+      "note": "ML Kit Text Recognition v2 は bundled 版（`com.google.mlkit:text-recognition` / `-japanese` 16.0.1）でも、POM が `play-services-base` / `play-services-basement` / `play-services-mlkit-text-recognition-*` を直接依存に持つ（https://dl.google.com/android/maven2/com/google/mlkit/text-recognition-japanese/16.0.1/text-recognition-japanese-16.0.1.pom）。GMS 依存になるため一度見送った（旧#1253）が、GMS が無い・使えない端末では `Unsupported` を返す条件で GMS 依存を許す方針（document-scan・activity-recognition と同じ）に合わせ、`possible` に戻した（#335）。調査（#15）の結論: OS 標準（AOSP）の画像 OCR 公開 API は見つからなかった。`android.view.textclassifier.TextClassifier` は文字列を入力にする API で画像を受け取らない（https://developer.android.com/reference/android/view/textclassifier/TextClassifier）。GMS なしで日本語 OCR を動かすには、アプリに OSS エンジンを同梱するしかない。候補は Tesseract（Apache-2.0、`tessdata_fast` の `jpn` / `jpn_vert` も Apache-2.0。https://github.com/tesseract-ocr/tessdata_fast）と、PaddleOCR 系モデルを ONNX Runtime 等で動かす構成。`ocrs` はラテン文字のみで日本語に使えない（https://github.com/robertknight/ocrs）。同梱エンジンは OS の端末機能ではなく、Web セルと同じく判定に使わない。実装は ML Kit の経路で行う。APK 増分と日本語精度は未計測。AICore / Gemini Nano の画像 OCR 用途は未確認",
       "sourceName": [
         "機械学習（画像・テキスト認識等）"
-      ],
-      "detail": "できない（OS 標準の OCR API が無く、ML Kit は GMS 依存。同梱 OSS エンジンは OS 機能ではない）"
+      ]
     },
     "macos": {
       "status": "done",
@@ -57,5 +56,5 @@
       "detail": "できない（文字・顔の検出は標準化されておらず、Chrome でも実験フラグ配下。Safari 非対応）"
     }
   },
-  "note": "iOS / macOS は Vision（`VNRecognizeTextRequest`）、Windows は `Windows.Media.Ocr.OcrEngine`。Android は ML Kit が bundled 版でも GMS のクライアントライブラリを直接依存に持ち、OS 標準の OCR API も無いため no（調査は #15。同梱 OSS エンジンの採否は人間の判断待ち）。Web は Shape Detection が実験フラグ配下のため no。共通の最小機能は「画像 1 枚の文字認識（OCR）」で 3 OS（iOS / macOS / Windows）が届く。今回の範囲: photo-picker で選んだ画像 1 枚の文字を OCR して表示するだけ（位置枠・顔・カメラのリアルタイム入力は扱わない）"
+  "note": "iOS / macOS は Vision（`VNRecognizeTextRequest`）、Windows は `Windows.Media.Ocr.OcrEngine`。Android は OS 標準の OCR API が無く、ML Kit（bundled 版も GMS のクライアントライブラリに依存）を GMS の無い端末で `Unsupported` を返す条件で使う（#335。調査は #15）。Web は Shape Detection が実験フラグ配下のため no。共通の最小機能は「画像 1 枚の文字認識（OCR）」で iOS / macOS / Windows / Android が届く。今回の範囲: photo-picker で選んだ画像 1 枚の文字を OCR して表示するだけ（位置枠・顔・カメラのリアルタイム入力は扱わない）"
 }
