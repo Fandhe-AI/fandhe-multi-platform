@@ -50,10 +50,10 @@
       "api": "`navigator.userAgentData`（`platform` / `getHighEntropyValues` の `platformVersion` と `model`）、`navigator.userAgent`（OS 名の判定のみ）、`navigator.deviceMemory`。空き容量の API は使わない",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/NavigatorUAData/getHighEntropyValues",
       "safari": "`userAgentData`・`deviceMemory` は非対応。OS 名は UA から粗く判定し、版・機種・メモリは不明",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1307）。Web は `DeviceInfo` トレイトを経由しない。空き容量は常に不明（`StorageManager.estimate()` はオリジンへの割当の見積りで端末の空き容量ではないため呼ばない）。Windows の `platformVersion` は 13 以上が Windows 11 を表す符号。`deviceMemory` はブラウザが 2 のべき乗へ丸め上限も付けるため実際の搭載量より小さく出ることがあり、画面の「約」表示は未対応。UA 文字列は表示せず固定の OS 名だけを判定する。個体識別子は取らない。守る範囲: 1 マウント内の取得・不明／0／失敗の区別・失敗を成功値へ畳まないこと・個体識別子を取らないこと。守らない範囲: OS 間・ブラウザ間の粒度の一致、`deviceMemory` の丸めと上限、UA の偽装、複数タブ間の一致、`getHighEntropyValues` が解決しない場合の期限。実ブラウザの目視は #20",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "note": "実装済み（旧#1307。#1509 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web は `begin_device_info` / `poll_device_info` / `discard_device_info` で読む（版と機種が Promise で届くため、同期の `platform_device_info()` は wasm32 では Unsupported）。DOM 出力の画面と同じ要求の受け口を使い、Promise の確定まで次の begin は busy（`Internal(\"device_info busy\")`）。`window` が無いと `Unsupported`、5 項目すべて取れないと `Internal(\"device_info read\")`。`getHighEntropyValues` の reject・非対応は版と機種を不明にするだけ。空き容量は常に不明（`StorageManager.estimate()` はオリジンへの割当の見積りで端末の空き容量ではないため呼ばない）。Windows の `platformVersion` は 13 以上が Windows 11 を表す符号。`deviceMemory` はブラウザが 2 のべき乗へ丸め上限も付けるため実際の搭載量より小さく出ることがあり、画面の「約」表示は未対応。UA 文字列は表示せず固定の OS 名だけを判定する。個体識別子は取らない。守る範囲: 要求 id の照合・不明／0／失敗の区別・失敗を成功値へ畳まないこと・個体識別子を取らないこと。守らない範囲: OS 間・ブラウザ間の粒度の一致、`deviceMemory` の丸めと上限、UA の偽装、複数タブ間の一致、`getHighEntropyValues` が確定しない場合の期限。実ブラウザの目視は #20",
+      "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#20）",
-      "impl": "crates/fandhe-web-dom/src/device_info.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/device_info_show.rs、Issue 旧#1307"
+      "impl": "crates/fandhe-cap-device-info/src/web.rs + crates/fandhe-cap-device-info/src/driver.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/device_info_show.rs + crates/fandhe-cap-device-info/src/contract.rs、Issue 旧#1307、#1509"
     }
   },
   "note": "全 OS で OS 版・機種の基本情報は取れる。Web は粒度が粗い。個体識別子（UDID・シリアル・広告 ID）は取らない。tilt-motion 等との重なりなし（storage-capacity・thermal 等は本機能と power-state に統合）。今回の範囲: OS 名と版、機種名、メモリ量、空き容量を一覧表示する。取得できない項目は「不明」を出し、空き容量が OS の見積りであることを画面に書く"

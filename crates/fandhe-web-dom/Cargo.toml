@@ -138,6 +138,8 @@ fandhe-cap-media-transcode = { path = "../fandhe-cap-media-transcode" }
 fandhe-cap-app-badge = { path = "../fandhe-cap-app-badge" }
 # clipboard の Web 実装（`clipboard_text_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-clipboard = { path = "../fandhe-cap-clipboard" }
+# device-info の Web 実装（`device_info_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
+fandhe-cap-device-info = { path = "../fandhe-cap-device-info" }
 # midi の Web 実装（`midi_show_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
 fandhe-cap-midi = { path = "../fandhe-cap-midi" }
 # passkey-signin の契約（PasskeyOutcome・verify_response・outcome_from_dom_error）。Web 実装本体は本クレートに残る。

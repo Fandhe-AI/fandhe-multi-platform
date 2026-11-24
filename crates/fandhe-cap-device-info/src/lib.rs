@@ -1,5 +1,7 @@
 //! device-info（端末・OS 情報: OS 名と版・機種・メモリ量・空き容量）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! 画面ボタンの押下ごとに 1 回だけ同期で読む（macOS・Windows・iOS・Android。Web は今は `fandhe-web-dom`。#1509 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で読む）。
+//! 画面ボタンの押下ごとに 1 回だけ同期で読む（macOS・Windows・iOS・Android）。Web（`navigator.userAgentData` 等）は `web.rs` が実装し（#1509）、
+//! 版と機種が Promise で届くため wasm32 だけの [`begin_device_info`] / [`poll_device_info`] / [`discard_device_info`] で読む
+//! （同期の `platform_device_info()` は wasm32 では `Unsupported`）。
 //! `fandhe-gallery` の画面登録から effect `device_info_show_effect` が呼ばれる。
 //! 文字列整形 `clean_text` は多数の機能が使うため `fandhe-device` に残し、`contract` から再公開する。
 //!
@@ -44,12 +46,14 @@ mod ios;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod macos;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
 
 pub use contract::*;
-pub use driver::platform_device_info;
+pub use driver::{begin_device_info, discard_device_info, platform_device_info, poll_device_info};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
