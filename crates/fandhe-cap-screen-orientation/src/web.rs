@@ -131,6 +131,8 @@ mod browser {
         static FS_EPOCH: Cell<u64> = const { Cell::new(0) };
         /// `lock()` が `NotSupportedError` で拒まれたか（以後の公開入口の `can_lock()` を偽にする）。
         static LOCK_NOT_SUPPORTED: Cell<bool> = const { Cell::new(false) };
+        /// `lock()` / `unlock()` を呼んだ回数（画面・公開入口の両方）。後の呼び出しがあったかを確かめる。
+        static LOCK_SEQ: Cell<u64> = const { Cell::new(0) };
     }
 
     pub(crate) fn get(o: &JsValue, key: &str) -> JsValue {
@@ -240,8 +242,14 @@ mod browser {
         f.call0(obj)
     }
 
+    /// これまでに呼んだ `lock()` / `unlock()` の回数。
+    pub(crate) fn lock_seq() -> u64 {
+        LOCK_SEQ.get()
+    }
+
     /// `screen.orientation.lock(type)` を呼ぶ。同期の例外は `Err`。
     pub(crate) fn lock_js(t: Orientation) -> Result<Promise, JsValue> {
+        LOCK_SEQ.set(LOCK_SEQ.get() + 1);
         let o = orientation_obj().ok_or(JsValue::UNDEFINED)?;
         let f: Function = get(&o, "lock").dyn_into()?;
         f.call1(&o, &JsValue::from_str(lock_type_str(t)))?
@@ -250,6 +258,7 @@ mod browser {
 
     /// `screen.orientation.unlock()`（同期、戻り値なし）。
     pub(crate) fn unlock_js() -> Result<(), JsValue> {
+        LOCK_SEQ.set(LOCK_SEQ.get() + 1);
         let o = orientation_obj().ok_or(JsValue::UNDEFINED)?;
         call0(&o, "unlock").map(|_| ())
     }
@@ -354,22 +363,49 @@ mod browser {
     thread_local! {
         static PUBLIC: RefCell<Public> = RefCell::new(Public::default());
         static SUBSCRIBED: Cell<bool> = const { Cell::new(false) };
+        /// 公開入口が抜けている途中の全画面の完了（終わったら `None`）。再固定はこの後に全画面へ入り直す。
+        static EXITING: RefCell<Option<(u64, Promise)>> = const { RefCell::new(None) };
+        static EXIT_SEQ: Cell<u64> = const { Cell::new(0) };
     }
 
     fn public_current(generation: u64) -> bool {
         PUBLIC.with_borrow(|p| p.generation == generation)
     }
 
-    /// 公開入口が入れた全画面だけを抜ける。
+    /// 公開入口が入れた全画面だけを抜ける。抜け終わるまでの Promise を `EXITING` に残す。
     fn exit_public_fullscreen() {
-        if PUBLIC.with_borrow_mut(|p| std::mem::take(&mut p.own_fullscreen)) {
-            exit_fullscreen_now();
+        if !PUBLIC.with_borrow_mut(|p| std::mem::take(&mut p.own_fullscreen)) {
+            return;
         }
+        let Some(pr) = exit_fullscreen_promise() else {
+            return;
+        };
+        let seq = EXIT_SEQ.get() + 1;
+        EXIT_SEQ.set(seq);
+        // web-sys の型に JS の同名メソッドがあっても参照の複製になるよう、`Clone::clone` と明示する。
+        EXITING.set(Some((seq, Clone::clone(&pr))));
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = JsFuture::from(pr).await;
+            if EXIT_SEQ.get() == seq {
+                EXITING.set(None);
+            }
+        });
+    }
+
+    /// 確定前の状態を終える。全画面の外で終わったら、公開入口が入れた全画面はもう無い。
+    fn end_pending() {
+        let outside = fullscreen() != Some(true);
+        PUBLIC.with_borrow_mut(|p| {
+            p.pending = false;
+            if outside {
+                p.own_fullscreen = false;
+            }
+        });
     }
 
     /// 公開入口の失敗の巻き戻し。直前が未固定なら `unlock()` と公開入口が入れた全画面の解除、固定済みなら直前の向きへ戻す。
     fn public_rollback(before: Option<Orientation>) {
-        PUBLIC.with_borrow_mut(|p| p.pending = false);
+        end_pending();
         if before.is_some() {
             restore_to_record();
         } else {
@@ -385,19 +421,22 @@ mod browser {
         generation: u64,
         target: Orientation,
         before: Option<Orientation>,
+        seq: u64,
         pr: Promise,
     ) {
         let res = JsFuture::from(pr).await;
         if !public_current(generation) {
             // 後続の要求に置き換えられた。遅れて効いた固定は、その時点の記録へ揃える。
-            if res.is_ok() {
+            // この後に lock()/unlock() が呼ばれていれば、ブラウザでは後の呼び出しが勝つので触らない
+            // （復元の unlock() が後の保留中の lock() を中断しないように）。
+            if res.is_ok() && lock_seq() == seq {
                 restore_to_record();
             }
             return;
         }
         match res {
             Ok(_) => {
-                PUBLIC.with_borrow_mut(|p| p.pending = false);
+                end_pending();
                 set_record(Some((PUBLIC_KEY, target)));
                 fandhe_runtime::request_repaint();
             }
@@ -408,7 +447,7 @@ mod browser {
                     public_rollback(before);
                 } else {
                     // 他の入口の lock()/unlock() に置き換えられた。後から呼んだ方が勝つ。
-                    PUBLIC.with_borrow_mut(|p| p.pending = false);
+                    end_pending();
                 }
             }
         }
@@ -432,7 +471,7 @@ mod browser {
             return;
         }
         match lock_js(target) {
-            Ok(pr) => settle_lock(generation, target, None, pr).await,
+            Ok(pr) => settle_lock(generation, target, None, lock_seq(), pr).await,
             Err(e) => {
                 let _ = lock_error(&error_name(&e));
                 public_rollback(None);
@@ -506,8 +545,30 @@ mod browser {
                     "screen-orientation lock",
                 ));
             }
+            // 公開入口が全画面を抜けている途中。抜け終わってから全画面へ入り直して固定する（終了と直列にする）。
+            if let Some(exit) = EXITING.with_borrow(|e| e.as_ref().map(|(_, p)| Clone::clone(p))) {
+                let generation = begin_public();
+                PUBLIC.with_borrow_mut(|p| p.own_fullscreen = true);
+                wasm_bindgen_futures::spawn_local(async move {
+                    let _ = JsFuture::from(exit).await;
+                    if !public_current(generation) {
+                        return;
+                    }
+                    match request_fullscreen() {
+                        Ok(fs) => {
+                            let epoch = bump_fs_epoch();
+                            let fs = fs.unwrap_or_else(|| Promise::resolve(&JsValue::UNDEFINED));
+                            lock_after_fullscreen(generation, epoch, target, fs).await;
+                        }
+                        Err(_) => public_rollback(None),
+                    }
+                });
+                return Ok(());
+            }
             let fs = fullscreen();
-            if fs == Some(true) && recorded() == Some(target) {
+            let pending = PUBLIC.with_borrow(|p| p.pending);
+            // 確定前の別の要求があるときは省略しない（記録はまだ前の向きを指している）。
+            if fs == Some(true) && !pending && recorded() == Some(target) {
                 return Ok(());
             }
             if fs == Some(true) {
@@ -515,7 +576,13 @@ mod browser {
                 let pr = lock_js(target)
                     .map_err(|_| ScreenOrientationError::Internal("screen-orientation lock"))?;
                 let generation = begin_public();
-                wasm_bindgen_futures::spawn_local(settle_lock(generation, target, before, pr));
+                wasm_bindgen_futures::spawn_local(settle_lock(
+                    generation,
+                    target,
+                    before,
+                    lock_seq(),
+                    pr,
+                ));
                 return Ok(());
             }
             // 全画面でなければ記録は効いていない（依頼前は未固定）。全画面への切り替えはここ（同期）で呼ぶ。
