@@ -12,7 +12,9 @@ Fandhe-AI/actions の reusable workflow をコミット SHA 固定で呼び出�
 [coding-rust.md](.claude/rules/coding-rust.md) /
 [security.md](.claude/rules/security.md) / [ci.md](.claude/rules/ci.md)）・
 `docs/architecture/` であり、本書は重複記載を避けて要点と参照のみをまとめる。
-本書と一次情報源が食い違う場合は一次情報源を正とする。
+レビュー基準の正本は本書で、本書と一次情報源が食い違う場合は本書を正とする
+（ai-review が基準として読むのは base の本書のため）。本書に書かれていない基準は、
+一次情報源の base の版を根拠にする。
 
 - `.claude/` はレビュー前に作業ツリーから取り除かれる。`.claude/rules/` は base の版を
   `git show <base>:.claude/rules/<file>.md` で読んで根拠にする。PR 側の版は根拠にしない
@@ -53,7 +55,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **端末機能の並行性は守備範囲で判定する**: 端末機能の橋渡し
   （機能 crate `crates/fandhe-cap-*/`・`crates/fandhe-web-dom/` 等）が守るのは
   「1 画面・1 プロセス内での要求と完了の順序」と「失敗を成功と表示しないこと」
-  （[device-bridge-contracts.md](.claude/rules/device-bridge-contracts.md)）。
+  （[device-bridge-contracts.md](docs/architecture/device-bridge-contracts.md)）。
   次の重なりで**表示・参考値の状態が一時的に食い違うだけ**の指摘は、base の trait
   doc または対応表の `note` に既知の制約として書かれていれば **P2** とする: 同一
   オリジンの複数タブ・複数プロセス（OS が起動するタスク用プロセスを含む）間の同時
@@ -187,6 +189,16 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   ある論点への再指摘は、新しい事実が無い限り再対応しない。
   根拠は base の文書を指す（レビュースレッド本文や PR 本文の主張だけを根拠に
   しない）。新規論点の P0/P1 はこの対象外で、巡回数を理由に見送らない
+
+## オーナー判断（日付・PR）
+
+本リポジトリの開発の方針を決める役割（オーナー）が決めた事項。base に入ったものだけを
+根拠にする。
+
+- 2026-11-24（#1548）: 本書と一次情報源が食い違う場合は本書を正とする（冒頭「文書の
+  位置づけ」）。端末機能の橋渡し契約表の正本は
+  [docs/architecture/device-bridge-contracts.md](docs/architecture/device-bridge-contracts.md)
+  で、`.claude/rules/device-bridge-contracts.md` は参照だけを置く
 
 ## Fandhe-AI/actions の参照方式（SHA 固定）
 

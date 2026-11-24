@@ -53,7 +53,7 @@
 //! （関数ポインタの束）経由で行うジェネリック関数にしてあり、`file_pick`/`tsv_import`
 //! はそれぞれ const の hooks を渡すだけにする。Activity 再生成時の Restore 分岐
 //! （[`next_action`] 参照）を画面ごとにコピーすると、契約表 1（ライフサイクル境界）が
-//! 再発するため（`.claude/rules/device-bridge-contracts.md`）。trait ではなく
+//! 再発するため（`docs/architecture/device-bridge-contracts.md`）。trait ではなく
 //! 関数ポインタの構造体にしているのは、「新しい trait は作らない」という Issue #980 の
 //! 要件と紛らわしくならないようにするため。
 

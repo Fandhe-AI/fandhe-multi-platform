@@ -586,7 +586,7 @@ fn attach_input<S: 'static>(
 /// [`Widget::apply_value`] へ `HtmlInputElement` の現在値を適用し、適用後に
 /// `render_slot` 経由で再レンダリングをトリガーする。
 ///
-/// **嘘の成功を作らない**（`.claude/rules/device-bridge-contracts.md` 6 節）:
+/// **嘘の成功を作らない**（`docs/architecture/device-bridge-contracts.md` 6 節）:
 /// `disabled`・数値の解析失敗・非有限値（`NaN`/`inf`）はいずれも `apply_value` を
 /// 呼ばずに握りつぶし、状態を変更しない。適用の成否にかかわらず**必ず**
 /// `trigger_rerender` する（拒否された操作は、状態から作り直した DOM で
