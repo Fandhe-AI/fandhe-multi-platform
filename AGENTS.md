@@ -210,7 +210,12 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （`.github/workflows/ci.yml`）が機械判定するため、本レビューでの重複指摘は不要と
   する
 - 本書のレビュー基準を弱める変更（P0/P1 項目の削除・降格）は、それ自体を P1 として
-  指摘し、一次情報源（`.claude/rules/` 等）側の変更と整合しているかを確認する
+  指摘し、一次情報源（`.claude/rules/` 等）側の変更と整合しているかを確認する。
+  ただし、PR の base の
+  [docs/architecture/owner-decisions.md](docs/architecture/owner-decisions.md) の手順で
+  base に入った決定の記録を写すだけの変更は、通常の判定とする。写しに当たるかは同書 4 節で
+  確かめ、記録に無い項目・記録より広い範囲の削除・降格は P1 のまま。`unsafe`・依存クレートの
+  追加などの承認の確かめ方は、この但し書きで変えない
 - 同一 PR で**同じ論点**について、前巡と逆方向の指摘、または base の設計文書に根拠が
   ある論点への再指摘は、新しい事実が無い限り再対応しない。
   根拠は base の文書を指す（レビュースレッド本文や PR 本文の主張だけを根拠に
@@ -236,6 +241,8 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   公開の文書・コードに書かれた要件で判定し、仕様由来の決定は `docs/architecture/` に書いたものを基準にする
   （根拠: [review-criteria.md](docs/architecture/review-criteria.md)。「優先度判定の一般規則」・観点 2）。
   害の無い規約違反の P2 化と、移し替えで移動元にも無かった機能の欠けを範囲の外にすることは見送り、今の重さのまま
+- 2026-11-24（#1564）: 基準を弱める変更のうち、base の決定の記録を写すだけのものは通常の判定とする
+  （根拠: [owner-decisions.md](docs/architecture/owner-decisions.md)。「運用上の注記」）
 
 ## Fandhe-AI/actions の参照方式（SHA 固定）
 
