@@ -23,43 +23,41 @@
 //!   「TSV 読み込み」画面（Issue #981）とも `<input type="file">` 配線を共有する
 //! - [`barcode_scan`]: 「バーコード・QR 読み取り」画面の Web 経路（Issue #559）。写真選択の配線は
 //!   [`file_picker`] と共有する
-//! - [`bluetooth_le`]: 「BLE スキャン」画面の Web 経路（Issue #1063）。純関数（例外の `name` → 失敗種別・選択 1 台 → 行）は
+//! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
 //!   native からもテストするため、クレート全体を `wasm32` へ gate しない（内側の `web` サブモジュールのみ gate する）
 //! - [`file_watch`]: 「フォルダの変更監視」画面の Web 経路（Issue #1414）。`FileSystemObserver` + OPFS。
-//!   [`bluetooth_le`] と同じ理由で純関数のみ `wasm32` gate の外に置く
-//! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
-//!   純関数（`change` の値 → 結果）のみ `wasm32` gate の外に置く
-//! - [`multi_display`]: 「複数ディスプレイ」画面の Web 経路（Issue #1344）。[`bluetooth_le`] と同じ理由で
+//!   [`color_picker`] と同じ理由で純関数のみ `wasm32` gate の外に置く
+//! - [`multi_display`]: 「複数ディスプレイ」画面の Web 経路（Issue #1344）。[`color_picker`] と同じ理由で
 //!   純関数（`getScreenDetails` の生値 → 画面一覧・例外の `name` → 失敗種別）のみ `wasm32` gate の外に置く
-//! - [`mic_record`]: 「マイク録音」画面の Web 経路（Issue #958）。[`bluetooth_le`] と同じ理由で
+//! - [`mic_record`]: 「マイク録音」画面の Web 経路（Issue #958）。[`color_picker`] と同じ理由で
 //!   純関数（例外の `name` → 結果種別の対応・録音結果の検証・mime の決定）のみ `wasm32`
 //!   gate の外に置く
 //! - [`camera_preview_stream`]: 「カメラのライブ映像・フレーム取得」画面の Web 経路（Issue #815）。
-//!   [`bluetooth_le`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
+//!   [`color_picker`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
 //!   のみ `wasm32` gate の外に置く
-//! - [`screen_capture`]: 「画面の録画・キャプチャ」画面の Web 経路（Issue #1338）。[`bluetooth_le`] と同じ理由で
+//! - [`screen_capture`]: 「画面の録画・キャプチャ」画面の Web 経路（Issue #1338）。[`color_picker`] と同じ理由で
 //!   純関数（例外の `name` → 結果種別・`Blob.size` 等 → 録画結果の検証）のみ `wasm32` gate の外に置く
-//! - [`camera_capture`]: 「カメラ撮影」画面の Web 経路（Issue #991）。[`bluetooth_le`] と同じ
+//! - [`camera_capture`]: 「カメラ撮影」画面の Web 経路（Issue #991）。[`color_picker`] と同じ
 //!   理由で純関数（例外の `name` → 結果種別の対応・サムネイル化の境界検証）のみ `wasm32`
 //!   gate の外に置く
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
-//!   [`bluetooth_le`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
+//!   [`color_picker`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
 //! - [`speech_recognition`]: 「音声認識」画面の Web 経路（親 #1023、Issue #1027）。
-//!   [`bluetooth_le`] と同じ理由で純関数（エラーコード → 結果の対応・認識文字列の検証）のみ
+//!   [`color_picker`] と同じ理由で純関数（エラーコード → 結果の対応・認識文字列の検証）のみ
 //!   `wasm32` gate の外に置く
 //! - [`background_task`]: 「バックグラウンド処理」画面の Web 経路（親 #1042、
-//!   Issue #1047）。[`bluetooth_le`] と同じ理由で純関数（予約状態の判定・例外の `name` →
+//!   Issue #1047）。[`color_picker`] と同じ理由で純関数（予約状態の判定・例外の `name` →
 //!   結果種別の対応・実行記録の読み取り結果の写像）のみ `wasm32` gate の外に置く
 //! - [`background_download`]: 「バックグラウンドダウンロード」画面の Web 経路（親 #100、Issue #393）。
 //!   純関数（状態の判定・失敗の写像・表示値への変換）のみ `wasm32` gate の外に置く
 //! - [`url_scheme`]: 「カスタム URL scheme」画面の Web 経路（親 #1116、Issue #1219）。
-//!   [`bluetooth_le`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
+//!   [`color_picker`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
-//!   [`bluetooth_le`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
+//!   [`color_picker`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
 //! - [`media_transcode`]: 「動画・音声の変換」画面の Web 経路（親 #91、Issue #315）。WebCodecs を Reflect で呼ぶ。
 //! - [`video_transcode`]: 「動画の変換」画面の Web 経路（親 #340、Issue #1018）。WebCodecs を Reflect で呼ぶ。
-//! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`bluetooth_le`] と同じ理由で
+//! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`color_picker`] と同じ理由で
 //!   純関数（`play()` 拒否の写像・位置の検証・期限・中断判定）のみ `wasm32` gate の外に置く
 //! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
 //!   純関数（ハンドルの検査・サイズ検査・失敗種別の写像）のみ `wasm32` gate の外に置く
@@ -115,26 +113,22 @@ pub mod mount;
 #[cfg(target_arch = "wasm32")]
 pub mod file_picker;
 
-/// 型サンプル「BLE スキャン」の Web 経路（Issue #1063）。純関数は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す（モジュール doc 参照）。
-pub mod bluetooth_le;
-
-/// 型サンプル「システムの色選択ダイアログ」の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
-/// 純関数（`change` の値 → 結果）は native からもテストできるようクレート単位の `wasm32` gate を外す。
+/// 型サンプル「システムの色選択ダイアログ」の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
+/// native からもテストできるようクレート単位の `wasm32` gate を外す（モジュール doc 参照）。
 pub mod color_picker;
-/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。[`color_picker`] と同じ理由で
 /// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod file_association;
-/// 型サンプル「フォルダの変更監視」の Web 経路（Issue #1414）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「フォルダの変更監視」の Web 経路（Issue #1414）。[`color_picker`] と同じ理由で
 /// 純関数（一覧の生値 → 走査結果・`type` → 合図・差分 → 記録）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
 pub mod file_watch;
-/// 型サンプル「複数ディスプレイ」の Web 経路（Issue #1344）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「複数ディスプレイ」の Web 経路（Issue #1344）。[`color_picker`] と同じ理由で
 /// 純関数（生値 → 画面一覧・例外の `name` → 失敗種別）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
 pub mod multi_display;
 
-/// 型サンプル「マイク録音」の Web 経路（Issue #958）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「マイク録音」の Web 経路（Issue #958）。[`color_picker`] と同じ理由で
 /// 純関数（例外の `name` → 結果種別の対応・録音結果の検証・mime の決定）は native
 /// からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod mic_record;
@@ -151,30 +145,30 @@ pub mod media_transcode;
 /// 型サンプル「動画の変換」の Web 経路（Issue #1018）。純関数は native からもテストする。
 pub mod video_transcode;
 
-/// 型サンプル「画面の録画・キャプチャ」の Web 経路（Issue #1338）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「画面の録画・キャプチャ」の Web 経路（Issue #1338）。[`color_picker`] と同じ理由で
 /// 純関数（例外の `name` → 結果種別・録画結果の検証）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
 pub mod screen_capture;
 
-/// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`color_picker`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod video_capture;
 
 /// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。
-/// [`bluetooth_le`] と同じ理由で純関数は native からもテストできるようクレート単位の
+/// [`color_picker`] と同じ理由で純関数は native からもテストできるようクレート単位の
 /// `wasm32` gate を外す。
 pub mod drag_drop;
 
-/// 型サンプル「カメラ撮影」の Web 経路（Issue #991）。[`bluetooth_le`] と同じ理由で
+/// 型サンプル「カメラ撮影」の Web 経路（Issue #991）。[`color_picker`] と同じ理由で
 /// 純関数（例外の `name` → 結果種別の対応・サムネイル化の境界検証）は native
 /// からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod camera_capture;
 
 /// 型サンプル「カメラのライブ映像・フレーム取得」の Web 経路（親 #168、Issue #815）。
-/// [`bluetooth_le`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
+/// [`color_picker`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
 pub mod camera_preview_stream;
 
-/// 型サンプル「音声認識」の Web 経路（親 #1023、Issue #1027）。[`bluetooth_le`] と同じ
+/// 型サンプル「音声認識」の Web 経路（親 #1023、Issue #1027）。[`color_picker`] と同じ
 /// 理由で純関数（エラーコード → 結果の対応・認識文字列の検証）は native からもテスト
 /// できるようクレート単位の `wasm32` gate を外す。
 pub mod speech_recognition;
@@ -183,7 +177,7 @@ pub mod speech_recognition;
 /// 純関数は native からもテストできるよう gate を外す。
 pub mod background_download;
 /// 型サンプル「バックグラウンド処理」の Web 経路（親 #1042、Issue #1047）。
-/// [`bluetooth_le`] と同じ理由で純関数（予約状態の判定・例外の `name` → 結果種別の
+/// [`color_picker`] と同じ理由で純関数（予約状態の判定・例外の `name` → 結果種別の
 /// 対応・実行記録の読み取り結果の写像）は native からもテストできるようクレート
 /// 単位の `wasm32` gate を外す。
 pub mod background_task;
@@ -202,42 +196,42 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`color_picker`] と同じ理由で gate を外す。
 pub mod ar;
-/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`bluetooth_le`] と同じ理由で純関数は
+/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`color_picker`] と同じ理由で純関数は
 /// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;
-/// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`bluetooth_le`] と同じ理由で純関数は native からも
+/// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod barcode_scan;
-/// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`color_picker`] と同じ理由で gate を外す。
 pub mod flashlight;
-/// 型サンプル「全画面表示」の Web 経路（Issue #1315）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「全画面表示」の Web 経路（Issue #1315）。[`color_picker`] と同じ理由で gate を外す。
 pub mod fullscreen_immersive;
-/// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`bluetooth_le`] と同じ理由で純関数は native からも
+/// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod media_cast;
-/// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`color_picker`] と同じ理由で gate を外す。
 pub mod on_device_llm;
-/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`bluetooth_le`] と同じ理由で純関数は native からも
+/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
-/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`bluetooth_le`] と同じ理由で純関数は native からも
+/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod picture_in_picture;
-/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`color_picker`] と同じ理由で gate を外す。
 pub mod print_page;
-/// 型サンプル「画面の向き」の Web 経路（Issue #658）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「画面の向き」の Web 経路（Issue #658）。[`color_picker`] と同じ理由で gate を外す。
 pub mod screen_orientation;
-/// 型サンプル「画面スリープの抑止」の Web 経路（Issue #1281）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「画面スリープの抑止」の Web 経路（Issue #1281）。[`color_picker`] と同じ理由で gate を外す。
 pub mod screen_wake_lock;
-/// 型サンプル「シリアルポート」の Web 経路（Issue #672）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「シリアルポート」の Web 経路（Issue #672）。[`color_picker`] と同じ理由で gate を外す。
 pub mod serial_port;
-/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`color_picker`] と同じ理由で gate を外す。
 pub mod share_receive;
-/// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`color_picker`] と同じ理由で gate を外す。
 pub mod translation;
-/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`color_picker`] と同じ理由で gate を外す。
 pub mod url_scheme;
-/// 型サンプル「USB・HID 機器」の Web 経路（Issue #508）。[`bluetooth_le`] と同じ理由で gate を外す。
+/// 型サンプル「USB・HID 機器」の Web 経路（Issue #508）。[`color_picker`] と同じ理由で gate を外す。
 pub mod usb_device;

@@ -59,13 +59,13 @@
       "api": "Web Bluetooth API",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API",
       "safari": "非対応（WebKit Standards Positions で明示的に否定的、Web Bluetooth 自体を実装しない方針）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1063）。`navigator.bluetooth.requestDevice({ acceptAllDevices: true })` で利用者が 1 台を選び、1 件の結果として返す（Chrome 系・secure context のみ。RSSI は取得できず「不明」）。選択ダイアログを閉じると `NotFoundError` をキャンセルとして扱う（失敗にしない）。`navigator.bluetooth` が無い・secure context 外・アダプタ無し（`getAvailability()` が false）は `Unsupported`。id が取れなければ失敗にし、偽の成功にしない。守る範囲: 1 タブ内の要求と完了の順序（世代照合）・嘘の成功の禁止。守らない範囲: Chrome 系以外・複数台選択・選択ダイアログの期限（Web に 10 秒の期限は無く、ボタン文言「スキャン（10 秒）」とずれる既知の制約）・Bluetooth オフと権限拒否の区別（`Other` として表示）。ヘッドレス Chrome 確認（10/5）: 非 secure context では「この環境では BLE スキャンを使えません」（Unsupported）、secure context ではボタン押下で `requestDevice` の選択ダイアログ待ちに入る。選択後の 1 件表示とダイアログを閉じたときのキャンセル表示は実ブラウザで未確認",
+      "note": "実装済み（旧#1063。#1511 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web は `begin_bluetooth_le` / `poll_bluetooth_le` / `discard_bluetooth_le` で使う（`requestDevice` が Promise を返すため、同期の `platform_bluetooth_le()` は wasm32 でも Unsupported）。begin は押下に続く同期区間で `navigator.bluetooth.requestDevice({ acceptAllDevices: true })` を呼び、利用者が選んだ 1 台を 1 件の結果として返す（Chrome 系・secure context のみ。RSSI は取得できず「不明」）。選択ダイアログを閉じると `NotFoundError` をキャンセルとして扱う（失敗にしない）。`navigator.bluetooth` が無い・secure context 外・アダプタ無し（`getAvailability()` が false）は `Unsupported`。id が取れなければ失敗にし、偽の成功にしない。DOM 出力の画面と同じ要求の受け口を使い、Promise の確定と公開側の結果の poll まで次の begin は busy（`Internal`。画面は「処理中」の失敗）。選択ダイアログはページから閉じられないため、discard は記録を捨てるだけで確定までは busy。期限は張らず、`stop_shared_scan`・画面の破棄・`pagehide` でも取り消さない。機器の id・名前・例外の message はログに出さない。守る範囲: 1 タブ内の要求と完了の順序・嘘の成功の禁止。守らない範囲: Chrome 系以外・複数台選択・複数タブの同時操作・選択ダイアログの期限（Web に 10 秒の期限は無く、ボタン文言「スキャン（10 秒）」とずれる既知の制約）・Bluetooth オフと権限拒否の区別（失敗として表示）。ヘッドレス Chrome 確認（10/5）: 非 secure context では「この環境では BLE スキャンを使えません」（Unsupported）、secure context ではボタン押下で `requestDevice` の選択ダイアログ待ちに入る。選択後の 1 件表示とダイアログを閉じたときのキャンセル表示は実ブラウザで未確認",
       "sourceName": [
         "Bluetooth"
       ],
-      "detail": "できている（DOM 出力のみ・Chrome 系・secure context 限定、1 台選択・電波強度は不明）",
+      "detail": "できている（Chrome 系・secure context 限定、1 台選択・電波強度は不明）",
       "implStatus": "実装済み",
-      "impl": "crates/fandhe-web-dom/src/bluetooth_le.rs（ble_scan_effect）+ crates/fandhe-web-dom/src/demo.rs（mount_ble_scan_screen）+ crates/fandhe-web-dom/web/index.html（?screen=ble_scan）、Issue 旧#1063"
+      "impl": "crates/fandhe-cap-bluetooth-le/src/web.rs + crates/fandhe-cap-bluetooth-le/src/driver.rs（begin / poll / discard・DOM 出力の画面の effect）+ crates/fandhe-web-dom/src/demo.rs（mount_ble_scan_screen）+ crates/fandhe-web-dom/web/index.html（?screen=ble_scan）、Issue 旧#1063"
     }
   },
   "note": "`CoreBluetooth` / Android Bluetooth API / `CoreBluetooth`（macOS）/ Windows `Bluetooth.GenericAttributeProfile` / Web Bluetooth API（対応ブラウザ限定）。着手順 24（10/4）。今回の範囲: 周辺の BLE 機器を一定時間スキャンし、名前と電波強度を一覧表示するだけ。接続・読み書き・ペアリングは扱わない。Web は Web Bluetooth の `requestDevice` で 1 台選ぶ形で、表示は名前のみ（`requestDevice` の選択結果では電波強度を取得できないため「不明」と表示する。Chrome 系のみ、他ブラウザは `Unsupported`）",
