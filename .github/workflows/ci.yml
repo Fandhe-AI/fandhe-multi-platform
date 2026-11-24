@@ -393,6 +393,7 @@ jobs:
   # build.rs が ObjC・Swift をビルドし xcrun を要するため macOS の GitHub ホスト runner で行う
   # （public リポジトリでは無料。.claude/rules/ci.md の runner 方針の例外）。
   # ホスト（macOS）と aarch64-apple-ios（既定 feature・--all-features）を見る。
+  # iOS もテストのコンパイルまで見る（--all-targets）。iOS の cfg でだけ壊れるテストが残っていたため（#361）。
   # --------------------------------------------------
   clippy-apple:
     name: cargo clippy (apple)
@@ -419,10 +420,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: cargo clippy (aarch64-apple-ios)
-        run: cargo clippy --workspace --target aarch64-apple-ios -- -D warnings
+        run: cargo clippy --workspace --all-targets --target aarch64-apple-ios -- -D warnings
 
       - name: cargo clippy (aarch64-apple-ios, all-features)
-        run: cargo clippy --workspace --target aarch64-apple-ios --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets --target aarch64-apple-ios --all-features -- -D warnings
 
   # --------------------------------------------------
   # 端末機能 対応表の検査（Issue #852）
