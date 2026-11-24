@@ -38,7 +38,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は `fandhe-web-dom` から本 crate の `web.rs` へ移した（#1512）。
 //! `navigator.wakeLock.request("screen")` と `WakeLockSentinel.release()` は Promise を返し、取得の失敗は reject でしか分からない。
 //! `set_keep_awake` の `Ok` を「効いている」の意味で返せないため、同期の `platform_screen_wake_lock()` は wasm32 でも
 //! [`UnsupportedScreenWakeLock`]。

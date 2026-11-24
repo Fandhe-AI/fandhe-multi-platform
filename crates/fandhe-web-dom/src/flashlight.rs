@@ -165,7 +165,12 @@ mod web {
     };
     use crate::camera_capture::failure_from_error_name;
     use crate::mount::{is_live, Applier};
-    use crate::screen_wake_lock::is_current;
+
+    /// 非同期の再開後に結果を採用してよいか（マウント生存・世代一致・まだ望まれている）。
+    /// screen-wake-lock を機能 crate へ移したとき（#1512）に写した。flashlight も移すので、機能 crate 同士で共有しない。
+    fn is_current(live: bool, entry_epoch: u64, started_epoch: u64, desired: bool) -> bool {
+        live && entry_epoch == started_epoch && desired
+    }
 
     type State = FlashlightToggleState;
     type ReadResult = Result<Option<bool>, FlashlightFailure>;

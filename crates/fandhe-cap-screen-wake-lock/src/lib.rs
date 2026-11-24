@@ -3,9 +3,10 @@
 //! `android/java/*`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
-//! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`wake_lock_toggle_effect`] を画面
-//! （`fandhe_core::screens::wake_lock_toggle`）の effect として登録する。Web の実装は今は `fandhe-web-dom`
-//! に残る（#1512 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）。egui・`fandhe-device` には依存しない。
+//! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が `driver::wake_lock_toggle_effect` を画面
+//! （`fandhe_core::screens::wake_lock_toggle`）の effect として登録し、Web の DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）は
+//! wasm32 版の同名の effect を渡す。Web（Screen Wake Lock API）は `web.rs` が実装し（#1512 で `fandhe-web-dom` から移した）、
+//! wasm32 の [`begin_screen_wake_lock`] 系と DOM 出力の画面で使う。egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`ScreenWakeLock`] の契約（`contract.rs`）を参照。
 
@@ -34,11 +35,18 @@ mod ios;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
 mod macos;
+// 純関数（取り直しの判定・世代照合）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 
 pub use contract::*;
-pub use driver::platform_screen_wake_lock;
+pub use driver::{
+    begin_screen_wake_lock, discard_screen_wake_lock, platform_screen_wake_lock,
+    poll_screen_wake_lock, screen_wake_lock_held,
+};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
