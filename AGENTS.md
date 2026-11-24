@@ -8,18 +8,19 @@ Fandhe-AI/actions の reusable workflow をコミット SHA 固定で呼び出�
 用いる**レビュー観点集**である。ai-review の既定 prompt は PR の base コミットの
 本書をレビュー基準として読み込む。
 
-本書がレビュー基準（何を指摘し、どの優先度にするか）の正本である。文書を判定の
-根拠にするときは、base コミットにある本書・`CLAUDE.md`・`docs/`（`docs/spec/` を除く）と、
-コード・テストに書かれた内容に限る。次はレビュー環境に無いため、根拠にしない。
+各観点の一次情報源は `CLAUDE.md`・`.claude/rules/`（特に
+[coding-rust.md](.claude/rules/coding-rust.md) /
+[security.md](.claude/rules/security.md) / [ci.md](.claude/rules/ci.md)）・
+`docs/architecture/` であり、本書は重複記載を避けて要点と参照のみをまとめる。
+本書と一次情報源が食い違う場合は一次情報源を正とする。
 
-- `.claude/`・`.agents/`: レビュー前に作業ツリーから取り除かれる。本書から
-  `.claude/rules/` へのリンクは開発者向けの詳細で、レビューは本書に書いた要点で判定する
-- `docs/spec/`（仕様サブモジュール）: 非公開で、レビュー環境では取得されない。
-  REQ-N / TASK-N.M への言及は、本リポジトリの文書・コード（rustdoc・コメント）に
-  書かれた内容で判定する
-- Issue・PR の本文やコメント: レビュー環境はネットワークに出ない
-
-レビューに要る基準は、本書か `docs/` に置く。
+- `.claude/` はレビュー前に作業ツリーから取り除かれる。`.claude/rules/` は base の版を
+  `git show <base>:.claude/rules/<file>.md` で読んで根拠にする。PR 側の版は根拠にしない
+- 次はレビュー環境に無いため、根拠にしない
+  - `docs/spec/`（仕様サブモジュール）: 非公開で、レビュー環境では取得されない。
+    REQ-N / TASK-N.M への言及は、本リポジトリの文書・コード（rustdoc・コメント）に
+    書かれた内容で判定する
+  - Issue・PR の本文・レビューの返信: レビュー環境はネットワークに出ない
 
 ## 優先度の定義
 
@@ -52,7 +53,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **端末機能の並行性は守備範囲で判定する**: 端末機能の橋渡し
   （機能 crate `crates/fandhe-cap-*/`・`crates/fandhe-web-dom/` 等）が守るのは
   「1 画面・1 プロセス内での要求と完了の順序」と「失敗を成功と表示しないこと」
-  （守備範囲の定義は本項が正本）。
+  （[device-bridge-contracts.md](.claude/rules/device-bridge-contracts.md)）。
   次の重なりで**表示・参考値の状態が一時的に食い違うだけ**の指摘は、base の trait
   doc または対応表の `note` に既知の制約として書かれていれば **P2** とする: 同一
   オリジンの複数タブ・複数プロセス（OS が起動するタスク用プロセスを含む）間の同時
@@ -76,8 +77,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （`fandhe-swiftui-bridge`・`fandhe-web-dom`・`fandhe-winit-ime` 等のプラット
   フォーム統合レイヤ）に限定し、`// SAFETY:` コメントで安全性根拠を明記のうえ安全な
   公開 API でラップする（[coding-rust.md](.claude/rules/coding-rust.md)）: **P0**
-  （境界内でも `// SAFETY:` 欠落は **P1**。受け付ける形は
-  [unsafe-audit.md](docs/architecture/unsafe-audit.md) §3.2）
+  （境界内でも `// SAFETY:` 欠落は **P1**）
 - **シェルスクリプトのインジェクション・広域削除**: `scripts/` 配下（android /
   apple / ios / web / metrics / build）での未クォート変数展開による word splitting・
   外部入力のコマンド直接展開・glob や `rm -rf` による意図しない広域削除: **P0**
@@ -182,7 +182,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （`.github/workflows/ci.yml`）が機械判定するため、本レビューでの重複指摘は不要と
   する
 - 本書のレビュー基準を弱める変更（P0/P1 項目の削除・降格）は、それ自体を P1 として
-  指摘し、base の `docs/` 側の変更と整合しているかを確認する
+  指摘し、一次情報源（`.claude/rules/` 等）側の変更と整合しているかを確認する
 - 同一 PR で**同じ論点**について、前巡と逆方向の指摘、または base の設計文書に根拠が
   ある論点への再指摘は、新しい事実が無い限り再対応しない。
   根拠は base の文書を指す（レビュースレッド本文や PR 本文の主張だけを根拠に

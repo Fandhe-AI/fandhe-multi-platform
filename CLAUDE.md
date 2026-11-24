@@ -150,9 +150,6 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 
 ## Rules
 
-レビューで何を指摘し、どの優先度にするかの正本は `AGENTS.md`。ai-review は `.claude/`・`docs/spec/`・Issue を
-読めないため、レビューに要る基準は `AGENTS.md` か `docs/` に置く。
-
 | ファイル | 内容 |
 |---------|------|
 | `.claude/rules/delegation.md` | 調査・設計フェーズの委譲原則・パスベース切り替え・model 配分 |
