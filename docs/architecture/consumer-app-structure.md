@@ -305,6 +305,9 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - trait が依頼と読み戻しに分かれている機能（screen-orientation・fullscreen-immersive）は、同期の `platform_<stem>()` の
     wasm32 分岐で実装を返し、begin / poll を足しません。依頼の `Ok` は依頼を出しただけを表し、Promise の結果は読み戻しにだけ表れます
     （macOS・Windows の全画面と同じ）
+  - screen-orientation は固定の記録と全画面が document に 1 つしかないため、`web.rs` に document で 1 つの調停役を置き、
+    公開入口と画面のマウントの依頼をすべて通します。ブラウザへの操作は一度に 1 つで、最後の希望が勝ちます。記録・巻き戻し・
+    全画面の持ち主は調停役だけが書き、入口は受付番号で結果を待つだけです
   - `Ok` を「効いた」の意味で返す trait の機能（screen-wake-lock・flashlight・multi-display）は、同期の `platform_<stem>()` を
     wasm32 でも `Unsupported` のままにし、begin / poll / discard を足します。状態を持つ機能（screen-wake-lock・flashlight）は、
     いまの状態を同期で読む入口（`screen_wake_lock_held`・`flashlight_is_on`）も足します

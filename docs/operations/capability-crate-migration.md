@@ -182,6 +182,8 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
   - screen-orientation・fullscreen-immersive は trait が依頼と読み戻しに分かれているため、begin / poll を足さず、同期の
     `platform_<stem>()` に wasm32 分岐を足して `web.rs` の実装を返す。DOM 出力の画面の effect も同じ実装を使う
+  - screen-orientation は公開入口と画面のマウントの依頼を `web.rs` の調停役 1 つへ通す（`contract.rs` の「調停役」）。
+    入口ごとに世代・保留・巻き戻し・全画面の印を持たない。DOM 出力の画面の保留は調停役の受付番号の待ち手にする
   - screen-wake-lock・flashlight・multi-display は `begin_<stem>` 系を新しく足す。状態を読む同期の入口（`screen_wake_lock_held`・
     `flashlight_is_on`）と、multi-display の Web 専用の `MultiDisplayError::PermissionDenied` も足す
   - 3 機能の公開入口は自分だけの `RequestSlot` と資源を持ち、画面と共有しない（上の「確定まで画面・公開入口とも busy」の例外）
