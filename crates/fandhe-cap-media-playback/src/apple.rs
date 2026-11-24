@@ -139,6 +139,7 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[cfg(target_os = "macos")]
         use crate::contract::demo_wav;
 
         #[test]

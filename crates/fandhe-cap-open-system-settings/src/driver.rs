@@ -303,7 +303,9 @@ pub(crate) fn register_teardown() {
 mod tests {
     use super::*;
     /// 起床しないだけの口（受信側で完了を直接確かめる）。
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     struct NoopWaker;
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
         fn wake_after(&self, _delay: std::time::Duration) {}

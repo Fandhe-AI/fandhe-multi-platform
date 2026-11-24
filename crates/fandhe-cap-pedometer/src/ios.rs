@@ -76,6 +76,7 @@ pub(crate) fn implementation() -> Arc<dyn Pedometer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(target_os = "ios"))]
     use crate::contract::READ_TIMEOUT;
 
     #[test]
