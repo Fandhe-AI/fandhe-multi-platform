@@ -51,8 +51,6 @@
 //! - [`camera_capture`]: 「カメラ撮影」画面の Web 経路（Issue #991）。[`bluetooth_le`] と同じ
 //!   理由で純関数（例外の `name` → 結果種別の対応・サムネイル化の境界検証）のみ `wasm32`
 //!   gate の外に置く
-//! - [`notification`]: 「通知」画面の Web 経路（Issue #1007）。[`bluetooth_le`] と同じ理由で
-//!   純関数（権限の解決値・例外の `name` → 結果種別の対応）のみ `wasm32` gate の外に置く
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   [`bluetooth_le`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
@@ -200,11 +198,6 @@ pub mod camera_capture;
 /// 型サンプル「カメラのライブ映像・フレーム取得」の Web 経路（親 #168、Issue #815）。
 /// [`bluetooth_le`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
 pub mod camera_preview_stream;
-
-/// 型サンプル「通知」の Web 経路（Issue #1007）。[`bluetooth_le`] と同じ理由で
-/// 純関数（権限の解決値・例外の `name` → 結果種別の対応）は native からもテスト
-/// できるようクレート単位の `wasm32` gate を外す。
-pub mod notification;
 
 /// 型サンプル「音声認識」の Web 経路（親 #1023、Issue #1027）。[`bluetooth_le`] と同じ
 /// 理由で純関数（エラーコード → 結果の対応・認識文字列の検証）は native からもテスト

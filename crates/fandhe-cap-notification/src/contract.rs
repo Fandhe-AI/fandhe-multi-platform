@@ -30,7 +30,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（#1509 で `fandhe-web-dom` から移した）。
 //! 権限の要求が Promise を返すため `platform_notification()` は wasm32 でも [`UnsupportedNotifier`]。
 //!
 //! - 入口: `begin_notification` / `poll_notification` / `discard_notification` の wasm32 分岐（iOS・Android と同じ関数）。

@@ -7,7 +7,7 @@
 //! background-task-sw.js`）で「処理を 1 件予約する → ブラウザの都合で最大 1 回
 //! 発火する → 実行時刻を保存する → 次に画面を開いたとき表示する」を実現する。
 //!
-//! Web は `fandhe-device` の `BackgroundTask` trait を通らない（`notification.rs`/
+//! Web は `fandhe-device` の `BackgroundTask` trait を通らない（`fandhe_cap_notification`/
 //! `fandhe_cap_share_sheet` の `web.rs` と同じ理由、`fandhe_device::background_task` モジュール doc の
 //! schedule は同期 API だが Web は Promise ベースで非同期のため実装できない）。
 //! 保存形式（[`fandhe_cap_background_task::RECORD_KEY`]/`encode_record`/
@@ -83,7 +83,7 @@
 //! # ポーリング（[`web::background_task_effect`]）
 //!
 //! `fandhe-core` の `Screen<S>` は再構築されないため、予約状態・最後の実行結果は
-//! effect の定期観測で画面へ反映する（`speech_recognition.rs`/`notification.rs` と
+//! effect の定期観測で画面へ反映する（`speech_recognition.rs`/`fandhe_cap_notification` の `web.rs` と
 //! 違い結果が非同期に届き得るため）。Web の `WebEffect` は再描画のたびに呼ばれるが
 //! `Applier::apply` 自体がさらに再描画を起こすため、素朴に「毎回ポーリング」すると
 //! 自己再入になる。`phase == Idle` かつ飛行中でないときのみポーリングを始め

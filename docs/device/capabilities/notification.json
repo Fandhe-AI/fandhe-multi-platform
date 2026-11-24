@@ -65,16 +65,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・secure context 限定）",
+      "detail": "できている（secure context 限定）",
       "api": "Notifications API",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API",
       "safari": "macOS Safari 16+ 対応。iOS Safari は Web Push（ホーム画面追加後）限定で通常タブ内通知は非対応",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1007）。iOS 実装（旧#1005）と同じ判断で `Shown` は返さない（`new Notification` の生成成功はブラウザが OS へ渡したことしか表さず、OS の通知設定で抑止され得るため確認手段とみなさない）。結果は `Submitted`（表示依頼成功）/`Cancelled`（権限ダイアログを閉じただけで未決定）/失敗（`PermissionDenied`・`Unsupported`・`Internal`）の三値。`requestPermission()` はクリックの同期チェーン内で呼ぶ（user activation 要件）。secure context 外・`Notification` グローバル未定義・旧 Safari 相当（`requestPermission` がコールバック版のみで Promise を返さない）は `Unsupported`。期限は張らない（権限プロンプトの待ち時間に上限を設けない）。実ブラウザ確認は headless Chrome + Chrome DevTools Protocol で実施済み（許可済み→送信成功、拒否済み→失敗表示、`Notification` 未定義→ Unsupported 表示の 3 経路とも意図どおり）。Safari・Firefox の目視、権限ダイアログを放置してキャンセルする経路は未確認（人間担当）",
+      "note": "実装済み（旧#1007。#1509 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web は `begin_notification` / `poll_notification` / `discard_notification` で使う（begin が `requestPermission()` を同期で呼ぶ。`platform_notification()` は Unsupported）。DOM 出力の画面と同じ要求の受け口を使い、権限ダイアログの確定まで次の begin は busy。discard しても権限ダイアログは閉じず、後から許可されても通知は作らない。iOS 実装（旧#1005）と同じ判断で `Shown` は返さない（`new Notification` の生成成功はブラウザが OS へ渡したことしか表さず、OS の通知設定で抑止され得るため確認手段とみなさない）。結果は `Submitted`（表示依頼成功）/`Cancelled`（権限ダイアログを閉じただけで未決定）/失敗（`PermissionDenied`・`Unsupported`・`Internal`）の三値。`requestPermission()` はクリックの同期チェーン内で呼ぶ（user activation 要件）。secure context 外・`Notification` グローバル未定義・旧 Safari 相当（`requestPermission` がコールバック版のみで Promise を返さない）は `Unsupported`。期限は張らない（権限プロンプトの待ち時間に上限を設けない）。実ブラウザ確認は headless Chrome + Chrome DevTools Protocol で実施済み（許可済み→送信成功、拒否済み→失敗表示、`Notification` 未定義→ Unsupported 表示の 3 経路とも意図どおり）。Safari・Firefox の目視、権限ダイアログを放置してキャンセルする経路は未確認（人間担当）",
       "sourceName": [
         "通知"
       ],
       "implStatus": "実装済み",
-      "impl": "crates/fandhe-web-dom/src/notification.rs（notification_send_effect）+ crates/fandhe-web-dom/src/demo.rs（mount_notification_send_screen）、Issue 旧#1007"
+      "impl": "crates/fandhe-cap-notification/src/web.rs + crates/fandhe-cap-notification/src/driver.rs（notification_send_effect・begin_notification）+ crates/fandhe-web-dom/src/demo.rs（mount_notification_send_screen）、Issue 旧#1007、#1509"
     }
   }
 }
