@@ -806,7 +806,7 @@ pub fn mount_color_picker_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「OS 搭載フォント」（Issue #1379）をマウントする検証専用
-/// エントリポイント。`super::local_fonts::local_fonts_show_effect` を effect として渡す。
+/// エントリポイント。`fandhe_cap_local_fonts::driver::local_fonts_show_effect`（#1509 で機能 crate へ移した）を effect として渡す。
 /// 起動時には読まず、ボタン押下で `queryLocalFonts()` の許可要求と 1 回読みが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -820,7 +820,7 @@ pub fn mount_local_fonts_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_local_fonts_screen(&initial_state),
         initial_state,
-        super::local_fonts::local_fonts_show_effect,
+        fandhe_cap_local_fonts::driver::local_fonts_show_effect,
     )
 }
 

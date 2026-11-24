@@ -7,6 +7,9 @@ pub enum LocalFontsError {
     /// `DeviceError::Unsupported` に相当する。
     #[error("このプラットフォームでは未対応です: local-fonts")]
     Unsupported,
+    /// `DeviceError::PermissionDenied` に相当する。Web（wasm32）だけが返す（`contract` の「Web（wasm32）」）。
+    #[error("権限が拒否されました: local-fonts")]
+    PermissionDenied,
     /// `DeviceError::Internal` に相当する。
     #[error("内部エラーが発生しました: local-fonts")]
     Internal,
@@ -22,6 +25,10 @@ mod tests {
             (
                 LocalFontsError::Unsupported,
                 "このプラットフォームでは未対応です: local-fonts",
+            ),
+            (
+                LocalFontsError::PermissionDenied,
+                "権限が拒否されました: local-fonts",
             ),
             (
                 LocalFontsError::Internal,

@@ -34,8 +34,6 @@
 //!   [`bluetooth_le`] と同じ理由で純関数のみ `wasm32` gate の外に置く
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
 //!   純関数（`change` の値 → 結果）のみ `wasm32` gate の外に置く
-//! - [`local_fonts`]: 「OS 搭載フォント」画面の Web 経路（Issue #1379）。[`bluetooth_le`] と同じ理由で
-//!   純関数（`FontData` の family → 一覧・例外の `name` → 失敗種別）のみ `wasm32` gate の外に置く
 //! - [`multi_display`]: 「複数ディスプレイ」画面の Web 経路（Issue #1344）。[`bluetooth_le`] と同じ理由で
 //!   純関数（`getScreenDetails` の生値 → 画面一覧・例外の `name` → 失敗種別）のみ `wasm32` gate の外に置く
 //! - [`mic_record`]: 「マイク録音」画面の Web 経路（Issue #958）。[`bluetooth_le`] と同じ理由で
@@ -144,10 +142,6 @@ pub mod file_association;
 /// 純関数（一覧の生値 → 走査結果・`type` → 合図・差分 → 記録）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
 pub mod file_watch;
-/// 型サンプル「OS 搭載フォント」の Web 経路（Issue #1379）。[`bluetooth_le`] と同じ理由で
-/// 純関数（`family` → 一覧・例外の `name` → 失敗種別）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod local_fonts;
 /// 型サンプル「複数ディスプレイ」の Web 経路（Issue #1344）。[`bluetooth_le`] と同じ理由で
 /// 純関数（生値 → 画面一覧・例外の `name` → 失敗種別）は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す。
