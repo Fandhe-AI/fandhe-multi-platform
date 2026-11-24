@@ -223,8 +223,10 @@ DOCS=${DOCS_URL##*/}
 gh api -X POST "repos/{owner}/{repo}/issues/${PARENT}/sub_issues" \
   -F sub_issue_id="$(gh api "repos/{owner}/{repo}/issues/${DOCS}" --jq .id)" || exit 1
 # 下の capability-child-issues.mjs で (a) を起票した後（A は最終行 `a=#N` の番号）、(a) の本文に docs の子への依存を足す
-gh issue view "${A}" --json body --jq .body \
-  | { cat; printf '\ndependsOn: #%s\n' "${DOCS}"; } | gh issue edit "${A}" --body-file - || exit 1
+# 取得に失敗した・本文が空のまま書き戻すと目印と受け入れ条件が消えるので、取得を確かめてから更新する
+A_BODY=$(gh issue view "${A}" --json body --jq .body) || exit 1
+[ -n "${A_BODY}" ] || { echo "(a) #${A} の本文が空。更新しない"; exit 1; }
+printf '%s\n\ndependsOn: #%s\n' "${A_BODY}" "${DOCS}" | gh issue edit "${A}" --body-file - || exit 1
 ```
 
 親 issue に含めるもの:
