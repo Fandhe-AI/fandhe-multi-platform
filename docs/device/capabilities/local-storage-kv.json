@@ -47,7 +47,7 @@
       "api": "`localStorage`（Web Storage API）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
       "safari": "対応",
-      "note": "実装済み（Issue 旧#987。#1490 で `fandhe-web-dom` から機能 crate へ移した）。公開入口 `platform_local_storage_kv()` が全 OS で `Box<dyn Storage>` を返し、Web は `localStorage` で `Storage` を実装する（`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読み書きできる）。値は UTF-8 の文字列で、非 UTF-8 の書き込みは失敗（lossy にしない）。キーは `validate_key` を通し、`fandhe.storage.` 接頭辞にする（`biometric_auth.rs` と同じ `fandhe.` 系名前空間）。`localStorage` が取れない・`SecurityError` は `Unsupported`、容量超過・その他の例外は `Io` として表示し、成功へ畳まない。実ブラウザでの確認は未了",
+      "note": "実装済み（Issue 旧#987。#1490 で `fandhe-web-dom` から機能 crate へ移した）。公開入口 `platform_local_storage_kv()` が全 OS で `Box<dyn Storage>` を返し、Web は `localStorage` で `Storage` を実装する（`#[fandhe::main]`（egui の canvas）の Web でもこの入口で読み書きできる）。値は UTF-8 の文字列で、非 UTF-8 の書き込みは失敗（lossy にしない）。キーは `validate_key` を通し、`fandhe.storage.` 接頭辞にする（`fandhe-cap-biometric-auth` の `web.rs` と同じ `fandhe.` 系名前空間）。`localStorage` が取れない・`SecurityError` は `Unsupported`、容量超過・その他の例外は `Io` として表示し、成功へ畳まない。実ブラウザでの確認は未了",
       "sourceName": [
         "メモ保存"
       ],

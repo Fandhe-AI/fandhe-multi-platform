@@ -627,7 +627,7 @@ pub fn mount_contact_pick_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「生体認証」（Issue #909）をマウントする検証専用
-/// エントリポイント。`super::biometric_auth::biometric_check_effect` を effect として
+/// エントリポイント。`fandhe_cap_biometric_auth::driver::biometric_check_effect`（#1510 で機能 crate へ移した）を effect として
 /// 渡すため、`navigator.credentials` 経由の WebAuthn 登録・認証 → 結果反映が動く。
 ///
 /// 画面は `current_screen(&BiometricCheckState::default())`（= 要求なしの状態）で
@@ -646,7 +646,7 @@ pub fn mount_biometric_check_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_biometric_screen(&initial_state),
         initial_state,
-        super::biometric_auth::biometric_check_effect,
+        fandhe_cap_biometric_auth::driver::biometric_check_effect,
     )
 }
 

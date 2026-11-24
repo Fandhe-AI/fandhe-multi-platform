@@ -3,10 +3,12 @@
 //! 生体認証（指紋・顔）の成否を 1 回確かめる。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 実装（iOS・macOS は `LAContext`、Android は `BiometricPrompt`、Windows は Windows Hello）を 1 つに集める。
 //! 認証 UI はいずれもコールバック型のため、`BiometricAuth` trait を通さず pull 型の bridge（`RequestSlot`）で結果を受ける
-//! （trait 経由は Linux などの `Unsupported` 固定だけ）。Web の実装本体は今は `fandhe-web-dom` に残る（#1510 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。
+//! （trait 経由は Linux などの `Unsupported` 固定だけ）。Web（WebAuthn）は `web.rs` が実装し（#1510 で `fandhe-web-dom` から移した）、
+//! Promise を返すため [`begin_biometric_auth`] / [`poll_biometric_auth`] / [`discard_biometric_auth`] で使う
+//! （同期の [`platform_biometric_auth`] は wasm32 でも `Unsupported`）。
 //!
-//! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`biometric_check_effect`）と、Activity 再生成時の
-//! `reset_pending_tracking`（Android）。入口 [`platform_biometric_auth`] は画面の状態型に依存しない。画面の状態型を
+//! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリと `fandhe-web-dom` の DOM 出力の画面（どちらも
+//! `biometric_check_effect`）と、Activity 再生成時の `reset_pending_tracking`（Android）。入口 [`platform_biometric_auth`] は画面の状態型に依存しない。画面の状態型を
 //! 参照してよいのは `driver` だけ。
 //!
 //! 守る範囲: 1 プロセス内での要求と結果の順序・嘘の成功の禁止（キャンセル・使えない・不一致を区別し、古い世代の結果は
@@ -43,13 +45,19 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+// 純関数（写像・hex・UV 判定）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 
 pub use contract::*;
-pub use driver::platform_biometric_auth;
 #[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
+pub use driver::{
+    begin_biometric_auth, discard_biometric_auth, platform_biometric_auth, poll_biometric_auth,
+};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;

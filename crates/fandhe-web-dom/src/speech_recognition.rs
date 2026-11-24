@@ -4,8 +4,7 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、Web Speech API
 //! （`SpeechRecognition`/`webkitSpeechRecognition`）で 1 回だけ聞き取って結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `SpeechRecognizer` トレイトを通らない（`mic_record.rs`/
-//! `biometric_auth.rs` と同じ理由。`fandhe_cap_speech_recognition` の `contract` の doc の
+//! Web は `fandhe-device` の `SpeechRecognizer` トレイトを通らない（`mic_record.rs` と同じ理由。`fandhe_cap_speech_recognition` の `contract` の doc の
 //! 「対応不可プラットフォーム」節参照）。そのため本モジュールが DOM レンダラ側の
 //! 対応実装にあたる。ただし結果文字列の不変条件（空白のみ → `NoMatch`、16 KiB 超過を
 //! 許さない）だけは [`fandhe_cap_speech_recognition::outcome_from_transcript`] を
