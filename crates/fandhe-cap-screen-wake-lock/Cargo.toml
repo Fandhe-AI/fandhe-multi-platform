@@ -2,7 +2,7 @@
 name = "fandhe-cap-screen-wake-lock"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の画面スリープ抑止（screen-wake-lock）の機能 crate（契約・OS 別実装・宣言。レンダラ非依存。Web の実装は web-dom）"
+description = "fandhe-multi-platform の画面スリープ抑止（screen-wake-lock）の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
@@ -14,6 +14,14 @@ fandhe-core = { path = "../fandhe-core" }
 # 完了通知の送り口（CompletionSender）・再描画。egui には依存しない。
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
+
+# Web（wasm32）の Screen Wake Lock API 実装（web.rs）と DOM 出力の画面の effect（driver.rs）。API は Reflect で呼ぶ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "Navigator", "EventTarget"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }

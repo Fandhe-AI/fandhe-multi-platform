@@ -1567,7 +1567,7 @@ pub fn mount_network_status_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「画面スリープの抑止」（親 #1129、Issue #1281）を
-/// マウントする検証専用エントリポイント。`super::screen_wake_lock::wake_lock_toggle_effect` が
+/// マウントする検証専用エントリポイント。`fandhe_cap_screen_wake_lock::driver::wake_lock_toggle_effect`（#1512 で機能 crate へ移した）が
 /// Screen Wake Lock API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、解除できるよう「抑止をやめる」を最初から足す
@@ -1586,7 +1586,7 @@ pub fn mount_wake_lock_toggle_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::screen_wake_lock::wake_lock_toggle_effect,
+        fandhe_cap_screen_wake_lock::driver::wake_lock_toggle_effect,
     )
 }
 
