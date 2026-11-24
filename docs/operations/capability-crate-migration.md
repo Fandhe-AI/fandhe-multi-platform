@@ -78,6 +78,14 @@ node scripts/device/migrate-capability.mjs scaffold <id> [--module <stem>] [--dr
 | 終了処理・再生成時の破棄 | crate ルートから `shutdown`・`stop_shared_*`・`reset_*` を出したら、`driver.rs` の `register_teardown()` で登録表へ登録し、公開の入口と `driver` の `pub fn` の先頭で呼ぶ（§34）。入口 crate の `lifecycle.rs` には足さない |
 | crate doc | 役割・呼び出し元・守る範囲と守らない範囲を `lib.rs` に書く（`code-comment-style.md`）。`docs/architecture/device-bridge-contracts.md` の自己点検を移行 PR でも行う |
 
+### PR の切り方
+
+1 PR = 互いに参照する組 1 つ。組が違えば PR を分けます（1 機能ずつ移せる機能は 1 機能 1 PR）。
+大きさの目安は [pr-size.md](pr-size.md) です（目安で規則ではない）。
+
+避ける例: 第 11 束（#1331）は、互いの OS 実装を参照する 5 組・13 機能を 1 本の PR #1343
+（+7,690 / −4,355 行・216 ファイル）で移しました。自動レビューの P1 が 17 件・10 巡出て、開いてからマージまで約 42 時間かかりました。
+
 ## 4. 検証
 
 | 確認 | コマンド |
