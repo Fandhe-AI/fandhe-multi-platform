@@ -339,11 +339,18 @@ mod browser {
         if unsupported {
             return Err(FlashlightError::Unsupported);
         }
-        let r = read_current(key);
-        if r == Ok(Some(false)) {
+        // 捨てるのは実際に ended のトラックだけ。点灯の途中（トラック未登録・確認中で torch が偽）のストリームを
+        // 読み取りで止めない（公開入口は busy を立てないため、画面の tick のように読み取りを止められない）。
+        let ended = with(key, |e| {
+            e.track
+                .as_ref()
+                .is_some_and(|t| get(t, "readyState").as_string().as_deref() == Some("ended"))
+        })
+        .unwrap_or(false);
+        if ended {
             drop_track(key);
         }
-        r
+        read_current(key)
     }
 
     /// key の記録を作り、背景遷移の購読を 1 度だけ登録する。`on_read` があれば `READ_INTERVAL` ごとに読み直し、
