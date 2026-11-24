@@ -7,7 +7,7 @@
 //! effect ドライバ（`driver.rs`）が写像する。
 //!
 //! 全ネイティブ OS は同期で `Unsupported`（iOS は Apple の許可待ち、Android は GMS 依存で保留、
-//! macOS・Windows・Linux は対象外）。Web は今は `fandhe-web-dom`（後続の (c)）が const と純関数だけを共有する（移した後は下の「Web（wasm32）」）。
+//! macOS・Windows・Linux は対象外）。Web は本 crate の `web.rs`（下の「Web（wasm32）」）。
 //! ブロッキング trait は置かない。iOS / Android に着手するときに `NotShared` を「取り消し」と
 //! 「該当なし」に分け、blocking trait と `RequestSlot` を足す。
 //!
@@ -17,7 +17,7 @@
 //! |---|---|
 //! | `DigitalCredential` が protocol 一致・data ありで解決 | `Ok(Responded)`（中身は未検証） |
 //! | `NotAllowedError`（取り消し・該当なし・ウォレットなし） | `Ok(NotShared)` |
-//! | `AbortError`（画面の破棄・`pagehide` の `abort()`） | `Ok(Cancelled)` |
+//! | `AbortError`（画面の破棄・`pagehide`・discard の `abort()`） | `Ok(Cancelled)` |
 //! | 事前判定で使えない（`typeof DigitalCredential`・protocol 非対応・secure context 外） | `Err(Unsupported("digital_credentials"))` |
 //! | protocol 不一致・data なし・その他の例外 | `Err(Internal(..))` |
 //!
@@ -28,8 +28,8 @@
 //!
 //! # 期限（契約表 3）
 //!
-//! アプリ側の期限は置かない。利用者が OS の画面を閉じるまで待つ。取り消しは画面の破棄と `pagehide` の
-//! `abort()` だけで、理由なしで呼ぶ（既定の `AbortError` を返させる）。
+//! アプリ側の期限は置かない。利用者が OS の画面を閉じるまで待つ。取り消しは画面の破棄・`pagehide`・公開入口の discard
+//! での `abort()` だけで、理由なしで呼ぶ（既定の `AbortError` を返させる）。
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
@@ -41,10 +41,10 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（旧 #959。#1510 で `fandhe-web-dom` から移した）。
 //! `navigator.credentials.get()` は Promise を返すため、同期の `platform_digital_credentials()` は wasm32 でも `Unsupported`。
 //!
-//! - 入口: 新しい `begin_digital_credentials()` が要求 id を返し、`poll_digital_credentials(id)` が
+//! - 入口: `begin_digital_credentials()` が要求 id を返し、`poll_digital_credentials(id)` が
 //!   `Option<Result<CredentialOutcome, DigitalCredentialsError>>` を 1 度だけ返す。使わない要求は `discard_digital_credentials(id)` で
 //!   捨てる。wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（全ネイティブ OS が `Unsupported` のため）
 //! - begin は事前判定（secure context・`navigator.credentials`・`DigitalCredential.userAgentAllowsProtocol(`[`PROTOCOL`]`)`）を
@@ -54,8 +54,7 @@
 //!   reject と同じ表で写す）
 //! - 結果: 解決値を [`outcome_from_response`]、reject を [`outcome_from_dom_error`] で写す（表は上の「結果の種類」）。
 //!   `Ok(Responded)` は応答があったことだけで、中身（`data`）は読まない・返さない
-//! - 画面 effect（DOM 出力の `digital_credentials`）と同じ `RequestSlot` を使う（今の driver は slot を持たないため、wasm32 に
-//!   `bridge` を足す）。どちらかが進行中・公開側の結果が未取得の間の begin は `Err(Internal("digital_credentials busy"))`。
+//! - 画面 effect（DOM 出力の `digital_credentials`）と同じ `RequestSlot`（driver の wasm32 の `bridge`）を使う。どちらかが進行中・公開側の結果が未取得の間の begin は `Err(Internal("digital_credentials busy"))`。
 //!   期限は張らない
 //! - discard は記録を捨てたうえで要求の `AbortController` で `abort()` する（取り消せる操作のため。`consumer-app-structure.md`
 //!   8.2 節）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる

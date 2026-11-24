@@ -19,6 +19,24 @@ fandhe-device = { path = "../fandhe-device" }
 # 提示要求の options（JSON）の組み立てと、テストでの検査（`contract.rs`）。fandhe-device が既に引くため新規パッケージは増えない。
 serde_json = { workspace = true }
 
+# Web（wasm32）の実装（web.rs）と DOM 出力の画面の effect（driver.rs）。`DigitalCredential` は Reflect で読む。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Window",
+    "Navigator",
+    "Crypto",
+    "CredentialsContainer",
+    "CredentialRequestOptions",
+    "AbortController",
+    "AbortSignal",
+    "Event",
+    "EventTarget",
+] }
+
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "digital-credentials"
