@@ -4,7 +4,7 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、WebAuthn
 //! （`navigator.credentials`）で platform authenticator の確認を求め結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `BiometricAuth` トレイトを通らない（`clipboard.rs`/
+//! Web は `fandhe-device` の `BiometricAuth` トレイトを通らない（`fandhe_cap_clipboard` の `web.rs`/
 //! `share.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //!
 //! # サーバー無し・端末ローカル確認に限る（対応表 `docs/device/capabilities/biometric-auth.json`

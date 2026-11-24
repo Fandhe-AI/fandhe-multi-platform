@@ -87,7 +87,7 @@
 //! 違い結果が非同期に届き得るため）。Web の `WebEffect` は再描画のたびに呼ばれるが
 //! `Applier::apply` 自体がさらに再描画を起こすため、素朴に「毎回ポーリング」すると
 //! 自己再入になる。`phase == Idle` かつ飛行中でないときのみポーリングを始め
-//! （[`web::POLLING`] でマウント単位に直列化、`clipboard.rs::IN_FLIGHT` と同型）、
+//! （[`web::POLLING`] でマウント単位に直列化、`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型）、
 //! 差分が無ければ何もしない。`Scheduled` の間だけ 1 秒後に `apply(|_| {})` で
 //! 再描画し、次のポーリングへつなげる（送信を省略する分岐でも pull 型は次回を予約する
 //! 契約、`device-bridge-contracts.md`「4. ポーリング・再描画」）。IDB の読み取り
@@ -255,7 +255,7 @@ mod web {
     const POLL_INTERVAL_MS: i32 = 1_000;
 
     thread_local! {
-        /// ポーリングが飛行中のマウント ID の集合（`clipboard.rs::IN_FLIGHT` と同型。
+        /// ポーリングが飛行中のマウント ID の集合（`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型。
         /// マウント単位で持つ理由も同じ）。
         static POLLING: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
     }

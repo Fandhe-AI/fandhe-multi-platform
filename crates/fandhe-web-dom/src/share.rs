@@ -4,7 +4,7 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、`navigator.share`
 //! （Web Share API）で共有シートを開いて結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `Share` トレイトを通らない（`clipboard.rs` と同じ
+//! Web は `fandhe-device` の `Share` トレイトを通らない（`fandhe_cap_clipboard` の `web.rs` と同じ
 //! 理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7）、
 //! consumer-app-structure.md §7 参照）。そのため本モジュールが DOM レンダラ側
 //! の対応実装にあたる。ただし入力検証だけは [`fandhe_cap_share_sheet::ShareRequest::new`]
@@ -20,7 +20,7 @@
 //!   前に挟まない。
 //! - **secure context 必須・非対応ブラウザは失敗**: `navigator.share` 自体が存在しない
 //!   環境で黙って成功・無反応に化けさせない（型に現れない JS 側の実態を境界で検証する、
-//!   `clipboard.rs::clipboard()` と同じ方針、security.md A03）。
+//!   `fandhe_cap_clipboard` の `web.rs::start` と同じ方針、security.md A03）。
 //! - **`AbortError`（利用者キャンセル）は失敗ではない**: `tts_speak`/`file_pick` と同じ
 //!   再発防止方針で、キャンセルを「失敗しました」に丸めない。
 //! - **`NoTarget` は Web では生成しない**: Web Share API には「共有先が無い」を表す
@@ -28,7 +28,7 @@
 //!   意味で、共有先の有無とは別の概念のため失敗（`Err`）へ倒す
 //!   （実装計画「設計」節の判断）。
 //!
-//! # 二重実行防止は不要（`clipboard.rs::IN_FLIGHT` との違い）
+//! # 二重実行防止は不要（`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` との違い）
 //!
 //! `share_text::mark_sharing` を送った時点で `phase` が `Sharing` へ進み、次の
 //! 再描画からは `take_request` が `None` を返す。`clipboard_text` にはこの
@@ -36,7 +36,7 @@
 //! `tts_speak` と同型でマウント単位の飛行中集合を Web 側に別途持つ必要がない。
 //!
 //! 共有テキスト・URL・例外の `message` は `console` 出力・送信を一切行わない
-//! （security.md A09。`clipboard.rs::to_message` と同じ方針。エラーは例外の `name`
+//! （security.md A09。`fandhe_cap_clipboard` の `driver.rs::web_message` と同じ方針。エラーは例外の `name`
 //! のみを見て固定文言へ畳む）。
 
 use fandhe_core::screens::share_text::ShareOutcome;
@@ -87,7 +87,7 @@ mod web {
     /// `target[name]` が呼び出し可能な関数として実在するかを確認する。
     /// `Navigator::share`/`canShare` は web-sys の型上は常に呼び出せるように見えるが、
     /// secure context 外・非対応ブラウザでは実際には `undefined` になる
-    /// （型に現れない JS 側の実態を境界で検証する、`clipboard.rs::clipboard()` と
+    /// （型に現れない JS 側の実態を境界で検証する、`fandhe_cap_clipboard` の `web.rs::start` と
     /// 同じ理由、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))

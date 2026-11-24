@@ -19,7 +19,6 @@
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
-//! - [`clipboard`]: `wasm32` 専用。「クリップボード」画面の Web 経路（Issue #859）
 //! - [`file_picker`]: `wasm32` 専用。「ファイル選択」画面の Web 経路（Issue #875）。
 //!   「TSV 読み込み」画面（Issue #981）とも `<input type="file">` 配線を共有する
 //! - [`barcode_scan`]: 「バーコード・QR 読み取り」画面の Web 経路（Issue #559）。写真選択の配線は
@@ -126,10 +125,6 @@ pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -
 
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
-
-/// Phase 11 型サンプル「クリップボード」の Web 経路（Issue #859、`wasm32` 専用）。
-#[cfg(target_arch = "wasm32")]
-pub mod clipboard;
 
 /// Phase 11 型サンプル「ファイル選択」の Web 経路（Issue #875、`wasm32` 専用）。
 #[cfg(target_arch = "wasm32")]

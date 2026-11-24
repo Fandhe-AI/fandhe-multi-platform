@@ -280,7 +280,7 @@ pub fn mount_sample_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ Phase 11 型サンプル「クリップボード」（Issue #859）を
-/// マウントする検証専用エントリポイント。`super::clipboard::clipboard_text_effect` を
+/// マウントする検証専用エントリポイント。`fandhe_cap_clipboard::driver::clipboard_text_effect` を
 /// effect として渡すため、`navigator.clipboard` 経由のコピー → 貼り付けの往復が動く。
 ///
 /// 画面は `current_screen(&ClipboardTextState::default())`（= 要求なしの状態）で
@@ -300,7 +300,7 @@ pub fn mount_clipboard_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_clipboard_screen(&initial_state),
         initial_state,
-        super::clipboard::clipboard_text_effect,
+        fandhe_cap_clipboard::driver::clipboard_text_effect,
     )
 }
 
