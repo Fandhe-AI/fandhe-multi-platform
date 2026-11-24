@@ -154,7 +154,7 @@ fandhe-cap-sleep-lock-events = { path = "../fandhe-cap-sleep-lock-events" }
 fandhe-cap-media-playback = { path = "../fandhe-cap-media-playback" }
 # now-playing-controls の契約の型（`OsMediaCommand`・`SharedOsCommand`・`DEMO_TITLE`）。Web 実装の本体は本クレートに残す。
 fandhe-cap-now-playing-controls = { path = "../fandhe-cap-now-playing-controls" }
-# notification の契約の型（`NotificationRequest`・`NotificationError`）。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
+# notification の Web 実装（`notification_send_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-notification = { path = "../fandhe-cap-notification" }
 # bluetooth-le の契約の型・純関数（`BleDevice`・`normalize_scan`）。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
 fandhe-cap-bluetooth-le = { path = "../fandhe-cap-bluetooth-le" }
@@ -268,10 +268,6 @@ web-sys = { workspace = true, features = [
     "HtmlCanvasElement",
     "CanvasRenderingContext2d",
     "ImageData",
-    # Issue #1007: 通知（`notification` モジュール、Web Notifications API）。
-    "Notification",
-    "NotificationOptions",
-    "NotificationPermission",
     # Issue #1017: ドラッグ & ドロップ受け取り（`drag_drop` モジュール、HTML Drag and
     # Drop API）。`File`/`FileList`/`Blob` は Issue #875 で追加済みのため再掲しない。
     "DragEvent",

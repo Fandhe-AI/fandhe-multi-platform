@@ -1133,8 +1133,8 @@ pub fn mount_camera_preview_stream_show_screen(root_id: &str) -> Result<(), JsVa
 }
 
 /// `root_id` が指す要素へ型サンプル「通知」（親 #1003、Issue #1007）をマウントする
-/// 検証専用エントリポイント。`super::notification::notification_send_effect` を effect
-/// として渡すため、`Notification`（Web Notifications API）経由の権限確認 → 表示が動く。
+/// 検証専用エントリポイント。`fandhe_cap_notification::driver::notification_send_effect`（#1509 で機能 crate へ移した）を
+/// effect として渡すため、`Notification`（Web Notifications API）経由の権限確認 → 表示が動く。
 ///
 /// 画面は `current_screen(&NotificationSendState::default())`（= 要求なしの状態、
 /// 「通知する」ボタン）で固定する（`mount` は `Screen<S>` の再構築に対応しないため、
@@ -1153,7 +1153,7 @@ pub fn mount_notification_send_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_notification_send_screen(&initial_state),
         initial_state,
-        super::notification::notification_send_effect,
+        fandhe_cap_notification::driver::notification_send_effect,
     )
 }
 

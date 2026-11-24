@@ -55,6 +55,13 @@
 //!
 //! 期限は設けない: 権限ダイアログの応答時間は利用者次第で、OS は completion を
 //! 必ず呼ぶ契約（iOS の生体認証経路と同じ判断）。Android も同じ理由で期限を掛けない。
+//!
+//! # Web（wasm32、#1509）
+//!
+//! [`begin_notification`] / [`poll_notification`] / [`discard_notification`] の wasm32 分岐と、DOM 出力の画面用の
+//! 同名の wasm32 版 `notification_send_effect`（`fandhe_platform_web::Applier` を受け取る）が [`bridge`] の同じ slot を使う
+//! （`contract` の「Web（wasm32）」）。`Notification` の呼び出しは `web.rs`。画面は slot を進行中の印にだけ使い、
+//! 確定したら空けてから書き戻す（DOM 出力の画面は毎フレーム effect を呼ばないため pull できない）。
 
 use std::sync::Arc;
 
@@ -65,6 +72,7 @@ use fandhe_core::screens::notification_send::{
     NotificationSendState, NotifyOutcome as CoreOutcome, finish_notify, mark_sending, take_request,
 };
 
+#[cfg(any(not(target_arch = "wasm32"), test))]
 use fandhe_runtime::CompletionSender;
 
 /// `NotificationError` を画面へ渡す文言へ変換する。`Unsupported` は固定文言へ畳み、
@@ -93,7 +101,7 @@ fn to_outcome(outcome: NotifyOutcome) -> CoreOutcome {
 /// macOS は [`crate::macos::OsascriptNotifier`]（初期化失敗時は
 /// `UnsupportedNotifier` へ、ダミーの成功実装へは倒さない。`device-bridge-contracts.md`
 /// の「6. 嘘の成功」参照）、Windows は `crate::windows::WindowsToastNotifier`。
-/// それ以外（Linux・Web）は `UnsupportedNotifier`（Web は #1509 で移した後、非同期の [`begin_notification`] を使う）。iOS/Android は [`bridge`]/
+/// それ以外（Linux・Web）は `UnsupportedNotifier`（Web は権限の要求が Promise を返すため、非同期の [`begin_notification`] を使う）。iOS/Android は [`bridge`]/
 /// [`drive_callback`] 経由の別経路（モジュール doc 参照）のため本関数の対象外にする
 /// （cfg を揃える、`device-bridge-contracts.md`「7. 対応表・権限」の cfg 一致チェック）。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える入口。iOS / Android は権限ダイアログの結果を
@@ -200,8 +208,11 @@ pub(crate) fn outcome_from_code(code: i32) -> Result<NotifyOutcome, Notification
 /// [`NativeNotifier`]、`PUBLIC`）が持ち主の印で分けて共有する（`consumer-app-structure.md` §8.2）。
 /// 結果は OS の生の値（[`outcome_from_code`] の戻り値）で置き、画面用への写像（`to_outcome`・`to_message`）は
 /// 画面が取り出すときに行う。ホストのテストでも slot の扱いを確かめるため、`test` でもコンパイルする（OS 呼び出しは含まない）。
-#[cfg(any(target_os = "ios", target_os = "android", test))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+#[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32", test))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")),
+    allow(dead_code)
+)]
 pub(crate) mod bridge {
     use crate::contract::{NotificationRequest, NotifyOutcome};
     use crate::error::NotificationError;
@@ -229,19 +240,18 @@ pub(crate) mod bridge {
     }
 
     /// 公開入口の開始。進行中の要求と自分の未取得の結果があれば `Internal(BUSY)`。画面側の届いた未取得の結果は
-    /// 捨てずに画面の受け取り待ちへ移す。登録できたら `present` で OS へ依頼し、依頼自体が受理されなければ
-    /// slot と印を空けて `Internal("notification present")` を返す（結果は届かない）。
-    /// ホストのテストが `present` を差し替えるため、OS 呼び出しを引数で受ける。
+    /// 捨てずに画面の受け取り待ちへ移す。登録できたら `start` で OS へ依頼し、依頼自体の失敗は slot と印を空けて返す
+    /// （結果は届かない）。ホストのテストが `start` を差し替えるため、OS 呼び出しを引数で受ける。
     pub(crate) fn begin_public(
         request: &NotificationRequest,
-        present: impl FnOnce(u64, &str, &str) -> bool,
+        start: impl FnOnce(u64, &NotificationRequest) -> Result<(), NotificationError>,
     ) -> Result<u64, NotificationError> {
         let request_id = PUBLIC
             .begin(&SLOT, &SCREEN_OWNER)
             .ok_or(NotificationError::Internal(BUSY))?;
-        if !present(request_id, request.title(), request.body()) {
+        if let Err(e) = start(request_id, request) {
             PUBLIC.abort(&SLOT, request_id);
-            return Err(NotificationError::Internal("notification present"));
+            return Err(e);
         }
         Ok(request_id)
     }
@@ -287,6 +297,28 @@ fn present(request_id: u64, title: &str, body: &str) -> bool {
     crate::android::request_notification(request_id, title, body)
 }
 
+/// 公開入口の OS 呼び出し（[`bridge::begin_public`] の `start`）。iOS・Android は提示依頼が受理されなければ
+/// `Internal("notification present")`、Web は `web::begin_notify`（失敗の写像は `contract` の「Web（wasm32）」）。
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn start(
+    request_id: u64,
+    request: &crate::contract::NotificationRequest,
+) -> Result<(), NotificationError> {
+    if present(request_id, request.title(), request.body()) {
+        Ok(())
+    } else {
+        Err(NotificationError::Internal("notification present"))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn start(
+    request_id: u64,
+    request: &crate::contract::NotificationRequest,
+) -> Result<(), NotificationError> {
+    crate::web::begin_notify(request_id, request)
+}
+
 /// 画面を介さない同期入口（iOS・Android）。[`begin_notification`] と同じ経路で始め、結果が届くか要求が失われるまで
 /// 呼び出しスレッドを塞ぐ（権限ダイアログは利用者次第のため期限は設けない）。UI スレッドから呼ばない。
 /// 待ちの終わり方と打ち切り方は [`Notifier::notify`] の doc。
@@ -313,18 +345,20 @@ impl Notifier for NativeNotifier {
 ///   `Internal("notification busy")` で断る（先行は置き換えない）
 /// - 画面側の届いた未取得の結果は捨てずに画面の受け取り待ちへ移して始める（画面はそのまま受け取る）
 /// - 依頼自体の失敗は `Err(Internal("notification present"))`（結果は届かない）
-/// - iOS・Android 以外は `Unsupported`。macOS・Windows は同期の `platform_notification().notify` が OS の結果まで
-///   待って戻るため、そちらを使う（Linux・Web はどちらも `Unsupported`）
-#[cfg(any(target_os = "ios", target_os = "android"))]
+/// - Web（wasm32）は押下に続く同期区間で呼ぶ（`requestPermission()` を同期で呼んでから戻る。写像は `contract` の
+///   「Web（wasm32）」）。API が無い・secure context でない・同期例外は `Err` で、結果は届かない
+/// - iOS・Android・Web 以外は `Unsupported`。macOS・Windows は同期の `platform_notification().notify` が OS の結果まで
+///   待って戻るため、そちらを使う（Linux はどちらも `Unsupported`）
+#[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
 pub fn begin_notification(
     request: &crate::contract::NotificationRequest,
 ) -> Result<u64, NotificationError> {
     register_teardown();
-    bridge::begin_public(request, present)
+    bridge::begin_public(request, start)
 }
 
-/// iOS・Android 以外では成功へ倒さず `Unsupported`。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// iOS・Android・Web 以外では成功へ倒さず `Unsupported`。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn begin_notification(
     request: &crate::contract::NotificationRequest,
 ) -> Result<u64, NotificationError> {
@@ -341,11 +375,11 @@ pub fn begin_notification(
 /// 並行して同じ id を poll しても、結果が二重に返ることはない。
 pub fn poll_notification(request_id: u64) -> Option<Result<NotifyOutcome, NotificationError>> {
     register_teardown();
-    #[cfg(any(target_os = "ios", target_os = "android"))]
+    #[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
     {
         bridge::PUBLIC.poll(&bridge::SLOT, request_id, bridge::lost)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -360,11 +394,11 @@ pub fn poll_notification(request_id: u64) -> Option<Result<NotifyOutcome, Notifi
 /// OS がまだ進行中の間は、次の開始（画面・公開とも）は `Internal("notification busy")` で断られる（先行を置き換えないため）。
 pub fn discard_notification(request_id: u64) -> bool {
     register_teardown();
-    #[cfg(any(target_os = "ios", target_os = "android"))]
+    #[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
     {
         bridge::PUBLIC.discard(&bridge::SLOT, request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -372,8 +406,11 @@ pub fn discard_notification(request_id: u64) -> bool {
 }
 
 /// 公開入口などの先行が進行中で、画面の依頼を受けられないときの表示。
-#[cfg(any(target_os = "ios", target_os = "android", test))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+#[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32", test))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")),
+    allow(dead_code)
+)]
 const BUSY_MESSAGE: &str = "他の通知の送信が処理中です。完了後にもう一度お試しください";
 
 /// 依頼が失われた（Activity 再生成）ときの表示。
@@ -452,8 +489,8 @@ fn drive_callback(
 
 /// `notification_send` の要求 1 件を処理して別スレッドで OS を呼び、完了を送る
 /// （テストから任意の実装を差し込めるよう `notification_send_effect` 本体から切り出す）。
-/// iOS/Android は [`drive_callback`] 経由の別経路（モジュール doc 参照）のため対象外にする。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// iOS/Android は [`drive_callback`] 経由、Web は `Applier` を受け取る別の effect のため対象外にする。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn drive(
     state: &NotificationSendState,
     sender: &CompletionSender<NotificationSendState>,
@@ -491,14 +528,87 @@ pub fn notification_send_effect(
 }
 
 /// `registry.rs` の `effect` 区画から `notification_send` 画面用に配線される
-/// effect ドライバ（iOS/Android 以外版: macOS/Windows/Linux）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// effect ドライバ（iOS/Android/Web 以外版: macOS/Windows/Linux）。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn notification_send_effect(
     state: &NotificationSendState,
     sender: &CompletionSender<NotificationSendState>,
 ) {
     register_teardown();
     drive(state, sender, implementation());
+}
+
+/// Web の失敗を画面の文言へ写す。`Unsupported` は secure context の要件を添え、ほかは [`to_message`] と同じ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn web_message(e: NotificationError) -> String {
+    match e {
+        NotificationError::Unsupported(_) => {
+            "この環境では通知を使えません（https か localhost が必要）".to_string()
+        }
+        other => to_message(other),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// DOM 出力の画面のマウントごとの発送済み世代。`mark_sending` はマイクロタスクへ退避されるため、その前の再描画
+    /// （連打）でも同じ要求を観測する。同じ世代を二重に発送しない（2 回目の busy が本物の結果を上書きする）。マウント破棄で消す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Web の画面 effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。要求 1 件ごとに 1 回だけ通知を依頼する
+/// （発送済み世代を `DISPATCHED` で覚える）。押下に続く同期区間で呼ぶため、`requestPermission()` の前に await を挟まない。
+/// slot は進行中の印にだけ使い（公開入口と互いに置き換えない）、確定したら slot と印を空けてから画面へ書き戻す。
+/// 権限ダイアログの間にマウントが破棄されたら、後から許可されても通知を作らない。破棄済みマウントへの書き戻しは
+/// `Applier::apply` が捨て、`finish_notify` は世代で古い結果を捨てる。
+#[cfg(target_arch = "wasm32")]
+pub fn notification_send_effect(
+    state: &NotificationSendState,
+    applier: &fandhe_platform_web::Applier<NotificationSendState>,
+) {
+    register_teardown();
+    fandhe_platform_web::on_mount_release("notification", |mount_id| {
+        DISPATCHED.with(|d| d.borrow_mut().remove(&mount_id));
+    });
+    let Some(request) = take_request(state) else {
+        return;
+    };
+    let generation = request.generation;
+    let mount_id = applier.mount_id();
+    if DISPATCHED.with(|d| d.borrow_mut().insert(mount_id, generation)) == Some(generation) {
+        return;
+    }
+    applier.apply(mark_sending);
+    let finish = move |applier: &fandhe_platform_web::Applier<NotificationSendState>,
+                       result: Result<CoreOutcome, String>| {
+        applier.apply(move |s| finish_notify(s, generation, result));
+    };
+    let parsed = match crate::contract::NotificationRequest::new(&request.title, &request.body) {
+        Ok(r) => r,
+        Err(e) => return finish(applier, Err(to_message(e))),
+    };
+    let Some(request_id) = bridge::begin_screen() else {
+        return finish(applier, Err(BUSY_MESSAGE.to_string()));
+    };
+    let release = move || {
+        bridge::SLOT.clear(request_id);
+        bridge::SCREEN_OWNER.release(request_id);
+    };
+    let done = applier.clone();
+    let started = crate::web::start(
+        &parsed,
+        move || fandhe_platform_web::is_live(mount_id),
+        move |result| {
+            release();
+            finish(&done, result.map(to_outcome).map_err(web_message));
+        },
+    );
+    if let Err(e) = started {
+        release();
+        finish(applier, Err(web_message(e)));
+    }
 }
 
 /// 登録表（`fandhe_runtime::teardown`）から呼ばれる薄いエイリアス（[`bridge::reset`] 参照。
@@ -509,7 +619,7 @@ pub fn reset_pending_tracking() {
 }
 
 #[cfg(test)]
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::notification_send::{notify, set_body, set_title};
@@ -760,7 +870,7 @@ mod bridge_tests {
     }
 
     fn begin() -> Result<u64, NotificationError> {
-        bridge::begin_public(&req(), |_, _, _| true)
+        bridge::begin_public(&req(), |_, _| Ok(()))
     }
 
     fn poll(id: u64) -> Option<bridge::Outcome> {
@@ -796,7 +906,9 @@ mod bridge_tests {
         assert_eq!(poll(first), Some(Ok(NotifyOutcome::Submitted)));
 
         assert_eq!(
-            bridge::begin_public(&req(), |_, _, _| false),
+            bridge::begin_public(&req(), |_, _| Err(NotificationError::Internal(
+                "notification present"
+            ))),
             Err(NotificationError::Internal("notification present"))
         );
         assert!(bridge::SLOT.snapshot().is_none());
@@ -808,9 +920,9 @@ mod bridge_tests {
     fn present_receives_the_registered_id_and_request() {
         let _g = fresh();
         let mut seen = None;
-        let id = bridge::begin_public(&req(), |id, t, b| {
-            seen = Some((id, t.to_string(), b.to_string()));
-            true
+        let id = bridge::begin_public(&req(), |id, r| {
+            seen = Some((id, r.title().to_string(), r.body().to_string()));
+            Ok(())
         })
         .unwrap();
         assert_eq!(seen, Some((id, "t".to_string(), "b".to_string())));
@@ -991,8 +1103,8 @@ mod bridge_tests {
         );
     }
 
-    /// iOS・Android 以外の公開入口は成功へ倒さない。
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    /// iOS・Android・Web 以外の公開入口は成功へ倒さない。
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     #[test]
     fn public_entry_is_unsupported_off_mobile() {
         assert_eq!(
