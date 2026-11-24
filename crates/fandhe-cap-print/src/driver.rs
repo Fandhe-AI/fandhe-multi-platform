@@ -556,7 +556,9 @@ mod tests {
     use fandhe_core::screens::print_page as screen;
 
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     struct NoopWaker;
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
         fn wake_after(&self, _: Duration) {}

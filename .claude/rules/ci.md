@@ -25,7 +25,7 @@ paths:
 - Windows・macOS の実機が要る確認は CI に置かず、手元で行う
 - Windows 専用コードの型検査は `cargo clippy` ジョブの windows-gnu クロス clippy（`--workspace --all-targets`、mingw 導入込み）で行う。実機と MSVC の確認は手元
 - Android 限定コードの clippy は `android クロスビルド` ジョブの `cargo ndk clippy` で行う
-- Apple 限定コード（macOS ホスト・`aarch64-apple-ios` の既定 feature と `--all-features`）の clippy は `cargo clippy (apple)` ジョブ（macOS runner）で行う
+- Apple 限定コード（macOS ホスト・`aarch64-apple-ios` の既定 feature と `--all-features`。どちらもテストを含む `--all-targets`）の clippy は `cargo clippy (apple)` ジョブ（macOS runner）で行う
 - Android の Java は `android クロスビルド` の `bundleRelease`（`compileReleaseJavaWithJavac` を含む）で検査する
 - iOS 専用コードの lint は `cargo clippy (apple)` で CI でも見る。リンクを含む型検査は `scripts/ios/check-lib.sh` で手元でも行う（`docs/operations/ios-build-pipeline.md` §8）
 
