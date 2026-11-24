@@ -498,7 +498,7 @@ pub fn mount_usb_device_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「シリアルポート」（親 #131、Issue #672）をマウントする検証専用
-/// エントリポイント。`super::serial_port::serial_port_show_effect` が Web Serial API の
+/// エントリポイント。`fandhe_cap_serial_port::driver::serial_port_show_effect`（#1511 で機能 crate へ移した）が Web Serial API の
 /// `requestPort` と固定 1 行の往復を駆動する。初期状態は要求なし（ボタン「ポートを選んで往復」から始まる）。
 /// 処理中の二重押下は core 側で no-op になる。
 #[wasm_bindgen]
@@ -509,7 +509,7 @@ pub fn mount_serial_port_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_serial_port_show_screen(&initial_state),
         initial_state,
-        super::serial_port::serial_port_show_effect,
+        fandhe_cap_serial_port::driver::serial_port_show_effect,
     )
 }
 

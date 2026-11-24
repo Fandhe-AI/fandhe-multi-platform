@@ -7,7 +7,7 @@
 //! Windows（#671）・Web（#672）。iOS・Android は対応表で `no`。
 //! この crate の `driver` が専用ワーカー 1 本から [`SerialPorts::list`] と
 //! [`round_trip`] を呼ぶ（ブロッキングの契約）。Web は本モジュールの trait を使わず
-//! 今は `fandhe-web-dom` が `navigator.serial` で実装し、定数と失敗の意味だけを共有する（移した後は下の「Web（wasm32）」）。
+//! 本 crate の `web.rs` が `navigator.serial` で実装し、定数と失敗の意味だけを共有する（下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -45,7 +45,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は `fandhe-web-dom` から本 crate の `web.rs` へ移した（#1511）。
 //! Web Serial は Promise を返すため、同期の `platform_serial_port()` は wasm32 でも [`UnsupportedSerialPorts`]。Web に一覧は無く
 //! （`getPorts()` で許可済みのポートを黙って列挙しない）、利用者が選んだ 1 ポートでの 1 往復だけを扱う。
 //!
