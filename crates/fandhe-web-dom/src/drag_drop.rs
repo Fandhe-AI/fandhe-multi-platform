@@ -6,7 +6,7 @@
 //! ホバー開始・取り消し・受け取りを反映する。デスクトップ版
 //! （`crates/fandhe-cap-drag-drop/src/driver.rs`）と同じ画面状態機械を使うが、
 //! egui の `RawInput::hovered_files`/`dropped_files` を経由しないため配線は別実装になる
-//! （`share.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
+//! （`fandhe_cap_share_sheet` の `web.rs` と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7））。
 //!
 //! # ドロップ領域（文書全体）
 //!
@@ -83,7 +83,7 @@
 //! # 純関数を `wasm32` gate の外に置く理由
 //!
 //! [`precheck`]/[`check_len`]/[`assemble`] はブラウザ API を呼ばない判定・組み立て
-//! ロジックのみを持つ。`share.rs` と同じ観点で native の `cargo test`
+//! ロジックのみを持つ。`fandhe_cap_share_sheet` の `web.rs` と同じ観点で native の `cargo test`
 //! から固定できるようにするため、ブラウザ API を直接使う部分（[`mod@web`]）だけを
 //! `wasm32` へ gate する。
 
@@ -104,7 +104,7 @@ pub(crate) const UNAVAILABLE: &str = "このブラウザではドラッグ & ド
 /// 「読む前の事前判定」と同じ役割（TOCTOU 対策ではなく、巨大ファイルの
 /// `ArrayBuffer` 確保を避ける最適化、file_picker.rs モジュール doc 参照）。
 // native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-// （`share.rs` と同じ理由）。
+// （`fandhe_cap_share_sheet` の `web.rs` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn precheck(is_directory: bool, size: f64) -> Result<(), DropError> {
     if is_directory {

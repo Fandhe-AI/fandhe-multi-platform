@@ -27,10 +27,9 @@
 //! `Share` トレイト経由で呼び、`Unsupported("share")` を画面へ「この環境では共有
 //! シートを使えません」として表示する。
 //!
-//! Web は今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1509）は、
-//! [`begin_share_sheet`] / [`poll_share_sheet`] / [`discard_share_sheet`] の wasm32 分岐と、DOM 出力の画面用に同名の
-//! wasm32 版 `share_text_effect`（`fandhe_platform_web::Applier` を受け取る）を持ち、`bridge` の同じ slot を使う
-//! （`contract` の「Web（wasm32）」）。
+//! Web（wasm32、#1509）は [`begin_share_sheet`] / [`poll_share_sheet`] / [`discard_share_sheet`] の wasm32 分岐と、
+//! DOM 出力の画面用の同名の wasm32 版 `share_text_effect`（`fandhe_platform_web::Applier` を受け取る）が `bridge` の
+//! 同じ slot を使う（`contract` の「Web（wasm32）」）。画面は slot を進行中の印にだけ使い、確定したら空けてから書き戻す。
 //!
 //! # 既知の天井（Issue #899 §2.6）
 //!
@@ -45,6 +44,7 @@ use fandhe_core::screens::share_text::{
     ShareOutcome as CoreShareOutcome, ShareTextState, finish_share, mark_sharing, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `Share`/`bridge::deliver` 未対応環境（Unsupported）で画面へ出す固定案内
@@ -56,7 +56,8 @@ const UNAVAILABLE: &str = "この環境では共有シートを使えません";
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )),
     allow(dead_code)
 )]
@@ -83,19 +84,23 @@ fn to_message(e: ShareSheetError) -> String {
     }
 }
 
+/// 契約の結果を画面の結果の型へ写す（失敗はそのまま。文言への写像は経路ごと）。
+fn to_core<E>(result: Result<DeviceShareOutcome, E>) -> Result<CoreShareOutcome, E> {
+    result.map(|outcome| match outcome {
+        DeviceShareOutcome::Shared => CoreShareOutcome::Shared,
+        DeviceShareOutcome::Cancelled => CoreShareOutcome::Cancelled,
+        DeviceShareOutcome::NoTarget => CoreShareOutcome::NoTarget,
+        DeviceShareOutcome::Unknown => CoreShareOutcome::Unknown,
+    })
+}
+
 /// `Result<DeviceShareOutcome, ShareSheetError>` を画面表示用の結果へ変換する
-/// （macOS/iOS/Android/Windows 経路・`Share` トレイト経路の共通部分）。
+/// （macOS/iOS/Android/Windows 経路・`Share` トレイト経路の共通部分。Web は `web_message`）。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn to_outcome(
     result: Result<DeviceShareOutcome, ShareSheetError>,
 ) -> Result<CoreShareOutcome, String> {
-    result
-        .map(|outcome| match outcome {
-            DeviceShareOutcome::Shared => CoreShareOutcome::Shared,
-            DeviceShareOutcome::Cancelled => CoreShareOutcome::Cancelled,
-            DeviceShareOutcome::NoTarget => CoreShareOutcome::NoTarget,
-            DeviceShareOutcome::Unknown => CoreShareOutcome::Unknown,
-        })
-        .map_err(to_message)
+    to_core(result).map_err(to_message)
 }
 
 /// OS 側の結果コード（iOS/macOS/Android の 3 経路で共通、Issue #899 §2.2 の表参照）を
@@ -139,17 +144,17 @@ pub(crate) fn outcome_from_code(code: i32) -> Result<DeviceShareOutcome, ShareSh
     target_os = "ios",
     target_os = "android",
     target_os = "windows",
+    target_arch = "wasm32",
     test
 ))]
 pub(crate) mod bridge {
     use crate::contract::ShareOutcome as DeviceShareOutcome;
     use crate::error::ShareSheetError;
-    use fandhe_core::screens::share_text::ShareOutcome as CoreShareOutcome;
 
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
 
-    /// 画面へ反映する完了結果（`super::to_outcome` 後の形）。
-    pub(crate) type Outcome = Result<CoreShareOutcome, String>;
+    /// OS の生の結果。画面へは取り出す側が `super::to_outcome` で写す（公開入口へは失敗の種類を保ったまま返す）。
+    pub(crate) type Outcome = Result<DeviceShareOutcome, ShareSheetError>;
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
     /// 画面 effect が追う自分の分の要求。
@@ -160,40 +165,45 @@ pub(crate) mod bridge {
     static PUBLIC_POLL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// 画面側の開始。自分の前の要求は置き換え（従来どおり）、公開入口の進行中の要求・未取得の結果は置き換えず `None`。
+    /// Web は `navigator.share()` の Promise を取り消せず同時に 2 件開けないため、自分の進行中も置き換えない。
     pub(crate) fn begin_screen() -> Option<u64> {
-        SCREEN_OWNER.begin_replacing(&SLOT, &[&PUBLIC_OWNER])
+        #[cfg(target_arch = "wasm32")]
+        {
+            SCREEN_OWNER.begin_excluding(&SLOT, &[&PUBLIC_OWNER])
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            SCREEN_OWNER.begin_replacing(&SLOT, &[&PUBLIC_OWNER])
+        }
     }
 
     /// 公開入口の開始。進行中の要求と、自分の未取得の結果があれば `None`（busy）。画面側の届いた未取得の結果は
     /// 捨てずに画面の受け取り待ちへ移す（`SlotOwner::begin_parking`。受け取られない分は画面の次の開始で解放、残るのは最大 1 件）。
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "windows", target_arch = "wasm32")),
+        allow(dead_code)
+    )]
     pub(crate) fn begin_public() -> Option<u64> {
         PUBLIC_OWNER.begin_parking(&SLOT, &SCREEN_OWNER)
     }
 
     /// 公開入口の依頼自体が失敗したときの後片付け（結果は届かないので slot と印を空ける）。
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "windows", target_arch = "wasm32")),
+        allow(dead_code)
+    )]
     pub(crate) fn abort_public(request_id: u64) {
         SLOT.clear(request_id);
         PUBLIC_OWNER.release(request_id);
     }
 
-    /// 画面用の結果を公開入口の結果へ戻す。失敗の種類は `Internal` へ畳む（`CallbackShare` と同じ）。
-    pub(crate) fn to_device(outcome: Outcome) -> Result<DeviceShareOutcome, ShareSheetError> {
-        outcome
-            .map_err(|_| ShareSheetError::Internal)
-            .map(|o| match o {
-                CoreShareOutcome::Shared => DeviceShareOutcome::Shared,
-                CoreShareOutcome::Cancelled => DeviceShareOutcome::Cancelled,
-                CoreShareOutcome::NoTarget => DeviceShareOutcome::NoTarget,
-                CoreShareOutcome::Unknown => DeviceShareOutcome::Unknown,
-            })
-    }
-
     /// [`super::poll_share_sheet`] の本体。持ち主が `request_id` のときだけ見る。結果待ちの間は `on_waiting` を
     /// 呼ぶ（Windows のキャンセル検知）。届いていれば 1 度だけ `Some` で持ち主を外す。slot の要求が失われた
     /// （別の要求に替わった・消えた）ときは `Err(Internal)` を 1 度だけ返す。
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "windows", target_arch = "wasm32")),
+        allow(dead_code)
+    )]
     pub(crate) fn poll_public(
         request_id: u64,
         on_waiting: impl FnOnce(u64),
@@ -210,7 +220,7 @@ pub(crate) mod bridge {
         }
         if let Some(result) = SLOT.take_ready(request_id) {
             PUBLIC_OWNER.release(request_id);
-            return Some(to_device(result));
+            return Some(result);
         }
         if SLOT.snapshot().is_some_and(|(id, _)| id == request_id) {
             return None;
@@ -221,27 +231,28 @@ pub(crate) mod bridge {
 
     /// [`super::discard_share_sheet`] の本体。持ち主が `request_id` のときだけ、slot の記録と持ち主を外して `true`。
     /// 共有 UI は閉じない。Windows の共有 UI は閉じた通知が無く、捨てた要求を観測し続ける口も無いため、進行中でも
-    /// 記録を消す（後から届く `TargetApplicationChosen` は id の照合で捨てる）。
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    /// 記録を消す（後から届く `TargetApplicationChosen` は id の照合で捨てる）。Web は Promise の確定が必ず届くため、
+    /// 進行中なら slot を残して確定まで次の開始を busy にする（届いた結果は持ち主がいないため、次の開始が置き換えて捨てる）。
+    #[cfg_attr(
+        not(any(target_os = "windows", target_arch = "wasm32")),
+        allow(dead_code)
+    )]
     pub(crate) fn discard_public(request_id: u64) -> bool {
         let _guard = PUBLIC_POLL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         if request_id == 0 || PUBLIC_OWNER.current() != request_id {
             return false;
         }
-        SLOT.clear(request_id);
+        if !(cfg!(target_arch = "wasm32") && SLOT.is_pending(request_id)) {
+            SLOT.clear(request_id);
+        }
         PUBLIC_OWNER.release(request_id);
         true
     }
 
-    /// OS からの結果（`crate::contract::ShareOutcome` を経由した生の
-    /// `Result`）を `super::to_outcome` で画面用へ変換してから置く（任意スレッド。
-    /// 実際にはメインスレッドから届く契約、`apple.rs`/`android.rs` の doc
+    /// OS からの生の結果を置く（任意スレッド。実際にはメインスレッドから届く契約、`apple.rs`/`android.rs` の doc
     /// 参照）。`request_id` 不一致・未登録・既に結果ありは捨てて `false`。
-    pub(crate) fn deliver(
-        request_id: u64,
-        result: Result<crate::contract::ShareOutcome, ShareSheetError>,
-    ) -> bool {
-        SLOT.deliver(request_id, super::to_outcome(result))
+    pub(crate) fn deliver(request_id: u64, result: Outcome) -> bool {
+        SLOT.deliver(request_id, result)
     }
 }
 
@@ -387,7 +398,7 @@ fn drive_callback(state: &ShareTextState, sender: &CompletionSender<ShareTextSta
             // それを見て `clear` する）（`fandhe-cap-file-picker` の `driver.rs` の「キュー投入成功 ≠
             // 反映」対策と同じ判断）。
             if s.phase != SharePhase::Idle {
-                finish_share(s, generation, outcome);
+                finish_share(s, generation, to_outcome(outcome));
                 true
             } else {
                 false
@@ -436,7 +447,7 @@ impl Share for CallbackShare {
             match bridge::SLOT.snapshot() {
                 Some((rid, Some(outcome))) if rid == id => {
                     bridge::SLOT.clear(id);
-                    return bridge::to_device(outcome);
+                    return outcome;
                 }
                 // 別の要求に置き換えられた・消された場合は結果が来ないため失敗で返す。
                 Some((rid, None)) if rid == id => {
@@ -462,8 +473,18 @@ impl Share for CallbackShare {
 /// - 失われた旧 id を poll せずに begin すると、喪失は通知されない
 /// - 依頼自体の失敗は `Err`（結果は届かない）。`DataTransferManager` が使えない環境は `Unsupported`
 ///
-/// macOS・iOS・Android は同期の [`platform_share_sheet`] を使い、この入口は Windows 以外では `Unsupported`。
+/// Web（wasm32）は押下に続く同期区間で `navigator.share()` を呼んでから戻る（契約は `contract` の「Web（wasm32）」）。
+/// macOS・iOS・Android は同期の [`platform_share_sheet`] を使い、この入口は Windows・Web 以外では `Unsupported`。
 pub fn begin_share_sheet(request: &ShareRequest) -> Result<u64, ShareSheetError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let request_id = bridge::begin_public().ok_or(ShareSheetError::Internal)?;
+        if let Err(e) = crate::web::begin_share(request_id, request) {
+            bridge::abort_public(request_id);
+            return Err(e);
+        }
+        Ok(request_id)
+    }
     #[cfg(target_os = "windows")]
     {
         // 共有 UI が前面にある（前の要求を discard した後もまだ開いている等）間は始めない。閉じた通知が無いため、
@@ -478,7 +499,7 @@ pub fn begin_share_sheet(request: &ShareRequest) -> Result<u64, ShareSheetError>
         }
         Ok(request_id)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
     {
         let _ = request;
         Err(ShareSheetError::Unsupported)
@@ -486,7 +507,7 @@ pub fn begin_share_sheet(request: &ShareRequest) -> Result<u64, ShareSheetError>
 }
 
 /// [`begin_share_sheet`] の結果を取り出す。届いていれば 1 度だけ `Some`、未着・旧 id・公開入口でない id・取り出し済み・
-/// 0・Windows 以外は `None`。要求が失われたときは `Err(Internal)` を 1 度だけ返す。
+/// 0・Windows と Web 以外は `None`。Web は確定を待つだけで、前面の観測はしない。要求が失われたときは `Err(Internal)` を 1 度だけ返す。
 ///
 /// `DataTransferManager` には共有 UI を閉じた通知が無いため、結果待ちの間は呼ぶたびにメインウィンドウが前面か
 /// （`GetForegroundWindow`）を観測し、前面を失ってから戻り、猶予を過ぎても届かなければ `Ok(Cancelled)` にする
@@ -501,7 +522,11 @@ pub fn poll_share_sheet(request_id: u64) -> Option<Result<DeviceShareOutcome, Sh
             }
         })
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::poll_public(request_id, |_| {})
+    }
+    #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -509,14 +534,15 @@ pub fn poll_share_sheet(request_id: u64) -> Option<Result<DeviceShareOutcome, Sh
 }
 
 /// [`begin_share_sheet`] の自分の要求を捨てる。`request_id` が公開入口の現在の要求のときだけ `true`
-/// （他人の id・取り出し済み・0・Windows 以外は `false`）。以後 [`poll_share_sheet`] は `None`。
-/// 共有 UI は閉じない。閉じた通知が無いため進行中でも記録を消し、後から届く結果は捨てる。
+/// （他人の id・取り出し済み・0・Windows と Web 以外は `false`）。以後 [`poll_share_sheet`] は `None`。
+/// 共有 UI は閉じない。Windows は閉じた通知が無いため進行中でも記録を消し、後から届く結果は捨てる。Web は Promise の
+/// 確定まで次の begin を busy のままにする（後から届く結果は id で照合して捨てる）。
 pub fn discard_share_sheet(request_id: u64) -> bool {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_arch = "wasm32"))]
     {
         bridge::discard_public(request_id)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -528,7 +554,8 @@ pub fn discard_share_sheet(request_id: u64) -> bool {
     target_os = "macos",
     target_os = "ios",
     target_os = "android",
-    target_os = "windows"
+    target_os = "windows",
+    target_arch = "wasm32"
 )))]
 fn drive(state: &ShareTextState, sender: &CompletionSender<ShareTextState>, share: &dyn Share) {
     let Some(request) = take_request(state) else {
@@ -564,10 +591,79 @@ pub fn share_text_effect(state: &ShareTextState, sender: &CompletionSender<Share
     target_os = "macos",
     target_os = "ios",
     target_os = "android",
-    target_os = "windows"
+    target_os = "windows",
+    target_arch = "wasm32"
 )))]
 pub fn share_text_effect(state: &ShareTextState, sender: &CompletionSender<ShareTextState>) {
     drive(state, sender, &crate::contract::UnsupportedShare);
+}
+
+/// Web の失敗を画面の文言へ写す。例外の文言は持たない（共有する内容が載り得るため）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn web_message(e: ShareSheetError) -> String {
+    match e {
+        ShareSheetError::Unsupported => {
+            "このブラウザ・接続では共有シートを使えません（https か localhost が必要）".to_string()
+        }
+        ShareSheetError::InvalidInput => "この内容はブラウザが共有できません".to_string(),
+        ShareSheetError::Internal => "共有に失敗しました".to_string(),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// DOM 出力の画面のマウントごとの発送済み世代。`mark_sharing` はマイクロタスクへ退避されるため、その前の再描画
+    /// （連打）でも同じ要求を観測する。同じ世代を二重に発送しない（2 回目の busy が本物の結果を上書きする）。マウント破棄で消す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Web の画面 effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。要求 1 件ごとに 1 回だけ `share()` を呼ぶ
+/// （発送済み世代を `DISPATCHED` で覚える）。押下に続く同期区間で呼ぶため、前に await を挟まない。
+/// slot は進行中の印にだけ使い（公開入口と互いに置き換えない）、確定したら slot と印を空けてから画面へ書き戻す。
+/// 破棄済みマウントへの書き戻しは `Applier::apply` が捨て、`finish_share` は世代で古い結果を捨てる。
+#[cfg(target_arch = "wasm32")]
+pub fn share_text_effect(
+    state: &ShareTextState,
+    applier: &fandhe_platform_web::Applier<ShareTextState>,
+) {
+    fandhe_platform_web::on_mount_release("share_sheet", |mount_id| {
+        DISPATCHED.with(|d| d.borrow_mut().remove(&mount_id));
+    });
+    let Some(request) = take_request(state) else {
+        return;
+    };
+    let generation = request.generation;
+    let mount_id = applier.mount_id();
+    if DISPATCHED.with(|d| d.borrow_mut().insert(mount_id, generation)) == Some(generation) {
+        return;
+    }
+    applier.apply(mark_sharing);
+    let finish = move |applier: &fandhe_platform_web::Applier<ShareTextState>,
+                       result: Result<CoreShareOutcome, String>| {
+        applier.apply(move |s| finish_share(s, generation, result));
+    };
+    let share_request = match ShareRequest::new(&request.text, request.url.as_deref()) {
+        Ok(r) => r,
+        Err(e) => return finish(applier, Err(e.to_string())),
+    };
+    let Some(request_id) = bridge::begin_screen() else {
+        return finish(applier, Err(BUSY.to_string()));
+    };
+    let release = move || {
+        bridge::SLOT.clear(request_id);
+        bridge::SCREEN_OWNER.release(request_id);
+    };
+    let done = applier.clone();
+    let started = crate::web::start(&share_request, move |result| {
+        release();
+        finish(&done, to_core(result).map_err(web_message));
+    });
+    if let Err(e) = started {
+        release();
+        finish(applier, Err(web_message(e)));
+    }
 }
 
 #[cfg(test)]
@@ -577,7 +673,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     use fandhe_core::screens::share_text::{set_input, set_url, share};
 
@@ -585,7 +682,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     fn sender_with_channel() -> (
         CompletionSender<ShareTextState>,
@@ -603,7 +701,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     struct NoopWaker;
 
@@ -611,7 +710,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
@@ -622,7 +722,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     fn apply_all(
         state: &mut ShareTextState,
@@ -714,7 +815,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     #[test]
     fn drive_is_noop_without_pending_request() {
@@ -728,7 +830,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     #[test]
     fn drive_reports_unavailable_without_success_wording() {
@@ -752,7 +855,8 @@ mod tests {
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     #[test]
     fn drive_reports_invalid_url_as_error() {
@@ -792,7 +896,6 @@ mod bridge_tests {
     use super::bridge;
     use crate::contract::ShareOutcome as DeviceShareOutcome;
     use crate::error::ShareSheetError;
-    use fandhe_core::screens::share_text::ShareOutcome as CoreShareOutcome;
     use std::sync::Mutex;
 
     static SERIAL: Mutex<()> = Mutex::new(());
@@ -804,13 +907,20 @@ mod bridge_tests {
     }
 
     #[test]
-    fn deliver_converts_raw_result_via_to_outcome() {
+    fn deliver_keeps_raw_result() {
         let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         clear();
         let request_id = bridge::SLOT.begin();
-        assert!(bridge::deliver(request_id, Ok(DeviceShareOutcome::Shared)));
+        assert!(bridge::deliver(
+            request_id,
+            Err(ShareSheetError::InvalidInput)
+        ));
         let (_, ready) = bridge::SLOT.snapshot().expect("begin 済みなので Some");
-        assert_eq!(ready, Some(Ok(CoreShareOutcome::Shared)));
+        assert_eq!(
+            ready,
+            Some(Err(ShareSheetError::InvalidInput)),
+            "公開入口へ失敗の種類を保ったまま返す"
+        );
         clear();
     }
 
@@ -853,7 +963,7 @@ mod bridge_tests {
         let public = bridge::begin_public().expect("画面の未取得の結果で busy にならない");
         assert_eq!(
             bridge::SLOT.snapshot_of(second),
-            Some(Some(Ok(CoreShareOutcome::Shared))),
+            Some(Some(Ok(DeviceShareOutcome::Shared))),
             "画面の結果は受け取り待ちへ"
         );
         assert!(bridge::discard_public(public));
@@ -882,10 +992,6 @@ mod bridge_tests {
             "失われた要求は 1 度だけ失敗"
         );
         assert_eq!(bridge::poll_public(public, |_| {}), None);
-        assert_eq!(
-            bridge::to_device(Err("x".to_string())),
-            Err(ShareSheetError::Internal)
-        );
         clear();
     }
 
@@ -906,7 +1012,20 @@ mod bridge_tests {
         clear();
     }
 
-    /// Windows 以外の公開入口は成功へ倒さない。
+    /// Web の画面の文言は失敗の種類ごとに分け、成功の文言を混ぜない。
+    #[test]
+    fn web_messages_are_distinct() {
+        let msgs = [
+            ShareSheetError::Unsupported,
+            ShareSheetError::InvalidInput,
+            ShareSheetError::Internal,
+        ]
+        .map(super::web_message);
+        assert!(msgs[0].contains("https"));
+        assert_ne!(msgs[1], msgs[2]);
+    }
+
+    /// Windows・Web 以外の公開入口は成功へ倒さない。
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn public_entry_is_unsupported_off_windows() {

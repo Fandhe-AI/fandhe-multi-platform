@@ -794,7 +794,7 @@ mod web {
         // `MediaStreamConstraints` 自体は型として常に存在するため、境界検証は
         // `navigator.mediaDevices` の実態確認（直前の `media_devices()` の成功）で足りる
         // （`mic_record.rs` の同種コメント参照）。`getUserMedia` が関数として実在するかは
-        // 念のため確認する（`share.rs::has_function` と同じ理由、security.md A03）。
+        // 念のため確認する（`fandhe_cap_share_sheet` の `web.rs::method` と同じ理由、security.md A03）。
         let media_devices_value: JsValue = media_devices.clone().into();
         if !has_function(&media_devices_value, "getUserMedia") {
             fail_unsupported(applier, mount_id, generation);

@@ -4,7 +4,7 @@
 //! [`super::mount::mount_with_effect`] の effect として観測し、`navigator.mediaDevices.
 //! getUserMedia` + `MediaRecorder` で録音して結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `MicRecorder` トレイトを通らない（旧 `location.rs`/`share.rs` と
+//! Web は `fandhe-device` の `MicRecorder` トレイトを通らない（旧 `location.rs`/旧 `share.rs` と
 //! 同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7）、
 //! `fandhe_cap_mic_record` の `contract` の doc の「対応不可プラットフォーム」節参照）。
 //! そのため本モジュールが DOM レンダラ側の対応実装にあたる。ただし録音結果の不変条件
@@ -33,7 +33,7 @@
 //! # 純関数を `wasm32` gate の外に置く理由
 //!
 //! [`outcome_from_error_name`]・[`summary_from_bytes`]・[`resolve_mime`] はブラウザ API を
-//! 呼ばない変換・検証ロジックのみを持つ。旧 `location.rs`/`share.rs` と同じ理由で native の
+//! 呼ばない変換・検証ロジックのみを持つ。旧 `location.rs`/旧 `share.rs` と同じ理由で native の
 //! `cargo test` から固定できるよう、ブラウザ API を直接使う部分（[`mod@web`]）だけを
 //! `wasm32` へ gate する。
 //!
@@ -270,8 +270,8 @@ mod web {
         applier.apply(move |s| finish_record(s, generation, Err(message.to_string())));
     }
 
-    /// `target[name]` が呼び出し可能な関数として実在するかを確認する（`share.rs::
-    /// has_function` と同型。型に現れない JS 側の実態を境界で検証する、security.md A03）。
+    /// `target[name]` が呼び出し可能な関数として実在するかを確認する（`fandhe_cap_share_sheet` の `web.rs::
+    /// method` と同型。型に現れない JS 側の実態を境界で検証する、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
             .map(|value| value.is_function())
@@ -639,7 +639,7 @@ mod web {
                 fail(applier, mount_id, request.generation, UNAVAILABLE);
                 return;
             };
-            // `MediaRecorder` 自体が実在するかを境界で検証する（`share.rs::has_function`
+            // `MediaRecorder` 自体が実在するかを境界で検証する（`fandhe_cap_share_sheet` の `web.rs::method`
             // と同じ理由、型に現れない JS 側の実態、security.md A03）。
             // `navigator.mediaDevices` は関数ではなく `MediaDevices` オブジェクトのため、
             // 存在確認は直前の `media_devices()` の成功で足りる（PR #963 レビュー指摘）。

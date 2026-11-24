@@ -26,6 +26,14 @@ jni = { workspace = true }
 windows = { workspace = true, features = ["ApplicationModel_DataTransfer", "Foundation", "Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 fandhe-platform-windows = { path = "../fandhe-platform-windows" }
 
+# Web（wasm32）の実装（web.rs）と DOM 出力の画面の effect（driver.rs）。Web Share API は Reflect で呼ぶ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Navigator"] }
+
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }

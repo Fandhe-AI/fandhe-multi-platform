@@ -47,7 +47,7 @@ fandhe-cap-local-storage-kv = { path = "../fandhe-cap-local-storage-kv" }
 fandhe-cap-haptics = { path = "../fandhe-cap-haptics" }
 # dynamic-type の Web 実装（`text_scale_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-dynamic-type = { path = "../fandhe-cap-dynamic-type" }
-# share-sheet の契約（`ShareRequest` の入力検証）。Web 実装本体は本クレートに残る。
+# share-sheet の Web 実装（`share_text_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-share-sheet = { path = "../fandhe-cap-share-sheet" }
 # flashlight の契約（`CONFIRM_TIMEOUT`・`CONFIRM_POLL`・`READ_INTERVAL`）。Web 実装本体は本クレートに残る。
 fandhe-cap-flashlight = { path = "../fandhe-cap-flashlight" }
@@ -212,9 +212,6 @@ web-sys = { workspace = true, features = [
     # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。
     "MutationObserver",
     "MutationObserverInit",
-    # Issue #900: 共有（`share` モジュール、Web Share API）。`navigator.share`/
-    # `navigator.canShare` に渡す `ShareData` の構築に使う。
-    "ShareData",
     # Issue #909: 生体認証（`biometric_auth` モジュール、WebAuthn）。
     "CredentialsContainer",
     "PublicKeyCredential",

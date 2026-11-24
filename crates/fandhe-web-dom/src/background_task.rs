@@ -8,7 +8,7 @@
 //! 発火する → 実行時刻を保存する → 次に画面を開いたとき表示する」を実現する。
 //!
 //! Web は `fandhe-device` の `BackgroundTask` trait を通らない（`notification.rs`/
-//! `share.rs` と同じ理由、`fandhe_device::background_task` モジュール doc の
+//! `fandhe_cap_share_sheet` の `web.rs` と同じ理由、`fandhe_device::background_task` モジュール doc の
 //! schedule は同期 API だが Web は Promise ベースで非同期のため実装できない）。
 //! 保存形式（[`fandhe_cap_background_task::RECORD_KEY`]/`encode_record`/
 //! `decode_record`）だけは SSOT として共有する。

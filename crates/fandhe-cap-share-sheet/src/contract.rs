@@ -24,7 +24,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（#1509 で `fandhe-web-dom` から移した）。
 //! `navigator.share()` は Promise を返すため `platform_share_sheet()` は wasm32 でも [`UnsupportedShare`]。
 //!
 //! - 入口: `begin_share_sheet` / `poll_share_sheet` / `discard_share_sheet` の wasm32 分岐（Windows と同じ関数）。
