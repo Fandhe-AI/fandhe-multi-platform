@@ -1,6 +1,6 @@
 ---
 name: expand-capability
-description: 対応表（`docs/device/capabilities/`）の「できそう」な端末機能を priority 順に自動で消化する自律ループ。issue ツリー起票（1 レイヤ = 1 子 issue = 1 PR、約 2h）→ implement-issue-tree で実装 → PR 仕上げ → マージ → 次の機能、を指定件数ぶん回す。「端末機能を進めて」「対応表を回して」「次の 3 件だけやって」「tts を実装して」で使用（件数を省くと 5 件）。実装そのものは implement-issue-tree へ委譲する。
+description: 対応表（`docs/device/capabilities/`）の「できそう」な端末機能を priority 順に自動で消化する自律ループ。issue ツリー起票（1 レイヤ = 1 子 issue = 1 PR、大きさは `docs/operations/pr-size.md` の目安）→ implement-issue-tree で実装 → PR 仕上げ → マージ → 次の機能、を指定件数ぶん回す。「端末機能を進めて」「対応表を回して」「次の 3 件だけやって」「tts を実装して」で使用（件数を省くと 5 件）。実装そのものは implement-issue-tree へ委譲する。
 model: opus
 user-invocable: true
 ---
@@ -20,7 +20,8 @@ user-invocable: true
 - `docs/device/capabilities.md` と `capabilities.html` は生成物で、**git に入れない**（並列の PR どうしの競合を避けるため）。
   見るときは `node scripts/device/build-capabilities.mjs` で手元に生成する。CI は `--check` で SSOT を検査する
 - 機能ごとの実装 issue は親なしで置く（目印 `<!-- capability: <id> -->` で探す）。**1 機能 = 1 issue ツリー**（親 = 機能、子 = レイヤ）で、
-  **1 子 issue = 1 PR ≈ 2h** を目安に切る（Phase 10 の #827 配下 #828〜#832 が前例）
+  **1 子 issue = 1 PR** とし、大きさは `docs/operations/pr-size.md` の目安に揃える
+  （数字は目安で規則ではない。Phase 10 の #827 配下 #828〜#832 が前例）
 - 着手順は各機能ファイルの `priority`（昇順）。**`priority` が無い機能は後回し判断済みで候補外**
 - `bundle` は橋渡し経路の束（下敷きの提示に使う）。`_meta.json` の `bundleLabels` が取り得る値
 - `order`（表示順）/ `priority`（着手順）/ `bundle`（束）はいずれも計画用メタデータで、生成物へは出さない
@@ -129,7 +130,7 @@ push 前の検査（CI に無いものを含む）:
 
 | 事象 | 挙動 |
 |------|------|
-| **P0・セキュリティ・設計変更を伴う指摘・fix ループが直せず残った指摘** | **止めて人間へ報告**（自己解決しない） |
+| **P0・セキュリティ・設計変更を伴う指摘・PR の目的の外の作業を求める P1・fix ループが直せず残った指摘** | **止めて人間へ報告**（自己解決しない）。目的の外の作業は `docs/operations/pr-size.md` の「目的の外は別の issue に」に従い、PR の中で作らない |
 | P1（上記に当たらないもの） | fix ループに任せる。直近 28 PR で codex 指摘 92 件中 78 件が P1 で、大半は自動修正で解消した（#940） |
 | codex が 5 巡しても収束しない | 止める。「巡」は Step 4 でこの skill が行った push の回数（既に直っていてスレッドを resolve するだけのものは数えない）。5 回 push しても未解決スレッドが残るなら 6 回目を push せず止める。implement-issue-tree 内の fix ループは自身の上限（6 回）で止まるので別勘定 |
 | CI が落ち続ける・実装が詰まる | 止める |
@@ -193,7 +194,7 @@ gh issue list --state open --search "${ID} in:title" --limit 30 --json number,bo
 ```
 
 5 OS を 1 PR に詰めると diff が 20 ファイル超になり codex の指摘が積まれる（#860 は 23 ファイル・5 件）ため、
-**1 子 issue = 1 PR ≈ 2h** の粒度で切ります。
+**1 子 issue = 1 PR** で切り、大きさは `docs/operations/pr-size.md` の目安に揃えます（目安で規則ではない）。
 
 既定の分割（`possible` でない OS と、`approval` 付きの申請待ちセル・`deferred` 付きの保留セル・`parked` 付きの別枠セルは含めない）:
 
@@ -206,8 +207,27 @@ gh issue list --state open --search "${ID} in:title" --limit 30 --json number,bo
 (c) は **JS API 1 つを呼ぶだけで済む**機能（例: `navigator.clipboard`）なら (a) へ併合してよい。
 (b) は**既定で iOS と Android に分けます**（PR が小さいほど codex の往復が減る。7 周目は 3 機能とも分けて
 iOS / Android とも 1 PR 3〜4h に収まった）。両方とも数行で済む機能だけ 1 本にまとめます。
-Windows がプロセス間転送・レジストリ等で 2h を明らかに超える場合は (a) から分けます。
+Windows がプロセス間転送・レジストリ等で目安を明らかに超える場合は (a) から分けます。
 判断はここで行い、子 issue の本文に「(c) を (a) へ併合」等と残します。
+
+**(a) が目安を超える見込みのときは、契約の docs PR を先に分けます。** 目安を超えやすいのは、base の
+`docs/architecture/` や trait doc に形の無い新しい仕組み（公開入口・待ち合わせ・要求の追跡・状態遷移〔開始・期限・取り消し・解放〕）を
+足す機能です（`pr-size.md` の「設計が先」）。docs の子 issue で、`docs/architecture/` にその機能の契約（守る範囲・状態遷移・
+並行時の振る舞い）を書き、(a) はその契約に合わせて実装と trait doc を書きます。docs の子は目印
+`<!-- capability-child: ... -->` を持たないので、`capability-child-issues.mjs` の照合の対象外です。
+
+```bash
+# docs の子を起票して親の子にする（本文は「契約の docs PR だけを出す・コードは触らない」と、書く項目）
+DOCS_URL=$(gh issue create --title "docs(device): ${NAME} の契約を書く（${ID}・docs）" --body-file "${DOCS_BODY_FILE}") || exit 1
+DOCS=${DOCS_URL##*/}
+gh api -X POST "repos/{owner}/{repo}/issues/${PARENT}/sub_issues" \
+  -F sub_issue_id="$(gh api "repos/{owner}/{repo}/issues/${DOCS}" --jq .id)" || exit 1
+# 下の capability-child-issues.mjs で (a) を起票した後（A は最終行 `a=#N` の番号）、(a) の本文に docs の子への依存を足す
+# 取得に失敗した・本文が空のまま書き戻すと目印と受け入れ条件が消えるので、取得を確かめてから更新する
+A_BODY=$(gh issue view "${A}" --json body --jq .body) || exit 1
+[ -n "${A_BODY}" ] || { echo "(a) #${A} の本文が空。更新しない"; exit 1; }
+printf '%s\n\ndependsOn: #%s\n' "${A_BODY}" "${DOCS}" | gh issue edit "${A}" --body-file - || exit 1
+```
 
 親 issue に含めるもの:
 
@@ -412,7 +432,8 @@ done
 
 修正 → push → `resolveReviewThread` → CI 再待ち を、CI 全 pass かつ未解決 0 になるまで繰り返します。
 
-**P0・セキュリティ・設計変更を伴うもの・fix ループが直せず残ったものは人間へ上げて止まります。**
+**P0・セキュリティ・設計変更を伴うもの・PR の目的の外の作業を求める P1（別の機能の公開入口を足せ、別の issue の範囲の処理を足せ等）・
+fix ループが直せず残ったものは人間へ上げて止まります。**
 それ以外の P1（修正方針が明確で設計変更を伴わないもの）は裏取りのうえ自己判断で直して構いません。
 
 #### 兄弟 PR の競合
@@ -690,7 +711,7 @@ du -sh .claude/worktrees
 | tts | (c) Web | #865 | #868 | 0h50m | マージ済み |
 | file-picker | (a) | #869 | #870 | — | **止まった: P1 指摘 2 件** |
 
-所要は PR の作成からマージまで（目安 2h。継続して超えるレイヤは Step 2 の分割を見直す）。
+所要は PR の作成からマージまで（大きさの目安は `docs/operations/pr-size.md`。継続して超えるレイヤは Step 2 の分割を見直す）。
 
 ## 止まった理由
 
@@ -738,10 +759,10 @@ implement-issue-tree へ渡す issue・指示には、契約表 `docs/architectu
 | 正常系だけ確認して完了にする | 失敗系（OS 機能が使えないとき）を確認しないと、嘘の成功を返す実装が通る |
 | 人手の確認（Mac 目視・実機）を待って PR を止める | 完了条件に含めない。Step 7 の確認用 issue（`device-check-pending` ラベル）に溜め、まとめる前に `/shoot` で処理する。確認用 issue を機能 issue の子にしない |
 | OS 単位で issue を切る | 機能単位の縦串（1 機能 = 1 issue ツリー）で切る。OS 単位だと iOS だけ進む |
-| 5 OS を 1 PR に詰める | diff が 20 ファイル超になり codex 指摘が積まれる（#860 は 23 ファイル・5 件）。レイヤ（コア+デスクトップ / モバイル / Web）で子 issue に割り、1 PR ≈ 2h にする |
+| 5 OS を 1 PR に詰める | diff が 20 ファイル超になり codex 指摘が積まれる（#860 は 23 ファイル・5 件）。レイヤ（コア+デスクトップ / モバイル / Web）で子 issue に割り、1 PR を `docs/operations/pr-size.md` の目安に収める |
 | (b)(c) を (a) のマージ前に走らせる | trait と画面が main に無く実装できない。run の実行中に (a) を Step 8 でマージすれば同じ run が (b)(c) へ進む。run が終わっていれば同じ `parent` で implement-issue-tree を再実行する |
 | 最後の子 PR をマージして機能を完了扱いにする | 親（verify-close）は全子の完了を待つので open のまま残る。Step 3 の手順（子の closed 確認 → Step 5 の確認 → チェックとコメント → `gh issue close`）で親を閉じる |
-| P0・セキュリティ・設計変更を伴う指摘を自己判断で処理する | 人間へ上げて止まる。それ以外の P1 は裏取りのうえ直してよい |
+| P0・セキュリティ・設計変更を伴う指摘・PR の目的の外の作業を求める P1 を自己判断で処理する | 人間へ上げて止まる。目的の外の作業を PR の中で作ると、足したコードに次の巡で P1 が続く（#1343 では、目的の外を求める P1 4 件に応えて足したコードに P1 が 10 件続いた）。それ以外の P1 は裏取りのうえ直してよい |
 | `parent` に複数機能を束ねる親を渡す | 配下の全子孫が実装対象になる。Step 2 で起票した機能 issue（親）の番号を渡す |
 | `no` / `n-a` の OS まで `done` にする | 対象は着手時に `possible` だった OS だけ。非対応 OS の実装を試みない |
 | レビュースレッドを先頭 50 件だけ見る | `hasNextPage` が false になるまで全ページ取る。解決済みが溜まると未解決を取りこぼす |
