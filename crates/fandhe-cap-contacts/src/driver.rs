@@ -186,6 +186,18 @@ pub(crate) mod bridge {
         Ok(request_id)
     }
 
+    /// Web の公開入口の要求が確定したときに呼ぶ。まだ公開側が追っている要求なら結果を置き、discard 済み（印が外れた）なら
+    /// 結果を置かずに slot を空ける（名前を保持しない。`contract` の「Web（wasm32）」）。照合と置き場の操作は単一スレッドの
+    /// wasm32 で poll・discard と交互に走らない。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn settle_public(request_id: u64, outcome: Outcome) {
+        if PUBLIC.owner().current() == request_id {
+            SLOT.deliver(request_id, outcome);
+        } else {
+            SLOT.clear(request_id);
+        }
+    }
+
     /// 画面用の提示直前に呼ぶ。戻り値の `request_id` を OS へ渡す（先行の要求は置き換える）。
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn begin() -> u64 {
@@ -579,7 +591,7 @@ mod tests {
         assert_eq!(bridge::begin_public(|_| Ok(())), Err(bridge::BUSY));
         assert_eq!(bridge::begin_screen(), None);
         assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
-        assert!(bridge::SLOT.deliver(id, ContactPickOutcome::Cancelled));
+        bridge::settle_public(id, ContactPickOutcome::Cancelled);
         // 未取得の結果がある間も busy。結果は 1 度だけ。
         assert_eq!(bridge::begin_screen(), None);
         assert_eq!(
@@ -608,8 +620,9 @@ mod tests {
         // ピッカーは閉じられないため、確定までは次の開始を断る。
         assert_eq!(bridge::begin_public(|_| Ok(())), Err(bridge::BUSY));
         assert_eq!(bridge::begin_screen(), None);
-        // 確定した結果は捨てた要求のもので、誰にも返らない。
-        assert!(bridge::SLOT.deliver(id, ContactPickOutcome::Picked("A".into())));
+        // 捨てた要求の確定は結果を置かずに slot を空ける（名前を保持しない）。誰にも返らない。
+        bridge::settle_public(id, ContactPickOutcome::Picked("A".into()));
+        assert_eq!(bridge::SLOT.snapshot(), None);
         assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
         let next = bridge::begin_public(|_| Ok(())).unwrap();
         assert_ne!(next, id);

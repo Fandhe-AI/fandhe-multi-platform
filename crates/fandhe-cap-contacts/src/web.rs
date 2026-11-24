@@ -166,11 +166,12 @@ mod browser {
     }
 
     /// 公開入口の呼び出し（`driver::begin_contacts` から）。開始の失敗は `Unsupported` 以外を [`START_FAILED`] に寄せる。
-    /// 結果は id で照合して slot へ置き（捨てた・古い id は `deliver` が捨てる）、`#[fandhe::main]` の画面が入力なしでも
-    /// poll できるよう次フレームを起こす（捨てた要求の確定でも起こすので、busy だった begin が次フレームで通る）。
+    /// 結果は id で照合して slot へ置き（discard 済みなら置かずに slot を空ける。[`bridge::settle_public`]）、
+    /// `#[fandhe::main]` の画面が入力なしでも poll できるよう次フレームを起こす（捨てた要求の確定でも起こすので、
+    /// busy だった begin が次フレームで通る）。
     pub(crate) fn begin_public(request_id: u64) -> Result<(), ContactsError> {
         start(move |result| {
-            bridge::SLOT.deliver(request_id, for_public(result));
+            bridge::settle_public(request_id, for_public(result));
             fandhe_runtime::request_repaint();
         })
         .map_err(|e| {
