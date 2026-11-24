@@ -49,7 +49,7 @@ fandhe-cap-haptics = { path = "../fandhe-cap-haptics" }
 fandhe-cap-dynamic-type = { path = "../fandhe-cap-dynamic-type" }
 # share-sheet の Web 実装（`share_text_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-share-sheet = { path = "../fandhe-cap-share-sheet" }
-# flashlight の契約（`CONFIRM_TIMEOUT`・`CONFIRM_POLL`・`READ_INTERVAL`）。Web 実装本体は本クレートに残る。
+# flashlight の Web 実装（`flashlight_toggle_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
 fandhe-cap-flashlight = { path = "../fandhe-cap-flashlight" }
 # network-status の Web 実装（`network_status_show_effect`）は機能 crate へ移した（Issue #1456）。demo.rs が effect として渡す。
 fandhe-cap-network-status = { path = "../fandhe-cap-network-status" }

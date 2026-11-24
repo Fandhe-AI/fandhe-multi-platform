@@ -15,8 +15,7 @@
 //!    送信を省く分岐でも次回の再描画を必ず予約する（契約表 4）
 //!
 //! dispatch（[`platform_flashlight`]）は全対象 OS の最終形。iOS は AVFoundation の torch 実装（#460）、Android は #461、Windows は
-//! #459（本実装）。それ以外は `UnsupportedFlashlight` 固定。Web は
-//! 今は `fandhe-web-dom` 側（#462。移した後は下の「Web（wasm32）」）。
+//! #459（本実装）。それ以外は `UnsupportedFlashlight` 固定（Web は下の「Web（wasm32）」）。
 //!
 //! Windows は最小化を検知したら（専用ウォッチャースレッドが HWND の `IsIconic` を定期確認する。
 //! 描画フレームに依存しない）、ワーカーで `set_on(false)` を直列に実行する。最小化中は
@@ -28,29 +27,36 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1512）は、公開入口の `begin_flashlight` / `poll_flashlight` / `discard_flashlight` /
-//! `flashlight_is_on` と、DOM 出力の画面用の同名の wasm32 版 `flashlight_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）が
-//! `web.rs` を使う。両者はトラックと slot を共有しない。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
+//! 公開入口の [`begin_flashlight`] / [`poll_flashlight`] / [`discard_flashlight`] / [`flashlight_is_on`] と、
+//! DOM 出力の画面用の同名の wasm32 版 `flashlight_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! 本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）を使う。両者はトラックと slot を共有しない。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
 //! wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 #[cfg(target_os = "windows")]
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
+use crate::contract::Flashlight;
 #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "windows")))]
 use crate::contract::UnsupportedFlashlight;
-use crate::contract::{CONFIRM_POLL, CONFIRM_TIMEOUT, Flashlight, READ_INTERVAL};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{CONFIRM_POLL, CONFIRM_TIMEOUT, READ_INTERVAL};
 use crate::error::FlashlightError;
 use fandhe_core::screens::flashlight_toggle::{
-    FlashlightFailure, FlashlightPhase, FlashlightToggleState, apply_read, confirm_target, finish,
-    mark_applying, mark_confirming, take_request,
+    FlashlightFailure, FlashlightPhase, FlashlightToggleState, apply_read,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::flashlight_toggle::{
+    confirm_target, finish, mark_applying, mark_confirming, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
-/// 現在のプラットフォームに応じた実装を返す（プロセス全体で 1 個）。Web（wasm32）は移した後も `Unsupported` で、
-/// begin / poll と `flashlight_is_on` を使う。
+/// 現在のプラットフォームに応じた実装を返す（プロセス全体で 1 個）。Web（wasm32）は `Unsupported` で、
+/// [`begin_flashlight`] 系と [`flashlight_is_on`] を使う（点灯の成否が Promise でしか分からないため）。
 pub fn platform_flashlight() -> Arc<dyn Flashlight> {
     static IMPL: OnceLock<Arc<dyn Flashlight>> = OnceLock::new();
     IMPL.get_or_init(|| {
@@ -76,6 +82,7 @@ pub fn platform_flashlight() -> Arc<dyn Flashlight> {
 
 /// `FlashlightError` を画面の失敗種別へ写す。`Display` は機能名だけで OS のコードを含まない
 /// （security.md A09）。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_failure(e: FlashlightError) -> FlashlightFailure {
     match e {
         FlashlightError::Unsupported => FlashlightFailure::Unsupported,
@@ -84,6 +91,7 @@ fn to_failure(e: FlashlightError) -> FlashlightFailure {
 }
 
 /// 確認待ち 1 件の時刻記録。
+#[cfg(not(target_arch = "wasm32"))]
 struct Confirm {
     generation: u64,
     started: Instant,
@@ -93,12 +101,14 @@ struct Confirm {
 }
 
 /// 時刻の記録（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Timing {
     last_read: Option<Instant>,
     confirm: Option<Confirm>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static TIMING: Mutex<Timing> = Mutex::new(Timing {
     last_read: None,
     confirm: None,
@@ -226,6 +236,7 @@ fn minimize_off(light: &dyn Flashlight, sender: &CompletionSender<FlashlightTogg
 }
 
 /// `set_on` を呼んで結果を送る。Windows ではワーカー、他の OS では UI スレッドから呼ばれる。
+#[cfg(not(target_arch = "wasm32"))]
 fn run_set(
     light: &dyn Flashlight,
     sender: &CompletionSender<FlashlightToggleState>,
@@ -250,6 +261,7 @@ fn run_set(
 }
 
 /// 要求の発送・確認・定期 pull を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &FlashlightToggleState,
     sender: &CompletionSender<FlashlightToggleState>,
@@ -397,6 +409,8 @@ fn should_turn_off_on_minimize(state: &FlashlightToggleState, minimized: bool) -
 }
 
 /// `registry.rs` の `effect` 区画から `flashlight_toggle` 画面用に配線される effect ドライバ。
+/// `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外し、同名の Web 版を置く。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn flashlight_toggle_effect(
     state: &FlashlightToggleState,
     sender: &CompletionSender<FlashlightToggleState>,
@@ -491,6 +505,250 @@ fn start_minimize_watcher(sender: &CompletionSender<FlashlightToggleState>) {
     if spawned.is_err() {
         STARTED.store(false, Ordering::Release);
     }
+}
+
+/// DOM 出力の画面の固定文言（移す前の `fandhe-web-dom` と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+mod web_text {
+    /// 許可拒否。
+    pub(super) const PERMISSION_DENIED: &str = "カメラの許可がありません";
+    /// 点灯失敗（使用中・過熱・例外）。
+    pub(super) const SET_FAILED: &str = "ライトを点けられませんでした";
+    /// 状態の読み取り失敗（画面側は `READ_FAILED` へ置き換える）。
+    pub(super) const READ_ERROR: &str = "状態を読み取れませんでした";
+    /// 点灯の途中で背景へ回った・破棄された・消灯が先に来た。
+    pub(super) const HIDDEN_REASON: &str = "点灯を中断しました";
+    /// 対応可否が未判定のまま消灯を求められた。
+    pub(super) const SUPPORT_UNKNOWN: &str = "ライトの対応を確認できていません";
+}
+
+/// `web.rs` の失敗を画面の失敗種別へ写す（画面の型を参照するのは `driver` だけ、`consumer-app-structure.md` §8.1）。
+/// `Internal` は `web.rs` の識別子で文言を選び、例外の `message` は受け取らない。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn web_failure(e: FlashlightError) -> FlashlightFailure {
+    use crate::web;
+    let text = match e {
+        FlashlightError::Unsupported => return FlashlightFailure::Unsupported,
+        FlashlightError::PermissionDenied => web_text::PERMISSION_DENIED,
+        FlashlightError::Internal(web::READ_FAILED) => web_text::READ_ERROR,
+        FlashlightError::Internal(web::ABORTED) => web_text::HIDDEN_REASON,
+        FlashlightError::Internal(web::NOT_CONFIRMED) => {
+            fandhe_core::screens::flashlight_toggle::NOT_CONFIRMED_REASON
+        }
+        FlashlightError::Internal(web::SUPPORT_UNKNOWN) => web_text::SUPPORT_UNKNOWN,
+        FlashlightError::Internal(_) | FlashlightError::Cancelled => web_text::SET_FAILED,
+    };
+    FlashlightFailure::Failed(text.to_string())
+}
+
+/// 公開入口の要求の記録（pull 型、`RequestSlot` の facade。Web だけに置く）。
+///
+/// 画面と共有しない公開入口だけの slot（`consumer-app-structure.md` §8.2 の例外）。ホストのテストでも slot の扱いを
+/// 確かめるため、`test` でもコンパイルする。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) mod bridge {
+    use crate::error::FlashlightError;
+    use fandhe_runtime::request_slot::{PublicEntry, RequestSlot, SlotOwner};
+
+    /// 公開入口の結果。`poll_flashlight` がそのまま返す。
+    pub(crate) type Outcome = Result<(), FlashlightError>;
+
+    pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
+    /// 画面は slot を使わないため、`PublicEntry::begin` へ渡す画面の印は常に空。
+    static NO_SCREEN: SlotOwner = SlotOwner::new();
+    /// 公開入口が追う自分の分の要求（poll・discard の直列化を含む）。
+    pub(crate) static PUBLIC: PublicEntry = PublicEntry::new();
+
+    /// 開始。途中の要求と未取得の結果があれば `Err(Internal)`（busy）。登録できたら `start` でブラウザへ依頼し、
+    /// 依頼自体の失敗は slot と印を空けて返す（結果は届かない）。ホストのテストが差し替えるため、呼び出しを引数で受ける。
+    pub(crate) fn begin_public(
+        start: impl FnOnce(u64) -> Result<(), FlashlightError>,
+    ) -> Result<u64, FlashlightError> {
+        let request_id = PUBLIC
+            .begin(&SLOT, &NO_SCREEN)
+            .ok_or(FlashlightError::Internal("flashlight"))?;
+        if let Err(e) = start(request_id) {
+            PUBLIC.abort(&SLOT, request_id);
+            return Err(e);
+        }
+        Ok(request_id)
+    }
+
+    /// 要求が確定したときに呼ぶ。まだ公開側が追っている要求なら結果を置き、discard 済みなら置かずに slot を空ける。
+    pub(crate) fn settle_public(request_id: u64, outcome: Outcome) {
+        if PUBLIC.owner().current() == request_id {
+            SLOT.deliver(request_id, outcome);
+        } else {
+            SLOT.clear(request_id);
+        }
+    }
+}
+
+/// 公開入口の依頼（wasm32）。記録を作り（背景遷移の購読はページの寿命まで）、`getUserMedia` を同期区間で呼んでから戻る。
+/// 確定したら結果を slot へ置いて再描画を起こす。背景遷移の消灯でも再描画を起こす（`flashlight_is_on` を読み直させる）。
+#[cfg(target_arch = "wasm32")]
+fn start_public(request_id: u64, on: bool) -> Result<(), FlashlightError> {
+    use crate::web::{self, PUBLIC_KEY, Step};
+    if !web::has_api() {
+        return Err(FlashlightError::Unsupported);
+    }
+    web::ensure(
+        PUBLIC_KEY,
+        std::rc::Rc::new(fandhe_runtime::request_repaint),
+        None,
+    );
+    let settle = move |(result, _read): web::Confirmed| {
+        bridge::settle_public(request_id, result);
+        fandhe_runtime::request_repaint();
+    };
+    if !on {
+        settle(web::turn_off(PUBLIC_KEY));
+        return Ok(());
+    }
+    // 点灯の途中は予約しておき、`flashlight_is_on()` の読み取りが途中のストリームを捨てないようにする。
+    // 公開入口の並行は slot が busy で止めるため、予約は必ず取れる。
+    web::reserve(PUBLIC_KEY);
+    let finish = move |outcome: web::Confirmed| {
+        web::end(PUBLIC_KEY, outcome.1);
+        settle(outcome);
+    };
+    match web::start_on(PUBLIC_KEY, || {}) {
+        Ok(Step::Done(outcome)) => finish(outcome),
+        Ok(Step::Wait(wait)) => {
+            wasm_bindgen_futures::spawn_local(async move { finish(wait.await) })
+        }
+        Err(e) => {
+            web::end(PUBLIC_KEY, None);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+/// Web の公開入口。`on = true` で点灯、`false` で消灯の要求を出して要求 id を返す（`contract` の「Web（wasm32）」）。
+/// `getUserMedia` は同期区間で呼んでから戻る。secure context の外・`navigator.mediaDevices.getUserMedia` が無い →
+/// `Err(Unsupported)`、同期例外 → `Err(Internal)`（どちらも結果は届かない）。公開入口の要求が途中・結果が未取得なら
+/// `Err(Internal)`（busy）。結果は [`poll_flashlight`] で 1 度だけ受け取る。
+/// wasm32 以外は `Err(Unsupported)`（同期の [`platform_flashlight`] を使う）。
+pub fn begin_flashlight(on: bool) -> Result<u64, FlashlightError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::begin_public(|request_id| start_public(request_id, on))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = on;
+        Err(FlashlightError::Unsupported)
+    }
+}
+
+/// [`begin_flashlight`] の結果を 1 度だけ受け取る。未確定・未知の id・取得済み・discard 済みは `None`。
+/// 点灯の成功は `getSettings().torch` の読み戻しが期限までに真になったとき。写像は `contract` の「Web（wasm32）」。
+/// wasm32 以外は常に `None`。
+pub fn poll_flashlight(request_id: u64) -> Option<Result<(), FlashlightError>> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::PUBLIC.poll(&bridge::SLOT, request_id, || {
+            Err(FlashlightError::Internal("flashlight"))
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_flashlight`] の要求を捨てる。捨てたら `true`。途中の点灯は取り消す（届いたストリームは点けずに止め、
+/// ライトを残さない）。確定まで次の begin は busy で、確定した結果は id で照合して捨てる。点灯が済んだ後の discard は
+/// ライトを消さない（消灯は `begin_flashlight(false)`）。wasm32 以外は常に `false`。
+pub fn discard_flashlight(request_id: u64) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let discarded = bridge::PUBLIC.discard(&bridge::SLOT, request_id);
+        if discarded {
+            crate::web::abandon(crate::web::PUBLIC_KEY);
+        }
+        discarded
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
+/// 公開入口のライトのいまの点灯状態（[`Flashlight::is_on`] の Web 版）。公開入口のトラックの `getSettings().torch` で答え、
+/// トラックが無い・外から止められた → `Ok(Some(false))`、読めない → `Err(Internal)`、非対応と分かっている → `Err(Unsupported)`。
+/// 画面のトラックは見ない。wasm32 以外は `Err(Unsupported)`（同期の [`platform_flashlight`] の `is_on` を使う）。
+pub fn flashlight_is_on() -> Result<Option<bool>, FlashlightError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::state(crate::web::PUBLIC_KEY)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(FlashlightError::Unsupported)
+    }
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 挙動は移す前の `fandhe-web-dom` と同じ: マウントごとにトラックを持ち、`READ_INTERVAL` ごとに読み直す。点灯・消灯の途中は
+/// 次の要求を始めない（終わった後の再描画で観測し直す）。マウント破棄でトラックとリスナー・タイマーを解放する（`on_mount_release`）。
+#[cfg(target_arch = "wasm32")]
+pub fn flashlight_toggle_effect(
+    state: &FlashlightToggleState,
+    applier: &fandhe_platform_web::Applier<FlashlightToggleState>,
+) {
+    use crate::web::{self, Step};
+    use fandhe_core::screens::flashlight_toggle::{
+        finish, mark_applying, mark_confirming, take_request,
+    };
+    use std::rc::Rc;
+
+    fandhe_platform_web::on_mount_release("flashlight", web::forget);
+    let id = applier.mount_id();
+    let on_bg = applier.clone();
+    let on_read = applier.clone();
+    let first = web::ensure(
+        id,
+        Rc::new(move || on_bg.apply(|s| apply_read(s, Ok(Some(false))))),
+        Some(Rc::new(move |r: web::Read| {
+            on_read.apply(move |s| apply_read(s, r.map_err(web_failure)))
+        })),
+    );
+    if let Some(first) = first {
+        applier.apply(move |s| apply_read(s, first.map_err(web_failure)));
+    }
+    // 要求が無ければ何もしない（再描画ループ防止）。
+    let Some(req) = take_request(state) else {
+        return;
+    };
+    if !web::reserve(id) {
+        return;
+    }
+    let applier = applier.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        applier.apply(mark_applying);
+        let (res, read) = if req.on {
+            let a = applier.clone();
+            let generation = req.generation;
+            match web::start_on(id, move || a.apply(move |s| mark_confirming(s, generation))) {
+                Ok(Step::Done(outcome)) => outcome,
+                Ok(Step::Wait(wait)) => wait.await,
+                Err(FlashlightError::Unsupported) => (Err(FlashlightError::Unsupported), None),
+                Err(e) => (Err(e), Some(false)),
+            }
+        } else {
+            web::turn_off(id)
+        };
+        // 状態を確定させてから結果を届ける（契約表 2）。
+        web::end(id, read);
+        let res = res.map_err(web_failure);
+        applier.apply(move |s| finish(s, req.generation, res, read));
+    });
 }
 
 #[cfg(all(test, not(target_os = "windows")))]
@@ -799,5 +1057,68 @@ mod tests {
             assert!(matches!(f.set_on(true), Err(FlashlightError::Unsupported)));
             assert!(matches!(f.is_on(), Err(FlashlightError::Unsupported)));
         }
+    }
+
+    #[test]
+    fn web_failure_matches_the_dom_screen_before_the_move() {
+        use crate::web;
+        let failed = |t: &str| FlashlightFailure::Failed(t.to_string());
+        for (e, want) in [
+            (FlashlightError::Unsupported, FlashlightFailure::Unsupported),
+            (
+                FlashlightError::PermissionDenied,
+                failed(web_text::PERMISSION_DENIED),
+            ),
+            (
+                FlashlightError::Internal(web::SET_FAILED),
+                failed(web_text::SET_FAILED),
+            ),
+            (
+                FlashlightError::Internal(web::READ_FAILED),
+                failed(web_text::READ_ERROR),
+            ),
+            (
+                FlashlightError::Internal(web::ABORTED),
+                failed(web_text::HIDDEN_REASON),
+            ),
+            (
+                FlashlightError::Internal(web::NOT_CONFIRMED),
+                failed(NOT_CONFIRMED_REASON),
+            ),
+            (
+                FlashlightError::Internal(web::SUPPORT_UNKNOWN),
+                failed(web_text::SUPPORT_UNKNOWN),
+            ),
+            (FlashlightError::Cancelled, failed(web_text::SET_FAILED)),
+        ] {
+            assert_eq!(web_failure(e), want, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn public_entry_is_unsupported_off_the_web() {
+        assert!(matches!(
+            begin_flashlight(true),
+            Err(FlashlightError::Unsupported)
+        ));
+        assert!(poll_flashlight(0).is_none());
+        assert!(!discard_flashlight(0));
+        assert!(matches!(
+            flashlight_is_on(),
+            Err(FlashlightError::Unsupported)
+        ));
+    }
+
+    #[test]
+    fn public_start_failure_frees_the_slot() {
+        assert!(matches!(
+            bridge::begin_public(|_| Err(FlashlightError::Unsupported)),
+            Err(FlashlightError::Unsupported)
+        ));
+        // 依頼自体の失敗で slot が空いているので、次の begin は通る。
+        let id = bridge::begin_public(|_| Ok(())).expect("slot は空いている");
+        assert!(bridge::PUBLIC.discard(&bridge::SLOT, id));
+        bridge::settle_public(id, Ok(()));
+        assert!(bridge::PUBLIC.poll(&bridge::SLOT, id, || Ok(())).is_none());
     }
 }
