@@ -167,7 +167,7 @@ export function bodyOf({ id, layer, os, parent, check, dep }) {
     `- [ ] 人手の確認（Mac 目視・実機）は完了条件に含めない。確認用 issue #${check} で追う`,
     ...extraConditions(layer, os, check).map((c) => `- [ ] ${c}`),
     "",
-    "実装前に `AGENTS.md` と `.claude/rules/device-bridge-contracts.md` を読むこと。",
+    "実装前に `AGENTS.md` と `docs/architecture/device-bridge-contracts.md` を読むこと。",
     "",
   ].join("\n");
 }

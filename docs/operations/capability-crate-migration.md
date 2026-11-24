@@ -76,7 +76,7 @@ node scripts/device/migrate-capability.mjs scaffold <id> [--module <stem>] [--dr
 | 共有ファイル | `fandhe-egui-proxy/src/device.rs` の `mod` 宣言、`fandhe-egui-proxy/build.rs` の `compile_ios_*`、`fandhe-device/src/lib.rs` の `pub mod`、`MainActivity.java` の受け口、`fandhe-gallery/src/screens/registry.rs` の effect の参照先を直す。他機能の SAFETY コメントが移した関数を根拠に指している場合は元の根拠へ直す |
 | 対応表 | `docs/device/capabilities/<id>.json` の `impl` を新しいパスにする |
 | 終了処理・再生成時の破棄 | crate ルートから `shutdown`・`stop_shared_*`・`reset_*` を出したら、`driver.rs` の `register_teardown()` で登録表へ登録し、公開の入口と `driver` の `pub fn` の先頭で呼ぶ（§34）。入口 crate の `lifecycle.rs` には足さない |
-| crate doc | 役割・呼び出し元・守る範囲と守らない範囲を `lib.rs` に書く（`code-comment-style.md`）。`.claude/rules/device-bridge-contracts.md` の自己点検を移行 PR でも行う |
+| crate doc | 役割・呼び出し元・守る範囲と守らない範囲を `lib.rs` に書く（`code-comment-style.md`）。`docs/architecture/device-bridge-contracts.md` の自己点検を移行 PR でも行う |
 
 ## 4. 検証
 

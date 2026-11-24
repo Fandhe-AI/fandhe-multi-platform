@@ -220,8 +220,8 @@ Windows がプロセス間転送・レジストリ等で 2h を明らかに超�
   非同期の入口が要るかどうかはここで判断して書く（OS の結果がコールバックで届く・同期の入口が OS の完了まで待つ機能）
 - **人手の確認（Mac 目視・iOS / Android / Windows の実機確認）は完了条件に含めない**ことを明記する。
   Step 7 の確認用 issue（実装ツリーの外）で追う
-- 契約表 `.claude/rules/device-bridge-contracts.md` の該当類型を参照させる（転記しない。
-  rules は実装 agent へ自動注入される）
+- 契約表 `docs/architecture/device-bridge-contracts.md` の該当類型を参照させる（転記しない。
+  `.claude/rules/` には参照だけを置き自動注入されないため、子 issue の本文で読ませる）
 
 各子 issue に含めるもの:
 
@@ -671,10 +671,10 @@ du -sh .claude/worktrees
 ### Step 10: 指摘を契約表へ還流する
 
 ループ終了時に、その周の PR に付いた codex / Bugbot の指摘を
-`.claude/rules/device-bridge-contracts.md` の類型へ当てはめます。
+`docs/architecture/device-bridge-contracts.md` の類型へ当てはめます。
 
 契約表に無い類型、または同じ類型が 2 機能以上で再発したものがあれば、契約表を更新する PR を出します
-（`.claude/` 配下なので人間が確認してマージします）。
+（レビュー基準として ai-review が読む文書なので、人間が確認してマージします）。
 
 ## 報告の形式
 
@@ -717,7 +717,7 @@ gh pr view <N> --json createdAt,mergedAt --jq '[.createdAt,.mergedAt]|map(fromda
 
 ## 実装時に必ず伝えること
 
-implement-issue-tree へ渡す issue・指示には、契約表 `.claude/rules/device-bridge-contracts.md`
+implement-issue-tree へ渡す issue・指示には、契約表 `docs/architecture/device-bridge-contracts.md`
 を参照させます（失敗系テスト・Mac 目視・FFI 対称性・文書化した契約の遵守は契約表側にある）。
 置き場・登録・検査は「機能 crate の足し方」節と `docs/architecture/capability-crate-contract.md` を参照させます
 （旧構造の `fandhe-device` の trait・`fandhe-egui-proxy`・`MainActivity` への追記を前提にした指示を書かない）。

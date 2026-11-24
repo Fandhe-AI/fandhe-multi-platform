@@ -16,7 +16,7 @@ tools: Read, Glob, Grep, Bash
 - **API 設計**: 公開 API の型安全性・命名・ドキュメンテーションコメントの有無
 - **coding-rust.md 準拠**: エラーハンドリング・clippy 指摘・命名規約
 - **コメント規約**: `.claude/rules/code-comment-style.md` 準拠（役割・呼び出し文脈の埋め込み）
-- **端末機能の橋渡し**: `AGENTS.md` と `.claude/rules/device-bridge-contracts.md` の 11 類型（対象なら）
+- **端末機能の橋渡し**: `AGENTS.md` と `docs/architecture/device-bridge-contracts.md` の 11 類型（対象なら）
 
 ## 出力規約
 
