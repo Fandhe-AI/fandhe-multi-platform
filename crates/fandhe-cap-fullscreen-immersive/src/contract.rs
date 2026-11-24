@@ -33,11 +33,11 @@
 //!
 //! - iOS: `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden`
 //! - Android: `WindowInsetsControllerCompat.hide(systemBars())`（ジェスチャーで一時表示される）
-//! - Web: `requestFullscreen` を今は `fandhe-web-dom` から呼び、`fullscreenchange` で反映（移した後は下の「Web（wasm32）」）
+//! - Web: `requestFullscreen` を本 crate の `web.rs` から呼び、`fullscreenchange` で反映（下の「Web（wasm32）」）
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）。
 //! [`Fullscreen`] は依頼と読み戻しに分かれているので、Web も同期の `platform_fullscreen_immersive()` の wasm32 分岐で実装を返す
 //! （begin / poll は足さない。`sender` は使わない）。Promise の結果は読み戻しにだけ表れ、`Ok` は macOS・Windows と同じく依頼を出しただけを表す。
 //!

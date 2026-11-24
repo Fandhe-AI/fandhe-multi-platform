@@ -153,6 +153,8 @@ fandhe-cap-screen-capture = { path = "../fandhe-cap-screen-capture" }
 fandhe-cap-eye-dropper = { path = "../fandhe-cap-eye-dropper" }
 # serial-port の Web 実装（`serial_port_show_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-serial-port = { path = "../fandhe-cap-serial-port" }
+# fullscreen-immersive の Web 実装（`fullscreen_toggle_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
+fandhe-cap-fullscreen-immersive = { path = "../fandhe-cap-fullscreen-immersive" }
 # sleep-lock-events の Web 実装（`sleep_lock_events_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-sleep-lock-events = { path = "../fandhe-cap-sleep-lock-events" }
 # media-playback の契約の型・定数・純関数（`secs_to_ms`・`START_DEADLINE`・`POLL_INTERVAL`）。Web 実装の本体は本クレートに残す。

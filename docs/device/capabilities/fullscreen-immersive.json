@@ -50,10 +50,10 @@
       "api": "Fullscreen API（`element.requestFullscreen()`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fullscreen_API",
       "safari": "iPhone では `<video>` 以外の全画面が非対応との認識（MDN の互換表では未確認）。prefixed API（`webkitRequestFullscreen`）は使わず未対応扱い",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1315）。クリックから同期に `documentElement.requestFullscreen()` / `document.exitFullscreen()` を呼び、`document.fullscreenElement` を読み戻して確定する。`fullscreenchange`（Esc 解除を含む）と `pageshow` で表示を追従させ、`fullscreenerror`・reject は失敗、3 秒で期限切れの失敗にする。API 無し・`fullscreenEnabled` 偽は非対応。 守る範囲: 表示が `fullscreenElement` に追従すること、失敗・非対応・読めない状態を全画面と見せないこと、1 マウント内でリスナーとタイマーを漏らさないこと。守らない範囲: 複数タブ・複数マウント、期限切れの後にブラウザが遅れて切り替えた場合の失敗文言、iframe の allow 無しによる非対応、マウント破棄時に全画面を解くこと、ページ終了時の後片付け（ブラウザが戻す）。実ブラウザ目視は #22",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "note": "実装済み（旧#1315。#1512 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web は同期の `platform_fullscreen_immersive()` で使う（`request` の `Ok` は依頼を出しただけで、Promise の reject は捨て、成否は `is_fullscreen` の読み戻しで決まる。`fullscreenchange` で再描画を起こす）。画面と公開入口は同じ document の全画面を読み書きする。DOM 出力の画面は、クリックから同期に `documentElement.requestFullscreen()` / `document.exitFullscreen()` を呼び、`document.fullscreenElement` を読み戻して確定する。`fullscreenchange`（Esc 解除を含む）と `pageshow` で表示を追従させ、`fullscreenerror`・reject は失敗、3 秒で期限切れの失敗にする。API 無し・`fullscreenEnabled` 偽は非対応。 守る範囲: 表示が `fullscreenElement` に追従すること、失敗・非対応・読めない状態を全画面と見せないこと、1 マウント内でリスナーとタイマーを漏らさないこと。守らない範囲: 複数タブ・複数マウント、期限切れの後にブラウザが遅れて切り替えた場合の失敗文言、iframe の allow 無しによる非対応、マウント破棄時に全画面を解くこと、ページ終了時の後片付け（ブラウザが戻す）。実ブラウザ目視は #22",
+      "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実装済み（実ブラウザ確認待ち、#22）",
-      "impl": "crates/fandhe-web-dom/src/fullscreen_immersive.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-core/src/screens/fullscreen_toggle.rs、Issue 旧#1315"
+      "impl": "crates/fandhe-cap-fullscreen-immersive/src/web.rs + crates/fandhe-cap-fullscreen-immersive/src/driver.rs（wasm32 分岐・DOM 出力の画面の effect） + crates/fandhe-web-dom/src/demo.rs（mount_fullscreen_toggle_screen） + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/fullscreen_toggle.rs、Issue 旧#1315"
     }
   },
   "note": "全 OS で全画面 / バー非表示の手段あり。Web は Fullscreen API（iPhone Safari 制限）。window-management（別 id）との違い: 位置・サイズの指定ではなく、全画面へ切り替えるかどうか。safe-area-insets と併用する。今回の範囲: ボタンで全画面 / 通常を切り替え、現在の状態を表示する"

@@ -1607,7 +1607,7 @@ pub fn mount_flashlight_toggle_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「全画面表示」（親 #1133、Issue #1315）を
-/// マウントする検証専用エントリポイント。`super::fullscreen_immersive::fullscreen_toggle_effect` が
+/// マウントする検証専用エントリポイント。`fandhe_cap_fullscreen_immersive::driver::fullscreen_toggle_effect`（#1512 で機能 crate へ移した）が
 /// Fullscreen API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、戻せるよう「通常の表示に戻す」を最初から足す
@@ -1626,7 +1626,7 @@ pub fn mount_fullscreen_toggle_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::fullscreen_immersive::fullscreen_toggle_effect,
+        fandhe_cap_fullscreen_immersive::driver::fullscreen_toggle_effect,
     )
 }
 

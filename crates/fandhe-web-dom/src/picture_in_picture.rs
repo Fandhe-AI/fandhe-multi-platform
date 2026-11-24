@@ -10,7 +10,7 @@
 //!
 //! - 映像源は実行時に生成する単色 canvas（`captureStream()`）を `<video>` に入れたもの。
 //!   `<video>` は mount root の再構築で消えないよう `document.body` 直下へ不可視で置く
-//! - PiP API は web-sys では unstable のため `Reflect` + `Function` で呼ぶ（`fullscreen_immersive` と同じ）。
+//! - PiP API は web-sys では unstable のため `Reflect` + `Function` で呼ぶ（`fandhe-cap-fullscreen-immersive` の `web.rs` と同じ）。
 //!   prefixed API（`webkitSetPresentationMode`）と Document PiP は使わない
 //! - `requestPictureInPicture` は利用者のクリックから同期に連なる effect 内で呼ぶ
 //!   （`await` 後だと transient activation を失う）。Promise は待つだけ

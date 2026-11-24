@@ -72,8 +72,6 @@
 //! - [`picture_in_picture`]: 「ピクチャ・イン・ピクチャ」画面の Web 経路（親 #97、Issue #367）。
 //! - [`media_cast`]: 「外部機器への再生」画面の Web 経路（親 #99、Issue #389）。
 //!   純関数（経路・失敗の写像・期限判定）のみ `wasm32` gate の外に置く
-//! - [`fullscreen_immersive`]: 「全画面表示」画面の Web 経路（親 #1133、Issue #1315）。
-//!   純関数（発送判定・到達判定）のみ `wasm32` gate の外に置く
 //! - [`screen_orientation`]: 「画面の向き」画面の Web 経路（親 #128、Issue #658）。
 //!   純関数（コード写像・期限判定・失敗の写像）のみ `wasm32` gate の外に置く
 //!
@@ -202,8 +200,6 @@ pub mod autofill_otp;
 pub mod barcode_scan;
 /// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`color_picker`] と同じ理由で gate を外す。
 pub mod flashlight;
-/// 型サンプル「全画面表示」の Web 経路（Issue #1315）。[`color_picker`] と同じ理由で gate を外す。
-pub mod fullscreen_immersive;
 /// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`color_picker`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod media_cast;

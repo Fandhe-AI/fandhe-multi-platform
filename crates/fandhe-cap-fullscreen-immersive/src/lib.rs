@@ -1,6 +1,7 @@
 //! fullscreen-immersive の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1334）。システムバーを隠す全画面表示の切り替えと読み戻し。
 //!
-//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`fullscreen_toggle_effect`）と、Web の今の `fandhe-web-dom`（Fullscreen API へ直接配線。#1512 で本 crate の `web.rs` へ移し、`platform_fullscreen_immersive()` の wasm32 分岐で返す）。
+//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`fullscreen_toggle_effect`）と、Web の DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版 `fullscreen_toggle_effect` を渡す）。
+//! Web（Fullscreen API）は `web.rs` が実装し（#1512 で `fandhe-web-dom` から移した）、`platform_fullscreen_immersive()` の wasm32 分岐で返す。
 //! macOS・Windows は描画層の `fandhe_runtime::HostView`（`request_window(Fullscreen)` / `window_state`）、iOS・Android は OS 実装
 //! （Android は `FullscreenLifecycle` が共通層 `HostInsets` へ配り先を登録して表示状態を読む）。他の OS は `Unsupported`。
 //! 守る範囲は依頼と完了の分離・失敗や読めない状態を全画面と見せないこと・期限後に適用しないこと、
@@ -28,6 +29,10 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+// 純関数（発送の判定・到達の判定）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 
 pub use contract::*;
 pub use driver::platform_fullscreen_immersive;

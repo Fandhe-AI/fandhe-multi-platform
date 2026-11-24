@@ -5,13 +5,12 @@
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約（依頼と完了の分離・エラー種別・守る範囲）の SSOT は `contract` のモジュール doc。
 //!
-//! Web は今は本経路を通らず
-//! `fandhe-web-dom` が Fullscreen API へ直接配線する（#1315。移した後は下の「Web（wasm32）」）。
+//! Web は本 crate の `web.rs` が Fullscreen API を呼ぶ（下の「Web（wasm32）」）。
 //!
 //! # 実装
 //!
 //! macOS / Windows は描画層の口（`HostView::request_window(WindowCommand::Fullscreen)` と
-//! `window_state().fullscreen` の読み戻し、Issue #1334）で足りるため、FFI・新規依存・`unsafe` は無い（[`ViewportFullscreen`]）。macOS はネイティブ全画面で
+//! `window_state().fullscreen` の読み戻し、Issue #1334）で足りるため、FFI・新規依存・`unsafe` は無い（`ViewportFullscreen`）。macOS はネイティブ全画面で
 //! メニューバーと Dock が、Windows は枠なし全画面でタスクバーが隠れる。
 //! iOS（#1313）/ Android（#1314）は OS 別モジュールの実装を返す。
 //! dispatch（[`platform_fullscreen_immersive`]）は全 OS の最終形。
@@ -20,16 +19,20 @@
 //! # スレッド・再描画
 //!
 //! 全 OS とも UI スレッド（egui の update ループ）で同期に呼び、ワーカーは作らない。
-//! 確認待ち中は [`request_slot::POLL_INTERVAL`] で次フレームを予約する（契約表 4）。変化が無い
+//! 確認待ち中は [`fandhe_runtime::request_slot::POLL_INTERVAL`] で次フレームを予約する（契約表 4）。変化が無い
 //! 平常時は何も送らず、再描画ループを作らない。
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1512）は、[`platform_fullscreen_immersive`] の wasm32 分岐が `web.rs` の実装を返し
-//! （`sender` は使わない）、DOM 出力の画面用の同名の wasm32 版 `fullscreen_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）も
-//! 同じ実装を使う。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! [`platform_fullscreen_immersive`] の wasm32 分岐が `web.rs` の実装を返し（`sender` は使わない。#1512 で `fandhe-web-dom` から移した）、
+//! DOM 出力の画面用の同名の wasm32 版 `fullscreen_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）も
+//! 同じ呼び出し（`web::prepare`・`web::observed`）を使う。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
+//! wasm32 では外し、wasm32 版の期限は `setTimeout` で測る（`contract` の「Web（wasm32）」）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 use crate::contract::Fullscreen;
@@ -37,16 +40,20 @@ use crate::contract::Fullscreen;
     target_os = "macos",
     target_os = "windows",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedFullscreen;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::FullscreenImmersiveError;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::fullscreen_toggle::{
     CONFIRM_TIMEOUT_SECS, FullscreenFailure, FullscreenPhase, FullscreenToggleState,
     NOT_SWITCHED_REASON, apply_observed, finish, mark_applying, take_request,
 };
 
 use fandhe_runtime::CompletionSender;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::request_slot;
 
 /// 描画層の口で全画面を切り替える実装（macOS / Windows）。`Fullscreen` は `Send + Sync` を要求するため、
@@ -89,11 +96,16 @@ pub fn platform_fullscreen_immersive<S>(sender: &CompletionSender<S>) -> Arc<dyn
     {
         crate::android::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::implementation()
+    }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "windows",
         target_os = "ios",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         Arc::new(UnsupportedFullscreen)
@@ -101,6 +113,7 @@ pub fn platform_fullscreen_immersive<S>(sender: &CompletionSender<S>) -> Arc<dyn
 }
 
 /// 確認が確定した結果（`finish` へ渡す値）。`RequestSlot` に置いて `poll_and_finish` で画面へ返す。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
 struct Outcome {
     generation: u64,
@@ -111,9 +124,11 @@ struct Outcome {
 /// 要求の追跡（採番・結果・完了処理）は共通部品 `RequestSlot` / `poll_and_finish` に任せる。
 /// 本機能は OS が結果を push しないため、毎フレームの読み戻しが目標に一致するか期限が来た時点で
 /// 自分で `deliver` する。
+#[cfg(not(target_arch = "wasm32"))]
 static SLOT: request_slot::RequestSlot<Outcome> = request_slot::RequestSlot::new();
 
 /// 読み戻しと期限判定に要る、全画面固有の確認条件（`SLOT` の要求 id に紐づく）。
+#[cfg(not(target_arch = "wasm32"))]
 struct Watch {
     request_id: u64,
     generation: u64,
@@ -123,10 +138,12 @@ struct Watch {
 
 // ponytail: 1 プロセス 1 ウィンドウ前提の static。複数 Context を扱うなら `ctx.data` へ移す。
 // 読み書きは UI スレッドからだけ。
+#[cfg(not(target_arch = "wasm32"))]
 static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
 
 /// `FullscreenImmersiveError` を画面の失敗種別へ写す。`Unsupported` 以外は `Display` の文言のみを転送する
 /// （OS のエラーコードを画面・ログへ出さない、security.md A09）。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_failure(e: FullscreenImmersiveError) -> FullscreenFailure {
     match e {
         FullscreenImmersiveError::Unsupported => FullscreenFailure::Unsupported,
@@ -135,6 +152,7 @@ fn to_failure(e: FullscreenImmersiveError) -> FullscreenFailure {
 }
 
 /// 1 フレーム分の処理（テストから実装と時刻を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &FullscreenToggleState,
     sender: &CompletionSender<FullscreenToggleState>,
@@ -229,6 +247,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `fullscreen_toggle` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn fullscreen_toggle_effect(
     state: &FullscreenToggleState,
     sender: &CompletionSender<FullscreenToggleState>,
@@ -239,6 +258,208 @@ pub fn fullscreen_toggle_effect(
         platform_fullscreen_immersive(sender).as_ref(),
         Instant::now(),
     );
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 挙動は移す前の `fandhe-web-dom` と同じ: 呼び出しは effect の同期区間で行い（transient activation を保つ）、
+/// `fullscreenchange` で目標に届いたら成功、Promise の reject・`fullscreenerror`・同期例外は失敗、
+/// 呼び出し開始から `CONFIRM_TIMEOUT_SECS` 秒で未到達なら確定する。マウントごとの発送済み世代で二重に発送しない
+/// （effect はマイクロタスクへ退避された書き戻しの後にも同じ世代を観測する）。
+#[cfg(target_arch = "wasm32")]
+pub fn fullscreen_toggle_effect(
+    state: &fandhe_core::screens::fullscreen_toggle::FullscreenToggleState,
+    applier: &fandhe_platform_web::Applier<
+        fandhe_core::screens::fullscreen_toggle::FullscreenToggleState,
+    >,
+) {
+    dom::effect(state, applier);
+}
+
+/// wasm32 版 effect の中身。購読・タイマー・保留中の要求をマウントごとに持ち、破棄時に解放する。
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use fandhe_core::screens::fullscreen_toggle::{
+        CONFIRM_TIMEOUT_SECS, FullscreenFailure, FullscreenToggleState, apply_observed, finish,
+        mark_applying, take_request,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+    use js_sys::Promise;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+
+    use crate::error::FullscreenImmersiveError;
+    use crate::web::{Listeners, Timer, observed, prepare, reached};
+
+    type State = FullscreenToggleState;
+
+    /// 拒否・例外時の固定文言（移す前と同じ）。
+    const REJECTED: &str = "ブラウザが全画面への切り替えを拒否しました";
+    /// マウント破棄時の解放の登録 key（`fandhe_platform_web::on_mount_release`）。
+    const RELEASE_KEY: &str = "fullscreen-immersive";
+
+    struct Pending {
+        generation: u64,
+        target: bool,
+        _timer: Timer,
+    }
+
+    struct Entry {
+        /// 発送済みの世代（同じ世代を二度渡さない）。
+        started: Option<u64>,
+        pending: Option<Pending>,
+        _listeners: Listeners,
+    }
+
+    thread_local! {
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    /// 既存の Entry にだけ作用する。破棄済みマウントでは `None`（再生成して漏らさない）。
+    fn with<R>(id: u64, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
+        ENTRIES.with(|e| e.borrow_mut().get_mut(&id).map(f))
+    }
+
+    fn failed() -> Result<(), FullscreenFailure> {
+        Err(FullscreenFailure::Failed(REJECTED.to_string()))
+    }
+
+    /// 保留中の要求を確定する。タイマーを止めてから結果を届ける（状態確定 → 通知の順、契約表 2・9）。
+    fn complete(applier: &Applier<State>, id: u64, result: Result<(), FullscreenFailure>) {
+        let Some(Some(p)) = with(id, |e| e.pending.take()) else {
+            return;
+        };
+        let generation = p.generation;
+        drop(p);
+        applier.apply(move |s| finish(s, generation, result, observed()));
+    }
+
+    /// マウントごとに 1 度だけ購読を登録し、初期値を反映する。
+    fn install(applier: &Applier<State>, id: u64) {
+        if ENTRIES.with(|e| e.borrow().contains_key(&id)) {
+            return;
+        }
+        let a = applier.clone();
+        let on_change = move || {
+            let obs = observed();
+            a.apply(move |s| apply_observed(s, obs));
+            let done = with(id, |e| {
+                e.pending.as_ref().is_some_and(|p| reached(p.target, obs))
+            })
+            .unwrap_or(false);
+            if done {
+                complete(&a, id, Ok(()));
+            }
+        };
+        let a = applier.clone();
+        let on_error = move || complete(&a, id, failed());
+        let Some(listeners) = Listeners::add(on_change, on_error) else {
+            return;
+        };
+        ENTRIES.with(|e| {
+            e.borrow_mut().insert(
+                id,
+                Entry {
+                    started: None,
+                    pending: None,
+                    _listeners: listeners,
+                },
+            )
+        });
+        let obs = observed();
+        applier.apply(move |s| apply_observed(s, obs));
+    }
+
+    /// マウント破棄時にリスナーとタイマーを解放する（`Listeners`・`Timer` の drop）。全画面は解かない。
+    fn release_mount(mount_id: u64) {
+        ENTRIES.with(|e| e.borrow_mut().remove(&mount_id));
+    }
+
+    /// 要求が無ければ何もしない（再描画ループ防止）。
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release(RELEASE_KEY, release_mount);
+        let id = applier.mount_id();
+        install(applier, id);
+        let Some(req) = take_request(state) else {
+            return;
+        };
+        let generation = req.generation;
+        let fresh =
+            with(id, |e| e.started.replace(generation) != Some(generation)).unwrap_or(false);
+        if !fresh {
+            return;
+        }
+        let call = match prepare(req.on) {
+            Ok(Some(call)) => call,
+            other => {
+                let res = match other {
+                    Ok(_) => Ok(()),
+                    Err(FullscreenImmersiveError::Unsupported) => {
+                        Err(FullscreenFailure::Unsupported)
+                    }
+                    Err(FullscreenImmersiveError::Internal) => failed(),
+                };
+                applier.apply(move |s| {
+                    mark_applying(s);
+                    finish(s, generation, res, observed());
+                });
+                return;
+            }
+        };
+        // 期限は呼び出し開始が起点。先に予約して、以降の全経路を complete で一度だけ確定する。
+        let a = applier.clone();
+        let Some(timer) = Timer::after((CONFIRM_TIMEOUT_SECS * 1000) as i32, move || {
+            complete(&a, id, Ok(()))
+        }) else {
+            applier.apply(move |s| {
+                mark_applying(s);
+                finish(s, generation, failed(), observed());
+            });
+            return;
+        };
+        with(id, |e| {
+            e.pending = Some(Pending {
+                generation,
+                target: req.on,
+                _timer: timer,
+            })
+        });
+        // transient activation を保つため、ここ（同期）で呼ぶ。
+        applier.apply(mark_applying);
+        let ret = match call.invoke() {
+            Ok(r) => r,
+            Err(_) => {
+                complete(applier, id, failed());
+                return;
+            }
+        };
+        if let Ok(p) = ret.dyn_into::<Promise>() {
+            let a = applier.clone();
+            let target = req.on;
+            wasm_bindgen_futures::spawn_local(async move {
+                let ok = JsFuture::from(p).await.is_ok();
+                // 再開後も同じ要求かを確かめる（契約表 2）。
+                let current = is_live(id)
+                    && with(id, |e| {
+                        e.pending
+                            .as_ref()
+                            .is_some_and(|p| p.generation == generation)
+                    })
+                    .unwrap_or(false);
+                if !current {
+                    return;
+                }
+                if !ok {
+                    complete(&a, id, failed());
+                } else if reached(target, observed()) {
+                    complete(&a, id, Ok(()));
+                }
+                // 未到達なら fullscreenchange か期限を待つ。
+            });
+        }
+    }
 }
 
 #[cfg(test)]
