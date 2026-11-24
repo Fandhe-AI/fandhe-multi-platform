@@ -16,18 +16,19 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（旧 #909。#1510 で `fandhe-web-dom` から移した）。
 //! WebAuthn は Promise を返すため `platform_biometric_auth()` は wasm32 でも [`UnsupportedBiometricAuth`]。
 //!
-//! - 入口: 新しい `begin_biometric_auth(reason)` が要求 id を返し、`poll_biometric_auth(id)` が
+//! - 入口: `begin_biometric_auth(reason)` が要求 id を返し、`poll_biometric_auth(id)` が
 //!   `Option<Result<AuthOutcome, BiometricAuthError>>` を 1 度だけ返す。使わない要求は `discard_biometric_auth(id)` で捨てる。
 //!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`BiometricAuth`] を使う）
 //! - begin は `reason` を [`validate_reason`] で検証してから（`InvalidInput("biometric reason")`）、
 //!   `navigator.credentials.create()`（初回。`localStorage` に credential ID が無いとき）か `get()` を同期で呼んでから戻る
 //!   （transient activation の前に `await` を挟まない）。WebAuthn に理由の文言を出す欄は無く、`reason` は表示されない。
 //!   secure context でない・`navigator.credentials` が無い・乱数を取れない → `Err(Unsupported)`、`localStorage` を読めない →
-//!   `Err(Internal("biometric storage"))`、同期例外は `SecurityError` なら `Err(Unsupported)`、それ以外は
-//!   `Err(Internal("biometric start"))`。結果は届かない（画面 effect は移す前と同じく、同期例外も下の reject の表で写す）
+//!   `Err(Internal("biometric storage"))`、`AbortController` を作れない・同期例外が `SecurityError` 以外 →
+//!   `Err(Internal("biometric start"))`、同期例外が `SecurityError` → `Err(Unsupported)`。結果は届かない
+//!   （画面 effect は移す前と同じく、同期例外も下の reject の表で写す）
 //! - 結果: `authenticatorAttachment` が `"platform"` で UV フラグが立てば `Ok(Authenticated)`（初回は credential ID の保存まで済んだとき。
 //!   保存の失敗は `Err(Internal("biometric storage"))`）。UV は PIN を含みうるため、Web の `Authenticated` は「生体で確かめた」ではなく
 //!   「OS が本人確認に成功したと判定した」。署名・attestation はサーバーが無いため検証しない。UV が立たない → `Ok(Failed)`、
@@ -37,7 +38,8 @@
 //!   可否が `false` なら `Ok(Unavailable)`、それ以外は `Ok(Cancelled)`（authenticator 側で credential が消えたときと区別できない）。
 //!   `NotSupportedError`・可否が `false` → `Ok(Unavailable)`、`SecurityError` → `Err(Unsupported)`、その他 → `Ok(Failed)`
 //! - 画面 effect（DOM 出力の `biometric_check`）と同じ `RequestSlot` を使う。どちらかが進行中・公開側の結果が未取得の間の begin は
-//!   `Err(Internal("biometric busy"))`。期限は張らない
+//!   `Err(Internal("biometric busy"))`。画面どうしも同じ slot を使うため、同じページの 2 つ目の画面の要求は busy で
+//!   「処理中」の失敗の文言になる。期限は張らない
 //! - discard は記録を捨てたうえで、要求ごとの `AbortController` で `abort()` する（取り消せる操作のため。
 //!   `consumer-app-structure.md` 8.2 節）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる。
 //!   abort が間に合わず登録が済むと credential ID は保存される（未確定。次の begin は `get()` になる）。

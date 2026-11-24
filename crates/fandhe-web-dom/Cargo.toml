@@ -144,6 +144,8 @@ fandhe-cap-device-info = { path = "../fandhe-cap-device-info" }
 fandhe-cap-midi = { path = "../fandhe-cap-midi" }
 # passkey-signin の Web 実装（`passkey_signin_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
 fandhe-cap-passkey-signin = { path = "../fandhe-cap-passkey-signin" }
+# biometric-auth の Web 実装（`biometric_check_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
+fandhe-cap-biometric-auth = { path = "../fandhe-cap-biometric-auth" }
 # screen-capture の契約（build_capture_result）。Web 実装本体は本クレートに残る。
 fandhe-cap-screen-capture = { path = "../fandhe-cap-screen-capture" }
 # eye-dropper の Web 実装（`eye_dropper_pick_effect`）は機能 crate へ移した（Issue #1359）。demo.rs が effect として渡す。
@@ -214,7 +216,8 @@ web-sys = { workspace = true, features = [
     # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。
     "MutationObserver",
     "MutationObserverInit",
-    # Issue #909: 生体認証（`biometric_auth` モジュール、WebAuthn）。
+    # Issue #909 の生体認証（WebAuthn）が使っていた分。#1510 で機能 crate へ移した後も `autofill_otp` 等が一部を使う
+    # （使わなくなった分の整理はこの移し替えの範囲外）。
     "CredentialsContainer",
     "PublicKeyCredential",
     "PublicKeyCredentialCreationOptions",

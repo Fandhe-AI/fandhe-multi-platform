@@ -57,16 +57,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "Web Authentication API（WebAuthn）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API",
       "safari": "対応（Touch ID / Face ID 経由の platform authenticator）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#909）。サーバーを持たないため、platform authenticator が user verification を行ったことを `authenticatorData` の UV フラグで端末ローカルに確認する用途に限る。サーバー検証を伴う本人認証ではない。初回は `navigator.credentials.create`（platform / userVerification required / residentKey preferred）で登録し credential ID のみ `localStorage` に保持、2 回目以降は `get`。公開鍵・署名は保持しない。`NotAllowedError` はキャンセル扱い（credential 消失時もキャンセルに見える天井あり）。wasm32 ビルド通過。ブラウザ目視で「認証する」ボタン描画・secure context/`navigator.credentials` 判定・`create()` 呼び出しまで到達することを確認（自動運転セッションは仮想 authenticator・Touch ID の操作ができないため、実際の認証成立・キャンセル系の目視は人間確認待ち）。**注意**: WebAuthn の UV は PIN 等の生体以外の方式でも成立しうる（Windows Hello を PIN のみで設定した端末等）。macOS の `LAPolicyDeviceOwnerAuthenticationWithBiometrics` 固定とは異なり、Web 経路の「認証した」は生体認証成功を保証しない（ブラウザ側に生体方式を区別する標準 API が無いための既知の天井、`crates/fandhe-web-dom/src/biometric_auth.rs` モジュール doc 参照）",
+      "note": "実装済み（旧#909。#1510 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web は `begin_biometric_auth` / `poll_biometric_auth` / `discard_biometric_auth` で使う（WebAuthn が Promise を返すため、同期の `platform_biometric_auth()` は wasm32 でも Unsupported）。DOM 出力の画面と同じ要求の受け口を使い、Promise の確定と公開側の結果の poll まで次の begin は busy（`Internal`。画面は「処理中」の失敗）。begin は呼び出しの同期区間で `create()` / `get()` を呼ぶ（transient activation のため、利用者の操作の中から呼ぶ）。discard は取り消し（`abort()`）も依頼し、間に合わず登録が済むと credential ID は保存される。画面の破棄・`pagehide` では取り消さず、アプリ側の期限は置かない。サーバーを持たないため、platform authenticator が user verification を行ったことを `authenticatorData` の UV フラグで端末ローカルに確認する用途に限る。サーバー検証を伴う本人認証ではない。初回は `navigator.credentials.create`（platform / userVerification required / residentKey preferred）で登録し credential ID のみ `localStorage` に保持、2 回目以降は `get`。公開鍵・署名は保持しない。`NotAllowedError` はキャンセル扱い（credential 消失時もキャンセルに見える天井あり）。wasm32 ビルド通過。ブラウザ目視で「認証する」ボタン描画・secure context/`navigator.credentials` 判定・`create()` 呼び出しまで到達することを確認（自動運転セッションは仮想 authenticator・Touch ID の操作ができないため、実際の認証成立・キャンセル系の目視は人間確認待ち）。**注意**: WebAuthn の UV は PIN 等の生体以外の方式でも成立しうる（Windows Hello を PIN のみで設定した端末等）。macOS の `LAPolicyDeviceOwnerAuthenticationWithBiometrics` 固定とは異なり、Web 経路の「認証した」は生体認証成功を保証しない（ブラウザ側に生体方式を区別する標準 API が無いための既知の天井、`crates/fandhe-cap-biometric-auth/src/web.rs` モジュール doc 参照）",
       "sourceName": [
         "生体認証"
       ],
       "implStatus": "実装済み（実ブラウザの実 Touch ID・仮想 authenticator を使った目視は人間確認待ち）",
-      "impl": "crates/fandhe-web-dom/src/biometric_auth.rs、Issue 旧#909"
+      "impl": "crates/fandhe-cap-biometric-auth/src/web.rs + crates/fandhe-cap-biometric-auth/src/driver.rs + crates/fandhe-cap-biometric-auth/src/contract.rs + crates/fandhe-web-dom/src/demo.rs、Issue 旧#909、#1510"
     }
   },
   "note": "`LocalAuthentication` / `BiometricPrompt` / `LAContext`（macOS）/ Windows Hello（`Windows.Security.Credentials.UI`）/ Web `WebAuthn`"
