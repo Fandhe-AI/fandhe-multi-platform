@@ -50,7 +50,8 @@
 //!   資源を持たず、`getScreenDetails()` を重ねて呼んでも互いの結果を壊さないため（画面のマウント同士と同じ扱い）。
 //!   公開入口の要求が途中の間の begin は `Err(Internal)`
 //! - discard は記録を捨てる（Promise は取り消せない）。確定まで次の begin は busy で、確定した結果は id で照合して捨てる
-//! - 位置（`left` / `top`）・個体識別子は読まない。名前・例外の `message` は保持・出力しない
+//! - 位置（`left` / `top`）・個体識別子は読まない。名前（`label`）は結果の `ScreenInfo.name` として返すが、ログへ出さず、結果の外に
+//!   保持しない（上の「契約」と同じ）。例外の `message` は保持・出力しない
 
 use std::time::Duration;
 
