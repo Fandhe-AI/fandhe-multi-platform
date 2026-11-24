@@ -62,7 +62,7 @@ fn to_message(e: BiometricAuthError) -> String {
 }
 
 /// `Result<DeviceAuthOutcome, BiometricAuthError>` を画面表示用の結果へ変換する
-/// （4 OS の `bridge` 経路・`BiometricAuth` トレイト経路の共通部分。Web は Web 固有の失敗を先に写す `web::screen_outcome` から呼ぶ）。
+/// （4 OS の `bridge` 経路・`BiometricAuth` トレイト経路の共通部分。Web は Web 固有の失敗を先に写す `web_screen_outcome` から呼ぶ）。
 pub(crate) fn to_outcome(
     result: Result<DeviceAuthOutcome, BiometricAuthError>,
 ) -> Result<CoreAuthOutcome, String> {
@@ -74,6 +74,43 @@ pub(crate) fn to_outcome(
             DeviceAuthOutcome::Failed => CoreAuthOutcome::Failed,
         })
         .map_err(to_message)
+}
+
+/// Web の非対応ブラウザ・secure context 外・`navigator.credentials` が無い・乱数を取れないときの画面の案内（移す前と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_UNAVAILABLE_TEXT: &str =
+    "このブラウザ・接続では生体認証を使えません（https か localhost が必要）";
+/// `localStorage` が使えない（登録済み credential ID を保持できない）ときの画面の案内（移す前と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_STORAGE_TEXT: &str = "このブラウザでは認証情報を保持できません";
+/// `authenticatorData` を取得できなかった（古い Safari 等）ときの画面の案内（移す前と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_AUTH_DATA_TEXT: &str = "認証データを確認できませんでした";
+/// `authenticatorAttachment` が `"platform"` ではなかったときの画面の案内（移す前と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_NOT_PLATFORM_TEXT: &str =
+    "この端末の生体認証・PIN で確認できませんでした（別の端末で確認された可能性があります）";
+/// 公開入口・別の画面の要求が処理中のときの画面の案内。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_BUSY_TEXT: &str = "他の生体認証が処理中です。完了後にもう一度お試しください";
+
+/// Web（`web.rs`）の確定した結果を画面の表示へ写す（画面の型を参照するのは `driver` だけ、
+/// `consumer-app-structure.md` §8.1）。Web 固有の失敗は移す前の `fandhe-web-dom` と同じ文言にし、
+/// それ以外は [`to_outcome`]（ネイティブと共通）に任せる。
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_screen_outcome(
+    result: Result<DeviceAuthOutcome, BiometricAuthError>,
+) -> Result<CoreAuthOutcome, String> {
+    use crate::web::{AUTH_DATA_FAILED, NOT_PLATFORM_FAILED, STORAGE_FAILED};
+    let text = match result {
+        Err(BiometricAuthError::Unsupported) => WEB_UNAVAILABLE_TEXT,
+        Err(e) if e == STORAGE_FAILED => WEB_STORAGE_TEXT,
+        Err(e) if e == AUTH_DATA_FAILED => WEB_AUTH_DATA_TEXT,
+        Err(e) if e == NOT_PLATFORM_FAILED => WEB_NOT_PLATFORM_TEXT,
+        Err(e) if e == bridge::BUSY => WEB_BUSY_TEXT,
+        other => return to_outcome(other),
+    };
+    Err(text.to_string())
 }
 
 /// `LAError` の生コード（`success`/`la_code`）→ 結果の写像（iOS/macOS 共通の SSOT、
@@ -206,7 +243,7 @@ pub(crate) mod bridge {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) type Outcome = Result<CoreAuthOutcome, String>;
     /// Web: ブラウザの生の結果。公開入口 `poll_biometric_auth` がそのまま返す
-    /// （画面 effect は slot の結果を使わず、確定をクロージャで受けて `web::screen_outcome` で写す）。
+    /// （画面 effect は slot の結果を使わず、確定をクロージャで受けて `web_screen_outcome` で写す）。
     #[cfg(target_arch = "wasm32")]
     pub(crate) type Outcome = Result<crate::contract::AuthOutcome, BiometricAuthError>;
 
@@ -627,7 +664,7 @@ pub fn biometric_check_effect(
     }
     applier.apply(mark_authenticating);
     let Some(request_id) = bridge::begin_screen() else {
-        let outcome = crate::web::screen_outcome(Err(bridge::BUSY));
+        let outcome = web_screen_outcome(Err(bridge::BUSY));
         applier.apply(move |s| finish_auth(s, generation, outcome));
         return;
     };
@@ -635,7 +672,7 @@ pub fn biometric_check_effect(
                             result: bridge::Outcome| {
         bridge::SLOT.clear(request_id);
         bridge::SCREEN.release(request_id);
-        let outcome = crate::web::screen_outcome(result);
+        let outcome = web_screen_outcome(result);
         applier.apply(move |s| finish_auth(s, generation, outcome));
     };
     let done = applier.clone();
@@ -746,6 +783,42 @@ mod tests {
     ) {
         while let Ok(apply) = rx.try_recv() {
             apply(state);
+        }
+    }
+
+    /// Web の画面の文言は移す前の `fandhe-web-dom` と同じ。失敗は `Authenticated` にならない。
+    #[test]
+    fn web_screen_text_is_kept_from_before_the_move() {
+        use crate::web::{AUTH_DATA_FAILED, NOT_PLATFORM_FAILED, STORAGE_FAILED};
+        for (result, expected) in [
+            (Err(BiometricAuthError::Unsupported), WEB_UNAVAILABLE_TEXT),
+            (Err(STORAGE_FAILED), WEB_STORAGE_TEXT),
+            (Err(AUTH_DATA_FAILED), WEB_AUTH_DATA_TEXT),
+            (Err(NOT_PLATFORM_FAILED), WEB_NOT_PLATFORM_TEXT),
+            (Err(bridge::BUSY), WEB_BUSY_TEXT),
+        ] {
+            assert_eq!(web_screen_outcome(result), Err(expected.to_string()));
+        }
+        assert_eq!(
+            web_screen_outcome(Ok(DeviceAuthOutcome::Authenticated)),
+            Ok(CoreAuthOutcome::Authenticated)
+        );
+        assert_eq!(
+            web_screen_outcome(Ok(DeviceAuthOutcome::Failed)),
+            Ok(CoreAuthOutcome::Failed)
+        );
+        for result in [
+            Ok(DeviceAuthOutcome::Cancelled),
+            Ok(DeviceAuthOutcome::Unavailable),
+            Ok(DeviceAuthOutcome::Failed),
+            Err(BiometricAuthError::InvalidInput("biometric reason")),
+            Err(crate::web::START_FAILED),
+            Err(bridge::BUSY),
+        ] {
+            assert_ne!(
+                web_screen_outcome(result),
+                Ok(CoreAuthOutcome::Authenticated)
+            );
         }
     }
 

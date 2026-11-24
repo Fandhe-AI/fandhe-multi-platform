@@ -1,7 +1,7 @@
 //! biometric-auth の Web 経路（WebAuthn の `navigator.credentials.create()` / `get()`。旧 #909、#1510 で `fandhe-web-dom` から移した）。
 //!
-//! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1。画面用の文言への写像 [`screen_outcome`] は
-//! `driver` の画面用の写像を使う）。2 つの入口が同じ要求（`browser::start`）を使う。
+//! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1。画面用の文言への写像は `driver` の
+//! `web_screen_outcome`）。2 つの入口が同じ要求（`browser::start`）を使う。
 //! - 公開入口: `driver::begin_biometric_auth` が [`begin_request`] で呼び、結果を `driver::bridge::SLOT` へ置く。
 //!   `driver::discard_biometric_auth` は [`abort_public`] で取り消しも依頼する
 //! - 画面 effect: `driver` の wasm32 版 `biometric_check_effect`（DOM 出力の画面）が [`mark_dispatched`] と
@@ -47,9 +47,7 @@
 //! storage にも出さない（security.md A09）。
 
 use crate::contract::AuthOutcome;
-use crate::driver::bridge::BUSY;
 use crate::error::BiometricAuthError;
-use fandhe_core::screens::biometric_check::AuthOutcome as CoreAuthOutcome;
 
 /// 確定した結果（wasm32 の `driver::bridge::Outcome` と同じ）。
 type Outcome = Result<AuthOutcome, BiometricAuthError>;
@@ -65,33 +63,6 @@ pub(crate) const AUTH_DATA_FAILED: BiometricAuthError =
     BiometricAuthError::Internal("biometric auth data");
 /// 公開入口で、`create` / `get` の同期例外（`SecurityError` 以外）・`AbortController` を作れない。
 pub(crate) const START_FAILED: BiometricAuthError = BiometricAuthError::Internal("biometric start");
-
-/// 非対応ブラウザ・secure context 外・`navigator.credentials` が無い・乱数を取れないときの画面の案内（移す前と同じ）。
-const UNAVAILABLE_TEXT: &str =
-    "このブラウザ・接続では生体認証を使えません（https か localhost が必要）";
-/// `localStorage` が使えない（登録済み credential ID を保持できない）ときの画面の案内（移す前と同じ）。
-const STORAGE_TEXT: &str = "このブラウザでは認証情報を保持できません";
-/// `authenticatorData` を取得できなかった（古い Safari 等）ときの画面の案内（移す前と同じ）。
-const AUTH_DATA_TEXT: &str = "認証データを確認できませんでした";
-/// `authenticatorAttachment` が `"platform"` ではなかったときの画面の案内（移す前と同じ）。
-const NOT_PLATFORM_TEXT: &str =
-    "この端末の生体認証・PIN で確認できませんでした（別の端末で確認された可能性があります）";
-/// 公開入口・別の画面の要求が処理中のときの画面の案内。
-const BUSY_TEXT: &str = "他の生体認証が処理中です。完了後にもう一度お試しください";
-
-/// 確定した結果を画面の表示へ写す。Web 固有の失敗は移す前の `fandhe-web-dom` と同じ文言にし、
-/// それ以外は `driver` の画面用の写像（ネイティブと共通）に任せる。
-pub(crate) fn screen_outcome(result: Outcome) -> Result<CoreAuthOutcome, String> {
-    let text = match result {
-        Err(BiometricAuthError::Unsupported) => UNAVAILABLE_TEXT,
-        Err(e) if e == STORAGE_FAILED => STORAGE_TEXT,
-        Err(e) if e == AUTH_DATA_FAILED => AUTH_DATA_TEXT,
-        Err(e) if e == NOT_PLATFORM_FAILED => NOT_PLATFORM_TEXT,
-        Err(e) if e == BUSY => BUSY_TEXT,
-        other => return crate::driver::to_outcome(other),
-    };
-    Err(text.to_string())
-}
 
 /// `authenticatorData` の flags バイト（0-indexed で 32）の UV ビット（0x04）を確かめる。
 /// rpIdHash（32）+ flags（1）+ signCount（4）の最小 37 バイトに満たなければ `false`（外部入力を検証せず解釈しない、security.md A03）。
@@ -495,7 +466,7 @@ mod tests {
         Ok(AuthOutcome::Failed),
         Err(BiometricAuthError::Unsupported),
         Err(BiometricAuthError::InvalidInput("biometric reason")),
-        Err(BUSY),
+        Err(crate::driver::bridge::BUSY),
     ];
 
     #[test]
@@ -596,30 +567,5 @@ mod tests {
             StartError::Before(BiometricAuthError::Unsupported).for_screen(),
             Err(BiometricAuthError::Unsupported)
         );
-    }
-
-    /// 画面の文言は移す前の `fandhe-web-dom` と同じ。失敗は `Authenticated` にならない。
-    #[test]
-    fn screen_text_is_kept_from_before_the_move() {
-        for (result, expected) in [
-            (Err(BiometricAuthError::Unsupported), UNAVAILABLE_TEXT),
-            (Err(STORAGE_FAILED), STORAGE_TEXT),
-            (Err(AUTH_DATA_FAILED), AUTH_DATA_TEXT),
-            (Err(NOT_PLATFORM_FAILED), NOT_PLATFORM_TEXT),
-            (Err(BUSY), BUSY_TEXT),
-        ] {
-            assert_eq!(screen_outcome(result), Err(expected.to_string()));
-        }
-        assert_eq!(
-            screen_outcome(Ok(AuthOutcome::Authenticated)),
-            Ok(CoreAuthOutcome::Authenticated)
-        );
-        assert_eq!(
-            screen_outcome(Ok(AuthOutcome::Failed)),
-            Ok(CoreAuthOutcome::Failed)
-        );
-        for result in ALL.into_iter().skip(1) {
-            assert_ne!(screen_outcome(result), Ok(CoreAuthOutcome::Authenticated));
-        }
     }
 }
