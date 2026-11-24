@@ -119,7 +119,7 @@ fandhe-cap-mic-record = { path = "../fandhe-cap-mic-record" }
 fandhe-cap-speech-recognition = { path = "../fandhe-cap-speech-recognition" }
 # http-get の Web 実装（`fetch`）。デモ（`mount_http_fetch_screen`）が effect として呼ぶ。
 fandhe-cap-http-get = { path = "../fandhe-cap-http-get" }
-# multi-display の契約（検証・READ_INTERVAL・ScreenInfo）。Web 実装本体は本クレートに残る。
+# multi-display の Web 実装（`multi_display_show_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
 fandhe-cap-multi-display = { path = "../fandhe-cap-multi-display" }
 # audio-devices の Web 実装（`audio_devices_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-audio-devices = { path = "../fandhe-cap-audio-devices" }

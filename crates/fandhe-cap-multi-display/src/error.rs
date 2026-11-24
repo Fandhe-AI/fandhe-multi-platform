@@ -10,6 +10,9 @@ pub enum MultiDisplayError {
     /// `DeviceError::Internal` に相当する。
     #[error("内部エラーが発生しました: multi-display")]
     Internal,
+    /// `DeviceError::PermissionDenied` に相当する。Web だけが返す（`getScreenDetails()` の `NotAllowedError`・許可の取り消し）。
+    #[error("権限が拒否されました: multi-display")]
+    PermissionDenied,
 }
 
 #[cfg(test)]
@@ -26,6 +29,10 @@ mod tests {
             (
                 MultiDisplayError::Internal,
                 "内部エラーが発生しました: multi-display",
+            ),
+            (
+                MultiDisplayError::PermissionDenied,
+                "権限が拒否されました: multi-display",
             ),
         ] {
             assert_eq!(e.to_string(), expected);

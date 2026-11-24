@@ -1,7 +1,8 @@
 //! multi-display（接続中の画面一覧） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //!
-//! 呼び出し元は `fandhe-gallery` の画面登録（`multi_display_show_effect`）と、契約（検証・`READ_INTERVAL`・`ScreenInfo`）を共有する
-//! `fandhe-web-dom`（Web 実装本体は今は `fandhe-web-dom` に残る。#1512 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）。間隔つき pull で OS を読み、接続・切断の通知は購読しない。
+//! 呼び出し元は `fandhe-gallery` の画面登録（`driver::multi_display_show_effect`）と、Web の DOM 出力の画面（`fandhe-web-dom` の
+//! `demo.rs`。wasm32 版の同名の effect を渡す）。Web（Window Management API）は `web.rs` が実装し（#1512 で `fandhe-web-dom` から移した）、
+//! wasm32 の [`begin_multi_display`] 系と DOM 出力の画面で使う。間隔つき pull で OS を読み、接続・切断の通知は購読しない。
 //! 守る範囲は不正な画面情報を成功にしないことと 1 プロセス内の取得で、反映の遅れ（間隔 + 1 フレーム）・
 //! OS 間の画面数の一致・複数プロセスは守らない。
 //!
@@ -42,12 +43,18 @@ mod ios;
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 mod macos;
+// 純関数（生値の写像・例外の `name` の写像）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
 
 pub use contract::*;
-pub use driver::platform_multi_display;
+pub use driver::{
+    begin_multi_display, discard_multi_display, platform_multi_display, poll_multi_display,
+};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
