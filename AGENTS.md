@@ -216,7 +216,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   位置づけ」）。端末機能の橋渡し契約表の正本は
   [docs/architecture/device-bridge-contracts.md](docs/architecture/device-bridge-contracts.md)
   で、`.claude/rules/device-bridge-contracts.md` は参照だけを置く
-- 2026-11-24（本 PR）: base に形の無い新しい仕組みの穴は「契約を先行の docs PR で base に
+- 2026-11-24（#1549）: base に形の無い新しい仕組みの穴は「契約を先行の docs PR で base に
   入れる」1 件の P1 にまとめ、問題を `detail` に全件並べる。各指摘の `detail` の先頭に起点
   （差分が作った／差分が広げた／base から有る）を書く。公開リポジトリへの記載（人名・社内 URL・
   端末の識別子等）を観点 1 の P1 に加える（「優先度判定の一般規則」・観点 1）
