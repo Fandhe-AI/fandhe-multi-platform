@@ -167,6 +167,17 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     `start_payment_check` / `start_payment` / `poll_payment` に `discard_payment` を足す）。無ければ `begin_<stem>` 系を足す
     （biometric-auth・digital-credentials）。digital-credentials の driver は slot を持たないため wasm32 に `bridge` を足す
   - 各 crate の `contract.rs` の「Web（wasm32）」節が、入口・開始の失敗・結果の写像・取り消しの扱いの正
+- 機器の選択の 4 機能（#1511 の bluetooth-le・usb-device・serial-port・contacts）も上の形にそろえる。違いと足すことは次のとおり
+  - 選択ダイアログ（`requestDevice`・`requestPort`・`contacts.select`）はページから閉じられない（`AbortSignal` を受けない）。
+    #1509 と同じく discard は記録を捨てるだけで、Promise の確定まで次の begin は busy。画面のマウント破棄・`pagehide` でもダイアログは閉じない（移す前と同じ）
+  - 4 機能とも既存の公開入口が同期だけのため、wasm32 の `begin_<stem>` 系を新しく足す（`begin_bluetooth_le`・`begin_usb_device(api)`・
+    `begin_serial_port`・`begin_contacts`）。usb-device は WebUSB / WebHID を選ぶ新しい列挙と、Web 専用の `UsbDeviceError::Cancelled` を足す
+  - ダイアログを閉じた操作はキャンセルで返し、0 件の成功・失敗に畳まない。許可や失敗も成功に見せない
+  - serial-port は選択の確定後の往復（open〜close）を取り消せる。discard は画面のマウント破棄と同じく保留中の読み書きを解いて
+    後片付けを通し、済むまで次の begin を busy にする。`Instant::now()` に届く専用ワーカーと `drive_with` は wasm32 から外し、
+    期限は `performance.now()` で測る
+  - bluetooth-le の `stop_shared_scan` は wasm32 では Web の要求に触れない（ダイアログが残ったまま次の begin を通さないため）
+  - 各 crate の `contract.rs` の「Web（wasm32）」節が正。DOM 出力の画面の挙動は移す前と変えない
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

@@ -21,8 +21,13 @@
 //!
 //! # macOS / iOS / Android 以外
 //!
-//! Web は兄弟 issue（#1223）が実装するまで、
 //! `UnsupportedContactPicker` 経由で `Unsupported` を画面へ出す（成功にしない）。
+//!
+//! # Web（wasm32）
+//!
+//! 今は本ドライバを通らない（`fandhe-web-dom`、#1223）。本 crate の `web.rs` へ移した後（#1511）は、`begin_contacts` /
+//! `poll_contacts` / `discard_contacts` と、DOM 出力の画面用の同名の wasm32 版 `contact_pick_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge`（wasm32 にも置く）を使う（`contract` の「Web（wasm32）」）。
 
 use fandhe_core::screens::contact_pick::{ContactPickOutcome, ContactPickState};
 

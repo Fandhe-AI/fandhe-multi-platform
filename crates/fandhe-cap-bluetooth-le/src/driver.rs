@@ -36,7 +36,13 @@
 //! # 上記 4 OS 以外
 //!
 //! `UnsupportedBluetoothLe` を同期で呼び、`Unsupported` を画面へ出す
-//! （Web は別経路 `fandhe-web-dom`）。
+//! （Web は今は別経路 `fandhe-web-dom`）。
+//!
+//! # Web（wasm32）
+//!
+//! 今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1511）は、`begin_bluetooth_le` /
+//! `poll_bluetooth_le` / `discard_bluetooth_le` と、DOM 出力の画面用の同名の wasm32 版 `ble_scan_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
@@ -478,7 +484,7 @@ fn drive(state: &BleScanState, sender: &CompletionSender<BleScanState>, ble: &dy
 }
 
 /// 画面の状態型に依存しない入口。対応 4 OS は結果が届くまで塞ぐ同期実装（[`NativeBluetoothLe`]）、それ以外は
-/// `Unsupported` 固定（Web は別経路 `fandhe-web-dom`）。
+/// `Unsupported` 固定（Web は今は別経路 `fandhe-web-dom`。移した後も wasm32 は `Unsupported` で、begin / poll を使う）。
 pub fn platform_bluetooth_le() -> Box<dyn BluetoothLe> {
     register_teardown();
     #[cfg(any(

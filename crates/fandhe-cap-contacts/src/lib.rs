@@ -3,7 +3,8 @@
 //! OS の連絡先ピッカーで利用者に 1 件を選ばせ、表示名だけを受け取る（連絡先の一覧取得・書き込み・名前以外の項目は扱わない）。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、Android は `android`）を
 //! 1 つに集める。macOS・iOS・Android は OS コールバックの結果を pull 型の bridge（`RequestSlot`）で受け、Web の実体は
-//! `fandhe-web-dom`（契約の `validate_contact_name` だけ共有）、それ以外は `Unsupported` 固定。
+//! 今は `fandhe-web-dom`（契約の `validate_contact_name` だけ共有。#1511 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）、
+//! それ以外は `Unsupported` 固定。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`contact_pick_effect`）と、Activity 再生成時の
 //! `reset_pending_tracking`（Android）。入口 [`platform_contacts`] は画面の状態型に依存しない。画面の状態型を参照してよいのは
