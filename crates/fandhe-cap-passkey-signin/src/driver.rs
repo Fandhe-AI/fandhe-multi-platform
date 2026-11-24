@@ -14,9 +14,9 @@
 //!   [`poll_passkey_signin`] / [`discard_passkey_signin`]）も同じ slot を使う
 //! - macOS / Linux / iOS: 対応表で保留または非対応のため、同期で `UnsupportedPasskey`
 //!   を呼び「使えない」を表示する
-//! - Web（wasm32）: 今は本ドライバを通らない（`fandhe-web-dom`、#344）。本 crate の `web.rs` へ移した後（#1510）は、
-//!   [`begin_passkey_signin`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `passkey_signin_effect`
-//!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）
+//! - Web（wasm32、#1510）: WebAuthn は Promise を返すため [`Passkey`] は通らず、[`begin_passkey_signin`] 系の wasm32 分岐と
+//!   DOM 出力の画面用の同名の wasm32 版 `passkey_signin_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//!   同じ [`bridge`] を共有する（`contract` の「Web（wasm32）」）。要求の発行は `web.rs`
 
 use crate::contract::{PasskeyOp, PasskeyOutcome, PasskeySummary};
 use crate::error::PasskeySigninError;
@@ -24,6 +24,7 @@ use fandhe_core::screens::passkey_signin::{
     CoreOutcome, CoreSummary, CredentialMemo, PasskeyAction, PasskeySigninState, take_request,
 };
 
+#[cfg(any(not(target_arch = "wasm32"), test))]
 use fandhe_runtime::CompletionSender;
 
 /// OS 別の [`Passkey`] 実装を返す（画面の状態型に依存しない入口、`docs/architecture/consumer-app-structure.md` §8.2）。
@@ -76,15 +77,21 @@ fn to_outcome(result: Result<PasskeyOutcome, PasskeySigninError>) -> Result<Core
     }
 }
 
-/// ワーカースレッド・OS コールバックと UI スレッドの橋渡し（Windows・Android、pull 型、
+/// ワーカースレッド・OS コールバック・Promise の確定と UI スレッドの橋渡し（Windows・Android・Web、pull 型、
 /// `RequestSlot` の facade）。他機能とは共有しない本機能専用の [`SLOT`](bridge::SLOT)。
 ///
-/// Android では、画面 effect（`SCREEN_OWNER`）と公開入口（[`begin_passkey_signin`]・同期の
+/// Android と Web では、画面 effect（`SCREEN_OWNER`）と公開入口（[`begin_passkey_signin`]・Android の同期の
 /// [`platform_passkey_signin`]、`PUBLIC`）が持ち主の印で分けて共有する（`consumer-app-structure.md` §8.2）。
+/// Web の画面 effect は slot を進行中の印にだけ使い、確定したら空けてから画面へ書き戻す。
 /// Windows は画面のワーカーだけが使う。ホストのテストでも slot の扱いを確かめるため、`test` でもコンパイルする。
-#[cfg(any(target_os = "windows", target_os = "android", test))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "android",
+    target_arch = "wasm32",
+    test
+))]
 #[cfg_attr(
-    not(any(target_os = "windows", target_os = "android")),
+    not(any(target_os = "windows", target_os = "android", target_arch = "wasm32")),
     allow(dead_code)
 )]
 pub(crate) mod bridge {
@@ -92,7 +99,7 @@ pub(crate) mod bridge {
     use crate::error::PasskeySigninError;
 
     use fandhe_runtime::request_slot::RequestSlot;
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
     use fandhe_runtime::request_slot::{PublicEntry, SlotOwner};
 
     /// OS の生の結果。画面用への写像は取り出す側が行う
@@ -107,17 +114,17 @@ pub(crate) mod bridge {
         SLOT.begin()
     }
 
-    /// 画面 effect が追う自分の分の要求（Android）。
-    #[cfg(any(target_os = "android", test))]
+    /// 画面 effect が追う自分の分の要求（Android・Web）。
+    #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
     pub(crate) static SCREEN_OWNER: SlotOwner = SlotOwner::new();
-    /// 公開入口が追う自分の分の要求（Android。poll・discard の直列化を含む）。
-    #[cfg(any(target_os = "android", test))]
+    /// 公開入口が追う自分の分の要求（Android・Web。poll・discard の直列化を含む）。
+    #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
     pub(crate) static PUBLIC: PublicEntry = PublicEntry::new();
 
     /// 画面側の開始。進行中の要求と、公開側（`public`）の未取得の結果は置き換えない。自分の未取得の結果は置き換える。
     /// Credential Manager の UI は同時に 1 要求しか持てず、後続が先行を置き換えても先行の UI は取り消せないため、置き換えない。
     /// ホストのテストが独立の slot で回すため、slot と持ち主を引数で受ける。
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
     pub(crate) fn begin_screen(
         slot: &RequestSlot<Outcome>,
         owner: &SlotOwner,
@@ -128,8 +135,8 @@ pub(crate) mod bridge {
 
     /// 公開入口の開始。進行中の要求と自分の未取得の結果があれば `None`（busy）。画面側の届いた未取得の結果は
     /// 捨てずに画面の受け取り待ちへ移す。登録できたら `start` で OS へ依頼し、依頼自体の失敗は slot と印を空けて返す
-    /// （結果は届かない）。ホストのテストが `start` を差し替えるため、OS 呼び出しを引数で受ける。
-    #[cfg(any(target_os = "android", test))]
+    /// （結果は届かない）。ホストのテストが `start` を差し替えるため、OS・ブラウザ呼び出しを引数で受ける。
+    #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
     pub(crate) fn begin_public(
         op: crate::contract::PasskeyOp,
         start: impl FnOnce(u64, crate::contract::PasskeyOp) -> Result<(), PasskeySigninError>,
@@ -153,10 +160,22 @@ pub(crate) mod bridge {
         SLOT.deliver(request_id, result)
     }
 
-    /// 失われた要求を公開側へ知らせる値。
-    #[cfg(any(target_os = "android", test))]
+    /// 失われた要求を公開側へ知らせる値（Web には再生成の reset が無く、通常は起きない）。
+    #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
     pub(crate) fn lost() -> Outcome {
         Err(PasskeySigninError::Internal)
+    }
+
+    /// Web の公開入口の discard。自分の要求を捨てたとき（自分の現在の要求のとき）だけ `abort` で取り消しを依頼する。
+    /// 取り消しの確定（`AbortError` → `NotAllowed`）が届くまで slot は残り、次の開始は busy のまま。
+    /// ホストのテストが差し替えるため、ブラウザ呼び出しを引数で受ける。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn discard_public(request_id: u64, abort: impl FnOnce(u64)) -> bool {
+        let discarded = PUBLIC.discard(&SLOT, request_id);
+        if discarded {
+            abort(request_id);
+        }
+        discarded
     }
 
     /// Activity 再生成直後に呼ぶ。保留中の要求は復元せず破棄し、旧 `request_id` の完了を無視させる。持ち主の印は残し、
@@ -182,24 +201,32 @@ impl crate::contract::Passkey for CallbackPasskey {
     }
 }
 
-/// 公開入口（Android）: パスキーの登録・サインインを Credential Manager へ依頼し、結果を受け取るための要求 id を返す。
-/// 結果は [`poll_passkey_signin`] で 1 度だけ取り出す。待ちを打ち切るときは [`discard_passkey_signin`] で捨てる
-/// （同期の [`platform_passkey_signin`] は OS の完了まで待つ。打ち切れるのはこちら）。塞がないので UI スレッドから呼んでもよい。
+/// 公開入口（Android・Web）: パスキーの登録・サインインを OS（Android は Credential Manager、Web は WebAuthn）へ依頼し、
+/// 結果を受け取るための要求 id を返す。結果は [`poll_passkey_signin`] で 1 度だけ取り出す。待ちを打ち切るときは
+/// [`discard_passkey_signin`] で捨てる（Android の同期の [`platform_passkey_signin`] は OS の完了まで待つ。打ち切れるのはこちら）。
+/// 塞がないので UI スレッドから呼んでもよい。
 ///
 /// - 進行中の要求（画面経由を含む）・自分の結果が未取得の間・失われた要求をまだ poll / discard で回収していない間は
 ///   `Internal` で断る（busy）
 /// - 画面側の届いた未取得の結果は捨てずに画面の受け取り待ちへ移して始める（画面はそのまま受け取る）
-/// - 依頼自体の失敗は `Err`（結果は届かない）。RP ID 未設定・不正は OS を呼ばずに `Unsupported`
-/// - Android 以外は `Unsupported`。Windows は同期の `platform_passkey_signin().run` が OS の UI の応答まで塞いで実結果を返すため、
+/// - 依頼自体の失敗は `Err`（結果は届かない）。Android は RP ID 未設定・不正なら OS を呼ばずに `Unsupported`
+/// - Web は `create` / `get` を呼び出しの同期区間で呼ぶ（transient activation が要るため、利用者の操作に続けて呼ぶ）。
+///   secure context でない・`navigator.credentials` か `PublicKeyCredential` が無い → `Unsupported`、`location.hostname` が空・
+///   乱数か `AbortController` を作れない → `Internal`、同期例外は `Unsupported` に写る名前なら `Unsupported`、ほかは `Internal`
+/// - Android・Web 以外は `Unsupported`。Windows は同期の `platform_passkey_signin().run` が OS の UI の応答まで塞いで実結果を返すため、
 ///   ワーカースレッドからそちらを使う（そのほかの OS はどちらも `Unsupported`）
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_arch = "wasm32"))]
 pub fn begin_passkey_signin(op: PasskeyOp) -> Result<u64, PasskeySigninError> {
     register_teardown();
-    bridge::begin_public(op, crate::android::begin)
+    #[cfg(target_os = "android")]
+    let start = crate::android::begin;
+    #[cfg(target_arch = "wasm32")]
+    let start = crate::web::begin_request;
+    bridge::begin_public(op, start)
 }
 
-/// Android 以外では成功へ倒さず `Unsupported`。
-#[cfg(not(target_os = "android"))]
+/// Android・Web 以外では成功へ倒さず `Unsupported`。
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 pub fn begin_passkey_signin(op: PasskeyOp) -> Result<u64, PasskeySigninError> {
     register_teardown();
     let _ = op;
@@ -209,16 +236,17 @@ pub fn begin_passkey_signin(op: PasskeyOp) -> Result<u64, PasskeySigninError> {
 /// [`begin_passkey_signin`] の結果を取り出す。届いていれば 1 度だけ `Some`。未着（`None` のまま）なら OS はまだ進行中で、
 /// 待てないときは [`discard_passkey_signin`] で打ち切る。旧 id・公開入口でない id・取り出し済み・捨てた id・0・
 /// 対象外の OS は `None`。要求が失われた（Activity 再生成）ときは `Err(Internal)` を 1 度だけ返す。
+/// Web で `pagehide` により取り消された要求は `Ok(NotAllowed)` を返す。
 ///
 /// 打ち切った（`discard` した）要求は、OS 側で後から完了しうる（未確定。登録なら資格情報が作られうる）。そのため結果は届かない。
 /// 並行して同じ id を poll しても、結果が二重に返ることはない。
 pub fn poll_passkey_signin(request_id: u64) -> Option<Result<PasskeyOutcome, PasskeySigninError>> {
     register_teardown();
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
     {
         bridge::PUBLIC.poll(&bridge::SLOT, request_id, bridge::lost)
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -228,8 +256,9 @@ pub fn poll_passkey_signin(request_id: u64) -> Option<Result<PasskeyOutcome, Pas
 /// [`begin_passkey_signin`] の自分の要求を捨てて待ちを打ち切る。`request_id` が公開入口の現在の要求のときだけ `true`
 /// （他人の id・取り出し済み・0・対象外の OS は `false`）。以後 [`poll_passkey_signin`] は `None`。
 ///
-/// 外すのは受け取りの印だけ（OS が進行中なら slot は残す）で、OS の UI は閉じない。捨てた要求は OS 側で後から完了しうる（未確定）。
-/// 後から届いた結果は id で照合して捨て、新しい要求へ結びつけない。OS がまだ進行中の間は、次の開始
+/// 外すのは受け取りの印だけ（OS が進行中なら slot は残す）。Android は OS の UI を閉じない。Web は捨てたうえで要求の
+/// `AbortController` で `abort()` する（間に合わず登録が済むと資格情報は作られうる）。捨てた要求は OS 側で後から完了しうる（未確定）。
+/// 後から届いた結果は id で照合して捨て、新しい要求へ結びつけない。OS がまだ進行中（Web は Promise の確定まで）の間は、次の開始
 /// （画面・公開とも）は busy で断られる（OS の UI を重ねないため）。
 pub fn discard_passkey_signin(request_id: u64) -> bool {
     register_teardown();
@@ -237,7 +266,11 @@ pub fn discard_passkey_signin(request_id: u64) -> bool {
     {
         bridge::PUBLIC.discard(&bridge::SLOT, request_id)
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::discard_public(request_id, crate::web::abort_public)
+    }
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -252,7 +285,7 @@ pub fn reset_pending_tracking() {
 }
 
 /// 公開入口などの先行が進行中で、画面の依頼を受けられないときの表示。
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
 const BUSY_MESSAGE: &str = "他のパスキー操作が処理中です。完了後にもう一度お試しください";
 
 /// 依頼が失われた（再生成・別の依頼への置き換え）ときの表示。
@@ -380,8 +413,14 @@ pub fn passkey_signin_effect(
 }
 
 /// 同期経路（macOS・Linux・iOS）: [`Passkey`] を呼んで結果を反映する。
-#[cfg(any(not(any(target_os = "windows", target_os = "android")), test))]
-#[cfg_attr(any(target_os = "windows", target_os = "android"), allow(dead_code))]
+#[cfg(any(
+    not(any(target_os = "windows", target_os = "android", target_arch = "wasm32")),
+    test
+))]
+#[cfg_attr(
+    any(target_os = "windows", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 fn drive_sync(
     state: &PasskeySigninState,
     sender: &CompletionSender<PasskeySigninState>,
@@ -400,15 +439,59 @@ fn drive_sync(
     }));
 }
 
-/// `registry.rs` から配線される effect ドライバ（Windows・Android 以外）。保留・非対応の OS では
-/// 常に「使えない」を表示する。
-#[cfg(not(any(target_os = "windows", target_os = "android")))]
+/// `registry.rs` から配線される effect ドライバ（Windows・Android・Web 以外）。保留・非対応の OS では
+/// 常に「使えない」を表示する。wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(any(target_os = "windows", target_os = "android", target_arch = "wasm32")))]
 pub fn passkey_signin_effect(
     state: &PasskeySigninState,
     sender: &CompletionSender<PasskeySigninState>,
 ) {
     register_teardown();
     drive_sync(state, sender, &crate::contract::UnsupportedPasskey);
+}
+
+/// Web の画面 effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。要求 1 件ごとに 1 回だけ `create` / `get` を呼ぶ
+/// （押下に続く同期区間の中で。transient activation が要る）。effect はマイクロタスクへ退避されて同じ世代を再観測するため、
+/// マウントごとの発送済み世代で二重に発送しない。slot は進行中の印にだけ使い（公開入口と互いに置き換えない。先行があれば
+/// 「処理中」の失敗を表示する）、確定したら slot と印を空けてから画面へ書き戻す。破棄済みマウントへの書き戻しは `Applier::apply` が捨てる。
+#[cfg(target_arch = "wasm32")]
+pub fn passkey_signin_effect(
+    state: &PasskeySigninState,
+    applier: &fandhe_platform_web::Applier<PasskeySigninState>,
+) {
+    register_teardown();
+    use fandhe_core::screens::passkey_signin::{finish, mark_running};
+
+    crate::web::register_release();
+    let Some(view) = take_request(state) else {
+        return;
+    };
+    let generation = view.generation;
+    let mount_id = applier.mount_id();
+    if !crate::web::mark_dispatched(mount_id, generation) {
+        return;
+    }
+    applier.apply(mark_running);
+    let Some(request_id) =
+        bridge::begin_screen(&bridge::SLOT, &bridge::SCREEN_OWNER, bridge::PUBLIC.owner())
+    else {
+        applier.apply(move |s| finish(s, generation, Err(BUSY_MESSAGE.to_string())));
+        return;
+    };
+    let finish_with = move |applier: &fandhe_platform_web::Applier<PasskeySigninState>,
+                            result: bridge::Outcome| {
+        bridge::SLOT.clear(request_id);
+        bridge::SCREEN_OWNER.release(request_id);
+        let outcome = to_outcome(result);
+        applier.apply(move |s| finish(s, generation, outcome));
+    };
+    let done = applier.clone();
+    let started = crate::web::start_screen(mount_id, generation, op_of(view.action), move |r| {
+        finish_with(&done, r)
+    });
+    if let Err(e) = started {
+        finish_with(applier, e.for_screen());
+    }
 }
 
 /// `bridge` のプロセス static を触るテストと `frame` を直列化する。
@@ -760,8 +843,38 @@ mod tests {
                 assert!(screen_begin().is_some());
             }
 
-            /// Android 以外の公開入口は成功へ倒さない。
-            #[cfg(not(target_os = "android"))]
+            /// Web の discard: 自分の現在の要求のときだけ `abort` を依頼し、Promise の確定までは busy のまま。
+            /// 確定した結果は新しい要求へ結びつかない。他人の id・0・2 度目は何もしない。
+            #[test]
+            fn web_discard_aborts_only_own_request_and_keeps_busy_until_settled() {
+                let _g = fresh();
+                let first = begin().unwrap();
+                let mut aborted = Vec::new();
+                for other in [0, first + 1] {
+                    assert!(!bridge::discard_public(other, |i| aborted.push(i)));
+                }
+                assert!(aborted.is_empty(), "他人の id は取り消さない");
+                assert!(bridge::discard_public(first, |i| aborted.push(i)));
+                assert_eq!(aborted, [first], "進行中の要求の取り消しを依頼する");
+                assert!(!bridge::discard_public(first, |i| aborted.push(i)));
+                assert_eq!(aborted, [first], "捨てていない要求は取り消さない");
+                assert_eq!(poll(first), None);
+                assert_eq!(begin(), Err(PasskeySigninError::Internal), "確定までは断る");
+                assert!(screen_begin().is_none());
+                assert!(bridge::deliver(first, Ok(PasskeyOutcome::NotAllowed)));
+                let next = begin().expect("確定の後は次を受け付ける");
+                assert_eq!(poll(next), None, "遅れた結果を新しい要求へ結びつけない");
+            }
+
+            /// 処理中の失敗の文言は成功・非対応に見えない（Web・Android の画面で使う）。
+            #[test]
+            fn busy_message_is_a_failure_text() {
+                assert!(!BUSY_MESSAGE.is_empty() && !BUSY_MESSAGE.contains("passkey"));
+                assert!(bridge::lost().is_err());
+            }
+
+            /// Android・Web 以外の公開入口は成功へ倒さない。
+            #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
             #[test]
             fn public_entry_is_unsupported_off_android() {
                 assert_eq!(
@@ -774,7 +887,7 @@ mod tests {
         }
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(not(any(target_os = "windows", target_os = "android", target_arch = "wasm32")))]
     mod sync_path {
         use super::*;
         use crate::contract::{Passkey, UnsupportedPasskey};

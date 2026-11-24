@@ -7,7 +7,7 @@
 //! # `PaymentSheet` トレイトを通らない理由
 //!
 //! `fandhe_cap_payment_request::PaymentSheet` はブロッキングで、wasm のメインスレッドでは呼べない。
-//! `passkey.rs` と同じく Web は effect で非同期に処理し、`fandhe_cap_payment_request` の
+//! passkey-signin（`fandhe-cap-passkey-signin` の `web.rs`）と同じく Web は effect で非同期に処理し、`fandhe_cap_payment_request` の
 //! const（`METHOD_DATA_JSON`・`DETAILS_JSON`）と `outcome_from_dom_error` だけを共有する。
 //!
 //! # 課金を起こさない設計

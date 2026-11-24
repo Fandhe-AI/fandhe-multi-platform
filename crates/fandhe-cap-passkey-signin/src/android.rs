@@ -104,7 +104,7 @@ fn valid_rp_id(s: &str) -> bool {
         .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// 要求 JSON（Web の `fandhe-web-dom/src/passkey.rs` と同じ項目）。`json!` で組み、文字列連結はしない。
+/// 要求 JSON（Web の `src/web.rs` と同じ項目）。`json!` で組み、文字列連結はしない。
 fn request_json(
     op: PasskeyOp,
     challenge: &Challenge,

@@ -11,7 +11,7 @@
 //! # `AutofillOtp` トレイトを通らない理由
 //!
 //! `fandhe_cap_autofill_otp::AutofillOtp` は同期で、wasm のメインスレッドは DOM を直接触る。
-//! `passkey.rs` と同じく Web は effect で非同期に処理し、`fandhe_cap_autofill_otp` の
+//! passkey-signin（`fandhe-cap-passkey-signin` の `web.rs`）と同じく Web は effect で非同期に処理し、`fandhe_cap_autofill_otp` の
 //! 純関数（`wait_outcome_from_dom_error`・`should_fill`）と定数だけを共有する。
 //!
 //! # ヒントの付け方
