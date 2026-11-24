@@ -6,8 +6,8 @@
 //! `clientDataJSON` の `type`・`challenge` と authenticatorData のフラグで確かめる
 //! （[`check_client_data`]・[`verify_response`]）。画面（`fandhe_core::screens::passkey_signin`、
 //! 端末依存ゼロ）へは本クレートの effect ドライバ（`src/driver.rs`）が写像する。
-//! Windows（#343）・Web（#344）が [`Passkey`] を実装し、写像の純関数（[`outcome_from_dom_error`]・
-//! base64url・検証）を共有する。Android（#1280）は Credential Manager がコールバック型のため、画面の effect は
+//! Windows（#343）が [`Passkey`] を実装し、Web（#344。今は `fandhe-web-dom`、移した後は下の「Web（wasm32）」）と
+//! 写像の純関数（[`outcome_from_dom_error`]・base64url・検証）を共有する。Android（#1280）は Credential Manager がコールバック型のため、画面の effect は
 //! 同じ写像・検証を使って bridge へ直接届け、`platform_passkey_signin()` は OS の完了まで `run` を block する（打ち切れる入口は `begin_passkey_signin` / `poll_passkey_signin` / `discard_passkey_signin`）。iOS・macOS は対応表で保留（`deferred`）のため配線しない。
 //!
 //! # 結果の種類（[`PasskeyOutcome`]）
@@ -51,6 +51,29 @@
 //! 守らない: 複数タブ・複数プロセスからの同時登録、OS やパスワードマネージャーの一覧に反映される
 //! までの時間差、アプリ終了と OS 呼び出しの重なり、署名・rpIdHash の検証。
 //! challenge・user.id・資格情報 ID・署名・`clientDataJSON` はログ・`Debug` に出さず、永続化しない（契約表 8）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。移すまで wasm32 は `Unsupported`。
+//! WebAuthn は Promise を返すため [`Passkey`] は実装せず、`platform_passkey_signin()` は wasm32 でも `Unsupported`。
+//!
+//! - 入口: `begin_passkey_signin` / `poll_passkey_signin` / `discard_passkey_signin` の wasm32 分岐（Android と同じ関数）。
+//!   begin は `navigator.credentials.create()` / `get()` を同期で呼んでから戻る（transient activation の前に `await` を挟まない）。
+//!   secure context でない・`navigator.credentials` か `PublicKeyCredential` が無い → `Err(Unsupported)`、`location.hostname` が空・
+//!   乱数か `AbortController` を作れない → `Err(Internal)`、同期例外は [`outcome_from_dom_error`] が `Unsupported` にする名前なら
+//!   `Err(Unsupported)`、それ以外は `Err(Internal)`。結果は届かない（画面 effect は移す前と同じく、同期例外も reject と同じ表で写す）
+//! - 要求: RP ID は指定せずブラウザがオリジンから決め、整合確認に渡す RP ID は `location.hostname`。challenge と登録の user.id は
+//!   要求ごとに `crypto.getRandomValues` で作る。登録は discoverable credential（`residentKey: "required"`）・UV 必須
+//! - 結果: 応答が [`verify_response`] を通れば `Ok(Registered)` / `Ok(AssertionReturned)`（サインインの成立ではない）。
+//!   `PublicKeyCredential` でない解決値 → `Err(Internal)`、reject は [`outcome_from_dom_error`]（`NotAllowedError`・`AbortError` →
+//!   `Ok(NotAllowed)`）。`clientDataJSON` の `origin`・`crossOrigin` は照合しない（ブラウザが強制する。既知の天井）
+//! - 画面 effect（DOM 出力の `passkey_signin`）と同じ `RequestSlot` を使う。どちらかが進行中・公開側の結果が未取得の間の begin は
+//!   `Err(Internal)`。期限は張らない
+//! - discard は記録を捨てたうえで要求の `AbortController` で `abort()` する（取り消せる操作のため。`consumer-app-structure.md`
+//!   8.2 節。Android は OS の UI を閉じない）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる。
+//!   abort が間に合わず登録が済むと資格情報は作られうる（未確定）
+//! - `pagehide`（bfcache 退避を含む）は画面・公開入口とも進行中の要求を `abort()` し、公開側の poll は `Ok(NotAllowed)` を返す。
+//!   画面のマウント破棄は画面の要求だけを取り消す（移す前と同じ）
 
 use crate::error::PasskeySigninError;
 
@@ -286,7 +309,7 @@ pub fn verify_response(
 /// パスキーの登録・サインイン UI を出す。Android では画面の effect と画面の外の入口が 1 つの要求の受け口を共有し、
 /// 併用時は先行が終わるまで後続を拒否する（画面側には「処理中」の失敗を表示する）。先行の結果は後続に落とされない。
 /// OS ごとの実装は本クレート（Windows は `src/windows.rs`、Android は `src/android.rs`）と
-/// `fandhe-web-dom`（Web）が持つ。
+/// `fandhe-web-dom`（Web。本トレイトは通らない。移した後はモジュール doc の「Web（wasm32）」）が持つ。
 pub trait Passkey: Send + Sync {
     /// ブロッキングで OS の UI を出し、結果を返す。ワーカースレッドから呼ぶ前提。
     ///

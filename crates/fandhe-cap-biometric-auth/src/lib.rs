@@ -3,7 +3,7 @@
 //! 生体認証（指紋・顔）の成否を 1 回確かめる。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 実装（iOS・macOS は `LAContext`、Android は `BiometricPrompt`、Windows は Windows Hello）を 1 つに集める。
 //! 認証 UI はいずれもコールバック型のため、`BiometricAuth` trait を通さず pull 型の bridge（`RequestSlot`）で結果を受ける
-//! （trait 経由は Linux などの `Unsupported` 固定だけ）。Web は未対応。
+//! （trait 経由は Linux などの `Unsupported` 固定だけ）。Web の実装本体は今は `fandhe-web-dom` に残る（#1510 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`biometric_check_effect`）と、Activity 再生成時の
 //! `reset_pending_tracking`（Android）。入口 [`platform_biometric_auth`] は画面の状態型に依存しない。画面の状態型を
