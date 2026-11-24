@@ -393,12 +393,17 @@ mod browser {
         }
     }
 
-    /// 後片付けに失敗して残った資源を解放し直す（結果は見ない）。実行中の後片付けがあれば `cleanup` がその完了を待つ。
-    /// 失敗したら 1 回だけ重ねて再試行する。
+    /// 後片付けに失敗して残った資源を解放し直す。実行中の後片付けがあれば `cleanup` がその完了を待つ。
+    /// 失敗したら 1 回だけ重ねて再試行する。解放できたら `LEFTOVER` の記録を消す（ポートを握り続けない）。
     fn retry_leftover(sess: SessionRef) {
         wasm_bindgen_futures::spawn_local(async move {
-            if !cleanup(&sess).await {
-                let _ = cleanup(&sess).await;
+            if cleanup(&sess).await || cleanup(&sess).await {
+                LEFTOVER.with(|l| {
+                    let mut l = l.borrow_mut();
+                    if l.as_ref().is_some_and(|s| Rc::ptr_eq(s, &sess)) {
+                        *l = None;
+                    }
+                });
             }
         });
     }
