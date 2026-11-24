@@ -738,7 +738,7 @@ pub fn mount_device_info_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「音声デバイス」（Issue #1333）をマウントする検証専用
-/// エントリポイント。`super::audio_devices::audio_devices_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_audio_devices::driver::audio_devices_show_effect`（#1509 で機能 crate へ移した）を effect として渡すため、
 /// 起動時と「再取得」で `enumerateDevices()` の読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -752,7 +752,7 @@ pub fn mount_audio_devices_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_audio_devices_screen(&initial_state),
         initial_state,
-        super::audio_devices::audio_devices_show_effect,
+        fandhe_cap_audio_devices::driver::audio_devices_show_effect,
     )
 }
 
