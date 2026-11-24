@@ -22,7 +22,7 @@
       "status": "possible",
       "api": "Maps SDK for Android（`com.google.android.gms.maps`）。OS 標準の地図ビュー・スナップショット API は無い",
       "url": "https://developers.google.com/maps/documentation/android-sdk/config",
-      "note": "Maps SDK for Android は端末に Google Play services が入っていることを要求する。GMS を追加しない前提に合わない。AOSP 側に地図描画 API は無い。代替はサードパーティ（Mapbox・OSM タイル直取得）で OS 機能ではない",
+      "note": "Maps SDK for Android は端末に Google Play services が入っていることを要求する。AOSP 側に地図描画 API は無い。代替はサードパーティ（Mapbox・OSM タイル直取得）で OS 機能ではない",
       "deferred": "Maps SDK for Android は端末の Google Play services と API キー（Google Cloud の課金設定）を要する。Google Play services への依存を採るかを機能ごとに決めるまで保留（document-scan・activity-recognition は採り、GMS の無い端末では `Unsupported` を返す）。API キーを利用者ごとに渡す受け口も要る"
     },
     "macos": {
@@ -50,5 +50,5 @@
       "detail": "できない（ブラウザに地図表示の標準 API が無い）"
     }
   },
-  "note": "iOS / macOS は MapKit（`MKMapSnapshotter` で静止画 → 画像描画）で届く見込み。ライブの `MKMapView` 埋め込みは egui 描画にネイティブビューを重ねる新しい型が要るため対象外。Android は Maps SDK が Google Play services 必須（API キー必須）、Windows は `MapControl` が UWP 専用・キー必須・Bing Maps for Enterprise 廃止予定、Web は標準 API 無しのため no。今回の範囲: iOS / macOS の `MKMapSnapshotter` で指定した地点の静止画を 1 枚取得して描くだけ（ズーム・パン・注釈は扱わない）"
+  "note": "iOS / macOS は MapKit（`MKMapSnapshotter` で静止画 → 画像描画）で届く見込み。ライブの `MKMapView` 埋め込みは egui 描画にネイティブビューを重ねる新しい型が要るため対象外。Android は Maps SDK が Google Play services と API キー（課金設定）を要するため保留（deferred）。Windows は `MapControl` が UWP 専用・キー必須・Bing Maps for Enterprise 廃止予定、Web は標準 API 無しのため no。今回の範囲: iOS / macOS の `MKMapSnapshotter` で指定した地点の静止画を 1 枚取得して描くだけ（ズーム・パン・注釈は扱わない）"
 }

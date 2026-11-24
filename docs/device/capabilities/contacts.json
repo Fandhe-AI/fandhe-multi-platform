@@ -60,5 +60,5 @@
       "impl": "crates/fandhe-web-dom/src/contact_picker.rs + crates/fandhe-web-dom/src/demo.rs（mount_contact_pick_screen） + crates/fandhe-web-dom/web/index.html（?screen=contact_pick） + crates/fandhe-core/src/screens/contact_pick.rs + crates/fandhe-cap-contacts/src/contract.rs、Issue 旧#1223"
     }
   },
-  "note": "iOS は ContactsUI / `CNContactStore`、Android は `ACTION_PICK` インテント / `ContactsContract`、macOS は `CNContactStore`（`NSContactsUsageDescription`）、Web は Contact Picker API（Android Chrome のみ）で届く。Windows は `Windows.ApplicationModel.Contacts` が capability `contactsSystem`＝package identity を前提とするため no。今回の範囲: ピッカーで連絡先を 1 件選び、名前を表示するだけ（読み取りのみ。一覧取得・書き込みは扱わない）"
+  "note": "iOS は ContactsUI / `CNContactStore`、Android は `ACTION_PICK` インテント / `ContactsContract`、macOS は `CNContactStore`（`NSContactsUsageDescription`）、Web は Contact Picker API（Android Chrome のみ）で届く。Windows は `Windows.ApplicationModel.Contacts` が capability `contactsSystem`＝package identity を前提とするため保留（deferred。自己署名のフル MSIX の確認経路で見直す）。今回の範囲: ピッカーで連絡先を 1 件選び、名前を表示するだけ（読み取りのみ。一覧取得・書き込みは扱わない）"
 }

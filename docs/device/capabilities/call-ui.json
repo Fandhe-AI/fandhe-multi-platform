@@ -50,5 +50,5 @@
       "detail": "できない（OS の着信 UI を出す API がブラウザに無い。Media Session は既に再生中のメディアのコントロール用）"
     }
   },
-  "note": "iOS は CallKit（`CXProvider`）、Android は self-managed `ConnectionService`（API 26+）。macOS は `CXProvider` が macOS ネイティブ非対応、Windows は `VoipCallCoordinator` が package identity 前提（推定）、Web は着信 UI の API なしのため no。n-a のセルなし（通話 UI 自体はどの OS にも概念あり）。今回の範囲: アプリ内の操作で疑似着信を 1 件出し、応答 / 拒否した結果を表示するだけ（実音声・VoIP push・通話履歴は扱わない）。iOS は CallKit の `reportNewIncomingCall` で OS の着信画面を出す。Android の self-managed `ConnectionService` は OS が着信画面を出さないため、アプリが着信通知（フルスクリーン intent）を出し、応答 / 拒否を `Connection` へ伝える"
+  "note": "iOS は CallKit（`CXProvider`）、Android は self-managed `ConnectionService`（API 26+）。macOS は `CXProvider` が macOS ネイティブ非対応、Web は着信 UI の API なしのため no。Windows は `VoipCallCoordinator` が package identity 前提（推定）のため保留（deferred）。n-a のセルなし（通話 UI 自体はどの OS にも概念あり）。今回の範囲: アプリ内の操作で疑似着信を 1 件出し、応答 / 拒否した結果を表示するだけ（実音声・VoIP push・通話履歴は扱わない）。iOS は CallKit の `reportNewIncomingCall` で OS の着信画面を出す。Android の self-managed `ConnectionService` は OS が着信画面を出さないため、アプリが着信通知（フルスクリーン intent）を出し、応答 / 拒否を `Connection` へ伝える"
 }

@@ -56,5 +56,5 @@
       "detail": "できない（文字・顔の検出は標準化されておらず、Chrome でも実験フラグ配下。Safari 非対応）"
     }
   },
-  "note": "iOS / macOS は Vision（`VNRecognizeTextRequest`）、Windows は `Windows.Media.Ocr.OcrEngine`。Android は ML Kit が bundled 版でも GMS のクライアントライブラリを直接依存に持ち、OS 標準の OCR API も無いため no（調査は #15。同梱 OSS エンジンの採否は人間の判断待ち）。Web は Shape Detection が実験フラグ配下のため no。共通の最小機能は「画像 1 枚の文字認識（OCR）」で 3 OS（iOS / macOS / Windows）が届く。今回の範囲: photo-picker で選んだ画像 1 枚の文字を OCR して表示するだけ（位置枠・顔・カメラのリアルタイム入力は扱わない）"
+  "note": "iOS / macOS は Vision（`VNRecognizeTextRequest`）、Windows は `Windows.Media.Ocr.OcrEngine`。Android は OS 標準の OCR API が無く、ML Kit（bundled 版も GMS のクライアントライブラリに依存）を GMS の無い端末で `Unsupported` を返す条件で使う（#335。調査は #15）。Web は Shape Detection が実験フラグ配下のため no。共通の最小機能は「画像 1 枚の文字認識（OCR）」で iOS / macOS / Windows / Android が届く。今回の範囲: photo-picker で選んだ画像 1 枚の文字を OCR して表示するだけ（位置枠・顔・カメラのリアルタイム入力は扱わない）"
 }

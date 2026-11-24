@@ -58,5 +58,5 @@
       "detail": "できない（端末のカレンダーを読み書きするブラウザ API が無い）"
     }
   },
-  "note": "iOS / macOS は EventKit（iOS 17 以降 / macOS 14 以降は write-only / full access のキーが別）、Android は `CalendarContract`（インテント経由なら権限不要）で届く。Windows は `Windows.ApplicationModel.Appointments` が capability `appointmentsSystem`＝package identity を前提とするため no。Web は標準 API が無く no。今回の範囲: 予定を 1 件追加するだけ（読み取り・一覧・リマインダーは扱わない）。iOS は EventKitUI の `EKEventEditViewController`、Android は `Intent.ACTION_INSERT` で OS の編集画面を出す。macOS には OS の予定編集画面が無いため、アプリ側の入力欄（件名・開始・終了）の値を `EKEventStore` で保存する（write-only 権限）"
+  "note": "iOS / macOS は EventKit（iOS 17 以降 / macOS 14 以降は write-only / full access のキーが別）、Android は `CalendarContract`（インテント経由なら権限不要）で届く。Windows は `Windows.ApplicationModel.Appointments` が capability `appointmentsSystem`＝package identity を前提とするため保留（deferred。自己署名のフル MSIX の確認経路で見直す）。Web は標準 API が無く no。今回の範囲: 予定を 1 件追加するだけ（読み取り・一覧・リマインダーは扱わない）。iOS は EventKitUI の `EKEventEditViewController`、Android は `Intent.ACTION_INSERT` で OS の編集画面を出す。macOS には OS の予定編集画面が無いため、アプリ側の入力欄（件名・開始・終了）の値を `EKEventStore` で保存する（write-only 権限）"
 }
