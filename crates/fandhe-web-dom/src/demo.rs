@@ -609,7 +609,7 @@ pub fn mount_user_idle_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「連絡先を選ぶ」（Issue #1223）をマウントする検証専用
-/// エントリポイント。`super::contact_picker::contact_pick_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_contacts::driver::contact_pick_effect`（#1511 で機能 crate へ移した）を effect として渡すため、
 /// Contact Picker API による 1 件選択 → 結果反映が動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -622,7 +622,7 @@ pub fn mount_contact_pick_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_contact_pick_screen(&initial_state),
         initial_state,
-        super::contact_picker::contact_pick_effect,
+        fandhe_cap_contacts::driver::contact_pick_effect,
     )
 }
 

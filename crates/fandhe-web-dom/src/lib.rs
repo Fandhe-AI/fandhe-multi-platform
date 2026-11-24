@@ -25,8 +25,6 @@
 //!   [`file_picker`] と共有する
 //! - [`bluetooth_le`]: 「BLE スキャン」画面の Web 経路（Issue #1063）。純関数（例外の `name` → 失敗種別・選択 1 台 → 行）は
 //!   native からもテストするため、クレート全体を `wasm32` へ gate しない（内側の `web` サブモジュールのみ gate する）
-//! - [`contact_picker`]: 「連絡先を選ぶ」画面の Web 経路（Issue #1223）。[`bluetooth_le`] と同じ理由で
-//!   純関数（例外の `name` → 結果・選択結果 → 結果）のみ `wasm32` gate の外に置く
 //! - [`file_watch`]: 「フォルダの変更監視」画面の Web 経路（Issue #1414）。`FileSystemObserver` + OPFS。
 //!   [`bluetooth_le`] と同じ理由で純関数のみ `wasm32` gate の外に置く
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
@@ -120,10 +118,6 @@ pub mod file_picker;
 /// 型サンプル「BLE スキャン」の Web 経路（Issue #1063）。純関数は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す（モジュール doc 参照）。
 pub mod bluetooth_le;
-
-/// 型サンプル「連絡先を選ぶ」の Web 経路（Issue #1223）。[`bluetooth_le`] と同じ理由で純関数は
-/// native からもテストできるようクレート単位の `wasm32` gate を外す。
-pub mod contact_picker;
 
 /// 型サンプル「システムの色選択ダイアログ」の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
 /// 純関数（`change` の値 → 結果）は native からもテストできるようクレート単位の `wasm32` gate を外す。
