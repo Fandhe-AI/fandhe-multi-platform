@@ -87,7 +87,7 @@ fandhe-cap-nfc = { path = "../fandhe-cap-nfc" }
 fandhe-cap-print = { path = "../fandhe-cap-print" }
 # window-management の Web 実装（`window_management_show_effect`・`web_initial_state`）は機能 crate へ移した（#1485）。demo.rs が使う。
 fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }
-# screen-orientation の契約（`parse_reading`・`OrientationReading`）。Web 実装本体は本クレートに残る。
+# screen-orientation の Web 実装（`screen_orientation_show_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
 fandhe-cap-screen-orientation = { path = "../fandhe-cap-screen-orientation" }
 # autofill-otp の契約（`should_fill`・`WaitOutcome`・`WEBOTP_TIMEOUT_MS`）。Web 実装本体は本クレートに残る。
 fandhe-cap-autofill-otp = { path = "../fandhe-cap-autofill-otp" }

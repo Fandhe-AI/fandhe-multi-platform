@@ -31,7 +31,7 @@
 //!   `effectiveGeometry.interfaceOrientation`。iPad の固定は `Unsupported`（取得のみ）
 //! - Android: `setRequestedOrientation`（`SENSOR_PORTRAIT`・`SENSOR_LANDSCAPE`・`UNSPECIFIED`）、
 //!   `Display.getRotation` と `Configuration.orientation`（API 30 で分岐）。manifest は変えない
-//! - Web: `screen.orientation`。lock の前に全画面へ入り、解除ではこの画面が入れた全画面だけを抜ける。
+//! - Web: `screen.orientation`。lock の前に全画面へ入り、解除ではその入口が入れた全画面だけを抜ける。
 //!   Safari・デスクトップ Chrome は実行時に `Unsupported`（取得は動く）
 //!
 //! # 守る範囲と守らない範囲
@@ -47,7 +47,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）。
 //! [`ScreenOrientation`] は依頼と読み戻しに分かれているので、Web も同期の `platform_screen_orientation()` の wasm32 分岐で実装を返す
 //! （begin / poll は足さない）。Promise の結果は読み戻しにだけ表れ、`request_lock` の `Ok` は依頼を出しただけを表す。
 //!
@@ -143,7 +143,7 @@ pub struct OrientationReading {
 /// FFI・JS から来る整数コードを検証して読み戻しにする。未知の値は `Internal` で、成功値にしない。
 ///
 /// コード表: `orientation` は 1 = 縦・2 = 横、`degrees` は 0・90・180・270、`lock` は 0 = なし・
-/// 1 = 縦・2 = 横。iOS・Android・Web（`fandhe-web-dom` も本クレートに依存）が共通に使う。
+/// 1 = 縦・2 = 横。iOS・Android・Web（本 crate の `web.rs`）が共通に使う。
 pub fn parse_reading(
     orientation: i32,
     degrees: i32,

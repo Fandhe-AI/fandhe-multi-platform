@@ -66,8 +66,6 @@
 //! - [`picture_in_picture`]: 「ピクチャ・イン・ピクチャ」画面の Web 経路（親 #97、Issue #367）。
 //! - [`media_cast`]: 「外部機器への再生」画面の Web 経路（親 #99、Issue #389）。
 //!   純関数（経路・失敗の写像・期限判定）のみ `wasm32` gate の外に置く
-//! - [`screen_orientation`]: 「画面の向き」画面の Web 経路（親 #128、Issue #658）。
-//!   純関数（コード写像・期限判定・失敗の写像）のみ `wasm32` gate の外に置く
 //!
 //! # 他 sub-issue との分界（TASK-4.4）
 //!
@@ -200,8 +198,6 @@ pub mod pen_stylus;
 pub mod picture_in_picture;
 /// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`color_picker`] と同じ理由で gate を外す。
 pub mod print_page;
-/// 型サンプル「画面の向き」の Web 経路（Issue #658）。[`color_picker`] と同じ理由で gate を外す。
-pub mod screen_orientation;
 /// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`color_picker`] と同じ理由で gate を外す。
 pub mod share_receive;
 /// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`color_picker`] と同じ理由で gate を外す。
