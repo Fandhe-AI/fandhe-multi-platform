@@ -339,18 +339,13 @@ mod browser {
         if unsupported {
             return Err(FlashlightError::Unsupported);
         }
-        // 捨てるのは実際に ended のトラックだけ。点灯の途中（トラック未登録・確認中で torch が偽）のストリームを
-        // 読み取りで止めない（公開入口は busy を立てないため、画面の tick のように読み取りを止められない）。
-        let ended = with(key, |e| {
-            e.track
-                .as_ref()
-                .is_some_and(|t| get(t, "readyState").as_string().as_deref() == Some("ended"))
-        })
-        .unwrap_or(false);
-        if ended {
+        let r = read_current(key);
+        // 外から消された（ended）・torch が落ちたトラックは捨ててカメラを放す（移す前の画面の tick と同じ）。
+        // 点灯の途中（busy。トラック未登録・確認中で torch がまだ偽）のストリームは読み取りで止めない。
+        if r == Ok(Some(false)) && !with(key, |e| e.busy).unwrap_or(false) {
             drop_track(key);
         }
-        read_current(key)
+        r
     }
 
     /// key の記録を作り、背景遷移の購読を 1 度だけ登録する。`on_read` があれば `READ_INTERVAL` ごとに読み直し、
@@ -456,12 +451,13 @@ mod browser {
         }
     }
 
-    /// 画面 effect の要求を予約する。処理中・記録が無いときは `false`。予約したら確定後に [`end`] を呼ぶ。
+    /// 要求を予約する（画面 effect と公開入口の点灯）。処理中・記録が無いときは `false`。予約したら確定後に [`end`] を呼ぶ。
+    /// 予約中は [`state`] がトラックを捨てない。
     pub(crate) fn reserve(key: u64) -> bool {
         with(key, |e| !std::mem::replace(&mut e.busy, true)).unwrap_or(false)
     }
 
-    /// 画面 effect の要求の終わり。状態を確定させてから結果を届ける（契約表 2）。
+    /// 要求の終わり。状態を確定させてから結果を届ける（契約表 2）。
     pub(crate) fn end(key: u64, read: Option<bool>) {
         with(key, |e| {
             e.busy = false;

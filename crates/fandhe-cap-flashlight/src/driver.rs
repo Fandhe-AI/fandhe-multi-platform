@@ -607,9 +607,22 @@ fn start_public(request_id: u64, on: bool) -> Result<(), FlashlightError> {
         settle(web::turn_off(PUBLIC_KEY));
         return Ok(());
     }
-    match web::start_on(PUBLIC_KEY, || {})? {
-        Step::Done(outcome) => settle(outcome),
-        Step::Wait(wait) => wasm_bindgen_futures::spawn_local(async move { settle(wait.await) }),
+    // 点灯の途中は予約しておき、`flashlight_is_on()` の読み取りが途中のストリームを捨てないようにする。
+    // 公開入口の並行は slot が busy で止めるため、予約は必ず取れる。
+    web::reserve(PUBLIC_KEY);
+    let finish = move |outcome: web::Confirmed| {
+        web::end(PUBLIC_KEY, outcome.1);
+        settle(outcome);
+    };
+    match web::start_on(PUBLIC_KEY, || {}) {
+        Ok(Step::Done(outcome)) => finish(outcome),
+        Ok(Step::Wait(wait)) => {
+            wasm_bindgen_futures::spawn_local(async move { finish(wait.await) })
+        }
+        Err(e) => {
+            web::end(PUBLIC_KEY, None);
+            return Err(e);
+        }
     }
     Ok(())
 }
