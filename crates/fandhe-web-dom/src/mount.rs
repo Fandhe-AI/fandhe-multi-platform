@@ -54,9 +54,9 @@ use web_sys::{CompositionEvent, Document, Element, HtmlElement, HtmlInputElement
 use super::dom_tree::{render, DomNode, EventHook, WidgetValueKind};
 use super::ime::{composition_phase_from_event_type, ime_event_from_composition};
 
-// `Applier`・マウントの生存管理・`query_permission` は `fandhe-platform-web`（Web 共通層、#1185）へ
+// `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層、#1185）へ
 // 切り出した。未移行の機能モジュールが `crate::mount::…` のまま使えるよう再公開する。
-pub(crate) use fandhe_platform_web::{is_live, query_permission, root_of};
+pub(crate) use fandhe_platform_web::{is_live, root_of};
 use fandhe_platform_web::{on_mount_release, register_mount, RenderTrigger};
 pub use fandhe_platform_web::{Applier, WebEffect};
 
@@ -310,7 +310,6 @@ fn release_features(mount_id: u64) {
     super::flashlight::release_mount(mount_id);
     super::color_picker::release_mount(mount_id);
     super::camera_preview_stream::release_mount(mount_id);
-    super::multi_display::release_mount(mount_id);
     super::file_association::release_mount(mount_id);
     super::screen_orientation::release_mount(mount_id);
     super::picture_in_picture::release_mount(mount_id);
