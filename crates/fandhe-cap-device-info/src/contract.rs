@@ -2,8 +2,8 @@
 //! 空き容量）を 1 回読む契約。本 crate の `driver` が「端末情報を読む」
 //! ボタン押下時に [`DeviceInfo::read`] を 1 回だけ呼び、各 OS 実装（macOS: `NSProcessInfo` +
 //! `sysctl` + `NSURL` のボリューム容量、Windows: `RtlGetVersion` + レジストリ + `GlobalMemoryStatusEx`
-//! と `GetDiskFreeSpaceExW`、iOS: #1305、Android: #1306）が本トレイトを実装する。Web は今は
-//! `fandhe-web-dom` 側（#1307）で `navigator` 系 API を使い、本トレイトは経由しない（移した後は下の「Web（wasm32）」）。
+//! と `GetDiskFreeSpaceExW`、iOS: #1305、Android: #1306）が本トレイトを実装する。Web は `navigator` 系 API を
+//! 使い、本トレイトは経由しない（下の「Web（wasm32）」）。
 //!
 //! # 結果の種類（契約表 6・10）
 //!
@@ -41,7 +41,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（旧 #1307。#1509 で `fandhe-web-dom` から移した）。
 //! 版と機種は Promise（`getHighEntropyValues`）で届くため `platform_device_info()` は wasm32 でも [`UnsupportedDeviceInfo`]。
 //!
 //! - 入口: wasm32 だけの `begin_device_info()` が要求 id を返し、`poll_device_info(id)` が

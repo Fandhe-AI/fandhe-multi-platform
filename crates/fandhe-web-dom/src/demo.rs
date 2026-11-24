@@ -719,7 +719,7 @@ pub fn mount_power_state_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「端末・OS 情報」（Issue #1307）をマウントする検証専用
-/// エントリポイント。`super::device_info::device_info_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_device_info::driver::device_info_show_effect`（#1509 で機能 crate へ移した）を effect として渡すため、
 /// ボタン押下で `navigator.userAgentData` / `deviceMemory` 経由の読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -733,7 +733,7 @@ pub fn mount_device_info_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_device_info_screen(&initial_state),
         initial_state,
-        super::device_info::device_info_show_effect,
+        fandhe_cap_device_info::driver::device_info_show_effect,
     )
 }
 

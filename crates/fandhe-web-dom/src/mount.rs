@@ -309,7 +309,6 @@ fn release_features(mount_id: u64) {
     super::ar::release_mount(mount_id);
     super::screen_wake_lock::release_mount(mount_id);
     super::flashlight::release_mount(mount_id);
-    super::device_info::release_mount(mount_id);
     super::audio_devices::release_mount(mount_id);
     super::local_fonts::release_mount(mount_id);
     super::color_picker::release_mount(mount_id);

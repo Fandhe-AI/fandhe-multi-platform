@@ -31,7 +31,7 @@
 //! 守らない: ブラウザ間の表記・粒度の一致、Chrome が並べる「既定」「通信」の擬似エントリ
 //! （除外に `deviceId` が要る）、読み取り後の接続・取り外しの反映（`devicechange` は購読せず
 //! 再取得まで）、複数タブ間の一致、非表示タブで `enumerateDevices` が解決しない場合の期限
-//! （device_info と同じ扱い）、入力 0 台でマイクを許可できない環境の出力が「許可後に表示」のまま残ること。
+//! （`fandhe-cap-device-info` の Web と同じ扱い）、入力 0 台でマイクを許可できない環境の出力が「許可後に表示」のまま残ること。
 
 use fandhe_cap_audio_devices::{listed, AudioDirection};
 use fandhe_core::screens::audio_devices_show::{AudioDevicesReading, DeviceGroup};
