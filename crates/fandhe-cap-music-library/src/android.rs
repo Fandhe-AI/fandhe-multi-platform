@@ -300,7 +300,22 @@ mod tests {
         assert_eq!(r, Err(MusicLibraryFailure::Timeout));
         assert_eq!(cancelled.get(), 1);
         assert!(slot.snapshot().is_none());
-        assert!(t0.elapsed() < Duration::from_millis(190));
+        // 上限は止まらないことだけを見る。寝過ごしの検査は下の timeout_is_not_overshot_by_poll_interval（#1463）。
+        let e = t0.elapsed();
+        assert!(e >= Duration::from_millis(150), "期限より前に戻った: {e:?}");
+        assert!(e < Duration::from_secs(1), "期限で止まらなかった: {e:?}");
+    }
+
+    /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    #[test]
+    fn timeout_is_not_overshot_by_poll_interval() {
+        let slot = RequestSlot::<Outcome>::new();
+        let t0 = Instant::now();
+        let _ = read_with(&slot, Duration::from_millis(10), |_| true, |_| {});
+        let e = t0.elapsed();
+        assert!(e >= Duration::from_millis(10), "期限より前に戻った: {e:?}");
+        assert!(e < POLL_INTERVAL, "POLL_INTERVAL ぶん寝過ごした: {e:?}");
     }
 
     #[test]

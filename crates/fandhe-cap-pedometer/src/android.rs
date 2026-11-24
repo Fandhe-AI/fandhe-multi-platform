@@ -231,12 +231,16 @@ mod tests {
         assert!(slot.snapshot().is_none());
     }
 
+    /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Outcome>::new();
         let t0 = Instant::now();
-        let _ = read_with(&slot, Duration::from_millis(150), |_| true, |_| {});
-        assert!(t0.elapsed() < Duration::from_millis(190));
+        let _ = read_with(&slot, Duration::from_millis(10), |_| true, |_| {});
+        let e = t0.elapsed();
+        assert!(e >= Duration::from_millis(10), "期限より前に戻った: {e:?}");
+        assert!(e < POLL_INTERVAL, "POLL_INTERVAL ぶん寝過ごした: {e:?}");
     }
 
     #[test]
