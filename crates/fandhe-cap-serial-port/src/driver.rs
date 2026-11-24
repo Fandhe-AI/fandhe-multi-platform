@@ -17,8 +17,15 @@
 //! [`platform_serial_port`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
 //! 埋める（macOS: `macos`（#670）、Windows: `windows`（#671 が埋める。現状は
 //! `Unsupported` のスタブ））。それ以外（iOS・Android・Linux）は `UnsupportedSerialPorts` 固定で、
-//! ダミーの成功実装へは倒さない。Web は `fandhe-web-dom` が別経路で実装する（#672）ため、
+//! ダミーの成功実装へは倒さない。Web は今は `fandhe-web-dom` が別経路で実装する（#672）ため、
 //! ネイティブに `WebPick` が来ても OS を呼ばず `Unsupported` で完了する。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1511）は、`begin_serial_port` / `poll_serial_port` / `discard_serial_port` と、DOM 出力の
+//! 画面用の同名の wasm32 版 `serial_port_show_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge`（wasm32 にだけ
+//! 置く `RequestSlot`）を使う（`contract` の「Web（wasm32）」）。`Instant::now()` に届く専用ワーカーと `drive_with` は
+//! `cfg(not(target_arch = "wasm32"))` で外し、wasm32 の期限は `performance.now()` で測る。
 //!
 //! # 終了
 //!

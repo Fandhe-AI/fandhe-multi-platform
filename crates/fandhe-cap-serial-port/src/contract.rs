@@ -7,7 +7,7 @@
 //! Windows（#671）・Web（#672）。iOS・Android は対応表で `no`。
 //! この crate の `driver` が専用ワーカー 1 本から [`SerialPorts::list`] と
 //! [`round_trip`] を呼ぶ（ブロッキングの契約）。Web は本モジュールの trait を使わず
-//! `fandhe-web-dom` が `navigator.serial` で実装し、定数と失敗の意味だけを共有する。
+//! 今は `fandhe-web-dom` が `navigator.serial` で実装し、定数と失敗の意味だけを共有する（移した後は下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -42,6 +42,41 @@
 //! - 受信した行の文字コード（不正な UTF-8 は置換文字）
 //! - アプリ終了処理と進行中の OS 呼び出しの重なり（プロセス終了で OS が fd を閉じる）
 //! - 複数プロセス間の一致
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! Web Serial は Promise を返すため、同期の `platform_serial_port()` は wasm32 でも [`UnsupportedSerialPorts`]。Web に一覧は無く
+//! （`getPorts()` で許可済みのポートを黙って列挙しない）、利用者が選んだ 1 ポートでの 1 往復だけを扱う。
+//!
+//! - 入口: 新しい `begin_serial_port()` が要求 id を返し、`poll_serial_port(id)` が
+//!   `Option<Result<ReceivedLine, SerialPortFailure>>` を 1 度だけ返す。使わない要求は `discard_serial_port(id)` で捨てる。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`SerialPorts`] と [`round_trip`] を使う）
+//! - begin は `navigator.serial.requestPort({ filters: [] })` を同期で呼んでから戻る（transient activation の前に `await` を
+//!   挟まない）。secure context でない・`navigator.serial` か `requestPort` が無い → `Err(Unsupported)`、要求の組み立て → `Err(Internal)`、
+//!   同期例外は下の `requestPort` の表で写した `Err`。結果は届かない
+//! - 往復: 選択の確定後、固定設定で `open()` → 読み捨て（静止するまで）→ [`SEND_LINE`] の送信 → LF までの 1 行の受信 → 後片付け
+//!   （reader の `cancel` と `releaseLock`、writer の `releaseLock`、`port.close()`）。結果は後片付けを済ませてから置く
+//! - 期限: [`ROUND_TRIP_TIMEOUT`] を単調時計 `performance.now()` で測る（`Instant::now()` は wasm32 で panic するため使わない）。
+//!   起点は選択の確定直後で、選択ダイアログの待ちは含めない（ネイティブの「要求の受付時刻」との違い。ダイアログの期限は守らない範囲）。
+//!   前回の解放の再試行に使った時間も含め、使い切っていたら往復を始めず `Timeout`。期限後に完成した行は捨てて `Timeout`。
+//!   `open()` は中断できないため、期限後も完了を待ってから判定する
+//! - 結果の写像（画面と同じ表）: `requestPort` の reject は `NotFoundError` → `Cancelled`（ダイアログを閉じた。唯一のキャンセル）、
+//!   `SecurityError` → `PermissionDenied`、その他 → `Internal`。`open()` は `InvalidStateError`・`NetworkError` → `Busy`、
+//!   `SecurityError` → `PermissionDenied`、`NotFoundError` → `Gone`、その他 → `Internal`。読み書き中は `NetworkError` → `Gone`、
+//!   その他 → `Internal`。行の完成前のストリーム終端 → `Internal`、[`MAX_LINE_BYTES`] 超え → `LineTooLong`。
+//!   後片付けのどれかが失敗したら、往復が成功でも `Internal`。`Ok` は後片付けまで成功した 1 行（空行を含む）だけ
+//! - 解放できなかった reader・writer・close は公開入口のセッションに残し、次の begin の往復の前に 1 回再試行する。
+//!   再試行で解放できなければ往復を始めず `Internal`（旧セッションを残したまま新しく開かない）
+//! - 画面 effect（DOM 出力の `serial_port_show`）と同じ `RequestSlot` を使い、同時に 1 往復だけにする（同じポートを 2 つの
+//!   セッションで開き合わない）。どちらかが進行中（後片付けの途中を含む）・公開側の結果が未取得の間の begin は `Err(Internal)`、
+//!   画面は固定文言の失敗を出す（`Busy` は他のアプリが使用中の意味のため使わない）
+//! - discard は記録を捨てる。選択の確定前はダイアログを閉じられないため、確定まで次の begin は busy で、確定してもポートを開かずに
+//!   終える。確定後は画面のマウント破棄と同じく保留中の読み書きを解き（reader の `cancel`・writer の `abort`）、後片付けを通す。
+//!   後片付けが済むまで次の begin は busy で、結果は id で照合して捨てる（取り消しの結果は届かない）
+//! - `pagehide` では取り消さない（移す前と同じ。bfcache・離脱時にブラウザがポートを閉じるかは推測のままで、守らない範囲）。
+//!   wasm32 にワーカーは無く、[`shutdown`](crate::shutdown) は何もしない
+//! - `getInfo()`・connect / disconnect イベント・受信バイト・例外の `message` は読まない・保持しない・出力しない
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

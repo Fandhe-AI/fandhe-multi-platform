@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #112、Issue #505）: 接続中の USB 機器の一覧（ベンダー ID・製品 ID・
 //! 製品名）を 1 回読む契約。`driver.rs` が起動時と「再取得」
 //! ボタン押下時に [`UsbDevices::list`] を 1 回だけ呼び、各 OS 実装（macOS: IOKit、Windows: SetupAPI（#506）、
-//! Android: #507）が本トレイトを実装する。Web は `fandhe-web-dom` 側（#508）で WebUSB / WebHID を
-//! 使い、本トレイトは経由しない。
+//! Android: #507）が本トレイトを実装する。Web は今は `fandhe-web-dom` 側（#508）で WebUSB / WebHID を
+//! 使い、本トレイトは経由しない（移した後は下の「Web（wasm32）」）。
 //!
 //! 範囲は「一覧を出すだけ」。機器は開かず、読み書き・転送は扱わない。抜き差しには追従しない
 //! （1 回読み + 再取得）。対象は USB バスの機器だけで、Bluetooth HID は含めない。
@@ -15,7 +15,8 @@
 //! - 失敗: `Err(UsbDeviceError::Internal)`（OS 呼び出しの失敗、橋渡しの値の不正）
 //!
 //! `PermissionDenied` は返さない。機器を開かないため権限の経路が無い。`Cancelled` は Web の画面側
-//! だけで使う（選択ダイアログを閉じた場合）。失敗として見せない。
+//! だけで使う（選択ダイアログを閉じた場合）。失敗として見せない。移した後は Web の公開入口も
+//! `Err(UsbDeviceError::Cancelled)`（Web 専用の新しいバリアント）で返す。
 //!
 //! # 取らないもの
 //!
@@ -36,6 +37,31 @@
 //! 同期呼び出し（IOKit / SetupAPI）が戻らない場合の期限（既知の天井。期限を持たない）。
 //!
 //! 並行性: 読み取りは 1 要求 1 回の同期読みで、購読・コールバックを持たない。集約すべき並行経路は無い。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! `requestDevice()` は Promise を返すため、同期の `platform_usb_device()` は wasm32 でも [`UnsupportedUsbDevices`]。
+//!
+//! - 入口: 新しい `begin_usb_device(api)` が要求 id を返し、`poll_usb_device(id)` が
+//!   `Option<Result<Vec<UsbDeviceEntry>, UsbDeviceError>>` を 1 度だけ返す。使わない要求は `discard_usb_device(id)` で捨てる。
+//!   `api` は新しい列挙 `UsbPickApi`（`WebUsb` / `WebHid`。画面の状態型の `ReadSource` には依存しない）。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`UsbDevices`] を使う）
+//! - begin は `navigator.usb.requestDevice({ filters: [] })` か `navigator.hid.requestDevice({ filters: [] })` を同期で呼んでから
+//!   戻る（transient activation の前に `await` を挟まない）。secure context でない・`navigator.usb` / `navigator.hid` か
+//!   `requestDevice` が無い → `Err(Unsupported)`、要求の組み立て・同期例外 → `Err(Internal)`。結果は届かない
+//!   （画面 effect は移す前と同じく、同期例外も下の reject の表で写す）
+//! - 結果: WebUSB は解決値の 1 台、WebHID は配列の全件から `vendorId`・`productId`・`productName` だけを読み、[`normalize`] に通して
+//!   `Ok`。VID / PID が 0..=0xFFFF の整数でない項目が 1 件でもあれば `Err(Internal)`（偽の ID で成功にしない）。
+//!   WebUSB の `NotFoundError` と WebHID の空配列（ダイアログを閉じた）→ `Err(Cancelled)`（0 件の成功にしない）。
+//!   それ以外の reject（Permissions Policy の `SecurityError` を含む）→ `Err(Internal)`
+//! - 画面 effect（DOM 出力の `usb_device_show`）と同じ `RequestSlot` を使う。どちらかが進行中・公開側の結果が未取得の間の begin は
+//!   `Err(Internal)`。画面は移す前と同じく `Reading` の間の押下を受けない
+//! - 選択ダイアログはページから閉じられない（`requestDevice` は `AbortSignal` を受けない）。期限は張らず、discard は記録を捨てる
+//!   だけで、Promise が確定するまで次の begin は busy。確定した結果は id で照合して捨てる。画面のマウント破棄・`pagehide` でも
+//!   取り消さない（移す前と同じ）
+//! - `serialNumber` などの識別子は読まない。`getDevices()` で許可済みの機器を黙って列挙せず、機器は open しない。
+//!   製品名・例外の `message` は保持・出力しない
 
 use crate::error::UsbDeviceError;
 use fandhe_device::device_info::clean_text;

@@ -6,6 +6,8 @@
 //! （`fandhe_core::screens::usb_device_show` など）の effect として登録する。
 //! 画面の状態型を参照してよいのは `driver` だけ。契約と OS 実装は状態型に依存しない。
 //!
+//! Web の実装本体は今は `fandhe-web-dom` に残る（#1511 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。
+//!
 //! 守る範囲と守らない範囲は `contract.rs` の契約を参照。
 
 // unsafe は OS 実装の FFI・JNI エクスポートに限る（`// SAFETY:` を付ける）。該当 OS だけ deny へ緩める。

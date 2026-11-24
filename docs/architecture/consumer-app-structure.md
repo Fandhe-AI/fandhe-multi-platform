@@ -260,7 +260,9 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - 結果が届かないまま失われた要求は、失敗として 1 回だけ知らせます
   - discard は Rust 側の記録を捨てます。遅れて届いた結果は id で照合して捨て、新しい要求へ結びつけません。
     ネイティブの操作は記録を捨てるだけです。ブラウザ側で取り消せる操作（Web の WebAuthn・Digital Credentials・Payment Request。#1510）は、記録を捨てたうえで
-    取り消しも依頼します。取り消しの結果が届くまで次の begin は busy のままで、届いた結果は同じく捨てます
+    取り消しも依頼します。取り消しの結果が届くまで次の begin は busy のままで、届いた結果は同じく捨てます。
+    ページから閉じられない選択ダイアログ（Web Bluetooth・WebUSB・WebHID・Web Serial・Contact Picker。#1511）は取り消せない操作として扱い、
+    記録を捨てるだけです。Web Serial の選択の確定後の往復は取り消せるため、discard で後片付けまで通します
   - OS 側でまだ進行中なら、次の begin を OS の観測で busy にします
 - 同期の入口が OS の完了まで待つ機能（calendar の `platform_calendar().add_event`・live-activity の `run_live_activity` など）も、
   同じ begin / poll / discard を公開します。同期の入口は期限を持たず（OS の操作は取り消せず、推測の期限で失敗を返すと後から効いて再試行で
@@ -274,7 +276,9 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   取り消せる操作に使うと、詰まった OS の要求の間は次の begin が busy のままになります。Web の Promise 型で停止の入口を
   持たない機能は、discard が取り消しを兼ねます（上の discard の項）
   - bluetooth-le: 別スレッドから `stop_shared_scan` を呼ぶと、`scan` の待ちは `Cancelled` で戻ります。
-    画面の走査も、結果がまだ画面へ渡っていなければ同じ呼び出しで `Cancelled` で終わります
+    画面の走査も、結果がまだ画面へ渡っていなければ同じ呼び出しで `Cancelled` で終わります。Web（#1511 で機能 crate へ移した後）は
+    走査ではなく利用者が 1 台を選ぶダイアログで、ページから閉じられないため `stop_shared_scan` は Web の要求に触れません。
+    `begin_bluetooth_le` / `poll_bluetooth_le` / `discard_bluetooth_le` を使います
   - tts: `Tts::stop` が `Ok` を返した後は、止める前の発話の `wait_outcome` が戻ります。macOS・Windows（`CommandTts`）は
     子プロセスを止めて回収し、iOS・Android は OS の完了通知を待たずに待ちを確定させます
 - 継続配信型の機能（束 `continuous-push`。位置が繰り返し届く location など）は、`platform_<stem>()` で最新値を読み続けられます。

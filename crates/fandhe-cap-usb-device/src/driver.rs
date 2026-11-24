@@ -17,6 +17,13 @@
 //! ワーカーを置かない。OS 呼び出しが戻らない場合の期限は持たない（既知の天井、
 //! `crate::contract` 参照）。Web 由来の読み方（WebUSB / WebHID）がネイティブへ来た場合は
 //! OS を呼ばず `Unsupported` で完了する（嘘の成功にしない）。
+//!
+//! # Web（wasm32）
+//!
+//! 今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1511）は、`begin_usb_device` /
+//! `poll_usb_device` / `discard_usb_device` と、DOM 出力の画面用の同名の wasm32 版 `usb_device_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge`（wasm32 にだけ置く `RequestSlot`）を使う
+//! （`contract` の「Web（wasm32）」）。
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
 use crate::contract::UnsupportedUsbDevices;

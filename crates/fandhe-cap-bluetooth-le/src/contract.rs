@@ -9,7 +9,7 @@
 //! 未取得（`None`）で表す。
 //!
 //! request/response 型（要求 1 件を出して 1 件の結果を待つ）で、橋渡し層
-//! （本 crate の ``・`fandhe-web-dom`）は
+//! （本 crate の `driver`・今は `fandhe-web-dom`。移した後は下の「Web（wasm32）」）は
 //! `crates/fandhe-runtime/src/request_slot.rs` の `RequestSlot` を使って
 //! 要求追跡を行う前提。各 OS 実装が集めた生の結果は [`normalize_scan`] で契約の形
 //! （重複まとめ・RSSI 降順・件数上限）に整える。
@@ -57,6 +57,30 @@
 //! で通常どおり終了し、それまでに届いた結果を成功として返してよい。背景中は OS が広告の
 //! 受信を間引く・止める（iOS 等）ため件数が減りうるのは既知の制約。背景遷移と期限到達の
 //! 前後関係を判定に使わない（一般的な前景スキャンの扱いと同じ）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! `requestDevice()` は Promise を返すため、同期の `platform_bluetooth_le()` は wasm32 でも [`UnsupportedBluetoothLe`]。
+//!
+//! - 入口: 新しい `begin_bluetooth_le()` が要求 id を返し、`poll_bluetooth_le(id)` が
+//!   `Option<Result<Vec<BleDevice>, BluetoothLeError>>` を 1 度だけ返す。使わない要求は `discard_bluetooth_le(id)` で捨てる。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`BluetoothLe`] を使う）
+//! - begin は `navigator.bluetooth.requestDevice({ acceptAllDevices: true })` を同期で呼んでから戻る（transient activation の前に
+//!   `await` を挟まない）。secure context でない・`navigator.bluetooth` か `requestDevice` が無い → `Err(Unsupported)`、
+//!   要求の組み立て・同期例外 → `Err(Internal("bluetooth_le start"))`。結果は届かない（画面 effect は移す前と同じく、
+//!   同期例外も下の reject の表で写す）
+//! - 結果: 選ばれた 1 台を [`normalize_scan`] に通した 1 件の `Ok`（RSSI は `None`）。`id` が取れない → `Err(Internal)`
+//!   （偽の id で成功にしない）。reject の `NotFoundError` は、`getAvailability()` が `false` なら `Err(Unsupported)`、
+//!   それ以外（確認できない場合を含む）は `Err(Cancelled)`。それ以外の reject（`SecurityError` を含む）→ `Err(Internal)`。
+//!   `Disabled`・`PermissionDenied` は作らない（Chrome はダイアログの中で Bluetooth の有効化を促し、拒否の例外名を確かめていない）
+//! - 画面 effect（DOM 出力の `ble_scan`）と同じ `RequestSlot` を使う。どちらかが進行中・公開側の結果が未取得の間の begin は
+//!   `Err(Internal("bluetooth_le busy"))`。画面は移す前と同じく `Scanning` の間の押下を受けない
+//! - 選択ダイアログはページから閉じられない（`requestDevice` は `AbortSignal` を受けない）。期限は張らず（Web に
+//!   [`SCAN_DURATION_MS`] は当てはまらない）、discard は記録を捨てるだけで、Promise が確定するまで次の begin は busy。
+//!   確定した結果は id で照合して捨てる。[`stop_shared_scan`](crate::stop_shared_scan) は wasm32 では Web の要求に触れない
+//!   （記録を捨てると、ダイアログが残ったまま次の begin が通るため）。画面のマウント破棄・`pagehide` でも取り消さない（移す前と同じ）
+//! - 機器の id・名前・例外の `message` は保持・出力しない（`console` にも出さない）
 
 use std::collections::HashMap;
 
