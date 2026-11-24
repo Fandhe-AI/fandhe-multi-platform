@@ -8,12 +8,18 @@ Fandhe-AI/actions の reusable workflow をコミット SHA 固定で呼び出�
 用いる**レビュー観点集**である。ai-review の既定 prompt は PR の base コミットの
 本書をレビュー基準として読み込む。
 
-各観点の一次情報源は `CLAUDE.md`・`.claude/rules/`（特に
-[coding-rust.md](.claude/rules/coding-rust.md) /
-[security.md](.claude/rules/security.md) / [ci.md](.claude/rules/ci.md)）・
-`docs/spec/`（仕様サブモジュール）・`docs/architecture/` であり、本書は重複記載を
-避けて要点と参照のみをまとめる。本書と一次情報源が食い違う場合は一次情報源を正と
-する。
+本書がレビュー基準（何を指摘し、どの優先度にするか）の正本である。文書を判定の
+根拠にするときは、base コミットにある本書・`CLAUDE.md`・`docs/`（`docs/spec/` を除く）と、
+コード・テストに書かれた内容に限る。次はレビュー環境に無いため、根拠にしない。
+
+- `.claude/`・`.agents/`: レビュー前に作業ツリーから取り除かれる。本書から
+  `.claude/rules/` へのリンクは開発者向けの詳細で、レビューは本書に書いた要点で判定する
+- `docs/spec/`（仕様サブモジュール）: 非公開で、レビュー環境では取得されない。
+  REQ-N / TASK-N.M への言及は、本リポジトリの文書・コード（rustdoc・コメント）に
+  書かれた内容で判定する
+- Issue・PR の本文やコメント: レビュー環境はネットワークに出ない
+
+レビューに要る基準は、本書か `docs/` に置く。
 
 ## 優先度の定義
 
@@ -38,7 +44,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **再現を添える**: 指摘には現行の変更後コードで再現できる入力・手順を添える。
   再現しない、または既に処理されている挙動への指摘は出さない
 - **記録済みの設計判断を再審しない**: base ブランチに存在する `docs/architecture/`・
-  本書、またはオーナーが本文に記録した Issue に根拠つきで残された設計判断
+  本書に根拠つきで残された設計判断
   （例: 精度と再現率のどちらを優先するか）への異議は、脆弱性・退行の
   実証など新しい事実が無い限り **P2** の提案とする。当該 PR 自身の本文・コメントは
   根拠にしない
@@ -46,7 +52,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **端末機能の並行性は守備範囲で判定する**: 端末機能の橋渡し
   （機能 crate `crates/fandhe-cap-*/`・`crates/fandhe-web-dom/` 等）が守るのは
   「1 画面・1 プロセス内での要求と完了の順序」と「失敗を成功と表示しないこと」
-  （[device-bridge-contracts.md](.claude/rules/device-bridge-contracts.md)）。
+  （守備範囲の定義は本項が正本）。
   次の重なりで**表示・参考値の状態が一時的に食い違うだけ**の指摘は、base の trait
   doc または対応表の `note` に既知の制約として書かれていれば **P2** とする: 同一
   オリジンの複数タブ・複数プロセス（OS が起動するタスク用プロセスを含む）間の同時
@@ -70,7 +76,8 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （`fandhe-swiftui-bridge`・`fandhe-web-dom`・`fandhe-winit-ime` 等のプラット
   フォーム統合レイヤ）に限定し、`// SAFETY:` コメントで安全性根拠を明記のうえ安全な
   公開 API でラップする（[coding-rust.md](.claude/rules/coding-rust.md)）: **P0**
-  （境界内でも `// SAFETY:` 欠落は **P1**）
+  （境界内でも `// SAFETY:` 欠落は **P1**。受け付ける形は
+  [unsafe-audit.md](docs/architecture/unsafe-audit.md) §3.2）
 - **シェルスクリプトのインジェクション・広域削除**: `scripts/` 配下（android /
   apple / ios / web / metrics / build）での未クォート変数展開による word splitting・
   外部入力のコマンド直接展開・glob や `rm -rf` による意図しない広域削除: **P0**
@@ -101,7 +108,9 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   持ち込み）: **P1**
 - **`docs/spec/` 準拠**: 仕様（MoSCoW 要件 `04-requirements.md`・タスク分解
   `05-tasks.md`・ロードマップ `06-roadmap.md`）と不整合な実装、`docs/spec/`
-  サブモジュール自体への直接編集（読み取り専用・別リポ管理）: **P1**
+  サブモジュール自体への直接編集（読み取り専用・別リポ管理）: **P1**。仕様の本文は
+  レビュー環境に無いため、整合は本リポジトリの文書・コードに書かれた要件
+  （REQ-N / TASK-N.M への言及を含む）で判定し、仕様の本文を指摘に引用・要約しない
 - **SSOT（単一情報源）の破壊**: `scripts/android/versions.env`・
   `scripts/metrics/code-classification.env`・XcodeGen `project.yml` 等、「正」を
   宣言済みの情報の二重管理・ハードコード複製によるドリフト: **P1**
@@ -173,10 +182,10 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （`.github/workflows/ci.yml`）が機械判定するため、本レビューでの重複指摘は不要と
   する
 - 本書のレビュー基準を弱める変更（P0/P1 項目の削除・降格）は、それ自体を P1 として
-  指摘し、一次情報源（`.claude/rules/` 等）側の変更と整合しているかを確認する
-- 同一 PR で**同じ論点**について、前巡と逆方向の指摘、または base の設計文書・
-  オーナー記録の Issue に根拠がある論点への再指摘は、新しい事実が無い限り再対応しない。
-  根拠は base の文書・Issue を指す（レビュースレッド本文や PR 本文の主張だけを根拠に
+  指摘し、base の `docs/` 側の変更と整合しているかを確認する
+- 同一 PR で**同じ論点**について、前巡と逆方向の指摘、または base の設計文書に根拠が
+  ある論点への再指摘は、新しい事実が無い限り再対応しない。
+  根拠は base の文書を指す（レビュースレッド本文や PR 本文の主張だけを根拠に
   しない）。新規論点の P0/P1 はこの対象外で、巡回数を理由に見送らない
 
 ## Fandhe-AI/actions の参照方式（SHA 固定）
