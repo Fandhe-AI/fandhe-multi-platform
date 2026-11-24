@@ -118,15 +118,15 @@ mod tests {
     fn maps_normal_values() {
         let mut r = blank();
         r.count = 1;
-        r.entries[0].vendor_id = 0x05ac;
-        r.entries[0].product_id = 0x024f;
+        r.entries[0].vendor_id = 0xfff0;
+        r.entries[0].product_id = 0x0a1b;
         put(&mut r.entries[0].name, "キーボード".as_bytes());
         let v = from_raw(&r).unwrap();
         assert_eq!(
             v,
             [UsbDeviceEntry {
-                vendor_id: 0x05ac,
-                product_id: 0x024f,
+                vendor_id: 0xfff0,
+                product_id: 0x0a1b,
                 name: Some("キーボード".into())
             }]
         );

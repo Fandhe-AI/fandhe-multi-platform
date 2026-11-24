@@ -99,6 +99,7 @@ fandhe-cap-safe-area-insets = { path = "../fandhe-cap-safe-area-insets" }
 fandhe-cap-pen-stylus = { path = "../fandhe-cap-pen-stylus" }
 # video-transcode の契約（寸法・定数・出力の検査）。Web 実装本体は本クレートに残る。
 fandhe-cap-video-transcode = { path = "../fandhe-cap-video-transcode" }
+# usb-device の Web 実装（`usb_device_show_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }
 # gamepad の Web 実装（`gamepad_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }

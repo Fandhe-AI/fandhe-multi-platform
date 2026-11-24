@@ -1,8 +1,7 @@
 //! Phase 11 の拡充ループ（親 #112、Issue #505）: 接続中の USB 機器の一覧（ベンダー ID・製品 ID・
 //! 製品名）を 1 回読む契約。`driver.rs` が起動時と「再取得」
 //! ボタン押下時に [`UsbDevices::list`] を 1 回だけ呼び、各 OS 実装（macOS: IOKit、Windows: SetupAPI（#506）、
-//! Android: #507）が本トレイトを実装する。Web は今は `fandhe-web-dom` 側（#508）で WebUSB / WebHID を
-//! 使い、本トレイトは経由しない（移した後は下の「Web（wasm32）」）。
+//! Android: #507）が本トレイトを実装する。Web（WebUSB / WebHID、#508）は本トレイトを経由しない（下の「Web（wasm32）」）。
 //!
 //! 範囲は「一覧を出すだけ」。機器は開かず、読み書き・転送は扱わない。抜き差しには追従しない
 //! （1 回読み + 再取得）。対象は USB バスの機器だけで、Bluetooth HID は含めない。
@@ -14,9 +13,9 @@
 //!   Android 機）
 //! - 失敗: `Err(UsbDeviceError::Internal)`（OS 呼び出しの失敗、橋渡しの値の不正）
 //!
-//! `PermissionDenied` は返さない。機器を開かないため権限の経路が無い。`Cancelled` は Web の画面側
-//! だけで使う（選択ダイアログを閉じた場合）。失敗として見せない。移した後は Web の公開入口も
-//! `Err(UsbDeviceError::Cancelled)`（Web 専用の新しいバリアント）で返す。
+//! `PermissionDenied` は返さない。機器を開かないため権限の経路が無い。`Cancelled` は Web だけで使う（選択ダイアログを
+//! 閉じた場合）。失敗として見せない。画面は `ReadFailure::Cancelled`、公開入口は `Err(UsbDeviceError::Cancelled)`
+//! （Web 専用のバリアント）で返す。
 //!
 //! # 取らないもの
 //!
@@ -40,7 +39,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。
 //! `requestDevice()` は Promise を返すため、同期の `platform_usb_device()` は wasm32 でも [`UnsupportedUsbDevices`]。
 //!
 //! - 入口: 新しい `begin_usb_device(api)` が要求 id を返し、`poll_usb_device(id)` が
@@ -80,6 +79,16 @@ pub struct UsbDeviceEntry {
     pub name: Option<String>,
 }
 
+/// Web の公開入口（`begin_usb_device`）で使う選択ダイアログの API（モジュール doc の「Web（wasm32）」）。
+/// 画面の状態型の `ReadSource` には依存しない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsbPickApi {
+    /// WebUSB の `navigator.usb.requestDevice({ filters: [] })`（選んだ 1 台）。
+    WebUsb,
+    /// WebHID の `navigator.hid.requestDevice({ filters: [] })`（選んだ機器の配列）。
+    WebHid,
+}
+
 /// 接続中の USB 機器を 1 回読む。
 pub trait UsbDevices: Send + Sync {
     /// 契約はモジュール doc 参照。
@@ -109,7 +118,7 @@ pub fn normalize(entries: impl IntoIterator<Item = UsbDeviceEntry>) -> Vec<UsbDe
         .collect()
 }
 
-/// SetupAPI の hardware ID（`USB\\VID_05AC&PID_024F&REV_0100` の形）から VID/PID を取り出す。
+/// SetupAPI の hardware ID（`USB\\VID_FFF0&PID_0A1B&REV_0100` の形）から VID/PID を取り出す。
 /// 大文字小文字を区別せず、`VID_` / `PID_` の直後 4 桁の 16 進を読む。どちらかが無い・桁不足・
 /// 16 進でないときは `None`。Windows 実装が呼ぶ純関数で、OS 非依存のためここに置く（ホストで試験する）。
 pub fn parse_hardware_id(id: &str) -> Option<(u16, u16)> {
@@ -132,16 +141,16 @@ mod tests {
     #[test]
     fn parse_hardware_id_cases() {
         assert_eq!(
-            parse_hardware_id("USB\\VID_05AC&PID_024F&REV_0100"),
-            Some((0x05AC, 0x024F))
+            parse_hardware_id("USB\\VID_FFF0&PID_0A1B&REV_0100"),
+            Some((0xFFF0, 0x0A1B))
         );
         assert_eq!(
-            parse_hardware_id("usb\\vid_05ac&pid_024f"),
-            Some((0x05AC, 0x024F))
+            parse_hardware_id("usb\\vid_fff0&pid_0a1b"),
+            Some((0xFFF0, 0x0A1B))
         );
-        assert_eq!(parse_hardware_id("USB\\VID_05AC&REV_0100"), None);
-        assert_eq!(parse_hardware_id("USB\\VID_05A&PID_024F"), None);
-        assert_eq!(parse_hardware_id("USB\\VID_05AG&PID_024F"), None);
+        assert_eq!(parse_hardware_id("USB\\VID_FFF0&REV_0100"), None);
+        assert_eq!(parse_hardware_id("USB\\VID_FFF&PID_0A1B"), None);
+        assert_eq!(parse_hardware_id("USB\\VID_FFFG&PID_0A1B"), None);
         assert_eq!(parse_hardware_id("USB\\VID_é"), None);
         assert_eq!(parse_hardware_id(""), None);
     }

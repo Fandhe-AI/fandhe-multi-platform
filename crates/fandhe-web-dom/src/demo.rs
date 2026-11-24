@@ -483,7 +483,7 @@ pub fn mount_ble_scan_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「USB・HID 機器」（親 #112、Issue #508）をマウントする検証専用
-/// エントリポイント。`super::usb_device::usb_device_show_effect` が WebUSB / WebHID の
+/// エントリポイント。`fandhe_cap_usb_device::driver::usb_device_show_effect`（#1511 で機能 crate へ移した）が WebUSB / WebHID の
 /// `requestDevice` を駆動する。初期状態は要求なし（2 つの選択ボタンから始まる）。
 #[wasm_bindgen]
 pub fn mount_usb_device_show_screen(root_id: &str) -> Result<(), JsValue> {
@@ -493,7 +493,7 @@ pub fn mount_usb_device_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_usb_device_show_screen(&initial_state),
         initial_state,
-        super::usb_device::usb_device_show_effect,
+        fandhe_cap_usb_device::driver::usb_device_show_effect,
     )
 }
 
