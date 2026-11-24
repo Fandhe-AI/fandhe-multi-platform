@@ -19,6 +19,14 @@ thiserror = { workspace = true }
 # 契約の JSON 定数が妥当な JSON で TEST 固定であることを確かめるテストだけが使う。
 serde_json = { workspace = true }
 
+# Web（wasm32）の実装（web.rs）と DOM 出力の画面の effect（driver.rs）。`PaymentRequest` は web-sys に型が無いため Reflect で呼ぶ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Event", "EventTarget"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }

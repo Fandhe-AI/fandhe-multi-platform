@@ -2569,10 +2569,15 @@ version = "0.2.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
+ "fandhe-platform-web",
  "fandhe-runtime",
  "jni 0.22.4",
+ "js-sys",
  "serde_json",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

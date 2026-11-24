@@ -166,7 +166,7 @@ fandhe-cap-bluetooth-le = { path = "../fandhe-cap-bluetooth-le" }
 fandhe-cap-compass-heading = { path = "../fandhe-cap-compass-heading" }
 # motion-raw-sensors の Web 実装（`motion_raw_sensors_show_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
 fandhe-cap-motion-raw-sensors = { path = "../fandhe-cap-motion-raw-sensors" }
-# payment-request の契約の定数・結果の写像（`METHOD_DATA_JSON`・`outcome_from_dom_error` など）。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
+# payment-request の Web 実装（`payment_request_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
 fandhe-cap-payment-request = { path = "../fandhe-cap-payment-request" }
 # picture-in-picture の契約の定数・純関数（`frame_color`・`FRAME_COLORS`・`POLL_INTERVAL` など）。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
 fandhe-cap-picture-in-picture = { path = "../fandhe-cap-picture-in-picture" }

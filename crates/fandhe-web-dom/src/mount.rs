@@ -320,7 +320,6 @@ fn release_features(mount_id: u64) {
     super::screen_capture::release_mount(mount_id);
     super::print_page::release_mount(mount_id);
     super::autofill_otp::release_mount(mount_id);
-    super::payment_request::release_mount(mount_id);
     super::file_watch::release_mount(mount_id);
     super::media_playback::release_mount(mount_id);
     super::now_playing::release_mount(mount_id);

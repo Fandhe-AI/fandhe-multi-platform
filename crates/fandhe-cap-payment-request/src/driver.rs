@@ -10,10 +10,12 @@
 //! - それ以外のネイティブ（macOS・Linux・Windows・iOS）は対応表で保留または非対応のため、同期で
 //!   [`UnsupportedPaymentSheet`] を呼び「使えない」を表示する
 //!
-//! **dispatch はこれが最終形**で、後続の子は触らない。Web は今は `fandhe-web-dom`。本 crate の `web.rs` へ移した後（#1510）は、
-//! [`start_payment_check`] / [`start_payment`] / [`poll_payment`] の wasm32 分岐・新しい `discard_payment` と、DOM 出力の画面用の
-//! 同名の wasm32 版 `payment_request_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う
-//! （`contract` の「Web（wasm32）」）。
+//! - Web（wasm32、#1510）: Payment Request API は Promise を返すため [`PaymentSheet`] は通らず、[`start_payment_check`] /
+//!   [`start_payment`] / [`poll_payment`] の wasm32 分岐・[`discard_payment`] と、DOM 出力の画面用の同名の wasm32 版
+//!   `payment_request_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を共有する
+//!   （`contract` の「Web（wasm32）」）。要求の発行は `web.rs`
+//!
+//! **dispatch はこれが最終形**で、後続の子は触らない。
 
 use crate::contract::{PaymentOutcome, PaymentSheet, UnsupportedPaymentSheet};
 use crate::error::PaymentRequestError;
@@ -21,13 +23,15 @@ use fandhe_core::screens::payment_request::{
     CoreOutcome, PaymentAction, PaymentRequestState, finish, mark_running, take_request,
 };
 
+#[cfg(any(not(target_arch = "wasm32"), test))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた `PaymentSheet` 実装を返す。
 ///
 /// Android は Google Pay API がコールバック型のため `PaymentSheet` を実装せず、iOS・macOS は対応表で保留、
 /// Windows は非対応のため、どの OS でもこの trait 経由は `Unsupported` 固定を返す。
-/// 実際の確認・決済シートは [`start_payment_check`] / [`start_payment`] と [`poll_payment`] の組で行う。Web の実装は `fandhe-web-dom` にあり、この契約の定数と写像だけを共有する。
+/// 実際の確認・決済シートは [`start_payment_check`] / [`start_payment`] と [`poll_payment`] の組で行う（Android・Web）。
+/// Web（wasm32）も Promise を返すためこの trait は通らず `Unsupported` を返す。
 /// 画面の状態型に依存しない入口（`docs/architecture/consumer-app-structure.md` §8.2）。
 pub fn platform_payment_request() -> std::sync::Arc<dyn PaymentSheet> {
     register_teardown();
@@ -43,13 +47,17 @@ pub enum PaymentPoll {
     TestAuthorized,
     /// キャンセル・中断。
     Cancelled,
-    /// この環境では非対応（Google Pay が使えない Android・Android 以外）。
+    /// この環境では非対応（Google Pay が使えない Android・`canMakePayment()` が false か使えない Web・それ以外の OS）。
     Unsupported,
 }
 
 /// フレームワークの外のアプリ用: 「使えるか」の確認を OS へ依頼し、要求 id を返す。
 /// 進行中、または結果が未取得の要求があれば `None`（置き換えない）。同期で失敗した場合も id を返し、失敗は [`poll_payment`] で受け取る。
 /// 画面用の effect（[`payment_request_effect`]）と同じ slot を使うが、持ち主（`SlotOwner`）で分け、互いの要求を置き換えも横取りもしない（先行があれば後からの側が失敗または `None`）。
+///
+/// Web（wasm32）は `canMakePayment()` / `show()` を呼び出しの同期区間で呼ぶ（`show()` は transient activation が要るため、
+/// 利用者の操作に続けて呼ぶ）。secure context でない・`PaymentRequest` が無い・構築や呼び出しの同期例外も id を返し、
+/// 結果は [`poll_payment`] で 1 度だけ返る。[`discard_payment`] で捨てた要求の Promise が確定するまでも `None`。
 pub fn start_payment_check() -> Option<u64> {
     register_teardown();
     start(PaymentAction::Check)
@@ -61,6 +69,15 @@ pub fn start_payment() -> Option<u64> {
     start(PaymentAction::Pay)
 }
 
+#[cfg(target_arch = "wasm32")]
+fn start(action: PaymentAction) -> Option<u64> {
+    bridge::begin_public(
+        matches!(action, PaymentAction::Pay),
+        crate::web::begin_request,
+    )
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn start(action: PaymentAction) -> Option<u64> {
     let request_id = bridge::SLOT.try_begin_unless(|_| true)?;
     #[cfg(target_os = "android")]
@@ -79,8 +96,13 @@ fn start(action: PaymentAction) -> Option<u64> {
 
 /// [`start_payment_check`] / [`start_payment`] の結果を取り出す。未着・別の id・取り出し済みは `None`。
 /// 取り出すと要求は終わり、次の `start_*` を受け付ける。失敗は固定文言（内部名を出さない）。
+/// Web（wasm32）は公開入口の要求の id だけを受け付け（画面の要求の id・捨てた id・0 は `None`）、`pagehide` で取り消された
+/// 決済シートは `Ok(Cancelled)` を返す。`TestAuthorized` は承認後に `complete("success")` が解決したときだけで、決済の成立ではない。
 pub fn poll_payment(request_id: u64) -> Option<Result<PaymentPoll, String>> {
     register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    let outcome = bridge::PUBLIC.poll(&bridge::SLOT, request_id, bridge::lost)?;
+    #[cfg(not(target_arch = "wasm32"))]
     let outcome = bridge::SLOT.take_ready(request_id)?;
     Some(outcome.map(|o| match o {
         CoreOutcome::Available => PaymentPoll::Available,
@@ -88,6 +110,24 @@ pub fn poll_payment(request_id: u64) -> Option<Result<PaymentPoll, String>> {
         CoreOutcome::Cancelled => PaymentPoll::Cancelled,
         CoreOutcome::Unsupported => PaymentPoll::Unsupported,
     }))
+}
+
+/// [`start_payment_check`] / [`start_payment`] の自分の要求を捨てる（Web）。公開入口の現在の要求のときだけ `true` で、
+/// 決済シートなら `abort()` で取り消しも依頼する（確認は取り消さない）。以後 [`poll_payment`] は `None`。
+/// Promise が確定するまで次の開始（画面・公開とも）は `None` / 失敗のまま。確定した結果は id で照合して捨てる。
+/// 取り消しが間に合わず承認された要求も `complete("success")` でシートを閉じてから捨てる（未確定。トークンは読まないので課金は起きない）。
+/// wasm32 以外は `false`（Android は記録を捨てる手段を持たず、OS の結果が届くまで待つ）。
+pub fn discard_payment(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::discard_public(request_id, crate::web::abort_public)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
 }
 
 /// 内部名を出さない固定文言（security.md A09）。
@@ -110,9 +150,15 @@ fn pay_outcome(result: Result<PaymentOutcome, PaymentRequestError>) -> Result<Co
     }
 }
 
-/// OS 側コールバックとの橋渡し（Android、pull 型、`RequestSlot` の facade）。
-/// `deliver_*` は `android_payment_request` の JNI 受け口が呼ぶ。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+/// OS 側コールバック・Promise の確定との橋渡し（Android・Web、pull 型、`RequestSlot` の facade）。
+/// `deliver_*` は `android_payment_request` の JNI 受け口と `web.rs` が呼ぶ。
+///
+/// Web では画面 effect（`SCREEN_OWNER`）と公開入口（`PUBLIC`）が持ち主の印で分けて共有する（`consumer-app-structure.md` §8.2）。
+/// 画面 effect は slot を進行中の印にだけ使い、確定したら空けてから画面へ書き戻す。
+#[cfg_attr(
+    not(any(target_os = "android", target_arch = "wasm32")),
+    allow(dead_code)
+)]
 pub(crate) mod bridge {
     use super::{CoreOutcome, PaymentOutcome, check_outcome, pay_outcome};
     use crate::error::PaymentRequestError;
@@ -121,6 +167,61 @@ pub(crate) mod bridge {
     pub(crate) type Outcome = Result<CoreOutcome, String>;
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
+
+    /// 公開入口が追う自分の分の要求（Web。poll・discard の直列化を含む）。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) static PUBLIC: fandhe_runtime::request_slot::PublicEntry =
+        fandhe_runtime::request_slot::PublicEntry::new();
+
+    /// 画面側の開始（Web）。進行中の要求と公開側の未取得の結果は置き換えない。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn begin_screen() -> Option<u64> {
+        super::SCREEN_OWNER.begin_excluding(&SLOT, &[PUBLIC.owner()])
+    }
+
+    /// 公開入口の開始（Web）。進行中の要求と自分の未取得の結果があれば `None`（busy）。`start` が開始で失敗したら、
+    /// その結果をこの id の結果として置く（poll で 1 度だけ返る。今の Android の start と同じ規則）。
+    /// ホストのテストが `start` を差し替えるため、ブラウザ呼び出しを引数で受ける。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn begin_public(
+        pay: bool,
+        start: impl FnOnce(u64, bool) -> Result<(), crate::web::Settled>,
+    ) -> Option<u64> {
+        let request_id = PUBLIC.begin(&SLOT, &super::SCREEN_OWNER)?;
+        if let Err(settled) = start(request_id, pay) {
+            deliver_settled(request_id, settled);
+        }
+        Some(request_id)
+    }
+
+    /// Web の確定（または開始の失敗）を置き、`#[fandhe::main]` の画面が入力なしでも poll できるよう次フレームを起こす。
+    /// 不一致・未登録・既に結果ありは捨てて `false`。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn deliver_settled(request_id: u64, settled: crate::web::Settled) -> bool {
+        let delivered = match settled {
+            crate::web::Settled::Check(r) => deliver_check(request_id, r),
+            crate::web::Settled::Pay(r) => deliver_pay(request_id, r),
+        };
+        fandhe_runtime::request_repaint();
+        delivered
+    }
+
+    /// Web の公開入口の discard。自分の要求を捨てたとき（自分の現在の要求のとき）だけ `abort` で取り消しを依頼する。
+    /// 確定が届くまで slot は残り、次の開始は busy のまま。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn discard_public(request_id: u64, abort: impl FnOnce(u64)) -> bool {
+        let discarded = PUBLIC.discard(&SLOT, request_id);
+        if discarded {
+            abort(request_id);
+        }
+        discarded
+    }
+
+    /// slot から要求が消えたときに公開側へ返す値（Web には再生成の reset が無く、通常は起きない）。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn lost() -> Outcome {
+        Err(super::FAILED_TEXT.to_string())
+    }
 
     /// 「使えるか」の結果を置く。不一致・未登録・既に結果ありは捨てて `false`。
     pub(crate) fn deliver_check(
@@ -140,6 +241,7 @@ pub(crate) mod bridge {
 
     /// Activity 再生成直後に登録表（`fandhe_runtime::teardown`）から呼ばれる。保留中の要求は復元せず破棄し、旧 `request_id`
     /// の完了を無視させる。
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn reset() {
         SLOT.reset()
     }
@@ -151,9 +253,21 @@ pub fn reset_pending_tracking() {
     bridge::reset();
 }
 
+/// Web の確定を画面用の結果へ写す（公開入口・画面 effect の両方が使う）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn settled_outcome(settled: crate::web::Settled) -> bridge::Outcome {
+    match settled {
+        crate::web::Settled::Check(r) => check_outcome(r),
+        crate::web::Settled::Pay(r) => pay_outcome(r),
+    }
+}
+
 /// 画面側の要求の持ち主印（公開入口の要求と同じ [`bridge::SLOT`] を共有するため、自分の分だけを追う）。
-#[cfg(any(target_os = "android", test))]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
+#[cfg_attr(
+    not(any(target_os = "android", target_arch = "wasm32")),
+    allow(dead_code)
+)]
 static SCREEN_OWNER: fandhe_runtime::request_slot::SlotOwner =
     fandhe_runtime::request_slot::SlotOwner::new();
 
@@ -213,7 +327,7 @@ fn drive_callback(
     );
 }
 
-#[cfg(any(not(target_os = "android"), test))]
+#[cfg(any(not(any(target_os = "android", target_arch = "wasm32")), test))]
 fn drive_sync(
     state: &PaymentRequestState,
     sender: &CompletionSender<PaymentRequestState>,
@@ -249,14 +363,57 @@ pub fn payment_request_effect(
     );
 }
 
-/// `registry.rs` から配線される effect ドライバ（Android 以外。常に「使えない」を表示する）。
-#[cfg(not(target_os = "android"))]
+/// `registry.rs` から配線される effect ドライバ（Android・Web 以外。常に「使えない」を表示する）。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 pub fn payment_request_effect(
     state: &PaymentRequestState,
     sender: &CompletionSender<PaymentRequestState>,
 ) {
     register_teardown();
     drive_sync(state, sender, platform_payment_request().as_ref());
+}
+
+/// Web の画面 effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。要求 1 件ごとに 1 回だけ `canMakePayment()` /
+/// `show()` を呼ぶ（押下に続く同期区間の中で。`show()` は transient activation が要る）。effect はマイクロタスクへ退避されて
+/// 同じ世代を再観測するため、マウントごとの発送済み世代で二重に発送しない。slot は進行中の印にだけ使い（公開入口と互いに
+/// 置き換えない。先行があれば失敗を表示する）、確定したら slot と印を空けてから画面へ書き戻す。
+/// 破棄済みマウントへの書き戻しは `Applier::apply` が捨てる。
+#[cfg(target_arch = "wasm32")]
+pub fn payment_request_effect(
+    state: &PaymentRequestState,
+    applier: &fandhe_platform_web::Applier<PaymentRequestState>,
+) {
+    register_teardown();
+    crate::web::register_release();
+    let Some(view) = take_request(state) else {
+        return;
+    };
+    let generation = view.generation;
+    let mount_id = applier.mount_id();
+    if !crate::web::mark_dispatched(mount_id, generation) {
+        return;
+    }
+    applier.apply(mark_running);
+    let Some(request_id) = bridge::begin_screen() else {
+        applier.apply(move |s| finish(s, generation, Err(FAILED_TEXT.to_string())));
+        return;
+    };
+    let finish_with = move |applier: &fandhe_platform_web::Applier<PaymentRequestState>,
+                            settled: crate::web::Settled| {
+        bridge::SLOT.clear(request_id);
+        SCREEN_OWNER.release(request_id);
+        let outcome = settled_outcome(settled);
+        applier.apply(move |s| finish(s, generation, outcome));
+    };
+    let done = applier.clone();
+    let pay = matches!(view.action, PaymentAction::Pay);
+    let started = crate::web::start_screen(mount_id, generation, pay, move |settled| {
+        finish_with(&done, settled)
+    });
+    if let Err(settled) = started {
+        finish_with(applier, settled);
+    }
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
@@ -525,6 +682,7 @@ mod tests {
     #[test]
     #[cfg(not(target_os = "android"))]
     fn public_entry_reports_unsupported_and_blocks_until_polled() {
+        let _g = bridge_tests::fresh();
         let id = start_payment_check().expect("空きがあれば登録できる");
         assert!(start_payment().is_none(), "未取得の結果を置き換えない");
         assert_eq!(poll_payment(id.wrapping_add(1)), None);
@@ -541,5 +699,169 @@ mod tests {
         let sender = CompletionSender::new(tx, std::sync::Arc::new(NoopWaker));
         drive_sync(&s, &sender, &Stub(|| Ok(PaymentOutcome::TestAuthorized)));
         assert!(rx.try_recv().is_err());
+    }
+}
+
+/// Web の公開入口と画面が共有する `bridge` の規則（ホストで `start` / `abort` を差し替えて確かめる）。
+#[cfg(test)]
+mod bridge_tests {
+    use super::*;
+    use crate::web::Settled;
+
+    /// プロセス static の `SLOT`・持ち主の印を触るテストを直列化し、始める前に空へ戻す。
+    static BRIDGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    pub(super) fn fresh() -> std::sync::MutexGuard<'static, ()> {
+        let g = BRIDGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::SLOT.reset();
+        SCREEN_OWNER.release(SCREEN_OWNER.current());
+        bridge::PUBLIC
+            .owner()
+            .release(bridge::PUBLIC.owner().current());
+        g
+    }
+
+    fn accepted(_id: u64, _pay: bool) -> Result<(), Settled> {
+        Ok(())
+    }
+
+    fn poll(id: u64) -> Option<bridge::Outcome> {
+        bridge::PUBLIC.poll(&bridge::SLOT, id, bridge::lost)
+    }
+
+    fn settle(id: u64, s: Settled) -> bool {
+        bridge::deliver_settled(id, s)
+    }
+
+    #[test]
+    fn public_result_is_taken_once_and_stale_id_is_dropped() {
+        let _g = fresh();
+        let id = bridge::begin_public(true, accepted).unwrap();
+        assert_eq!(poll(id), None, "未着");
+        assert!(
+            !settle(id + 1, Settled::Pay(Ok(PaymentOutcome::TestAuthorized))),
+            "旧・他の id は捨てる"
+        );
+        assert!(settle(id, Settled::Pay(Ok(PaymentOutcome::Cancelled))));
+        assert_eq!(poll(id), Some(Ok(CoreOutcome::Cancelled)));
+        assert_eq!(poll(id), None, "取り出しは 1 度だけ");
+    }
+
+    #[test]
+    fn start_failure_is_returned_once_by_poll() {
+        let _g = fresh();
+        let id = bridge::begin_public(false, |_, _| {
+            Err(Settled::Check(Err(PaymentRequestError::Unsupported)))
+        })
+        .expect("開始の失敗も id を返す");
+        assert_eq!(poll(id), Some(Ok(CoreOutcome::Unsupported)));
+        assert_eq!(poll(id), None);
+        let id = bridge::begin_public(true, |_, _| Err(Settled::Pay(Ok(PaymentOutcome::Failed))))
+            .unwrap();
+        assert_eq!(poll(id), Some(Err(FAILED_TEXT.to_string())));
+        assert!(
+            bridge::begin_public(true, accepted).is_some(),
+            "取り出し後は受け付ける"
+        );
+    }
+
+    #[test]
+    fn busy_while_pending_or_unfetched_including_screen() {
+        let _g = fresh();
+        let id = bridge::begin_public(true, accepted).unwrap();
+        assert_eq!(bridge::begin_public(false, accepted), None);
+        assert_eq!(bridge::begin_screen(), None, "公開側の進行中は画面も断る");
+        settle(id, Settled::Check(Ok(true)));
+        assert_eq!(
+            bridge::begin_public(true, accepted),
+            None,
+            "未取得の結果を置き換えない"
+        );
+        assert_eq!(bridge::begin_screen(), None, "公開側の未取得の結果も守る");
+        assert_eq!(poll(id), Some(Ok(CoreOutcome::Available)));
+
+        let screen = bridge::begin_screen().expect("空けば画面が始められる");
+        assert_eq!(
+            bridge::begin_public(true, accepted),
+            None,
+            "画面の進行中は公開側を断る"
+        );
+        assert_eq!(
+            poll(screen),
+            None,
+            "画面の要求の id は公開側の poll で取れない"
+        );
+        bridge::SLOT.clear(screen);
+        SCREEN_OWNER.release(screen);
+        assert!(bridge::begin_public(true, accepted).is_some());
+    }
+
+    #[test]
+    fn discard_aborts_keeps_busy_until_settled_and_drops_late_result() {
+        let _g = fresh();
+        let id = bridge::begin_public(true, accepted).unwrap();
+        let mut aborted = Vec::new();
+        assert!(bridge::discard_public(id, |i| aborted.push(i)));
+        assert_eq!(aborted, [id], "進行中の要求の取り消しを依頼する");
+        assert_eq!(poll(id), None, "捨てた id は None");
+        assert!(
+            !bridge::discard_public(id, |i| aborted.push(i)),
+            "2 度目は捨てない"
+        );
+        assert_eq!(aborted, [id], "捨てていない要求は取り消さない");
+        assert_eq!(
+            bridge::begin_public(true, accepted),
+            None,
+            "Promise の確定までは断る"
+        );
+        assert_eq!(bridge::begin_screen(), None, "画面も断る");
+        // 取り消しが間に合わず承認された結果も、持ち主がいないので次の要求へ結びつけない。
+        settle(id, Settled::Pay(Ok(PaymentOutcome::TestAuthorized)));
+        let next = bridge::begin_public(true, accepted).unwrap();
+        assert_ne!(next, id);
+        assert_eq!(poll(next), None, "遅れた結果を新しい要求へ結びつけない");
+    }
+
+    #[test]
+    fn discard_of_other_or_zero_id_does_nothing() {
+        let _g = fresh();
+        let id = bridge::begin_public(true, accepted).unwrap();
+        let mut aborted = Vec::new();
+        for other in [0, id + 1] {
+            assert!(!bridge::discard_public(other, |i| aborted.push(i)));
+        }
+        assert!(aborted.is_empty());
+        assert_eq!(poll(id), None, "自分の要求は残る");
+    }
+
+    #[test]
+    fn settled_never_turns_failure_into_success() {
+        assert_eq!(
+            settled_outcome(Settled::Check(Ok(true))),
+            Ok(CoreOutcome::Available)
+        );
+        assert_eq!(
+            settled_outcome(Settled::Check(Ok(false))),
+            Ok(CoreOutcome::Unsupported)
+        );
+        assert_eq!(
+            settled_outcome(Settled::Pay(Ok(PaymentOutcome::TestAuthorized))),
+            Ok(CoreOutcome::TestAuthorized)
+        );
+        for s in [
+            Settled::Check(Err(PaymentRequestError::Internal("payment_request failed"))),
+            Settled::Pay(Ok(PaymentOutcome::Failed)),
+            Settled::Pay(Err(PaymentRequestError::Internal("payment_request failed"))),
+        ] {
+            assert_eq!(settled_outcome(s), Err(FAILED_TEXT.to_string()));
+        }
+        assert!(bridge::lost().is_err());
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn discard_is_false_off_web() {
+        assert!(!discard_payment(1));
+        assert!(!discard_payment(0));
     }
 }

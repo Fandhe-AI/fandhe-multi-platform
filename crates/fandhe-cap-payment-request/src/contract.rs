@@ -4,8 +4,8 @@
 //! 範囲は「Google Pay の TEST 環境で固定金額の決済シートを出し、結果を返す」まで。**実決済はしない**。
 //! PSP 連携は範囲外。画面（`fandhe_core::screens::payment_request`、端末依存ゼロ）へは
 //! 本 crate の effect ドライバ（`driver.rs`）が写像する。
-//! Web（今は `fandhe-web-dom`、後続の (c)）は wasm で [`PaymentSheet`]（ブロッキング）を呼べないため
-//! trait を実装せず、const と [`outcome_from_dom_error`] だけを共有する（移した後は下の「Web（wasm32）」）。
+//! Web（`web.rs`、#1510）は wasm で [`PaymentSheet`]（ブロッキング）を呼べないため trait を実装せず、
+//! const と [`outcome_from_dom_error`] を使って Promise を begin / poll / discard で返す（下の「Web（wasm32）」）。
 //! Android（Issue #1130 の骨格、実装は #1131、`android.rs`）は Google Pay API（TEST 環境）のコールバック型のため
 //! [`PaymentSheet`] を実装せず、`driver.rs` の pull 型 bridge から Android 用 const と
 //! [`outcome_from_android_result`] を共有する。iOS・macOS は対応表で保留、Windows は非対応のため配線しない。
@@ -49,7 +49,7 @@
 //!
 //! # 期限・ライフサイクル（契約表 1・3）
 //!
-//! アプリ側の期限は掛けない（利用者操作の UI のため）。Web はマウント破棄と `pagehide` で `abort()` し、
+//! アプリ側の期限は掛けない（利用者操作の UI のため）。Web はマウント破棄・`pagehide`・公開入口の discard で `abort()` し、
 //! 古い世代の完了は画面の世代照合で捨てる。`show()` はユーザー操作の有効期間内に呼ぶ必要がある。
 //!
 //! Android も期限は掛けない。決済シートは別 Activity で自アプリの `onPause` / `onStop` を起こすため、
@@ -73,7 +73,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。
 //! Payment Request API は Promise を返すため `platform_payment_request()` は wasm32 でも [`UnsupportedPaymentSheet`]。
 //!
 //! - 入口: 既存の `start_payment_check` / `start_payment` / `poll_payment` の wasm32 分岐（Android と同じ関数・同じ規則）と、
@@ -88,7 +88,8 @@
 //!   `complete` の失敗・その他 → 失敗（固定文言）。上の「課金を起こさない設計」は
 //!   そのまま守る（`response.details` を読まない。const 以外から要求を組み立てない）
 //! - 画面 effect（DOM 出力の `payment_request`）と同じ `bridge::SLOT` を使う。どちらかが進行中・公開側の結果が未取得の間の start は
-//!   `None`、画面は失敗を表示する。期限は張らない
+//!   `None`、画面は失敗を表示する。画面どうしも同じ slot を使うため、同じページの 2 つ目の画面の要求は busy で失敗の文言になる
+//!   （移す前はマウントごとに独立していた）。期限は張らない
 //! - `discard_payment(id)` は公開入口の現在の要求のときだけ `true` を返して記録を捨て、決済シートなら `abort()` する（取り消せる
 //!   操作のため。`consumer-app-structure.md` 8.2 節）。Promise が確定するまで次の start は `None` で、確定した結果は id で照合して捨てる。
 //!   取り消しが間に合わず承認された要求も `complete("success")` でシートを閉じてから結果を捨てる（未確定。課金は上の設計で起きない）。
