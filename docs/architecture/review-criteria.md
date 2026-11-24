@@ -68,3 +68,4 @@ ai-review は P0/P1 を 1 件でも出すと検査を失敗させ、P0/P1 の指
 
 - `AGENTS.md`: 自動レビューの基準の正本。この文書の決定は、「優先度判定の一般規則」・観点 2・「オーナー判断（日付・PR）」へ写す
 - [pr-size.md](../operations/pr-size.md): PR の大きさの目安と切り方
+- [owner-decisions.md](owner-decisions.md): 基準を弱める決定の記録の置き場・降格の順序・確かめ方
