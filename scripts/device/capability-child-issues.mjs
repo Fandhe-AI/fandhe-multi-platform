@@ -70,7 +70,7 @@ const LAYER_EXTRA = {
   a: [
     "失敗系テスト（キャンセル・権限拒否・入力不正・古い世代の完了が成功にならない、非対応 OS が成功を返さない）",
     "**全対象 OS の骨格を先に置く**: 機能 crate（`fandhe-cap-<id>`）の dispatch（`driver.rs` の `platform_<stem>()`（`<stem>` は id の `-` を `_` にした名前）の `#[cfg(...)]` の分岐・`not(any(...))` の fallback 行）を全対象 OS の最終形で書き、まだ実装しない OS は `<Pascal>Error::Unsupported` を返す薄い関数 1 つのスタブを OS 別モジュールに置く。後続の子は自分の OS のモジュールだけを埋め、dispatch・fallback 行・`lib.rs` の OS 別 `mod` 列を触らない",
-    "機能 crate の新設に伴う箇所（`crates/fandhe` の feature と再公開・カタログの `registry.rs`・`node scripts/device/migrate-capability.mjs sync` の一覧・片付けが要るとき（crate ルートから `shutdown`・`reset_*`・`stop_shared_*` を出すとき）の `register_teardown()` の登録）を (a) で済ませる。後続の子は自分の OS のモジュール・薄層・宣言の OS 節・その OS の依存だけを触る。例外は Android の子の `.on_android_recreate(...)` の 1 行と `lib.rs` の Android 限定の再公開、Web の子の `driver.rs` の wasm32 版 effect と `fandhe-web-dom` のマウント（手順は expand-capability の「機能 crate の足し方」節）",
+    "機能 crate の新設に伴う箇所（`crates/fandhe` の feature と再公開・起動前の登録（`src/entry/lifecycle.rs`）・カタログの `registry.rs`・`node scripts/device/migrate-capability.mjs sync` の一覧・片付けが要るとき（crate ルートから `shutdown`・`reset_*`・`stop_shared_*` を出すとき）の `register_teardown()` の登録）を (a) で済ませる。後続の子は自分の OS のモジュール・薄層・宣言の OS 節・その OS の依存だけを触る。例外は Android の子の `.on_android_recreate(...)` の 1 行と `lib.rs` の Android 限定の再公開、Web の子の `driver.rs` の wasm32 版 effect と `fandhe-web-dom` のマウント（手順は expand-capability の「機能 crate の足し方」節）",
     "スタブの OS は対応表で `possible` のまま、`impl` に書かない",
     "スタブを置いた OS のクロスビルド（`cargo build --target ...` か `cargo ndk`）が通る",
     "共通コア画面（`crates/fandhe-core/src/screens/`）の状態・定数・文言は、OS 固有の操作 UI（登録・解除ボタン等）を含め全対象 OS 分を (a) で定義する。後続の子は共通コア画面を触らない",
