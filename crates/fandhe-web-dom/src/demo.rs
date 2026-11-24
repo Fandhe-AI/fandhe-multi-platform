@@ -1371,7 +1371,7 @@ pub fn mount_translation_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「デジタル身分証の提示要求」（親 #186、Issue #959）をマウントする
-/// 検証専用エントリポイント。`super::digital_credentials::digital_credentials_effect` が
+/// 検証専用エントリポイント。`fandhe_cap_digital_credentials::driver::digital_credentials_effect`（#1510 で機能 crate へ移した）が
 /// Digital Credentials API を呼ぶ。起動時には要求を出さず、ボタンを押したときに出す。
 /// mount は画面を 1 回しか組まないため処理中もボタンは出たままだが、`request` は Idle 以外で no-op、
 /// 二重発送は effect 側の世代記録が防ぐので挙動は変わらない。
@@ -1384,7 +1384,7 @@ pub fn mount_digital_credentials_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_digital_credentials_screen(&initial_state),
         initial_state,
-        super::digital_credentials::digital_credentials_effect,
+        fandhe_cap_digital_credentials::driver::digital_credentials_effect,
     )
 }
 

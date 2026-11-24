@@ -223,8 +223,6 @@ pub mod autofill_otp;
 /// 型サンプル「バーコード・QR 読み取り」の Web 経路（Issue #559）。[`bluetooth_le`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod barcode_scan;
-/// 型サンプル「デジタル身分証の提示要求」の Web 経路（Issue #959）。[`bluetooth_le`] と同じ理由で gate を外す。
-pub mod digital_credentials;
 /// 型サンプル「ライト（トーチ）」の Web 経路（Issue #462）。[`bluetooth_le`] と同じ理由で gate を外す。
 pub mod flashlight;
 /// 型サンプル「全画面表示」の Web 経路（Issue #1315）。[`bluetooth_le`] と同じ理由で gate を外す。
