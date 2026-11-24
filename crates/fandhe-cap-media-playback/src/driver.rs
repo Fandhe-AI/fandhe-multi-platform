@@ -516,6 +516,9 @@ mod tests {
     }
 
     const D: Duration = Duration::from_secs(5);
+    /// 次のフレームで必ず期限切れになる期限。sleep で実時間を待たずに期限超過を作る（実行の遅れで
+    /// 最初のフレームが期限を越えて落ちないよう、期限前のフレームは `D` で回す。#1319）。
+    const EXPIRED: Duration = Duration::ZERO;
 
     #[test]
     fn sync_play_becomes_playing_and_polls() {
@@ -596,17 +599,15 @@ mod tests {
     fn deadline_fails_stops_and_drops_late_playing() {
         let mut h = H::new(Fake::new(false));
         play(&mut h.state);
-        let d = Duration::from_millis(20);
-        h.drive(d);
+        h.drive(D);
         assert_eq!(h.state.phase, AudioPhase::Loading);
-        std::thread::sleep(Duration::from_millis(40));
         // 期限超過後に Playing が確定していても成功にしない。
         h.fake.set_phase(PlaybackPhase::Playing);
-        assert_eq!(h.drive(d), None);
+        assert_eq!(h.drive(EXPIRED), None);
         assert_eq!(h.state.phase, AudioPhase::Failed(AudioFailure::Timeout));
         assert_eq!(h.fake.0.lock().unwrap().stops, 1);
         h.fake.set_phase(PlaybackPhase::Playing);
-        h.drive(d);
+        h.drive(EXPIRED);
         assert_eq!(h.state.phase, AudioPhase::Failed(AudioFailure::Timeout));
     }
 
@@ -614,13 +615,11 @@ mod tests {
     fn interrupt_before_deadline_stays_interrupted_after_deadline() {
         let mut h = H::new(Fake::new(false));
         play(&mut h.state);
-        let d = Duration::from_millis(20);
-        h.drive(d);
+        h.drive(D);
         assert_eq!(h.state.phase, AudioPhase::Loading);
         // 背景中はフレームが回らず、その間に期限が過ぎる。
         h.fake.set_phase(PlaybackPhase::Interrupted);
-        std::thread::sleep(Duration::from_millis(40));
-        assert_eq!(h.drive(d), None);
+        assert_eq!(h.drive(EXPIRED), None);
         assert_eq!(h.state.phase, AudioPhase::Interrupted);
         assert_eq!(h.fake.0.lock().unwrap().stops, 0);
     }
@@ -746,11 +745,9 @@ mod tests {
     #[test]
     fn play_during_unapplied_pause_times_out_without_fresh_playing() {
         let (mut h, _lp) = resumed_during_unapplied_pause();
-        let d = Duration::from_millis(20);
-        h.drive(d);
+        h.drive(D);
         assert_eq!(h.state.phase, AudioPhase::Loading);
-        std::thread::sleep(Duration::from_millis(40));
-        h.drive(d);
+        h.drive(EXPIRED);
         assert_eq!(h.state.phase, AudioPhase::Failed(AudioFailure::Timeout));
     }
 
