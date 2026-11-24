@@ -10,7 +10,10 @@
 //! - それ以外のネイティブ（macOS・Linux・Windows・iOS）は対応表で保留または非対応のため、同期で
 //!   [`UnsupportedPaymentSheet`] を呼び「使えない」を表示する
 //!
-//! **dispatch はこれが最終形**で、後続の子は触らない。Web は `fandhe-web-dom`。
+//! **dispatch はこれが最終形**で、後続の子は触らない。Web は今は `fandhe-web-dom`。本 crate の `web.rs` へ移した後（#1510）は、
+//! [`start_payment_check`] / [`start_payment`] / [`poll_payment`] の wasm32 分岐・新しい `discard_payment` と、DOM 出力の画面用の
+//! 同名の wasm32 版 `payment_request_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う
+//! （`contract` の「Web（wasm32）」）。
 
 use crate::contract::{PaymentOutcome, PaymentSheet, UnsupportedPaymentSheet};
 use crate::error::PaymentRequestError;

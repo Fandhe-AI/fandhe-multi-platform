@@ -7,7 +7,7 @@
 //! effect ドライバ（`driver.rs`）が写像する。
 //!
 //! 全ネイティブ OS は同期で `Unsupported`（iOS は Apple の許可待ち、Android は GMS 依存で保留、
-//! macOS・Windows・Linux は対象外）。Web は `fandhe-web-dom`（後続の (c)）が const と純関数だけを共有する。
+//! macOS・Windows・Linux は対象外）。Web は今は `fandhe-web-dom`（後続の (c)）が const と純関数だけを共有する（移した後は下の「Web（wasm32）」）。
 //! ブロッキング trait は置かない。iOS / Android に着手するときに `NotShared` を「取り消し」と
 //! 「該当なし」に分け、blocking trait と `RequestSlot` を足す。
 //!
@@ -38,6 +38,29 @@
 //! 画面・console・storage・ネットワークに出さないこと、画面の破棄と `pagehide` での解除。
 //! 守らない: 取り消しと該当なしの区別、応答の正しさ（署名・発行者・nonce は照合しない）、
 //! 端末間提示（QR + BLE）の所要時間、複数タブ、JS メモリ上に応答が一時的に残ること。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。移すまで wasm32 は `Unsupported`。
+//! `navigator.credentials.get()` は Promise を返すため、同期の `platform_digital_credentials()` は wasm32 でも `Unsupported`。
+//!
+//! - 入口: 新しい `begin_digital_credentials()` が要求 id を返し、`poll_digital_credentials(id)` が
+//!   `Option<Result<CredentialOutcome, DigitalCredentialsError>>` を 1 度だけ返す。使わない要求は `discard_digital_credentials(id)` で
+//!   捨てる。wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（全ネイティブ OS が `Unsupported` のため）
+//! - begin は事前判定（secure context・`navigator.credentials`・`DigitalCredential.userAgentAllowsProtocol(`[`PROTOCOL`]`)`）を
+//!   通してから、[`request_json`] の要求で `get({ digital, signal })` を同期で呼んで戻る（transient activation の前に `await` を
+//!   挟まない）。事前判定で使えない → `Err(Unsupported(FEATURE))`、判定自体の例外・乱数か `AbortController` を作れない・
+//!   同期例外 → `Err(Internal("digital_credentials failed"))`。結果は届かない（画面 effect は移す前と同じく、同期例外も
+//!   reject と同じ表で写す）
+//! - 結果: 解決値を [`outcome_from_response`]、reject を [`outcome_from_dom_error`] で写す（表は上の「結果の種類」）。
+//!   `Ok(Responded)` は応答があったことだけで、中身（`data`）は読まない・返さない
+//! - 画面 effect（DOM 出力の `digital_credentials`）と同じ `RequestSlot` を使う（今の driver は slot を持たないため、wasm32 に
+//!   `bridge` を足す）。どちらかが進行中・公開側の結果が未取得の間の begin は `Err(Internal("digital_credentials busy"))`。
+//!   期限は張らない
+//! - discard は記録を捨てたうえで要求の `AbortController` で `abort()` する（取り消せる操作のため。`consumer-app-structure.md`
+//!   8.2 節）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる
+//! - `pagehide`（bfcache 退避を含む）は画面・公開入口とも進行中の要求を `abort()` し、公開側の poll は `Ok(Cancelled)` を返す。
+//!   画面のマウント破棄は画面の要求だけを取り消す（移す前と同じ）
 
 use crate::error::DigitalCredentialsError;
 use fandhe_device::passkey::base64url_encode;

@@ -13,7 +13,10 @@
 //!   画面の外の入口（同期の [`platform_passkey_signin`] と打ち切れる [`begin_passkey_signin`] /
 //!   [`poll_passkey_signin`] / [`discard_passkey_signin`]）も同じ slot を使う
 //! - macOS / Linux / iOS: 対応表で保留または非対応のため、同期で `UnsupportedPasskey`
-//!   を呼び「使えない」を表示する。Web は `fandhe-web-dom`（#344）
+//!   を呼び「使えない」を表示する
+//! - Web（wasm32）: 今は本ドライバを通らない（`fandhe-web-dom`、#344）。本 crate の `web.rs` へ移した後（#1510）は、
+//!   [`begin_passkey_signin`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `passkey_signin_effect`
+//!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）
 
 use crate::contract::{PasskeyOp, PasskeyOutcome, PasskeySummary};
 use crate::error::PasskeySigninError;

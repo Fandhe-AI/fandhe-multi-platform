@@ -146,6 +146,19 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   - 期限は張らない（Promise は取り消せない）。確定するまで次の begin は画面・公開入口とも busy で断る
   - 画面 effect はマウントごとの発送記録で同じ要求を二重に始めない。確定したら slot を片付けてから画面へ書き戻し、
     破棄済みのマウントへは書かない
+- 認証・決済の 4 機能（#1510 の biometric-auth・passkey-signin・digital-credentials・payment-request）も上の形にそろえる。
+  違いはブラウザ側で取り消せること（WebAuthn・Digital Credentials は `AbortSignal`、Payment Request は `abort()`）で、次を足す
+  - discard は記録を捨てたうえで、進行中の要求を取り消す（取り消せる操作を取り消さないと、利用者が OS の画面を閉じるまで
+    次の begin が busy のまま残るため。`consumer-app-structure.md` 8.2 節）。Promise が確定するまで busy は解かず、確定した結果は
+    id で照合して捨てる。取り消しが間に合わず OS 側で済んだ操作（パスキーの登録など）は未確定として扱う
+  - 取り消し用の手（`AbortController`・`PaymentRequest`）は slot の進行中の要求 1 件に結びつけて持つ。画面のマウント破棄で
+    取り消すのは画面の要求だけ。biometric-auth は移す前と同じくマウント破棄・`pagehide` では取り消さない（reject の表に
+    `AbortError` の行が無く、取り消すと公開側に `Failed` が届くため）。`pagehide` で取り消す機能（passkey-signin・digital-credentials・payment-request）は公開入口の
+    要求も取り消し、公開側の poll は取り消しの結果（`NotAllowed`・`Cancelled`）を返す
+  - 入口は既存の公開入口があればその wasm32 分岐にする（passkey-signin は `begin_passkey_signin` 系、payment-request は
+    `start_payment_check` / `start_payment` / `poll_payment` に `discard_payment` を足す）。無ければ `begin_<stem>` 系を足す
+    （biometric-auth・digital-credentials）。digital-credentials の driver は slot を持たないため wasm32 に `bridge` を足す
+  - 各 crate の `contract.rs` の「Web（wasm32）」節が、入口・開始の失敗・結果の写像・取り消しの扱いの正
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

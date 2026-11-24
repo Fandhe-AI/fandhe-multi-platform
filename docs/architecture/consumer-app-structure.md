@@ -258,7 +258,9 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     受け取られない分は、画面の次の開始か機能の破棄で解放します（一時ファイルなどの資源を含む）
   - 結果は要求ごとに 1 回だけ届けます
   - 結果が届かないまま失われた要求は、失敗として 1 回だけ知らせます
-  - discard は Rust 側の記録だけを捨てます。遅れて届いた結果は id で照合して捨て、新しい要求へ結びつけません
+  - discard は Rust 側の記録を捨てます。遅れて届いた結果は id で照合して捨て、新しい要求へ結びつけません。
+    ネイティブの操作は記録を捨てるだけです。ブラウザ側で取り消せる操作（Web の WebAuthn・Digital Credentials・Payment Request。#1510）は、記録を捨てたうえで
+    取り消しも依頼します。取り消しの結果が届くまで次の begin は busy のままで、届いた結果は同じく捨てます
   - OS 側でまだ進行中なら、次の begin を OS の観測で busy にします
 - 同期の入口が OS の完了まで待つ機能（calendar の `platform_calendar().add_event`・live-activity の `run_live_activity` など）も、
   同じ begin / poll / discard を公開します。同期の入口は期限を持たず（OS の操作は取り消せず、推測の期限で失敗を返すと後から効いて再試行で
@@ -269,7 +271,8 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
 - 同期の入口が OS の完了まで待っても、OS 側の処理を取り消せる機能（bluetooth-le の走査・tts の発話）は begin / poll / discard を要しません。
   すでに公開している停止の入口が、OS のコールバックが来なくても同期の入口の待ちを戻します。期限は置きません
   （走査には権限ダイアログの応答待ちが入り、発話には長さの上限がないため）。discard は取り消せない操作のための部品で、
-  取り消せる操作に使うと、詰まった OS の要求の間は次の begin が busy のままになります
+  取り消せる操作に使うと、詰まった OS の要求の間は次の begin が busy のままになります。Web の Promise 型で停止の入口を
+  持たない機能は、discard が取り消しを兼ねます（上の discard の項）
   - bluetooth-le: 別スレッドから `stop_shared_scan` を呼ぶと、`scan` の待ちは `Cancelled` で戻ります。
     画面の走査も、結果がまだ画面へ渡っていなければ同じ呼び出しで `Cancelled` で終わります
   - tts: `Tts::stop` が `Ok` を返した後は、止める前の発話の `wait_outcome` が戻ります。macOS・Windows（`CommandTts`）は

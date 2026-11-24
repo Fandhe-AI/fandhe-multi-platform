@@ -22,6 +22,12 @@
 //! [`UnsupportedBiometricAuth`]（`crate::contract::UnsupportedBiometricAuth`）
 //! を `BiometricAuth` トレイト経由で呼び、`Unsupported("biometric_auth")` を画面へ
 //! 固定文言として表示する。
+//!
+//! # Web（wasm32）
+//!
+//! 今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1510）は、`begin_biometric_auth` /
+//! `poll_biometric_auth` / `discard_biometric_auth` と、DOM 出力の画面用の同名の wasm32 版 `biometric_check_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）。
 
 #[cfg(not(any(
     target_os = "macos",

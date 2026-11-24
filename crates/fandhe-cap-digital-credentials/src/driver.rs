@@ -4,8 +4,11 @@
 //! 契約と守る範囲は `crate::contract` のモジュール doc を参照。
 //!
 //! 全ネイティブ OS（macOS・Linux・Windows・iOS・Android）は同期で `Unsupported` を返す。
-//! **dispatch はこれが最終形**で、後続の子は触らない。Web は `fandhe-web-dom`。
-//! ワーカーを持たないため `RequestSlot` は使わない。
+//! **dispatch はこれが最終形**で、後続の子は触らない。Web は今は `fandhe-web-dom`。
+//! ワーカーを持たないため `RequestSlot` は使わない。本 crate の `web.rs` へ移した後（#1510）は、wasm32 にだけ
+//! `bridge`（`RequestSlot`）を置き、`begin_digital_credentials` / `poll_digital_credentials` / `discard_digital_credentials` と
+//! DOM 出力の画面用の同名の wasm32 版 `digital_credentials_effect`（`fandhe_platform_web::Applier` を受け取る）が使う
+//! （`contract` の「Web（wasm32）」）。
 
 use crate::contract::{CredentialOutcome, FEATURE};
 use crate::error::DigitalCredentialsError;

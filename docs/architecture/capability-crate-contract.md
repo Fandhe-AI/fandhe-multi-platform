@@ -61,7 +61,8 @@ begin / poll / discard 型の入口も出します。同期の入口が OS の�
 
 - 入口の名前は `begin_<stem>` / `poll_<stem>` / `discard_<stem>` にそろえます（`PublicEntry` の doc と同じ）
 - 結果は要求ごとに 1 回だけ届けます。届かないまま失われた要求は、失敗として 1 回だけ知らせます
-- discard は Rust 側の記録だけを捨てます。遅れて届いた結果は id で照合して捨てます
+- discard は Rust 側の記録を捨てます。遅れて届いた結果は id で照合して捨てます。ネイティブの操作は記録を捨てるだけで、
+  ブラウザ側で取り消せる操作は取り消しも依頼します（`consumer-app-structure.md` 8.2 節）
 - OS 側でまだ進行中なら、次の begin は busy で断ります
 - 部品は `fandhe_runtime::request_slot` の `RequestSlot`（要求 1 件の追跡）・`SlotOwner`（画面と公開入口の排他）・
   `PublicEntry`（公開入口の poll・discard・同期の待ち）です。同じ仕組みを新しく書きません
