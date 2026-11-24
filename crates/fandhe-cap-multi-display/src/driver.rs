@@ -9,9 +9,16 @@
 //! 成功にしない）。
 //!
 //! dispatch（[`platform_multi_display`]）は全対象 OS の最終形。Android は
-//! 本 crate の `android.rs`（`DisplayManager` を JNI で読む実装）、Web は `fandhe-web-dom` 側（#1344）、
+//! 本 crate の `android.rs`（`DisplayManager` を JNI で読む実装）、Web は今は `fandhe-web-dom` 側（#1344。移した後は下の「Web（wasm32）」）、
 //! iOS は本 crate の `ios.rs`（scene の `UIScreen`、Issue #27）、Linux 等は
 //! `UnsupportedMultiDisplay` 固定でダミーの成功へ倒さない。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1512）は、公開入口の `begin_multi_display` / `poll_multi_display` / `discard_multi_display` と、
+//! DOM 出力の画面用の同名の wasm32 版 `multi_display_show_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 両者は slot を共有しない。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! Web 専用の `MultiDisplayError::PermissionDenied` は画面では許可なしの表示へ写す。
 
 use std::sync::Mutex;
 use std::time::Instant;
@@ -31,7 +38,8 @@ use fandhe_core::screens::multi_display_show::{
 
 use fandhe_runtime::CompletionSender;
 
-/// 現在のプラットフォームに応じた実装を返す（状態を持たないため呼び出しごとに構築）。
+/// 現在のプラットフォームに応じた実装を返す（状態を持たないため呼び出しごとに構築）。Web（wasm32）は移した後も
+/// `Unsupported` で、begin / poll を使う。
 pub fn platform_multi_display() -> Box<dyn MultiDisplay> {
     #[cfg(target_os = "windows")]
     {

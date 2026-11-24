@@ -5,7 +5,7 @@
 //! 返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //! 契約（冪等・エラー種別・守る範囲）の SSOT は `crate::contract`。
 //!
-//! Web（wasm32）は本経路を通らず `fandhe-web-dom` が Screen Wake Lock API へ直接配線する（#1281）。
+//! Web（wasm32）は今は本経路を通らず `fandhe-web-dom` が Screen Wake Lock API へ直接配線する（#1281。移した後は下の「Web（wasm32）」）。
 //!
 //! # スレッド
 //!
@@ -20,6 +20,12 @@
 //! `ios`。Android（#1280）: `android`。
 //! dispatch・共通コア画面は本 PR で最終形にしてある。それ以外（Linux）は
 //! `UnsupportedScreenWakeLock` 固定。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1512）は、公開入口の `begin_screen_wake_lock` / `poll_screen_wake_lock` /
+//! `discard_screen_wake_lock` / `screen_wake_lock_held` と、DOM 出力の画面用の同名の wasm32 版 `wake_lock_toggle_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。両者は sentinel と slot を共有しない（`contract` の「Web（wasm32）」）。
 
 use std::sync::Arc;
 
@@ -32,7 +38,8 @@ use fandhe_core::screens::wake_lock_toggle::{
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた `ScreenWakeLock` 実装を返す（プロセスで 1 個）。
-/// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
+/// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。Web（wasm32）は移した後も `Unsupported` で、
+/// begin / poll と `screen_wake_lock_held` を使う。
 pub fn platform_screen_wake_lock() -> Arc<dyn ScreenWakeLock> {
     use std::sync::OnceLock;
     static INSTANCE: OnceLock<Arc<dyn ScreenWakeLock>> = OnceLock::new();

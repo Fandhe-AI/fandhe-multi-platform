@@ -1,6 +1,6 @@
 //! screen-orientation の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1334）。画面の向きの固定・解除と読み戻し。
 //!
-//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`screen_orientation_show_effect`）と、Web の `fandhe-web-dom`（`parse_reading` などの純関数だけを共有）。
+//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`screen_orientation_show_effect`）と、Web の今の `fandhe-web-dom`（`parse_reading` などの純関数だけを共有。#1512 で本 crate の `web.rs` へ移し、`platform_screen_orientation()` の wasm32 分岐で返す）。
 //! iOS・Android が実装し（Android は `ScreenOrientationLifecycle` が Helper を Activity ごとに付ける）、他の OS は `Unsupported`。
 //! 守る範囲は依頼と完了の分離・失敗を成功と見せないこと・期限後に適用しないこと、
 //! 守らない範囲は分割画面・マルチウィンドウでの OS による無視・再生成での固定の引き継ぎ（`contract` の doc を参照）。

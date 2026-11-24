@@ -35,6 +35,37 @@
 //! プロセス終了時の後片付け（macOS はアサーションがプロセス終了で解放され、Windows は
 //! スレッド終了でフラグが消える。OS が代わりに片付けるため同期させない）。いずれも表示が
 //! 一時的に食い違うだけで、データ消失・資源漏れ・嘘の成功には至らない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! `navigator.wakeLock.request("screen")` と `WakeLockSentinel.release()` は Promise を返し、取得の失敗は reject でしか分からない。
+//! `set_keep_awake` の `Ok` を「効いている」の意味で返せないため、同期の `platform_screen_wake_lock()` は wasm32 でも
+//! [`UnsupportedScreenWakeLock`]。
+//!
+//! - 入口: 新しい `begin_screen_wake_lock(keep)` が要求 id を返し、`poll_screen_wake_lock(id)` が
+//!   `Option<Result<(), ScreenWakeLockError>>` を 1 度だけ返す。使わない要求は `discard_screen_wake_lock(id)` で捨てる。
+//!   いま効いているかは新しい `screen_wake_lock_held()`（同期）が、公開入口の sentinel の `released` で答える（[`ScreenWakeLock::is_held`] の Web 版）。
+//!   wasm32 以外の 4 関数は `Unsupported` / `None` / `false` / `false`（同期の [`ScreenWakeLock`] を使う）
+//! - begin は API を同期で呼んでから戻る。secure context でない・`navigator.wakeLock` か `request` が無い → `Err(Unsupported)`、
+//!   同期例外 → `Err(Internal)`。結果は届かない
+//! - 取得（`keep = true`）: 生きている sentinel を持っていれば API を呼ばず `Ok`（冪等）。resolve した sentinel の `released` が
+//!   偽なら保持して `Ok`、真なら保持せず `Err(Internal)`。reject（`NotAllowedError` を含む）→ `Err(Internal)`。権限ダイアログも
+//!   利用者が取り消す経路も無いため、`PermissionDenied`・`Cancelled` は作らない（上の「エラー種別」と同じ二値）
+//! - 解除（`keep = false`）: 持っていなければ `Ok`（冪等）。`release()` の resolve → `Ok`。reject・同期例外で sentinel がまだ
+//!   効いていれば保持し直して `Err(Internal)`（効いているものを効いていないと見せない）
+//! - 抑止の希望は begin の `keep` で決まり、取得の失敗・途中の取得の discard で外れる。タブが隠れるとブラウザが sentinel を解放し、`release` イベントで
+//!   `screen_wake_lock_held()` が偽になる。希望が残っていれば可視に戻ったとき取り直す（ネイティブの「前面にいる間は抑止」に
+//!   そろえる）。取り直しは poll に届けず、失敗しても `screen_wake_lock_held()` が偽のまま次の可視復帰で再試行する。
+//!   `visibilitychange` は初回の begin で購読し、ページの寿命まで持つ
+//! - 公開入口は自分の sentinel と要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `wake_lock_toggle`）と
+//!   slot を共有しない。sentinel は取得ごとに独立した資源で、ブラウザはどれか 1 つが効いていれば抑止するため、片方の解除は
+//!   他方の抑止を外さない（画面のマウント同士と同じ扱い）。公開入口の要求が途中の間の begin は `Err(Internal)`
+//! - discard は記録を捨て、途中の取得を取り消す（Promise は取り消せないので、resolve した sentinel を保持せずすぐ解放する）。
+//!   途中の解除はそのまま進む。確定まで次の begin は busy で、確定した結果は id で照合して捨てる。取得が済んだ後の discard は
+//!   抑止を外さない（解除は `begin(false)`）
+//! - 画面のマウント破棄は公開入口の sentinel に触れない。ページ終了時の後片付けはブラウザに任せる（上の「守らない範囲」と同じ）
+//! - 例外の `message` は保持・出力しない
 
 use crate::error::ScreenWakeLockError;
 

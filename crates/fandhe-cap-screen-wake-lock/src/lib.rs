@@ -4,8 +4,8 @@
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`wake_lock_toggle_effect`] を画面
-//! （`fandhe_core::screens::wake_lock_toggle`）の effect として登録する。Web の実装は `fandhe-web-dom`
-//! に残る。egui・`fandhe-device` には依存しない。
+//! （`fandhe_core::screens::wake_lock_toggle`）の effect として登録する。Web の実装は今は `fandhe-web-dom`
+//! に残る（#1512 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）。egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`ScreenWakeLock`] の契約（`contract.rs`）を参照。
 

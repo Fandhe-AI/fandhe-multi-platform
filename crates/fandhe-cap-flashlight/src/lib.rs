@@ -1,6 +1,6 @@
 //! flashlight（ライト・トーチの点灯 / 消灯）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //! iOS は `AVCaptureDevice.torchMode`、Android は `CameraManager.setTorchMode`、Windows は `Lamp`、Web は
-//! `fandhe-web-dom` が `MediaStreamTrack` で実装する（Web の本体は `fandhe-web-dom` に残り、本 crate の契約の定数を使う）。
+//! 今は `fandhe-web-dom` が `MediaStreamTrack` で実装する（本 crate の契約の定数を使う。#1512 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）。
 //! `fandhe-gallery` の画面登録から effect `flashlight_toggle_effect` が呼ばれる。
 //!
 //! 守る範囲: 1 プロセス内の順序、失敗を成功と見せないこと、背景中と破棄後に点けないこと（OS から読み戻した値だけを「点灯中」と出す）。

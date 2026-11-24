@@ -33,7 +33,27 @@
 //!
 //! - iOS: `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden`
 //! - Android: `WindowInsetsControllerCompat.hide(systemBars())`（ジェスチャーで一時表示される）
-//! - Web: `requestFullscreen` を `fandhe-web-dom` から呼び、`fullscreenchange` で反映
+//! - Web: `requestFullscreen` を今は `fandhe-web-dom` から呼び、`fullscreenchange` で反映（移した後は下の「Web（wasm32）」）
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! [`Fullscreen`] は依頼と読み戻しに分かれているので、Web も同期の `platform_fullscreen_immersive()` の wasm32 分岐で実装を返す
+//! （begin / poll は足さない。`sender` は使わない）。Promise の結果は読み戻しにだけ表れ、`Ok` は macOS・Windows と同じく依頼を出しただけを表す。
+//!
+//! - `request(on)`: [`Fullscreen::is_fullscreen`] がすでに `Some(on)` なら API を呼ばず `Ok`（通常時の `exitFullscreen()` は
+//!   reject されるため）。全画面へは `documentElement.requestFullscreen()`、戻すのは `document.exitFullscreen()` を同期で呼ぶ。
+//!   関数が無い・全画面へ入るときに `document.fullscreenEnabled` が真でない → `Err(Unsupported)`（prefixed API は使わない）、
+//!   同期例外 → `Err(Internal)`。戻り値の Promise は待たず、reject は捨てる（未処理の reject を残さない。成否は読み戻しで決まる）
+//! - 利用者の操作から間を置かずに呼ぶ（`requestFullscreen()` は transient activation が要る）。失った後の呼び出しはブラウザが
+//!   reject し、読み戻しが変わらないまま呼び出し側の期限で失敗になる（`fullscreenerror` を成功にしない）
+//! - `is_fullscreen()`: `document.fullscreenElement` が `null` → `Some(false)`、object → `Some(true)`、それ以外 → `None`
+//! - 初回の呼び出しで `fullscreenchange`（Esc での解除もここに届く）を購読し、`fandhe_runtime::request_repaint()` で次のフレームに
+//!   読み戻させる。購読はページの寿命まで持つ
+//! - 画面（DOM 出力の `fullscreen_toggle`）の挙動は移す前と同じ。画面と公開入口は同じ document の全画面を読み書きするので、
+//!   片方の切り替えは他方の読み戻しにも表れる（OS の全画面と同じ）
+//! - 守らない範囲: 期限の後にブラウザが遅れて切り替えたときの失敗（表示は追従する）、iframe に `allow="fullscreen"` が無いことによる
+//!   `Unsupported`、ページ終了時の後片付け（ブラウザが戻す）
 
 use crate::error::FullscreenImmersiveError;
 

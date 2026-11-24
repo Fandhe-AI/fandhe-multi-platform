@@ -178,6 +178,16 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     期限は `performance.now()` で測る
   - bluetooth-le の `stop_shared_scan` は wasm32 では Web の要求に触れない（ダイアログが残ったまま次の begin を通さないため）
   - 各 crate の `contract.rs` の「Web（wasm32）」節が正。DOM 出力の画面の挙動は移す前と変えない
+- 画面の制御の 5 機能（#1512 の screen-wake-lock・screen-orientation・fullscreen-immersive・flashlight・multi-display）も上の形にそろえる。
+  違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - screen-orientation・fullscreen-immersive は trait が依頼と読み戻しに分かれているため、begin / poll を足さず、同期の
+    `platform_<stem>()` に wasm32 分岐を足して `web.rs` の実装を返す。DOM 出力の画面の effect も同じ実装を使う
+  - screen-wake-lock・flashlight・multi-display は `begin_<stem>` 系を新しく足す。状態を読む同期の入口（`screen_wake_lock_held`・
+    `flashlight_is_on`）と、multi-display の Web 専用の `MultiDisplayError::PermissionDenied` も足す
+  - 3 機能の公開入口は自分だけの `RequestSlot` と資源を持ち、画面と共有しない（上の「確定まで画面・公開入口とも busy」の例外）
+  - ネイティブ版の effect が `Instant::now()` に届く機能（screen-orientation・fullscreen-immersive・flashlight・multi-display）は、
+    その effect を `cfg(not(target_arch = "wasm32"))` で外し、同名の wasm32 版を置く。期限は `performance.now()` で測る
+  - DOM の effect はマイクロタスクへ遅らせて走るため、連打で同じ世代を観測し直す。発送記録（発送済み・途中）で二重に始めない
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す
