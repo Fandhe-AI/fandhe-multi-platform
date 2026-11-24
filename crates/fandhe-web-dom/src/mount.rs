@@ -321,7 +321,6 @@ fn release_features(mount_id: u64) {
     super::picture_in_picture::release_mount(mount_id);
     super::media_cast::release_mount(mount_id);
     super::screen_capture::release_mount(mount_id);
-    super::app_badge::release_mount(mount_id);
     super::print_page::release_mount(mount_id);
     super::passkey::release_mount(mount_id);
     super::digital_credentials::release_mount(mount_id);

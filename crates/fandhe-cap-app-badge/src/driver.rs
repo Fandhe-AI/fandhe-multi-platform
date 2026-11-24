@@ -9,9 +9,8 @@
 //!   打ち切れる [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`]）も同じ slot を使う。各 OS モジュールが実装済み。
 //!   **dispatch はここで最終形にしてあり、
 //!   後続 issue は OS 別モジュールだけを埋める**
-//! - Web（wasm32）: 今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1509）は、
-//!   [`begin_app_badge`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `app_badge_set_effect`
-//!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う
+//! - Web（wasm32、#1509）: [`begin_app_badge`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `app_badge_set_effect`
+//!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う。`setAppBadge` の呼び出しは `web.rs`
 //! - macOS / Windows / それ以外: [`AppBadge`] を UI スレッドで同期に呼ぶ。Linux は
 //!   `UnsupportedAppBadge` で「非対応」を表示する
 
@@ -21,6 +20,7 @@ use fandhe_core::screens::app_badge_set::{
     AppBadgeSetState, CoreOutcome, OUT_OF_RANGE_MESSAGE, finish_set, mark_setting, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `AppBadgeError` を画面用の結果へ写像する。内部構造は出さず固定文言だけにする
@@ -45,9 +45,14 @@ fn to_outcome(
 /// 本機能専用の [`SLOT`](bridge::SLOT) を、画面 effect（`SCREEN_OWNER`）と公開入口（[`begin_app_badge`]・同期の
 /// [`platform_app_badge`]、`PUBLIC`）が持ち主の印で分けて共有する（`consumer-app-structure.md` §8.2）。
 /// 結果は依頼した値と OS の生の結果で置き、画面用への写像（`to_outcome`）は画面が取り出すときに行う。
+/// Web は画面 effect が slot を進行中の印にだけ使い、結果は slot に置かず画面へ直接返す（DOM 出力の画面は毎フレーム
+/// effect を呼ばないため pull できない）。
 /// ホストのテストでも slot の扱いを確かめるため、`test` でもコンパイルする（OS 呼び出しは含まない）。
-#[cfg(any(target_os = "ios", target_os = "android", test))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+#[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32", test))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")),
+    allow(dead_code)
+)]
 pub(crate) mod bridge {
     use crate::contract::{BadgeOutcome, BadgeValue};
     use crate::error::AppBadgeError;
@@ -135,16 +140,17 @@ impl crate::contract::AppBadge for CallbackAppBadge {
 ///   `Internal` で断る（busy）
 /// - 画面側の届いた未取得の結果は捨てずに画面の受け取り待ちへ移して始める（画面はそのまま受け取る）
 /// - 依頼自体の失敗は `Err`（結果は届かない）
-/// - iOS・Android 以外は `Unsupported`。macOS・Windows は同期の `platform_app_badge().set` が OS への 1 回の呼び出しで
+/// - Web（wasm32）は `setAppBadge` を同期で呼んでから戻る（写像は `contract.rs` の「Web（wasm32）」節）
+/// - iOS・Android・Web 以外は `Unsupported`。macOS・Windows は同期の `platform_app_badge().set` が OS への 1 回の呼び出しで
 ///   戻るため、そちらを使う（Linux はどちらも `Unsupported`）
-#[cfg(any(target_os = "ios", target_os = "android"))]
+#[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
 pub fn begin_app_badge(value: BadgeValue) -> Result<u64, AppBadgeError> {
     register_teardown();
     bridge::begin_public(value, begin_set)
 }
 
-/// iOS・Android 以外では成功へ倒さず `Unsupported`。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// iOS・Android・Web 以外では成功へ倒さず `Unsupported`。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn begin_app_badge(value: BadgeValue) -> Result<u64, AppBadgeError> {
     register_teardown();
     let _ = value;
@@ -159,13 +165,13 @@ pub fn begin_app_badge(value: BadgeValue) -> Result<u64, AppBadgeError> {
 /// 並行して同じ id を poll しても、結果が二重に返ることはない。
 pub fn poll_app_badge(request_id: u64) -> Option<Result<BadgeOutcome, AppBadgeError>> {
     register_teardown();
-    #[cfg(any(target_os = "ios", target_os = "android"))]
+    #[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
     {
         bridge::PUBLIC
             .poll(&bridge::SLOT, request_id, bridge::lost)
             .map(|(_, result)| result)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -180,11 +186,11 @@ pub fn poll_app_badge(request_id: u64) -> Option<Result<BadgeOutcome, AppBadgeEr
 /// （画面・公開とも）は busy で断られる（先行の設定を置き換えないため）。
 pub fn discard_app_badge(request_id: u64) -> bool {
     register_teardown();
-    #[cfg(any(target_os = "ios", target_os = "android"))]
+    #[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
     {
         bridge::PUBLIC.discard(&bridge::SLOT, request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -209,9 +215,17 @@ fn begin_set(request_id: u64, value: BadgeValue) -> Result<(), AppBadgeError> {
     crate::android::begin_set(request_id, value)
 }
 
+#[cfg(target_arch = "wasm32")]
+fn begin_set(request_id: u64, value: BadgeValue) -> Result<(), AppBadgeError> {
+    crate::web::begin_set(request_id, value)
+}
+
 /// 公開入口などの先行が進行中で、画面の依頼を受けられないときの表示。
-#[cfg(any(target_os = "ios", target_os = "android", test))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+#[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32", test))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")),
+    allow(dead_code)
+)]
 const BUSY_MESSAGE: &str = "他のバッジ設定が処理中です。完了後にもう一度お試しください";
 
 /// 依頼が失われた（再生成・別の依頼への置き換え）ときの表示。
@@ -274,7 +288,7 @@ pub fn app_badge_set_effect(state: &AppBadgeSetState, sender: &CompletionSender<
 }
 
 /// 同期経路（macOS・Windows・Linux）: 検査してから [`AppBadge`] を呼ぶ。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn drive(
     state: &AppBadgeSetState,
     sender: &CompletionSender<AppBadgeSetState>,
@@ -320,13 +334,66 @@ pub fn platform_app_badge() -> Box<dyn crate::contract::AppBadge> {
 ///
 /// ponytail: バッジ設定は OS への 1 回の軽い呼び出しなので UI スレッドで同期に呼ぶ。
 /// 戻らない OS 呼び出しが見つかったら、作業スレッド + bridge へ移す。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn app_badge_set_effect(state: &AppBadgeSetState, sender: &CompletionSender<AppBadgeSetState>) {
     register_teardown();
     if take_request(state).is_none() {
         return;
     }
     drive(state, sender, platform_app_badge().as_ref());
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// DOM 出力の画面のマウントごとの発送済み世代（同じ世代を二重に発送しない）。マウント破棄で消す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Web の画面 effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。要求 1 件ごとに 1 回だけ `setAppBadge` を呼ぶ。
+/// slot は進行中の印にだけ使い（公開入口と互いに置き換えない）、確定したら slot と印を空けてから画面へ書き戻す。
+/// 破棄済みマウントへの書き戻しは `Applier::apply` が捨てる。
+#[cfg(target_arch = "wasm32")]
+pub fn app_badge_set_effect(
+    state: &AppBadgeSetState,
+    applier: &fandhe_platform_web::Applier<AppBadgeSetState>,
+) {
+    register_teardown();
+    fandhe_platform_web::on_mount_release("app_badge", |mount_id| {
+        DISPATCHED.with(|d| d.borrow_mut().remove(&mount_id));
+    });
+    let Some(request) = take_request(state) else {
+        return;
+    };
+    let generation = request.generation;
+    let mount_id = applier.mount_id();
+    if DISPATCHED.with(|d| d.borrow_mut().insert(mount_id, generation)) == Some(generation) {
+        return;
+    }
+    applier.apply(mark_setting);
+    let finish = |applier: &fandhe_platform_web::Applier<AppBadgeSetState>, r| {
+        applier.apply(move |s| finish_set(s, generation, r));
+    };
+    let value = match BadgeValue::new(request.value) {
+        Ok(v) => v,
+        Err(e) => return finish(applier, to_outcome(request.value, Err(e))),
+    };
+    let Some(request_id) = bridge::begin_screen() else {
+        return finish(applier, Err(BUSY_MESSAGE.to_string()));
+    };
+    let release = move || {
+        bridge::SLOT.clear(request_id);
+        bridge::SCREEN_OWNER.release(request_id);
+    };
+    let done = applier.clone();
+    let started = crate::web::start(value, move |result| {
+        release();
+        done.apply(move |s| finish_set(s, generation, to_outcome(value.get(), result)));
+    });
+    if let Err(e) = started {
+        release();
+        finish(applier, to_outcome(value.get(), Err(e)));
+    }
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
@@ -342,7 +409,10 @@ pub(crate) fn register_teardown() {
 #[cfg(test)]
 mod tests {
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
-    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+    #[cfg_attr(
+        any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+        allow(dead_code)
+    )]
     struct NoopWaker;
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
@@ -384,7 +454,7 @@ mod tests {
         assert!(to_outcome(3, Err(AppBadgeError::Internal)).is_err());
     }
 
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     mod sync_path {
         use super::*;
         use crate::contract::{AppBadge, UnsupportedAppBadge};
@@ -685,7 +755,7 @@ mod bridge_tests {
         };
         let generation = s.generation;
         let (tx, rx) = std::sync::mpsc::channel();
-        let sender = CompletionSender::new(tx, std::sync::Arc::new(Waker));
+        let sender = fandhe_runtime::CompletionSender::new(tx, std::sync::Arc::new(Waker));
         fandhe_runtime::request_slot::poll_and_finish_owned(
             &bridge::SLOT,
             &bridge::SCREEN_OWNER,
@@ -704,8 +774,8 @@ mod bridge_tests {
         assert_eq!(bridge::SCREEN_OWNER.current(), 0);
     }
 
-    /// iOS・Android 以外の公開入口は成功へ倒さない。
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    /// iOS・Android・Web 以外の公開入口は成功へ倒さない。
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     #[test]
     fn public_entry_is_unsupported_off_mobile() {
         assert_eq!(begin_app_badge(v(1)), Err(AppBadgeError::Unsupported));
