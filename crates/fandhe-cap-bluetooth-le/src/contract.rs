@@ -9,7 +9,7 @@
 //! 未取得（`None`）で表す。
 //!
 //! request/response 型（要求 1 件を出して 1 件の結果を待つ）で、橋渡し層
-//! （本 crate の `driver`・今は `fandhe-web-dom`。移した後は下の「Web（wasm32）」）は
+//! （本 crate の `driver`。Web は下の「Web（wasm32）」）は
 //! `crates/fandhe-runtime/src/request_slot.rs` の `RequestSlot` を使って
 //! 要求追跡を行う前提。各 OS 実装が集めた生の結果は [`normalize_scan`] で契約の形
 //! （重複まとめ・RSSI 降順・件数上限）に整える。
@@ -60,7 +60,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。
 //! `requestDevice()` は Promise を返すため、同期の `platform_bluetooth_le()` は wasm32 でも [`UnsupportedBluetoothLe`]。
 //!
 //! - 入口: 新しい `begin_bluetooth_le()` が要求 id を返し、`poll_bluetooth_le(id)` が

@@ -160,7 +160,7 @@ fandhe-cap-media-playback = { path = "../fandhe-cap-media-playback" }
 fandhe-cap-now-playing-controls = { path = "../fandhe-cap-now-playing-controls" }
 # notification の Web 実装（`notification_send_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-notification = { path = "../fandhe-cap-notification" }
-# bluetooth-le の契約の型・純関数（`BleDevice`・`normalize_scan`）。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
+# bluetooth-le の Web 実装（`ble_scan_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-bluetooth-le = { path = "../fandhe-cap-bluetooth-le" }
 # compass-heading の Web 実装（`compass_show_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
 fandhe-cap-compass-heading = { path = "../fandhe-cap-compass-heading" }

@@ -465,7 +465,7 @@ pub fn mount_share_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「BLE スキャン」（Issue #1063）をマウントする検証専用
-/// エントリポイント。`super::bluetooth_le::ble_scan_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_bluetooth_le::driver::ble_scan_effect`（#1511 で機能 crate へ移した）を effect として渡すため、
 /// Web Bluetooth の `requestDevice` による 1 台選択 → 結果反映が動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -478,7 +478,7 @@ pub fn mount_ble_scan_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_ble_scan_screen(&initial_state),
         initial_state,
-        super::bluetooth_le::ble_scan_effect,
+        fandhe_cap_bluetooth_le::driver::ble_scan_effect,
     )
 }
 

@@ -35,14 +35,14 @@
 //!
 //! # 上記 4 OS 以外
 //!
-//! `UnsupportedBluetoothLe` を同期で呼び、`Unsupported` を画面へ出す
-//! （Web は今は別経路 `fandhe-web-dom`）。
+//! `UnsupportedBluetoothLe` を同期で呼び、`Unsupported` を画面へ出す（Web は下の「Web（wasm32）」）。
 //!
 //! # Web（wasm32）
 //!
-//! 今は本ドライバを通らない（`fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1511）は、`begin_bluetooth_le` /
-//! `poll_bluetooth_le` / `discard_bluetooth_le` と、DOM 出力の画面用の同名の wasm32 版 `ble_scan_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）。
+//! [`begin_bluetooth_le`] / [`poll_bluetooth_le`] / [`discard_bluetooth_le`] と、DOM 出力の画面用の同名の wasm32 版
+//! `ble_scan_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う（`contract` の「Web（wasm32）」）。
+//! Web Bluetooth の呼び出しは本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。選択ダイアログはページから
+//! 閉じられないため、[`stop_shared_scan`] は wasm32 では Web の要求に触れない。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
@@ -60,6 +60,7 @@ use crate::error::BluetoothLeError;
 use fandhe_core::screens::ble_scan::{BleRow, ScanError};
 use fandhe_core::screens::ble_scan::{BleScanState, finish_scan, mark_scanning, take_request};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 const FEATURE: &str = "bluetooth_le";
@@ -165,6 +166,32 @@ pub(crate) fn error_from_bluetooth_error(code: i32) -> BluetoothLeError {
         6 | 9 => BluetoothLeError::Unsupported(FEATURE),
         _ => BluetoothLeError::Internal("bluetooth_le outcome"),
     }
+}
+
+/// Web の画面へ出す案内（`SecurityError`・呼び出しの失敗は移す前の `fandhe-web-dom` と同じ文言）。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_SECURITY_TEXT: &str =
+    "Bluetooth の呼び出しが許可されませんでした（ボタン操作・https が必要です）";
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_FAILED_TEXT: &str = "Web Bluetooth の呼び出しに失敗しました";
+/// 公開入口・別の画面の要求が処理中のときの画面の案内。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_BUSY_TEXT: &str = "他の Bluetooth 機器の選択が処理中です。完了後にもう一度お試しください";
+
+/// Web（`web.rs`）の確定・開始の失敗を画面の表示へ写す（画面の型を参照するのは `driver` だけ、
+/// `consumer-app-structure.md` §8.1）。成功・キャンセル・非対応はネイティブと共通の [`to_core`]、それ以外の失敗は固定の案内。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn web_screen_outcome(
+    result: Result<Vec<BleDevice>, BluetoothLeError>,
+) -> Result<Vec<BleRow>, ScanError> {
+    let text = match result {
+        Err(e) if e == crate::web::SECURITY_FAILED => WEB_SECURITY_TEXT,
+        Err(e) if e == bridge::BUSY => WEB_BUSY_TEXT,
+        Err(BluetoothLeError::Internal(_)) => WEB_FAILED_TEXT,
+        other => return to_core(other),
+    };
+    Err(ScanError::Other(text.to_string()))
 }
 
 /// 観測バッファ。request_id ごとに作り直し、照合と取り出しを同じロックで行う。
@@ -293,12 +320,14 @@ fn take_waiter(request_id: u64) -> Option<WaiterTx> {
 }
 
 /// 画面側の要求の持ち主印。同期入口の要求が [`bridge::SLOT`] を置き換えたとき、画面を `Scanning` のまま止めず
-/// キャンセルで完了させるため、自分の分の id だけを追う。
+/// キャンセルで完了させるため、自分の分の id だけを追う。Web では公開入口（`bridge::PUBLIC`）と slot を分け合う印にも使う。
 #[cfg(any(
     target_os = "ios",
     target_os = "macos",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32",
+    test
 ))]
 static SCREEN_OWNER: fandhe_runtime::request_slot::SlotOwner =
     fandhe_runtime::request_slot::SlotOwner::new();
@@ -379,7 +408,10 @@ impl BluetoothLe for NativeBluetoothLe {
     }
 }
 
-/// OS からのコールバックとの橋渡し（pull 型、`RequestSlot` の facade）。
+/// OS からのコールバック・ブラウザの Promise との橋渡し（pull 型、`RequestSlot` の facade）。
+///
+/// Web では、画面 effect（`SCREEN_OWNER`）と公開入口（[`begin_bluetooth_le`]、`PUBLIC`）が持ち主の印で分けて共有する
+/// （`consumer-app-structure.md` §8.2）。Web の画面 effect は slot を進行中の印にだけ使い、確定したら空けてから画面へ書き戻す。
 #[cfg_attr(
     not(any(
         target_os = "ios",
@@ -392,13 +424,63 @@ impl BluetoothLe for NativeBluetoothLe {
 pub(crate) mod bridge {
     use crate::contract::BleDevice;
     use crate::error::BluetoothLeError;
+    #[cfg(not(target_arch = "wasm32"))]
     use fandhe_core::screens::ble_scan::{BleRow, ScanError};
 
+    #[cfg(any(target_arch = "wasm32", test))]
+    use fandhe_runtime::request_slot::PublicEntry;
     use fandhe_runtime::request_slot::RequestSlot;
 
+    /// 4 OS: 画面へ反映する完了結果（`to_core` 後の形。移す前と同じ）。
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) type Outcome = Result<Vec<BleRow>, ScanError>;
+    /// Web: ブラウザの結果。公開入口 `poll_bluetooth_le` がそのまま返す（画面 effect は slot の結果を使わず、
+    /// 確定をクロージャで受けて `web_screen_outcome` で写す）。
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) type Outcome = Result<Vec<BleDevice>, BluetoothLeError>;
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
+
+    /// Web の公開入口が追う自分の分の要求（poll・discard の直列化を含む）。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) static PUBLIC: PublicEntry = PublicEntry::new();
+
+    /// 進行中・公開側の未取得の結果があるときの失敗（`contract` の「Web（wasm32）」）。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) const BUSY: BluetoothLeError = BluetoothLeError::Internal("bluetooth_le busy");
+
+    /// Web の画面側の開始。進行中の要求と公開側の未取得の結果は置き換えない（`None` は busy）。選択ダイアログはページから
+    /// 閉じられず、置き換えても先行のダイアログは残るため。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn begin_screen() -> Option<u64> {
+        super::SCREEN_OWNER.begin_excluding(&SLOT, &[PUBLIC.owner()])
+    }
+
+    /// Web の公開入口の開始。進行中の要求と自分の未取得の結果があれば `Err(BUSY)`。登録できたら `start` でブラウザへ
+    /// 依頼し、依頼自体の失敗は slot と印を空けて返す（結果は届かない）。ホストのテストが差し替えるため、呼び出しを引数で受ける。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn begin_public(
+        start: impl FnOnce(u64) -> Result<(), BluetoothLeError>,
+    ) -> Result<u64, BluetoothLeError> {
+        let request_id = PUBLIC.begin(&SLOT, &super::SCREEN_OWNER).ok_or(BUSY)?;
+        if let Err(e) = start(request_id) {
+            PUBLIC.abort(&SLOT, request_id);
+            return Err(e);
+        }
+        Ok(request_id)
+    }
+
+    /// Web の公開入口の要求が確定したときに呼ぶ。まだ公開側が追っている要求なら結果を置き、discard 済み（印が外れた）なら
+    /// 結果を置かずに slot を空ける（機器の id・名前を保持しない。`contract` の「Web（wasm32）」）。照合と置き場の操作は
+    /// 単一スレッドの wasm32 で poll・discard と交互に走らない。
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn settle_public(request_id: u64, outcome: Outcome) {
+        if PUBLIC.owner().current() == request_id {
+            SLOT.deliver(request_id, outcome);
+        } else {
+            SLOT.clear(request_id);
+        }
+    }
 
     pub(crate) fn begin() -> u64 {
         super::drop_waiter();
@@ -410,7 +492,9 @@ pub(crate) mod bridge {
         request_id: u64,
         result: Result<Vec<BleDevice>, BluetoothLeError>,
     ) -> bool {
-        SLOT.deliver(request_id, crate::to_core(result))
+        #[cfg(not(target_arch = "wasm32"))]
+        let result = crate::to_core(result);
+        SLOT.deliver(request_id, result)
     }
 }
 
@@ -464,12 +548,13 @@ fn drive_callback(state: &BleScanState, sender: &CompletionSender<BleScanState>)
     );
 }
 
-/// 上記 4 OS 以外向け: `BluetoothLe` トレイト経由の同期呼び出し。
+/// 上記 4 OS・Web 以外向け: `BluetoothLe` トレイト経由の同期呼び出し。
 #[cfg(not(any(
     target_os = "ios",
     target_os = "macos",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 fn drive(state: &BleScanState, sender: &CompletionSender<BleScanState>, ble: &dyn BluetoothLe) {
     let Some(request) = take_request(state) else {
@@ -484,7 +569,8 @@ fn drive(state: &BleScanState, sender: &CompletionSender<BleScanState>, ble: &dy
 }
 
 /// 画面の状態型に依存しない入口。対応 4 OS は結果が届くまで塞ぐ同期実装（[`NativeBluetoothLe`]）、それ以外は
-/// `Unsupported` 固定（Web は今は別経路 `fandhe-web-dom`。移した後も wasm32 は `Unsupported` で、begin / poll を使う）。
+/// `Unsupported` 固定（Web の `requestDevice()` は Promise を返すため、wasm32 も `Unsupported` で、[`begin_bluetooth_le`] /
+/// [`poll_bluetooth_le`] / [`discard_bluetooth_le`] を使う）。
 pub fn platform_bluetooth_le() -> Box<dyn BluetoothLe> {
     register_teardown();
     #[cfg(any(
@@ -503,7 +589,59 @@ pub fn platform_bluetooth_le() -> Box<dyn BluetoothLe> {
     Box::new(crate::contract::UnsupportedBluetoothLe)
 }
 
+/// Web の公開入口。選択ダイアログを出し、要求 id を返す（`contract` の「Web（wasm32）」）。押下から続く同期区間で
+/// `navigator.bluetooth.requestDevice({ acceptAllDevices: true })` を呼んでから戻る。結果は [`poll_bluetooth_le`] で 1 度だけ
+/// 受け取る。画面 effect と同じ slot を共有し、どちらかが進行中・公開側の結果が未取得なら `Err(Internal("bluetooth_le busy"))`。
+/// 非対応・secure context の外は `Err(Unsupported)`、要求の組み立て・同期例外は `Err(Internal("bluetooth_le start"))`
+/// （どちらも結果は届かない）。wasm32 以外は `Err(Unsupported)`（同期の [`platform_bluetooth_le`] を使う）。
+pub fn begin_bluetooth_le() -> Result<u64, BluetoothLeError> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::begin_public(crate::web::begin_public)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(BluetoothLeError::Unsupported(FEATURE))
+    }
+}
+
+/// [`begin_bluetooth_le`] の結果を 1 度だけ受け取る。未確定・未知の id・取得済み・discard 済みは `None`。
+/// 成功は選ばれた 1 台（RSSI は `None`）。キャンセルは `Err(Cancelled)`、アダプタ無しは `Err(Unsupported)`、
+/// 失敗は `Err(Internal)`（0 台の成功には畳まない）。wasm32 以外は常に `None`。
+pub fn poll_bluetooth_le(request_id: u64) -> Option<Result<Vec<BleDevice>, BluetoothLeError>> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::PUBLIC.poll(&bridge::SLOT, request_id, || {
+            Err(BluetoothLeError::Internal("bluetooth_le superseded"))
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_bluetooth_le`] の要求を捨てる。捨てたら `true`。選択ダイアログは閉じられないため記録を捨てるだけで、Promise が
+/// 確定するまで次の [`begin_bluetooth_le`] は busy のまま（確定した結果は id で照合して捨て、機器の id・名前を保持しない）。
+/// wasm32 以外は常に `false`。
+pub fn discard_bluetooth_le(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::PUBLIC.discard(&bridge::SLOT, request_id)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
 /// `registry.rs` の `effect` 区画から `ble_scan` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn ble_scan_effect(state: &BleScanState, sender: &CompletionSender<BleScanState>) {
     register_teardown();
     #[cfg(any(
@@ -520,6 +658,40 @@ pub fn ble_scan_effect(state: &BleScanState, sender: &CompletionSender<BleScanSt
         target_os = "android"
     )))]
     drive(state, sender, &crate::contract::UnsupportedBluetoothLe);
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// マウントごとの発送済み世代で二重に発送しない（effect はマイクロタスクへ退避された書き戻しの後にも同じ世代を観測する）。
+/// slot は進行中の印にだけ使い（公開入口と互いに置き換えない。先行があれば「処理中」の失敗を表示する）、確定したら slot と印を
+/// 空けてから画面へ書き戻す。破棄済みマウントへの書き戻しは `Applier::apply` が捨て、`finish_scan` は世代で古い結果を捨てる。
+#[cfg(target_arch = "wasm32")]
+pub fn ble_scan_effect(state: &BleScanState, applier: &fandhe_platform_web::Applier<BleScanState>) {
+    register_teardown();
+    crate::web::register_release();
+    let Some(request) = take_request(state) else {
+        return;
+    };
+    let generation = request.generation;
+    if !crate::web::mark_dispatched(applier.mount_id(), generation) {
+        return;
+    }
+    applier.apply(mark_scanning);
+    let Some(request_id) = bridge::begin_screen() else {
+        let outcome = web_screen_outcome(Err(bridge::BUSY));
+        applier.apply(move |s| finish_scan(s, generation, outcome));
+        return;
+    };
+    let finish_with = move |applier: &fandhe_platform_web::Applier<BleScanState>,
+                            result: bridge::Outcome| {
+        bridge::SLOT.clear(request_id);
+        SCREEN_OWNER.release(request_id);
+        let outcome = web_screen_outcome(result);
+        applier.apply(move |s| finish_scan(s, generation, outcome));
+    };
+    let done = applier.clone();
+    if let Err(e) = crate::web::start(move |r| finish_with(&done, r)) {
+        finish_with(applier, Err(e));
+    }
 }
 
 /// Activity 再生成時に旧要求の保留を捨てる（登録表（`fandhe_runtime::teardown`）から呼ばれる。
@@ -548,7 +720,9 @@ pub fn stop_shared_scan() {
     let _guard = START.lock().unwrap_or_else(|e| e.into_inner());
     drop_waiter();
     // 画面の要求も捨てる。結果がまだ画面へ渡っていなければ、画面の effect は自分の id を見失い
-    // （`poll_and_finish_owned` の `on_lost`）、`Cancelled` で終わる。
+    // （`poll_and_finish_owned` の `on_lost`）、`Cancelled` で終わる。wasm32 は Web の要求に触れない（記録を捨てると、
+    // 選択ダイアログが残ったまま次の begin が通るため。`contract` の「Web（wasm32）」）。
+    #[cfg(not(target_arch = "wasm32"))]
     bridge::SLOT.reset();
     OBSERVED.clear();
     #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -602,7 +776,8 @@ mod tests {
     }
 
     /// 走査が始まる前で OS の完了が来ない要求も、`stop_shared_scan` で同期入口の待ち手と画面の要求の両方が戻る。
-    /// 受け口を空けないと、画面は自分の id を見失わず `Scanning` のまま残る（#1451）。
+    /// 受け口を空けないと、画面は自分の id を見失わず `Scanning` のまま残る（#1451）。wasm32 の停止は受け口に触れない。
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn stop_releases_waiter_and_screen_request_without_os_completion() {
         let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -639,6 +814,7 @@ mod tests {
     }
 
     /// 停止の直後に始めた新しい要求へ、止めた要求の広告・完了が混ざらない。
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn stale_completion_after_stop_does_not_leak_into_next_request() {
         let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -670,6 +846,119 @@ mod tests {
             "止めた要求の広告が混ざった: {rows:?}"
         );
         bridge::SLOT.clear(new_id);
+    }
+
+    /// 本物の `bridge` の static を触る Web の slot のテスト用に、slot と画面・公開側の印を空へ戻す。
+    #[cfg(not(target_arch = "wasm32"))]
+    fn fresh_web_slot() -> std::sync::MutexGuard<'static, ()> {
+        let g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::SLOT.reset();
+        SCREEN_OWNER.release(SCREEN_OWNER.current());
+        bridge::PUBLIC
+            .owner()
+            .release(bridge::PUBLIC.owner().current());
+        g
+    }
+
+    #[test]
+    fn web_screen_texts_match_before_move() {
+        use crate::web::{FAILED, ID_MISSING, SECURITY_FAILED, START_FAILED};
+        let failed = |t: &str| Err(ScanError::Other(t.to_string()));
+        assert_eq!(
+            web_screen_outcome(Ok(vec![dev("x1", None, None)])),
+            Ok(vec![BleRow {
+                id: "x1".into(),
+                name: None,
+                rssi_dbm: None,
+            }])
+        );
+        assert_eq!(
+            web_screen_outcome(Err(BluetoothLeError::Cancelled("x"))),
+            Err(ScanError::Cancelled)
+        );
+        assert_eq!(
+            web_screen_outcome(Err(BluetoothLeError::Unsupported("x"))),
+            Err(ScanError::Unsupported)
+        );
+        assert_eq!(
+            web_screen_outcome(Err(SECURITY_FAILED)),
+            failed(WEB_SECURITY_TEXT)
+        );
+        assert_eq!(web_screen_outcome(Err(bridge::BUSY)), failed(WEB_BUSY_TEXT));
+        for e in [FAILED, START_FAILED, ID_MISSING] {
+            assert_eq!(web_screen_outcome(Err(e)), failed(WEB_FAILED_TEXT));
+        }
+    }
+
+    // slot の値はホストでは画面用の形（wasm32 はブラウザの結果）。排他と照合は値の形に依らない。
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn web_public_and_screen_exclude_each_other() {
+        let _g = fresh_web_slot();
+        let lost = || Err(ScanError::Other("lost".into()));
+        // 開始の失敗は slot と印を空けて返す（結果は届かない）。
+        assert_eq!(
+            bridge::begin_public(|_| Err(BluetoothLeError::Unsupported("x"))),
+            Err(BluetoothLeError::Unsupported("x"))
+        );
+        let id = bridge::begin_public(|_| Ok(())).unwrap();
+        assert_eq!(bridge::begin_public(|_| Ok(())), Err(bridge::BUSY));
+        assert_eq!(bridge::begin_screen(), None);
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
+        bridge::settle_public(id, Err(ScanError::Cancelled));
+        // 未取得の結果がある間も busy。結果は 1 度だけ。
+        assert_eq!(bridge::begin_screen(), None);
+        assert_eq!(
+            bridge::PUBLIC.poll(&bridge::SLOT, id, lost),
+            Some(Err(ScanError::Cancelled))
+        );
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
+
+        // 画面の進行中は公開側が busy。
+        let screen = bridge::begin_screen().unwrap();
+        assert_eq!(bridge::begin_public(|_| Ok(())), Err(bridge::BUSY));
+        assert_eq!(bridge::begin_screen(), None);
+        bridge::SLOT.clear(screen);
+        SCREEN_OWNER.release(screen);
+    }
+
+    // slot の値はホストでは画面用の形（wasm32 はブラウザの結果）。排他と照合は値の形に依らない。
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn web_discard_keeps_busy_until_settled() {
+        let _g = fresh_web_slot();
+        let lost = || Err(ScanError::Other("lost".into()));
+        let id = bridge::begin_public(|_| Ok(())).unwrap();
+        assert!(bridge::PUBLIC.discard(&bridge::SLOT, id));
+        assert!(!bridge::PUBLIC.discard(&bridge::SLOT, id));
+        // 選択ダイアログは閉じられないため、確定までは次の開始を断る。
+        assert_eq!(bridge::begin_public(|_| Ok(())), Err(bridge::BUSY));
+        assert_eq!(bridge::begin_screen(), None);
+        // 捨てた要求の確定は結果を置かずに slot を空ける（機器を保持しない）。誰にも返らない。
+        let row = BleRow {
+            id: "x1".into(),
+            name: None,
+            rssi_dbm: None,
+        };
+        bridge::settle_public(id, Ok(vec![row]));
+        assert_eq!(bridge::SLOT.snapshot(), None);
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
+        let next = bridge::begin_public(|_| Ok(())).unwrap();
+        assert_ne!(next, id);
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, next, lost), None);
+        assert!(bridge::PUBLIC.discard(&bridge::SLOT, next));
+    }
+
+    /// wasm32 以外の公開入口は非対応を返し、成功にも busy にもしない。
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn public_entry_is_unsupported_off_web() {
+        assert_eq!(
+            begin_bluetooth_le(),
+            Err(BluetoothLeError::Unsupported("bluetooth_le"))
+        );
+        assert_eq!(poll_bluetooth_le(1), None);
+        assert!(!discard_bluetooth_le(1));
     }
 
     fn dev(id: &str, name: Option<&str>, rssi: Option<i16>) -> BleDevice {
@@ -823,7 +1112,8 @@ mod tests {
         target_os = "ios",
         target_os = "macos",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     #[test]
     fn unsupported_os_shows_unsupported_not_empty() {

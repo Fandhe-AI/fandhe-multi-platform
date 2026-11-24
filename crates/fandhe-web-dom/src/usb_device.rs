@@ -6,7 +6,7 @@
 //! `navigator.hid.requestDevice({ filters: [] })`（`HIDDevice` の配列）で利用者に機器を選ばせて
 //! 一覧として書き戻す。呼び出し元は `demo.rs` の `mount_usb_device_show_screen`。契約の SSOT は
 //! `fandhe_cap_usb_device`（正規化は `normalize`）。Web は `UsbDevices` トレイトを通らない
-//! （`bluetooth_le.rs` と同じ理由）ため、本モジュールが DOM レンダラ側の対応実装にあたる。
+//! （`fandhe_cap_share_sheet` の `web.rs` と同じ理由）ため、本モジュールが DOM レンダラ側の対応実装にあたる。
 //!
 //! # ブラウザ側の制約
 //!
@@ -31,7 +31,7 @@
 //! 成功に見せない・キャンセルを失敗に見せない。守らない: Chromium 系以外・抜き差しへの追従・
 //! 選択ダイアログの期限（ページ側から閉じられない）・保護クラスの扱い（Chrome 任せ）。
 //!
-//! 二重実行防止は不要（`bluetooth_le.rs` と同じ判断）: `mark_reading` 以降は `take_request` が
+//! 二重実行防止は不要: `mark_reading` 以降は `take_request` が
 //! `None` を返し、`Reading` 中のボタンは no-op。機器の ID・名前・例外の `message` は `console` へ
 //! 出さない（security.md A09）。
 
