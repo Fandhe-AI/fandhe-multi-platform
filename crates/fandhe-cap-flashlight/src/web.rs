@@ -537,7 +537,9 @@ mod browser {
             return aborted();
         }
         // applyConstraints の await 前に登録し、背景遷移・破棄の停止対象に入れる（契約表 1・9）。
-        if with(key, |e| e.stream = Some(stream.clone())).is_none() {
+        // `stream.clone()` は JS の `MediaStream.clone()`（トラックを複製する web-sys の固有メソッド）に解決され、
+        // 複製を止めても元のトラックが残る（ライトとカメラが点いたまま）。JS 参照の複製は `Clone::clone` で明示する。
+        if with(key, |e| e.stream = Some(Clone::clone(&stream))).is_none() {
             stop_stream(&stream);
             return aborted();
         }
