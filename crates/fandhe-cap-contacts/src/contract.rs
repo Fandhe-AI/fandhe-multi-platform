@@ -3,7 +3,7 @@
 //! 利用者が OS のピッカーで選んだ 1 件の **表示名だけ** を返す。電話番号・メール・識別子の
 //! 取得、連絡先の一覧取得、書き込みは扱わない。`fandhe-cap-contacts` の effect ドライバ
 //! （本 crate の `driver.rs`）が呼ぶ。iOS / Android / Web の実装（#1221 / #1222 / #1223）も
-//! 本書の契約に従う（Web は今は `fandhe-web-dom`。移した後は下の「Web（wasm32）」）。
+//! 本書の契約に従う（Web は下の「Web（wasm32）」）。
 //!
 //! # 結果の区別（嘘の成功を作らない）
 //!
@@ -36,7 +36,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1511）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。
 //! `navigator.contacts.select()` は Promise を返すため、同期の `platform_contacts()` は wasm32 でも [`UnsupportedContactPicker`]。
 //!
 //! - 入口: 新しい `begin_contacts()` が要求 id を返し、`poll_contacts(id)` が `Option<Result<PickedContact, ContactsError>>` を

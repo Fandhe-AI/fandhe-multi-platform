@@ -2,11 +2,12 @@
 //!
 //! OS の連絡先ピッカーで利用者に 1 件を選ばせ、表示名だけを受け取る（連絡先の一覧取得・書き込み・名前以外の項目は扱わない）。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、Android は `android`）を
-//! 1 つに集める。macOS・iOS・Android は OS コールバックの結果を pull 型の bridge（`RequestSlot`）で受け、Web の実体は
-//! 今は `fandhe-web-dom`（契約の `validate_contact_name` だけ共有。#1511 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）、
-//! それ以外は `Unsupported` 固定。
+//! 1 つに集める。macOS・iOS・Android は OS コールバックの結果を pull 型の bridge（`RequestSlot`）で受ける。Web（Contact Picker API）は
+//! `web.rs` が実装し（#1511 で `fandhe-web-dom` から移した）、Promise を返すため [`begin_contacts`] / [`poll_contacts`] /
+//! [`discard_contacts`] で使う（同期の [`platform_contacts`] は wasm32 でも `Unsupported`）。それ以外は `Unsupported` 固定。
 //!
-//! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`contact_pick_effect`）と、Activity 再生成時の
+//! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリと `fandhe-web-dom` の DOM 出力の画面（どちらも
+//! `contact_pick_effect`）と、Activity 再生成時の
 //! `reset_pending_tracking`（Android）。入口 [`platform_contacts`] は画面の状態型に依存しない。画面の状態型を参照してよいのは
 //! `driver` だけ。
 //!
@@ -33,11 +34,15 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+// 純関数（resolve 値・例外の写像）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 
 pub use contract::*;
-pub use driver::platform_contacts;
 #[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
+pub use driver::{begin_contacts, discard_contacts, platform_contacts, poll_contacts};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
