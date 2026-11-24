@@ -5,8 +5,8 @@
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約（依頼と完了の分離・エラー種別・守る範囲）の SSOT は `contract` のモジュール doc。
 //!
-//! Web は本経路を通らず
-//! `fandhe-web-dom` が Fullscreen API へ直接配線する（#1315）。
+//! Web は今は本経路を通らず
+//! `fandhe-web-dom` が Fullscreen API へ直接配線する（#1315。移した後は下の「Web（wasm32）」）。
 //!
 //! # 実装
 //!
@@ -22,6 +22,12 @@
 //! 全 OS とも UI スレッド（egui の update ループ）で同期に呼び、ワーカーは作らない。
 //! 確認待ち中は [`request_slot::POLL_INTERVAL`] で次フレームを予約する（契約表 4）。変化が無い
 //! 平常時は何も送らず、再描画ループを作らない。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1512）は、[`platform_fullscreen_immersive`] の wasm32 分岐が `web.rs` の実装を返し
+//! （`sender` は使わない）、DOM 出力の画面用の同名の wasm32 版 `fullscreen_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）も
+//! 同じ実装を使う。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

@@ -300,6 +300,18 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     権限ダイアログもそのまま残り、次の begin はその後に届く値を取ります
   - 守らない範囲: OS がキャッシュとして返す直近の値（Apple の `CLLocationManager.location`）は、begin の後に届いた値として
     扱います。期限を過ぎても poll されないまま次の begin に捨てられた id は、poll が結果を返さない（`None`）ままです
+- 画面の制御の 5 機能（screen-wake-lock・screen-orientation・fullscreen-immersive・flashlight・multi-display。#1512）の Web は、
+  trait の形で入口を分けます。正は各 crate の `contract.rs` の「Web（wasm32）」節です
+  - trait が依頼と読み戻しに分かれている機能（screen-orientation・fullscreen-immersive）は、同期の `platform_<stem>()` の
+    wasm32 分岐で実装を返し、begin / poll を足しません。依頼の `Ok` は依頼を出しただけを表し、Promise の結果は読み戻しにだけ表れます
+    （macOS・Windows の全画面と同じ）
+  - `Ok` を「効いた」の意味で返す trait の機能（screen-wake-lock・flashlight・multi-display）は、同期の `platform_<stem>()` を
+    wasm32 でも `Unsupported` のままにし、begin / poll / discard を足します。状態を持つ機能（screen-wake-lock・flashlight）は、
+    いまの状態を同期で読む入口（`screen_wake_lock_held`・`flashlight_is_on`）も足します
+  - 3 機能の公開入口は、上の「画面 effect と同じ要求の受け口を共有」の例外で、自分だけの受け口と資源（sentinel・トラック）を持ち、
+    画面と共有しません。資源は取得ごとに独立していて、片方の解除が他方を壊さないためです（画面のマウント同士と同じ扱い）。
+    公開入口の要求が途中の間の begin は busy で断ります
+  - multi-display は公開入口で許可なしを返すため、Web 専用の `MultiDisplayError::PermissionDenied` を足します（ネイティブは返しません）
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

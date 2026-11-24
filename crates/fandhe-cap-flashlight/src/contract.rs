@@ -4,7 +4,7 @@
 //! 扱う範囲は「ライトを点ける / 消す」と「OS から読み戻した点灯状態」だけ（明るさ調整・点滅は
 //! 扱わない）。対象は iOS / Android / Windows / Web（macOS は `n-a`）。本 crate の
 //! `driver`が [`Flashlight::set_on`] で要求し、[`Flashlight::is_on`] で読み戻した値を画面
-//! （`fandhe_core::screens::flashlight_toggle`）へ返す。Web は `fandhe-web-dom` が直接配線する。
+//! （`fandhe_core::screens::flashlight_toggle`）へ返す。Web は今は `fandhe-web-dom` が直接配線する（移した後は下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -32,6 +32,40 @@
 //! 1 秒 + 1 フレーム遅れる、Windows の `AvailabilityChanged` を購読しない、プロセス終了時の
 //! 後片付けは OS に任せる、熱による減光、Web の複数タブ。いずれも表示が一時的に食い違うだけで、
 //! データ消失・資源漏れ・嘘の成功には至らない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! 点灯は `getUserMedia`（許可ダイアログを含む）→ `applyConstraints` の Promise の連なりで、許可の拒否は reject でしか分からない。
+//! `set_on` で `PermissionDenied` を返せないため、同期の `platform_flashlight()` は wasm32 でも [`UnsupportedFlashlight`]。
+//!
+//! - 入口: 新しい `begin_flashlight(on)` が要求 id を返し、`poll_flashlight(id)` が `Option<Result<(), FlashlightError>>` を
+//!   1 度だけ返す。使わない要求は `discard_flashlight(id)` で捨てる。いまの点灯状態は新しい `flashlight_is_on()`（同期）が
+//!   [`Flashlight::is_on`] と同じ型で答える。wasm32 以外の 4 関数は `Unsupported` / `None` / `false` / `Err(Unsupported)`
+//!   （同期の [`Flashlight`] を使う）
+//! - begin は API を同期で呼んでから戻る。secure context でない・`navigator.mediaDevices.getUserMedia` が無い → `Err(Unsupported)`、
+//!   同期例外 → `Err(Internal)`。結果は届かない
+//! - 点灯（`on = true`）: 自分のトラックで点灯中なら API を呼ばず `Ok`（冪等）。背面カメラ（`facingMode: { ideal: "environment" }`）の
+//!   トラックを取り、`getCapabilities().torch` が真のときだけ `applyConstraints({ advanced: [{ torch: true }] })` を呼ぶ。
+//!   `getSettings().torch` の読み戻しが [`CONFIRM_TIMEOUT`] までに真になったら `Ok`。期限は単調時計 `performance.now()` で
+//!   `applyConstraints` の呼び出し前から測る（`Instant::now()` は wasm32 で panic するため使わない）。期限後に点いても成功にしない
+//! - 結果の写像（画面と同じ表）: `getUserMedia` の reject は `NotAllowedError`・`PermissionDeniedError` → `Err(PermissionDenied)`、
+//!   `NotFoundError`・`OverconstrainedError`・`NotSupportedError`・`SecurityError` → `Err(Unsupported)`、それ以外 → `Err(Internal)`。
+//!   映像トラックが無い・`torch` が真でない → `Err(Unsupported)`。`applyConstraints` の reject・期限切れ・読み戻しの不一致 → `Err(Internal)`。
+//!   `getUserMedia` は許可ダイアログの応答待ちを含めて 30 秒で打ち切って `Err(Internal)`（遅れて届いたストリームは止める）。
+//!   失敗で終わる経路はすべてトラックを止める
+//! - 消灯（`on = false`）: 自分のトラックを止めて `Ok`（冪等）。非対応と分かっていれば `Err(Unsupported)`、点灯に成功したことが
+//!   なく対応を確かめていなければ `Err(Internal)`（非対応を正常な消灯に見せない。画面と同じ）
+//! - `flashlight_is_on()`: トラックが無い・`readyState` が `ended` → `Ok(Some(false))`（外から消されたトラックは捨てる）、
+//!   `getSettings().torch` が真偽値で読めない → `Err(Internal)`（前回の値を返さない）、非対応と分かっている → `Err(Unsupported)`
+//! - 背景遷移（`visibilitychange` で hidden・`pagehide`）で自分から消灯し、戻っても点け直さない（上の「契約」と同じ）。途中の点灯は
+//!   `Err(Internal)` で終える。リスナーは初回の begin で登録し、ページの寿命まで持つ
+//! - 公開入口は自分のトラックと要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `flashlight_toggle`）と slot を
+//!   共有しない（画面のマウント同士と同じ扱い）。公開入口の要求が途中の間の begin は `Err(Internal)`。同じカメラを画面と公開入口が
+//!   同時に持ったときのライトの扱いはブラウザ次第で、表示の食い違いは守らない範囲（画面の複数マウントと同じ）
+//! - discard は記録を捨て、途中の点灯を取り消す（届いたストリームは点けずに止め、ライトを残さない）。確定まで次の begin は busy で、
+//!   結果は id で照合して捨てる。点灯が済んだ後の discard はライトを消さない（消灯は `begin(false)`）
+//! - 例外は `name` だけで写し、`message`・デバイス ID・ラベルは保持・出力しない
 
 use std::time::Duration;
 

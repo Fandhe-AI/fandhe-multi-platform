@@ -44,6 +44,35 @@
 //! OS が固定を無視すること、端末の画面回転ロックとの関係、プロセス終了時の後片付け、固定の復元に失敗したまま画面を離れたときの OS の固定の残り
 //! （次にこの画面を開いたときに復元を再試行する）。いずれも表示が
 //! 一時的に食い違うだけで、データ消失・資源漏れ・嘘の成功には至らない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
+//! [`ScreenOrientation`] は依頼と読み戻しに分かれているので、Web も同期の `platform_screen_orientation()` の wasm32 分岐で実装を返す
+//! （begin / poll は足さない）。Promise の結果は読み戻しにだけ表れ、`request_lock` の `Ok` は依頼を出しただけを表す。
+//!
+//! - `read()`: `screen.orientation` が無い → `Err(Unsupported)`。`type`・`angle` と固定の記録を整数コードにして [`parse_reading`] に通す
+//!   （未知の値は `Err(Internal)`）。Web には現在の固定を読む API が無いため、`lock` は「`lock()` が resolve した記録があり、
+//!   全画面である」ときだけ `Some`（全画面を抜けるとブラウザが固定を解くので、古い記録を返し続けない）
+//! - `can_lock()`: `screen.orientation.lock`・`document.fullscreenEnabled`・`documentElement.requestFullscreen` がそろい、
+//!   `lock()` が `NotSupportedError` で拒まれたことがないとき真（Safari・デスクトップ Chrome は偽になり、取得は動く）
+//! - `request_lock(Some(t))`: `can_lock()` が偽 → `Err(Unsupported)`。記録が `t` で全画面なら API を呼ばず `Ok`。
+//!   全画面でなければ `requestFullscreen()` を同期で呼び（transient activation が要る。W3C の pre-lock condition で `lock()` は全画面の
+//!   文書でしか効かない）、入ってから `lock(t)`。全画面ならすぐ `lock(t)`。同期例外 → `Err(Internal)`（希望は変えない）。
+//!   `lock()` の resolve で記録を `t` にする。全画面か `lock()` の reject では、依頼前が未固定なら `unlock()` してこの入口が入れた
+//!   全画面を抜け、固定済みなら依頼前の向きへ `lock()` し直す（失敗の後に希望を残さない。`NotSupportedError` は以後の `can_lock()` を偽にする）
+//! - `request_lock(None)`: `unlock()` を同期で呼び、記録を消し、この入口が入れた全画面だけを抜ける（他者の全画面は抜けない。
+//!   抜けられなくても固定は解けているので `Ok`）。`unlock` が無い → `Err(Unsupported)`、同期例外 → `Err(Internal)`
+//! - 固定の記録はブラウザの固定と同じく document に 1 つで、画面（DOM 出力の `screen_orientation_show`）と公開入口で共有する
+//!   （後から呼んだ `lock()` / `unlock()` が勝つ）。全画面の持ち主は入口ごとに記録し、遅れて成立した全画面は、後続の全画面要求が
+//!   無いときだけ抜ける（他の入口の全画面を抜けない）。画面の挙動は移す前と同じ
+//! - 期限は持たない（呼び出し側が読み戻しで確かめる。本 crate の `driver` は [`CONFIRM_TIMEOUT`] の後に `request_lock(直前の値)` で戻す）。
+//!   初回の呼び出しで `screen.orientation` の `change` と `fullscreenchange` を購読し、`fandhe_runtime::request_repaint()` で次の
+//!   フレームに読み戻させる。購読はページの寿命まで持つ
+//! - 守らない範囲: 他のスクリプトや利用者が入れた全画面・固定の検知、`NotSupportedError` を初めて受けた依頼が `Unsupported` ではなく
+//!   読み戻しの不一致（呼び出し側の期限切れ）になること、解除で全画面を抜けられなかったときの全画面の残り、iframe の権限ポリシーによる
+//!   `Unsupported`、ページ終了時の後片付け（ブラウザが行う）
+//! - 例外の `message` は保持・出力しない
 
 use std::time::Duration;
 

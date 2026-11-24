@@ -16,7 +16,7 @@
 //!
 //! dispatch（[`platform_flashlight`]）は全対象 OS の最終形。iOS は AVFoundation の torch 実装（#460）、Android は #461、Windows は
 //! #459（本実装）。それ以外は `UnsupportedFlashlight` 固定。Web は
-//! `fandhe-web-dom` 側（#462）。
+//! 今は `fandhe-web-dom` 側（#462。移した後は下の「Web（wasm32）」）。
 //!
 //! Windows は最小化を検知したら（専用ウォッチャースレッドが HWND の `IsIconic` を定期確認する。
 //! 描画フレームに依存しない）、ワーカーで `set_on(false)` を直列に実行する。最小化中は
@@ -25,6 +25,13 @@
 //! 観測したら保留として記録し、その点灯ワーカーが終わった直後に同じスレッドで消灯する。
 //! 消灯に失敗したら読み戻した値と失敗を状態へ通知し、最小化が続く間は `READ_INTERVAL` ごとに
 //! ワーカー自身が再試行する（フレームに依存しない）。戻っても点け直さない。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1512）は、公開入口の `begin_flashlight` / `poll_flashlight` / `discard_flashlight` /
+//! `flashlight_is_on` と、DOM 出力の画面用の同名の wasm32 版 `flashlight_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! `web.rs` を使う。両者はトラックと slot を共有しない。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
+//! wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 #[cfg(target_os = "windows")]
 use std::sync::atomic::Ordering;
@@ -42,7 +49,8 @@ use fandhe_core::screens::flashlight_toggle::{
 
 use fandhe_runtime::CompletionSender;
 
-/// 現在のプラットフォームに応じた実装を返す（プロセス全体で 1 個）。
+/// 現在のプラットフォームに応じた実装を返す（プロセス全体で 1 個）。Web（wasm32）は移した後も `Unsupported` で、
+/// begin / poll と `flashlight_is_on` を使う。
 pub fn platform_flashlight() -> Arc<dyn Flashlight> {
     static IMPL: OnceLock<Arc<dyn Flashlight>> = OnceLock::new();
     IMPL.get_or_init(|| {

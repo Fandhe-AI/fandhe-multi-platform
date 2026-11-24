@@ -11,12 +11,18 @@
 //! 変わったときに読み戻す間隔つき pull で、次の読み取りまでの再描画を必ず予約する（契約表 4）。
 //! 読み取りに失敗・非対応のときは予約しない（失敗状態で再描画し続けない）。
 //!
-//! Web（wasm32）は本経路を通らず
-//! `fandhe-web-dom`（#658）が `screen.orientation` へ直接配線する。
+//! Web（wasm32）は今は本経路を通らず
+//! `fandhe-web-dom`（#658）が `screen.orientation` へ直接配線する（移した後は下の「Web（wasm32）」）。
 //!
 //! dispatch（[`platform_screen_orientation`]）は全対象 OS の最終形。iOS は `ios.rs`（#656）、
 //! Android は `android.rs`（#657）が返す。macOS は `n-a`、Windows は
 //! `deferred` のため `UnsupportedScreenOrientation` 固定。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1512）は、[`platform_screen_orientation`] の wasm32 分岐が `web.rs` の実装を返し、
+//! DOM 出力の画面用の同名の wasm32 版 `screen_orientation_show_effect`（`fandhe_platform_web::Applier` を受け取る）も同じ実装を使う。
+//! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す。固定の記録は document に 1 つで共有する（`contract` の「Web（wasm32）」）。
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,7 +41,7 @@ use fandhe_runtime::CompletionSender;
 use fandhe_runtime::request_slot;
 
 /// 現在のプラットフォームに応じた `ScreenOrientation` 実装を返す（プロセスで 1 個）。
-/// 全 OS の最終形（後続の子は触らない）。
+/// Web（wasm32）は今は `Unsupported`。#1512 で `web.rs` の実装を返す分岐を足す。
 pub fn platform_screen_orientation() -> Arc<dyn ScreenOrientation> {
     use std::sync::OnceLock;
     static INSTANCE: OnceLock<Arc<dyn ScreenOrientation>> = OnceLock::new();
