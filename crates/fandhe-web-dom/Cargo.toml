@@ -151,7 +151,7 @@ fandhe-cap-biometric-auth = { path = "../fandhe-cap-biometric-auth" }
 fandhe-cap-screen-capture = { path = "../fandhe-cap-screen-capture" }
 # eye-dropper の Web 実装（`eye_dropper_pick_effect`）は機能 crate へ移した（Issue #1359）。demo.rs が effect として渡す。
 fandhe-cap-eye-dropper = { path = "../fandhe-cap-eye-dropper" }
-# Issue #1190: シリアルポートの純関数・定数（`LineAssembler`・`SerialPortFailure`・`BAUD_RATE` など）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の実装が cfg で外れる。
+# serial-port の Web 実装（`serial_port_show_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-serial-port = { path = "../fandhe-cap-serial-port" }
 # sleep-lock-events の Web 実装（`sleep_lock_events_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-sleep-lock-events = { path = "../fandhe-cap-sleep-lock-events" }
