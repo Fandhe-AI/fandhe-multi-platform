@@ -120,7 +120,7 @@ fandhe-cap-speech-recognition = { path = "../fandhe-cap-speech-recognition" }
 fandhe-cap-http-get = { path = "../fandhe-cap-http-get" }
 # multi-display の契約（検証・READ_INTERVAL・ScreenInfo）。Web 実装本体は本クレートに残る。
 fandhe-cap-multi-display = { path = "../fandhe-cap-multi-display" }
-# audio-devices の契約（listed・AudioDirection・MAX_DEVICES）。Web 実装本体は本クレートに残る。
+# audio-devices の Web 実装（`audio_devices_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-audio-devices = { path = "../fandhe-cap-audio-devices" }
 # local-fonts の契約（families_from・require_named）。Web 実装本体は本クレートに残る。
 fandhe-cap-local-fonts = { path = "../fandhe-cap-local-fonts" }

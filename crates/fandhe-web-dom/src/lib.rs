@@ -30,8 +30,6 @@
 //! - [`biometric_auth`]: 「生体認証」画面の Web 経路（Issue #909）。[`bluetooth_le`] と同じ
 //!   理由で純関数（UV フラグ判定・例外の `name` → 結果種別の対応・hex 符号化）のみ
 //!   `wasm32` gate の外に置く
-//! - [`audio_devices`]: 「音声デバイス」画面の Web 経路（Issue #1333）。[`bluetooth_le`] と同じ理由で
-//!   純関数（`enumerateDevices` の kind / label → 入出力の一覧）のみ `wasm32` gate の外に置く
 //! - [`file_watch`]: 「フォルダの変更監視」画面の Web 経路（Issue #1414）。`FileSystemObserver` + OPFS。
 //!   [`bluetooth_le`] と同じ理由で純関数のみ `wasm32` gate の外に置く
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
@@ -136,10 +134,6 @@ pub mod contact_picker;
 /// native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod biometric_auth;
 
-/// 型サンプル「音声デバイス」の Web 経路（Issue #1333）。[`bluetooth_le`] と同じ理由で
-/// 純関数（`kind` / `label` → 入出力の一覧）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod audio_devices;
 /// 型サンプル「システムの色選択ダイアログ」の Web 経路（Issue #943）。[`bluetooth_le`] と同じ理由で
 /// 純関数（`change` の値 → 結果）は native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod color_picker;
