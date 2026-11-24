@@ -22,7 +22,8 @@
 //!
 //! 本 crate の `web.rs` へ移した後（#1512）は、[`platform_screen_orientation`] の wasm32 分岐が `web.rs` の実装を返し、
 //! DOM 出力の画面用の同名の wasm32 版 `screen_orientation_show_effect`（`fandhe_platform_web::Applier` を受け取る）も同じ実装を使う。
-//! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す。固定の記録は document に 1 つで共有する（`contract` の「Web（wasm32）」）。
+//! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す。wasm32 版の effect は `web.rs` の調停役へ
+//! `submit(マウント, 希望)` を出して受付番号の結果を待つだけで、固定の記録・巻き戻し・全画面の印は持たない（`contract` の「Web（wasm32）」）。
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
