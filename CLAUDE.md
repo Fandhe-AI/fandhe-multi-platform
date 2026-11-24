@@ -162,6 +162,7 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 | `.claude/rules/out-of-scope-tracking.md` | スコープ外事項の追跡規約（Issue 確認 → 承認 → 起票） |
 | `.claude/rules/ci.md` | CI 規約（**GitHub ホスト runner が原則**・必須チェック名・発火条件・ジョブ追加チェックリスト・キャッシュ方針） |
 | `docs/architecture/device-bridge-contracts.md` | 端末機能の橋渡し PR の push 前自己点検（類型別のチェック表・使う部品）。レビューからも読めるよう `docs/` に置き、`.claude/rules/` には参照だけを残す |
+| `docs/operations/pr-size.md` | PR の大きさの目安（目的 1 つ・設計が先・目的の外は別 issue。数字は目安で規則ではない）。レビューからも読めるよう `docs/` に置く |
 | `.claude/rules/makefile.md` | Makefile / scripts 編集規約（薄い入口・ターゲット追加手順・スクリプト規約） |
 | `.claude/rules/git-hooks.md` | Git hooks（lefthook）編集規約（時間予算・CI との役割分担・明示的な例外） |
 | `.claude/rules/public-repo.md` | 公開リポジトリの記載規約（Issue・PR・コミット・コード・自動投稿に書かないもの、検証記録の置き場所） |
