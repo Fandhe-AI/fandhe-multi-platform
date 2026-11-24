@@ -695,6 +695,20 @@ mod dom {
         applier.apply(move |s| finish(s, generation, result, read_now()));
     }
 
+    /// 保留中の要求を、ブラウザの状態に触れずに終える（他の入口の lock()/unlock() に置き換えられたとき）。
+    /// 固定はできていないので失敗として届け、表示は読み戻しに任せる。
+    fn abandon(applier: &Applier<State>, id: u64) {
+        let Some(Some(p)) = with(id, |e| e.pending.take()) else {
+            return;
+        };
+        if let Some(w) = web_sys::window() {
+            w.clear_timeout_with_handle(p.timer.0);
+        }
+        let generation = p.generation;
+        let res = Err(OrientationFailure::Failed(NOT_LOCKED_REASON.to_string()));
+        applier.apply(move |s| finish(s, generation, res, read_now()));
+    }
+
     /// 要求が現在のもので、期限前か（`spawn_local` 再開後の再確認、契約表 2・3）。
     fn current(id: u64, generation: u64) -> bool {
         is_live(id)
@@ -923,10 +937,13 @@ mod dom {
                     return;
                 }
             };
+            let seq = web::lock_seq();
             let res = JsFuture::from(pr).await;
+            // この後に lock()/unlock() が呼ばれていれば（公開入口を含む）、ブラウザでは後の呼び出しが勝つ。
+            let superseded = web::lock_seq() != seq;
             if !current(id, generation) {
-                // 期限後・破棄後に resolve した lock を放置せず、現在の記録へ揃える。
-                if res.is_ok() {
+                // 期限後・破棄後に resolve した lock を放置せず、現在の記録へ揃える（後の呼び出しがあればそれに任せる）。
+                if res.is_ok() && !superseded {
                     restore_to_record();
                 }
                 return;
@@ -936,6 +953,12 @@ mod dom {
                     set_record(id, target);
                     // 未到達なら change か期限を待つ。
                     on_notified(&a, id);
+                }
+                // 後の呼び出しに置き換えられた。巻き戻すと後の要求を中断するので、画面の保留だけを終える。
+                Err(e)
+                    if superseded && !web::restore_rejection_is_failure(&web::error_name(&e)) =>
+                {
+                    abandon(&a, id);
                 }
                 Err(e) => complete(&a, id, Err(failure_from_error_name(&web::error_name(&e)))),
             }

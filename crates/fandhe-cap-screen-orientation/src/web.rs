@@ -547,8 +547,8 @@ mod browser {
             }
             // 公開入口が全画面を抜けている途中。抜け終わってから全画面へ入り直して固定する（終了と直列にする）。
             if let Some(exit) = EXITING.with_borrow(|e| e.as_ref().map(|(_, p)| Clone::clone(p))) {
+                // 全画面の持ち主の印は、入り直しを依頼できてから立てる（待つ間の解除で他者の全画面を抜けない）。
                 let generation = begin_public();
-                PUBLIC.with_borrow_mut(|p| p.own_fullscreen = true);
                 wasm_bindgen_futures::spawn_local(async move {
                     let _ = JsFuture::from(exit).await;
                     if !public_current(generation) {
@@ -556,6 +556,7 @@ mod browser {
                     }
                     match request_fullscreen() {
                         Ok(fs) => {
+                            PUBLIC.with_borrow_mut(|p| p.own_fullscreen = true);
                             let epoch = bump_fs_epoch();
                             let fs = fs.unwrap_or_else(|| Promise::resolve(&JsValue::UNDEFINED));
                             lock_after_fullscreen(generation, epoch, target, fs).await;
