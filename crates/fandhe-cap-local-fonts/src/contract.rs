@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1145、Issue #1376）: 端末に入っているフォントの「ファミリー名」を
 //! 一覧で 1 回読む契約。`fandhe-cap-local-fonts`（`src/driver.rs`） が「一覧を取得」ボタン押下ごとに
 //! [`LocalFonts::list_families`] を 1 回だけ呼び、各 OS 実装（macOS: AppKit `NSFontManager`、
-//! Windows: DirectWrite、iOS: UIKit `UIFont.familyNames`、Android: #1378）が本トレイトを実装する。Web は今は
-//! `fandhe-web-dom` 側（#1379）で `queryLocalFonts()` を使い、本トレイトは経由しない（移した後は下の「Web（wasm32）」）。
+//! Windows: DirectWrite、iOS: UIKit `UIFont.familyNames`、Android: #1378）が本トレイトを実装する。Web は
+//! `queryLocalFonts()` を使い、本トレイトは経由しない（下の「Web（wasm32）」）。
 //!
 //! 範囲は「ファミリー名を一覧で出す」だけ。選んで描画に使うこと、書体（太さ・斜体・PostScript 名）、
 //! ファイルパス、フォントのバイト列は扱わない。
@@ -15,7 +15,7 @@
 //!   あるのに名前を 1 件も取れなかった場合。[`require_named`]）
 //!
 //! `PermissionDenied` は本トレイトでは返さない。拒否が実在するのは Web だけで、Web は本トレイトを
-//! 通らず画面側が直接 `PermissionDenied` に写す（移した後は wasm32 の begin / poll が返す。下の「Web（wasm32）」）。キャンセルと「正常終了 / 失敗」の三値は無い
+//! 通らず wasm32 の begin / poll が返す（下の「Web（wasm32）」）。キャンセルと「正常終了 / 失敗」の三値は無い
 //! （同期の 1 回読み。Windows の期限切れは呼び出し側が失敗で確定する）。
 //!
 //! # 取らないもの
@@ -48,7 +48,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1509）の契約。移すまで wasm32 は `Unsupported`。
+//! 実装は本 crate の `web.rs`（旧 #1379。#1509 で `fandhe-web-dom` から移した）。
 //! `queryLocalFonts()` は Promise を返すため `platform_local_fonts()` は wasm32 でも [`UnsupportedLocalFonts`]。
 //!
 //! - 入口: wasm32 だけの `begin_local_fonts()` が要求 id を返し、`poll_local_fonts(id)` が
@@ -57,7 +57,7 @@
 //! - begin は押下に続く同期区間で `queryLocalFonts()` を呼んでから戻る（transient activation が要るため `await` を挟まない）。
 //!   各 `FontData` の `family` だけを読み、[`require_named`]（要素数）と [`families_from`] を他 OS と共用する
 //! - 失敗の写像: secure context でない・`queryLocalFonts` が無い・`SecurityError` → `Unsupported`、`NotAllowedError` →
-//!   新しいバリアント `LocalFontsError::PermissionDenied`（Web 専用。移すときに足す）、その他 → `Internal`。
+//!   `LocalFontsError::PermissionDenied`（Web 専用）、その他 → `Internal`。
 //!   0 要素で resolve したときだけ `permissions.query({name: "local-fonts"})` を見て、`denied` なら `PermissionDenied`
 //!   （Chrome は拒否でも空配列で解決する）。query が使えなければ確定の 0 件
 //! - 画面 effect（DOM 出力の `local_fonts_show`）と同じ `RequestSlot` を使う。どちらかが進行中・未取得の間の begin は

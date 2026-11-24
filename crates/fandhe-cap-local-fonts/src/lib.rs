@@ -1,7 +1,8 @@
 //! local-fonts（OS 搭載フォントのファミリー名一覧） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //!
-//! 呼び出し元は `fandhe-gallery` の画面登録（`local_fonts_show_effect`）と、契約（`families_from`・`require_named`）を共有する
-//! `fandhe-web-dom`（Web 実装本体は今は `fandhe-web-dom` に残る。#1509 で本 crate の `web.rs` へ移し、wasm32 の begin / poll で使う）。ボタン押下ごとに OS を 1 回読む。
+//! 呼び出し元は `fandhe-gallery` の画面登録と `fandhe-web-dom` の DOM 出力の画面（どちらも `local_fonts_show_effect`）。
+//! ボタン押下ごとに OS を 1 回読む。Web（`queryLocalFonts()`）は `web.rs` が実装し（#1509）、Promise を返すため wasm32 だけの
+//! [`begin_local_fonts`] / [`poll_local_fonts`] / [`discard_local_fonts`] で読む（同期の `platform_local_fonts()` は wasm32 では `Unsupported`）。
 //! 守る範囲は取れなかった結果を「0 件」の成功にしないことと 1 プロセス内の取得で、フォントの追加・削除の追従・
 //! OS 間の一覧の一致・描画への利用は守らない。
 //!
@@ -43,11 +44,13 @@ mod ios;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod macos;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(target_os = "windows")]
 mod windows;
 
 pub use contract::*;
-pub use driver::platform_local_fonts;
+pub use driver::{begin_local_fonts, discard_local_fonts, platform_local_fonts, poll_local_fonts};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
