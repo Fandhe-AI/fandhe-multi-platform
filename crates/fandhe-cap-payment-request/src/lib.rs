@@ -5,9 +5,9 @@
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`payment_request_effect`] を画面
 //! （`fandhe_core::screens::payment_request`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
-//! [`reset_pending_tracking`]（Android）を呼ぶ。Web の実装本体は今は `fandhe-web-dom` に残り（#1510 で本 crate の `web.rs` へ移し、
-//! wasm32 の start / poll で使う）、この crate の
-//! 契約の定数と写像（`METHOD_DATA_JSON`・`outcome_from_dom_error` など）だけを共有する（wasm32 でも通る）。
+//! [`reset_pending_tracking`]（Android）を呼ぶ。`fandhe-web-dom` の DOM 出力の画面も同じ [`payment_request_effect`]（wasm32 版）を使う。
+//! Web（Payment Request API）は `web.rs` が実装し（#1510）、Promise を返すため [`start_payment_check`] / [`start_payment`] /
+//! [`poll_payment`] / [`discard_payment`] で使う（同期の `platform_payment_request()` は wasm32 でも `Unsupported`）。
 //! iOS・macOS は対応表で保留、Windows は非対応のため `Unsupported` 固定。egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は `contract.rs` のモジュール doc を参照。
@@ -24,12 +24,15 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 
 pub use contract::*;
 #[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
 pub use driver::{
-    PaymentPoll, platform_payment_request, poll_payment, start_payment, start_payment_check,
+    PaymentPoll, discard_payment, platform_payment_request, poll_payment, start_payment,
+    start_payment_check,
 };
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]

@@ -1420,7 +1420,8 @@ pub fn mount_passkey_signin_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「物・サービスの決済」（親 #114、Issue #542）をマウントする
-/// 検証専用エントリポイント。`super::payment_request::payment_request_effect` が Payment Request API を呼ぶ。
+/// 検証専用エントリポイント。`fandhe_cap_payment_request::driver::payment_request_effect`（#1510 で機能 crate へ移した）が
+/// Payment Request API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_payment_request_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1430,7 +1431,7 @@ pub fn mount_payment_request_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_payment_request_screen(&initial_state),
         initial_state,
-        super::payment_request::payment_request_effect,
+        fandhe_cap_payment_request::driver::payment_request_effect,
     )
 }
 

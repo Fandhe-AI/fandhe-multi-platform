@@ -225,8 +225,6 @@ pub mod fullscreen_immersive;
 pub mod media_cast;
 /// 型サンプル「端末内 LLM」の Web 経路（Issue #347）。[`bluetooth_le`] と同じ理由で gate を外す。
 pub mod on_device_llm;
-/// 型サンプル「物・サービスの決済」の Web 経路（Issue #542）。[`bluetooth_le`] と同じ理由で gate を外す。
-pub mod payment_request;
 /// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`bluetooth_le`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
