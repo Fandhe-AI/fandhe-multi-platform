@@ -27,6 +27,38 @@ jni = { workspace = true }
 windows = { workspace = true, features = ["std", "Win32_Foundation", "Win32_Networking_WindowsWebServices", "Security_Cryptography", "Storage_Streams"] }
 fandhe-platform-windows = { path = "../fandhe-platform-windows" }
 
+# Web（wasm32）の WebAuthn 実装（web.rs）と DOM 出力の画面の effect（driver.rs）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Window",
+    "Navigator",
+    "Location",
+    "Crypto",
+    "CredentialsContainer",
+    "CredentialCreationOptions",
+    "CredentialRequestOptions",
+    "PublicKeyCredential",
+    "PublicKeyCredentialCreationOptions",
+    "PublicKeyCredentialRequestOptions",
+    "PublicKeyCredentialRpEntity",
+    "PublicKeyCredentialUserEntity",
+    "PublicKeyCredentialParameters",
+    "PublicKeyCredentialType",
+    "AuthenticatorSelectionCriteria",
+    "UserVerificationRequirement",
+    "AuthenticatorResponse",
+    "AuthenticatorAssertionResponse",
+    "AuthenticatorAttestationResponse",
+    "AbortController",
+    "AbortSignal",
+    "Event",
+    "EventTarget",
+] }
+
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "passkey-signin"

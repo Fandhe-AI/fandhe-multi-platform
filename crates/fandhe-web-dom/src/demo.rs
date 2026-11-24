@@ -1405,7 +1405,7 @@ pub fn mount_nfc_read_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「パスキー・サインイン連携」（親 #92、Issue #344）をマウントする
-/// 検証専用エントリポイント。`super::passkey::passkey_signin_effect` が WebAuthn を呼ぶ。
+/// 検証専用エントリポイント。`fandhe_cap_passkey_signin::driver::passkey_signin_effect`（#1510 で機能 crate へ移した）が WebAuthn を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_passkey_signin_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1415,7 +1415,7 @@ pub fn mount_passkey_signin_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_passkey_signin_screen(&initial_state),
         initial_state,
-        super::passkey::passkey_signin_effect,
+        fandhe_cap_passkey_signin::driver::passkey_signin_effect,
     )
 }
 
