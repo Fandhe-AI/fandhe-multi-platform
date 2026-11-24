@@ -239,10 +239,15 @@ mod browser {
 
     /// マウント破棄時に発送済みの記録を消し、そのマウントの往復を取り消す。選択ダイアログは閉じられないため、
     /// 確定前の要求は確定後にポートを開かずに終わる（`start` の `wanted`）。
+    /// 往復の終了後に後片付けの失敗で残った資源もここで解放し直す（移す前の `release_mount` と同じ回収の入口。
+    /// 往復は同時に 1 つなので残りは高々 1 つで、持ち主の要求は問わない）。
     fn release_mount(mount_id: u64) {
         DISPATCHED.with(|d| d.borrow_mut().remove(&mount_id));
         if let Some(id) = MOUNT_REQUEST.with(|m| m.borrow_mut().remove(&mount_id)) {
             abort(id);
+        }
+        if let Some(old) = LEFTOVER.with(|l| l.borrow().clone()) {
+            retry_leftover(old);
         }
     }
 
