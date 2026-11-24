@@ -55,7 +55,7 @@
 //! - 結果: 解決値を [`outcome_from_response`]、reject を [`outcome_from_dom_error`] で写す（表は上の「結果の種類」）。
 //!   `Ok(Responded)` は応答があったことだけで、中身（`data`）は読まない・返さない
 //! - 画面 effect（DOM 出力の `digital_credentials`）と同じ `RequestSlot`（driver の wasm32 の `bridge`）を使う。どちらかが進行中・公開側の結果が未取得の間の begin は `Err(Internal("digital_credentials busy"))`。
-//!   期限は張らない
+//!   画面どうしも同じ slot を使うため、同じページの 2 つ目の画面の要求は busy で失敗の文言になる。期限は張らない
 //! - discard は記録を捨てたうえで要求の `AbortController` で `abort()` する（取り消せる操作のため。`consumer-app-structure.md`
 //!   8.2 節）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる
 //! - `pagehide`（bfcache 退避を含む）は画面・公開入口とも進行中の要求を `abort()` し、公開側の poll は `Ok(Cancelled)` を返す。

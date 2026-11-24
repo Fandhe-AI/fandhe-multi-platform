@@ -14,7 +14,7 @@
 //! `get()` はクリックから続く同期区間で呼ぶ（呼ぶ前に `await` を挟まない。transient activation のため）。
 //! 要求ごとに `AbortController` を持ち、画面のマウント破棄（画面の要求だけ）・`pagehide`（bfcache 退避を含む。画面と公開入口の両方）・
 //! 公開入口の discard で `abort()` する。取り消した要求も `AbortError`（`Cancelled`）で通常どおり確定させ、
-//! slot と印は確定まで残す（次の開始は busy）。アプリ側の期限は置かない（利用者が OS の画面を閉じるまで待つ）。
+//! slot は確定まで残す（画面の要求は印も。次の開始は busy）。アプリ側の期限は置かない（利用者が OS の画面を閉じるまで待つ）。
 //! 画面の effect はマイクロタスクへ退避されて同じ世代を再観測するため、マウントごとの発送済み世代で二重に発送しない。
 //!
 //! # 守る範囲 / 守らない範囲
@@ -30,7 +30,6 @@ type Outcome = Result<CredentialOutcome, DigitalCredentialsError>;
 
 /// 開始の失敗。結果は届かない。`get()` を呼ぶ前の失敗と、`get()` の同期例外を分ける
 /// （公開入口は同期例外を `Internal` に、画面は移す前と同じく reject と同じ表で写す。`contract.rs` の「Web（wasm32）」）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Debug)]
 pub(crate) enum StartError {
     /// 事前判定・乱数・`AbortController`・options の組み立ての失敗。
@@ -39,7 +38,6 @@ pub(crate) enum StartError {
     Threw(Outcome),
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 impl StartError {
     /// 公開入口の `begin` が返す失敗。同期例外は例外名によらず `Internal`（`Ok` を返さない）。
     pub(crate) fn for_public(self) -> DigitalCredentialsError {
