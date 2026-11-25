@@ -83,7 +83,7 @@
 //! # ポーリング（[`web::background_task_effect`]）
 //!
 //! `fandhe-core` の `Screen<S>` は再構築されないため、予約状態・最後の実行結果は
-//! effect の定期観測で画面へ反映する（`speech_recognition.rs`/`fandhe_cap_notification` の `web.rs` と
+//! effect の定期観測で画面へ反映する（`fandhe_cap_speech_recognition`・`fandhe_cap_notification` の `web.rs` と
 //! 違い結果が非同期に届き得るため）。Web の `WebEffect` は再描画のたびに呼ばれるが
 //! `Applier::apply` 自体がさらに再描画を起こすため、素朴に「毎回ポーリング」すると
 //! 自己再入になる。`phase == Idle` かつ飛行中でないときのみポーリングを始め
@@ -265,7 +265,7 @@ mod web {
     }
 
     /// `target[name]` が呼び出し可能な関数として実在するかを確認する
-    /// （`speech_recognition.rs::has_function` と同型、security.md A03）。
+    /// （`fandhe_cap_speech_recognition` の `web.rs` の `has_function` と同型、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
             .map(|value| value.is_function())

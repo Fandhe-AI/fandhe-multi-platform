@@ -7,7 +7,7 @@
 //! speech_recognize`（端末依存ゼロの状態機械）へ本 crate の `driver` の
 //! `RequestSlot`/`poll_and_finish`（pull 型 bridge）から直接書き戻す
 //! （`fandhe-cap-mic-record` の `driver.rs` モジュール doc の判断と同じ）。本トレイトは対応不可プラットフォーム
-//! （Web/Linux）向けの [`UnsupportedSpeechRecognizer`] と、
+//! （Linux。Web も同期の入口は対応不可）向けの [`UnsupportedSpeechRecognizer`] と、
 //! 将来これらが同期実装を持つ場合の受け皿として存在する。
 //!
 //! # 結果の値（4 種類、互いに混ぜない）
@@ -46,12 +46,12 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
 //! Web Speech API（`SpeechRecognition` / `webkitSpeechRecognition`）は結果をイベントで返し、[`SpeechRecognizer::stop`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_speech_recognition()` は wasm32 でも [`UnsupportedSpeechRecognizer`]。
 //!
 //! - 入口: ネイティブと同じ `begin_speech_recognition(max)` / `request_stop_speech_recognition(id)` / `poll_speech_recognition(id)` /
-//!   `discard_speech_recognition(id)` に wasm32 の分岐を足す（新しい名前は足さない）。結果は上の「結果の値」の 4 種類
+//!   `discard_speech_recognition(id)` の wasm32 分岐（Web だけの名前は無い）。結果は上の「結果の値」の 4 種類
 //! - 聞き取りのセッションは document で 1 つとして扱う（ブラウザによっては同時に 1 つしか聞き取れず、後から `start()` した側が
 //!   先の聞き取りを `aborted` で終わらせる）。そこで公開入口と画面（DOM 出力の `speech_recognize`。マウントごと）は、ネイティブと同じく
 //!   `driver` の slot 1 つを共有し、進行中・未取得の要求があれば他方は busy で断る（`consumer-app-structure.md` 8.2 節の既定）。
@@ -132,7 +132,7 @@ pub trait SpeechRecognizer: Send + Sync {
     fn stop(&self) -> Result<SpeechOutcome, SpeechRecognitionError>;
 }
 
-/// 対応不可プラットフォーム用（本 Issue の時点では iOS/Android/Web/Linux）。
+/// 対応不可プラットフォーム用（Linux と、全 OS の同期の入口 `platform_speech_recognition`）。
 /// 常に `Unsupported("speech_recognition")` を返す。
 pub struct UnsupportedSpeechRecognizer;
 

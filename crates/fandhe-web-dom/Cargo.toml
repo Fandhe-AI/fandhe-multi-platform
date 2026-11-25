@@ -115,7 +115,7 @@ fandhe-cap-ar = { path = "../fandhe-cap-ar" }
 fandhe-cap-nlp = { path = "../fandhe-cap-nlp" }
 # mic-record の契約の純関数・定数・失敗型（`build_recording`・`MAX_RECORDING_BYTES`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
 fandhe-cap-mic-record = { path = "../fandhe-cap-mic-record" }
-# speech-recognition の契約の純関数・定数・失敗型（`outcome_from_transcript`・`MAX_TRANSCRIPT_BYTES`・`SpeechRecognitionError`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
+# speech-recognition の Web 実装（`speech_recognize_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-speech-recognition = { path = "../fandhe-cap-speech-recognition" }
 # http-get の Web 実装（`fetch`）。デモ（`mount_http_fetch_screen`）が effect として呼ぶ。
 fandhe-cap-http-get = { path = "../fandhe-cap-http-get" }
@@ -289,15 +289,6 @@ web-sys = { workspace = true, features = [
     # PR #1020 レビュー対応: Esc によるドラッグ取り消しは `dragend`（ドラッグ元でのみ
     # 発火）に頼らず `keydown` で検知する（drag_drop.rs モジュール doc 参照）。
     "KeyboardEvent",
-    # Issue #1027: 音声認識（`speech_recognition` モジュール、Web Speech API）。
-    # `SpeechRecognition::new()` は使わず `Reflect::construct` でコンストラクタを
-    # 構築するため型自体の feature のみが必要（モジュール doc「コンストラクタの取得
-    # 方法」節参照）。
-    "SpeechRecognition",
-    "SpeechRecognitionEvent",
-    "SpeechRecognitionResultList",
-    "SpeechRecognitionResult",
-    "SpeechRecognitionAlternative",
     # Issue #1047: バックグラウンド処理（`background_task` モジュール、Background
     # Synchronization API + IndexedDB）。`SyncManager` は web-sys に型が無いため
     # Reflect 経由で呼ぶ（モジュール doc「非対応判定」節参照）。

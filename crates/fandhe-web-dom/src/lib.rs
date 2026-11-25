@@ -39,9 +39,6 @@
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   [`color_picker`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
-//! - [`speech_recognition`]: 「音声認識」画面の Web 経路（親 #1023、Issue #1027）。
-//!   [`color_picker`] と同じ理由で純関数（エラーコード → 結果の対応・認識文字列の検証）のみ
-//!   `wasm32` gate の外に置く
 //! - [`background_task`]: 「バックグラウンド処理」画面の Web 経路（親 #1042、
 //!   Issue #1047）。[`color_picker`] と同じ理由で純関数（予約状態の判定・例外の `name` →
 //!   結果種別の対応・実行記録の読み取り結果の写像）のみ `wasm32` gate の外に置く
@@ -141,11 +138,6 @@ pub mod camera_capture;
 /// 型サンプル「カメラのライブ映像・フレーム取得」の Web 経路（親 #168、Issue #815）。
 /// [`color_picker`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
 pub mod camera_preview_stream;
-
-/// 型サンプル「音声認識」の Web 経路（親 #1023、Issue #1027）。[`color_picker`] と同じ
-/// 理由で純関数（エラーコード → 結果の対応・認識文字列の検証）は native からもテスト
-/// できるようクレート単位の `wasm32` gate を外す。
-pub mod speech_recognition;
 
 /// 型サンプル「バックグラウンドダウンロード」の Web 経路（Issue #393）。[`background_task`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す。

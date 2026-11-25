@@ -15,6 +15,15 @@ fandhe-core = { path = "../fandhe-core" }
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
+# Web（wasm32）の Web Speech API のエンジン（web.rs）と DOM 出力の画面の effect（driver.rs）。
+# `SpeechRecognition::new()` は使わず `Reflect::construct` で作るため、型の feature だけが要る（web.rs の doc）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "EventTarget", "Event", "Performance", "SpeechRecognition", "SpeechRecognitionEvent", "SpeechRecognitionResultList", "SpeechRecognitionResult", "SpeechRecognitionAlternative"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
