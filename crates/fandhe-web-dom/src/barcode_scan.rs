@@ -23,7 +23,7 @@
 //! # 守る範囲 / 守らない範囲
 //!
 //! 守る: 1 マウント内の要求と完了の順序（`finish_scan` の世代照合）、失敗を成功へ畳まないこと、
-//! `ImageBitmap` の `close()` と `<input>` の解放（`file_picker::release_mount`）。
+//! `ImageBitmap` の `close()` と `<input>` の解放（`fandhe_platform_web` の隠した input の土台）。
 //! 守らない: ブラウザごとの検出結果・順序の違い、処理時間（期限なし）、実行中の検出の取り消し、
 //! 複数タブ、egui の wasm canvas 経路（`fandhe-render-egui`）。
 //! Safari・Firefox・Windows/Linux の Chrome は `BarcodeDetector` が無いか形式が空のため非対応表示。
@@ -160,8 +160,7 @@ mod web {
             return Ok(Err(ScanFailure::InvalidInput));
         }
         let picked = read(file).await?;
-        let bytes = js_sys::Uint8Array::new(&picked.buffer).to_vec();
-        let photo = match validate_photo(bytes) {
+        let photo = match validate_photo(picked.bytes) {
             Ok(p) => p,
             Err(e) => return Ok(Err(photo_failure(e))),
         };
@@ -179,7 +178,7 @@ mod web {
         // `file.type` は信用せず、判定した形式の MIME で Blob を作る（A03）。
         let opts = BlobPropertyBag::new();
         opts.set_type(photo.format.mime());
-        let parts = Array::of1(&picked.buffer);
+        let parts = Array::of1(&js_sys::Uint8Array::from(&photo.bytes[..]));
         let Ok(blob) = Blob::new_with_buffer_source_sequence_and_options(&parts, &opts) else {
             return Ok(Err(failed()));
         };
@@ -215,6 +214,7 @@ mod web {
     }
 
     const BARCODE_HOOKS: WebPickHooks<BarcodeScanState, ScanOutcome> = WebPickHooks {
+        id: "barcode-scan",
         accept: Some("image/*"),
         capture: None,
         take_request,

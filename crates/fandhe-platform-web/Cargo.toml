@@ -2,7 +2,7 @@
 name = "fandhe-platform-web"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の Web 共通層（状態の書き戻し・マウントの生存管理と解放・権限の問い合わせ・クエリの復号。DOM レンダラ非依存）"
+description = "fandhe-multi-platform の Web 共通層（状態の書き戻し・マウントの生存管理と解放・権限の問い合わせ・隠した input の土台・クエリの復号。DOM レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
@@ -24,6 +24,14 @@ web-sys = { workspace = true, features = [
     "MutationObserver",
     "MutationObserverInit",
     "console",
+    # 隠した input の土台（hidden_input）。
+    "Blob",
+    "Event",
+    "EventTarget",
+    "File",
+    "FileList",
+    "HtmlElement",
+    "HtmlInputElement",
 ] }
 
 [lints]

@@ -164,7 +164,7 @@ mod web {
 
     /// 破棄されたマウントの資源を解放する。`mount` 層から呼ばれる。
     /// 待ちは `reject` で確実に終わらせる（走りっぱなしの future を残さない）。
-    /// `<input>` 側は `file_picker::release_mount` が解放する。
+    /// `<input>` 側は `fandhe_platform_web` の隠した input の土台が解放する。
     pub(crate) fn release_mount(mount_id: u64) {
         if let Some(probe) = release_probe(mount_id) {
             let _ = probe.reject.call0(&JsValue::NULL);
@@ -252,6 +252,7 @@ mod web {
     /// 動画の撮影画面用の [`WebPickHooks`]。
     const VIDEO_CAPTURE_HOOKS: WebPickHooks<VideoCaptureShowState, Result<ShownClip, CoreFailure>> =
         WebPickHooks {
+            id: "video-capture",
             accept: Some(ACCEPT),
             capture: Some(CAPTURE),
             take_request,

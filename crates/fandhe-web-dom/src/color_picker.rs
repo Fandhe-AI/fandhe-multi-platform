@@ -25,8 +25,8 @@
 //!
 //! # ライフサイクル
 //!
-//! 要求ごとに `<input>` を新しく作り、`document.body` 直下へ置く。確定・やめた世代の検知・
-//! マウント破棄（`release_mount`）・生成後の失敗のいずれでも、リスナーを外して `<input>` を除く。
+//! `<input>` は `fandhe_platform_web` の隠した input の土台（`open_color_input`）が要求ごとに作る。確定・
+//! やめて `Idle` へ戻った検知（`close_input`）・マウント破棄・生成後の失敗のいずれでも、リスナーを外して `<input>` を除く。
 //! `pagehide`（bfcache 退避）では保留を維持する。結果は `change` が正で、復帰後も「やめる」で抜けられる。
 //! 期限・タイマーは持たない。
 //!
@@ -67,181 +67,50 @@ pub(crate) fn outcome_from_value(value: Option<&str>) -> ColorPickerOutcome {
 
 #[cfg(target_arch = "wasm32")]
 mod web {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-
     use fandhe_cap_color_picker::{ColorPickerError, INITIAL_RGB};
     use fandhe_core::screens::color_picker_pick::{
-        finish_pick, mark_picking, take_request, ColorPickerOutcome, ColorPickerState,
+        finish_pick, mark_picking, take_request, ColorPickerOutcome, ColorPickerState, PickPhase,
     };
-    use js_sys::{Function, Reflect};
-    use wasm_bindgen::prelude::*;
-    use web_sys::{Event, HtmlInputElement};
+    use fandhe_platform_web::{close_input, open_color_input, InputOwner, OpenError};
 
     use super::{outcome_from_result, outcome_from_value};
     use crate::mount::Applier;
 
-    /// 飛行中の要求。結果の確定前に必ず解放する。
-    struct Entry {
-        generation: u64,
-        input: HtmlInputElement,
-        on_change: Closure<dyn FnMut(Event)>,
-    }
-
-    thread_local! {
-        static ACTIVE: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
-    }
-
-    fn teardown(e: Entry) {
-        let _ = e
-            .input
-            .remove_event_listener_with_callback("change", e.on_change.as_ref().unchecked_ref());
-        e.input.remove();
-        // Closure はここで drop される。確定は spawn_local 経由なので、実行中の closure 自身ではない。
-    }
-
-    /// マウント破棄時（`mount::release_features` から）に `<input>`・リスナーを解放する。
-    pub(crate) fn release_mount(mount_id: u64) {
-        if let Some(e) = ACTIVE.with(|a| a.borrow_mut().remove(&mount_id)) {
-            teardown(e);
-        }
-    }
-
-    /// 世代が一致する記録だけを解放する（新しい世代を巻き込まない）。
-    fn release_if(mount_id: u64, generation: u64) {
-        let e = ACTIVE.with(|a| {
-            let mut map = a.borrow_mut();
-            if map
-                .get(&mount_id)
-                .is_some_and(|e| e.generation == generation)
-            {
-                map.remove(&mount_id)
-            } else {
-                None
-            }
-        });
-        if let Some(e) = e {
-            teardown(e);
-        }
-    }
-
-    /// 片付けてから結果を届ける（届けた後で片付ける順序にしない）。
-    fn settle(
-        applier: &Applier<ColorPickerState>,
-        mount_id: u64,
-        generation: u64,
-        outcome: ColorPickerOutcome,
-    ) {
-        release_if(mount_id, generation);
-        applier.apply(move |s| finish_pick(s, generation, outcome));
-    }
-
-    fn failed(reason: &'static str) -> ColorPickerOutcome {
-        outcome_from_result(Err(ColorPickerError::Internal(reason)))
-    }
-
-    /// 透明・1px で描画対象のまま置く（`showPicker()` は描画されない要素で例外になりうる）。
-    fn make_input() -> Result<HtmlInputElement, ColorPickerOutcome> {
-        let doc = web_sys::window()
-            .and_then(|w| w.document())
-            .ok_or_else(|| failed("color_picker unavailable"))?;
-        let input = doc
-            .create_element("input")
-            .ok()
-            .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-            .ok_or_else(|| failed("color_picker unavailable"))?;
-        input.set_type("color");
-        if input.type_() != "color" {
-            return Err(ColorPickerOutcome::Unsupported);
-        }
-        // 初期色を入れてから購読する。
-        input.set_value(&format!("#{INITIAL_RGB:06x}"));
-        let styled = input
-            .set_attribute(
-                "style",
-                "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;pointer-events:none",
-            )
-            .and_then(|_| input.set_attribute("aria-hidden", "true"))
-            .and_then(|_| input.set_attribute("tabindex", "-1"));
-        let body = doc
-            .body()
-            .ok_or_else(|| failed("color_picker unavailable"))?;
-        if styled.is_err() || body.append_child(&input).is_err() {
-            return Err(failed("color_picker attach"));
-        }
-        Ok(input)
-    }
+    /// 土台で入力を引く機能の id。
+    const ID: &str = "color-picker";
 
     /// `mount_with_effect` へ渡す effect。要求 1 件ごとに 1 回だけ色選択を開く。
+    /// `<input>` の生成・購読・解放（確定・マウント破棄）は `fandhe_platform_web` の隠した input の土台が持つ。
     pub fn color_picker_pick_effect(state: &ColorPickerState, applier: &Applier<ColorPickerState>) {
-        let mount_id = applier.mount_id();
-        // やめて世代が進んだ要求の `<input>` は残さない。
-        let stale = ACTIVE.with(|a| {
-            a.borrow()
-                .get(&mount_id)
-                .is_some_and(|e| e.generation != state.generation)
-        });
-        if stale {
-            release_mount(mount_id);
+        let owner = InputOwner::Mount(applier.mount_id());
+        // やめて `Idle` へ戻った要求の `<input>` は残さない（確定済みなら何も残っていない）。
+        if state.phase == PickPhase::Idle {
+            close_input(ID, owner);
         }
         let Some(generation) = take_request(state) else {
             return;
         };
-        if ACTIVE.with(|a| a.borrow().contains_key(&mount_id)) {
-            return;
-        }
         applier.apply(mark_picking);
 
-        let input = match make_input() {
-            Ok(i) => i,
-            Err(o) => return settle(applier, mount_id, generation, o),
-        };
-        let cb_applier = applier.clone();
-        let cb_input = input.clone();
-        let on_change = Closure::<dyn FnMut(Event)>::new(move |_e: Event| {
-            let outcome = outcome_from_value(Some(&cb_input.value()));
-            let applier = cb_applier.clone();
-            // 実行中の closure を自分の中で drop しないよう、確定は別タスクへ逃がす。
-            wasm_bindgen_futures::spawn_local(async move {
-                settle(&applier, mount_id, generation, outcome);
-            });
-        });
-        if input
-            .add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref())
-            .is_err()
-        {
-            input.remove();
-            return settle(applier, mount_id, generation, failed("color_picker listen"));
-        }
-        ACTIVE.with(|a| {
-            a.borrow_mut().insert(
-                mount_id,
-                Entry {
-                    generation,
-                    input: input.clone(),
-                    on_change,
-                },
-            )
-        });
-
         // クリックからの同期チェーンで開く（この前に await を挟まない）。
-        let show = Reflect::get(&input, &"showPicker".into()).unwrap_or(JsValue::UNDEFINED);
-        if show.is_function() {
-            if show.unchecked_into::<Function>().call0(&input).is_err() {
-                settle(applier, mount_id, generation, failed("color_picker show"));
+        let done_applier = applier.clone();
+        let opened = open_color_input(ID, owner, &format!("#{INITIAL_RGB:06x}"), move |value| {
+            let outcome = outcome_from_value(Some(&value));
+            done_applier.apply(move |s| finish_pick(s, generation, outcome));
+        });
+        let outcome = match opened {
+            Ok(()) => return,
+            Err(OpenError::Unsupported) => ColorPickerOutcome::Unsupported,
+            Err(OpenError::Failed) => {
+                outcome_from_result(Err(ColorPickerError::Internal("color_picker open")))
             }
-        } else {
-            input.click();
-        }
+        };
+        applier.apply(move |s| finish_pick(s, generation, outcome));
     }
 }
 
 #[cfg(target_arch = "wasm32")]
 pub use web::color_picker_pick_effect;
-
-/// マウント破棄時に `<input>`・リスナーを解放する。`mount::release_features` から呼ばれる。
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::release_mount;
 
 #[cfg(test)]
 mod tests {
