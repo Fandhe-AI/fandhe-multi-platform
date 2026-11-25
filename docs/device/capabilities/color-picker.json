@@ -54,9 +54,9 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#936）",
-      "impl": "crates/fandhe-web-dom/src/color_picker.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/src/mount.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/color_picker_pick.rs + crates/fandhe-cap-color-picker/src/contract.rs、Issue #943",
+      "impl": "crates/fandhe-cap-color-picker/src/web.rs + crates/fandhe-cap-color-picker/src/driver.rs（begin・poll・discard_color_pick・color_picker_pick_effect）+ crates/fandhe-cap-color-picker/src/contract.rs + crates/fandhe-platform-web/src/hidden_input.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/color_picker_pick.rs、Issue #943・#1515",
       "api": "`<input type=\"color\">`（ブラウザ標準のカラーピッカー）。`showPicker()`（無ければ `click()`）で開き、`change` で確定",
       "url": [
         "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/color",
@@ -64,7 +64,7 @@
         "https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/showPicker"
       ],
       "safari": "対応",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（#943）。UI はブラウザ依存。`type` の読み戻しが `color` でなければ非対応。初期色を入れてから購読する。`alpha`・`colorspace` は付けない（付けると `value` が `#rrggbb` 以外になりうる）。`change` は閉じたときに出るが取り消しの通知は無い（`cancel` は file 型のみ）ため、画面の「やめる」で抜ける。`showPicker` の例外は失敗。期限は持たない。"
+      "note": "#1515 で機能 crate の `web.rs` へ移した。`#[fandhe::main]` の Web は `begin_color_pick` の後に `poll_color_pick` で結果を 1 度だけ取り出し、待つのをやめるときは `discard_color_pick` で input を外す（色を変えずに閉じると結果が届かないため）。公開入口と DOM 出力の画面（`driver` の wasm32 版 `color_picker_pick_effect`）は受け口を共有しない。`<input>` の生成・購読・解放は `fandhe-platform-web` の隠した input の土台が持つ。実装済み（#943）。UI はブラウザ依存。`type` の読み戻しが `color` でなければ非対応。初期色を入れてから購読する。`alpha`・`colorspace` は付けない（付けると `value` が `#rrggbb` 以外になりうる）。`change` は閉じたときに出るが取り消しの通知は無い（`cancel` は file 型のみ）ため、画面の「やめる」で抜ける。`showPicker` の例外は失敗。期限は持たない。"
     }
   },
   "note": "eye-dropper は画面から色を拾うスポイト、これは OS 標準の色選択ダイアログで色を選ばせる。範囲は固定の初期色から 1 色を選び `#rrggbb` で出すまで（アルファ・広色域・色の保存・逐次反映は範囲外）。「選んだか」は OS の選択通知・戻り値・`change` だけで決め、初期色との比較で推測しない。結果は 選んだ色 / 選ばずに閉じた / 非対応 / 失敗 を分ける。守らない範囲: macOS で非アクティブ中の表示、閉じた通知が届かない場合の復旧、Web で色を変えずに閉じた場合と初期色と同じ色を選んだ場合、sRGB 外の色、ブラウザごとの差、複数タブ・複数プロセス・複数窓。選んだ色はログに出さない。"

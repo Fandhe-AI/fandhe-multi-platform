@@ -27,7 +27,7 @@
 //!
 //! 隠した `<input>` でブラウザの選択画面を開く 5 crate（file-picker と同じ crate の tsv-parse・photo-picker・barcode-scan・
 //! video-capture・color-picker）が共有する土台を、本 crate の `hidden_input`（`wasm32` 専用）に置く。
-//! `fandhe-web-dom` の `color_picker.rs` も機能を移すまでこの土台を使う。各機能の PR はこれを使い、`<input>` の生成・購読・解放を自分で書かない。
+//! 各機能はこれを使い、`<input>` の生成・購読・解放を自分で書かない。
 //!
 //! - 持ち主: 入力は「機能の id（`&'static str`）+ 持ち主（画面のマウント id か、公開入口）」の組で引く。同じ組の入力は 1 つだけで、
 //!   残っていれば新しく開く前に解放する（古い完了の手は呼ばない）

@@ -776,7 +776,7 @@ pub fn mount_eye_dropper_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「システムの色選択ダイアログ」（Issue #943）をマウントする検証専用
-/// エントリポイント。`super::color_picker::color_picker_pick_effect` を effect として渡す。
+/// エントリポイント。`fandhe_cap_color_picker::driver::color_picker_pick_effect`（#1515 で機能 crate へ移した wasm32 版）を effect として渡す。
 /// 起動時には開かず、ボタン押下（ユーザー操作）の中で `<input type="color">` が開く。
 ///
 /// mount は画面を最初に 1 回しか組まず、ボタンは状態で出し分けられない。そのため
@@ -801,7 +801,7 @@ pub fn mount_color_picker_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::color_picker::color_picker_pick_effect,
+        fandhe_cap_color_picker::driver::color_picker_pick_effect,
     )
 }
 
