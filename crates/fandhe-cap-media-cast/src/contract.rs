@@ -39,6 +39,34 @@
 //! 画面にだけ出す（ログ・保存・ID の取得はしない）。OS が返した文字列は
 //! `fandhe_device::device_info::clean_text` を通す。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! 本トレイトは要求を同期で受けて結果を [`MediaCast::snapshot`] で読む形のため、Web もそのまま実装する（[`PickerKind::App`]）。
+//!
+//! - 入口: `platform_media_cast()` の wasm32 分岐が Web の実装を返す。実装は id だけを持ち、`<audio>`・blob URL・購読・`Closure` は
+//!   `web.rs` の thread_local の表に置く
+//! - prepare: 0 バイトと 16 MiB 超（Windows と同じ上限）は `InvalidInput`。前の世代を解放してから、`fandhe_platform_web` の音声の
+//!   土台で `<audio loop>` を body 直下へ不可視で置く（移す前と同じ）。`remote` か `remote.prompt` が無ければ
+//!   作りかけを残さず `Err(Unsupported)`。準備できたら `Ready`、経路は `remote.state` から
+//! - play: 古い世代は `InvalidInput("media_cast generation")`（stop・show_picker も同じ）。呼ばれた中で同期に `play()` を呼ぶ
+//!   （transient activation を保つ）。resolve → `Playing`、reject は土台の分類から `NotAllowedError` → `Failed(Blocked)`、
+//!   `AbortError` → `Stopped`、それ以外 → `Failed(Os)`。要素の `error` → `Failed(Os)`、確定後の `pause` → `Stopped`
+//! - show_picker: 呼ばれた中で同期に `remote.prompt()` を呼んで `Choosing` にする。前の prompt が保留中なら出し直さず `Ok`。
+//!   reject は `NotAllowedError` → キャンセル（元の経路へ戻す）、`NotFoundError` → `NoDevices`、`NotSupportedError` →
+//!   `Failed(SourceNotSupported)`（移す前の写像と同じ）
+//! - 経路: `remote` の `connecting` → `Connecting`、`connect` → `Connected { name: None }`（ブラウザは名前を教えない）、
+//!   `disconnect` → `Disconnected`、それ以外 → `Local`
+//! - 期限: [`START_DEADLINE`]・[`CONNECT_DEADLINE`] は呼び出し側が測る（ネイティブと同じ）。Web では `performance.now()` で測り、
+//!   `Instant::now()`・`SystemTime::now()` は使わない
+//! - ライフサイクル: `pagehide`（bfcache を含む）で止めて `Interrupted` にし、戻っても再開しない。`visibilitychange` では止めない
+//!   （タブを切り替えても外部機器での再生が続くのが正しい。移す前と同じ）
+//! - release: 購読を外す → `disableRemotePlayback` を立てる → 土台の drop（`pause()` → `src` を外す → DOM から除く → revoke）。冪等
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::cast_show_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
+//!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。期限のタイマーは release の前に解く。
+//!   マウントの破棄は `on_mount_release` で行う（`fandhe-web-dom` の `release_features` の行を消す）
+//! - 例外の `message` はログへ出さない
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 プロセス内の操作順、失敗を成功値へ畳まないこと、資源の解放、古い世代の通知を捨てること。

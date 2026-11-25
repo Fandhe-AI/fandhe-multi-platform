@@ -9,7 +9,11 @@
 //! [`platform_picture_in_picture`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple.rs`、iOS: `ios.rs`、
 //! Android: `android.rs`。いずれも実装済み）。それ以外（Windows は保留、Linux）は
-//! `UnsupportedPictureInPicture` 固定で、ダミーの成功実装へは倒さない。
+//! `UnsupportedPictureInPicture` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない
+//! （`fandhe-web-dom::picture_in_picture`）。本 crate の `web.rs` へ移した後（#1517）は、[`platform_picture_in_picture`] の
+//! wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `pip_show_effect`（`fandhe_platform_web::Applier` を
+//! 受け取る）がマウントごとに Web の実装を持つ。本ファイルのネイティブ版の effect は期限を `Instant` で測るため wasm32 では外す
+//! （`contract.rs` の「Web（wasm32）」）。
 //!
 //! # 並行性
 //!

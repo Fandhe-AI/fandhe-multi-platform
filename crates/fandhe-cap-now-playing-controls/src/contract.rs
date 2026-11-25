@@ -21,6 +21,28 @@
 //! 画面の状態には触れない。画面側の effect ドライバが毎フレーム [`SharedOsCommand::take`] で取り出す。
 //! 停止を確定したあとは [`SharedOsCommand::disarm`] が保留中の操作も捨てるので、古い操作で再開しない。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! 本トレイトは同期で渡して OS の操作を [`SharedOsCommand`] から読む形のため、Web もそのまま実装する。
+//!
+//! - 入口: `platform_now_playing_controls()` の wasm32 分岐が Web の実装を返す。実装は JS の値を持たず、登録した handler の
+//!   `Closure` は `web.rs` の thread_local に置く
+//! - publish: `navigator.mediaSession` か `MediaMetadata` が無ければ `Err(Unsupported)`。[`DEMO_TITLE`] の `MediaMetadata` と
+//!   `playbackState`（`playing` / `paused`）を渡し、`play`・`pause` の action handler を登録する。途中で例外が出たら渡した分を戻して
+//!   `Err(Internal)`。`Ok` はブラウザへ渡しただけを表し、表示されたとは言わない。位置（`setPositionState`）は渡さない
+//! - handler: `document.hidden` の間に届いた操作は捨てる（移す前と同じ）。それ以外は `commands().push` し、積めたら
+//!   `fandhe_runtime::request_repaint()` で取り出しを促す
+//! - clear: `metadata` を外して `playbackState` を `none` にする。action handler は `null` にせず残し、受け口は
+//!   [`SharedOsCommand::disarm`] で閉じる（`null` にするとブラウザの既定動作がページの `<audio>` を直接動かすため。トレイトの
+//!   「受け口を外す」は Web ではこの意味）。handler を外すのは持ち主が替わるときと shutdown
+//! - 持ち主: `mediaSession` はページに 1 つなので、最後に publish した側（公開入口か、DOM 出力の画面の 1 マウント）が持つ。替わるときは
+//!   前の持ち主の表示と handler を外し、その受け口を disarm する
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの
+//!   [`SharedOsCommand`] を使い、公開入口の `commands()` と共有しない。`Loading` の間は操作を残すことは移す前と同じ。マウントの破棄は
+//!   `on_mount_release` でそのマウントが持ち主なら外す（`fandhe-web-dom` の `release_features` の行を消す）
+//! - 曲名・例外の `message` はログへ出さない
+//!
 //! # 守る範囲と守らない範囲
 //!
 //! 守る: 1 プロセス内の順序、停止を確定した後の古い操作で再開しないこと、嘘の成功を出さないこと、

@@ -9,6 +9,10 @@
 //! [`platform_playback`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、
 //! Android: `android`、Windows: `windows`。いずれも実装済み）。それ以外は `UnsupportedMediaPlayback` 固定で、ダミーの成功実装へは倒さない。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::media_playback`）。本 crate の `web.rs` へ移した後（#1517）は、
+//! `platform_playback` の wasm32 分岐が Web の実装を返して [`platform_media_playback`] がそれを渡す。DOM 出力の画面は
+//! 同名の wasm32 版 `audio_play_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を持つ。
+//! 本ファイルのネイティブ版の effect は期限を `Instant` で測るため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 並行性
 //!

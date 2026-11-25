@@ -6,8 +6,9 @@
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`pip_show_effect`] を画面
 //! （`fandhe_core::screens::pip_show`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
 //! [`reset_pending_tracking`]（Android）を、アプリ終了時は終了処理の登録表（`fandhe_runtime::teardown`）が [`shutdown`] を呼ぶ。
-//! 入口 [`platform_picture_in_picture`] は画面の状態型に依存しない。Web の実装本体は `fandhe-web-dom` に残り、
-//! この crate の契約の定数と純関数（`frame_color`・`FRAME_COLORS` など）だけを共有する（wasm32 でも通る）。
+//! 入口 [`platform_picture_in_picture`] は画面の状態型に依存しない。Web の実装本体は今は `fandhe-web-dom` に残り、
+//! この crate の契約の定数と純関数（`frame_color`・`FRAME_COLORS` など）だけを共有する（wasm32 でも通る）。#1517 で本 crate の
+//! `web.rs` へ移し、wasm32 の `platform_picture_in_picture()` と DOM 出力の画面で使う（`contract.rs` の「Web（wasm32）」）。
 //! Windows は保留、Linux は `Unsupported` 固定。egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は `contract.rs` のモジュール doc を参照。

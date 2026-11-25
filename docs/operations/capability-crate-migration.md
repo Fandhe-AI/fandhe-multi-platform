@@ -240,6 +240,27 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   - 移す前に直す既存の不具合: `fandhe-web-dom` の `camera_capture.rs` は `release_features` に行が無く、マウントの破棄で撮影を止めず
     （確定か期限で止まるまでカメラが点く）、世代の表 `NEXT_GENERATION` にマウントの分が残り続ける。土台の PR の中の別のコミットで、
     `release_mount` を足して直す
+- メディア要素を使う 4 機能（#1517 の media-playback・now-playing-controls・media-cast・picture-in-picture）も上の形にそろえる。
+  違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - 先に `fandhe-platform-web` に WAV を鳴らす `<audio>` の土台（`audio`）を足す PR を出し、media-playback と media-cast の PR は
+    それを使う。今の `fandhe-web-dom` の `media_playback.rs`・`media_cast.rs` が別々に持つ Blob と blob URL の生成・`<audio>` の生成・
+    `play()` の例外の `name` の分類・`src` を外して revoke する後片付けを土台へ寄せる。now-playing-controls と picture-in-picture は
+    土台を使わない
+  - 4 crate とも `platform_<stem>()` に wasm32 分岐を足して Web の実装を返す。どれも `shutdown`（media-cast は `release`）を持つので、
+    wasm32 版の effect の 1 文目で `register_teardown()` を呼ぶ
+  - 4 crate ともネイティブ版の effect（now-playing-controls 以外は期限を `Instant` で測り、now-playing-controls の `sync_audio_play` は
+    `CompletionSender` と共有の受信口 `commands()` を使う）を `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。
+    マウントの破棄は `on_mount_release` で、そのマウントの分だけを解放する（`fandhe-web-dom` の `mount.rs` の `release_features` から
+    4 行を消す）
+  - 今は `fandhe-web-dom` の `media_playback::audio_play_effect` の末尾で `now_playing::sync` を呼んでいる。移した後は gallery の
+    `screens/registry.rs` と同じく呼ぶ側（`fandhe-web-dom` の demo）で 2 つの effect を合成し、2 crate を互いに依存させない。
+    そのため now-playing-controls の PR は media-playback の PR の後に出す
+  - 移す前の `pagehide`・`visibilitychange` の購読は消さない（#1611 の指摘を繰り返さない）。どの機能がどちらで何をするかは各 crate の
+    `contract.rs` の「Web（wasm32）」節
+  - 機能ごとの PR では停止・画面の破棄・`pagehide`・持ち主の交代の後に、表・`Closure`・`<audio>` / `<video>`・blob URL・トラック・
+    タイマー・`mediaSession` の handler が残らないことを試験か手順で確かめる（#1599 の取り残しを繰り返さない）
+  - 移す前に直す既存の不具合は無い（4 機能とも `release_features` に行があり、時刻は `performance.now()` で測り、`Instant`・
+    `SystemTime` を使わない）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

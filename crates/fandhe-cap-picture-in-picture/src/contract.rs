@@ -29,6 +29,36 @@
 //! `prepare` ごとに世代を進める。OS コールバックは自分の世代を照合し、判定と更新は同じロックの内側で行う。
 //! `Starting` 中に `stop` が呼ばれたら、開始の完了後に必ず止める（期限切れの後始末も同じ経路）。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! 本トレイトは要求を同期で受けて結果を [`PictureInPicture::snapshot`] で読む形のため、Web もそのまま実装する。
+//! 音声の土台は使わない。
+//!
+//! - 入口: `platform_picture_in_picture()` の wasm32 分岐が Web の実装を返す。実装は id だけを持ち、`<video>`・`<canvas>`・
+//!   トラック・タイマー・購読・`Closure` は `web.rs` の thread_local の表に置く
+//! - prepare: `document.pictureInPictureEnabled`・`<video>` の `requestPictureInPicture`・`<canvas>` の
+//!   `captureStream` の 3 つを確かめ、欠ければ `Err(Unsupported)`（資源は残さない）。[`FRAME_WIDTH`] ×
+//!   [`FRAME_HEIGHT`] の `<canvas>` の `captureStream` を `<video muted playsinline>` に入れて body に置き、`Preparing` で戻る。
+//!   `play()` の resolve で `Ready`、reject で `Failed(Internal)`。色は [`POLL_INTERVAL`] ごとに `performance.now()` の経過から
+//!   [`frame_color`] で引いて塗る（`Instant::now()`・`SystemTime::now()` は使わない）
+//! - start: `Ready`・`Exited` のときだけ受け、それ以外と古い世代は `InvalidInput("picture_in_picture")`（ネイティブと同じ）。呼ばれた中で
+//!   同期に `requestPictureInPicture()` を呼んで `Starting`（transient activation を保つ）。`enterpictureinpicture` か resolve で
+//!   `Active`。reject は `NotAllowedError` → `Failed(NotAllowed)`、`NotSupportedError` → `Failed(Unsupported)`、それ以外 →
+//!   `Failed(Internal)`
+//! - stop: 自分の小窓なら `exitPictureInPicture()` を呼んで `Stopping`、`leavepictureinpicture` で `Exited`。`Starting` 中なら開始の
+//!   確定後に閉じる。小窓が出ていなければすぐ `Exited`
+//! - 期限: [`START_DEADLINE`] は呼び出し側が測る（ネイティブと同じ。Web では `performance.now()`）
+//! - 小窓はページに 1 つ（`document.pictureInPictureElement`）なので、最後に開いた側が持つ。別の持ち主が開いたら、前の持ち主は
+//!   `leavepictureinpicture` で `Exited` になる。自分の小窓かどうかは要素の一致で見る
+//! - ライフサイクル: `pagehide`（bfcache を含む）で自分の小窓を閉じ、`visibilitychange` では閉じない（小窓はタブを離れても見せるため。
+//!   移す前と同じ）
+//! - shutdown: 自分の小窓を閉じる → タイマーを解く → 購読を外す → トラックを `stop()` → `<video>` を DOM から除く。冪等
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::pip_show_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
+//!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。マウントの破棄は `on_mount_release` で
+//!   行う（`fandhe-web-dom` の `release_features` の行を消す）
+//! - 例外の `message` はログへ出さない
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 プロセス内の操作順、失敗を成功値へ畳まないこと、資源の解放。

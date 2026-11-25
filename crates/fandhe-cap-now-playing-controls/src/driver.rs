@@ -9,7 +9,11 @@
 //!
 //! [`platform_now_playing`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Android: `android`、Windows: `windows`。いずれも実装済み）。
-//! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。
+//! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない
+//! （`fandhe-web-dom::now_playing`）。本 crate の `web.rs` へ移した後（#1517）は、`platform_now_playing` の wasm32 分岐が
+//! Web の実装（`navigator.mediaSession`）を返して [`platform_now_playing_controls`] がそれを渡す。DOM 出力の画面は同名の
+//! wasm32 版 `sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの [`SharedOsCommand`] を持って使う。
+//! 本ファイルのネイティブ版の `sync_audio_play`（`CompletionSender` と共有の受信口）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 並行性
 //!
