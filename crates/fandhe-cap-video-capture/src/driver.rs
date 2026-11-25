@@ -9,7 +9,10 @@
 //!
 //! - iOS: `ios`（#822。`UIImagePickerController`）
 //! - Android: `android`（#823。`ACTION_VIDEO_CAPTURE`）
-//! - Web: `fandhe-web-dom` 側（#824）。wasm32 では本ファイルをビルドしない
+//! - Web: 今は `fandhe-web-dom` 側（#824）。本 crate の `web.rs` へ移した後（#1515）は、`raw_platform` の wasm32 の腕が Web の実装を返し
+//!   （外のアプリは [`platform_video_capture`] と [`take_capture_result`] をそのまま使う）、DOM 出力の画面用の同名の wasm32 版
+//!   `video_capture_show_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。画面は bridge を使わない。ネイティブ版の
+//!   effect は撮影パネルの経路とワーカーを使うため wasm32 では外す（`contract` の「Web（wasm32）」）
 //! - macOS: `macos`（#1071。AppKit の撮影パネル + `AVCaptureMovieFileOutput`）
 //! - Windows: `windows`（#1150。WinRT `MediaCapture` + アプリが組む撮影パネル）。
 //!   Linux は対象外で `UnsupportedVideoCapturer` 固定（ダミーの成功実装へは倒さない）

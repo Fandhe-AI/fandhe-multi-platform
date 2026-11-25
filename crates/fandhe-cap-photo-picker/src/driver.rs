@@ -5,8 +5,11 @@
 //! `effect` 区画から呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。復号そのものは `fandhe_device::photo_picker::decode_for_display`
 //! （写真選択・書類スキャン・スキャナー機器が共有する 1 か所）に任せ、ここは形式名・サイズ・失敗の文言への写像だけを持つ。
 //!
-//! Web（wasm32）は本経路を通らず `fandhe-web-dom` の `file_picker.rs` が `createImageBitmap` で復号を確かめる
-//! （gallery は wasm32 では本 crate を依存に入れない）。
+//! Web（wasm32）は今は本経路を通らず `fandhe-web-dom` の `file_picker.rs` が `createImageBitmap` で復号を確かめる
+//! （gallery は wasm32 では本 crate を依存に入れない）。本 crate の `web.rs` へ移した後（#1515）は、公開入口の
+//! [`begin_photo_pick`] / [`poll_photo_pick`] / [`discard_photo_pick`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
+//! `photo_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
+//! ネイティブ版の effect は OS のピッカーへの橋渡しと `decode_for_display` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # スレッド
 //!
@@ -330,7 +333,8 @@ pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
     Ok(request_id)
 }
 
-/// iOS・Android 以外では `Unsupported`（[`platform_photo_picker`] 参照）。
+/// iOS・Android 以外では `Unsupported`（[`platform_photo_picker`] 参照）。Web（wasm32）は移した後に隠した input で開く
+/// （`contract` の「Web（wasm32）」）。
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
     register_teardown();

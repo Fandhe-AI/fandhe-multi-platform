@@ -339,6 +339,20 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     `entries()` が Promise のため、begin / poll / discard を足します
   - 期限は `performance.now()` で測ります。変換は `pagehide` で止めて中断の失敗で確定し、`pageshow` で再開しません。監視は
     `pagehide` で止めず、`pageshow` で戻ったら `Changed` を 1 回送ります
+- 隠した input 要素で選択画面を開く 6 機能（file-picker・tsv-parse・photo-picker・barcode-scan・video-capture・color-picker。#1515）の
+  Web は、`fandhe-platform-web` の隠した input の土台を共有します。正は土台の crate doc と各 crate の `contract.rs` の「Web（wasm32）」節です
+  - 土台は要求ごとに `<input>` を作って `document.body` へ足し、同期で開き、`change`・`cancel` で 1 回だけ確定します。確定・閉じる・
+    画面のマウントの破棄のどの経路でも、要素・購読・完了の手が捕まえた値を表から外して drop します。マウントの分の解放は土台が
+    自分で `on_mount_release` に登録します
+  - 結果は `change` の後に届くため、同期の `platform_<stem>()` は `Unsupported` のままで、begin / poll / discard の wasm32 分岐を
+    使います（file-picker・photo-picker・barcode-scan は既存の入口、color-picker は `discard_color_pick` を足します）。
+    video-capture だけは trait が受理だけを同期で返す形なので、`platform_video_capture()` の wasm32 分岐で Web の実装を返します。
+    tsv-parse は `begin_file_pick` の結果を `fandhe_core::tsv::parse_tsv` へ渡します
+  - input は要求ごとに独立した要素のため、公開入口は自分だけの受け口を持ち、画面と共有しません（#1512〜#1514 と同じ例外）
+  - ブラウザの選択画面はページから閉じられませんが、discard は確定を待たずに次の begin を通します。`cancel` を出さないブラウザや
+    閉じた通知の無い `<input type="color">` では確定が来ず、#1511 のように確定まで busy にすると戻れないためです。color-picker は
+    `Cancelled` を返さず、呼び出し側の「やめる」で discard します
+  - 期限は張らず、`pagehide`・`visibilitychange` でも閉じません（モバイルはカメラ・写真のアプリへ移ってページが隠れるのが正常なため）
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

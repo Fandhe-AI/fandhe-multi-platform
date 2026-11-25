@@ -1,7 +1,8 @@
 //! 画像内のバーコード・QR 読み取り（barcode-scan）の機能 crate（REQ-21 / TASK-21.4、Issue #1355、手順は
 //! `docs/operations/capability-crate-migration.md`）。写真選択（機能 crate `fandhe-cap-photo-picker`）で選んだ画像 1 枚のバーコード・QR を読み、
-//! 中身の文字列の一覧を返す。macOS・iOS は Vision `VNDetectBarcodesRequest`。Web は `fandhe-web-dom`（`BarcodeDetector`）が本体を持ち、
-//! この crate の契約の純関数（[`normalize_payloads`]）だけを使う。Android・Windows は OS 標準の API が無く対象外（`Unsupported`）。
+//! 中身の文字列の一覧を返す。macOS・iOS は Vision `VNDetectBarcodesRequest`。Web は今は `fandhe-web-dom`（`BarcodeDetector`）が本体を持ち、
+//! この crate の契約の純関数（[`normalize_payloads`]）だけを使う（#1515 で本 crate の `web.rs` へ移し、wasm32 の begin / poll / discard と
+//! DOM 出力の画面で使う）。Android・Windows は OS 標準の API が無く対象外（`Unsupported`）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、iOS の写真選択との接続は
 //! `ios_effect`（`driver` 内））を 1 つに集める。画面の状態型を参照してよいのは `driver` だけ。状態型に依存しない入口は 2 つ。同期の

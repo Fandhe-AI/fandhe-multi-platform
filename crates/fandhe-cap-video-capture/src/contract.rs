@@ -4,7 +4,7 @@
 //! 扱う範囲は「撮影 UI（macOS はアプリが組む撮影パネル）を開き、撮れた動画の長さ・表示の寸法・ファイルサイズを出す」ことまで。
 //! 再生・保存・共有・編集は扱わない。長さの上限は [`MAX_DURATION_SECS`] 秒で、OS の撮影 UI へ渡す。
 //! 担当 OS は iOS（`UIImagePickerController`、#822）、Android（`ACTION_VIDEO_CAPTURE`、#823）、
-//! Web（`<input type="file" capture>`、#824。`fandhe-web-dom` 側。長さの上限は渡せない）、
+//! Web（`<input type="file" capture>`、#824。今は `fandhe-web-dom` 側で、移した後は下の「Web（wasm32）」。長さの上限は渡せない）、
 //! macOS（`AVCaptureMovieFileOutput` と `AVCaptureVideoPreviewLayer` のパネル。音声は録らない。#1071）。
 //! Windows は WinRT `MediaCapture` で組む（#1150。Windows App SDK の `CameraCaptureUI` は採らない）:
 //!
@@ -77,6 +77,30 @@
 //! パネルを開いたまま画面を離れたときのパネル（残る）、OS ごとの映像の違い（コーデック・
 //! 手ぶれ補正）、上限秒数を OS が超えて録画した場合の切り詰め、複数プロセス、プロセスが落ちた後の
 //! 結果、完了通知が届かない場合の画面表示。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! [`VideoCapturer::capture`] は受理だけを同期で返し、結果は bridge へ後から届ける形のため、Web もそのまま実装する。
+//!
+//! - 入口: `platform_video_capture()` の wasm32 分岐（`raw_platform` に wasm32 の腕を足す）が Web の実装を返す。外のアプリは
+//!   ネイティブと同じく `capture(id, ..)` してから `take_capture_result(id)` で結果を 1 度だけ取り出す。`capture_panel` は `None`、
+//!   `send_panel_command` は何もしない（Windows 以外と同じ）
+//! - `capture`: OS 層の義務どおり `try_begin_present(id)` が真のときだけ、`fandhe_platform_web` の隠した input の土台
+//!   （`fandhe-platform-web` の crate doc）で、持ち主を公開入口にして `<input type="file" accept="video/*" capture="environment">` を
+//!   同期で開いて `Ok(())` を返す。開けない → `Err(Unsupported)`（`Registering` が登録を取り消す）。`max_duration_secs` は
+//!   `capture` 属性へ渡せないため使わない（上限を超えた動画も成功にする。守らない範囲の「上限秒数を OS が超えて録画した場合」と同じ）
+//! - 結果は上の数値表と同じ値を `complete_from_os` で 1 回だけ送り、送った後に `fandhe_runtime::request_repaint()` で次フレームを起こす。
+//!   `File.size` と、object URL を入れた `<video preload="metadata">` の `loadedmetadata`（`duration`・`videoWidth`・`videoHeight`）を
+//!   回転 0 で [`VideoClip::from_os`] に通す（0 バイト → `Empty`、`error`・寸法 0 → `Unreadable`）。`duration` は有限かつ正のときだけ
+//!   長さにする。キャンセル（`cancel`・ファイル 0 件の `change`）→ `Ok(Cancelled)`。動画の中身は `ArrayBuffer` へ読まない
+//! - 解放: object URL・`<video>` の `src`・待ち受けは、成功・失敗・取り消しのどの経路でも確定の時点で外す（`Closure` は作らず、
+//!   イベントを Promise の `resolve` / `reject` へ直接つなぐ。今と同じ）
+//! - 公開入口は bridge（ネイティブと同じ受け口）を使い、画面（DOM 出力の `video_capture_show`。マウントごと）は bridge を使わない
+//!   （input と `<video>` は要求ごとに独立した資源のため）。画面の挙動（`ClipOrigin::Received` で出す）は移す前と同じで、画面の破棄で
+//!   土台がそのマウントの input を閉じ、本 crate の `on_mount_release` が読み取り中の `<video>` を reject して URL を外す
+//! - 期限は張らない。`pagehide`・`visibilitychange` でも取り消さない（モバイルはカメラアプリへ移ってページが隠れるのが正常なため）。
+//!   守らない範囲（ネイティブと同じ）: `cancel` を出さない古いブラウザで結果が届かない場合（次の `capture` は bridge が `Internal` で断る）
 
 use std::fmt;
 

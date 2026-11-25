@@ -30,6 +30,32 @@
 //! 守る範囲: 1 画面・1 プロセス内での要求と完了の順序（画面の世代照合）、嘘の成功の禁止、
 //! ワーカーが持つバイト列の解放。守らない範囲: OS ごとの検出結果・順序の違い、処理時間
 //! （タイムアウトは掛けない）、実行中の検出の取り消し（結果は世代照合で捨てる）、複数プロセス。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! `BarcodeDetector.detect()` は Promise で結果を返すため [`BarcodeReader::read`] の同期の戻り値では返せず、同期の
+//! `platform_barcode_scan()` は wasm32 でも [`UnsupportedBarcodeReader`] のまま。iOS と同じく begin / poll / discard を使う。
+//!
+//! - 入口: `begin_barcode_scan` / `poll_barcode_scan` / `discard_barcode_scan` に wasm32 分岐を足す（型は iOS と同じ）
+//! - begin: `window.BarcodeDetector` が関数でない → 選択画面を開かずに `Err(Unsupported("barcode_scan"))`。それ以外は
+//!   `fandhe_platform_web` の隠した input の土台（`fandhe-platform-web` の crate doc）で、持ち主を公開入口にして
+//!   `<input type="file" accept="image/*">` を同期で開いてから要求 id を返す。写真選択の crate（`fandhe-cap-photo-picker`）には
+//!   wasm32 でも依存しない。公開入口の要求が途中 → `Err(Internal("barcode_scan busy"))`、開けない →
+//!   `Err(Internal("barcode_scan present"))`。どれも結果は届かない
+//! - 結果（poll で 1 度だけ。上の三値と同じ）: 選択 → 土台の `read_file`（8 MiB）・`validate_photo`・辺と画素数の事前検査
+//!   （`precheck_dimensions`。超過は `Err(InvalidInput)`）を通し、`getSupportedFormats()` が空・reject → `Err(Unsupported)`、
+//!   判定した形式の MIME の Blob から `createImageBitmap` → `detect()` の中身を [`normalize_payloads`] した `Ok(Some(..))`（0 件は成功）。
+//!   復号・検出の失敗 → `Err(Internal)`。キャンセル（`cancel`・ファイル 0 件の `change`）→ `Ok(None)`。結果を置いたら
+//!   `fandhe_runtime::request_repaint()` で次フレームを起こす
+//! - `ImageBitmap` は成功・失敗・捨てた後のどの経路でも `close()` し、バイト列は `ImageBitmap` を作った時点で手放す
+//! - discard: 記録を捨て、土台の `close_input` で input と購読を外す。走っている `detect()` は取り消せないため、確定まで走らせて
+//!   結果を id の照合で捨てる。確定を待たずに次の begin を通す（要求ごとに独立した資源で、`cancel` を出さないブラウザで戻れなく
+//!   ならないため）
+//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `barcode_scan`。マウントごと）と共有しない（#1512〜#1514 の例外と同じ）
+//! - DOM 出力の画面の挙動（`BarcodeDetector` が無ければ写真選択を開かない・形式が空なら選択後に非対応）は移す前と同じ。画面の破棄で
+//!   土台がそのマウントの input を閉じ、走っている検出の結果は世代照合と `is_live` で捨てる
+//! - 期限は張らない。`pagehide` でも閉じない。読んだ中身・画像のバイト列・例外の `message` はログへ出さない
 
 use fandhe_device::photo_picker::PickedPhoto;
 

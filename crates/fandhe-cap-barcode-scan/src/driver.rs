@@ -3,9 +3,16 @@
 //! 選ばせた画像 1 枚を [`BarcodeReader`] で読んで `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! Web は `fandhe-web-dom` 側（#559）で扱い、契約の純関数 [`normalize_payloads`] だけをこの crate から使う（wasm32 では写真選択の crate
+//! Web は今は `fandhe-web-dom` 側（#559）で扱い、契約の純関数 [`normalize_payloads`] だけをこの crate から使う（wasm32 では写真選択の crate
 //! に依存しないため、この driver の OS 経路は wasm32 でコンパイルされない）。契約（結果の形・失敗の区別・守る範囲）の SSOT は
 //! [`crate::contract`]。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1515）は、公開入口の [`begin_barcode_scan`] / [`poll_barcode_scan`] / [`discard_barcode_scan`] の
+//! wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `barcode_scan_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 画像は写真選択の crate を通さず、`fandhe-platform-web` の隠した input の土台で選ばせる。公開入口と画面は slot を共有しない。
+//! [`platform_barcode_scan`] は wasm32 でも `Unsupported` のまま（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担
 //!
@@ -239,7 +246,8 @@ pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     Ok(request_id)
 }
 
-/// iOS 以外では `Unsupported`（[`platform_barcode_scan`] 参照）。
+/// iOS 以外では `Unsupported`（[`platform_barcode_scan`] 参照）。Web（wasm32）は移した後に隠した input で画像を選ばせて
+/// `BarcodeDetector` で読む（`contract` の「Web（wasm32）」）。
 #[cfg(not(target_os = "ios"))]
 pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     Err(BarcodeScanError::Unsupported("barcode_scan"))

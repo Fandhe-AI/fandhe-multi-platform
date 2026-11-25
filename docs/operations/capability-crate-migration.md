@@ -210,6 +210,20 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   - 3 機能ともネイティブ版の effect（変換は `Instant::now()`、監視は `std::fs`）を `cfg(not(target_arch = "wasm32"))` で外して
     同名の wasm32 版を置く。マウントの破棄は `on_mount_release` で、そのマウントの分だけを止める
   - 移す前に直す既存の不具合は無い（3 機能とも `release_features` に入っていて、`performance.now()` で測っている）
+- 隠した input 要素の 6 機能（#1515 の file-picker・tsv-parse・photo-picker・barcode-scan・video-capture・color-picker）も上の形に
+  そろえる。違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - 先に `fandhe-platform-web` に隠した input の土台（`hidden_input`）を足す PR を出し、各機能の PR はそれを使う。今の
+    `fandhe-web-dom` の `file_picker.rs` の `drive`・`ACTIVE`・`release`・`read` と `color_picker.rs` の `ACTIVE` を土台へ寄せ、
+    機能ごとに `<input>` の生成・購読・解放を書かない。マウントの分の解放は土台が `on_mount_release` に登録する
+  - 機能 crate の `on_mount_release` は、土台の外で持つ資源（photo-picker の blob URL、video-capture の読み取り中の `<video>`）だけを解く
+  - file-picker（tsv-parse を含む）・photo-picker・barcode-scan は既存の `begin_<stem>` 系に wasm32 分岐を足す。color-picker は
+    begin / poll に足し、`discard_color_pick` を新しく足す。video-capture は `raw_platform` に wasm32 の腕を足す。公開入口は自分だけの
+    `RequestSlot` を持つ（video-capture はネイティブと同じ bridge）。barcode-scan は wasm32 で写真選択の crate に依存しない
+  - 5 crate ともネイティブ版の effect（OS の選択画面への橋渡し）を `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く
+  - 機能ごとの PR では確定・discard・画面の破棄の後に、表・記録・`Closure`・バイト列・object URL・`ImageBitmap` が残らないことを
+    試験か手順で確かめる（#1599 の取り残しを繰り返さない）
+  - 移す前に直す既存の不具合は無い（6 機能の資源は `release_features` の `file_picker`・`color_picker`・`video_capture` の 3 行で
+    解かれていて、`fandhe-device` の `file_picker` の `SystemTime::now()` は試験の中だけ）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

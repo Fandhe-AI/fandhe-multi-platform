@@ -11,7 +11,7 @@
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`photo_pick_effect`）と、Android の`android_main` が回す登録表（`fandhe_runtime::teardown`）（`reset_pending_tracking`）。
 //! Android の JNI 受け口（`nativeOnPhotoPickerResult`）と iOS の FFI 受け口は、この crate 内の `bridge::deliver` / 登録済みの受け取りへ
-//! 結果を届ける。Web の実体は `fandhe-web-dom` に残る。
+//! 結果を届ける。Web の実体は今は `fandhe-web-dom` に残る（#1515 で本 crate の `web.rs` へ移し、wasm32 の begin / poll / discard と DOM 出力の画面で使う）。
 //!
 //! 守る範囲: 1 プロセス内での要求と結果の順序・嘘の成功の禁止（キャンセルと失敗を区別し、復号できない画像・0 バイト・形式不明・
 //! 上限超過を成功にしない。古い世代の結果は捨てる）・選んだ画像のパス・名前・中身をログに出さないこと・サイズと寸法の上限。
