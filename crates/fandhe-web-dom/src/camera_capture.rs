@@ -124,7 +124,7 @@ pub(crate) fn thumbnail_from_frame(
 
 #[cfg(target_arch = "wasm32")]
 mod web {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::rc::Rc;
 
@@ -165,9 +165,9 @@ mod web {
         /// 止めないため）。
         static ACTIVE: RefCell<HashMap<u64, Session>> = RefCell::new(HashMap::new());
 
-        /// マウント ID ごとに払い出し済みの次の世代番号（旧 `location.rs::NEXT_GENERATION`
-        /// と同じ理由で `ACTIVE` とは独立して残り続ける）。
-        static NEXT_GENERATION: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
+        /// 次に払い出す世代番号。全マウントで 1 つの単調カウンタにし、マウントごとの表を持たない
+        /// （破棄されたマウントの分が残り続けないため）。
+        static NEXT_GENERATION: Cell<u64> = const { Cell::new(0) };
     }
 
     /// `pagehide`/`visibilitychange` 購読クロージャの型（clippy::type_complexity
@@ -200,15 +200,9 @@ mod web {
             .unwrap_or(false)
     }
 
-    /// `mount_id` の次の世代番号を払い出す（旧 `location.rs::allocate_generation` と同じ方針）。
-    fn allocate_generation(mount_id: u64) -> u64 {
-        NEXT_GENERATION.with(|next| {
-            let mut map = next.borrow_mut();
-            let slot = map.entry(mount_id).or_insert(0);
-            let generation = *slot;
-            *slot = slot.wrapping_add(1);
-            generation
-        })
+    /// 次の世代番号を払い出す。全マウントで重ならないので、古い世代の遅延コールバックを捨てられる。
+    fn allocate_generation() -> u64 {
+        NEXT_GENERATION.with(|next| next.replace(next.get().wrapping_add(1)))
     }
 
     /// `mount_id`・`generation` が現在のセッションと一致するかを確認する
@@ -316,6 +310,13 @@ mod web {
         if let Some(session) = take_and_release(mount_id) {
             session.applier.apply(cancel_capture);
         }
+    }
+
+    /// マウント破棄時（`mount::release_features` から）にカメラを止める。マウントは死んでいるので
+    /// 画面へは書き戻さない。待ち中の `getUserMedia`・`play()`・フレーム待ちは世代照合で捨てられ、
+    /// 後から届いたストリームはその場で止まる。
+    pub(crate) fn release_mount(mount_id: u64) {
+        take_and_release(mount_id);
     }
 
     /// 全マウントの撮影セッションを破棄する。`pagehide`（タブを離れる・bfcache への
@@ -754,7 +755,7 @@ mod web {
 
         applier.apply(mark_capturing);
 
-        let generation = allocate_generation(mount_id);
+        let generation = allocate_generation();
         // 先に「起動不能」を仮登録してから前提検査に入る（`apply` が起こす再描画で
         // effect が再入しても「既にエントリがある」判定で no-op になるようにする、
         // 旧 `mic_record.rs::mic_record_effect` と同じ理由）。
@@ -852,6 +853,10 @@ mod web {
 
 #[cfg(target_arch = "wasm32")]
 pub use web::camera_capture_effect;
+
+/// マウント破棄時に撮影を止める。`mount::release_features` から呼ばれる。
+#[cfg(target_arch = "wasm32")]
+pub(crate) use web::release_mount;
 
 #[cfg(test)]
 mod tests {
