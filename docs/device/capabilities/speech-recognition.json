@@ -58,15 +58,15 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "Web Speech API（`SpeechRecognition` / `webkitSpeechRecognition`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue 旧#1027）。`continuous = false`/`interimResults = false`/`lang = \"ja-JP\"` で 1 回だけ聞き取る。`SpeechRecognition::new()` は使わず（Chrome は接頭辞なしの名前を持たない）、`Reflect::get`/`Reflect::construct` でコンストラクタを探して構築する。`onerror` のエラーコードは `not-allowed`/`service-not-allowed` → 権限拒否、`no-speech` → 聞き取れず、`aborted` → キャンセル、`language-not-supported` → Unsupported、`network` → Disabled、それ以外 → 内部エラーへ写す。`pagehide`（タブを離れる・bfcache への退避）で `abort()` してキャンセル扱いにし、bfcache から復帰しても再開しない。**Chrome は音声をオンライン認識サービス（Google のサーバー）へ送信してから結果を返す**（ブラウザ実装の仕様）。**Firefox は API 自体を持たず Unsupported になる**。既知の天井: `mount_with_effect` が `Screen<S>` を再構築しないため Web の検証エントリポイントに「停止」ボタンは出ない（`continuous = false` のためブラウザが発話の終わりで自動終了し、正常系はこれで観測する）。確認済み（Chrome、2026-10-01）: native の純関数テスト（エラーコードの全分岐・transcript の検証）・`cargo build`/`clippy --target wasm32-unknown-unknown`に加え、ローカル配信した実ブラウザで「話す」→ 無音のまま OS 側の無音タイムアウトで「聞き取れませんでした」（成功・失敗と区別）、`SpeechRecognition`/`webkitSpeechRecognition` 不在時に「失敗しました: この環境では音声認識を使えません」、聞き取り中にページ遷移（`pagehide`）してもコンソールエラーが出ず戻って来られることを確認した。未確認: 実発話での `Recognized` 表示・権限拒否（`not-allowed`）の表示・Firefox 実機・オフライン（`network`）時の表示",
+      "note": "実装済み（Issue 旧#1027。#1513 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web もネイティブと同じ `begin_speech_recognition(max)` / `request_stop_speech_recognition` / `poll_speech_recognition` / `discard_speech_recognition` で使え、公開入口と画面は slot と認識セッションを共有する（進行中は他方が busy）。`max` は 1 ms 未満を不正、30 秒で丸める。`continuous = false`/`interimResults = false`/`lang = \"ja-JP\"` で 1 回だけ聞き取る。`SpeechRecognition::new()` は使わず（Chrome は接頭辞なしの名前を持たない）、`Reflect::get`/`Reflect::construct` でコンストラクタを探して構築する。`onerror` のエラーコードは `not-allowed`/`service-not-allowed` → 権限拒否、`no-speech` → 聞き取れず、`aborted` → キャンセル、`language-not-supported` → Unsupported、`network` → Disabled、それ以外 → 内部エラーへ写す。`pagehide`（タブを離れる・bfcache への退避）で `abort()` し、公開入口は中断の失敗、画面はキャンセルの表示にする。裏に回っただけでは止めず、bfcache から復帰しても再開しない。discard とマウントの破棄は `abort()` し、`onend` が届くまで次の開始は busy。**Chrome は音声をオンライン認識サービス（Google のサーバー）へ送信してから結果を返す**（ブラウザ実装の仕様）。**Firefox は API 自体を持たず Unsupported になる**。既知の天井: `mount_with_effect` が `Screen<S>` を再構築しないため Web の検証エントリポイントに「停止」ボタンは出ない（`continuous = false` のためブラウザが発話の終わりで自動終了し、正常系はこれで観測する）。確認済み（Chrome、2026-10-01）: native の純関数テスト（エラーコードの全分岐・transcript の検証）・`cargo build`/`clippy --target wasm32-unknown-unknown`に加え、ローカル配信した実ブラウザで「話す」→ 無音のまま OS 側の無音タイムアウトで「聞き取れませんでした」（成功・失敗と区別）、`SpeechRecognition`/`webkitSpeechRecognition` 不在時に「失敗しました: この環境では音声認識を使えません」、聞き取り中にページ遷移（`pagehide`）してもコンソールエラーが出ず戻って来られることを確認した。未確認: 実発話での `Recognized` 表示・権限拒否（`not-allowed`）の表示・Firefox 実機・オフライン（`network`）時の表示",
       "sourceName": [
         "音声認識"
       ],
       "implStatus": "実装済み（実ブラウザで主要系統を確認済み。発話成功・権限拒否・Firefox 実機は人間確認待ち）",
-      "impl": "crates/fandhe-web-dom/src/speech_recognition.rs + crates/fandhe-web-dom/src/demo.rs（mount_speech_recognize_screen）、Issue 旧#1027"
+      "impl": "crates/fandhe-cap-speech-recognition/src/web.rs + crates/fandhe-cap-speech-recognition/src/driver.rs（公開入口・DOM 出力の画面の effect） + crates/fandhe-web-dom/src/demo.rs（mount_speech_recognize_screen） + crates/fandhe-cap-speech-recognition/src/contract.rs、Issue 旧#1027"
     }
   }
 }

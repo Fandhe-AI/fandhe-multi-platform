@@ -1210,15 +1210,14 @@ pub fn mount_settings_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「音声認識」（親 #1023、Issue #1027）をマウントする
-/// 検証専用エントリポイント。`super::speech_recognition::speech_recognize_effect` を
+/// 検証専用エントリポイント。`fandhe_cap_speech_recognition::driver::speech_recognize_effect`（#1513 で機能 crate へ移した）を
 /// effect として渡すため、Web Speech API（`SpeechRecognition`/`webkitSpeechRecognition`）
 /// 経由の聞き取り → 結果反映が動く。
 ///
 /// 画面は `current_screen(&SpeechRecognizeState::default())`（= 要求なしの状態、「話す」
 /// ボタン）で固定する（`mount` は `Screen<S>` の再構築に対応しないため、他画面と同じ理由で
 /// 聞き取り中もボタンが表示され続けるが、`continuous = false` によりブラウザが発話の
-/// 終わりで自動終了するため、正常系はこれで観測する、`speech_recognition.rs` モジュール
-/// doc「Web 固有の天井」節参照）。
+/// 終わりで自動終了するため、正常系はこれで観測する）。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
 /// （panic を API 契約にしない方針、coding-rust.md 準拠）。
@@ -1231,7 +1230,7 @@ pub fn mount_speech_recognize_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_speech_recognize_screen(&initial_state),
         initial_state,
-        super::speech_recognition::speech_recognize_effect,
+        fandhe_cap_speech_recognition::driver::speech_recognize_effect,
     )
 }
 

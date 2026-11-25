@@ -4,7 +4,7 @@
 //! 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
 //! 全ターゲットでコンパイルされる（OS ごとの実装は各 OS の cfg で切り替える）。実装済みは macOS・Windows（#1024）・iOS（#1025）・
-//! Android（#1026）。Web は今は `fandhe-web-dom` が持つ（移した後は下の「Web（wasm32）」）。
+//! Android（#1026）。Web は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した。下の「Web（wasm32）」）。
 //!
 //! # macOS/iOS/Windows/Android: pull 型 `bridge`（`fandhe-cap-mic-record` の `driver.rs` と同型）
 //!
@@ -18,18 +18,18 @@
 //! `android::request_speech_start`/`android::request_speech_stop` へ振り分ける
 //! （`fandhe-cap-mic-record` の `driver.rs` の Android 分岐と同型、Issue #1026）。
 //!
-//! # macOS/iOS/Windows/Android 以外: `SpeechRecognizer` トレイト経由（`UnsupportedSpeechRecognizer` 固定）
+//! # macOS/iOS/Windows/Android/Web 以外: `SpeechRecognizer` トレイト経由（`UnsupportedSpeechRecognizer` 固定）
 //!
-//! Linux（と移すまでの Web）は `crate::contract::
-//! UnsupportedSpeechRecognizer` を経由し、固定文言（[`UNAVAILABLE`]）を表示する
+//! Linux は `crate::contract::
+//! UnsupportedSpeechRecognizer` を経由し、固定文言（`UNAVAILABLE`）を表示する
 //! （将来横展開する Issue がこの分岐を実装へ差し替える）。
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_speech_recognition` / `request_stop_speech_recognition` /
+//! 公開入口の `begin_speech_recognition` / `request_stop_speech_recognition` /
 //! `poll_speech_recognition` / `discard_speech_recognition` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `speech_recognize_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。両者はネイティブと同じく本ドライバの slot 1 つと認識セッション 1 つを共有し、
-//! 進行中は他方が busy。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! 進行中は他方が busy。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。画面の結果は、エンジンが slot へ届けた直後の知らせで受け取って書き戻す。
 
 #[cfg(any(
     target_os = "macos",
@@ -75,6 +75,10 @@ use fandhe_core::screens::speech_recognize::{
     MAX_LISTEN_MS, mark_stopping, take_stop_request, tick,
 };
 
+#[cfg(target_arch = "wasm32")]
+use fandhe_core::screens::speech_recognize::{mark_stopping, take_stop_request, tick};
+
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `SpeechRecognizer`/`bridge::deliver` 未対応環境（Unsupported）で画面へ出す固定案内
@@ -255,7 +259,8 @@ pub(crate) fn outcome_from_status(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub(crate) mod bridge {
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
@@ -290,6 +295,7 @@ pub(crate) mod bridge {
     pub(crate) static SCREEN_OWNER: SlotOwner = SlotOwner::new();
 
     /// 画面側の開始（進行中の要求と、公開入口の未取得の結果は置き換えない）。本番とテストで同じ除外を使う。
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn begin_screen() -> Option<u64> {
         SCREEN_OWNER.begin_keeping_foreign(&SLOT)
     }
@@ -317,11 +323,13 @@ pub(crate) mod bridge {
     /// ネイティブ側が実際に聞き取りを開始した瞬間に呼ぶ（macOS:
     /// `fandhe_rust_speech_started` 経由、Windows: `present` のワーカーから直接。
     /// 任意スレッド）。
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn mark_started(request_id: u64) {
         STARTED_REQUEST_ID.store(request_id, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// `request_id` が実際に聞き取り開始済みか（権限確認待ちの間は `false`）。
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn has_started(request_id: u64) -> bool {
         STARTED_REQUEST_ID.load(std::sync::atomic::Ordering::Relaxed) == request_id
     }
@@ -510,7 +518,8 @@ fn drive_callback(state: &SpeechRecognizeState, sender: &CompletionSender<Speech
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 fn drive(
     state: &SpeechRecognizeState,
@@ -556,7 +565,8 @@ pub fn speech_recognize_effect(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 pub fn speech_recognize_effect(
     state: &SpeechRecognizeState,
@@ -564,6 +574,115 @@ pub fn speech_recognize_effect(
 ) {
     register_teardown();
     drive(state, sender, &crate::contract::UnsupportedSpeechRecognizer);
+}
+
+/// Web のエンジンが返した失敗 → 画面の表示（移す前の DOM 出力の画面と同じ文言）。`pagehide` の中断はキャンセル、
+/// 開始の同期例外と文字列の上限超過は汎用の内部エラーにし、それ以外はネイティブと同じ（[`to_outcome`]）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn web_screen_outcome(
+    raw: Result<crate::contract::SpeechOutcome, SpeechRecognitionError>,
+) -> Result<ListenOutcome, String> {
+    use crate::web::{FAILED, INTERRUPTED, START};
+    match raw {
+        Err(SpeechRecognitionError::Internal(INTERRUPTED)) => Ok(ListenOutcome::Cancelled),
+        Err(SpeechRecognitionError::Internal(START) | SpeechRecognitionError::InvalidInput(_)) => {
+            Err(to_message(SpeechRecognitionError::Internal(FAILED)))
+        }
+        other => to_outcome(other),
+    }
+}
+
+/// 画面の要求の結果を slot から受け取って書き戻す（Web は毎フレームの poll が無いため、エンジンの知らせで呼ぶ）。
+/// マウントが破棄済みでも slot と印は空ける（書き戻しは `Applier` が捨てる）。
+#[cfg(target_arch = "wasm32")]
+fn settle_screen(
+    applier: &fandhe_platform_web::Applier<SpeechRecognizeState>,
+    request_id: u64,
+    generation: u64,
+) {
+    let Some(Some(raw)) = bridge::SLOT.snapshot_of(request_id) else {
+        return;
+    };
+    bridge::SLOT.clear(request_id);
+    bridge::SCREEN_OWNER.release(request_id);
+    let result = web_screen_outcome(raw);
+    applier.apply(move |s| finish_listen(s, generation, result));
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの要求だけを止めて捨て、slot を空ける。
+#[cfg(target_arch = "wasm32")]
+fn release_screen_mount(mount: u64) {
+    DISPATCHED.with(|d| d.borrow_mut().remove(&mount));
+    if let Some(request_id) = crate::web::release_mount(mount) {
+        bridge::SLOT.clear(request_id);
+        bridge::SCREEN_OWNER.release(request_id);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// マウントごとに最後に始めた画面の要求の世代。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を観測し直しても
+    /// 二度始めない。マウントの破棄で外す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 公開入口と slot を共有し（`SCREEN_OWNER`）、結果はエンジンの知らせで受け取る。経過の表示はエンジンの 1 秒ごとの知らせで進める。
+/// マウント破棄でそのマウントの要求を止める（`on_mount_release`）。
+#[cfg(target_arch = "wasm32")]
+pub fn speech_recognize_effect(
+    state: &SpeechRecognizeState,
+    applier: &fandhe_platform_web::Applier<SpeechRecognizeState>,
+) {
+    register_teardown();
+    use crate::web::{self, Event, Owner};
+
+    fandhe_platform_web::on_mount_release("speech-recognition", release_screen_mount);
+    let mount = applier.mount_id();
+
+    if let Some(request) = take_start_request(state) {
+        let generation = request.generation;
+        if DISPATCHED.with(|d| d.borrow_mut().insert(mount, generation)) == Some(generation) {
+            return;
+        }
+        applier.apply(mark_listening);
+        // 公開入口・別のマウントの進行中の要求は置き換えず、画面には処理中の失敗として返す（ネイティブの画面と同じ）。
+        let Some(request_id) =
+            bridge::SCREEN_OWNER.begin_excluding(&bridge::SLOT, &[&bridge::PUBLIC_OWNER])
+        else {
+            let message = to_message(SpeechRecognitionError::Internal(web::BUSY));
+            applier.apply(move |s| finish_listen(s, generation, Err(message)));
+            return;
+        };
+        let a = applier.clone();
+        let notify = move |e: Event| match e {
+            Event::Elapsed(ms) => a.apply(move |s| {
+                let dt = ms.saturating_sub(s.elapsed_ms);
+                tick(s, dt);
+            }),
+            Event::Settled => settle_screen(&a, request_id, generation),
+        };
+        let max = std::time::Duration::from_millis(request.max_listen_ms);
+        let owner = Owner::Mount { mount, generation };
+        if let Err(e) = web::start(request_id, max, owner, std::rc::Rc::new(notify)) {
+            // 依頼自体が失敗した（知らせは来ない）。
+            bridge::deliver(request_id, Err(e));
+            settle_screen(applier, request_id, generation);
+        }
+        return;
+    }
+
+    if let Some(request) = take_stop_request(state) {
+        applier.apply(mark_stopping);
+        let owner = Owner::Mount {
+            mount,
+            generation: request.generation,
+        };
+        if let Some(request_id) = web::current(owner) {
+            web::stop(request_id);
+        }
+    }
 }
 
 /// 同期 `SpeechRecognizer` の入口。macOS・iOS・Android・Windows は結果が非同期に届く pull 型の bridge で受け、`SpeechRecognizer` トレイトを
@@ -585,11 +704,14 @@ pub fn platform_speech_recognition() -> Box<dyn SpeechRecognizer> {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )),
     allow(dead_code)
 )]
-fn clamp_max_listen(d: std::time::Duration) -> Result<std::time::Duration, SpeechRecognitionError> {
+pub(crate) fn clamp_max_listen(
+    d: std::time::Duration,
+) -> Result<std::time::Duration, SpeechRecognitionError> {
     let ms = d.as_millis().min(u128::from(
         fandhe_core::screens::speech_recognize::MAX_LISTEN_MS,
     )) as u64;
@@ -622,7 +744,8 @@ fn clamp_max_listen(d: std::time::Duration) -> Result<std::time::Duration, Speec
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub fn begin_speech_recognition(max: std::time::Duration) -> Result<u64, SpeechRecognitionError> {
     register_teardown();
@@ -639,6 +762,8 @@ pub fn begin_speech_recognition(max: std::time::Duration) -> Result<u64, SpeechR
     };
     #[cfg(target_os = "windows")]
     let started = crate::windows::present(request_id, max);
+    #[cfg(target_arch = "wasm32")]
+    let started = crate::web::start_public(request_id, max);
     if let Err(e) = started {
         bridge::SLOT.clear(request_id);
         bridge::PUBLIC_OWNER.release(request_id);
@@ -652,7 +777,8 @@ pub fn begin_speech_recognition(max: std::time::Duration) -> Result<u64, SpeechR
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 pub fn begin_speech_recognition(max: std::time::Duration) -> Result<u64, SpeechRecognitionError> {
     register_teardown();
@@ -668,7 +794,8 @@ pub fn request_stop_speech_recognition(request_id: u64) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ))]
     {
         if request_id == 0 || bridge::PUBLIC_OWNER.current() != request_id {
@@ -678,12 +805,15 @@ pub fn request_stop_speech_recognition(request_id: u64) -> bool {
         return request_stop(request_id);
         #[cfg(target_os = "windows")]
         return crate::windows::request_stop(request_id);
+        #[cfg(target_arch = "wasm32")]
+        return crate::web::stop(request_id);
     }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         let _ = request_id;
@@ -705,7 +835,8 @@ pub fn discard_speech_recognition(request_id: u64) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ))]
     {
         let Some(in_flight) = bridge::discard_public(request_id) else {
@@ -717,6 +848,9 @@ pub fn discard_speech_recognition(request_id: u64) -> bool {
             let _ = request_stop(request_id);
             #[cfg(target_os = "windows")]
             let _ = crate::windows::request_stop(request_id);
+            // Web は `stop()` ではなく `abort()`（取り消せる操作を取り消す。`onend` まで次の開始は busy）。
+            #[cfg(target_arch = "wasm32")]
+            crate::web::discard(request_id);
         }
         true
     }
@@ -724,7 +858,8 @@ pub fn discard_speech_recognition(request_id: u64) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         let _ = request_id;
@@ -748,7 +883,8 @@ pub fn poll_speech_recognition(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ))]
     {
         // 照合から解放までを直列にする。後から来た poll は先の poll が持ち主を外した後に走り、照合で `None` になる。
@@ -783,7 +919,8 @@ pub fn poll_speech_recognition(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         let _ = request_id;
@@ -815,7 +952,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
@@ -853,6 +990,35 @@ mod tests {
             CompletionSender::new(tx, std::sync::Arc::new(NoopWaker)),
             rx,
         )
+    }
+
+    #[test]
+    fn web_screen_outcome_keeps_dom_screen_texts() {
+        use crate::web::{BUSY, FAILED, INTERRUPTED, START};
+        type E = SpeechRecognitionError;
+        let internal = Err(E::Internal(FAILED).to_string());
+        assert_eq!(
+            web_screen_outcome(Err(E::Internal(INTERRUPTED))),
+            Ok(ListenOutcome::Cancelled)
+        );
+        assert_eq!(web_screen_outcome(Err(E::Internal(START))), internal);
+        assert_eq!(
+            web_screen_outcome(Err(E::InvalidInput("speech_recognition size"))),
+            internal
+        );
+        assert_eq!(web_screen_outcome(Err(E::Internal(FAILED))), internal);
+        assert_eq!(
+            web_screen_outcome(Err(E::Internal(BUSY))),
+            Err(E::Internal(BUSY).to_string())
+        );
+        assert_eq!(
+            web_screen_outcome(Err(E::Unsupported)),
+            Err(UNAVAILABLE.to_string())
+        );
+        assert_eq!(
+            web_screen_outcome(Ok(crate::contract::SpeechOutcome::Recognized("あ".into()))),
+            Ok(ListenOutcome::Recognized("あ".into()))
+        );
     }
 
     #[test]
