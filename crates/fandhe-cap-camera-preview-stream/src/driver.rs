@@ -292,7 +292,11 @@ static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 pub fn shutdown() {
     // Web はネイティブ版の effect を持たず、ページ終了時の後片付けはブラウザに任せる。
     #[cfg(not(target_arch = "wasm32"))]
-    drop(lock(&ACTIVE).take());
+    {
+        // 一時ガードを文末まで残さないよう、取り出してロックを解放してから破棄する。
+        let a = lock(&ACTIVE).take();
+        drop(a);
+    }
 }
 
 /// Activity 再生成時（`android_main` の再実行）に、実行中の映像を止めて破棄する。画面状態は再生成で
