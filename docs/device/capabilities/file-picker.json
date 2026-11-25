@@ -61,13 +61,13 @@
       "api": "File API（`<input type=\"file\">`）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/file",
       "safari": "対応（`showOpenFilePicker` は非対応のため `<input type=\"file\">` 固定）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では `platform_file_picker()` が「この環境ではファイル選択ダイアログを使えません」の `Err`、`begin_file_pick` が `Unsupported` を返す。機能 crate への移行は #1456 の後続。実装済み（旧#875）。`fandhe-web-dom` の `mount_with_effect` + `file_picker` モジュールが非表示 `<input type=\"file\">` を `click()` し、`change` で `arrayBuffer()` 読み切り（8 MiB 上限）、`cancel` でキャンセルを返す。`cancel` 非対応の旧ブラウザでは未選択のまま残す（固定タイムアウト無し）。実ブラウザでの確認は未了",
+      "note": "実装済み（旧#875、#1515 で機能 crate の `web.rs` へ移した）。`#[fandhe::main]` の Web は公開入口 `begin_file_pick` / `poll_file_pick` / `discard_file_pick` で選んだファイルを返す（名前は `sanitize_picked_name` を通す。discard は input を外し、確定を待たずに次の begin を通す）。同期の `platform_file_picker()` は結果が `change` の後に届くため `Err` のまま。公開入口と DOM 出力の画面（`driver` の wasm32 版 `file_pick_effect`）は受け口を共有しない。`fandhe-platform-web` の隠した input の土台が非表示 `<input type=\"file\">` を `click()` し、`change` で `arrayBuffer()` 読み切り（8 MiB 上限）、`cancel` でキャンセルを返す。`cancel` 非対応の旧ブラウザでは未選択のまま残す（固定タイムアウト無し）。実ブラウザでの確認は未了",
       "sourceName": [
         "ファイルダイアログ"
       ],
-      "detail": "できている（DOM 出力のみ・未確認）",
+      "detail": "できている（未確認）",
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "`crates/fandhe-web-dom/src/file_picker.rs` + `crates/fandhe-web-dom/src/mount.rs`（`mount_with_effect`）、Issue 旧#875"
+      "impl": "`crates/fandhe-cap-file-picker/src/web.rs` + `crates/fandhe-cap-file-picker/src/driver.rs`（公開入口・DOM 出力の画面の effect） + `crates/fandhe-platform-web/src/hidden_input.rs` + `crates/fandhe-web-dom/src/demo.rs`、Issue 旧#875・#1515"
     }
   },
   "note": "デスクトップ 2 OS は 旧#872 で実装済み（macOS は `rfd`、Windows は PowerShell 子プロセス）。Web は 旧#879 で実装済み（`<input type=\"file\">` 配線）。Android は 旧#878、iOS は 旧#877（いずれも案 B・pull 型 bridge）で実装済み（09-15 に iOS・Android の実機で確認済み）。公開 API は 5 OS とも存在確認済み: iOS `UIDocumentPickerViewController`、Android `Intent.ACTION_OPEN_DOCUMENT`（SAF、GameActivity から追加コード無しで到達可能。本表 Android 欄）、macOS `NSOpenPanel`/`NSSavePanel`、Windows `FileOpenPicker`/`IFileOpenDialog`、Web `showOpenFilePicker`（Safari 等 非対応環境は `<input type=\"file\">` へフォールバック。本表 Web 欄）。橋渡し経路はカメラ撮影（iOS `extern \"C\"`・Android Intent）と同型で新規に確立する必要あり。画面の外のアプリ向けの入口は、同期の `platform_file_picker()`（全ターゲットで公開。macOS・Windows はダイアログを開いて結果を返し、iOS・Android は `Unsupported` を返す）と、iOS・Android 向けの非同期の `begin_file_pick`・`poll_file_pick`（画面の状態型に依存しない。デスクトップと Linux 等では `Unsupported`）。画面 effect と同じ要求の slot を共有し、進行中の要求は他方が処理中（busy）で断る。公開入口の未取得の結果は画面が置き換えず、画面側の届いた未取得の結果は、公開入口の開始が捨てずに画面の受け取り待ちへ移し、画面はそのまま受け取る（画面が描かれず取り出されないままでも詰まらない。受け取られない分は画面の次の開始で解放する。残るのは最大 1 件で、結果のバイト列は上限 `MAX_FILE_BYTES`（8 MiB）まで。本番の reset は無く、解放の契機は画面の次の開始だけ）。結果は届く前に読み切り済みでメモリ上のバイト列だけを握り、`poll_file_pick` で取り出すと解放される。取り出さない要求は `discard_file_pick` で捨てる。discard は選択画面を閉じず、画面が閉じるまで次の開始（画面 effect の開始も）は OS 側が busy で断る（後から届いた結果は捨てられる）。iOS では選択・キャンセルの直後、画面を閉じるアニメーションの間も次の開始は busy（`Internal(\"file_picker busy\")`）になる。閉じた後に再試行する。",

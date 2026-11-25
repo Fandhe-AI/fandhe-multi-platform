@@ -159,8 +159,8 @@ mod web {
         if file.size() as usize > MAX_PHOTO_BYTES {
             return Ok(Err(ScanFailure::InvalidInput));
         }
-        let picked = read(file).await?;
-        let photo = match validate_photo(picked.bytes) {
+        let bytes = read(file).await?;
+        let photo = match validate_photo(bytes) {
             Ok(p) => p,
             Err(e) => return Ok(Err(photo_failure(e))),
         };

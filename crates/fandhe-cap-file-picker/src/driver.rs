@@ -3,12 +3,11 @@
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! 今は非 wasm32 でのみ使われる（Web は `fandhe-web-dom::file_picker` が別経路）。入口は [`platform_file_picker`]（デスクトップの同期経路）と
-//! `file_pick_effect`（画面レジストリへ配線する effect）。
+//! 入口は [`platform_file_picker`]（デスクトップの同期経路）と `file_pick_effect`（画面レジストリへ配線する effect）。
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1515）は、公開入口の [`begin_file_pick`] / [`poll_file_pick`] / [`discard_file_pick`] の wasm32 分岐と、
+//! #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の [`begin_file_pick`] / [`poll_file_pick`] / [`discard_file_pick`] の wasm32 分岐と、
 //! DOM 出力の画面用の同名の wasm32 版 `file_pick_effect`・`tsv_import_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
 //! 公開入口と画面は slot を共有しない。[`platform_file_picker`] は wasm32 でも `Err` のまま。ネイティブ版の effect は OS の
 //! ダイアログへの橋渡しを使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
@@ -74,6 +73,7 @@ use fandhe_core::screens::file_pick::{
 use fandhe_core::screens::tsv_import::{self, TsvImportState, finish_import, request_import};
 use fandhe_device::file_picker::{MAX_FILE_BYTES, PickedFile};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// OS のファイル選択ダイアログを使えないときに画面へ出す案内（デスクトップ専用の
@@ -85,7 +85,7 @@ pub(crate) const UNAVAILABLE: &str = "この環境ではファイル選択ダイ
 /// 含む案内に差し替える（上限の SSOT は `fandhe_device::file_picker::MAX_FILE_BYTES`
 /// のみとし、`fandhe-core` 側に定数を複製しない）。それ以外は `Display` の文言を
 /// そのまま転送する（`FilePickerError` の内部構造は含まないため security.md A09 に抵触しない）。
-fn to_message(e: FilePickerError) -> String {
+pub(crate) fn to_message(e: FilePickerError) -> String {
     match e {
         FilePickerError::InvalidInput(_) => {
             format!(
@@ -100,7 +100,7 @@ fn to_message(e: FilePickerError) -> String {
 /// `Result<Option<PickedFile>, FilePickerError>` を橋渡し共通の生の結果へ変換する
 /// （デスクトップの [`drive_with`] 用。モバイルの [`bridge`] は変換前の生の結果を slot に置く）。画面固有の要約
 /// （`PickedSummary`/バイト列）への変換は行わない（各画面の [`PickHooks::finish`] が担う）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn to_outcome(
     result: Result<Option<PickedFile>, FilePickerError>,
 ) -> Result<Option<PickedFile>, String> {
@@ -138,14 +138,14 @@ impl<S> Copy for PickHooks<S> {}
 
 /// `hooks.phase`/`hooks.generation` から [`take_request`] 相当の判定を行う
 /// （デスクトップ経路専用。モバイルは `state.phase` を [`next_action`] へ直接渡す）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn take_request_generic<S>(state: &S, hooks: &PickHooks<S>) -> Option<u64> {
     ((hooks.phase)(state) == PickPhase::Requested).then(|| (hooks.generation)(state))
 }
 
 /// 要求を失敗として畳み、画面のボタンを戻す（要求が残ったままだと操作不能になる）。
 /// デスクトップ専用（モバイルは [`bridge::deliver`] が失敗経路も兼ねる）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub(crate) fn fail_request_with<S: 'static>(
     state: &S,
     sender: &CompletionSender<S>,
@@ -162,7 +162,7 @@ pub(crate) fn fail_request_with<S: 'static>(
 
 /// `picker.pick()` を呼び、要求 1 件を処理して完了を送るジェネリック版
 /// （デスクトップ専用の同期経路、モジュール doc「デスクトップ」節参照）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub(crate) fn drive_with<S: 'static>(
     state: &S,
     sender: &CompletionSender<S>,
@@ -543,9 +543,14 @@ pub fn begin_file_pick() -> Result<u64, FilePickerError> {
     Ok(request_id)
 }
 
-/// iOS・Android 以外では `Unsupported`（モジュール doc・[`platform_file_picker`] 参照）。Web（wasm32）は移した後に隠した input で開く
-/// （`contract` の「Web（wasm32）」）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// Web（wasm32）は隠した input で開き、公開入口だけの slot に結果を置く（`contract` の「Web（wasm32）」）。
+#[cfg(target_arch = "wasm32")]
+pub fn begin_file_pick() -> Result<u64, FilePickerError> {
+    crate::web::begin()
+}
+
+/// iOS・Android・Web 以外では `Unsupported`（モジュール doc・[`platform_file_picker`] 参照）。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn begin_file_pick() -> Result<u64, FilePickerError> {
     Err(FilePickerError::Unsupported)
 }
@@ -555,7 +560,8 @@ pub fn begin_file_pick() -> Result<u64, FilePickerError> {
 ///
 /// discard は選択画面を閉じない（OS の画面は閉じられない）。画面が閉じるまで次の [`begin_file_pick`]（画面 effect の開始も）は
 /// OS 側が busy（`Internal("file_picker busy")`）で断る。後から届いた結果は id 不一致で捨てられる。捨てたあとは
-/// [`poll_file_pick`] が `None` になり、画面が閉じれば公開入口も画面 effect も再び開始できる。iOS・Android 以外では常に `false`。
+/// [`poll_file_pick`] が `None` になり、画面が閉じれば公開入口も画面 effect も再び開始できる。Web（wasm32）は input を外して
+/// 確定を待たずに次の begin を通す（ブラウザの選択画面は閉じない）。iOS・Android・Web 以外では常に `false`。
 ///
 /// busy の判定は OS の観測で行う。Android は追跡中の要求（結果の通知・launch 失敗・Activity の終了で外れる）、
 /// iOS は提示中、または提示・dismiss のアニメーション中の選択画面（提示されていない残りは進行中とみなさない）。
@@ -564,7 +570,11 @@ pub fn discard_file_pick(request_id: u64) -> bool {
     {
         bridge::discard_public(request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::discard(request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -583,7 +593,11 @@ pub fn poll_file_pick(request_id: u64) -> Option<Result<Option<PickedFile>, File
     {
         bridge::poll_public(request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::poll(request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -618,7 +632,7 @@ pub fn file_pick_effect(state: &FilePickState, sender: &CompletionSender<FilePic
 
 /// `registry.rs` の `effect` 区画から `file_pick` 画面用に配線される effect ドライバ
 /// （デスクトップ版）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn file_pick_effect(state: &FilePickState, sender: &CompletionSender<FilePickState>) {
     match platform_file_picker() {
         Ok(picker) => drive_with(state, sender, picker, FILE_PICK_HOOKS),
@@ -664,7 +678,7 @@ pub fn tsv_import_effect(state: &TsvImportState, sender: &CompletionSender<TsvIm
 
 /// `registry.rs` の `effect` 区画から `tsv_import` 画面用に配線される effect ドライバ
 /// （デスクトップ版）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn tsv_import_effect(state: &TsvImportState, sender: &CompletionSender<TsvImportState>) {
     match platform_file_picker() {
         Ok(picker) => drive_with(state, sender, picker, TSV_IMPORT_HOOKS),
@@ -672,8 +686,26 @@ pub fn tsv_import_effect(state: &TsvImportState, sender: &CompletionSender<TsvIm
     }
 }
 
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+#[cfg(target_arch = "wasm32")]
+pub fn file_pick_effect(
+    state: &FilePickState,
+    applier: &fandhe_platform_web::Applier<FilePickState>,
+) {
+    crate::web::drive(state, applier, FILE_PICK_HOOKS);
+}
+
+/// DOM 出力から呼ばれる wasm32 版の `tsv_import` 画面の effect（`demo.rs` が渡す。#1515）。
+#[cfg(target_arch = "wasm32")]
+pub fn tsv_import_effect(
+    state: &TsvImportState,
+    applier: &fandhe_platform_web::Applier<TsvImportState>,
+) {
+    crate::web::drive(state, applier, TSV_IMPORT_HOOKS);
+}
+
 #[cfg(test)]
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::FilePicker;
@@ -1131,8 +1163,8 @@ mod bridge_tests {
         bridge::reset();
     }
 
-    /// iOS・Android 以外の公開入口は `Unsupported`（デスクトップは同期の `platform_file_picker` を使う）。
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    /// iOS・Android・Web 以外の公開入口は `Unsupported`（デスクトップは同期の `platform_file_picker` を使う）。
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     #[test]
     fn async_entry_is_unsupported_off_mobile() {
         assert_eq!(begin_file_pick(), Err(FilePickerError::Unsupported));
@@ -1142,7 +1174,7 @@ mod bridge_tests {
 }
 
 #[cfg(test)]
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 mod tsv_import_tests {
     use super::*;
 
