@@ -353,7 +353,7 @@ pub fn mount_file_pick_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ Phase 11 型サンプル「写真選択」（Issue #1103）をマウントする
-/// 検証専用エントリポイント。`super::file_picker::photo_pick_effect` を effect として渡すため、
+/// 検証専用エントリポイント。`fandhe_cap_photo_picker::driver::photo_pick_effect`（wasm32 版、#1515）を effect として渡すため、
 /// `<input type="file" accept="image/*">` 経由の選択 → `createImageBitmap` での復号確認 →
 /// `<img src="blob:...">` 表示が動く。`root_id` が見つからなければエラーを返す。
 #[wasm_bindgen]
@@ -365,7 +365,7 @@ pub fn mount_photo_pick_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_photo_pick_screen(&initial_state),
         initial_state,
-        super::file_picker::photo_pick_effect,
+        fandhe_cap_photo_picker::driver::photo_pick_effect,
     )
 }
 

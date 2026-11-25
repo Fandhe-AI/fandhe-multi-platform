@@ -129,6 +129,8 @@ fandhe-cap-local-fonts = { path = "../fandhe-cap-local-fonts" }
 fandhe-cap-file-watch = { path = "../fandhe-cap-file-watch" }
 # file-picker・tsv-parse の DOM 出力の画面の effect（wasm32 版 `driver::file_pick_effect`・`tsv_import_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
 fandhe-cap-file-picker = { path = "../fandhe-cap-file-picker" }
+# photo-picker の DOM 出力の画面の effect（wasm32 版 `driver::photo_pick_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
+fandhe-cap-photo-picker = { path = "../fandhe-cap-photo-picker" }
 # on-device-llm の Web 実装（`on_device_llm_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
 # contacts の Web 実装（`contact_pick_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
@@ -215,8 +217,8 @@ web-sys = { workspace = true, features = [
     "File",
     "FileList",
     "Blob",
-    # Issue #1103: 写真選択（`file_picker::read_photo`）。復号確認の `createImageBitmap`
-    # （`ImageBitmap`）、表示用の `blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。
+    # 復号確認の `createImageBitmap`（`ImageBitmap`）、`blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。
+    # 写真選択（Issue #1103）は機能 crate へ移した（#1515）。今はバーコード読み取り・動画の撮影が使う。
     "ImageBitmap",
     "Url",
     "BlobPropertyBag",
