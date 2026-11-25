@@ -5,8 +5,14 @@
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・解放の失敗・守る範囲）の SSOT は
 //! `crate::contract`。
 //!
-//! Web は対象外
-//! （`fandhe-web-dom` 側で扱う）。
+//! Web の実体は今は `fandhe-web-dom` の非同期 effect が持つ（移した後は下の「Web（wasm32）」）。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1514）は、公開入口の `begin_video_transcode` / `poll_video_transcode` / `discard_video_transcode` と、
+//! DOM 出力の画面用の同名の wasm32 版 `video_transcode_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 両者は slot と codec を共有しない（要求ごとに作って閉じるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
+//! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担（dispatch は #1014 で最終形。後続の子は自分の OS のモジュールだけを埋める）
 //!
@@ -51,6 +57,7 @@ use fandhe_runtime::request_slot::RequestSlot;
 
 /// 現在のプラットフォームに応じた `VideoTranscode` 実装を返す（dispatch の最終形）。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
+/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 pub fn platform_video_transcode() -> Arc<dyn VideoTranscode> {
     register_teardown();
     #[cfg(target_os = "macos")]
