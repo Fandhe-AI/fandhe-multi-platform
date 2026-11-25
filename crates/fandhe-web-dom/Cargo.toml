@@ -217,7 +217,7 @@ web-sys = { workspace = true, features = [
     "File",
     "FileList",
     "Blob",
-    # `blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。メディア再生が使う（動画の撮影は #1515 で機能 crate へ移した）。
+    # `blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。`background_download` が使う（メディア再生の `<audio>` は #1517 で `fandhe-platform-web` の土台へ寄せた）。
     # `createImageBitmap`（`ImageBitmap`）を使う写真選択・バーコード読み取りは機能 crate へ移した（#1515）。
     "Url",
     "BlobPropertyBag",

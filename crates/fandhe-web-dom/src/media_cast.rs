@@ -9,7 +9,8 @@
 //! # 方式
 //!
 //! - 音源は `fandhe_device::media_playback::demo_wav` の WAV を `blob:` URL にして `<audio>` へ渡し、ループ再生する。
-//!   `<audio>` は mount root の再構築で消えないよう `document.body` 直下へ不可視で置く
+//!   `<audio>` は mount root の再構築で消えないよう `document.body` 直下へ不可視で置く（`fandhe-platform-web` の
+//!   音声の土台 `open_audio` が作る・解放する）
 //! - `remote` は web-sys に束縛が無いため `Reflect` + `Function` で呼ぶ。Cast Web Sender SDK と
 //!   Presentation API は使わない。非対応（`remote` / `prompt` が無い。Firefox 等）は `Unsupported`
 //! - `play()` と `prompt()` は利用者のクリックと同じタスク（effect の同期区間）で呼ぶ
@@ -29,7 +30,8 @@
 //! 時間は `performance.now()`（単調時計）で測り、期限後に届いた `connect` は成功にしない。
 //! `pagehide` で鳴っていれば中断し、復帰しても自動で再開しない（`visibilitychange` は使わない。
 //! タブを切り替えてもキャストが続くのが正しい動作）。失敗・期限切れ・マウント破棄・準備のやり直しでは
-//! タイマー → リスナー → `disableRemotePlayback`（接続を UA に切断させる）→ 要素 → `blob:` URL の順に解放する。
+//! タイマー → `remote`・`pagehide` の購読 → `disableRemotePlayback`（接続を UA に切断させる）→ `<audio>`（土台の drop が
+//! 要素の購読・要素・`blob:` URL を解放する）の順に解放する。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
@@ -42,6 +44,7 @@
 use fandhe_core::screens::cast_show::{
     apply_update, CastShowFailure, CastShowPlayback, CastShowRoute, CastShowState, CastShowUpdate,
 };
+use fandhe_platform_web::PlayError;
 use std::time::Duration;
 
 /// 失敗の固定文言（`fandhe-cap-media-cast` の effect ドライバと同じ。例外の `message` は使わない）。
@@ -83,11 +86,13 @@ pub(crate) fn prompt_outcome(name: Option<&str>) -> PromptOutcome {
 
 /// `play()` の拒否 → 失敗。`None` は AbortError（キャンセル扱いで失敗にしない）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn play_failure(name: Option<&str>) -> Option<CastShowFailure> {
-    match name {
-        Some("NotAllowedError") => Some(CastShowFailure::Blocked),
-        Some("AbortError") => None,
-        _ => Some(CastShowFailure::Failed(FAILED_CAST.to_string())),
+pub(crate) fn play_failure(e: PlayError) -> Option<CastShowFailure> {
+    match e {
+        PlayError::Blocked => Some(CastShowFailure::Blocked),
+        PlayError::Aborted => None,
+        PlayError::Unsupported | PlayError::Other => {
+            Some(CastShowFailure::Failed(FAILED_CAST.to_string()))
+        }
     }
 }
 
@@ -166,10 +171,13 @@ mod web {
         CastShowFailure, CastShowPlayback, CastShowRoute, CastShowState, CastShowUpdate,
     };
     use fandhe_device::media_playback::demo_wav;
-    use js_sys::{Array, Function, Promise, Reflect, Uint8Array};
+    use fandhe_platform_web::{
+        open_audio, play_audio, Audio, AudioEvent, AudioOpenError, AudioPlacement, PlayError,
+    };
+    use js_sys::{Function, Promise, Reflect};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{spawn_local, JsFuture};
-    use web_sys::{Blob, BlobPropertyBag, EventTarget, HtmlMediaElement, Url};
+    use web_sys::EventTarget;
 
     use super::{
         is_late, play_failure, prompt_outcome, route_from_state, settle_failed, PickerSlot,
@@ -181,14 +189,11 @@ mod web {
     type Timer = (i32, Closure<dyn FnMut()>);
     type Listener = (EventTarget, &'static str, Closure<dyn FnMut()>);
 
-    const AUDIO_STYLE: &str =
-        "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
-
     /// マウントごとの再生 1 件。`teardown` で解除してから drop する。
     struct Session {
-        el: HtmlMediaElement,
+        /// 要素・`blob:` URL・`pause` と `error` の購読。drop で土台が解放する。
+        audio: Audio,
         remote: JsValue,
-        url: String,
         /// 準備要求の世代。セッションの識別子として不変（ピッカー結果の照合に使う）。
         id: u64,
         /// effect が最後に見た画面の世代。
@@ -201,6 +206,7 @@ mod web {
         start_timer: Option<Timer>,
         connecting_since: Option<f64>,
         connect_timer: Option<Timer>,
+        /// `remote` と `pagehide` の購読（要素の購読は土台が持つ）。
         listeners: Vec<Listener>,
     }
 
@@ -307,7 +313,7 @@ mod web {
         });
     }
 
-    /// 解除を済ませてから drop する（契約表 9）。
+    /// 解除を済ませてから drop する（契約表 9）。`<audio>` は最後に drop して土台が解放する。
     fn teardown(mut s: Session) {
         clear_timer(s.start_timer.take());
         clear_timer(s.connect_timer.take());
@@ -316,16 +322,10 @@ mod web {
         }
         // 接続中なら UA に切断させる。
         let _ = Reflect::set(
-            &s.el,
+            s.audio.element(),
             &JsValue::from_str("disableRemotePlayback"),
             &JsValue::TRUE,
         );
-        let _ = s.el.pause();
-        let _ = s.el.remove_attribute("src");
-        s.el.remove();
-        if !s.url.is_empty() {
-            let _ = Url::revoke_object_url(&s.url);
-        }
     }
 
     fn drop_session(mount: u64) {
@@ -363,41 +363,49 @@ mod web {
         }
     }
 
-    /// 要素・`blob:` URL・リスナーを作る。失敗したら作りかけを解放して失敗を返す。
+    /// 要素の停止・失敗を画面へ書き戻す。
+    fn on_audio_event(applier: &Applier<State>, mount: u64, ev: AudioEvent) {
+        match ev {
+            AudioEvent::Pause => {
+                // 受信機・OS の UI から止められたときに「再生中」を出し続けない。重複は core が捨てる。
+                // 開始の確定待ち中の pause は通常の停止にしない（期限切れ・play() の結果が確定させる）。
+                if let Some(g) = with(mount, |s| s.pending.is_none().then_some(s.gen)).flatten() {
+                    post_update(
+                        applier,
+                        g,
+                        CastShowUpdate::Playback(CastShowPlayback::Stopped),
+                    );
+                }
+            }
+            AudioEvent::Error => {
+                if let Some(g) = with(mount, |s| s.gen) {
+                    post(applier, move |s| settle_failed(s, g, fixed_failure()));
+                }
+            }
+            AudioEvent::Ended => {}
+        }
+    }
+
+    /// `<audio>`（土台）と `remote`・`pagehide` の購読を作る。失敗したら作りかけを解放して失敗を返す。
     fn build(applier: &Applier<State>, mount: u64, gen: u64) -> Result<Session, CastShowFailure> {
         let window = web_sys::window().ok_or(CastShowFailure::Unsupported)?;
-        let document = window.document().ok_or(CastShowFailure::Unsupported)?;
-        let el: HtmlMediaElement = document
-            .create_element("audio")
-            .map_err(|_| fixed_failure())?
-            .dyn_into()
-            .map_err(|_| fixed_failure())?;
-        let remote = get(&el, "remote");
+        let a = applier.clone();
+        // 土台は要素の購読を `src` より先に付ける（契約表 1）。`ended` は `loop` のため届かない。
+        let audio = open_audio(&demo_wav(), AudioPlacement::HiddenInBody, move |ev| {
+            on_audio_event(&a, mount, ev)
+        })
+        .map_err(|e| match e {
+            AudioOpenError::Unsupported => CastShowFailure::Unsupported,
+            AudioOpenError::Other => fixed_failure(),
+        })?;
+        // 非対応なら `audio` の drop が要素・URL を解放する。
+        let remote = get(audio.element(), "remote");
         if !remote.is_object() || !get(&remote, "prompt").is_function() {
             return Err(CastShowFailure::Unsupported);
         }
-        let body = document.body().ok_or_else(fixed_failure)?;
-        el.set_loop(true);
-        let _ = el.set_attribute("aria-hidden", "true");
-        let _ = el.set_attribute("style", AUDIO_STYLE);
+        audio.element().set_loop(true);
 
-        // リスナーを先に付け、保存までの間に届く通知を落とさない（契約表 1）。
         let mut listeners = Vec::new();
-        let et: EventTarget = el.clone().into();
-        let a = applier.clone();
-        listen(&mut listeners, et.clone(), "pause", move || {
-            // 受信機・OS の UI から止められたときに「再生中」を出し続けない。重複は core が捨てる。
-            // 開始の確定待ち中の pause は通常の停止にしない（期限切れ・play() の結果が確定させる）。
-            if let Some(g) = with(mount, |s| s.pending.is_none().then_some(s.gen)).flatten() {
-                post_update(&a, g, CastShowUpdate::Playback(CastShowPlayback::Stopped));
-            }
-        });
-        let a = applier.clone();
-        listen(&mut listeners, et, "error", move || {
-            if let Some(g) = with(mount, |s| s.gen) {
-                post(&a, move |s| settle_failed(s, g, fixed_failure()));
-            }
-        });
         let rt: Option<EventTarget> = remote.clone().dyn_into().ok();
         if let Some(rt) = rt {
             let a = applier.clone();
@@ -447,10 +455,9 @@ mod web {
             interrupt(&a, mount)
         });
 
-        let mut s = Session {
-            el,
+        Ok(Session {
+            audio,
             remote,
-            url: String::new(),
             id: gen,
             gen,
             picker: PickerSlot::default(),
@@ -459,29 +466,7 @@ mod web {
             connecting_since: None,
             connect_timer: None,
             listeners,
-        };
-        let url = (|| {
-            let bytes = Uint8Array::from(&demo_wav()[..]);
-            let opts = BlobPropertyBag::new();
-            opts.set_type("audio/wav");
-            let blob =
-                Blob::new_with_u8_array_sequence_and_options(&Array::of1(&bytes), &opts).ok()?;
-            Url::create_object_url_with_blob(&blob).ok()
-        })();
-        match url {
-            Some(u) if body.append_child(&s.el).is_ok() => {
-                s.el.set_src(&u);
-                s.url = u;
-                Ok(s)
-            }
-            other => {
-                if let Some(u) = other {
-                    let _ = Url::revoke_object_url(&u);
-                }
-                teardown(s);
-                Err(fixed_failure())
-            }
-        }
+        })
     }
 
     /// 接続期限。まだ `connecting` のときだけ失敗にする（core は経路が `Connecting` のときだけ受ける）。
@@ -498,12 +483,12 @@ mod web {
     /// 鳴っている・確定待ちのときだけ中断する。復帰しても自動で再開しない。
     fn interrupt(applier: &Applier<State>, mount: u64) {
         let hit = with(mount, |s| {
-            if s.el.paused() && s.pending.is_none() {
+            if s.audio.element().paused() && s.pending.is_none() {
                 return None;
             }
             s.pending = None;
             clear_timer(s.start_timer.take());
-            let _ = s.el.pause();
+            let _ = s.audio.element().pause();
             Some(s.gen)
         })
         .flatten();
@@ -544,8 +529,8 @@ mod web {
             }
             s.pending = None;
             clear_timer(s.start_timer.take());
-            let _ = s.el.pause();
-            s.el.set_current_time(0.0);
+            let _ = s.audio.element().pause();
+            s.audio.element().set_current_time(0.0);
             true
         });
         if hit == Some(true) {
@@ -564,19 +549,19 @@ mod web {
                 spawn_local(async move { expire_now(&a2, mount, g) });
             });
             clear_timer(std::mem::replace(&mut s.start_timer, t));
-            s.el.clone()
+            s.audio.element().clone()
         });
         let Some(el) = el else {
             return post_update(applier, g, CastShowUpdate::Failed(fixed_failure()));
         };
         // effect の同期区間で呼ぶ（クリックと同じタスク。ユーザー操作の扱いが保たれる）。
-        let promise = match el.play() {
-            Ok(p) => p,
-            Err(e) => return reject_play(applier, mount, g, &e),
+        let played = match play_audio(&el) {
+            Ok(f) => f,
+            Err(e) => return reject_play(applier, mount, g, e),
         };
         let a = applier.clone();
         spawn_local(async move {
-            let r = JsFuture::from(promise).await;
+            let r = played.await;
             let t = now();
             // await 再開後に、まだ現在の要求かを確かめる（契約表 2）。
             let mine = is_live(mount) && with(mount, |s| s.pending.map(|p| p.0)) == Some(Some(g));
@@ -584,7 +569,7 @@ mod web {
                 return;
             }
             match r {
-                Err(e) => reject_play(&a, mount, g, &e),
+                Err(e) => reject_play(&a, mount, g, e),
                 Ok(_) if is_late(started, t, START_DEADLINE) => expire_now(&a, mount, g),
                 Ok(_) => {
                     let route = with(mount, |s| {
@@ -607,7 +592,7 @@ mod web {
         });
     }
 
-    fn reject_play(applier: &Applier<State>, mount: u64, g: u64, e: &JsValue) {
+    fn reject_play(applier: &Applier<State>, mount: u64, g: u64, e: PlayError) {
         let mine = with(mount, |s| {
             let mine = s.pending.map(|p| p.0) == Some(g);
             if mine {
@@ -616,7 +601,7 @@ mod web {
             }
             mine
         }) == Some(true);
-        match play_failure(err_name(e).as_deref()) {
+        match play_failure(e) {
             Some(f) => post_update(applier, g, CastShowUpdate::Failed(f)),
             // AbortError: 開始中に利用者・OS が止めた。失敗にせず停止として確定する。
             None if mine => post_update(
@@ -632,7 +617,7 @@ mod web {
         with(mount, |s| {
             s.pending = None;
             clear_timer(s.start_timer.take());
-            let _ = s.el.pause();
+            let _ = s.audio.element().pause();
         });
         post_update(
             applier,
@@ -807,14 +792,16 @@ mod tests {
     #[test]
     fn play_failure_mapping() {
         assert_eq!(
-            play_failure(Some("NotAllowedError")),
+            play_failure(PlayError::Blocked),
             Some(CastShowFailure::Blocked)
         );
-        assert_eq!(play_failure(Some("AbortError")), None);
-        assert_eq!(
-            play_failure(Some("X")),
-            Some(CastShowFailure::Failed(FAILED_CAST.to_string()))
-        );
+        assert_eq!(play_failure(PlayError::Aborted), None);
+        for e in [PlayError::Unsupported, PlayError::Other] {
+            assert_eq!(
+                play_failure(e),
+                Some(CastShowFailure::Failed(FAILED_CAST.to_string()))
+            );
+        }
     }
 
     #[test]

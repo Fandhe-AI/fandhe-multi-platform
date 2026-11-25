@@ -9,10 +9,11 @@
 //! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`is_live`]・[`root_of`]
 //!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]、
 //!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）、
-//!   カメラの土台（[`open_camera`]・[`Camera`]）
+//!   カメラの土台（[`open_camera`]・[`Camera`]）、音声の土台（[`open_audio`]・[`play_audio`]・[`Audio`]）
 //! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
 //! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）・
-//!   [`camera_error_from_name`]（カメラの例外の分類、純関数）・[`png_data_url`]（画素の PNG data URL 化、純関数）
+//!   [`camera_error_from_name`]（カメラの例外の分類、純関数）・[`play_error_from_name`]（`play()` の例外の分類、純関数）・
+//!   [`png_data_url`]（画素の PNG data URL 化、純関数）
 //!
 //! # `web-sys` の feature
 //!
@@ -110,15 +111,19 @@
 
 #![forbid(unsafe_code)]
 
+mod audio;
 mod camera;
 mod media;
 mod png;
 mod query;
+pub use audio::{PlayError, play_error_from_name};
 pub use camera::{CameraError, camera_error_from_name};
 pub use media::media_pref;
 pub use png::png_data_url;
 pub use query::query_param_bytes;
 
+#[cfg(target_arch = "wasm32")]
+pub use audio::{Audio, AudioEvent, AudioOpenError, AudioPlacement, open_audio, play_audio};
 #[cfg(target_arch = "wasm32")]
 pub use camera::{Camera, CameraFacing, TrackEvent, open_camera};
 
