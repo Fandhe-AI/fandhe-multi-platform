@@ -4,6 +4,13 @@
 //! `mark_capturing` / `finish_capture` を送る。呼び出し元は `fandhe-gallery` の `screens/registry.rs` の
 //! `effect "camera_capture"` 行。画面の状態型を参照してよいのは本モジュールだけ
 //! （契約・OS 実装は `crate` 直下・`android` / `ios`。`consumer-app-structure.md` §8.1）。
+//!
+//! # Web（wasm32）
+//!
+//! 今は Web の画面は `fandhe-web-dom::camera_capture` が別経路で持つ。本 crate の `web.rs` へ移した後（#1516）は、公開入口の
+//! `begin_camera_capture` / `poll_camera_capture` / `discard_camera_capture` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
+//! `camera_capture_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
+//! 本ファイルのネイティブ版の effect はワーカースレッドで撮るため wasm32 では外す（crate doc の「Web（wasm32）」）。
 
 use std::sync::Arc;
 

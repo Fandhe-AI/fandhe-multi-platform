@@ -11,9 +11,11 @@
 //! モジュールだけを埋める（iOS: `crate::ios`（#813）、Android:
 //! `crate::android`（#814）、macOS: iOS と同じ `crate::ios`（#1066）、
 //! Windows: `crate::windows`（#1102）。Linux 等は
-//! `UnsupportedCameraPreview` 固定（ダミーの成功実装へは倒さない）。Web は本ドライバを通らない
-//! （#815 の `fandhe-web-dom`）。OS のコールバックは [`register`] で得た `id` を持ち、
-//! [`deliver_frame`] / [`deliver_event`] を呼ぶ。
+//! `UnsupportedCameraPreview` 固定（ダミーの成功実装へは倒さない）。Web は今は本ドライバを通らない
+//! （#815 の `fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1516）は、[`platform_camera_preview_stream`] の wasm32 分岐が
+//! Web の実装を返し、DOM 出力の画面用の同名の wasm32 版 `camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を
+//! 受け取る）がそれを使う。本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! OS のコールバックは [`register`] で得た `id` を持ち、[`deliver_frame`] / [`deliver_event`] を呼ぶ。
 //!
 //! # 方式と並行性（契約表 11）
 //!

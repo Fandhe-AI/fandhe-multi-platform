@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #168、Issue #812）: カメラのライブ映像・フレーム取得（ズーム操作を含む）の
 //! 契約。本 crate の `driver`（effect ドライバ）が
 //! [`CameraPreview::start`] で映像を開始し、各 OS 実装（iOS: #813、Android: #814、macOS: #1066。macOS は iOS と同じ `.m` を共有する）が本トレイトを実装する。
-//! Web は `fandhe-web-dom`（#815）が `getUserMedia` を使い、本トレイトは経由せず、純関数
-//! （[`preview_size`]・[`downscale_packed`]・[`zoom_target`]・[`checked_zoom`]）だけを共用する。
+//! Web は今は `fandhe-web-dom`（#815）が `getUserMedia` を使い、本トレイトは経由せず、純関数
+//! （[`preview_size`]・[`downscale_packed`]・[`zoom_target`]・[`checked_zoom`]）だけを共用する。移した後は下の「Web（wasm32）」。
 //! Windows は #1102（WinRT `MediaCapture` + `MediaFrameReader`）。写像の純関数
 //! （[`start_failure_from_windows_hresult`] 等）だけを本モジュールに置く。
 //!
@@ -65,6 +65,42 @@
 //!
 //! Windows で守らない範囲: 開始途中の停止から OS の取り消しが完了するまでの時間差、MTA での初期化の可否
 //! （#808 の実機確認しだい）、1080p 以上での負荷。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1516）の契約。移すまで wasm32 は `Unsupported`。
+//! [`CameraPreview::start`] はすぐ session を返し、結果を sink へ後から届ける形のため、Web も本トレイトをそのまま実装する。
+//!
+//! - 入口: `platform_camera_preview_stream()` の wasm32 分岐が Web の実装を返す。外のアプリはネイティブと同じく `start(sink)` で
+//!   session を受け、drop で止める（Web だけの名前は無い）
+//! - start: secure context でない・`getUserMedia` か `HTMLVideoElement.prototype.requestVideoFrameCallback` が無い →
+//!   `Err(PreviewStartError::Unsupported)`（資源は残さない）。それ以外は `fandhe_platform_web` のカメラの土台
+//!   （`fandhe-platform-web` の crate doc）で `facingMode: { ideal: "environment" }` を開き、すぐ session を返す。ズーム用の許可
+//!   （`panTiltZoom`）は求めない
+//! - 開始: `getUserMedia` の reject・同期例外は土台の分類から、許可なし → [`StartFailure::PermissionDenied`]、カメラなし →
+//!   [`StartFailure::NoCamera`]、使用中 → [`StartFailure::InUse`]、非対応・それ以外 → [`StartFailure::Other`]。`play()` の resolve で
+//!   [`PreviewEvent::Running`]（トラックが `muted` なら [`PreviewEvent::Interrupted`]）、reject で [`StartFailure::Other`]。期限は張らない
+//! - 実行中: トラックの `mute` / `unmute` → `Interrupted` / `Running`、`ended`（許可の取り消し・取り外し）・フレームを描けない →
+//!   [`PreviewEvent::RuntimeFailed`]。映像を受け始めた後の `visibilitychange`（hidden）→ [`StopReason::Backgrounded`]、`pagehide`
+//!   （bfcache を含む）→ [`StopReason::LeftScreen`]。どちらも解放し、`pageshow` や visible で戻っても再開しない。`getUserMedia` の
+//!   resolve の時点で hidden なら、ストリームを持ったまま次に visible になってから再生を始める（モバイル Chromium は許可ダイアログの
+//!   表示中に hidden になるため）。持っている間に `pagehide` が来るか session を drop したら、再生せずにトラックを止める。
+//!   終端のイベントの後は何も送らない
+//! - フレーム: `requestVideoFrameCallback` のたびに `videoWidth`・`videoHeight` を [`MAX_SOURCE_SIDE`] で確かめ（外れたフレームは捨てる）、
+//!   [`preview_size`] の寸法の `<canvas>` に描いて読み、[`downscale_packed`] を通した [`PreviewFrame`]（`zoom` は `None`）を
+//!   [`PreviewSink::frame`] へ渡す。描いて読む負荷を抑えるため、前回描いてから 200 ms 未満のフレームは描かない（今の画面の間引きと
+//!   同じ間隔。間隔は rVFC の単調な時刻で測り、`Instant::now()`・`SystemTime::now()` は使わない。フレームの間隔は守らない範囲）
+//! - ズーム: [`PreviewSession::set_zoom`] は OS を呼ばず同期で `Err(ZoomFailure::Unsupported)`（macOS と同じ）
+//! - session: `Send` を満たすため id だけを持ち、土台のカメラ・購読・`Closure`・sink は `web.rs` の表に置く（JS の値は wasm32 の
+//!   1 スレッドから出ない）。drop で表から外して土台のカメラを drop し、その後に届いたフレーム・通知は sink へ渡さない
+//! - 公開入口と画面は資源を共有しない（session ごとに独立したストリーム）。同時に開いた複数の session は守る範囲の外（今の
+//!   「複数マウントの同時利用」と同じ）
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を受け取る。
+//!   1 文目で `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使う。表示・案内文・受信数（間引く前のフレームを数える）・
+//!   フレームを `Applier::apply_in_place` で書き換えてボタンを作り直さないことは移す前と同じ。マウントの破棄は `on_mount_release` で
+//!   そのマウントの session を drop する（`fandhe-web-dom` の `release_features` の行を消す）
+//! - ネイティブ版の effect（`CompletionSender` と受信口）は wasm32 では外す。ページ終了時の後片付けはブラウザに任せる
+//! - 画素・デバイス名・トラックのラベル・例外の `message` はログへ出さない
 //!
 //! # 後続 OS の要点
 //!
