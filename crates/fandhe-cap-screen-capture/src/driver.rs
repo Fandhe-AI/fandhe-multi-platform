@@ -535,6 +535,7 @@ fn settle_screen(
 /// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの要求だけを止めて捨て、slot を空ける。
 #[cfg(target_arch = "wasm32")]
 fn release_screen_mount(mount: u64) {
+    DISPATCHED.with(|d| d.borrow_mut().remove(&mount));
     if let Some(request_id) = crate::web::release_mount(mount) {
         bridge::SLOT.clear(request_id);
         SCREEN_OWNER.release(request_id);
@@ -543,9 +544,10 @@ fn release_screen_mount(mount: u64) {
 
 #[cfg(target_arch = "wasm32")]
 thread_local! {
-    /// 最後に始めた画面の要求の `(マウント, 世代)`。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を観測し直しても
-    /// 二度始めない。
-    static DISPATCHED: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+    /// マウントごとに最後に始めた画面の要求の世代。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を観測し直しても
+    /// 二度始めない。マウントの破棄で外す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 /// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
@@ -564,7 +566,7 @@ pub fn screen_capture_effect(
 
     if let Some(request) = take_start_request(state) {
         let generation = request.generation;
-        if DISPATCHED.with(|d| d.replace(Some((mount, generation)))) == Some((mount, generation)) {
+        if DISPATCHED.with(|d| d.borrow_mut().insert(mount, generation)) == Some(generation) {
             return;
         }
         applier.apply(mark_recording);
