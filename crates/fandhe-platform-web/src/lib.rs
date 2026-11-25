@@ -7,7 +7,8 @@
 //! # 公開するもの
 //!
 //! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`is_live`]・[`root_of`]
-//!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]
+//!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]、
+//!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）
 //! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
 //! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）
 //!
@@ -25,9 +26,8 @@
 //! # 隠した input 要素（#1515 で足す土台）
 //!
 //! 隠した `<input>` でブラウザの選択画面を開く 5 crate（file-picker と同じ crate の tsv-parse・photo-picker・barcode-scan・
-//! video-capture・color-picker）が共有する土台を、本 crate の `hidden_input`（`wasm32` 専用）に置く。今は `fandhe-web-dom` の
-//! `file_picker.rs`（`drive`・`ACTIVE`・`release`・`read`）と `color_picker.rs` が同じことを持つ。土台を足す PR が契約の正で、
-//! 各機能の PR はこれを使い、`<input>` の生成・購読・解放を自分で書かない。
+//! video-capture・color-picker）が共有する土台を、本 crate の `hidden_input`（`wasm32` 専用）に置く。
+//! `fandhe-web-dom` の `file_picker.rs`・`color_picker.rs` も機能を移すまでこの土台を使う。各機能の PR はこれを使い、`<input>` の生成・購読・解放を自分で書かない。
 //!
 //! - 持ち主: 入力は「機能の id（`&'static str`）+ 持ち主（画面のマウント id か、公開入口）」の組で引く。同じ組の入力は 1 つだけで、
 //!   残っていれば新しく開く前に解放する（古い完了の手は呼ばない）
@@ -67,10 +67,16 @@ pub use query::query_param_bytes;
 mod release_hooks;
 
 #[cfg(target_arch = "wasm32")]
+mod hidden_input;
+#[cfg(target_arch = "wasm32")]
 mod mount;
 #[cfg(target_arch = "wasm32")]
 mod permission;
 
+#[cfg(target_arch = "wasm32")]
+pub use hidden_input::{
+    InputOwner, OpenError, ReadError, close_input, open_color_input, open_file_input, read_file,
+};
 #[cfg(target_arch = "wasm32")]
 pub use mount::{
     Applier, RenderTrigger, WebEffect, is_live, on_mount_release, register_mount, root_of,

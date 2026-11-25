@@ -20,10 +20,8 @@
 //! `showOpenFilePicker` は Safari が明示的に非対応（対応表 `docs/device/capabilities/
 //! file-picker.json` の web 欄参照）。`<input type="file">` は全ブラウザで動く基本線。
 //!
-//! `<input>` は要求のたびに新規生成し `document.body` 直下へ `hidden` 属性付きで追加する
-//! （`mount.rs` の全再構築で消えるマウント root 配下には置かない）。同じ要素を使い回すと
-//! 同一ファイルの再選択で `change` が発火しないブラウザがあるため、使用後は
-//! [`release`] で都度除去する。
+//! `<input>` の生成・購読・解放は `fandhe_platform_web` の隠した input の土台
+//! （`open_file_input`・`read_file`）が持つ（#1515）。要求のたびに新しく作り、確定・マウント破棄で除く。
 //!
 //! # ブラウザ側の制約
 //!
@@ -33,30 +31,26 @@
 //! - **`cancel` イベントはキャンセル検知の努力目標**: Chrome 113+ / Firefox 91+ /
 //!   Safari 16.4+ で発火するが、非対応の古い環境では発火しない。発火しない場合は
 //!   固定タイムアウトで「失敗」に倒さず、`Picking` のまま（ボタンが出ない状態）を
-//!   維持する。`ponytail:` 上限は下記 [`ACTIVE`] のコメント参照
-//! - **サイズ上限は 2 回確認する**: `File::size()` で読む前に、読了後は
-//!   `ArrayBuffer::byte_length()` で再確認する（`fandhe_device::file_picker::read_picked`
-//!   の「読みながら上限超過を検知する」設計と同じ意図。ただしブラウザには TOCTOU の
-//!   問題は無いため、事前判定は巨大ファイルの `ArrayBuffer` 確保を避けるための
-//!   最適化に留まる）
+//!   維持する。マウントの破棄で土台が入力を閉じる
+//! - **サイズ上限は 2 回確認する**: 読む前と読了後（`fandhe_platform_web::read_file`）
 //!
 //! ファイル名・例外の詳細（`message`）は `console` 出力・送信を一切行わない
 //! （security.md A09。`fandhe_cap_clipboard` の `driver.rs::web_message` と同じ方針）。バイト列そのものも
 //! `file_pick` 側の画面状態には保持しない（[`fandhe_core::screens::file_pick::
 //! PickedSummary`] は名前とサイズのみ）。`tsv_import` 側はバイト列を
-//! `fandhe_core::tsv::parse_tsv` へ渡すためだけに 1 回だけ複製し、画面状態には
+//! `fandhe_core::tsv::parse_tsv` へ渡すだけで、画面状態には
 //! 解析結果（行数・列数・プレビュー）しか残さない
 //! （`fandhe_core::screens::tsv_import::TsvImportState` 参照）。
 //!
 //! # `file_pick`/`tsv_import` が `<input>` 周りを共有する理由
 //!
-//! `<input type="file">` の生成・イベント登録・解放（[`ACTIVE`]/[`release`]）は画面の
+//! `<input type="file">` を開いて結果を変換・反映する流れは画面の
 //! 型に依存しない。画面状態 `S` へのアクセスだけを [`WebPickHooks<S>`]（関数ポインタの
 //! 束）へ切り出し、[`drive`] がジェネリックに処理する
 //! （`fandhe-cap-file-picker` の `driver.rs::PickHooks<S>` と同じ設計、
 //! 契約表「使う部品」節参照）。`read` の戻り値もバイト列の解釈（要約に潰すか、
 //! `Vec<u8>` として解析へ渡すか）を持たない [`Picked`]（`File` の名前と
-//! `ArrayBuffer` のみ）にとどめ、変換は各画面の `finish` フックへ委ねる。
+//! バイト列のみ）にとどめ、変換は各画面の `finish` フックへ委ねる。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -81,10 +75,10 @@ use fandhe_device::file_picker::MAX_FILE_BYTES;
 use fandhe_device::photo_picker::{
     dimensions_within_limits, image_dimensions, validate_photo, MAX_PHOTO_BYTES,
 };
-use wasm_bindgen::prelude::*;
+use fandhe_platform_web::{open_file_input, read_file, InputOwner, ReadError};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Blob, BlobPropertyBag, Event, File, HtmlInputElement, ImageBitmap, Url};
+use web_sys::{Blob, BlobPropertyBag, File, ImageBitmap, Url};
 
 use super::mount::Applier;
 
@@ -102,87 +96,25 @@ fn to_size_message() -> String {
     )
 }
 
-/// 1 回の選択要求ぶんの `<input>` 要素とイベントハンドラ 2 本をまとめて保持する。
-struct PickHandlers {
-    input: HtmlInputElement,
-    // 発火はしないが、Drop されるまで JS 側から呼び出し可能な状態を保つために
-    // 保持するだけのフィールド（未読で許容する、`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` と同型）。
-    #[allow(dead_code)]
-    on_change: Closure<dyn FnMut(Event)>,
-    #[allow(dead_code)]
-    on_cancel: Closure<dyn FnMut(Event)>,
-}
-
-thread_local! {
-    /// 飛行中の選択要求を [`Applier::mount_id`] ごとに保持する。
-    ///
-    /// マウント単位で持つ理由は `fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同じ（同じページへ本画面を
-    /// 2 つマウントしたときに一方の飛行中状態がもう一方を止めない、codex-review 指摘 P1
-    /// 再発防止）。`change`/`cancel`/構築失敗のいずれの経路でも [`release`] を通し、
-    /// `<input>` 要素とハンドラを取りこぼさず解放する（`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` の解放と同じ観点）。
-    /// `file_pick`/`tsv_import` の 2 画面が同じマウント root へ同時に配線されることは
-    /// ない（`demo.rs` のエントリポイントは 1 画面につき 1 つ）ため、`mount_id` の
-    /// 衝突は起きない。
-    ///
-    /// ponytail: `cancel` 非対応ブラウザでは要求が `Picking` のまま残り続ける
-    /// （固定タイムアウト禁止、モジュール doc 参照）。フォーカス復帰時に再確認する
-    /// ヒューリスティックが要るなら、`window` の `focus` イベントを追加で監視する形へ
-    /// 拡張する（本 issue のスコープ外、out-of-scope-tracking.md 対象）。
-    static ACTIVE: RefCell<HashMap<u64, PickHandlers>> = RefCell::new(HashMap::new());
-}
-
-/// `mount_id` の飛行中エントリを解放する（リスナー解除 → `<input>` を DOM から除去 →
-/// `Closure` を drop）。`change`/`cancel`/構築失敗のすべての経路がここを通る
-/// （モジュール doc 参照）。
-fn release(mount_id: u64) {
-    ACTIVE.with(|cell| {
-        let Some(handlers) = cell.borrow_mut().remove(&mount_id) else {
-            return;
-        };
-        let _ = handlers.input.remove_event_listener_with_callback(
-            "change",
-            handlers.on_change.as_ref().unchecked_ref(),
-        );
-        let _ = handlers.input.remove_event_listener_with_callback(
-            "cancel",
-            handlers.on_cancel.as_ref().unchecked_ref(),
-        );
-        handlers.input.remove();
-    });
-}
-
-/// 選択された `File` の名前と内容（`ArrayBuffer`）。バイト列の解釈
-/// （要約に潰すか `Vec<u8>` として解析へ渡すか）は画面ごとに異なるため、
+/// 選択された `File` の名前と内容。バイト列の解釈
+/// （要約に潰すか解析へ渡すか）は画面ごとに異なるため、
 /// ここでは持たない（モジュール doc「`file_pick`/`tsv_import` が共有する理由」節参照）。
 pub(crate) struct Picked {
     pub(crate) name: String,
-    pub(crate) buffer: js_sys::ArrayBuffer,
+    pub(crate) bytes: Vec<u8>,
 }
 
-/// `File` の内容を読み切り、上限を超えていないか確認する。
-///
-/// `array_buffer()` を選ぶ理由: `FileReader` のイベントベース API より `Closure` が
-/// 2 本（`onload`/`onerror`）少なく、リークの面が小さい。読めることの確認と
-/// サイズの確定を兼ねる（モジュール doc 参照）。
+/// `File` の内容を [`MAX_FILE_BYTES`] まで読み切る（上限の確認は `fandhe_platform_web::read_file` が 2 回行う）。
 pub(crate) async fn read(file: File) -> Result<Picked, String> {
-    // 読む前の事前判定（TOCTOU 対策ではなく、巨大ファイルの `ArrayBuffer` 確保を
-    // 避けるための最適化、モジュール doc 参照）。
-    if file.size() as usize > MAX_FILE_BYTES {
-        return Err(to_size_message());
-    }
-
-    let raw = JsFuture::from(file.array_buffer())
+    let bytes = read_file(&file, MAX_FILE_BYTES)
         .await
-        .map_err(|_| READ_FAILED.to_string())?;
-    let buffer: js_sys::ArrayBuffer = raw.dyn_into().map_err(|_| READ_FAILED.to_string())?;
-
-    if buffer.byte_length() as usize > MAX_FILE_BYTES {
-        return Err(to_size_message());
-    }
-
+        .map_err(|e| match e {
+            ReadError::TooLarge => to_size_message(),
+            ReadError::Failed => READ_FAILED.to_string(),
+        })?;
     Ok(Picked {
         name: file.name(),
-        buffer,
+        bytes,
     })
 }
 
@@ -191,6 +123,8 @@ pub(crate) async fn read(file: File) -> Result<Picked, String> {
 /// モジュール doc参照）。すべて `fn` ポインタ（クロージャ環境キャプチャ不可）のため
 /// `Copy`（`derive` は `S: Copy` を要求してしまうため手実装）。
 pub(crate) struct WebPickHooks<S, R> {
+    /// 土台（`fandhe_platform_web::open_file_input`）で入力を引く機能の id。
+    pub(crate) id: &'static str,
     /// `<input>` の `accept` 属性（`None` なら付けない。写真選択は `image/*`）。
     pub(crate) accept: Option<&'static str>,
     /// `<input>` の `capture` 属性（`None` なら付けない）。動画の撮影（#824）は
@@ -248,112 +182,36 @@ pub(crate) fn drive<S: 'static, R: 'static>(
     let Some(generation) = (hooks.take_request)(state) else {
         return;
     };
-
     let mount_id = applier.mount_id();
-    // 飛行中（既に `<input>` を出している）なら二重に開かない（[`ACTIVE`] doc 参照）。
-    if ACTIVE.with(|cell| cell.borrow().contains_key(&mount_id)) {
-        return;
-    }
-
     applier.apply(hooks.mark_picking);
 
-    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
-        fail(applier, generation, UNAVAILABLE, hooks);
-        return;
-    };
-    let Some(body) = document.body() else {
-        fail(applier, generation, UNAVAILABLE, hooks);
-        return;
-    };
-    let Ok(input) = document.create_element("input") else {
-        fail(applier, generation, UNAVAILABLE, hooks);
-        return;
-    };
-    let Ok(input) = input.dyn_into::<HtmlInputElement>() else {
-        fail(applier, generation, UNAVAILABLE, hooks);
-        return;
-    };
-    input.set_type("file");
-    let _ = input.set_attribute("hidden", "");
-    if let Some(accept) = hooks.accept {
-        let _ = input.set_attribute("accept", accept);
-    }
-    if let Some(capture) = hooks.capture {
-        let _ = input.set_attribute("capture", capture);
-    }
-    if body.append_child(&input).is_err() {
-        fail(applier, generation, UNAVAILABLE, hooks);
-        return;
-    }
-
-    // `change`: 選択された `File`（無ければキャンセル扱い）を読み取り、結果を返す。
-    // 実行中の `Closure` を自分自身の中で drop しない（`fandhe-cap-tts` の `web.rs` の `SpeakHandlers` の解放と異なる
-    // 回避策）: 必要な値をここで取り出したうえで `spawn_local` の非同期継続へ移し、
-    // その中で [`release`]（＝この `Closure` 自身の drop）を行う。`release` が走る
-    // 時点では、このクロージャの同期呼び出し自体は既に完了・リターンしているため
-    // use-after-free にならない（モジュール doc 参照）。
-    let on_change = {
-        let applier = applier.clone();
-        Closure::<dyn FnMut(Event)>::new(move |event: Event| {
-            let file = event
-                .target()
-                .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
-                .and_then(|input| input.files())
-                .and_then(|list| list.get(0));
-            let applier = applier.clone();
+    // `<input>` の生成・購読・解放（確定・マウント破棄）は土台が持つ。click の同期チェーン内で開く
+    // （ユーザー操作起点要件、モジュール doc 参照）。
+    let done_applier = applier.clone();
+    let opened = open_file_input(
+        hooks.id,
+        InputOwner::Mount(mount_id),
+        hooks.accept,
+        hooks.capture,
+        move |file| {
             wasm_bindgen_futures::spawn_local(async move {
                 let result = match file {
                     Some(file) => (hooks.convert)(mount_id, file).await.map(Some),
                     None => Ok(None),
                 };
-                release(mount_id);
-                applier.apply(move |s| (hooks.finish)(s, generation, result));
+                done_applier.apply(move |s| (hooks.finish)(s, generation, result));
             });
-        })
-    };
-
-    // `cancel`: 対応ブラウザ（モジュール doc 参照）でダイアログが閉じられたときに
-    // 発火する。`on_change` と同じ理由で `spawn_local` へ逃がしてから解放する。
-    let on_cancel = {
-        let applier = applier.clone();
-        Closure::<dyn FnMut(Event)>::new(move |_event: Event| {
-            let applier = applier.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                release(mount_id);
-                applier.apply(move |s| (hooks.finish)(s, generation, Ok(None)));
-            });
-        })
-    };
-
-    let listeners_ok = input
-        .add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref())
-        .and_then(|()| {
-            input.add_event_listener_with_callback("cancel", on_cancel.as_ref().unchecked_ref())
-        });
-    if listeners_ok.is_err() {
-        input.remove();
+        },
+    );
+    if opened.is_err() {
         fail(applier, generation, UNAVAILABLE, hooks);
-        return;
     }
-
-    ACTIVE.with(|cell| {
-        cell.borrow_mut().insert(
-            mount_id,
-            PickHandlers {
-                input: input.clone(),
-                on_change,
-                on_cancel,
-            },
-        );
-    });
-
-    // click の同期チェーン内での呼び出し（ユーザー操作起点要件を満たす、モジュール doc 参照）。
-    input.click();
 }
 
 /// `file_pick` 画面用の [`WebPickHooks`]。`finish` は [`Picked`] を名前とサイズだけの
 /// `PickedSummary` へ潰す（バイト列は画面状態に残さない、モジュール doc 参照）。
 const FILE_PICK_HOOKS: WebPickHooks<FilePickState, Picked> = WebPickHooks {
+    id: "file-picker",
     accept: None,
     capture: None,
     convert: read_boxed,
@@ -366,19 +224,19 @@ const FILE_PICK_HOOKS: WebPickHooks<FilePickState, Picked> = WebPickHooks {
             result.map(|opt| {
                 opt.map(|picked| PickedSummary {
                     name: picked.name,
-                    size: picked.buffer.byte_length() as usize,
+                    size: picked.bytes.len(),
                 })
             }),
         );
     },
 };
 
-/// `tsv_import` 画面用の [`WebPickHooks`]。`finish` は [`Picked`] のバイト列を
-/// `Vec<u8>` へ 1 回だけ複製し、解析自体は `fandhe_core::screens::tsv_import::
+/// `tsv_import` 画面用の [`WebPickHooks`]。`finish` は [`Picked`] のバイト列を渡し、解析自体は `fandhe_core::screens::tsv_import::
 /// finish_import` 内部の `tsv::parse_tsv` に任せる（名前は使わない。
 /// サイズ上限は 2 段: `MAX_FILE_BYTES`（選択時）と `fandhe_core::tsv::MAX_TSV_BYTES`
 /// （解析時）、モジュール doc 参照）。
 const TSV_IMPORT_HOOKS: WebPickHooks<TsvImportState, Picked> = WebPickHooks {
+    id: "file-picker",
     accept: None,
     capture: None,
     convert: read_boxed,
@@ -388,7 +246,7 @@ const TSV_IMPORT_HOOKS: WebPickHooks<TsvImportState, Picked> = WebPickHooks {
         finish_import(
             s,
             generation,
-            result.map(|opt| opt.map(|picked| js_sys::Uint8Array::new(&picked.buffer).to_vec())),
+            result.map(|opt| opt.map(|picked| picked.bytes)),
         );
     },
 };
@@ -405,7 +263,7 @@ pub fn tsv_import_effect(state: &TsvImportState, applier: &Applier<TsvImportStat
 
 thread_local! {
     /// 写真選択で表示中の `blob:` URL を [`Applier::mount_id`] ごとに 1 件保持する
-    /// （[`ACTIVE`] と同じ理由で、複数マウントが互いの URL を解放しない）。
+    /// （複数マウントが互いの URL を解放しない）。
     /// 解放は [`sync_photo_url`] が行う（契約表 1・9）。
     ///
     /// 画面の破棄は [`release_mount`]（`mount_with_effect` が同じ root への再マウント・
@@ -417,9 +275,8 @@ thread_local! {
 ///
 /// 復号が飛行中のまま破棄された場合は、`read_photo` が URL を作る直前に
 /// [`is_live`](super::mount::is_live) で気づいて作らない。
+/// 進行中の `<input>`・ハンドラは土台（`fandhe_platform_web`）が自分の登録で解放する。
 pub(crate) fn release_mount(mount_id: u64) {
-    // 進行中の `<input>`・ハンドラも解放する（`cancel` 非対応ブラウザでも残さない）。
-    release(mount_id);
     revoke_photo_url(mount_id);
 }
 
@@ -453,8 +310,7 @@ const PHOTO_UNREADABLE: &str = "画像として読み取れませんでした";
 /// `file.type` は信用せず、判定した形式の MIME で Blob を作る（A03）。
 async fn read_photo(mount_id: u64, file: File) -> Result<ShownPhoto, String> {
     let picked = read(file).await?;
-    let bytes = js_sys::Uint8Array::new(&picked.buffer).to_vec();
-    let photo = validate_photo(bytes).map_err(|e| match e {
+    let photo = validate_photo(picked.bytes).map_err(|e| match e {
         PickError::InvalidInput(_) => format!(
             "{} MiB を超える画像は選べません",
             MAX_PHOTO_BYTES / (1024 * 1024)
@@ -474,7 +330,7 @@ async fn read_photo(mount_id: u64, file: File) -> Result<ShownPhoto, String> {
 
     let opts = BlobPropertyBag::new();
     opts.set_type(photo.format.mime());
-    let parts = js_sys::Array::of1(&picked.buffer);
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(&photo.bytes[..]));
     let blob = Blob::new_with_buffer_source_sequence_and_options(&parts, &opts)
         .map_err(|_| undisplayable())?;
 
@@ -515,6 +371,7 @@ fn read_photo_boxed(mount_id: u64, file: File) -> ConvertFuture<ShownPhoto> {
 /// `photo_pick` 画面用の [`WebPickHooks`]。前回の `blob:` URL の解放は
 /// [`photo_pick_effect`] が [`sync_photo_url`] で行う。
 const PHOTO_PICK_HOOKS: WebPickHooks<PhotoPickState, ShownPhoto> = WebPickHooks {
+    id: "photo-picker",
     accept: Some("image/*"),
     capture: None,
     take_request: photo_take_request,
