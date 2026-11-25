@@ -102,7 +102,8 @@ pub fn check_samples_fit(
     Ok(())
 }
 
-/// box を 1 つ組む（`size` + 型 + 本体）。テスト・フェイク用の MP4 組み立てが共用する。
+/// box を 1 つ組む（`size` + 型 + 本体）。書き出し（[`crate::mp4_mux`]）とテスト・フェイク用の MP4 組み立てが共用する。
+/// 長さは u32 へ切り詰めるため、4 GiB 以上の本体は呼び出し側で弾く。
 pub fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
     let mut v = ((body.len() + 8) as u32).to_be_bytes().to_vec();
     v.extend_from_slice(kind);
