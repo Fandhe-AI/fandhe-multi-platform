@@ -56,7 +56,7 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "`MediaDevices.getUserMedia` + `MediaRecorder`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia",
       "safari": "対応",
