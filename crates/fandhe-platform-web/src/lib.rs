@@ -83,6 +83,25 @@
 //! - 期限・タイマーは張らない（フレーム待ちの期限は camera-capture が持つ）。画素・デバイス名・トラックのラベル・例外の `message` は
 //!   ログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
+//! # WAV を鳴らす `<audio>`（#1517 で足す土台）
+//!
+//! 実行時に作った WAV を `<audio>` で鳴らす 2 crate（media-playback・media-cast）が共有する土台を、本 crate の `audio`
+//! （`wasm32` 専用）に置く。各機能はこれを使い、Blob・blob URL・`<audio>` の生成と解放を自分で書かない。
+//! `pagehide` と `visibilitychange` の扱い・期限・結果の写像は機能ごとに違うため、各 crate に残す。now-playing-controls と
+//! picture-in-picture は `<audio>` を持たないので使わない。
+//!
+//! - 開く: WAV のバイト列から `audio/wav` の Blob と blob URL を作り、`<audio>` の `src` に渡す。`loop` の有無と、`document.body`
+//!   直下へ不可視で足すか DOM に入れないかは呼び出し側が選ぶ（今の 2 画面の違いを保つ）。バイト数の上限は呼び出し側が先に確かめる。
+//!   `Err` のときは作りかけの要素・URL を残さない
+//! - 再生: `play()` を同期に呼んで Promise を返す（transient activation を保つため、呼び出し側はボタンを押した処理の中で呼ぶ）。
+//!   reject・同期例外の `name` だけを読み、ブロック（`NotAllowedError`）・中断（`AbortError`）・非対応（`NotSupportedError`）・
+//!   それ以外に分ける純関数を置く（ブラウザに触れないので native でも試験する）。各 crate はこの分類を自分の型へ写し、今の 2 画面の
+//!   写像を変えない
+//! - 購読: 要素の `ended`・`error`・`pause` は土台が持ち、呼び出し側のコールバックへ渡す。`window`・`document` の購読は持たない
+//! - 解放: drop 1 か所で、購読を外す → `pause()`（待ち中の `play()` の Promise を確定させる）→ `src` を外す → DOM から除く →
+//!   blob URL を revoke の順に後片付けする。media-cast の `disableRemotePlayback` は drop の前に呼び出し側が立てる
+//! - 期限・タイマーは張らない。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
+//!
 //! # 守る範囲
 //!
 //! 1 ページ内の単一スレッド（`wasm32`）。複数タブ・複数ページ間の整合は範囲外。

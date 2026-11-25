@@ -26,6 +26,34 @@
 //!
 //! `load` ごとに世代を進め、OS コールバックは自分の世代を照合する。判定と更新は同じロックの内側。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! 本トレイトは要求を同期で受けて結果を [`MediaPlayback::snapshot`] で読む形のため、Web もそのまま実装する。
+//!
+//! - 入口: `platform_media_playback()` の wasm32 分岐が Web の実装を返す。実装は id だけを持ち、`<audio>`・blob URL・購読・
+//!   `Closure` は `web.rs` の thread_local の表に置く（JS の値は wasm32 の 1 スレッドから出ない）
+//! - load: 0 バイトと 16 MiB 超（Apple・Windows・Android と同じ上限）は `InvalidInput("media_playback wav")`。前の世代を解放してから、
+//!   `fandhe_platform_web` の音声の土台（`fandhe-platform-web` の crate doc）で DOM に入れない `<audio>` を開く。`loadedmetadata` を
+//!   待たずに `Ready` にする（長さは分かった時点で `duration_ms` に入れる）。開けなければ作りかけを残さず `Internal`
+//! - play: 古い世代は `InvalidInput("media_playback generation")`。呼ばれた中で同期に `play()` を呼び（transient activation を保つ。
+//!   `#[fandhe::main]` ではボタンを押したフレームの中で呼ぶ）、`Loading` にして戻る。resolve → `Playing`。reject は土台の分類から、
+//!   `NotAllowedError` → `Failed(Blocked)`、`NotSupportedError` → `Failed(Decode)`、`AbortError` → 写さない（後の pause・stop が決める）、
+//!   それ以外 → `Failed(Internal)`。`ended` → `Ended`、`error` → `Failed(Decode)`
+//! - pause・stop: 同期に反映する（stop は先頭へ戻して `Ready`）。[`MediaPlayback::play_progress`] は `None`
+//! - ライフサイクル: `pagehide`（bfcache を含む）と `visibilitychange`（hidden）で一時停止して `Interrupted` にし、`pageshow`・visible で
+//!   戻っても再開しない。2 つの購読は移す前の `fandhe-web-dom::media_playback` と同じく実装が持つ
+//! - 期限: [`START_DEADLINE`] は呼び出し側が測る（ネイティブと同じ）。Web では `performance.now()` で測り、`Instant::now()`・
+//!   `SystemTime::now()` は使わない
+//! - shutdown: 購読を外す → `pause()` → `src` を外す → blob URL を revoke の順（土台の drop 1 か所）。冪等
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::audio_play_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
+//!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。期限とポーリング
+//!   （[`POLL_INTERVAL`]）は移す前と同じく `performance.now()` と `setTimeout` で張る。マウントの破棄は `on_mount_release` で
+//!   そのマウントの分を解放する（`fandhe-web-dom` の `release_features` の行を消す）
+//! - now-playing-controls との合成は、gallery の `screens/registry.rs` と同じく呼ぶ側（`fandhe-web-dom` の demo）で行い、2 crate を
+//!   互いに依存させない
+//! - 例外の `message` はログへ出さない
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 プロセス内の操作順、失敗を成功値へ畳まないこと、資源の解放。

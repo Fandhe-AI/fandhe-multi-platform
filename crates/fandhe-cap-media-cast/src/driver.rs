@@ -8,9 +8,11 @@
 //!
 //! [`platform_media_cast`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Windows: `windows`。
-//! いずれも実装済み）。Web は別クレート
-//! （`fandhe-web-dom`）。Android（Cast SDK が GMS 前提のため保留）と Linux は `UnsupportedMediaCast` 固定で、
-//! ダミーの成功実装へは倒さない。
+//! いずれも実装済み）。Web は今は別クレート（`fandhe-web-dom::media_cast`）で、本 crate の `web.rs` へ移した後（#1517）は
+//! [`platform_media_cast`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `cast_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を持つ。本ファイルのネイティブ版の effect は期限を
+//! `Instant` で測るため wasm32 では外す（`contract` の「Web（wasm32）」）。Android（Cast SDK が GMS 前提のため保留）と Linux は
+//! `UnsupportedMediaCast` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! # 並行性
 //!

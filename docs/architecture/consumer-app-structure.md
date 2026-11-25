@@ -366,6 +366,25 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - 許可ダイアログの応答待ちには期限を張らず、ページから閉じられないため discard しても応答まで次の begin は busy です（mic-record と同じ）。
     映像を受け始めた後の hidden と `pagehide` は、camera-capture では取り消し、camera-preview-stream では停止（背景・画面を離れた）で、
     どちらも再開しません。許可ダイアログの表示中の hidden では止めません（モバイル Chromium はダイアログの表示中に hidden になるため）
+- メディア要素を使う 4 機能（media-playback・now-playing-controls・media-cast・picture-in-picture。#1517）の Web は、どれも trait が
+  要求を同期で受けて結果を snapshot（now-playing-controls は共有の受信口）で読む形のため、`platform_<stem>()` の wasm32 分岐で Web の
+  実装を返します（camera-preview-stream と同じ）。実装は id だけを持ち、JS の値は `web.rs` の表に置きます。正は各 crate の
+  `contract.rs` の「Web（wasm32）」節と、`fandhe-platform-web` の crate doc です
+  - WAV を `<audio>` で鳴らす media-playback と media-cast は、`fandhe-platform-web` の音声の土台（Blob・blob URL・`<audio>`・
+    `play()` の例外の分類・drop 1 か所の解放）を共有します
+  - `play()`・`remote.prompt()`・`requestPictureInPicture()` は transient activation を要るため、trait の `play`・`show_picker`・
+    `start` は呼ばれた中で同期にブラウザの API を呼び、確定は snapshot で返します。`#[fandhe::main]` ではボタンを押したフレームの中で
+    呼びます
+  - 期限はネイティブと同じく呼び出し側が測ります。Web では `performance.now()` で測り、`Instant::now()`・`SystemTime::now()` は
+    使いません
+  - 公開入口と画面（DOM 出力のマウントごと）は資源を共有しません。ただし `mediaSession` と小窓（`pictureInPictureElement`）は
+    ページに 1 つのため、最後に使った側が持ち、前の持ち主は外れます（now-playing-controls は表示と受け口を外し、
+    picture-in-picture は `Exited` になります）
+  - `pagehide` と `visibilitychange` の扱いは移す前と同じです。media-playback は両方で `Interrupted`、media-cast は `pagehide` だけで
+    `Interrupted`、picture-in-picture は `pagehide` だけで小窓を閉じ、now-playing-controls は hidden の間の操作を捨てます。
+    どれも戻っても再開しません
+  - now-playing-controls の `clear` は Web では action handler を `null` にせず、受け口を disarm して閉じます（`null` にすると
+    ブラウザの既定動作がページの `<audio>` を直接動かすため）
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。
