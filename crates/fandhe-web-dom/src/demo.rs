@@ -1749,7 +1749,8 @@ pub fn mount_media_transcode_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「動画の変換」（親 #340、Issue #1018）をマウントする
-/// 検証専用エントリポイント。`super::video_transcode::video_transcode_effect` が WebCodecs を駆動する。
+/// 検証専用エントリポイント。`fandhe_cap_video_transcode::driver::video_transcode_effect`（Web 版、#1514 で機能 crate へ移した）が
+/// WebCodecs を駆動する。
 #[wasm_bindgen]
 pub fn mount_video_transcode_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1759,7 +1760,7 @@ pub fn mount_video_transcode_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::video_transcode::video_transcode_effect,
+        fandhe_cap_video_transcode::driver::video_transcode_effect,
     )
 }
 

@@ -97,7 +97,7 @@ fandhe-cap-user-idle = { path = "../fandhe-cap-user-idle" }
 fandhe-cap-safe-area-insets = { path = "../fandhe-cap-safe-area-insets" }
 # pen-stylus の契約（`PenSample`・`PointerKind`・`altitude_from_tilt_deg`）。Web 実装本体は本クレートに残る。
 fandhe-cap-pen-stylus = { path = "../fandhe-cap-pen-stylus" }
-# video-transcode の契約（寸法・定数・出力の検査）。Web 実装本体は本クレートに残る。
+# video-transcode の Web 実装（`video_transcode_effect`）は機能 crate へ移した（#1514）。demo.rs が effect として渡す。
 fandhe-cap-video-transcode = { path = "../fandhe-cap-video-transcode" }
 # usb-device の Web 実装（`usb_device_show_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }

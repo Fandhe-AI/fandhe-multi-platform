@@ -5,14 +5,12 @@
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・解放の失敗・守る範囲）の SSOT は
 //! `crate::contract`。
 //!
-//! Web の実体は今は `fandhe-web-dom` の非同期 effect が持つ（移した後は下の「Web（wasm32）」）。
-//!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1514）は、公開入口の `begin_video_transcode` / `poll_video_transcode` / `discard_video_transcode` と、
-//! DOM 出力の画面用の同名の wasm32 版 `video_transcode_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
-//! 両者は slot と codec を共有しない（要求ごとに作って閉じるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
-//! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! 公開入口の [`begin_video_transcode`] / [`poll_video_transcode`] / [`discard_video_transcode`] と、DOM 出力の画面
+//! （`fandhe-web-dom` の `demo.rs`）用の同名の wasm32 版 `video_transcode_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! `web.rs`（#1514 で `fandhe-web-dom` から移した）を使う。両者は slot と codec を共有しない（要求ごとに作って閉じるため）。
+//! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担（dispatch は #1014 で最終形。後続の子は自分の OS のモジュールだけを埋める）
 //!
@@ -39,19 +37,28 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::TRANSCODE_DEADLINE;
 use crate::contract::{
     EMPTY, MISMATCH, NOT_SMALLER, RELEASE_PENDING, SOURCE_HEIGHT, SOURCE_WIDTH, TIMEOUT,
-    TRANSCODE_DEADLINE, UNREADABLE, VideoTranscode, check_mp4_video, source_duration,
+    UNREADABLE, VideoTranscode, check_mp4_video, source_duration,
 };
+#[cfg(any(target_arch = "wasm32", test))]
+use crate::contract::{SOURCE_FPS, TARGET_HEIGHT, TARGET_WIDTH, check_decoded};
 use crate::error::VideoTranscodeError;
 use fandhe_core::screens::video_transcode::{
     GENERIC_FAILED_MESSAGE, RELEASE_PENDING_MESSAGE, VideoContainer, VideoTranscodeFailure,
-    VideoTranscodeOutput, VideoTranscodePhase, VideoTranscodeState, finish_transcode, mark_running,
-    take_request,
+    VideoTranscodeOutput,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::video_transcode::{
+    VideoTranscodePhase, VideoTranscodeState, finish_transcode, mark_running, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 use fandhe_runtime::request_slot::RequestSlot;
 
@@ -171,18 +178,20 @@ pub(crate) fn temp_pair() -> (PathBuf, PathBuf) {
     )
 }
 
-/// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
+/// ドライバの可変状態（ネイティブのみ）。テストが並列で干渉しないよう static から切り出して引数で渡す。
 ///
 /// 要求 1 件の追跡（採番・二重発送防止・破棄）は共通部品 [`RequestSlot`] に任せる。
 /// `poll_and_finish` は通さない: 結果を置く側が OS コールバックではなく本ドライバ自身の
 /// ワーカーで、完了は `CompletionSender` へ直接 push できるため。
 /// 変換固有の期限管理（受付時刻と画面の世代）だけを `timing` に残す。
+#[cfg(not(target_arch = "wasm32"))]
 struct Session {
     slot: RequestSlot<()>,
     /// 進行中の要求の `(request_id, 画面の世代, 受付時刻)`。
     timing: Mutex<Option<(u64, u64, Instant)>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Session {
     const fn new() -> Self {
         Self {
@@ -198,12 +207,14 @@ impl Session {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Default for Session {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: std::sync::OnceLock<Arc<Session>> = std::sync::OnceLock::new();
 
 /// Activity 再生成時（`android_main` の再実行）に、ドライバの処理済み記録を破棄する。
@@ -235,6 +246,7 @@ pub(crate) fn to_failure(e: VideoTranscodeError) -> VideoTranscodeFailure {
 }
 
 /// ワーカーの本体: 変換 → 期限の確認 → 出力の読み直し。
+#[cfg(not(target_arch = "wasm32"))]
 fn run_worker(
     imp: &dyn VideoTranscode,
     started: Instant,
@@ -267,6 +279,7 @@ fn run_worker(
 }
 
 /// 1 フレームぶんの処理。要求の発送と期限判定を行う。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &VideoTranscodeState,
     sender: &CompletionSender<VideoTranscodeState>,
@@ -345,6 +358,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `video_transcode` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn video_transcode_effect(
     state: &VideoTranscodeState,
     sender: &CompletionSender<VideoTranscodeState>,
@@ -361,6 +375,249 @@ pub fn video_transcode_effect(
     );
 }
 
+/// Web の結果の検査（画面と公開入口で共通）。出力が 0 バイト → `EMPTY`、復号できない → `UNREADABLE`、
+/// その後は [`check_decoded`]（寸法と長さ）。成功なら復号し直したフレームから測った長さを返す。
+#[cfg(any(target_arch = "wasm32", test))]
+fn verified_length(e: &crate::web::Encoded) -> Result<std::time::Duration, VideoTranscodeError> {
+    let bytes: u64 = e.chunks.iter().map(|c| c.data.len() as u64).sum();
+    let chunks = if bytes == 0 { 0 } else { e.chunks.len() };
+    if chunks > 0 && e.decode_failed {
+        return Err(VideoTranscodeError::Internal(UNREADABLE));
+    }
+    check_decoded(chunks, &e.frames, TARGET_WIDTH, TARGET_HEIGHT)
+}
+
+/// Web の結果 → 画面の表示（移す前の DOM 出力の画面と同じ。出力はコンテナなしで、寸法と長さは復号し直したフレームから求める）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn screen_output(e: &crate::web::Encoded) -> Result<VideoTranscodeOutput, VideoTranscodeError> {
+    let len = verified_length(e)?;
+    // verified_length が非空・全フレーム同寸法を確かめ済み。
+    let first = e.frames[0];
+    Ok(VideoTranscodeOutput {
+        container: VideoContainer::Raw,
+        codec: e.label.to_string(),
+        source_width: SOURCE_WIDTH,
+        source_height: SOURCE_HEIGHT,
+        source_ms: source_duration().as_millis() as u64,
+        output_width: first.width,
+        output_height: first.height,
+        output_ms: len.as_millis() as u64,
+        output_bytes: e.chunks.iter().map(|c| c.data.len() as u64).sum(),
+    })
+}
+
+/// チャンクの時刻（マイクロ秒）→ 各サンプルの長さ。次のチャンクとの差で、最後は 1 フレーム分。
+/// 時刻が増えていない・差が 32 bit に収まらないときは `None`（包まない）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn sample_durations(timestamps: &[u64]) -> Option<Vec<u32>> {
+    let last = 1_000_000 / SOURCE_FPS;
+    timestamps
+        .iter()
+        .enumerate()
+        .map(|(i, &t)| match timestamps.get(i + 1) {
+            Some(&next) => next
+                .checked_sub(t)
+                .filter(|d| *d > 0)
+                .and_then(|d| u32::try_from(d).ok()),
+            None => Some(last),
+        })
+        .collect()
+}
+
+/// Web の結果 → 公開入口の MP4。H.264 のチャンクを `fandhe_device::mp4_mux::mux_h264`（時間軸はマイクロ秒）で包み、
+/// ネイティブと同じ [`check_mp4_video`] に通す。包む前に画面と同じ検査（復号し直した寸法と長さ）を通す。
+/// 包めない（avcC が無い・時刻が増えていない・先頭がキーフレームでない）は `Internal(UNREADABLE)`。
+#[cfg(any(target_arch = "wasm32", test))]
+fn to_mp4(e: &crate::web::Encoded) -> Result<Vec<u8>, VideoTranscodeError> {
+    use fandhe_device::mp4_mux::{Sample, mux_h264};
+    verified_length(e)?;
+    let unreadable = VideoTranscodeError::Internal(UNREADABLE);
+    let ts: Vec<u64> = e.chunks.iter().map(|c| c.timestamp_us).collect();
+    let durations = sample_durations(&ts).ok_or(unreadable)?;
+    let samples: Vec<Sample<'_>> = e
+        .chunks
+        .iter()
+        .zip(durations)
+        .map(|(c, duration)| Sample {
+            data: &c.data,
+            duration,
+            sync: c.key,
+        })
+        .collect();
+    let mp4 = mux_h264(
+        &e.description,
+        TARGET_WIDTH as u16,
+        TARGET_HEIGHT as u16,
+        1_000_000,
+        &samples,
+    )
+    .map_err(|_| unreadable)?;
+    check_mp4_video(&mp4)?;
+    Ok(mp4)
+}
+
+/// マウント → （画面の世代, 走っている要求）。
+#[cfg(target_arch = "wasm32")]
+type ScreenJobs = std::collections::HashMap<u64, (u64, Option<std::rc::Rc<crate::web::Job>>)>;
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// マウントごとの画面の要求（世代と走っている要求）。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を
+    /// 観測し直しても二度始めない。マウントの破棄で外す。
+    static SCREEN_JOBS: std::cell::RefCell<ScreenJobs> = std::cell::RefCell::new(ScreenJobs::new());
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの要求だけを止める（何も書き戻さない）。
+#[cfg(target_arch = "wasm32")]
+fn release_screen_mount(mount: u64) {
+    let old = SCREEN_JOBS.with(|m| m.borrow_mut().remove(&mount));
+    if let Some((_, Some(job))) = old {
+        job.cancel();
+    }
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// マウントごとに要求を 1 件走らせ、H.264 に対応しなければ VP9 → VP8 へ落とす（移す前と同じ）。`pagehide` は中断として書き戻す。
+#[cfg(target_arch = "wasm32")]
+pub fn video_transcode_effect(
+    state: &fandhe_core::screens::video_transcode::VideoTranscodeState,
+    applier: &fandhe_platform_web::Applier<
+        fandhe_core::screens::video_transcode::VideoTranscodeState,
+    >,
+) {
+    register_teardown();
+    use fandhe_core::screens::video_transcode::{
+        finish_transcode, interrupt_transcode, mark_running, take_request,
+    };
+
+    fandhe_platform_web::on_mount_release("video-transcode", release_screen_mount);
+    let mount = applier.mount_id();
+    let Some(g) = take_request(state) else { return };
+    if SCREEN_JOBS.with(|m| m.borrow().get(&mount).is_some_and(|(old, _)| *old == g)) {
+        return;
+    }
+    release_screen_mount(mount);
+    SCREEN_JOBS.with(|m| m.borrow_mut().insert(mount, (g, None)));
+    applier.apply(mark_running);
+    if !crate::web::available() {
+        applier.apply(move |s| finish_transcode(s, g, Err(VideoTranscodeFailure::Unsupported)));
+        return;
+    }
+    let a = applier.clone();
+    let job = crate::web::start(false, move |r| match r {
+        None => {}
+        Some(Err(VideoTranscodeError::Internal(crate::web::INTERRUPTED))) => {
+            a.apply(move |s| interrupt_transcode(s, g));
+        }
+        Some(r) => {
+            let r = r.and_then(|e| screen_output(&e)).map_err(to_failure);
+            a.apply(move |s| finish_transcode(s, g, r));
+        }
+    });
+    SCREEN_JOBS.with(|m| m.borrow_mut().insert(mount, (g, Some(job))));
+}
+
+/// 公開入口（Web）の要求の記録。画面とは共有しない（`contract` の「Web（wasm32）」）。
+#[cfg(target_arch = "wasm32")]
+mod public {
+    use fandhe_runtime::request_slot::{PublicEntry, SlotOwner};
+
+    use super::{RequestSlot, VideoTranscodeError};
+
+    pub(super) static SLOT: RequestSlot<Result<Vec<u8>, VideoTranscodeError>> = RequestSlot::new();
+    pub(super) static ENTRY: PublicEntry = PublicEntry::new();
+    /// 画面は slot を共有しないため、持ち主の印は常に空（`PublicEntry::begin` の引数を埋めるだけ）。
+    pub(super) static NO_SCREEN: SlotOwner = SlotOwner::new();
+
+    thread_local! {
+        /// 公開入口の最後の要求（discard で止めるため）。
+        pub(super) static JOB: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::web::Job>)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+}
+
+/// 画面の状態型に依存しない非同期の入口（Web だけ）。実行時に作った元動画を 640×360 の H.264 の MP4 へ変換する要求を始め、
+/// 要求 id を返す。結果は [`poll_video_transcode`] で 1 度だけ取り、使わない要求は [`discard_video_transcode`] で捨てる。
+///
+/// secure context でない・WebCodecs が無い → `Unsupported`、公開入口の要求が途中・未取得 → `Internal("video_transcode busy")`。
+/// どれも結果は届かない。H.264 の符号化と復号に対応しないブラウザは、その後に結果として `Err(Unsupported)` が届く。
+/// Web 以外は `Unsupported`（同期の [`platform_video_transcode`] を使う）。
+pub fn begin_video_transcode() -> Result<u64, VideoTranscodeError> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        if !crate::web::available() {
+            return Err(VideoTranscodeError::Unsupported);
+        }
+        let id = public::ENTRY
+            .begin(&public::SLOT, &public::NO_SCREEN)
+            .ok_or(VideoTranscodeError::Internal(crate::web::BUSY))?;
+        let job = crate::web::start(true, move |r| match r {
+            Some(r) => {
+                public::SLOT.deliver(id, r.and_then(|e| to_mp4(&e)));
+                // `#[fandhe::main]` の画面が poll し直すよう、次の描画を起こす。
+                fandhe_runtime::request_repaint();
+            }
+            // 取り消した要求の連なりが終わった。ここまで次の begin は busy。
+            None => {
+                public::SLOT.clear_if_pending(id);
+            }
+        });
+        public::JOB.with(|j| *j.borrow_mut() = Some((id, job)));
+        Ok(id)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(VideoTranscodeError::Unsupported)
+    }
+}
+
+/// [`begin_video_transcode`] の結果を取り出す。届いていれば 1 度だけ `Some`（成功は [`check_mp4_video`] を満たした MP4 のバイト列）、
+/// 未着・他の id・取り出し済み・捨てた id・Web 以外は `None`。`pagehide` で止めた要求は `Internal("video_transcode interrupted")`。
+pub fn poll_video_transcode(request_id: u64) -> Option<Result<Vec<u8>, VideoTranscodeError>> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        public::ENTRY.poll(&public::SLOT, request_id, || {
+            Err(VideoTranscodeError::Internal(crate::web::FAILED))
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_video_transcode`] の自分の要求を捨てる。途中なら codec を閉じて取り消す。自分の現在の要求のときだけ `true`
+/// （他の id・取り出し済み・0・Web 以外は `false`）。Promise の連なりが終わるまで次の begin は busy で、遅れた結果は捨てる。
+pub fn discard_video_transcode(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        if !public::ENTRY.discard(&public::SLOT, request_id) {
+            return false;
+        }
+        let job = public::JOB.with(|j| {
+            let mut j = j.borrow_mut();
+            if j.as_ref().is_some_and(|(id, _)| *id == request_id) {
+                j.take()
+            } else {
+                None
+            }
+        });
+        if let Some((_, job)) = job {
+            job.cancel();
+        }
+        true
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -371,7 +628,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::{UnsupportedVideoTranscode, minimal_mp4_video};
@@ -706,5 +963,122 @@ mod tests {
         assert_ne!(a, b);
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.starts_with("fandhe-video-transcode-"), "{name}");
+    }
+}
+
+/// Web の結果の写像（`screen_output`・`to_mp4`）はブラウザに依らないため、ホストのテストで確かめる。
+#[cfg(test)]
+mod web_tests {
+    use super::*;
+    use crate::contract::{DecodedFrame, SOURCE_FRAMES};
+    use crate::web::{Chunk, Encoded};
+
+    const FRAME_US: u64 = 1_000_000 / SOURCE_FPS as u64;
+
+    /// 15 fps・30 フレーム・640×360 の結果（avcC と長さ前置きの NAL 1 つ）。
+    fn encoded() -> Encoded {
+        Encoded {
+            label: "avc1",
+            chunks: (0..u64::from(SOURCE_FRAMES))
+                .map(|i| Chunk {
+                    data: vec![0, 0, 0, 2, 0x65, 0x88],
+                    timestamp_us: i * FRAME_US,
+                    key: i == 0,
+                })
+                .collect(),
+            description: vec![1, 0x42, 0, 0x1f, 0xff, 0xe1, 0, 0],
+            frames: (0..u64::from(SOURCE_FRAMES))
+                .map(|i| DecodedFrame {
+                    width: 640,
+                    height: 360,
+                    timestamp_us: i * FRAME_US,
+                })
+                .collect(),
+            decode_failed: false,
+        }
+    }
+
+    #[test]
+    fn screen_output_matches_the_dom_screen() {
+        let o = screen_output(&encoded()).unwrap();
+        assert_eq!(o.container, VideoContainer::Raw);
+        assert_eq!(o.codec, "avc1");
+        assert_eq!(
+            (o.source_width, o.source_height, o.source_ms),
+            (1280, 720, 2000)
+        );
+        assert_eq!((o.output_width, o.output_height), (640, 360));
+        assert_eq!(o.output_bytes, 6 * 30);
+        assert!(o.output_ms.abs_diff(2000) <= 200);
+        let fail = |e: Encoded| screen_output(&e).map_err(to_failure).unwrap_err();
+        let mut e = encoded();
+        e.chunks.iter_mut().for_each(|c| c.data.clear());
+        assert_eq!(fail(e), VideoTranscodeFailure::Empty);
+        assert_eq!(
+            fail(Encoded {
+                decode_failed: true,
+                ..encoded()
+            }),
+            VideoTranscodeFailure::Unreadable
+        );
+        let mut e = encoded();
+        e.frames
+            .iter_mut()
+            .for_each(|f| (f.width, f.height) = (1280, 720));
+        assert_eq!(fail(e), VideoTranscodeFailure::NotSmaller);
+        let mut e = encoded();
+        e.frames.truncate(15);
+        assert_eq!(fail(e), VideoTranscodeFailure::Mismatch);
+    }
+
+    #[test]
+    fn to_mp4_wraps_and_checks() {
+        let mp4 = to_mp4(&encoded()).unwrap();
+        let info = check_mp4_video(&mp4).unwrap();
+        assert_eq!(&info.codec, b"avc1");
+        assert_eq!((info.width, info.height), (640, 360));
+        assert_eq!(info.sample_count, SOURCE_FRAMES);
+        assert!(info.length().as_millis().abs_diff(2000) <= 200);
+        let unreadable = Err(VideoTranscodeError::Internal(UNREADABLE));
+        // avcC が無い・先頭がキーフレームでない・時刻が増えていない
+        assert_eq!(
+            to_mp4(&Encoded {
+                description: Vec::new(),
+                ..encoded()
+            }),
+            unreadable
+        );
+        let mut e = encoded();
+        e.chunks[0].key = false;
+        assert_eq!(to_mp4(&e), unreadable);
+        let mut e = encoded();
+        e.chunks[3].timestamp_us = e.chunks[2].timestamp_us;
+        assert_eq!(to_mp4(&e), unreadable);
+        // 復号の検査を先に通す（包めても長さが合わなければ包まない）
+        let mut e = encoded();
+        e.frames.truncate(15);
+        assert_eq!(to_mp4(&e), Err(VideoTranscodeError::Internal(MISMATCH)));
+        // チャンクが落ちて MP4 の長さが合わない
+        let mut e = encoded();
+        e.chunks.truncate(10);
+        assert_eq!(to_mp4(&e), Err(VideoTranscodeError::Internal(MISMATCH)));
+    }
+
+    #[test]
+    fn durations_follow_timestamps() {
+        assert_eq!(sample_durations(&[0, 10, 30]), Some(vec![10, 20, 66_666]));
+        assert_eq!(sample_durations(&[]), Some(vec![]));
+        assert_eq!(sample_durations(&[5, 5]), None);
+        assert_eq!(sample_durations(&[0, u64::from(u32::MAX) + 1]), None);
+    }
+
+    #[test]
+    fn web_entries_are_unsupported_off_the_web() {
+        assert_eq!(
+            begin_video_transcode(),
+            Err(VideoTranscodeError::Unsupported)
+        );
+        assert_eq!(poll_video_transcode(1), None);
+        assert!(!discard_video_transcode(1));
     }
 }
