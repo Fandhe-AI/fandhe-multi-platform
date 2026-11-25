@@ -45,7 +45,6 @@
 //!   [`color_picker`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
 //!   [`color_picker`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
-//! - [`media_transcode`]: 「動画・音声の変換」画面の Web 経路（親 #91、Issue #315）。WebCodecs を Reflect で呼ぶ。
 //! - [`video_transcode`]: 「動画の変換」画面の Web 経路（親 #340、Issue #1018）。WebCodecs を Reflect で呼ぶ。
 //! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`color_picker`] と同じ理由で
 //!   純関数（`play()` 拒否の写像・位置の検証・期限・中断判定）のみ `wasm32` gate の外に置く
@@ -107,9 +106,6 @@ pub mod media_playback;
 
 /// 型サンプル「ロック画面・OS のメディア操作」の Web 経路（Issue #384）。純関数は native からもテストする。
 pub mod now_playing;
-
-/// 型サンプル「動画・音声の変換」の Web 経路（Issue #315）。純関数は native からもテストする。
-pub mod media_transcode;
 
 /// 型サンプル「動画の変換」の Web 経路（Issue #1018）。純関数は native からもテストする。
 pub mod video_transcode;
