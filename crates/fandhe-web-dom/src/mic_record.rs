@@ -27,8 +27,16 @@
 //! `setTimeout`/`setInterval` はその間も（間引かれつつ）動き続けるため、非表示中も
 //! [`MAX_RECORD_MS`](fandhe_core::screens::mic_record::MAX_RECORD_MS) 到達で自動停止する
 //! 経路（`tick` → `StopRequested`）が機能する。経過ミリ秒は `started_at_ms` からの
-//! 実測差分（`Date::now()`）で毎回算出し、コールバックの間引きで `tick` の呼び出し間隔が
-//! 伸びても値がずれない（累積加算ではなく実測差分、`Performance` feature は増やさない）。
+//! 実測差分で毎回算出し、コールバックの間引きで `tick` の呼び出し間隔が伸びても値がずれない
+//! （累積加算ではなく実測差分）。時計は単調時計 `performance.now()`（`Date.now()` は時計の
+//! 巻き戻しで長さが 0 になりうる。`fandhe_cap_mic_record` の `contract` の doc「Web（wasm32）」節）。
+//!
+//! # マウントの破棄で録音を止める
+//!
+//! 画面のマウントが破棄されたら（同じ `root` への再マウント・`root` の DOM 離脱）、そのマウントの
+//! セッションだけを `web::release_mount` で解放する（トラックを止めてマイクの表示を消し、
+//! ハンドラとタイマーを外す。画面ごと消えるため結果は書き戻さない）。`mount::release_features`
+//! から呼ばれる。
 //!
 //! # 純関数を `wasm32` gate の外に置く理由
 //!
@@ -174,7 +182,7 @@ mod web {
         recorder: Option<MediaRecorder>,
         /// `dataavailable` で集めた `Blob` チャンク（`onstop` で結合する）。
         chunks: Array,
-        /// 録音開始時刻（`Date::now()`）。経過秒数の実測・`duration_ms` の算出に使う
+        /// 録音開始時刻（[`now_ms`]、単調時計）。経過秒数の実測・`duration_ms` の算出に使う
         /// （モジュール doc「`setInterval` を使う理由」節参照）。
         started_at_ms: Option<f64>,
         timeout_id: Option<i32>,
@@ -218,9 +226,23 @@ mod web {
         web_sys::window()
     }
 
+    /// 単調時計 `performance.now()`（ミリ秒）。取れなければ 0（長さが 0 になり、
+    /// [`super::summary_from_bytes`] が失敗として畳む）。
+    fn now_ms() -> f64 {
+        window()
+            .and_then(|w| w.performance())
+            .map_or(0.0, |p| p.now())
+    }
+
+    /// 画面のマウントの破棄で、そのマウントのセッションだけを解放する（結果は書き戻さない。
+    /// モジュール doc「マウントの破棄で録音を止める」節）。`mount::release_features` から呼ばれる。
+    pub(crate) fn release_mount(mount_id: u64) {
+        release(mount_id);
+    }
+
     /// `mount_id` のセッションを解放する（タイマー解除 → track 停止（マイク表示が
     /// 消える）→ recorder のハンドラを外す → `ACTIVE` から除去）。全終了経路
-    /// （成功・失敗・キャンセル・`pagehide`）がここを通る（モジュール doc 参照）。
+    /// （成功・失敗・キャンセル・`pagehide`・マウントの破棄）がここを通る（モジュール doc 参照）。
     fn release(mount_id: u64) {
         let Some(session) = ACTIVE.with(|active| active.borrow_mut().remove(&mount_id)) else {
             return;
@@ -364,7 +386,7 @@ mod web {
 
             let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
             let mime = resolve_mime(&recorder_mime, &blob.type_());
-            let duration_ms = (js_sys::Date::now() - started_at_ms).max(0.0) as u64;
+            let duration_ms = (now_ms() - started_at_ms).max(0.0) as u64;
 
             // `array_buffer()` の await 中に `pagehide` でセッションが破棄され
             // 得るため、結果反映の直前で再照合する（PR #963 レビュー指摘 P1）。
@@ -477,7 +499,7 @@ mod web {
             return;
         }
 
-        let started_at_ms = js_sys::Date::now();
+        let started_at_ms = now_ms();
 
         // `MAX_RECORD_MS` の自動停止（OS 側）。Rust 側の `tick` 自動停止と同じ定数
         // （モジュール doc「期限は 1 定数で揃える」節）。`generation` を照合してから
@@ -502,7 +524,7 @@ mod web {
             if !matches_current(mount_id, generation) {
                 return;
             }
-            let elapsed = (js_sys::Date::now() - started_at_ms).max(0.0) as u64;
+            let elapsed = (now_ms() - started_at_ms).max(0.0) as u64;
             applier_tick.apply(move |s| {
                 let dt = elapsed.saturating_sub(s.elapsed_ms);
                 tick(s, dt);
@@ -750,6 +772,10 @@ mod web {
 
 #[cfg(target_arch = "wasm32")]
 pub use web::mic_record_effect;
+
+/// マウント破棄時にトラック・ハンドラ・タイマーを解放する。`mount::release_features` から呼ばれる。
+#[cfg(target_arch = "wasm32")]
+pub(crate) use web::release_mount;
 
 #[cfg(test)]
 mod tests {
