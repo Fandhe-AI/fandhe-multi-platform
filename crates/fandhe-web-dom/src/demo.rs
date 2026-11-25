@@ -1110,8 +1110,8 @@ pub fn mount_camera_capture_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「カメラのライブ映像・フレーム取得」（親 #168、Issue #815）を
-/// マウントする検証専用エントリポイント。`super::camera_preview_stream::camera_preview_stream_show_effect`
-/// を effect として渡すため、`getUserMedia` 経由の映像開始 → フレーム表示が動く。
+/// マウントする検証専用エントリポイント。機能 crate の `camera_preview_stream_show_effect`（wasm32 版、#1516）を
+/// effect として渡すため、`getUserMedia` 経由の映像開始 → フレーム表示が動く。
 ///
 /// 起動時には映像を始めない（「映像を始める」ボタンの操作を起点にする）。画面は
 /// `current_screen(&CameraPreviewStreamShowState::default())` で固定するため、トグルの文言は
@@ -1127,7 +1127,7 @@ pub fn mount_camera_preview_stream_show_screen(root_id: &str) -> Result<(), JsVa
         root,
         current_camera_preview_stream_screen(&initial_state),
         initial_state,
-        super::camera_preview_stream::camera_preview_stream_show_effect,
+        fandhe_cap_camera_preview_stream::driver::camera_preview_stream_show_effect,
     )
 }
 

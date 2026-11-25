@@ -11,19 +11,19 @@
 //! モジュールだけを埋める（iOS: `crate::ios`（#813）、Android:
 //! `crate::android`（#814）、macOS: iOS と同じ `crate::ios`（#1066）、
 //! Windows: `crate::windows`（#1102）。Linux 等は
-//! `UnsupportedCameraPreview` 固定（ダミーの成功実装へは倒さない）。Web は今は本ドライバを通らない
-//! （#815 の `fandhe-web-dom`）。本 crate の `web.rs` へ移した後（#1516）は、[`platform_camera_preview_stream`] の wasm32 分岐が
-//! Web の実装を返し、DOM 出力の画面用の同名の wasm32 版 `camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を
-//! 受け取る）がそれを使う。本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! `UnsupportedCameraPreview` 固定（ダミーの成功実装へは倒さない）。Web は [`platform_camera_preview_stream`] の wasm32 分岐が
+//! `crate::web`（#1516 で `fandhe-web-dom` から移した）を返し、DOM 出力の画面用の同名の wasm32 版
+//! `camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに 1 session 使う。
+//! ネイティブ版の effect（受信口と `CompletionSender`）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`deliver_frame`] / [`deliver_event`] を呼ぶ。
 //!
 //! # 方式と並行性（契約表 11）
 //!
-//! OS から届いたフレームは受信口（[`Inbox`]）に最新 1 枚だけ残し、通知は 1 本の列に積む。
+//! OS から届いたフレームは受信口（`Inbox`）に最新 1 枚だけ残し、通知は 1 本の列に積む。
 //! 空の完了（wake）は `woken` が下りていたときだけ 1 件送る（100 回届いても 1 件）。
 //! 状態の更新・開始・停止・ズームは、すべて UI スレッドのこの 1 本の effect に集約する。
 //! OS コールバックが触るのは受信口と wake だけ。共通コアは `fandhe-device` の型を持てず effect は
-//! `&S` しか受け取れないため、セッションは [`ACTIVE`] に置く。解放は [`Active`] の drop で、
+//! `&S` しか受け取れないため、セッションは `ACTIVE` に置く。解放は `Active` の drop で、
 //! ロックの外で行う（登録解除 → セッション drop）。
 //!
 //! # 嘘の成功の禁止・プライバシー
@@ -31,21 +31,28 @@
 //! 非対応・失敗を成功へ畳まない。ログ・エラー文言に OS のメッセージ・画素を出さない
 //! （security.md A09）。
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::VecDeque;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[cfg(not(any(
     target_os = "ios",
     target_os = "android",
     target_os = "macos",
-    target_os = "windows"
+    target_os = "windows",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedCameraPreview;
 use crate::contract::{
-    CameraPreview, PREVIEW_MAX_SIDE, PreviewEvent, PreviewFrame, PreviewSession, PreviewSink,
-    PreviewStartError, StartFailure, StopReason, ZoomFailure, ZoomStep, checked_zoom,
+    CameraPreview, PreviewEvent, PreviewFrame, PreviewSession, PreviewSink, PreviewStartError,
+    StartFailure, StopReason, ZoomFailure, ZoomStep,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{PREVIEW_MAX_SIDE, checked_zoom};
 use fandhe_core::RgbaPixels;
 use fandhe_core::screens::camera_preview_stream_show::{
     CameraPreviewStreamShowState, FailureView, FrameView, PreviewPhase, StopView, ZoomFailureView,
@@ -54,12 +61,15 @@ use fandhe_core::screens::camera_preview_stream_show::{
     take_start, take_zoom,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
+#[cfg(not(target_arch = "wasm32"))]
 type Sender = CompletionSender<CameraPreviewStreamShowState>;
 
 /// 受信列の上限。あふれたら古い非終端イベントから捨て、終端イベントを優先して残す。
 /// 仮置きの値で、実機確認で見直す。
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_PENDING_EVENTS: usize = 32;
 
 /// 現在のプラットフォームに応じた `CameraPreview` 実装を返す（状態を持たないため呼び出しごとに構築）。
@@ -77,11 +87,16 @@ pub fn platform_camera_preview_stream() -> Arc<dyn CameraPreview> {
     {
         crate::windows::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebCameraPreview)
+    }
     #[cfg(not(any(
         target_os = "ios",
         target_os = "android",
         target_os = "macos",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     {
         Arc::new(UnsupportedCameraPreview)
@@ -98,6 +113,7 @@ type Sinks = Mutex<HashMap<u64, Arc<dyn PreviewSink>>>;
 static SINKS: std::sync::LazyLock<Sinks> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Web は `crate::web` の表で持つ。
 /// OS コールバックが引く `id` を発行して受け口を登録する。OS 側は生ポインタではなくこの `id` だけを
 /// 持ち、停止後に遅れて届いた呼び出しは [`deliver_frame`] / [`deliver_event`] が捨てる。
 pub(crate) fn register(sink: Arc<dyn PreviewSink>) -> u64 {
@@ -107,6 +123,7 @@ pub(crate) fn register(sink: Arc<dyn PreviewSink>) -> u64 {
 }
 
 /// 登録を外す。停止の最初に呼び、以後の配信は何もしない。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Web は `crate::web` の表で持つ。
 pub(crate) fn unregister(id: u64) {
     lock(&SINKS).remove(&id);
 }
@@ -135,6 +152,7 @@ pub(crate) fn deliver_event(id: u64, event: PreviewEvent) {
 
 // ---- 受信口 --------------------------------------------------------------------------------
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 検証済みの最新フレーム。
 struct ReadyFrame {
     pixels: RgbaPixels,
@@ -143,6 +161,7 @@ struct ReadyFrame {
     zoom: Option<f32>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// セッションごとの受信口。OS スレッドが書き、UI スレッドの effect が読む。
 #[derive(Default)]
 struct Inbox {
@@ -154,6 +173,7 @@ struct Inbox {
     events: VecDeque<PreviewEvent>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Shared {
     inbox: Mutex<Inbox>,
@@ -163,12 +183,14 @@ struct Shared {
     closed: AtomicBool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// OS へ渡す受け口。受信口へ入れて wake を 1 件だけ送る。
 struct QueueSink {
     shared: Arc<Shared>,
     sender: Sender,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl QueueSink {
     fn wake(&self) {
         if !self.shared.woken.swap(true, Ordering::SeqCst) {
@@ -185,6 +207,7 @@ impl QueueSink {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl PreviewSink for QueueSink {
     fn frame(&self, f: PreviewFrame) {
         if self.shared.closed.load(Ordering::SeqCst) {
@@ -239,6 +262,7 @@ impl PreviewSink for QueueSink {
 
 // ---- ドライバ ------------------------------------------------------------------------------
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 実行中の映像 1 件。drop で登録解除してから OS のセッションを止める。
 struct Active {
     /// 開始要求の世代。
@@ -252,6 +276,7 @@ struct Active {
     session: Box<dyn PreviewSession>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for Active {
     fn drop(&mut self) {
         unregister(self.id);
@@ -259,17 +284,23 @@ impl Drop for Active {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
 /// プロセス終了時の解放（最終成果物 `fandhe-gallery` の `shutdown` から）。デスクトップやモバイルでは「画面を離れる」と
 /// プロセスが終わるため、ここが解放の経路になる。停止の待ちはロックの外で行う。
 pub fn shutdown() {
-    let a = lock(&ACTIVE).take();
-    drop(a);
+    // Web はネイティブ版の effect を持たず、ページ終了時の後片付けはブラウザに任せる。
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // 一時ガードを文末まで残さないよう、取り出してロックを解放してから破棄する。
+        let a = lock(&ACTIVE).take();
+        drop(a);
+    }
 }
 
 /// Activity 再生成時（`android_main` の再実行）に、実行中の映像を止めて破棄する。画面状態は再生成で
-/// `default()` に戻るため、残すと旧セッションが動いたまま新しい UI スレッドと [`ACTIVE`] を取り合う。
+/// `default()` に戻るため、残すと旧セッションが動いたまま新しい UI スレッドと `ACTIVE` を取り合う。
 /// 他の長時間ドライバの `reset_pending_tracking` と同じ位置づけで、停止の待ちはロックの外で行う。
 pub fn reset_pending_tracking() {
     shutdown();
@@ -305,22 +336,44 @@ fn to_zoom_step(s: ZoomStepView) -> ZoomStep {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 通知 1 件を画面の状態へ写して送る。
 fn send_event(sender: &Sender, generation: u64, e: PreviewEvent) {
-    let _ = sender.send(Box::new(
-        move |s: &mut CameraPreviewStreamShowState| match e {
-            PreviewEvent::Running => apply_running(s, generation),
-            PreviewEvent::Interrupted => apply_interrupted(s, generation),
-            PreviewEvent::Stopped(r) => apply_stopped(s, generation, to_stop_view(r)),
-            PreviewEvent::StartFailed(f) => apply_start_failed(s, generation, to_failure_view(f)),
-            PreviewEvent::RuntimeFailed => apply_runtime_failed(s, generation),
-            PreviewEvent::ZoomFailed(z) => {
-                apply_zoom_failed(s, generation, to_zoom_failure_view(z))
-            }
-        },
-    ));
+    let _ = sender.send(Box::new(move |s: &mut CameraPreviewStreamShowState| {
+        apply_event(s, generation, e)
+    }));
 }
 
+/// 通知 1 件を画面の状態へ写す（ネイティブ・Web 共通）。
+fn apply_event(s: &mut CameraPreviewStreamShowState, generation: u64, e: PreviewEvent) {
+    match e {
+        PreviewEvent::Running => apply_running(s, generation),
+        PreviewEvent::Interrupted => apply_interrupted(s, generation),
+        PreviewEvent::Stopped(r) => apply_stopped(s, generation, to_stop_view(r)),
+        PreviewEvent::StartFailed(f) => apply_start_failed(s, generation, to_failure_view(f)),
+        PreviewEvent::RuntimeFailed => apply_runtime_failed(s, generation),
+        PreviewEvent::ZoomFailed(z) => apply_zoom_failed(s, generation, to_zoom_failure_view(z)),
+    }
+}
+
+/// 同期で分かった開始の失敗を画面の状態へ写す（ネイティブ・Web 共通）。
+fn apply_start_error(s: &mut CameraPreviewStreamShowState, generation: u64, e: PreviewStartError) {
+    match e {
+        PreviewStartError::Unsupported => apply_unsupported(s, generation),
+        PreviewStartError::Failed(f) => apply_start_failed(s, generation, to_failure_view(f)),
+    }
+}
+
+/// 映像を続けてよいか。画面が映像を求めていて、世代が画面の今の要求と一致するときだけ真（ネイティブ・Web 共通）。
+fn keeps_session(state: &CameraPreviewStreamShowState, generation: u64) -> bool {
+    generation == state.generation
+        && matches!(
+            state.phase,
+            PreviewPhase::Starting | PreviewPhase::Live | PreviewPhase::Interrupted
+        )
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// 毎フレーム 1 回、UI スレッドで同期に処理する（テストから任意の実装を差し込めるよう切り出す）。
 fn drive(
     state: &CameraPreviewStreamShowState,
@@ -332,13 +385,9 @@ fn drive(
     //    Activity 再生成後の初期 state、古い世代をここ 1 か所で吸収する。停止の待ちはロックの外。
     let stale = {
         let mut g = lock(active);
-        let keep = g.as_ref().is_some_and(|a| {
-            a.generation == state.generation
-                && matches!(
-                    state.phase,
-                    PreviewPhase::Starting | PreviewPhase::Live | PreviewPhase::Interrupted
-                )
-        });
+        let keep = g
+            .as_ref()
+            .is_some_and(|a| keeps_session(state, a.generation));
         if keep { None } else { g.take() }
     };
     drop(stale);
@@ -366,14 +415,9 @@ fn drive(
             Err(e) => {
                 unregister(id);
                 shared.closed.store(true, Ordering::SeqCst);
-                let _ = sender.send(Box::new(
-                    move |s: &mut CameraPreviewStreamShowState| match e {
-                        PreviewStartError::Unsupported => apply_unsupported(s, generation),
-                        PreviewStartError::Failed(f) => {
-                            apply_start_failed(s, generation, to_failure_view(f))
-                        }
-                    },
-                ));
+                let _ = sender.send(Box::new(move |s: &mut CameraPreviewStreamShowState| {
+                    apply_start_error(s, generation, e)
+                }));
             }
         }
     }
@@ -440,6 +484,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `camera_preview_stream_show` 画面用に配線される effect ドライバ。
 pub fn camera_preview_stream_show_effect(state: &CameraPreviewStreamShowState, sender: &Sender) {
     register_teardown();
@@ -449,6 +494,191 @@ pub fn camera_preview_stream_show_effect(state: &CameraPreviewStreamShowState, s
         &ACTIVE,
         platform_camera_preview_stream().as_ref(),
     );
+}
+
+// ---- DOM 出力の画面（wasm32）---------------------------------------------------------------
+
+/// フレームの到着を DOM へどう反映するか。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FramePatch {
+    /// `Live`: 映像の要素だけを書き換える（要素が無ければ全再構築へ倒す）。
+    Rewrite,
+    /// `Starting`・`Interrupted`: DOM は直前の描画と一致する。何も書かない（全再構築すると停止ボタンが作り直され
+    /// クリックを取り逃がす）。
+    Keep,
+    /// それ以外（終端等）: 全再構築に任せる。
+    Rebuild,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn frame_patch_kind(phase: PreviewPhase) -> FramePatch {
+    match phase {
+        PreviewPhase::Live => FramePatch::Rewrite,
+        PreviewPhase::Starting | PreviewPhase::Interrupted => FramePatch::Keep,
+        _ => FramePatch::Rebuild,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+type WebApplier = fandhe_platform_web::Applier<CameraPreviewStreamShowState>;
+
+/// マウント 1 つの映像（`crate::web` の session を 1 つ持つ）。drop で session を止める。
+#[cfg(target_arch = "wasm32")]
+struct Mount {
+    applier: WebApplier,
+    generation: u64,
+    last_zoom_seq: u64,
+    session: crate::web::WebSession,
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static MOUNTS: std::cell::RefCell<HashMap<u64, Mount>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// マウントの session へ渡す受け口。wasm32 は 1 スレッドなので、`Applier` は持たずに表から引く（`Send + Sync` のため）。
+/// `crate::web` が表の借用の外で呼ぶ。
+#[cfg(target_arch = "wasm32")]
+struct DomSink {
+    mount_id: u64,
+    generation: u64,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl DomSink {
+    fn applier(&self) -> Option<(WebApplier, u64)> {
+        MOUNTS.with(|m| {
+            m.borrow()
+                .get(&self.mount_id)
+                .filter(|x| x.generation == self.generation)
+                .map(|x| (x.applier.clone(), x.session.frames_seen()))
+        })
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl PreviewSink for DomSink {
+    /// フレームは `apply_in_place` で `img` の `src` と案内文だけを書き換え、ボタンを作り直さない（mousedown と mouseup の
+    /// 間に全再構築が挟まると「止める」の `click` が発火しない）。受信数は間引く前のフレームの数。
+    fn frame(&self, f: PreviewFrame) {
+        let Some((applier, received)) = self.applier() else {
+            return;
+        };
+        let Some(pixels) = RgbaPixels::new(f.frame.width, f.frame.height, f.frame.rgba) else {
+            return;
+        };
+        let view = FrameView {
+            pixels,
+            source_width: f.source_width,
+            source_height: f.source_height,
+        };
+        let generation = self.generation;
+        applier.apply_in_place(
+            move |s| apply_frame(s, generation, received, view, None),
+            patch_frame,
+        );
+    }
+
+    fn event(&self, e: PreviewEvent) {
+        if let Some((applier, _)) = self.applier() {
+            let generation = self.generation;
+            // 終端なら、書き戻しで走る effect の照合がこのマウントの session を drop する。
+            applier.apply(move |s| apply_event(s, generation, e));
+        }
+    }
+}
+
+/// フレームの到着を既存の DOM へ直接書く。`Live` で映像の要素がまだ無いとき（最初のフレーム）は `false` で全再構築へ倒す。
+#[cfg(target_arch = "wasm32")]
+fn patch_frame(root: &web_sys::Element, state: &CameraPreviewStreamShowState) -> bool {
+    use fandhe_core::screens::camera_preview_stream_show::status_text;
+    match frame_patch_kind(state.phase) {
+        FramePatch::Keep => return true,
+        FramePatch::Rebuild => return false,
+        FramePatch::Rewrite => {}
+    }
+    let Some(frame) = &state.frame else {
+        return false;
+    };
+    let (Ok(Some(img)), Ok(Some(status))) = (
+        root.query_selector("img.fandhe-image"),
+        root.query_selector("p"),
+    ) else {
+        return false;
+    };
+    let px = &frame.pixels;
+    let Some(src) = fandhe_platform_web::png_data_url(px.width(), px.height(), px.rgba()) else {
+        return false;
+    };
+    img.set_attribute("src", &src).is_ok() && {
+        status.set_text_content(Some(&status_text(state)));
+        true
+    }
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの session を drop する。画面へは書き戻さない。
+#[cfg(target_arch = "wasm32")]
+fn release_mount(mount_id: u64) {
+    let mount = MOUNTS.with(|m| m.borrow_mut().remove(&mount_id));
+    drop(mount);
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1516）。
+/// 照合・開始・ズームはネイティブ版の `drive` と同じ順。描画のたびに呼ばれ、処理すべき要求が無ければ何もしない。
+#[cfg(target_arch = "wasm32")]
+pub fn camera_preview_stream_show_effect(
+    state: &CameraPreviewStreamShowState,
+    applier: &fandhe_platform_web::Applier<CameraPreviewStreamShowState>,
+) {
+    register_teardown();
+    fandhe_platform_web::on_mount_release("camera-preview-stream", release_mount);
+    let mount_id = applier.mount_id();
+    // 1. 照合: 利用者の停止・世代の差し替え・終端は session を drop する（借用の外で）。
+    let stale = MOUNTS.with(|m| {
+        let mut m = m.borrow_mut();
+        let keep = m
+            .get(&mount_id)
+            .is_none_or(|x| keeps_session(state, x.generation));
+        if keep { None } else { m.remove(&mount_id) }
+    });
+    drop(stale);
+    // 2. 開始（二重に起こさない）。
+    if let Some(generation) = take_start(state)
+        && !MOUNTS.with(|m| m.borrow().contains_key(&mount_id))
+    {
+        match crate::web::start(Arc::new(DomSink {
+            mount_id,
+            generation,
+        })) {
+            Ok(session) => MOUNTS.with(|m| {
+                m.borrow_mut().insert(
+                    mount_id,
+                    Mount {
+                        applier: applier.clone(),
+                        generation,
+                        last_zoom_seq: 0,
+                        session,
+                    },
+                );
+            }),
+            Err(e) => applier.apply(move |s| apply_start_error(s, generation, e)),
+        }
+    }
+    // 3. ズーム。同じ要求では 1 回だけ答える。
+    if let Some(req) = take_zoom(state) {
+        let result = MOUNTS.with(|m| match m.borrow_mut().get_mut(&mount_id) {
+            Some(x) if x.generation == req.generation && x.last_zoom_seq != req.seq => {
+                x.last_zoom_seq = req.seq;
+                Some(x.session.set_zoom(to_zoom_step(req.step)))
+            }
+            _ => None,
+        });
+        if let Some(r) = result {
+            let r = r.map_err(to_zoom_failure_view);
+            applier.apply(move |s| finish_zoom(s, req.generation, req.seq, r));
+        }
+    }
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
@@ -461,7 +691,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::{ScaledFrame, UnsupportedCameraPreview};
@@ -853,6 +1083,45 @@ mod tests {
         reset_pending_tracking();
         assert!(lock(&ACTIVE).is_none());
         assert_eq!(drops.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn interrupted_and_starting_frames_keep_dom() {
+        assert_eq!(frame_patch_kind(PreviewPhase::Live), FramePatch::Rewrite);
+        assert_eq!(
+            frame_patch_kind(PreviewPhase::Interrupted),
+            FramePatch::Keep
+        );
+        assert_eq!(frame_patch_kind(PreviewPhase::Starting), FramePatch::Keep);
+        assert_eq!(
+            frame_patch_kind(PreviewPhase::Stopped(StopView::User)),
+            FramePatch::Rebuild
+        );
+    }
+
+    #[test]
+    fn session_kept_only_for_active_phase_and_same_generation() {
+        let mut s = CameraPreviewStreamShowState {
+            generation: 3,
+            ..Default::default()
+        };
+        for p in [
+            PreviewPhase::Starting,
+            PreviewPhase::Live,
+            PreviewPhase::Interrupted,
+        ] {
+            s.phase = p;
+            assert!(keeps_session(&s, 3));
+            assert!(!keeps_session(&s, 4));
+        }
+        for p in [
+            PreviewPhase::Idle,
+            PreviewPhase::Stopped(StopView::User),
+            PreviewPhase::Failed(FailureView::Other),
+        ] {
+            s.phase = p;
+            assert!(!keeps_session(&s, 3));
+        }
     }
 
     #[test]

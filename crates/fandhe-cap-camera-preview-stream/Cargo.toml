@@ -9,7 +9,7 @@ repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 publish = false
 
 [dependencies]
-# 縮小の部品（`downscale_packed`・`downscale_yuv420`・`preview_size`）は `fandhe-cap-ar` と Web の `fandhe-web-dom` も使うため
+# 縮小の部品（`downscale_packed`・`downscale_yuv420`・`preview_size`）は `fandhe-cap-ar` も使うため
 # `fandhe-device` に残る（consumer-app-structure.md §8）。契約から再公開する。
 fandhe-device = { path = "../fandhe-device" }
 # 画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
@@ -17,6 +17,15 @@ fandhe-core = { path = "../fandhe-core" }
 # 完了通知の送り口（CompletionSender）・再描画。egui には依存しない。
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
+
+# Web（wasm32）の映像（web.rs）と DOM 出力の画面の effect。ストリーム・`<video>`・`<canvas>` の生成と解放は土台
+# （`fandhe_platform_web::Camera`）が持つ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Document", "Element", "EventTarget", "HtmlMediaElement", "HtmlVideoElement", "Node", "Window"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }

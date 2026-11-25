@@ -19,9 +19,6 @@
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
-//! - [`camera_preview_stream`]: 「カメラのライブ映像・フレーム取得」画面の Web 経路（Issue #815）。
-//!   [`file_association`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
-//!   のみ `wasm32` gate の外に置く
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   [`file_association`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
@@ -87,10 +84,6 @@ pub mod now_playing;
 /// [`file_association`] と同じ理由で純関数は native からもテストできるようクレート単位の
 /// `wasm32` gate を外す。
 pub mod drag_drop;
-
-/// 型サンプル「カメラのライブ映像・フレーム取得」の Web 経路（親 #168、Issue #815）。
-/// [`file_association`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
-pub mod camera_preview_stream;
 
 /// 型サンプル「バックグラウンドダウンロード」の Web 経路（Issue #393）。[`background_task`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す。
