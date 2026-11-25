@@ -39,16 +39,18 @@
 //! |------|------|
 //! | フレーム取得成功 | `finish_capture(Ok(thumbnail))` → `Captured` |
 //! | `pagehide`（bfcache 退避含む）・撮影中の `document.hidden` | `cancel_capture` → `Idle`（利用者の離脱。再開しない） |
-//! | `NotAllowedError`/`PermissionDeniedError`（拒否） | `Failed(PermissionDenied)` |
-//! | `NotFoundError`/`OverconstrainedError`/`NotSupportedError`/`SecurityError`・非 secure context・`mediaDevices` 無し | `Failed(Unsupported)` |
-//! | `NotReadableError`/`AbortError`・その他・`play()` 失敗・フレーム待ちタイムアウト・画素データ不正 | `Failed(Other(固定文言))` |
+//! | 許可なし（`CameraError::PermissionDenied`） | `Failed(PermissionDenied)` |
+//! | カメラなし・非対応（`NoCamera`・`Unsupported`。非 secure context・`getUserMedia` 無しを含む） | `Failed(Unsupported)` |
+//! | 使用中・その他（`InUse`・`Other`）・`play()` 失敗・フレーム待ちタイムアウト・画素データ不正 | `Failed(Other(固定文言))` |
+//!
+//! 例外の `name` の分類は `fandhe_platform_web::camera_error_from_name`（旧名の `DevicesNotFoundError`・
+//! `TrackStartError` も新名と同じに扱う）。
 //!
 //! # リソース解放（契約表「失敗時のリソース解放・共有状態復元」節）
 //!
-//! [`web::release`] 1 箇所に集約する（成功・失敗・取消・`pagehide` の全経路がここを
-//! 通る）。`<video>`/`<canvas>` は DOM に挿入しないため、`release` で参照を手放せば
-//! ガベージコレクション対象になる。取得直後に世代不一致（既に破棄済み）と分かった
-//! ストリームも、格納前にその場でトラックを止める（旧 `mic_record.rs` と同じ方針）。
+//! ストリーム・`<video>`・`<canvas>` は `fandhe_platform_web::Camera` が持ち、その drop 1 か所で
+//! 後片付けする（成功・失敗・取消・`pagehide`・マウント破棄の全経路がセッションを外して drop する）。
+//! 取得直後に世代不一致（既に破棄済み）と分かったカメラも、格納せずその場で drop する。
 //!
 //! # 秘密値・ログ（security.md A09）
 //!
@@ -65,6 +67,7 @@
 //! `Captured`/`Failed` からは再撮影へ進むため実害はない。
 
 use fandhe_core::screens::camera_capture::{thumbnail_from_rgba, CaptureFailure, Thumbnail};
+use fandhe_platform_web::CameraError;
 
 /// `NotSupportedError`/`SecurityError`・非 secure context・`mediaDevices` 無しのときの案内。
 /// native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
@@ -82,18 +85,15 @@ const FRAME_TIMEOUT_MS: i32 = 5_000;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const POLL_INTERVAL_MS: i32 = 100;
 
-/// 例外の `name`（`DOMException` の種別）→ [`CaptureFailure`] への変換純関数
-/// （ブラウザ API を呼ばないため native からもテストできる、モジュール doc 参照）。
-/// `message` は受け取らない・転送しない（security.md A09）。
+/// 土台の [`CameraError`] → [`CaptureFailure`] の写像（モジュール doc の三値の表）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn failure_from_error_name(name: Option<&str>) -> CaptureFailure {
-    match name {
-        Some("NotAllowedError") | Some("PermissionDeniedError") => CaptureFailure::PermissionDenied,
-        Some("NotFoundError")
-        | Some("OverconstrainedError")
-        | Some("NotSupportedError")
-        | Some("SecurityError") => CaptureFailure::Unsupported,
-        _ => CaptureFailure::Other(CAPTURE_FAILED.to_string()),
+pub(crate) fn failure_from(e: CameraError) -> CaptureFailure {
+    match e {
+        CameraError::PermissionDenied => CaptureFailure::PermissionDenied,
+        CameraError::NoCamera | CameraError::Unsupported => CaptureFailure::Unsupported,
+        CameraError::InUse | CameraError::Other => {
+            CaptureFailure::Other(CAPTURE_FAILED.to_string())
+        }
     }
 }
 
@@ -124,7 +124,7 @@ pub(crate) fn thumbnail_from_frame(
 
 #[cfg(target_arch = "wasm32")]
 mod web {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::rc::Rc;
 
@@ -132,18 +132,14 @@ mod web {
         cancel_capture, finish_capture, mark_capturing, thumbnail_size, CameraCaptureState,
         CapturePhase,
     };
-    use js_sys::Reflect;
+    use fandhe_platform_web::{open_camera, Camera, CameraFacing};
     use wasm_bindgen::prelude::*;
-    use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
-    use web_sys::{
-        CanvasRenderingContext2d, HtmlCanvasElement, HtmlVideoElement, MediaStream,
-        MediaStreamConstraints,
-    };
+    use web_sys::HtmlVideoElement;
 
     use super::{
-        failure_from_error_name, thumbnail_from_frame, CAPTURE_FAILED, FRAME_TIMEOUT_MS,
-        POLL_INTERVAL_MS, UNAVAILABLE,
+        failure_from, thumbnail_from_frame, CAPTURE_FAILED, FRAME_TIMEOUT_MS, POLL_INTERVAL_MS,
+        UNAVAILABLE,
     };
     use crate::mount::Applier;
 
@@ -154,9 +150,8 @@ mod web {
         /// [`matches_current`] へ照合する世代番号（旧 `location.rs::Entry::generation` と
         /// 同じ役割。古い世代の遅延コールバックを捨てる）。
         generation: u64,
-        stream: Option<MediaStream>,
-        /// DOM に挿入しない `<video>`（`srcObject` 経由でストリームを流し込む）。
-        video: Option<HtmlVideoElement>,
+        /// `getUserMedia` の resolve 後に入る。外して drop すればカメラが止まる。
+        camera: Option<Camera>,
     }
 
     thread_local! {
@@ -165,9 +160,9 @@ mod web {
         /// 止めないため）。
         static ACTIVE: RefCell<HashMap<u64, Session>> = RefCell::new(HashMap::new());
 
-        /// マウント ID ごとに払い出し済みの次の世代番号（旧 `location.rs::NEXT_GENERATION`
-        /// と同じ理由で `ACTIVE` とは独立して残り続ける）。
-        static NEXT_GENERATION: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
+        /// 次に払い出す世代番号。全マウントで 1 つの単調カウンタにし、マウントごとの表を持たない
+        /// （破棄されたマウントの分が残り続けないため）。
+        static NEXT_GENERATION: Cell<u64> = const { Cell::new(0) };
     }
 
     /// `pagehide`/`visibilitychange` 購読クロージャの型（clippy::type_complexity
@@ -200,15 +195,9 @@ mod web {
             .unwrap_or(false)
     }
 
-    /// `mount_id` の次の世代番号を払い出す（旧 `location.rs::allocate_generation` と同じ方針）。
-    fn allocate_generation(mount_id: u64) -> u64 {
-        NEXT_GENERATION.with(|next| {
-            let mut map = next.borrow_mut();
-            let slot = map.entry(mount_id).or_insert(0);
-            let generation = *slot;
-            *slot = slot.wrapping_add(1);
-            generation
-        })
+    /// 次の世代番号を払い出す。全マウントで重ならないので、古い世代の遅延コールバックを捨てられる。
+    fn allocate_generation() -> u64 {
+        NEXT_GENERATION.with(|next| next.replace(next.get().wrapping_add(1)))
     }
 
     /// `mount_id`・`generation` が現在のセッションと一致するかを確認する
@@ -222,43 +211,12 @@ mod web {
         })
     }
 
-    /// `mount_id` のセッションを取り出して解放する（`video.pause()` で係属中の
-    /// `play()` Promise を強制決着させる → ストリームの全トラック停止 → `video` の
-    /// `srcObject` を外す）。全終了経路（成功・失敗・キャンセル・`pagehide`）が
-    /// ここを通る（モジュール doc 参照）。見つからなければ何もしない（古い世代から
-    /// の呼び出し・二重解放を無害化する）。
-    ///
-    /// `pause()` を呼ぶのは、[`play_or_timeout`] の `holder`（`Rc` の自己参照）を
-    /// 確実に解くため（`play_or_timeout` doc 参照）。`TimedOut`/`Hidden`/`Stale` は
-    /// この関数を経由する `fail`/`cancel_session` の前に決まるが、`play()` の
-    /// Promise 自体はまだ未決着で `holder` を握ったまま残る。`pause()` は仕様上
-    /// 「係属中の `play()` Promise を `AbortError` で拒否する」契約を持つため、
-    /// `srcObject` を外すより先に呼び、`on_reject` を確実に発火させて `holder` を
-    /// 自己解放させる（`srcObject` を外すだけでも通常は拒否されるが、`pause()` の
-    /// 方が仕様上直接的で確実）。
+    /// `mount_id` のセッションを取り出して解放する。カメラは drop で `pause()`（係属中の `play()` の
+    /// Promise を確定させ、[`play_or_timeout`] の `holder` を解く）→ `srcObject` を外す → 全トラック停止の
+    /// 順に片付く（`fandhe_platform_web::Camera` の doc）。全終了経路がここを通る。見つからなければ
+    /// 何もしない（古い世代からの呼び出し・二重解放を無害化する）。
     fn take_and_release(mount_id: u64) -> Option<Session> {
-        let session = ACTIVE.with(|active| active.borrow_mut().remove(&mount_id));
-        if let Some(session) = &session {
-            if let Some(video) = &session.video {
-                let _ = video.pause();
-                video.set_src_object(None);
-            }
-            stop_stream(session.stream.as_ref());
-        }
-        session
-    }
-
-    /// ストリームの全トラックを止める（マイク/カメラ使用中インジケータが消える）。
-    /// 未格納（`getUserMedia` 解決前に破棄された）場合は何もしない。
-    fn stop_stream(stream: Option<&MediaStream>) {
-        let Some(stream) = stream else {
-            return;
-        };
-        for track in stream.get_tracks().iter() {
-            if let Ok(track) = track.dyn_into::<web_sys::MediaStreamTrack>() {
-                track.stop();
-            }
-        }
+        ACTIVE.with(|active| active.borrow_mut().remove(&mount_id))
     }
 
     /// 要求を失敗として畳み、セッションを解放して `Applier::apply` へ渡す
@@ -275,19 +233,6 @@ mod web {
             Err(fandhe_core::screens::camera_capture::CaptureFailure::Other(
                 message.to_string(),
             )),
-        );
-    }
-
-    /// 非セキュアコンテキスト・`mediaDevices`/`getUserMedia` 不在（契約表「成功・取消・
-    /// 失敗の三値」節の `Unsupported` 経路）を反映する（Cursor Bugbot 指摘 #998）。
-    /// `fail` は常に `CaptureFailure::Other` へ畳むため、専用の未対応文言
-    /// （`status_text` の `Unsupported` 分岐）を出せなかった。
-    fn fail_unsupported(applier: &Applier<CameraCaptureState>, mount_id: u64, generation: u64) {
-        finish(
-            applier,
-            mount_id,
-            generation,
-            Err(fandhe_core::screens::camera_capture::CaptureFailure::Unsupported),
         );
     }
 
@@ -318,6 +263,13 @@ mod web {
         }
     }
 
+    /// マウント破棄時（`mount::release_features` から）にカメラを止める。マウントは死んでいるので
+    /// 画面へは書き戻さない。待ち中の `getUserMedia`・`play()`・フレーム待ちは世代照合で捨てられ、
+    /// 後から届いたストリームはその場で止まる。
+    pub(crate) fn release_mount(mount_id: u64) {
+        take_and_release(mount_id);
+    }
+
     /// 全マウントの撮影セッションを破棄する。`pagehide`（タブを離れる・bfcache への
     /// 退避）から呼ばれる契約（旧 `mic_record.rs::discard_all_sessions` と同型）。
     /// bfcache から復帰しても古い値を返し続けないよう、再開はしない
@@ -339,7 +291,7 @@ mod web {
             active
                 .borrow()
                 .iter()
-                .filter(|(_, s)| s.stream.is_some())
+                .filter(|(_, s)| s.camera.is_some())
                 .map(|(id, _)| *id)
                 .collect()
         });
@@ -411,15 +363,6 @@ mod web {
             *cell.borrow_mut() = Some(closure);
             true
         })
-    }
-
-    /// `target[name]` が呼び出し可能な関数として実在するかを確認する
-    /// （旧 `mic_record.rs::has_function` と同型。型に現れない JS 側の実態を境界で
-    /// 検証する、security.md A03）。
-    fn has_function(target: &JsValue, name: &str) -> bool {
-        Reflect::get(target, &JsValue::from_str(name))
-            .map(|value| value.is_function())
-            .unwrap_or(false)
     }
 
     /// `ms` ミリ秒だけ待つ。`Closure` を新たに作らない（モジュール doc「期限は撮影開始後
@@ -573,10 +516,10 @@ mod web {
     }
 
     /// 縮小キャンバスへ描画し、RGBA を読み取ってサムネイル化する。
-    /// `<canvas>`/2D コンテキストの構築失敗・画素取得失敗は [`CAPTURE_FAILED`] へ畳む
+    /// `<canvas>` の構築失敗・画素取得失敗は [`CAPTURE_FAILED`] へ畳む
     /// （内部の JS 例外を画面へ漏らさない、security.md A09）。
     fn capture_thumbnail(
-        video: &HtmlVideoElement,
+        camera: &mut Camera,
     ) -> Result<
         fandhe_core::screens::camera_capture::Thumbnail,
         fandhe_core::screens::camera_capture::CaptureFailure,
@@ -584,126 +527,55 @@ mod web {
         let fail = || {
             fandhe_core::screens::camera_capture::CaptureFailure::Other(CAPTURE_FAILED.to_string())
         };
-
-        let document = window().and_then(|w| w.document()).ok_or_else(fail)?;
-        let canvas: HtmlCanvasElement = document
-            .create_element("canvas")
-            .map_err(|_| fail())?
-            .dyn_into()
-            .map_err(|_| fail())?;
+        let (src_w, src_h) = (camera.video().video_width(), camera.video().video_height());
         // 縦横比を保った縮小寸法（長辺 THUMB_MAX_SIDE 以下）。映像サイズ未確定（0）は失敗。
-        let (canvas_w, canvas_h) = thumbnail_size(video.video_width(), video.video_height());
+        let (canvas_w, canvas_h) = thumbnail_size(src_w, src_h);
         if canvas_w == 0 || canvas_h == 0 {
             return Err(fail());
         }
-        canvas.set_width(canvas_w);
-        canvas.set_height(canvas_h);
-
-        let context: CanvasRenderingContext2d = canvas
-            .get_context("2d")
-            .map_err(|_| fail())?
-            .ok_or_else(fail)?
-            .dyn_into()
-            .map_err(|_| fail())?;
-
-        context
-            .draw_image_with_html_video_element_and_dw_and_dh(
-                video,
-                0.0,
-                0.0,
-                canvas_w as f64,
-                canvas_h as f64,
-            )
-            .map_err(|_| fail())?;
-
-        let image_data = context
-            .get_image_data(0.0, 0.0, canvas_w as f64, canvas_h as f64)
-            .map_err(|_| fail())?;
-
-        thumbnail_from_frame(
-            video.video_width(),
-            video.video_height(),
-            image_data.width(),
-            image_data.height(),
-            &image_data.data().0,
-        )
+        let rgba = camera.read_frame(canvas_w, canvas_h).ok_or_else(fail)?;
+        thumbnail_from_frame(src_w, src_h, canvas_w, canvas_h, &rgba)
     }
 
-    /// `getUserMedia` が成功したあとの続き（`<video>` の構築・再生・フレーム待ち・
-    /// 縮小描画・結果反映）。
+    /// `getUserMedia` が成功したあとの続き（再生・フレーム待ち・縮小描画・結果反映）。
     async fn start_playback(
         mount_id: u64,
         generation: u64,
         applier: Applier<CameraCaptureState>,
-        stream: MediaStream,
+        camera: Camera,
     ) {
         // 権限プロンプト表示中は監視しない（[`register_visibilitychange_once`]
         // 参照）。ストリーム取得後のこの時点から `document.hidden` への遷移を
-        // 監視する。登録できなければ fail-closed でストリームを閉じる。
+        // 監視する。登録できなければ fail-closed でカメラを閉じる（drop で止まる）。
         if !register_visibilitychange_once() {
-            stop_stream(Some(&stream));
             fail(&applier, mount_id, generation, UNAVAILABLE);
             return;
         }
-        let Some(document) = window().and_then(|w| w.document()) else {
-            stop_stream(Some(&stream));
-            fail(&applier, mount_id, generation, UNAVAILABLE);
-            return;
-        };
-        let video: HtmlVideoElement = match document
-            .create_element("video")
-            .ok()
-            .and_then(|el| el.dyn_into().ok())
-        {
-            Some(video) => video,
-            None => {
-                stop_stream(Some(&stream));
-                fail(&applier, mount_id, generation, UNAVAILABLE);
-                return;
-            }
-        };
-        video.set_muted(true);
-        // iOS Safari はインライン再生に `playsinline` 属性を要求する（`autoplay` の
-        // フルスクリーン誘導を避ける）。`web-sys` に専用アクセサが無いため属性で設定する。
-        let _ = video.set_attribute("playsinline", "");
-        video.set_src_object(Some(&stream));
+        // `HtmlVideoElement` の `clone` は JS の参照の複製（要素は複製しない）。
+        let video: HtmlVideoElement = camera.video().clone();
+        let play = camera.play();
 
-        // `video`/`stream` を格納してから再照合できるよう、`ACTIVE` を更新する
-        // （世代不一致なら格納直後にトラックを止めて破棄する、旧 `mic_record.rs` の
-        // `start_recorder` と同じ方針）。
+        // 世代不一致なら格納せず drop する（その場でトラックが止まる）。
         let stored = ACTIVE.with(|active| {
-            if let Some(session) = active.borrow_mut().get_mut(&mount_id) {
-                if session.generation == generation {
-                    // `stream.clone()` は JS の `MediaStream.clone()`（トラックを複製する
-                    // web-sys の固有メソッド）に解決され、停止しても元のトラックが生き残る
-                    // （カメラが点いたままになる）。JS 参照の複製は `Clone::clone` で明示する。
-                    session.stream = Some(Clone::clone(&stream));
-                    session.video = Some(video.clone());
-                    return true;
+            let mut active = active.borrow_mut();
+            match active.get_mut(&mount_id) {
+                Some(session) if session.generation == generation => {
+                    session.camera = Some(camera);
+                    true
                 }
+                _ => false,
             }
-            false
         });
         if !stored {
-            video.set_src_object(None);
-            stop_stream(Some(&stream));
             return;
         }
 
         // `play()` は `Promise` を返す（同期例外だけでなく、再生不可の場合は
-        // Promise の拒否として非同期に通知される、Codex 指摘 #998）。拒否を見逃すと
-        // フレームが来ないまま `wait_for_frame` の期限（`FRAME_TIMEOUT_MS`）まで
-        // トラックを保持し続けるため、ここで `await` して拒否を即座に検出する。
-        //
-        // 拒否だけでなく「いつまでも解決しない」場合も同じ期限で打ち切る
-        // （Codex/Bugbot 指摘 #998 の再指摘）。`play()` の Promise は拒否も解決も
-        // しないまま止まりうる（ブラウザ実装依存）ため、`wait_for_frame` と同じ
-        // `FRAME_TIMEOUT_MS` を期限に使う。さらに、この待ち区間でタブが非表示に
-        // なってもタイムアウトまでトラックを保持し続けないよう、`wait_for_frame` と
-        // 同じ `POLL_INTERVAL_MS` 間隔で `document.hidden`・世代照合も見る
-        // （Codex 指摘 #998 の 3 度目の再指摘。`play_or_timeout` の doc 参照）。
-        match video.play() {
-            Ok(promise) => {
+        // Promise の拒否として非同期に通知される、Codex 指摘 #998）。拒否・未決着のまま
+        // 止まる場合・待ち中の `document.hidden` を、`wait_for_frame` と同じ期限と間隔で見る
+        // （`play_or_timeout` の doc 参照）。
+        match play {
+            Some(promise) => {
                 match play_or_timeout(mount_id, generation, promise, FRAME_TIMEOUT_MS).await {
                     PlayOutcome::Resolved => {}
                     PlayOutcome::Stale => return,
@@ -717,7 +589,7 @@ mod web {
                     }
                 }
             }
-            Err(_) => {
+            None => {
                 fail(&applier, mount_id, generation, CAPTURE_FAILED);
                 return;
             }
@@ -728,8 +600,17 @@ mod web {
             WaitOutcome::Hidden => cancel_session(mount_id),
             WaitOutcome::Timeout => fail(&applier, mount_id, generation, CAPTURE_FAILED),
             WaitOutcome::Ready => {
-                let result = capture_thumbnail(&video);
-                finish(&applier, mount_id, generation, result);
+                let result = ACTIVE.with(|active| {
+                    active
+                        .borrow_mut()
+                        .get_mut(&mount_id)
+                        .filter(|s| s.generation == generation)
+                        .and_then(|s| s.camera.as_mut())
+                        .map(capture_thumbnail)
+                });
+                if let Some(result) = result {
+                    finish(&applier, mount_id, generation, result);
+                }
             }
         }
     }
@@ -754,7 +635,7 @@ mod web {
 
         applier.apply(mark_capturing);
 
-        let generation = allocate_generation(mount_id);
+        let generation = allocate_generation();
         // 先に「起動不能」を仮登録してから前提検査に入る（`apply` が起こす再描画で
         // effect が再入しても「既にエントリがある」判定で no-op になるようにする、
         // 旧 `mic_record.rs::mic_record_effect` と同じ理由）。
@@ -764,8 +645,7 @@ mod web {
                 Session {
                     applier: applier.clone(),
                     generation,
-                    stream: None,
-                    video: None,
+                    camera: None,
                 },
             );
         });
@@ -778,73 +658,27 @@ mod web {
             fail(applier, mount_id, generation, UNAVAILABLE);
             return;
         }
-        let Some(w) = window() else {
-            fail(applier, mount_id, generation, UNAVAILABLE);
-            return;
-        };
-        if !w.is_secure_context() {
-            fail_unsupported(applier, mount_id, generation);
-            return;
-        }
-        let navigator = w.navigator();
-        let Ok(media_devices) = navigator.media_devices() else {
-            fail_unsupported(applier, mount_id, generation);
-            return;
-        };
-        // `MediaStreamConstraints` 自体は型として常に存在するため、境界検証は
-        // `navigator.mediaDevices` の実態確認（直前の `media_devices()` の成功）で足りる
-        // （旧 `mic_record.rs` の同種コメント参照）。`getUserMedia` が関数として実在するかは
-        // 念のため確認する（`fandhe_cap_share_sheet` の `web.rs::method` と同じ理由、security.md A03）。
-        let media_devices_value: JsValue = media_devices.clone().into();
-        if !has_function(&media_devices_value, "getUserMedia") {
-            fail_unsupported(applier, mount_id, generation);
-            return;
-        }
-
-        let constraints = MediaStreamConstraints::new();
-        constraints.set_video_bool(true);
-
-        let promise = match media_devices.get_user_media_with_constraints(&constraints) {
-            Ok(promise) => promise,
-            Err(err) => {
-                let name = Reflect::get(&err, &JsValue::from_str("name"))
-                    .ok()
-                    .and_then(|v| v.as_string());
-                let result = Err(failure_from_error_name(name.as_deref()));
-                finish(applier, mount_id, generation, result);
+        // 非 secure context・`getUserMedia` 無しは同期で `Err(Unsupported)`（許可・カメラの有無は
+        // 事前に問い合わせない）。
+        let opening = match open_camera(CameraFacing::Any) {
+            Ok(opening) => opening,
+            Err(e) => {
+                finish(applier, mount_id, generation, Err(failure_from(e)));
                 return;
             }
         };
 
         let applier = applier.clone();
         wasm_bindgen_futures::spawn_local(async move {
-            match JsFuture::from(promise).await {
-                Ok(stream_value) => {
-                    if !matches_current(mount_id, generation) {
-                        // `pagehide`/新規撮影で既に破棄済み。取得したストリームは
-                        // すぐ閉じる（カメラ使用中インジケータを残さない）。
-                        if let Ok(stream) = stream_value.dyn_into::<MediaStream>() {
-                            stop_stream(Some(&stream));
-                        }
-                        return;
-                    }
-                    match stream_value.dyn_into::<MediaStream>() {
-                        Ok(stream) => start_playback(mount_id, generation, applier, stream).await,
-                        Err(_) => fail(&applier, mount_id, generation, CAPTURE_FAILED),
-                    }
-                }
-                Err(err) => {
-                    // 権限プロンプト表示中に `pagehide` でセッションが破棄され得る
-                    // （旧 `mic_record.rs` と同じ理由で再照合する）。
-                    if !matches_current(mount_id, generation) {
-                        return;
-                    }
-                    let name = Reflect::get(&err, &JsValue::from_str("name"))
-                        .ok()
-                        .and_then(|v| v.as_string());
-                    let result = Err(failure_from_error_name(name.as_deref()));
-                    finish(&applier, mount_id, generation, result);
-                }
+            let result = opening.await;
+            // 権限プロンプト表示中に `pagehide`・新規撮影・マウント破棄でセッションが破棄され得る。
+            // 破棄済みなら届いたカメラはここで drop する（カメラ使用中インジケータを残さない）。
+            if !matches_current(mount_id, generation) {
+                return;
+            }
+            match result {
+                Ok(camera) => start_playback(mount_id, generation, applier, camera).await,
+                Err(e) => finish(&applier, mount_id, generation, Err(failure_from(e))),
             }
         });
     }
@@ -853,52 +687,29 @@ mod web {
 #[cfg(target_arch = "wasm32")]
 pub use web::camera_capture_effect;
 
+/// マウント破棄時に撮影を止める。`mount::release_features` から呼ばれる。
+#[cfg(target_arch = "wasm32")]
+pub(crate) use web::release_mount;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn not_allowed_error_maps_to_permission_denied() {
+    fn camera_errors_map_to_capture_failures() {
         assert_eq!(
-            failure_from_error_name(Some("NotAllowedError")),
+            failure_from(CameraError::PermissionDenied),
             CaptureFailure::PermissionDenied
         );
-        assert_eq!(
-            failure_from_error_name(Some("PermissionDeniedError")),
-            CaptureFailure::PermissionDenied
-        );
-    }
-
-    #[test]
-    fn not_found_and_unsupported_errors_map_to_unsupported() {
-        assert_eq!(
-            failure_from_error_name(Some("NotFoundError")),
-            CaptureFailure::Unsupported
-        );
-        assert_eq!(
-            failure_from_error_name(Some("OverconstrainedError")),
-            CaptureFailure::Unsupported
-        );
-        assert_eq!(
-            failure_from_error_name(Some("NotSupportedError")),
-            CaptureFailure::Unsupported
-        );
-        assert_eq!(
-            failure_from_error_name(Some("SecurityError")),
-            CaptureFailure::Unsupported
-        );
-    }
-
-    #[test]
-    fn unknown_or_missing_name_is_generic_failure() {
-        assert_eq!(
-            failure_from_error_name(None),
-            CaptureFailure::Other(CAPTURE_FAILED.to_string())
-        );
-        assert_eq!(
-            failure_from_error_name(Some("AbortError")),
-            CaptureFailure::Other(CAPTURE_FAILED.to_string())
-        );
+        for e in [CameraError::NoCamera, CameraError::Unsupported] {
+            assert_eq!(failure_from(e), CaptureFailure::Unsupported);
+        }
+        for e in [CameraError::InUse, CameraError::Other] {
+            assert_eq!(
+                failure_from(e),
+                CaptureFailure::Other(CAPTURE_FAILED.to_string())
+            );
+        }
     }
 
     #[test]
