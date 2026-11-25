@@ -578,4 +578,32 @@ mod tests {
             Err(VideoTranscodeError::Unsupported)
         ));
     }
+
+    /// Web の書き出し（`fandhe_device::mp4_mux`）で包んだ MP4 が、ネイティブと同じ検査を通る（#1514）。
+    #[test]
+    fn muxed_h264_passes_check_mp4_video() {
+        use fandhe_device::mp4_mux::{Sample, mux_h264};
+        let data = [0u8, 0, 0, 2, 0x65, 0x88];
+        let avcc = [1, 0x42, 0, 0x1f, 0xff, 0xe1, 0, 0];
+        let frames: Vec<Sample<'_>> = (0..SOURCE_FRAMES)
+            .map(|i| Sample {
+                data: &data,
+                duration: 1,
+                sync: i == 0,
+            })
+            .collect();
+        let (w, h) = (TARGET_WIDTH as u16, TARGET_HEIGHT as u16);
+        let mp4 = mux_h264(&avcc, w, h, SOURCE_FPS, &frames).unwrap();
+        let info = check_mp4_video(&mp4).unwrap();
+        assert_eq!(&info.codec, b"avc1");
+        assert_eq!((info.width, info.height), (TARGET_WIDTH, TARGET_HEIGHT));
+        assert_eq!(info.sample_count, SOURCE_FRAMES);
+        assert_eq!(info.length(), source_duration());
+        // 元動画と同じ寸法は NOT_SMALLER（書き出しは寸法を変えない）
+        let same = mux_h264(&avcc, 1280, 720, SOURCE_FPS, &frames).unwrap();
+        assert!(matches!(
+            check_mp4_video(&same),
+            Err(VideoTranscodeError::Internal(NOT_SMALLER))
+        ));
+    }
 }

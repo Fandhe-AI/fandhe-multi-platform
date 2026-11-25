@@ -392,4 +392,27 @@ mod tests {
             Err(MediaTranscodeError::Unsupported)
         ));
     }
+
+    /// Web の書き出し（`fandhe_device::mp4_mux`）で包んだ m4a が、ネイティブと同じ検査を通る（#1514）。
+    #[test]
+    fn muxed_aac_passes_check_m4a() {
+        use fandhe_device::mp4_mux::mux_aac;
+        let frame = [0x21u8; 100];
+        // 5 秒・48 kHz は 1024 サンプルのフレーム 235 個（≒ 5.013 秒）
+        let frames = vec![&frame[..]; 235];
+        let m4a = mux_aac(&[0x11, 0x88], 48_000, 1, &frames).unwrap();
+        let info = parse_m4a(&m4a).unwrap();
+        assert_eq!(&info.codec, b"mp4a");
+        assert_eq!(
+            (info.timescale, info.duration, info.sample_count),
+            (48_000, 235 * 1024, 235)
+        );
+        assert!(check_m4a(&m4a, INPUT).is_ok());
+        // 長さはフレーム数から決まり、外れれば MISMATCH
+        let long = mux_aac(&[0x11, 0x88], 48_000, 1, &vec![&frame[..]; 250]).unwrap();
+        assert!(matches!(
+            check_m4a(&long, INPUT),
+            Err(MediaTranscodeError::Internal(MISMATCH))
+        ));
+    }
 }

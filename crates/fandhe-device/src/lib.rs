@@ -26,6 +26,8 @@ pub mod http;
 pub mod media_playback;
 /// Issue #1188: MP4 box 読みの共有部品（音声変換は機能 crate `fandhe-cap-media-transcode`、動画変換 `video_transcode` が使う）。
 pub mod media_transcode;
+/// Issue #1514: 符号化済みのサンプルを m4a（AAC）・MP4（H.264）へ包む書き出し（Web の音声・動画変換が使う）。
+pub mod mp4_mux;
 /// Issue #1188: base64url の共有部品（パスキー本体は機能 crate `fandhe-cap-passkey-signin`）。
 pub mod passkey;
 /// Phase 11（端末機能の拡充ループ、親 #1121、Issue #1254）: 画像 1 枚の写真ライブラリ保存。
