@@ -26,7 +26,7 @@
 //! ponytail: 走査は全エントリの `getFile()` を逐次待つ。数千件置かれると遅い。アプリ専用領域なので
 //! 許容し、問題になれば `getFile` を上位 64 件の名前に絞る。
 
-use std::path::{Component, Path};
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use crate::contract::{FileEntry, FolderScan, SCAN_DEADLINE, WatchSignal, folder_scan_from};
@@ -88,12 +88,13 @@ pub(crate) fn latest_sample(entries: &[RawEntry]) -> Option<u64> {
 /// UTF-8 でない成分を含むものは `None`（OPFS に触れずに断る。`contract` の「Web（wasm32）」）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn dir_components(dir: &Path) -> Option<Vec<String>> {
+    // `components()` は途中・末尾の `.` を正規化で消すため、元の文字列を `/` で分けて調べる。
+    let raw = dir.to_str()?;
+    if raw.starts_with('/') {
+        return None;
+    }
     let mut out = Vec::new();
-    for c in dir.components() {
-        let Component::Normal(s) = c else {
-            return None;
-        };
-        let s = s.to_str()?;
+    for s in raw.split('/').filter(|s| !s.is_empty()) {
         if s.starts_with('.') {
             return None;
         }
@@ -728,7 +729,7 @@ mod tests {
             dir_components(Path::new("a/b")),
             Some(vec!["a".to_string(), "b".to_string()])
         );
-        for bad in ["", "/a", "a/../b", "./a", "a/.hidden", ".."] {
+        for bad in ["", "/a", "a/../b", "./a", "a/./b", "a/.", "a/.hidden", ".."] {
             assert_eq!(dir_components(Path::new(bad)), None, "{bad:?}");
         }
     }
