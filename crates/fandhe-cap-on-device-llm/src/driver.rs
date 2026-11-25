@@ -5,14 +5,21 @@
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `fandhe_cap_on_device_llm`。
 //!
-//! Web の実体は
-//! `fandhe-web-dom` の非同期 effect（c の子 issue）が持つ。
+//! Web の実体は今は
+//! `fandhe-web-dom` の非同期 effect（c の子 issue）が持つ（移した後は下の「Web（wasm32）」）。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_on_device_llm` / `poll_on_device_llm` / `discard_on_device_llm` と、
+//! DOM 出力の画面用の同名の wasm32 版 `on_device_llm_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 両者は slot とセッションを共有しない（要求ごとに作って捨てるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
+//! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担（dispatch は #345 で最終形。後続の子は自分の OS のモジュールだけを埋める）
 //!
 //! - macOS: [`crate::apple::AppleOnDeviceLlm`]（#345）
 //! - iOS: `ios_on_device_llm`（#346。macOS と共用の `AppleOnDeviceLlm`）
-//! - Web: `fandhe-web-dom`（c。Prompt API）
+//! - Web: 今は `fandhe-web-dom`（c。Prompt API）。移した後は本 crate の `web.rs`（上の「Web（wasm32）」）
 //! - Android・Windows: 保留・申請待ちのため `UnsupportedOnDeviceLlm` 固定
 //!   （ダミーの成功実装へは倒さない）
 //!
@@ -39,6 +46,7 @@ use fandhe_core::screens::on_device_llm::{
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた `OnDeviceLlm` 実装を返す（dispatch の最終形）。
+/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 pub fn platform_on_device_llm() -> Arc<dyn OnDeviceLlm> {
     register_teardown();
     #[cfg(target_os = "macos")]

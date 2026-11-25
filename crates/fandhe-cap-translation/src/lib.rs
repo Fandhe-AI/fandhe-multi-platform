@@ -3,7 +3,8 @@
 //! 固定の原文を元言語・訳先言語を明示して端末内で 1 回訳す。契約（`contract`）・失敗の種類（`error`）・
 //! effect ドライバ（`driver`）・OS 実装（macOS / iOS は Swift 薄層経由の `apple`・`ios`、Android は
 //! `android.view.translation` を呼ぶ `android`）を 1 つに集める。Windows・Linux は `Unsupported` 固定。
-//! Web の実体は `fandhe-web-dom` が持ち、本 crate の契約（`check_result`・`validate_request` 等）だけを共有する。
+//! Web の実体は今は `fandhe-web-dom` が持ち、本 crate の契約（`check_result`・`validate_request` 等）だけを共有する
+//! （#1513 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`translation_effect`）と、
 //! Activity 再生成時の `reset_pending_tracking`。入口 [`platform_translation`] は画面の状態型に依存しないため、

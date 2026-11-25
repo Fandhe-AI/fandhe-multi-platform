@@ -190,6 +190,17 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   - ネイティブ版の effect が `Instant::now()` に届く機能（screen-orientation・fullscreen-immersive・flashlight・multi-display）は、
     その effect を `cfg(not(target_arch = "wasm32"))` で外し、同名の wasm32 版を置く。期限は `performance.now()` で測る
   - DOM の effect はマイクロタスクへ遅らせて走るため、連打で同じ世代を観測し直す。発送記録（発送済み・途中）で二重に始めない
+- 長く続く処理の 5 機能（#1513 の on-device-llm・translation・speech-recognition・mic-record・screen-capture）も上の形にそろえる。
+  違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - on-device-llm・translation は `begin_<stem>` 系を新しく足し、公開入口は自分だけの `RequestSlot` を持つ（#1512 の 3 機能と同じ例外）。
+    要求ごとの `AbortController` で、discard・期限・`pagehide` のどれでも中止し、作ったセッション・翻訳器はすべての経路で `destroy()` する
+  - speech-recognition・mic-record・screen-capture は既存の公開入口の wasm32 分岐にし、画面と slot を共有する（ネイティブと同じ）。
+    認識セッション・ストリーム・録画器は slot の要求 1 件に結びつけ、作る・止める・捨てるのは slot の持ち主の経路だけにする。
+    screen-capture は `platform_screen_capture()` に wasm32 分岐を足して Web のエンジンを返す
+  - 5 機能ともネイティブ版の effect が `Instant::now()` に届くため、`cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。
+    期限・長さは `performance.now()` で測る
+  - 画面のマウントの破棄は `fandhe_platform_web::on_mount_release` で、そのマウントの要求だけを止める。今の `fandhe-web-dom` は
+    mic-record・speech-recognition のマウント破棄で止めず、長さを `Date.now()` で測るため、移す前に別のコミットで直す
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

@@ -43,6 +43,42 @@
 //! と OS 側（macOS: `dispatch_after`、Windows: ワーカーの `recv_timeout`、Android:
 //! `Handler.postDelayed`）の期限をこの 1 定数で揃える（`device-bridge-contracts.md`
 //! 「期限・キャンセル」節）。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Web Speech API（`SpeechRecognition` / `webkitSpeechRecognition`）は結果をイベントで返し、[`SpeechRecognizer::stop`] の
+//! 同期の戻り値では返せない。そのため同期の `platform_speech_recognition()` は wasm32 でも [`UnsupportedSpeechRecognizer`]。
+//!
+//! - 入口: ネイティブと同じ `begin_speech_recognition(max)` / `request_stop_speech_recognition(id)` / `poll_speech_recognition(id)` /
+//!   `discard_speech_recognition(id)` に wasm32 の分岐を足す（新しい名前は足さない）。結果は上の「結果の値」の 4 種類
+//! - 聞き取りのセッションは document で 1 つとして扱う（ブラウザによっては同時に 1 つしか聞き取れず、後から `start()` した側が
+//!   先の聞き取りを `aborted` で終わらせる）。そこで公開入口と画面（DOM 出力の `speech_recognize`。マウントごと）は、ネイティブと同じく
+//!   `driver` の slot 1 つを共有し、進行中・未取得の要求があれば他方は busy で断る（`consumer-app-structure.md` 8.2 節の既定）。
+//!   `SpeechRecognition` の実体は slot の要求 1 件に結びつけて 1 つだけ持ち、作る・`stop()`・`abort()`・捨てるのは slot の持ち主の経路だけ。
+//!   入口とマウントは実体を持たない。1 つのマウントの挙動は移す前と同じで、マウント同士・公開入口とは同時に 1 つ（後から始めた側は
+//!   処理中の失敗。ネイティブの画面と同じ）
+//! - begin: `max` はネイティブと同じく検証して丸める（1 ms 未満は `Err(InvalidInput)`、上限は [`MAX_LISTEN_MS`]）。busy → `Err(Internal("speech_recognition busy"))`。
+//!   secure context でない・コンストラクタが無い → `Err(Unsupported)`。コンストラクタは `SpeechRecognition` → `webkitSpeechRecognition` の順に
+//!   実在する関数を探し、移す前と同じ `continuous = false`・`interimResults = false`・`lang = "ja-JP"` で作る。`start()` は begin の中で同期に呼び、同期例外
+//!   （`InvalidStateError` など）→ `Err(Internal("speech_recognition start"))`。どれも結果は届かず、slot を空ける
+//! - 結果の写像（画面と同じ表）: `onresult` の先頭の文字列を [`outcome_from_transcript`] に通す。`onerror` の `error` は
+//!   `not-allowed`・`service-not-allowed` → `Err(PermissionDenied)`、`no-speech` → `Ok(NoMatch)`、`aborted` → `Ok(Cancelled)`、
+//!   `language-not-supported` → `Err(Unsupported)`、`network` → `Err(Disabled("speech_recognition"))`、それ以外 → `Err(Internal("speech_recognition"))`。
+//!   結果も失敗も無いまま `onend` に達したら `Ok(NoMatch)`。確定は最初の 1 件だけで、`onend` で実体を捨てて slot を確定する
+//! - 期限: begin の `max` で `setTimeout` を張り、`stop()`（`abort()` ではなく結果の確定を求める）を呼ぶ。経過は単調時計
+//!   `performance.now()` で測る（`Instant::now()` は wasm32 で panic する）
+//! - `request_stop`: 自分の進行中の要求なら `stop()` を呼んで `true`（上の「停止ボタンの意味」と同じく、確定した文字列か `NoMatch` が届く）
+//! - discard: 記録を捨て、進行中なら `abort()` を呼ぶ（取り消せる操作。`consumer-app-structure.md` 8.2 節）。`onend` が届いて実体を
+//!   捨てるまで次の begin は busy で、届いた結果は id で照合して捨てる。マイクの許可ダイアログは閉じられないため、閉じるまで busy が続く
+//! - `pagehide` で進行中の聞き取りを `abort()` し、公開入口の要求は `Err(Internal("speech_recognition interrupted"))`（ネイティブの中断と
+//!   同じ）で確定する。画面の表示は移す前と同じ `Cancelled`。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）
+//!   では止めない（ブラウザが止めたときは上の写像表で確定する）。リスナーは初回の begin・effect で登録し、ページの寿命まで持つ
+//! - 画面のマウントの破棄は、そのマウントの要求だけを `abort()` して捨てる（`fandhe_platform_web::on_mount_release`。公開入口の要求には
+//!   触れない）。ページ終了時の後片付けはブラウザに任せる
+//! - 守らない範囲: Chrome が音声をオンラインの認識サービスへ送ること（ブラウザの実装）、他のスクリプトやタブの聞き取りに割り込まれた
+//!   `aborted`（`Cancelled` で確定する）、ブラウザごとの認識の差
+//! - 認識した文字列・例外の `message` はログへ出さない（`onerror` は `error` のコードだけを読む）。文字列は poll で渡すまでの間だけ記録に持つ
 
 use std::time::Duration;
 

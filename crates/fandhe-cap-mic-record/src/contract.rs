@@ -11,13 +11,48 @@
 //! 「OS 呼び出しのエンジン」としてのみ実装され、駆動（ワーカースレッド・期限タイマ・
 //! 停止合図）は本 crate の `windows::present`/
 //! `request_stop` が担う。本トレイトは対応不可プラットフォーム（Linux、現時点の
-//! Android/Web）向けの [`UnsupportedMicRecorder`] と、将来 Android/Web が同期実装を
-//! 持つ場合の受け皿として存在する。
+//! Android/Web。Web は下の「Web（wasm32）」節のとおり移した後も同期の入口ではこれを返す）向けの
+//! [`UnsupportedMicRecorder`] と、将来 Android が同期実装を持つ場合の受け皿として存在する。
 //!
 //! [`Recording`] の不変条件（0 バイト禁止・`duration_ms == 0` 禁止・
 //! [`MAX_RECORDING_BYTES`] 超過禁止）は [`build_recording`] に一本化する（呼び出し元
 //! ごとに同じ検証を書き直さない SSOT、`camera::MAX_IMAGE_BYTES`/`file_picker::
 //! MAX_FILE_BYTES` と同型の方針）。macOS 実装（`apple.rs`）もネイティブから受け取ったバイト列を必ずここへ通す。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! `getUserMedia`（許可ダイアログを含む）・`MediaRecorder` の停止・`Blob.arrayBuffer()` はどれも非同期で、[`MicRecorder::stop`] の
+//! 同期の戻り値では返せない。そのため同期の `platform_mic_record()` は wasm32 でも [`UnsupportedMicRecorder`]。
+//!
+//! - 入口: ネイティブと同じ `begin_mic_record(max_duration)` / `request_stop_mic_record(id)` / `poll_mic_record(id)` /
+//!   `discard_mic_record(id)` に wasm32 の分岐を足す（新しい名前は足さない）。結果は [`Recording`]（バイト列を含む）
+//! - マイクのストリームと録音器は、ネイティブと同じく 1 つだけ持つ。公開入口と画面（DOM 出力の `mic_record`。マウントごと）は `driver` の
+//!   slot 1 つを共有し、進行中・未取得の要求があれば他方は busy で断る（`consumer-app-structure.md` 8.2 節の既定）。ストリーム・
+//!   `MediaRecorder`・タイマーは slot の要求 1 件に結びつけて持ち、作る・止める・捨てるのは slot の持ち主の経路だけ。入口とマウントは
+//!   資源を持たない。1 つのマウントの挙動は移す前と同じで、マウント同士・公開入口とは同時に 1 つ（後から始めた側は処理中の失敗。ネイティブの画面と同じ）
+//! - begin: `max_duration` はネイティブと同じく検証して丸める（1 ms 未満は `Err(InvalidInput)`、上限 30 秒）。busy → `Err(Internal("mic_record busy"))`。
+//!   secure context でない・`navigator.mediaDevices.getUserMedia` か `MediaRecorder` が無い → `Err(Unsupported)`。`getUserMedia({ audio: true })`
+//!   は begin の中で同期に呼び、同期例外 → `Err(Internal("mic_record start"))`。どれも結果は届かず、slot を空ける
+//! - 許可と開始: `getUserMedia` の reject は `NotAllowedError`・`PermissionDeniedError` → `Err(PermissionDenied)`、`NotFoundError`・
+//!   `OverconstrainedError`・`NotSupportedError`・`SecurityError` → `Err(Unsupported)`、それ以外 → `Err(Internal("mic_record"))`。
+//!   resolve したら `MediaRecorder` を作って `start()` し、`max_duration` の `setTimeout` で `stop()` を呼ぶ。録音の長さは `start()` の直前からの
+//!   単調時計 `performance.now()` で測る（`Instant::now()` は wasm32 で panic し、`Date.now()` は時計の巻き戻しで 0 になりうる）
+//! - 結果: `onstop` で集めた `Blob` の `size` を先に見て、0 か [`MAX_RECORDING_BYTES`] 超なら中身を読まずに `Err(InvalidInput)`。
+//!   それ以外は `arrayBuffer()` で読み、mime（`MediaRecorder.mimeType`、空なら `Blob.type`）と長さとともに [`build_recording`] に通す。
+//!   `MediaRecorder` の `onerror`・`arrayBuffer()` の reject → `Err(Internal("mic_record"))`
+//! - `request_stop`: 録音中なら `stop()` を呼んで `true`（録音できた分が成功で届く）。許可ダイアログの応答待ちなら印を付けて `true` にし、
+//!   ストリームが届いたら録音せずにトラックを止めて `Err(Cancelled("mic_record"))` で確定する（ネイティブの「許可確認中のキャンセル」、`driver` の結果コード 4 と同じ）
+//! - discard: 記録を捨て、録音中なら録音器とトラックを止めて中身を読まない。許可ダイアログはページから閉じられないため、応答が届く
+//!   までは busy のまま残し、届いたストリームはすぐ止める。資源を止めて確定するまで次の begin は busy で、確定した結果は id で照合して捨てる
+//! - `pagehide` で録音中・応答待ちの要求を止め（中身は読まない）、公開入口の要求は `Err(Internal("mic_record interrupted"))`（ネイティブの
+//!   中断と同じ）で確定する。画面の表示は移す前と同じ。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）
+//!   では止めない（ブラウザは裏のタブでも録音を続け、上限で止まる）。リスナーは初回の begin・effect で登録し、ページの寿命まで持つ
+//! - 資源: 成功・失敗・キャンセル・discard・`pagehide`・マウントの破棄のすべての経路で、トラックを止め（マイクの表示が消える）、
+//!   録音器のハンドラとタイマーを外す。画面のマウントの破棄は、そのマウントの要求だけを止めて捨てる（`fandhe_platform_web::on_mount_release`。
+//!   公開入口の要求には触れない）。ページ終了時の後片付けはブラウザに任せる
+//! - 録音のバイト列は poll で渡すまでの間だけ記録に持つ（画面は移す前と同じく大きさ・mime・長さだけを持つ）。バイト列・デバイス名・
+//!   例外の `message` はログへ出さない
 
 use std::time::Duration;
 
@@ -76,7 +111,7 @@ pub trait MicRecorder: Send + Sync {
     fn stop(&self) -> Result<Recording, MicRecordError>;
 }
 
-/// 対応不可プラットフォーム用（Linux、現時点の Android/Web）。
+/// 対応不可プラットフォーム用（Linux、現時点の Android/Web。Web は移した後も同期の入口ではこれ、モジュール doc の「Web（wasm32）」節）。
 /// 常に `Unsupported("mic_record")` を返す。
 pub struct UnsupportedMicRecorder;
 

@@ -4,7 +4,7 @@
 //! 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
 //! 全ターゲットでコンパイルされる（OS ごとの実装は各 OS の cfg で切り替える）。実装済みは macOS・Windows（#1024）・iOS（#1025）・
-//! Android（#1026）（Web は親 #1023 の兄弟 issue が担当、実装計画 §0 参照）。
+//! Android（#1026）。Web は今は `fandhe-web-dom` が持つ（移した後は下の「Web（wasm32）」）。
 //!
 //! # macOS/iOS/Windows/Android: pull 型 `bridge`（`fandhe-cap-mic-record` の `driver.rs` と同型）
 //!
@@ -20,9 +20,16 @@
 //!
 //! # macOS/iOS/Windows/Android 以外: `SpeechRecognizer` トレイト経由（`UnsupportedSpeechRecognizer` 固定）
 //!
-//! Web/Linux は `crate::contract::
+//! Linux（と移すまでの Web）は `crate::contract::
 //! UnsupportedSpeechRecognizer` を経由し、固定文言（[`UNAVAILABLE`]）を表示する
 //! （将来横展開する Issue がこの分岐を実装へ差し替える）。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_speech_recognition` / `request_stop_speech_recognition` /
+//! `poll_speech_recognition` / `discard_speech_recognition` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `speech_recognize_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。両者はネイティブと同じく本ドライバの slot 1 つと認識セッション 1 つを共有し、
+//! 進行中は他方が busy。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 #[cfg(any(
     target_os = "macos",
@@ -563,6 +570,7 @@ pub fn speech_recognize_effect(
 /// 通らない（モジュール doc 参照）ため、成功を偽装せず `UnsupportedSpeechRecognizer`（常に `Unsupported`）を返す。
 /// 画面の外のアプリが聞き取るなら [`begin_speech_recognition`] / [`request_stop_speech_recognition`] / [`poll_speech_recognition`] を使う。
 /// 画面は effect（`speech_recognize_effect`）の経路を使う。それ以外の OS（Linux 等）も同じく `Unsupported` で、固定の案内（`UNAVAILABLE`）が画面へ出る。
+/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 /// 同期実装が要る OS が出たら、ここで OS ごとの実装へ分岐する。
 pub fn platform_speech_recognition() -> Box<dyn SpeechRecognizer> {
     register_teardown();

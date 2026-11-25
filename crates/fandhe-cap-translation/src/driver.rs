@@ -5,15 +5,22 @@
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `crate::contract`（`TextTranslator` の doc）。
 //!
-//! Web の実体は
-//! `fandhe-web-dom` の非同期 effect（#539）が持つ。
+//! Web の実体は今は
+//! `fandhe-web-dom` の非同期 effect（#539）が持つ（移した後は下の「Web（wasm32）」）。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_translation` / `poll_translation` / `discard_translation` と、
+//! DOM 出力の画面用の同名の wasm32 版 `translation_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 両者は slot と翻訳器を共有しない（要求ごとに作って捨てるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
+//! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担（dispatch は #535 で最終形。後続の子は自分の OS のモジュールだけを埋める）
 //!
 //! - macOS: [`crate::apple::AppleTextTranslator`]（#535）
 //! - iOS: `crate::ios`（#536。macOS と共用の `AppleTextTranslator` を返す）
 //! - Android: `crate::android`（#537。`android.view.translation`）
-//! - Web: `fandhe-web-dom`（#539。Translator API）
+//! - Web: 今は `fandhe-web-dom`（#539。Translator API）。移した後は本 crate の `web.rs`（上の「Web（wasm32）」）
 //! - Windows・Linux: `UnsupportedTextTranslator` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -192,6 +199,7 @@ fn drive(
 
 /// 入口。現在の OS に応じた [`TextTranslator`] を返す（画面の状態型に依存しないため、フレームワークの外のアプリも使える）。
 /// 契約を通らず pull 型で結果を返す経路はなく、Windows・Linux は `Unsupported` 固定の実装を返す。
+/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 pub fn platform_translation() -> Arc<dyn TextTranslator> {
     register_teardown();
     platform()

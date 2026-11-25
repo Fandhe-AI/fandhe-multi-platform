@@ -28,6 +28,42 @@
 //!
 //! 映像のバイト列は Rust 側へ読み込まない。OS が書いた一時ファイルの長さ（Web は
 //! `Blob.size`）だけを [`build_capture_result`] へ渡す。上限は設けない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! 本トレイトはもともと「依頼の受理だけを返す」形なので、Web も [`ScreenCapturer`] のエンジンとして実装し、`platform_screen_capture()`
+//! に wasm32 の分岐を足す（結果は `driver` の slot へ届ける）。
+//!
+//! - 入口: ネイティブと同じ `begin_capture(max_duration)` / `poll_capture(id)` / `abandon_capture(id)` と、止める
+//!   `platform_screen_capture().stop(id)` に wasm32 の分岐を足す（新しい名前は足さない）
+//! - 画面共有のストリームと録画器は、ネイティブと同じく 1 つだけ持つ。公開入口と画面（DOM 出力の `screen_capture`。マウントごと）は `driver`
+//!   の slot 1 つを `SCREEN_OWNER` / `PUBLIC_OWNER` で共有し、進行中・未取得の要求があれば他方は busy で断る（`begin_parking`、
+//!   `consumer-app-structure.md` 8.2 節）。ストリーム・`MediaRecorder`・タイマーは slot の要求 1 件に結びつけて Web のエンジンが持ち、
+//!   作る・止める・捨てるのはエンジンだけ。入口とマウントは資源を持たない。マウント同士・公開入口とは同時に 1 つ
+//! - begin: busy → `Err(Internal("busy"))`（ネイティブと同じ）。`max_duration` は 1 ms 未満を `Err(InvalidInput)` にし、10 秒
+//!   （`MAX_CAPTURE_MS`）で丸める（`setTimeout` の桁あふれを防ぐ。ネイティブは丸めない）。secure context でない・
+//!   `navigator.mediaDevices.getDisplayMedia` か `MediaRecorder` が無い → `Err(Unsupported)`。`getDisplayMedia({ video: true })` は
+//!   ブラウザが利用者の操作の直後（transient activation）を求めるため、`start` の中で同期に呼ぶ。同期例外 →
+//!   `Err(Internal("screen_capture start"))`。どれも結果は届かず、slot を空ける
+//! - 同意と開始: reject は `NotAllowedError`・`PermissionDeniedError` → `Err(Cancelled)`（共有の選択を閉じた・拒否した。ブラウザは
+//!   利用者のキャンセルとシステムの拒否を区別しない）、`InvalidStateError` → `Err(Internal("screen_capture needs gesture"))`
+//!   （操作の直後でない）、`NotSupportedError`・`TypeError` → `Err(Unsupported)`、それ以外 → `Err(Internal("screen_capture"))`。
+//!   resolve したら `MediaRecorder` を作って `start()` し、`max_duration` の `setTimeout` で止める
+//! - 結果（成功）: `stop(id)`・期限・利用者がブラウザの「共有を停止」を押した（映像トラックの `ended`）のどれで止まっても、`onstop` で
+//!   集めた `Blob` の `size` と mime と長さを [`build_capture_result`] に通す（0 バイトは失敗）。長さは `start()` の直前からの単調時計
+//!   `performance.now()` で測る（`Instant::now()` は wasm32 で panic する）。映像の中身は読まない
+//! - `stop(id)`: 録画中なら `MediaRecorder.stop()`。共有の選択中なら印を付け、ストリームが届いたら録画せずにトラックを止めて
+//!   `Err(Cancelled)` で確定する。id が進行中と一致しなければ何もしない
+//! - `abandon_capture`: ネイティブと同じく届いた結果を捨てるだけ（録画中は `stop(id)` で止めてから捨てる）。共有の選択はページから
+//!   閉じられないため、選択中に止めた要求は応答が届いて確定するまで busy のまま
+//! - `pagehide` で録画中・選択中の要求を止め（`Blob` は集めない）、`Err(Internal("screen_capture interrupted"))`（ネイティブの中断と同じ）
+//!   で確定する。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では止めない（画面共有は裏のタブでも
+//!   続き、期限で止まる）。リスナーは初回の begin・effect で登録し、ページの寿命まで持つ
+//! - 資源: 成功・失敗・キャンセル・`pagehide`・マウントの破棄のすべての経路で、トラックを止め（ブラウザの共有中の表示が消える）、
+//!   録画器と `ended` のハンドラとタイマーを外す。画面のマウントの破棄は、そのマウントの要求だけを止めて捨てる
+//!   （`fandhe_platform_web::on_mount_release`。公開入口の要求には触れない）。ページ終了時の後片付けはブラウザに任せる
+//! - 映像・共有した画面やタブの名前・例外の `message` はログへ出さない
 
 use std::time::Duration;
 

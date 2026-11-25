@@ -315,6 +315,18 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     画面と共有しません。資源は取得ごとに独立していて、片方の解除が他方を壊さないためです（画面のマウント同士と同じ扱い）。
     公開入口の要求が途中の間の begin は busy で断ります
   - multi-display は公開入口で許可なしを返すため、Web 専用の `MultiDisplayError::PermissionDenied` を足します（ネイティブは返しません）
+- 長く続く処理の 5 機能（on-device-llm・translation・speech-recognition・mic-record・screen-capture。#1513）の Web は、
+  資源の持ち方で 2 つに分けます。正は各 crate の `contract.rs` の「Web（wasm32）」節です
+  - Promise 1 つで終わり、`AbortController` で止められる機能（on-device-llm・translation）は、同期の `platform_<stem>()` を
+    wasm32 でも `Unsupported` のままにし、begin / poll / discard を足します。セッション・翻訳器は要求ごとに作って捨てるため、
+    公開入口は自分だけの受け口を持ち、画面と共有しません（#1512 の 3 機能と同じ例外）。discard は中止を送り、Promise の確定まで busy です
+  - 開始と停止に分かれて続く機能（speech-recognition・mic-record・screen-capture）は、既存の公開入口に wasm32 分岐を足し、
+    ネイティブと同じく画面と受け口 1 つを共有します。認識セッション・マイクのストリーム・画面共有のストリームは要求 1 件に結びつけて
+    1 か所だけが作り・止め・捨てます（#1585 の調停役と同じく、書く場所を 1 つにする）。screen-capture は trait が依頼の受理だけを
+    返すため、`platform_screen_capture()` の wasm32 分岐で Web のエンジンを返します。ほかの 2 機能の `platform_<stem>()` は `Unsupported` のままです
+  - 期限・録音や録画の長さは `performance.now()` で測ります。`pagehide` は進行中の要求を止めて中断の失敗で確定し、`pageshow` で
+    再開しません。裏に回っただけ（`visibilitychange` で hidden）では止めません。画面のマウントの破棄は、そのマウントの要求だけを止めます
+  - ページから閉じられない許可ダイアログ・共有の選択の間は、discard しても確定まで busy です（#1509 と同じ）
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。
