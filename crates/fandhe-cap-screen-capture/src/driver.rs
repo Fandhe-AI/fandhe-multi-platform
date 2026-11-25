@@ -7,8 +7,9 @@
 //! # 4 OS は pull 型、それ以外は同期
 //!
 //! 同意 UI と録画完了が非同期に届くため、macOS / iOS / Android / Windows は `mic_record` と
-//! 同じ pull 型（[`bridge`] = `RequestSlot` の facade、`poll_and_finish` で反映）。
-//! それ以外（Linux 等。移すまでの Web を含む）は `UnsupportedScreenCapturer` を同期で呼ぶ [`drive`] だけ。
+//! 同じ pull 型（`bridge` = `RequestSlot` の facade、`poll_and_finish` で反映）。
+//! Web（wasm32）も同じ slot に結果を届けるが、毎フレームの poll が無いため、画面は届いた知らせで受け取る（下の「Web（wasm32）」）。
+//! それ以外（Linux 等）は `UnsupportedScreenCapturer` を同期で呼ぶ `drive` だけ。
 //!
 //! # OS 別の置き場（後続の子はここの dispatch を触らない）
 //!
@@ -16,17 +17,17 @@
 //! - iOS: 本 crate の `apple.rs` + `apple/fandhe_apple_screen_capture.m` の ReplayKit 側（#1336、実装済み）
 //! - Android: 本 crate の `android.rs` + `ScreenCaptureHelper.java` / `ScreenCaptureService.java`（#1337、実装済み）
 //! - Windows: 本 crate の `windows.rs`（Issue #26、`Windows.Graphics.Capture` + `MediaTranscoder`、実装済み）
-//! - Web: 今は `fandhe-web-dom`。移した後は本 crate の `web.rs`（下の「Web（wasm32）」）
+//! - Web: 本 crate の `web.rs`（`getDisplayMedia` + `MediaRecorder`、#1513 で `fandhe-web-dom` から移した。下の「Web（wasm32）」）
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1513）は、`platform_screen_capture()` の wasm32 分岐が Web のエンジン（`getDisplayMedia`）を返し、
+//! `platform_screen_capture()` の wasm32 分岐が Web のエンジン（本 crate の `web.rs`、`getDisplayMedia`）を返し、
 //! 公開入口の `begin_capture` / `poll_capture` / `abandon_capture` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
 //! `screen_capture_effect`（`fandhe_platform_web::Applier` を受け取る）がそれを使う。両者はネイティブと同じく `bridge` の slot 1 つと
 //! 画面共有のストリーム 1 つを共有し、進行中は他方が busy。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
-//! wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! wasm32 では外す（`contract` の「Web（wasm32）」）。画面の結果は、エンジンが slot へ届けた直後の知らせで受け取って書き戻す。
 //!
-//! 結果コード表（ネイティブ → [`error_from_code`]）は `.m` ファイル冒頭と同じ。
+//! 結果コード表（ネイティブ → `error_from_code`）は `.m` ファイル冒頭と同じ。
 
 #[cfg(any(
     target_os = "macos",
@@ -49,16 +50,23 @@ use fandhe_core::screens::screen_capture::{
     CapturePhase, MAX_CAPTURE_MS, ScreenCaptureState, finish_capture, mark_recording,
     mark_stopping, take_start_request, take_stop_request, tick,
 };
+#[cfg(target_arch = "wasm32")]
+use fandhe_core::screens::screen_capture::{
+    ScreenCaptureState, finish_capture, mark_recording, mark_stopping, take_start_request,
+    take_stop_request, tick,
+};
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use fandhe_core::screens::screen_capture::{
     ScreenCaptureState, finish_capture, mark_recording, take_start_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// ネイティブ → [`ScreenCaptureError`] の写像（SSOT。`.m` / 将来の Java / Web も同じ表）。
@@ -131,7 +139,8 @@ fn to_outcome(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub(crate) mod bridge {
     use fandhe_runtime::request_slot::RequestSlot;
@@ -153,6 +162,7 @@ pub(crate) mod bridge {
         STARTED_REQUEST_ID.store(request_id, std::sync::atomic::Ordering::Relaxed);
     }
 
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn has_started(request_id: u64) -> bool {
         STARTED_REQUEST_ID.load(std::sync::atomic::Ordering::Relaxed) == request_id
     }
@@ -194,11 +204,16 @@ pub fn platform_screen_capture() -> &'static dyn ScreenCapturer {
     {
         crate::windows::capturer()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        &crate::web::WebScreenCapturer
+    }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         &crate::contract::UnsupportedScreenCapturer
@@ -218,16 +233,17 @@ static LAST_TICK: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None
 /// 捨てずに画面の受け取り待ちへ移す（`SlotOwner::begin_parking`、`consumer-app-structure.md` §8.2）。画面は
 /// `poll_and_finish_owned` でそのまま受け取り、受け取られない分は画面の次の開始か slot の reset で解放する（残るのは最大 1 件）。
 #[cfg(any(
-    target_os = "ios",
     target_os = "macos",
+    target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 fn begin_public_slot() -> Option<u64> {
     PUBLIC_OWNER.begin_parking(&bridge::SLOT, &SCREEN_OWNER)
 }
 
-/// 画面に依存しない公開入口（4 OS）。録画を依頼して要求 id を返す。
+/// 画面に依存しない公開入口（4 OS と Web）。録画を依頼して要求 id を返す。
 /// 結果は [`poll_capture`] で受け取り、止めるときは `platform_screen_capture().stop(id)`。
 /// 依頼自体が失敗したら `Err`（コールバックは来ない）。保留は 1 件だけで、進行中の依頼（画面経由を含む）と、
 /// 自分の結果が届いて未取得の間に新しい依頼を出すと `Internal("busy")` で拒否する（置き換えない。画面経由の依頼と slot を共有する）。
@@ -237,7 +253,8 @@ fn begin_public_slot() -> Option<u64> {
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub fn begin_capture(max_duration: std::time::Duration) -> Result<u64, ScreenCaptureError> {
     register_teardown();
@@ -260,7 +277,8 @@ pub fn begin_capture(max_duration: std::time::Duration) -> Result<u64, ScreenCap
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub fn poll_capture(
     request_id: u64,
@@ -283,7 +301,8 @@ pub fn poll_capture(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub fn abandon_capture(request_id: u64) -> bool {
     register_teardown();
@@ -303,7 +322,8 @@ pub fn abandon_capture(request_id: u64) -> bool {
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 static PUBLIC_OWNER: fandhe_runtime::request_slot::SlotOwner =
     fandhe_runtime::request_slot::SlotOwner::new();
@@ -314,27 +334,38 @@ static PUBLIC_OWNER: fandhe_runtime::request_slot::SlotOwner =
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 static SCREEN_OWNER: fandhe_runtime::request_slot::SlotOwner =
     fandhe_runtime::request_slot::SlotOwner::new();
 
 /// 公開入口などの先行が進行中で、画面の依頼を受けられないときの表示。
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "windows",
-    target_os = "android"
-))]
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "android",
+        target_arch = "wasm32",
+        test
+    )),
+    allow(dead_code)
+)]
 const BUSY_MESSAGE: &str = "他の画面録画が処理中です。完了後にもう一度お試しください";
 
 /// 依頼が失われた（再生成・別の依頼への置き換え）ときの表示。
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "windows",
-    target_os = "android"
-))]
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "android",
+        target_arch = "wasm32",
+        test
+    )),
+    allow(dead_code)
+)]
 const LOST_MESSAGE: &str = "画面録画が中断されました。もう一度お試しください";
 
 /// 4 OS 経路の effect ドライバ本体。
@@ -408,12 +439,13 @@ fn drive_callback(state: &ScreenCaptureState, sender: &CompletionSender<ScreenCa
     );
 }
 
-/// 4 OS 以外向け: 同期呼び出し。常に `Unsupported`。
+/// 4 OS と Web 以外向け: 同期呼び出し。常に `Unsupported`。
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 fn drive(
     state: &ScreenCaptureState,
@@ -452,12 +484,13 @@ pub fn screen_capture_effect(
     drive_callback(state, sender);
 }
 
-/// `registry.rs` の `effect` 区画から配線される effect ドライバ（4 OS 以外。常に非対応）。
+/// `registry.rs` の `effect` 区画から配線される effect ドライバ（4 OS と Web 以外。常に非対応）。
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 pub fn screen_capture_effect(
     state: &ScreenCaptureState,
@@ -465,6 +498,111 @@ pub fn screen_capture_effect(
 ) {
     register_teardown();
     drive(state, sender, &crate::contract::UnsupportedScreenCapturer);
+}
+
+/// Web のエンジンが返した失敗 → 画面の表示。操作の直後でない・busy・中断は画面の文言にし、それ以外はネイティブと同じ（[`to_outcome`]）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn web_screen_outcome(
+    raw: Result<crate::contract::CaptureResult, ScreenCaptureError>,
+) -> Result<CaptureOutcome, String> {
+    match raw {
+        Err(ScreenCaptureError::Internal(crate::web::NEEDS_GESTURE)) => {
+            Err(fandhe_core::screens::screen_capture::NEEDS_USER_GESTURE_TEXT.to_string())
+        }
+        Err(ScreenCaptureError::Internal("busy")) => Err(BUSY_MESSAGE.to_string()),
+        Err(ScreenCaptureError::Internal(crate::web::INTERRUPTED)) => Err(LOST_MESSAGE.to_string()),
+        other => to_outcome(other),
+    }
+}
+
+/// 画面の要求の結果を slot から受け取って書き戻す（Web は毎フレームの poll が無いため、エンジンの知らせで呼ぶ）。
+/// マウントが破棄済みでも slot と印は空ける（書き戻しは `Applier` が捨てる）。
+#[cfg(target_arch = "wasm32")]
+fn settle_screen(
+    applier: &fandhe_platform_web::Applier<ScreenCaptureState>,
+    request_id: u64,
+    generation: u64,
+) {
+    let Some(Some(raw)) = bridge::SLOT.snapshot_of(request_id) else {
+        return;
+    };
+    bridge::SLOT.clear(request_id);
+    SCREEN_OWNER.release(request_id);
+    let result = web_screen_outcome(raw);
+    applier.apply(move |s| finish_capture(s, generation, result));
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの要求だけを止めて捨て、slot を空ける。
+#[cfg(target_arch = "wasm32")]
+fn release_screen_mount(mount: u64) {
+    DISPATCHED.with(|d| d.borrow_mut().remove(&mount));
+    if let Some(request_id) = crate::web::release_mount(mount) {
+        bridge::SLOT.clear(request_id);
+        SCREEN_OWNER.release(request_id);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// マウントごとに最後に始めた画面の要求の世代。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を観測し直しても
+    /// 二度始めない。マウントの破棄で外す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 公開入口と slot を共有し（`SCREEN_OWNER`）、結果はエンジンの知らせで受け取る。経過の表示はエンジンの 1 秒ごとの知らせで進める。
+/// マウント破棄でそのマウントの要求を止める（`on_mount_release`）。
+#[cfg(target_arch = "wasm32")]
+pub fn screen_capture_effect(
+    state: &ScreenCaptureState,
+    applier: &fandhe_platform_web::Applier<ScreenCaptureState>,
+) {
+    register_teardown();
+    use crate::web::{self, Event, Owner};
+
+    fandhe_platform_web::on_mount_release("screen-capture", release_screen_mount);
+    let mount = applier.mount_id();
+
+    if let Some(request) = take_start_request(state) {
+        let generation = request.generation;
+        if DISPATCHED.with(|d| d.borrow_mut().insert(mount, generation)) == Some(generation) {
+            return;
+        }
+        applier.apply(mark_recording);
+        // 先行（公開入口の録画など）を置き換えず、画面には失敗として返す（黙って捨てない）。
+        let Some(request_id) = SCREEN_OWNER.begin_excluding(&bridge::SLOT, &[&PUBLIC_OWNER]) else {
+            applier.apply(move |s| finish_capture(s, generation, Err(BUSY_MESSAGE.to_string())));
+            return;
+        };
+        let a = applier.clone();
+        let notify = move |e: Event| match e {
+            Event::Elapsed(ms) => a.apply(move |s| {
+                let dt = ms.saturating_sub(s.elapsed_ms);
+                tick(s, dt);
+            }),
+            Event::Settled => settle_screen(&a, request_id, generation),
+        };
+        let max = std::time::Duration::from_millis(request.max_duration_ms);
+        let owner = Owner::Mount { mount, generation };
+        if let Err(e) = web::start(request_id, max, owner, std::rc::Rc::new(notify)) {
+            // 依頼自体が失敗した（知らせは来ない）。
+            bridge::deliver_error(request_id, e);
+            settle_screen(applier, request_id, generation);
+        }
+        return;
+    }
+
+    if let Some(request) = take_stop_request(state) {
+        applier.apply(mark_stopping);
+        let owner = Owner::Mount {
+            mount,
+            generation: request.generation,
+        };
+        if let Some(request_id) = web::current(owner) {
+            let _ = platform_screen_capture().stop(request_id);
+        }
+    }
 }
 
 /// 登録表（`fandhe_runtime::teardown`）から呼ばれる（[`bridge::reset`] 参照）。
@@ -483,7 +621,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::build_capture_result;
@@ -649,6 +787,27 @@ mod tests {
             error_from_code(999),
             ScreenCaptureError::Internal(_)
         ));
+    }
+
+    #[test]
+    fn web_screen_outcome_uses_screen_texts() {
+        use crate::web::{INTERRUPTED, NEEDS_GESTURE};
+        assert_eq!(
+            web_screen_outcome(Err(ScreenCaptureError::Internal(NEEDS_GESTURE))),
+            Err(fandhe_core::screens::screen_capture::NEEDS_USER_GESTURE_TEXT.to_string())
+        );
+        assert_eq!(
+            web_screen_outcome(Err(ScreenCaptureError::Internal("busy"))),
+            Err(BUSY_MESSAGE.to_string())
+        );
+        assert_eq!(
+            web_screen_outcome(Err(ScreenCaptureError::Internal(INTERRUPTED))),
+            Err(LOST_MESSAGE.to_string())
+        );
+        assert_eq!(
+            web_screen_outcome(Err(ScreenCaptureError::Cancelled)),
+            Ok(CaptureOutcome::Cancelled)
+        );
     }
 
     #[test]

@@ -33,8 +33,6 @@
 //! - [`camera_preview_stream`]: 「カメラのライブ映像・フレーム取得」画面の Web 経路（Issue #815）。
 //!   [`color_picker`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
 //!   のみ `wasm32` gate の外に置く
-//! - [`screen_capture`]: 「画面の録画・キャプチャ」画面の Web 経路（Issue #1338）。[`color_picker`] と同じ理由で
-//!   純関数（例外の `name` → 結果種別・`Blob.size` 等 → 録画結果の検証）のみ `wasm32` gate の外に置く
 //! - [`camera_capture`]: 「カメラ撮影」画面の Web 経路（Issue #991）。[`color_picker`] と同じ
 //!   理由で純関数（例外の `name` → 結果種別の対応・サムネイル化の境界検証）のみ `wasm32`
 //!   gate の外に置く
@@ -125,11 +123,6 @@ pub mod media_transcode;
 
 /// 型サンプル「動画の変換」の Web 経路（Issue #1018）。純関数は native からもテストする。
 pub mod video_transcode;
-
-/// 型サンプル「画面の録画・キャプチャ」の Web 経路（Issue #1338）。[`color_picker`] と同じ理由で
-/// 純関数（例外の `name` → 結果種別・録画結果の検証）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod screen_capture;
 
 /// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`color_picker`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。

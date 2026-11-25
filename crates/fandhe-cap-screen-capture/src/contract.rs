@@ -31,12 +31,12 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
 //! 本トレイトはもともと「依頼の受理だけを返す」形なので、Web も [`ScreenCapturer`] のエンジンとして実装し、`platform_screen_capture()`
-//! に wasm32 の分岐を足す（結果は `driver` の slot へ届ける）。
+//! の wasm32 の分岐が返す（結果は `driver` の slot へ届ける）。
 //!
 //! - 入口: ネイティブと同じ `begin_capture(max_duration)` / `poll_capture(id)` / `abandon_capture(id)` と、止める
-//!   `platform_screen_capture().stop(id)` に wasm32 の分岐を足す（新しい名前は足さない）
+//!   `platform_screen_capture().stop(id)`（Web だけの名前は無い）
 //! - 画面共有のストリームと録画器は、ネイティブと同じく 1 つだけ持つ。公開入口と画面（DOM 出力の `screen_capture`。マウントごと）は `driver`
 //!   の slot 1 つを `SCREEN_OWNER` / `PUBLIC_OWNER` で共有し、進行中・未取得の要求があれば他方は busy で断る（`begin_parking`、
 //!   `consumer-app-structure.md` 8.2 節）。ストリーム・`MediaRecorder`・タイマーは slot の要求 1 件に結びつけて Web のエンジンが持ち、

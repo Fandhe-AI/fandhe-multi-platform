@@ -312,7 +312,6 @@ fn release_features(mount_id: u64) {
     super::file_association::release_mount(mount_id);
     super::picture_in_picture::release_mount(mount_id);
     super::media_cast::release_mount(mount_id);
-    super::screen_capture::release_mount(mount_id);
     super::print_page::release_mount(mount_id);
     super::autofill_otp::release_mount(mount_id);
     super::file_watch::release_mount(mount_id);

@@ -978,7 +978,7 @@ pub fn mount_mic_record_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「画面の録画・キャプチャ」（Issue #1338）をマウントする検証専用
-/// エントリポイント。`super::screen_capture::screen_capture_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_screen_capture::driver::screen_capture_effect`（#1513 で機能 crate へ移した）を effect として渡すため、
 /// `getDisplayMedia()` + `MediaRecorder` 経由の録画が動く。
 ///
 /// 「停止」ボタンは出ない（`mount` は `Screen<S>` を再構築しない、`mic_record` と同じ天井）。
@@ -992,7 +992,7 @@ pub fn mount_screen_capture_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_screen_capture_screen(&initial_state),
         initial_state,
-        super::screen_capture::screen_capture_effect,
+        fandhe_cap_screen_capture::driver::screen_capture_effect,
     )
 }
 
