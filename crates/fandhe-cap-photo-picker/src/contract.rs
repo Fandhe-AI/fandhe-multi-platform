@@ -2,7 +2,7 @@
 //!
 //! 扱う範囲は「画像を 1 枚選んで画面に表示する」ことだけ。複数選択・動画・EXIF・保存は扱わない。[`PhotoPicker`] トレイトの同期契約は
 //! デスクトップ（macOS / Windows）専用で、iOS・Android は OS のピッカーがコールバック型のため trait を通らず、`driver` の pull 型
-//! `bridge` で結果を受ける（`driver` のモジュール doc）。Web は今は `fandhe-web-dom` が受ける（移した後は下の「Web（wasm32）」）。
+//! `bridge` で結果を受ける（`driver` のモジュール doc）。Web は `web` が受ける（下の「Web（wasm32）」）。
 //!
 //! 結果の型・検証・上限（[`PickedPhoto`]・[`validate_photo`]・[`MAX_PHOTO_BYTES`]）と 3 値（選択・キャンセル・失敗）・2 段検査・
 //! 守る範囲と既知の制約の SSOT は `fandhe_device::photo_picker` のモジュール doc（文字認識・バーコード読み取り・Web も同じ部品を使う
@@ -18,7 +18,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 選択画面は隠した `<input type="file" accept="image/*">` で開き、結果は `change` の後に届くため、[`PhotoPicker::pick`] の同期の
 //! 戻り値では返せない。同期の `platform_photo_picker()` は wasm32 でも [`UnsupportedPhotoPicker`] のまま。
 //!

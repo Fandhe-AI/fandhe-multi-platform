@@ -5,8 +5,7 @@
 //! `effect` 区画から呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。復号そのものは `fandhe_device::photo_picker::decode_for_display`
 //! （写真選択・書類スキャン・スキャナー機器が共有する 1 か所）に任せ、ここは形式名・サイズ・失敗の文言への写像だけを持つ。
 //!
-//! Web（wasm32）は今は本経路を通らず `fandhe-web-dom` の `file_picker.rs` が `createImageBitmap` で復号を確かめる
-//! （gallery は wasm32 では本 crate を依存に入れない）。本 crate の `web.rs` へ移した後（#1515）は、公開入口の
+//! Web（wasm32）は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の
 //! [`begin_photo_pick`] / [`poll_photo_pick`] / [`discard_photo_pick`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
 //! `photo_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
 //! ネイティブ版の effect は OS のピッカーへの橋渡しと `decode_for_display` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
@@ -34,12 +33,15 @@
 //! 入力は 8 MiB 上限（1 段目）。復号の辺・確保の上限と表示用の縮小は `decode_for_display` が掛け、超えたら `Internal`
 //! （成功にしない）。デスクトップ・モバイルとも PNG / JPEG のみ復号する（GIF / WebP は `Internal`）。
 
-use fandhe_core::screens::photo_pick::{
-    PhotoPickState, ShownPhoto, finish_pick, mark_picking, take_request,
-};
+use fandhe_core::screens::photo_pick::PhotoPickState;
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::photo_pick::{ShownPhoto, finish_pick, mark_picking, take_request};
+use fandhe_device::photo_picker::PickedPhoto;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_device::photo_picker::{
-    ImageFormat, MAX_PHOTO_BYTES, PickedPhoto, decode_for_display as decode_pixels,
+    ImageFormat, MAX_PHOTO_BYTES, decode_for_display as decode_pixels,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::{CompletionSender, image_store};
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -79,6 +81,7 @@ pub fn platform_photo_picker() -> Arc<dyn PhotoPicker> {
 }
 
 /// 復号確認を通った画像。
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct Decoded {
     pub(crate) image: fandhe_core::RgbaPixels,
     pub(crate) format: &'static str,
@@ -87,6 +90,7 @@ pub(crate) struct Decoded {
     pub(crate) height: u32,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn format_name(f: ImageFormat) -> &'static str {
     match f {
         ImageFormat::Jpeg => "JPEG",
@@ -98,6 +102,7 @@ fn format_name(f: ImageFormat) -> &'static str {
 
 /// 2 段目: 実際に復号できるかを確かめ、表示用の画素を作る。失敗は `Internal`。
 /// ファイル名・パス・バイト列はエラーに含めない（A09）。
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn decode_for_display(photo: &PickedPhoto) -> Result<Decoded, PhotoPickerError> {
     let d = decode_pixels(&photo.bytes, photo.format)
         .ok_or(PhotoPickerError::Internal("photo_picker decode"))?;
@@ -111,6 +116,7 @@ pub(crate) fn decode_for_display(photo: &PickedPhoto) -> Result<Decoded, PhotoPi
 }
 
 /// `PhotoPickerError` を画面の失敗文言へ写す（`Display` の内部識別子は出さない）。
+#[cfg(not(target_arch = "wasm32"))]
 fn failure_message(e: &PhotoPickerError) -> String {
     match e {
         PhotoPickerError::InvalidInput(_) => format!(
@@ -129,6 +135,7 @@ fn failure_message(e: &PhotoPickerError) -> String {
 /// 画素を `image_store` へ置く。置けなかった（今見えている（今のフレームで描かれた）画像だけで予算いっぱいのとき。`PutResult::RejectedOverBudget`）ときは、
 /// 画像を見せられないので成功にせず失敗の文言にする（嘘の成功の禁止）。見えている画像が減っていれば、次に選び直したときに置ける。
 /// モバイルで OS の選択画面を出している間は描画ループが止まり `frame` が進まないので、出す直前に見えていた画像が「今のフレーム」のまま残る。
+#[cfg(not(target_arch = "wasm32"))]
 fn store_shown(source: String, image: fandhe_core::RgbaPixels) -> Result<String, String> {
     match image_store::put(source.clone(), image) {
         image_store::PutResult::Stored => Ok(source),
@@ -137,7 +144,10 @@ fn store_shown(source: String, image: fandhe_core::RgbaPixels) -> Result<String,
 }
 
 /// 選択 → 復号確認までを行い 3 値へ写す。キャンセルは `Ok(None)`。
-#[cfg(any(test, not(any(target_os = "ios", target_os = "android"))))]
+#[cfg(any(
+    test,
+    not(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))
+))]
 fn pick_and_decode(picker: &dyn PhotoPicker) -> Result<Option<Decoded>, String> {
     match picker.pick() {
         Ok(photo) => decode_for_display(&photo)
@@ -333,9 +343,15 @@ pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
     Ok(request_id)
 }
 
-/// iOS・Android 以外では `Unsupported`（[`platform_photo_picker`] 参照）。Web（wasm32）は移した後に隠した input で開く
-/// （`contract` の「Web（wasm32）」）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// Web（wasm32）は隠した input で開き、公開入口だけの slot に結果を置く（`contract` の「Web（wasm32）」）。
+#[cfg(target_arch = "wasm32")]
+pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
+    register_teardown();
+    crate::web::begin()
+}
+
+/// iOS・Android・Web 以外では `Unsupported`（[`platform_photo_picker`] 参照）。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
     register_teardown();
     Err(PhotoPickerError::Unsupported("photo_picker"))
@@ -346,14 +362,18 @@ pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
 /// 結果は 3 値: 選択 `Ok(PickedPhoto)`（[`validate_photo`] 済み。復号できることは保証しない）、キャンセル `Err(Cancelled)`
 /// （失敗として見せない）、失敗 `Err`（上限超過は `InvalidInput`、形式不明・変換失敗・提示失敗・busy は `Internal`）。
 /// slot の要求が失われたとき（reset 等）は、1 度だけ `Err(Internal("photo_picker lost"))` を返し、以後は `None`。
-/// 並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS・Android 以外では常に `None`。
+/// 並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS・Android・Web 以外では常に `None`。
 pub fn poll_photo_pick(request_id: u64) -> Option<Result<PickedPhoto, PhotoPickerError>> {
     register_teardown();
     #[cfg(any(target_os = "ios", target_os = "android"))]
     {
         bridge::poll_public(request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::poll(request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -364,14 +384,19 @@ pub fn poll_photo_pick(request_id: u64) -> Option<Result<PickedPhoto, PhotoPicke
 /// （他人の id・画面側の id・取り出し済み・0 は `false` で何もしない）。結果が未取得でも進行中でも捨てる。
 ///
 /// discard は OS のピッカーを閉じない。ピッカーが閉じるまで次の [`begin_photo_pick`]（画面 effect の開始も）は OS 側が busy で断る。
-/// 後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。iOS・Android 以外では常に `false`。
+/// 後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。Web（wasm32）は input を外して確定を待たずに次の begin を通す
+/// （ブラウザの選択画面は閉じない）。iOS・Android・Web 以外では常に `false`。
 pub fn discard_photo_pick(request_id: u64) -> bool {
     register_teardown();
     #[cfg(any(target_os = "ios", target_os = "android"))]
     {
         bridge::discard_public(request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::discard(request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -476,7 +501,10 @@ fn drive_mobile(state: &PhotoPickState, sender: &CompletionSender<PhotoPickState
 }
 
 /// 要求 1 件を処理して完了を送る（テストから任意の実装を差し込めるよう切り出す）。
-#[cfg(any(test, not(any(target_os = "ios", target_os = "android"))))]
+#[cfg(any(
+    test,
+    not(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))
+))]
 fn drive(
     state: &PhotoPickState,
     sender: &CompletionSender<PhotoPickState>,
@@ -509,12 +537,23 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `photo_pick` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn photo_pick_effect(state: &PhotoPickState, sender: &CompletionSender<PhotoPickState>) {
     register_teardown();
     #[cfg(any(target_os = "ios", target_os = "android"))]
     drive_mobile(state, sender);
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     drive(state, sender, platform_photo_picker().as_ref());
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+#[cfg(target_arch = "wasm32")]
+pub fn photo_pick_effect(
+    state: &PhotoPickState,
+    applier: &fandhe_platform_web::Applier<PhotoPickState>,
+) {
+    register_teardown();
+    crate::web::drive(state, applier);
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
@@ -912,8 +951,8 @@ mod tests {
         bridge::reset();
     }
 
-    /// iOS・Android 以外の公開入口は `Unsupported`（デスクトップは同期の `platform_photo_picker` を使う）。
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    /// iOS・Android・Web 以外の公開入口は `Unsupported`（デスクトップは同期の `platform_photo_picker` を使う）。
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     #[test]
     fn async_entry_is_unsupported_off_mobile() {
         assert_eq!(
