@@ -3,15 +3,14 @@
 //! 選ばせた画像 1 枚を [`BarcodeReader`] で読んで `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! Web は今は `fandhe-web-dom` 側（#559）で扱い、契約の純関数 [`normalize_payloads`] だけをこの crate から使う（wasm32 では写真選択の crate
-//! に依存しないため、この driver の OS 経路は wasm32 でコンパイルされない）。契約（結果の形・失敗の区別・守る範囲）の SSOT は
-//! [`crate::contract`]。
+//! 契約（結果の形・失敗の区別・守る範囲）の SSOT は [`crate::contract`]。
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1515）は、公開入口の [`begin_barcode_scan`] / [`poll_barcode_scan`] / [`discard_barcode_scan`] の
-//! wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `barcode_scan_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
-//! 画像は写真選択の crate を通さず、`fandhe-platform-web` の隠した input の土台で選ばせる。公開入口と画面は slot を共有しない。
+//! Web（`BarcodeDetector`、#559）は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の [`begin_barcode_scan`] /
+//! [`poll_barcode_scan`] / [`discard_barcode_scan`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `barcode_scan_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。画像は写真選択の crate を通さず、`fandhe-platform-web` の隠した
+//! input の土台で選ばせる。公開入口と画面は slot を共有しない。画面の非対応はブラウザの文言（`ScanFailure::BrowserUnsupported`）にする。
 //! [`platform_barcode_scan`] は wasm32 でも `Unsupported` のまま（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担
@@ -52,6 +51,7 @@ use fandhe_device::file_picker::PickedFile;
 use fandhe_device::photo_picker::precheck_dimensions;
 #[cfg(any(test, target_os = "ios"))]
 use fandhe_device::photo_picker::validate_photo;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 #[cfg(any(test, target_os = "macos", target_os = "ios"))]
@@ -74,7 +74,7 @@ pub fn platform_barcode_scan() -> std::sync::Arc<dyn crate::contract::BarcodeRea
 
 /// `BarcodeScanError` を画面の失敗種別へ写す。内部識別子・パス・読み取った中身は利用者向け文言へ
 /// 出さず、上記以外は固定文言にする（security.md A09）。
-#[cfg(any(test, target_os = "macos", target_os = "ios"))]
+#[cfg(any(test, target_os = "macos", target_os = "ios", target_arch = "wasm32"))]
 pub(crate) fn to_failure(e: BarcodeScanError) -> ScanFailure {
     match e {
         BarcodeScanError::Unsupported(_) => ScanFailure::Unsupported,
@@ -246,9 +246,15 @@ pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     Ok(request_id)
 }
 
-/// iOS 以外では `Unsupported`（[`platform_barcode_scan`] 参照）。Web（wasm32）は移した後に隠した input で画像を選ばせて
-/// `BarcodeDetector` で読む（`contract` の「Web（wasm32）」）。
-#[cfg(not(target_os = "ios"))]
+/// Web（wasm32）は隠した input で画像を選ばせて `BarcodeDetector` で読み、公開入口だけの slot に結果を置く
+/// （`contract` の「Web（wasm32）」。`BarcodeDetector` が無ければ開かずに `Unsupported`）。
+#[cfg(target_arch = "wasm32")]
+pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
+    crate::web::begin()
+}
+
+/// iOS・Web 以外では `Unsupported`（[`platform_barcode_scan`] 参照）。
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     Err(BarcodeScanError::Unsupported("barcode_scan"))
 }
@@ -257,13 +263,17 @@ pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
 ///
 /// 結果は 3 値: 選択・読み取り `Ok(Some(..))`（0 件・0 行は成功）、キャンセル `Ok(None)`（失敗ではない）、失敗 `Err`（上限超過は `InvalidInput`、
 /// ヘッダー不正・OS の失敗・写真選択の失敗・busy は `Internal` 等）。slot の要求が失われたとき（reset 等）は、1 度だけ
-/// `Err(Internal("barcode_scan lost"))` を返し、以後は `None`。並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS 以外では常に `None`。
+/// `Err(Internal("barcode_scan lost"))` を返し、以後は `None`。並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS・Web 以外では常に `None`。
 pub fn poll_barcode_scan(request_id: u64) -> Option<Result<Option<Vec<String>>, BarcodeScanError>> {
     #[cfg(target_os = "ios")]
     {
         bridge::poll_public(request_id)
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::poll(request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -274,13 +284,18 @@ pub fn poll_barcode_scan(request_id: u64) -> Option<Result<Option<Vec<String>>, 
 /// （他人の id・画面側の id・取り出し済み・0 は `false` で何もしない）。結果が未取得でも進行中でも捨てる。
 ///
 /// discard は写真選択の画面を閉じない。画面が閉じるまで次の [`begin_barcode_scan`]（画面 effect の開始も）は、OS の観測で写真選択側が busy を返し、
-/// 失敗（`Internal`）で終わる。後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。iOS 以外では常に `false`。
+/// 失敗（`Internal`）で終わる。後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。Web（wasm32）は input を外して
+/// 確定を待たずに次の begin を通す（ブラウザの選択画面は閉じない）。iOS・Web 以外では常に `false`。
 pub fn discard_barcode_scan(request_id: u64) -> bool {
     #[cfg(target_os = "ios")]
     {
         bridge::discard_public(request_id)
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::discard(request_id)
+    }
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -288,6 +303,7 @@ pub fn discard_barcode_scan(request_id: u64) -> bool {
 }
 
 /// `registry.rs` の `effect` 区画から `barcode_scan` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn barcode_scan_effect(state: &BarcodeScanState, sender: &CompletionSender<BarcodeScanState>) {
     #[cfg(target_os = "macos")]
     drive_desktop(
@@ -302,8 +318,48 @@ pub fn barcode_scan_effect(state: &BarcodeScanState, sender: &CompletionSender<B
     finish_unsupported(state, sender);
 }
 
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// `BarcodeDetector` が無ければ選択画面を開かず非対応で完了する（選ばせてから「非対応」と言わない）。それ以外は開いて、確定を
+/// `finish_scan` で反映する（破棄したマウント・古い世代への反映は `Applier::apply` と世代照合が捨てる）。
+#[cfg(target_arch = "wasm32")]
+pub fn barcode_scan_effect(
+    state: &BarcodeScanState,
+    applier: &fandhe_platform_web::Applier<BarcodeScanState>,
+) {
+    let Some(generation) = take_request(state) else {
+        return;
+    };
+    applier.apply(mark_scanning);
+    let finish = move |s: &mut BarcodeScanState, r: crate::web::Outcome| {
+        finish_scan(s, generation, r.map_err(web_failure));
+    };
+    if !crate::web::detector_available() {
+        applier.apply(move |s| finish(s, Err(BarcodeScanError::Unsupported("barcode_scan"))));
+        return;
+    }
+    let done_applier = applier.clone();
+    let opened = crate::web::scan_for_mount(applier.mount_id(), move |result| {
+        done_applier.apply(move |s| finish(s, result));
+    });
+    if opened.is_err() {
+        applier.apply(move |s| finish(s, Err(BarcodeScanError::Internal("barcode_scan present"))));
+    }
+}
+
+/// Web の画面の失敗の写像。非対応は端末でなくブラウザの文言（`BrowserUnsupported`）にし、それ以外は [`to_failure`] と同じ。
+#[cfg(any(test, target_arch = "wasm32"))]
+fn web_failure(e: BarcodeScanError) -> ScanFailure {
+    match e {
+        BarcodeScanError::Unsupported(_) => ScanFailure::BrowserUnsupported,
+        e => to_failure(e),
+    }
+}
+
 /// 対応表で `no` / 対象外の OS: 写真選択を開かず `Unsupported` で完了させる。
-#[cfg(any(test, not(any(target_os = "macos", target_os = "ios"))))]
+#[cfg(any(
+    test,
+    not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))
+))]
 fn finish_unsupported(state: &BarcodeScanState, sender: &CompletionSender<BarcodeScanState>) {
     let Some(generation) = take_request(state) else {
         return;
@@ -997,8 +1053,8 @@ mod tests {
         bridge::reset();
     }
 
-    /// iOS 以外の公開入口は `Unsupported`。
-    #[cfg(not(target_os = "ios"))]
+    /// iOS・Web 以外の公開入口は `Unsupported`。
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     #[test]
     fn async_entry_is_unsupported_off_ios() {
         assert_eq!(
@@ -1007,5 +1063,33 @@ mod tests {
         );
         assert!(poll_barcode_scan(1).is_none());
         assert!(!discard_barcode_scan(1));
+    }
+
+    /// Web の画面: 非対応はブラウザの文言、上限超過・それ以外は端末と同じ文言（移す前の `fandhe-web-dom` と同じ）。
+    #[test]
+    fn web_failure_maps_unsupported_to_browser() {
+        use fandhe_core::screens::barcode_scan::BROWSER_UNSUPPORTED_STATUS;
+        assert_eq!(
+            web_failure(BarcodeScanError::Unsupported("barcode_scan")),
+            ScanFailure::BrowserUnsupported
+        );
+        assert_eq!(
+            web_failure(BarcodeScanError::InvalidInput("photo_picker size")),
+            ScanFailure::InvalidInput
+        );
+        assert_eq!(
+            web_failure(BarcodeScanError::Internal("barcode_scan detect")),
+            to_failure(BarcodeScanError::Internal("x"))
+        );
+        let mut s = BarcodeScanState::default();
+        request_scan(&mut s);
+        mark_scanning(&mut s);
+        let g = s.generation;
+        finish_scan(
+            &mut s,
+            g,
+            Err(web_failure(BarcodeScanError::Unsupported("barcode_scan"))),
+        );
+        assert_eq!(s.error, BROWSER_UNSUPPORTED_STATUS);
     }
 }

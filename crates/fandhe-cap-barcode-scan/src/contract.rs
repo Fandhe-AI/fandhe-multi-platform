@@ -33,7 +33,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! `BarcodeDetector.detect()` は Promise で結果を返すため [`BarcodeReader::read`] の同期の戻り値では返せず、同期の
 //! `platform_barcode_scan()` は wasm32 でも [`UnsupportedBarcodeReader`] のまま。iOS と同じく begin / poll / discard を使う。
 //!

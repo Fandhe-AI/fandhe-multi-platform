@@ -387,7 +387,7 @@ pub fn mount_video_capture_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「バーコード・QR 読み取り」（Issue #559）をマウントする
-/// 検証専用エントリポイント。`super::barcode_scan::barcode_scan_effect` を effect として渡す。
+/// 検証専用エントリポイント。`fandhe_cap_barcode_scan::driver::barcode_scan_effect`（wasm32 版、#1515）を effect として渡す。
 #[wasm_bindgen]
 pub fn mount_barcode_scan_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -397,7 +397,7 @@ pub fn mount_barcode_scan_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_barcode_scan_screen(&initial_state),
         initial_state,
-        super::barcode_scan::barcode_scan_effect,
+        fandhe_cap_barcode_scan::driver::barcode_scan_effect,
     )
 }
 

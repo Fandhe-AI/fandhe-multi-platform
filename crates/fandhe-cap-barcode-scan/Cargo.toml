@@ -18,10 +18,19 @@ fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
 # 画像を選ばせる OS 機能（PHPicker・`NSOpenPanel`）は写真選択の機能 crate のものを使う（consumer-app-structure.md §8）。
-# Android・wasm32 は読み取りの実装が無い（Web の本体は `fandhe-web-dom`。契約の純関数だけをこの crate から使う）ため依存を張らない
+# Android は読み取りの実装が無く、wasm32 は隠した input の土台で選ばせる（web.rs）ため依存を張らない
 # （写真選択の Java helper・provider や画像復号の依存を混ぜない）。Windows・Linux は `Unsupported` を返すだけで、写真選択の宣言は無い。
 [target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
 fandhe-cap-photo-picker = { path = "../fandhe-cap-photo-picker" }
+
+# Web（wasm32）の隠した input での選択と `createImageBitmap` → `BarcodeDetector.detect()`（web.rs）。
+# `<input>` の生成・購読・解放は土台が持つ。`BarcodeDetector` は web-sys に型が無いため `Reflect` で呼ぶ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Blob", "BlobPropertyBag", "File", "ImageBitmap", "Window"] }
 
 [dev-dependencies]
 # macOS の実 OS テストで PNG を作る。

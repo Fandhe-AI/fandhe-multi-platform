@@ -1449,9 +1449,14 @@ dependencies = [
  "fandhe-core",
  "fandhe-device",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-runtime",
  "image",
+ "js-sys",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
