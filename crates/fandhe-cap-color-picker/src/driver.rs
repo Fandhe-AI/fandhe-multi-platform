@@ -11,7 +11,10 @@
 //! - Windows: `ColorPicker` トレイトを UI スレッドで同期に呼ぶ [`drive`]（`windows_color_picker`、
 //!   print と同じ同期モーダル）
 //! - Android・Linux: `UnsupportedColorPicker` で `Unsupported` を画面へ出す（成功にしない）
-//! - Web は対象外。`fandhe-web-dom` が持つ（#943）
+//! - Web は今は対象外で `fandhe-web-dom` が持つ（#943）。本 crate の `web.rs` へ移した後（#1515）は、公開入口の
+//!   [`begin_color_pick`] / [`poll_color_pick`] と新しい `discard_color_pick` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
+//!   `color_picker_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
+//!   ネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）
 //!
 //! 後続の子（#942・#943）はこのファイルの dispatch・cfg・fallback を触らない。
 
@@ -176,7 +179,8 @@ pub fn begin_color_pick() -> Result<u64, ColorPickerError> {
     Ok(request_id)
 }
 
-/// macOS・iOS 以外には OS コールバック型の実装がない（成功へは倒さず `Unsupported`）。
+/// macOS・iOS 以外には OS コールバック型の実装がない（成功へは倒さず `Unsupported`）。Web（wasm32）は移した後に
+/// `<input type="color">` で開く（`contract` の「Web（wasm32）」）。
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub fn begin_color_pick() -> Result<u64, ColorPickerError> {
     Err(ColorPickerError::Unsupported)

@@ -1,7 +1,8 @@
 //! color-picker（OS の色の選択ダイアログ）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`color_picker_pick_effect`）と、契約の純関数（`color_from_input_value`・
-//! `INITIAL_RGB`）と `ColorPickerError` を共有する `fandhe-web-dom`（Web 実装本体は `fandhe-web-dom` に残る）。
+//! `INITIAL_RGB`）と `ColorPickerError` を共有する `fandhe-web-dom`（Web 実装本体は今は `fandhe-web-dom` に残る。#1515 で本 crate の
+//! `web.rs` へ移し、wasm32 の begin / poll / discard と DOM 出力の画面で使う）。
 //! iOS（`UIColorPickerViewController`）・macOS（`NSColorPanel`）・Windows（`ChooseColorW`）が実装し、他の OS は `Unsupported`。
 //! 色の型と検証はスポイト（eye-dropper）と共有するため `fandhe-device` に残してある。
 //! 守る範囲は範囲外の値・変換失敗・キャンセルを成功色に畳まないこと。守らない範囲は表示中の他機能の操作（Windows は

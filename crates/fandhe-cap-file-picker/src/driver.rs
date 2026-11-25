@@ -3,8 +3,15 @@
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! 非 wasm32 でのみ使われる（Web は `fandhe-web-dom::file_picker` が別経路）。入口は [`platform_file_picker`]（デスクトップの同期経路）と
+//! 今は非 wasm32 でのみ使われる（Web は `fandhe-web-dom::file_picker` が別経路）。入口は [`platform_file_picker`]（デスクトップの同期経路）と
 //! `file_pick_effect`（画面レジストリへ配線する effect）。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1515）は、公開入口の [`begin_file_pick`] / [`poll_file_pick`] / [`discard_file_pick`] の wasm32 分岐と、
+//! DOM 出力の画面用の同名の wasm32 版 `file_pick_effect`・`tsv_import_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 公開入口と画面は slot を共有しない。[`platform_file_picker`] は wasm32 でも `Err` のまま。ネイティブ版の effect は OS の
+//! ダイアログへの橋渡しを使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # デスクトップ（macOS/Windows）: `FilePicker` トレイト経由の同期呼び出し
 //!
@@ -536,7 +543,8 @@ pub fn begin_file_pick() -> Result<u64, FilePickerError> {
     Ok(request_id)
 }
 
-/// iOS・Android 以外では `Unsupported`（モジュール doc・[`platform_file_picker`] 参照）。
+/// iOS・Android 以外では `Unsupported`（モジュール doc・[`platform_file_picker`] 参照）。Web（wasm32）は移した後に隠した input で開く
+/// （`contract` の「Web（wasm32）」）。
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn begin_file_pick() -> Result<u64, FilePickerError> {
     Err(FilePickerError::Unsupported)

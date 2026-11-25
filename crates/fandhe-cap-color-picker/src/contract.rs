@@ -2,7 +2,7 @@
 //!
 //! 固定の初期色 [`INITIAL_RGB`] から OS 標準の色選択 UI で 1 色を選ばせ、sRGB の `#rrggbb` で返す。
 //! 呼び出し元は本 crate の effect ドライバ（`driver.rs`。macOS・Windows・iOS）と、
-//! Web 子（#943）の `fandhe-web-dom`。画面から色を拾う eye-dropper とは別機能。
+//! Web 子（#943）の `fandhe-web-dom`（今。移した後は下の「Web（wasm32）」）。画面から色を拾う eye-dropper とは別機能。
 //! 色の型は [`fandhe_device::eye_dropper::PickedColor`] を使い、エラー識別子だけ `color_picker` へ付け替える。
 //!
 //! # 結果の区別（嘘の成功を作らない）
@@ -33,6 +33,28 @@
 //! # 情報非保持
 //!
 //! 選んだ色（フィンガープリントに使える）、HRESULT・拡張エラーの値はログ・エラーに出さず永続化しない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! `<input type="color">` の結果は `change` の後に届くため [`ColorPicker`] の同期の戻り値では返せず、同期の
+//! `platform_color_picker()` は wasm32 でも `Unsupported` のまま。macOS・iOS と同じく begin / poll を使い、discard を新しく足す。
+//!
+//! - 入口: `begin_color_pick` / `poll_color_pick` に wasm32 分岐を足し、新しい `discard_color_pick(id) -> bool` を全ターゲットに足す。
+//!   wasm32 以外の discard は `false` で何もしない（macOS・iOS の今の動きを変えない）
+//! - begin: `fandhe_platform_web` の隠した input の土台（`fandhe-platform-web` の crate doc）で、持ち主を公開入口にして、初期値
+//!   （[`INITIAL_RGB`] を `#rrggbb` にしたもの）を入れてから購読した `<input type="color">` を開いて要求 id を返す（`showPicker()` が有ればそれ、
+//!   無ければ `click()`）。`type` を読み戻して `color` でない → `Err(Unsupported)`、公開入口の要求が途中 →
+//!   `Err(Internal("color_picker busy"))`、作れない・`showPicker()` の例外 → `Err(Internal("color_picker present"))`。どれも結果は届かない
+//! - 結果（poll で 1 度だけ）: `change` の `value` を [`color_from_input_value`] に通した `Ok(PickedColor)`。通らない →
+//!   `Err(Internal("color_picker hex"))`。結果を置いたら `fandhe_runtime::request_repaint()` で次フレームを起こす
+//! - `Cancelled` は返さない: `<input type="color">` は閉じた通知を出さず、色を変えずに閉じても `change` が来ない（上の「守らない」の
+//!   区別できない場合）。そのため要求は確定しないまま残り、呼び出し側が「やめる」の操作で `discard_color_pick` を呼ぶ。discard は
+//!   記録を捨て、土台の `close_input` で input と購読を外し、確定を待たずに次の begin を通す（ブラウザの選択画面は閉じない）
+//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `color_picker_pick`。マウントごと）と共有しない（#1512〜#1514 の
+//!   例外と同じ）
+//! - DOM 出力の画面の挙動（画面の「やめる」・世代の古い input の解放）は移す前と同じ。画面の破棄で土台がそのマウントの input を閉じる
+//! - 期限は張らない。`pagehide` でも閉じない。選んだ色・例外の `message` はログへ出さない
 
 use crate::error::ColorPickerError;
 use fandhe_device::eye_dropper::{PickedColor, color_from_rgb, color_from_srgb_hex};
