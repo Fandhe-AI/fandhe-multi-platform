@@ -127,6 +127,8 @@ fandhe-cap-audio-devices = { path = "../fandhe-cap-audio-devices" }
 fandhe-cap-local-fonts = { path = "../fandhe-cap-local-fonts" }
 # file-watch の DOM 出力の画面の effect（wasm32 版 `driver::file_watch_show_effect`。Web 実装は機能 crate の `web.rs`、#1514）。
 fandhe-cap-file-watch = { path = "../fandhe-cap-file-watch" }
+# file-picker・tsv-parse の DOM 出力の画面の effect（wasm32 版 `driver::file_pick_effect`・`tsv_import_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
+fandhe-cap-file-picker = { path = "../fandhe-cap-file-picker" }
 # on-device-llm の Web 実装（`on_device_llm_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
 # contacts の Web 実装（`contact_pick_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。

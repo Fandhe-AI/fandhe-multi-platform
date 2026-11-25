@@ -5,7 +5,7 @@
 //!
 //! iOS/Android/Web は本トレイトを通らない。OS がコールバック型（ダイアログ提示 → 結果を非同期通知）であり、ワーカースレッド +
 //! mailbox で同期化するとトレイト実装・mailbox・コア状態機械の 3 層管理が生まれ、再生成・プロセス死・遅延配送で継ぎ目がずれるため。
-//! 代わりに `driver`（iOS/Android 橋渡し）と今の Web（`fandhe-web-dom`。移した後は下の「Web（wasm32）」）は、コアの画面状態機械 `fandhe_core::screens::file_pick`
+//! 代わりに `driver`（iOS/Android 橋渡し）と Web（`web`。下の「Web（wasm32）」）は、コアの画面状態機械 `fandhe_core::screens::file_pick`
 //! （`take_request`/`finish_pick` + `generation` 照合）へ OS コールバックから直接書き戻す。OS 側の責務は
 //! 「ダイアログ提示 → 結果を渡された要求 ID（橋渡し側がプロセス内で採番。`generation` との対応は橋渡し側が持つ）付きで 1 回だけ通知 →
 //! 一時ファイルの後始末」のみとし、ネイティブ（iOS/Android）の読み取り・8 MiB 判定は `fandhe-device::file_picker` の
@@ -29,7 +29,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 隠した `<input type="file">` の結果は `change` の後に届くため [`FilePicker::pick`] の同期の戻り値では返せず、同期の
 //! `platform_file_picker()` は wasm32 でも `Err`（固定の案内）のまま。iOS・Android と同じく begin / poll / discard を使う。
 //!

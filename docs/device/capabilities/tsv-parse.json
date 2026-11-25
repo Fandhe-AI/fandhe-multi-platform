@@ -53,16 +53,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "なし（OS API 不要。ファイル取得は file-picker 行の `<input type=\"file\">` を再利用）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/file",
       "safari": "対応（`<input type=\"file\">` 固定。file-picker 行と同じ）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web でも TSV の解析（`fandhe_core::tsv::parse_tsv`、純関数）は動くが、ファイルの取得（file-picker）が未対応（`platform_file_picker()` は「この環境ではファイル選択ダイアログを使えません」の `Err`、`begin_file_pick` は `Unsupported`）。機能 crate への移行は #1456 の後続。実装済み（Issue 旧#981）。TSV の解析自体は `fandhe-core` の純粋関数 `tsv::parse_tsv` で OS 依存ゼロ。ファイル取得は既存の `fandhe-web-dom::file_picker` の `<input type=\"file\">` 配線（Issue 旧#875）をジェネリック化し、`WebPickHooks<S>` 経由で file_pick / tsv_import の 2 画面が共有する形にした。新しい web-sys feature・権限は追加していない。ヘッドレス Chrome で正常系・失敗系（UTF-8 でない・列数不一致）・キャンセル（`cancel` イベント）・サンプル読み込みを確認済み。Safari・Firefox と実ダイアログの操作は未確認",
+      "note": "実装済み（Issue 旧#981、#1515 で機能 crate `fandhe-cap-file-picker` の `web.rs` へ移した）。`#[fandhe::main]` の Web は `begin_file_pick` の結果を `fandhe_core::tsv::parse_tsv` へ渡す（ネイティブと同じ。tsv-parse の公開入口は無い）。TSV の解析自体は `fandhe-core` の純粋関数 `tsv::parse_tsv` で OS 依存ゼロ。ファイル取得は file-picker 行の `<input type=\"file\">`（隠した input の土台）を `driver` の `PickHooks<S>` 経由で file_pick / tsv_import の 2 画面が共有する。新しい web-sys feature・権限は追加していない。ヘッドレス Chrome で正常系・失敗系（UTF-8 でない・列数不一致）・キャンセル（`cancel` イベント）・サンプル読み込みを確認済み。Safari・Firefox と実ダイアログの操作は未確認",
       "sourceName": [
         "TSV ファイル選択・解析"
       ],
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "crates/fandhe-core/src/tsv.rs + crates/fandhe-core/src/screens/tsv_import.rs + crates/fandhe-web-dom/src/file_picker.rs（tsv_import_effect）+ crates/fandhe-web-dom/src/demo.rs（mount_tsv_import_screen）、Issue 旧#981"
+      "impl": "crates/fandhe-core/src/tsv.rs + crates/fandhe-core/src/screens/tsv_import.rs + crates/fandhe-cap-file-picker/src/web.rs + crates/fandhe-cap-file-picker/src/driver.rs（tsv_import_effect）+ crates/fandhe-web-dom/src/demo.rs（mount_tsv_import_screen）、Issue 旧#981・#1515"
     }
   },
   "note": "`fandhe-core` の純粋関数 `tsv::parse_tsv`（UTF-8 判定・BOM 除去・CRLF/空行処理・列数照合・1 MiB / 1 万行上限）として実装済み（Issue 旧#980）。OS 依存 API を要さないため、この 1 実装のみで全 OS 共通に届く。ファイル取得は既存の file-picker 橋渡しを再利用し、新しい OS API・権限は追加していない",

@@ -329,7 +329,7 @@ pub fn mount_tts_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ Phase 11 型サンプル「ファイル選択」（Issue #875）を
-/// マウントする検証専用エントリポイント。`super::file_picker::file_pick_effect` を
+/// マウントする検証専用エントリポイント。`fandhe_cap_file_picker::driver::file_pick_effect`（wasm32 版、#1515）を
 /// effect として渡すため、非表示 `<input type="file">` 経由の選択 → 読み取りが動く。
 ///
 /// 画面は `current_screen(&FilePickState::default())`（= 要求なしの状態）で固定する。
@@ -348,7 +348,7 @@ pub fn mount_file_pick_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_file_pick_screen(&initial_state),
         initial_state,
-        super::file_picker::file_pick_effect,
+        fandhe_cap_file_picker::driver::file_pick_effect,
     )
 }
 
@@ -996,7 +996,7 @@ pub fn mount_screen_capture_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「TSV 読み込み」（親 #979、Issue #981）をマウントする
-/// 検証専用エントリポイント。`super::file_picker::tsv_import_effect` を effect として
+/// 検証専用エントリポイント。`fandhe_cap_file_picker::driver::tsv_import_effect`（wasm32 版、#1515）を effect として
 /// 渡すため、`file_pick`（Issue #875）と共有する非表示 `<input type="file">` 経由の
 /// 選択 → 読み取り → `fandhe_core::tsv::parse_tsv` での解析が動く。
 ///
@@ -1017,7 +1017,7 @@ pub fn mount_tsv_import_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_tsv_import_screen(&initial_state),
         initial_state,
-        super::file_picker::tsv_import_effect,
+        fandhe_cap_file_picker::driver::tsv_import_effect,
     )
 }
 

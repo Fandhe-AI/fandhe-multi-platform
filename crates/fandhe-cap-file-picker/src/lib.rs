@@ -15,7 +15,8 @@
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`file_pick_effect`・`tsv_import_effect`）。
 //! Android の JNI 受け口（`nativeOnFilePickerResult`）と iOS の FFI 受け口は、この crate 内の `bridge::deliver` へ結果を届ける。
-//! この crate に `reset_pending_tracking` は無い。Web の実体は今は `fandhe-web-dom` に残る（#1515 で本 crate の `web.rs` へ移し、wasm32 の begin / poll / discard と DOM 出力の 2 画面で使う）。
+//! この crate に `reset_pending_tracking` は無い。Web の実体は `web`（#1515 で `fandhe-web-dom` から移した）で、wasm32 の begin / poll / discard と
+//! DOM 出力の 2 画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::file_pick_effect`・`tsv_import_effect` を渡す）が使う。
 //!
 //! 守る範囲: 1 プロセス内での要求と結果の順序・嘘の成功の禁止（キャンセルと失敗を区別し、古い世代の結果は捨てる。ダイアログを使えない
 //! 環境でダミー実装へ倒さない）・選んだファイルのパスと中身をログに出さないこと・サイズ上限（`MAX_FILE_BYTES`）。守らない範囲:
@@ -41,6 +42,8 @@ pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 pub use contract::*;
 #[cfg(any(target_os = "macos", target_os = "windows"))]

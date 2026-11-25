@@ -19,8 +19,8 @@
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
-//! - [`file_picker`]: `wasm32` 専用。「ファイル選択」画面の Web 経路（Issue #875）。
-//!   「TSV 読み込み」画面（Issue #981）とも `<input type="file">` 配線を共有する
+//! - [`file_picker`]: `wasm32` 専用。「写真選択」画面の Web 経路（Issue #1103）と、「動画の撮影」と共有する
+//!   `<input type="file">` の駆動。「ファイル選択」「TSV 読み込み」は機能 crate `fandhe-cap-file-picker` へ移した（#1515）
 //! - [`barcode_scan`]: 「バーコード・QR 読み取り」画面の Web 経路（Issue #559）。写真選択の配線は
 //!   [`file_picker`] と共有する
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
@@ -83,7 +83,7 @@ pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
 
-/// Phase 11 型サンプル「ファイル選択」の Web 経路（Issue #875、`wasm32` 専用）。
+/// 型サンプル「写真選択」の Web 経路と `<input type="file">` の共通の駆動（`wasm32` 専用。ファイル選択は #1515 で機能 crate へ移した）。
 #[cfg(target_arch = "wasm32")]
 pub mod file_picker;
 

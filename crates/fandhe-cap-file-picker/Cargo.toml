@@ -22,6 +22,12 @@ thiserror = { workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 rfd = { workspace = true }
 
+# Web（wasm32）の隠した input での選択（web.rs）と DOM 出力の画面の effect（driver.rs）。`<input>` の生成・購読・解放は土台が持つ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["File"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
