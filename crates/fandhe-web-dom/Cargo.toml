@@ -79,7 +79,7 @@ fandhe-cap-display-refresh-hdr = { path = "../fandhe-cap-display-refresh-hdr" }
 fandhe-cap-media-cast = { path = "../fandhe-cap-media-cast" }
 # compose-mail-sms の Web 実装（`compose_mail_sms_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-compose-mail-sms = { path = "../fandhe-cap-compose-mail-sms" }
-# barcode-scan の契約の純関数（`normalize_payloads`）。Web 実装本体は本クレートに残る。wasm32 では写真選択の crate に依存しない。
+# barcode-scan の DOM 出力の画面の effect（wasm32 版 `driver::barcode_scan_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
 fandhe-cap-barcode-scan = { path = "../fandhe-cap-barcode-scan" }
 # nfc の Web 実装（`nfc_read_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
 fandhe-cap-nfc = { path = "../fandhe-cap-nfc" }
@@ -217,9 +217,8 @@ web-sys = { workspace = true, features = [
     "File",
     "FileList",
     "Blob",
-    # 復号確認の `createImageBitmap`（`ImageBitmap`）、`blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。
-    # 写真選択（Issue #1103）は機能 crate へ移した（#1515）。今はバーコード読み取り・動画の撮影が使う。
-    "ImageBitmap",
+    # `blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。動画の撮影・メディア再生が使う。
+    # `createImageBitmap`（`ImageBitmap`）を使う写真選択・バーコード読み取りは機能 crate へ移した（#1515）。
     "Url",
     "BlobPropertyBag",
     # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。

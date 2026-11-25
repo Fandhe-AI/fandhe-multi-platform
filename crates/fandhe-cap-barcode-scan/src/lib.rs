@@ -1,17 +1,18 @@
 //! 画像内のバーコード・QR 読み取り（barcode-scan）の機能 crate（REQ-21 / TASK-21.4、Issue #1355、手順は
 //! `docs/operations/capability-crate-migration.md`）。写真選択（機能 crate `fandhe-cap-photo-picker`）で選んだ画像 1 枚のバーコード・QR を読み、
-//! 中身の文字列の一覧を返す。macOS・iOS は Vision `VNDetectBarcodesRequest`。Web は今は `fandhe-web-dom`（`BarcodeDetector`）が本体を持ち、
-//! この crate の契約の純関数（[`normalize_payloads`]）だけを使う（#1515 で本 crate の `web.rs` へ移し、wasm32 の begin / poll / discard と
-//! DOM 出力の画面で使う）。Android・Windows は OS 標準の API が無く対象外（`Unsupported`）。
+//! 中身の文字列の一覧を返す。macOS・iOS は Vision `VNDetectBarcodesRequest`。Web は `web`（`BarcodeDetector`。#1515 で `fandhe-web-dom`
+//! から移した）で、wasm32 の begin / poll / discard と DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の
+//! `driver::barcode_scan_effect` を渡す）が使う。Android・Windows は OS 標準の API が無く対象外（`Unsupported`）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、iOS の写真選択との接続は
 //! `ios_effect`（`driver` 内））を 1 つに集める。画面の状態型を参照してよいのは `driver` だけ。状態型に依存しない入口は 2 つ。同期の
-//! [`platform_barcode_scan`]（macOS は Vision、それ以外は `Unsupported`）と、iOS の非同期の [`begin_barcode_scan`] / [`poll_barcode_scan`] /
-//! [`discard_barcode_scan`]（写真選択を開いて選ばれた画像を読む。画面 effect と同じ slot を持ち主で分けて共有し、進行中は busy で断る）。
+//! [`platform_barcode_scan`]（macOS は Vision、それ以外は `Unsupported`）と、iOS・Web の非同期の [`begin_barcode_scan`] / [`poll_barcode_scan`] /
+//! [`discard_barcode_scan`]（写真選択を開いて選ばれた画像を読む。iOS は画面 effect と同じ slot を持ち主で分けて共有し、Web は公開入口だけの
+//! slot を持つ。進行中は busy で断る）。
 //! フレームワークの外のアプリも使える。
 //!
 //! 画像を選ばせる OS 機能は `fandhe-cap-photo-picker` に依存して使う（Android・wasm32 を除く）。呼び出し元は最終成果物
-//! （`fandhe-gallery`）の画面レジストリ（`barcode_scan_effect`）と、`fandhe-web-dom`（契約の純関数）。
+//! （`fandhe-gallery`）の画面レジストリ（`barcode_scan_effect`）と、`fandhe-web-dom` の DOM 出力の画面（wasm32 版の `barcode_scan_effect`）。
 //!
 //! 守る範囲: 1 画面・1 プロセス内での要求と完了の順序（画面の世代照合）・嘘の成功の禁止（失敗・復号不能を 0 件の成功へ畳まない。0 件は
 //! 「コードが無い」成功）・ワーカーが持つバイト列の解放。読んだ中身は信頼できない入力として扱い、表示するだけで URL でも開かず、
@@ -29,6 +30,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 pub use contract::*;
 pub use driver::begin_barcode_scan;
