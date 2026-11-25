@@ -9,7 +9,7 @@
 //! [`platform_file_watch`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos_file_watch`、Windows: `windows_file_watch`（#1411）、
 //! iOS: `ios_file_watch`（#1412）、Android: `android_file_watch`（#1413））。それ以外は
-//! `UnsupportedFileWatch` 固定で、ダミーの成功実装へは倒さない。Web は本ドライバを通らない（#1414）。
+//! `UnsupportedFileWatch` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない（#1414。移した後は下の「Web（wasm32）」）。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS / iOS は
 //! `extern "C"` の受け口 `fandhe_rust_file_watch_fire` を使う。
 //!
@@ -30,6 +30,13 @@
 //! 選んだフォルダでは `create_dir_all` も確認用の操作もしない（コア側が操作要求を立てない）。
 //!
 //! エラー文言・ログにパス・ファイル名・OS のメッセージを出さない（security.md A09）。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1514）は、[`platform_file_watch`] の wasm32 分岐が Web の実装（`FileSystemObserver` + OPFS）を返し、
+//! 公開入口の `begin_file_watch_scan` / `poll_file_watch_scan` / `discard_file_watch_scan` と、DOM 出力の画面用の同名の wasm32 版
+//! `file_watch_show_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は observer と記録を
+//! 共有しない。ネイティブ版の effect は `std::fs` の走査とフォルダ選択を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -64,6 +71,7 @@ const PICK_FAILED: &str = "フォルダの選択";
 const WORK_DIR_NAME: &str = "file-watch";
 
 /// 現在のプラットフォームに応じた `FileWatch` 実装を返す（状態を持たないため呼び出しごとに構築）。
+/// Web（wasm32）は移した後に Web の実装を返す（走査は begin / poll。`contract` の「Web（wasm32）」）。
 pub fn platform_file_watch() -> Arc<dyn FileWatch> {
     #[cfg(target_os = "windows")]
     {

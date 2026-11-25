@@ -5,9 +5,10 @@
 //! [`SOURCE_FRAMES`] フレーム＝2 秒・映像のみ・H.264）を OS の変換経路で小さい解像度の MP4 へ
 //! 1 回書き出す」ことだけ。保存・共有・再生・進捗・取り消し・形式の選択・利用者の動画は扱わない。
 //! 対象は macOS / iOS（`AVAssetWriter` + `AVAssetExportSession`）、Windows（`MediaTranscoder`）、
-//! Android（`MediaCodec` + `MediaMuxer`）、Web（WebCodecs。コンテナなし）。
+//! Android（`MediaCodec` + `MediaMuxer`）、Web（WebCodecs）。
 //! 一発呼び出し型の同期 API で、呼び出し側（`driver` の effect ドライバ）は
-//! UI を止めないようワーカースレッドから呼ぶ。元動画のフレームの絵は [`fill_source_frame_bgra`] が
+//! UI を止めないようワーカースレッドから呼ぶ。Web は今は DOM 出力の画面だけが `fandhe-web-dom` の非同期 effect で
+//! 変換する（出力はコンテナなしの符号化チャンク。移した後は下の「Web（wasm32）」）。元動画のフレームの絵は [`fill_source_frame_bgra`] が
 //! 作り、Apple・Windows・Web が共用する。
 //!
 //! # 契約
@@ -41,6 +42,42 @@
 //! `MediaStreamSource`・`VideoFrame` の解放。
 //! 守らない範囲: OS ごとの所要時間・ビットレート・符号形式の違い、Apple のプリセットが決める出力寸法、
 //! 背景へ移ったときの OS の挙動、複数プロセス・複数タブ。出力のバイト列・OS のエラー文はログへ出さない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1514）の契約。移すまで wasm32 は `Unsupported`。
+//! WebCodecs（`VideoEncoder` / `VideoDecoder` / `VideoFrame`）は Promise とコールバックで結果を返し、[`VideoTranscode::transcode`] の
+//! 同期の戻り値では返せない。そのため同期の `platform_video_transcode()` は wasm32 でも [`UnsupportedVideoTranscode`]。
+//!
+//! - 入口: 新しい `begin_video_transcode()` が要求 id を返し、`poll_video_transcode(id)` が
+//!   `Option<Result<Vec<u8>, VideoTranscodeError>>` を 1 度だけ返す。使わない要求は `discard_video_transcode(id)` で捨てる。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`VideoTranscode`] を使う）。入力は無い（元動画は
+//!   [`fill_source_frame_bgra`] で作る。ネイティブと同じ）
+//! - 出力はネイティブと同じ MP4 のバイト列で、成功は上の「契約」と同じく [`check_mp4_video`] を満たしたものだけ。WebCodecs は
+//!   コンテナを作らないため、符号化チャンクのバイト列（`copyTo`）・時刻・キーフレームの印と `decoderConfig.description`（avcC）を
+//!   `fandhe-device` の MP4 の書き出し（別 PR で先に足す。外部依存なし）で包む。包む前に、DOM 出力の画面と同じく `VideoDecoder` で
+//!   復号し直して [`check_decoded`] に通す（寸法は [`TARGET_WIDTH`]×[`TARGET_HEIGHT`] を符号化器へ渡す）
+//! - 符号形式は H.264（`avc1.42001f`、`avc: { format: "avc" }`）だけ。`isConfigSupported` で符号化と復号の両方に対応しなければ
+//!   `Err(Unsupported)`。VP9・VP8 しか使えないブラウザは公開入口では `Unsupported`（MP4 へ包む形式を H.264 に限るため。
+//!   DOM 出力の画面は移す前と同じく VP9 → VP8 へ落として表示する）
+//! - begin: secure context でない・`VideoEncoder` / `VideoDecoder` / `VideoFrame` が無い → `Err(Unsupported)`、公開入口の要求が途中 →
+//!   `Err(Internal("video_transcode busy"))`（新しい識別子）。どれも結果は届かない。対応の確かめ（`isConfigSupported`）は Promise の
+//!   ため、非対応はその後に結果として `Err(Unsupported)` が届く。[`RELEASE_PENDING`] は Web では起きない（一時ファイルが無く、
+//!   `close()` は同期のため）
+//! - 期限: [`TRANSCODE_DEADLINE`] を begin の呼び出しから単調時計 `performance.now()` で測り（`Instant::now()` は wasm32 で panic する）、
+//!   `setTimeout` で codec を閉じて `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
+//! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `video_transcode`。マウントごと）と
+//!   共有しない。codec は要求ごとに作って閉じる独立の資源のため（画面のマウント同士と同じ扱い）。画面の挙動は移す前と同じ
+//! - discard は記録を捨て、途中の要求の codec を閉じて取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。
+//!   Promise の連なりが終わるまで次の begin は busy で、確定した結果は id で照合して捨てる
+//! - `pagehide` で途中の要求の codec を閉じ、`Err(Internal("video_transcode interrupted"))`（新しい識別子。上の「結果の三値」の中断）
+//!   で確定する。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では止めない（変換は短いため）。
+//!   リスナーは初回の begin で登録し、ページの寿命まで持つ
+//! - 資源: 成功・失敗・期限切れ・discard・`pagehide` のすべての経路で codec を閉じ、`VideoFrame`（入力・復号出力）を使い終えた直後に
+//!   `close()` し、タイマーを解く。ページ終了時の後片付けはブラウザに任せる
+//! - 守らない範囲: ブラウザごとのコーデックの有無・ビットレート・所要時間、符号化器が縮小した寸法の細部（[`check_decoded`] と
+//!   [`check_mp4_video`] で確かめる範囲まで）、複数タブ
+//! - 出力のバイト列・例外の `message` はログへ出さない。出力は poll で渡すまでの間だけ記録に持つ
 
 use std::time::Duration;
 

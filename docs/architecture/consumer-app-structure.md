@@ -327,6 +327,18 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - 期限・録音や録画の長さは `performance.now()` で測ります。`pagehide` は進行中の要求を止めて中断の失敗で確定し、`pageshow` で
     再開しません。裏に回っただけ（`visibilitychange` で hidden）では止めません。画面のマウントの破棄は、そのマウントの要求だけを止めます
   - ページから閉じられない許可ダイアログ・共有の選択の間は、discard しても確定まで busy です（#1509 と同じ）
+- 変換・監視の 3 機能（media-transcode・video-transcode・file-watch。#1514）の Web は、ネイティブと同じ契約の値を返します。
+  正は各 crate の `contract.rs` の「Web（wasm32）」節です
+  - media-transcode・video-transcode は、同期の `platform_<stem>()` を wasm32 でも `Unsupported` のままにし、begin / poll / discard を
+    足します。WebCodecs はコンテナを作らないため、符号化チャンクを `fandhe-device` の m4a / MP4 の書き出しで包み、ネイティブと同じ
+    `check_m4a` / `check_mp4_video` に通したバイト列だけを返します。Web だけの型は作りません（`#[fandhe::main]` は OS をまたいで同じ契約を
+    返すため）。包める形式は AAC-LC と H.264 だけで、Opus・VP9・VP8 しか使えないブラウザは公開入口で `Unsupported` です
+    （DOM 出力の画面は移す前と同じく落として表示します）。codec は要求ごとに作って閉じるため、公開入口は自分だけの受け口を持ちます
+  - file-watch は `FileSystemObserver` の通知も合図なので、`platform_file_watch()` の wasm32 分岐で Web のエンジンを返します（midi と同じ）。
+    `dir` は OPFS の根からの相対パスです。開始の確定は返り値の後になるため、開いた後の失敗は `Failed` の合図で届きます。走査は
+    `entries()` が Promise のため、begin / poll / discard を足します
+  - 期限は `performance.now()` で測ります。変換は `pagehide` で止めて中断の失敗で確定し、`pageshow` で再開しません。監視は
+    `pagehide` で止めず、`pageshow` で戻ったら `Changed` を 1 回送ります
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

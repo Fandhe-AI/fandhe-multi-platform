@@ -1,9 +1,9 @@
 //! Phase 11 の拡充ループ（親 #1143、Issue #1410）: 作業フォルダ 1 つの「直下の通常ファイル」の
 //! 作成・更新・削除を見張る契約。`fandhe-cap-file-watch`（`src/driver.rs`）（effect ドライバ）が
 //! [`FileWatch::start`] で OS の監視を開始し、各 OS 実装（macOS: FSEvents #1410、Windows: #1411、
-//! iOS: #1412、Android: #1413）が本トレイトを実装する。Web は `fandhe-web-dom::file_watch`（#1414）が
+//! iOS: #1412、Android: #1413）が本トレイトを実装する。Web は今は `fandhe-web-dom::file_watch`（#1414）が
 //! `FileSystemObserver` を使い、本トレイトは経由せず、純関数（[`folder_scan_from`]・[`diff`]・
-//! サンプル名の規則）だけを共用する。
+//! サンプル名の規則）だけを共用する（移した後は下の「Web（wasm32）」）。
 //!
 //! # 方式: OS の通知は「合図」、記録は自前の再走査と差分
 //!
@@ -42,6 +42,42 @@
 //!
 //! ponytail: 走査は UI スレッドで同期。全件集めて名前順に並べるため、作業フォルダに数十万件を
 //! 置かれると固まる。アプリ専用領域なので許容し、問題になれば上位 64 件の選択かワーカーへ移す。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1514）の契約。移すまで wasm32 は `Unsupported`。
+//! `FileSystemObserver` の通知も合図として扱えるため、[`FileWatch`] をそのまま実装する（`midi` の Web と同じ形）。
+//! 走査だけは OPFS の `entries()` が Promise で同期の [`scan`] では返せないため、Web 用の非同期の入口を足す。
+//!
+//! - 入口: `platform_file_watch()` の wasm32 分岐が Web の実装を返す。[`scan`] と `create_sample` 等のサンプル操作は
+//!   `std::fs` を使うため wasm32 では成功しない（`Err(Internal)`）。走査は新しい `begin_file_watch_scan(dir)` が要求 id を返し、
+//!   `poll_file_watch_scan(id)` が `Option<Result<FolderScan, FileWatchError>>` を 1 度だけ返す。使わない要求は
+//!   `discard_file_watch_scan(id)` で捨てる。wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`scan`] を使う）
+//! - `dir` はオリジンの専用領域（OPFS、`navigator.storage.getDirectory()`。許可ダイアログなし）の根からの相対パスとして読む。
+//!   空・絶対パス・`.` / `..`・dot 始まり・UTF-8 でない成分を含むものは OPFS に触れずに `Err(Internal)`（公開入口に届く入力のため
+//!   Web 側でも検証する）
+//! - [`FileWatch::start`]: secure context でない・`FileSystemObserver` か `navigator.storage.getDirectory` が無い → `Err(Unsupported)`。
+//!   それ以外は `Ok`（「開始を受け付けた」）を返し、その後に `dir` の各成分を `getDirectoryHandle(name, { create: true })` で
+//!   開いて（アプリ専用の領域で、他を壊さない）`observe(dir, { recursive: false })` する。確定したら [`WatchSignal::Changed`] を
+//!   1 回送る（起点の走査を促す）。OPFS を開けない（プライベートブラウズ等）・`observe` の失敗は [`WatchSignal::Failed`] を 1 回送って
+//!   資源を放す（開始の失敗を 0 件の成功へ畳まない。Web では開始の確定が返り値の後になるため、ネイティブの `Err` の代わりに合図で届く）
+//! - 合図: 通知の `type` だけを読み、`errored` → [`WatchSignal::Failed`] を 1 回送って `disconnect()`、それ以外（`unknown` を含む）→
+//!   [`WatchSignal::Changed`]。1 回のコールバックに複数の通知があっても合図は 1 回。合図を送った後に
+//!   `fandhe_runtime::request_repaint()` で次フレームを起こす
+//! - 停止: [`WatchGuard`] の drop で `disconnect()` し、コールバックを外す。drop が戻った後は、遅れて確定した開始も含めて合図を送らない
+//!   （guard は id だけを持ち、`JsValue` は `web.rs` の登録表に置く。`Send` を満たすため）
+//! - `pagehide` では止めない。`pageshow`（`persisted` が真）で、生きている監視へ [`WatchSignal::Changed`] を 1 回送る（離れている間の
+//!   変化は再走査で拾う）
+//! - 走査（begin）: `dir` の検証と非対応の判定は `start` と同じ。公開入口の走査が途中 → `Err(Internal)`。どれも結果は届かない。
+//!   フォルダは作らずに開き（無ければ `Err(Internal)`）、直下を `entries()` で一覧して `getFile()` の `size`・`lastModified` を読み、
+//!   [`folder_scan_from`] に通す（ファイル以外・dot 始まり・不正な `size` は捨てる。`modified` は `UNIX_EPOCH` からのミリ秒で作り、
+//!   `SystemTime::now()` は使わない）。期限は新しい `SCAN_DEADLINE`（10 秒の仮置き）を `performance.now()` で測り、過ぎたら `Err(Internal)`。
+//!   一覧は中止できないため、discard は記録を捨てるだけで、一覧が終わるまで次の begin は busy。走査は `pagehide` では止めない（短いため）
+//! - 公開入口の監視・走査は、画面（DOM 出力の `file_watch_show`。マウントごと）と observer も記録も共有しない（observer は独立の資源で、
+//!   片方の `disconnect()` が他方を壊さないため）。画面の挙動（OPFS の `file-watch` フォルダ・サンプル操作・Web Locks の排他）は移す前と同じ
+//! - 守らない範囲: Chromium デスクトップ以外（`FileSystemObserver` が無ければ `Unsupported`）、複数タブ・複数マウントが同じフォルダを書く
+//!   場合の表示の食い違い、走査と走査の間の「作成して即削除」、[`MAX_SCAN_ENTRIES`] 超
+//! - ファイル名・内容・例外の `message` はログへ出さない。走査結果は poll で渡すまでの間だけ記録に持つ
 
 use std::fs;
 use std::io::Write;

@@ -4,9 +4,10 @@
 //! 扱う範囲は「実行時に作った 5 秒・モノラル・48 kHz・PCM 16bit の音声（[`crate::media_playback::demo_pcm`]）を
 //! AAC-LC（m4a）へ 1 回変換する」ことだけ。動画・利用者が持ち込むファイル・進捗・取り消し・
 //! 形式の選択・保存は扱わない。対象は macOS / iOS（AVAudioFile）、Windows（MediaTranscoder）、
-//! Android（MediaCodec + MediaMuxer）、Web（WebCodecs。コンテナなしの AAC / Opus）。
+//! Android（MediaCodec + MediaMuxer）、Web（WebCodecs）。
 //! 一発呼び出し型の同期 API で、呼び出し側（本 crate の effect ドライバ（`driver.rs`））は
-//! UI を止めないようワーカースレッドから呼ぶ。
+//! UI を止めないようワーカースレッドから呼ぶ。Web は今は DOM 出力の画面だけが `fandhe-web-dom` の
+//! 非同期 effect で変換する（出力はコンテナなしの AAC / Opus。移した後は下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -33,6 +34,40 @@
 //! 守る範囲: 1 プロセス内での要求と完了の順序、嘘の成功の禁止、一時ファイルとコーデックの解放。
 //! 守らない範囲: OS ごとの所要時間とビットレートの違い、Apple で期限の後も書き込みが走り切ること、
 //! 複数プロセス・複数タブ。出力のバイト列・OS のエラー文はログへ出さない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1514）の契約。移すまで wasm32 は `Unsupported`。
+//! WebCodecs（`AudioEncoder` / `AudioDecoder`）は Promise とコールバックで結果を返し、[`MediaTranscode::transcode`] の
+//! 同期の戻り値では返せない。そのため同期の `platform_media_transcode()` は wasm32 でも [`UnsupportedMediaTranscode`]。
+//!
+//! - 入口: 新しい `begin_media_transcode(pcm, sample_rate)` が要求 id を返し、`poll_media_transcode(id)` が
+//!   `Option<Result<Vec<u8>, MediaTranscodeError>>` を 1 度だけ返す。使わない要求は `discard_media_transcode(id)` で捨てる。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`MediaTranscode`] を使う）
+//! - 出力はネイティブと同じ m4a のバイト列で、成功は上の「契約」と同じく [`check_m4a`] を満たしたものだけ。WebCodecs は
+//!   コンテナを作らないため、符号化チャンクのバイト列（`copyTo`）と `decoderConfig.description`（AudioSpecificConfig）を
+//!   `fandhe-device` の m4a の書き出し（別 PR で先に足す。外部依存なし）で包む。包む前に、DOM 出力の画面と同じく `AudioDecoder` で
+//!   復号し直し、復号できない → `Internal(`[`UNREADABLE`]`)`、チャンク 0 → `Internal(`[`EMPTY`]`)` とする
+//! - 符号形式は AAC-LC（`mp4a.40.2`）だけ。`isConfigSupported` で符号化と復号の両方に対応しなければ `Err(Unsupported)`。
+//!   Opus しか使えないブラウザ（AAC の符号化を持たないもの）は公開入口では `Unsupported`（m4a の `mp4a` にならないため。
+//!   DOM 出力の画面は移す前と同じく Opus へ落として表示する）
+//! - begin は最初に [`validate_input`] を通す（公開入口では利用者の PCM とサンプルレートが届くため。不正は `Err(InvalidInput)`）。
+//!   secure context でない・`AudioEncoder` / `AudioDecoder` / `AudioData` が無い → `Err(Unsupported)`、公開入口の要求が途中 →
+//!   `Err(Internal("media_transcode busy"))`（新しい識別子）。どれも結果は届かない。対応の確かめ（`isConfigSupported`）は
+//!   Promise のため、非対応はその後に結果として `Err(Unsupported)` が届く
+//! - 期限: [`TRANSCODE_DEADLINE`] を begin の呼び出しから単調時計 `performance.now()` で測り（`Instant::now()` は wasm32 で panic する）、
+//!   `setTimeout` で codec を閉じて `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
+//! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `media_transcode`。マウントごと）と
+//!   共有しない。codec は要求ごとに作って閉じる独立の資源のため（画面のマウント同士と同じ扱い）。画面の挙動は移す前と同じ
+//! - discard は記録を捨て、途中の要求の codec を閉じて取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。
+//!   Promise の連なりが終わるまで次の begin は busy で、確定した結果は id で照合して捨てる
+//! - `pagehide` で途中の要求の codec を閉じ、`Err(Internal("media_transcode interrupted"))`（新しい識別子。上の「結果の三値」の中断）
+//!   で確定する。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では止めない（変換は短いため）。
+//!   リスナーは初回の begin で登録し、ページの寿命まで持つ
+//! - 資源: 成功・失敗・期限切れ・discard・`pagehide` のすべての経路で codec を閉じ、`AudioData` を `close()` し、タイマーを解く。
+//!   ページ終了時の後片付けはブラウザに任せる
+//! - 守らない範囲: ブラウザごとのコーデックの有無・ビットレート・所要時間、複数タブ
+//! - PCM・出力のバイト列・例外の `message` はログへ出さない。出力は poll で渡すまでの間だけ記録に持つ
 
 use std::time::Duration;
 

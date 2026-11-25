@@ -201,6 +201,15 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     期限・長さは `performance.now()` で測る
   - 画面のマウントの破棄は `fandhe_platform_web::on_mount_release` で、そのマウントの要求だけを止める。今の `fandhe-web-dom` は
     mic-record・speech-recognition のマウント破棄で止めず、長さを `Date.now()` で測るため、移す前に別のコミットで直す
+- 変換・監視の 3 機能（#1514 の media-transcode・video-transcode・file-watch）も上の形にそろえる。違いと足すことは次のとおり
+  （`consumer-app-structure.md` 8.2 節）
+  - media-transcode・video-transcode は `begin_<stem>` 系を新しく足し、公開入口は自分だけの `RequestSlot` を持つ。出力はネイティブと
+    同じ m4a / MP4 で、`fandhe-device` の書き出し（移す前に別 PR で足し、自分で書いたものを `check_m4a` / `parse_mp4_video` に通す往復の
+    試験を置く）で包む。公開入口の形式は AAC-LC・H.264 に限り、他しか使えないブラウザは `Unsupported` と対応表の `note` に書く
+  - file-watch は `platform_file_watch()` に wasm32 分岐を足して Web のエンジンを返し、走査に `begin_file_watch_scan` 系を足す
+  - 3 機能ともネイティブ版の effect（変換は `Instant::now()`、監視は `std::fs`）を `cfg(not(target_arch = "wasm32"))` で外して
+    同名の wasm32 版を置く。マウントの破棄は `on_mount_release` で、そのマウントの分だけを止める
+  - 移す前に直す既存の不具合は無い（3 機能とも `release_features` に入っていて、`performance.now()` で測っている）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す
