@@ -954,13 +954,12 @@ pub fn mount_file_association_show_screen(root_id: &str) -> Result<(), JsValue> 
 }
 
 /// `root_id` が指す要素へ型サンプル「マイク録音」（Issue #958）をマウントする検証専用
-/// エントリポイント。`super::mic_record::mic_record_effect` を effect として渡すため、
-/// `navigator.mediaDevices.getUserMedia` + `MediaRecorder` 経由の録音 → 停止が動く。
+/// エントリポイント。`fandhe_cap_mic_record::driver::mic_record_effect`（Web 版、#1513 で機能 crate へ移した）を
+/// effect として渡すため、`navigator.mediaDevices.getUserMedia` + `MediaRecorder` 経由の録音 → 停止が動く。
 ///
 /// 画面は `current_screen(&MicRecordState::default())`（= 待機状態、「録音開始」ボタン）で
 /// 固定する（`mount` は `Screen<S>` の再構築に対応しないため、他画面と同じ理由で
-/// 「停止」ボタンは表示されない。v1 は `MAX_RECORD_MS` 到達での自動停止のみを Web の
-/// 検証エントリポイントで観測する、`mic_record.rs` モジュール doc「既知の天井」節参照）。
+/// 「停止」ボタンは表示されない。Web の検証エントリポイントでは `MAX_RECORD_MS` 到達での自動停止で正常系を観測する）。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
 /// （panic を API 契約にしない方針、coding-rust.md 準拠）。
@@ -973,7 +972,7 @@ pub fn mount_mic_record_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_mic_record_screen(&initial_state),
         initial_state,
-        super::mic_record::mic_record_effect,
+        fandhe_cap_mic_record::driver::mic_record_effect,
     )
 }
 

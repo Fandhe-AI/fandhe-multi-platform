@@ -58,7 +58,7 @@
 //! # 既知の制約
 //!
 //! `mount_with_effect` は `Screen` を固定するため、トグルボタンの文言は「映像を始める」のまま変わらず、
-//! ズームのボタンも出ない（`mic_record.rs`・`fandhe-cap-screen-capture` の Web と同じ）。
+//! ズームのボタンも出ない（旧 `mic_record.rs`・`fandhe-cap-screen-capture` の Web と同じ）。
 
 use fandhe_cap_camera_preview_stream::{
     downscale_packed, preview_size, PackedLayout, MAX_SOURCE_SIDE,

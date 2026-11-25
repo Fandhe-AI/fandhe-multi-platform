@@ -113,7 +113,7 @@ fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }
 fandhe-cap-ar = { path = "../fandhe-cap-ar" }
 # nlp の Web 実装（`nlp_segment_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-nlp = { path = "../fandhe-cap-nlp" }
-# mic-record の契約の純関数・定数・失敗型（`build_recording`・`MAX_RECORDING_BYTES`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
+# mic-record の Web 実装（`mic_record_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-mic-record = { path = "../fandhe-cap-mic-record" }
 # speech-recognition の Web 実装（`speech_recognize_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-speech-recognition = { path = "../fandhe-cap-speech-recognition" }
@@ -242,16 +242,13 @@ web-sys = { workspace = true, features = [
     "AuthenticatorAttestationResponse",
     "Storage",
     "Crypto",
-    # Issue #958: マイク録音（`mic_record` モジュール、`getUserMedia` + `MediaRecorder`）。
+    # `getUserMedia` のストリーム（カメラ撮影・プレビュー。Issue #958 で足し、マイク録音の Web は #1513 で機能 crate へ移した）。
     "MediaDevices",
     "MediaStream",
     "MediaStreamTrack",
     # camera_preview_stream: 購読前に ended になったトラックの検出（`ready_state`）に使う。
     "MediaStreamTrackState",
     "MediaStreamConstraints",
-    "MediaRecorder",
-    "BlobEvent",
-    "RecordingState",
     # Issue #985: HTTP 取得（GET 限定）（`http_fetch` モジュール、Fetch API）。
     "AbortController",
     "AbortSignal",
