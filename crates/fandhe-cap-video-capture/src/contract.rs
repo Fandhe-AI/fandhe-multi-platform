@@ -4,7 +4,7 @@
 //! 扱う範囲は「撮影 UI（macOS はアプリが組む撮影パネル）を開き、撮れた動画の長さ・表示の寸法・ファイルサイズを出す」ことまで。
 //! 再生・保存・共有・編集は扱わない。長さの上限は [`MAX_DURATION_SECS`] 秒で、OS の撮影 UI へ渡す。
 //! 担当 OS は iOS（`UIImagePickerController`、#822）、Android（`ACTION_VIDEO_CAPTURE`、#823）、
-//! Web（`<input type="file" capture>`、#824。今は `fandhe-web-dom` 側で、移した後は下の「Web（wasm32）」。長さの上限は渡せない）、
+//! Web（`<input type="file" capture>`、#824。下の「Web（wasm32）」。長さの上限は渡せない）、
 //! macOS（`AVCaptureMovieFileOutput` と `AVCaptureVideoPreviewLayer` のパネル。音声は録らない。#1071）。
 //! Windows は WinRT `MediaCapture` で組む（#1150。Windows App SDK の `CameraCaptureUI` は採らない）:
 //!
@@ -80,7 +80,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1515 で `fandhe-web-dom` から移した）。
 //! [`VideoCapturer::capture`] は受理だけを同期で返し、結果は bridge へ後から届ける形のため、Web もそのまま実装する。
 //!
 //! - 入口: `platform_video_capture()` の wasm32 分岐（`raw_platform` に wasm32 の腕を足す）が Web の実装を返す。外のアプリは
@@ -247,6 +247,27 @@ pub fn result_from_code(
         8 => Err(VideoCaptureFailure::Unreadable),
         _ => Err(VideoCaptureFailure::Internal),
     }
+}
+
+/// Web（wasm32）がブラウザから読んだ値（`File.size`・`<video>` の `duration` 秒・`videoWidth`・`videoHeight`）を回転 0 で
+/// [`VideoClip::from_os`] に通す（`contract` の「Web（wasm32）」）。範囲の検証は整数へ変換する前に行う。
+///
+/// `size` が数値でない・0 以下は `Empty`。`duration_secs` は有限かつ正のときだけ長さにする（NaN はメディアなし、
+/// Infinity は長さ不明）。寸法 0（動画でない・壊れた動画）は `Unreadable`。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn clip_from_browser(
+    size: f64,
+    duration_secs: f64,
+    width: u32,
+    height: u32,
+) -> Result<VideoClip, VideoCaptureFailure> {
+    if !size.is_finite() || size <= 0.0 {
+        return Err(VideoCaptureFailure::Empty);
+    }
+    // `as` は飽和変換（巨大値は u64::MAX）。
+    let duration_ms = (duration_secs.is_finite() && duration_secs > 0.0)
+        .then(|| (duration_secs * 1000.0).round() as u64);
+    VideoClip::from_os(size as u64, duration_ms, width, height, 0)
 }
 
 /// 動画撮影の OS 実装。`capture` は「受理」だけを同期で返し、結果は OS 層が
@@ -452,6 +473,43 @@ mod tests {
         assert_eq!(
             result_from_code(3, 0, -5, -1, -1, 7),
             Err(VideoCaptureFailure::PermissionDenied)
+        );
+    }
+
+    #[test]
+    fn browser_zero_or_invalid_size_is_empty() {
+        for size in [0.0, f64::NAN, -1.0] {
+            assert_eq!(
+                clip_from_browser(size, 1.0, 1, 1),
+                Err(VideoCaptureFailure::Empty)
+            );
+        }
+    }
+
+    #[test]
+    fn browser_zero_dimension_is_unreadable() {
+        for (w, h) in [(0, 240), (320, 0)] {
+            assert_eq!(
+                clip_from_browser(10.0, 1.0, w, h),
+                Err(VideoCaptureFailure::Unreadable)
+            );
+        }
+    }
+
+    #[test]
+    fn browser_duration_is_rounded_or_none() {
+        for d in [f64::NAN, f64::INFINITY, 0.0, -3.0] {
+            assert_eq!(
+                clip_from_browser(10.0, d, 320, 240).unwrap().duration_ms(),
+                None
+            );
+        }
+        let c = clip_from_browser(4096.0, 1.2346, 320, 240).unwrap();
+        assert_eq!(c.duration_ms(), Some(1235));
+        assert_eq!((c.size_bytes(), c.width(), c.height()), (4096, 320, 240));
+        assert_eq!(
+            clip_from_browser(f64::MAX, 1.0, 1, 1).unwrap().size_bytes(),
+            u64::MAX
         );
     }
 }

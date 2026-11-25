@@ -10,8 +10,8 @@
 //! PWA の manifest `file_handlers`（`web/manifest.webmanifest`）で `.txt` を宣言し、インストール済みの
 //! アプリから開かれると `window.launchQueue` の consumer に `FileSystemFileHandle` が届く。
 //! web-sys に `LaunchQueue` は無く、`FileSystemFileHandle` も unstable API のため
-//! `js_sys::Reflect` で呼ぶ。読み取りは `file_picker::read` を使い回さず `read_launched` を置く
-//! （`read` のエラーは文言で、大きすぎると読めないを型で区別できないため）。上限は
+//! `js_sys::Reflect` で呼ぶ。読み取りは自前の `read_launched` で行う（大きすぎると読めないを `DropError` の型で
+//! 区別するため）。上限は
 //! `MAX_FILE_BYTES` だけを参照する。
 //!
 //! consumer はマウントごとではなくページに 1 回だけ登録し、closure も 1 個だけ保持する

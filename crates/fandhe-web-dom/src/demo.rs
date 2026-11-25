@@ -370,7 +370,7 @@ pub fn mount_photo_pick_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「動画の撮影」（Issue #824）をマウントする検証専用
-/// エントリポイント。`super::video_capture::video_capture_show_effect` を effect として渡すため、
+/// エントリポイント。`fandhe_cap_video_capture::driver::video_capture_show_effect`（wasm32 版、#1515）を effect として渡すため、
 /// `<input type="file" accept="video/*" capture="environment">` 経由の選択 →
 /// `<video>` の `loadedmetadata` での長さ・寸法の読み取りが動く。
 #[wasm_bindgen]
@@ -382,7 +382,7 @@ pub fn mount_video_capture_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_video_capture_show_screen(&initial_state),
         initial_state,
-        super::video_capture::video_capture_show_effect,
+        fandhe_cap_video_capture::driver::video_capture_show_effect,
     )
 }
 

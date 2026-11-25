@@ -100,9 +100,9 @@ pub(crate) const NO_NAME: &str = "（名前なし）";
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) const UNAVAILABLE: &str = "このブラウザではドラッグ & ドロップを使えません";
 
-/// 1 件の事前判定（フォルダ・読む前のサイズ上限）。`file_picker.rs::read` の
+/// 1 件の事前判定（フォルダ・読む前のサイズ上限）。`fandhe_platform_web::read_file` の
 /// 「読む前の事前判定」と同じ役割（TOCTOU 対策ではなく、巨大ファイルの
-/// `ArrayBuffer` 確保を避ける最適化、file_picker.rs モジュール doc 参照）。
+/// `ArrayBuffer` 確保を避ける最適化）。
 // native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
 // （`fandhe_cap_share_sheet` の `web.rs` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
