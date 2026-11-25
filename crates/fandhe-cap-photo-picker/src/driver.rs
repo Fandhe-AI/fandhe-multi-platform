@@ -34,7 +34,8 @@
 //! （成功にしない）。デスクトップ・モバイルとも PNG / JPEG のみ復号する（GIF / WebP は `Internal`）。
 
 use fandhe_core::screens::photo_pick::PhotoPickState;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
+use fandhe_core::screens::photo_pick::image_source;
 use fandhe_core::screens::photo_pick::{ShownPhoto, finish_pick, mark_picking, take_request};
 use fandhe_device::photo_picker::PickedPhoto;
 #[cfg(not(target_arch = "wasm32"))]
@@ -547,13 +548,37 @@ pub fn photo_pick_effect(state: &PhotoPickState, sender: &CompletionSender<Photo
 }
 
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// 毎回、表示していない `blob:` URL を解き、要求があれば `Picking` へ進めて開き、確定を `finish_pick` で反映する。
+/// 選ぶ・検証・復号の確かめは `web.rs`（画面の状態型に依存しない）、`ShownPhoto` への写しと状態遷移はここが持つ（§8.1）。
 #[cfg(target_arch = "wasm32")]
 pub fn photo_pick_effect(
     state: &PhotoPickState,
     applier: &fandhe_platform_web::Applier<PhotoPickState>,
 ) {
     register_teardown();
-    crate::web::drive(state, applier);
+    let mount_id = applier.mount_id();
+    crate::web::release_unshown(mount_id, &image_source(state));
+    let Some(generation) = take_request(state) else {
+        return;
+    };
+    applier.apply(mark_picking);
+    let done_applier = applier.clone();
+    let opened = crate::web::pick_for_mount(mount_id, move |result| {
+        let result = result.map(|shown| {
+            shown.map(|d| ShownPhoto {
+                source: d.url,
+                // 移す前の `fandhe-web-dom` と同じ表示名（`Debug` の大文字。WebP は `WEBP`）。
+                format: format!("{:?}", d.photo.format).to_uppercase(),
+                size: d.photo.bytes.len(),
+                width: d.width,
+                height: d.height,
+            })
+        });
+        done_applier.apply(move |s| finish_pick(s, generation, result));
+    });
+    if let Err(message) = opened {
+        applier.apply(move |s| finish_pick(s, generation, Err(message)));
+    }
 }
 
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。

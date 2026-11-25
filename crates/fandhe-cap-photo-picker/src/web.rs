@@ -9,7 +9,9 @@
 //!   自分だけの `RequestSlot`（[`public`]）に [`validate_photo`] 済みの写真を置き、`request_repaint()` で次フレームを起こす。
 //!   iOS・Android の公開入口と同じく、復号できることは保証しない
 //! - DOM 出力の画面（`driver` の wasm32 版 `photo_pick_effect`。`fandhe-web-dom` の `demo.rs` が渡す）: 持ち主は `InputOwner::Mount`。
-//!   input は土台がマウントの破棄で閉じ、本 crate は土台の外で持つ `blob:` URL だけを `on_mount_release` で解く
+//!   本モジュールは [`pick_for_mount`] で 2 段目まで通した [`Displayed`]（または画面の文言）を返すだけで、画面の状態型には依存しない
+//!   （画面の状態遷移と `ShownPhoto` への写しは `driver` が持つ。`consumer-app-structure.md` §8.1）。input は土台がマウントの破棄で閉じ、
+//!   本 crate は土台の外で持つ `blob:` URL だけを `on_mount_release` で解く（[`release_unshown`]）
 //!
 //! ブラウザの制約: `click()` はボタンの click から続く同期区間で呼ぶ（土台の `open_file_input` が同期で開く）。`cancel` を出さない
 //! ブラウザでは確定が来ないため、画面は `Picking` のまま残り（固定タイムアウトは掛けない）、公開入口は discard で抜ける。
@@ -18,12 +20,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use fandhe_core::screens::photo_pick::{
-    PhotoPickState, ShownPhoto, finish_pick, image_source, mark_picking, take_request,
-};
 use fandhe_platform_web::{
-    Applier, InputOwner, OpenError, ReadError, is_live, on_mount_release, open_file_input,
-    read_file,
+    InputOwner, OpenError, ReadError, is_live, on_mount_release, open_file_input, read_file,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -96,9 +94,17 @@ fn revoke(mount_id: u64) {
     }
 }
 
+/// 画面の 2 段目まで通った写真。`url` はマウントごとに 1 件持つ `blob:` URL で、`width`・`height` は復号で分かった寸法。
+pub(crate) struct Displayed {
+    pub(crate) url: String,
+    pub(crate) photo: PickedPhoto,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
 /// 画面の 2 段目: 寸法の上限を復号の前に確かめ、判定した形式の MIME（`file.type` は信用しない、A03）で作った Blob を
 /// `createImageBitmap` で復号できたときだけ `blob:` URL を作る（失敗の経路で URL を作らない）。
-async fn show(mount_id: u64, photo: PickedPhoto) -> Result<ShownPhoto, String> {
+async fn show(mount_id: u64, photo: PickedPhoto) -> Result<Displayed, String> {
     let undisplayable = |_| UNDISPLAYABLE.to_string();
     // 展開後の確保量はバイト数の上限では抑えられない（小さな巨大 PNG）ため、ヘッダーの寸法で先に断る。
     match image_dimensions(&photo) {
@@ -130,42 +136,39 @@ async fn show(mount_id: u64, photo: PickedPhoto) -> Result<ShownPhoto, String> {
     if let Some(old) = SHOWN_URL.with(|m| m.borrow_mut().insert(mount_id, url.clone())) {
         let _ = Url::revoke_object_url(&old);
     }
-    Ok(ShownPhoto {
-        source: url,
-        format: format!("{:?}", photo.format).to_uppercase(),
-        size: photo.bytes.len(),
+    Ok(Displayed {
+        url,
+        photo,
         width,
         height,
     })
 }
 
-/// DOM 出力の画面の effect の本体。毎回、表示していない `blob:` URL を解き（新しい要求・キャンセル・失敗・古い世代の完了で
-/// 写真が消えたとき）、要求があれば `Picking` へ進めて開き、確定を `finish_pick` で反映する。
-pub(crate) fn drive(state: &PhotoPickState, applier: &Applier<PhotoPickState>) {
+/// マウントの破棄で `blob:` URL を解くよう登録し、画面が今表示していない URL（`shown` と違うもの。新しい要求・キャンセル・失敗・
+/// 古い世代の完了で写真が消えたとき）を解く。`driver` の effect が毎回呼ぶ。
+pub(crate) fn release_unshown(mount_id: u64, shown: &str) {
     on_mount_release(ID, revoke);
-    let mount_id = applier.mount_id();
-    let shown = image_source(state);
-    if SHOWN_URL.with(|m| m.borrow().get(&mount_id).is_some_and(|u| *u != shown)) {
+    if SHOWN_URL.with(|m| m.borrow().get(&mount_id).is_some_and(|u| u != shown)) {
         revoke(mount_id);
     }
-    let Some(generation) = take_request(state) else {
-        return;
-    };
-    applier.apply(mark_picking);
-    let done_applier = applier.clone();
-    let opened = pick(InputOwner::Mount(mount_id), move |outcome| {
+}
+
+/// 画面の入力を開き、確定したら 2 段目まで通して `done` を 1 回呼ぶ（選択 `Ok(Some)`・キャンセル `Ok(None)`・失敗は画面の文言）。
+/// 開けなければ画面の文言の `Err` を返し、`done` は呼ばない。
+pub(crate) fn pick_for_mount(
+    mount_id: u64,
+    done: impl FnOnce(Result<Option<Displayed>, String>) + 'static,
+) -> Result<(), String> {
+    pick(InputOwner::Mount(mount_id), move |outcome| {
         wasm_bindgen_futures::spawn_local(async move {
-            let result = match outcome {
+            done(match outcome {
                 Ok(photo) => show(mount_id, photo).await.map(Some),
                 Err(PhotoPickerError::Cancelled(_)) => Ok(None),
                 Err(e) => Err(screen_message(e)),
-            };
-            done_applier.apply(move |s| finish_pick(s, generation, result));
+            });
         });
-    });
-    if opened.is_err() {
-        applier.apply(move |s| finish_pick(s, generation, Err(UNAVAILABLE.to_string())));
-    }
+    })
+    .map_err(|_| UNAVAILABLE.to_string())
 }
 
 /// 公開入口の記録。画面とは共有しない（`contract` の「Web（wasm32）」）。
