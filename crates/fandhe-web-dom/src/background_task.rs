@@ -317,7 +317,7 @@ mod web {
     /// [`read_snapshot`] 経由で複数発行するため放置すると蓄積する）。`Closure::wrap`
     /// で両方の `Closure` を呼び出し元へ返し、`Promise` が解決するまで保持させる
     /// ことで、発火・未発火にかかわらず関数を抜けるときに確実に drop される
-    /// （`forget()` しない、`mic_record.rs` と同じ方針）。
+    /// （`forget()` しない、旧 `mic_record.rs` と同じ方針）。
     fn request_promise(request: IdbRequest) -> (Promise, Vec<EventClosure>) {
         let mut closures: Vec<EventClosure> = Vec::new();
         let promise = {

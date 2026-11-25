@@ -56,16 +56,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・未確認）",
+      "detail": "できている（未確認）",
       "api": "`MediaDevices.getUserMedia` + `MediaRecorder`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia",
       "safari": "対応",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（実ブラウザ未確認）。`navigator.mediaDevices.getUserMedia({audio: true})` でマイクを取得し `MediaRecorder`（`dataavailable`/`onstop`/`onerror`）で録音、`Blob` を`ArrayBuffer` へ読み切ってバイト列化する。期限は `setTimeout`（30 秒、Rust 側 `MAX_RECORD_MS`と同じ値）で OS 側からも自動停止し、Rust 側の `tick` 自動停止と揃える（両者とも`state() === \"recording\"` を確認してから `stop()` するため二重停止は無害）。経過秒数の反映は `rAF` ではなく `setInterval`（1 秒間隔、`Date.now()` の実測差分）を使い、タブ非表示中も自動停止経路が止まらないようにする。mime はブラウザ差があり（Chrome/Firefox は`audio/webm`、Safari は `audio/mp4`）`MediaRecorder.mimeType`/`Blob.type` から解決する。権限確認・録音完了が非同期のため `MicRecorder` トレイトは通さず、`fandhe_core::screens::mic_record` へ直接書き戻す。`pagehide`（bfcache 退避含む）で録音中のセッションを破棄し「録音が中断されました」を返す（再開はしない）。0 バイト・`duration 0`・8 MiB 超は`fandhe_cap_mic_record::build_recording` の SSOT で失敗にする。既知の天井: `mount_with_effect`は状態から `Screen` を再構築しないため、Web の検証エントリポイントでは録音中の「停止」ボタンが表示されず、v1 は 30 秒自動停止でのみ正常系を観測する（`take_stop_request` 経路自体は実装済み）。bfcache からの再開なし・`timeslice` 分割やビットレート指定なし。実ブラウザ（Chrome/Safari/Firefox）での目視確認は人間確認待ち",
+      "note": "実装済み（実ブラウザ未確認）。機能 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）が `navigator.mediaDevices.getUserMedia({audio: true})` でマイクを取得し `MediaRecorder` で録音、`Blob` の大きさを先に確かめてから `ArrayBuffer` へ読み切ってバイト列化する。公開入口 `begin_mic_record` / `request_stop_mic_record` / `poll_mic_record` / `discard_mic_record` の wasm32 分岐と、DOM 出力の画面の effect（`driver` の wasm32 版 `mic_record_effect`）が同じ slot とストリーム 1 つを共有し、進行中は他方が busy。同期の `platform_mic_record()` は Web でも Unsupported。期限は `setTimeout`（上限 30 秒、Rust 側 `MAX_RECORD_MS` と同じ値）で OS 側からも自動停止し、画面の `tick` 自動停止と揃える（どちらも録音中を確認してから `stop()` するため二重停止は無害）。経過秒数の反映は `setInterval`（1 秒間隔、`performance.now()` の実測差分）で、タブ非表示中も自動停止経路が止まらない。mime はブラウザ差があり（Chrome/Firefox は `audio/webm`、Safari は `audio/mp4`）`MediaRecorder.mimeType`/`Blob.type` から解決する。`pagehide`（bfcache 退避含む）で録音中・許可待ちの要求を止め、公開入口は `Internal(\"mic_record interrupted\")`、画面は「録音が中断されました」（再開はしない。hidden では止めない）。すべての終了経路とマウントの破棄（そのマウントの要求だけ）でトラック・録音器のハンドラ・タイマーを外す。0 バイト・`duration 0`・8 MiB 超は `build_recording` の SSOT で失敗にする。既知の天井: `mount_with_effect` は状態から `Screen` を再構築しないため、Web の検証エントリポイントでは録音中の「停止」ボタンが表示されず、30 秒自動停止で正常系を観測する（`take_stop_request` 経路自体は実装済み）。bfcache からの再開なし・`timeslice` 分割やビットレート指定なし。実ブラウザ（Chrome/Safari/Firefox）での目視確認は人間確認待ち",
       "sourceName": [
         "カメラ・マイク"
       ],
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "crates/fandhe-web-dom/src/mic_record.rs + crates/fandhe-web-dom/src/demo.rs（mount_mic_record_screen）、Issue 旧#958"
+      "impl": "crates/fandhe-cap-mic-record/src/web.rs + crates/fandhe-cap-mic-record/src/driver.rs（公開入口・DOM 出力の画面の effect） + crates/fandhe-web-dom/src/demo.rs（mount_mic_record_screen） + crates/fandhe-cap-mic-record/src/contract.rs"
     }
   },
   "note": "`AVAudioRecorder` / `MediaRecorder`（Android）/ `AVAudioRecorder`（macOS）/ Windows `MediaCapture` / Web `MediaRecorder` API。画面の外のアプリ向けの入口として `begin_mic_record`・`request_stop_mic_record`・`poll_mic_record`（画面の状態型に依存しない非同期）を公開する（macOS・iOS・Android・Windows。それ以外の OS は Unsupported）。画面 effect と同じ要求の slot を共有し、進行中の要求は他方が処理中（busy）で断る。公開入口の未取得の結果は画面が置き換えず、画面側の届いた未取得の結果は、公開入口の開始が捨てずに画面の受け取り待ちへ移し、画面はそのまま受け取る（画面が描かれず取り出されないままでも詰まらない。受け取られない分は画面の次の開始か Android の reset で解放する。残るのは最大 1 件で、結果の録音は上限 `MAX_RECORDING_BYTES`（8 MiB）まで）。Android の reset で要求を失ったときは poll が 1 度だけ失敗を返す。reset は `android_main` で effect の駆動前に呼ぶ前提（開始と並走させない）。同期の `platform_mic_record()` は Unsupported を返す。取り出さない公開入口の要求は `discard_mic_record` で捨てる（進行中なら OS 側の停止も依頼する。OS 側の停止が済むまで次の開始は busy の失敗になりうる）。許可ダイアログが出ている間は、ダイアログが閉じるまで次の開始は busy で断られる（discard はダイアログを閉じない）。",

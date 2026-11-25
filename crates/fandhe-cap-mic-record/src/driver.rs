@@ -18,30 +18,30 @@
 //! pull 型に乗せる。4 OS とも `MicRecorder` トレイトを **通らず**コアの状態機械へ
 //! 直接書き戻す（`crate::contract` の doc 参照。Windows の
 //! `WindowsMicRecorder` はエンジンとしてのみ `MicRecorder` を実装し、駆動は
-//! `windows.rs::present`/`request_stop` が担う）。[`bridge`] は
+//! `windows.rs::present`/`request_stop` が担う）。`bridge` は
 //! `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で、`CompletionSender` も
 //! 画面の `generation` も保持しない pull 型。1 回の録音セッション（開始 →
 //! 自動停止・明示停止・ライフサイクル中断のいずれか片方が届く）につき
 //! `deliver` は 1 回だけ呼ばれる契約（`RequestSlot` の first-wins）。
-//! [`present`]/[`request_stop`] が macOS/iOS/Android の実装（macOS/iOS:
+//! `present`/`request_stop` が macOS/iOS/Android の実装（macOS/iOS:
 //! `apple`、Android: `android::request_mic_record_start`/
 //! `android::request_mic_record_stop`）へ振り分け、Windows は
 //! `windows::present`/`request_stop` を `drive_callback` から直接呼ぶ
 //! （エラー型が `Result<(), MicRecordError>` で macOS/iOS/Android の `bool` 戻り値と
-//! 異なるため、共通の [`present`]/[`request_stop`] には含めない）。
+//! 異なるため、共通の `present`/`request_stop` には含めない）。
 //!
-//! # macOS/iOS/Android/Windows 以外: `MicRecorder` トレイト経由（`UnsupportedMicRecorder` 固定）
+//! # macOS/iOS/Android/Windows/Web 以外: `MicRecorder` トレイト経由（`UnsupportedMicRecorder` 固定）
 //!
-//! Linux（と移すまでの Web、#958）は `crate::contract::UnsupportedMicRecorder` を
-//! 経由し、固定文言（[`UNAVAILABLE`]）を表示する（将来横展開する Issue がこの
-//! 分岐を実装へ差し替える）。Web は今は `fandhe-web-dom` が持つ。
+//! Linux は `crate::contract::UnsupportedMicRecorder` を経由し、固定文言（`UNAVAILABLE`）を表示する
+//! （将来横展開する Issue がこの分岐を実装へ差し替える）。
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_mic_record` / `request_stop_mic_record` / `poll_mic_record` /
+//! 本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。公開入口の `begin_mic_record` / `request_stop_mic_record` / `poll_mic_record` /
 //! `discard_mic_record` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `mic_record_effect`（`fandhe_platform_web::Applier` を受け取る）が
 //! `web.rs` を使う。両者はネイティブと同じく本ドライバの slot 1 つとマイクのストリーム 1 つを共有し、進行中は他方が busy。
 //! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! 画面の結果は、エンジンが slot へ届けた直後の知らせで受け取って書き戻す。
 
 #[cfg(any(
     target_os = "macos",
@@ -80,6 +80,10 @@ use crate::error::MicRecordError;
 ))]
 use fandhe_core::screens::mic_record::{MAX_RECORD_MS, mark_stopping, take_stop_request, tick};
 
+#[cfg(target_arch = "wasm32")]
+use fandhe_core::screens::mic_record::{mark_stopping, take_stop_request, tick};
+
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `MicRecorder`/`bridge::deliver` 未対応環境（Unsupported）で画面へ出す固定案内
@@ -114,6 +118,7 @@ fn to_summary(recording: crate::contract::Recording) -> RecordSummary {
 /// `Ok(RecordOutcome::Cancelled)` へ写す（PR #959 レビュー指摘「Cancel shown as
 /// recording failure」対応。`to_message` を通すと `FAILED_PREFIX` 付きの `error` に
 /// 畳まれ、内部識別子 `"mic_record"` まで画面へ漏れていた）。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn to_outcome(
     result: Result<crate::contract::Recording, MicRecordError>,
 ) -> Result<RecordOutcome, String> {
@@ -197,7 +202,8 @@ pub(crate) fn recording_from_capture(
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub(crate) mod bridge {
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
@@ -231,6 +237,7 @@ pub(crate) mod bridge {
     pub(crate) static SCREEN_OWNER: SlotOwner = SlotOwner::new();
 
     /// 画面側の開始（進行中の要求と、公開入口の未取得の結果は置き換えない）。本番とテストで同じ除外を使う。
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn begin_screen() -> Option<u64> {
         SCREEN_OWNER.begin_keeping_foreign(&SLOT)
     }
@@ -258,11 +265,13 @@ pub(crate) mod bridge {
     /// ネイティブ側が実際に録音を開始した瞬間に呼ぶ（macOS/iOS:
     /// `fandhe_rust_mic_record_started` 経由、Android:
     /// `nativeOnMicRecordStarted` 経由。任意スレッド）。
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn mark_started(request_id: u64) {
         STARTED_REQUEST_ID.store(request_id, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// `request_id` が実際に録音開始済みか（権限確認待ちの間は `false`）。
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn has_started(request_id: u64) -> bool {
         STARTED_REQUEST_ID.load(std::sync::atomic::Ordering::Relaxed) == request_id
     }
@@ -470,7 +479,8 @@ fn drive_callback(state: &MicRecordState, sender: &CompletionSender<MicRecordSta
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 fn drive(
     state: &MicRecordState,
@@ -517,18 +527,146 @@ pub fn mic_record_effect(state: &MicRecordState, sender: &CompletionSender<MicRe
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 pub fn mic_record_effect(state: &MicRecordState, sender: &CompletionSender<MicRecordState>) {
     register_teardown();
     drive(state, sender, &crate::contract::UnsupportedMicRecorder);
 }
 
+/// Web の画面へ出す文言（移す前の DOM 出力の画面と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+mod web_text {
+    pub(super) const UNAVAILABLE: &str = "このブラウザではマイク録音を使えません";
+    pub(super) const NOT_ALLOWED: &str = "マイクの使用が許可されていません";
+    pub(super) const NOT_FOUND: &str = "マイクが見つかりません";
+    pub(super) const FAILED: &str = "録音に失敗しました";
+    pub(super) const INTERRUPTED: &str = "録音が中断されました";
+}
+
+/// Web のエンジンが返した結果 → 画面の表示（移す前の DOM 出力の画面と同じ文言）。`no_device` はマイクが見つからない reject の印。
+/// busy だけはネイティブの画面と同じ文言（移す前はマウントごとに録音できたため、この失敗は無かった）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn web_screen_outcome(
+    raw: Result<crate::contract::Recording, MicRecordError>,
+    no_device: bool,
+) -> Result<RecordOutcome, String> {
+    use crate::web::{BUSY, INTERRUPTED};
+    let text = match raw {
+        Ok(recording) => return Ok(RecordOutcome::Recorded(to_summary(recording))),
+        Err(MicRecordError::Cancelled(_)) => return Ok(RecordOutcome::Cancelled),
+        Err(MicRecordError::Internal(BUSY)) => {
+            return Err(to_message(MicRecordError::Internal(BUSY)));
+        }
+        Err(MicRecordError::PermissionDenied) => web_text::NOT_ALLOWED,
+        Err(MicRecordError::Unsupported) if no_device => web_text::NOT_FOUND,
+        Err(MicRecordError::Unsupported) => web_text::UNAVAILABLE,
+        Err(MicRecordError::Internal(INTERRUPTED)) => web_text::INTERRUPTED,
+        Err(MicRecordError::Internal(_) | MicRecordError::InvalidInput(_)) => web_text::FAILED,
+    };
+    Err(text.to_string())
+}
+
+/// 画面の要求の結果を slot から受け取って書き戻す（Web は毎フレームの poll が無いため、エンジンの知らせで呼ぶ）。
+/// マウントが破棄済みでも slot と印は空ける（書き戻しは `Applier` が捨てる）。
+#[cfg(target_arch = "wasm32")]
+fn settle_screen(
+    applier: &fandhe_platform_web::Applier<MicRecordState>,
+    request_id: u64,
+    generation: u64,
+    no_device: bool,
+) {
+    let Some(Some(raw)) = bridge::SLOT.snapshot_of(request_id) else {
+        return;
+    };
+    bridge::SLOT.clear(request_id);
+    bridge::SCREEN_OWNER.release(request_id);
+    let result = web_screen_outcome(raw, no_device);
+    applier.apply(move |s| finish_record(s, generation, result));
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの要求だけを止めて捨て、slot を空ける。
+#[cfg(target_arch = "wasm32")]
+fn release_screen_mount(mount: u64) {
+    DISPATCHED.with(|d| d.borrow_mut().remove(&mount));
+    if let Some(request_id) = crate::web::release_mount(mount) {
+        bridge::SLOT.clear(request_id);
+        bridge::SCREEN_OWNER.release(request_id);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// マウントごとに最後に始めた画面の要求の世代。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を観測し直しても
+    /// 二度始めない。マウントの破棄で外す。
+    static DISPATCHED: std::cell::RefCell<std::collections::HashMap<u64, u64>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 公開入口と slot を共有し（`SCREEN_OWNER`）、結果はエンジンの知らせで受け取る。経過の表示はエンジンの 1 秒ごとの知らせで進める。
+/// マウント破棄でそのマウントの要求を止める（`on_mount_release`）。
+#[cfg(target_arch = "wasm32")]
+pub fn mic_record_effect(
+    state: &MicRecordState,
+    applier: &fandhe_platform_web::Applier<MicRecordState>,
+) {
+    register_teardown();
+    use crate::web::{self, Event, Owner};
+
+    fandhe_platform_web::on_mount_release("mic-record", release_screen_mount);
+    let mount = applier.mount_id();
+
+    if let Some(request) = take_start_request(state) {
+        let generation = request.generation;
+        if DISPATCHED.with(|d| d.borrow_mut().insert(mount, generation)) == Some(generation) {
+            return;
+        }
+        applier.apply(mark_recording);
+        // 公開入口・別のマウントの進行中の要求は置き換えず、画面には処理中の失敗として返す（ネイティブの画面と同じ）。
+        let Some(request_id) =
+            bridge::SCREEN_OWNER.begin_excluding(&bridge::SLOT, &[&bridge::PUBLIC_OWNER])
+        else {
+            let message = to_message(MicRecordError::Internal(web::BUSY));
+            applier.apply(move |s| finish_record(s, generation, Err(message)));
+            return;
+        };
+        let a = applier.clone();
+        let notify = move |e: Event| match e {
+            Event::Elapsed(ms) => a.apply(move |s| {
+                let dt = ms.saturating_sub(s.elapsed_ms);
+                tick(s, dt);
+            }),
+            Event::Settled { no_device } => settle_screen(&a, request_id, generation, no_device),
+        };
+        let max = std::time::Duration::from_millis(request.max_duration_ms);
+        let owner = Owner::Mount { mount, generation };
+        if let Err(e) = web::start(request_id, max, owner, std::rc::Rc::new(notify)) {
+            // 依頼自体が失敗した（知らせは来ない）。
+            bridge::deliver(request_id, Err(e));
+            settle_screen(applier, request_id, generation, false);
+        }
+        return;
+    }
+
+    if let Some(request) = take_stop_request(state) {
+        applier.apply(mark_stopping);
+        let owner = Owner::Mount {
+            mount,
+            generation: request.generation,
+        };
+        if let Some(request_id) = web::current(owner) {
+            web::stop(request_id);
+        }
+    }
+}
+
 /// 同期 `MicRecorder` の入口。macOS・iOS・Android・Windows は結果が非同期に届く pull 型の bridge で受け、`MicRecorder` トレイトを
 /// 通らない（モジュール doc 参照）ため、成功を偽装せず `UnsupportedMicRecorder`（常に `Unsupported`）を返す。
 /// 画面の外のアプリが録音するなら [`begin_mic_record`] / [`request_stop_mic_record`] / [`poll_mic_record`] を使う。
 /// 画面は effect（`mic_record_effect`）の経路を使う。それ以外の OS（Linux 等）も同じく `Unsupported` で、固定の案内（`UNAVAILABLE`）が画面へ出る。
-/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
+/// Web（wasm32）も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 /// 同期実装が要る OS が出たら、ここで OS ごとの実装へ分岐する。
 pub fn platform_mic_record() -> Box<dyn MicRecorder> {
     register_teardown();
@@ -543,11 +681,14 @@ pub fn platform_mic_record() -> Box<dyn MicRecorder> {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )),
     allow(dead_code)
 )]
-fn clamp_max_duration(d: std::time::Duration) -> Result<std::time::Duration, MicRecordError> {
+pub(crate) fn clamp_max_duration(
+    d: std::time::Duration,
+) -> Result<std::time::Duration, MicRecordError> {
     let ms = d
         .as_millis()
         .min(u128::from(fandhe_core::screens::mic_record::MAX_RECORD_MS)) as u64;
@@ -557,7 +698,7 @@ fn clamp_max_duration(d: std::time::Duration) -> Result<std::time::Duration, Mic
     Ok(std::time::Duration::from_millis(ms))
 }
 
-/// 録音を OS へ依頼し、結果を [`poll_mic_record`] で受け取るための要求 id を返す（macOS・iOS・Android・Windows）。
+/// 録音を OS へ依頼し、結果を [`poll_mic_record`] で受け取るための要求 id を返す（macOS・iOS・Android・Windows・Web）。
 ///
 /// 画面の状態型に依存しない非同期の入口で、フレームワークの外のアプリも使える。`max_duration` は 1 ms 未満（0 を含む）なら `InvalidInput`、端数は ms へ切り捨て、
 /// 上限（30 秒）を超える分は上限へ丸める。1 プロセスに 1 要求で、画面 effect と slot を共有する。
@@ -578,7 +719,8 @@ fn clamp_max_duration(d: std::time::Duration) -> Result<std::time::Duration, Mic
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 ))]
 pub fn begin_mic_record(max_duration: std::time::Duration) -> Result<u64, MicRecordError> {
     register_teardown();
@@ -592,6 +734,8 @@ pub fn begin_mic_record(max_duration: std::time::Duration) -> Result<u64, MicRec
     };
     #[cfg(target_os = "windows")]
     let started = crate::windows::present(request_id, max_duration);
+    #[cfg(target_arch = "wasm32")]
+    let started = crate::web::start_public(request_id, max_duration);
     if let Err(e) = started {
         bridge::SLOT.clear(request_id);
         bridge::PUBLIC_OWNER.release(request_id);
@@ -605,7 +749,8 @@ pub fn begin_mic_record(max_duration: std::time::Duration) -> Result<u64, MicRec
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 pub fn begin_mic_record(max_duration: std::time::Duration) -> Result<u64, MicRecordError> {
     register_teardown();
@@ -621,7 +766,8 @@ pub fn request_stop_mic_record(request_id: u64) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ))]
     {
         if request_id == 0 || bridge::PUBLIC_OWNER.current() != request_id {
@@ -631,12 +777,15 @@ pub fn request_stop_mic_record(request_id: u64) -> bool {
         return request_stop(request_id);
         #[cfg(target_os = "windows")]
         return crate::windows::request_stop(request_id);
+        #[cfg(target_arch = "wasm32")]
+        return crate::web::stop(request_id);
     }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         let _ = request_id;
@@ -658,7 +807,8 @@ pub fn discard_mic_record(request_id: u64) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ))]
     {
         let Some(in_flight) = bridge::discard_public(request_id) else {
@@ -670,6 +820,9 @@ pub fn discard_mic_record(request_id: u64) -> bool {
             let _ = request_stop(request_id);
             #[cfg(target_os = "windows")]
             let _ = crate::windows::request_stop(request_id);
+            // Web は録音器とトラックをその場で止めて中身を読まない（許可の応答待ちなら応答が届くまで次の開始は busy）。
+            #[cfg(target_arch = "wasm32")]
+            crate::web::discard(request_id);
         }
         true
     }
@@ -677,7 +830,8 @@ pub fn discard_mic_record(request_id: u64) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         let _ = request_id;
@@ -701,7 +855,8 @@ pub fn poll_mic_record(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     ))]
     {
         // 照合から解放までを直列にする。後から来た poll は先の poll が持ち主を外した後に走り、照合で `None` になる。
@@ -729,7 +884,8 @@ pub fn poll_mic_record(
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         let _ = request_id;
@@ -761,7 +917,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
@@ -799,6 +955,45 @@ mod tests {
             CompletionSender::new(tx, std::sync::Arc::new(NoopWaker)),
             rx,
         )
+    }
+
+    #[test]
+    fn web_screen_outcome_keeps_dom_screen_texts() {
+        use crate::web::{BUSY, FAILED, INTERRUPTED, START};
+        type E = MicRecordError;
+        let text = |r, no_device| web_screen_outcome(r, no_device).unwrap_err();
+        assert_eq!(text(Err(E::PermissionDenied), false), web_text::NOT_ALLOWED);
+        assert_eq!(text(Err(E::Unsupported), true), web_text::NOT_FOUND);
+        assert_eq!(text(Err(E::Unsupported), false), web_text::UNAVAILABLE);
+        assert_eq!(
+            text(Err(E::Internal(INTERRUPTED)), false),
+            web_text::INTERRUPTED
+        );
+        for e in [
+            E::Internal(FAILED),
+            E::Internal(START),
+            E::InvalidInput("mic_record size"),
+        ] {
+            assert_eq!(text(Err(e), false), web_text::FAILED);
+        }
+        assert_eq!(
+            text(Err(E::Internal(BUSY)), false),
+            to_message(E::Internal(BUSY))
+        );
+        assert_eq!(
+            web_screen_outcome(Err(E::Cancelled("mic_record")), false),
+            Ok(RecordOutcome::Cancelled)
+        );
+        let recording =
+            crate::contract::build_recording(vec![1, 2], "audio/webm".into(), 1_500).unwrap();
+        assert_eq!(
+            web_screen_outcome(Ok(recording), false),
+            Ok(RecordOutcome::Recorded(RecordSummary {
+                size_bytes: 2,
+                mime: "audio/webm".into(),
+                duration_ms: 1_500,
+            }))
+        );
     }
 
     #[test]

@@ -10,8 +10,8 @@
 //! の モジュール doc 参照）、本トレイトはセッション管理を持たない
 //! 「OS 呼び出しのエンジン」としてのみ実装され、駆動（ワーカースレッド・期限タイマ・
 //! 停止合図）は本 crate の `windows::present`/
-//! `request_stop` が担う。本トレイトは対応不可プラットフォーム（Linux、現時点の
-//! Android/Web。Web は下の「Web（wasm32）」節のとおり移した後も同期の入口ではこれを返す）向けの
+//! `request_stop` が担う。本トレイトは対応不可プラットフォーム（Linux。Android・Web は
+//! 非同期の入口で受け、同期の入口ではこれを返す。Web は下の「Web（wasm32）」節）向けの
 //! [`UnsupportedMicRecorder`] と、将来 Android が同期実装を持つ場合の受け皿として存在する。
 //!
 //! [`Recording`] の不変条件（0 バイト禁止・`duration_ms == 0` 禁止・
@@ -21,12 +21,12 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
 //! `getUserMedia`（許可ダイアログを含む）・`MediaRecorder` の停止・`Blob.arrayBuffer()` はどれも非同期で、[`MicRecorder::stop`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_mic_record()` は wasm32 でも [`UnsupportedMicRecorder`]。
 //!
 //! - 入口: ネイティブと同じ `begin_mic_record(max_duration)` / `request_stop_mic_record(id)` / `poll_mic_record(id)` /
-//!   `discard_mic_record(id)` に wasm32 の分岐を足す（新しい名前は足さない）。結果は [`Recording`]（バイト列を含む）
+//!   `discard_mic_record(id)` の wasm32 分岐（Web だけの名前は無い）。結果は [`Recording`]（バイト列を含む）
 //! - マイクのストリームと録音器は、ネイティブと同じく 1 つだけ持つ。公開入口と画面（DOM 出力の `mic_record`。マウントごと）は `driver` の
 //!   slot 1 つを共有し、進行中・未取得の要求があれば他方は busy で断る（`consumer-app-structure.md` 8.2 節の既定）。ストリーム・
 //!   `MediaRecorder`・タイマーは slot の要求 1 件に結びつけて持ち、作る・止める・捨てるのは slot の持ち主の経路だけ。入口とマウントは
@@ -111,7 +111,7 @@ pub trait MicRecorder: Send + Sync {
     fn stop(&self) -> Result<Recording, MicRecordError>;
 }
 
-/// 対応不可プラットフォーム用（Linux、現時点の Android/Web。Web は移した後も同期の入口ではこれ、モジュール doc の「Web（wasm32）」節）。
+/// 対応不可プラットフォーム用（Linux。Android・Web も同期の入口ではこれ、モジュール doc の「Web（wasm32）」節）。
 /// 常に `Unsupported("mic_record")` を返す。
 pub struct UnsupportedMicRecorder;
 

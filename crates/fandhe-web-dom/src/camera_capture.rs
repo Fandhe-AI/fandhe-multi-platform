@@ -5,12 +5,12 @@
 //! `navigator.mediaDevices.getUserMedia({video: true})` + 非表示 `<video>`/`<canvas>`
 //! でフレームを 1 枚取得してサムネイル化し、結果を書き戻す。
 //!
-//! Web は `fandhe-device` の `Camera` トレインを通らない（`mic_record.rs`/旧 `location.rs`
+//! Web は `fandhe-device` の `Camera` トレインを通らない（旧 `mic_record.rs`/旧 `location.rs`
 //! と同じ理由。機能 crate の OS 実装は wasm32 を対象にしない設計（Web の実装は本クレート、consumer-app-structure.md §7）、
 //! `docs/device/capabilities/camera-capture.json` の web 欄 note 参照）。そのため本モジュール
 //! が DOM レンダラ側の対応実装にあたる。サムネイル化（実画素へのブロック平均縮小）の不変条件だけは
 //! [`fandhe_core::screens::camera_capture::thumbnail_from_rgba`] を共有する
-//! （検証ロジックの SSOT を 1 箇所に保つ、`mic_record.rs::summary_from_bytes` と同じ方針）。
+//! （検証ロジックの SSOT を 1 箇所に保つ、旧 `mic_record.rs::summary_from_bytes` と同じ方針）。
 //!
 //! # `fandhe_core::screens::camera_capture` に世代が無い
 //!
@@ -48,19 +48,19 @@
 //! [`web::release`] 1 箇所に集約する（成功・失敗・取消・`pagehide` の全経路がここを
 //! 通る）。`<video>`/`<canvas>` は DOM に挿入しないため、`release` で参照を手放せば
 //! ガベージコレクション対象になる。取得直後に世代不一致（既に破棄済み）と分かった
-//! ストリームも、格納前にその場でトラックを止める（`mic_record.rs` と同じ方針）。
+//! ストリームも、格納前にその場でトラックを止める（旧 `mic_record.rs` と同じ方針）。
 //!
 //! # 秘密値・ログ（security.md A09）
 //!
 //! 例外オブジェクトの `message`・デバイス名・実画素は `console` へ出力・保存・送信しない
-//! （`name` のみを見て固定文言へ畳む、`mic_record.rs` と同じ方針）。撮影結果の状態には
+//! （`name` のみを見て固定文言へ畳む、旧 `mic_record.rs` と同じ方針）。撮影結果の状態には
 //! 生 RGBA を保持しない（`fandhe_core::screens::camera_capture` モジュール doc 参照）。
 //!
 //! # 既知の天井（対象外、実装計画「対象外」節）
 //!
 //! `demo.rs` の各エントリポイントは `current_screen(&CameraCaptureState::default())` で
 //! 初期状態の `Screen` を固定するため（`mount_with_effect` が状態から `Screen` を
-//! 再構築しない設計、`mic_record.rs`/`fandhe-cap-http-get` の `web.rs` と同型の既存の天井）、「撮影」
+//! 再構築しない設計、旧 `mic_record.rs`/`fandhe-cap-http-get` の `web.rs` と同型の既存の天井）、「撮影」
 //! ボタンは常時表示される。`start_capture` は `Requested`/`Capturing` 中は no-op、
 //! `Captured`/`Failed` からは再撮影へ進むため実害はない。
 
@@ -68,7 +68,7 @@ use fandhe_core::screens::camera_capture::{thumbnail_from_rgba, CaptureFailure, 
 
 /// `NotSupportedError`/`SecurityError`・非 secure context・`mediaDevices` 無しのときの案内。
 /// native ビルドでは `mod web`（唯一の呼び出し元）が存在しないため未使用警告が出る
-/// （`mic_record.rs::UNAVAILABLE` と同じ理由）。
+/// （旧 `mic_record.rs::UNAVAILABLE` と同じ理由）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const UNAVAILABLE: &str = "この環境ではカメラを利用できません";
 /// 種別を特定できない失敗・タイムアウト・画素データ不正のときの汎用案内。
@@ -160,7 +160,7 @@ mod web {
     }
 
     thread_local! {
-        /// マウント ID ごとの撮影セッション（`mic_record.rs::ACTIVE` と同じくマウント単位で
+        /// マウント ID ごとの撮影セッション（旧 `mic_record.rs::ACTIVE` と同じくマウント単位で
         /// 持つ。同一ページへ本画面を 2 つマウントしたときに一方が他方の撮影を
         /// 止めないため）。
         static ACTIVE: RefCell<HashMap<u64, Session>> = RefCell::new(HashMap::new());
@@ -176,7 +176,7 @@ mod web {
 
     thread_local! {
         /// `pagehide` 購読を（未登録なら）1 度だけ登録するためのハンドル
-        /// （`mic_record.rs::PAGEHIDE` と同型）。
+        /// （旧 `mic_record.rs::PAGEHIDE` と同型）。
         static PAGEHIDE: RefCell<Option<PagehideClosure>> = const { RefCell::new(None) };
 
         /// `visibilitychange` 購読を（未登録なら）1 度だけ登録するためのハンドル
@@ -212,7 +212,7 @@ mod web {
     }
 
     /// `mount_id`・`generation` が現在のセッションと一致するかを確認する
-    /// （`mic_record.rs::matches_current` と同型）。
+    /// （旧 `mic_record.rs::matches_current` と同型）。
     fn matches_current(mount_id: u64, generation: u64) -> bool {
         ACTIVE.with(|active| {
             active
@@ -262,7 +262,7 @@ mod web {
     }
 
     /// 要求を失敗として畳み、セッションを解放して `Applier::apply` へ渡す
-    /// （`mic_record.rs::fail` と同型）。`await` を挟んだ後に呼ぶため、その間に
+    /// （旧 `mic_record.rs::fail` と同型）。`await` を挟んだ後に呼ぶため、その間に
     /// `pagehide`/新規撮影でセッションが破棄・差し替えされている場合がある。
     /// 世代照合を再確認しないと、破棄済みの `mount_id` に対して `release`/
     /// `finish_capture` を呼び、`discard_all_sessions` が既に確定させた「中断」結果を
@@ -319,7 +319,7 @@ mod web {
     }
 
     /// 全マウントの撮影セッションを破棄する。`pagehide`（タブを離れる・bfcache への
-    /// 退避）から呼ばれる契約（`mic_record.rs::discard_all_sessions` と同型）。
+    /// 退避）から呼ばれる契約（旧 `mic_record.rs::discard_all_sessions` と同型）。
     /// bfcache から復帰しても古い値を返し続けないよう、再開はしない
     /// （実装計画「対象外」節、`pageshow` の再開なし）。
     fn discard_all_sessions() {
@@ -349,7 +349,7 @@ mod web {
     }
 
     /// `pagehide` 購読を（未登録なら）1 度だけ登録する。`ACTIVE` へセッションを登録した
-    /// 直後・`getUserMedia` 呼び出し前に呼ぶ契約（`mic_record.rs::register_pagehide_once`
+    /// 直後・`getUserMedia` 呼び出し前に呼ぶ契約（旧 `mic_record.rs::register_pagehide_once`
     /// と同じ理由。権限プロンプト表示中に離脱されても `discard_all_sessions` が確実に
     /// 効くようにするため）。戻り値は購読が有効かどうかで、呼び出し側はこれが `false`
     /// のときは fail-closed で撮影開始へ進んではならない。
@@ -377,7 +377,7 @@ mod web {
 
     /// `visibilitychange` 購読を（未登録なら）1 度だけ登録する。`getUserMedia` の
     /// Promise 待ち（権限プロンプト表示中）より後、`start_playback` の先頭で呼ぶ契約
-    /// （`mic_record.rs` がこの待機中は `pagehide` のみを監視する方針と揃える）。
+    /// （旧 `mic_record.rs` がこの待機中は `pagehide` のみを監視する方針と揃える）。
     /// モバイル Chromium は権限ダイアログ表示中に `document.hidden` へ遷移するため、
     /// `getUserMedia` 呼び出し前にこの購読を有効にすると、許可待ちの間に
     /// `discard_all_sessions` が呼ばれ、許可されたストリームを直後に失う
@@ -414,7 +414,7 @@ mod web {
     }
 
     /// `target[name]` が呼び出し可能な関数として実在するかを確認する
-    /// （`mic_record.rs::has_function` と同型。型に現れない JS 側の実態を境界で
+    /// （旧 `mic_record.rs::has_function` と同型。型に現れない JS 側の実態を境界で
     /// 検証する、security.md A03）。
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
@@ -669,7 +669,7 @@ mod web {
         video.set_src_object(Some(&stream));
 
         // `video`/`stream` を格納してから再照合できるよう、`ACTIVE` を更新する
-        // （世代不一致なら格納直後にトラックを止めて破棄する、`mic_record.rs` の
+        // （世代不一致なら格納直後にトラックを止めて破棄する、旧 `mic_record.rs` の
         // `start_recorder` と同じ方針）。
         let stored = ACTIVE.with(|active| {
             if let Some(session) = active.borrow_mut().get_mut(&mount_id) {
@@ -738,7 +738,7 @@ mod web {
     ///
     /// 要求が無ければ何もしない（`mount.rs` モジュール doc の「effect フック」節の契約）。
     /// `state.phase == Requested` のときだけ処理し、既にセッションがあれば二重起動しない
-    /// （`mic_record.rs::mic_record_effect` と同型の判定。`mark_capturing` の適用で
+    /// （旧 `mic_record.rs::mic_record_effect` と同型の判定。`mark_capturing` の適用で
     /// `phase` が `Capturing` へ進めば、以降の再入はこのガードで no-op になる）。
     pub fn camera_capture_effect(
         state: &CameraCaptureState,
@@ -757,7 +757,7 @@ mod web {
         let generation = allocate_generation(mount_id);
         // 先に「起動不能」を仮登録してから前提検査に入る（`apply` が起こす再描画で
         // effect が再入しても「既にエントリがある」判定で no-op になるようにする、
-        // `mic_record.rs::mic_record_effect` と同じ理由）。
+        // 旧 `mic_record.rs::mic_record_effect` と同じ理由）。
         ACTIVE.with(|active| {
             active.borrow_mut().insert(
                 mount_id,
@@ -772,7 +772,7 @@ mod web {
 
         // `getUserMedia` の Promise 待ち（権限プロンプト表示中）にも `pagehide` を
         // 監視できるよう、`ACTIVE` 登録直後・`getUserMedia` 呼び出し前に登録する
-        // （`mic_record.rs` と同じ理由）。登録できなければ離脱後の撮影開始を防げない
+        // （旧 `mic_record.rs` と同じ理由）。登録できなければ離脱後の撮影開始を防げない
         // ため fail-closed で撮影そのものを始めない。
         if !register_pagehide_once() {
             fail(applier, mount_id, generation, UNAVAILABLE);
@@ -793,7 +793,7 @@ mod web {
         };
         // `MediaStreamConstraints` 自体は型として常に存在するため、境界検証は
         // `navigator.mediaDevices` の実態確認（直前の `media_devices()` の成功）で足りる
-        // （`mic_record.rs` の同種コメント参照）。`getUserMedia` が関数として実在するかは
+        // （旧 `mic_record.rs` の同種コメント参照）。`getUserMedia` が関数として実在するかは
         // 念のため確認する（`fandhe_cap_share_sheet` の `web.rs::method` と同じ理由、security.md A03）。
         let media_devices_value: JsValue = media_devices.clone().into();
         if !has_function(&media_devices_value, "getUserMedia") {
@@ -835,7 +835,7 @@ mod web {
                 }
                 Err(err) => {
                     // 権限プロンプト表示中に `pagehide` でセッションが破棄され得る
-                    // （`mic_record.rs` と同じ理由で再照合する）。
+                    // （旧 `mic_record.rs` と同じ理由で再照合する）。
                     if !matches_current(mount_id, generation) {
                         return;
                     }

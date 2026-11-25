@@ -39,7 +39,7 @@
 //! （デスクトップと Web で期限を揃える、device-bridge-contracts.md 3 節）。`signal` は
 //! `fetch` と本文の読み取り（`array_buffer()`）の両方に効く。フェッチが先に終わる
 //! 通常経路では `clear_timeout_with_handle` でタイマーを解除して `Closure` を drop する
-//! （`fandhe-web-dom` の `mic_record.rs::Session` と同じ「`forget` しない」方針。`Closure::once_into_js` は
+//! （`fandhe-web-dom` の 旧 `mic_record.rs::Session` と同じ「`forget` しない」方針。`Closure::once_into_js` は
 //! 発火しない場合に `Closure` を解放しない既知の制約があるため使わない、
 //! `fandhe-cap-tts` の `web.rs` のモジュール doc 参照）。
 //!
