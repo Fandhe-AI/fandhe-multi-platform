@@ -302,6 +302,11 @@ impl Arbiter {
             && b.orientation() == Some(target)
             && before.map(|r| r.orientation) == Some(target)
         {
+            // API は呼ばないが、記録の持ち主は成功した入口にする（契約の表「`t`・その入口」）。
+            self.record = Some(Record {
+                orientation: target,
+                owner: Some(wish.key),
+            });
             self.target = Some(target);
             self.deliver(wish.ticket, Outcome::Done);
             self.after_op(b);
@@ -1160,7 +1165,24 @@ mod tests {
         let t = a.submit(&mut m, Key::Public, Some(P)).unwrap();
         assert_eq!(a.take_out(), vec![(t, Outcome::Done)]);
         assert_eq!(m.calls.len(), n, "API を呼ばない");
+        assert_eq!(
+            a.record.unwrap().owner,
+            Some(Key::Public),
+            "持ち主は成功した入口"
+        );
+        // 引き継いだ固定は、元の持ち主のマウントを破棄しても解かない。
+        a.release(&mut m, 7);
+        assert_eq!(m.count("unlock"), 0);
+        assert_eq!(a.recorded(), Some(P));
+        // 逆に、マウントが引き継げばそのマウントの破棄で解く。
+        a.submit(&mut m, Key::Mount(8), Some(P)).unwrap();
+        a.release(&mut m, 8);
+        assert_eq!(m.count("unlock"), 1);
+        assert_eq!(a.record, None);
+
         // 期限切れで打ち切った lock() が残っていれば、呼んで止める。
+        let (mut a, mut m) = (Arbiter::default(), Mock::new());
+        locked(&mut a, &mut m, DOM, P);
         a.stale_lock = Some(99);
         a.submit(&mut m, Key::Public, Some(P)).unwrap();
         assert_eq!(m.count("lock"), 2);
