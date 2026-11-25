@@ -59,7 +59,7 @@ fandhe-cap-location = { path = "../fandhe-cap-location" }
 fandhe-cap-background-task = { path = "../fandhe-cap-background-task" }
 # foldable-posture の Web 実装（`foldable_posture_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
-# camera-preview-stream の契約（縮小の部品 `downscale_packed`・`preview_size` の再公開）。Web 実装本体は本クレートに残る。
+# camera-preview-stream の DOM 出力の画面の effect（wasm32 版 `driver::camera_preview_stream_show_effect`。Web 実装は機能 crate の `web.rs`、#1516）。
 fandhe-cap-camera-preview-stream = { path = "../fandhe-cap-camera-preview-stream" }
 # memory-pressure の Web 実装（`memory_pressure_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-memory-pressure = { path = "../fandhe-cap-memory-pressure" }

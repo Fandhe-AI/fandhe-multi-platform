@@ -1,8 +1,8 @@
 //! Phase 11 の拡充ループ（親 #168、Issue #812）: カメラのライブ映像・フレーム取得（ズーム操作を含む）の
 //! 契約。本 crate の `driver`（effect ドライバ）が
 //! [`CameraPreview::start`] で映像を開始し、各 OS 実装（iOS: #813、Android: #814、macOS: #1066。macOS は iOS と同じ `.m` を共有する）が本トレイトを実装する。
-//! Web は今は `fandhe-web-dom`（#815）が `getUserMedia` を使い、本トレイトは経由せず、純関数
-//! （[`preview_size`]・[`downscale_packed`]・[`zoom_target`]・[`checked_zoom`]）だけを共用する。移した後は下の「Web（wasm32）」。
+//! Web は本 crate の `web.rs`（#815 の実装を #1516 で `fandhe-web-dom` から移した）が `getUserMedia` で本トレイトを実装する
+//! （下の「Web（wasm32）」）。
 //! Windows は #1102（WinRT `MediaCapture` + `MediaFrameReader`）。写像の純関数
 //! （[`start_failure_from_windows_hresult`] 等）だけを本モジュールに置く。
 //!
@@ -68,7 +68,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1516）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1516 で `fandhe-web-dom` から移した）。
 //! [`CameraPreview::start`] はすぐ session を返し、結果を sink へ後から届ける形のため、Web も本トレイトをそのまま実装する。
 //!
 //! - 入口: `platform_camera_preview_stream()` の wasm32 分岐が Web の実装を返す。外のアプリはネイティブと同じく `start(sink)` で
@@ -98,7 +98,7 @@
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を受け取る。
 //!   1 文目で `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使う。表示・案内文・受信数（間引く前のフレームを数える）・
 //!   フレームを `Applier::apply_in_place` で書き換えてボタンを作り直さないことは移す前と同じ。マウントの破棄は `on_mount_release` で
-//!   そのマウントの session を drop する（`fandhe-web-dom` の `release_features` の行を消す）
+//!   そのマウントの session を drop する（`fandhe-web-dom` の `release_features` には載せない）
 //! - ネイティブ版の effect（`CompletionSender` と受信口）は wasm32 では外す。ページ終了時の後片付けはブラウザに任せる
 //! - 画素・デバイス名・トラックのラベル・例外の `message` はログへ出さない
 //!
@@ -113,7 +113,7 @@
 
 use std::sync::Arc;
 
-// 縮小の部品は Web の `fandhe-web-dom` と `fandhe-cap-ar` も使うため `fandhe-device` に残してある
+// 縮小の部品は `fandhe-cap-ar` も使うため `fandhe-device` に残してある
 // （consumer-app-structure.md §8）。機能 crate は依存先を直接公開せず、ここから再公開する。
 pub use fandhe_device::camera_preview_stream::{
     MAX_SOURCE_SIDE, PREVIEW_MAX_SIDE, PackedLayout, ScaledFrame, downscale_packed,
