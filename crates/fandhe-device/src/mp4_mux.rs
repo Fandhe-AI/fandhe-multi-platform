@@ -137,6 +137,8 @@ struct Track {
 /// サンプル列の集計（検証込み）。
 struct Stats {
     duration: u32,
+    /// サンプルの総バイト数（`mdat` の本体の長さ）。
+    bytes: u64,
     max_size: u32,
     avg_bitrate: u32,
 }
@@ -160,14 +162,15 @@ impl Stats {
         let avg = u128::from(bytes) * 8 * u128::from(timescale) / u128::from(duration);
         Ok(Self {
             duration,
+            bytes,
             max_size: u32::try_from(max).map_err(|_| InvalidTrack)?,
             avg_bitrate: u32::try_from(avg).unwrap_or(u32::MAX),
         })
     }
 }
 
-/// `ftyp` + `moov` + `mdat` を組む。出力全体が 32 bit の箱に収まらなければ [`InvalidTrack`]
-/// （`bx` は長さを u32 へ切り詰めるため、最後に全体の長さで確かめる）。
+/// `ftyp` + `moov` + `mdat` を組む。出力全体が 32 bit の箱（`bx` は長さを u32 へ切り詰める）と
+/// 対象環境の確保の上限（wasm32 では `isize::MAX` が 2 GiB）に収まらなければ、サンプルを写す前に [`InvalidTrack`]。
 fn write(
     track: &Track,
     samples: &[Sample<'_>],
@@ -183,17 +186,21 @@ fn write(
     }
     let ftyp = bx(b"ftyp", &ftyp);
     // stco は固定長のため、仮の位置で組んだ moov の長さから mdat の本体の位置が決まる
-    let moov_len = moov(track, samples, stats, 0).len();
-    let offset = u32::try_from(ftyp.len() + moov_len + 8).map_err(|_| InvalidTrack)?;
-    let payload: Vec<u8> = samples.iter().flat_map(|s| s.data).copied().collect();
-    let out = [
-        ftyp,
-        moov(track, samples, stats, offset),
-        bx(b"mdat", &payload),
-    ]
-    .concat();
-    if u32::try_from(out.len()).is_err() {
+    let header = ftyp.len() + moov(track, samples, stats, 0).len() + 8;
+    let total = (header as u64)
+        .checked_add(stats.bytes)
+        .ok_or(InvalidTrack)?;
+    if u32::try_from(total).is_err() || isize::try_from(total).is_err() {
         return Err(InvalidTrack);
+    }
+    // 上で total ≤ u32::MAX を確かめたため、以下の u32 への変換は切り詰めない
+    let mut out = Vec::with_capacity(total as usize);
+    out.extend(ftyp);
+    out.extend(moov(track, samples, stats, header as u32));
+    out.extend_from_slice(&((stats.bytes + 8) as u32).to_be_bytes());
+    out.extend_from_slice(b"mdat");
+    for s in samples {
+        out.extend_from_slice(s.data);
     }
     Ok(out)
 }
@@ -471,6 +478,9 @@ mod tests {
         let big = vec![0u8; 1 << 20];
         let frames = vec![Sample { data: &big, ..key }; 513];
         // （集計だけを見る。書き出すと 513 MiB の mdat を組むため）
+        // 出力が 32 bit の箱に収まらない入力は、サンプルを写す前（確保の前）に弾く
+        let frames_4g = vec![&big[..]; 4096];
+        assert_eq!(mux_aac(&asc, 48_000, 1, &frames_4g), Err(InvalidTrack));
         let stats = Stats::of(&frames, u32::MAX).expect("stats");
         assert_eq!(stats.avg_bitrate, u32::MAX);
     }
