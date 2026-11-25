@@ -15,6 +15,15 @@ fandhe-core = { path = "../fandhe-core" }
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
+# Web（wasm32）の隠した input での撮影と、選んだ動画の `<video>` での `loadedmetadata` の読み取り（web.rs）。
+# `<input>` の生成・購読・解放は土台が持つ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["AddEventListenerOptions", "Blob", "Document", "Element", "EventTarget", "File", "HtmlMediaElement", "HtmlVideoElement", "Url", "Window"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }

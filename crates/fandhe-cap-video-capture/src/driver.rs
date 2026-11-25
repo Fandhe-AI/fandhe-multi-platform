@@ -9,7 +9,7 @@
 //!
 //! - iOS: `ios`（#822。`UIImagePickerController`）
 //! - Android: `android`（#823。`ACTION_VIDEO_CAPTURE`）
-//! - Web: 今は `fandhe-web-dom` 側（#824）。本 crate の `web.rs` へ移した後（#1515）は、`raw_platform` の wasm32 の腕が Web の実装を返し
+//! - Web: `web`（#824、#1515 で `fandhe-web-dom` から移した）。`raw_platform` の wasm32 の腕が Web の実装を返し
 //!   （外のアプリは [`platform_video_capture`] と [`take_capture_result`] をそのまま使う）、DOM 出力の画面用の同名の wasm32 版
 //!   `video_capture_show_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。画面は bridge を使わない。ネイティブ版の
 //!   effect は撮影パネルの経路とワーカーを使うため wasm32 では外す（`contract` の「Web（wasm32）」）
@@ -140,12 +140,17 @@ fn raw_platform() -> Arc<dyn VideoCapturer> {
     {
         crate::windows::implementation()
     }
-    // Linux は対象外。Web は `fandhe-web-dom` 側。
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::web::implementation()
+    }
+    // Linux は対象外。
     #[cfg(not(any(
         target_os = "ios",
         target_os = "android",
         target_os = "macos",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     {
         Arc::new(crate::contract::UnsupportedVideoCapturer)
@@ -330,7 +335,7 @@ fn bridge() -> &'static Bridge {
 }
 
 /// OS 層が撮影 UI を出す直前に呼ぶ。`false` なら出さない（モジュール doc 参照）。
-// OS 実装（iOS・Android・macOS・Windows）だけが呼ぶ。
+// OS 実装（iOS・Android・macOS・Windows・Web）だけが呼ぶ。
 #[allow(dead_code)]
 pub(crate) fn try_begin_present(request_id: u64) -> bool {
     bridge().try_begin_present(request_id)
@@ -392,13 +397,15 @@ fn to_core_failure(f: VideoCaptureFailure) -> CoreFailure {
 }
 
 /// 登録済みの要求を OS へ渡す。同期失敗はその場で確定する。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn start_request(bridge: &Bridge, imp: &dyn VideoCapturer, request_id: u64) {
     if let Err(f) = imp.capture(request_id, MAX_DURATION_SECS) {
         bridge.complete_from_os(request_id, Err(f));
     }
 }
 
-/// 1 フレームぶんの処理。要求の発送・完了の画面反映を行う。
+/// 1 フレームぶんの処理。要求の発送・完了の画面反映を行う。wasm32 の画面は bridge を使わないため呼ばない。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn drive(
     state: &VideoCaptureShowState,
     sender: &CompletionSender<VideoCaptureShowState>,
@@ -460,7 +467,7 @@ fn drive(
         sender,
         |_| {},
         move |s: &mut VideoCaptureShowState, outcome: Outcome| {
-            let applied = apply_outcome(s, generation, outcome);
+            let applied = apply_outcome(s, generation, outcome, ClipOrigin::Recorded);
             // 反映できない完了（世代違い）は捨てる。残すと `slot` に完了が残ったままになり、
             // `try_begin_screen` が `Busy` を返し続けて以降の画面要求が発送されない。
             if !applied {
@@ -472,7 +479,14 @@ fn drive(
 }
 
 /// 完了を画面状態へ反映する。反映できなければ `false`（呼び出し側がスロットを片付ける）。
-fn apply_outcome(s: &mut VideoCaptureShowState, generation: u64, outcome: Outcome) -> bool {
+/// `origin` は iOS・Android・デスクトップが `Recorded`（OS・アプリの撮影 UI 経由）、Web が `Received`
+/// （デスクトップのブラウザは `capture` を無視して既存のファイルを選ばせるため）。
+fn apply_outcome(
+    s: &mut VideoCaptureShowState,
+    generation: u64,
+    outcome: Outcome,
+    origin: ClipOrigin,
+) -> bool {
     let result = match outcome {
         Ok(VideoCaptureOutcome::Cancelled) => Ok(CoreOutcome::Cancelled),
         Ok(VideoCaptureOutcome::Captured(c)) => Ok(CoreOutcome::Captured(ShownClip {
@@ -480,8 +494,7 @@ fn apply_outcome(s: &mut VideoCaptureShowState, generation: u64, outcome: Outcom
             duration_ms: c.duration_ms(),
             width: c.width(),
             height: c.height(),
-            // iOS・Android は OS の撮影 UI 経由。Web は `fandhe-web-dom` 側で `Received` を使う。
-            origin: ClipOrigin::Recorded,
+            origin,
         })),
         Err(f) => Err(to_core_failure(f)),
     };
@@ -489,6 +502,7 @@ fn apply_outcome(s: &mut VideoCaptureShowState, generation: u64, outcome: Outcom
 }
 
 /// `registry.rs` の `effect` 区画から `video_capture_show` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn video_capture_show_effect(
     state: &VideoCaptureShowState,
     sender: &CompletionSender<VideoCaptureShowState>,
@@ -502,6 +516,32 @@ pub fn video_capture_show_effect(
         bridge(),
         forward_panel_command,
     );
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// 要求があれば撮影中へ進めて input を開き、確定を `finish_capture` で反映する。開けなければ `Unsupported`。
+/// 開く・読む・検査は `web.rs`（画面の状態型に依存しない）、`ShownClip` への写しと状態遷移はここが持つ（§8.1）。
+#[cfg(target_arch = "wasm32")]
+pub fn video_capture_show_effect(
+    state: &VideoCaptureShowState,
+    applier: &fandhe_platform_web::Applier<VideoCaptureShowState>,
+) {
+    register_teardown();
+    let Some(generation) = take_request(state) else {
+        return;
+    };
+    applier.apply(mark_running);
+    let done_applier = applier.clone();
+    let opened = crate::web::capture_for_mount(applier.mount_id(), move |outcome| {
+        done_applier.apply(move |s| {
+            apply_outcome(s, generation, outcome, ClipOrigin::Received);
+        });
+    });
+    if let Err(f) = opened {
+        applier.apply(move |s| {
+            apply_outcome(s, generation, Err(f), ClipOrigin::Received);
+        });
+    }
 }
 
 /// 撮影パネルの命令を OS 層へ渡す本番の転送先。Windows 以外にパネルは無い。
@@ -1054,5 +1094,52 @@ mod tests {
         for (c, o) in commands.into_iter().zip(ops) {
             assert_eq!(panel_op_from_command(c), o);
         }
+    }
+
+    #[test]
+    fn apply_outcome_keeps_origin_and_three_values() {
+        let running = || {
+            let mut s = VideoCaptureShowState::default();
+            fandhe_core::screens::video_capture_show::request_capture(&mut s);
+            mark_running(&mut s);
+            let g = s.generation;
+            (s, g)
+        };
+        let clip = VideoClip::from_os(10, Some(1000), 2, 3, 0).unwrap();
+        let (mut s, g) = running();
+        assert!(apply_outcome(
+            &mut s,
+            g,
+            Ok(VideoCaptureOutcome::Captured(clip)),
+            ClipOrigin::Received
+        ));
+        assert!(
+            matches!(&s.result, Some(Ok(CoreOutcome::Captured(c))) if c.origin == ClipOrigin::Received && (c.width, c.height) == (2, 3))
+        );
+        let (mut s, g) = running();
+        assert!(apply_outcome(
+            &mut s,
+            g,
+            Ok(VideoCaptureOutcome::Cancelled),
+            ClipOrigin::Received
+        ));
+        assert_eq!(s.result, Some(Ok(CoreOutcome::Cancelled)));
+        let (mut s, g) = running();
+        assert!(apply_outcome(
+            &mut s,
+            g,
+            Err(VideoCaptureFailure::Unsupported),
+            ClipOrigin::Received
+        ));
+        assert_eq!(s.result, Some(Err(CoreFailure::Unsupported)));
+        // 古い世代は反映しない。
+        let (mut s, g) = running();
+        assert!(!apply_outcome(
+            &mut s,
+            g + 1,
+            Ok(VideoCaptureOutcome::Cancelled),
+            ClipOrigin::Received
+        ));
+        assert_eq!(s.result, None);
     }
 }

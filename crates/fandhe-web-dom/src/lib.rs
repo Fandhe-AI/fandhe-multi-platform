@@ -19,8 +19,6 @@
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
-//! - [`file_picker`]: `wasm32` 専用。「動画の撮影」の `<input type="file">` の駆動。
-//!   「ファイル選択」「TSV 読み込み」「写真選択」「バーコード読み取り」は機能 crate へ移した（#1515）
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
 //!   native からもテストするため、クレート全体を `wasm32` へ gate しない（内側の `web` サブモジュールのみ gate する）
 //! - [`camera_preview_stream`]: 「カメラのライブ映像・フレーム取得」画面の Web 経路（Issue #815）。
@@ -81,10 +79,6 @@ pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
 
-/// `<input type="file">` の共通の駆動（`wasm32` 専用。ファイル選択・写真選択・バーコード読み取りは #1515 で機能 crate へ移した）。
-#[cfg(target_arch = "wasm32")]
-pub mod file_picker;
-
 /// 型サンプル「システムの色選択ダイアログ」の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
 /// native からもテストできるようクレート単位の `wasm32` gate を外す（モジュール doc 参照）。
 pub mod color_picker;
@@ -97,10 +91,6 @@ pub mod media_playback;
 
 /// 型サンプル「ロック画面・OS のメディア操作」の Web 経路（Issue #384）。純関数は native からもテストする。
 pub mod now_playing;
-
-/// 型サンプル「動画の撮影」の Web 経路（親 #169、Issue #824）。[`color_picker`] と同じ理由で
-/// 純関数は native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
-pub mod video_capture;
 
 /// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。
 /// [`color_picker`] と同じ理由で純関数は native からもテストできるようクレート単位の

@@ -71,7 +71,7 @@ fandhe-cap-color-picker = { path = "../fandhe-cap-color-picker" }
 fandhe-cap-digital-credentials = { path = "../fandhe-cap-digital-credentials" }
 # app-lifecycle の Web 実装（`app_lifecycle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-app-lifecycle = { path = "../fandhe-cap-app-lifecycle" }
-# video-capture の契約（`VideoCaptureFailure`・`VideoClip`）。Web 実装本体は本クレートに残る。
+# video-capture の DOM 出力の画面の effect（wasm32 版 `driver::video_capture_show_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
 fandhe-cap-video-capture = { path = "../fandhe-cap-video-capture" }
 # display-refresh-hdr の Web 実装（`display_refresh_hdr_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-display-refresh-hdr = { path = "../fandhe-cap-display-refresh-hdr" }
@@ -190,9 +190,8 @@ wasm-bindgen = { workspace = true }
 # workspace 既定（0.4）で、fandhe-render-egui の web 分岐が既に引いているため新規パッケージは増えない。
 wasm-bindgen-futures = { workspace = true }
 console_error_panic_hook = { workspace = true }
-# Phase 11（Issue #875）: `file_picker` モジュールが読み取った `ArrayBuffer` のサイズを
-# `ArrayBuffer::byte_length` で確認するために使う（root Cargo.toml のコメント参照。
-# 既に workspace 内で解決済みのため新規パッケージは増えない）。
+# 読み取った `ArrayBuffer` のサイズを `ArrayBuffer::byte_length` で確認する（`drag_drop` 等）。
+# 既に workspace 内で解決済みのため新規パッケージは増えない。
 js-sys = { workspace = true }
 # `fandhe-device` は wasm32 でも thiserror のみに依存が解決するため新規パッケージは
 # 増えない（`cargo build -p fandhe-device --target wasm32-unknown-unknown` 実査済み。
@@ -212,12 +211,11 @@ web-sys = { workspace = true, features = [
     "console",
     "Navigator",
     "NodeList",
-    # Phase 11（Issue #875）: ファイル選択（`file_picker` モジュール、
-    # `<input type="file">` + File API）。
+    # File API（`drag_drop`・`file_association`）。隠した `<input type="file">` を使う機能は機能 crate へ移した（#1515）。
     "File",
     "FileList",
     "Blob",
-    # `blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。動画の撮影・メディア再生が使う。
+    # `blob:` URL（`Url`）、Blob の MIME 指定（`BlobPropertyBag`）。メディア再生が使う（動画の撮影は #1515 で機能 crate へ移した）。
     # `createImageBitmap`（`ImageBitmap`）を使う写真選択・バーコード読み取りは機能 crate へ移した（#1515）。
     "Url",
     "BlobPropertyBag",
@@ -325,9 +323,6 @@ web-sys = { workspace = true, features = [
     # `getBoundingClientRect` の戻り値でキャンバス座標を求める。
     "PointerEvent",
     "DomRect",
-    # Issue #824: 動画の撮影（`video_capture` モジュール）。`<video>` の `loadedmetadata` /
-    # `error` を `{ once: true }` で購読し、解除し忘れを避ける。
-    "AddEventListenerOptions",
 ] }
 
 [dev-dependencies]
