@@ -224,6 +224,22 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     試験か手順で確かめる（#1599 の取り残しを繰り返さない）
   - 移す前に直す既存の不具合は無い（6 機能の資源は `release_features` の `file_picker`・`color_picker`・`video_capture` の 3 行で
     解かれていて、`fandhe-device` の `file_picker` の `SystemTime::now()` は試験の中だけ）
+- カメラの映像を受ける 2 機能（#1516 の camera-capture・camera-preview-stream）も上の形にそろえる。違いと足すことは次のとおり
+  （`consumer-app-structure.md` 8.2 節）
+  - 先に `fandhe-platform-web` にカメラの土台（`camera`）を足す PR を出し、各機能の PR はそれを使う。今の `fandhe-web-dom` の
+    `camera_capture.rs`・`camera_preview_stream.rs` が別々に持つ `getUserMedia` の前提の確かめ・例外の `name` の分類・`<video>` と
+    `<canvas>` の生成・トラックの停止を土台へ寄せる。同じ PR で `png_data_url` を幅・高さ・RGBA を受け取る純関数にして土台へ移す
+    （camera-preview-stream の画面がフレームを `apply_in_place` で書き換えるのに要り、機能 crate は `fandhe-web-dom` に依存できないため）
+  - camera-capture は `begin_camera_capture` 系を新しく足し、公開入口は自分だけの `RequestSlot` を持つ。camera-preview-stream は
+    `platform_camera_preview_stream()` に wasm32 分岐を足して Web の実装を返す。後者は `shutdown` を持つので、wasm32 版の effect の
+    1 文目でも `register_teardown()` を呼ぶ
+  - 2 crate ともネイティブ版の effect（camera-capture は `std::thread::spawn`、camera-preview-stream は `CompletionSender` と受信口）を
+    `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。マウントの破棄は `on_mount_release` で、そのマウントの分だけを止める
+  - 機能ごとの PR では確定・discard・画面の破棄・`pagehide` の後に、表・`Closure`・トラック・`<video>` の `srcObject` が残らないことを
+    試験か手順で確かめる（#1599 の取り残しを繰り返さない）
+  - 移す前に直す既存の不具合: `fandhe-web-dom` の `camera_capture.rs` は `release_features` に行が無く、マウントの破棄で撮影を止めず
+    （確定か期限で止まるまでカメラが点く）、世代の表 `NEXT_GENERATION` にマウントの分が残り続ける。土台の PR の中の別のコミットで、
+    `release_mount` を足して直す
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

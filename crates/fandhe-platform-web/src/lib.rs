@@ -50,6 +50,35 @@
 //! - 守らない範囲: ブラウザが選択画面を開かない・2 つ目を開かない場合（確定しないまま残り、持ち主が閉じる）、複数タブ
 //! - 新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
+//! # カメラの映像（#1516 で足す土台）
+//!
+//! `getUserMedia` でカメラの映像を受ける 2 crate（camera-capture・camera-preview-stream）が共有する土台を、本 crate の `camera`
+//! （`wasm32` 専用）に置く。各機能はこれを使い、ストリーム・`<video>`・縮小用の `<canvas>` の生成と解放を自分で書かない。
+//! 開始の時機・`pagehide` と `visibilitychange` の扱い・期限・結果の写像は機能ごとに違うため、各 crate に残す。
+//!
+//! - 開く: 先に secure context・`navigator.mediaDevices.getUserMedia` が関数として在ることを確かめ、無ければ `Err(Unsupported)`
+//!   （許可・カメラの有無は事前に問い合わせない）。`getUserMedia({ video, audio: false })` を呼び、`video` は `true` か
+//!   `{ facingMode: { ideal: "environment" } }`（背面を優先し、無ければ既定のカメラ）を呼び出し側が選ぶ（今の 2 画面の違いを保つ）。
+//!   resolve でストリームを 1 つ持つ値（以下「カメラ」）を返す
+//! - 開く失敗: reject・同期例外の `name` だけを読み、許可なし（`NotAllowedError`・`PermissionDeniedError`）・カメラなし
+//!   （`NotFoundError`・`OverconstrainedError`・`DevicesNotFoundError`）・使用中（`NotReadableError`・`TrackStartError`）・
+//!   非対応（`NotSupportedError`・`SecurityError`）・それ以外に分ける純関数を置く（ブラウザに触れないので native でも試験する）。
+//!   各 crate はこの分類を自分の失敗の型へ写す（camera-capture が旧名の `DevicesNotFoundError`・`TrackStartError` を新名と同じに
+//!   扱うようになるほかは、今の 2 画面の写像を変えない）
+//! - カメラ: DOM に入れない `<video muted playsinline>` へ `srcObject` で流し、`play()` の Promise を返す。フレームは、渡された
+//!   寸法の `<canvas>`（`willReadFrequently`。カメラごとに 1 つ作って使い回す）へ `drawImage` してから `getImageData` で RGBA を読む。
+//!   寸法は呼び出し側が検証してから渡す。`videoWidth`・`videoHeight`・`readyState` とトラックの `mute`・`unmute`・`ended` の購読も
+//!   カメラ経由で読む
+//! - 解放: カメラの drop で、購読を外し、`pause()`（待ち中の `play()` の Promise を確定させる）→ `srcObject` を外す → 全トラックを
+//!   `stop()`（ブラウザのカメラ使用中の表示が消える）の順に後片付けする。どの経路も drop 1 か所を通す。開く途中で要らなくなった
+//!   要求（discard・取り消し・`pagehide`・session やマウントの破棄のどれでも）は、resolve したストリームをその場で止める
+//! - 寸法の検証・縮小・サムネイル化は機能 crate と `fandhe-core` の既存の純関数に残す（土台は `fandhe-core` に依存しない）
+//! - 画素を PNG の data URL にする部品（今は `fandhe-web-dom` の `png_data_url`。`fandhe_core::RgbaPixels` を受け取る）は、
+//!   camera-preview-stream の画面がフレームを `Applier::apply_in_place` で書き換えるのに要るため、幅・高さ・RGBA を受け取る全ターゲットの
+//!   純関数にして本 crate へ移す（長さが合わなければ `None`）。`fandhe-web-dom` の `dom_tree` もこれを呼ぶ
+//! - 期限・タイマーは張らない（フレーム待ちの期限は camera-capture が持つ）。画素・デバイス名・トラックのラベル・例外の `message` は
+//!   ログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
+//!
 //! # 守る範囲
 //!
 //! 1 ページ内の単一スレッド（`wasm32`）。複数タブ・複数ページ間の整合は範囲外。

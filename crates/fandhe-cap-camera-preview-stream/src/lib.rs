@@ -1,7 +1,8 @@
 //! camera-preview-stream（カメラのライブ映像・フレーム取得、ズーム操作を含む）の機能 crate
 //! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。iOS・macOS は `AVCaptureSession`（同じ `.m` を共有）、Android は
 //! Camera2 + `ImageReader`、Windows は WinRT `MediaCapture` + `MediaFrameReader`、Web は `fandhe-web-dom` が `getUserMedia` で実装する
-//! （Web の本体は `fandhe-web-dom` に残り、縮小の部品だけここから再公開する）。
+//! （Web の本体は今は `fandhe-web-dom` に残り、縮小の部品だけここから再公開する。#1516 で本 crate の `web.rs` へ移し、wasm32 の
+//! `platform_camera_preview_stream()` と DOM 出力の画面で使う）。
 //! `fandhe-gallery` の画面登録から effect `camera_preview_stream_show_effect` が呼ばれ、終了時に `shutdown`、
 //! Activity 再生成時に `reset_pending_tracking` を最終成果物が呼ぶ。
 //!

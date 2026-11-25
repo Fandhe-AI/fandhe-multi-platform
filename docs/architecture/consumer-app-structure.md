@@ -353,6 +353,19 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     閉じた通知の無い `<input type="color">` では確定が来ず、#1511 のように確定まで busy にすると戻れないためです。color-picker は
     `Cancelled` を返さず、呼び出し側の「やめる」で discard します
   - 期限は張らず、`pagehide`・`visibilitychange` でも閉じません（モバイルはカメラ・写真のアプリへ移ってページが隠れるのが正常なため）
+- カメラの映像を受ける 2 機能（camera-capture・camera-preview-stream。#1516）の Web は、`fandhe-platform-web` のカメラの土台
+  （`getUserMedia`・DOM に入れない `<video>`・縮小用の `<canvas>`・drop 1 か所の解放）を共有します。正は土台の crate doc と、
+  camera-capture の crate doc・camera-preview-stream の `contract.rs` の「Web（wasm32）」節です
+  - camera-capture は trait の `capture` が撮れた画像を同期で返す形のため、同期の `platform_camera_capture()` は `Unsupported` のままで、
+    `begin_camera_capture` / `poll_camera_capture` / `discard_camera_capture` を全ターゲットに足します（wasm32 以外は `Unsupported`）。
+    結果は元の寸法の RGBA で、ネイティブと同じ `Image` の上限を通します
+  - camera-preview-stream は trait の `start` がすぐ session を返して結果を sink へ届ける形のため、`platform_camera_preview_stream()` の
+    wasm32 分岐で Web の実装を返します（screen-capture と同じ）。session は id だけを持ち、JS の値は `web.rs` の表に置きます。ズームは
+    同期で `Unsupported` です（macOS と同じ）
+  - ストリームは要求ごとに独立しているため、公開入口は自分だけの受け口を持ち、画面と共有しません（#1512 と同じ例外）
+  - 許可ダイアログの応答待ちには期限を張らず、ページから閉じられないため discard しても応答まで次の begin は busy です（mic-record と同じ）。
+    映像を受け始めた後の hidden と `pagehide` は、camera-capture では取り消し、camera-preview-stream では停止（背景・画面を離れた）で、
+    どちらも再開しません。許可ダイアログの表示中の hidden では止めません（モバイル Chromium はダイアログの表示中に hidden になるため）
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。
