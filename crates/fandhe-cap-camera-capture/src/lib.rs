@@ -14,38 +14,37 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1516）の契約。移すまで wasm32 は `Unsupported`。
-//! `getUserMedia`（許可ダイアログを含む）・`play()`・フレーム待ちはどれも非同期で、[`Camera::capture`] の同期の戻り値では返せない。
-//! 同期の [`platform_camera_capture`] は wasm32 でも `UnsupportedCamera` のまま（[`DummyCamera`] の格子画像を成功にしない、#1456）。
+//! Web の実装は `web.rs`（#1516 で `fandhe-web-dom` から移した）。`getUserMedia`（許可ダイアログを含む）・`play()`・フレーム待ちは
+//! どれも非同期で、[`Camera::capture`] の同期の戻り値では返せない。同期の [`platform_camera_capture`] は wasm32 でも
+//! `UnsupportedCamera` のまま（[`DummyCamera`] の格子画像を成功にしない、#1456）。
 //!
-//! - 入口: `begin_camera_capture()` / `poll_camera_capture(id)` / `discard_camera_capture(id)` を全ターゲットに足す
-//!   （`fandhe-cap-on-device-llm` と同じ形）。wasm32 以外は begin が `Err(Unsupported("camera"))`・poll が `None`・discard が `false`
-//!   （同期の [`platform_camera_capture`] を使う）
+//! - 入口: [`begin_camera_capture`] / [`poll_camera_capture`] / [`discard_camera_capture`]（`fandhe-cap-on-device-llm` と同じ形）。
+//!   wasm32 以外は begin が `Err(Unsupported("camera"))`・poll が `None`・discard が `false`（同期の [`platform_camera_capture`] を使う）
 //! - begin: 公開入口の要求が途中 → `Err(Internal("camera busy"))`。secure context でない・`getUserMedia` が無い →
-//!   `Err(Unsupported("camera"))`。どちらも結果は届かない。`fandhe_platform_web` のカメラの土台（`fandhe-platform-web` の crate doc）で、
-//!   今の画面と同じ `video: true` を begin の中で同期に開いてから要求 id を返す
+//!   `Err(Unsupported("camera"))`。どちらも結果は届かない。`fandhe_platform_web` のカメラの土台で、`video: true` を begin の中で
+//!   同期に開いてから要求 id を返す
 //! - 結果（poll で 1 度だけ）: 映像が読めたら、その時点のフレームを元の寸法のまま RGBA で読んで `Ok(Image)`。寸法は [`DummyCamera`] と
 //!   同じ検査（0・`width * height * 4` のあふれ・`MAX_IMAGE_BYTES` 超）を `<canvas>` に描く前に通し、外れたら
 //!   `Err(InvalidImageSize(w, h))`。読んだ長さが合わなければ `Err(Internal("camera"))`。縮小は呼び出し側に任せる（ネイティブの
 //!   公開入口と同じ）。結果を置いたら `fandhe_runtime::request_repaint()` で次フレームを起こす
 //! - 失敗の写像（土台の分類から）: 許可なし → `PermissionDenied("camera")`、カメラなし・非対応 → `Unsupported("camera")`、使用中・
-//!   それ以外・`play()` の失敗・フレーム待ちの期限切れ → `Internal("camera")`（画面では今と同じ `CaptureFailure::Other` の文言になる）
+//!   それ以外・`play()` の失敗・フレーム待ちの期限切れ → `Internal("camera")`（画面では移す前と同じ `CaptureFailure::Other` の文言）
 //! - 取り消し: `pagehide` と、映像を受け始めた後の `document.hidden` → `Err(Cancelled("camera"))`（画面の `cancel_capture` と同じ扱い）。
-//!   許可ダイアログの応答待ちの間の hidden では取り消さない（モバイル Chromium はダイアログの表示中に hidden になるため。今と同じ）
-//! - 期限: 映像の準備（`play()` と最初のフレーム）の待ちだけに、移す前と同じ 5 秒を張る。許可ダイアログの応答待ちには張らない。
+//!   許可ダイアログの応答待ちの間の hidden では取り消さない（モバイル Chromium はダイアログの表示中に hidden になるため）
+//! - 期限: 映像の準備（`play()` と最初のフレーム）の待ちだけに 5 秒を張る。許可ダイアログの応答待ちには張らない。
 //!   `Instant::now()`・`SystemTime::now()` は使わない（wasm32 で panic する）
 //! - discard: 記録を捨てる。映像を受けていればその場でカメラを drop する。許可ダイアログはページから閉じられないため、応答が届くまでは
 //!   次の begin を busy にし、届いたストリームはすぐ止める（mic-record と同じ。#1509）
-//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `camera_capture`。マウントごと）と共有しない（ストリームは要求ごとに
+//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力。マウントごと）と共有しない（ストリームは要求ごとに
 //!   独立していて、片方の解放が他方を壊さないため。#1512 の例外と同じ）。RGBA は poll で渡すまでの間だけ記録に持つ
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::camera_capture_effect`（`fandhe_platform_web::Applier` を受け取る）。縮小・文言・三値は
-//!   移す前と同じ。今の `fandhe-web-dom` はマウントの破棄で撮影を止めず、世代の表にマウントの分が残るため、`on_mount_release` で
-//!   そのマウントのカメラを drop して表から外す（移す前に別のコミットで直す）
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::camera_capture_effect`（`fandhe_platform_web::Applier` を受け取る）。元の寸法の
+//!   `Image` をネイティブと同じ `thumbnail_from_rgba` で縮小し、文言・三値は移す前と同じ。マウントの破棄は `on_mount_release` で
+//!   そのマウントのカメラを drop して表から外す
 //! - ネイティブ版の effect（`std::thread::spawn` で撮る）は wasm32 では外す。画素・デバイス名・例外の `message` はログへ出さない
 //!
 //! # Activity 再生成と完了の配送（#881 の判断）
 //!
-//! [`spawn_capture`] のワーカースレッドは要求元の `ProxyApp` が持つ `CompletionSender` を clone
+//! `driver::spawn_capture` のワーカースレッドは要求元の `ProxyApp` が持つ `CompletionSender` を clone
 //! して持ち出す（push 型）。Android で Activity が再生成される（`configChanges` で止められない
 //! 再生成。回転や uiMode / locale は抑止済み）と `ProxyApp` ごと作り直されるため、持ち出し済み
 //! sender は旧チャンネルを指したまま実送信は `let _ =` で無視される。
@@ -71,12 +70,15 @@ mod android;
 mod ios;
 #[cfg(any(target_os = "android", test))]
 mod mailbox;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 use std::sync::Arc;
 
 /// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
+pub use driver::{begin_camera_capture, discard_camera_capture, poll_camera_capture};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
@@ -84,6 +86,18 @@ pub(crate) use driver::*;
 /// 画像 1 枚あたりの RGBA バイト数上限（メモリ枯渇防止・オーバーフロー対策、security.md A05）。
 /// Java 側 `CameraCaptureHelper.MAX_IMAGE_BYTES` と同値（片側を正にして手で合わせている既存の複製）。
 const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
+
+/// `width` x `height` の RGBA のバイト数。0・`width * height * 4` のあふれ・[`MAX_IMAGE_BYTES`] 超は
+/// [`CameraError::InvalidImageSize`]（[`DummyCamera`] と Web の実装が確保の前に通す）。
+fn checked_rgba_len(width: u32, height: u32) -> Result<usize, CameraError> {
+    // 0 だと積が 0 になり上限の検査を素通りする（0 x 大きな高さでループが u32::MAX 回近く回りかねない）。
+    // u32 のままの積はあふれうる（65536 x 65536 は release で確保量が暴走し、debug では panic する）。
+    (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .filter(|&len| len > 0 && len <= MAX_IMAGE_BYTES)
+        .ok_or(CameraError::InvalidImageSize(width, height))
+}
 
 /// デスクトップ向けダミーカメラの撮影サイズ（[`DummyCamera`] へ渡す）。
 /// Android・iOS は実カメラのため対象外。
@@ -144,23 +158,7 @@ pub struct DummyCamera {
 
 impl Camera for DummyCamera {
     fn capture(&self) -> Result<Image, CameraError> {
-        // 幅・高さのいずれかが 0 だと積が 0 になり後続の上限チェックを素通りしてしまう
-        // （0 x 大きな高さ等でピクセルループが u32::MAX 回近く回りかねない）。
-        // `InvalidImageSize` はゼロ寸法も対象と rustdoc に明記しているため、
-        // 乗算前に弾いて実装とドキュメントを一致させる。
-        if self.width == 0 || self.height == 0 {
-            return Err(CameraError::InvalidImageSize(self.width, self.height));
-        }
-        // width * height * 4 は u32 のままだとオーバーフローしうる
-        // （例: 65536 x 65536 は release で確保量が暴走し、debug では panic する）。
-        // checked_mul + 上限検証で過大要求を回復可能なエラーに変換する。
-        let pixel_count = (self.width as usize)
-            .checked_mul(self.height as usize)
-            .ok_or(CameraError::InvalidImageSize(self.width, self.height))?;
-        let byte_len = pixel_count
-            .checked_mul(4)
-            .filter(|&len| len <= MAX_IMAGE_BYTES)
-            .ok_or(CameraError::InvalidImageSize(self.width, self.height))?;
+        let byte_len = checked_rgba_len(self.width, self.height)?;
         let mut rgba = Vec::with_capacity(byte_len);
         for y in 0..self.height {
             for x in 0..self.width {
@@ -178,9 +176,9 @@ impl Camera for DummyCamera {
     }
 }
 
-/// 常に非対応を返す実装（wasm32 の [`platform_camera_capture`] が返す、#1456）。Web の実装は今は `fandhe-web-dom` に残るため、
-/// `#[fandhe::main]` の Web で [`DummyCamera`] の格子画像を撮影の成功として返さない。移した後（#1516）も、Web は同期の
-/// [`Camera::capture`] では返せないためこれを返し、begin / poll / discard を使う（crate doc の「Web（wasm32）」）。
+/// 常に非対応を返す実装（wasm32 の [`platform_camera_capture`] が返す、#1456）。`#[fandhe::main]` の Web で [`DummyCamera`] の
+/// 格子画像を撮影の成功として返さない。Web は同期の [`Camera::capture`] では返せないためこれを返し、begin / poll / discard を使う
+/// （crate doc の「Web（wasm32）」）。
 #[cfg(any(target_arch = "wasm32", test))]
 struct UnsupportedCamera;
 
@@ -191,7 +189,7 @@ impl Camera for UnsupportedCamera {
     }
 }
 
-/// 実行対象プラットフォームに応じたカメラ実装を返す（[`camera_capture_effect`] から
+/// 実行対象プラットフォームに応じたカメラ実装を返す（ネイティブ版の `camera_capture_effect` から
 /// 撮影開始時のみ呼ばれる）。Android・iOS は実カメラ、wasm32 は非対応、それ以外（デスクトップ）は [`DummyCamera`]。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 pub fn platform_camera_capture() -> Arc<dyn Camera> {

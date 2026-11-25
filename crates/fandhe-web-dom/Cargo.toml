@@ -67,6 +67,8 @@ fandhe-cap-memory-pressure = { path = "../fandhe-cap-memory-pressure" }
 fandhe-cap-external-app-launch = { path = "../fandhe-cap-external-app-launch" }
 # color-picker の DOM 出力の画面の effect（wasm32 版 `driver::color_picker_pick_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
 fandhe-cap-color-picker = { path = "../fandhe-cap-color-picker" }
+# camera-capture の DOM 出力の画面の effect（wasm32 版 `driver::camera_capture_effect`。Web 実装は機能 crate の `web.rs`、#1516）。
+fandhe-cap-camera-capture = { path = "../fandhe-cap-camera-capture" }
 # digital-credentials の Web 実装（`digital_credentials_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
 fandhe-cap-digital-credentials = { path = "../fandhe-cap-digital-credentials" }
 # app-lifecycle の Web 実装（`app_lifecycle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
@@ -243,13 +245,9 @@ web-sys = { workspace = true, features = [
     "AuthenticatorAttestationResponse",
     "Storage",
     "Crypto",
-    # `getUserMedia` のストリーム（カメラ撮影・プレビュー。Issue #958 で足し、マイク録音の Web は #1513 で機能 crate へ移した）。
-    "MediaDevices",
+    # picture_in_picture: `captureStream()` のストリームとトラックの停止。`getUserMedia` は `fandhe-platform-web` の土台が持つ（#1516）。
     "MediaStream",
     "MediaStreamTrack",
-    # camera_preview_stream: 購読前に ended になったトラックの検出（`ready_state`）に使う。
-    "MediaStreamTrackState",
-    "MediaStreamConstraints",
     # Issue #985: HTTP 取得（GET 限定）（`http_fetch` モジュール、Fetch API）。
     "AbortController",
     "AbortSignal",
@@ -268,14 +266,11 @@ web-sys = { workspace = true, features = [
     "DeviceOrientationEvent",
     "Screen",
     "ScreenOrientation",
-    # Issue #991: カメラ撮影（`camera_capture` モジュール、`getUserMedia` + 非表示
-    # `<video>`/`<canvas>` によるフレーム取得・縮小）。`MediaDevices`/`MediaStream`/
-    # `MediaStreamTrack`/`MediaStreamConstraints` は Issue #958 で追加済みのため再掲しない。
+    # picture_in_picture の `<video>`/`<canvas>` と media_playback の `<audio>`。
     "HtmlVideoElement",
     "HtmlMediaElement",
     "HtmlCanvasElement",
     "CanvasRenderingContext2d",
-    "ImageData",
     # Issue #1017: ドラッグ & ドロップ受け取り（`drag_drop` モジュール、HTML Drag and
     # Drop API）。`File`/`FileList`/`Blob` は Issue #875 で追加済みのため再掲しない。
     "DragEvent",
