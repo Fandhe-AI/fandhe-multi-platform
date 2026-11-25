@@ -5,21 +5,18 @@
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `fandhe_cap_on_device_llm`。
 //!
-//! Web の実体は今は
-//! `fandhe-web-dom` の非同期 effect（c の子 issue）が持つ（移した後は下の「Web（wasm32）」）。
-//!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_on_device_llm` / `poll_on_device_llm` / `discard_on_device_llm` と、
-//! DOM 出力の画面用の同名の wasm32 版 `on_device_llm_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
+//! 本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）を、公開入口の [`begin_on_device_llm`] / [`poll_on_device_llm`] /
+//! [`discard_on_device_llm`] と、DOM 出力の画面用の同名の wasm32 版 `on_device_llm_effect`（`fandhe_platform_web::Applier` を受け取る）が使う。
 //! 両者は slot とセッションを共有しない（要求ごとに作って捨てるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
 //! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担（dispatch は #345 で最終形。後続の子は自分の OS のモジュールだけを埋める）
 //!
-//! - macOS: [`crate::apple::AppleOnDeviceLlm`]（#345）
+//! - macOS: `apple::AppleOnDeviceLlm`（#345）
 //! - iOS: `ios_on_device_llm`（#346。macOS と共用の `AppleOnDeviceLlm`）
-//! - Web: 今は `fandhe-web-dom`（c。Prompt API）。移した後は本 crate の `web.rs`（上の「Web（wasm32）」）
+//! - Web: 本 crate の `web.rs`（Prompt API。上の「Web（wasm32）」）
 //! - Android・Windows: 保留・申請待ちのため `UnsupportedOnDeviceLlm` 固定
 //!   （ダミーの成功実装へは倒さない）
 //!
@@ -31,22 +28,27 @@
 //! ワーカーが返す結果は画面側の世代・状態照合（`finish_respond`）で捨てられる。ワーカー自身も
 //! 期限超過を `Timeout` にし、期限後に届いた成功を成功として扱わない。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-use crate::contract::{
-    BUSY, EMPTY, MODEL_NOT_READY, OnDeviceLlm, REFUSED, RESPOND_DEADLINE, TIMEOUT, check_response,
-    validate_prompt,
-};
+use crate::contract::{BUSY, EMPTY, INTERRUPTED, MODEL_NOT_READY, OnDeviceLlm, REFUSED, TIMEOUT};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{RESPOND_DEADLINE, check_response, validate_prompt};
 use crate::error::OnDeviceLlmError;
+use fandhe_core::screens::on_device_llm::LlmFailure;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::on_device_llm::{
-    LlmFailure, LlmPhase, OnDeviceLlmState, PROMPT, finish_respond, mark_running, take_request,
+    LlmPhase, OnDeviceLlmState, PROMPT, finish_respond, mark_running, take_request,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた `OnDeviceLlm` 実装を返す（dispatch の最終形）。
-/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
+/// Web（wasm32）も `Unsupported` で、[`begin_on_device_llm`] 系を使う（Promise を同期で待てないため。`contract` の「Web（wasm32）」）。
 pub fn platform_on_device_llm() -> Arc<dyn OnDeviceLlm> {
     register_teardown();
     #[cfg(target_os = "macos")]
@@ -65,11 +67,13 @@ pub fn platform_on_device_llm() -> Arc<dyn OnDeviceLlm> {
 
 /// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
 /// 進行中の要求の `(世代, 受付時刻)`。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Session {
     inflight: Mutex<Option<(u64, Instant)>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
 /// Activity 再生成時（`android_main` の再実行）に、ドライバの処理済み記録を破棄する。
@@ -78,6 +82,7 @@ static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 /// 新しい画面には適用されない。走っている OS 呼び出しは止めず走り切らせる。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn reset_pending_tracking() {
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(s) = SESSION.get() {
         *s.inflight.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
@@ -95,11 +100,13 @@ pub(crate) fn to_failure(e: OnDeviceLlmError) -> LlmFailure {
         OnDeviceLlmError::Internal(BUSY) => LlmFailure::Busy,
         OnDeviceLlmError::Internal(TIMEOUT) => LlmFailure::Timeout,
         OnDeviceLlmError::Internal(EMPTY) => LlmFailure::Empty,
+        OnDeviceLlmError::Internal(INTERRUPTED) => LlmFailure::Interrupted,
         _ => LlmFailure::Failed("応答を得られませんでした".to_string()),
     }
 }
 
 /// ワーカーの本体: 入力検査 → 応答 → 期限・空応答の照合。
+#[cfg(not(target_arch = "wasm32"))]
 fn run_worker(
     imp: &dyn OnDeviceLlm,
     started: Instant,
@@ -115,6 +122,7 @@ fn run_worker(
 }
 
 /// 1 フレームぶんの処理。要求の発送と期限判定を行う。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &OnDeviceLlmState,
     sender: &CompletionSender<OnDeviceLlmState>,
@@ -179,6 +187,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `on_device_llm` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn on_device_llm_effect(state: &OnDeviceLlmState, sender: &CompletionSender<OnDeviceLlmState>) {
     register_teardown();
     static IMPL: std::sync::OnceLock<Arc<dyn OnDeviceLlm>> = std::sync::OnceLock::new();
@@ -192,6 +202,152 @@ pub fn on_device_llm_effect(state: &OnDeviceLlmState, sender: &CompletionSender<
     );
 }
 
+/// 公開入口の要求の記録（pull 型、`RequestSlot` の facade。Web だけに置く）。
+///
+/// 画面と共有しない公開入口だけの slot（`consumer-app-structure.md` §8.2 の例外）。ホストのテストでも slot の扱いを
+/// 確かめるため、`test` でもコンパイルする。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) mod bridge {
+    use crate::contract::BUSY;
+    use crate::error::OnDeviceLlmError;
+    use fandhe_runtime::request_slot::{PublicEntry, RequestSlot, SlotOwner};
+
+    /// 公開入口の結果。`poll_on_device_llm` がそのまま返す。
+    pub(crate) type Outcome = Result<String, OnDeviceLlmError>;
+
+    pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
+    /// 画面は slot を使わないため、`PublicEntry::begin` へ渡す画面の印は常に空。
+    static NO_SCREEN: SlotOwner = SlotOwner::new();
+    /// 公開入口が追う自分の分の要求（poll・discard の直列化を含む）。
+    pub(crate) static PUBLIC: PublicEntry = PublicEntry::new();
+
+    /// 開始。途中の要求と未取得の結果があれば `Err(Internal(BUSY))`。登録できたら `start` でブラウザへ依頼し、
+    /// 依頼自体の失敗は slot と印を空けて返す（結果は届かない）。ホストのテストが差し替えるため、呼び出しを引数で受ける。
+    pub(crate) fn begin_public(
+        start: impl FnOnce(u64) -> Result<(), OnDeviceLlmError>,
+    ) -> Result<u64, OnDeviceLlmError> {
+        let request_id = PUBLIC
+            .begin(&SLOT, &NO_SCREEN)
+            .ok_or(OnDeviceLlmError::Internal(BUSY))?;
+        if let Err(e) = start(request_id) {
+            PUBLIC.abort(&SLOT, request_id);
+            return Err(e);
+        }
+        Ok(request_id)
+    }
+
+    /// 要求が確定したときに呼ぶ。まだ公開側が追っている要求なら結果を置き、discard 済みなら置かずに slot を空ける
+    /// （応答を結果の外に残さない）。
+    pub(crate) fn settle_public(request_id: u64, outcome: Outcome) {
+        if PUBLIC.owner().current() == request_id {
+            SLOT.deliver(request_id, outcome);
+        } else {
+            SLOT.clear(request_id);
+        }
+    }
+}
+
+/// Web の公開入口。`prompt` を 1 回渡して応答の全文を受け取る要求を出し、要求 id を返す（`contract` の「Web（wasm32）」）。
+/// 最初に [`crate::validate_prompt`] を通す（不正は `Err(InvalidInput)`）。secure context の外・`LanguageModel` が無い →
+/// `Err(Unsupported)`、公開入口の要求が途中 → `Err(Internal(BUSY))`、`availability()` の同期例外 → `Err(Internal("on_device_llm"))`
+/// （どれも結果は届かない）。結果は [`poll_on_device_llm`] で 1 度だけ受け取る。
+/// wasm32 以外は `Err(Unsupported)`（同期の [`platform_on_device_llm`] を使う）。
+pub fn begin_on_device_llm(prompt: &str) -> Result<u64, OnDeviceLlmError> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        use crate::web::{self, Key};
+        crate::contract::validate_prompt(prompt)?;
+        // 取り消した要求も、Promise が確定してセッションを壊すまでは busy。
+        if web::is_running(Key::Public, None) {
+            return Err(OnDeviceLlmError::Internal(BUSY));
+        }
+        bridge::begin_public(|id| {
+            web::start(Key::Public, id, prompt, move |r| {
+                bridge::settle_public(id, r);
+                fandhe_runtime::request_repaint();
+            })
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = prompt;
+        Err(OnDeviceLlmError::Unsupported)
+    }
+}
+
+/// [`begin_on_device_llm`] の結果を 1 度だけ受け取る。未確定・未知の id・取得済み・discard 済みは `None`。
+/// 結果の写像は `contract` の写像表の Web の列（期限切れは `Internal(TIMEOUT)`、`pagehide` は `Internal(INTERRUPTED)`）。
+/// wasm32 以外は常に `None`。
+pub fn poll_on_device_llm(request_id: u64) -> Option<Result<String, OnDeviceLlmError>> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        bridge::PUBLIC.poll(&bridge::SLOT, request_id, || {
+            Err(OnDeviceLlmError::Internal("on_device_llm"))
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_on_device_llm`] の要求を捨て、途中なら `abort()` で取り消してセッションを壊す。捨てたら `true`。
+/// Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる。wasm32 以外は常に `false`。
+pub fn discard_on_device_llm(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let hit = bridge::PUBLIC.discard(&bridge::SLOT, request_id);
+        if hit {
+            crate::web::cancel(crate::web::Key::Public, request_id);
+        }
+        hit
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 挙動は移す前の `fandhe-web-dom` と同じ: 要求 1 件ごとに 1 回だけ Prompt API へ固定プロンプトを渡し、結果を画面へ書き戻す。
+/// マウント破棄でそのマウントの要求を止める（`on_mount_release`）。
+#[cfg(target_arch = "wasm32")]
+pub fn on_device_llm_effect(
+    state: &fandhe_core::screens::on_device_llm::OnDeviceLlmState,
+    applier: &fandhe_platform_web::Applier<fandhe_core::screens::on_device_llm::OnDeviceLlmState>,
+) {
+    register_teardown();
+    use crate::web::{self, Key};
+    use fandhe_core::screens::on_device_llm::{PROMPT, finish_respond, mark_running, take_request};
+
+    fandhe_platform_web::on_mount_release("on-device-llm", web::release_mount);
+    let mount = applier.mount_id();
+    let Some(g) = take_request(state) else {
+        return;
+    };
+    // DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を観測し直す。発送済みなら始めない。
+    if web::is_running(Key::Mount(mount), Some(g)) {
+        return;
+    }
+    // 前の世代の要求は止める（移す前と同じ）。
+    web::release_mount(mount);
+    applier.apply(mark_running);
+    let post = move |a: fandhe_platform_web::Applier<_>, r: Result<String, OnDeviceLlmError>| {
+        let r = r.map_err(to_failure);
+        wasm_bindgen_futures::spawn_local(async move { a.apply(move |s| finish_respond(s, g, r)) });
+    };
+    let a = applier.clone();
+    if let Err(e) = web::start(Key::Mount(mount), g, PROMPT, move |r| post(a, r)) {
+        post(applier.clone(), Err(e));
+    }
+}
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -202,7 +358,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;
@@ -439,6 +595,62 @@ mod tests {
     fn unsupported_impl_is_unsupported() {
         let s = run(Arc::new(UnsupportedOnDeviceLlm), 2);
         assert_eq!(failed(&s), &LlmFailure::Unsupported);
+    }
+
+    #[test]
+    fn interrupted_maps_to_interrupted() {
+        assert_eq!(
+            to_failure(OnDeviceLlmError::Internal(INTERRUPTED)),
+            LlmFailure::Interrupted
+        );
+    }
+
+    /// 公開入口の slot: 途中は busy、依頼の失敗は記録を残さない、discard 後の確定は捨てる。
+    #[test]
+    fn public_slot_round_trip() {
+        type E = OnDeviceLlmError;
+        let lost = || Err(E::Internal("on_device_llm"));
+        bridge::SLOT.reset();
+        let failed = bridge::begin_public(|_| Err(E::Unsupported));
+        assert!(matches!(failed, Err(E::Unsupported)));
+
+        let id = bridge::begin_public(|_| Ok(())).expect("空なら始まる");
+        assert!(matches!(
+            bridge::begin_public(|_| Ok(())),
+            Err(E::Internal(BUSY))
+        ));
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
+        bridge::settle_public(id, Err(E::Internal(TIMEOUT)));
+        assert_eq!(
+            bridge::PUBLIC.poll(&bridge::SLOT, id, lost),
+            Some(Err(E::Internal(TIMEOUT)))
+        );
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
+
+        let id = bridge::begin_public(|_| Ok(())).expect("取得済みなら始まる");
+        assert!(bridge::PUBLIC.discard(&bridge::SLOT, id));
+        assert!(matches!(
+            bridge::begin_public(|_| Ok(())),
+            Err(E::Internal(BUSY))
+        ));
+        bridge::settle_public(id, Ok("春".into()));
+        let next = bridge::begin_public(|_| Ok(())).expect("確定後は始まる");
+        assert_eq!(bridge::PUBLIC.poll(&bridge::SLOT, id, lost), None);
+        bridge::settle_public(next, Ok("夏".into()));
+        assert_eq!(
+            bridge::PUBLIC.poll(&bridge::SLOT, next, lost),
+            Some(Ok("夏".to_string()))
+        );
+    }
+
+    #[test]
+    fn public_entry_is_unsupported_off_the_web() {
+        assert!(matches!(
+            begin_on_device_llm("x"),
+            Err(OnDeviceLlmError::Unsupported)
+        ));
+        assert_eq!(poll_on_device_llm(1), None);
+        assert!(!discard_on_device_llm(1));
     }
 
     #[test]
