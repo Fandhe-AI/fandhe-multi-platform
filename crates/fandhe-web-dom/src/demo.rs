@@ -1086,7 +1086,7 @@ pub fn mount_tilt_ball_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「カメラ撮影」（親 #990、Issue #991）をマウントする
-/// 検証専用エントリポイント。`super::camera_capture::camera_capture_effect` を effect
+/// 検証専用エントリポイント。機能 crate の `camera_capture_effect`（wasm32 版、#1516）を effect
 /// として渡すため、`navigator.mediaDevices.getUserMedia` 経由の撮影 → サムネイル反映が動く。
 ///
 /// 画面は `current_screen(&CameraCaptureState::default())`（= 未撮影、「撮影」ボタン）で
@@ -1105,7 +1105,7 @@ pub fn mount_camera_capture_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_camera_capture_screen(&initial_state),
         initial_state,
-        super::camera_capture::camera_capture_effect,
+        fandhe_cap_camera_capture::driver::camera_capture_effect,
     )
 }
 

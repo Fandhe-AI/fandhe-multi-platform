@@ -15,6 +15,14 @@ fandhe-core = { path = "../fandhe-core" }
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
+# Web（wasm32）の撮影（web.rs）。ストリーム・`<video>`・`<canvas>` の生成と解放は土台（`fandhe_platform_web::Camera`）が持つ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Document", "EventTarget", "HtmlMediaElement", "HtmlVideoElement", "Window"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }

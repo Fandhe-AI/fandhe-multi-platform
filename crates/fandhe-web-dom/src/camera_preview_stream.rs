@@ -6,7 +6,7 @@
 //! 画面へ書き戻す。呼び出し元は `demo.rs` の `mount_camera_preview_stream_show_screen`。
 //!
 //! Web は `fandhe-cap-camera-preview-stream` の `CameraPreview` トレイト（同 crate の effect ドライバが
-//! 使う）を通らない（`camera_capture.rs` と同じ理由）。寸法・縮小・検証の不変条件だけは
+//! 使う）を通らない。寸法・縮小・検証の不変条件だけは
 //! `fandhe_cap_camera_preview_stream`（`fandhe-device` から再公開）の純関数（`preview_size`・`downscale_packed`・
 //! `MAX_SOURCE_SIDE`）を共用する。
 //!

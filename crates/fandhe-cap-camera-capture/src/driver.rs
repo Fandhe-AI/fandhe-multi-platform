@@ -7,22 +7,24 @@
 //!
 //! # Web（wasm32）
 //!
-//! 今は Web の画面は `fandhe-web-dom::camera_capture` が別経路で持つ。本 crate の `web.rs` へ移した後（#1516）は、公開入口の
-//! `begin_camera_capture` / `poll_camera_capture` / `discard_camera_capture` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
+//! Web の実装は本 crate の `web.rs`（#1516 で `fandhe-web-dom` から移した）。公開入口の [`begin_camera_capture`] /
+//! [`poll_camera_capture`] / [`discard_camera_capture`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
 //! `camera_capture_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
-//! 本ファイルのネイティブ版の effect はワーカースレッドで撮るため wasm32 では外す（crate doc の「Web（wasm32）」）。
+//! ネイティブ版の effect はワーカースレッドで撮るため wasm32 では外す（crate doc の「Web（wasm32）」）。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 use fandhe_core::screens::camera_capture::{
     CameraCaptureState, CaptureFailure, CapturePhase, Thumbnail, cancel_capture, finish_capture,
     mark_capturing, thumbnail_from_rgba,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
-use crate::{Camera, CameraError, platform_camera_capture};
-#[cfg(test)]
-use crate::{DummyCamera, Image};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::platform_camera_capture;
+use crate::{Camera, CameraError, Image};
 
 /// [`CameraError`] を `fandhe_core::screens::camera_capture::CaptureFailure` へ変換する。
 /// `fandhe-core` へ内部構造を漏らさず、`Other` の場合のみ `Display` の文言を転送する
@@ -52,6 +54,7 @@ pub fn capture_thumbnail(camera: &dyn Camera) -> Result<Thumbnail, CaptureFailur
 /// 送信失敗（受信側 `ProxyApp` がドロップ済み）は `let _ =` で無視する
 /// （panic を API 契約にしない、coding-rust.md 準拠）。Android の Activity 再生成時も
 /// 同じ経路で無視される（モジュール doc「Activity 再生成と完了の配送（#881 の判断）」参照）。
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn_capture(
     state: &CameraCaptureState,
     sender: &CompletionSender<CameraCaptureState>,
@@ -87,6 +90,7 @@ fn spawn_capture(
 
 /// 画面カタログの `effect "camera_capture"` 行から呼ばれる effect ドライバ
 /// （`fn(&S, &CompletionSender<S>)`）。[`platform_camera_capture`] が返す実装を撮影対象にする。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn camera_capture_effect(
     state: &CameraCaptureState,
     sender: &CompletionSender<CameraCaptureState>,
@@ -94,7 +98,106 @@ pub fn camera_capture_effect(
     spawn_capture(state, sender, platform_camera_capture());
 }
 
-#[cfg(test)]
+/// 画面の `Other` に出す文言（移す前の DOM 出力の画面と同じ）。
+#[cfg(any(target_arch = "wasm32", test))]
+const WEB_CAPTURE_FAILED: &str = "カメラの映像を取得できませんでした";
+
+/// Web の結果（元の寸法の [`Image`]）→ 画面の結果。縮小はネイティブと同じ [`thumbnail_from_rgba`]。権限・非対応以外の失敗は
+/// 移す前と同じ固定の文言へ畳む（内部識別子を画面へ出さない）。取り消しは呼び出し側が先に `cancel_capture` へ分ける。
+#[cfg(any(target_arch = "wasm32", test))]
+fn web_screen_result(raw: Result<Image, CameraError>) -> Result<Thumbnail, CaptureFailure> {
+    let failed = || CaptureFailure::Other(WEB_CAPTURE_FAILED.to_string());
+    match raw {
+        Ok(image) => thumbnail_from_rgba(image.width, image.height, &image.rgba).ok_or_else(failed),
+        Err(CameraError::PermissionDenied(_)) => Err(CaptureFailure::PermissionDenied),
+        Err(CameraError::Unsupported(_)) => Err(CaptureFailure::Unsupported),
+        Err(_) => Err(failed()),
+    }
+}
+
+/// Web の結果を画面へ書き戻す。取り消しは `Idle` へ静かに戻す（ネイティブと同じ）。
+#[cfg(target_arch = "wasm32")]
+fn apply_web_result(
+    applier: &fandhe_platform_web::Applier<CameraCaptureState>,
+    raw: Result<Image, CameraError>,
+) {
+    if let Err(CameraError::Cancelled(_)) = raw {
+        applier.apply(cancel_capture);
+        return;
+    }
+    let result = web_screen_result(raw);
+    applier.apply(move |s| finish_capture(s, result));
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントのカメラを drop して表から外す。画面へは書き戻さない。
+#[cfg(target_arch = "wasm32")]
+fn release_mount(mount_id: u64) {
+    crate::web::discard(crate::web::Owner::Mount(mount_id));
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1516）。
+/// `Requested` で、そのマウントの撮影が途中でなければ `Capturing` へ進めて撮る（effect の再入で二重に始めない）。
+/// 撮影は `web.rs`（画面の状態型に依存しない）、状態遷移と縮小はここが持つ（§8.1）。
+#[cfg(target_arch = "wasm32")]
+pub fn camera_capture_effect(
+    state: &CameraCaptureState,
+    applier: &fandhe_platform_web::Applier<CameraCaptureState>,
+) {
+    fandhe_platform_web::on_mount_release("camera-capture", release_mount);
+    if !matches!(state.phase, CapturePhase::Requested) {
+        return;
+    }
+    let owner = crate::web::Owner::Mount(applier.mount_id());
+    if crate::web::is_running(owner) {
+        return;
+    }
+    applier.apply(mark_capturing);
+    let done = applier.clone();
+    if let Err(e) = crate::web::start(owner, move |raw| apply_web_result(&done, raw)) {
+        apply_web_result(applier, Err(e));
+    }
+}
+
+/// カメラで 1 枚撮って、[`poll_camera_capture`] で受け取るための要求 id を返す（Web）。結果は元の寸法の RGBA の [`Image`]。
+/// 公開入口の要求が途中なら `Err(Internal("camera busy"))`、secure context でない・`getUserMedia` が無いなら
+/// `Err(Unsupported("camera"))`（どちらも結果は届かない）。許可・取り消し・期限は crate doc の「Web（wasm32）」。
+/// 画面の状態型に依存しない入口で、フレームワークの外のアプリも使える。
+#[cfg(target_arch = "wasm32")]
+pub fn begin_camera_capture() -> Result<u64, CameraError> {
+    crate::web::begin_public()
+}
+
+/// Web 以外は `Unsupported`（成功へは倒さない。ネイティブの撮影は画面の effect が [`platform_camera_capture`] で行う）。
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_camera_capture() -> Result<u64, CameraError> {
+    Err(CameraError::Unsupported("camera"))
+}
+
+/// [`begin_camera_capture`] の結果を 1 度だけ取り出す。未着・他人の id・取り出し済み・0 は `None`。Web 以外は常に `None`。
+pub fn poll_camera_capture(request_id: u64) -> Option<Result<Image, CameraError>> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::poll_public(request_id);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_camera_capture`] の要求を捨てる。公開入口の現在の要求のときだけ `true`（他人の id・取り出し済み・0 は `false`）。
+/// 映像を受けていればその場でカメラを止める。許可ダイアログの応答待ちなら、応答が届くまで次の begin は busy で、届いたストリームは
+/// すぐ止める（ダイアログはページから閉じられない）。Web 以外は常に `false` で何もしない。
+pub fn discard_camera_capture(request_id: u64) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::discard_public(request_id);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
@@ -102,6 +205,7 @@ mod tests {
     use fandhe_runtime::{Completion, RepaintWaker};
 
     use super::*;
+    use crate::DummyCamera;
 
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;
@@ -169,6 +273,50 @@ mod tests {
             capture_thumbnail(&invalid).unwrap_err(),
             CaptureFailure::Other(_)
         ));
+    }
+
+    /// Web の結果の画面への写像: 縮小して元の寸法を保ち、権限・非対応は分け、それ以外は移す前の固定の文言。
+    #[test]
+    fn web_screen_result_maps_like_before_the_move() {
+        let thumb = web_screen_result(Ok(checkerboard_image(640, 480))).expect("成功する");
+        assert_eq!((thumb.width, thumb.height), (640, 480));
+        assert!(thumb.pixels.width() <= 160 && thumb.pixels.height() <= 160);
+        assert_eq!(
+            web_screen_result(Err(CameraError::PermissionDenied("camera"))),
+            Err(CaptureFailure::PermissionDenied)
+        );
+        assert_eq!(
+            web_screen_result(Err(CameraError::Unsupported("camera"))),
+            Err(CaptureFailure::Unsupported)
+        );
+        let failed = Err(CaptureFailure::Other(WEB_CAPTURE_FAILED.to_string()));
+        for e in [
+            CameraError::Internal("camera"),
+            CameraError::Internal("camera busy"),
+            CameraError::InvalidImageSize(0, 0),
+        ] {
+            assert_eq!(web_screen_result(Err(e)), failed);
+        }
+        // 寸法と長さが合わない画像も成功にしない。
+        let broken = Image {
+            width: 4,
+            height: 4,
+            rgba: vec![0; 3],
+        };
+        assert_eq!(web_screen_result(Ok(broken)), failed);
+    }
+
+    /// Web 以外の公開入口は成功へ倒さない。
+    #[test]
+    fn public_entry_is_unsupported_off_web() {
+        assert!(matches!(
+            begin_camera_capture(),
+            Err(CameraError::Unsupported("camera"))
+        ));
+        for id in [0, 1, u64::MAX] {
+            assert!(poll_camera_capture(id).is_none());
+            assert!(!discard_camera_capture(id));
+        }
     }
 
     #[test]
