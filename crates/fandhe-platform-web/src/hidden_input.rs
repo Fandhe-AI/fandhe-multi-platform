@@ -1,7 +1,7 @@
 //! 隠した `<input>` でブラウザの選択画面を開く土台（`wasm32` 専用、#1515）。
 //!
 //! 契約は crate doc の「隠した input 要素」節。file-picker（tsv-parse を含む）・photo-picker・barcode-scan・video-capture・
-//! color-picker の Web 実装（移す前は `fandhe-web-dom`）が呼び、`<input>` の生成・購読・解放を自分で持たない。
+//! color-picker の Web 実装（各機能 crate の `web.rs`）が呼び、`<input>` の生成・購読・解放を自分で持たない。
 //! 確定・閉じる・マウント破棄のどの経路も [`teardown`] を通し、確定の後に表へ何も残さない。
 
 use std::cell::{Cell, RefCell};

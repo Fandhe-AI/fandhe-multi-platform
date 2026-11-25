@@ -1627,6 +1627,7 @@ dependencies = [
  "fandhe-core",
  "fandhe-device",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-platform-windows",
  "fandhe-runtime",
  "thiserror 2.0.20",

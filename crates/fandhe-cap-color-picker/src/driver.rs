@@ -11,8 +11,8 @@
 //! - Windows: `ColorPicker` トレイトを UI スレッドで同期に呼ぶ [`drive`]（`windows_color_picker`、
 //!   print と同じ同期モーダル）
 //! - Android・Linux: `UnsupportedColorPicker` で `Unsupported` を画面へ出す（成功にしない）
-//! - Web は今は対象外で `fandhe-web-dom` が持つ（#943）。本 crate の `web.rs` へ移した後（#1515）は、公開入口の
-//!   [`begin_color_pick`] / [`poll_color_pick`] と新しい `discard_color_pick` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
+//! - Web（wasm32）は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の
+//!   [`begin_color_pick`] / [`poll_color_pick`] / [`discard_color_pick`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
 //!   `color_picker_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
 //!   ネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）
 //!
@@ -26,12 +26,13 @@ use crate::contract::ColorPicker;
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 use fandhe_core::screens::color_picker_pick::{finish_pick, mark_picking, take_request};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `Result<PickedColor, ColorPickerError>` を画面用の結果へ畳む。権限拒否が来ても成功にせず
 /// `Failed` へ畳む（この機能は権限を要さない）。表示文字列は内部識別子のみで色は入らない。
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "ios", test)),
+    not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32", test)),
     allow(dead_code)
 )]
 fn to_outcome(result: Result<PickedColor, ColorPickerError>) -> ColorPickerOutcome {
@@ -134,8 +135,8 @@ fn drive_callback(state: &ColorPickerState, sender: &CompletionSender<ColorPicke
     );
 }
 
-/// macOS・iOS 以外: `ColorPicker` トレイト経由の同期呼び出し（モーダル中は描画が止まる）。
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+/// macOS・iOS・Web 以外: `ColorPicker` トレイト経由の同期呼び出し（モーダル中は描画が止まる）。
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32")))]
 fn drive(
     state: &ColorPickerState,
     sender: &CompletionSender<ColorPickerState>,
@@ -179,9 +180,15 @@ pub fn begin_color_pick() -> Result<u64, ColorPickerError> {
     Ok(request_id)
 }
 
-/// macOS・iOS 以外には OS コールバック型の実装がない（成功へは倒さず `Unsupported`）。Web（wasm32）は移した後に
-/// `<input type="color">` で開く（`contract` の「Web（wasm32）」）。
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+/// Web（wasm32）は隠した `<input type="color">` で開き、公開入口だけの slot に結果を置く（`contract` の「Web（wasm32）」）。
+/// 閉じた通知が無いため、色を変えずに閉じると結果は届かない。待つのをやめるときは [`discard_color_pick`] を呼ぶ。
+#[cfg(target_arch = "wasm32")]
+pub fn begin_color_pick() -> Result<u64, ColorPickerError> {
+    crate::web::begin()
+}
+
+/// macOS・iOS・Web 以外には OS コールバック型の実装がない（成功へは倒さず `Unsupported`）。
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32")))]
 pub fn begin_color_pick() -> Result<u64, ColorPickerError> {
     Err(ColorPickerError::Unsupported)
 }
@@ -190,14 +197,30 @@ pub fn begin_color_pick() -> Result<u64, ColorPickerError> {
 pub fn poll_color_pick(request_id: u64) -> Option<Result<PickedColor, ColorPickerError>> {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     return bridge::SLOT.take_ready(request_id);
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::poll(request_id);
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
     }
 }
 
+/// [`begin_color_pick`] の要求を捨てる。Web（wasm32）は公開入口の現在の要求のときだけ記録と input を外して `true` を返し、
+/// 確定を待たずに次の begin を通す（ブラウザの選択画面は閉じず、閉じた後に選ばれた色は届かない）。他人の id・取り出し済み・0 は `false`。
+/// Web 以外では常に `false` で何もしない（macOS・iOS は OS が閉じた通知を返すため、捨てずに poll で受け取る）。
+pub fn discard_color_pick(request_id: u64) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::discard(request_id);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
 /// `registry.rs` の `effect` 区画から `color_picker` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn color_picker_pick_effect(
     state: &ColorPickerState,
     sender: &CompletionSender<ColorPickerState>,
@@ -208,14 +231,53 @@ pub fn color_picker_pick_effect(
     drive(state, sender, platform_color_picker().as_ref());
 }
 
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// やめて `Idle` へ戻った要求の input を閉じ、要求があれば `Picking` へ進めて開き、確定を `finish_pick` で反映する。
+/// 開く・検査は `web.rs`（画面の状態型に依存しない）、状態遷移はここが持つ（§8.1）。
+#[cfg(target_arch = "wasm32")]
+pub fn color_picker_pick_effect(
+    state: &ColorPickerState,
+    applier: &fandhe_platform_web::Applier<ColorPickerState>,
+) {
+    use fandhe_core::screens::color_picker_pick::PickPhase;
+
+    let mount_id = applier.mount_id();
+    if state.phase == PickPhase::Idle {
+        crate::web::close_for_mount(mount_id);
+    }
+    let Some(generation) = take_request(state) else {
+        return;
+    };
+    applier.apply(mark_picking);
+    let done_applier = applier.clone();
+    let opened = crate::web::pick_for_mount(mount_id, move |result| {
+        let outcome = to_outcome(result);
+        done_applier.apply(move |s| finish_pick(s, generation, outcome));
+    });
+    if let Err(e) = opened {
+        let outcome = to_outcome(Err(e));
+        applier.apply(move |s| finish_pick(s, generation, outcome));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// 起床しないだけの口（受信側で完了を直接確かめる）。
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    )))]
     struct NoopWaker;
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    )))]
     impl fandhe_runtime::RepaintWaker for NoopWaker {
         fn wake(&self) {}
         fn wake_after(&self, _delay: std::time::Duration) {}
@@ -250,6 +312,14 @@ mod tests {
         ));
     }
 
+    /// Web 以外の discard は何もしない（macOS・iOS は OS の閉じた通知で確定する）。
+    #[test]
+    fn discard_is_noop_off_web() {
+        for id in [0, 1, u64::MAX] {
+            assert!(!discard_color_pick(id));
+        }
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn stale_and_duplicate_delivery_never_becomes_success() {
@@ -268,7 +338,12 @@ mod tests {
         assert!(!bridge::deliver(old, Ok(color("#aabbcc"))));
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    )))]
     #[test]
     fn unsupported_is_reflected_not_success() {
         use fandhe_core::screens::color_picker_pick::{PickPhase, UNSUPPORTED_TEXT, request_pick};

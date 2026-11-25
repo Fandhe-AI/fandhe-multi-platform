@@ -19,27 +19,25 @@
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
-//! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
-//!   native からもテストするため、クレート全体を `wasm32` へ gate しない（内側の `web` サブモジュールのみ gate する）
 //! - [`camera_preview_stream`]: 「カメラのライブ映像・フレーム取得」画面の Web 経路（Issue #815）。
-//!   [`color_picker`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
+//!   [`file_association`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
 //!   のみ `wasm32` gate の外に置く
-//! - [`camera_capture`]: 「カメラ撮影」画面の Web 経路（Issue #991）。[`color_picker`] と同じ
+//! - [`camera_capture`]: 「カメラ撮影」画面の Web 経路（Issue #991）。[`file_association`] と同じ
 //!   理由で純関数（例外の `name` → 結果種別の対応・サムネイル化の境界検証）のみ `wasm32`
 //!   gate の外に置く
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
-//!   [`color_picker`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
+//!   [`file_association`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
 //! - [`background_task`]: 「バックグラウンド処理」画面の Web 経路（親 #1042、
-//!   Issue #1047）。[`color_picker`] と同じ理由で純関数（予約状態の判定・例外の `name` →
+//!   Issue #1047）。[`file_association`] と同じ理由で純関数（予約状態の判定・例外の `name` →
 //!   結果種別の対応・実行記録の読み取り結果の写像）のみ `wasm32` gate の外に置く
 //! - [`background_download`]: 「バックグラウンドダウンロード」画面の Web 経路（親 #100、Issue #393）。
 //!   純関数（状態の判定・失敗の写像・表示値への変換）のみ `wasm32` gate の外に置く
 //! - [`url_scheme`]: 「カスタム URL scheme」画面の Web 経路（親 #1116、Issue #1219）。
-//!   [`color_picker`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
+//!   [`file_association`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
-//!   [`color_picker`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
-//! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`color_picker`] と同じ理由で
+//!   [`file_association`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
+//! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`file_association`] と同じ理由で
 //!   純関数（`play()` 拒否の写像・位置の検証・期限・中断判定）のみ `wasm32` gate の外に置く
 //! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
 //!   純関数（ハンドルの検査・サイズ検査・失敗種別の写像）のみ `wasm32` gate の外に置く
@@ -79,11 +77,8 @@ pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
 
-/// 型サンプル「システムの色選択ダイアログ」の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
-/// native からもテストできるようクレート単位の `wasm32` gate を外す（モジュール doc 参照）。
-pub mod color_picker;
-/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。[`color_picker`] と同じ理由で
-/// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
+/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。純関数は native からもテストできるよう
+/// クレート単位の `wasm32` gate を外す（内側の `web` サブモジュールのみ gate する）。
 pub mod file_association;
 
 /// 型サンプル「音声の再生」の Web 経路（Issue #271）。純関数は native からもテストする。
@@ -93,24 +88,24 @@ pub mod media_playback;
 pub mod now_playing;
 
 /// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。
-/// [`color_picker`] と同じ理由で純関数は native からもテストできるようクレート単位の
+/// [`file_association`] と同じ理由で純関数は native からもテストできるようクレート単位の
 /// `wasm32` gate を外す。
 pub mod drag_drop;
 
-/// 型サンプル「カメラ撮影」の Web 経路（Issue #991）。[`color_picker`] と同じ理由で
+/// 型サンプル「カメラ撮影」の Web 経路（Issue #991）。[`file_association`] と同じ理由で
 /// 純関数（例外の `name` → 結果種別の対応・サムネイル化の境界検証）は native
 /// からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod camera_capture;
 
 /// 型サンプル「カメラのライブ映像・フレーム取得」の Web 経路（親 #168、Issue #815）。
-/// [`color_picker`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
+/// [`file_association`] と同じ理由で純関数は native からもテストできるよう `wasm32` gate を外す。
 pub mod camera_preview_stream;
 
 /// 型サンプル「バックグラウンドダウンロード」の Web 経路（Issue #393）。[`background_task`] と同じ理由で
 /// 純関数は native からもテストできるよう gate を外す。
 pub mod background_download;
 /// 型サンプル「バックグラウンド処理」の Web 経路（親 #1042、Issue #1047）。
-/// [`color_picker`] と同じ理由で純関数（予約状態の判定・例外の `name` → 結果種別の
+/// [`file_association`] と同じ理由で純関数（予約状態の判定・例外の `name` → 結果種別の
 /// 対応・実行記録の読み取り結果の写像）は native からもテストできるようクレート
 /// 単位の `wasm32` gate を外す。
 pub mod background_task;
@@ -129,23 +124,23 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`color_picker`] と同じ理由で gate を外す。
+/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`file_association`] と同じ理由で gate を外す。
 pub mod ar;
-/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`color_picker`] と同じ理由で純関数は
+/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`file_association`] と同じ理由で純関数は
 /// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;
-/// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`color_picker`] と同じ理由で純関数は native からも
+/// 型サンプル「外部機器への再生」の Web 経路（Issue #389）。[`file_association`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod media_cast;
-/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`color_picker`] と同じ理由で純関数は native からも
+/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`file_association`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
-/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`color_picker`] と同じ理由で純関数は native からも
+/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`file_association`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod picture_in_picture;
-/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`color_picker`] と同じ理由で gate を外す。
+/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`file_association`] と同じ理由で gate を外す。
 pub mod print_page;
-/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`color_picker`] と同じ理由で gate を外す。
+/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`file_association`] と同じ理由で gate を外す。
 pub mod share_receive;
-/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`color_picker`] と同じ理由で gate を外す。
+/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`file_association`] と同じ理由で gate を外す。
 pub mod url_scheme;

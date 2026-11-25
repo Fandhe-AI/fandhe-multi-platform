@@ -1,8 +1,8 @@
 //! システムの色選択ダイアログの契約（Phase 11 の拡充ループ、親 #184、Issue #941）。
 //!
 //! 固定の初期色 [`INITIAL_RGB`] から OS 標準の色選択 UI で 1 色を選ばせ、sRGB の `#rrggbb` で返す。
-//! 呼び出し元は本 crate の effect ドライバ（`driver.rs`。macOS・Windows・iOS）と、
-//! Web 子（#943）の `fandhe-web-dom`（今。移した後は下の「Web（wasm32）」）。画面から色を拾う eye-dropper とは別機能。
+//! 呼び出し元は本 crate の effect ドライバ（`driver.rs`。macOS・Windows・iOS）と Web 実装（`web.rs`、下の「Web（wasm32）」）。
+//! 画面から色を拾う eye-dropper とは別機能。
 //! 色の型は [`fandhe_device::eye_dropper::PickedColor`] を使い、エラー識別子だけ `color_picker` へ付け替える。
 //!
 //! # 結果の区別（嘘の成功を作らない）
@@ -36,12 +36,12 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1515）の契約。移すまで wasm32 は `Unsupported`。
+//! #1515 で Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! `<input type="color">` の結果は `change` の後に届くため [`ColorPicker`] の同期の戻り値では返せず、同期の
-//! `platform_color_picker()` は wasm32 でも `Unsupported` のまま。macOS・iOS と同じく begin / poll を使い、discard を新しく足す。
+//! `platform_color_picker()` は wasm32 でも `Unsupported` のまま。macOS・iOS と同じく begin / poll を使い、discard を足した。
 //!
-//! - 入口: `begin_color_pick` / `poll_color_pick` に wasm32 分岐を足し、新しい `discard_color_pick(id) -> bool` を全ターゲットに足す。
-//!   wasm32 以外の discard は `false` で何もしない（macOS・iOS の今の動きを変えない）
+//! - 入口: `begin_color_pick` / `poll_color_pick` の wasm32 分岐と、全ターゲットにある `discard_color_pick(id) -> bool`。
+//!   wasm32 以外の discard は `false` で何もしない（macOS・iOS の動きを変えない）
 //! - begin: `fandhe_platform_web` の隠した input の土台（`fandhe-platform-web` の crate doc）で、持ち主を公開入口にして、初期値
 //!   （[`INITIAL_RGB`] を `#rrggbb` にしたもの）を入れてから購読した `<input type="color">` を開いて要求 id を返す（`showPicker()` が有ればそれ、
 //!   無ければ `click()`）。`type` を読み戻して `color` でない → `Err(Unsupported)`、公開入口の要求が途中 →
@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn input_value_rejects_invalid() {
         assert_eq!(color_from_input_value("#AABBCC").unwrap().hex(), "#aabbcc");
-        for s in ["", "#abc", "aabbcc", " #aabbcc", "#gggggg"] {
+        for s in ["", "#abc", "aabbcc", " #aabbcc", "#aabbcc ", "#gggggg"] {
             assert!(matches!(
                 color_from_input_value(s),
                 Err(ColorPickerError::Internal("color_picker hex"))
