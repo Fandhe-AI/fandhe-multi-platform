@@ -317,7 +317,6 @@ fn release_features(mount_id: u64) {
     super::file_watch::release_mount(mount_id);
     super::media_playback::release_mount(mount_id);
     super::now_playing::release_mount(mount_id);
-    super::video_transcode::release_mount(mount_id);
     super::pen_stylus::release_mount(mount_id);
     super::background_download::release_mount(mount_id);
     super::video_capture::release_mount(mount_id);
