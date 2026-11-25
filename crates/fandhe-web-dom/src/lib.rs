@@ -25,8 +25,6 @@
 //!   [`file_picker`] と共有する
 //! - [`color_picker`]: 「システムの色選択ダイアログ」画面の Web 経路（Issue #943）。純関数（`change` の値 → 結果）は
 //!   native からもテストするため、クレート全体を `wasm32` へ gate しない（内側の `web` サブモジュールのみ gate する）
-//! - [`file_watch`]: 「フォルダの変更監視」画面の Web 経路（Issue #1414）。`FileSystemObserver` + OPFS。
-//!   [`color_picker`] と同じ理由で純関数のみ `wasm32` gate の外に置く
 //! - [`camera_preview_stream`]: 「カメラのライブ映像・フレーム取得」画面の Web 経路（Issue #815）。
 //!   [`color_picker`] と同じ理由で純関数（例外の `name` → 失敗種別・縮小寸法・フレーム検証・表示間引き）
 //!   のみ `wasm32` gate の外に置く
@@ -95,10 +93,6 @@ pub mod color_picker;
 /// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。[`color_picker`] と同じ理由で
 /// 純関数は native からもテストできるようクレート単位の `wasm32` gate を外す。
 pub mod file_association;
-/// 型サンプル「フォルダの変更監視」の Web 経路（Issue #1414）。[`color_picker`] と同じ理由で
-/// 純関数（一覧の生値 → 走査結果・`type` → 合図・差分 → 記録）は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す。
-pub mod file_watch;
 
 /// 型サンプル「音声の再生」の Web 経路（Issue #271）。純関数は native からもテストする。
 pub mod media_playback;

@@ -1693,7 +1693,7 @@ pub fn mount_cast_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「フォルダの変更監視」（親 #1143、Issue #1414）を
-/// マウントする検証専用エントリポイント。`super::file_watch::file_watch_show_effect` が
+/// マウントする検証専用エントリポイント。`fandhe_cap_file_watch::driver::file_watch_show_effect`（wasm32 版、#1514）が
 /// `FileSystemObserver` + OPFS を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、先頭のトグルボタンのラベルは「監視を開始」のまま固定される
@@ -1712,7 +1712,7 @@ pub fn mount_file_watch_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         initial_state,
-        super::file_watch::file_watch_show_effect,
+        fandhe_cap_file_watch::driver::file_watch_show_effect,
     )
 }
 

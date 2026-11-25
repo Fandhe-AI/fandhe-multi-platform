@@ -125,7 +125,7 @@ fandhe-cap-multi-display = { path = "../fandhe-cap-multi-display" }
 fandhe-cap-audio-devices = { path = "../fandhe-cap-audio-devices" }
 # local-fonts の Web 実装（`local_fonts_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-local-fonts = { path = "../fandhe-cap-local-fonts" }
-# file-watch の契約（走査結果の整形・差分・サンプル名の規則）。Web 実装本体は本クレートに残る。
+# file-watch の DOM 出力の画面の effect（wasm32 版 `driver::file_watch_show_effect`。Web 実装は機能 crate の `web.rs`、#1514）。
 fandhe-cap-file-watch = { path = "../fandhe-cap-file-watch" }
 # on-device-llm の Web 実装（`on_device_llm_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
