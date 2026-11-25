@@ -123,7 +123,7 @@ mod browser {
         done: RefCell<Option<Done>>,
         codecs: RefCell<Vec<JsValue>>,
         timer: Cell<Option<i32>>,
-        /// codec・タイマーのコールバック。`Job` と一緒に（連なりが終わった後に）落とす。
+        /// codec・タイマーのコールバック（出力コールバックは符号化チャンクを捕捉する）。連なりの終わりで空にする。
         keep: RefCell<Vec<Box<dyn Any>>>,
     }
 
@@ -367,6 +367,10 @@ mod browser {
             if let Some(done) = done {
                 done(None);
             }
+            // ここまでにどの経路でも close 済み（タイマー解除・codec を閉じた）で、コールバックの実行中でもない。
+            // 持ち主が Job を持ち続けても、コールバックと出力コールバックが捕捉したチャンクをここで手放す。
+            let keep = std::mem::take(&mut *running.keep.borrow_mut());
+            drop(keep);
         });
         job
     }
