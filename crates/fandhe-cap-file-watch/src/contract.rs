@@ -1,9 +1,8 @@
 //! Phase 11 の拡充ループ（親 #1143、Issue #1410）: 作業フォルダ 1 つの「直下の通常ファイル」の
 //! 作成・更新・削除を見張る契約。`fandhe-cap-file-watch`（`src/driver.rs`）（effect ドライバ）が
 //! [`FileWatch::start`] で OS の監視を開始し、各 OS 実装（macOS: FSEvents #1410、Windows: #1411、
-//! iOS: #1412、Android: #1413）が本トレイトを実装する。Web は今は `fandhe-web-dom::file_watch`（#1414）が
-//! `FileSystemObserver` を使い、本トレイトは経由せず、純関数（[`folder_scan_from`]・[`diff`]・
-//! サンプル名の規則）だけを共用する（移した後は下の「Web（wasm32）」）。
+//! iOS: #1412、Android: #1413）と Web（`FileSystemObserver`、#1414。#1514 で本 crate の `web.rs` へ移した）が
+//! 本トレイトを実装する（Web の走査は下の「Web（wasm32）」）。
 //!
 //! # 方式: OS の通知は「合図」、記録は自前の再走査と差分
 //!
@@ -45,7 +44,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1514）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1514 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! `FileSystemObserver` の通知も合図として扱えるため、[`FileWatch`] をそのまま実装する（`midi` の Web と同じ形）。
 //! 走査だけは OPFS の `entries()` が Promise で同期の [`scan`] では返せないため、Web 用の非同期の入口を足す。
 //!
@@ -83,12 +82,15 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::error::FileWatchError;
 
 /// 1 回の走査で残す最大件数。仮置きで、実機で足りなければ上げる。
 pub const MAX_SCAN_ENTRIES: usize = 64;
+
+/// Web の公開入口の走査（`begin_file_watch_scan`）の期限。仮置きで、実ブラウザで足りなければ上げる。
+pub const SCAN_DEADLINE: Duration = Duration::from_secs(10);
 
 /// サンプル操作の対象にするファイル名の番号の上限（`sample-{1..=999999}.txt`）。
 pub const MAX_SAMPLE_NUMBER: u64 = 999_999;

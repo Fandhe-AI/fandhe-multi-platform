@@ -1916,10 +1916,15 @@ dependencies = [
  "fandhe-device",
  "fandhe-platform-android",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-runtime",
+ "js-sys",
  "libc",
  "rfd",
  "thiserror 2.0.20",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows 0.61.3",
 ]
 
