@@ -407,6 +407,8 @@ pub fn begin_media_transcode(pcm: &[i16], sample_rate: u32) -> Result<u64, Media
         let job = crate::web::start(pcm.to_vec(), sample_rate, false, move |r| match r {
             Some(r) => {
                 public::SLOT.deliver(id, r.and_then(|e| to_m4a(&e, sample_rate, input)));
+                // `#[fandhe::main]` の画面が poll し直すよう、次の描画を起こす。
+                fandhe_runtime::request_repaint();
             }
             // 取り消した要求の連なりが終わった。ここまで次の begin は busy。
             None => {
