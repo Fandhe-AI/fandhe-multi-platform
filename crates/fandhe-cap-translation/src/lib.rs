@@ -3,8 +3,8 @@
 //! 固定の原文を元言語・訳先言語を明示して端末内で 1 回訳す。契約（`contract`）・失敗の種類（`error`）・
 //! effect ドライバ（`driver`）・OS 実装（macOS / iOS は Swift 薄層経由の `apple`・`ios`、Android は
 //! `android.view.translation` を呼ぶ `android`）を 1 つに集める。Windows・Linux は `Unsupported` 固定。
-//! Web の実体は今は `fandhe-web-dom` が持ち、本 crate の契約（`check_result`・`validate_request` 等）だけを共有する
-//! （#1513 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）。
+//! Web は Translator API を呼ぶ `web.rs`（#1513 で `fandhe-web-dom` から移した）で、wasm32 の [`begin_translation`] 系と
+//! DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::translation_effect` を渡す）で使う。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`translation_effect`）と、
 //! Activity 再生成時の `reset_pending_tracking`。入口 [`platform_translation`] は画面の状態型に依存しないため、
@@ -37,9 +37,16 @@ pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]
 mod ios;
+// 純関数（availability・例外の `name`・訳文の写像）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 
 pub use contract::*;
-pub use driver::{platform_translation, reset_pending_tracking};
+pub use driver::{
+    begin_translation, discard_translation, platform_translation, poll_translation,
+    reset_pending_tracking,
+};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;

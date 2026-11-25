@@ -1356,7 +1356,7 @@ pub fn mount_on_device_llm_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「端末内翻訳」（親 #115、Issue #539）をマウントする
-/// 検証専用エントリポイント。`super::translation::translation_effect` が Translator API を呼ぶ。
+/// 検証専用エントリポイント。`fandhe_cap_translation::driver::translation_effect`（#1513 で機能 crate へ移した）が Translator API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_translation_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1366,7 +1366,7 @@ pub fn mount_translation_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_translation_screen(&initial_state),
         initial_state,
-        super::translation::translation_effect,
+        fandhe_cap_translation::driver::translation_effect,
     )
 }
 

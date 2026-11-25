@@ -198,7 +198,5 @@ pub mod picture_in_picture;
 pub mod print_page;
 /// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`color_picker`] と同じ理由で gate を外す。
 pub mod share_receive;
-/// 型サンプル「端末内翻訳」の Web 経路（Issue #539）。[`color_picker`] と同じ理由で gate を外す。
-pub mod translation;
 /// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`color_picker`] と同じ理由で gate を外す。
 pub mod url_scheme;
