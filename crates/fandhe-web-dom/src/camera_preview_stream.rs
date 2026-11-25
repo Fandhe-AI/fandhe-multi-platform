@@ -65,21 +65,20 @@ use fandhe_cap_camera_preview_stream::{
 };
 use fandhe_core::screens::camera_preview_stream_show::{FailureView, FrameView, PreviewPhase};
 use fandhe_core::ui::RgbaPixels;
+use fandhe_platform_web::CameraError;
 
 /// 画面へ出すフレームの最小間隔（ミリ秒、単調時計）。実ブラウザで見直す仮置き値（#808）。
 pub const DISPLAY_MIN_INTERVAL_MS: f64 = 200.0;
 
-/// `getUserMedia` の例外 `name` を開始失敗の種別へ写す。`message` は読まない（security.md A09）。
-/// 非対応（`SecurityError` 等）は呼び出し側が API の有無で `apply_unsupported` にするため、ここでは
-/// `Other` に畳む。
-pub fn failure_from_error_name(name: Option<&str>) -> FailureView {
-    match name {
-        Some("NotAllowedError" | "PermissionDeniedError") => FailureView::PermissionDenied,
-        Some("NotFoundError" | "OverconstrainedError" | "DevicesNotFoundError") => {
-            FailureView::NoCamera
-        }
-        Some("NotReadableError" | "TrackStartError") => FailureView::InUse,
-        _ => FailureView::Other,
+/// `getUserMedia` の失敗（土台の [`CameraError`]）を開始失敗の種別へ写す。
+/// 非対応は呼び出し側が API の有無（`open_camera` の同期の `Err`）で `apply_unsupported` にするため、
+/// 待った後の `Unsupported`（`NotSupportedError`・`SecurityError`）はここで `Other` に畳む。
+pub fn failure_view(e: CameraError) -> FailureView {
+    match e {
+        CameraError::PermissionDenied => FailureView::PermissionDenied,
+        CameraError::NoCamera => FailureView::NoCamera,
+        CameraError::InUse => FailureView::InUse,
+        CameraError::Unsupported | CameraError::Other => FailureView::Other,
     }
 }
 
@@ -167,18 +166,15 @@ mod web {
         apply_stopped, apply_unsupported, finish_zoom, status_text, take_start, take_zoom,
         CameraPreviewStreamShowState, FailureView, StopView, ZoomFailureView,
     };
-    use js_sys::{Function, Object, Reflect};
+    use fandhe_platform_web::{open_camera, Camera, CameraError, CameraFacing, TrackEvent};
+    use js_sys::{Function, Reflect};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
-    use web_sys::{
-        CanvasRenderingContext2d, HtmlCanvasElement, HtmlVideoElement, MediaStream,
-        MediaStreamConstraints, MediaStreamTrack,
-    };
 
     use super::{
-        canvas_size, failure_from_error_name, frame_patch_kind, frame_view_from_image_data,
-        keep_session, should_display, FramePatch,
+        canvas_size, failure_view, frame_patch_kind, frame_view_from_image_data, keep_session,
+        should_display, FramePatch,
     };
     use crate::mount::{is_live, Applier};
 
@@ -201,12 +197,10 @@ mod web {
         applier: Applier<CameraPreviewStreamShowState>,
         generation: u64,
         stage: Stage,
-        stream: Option<MediaStream>,
-        video: Option<HtmlVideoElement>,
-        canvas: Option<(HtmlCanvasElement, CanvasRenderingContext2d)>,
+        /// `getUserMedia` の resolve 後に入る（ストリーム・`<video>`・縮小用の `<canvas>`・トラックの購読）。
+        camera: Option<Camera>,
         rvfc_handle: Option<f64>,
         rvfc_closure: Option<FrameClosure>,
-        track_listeners: Vec<(MediaStreamTrack, &'static str, EventClosure)>,
         received: u64,
         last_zoom_seq: u64,
         last_display_ms: Option<f64>,
@@ -237,24 +231,10 @@ mod web {
         })
     }
 
-    fn error_name(e: &JsValue) -> Option<String> {
-        Reflect::get(e, &JsValue::from_str("name"))
-            .ok()
-            .and_then(|v| v.as_string())
-    }
-
     fn has_function(target: &JsValue, name: &str) -> bool {
         Reflect::get(target, &JsValue::from_str(name))
             .map(|v| v.is_function())
             .unwrap_or(false)
-    }
-
-    fn stop_stream(stream: &MediaStream) {
-        for t in stream.get_tracks().iter() {
-            if let Ok(t) = t.dyn_into::<MediaStreamTrack>() {
-                t.stop();
-            }
-        }
     }
 
     /// 実行中のクロージャを呼び出しの最中に drop しないよう、マイクロタスクまで延ばして捨てる。
@@ -265,29 +245,20 @@ mod web {
     }
 
     /// セッションを取り出して解放する。解放の順序: 登録表から外す → rVFC を取り消す →
-    /// トラックのリスナーを外す → 再生を止めて `srcObject` を外す → 全トラックを止める →
-    /// クロージャの drop を遅らせる。戻り値は通知用の `(applier, generation)`。無ければ `None`
+    /// カメラを drop（トラックの購読を外す → 再生を止めて `srcObject` を外す → 全トラックを止める）→
+    /// 残りのクロージャの drop を遅らせる。戻り値は通知用の `(applier, generation)`。無ければ `None`
     /// （二重解放を無害化する）。
     fn release(mount_id: u64) -> Option<(Applier<CameraPreviewStreamShowState>, u64)> {
-        let session = ACTIVE.with(|a| a.borrow_mut().remove(&mount_id))?;
-        if let (Some(video), Some(handle)) = (&session.video, session.rvfc_handle) {
-            let v: JsValue = video.clone().into();
-            if let Ok(f) = Reflect::get(&v, &JsValue::from_str("cancelVideoFrameCallback")) {
+        let mut session = ACTIVE.with(|a| a.borrow_mut().remove(&mount_id))?;
+        if let (Some(camera), Some(handle)) = (&session.camera, session.rvfc_handle) {
+            let v: &JsValue = camera.video().as_ref();
+            if let Ok(f) = Reflect::get(v, &JsValue::from_str("cancelVideoFrameCallback")) {
                 if let Some(f) = f.dyn_ref::<Function>() {
-                    let _ = f.call1(&v, &JsValue::from_f64(handle));
+                    let _ = f.call1(v, &JsValue::from_f64(handle));
                 }
             }
         }
-        for (track, ev, closure) in &session.track_listeners {
-            let _ = track.remove_event_listener_with_callback(ev, closure.as_ref().unchecked_ref());
-        }
-        if let Some(video) = &session.video {
-            let _ = video.pause();
-            video.set_src_object(None);
-        }
-        if let Some(stream) = &session.stream {
-            stop_stream(stream);
-        }
+        drop(session.camera.take());
         let out = (session.applier.clone(), session.generation);
         defer_drop(session);
         Some(out)
@@ -381,115 +352,73 @@ mod web {
             if hidden && stage == Stage::Playing {
                 stop_with(id, StopView::Backgrounded);
             } else if !hidden && stage == Stage::AwaitVisible {
-                let taken = ACTIVE.with(|a| {
-                    a.borrow_mut().get_mut(&id).and_then(|s| {
-                        s.stage = Stage::Playing;
-                        s.stream.clone()
-                    })
-                });
                 let generation = ACTIVE.with(|a| a.borrow().get(&id).map(|s| s.generation));
-                if let (Some(stream), Some(generation)) = (taken, generation) {
-                    begin_playback(id, generation, stream);
+                if let Some(generation) = generation {
+                    begin_playback(id, generation);
                 }
             }
         }
     }
 
-    /// 映像トラックのイベントを購読する。`ended` は実行中の失敗、`mute`/`unmute` は中断/再開。
-    fn listen_track(mount_id: u64, generation: u64, track: &MediaStreamTrack) {
-        let mut added: Vec<(MediaStreamTrack, &'static str, EventClosure)> = Vec::new();
-        for ev in ["ended", "mute", "unmute"] {
-            let closure = EventClosure::new(move |_e: web_sys::Event| {
-                let Some(applier) = ACTIVE.with(|a| {
-                    a.borrow()
-                        .get(&mount_id)
-                        .filter(|s| s.generation == generation)
-                        .map(|s| s.applier.clone())
-                }) else {
-                    return;
-                };
-                match ev {
-                    "ended" => fail_with(mount_id, FailureView::Runtime, true),
-                    "mute" => applier.apply(move |s| apply_interrupted(s, generation)),
-                    _ => applier.apply(move |s| apply_running(s, generation)),
-                }
-            });
-            if track
-                .add_event_listener_with_callback(ev, closure.as_ref().unchecked_ref())
-                .is_ok()
-            {
-                // `MediaStreamTrack::clone` は JS の clone()（別トラック）になるため、参照の複製を明示する。
-                added.push((Clone::clone(track), ev, closure));
-            }
+    /// 映像トラックのイベント。`ended` は実行中の失敗、`mute`/`unmute` は中断/再開。
+    fn on_track(mount_id: u64, generation: u64, ev: TrackEvent) {
+        let Some(applier) = ACTIVE.with(|a| {
+            a.borrow()
+                .get(&mount_id)
+                .filter(|s| s.generation == generation)
+                .map(|s| s.applier.clone())
+        }) else {
+            return;
+        };
+        match ev {
+            TrackEvent::Ended => fail_with(mount_id, FailureView::Runtime, true),
+            TrackEvent::Muted => applier.apply(move |s| apply_interrupted(s, generation)),
+            TrackEvent::Unmuted => applier.apply(move |s| apply_running(s, generation)),
         }
+    }
+
+    /// セッションのカメラを借りて `f` を呼ぶ。世代が違う・カメラが無ければ `None`。
+    fn with_camera<T>(
+        mount_id: u64,
+        generation: u64,
+        f: impl FnOnce(&mut Camera) -> T,
+    ) -> Option<T> {
         ACTIVE.with(|a| {
-            if let Some(s) = a.borrow_mut().get_mut(&mount_id) {
-                if s.generation == generation {
-                    s.track_listeners.extend(added);
-                }
-            }
-        });
+            a.borrow_mut()
+                .get_mut(&mount_id)
+                .filter(|s| s.generation == generation)
+                .and_then(|s| s.camera.as_mut())
+                .map(f)
+        })
     }
 
-    /// 再生を始める（`document.hidden` でないときだけ呼ぶ）。`play()` の resolve で開始を確定する。
-    fn begin_playback(mount_id: u64, generation: u64, stream: MediaStream) {
-        // 先にストリームをセッションへ預ける。以降の早期 return はすべて `release`（`fail_with`）を
-        // 通り、トラックの停止はそこへ一本化される（分岐ごとに `stop_stream` を足さない）。
-        let stored = ACTIVE.with(|a| {
-            if let Some(s) = a.borrow_mut().get_mut(&mount_id) {
-                if s.generation == generation {
-                    s.stage = Stage::Playing;
-                    // `stream.clone()` は JS の MediaStream.clone()（トラック複製）になるため
-                    // `Clone::clone` で参照の複製を明示する。
-                    s.stream = Some(Clone::clone(&stream));
-                    return true;
-                }
-            }
-            false
+    /// セッションのカメラで再生を始める（`document.hidden` でないときだけ呼ぶ）。`play()` の resolve で
+    /// 開始を確定する。以降の早期 return はすべて `release`（`fail_with`）を通り、カメラの停止はそこへ一本化される。
+    fn begin_playback(mount_id: u64, generation: u64) {
+        let staged = ACTIVE.with(|a| {
+            a.borrow_mut()
+                .get_mut(&mount_id)
+                .filter(|s| s.generation == generation && s.camera.is_some())
+                .map(|s| s.stage = Stage::Playing)
+                .is_some()
         });
-        if !stored {
-            stop_stream(&stream);
+        if !staged {
             return;
         }
-        let Some(doc) = window().and_then(|w| w.document()) else {
-            return fail_with(mount_id, FailureView::Other, false);
-        };
         if !register_visibilitychange_once() {
             return fail_with(mount_id, FailureView::Other, false);
         }
-        let Some(video) = doc
-            .create_element("video")
-            .ok()
-            .and_then(|e| e.dyn_into::<HtmlVideoElement>().ok())
-        else {
-            return fail_with(mount_id, FailureView::Other, false);
-        };
-        video.set_muted(true);
-        let _ = video.set_attribute("playsinline", "");
-        video.set_src_object(Some(&stream));
-        let video_stored = ACTIVE.with(|a| {
-            if let Some(s) = a.borrow_mut().get_mut(&mount_id) {
-                if s.generation == generation {
-                    s.video = Some(video.clone());
-                    return true;
-                }
-            }
-            false
-        });
-        if !video_stored {
-            video.set_src_object(None);
-            return;
-        }
         // 取得から再生の確定までに ended になったトラックは `ended` イベントを取り逃すため、
         // `play()` の前後で状態を直接確認する。購読は開始の確定後（下の非同期部）に始める。
-        let already_ended = stream.get_video_tracks().iter().any(|t| {
-            t.dyn_into::<MediaStreamTrack>()
-                .is_ok_and(|t| t.ready_state() == web_sys::MediaStreamTrackState::Ended)
-        });
-        if already_ended {
+        let Some((ended, play)) =
+            with_camera(mount_id, generation, |c| (c.tracks_ended(), c.play()))
+        else {
+            return;
+        };
+        if ended {
             return fail_with(mount_id, FailureView::Runtime, true);
         }
-        let Ok(promise) = video.play() else {
+        let Some(promise) = play else {
             return fail_with(mount_id, FailureView::Other, false);
         };
         wasm_bindgen_futures::spawn_local(async move {
@@ -501,31 +430,25 @@ mod web {
             if result.is_err() {
                 return fail_with(mount_id, FailureView::Other, false);
             }
-            let tracks: Vec<MediaStreamTrack> = stream
-                .get_video_tracks()
-                .iter()
-                .filter_map(|t| t.dyn_into::<MediaStreamTrack>().ok())
-                .collect();
             // play() 待ちの間に ended になった場合も、映像中にせず失敗へ倒す。
-            if tracks
-                .iter()
-                .any(|t| t.ready_state() == web_sys::MediaStreamTrackState::Ended)
-            {
-                return fail_with(mount_id, FailureView::Runtime, true);
-            }
             // 開始は `play()` の resolve で確定する。`mute`/`unmute` の購読はここから始め、
             // 確定前の `unmute` で開始が確定しないようにする（確定の場所を 1 か所にする）。
             // 状態の読み取りと購読の間に await を挟まないため、取りこぼしは起きない。
-            for t in &tracks {
-                listen_track(mount_id, generation, t);
-            }
-            let muted = tracks.iter().any(|t| t.muted());
-            let Some(applier) = ACTIVE.with(|a| {
-                a.borrow()
-                    .get(&mount_id)
-                    .filter(|s| s.generation == generation)
-                    .map(|s| s.applier.clone())
+            let Some((ended, muted)) = with_camera(mount_id, generation, |c| {
+                let ended = c.tracks_ended();
+                if !ended {
+                    c.on_track_event(move |ev| on_track(mount_id, generation, ev));
+                }
+                (ended, c.tracks_muted())
             }) else {
+                return;
+            };
+            if ended {
+                return fail_with(mount_id, FailureView::Runtime, true);
+            }
+            let Some(applier) =
+                ACTIVE.with(|a| a.borrow().get(&mount_id).map(|s| s.applier.clone()))
+            else {
                 return;
             };
             if muted {
@@ -547,7 +470,7 @@ mod web {
             if s.generation != generation {
                 return None;
             }
-            let video = s.video.clone()?;
+            let video = s.camera.as_ref()?.video().clone();
             let closure = s.rvfc_closure.get_or_insert_with(|| {
                 FrameClosure::new(move |now: f64, _meta: JsValue| {
                     on_frame(mount_id, generation, now);
@@ -577,55 +500,6 @@ mod web {
         }
     }
 
-    /// 縮小キャンバスへ描いて RGBA を読む。キャンバスは寸法が変わったときだけ作り直す。
-    fn draw(
-        mount_id: u64,
-        generation: u64,
-        video: &HtmlVideoElement,
-        cw: u32,
-        ch: u32,
-    ) -> Option<Vec<u8>> {
-        let existing = ACTIVE.with(|a| {
-            a.borrow()
-                .get(&mount_id)
-                .filter(|s| s.generation == generation)
-                .and_then(|s| s.canvas.clone())
-        });
-        let (canvas, ctx) = match existing {
-            Some(c) => c,
-            None => {
-                let doc = window()?.document()?;
-                let canvas: HtmlCanvasElement =
-                    doc.create_element("canvas").ok()?.dyn_into().ok()?;
-                let opts = Object::new();
-                Reflect::set(&opts, &"willReadFrequently".into(), &JsValue::TRUE).ok()?;
-                let ctx: CanvasRenderingContext2d = canvas
-                    .get_context_with_context_options("2d", &opts)
-                    .ok()??
-                    .dyn_into()
-                    .ok()?;
-                ACTIVE.with(|a| {
-                    if let Some(s) = a.borrow_mut().get_mut(&mount_id) {
-                        if s.generation == generation {
-                            s.canvas = Some((canvas.clone(), ctx.clone()));
-                        }
-                    }
-                });
-                (canvas, ctx)
-            }
-        };
-        if canvas.width() != cw {
-            canvas.set_width(cw);
-        }
-        if canvas.height() != ch {
-            canvas.set_height(ch);
-        }
-        ctx.draw_image_with_html_video_element_and_dw_and_dh(video, 0.0, 0.0, cw as f64, ch as f64)
-            .ok()?;
-        let data = ctx.get_image_data(0.0, 0.0, cw as f64, ch as f64).ok()?;
-        Some(data.data().0)
-    }
-
     /// フレームの到着を既存の DOM へ直接書く（`img` の `src` と案内文だけ）。ボタンを作り直さない
     /// ので、クリックの途中で要素が差し替わらない。`Live` で映像の要素がまだ無いとき（最初のフレーム
     /// ・フェーズの切り替わり）は `false` を返して全再構築へ倒す。
@@ -644,12 +518,15 @@ mod web {
         ) else {
             return false;
         };
-        img.set_attribute("src", &crate::png_data_url::png_data_url(&frame.pixels))
-            .is_ok()
-            && {
-                status.set_text_content(Some(&status_text(state)));
-                true
-            }
+        let px = &frame.pixels;
+        let Some(src) = fandhe_platform_web::png_data_url(px.width(), px.height(), px.rgba())
+        else {
+            return false;
+        };
+        img.set_attribute("src", &src).is_ok() && {
+            status.set_text_content(Some(&status_text(state)));
+            true
+        }
     }
 
     /// `requestVideoFrameCallback` の本体。判断は `ACTIVE` の借用の中で済ませ、借用を落としてから
@@ -663,7 +540,7 @@ mod web {
             let map = a.borrow();
             let s = map.get(&mount_id).filter(|s| s.generation == generation)?;
             Some((
-                s.video.clone()?,
+                s.camera.as_ref()?.video().clone(),
                 s.applier.clone(),
                 s.received,
                 s.last_display_ms,
@@ -688,7 +565,8 @@ mod web {
                 }
             });
             if show {
-                let view = draw(mount_id, generation, &video, cw, ch)
+                let view = with_camera(mount_id, generation, |c| c.read_frame(cw, ch))
+                    .flatten()
                     .and_then(|d| frame_view_from_image_data(sw, sh, cw, ch, &d));
                 match view {
                     Some(view) => applier.apply_in_place(
@@ -705,43 +583,27 @@ mod web {
         }
     }
 
-    /// `getUserMedia` が resolve / reject した後の続き。
-    fn on_user_media(mount_id: u64, generation: u64, result: Result<JsValue, JsValue>) {
-        let current = matches_current(mount_id, generation) && is_live(mount_id);
-        match result {
-            Ok(v) => {
-                let Ok(stream) = v.dyn_into::<MediaStream>() else {
-                    if current {
-                        fail_with(mount_id, FailureView::Other, false);
-                    }
-                    return;
-                };
-                if !current {
-                    // 解放・差し替え済み。得たストリームはその場で止める。
-                    stop_stream(&stream);
-                    return;
-                }
-                if is_hidden() {
-                    if !register_visibilitychange_once() {
-                        stop_stream(&stream);
-                        return fail_with(mount_id, FailureView::Other, false);
-                    }
-                    ACTIVE.with(|a| {
-                        if let Some(s) = a.borrow_mut().get_mut(&mount_id) {
-                            s.stage = Stage::AwaitVisible;
-                            s.stream = Some(Clone::clone(&stream));
-                        }
-                    });
-                } else {
-                    begin_playback(mount_id, generation, stream);
-                }
+    /// `getUserMedia` が resolve / reject した後の続き。要らなくなっていれば届いたカメラを drop する（その場で止まる）。
+    fn on_user_media(mount_id: u64, generation: u64, result: Result<Camera, CameraError>) {
+        if !(matches_current(mount_id, generation) && is_live(mount_id)) {
+            return;
+        }
+        let camera = match result {
+            Ok(camera) => camera,
+            Err(e) => return fail_with(mount_id, failure_view(e), false),
+        };
+        let hidden = is_hidden();
+        if hidden && !register_visibilitychange_once() {
+            return fail_with(mount_id, FailureView::Other, false);
+        }
+        ACTIVE.with(|a| {
+            if let Some(s) = a.borrow_mut().get_mut(&mount_id) {
+                s.stage = Stage::AwaitVisible;
+                s.camera = Some(camera);
             }
-            Err(e) => {
-                if current {
-                    let view = failure_from_error_name(error_name(&e).as_deref());
-                    fail_with(mount_id, view, false);
-                }
-            }
+        });
+        if !hidden {
+            begin_playback(mount_id, generation);
         }
     }
 
@@ -754,12 +616,9 @@ mod web {
                     applier: applier.clone(),
                     generation,
                     stage: Stage::Requesting,
-                    stream: None,
-                    video: None,
-                    canvas: None,
+                    camera: None,
                     rvfc_handle: None,
                     rvfc_closure: None,
-                    track_listeners: Vec::new(),
                     received: 0,
                     last_zoom_seq: 0,
                     last_display_ms: None,
@@ -769,43 +628,21 @@ mod web {
         if !register_pagehide_once() {
             return fail_with(mount_id, FailureView::Other, false);
         }
-        let Some(w) = window() else {
-            return fail_with(mount_id, FailureView::Other, false);
-        };
-        if !w.is_secure_context() {
-            return unsupported(mount_id);
-        }
-        let Ok(md) = w.navigator().media_devices() else {
-            return unsupported(mount_id);
-        };
-        let md_value: JsValue = md.clone().into();
-        let rvfc_ok = Reflect::get(&w, &JsValue::from_str("HTMLVideoElement"))
-            .and_then(|c| Reflect::get(&c, &JsValue::from_str("prototype")))
-            .map(|p| has_function(&p, "requestVideoFrameCallback"))
-            .unwrap_or(false);
-        if !has_function(&md_value, "getUserMedia") || !rvfc_ok {
+        let rvfc_ok = window()
+            .and_then(|w| Reflect::get(&w, &JsValue::from_str("HTMLVideoElement")).ok())
+            .and_then(|c| Reflect::get(&c, &JsValue::from_str("prototype")).ok())
+            .is_some_and(|p| has_function(&p, "requestVideoFrameCallback"));
+        if !rvfc_ok {
             return unsupported(mount_id);
         }
         // 背面を ideal にする（無ければ既定のカメラ）。ズーム用の許可（panTiltZoom）は求めない。
-        let facing = Object::new();
-        let video = Object::new();
-        let built = Reflect::set(&facing, &"ideal".into(), &"environment".into()).is_ok()
-            && Reflect::set(&video, &"facingMode".into(), &facing).is_ok();
-        if !built {
-            return fail_with(mount_id, FailureView::Other, false);
-        }
-        let constraints = MediaStreamConstraints::new();
-        constraints.set_video(&video);
-        constraints.set_audio(&JsValue::FALSE);
-        let promise = match md.get_user_media_with_constraints(&constraints) {
-            Ok(p) => p,
-            Err(e) => {
-                let view = failure_from_error_name(error_name(&e).as_deref());
-                return fail_with(mount_id, view, false);
-            }
+        let opening = match open_camera(CameraFacing::PreferBack) {
+            Ok(opening) => opening,
+            Err(CameraError::Unsupported) => return unsupported(mount_id),
+            Err(_) => return fail_with(mount_id, FailureView::Other, false),
         };
         wasm_bindgen_futures::spawn_local(async move {
-            let result = JsFuture::from(promise).await;
+            let result = opening.await;
             on_user_media(mount_id, generation, result);
         });
     }
@@ -864,7 +701,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn error_names_map_to_failures() {
+    fn error_names_map_to_failures_through_camera_error() {
         for (n, want) in [
             (Some("NotAllowedError"), FailureView::PermissionDenied),
             (Some("PermissionDeniedError"), FailureView::PermissionDenied),
@@ -878,7 +715,9 @@ mod tests {
             (Some("Whatever"), FailureView::Other),
             (None, FailureView::Other),
         ] {
-            assert_eq!(failure_from_error_name(n), want, "{n:?}");
+            // 土台の分類と合わせて、移す前の `name` からの写像を保つ。
+            let got = failure_view(fandhe_platform_web::camera_error_from_name(n));
+            assert_eq!(got, want, "{n:?}");
         }
     }
 

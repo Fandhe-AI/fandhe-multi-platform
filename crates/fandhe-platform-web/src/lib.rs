@@ -8,9 +8,11 @@
 //!
 //! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`is_live`]・[`root_of`]
 //!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]、
-//!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）
+//!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）、
+//!   カメラの土台（[`open_camera`]・[`Camera`]）
 //! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
-//! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）
+//! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）・
+//!   [`camera_error_from_name`]（カメラの例外の分類、純関数）・[`png_data_url`]（画素の PNG data URL 化、純関数）
 //!
 //! # `web-sys` の feature
 //!
@@ -73,9 +75,11 @@
 //!   `stop()`（ブラウザのカメラ使用中の表示が消える）の順に後片付けする。どの経路も drop 1 か所を通す。開く途中で要らなくなった
 //!   要求（discard・取り消し・`pagehide`・session やマウントの破棄のどれでも）は、resolve したストリームをその場で止める
 //! - 寸法の検証・縮小・サムネイル化は機能 crate と `fandhe-core` の既存の純関数に残す（土台は `fandhe-core` に依存しない）
-//! - 画素を PNG の data URL にする部品（今は `fandhe-web-dom` の `png_data_url`。`fandhe_core::RgbaPixels` を受け取る）は、
-//!   camera-preview-stream の画面がフレームを `Applier::apply_in_place` で書き換えるのに要るため、幅・高さ・RGBA を受け取る全ターゲットの
-//!   純関数にして本 crate へ移す（長さが合わなければ `None`）。`fandhe-web-dom` の `dom_tree` もこれを呼ぶ
+//! - 画素を PNG の data URL にする部品 [`png_data_url`] は、camera-preview-stream の画面がフレームを `Applier::apply_in_place` で
+//!   書き換えるのに要るため、幅・高さ・RGBA を受け取る全ターゲットの純関数として本 crate に置く（寸法 0・長さが合わなければ `None`）。
+//!   `fandhe-web-dom` の `dom_tree` もこれを呼ぶ
+//! - [`open_camera`] が同期で返す `Err(Unsupported)` は API が無いこと、返した `Future` の `Err(Unsupported)` は
+//!   `NotSupportedError`・`SecurityError` を表す（camera-preview-stream は前者だけを「この環境では使えない」にする）
 //! - 期限・タイマーは張らない（フレーム待ちの期限は camera-capture が持つ）。画素・デバイス名・トラックのラベル・例外の `message` は
 //!   ログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
@@ -87,10 +91,17 @@
 
 #![forbid(unsafe_code)]
 
+mod camera;
 mod media;
+mod png;
 mod query;
+pub use camera::{CameraError, camera_error_from_name};
 pub use media::media_pref;
+pub use png::png_data_url;
 pub use query::query_param_bytes;
+
+#[cfg(target_arch = "wasm32")]
+pub use camera::{Camera, CameraFacing, TrackEvent, open_camera};
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod release_hooks;

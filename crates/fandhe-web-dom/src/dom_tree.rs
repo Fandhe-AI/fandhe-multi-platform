@@ -349,7 +349,16 @@ fn convert_node<S: 'static>(
             DomNode {
                 tag: "img".to_string(),
                 attrs: vec![
-                    ("src".to_string(), crate::png_data_url::png_data_url(pixels)),
+                    (
+                        "src".to_string(),
+                        // `RgbaPixels` は寸法・長さを検証済みのため `None` にならない。
+                        fandhe_platform_web::png_data_url(
+                            pixels.width(),
+                            pixels.height(),
+                            pixels.rgba(),
+                        )
+                        .unwrap_or_default(),
+                    ),
                     ("alt".to_string(), alt.clone()),
                     ("class".to_string(), "fandhe-image".to_string()),
                     (
@@ -550,7 +559,8 @@ fn stored_data_url(source: &str) -> Stored {
     }
     #[cfg(test)]
     ENCODES.with(|e| e.set(e.get() + 1));
-    let url = crate::png_data_url::png_data_url(&px);
+    let url =
+        fandhe_platform_web::png_data_url(px.width(), px.height(), px.rgba()).unwrap_or_default();
     DATA_URLS.with(|c| {
         c.borrow_mut().insert(
             source,
@@ -2070,6 +2080,39 @@ mod tests {
         assert!(img
             .attrs
             .contains(&("alt".to_string(), "サムネイル".to_string())));
+    }
+
+    /// `fandhe_platform_web::png_data_url` の出力が実際の PNG デコーダで元の画素に戻る（stored ブロックが
+    /// 複数に分かれる 70000 バイト超を含む）。
+    #[test]
+    fn png_data_url_roundtrips_through_decoder() {
+        for (w, h) in [(1u32, 1u32), (3, 2), (200, 100)] {
+            let rgba: Vec<u8> = (0..w * h * 4).map(|i| (i * 7 % 251) as u8).collect();
+            let url = fandhe_platform_web::png_data_url(w, h, &rgba).unwrap();
+            let b64 = url.strip_prefix("data:image/png;base64,").unwrap();
+            let bytes = decode_b64(b64);
+            let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+                .unwrap()
+                .to_rgba8();
+            assert_eq!((img.width(), img.height()), (w, h));
+            assert_eq!(img.as_raw(), &rgba);
+        }
+    }
+
+    fn decode_b64(s: &str) -> Vec<u8> {
+        const T: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = Vec::new();
+        let mut buf = 0u32;
+        let mut bits = 0;
+        for ch in s.chars().filter(|c| *c != '=') {
+            buf = buf << 6 | T.find(ch).unwrap() as u32;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push((buf >> bits) as u8);
+            }
+        }
+        out
     }
 
     /// 一覧の行ごとの画像（#1291）: `image_store` に置いた画素が行ごとに別の `img` になり、置いていない行は alt の `div`。

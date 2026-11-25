@@ -65,7 +65,6 @@ mod data_url_cache;
 pub mod dom_tree;
 pub mod html;
 pub mod ime;
-mod png_data_url;
 
 /// 非同期の再開後に結果を採用してよいか（マウント生存・同じ世代がまだ動いている）。
 /// ar が使う（compass の Web 経路を機能 crate へ移した #1506 でここへ残した）。
