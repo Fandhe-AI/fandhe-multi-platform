@@ -11,38 +11,47 @@
 //! 変わったときに読み戻す間隔つき pull で、次の読み取りまでの再描画を必ず予約する（契約表 4）。
 //! 読み取りに失敗・非対応のときは予約しない（失敗状態で再描画し続けない）。
 //!
-//! Web（wasm32）は今は本経路を通らず
-//! `fandhe-web-dom`（#658）が `screen.orientation` へ直接配線する（移した後は下の「Web（wasm32）」）。
+//! Web は本 crate の `web.rs` が Screen Orientation API を呼ぶ（下の「Web（wasm32）」）。
 //!
 //! dispatch（[`platform_screen_orientation`]）は全対象 OS の最終形。iOS は `ios.rs`（#656）、
-//! Android は `android.rs`（#657）が返す。macOS は `n-a`、Windows は
+//! Android は `android.rs`（#657）、Web は `web.rs`（#658）が返す。macOS は `n-a`、Windows は
 //! `deferred` のため `UnsupportedScreenOrientation` 固定。
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1512）は、[`platform_screen_orientation`] の wasm32 分岐が `web.rs` の実装を返し、
+//! #1512 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。[`platform_screen_orientation`] の wasm32 分岐が `web.rs` の実装を返し、
 //! DOM 出力の画面用の同名の wasm32 版 `screen_orientation_show_effect`（`fandhe_platform_web::Applier` を受け取る）も同じ実装を使う。
 //! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す。wasm32 版の effect は `web.rs` の調停役へ
 //! `submit(マウント, 希望)` を出して受付番号の結果を待つだけで、固定の記録・巻き戻し・全画面の印は持たない（`contract` の「Web（wasm32）」）。
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 use crate::contract::UnsupportedScreenOrientation;
-use crate::contract::{CONFIRM_TIMEOUT, Orientation, READ_INTERVAL, ScreenOrientation};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{CONFIRM_TIMEOUT, READ_INTERVAL};
+use crate::contract::{Orientation, ScreenOrientation};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::ScreenOrientationError;
+use fandhe_core::screens::screen_orientation_show::Orientation as CoreOrientation;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::screen_orientation_show::{
-    NOT_LOCKED_REASON, NOT_UNLOCKED_REASON, Orientation as CoreOrientation, OrientationFailure,
-    Reading, ScreenOrientationShowState, apply_read, finish, lock_satisfied, mark_applying,
+    NOT_LOCKED_REASON, NOT_UNLOCKED_REASON, OrientationFailure, Reading,
+    ScreenOrientationShowState, apply_read, finish, lock_satisfied, mark_applying,
     replace_failure_reason, take_request, wants_read,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::request_slot;
 
 /// 現在のプラットフォームに応じた `ScreenOrientation` 実装を返す（プロセスで 1 個）。
-/// Web（wasm32）は今は `Unsupported`。#1512 で `web.rs` の実装を返す分岐を足す。
+/// Web（wasm32）は `web.rs` の実装（`contract` の「Web（wasm32）」）。
 pub fn platform_screen_orientation() -> Arc<dyn ScreenOrientation> {
     use std::sync::OnceLock;
     static INSTANCE: OnceLock<Arc<dyn ScreenOrientation>> = OnceLock::new();
@@ -56,7 +65,11 @@ pub fn platform_screen_orientation() -> Arc<dyn ScreenOrientation> {
             {
                 crate::android::implementation()
             }
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            #[cfg(target_arch = "wasm32")]
+            {
+                crate::web::implementation()
+            }
+            #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
             {
                 Arc::new(UnsupportedScreenOrientation)
             }
@@ -67,6 +80,7 @@ pub fn platform_screen_orientation() -> Arc<dyn ScreenOrientation> {
 /// `ScreenOrientationError` を画面の失敗種別へ写す。`Unsupported` 以外（契約外の `PermissionDenied` /
 /// `Cancelled` / `InvalidInput` を含む）は固定文言に畳み、OS のエラーコードを画面・ログへ出さない
 /// （security.md A09）。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_failure(e: ScreenOrientationError) -> OrientationFailure {
     match e {
         ScreenOrientationError::Unsupported(_) => OrientationFailure::Unsupported,
@@ -89,8 +103,10 @@ fn from_core(o: CoreOrientation) -> Orientation {
 }
 
 /// 復元に失敗したとき利用者へ見せる理由。
+#[cfg(not(target_arch = "wasm32"))]
 const RESTORE_FAILED_REASON: &str = "画面の向きの固定を元に戻せませんでした。再試行します。";
 
+#[cfg(not(target_arch = "wasm32"))]
 fn read_core(imp: &dyn ScreenOrientation) -> Result<Reading, OrientationFailure> {
     imp.read()
         .map(|r| Reading {
@@ -103,6 +119,7 @@ fn read_core(imp: &dyn ScreenOrientation) -> Result<Reading, OrientationFailure>
 }
 
 /// 確認が確定した結果（`finish` へ渡す値）。`RequestSlot` に置いて `poll_and_finish` で画面へ返す。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
 struct Outcome {
     generation: u64,
@@ -113,9 +130,11 @@ struct Outcome {
 /// 要求の追跡（採番・結果・完了処理）は共通部品 `RequestSlot` / `poll_and_finish` に任せる。
 /// 本機能は OS が結果を push しないため、毎フレームの読み戻しが目標に一致するか期限が来た時点で
 /// 自分で `deliver` する。
+#[cfg(not(target_arch = "wasm32"))]
 static SLOT: request_slot::RequestSlot<Outcome> = request_slot::RequestSlot::new();
 
 /// 読み戻しと期限判定に要る、固定固有の確認条件（`SLOT` の要求 id に紐づく）。
+#[cfg(not(target_arch = "wasm32"))]
 struct Watch {
     request_id: u64,
     generation: u64,
@@ -127,6 +146,7 @@ struct Watch {
 
 /// ドライバの状態。確認待ち・最終読取の時刻・前回のビューポートを 1 つのロックにまとめ、判定と
 /// 更新を同じロックの内側で行う（契約表 2）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Driver {
     watch: Option<Watch>,
@@ -141,6 +161,7 @@ struct Driver {
 
 // ponytail: 1 プロセス 1 ウィンドウ前提の static。複数 Context を扱うなら `ctx.data` へ移す。
 // 読み書きは UI スレッドからだけ。
+#[cfg(not(target_arch = "wasm32"))]
 static DRIVER: Mutex<Driver> = Mutex::new(Driver {
     watch: None,
     last_read: None,
@@ -150,10 +171,12 @@ static DRIVER: Mutex<Driver> = Mutex::new(Driver {
 });
 
 /// 復元に失敗して OS の希望状態が残っていることを伝える失敗（利用者へ見せる）。
+#[cfg(not(target_arch = "wasm32"))]
 fn failed_restore() -> OrientationFailure {
     OrientationFailure::Failed(RESTORE_FAILED_REASON.to_string())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn failed_not_satisfied(target: Option<Orientation>) -> OrientationFailure {
     let reason = if target.is_some() {
         NOT_LOCKED_REASON
@@ -165,6 +188,7 @@ fn failed_not_satisfied(target: Option<Orientation>) -> OrientationFailure {
 
 /// 固定の希望を `prev` へ戻す依頼を出し、読み戻しで OS 側の希望が `prev` になったことまで確認する。
 /// 依頼の `Ok` は受理しただけなので成功とみなさない。読み取り失敗・不一致は未復元（`false`）。
+#[cfg(not(target_arch = "wasm32"))]
 fn restore_lock(
     imp: &dyn ScreenOrientation,
     prev: Option<Orientation>,
@@ -176,6 +200,7 @@ fn restore_lock(
 }
 
 /// 1 フレーム分の処理（テストから実装・時刻・画面サイズを差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &ScreenOrientationShowState,
     sender: &CompletionSender<ScreenOrientationShowState>,
@@ -263,6 +288,7 @@ fn drive(
 }
 
 /// 要求 1 件を処理する。期限の起点 `now` は OS を呼ぶ前に取る。
+#[cfg(not(target_arch = "wasm32"))]
 fn start_request(
     sender: &CompletionSender<ScreenOrientationShowState>,
     imp: &dyn ScreenOrientation,
@@ -335,6 +361,7 @@ fn start_request(
 /// 確認待ちを 1 歩進める。期限判定を一致判定より先に行う（期限後に一致しても成功にしない）。
 ///
 /// 期限切れで戻しに失敗したときは、未復元の戻し先を `Some` で返す（呼び出し側が保持して再試行する）。
+#[cfg(not(target_arch = "wasm32"))]
 fn watch_step(imp: &dyn ScreenOrientation, now: Instant, w: &Watch) -> Option<Option<Orientation>> {
     let core_target = w.target.map(to_core);
     if now.saturating_duration_since(w.started) >= CONFIRM_TIMEOUT {
@@ -373,6 +400,7 @@ fn watch_step(imp: &dyn ScreenOrientation, now: Instant, w: &Watch) -> Option<Op
 }
 
 /// 要求が無いときの間隔つき pull。
+#[cfg(not(target_arch = "wasm32"))]
 fn pull(
     state: &ScreenOrientationShowState,
     sender: &CompletionSender<ScreenOrientationShowState>,
@@ -415,6 +443,7 @@ fn pull(
 }
 
 /// `registry.rs` の `effect` 区画から `screen_orientation_show` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn screen_orientation_show_effect(
     state: &ScreenOrientationShowState,
     sender: &CompletionSender<ScreenOrientationShowState>,
@@ -428,6 +457,153 @@ pub fn screen_orientation_show_effect(
         sender.host_view().viewport_size().unwrap_or_default(),
         &mut driver,
     );
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// 要求は document で 1 つの調停役（`web.rs`）へ effect の同期区間で出す（止まっていれば調停役がその場で全画面へ入り、
+/// transient activation を保つ）。マウントごとの発送済み世代で二重に発送しない。
+#[cfg(target_arch = "wasm32")]
+pub fn screen_orientation_show_effect(
+    state: &fandhe_core::screens::screen_orientation_show::ScreenOrientationShowState,
+    applier: &fandhe_platform_web::Applier<
+        fandhe_core::screens::screen_orientation_show::ScreenOrientationShowState,
+    >,
+) {
+    dom::effect(state, applier);
+}
+
+/// wasm32 版 effect の中身（`contract` の「入口」の DOM 出力の画面）。マウントごとに発送済みの世代と読み直しの登録だけを持ち、
+/// 固定の記録・巻き戻し・全画面の印は持たない。要求は `web.rs` の調停役へ `submit(マウント, 希望)` で出し、受付番号の結果を
+/// `finish` へ写す。1 マウントの中の挙動は移す前の `fandhe-web-dom` と同じ（失敗は同じ固定文言）。
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::screen_orientation_show::{
+        LockRequest, NOT_LOCKED_REASON, NOT_UNLOCKED_REASON, OrientationFailure, ReadState,
+        Reading, ScreenOrientationShowState, apply_read, finish, mark_applying, take_request,
+    };
+    use fandhe_platform_web::{Applier, on_mount_release};
+
+    use super::{from_core, to_core};
+    use crate::error::ScreenOrientationError;
+    use crate::web::{self, Fail, Key, Outcome};
+
+    type State = ScreenOrientationShowState;
+
+    /// 固定が拒否されたときの固定文言。
+    const LOCK_REJECTED: &str = "ブラウザが向きの固定を拒否しました";
+    /// 全画面への切り替えが拒否されたときの固定文言。
+    const FULLSCREEN_REJECTED: &str = "ブラウザが全画面への切り替えを拒否しました";
+    /// 解除に失敗したときの固定文言。
+    const UNLOCK_FAILED: &str = "向きの固定を解除できませんでした";
+    /// 向きを読み取れなかったときの固定文言。
+    const READ_FAILED: &str = "画面の向きを読み取れませんでした";
+    /// マウント破棄時の解放の登録 key（`fandhe_platform_web::on_mount_release`）。
+    const RELEASE_KEY: &str = "screen-orientation";
+
+    thread_local! {
+        /// マウントごとの発送済みの世代（同じ世代を二度出さない）。登録の有無が購読済みの印を兼ねる。
+        static STARTED: RefCell<HashMap<u64, Option<u64>>> = RefCell::new(HashMap::new());
+    }
+
+    /// 現在の読み戻し。`screen.orientation` が無ければ `Unsupported`。`can_lock` は API の有無だけ
+    /// （`NotSupportedError` は画面の状態が覚える）。
+    fn read_now() -> Result<Reading, OrientationFailure> {
+        match web::reading() {
+            Ok(r) => Ok(Reading {
+                orientation: to_core(r.orientation),
+                angle: r.rotation.degrees(),
+                lock: r.lock.map(to_core),
+                can_lock: web::lock_api_present(),
+            }),
+            Err(ScreenOrientationError::Unsupported(_)) => Err(OrientationFailure::Unsupported),
+            Err(_) => Err(OrientationFailure::Failed(READ_FAILED.to_string())),
+        }
+    }
+
+    /// 受付番号の結果を画面の結果へ写す。置き換えられた・期限切れは「できていません」。
+    fn to_result(outcome: Outcome, is_lock: bool) -> Result<(), OrientationFailure> {
+        let failed = |m: &str| Err(OrientationFailure::Failed(m.to_string()));
+        match outcome {
+            Outcome::Done => Ok(()),
+            Outcome::Failed(Fail::Unsupported) => Err(OrientationFailure::Unsupported),
+            Outcome::Failed(Fail::FullscreenRejected) => failed(FULLSCREEN_REJECTED),
+            Outcome::Failed(Fail::LockRejected) => failed(LOCK_REJECTED),
+            Outcome::Failed(Fail::UnlockFailed) => failed(UNLOCK_FAILED),
+            Outcome::Superseded if !is_lock => failed(NOT_UNLOCKED_REASON),
+            Outcome::Expired | Outcome::Superseded => failed(NOT_LOCKED_REASON),
+        }
+    }
+
+    /// マウントごとに 1 度だけ読み直しを登録し、登録直後に 1 回読む（登録と保存の間の通知を落とさない）。
+    fn install(applier: &Applier<State>, id: u64) {
+        if STARTED.with_borrow(|s| s.contains_key(&id)) {
+            return;
+        }
+        STARTED.with_borrow_mut(|s| s.insert(id, None));
+        let a = applier.clone();
+        web::add_reader(id, Rc::new(move || a.apply(|s| apply_read(s, read_now()))));
+        applier.apply(|s| apply_read(s, read_now()));
+    }
+
+    /// 要求を調停役へ出す。読めなければ API を呼ばない。同期の失敗も結果と同じ写し方で `finish` する。
+    fn start(applier: &Applier<State>, id: u64, req: LockRequest) {
+        let generation = req.generation;
+        let fresh = STARTED.with_borrow_mut(|s| {
+            s.get_mut(&id)
+                .is_some_and(|g| g.replace(generation) != Some(generation))
+        });
+        if !fresh {
+            return;
+        }
+        let is_lock = req.target.is_some();
+        if is_lock && let Err(e) = read_now() {
+            return applier.apply(move |s| {
+                mark_applying(s, generation);
+                finish(s, generation, Err(e), read_now());
+            });
+        }
+        applier.apply(move |s| mark_applying(s, generation));
+        let a = applier.clone();
+        let waiter = Box::new(move |o: Outcome| {
+            a.apply(move |s| finish(s, generation, to_result(o, is_lock), read_now()));
+        });
+        if let Err(f) = web::submit(Key::Mount(id), req.target.map(from_core), Some(waiter)) {
+            applier.apply(move |s| {
+                finish(
+                    s,
+                    generation,
+                    to_result(Outcome::Failed(f), is_lock),
+                    read_now(),
+                )
+            });
+        }
+    }
+
+    /// 要求が無ければ読み取り前のときだけ 1 回読む（失敗・非対応では再読込しない、契約表 4）。
+    pub(super) fn effect(state: &State, applier: &Applier<State>) {
+        on_mount_release(RELEASE_KEY, release_mount);
+        let id = applier.mount_id();
+        install(applier, id);
+        if let Some(req) = take_request(state) {
+            start(applier, id, req);
+            return;
+        }
+        if matches!(state.read_state(), ReadState::Unread) && !state.busy() {
+            applier.apply(|s| apply_read(s, read_now()));
+        }
+    }
+
+    /// マウント破棄時（`fandhe_platform_web::on_mount_release`）。読み直しと結果の待ちを捨て、調停役へ解放済みと伝える
+    /// （固定と全画面の始末は調停役の止まる点の点検が決める）。
+    fn release_mount(mount_id: u64) {
+        if STARTED.with_borrow_mut(|s| s.remove(&mount_id)).is_some() {
+            web::release(mount_id);
+        }
+    }
 }
 
 #[cfg(test)]

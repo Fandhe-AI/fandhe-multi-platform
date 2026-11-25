@@ -1631,7 +1631,7 @@ pub fn mount_fullscreen_toggle_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「画面の向き」（親 #128、Issue #658）をマウントする
-/// 検証専用エントリポイント。`super::screen_orientation::screen_orientation_show_effect` が
+/// 検証専用エントリポイント。`fandhe_cap_screen_orientation::driver::screen_orientation_show_effect`（#1512 で機能 crate へ移した）が
 /// Screen Orientation API と Fullscreen API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築せず、初期状態（未読み取り）の画面にはボタンが無い。操作できるよう
@@ -1658,7 +1658,7 @@ pub fn mount_screen_orientation_show_screen(root_id: &str) -> Result<(), JsValue
         root,
         screen,
         initial_state,
-        super::screen_orientation::screen_orientation_show_effect,
+        fandhe_cap_screen_orientation::driver::screen_orientation_show_effect,
     )
 }
 
