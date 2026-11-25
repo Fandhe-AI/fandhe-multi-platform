@@ -156,7 +156,8 @@ impl Stats {
             bytes += s.data.len() as u64;
             max = max.max(s.data.len());
         }
-        let avg = bytes * 8 * u64::from(timescale) / u64::from(duration);
+        // 中間の積は u64 を超えうる（時間軸が大きく長さが短いとき）ため u128 で計算して u32 へ飽和させる
+        let avg = u128::from(bytes) * 8 * u128::from(timescale) / u128::from(duration);
         Ok(Self {
             duration,
             max_size: u32::try_from(max).map_err(|_| InvalidTrack)?,
@@ -466,5 +467,11 @@ mod tests {
             mux_h264(&avcc, 640, 360, 15, &[long, long]),
             Err(InvalidTrack)
         );
+        // 平均ビットレートの中間の積が u64 を超えても panic せず飽和する
+        let big = vec![0u8; 1 << 20];
+        let frames = vec![Sample { data: &big, ..key }; 513];
+        // （集計だけを見る。書き出すと 513 MiB の mdat を組むため）
+        let stats = Stats::of(&frames, u32::MAX).expect("stats");
+        assert_eq!(stats.avg_bitrate, u32::MAX);
     }
 }
