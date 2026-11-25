@@ -2,7 +2,7 @@
 //!
 //! 契約は crate doc の「Web（wasm32）」節。ストリーム・`<video>`・`<canvas>` の生成と解放は `fandhe_platform_web` のカメラの土台
 //! （`open_camera`・`Camera`。drop 1 か所で止まる）が持ち、本モジュールは「開く → 映像の準備を待つ → 元の寸法の RGBA を読む」と、
-//! `pagehide`・hidden・期限を書く。結果は契約の形（`Result<Image, CameraError>`）で返し、画面の状態型には依存しない（§8.1）。
+//! `pagehide`・非表示への遷移（`visibilitychange`）・期限を書く。結果は契約の形（`Result<Image, CameraError>`）で返し、画面の状態型には依存しない（§8.1）。
 //!
 //! 呼び出し元は 2 つで、記録は持ち主（[`Owner`]）ごとに 1 件。ストリームは要求ごとに独立しているため受け口を共有しない。
 //!
@@ -58,14 +58,16 @@ struct Session {
     done: Option<Box<dyn FnOnce(Outcome)>>,
 }
 
-type PagehideClosure = Closure<dyn FnMut()>;
+type ListenerClosure = Closure<dyn FnMut()>;
 
 thread_local! {
     static ACTIVE: RefCell<HashMap<Owner, Session>> = RefCell::new(HashMap::new());
     /// 全持ち主で 1 つの単調な世代。古い要求の遅れた応答を捨てる。
     static NEXT_GENERATION: Cell<u64> = const { Cell::new(0) };
     /// `pagehide` の購読（ページ寿命ぶん 1 つ）。
-    static PAGEHIDE: RefCell<Option<PagehideClosure>> = const { RefCell::new(None) };
+    static PAGEHIDE: RefCell<Option<ListenerClosure>> = const { RefCell::new(None) };
+    /// `document` の `visibilitychange` の購読（ページ寿命ぶん 1 つ）。
+    static VISIBILITYCHANGE: RefCell<Option<ListenerClosure>> = const { RefCell::new(None) };
 }
 
 fn map_open_error(e: fandhe_platform_web::CameraError) -> CameraError {
@@ -134,17 +136,41 @@ fn cancel_all() {
     }
 }
 
-/// `pagehide` を（未登録なら）1 度だけ購読する。応答待ちの間の離脱も取り消せるよう `getUserMedia` の前に呼ぶ。
-fn register_pagehide_once() -> bool {
-    PAGEHIDE.with(|cell| {
+/// 非表示へ移ったら、映像を受け始めた要求（カメラが届いた後）を取り消してカメラを止める。許可ダイアログの応答待ちは
+/// 取り消さない（モバイル Chromium はダイアログの表示中に hidden になるため）。
+fn cancel_playing_on_hidden() {
+    if !is_hidden() {
+        return;
+    }
+    let owners: Vec<Owner> = ACTIVE.with(|a| {
+        a.borrow()
+            .iter()
+            .filter(|(_, s)| s.camera.is_some())
+            .map(|(owner, _)| *owner)
+            .collect()
+    });
+    for owner in owners {
+        settle(owner, None, Some(Err(CameraError::Cancelled(ID))));
+    }
+}
+
+/// `target` の `event` を（未登録なら）1 度だけ購読する。購読できなければ `false`。
+fn listen_once(
+    cell: &'static std::thread::LocalKey<RefCell<Option<ListenerClosure>>>,
+    target: Option<web_sys::EventTarget>,
+    event: &str,
+    handler: fn(),
+) -> bool {
+    cell.with(|cell| {
         if cell.borrow().is_some() {
             return true;
         }
-        let Some(w) = web_sys::window() else {
+        let Some(target) = target else {
             return false;
         };
-        let closure = Closure::<dyn FnMut()>::new(cancel_all);
-        if w.add_event_listener_with_callback("pagehide", closure.as_ref().unchecked_ref())
+        let closure = Closure::<dyn FnMut()>::new(handler);
+        if target
+            .add_event_listener_with_callback(event, closure.as_ref().unchecked_ref())
             .is_err()
         {
             return false;
@@ -154,13 +180,27 @@ fn register_pagehide_once() -> bool {
     })
 }
 
+/// `pagehide` と `visibilitychange` を 1 度だけ購読する。応答待ちの間の離脱も取り消せるよう `getUserMedia` の前に呼ぶ
+/// （`visibilitychange` は応答待ちを取り消さないので、先に購読しても許可ダイアログの間に失わない）。
+fn register_listeners_once() -> bool {
+    let window = web_sys::window();
+    let document = window.as_ref().and_then(|w| w.document());
+    listen_once(&PAGEHIDE, window.map(Into::into), "pagehide", cancel_all)
+        && listen_once(
+            &VISIBILITYCHANGE,
+            document.map(Into::into),
+            "visibilitychange",
+            cancel_playing_on_hidden,
+        )
+}
+
 /// `owner` の要求を始める。記録が残っていれば `Err(Internal(BUSY))`、secure context でない・`getUserMedia` が無ければ
 /// `Err(Unsupported)`。`Err` のときは `done` を呼ばない。`Ok` なら `done` を 1 度だけ呼ぶ（discard・マウントの破棄では呼ばない）。
 pub(crate) fn start(owner: Owner, done: impl FnOnce(Outcome) + 'static) -> Result<(), CameraError> {
     if is_running(owner) {
         return Err(CameraError::Internal(BUSY));
     }
-    if !register_pagehide_once() {
+    if !register_listeners_once() {
         return Err(CameraError::Internal(ID));
     }
     // 許可・カメラの有無は事前に問い合わせない。
@@ -246,7 +286,7 @@ async fn capture(owner: Owner, generation: u64, camera: Camera) {
         if !is_live(owner, generation) {
             return;
         }
-        // 映像を受け始めた後の hidden は取り消し（許可ダイアログの応答待ちの間は見ない）。
+        // 届いた時点で既に hidden なら取り消し（遷移は `visibilitychange` が拾う。応答待ちの間は見ない）。
         if is_hidden() {
             settle(
                 owner,
