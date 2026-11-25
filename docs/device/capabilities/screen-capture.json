@@ -50,10 +50,10 @@
       "api": "`navigator.mediaDevices.getDisplayMedia()`（映像のみ・既定の制約）+ `MediaRecorder`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Screen_Capture_API",
       "safari": "macOS Safari は対応。iOS Safari は API が無く `Unsupported` を表示（実機は未確認）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（旧#1338）。バイト数・mime・録画時間だけを返し、映像は読み込まない（`Blob.size`）。録画は 10 秒で自動停止し、ブラウザの共有停止は成功として扱う。共有選択を閉じた・拒否した場合はキャンセル。`pagehide` で中断し失敗として扱う。全終了経路でトラック・タイマー・ハンドラを解放。守る範囲: 1 マウント内の順序と世代照合・0 バイト / 0 ミリ秒を成功にしないこと・資源の解放・映像の中身とソース名をログに出さないこと。守らない範囲: 映像の中身、共有選択 UI の見た目、`NotAllowedError` の内訳（利用者のキャンセル・システム拒否・Permissions-Policy をすべてキャンセル扱い）、複数タブ、非表示タブでのタイマー間引き、bfcache からの再開、iOS Safari。既知の天井: 検証エントリでは「停止」ボタンが出ない（mic-record と同じ）。実ブラウザの確認は #24",
-      "detail": "できている（DOM 出力のみ・Chrome で確認・他ブラウザは未確認）",
+      "note": "実装済み（旧#1338。#1513 で `fandhe-web-dom` から機能 crate へ移した）。`#[fandhe::main]`（egui の canvas）の Web もネイティブと同じ `begin_capture(max_duration)` / `poll_capture` / `abandon_capture` と `platform_screen_capture().stop(id)` で使え、公開入口と画面は slot とストリームを共有する（進行中は他方が busy）。`max_duration` は 1 ms 未満を不正、10 秒で丸める。バイト数・mime・録画時間だけを返し、映像は読み込まない（`Blob.size`）。録画は 10 秒で自動停止し、ブラウザの共有停止は成功として扱う。共有選択を閉じた・拒否した場合はキャンセル。`pagehide` で中断し失敗として扱う。全終了経路でトラック・タイマー・ハンドラを解放。守る範囲: 1 マウント内の順序と世代照合・0 バイト / 0 ミリ秒を成功にしないこと・資源の解放・映像の中身とソース名をログに出さないこと。守らない範囲: 映像の中身、共有選択 UI の見た目、`NotAllowedError` の内訳（利用者のキャンセル・システム拒否・Permissions-Policy をすべてキャンセル扱い）、複数タブ、非表示タブでのタイマー間引き、bfcache からの再開、iOS Safari。既知の天井: 検証エントリでは「停止」ボタンが出ない（mic-record と同じ）。実ブラウザの確認は #24",
+      "detail": "できている（Chrome で確認・他ブラウザは未確認）",
       "implStatus": "実装済み（Chrome で確認済み・Firefox / Safari は未確認）",
-      "impl": "crates/fandhe-web-dom/src/screen_capture.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/screen_capture.rs + crates/fandhe-cap-screen-capture/src/contract.rs、Issue 旧#1338"
+      "impl": "crates/fandhe-cap-screen-capture/src/web.rs + crates/fandhe-cap-screen-capture/src/driver.rs（公開入口・DOM 出力の画面の effect） + crates/fandhe-web-dom/src/demo.rs（mount_screen_capture_screen） + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/screen_capture.rs + crates/fandhe-cap-screen-capture/src/contract.rs、Issue 旧#1338"
     }
   },
   "note": "iOS は ReplayKit、Android は MediaProjection、macOS は ScreenCaptureKit、Windows は Graphics.Capture、Web は getDisplayMedia。全 OS で OS の同意 UI を経由する。camera-capture（既存 id）はカメラ映像、mic-record（既存 id）はマイク音声で、本機能は画面そのものを撮る点が違う。capture-protection（画面キャプチャの防止・検知）とも別機能。今回の範囲: 録画の開始と停止だけを行い、できた映像のバイト数を画面に出す（編集・共有・音声付きは扱わない）。"
