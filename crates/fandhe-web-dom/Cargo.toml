@@ -131,7 +131,7 @@ fandhe-cap-file-watch = { path = "../fandhe-cap-file-watch" }
 fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
 # contacts の Web 実装（`contact_pick_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-contacts = { path = "../fandhe-cap-contacts" }
-# translation の契約（check_result・validate_request・EMPTY・TRANSLATE_DEADLINE）。Web 実装本体は本クレートに残る。
+# translation の Web 実装（`translation_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-translation = { path = "../fandhe-cap-translation" }
 # media-transcode の契約（SAMPLE_RATE・TRANSCODE_DEADLINE・検査）。Web 実装本体は本クレートに残る（video_transcode が pick_codec を共用するため）。
 fandhe-cap-media-transcode = { path = "../fandhe-cap-media-transcode" }
