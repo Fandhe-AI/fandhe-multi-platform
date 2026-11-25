@@ -6,8 +6,7 @@
 //! 形式の選択・保存は扱わない。対象は macOS / iOS（AVAudioFile）、Windows（MediaTranscoder）、
 //! Android（MediaCodec + MediaMuxer）、Web（WebCodecs）。
 //! 一発呼び出し型の同期 API で、呼び出し側（本 crate の effect ドライバ（`driver.rs`））は
-//! UI を止めないようワーカースレッドから呼ぶ。Web は今は DOM 出力の画面だけが `fandhe-web-dom` の
-//! 非同期 effect で変換する（出力はコンテナなしの AAC / Opus。移した後は下の「Web（wasm32）」）。
+//! UI を止めないようワーカースレッドから呼ぶ。Web は非同期の入口で受ける（下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -37,16 +36,16 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1514）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1514 で `fandhe-web-dom` から移した）。
 //! WebCodecs（`AudioEncoder` / `AudioDecoder`）は Promise とコールバックで結果を返し、[`MediaTranscode::transcode`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_media_transcode()` は wasm32 でも [`UnsupportedMediaTranscode`]。
 //!
-//! - 入口: 新しい `begin_media_transcode(pcm, sample_rate)` が要求 id を返し、`poll_media_transcode(id)` が
+//! - 入口: `begin_media_transcode(pcm, sample_rate)` が要求 id を返し、`poll_media_transcode(id)` が
 //!   `Option<Result<Vec<u8>, MediaTranscodeError>>` を 1 度だけ返す。使わない要求は `discard_media_transcode(id)` で捨てる。
 //!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`MediaTranscode`] を使う）
 //! - 出力はネイティブと同じ m4a のバイト列で、成功は上の「契約」と同じく [`check_m4a`] を満たしたものだけ。WebCodecs は
 //!   コンテナを作らないため、符号化チャンクのバイト列（`copyTo`）と `decoderConfig.description`（AudioSpecificConfig）を
-//!   `fandhe-device` の m4a の書き出し（別 PR で先に足す。外部依存なし）で包む。包む前に、DOM 出力の画面と同じく `AudioDecoder` で
+//!   `fandhe-device` の m4a の書き出し（`mp4_mux::mux_aac`）で包む。包む前に、DOM 出力の画面と同じく `AudioDecoder` で
 //!   復号し直し、復号できない → `Internal(`[`UNREADABLE`]`)`、チャンク 0 → `Internal(`[`EMPTY`]`)` とする
 //! - 符号形式は AAC-LC（`mp4a.40.2`）だけ。`isConfigSupported` で符号化と復号の両方に対応しなければ `Err(Unsupported)`。
 //!   Opus しか使えないブラウザ（AAC の符号化を持たないもの）は公開入口では `Unsupported`（m4a の `mp4a` にならないため。

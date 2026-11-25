@@ -133,7 +133,7 @@ fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
 fandhe-cap-contacts = { path = "../fandhe-cap-contacts" }
 # translation の Web 実装（`translation_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-translation = { path = "../fandhe-cap-translation" }
-# media-transcode の契約（SAMPLE_RATE・TRANSCODE_DEADLINE・検査）。Web 実装本体は本クレートに残る（video_transcode が pick_codec を共用するため）。
+# media-transcode の Web 実装（`media_transcode_effect`）は機能 crate へ移した（#1514）。demo.rs が effect として渡す。
 fandhe-cap-media-transcode = { path = "../fandhe-cap-media-transcode" }
 # app-badge の Web 実装（`app_badge_set_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-app-badge = { path = "../fandhe-cap-app-badge" }

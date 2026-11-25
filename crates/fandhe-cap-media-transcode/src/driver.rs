@@ -5,14 +5,12 @@
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `fandhe_cap_media_transcode`。
 //!
-//! Web の実体は今は `fandhe-web-dom` の非同期 effect が持つ（移した後は下の「Web（wasm32）」）。
-//!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` へ移した後（#1514）は、公開入口の `begin_media_transcode` / `poll_media_transcode` / `discard_media_transcode` と、
-//! DOM 出力の画面用の同名の wasm32 版 `media_transcode_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
-//! 両者は slot と codec を共有しない（要求ごとに作って閉じるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
-//! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! 公開入口の [`begin_media_transcode`] / [`poll_media_transcode`] / [`discard_media_transcode`] と、DOM 出力の画面
+//! （`fandhe-web-dom` の `demo.rs`）用の同名の wasm32 版 `media_transcode_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! `web.rs`（#1514 で `fandhe-web-dom` から移した）を使う。両者は slot と codec を共有しない（要求ごとに作って閉じるため）。
+//! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # OS 別の分担（dispatch は #311 で最終形。後続の子は自分の OS のモジュールだけを埋める）
 //!
@@ -31,19 +29,27 @@
 //! 期限超過を `Timeout` にし、期限後に届いた成功を成功として扱わない。
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
+use std::time::Instant;
 
+#[cfg(any(target_arch = "wasm32", test))]
+use crate::contract::check_duration;
 use crate::contract::{
-    EMPTY, MISMATCH, MediaTranscode, SAMPLE_RATE, TIMEOUT, TRANSCODE_DEADLINE, UNREADABLE,
-    check_m4a, input_duration, validate_input,
+    EMPTY, MISMATCH, MediaTranscode, SAMPLE_RATE, TIMEOUT, UNREADABLE, check_m4a, input_duration,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{TRANSCODE_DEADLINE, validate_input};
 use crate::error::MediaTranscodeError;
+use fandhe_core::screens::media_transcode::{TranscodeFailure, TranscodeFormat, TranscodeOutput};
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::media_transcode::{
-    TranscodeFailure, TranscodeFormat, TranscodeOutput, TranscodePhase, TranscodeState,
-    finish_transcode, mark_running, take_request,
+    TranscodePhase, TranscodeState, finish_transcode, mark_running, take_request,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_device::media_playback::demo_pcm;
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 use fandhe_runtime::request_slot::RequestSlot;
 
@@ -140,6 +146,7 @@ pub(crate) fn to_failure(e: MediaTranscodeError) -> TranscodeFailure {
 }
 
 /// ワーカーの本体: 入力の生成と検査 → 変換 → 期限の確認 → 出力の読み直し。
+#[cfg(not(target_arch = "wasm32"))]
 fn run_worker(
     imp: &dyn MediaTranscode,
     started: Instant,
@@ -169,6 +176,7 @@ fn run_worker(
 }
 
 /// 1 フレームぶんの処理。要求の発送と期限判定を行う。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &TranscodeState,
     sender: &CompletionSender<TranscodeState>,
@@ -245,6 +253,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `media_transcode` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn media_transcode_effect(state: &TranscodeState, sender: &CompletionSender<TranscodeState>) {
     register_teardown();
     static IMPL: std::sync::OnceLock<Arc<dyn MediaTranscode>> = std::sync::OnceLock::new();
@@ -258,6 +267,210 @@ pub fn media_transcode_effect(state: &TranscodeState, sender: &CompletionSender<
     );
 }
 
+/// Web の結果 → 画面の表示（移す前の DOM 出力の画面と同じ。出力はコンテナなしで、長さは復号し直したフレーム数から求める）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn screen_output(
+    e: &crate::web::Encoded,
+    samples: usize,
+) -> Result<TranscodeOutput, MediaTranscodeError> {
+    let input = input_duration(samples, SAMPLE_RATE);
+    let output = check_duration(input_duration(e.frames as usize, SAMPLE_RATE), input)?;
+    Ok(TranscodeOutput {
+        format: if e.opus {
+            TranscodeFormat::OpusRaw
+        } else {
+            TranscodeFormat::AacRaw
+        },
+        input_bytes: WAV_HEADER_BYTES + samples as u64 * 2,
+        input_ms: input.as_millis() as u64,
+        output_bytes: e.chunks.iter().map(|c| c.len() as u64).sum(),
+        output_ms: output.as_millis() as u64,
+    })
+}
+
+/// Web の結果 → 公開入口の m4a。AAC のチャンクを `fandhe_device::mp4_mux::mux_aac` で包み、ネイティブと同じ [`check_m4a`] に通す。
+/// 包めない（`decoderConfig.description` が無い・空のチャンク・サンプルレートが 16 bit に収まらない）は `Internal(UNREADABLE)`。
+#[cfg(any(target_arch = "wasm32", test))]
+fn to_m4a(
+    e: &crate::web::Encoded,
+    sample_rate: u32,
+    input: std::time::Duration,
+) -> Result<Vec<u8>, MediaTranscodeError> {
+    let frames: Vec<&[u8]> = e.chunks.iter().map(Vec::as_slice).collect();
+    let m4a = fandhe_device::mp4_mux::mux_aac(&e.description, sample_rate, 1, &frames)
+        .map_err(|_| MediaTranscodeError::Internal(UNREADABLE))?;
+    check_m4a(&m4a, input)?;
+    Ok(m4a)
+}
+
+/// マウント → （画面の世代, 走っている要求）。
+#[cfg(target_arch = "wasm32")]
+type ScreenJobs = std::collections::HashMap<u64, (u64, Option<std::rc::Rc<crate::web::Job>>)>;
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// マウントごとの画面の要求（世代と走っている要求）。DOM の effect はマイクロタスクへ遅らせて走るため、同じ世代を
+    /// 観測し直しても二度始めない。マウントの破棄で外す。
+    static SCREEN_JOBS: std::cell::RefCell<ScreenJobs> = std::cell::RefCell::new(ScreenJobs::new());
+}
+
+/// マウントの破棄（`fandhe_platform_web::on_mount_release`）。そのマウントの要求だけを止める（何も書き戻さない）。
+#[cfg(target_arch = "wasm32")]
+fn release_screen_mount(mount: u64) {
+    let old = SCREEN_JOBS.with(|m| m.borrow_mut().remove(&mount));
+    if let Some((_, Some(job))) = old {
+        job.cancel();
+    }
+}
+
+/// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
+/// マウントごとに要求を 1 件走らせ、AAC に対応しなければ Opus へ落とす（移す前と同じ）。`pagehide` は中断として書き戻す。
+#[cfg(target_arch = "wasm32")]
+pub fn media_transcode_effect(
+    state: &fandhe_core::screens::media_transcode::TranscodeState,
+    applier: &fandhe_platform_web::Applier<fandhe_core::screens::media_transcode::TranscodeState>,
+) {
+    register_teardown();
+    use fandhe_core::screens::media_transcode::{
+        finish_transcode, interrupt_transcode, mark_running, take_request,
+    };
+
+    fandhe_platform_web::on_mount_release("media-transcode", release_screen_mount);
+    let mount = applier.mount_id();
+    let Some(g) = take_request(state) else { return };
+    if SCREEN_JOBS.with(|m| m.borrow().get(&mount).is_some_and(|(old, _)| *old == g)) {
+        return;
+    }
+    release_screen_mount(mount);
+    SCREEN_JOBS.with(|m| m.borrow_mut().insert(mount, (g, None)));
+    applier.apply(mark_running);
+    if !crate::web::available() {
+        applier.apply(move |s| finish_transcode(s, g, Err(TranscodeFailure::Unsupported)));
+        return;
+    }
+    let pcm = fandhe_device::media_playback::demo_pcm(SAMPLE_RATE);
+    let samples = pcm.len();
+    let a = applier.clone();
+    let job = crate::web::start(pcm, SAMPLE_RATE, true, move |r| match r {
+        None => {}
+        Some(Err(MediaTranscodeError::Internal(crate::web::INTERRUPTED))) => {
+            a.apply(move |s| interrupt_transcode(s, g));
+        }
+        Some(r) => {
+            let r = r
+                .and_then(|e| screen_output(&e, samples))
+                .map_err(to_failure);
+            a.apply(move |s| finish_transcode(s, g, r));
+        }
+    });
+    SCREEN_JOBS.with(|m| m.borrow_mut().insert(mount, (g, Some(job))));
+}
+
+/// 公開入口（Web）の要求の記録。画面とは共有しない（`contract` の「Web（wasm32）」）。
+#[cfg(target_arch = "wasm32")]
+mod public {
+    use fandhe_runtime::request_slot::{PublicEntry, SlotOwner};
+
+    use super::{MediaTranscodeError, RequestSlot};
+
+    pub(super) static SLOT: RequestSlot<Result<Vec<u8>, MediaTranscodeError>> = RequestSlot::new();
+    pub(super) static ENTRY: PublicEntry = PublicEntry::new();
+    /// 画面は slot を共有しないため、持ち主の印は常に空（`PublicEntry::begin` の引数を埋めるだけ）。
+    pub(super) static NO_SCREEN: SlotOwner = SlotOwner::new();
+
+    thread_local! {
+        /// 公開入口の最後の要求（discard で止めるため）。
+        pub(super) static JOB: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::web::Job>)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+}
+
+/// 画面の状態型に依存しない非同期の入口（Web だけ）。モノラル PCM 16bit を AAC-LC の m4a へ変換する要求を始め、要求 id を返す。
+/// 結果は [`poll_media_transcode`] で 1 度だけ取り、使わない要求は [`discard_media_transcode`] で捨てる。
+///
+/// 入力は最初に [`crate::validate_input`] で確かめる（不正は `InvalidInput`）。secure context でない・WebCodecs が無い → `Unsupported`、
+/// 公開入口の要求が途中・未取得 → `Internal("media_transcode busy")`。どれも結果は届かない。
+/// AAC の符号化と復号に対応しないブラウザは、その後に結果として `Err(Unsupported)` が届く。Web 以外は `Unsupported`
+/// （同期の [`platform_media_transcode`] を使う）。
+pub fn begin_media_transcode(pcm: &[i16], sample_rate: u32) -> Result<u64, MediaTranscodeError> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::contract::validate_input(pcm, sample_rate)?;
+        if !crate::web::available() {
+            return Err(MediaTranscodeError::Unsupported);
+        }
+        let id = public::ENTRY
+            .begin(&public::SLOT, &public::NO_SCREEN)
+            .ok_or(MediaTranscodeError::Internal(crate::web::BUSY))?;
+        let input = input_duration(pcm.len(), sample_rate);
+        let job = crate::web::start(pcm.to_vec(), sample_rate, false, move |r| match r {
+            Some(r) => {
+                public::SLOT.deliver(id, r.and_then(|e| to_m4a(&e, sample_rate, input)));
+                // `#[fandhe::main]` の画面が poll し直すよう、次の描画を起こす。
+                fandhe_runtime::request_repaint();
+            }
+            // 取り消した要求の連なりが終わった。ここまで次の begin は busy。
+            None => {
+                public::SLOT.clear_if_pending(id);
+            }
+        });
+        public::JOB.with(|j| *j.borrow_mut() = Some((id, job)));
+        Ok(id)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (pcm, sample_rate);
+        Err(MediaTranscodeError::Unsupported)
+    }
+}
+
+/// [`begin_media_transcode`] の結果を取り出す。届いていれば 1 度だけ `Some`（成功は [`check_m4a`] を満たした m4a のバイト列）、
+/// 未着・他の id・取り出し済み・捨てた id・Web 以外は `None`。`pagehide` で止めた要求は `Internal("media_transcode interrupted")`。
+pub fn poll_media_transcode(request_id: u64) -> Option<Result<Vec<u8>, MediaTranscodeError>> {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        public::ENTRY.poll(&public::SLOT, request_id, || {
+            Err(MediaTranscodeError::Internal(crate::web::FAILED))
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        None
+    }
+}
+
+/// [`begin_media_transcode`] の自分の要求を捨てる。途中なら codec を閉じて取り消す。自分の現在の要求のときだけ `true`
+/// （他の id・取り出し済み・0・Web 以外は `false`）。Promise の連なりが終わるまで次の begin は busy で、遅れた結果は捨てる。
+pub fn discard_media_transcode(request_id: u64) -> bool {
+    register_teardown();
+    #[cfg(target_arch = "wasm32")]
+    {
+        if !public::ENTRY.discard(&public::SLOT, request_id) {
+            return false;
+        }
+        let job = public::JOB.with(|j| {
+            let mut j = j.borrow_mut();
+            if j.as_ref().is_some_and(|(id, _)| *id == request_id) {
+                j.take()
+            } else {
+                None
+            }
+        });
+        if let Some((_, job)) = job {
+            job.cancel();
+        }
+        true
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -268,7 +481,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;
@@ -533,5 +746,79 @@ mod tests {
             platform_media_transcode().transcode(&[1], SAMPLE_RATE, Duration::ZERO),
             Err(MediaTranscodeError::Unsupported)
         ));
+    }
+}
+
+/// Web の結果の写像（`screen_output`・`to_m4a`）はブラウザに依らないため、ホストのテストで確かめる。
+#[cfg(test)]
+mod web_tests {
+    use super::*;
+    use crate::web::Encoded;
+
+    fn encoded(frames: u64, chunks: usize) -> Encoded {
+        Encoded {
+            opus: false,
+            chunks: vec![vec![0x21; 100]; chunks],
+            description: vec![0x11, 0x88],
+            frames,
+        }
+    }
+
+    #[test]
+    fn screen_output_matches_the_dom_screen() {
+        let o = screen_output(&encoded(240_000, 30), 240_000).unwrap();
+        assert_eq!(o.format, TranscodeFormat::AacRaw);
+        assert_eq!(
+            (o.input_bytes, o.input_ms, o.output_bytes, o.output_ms),
+            (480_044, 5000, 3000, 5000)
+        );
+        // 200 ms ちょうど（9600 フレーム）は成功、201 ms 分ずれると不一致。
+        assert!(screen_output(&encoded(240_000 - 9_600, 1), 240_000).is_ok());
+        assert_eq!(
+            screen_output(&encoded(240_000 - 9_648, 1), 240_000).map_err(to_failure),
+            Err(TranscodeFailure::Mismatch)
+        );
+        let opus = Encoded {
+            opus: true,
+            ..encoded(240_000, 1)
+        };
+        assert_eq!(
+            screen_output(&opus, 240_000).unwrap().format,
+            TranscodeFormat::OpusRaw
+        );
+    }
+
+    #[test]
+    fn to_m4a_wraps_and_checks() {
+        let input = input_duration(240_000, SAMPLE_RATE);
+        // 5 秒・48 kHz は 1024 サンプルのフレーム 235 個
+        let m4a = to_m4a(&encoded(240_000, 235), SAMPLE_RATE, input).unwrap();
+        assert!(check_m4a(&m4a, input).is_ok());
+        assert_eq!(
+            to_m4a(&encoded(240_000, 300), SAMPLE_RATE, input),
+            Err(MediaTranscodeError::Internal(MISMATCH))
+        );
+        let no_asc = Encoded {
+            description: Vec::new(),
+            ..encoded(240_000, 235)
+        };
+        assert_eq!(
+            to_m4a(&no_asc, SAMPLE_RATE, input),
+            Err(MediaTranscodeError::Internal(UNREADABLE))
+        );
+        assert_eq!(
+            to_m4a(&encoded(240_000, 235), 96_000, input),
+            Err(MediaTranscodeError::Internal(UNREADABLE))
+        );
+    }
+
+    #[test]
+    fn web_entries_are_unsupported_off_the_web() {
+        assert_eq!(
+            begin_media_transcode(&[1], SAMPLE_RATE),
+            Err(MediaTranscodeError::Unsupported)
+        );
+        assert_eq!(poll_media_transcode(1), None);
+        assert!(!discard_media_transcode(1));
     }
 }

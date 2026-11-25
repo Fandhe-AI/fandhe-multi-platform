@@ -5,7 +5,7 @@
 //! （`fandhe_cap_video_transcode::fill_source_frame_bgra`）を WebCodecs の `VideoEncoder` で 640×360 へ
 //! 符号化し、`VideoDecoder` で復号し直して `check_decoded` で検証する。縮小は符号化器に任せる
 //! （仕様の MUST scale）。`VideoTranscode` trait（`Send + Sync`）は `JsValue` を持てないため通らない。
-//! WebCodecs は web-sys の不安定 API なので `js_sys::Reflect` で呼ぶ（音声版 [`super::media_transcode`] と同じ）。
+//! WebCodecs は web-sys の不安定 API なので `js_sys::Reflect` で呼ぶ（音声版の `fandhe_cap_media_transcode` の `web.rs` と同じ）。
 //! mux は作らないため、出力はコンテナなしの符号化チャンクになる。egui の wasm canvas 経路（`fandhe-render-egui`）は
 //! 対象外（従来どおり `Unsupported`）。
 //!
@@ -159,7 +159,6 @@ mod web {
     use wasm_bindgen_futures::{spawn_local, JsFuture};
 
     use super::{decoded_frame, failure_from_error_name, is_late, outcome, CODEC_CANDIDATES};
-    use crate::media_transcode::pick_codec;
     use crate::mount::{is_live, Applier};
 
     type State = VideoTranscodeState;
@@ -408,7 +407,11 @@ mod web {
             alive(mount, g)?;
             support.push((e, d));
         }
-        let idx = pick_codec(&support).ok_or(fail(VideoTranscodeFailure::Unsupported))?;
+        // 符号化と復号の両方に対応する最初の候補。
+        let idx = support
+            .iter()
+            .position(|&(e, d)| e && d)
+            .ok_or(fail(VideoTranscodeFailure::Unsupported))?;
         let (codec, label) = CODEC_CANDIDATES[idx];
 
         // 符号化。出力は集計だけ行い、バイト列は読まない（A09）。
