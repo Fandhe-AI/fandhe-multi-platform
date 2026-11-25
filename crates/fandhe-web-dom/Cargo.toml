@@ -127,7 +127,7 @@ fandhe-cap-audio-devices = { path = "../fandhe-cap-audio-devices" }
 fandhe-cap-local-fonts = { path = "../fandhe-cap-local-fonts" }
 # file-watch の契約（走査結果の整形・差分・サンプル名の規則）。Web 実装本体は本クレートに残る。
 fandhe-cap-file-watch = { path = "../fandhe-cap-file-watch" }
-# on-device-llm の契約（check_response・validate_prompt・EMPTY・RESPOND_DEADLINE）。Web 実装本体は本クレートに残る。
+# on-device-llm の Web 実装（`on_device_llm_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
 fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
 # contacts の Web 実装（`contact_pick_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
 fandhe-cap-contacts = { path = "../fandhe-cap-contacts" }

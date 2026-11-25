@@ -1,7 +1,8 @@
 //! on-device-llm（端末内 LLM による応答生成） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`on_device_llm_effect`）と、Activity 再生成時に `reset_pending_tracking` を呼ぶ
-//! 登録表（`fandhe_runtime::teardown`）。契約（応答検査・期限・失敗の細分類）は Web 実装（今は `fandhe-web-dom`。#1513 で本 crate の `web.rs` へ移し、wasm32 の begin / poll と DOM 出力の画面で使う）と共有する。
+//! 登録表（`fandhe_runtime::teardown`）。契約（応答検査・期限・失敗の細分類）は Web 実装（`web.rs`。#1513 で `fandhe-web-dom` から移し、wasm32 の [`begin_on_device_llm`] 系と
+//! DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::on_device_llm_effect` を渡す）で使う）と共有する。
 //! Apple（iOS / macOS）は Swift 薄層（FoundationModels を弱リンク）で、Android は未実装（Unsupported）。
 //! 守る範囲はモデル未取得・拒否・混雑・期限切れ・空応答を成功にしないことと 1 プロセス内の要求順序で、応答の非決定性・
 //! 複数プロセス・プロンプトの内容の検証（長さの上限のみ）は守らない。プロンプトと応答はログへ出さない。
@@ -23,9 +24,16 @@ pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]
 mod ios;
+// 純関数（availability・例外の `name`・応答の写像）はホストのテストでも確かめるため `test` でもコンパイルする。ブラウザ呼び出しは wasm32 だけ。
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod web;
 
 pub use contract::*;
-pub use driver::{platform_on_device_llm, reset_pending_tracking};
+pub use driver::{
+    begin_on_device_llm, discard_on_device_llm, platform_on_device_llm, poll_on_device_llm,
+    reset_pending_tracking,
+};
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;

@@ -1341,7 +1341,7 @@ pub fn mount_display_refresh_hdr_show_screen(root_id: &str) -> Result<(), JsValu
 }
 
 /// `root_id` が指す要素へ型サンプル「端末内 LLM」（親 #93、Issue #347）をマウントする
-/// 検証専用エントリポイント。`super::on_device_llm::on_device_llm_effect` が Prompt API を呼ぶ。
+/// 検証専用エントリポイント。`fandhe_cap_on_device_llm::driver::on_device_llm_effect`（#1513 で機能 crate へ移した）が Prompt API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_on_device_llm_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1351,7 +1351,7 @@ pub fn mount_on_device_llm_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_on_device_llm_screen(&initial_state),
         initial_state,
-        super::on_device_llm::on_device_llm_effect,
+        fandhe_cap_on_device_llm::driver::on_device_llm_effect,
     )
 }
 

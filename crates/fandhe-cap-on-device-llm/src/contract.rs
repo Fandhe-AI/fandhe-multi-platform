@@ -6,8 +6,8 @@
 //! 構造化出力・モデルのダウンロード開始・取り消し・温度の調整は扱わない。対象は macOS / iOS
 //! （FoundationModels）と Web（Prompt API）。Android は保留、Windows は申請待ちで
 //! `Unsupported` 固定。一発呼び出し型の同期 API で、呼び出し側（機能 crate の effect
-//! ドライバ）は UI を止めないようワーカースレッドから呼ぶ。Web は今は同じ契約を `fandhe-web-dom`
-//! の非同期 effect で実装する（移した後は下の「Web（wasm32）」）。
+//! ドライバ）は UI を止めないようワーカースレッドから呼ぶ。Web は同じ契約を本 crate の `web.rs` の
+//! 非同期の経路で実装する（下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -49,11 +49,11 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
 //! Prompt API（`LanguageModel`）は `availability()` → `create()` → `prompt()` の Promise の連なりで、[`OnDeviceLlm::respond`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_on_device_llm()` は wasm32 でも [`UnsupportedOnDeviceLlm`]。
 //!
-//! - 入口: 新しい `begin_on_device_llm(prompt)` が要求 id を返し、`poll_on_device_llm(id)` が
+//! - 入口: `begin_on_device_llm(prompt)` が要求 id を返し、`poll_on_device_llm(id)` が
 //!   `Option<Result<String, OnDeviceLlmError>>` を 1 度だけ返す。使わない要求は `discard_on_device_llm(id)` で捨てる。
 //!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`OnDeviceLlm`] を使う）
 //! - begin は最初に [`validate_prompt`] を通す（公開入口では利用者のプロンプトが届くため。不正は `Err(InvalidInput)`）。
@@ -69,7 +69,7 @@
 //!   （画面のマウント同士と同じ扱い）。画面の挙動は移す前と同じ
 //! - discard は記録を捨て、途中の要求を `abort()` で取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。Promise が確定して
 //!   セッションを壊すまで次の begin は busy で、確定した結果は id で照合して捨てる
-//! - `pagehide` で途中の要求を `abort()` し、`Err(Internal(INTERRUPTED))` で確定する（新しい識別子 `"on_device_llm interrupted"`）。
+//! - `pagehide` で途中の要求を `abort()` し、`Err(Internal(`[`INTERRUPTED`]`))` で確定する。
 //!   `pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では取り消さない（応答は背景でも進むため）。
 //!   リスナーは初回の begin で登録し、ページの寿命まで持つ
 //! - 資源: 成功・失敗・期限切れ・discard・`pagehide` のすべての経路でセッションを `destroy()` し、タイマーを解く。取り消しの後に
@@ -99,6 +99,8 @@ pub const BUSY: &str = "on_device_llm busy";
 pub const TIMEOUT: &str = "on_device_llm timeout";
 /// 応答が空のときの `Internal` の識別子（SSOT）。
 pub const EMPTY: &str = "on_device_llm empty";
+/// Web の `pagehide` で中断したときの `Internal` の識別子（SSOT。「Web（wasm32）」）。
+pub const INTERRUPTED: &str = "on_device_llm interrupted";
 
 /// 端末内 LLM の契約（モジュール doc の「契約」節）。
 pub trait OnDeviceLlm: Send + Sync {
