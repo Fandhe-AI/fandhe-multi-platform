@@ -36,6 +36,17 @@
 //! 同じ扱いにする（下記の結果の写像表参照）ため、離脱由来の終了を失敗として見せない
 //! （`device-bridge-contracts.md` 「三値」節）。bfcache から復帰しても再開しない。
 //!
+//! # マウントの破棄で聞き取りを止める
+//!
+//! 画面のマウントが破棄されたら（同じ `root` への再マウント・`root` の DOM 離脱）、そのマウントの
+//! セッションだけを `web::release_mount` で解放する（ハンドラを外して `abort()` し、タイマーを外す。
+//! 画面ごと消えるため結果は書き戻さない）。`mount::release_features` から呼ばれる。
+//!
+//! # 経過は単調時計で測る
+//!
+//! 経過秒数は `performance.now()` で測る（`Instant::now()` は wasm32 で panic し、`Date.now()` は
+//! 時計の巻き戻しでずれる。`fandhe_cap_speech_recognition` の `contract` の doc「Web（wasm32）」節）。
+//!
 //! # 結果の写像表（`onerror` の `event.error`、SSOT: [`outcome_from_error_code`]）
 //!
 //! | コード | 結果 |
@@ -165,7 +176,7 @@ mod web {
         /// 経過秒数反映タイマーの `Closure`。
         #[allow(dead_code)]
         interval_closure: Option<Closure<dyn FnMut()>>,
-        /// 経過秒数の実測に使う開始時刻（`Date::now()`）。
+        /// 経過秒数の実測に使う開始時刻（[`now_ms`]、単調時計）。
         started_at_ms: f64,
     }
 
@@ -185,6 +196,19 @@ mod web {
 
     fn window() -> Option<web_sys::Window> {
         web_sys::window()
+    }
+
+    /// 単調時計 `performance.now()`（ミリ秒）。取れなければ 0（経過は進まず、期限は `setTimeout` が守る）。
+    fn now_ms() -> f64 {
+        window()
+            .and_then(|w| w.performance())
+            .map_or(0.0, |p| p.now())
+    }
+
+    /// 画面のマウントの破棄で、そのマウントのセッションだけを解放する（結果は書き戻さない。
+    /// モジュール doc「マウントの破棄で聞き取りを止める」節）。`mount::release_features` から呼ばれる。
+    pub(crate) fn release_mount(mount_id: u64) {
+        release(mount_id);
     }
 
     /// `target[name]` が呼び出し可能な関数として実在するかを確認する（`fandhe_cap_share_sheet` の `web.rs::
@@ -215,7 +239,7 @@ mod web {
     }
 
     /// `mount_id` のセッションを解放する（タイマー解除 → ハンドラを外す → `abort()` →
-    /// `ACTIVE` から除去）。全終了経路（成功・失敗・キャンセル・`pagehide`）がここを通る
+    /// `ACTIVE` から除去）。全終了経路（成功・失敗・キャンセル・`pagehide`・マウントの破棄）がここを通る
     /// （モジュール doc 参照）。ハンドラを外してから `abort()` するため、`abort()` 由来の
     /// 遅延イベントは届かない（`device-bridge-contracts.md` 「ライフサイクル境界」節）。
     fn release(mount_id: u64) {
@@ -514,7 +538,7 @@ mod web {
                 return;
             }
 
-            let started_at_ms = js_sys::Date::now();
+            let started_at_ms = now_ms();
 
             // `MAX_LISTEN_MS` の自動停止（OS 側）。Rust 側の `tick` 自動停止と同じ定数
             // （モジュール doc「期限は 1 定数で揃える」節）。`abort()` ではなく `stop()`
@@ -556,7 +580,7 @@ mod web {
                 if !matches_current(mount_id, generation) {
                     return;
                 }
-                let elapsed = (js_sys::Date::now() - started_at_ms).max(0.0) as u64;
+                let elapsed = (now_ms() - started_at_ms).max(0.0) as u64;
                 applier_tick.apply(move |s| {
                     let dt = elapsed.saturating_sub(s.elapsed_ms);
                     tick(s, dt);
@@ -601,6 +625,10 @@ mod web {
 
 #[cfg(target_arch = "wasm32")]
 pub use web::speech_recognize_effect;
+
+/// マウント破棄時に聞き取りを `abort()` してタイマーを解放する。`mount::release_features` から呼ばれる。
+#[cfg(target_arch = "wasm32")]
+pub(crate) use web::release_mount;
 
 #[cfg(test)]
 mod tests {
