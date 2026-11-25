@@ -8,7 +8,7 @@
 //!
 //! 同意 UI と録画完了が非同期に届くため、macOS / iOS / Android / Windows は `mic_record` と
 //! 同じ pull 型（[`bridge`] = `RequestSlot` の facade、`poll_and_finish` で反映）。
-//! それ以外（Linux 等）は `UnsupportedScreenCapturer` を同期で呼ぶ [`drive`] だけ。
+//! それ以外（Linux 等。移すまでの Web を含む）は `UnsupportedScreenCapturer` を同期で呼ぶ [`drive`] だけ。
 //!
 //! # OS 別の置き場（後続の子はここの dispatch を触らない）
 //!
@@ -16,6 +16,15 @@
 //! - iOS: 本 crate の `apple.rs` + `apple/fandhe_apple_screen_capture.m` の ReplayKit 側（#1336、実装済み）
 //! - Android: 本 crate の `android.rs` + `ScreenCaptureHelper.java` / `ScreenCaptureService.java`（#1337、実装済み）
 //! - Windows: 本 crate の `windows.rs`（Issue #26、`Windows.Graphics.Capture` + `MediaTranscoder`、実装済み）
+//! - Web: 今は `fandhe-web-dom`。移した後は本 crate の `web.rs`（下の「Web（wasm32）」）
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1513）は、`platform_screen_capture()` の wasm32 分岐が Web のエンジン（`getDisplayMedia`）を返し、
+//! 公開入口の `begin_capture` / `poll_capture` / `abandon_capture` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
+//! `screen_capture_effect`（`fandhe_platform_web::Applier` を受け取る）がそれを使う。両者はネイティブと同じく `bridge` の slot 1 つと
+//! 画面共有のストリーム 1 つを共有し、進行中は他方が busy。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
+//! wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! 結果コード表（ネイティブ → [`error_from_code`]）は `.m` ファイル冒頭と同じ。
 

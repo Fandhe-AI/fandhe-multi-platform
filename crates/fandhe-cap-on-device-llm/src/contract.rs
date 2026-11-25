@@ -6,8 +6,8 @@
 //! 構造化出力・モデルのダウンロード開始・取り消し・温度の調整は扱わない。対象は macOS / iOS
 //! （FoundationModels）と Web（Prompt API）。Android は保留、Windows は申請待ちで
 //! `Unsupported` 固定。一発呼び出し型の同期 API で、呼び出し側（機能 crate の effect
-//! ドライバ）は UI を止めないようワーカースレッドから呼ぶ。Web は同じ契約を `fandhe-web-dom`
-//! の非同期 effect で実装する。
+//! ドライバ）は UI を止めないようワーカースレッドから呼ぶ。Web は今は同じ契約を `fandhe-web-dom`
+//! の非同期 effect で実装する（移した後は下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -46,6 +46,35 @@
 //! 守る範囲: 1 プロセス内での要求と完了の順序、嘘の成功の禁止、資源の解放。守らない範囲:
 //! OS ごとの所要時間の違い、応答内容の非決定性、期限後も OS 側の生成が走り切ること、複数タブ・
 //! 複数プロセス。プロンプト・応答・OS のエラー文はログへ出さない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Prompt API（`LanguageModel`）は `availability()` → `create()` → `prompt()` の Promise の連なりで、[`OnDeviceLlm::respond`] の
+//! 同期の戻り値では返せない。そのため同期の `platform_on_device_llm()` は wasm32 でも [`UnsupportedOnDeviceLlm`]。
+//!
+//! - 入口: 新しい `begin_on_device_llm(prompt)` が要求 id を返し、`poll_on_device_llm(id)` が
+//!   `Option<Result<String, OnDeviceLlmError>>` を 1 度だけ返す。使わない要求は `discard_on_device_llm(id)` で捨てる。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`OnDeviceLlm`] を使う）
+//! - begin は最初に [`validate_prompt`] を通す（公開入口では利用者のプロンプトが届くため。不正は `Err(InvalidInput)`）。
+//!   secure context でない・`LanguageModel` が無い → `Err(Unsupported)`、公開入口の要求が途中 → `Err(Internal(`[`BUSY`]`))`、
+//!   `availability()` の同期例外 → `Err(Internal("on_device_llm"))`。どれも結果は届かない。`availability()` は begin の中で同期に呼ぶ
+//! - 結果: 上の写像表の Web の列と同じ。`available` 以外では `create()` を呼ばない（ダウンロードを始めない）。`create()` と `prompt()` は
+//!   要求ごとの `AbortController` の `signal` を受け、応答は [`check_response`] に通す。文字列でない応答は `Err(Internal("on_device_llm"))`。
+//!   Web は「利用者が無効にしている」を区別できないため `Disabled` を返さない
+//! - 期限: [`RESPOND_DEADLINE`] を begin の呼び出しから単調時計 `performance.now()` で測り（`Instant::now()` は wasm32 で panic する）、
+//!   `setTimeout` で `abort()` して `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
+//! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `on_device_llm`。マウントごと）と共有しない。
+//!   セッションは要求ごとに作って壊す独立の資源で、ブラウザが同時の `prompt()` を順に処理しても互いの結果を壊さないため
+//!   （画面のマウント同士と同じ扱い）。画面の挙動は移す前と同じ
+//! - discard は記録を捨て、途中の要求を `abort()` で取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。Promise が確定して
+//!   セッションを壊すまで次の begin は busy で、確定した結果は id で照合して捨てる
+//! - `pagehide` で途中の要求を `abort()` し、`Err(Internal(INTERRUPTED))` で確定する（新しい識別子 `"on_device_llm interrupted"`）。
+//!   `pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では取り消さない（応答は背景でも進むため）。
+//!   リスナーは初回の begin で登録し、ページの寿命まで持つ
+//! - 資源: 成功・失敗・期限切れ・discard・`pagehide` のすべての経路でセッションを `destroy()` し、タイマーを解く。取り消しの後に
+//!   `create()` が resolve したセッションも、使わずにすぐ壊す。ページ終了時の後片付けはブラウザに任せる
+//! - プロンプト・応答・例外の `message` はログへ出さない。応答は poll で渡すまでの間だけ記録に持つ
 
 use std::time::Duration;
 

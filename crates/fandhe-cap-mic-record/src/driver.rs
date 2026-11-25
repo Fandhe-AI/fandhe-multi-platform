@@ -32,9 +32,16 @@
 //!
 //! # macOS/iOS/Android/Windows 以外: `MicRecorder` トレイト経由（`UnsupportedMicRecorder` 固定）
 //!
-//! Web（#958）/Linux は `crate::contract::UnsupportedMicRecorder` を
+//! Linux（と移すまでの Web、#958）は `crate::contract::UnsupportedMicRecorder` を
 //! 経由し、固定文言（[`UNAVAILABLE`]）を表示する（将来横展開する Issue がこの
-//! 分岐を実装へ差し替える）。
+//! 分岐を実装へ差し替える）。Web は今は `fandhe-web-dom` が持つ。
+//!
+//! # Web（wasm32）
+//!
+//! 本 crate の `web.rs` へ移した後（#1513）は、公開入口の `begin_mic_record` / `request_stop_mic_record` / `poll_mic_record` /
+//! `discard_mic_record` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `mic_record_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! `web.rs` を使う。両者はネイティブと同じく本ドライバの slot 1 つとマイクのストリーム 1 つを共有し、進行中は他方が busy。
+//! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 #[cfg(any(
     target_os = "macos",
@@ -521,6 +528,7 @@ pub fn mic_record_effect(state: &MicRecordState, sender: &CompletionSender<MicRe
 /// 通らない（モジュール doc 参照）ため、成功を偽装せず `UnsupportedMicRecorder`（常に `Unsupported`）を返す。
 /// 画面の外のアプリが録音するなら [`begin_mic_record`] / [`request_stop_mic_record`] / [`poll_mic_record`] を使う。
 /// 画面は effect（`mic_record_effect`）の経路を使う。それ以外の OS（Linux 等）も同じく `Unsupported` で、固定の案内（`UNAVAILABLE`）が画面へ出る。
+/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 /// 同期実装が要る OS が出たら、ここで OS ごとの実装へ分岐する。
 pub fn platform_mic_record() -> Box<dyn MicRecorder> {
     register_teardown();

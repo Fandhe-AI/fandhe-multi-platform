@@ -6,8 +6,8 @@
 //! ダウンロード開始・利用者が入力する原文・取り消しは扱わない。対象は macOS / iOS（Translation
 //! フレームワーク）・Android（`android.view.translation`）・Web（Translator API）。Windows・Linux は
 //! `Unsupported` 固定。一発呼び出し型の同期 API で、呼び出し側（`fandhe-cap-translation` の effect
-//! ドライバ）は UI を止めないようワーカースレッドから呼ぶ。Web は同じ契約を `fandhe-web-dom` の
-//! 非同期 effect で実装する。
+//! ドライバ）は UI を止めないようワーカースレッドから呼ぶ。Web は今は同じ契約を `fandhe-web-dom` の
+//! 非同期 effect で実装する（移した後は下の「Web（wasm32）」）。
 //!
 //! # 契約
 //!
@@ -43,6 +43,35 @@
 //! OS ごとの所要時間の違い、訳文の非決定性、期限後も OS 側の翻訳が走り切ること（期限直後に
 //! 繰り返し押すと翻訳が一時的に重なり得る）、複数タブ・複数プロセス。原文・訳文・OS のエラー文は
 //! ログへ出さない。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1513）の契約。移すまで wasm32 は `Unsupported`。
+//! Translator API（`Translator`）は `availability()` → `create()` → `translate()` の Promise の連なりで、[`TextTranslator::translate`] の
+//! 同期の戻り値では返せない。そのため同期の `platform_translation()` は wasm32 でも [`UnsupportedTextTranslator`]。
+//!
+//! - 入口: 新しい `begin_translation(text, source, target)` が要求 id を返し、`poll_translation(id)` が
+//!   `Option<Result<String, TranslationError>>` を 1 度だけ返す。使わない要求は `discard_translation(id)` で捨てる。
+//!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`TextTranslator`] を使う）
+//! - begin は最初に [`validate_request`] を通す（公開入口では利用者の原文と言語タグが届くため。不正は `Err(InvalidInput)`）。
+//!   secure context でない・`Translator` が無い → `Err(Unsupported)`、公開入口の要求が途中 → `Err(Internal("translation busy"))`、
+//!   `availability()` の同期例外 → `Err(Internal("translation"))`。どれも結果は届かない。`availability({ sourceLanguage, targetLanguage })` は
+//!   begin の中で同期に呼ぶ（言語タグは検証済みの値だけを渡す）
+//! - 結果: 上の写像表の Web の列と同じ。`available` 以外では `create()` を呼ばない（言語パックのダウンロードを始めない）。`create()` と
+//!   `translate()` は要求ごとの `AbortController` の `signal` を受け、訳文は [`check_result`] に通す。文字列でない訳文は `Err(Internal("translation"))`
+//! - 期限: [`TRANSLATE_DEADLINE`] を begin の呼び出しから単調時計 `performance.now()` で測り（`Instant::now()` は wasm32 で panic する）、
+//!   `setTimeout` で `abort()` して `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
+//! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `translation`。マウントごと）と共有しない。
+//!   `Translator` は要求ごとに作って壊す独立の資源で、同時の `translate()` が互いの結果を壊さないため（画面のマウント同士と同じ扱い）。
+//!   画面の挙動は移す前と同じ
+//! - discard は記録を捨て、途中の要求を `abort()` で取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。Promise が確定して
+//!   `Translator` を壊すまで次の begin は busy で、確定した結果は id で照合して捨てる
+//! - `pagehide` で途中の要求を `abort()` し、`Err(Internal(INTERRUPTED))` で確定する（新しい識別子 `"translation interrupted"`。
+//!   上の「期限」の「中断」）。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では取り消さない。
+//!   リスナーは初回の begin で登録し、ページの寿命まで持つ
+//! - 資源: 成功・失敗・期限切れ・discard・`pagehide` のすべての経路で `Translator` を `destroy()` し、タイマーを解く。取り消しの後に
+//!   `create()` が resolve した `Translator` も、使わずにすぐ壊す。ページ終了時の後片付けはブラウザに任せる
+//! - 原文・訳文・例外の `message` はログへ出さない。訳文は poll で渡すまでの間だけ記録に持つ
 
 use std::time::Duration;
 
