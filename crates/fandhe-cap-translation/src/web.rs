@@ -42,6 +42,16 @@ pub(crate) fn error_from_name(name: Option<&str>) -> TranslationError {
     }
 }
 
+/// `availability()` の同期例外 → 失敗。公開入口は契約どおり `Internal("translation")`、画面は移す前と同じく例外の `name` で写す
+/// （`NotAllowedError` → `PermissionDenied`）。
+pub(crate) fn availability_throw(public: bool, name: Option<&str>) -> TranslationError {
+    if public {
+        FAILED
+    } else {
+        error_from_name(name)
+    }
+}
+
 /// `translate()` の戻り値を判定する。文字列でなければ失敗、空は `Internal(EMPTY)`。trim はしない。
 pub(crate) fn result_outcome(v: Option<String>) -> Result<String, TranslationError> {
     v.ok_or(FAILED).and_then(check_result)
@@ -64,7 +74,9 @@ mod browser {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
 
-    use super::{FAILED, availability_outcome, error_from_name, is_late, result_outcome};
+    use super::{
+        FAILED, availability_outcome, availability_throw, error_from_name, is_late, result_outcome,
+    };
     use crate::contract::{INTERRUPTED, TIMEOUT, TRANSLATE_DEADLINE, validate_request};
     use crate::error::TranslationError;
 
@@ -267,8 +279,9 @@ mod browser {
             ("sourceLanguage", source.into()),
             ("targetLanguage", target.into()),
         ]);
-        let status =
-            call(&ctor, "availability", std::slice::from_ref(&opts)).map_err(|_| FAILED)?;
+        let status = call(&ctor, "availability", std::slice::from_ref(&opts)).map_err(|e| {
+            availability_throw(key == Key::Public, get(&e, "name").as_string().as_deref())
+        })?;
 
         listen_pagehide(&w);
         let started = now();
@@ -379,6 +392,17 @@ mod tests {
         );
         assert_eq!(error_from_name(Some("X")), FAILED);
         assert_eq!(error_from_name(None), FAILED);
+    }
+
+    /// 画面は移す前と同じく `NotAllowedError` を許可なしに写し、公開入口は汎用の失敗にする（退行の固定）。
+    #[test]
+    fn availability_throw_keeps_screen_mapping() {
+        assert_eq!(
+            availability_throw(false, Some("NotAllowedError")),
+            TranslationError::PermissionDenied
+        );
+        assert_eq!(availability_throw(false, Some("X")), FAILED);
+        assert_eq!(availability_throw(true, Some("NotAllowedError")), FAILED);
     }
 
     #[test]
