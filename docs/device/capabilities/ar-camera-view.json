@@ -45,7 +45,7 @@
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API",
       "safari": "非対応（iOS / iPadOS の Safari は WebXR 自体が無く、visionOS の Safari は immersive-vr のみ）",
       "impl": "crates/fandhe-cap-ar/src/web.rs + crates/fandhe-cap-ar/src/driver.rs（wasm32 版 `ar_show_effect`）+ crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/ar_show.rs + crates/fandhe-cap-ar/src/contract.rs、Issue #309・#1520",
-      "detail": "できている（ヘッドレス Chrome で非対応表示まで確認・実機は未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実装済み・ヘッドレス Chrome で非対応表示まで確認。ARCore 対応 Android 端末の Chrome での確認は #306",
       "note": "`ar` の Web 実装（#1520 で機能 crate へ移した。`#[fandhe::main]` の Web からも `platform_ar()` で使える）で、WebXR `immersive-ar` のブラウザがカメラ映像を合成している。マウント先の DOM を `dom-overlay` の root にしてカメラ映像へ重ねる。実質 Android Chrome 限定（Safari 非対応）"
     }
