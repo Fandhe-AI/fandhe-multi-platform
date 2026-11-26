@@ -22,8 +22,8 @@
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   [`file_association`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
-//! - [`url_scheme`]: 「カスタム URL scheme」画面の Web 経路（親 #1116、Issue #1219）。
-//!   [`file_association`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
+//! - [`url_scheme`]: 「カスタム URL scheme」画面のショートカットの状態（親 #1116、Issue #1219）。受信と登録は
+//!   `fandhe-cap-url-scheme` へ移した（#1519）。純関数（ショートカットの状態の分類）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
 //!   [`file_association`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
 //! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
@@ -95,5 +95,6 @@ pub mod pen_stylus;
 pub mod print_page;
 /// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`file_association`] と同じ理由で gate を外す。
 pub mod share_receive;
-/// 型サンプル「カスタム URL scheme」の Web 経路（Issue #1219）。[`file_association`] と同じ理由で gate を外す。
+/// 型サンプル「カスタム URL scheme」画面のショートカットの状態（Issue #1219、受信と登録は機能 crate へ移した #1519）。
+/// [`file_association`] と同じ理由で gate を外す。
 pub mod url_scheme;

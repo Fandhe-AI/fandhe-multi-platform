@@ -3,14 +3,14 @@
 //! 扱う範囲は「OS から push で届いた URL 文字列を検査し、最新 1 件を保持して画面が読めるようにする」ところまで。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS / iOS は `apple`、Android は
 //! `android` と `android/java` の Java、Windows は `windows`）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を
-//! 1 crate に集める。Web は今は `fandhe-web-dom` の `url_scheme`（`web+fandhe`）が `fandhe-device` の検査を直接使い、#1519 で本 crate の
-//! `web.rs` へ移す（契約は `contract` の「Web（wasm32）」）。
+//! 1 crate に集める。Web はクエリ `url` の受信と `web+fandhe` の登録（`web.rs`、#1519 で `fandhe-web-dom` から移した。
+//! 契約は `contract` の「Web（wasm32）」）。
 //!
 //! # 依存方向
 //!
 //! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-device`（検査と受信箱 `UrlInbox`）・`fandhe-runtime`（`CompletionSender`）。
 //! egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録、macOS・iOS の `register()`、Windows の起動時
-//! `windows::win::startup`）。app-shortcuts・spotlight-index・file-association（Windows）は、本 crate の受け口へ URL を渡すため
+//! `windows::win::startup`）と、Web の DOM 出力の画面を組む `fandhe-web-dom` の demo（wasm32 版の effect）。app-shortcuts・spotlight-index・file-association（Windows）は、本 crate の受け口へ URL を渡すため
 //! 本 crate に依存する（機能 crate 同士の依存、`consumer-app-structure.md` §8）。本 crate はそれらへ依存しない
 //! （Windows のファイル起動は [`windows::FileRoute`] の口で受け取る）。
 //!
@@ -56,6 +56,8 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 /// Windows の起動引数・単一インスタンス転送・レジストリ登録。file-association（Windows）が部品を使うため公開する。
 pub mod windows;
 

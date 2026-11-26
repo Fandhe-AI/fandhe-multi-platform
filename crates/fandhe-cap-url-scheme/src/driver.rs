@@ -7,7 +7,7 @@
 //! # pull 型のポーリング
 //!
 //! URL は OS から任意のタイミングで push されるが、画面へは本ドライバが
-//! [`POLL_INTERVAL`] ごとに受け口（`UrlInbox`）を読んで届ける。`seq` が前回と同じなら
+//! `POLL_INTERVAL` ごとに受け口（`UrlInbox`）を読んで届ける。`seq` が前回と同じなら
 //! 送信を省くが、その分岐でも次回のポーリングは必ず予約する
 //! （`device-bridge-contracts.md`「4. ポーリング・再描画」）。非対応 OS は結果が
 //! 変わらないため 1 回だけ送り、再描画は予約しない（失敗状態で再描画し続けない）。
@@ -17,10 +17,9 @@
 //! macOS・iOS（`apple` mod、Issue #1215・#1217）、Android（`android` mod、Issue #1218）と Windows
 //! （`windows` mod、Issue #1216）。他 OS は
 //! [`UnsupportedUrlScheme`] 固定で、画面には「未対応」と出る。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::url_scheme`）。本 crate の `web.rs` へ移した後（#1519）は、
-//! [`platform_url_scheme`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `url_scheme_show_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
-//! （`contract` の「Web（wasm32）」）。
+//! Web は [`platform_url_scheme`] の wasm32 分岐が本 crate の `web.rs` の実装を返す（#1519 で `fandhe-web-dom` から移した）。
+//! DOM 出力の画面は同名の wasm32 版 `url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、
+//! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 登録・解除（Windows のみ）
 //!
@@ -28,6 +27,7 @@
 //! `background_task::drive_request` と同型で、`take_request` で観測したら先に `mark_in_flight`
 //! を送って二重発行を防ぎ、別スレッドで OS を呼んで `finish_action` を送る。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 #[cfg(any(
@@ -35,29 +35,34 @@ use std::time::Duration;
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )),
     test
 ))]
 use crate::contract::UnsupportedUrlScheme;
 use crate::contract::UrlScheme;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::UrlSchemeError;
 #[cfg(any(target_os = "windows", test))]
 use fandhe_core::screens::url_scheme_show::{
     Action, ActionFailure, ActionOutcome, finish_action, mark_in_flight, set_registrable,
     take_request,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::url_scheme_show::{
     UrlSchemeShowState, apply_snapshot, apply_unsupported,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 受け口を読み直す間隔。
+#[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// 現在の OS の実装（macOS は Apple Event、iOS は delegate、Android は Intent、Windows は起動引数、
-/// 他は `Unsupported` 固定）。
+/// Web はクエリ `url`、他は `Unsupported` 固定）。
 pub fn platform_url_scheme() -> &'static dyn UrlScheme {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
@@ -71,11 +76,16 @@ pub fn platform_url_scheme() -> &'static dyn UrlScheme {
     {
         &crate::windows::WindowsUrlScheme
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        &crate::web::WebUrlScheme
+    }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     {
         &UnsupportedUrlScheme
@@ -113,6 +123,7 @@ fn drive_registration(
 }
 
 /// 受け口を 1 回読み、変化があれば画面へ送る。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &UrlSchemeShowState,
     sender: &CompletionSender<UrlSchemeShowState>,
@@ -144,6 +155,7 @@ fn drive(
 /// `registry.rs` の `effect` 区画から `url_scheme_show` 画面用に配線される effect ドライバ。
 /// app-shortcuts の effect は呼ばない（機能 crate 同士を driver で結ばない。最終成果物が
 /// `fandhe_cap_app_shortcuts` の effect を続けて呼ぶ）。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn url_scheme_show_effect(
     state: &UrlSchemeShowState,
     sender: &CompletionSender<UrlSchemeShowState>,
@@ -151,6 +163,52 @@ pub fn url_scheme_show_effect(
     #[cfg(target_os = "windows")]
     drive_registration(state, sender, &crate::windows::SYSTEM_REGISTRAR);
     drive(state, sender, platform_url_scheme());
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use dom::url_scheme_show_effect;
+
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1519 で `fandhe-web-dom` から移した。
+    //! 挙動は移す前と同じ）。受け口と 1 回限りの読み込みは公開入口（`crate::web::WebUrlScheme`）と共有する。
+    //! ショートカットの状態は注入しない（app-shortcuts の Web の部分。2 つの合成は呼ぶ側の demo が持つ）。
+    //! マウントごとの資源を持たないので `on_mount_release` は要らない。
+
+    use fandhe_core::screens::url_scheme_show::{
+        Action, ActionFailure, UrlSchemeShowState, apply_snapshot, finish_action, mark_in_flight,
+        take_request,
+    };
+    use fandhe_platform_web::Applier;
+
+    /// `mount_with_effect` へ渡す effect。受信状態の注入と登録要求の処理。
+    pub fn url_scheme_show_effect(
+        state: &UrlSchemeShowState,
+        applier: &Applier<UrlSchemeShowState>,
+    ) {
+        let snap = crate::web::snapshot();
+        // seq 0 は「url 無し」。Unread のままにせず Waiting を一度だけ流す。
+        if state.seq() != Some(snap.seq) {
+            applier.apply(move |s| {
+                apply_snapshot(
+                    s,
+                    snap.seq,
+                    snap.last.map(|r| (r.url, r.received_at_unix_ms)),
+                    snap.rejected,
+                );
+            });
+        }
+        if let Some(req) = take_request(state) {
+            // 反映前に effect が再実行されても同じ要求を二重に処理しない（Windows と同じ）。
+            applier.apply(mark_in_flight);
+            let result = match req.action {
+                Action::Register => crate::web::try_register(),
+                // Web に解除 API は無い。届いても成功に畳まない。
+                Action::Unregister => Err(ActionFailure::Unsupported),
+            };
+            applier.apply(move |s| finish_action(s, req.generation, req.action, result));
+        }
+    }
 }
 
 #[cfg(test)]

@@ -182,6 +182,9 @@ fandhe-cap-motion-raw-sensors = { path = "../fandhe-cap-motion-raw-sensors" }
 fandhe-cap-payment-request = { path = "../fandhe-cap-payment-request" }
 # picture-in-picture の DOM 出力の画面の effect（wasm32 版 `driver::pip_show_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
 fandhe-cap-picture-in-picture = { path = "../fandhe-cap-picture-in-picture" }
+# url-scheme の DOM 出力の画面の effect（wasm32 版 `driver::url_scheme_show_effect`。Web 実装は機能 crate の `web.rs`、#1519）。
+# demo がショートカットの状態の effect（本 crate の `url_scheme`）と合成する。
+fandhe-cap-url-scheme = { path = "../fandhe-cap-url-scheme" }
 # Issue #1185: Web 共通層（`Applier`・マウントの生存管理と解放・`query_param_bytes`）。`url_scheme` の native テストが純関数を使うため全ターゲットの依存にする。
 fandhe-platform-web = { path = "../fandhe-platform-web" }
 
@@ -273,7 +276,7 @@ web-sys = { workspace = true, features = [
     # PR #1020 レビュー対応: Esc によるドラッグ取り消しは `dragend`（ドラッグ元でのみ
     # 発火）に頼らず `keydown` で検知する（drag_drop.rs モジュール doc 参照）。
     "KeyboardEvent",
-    # Issue #1219: カスタム URL scheme（`url_scheme` モジュール）。クエリ `url` の読み取り。
+    # `location`。カスタム URL scheme のクエリ `url` の読み取りは機能 crate へ移した（#1519）。ここでは `share_receive` が使う。
     "Location",
     # Issue #608: 共有の受け取り（`share_receive` モジュール）。共有パラメーターを
     # `history.replaceState` で消す。

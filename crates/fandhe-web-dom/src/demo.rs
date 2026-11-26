@@ -1515,6 +1515,7 @@ pub fn mount_share_receive_show_screen(root_id: &str) -> Result<(), JsValue> {
 /// `root_id` が指す要素へ型サンプル「カスタム URL scheme」（親 #1116、Issue #1219）を
 /// マウントする検証専用エントリポイント。登録ボタンは Web だけに必要なためここで足す
 /// （core の画面と登録 UI の状態は他 OS と共用。結果の文言は core の画面が出す）。クエリ `url` の受信は effect が読み込み時に 1 回行う。
+/// effect は `url_scheme_show_effect`（下）で 2 機能を合成する。
 #[wasm_bindgen]
 pub fn mount_url_scheme_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1524,8 +1525,19 @@ pub fn mount_url_scheme_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         screen,
         UrlSchemeShowState::default(),
-        super::url_scheme::url_scheme_show_effect,
+        url_scheme_show_effect,
     )
+}
+
+/// `url_scheme_show` 画面の effect。ショートカットの状態（app-shortcuts の Web の部分、機能 crate へ移すまで本 crate の
+/// `url_scheme`）の後で、URL の受信と登録（`fandhe-cap-url-scheme`、#1519）を動かす。順序は移す前と同じ。
+/// 2 機能の crate は互いに依存させず、合成はここ（gallery の `registry.rs` と同じ形）に置く。
+fn url_scheme_show_effect(
+    state: &UrlSchemeShowState,
+    applier: &super::mount::Applier<UrlSchemeShowState>,
+) {
+    super::url_scheme::shortcut_status_effect(state, applier);
+    fandhe_cap_url_scheme::driver::url_scheme_show_effect(state, applier);
 }
 
 /// `root_id` が指す要素へ型サンプル「単語分割」（親 #1093、Issue #1094）をマウントする検証専用
