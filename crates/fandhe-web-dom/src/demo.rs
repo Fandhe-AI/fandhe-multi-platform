@@ -1677,8 +1677,9 @@ pub fn mount_pip_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「外部機器への再生」（親 #99、Issue #389）を
-/// マウントする検証専用エントリポイント。`super::media_cast::cast_show_effect` が
-/// Remote Playback API を駆動する（画面がボタンを常時出すため追加ボタンは不要）。
+/// マウントする検証専用エントリポイント。機能 crate の wasm32 版 `driver::cast_show_effect` が
+/// Remote Playback API を駆動する（Web 実装は `fandhe-cap-media-cast` の `web.rs`、#1517。画面がボタンを常時出すため
+/// 追加ボタンは不要）。
 #[wasm_bindgen]
 pub fn mount_cast_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1688,7 +1689,7 @@ pub fn mount_cast_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_cast_show_screen(&initial_state),
         initial_state,
-        super::media_cast::cast_show_effect,
+        fandhe_cap_media_cast::driver::cast_show_effect,
     )
 }
 

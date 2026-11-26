@@ -41,7 +41,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 本トレイトは要求を同期で受けて結果を [`MediaCast::snapshot`] で読む形のため、Web もそのまま実装する（[`PickerKind::App`]）。
 //!
 //! - 入口: `platform_media_cast()` の wasm32 分岐が Web の実装を返す。実装は id だけを持ち、`<audio>`・blob URL・購読・`Closure` は
@@ -62,6 +62,7 @@
 //! - ライフサイクル: `pagehide`（bfcache を含む）で止めて `Interrupted` にし、戻っても再開しない。`visibilitychange` では止めない
 //!   （タブを切り替えても外部機器での再生が続くのが正しい。移す前と同じ）
 //! - release: 購読を外す → `disableRemotePlayback` を立てる → 土台の drop（`pause()` → `src` を外す → DOM から除く → revoke）。冪等
+//! - shutdown: 公開入口の実装に加え、DOM 出力の画面の全マウントの資源も解放する（持ち主の種類を問わない）
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::cast_show_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
 //!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。期限のタイマーは release の前に解く。
 //!   マウントの破棄は `on_mount_release` で行う（`fandhe-web-dom` の `release_features` の行を消す）
