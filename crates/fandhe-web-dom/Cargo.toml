@@ -95,7 +95,7 @@ fandhe-cap-autofill-otp = { path = "../fandhe-cap-autofill-otp" }
 fandhe-cap-user-idle = { path = "../fandhe-cap-user-idle" }
 # safe-area-insets の Web 実装（`safe_area_insets_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-safe-area-insets = { path = "../fandhe-cap-safe-area-insets" }
-# pen-stylus の契約（`PenSample`・`PointerKind`・`altitude_from_tilt_deg`）。Web 実装本体は本クレートに残る。
+# pen-stylus の Web 実装（`pen_draw_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
 fandhe-cap-pen-stylus = { path = "../fandhe-cap-pen-stylus" }
 # video-transcode の Web 実装（`video_transcode_effect`）は機能 crate へ移した（#1514）。demo.rs が effect として渡す。
 fandhe-cap-video-transcode = { path = "../fandhe-cap-video-transcode" }
@@ -281,10 +281,6 @@ web-sys = { workspace = true, features = [
     "MediaQueryList",
     # 読み取り間隔の計測に単調時計 `performance.now()` を使う（時計巻き戻し対策）。
     "Performance",
-    # Issue #358: ペン・筆圧入力（`pen_stylus` モジュール、Pointer Events）。
-    # `getBoundingClientRect` の戻り値でキャンバス座標を求める。
-    "PointerEvent",
-    "DomRect",
 ] }
 
 [dev-dependencies]

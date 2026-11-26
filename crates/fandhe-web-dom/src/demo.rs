@@ -1849,7 +1849,7 @@ pub fn mount_compass_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「ペン・筆圧で描く」（親 #95、Issue #358）を
-/// マウントする検証専用エントリポイント。`super::pen_stylus::pen_draw_effect` が
+/// マウントする検証専用エントリポイント。`fandhe_cap_pen_stylus::driver::pen_draw_effect`（#1521 で機能 crate へ移した）が
 /// Pointer Events を駆動する。
 #[wasm_bindgen]
 pub fn mount_pen_draw_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1860,6 +1860,6 @@ pub fn mount_pen_draw_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_pen_draw_screen(&initial_state),
         initial_state,
-        super::pen_stylus::pen_draw_effect,
+        fandhe_cap_pen_stylus::driver::pen_draw_effect,
     )
 }

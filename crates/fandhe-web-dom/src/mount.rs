@@ -306,7 +306,6 @@ pub fn mount_with_effect<S: 'static>(
 /// `fandhe_platform_web::on_mount_release` に登録する。
 fn release_features(mount_id: u64) {
     super::autofill_otp::release_mount(mount_id);
-    super::pen_stylus::release_mount(mount_id);
 }
 
 /// [`build_element`] が使うハンドラ一式（`clippy::too_many_arguments` 対策の
