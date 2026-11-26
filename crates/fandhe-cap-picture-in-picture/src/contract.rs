@@ -31,7 +31,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 本トレイトは要求を同期で受けて結果を [`PictureInPicture::snapshot`] で読む形のため、Web もそのまま実装する。
 //! 音声の土台は使わない。
 //!
@@ -53,7 +53,8 @@
 //!   `leavepictureinpicture` で `Exited` になる。自分の小窓かどうかは要素の一致で見る
 //! - ライフサイクル: `pagehide`（bfcache を含む）で自分の小窓を閉じ、`visibilitychange` では閉じない（小窓はタブを離れても見せるため。
 //!   移す前と同じ）
-//! - shutdown: 自分の小窓を閉じる → タイマーを解く → 購読を外す → トラックを `stop()` → `<video>` を DOM から除く。冪等
+//! - shutdown: 自分の小窓を閉じる → タイマーを解く → 購読を外す → トラックを `stop()` → `<video>` を DOM から除く。冪等。
+//!   `driver::shutdown` は公開入口の実装に加え、DOM 出力の画面の全マウントの資源も解放する（持ち主の種類を問わない）
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::pip_show_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
 //!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。マウントの破棄は `on_mount_release` で
 //!   行う（`fandhe-web-dom` の `release_features` の行を消す）
