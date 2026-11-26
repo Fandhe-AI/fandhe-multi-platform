@@ -50,7 +50,7 @@
 //! - 登録（`registerProtocolHandler`）は trait に無く、DOM 出力の画面のボタンだけが持つ（移す前と同じ。`Ok` は「登録を要求した」まで）。
 //!   `#[fandhe::main]` の Web で受けるには、アプリが自分で登録するか基礎 manifest に `protocol_handlers` を書く
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じに
-//!   動かす。ショートカットの状態の注入は app-shortcuts の Web の部分（app-shortcuts へ移すまでは `fandhe-web-dom` の `url_scheme`）へ分け、2 つの合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
+//!   動かす。ショートカットの状態の注入は app-shortcuts の wasm32 版 `driver::drive_app_shortcuts` へ分け、2 つの合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
 //! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない。URL・例外は `console` へ出さない
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）

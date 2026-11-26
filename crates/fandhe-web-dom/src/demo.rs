@@ -1529,14 +1529,14 @@ pub fn mount_url_scheme_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `url_scheme_show` 画面の effect。ショートカットの状態（app-shortcuts の Web の部分、機能 crate へ移すまで本 crate の
-/// `url_scheme`）の後で、URL の受信と登録（`fandhe-cap-url-scheme`、#1519）を動かす。順序は移す前と同じ。
+/// `url_scheme_show` 画面の effect。ショートカットの状態（`fandhe-cap-app-shortcuts`、#1519）の後で、URL の受信と登録
+/// （`fandhe-cap-url-scheme`、#1519）を動かす。順序は移す前と同じ。
 /// 2 機能の crate は互いに依存させず、合成はここ（gallery の `registry.rs` と同じ形）に置く。
 fn url_scheme_show_effect(
     state: &UrlSchemeShowState,
     applier: &super::mount::Applier<UrlSchemeShowState>,
 ) {
-    super::url_scheme::shortcut_status_effect(state, applier);
+    fandhe_cap_app_shortcuts::driver::drive_app_shortcuts(state, applier);
     fandhe_cap_url_scheme::driver::url_scheme_show_effect(state, applier);
 }
 
