@@ -4,7 +4,8 @@
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`ar_show_effect`] を画面
 //! （`fandhe_core::screens::ar_show`）の effect として登録する。Web の実装は `fandhe-web-dom` に残り、
-//! OS に触れない純関数・定数（[`checked_reading`]・[`READ_INTERVAL`] など）だけを本 crate の契約から使う。
+//! OS に触れない純関数・定数（[`checked_reading`]・[`READ_INTERVAL`] など）だけを本 crate の契約から使う。#1520 で本 crate の
+//! `web.rs` へ移す（契約は `contract` の「Web（wasm32）」。`ar-camera-view` の Web も同じ実装）。
 //! カメラ映像の縮小（`camera_preview_stream`）と待ちの追跡（`compass`）は他機能も使う純粋なコードのため
 //! `fandhe-device` に残し、そこへ依存する。egui には依存しない。
 //!

@@ -136,6 +136,13 @@
 //! file-association だけ、`link[rel=manifest]` の有無は app-shortcuts だけが読むため、それぞれの機能 crate に置く。
 //! 2 つ目の利用者が出たら本 crate へ移す（`setConsumer` はページに 1 つなので、`launchQueue` は特に重ねて登録しない）。
 //!
+//! # WebXR（#1520 では土台を足さない）
+//!
+//! ar と ar-camera-view は同じ機能 crate（`fandhe-cap-ar`）で、Web の実装も 1 つ（映像はブラウザが合成する）。WebXR を使う
+//! crate が 1 つなので、セッションの要求・XR 用の WebGL 層・`getViewerPose`・例外の分類は `fandhe-cap-ar` の `web.rs` に置き、
+//! 本 crate には足さない。使うのは既存の `Applier`・`is_live`・`root_of`（`dom-overlay` の root）・`on_mount_release` だけ。
+//! 2 つ目の利用者が出たら本 crate へ移す。
+//!
 //! # 守る範囲
 //!
 //! 1 ページ内の単一スレッド（`wasm32`）。複数タブ・複数ページ間の整合は範囲外。

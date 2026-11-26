@@ -404,6 +404,14 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - `fandhe-platform-web` に新しい土台は足しません（共有するのは `query_param_bytes` だけ）
   - manifest の `shortcuts`・`file_handlers`・`protocol_handlers` は着地 URL と名前がアプリごとに違うため、機能の宣言ではなく
     アプリの基礎 manifest に書きます（`share_target` は `action` が `./` で共通なので機能の宣言のまま）
+- WebXR の 2 機能（ar・ar-camera-view。#1520）の Web は、trait が開始・停止と最新値の読み戻しに分かれているため、
+  `platform_ar()` の wasm32 分岐で Web の実装を返します（compass-heading と同じ形）。正は `fandhe-cap-ar` の `contract.rs` の
+  「Web（wasm32）」節です
+  - WebXR のセッションはページに 1 本で、公開入口と画面が同じものを読みます。`requestSession` は利用者の操作の同期区間で呼ぶため、
+    `#[fandhe::main]` のアプリはボタンを押したフレームの中で `start` を呼びます
+  - 許可を待つ間と開始の用意の間の `read` は `AwaitingPermission` を返し、期限に数えません。ブラウザ側の終了（戻る操作）は失敗にせず、
+    待機へ戻します
+  - 映像はブラウザが合成するので `read_frame` は `None` です。`fandhe-platform-web` に新しい土台は足しません
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

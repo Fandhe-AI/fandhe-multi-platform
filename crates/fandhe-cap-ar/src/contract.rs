@@ -28,6 +28,42 @@
 //! - 守らない範囲: 映像の向き（端末の向きに合わせていない元画像のまま）、表示のなめらかさと遅れ、
 //!   映像と数値が同じフレーム由来であること、色の厳密さ・解像度の指定、3D 物体・水平面の描画
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1520）の契約。移すまで wasm32 の
+//! [`platform_ar`](crate::platform_ar) は `Unsupported` で、DOM 出力の画面だけが `fandhe-web-dom` の `ar` で動く。
+//! `ar-camera-view` の Web はブラウザが同じセッションの映像を合成するだけなので、専用の Web 実装は持たない。
+//! [`ArTracking`] は開始・停止と最新値の読み戻しに分かれた同期の trait なので、`platform_ar()` の wasm32 分岐で
+//! Web の実装を返す（begin / poll は足さない。compass-heading の `WebCompass` と同じ形）。
+//!
+//! - セッション: WebXR `immersive-ar`（`optionalFeatures` は `dom-overlay` だけ）をページに 1 本だけ持ち、公開入口と
+//!   DOM 出力の画面が同じものを読む
+//! - `start`: secure context でない・`navigator.xr` が無いときは同期で `Err(Unsupported)`。`requestSession` は同期区間で
+//!   呼ぶ（transient activation。`#[fandhe::main]` ではボタンを押したフレームの中、DOM 出力の画面では「開始」の押下から）。
+//!   `dom-overlay` の root は、公開入口では `document.body`、DOM 出力の画面ではマウント先の要素。動作中・開始中なら何もしない
+//! - 開始中（`requestSession` の待ちから、XR 用の WebGL 層と基準空間 `local` の用意まで）の `read` は
+//!   [`ArSample::AwaitingPermission`]（期限に数えない）
+//! - `requestSession` の reject は例外の `name` で分ける: `SecurityError` は `PermissionDenied`、`NotSupportedError` は
+//!   `isSessionSupported('immersive-ar')` が true なら `PermissionDenied`、false・判定不能なら `Unsupported`、それ以外と
+//!   用意の失敗は `Failed`。用意の失敗では受け取ったセッションを終える。失敗は次の `start` か `stop` まで `read` が返し続ける
+//! - 動作中: XR の rAF は `getViewerPose` の位置と受信時刻（`performance.now()`）を書くだけ。姿勢なしは `NotAvailable`、
+//!   `emulatedPosition` は `Limited(Other)`、位置の検査は [`checked_reading`]、水平面は数えず `None`。`read` は受信から
+//!   2000 ms を超えた値と、ページが非表示・セッションの `visibilityState` が `visible` でない間の値を捨てて
+//!   [`ArSample::Waiting`] を返す
+//! - `stop`: リスナーと rAF を外してセッションを終え、最新値と失敗を捨てる。開始中なら、後から届いたセッションをその場で終える
+//! - ブラウザ側の終了（戻る操作）は失敗にしない。以後の `read` は `Waiting` で、続けるには利用者の操作の中で `start` を呼び直す
+//! - [`ArTracking::read_frame`] は既定の `None`（映像はブラウザが合成する）
+//! - 画面: ネイティブ版の `driver::ar_show_effect` は `Instant::now()` に届くので wasm32 では外し、同名の wasm32 版
+//!   （`fandhe_platform_web::Applier` を受け取る）を置く。`setInterval(READ_INTERVAL)` で上の実装を読み、値なしの期限
+//!   （`NO_READING_TIMEOUT_MS`）を `performance.now()` で測る。開始中・非表示の間は数えず、可視へ戻ったら起点を引き直す。
+//!   期限切れ・失敗は `stop` してから確定し、ブラウザ側の終了は `apply_ended` で待機へ戻す。表示が変わらない値は送らない。
+//!   マウントの破棄は `fandhe_platform_web::on_mount_release` に登録した解放で `stop` する
+//! - `shutdown` を持たないので `register_teardown()` は呼ばない。位置・例外の `message` は DOM・ログへ出さない
+//! - 守らない範囲（Web）: 許可ダイアログの応答待ちの期限、`NotSupportedError` が拒否か非対応かの判別の限界、`dom-overlay` が
+//!   許されない環境（画面が映像の下に隠れる。戻る操作で待機へ戻る）、`dom-overlay` の中で egui の canvas が描き続けるか
+//!   （ブラウザ次第。実機での確認は #306）、同じページの複数の利用者（セッションは 1 本なので、片方の `stop` が他方も止める）、
+//!   複数タブ
+//!
 //! # 守る範囲と守らない範囲
 //!
 //! 守る: 嘘の値（`NotAvailable` の位置・Web の 0 枚）を出さない、二重に開始しない、停止・失敗の
