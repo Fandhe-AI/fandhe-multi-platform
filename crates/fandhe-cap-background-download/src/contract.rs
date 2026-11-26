@@ -23,6 +23,36 @@
 //! 世代で照合して捨てる（判定と更新は同じロックの内側）。期限は設けず OS の既定に任せる
 //! （取り消しで止められる）。経過時間は測らない。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1518）の契約。移すまで wasm32 は `Unsupported`。
+//! [`BackgroundDownload`] は依頼（`start`・`cancel`）と読み戻し（`status`）に分かれているので、Web も同期の
+//! `platform_background_download()` の wasm32 分岐で実装を返す（begin / poll は足さない。screen-orientation と同じ）。
+//! Background Fetch・Cache Storage は Promise のため、`start`・`cancel` の `Ok` は依頼を受け付けただけを表し、結果は `status` に表れる。
+//!
+//! - 経路: 専用の Service Worker（本 crate の `web/background-download-sw.js`。機能の宣言の `web.files` で `cargo fandhe build --os web`
+//!   が成果物の直下へ写す）を専用 scope で登録し、`fandhe-platform-web` の
+//!   Service Worker の土台で `active` を待ってから `backgroundFetch.fetch` を呼ぶ。保存先は Cache Storage で、key と世代の扱いは
+//!   移す前の `fandhe-web-dom::background_download` のまま（`current` を先に差し替えてから旧世代を消す）
+//! - 同期に返す失敗: secure context 外・`serviceWorker`・`BackgroundFetchManager`・`caches` のどれかが無い → `Unsupported`。
+//!   `start` の URL は document の base で絶対 URL にしてから `check_url` に通し（公開入口の入力を Web でも検証する）、
+//!   解決できなければ `InvalidInput("background download url")`、通らなければ `Http`。公開入口の前の依頼が確定する前の
+//!   `start`・`cancel` は `Internal("background download busy")`（待ち行列にしない）
+//! - start: 進行中の転送があれば abort してから新しい世代で始める（置き換え）。登録・`fetch()` の reject は例外の `name` だけで
+//!   分け（`NotAllowedError` → 許可なし、それ以外 → 開始の失敗）、次の `start`・`cancel` まで `status` が `Failed`（固定文言）を返す。
+//!   失敗した開始の `current` は残さない
+//! - cancel: abort してから世代を差し替え、`Cancelled` を書く。abort が失敗したら世代を変えず、`status` に転送中が残る
+//! - status: 最後に読んだ値を返し、読み出しが飛行中でなければ 1 回だけ非同期に読み直す。値が変わったら置いてから
+//!   `fandhe_runtime::request_repaint()`。最初の読み出しが終わるまでは `Err(Internal)`（`Idle` と見せない）
+//! - 公開入口と DOM 出力の画面は表を共有しない（公開入口はページに 1 つ）。Cache Storage・Service Worker の登録はオリジンに 1 つなので
+//!   共有し、同時に使ったときの順序は複数タブと同じく守らない
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::background_download_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
+//!   同じに動かす（進行中なら `start` しない、マウントの破棄後は副作用を起こさない、500 ms のポーリング）。マウントの破棄は
+//!   `on_mount_release` でそのマウントのタイマーと飛行中の印を解く（`fandhe-web-dom` の `release_features` の行を消す）
+//! - 期限は `fandhe-platform-web` の土台の `active` 待ち（有限回）だけで、経過時間は測らない（`Instant`・`SystemTime` を使わない）。
+//!   `pagehide`・`visibilitychange` は購読しない（ページを閉じても続く転送が目的）。`shutdown` を持たないので `register_teardown()` は不要
+//! - URL・例外の `message`・`failureReason` の生文字列は画面・ログへ出さない
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 プロセス内の開始・取り消し・完了の順序、失敗を成功値へ畳まないこと、一時ファイルと

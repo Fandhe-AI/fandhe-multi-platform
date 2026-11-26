@@ -26,6 +26,10 @@
 //!
 //! macOS・Windows・iOS・Android 以外は [`crate::contract::UnsupportedBackgroundTask`]
 //! 固定（`Unsupported` は画面側で固定文言へ畳む、[`to_message`]）。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::background_task`）。本 crate の `web.rs` へ移した後（#1518）は、
+//! [`platform_background_task`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `background_task_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は `std::thread::spawn` を使うため
+//! wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -110,7 +114,7 @@ pub(crate) fn submit_code_to_result(code: i32) -> Result<(), BackgroundTaskError
 /// `UnsupportedBackgroundTask` へ。構築時に COM は呼ばないため、保存先の解決（`data_dir()`）の失敗のみがここで倒す対象）。iOS は
 /// [`crate::ios::IosBackgroundTask`]、Android は
 /// [`crate::android::AndroidBackgroundTask`]（初期化失敗時は同様）。
-/// それ以外（Web）は `UnsupportedBackgroundTask`（兄弟 issue #1047 が差し替える）。
+/// それ以外は `UnsupportedBackgroundTask`（Web は #1518 で wasm32 分岐を足す。`contract` の「Web（wasm32）」）。
 pub fn platform_background_task() -> Arc<dyn BackgroundTask> {
     #[cfg(target_os = "macos")]
     {

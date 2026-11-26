@@ -103,6 +103,28 @@
 //!   blob URL を revoke の順に後片付けする。media-cast の `disableRemotePlayback` は drop の前に呼び出し側が立てる
 //! - 期限・タイマーは張らない。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
+//! # Service Worker の登録（#1518 で足す土台）
+//!
+//! 専用の Service Worker を登録する 2 crate（background-task・background-download）が共有する土台を、本 crate の `service_worker`
+//! （`wasm32` 専用）に置く。今は `fandhe-web-dom` の `background_download.rs` が `background_task.rs` の `wait_until_active` と
+//! エラーの変換を借りており、移した後に機能 crate どうしを依存させないため。保存先（IndexedDB・Cache Storage）・sync tag・
+//! Background Fetch の扱いは機能ごとに違うため、各 crate に残す。
+//!
+//! - 前提: secure context で `navigator.serviceWorker` があるかを確かめる関数を置く。機能ごとの API（`SyncManager` など）の有無は
+//!   呼び出し側が足して確かめる
+//! - 登録: スクリプトの URL と scope を受け取り、`register(url, { scope })` が返す登録をそのまま返す（`container.ready()` は
+//!   ページを制御する別の登録を返しうるので使わない）。scope は既存の Service Worker と重ならない専用のサブパスを呼び出し側が渡す。
+//!   登録済みの scope の登録を探す関数（`getRegistration(scope)`。無ければ `None`、登録を作らない）も置く
+//! - 待つ: 登録の `active` が埋まるまで 50 ms の `setTimeout` で最大 100 回確かめ、埋まらなければ失敗（`Instant` は使わない）。
+//!   待ちの `Closure` は 1 回限りで、発火すると解放される
+//! - 失敗の分類: 例外の `name` だけを読み、非対応（`SecurityError`）・許可なし（`NotAllowedError`）・それ以外に分ける純関数を置く
+//!   （ブラウザに触れないので native でも試験する）。`sync.register()`・`backgroundFetch.fetch()` の reject も同じ分類を使い、
+//!   各 crate が自分の型へ写す（今の 2 画面の写像を変えない）
+//! - Service Worker のスクリプトは各機能 crate の `web/` に置き、機能の宣言の `web.files` で `cargo fandhe build --os web` が
+//!   成果物の直下へ写す（`fandhe-gallery` の DOM 出力は `scripts/web/build-wasm-dom.sh` が機能 crate から写す）
+//! - 登録の解除はしない（ページを閉じても動かすのが目的）。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の
+//!   feature だけ）、`unsafe` も使わない
+//!
 //! # 守る範囲
 //!
 //! 1 ページ内の単一スレッド（`wasm32`）。複数タブ・複数ページ間の整合は範囲外。
