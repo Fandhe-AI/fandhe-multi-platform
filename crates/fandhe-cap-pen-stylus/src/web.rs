@@ -49,7 +49,8 @@ pub(crate) enum Update {
 }
 
 /// 公開入口の追跡。`isPrimary` の `pointerdown` から同じ `pointerId` の `pointerup` / `pointercancel` までだけ値を置く
-/// （押していないペンの移動は `Keep`）。`active` は追っている `pointerId`。
+/// （押していないペンの移動は `Keep`）。`active` は追っている `pointerId`。接触中の別の `pointerdown` は主ポインタでも
+/// 追わない（マウスは常に主ポインタで、ペンと同時に主になりうる。最初の接触を保つ）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn track(
     active: &mut Option<i32>,
@@ -59,7 +60,7 @@ pub(crate) fn track(
     sample: PenSample,
 ) -> Update {
     match event_type {
-        "pointerdown" if is_primary => {
+        "pointerdown" if is_primary && active.is_none() => {
             *active = Some(pointer_id);
             Update::Set(sample)
         }
@@ -262,5 +263,27 @@ mod tests {
             Update::Clear
         );
         assert_eq!(active, None);
+    }
+
+    #[test]
+    fn track_keeps_first_contact_while_another_primary_pointer_is_pressed() {
+        let pen = sample_from_pointer("pen", 0.7, 0.0, 0.0);
+        let mouse = sample_from_pointer("mouse", 0.5, 0.0, 0.0);
+        let mut active = None;
+        track(&mut active, "pointerdown", 1, true, pen);
+        // マウスは常に主ポインタ。ペンの接触中に押し・離しても、ペンの値を置き換えも消しもしない。
+        assert_eq!(
+            track(&mut active, "pointerdown", 2, true, mouse),
+            Update::Keep
+        );
+        assert_eq!(
+            track(&mut active, "pointerup", 2, true, mouse),
+            Update::Keep
+        );
+        assert_eq!(
+            track(&mut active, "pointermove", 1, true, pen),
+            Update::Set(pen)
+        );
+        assert_eq!(active, Some(1));
     }
 }

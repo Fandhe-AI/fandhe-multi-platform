@@ -30,7 +30,8 @@
 //!   既定動作は止めず、伝播も止めない（egui も同じイベントを受け取る）。登録はページで 1 回で、外さない（ページの寿命と同じ）
 //! - 値: `isPrimary` の `pointerdown` から同じ `pointerId` の `pointerup` まで、各イベントの値を [`PenSample::new`] に通して
 //!   置く。筆圧と傾き（[`altitude_from_tilt_deg`]）は `pointerType` が `pen` のときだけ使い、マウス・指は `None`（マウスが返す
-//!   0.5 を筆圧にしない）。押していないペンの移動（ホバー）は値にしない
+//!   0.5 を筆圧にしない）。押していないペンの移動（ホバー）は値にしない。接触中の別の
+//!   `pointerdown` は主ポインタでも追わない（マウスは常に主ポインタで、ペンと同時に主になりうる。最初の接触を保つ）
 //! - 接触なしに戻す: `pointerup`・`pointercancel`・`blur`・`pagehide`・非表示になったとき。最後の値を出し続けない
 //! - 結果: `window.PointerEvent` が無い → `Err(Unsupported)`。リスナーの登録の失敗 → 登録済みの分を外し、以後
 //!   `Err(Internal)`（再読み込みまで。登録の再試行はしない）
