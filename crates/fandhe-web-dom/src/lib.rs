@@ -19,8 +19,6 @@
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
-//! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
-//!   純関数（事前判定・読了後の再確認・超過分の集約）は native からもテストできるよう `wasm32` gate の外に置く
 //!
 //! # 他 sub-issue との分界（TASK-4.4）
 //!
@@ -42,10 +40,6 @@ pub mod ime;
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
 
-/// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。純関数は native からも
-/// テストできるようクレート単位の `wasm32` gate を外す（内側の `web` サブモジュールのみ gate する）。
-pub mod drag_drop;
-
 /// `wasm32` 専用。TASK-4.4-S4（Issue #82）のアクセシビリティ・SEO 要件の実ブラウザ確認
 /// （`scripts/web/verify-dom-a11y.sh`）専用のエントリポイント。検証専用であり、
 /// 画面単位の出力方式選択導線（S3、`fandhe-core::ui::RenderMode`）の正式なエントリポイントではない
@@ -60,6 +54,6 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`drag_drop`] と同じ理由で純関数は
-/// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
+/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。純関数は native からも
+/// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;

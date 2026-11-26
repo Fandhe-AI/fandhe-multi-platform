@@ -21,9 +21,9 @@
 //! [`drive`] を iOS/Android で呼んではいけない（`file_drag()` が常に「ホバー無し」を
 //! 返すため、ホバー中の間、毎フレーム誤って `cancel_hover` が送られてしまう）。Windows の
 //! OLE ドロップ登録は winit の既定に任せている（本モジュールは何も登録しない）。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::drag_drop`）。本 crate の `web.rs` へ移した後（#1521）は、
-//! DOM 出力の画面を同名の wasm32 版 [`drag_drop_effect`]（`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルの
-//! ネイティブ版（読み取りに `std::thread::spawn` を使う）は wasm32 では外す（crate doc の「Web（wasm32）」）。
+//! Web（wasm32）の DOM 出力の画面は同名の wasm32 版 `drag_drop_effect`（`fandhe_platform_web::Applier` を受け取る。
+//! #1521 で `fandhe-web-dom` から移した）が動かし、本ファイルのネイティブ版（読み取りに `std::thread::spawn` を使う）は
+//! wasm32 では外す（crate doc の「Web（wasm32）」）。
 //!
 //! # egui-winit 0.33.3 の挙動（設計の前提）
 //!
@@ -91,7 +91,10 @@ use crate::drop_session::{DropEvent, DroppedItem};
 /// （本 crate の `ios.rs::fandhe_rust_drag_drop_item`）が同期に 1 件ずつ処理し、
 /// 世代照合は [`crate::drop_session::DropSessions`] のセッション id が兼ねるため
 /// 参照されない（`cfg_attr` は iOS ビルドでの `dead_code` 誤検知を避けるため）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 static LATEST_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// 同時に生きる読み取りスレッドの上限。応答しないファイルの読み取りが残っていても
@@ -99,17 +102,26 @@ static LATEST_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// （モジュール doc 参照）。デスクトップ限定（上記 [`LATEST_GENERATION`] と同じ理由）。
 // ponytail: 固定の本数上限。応答しない読み取りが上限まで溜まると、それらが返るまで
 // 新しいドロップは失敗になる。I/O を中断できる非同期 API へ移すときに見直す。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 const MAX_READERS: usize = 4;
 
 /// 生きている読み取りスレッドの数。デスクトップ限定（上記と同じ理由）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 static ACTIVE_READERS: AtomicUsize = AtomicUsize::new(0);
 
 /// 読み取りスレッド 1 本ぶんの枠。[`ReaderSlot::acquire`] で確保し、drop で返す
 /// （スレッドが panic で終わっても枠を返すため RAII にしている）。デスクトップ限定
 /// （上記と同じ理由）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 struct ReaderSlot;
 
 impl ReaderSlot {
@@ -132,8 +144,15 @@ impl Drop for ReaderSlot {
 
 /// 読み取りスレッドが上限に達しているときのドロップ結果（1 件の失敗行）。デスクトップ
 /// 限定（上記 [`LATEST_GENERATION`] と同じ理由）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 const BUSY_REASON: &str = "前の読み込みが終わっていないため受け取れません";
+
+/// Web の DOM 出力の画面で、非対応・リスナーの登録に失敗したときの案内（`error` へ `FAILED_PREFIX` 付きで出す）。
+#[cfg(target_arch = "wasm32")]
+const UNAVAILABLE: &str = "このブラウザではドラッグ & ドロップを使えません";
 
 /// iOS で `UIDropInteraction` の取り付けに失敗したときに一度だけ出す案内（接頭辞込み）。
 #[cfg(target_os = "ios")]
@@ -142,6 +161,7 @@ const INSTALL_FAILED_MESSAGE: &str = "失敗しました: ドロップの受け�
 /// `registry.rs` の `effect` 区画から `drag_drop` 画面用に配線される effect ドライバ。
 /// iOS/Android/デスクトップで経路が分かれる（モジュール doc「デスクトップと iOS/Android
 /// で経路が分かれる理由」参照）。
+#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(unused_variables))]
 pub fn drag_drop_effect(state: &DragDropState, sender: &CompletionSender<DragDropState>) {
     register_teardown();
@@ -270,7 +290,10 @@ fn into_drop_item(item: DroppedItem) -> DropItem {
 /// （契約表 2「古い世代の完了通知を照合して捨てているか」）結果を捨てる。
 ///
 /// デスクトップ限定（上記 [`LATEST_GENERATION`] と同じ理由。iOS は [`drive_events`]）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 fn drive(
     state: &DragDropState,
     sender: &CompletionSender<DragDropState>,
@@ -349,7 +372,10 @@ fn drive(
 /// 名前・内容・パスをログへ出さない（security.md A09）。
 ///
 /// デスクトップ限定（上記 [`LATEST_GENERATION`] と同じ理由）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 fn read_all(paths: Vec<Option<PathBuf>>, generation: u64) -> (Vec<DropItem>, usize) {
     let overflow = paths.len().saturating_sub(MAX_DROP_FILES);
     let mut items = Vec::new();
@@ -395,7 +421,10 @@ pub(crate) fn overflow_item(overflow: usize) -> Option<DropItem> {
 /// （フルパスは表示・ログに出さない、security.md A09）。デスクトップ限定
 /// （上記 [`LATEST_GENERATION`] と同じ理由。iOS は `.m` 側の `suggestedName`/
 /// ファイル名を使う）。
-#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "ios", target_os = "android", target_arch = "wasm32"),
+    allow(dead_code)
+)]
 fn display_name(path: Option<&std::path::Path>) -> String {
     path.and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
@@ -452,7 +481,535 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect（#1521 で `fandhe-web-dom` の
+/// `drag_drop.rs` から移した。中身は移す前のまま）。公開入口（`web.rs` の `poll`）の購読とは別に、マウントごとに
+/// `document` のリスナーを持つ。読み取り（候補の確定・`arrayBuffer()`・上限）は `web.rs` を共用する。
+///
+/// - ドロップ領域は文書全体。`mount.rs` は再描画のたびに root 配下を全部作り直すため、子要素にはリスナーを置けない。
+///   `document` に置くと、領域外への drop でブラウザがファイルを開いてページを離れる既定動作も一緒に止まる
+/// - ホバー中は `dragover` の高頻度発火を [`begin_hover`] へ送らない（`Entry::hovering` で間引く）
+/// - 取り消し: `relatedTarget` が無く座標がビューポートの外の `dragleave`（全再構築で要素が消えると飛ぶ疑似の leave は
+///   内側の座標で来る。PR #1020 レビュー指摘）、`Escape` の `keydown`（OS 起点のドラッグには `dragend` が届かない）、
+///   `dragover` が途切れたときの監視（`setInterval`。登録できなければホバー中だけ `requestAnimationFrame`）
+/// - 世代: `drop` の同期ハンドラだけが `Entry::generation` を書き換え、`DragDropState::generation` と一致させる。
+///   読み取りは `spawn_local` で 1 件ずつ、追い越されたら残りを読まない。完了は [`is_current_generation`] で照合する
+/// - 登録失敗: 4 本のリスナーのどれかが付かなければ付けた分を外し、[`FAILED_PREFIX`] 付きの案内にする。`ENTRIES` の行は
+///   終端状態として残す（消すと次の再描画で登録し直して同じ失敗を繰り返す、契約表 4・9）
+///
+/// 守らない: `relatedTarget` と座標を正しく送らない古い WebKit のちらつき、`dragover` の間隔が監視の猶予より長い環境での
+/// 誤った取り消し（次の `dragover` で戻る）、複数タブ（ほかは crate doc の「Web（wasm32）」）。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use fandhe_core::screens::drag_drop::{
+        DragDropState, FAILED_PREFIX, begin_drop_read, begin_hover, cancel_hover,
+        finish_drop_with_overflow, is_current_generation,
+    };
+    use fandhe_platform_web::Applier;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
+    use web_sys::{DragEvent, Event, KeyboardEvent, MouseEvent};
+
+    use super::{UNAVAILABLE, into_drop_item, overflow_item};
+    use crate::MAX_DROP_FILES;
+    use crate::web::{collect_candidates, has_file_item, is_outside_viewport, read_candidate};
+
+    type EventClosure = Closure<dyn FnMut(Event)>;
+    /// [`schedule_raf_watchdog`] の自己再スケジュールクロージャを保持するスロット。
+    type RafWatchdogSlot = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
+
+    /// `dragover` が来なくなってから、ドラッグセッション終了（取り消し含む）と
+    /// みなすまでの猶予（[`handle_watchdog`] 参照）。
+    const DRAGOVER_STALE_MS: f64 = 700.0;
+    /// 監視タイマーの実行間隔（[`handle_watchdog`] 参照）。
+    const DRAGOVER_WATCHDOG_MS: i32 = 300;
+
+    /// マウント単位の状態。`on_*` はページが生きている間保持し続ける
+    /// （モジュール冒頭「登録失敗時」節参照。アンマウント API が無いため 1 マウント
+    /// あたり最大 3 個で打ち止め、`fandhe-cap-gamepad` の `web.rs` と共通の天井）。
+    #[derive(Default)]
+    struct Entry {
+        /// ドラッグ中のファイルが文書上にあるか（`dragover` の高頻度発火を
+        /// [`begin_hover`] へ間引くためだけに使う、モジュール doc 参照）。
+        hovering: bool,
+        /// 直近のドロップで払い出した世代番号。このハンドラだけが書き換えるため、
+        /// `DragDropState::generation` と常に一致する（モジュール doc 参照）。
+        generation: u64,
+        /// 直近に `dragenter`/`dragover` を受け取った時刻（`Date::now()`、ms）。
+        /// [`handle_watchdog`] が「`dragover` が一定時間来ない」＝セッション終了
+        /// （取り消し含む）を検知するために使う。
+        last_dragover_ms: f64,
+        on_hover: Option<EventClosure>,
+        on_leave: Option<EventClosure>,
+        on_keydown: Option<EventClosure>,
+        on_drop: Option<EventClosure>,
+        /// [`handle_watchdog`] を一定間隔で呼ぶ `setInterval` のクロージャ
+        /// （`on_*` と同じ理由でページが生きている間保持し続ける）。
+        on_watchdog: Option<Closure<dyn FnMut()>>,
+        /// `setInterval` の登録に失敗し、[`schedule_raf_watchdog`] による
+        /// `requestAnimationFrame` 監視へ切り替える必要があるか（[`register`] 参照）。
+        raf_watchdog_fallback: bool,
+        /// [`schedule_raf_watchdog`] の自己再スケジュールループが現在回っているか。
+        /// ホバー中だけ回す設計のため、二重起動防止とホバー再開時の再始動判定に使う
+        /// （codex 指摘、PR #1020。「ドラッグが一度も開始されない/終了後も毎フレーム
+        /// 回り続ける」の修正）。
+        raf_watchdog_running: bool,
+    }
+
+    thread_local! {
+        /// マウント ID ごとの登録状態。
+        /// エントリの有無は「このマウントが初期化済みか」の判定にも使う
+        /// （[`drag_drop_effect`] 参照）。
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    /// `mount_id` の世代が `generation` と一致するか（追い越し検知、モジュール doc 参照）。
+    fn is_latest(mount_id: u64, generation: u64) -> bool {
+        ENTRIES.with(|cell| {
+            cell.borrow()
+                .get(&mount_id)
+                .map(|e| e.generation == generation)
+                .unwrap_or(false)
+        })
+    }
+
+    /// `mount_id` で現在ドラッグがホバー中か（[`Entry::hovering`]、モジュール
+    /// doc 参照）。[`handle_drop`] の完了クロージャが、先行ドロップの読み取り中に
+    /// 割り込んだ別のドラッグのホバー状態を上書きしないための読み取り専用問い合わせ
+    /// （codex 指摘、PR #1020）。
+    fn is_hovering(mount_id: u64) -> bool {
+        ENTRIES.with(|cell| {
+            cell.borrow()
+                .get(&mount_id)
+                .map(|e| e.hovering)
+                .unwrap_or(false)
+        })
+    }
+
+    /// `document` に文書全体をドロップ領域とするリスナー 4 本（`dragenter`/`dragover`
+    /// は共有クロージャ）を 1 度だけ登録する。登録に失敗したら登録済みの分を外して
+    /// `Closure` を捨て、失敗を表示する（契約表 9・6、モジュール doc 参照）。
+    fn register(mount_id: u64, applier: Applier<DragDropState>) {
+        ENTRIES.with(|cell| {
+            cell.borrow_mut().insert(mount_id, Entry::default());
+        });
+
+        let Some(window) = web_sys::window() else {
+            applier.apply(|s| s.error = format!("{FAILED_PREFIX}{UNAVAILABLE}"));
+            return;
+        };
+        let Some(document) = window.document() else {
+            applier.apply(|s| s.error = format!("{FAILED_PREFIX}{UNAVAILABLE}"));
+            return;
+        };
+
+        let on_hover: EventClosure = {
+            let applier = applier.clone();
+            Closure::new(move |event: Event| handle_hover(mount_id, event, &applier))
+        };
+        let on_leave: EventClosure = {
+            let applier = applier.clone();
+            Closure::new(move |event: Event| handle_leave(mount_id, event, &applier))
+        };
+        // Esc によるドラッグ取り消しを拾うための 4 本目のリスナー
+        // （モジュール doc「Esc によるドラッグ取り消し」節参照）。
+        let on_keydown: EventClosure = {
+            let applier = applier.clone();
+            Closure::new(move |event: Event| handle_keydown(mount_id, event, &applier))
+        };
+        let on_drop: EventClosure = {
+            let applier = applier.clone();
+            Closure::new(move |event: Event| handle_drop(mount_id, event, &applier))
+        };
+
+        let registered = document
+            .add_event_listener_with_callback("dragenter", on_hover.as_ref().unchecked_ref())
+            .and_then(|()| {
+                document
+                    .add_event_listener_with_callback("dragover", on_hover.as_ref().unchecked_ref())
+            })
+            .and_then(|()| {
+                document.add_event_listener_with_callback(
+                    "dragleave",
+                    on_leave.as_ref().unchecked_ref(),
+                )
+            })
+            .and_then(|()| {
+                document.add_event_listener_with_callback(
+                    "keydown",
+                    on_keydown.as_ref().unchecked_ref(),
+                )
+            })
+            .and_then(|()| {
+                document.add_event_listener_with_callback("drop", on_drop.as_ref().unchecked_ref())
+            })
+            .is_ok();
+
+        if !registered {
+            let _ = document.remove_event_listener_with_callback(
+                "dragenter",
+                on_hover.as_ref().unchecked_ref(),
+            );
+            let _ = document
+                .remove_event_listener_with_callback("dragover", on_hover.as_ref().unchecked_ref());
+            let _ = document.remove_event_listener_with_callback(
+                "dragleave",
+                on_leave.as_ref().unchecked_ref(),
+            );
+            let _ = document.remove_event_listener_with_callback(
+                "keydown",
+                on_keydown.as_ref().unchecked_ref(),
+            );
+            let _ = document
+                .remove_event_listener_with_callback("drop", on_drop.as_ref().unchecked_ref());
+            // ENTRIES からは外さない（終端状態として保持する）。
+            // ここで remove すると `drag_drop_effect` の
+            // `already_initialized` 判定が次回の再描画で false に戻り、
+            // `register` が呼び直されて同じ失敗を無限に繰り返す。
+            applier.apply(|s| s.error = format!("{FAILED_PREFIX}{UNAVAILABLE}"));
+            return;
+        }
+
+        ENTRIES.with(|cell| {
+            if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                entry.on_hover = Some(on_hover);
+                entry.on_leave = Some(on_leave);
+                entry.on_keydown = Some(on_keydown);
+                entry.on_drop = Some(on_drop);
+            }
+        });
+
+        // OS 起点のドラッグ取り消しを検知する監視タイマー（[`handle_watchdog`]
+        // 参照）。4 本のリスナーとは異なり、登録に失敗しても本来のドラッグ &
+        // ドロップ機能（受け取り・キャンセル自体）は成立するため、失敗時は
+        // `FAILED_PREFIX` エラーへは倒さない（契約表 6 は「嘘の成功」を禁じる
+        // ものであり、本体機能が実際に動く状態で補助機能の欠落をエラー扱いに
+        // する必要はない）。ただし監視を諦めるだけだと、OS 側が起点の外部
+        // ドラッグで keydown も届かない環境では hovering が取り消し後も残り
+        // 続ける唯一の検知経路が失われる（codex 指摘、PR #1020）。
+        // `requestAnimationFrame` は `setInterval` とは別の API（CSP 等の
+        // 失敗要因を必ずしも共有しない）のため、代替の終了検知として使う。
+        let on_watchdog: Closure<dyn FnMut()> = {
+            let applier = applier.clone();
+            Closure::new(move || handle_watchdog(mount_id, &applier))
+        };
+        if window
+            .set_interval_with_callback_and_timeout_and_arguments_0(
+                on_watchdog.as_ref().unchecked_ref(),
+                DRAGOVER_WATCHDOG_MS,
+            )
+            .is_ok()
+        {
+            ENTRIES.with(|cell| {
+                if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                    entry.on_watchdog = Some(on_watchdog);
+                }
+            });
+        } else {
+            // ここでは開始しない。ホバー中しか意味の無い監視のため、
+            // フラグだけ立てて実際の起動は [`handle_hover`] がホバー開始時に行う
+            // （[`schedule_raf_watchdog`] 参照、codex 指摘 PR #1020）。
+            ENTRIES.with(|cell| {
+                if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                    entry.raf_watchdog_fallback = true;
+                }
+            });
+        }
+    }
+
+    /// [`register`] の `setInterval` 登録が失敗した場合の代替監視ループ。
+    /// [`handle_watchdog`] と同じ判定を `requestAnimationFrame` の自己再スケジュール
+    /// で回す（登録失敗を代替の終了検知なしに黙って諦めない、codex 指摘 PR #1020）。
+    ///
+    /// ホバー中（[`Entry::hovering`]）だけ回す。ドラッグが一度も始まらない、
+    /// または終了した後まで毎フレーム回り続けると無駄な `handle_watchdog` 呼び出しが
+    /// 続くため（codex 指摘、PR #1020）、[`handle_hover`] がホバー開始のたびに
+    /// この関数を呼んで起動し、tick 自身がホバー終了を検知したら自己再スケジュール
+    /// をやめて [`Entry::raf_watchdog_running`] を下ろす。次にホバーが始まれば
+    /// [`handle_hover`] が再びこの関数を呼んで起動し直す。[`Entry::raf_watchdog_running`]
+    /// で二重起動を防ぐ。
+    ///
+    /// 自己再スケジュールのクロージャは `Rc<RefCell>` で自身を捕捉する定番の
+    /// wasm-bindgen 手筋。`Entry` へは保持させず、この自己参照サイクルだけで
+    /// 生存させる（アンマウント API が無く `on_*` もページ生存中ずっと保持する
+    /// 設計、モジュール冒頭「登録失敗時」節参照）。`window`/`requestAnimationFrame`
+    /// 自体が取れない場合はループを開始しない（多重で失敗を諦めるだけであり、
+    /// 本体機能には影響しない）。ループ終了時（tick 内で自己再スケジュールを
+    /// やめる分岐）に `slot` へ `None` を代入してこの循環を切る。切らないと
+    /// `slot`（`Closure` と捕捉した `applier`）の参照カウントが 0 にならず、
+    /// ドラッグを繰り返すたびに蓄積する（codex 指摘、PR #1020）。
+    fn schedule_raf_watchdog(mount_id: u64, applier: Applier<DragDropState>) {
+        let already_running = ENTRIES.with(|cell| {
+            let mut map = cell.borrow_mut();
+            let Some(entry) = map.get_mut(&mount_id) else {
+                return true;
+            };
+            std::mem::replace(&mut entry.raf_watchdog_running, true)
+        });
+        if already_running {
+            return;
+        }
+
+        let slot: RafWatchdogSlot = Rc::new(RefCell::new(None));
+        let slot_for_tick = slot.clone();
+        *slot.borrow_mut() = Some(Closure::new(move || {
+            handle_watchdog(mount_id, &applier);
+            if is_hovering(mount_id)
+                && let Some(window) = web_sys::window()
+                && let Some(tick) = slot_for_tick.borrow().as_ref()
+                && window
+                    .request_animation_frame(tick.as_ref().unchecked_ref())
+                    .is_ok()
+            {
+                return;
+            }
+            // ホバーが終わった、または `requestAnimationFrame` の再登録に
+            // 失敗した場合はここでループを止める。次のホバー開始時に
+            // `handle_hover` が改めて起動し直す。
+            ENTRIES.with(|cell| {
+                if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                    entry.raf_watchdog_running = false;
+                }
+            });
+            // `slot` は自分自身（この `Closure`）を `slot_for_tick` 経由で
+            // 捕捉する自己参照サイクルのため、ここで `None` を代入して切らないと
+            // Rc の参照カウントが 0 にならず `Closure`（と捕捉した `applier`）が
+            // 解放されない（codex 指摘、PR #1020）。ループ終了はここでしか
+            // 判定しないため、切る場所もここに限定できる。呼び出し中の
+            // `Closure` 自身をここで drop しても、この tick の呼び出しは
+            // 既に開始済みで JS 側はこの後この `Closure` を参照しないため安全
+            // （wasm-bindgen の自己再スケジュール定番手筋の後始末）。
+            *slot_for_tick.borrow_mut() = None;
+        }));
+        let started = web_sys::window().is_some_and(|window| {
+            slot.borrow().as_ref().is_some_and(|tick| {
+                window
+                    .request_animation_frame(tick.as_ref().unchecked_ref())
+                    .is_ok()
+            })
+        });
+        if !started {
+            // 初回登録に失敗したらフラグを戻し、自己参照を切って `Closure` を解放する。
+            // 戻さないと以後のホバーで二重起動とみなされ再試行できない（codex 指摘、PR #1020）。
+            ENTRIES.with(|cell| {
+                if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                    entry.raf_watchdog_running = false;
+                }
+            });
+            *slot.borrow_mut() = None;
+        }
+    }
+
+    /// `dragenter`/`dragover` 共有ハンドラ。既定動作を止め、ドロップ可能を示す
+    /// カーソルにし、ホバー未開始のときだけ [`begin_hover`] を送る（モジュール doc
+    /// 「ホバー中の抑止」節参照）。
+    ///
+    /// ファイルを含まないドラッグ（テキスト選択等）は `prevent_default` も
+    /// [`begin_hover`] も行わず無視する。ここで `prevent_default` すると
+    /// document がそのドラッグの有効な drop target になってしまい、離した際に
+    /// `drop` イベントが発火する。`handle_drop` はファイル種別の項目のみを
+    /// 候補にするため、ファイルが 1 件も無いドロップは 0 件の読み取り結果となり
+    /// 「受け取れるファイルがありませんでした」という誤った失敗表示になる
+    /// （PR #1020 レビュー指摘）。
+    fn handle_hover(mount_id: u64, event: Event, applier: &Applier<DragDropState>) {
+        let event: DragEvent = event.unchecked_into();
+        let Some(dt) = event.data_transfer() else {
+            return;
+        };
+        if !has_file_item(&dt) {
+            return;
+        }
+        event.prevent_default();
+        dt.set_drop_effect("copy");
+        // 監視タイマー（[`handle_watchdog`]）が「セッション終了」と誤判定しない
+        // よう、ホバー中かどうかに関わらず毎回時刻を更新する。
+        let now = js_sys::Date::now();
+        let (already_hovering, raf_watchdog_fallback) = ENTRIES.with(|cell| {
+            let mut map = cell.borrow_mut();
+            let Some(entry) = map.get_mut(&mount_id) else {
+                return (false, false);
+            };
+            entry.last_dragover_ms = now;
+            (entry.hovering, entry.raf_watchdog_fallback)
+        });
+        if already_hovering {
+            return;
+        }
+        ENTRIES.with(|cell| {
+            if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                entry.hovering = true;
+            }
+        });
+        // `setInterval` 監視が使えない環境では、ホバー開始のこのタイミングで
+        // `requestAnimationFrame` 監視ループを起動する（常時回さずホバー中だけ
+        // 動かす、[`schedule_raf_watchdog`] 参照、codex 指摘 PR #1020）。
+        if raf_watchdog_fallback {
+            schedule_raf_watchdog(mount_id, applier.clone());
+        }
+        applier.apply(begin_hover);
+    }
+
+    /// `hovering` フラグを `false` へ倒し、直前の値を返す（[`handle_leave`]/
+    /// [`handle_keydown`] 共通、モジュール doc「取り消し判定」節参照）。
+    fn take_hovering(mount_id: u64) -> bool {
+        ENTRIES.with(|cell| {
+            let mut map = cell.borrow_mut();
+            let Some(entry) = map.get_mut(&mount_id) else {
+                return false;
+            };
+            std::mem::take(&mut entry.hovering)
+        })
+    }
+
+    /// `dragleave` ハンドラ。`relatedTarget` が無く、かつポインター座標が
+    /// ビューポート外にあるときだけ取り消しとみなす（モジュール doc
+    /// 「取り消し判定」節参照。再描画由来の疑似 leave を区別するため）。
+    fn handle_leave(mount_id: u64, event: Event, applier: &Applier<DragDropState>) {
+        let event: MouseEvent = event.unchecked_into();
+        if event.related_target().is_some() {
+            return;
+        }
+        if !is_outside_viewport(event.client_x(), event.client_y()) {
+            return;
+        }
+        if take_hovering(mount_id) {
+            applier.apply(cancel_hover);
+        }
+    }
+
+    /// `keydown` ハンドラ。`Escape` のときだけ、`hovering` が残っていれば
+    /// [`cancel_hover`] を送る（モジュール doc「Esc によるドラッグ取り消し」節参照）。
+    /// `dragend` に頼らない理由は同節参照（OS 側が起点の外部ドラッグでは
+    /// 文書にドラッグ元が無く `dragend` が届かない）。`drop` 成立時は
+    /// `handle_drop` が既に `hovering` を `false` へ倒しているため、
+    /// ドロップ後に Esc が押されても何もしない（再入防止）。
+    fn handle_keydown(mount_id: u64, event: Event, applier: &Applier<DragDropState>) {
+        let event: KeyboardEvent = event.unchecked_into();
+        if event.key() != "Escape" {
+            return;
+        }
+        if take_hovering(mount_id) {
+            applier.apply(cancel_hover);
+        }
+    }
+
+    /// `setInterval` から定期的に呼ばれる監視ハンドラ。OS 側が起点の外部ドラッグ
+    /// （Finder/エクスプローラ等）を Esc で取り消すと、文書に `keydown` が届くとは
+    /// 限らず（ネイティブドラッグ中は OS がキー入力を横取りすることがある）、
+    /// `dragleave` もポインターが動いていなければビューポート内判定のまま無視される
+    /// ため、[`handle_keydown`]/[`handle_leave`] のどちらにも掛からず `hovering` が
+    /// 残り続け得る（codex 指摘、PR #1020）。`dragover` はホバー中 UA が
+    /// 継続的に（数百 ms 間隔で）発火させ続ける仕様のため、一定時間
+    /// （[`DRAGOVER_STALE_MS`]）途切れたら、経路に依存しない最終防波堤として
+    /// セッション終了（取り消し含む）とみなし `hovering` を倒す。
+    ///
+    /// ponytail: 固定しきい値によるヒューリスティック。`DRAGOVER_STALE_MS` より
+    /// `dragover` の発火間隔が長い環境では、実際はまだホバー中のドラッグを
+    /// 誤って取り消し扱いにし得る（次の `dragover` で [`handle_hover`] が
+    /// 再び `begin_hover` を送り直すため実害は表示のちらつきに留まる）。しきい値の
+    /// 妥当性は実機確認で調整する（out-of-scope-tracking.md 対象、実機確認は
+    /// 人間担当）。
+    fn handle_watchdog(mount_id: u64, applier: &Applier<DragDropState>) {
+        let stale = ENTRIES.with(|cell| {
+            cell.borrow()
+                .get(&mount_id)
+                .map(|e| e.hovering && js_sys::Date::now() - e.last_dragover_ms > DRAGOVER_STALE_MS)
+                .unwrap_or(false)
+        });
+        if stale && take_hovering(mount_id) {
+            applier.apply(cancel_hover);
+        }
+    }
+
+    /// `drop` ハンドラ。`DataTransfer` の中身が消える前に候補一覧を同期で確定させ、
+    /// 世代を払い出してから非同期で 1 件ずつ読む（モジュール doc「世代管理」節参照）。
+    fn handle_drop(mount_id: u64, event: Event, applier: &Applier<DragDropState>) {
+        let event: DragEvent = event.unchecked_into();
+        // ファイルを含まないドロップ（テキスト等）は受け取りの対象外。状態を変えず、
+        // 既定動作も止めずに返す（失敗として表示しない、契約表 6・codex 指摘 PR #1020）。
+        // `drop` 時点の `types` はどのブラウザでも確定している（[`has_file_item`] 参照）。
+        if !event.data_transfer().is_some_and(|dt| has_file_item(&dt)) {
+            if take_hovering(mount_id) {
+                applier.apply(cancel_hover);
+            }
+            return;
+        }
+        event.prevent_default();
+        ENTRIES.with(|cell| {
+            if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                entry.hovering = false;
+            }
+        });
+
+        // 上限・超過件数はファイル種別（`kind() == "file"`）の項目数だけを基準に決め、保持する候補は先頭
+        // MAX_DROP_FILES 件に絞る（`crate::web::collect_candidates`、PR #1020 レビュー指摘・codex 指摘）。
+        let (candidates, overflow) = event
+            .data_transfer()
+            .map(|dt| {
+                let (candidates, total) = collect_candidates(&dt);
+                (candidates, total.saturating_sub(MAX_DROP_FILES))
+            })
+            .unwrap_or_default();
+        let generation = ENTRIES.with(|cell| {
+            let mut map = cell.borrow_mut();
+            let entry = map.entry(mount_id).or_default();
+            entry.generation = entry.generation.wrapping_add(1);
+            entry.generation
+        });
+
+        applier.apply(move |s| begin_drop_read(s, generation));
+
+        let applier = applier.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let mut items = Vec::new();
+            for candidate in candidates.into_iter().take(MAX_DROP_FILES) {
+                items.push(into_drop_item(read_candidate(candidate).await));
+                if !is_latest(mount_id, generation) {
+                    break;
+                }
+            }
+            items.extend(overflow_item(overflow));
+            applier.apply(move |s| {
+                if is_current_generation(s, generation) {
+                    finish_drop_with_overflow(s, items, overflow);
+                    // finish_drop_with_overflow は s.hovering を無条件で false に
+                    // 倒す。だがこの完了は非同期（読み取り中）に届くため、その間に
+                    // 別のファイルが文書上へドラッグされ始めていると、Entry.hovering
+                    // （dragover 間引き用のローカル真値）は既に true になっている。
+                    // ここで再同期しないと、Entry.hovering == true のため以後の
+                    // dragover が begin_hover を呼ばず（handle_hover の間引き）、
+                    // 実際にはホバー中なのに s.hovering == false のまま固着する
+                    // （codex 指摘、PR #1020）。
+                    if is_hovering(mount_id) {
+                        begin_hover(s);
+                    }
+                }
+            });
+        });
+    }
+
+    /// `mount_with_effect` へ渡す effect。`drag_drop` 画面のホバー・ドロップ検知を
+    /// 継続駆動する。要求フラグを持たない画面（ホバー・ドロップはユーザー操作
+    /// そのもの）のため、「[`ENTRIES`] に既にエントリがあれば以降は初期化しない」
+    /// という形で「処理すべき要求が無ければ何もしない」契約を満たす
+    /// （`fandhe-cap-tilt-motion` の wasm32 版 `tilt_ball_effect` と同じ考え方）。
+    pub fn drag_drop_effect(_state: &DragDropState, applier: &Applier<DragDropState>) {
+        let mount_id = applier.mount_id();
+        let already_initialized = ENTRIES.with(|cell| cell.borrow().contains_key(&mount_id));
+        if already_initialized {
+            return;
+        }
+        register(mount_id, applier.clone());
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use web_screen::drag_drop_effect;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
