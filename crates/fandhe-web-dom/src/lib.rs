@@ -23,8 +23,6 @@
 //!   純関数（事前判定・読了後の再確認・超過分の集約）は native からもテストできるよう `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
 //!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
-//! - [`ar`]: 「AR 表示」画面の Web 経路（親 #90、Issue #309）。WebXR `immersive-ar` + `dom-overlay`。
-//!   純関数（姿勢 → 状態・失敗の写像・tick 判定）のみ `wasm32` gate の外に置く
 //!
 //! # 他 sub-issue との分界（TASK-4.4）
 //!
@@ -42,13 +40,6 @@ mod data_url_cache;
 pub mod dom_tree;
 pub mod html;
 pub mod ime;
-
-/// 非同期の再開後に結果を採用してよいか（マウント生存・同じ世代がまだ動いている）。
-/// ar が使う（compass の Web 経路を機能 crate へ移した #1506 でここへ残した）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -> bool {
-    live && entry_session == Some(started)
-}
 
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
@@ -71,8 +62,6 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`drag_drop`] と同じ理由で gate を外す。
-pub mod ar;
 /// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`drag_drop`] と同じ理由で純関数は
 /// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;

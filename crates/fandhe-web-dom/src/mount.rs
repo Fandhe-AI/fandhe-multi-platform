@@ -56,7 +56,7 @@ use super::ime::{composition_phase_from_event_type, ime_event_from_composition};
 
 // `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層、#1185）へ
 // 切り出した。未移行の機能モジュールが `crate::mount::…` のまま使えるよう再公開する。
-pub(crate) use fandhe_platform_web::{is_live, root_of};
+pub(crate) use fandhe_platform_web::root_of;
 use fandhe_platform_web::{on_mount_release, register_mount, RenderTrigger};
 pub use fandhe_platform_web::{Applier, WebEffect};
 
@@ -305,7 +305,6 @@ pub fn mount_with_effect<S: 'static>(
 /// 機能を crate へ移すときは、その行をここから消し、機能側の effect の入口で
 /// `fandhe_platform_web::on_mount_release` に登録する。
 fn release_features(mount_id: u64) {
-    super::ar::release_mount(mount_id);
     super::print_page::release_mount(mount_id);
     super::autofill_otp::release_mount(mount_id);
     super::pen_stylus::release_mount(mount_id);

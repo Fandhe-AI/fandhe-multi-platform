@@ -109,7 +109,7 @@ fandhe-cap-tilt-motion = { path = "../fandhe-cap-tilt-motion" }
 fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
 # system-accent-color の Web 実装（`system_accent_color_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }
-# Issue #1187: AR 表示の純関数・定数（`checked_reading`・`READ_INTERVAL` など）の正本。Web 実装の本体は本クレートに残す。
+# ar の Web 実装（`ar_show_effect`）は機能 crate へ移した（#1520）。demo.rs が effect として渡す。
 fandhe-cap-ar = { path = "../fandhe-cap-ar" }
 # nlp の Web 実装（`nlp_segment_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-nlp = { path = "../fandhe-cap-nlp" }
