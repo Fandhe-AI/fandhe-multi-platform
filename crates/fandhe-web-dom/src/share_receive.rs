@@ -58,6 +58,21 @@ pub fn shared_payload(search: &str) -> Option<Vec<u8>> {
     })
 }
 
+/// クエリ（`location.search`）の共有パラメーターを受け口へ通す純関数。どちらのキーも無ければ数えず `false`
+/// （履歴も書き換えない）。弾いた場合も件数へ反映済みのため検査の結果は捨て、読んだことだけを返す。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn ingest_search(
+    inbox: &fandhe_cap_share_receive::ShareInbox,
+    search: &str,
+    now_unix_ms: u64,
+) -> bool {
+    let Some(raw) = shared_payload(search) else {
+        return false;
+    };
+    let _ = inbox.receive_bytes(Some(&raw), now_unix_ms);
+    true
+}
+
 /// 共有パラメーターを消した後の URL（パス + 固定の画面指定）。受信値は混ぜない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub fn cleaned_url(pathname: &str) -> String {
@@ -74,7 +89,7 @@ mod web {
     };
     use wasm_bindgen::JsValue;
 
-    use super::{cleaned_url, shared_payload};
+    use super::{cleaned_url, ingest_search};
     use crate::mount::Applier;
 
     static INBOX: ShareInbox = ShareInbox::new();
@@ -90,12 +105,10 @@ mod web {
             let Ok(search) = window.location().search() else {
                 return;
             };
-            let Some(raw) = shared_payload(&search) else {
-                return;
-            };
             // 受信時刻は表示用で経過時間には使わないため壁時計でよい。
-            // 弾いた場合も件数へ反映済みのため結果は捨てる。
-            let _ = INBOX.receive_bytes(Some(&raw), js_sys::Date::now() as u64);
+            if !ingest_search(&INBOX, &search, js_sys::Date::now() as u64) {
+                return;
+            }
             let pathname = window.location().pathname().unwrap_or_default();
             if let Ok(history) = window.history() {
                 // 失敗しても表示には影響させない。
@@ -211,6 +224,34 @@ mod tests {
         let inbox = ShareInbox::new();
         assert!(inbox.receive_bytes(Some(&raw), 1).is_err());
         assert_eq!(inbox.snapshot().rejected, 1);
+    }
+
+    /// 読み込み時の流れ（キーが無ければ数えない・あれば 1 件として検査に通す）を固める。
+    #[test]
+    fn ingest_search_counts_only_share_keys() {
+        let inbox = ShareInbox::new();
+        assert!(!ingest_search(&inbox, "?screen=share_receive_show", 1));
+        assert_eq!(inbox.snapshot().seq, 0);
+
+        assert!(ingest_search(
+            &inbox,
+            "?share_text=hi&share_url=https%3A%2F%2Fa.b",
+            2
+        ));
+        let snap = inbox.snapshot();
+        assert_eq!((snap.seq, snap.rejected), (1, 0));
+        let last = snap.last.expect("受け取ったテキスト");
+        assert_eq!(
+            (last.text.as_str(), last.received_at_unix_ms),
+            ("hi\nhttps://a.b", 2)
+        );
+
+        // 空・不正 UTF-8 は読んだ扱い（履歴を消す）で、件数だけ数えて最新の 1 件は残す。
+        assert!(ingest_search(&inbox, "?share_text=", 3));
+        assert!(ingest_search(&inbox, "?share_text=%FF", 4));
+        let snap = inbox.snapshot();
+        assert_eq!((snap.seq, snap.rejected), (3, 2));
+        assert_eq!(snap.last.expect("前の 1 件").text, "hi\nhttps://a.b");
     }
 
     #[test]
