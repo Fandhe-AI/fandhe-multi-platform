@@ -36,6 +36,7 @@
 //! - clear: `metadata` を外して `playbackState` を `none` にする。action handler は `null` にせず残し、受け口は
 //!   [`SharedOsCommand::disarm`] で閉じる（`null` にするとブラウザの既定動作がページの `<audio>` を直接動かすため。トレイトの
 //!   「受け口を外す」は Web ではこの意味）。handler を外すのは持ち主が替わるときと shutdown
+//!   （shutdown は持ち主が公開入口かマウントかを問わず外し、DOM 出力の画面の全マウントの受け口も disarm する）
 //! - 持ち主: `mediaSession` はページに 1 つなので、最後に publish した側（公開入口か、DOM 出力の画面の 1 マウント）が持つ。替わるときは
 //!   前の持ち主の表示と handler を外し、その受け口を disarm する
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの

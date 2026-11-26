@@ -8,7 +8,7 @@
 //! - web-sys の `MediaSession`・`MediaMetadata` は `web_sys_unstable_apis` が要るため `js_sys::Reflect` で呼ぶ
 //! - action handler は `push` して持ち主の `wake` を呼ぶだけ。`document.hidden` の間に届いた操作は捨てる
 //! - [`clear`] は曲名と再生状態を消すが handler は `null` にしない（既定動作が `<audio>` を直接動かすため）。
-//!   handler を外すのは持ち主が替わるときと [`release`]（shutdown・マウントの破棄）
+//!   handler を外すのは持ち主が替わるときと [`release`]（マウントの破棄はそのマウントだけ、shutdown は持ち主の種類によらない）
 //! - `Closure` は表から取り出したあと、借用の外で次のタスクへ延ばして drop する。例外の `message` は読まない
 
 /// `MediaSession.playbackState` の値。
@@ -16,8 +16,28 @@ fn playback_state(playing: bool) -> &'static str {
     if playing { "playing" } else { "paused" }
 }
 
+/// `mediaSession` の持ち主。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// 公開入口（`platform_now_playing_controls()`）。
+    Entry,
+    /// DOM 出力の画面の 1 マウント（`Applier::mount_id`）。
+    Mount(u64),
+}
+
+/// [`release`] の対象が今の持ち主に当たるか。`None` は持ち主の種類を問わない（shutdown。`mediaSession` はページに 1 つ）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn targets(target: Option<Holder>, owner: Holder) -> bool {
+    target.is_none_or(|t| t == owner)
+}
+
+/// shutdown の片付けの対象。公開入口の shutdown でも DOM のマウントが持つ表示と handler を外す。
+#[cfg(any(target_arch = "wasm32", test))]
+const SHUTDOWN_TARGET: Option<Holder> = None;
+
 #[cfg(target_arch = "wasm32")]
-pub(crate) use browser::{Holder, WebNowPlaying, clear, is_hidden, publish, release};
+pub(crate) use browser::{WebNowPlaying, clear, is_hidden, publish, release};
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
@@ -28,22 +48,13 @@ mod browser {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::spawn_local;
 
-    use super::playback_state;
+    use super::{Holder, SHUTDOWN_TARGET, playback_state, targets};
     use crate::contract::{
         DEMO_TITLE, NowPlaying, NowPlayingInfo, OsMediaCommand, SharedOsCommand,
     };
     use crate::error::NowPlayingControlsError;
 
     type Handler = Closure<dyn FnMut(JsValue)>;
-
-    /// `mediaSession` の持ち主。
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum Holder {
-        /// 公開入口（`platform_now_playing_controls()`）。
-        Entry,
-        /// DOM 出力の画面の 1 マウント（`Applier::mount_id`）。
-        Mount(u64),
-    }
 
     struct Owner {
         holder: Holder,
@@ -183,11 +194,11 @@ mod browser {
         }
     }
 
-    /// `holder` が持ち主なら handler まで外す（shutdown・マウントの破棄）。冪等。
-    pub(crate) fn release(holder: Holder) {
+    /// `target` が持ち主に当たれば（`None` は誰でも）handler まで外す（shutdown・マウントの破棄）。冪等。
+    pub(crate) fn release(target: Option<Holder>) {
         let owned = OWNER.with(|o| {
             let mut o = o.borrow_mut();
-            if o.as_ref().is_some_and(|e| e.holder == holder) {
+            if o.as_ref().is_some_and(|e| targets(target, e.holder)) {
                 o.take()
             } else {
                 None
@@ -210,7 +221,7 @@ mod browser {
             clear(Holder::Entry);
         }
         fn shutdown(&self) {
-            release(Holder::Entry);
+            release(SHUTDOWN_TARGET);
         }
     }
 }
@@ -223,5 +234,15 @@ mod tests {
     fn playback_state_values() {
         assert_eq!(playback_state(true), "playing");
         assert_eq!(playback_state(false), "paused");
+    }
+
+    /// shutdown は DOM のマウントが持ち主でも外す（公開入口だけに当てると表示・handler・受け口が残る）。
+    #[test]
+    fn shutdown_targets_any_owner() {
+        assert!(targets(SHUTDOWN_TARGET, Holder::Entry));
+        assert!(targets(SHUTDOWN_TARGET, Holder::Mount(7)));
+        assert!(targets(Some(Holder::Mount(7)), Holder::Mount(7)));
+        assert!(!targets(Some(Holder::Mount(7)), Holder::Mount(8)));
+        assert!(!targets(Some(Holder::Entry), Holder::Mount(7)));
     }
 }

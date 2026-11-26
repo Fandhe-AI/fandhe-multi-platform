@@ -262,6 +262,8 @@ pub fn reset_pending_tracking() {
 /// アプリ終了時に表示を取り下げる（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。
 pub fn shutdown() {
     commands().disarm();
+    #[cfg(target_arch = "wasm32")]
+    dom::shutdown_mounts();
     platform_now_playing().shutdown();
 }
 
@@ -309,7 +311,19 @@ mod dom {
         if let Some(m) = m {
             m.cmds.disarm();
         }
-        crate::web::release(Holder::Mount(mount));
+        crate::web::release(Some(Holder::Mount(mount)));
+    }
+
+    /// 終了処理（`crate::shutdown`）。全マウントの受付を止め、出した状態を忘れる（次の同期で出し直す）。
+    /// `mediaSession` の持ち主は `NowPlaying::shutdown` が種類によらず外す。
+    pub(super) fn shutdown_mounts() {
+        // disarm は Rust の Mutex だけで JS へ触れないため借用の内側でよい。
+        MOUNTS.with(|m| {
+            for s in m.borrow_mut().values_mut() {
+                s.shown = None;
+                s.cmds.disarm();
+            }
+        });
     }
 
     /// 毎フレームの同期。`Loading`（再開の確定待ち）の間は表示も保留中の操作も残す。
