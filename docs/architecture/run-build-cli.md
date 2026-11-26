@@ -22,7 +22,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 | windows・linux | `cargo build`。`--os` がホストと違えば止める | `cargo run` |
 | android | gen（Android の分だけ）→ 殻を生成 → `cargo ndk -t <abi>... build --lib` → `gradle :app:assembleDebug`（`--release` は `:app:bundleRelease`、署名必須） | build のあと `adb install -r` → `adb shell am start -W -n <application-id>/com.fandhe.platform.MainActivity` → `adb shell pidof <application-id>`（`--release` は `:app:assembleRelease`） |
 | ios | gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist を置く → `codesign --force --sign - --timestamp=none` | build のあと `xcrun simctl install <UDID> <.app>` → `xcrun simctl launch --terminate-running-process <UDID> <bundle-id>` |
-| web | `cargo build --lib --target wasm32-unknown-unknown` → 出力先を作り直す → `wasm-bindgen --target web` →（`--release` は `wasm-opt -Os`）→ `web/`・manifest・フォントを足す | build のあと、cargo-fandhe 自身が 127.0.0.1 の空きポートで配り、URL を出す（Ctrl-C で終了） |
+| web | `cargo build --lib --target wasm32-unknown-unknown` → 出力先を作り直す → `wasm-bindgen --target web` →（`--release` は `wasm-opt -Os`）→ `web/`・機能の `web.files`・manifest・フォントを足す | build のあと、cargo-fandhe 自身が 127.0.0.1 の空きポートで配り、URL を出す（Ctrl-C で終了） |
 
 - Web の出力先は `<target_dir>/fandhe/<package 名>/web/` です。`cargo build` が成功したあと、`wasm-bindgen` の前にこのディレクトリを消して作り直します（コンパイルに失敗しても前回の成果物は残ります）
   （`target_dir` の配下で、途中に symlink が無いことを確かめてから消します）。`wasm-bindgen` の出力は直下に置きます
@@ -30,6 +30,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   （`web/` 自身が symlink なら無いものとして扱い、配下の symlink は写しません）。`web/index.html` が無ければ（symlink も無いものとして扱います）、全画面の canvas を持つ
   既定の `index.html` を出します。`[package.metadata.fandhe-app.web]` があれば、`web/` の写しのあとに
   `cargo fandhe gen --os web` と同じ manifest を置きます（テーブル以外の書き方は gen と同じエラーです）
+- wasm32 で到達した機能の `web.files`（`capability-declaration.md` 2.1 節）を、`web/` の写しのあと・manifest の前に成果物の直下へ写します。
+  名前が別の機能やアプリの `web/` 直下の項目と重なれば、どの 2 つが重なったかを出して何も写さずに止めます。宣言の無いアプリの成果物は変わりません。
+  そのため `fandhe-app.web` の無いアプリでも、他の OS と同じく依存にある機能の宣言を全件検証し、壊れた宣言があれば止まります
 - フォント（Noto Sans JP）は、依存に `fandhe-fonts` があれば
   （描画層は wasm32 以外でだけ依存するため、対象を絞らない依存解決から探します）`fonts/noto-sans-jp-regular.otf` へ写します。無ければ既定フォントで続行します
 - 配信は GET だけで、配信ディレクトリ配下の通常ファイルだけを返します（`..`・絶対パス・ドライブ文字・symlink は 400）。

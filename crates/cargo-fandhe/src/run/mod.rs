@@ -31,7 +31,8 @@ use crate::native::{
     app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay, AppInfo,
     ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH, WEB_TRIPLE,
 };
-use crate::workspace::run_metadata;
+use crate::reach::reachable;
+use crate::workspace::{collect, run_metadata, Found};
 
 /// 対象 OS。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +176,9 @@ pub struct App {
     pub font: Option<PathBuf>,
     /// `cargo fandhe gen --os web` 相当の manifest の中身。`fandhe-app.web` があるアプリだけ `Some`。
     pub web_manifest: Option<String>,
+    /// wasm32 で到達した機能の `web.files`（成果物の直下での名前 → 写し元の絶対パス）。Web のときだけ調べる。
+    /// 名前の衝突（機能どうし・アプリの `web/`）は `load_app` が止める。
+    pub web_files: BTreeMap<String, PathBuf>,
     /// `fandhe-app.android.application-id`（Android のときだけ読む）。
     pub application_id: Option<String>,
     /// `fandhe-app.android.application-attributes`（Android のときだけ読む）。殻の `<application>` の属性を置き換える・足す。
@@ -389,6 +393,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         web_has_index: false,
         font: None,
         web_manifest: None,
+        web_files: BTreeMap::new(),
         application_id: None,
         application_attributes: BTreeMap::new(),
         android_gen: None,
@@ -419,6 +424,12 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             app.web_has_index = app.web_dir.as_deref().is_some_and(|d| {
                 std::fs::symlink_metadata(d.join("index.html")).is_ok_and(|m| m.is_file())
             });
+            let reach = reachable(&meta);
+            let found: Vec<Found> = collect(&meta)?
+                .into_iter()
+                .filter(|f| reach.contains(&f.pkg_id))
+                .collect();
+            app.web_files = web::collect_files(&found, app.web_dir.as_deref())?;
             // `fandhe-app.web` がテーブル以外ならここで gen と同じエラーで止まる（基礎 manifest の読み込みも同じ関数）。
             if !cfg["web"].is_null() {
                 app.web_manifest = generate_web(opts.manifest.as_deref())?
