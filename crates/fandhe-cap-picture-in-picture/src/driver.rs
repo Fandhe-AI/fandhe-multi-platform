@@ -8,12 +8,10 @@
 //!
 //! [`platform_picture_in_picture`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple.rs`、iOS: `ios.rs`、
-//! Android: `android.rs`。いずれも実装済み）。それ以外（Windows は保留、Linux）は
-//! `UnsupportedPictureInPicture` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない
-//! （`fandhe-web-dom::picture_in_picture`）。本 crate の `web.rs` へ移した後（#1517）は、[`platform_picture_in_picture`] の
-//! wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `pip_show_effect`（`fandhe_platform_web::Applier` を
-//! 受け取る）がマウントごとに Web の実装を持つ。本ファイルのネイティブ版の effect は期限を `Instant` で測るため wasm32 では外す
-//! （`contract.rs` の「Web（wasm32）」）。
+//! Android: `android.rs`、Web: `web.rs`（#1517 で `fandhe-web-dom` から移した）。いずれも実装済み）。それ以外（Windows は保留、
+//! Linux）は `UnsupportedPictureInPicture` 固定で、ダミーの成功実装へは倒さない。DOM 出力の画面は同名の wasm32 版 `pip_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を 1 つ持ち、公開入口と共有しない。本ファイルのネイティブ版の
+//! effect は期限を `Instant` で測るため wasm32 では外す（`contract.rs` の「Web（wasm32）」）。
 //!
 //! # 並行性
 //!
@@ -23,14 +21,22 @@
 //! 状態は pull 型で、画面が `Idle` / `Failed` 以外の間 [`POLL_INTERVAL`] で再描画を予約する。
 //! 開始は利用者の操作に限り、画面を開いたときに自動で行うのは準備だけ。
 
-use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+use std::sync::{Arc, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
 use crate::contract::UnsupportedPictureInPicture;
-use crate::contract::{
-    POLL_INTERVAL, PictureInPicture, PipFailure, PipPhase, START_DEADLINE, frame_color,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{POLL_INTERVAL, frame_color};
+use crate::contract::{PictureInPicture, PipFailure, PipPhase, START_DEADLINE};
 use crate::error::PictureInPictureError;
 
 use fandhe_core::screens::pip_show::{
@@ -38,6 +44,7 @@ use fandhe_core::screens::pip_show::{
     mark_command_taken, prepare, set_preview, take_command,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// OS の生コードを含まない固定の失敗文言。
@@ -60,19 +67,33 @@ pub fn platform_picture_in_picture() -> &'static Arc<dyn PictureInPicture> {
         {
             crate::android::implementation()
         }
-        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+        // 状態が非同期に変わったら次のフレームを起こす。
+        #[cfg(target_arch = "wasm32")]
+        {
+            Arc::new(crate::web::WebPictureInPicture::new(std::rc::Rc::new(
+                fandhe_runtime::request_repaint,
+            )))
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android",
+            target_arch = "wasm32"
+        )))]
         {
             Arc::new(UnsupportedPictureInPicture)
         }
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
 #[derive(Default)]
 struct Session {
     inner: Mutex<SessionInner>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct SessionInner {
     /// 処理済みの要求世代（`mark_command_taken` の反映前に二重処理しない）。
@@ -91,16 +112,19 @@ struct SessionInner {
     last_report: Option<Instant>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
 /// Activity 再生成時（`android_main` の再実行）に、ドライバの記録を破棄して小窓を止める。
 /// 画面状態は `default()` に戻るため、処理済み世代を残すと次の準備が飲み込まれる。
 pub fn reset_pending_tracking() {
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(s) = SESSION.get() {
         reset_session(s, platform_picture_in_picture());
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn reset_session(session: &Session, pip: &Arc<dyn PictureInPicture>) {
     let mut inner = session.inner.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(g) = inner.device_gen {
@@ -109,6 +133,7 @@ fn reset_session(session: &Session, pip: &Arc<dyn PictureInPicture>) {
     *inner = SessionInner::default();
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 失敗・期限切れの確定時に、小窓の資源を phase を問わず全部解放し、ドライバの追跡も消す。
 /// 先に `stop` を呼ぶのは、開始済みの小窓を遅れて残さないため（`shutdown` は冪等で再 `prepare` 可能）。
 fn release_resources(inner: &mut SessionInner, pip: &Arc<dyn PictureInPicture>) {
@@ -139,6 +164,7 @@ fn snapshot_failure(f: PipFailure) -> PipShowFailure {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn send_update(sender: &CompletionSender<PipShowState>, generation: u64, update: PipShowUpdate) {
     // 受信側がドロップ済み（終了中）の送信失敗は無視してよい。
     let _ = sender.send(Box::new(move |s: &mut PipShowState| {
@@ -163,6 +189,7 @@ fn report_for(screen: &PipShowPhase, device: PipPhase) -> Option<PipShowUpdate> 
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 1 フレームぶんの処理。要求の発送、snapshot の反映、期限判定、プレビュー更新を行い、
 /// 次に再描画を予約した間隔（予約しなければ `None`）を返す。
 fn drive(
@@ -236,6 +263,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn handle_command(
     inner: &mut SessionInner,
     sender: &CompletionSender<PipShowState>,
@@ -286,6 +314,7 @@ fn handle_command(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// 現在の資源の snapshot を、世代が一致するときだけ画面へ送る。
 fn report_snapshot(
     inner: &mut SessionInner,
@@ -307,6 +336,7 @@ fn report_snapshot(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `pip_show` 画面用に配線される effect ドライバ。
 pub fn pip_show_effect(state: &PipShowState, sender: &CompletionSender<PipShowState>) {
     register_teardown();
@@ -320,7 +350,10 @@ pub fn pip_show_effect(state: &PipShowState, sender: &CompletionSender<PipShowSt
 }
 
 /// アプリ終了時に小窓の資源を解放する（終了処理の登録表（`fandhe_runtime::teardown`）が呼ぶ）。
+/// Web では公開入口に加えて DOM 出力の画面の全マウントの資源も解放する（持ち主の種類によらない）。
 pub fn shutdown() {
+    #[cfg(target_arch = "wasm32")]
+    dom::shutdown_mounts();
     platform_picture_in_picture().shutdown();
 }
 
@@ -333,9 +366,326 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+pub use dom::pip_show_effect;
+
+/// 起点から期限以上経ったか（`performance.now()` の単調時計、ミリ秒）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn is_late(started_ms: f64, now_ms: f64, deadline: std::time::Duration) -> bool {
+    now_ms - started_ms >= deadline.as_secs_f64() * 1000.0
+}
+
+/// 画面が終了を要求していないのに実装が閉じ始めた（Web の `pagehide`）なら、通常の「小窓をやめる」と同じ
+/// `stop` に載せる。要求の発送で期限が張られ、閉じたことの確定か期限切れの `expire` まで追う（契約表 6）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn follow_self_stop(state: &mut PipShowState, device: PipPhase) {
+    if device == PipPhase::Stopping
+        && matches!(state.phase, PipShowPhase::Starting | PipShowPhase::Active)
+    {
+        fandhe_core::screens::pip_show::stop(state);
+    }
+}
+
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
+/// マウントごとに `crate::web` の実装を 1 つ持ち、snapshot はネイティブと同じ [`report_for`] で画面へ写す。期限は
+/// `performance.now()` と `setTimeout` で測る。実装の呼び出しと書き戻し（`Applier::apply`）は表の借用の外で行う。
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen_futures::spawn_local;
+
+    use super::*;
+    use crate::web::{WebPictureInPicture, color_at};
+
+    type WebApplier = fandhe_platform_web::Applier<PipShowState>;
+    type Timer = (i32, Closure<dyn FnMut()>);
+
+    /// マウント 1 つの小窓。
+    struct Mount {
+        applier: WebApplier,
+        pip: Rc<WebPictureInPicture>,
+        /// 処理済みの要求の世代（同じ要求を二重に起動しない）。
+        dispatched: u64,
+        /// `prepare` が返した世代。解放したら `None`。
+        device_gen: Option<u64>,
+        /// 準備・開始・終了の確定待ちの（画面の世代, 起点, 期限のタイマー）。
+        pending: Option<(u64, f64, Option<Timer>)>,
+        /// 画面内プレビューの色替えの起点（準備の直前）。
+        prepared_at: Option<f64>,
+    }
+
+    thread_local! {
+        static MOUNTS: RefCell<HashMap<u64, Mount>> = RefCell::new(HashMap::new());
+    }
+
+    fn now_ms() -> f64 {
+        web_sys::window()
+            .and_then(|w| w.performance())
+            .map_or(0.0, |p| p.now())
+    }
+
+    /// 期限のタイマー。発火したら次のタスクで `timed_out` を呼ぶ。
+    fn set_timer(mount: u64, g: u64) -> Option<Timer> {
+        let cb: Closure<dyn FnMut()> =
+            Closure::new(move || spawn_local(async move { timed_out(mount, g) }));
+        let id = web_sys::window()?
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                START_DEADLINE.as_millis() as i32,
+            )
+            .ok()?;
+        Some((id, cb))
+    }
+
+    /// 表から取り出した後に呼ぶ（借用の内側で `Closure` を drop しない）。
+    fn clear_timer(t: Option<Timer>) {
+        if let (Some((id, _cb)), Some(w)) = (t, web_sys::window()) {
+            w.clear_timeout_with_handle(id);
+        }
+    }
+
+    /// 期限のタイマーを止め、`stop` してから資源を解放する（失敗・期限切れの確定、shutdown）。冪等。次の準備で作り直す。
+    fn release(mount: u64) {
+        let taken = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            s.prepared_at = None;
+            let timer = s.pending.take().and_then(|p| p.2);
+            Some((s.device_gen.take(), timer, Rc::clone(&s.pip)))
+        });
+        let Some((dg, timer, pip)) = taken else {
+            return;
+        };
+        clear_timer(timer);
+        if let Some(g) = dg {
+            let _ = pip.stop(g);
+        }
+        pip.shutdown();
+    }
+
+    /// マウントの破棄（`fandhe_platform_web::on_mount_release`）。タイマーを止め、実装を drop して資源を解放する。
+    fn release_mount(mount: u64) {
+        release(mount);
+        let s = MOUNTS.with(|m| m.borrow_mut().remove(&mount));
+        drop(s);
+    }
+
+    /// 終了処理（`crate::shutdown`）。全マウントの資源を解放する。
+    pub(super) fn shutdown_mounts() {
+        let ids: Vec<u64> = MOUNTS.with(|m| m.borrow().keys().copied().collect());
+        ids.into_iter().for_each(release);
+    }
+
+    fn fail(applier: &WebApplier, mount: u64, g: u64, e: &PictureInPictureError) {
+        release(mount);
+        let f = to_failure(e);
+        applier.apply(move |s| apply_update(s, g, PipShowUpdate::Failed(f)));
+    }
+
+    /// 期限のタイマーが発火した。まだ確定待ちのときだけ期限切れにする（解放は effect が `Failed` を見て行う）。
+    fn timed_out(mount: u64, g: u64) {
+        let applier = MOUNTS.with(|m| {
+            let m = m.borrow();
+            let s = m.get(&mount)?;
+            s.pending
+                .as_ref()
+                .is_some_and(|p| p.0 == g)
+                .then(|| s.applier.clone())
+        });
+        if let Some(a) = applier {
+            a.apply(move |s| expire(s, g));
+        }
+    }
+
+    /// 実装の状態・映像の色が変わった。コールバックから同期に書き戻さず、次のタスクで反映する。
+    fn on_change(mount: u64) {
+        spawn_local(async move { report(mount) });
+    }
+
+    /// 今の snapshot とプレビューの色を画面へ写す。期限を過ぎた確定待ちは成功にせず期限切れにする。
+    fn report(mount: u64) {
+        let now = now_ms();
+        let Some((applier, pip, dg, late, t0)) = MOUNTS.with(|m| {
+            let m = m.borrow();
+            let s = m.get(&mount)?;
+            let late = s
+                .pending
+                .as_ref()
+                .is_some_and(|p| is_late(p.1, now, START_DEADLINE));
+            Some((
+                s.applier.clone(),
+                Rc::clone(&s.pip),
+                s.device_gen?,
+                late,
+                s.prepared_at,
+            ))
+        }) else {
+            return;
+        };
+        if late {
+            return applier.apply(|s| {
+                let g = s.generation;
+                expire(s, g);
+            });
+        }
+        let snap = pip.snapshot();
+        if snap.generation != dg {
+            return;
+        }
+        let color = t0.map(|t0| color_at(now - t0));
+        applier.apply(move |s| {
+            follow_self_stop(s, snap.phase);
+            let g = s.generation;
+            if let Some(u) = report_for(&s.phase, snap.phase) {
+                apply_update(s, g, u);
+            }
+            if let Some(c) = color.filter(|c| s.preview_rgb != Some(*c)) {
+                set_preview(s, c);
+            }
+        });
+    }
+
+    /// 要求を実装へ渡し、確定待ちにして期限を張る。
+    fn dispatch(applier: &WebApplier, mount: u64, cmd: PipCommand, g: u64) {
+        // 期限の起点は同期の呼び出しより前に取る（その所要時間も期限に含める）。
+        let started = now_ms();
+        let Some((pip, dg)) = MOUNTS.with(|m| {
+            m.borrow()
+                .get(&mount)
+                .map(|s| (Rc::clone(&s.pip), s.device_gen))
+        }) else {
+            return;
+        };
+        // `requestPictureInPicture()` は effect の同期区間で呼ぶ（クリックと同じタスク。ユーザー操作の扱いが保たれる）。
+        let r = match (cmd, dg) {
+            (PipCommand::Prepare, _) => pip.prepare().map(Some),
+            (_, None) => Err(PictureInPictureError::Internal("picture_in_picture")),
+            (PipCommand::Start, Some(dg)) => pip.start(dg).map(|()| None),
+            (PipCommand::Stop, Some(dg)) => pip.stop(dg).map(|()| None),
+        };
+        let dg = match r {
+            Ok(dg) => dg,
+            Err(e) => return fail(applier, mount, g, &e),
+        };
+        let timer = set_timer(mount, g);
+        let old = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let Some(s) = m.get_mut(&mount) else {
+                return timer;
+            };
+            if dg.is_some() {
+                s.device_gen = dg;
+                s.prepared_at = Some(started);
+            }
+            s.pending.replace((g, started, timer)).and_then(|p| p.2)
+        });
+        clear_timer(old);
+        // 同期に変わった状態（準備・終了）を次のタスクで写す。
+        on_change(mount);
+    }
+
+    /// DOM 出力の画面の effect。解放 → 期限の外し → 要求の発送の順。要求が無ければ何もしない（再描画ループ防止）。
+    pub fn pip_show_effect(state: &PipShowState, applier: &WebApplier) {
+        register_teardown();
+        fandhe_platform_web::on_mount_release("picture-in-picture", release_mount);
+        let mount = applier.mount_id();
+        if MOUNTS.with(|m| !m.borrow().contains_key(&mount)) {
+            let rec = Mount {
+                applier: applier.clone(),
+                pip: Rc::new(WebPictureInPicture::new(Rc::new(move || on_change(mount)))),
+                dispatched: 0,
+                device_gen: None,
+                pending: None,
+                prepared_at: None,
+            };
+            MOUNTS.with(|m| m.borrow_mut().insert(mount, rec));
+            // 画面を開いたら準備だけ自動で行う（開始は利用者の操作に限る）。
+            applier.apply(prepare);
+        }
+        // 1. 失敗・期限切れが確定したら資源を全部解放する（全経路をここ 1 か所で拾う）。
+        if matches!(state.phase, PipShowPhase::Failed(_)) {
+            release(mount);
+        }
+        // 2. 確定・世代の変化で確定待ちの期限を外す。
+        let transitioning = matches!(
+            state.phase,
+            PipShowPhase::Preparing | PipShowPhase::Starting | PipShowPhase::Stopping
+        );
+        let stale = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            let done = s
+                .pending
+                .as_ref()
+                .is_some_and(|p| !transitioning || p.0 != state.generation);
+            done.then(|| s.pending.take().and_then(|p| p.2)).flatten()
+        });
+        clear_timer(stale);
+        // 3. 発送。同じ要求は二重に起動しない（契約表 2）。
+        let Some((cmd, g)) = take_command(state) else {
+            return;
+        };
+        let fresh = MOUNTS.with(|m| {
+            m.borrow_mut()
+                .get_mut(&mount)
+                .is_some_and(|s| std::mem::replace(&mut s.dispatched, g) != g)
+        });
+        if fresh {
+            applier.apply(move |s| mark_command_taken(s, g));
+            dispatch(applier, mount, cmd, g);
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn self_stop_is_tracked_like_stop_and_expires() {
+        let mut s = PipShowState {
+            phase: PipShowPhase::Active,
+            generation: 3,
+            ..Default::default()
+        };
+        // pagehide で実装が閉じ始めた → 通常の停止と同じく Stop を発送する（期限は発送で張る）。
+        follow_self_stop(&mut s, PipPhase::Stopping);
+        assert_eq!(s.phase, PipShowPhase::Stopping);
+        let (cmd, g) = take_command(&s).expect("Stop を発送する");
+        assert_eq!(cmd, PipCommand::Stop);
+        mark_command_taken(&mut s, g);
+        // 閉じたことが確定しなければ期限切れで失敗にする（解放は effect が `Failed` を見て行う）。
+        expire(&mut s, g);
+        assert_eq!(s.phase, PipShowPhase::Failed(PipShowFailure::Timeout));
+        // 期限切れの後に届いた終了は捨てる。
+        apply_update(&mut s, g, PipShowUpdate::Phase(PipShowPhase::Exited));
+        assert_eq!(s.phase, PipShowPhase::Failed(PipShowFailure::Timeout));
+        // 画面が要求した停止・小窓が出ていない間は触らない。
+        for phase in [
+            PipShowPhase::Stopping,
+            PipShowPhase::Ready,
+            PipShowPhase::Exited,
+        ] {
+            let mut s = PipShowState {
+                phase: phase.clone(),
+                ..Default::default()
+            };
+            follow_self_stop(&mut s, PipPhase::Stopping);
+            assert_eq!((s.phase, s.command), (phase, None));
+        }
+    }
+
+    #[test]
+    fn late_boundary() {
+        let ms = START_DEADLINE.as_secs_f64() * 1000.0;
+        assert!(!is_late(100.0, 100.0 + ms - 1.0, START_DEADLINE));
+        assert!(is_late(100.0, 100.0 + ms, START_DEADLINE));
+    }
     use crate::contract::PipSnapshot;
     use fandhe_core::screens::pip_show::{start, stop};
     use std::sync::mpsc;

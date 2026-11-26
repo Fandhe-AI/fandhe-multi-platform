@@ -37,7 +37,6 @@
 //!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
 //! - [`ar`]: 「AR 表示」画面の Web 経路（親 #90、Issue #309）。WebXR `immersive-ar` + `dom-overlay`。
 //!   純関数（姿勢 → 状態・失敗の写像・tick 判定）のみ `wasm32` gate の外に置く
-//! - [`picture_in_picture`]: 「ピクチャ・イン・ピクチャ」画面の Web 経路（親 #97、Issue #367）。
 //!
 //! # 他 sub-issue との分界（TASK-4.4）
 //!
@@ -106,9 +105,6 @@ pub mod autofill_otp;
 /// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`file_association`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
-/// 型サンプル「ピクチャ・イン・ピクチャ」の Web 経路（Issue #367）。[`file_association`] と同じ理由で純関数は native からも
-/// テストできるよう gate を外す。
-pub mod picture_in_picture;
 /// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`file_association`] と同じ理由で gate を外す。
 pub mod print_page;
 /// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`file_association`] と同じ理由で gate を外す。

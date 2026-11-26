@@ -179,7 +179,7 @@ fandhe-cap-compass-heading = { path = "../fandhe-cap-compass-heading" }
 fandhe-cap-motion-raw-sensors = { path = "../fandhe-cap-motion-raw-sensors" }
 # payment-request の Web 実装（`payment_request_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
 fandhe-cap-payment-request = { path = "../fandhe-cap-payment-request" }
-# picture-in-picture の契約の定数・純関数（`frame_color`・`FRAME_COLORS`・`POLL_INTERVAL` など）。Web 実装の本体は本クレートに残す。wasm32 では OS 別の依存が cfg で外れる。
+# picture-in-picture の DOM 出力の画面の effect（wasm32 版 `driver::pip_show_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
 fandhe-cap-picture-in-picture = { path = "../fandhe-cap-picture-in-picture" }
 # Issue #1185: Web 共通層（`Applier`・マウントの生存管理と解放・`query_param_bytes`）。`url_scheme` の native テストが純関数を使うため全ターゲットの依存にする。
 fandhe-platform-web = { path = "../fandhe-platform-web" }
@@ -245,9 +245,6 @@ web-sys = { workspace = true, features = [
     "AuthenticatorAttestationResponse",
     "Storage",
     "Crypto",
-    # picture_in_picture: `captureStream()` のストリームとトラックの停止。`getUserMedia` は `fandhe-platform-web` の土台が持つ（#1516）。
-    "MediaStream",
-    "MediaStreamTrack",
     # Issue #985: HTTP 取得（GET 限定）（`http_fetch` モジュール、Fetch API）。
     "AbortController",
     "AbortSignal",
@@ -266,11 +263,6 @@ web-sys = { workspace = true, features = [
     "DeviceOrientationEvent",
     "Screen",
     "ScreenOrientation",
-    # picture_in_picture の `<video>`/`<canvas>`。
-    "HtmlVideoElement",
-    "HtmlMediaElement",
-    "HtmlCanvasElement",
-    "CanvasRenderingContext2d",
     # Issue #1017: ドラッグ & ドロップ受け取り（`drag_drop` モジュール、HTML Drag and
     # Drop API）。`File`/`FileList`/`Blob` は Issue #875 で追加済みのため再掲しない。
     "DragEvent",
