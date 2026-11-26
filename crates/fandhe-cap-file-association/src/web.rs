@@ -1,48 +1,33 @@
-//! 型サンプル「ファイルの関連付け」の Web 経路（親 #102、Issue #419）。
+//! file-association の Web（wasm32）実装（#1519 で `fandhe-web-dom` の `file_association` から移した。契約は `contract` の
+//! 「Web（wasm32）」）。
 //!
-//! `fandhe_core::screens::file_association_show`（端末依存ゼロ）の画面を
-//! [`super::mount::mount_with_effect`] の effect として駆動する。受信の検査・保持は
-//! `fandhe_cap_file_association`（契約の SSOT）の `FileInbox` と `accepts` を使う。
-//! Web の実装がまだ本クレートにあり、機能 crate の trait（`FileAssociation`）を通らない
-//! （#1519 で機能 crate の `web.rs` へ移す。契約は機能 crate の `contract` の「Web（wasm32）」）。
-//!
-//! # 方式
-//!
-//! PWA の manifest `file_handlers`（`web/manifest.webmanifest`）で `.txt` を宣言し、インストール済みの
-//! アプリから開かれると `window.launchQueue` の consumer に `FileSystemFileHandle` が届く。
-//! web-sys に `LaunchQueue` は無く、`FileSystemFileHandle` も unstable API のため
-//! `js_sys::Reflect` で呼ぶ。読み取りは自前の `read_launched` で行う（大きすぎると読めないを `DropError` の型で
-//! 区別するため）。上限は
+//! PWA の manifest `file_handlers` で `.txt` を宣言し、インストール済みのアプリから開かれると `window.launchQueue` の consumer に
+//! `FileSystemFileHandle` が届く。web-sys に `LaunchQueue` は無く、`FileSystemFileHandle` も unstable API のため `js_sys::Reflect` で
+//! 呼ぶ。読み取りは自前の `read_launched` で行う（大きすぎると読めないを `DropError` の型で区別するため）。上限は
 //! `MAX_FILE_BYTES` だけを参照する。
 //!
-//! consumer はマウントごとではなくページに 1 回だけ登録し、closure も 1 個だけ保持する
-//! （`forget()` しない）。破棄済みマウントの時点で届いた launch を落とすと、trait doc の契約
-//! 「受け口は static に置き、UI の有無に関係なく書き込む」に反するため。マウントごとの資源は
-//! 通知先の `Applier` だけで、`release_mount` で必ず外す。
-//! launch が連続しても受信順を保つため、キューに積んで 1 件ずつ await する。
+//! consumer・待ち行列・受け口はページに 1 つで、公開入口（[`WebFileAssociation`]）と DOM 出力の画面（`driver` の wasm32 版 effect）
+//! が共有する。マウントごとの資源は通知先だけで、`on_mount_release` で外す。画面の型には触れない（画面への写像は `driver`）。
 //!
-//! # 守る範囲 / 守らない範囲
-//!
-//! 守る: 1 プロセス内の受信順、非対応ブラウザで空の Waiting を成功として出さないこと、
-//! 通常起動（`files` が空）を失敗として数えないこと、読めない・大きすぎるを成功にしないこと、
-//! 名前・中身・例外を `console` へ出さないこと。
-//! 守らない: 未インストールの PWA、Chromium 以外・Chrome Android（`launchQueue` が無く
-//! 「未対応」を出す）、`launch_handler` を指定しないため複数ウィンドウが開きうること、複数タブ。
+//! 守る: 1 プロセス内の受信順、非対応ブラウザで空の Waiting を成功として出さないこと、通常起動（`files` が空）を失敗として
+//! 数えないこと、読めない・大きすぎるを成功にしないこと、名前・中身・例外を `console` へ出さないこと。
+//! 守らない: 未インストールの PWA、Chromium 以外・Chrome Android（`launchQueue` が無く「未対応」を出す）、`launch_handler` を
+//! 指定しないため複数ウィンドウが開きうること、複数タブ。
 
-use fandhe_cap_file_association::{accepts, OpenFailure, OpenedFile};
-use fandhe_core::screens::file_association_show::{LatestFile, OpenFailureKind};
 use fandhe_device::drag_drop::DropError;
 use fandhe_device::file_picker::MAX_FILE_BYTES;
 
+use crate::accepts;
+
 /// ハンドルを読んでよいか。ディレクトリ・名前が取れない・拡張子の不一致は拒否として数える。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn admit(kind: Option<&str>, name: Option<&str>) -> bool {
+fn admit(kind: Option<&str>, name: Option<&str>) -> bool {
     kind == Some("file") && accepts(name, None)
 }
 
 /// サイズを検査する。`usize` へ変換する前に `f64` のまま比べ、NaN・負値も弾く。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn check_size(len: f64) -> Result<(), DropError> {
+fn check_size(len: f64) -> Result<(), DropError> {
     if len >= 0.0 && len <= MAX_FILE_BYTES as f64 {
         Ok(())
     } else {
@@ -50,53 +35,29 @@ pub(crate) fn check_size(len: f64) -> Result<(), DropError> {
     }
 }
 
-/// 画面側の失敗種別への写像（core は device に依存しないため、ここで橋渡しする）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn failure_kind(f: OpenFailure) -> OpenFailureKind {
-    match f {
-        OpenFailure::TooLarge => OpenFailureKind::TooLarge,
-        OpenFailure::Unreadable => OpenFailureKind::Unreadable,
-        OpenFailure::Folder => OpenFailureKind::Folder,
-    }
-}
-
-/// スナップショットの最新結果を画面の形へ写す。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn latest_file(r: Result<OpenedFile, OpenFailure>) -> LatestFile {
-    match r {
-        Ok(f) => Ok((f.name, f.size, f.head, f.received_at_unix_ms)),
-        Err(e) => Err(failure_kind(e)),
-    }
-}
+#[cfg(target_arch = "wasm32")]
+pub(crate) use wasm::{WebFileAssociation, watch};
 
 #[cfg(target_arch = "wasm32")]
-pub use web::file_association_show_effect;
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::release_mount;
-
-#[cfg(target_arch = "wasm32")]
-mod web {
+mod wasm {
     use std::cell::{Cell, RefCell};
     use std::collections::{HashMap, VecDeque};
+    use std::rc::Rc;
 
-    use fandhe_cap_file_association::FileInbox;
-    use fandhe_core::screens::file_association_show::{
-        apply_snapshot, apply_unsupported, set_web_hint, FileAssociationShowState,
-    };
     use fandhe_device::drag_drop::DropError;
     use fandhe_device::file_picker::PickedFile;
     use js_sys::{Array, Function, Reflect};
-    use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::File;
 
-    use super::{admit, check_size, latest_file};
-    use crate::mount::Applier;
+    use super::{admit, check_size};
+    use crate::{FileAssociation, FileAssociationError, FileInbox, FileSnapshot};
 
     static INBOX: FileInbox = FileInbox::new();
 
-    type Watcher = Applier<FileAssociationShowState>;
+    type Notify = Rc<dyn Fn()>;
     type ConsumerSlot = RefCell<Option<Closure<dyn FnMut(JsValue)>>>;
 
     thread_local! {
@@ -108,7 +69,7 @@ mod web {
         static QUEUE: RefCell<VecDeque<JsValue>> = const { RefCell::new(VecDeque::new()) };
         static DRAINING: Cell<bool> = const { Cell::new(false) };
         /// マウントごとの通知先。`None` は「非対応を送信済み」の印。
-        static WATCHERS: RefCell<HashMap<u64, Option<Watcher>>> = RefCell::new(HashMap::new());
+        static WATCHERS: RefCell<HashMap<u64, Option<Notify>>> = RefCell::new(HashMap::new());
     }
 
     fn get(obj: &JsValue, key: &str) -> Option<JsValue> {
@@ -181,7 +142,7 @@ mod web {
             Some(file) => read_launched(file, name).await,
             None => Err(DropError::Unreadable),
         };
-        // 受信時刻は表示用なので壁時計でよい（経過時間には使わない）。
+        // 受信時刻は表示用なので壁時計でよい（経過時間には使わない。wasm32 では `SystemTime::now()` が panic する）。
         INBOX.record(result, js_sys::Date::now() as u64);
     }
 
@@ -208,48 +169,47 @@ mod web {
         })
     }
 
-    /// 全マウントへ現在のスナップショットを流す。apply が同期で再描画しても
+    /// 全マウントへ知らせ、`#[fandhe::main]` の画面の再描画も頼む。通知先が同期で再描画しても
     /// `WATCHERS` を借用していないよう、先に複製する。
     fn notify() {
-        let watchers: Vec<Watcher> =
+        let watchers: Vec<Notify> =
             WATCHERS.with(|w| w.borrow().values().flatten().cloned().collect());
-        for a in watchers {
-            push_snapshot(&a, false);
+        for n in watchers {
+            n();
         }
+        fandhe_runtime::request_repaint();
     }
 
-    fn push_snapshot(a: &Watcher, hint: bool) {
-        let snap = INBOX.snapshot();
-        a.apply(move |s| {
-            if hint {
-                set_web_hint(s);
-            }
-            apply_snapshot(s, snap.seq, snap.latest.map(latest_file), snap.rejected);
-        });
-    }
-
-    /// `mount_with_effect` へ渡す effect。マウントごとに 1 回だけ通知先を登録する。
-    pub fn file_association_show_effect(
-        _state: &FileAssociationShowState,
-        applier: &Applier<FileAssociationShowState>,
-    ) {
-        let id = applier.mount_id();
-        if WATCHERS.with(|w| w.borrow().contains_key(&id)) {
-            return;
+    /// DOM 出力の画面のマウント `mount_id` の通知先を 1 回だけ登録する。登録済みなら `None`、初回は
+    /// `Some(対応しているか)`（非対応なら `notify` は捨て、印だけ残して再描画のループを作らない）。
+    pub(crate) fn watch(mount_id: u64, notify: impl Fn() + 'static) -> Option<bool> {
+        if WATCHERS.with(|w| w.borrow().contains_key(&mount_id)) {
+            return None;
         }
-        if install_consumer() {
-            WATCHERS.with(|w| w.borrow_mut().insert(id, Some(applier.clone())));
-            push_snapshot(applier, true);
-        } else {
-            // 非対応は 1 回だけ送る。再描画のループを作らない。
-            WATCHERS.with(|w| w.borrow_mut().insert(id, None));
-            applier.apply(apply_unsupported);
-        }
+        fandhe_platform_web::on_mount_release("file_association", release_mount);
+        let ok = install_consumer();
+        let n = ok.then(|| Rc::new(notify) as Notify);
+        WATCHERS.with(|w| w.borrow_mut().insert(mount_id, n));
+        Some(ok)
     }
 
     /// マウント破棄時に通知先を外す。consumer と受け口はページの寿命のあいだ残す。
-    pub(crate) fn release_mount(mount_id: u64) {
+    fn release_mount(mount_id: u64) {
         WATCHERS.with(|w| w.borrow_mut().remove(&mount_id));
+    }
+
+    /// `platform_file_association()` の wasm32 分岐が返す実装。
+    pub(crate) struct WebFileAssociation;
+
+    impl FileAssociation for WebFileAssociation {
+        /// consumer をまだ登録していなければここで登録する。
+        fn snapshot(&self) -> Result<FileSnapshot, FileAssociationError> {
+            if install_consumer() {
+                Ok(INBOX.snapshot())
+            } else {
+                Err(FileAssociationError::Unsupported)
+            }
+        }
     }
 }
 
@@ -279,29 +239,5 @@ mod tests {
         for bad in [MAX_FILE_BYTES as f64 + 1.0, f64::NAN, -1.0] {
             assert_eq!(check_size(bad), Err(DropError::TooLarge));
         }
-    }
-
-    #[test]
-    fn failure_mapping() {
-        assert_eq!(
-            failure_kind(OpenFailure::TooLarge),
-            OpenFailureKind::TooLarge
-        );
-        assert_eq!(
-            failure_kind(OpenFailure::Unreadable),
-            OpenFailureKind::Unreadable
-        );
-        assert_eq!(failure_kind(OpenFailure::Folder), OpenFailureKind::Folder);
-        let ok = OpenedFile {
-            name: "a.txt".into(),
-            size: 3,
-            head: vec![1],
-            received_at_unix_ms: 9,
-        };
-        assert_eq!(latest_file(Ok(ok)), Ok(("a.txt".into(), 3, vec![1], 9)));
-        assert_eq!(
-            latest_file(Err(OpenFailure::Folder)),
-            Err(OpenFailureKind::Folder)
-        );
     }
 }

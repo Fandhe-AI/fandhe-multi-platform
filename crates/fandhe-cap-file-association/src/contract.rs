@@ -29,7 +29,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は本 crate の `web.rs`（#1519 で `fandhe-web-dom` から移した）。
 //! [`FileAssociation`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も `platform_file_association()` の wasm32 分岐で
 //! 実装を返す。
 //!
@@ -46,7 +46,7 @@
 //! - 受け口（static の [`FileInbox`]）・consumer・待ち行列は、公開入口と DOM 出力の画面で共有する（launch はページに 1 つで、
 //!   consumer を 2 つ置けないため）。DOM 出力の画面ごとに持つのは通知先の `Applier` だけ
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
-//!   同じに動かす。マウントの破棄は `on_mount_release` でそのマウントの通知先を外す（`fandhe-web-dom` の `release_features` の行を消す）。
+//!   同じに動かす。マウントの破棄は `on_mount_release` でそのマウントの通知先を外す。
 //!   consumer と受け口はページの寿命のあいだ残す
 //! - `shutdown` を持たないので `register_teardown()` は要らない。受信時刻は表示用で `Date.now()` の壁時計を使い、`Instant`・
 //!   `SystemTime` は使わない。名前・中身・例外は `console` へ出さない
