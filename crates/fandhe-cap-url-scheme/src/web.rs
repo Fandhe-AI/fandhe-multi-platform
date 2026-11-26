@@ -8,36 +8,37 @@
 //!
 //! URL・例外の中身は `console` へ出さない（security.md A09）。受信時刻は `Date.now()`（wasm32 では `SystemTime::now()` が panic する）。
 
-use fandhe_core::screens::url_scheme_show::{ActionFailure, ActionOutcome};
-
 use crate::contract::{UrlInbox, WEB_SCHEME};
 
 /// 登録時に付ける画面指定とクエリ。`%s` はブラウザが URL エンコードして埋める。
 const HANDLER_QUERY: &str = "?screen=url_scheme_show&url=%s";
 
-/// 非 secure context のときの案内。
-const INSECURE: &str = "https（または localhost）のページでのみ登録できます";
+/// `registerProtocolHandler` の呼び出しの結果（画面には依存しない）。画面の結果と文言への変換は `driver` が持つ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RegisterOutcome {
+    /// 登録を要求した（ブラウザの確認結果は検知できない）。
+    Requested,
+    /// 非 secure context（https でも localhost でもない）。
+    Insecure,
+    /// 登録 API が無い。
+    Unsupported,
+    /// 登録呼び出しが例外になった。
+    Threw,
+}
 
-/// 登録呼び出しが例外になったときの固定文言。
-const THREW: &str = "ブラウザが登録を受け付けませんでした";
-
-/// 登録 API の有無・secure context・例外の有無を画面結果へ写す純関数。
+/// 登録 API の有無・secure context・例外の有無を結果へ写す純関数。
 /// insecure では関数自体が露出しないため、`Unsupported` と区別するよう secure を先に見る。
-pub(crate) fn classify_register(
-    has_fn: bool,
-    secure: bool,
-    threw: bool,
-) -> Result<ActionOutcome, ActionFailure> {
+pub(crate) fn classify_register(has_fn: bool, secure: bool, threw: bool) -> RegisterOutcome {
     if !secure {
-        return Err(ActionFailure::Failed(INSECURE.to_string()));
+        return RegisterOutcome::Insecure;
     }
     if !has_fn {
-        return Err(ActionFailure::Unsupported);
+        return RegisterOutcome::Unsupported;
     }
     if threw {
-        return Err(ActionFailure::Failed(THREW.to_string()));
+        return RegisterOutcome::Threw;
     }
-    Ok(ActionOutcome::AwaitingConfirmation)
+    RegisterOutcome::Requested
 }
 
 /// クエリ文字列（`location.search`）の `url` を受け口へ通す純関数。`url` が無ければ受信として数えない。
@@ -61,11 +62,10 @@ pub(crate) use wasm::{WebUrlScheme, snapshot, try_register};
 mod wasm {
     use std::sync::Once;
 
-    use fandhe_core::screens::url_scheme_show::{ActionFailure, ActionOutcome};
     use js_sys::{Function, Reflect};
     use wasm_bindgen::JsValue;
 
-    use super::{classify_register, handler_url, ingest_search};
+    use super::{RegisterOutcome, classify_register, handler_url, ingest_search};
     use crate::contract::{InboxSnapshot, UrlInbox, UrlScheme, WEB_SCHEME};
     use crate::error::UrlSchemeError;
 
@@ -97,7 +97,7 @@ mod wasm {
     }
 
     /// `registerProtocolHandler` を呼ぶ（DOM 出力の画面の登録ボタンから）。
-    pub(crate) fn try_register() -> Result<ActionOutcome, ActionFailure> {
+    pub(crate) fn try_register() -> RegisterOutcome {
         let Some(window) = web_sys::window() else {
             return classify_register(false, false, false);
         };
@@ -133,19 +133,16 @@ mod tests {
     fn classify_covers_four_cases() {
         assert_eq!(
             classify_register(false, true, false),
-            Err(ActionFailure::Unsupported)
+            RegisterOutcome::Unsupported
         );
-        assert!(matches!(
+        assert_eq!(
             classify_register(false, false, false),
-            Err(ActionFailure::Failed(_))
-        ));
-        assert!(matches!(
-            classify_register(true, true, true),
-            Err(ActionFailure::Failed(_))
-        ));
+            RegisterOutcome::Insecure
+        );
+        assert_eq!(classify_register(true, true, true), RegisterOutcome::Threw);
         assert_eq!(
             classify_register(true, true, false),
-            Ok(ActionOutcome::AwaitingConfirmation)
+            RegisterOutcome::Requested
         );
     }
 

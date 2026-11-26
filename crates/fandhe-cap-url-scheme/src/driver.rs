@@ -165,6 +165,28 @@ pub fn url_scheme_show_effect(
     drive(state, sender, platform_url_scheme());
 }
 
+/// Web の登録の結果（`crate::web::RegisterOutcome`）を画面の結果と文言へ写す（文言は画面向けなので `web.rs` に置かない）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn web_register_result(
+    outcome: crate::web::RegisterOutcome,
+) -> Result<
+    fandhe_core::screens::url_scheme_show::ActionOutcome,
+    fandhe_core::screens::url_scheme_show::ActionFailure,
+> {
+    use crate::web::RegisterOutcome;
+    use fandhe_core::screens::url_scheme_show::{ActionFailure, ActionOutcome};
+    match outcome {
+        RegisterOutcome::Requested => Ok(ActionOutcome::AwaitingConfirmation),
+        RegisterOutcome::Insecure => Err(ActionFailure::Failed(
+            "https（または localhost）のページでのみ登録できます".to_string(),
+        )),
+        RegisterOutcome::Unsupported => Err(ActionFailure::Unsupported),
+        RegisterOutcome::Threw => Err(ActionFailure::Failed(
+            "ブラウザが登録を受け付けませんでした".to_string(),
+        )),
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 pub use dom::url_scheme_show_effect;
 
@@ -202,7 +224,7 @@ mod dom {
             // 反映前に effect が再実行されても同じ要求を二重に処理しない（Windows と同じ）。
             applier.apply(mark_in_flight);
             let result = match req.action {
-                Action::Register => crate::web::try_register(),
+                Action::Register => super::web_register_result(crate::web::try_register()),
                 // Web に解除 API は無い。届いても成功に畳まない。
                 Action::Unregister => Err(ActionFailure::Unsupported),
             };
@@ -320,6 +342,33 @@ mod tests {
         rx.recv().expect("完了")(&mut state);
         assert!(show::error_text(&state).starts_with("失敗しました"));
         assert_eq!(show::registration_text(&state), "");
+    }
+
+    /// Web の登録の結果から画面の結果と文言への写し（#1519 で移す前の web-dom と同じ）。
+    #[test]
+    fn web_register_result_maps_each_outcome() {
+        use crate::web::RegisterOutcome as R;
+        use fandhe_core::screens::url_scheme_show::{ActionFailure, ActionOutcome};
+        assert_eq!(
+            web_register_result(R::Requested),
+            Ok(ActionOutcome::AwaitingConfirmation)
+        );
+        assert_eq!(
+            web_register_result(R::Unsupported),
+            Err(ActionFailure::Unsupported)
+        );
+        assert_eq!(
+            web_register_result(R::Insecure),
+            Err(ActionFailure::Failed(
+                "https（または localhost）のページでのみ登録できます".to_string()
+            ))
+        );
+        assert_eq!(
+            web_register_result(R::Threw),
+            Err(ActionFailure::Failed(
+                "ブラウザが登録を受け付けませんでした".to_string()
+            ))
+        );
     }
 
     #[test]
