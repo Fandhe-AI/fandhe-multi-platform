@@ -131,6 +131,30 @@ use fandhe_cap_background_task::{RunRecord, RunResult};
 use fandhe_core::screens::background_task::{LastRunView, RunResultView, ScheduleView};
 use fandhe_platform_web::{service_worker_error_from_name, ServiceWorkerError};
 
+/// IndexedDB の DB 名（モジュール doc「保存先」参照）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const DB_NAME: &str = "fandhe-background-task";
+/// object store 名（out-of-line key）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const STORE_NAME: &str = "kv";
+/// 予約中の印の key（値は予約した時刻、ms）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const PENDING_KEY: &str = "background-task.pending";
+/// Background Sync の tag（固定）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SYNC_TAG: &str = "fandhe-background-task";
+/// Service Worker 本体の URL（配布先ディレクトリ直下、`build-wasm-dom.sh` が
+/// `web/background-task-sw.js` をここへ cp する）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SW_URL: &str = "background-task-sw.js";
+/// 登録 scope（モジュール doc「register の scope を専用にする」参照）。
+/// ページ・既存 Service Worker の既定 scope（配布先ディレクトリ直下）とは
+/// 重ならない専用のサブパスとし、既存登録を置き換えない。実在するディレクトリ
+/// である必要はない（scope は URL 前方一致の境界であり、配信される実体を
+/// 要求しない）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SW_SCOPE: &str = "fandhe-background-task-scope/";
+
 /// `BackgroundTaskError` を画面へ渡す文言へ変換する。`Unsupported` は固定文言へ畳み、
 /// それ以外は `Display` の文言のみを転送する（`fandhe_cap_background_task::driver::
 /// to_message` と同じ文言で揃える、security.md A09）。
@@ -229,26 +253,12 @@ mod web {
         ServiceWorkerRegistration, Window,
     };
 
-    use super::{error_from_name, from_sw_error, schedule_state, to_last_run_view, to_message};
+    use super::{
+        error_from_name, from_sw_error, schedule_state, to_last_run_view, to_message, DB_NAME,
+        PENDING_KEY, STORE_NAME, SW_SCOPE, SW_URL, SYNC_TAG,
+    };
     use crate::mount::Applier;
 
-    /// IndexedDB の DB 名（モジュール doc「保存先」参照）。
-    pub(super) const DB_NAME: &str = "fandhe-background-task";
-    /// object store 名（out-of-line key）。
-    const STORE_NAME: &str = "kv";
-    /// 予約中の印の key（値は予約した時刻、ms）。
-    pub(super) const PENDING_KEY: &str = "background-task.pending";
-    /// Background Sync の tag（固定）。
-    const SYNC_TAG: &str = "fandhe-background-task";
-    /// Service Worker 本体の URL（配布先ディレクトリ直下、`build-wasm-dom.sh` が
-    /// `web/background-task-sw.js` をここへ cp する）。
-    const SW_URL: &str = "background-task-sw.js";
-    /// 登録 scope（モジュール doc「register の scope を専用にする」参照）。
-    /// ページ・既存 Service Worker の既定 scope（配布先ディレクトリ直下）とは
-    /// 重ならない専用のサブパスとし、既存登録を置き換えない。実在するディレクトリ
-    /// である必要はない（scope は URL 前方一致の境界であり、配信される実体を
-    /// 要求しない）。
-    const SW_SCOPE: &str = "fandhe-background-task-scope/";
     /// `Scheduled` の間の次回ポーリング間隔。
     const POLL_INTERVAL_MS: i32 = 1_000;
 
@@ -925,5 +935,24 @@ mod tests {
         let failed = to_last_run_view(Err(BackgroundTaskError::Internal("background task record")));
         assert!(matches!(failed, LastRunView::ReadFailed(_)));
         assert_ne!(failed, LastRunView::NeverRan);
+    }
+
+    /// Service Worker のスクリプト（`web/background-task-sw.js`）が Rust 側と同じ DB 名・store 名・key・tag を使い、
+    /// ファイル名が登録する URL と同じであること（どちらかを変えると予約が実行記録に届かなくなる）。
+    #[test]
+    fn sw_script_shares_names_with_rust() {
+        let js = include_str!("../web/background-task-sw.js");
+        for (name, value) in [
+            ("DB_NAME", DB_NAME),
+            ("STORE_NAME", STORE_NAME),
+            ("PENDING_KEY", PENDING_KEY),
+            ("RECORD_KEY", fandhe_cap_background_task::RECORD_KEY),
+            ("SYNC_TAG", SYNC_TAG),
+        ] {
+            let line = format!("const {name} = \"{value}\";");
+            assert!(js.contains(&line), "{line} が SW のスクリプトに無い");
+        }
+        assert_eq!(SW_URL, "background-task-sw.js");
+        assert_eq!(SW_SCOPE, "fandhe-background-task-scope/");
     }
 }
