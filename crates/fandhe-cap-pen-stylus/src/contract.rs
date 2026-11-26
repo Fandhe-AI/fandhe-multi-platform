@@ -30,9 +30,11 @@
 //!   既定動作は止めず、伝播も止めない（egui も同じイベントを受け取る）。登録はページで 1 回で、外さない（ページの寿命と同じ）
 //! - 値: `isPrimary` の `pointerdown` から同じ `pointerId` の `pointerup` まで、各イベントの値を [`PenSample::new`] に通して
 //!   置く。筆圧と傾き（[`altitude_from_tilt_deg`]）は `pointerType` が `pen` のときだけ使い、マウス・指は `None`（マウスが返す
-//!   0.5 を筆圧にしない）。押していないペンの移動（ホバー）は値にしない。接触中の別の
-//!   `pointerdown` は主ポインタでも追わない（マウスは常に主ポインタで、ペンと同時に主になりうる。最初の接触を保つ）
-//! - 接触なしに戻す: `pointerup`・`pointercancel`・`blur`・`pagehide`・非表示になったとき。最後の値を出し続けない
+//!   0.5 を筆圧にしない）。押していないペンの移動（ホバー）は値にしない。接触中の別の種類の
+//!   `pointerdown` は主ポインタでも追わない（マウスは常に主ポインタで、ペンと同時に主になりうる。最初の接触を保つ）。
+//!   同じ `pointerId` か同じ種類の `pointerdown` は新しい接触として受け直す（取り逃した `pointerup` からの復帰）
+//! - 接触なしに戻す: `pointerup`・`pointercancel`・追っている `pointerId` の `buttons == 0` の `pointermove`・`blur`・
+//!   `pagehide`・非表示になったとき。最後の値を出し続けない
 //! - 結果: `window.PointerEvent` が無い → `Err(Unsupported)`。リスナーの登録の失敗 → 登録済みの分を外し、以後
 //!   `Err(Internal)`（再読み込みまで。登録の再試行はしない）
 //! - 画面: ネイティブ版の `driver::pen_draw_effect` は wasm32 では外し、同名の wasm32 版（`fandhe_platform_web::Applier` を
@@ -40,8 +42,8 @@
 //!   反映し、位置も DOM から取る）。公開入口の購読とは別に持つ。マウントの破棄は `fandhe_platform_web::on_mount_release` に
 //!   登録した解放で、そのマウントのリスナー・rAF・キャプチャを外す（`fandhe-web-dom` の `release_features` の行を消す）
 //! - `shutdown` を持たないので `register_teardown()` は呼ばない。`Instant`・`SystemTime` は使わない
-//! - 守らない範囲（Web）: 押したままウィンドウの外へ出て離したときに `pointerup` が届かない環境（次の `pointerdown` か上の
-//!   契機まで値が残る）、筆圧を報告しないペンが返す 0.5、傾きを報告しない機器の 0、`altitudeAngle` / `azimuthAngle`・
+//! - 守らない範囲（Web）: 押したままウィンドウの外へ出て離したときに `pointerup` が届かない環境（次の同じ種類の `pointerdown` か
+//!   上の契機まで値が残る）、筆圧を報告しないペンが返す 0.5、傾きを報告しない機器の 0、`altitudeAngle` / `azimuthAngle`・
 //!   消しゴム・coalesced events、複数タブ
 //!
 //! # 守る範囲と守らない範囲

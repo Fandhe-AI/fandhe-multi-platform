@@ -49,23 +49,33 @@ pub(crate) enum Update {
 }
 
 /// 公開入口の追跡。`isPrimary` の `pointerdown` から同じ `pointerId` の `pointerup` / `pointercancel` までだけ値を置く
-/// （押していないペンの移動は `Keep`）。`active` は追っている `pointerId`。接触中の別の `pointerdown` は主ポインタでも
-/// 追わない（マウスは常に主ポインタで、ペンと同時に主になりうる。最初の接触を保つ）。
+/// （押していないペンの移動は `Keep`）。`active` は追っている `pointerId` と種類。接触中の別の種類の `pointerdown` は
+/// 主ポインタでも追わない（マウスは常に主ポインタで、ペンと同時に主になりうる。最初の接触を保つ）。
+/// 取り逃した `pointerup` からは戻る: 同じ `pointerId` か同じ種類の `pointerdown` は新しい接触として受け直し、
+/// 追っている `pointerId` の `pointermove` で `buttons == 0`（何も押していない）なら離したとみなして消す。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn track(
-    active: &mut Option<i32>,
+    active: &mut Option<(i32, PointerKind)>,
     event_type: &str,
     pointer_id: i32,
     is_primary: bool,
+    buttons: u16,
     sample: PenSample,
 ) -> Update {
+    let is_active = active.is_some_and(|(id, _)| id == pointer_id);
     match event_type {
-        "pointerdown" if is_primary && active.is_none() => {
-            *active = Some(pointer_id);
+        "pointerdown"
+            if is_active || (is_primary && active.is_none_or(|(_, kind)| kind == sample.kind)) =>
+        {
+            *active = Some((pointer_id, sample.kind));
             Update::Set(sample)
         }
-        "pointermove" if *active == Some(pointer_id) => Update::Set(sample),
-        "pointerup" | "pointercancel" if *active == Some(pointer_id) => {
+        "pointermove" if is_active && buttons == 0 => {
+            *active = None;
+            Update::Clear
+        }
+        "pointermove" if is_active => Update::Set(sample),
+        "pointerup" | "pointercancel" if is_active => {
             *active = None;
             Update::Clear
         }
@@ -118,7 +128,7 @@ mod browser {
             return Err(PenStylusError::Unsupported);
         }
         let pen = SharedPen::new();
-        let active = Rc::new(Cell::new(None::<i32>));
+        let active = Rc::new(Cell::new(None));
 
         let (p, a) = (pen.clone(), active.clone());
         let pointer = Closure::<dyn FnMut(PointerEvent)>::new(move |ev: PointerEvent| {
@@ -134,6 +144,7 @@ mod browser {
                 &ev.type_(),
                 ev.pointer_id(),
                 ev.is_primary(),
+                ev.buttons(),
                 sample,
             ) {
                 Update::Set(s) => p.set(s),
@@ -234,32 +245,50 @@ mod tests {
         let s = sample_from_pointer("pen", 0.7, 0.0, 0.0);
         let mut active = None;
         // 押していないペンの移動（ホバー）は値にしない。
-        assert_eq!(track(&mut active, "pointermove", 1, true, s), Update::Keep);
-        // 主ポインタでない押下は追わない。
-        assert_eq!(track(&mut active, "pointerdown", 2, false, s), Update::Keep);
         assert_eq!(
-            track(&mut active, "pointerdown", 1, true, s),
+            track(&mut active, "pointermove", 1, true, 0, s),
+            Update::Keep
+        );
+        // 主ポインタでない押下は追わない。
+        assert_eq!(
+            track(&mut active, "pointerdown", 2, false, 1, s),
+            Update::Keep
+        );
+        assert_eq!(
+            track(&mut active, "pointerdown", 1, true, 1, s),
             Update::Set(s)
         );
         assert_eq!(
-            track(&mut active, "pointermove", 1, true, s),
+            track(&mut active, "pointermove", 1, true, 1, s),
             Update::Set(s)
         );
         // 別のポインタの移動・離すは無視する。
-        assert_eq!(track(&mut active, "pointermove", 2, false, s), Update::Keep);
-        assert_eq!(track(&mut active, "pointerup", 2, false, s), Update::Keep);
-        assert_eq!(track(&mut active, "pointerup", 1, true, s), Update::Clear);
+        assert_eq!(
+            track(&mut active, "pointermove", 2, false, 1, s),
+            Update::Keep
+        );
+        assert_eq!(
+            track(&mut active, "pointerup", 2, false, 0, s),
+            Update::Keep
+        );
+        assert_eq!(
+            track(&mut active, "pointerup", 1, true, 0, s),
+            Update::Clear
+        );
         assert_eq!(active, None);
-        assert_eq!(track(&mut active, "pointermove", 1, true, s), Update::Keep);
+        assert_eq!(
+            track(&mut active, "pointermove", 1, true, 0, s),
+            Update::Keep
+        );
     }
 
     #[test]
     fn track_clears_on_cancel() {
         let s = sample_from_pointer("touch", 0.0, 0.0, 0.0);
         let mut active = None;
-        track(&mut active, "pointerdown", 5, true, s);
+        track(&mut active, "pointerdown", 5, true, 1, s);
         assert_eq!(
-            track(&mut active, "pointercancel", 5, true, s),
+            track(&mut active, "pointercancel", 5, true, 0, s),
             Update::Clear
         );
         assert_eq!(active, None);
@@ -270,20 +299,50 @@ mod tests {
         let pen = sample_from_pointer("pen", 0.7, 0.0, 0.0);
         let mouse = sample_from_pointer("mouse", 0.5, 0.0, 0.0);
         let mut active = None;
-        track(&mut active, "pointerdown", 1, true, pen);
+        track(&mut active, "pointerdown", 1, true, 1, pen);
         // マウスは常に主ポインタ。ペンの接触中に押し・離しても、ペンの値を置き換えも消しもしない。
         assert_eq!(
-            track(&mut active, "pointerdown", 2, true, mouse),
+            track(&mut active, "pointerdown", 2, true, 1, mouse),
             Update::Keep
         );
         assert_eq!(
-            track(&mut active, "pointerup", 2, true, mouse),
+            track(&mut active, "pointerup", 2, true, 0, mouse),
             Update::Keep
         );
         assert_eq!(
-            track(&mut active, "pointermove", 1, true, pen),
+            track(&mut active, "pointermove", 1, true, 1, pen),
             Update::Set(pen)
         );
-        assert_eq!(active, Some(1));
+        assert_eq!(active, Some((1, PointerKind::Pen)));
+    }
+
+    #[test]
+    fn track_recovers_from_a_missed_pointerup() {
+        let pen = sample_from_pointer("pen", 0.7, 0.0, 0.0);
+        let mouse = sample_from_pointer("mouse", 0.5, 0.0, 0.0);
+        // ウィンドウの外で離して up が届かなかった後、同じ pointerId の押下で受け直す。
+        let mut active = None;
+        track(&mut active, "pointerdown", 1, true, 1, pen);
+        assert_eq!(
+            track(&mut active, "pointerdown", 1, true, 1, pen),
+            Update::Set(pen)
+        );
+        // 同じ種類の別の pointerId の押下は古い接触の置き換え。以後はその pointerId を追う。
+        assert_eq!(
+            track(&mut active, "pointerdown", 3, true, 1, pen),
+            Update::Set(pen)
+        );
+        assert_eq!(active, Some((3, PointerKind::Pen)));
+        assert_eq!(
+            track(&mut active, "pointerup", 3, true, 0, pen),
+            Update::Clear
+        );
+        // 追っている pointerId の移動で何も押していなければ、離したとみなして消す。
+        track(&mut active, "pointerdown", 4, true, 1, mouse);
+        assert_eq!(
+            track(&mut active, "pointermove", 4, true, 0, mouse),
+            Update::Clear
+        );
+        assert_eq!(active, None);
     }
 }
