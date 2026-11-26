@@ -4,7 +4,8 @@
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`・`ios` と `apple/*.m`、
 //! Windows は `windows`、Android は未対応のスタブ）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める。
-//! Web は `fandhe-web-dom` の `file_association`（launchQueue）が本 crate の `FileInbox`・`accepts` を使う。
+//! Web は今は `fandhe-web-dom` の `file_association`（launchQueue）が本 crate の `FileInbox`・`accepts` を使い、#1519 で本 crate の
+//! `web.rs` へ移す（契約は `contract` の「Web（wasm32）」）。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_file_association()` は状態型に依存しない。
 //!
 //! # 依存方向

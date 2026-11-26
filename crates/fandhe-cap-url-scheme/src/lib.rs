@@ -3,7 +3,8 @@
 //! 扱う範囲は「OS から push で届いた URL 文字列を検査し、最新 1 件を保持して画面が読めるようにする」ところまで。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS / iOS は `apple`、Android は
 //! `android` と `android/java` の Java、Windows は `windows`）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を
-//! 1 crate に集める。Web は `fandhe-web-dom` の `url_scheme`（`web+fandhe`）が `fandhe-device` の検査を直接使う。
+//! 1 crate に集める。Web は今は `fandhe-web-dom` の `url_scheme`（`web+fandhe`）が `fandhe-device` の検査を直接使い、#1519 で本 crate の
+//! `web.rs` へ移す（契約は `contract` の「Web（wasm32）」）。
 //!
 //! # 依存方向
 //!

@@ -278,6 +278,18 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     確かめる（#1599 の取り残しを繰り返さない）
   - 移す前に直す既存の不具合は無い（background-download は `release_features` に行があり、background-task のタイマーは 1 回限り。
     どちらも `Instant`・`SystemTime` を使わない）
+- 起動時の入力・manifest の 4 機能（#1519 の url-scheme・app-shortcuts・share-receive・file-association）も上の形にそろえる。
+  違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - `fandhe-platform-web` に土台は足さない（共有するのは `query_param_bytes` だけ。理由は同 crate の doc）
+  - 4 crate とも trait が同期で結果を返せるので、`platform_<stem>()`（app-shortcuts は検査の wrapper の内側）に wasm32 分岐を足す。
+    どれも `shutdown` を持たないので `register_teardown()` は呼ばない
+  - 4 crate ともネイティブ版の effect を `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。受け口と 1 回限りの読み込みは
+    公開入口と画面で共有する。file-association はマウントの通知先を `on_mount_release` で外し、`release_features` の行を消す
+  - `fandhe-web-dom` の `url_scheme.rs` は url-scheme と app-shortcuts の 2 機能を持つので、先に url-scheme を移し、ショートカットの
+    部分は app-shortcuts の PR で移す。2 つの effect の合成は `fandhe-web-dom` の demo に置き、2 crate を互いに依存させない
+  - manifest の `shortcuts`・`file_handlers` は `fandhe-web-dom` の基礎 manifest に残す（着地 URL がアプリごとに違うため）
+  - 移す前に直す既存の不具合は無い（file-association は `release_features` に行があり、4 つとも受信時刻に `Date.now()` を使い、
+    `Instant`・`SystemTime` を使わない）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

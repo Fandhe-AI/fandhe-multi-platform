@@ -17,6 +17,10 @@
 //! macOS・iOS（`apple` mod、Issue #1215・#1217）、Android（`android` mod、Issue #1218）と Windows
 //! （`windows` mod、Issue #1216）。他 OS は
 //! [`UnsupportedUrlScheme`] 固定で、画面には「未対応」と出る。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::url_scheme`）。本 crate の `web.rs` へ移した後（#1519）は、
+//! [`platform_url_scheme`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `url_scheme_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
+//! （`contract` の「Web（wasm32）」）。
 //!
 //! # 登録・解除（Windows のみ）
 //!

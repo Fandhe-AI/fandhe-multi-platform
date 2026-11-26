@@ -7,7 +7,10 @@
 //!
 //! # dispatch
 //!
-//! [`platform_app_shortcuts`] は全 OS 分の最終形。全 OS 実装済み（macOS #424・iOS #425・Android #426・Web #427・Windows #428）。ここの分岐・[`ON_WORKER`] は変えない。
+//! [`platform_app_shortcuts`] はネイティブの全 OS 分の最終形（macOS #424・iOS #425・Android #426・Windows #428）。ネイティブの分岐・
+//! [`ON_WORKER`] は変えない。Web（#427）は今は本ドライバを通らない（`fandhe-web-dom::url_scheme`）。本 crate の `web.rs` へ移した後（#1519）は
+//! wasm32 分岐が Web の実装を返し、DOM 出力の画面は同名の wasm32 版 `drive_app_shortcuts`（`fandhe_platform_web::Applier` を受け取る）が
+//! 動かす。本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # スレッド
 //!

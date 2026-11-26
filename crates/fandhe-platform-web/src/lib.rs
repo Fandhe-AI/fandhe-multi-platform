@@ -127,6 +127,15 @@
 //! - 登録の解除はしない（ページを閉じても動かすのが目的）。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の
 //!   feature だけ）、`unsafe` も使わない
 //!
+//! # 起動時の入力・manifest（#1519 では土台を足さない）
+//!
+//! url-scheme・app-shortcuts・share-receive・file-association の 4 機能を移すとき、共有するのは既存の [`query_param_bytes`] だけで、
+//! 新しい土台は足さない。クエリを読むのは url-scheme（`url`）と share-receive（`share_text`・`share_url`）で、キーが重ならず、
+//! 公開入口の share-receive が消すのは自分のキーだけなので（DOM 出力の画面はページに 1 画面）、`location.search` を 1 か所で
+//! 覚えておく必要は無い。`launchQueue` は
+//! file-association だけ、`link[rel=manifest]` の有無は app-shortcuts だけが読むため、それぞれの機能 crate に置く。
+//! 2 つ目の利用者が出たら本 crate へ移す（`setConsumer` はページに 1 つなので、`launchQueue` は特に重ねて登録しない）。
+//!
 //! # 守る範囲
 //!
 //! 1 ページ内の単一スレッド（`wasm32`）。複数タブ・複数ページ間の整合は範囲外。
