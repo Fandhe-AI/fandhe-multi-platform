@@ -9,7 +9,7 @@
 //! | 準備の確定 | `<video>` の `play()` の resolve・reject | `Ready`・`Failed(Internal)` |
 //! | 開始の確定 | `enterpictureinpicture`・`requestPictureInPicture()` の resolve・reject | `Active`。reject は [`failure_from_name`] |
 //! | 終了・小窓側で閉じた | `leavepictureinpicture`・`exitPictureInPicture()` の resolve | `Exited`（失敗ではない） |
-//! | ページを離れる | `pagehide`（bfcache を含む）だけ | 自分の小窓を閉じる。`visibilitychange` では閉じない |
+//! | ページを離れる | `pagehide`（bfcache を含む）だけ | 自分の小窓を閉じて `Stopping`（期限は呼び出し側）。`visibilitychange` では閉じない |
 //!
 //! PiP API は web-sys では unstable のため `Reflect` + `Function` で呼ぶ。`requestPictureInPicture()` は呼ばれた中で、表の借用の外から
 //! 同期に呼ぶ（transient activation を保つ）。状態が変わったら借用を外してから持ち主の `on_change` を呼ぶ。期限は呼び出し側が測る。
@@ -207,6 +207,10 @@ mod browser {
             let p = t.get_mut(&id).filter(|p| p.generation == generation)?;
             if p.phase == PipPhase::Starting && !after_start {
                 p.stop_after_start = true;
+                return None;
+            }
+            // 閉じる要求は出済み（`pagehide` の後に持ち主が `stop` で追う等）。確定は出済みの要求の側で待つ。
+            if p.phase == PipPhase::Stopping {
                 return None;
             }
             p.res.as_ref().map(|r| r.video.clone())

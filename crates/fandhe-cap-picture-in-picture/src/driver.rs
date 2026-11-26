@@ -375,6 +375,17 @@ fn is_late(started_ms: f64, now_ms: f64, deadline: std::time::Duration) -> bool 
     now_ms - started_ms >= deadline.as_secs_f64() * 1000.0
 }
 
+/// 画面が終了を要求していないのに実装が閉じ始めた（Web の `pagehide`）なら、通常の「小窓をやめる」と同じ
+/// `stop` に載せる。要求の発送で期限が張られ、閉じたことの確定か期限切れの `expire` まで追う（契約表 6）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn follow_self_stop(state: &mut PipShowState, device: PipPhase) {
+    if device == PipPhase::Stopping
+        && matches!(state.phase, PipShowPhase::Starting | PipShowPhase::Active)
+    {
+        fandhe_core::screens::pip_show::stop(state);
+    }
+}
+
 /// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
 /// マウントごとに `crate::web` の実装を 1 つ持ち、snapshot はネイティブと同じ [`report_for`] で画面へ写す。期限は
 /// `performance.now()` と `setTimeout` で測る。実装の呼び出しと書き戻し（`Applier::apply`）は表の借用の外で行う。
@@ -528,6 +539,7 @@ mod dom {
         }
         let color = t0.map(|t0| color_at(now - t0));
         applier.apply(move |s| {
+            follow_self_stop(s, snap.phase);
             let g = s.generation;
             if let Some(u) = report_for(&s.phase, snap.phase) {
                 apply_update(s, g, u);
@@ -633,6 +645,40 @@ mod dom {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn self_stop_is_tracked_like_stop_and_expires() {
+        let mut s = PipShowState {
+            phase: PipShowPhase::Active,
+            generation: 3,
+            ..Default::default()
+        };
+        // pagehide で実装が閉じ始めた → 通常の停止と同じく Stop を発送する（期限は発送で張る）。
+        follow_self_stop(&mut s, PipPhase::Stopping);
+        assert_eq!(s.phase, PipShowPhase::Stopping);
+        let (cmd, g) = take_command(&s).expect("Stop を発送する");
+        assert_eq!(cmd, PipCommand::Stop);
+        mark_command_taken(&mut s, g);
+        // 閉じたことが確定しなければ期限切れで失敗にする（解放は effect が `Failed` を見て行う）。
+        expire(&mut s, g);
+        assert_eq!(s.phase, PipShowPhase::Failed(PipShowFailure::Timeout));
+        // 期限切れの後に届いた終了は捨てる。
+        apply_update(&mut s, g, PipShowUpdate::Phase(PipShowPhase::Exited));
+        assert_eq!(s.phase, PipShowPhase::Failed(PipShowFailure::Timeout));
+        // 画面が要求した停止・小窓が出ていない間は触らない。
+        for phase in [
+            PipShowPhase::Stopping,
+            PipShowPhase::Ready,
+            PipShowPhase::Exited,
+        ] {
+            let mut s = PipShowState {
+                phase: phase.clone(),
+                ..Default::default()
+            };
+            follow_self_stop(&mut s, PipPhase::Stopping);
+            assert_eq!((s.phase, s.command), (phase, None));
+        }
+    }
 
     #[test]
     fn late_boundary() {
