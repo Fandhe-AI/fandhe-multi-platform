@@ -1,8 +1,8 @@
 //! 型サンプル「音声の再生」の Web 経路（親 #86、Issue #271）。
 //!
 //! `fandhe_core::screens::audio_play`（端末依存ゼロ）の画面を [`super::mount::mount_with_effect`] の
-//! effect として駆動する。`take_command` で要求を観測し、DOM に差し込まない `<audio>`
-//! （`HTMLMediaElement`）へ `fandhe_device::media_playback::demo_wav` の WAV を `blob:` URL で渡して鳴らし、
+//! effect として駆動する。`take_command` で要求を観測し、DOM に差し込まない `<audio>`（`fandhe-platform-web` の
+//! 音声の土台 `open_audio`）へ `fandhe_device::media_playback::demo_wav` の WAV を `blob:` URL で渡して鳴らし、
 //! 結果を `apply_update` で書き戻す。`MediaPlayback` trait（`Send + Sync`）は `JsValue` を持てないため通らない。
 //! egui の wasm canvas 経路（`fandhe-render-egui`）は対象外（従来どおり `Unsupported`）。
 //!
@@ -29,6 +29,7 @@
 
 use fandhe_cap_media_playback::{secs_to_ms, START_DEADLINE};
 use fandhe_core::screens::audio_play::{AudioFailure, AudioPhase, AudioUpdate};
+use fandhe_platform_web::PlayError;
 
 /// 再生失敗の固定文言（`fandhe-cap-media-playback` の effect ドライバと同じ）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -37,14 +38,14 @@ const FAILED_PLAY: &str = "音声の再生";
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const FAILED_DECODE: &str = "音声を読み込めません";
 
-/// `play()` の拒否（例外の `name`）→ 失敗。`None` は AbortError（キャンセル扱いで失敗にしない）。
+/// `play()` の拒否 → 失敗。`None` は AbortError（キャンセル扱いで失敗にしない）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn failure_from_play_error(name: Option<&str>) -> Option<AudioFailure> {
-    match name {
-        Some("NotAllowedError") => Some(AudioFailure::Blocked),
-        Some("AbortError") => None,
-        Some("NotSupportedError") => Some(AudioFailure::Failed(FAILED_DECODE.to_string())),
-        _ => Some(AudioFailure::Failed(FAILED_PLAY.to_string())),
+pub(crate) fn failure_from_play_error(e: PlayError) -> Option<AudioFailure> {
+    match e {
+        PlayError::Blocked => Some(AudioFailure::Blocked),
+        PlayError::Aborted => None,
+        PlayError::Unsupported => Some(AudioFailure::Failed(FAILED_DECODE.to_string())),
+        PlayError::Other => Some(AudioFailure::Failed(FAILED_PLAY.to_string())),
     }
 }
 
@@ -77,7 +78,7 @@ pub(crate) fn should_interrupt(paused: bool, pending: bool) -> bool {
 #[cfg(target_arch = "wasm32")]
 pub use web::audio_play_effect;
 
-/// マウント破棄時に要素・URL・リスナー・タイマーを解放する。`mount::release_features` から呼ばれる。
+/// マウント破棄時に `<audio>`（土台の drop が要素・URL・要素の購読を解放する）・window と document の購読・タイマーを解放する。`mount::release_features` から呼ばれる。
 #[cfg(target_arch = "wasm32")]
 pub(crate) use web::release_mount;
 
@@ -91,10 +92,13 @@ mod web {
         apply_update, expire, mark_command_taken, take_command, AudioCommand, AudioFailure,
         AudioPhase, AudioPlayState, AudioUpdate,
     };
-    use js_sys::{Array, Reflect, Uint8Array};
+    use fandhe_platform_web::{
+        open_audio, play_audio, Audio, AudioEvent, AudioOpenError, AudioPlacement, PlayError,
+    };
+    use js_sys::Reflect;
     use wasm_bindgen::prelude::*;
-    use wasm_bindgen_futures::{spawn_local, JsFuture};
-    use web_sys::{Blob, BlobPropertyBag, HtmlMediaElement, Url};
+    use wasm_bindgen_futures::spawn_local;
+    use web_sys::HtmlMediaElement;
 
     use super::{
         failure_from_play_error, is_late, should_interrupt, snapshot_update, FAILED_DECODE,
@@ -108,8 +112,8 @@ mod web {
 
     /// マウントごとの再生 1 件。`teardown` で解除してから drop する。
     struct Session {
-        el: HtmlMediaElement,
-        url: String,
+        /// 要素・`blob:` URL・`ended` と `error` の購読。drop で土台が解放する。
+        audio: Audio,
         /// effect が最後に見た画面の世代。
         gen: u64,
         /// 処理済みの要求の世代（同じ要求を二重に始めない）。
@@ -118,8 +122,6 @@ mod web {
         pending: Option<(u64, f64)>,
         timer: Option<Timer>,
         poll: Option<Timer>,
-        on_ended: Cb,
-        on_error: Cb,
         on_pagehide: Cb,
         on_visibility: Cb,
     }
@@ -132,13 +134,6 @@ mod web {
         web_sys::window()
             .and_then(|w| w.performance())
             .map_or(0.0, |p| p.now())
-    }
-
-    /// 例外の `name` だけを読む（`message` は使わない）。
-    fn err_name(e: &JsValue) -> Option<String> {
-        Reflect::get(e, &JsValue::from_str("name"))
-            .ok()
-            .and_then(|v| v.as_string())
     }
 
     fn errored(el: &HtmlMediaElement) -> bool {
@@ -162,15 +157,10 @@ mod web {
         c.as_ref().unchecked_ref::<js_sys::Function>().clone()
     }
 
-    /// 解除を済ませてから Closure を drop する（契約表 9）。
+    /// 解除を済ませてから Closure を drop する（契約表 9）。`<audio>` は最後に drop して土台が解放する。
     fn teardown(mut s: Session) {
         clear_timer(s.timer.take(), false);
         clear_timer(s.poll.take(), true);
-        let _ = s.el.pause();
-        let _ =
-            s.el.remove_event_listener_with_callback("ended", &func(&s.on_ended));
-        let _ =
-            s.el.remove_event_listener_with_callback("error", &func(&s.on_error));
         if let Some(w) = web_sys::window() {
             let _ = w.remove_event_listener_with_callback("pagehide", &func(&s.on_pagehide));
             if let Some(d) = w.document() {
@@ -179,10 +169,6 @@ mod web {
                     &func(&s.on_visibility),
                 );
             }
-        }
-        let _ = s.el.remove_attribute("src");
-        if !s.url.is_empty() {
-            let _ = Url::revoke_object_url(&s.url);
         }
     }
 
@@ -209,13 +195,13 @@ mod web {
         let upd = SESSIONS.with(|m| {
             let mut m = m.borrow_mut();
             let s = m.get_mut(&mount)?;
-            if !should_interrupt(s.el.paused(), s.pending.is_some()) {
+            if !should_interrupt(s.audio.element().paused(), s.pending.is_some()) {
                 return None;
             }
             s.pending = None;
             clear_timer(s.timer.take(), false);
-            let _ = s.el.pause();
-            Some((s.gen, snap(&s.el, AudioPhase::Interrupted)))
+            let _ = s.audio.element().pause();
+            Some((s.gen, snap(s.audio.element(), AudioPhase::Interrupted)))
         });
         if let Some((g, u)) = upd {
             post(applier, move |s| apply_update(s, g, u));
@@ -226,41 +212,42 @@ mod web {
         let _ = target.add_event_listener_with_callback(ev, cb.as_ref().unchecked_ref());
     }
 
-    /// 要素・リスナー・`blob:` URL を作る。失敗したら作りかけを解放して失敗を返す。
+    /// 要素の終了・失敗を画面へ書き戻す。終了と失敗は別のイベント（契約表 6）。現在の世代は発火時に Session から読む。
+    fn on_audio_event(applier: &Applier<State>, mount: u64, ev: AudioEvent) {
+        let u = SESSIONS.with(|m| {
+            let m = m.borrow();
+            let s = m.get(&mount)?;
+            match ev {
+                AudioEvent::Ended => {
+                    let d = s.audio.element().duration();
+                    Some((s.gen, snapshot_update(AudioPhase::Ended, d, d)))
+                }
+                AudioEvent::Error => Some((
+                    s.gen,
+                    AudioUpdate::Failed(AudioFailure::Failed(FAILED_DECODE.to_string())),
+                )),
+                AudioEvent::Pause => None,
+            }
+        });
+        if let Some((g, u)) = u {
+            post(applier, move |s| apply_update(s, g, u));
+        }
+    }
+
+    /// `<audio>`（土台）と window・document の購読を作る。失敗したら作りかけを解放して失敗を返す。
     fn build(applier: &Applier<State>, mount: u64, gen: u64) -> Result<Session, AudioFailure> {
-        let failed = || AudioFailure::Failed(FAILED_PLAY.to_string());
         let window = web_sys::window().ok_or(AudioFailure::Unsupported)?;
         let document = window.document().ok_or(AudioFailure::Unsupported)?;
-        let el: HtmlMediaElement = document
-            .create_element("audio")
-            .map_err(|_| failed())?
-            .dyn_into()
-            .map_err(|_| failed())?;
-        let (a1, a2, a3, a4) = (
-            applier.clone(),
-            applier.clone(),
-            applier.clone(),
-            applier.clone(),
-        );
-        // 終了と失敗は別のイベント（契約表 6）。現在の世代は発火時に Session から読む。
-        let on_ended: Cb = Closure::new(move |_| {
-            let u = SESSIONS.with(|m| {
-                m.borrow().get(&mount).map(|s| {
-                    let d = s.el.duration();
-                    (s.gen, snapshot_update(AudioPhase::Ended, d, d))
-                })
-            });
-            if let Some((g, u)) = u {
-                post(&a1, move |s| apply_update(s, g, u));
-            }
-        });
-        let on_error: Cb = Closure::new(move |_| {
-            let g = SESSIONS.with(|m| m.borrow().get(&mount).map(|s| s.gen));
-            if let Some(g) = g {
-                let f = AudioFailure::Failed(FAILED_DECODE.to_string());
-                post(&a2, move |s| apply_update(s, g, AudioUpdate::Failed(f)));
-            }
-        });
+        let a = applier.clone();
+        // 土台は要素の購読を `src` より先に付ける（契約表 1）。
+        let audio = open_audio(&demo_wav(), AudioPlacement::Detached, move |ev| {
+            on_audio_event(&a, mount, ev)
+        })
+        .map_err(|e| match e {
+            AudioOpenError::Unsupported => AudioFailure::Unsupported,
+            AudioOpenError::Other => AudioFailure::Failed(FAILED_PLAY.to_string()),
+        })?;
+        let (a3, a4) = (applier.clone(), applier.clone());
         let on_pagehide: Cb = Closure::new(move |_| interrupt(&a3, mount));
         let on_visibility: Cb = Closure::new(move |_| {
             if web_sys::window()
@@ -270,43 +257,18 @@ mod web {
                 interrupt(&a4, mount);
             }
         });
-        // リスナーを先に付け、src 設定後に届く通知を落とさない（契約表 1）。
-        listen(&el, "ended", &on_ended);
-        listen(&el, "error", &on_error);
         listen(&window, "pagehide", &on_pagehide);
         listen(&document, "visibilitychange", &on_visibility);
-        let mut s = Session {
-            el,
-            url: String::new(),
+        Ok(Session {
+            audio,
             gen,
             dispatched: 0,
             pending: None,
             timer: None,
             poll: None,
-            on_ended,
-            on_error,
             on_pagehide,
             on_visibility,
-        };
-        let url = (|| {
-            let bytes = Uint8Array::from(&demo_wav()[..]);
-            let parts = Array::of1(&bytes);
-            let opts = BlobPropertyBag::new();
-            opts.set_type("audio/wav");
-            let blob = Blob::new_with_u8_array_sequence_and_options(&parts, &opts).ok()?;
-            Url::create_object_url_with_blob(&blob).ok()
-        })();
-        match url {
-            Some(u) => {
-                s.el.set_src(&u);
-                s.url = u;
-                Ok(s)
-            }
-            None => {
-                teardown(s);
-                Err(failed())
-            }
-        }
+        })
     }
 
     fn set_timer(
@@ -337,8 +299,8 @@ mod web {
             };
             s.pending = None;
             clear_timer(s.timer.take(), false);
-            let _ = s.el.pause();
-            s.el.set_current_time(0.0);
+            let _ = s.audio.element().pause();
+            s.audio.element().set_current_time(0.0);
             true
         });
         if hit {
@@ -347,8 +309,8 @@ mod web {
     }
 
     /// `play()` の拒否を反映する。AbortError は失敗にしない。
-    fn reject(applier: &Applier<State>, mount: u64, g: u64, e: &JsValue) {
-        let Some(f) = failure_from_play_error(err_name(e).as_deref()) else {
+    fn reject(applier: &Applier<State>, mount: u64, g: u64, e: PlayError) {
+        let Some(f) = failure_from_play_error(e) else {
             return;
         };
         SESSIONS.with(|m| {
@@ -362,7 +324,11 @@ mod web {
 
     fn play(applier: &Applier<State>, mount: u64, g: u64) {
         let started = now();
-        let reuse = SESSIONS.with(|m| m.borrow().get(&mount).is_some_and(|s| !errored(&s.el)));
+        let reuse = SESSIONS.with(|m| {
+            m.borrow()
+                .get(&mount)
+                .is_some_and(|s| !errored(s.audio.element()))
+        });
         if !reuse {
             let old = SESSIONS.with(|m| m.borrow_mut().remove(&mount));
             if let Some(old) = old {
@@ -391,17 +357,17 @@ mod web {
                     spawn_local(async move { expire_now(&a, mount, g) });
                 })
             });
-            Some(s.el.clone())
+            Some(s.audio.element().clone())
         });
         let Some(el) = el else { return };
-        // effect の同期区間で呼ぶ（クリックと同じタスク。ユーザー操作の扱いが保たれる）。
-        let promise = match el.play() {
-            Ok(p) => p,
-            Err(e) => return reject(applier, mount, g, &e),
+        // effect の同期区間で、表の借用を外してから呼ぶ（クリックと同じタスク。ユーザー操作の扱いが保たれる）。
+        let played = match play_audio(&el) {
+            Ok(f) => f,
+            Err(e) => return reject(applier, mount, g, e),
         };
         let a = applier.clone();
         spawn_local(async move {
-            let r = JsFuture::from(promise).await;
+            let r = played.await;
             let t = now();
             // await 再開後に、まだ現在の要求かを確かめる（契約表 2）。
             let mine = is_live(mount)
@@ -414,7 +380,7 @@ mod web {
                 return;
             }
             match r {
-                Err(e) => reject(&a, mount, g, &e),
+                Err(e) => reject(&a, mount, g, e),
                 Ok(_) if is_late(started, t) => expire_now(&a, mount, g),
                 Ok(_) => {
                     let u = SESSIONS.with(|m| {
@@ -422,7 +388,7 @@ mod web {
                         let s = m.get_mut(&mount)?;
                         s.pending = None;
                         clear_timer(s.timer.take(), false);
-                        Some(snap(&s.el, AudioPhase::Playing))
+                        Some(snap(s.audio.element(), AudioPhase::Playing))
                     });
                     if let Some(u) = u {
                         a.apply(move |s| apply_update(s, g, u));
@@ -438,9 +404,9 @@ mod web {
             if let Some(s) = m.borrow_mut().get_mut(&mount) {
                 s.pending = None;
                 clear_timer(s.timer.take(), false);
-                let _ = s.el.pause();
+                let _ = s.audio.element().pause();
                 if rewind {
-                    s.el.set_current_time(0.0);
+                    s.audio.element().set_current_time(0.0);
                 }
             }
         });
@@ -459,8 +425,8 @@ mod web {
                     let u = SESSIONS.with(|m| {
                         let m = m.borrow();
                         let s = m.get(&mount)?;
-                        (s.pending.is_none() && !s.el.paused())
-                            .then(|| (s.gen, snap(&s.el, AudioPhase::Playing)))
+                        (s.pending.is_none() && !s.audio.element().paused())
+                            .then(|| (s.gen, snap(s.audio.element(), AudioPhase::Playing)))
                     });
                     if let Some((g, u)) = u {
                         post(&a, move |s| apply_update(s, g, u));
@@ -524,17 +490,18 @@ mod tests {
     #[test]
     fn play_error_names_map() {
         assert_eq!(
-            failure_from_play_error(Some("NotAllowedError")),
+            failure_from_play_error(PlayError::Blocked),
             Some(AudioFailure::Blocked)
         );
-        assert_eq!(failure_from_play_error(Some("AbortError")), None);
+        assert_eq!(failure_from_play_error(PlayError::Aborted), None);
         assert_eq!(
-            failure_from_play_error(Some("NotSupportedError")),
+            failure_from_play_error(PlayError::Unsupported),
             Some(AudioFailure::Failed(FAILED_DECODE.to_string()))
         );
-        let other = Some(AudioFailure::Failed(FAILED_PLAY.to_string()));
-        assert_eq!(failure_from_play_error(Some("X")), other);
-        assert_eq!(failure_from_play_error(None), other);
+        assert_eq!(
+            failure_from_play_error(PlayError::Other),
+            Some(AudioFailure::Failed(FAILED_PLAY.to_string()))
+        );
     }
 
     #[test]
