@@ -305,7 +305,6 @@ pub fn mount_with_effect<S: 'static>(
 /// 機能を crate へ移すときは、その行をここから消し、機能側の effect の入口で
 /// `fandhe_platform_web::on_mount_release` に登録する。
 fn release_features(mount_id: u64) {
-    super::print_page::release_mount(mount_id);
     super::autofill_otp::release_mount(mount_id);
     super::pen_stylus::release_mount(mount_id);
 }

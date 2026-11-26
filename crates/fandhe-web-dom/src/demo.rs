@@ -1434,7 +1434,7 @@ pub fn mount_payment_request_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「印刷」（親 #94、Issue #329）をマウントする
-/// 検証専用エントリポイント。`super::print_page::print_page_effect` が `window.print()` を呼ぶ。
+/// 検証専用エントリポイント。`fandhe_cap_print::driver::print_page_effect`（#1521 で機能 crate へ移した）が `window.print()` を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_print_page_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1444,12 +1444,12 @@ pub fn mount_print_page_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_print_page_screen(&initial_state),
         initial_state,
-        super::print_page::print_page_effect,
+        fandhe_cap_print::driver::print_page_effect,
     )
 }
 
 /// `root_id` が指す要素へ型サンプル「画面の印刷」（親 #341、Issue #1013）をマウントする
-/// 検証専用エントリポイント。`super::print_page::print_screen_page_effect` が画面 DOM の複製を印刷する。
+/// 検証専用エントリポイント。`fandhe_cap_print::driver::print_screen_page_effect`（#1521 で機能 crate へ移した）が画面 DOM の複製を印刷する。
 #[wasm_bindgen]
 pub fn mount_print_screen_page_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1459,7 +1459,7 @@ pub fn mount_print_screen_page_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_print_screen_page_screen(&initial_state),
         initial_state,
-        super::print_page::print_screen_page_effect,
+        fandhe_cap_print::driver::print_screen_page_effect,
     )
 }
 

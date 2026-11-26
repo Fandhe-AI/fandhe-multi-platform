@@ -68,5 +68,3 @@ pub mod autofill_otp;
 /// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`drag_drop`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
-/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`drag_drop`] と同じ理由で gate を外す。
-pub mod print_page;

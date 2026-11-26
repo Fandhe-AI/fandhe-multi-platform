@@ -28,41 +28,47 @@
 //!
 //! 背景にいる間は読み戻しが届かず、期限切れで失敗になる（守らない範囲）。
 //!
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::print_page`）。本 crate の `web.rs` へ移した後（#1521）は、
-//! [`platform_print`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `print_page_effect`・
-//! `print_screen_page_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect と
-//! 取り込み段（`Instant::now()` に届く）は wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! Web（wasm32）は [`platform_print`] の wasm32 分岐が `web.rs` の `WebPrint` を返す（#1521 で `fandhe-web-dom` から移した）。
+//! DOM 出力の画面は同名の wasm32 版 `print_page_effect`・`print_screen_page_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! 動かし、本ファイルのネイティブ版の effect と取り込み段（`Instant::now()` に届く）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
 #[cfg(any(
-    test,
+    all(test, not(target_arch = "wasm32")),
     target_os = "macos",
     target_os = "windows",
     target_os = "ios",
     target_os = "android"
 ))]
 use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use crate::contract::{PrintImage, PrintOutcome, PrintRequest};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::PrintImage;
+use crate::contract::{PrintOutcome, PrintRequest};
 use crate::error::PrintError;
-use fandhe_core::screens::print_page::{
-    CoreOutcome, PrintFailure, PrintPageState, PrintRequestView, take_request,
-};
+use fandhe_core::screens::print_page::{CoreOutcome, PrintFailure, PrintRequestView};
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::print_page::{PrintPageState, take_request};
 use fandhe_core::screens::print_screen_page::CAPTURE_FAILED_TEXT;
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use crate::contract::Print;
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 use fandhe_core::screens::print_page::{finish_print, mark_printing};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::Screenshot;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::request_slot::POLL_INTERVAL;
 
 /// 画面の取り込みを待つ期限（単調時計で測る。契約表 3）。
 #[cfg(any(
-    test,
+    all(test, not(target_arch = "wasm32")),
     target_os = "macos",
     target_os = "windows",
     target_os = "ios",
@@ -314,7 +320,7 @@ pub fn print_page_effect(state: &PrintPageState, sender: &CompletionSender<Print
 }
 
 /// 同期経路（macOS・Windows・Linux）: 検査してから [`Print`] を呼ぶ。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn drive(state: &PrintPageState, sender: &CompletionSender<PrintPageState>, printer: &dyn Print) {
     let Some(view) = take_request(state) else {
         return;
@@ -328,7 +334,7 @@ fn drive(state: &PrintPageState, sender: &CompletionSender<PrintPageState>, prin
     }));
 }
 
-/// OS 別の [`Print`] 実装を返す（macOS / Windows / それ以外）。画面の状態型に依存しないため、
+/// OS 別の [`Print`] 実装を返す（macOS / Windows / Web / それ以外）。画面の状態型に依存しないため、
 /// フレームワークの外のアプリも使える。iOS・Android は結果が後から届く型のため `Print` を持たず、effect ドライバだけを使う。
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn platform_print() -> Box<dyn Print> {
@@ -337,7 +343,9 @@ pub fn platform_print() -> Box<dyn Print> {
     return crate::macos::implementation();
     #[cfg(target_os = "windows")]
     return crate::windows::implementation();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_arch = "wasm32")]
+    return Box::new(crate::web::WebPrint);
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
     return Box::new(crate::contract::UnsupportedPrint);
 }
 
@@ -345,8 +353,8 @@ pub fn platform_print() -> Box<dyn Print> {
 ///
 /// ponytail: 印刷ダイアログは同期モーダルなので UI スレッドで直接呼ぶ（`file_picker` が macOS で
 /// rfd の同期ダイアログを呼ぶのと同じ判断）。戻らない呼び出しが見つかったら、作業スレッド +
-/// bridge へ移す。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// bridge へ移す。wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn print_page_effect(state: &PrintPageState, sender: &CompletionSender<PrintPageState>) {
     register_teardown();
     if take_request(state).is_none() {
@@ -355,7 +363,8 @@ pub fn print_page_effect(state: &PrintPageState, sender: &CompletionSender<Print
     drive(state, sender, platform_print().as_ref());
 }
 
-/// 取り込み待ちの要求（世代と期限）。
+/// 取り込み待ちの要求（世代と期限）。取り込み段（ここから [`drive_screen`] まで）は `Instant::now()` に届くためネイティブ専用。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct PendingCapture {
     generation: u64,
@@ -363,9 +372,11 @@ struct PendingCapture {
 }
 
 /// 画面の取り込み待ち。1 プロセスで動く画面は 1 つなので 1 件だけ持つ。
+#[cfg(not(target_arch = "wasm32"))]
 static CAPTURE: Mutex<Option<PendingCapture>> = Mutex::new(None);
 
 /// [`capture_step`] の判定結果。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 enum CaptureStep {
     /// 待ちが無い、または古い世代の待ちを捨てた。何もしない。
@@ -378,7 +389,7 @@ enum CaptureStep {
 
 /// 取り込み待ちを置く（既にある待ちは新しい要求で置き換える）。
 #[cfg(any(
-    test,
+    all(test, not(target_arch = "wasm32")),
     target_os = "macos",
     target_os = "windows",
     target_os = "ios",
@@ -393,6 +404,7 @@ fn arm_capture(slot: &Mutex<Option<PendingCapture>>, generation: u64, now: Insta
 
 /// 取り込み待ちを 1 フレームぶん進める。判定と除去は同じロックの内側で行う（契約表 2）。
 /// 期限後に届いた読み戻しは成功にせず捨てる（契約表 3）。`shot` は世代タグで照合済みの読み戻し。
+#[cfg(not(target_arch = "wasm32"))]
 fn capture_step(
     slot: &Mutex<Option<PendingCapture>>,
     generation: u64,
@@ -423,7 +435,7 @@ fn capture_step(
 }
 
 /// 結果を画面へ反映する完了を送る（世代が違えば `finish_print` が捨てる）。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn send_finish(
     sender: &CompletionSender<PrintPageState>,
     generation: u64,
@@ -437,7 +449,7 @@ fn send_finish(
 
 /// 同期経路（macOS・Windows・Linux）の 1 フレームぶん。取り込みが確定したら [`Print::print_image`] を
 /// 呼ぶ。取り込み失敗では OS を呼ばない。テストから引数を注入できるよう本体を分けてある。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 fn drive_screen(
     state: &PrintPageState,
     sender: &CompletionSender<PrintPageState>,
@@ -477,15 +489,17 @@ fn on_screen_request(generation: u64, sender: &CompletionSender<PrintPageState>)
     target_os = "macos",
     target_os = "windows",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 fn on_screen_request(generation: u64, sender: &CompletionSender<PrintPageState>) {
     send_finish(sender, generation, Err(PrintError::Unsupported));
 }
 
 /// `registry.rs` から `print_screen_page` 画面用に配線される effect ドライバ（macOS・Windows・Linux）。
-/// 要求を受けたら取り込みを始め、以後のフレームで [`drive_screen`] が進める。
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+/// 要求を受けたら取り込みを始め、以後のフレームで [`drive_screen`] が進める。wasm32 では同名の関数（`Applier` 版）を
+/// 下に別に定義する。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn print_screen_page_effect(state: &PrintPageState, sender: &CompletionSender<PrintPageState>) {
     register_teardown();
     if let Some(view) = take_request(state) {
@@ -545,6 +559,126 @@ pub fn print_screen_page_effect(state: &PrintPageState, sender: &CompletionSende
     }
 }
 
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect。印刷は同期に戻るので期限を持たない。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use fandhe_core::screens::print_page::{
+        PrintPageState, finish_print, mark_printing, take_request,
+    };
+    use fandhe_core::screens::print_screen_page::take_request as take_screen_request;
+    use fandhe_platform_web::{Applier, on_mount_release, root_of};
+    use web_sys::{Element, Window};
+
+    use super::{build_request, register_teardown, to_outcome};
+    use crate::error::PrintError;
+    use crate::web::{outcome_from_print, screen_block, text_block};
+
+    thread_local! {
+        /// マウントごとの（発送済み世代, 印刷用ブロック）。同じ世代を二重に印刷させない。
+        static DISPATCHED: RefCell<HashMap<u64, (u64, Option<Element>)>> =
+            RefCell::new(HashMap::new());
+    }
+
+    /// マウント破棄時（`on_mount_release` に登録）に記録とブロックを解放する。
+    fn release_mount(mount_id: u64) {
+        if let Some((_, Some(block))) = DISPATCHED.with(|d| d.borrow_mut().remove(&mount_id)) {
+            block.remove();
+        }
+    }
+
+    /// 世代照合 → 印刷中へ → ブロック作成（`prepare`）→ `print()` → 完了書き戻し。両 effect の共通本体。
+    fn dispatch(
+        applier: &Applier<PrintPageState>,
+        generation: u64,
+        prepare: impl FnOnce(&Window) -> Result<Element, PrintError>,
+    ) {
+        let mount_id = applier.mount_id();
+        let fresh = DISPATCHED.with(|d| {
+            let mut d = d.borrow_mut();
+            if d.get(&mount_id).map(|e| e.0) == Some(generation) {
+                return false;
+            }
+            // 古いブロックは新しい要求で置き換える（世代の記録は先に更新する）。
+            if let Some((_, Some(old))) = d.insert(mount_id, (generation, None)) {
+                old.remove();
+            }
+            true
+        });
+        if !fresh {
+            return;
+        }
+        applier.apply(mark_printing);
+        let result = match web_sys::window() {
+            None => Err(PrintError::Unsupported),
+            Some(w) => prepare(&w).and_then(|block| {
+                // print() 中の beforeprint/afterprint から同じ root が再マウントされると
+                // release_mount が走る。呼ぶ前にブロックを記録し、破棄時に解放できるようにする。
+                DISPATCHED.with(|d| {
+                    if let Some(e) = d.borrow_mut().get_mut(&mount_id) {
+                        e.1 = Some(block.clone());
+                    }
+                });
+                let printed = w.print().map_err(|_| ());
+                // 失敗したブロックを残すと通常の Ctrl+P に混ざる。発送済み世代だけ残す。
+                // 復帰後にマウントが破棄済み（記録なし）か世代が違えば、このブロックは孤児なので外す。
+                let keep = printed.is_ok()
+                    && DISPATCHED
+                        .with(|d| d.borrow().get(&mount_id).map(|e| e.0) == Some(generation));
+                if !keep {
+                    block.remove();
+                    DISPATCHED.with(|d| {
+                        if let Some(e) = d.borrow_mut().get_mut(&mount_id)
+                            && e.0 == generation
+                        {
+                            e.1 = None;
+                        }
+                    });
+                }
+                outcome_from_print(printed)
+            }),
+        };
+        let outcome = to_outcome(result);
+        applier.apply(move |s| finish_print(s, generation, outcome));
+    }
+
+    /// `mount_with_effect` へ渡す effect。要求 1 件ごとに 1 回だけ印刷を依頼する。
+    pub fn print_page_effect(state: &PrintPageState, applier: &Applier<PrintPageState>) {
+        register_teardown();
+        on_mount_release("print", release_mount);
+        let Some(view) = take_request(state) else {
+            return;
+        };
+        dispatch(applier, view.generation, |w| {
+            let req = build_request(&view)?;
+            let doc = w.document().ok_or(PrintError::Internal("print present"))?;
+            text_block(&doc, &req)
+        });
+    }
+
+    /// 画面の内容の印刷（print-screen）用 effect。要求時のマウント root を複製して印刷する
+    /// （複製・ブロック作成の失敗は `print()` を呼ばず `Internal("print capture")`）。
+    pub fn print_screen_page_effect(state: &PrintPageState, applier: &Applier<PrintPageState>) {
+        register_teardown();
+        on_mount_release("print", release_mount);
+        let Some(view) = take_screen_request(state) else {
+            return;
+        };
+        let mount_id = applier.mount_id();
+        dispatch(applier, view.generation, |w| {
+            let capture = PrintError::Internal("print capture");
+            let doc = w.document().ok_or(capture)?;
+            let root = root_of(mount_id).ok_or(capture)?;
+            screen_block(&doc, &root).map_err(|()| capture)
+        });
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use web_screen::{print_page_effect, print_screen_page_effect};
+
 /// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
@@ -555,7 +689,7 @@ pub(crate) fn register_teardown() {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::print_page as screen;
@@ -612,6 +746,27 @@ mod tests {
         let cap = to_outcome(Err(PrintError::Internal("print capture")));
         assert_eq!(cap, Err(PrintFailure::Failed(CAPTURE_FAILED_TEXT.into())));
         assert_ne!(cap, to_outcome(Err(PrintError::Internal("print failed"))));
+    }
+
+    /// Web の失敗の種類は、移す前の DOM 出力の画面（`fandhe-web-dom` の `print_page.rs` の `PRINT_FAILED`・
+    /// `capture_failure`）と同じ文言になる（#1521）。
+    #[test]
+    fn web_error_kinds_keep_dom_output_texts() {
+        let failed = Err(PrintFailure::Failed(
+            "OS の印刷を開始できませんでした".into(),
+        ));
+        assert_eq!(
+            to_outcome(Err(PrintError::Internal("print present"))),
+            failed
+        );
+        assert_eq!(
+            to_outcome(Err(PrintError::Internal("print failed"))),
+            failed
+        );
+        assert_eq!(
+            to_outcome(Err(PrintError::Internal("print capture"))),
+            Err(PrintFailure::Failed(CAPTURE_FAILED_TEXT.into()))
+        );
     }
 
     fn pending_slot(generation: u64, now: Instant) -> Mutex<Option<PendingCapture>> {
