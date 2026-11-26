@@ -57,6 +57,15 @@ fn is_active(last_call_ms: Option<f64>, now_ms: f64) -> bool {
     last_call_ms.is_some_and(|last| now_ms - last < ACTIVE_WINDOW_MS)
 }
 
+/// 受け付けを延ばした後、有効期間の半分後の再描画を予約する（iOS・Android の `mark_active` と同じ）。必要時だけ描く
+/// `#[fandhe::main]` のループでも、画面が出ている間は `poll` が呼ばれ続け、ドラッグ中のファイルの既定動作（ページの移動）を止め続ける。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn schedule_keep_alive() {
+    fandhe_runtime::request_repaint_after(std::time::Duration::from_millis(
+        (ACTIVE_WINDOW_MS / 2.0) as u64,
+    ));
+}
+
 /// 公開入口のホバーの追跡。`Hover(true)` は入ったときに 1 回、`Hover(false)` はホバー中から出たときに 1 回だけ積む。
 /// 終わりの知らせ（`dragleave`・`Escape`）を取り逃しても戻る: 押していない `pointermove`（ドラッグ中は届かない）と、
 /// `dragover` が [`DRAGOVER_STALE_MS`] 途切れたことで終わりとみなす。終わったと誤ってみなしても、次の `dragover` で入り直す。
@@ -100,7 +109,9 @@ mod browser {
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{DataTransfer, DragEvent, Event, File, KeyboardEvent, MouseEvent};
 
-    use super::{HoverTrack, NO_NAME, check_len, is_active, outside, precheck};
+    use super::{
+        HoverTrack, NO_NAME, check_len, is_active, outside, precheck, schedule_keep_alive,
+    };
     use crate::drop_session::{self, DropEvent, DroppedItem};
     use crate::{DropError, DropSetupError, MAX_DROP_FILES};
 
@@ -235,6 +246,7 @@ mod browser {
     pub(crate) fn poll() -> Result<Vec<DropEvent>, DropSetupError> {
         let now = now_ms();
         STATE.with(|s| s.borrow_mut().last_call_ms = Some(now));
+        schedule_keep_alive();
         if !SUBSCRIBED.get() {
             subscribe()?;
             SUBSCRIBED.set(true);
@@ -452,5 +464,26 @@ mod tests {
         assert!(!t.stale(5000.0), "終えるのは 1 回だけ");
         // 取り逃した終わりの後に来た dragover（同じドラッグの続き・次のドラッグ）は入り直す。
         assert!(t.over(5000.0));
+    }
+
+    /// `wake_after` で予約された遅延を記録する waker。
+    struct RecordingWaker(std::sync::Arc<std::sync::Mutex<Vec<std::time::Duration>>>);
+    impl fandhe_runtime::RepaintWaker for RecordingWaker {
+        fn wake(&self) {}
+        fn wake_after(&self, delay: std::time::Duration) {
+            self.0.lock().unwrap().push(delay);
+        }
+    }
+
+    /// `poll` が受け付けを延ばすたびに、有効期間が切れる前（半分の 250 ms 後）の再描画を予約する。
+    /// 予約が無いと、必要時だけ描くループでホバーの表示が止まった後に `poll` が呼ばれず、受け付けが切れる。
+    #[test]
+    fn keep_alive_schedules_repaint_within_active_window() {
+        let delays = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        fandhe_runtime::set_repaint_waker(std::sync::Arc::new(RecordingWaker(delays.clone())));
+        schedule_keep_alive();
+        let delays = delays.lock().unwrap();
+        assert_eq!(*delays, [std::time::Duration::from_millis(250)]);
+        assert!(delays[0].as_millis() < ACTIVE_WINDOW_MS as u128);
     }
 }
