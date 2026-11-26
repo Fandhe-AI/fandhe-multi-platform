@@ -21,7 +21,9 @@
 //! [`drive`] を iOS/Android で呼んではいけない（`file_drag()` が常に「ホバー無し」を
 //! 返すため、ホバー中の間、毎フレーム誤って `cancel_hover` が送られてしまう）。Windows の
 //! OLE ドロップ登録は winit の既定に任せている（本モジュールは何も登録しない）。
-//! Web は後続の兄弟 issue の対象（実装計画 §8 スコープ外）。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::drag_drop`）。本 crate の `web.rs` へ移した後（#1521）は、
+//! DOM 出力の画面を同名の wasm32 版 [`drag_drop_effect`]（`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルの
+//! ネイティブ版（読み取りに `std::thread::spawn` を使う）は wasm32 では外す（crate doc の「Web（wasm32）」）。
 //!
 //! # egui-winit 0.33.3 の挙動（設計の前提）
 //!

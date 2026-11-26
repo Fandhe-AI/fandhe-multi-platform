@@ -143,6 +143,12 @@
 //! 本 crate には足さない。使うのは既存の `Applier`・`is_live`・`root_of`（`dom-overlay` の root）・`on_mount_release` だけ。
 //! 2 つ目の利用者が出たら本 crate へ移す。
 //!
+//! # DOM 要素に依存する 5 機能（#1521 では土台を足さない）
+//!
+//! 印刷用ブロック（print・print-screen は同じ crate）、`window` の Pointer Events（pen-stylus）、Drag and Drop の購読
+//! （drag-drop）、入力欄の `autocomplete` と WebOTP（autofill-otp）は、どれも使う crate が 1 つなので各機能 crate の `web.rs` に
+//! 置き、本 crate には足さない。使うのは既存の `Applier`・`root_of`（print-screen の複製元）・`on_mount_release` だけ。
+//!
 //! # 守る範囲
 //!
 //! 1 ページ内の単一スレッド（`wasm32`）。複数タブ・複数ページ間の整合は範囲外。

@@ -2,7 +2,8 @@
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`autofill_otp_effect`）と、Web の `fandhe-web-dom`（契約の純関数・定数だけを共有）。
 //! OS 実装は持たず、描画層の `fandhe_runtime::HostView::set_text_input_hint` へ委譲する（C ABI は持ち込まない）。
-//! 橋渡しがある iOS だけが成功し、他は `Unsupported`。守る範囲は世代照合・値を外へ出さないこと・未対応を成功と表示しないこと、
+//! 橋渡しがある iOS だけが成功し、他は `Unsupported`（`#[fandhe::main]` の Web も。Web の実装は #1521 で `web.rs` へ移すが、
+//! 動くのは DOM 出力の画面だけ。理由は `contract` の「Web（wasm32）」）。守る範囲は世代照合・値を外へ出さないこと・未対応を成功と表示しないこと、
 //! 守らない範囲は OS が候補を出すか・複数タブ（`contract` の doc を参照）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。

@@ -3,6 +3,7 @@
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`pen_draw_effect`）と、Web の `fandhe-web-dom`（Pointer Events へ直接配線）。
 //! 位置は描画層の `fandhe_runtime::HostView`（`canvas_pointer` / `canvas_pressed` / `canvas_released`）から、種類・筆圧・傾きは
 //! OS 実装から取る（winit / egui-winit がそれらを渡さないため）。macOS・iOS・Android・Windows が実装し、他の OS は `Unsupported`。
+//! Web は #1521 で本 crate の `web.rs` へ移す（契約は `contract` の「Web（wasm32）」。`#[fandhe::main]` の Web でも読める）。
 //! Android は `PenStylusLifecycle` が共通層 `HostInput` へタッチの観測者を登録する（イベントは消費しない）。
 //! 守る範囲は指・マウスの値を筆圧にしないこと・離したら値を出し続けないこと、守らない範囲は主ポインタ以外・履歴サンプル（`contract` の doc を参照）。
 //!

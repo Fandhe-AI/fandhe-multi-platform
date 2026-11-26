@@ -55,6 +55,39 @@
 //! iOS は背景遷移で取り消さない。Android は Activity 再生成で保留を復元せず破棄する
 //! （`bridge::reset`）。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` の `print_page.rs` から本 crate の `web.rs` へ移した後（#1521）の契約。移すまで wasm32 の
+//! [`platform_print`](crate::platform_print) は `UnsupportedPrint` で、DOM 出力の画面だけが `fandhe-web-dom` で動く。
+//! `window.print()` はページのどこからでも呼べ、印刷する中身は `body` 直下の印刷用ブロックに組めば足りるため、
+//! `#[fandhe::main]`（egui の canvas）の Web でも扱える。[`Print`] は同期の trait で `window.print()` も同期に戻るので、
+//! `platform_print()` の wasm32 分岐で Web の実装を返す（begin / poll は足さない。macOS・Windows と同じ形）。
+//!
+//! - 印刷用ブロック: `#fandhe-print-block` を `body` 直下にページで 1 つだけ置き、公開入口と DOM 出力の画面が共用する
+//!   （作るときに既存のものを外す）。ブロック内の `<style>` の `@media print` でブロックだけを出す（egui の canvas も隠れる）。
+//!   中身は `create_element` と `set_text_content` で組み、`innerHTML` は使わない。寿命は次の要求まで（モバイルは `print()` が
+//!   すぐ戻り後から印刷するため、戻った直後に外すと白紙になる）。DOM 出力の画面ではマウントの破棄でも外す
+//! - [`Print::print`]: 見出し 1 行と本文の各行をブロックに組んで `window.print()` を呼ぶ
+//! - [`Print::print_image`]（print-screen）: 受け取った RGBA を 2D の `<canvas>` へ `putImageData` で写してブロックに入れ、
+//!   用紙に収まるよう CSS で縮める。画像を `<img>` の data URL にしないのは、復号が非同期で `print()` に間に合わず
+//!   白紙になりうるため。egui の canvas（WebGL）をそのまま印刷しないのは、描画バッファが印刷時に残る保証が無いため。
+//!   画面の取り込みは呼び出し側の役目（ネイティブの公開入口と同じ。egui なら `ViewportCommand::Screenshot`）
+//! - 結果: `window` が無い → `Unsupported`。`document`・`body` が無い・ブロックを組めない → `Internal("print present")`。
+//!   2D の文脈が取れない・`putImageData` の失敗（ブラウザの canvas の面積の上限を含む）→ `Internal("print capture")`
+//!   （どちらも `print()` を呼ばない）。`print()` の例外 → `Internal("print failed")`。例外なく戻れば常に `Unconfirmed`
+//!   （印刷したか・取り消したかをブラウザが返さない。`Submitted`・`Cancelled` には到達しない）。失敗したらブロックを外す
+//! - 画面: ネイティブ版の `driver::print_page_effect` と `driver::print_screen_page_effect` は wasm32 では外し、同名の wasm32 版
+//!   （`fandhe_platform_web::Applier` を受け取る）を置く。後者のネイティブ版は取り込みの期限を `Instant::now()` で測り、
+//!   要求が無いフレームでも呼ぶため wasm32 では panic する。取り込み待ち（`CAPTURE`）・期限の判定もネイティブ専用にする。
+//!   wasm32 版の画面の印刷は今の DOM 出力と同じく、要求時のマウント root の複製（`id` とボタンを外す）をブロックに入れる同期の
+//!   処理で、期限を持たない（`performance.now()` も要らない）。マウントの破棄は `fandhe_platform_web::on_mount_release` に登録した
+//!   解放でそのマウントのブロックを外す（`fandhe-web-dom` の `release_features` の行を消す）
+//! - `register_teardown()` は Android の再生成時の破棄だけを登録し、wasm32 では何もしないが、公開入口・effect の 1 文目で呼ぶ
+//!   形はそろえる。見出し・本文・例外の `message` は DOM の印刷用ブロック以外（ログ・`console`）へ出さない
+//! - 守らない範囲（Web）: sandbox（`allow-modals` なし）やブラウザ設定で `print()` が黙って無視される場合、紙に出たか、
+//!   ブラウザが 2D の canvas を印刷に写さない場合（実ブラウザでの確認は #324・#1001）、`print-color-adjust` が利用者設定で
+//!   無視される場合、ブラウザごとの余白・書体・改ページ、複数タブ
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 プロセス内での要求と完了の順序（世代の照合、保留中は新規要求を受けない）、

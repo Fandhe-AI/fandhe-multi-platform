@@ -1,7 +1,7 @@
 //! drag-drop（ファイルのドラッグ & ドロップ受け取り）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1302）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`drag_drop_effect`）。契約（読み取りの検証・上限）は
-//! `fandhe_device::drag_drop` に残る（file-association が未移行で共有するため。Web 実装本体も `fandhe-web-dom`）。
+//! `fandhe_device::drag_drop` に残る（file-association が未移行で共有するため。Web 実装本体も `fandhe-web-dom`。#1521 で本 crate の `web.rs` へ移す）。
 //! デスクトップ（macOS・Windows）はウィンドウへのドロップを `fandhe_runtime::HostView::file_drag` 越しに観測し
 //! （egui を知らない）、iOS（`UIDropInteraction`、`ios/fandhe_ios_drag_drop.m`）と Android（DecorView の
 //! `View.OnDragListener`、`DragDropHelper` を `DragDropLifecycle` が束ねる）は OS のコールバックを集約器
@@ -10,6 +10,40 @@
 //! 失敗を成功と見せないこと。守らない範囲はドロップ処理中のプロセス死・複数ウィンドウ・OS 側のドロップ許可の差。
 //!
 //! 契約・effect ドライバ・OS 実装を 1 つに集める。画面の状態型を参照してよいのは `driver` だけ。
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` の `drag_drop.rs` から本 crate の `web.rs` へ移した後（#1521）の契約。移すまで wasm32 の
+//! [`platform_drag_drop`] は空の `Ok` を返し（デスクトップと同じ `HostView::file_drag` の契約だが、ブラウザはパスを渡さないので
+//! [`read_dropped`] で読めない）、DOM 出力の画面だけが `fandhe-web-dom` で受け取る。ブラウザは HTML Drag and Drop API の
+//! 出来事を文書全体へ届け、File API で中身を読ませるので、`#[fandhe::main]`（egui の canvas）の Web でも扱う。
+//! `platform_drag_drop()` の wasm32 分岐は iOS・Android と同じく、通常は [`drop_session`] へ積んだ出来事を返し、
+//! 購読の登録に失敗したときだけ `Err(`[`DropSetupError`]`)` を返す。
+//!
+//! - 購読: `window` の capture 段に `dragenter` / `dragover` / `dragleave` / `drop` と `keydown` を付ける（eframe は canvas で
+//!   `drop` の伝播を止めるため、bubbling の `document` では届かない）。登録はページで 1 回。受け付けは iOS・Android と同じく
+//!   最後の呼び出しから 500 ms（`performance.now()` で測る）だけ有効で、外れている間は何もしない。有効な間は `dragover`・`drop`
+//!   の既定動作を止め（canvas の外へ落としてもページを離れない）、伝播は止めない（egui も `dropped_files` を受け取る）
+//! - ホバー: `dragenter` / `dragover` で `Hover(true)`（ホバー中は繰り返さない）。取り消しの判定は今の DOM 出力と同じ
+//!   （`relatedTarget` が無く座標がビューポートの外、`Escape`、`dragover` が途切れたときの監視）で `Hover(false)`
+//! - 読み取り: `drop` の同期区間で各項目のフォルダの判別（`webkitGetAsEntry`）・名前・`File` を確定して
+//!   [`drop_session::begin`] を呼ぶ（[`MAX_DROP_FILES`] を超えた分は読まず `overflow`）。各件は `spawn_local` で、読む前に
+//!   フォルダ → `Folder`、`File.size` が [`MAX_FILE_BYTES`] 超 → `TooLarge` で弾き、`arrayBuffer()` の失敗 → `Unreadable`。
+//!   結果は [`drop_session::item`] へ渡し、全件そろうと `Finished`。読み終えたら `fandhe_runtime::request_repaint()` で起こす。
+//!   名前は `File.name`（ブラウザはパスを渡さない）。0 件のドロップは空の `Finished` で、画面側が失敗として扱う
+//! - リスナーの登録に失敗したら登録済みの分を外し、[`DropSetupError`] を返す（次の呼び出しで登録し直す）
+//! - 時刻: [`read_dropped`]（`std::fs`）は使わない。`fandhe_device` の drag_drop と file_picker の `SystemTime::now()` は
+//!   試験（`cfg(test)`）の一時ファイル名だけで、wasm32 の本実装からは届かないので外すものは無い。期限と有効期間は
+//!   `performance.now()` と `setTimeout` で測り、`Instant`・`SystemTime` は使わない
+//! - 画面: ネイティブ版の `driver::drag_drop_effect` は wasm32 では外す（デスクトップの経路は読み取りに `std::thread::spawn` を
+//!   使い、wasm32 では panic する）。同名の wasm32 版（`fandhe_platform_web::Applier` を受け取る）を置き、中身は今の DOM 出力の
+//!   まま（`document` のリスナーをマウントごとに持つ）。公開入口の購読とは別に持ち、同時に使わない（今の契約と同じ）
+//! - 移す前に直す既存の不具合: DOM 出力の `drag_drop.rs` は `release_features` に行が無く、マウントの破棄で `document` の
+//!   5 本のリスナー・監視のタイマーと rAF・`ENTRIES` の行が残る。移す PR の中の別のコミットで、`on_mount_release` に登録した
+//!   解放で外す
+//! - `register_teardown()` は Android の再生成時の破棄だけを登録し、wasm32 では何もしないが、入口・effect の 1 文目で呼ぶ形はそろえる
+//! - 守らない範囲（Web）: eframe も同じファイルを `dropped_files` へ読む（中身を 2 度読む分のメモリ）、`relatedTarget` と
+//!   座標を正しく送らない古い WebKit のちらつき、フォルダの中身、送り側、複数タブ
 
 // unsafe は OS 実装の FFI・JNI エクスポートに限る（`// SAFETY:` を付ける）。該当 OS だけ deny へ緩める。
 #![cfg_attr(
@@ -46,6 +80,7 @@ pub use fandhe_device::drag_drop::{
 /// （有効期間は 500ms で、呼び出しが止まると受け付けを止める）。
 /// iOS で取り付けに失敗したら [`DropSetupError`] を返す（呼び出し側が利用者へ見せる。取り付けは間隔を置いて再試行される）。
 /// 画面ドライバ（[`drag_drop_effect`]）と同時に使わない（出来事を取り合う）。
+/// wasm32 は今は空の `Ok`。Web の実装を移した後は iOS・Android と同じく出来事を返す（crate doc の「Web（wasm32）」）。
 pub fn platform_drag_drop() -> Result<Vec<drop_session::DropEvent>, DropSetupError> {
     crate::driver::register_teardown();
     #[cfg(target_os = "ios")]

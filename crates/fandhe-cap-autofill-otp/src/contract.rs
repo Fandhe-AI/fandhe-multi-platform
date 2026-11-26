@@ -18,6 +18,27 @@
 //! WebOTP の待ち受け（[`WaitOutcome`]）は受信・キャンセル（中立）・期限切れ（中立）・非対応・失敗の
 //! 5 種。候補を選ばないことや SMS が来ないことは失敗ではない。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` の `autofill_otp.rs` から本 crate の `web.rs` へ移した後（#1521）の契約。実装は移すが、
+//! `#[fandhe::main]`（egui の canvas）の Web では扱わず、動くのは DOM 出力の画面だけのままにする。
+//!
+//! - 公開入口: [`platform_autofill_otp`](crate::platform_autofill_otp) は wasm32 でも描画層の `HostView::set_text_input_hint`
+//!   へ委譲し、Web の描画層は橋渡しを登録しないので `Err(Unsupported)` を返す（今と同じ。wasm32 分岐は足さない）
+//! - 扱わない理由: ヒントは「この入力欄」に付ける属性で、canvas の Web にはその欄が無い。文字入力は eframe が置く隠し
+//!   `<input>` 1 つを全ての入力欄が共用し、打鍵のたびに値を空にする。eframe はこの要素に属性を付ける口を持たず、要素を探して
+//!   付けると、どの欄を編集していてもワンタイムコードの候補が出る
+//! - WebOTP の待ち受け（[`WaitOutcome`]）は trait に無い（ネイティブに無い）ので、公開入口は足さない。WebOTP 自体は DOM を
+//!   要さないが、届いたコードをどの欄へ入れるかはアプリが決めることで、使う利用者が出てから begin / poll / discard 型で足す
+//! - 画面: 今の DOM 出力の effect（`otp_input_effect`）は、移すときに同名の wasm32 版 `driver::autofill_otp_effect`
+//!   （`fandhe_platform_web::Applier` を受け取る）へ改め、ネイティブ版は wasm32 では外す。中身は今のまま（描画のたびに本物の
+//!   `<input>` へ `autocomplete="one-time-code"` と `inputmode="numeric"` を付け、WebOTP はクリックからの同期区間で呼ぶ）。
+//!   マウントの破棄は `fandhe_platform_web::on_mount_release` に登録した解放で `abort()` とタイマーの解除をする
+//!   （`fandhe-web-dom` の `release_features` の行を消す）。`pagehide` での取り消しも残す
+//! - `shutdown` を持たないので `register_teardown()` は呼ばない。期限は `setTimeout`（[`WEBOTP_TIMEOUT_MS`]）で測り、
+//!   `Instant`・`SystemTime` は使わない
+//! - 対応表の web セルは「DOM 出力のみ」を残し、`note` の未対応の文を上の理由に書き換える
+//!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 画面・1 プロセス内の順序（世代照合）、OS から入った値を加工せず届けること

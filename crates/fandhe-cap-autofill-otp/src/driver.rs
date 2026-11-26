@@ -9,6 +9,9 @@
 //! **dispatch はここで最終形**（iOS 実装、それ以外は `UnsupportedAutofillOtp`）。Android・macOS は
 //! 保留、Windows は非対応、Linux は対象外で fallback に落ちる。Web は `fandhe-web-dom`（c、#587）が
 //! DOM を直接触って担い、本ドライバは wasm でビルドしない。
+//! 本 crate の `web.rs` へ移した後（#1521）も、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す。
+//! [`platform_autofill_otp`] は wasm32 でも描画層へ委譲して `Unsupported` を返す（`contract` の「Web（wasm32）」）。
 //!
 //! 「SMS を待つ」（WebOTP）はネイティブに無い。`sms_wait_available` は立たずボタンも出ないが、
 //! 防御として要求が来たら OS を呼ばず非対応で確定する（`Waiting` に留めない）。
