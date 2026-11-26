@@ -4,7 +4,7 @@
 //! 保持し、画面が読めるようにする」ところまで。画像・ファイル・複数件・件名は扱わない
 //! （対応表 `docs/device/capabilities/share-receive.json` 参照）。契約（本ファイル）、
 //! 画面向け effect ドライバ（`driver`: [`share_receive_show_effect`]。画面の状態型を参照してよいのは `driver` だけ）、Android（`android` mod と
-//! `android/java/` の Java）、macOS（`macos` mod と `macos/*.m`）、宣言（`Cargo.toml` の
+//! `android/java/` の Java）、macOS（`macos` mod と `macos/*.m`）、Web（`web` mod、#1519 で `fandhe-web-dom` から移した）、宣言（`Cargo.toml` の
 //! `[package.metadata.fandhe]`）を 1 crate に集める。利用者のアプリはこの crate を依存に
 //! 足すだけで受け取れる（`docs/architecture/consumer-app-structure.md` §2・§5）。
 //!
@@ -12,8 +12,7 @@
 //!
 //! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-runtime`（`CompletionSender`）の一方向。
 //! egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録と macOS の provider 登録）と
-//! `fandhe-web-dom`（Web は今は契約 [`ShareInbox`] / [`validate_text`] だけを使う。Web の実装は `fandhe-web-dom` に残っており、
-//! `share_target` の宣言は本 crate の `web.manifest` にある。#1519 で本 crate の `web.rs` へ移す。下の「Web（wasm32）」）。
+//! `fandhe-web-dom` の demo（Web の DOM 出力の画面に wasm32 版の effect を渡す。下の「Web（wasm32）」）。
 //! `RequestSlot` 型（要求 1 件に結果 1 件）ではなく、OS が任意の
 //! タイミングで書き込む継続配信型として扱う（`url_scheme` と同型）。
 //!
@@ -44,12 +43,11 @@
 //! - macOS（Issue #606）: Info.plist の `NSServices` によるサービスメニューと
 //!   `NSApp.servicesProvider`。`.app` 化して LaunchServices に登録した場合だけ届く
 //! - Android（#607）: `ACTION_SEND` + `EXTRA_TEXT`
-//! - Web（#608）: manifest の `share_target`（GET）。宣言は本 crate の `web.manifest`（#1238）。今は trait を通らず [`validate_text`] /
-//!   [`ShareInbox`] を直接使う（移した後は下の「Web（wasm32）」）
+//! - Web（#608）: manifest の `share_target`（GET）。宣言は本 crate の `web.manifest`（#1238）。下の「Web（wasm32）」
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は `Unsupported`。
+//! 本 crate の `web.rs` が実装する（#1519 で `fandhe-web-dom` から移した）。
 //! [`ShareReceive`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も [`platform_share_receive`] の wasm32 分岐で実装を返す。
 //!
 //! - 結果: secure context 外 → `Err(Unsupported)`（PWA を入れられず共有先になれない）。それ以外は `Ok`。`share_target` には
@@ -95,6 +93,8 @@
 mod android;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 
 #[cfg(target_os = "macos")]
 pub use macos::register;
@@ -246,7 +246,7 @@ impl ShareReceive for UnsupportedShareReceive {
     }
 }
 
-/// 現在の OS の実装（macOS はサービスメニュー、Android は JNI 受け口、他は `Unsupported` 固定）。
+/// 現在の OS の実装（macOS はサービスメニュー、Android は JNI 受け口、Web は `share_target` のクエリ、他は `Unsupported` 固定）。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 pub fn platform_share_receive() -> &'static dyn ShareReceive {
     #[cfg(target_os = "macos")]
@@ -257,7 +257,11 @@ pub fn platform_share_receive() -> &'static dyn ShareReceive {
     {
         android::implementation()
     }
-    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    #[cfg(target_arch = "wasm32")]
+    {
+        &web::WebShareReceive
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "android", target_arch = "wasm32")))]
     {
         &UnsupportedShareReceive
     }
