@@ -77,7 +77,7 @@ fandhe-cap-app-lifecycle = { path = "../fandhe-cap-app-lifecycle" }
 fandhe-cap-video-capture = { path = "../fandhe-cap-video-capture" }
 # display-refresh-hdr の Web 実装（`display_refresh_hdr_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-display-refresh-hdr = { path = "../fandhe-cap-display-refresh-hdr" }
-# Issue #1187: 電源状態の純関数（`percent_from_raw`）の正本。Web 実装の本体は本クレートに残す。wasm32 では OS 別の実装が cfg で外れる。
+# media-cast の DOM 出力の画面の effect（wasm32 版 `driver::cast_show_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
 fandhe-cap-media-cast = { path = "../fandhe-cap-media-cast" }
 # compose-mail-sms の Web 実装（`compose_mail_sms_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
 fandhe-cap-compose-mail-sms = { path = "../fandhe-cap-compose-mail-sms" }
@@ -266,7 +266,7 @@ web-sys = { workspace = true, features = [
     "DeviceOrientationEvent",
     "Screen",
     "ScreenOrientation",
-    # picture_in_picture の `<video>`/`<canvas>` と media_cast の `<audio>`。
+    # picture_in_picture の `<video>`/`<canvas>`。
     "HtmlVideoElement",
     "HtmlMediaElement",
     "HtmlCanvasElement",
