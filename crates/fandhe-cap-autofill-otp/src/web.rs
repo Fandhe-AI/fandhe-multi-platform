@@ -1,7 +1,8 @@
-//! 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587、親 #121、共通部分は #585）。
+//! autofill-otp の Web（wasm32）の実装（Issue #587、親 #121、共通部分は #585。#1521 で `fandhe-web-dom` から移した）。
 //!
-//! `fandhe_core::screens::otp_input`（端末依存ゼロ）の要求を [`super::mount::mount_with_effect`] の
-//! effect として観測し、次の 2 つを行う。
+//! 動くのは DOM 出力の画面だけ（`#[fandhe::main]` の Web では扱わない。理由は `contract` の「Web（wasm32）」）。
+//! `fandhe_core::screens::otp_input`（端末依存ゼロ）の要求を `fandhe-web-dom` の `mount_with_effect` の
+//! effect（[`crate::driver::autofill_otp_effect`] の wasm32 版）として観測し、次の 2 つを行う。
 //!
 //! 1. ヒント: `fandhe-web-dom` が出す本物の `<input>` に `autocomplete="one-time-code"` と
 //!    `inputmode="numeric"` を付ける。
@@ -10,15 +11,15 @@
 //!
 //! # `AutofillOtp` トレイトを通らない理由
 //!
-//! `fandhe_cap_autofill_otp::AutofillOtp` は同期で、wasm のメインスレッドは DOM を直接触る。
-//! passkey-signin（`fandhe-cap-passkey-signin` の `web.rs`）と同じく Web は effect で非同期に処理し、`fandhe_cap_autofill_otp` の
+//! [`crate::AutofillOtp`] は同期で、wasm のメインスレッドは DOM を直接触る。
+//! passkey-signin（`fandhe-cap-passkey-signin` の `web.rs`）と同じく Web は effect で非同期に処理し、`contract` の
 //! 純関数（`wait_outcome_from_dom_error`・`should_fill`）と定数だけを共有する。
 //!
 //! # ヒントの付け方
 //!
 //! `mount.rs` は描画のたびに DOM を全再構築するため、`<input>` も作り直される。属性は effect が
 //! 描画のたびに付け直す。属性の変更は `MutationObserver`（`childList` のみ）に拾われないため、
-//! 付け直しが `release_features` を走らせることはない。`apply` は呼ばないので再描画のループにもならない。
+//! 付け直しがマウントの破棄（解放）を走らせることはない。`apply` は呼ばないので再描画のループにもならない。
 //! 候補が出るかは OS・ブラウザ・SMS の文面しだいで保証しない。
 //!
 //! # 結果の写像（三値）
@@ -34,8 +35,8 @@
 //!
 //! `get` はクリックからの同期チェーンで呼ぶ。要求ごとに `AbortController` と `setTimeout`
 //! （`WEBOTP_TIMEOUT_MS`、起点は呼び出しの開始）を持ち、結果を届ける前に解除する。マウント破棄
-//! （`release_mount`）と `pagehide` で `abort()` し、`Waiting` のまま固まらない。同じ
-//! `(mount_id, generation)` は二度発送しない。
+//! （`fandhe_platform_web::on_mount_release` に登録した `release_mount`）と `pagehide` で `abort()` し、
+//! `Waiting` のまま固まらない。同じ `(mount_id, generation)` は二度発送しない。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
@@ -43,58 +44,45 @@
 //! 入力済みの欄を上書きしないこと。守らない: 候補が出るか、再構築直後の一瞬に属性が無いこと、
 //! 複数タブ、サーバー検証。
 
-#[cfg(any(test, target_arch = "wasm32"))]
-use fandhe_cap_autofill_otp::AutofillOtpError;
-#[cfg(any(test, target_arch = "wasm32"))]
-use fandhe_cap_autofill_otp::{should_fill, OtpCode, WaitOutcome, WEBOTP_TIMEOUT_MS};
-#[cfg(any(test, target_arch = "wasm32"))]
+use crate::AutofillOtpError;
+use crate::{OtpCode, WEBOTP_TIMEOUT_MS, WaitOutcome, should_fill};
 use fandhe_core::screens::otp_input::{
-    CoreWaitFailure, CoreWaitOutcome, HintPhase, CODE_FIELD_LABEL, RETRY_BUTTON_LABEL,
+    CODE_FIELD_LABEL, CoreWaitFailure, CoreWaitOutcome, HintPhase, RETRY_BUTTON_LABEL,
     WAIT_BUTTON_LABEL,
 };
 
 /// `autocomplete` に付ける値。
-#[cfg(any(test, target_arch = "wasm32"))]
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) const AUTOCOMPLETE_VALUE: &str = "one-time-code";
 /// `inputmode` に付ける値。
-#[cfg(any(test, target_arch = "wasm32"))]
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) const INPUTMODE_VALUE: &str = "numeric";
 
 /// 属性を付けるべき段階か。全再構築で `<input>` が作り直されるため、描画のたびにこの判定で付け直す。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn wants_hint_attrs(phase: HintPhase) -> bool {
     matches!(phase, HintPhase::Applying | HintPhase::Applied)
 }
 
 /// `<label>` の文言がコード欄のものか。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn is_code_label(text: &str) -> bool {
     text == CODE_FIELD_LABEL
 }
 
 /// 「SMS を待つ」ボタンを見せてよいか。非対応環境では出さない（押せて何も起きない状態を作らない）。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn show_wait_button(can_wait: bool) -> bool {
     can_wait
 }
 
 /// 「もう一度伝える」ボタンを見せてよいか。ヒントが失敗したときだけ出す。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn show_retry_button(phase: HintPhase) -> bool {
     phase == HintPhase::Failed
 }
 
 /// `<button>` の文言から、表示を制御する対象の種別を引く。
-#[cfg(any(test, target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ButtonKind {
     Wait,
     Retry,
 }
 
-#[cfg(any(test, target_arch = "wasm32"))]
 fn button_kind(text: &str) -> Option<ButtonKind> {
     match text {
         WAIT_BUTTON_LABEL => Some(ButtonKind::Wait),
@@ -104,7 +92,6 @@ fn button_kind(text: &str) -> Option<ButtonKind> {
 }
 
 /// WebOTP を使える環境か（3 条件すべて必要）。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn sms_wait_supported(
     secure_context: bool,
     has_credentials: bool,
@@ -114,7 +101,6 @@ fn sms_wait_supported(
 }
 
 /// 期限切れのフラグが立っていれば、後から届いた結果にかかわらず `TimedOut` にする。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn settle(
     timed_out: bool,
     raw: Result<WaitOutcome, AutofillOtpError>,
@@ -126,9 +112,8 @@ fn settle(
     }
 }
 
-/// 待ち受け結果を画面用の結果へ写す。`fandhe-cap-autofill-otp/src/driver.rs` と同じ写像。
+/// 待ち受け結果を画面用の結果へ写す。ネイティブの `driver.rs` と同じ写像。
 /// `current_code` は適用時点の入力値で、`should_fill` に渡す。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn to_core_wait(
     r: Result<WaitOutcome, AutofillOtpError>,
     current_code: &str,
@@ -146,31 +131,31 @@ fn to_core_wait(
 }
 
 /// JS の `OTPCredential.code` を受信結果へ。取れない・空は失敗側（成功に畳まない）。加工しない。
-#[cfg(any(test, target_arch = "wasm32"))]
 fn code_from_js(v: Option<String>) -> Result<WaitOutcome, AutofillOtpError> {
     let s = v.ok_or(AutofillOtpError::Internal("autofill_otp webotp"))?;
     OtpCode::new(s).map(WaitOutcome::Received)
 }
 
 #[cfg(target_arch = "wasm32")]
-mod web {
+mod browser {
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::rc::Rc;
 
-    use fandhe_cap_autofill_otp::wait_outcome_from_dom_error;
+    use crate::wait_outcome_from_dom_error;
     use fandhe_core::screens::otp_input::{
-        finish_hint, finish_wait, mark_hint_applying, mark_waiting, set_sms_wait_available,
-        take_hint_request, take_wait_request, HintOutcome, OtpInputState, HINT_FAILED_STATUS,
+        HINT_FAILED_STATUS, HintOutcome, OtpInputState, finish_hint, finish_wait,
+        mark_hint_applying, mark_waiting, set_sms_wait_available, take_hint_request,
+        take_wait_request,
     };
     use js_sys::{Array, Object, Reflect};
-    use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{AbortController, CredentialRequestOptions, Element};
 
     use super::*;
-    use crate::mount::{root_of, Applier};
+    use fandhe_platform_web::{Applier, on_mount_release, root_of};
 
     /// 飛行中の待ち受け。タイマーと取り消しを結果の確定前に必ず解放する。
     struct Entry {
@@ -188,18 +173,18 @@ mod web {
     }
 
     fn stop_entry(e: Entry) {
-        if let Some((handle, _closure)) = e.timer {
-            if let Some(w) = web_sys::window() {
-                w.clear_timeout_with_handle(handle);
-            }
+        if let Some((handle, _closure)) = e.timer
+            && let Some(w) = web_sys::window()
+        {
+            w.clear_timeout_with_handle(handle);
         }
         if let Some(c) = e.ctrl {
             c.abort();
         }
     }
 
-    /// マウント破棄時（`mount::release_features` から）に待ち受けを取り消し、記録を解放する。
-    pub(crate) fn release_mount(mount_id: u64) {
+    /// マウント破棄時（`on_mount_release` に登録）に待ち受けを取り消し、記録を解放する。
+    fn release_mount(mount_id: u64) {
         HINT_DISPATCHED.with(|h| h.borrow_mut().remove(&mount_id));
         if let Some(e) = WAITS.with(|w| w.borrow_mut().remove(&mount_id)) {
             stop_entry(e);
@@ -332,7 +317,8 @@ mod web {
     }
 
     /// `mount_with_effect` へ渡す effect。ヒントの付け直し・対応可否の判定・SMS 待ち受けを行う。
-    pub fn otp_input_effect(state: &OtpInputState, applier: &Applier<OtpInputState>) {
+    pub fn autofill_otp_effect(state: &OtpInputState, applier: &Applier<OtpInputState>) {
+        on_mount_release("autofill-otp", release_mount);
         let mount_id = applier.mount_id();
         let Some(window) = web_sys::window() else {
             return;
@@ -343,10 +329,10 @@ mod web {
 
         // 1. ヒント。再構築で消えた属性を付け直す（apply は呼ばない）。
         let input = find_code_input(&root);
-        if wants_hint_attrs(state.hint) {
-            if let Some(i) = &input {
-                set_hint_attrs(i);
-            }
+        if wants_hint_attrs(state.hint)
+            && let Some(i) = &input
+        {
+            set_hint_attrs(i);
         }
         if let Some(req) = take_hint_request(state) {
             let fresh = HINT_DISPATCHED.with(|h| {
@@ -498,16 +484,12 @@ mod web {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use web::otp_input_effect;
-
-/// マウント破棄時に待ち受けを取り消す。`mount::release_features` から呼ばれる。
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::release_mount;
+pub use browser::autofill_otp_effect;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fandhe_cap_autofill_otp::wait_outcome_from_dom_error;
+    use crate::wait_outcome_from_dom_error;
     use fandhe_core::screens::otp_input::WAITING_STATUS;
 
     fn received(s: &str) -> WaitOutcome {

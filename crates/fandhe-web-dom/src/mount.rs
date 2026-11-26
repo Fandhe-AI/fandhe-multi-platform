@@ -54,10 +54,8 @@ use web_sys::{CompositionEvent, Document, Element, HtmlElement, HtmlInputElement
 use super::dom_tree::{render, DomNode, EventHook, WidgetValueKind};
 use super::ime::{composition_phase_from_event_type, ime_event_from_composition};
 
-// `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層、#1185）へ
-// 切り出した。未移行の機能モジュールが `crate::mount::…` のまま使えるよう再公開する。
-pub(crate) use fandhe_platform_web::root_of;
-use fandhe_platform_web::{on_mount_release, register_mount, RenderTrigger};
+// `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層、#1185）へ切り出した。
+use fandhe_platform_web::{register_mount, RenderTrigger};
 pub use fandhe_platform_web::{Applier, WebEffect};
 
 /// `handler_index` 順に並んだ `Node::Button::on_click` の共有ベクタ
@@ -200,9 +198,6 @@ pub fn mount_with_effect<S: 'static>(
 ) -> Result<(), JsValue> {
     console_error_panic_hook::set_once();
 
-    // 未移行の機能の解放関数を登録してから、マウントの採番・旧マウントの解放を行う
-    // （登録が後だと、この呼び出しで破棄される旧マウントの解放が漏れる）。
-    on_mount_release("fandhe-web-dom", release_features);
     let mount_id = register_mount(&root);
 
     let document = web_sys::window()
@@ -299,13 +294,6 @@ pub fn mount_with_effect<S: 'static>(
 
     *render_slot.borrow_mut() = Some(render_once.clone());
     render_once()
-}
-
-/// 未移行の機能（`fandhe-web-dom` に実装が残っているもの）の破棄時の解放をまとめて呼ぶ。
-/// 機能を crate へ移すときは、その行をここから消し、機能側の effect の入口で
-/// `fandhe_platform_web::on_mount_release` に登録する。
-fn release_features(mount_id: u64) {
-    super::autofill_otp::release_mount(mount_id);
 }
 
 /// [`build_element`] が使うハンドラ一式（`clippy::too_many_arguments` 対策の

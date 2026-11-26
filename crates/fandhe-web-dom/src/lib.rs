@@ -53,7 +53,3 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
-
-/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。純関数は native からも
-/// テストできるよう gate を外す（wasm 部は内側の `cfg`）。
-pub mod autofill_otp;
