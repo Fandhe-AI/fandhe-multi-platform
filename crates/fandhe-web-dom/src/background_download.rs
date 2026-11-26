@@ -797,6 +797,16 @@ mod tests {
         );
     }
 
+    /// `active` 待ちが切れたときの失敗は、移す前から background-task の `Internal` を写した文言（土台へ寄せても変えない）。
+    #[test]
+    fn activation_timeout_keeps_its_message() {
+        let e = crate::background_task::to_device_error(
+            fandhe_cap_background_task::BackgroundTaskError::Internal("background task"),
+        );
+        assert!(matches!(e, DeviceError::Internal(_)));
+        assert_eq!(to_message(e), "内部エラーが発生しました: background task");
+    }
+
     #[test]
     fn default_download_url_is_allowed_on_loopback() {
         assert!(check_url("http://127.0.0.1:8787/items.json").is_ok());
