@@ -21,7 +21,7 @@
 //! drag_drop` の状態遷移関数へ適用する（`drive_events`、`driver.rs` 参照）。
 //! 集約器自体は `fandhe_core` にも `egui`/ObjC にも依存しない。
 //!
-//! iOS/Android 以外のターゲットでは本モジュールは `#[cfg(test)]` からのみ参照されるため、
+//! iOS・Android・Web（`web.rs`）以外のターゲットでは本モジュールは `#[cfg(test)]` からのみ参照されるため、
 //! `dead_code` 誤検知を避けるためモジュール全体に `cfg_attr` で許可する
 //! （`fandhe-cap-gamepad` の `android.rs` と同じ判断）。
 //!

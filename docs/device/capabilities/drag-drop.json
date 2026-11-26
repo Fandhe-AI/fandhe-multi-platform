@@ -57,13 +57,13 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実装済み（実ブラウザ目視は人間確認待ち）",
       "api": "HTML Drag and Drop API",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_Drag_and_Drop_API",
       "safari": "対応",
-      "impl": "`crates/fandhe-web-dom/src/drag_drop.rs`（`drag_drop_effect`）+ `crates/fandhe-web-dom/src/demo.rs`（`mount_drag_drop_screen`）、Issue 旧#1017",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では受け取れない。`platform_drag_drop()` は iOS・Android 以外と同じく常に空の `Ok` を返し（ドロップは `HostView::file_drag` で届く契約）、`file_drag` はブラウザがパスを渡さない（`None`）ため `read_dropped` で読めない。DOM 出力の画面だけが受け取る。機能 crate への移行は #1456 の後続。受け取り側のみ（送り側は対象外）。文書全体がドロップ領域。フォルダは `webkitGetAsEntry` で判別し、判別できない環境でも読み取り失敗として扱う。8 MiB 超・32 件超・0 件は失敗、領域外・Esc はキャンセル。合成イベントでの確認済み経路と、Finder からの実ドラッグ・Safari/Firefox 目視は未確認（人間担当）",
+      "impl": "crates/fandhe-cap-drag-drop/src/web.rs + crates/fandhe-cap-drag-drop/src/drop_session.rs + crates/fandhe-cap-drag-drop/src/driver.rs（wasm32 版 `drag_drop_effect`）+ crates/fandhe-web-dom/src/demo.rs（`mount_drag_drop_screen`）、Issue 旧#1017・#1521",
+      "note": "#1521 で機能 crate へ移した。`#[fandhe::main]`（egui の canvas）の Web では `platform_drag_drop()` が `window` の capture 段で購読し、iOS・Android と同じ出来事（ホバー・開始・読み終わり）を返す（最後の呼び出しから 500 ms だけ受け付け、ファイルを含む出来事の既定動作だけ止めて伝播は止めない）。取り消しは範囲外への `dragleave`・Esc・押していない `pointermove`・`dragover` の途切れ。DOM 出力の画面は `document` のリスナーで受け取る。受け取り側のみ（送り側は対象外）。文書全体がドロップ領域。フォルダは `webkitGetAsEntry` で判別し、判別できない環境でも読み取り失敗として扱う。8 MiB 超・32 件超・0 件は失敗、領域外・Esc はキャンセル。合成イベントでの確認済み経路と、Finder からの実ドラッグ・Safari/Firefox 目視は未確認（人間担当）",
       "sourceName": [
         "ドラッグ&ドロップ"
       ]

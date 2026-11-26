@@ -1158,7 +1158,7 @@ pub fn mount_notification_send_screen(root_id: &str) -> Result<(), JsValue> {
 
 /// `root_id` が指す要素へ型サンプル「ドラッグ & ドロップ受け取り」（親 #1013、
 /// Issue #1017）をマウントする検証専用エントリポイント。
-/// `super::drag_drop::drag_drop_effect` を effect として渡すため、`document` の
+/// `fandhe_cap_drag_drop::driver::drag_drop_effect`（#1521 で機能 crate へ移した）を effect として渡すため、`document` の
 /// `dragenter`/`dragover`/`dragleave`/`drop`（HTML Drag and Drop API）経由の
 /// ホバー・受け取りが動く。
 ///
@@ -1177,7 +1177,7 @@ pub fn mount_drag_drop_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_drag_drop_screen(&initial_state),
         initial_state,
-        super::drag_drop::drag_drop_effect,
+        fandhe_cap_drag_drop::driver::drag_drop_effect,
     )
 }
 

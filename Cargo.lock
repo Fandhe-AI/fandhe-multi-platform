@@ -1820,8 +1820,13 @@ dependencies = [
  "fandhe-device",
  "fandhe-platform-android",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-runtime",
  "jni 0.22.4",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -3714,6 +3719,7 @@ dependencies = [
  "fandhe-cap-device-info",
  "fandhe-cap-digital-credentials",
  "fandhe-cap-display-refresh-hdr",
+ "fandhe-cap-drag-drop",
  "fandhe-cap-dynamic-type",
  "fandhe-cap-external-app-launch",
  "fandhe-cap-eye-dropper",
