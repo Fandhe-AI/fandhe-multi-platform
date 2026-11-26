@@ -36,8 +36,8 @@ cp "${crate_dir}/web/index.html" "${dist_dir}/index.html"
 # 取得ボタンが同一オリジンへ 404 を返す。
 cp "${crate_dir}/web/items.json" "${dist_dir}/items.json"
 # Issue #1047: Service Worker はページと同じディレクトリ（scope）へ置く必要があるため
-# dist_dir 直下へ cp する（`fandhe-web-dom` の `background_task.rs` の `SW_URL` の相対参照先）。
-cp "${crate_dir}/web/background-task-sw.js" "${dist_dir}/background-task-sw.js"
+# dist_dir 直下へ cp する（`fandhe-cap-background-task` の `web.rs` の `SW_URL` の相対参照先。機能の宣言の `web.files`）。
+cp "${repo_root}/crates/fandhe-cap-background-task/web/background-task-sw.js" "${dist_dir}/background-task-sw.js"
 # Issue #393: Background Fetch 用の専用 Service Worker（`fandhe-web-dom` の `background_download.rs` の `SW_URL`）。
 cp "${crate_dir}/web/background-download-sw.js" "${dist_dir}/background-download-sw.js"
 # Issue #419: PWA の manifest（file_handlers）とアイコン。インストール可能にしないと

@@ -21,6 +21,26 @@ fandhe-core = { path = "../fandhe-core" }
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
+# Web（wasm32）の Background Synchronization API と IndexedDB（web.rs）と DOM 出力の画面の effect。`SyncManager` は web-sys に
+# 型が無いため `js_sys::Reflect` で呼ぶ。Service Worker の登録・`active` 待ち・`Applier` は fandhe-platform-web の土台。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = [
+    "DomStringList",
+    "IdbDatabase",
+    "IdbFactory",
+    "IdbObjectStore",
+    "IdbOpenDbRequest",
+    "IdbRequest",
+    "IdbTransaction",
+    "IdbTransactionMode",
+    "ServiceWorkerRegistration",
+    "Window",
+] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
@@ -31,6 +51,10 @@ jni = { workspace = true }
 fandhe-platform-windows = { path = "../fandhe-platform-windows" }
 windows = { workspace = true, features = ["std", "Win32_Foundation", "Win32_System_Com", "Win32_System_TaskScheduler", "Win32_System_Ole", "Win32_System_Variant"] }
 
+[dev-dependencies]
+# web.rs の純関数（例外の分類の写像・公開入口の表）を native で試験する。native では純関数だけの crate。
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }
@@ -38,6 +62,10 @@ fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "background-task"
+
+# 専用の Service Worker（web.rs が `register("background-task-sw.js", { scope })` で登録する）。成果物の直下へ写る。
+[package.metadata.fandhe.web]
+files = ["web/background-task-sw.js"]
 
 [package.metadata.fandhe.android]
 # 一意名の WorkManager 予約（Worker が実行記録を `getFilesDir()` 直下へ書く）。版は `scripts/android/versions.env` の

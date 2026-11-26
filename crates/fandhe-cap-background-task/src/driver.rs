@@ -26,26 +26,29 @@
 //!
 //! macOS・Windows・iOS・Android 以外は [`crate::contract::UnsupportedBackgroundTask`]
 //! 固定（`Unsupported` は画面側で固定文言へ畳む、[`to_message`]）。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::background_task`）。本 crate の `web.rs` へ移した後（#1518）は、
-//! [`platform_background_task`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `background_task_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は `std::thread::spawn` を使うため
-//! wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! Web は [`platform_background_task`] の wasm32 分岐が本 crate の `web.rs` の実装を返す（#1518 で `fandhe-web-dom` から移した）。
+//! DOM 出力の画面は同名の wasm32 版 `background_task_effect`（`fandhe_platform_web::Applier` を受け取る）が動かす。
+//! ネイティブ版の effect は `std::thread::spawn` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 use crate::contract::{BackgroundTask, RunRecord, RunResult, ScheduleState};
 use crate::error::BackgroundTaskError;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::background_task::{
-    Action, BackgroundTaskState, LastRunView, RunResultView, ScheduleView, apply_snapshot,
-    finish_action, mark_in_flight, take_request,
+    Action, BackgroundTaskState, apply_snapshot, finish_action, mark_in_flight, take_request,
 };
+use fandhe_core::screens::background_task::{LastRunView, RunResultView, ScheduleView};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// `ScheduleView::Scheduled` の間、次回ポーリングを予約する間隔
 /// （モジュール doc「ポーリング」参照。短すぎる busy loop を避けつつ、OS 発火の
 /// 検知遅延が体感で問題にならない範囲に収める）。
+#[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 /// `BackgroundTaskError` を画面へ渡す文言へ変換する。`Unsupported` は固定文言へ畳み、
@@ -114,7 +117,7 @@ pub(crate) fn submit_code_to_result(code: i32) -> Result<(), BackgroundTaskError
 /// `UnsupportedBackgroundTask` へ。構築時に COM は呼ばないため、保存先の解決（`data_dir()`）の失敗のみがここで倒す対象）。iOS は
 /// [`crate::ios::IosBackgroundTask`]、Android は
 /// [`crate::android::AndroidBackgroundTask`]（初期化失敗時は同様）。
-/// それ以外は `UnsupportedBackgroundTask`（Web は #1518 で wasm32 分岐を足す。`contract` の「Web（wasm32）」）。
+/// Web（wasm32）は `crate::web::WebBackgroundTask`（`contract` の「Web（wasm32）」）。それ以外は `UnsupportedBackgroundTask`。
 pub fn platform_background_task() -> Arc<dyn BackgroundTask> {
     #[cfg(target_os = "macos")]
     {
@@ -172,11 +175,16 @@ pub fn platform_background_task() -> Arc<dyn BackgroundTask> {
             })
             .clone()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(crate::web::WebBackgroundTask)
+    }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "windows",
         target_os = "ios",
-        target_os = "android"
+        target_os = "android",
+        target_arch = "wasm32"
     )))]
     {
         use std::sync::OnceLock;
@@ -192,6 +200,7 @@ pub fn platform_background_task() -> Arc<dyn BackgroundTask> {
 /// `background_task` の要求 1 件を処理して別スレッドで OS を呼び、完了を送る
 /// （テストから任意の実装を差し込めるよう `background_task_effect` 本体から切り出す、
 /// `fandhe-cap-notification` の `driver.rs::drive` と同型）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_request(
     state: &BackgroundTaskState,
     sender: &CompletionSender<BackgroundTaskState>,
@@ -223,6 +232,7 @@ fn drive_request(
 /// `background_task` のポーリング 1 回分。OS 側の予約状態・最後の実行結果を読み、
 /// 画面の現在値と差があるときだけ送信する（モジュール doc「ポーリング」参照）。
 /// 予約中のままなら次回ポーリングを予約する。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_poll(
     state: &BackgroundTaskState,
     sender: &CompletionSender<BackgroundTaskState>,
@@ -244,6 +254,7 @@ fn drive_poll(
 }
 
 /// `registry.rs` の `effect` 区画から `background_task` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn background_task_effect(
     state: &BackgroundTaskState,
     sender: &CompletionSender<BackgroundTaskState>,
@@ -255,7 +266,219 @@ pub fn background_task_effect(
     drive_poll(state, sender, task.as_ref());
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+pub use dom::background_task_effect;
+
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1518 で `fandhe-web-dom` から移した。
+    //! 挙動は移す前と同じ）。公開入口（`crate::web::WebBackgroundTask`）とは表を共有せず、予約・取り消し・読み出しだけを
+    //! `crate::web` から借りる。ポーリングのタイマーは 1 回限りで、破棄済みのマウントへの書き戻しは `Applier` が捨てるため、
+    //! 解放の登録は要らない。
+    //!
+    //! # ポーリング
+    //!
+    //! `fandhe-core` の `Screen<S>` は再構築されないため、予約状態・最後の実行結果は
+    //! effect の定期観測で画面へ反映する（`fandhe_cap_speech_recognition`・`fandhe_cap_notification` の `web.rs` と
+    //! 違い結果が非同期に届き得るため）。Web の `WebEffect` は再描画のたびに呼ばれるが
+    //! `Applier::apply` 自体がさらに再描画を起こすため、素朴に「毎回ポーリング」すると
+    //! 自己再入になる。`phase == Idle` かつ飛行中でないときのみポーリングを始め
+    //! （`POLLING` でマウント単位に直列化、`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型）、
+    //! 差分が無ければ何もしない。`Scheduled` の間だけ 1 秒後に `apply(|_| {})` で
+    //! 再描画し、次のポーリングへつなげる（送信を省略する分岐でも pull 型は次回を予約する
+    //! 契約、`device-bridge-contracts.md`「4. ポーリング・再描画」）。IDB の読み取り
+    //! 自体が失敗した回（`crate::web::read` が `None`）は「予約状態が
+    //! 変わった」という情報を持たないため表示を一切書き換えない（cursor 指摘: 失敗時に
+    //! 固定文言へ上書きすると、直前の正しい表示 — 例えば実行済みの結果 — が「再試行
+    //! します」と言いながら実際には再試行しない終端の失敗表示に化けてしまう）。
+    //! 直前の表示が何であったかに関係なく次回ポーリングを予約する（codex 指摘:
+    //! 読み取り失敗を「未予約確定」へ畳むと `PENDING_KEY` が残っていても
+    //! `NotScheduled` と誤表示される。さらに初回表示（直前状態が `Unknown`）で失敗すると
+    //! `Scheduled` 限定の再試行では次回が予約されず固まる。失敗状態のまま再描画し続け
+    //! ないが再試行は毎回予約する、`device-bridge-contracts.md`「4.」）。
+    //!
+    //! 直後の 1 回分だけ差分の有無にかかわらず冗長なポーリングが起き得る
+    //! （`apply_snapshot` の再描画が effect を再入させ、`POLLING` が既に空のため
+    //! もう 1 回ポーリングしてしまう）。2 回目は 1 回目と同じ値になり差分が無いため
+    //! `apply` は呼ばれず、そこで収束する（無限再入にはならない）。
+    //! `ponytail:` 専用のガード変数で初回だけ抑止する手もあるが、収束が保証されている
+    //! ため最小実装では見送る。
+    //!
+    //! # ポーリング開始後に操作が完了した場合の世代照合（codex 指摘: PR #1051）
+    //!
+    //! 読み出しは非同期（IDB アクセスを挟む）ため、ポーリング開始後に利用者が
+    //! 「予約を取り消す」等を押して操作が完了していると、ポーリングが読んだ値は
+    //! 既に古い。古い値で `apply_snapshot`
+    //! を呼ぶと、例えば取り消し完了後の `NotScheduled` を取り消し前の `Scheduled` へ
+    //! 戻してしまう。`background_task_effect` はポーリング開始時点の
+    //! `state.generation` を控え、結果を反映する `applier.apply` のクロージャ内
+    //! （状態に触れる時点、他の操作がその間に割り込んでいないかを再確認できる
+    //! 唯一の場所）で、現在の世代が一致し `phase == Idle`（操作が進行中でない）
+    //! ことを確認してから `apply_snapshot` を呼ぶ。合わなければ結果を捨てる
+    //! （次回ポーリングの予約は従来どおり行う）。
+
+    use std::cell::RefCell;
+    use std::collections::HashSet;
+
+    use fandhe_core::screens::background_task::{
+        Action, BackgroundTaskState, Phase, ScheduleView, apply_snapshot, finish_action,
+        mark_in_flight, take_request,
+    };
+    use js_sys::Function;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
+
+    use super::{to_last_run_view, to_message, to_schedule_view};
+    use crate::error::BackgroundTaskError;
+    use crate::web::{do_cancel, do_schedule, is_supported, read};
+
+    type WebApplier = fandhe_platform_web::Applier<BackgroundTaskState>;
+
+    /// `Scheduled` の間の次回ポーリング間隔。
+    const POLL_INTERVAL_MS: i32 = 1_000;
+
+    thread_local! {
+        /// ポーリングが飛行中のマウント ID の集合（`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型。
+        /// マウント単位で持つ理由も同じ）。
+        static POLLING: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
+    }
+
+    /// `Scheduled` の間、1 秒後に `apply(|_| {}) ` で再描画し、次のポーリングへ
+    /// つなげる（モジュール doc「ポーリング」参照）。
+    fn schedule_next_poll(applier: &WebApplier) {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let applier = applier.clone();
+        let closure: Function = Closure::once_into_js(move || {
+            applier.apply(|_s| {});
+        })
+        .unchecked_into();
+        let _ = window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(&closure, POLL_INTERVAL_MS);
+    }
+
+    /// `mount_with_effect` へ渡す effect。`background_task` 画面のボタン要求・
+    /// ポーリングを処理する（モジュール doc参照）。
+    pub fn background_task_effect(state: &BackgroundTaskState, applier: &WebApplier) {
+        let mount_id = applier.mount_id();
+
+        if let Some(request) = take_request(state) {
+            applier.apply(mark_in_flight);
+            let generation = request.generation;
+            let action = request.action;
+            let Some(window) = web_sys::window() else {
+                let applier = applier.clone();
+                applier.apply(move |s| {
+                    finish_action(
+                        s,
+                        generation,
+                        action,
+                        Err(to_message(BackgroundTaskError::Unsupported(
+                            "background task",
+                        ))),
+                    )
+                });
+                return;
+            };
+
+            let applier = applier.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let result = match action {
+                    Action::Schedule => {
+                        if !is_supported(&window) {
+                            Err(BackgroundTaskError::Unsupported("background task"))
+                        } else {
+                            do_schedule(window).await
+                        }
+                    }
+                    Action::Cancel => do_cancel(window).await,
+                }
+                .map_err(to_message);
+                applier.apply(move |s| finish_action(s, generation, action, result));
+            });
+            return;
+        }
+
+        if state.phase != Phase::Idle {
+            return;
+        }
+        // ポーリングはマウント単位で直列化する（モジュール doc「ポーリング」参照）。
+        if !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
+            return;
+        }
+        let Some(window) = web_sys::window() else {
+            POLLING.with(|p| {
+                p.borrow_mut().remove(&mount_id);
+            });
+            return;
+        };
+        let prev_schedule_view = state.schedule_view;
+        let prev_last_run_view = state.last_run_view.clone();
+        // ポーリング開始時点の世代を控える（モジュール doc「ポーリング開始後に
+        // 操作が完了した場合の世代照合」参照）。この後の `apply` クロージャ内で
+        // 現在の世代と比較し、他の操作が割り込んでいたら結果を捨てる。
+        let started_generation = state.generation;
+        let applier = applier.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let outcome = read(&window).await;
+            POLLING.with(|p| {
+                p.borrow_mut().remove(&mount_id);
+            });
+            match outcome {
+                Some(snapshot) => {
+                    let schedule_view = to_schedule_view(Ok(snapshot.state));
+                    let last_run_view = to_last_run_view(snapshot.last_run);
+                    if schedule_view != prev_schedule_view || last_run_view != prev_last_run_view {
+                        applier.apply(move |s| {
+                            // 世代照合は状態に触れる時点（このクロージャ内）で行う。
+                            // ポーリング開始後に新しい操作が始まっている（世代が
+                            // 進んだ）、または操作がまだ進行中（`Idle` でない）なら、
+                            // 読んだ値は既に古いため捨てる（codex 指摘: PR #1051）。
+                            if s.generation == started_generation && s.phase == Phase::Idle {
+                                apply_snapshot(s, schedule_view, last_run_view);
+                            }
+                        });
+                    }
+                    // `PENDING_KEY` が消える（実行済み・取り消し）まで観測を続ける。
+                    if schedule_view == ScheduleView::Scheduled {
+                        schedule_next_poll(&applier);
+                    }
+                }
+                None => {
+                    // 保存先を読めないことを最後の実行欄に出す（未実行・古い値のまま
+                    // 見せない。PR #1051 codex 指摘）。予約状態は情報が無いので触らず、
+                    // 実際に毎回再試行するので「再試行中」と書いてよい。回復すれば次の
+                    // `Observed` が差分として上書きする。世代・phase の照合は `Observed`
+                    // と同じ。
+                    // 表示が変わるときだけ反映する（毎回 apply すると再描画で effect が
+                    // 即座に再入し、タイマーとは別にポーリングが増殖する。PR #1051 codex・
+                    // Bugbot 指摘）。再試行は下の `schedule_next_poll` の 1 経路だけ。
+                    let failed_view = super::LastRunView::ReadFailed(
+                        "保存先を読み取れません（再試行中）".to_string(),
+                    );
+                    if prev_last_run_view != failed_view {
+                        applier.apply(move |s| {
+                            if s.generation == started_generation && s.phase == Phase::Idle {
+                                s.last_run_view = failed_view;
+                            }
+                        });
+                    }
+                    // 直前の `prev_schedule_view` が
+                    // `Scheduled` かどうかに関係なく次回ポーリングを予約する
+                    // （codex 指摘: 初回表示（直前状態が `Unknown`）で IDB の
+                    // open が一時失敗すると `Scheduled` 条件を満たさず
+                    // 次回が予約されずポーリングが止まる。読み取り失敗は一時的な
+                    // 障害として毎回再試行する契約にする、送信を省略する分岐でも
+                    // 次回を予約する、`device-bridge-contracts.md`「4.」）。
+                    schedule_next_poll(&applier);
+                }
+            }
+        });
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::background_task::{cancel, schedule};

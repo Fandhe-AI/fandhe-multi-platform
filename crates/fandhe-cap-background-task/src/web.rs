@@ -1,28 +1,26 @@
-//! Phase 11（端末機能の拡充ループ、親 #1042）型サンプル「バックグラウンド処理」の
-//! Web 経路（Issue #1047）。
+//! background-task の Web 経路（Background Synchronization API と IndexedDB。#1047、#1518 で `fandhe-web-dom` から移した）。
 //!
-//! `fandhe_core::screens::background_task`（端末依存ゼロ）の要求を
-//! [`super::mount::mount_with_effect`] の effect として観測し、Background
-//! Synchronization API（Service Worker の `sync` イベント、`web/
-//! background-task-sw.js`）で「処理を 1 件予約する → ブラウザの都合で最大 1 回
-//! 発火する → 実行時刻を保存する → 次に画面を開いたとき表示する」を実現する。
+//! 専用の Service Worker（本 crate の `web/background-task-sw.js`。機能の宣言の `web.files` で成果物の直下へ写る）の
+//! `sync` イベントで「処理を 1 件予約する → ブラウザの都合で最大 1 回発火する → 実行時刻を保存する → 次に読んだとき返す」を
+//! 実現する。契約は `contract` の「Web（wasm32）」節。入口は 2 つで、表を共有しない。
 //!
-//! Web は `fandhe-device` の `BackgroundTask` trait を通らない（`fandhe_cap_notification`/
-//! `fandhe_cap_share_sheet` の `web.rs` と同じ理由、`fandhe_device::background_task` モジュール doc の
-//! schedule は同期 API だが Web は Promise ベースで非同期のため実装できない）。
-//! 保存形式（[`fandhe_cap_background_task::RECORD_KEY`]/`encode_record`/
-//! `decode_record`）だけは SSOT として共有する。
+//! - 公開入口: `driver::platform_background_task` の wasm32 分岐が返す `WebBackgroundTask`（ページに 1 つの表 [`Public`]）
+//! - DOM 出力の画面: `driver` の wasm32 版 `background_task_effect`（マウントごとのポーリング）。本ファイルの
+//!   予約・取り消し・読み出しを呼ぶ
+//!
+//! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。保存形式（[`crate::RECORD_KEY`]・`decode_record`）は
+//! 本 crate の契約を使う。
 //!
 //! # 保存先（IndexedDB、ページと Service Worker の両方が読む）
 //!
-//! `localStorage` は Service Worker から読めないため使わない。DB 名 [`web::DB_NAME`]、
-//! object store [`web::STORE_NAME`]（out-of-line key）に 2 つの key を持つ。
+//! `localStorage` は Service Worker から読めないため使わない。DB 名 [`DB_NAME`]、
+//! object store [`STORE_NAME`]（out-of-line key）に 2 つの key を持つ。
 //!
-//! - [`web::PENDING_KEY`]: 予約中の印（値は予約した時刻、ms）
-//! - [`fandhe_cap_background_task::RECORD_KEY`]: 最後の実行記録
+//! - [`PENDING_KEY`] は予約中の印（値は予約した時刻、ms）
+//! - [`crate::RECORD_KEY`] は最後の実行記録
 //!   （`encode_record` と同じ JSON 文字列）
 //!
-//! sync tag は固定の [`web::SYNC_TAG`]。`web/background-task-sw.js` が `sync`
+//! sync tag は固定の [`SYNC_TAG`]。`web/background-task-sw.js` が `sync`
 //! イベントで `PENDING_KEY` を確認し、あれば `RECORD_KEY` を書いて `PENDING_KEY` を
 //! 削除する（1 つの readwrite トランザクション内、取り消しと競合しても直列化される）。
 //!
@@ -32,7 +30,7 @@
 //! だけで対応する（SW 側は `PENDING_KEY` が無ければ無視する、べき等）。二重予約は
 //! 同じ tag で `register` し直すことでブラウザ側が 1 件に合流させる（置き換え契約）。
 //!
-//! # 予約状態の判定（[`schedule_state`]）
+//! # 予約状態の判定（`schedule_state`）
 //!
 //! オーナー承認済みの方針（10/2、Issue #1047）で契約を単純化した。正確さは保証しない
 //! 参考値として、`PENDING_KEY`（自前の「予約した」印）があれば `Scheduled`、無く実行
@@ -42,13 +40,13 @@
 //! 判定して `PENDING_KEY` を自動で片付ける仕組みは置かない（codex 指摘: 同期実行中の
 //! 一時的な tag 消失を放棄と誤認し予約情報を消す／片付け失敗を成功扱いする／片付け
 //! 失敗でポーリングが止まる／再予約が放棄カウンタを引き継ぐ、いずれも仕組み自体の
-//! 削除で解消する）。`PENDING_KEY` の削除は [`web::do_cancel`] のベストエフォートの
+//! 削除で解消する）。`PENDING_KEY` の削除は `do_cancel` のベストエフォートの
 //! 取り消し操作のみが行う。
 //!
 //! # 非対応判定
 //!
 //! secure context 外・`serviceWorker`/`SyncManager`/`indexedDB` のいずれかが無い
-//! 環境では何も呼ばず `Unsupported` にする（[`web::is_supported`]、境界で実在を
+//! 環境では何も呼ばず `Unsupported` にする（`is_supported`、境界で実在を
 //! 確認する、security.md A03）。
 //!
 //! # register の戻り値を使う（`ready()` は使わない）
@@ -68,7 +66,7 @@
 //! ディレクトリ（= ページと同じ scope）へ登録される。同じディレクトリで既存の
 //! Service Worker（`fetch` 等のハンドラを持つ）が既にその scope を持っていると、
 //! 新しいスクリプトがそれを置き換え、既存ハンドラが失われてしまう（codex 指摘:
-//! PR #1051）。`do_schedule` は [`web::SW_SCOPE`]（ページ・既存 SW の既定 scope とは
+//! PR #1051）。`do_schedule` は [`SW_SCOPE`]（ページ・既存 SW の既定 scope とは
 //! 重ならない専用のサブパス）を指定して登録することで、既存の登録と共存する。
 //! `sync.register()` はページを制御しているかに関係なく登録オブジェクトへ呼べる
 //! ため、専用 scope で登録してもこの画面の用途は成立する（上記「register の
@@ -80,81 +78,40 @@
 //! （土台の `fandhe_platform_web::wait_service_worker_active`、有限回数で諦める）、`container.ready()` を使わずに
 //! 同じ登録の activation だけを待つ。
 //!
-//! # ポーリング（[`web::background_task_effect`]）
-//!
-//! `fandhe-core` の `Screen<S>` は再構築されないため、予約状態・最後の実行結果は
-//! effect の定期観測で画面へ反映する（`fandhe_cap_speech_recognition`・`fandhe_cap_notification` の `web.rs` と
-//! 違い結果が非同期に届き得るため）。Web の `WebEffect` は再描画のたびに呼ばれるが
-//! `Applier::apply` 自体がさらに再描画を起こすため、素朴に「毎回ポーリング」すると
-//! 自己再入になる。`phase == Idle` かつ飛行中でないときのみポーリングを始め
-//! （[`web::POLLING`] でマウント単位に直列化、`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型）、
-//! 差分が無ければ何もしない。`Scheduled` の間だけ 1 秒後に `apply(|_| {})` で
-//! 再描画し、次のポーリングへつなげる（送信を省略する分岐でも pull 型は次回を予約する
-//! 契約、`device-bridge-contracts.md`「4. ポーリング・再描画」）。IDB の読み取り
-//! 自体が失敗した回（[`web::PollOutcome::ReadFailed`]）は「予約状態が
-//! 変わった」という情報を持たないため表示を一切書き換えない（cursor 指摘: 失敗時に
-//! 固定文言へ上書きすると、直前の正しい表示 — 例えば実行済みの結果 — が「再試行
-//! します」と言いながら実際には再試行しない終端の失敗表示に化けてしまう）。
-//! 直前の表示が何であったかに関係なく次回ポーリングを予約する（codex 指摘:
-//! 読み取り失敗を「未予約確定」へ畳むと `PENDING_KEY` が残っていても
-//! `NotScheduled` と誤表示される。さらに初回表示（直前状態が `Unknown`）で失敗すると
-//! `Scheduled` 限定の再試行では次回が予約されず固まる。失敗状態のまま再描画し続け
-//! ないが再試行は毎回予約する、`device-bridge-contracts.md`「4.」）。
-//!
-//!
-//! 直後の 1 回分だけ差分の有無にかかわらず冗長なポーリングが起き得る
-//! （`apply_snapshot` の再描画が effect を再入させ、`POLLING` が既に空のため
-//! もう 1 回ポーリングしてしまう）。2 回目は 1 回目と同じ値になり差分が無いため
-//! `apply` は呼ばれず、そこで収束する（無限再入にはならない）。
-//! `ponytail:` 専用のガード変数で初回だけ抑止する手もあるが、収束が保証されている
-//! ため最小実装では見送る。
-//!
-//! # ポーリング開始後に操作が完了した場合の世代照合（codex 指摘: PR #1051）
-//!
-//! `do_poll` は非同期（IDB アクセスを挟む）ため、ポーリング開始後に利用者が
-//! 「予約を取り消す」等を押して操作が完了していると、ポーリングが読んだ値は
-//! 既に古い。古い値で [`fandhe_core::screens::background_task::apply_snapshot`]
-//! を呼ぶと、例えば取り消し完了後の `NotScheduled` を取り消し前の `Scheduled` へ
-//! 戻してしまう。`background_task_effect` はポーリング開始時点の
-//! `state.generation` を控え、結果を反映する `applier.apply` のクロージャ内
-//! （状態に触れる時点、他の操作がその間に割り込んでいないかを再確認できる
-//! 唯一の場所）で、現在の世代が一致し `phase == Idle`（操作が進行中でない）
-//! ことを確認してから [`apply_snapshot`] を呼ぶ。合わなければ結果を捨てる
-//! （次回ポーリングの予約は従来どおり行う）。
-//!
 //! # 秘密値・ログ（security.md A09）
 //!
 //! 例外オブジェクトの `message` は console にも画面にも出さない（`name` のみ見る）。
 
-use fandhe_cap_background_task::BackgroundTaskError;
-use fandhe_cap_background_task::{RunRecord, RunResult};
-use fandhe_core::screens::background_task::{LastRunView, RunResultView, ScheduleView};
-use fandhe_platform_web::{service_worker_error_from_name, ServiceWorkerError};
+use crate::contract::{RunRecord, ScheduleState};
+use crate::error::BackgroundTaskError;
+use fandhe_platform_web::{ServiceWorkerError, service_worker_error_from_name};
 
-/// `BackgroundTaskError` を画面へ渡す文言へ変換する。`Unsupported` は固定文言へ畳み、
-/// それ以外は `Display` の文言のみを転送する（`fandhe_cap_background_task::driver::
-/// to_message` と同じ文言で揃える、security.md A09）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn to_message(e: BackgroundTaskError) -> String {
-    match e {
-        BackgroundTaskError::Unsupported(_) => {
-            "この環境ではバックグラウンド処理を使えません".to_string()
-        }
-        other => other.to_string(),
-    }
-}
+/// IndexedDB の DB 名（モジュール doc「保存先」参照）。
+const DB_NAME: &str = "fandhe-background-task";
+/// object store 名（out-of-line key）。
+const STORE_NAME: &str = "kv";
+/// 予約中の印の key（値は予約した時刻、ms）。
+const PENDING_KEY: &str = "background-task.pending";
+/// Background Sync の tag（固定）。
+const SYNC_TAG: &str = "fandhe-background-task";
+/// Service Worker 本体の URL（配布先ディレクトリ直下、`build-wasm-dom.sh` が
+/// `web/background-task-sw.js` をここへ cp する）。
+const SW_URL: &str = "background-task-sw.js";
+/// 登録 scope（モジュール doc「register の scope を専用にする」参照）。
+/// ページ・既存 Service Worker の既定 scope（配布先ディレクトリ直下）とは
+/// 重ならない専用のサブパスとし、既存登録を置き換えない。実在するディレクトリ
+/// である必要はない（scope は URL 前方一致の境界であり、配信される実体を
+/// 要求しない）。
+const SW_SCOPE: &str = "fandhe-background-task-scope/";
 
 /// `sync.register()`/`serviceWorker.register()` が投げた例外の `name` を
 /// [`BackgroundTaskError`] へ写す純関数（ブラウザ API を呼ばないため native からも
-/// テストできる、モジュール doc「結果の写像表」参照）。`message` は受け取らない
-/// （security.md A09）。分類は `fandhe-platform-web` の土台に任せ、ここは写すだけ。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn error_from_name(name: Option<&str>) -> BackgroundTaskError {
+/// テストできる）。`message` は受け取らない（security.md A09）。分類は `fandhe-platform-web` の土台に任せ、ここは写すだけ。
+fn error_from_name(name: Option<&str>) -> BackgroundTaskError {
     from_sw_error(service_worker_error_from_name(name))
 }
 
 /// 土台の [`ServiceWorkerError`] を [`BackgroundTaskError`] へ写す（`active` 待ちの打ち切りは `Other` → 内部エラー）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn from_sw_error(e: ServiceWorkerError) -> BackgroundTaskError {
     match e {
         ServiceWorkerError::Unsupported => BackgroundTaskError::Unsupported("background task"),
@@ -169,93 +126,123 @@ fn from_sw_error(e: ServiceWorkerError) -> BackgroundTaskError {
 /// 参照）。ブラウザ API を呼ばないため native からもテストできる。参考値。
 /// 予約の印（`PENDING_KEY`）があれば `Scheduled`。sync tag は取り消し後も残るため
 /// 判定に使わない（PR #1051 codex 指摘）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn schedule_state(has_pending: bool, has_record: bool) -> ScheduleView {
+fn schedule_state(has_pending: bool, has_record: bool) -> ScheduleState {
     if has_pending {
-        return ScheduleView::Scheduled;
+        return ScheduleState::Scheduled;
     }
     if has_record {
-        return ScheduleView::Ran;
+        return ScheduleState::Ran;
     }
-    ScheduleView::NotScheduled
+    ScheduleState::NotScheduled
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn to_run_result_view(result: RunResult) -> RunResultView {
-    match result {
-        RunResult::Completed => RunResultView::Completed,
-        RunResult::Expired => RunResultView::Expired,
-    }
+/// 1 回の読み出しで得た予約状態と最後の実行記録（実行記録の形式不正は `last_run` の `Err`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Snapshot {
+    pub(crate) state: ScheduleState,
+    pub(crate) last_run: Result<Option<RunRecord>, BackgroundTaskError>,
 }
 
-/// 最後の実行記録の読み取り結果を画面表示用の [`LastRunView`] へ写す
-/// （`fandhe_cap_background_task::driver::to_last_run_view` と同じ 3 値の
-/// 区別。壊れた値を「未実行」として成功へ畳まない、`device-bridge-contracts.md`
-/// 「6. 嘘の成功」）。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn to_last_run_view(
-    last_run: Result<Option<RunRecord>, BackgroundTaskError>,
-) -> LastRunView {
-    match last_run {
-        Ok(None) => LastRunView::NeverRan,
-        Ok(Some(record)) => LastRunView::Ran {
-            at_ms: record.ran_at_unix_ms,
-            result: to_run_result_view(record.result),
-        },
-        Err(e) => LastRunView::ReadFailed(to_message(e)),
+/// 公開入口の表（ページに 1 つ。`contract` の「Web（wasm32）」）。ブラウザに触れないので native でも試験する。
+///
+/// 依頼（`schedule`・`cancel`）は確定まで 1 件だけ受け、非同期の失敗は次の依頼まで `state` の `Err` に残す。
+/// 読み戻しは最後に読んだ値を返す。依頼の確定を挟んだ読み出しの結果は古いので捨てて読み直させる（`epoch`）。
+#[derive(Debug, Default)]
+pub(crate) struct Public {
+    busy: bool,
+    failure: Option<BackgroundTaskError>,
+    /// 最後に読めた値。最初の読み出しが終わるまでと、読み出しに失敗した回は `None`。
+    snapshot: Option<Snapshot>,
+    reading: bool,
+    /// 依頼が確定するたびに進む。
+    epoch: u64,
+}
+
+impl Public {
+    /// 依頼を受け付ける。前の依頼が確定する前なら busy で断る（待ち行列にしない）。
+    pub(crate) fn begin(&mut self) -> Result<(), BackgroundTaskError> {
+        if self.busy {
+            return Err(BackgroundTaskError::Internal("background task busy"));
+        }
+        self.busy = true;
+        self.failure = None;
+        Ok(())
+    }
+
+    /// 依頼の確定。呼び出し側は続けて再描画を頼む（失敗は `state` に表れ、成功は読み直しで表れる）。
+    pub(crate) fn finish(&mut self, result: Result<(), BackgroundTaskError>) {
+        self.busy = false;
+        self.failure = result.err();
+        self.epoch += 1;
+    }
+
+    /// 読み出しが飛行中でなければ印を立て、始めたときの `epoch` を返す。
+    pub(crate) fn start_read(&mut self) -> Option<u64> {
+        if self.reading {
+            return None;
+        }
+        self.reading = true;
+        Some(self.epoch)
+    }
+
+    /// 読み出しの結果（`None` は失敗）を置く。再描画が要るなら真（値が変わった・古い結果を捨てた）。
+    pub(crate) fn finish_read(&mut self, epoch: u64, snapshot: Option<Snapshot>) -> bool {
+        self.reading = false;
+        if epoch != self.epoch {
+            return true;
+        }
+        let changed = self.snapshot != snapshot;
+        self.snapshot = snapshot;
+        changed
+    }
+
+    pub(crate) fn state(&self) -> Result<ScheduleState, BackgroundTaskError> {
+        if let Some(e) = &self.failure {
+            return Err(e.clone());
+        }
+        self.snapshot
+            .as_ref()
+            .map(|s| s.state)
+            .ok_or(BackgroundTaskError::Internal("background task state"))
+    }
+
+    pub(crate) fn last_run(&self) -> Result<Option<RunRecord>, BackgroundTaskError> {
+        self.snapshot
+            .as_ref()
+            .ok_or(BackgroundTaskError::Internal("background task record"))
+            .and_then(|s| s.last_run.clone())
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-mod web {
-    use std::cell::RefCell;
-    use std::collections::HashSet;
+pub(crate) use browser::{WebBackgroundTask, do_cancel, do_schedule, is_supported, read};
 
-    use fandhe_cap_background_task::BackgroundTaskError;
-    use fandhe_cap_background_task::{decode_record, RunRecord, RECORD_KEY};
-    use fandhe_core::screens::background_task::{
-        apply_snapshot, finish_action, mark_in_flight, take_request, Action, BackgroundTaskState,
-        Phase, ScheduleView,
-    };
+#[cfg(target_arch = "wasm32")]
+mod browser {
+    use std::cell::RefCell;
+
     use fandhe_platform_web::{
         register_service_worker, service_worker_available, wait_service_worker_active,
     };
     use js_sys::{Function, Promise, Reflect};
-    use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{
         IdbDatabase, IdbObjectStore, IdbRequest, IdbTransaction, IdbTransactionMode,
         ServiceWorkerRegistration, Window,
     };
 
-    use super::{error_from_name, from_sw_error, schedule_state, to_last_run_view, to_message};
-    use crate::mount::Applier;
-
-    /// IndexedDB の DB 名（モジュール doc「保存先」参照）。
-    pub(super) const DB_NAME: &str = "fandhe-background-task";
-    /// object store 名（out-of-line key）。
-    const STORE_NAME: &str = "kv";
-    /// 予約中の印の key（値は予約した時刻、ms）。
-    pub(super) const PENDING_KEY: &str = "background-task.pending";
-    /// Background Sync の tag（固定）。
-    const SYNC_TAG: &str = "fandhe-background-task";
-    /// Service Worker 本体の URL（配布先ディレクトリ直下、`build-wasm-dom.sh` が
-    /// `web/background-task-sw.js` をここへ cp する）。
-    const SW_URL: &str = "background-task-sw.js";
-    /// 登録 scope（モジュール doc「register の scope を専用にする」参照）。
-    /// ページ・既存 Service Worker の既定 scope（配布先ディレクトリ直下）とは
-    /// 重ならない専用のサブパスとし、既存登録を置き換えない。実在するディレクトリ
-    /// である必要はない（scope は URL 前方一致の境界であり、配信される実体を
-    /// 要求しない）。
-    const SW_SCOPE: &str = "fandhe-background-task-scope/";
-    /// `Scheduled` の間の次回ポーリング間隔。
-    const POLL_INTERVAL_MS: i32 = 1_000;
+    use super::{
+        DB_NAME, PENDING_KEY, Public, STORE_NAME, SW_SCOPE, SW_URL, SYNC_TAG, Snapshot,
+        error_from_name, from_sw_error, schedule_state,
+    };
+    use crate::contract::{BackgroundTask, RECORD_KEY, RunRecord, ScheduleState, decode_record};
+    use crate::error::BackgroundTaskError;
 
     thread_local! {
-        /// ポーリングが飛行中のマウント ID の集合（`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型。
-        /// マウント単位で持つ理由も同じ）。
-        static POLLING: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
+        /// 公開入口の表（ページに 1 つ。DOM 出力の画面とは共有しない）。
+        static PUBLIC: RefCell<Public> = RefCell::new(Public::default());
     }
 
     fn window() -> Option<Window> {
@@ -285,7 +272,7 @@ mod web {
 
     /// 非対応判定（モジュール doc 参照）。境界で実在を確認してから呼ぶ
     /// （security.md A03）。
-    fn is_supported(window: &Window) -> bool {
+    pub(crate) fn is_supported(window: &Window) -> bool {
         // secure context と `navigator.serviceWorker` は土台が確かめる。
         if !service_worker_available(window) {
             return false;
@@ -617,7 +604,7 @@ mod web {
     /// `sync.register()` の前に土台の `wait_service_worker_active` で worker の activation を
     /// 待つ（Bugbot 指摘: active 前に呼ぶと reject される。`Instant` は使わず 50 ms × 最大 100 回）。register が失敗したら
     /// `PENDING_KEY` を削除して戻す（契約表「9. 失敗時のリソース解放」）。
-    async fn do_schedule(window: Window) -> Result<(), BackgroundTaskError> {
+    pub(crate) async fn do_schedule(window: Window) -> Result<(), BackgroundTaskError> {
         let registration = register_service_worker(&window, SW_URL, SW_SCOPE)
             .await
             .map_err(from_sw_error)?;
@@ -649,7 +636,7 @@ mod web {
     /// `fandhe_device::background_task` モジュール doc 参照）。Background Sync に
     /// 取り消し API は無いためベストエフォート（オーナー承認済みの方針、10/2）。
     /// 直前に始まった実行は記録として残り得る。
-    async fn do_cancel(window: Window) -> Result<(), BackgroundTaskError> {
+    pub(crate) async fn do_cancel(window: Window) -> Result<(), BackgroundTaskError> {
         if !is_supported(&window) {
             return Err(BackgroundTaskError::Unsupported("background task"));
         }
@@ -664,206 +651,89 @@ mod web {
         Ok(())
     }
 
-    /// ポーリング 1 回分の結果（モジュール doc「ポーリング」参照）。読み取りの失敗を
-    /// [`ReadFailed`](PollOutcome::ReadFailed) として区別し、呼び出し元が表示を
-    /// 書き換えずに済ませられるようにする（codex 指摘:
-    /// `device-bridge-contracts.md`「4. ポーリング・再描画」「6. 嘘の成功」）。
-    enum PollOutcome {
-        /// 読み取りに成功した（非対応環境を含む）。第 3 要素は `PENDING_KEY` の
-        /// 有無（呼び出し元はこれが消えるまで観測を続ける）。
-        Observed(ScheduleView, super::LastRunView, bool),
-        /// IndexedDB の読み取りに失敗した（一時的な障害として扱い、呼び出し元が
-        /// 次回ポーリングで再観測する）。
-        ReadFailed,
-    }
-
-    /// ポーリング 1 回分。非対応環境は呼ばずに固定のスナップショットへ畳む
-    /// （`ponytail:` 非対応環境の表示は「未予約・未実行」に留める簡略化。対応表の
-    /// 非対応ブラウザ一覧で案内済みのため、より丁寧な `Unsupported` 表示が要るなら
-    /// `LastRunView::ReadFailed` 経由で足す）。IDB の読み取り自体が失敗した回は
-    /// [`PollOutcome::ReadFailed`] を返す。sync tag（`getTags()`）は見ない
-    /// （取り消し後も tag は残るため、tag で `Scheduled` を判定すると取り消しが
-    /// 画面に反映されない。PR #1051 codex 指摘）。
-    async fn do_poll(window: &Window) -> PollOutcome {
+    /// 予約状態と最後の実行記録を 1 回読む。非対応環境は呼ばずに「未予約・未実行」へ畳む
+    /// （`ponytail:` DOM 出力の画面の表示の簡略化。公開入口は先に `is_supported` で `Unsupported` を返すので通らない）。
+    /// IDB の読み取り自体が失敗した回は `None`（呼び出し側は表示を書き換えずに読み直す）。sync tag（`getTags()`）は見ない
+    /// （取り消し後も tag は残るため、tag で `Scheduled` を判定すると取り消しが反映されない。PR #1051 codex 指摘）。
+    pub(crate) async fn read(window: &Window) -> Option<Snapshot> {
         if !is_supported(window) {
-            return PollOutcome::Observed(
-                ScheduleView::NotScheduled,
-                super::LastRunView::NeverRan,
-                false,
-            );
+            return Some(Snapshot {
+                state: ScheduleState::NotScheduled,
+                last_run: Ok(None),
+            });
         }
-        let Ok(db) = open_db(window).await.map(CloseOnDrop) else {
-            return PollOutcome::ReadFailed;
-        };
-        let Ok((pending, last_run_result)) = read_snapshot(&db).await else {
-            return PollOutcome::ReadFailed;
-        };
-        let has_record = matches!(&last_run_result, Ok(Some(_)));
-        let has_pending = pending.is_some();
-
-        let view = schedule_state(has_pending, has_record);
-        PollOutcome::Observed(view, to_last_run_view(last_run_result), has_pending)
-    }
-
-    /// `Scheduled` の間、1 秒後に `apply(|_| {}) ` で再描画し、次のポーリングへ
-    /// つなげる（モジュール doc「ポーリング」参照）。
-    fn schedule_next_poll(applier: &Applier<BackgroundTaskState>) {
-        let Some(window) = window() else {
-            return;
-        };
-        let applier = applier.clone();
-        let closure: Function = Closure::once_into_js(move || {
-            applier.apply(|_s| {});
+        let db = open_db(window).await.map(CloseOnDrop).ok()?;
+        let (pending, last_run) = read_snapshot(&db).await.ok()?;
+        let has_record = matches!(&last_run, Ok(Some(_)));
+        Some(Snapshot {
+            state: schedule_state(pending.is_some(), has_record),
+            last_run,
         })
-        .unchecked_into();
-        let _ = window
-            .set_timeout_with_callback_and_timeout_and_arguments_0(&closure, POLL_INTERVAL_MS);
     }
 
-    /// `mount_with_effect` へ渡す effect。`background_task` 画面のボタン要求・
-    /// ポーリングを処理する（モジュール doc参照）。
-    pub fn background_task_effect(
-        state: &BackgroundTaskState,
-        applier: &Applier<BackgroundTaskState>,
-    ) {
-        let mount_id = applier.mount_id();
+    /// 対応している環境の `window`。無ければ `Unsupported`（同期に返す失敗）。
+    fn supported_window() -> Result<Window, BackgroundTaskError> {
+        window()
+            .filter(is_supported)
+            .ok_or(BackgroundTaskError::Unsupported("background task"))
+    }
 
-        if let Some(request) = take_request(state) {
-            applier.apply(mark_in_flight);
-            let generation = request.generation;
-            let action = request.action;
-            let Some(window) = window() else {
-                let applier = applier.clone();
-                applier.apply(move |s| {
-                    finish_action(
-                        s,
-                        generation,
-                        action,
-                        Err(to_message(BackgroundTaskError::Unsupported(
-                            "background task",
-                        ))),
-                    )
-                });
-                return;
+    /// 公開入口の依頼。受け付けたら `Ok` を返し、確定は表へ置いて再描画を頼む。
+    fn submit(schedule: bool) -> Result<(), BackgroundTaskError> {
+        let window = supported_window()?;
+        PUBLIC.with(|p| p.borrow_mut().begin())?;
+        wasm_bindgen_futures::spawn_local(async move {
+            let result = if schedule {
+                do_schedule(window).await
+            } else {
+                do_cancel(window).await
             };
+            PUBLIC.with(|p| p.borrow_mut().finish(result));
+            fandhe_runtime::request_repaint();
+        });
+        Ok(())
+    }
 
-            let applier = applier.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                let result = match action {
-                    Action::Schedule => {
-                        if !is_supported(&window) {
-                            Err(BackgroundTaskError::Unsupported("background task"))
-                        } else {
-                            do_schedule(window).await
-                        }
-                    }
-                    Action::Cancel => do_cancel(window).await,
-                }
-                .map_err(to_message);
-                applier.apply(move |s| finish_action(s, generation, action, result));
-            });
-            return;
-        }
-
-        if state.phase != Phase::Idle {
-            return;
-        }
-        // ポーリングはマウント単位で直列化する（モジュール doc「ポーリング」参照）。
-        if !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
-            return;
-        }
-        let Some(window) = window() else {
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
-            });
+    /// 読み出しが飛行中でなければ 1 回だけ読み直し、変わったら再描画を頼む。
+    fn refresh(window: Window) {
+        let Some(epoch) = PUBLIC.with(|p| p.borrow_mut().start_read()) else {
             return;
         };
-        let prev_schedule_view = state.schedule_view;
-        let prev_last_run_view = state.last_run_view.clone();
-        // ポーリング開始時点の世代を控える（モジュール doc「ポーリング開始後に
-        // 操作が完了した場合の世代照合」参照）。この後の `apply` クロージャ内で
-        // 現在の世代と比較し、他の操作が割り込んでいたら結果を捨てる。
-        let started_generation = state.generation;
-        let applier = applier.clone();
         wasm_bindgen_futures::spawn_local(async move {
-            let outcome = do_poll(&window).await;
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
-            });
-            match outcome {
-                PollOutcome::Observed(schedule_view, last_run_view, has_pending) => {
-                    if schedule_view != prev_schedule_view || last_run_view != prev_last_run_view {
-                        applier.apply(move |s| {
-                            // 世代照合は状態に触れる時点（このクロージャ内）で行う。
-                            // ポーリング開始後に新しい操作が始まっている（世代が
-                            // 進んだ）、または操作がまだ進行中（`Idle` でない）なら、
-                            // 読んだ値は既に古いため捨てる（codex 指摘: PR #1051）。
-                            if s.generation == started_generation && s.phase == Phase::Idle {
-                                apply_snapshot(s, schedule_view, last_run_view);
-                            }
-                        });
-                    }
-                    // `PENDING_KEY` が消える（実行済み・取り消し）まで観測を続ける。
-                    if schedule_view == ScheduleView::Scheduled || has_pending {
-                        schedule_next_poll(&applier);
-                    }
-                }
-                PollOutcome::ReadFailed => {
-                    // 保存先を読めないことを最後の実行欄に出す（未実行・古い値のまま
-                    // 見せない。PR #1051 codex 指摘）。予約状態は情報が無いので触らず、
-                    // 実際に毎回再試行するので「再試行中」と書いてよい。回復すれば次の
-                    // `Observed` が差分として上書きする。世代・phase の照合は `Observed`
-                    // と同じ。
-                    // 表示が変わるときだけ反映する（毎回 apply すると再描画で effect が
-                    // 即座に再入し、タイマーとは別にポーリングが増殖する。PR #1051 codex・
-                    // Bugbot 指摘）。再試行は下の `schedule_next_poll` の 1 経路だけ。
-                    let failed_view = super::LastRunView::ReadFailed(
-                        "保存先を読み取れません（再試行中）".to_string(),
-                    );
-                    if prev_last_run_view != failed_view {
-                        applier.apply(move |s| {
-                            if s.generation == started_generation && s.phase == Phase::Idle {
-                                s.last_run_view = failed_view;
-                            }
-                        });
-                    }
-                    // 直前の `prev_schedule_view` が
-                    // `Scheduled` かどうかに関係なく次回ポーリングを予約する
-                    // （codex 指摘: 初回表示（直前状態が `Unknown`）で IDB の
-                    // open が一時失敗すると `Scheduled` 条件を満たさず
-                    // 次回が予約されずポーリングが止まる。読み取り失敗は一時的な
-                    // 障害として毎回再試行する契約にする、送信を省略する分岐でも
-                    // 次回を予約する、`device-bridge-contracts.md`「4.」）。
-                    schedule_next_poll(&applier);
-                }
+            let snapshot = read(&window).await;
+            if PUBLIC.with(|p| p.borrow_mut().finish_read(epoch, snapshot)) {
+                fandhe_runtime::request_repaint();
             }
         });
     }
-}
 
-#[cfg(target_arch = "wasm32")]
-pub use web::background_task_effect;
+    /// `platform_background_task()` の wasm32 分岐が返す公開入口（状態は [`PUBLIC`] に置く）。
+    pub(crate) struct WebBackgroundTask;
+
+    impl BackgroundTask for WebBackgroundTask {
+        fn schedule(&self) -> Result<(), BackgroundTaskError> {
+            submit(true)
+        }
+
+        fn cancel(&self) -> Result<(), BackgroundTaskError> {
+            submit(false)
+        }
+
+        fn state(&self) -> Result<ScheduleState, BackgroundTaskError> {
+            refresh(supported_window()?);
+            PUBLIC.with(|p| p.borrow().state())
+        }
+
+        fn last_run(&self) -> Result<Option<RunRecord>, BackgroundTaskError> {
+            refresh(supported_window()?);
+            PUBLIC.with(|p| p.borrow().last_run())
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn to_message_maps_unsupported_to_fixed_text() {
-        assert_eq!(
-            to_message(BackgroundTaskError::Unsupported("background task")),
-            "この環境ではバックグラウンド処理を使えません"
-        );
-    }
-
-    #[test]
-    fn to_message_forwards_other_variants() {
-        let e = BackgroundTaskError::PermissionDenied("background sync");
-        assert_eq!(
-            to_message(BackgroundTaskError::PermissionDenied("background sync")),
-            e.to_string()
-        );
-    }
 
     #[test]
     fn error_from_name_maps_security_error_to_unsupported() {
@@ -895,35 +765,108 @@ mod tests {
 
     #[test]
     fn schedule_state_is_scheduled_only_when_pending() {
-        assert_eq!(schedule_state(true, false), ScheduleView::Scheduled);
-        assert_eq!(schedule_state(true, true), ScheduleView::Scheduled);
+        assert_eq!(schedule_state(true, false), ScheduleState::Scheduled);
+        assert_eq!(schedule_state(true, true), ScheduleState::Scheduled);
     }
 
     #[test]
     fn schedule_state_is_ran_when_record_present_and_no_pending_or_tag() {
-        assert_eq!(schedule_state(false, true), ScheduleView::Ran);
+        assert_eq!(schedule_state(false, true), ScheduleState::Ran);
     }
 
     #[test]
     fn schedule_state_is_not_scheduled_without_pending_tag_or_record() {
-        assert_eq!(schedule_state(false, false), ScheduleView::NotScheduled);
+        assert_eq!(schedule_state(false, false), ScheduleState::NotScheduled);
     }
 
+    /// Service Worker のスクリプト（`web/background-task-sw.js`）が Rust 側と同じ DB 名・store 名・key・tag を使い、
+    /// ファイル名が登録する URL と同じであること（どちらかを変えると予約が実行記録に届かなくなる）。
     #[test]
-    fn to_last_run_view_distinguishes_never_ran_ran_and_read_failed() {
-        assert_eq!(to_last_run_view(Ok(None)), LastRunView::NeverRan);
-        assert_eq!(
-            to_last_run_view(Ok(Some(RunRecord {
-                ran_at_unix_ms: 1,
-                result: RunResult::Completed,
-            }))),
-            LastRunView::Ran {
-                at_ms: 1,
-                result: RunResultView::Completed,
-            }
+    fn sw_script_shares_names_with_rust() {
+        let js = include_str!("../web/background-task-sw.js");
+        for (name, value) in [
+            ("DB_NAME", DB_NAME),
+            ("STORE_NAME", STORE_NAME),
+            ("PENDING_KEY", PENDING_KEY),
+            ("RECORD_KEY", crate::RECORD_KEY),
+            ("SYNC_TAG", SYNC_TAG),
+        ] {
+            let line = format!("const {name} = \"{value}\";");
+            assert!(js.contains(&line), "{line} が SW のスクリプトに無い");
+        }
+        assert_eq!(SW_URL, "background-task-sw.js");
+        assert_eq!(SW_SCOPE, "fandhe-background-task-scope/");
+    }
+
+    fn snapshot(state: ScheduleState) -> Option<Snapshot> {
+        Some(Snapshot {
+            state,
+            last_run: Ok(None),
+        })
+    }
+
+    /// 最初の読み出しが終わるまでと読み出しに失敗した回は `Err(Internal)`（未予約・未実行と見せない）。
+    #[test]
+    fn public_reads_are_err_until_read_and_after_read_failure() {
+        let mut p = Public::default();
+        assert!(matches!(p.state(), Err(BackgroundTaskError::Internal(_))));
+        assert!(matches!(
+            p.last_run(),
+            Err(BackgroundTaskError::Internal(_))
+        ));
+
+        let epoch = p.start_read().expect("飛行中でなければ読み出しを始める");
+        assert_eq!(p.start_read(), None, "読み出しは 1 本だけ");
+        assert!(p.finish_read(epoch, snapshot(ScheduleState::Ran)));
+        assert_eq!(p.state(), Ok(ScheduleState::Ran));
+        assert_eq!(p.last_run(), Ok(None));
+
+        let epoch = p.start_read().expect("終わった後は読み直せる");
+        assert!(
+            !p.finish_read(epoch, snapshot(ScheduleState::Ran)),
+            "変わらなければ再描画しない"
         );
-        let failed = to_last_run_view(Err(BackgroundTaskError::Internal("background task record")));
-        assert!(matches!(failed, LastRunView::ReadFailed(_)));
-        assert_ne!(failed, LastRunView::NeverRan);
+        let epoch = p.start_read().expect("終わった後は読み直せる");
+        assert!(p.finish_read(epoch, None));
+        assert!(matches!(p.state(), Err(BackgroundTaskError::Internal(_))));
+    }
+
+    /// 確定する前の依頼は busy。非同期の失敗は次の依頼まで `state` の `Err` に残る。
+    #[test]
+    fn public_requests_are_busy_until_finished_and_keep_failure() {
+        let mut p = Public::default();
+        p.begin().expect("最初の依頼は受け付ける");
+        assert_eq!(
+            p.begin(),
+            Err(BackgroundTaskError::Internal("background task busy"))
+        );
+        p.finish(Err(BackgroundTaskError::PermissionDenied(
+            "background sync",
+        )));
+        let epoch = p.start_read().expect("読み出しを始める");
+        p.finish_read(epoch, snapshot(ScheduleState::NotScheduled));
+        assert_eq!(
+            p.state(),
+            Err(BackgroundTaskError::PermissionDenied("background sync"))
+        );
+        assert_eq!(p.last_run(), Ok(None), "失敗は last_run には出さない");
+
+        p.begin().expect("確定の後は受け付ける");
+        assert_eq!(p.state(), Ok(ScheduleState::NotScheduled));
+    }
+
+    /// 依頼の確定を挟んだ読み出しの結果は古いので捨て、再描画で読み直させる。
+    #[test]
+    fn public_discards_read_that_straddles_a_request() {
+        let mut p = Public::default();
+        let epoch = p.start_read().expect("読み出しを始める");
+        p.begin().expect("依頼を受け付ける");
+        p.finish(Ok(()));
+        assert!(p.finish_read(epoch, snapshot(ScheduleState::NotScheduled)));
+        assert!(matches!(p.state(), Err(BackgroundTaskError::Internal(_))));
+
+        let epoch = p.start_read().expect("読み直せる");
+        assert!(p.finish_read(epoch, snapshot(ScheduleState::Scheduled)));
+        assert_eq!(p.state(), Ok(ScheduleState::Scheduled));
     }
 }

@@ -55,16 +55,16 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・Chrome 系・secure context 限定）",
+      "detail": "できている（Chrome 系・secure context 限定）",
       "api": "Background Synchronization API（Service Worker の `sync` イベント）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API",
       "safari": "非対応（WebKit Standards Positions で否定的。Chrome 系のみ対応）",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue 旧#1047）。保存先は IndexedDB（ページと Service Worker の両方が読むため、SW から読めない localStorage は使わない）。契約を単純化（オーナー承認済み方針、10/2）: 実行記録は実行した側（SW）が時刻付きで保存し新しい方を残す、予約状態は `sync.getTags()` の tag か自前の「予約した」印をそのまま出す参考値（正確さは保証しない）、取り消しはベストエフォート（Background Sync に取り消し API は無く、IDB の印を削除するのみ。直前に始まった実行は記録に残り得る）。非対応条件は secure context 外・`serviceWorker`/`SyncManager`/`indexedDB` のいずれかが無い環境、保存失敗は `Err`。本 PR は隔離環境での実装・`cargo test`/`cargo clippy`/`wasm-bindgen` ビルドのみで検証（実ブラウザでの目視確認は main 側で実施）。未確認（人間担当）: Safari/Firefox 実機での `Unsupported` 表示、サイト設定でバックグラウンド同期を拒否したときの `PermissionDenied`、タブを閉じた状態での発火",
+      "note": "実装済み（Issue 旧#1047、#1518 で機能 crate へ移した）。`#[fandhe::main]` の Web では `platform_background_task()` が同じ実装を返す（依頼の `Ok` は受け付けただけで、結果は読み戻しに表れる）。保存先は IndexedDB（ページと Service Worker の両方が読むため、SW から読めない localStorage は使わない）。契約を単純化（オーナー承認済み方針、10/2）: 実行記録は実行した側（SW）が時刻付きで保存し新しい方を残す、予約状態は `sync.getTags()` の tag か自前の「予約した」印をそのまま出す参考値（正確さは保証しない）、取り消しはベストエフォート（Background Sync に取り消し API は無く、IDB の印を削除するのみ。直前に始まった実行は記録に残り得る）。非対応条件は secure context 外・`serviceWorker`/`SyncManager`/`indexedDB` のいずれかが無い環境、保存失敗は `Err`。本 PR は隔離環境での実装・`cargo test`/`cargo clippy`/`wasm-bindgen` ビルドのみで検証（実ブラウザでの目視確認は main 側で実施）。未確認（人間担当）: Safari/Firefox 実機での `Unsupported` 表示、サイト設定でバックグラウンド同期を拒否したときの `PermissionDenied`、タブを閉じた状態での発火",
       "sourceName": [
         "バックグラウンド処理"
       ],
       "implStatus": "実装済み",
-      "impl": "crates/fandhe-web-dom/src/background_task.rs（background_task_effect）+ crates/fandhe-web-dom/web/background-task-sw.js + crates/fandhe-web-dom/src/demo.rs（mount_background_task_screen）、Issue 旧#1047"
+      "impl": "crates/fandhe-cap-background-task/src/web.rs + crates/fandhe-cap-background-task/src/driver.rs（wasm32 版 `background_task_effect`）+ crates/fandhe-cap-background-task/web/background-task-sw.js + crates/fandhe-web-dom/src/demo.rs（mount_background_task_screen）、Issue 旧#1047・#1518"
     }
   },
   "note": "`BackgroundTasks` / WorkManager / `NSBackgroundActivityScheduler` / Windows タスク スケジューラ（`ITaskService`）。Web はタブ非表示時の任意処理継続はブラウザ側の省電力制御で著しく制限されるが、対応ブラウザ（Chrome 系）は Service Worker の Background Synchronization API で「接続回復時に一度だけ処理を実行」等の限定用途は届く（一次情報・Safari 対応状況は本表 Web 欄）。BLE・NFC・音声認識と同様「対応ブラウザ限定」で API 自体は存在するため「できない」ではなく「できそう」に分類する",
