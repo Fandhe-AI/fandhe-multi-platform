@@ -9,11 +9,13 @@
 //! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`is_live`]・[`root_of`]
 //!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]、
 //!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）、
-//!   カメラの土台（[`open_camera`]・[`Camera`]）、音声の土台（[`open_audio`]・[`play_audio`]・[`Audio`]）
+//!   カメラの土台（[`open_camera`]・[`Camera`]）、音声の土台（[`open_audio`]・[`play_audio`]・[`Audio`]）、
+//!   Service Worker の土台（[`service_worker_available`]・[`register_service_worker`]・[`find_service_worker`]・
+//!   [`wait_service_worker_active`]）
 //! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
 //! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）・
 //!   [`camera_error_from_name`]（カメラの例外の分類、純関数）・[`play_error_from_name`]（`play()` の例外の分類、純関数）・
-//!   [`png_data_url`]（画素の PNG data URL 化、純関数）
+//!   [`png_data_url`]（画素の PNG data URL 化、純関数）・[`service_worker_error_from_name`]（Service Worker まわりの例外の分類、純関数）
 //!
 //! # `web-sys` の feature
 //!
@@ -106,8 +108,8 @@
 //! # Service Worker の登録（#1518 で足す土台）
 //!
 //! 専用の Service Worker を登録する 2 crate（background-task・background-download）が共有する土台を、本 crate の `service_worker`
-//! （`wasm32` 専用）に置く。今は `fandhe-web-dom` の `background_download.rs` が `background_task.rs` の `wait_until_active` と
-//! エラーの変換を借りており、移した後に機能 crate どうしを依存させないため。保存先（IndexedDB・Cache Storage）・sync tag・
+//! （`wasm32` 専用）に置く。`fandhe-web-dom` の `background_download.rs` が `background_task.rs` の `wait_until_active` と
+//! エラーの変換を借りていたのを寄せたもので、移した後に機能 crate どうしを依存させないため。保存先（IndexedDB・Cache Storage）・sync tag・
 //! Background Fetch の扱いは機能ごとに違うため、各 crate に残す。
 //!
 //! - 前提: secure context で `navigator.serviceWorker` があるかを確かめる関数を置く。機能ごとの API（`SyncManager` など）の有無は
@@ -138,16 +140,23 @@ mod camera;
 mod media;
 mod png;
 mod query;
+mod service_worker;
 pub use audio::{PlayError, play_error_from_name};
 pub use camera::{CameraError, camera_error_from_name};
 pub use media::media_pref;
 pub use png::png_data_url;
 pub use query::query_param_bytes;
+pub use service_worker::{ServiceWorkerError, service_worker_error_from_name};
 
 #[cfg(target_arch = "wasm32")]
 pub use audio::{Audio, AudioEvent, AudioOpenError, AudioPlacement, open_audio, play_audio};
 #[cfg(target_arch = "wasm32")]
 pub use camera::{Camera, CameraFacing, TrackEvent, open_camera};
+#[cfg(target_arch = "wasm32")]
+pub use service_worker::{
+    find_service_worker, register_service_worker, service_worker_available,
+    wait_service_worker_active,
+};
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod release_hooks;

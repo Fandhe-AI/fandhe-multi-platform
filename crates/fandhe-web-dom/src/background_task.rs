@@ -77,7 +77,7 @@
 //! 一方で `sync.register()` は `registration.active` が `null` の間
 //! `InvalidStateError` で reject する（Bugbot 指摘: PR #1051）。`do_schedule` は
 //! `sync.register()` の前に `active` になるまで短い間隔でポーリングし
-//! （[`web::wait_until_active`]、有限回数で諦める）、`container.ready()` を使わずに
+//! （土台の `fandhe_platform_web::wait_service_worker_active`、有限回数で諦める）、`container.ready()` を使わずに
 //! 同じ登録の activation だけを待つ。
 //!
 //! # ポーリング（[`web::background_task_effect`]）
@@ -129,20 +129,7 @@
 use fandhe_cap_background_task::BackgroundTaskError;
 use fandhe_cap_background_task::{RunRecord, RunResult};
 use fandhe_core::screens::background_task::{LastRunView, RunResultView, ScheduleView};
-
-/// Web の背景ダウンロード（`background_download.rs`、自前の `DeviceError` で返す別機能）が、本ファイルの
-/// `wait_until_active` の失敗を自分の型へ写すための変換。種別と固定識別子はそのまま写し、それ以外は内部エラーへ畳む。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn to_device_error(e: BackgroundTaskError) -> crate::background_download::DeviceError {
-    use crate::background_download::DeviceError;
-    match e {
-        BackgroundTaskError::Unsupported(s) => DeviceError::Unsupported(s),
-        BackgroundTaskError::PermissionDenied(s) => DeviceError::PermissionDenied(s),
-        BackgroundTaskError::Disabled(s) => DeviceError::Disabled(s),
-        BackgroundTaskError::Internal(s) => DeviceError::Internal(s),
-        BackgroundTaskError::Storage(_) => DeviceError::Internal("background task"),
-    }
-}
+use fandhe_platform_web::{service_worker_error_from_name, ServiceWorkerError};
 
 /// `BackgroundTaskError` を画面へ渡す文言へ変換する。`Unsupported` は固定文言へ畳み、
 /// それ以外は `Display` の文言のみを転送する（`fandhe_cap_background_task::driver::
@@ -160,13 +147,21 @@ pub(crate) fn to_message(e: BackgroundTaskError) -> String {
 /// `sync.register()`/`serviceWorker.register()` が投げた例外の `name` を
 /// [`BackgroundTaskError`] へ写す純関数（ブラウザ API を呼ばないため native からも
 /// テストできる、モジュール doc「結果の写像表」参照）。`message` は受け取らない
-/// （security.md A09）。
+/// （security.md A09）。分類は `fandhe-platform-web` の土台に任せ、ここは写すだけ。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn error_from_name(name: Option<&str>) -> BackgroundTaskError {
-    match name {
-        Some("SecurityError") => BackgroundTaskError::Unsupported("background task"),
-        Some("NotAllowedError") => BackgroundTaskError::PermissionDenied("background sync"),
-        _ => BackgroundTaskError::Internal("background task"),
+    from_sw_error(service_worker_error_from_name(name))
+}
+
+/// 土台の [`ServiceWorkerError`] を [`BackgroundTaskError`] へ写す（`active` 待ちの打ち切りは `Other` → 内部エラー）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn from_sw_error(e: ServiceWorkerError) -> BackgroundTaskError {
+    match e {
+        ServiceWorkerError::Unsupported => BackgroundTaskError::Unsupported("background task"),
+        ServiceWorkerError::PermissionDenied => {
+            BackgroundTaskError::PermissionDenied("background sync")
+        }
+        ServiceWorkerError::Other => BackgroundTaskError::Internal("background task"),
     }
 }
 
@@ -222,16 +217,19 @@ mod web {
         apply_snapshot, finish_action, mark_in_flight, take_request, Action, BackgroundTaskState,
         Phase, ScheduleView,
     };
+    use fandhe_platform_web::{
+        register_service_worker, service_worker_available, wait_service_worker_active,
+    };
     use js_sys::{Function, Promise, Reflect};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{
         IdbDatabase, IdbObjectStore, IdbRequest, IdbTransaction, IdbTransactionMode,
-        RegistrationOptions, ServiceWorkerRegistration, Window,
+        ServiceWorkerRegistration, Window,
     };
 
-    use super::{error_from_name, schedule_state, to_last_run_view, to_message};
+    use super::{error_from_name, from_sw_error, schedule_state, to_last_run_view, to_message};
     use crate::mount::Applier;
 
     /// IndexedDB の DB 名（モジュール doc「保存先」参照）。
@@ -288,11 +286,8 @@ mod web {
     /// 非対応判定（モジュール doc 参照）。境界で実在を確認してから呼ぶ
     /// （security.md A03）。
     fn is_supported(window: &Window) -> bool {
-        if !window.is_secure_context() {
-            return false;
-        }
-        let navigator_value: JsValue = window.navigator().into();
-        if !has_property(&navigator_value, "serviceWorker") {
+        // secure context と `navigator.serviceWorker` は土台が確かめる。
+        if !service_worker_available(window) {
             return false;
         }
         let global: JsValue = js_sys::global().into();
@@ -616,62 +611,16 @@ mod web {
             .map_err(|e| error_from_name(js_error_name(&e).as_deref()))
     }
 
-    /// `window.set_timeout` を 1 回分の `Promise` にする（[`wait_until_active`] の
-    /// ポーリング間隔待ちに使う。`schedule_next_poll` の `set_timeout` と同じ API
-    /// を Promise 化しただけ）。
-    async fn sleep(window: &Window, ms: i32) {
-        let promise = Promise::new(&mut |resolve, _reject| {
-            let closure: Function = Closure::once_into_js(move || {
-                let _ = resolve.call0(&JsValue::NULL);
-            })
-            .unchecked_into();
-            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&closure, ms);
-        });
-        let _ = JsFuture::from(promise).await;
-    }
-
-    /// [`do_schedule`] が渡す `registration` が `active` になるまで待つ
-    /// （モジュール doc「register の戻り値を使う」参照）。`register()` の
-    /// `Promise` はアクティベーションを待たずに解決するため、直後に
-    /// `sync.register()` を呼ぶと `SyncManager` 仕様上 `active` が `null` の間は
-    /// `InvalidStateError` で reject される（Bugbot 指摘: PR #1051）。
-    /// `container.ready()` は別の登録を返し得るため使わず、同じ `registration` を
-    /// 短い間隔でポーリングする（有限回数で諦め `Internal` を返す — 無限待ちで
-    /// `do_schedule` が終わらなくならないようにする）。
-    pub(crate) async fn wait_until_active(
-        window: &Window,
-        registration: &ServiceWorkerRegistration,
-    ) -> Result<(), BackgroundTaskError> {
-        const ACTIVATION_POLL_INTERVAL_MS: i32 = 50;
-        const ACTIVATION_MAX_ATTEMPTS: u32 = 100; // 最大 5 秒
-
-        if registration.active().is_some() {
-            return Ok(());
-        }
-        for _ in 0..ACTIVATION_MAX_ATTEMPTS {
-            sleep(window, ACTIVATION_POLL_INTERVAL_MS).await;
-            if registration.active().is_some() {
-                return Ok(());
-            }
-        }
-        Err(BackgroundTaskError::Internal("background task"))
-    }
-
     /// 「予約する」の OS 呼び出し（モジュール doc「取り消し・二重予約の意味」参照）。
     /// `register()` が返す登録をそのまま使う（`container.ready()` は別の登録を
     /// 返し得るため使わない、モジュール doc「register の戻り値を使う」参照）。
-    /// `sync.register()` の前に [`wait_until_active`] で worker の activation を
-    /// 待つ（Bugbot 指摘: active 前に呼ぶと reject される）。register が失敗したら
+    /// `sync.register()` の前に土台の `wait_service_worker_active` で worker の activation を
+    /// 待つ（Bugbot 指摘: active 前に呼ぶと reject される。`Instant` は使わず 50 ms × 最大 100 回）。register が失敗したら
     /// `PENDING_KEY` を削除して戻す（契約表「9. 失敗時のリソース解放」）。
     async fn do_schedule(window: Window) -> Result<(), BackgroundTaskError> {
-        let container = window.navigator().service_worker();
-        let options = RegistrationOptions::new();
-        options.set_scope(SW_SCOPE);
-        let registration: ServiceWorkerRegistration =
-            JsFuture::from(container.register_with_options(SW_URL, &options))
-                .await
-                .map_err(|e| error_from_name(js_error_name(&e).as_deref()))?
-                .unchecked_into();
+        let registration = register_service_worker(&window, SW_URL, SW_SCOPE)
+            .await
+            .map_err(from_sw_error)?;
 
         let db = CloseOnDrop(
             open_db(&window)
@@ -685,8 +634,8 @@ mod web {
             .await
             .map_err(|_| BackgroundTaskError::Internal("background task"))?;
 
-        if let Err(e) = wait_until_active(&window, &registration).await {
-            return Err(cleanup_then(&db, token, e).await);
+        if let Err(e) = wait_service_worker_active(&window, &registration).await {
+            return Err(cleanup_then(&db, token, from_sw_error(e)).await);
         }
 
         match sync_register(&registration, SYNC_TAG).await {
@@ -894,9 +843,6 @@ mod web {
 
 #[cfg(target_arch = "wasm32")]
 pub use web::background_task_effect;
-/// `background_download` が登録の activation 待ちを再利用する（Issue #393）。
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::wait_until_active;
 
 #[cfg(test)]
 mod tests {
