@@ -936,8 +936,8 @@ pub fn mount_foldable_posture_show_screen(root_id: &str) -> Result<(), JsValue> 
 }
 
 /// `root_id` が指す要素へ型サンプル「ファイルの関連付け」（Issue #419）をマウントする検証専用
-/// エントリポイント。`super::file_association::file_association_show_effect` を effect として渡すため、
-/// インストール済み PWA から `.txt` を開くと `launchQueue` 経由で受信結果が出る。
+/// エントリポイント。`fandhe_cap_file_association::driver::file_association_show_effect`（Web 版、#1519 で機能 crate へ移した）を
+/// effect として渡すため、インストール済み PWA から `.txt` を開くと `launchQueue` 経由で受信結果が出る。
 /// Web は登録操作が不要（manifest の `file_handlers` のみ）なので登録ボタンは足さない。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -949,7 +949,7 @@ pub fn mount_file_association_show_screen(root_id: &str) -> Result<(), JsValue> 
         root,
         file_association_show_screen(),
         FileAssociationShowState::default(),
-        super::file_association::file_association_show_effect,
+        fandhe_cap_file_association::driver::file_association_show_effect,
     )
 }
 

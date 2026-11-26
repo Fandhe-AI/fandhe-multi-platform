@@ -20,10 +20,7 @@
 //!   composition イベントも配線する）
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
-//!   [`file_association`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
-//!   `wasm32` gate の外に置く
-//! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
-//!   純関数（ハンドルの検査・サイズ検査・失敗種別の写像）のみ `wasm32` gate の外に置く
+//!   純関数（事前判定・読了後の再確認・超過分の集約）は native からもテストできるよう `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
 //!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
 //! - [`ar`]: 「AR 表示」画面の Web 経路（親 #90、Issue #309）。WebXR `immersive-ar` + `dom-overlay`。
@@ -56,13 +53,8 @@ pub(crate) fn is_current(live: bool, entry_session: Option<u64>, started: u64) -
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
 
-/// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。純関数は native からもテストできるよう
-/// クレート単位の `wasm32` gate を外す（内側の `web` サブモジュールのみ gate する）。
-pub mod file_association;
-
-/// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。
-/// [`file_association`] と同じ理由で純関数は native からもテストできるようクレート単位の
-/// `wasm32` gate を外す。
+/// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。純関数は native からも
+/// テストできるようクレート単位の `wasm32` gate を外す（内側の `web` サブモジュールのみ gate する）。
 pub mod drag_drop;
 
 /// `wasm32` 専用。TASK-4.4-S4（Issue #82）のアクセシビリティ・SEO 要件の実ブラウザ確認
@@ -79,13 +71,13 @@ pub use ime::{composition_phase_from_event_type, ime_event_from_composition, Com
 #[cfg(target_arch = "wasm32")]
 pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 
-/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`file_association`] と同じ理由で gate を外す。
+/// 型サンプル「AR 表示」の Web 経路（Issue #309）。[`drag_drop`] と同じ理由で gate を外す。
 pub mod ar;
-/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`file_association`] と同じ理由で純関数は
+/// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`drag_drop`] と同じ理由で純関数は
 /// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;
-/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`file_association`] と同じ理由で純関数は native からも
+/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`drag_drop`] と同じ理由で純関数は native からも
 /// テストできるよう gate を外す。
 pub mod pen_stylus;
-/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`file_association`] と同じ理由で gate を外す。
+/// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`drag_drop`] と同じ理由で gate を外す。
 pub mod print_page;

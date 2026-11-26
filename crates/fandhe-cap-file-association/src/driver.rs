@@ -15,17 +15,16 @@
 //! # 実装のある OS
 //!
 //! [`platform_file_association`] が全 OS の最終形。macOS・iOS は `apple`（Issue #416・#417）、Windows は
-//! `windows`、Android は `android` のスタブ（`Unsupported`）が返る。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::file_association`）。本 crate の `web.rs` へ移した後（#1519）は、
-//! [`platform_file_association`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `file_association_show_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
-//! （`contract` の「Web（wasm32）」）。
+//! `windows`、Android は `android` のスタブ（`Unsupported`）、Web は `web`（`launchQueue`、#1519 で `fandhe-web-dom` から移した）が返る。
+//! DOM 出力の画面は同名の wasm32 版 `file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、
+//! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 登録・解除（Windows のみ）
 //!
 //! url-scheme と同じ形。`take_request` で観測したら先に `mark_in_flight` を送って二重発行を
 //! 防ぎ、別スレッドで OS を呼んで `finish_action` を送る。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 #[cfg(any(
@@ -33,25 +32,29 @@ use std::time::Duration;
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )),
-    test
+    all(test, not(target_arch = "wasm32"))
 ))]
 use crate::contract::UnsupportedFileAssociation;
-use crate::contract::{FileAssociation, OpenFailure};
+use crate::contract::{FileAssociation, OpenFailure, OpenedFile};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::FileAssociationError;
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
 use fandhe_core::screens::file_association_show::{
     Action, ActionFailure, ActionOutcome, finish_action, mark_in_flight, set_registrable,
     take_request,
 };
 use fandhe_core::screens::file_association_show::{
-    FileAssociationShowState, OpenFailureKind, apply_snapshot, apply_unsupported,
+    FileAssociationShowState, LatestFile, OpenFailureKind, apply_snapshot, apply_unsupported,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 受け口を読み直す間隔。
+#[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// 現在の OS の実装。振り分けは全 OS の最終形で、後続の子 issue は触らない。
@@ -72,11 +75,16 @@ pub fn platform_file_association() -> &'static dyn FileAssociation {
     {
         crate::windows::implementation()
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        &crate::web::WebFileAssociation
+    }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "ios",
         target_os = "android",
-        target_os = "windows"
+        target_os = "windows",
+        target_arch = "wasm32"
     )))]
     {
         &UnsupportedFileAssociation
@@ -85,7 +93,7 @@ pub fn platform_file_association() -> &'static dyn FileAssociation {
 
 /// 登録・解除のドライブ 1 回分。登録が要る OS と画面へ知らせ（一度だけ）、未発送の要求があれば
 /// 別スレッドで処理する。
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
 fn drive_registration(
     state: &FileAssociationShowState,
     sender: &CompletionSender<FileAssociationShowState>,
@@ -121,7 +129,16 @@ fn failure_kind(f: OpenFailure) -> OpenFailureKind {
     }
 }
 
+/// スナップショットの最新結果を画面の形へ写す（core は device に依存しないため、ここで橋渡しする）。
+fn latest_file(r: Result<OpenedFile, OpenFailure>) -> LatestFile {
+    match r {
+        Ok(f) => Ok((f.name, f.size, f.head, f.received_at_unix_ms)),
+        Err(e) => Err(failure_kind(e)),
+    }
+}
+
 /// 受け口を 1 回読み、変化があれば画面へ送る。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &FileAssociationShowState,
     sender: &CompletionSender<FileAssociationShowState>,
@@ -130,10 +147,7 @@ fn drive(
     match fa.snapshot() {
         Ok(snap) => {
             if state.seq() != Some(snap.seq) {
-                let latest = snap.latest.map(|r| match r {
-                    Ok(f) => Ok((f.name, f.size, f.head, f.received_at_unix_ms)),
-                    Err(e) => Err(failure_kind(e)),
-                });
+                let latest = snap.latest.map(latest_file);
                 // 受信側（ProxyApp）がドロップ済みの送信失敗は無視してよい
                 // （coding-rust.md: panic を API 契約にしない）。
                 let _ = sender.send(Box::new(move |s: &mut FileAssociationShowState| {
@@ -154,6 +168,7 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `file_association_show` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn file_association_show_effect(
     state: &FileAssociationShowState,
     sender: &CompletionSender<FileAssociationShowState>,
@@ -165,7 +180,36 @@ pub fn file_association_show_effect(
     drive(state, sender, platform_file_association());
 }
 
-#[cfg(test)]
+/// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が `mount_with_effect` へ渡す（#1519 で `fandhe-web-dom` から移した。
+/// 挙動は移す前と同じ）。マウントごとに 1 回だけ通知先を登録し、以後は受信のたびに `crate::web` から流れてくる。
+/// `shutdown` を持たないので `register_teardown()` は使わない（通知先は `on_mount_release` で外れる）。
+#[cfg(target_arch = "wasm32")]
+pub fn file_association_show_effect(
+    _state: &FileAssociationShowState,
+    applier: &fandhe_platform_web::Applier<FileAssociationShowState>,
+) {
+    use fandhe_core::screens::file_association_show::set_web_hint;
+    fn push(a: &fandhe_platform_web::Applier<FileAssociationShowState>, hint: bool) {
+        let Ok(snap) = platform_file_association().snapshot() else {
+            return;
+        };
+        a.apply(move |s| {
+            if hint {
+                set_web_hint(s);
+            }
+            apply_snapshot(s, snap.seq, snap.latest.map(latest_file), snap.rejected);
+        });
+    }
+    let watcher = applier.clone();
+    match crate::web::watch(applier.mount_id(), move || push(&watcher, false)) {
+        None => {}
+        Some(true) => push(applier, true),
+        // 非対応は 1 回だけ送る。再描画のループを作らない。
+        Some(false) => applier.apply(apply_unsupported),
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::{FileInbox, FileSnapshot};
@@ -250,6 +294,31 @@ mod tests {
         rx.recv().expect("完了")(&mut state);
         assert!(show::error_text(&state).starts_with("失敗しました"));
         assert_eq!(show::registration_text(&state), "");
+    }
+
+    /// 移す前の `fandhe-web-dom` の写像（#1519 で driver の `latest_file` にまとめた）を固める。
+    #[test]
+    fn latest_file_mapping() {
+        assert_eq!(
+            failure_kind(OpenFailure::TooLarge),
+            OpenFailureKind::TooLarge
+        );
+        assert_eq!(
+            failure_kind(OpenFailure::Unreadable),
+            OpenFailureKind::Unreadable
+        );
+        assert_eq!(failure_kind(OpenFailure::Folder), OpenFailureKind::Folder);
+        let ok = OpenedFile {
+            name: "a.txt".into(),
+            size: 3,
+            head: vec![1],
+            received_at_unix_ms: 9,
+        };
+        assert_eq!(latest_file(Ok(ok)), Ok(("a.txt".into(), 3, vec![1], 9)));
+        assert_eq!(
+            latest_file(Err(OpenFailure::Folder)),
+            Err(OpenFailureKind::Folder)
+        );
     }
 
     #[test]
