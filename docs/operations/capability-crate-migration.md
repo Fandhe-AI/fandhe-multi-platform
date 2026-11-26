@@ -301,6 +301,20 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   - `fandhe-web-dom` の `is_current` は ar だけが使うので、移すときに消す
   - 移す前に直す既存の不具合は無い（`Instant::now()` に届くのはネイティブ版の effect だけで、`fandhe-web-dom` の `ar` は
     `performance.now()` で測っている）
+- DOM 要素に依存する 5 機能（#1521 の autofill-otp・drag-drop・pen-stylus・print・print-screen）も上の形にそろえる。
+  違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - `fandhe-platform-web` に土台は足さない（使う crate が 1 つずつ。理由は同 crate の doc）。1 crate 1 PR で、print と
+    print-screen は同じ crate なので 1 本の PR で 2 機能の対応表の行を一緒に更新する
+  - print・pen-stylus・drag-drop は `platform_<stem>()` に wasm32 分岐を足して Web の実装を返す。autofill-otp は分岐を足さず
+    （描画層へ委譲して `Unsupported`）、対応表の「DOM 出力のみ」を残して `note` に理由を書く
+  - 4 crate ともネイティブ版の画面 effect を `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。print は取り込み段
+    （`CAPTURE` と `Instant::now()`）も、drag-drop はデスクトップの経路（`std::thread::spawn`）も外す。autofill-otp の DOM 出力の
+    effect は `otp_input_effect` から `autofill_otp_effect` へ名前をそろえる
+  - マウントの解放は `on_mount_release` で登録し、`release_features` の行を消す。どれも `shutdown` を持たないので、wasm32 で
+    `register_teardown()` が登録するものは無い
+  - 移す前に直す既存の不具合: `fandhe-web-dom` の `drag_drop.rs` は `release_features` に行が無く、マウントの破棄で `document` の
+    リスナー・監視のタイマーと rAF・`ENTRIES` の行が残る。drag-drop の PR の中の別のコミットで直す。`fandhe-device` の drag_drop・
+    file_picker の `SystemTime::now()` は試験の中だけで、wasm32 の本実装からは届かない（直すものは無い）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

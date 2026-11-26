@@ -27,6 +27,11 @@
 //!    dispatch・fallback・core 画面は触らない）。Linux ほかは取り込まず非対応で即確定する
 //!
 //! 背景にいる間は読み戻しが届かず、期限切れで失敗になる（守らない範囲）。
+//!
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::print_page`）。本 crate の `web.rs` へ移した後（#1521）は、
+//! [`platform_print`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `print_page_effect`・
+//! `print_screen_page_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect と
+//! 取り込み段（`Instant::now()` に届く）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 use std::sync::Mutex;
 #[cfg(any(

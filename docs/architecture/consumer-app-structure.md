@@ -412,6 +412,17 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - 許可を待つ間と開始の用意の間の `read` は `AwaitingPermission` を返し、期限に数えません。ブラウザ側の終了（戻る操作）は失敗にせず、
     待機へ戻します
   - 映像はブラウザが合成するので `read_frame` は `None` です。`fandhe-platform-web` に新しい土台は足しません
+- DOM 要素に依存する 5 機能（autofill-otp・drag-drop・pen-stylus・print・print-screen。#1521）は、ブラウザが canvas の
+  ページでも許すかで分けます。正は各 crate の `contract.rs`（drag-drop は `lib.rs`）の「Web（wasm32）」節です
+  - print・print-screen: `window.print()` と `body` 直下の印刷用ブロックで足りるので、`platform_print()` の wasm32 分岐で
+    Web の実装を返します。画像は 2D の `<canvas>` に写して印刷し、結果は常に `Unconfirmed` です
+  - pen-stylus: Pointer Events が種類・筆圧・傾きを `window` へ届けるので、`platform_pen_stylus()` の wasm32 分岐で Web の
+    実装を返します。位置はネイティブと同じく egui から取ります
+  - drag-drop: Drag and Drop API が文書全体へ届き、File API で中身を読めるので、`platform_drag_drop()` の wasm32 分岐は
+    iOS・Android と同じく出来事を返します。`Err` は返しません
+  - autofill-otp: canvas の文字入力は eframe の隠し `<input>` 1 つを全ての入力欄が共用し、ヒントを付ける欄が無いので、
+    `#[fandhe::main]` の Web では `Unsupported` のままです。実装は機能 crate へ移しますが、動くのは DOM 出力の画面だけです
+  - 5 機能とも `fandhe-platform-web` に新しい土台は足しません
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

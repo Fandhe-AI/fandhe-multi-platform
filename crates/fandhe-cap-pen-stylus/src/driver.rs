@@ -13,6 +13,11 @@
 //! dispatch（[`platform_pen_stylus`]）は全対象 OS の最終形。macOS は `macos.rs`、iOS は `ios.rs`（#356）、
 //! Android は `android.rs`（#357）、Windows は `windows.rs`（#359）、
 //! Web は `fandhe-web-dom` 側、Linux は非対応。
+//!
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::pen_stylus`）。本 crate の `web.rs` へ移した後（#1521）は、
+//! [`platform_pen_stylus`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `pen_draw_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
+//! （`contract` の「Web（wasm32）」）。
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
