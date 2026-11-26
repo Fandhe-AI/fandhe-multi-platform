@@ -120,6 +120,19 @@ fn from_sw_error(e: ServiceWorkerError) -> DeviceError {
     }
 }
 
+/// Service Worker 本体の URL（配布先ディレクトリ直下）と登録 scope。scope は `background_task` と重ならない専用のサブパス。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SW_URL: &str = "background-download-sw.js";
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SW_SCOPE: &str = "fandhe-background-download-scope/";
+/// Cache Storage のキャッシュ名と key（`web/background-download-sw.js` と一致させる）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const CACHE_NAME: &str = "fandhe-background-download";
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const KEY_CURRENT: &str = "fandhe-background-download-current";
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const KEY_RESULT: &str = "fandhe-background-download-result";
+
 /// 登録の `active` 待ちが切れたときの失敗。移す前は background-task の `Internal` を写していたため、文言を変えない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const ACTIVATION_TIMEOUT: DeviceError = DeviceError::Internal("background task");
@@ -226,12 +239,6 @@ mod web {
         Some(u) => u,
         None => "items.json",
     };
-    const SW_URL: &str = "background-download-sw.js";
-    /// `background_task` の scope と重ならない専用のサブパス。
-    const SW_SCOPE: &str = "fandhe-background-download-scope/";
-    const CACHE_NAME: &str = "fandhe-background-download";
-    const KEY_CURRENT: &str = "fandhe-background-download-current";
-    const KEY_RESULT: &str = "fandhe-background-download-result";
     const POLL_INTERVAL_MS: i32 = 500;
 
     /// 保留中タイマーの `(handle, closure)`。
@@ -803,6 +810,26 @@ mod tests {
             to_message(ACTIVATION_TIMEOUT),
             "内部エラーが発生しました: background task"
         );
+    }
+
+    /// Service Worker のスクリプト（`web/background-download-sw.js`）が Rust 側と同じキャッシュ名・key を使い、
+    /// ファイル名が登録する URL と同じであること（どちらかを変えると完了が status に届かなくなる）。
+    #[test]
+    fn sw_script_shares_names_with_rust() {
+        let js = include_str!("../web/background-download-sw.js");
+        for (name, value) in [
+            ("CACHE_NAME", CACHE_NAME),
+            ("KEY_CURRENT", KEY_CURRENT),
+            ("KEY_RESULT", KEY_RESULT),
+            ("KEY_FILE", fandhe_cap_background_download::FILE_NAME),
+        ] {
+            let line = format!("const {name} = \"{value}\";");
+            assert!(js.contains(&line), "{line} が SW のスクリプトに無い");
+        }
+        assert!(js.contains("const fileKey = (id) => `${KEY_FILE}/${id}`;"));
+        assert!(js.contains("const resultKey = (id) => `${KEY_RESULT}/${id}`;"));
+        assert_eq!(SW_URL, "background-download-sw.js");
+        assert_eq!(SW_SCOPE, "fandhe-background-download-scope/");
     }
 
     #[test]
