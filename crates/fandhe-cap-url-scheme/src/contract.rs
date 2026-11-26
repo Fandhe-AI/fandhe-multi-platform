@@ -34,6 +34,25 @@
 //! - Windows: 起動引数。起動済みなら既存インスタンスへ転送してから [`UrlInbox::receive_bytes`]
 //! - Web: `web+fandhe` + クエリ引数。[`WEB_SCHEME`] で検査する
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は `Unsupported`。
+//! [`UrlScheme`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も `platform_url_scheme()` の wasm32 分岐で実装を返す
+//! （begin / poll は足さない）。
+//!
+//! - 届き方: ブラウザが `web+fandhe` のハンドラや manifest の `shortcuts` から自ページを開き直し、URL はクエリ `url` に載る。
+//!   最初の `snapshot` で `location.search` を 1 回だけ読み、`fandhe_platform_web::query_param_bytes`（置換なしの復号）で取り出して
+//!   [`UrlInbox::receive_bytes`] に [`WEB_SCHEME`] で通す（公開入口に届く入力を Web でも同じ検査に通す）。`url` が無い読み込みは
+//!   受信として数えない。受信時刻は表示用で `Date.now()` の壁時計を使い、`Instant`・`SystemTime` は使わない
+//! - `snapshot` は常に `Ok`。クエリの受け取りはどのブラウザでもでき、ハンドラの登録 API が無いこと（Safari など）は受信の失敗ではない
+//! - 受け口（static の `UrlInbox`）と 1 回限りの読み込みは、公開入口と DOM 出力の画面で共有する（起動時の URL はページに 1 つで、
+//!   別々に読むと同じ URL を 2 回数えるため）
+//! - 登録（`registerProtocolHandler`）は trait に無く、DOM 出力の画面のボタンだけが持つ（移す前と同じ。`Ok` は「登録を要求した」まで）。
+//!   `#[fandhe::main]` の Web で受けるには、アプリが自分で登録するか基礎 manifest に `protocol_handlers` を書く
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じに
+//!   動かす。ショートカットの状態の注入は app-shortcuts の wasm32 版 effect へ分け、2 つの合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
+//! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない。URL・例外は `console` へ出さない
+//!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
 //!
 //! 守る: 1 プロセス内の受信順、不正 URL を表示しない、コールドスタート分を落とさない、

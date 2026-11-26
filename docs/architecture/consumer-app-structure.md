@@ -395,6 +395,15 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - 読み戻しは最後に読んだ値を返し、飛行中でなければ非同期に読み直して、変わったら `request_repaint()` を呼びます。
     最初の読み出しが終わるまでは `Err` で、未予約・未開始と見せません
   - 公開入口と画面（DOM 出力のマウントごと）は表を共有しません。ブラウザ側の保存先と Service Worker の登録はオリジンに 1 つです
+- 起動時の入力・manifest の 4 機能（url-scheme・app-shortcuts・share-receive・file-association。#1519）の Web は、trait が同期で
+  結果を返せるため、`platform_<stem>()` の wasm32 分岐で Web の実装を返します。正は各 crate の `contract.rs`
+  （share-receive は `lib.rs`）の「Web（wasm32）」節です
+  - 起動時の URL・`launchQueue` はページに 1 つなので、受け口（static の受信箱）と 1 回限りの読み込みを公開入口と画面で共有します。
+    画面ごとに持つのは通知先だけです
+  - クエリの値は置換なしで復号し、受信箱の検査（scheme・長さ・制御文字・UTF-8、ファイルは拡張子とサイズ）に通します
+  - `fandhe-platform-web` に新しい土台は足しません（共有するのは `query_param_bytes` だけ）
+  - manifest の `shortcuts`・`file_handlers`・`protocol_handlers` は着地 URL と名前がアプリごとに違うため、機能の宣言ではなく
+    アプリの基礎 manifest に書きます（`share_target` は `action` が `./` で共通なので機能の宣言のまま）
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

@@ -16,6 +16,23 @@
 //! - **登録は 1 プロセスで 1 回だけ起動する**: 判定と更新は [`InstallCell`] の lock の内側で行う
 //! - **エラーの中身をログにも画面にも出さない**
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom`（今は `url_scheme.rs` の中）から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は
+//! `Unsupported`。[`AppShortcuts::install`] は同期に結果を返せるので、Web も `platform_app_shortcuts()` の wasm32 分岐（検査の wrapper の
+//! 内側）で実装を返す。
+//!
+//! - 項目は Web App Manifest の `shortcuts` の静的宣言で、iOS と同じく `spec` はブラウザへ渡さず、宣言との一致も照合しない
+//!   （検査 [`ShortcutSpec::validate`] は入口が先に通す）。選ばれると `url` が url-scheme の受け口（クエリ `url`）に入る
+//! - 結果: secure context 外 → `Err(Unsupported)`（PWA を入れられない）。`link[rel=manifest]` が無い → `Err(Internal)`（構成の不備で、
+//!   画面では失敗）。それ以外 → `Ok(Declared)`（項目が出たかは確かめられない）。移す前の画面の 3 区分と同じ
+//! - ブラウザの API を呼ばず副作用が無いため、別スレッド・[`InstallCell`] の 1 回限りの起動は要らない（呼ぶたびに同じ判定をする）
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::drive_app_shortcuts`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じく
+//!   マウントごとに 1 回だけ注入する。url-scheme の wasm32 版 effect との合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
+//! - `shortcuts` の宣言は今は `fandhe-web-dom` の基礎 manifest にある。着地 URL（`?screen=` を含む）と名前がアプリごとに違うため、
+//!   本 crate の `web.manifest` へは移さない（`#[fandhe::main]` のアプリは自分の基礎 manifest に書く）
+//! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない
+//!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
 //!
 //! 守る: 1 プロセス内で登録を 1 回だけ起動すること、古い完了・重複した完了を捨てること、

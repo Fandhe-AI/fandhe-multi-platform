@@ -27,6 +27,32 @@
 //! （bundle スクリプトと iOS）・Android manifest の intent-filter・Windows の
 //! レジストリ登録（本 crate の `windows.rs`）の 4 か所を直す。
 //!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は `Unsupported`。
+//! [`FileAssociation`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も `platform_file_association()` の wasm32 分岐で
+//! 実装を返す。
+//!
+//! - 届き方: インストール済みの PWA が manifest の `file_handlers` から開かれると、`window.launchQueue` の consumer に
+//!   `FileSystemFileHandle` が届く。consumer はページに 1 回だけ登録し（`setConsumer` はページに 1 つ）、`Closure` も 1 つだけ保持する
+//!   （`forget()` しない）。最初の `snapshot`（または DOM 出力の画面の effect）で登録する
+//! - 結果: `launchQueue`・`setConsumer` が無い、または登録が例外 → `Err(Unsupported)`（Chromium のデスクトップ版以外。空の
+//!   スナップショットを成功にしない）。それ以外は `Ok`。`files` が空の起動（通常のナビゲーション）は数えない
+//! - 検査（公開入口に届く入力を Web でも検証する）: `kind` が `file` で名前が [`accepts`] を通るものだけ読み、通らなければ
+//!   [`FileInbox::reject`]。サイズは読む前の `File.size` と読んだ後の長さの 2 回、`f64` のまま上限と比べる（NaN・負値も弾く）。
+//!   読めない・大きすぎるは失敗として [`FileInbox::record`] に渡す
+//! - launch が続いても受信順を保つため、ハンドルを待ち行列に積んで 1 件ずつ await する。1 件を記録するたびに DOM 出力の画面の
+//!   通知先へ流し、`fandhe_runtime::request_repaint()` を呼ぶ
+//! - 受け口（static の [`FileInbox`]）・consumer・待ち行列は、公開入口と DOM 出力の画面で共有する（launch はページに 1 つで、
+//!   consumer を 2 つ置けないため）。DOM 出力の画面ごとに持つのは通知先の `Applier` だけ
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
+//!   同じに動かす。マウントの破棄は `on_mount_release` でそのマウントの通知先を外す（`fandhe-web-dom` の `release_features` の行を消す）。
+//!   consumer と受け口はページの寿命のあいだ残す
+//! - `shutdown` を持たないので `register_teardown()` は要らない。受信時刻は表示用で `Date.now()` の壁時計を使い、`Instant`・
+//!   `SystemTime` は使わない。名前・中身・例外は `console` へ出さない
+//! - `file_handlers` の宣言は今は `fandhe-web-dom` の基礎 manifest にある。`action`（`?screen=` を含む）がアプリごとに違うため、
+//!   本 crate の `web.manifest` へは移さない（`#[fandhe::main]` のアプリは自分の基礎 manifest に `.txt`（`text/plain`）を書く）
+//!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
 //!
 //! 守る: 1 プロセス内の受信順、不正入力の非表示、コールドスタート分を落とさないこと、

@@ -16,6 +16,10 @@
 //!
 //! [`platform_file_association`] が全 OS の最終形。macOS・iOS は `apple`（Issue #416・#417）、Windows は
 //! `windows`、Android は `android` のスタブ（`Unsupported`）が返る。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::file_association`）。本 crate の `web.rs` へ移した後（#1519）は、
+//! [`platform_file_association`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `file_association_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
+//! （`contract` の「Web（wasm32）」）。
 //!
 //! # 登録・解除（Windows のみ）
 //!

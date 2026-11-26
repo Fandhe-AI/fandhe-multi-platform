@@ -12,9 +12,8 @@
 //!
 //! 本 crate → `fandhe-core`（画面の状態関数）・`fandhe-runtime`（`CompletionSender`）の一方向。
 //! egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録と macOS の provider 登録）と
-//! `fandhe-web-dom`（Web は契約 [`ShareInbox`] / [`validate_text`] だけを使う。Web の実装本体は
-//! 共通層は `fandhe-platform-web`（#1185）へ切り出し済みだが、Web の実装は
-//! `fandhe-web-dom` に残っており、`share_target` の宣言は本 crate の `web.manifest` にある。実装本体の移動は #1194）。
+//! `fandhe-web-dom`（Web は今は契約 [`ShareInbox`] / [`validate_text`] だけを使う。Web の実装は `fandhe-web-dom` に残っており、
+//! `share_target` の宣言は本 crate の `web.manifest` にある。#1519 で本 crate の `web.rs` へ移す。下の「Web（wasm32）」）。
 //! `RequestSlot` 型（要求 1 件に結果 1 件）ではなく、OS が任意の
 //! タイミングで書き込む継続配信型として扱う（`url_scheme` と同型）。
 //!
@@ -45,8 +44,28 @@
 //! - macOS（Issue #606）: Info.plist の `NSServices` によるサービスメニューと
 //!   `NSApp.servicesProvider`。`.app` 化して LaunchServices に登録した場合だけ届く
 //! - Android（#607）: `ACTION_SEND` + `EXTRA_TEXT`
-//! - Web（#608）: manifest の `share_target`（GET）。宣言は本 crate の `web.manifest`（#1238）。trait を通らず [`validate_text`] /
-//!   [`ShareInbox`] を直接使う
+//! - Web（#608）: manifest の `share_target`（GET）。宣言は本 crate の `web.manifest`（#1238）。今は trait を通らず [`validate_text`] /
+//!   [`ShareInbox`] を直接使う（移した後は下の「Web（wasm32）」）
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は `Unsupported`。
+//! [`ShareReceive`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も [`platform_share_receive`] の wasm32 分岐で実装を返す。
+//!
+//! - 結果: secure context 外 → `Err(Unsupported)`（PWA を入れられず共有先になれない）。それ以外は `Ok`。`share_target` には
+//!   機能検出 API が無いため、共有先になれるかは判定せず「使える」とも言わない
+//! - 届き方: インストール済みの PWA が共有先に選ばれると、ブラウザが自ページを開き直し、本文はクエリ `share_text`・`share_url`
+//!   （本 crate の `web.manifest` の `params` と同じ名前）に載る。secure context での最初の `snapshot` で 1 回だけ読み、
+//!   2 つを移す前と同じ規則で 1 件にまとめ（text が url を含めば text だけ、含まなければ改行でつなぐ）、置換なしで復号して
+//!   [`ShareInbox::receive_bytes`] に通す（公開入口に届く入力を Web でも同じ検査に通す）。どちらのキーも無い読み込みは受信として数えない
+//! - 読んだ後は `history.replaceState` で共有のクエリを消す（再読み込みで二重に数えない）。公開入口は `share_text`・`share_url` の
+//!   2 つだけを外して残りのクエリを保つ。DOM 出力の画面は移す前と同じ `?screen=share_receive_show` へ置き換える
+//! - 受け口（static の [`ShareInbox`]）と 1 回限りの読み込みは、公開入口と DOM 出力の画面で共有する（起動時の URL はページに 1 つ）。
+//!   消した後の URL は先に読んだ側が決める
+//! - 受信時刻は表示用で `Date.now()` の壁時計を使い、`Instant`・`SystemTime` は使わない。本文・例外は `console` へ出さない
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::share_receive_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じに
+//!   動かす（案内は `ShareGuide::WebPwa`）。本 crate のネイティブ版の effect は wasm32 では外す
+//! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない
 //!
 //! # pull 型のポーリング
 //!
