@@ -4,20 +4,29 @@
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs` の `effect` 区画。画面の状態型
 //! （`ShareGuide` を含む）を参照してよいのは本モジュールだけ（契約・OS 実装は `crate` 直下・`android` / `macos`。
 //! `consumer-app-structure.md` §8.1）。
+//!
+//! Web は同名の wasm32 版 `share_receive_show_effect`（`fandhe_platform_web::Applier` を受け取る）が DOM 出力の画面を
+//! 動かし、本ファイルのネイティブ版の effect は wasm32 では外す（crate doc の「Web（wasm32）」）。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::share_receive_show::{
     ShareGuide, ShareReceiveShowState, apply_snapshot, apply_unsupported, set_guide,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::{ShareReceive, ShareReceiveError, platform_share_receive};
 
 /// 受け口を読み直す間隔。
+#[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-/// 現在の OS の受け取り方の案内（`platform_share_receive` と同じ cfg 集合）。
+/// 現在の OS の受け取り方の案内（`platform_share_receive` と同じ cfg 集合。Web は wasm32 版の effect が持つ）。
+#[cfg(not(target_arch = "wasm32"))]
 fn platform_guide() -> ShareGuide {
     #[cfg(target_os = "macos")]
     {
@@ -34,6 +43,7 @@ fn platform_guide() -> ShareGuide {
 }
 
 /// 受け口を 1 回読み、変化があれば画面へ送る。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &ShareReceiveShowState,
     sender: &CompletionSender<ShareReceiveShowState>,
@@ -70,11 +80,53 @@ fn drive(
 
 /// `fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `share_receive_show` 画面用に
 /// 配線される effect ドライバ（`fn(&S, &CompletionSender<S>)` の契約、`url_scheme` の `drive` と同型）。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn share_receive_show_effect(
     state: &ShareReceiveShowState,
     sender: &CompletionSender<ShareReceiveShowState>,
 ) {
     drive(state, sender, platform_share_receive(), platform_guide());
+}
+
+/// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が `mount_with_effect` へ渡す（#1519 で `fandhe-web-dom` から移した。
+/// 挙動は移す前と同じ）。受け口と 1 回限りの読み込みは公開入口（`crate::web::WebShareReceive`）と共有し、読んだら
+/// `?screen=share_receive_show` へ置き換える。effect は読み込みのたびに呼ばれるのでポーリングは要らない。
+/// `shutdown`・マウントごとの資源を持たないので `register_teardown()`・`on_mount_release` は使わない。
+#[cfg(target_arch = "wasm32")]
+pub fn share_receive_show_effect(
+    state: &fandhe_core::screens::share_receive_show::ShareReceiveShowState,
+    applier: &fandhe_platform_web::Applier<
+        fandhe_core::screens::share_receive_show::ShareReceiveShowState,
+    >,
+) {
+    use fandhe_core::screens::share_receive_show::{
+        ShareGuide, apply_snapshot, apply_unsupported, set_guide,
+    };
+    if state.is_unsupported() {
+        return;
+    }
+    // secure context 外は PWA を入れられず共有先になれない。待たせず未対応として確定する。
+    let Ok(snap) = crate::web::snapshot(crate::web::cleaned_url) else {
+        applier.apply(apply_unsupported);
+        return;
+    };
+    let need_guide = state.guide() == ShareGuide::None;
+    let need_snapshot = state.seq() != Some(snap.seq);
+    if need_guide || need_snapshot {
+        applier.apply(move |s| {
+            if need_guide {
+                set_guide(s, ShareGuide::WebPwa);
+            }
+            if need_snapshot {
+                apply_snapshot(
+                    s,
+                    snap.seq,
+                    snap.last.map(|t| (t.text, t.received_at_unix_ms)),
+                    snap.rejected,
+                );
+            }
+        });
+    }
 }
 
 #[cfg(test)]

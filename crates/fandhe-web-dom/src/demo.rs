@@ -1508,7 +1508,7 @@ pub fn mount_share_receive_show_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         share_receive_show_screen(),
         ShareReceiveShowState::default(),
-        super::share_receive::share_receive_show_effect,
+        fandhe_cap_share_receive::driver::share_receive_show_effect,
     )
 }
 

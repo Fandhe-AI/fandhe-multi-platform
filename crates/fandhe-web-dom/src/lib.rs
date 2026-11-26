@@ -22,8 +22,6 @@
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   [`file_association`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
-//! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
-//!   [`file_association`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
 //! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
 //!   純関数（ハンドルの検査・サイズ検査・失敗種別の写像）のみ `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
@@ -91,5 +89,3 @@ pub mod autofill_otp;
 pub mod pen_stylus;
 /// 型サンプル「印刷」の Web 経路（Issue #329）。画面の内容の印刷（Issue #1013）も同居。[`file_association`] と同じ理由で gate を外す。
 pub mod print_page;
-/// 型サンプル「共有の受け取り」の Web 経路（Issue #608）。[`file_association`] と同じ理由で gate を外す。
-pub mod share_receive;

@@ -3,7 +3,8 @@
 //! `fandhe_core::screens::file_association_show`（端末依存ゼロ）の画面を
 //! [`super::mount::mount_with_effect`] の effect として駆動する。受信の検査・保持は
 //! `fandhe_cap_file_association`（契約の SSOT）の `FileInbox` と `accepts` を使う。
-//! Web は `fandhe-device` の trait を通らない（`url_scheme.rs` と同じ理由）。
+//! Web の実装がまだ本クレートにあり、機能 crate の trait（`FileAssociation`）を通らない
+//! （#1519 で機能 crate の `web.rs` へ移す。契約は機能 crate の `contract` の「Web（wasm32）」）。
 //!
 //! # 方式
 //!
