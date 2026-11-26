@@ -50,13 +50,13 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（DOM 出力のみ・実ブラウザ確認待ち）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "api": "`navigator.registerProtocolHandler()`（受信側）。起動側はリンク / `location.href` で独自 scheme へ遷移",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/registerProtocolHandler",
       "safari": "未対応（Can I use: Safari desktop / iOS とも非対応）。Chrome 13+ / Edge 79+ / Firefox は対応、Chrome for Android は非対応",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では Unsupported。機能 crate への移行は #1456 の後続。実装済み（Issue 旧#1219）。型サンプル画面のボタンから `registerProtocolHandler(\"web+fandhe\", <自オリジン>?screen=url_scheme_show&url=%s)` を呼び、ハンドラ起動で遷移した読み込み時に 1 回だけクエリ `url` を共通コアの検査（`web+fandhe`・長さ・制御文字）へ通す（ポーリングなし）。弾いたものは件数のみ。API が無い環境（Safari・Chrome for Android）は Unsupported 表示、非 secure context と例外は失敗表示で、成功文言は「登録を要求した」までに留める。ヘッドレス Chrome でクエリ引数からの受信を確認済み（登録ダイアログは未確認）。Safari・Firefox の目視は #8 で追う。守らない範囲: 複数タブ間の受信。scheme は `web+` 接頭辞（小文字 ASCII）か許可リスト（mailto / tel 等）のみで、任意の独自 scheme は登録不可。ハンドラ URL は同一オリジンの https で `%s` を含む。Safari では受け取れず、起動側（ネイティブアプリを開く方向）のみ",
+      "note": "実装済み（Issue 旧#1219、#1519 で機能 crate へ移した）。`#[fandhe::main]` の Web では `platform_url_scheme()` が同じ受け口を返す（`snapshot` は常に `Ok`。登録は DOM 出力の画面のボタンだけが持つので、アプリが自分で登録するか基礎 manifest に `protocol_handlers` を書く）。型サンプル画面のボタンから `registerProtocolHandler(\"web+fandhe\", <自オリジン>?screen=url_scheme_show&url=%s)` を呼び、ハンドラ起動で遷移した読み込み時に 1 回だけクエリ `url` を共通コアの検査（`web+fandhe`・長さ・制御文字）へ通す（ポーリングなし）。弾いたものは件数のみ。API が無い環境（Safari・Chrome for Android）は Unsupported 表示、非 secure context と例外は失敗表示で、成功文言は「登録を要求した」までに留める。ヘッドレス Chrome でクエリ引数からの受信を確認済み（登録ダイアログは未確認）。Safari・Firefox の目視は #8 で追う。守らない範囲: 複数タブ間の受信。scheme は `web+` 接頭辞（小文字 ASCII）か許可リスト（mailto / tel 等）のみで、任意の独自 scheme は登録不可。ハンドラ URL は同一オリジンの https で `%s` を含む。Safari では受け取れず、起動側（ネイティブアプリを開く方向）のみ",
       "implStatus": "実装済み（実ブラウザ未確認）",
-      "impl": "crates/fandhe-web-dom/src/url_scheme.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/url_scheme_show.rs、Issue 旧#1219"
+      "impl": "crates/fandhe-cap-url-scheme/src/web.rs + crates/fandhe-cap-url-scheme/src/driver.rs（wasm32 版 `url_scheme_show_effect`）+ crates/fandhe-web-dom/src/demo.rs（mount_url_scheme_show_screen）+ crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/url_scheme_show.rs、Issue 旧#1219・#1519"
     }
   },
   "note": "iOS / macOS は `CFBundleURLTypes`（macOS は .app 前提）、Android は intent-filter + JNI、Windows はレジストリ（`HKCU\\Software\\Classes`）+ 起動引数、Web は `registerProtocolHandler`（`web+` 限定・Safari 非対応）。no のセルなし。Windows は package identity 不要の手段があるため possible。今回の範囲: アプリ固有の scheme（`fandhe://`）で起動し、受け取った URL 文字列を画面に表示するだけ（ルーティングは扱わない）。Web は `web+` 接頭辞の scheme のみ。守る範囲: 1 プロセス内の受信順・不正 URL を表示しない・コールドスタート分を落とさない。守らない範囲: ポーリング間隔内に連続した受信は最後の 1 件だけ表示（件数は失われない）・複数プロセス間・表示の一時的な遅れ（`fandhe-device` の `url_scheme` モジュール doc 参照）"
