@@ -481,8 +481,45 @@ pub(crate) fn register_teardown() {
     );
 }
 
+/// DOM 出力の画面（wasm32 版 `drag_drop_effect`）のマウント単位の状態。解放（[`release_mount`]）をホストの `cargo test`
+/// で確かめるため、wasm32 の外にも置く。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[derive(Default)]
+struct Entry {
+    /// ドラッグ中のファイルが文書上にあるか（`dragover` の高頻度発火を `begin_hover` へ間引くためだけに使う）。
+    hovering: bool,
+    /// 直近のドロップで払い出した世代番号。`drop` のハンドラだけが書き換えるため、`DragDropState::generation` と常に一致する。
+    generation: u64,
+    /// 直近に `dragenter`/`dragover` を受け取った時刻（`Date::now()`、ms）。監視が「`dragover` が一定時間来ない」＝
+    /// セッション終了（取り消し含む）を検知するために使う。
+    last_dragover_ms: f64,
+    /// `setInterval` の登録に失敗し、`requestAnimationFrame` の監視へ切り替える必要があるか。
+    raf_watchdog_fallback: bool,
+    /// `requestAnimationFrame` の監視ループが回っているか（ホバー中だけ回す。二重起動の防止と再始動の判定、codex 指摘 PR #1020）。
+    raf_watchdog_running: bool,
+    /// 解放（[`release_mount`]）で行う後始末（`document` のリスナーの取り外し・監視の `clearInterval`）。closure も中で捨てる。
+    undo: Vec<Box<dyn FnOnce()>>,
+}
+
+thread_local! {
+    /// マウント ID ごとの登録状態。行の有無は「このマウントが初期化済みか」の判定にも使う（wasm32 版 `drag_drop_effect`）。
+    static ENTRIES: std::cell::RefCell<std::collections::HashMap<u64, Entry>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// マウント破棄時の解放（wasm32 版 `drag_drop_effect` が `on_mount_release` に登録する、#1635）。行を消してから後始末を
+/// すべて行う。`requestAnimationFrame` の監視は次の tick で行が無い（ホバー中でない）のを見て自分で止まり、読み取り中の
+/// `spawn_local` は世代の照合（行が無ければ不一致）で残りを読まずに抜ける（書き込みは `Applier` が捨てる）。2 回目以降は何もしない。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn release_mount(mount_id: u64) {
+    let removed = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id));
+    for undo in removed.into_iter().flat_map(|e| e.undo) {
+        undo();
+    }
+}
+
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect（#1521 で `fandhe-web-dom` の
-/// `drag_drop.rs` から移した。中身は移す前のまま）。公開入口（`web.rs` の `poll`）の購読とは別に、マウントごとに
+/// `drag_drop.rs` から移した）。公開入口（`web.rs` の `poll`）の購読とは別に、マウントごとに
 /// `document` のリスナーを持つ。読み取り（候補の確定・`arrayBuffer()`・上限）は `web.rs` を共用する。
 ///
 /// - ドロップ領域は文書全体。`mount.rs` は再描画のたびに root 配下を全部作り直すため、子要素にはリスナーを置けない。
@@ -495,25 +532,25 @@ pub(crate) fn register_teardown() {
 ///   読み取りは `spawn_local` で 1 件ずつ、追い越されたら残りを読まない。完了は [`is_current_generation`] で照合する
 /// - 登録失敗: 4 本のリスナーのどれかが付かなければ付けた分を外し、[`FAILED_PREFIX`] 付きの案内にする。`ENTRIES` の行は
 ///   終端状態として残す（消すと次の再描画で登録し直して同じ失敗を繰り返す、契約表 4・9）
+/// - マウントの破棄: `on_mount_release` に登録した [`release_mount`] でリスナーと監視を外す（#1635）
 ///
 /// 守らない: `relatedTarget` と座標を正しく送らない古い WebKit のちらつき、`dragover` の間隔が監視の猶予より長い環境での
 /// 誤った取り消し（次の `dragover` で戻る）、複数タブ（ほかは crate doc の「Web（wasm32）」）。
 #[cfg(target_arch = "wasm32")]
 mod web_screen {
     use std::cell::RefCell;
-    use std::collections::HashMap;
     use std::rc::Rc;
 
     use fandhe_core::screens::drag_drop::{
         DragDropState, FAILED_PREFIX, begin_drop_read, begin_hover, cancel_hover,
         finish_drop_with_overflow, is_current_generation,
     };
-    use fandhe_platform_web::Applier;
+    use fandhe_platform_web::{Applier, on_mount_release};
     use wasm_bindgen::JsCast;
     use wasm_bindgen::prelude::*;
     use web_sys::{DragEvent, Event, KeyboardEvent, MouseEvent};
 
-    use super::{UNAVAILABLE, into_drop_item, overflow_item};
+    use super::{ENTRIES, Entry, UNAVAILABLE, into_drop_item, overflow_item, release_mount};
     use crate::MAX_DROP_FILES;
     use crate::web::{collect_candidates, has_file_item, is_outside_viewport, read_candidate};
 
@@ -526,45 +563,6 @@ mod web_screen {
     const DRAGOVER_STALE_MS: f64 = 700.0;
     /// 監視タイマーの実行間隔（[`handle_watchdog`] 参照）。
     const DRAGOVER_WATCHDOG_MS: i32 = 300;
-
-    /// マウント単位の状態。`on_*` はページが生きている間保持し続ける
-    /// （モジュール冒頭「登録失敗時」節参照。アンマウント API が無いため 1 マウント
-    /// あたり最大 3 個で打ち止め、`fandhe-cap-gamepad` の `web.rs` と共通の天井）。
-    #[derive(Default)]
-    struct Entry {
-        /// ドラッグ中のファイルが文書上にあるか（`dragover` の高頻度発火を
-        /// [`begin_hover`] へ間引くためだけに使う、モジュール doc 参照）。
-        hovering: bool,
-        /// 直近のドロップで払い出した世代番号。このハンドラだけが書き換えるため、
-        /// `DragDropState::generation` と常に一致する（モジュール doc 参照）。
-        generation: u64,
-        /// 直近に `dragenter`/`dragover` を受け取った時刻（`Date::now()`、ms）。
-        /// [`handle_watchdog`] が「`dragover` が一定時間来ない」＝セッション終了
-        /// （取り消し含む）を検知するために使う。
-        last_dragover_ms: f64,
-        on_hover: Option<EventClosure>,
-        on_leave: Option<EventClosure>,
-        on_keydown: Option<EventClosure>,
-        on_drop: Option<EventClosure>,
-        /// [`handle_watchdog`] を一定間隔で呼ぶ `setInterval` のクロージャ
-        /// （`on_*` と同じ理由でページが生きている間保持し続ける）。
-        on_watchdog: Option<Closure<dyn FnMut()>>,
-        /// `setInterval` の登録に失敗し、[`schedule_raf_watchdog`] による
-        /// `requestAnimationFrame` 監視へ切り替える必要があるか（[`register`] 参照）。
-        raf_watchdog_fallback: bool,
-        /// [`schedule_raf_watchdog`] の自己再スケジュールループが現在回っているか。
-        /// ホバー中だけ回す設計のため、二重起動防止とホバー再開時の再始動判定に使う
-        /// （codex 指摘、PR #1020。「ドラッグが一度も開始されない/終了後も毎フレーム
-        /// 回り続ける」の修正）。
-        raf_watchdog_running: bool,
-    }
-
-    thread_local! {
-        /// マウント ID ごとの登録状態。
-        /// エントリの有無は「このマウントが初期化済みか」の判定にも使う
-        /// （[`drag_drop_effect`] 参照）。
-        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
-    }
 
     /// `mount_id` の世代が `generation` と一致するか（追い越し検知、モジュール doc 参照）。
     fn is_latest(mount_id: u64, generation: u64) -> bool {
@@ -673,14 +671,23 @@ mod web_screen {
             return;
         }
 
-        ENTRIES.with(|cell| {
-            if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
-                entry.on_hover = Some(on_hover);
-                entry.on_leave = Some(on_leave);
-                entry.on_keydown = Some(on_keydown);
-                entry.on_drop = Some(on_drop);
-            }
-        });
+        // 解放（`release_mount`）で外す。closure は外した後にここで捨てる。
+        let listeners: Box<dyn FnOnce()> = {
+            let document = document.clone();
+            Box::new(move || {
+                for (name, f) in [
+                    ("dragenter", &on_hover),
+                    ("dragover", &on_hover),
+                    ("dragleave", &on_leave),
+                    ("keydown", &on_keydown),
+                    ("drop", &on_drop),
+                ] {
+                    let _ = document
+                        .remove_event_listener_with_callback(name, f.as_ref().unchecked_ref());
+                }
+            })
+        };
+        push_undo(mount_id, listeners);
 
         // OS 起点のドラッグ取り消しを検知する監視タイマー（[`handle_watchdog`]
         // 参照）。4 本のリスナーとは異なり、登録に失敗しても本来のドラッグ &
@@ -696,18 +703,17 @@ mod web_screen {
             let applier = applier.clone();
             Closure::new(move || handle_watchdog(mount_id, &applier))
         };
-        if window
-            .set_interval_with_callback_and_timeout_and_arguments_0(
-                on_watchdog.as_ref().unchecked_ref(),
-                DRAGOVER_WATCHDOG_MS,
-            )
-            .is_ok()
-        {
-            ENTRIES.with(|cell| {
-                if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
-                    entry.on_watchdog = Some(on_watchdog);
-                }
-            });
+        if let Ok(handle) = window.set_interval_with_callback_and_timeout_and_arguments_0(
+            on_watchdog.as_ref().unchecked_ref(),
+            DRAGOVER_WATCHDOG_MS,
+        ) {
+            push_undo(
+                mount_id,
+                Box::new(move || {
+                    window.clear_interval_with_handle(handle);
+                    drop(on_watchdog);
+                }),
+            );
         } else {
             // ここでは開始しない。ホバー中しか意味の無い監視のため、
             // フラグだけ立てて実際の起動は [`handle_hover`] がホバー開始時に行う
@@ -718,6 +724,15 @@ mod web_screen {
                 }
             });
         }
+    }
+
+    /// 解放で行う後始末を `mount_id` の行へ積む。
+    fn push_undo(mount_id: u64, undo: Box<dyn FnOnce()>) {
+        ENTRIES.with(|cell| {
+            if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
+                entry.undo.push(undo);
+            }
+        });
     }
 
     /// [`register`] の `setInterval` 登録が失敗した場合の代替監視ループ。
@@ -734,8 +749,8 @@ mod web_screen {
     ///
     /// 自己再スケジュールのクロージャは `Rc<RefCell>` で自身を捕捉する定番の
     /// wasm-bindgen 手筋。`Entry` へは保持させず、この自己参照サイクルだけで
-    /// 生存させる（アンマウント API が無く `on_*` もページ生存中ずっと保持する
-    /// 設計、モジュール冒頭「登録失敗時」節参照）。`window`/`requestAnimationFrame`
+    /// 生存させる（解放の [`release_mount`] が行を消すと、次の tick でホバー中でないと
+    /// みなして止まる）。`window`/`requestAnimationFrame`
     /// 自体が取れない場合はループを開始しない（多重で失敗を諦めるだけであり、
     /// 本体機能には影響しない）。ループ終了時（tick 内で自己再スケジュールを
     /// やめる分岐）に `slot` へ `None` を代入してこの循環を切る。切らないと
@@ -997,6 +1012,7 @@ mod web_screen {
     /// という形で「処理すべき要求が無ければ何もしない」契約を満たす
     /// （`fandhe-cap-tilt-motion` の wasm32 版 `tilt_ball_effect` と同じ考え方）。
     pub fn drag_drop_effect(_state: &DragDropState, applier: &Applier<DragDropState>) {
+        on_mount_release("drag-drop", release_mount);
         let mount_id = applier.mount_id();
         let already_initialized = ENTRIES.with(|cell| cell.borrow().contains_key(&mount_id));
         if already_initialized {
@@ -1021,6 +1037,35 @@ mod tests {
     /// ドロップが世代を追い越して読み取りを途中で打ち切らせ得る。ドロップ経路を
     /// 使うテストはこのロックで直列化する（ロック自体はテスト専用）。
     static DRIVE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    /// DOM 出力の画面の解放（#1635）: 積んだ後始末をすべて 1 回ずつ行い、行を消す。2 回目は何もしない。
+    #[test]
+    fn release_mount_undoes_everything_once_and_removes_row() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let calls = Rc::new(Cell::new(0));
+        let undo = |calls: &Rc<Cell<u32>>| -> Box<dyn FnOnce()> {
+            let calls = calls.clone();
+            Box::new(move || calls.set(calls.get() + 1))
+        };
+        ENTRIES.with(|m| {
+            m.borrow_mut().insert(
+                7,
+                Entry {
+                    undo: vec![undo(&calls), undo(&calls)],
+                    ..Entry::default()
+                },
+            )
+        });
+
+        release_mount(7);
+        assert_eq!(calls.get(), 2, "リスナーと監視の両方を外す");
+        assert!(ENTRIES.with(|m| !m.borrow().contains_key(&7)), "行を消す");
+
+        release_mount(7);
+        assert_eq!(calls.get(), 2, "2 回目は何もしない");
+    }
 
     fn lock_drive_test() -> std::sync::MutexGuard<'static, ()> {
         DRIVE_TEST_LOCK

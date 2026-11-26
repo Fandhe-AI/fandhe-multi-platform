@@ -39,9 +39,8 @@
 //! - 画面: ネイティブ版の `driver::drag_drop_effect` は wasm32 では外す（デスクトップの経路は読み取りに `std::thread::spawn` を
 //!   使い、wasm32 では panic する）。同名の wasm32 版（`fandhe_platform_web::Applier` を受け取る）を置き、中身は移す前の DOM
 //!   出力のまま（`document` のリスナーをマウントごとに持つ）。公開入口の購読とは別に持ち、同時に使わない（今の契約と同じ）
-//! - 直す既存の不具合（#1635）: DOM 出力の画面は `release_features` に行が無く、マウントの破棄で `document` の
-//!   5 本のリスナー・監視のタイマーと rAF・`ENTRIES` の行が残る。移す PR の中の別のコミットで、`on_mount_release` に登録した
-//!   解放で外す
+//! - マウントの破棄: DOM 出力の画面は `on_mount_release` に登録した解放で `document` の 5 本のリスナーと監視の
+//!   `setInterval` を外し、行を消す（rAF の監視は次の tick で止まる）。移す前は `release_features` に行が無く、どれも残っていた（#1635）
 //! - `register_teardown()` は Android の再生成時の破棄だけを登録し、wasm32 では何もしないが、入口・effect の 1 文目で呼ぶ形はそろえる
 //! - 守らない範囲（Web）: eframe も同じファイルを `dropped_files` へ読む（中身を 2 度読む分のメモリ）、`relatedTarget` と
 //!   座標を正しく送らない古い WebKit のちらつき、フォルダの中身、送り側、複数タブ
