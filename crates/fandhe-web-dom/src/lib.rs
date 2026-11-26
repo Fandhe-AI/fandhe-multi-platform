@@ -31,8 +31,6 @@
 //!   [`file_association`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
 //!   [`file_association`] と同じ理由で純関数（クエリから共有テキストを選ぶ処理・戻し先 URL）のみ `wasm32` gate の外に置く
-//! - [`media_playback`]: 「音声の再生」画面の Web 経路（親 #86、Issue #271）。[`file_association`] と同じ理由で
-//!   純関数（`play()` 拒否の写像・位置の検証・期限・中断判定）のみ `wasm32` gate の外に置く
 //! - [`file_association`]: 「ファイルの関連付け」画面の Web 経路（親 #102、Issue #419）。
 //!   純関数（ハンドルの検査・サイズ検査・失敗種別の写像）のみ `wasm32` gate の外に置く
 //! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
@@ -73,9 +71,6 @@ pub mod mount;
 /// 型サンプル「ファイルの関連付け」の Web 経路（Issue #419）。純関数は native からもテストできるよう
 /// クレート単位の `wasm32` gate を外す（内側の `web` サブモジュールのみ gate する）。
 pub mod file_association;
-
-/// 型サンプル「音声の再生」の Web 経路（Issue #271）。純関数は native からもテストする。
-pub mod media_playback;
 
 /// 型サンプル「ロック画面・OS のメディア操作」の Web 経路（Issue #384）。純関数は native からもテストする。
 pub mod now_playing;

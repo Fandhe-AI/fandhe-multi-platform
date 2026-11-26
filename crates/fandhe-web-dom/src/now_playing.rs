@@ -2,7 +2,8 @@
 //!
 //! `fandhe_core::screens::audio_play`（端末依存ゼロ）が `Playing` / `Paused` の間だけ、Media Session API
 //! （`navigator.mediaSession`）へ曲名と再生状態を渡し、ブラウザ・OS のメディア操作（メディアキー・通知・
-//! コントロールセンター）から来た再生・一時停止を画面へ返す。`media_playback::audio_play_effect` の最後から
+//! コントロールセンター）から来た再生・一時停止を画面へ返す。`demo` の `audio_play_with_now_playing` が
+//! `fandhe_cap_media_playback::driver::audio_play_effect` の後から
 //! [`sync`] が毎フレーム呼ばれる（`fandhe-cap-now-playing-controls` の `driver.rs` の Web 版。同じ手順）。
 //! `NowPlaying` trait（`Send + Sync`）は `JsValue` / `Closure` を持てないため通らない。
 //! egui の wasm canvas 経路（`fandhe-render-egui`）は対象外（従来どおり `Unsupported`）。契約の SSOT は
@@ -24,7 +25,7 @@
 //! ブラウザの既定動作が `<audio>` を直接再生・一時停止し、画面は Stopped なのに鳴る食い違いが起きるため。
 //! 取り下げ後・背景（`Interrupted`、および一時停止中の `document.hidden`）で届いた操作は push されず、
 //! 積まれていても effect で捨てる。
-//! 背景遷移は `media_playback` が `Interrupted` にし、そのあとの effect で本モジュールが取り下げる。
+//! 背景遷移は `fandhe-cap-media-playback` の Web 実装が `Interrupted` にし、そのあとの effect で本モジュールが取り下げる。
 //!
 //! # 守る範囲 / 守らない範囲
 //!
@@ -153,7 +154,7 @@ mod web {
         })
     }
 
-    /// 背景（`document.hidden`）か。一時停止中は `media_playback::interrupt` が何もしないため、
+    /// 背景（`document.hidden`）か。一時停止中は `fandhe-cap-media-playback` の中断が何もしないため、
     /// 背景での再生開始はここで防ぐ（前景だけで扱う契約）。
     fn is_hidden() -> bool {
         web_sys::window()
@@ -217,7 +218,7 @@ mod web {
         }
     }
 
-    /// 毎フレームの同期。`media_playback::audio_play_effect` の最後から呼ぶ。
+    /// 毎フレームの同期。`demo` の `audio_play_with_now_playing` が音声の再生の effect の後に呼ぶ。
     pub(crate) fn sync(state: &State, applier: &Applier<State>) {
         let id = applier.mount_id();
         let playing = match state.phase {
