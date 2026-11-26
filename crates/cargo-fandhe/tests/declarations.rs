@@ -458,6 +458,80 @@ fn check_paths_rejects_missing_and_escaping() {
     }
 }
 
+#[test]
+fn web_files_are_relative_prefixed_by_id_and_unique() {
+    let files = |f: Value| json!({"id":"sw","web":{"files":f}});
+    assert_eq!(problems(files(json!(["web/sw-a.js", "sw-b.js"]))), "");
+    // 写し先の名前（最後の要素）は `<id>-` で始める。index.html・manifest・wasm-bindgen の出力を差し替えさせない。
+    for bad in [
+        "web/index.html",
+        "manifest.webmanifest",
+        "web/app.js",
+        "sw-",
+        "web/",
+    ] {
+        assert_rejected(files(json!([bad])), "web.files[0]");
+    }
+    for bad in [
+        "../x/sw-a.js",
+        "/abs/sw-a.js",
+        "web\\sw-a.js",
+        "c:sw-a.js",
+        "",
+    ] {
+        assert_rejected(files(json!([bad])), "相対パス");
+    }
+    // 大文字・非 ASCII・空白・末尾 `.` は断る（大文字小文字を区別しない FS で別名が同じファイルになる）。
+    for bad in ["sw-A.js", "sw-é.js", "sw a.js", "sw-a."] {
+        assert_rejected(files(json!([bad])), "小文字英数字");
+    }
+    // 別のディレクトリでも、写し先の名前が同じなら重複。
+    assert_rejected(files(json!(["a/sw-x.js", "b/sw-x.js"])), "重複");
+}
+
+#[test]
+fn check_paths_requires_web_files_to_be_regular_files_inside_the_crate() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("paths-web");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("crate/web/sw-dir.js")).unwrap();
+    fs::create_dir_all(root.join("outside")).unwrap();
+    fs::write(root.join("crate/web/sw-a.js"), "").unwrap();
+    fs::write(root.join("outside/sw-out.js"), "").unwrap();
+    let d = decl(
+        json!({"id":"sw","web":{"files":["web/sw-a.js","web/sw-missing.js","web/sw-dir.js"]}}),
+    );
+    let p: Vec<String> = check_paths(&d, &root.join("crate"))
+        .iter()
+        .map(|p| p.to_string())
+        .collect();
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(
+        p[0].contains("web.files[1]") && p[0].contains("存在しません"),
+        "{p:?}"
+    );
+    assert!(
+        p[1].contains("web.files[2]") && p[1].contains("通常ファイル"),
+        "{p:?}"
+    );
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(
+            root.join("outside/sw-out.js"),
+            root.join("crate/web/sw-link.js"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            root.join("crate/web/sw-a.js"),
+            root.join("crate/web/sw-in.js"),
+        )
+        .unwrap();
+        let d = decl(json!({"id":"sw","web":{"files":["web/sw-link.js","web/sw-in.js"]}}));
+        let p = check_paths(&d, &root.join("crate"));
+        assert_eq!(p.len(), 1, "crate の中を指す symlink は通す: {p:?}");
+        assert!(p[0].field.contains("web.files[0]") && p[0].message.contains("外"));
+    }
+}
+
 // ---- check_workspace ----
 
 #[test]

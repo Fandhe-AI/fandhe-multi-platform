@@ -25,13 +25,27 @@ pub struct Declaration {
     pub web: Option<Web>,
 }
 
-/// Web の欄。生成物は Web App Manifest（`cargo fandhe gen --os web`、#1238）。
+/// Web の欄。生成物は Web App Manifest（`cargo fandhe gen --os web`、#1238）と、成果物へ写すファイル（#1518）。
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Web {
     /// manifest のメンバー（名前 → 値）。書けるメンバーは [`WEB_MANIFEST_MEMBERS`] だけ。
     #[serde(default)]
     pub manifest: Map<String, Value>,
+    /// `cargo fandhe run|build --os web` が成果物の直下へ写すファイル（crate からの相対パス。Service Worker の
+    /// スクリプトなど）。写し先の名前はパスの最後の要素で、`<id>-` で始める（[`web_file_name`]）。
+    #[serde(default)]
+    pub files: Vec<String>,
+}
+
+/// `web.files` の 1 件の写し先の名前（パスの最後の要素）。
+///
+/// 名前を `<id>-` で始めさせるのは、依存 crate が `index.html`・`manifest.webmanifest`・wasm-bindgen の出力
+/// （`<lib 名>.js` など。lib 名は `-` を含まない）を差し替えられないようにし、機能どうしの衝突を減らすため
+/// （security.md A05・A08）。文字は小文字英数字と `.`・`_`・`-` に限り、末尾の `.` を断る（大文字小文字を区別しない
+/// ファイルシステムで別名が同じファイルになり、衝突の検査をすり抜けるのを防ぐ）。
+pub fn web_file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// 機能の宣言が書ける manifest のメンバー。`start_url`・`scope`・`name`・`icons` などアプリの同一性に
@@ -645,6 +659,23 @@ pub fn validate(d: &Declaration) -> Vec<Problem> {
                 "制御文字は使えません",
             );
         }
+        c.paths("web.files", &w.files);
+        let prefix = format!("{}-", d.id);
+        for (i, p) in w.files.iter().enumerate() {
+            let name = web_file_name(p);
+            c.check(
+                name.len() > prefix.len() && name.starts_with(&prefix),
+                &format!("web.files[{i}]"),
+                format!("写し先の名前 `{name}` は `{prefix}` で始めてください（成果物の直下へ写すため）"),
+            );
+            c.check(
+                name.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'))
+                    && !name.ends_with('.'),
+                &format!("web.files[{i}]"),
+                format!("写し先の名前 `{name}` は小文字英数字と `.`・`_`・`-` にしてください（末尾の `.` は不可）"),
+            );
+        }
+        c.dup("web.files", w.files.iter().map(|p| web_file_name(p)));
     }
     c.0
 }
@@ -829,7 +860,8 @@ fn validate_android(c: &mut Ctx, a: &Android) {
     }
 }
 
-/// `java`・`res`・`sources` が crate 内に実在するか確かめる（symlink による crate 外への脱出も拒否）。
+/// `java`・`res`・`sources`・`web.files` が crate 内に実在するか確かめる（symlink による crate 外への脱出も拒否。
+/// `web.files` は通常ファイルであることも確かめる）。
 /// 構造の検証（[`validate`]）と分けるのは、fixture のように crate の位置を持たない入力があるため。
 pub fn check_paths(d: &Declaration, crate_dir: &Path) -> Vec<Problem> {
     let mut c = Ctx(Vec::new());
@@ -843,25 +875,33 @@ pub fn check_paths(d: &Declaration, crate_dir: &Path) -> Vec<Problem> {
             return c.0;
         }
     };
-    let mut probe = |field: String, rel: &str| match root.join(rel).canonicalize() {
-        Ok(p) if p.starts_with(&root) => {}
-        Ok(_) => c.bad(&field, format!("`{rel}` が crate の外を指しています")),
+    let mut probe = |field: String, rel: &str, file: bool| match root.join(rel).canonicalize() {
+        Ok(p) if !p.starts_with(&root) => {
+            c.bad(&field, format!("`{rel}` が crate の外を指しています"))
+        }
+        Ok(p) if file && !p.is_file() => {
+            c.bad(&field, format!("`{rel}` は通常ファイルではありません"))
+        }
+        Ok(_) => {}
         Err(_) => c.bad(&field, format!("`{rel}` が存在しません")),
     };
     if let Some(a) = &d.android {
         for (i, p) in a.java.iter().enumerate() {
-            probe(format!("android.java[{i}]"), p);
+            probe(format!("android.java[{i}]"), p, false);
         }
         for (i, p) in a.res.iter().enumerate() {
-            probe(format!("android.res[{i}]"), p);
+            probe(format!("android.res[{i}]"), p, false);
         }
     }
     for (os, a) in [("ios", &d.ios), ("macos", &d.macos)] {
         for (i, e) in a.iter().flat_map(|a| &a.extensions).enumerate() {
             for (j, p) in e.sources.iter().enumerate() {
-                probe(format!("{os}.extensions[{i}].sources[{j}]"), p);
+                probe(format!("{os}.extensions[{i}].sources[{j}]"), p, false);
             }
         }
+    }
+    for (i, p) in d.web.iter().flat_map(|w| &w.files).enumerate() {
+        probe(format!("web.files[{i}]"), p, true);
     }
     c.0
 }

@@ -470,9 +470,16 @@ fn web_build_sequence_for_gallery() {
         to: web.clone()
     }));
     assert!(!ops.iter().any(|o| matches!(o, Op::Write { .. })));
-    // フォントは fandhe-fonts の資産を写す。
-    assert!(ops.iter().any(|o| matches!(o,
-        Op::Copy { to, .. } if *to == web.join("fonts/noto-sans-jp-regular.otf"))));
+    // フォントは fandhe-fonts の資産を写す。web.files を宣言した機能に届かないので、写すのはフォントだけ（#1518 の前と同じ）。
+    assert!(app.web_files.is_empty());
+    let copies: Vec<_> = ops
+        .iter()
+        .filter_map(|o| match o {
+            Op::Copy { to, .. } => Some(to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [&web.join("fonts/noto-sans-jp-regular.otf")]);
     // build は配信しない。
     assert!(!ops.iter().any(|o| matches!(o, Op::Serve { .. })));
 }
@@ -727,6 +734,129 @@ fn symlinked_index_html_counts_as_missing() {
     assert!(
         !app.web_has_index,
         "symlink は写されないので既定ページへ倒す"
+    );
+}
+
+/// `web.files` を宣言する機能 crate `fandhe-cap-<id>` を `caps/cap-<id>` に作り、写すファイルを置く。
+fn web_cap(caps: &Path, id: &str, files: &[&str]) -> PathBuf {
+    let d = caps.join(format!("cap-{id}"));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("src")).expect("作成");
+    std::fs::write(d.join("src/lib.rs"), "").expect("書き込み");
+    let list: Vec<String> = files.iter().map(|f| format!("\"{f}\"")).collect();
+    std::fs::write(
+        d.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"fandhe-cap-{id}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n\n\
+             [package.metadata.fandhe]\nid = \"{id}\"\n[package.metadata.fandhe.web]\nfiles = [{}]\n",
+            list.join(", ")
+        ),
+    )
+    .expect("書き込み");
+    for f in files {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().expect("親")).expect("作成");
+        std::fs::write(&p, format!("// {id}")).expect("書き込み");
+    }
+    d
+}
+
+/// 機能 crate（`run-<tag>-caps/cap-<id>`）への path 依存を持つ単独アプリ。戻りは (アプリの Cargo.toml, 機能 crate の置き場)。
+fn app_with_caps(tag: &str, ids: &[&str]) -> (PathBuf, PathBuf) {
+    let deps: String = ids
+        .iter()
+        .map(|id| format!("fandhe-cap-{id} = {{ path = \"../run-{tag}-caps/cap-{id}\" }}\n"))
+        .collect();
+    let m = standalone(tag, &format!("[dependencies]\n{deps}"));
+    let caps = m
+        .parent()
+        .and_then(Path::parent)
+        .expect("親")
+        .join(format!("run-{tag}-caps"));
+    let _ = std::fs::remove_dir_all(&caps);
+    (m, caps)
+}
+
+#[test]
+fn web_files_of_reached_features_are_copied_to_the_output_root() {
+    let (m, caps) = app_with_caps("webfiles", &["sw"]);
+    let toml = std::fs::read_to_string(&m).expect("読む");
+    // dev-dependency の機能は cargo metadata の packages に出るが、成果物には届かないので写さない。
+    std::fs::write(
+        &m,
+        format!(
+            "{toml}\n[dev-dependencies]\nfandhe-cap-unused = {{ path = \"../run-webfiles-caps/cap-unused\" }}\n"
+        ),
+    )
+    .expect("書き込み");
+    let d = web_cap(&caps, "sw", &["web/sw-worker.js"]);
+    web_cap(&caps, "unused", &["web/unused-worker.js"]);
+    let app = load(&m, Os::Web).unwrap_or_else(|e| panic!("{e:?}"));
+    let src = d.join("web/sw-worker.js").canonicalize().expect("実在");
+    assert_eq!(
+        app.web_files.iter().collect::<Vec<_>>(),
+        [(&"sw-worker.js".to_string(), &src)]
+    );
+    // デスクトップでは調べない。
+    assert!(load(&m, Os::Macos).expect("通る").web_files.is_empty());
+    let e = full_env(&app);
+    let ops = prepare(&app, &opts(Action::Build, Os::Web, false), &e).expect("通る");
+    let web = out(&app);
+    assert!(ops.contains(&Op::Copy {
+        from: src,
+        to: web.join("sw-worker.js"),
+        within: app.target_dir.clone()
+    }));
+}
+
+#[test]
+fn web_files_colliding_with_the_app_or_another_feature_are_refused() {
+    let (m, caps) = app_with_caps("webclash", &["sw", "sw-x"]);
+    web_cap(&caps, "sw", &["web/sw-x-worker.js", "web/sw-page.js"]);
+    // `sw-x-` で始まる名前は `sw-` でも始まるので、機能どうしでも重なりうる。
+    web_cap(&caps, "sw-x", &["web/sw-x-worker.js"]);
+    let root = m.parent().expect("親");
+    std::fs::create_dir_all(root.join("web")).expect("作成");
+    std::fs::write(root.join("web/sw-page.js"), "app").expect("書き込み");
+    let e = load(&m, Os::Web).expect_err("衝突で止まる");
+    assert_eq!(e.len(), 2, "{e:?}");
+    let all = e.join("\n");
+    assert!(
+        all.contains("`sw-x-worker.js` が機能 sw と機能 sw-x の両方"),
+        "{all}"
+    );
+    assert!(
+        all.contains("`sw-page.js` が機能 sw とアプリの web/sw-page.js の両方"),
+        "{all}"
+    );
+    // アプリのファイルは書き換えない（load_app は読むだけ）。
+    assert_eq!(
+        std::fs::read_to_string(root.join("web/sw-page.js")).expect("読む"),
+        "app"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn web_files_escaping_the_crate_through_symlinks_are_refused() {
+    let (m, caps) = app_with_caps("webescape", &["sw"]);
+    let d = web_cap(&caps, "sw", &[]);
+    let outside = caps.join("secret.js");
+    std::fs::write(&outside, "secret").expect("書き込み");
+    std::fs::create_dir_all(d.join("web")).expect("作成");
+    std::os::unix::fs::symlink(&outside, d.join("web/sw-worker.js")).expect("link");
+    let toml = std::fs::read_to_string(d.join("Cargo.toml")).expect("読む");
+    std::fs::write(
+        d.join("Cargo.toml"),
+        toml.replace("files = []", "files = [\"web/sw-worker.js\"]"),
+    )
+    .expect("書き込み");
+    let e = load(&m, Os::Web)
+        .expect_err("外を指すので止まる")
+        .join("\n");
+    assert!(
+        e.contains("web.files[0]") && e.contains("crate の外"),
+        "{e}"
     );
 }
 

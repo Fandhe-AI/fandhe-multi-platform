@@ -121,6 +121,7 @@ params = { text = "share_text", url = "share_url" }
 | `backup-exclusions` | `res/xml` のバックアップ規則 2 本と、`<application>` の `dataExtractionRules`・`fullBackupContent` | 除外だけで、`include`・`allowBackup` は書けない（`include` が 1 件でもあると「それ以外は全部外れる」に意味が反転し、依存 crate がアプリのバックアップ範囲を変えられるため）。`domain` は `root`・`file`・`database`・`sharedpref`・`external`。常に `cloud-backup`・`device-transfer`・`full-backup-content` の 3 か所へ同じ内容を出す |
 | `windows.identity` | パッケージ ID | 生成は #1208 |
 | `web.manifest` | Web App Manifest のメンバー | 書けるのは `share_target` だけ（許可リスト）。基礎 manifest へ足される（7 節、#1238） |
+| `web.files` | `cargo fandhe run\|build --os web` の成果物の直下 | crate からの相対パスで、通常ファイルだけ。写し先の名前はパスの最後の要素で、`<id>-` で始める（Service Worker のスクリプトなど、#1518）。`gen` は出さない |
 
 選んだ理由は次のとおりです。
 
@@ -152,6 +153,10 @@ params = { text = "share_text", url = "share_url" }
 - `backup-exclusions` の `domain` は `root`・`file`・`database`・`sharedpref`・`external` だけです。`path` は相対パスの規則に加えて、`.` のセグメント（ドメイン全体の除外になり、依存 crate がアプリ全体のバックアップを止められるため）、空のセグメント（`a//b`・末尾 `/`。同じ対象の別の綴りが照合をすり抜けるため）、`"`（verify-scope が aapt2 の出力から値を切り出せないため）を拒否します。同じ `(domain, path)` の重複は拒否します
 - 文字列と plist の値に制御文字は置けません
 - `web.manifest` のキーは許可リスト（`share_target`）だけで、値はオブジェクトです。`start_url`・`scope`・`name`・`icons` などアプリの同一性に関わる値を、依存 crate が書き換えられないようにするためです。別のメンバーを機能へ移すときは許可リストに足します
+- `web.files` は相対パスの規則と実在に加えて、通常ファイルであること（symlink は解決後に crate 内の通常ファイルなら可）を
+  確かめます。写し先の名前は `<id>-` で始め、小文字英数字と `.`・`_`・`-` だけ（末尾の `.` は不可）で、宣言内で重複できません。依存 crate が `index.html`・`manifest.webmanifest`・
+  wasm-bindgen の出力（`<lib 名>.js` など。lib 名は `-` を含みません）を差し替えられないようにするためです。別の機能や
+  アプリの `web/` 直下と名前が重なると、`run|build --os web` が両方を挙げて止まります（黙って上書きしません）
 
 宣言の値は後で XML・plist・Gradle へ展開されます。エスケープは生成側（`gen`、§7）の責務で、本書はそのための入力制約を定めます。
 
@@ -175,6 +180,7 @@ params = { text = "share_text", url = "share_url" }
 | `main-activity-attributes` | キーごとに統合。同値なら 1 つ、違えばエラー |
 | `main-activity-intent-filters` | 内容が同じなら 1 つ |
 | `java`・`res`・`sources` | 統合しない。crate ごとに集める。同名リソースの衝突は Gradle のマージに任せる |
+| `web.files` | 統合しない。crate ごとに集める。写し先の名前が別の機能・アプリの `web/` 直下と重なれば `run\|build --os web` がエラー |
 | `windows.identity` | どれかが true なら true |
 | `web.manifest` | `info-plist` と同じ（同じ値は 1 つ、配列は和集合、オブジェクトは再帰、不一致はエラー）。`share_target` は manifest に 1 つしか置けないため、2 機能が違う値を書くとエラー |
 

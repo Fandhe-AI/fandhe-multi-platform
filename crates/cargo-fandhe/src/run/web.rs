@@ -1,13 +1,60 @@
 //! `cargo fandhe run|build --os web` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる）。
 //!
 //! cdylib を wasm32 でビルドし、`wasm-bindgen --target web` の出力を成果物のディレクトリ直下へ置き、
-//! アプリの `web/`・manifest・フォントを足して組む。canvas の id・CSS サイズは `fandhe` の `src/entry/web.rs`
+//! アプリの `web/`・機能の `web.files`・manifest・フォントを足して組む。canvas の id・CSS サイズは `fandhe` の `src/entry/web.rs`
 //! と `docs/architecture/web-canvas-css-sizing.md` の要求に合わせる。
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use super::{cargo_step, Action, App, Env, Op, Options, Step};
+use crate::declaration::web_file_name;
 use crate::native::WEB_TRIPLE;
+use crate::workspace::Found;
+
+/// 到達した機能の `web.files` を、成果物の直下での名前 → 写し元（crate の中へ解決した絶対パス）にまとめる
+/// （`load_app` から呼ぶ）。crate の外・通常ファイル以外は `collect` の `check_paths` が先に断っている。
+/// 名前が別の機能、またはアプリの `web/` 直下の項目（種類を問わない）と重なれば、黙って上書きせず両方を挙げて止める。
+pub(super) fn collect_files(
+    found: &[Found],
+    app_web: Option<&Path>,
+) -> Result<BTreeMap<String, PathBuf>, Vec<String>> {
+    let mut files: BTreeMap<String, (&str, PathBuf)> = BTreeMap::new();
+    let mut problems = Vec::new();
+    for f in found {
+        for rel in f.decl.web.iter().flat_map(|w| &w.files) {
+            let name = web_file_name(rel);
+            let from = match f.dir.join(rel).canonicalize() {
+                Ok(p) => p,
+                Err(e) => {
+                    problems.push(format!(
+                        "{}: web.files の `{rel}` を解決できません: {e}",
+                        f.decl.id
+                    ));
+                    continue;
+                }
+            };
+            if let Some((other, _)) = files.get(name) {
+                problems.push(format!(
+                    "web.files: `{name}` が機能 {other} と機能 {} の両方にあります。成果物の直下で衝突します",
+                    f.decl.id
+                ));
+            } else if app_web.is_some_and(|d| std::fs::symlink_metadata(d.join(name)).is_ok()) {
+                problems.push(format!(
+                    "web.files: `{name}` が機能 {} とアプリの web/{name} の両方にあります。アプリの web/ から外すか名前を変えてください",
+                    f.decl.id
+                ));
+            } else {
+                files.insert(name.to_string(), (&f.decl.id, from));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(files.into_iter().map(|(n, (_, p))| (n, p)).collect())
+    } else {
+        Err(problems)
+    }
+}
 
 /// 前提を全件検査し、問題がなければ手順を返す。`dir` は成果物の置き場。
 pub(super) fn prepare(
@@ -119,6 +166,15 @@ fn plan(app: &App, opts: &Options, env: &Env, dir: &Path, name: &str) -> Vec<Op>
         ops.push(Op::CopyDir {
             from: web.clone(),
             to: dir.to_path_buf(),
+        });
+    }
+    // 機能のファイルは名前が `<id>-` で始まるため、wasm-bindgen の出力・manifest・index.html とは重ならない。
+    // アプリの web/ と機能どうしの重なりは load_app が止めている。
+    for (name, from) in &app.web_files {
+        ops.push(Op::Copy {
+            from: from.clone(),
+            to: dir.join(name),
+            within: app.target_dir.clone(),
         });
     }
     if let Some(body) = &app.web_manifest {
