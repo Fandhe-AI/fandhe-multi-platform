@@ -276,17 +276,9 @@ web-sys = { workspace = true, features = [
     "KeyboardEvent",
     # Issue #1047: バックグラウンド処理（`background_task` モジュール、Background
     # Synchronization API + IndexedDB）。`SyncManager` は web-sys に型が無いため
-    # Reflect 経由で呼ぶ（モジュール doc「非対応判定」節参照）。
-    "ServiceWorkerContainer",
+    # Reflect 経由で呼ぶ（モジュール doc「非対応判定」節参照）。登録・`active` 待ちは
+    # `fandhe-platform-web` の Service Worker の土台（#1518）が持ち、ここは登録の型だけ使う。
     "ServiceWorkerRegistration",
-    # codex 指摘 (PR #1051): 既定 scope での register() が既存 Service Worker を
-    # 置き換えてしまうのを避けるため、専用 scope を指定して登録する
-    # （`background_task.rs`「register の scope を専用にする」節参照）。
-    "RegistrationOptions",
-    # PR #1051 Bugbot 対応: `registration.active()` の取得に必要
-    # （`do_schedule` が active になるまで待つため、`background_task.rs`
-    # 「register の戻り値を使う」節参照）。
-    "ServiceWorker",
     "IdbFactory",
     "IdbDatabase",
     "IdbOpenDbRequest",

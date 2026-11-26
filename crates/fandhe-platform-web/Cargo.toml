@@ -2,13 +2,13 @@
 name = "fandhe-platform-web"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の Web 共通層（状態の書き戻し・マウントの生存管理と解放・権限の問い合わせ・隠した input・カメラ・音声の土台・クエリの復号。DOM レンダラ非依存）"
+description = "fandhe-multi-platform の Web 共通層（状態の書き戻し・マウントの生存管理と解放・権限の問い合わせ・隠した input・カメラ・音声・Service Worker の土台・クエリの復号。DOM レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
 publish = false
 
-# wasm32 以外では純関数（query_param_bytes・media_pref・camera_error_from_name・play_error_from_name・png_data_url）だけの crate。ブラウザ API の依存は wasm32 に限る。
+# wasm32 以外では純関数（query_param_bytes・media_pref・camera_error_from_name・play_error_from_name・png_data_url・service_worker_error_from_name）だけの crate。ブラウザ API の依存は wasm32 に限る。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { workspace = true }
 # Applier::apply が effect 実行中の同期呼び出しをマイクロタスクへ退避するため、query_permission が Promise を待つために使う。
@@ -46,6 +46,11 @@ web-sys = { workspace = true, features = [
     # 音声の土台（audio）。`HtmlMediaElement`・`Blob` はカメラ・隠した input と共有。
     "BlobPropertyBag",
     "Url",
+    # Service Worker の土台（service_worker）。`active()` が `ServiceWorker` を返す。
+    "RegistrationOptions",
+    "ServiceWorker",
+    "ServiceWorkerContainer",
+    "ServiceWorkerRegistration",
 ] }
 
 [lints]

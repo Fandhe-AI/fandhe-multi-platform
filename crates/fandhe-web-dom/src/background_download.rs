@@ -50,13 +50,13 @@ use fandhe_core::screens::background_download::{DownloadView, UNSUPPORTED};
 #[cfg(target_arch = "wasm32")]
 use fandhe_cap_background_download::FILE_NAME;
 use fandhe_device::http::check_url;
+use fandhe_platform_web::ServiceWorkerError;
 
 /// Web の背景ダウンロードの失敗（旧 `fandhe_device::DeviceError` の使っていた分、#1194）。表示文言は旧型と同じ書き出し。
 #[derive(Debug)]
 pub(crate) enum DeviceError {
     Unsupported(&'static str),
     PermissionDenied(&'static str),
-    Disabled(&'static str),
     Internal(&'static str),
     /// 保存元 URL の検査（`check_url`）に通らなかった。
     Http(String),
@@ -67,7 +67,6 @@ impl std::fmt::Display for DeviceError {
         match self {
             Self::Unsupported(s) => write!(f, "このプラットフォームでは未対応です: {s}"),
             Self::PermissionDenied(s) => write!(f, "権限が拒否されました: {s}"),
-            Self::Disabled(s) => write!(f, "端末側で機能が無効化されています: {s}"),
             Self::Internal(s) => write!(f, "内部エラーが発生しました: {s}"),
             Self::Http(m) => write!(f, "HTTP エラー: {m}"),
         }
@@ -105,14 +104,25 @@ pub(crate) fn failure_text(reason: &str) -> &'static str {
 }
 
 /// 開始・取り消しが投げた例外の `name` を [`DeviceError`] へ写す。`message` は読まない。
+/// 分類は `fandhe-platform-web` の土台に任せ、ここは写すだけ。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn error_from_name(name: Option<&str>) -> DeviceError {
-    match name {
-        Some("NotAllowedError") => DeviceError::PermissionDenied("background fetch"),
-        Some("SecurityError") => DeviceError::Unsupported("background download"),
-        _ => DeviceError::Internal("background download"),
+    from_sw_error(fandhe_platform_web::service_worker_error_from_name(name))
+}
+
+/// 土台の [`ServiceWorkerError`] を [`DeviceError`] へ写す（`register()` の失敗にも使う）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn from_sw_error(e: ServiceWorkerError) -> DeviceError {
+    match e {
+        ServiceWorkerError::PermissionDenied => DeviceError::PermissionDenied("background fetch"),
+        ServiceWorkerError::Unsupported => DeviceError::Unsupported("background download"),
+        ServiceWorkerError::Other => DeviceError::Internal("background download"),
     }
 }
+
+/// 登録の `active` 待ちが切れたときの失敗。移す前は background-task の `Internal` を写していたため、文言を変えない。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const ACTIVATION_TIMEOUT: DeviceError = DeviceError::Internal("background task");
 
 /// 観測した材料から状態を決める純関数（モジュール doc 参照）。
 ///
@@ -197,11 +207,15 @@ mod web {
         apply_snapshot, finish_action, mark_in_flight, take_request, Action,
         BackgroundDownloadState, Phase,
     };
+    use fandhe_platform_web::{
+        find_service_worker, register_service_worker, service_worker_available,
+        wait_service_worker_active,
+    };
     use js_sys::{Array, Function, Object, Promise, Reflect};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
-    use web_sys::{RegistrationOptions, ServiceWorkerRegistration, Window};
+    use web_sys::Window;
 
     use super::*;
     use crate::mount::Applier;
@@ -258,13 +272,12 @@ mod web {
     }
 
     fn is_supported(w: &Window) -> bool {
-        if !w.is_secure_context() {
+        // secure context と `navigator.serviceWorker` は土台が確かめる。
+        if !service_worker_available(w) {
             return false;
         }
-        let nav: JsValue = w.navigator().into();
         let global: JsValue = js_sys::global().into();
-        Reflect::has(&nav, &JsValue::from_str("serviceWorker")).unwrap_or(false)
-            && get(&global, "BackgroundFetchManager").is_function()
+        get(&global, "BackgroundFetchManager").is_function()
             && Reflect::has(&global, &JsValue::from_str("caches")).unwrap_or(false)
     }
 
@@ -360,18 +373,6 @@ mod web {
         cache_put(cache, KEY_CURRENT, &json(&[("id", JsValue::from_str(id))])).await
     }
 
-    /// 専用 scope の登録を返す（無ければ `None`）。ポーリングで登録を作らないために使う。
-    async fn find_registration(w: &Window) -> Result<Option<JsValue>, JsValue> {
-        let container: JsValue = w.navigator().service_worker().into();
-        let r = call(
-            &container,
-            "getRegistration",
-            &[JsValue::from_str(SW_SCOPE)],
-        )
-        .await?;
-        Ok((!r.is_undefined()).then_some(r))
-    }
-
     /// `id` の Background Fetch 登録（残っていれば）。
     async fn find_fetch(reg: &JsValue, id: &str) -> Result<Option<JsValue>, JsValue> {
         let bf = get(reg, "backgroundFetch");
@@ -404,17 +405,12 @@ mod web {
         check_url(&abs)?;
 
         let cache = open_cache(&w).await.map_err(internal)?;
-        let container = w.navigator().service_worker();
-        let options = RegistrationOptions::new();
-        options.set_scope(SW_SCOPE);
-        let reg: ServiceWorkerRegistration =
-            JsFuture::from(container.register_with_options(SW_URL, &options))
-                .await
-                .map_err(|e| error_from_name(js_error_name(&e).as_deref()))?
-                .unchecked_into();
-        crate::background_task::wait_until_active(&w, &reg)
+        let reg = register_service_worker(&w, SW_URL, SW_SCOPE)
             .await
-            .map_err(crate::background_task::to_device_error)?;
+            .map_err(from_sw_error)?;
+        wait_service_worker_active(&w, &reg)
+            .await
+            .map_err(|_| ACTIVATION_TIMEOUT)?;
         let reg: JsValue = reg.into();
 
         if !live(mount_id) {
@@ -474,10 +470,11 @@ mod web {
         }
         // 先に abort する。失敗したら current を変えずに Err を返し、表示と実転送を食い違わせない。
         // abort 後の古い完了は、続く世代差し替えで id 不一致になり捨てられる。
-        if let (Some(old), Some(reg)) =
-            (old.clone(), find_registration(&w).await.map_err(internal)?)
-        {
-            if let Some(f) = find_fetch(&reg, &old).await.map_err(internal)? {
+        if let (Some(old), Some(reg)) = (
+            old.clone(),
+            find_service_worker(&w, SW_SCOPE).await.map_err(internal)?,
+        ) {
+            if let Some(f) = find_fetch(reg.as_ref(), &old).await.map_err(internal)? {
                 call(&f, "abort", &[]).await.map_err(internal)?;
             }
         }
@@ -516,8 +513,9 @@ mod web {
         let file_bytes = cache_len(&cache, &file_key(&id)).await.map_err(internal)?;
         let mut running = None;
         if record.as_ref().is_none_or(|r| r.id != id) {
-            if let Some(reg) = find_registration(w).await.map_err(internal)? {
-                if let Some(f) = find_fetch(&reg, &id).await.map_err(internal)? {
+            // 専用 scope の登録を探すだけで、ポーリングで登録を作らない。
+            if let Some(reg) = find_service_worker(w, SW_SCOPE).await.map_err(internal)? {
+                if let Some(f) = find_fetch(reg.as_ref(), &id).await.map_err(internal)? {
                     // result が確定済みでも SW の完了処理が書き終えるまでは転送中に見せる。
                     running = Some(get(&f, "downloaded").as_f64().unwrap_or(0.0) as u64);
                 }
@@ -800,11 +798,11 @@ mod tests {
     /// `active` 待ちが切れたときの失敗は、移す前から background-task の `Internal` を写した文言（土台へ寄せても変えない）。
     #[test]
     fn activation_timeout_keeps_its_message() {
-        let e = crate::background_task::to_device_error(
-            fandhe_cap_background_task::BackgroundTaskError::Internal("background task"),
+        assert!(matches!(ACTIVATION_TIMEOUT, DeviceError::Internal(_)));
+        assert_eq!(
+            to_message(ACTIVATION_TIMEOUT),
+            "内部エラーが発生しました: background task"
         );
-        assert!(matches!(e, DeviceError::Internal(_)));
-        assert_eq!(to_message(e), "内部エラーが発生しました: background task");
     }
 
     #[test]
