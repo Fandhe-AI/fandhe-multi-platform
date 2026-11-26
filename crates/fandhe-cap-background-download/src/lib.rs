@@ -3,8 +3,8 @@
 //! Windows は BITS）。完了した転送は固定名のファイルへ保存し、実長で成否を決める（0 バイト・HTTP エラーを成功にしない）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（`apple`・`ios`・`android` と `android/java`・
-//! `windows`）を 1 つに集める。Web は今は `fandhe-web-dom` の `background_download`（Service Worker の Background Fetch）が本 crate の
-//! 契約を直接使い、#1518 で本 crate の `web.rs` へ移す（契約は `contract` の「Web（wasm32）」）。画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_background_download()` は状態型に依存しない。
+//! `windows`）を 1 つに集める。Web は Service Worker の Background Fetch と Cache Storage（`web.rs`、専用の Service Worker は
+//! `web/background-download-sw.js`。#1518 で `fandhe-web-dom` から移した。契約は `contract` の「Web（wasm32）」）。画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_background_download()` は状態型に依存しない。
 //!
 //! # 依存方向と起動前の登録
 //!
@@ -48,6 +48,8 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+#[cfg(any(target_arch = "wasm32", test))]
+mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;

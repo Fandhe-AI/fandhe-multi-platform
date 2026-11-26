@@ -7,10 +7,9 @@
 //!
 //! [`implementation`] は全対象 OS の最終形。macOS は `apple_background_download`（本 issue）、iOS・Android・
 //! Windows は各 `*_background_download.rs` の実装が返る。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::background_download`）。本 crate の `web.rs` へ移した後（#1518）は、
-//! [`platform_background_download`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `background_download_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は `std::thread::spawn` を使うため
-//! wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! Web は [`platform_background_download`] の wasm32 分岐が本 crate の `web.rs` の実装を返す（#1518 で `fandhe-web-dom` から移した）。
+//! DOM 出力の画面は同名の wasm32 版 `background_download_effect`（`fandhe_platform_web::Applier` を受け取る）が動かす。
+//! ネイティブ版の effect は `std::thread::spawn` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # ポーリング
 //!
@@ -19,27 +18,33 @@
 //! `request_repaint_after` で次回を予約する。完了・取り消し・失敗の後は予約しない。
 
 use std::sync::{Arc, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 use crate::contract::{BackgroundDownload, DownloadStatus};
 use crate::error::BackgroundDownloadError;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::background_download::{
-    Action, BackgroundDownloadState, DownloadView, Phase, UNSUPPORTED, apply_snapshot,
-    finish_action, mark_in_flight, take_request,
+    Action, BackgroundDownloadState, Phase, apply_snapshot, finish_action, mark_in_flight,
+    take_request,
 };
+use fandhe_core::screens::background_download::{DownloadView, UNSUPPORTED};
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// ダウンロード元。既定はローカルの確認用サーバー（`serve-brotli.mjs` で
 /// `fixtures/http_fetch` を 8787 で配る）。外部 URL は既定値に入れない。ビルド時の
 /// `FANDHE_DOWNLOAD_URL` で差し替えられる（`http_fetch` と同じ方式）。信頼の境界は実行時の
 /// `check_url`（`start` の冒頭）で守る。
+#[cfg(not(target_arch = "wasm32"))]
 const DOWNLOAD_URL: &str = match option_env!("FANDHE_DOWNLOAD_URL") {
     Some(url) => url,
     None => "http://127.0.0.1:8787/items.json",
 };
 
 /// 転送中・要求処理中に次回ポーリングを予約する間隔。
+#[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 /// `Unsupported` は固定文言へ畳み、それ以外は `Display` だけを渡す（A09）。
@@ -90,11 +95,16 @@ pub fn platform_background_download() -> Arc<dyn BackgroundDownload> {
             {
                 crate::windows::implementation()
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                Arc::new(crate::web::WebBackgroundDownload)
+            }
             #[cfg(not(any(
                 target_os = "macos",
                 target_os = "ios",
                 target_os = "android",
-                target_os = "windows"
+                target_os = "windows",
+                target_arch = "wasm32"
             )))]
             {
                 Arc::new(crate::contract::UnsupportedBackgroundDownload)
@@ -110,6 +120,7 @@ pub fn platform_background_download() -> Arc<dyn BackgroundDownload> {
 /// 前に開始すると、既存の転送を置き換えてしまうため。開始の前には `status()` を SSOT として見て、
 /// 転送中なら `start` を呼ばない。完了は `finish_action` と最新の転送状態を 1 つの closure で反映し、
 /// 古い `view` が 1 フレーム描画されて二重開始できてしまう窓を作らない。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_request(
     state: &BackgroundDownloadState,
     sender: &CompletionSender<BackgroundDownloadState>,
@@ -158,12 +169,18 @@ fn enumeration_pending() -> bool {
 }
 
 /// 列挙待ちか（再接続モジュールが無い OS では常に false）。
-#[cfg(not(any(target_os = "macos", target_os = "windows", test)))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_arch = "wasm32",
+    test
+)))]
 fn enumeration_pending() -> bool {
     false
 }
 
 /// ポーリング 1 回分。差があるときだけ送り、転送中・処理中は次回を予約する。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_poll(
     state: &BackgroundDownloadState,
     sender: &CompletionSender<BackgroundDownloadState>,
@@ -185,6 +202,7 @@ fn drive_poll(
 }
 
 /// `registry.rs` の `effect` 区画から配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn background_download_effect(
     state: &BackgroundDownloadState,
     sender: &CompletionSender<BackgroundDownloadState>,
@@ -212,7 +230,182 @@ pub fn background_download_effect(
     drive_poll(state, sender, dl.as_ref());
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+pub use dom::background_download_effect;
+
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1518 で `fandhe-web-dom` から移した。
+    //! 挙動は移す前と同じ）。公開入口（`crate::web::WebBackgroundDownload`）とは表を共有せず、開始・取り消し・読み出しだけを
+    //! `crate::web` から借りる。進行中の転送があれば開始しない（公開入口は置き換える）。
+    //!
+    //! マウントごとに飛行中のポーリングの印（`POLLING`）と保留中のタイマー（`TIMERS`）を持ち、マウントの破棄で
+    //! `fandhe_platform_web::on_mount_release` から [`release_mount`] が解く。タイマーと `Closure` は表から取り出してから
+    //! 借用の外で `clearTimeout`・drop する。
+
+    use std::cell::RefCell;
+    use std::collections::{HashMap, HashSet};
+
+    use fandhe_core::screens::background_download::{
+        Action, BackgroundDownloadState, Phase, apply_snapshot, finish_action, mark_in_flight,
+        take_request,
+    };
+    use fandhe_device::http::check_url;
+    use fandhe_platform_web::{Applier, is_live, on_mount_release};
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
+    use web_sys::Window;
+
+    use super::{to_message, to_view};
+    use crate::contract::DownloadStatus;
+    use crate::error::BackgroundDownloadError;
+    use crate::web::{do_cancel, do_start, do_status, is_supported, resolve_url};
+
+    /// 取得先。`FANDHE_DOWNLOAD_URL`（ビルド時）で差し替える。既定は同一オリジンの
+    /// `items.json`（`build-wasm-dom.sh` が dist へ置く 40 B の fixture）。外部 URL は入れない。
+    const DOWNLOAD_URL: &str = match option_env!("FANDHE_DOWNLOAD_URL") {
+        Some(u) => u,
+        None => "items.json",
+    };
+    const POLL_INTERVAL_MS: i32 = 500;
+
+    /// 保留中タイマーの `(handle, closure)`。
+    type Timer = (i32, Closure<dyn FnMut()>);
+
+    thread_local! {
+        /// ポーリングが飛行中のマウント ID（`fandhe-cap-background-task` の `driver.rs` の `POLLING` と同型）。
+        static POLLING: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
+        /// マウントごとの保留中タイマー（破棄時に `clearTimeout` してから closure を drop する）。
+        static TIMERS: RefCell<HashMap<u64, Timer>> =
+            RefCell::new(HashMap::new());
+    }
+
+    /// 画面の開始。取得先は実行時にも検証する（ビルド時の差し替え値を含む、A02・A03）。
+    /// 破棄済みマウントの操作は副作用を起こさず戻る（AGENTS.md の順序規約）。
+    async fn start(w: Window, mount_id: u64) -> Result<(), BackgroundDownloadError> {
+        if !is_supported(&w) {
+            return Err(BackgroundDownloadError::Unsupported("background download"));
+        }
+        let abs = resolve_url(&w, DOWNLOAD_URL)
+            .ok_or(BackgroundDownloadError::Internal("background download"))?;
+        check_url(&abs)?;
+        do_start(w, abs, move || is_live(mount_id), false).await
+    }
+
+    /// 保留中のタイマーを 1 本に保つ（古いものは止めてから closure を drop する）。
+    fn schedule_next_poll(applier: &Applier<BackgroundDownloadState>) {
+        let id = applier.mount_id();
+        let Some(w) = web_sys::window() else { return };
+        if !is_live(id) {
+            return;
+        }
+        let a = applier.clone();
+        let cb = Closure::wrap(Box::new(move || a.apply(|_| {})) as Box<dyn FnMut()>);
+        let handle = w
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                POLL_INTERVAL_MS,
+            )
+            .unwrap_or(0);
+        let old = TIMERS.with(|t| t.borrow_mut().insert(id, (handle, cb)));
+        if let Some((h, _)) = old {
+            w.clear_timeout_with_handle(h);
+        }
+    }
+
+    /// マウント破棄時（`on_mount_release` から）にタイマーと飛行中記録を解放する。
+    fn release_mount(mount_id: u64) {
+        POLLING.with(|p| {
+            p.borrow_mut().remove(&mount_id);
+        });
+        if let Some((h, _cb)) = TIMERS.with(|t| t.borrow_mut().remove(&mount_id))
+            && let Some(w) = web_sys::window()
+        {
+            w.clear_timeout_with_handle(h);
+        }
+    }
+
+    /// `mount_with_effect` へ渡す effect（要求の処理とポーリング、`background_task_effect` と同型）。
+    pub fn background_download_effect(
+        state: &BackgroundDownloadState,
+        applier: &Applier<BackgroundDownloadState>,
+    ) {
+        on_mount_release("background-download", release_mount);
+        let mount_id = applier.mount_id();
+
+        if let Some(request) = take_request(state) {
+            applier.apply(mark_in_flight);
+            let (generation, action) = (request.generation, request.action);
+            let applier = applier.clone();
+            let Some(w) = web_sys::window() else {
+                applier.apply(move |s| {
+                    finish_action(
+                        s,
+                        generation,
+                        Err(to_message(BackgroundDownloadError::Unsupported(""))),
+                    )
+                });
+                return;
+            };
+            wasm_bindgen_futures::spawn_local(async move {
+                let result = match action {
+                    Action::Start => start(w.clone(), mount_id).await,
+                    Action::Cancel => do_cancel(w.clone(), move || is_live(mount_id)).await,
+                };
+                // 完了の確定と直後の状態を 1 回の apply で反映する（古い view が 1 フレーム
+                // 出て二重開始できる窓を作らない）。
+                let view = to_view(do_status(&w).await);
+                applier.apply(move |s| {
+                    finish_action(s, generation, result.map_err(to_message));
+                    apply_snapshot(s, view);
+                });
+            });
+            return;
+        }
+
+        if state.phase != Phase::Idle {
+            return;
+        }
+        if !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
+            return;
+        }
+        let Some(w) = web_sys::window() else {
+            POLLING.with(|p| {
+                p.borrow_mut().remove(&mount_id);
+            });
+            return;
+        };
+        let prev = state.view.clone();
+        let started_generation = state.generation;
+        let applier = applier.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let status = do_status(&w).await;
+            POLLING.with(|p| {
+                p.borrow_mut().remove(&mount_id);
+            });
+            // 転送中と読み出し失敗は、送信を省く回でも次回を予約する（契約表 4）。
+            let keep_polling = matches!(
+                status,
+                Ok(DownloadStatus::Running { .. })
+                    | Err(BackgroundDownloadError::Internal(_))
+                    | Err(BackgroundDownloadError::Http(_))
+            );
+            let view = to_view(status);
+            if view != prev {
+                applier.apply(move |s| {
+                    if s.generation == started_generation && s.phase == Phase::Idle {
+                        apply_snapshot(s, view);
+                    }
+                });
+            }
+            if keep_polling {
+                schedule_next_poll(&applier);
+            }
+        });
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::background_download::{cancel, start};

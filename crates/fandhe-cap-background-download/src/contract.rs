@@ -25,7 +25,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1518）の契約。移すまで wasm32 は `Unsupported`。
+//! 本 crate の `web.rs` が実装する（#1518 で `fandhe-web-dom` から移した）。
 //! [`BackgroundDownload`] は依頼（`start`・`cancel`）と読み戻し（`status`）に分かれているので、Web も同期の
 //! `platform_background_download()` の wasm32 分岐で実装を返す（begin / poll は足さない。screen-orientation と同じ）。
 //! Background Fetch・Cache Storage は Promise のため、`start`・`cancel` の `Ok` は依頼を受け付けただけを表し、結果は `status` に表れる。
@@ -33,7 +33,7 @@
 //! - 経路: 専用の Service Worker（本 crate の `web/background-download-sw.js`。機能の宣言の `web.files` で `cargo fandhe build --os web`
 //!   が成果物の直下へ写す）を専用 scope で登録し、`fandhe-platform-web` の
 //!   Service Worker の土台で `active` を待ってから `backgroundFetch.fetch` を呼ぶ。保存先は Cache Storage で、key と世代の扱いは
-//!   移す前の `fandhe-web-dom::background_download` のまま（`current` を先に差し替えてから旧世代を消す）
+//!   移す前のまま（`current` を先に差し替えてから旧世代を消す）
 //! - 同期に返す失敗: secure context 外・`serviceWorker`・`BackgroundFetchManager`・`caches` のどれかが無い → `Unsupported`。
 //!   `start` の URL は document の base で絶対 URL にしてから `check_url` に通し（公開入口の入力を Web でも検証する）、
 //!   解決できなければ `InvalidInput("background download url")`、通らなければ `Http`。公開入口の前の依頼が確定する前の

@@ -22,8 +22,6 @@
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   [`file_association`] と同じ理由で純関数（事前判定・読了後の再確認・超過分の集約）のみ
 //!   `wasm32` gate の外に置く
-//! - [`background_download`]: 「バックグラウンドダウンロード」画面の Web 経路（親 #100、Issue #393）。
-//!   純関数（状態の判定・失敗の写像・表示値への変換）のみ `wasm32` gate の外に置く
 //! - [`url_scheme`]: 「カスタム URL scheme」画面の Web 経路（親 #1116、Issue #1219）。
 //!   [`file_association`] と同じ理由で純関数（登録結果の分類・ハンドラ URL）のみ `wasm32` gate の外に置く
 //! - [`share_receive`]: 「共有の受け取り」画面の Web 経路（親 #122、Issue #608）。
@@ -70,10 +68,6 @@ pub mod file_association;
 /// [`file_association`] と同じ理由で純関数は native からもテストできるようクレート単位の
 /// `wasm32` gate を外す。
 pub mod drag_drop;
-
-/// 型サンプル「バックグラウンドダウンロード」の Web 経路（Issue #393）。[`file_association`] と同じ理由で
-/// 純関数は native からもテストできるよう gate を外す。
-pub mod background_download;
 
 /// `wasm32` 専用。TASK-4.4-S4（Issue #82）のアクセシビリティ・SEO 要件の実ブラウザ確認
 /// （`scripts/web/verify-dom-a11y.sh`）専用のエントリポイント。検証専用であり、

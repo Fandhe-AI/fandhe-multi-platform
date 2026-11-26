@@ -1278,8 +1278,8 @@ pub fn mount_background_task_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「バックグラウンドダウンロード」（親 #100、Issue #393）を
-/// マウントする検証専用エントリポイント。`super::background_download::background_download_effect`
-/// が Background Fetch（`web/background-download-sw.js`）への依頼・取り消し・ポーリングを行う。
+/// マウントする検証専用エントリポイント。`fandhe_cap_background_download::driver::background_download_effect`
+/// が Background Fetch（機能 crate の `web/background-download-sw.js`）への依頼・取り消し・ポーリングを行う。
 #[wasm_bindgen]
 pub fn mount_background_download_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1289,7 +1289,7 @@ pub fn mount_background_download_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_background_download_screen(&initial_state),
         initial_state,
-        super::background_download::background_download_effect,
+        fandhe_cap_background_download::driver::background_download_effect,
     )
 }
 
