@@ -1717,19 +1717,24 @@ pub fn mount_file_watch_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「音声の再生」（親 #86、Issue #271）をマウントする
-/// 検証専用エントリポイント。`super::media_playback::audio_play_effect` が `<audio>` を駆動する。
-/// core 画面は 再生 / 一時停止 / 停止 の 3 ボタンを常に出すため、追加のボタンは不要。
+/// 検証専用エントリポイント。`fandhe_cap_media_playback::driver::audio_play_effect`（wasm32 版、#1517 で機能 crate へ移した）が
+/// `<audio>` を駆動する。core 画面は 再生 / 一時停止 / 停止 の 3 ボタンを常に出すため、追加のボタンは不要。
 #[wasm_bindgen]
 pub fn mount_audio_play_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
     let initial_state = AudioPlayState::default();
     let screen = current_audio_play_screen(&initial_state);
-    super::mount::mount_with_effect(
-        root,
-        screen,
-        initial_state,
-        super::media_playback::audio_play_effect,
-    )
+    super::mount::mount_with_effect(root, screen, initial_state, audio_play_with_now_playing)
+}
+
+/// 音声の再生の effect の後に、OS のメディア操作（Media Session）へ同期する。media-playback と now-playing-controls を
+/// 互いに依存させないため、合成は呼ぶ側の本 crate で行う（gallery の `screens/registry.rs` と同じ）。
+fn audio_play_with_now_playing(
+    state: &AudioPlayState,
+    applier: &super::mount::Applier<AudioPlayState>,
+) {
+    fandhe_cap_media_playback::driver::audio_play_effect(state, applier);
+    super::now_playing::sync(state, applier);
 }
 
 /// `root_id` が指す要素へ型サンプル「動画・音声の変換」（親 #91、Issue #315）をマウントする

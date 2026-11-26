@@ -17,6 +17,14 @@ fandhe-core = { path = "../fandhe-core" }
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
+# Web（wasm32）の再生（web.rs）と DOM 出力の画面の effect。Blob・blob URL・`<audio>` の生成と解放は土台
+# （`fandhe_platform_web::Audio`）が持つ。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Document", "EventTarget", "HtmlMediaElement", "Performance", "Window"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
@@ -26,6 +34,10 @@ jni = { workspace = true }
 windows = { workspace = true, features = ["std", "Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell"] }
 windows-core = { workspace = true }
 fandhe-platform-windows = { path = "../fandhe-platform-windows" }
+
+# web.rs の純関数（`play()` の拒否の写像）をネイティブの `cargo test` で試す。土台の `PlayError` は全ターゲットで使える。
+[dev-dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。

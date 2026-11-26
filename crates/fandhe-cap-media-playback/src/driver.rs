@@ -8,10 +8,9 @@
 //!
 //! [`platform_playback`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、
-//! Android: `android`、Windows: `windows`。いずれも実装済み）。それ以外は `UnsupportedMediaPlayback` 固定で、ダミーの成功実装へは倒さない。
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::media_playback`）。本 crate の `web.rs` へ移した後（#1517）は、
-//! `platform_playback` の wasm32 分岐が Web の実装を返して [`platform_media_playback`] がそれを渡す。DOM 出力の画面は
-//! 同名の wasm32 版 `audio_play_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を持つ。
+//! Android: `android`、Windows: `windows`、Web: `web`（#1517 で `fandhe-web-dom` から移した）。いずれも実装済み）。
+//! それ以外は `UnsupportedMediaPlayback` 固定で、ダミーの成功実装へは倒さない。DOM 出力の画面は同名の wasm32 版
+//! `audio_play_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を 1 つ持ち、公開入口と共有しない。
 //! 本ファイルのネイティブ版の effect は期限を `Instant` で測るため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 並行性
@@ -21,14 +20,18 @@
 //! 測り、期限切れ後は `stop` を呼んで遅れて始まった再生を残さず、後から届く `Playing` も捨てる。
 //! 再生位置は pull 型で、画面が `Loading` / `Playing` の間だけ [`POLL_INTERVAL`] で再描画を予約する。
 
-use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+use std::sync::{Arc, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 #[cfg(not(any(
     target_os = "windows",
     target_os = "macos",
     target_os = "ios",
-    target_os = "android"
+    target_os = "android",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedMediaPlayback;
 use crate::contract::{
@@ -40,6 +43,7 @@ use fandhe_core::screens::audio_play::{
     mark_command_taken, take_command,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// OS の生コードを含まない固定の失敗文言。
@@ -72,11 +76,19 @@ fn platform_playback() -> &'static Arc<dyn MediaPlayback> {
         {
             crate::windows::implementation()
         }
+        // 状態が非同期に変わったら次のフレームを起こす（iOS の delegate と同じ）。
+        #[cfg(target_arch = "wasm32")]
+        {
+            Arc::new(crate::web::WebMediaPlayback::new(std::rc::Rc::new(
+                fandhe_runtime::request_repaint,
+            )))
+        }
         #[cfg(not(any(
             target_os = "windows",
             target_os = "macos",
             target_os = "ios",
-            target_os = "android"
+            target_os = "android",
+            target_arch = "wasm32"
         )))]
         {
             Arc::new(UnsupportedMediaPlayback)
@@ -85,11 +97,13 @@ fn platform_playback() -> &'static Arc<dyn MediaPlayback> {
 }
 
 /// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Session {
     inner: Mutex<SessionInner>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct SessionInner {
     /// 処理済みの要求世代（`mark_command_taken` の反映前に二重処理しない）。
@@ -113,13 +127,17 @@ struct SessionInner {
 }
 
 /// 一時停止・停止の結果（非同期の失敗）を監視し続ける長さ。
+#[cfg(not(target_arch = "wasm32"))]
 const SETTLE_WINDOW: Duration = Duration::from_secs(2);
 
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
 /// Activity 再生成時（`android_main` の再実行）に、ドライバの記録を破棄して再生を止める。
 /// 画面状態は `default()` に戻るため、処理済み世代を残すと次の「再生」が飲み込まれる。
 pub fn reset_pending_tracking() {
+    // Web はネイティブ版の effect を持たない（Activity の再生成も無い）。
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(s) = SESSION.get() {
         let mut inner = s.inner.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(g) = inner.device_gen {
@@ -147,6 +165,7 @@ fn snapshot_failure(f: PlaybackFailure) -> AudioFailure {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn send_update(sender: &CompletionSender<AudioPlayState>, generation: u64, update: AudioUpdate) {
     // 受信側がドロップ済み（終了中）の送信失敗は無視してよい。
     let _ = sender.send(Box::new(move |s: &mut AudioPlayState| {
@@ -156,6 +175,7 @@ fn send_update(sender: &CompletionSender<AudioPlayState>, generation: u64, updat
 
 /// 1 フレームぶんの処理。要求の発送、snapshot の反映、期限判定を行い、
 /// 次に再描画を予約した間隔（予約しなければ `None`）を返す。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &AudioPlayState,
     sender: &CompletionSender<AudioPlayState>,
@@ -256,6 +276,7 @@ fn drive(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn handle_command(
     inner: &mut SessionInner,
     sender: &CompletionSender<AudioPlayState>,
@@ -323,6 +344,7 @@ fn handle_command(
 }
 
 /// 現在のプレーヤーの snapshot を、世代が一致するときだけ画面へ送る。
+#[cfg(not(target_arch = "wasm32"))]
 fn report_snapshot(
     inner: &mut SessionInner,
     sender: &CompletionSender<AudioPlayState>,
@@ -366,6 +388,7 @@ fn report_snapshot(
 }
 
 /// `registry.rs` の `effect` 区画から `audio_play` 画面用に配線される effect ドライバ。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn audio_play_effect(state: &AudioPlayState, sender: &CompletionSender<AudioPlayState>) {
     register_teardown();
     drive(
@@ -391,12 +414,346 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+pub use dom::audio_play_effect;
+
+/// 開始から期限以上経ったか（`performance.now()` の単調時計、ミリ秒）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn is_late(started_ms: f64, now_ms: f64) -> bool {
+    now_ms - started_ms >= START_DEADLINE.as_secs_f64() * 1000.0
+}
+
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
+/// マウントごとに `crate::web` の実装を 1 つ持つ。期限とポーリングは `performance.now()` と `setTimeout`・`setInterval` で張る。
+/// 実装と書き戻し（`Applier::apply`）は表の借用の外で呼ぶ。
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen_futures::spawn_local;
+
+    use super::*;
+    use crate::web::WebMediaPlayback;
+
+    type WebApplier = fandhe_platform_web::Applier<AudioPlayState>;
+    type Timer = (i32, Closure<dyn FnMut()>);
+
+    /// マウント 1 つの再生。
+    struct Mount {
+        applier: WebApplier,
+        pb: Rc<WebMediaPlayback>,
+        /// effect が最後に見た画面の世代。
+        generation: u64,
+        /// 処理済みの要求の世代（同じ要求を二重に始めない）。
+        dispatched: u64,
+        /// `load` が返した世代。
+        device_gen: Option<u64>,
+        /// 開始確定待ちの（画面の世代, 起点 `performance.now()`）。
+        pending: Option<(u64, f64)>,
+        timer: Option<Timer>,
+        poll: Option<Timer>,
+    }
+
+    thread_local! {
+        static MOUNTS: RefCell<HashMap<u64, Mount>> = RefCell::new(HashMap::new());
+    }
+
+    fn now_ms() -> f64 {
+        web_sys::window()
+            .and_then(|w| w.performance())
+            .map_or(0.0, |p| p.now())
+    }
+
+    fn set_timer(interval: bool, ms: u128, f: impl FnMut() + 'static) -> Option<Timer> {
+        let w = web_sys::window()?;
+        let cb: Closure<dyn FnMut()> = Closure::new(f);
+        let (f, ms) = (cb.as_ref().unchecked_ref(), ms as i32);
+        let id = if interval {
+            w.set_interval_with_callback_and_timeout_and_arguments_0(f, ms)
+        } else {
+            w.set_timeout_with_callback_and_timeout_and_arguments_0(f, ms)
+        };
+        id.ok().map(|id| (id, cb))
+    }
+
+    /// 表から取り出した後に呼ぶ（借用の内側で `Closure` を drop しない）。
+    fn clear_timer(t: Option<Timer>, interval: bool) {
+        if let (Some((id, _cb)), Some(w)) = (t, web_sys::window()) {
+            if interval {
+                w.clear_interval_with_handle(id);
+            } else {
+                w.clear_timeout_with_handle(id);
+            }
+        }
+    }
+
+    /// マウントの破棄（`fandhe_platform_web::on_mount_release`）。タイマーを止め、実装を drop して `<audio>`・購読を解放する。
+    fn release_mount(mount: u64) {
+        let Some(mut s) = MOUNTS.with(|m| m.borrow_mut().remove(&mount)) else {
+            return;
+        };
+        clear_timer(s.timer.take(), false);
+        clear_timer(s.poll.take(), true);
+        drop(s);
+    }
+
+    /// 実装の段が非同期に変わった。イベントのコールバックから同期に書き戻さず、次のタスクで反映する。
+    fn on_change(mount: u64) {
+        spawn_local(async move { report(mount) });
+    }
+
+    /// 今の段を画面へ写す。開始の確定は開始待ちのときだけ、期限を過ぎていれば失敗（期限切れ）で確定する。
+    fn report(mount: u64) {
+        let now = now_ms();
+        let Some((applier, pb, dg, g, snap, pending, timer)) = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            let dg = s.device_gen?;
+            let snap = s.pb.snapshot();
+            if snap.generation != dg {
+                return None;
+            }
+            if snap.phase == PlaybackPhase::Playing && s.pending.is_none() {
+                return None;
+            }
+            let pending = s.pending.take();
+            let t = s.timer.take();
+            Some((
+                s.applier.clone(),
+                Rc::clone(&s.pb),
+                dg,
+                s.generation,
+                snap,
+                pending,
+                t,
+            ))
+        }) else {
+            return;
+        };
+        clear_timer(timer, false);
+        let (g, phase) = match snap.phase {
+            PlaybackPhase::Playing => match pending {
+                Some((pg, started)) if is_late(started, now) => {
+                    let _ = pb.stop(dg);
+                    return applier.apply(move |s| expire(s, pg));
+                }
+                Some((pg, _)) => (pg, AudioPhase::Playing),
+                None => return,
+            },
+            PlaybackPhase::Ended => (g, AudioPhase::Ended),
+            PlaybackPhase::Interrupted => (g, AudioPhase::Interrupted),
+            PlaybackPhase::Failed(f) => {
+                let update = AudioUpdate::Failed(snapshot_failure(f));
+                return applier.apply(move |s| apply_update(s, g, update));
+            }
+            _ => return,
+        };
+        snapshot_to(&applier, g, phase, snap);
+    }
+
+    fn snapshot_to(
+        applier: &WebApplier,
+        g: u64,
+        phase: AudioPhase,
+        snap: crate::contract::PlaybackSnapshot,
+    ) {
+        let update = AudioUpdate::Snapshot {
+            phase,
+            position_ms: snap.position_ms,
+            duration_ms: snap.duration_ms,
+        };
+        applier.apply(move |s| apply_update(s, g, update));
+    }
+
+    /// 開始確定待ちが世代 `g` のままなら期限切れとして確定する。
+    fn expire_now(mount: u64, g: u64) {
+        let Some((applier, pb, dg, timer)) = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m
+                .get_mut(&mount)
+                .filter(|s| s.pending.map(|p| p.0) == Some(g))?;
+            s.pending = None;
+            Some((
+                s.applier.clone(),
+                Rc::clone(&s.pb),
+                s.device_gen,
+                s.timer.take(),
+            ))
+        }) else {
+            return;
+        };
+        clear_timer(timer, false);
+        if let Some(dg) = dg {
+            let _ = pb.stop(dg);
+        }
+        applier.apply(move |s| expire(s, g));
+    }
+
+    fn play(applier: &WebApplier, mount: u64, g: u64) {
+        let started = now_ms();
+        let Some((pb, device_gen)) = MOUNTS.with(|m| {
+            m.borrow()
+                .get(&mount)
+                .map(|s| (Rc::clone(&s.pb), s.device_gen))
+        }) else {
+            return;
+        };
+        let fail = |e: &MediaPlaybackError| {
+            let f = to_failure(e);
+            applier.apply(move |s| apply_update(s, g, AudioUpdate::Failed(f)));
+        };
+        // 失敗・未読み込みでなければ同じ `<audio>` を続きから鳴らす。
+        let snap = pb.snapshot();
+        let reuse = device_gen.filter(|&dg| {
+            snap.generation == dg
+                && !matches!(snap.phase, PlaybackPhase::Idle | PlaybackPhase::Failed(_))
+        });
+        let dg = match reuse.map_or_else(|| pb.load(demo_wav()), Ok) {
+            Ok(dg) => dg,
+            Err(e) => return fail(&e),
+        };
+        let timer = set_timer(false, START_DEADLINE.as_millis(), move || {
+            spawn_local(async move { expire_now(mount, g) });
+        });
+        let old = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            s.device_gen = Some(dg);
+            s.generation = g;
+            s.pending = Some((g, started));
+            std::mem::replace(&mut s.timer, timer)
+        });
+        clear_timer(old, false);
+        // effect の同期区間で、表の借用の外から呼ぶ（クリックと同じタスク。ユーザー操作の扱いが保たれる）。
+        if let Err(e) = pb.play(dg) {
+            halt(mount, None);
+            fail(&e);
+        }
+    }
+
+    /// 一時停止・停止（`rewind` が `Some(true)` なら停止）。保留中の確定待ちと期限タイマーも解除する。
+    fn halt(mount: u64, rewind: Option<bool>) {
+        let Some((pb, dg, timer)) = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            s.pending = None;
+            Some((Rc::clone(&s.pb), s.device_gen, s.timer.take()))
+        }) else {
+            return;
+        };
+        clear_timer(timer, false);
+        if let (Some(rewind), Some(dg)) = (rewind, dg) {
+            let _ = if rewind { pb.stop(dg) } else { pb.pause(dg) };
+        }
+    }
+
+    /// 再生中の位置表示用ポーリング。確定済みで鳴っている間だけ通知する（契約表 4）。
+    fn ensure_poll(mount: u64) {
+        let needs = MOUNTS.with(|m| m.borrow().get(&mount).is_some_and(|s| s.poll.is_none()));
+        if !needs {
+            return;
+        }
+        let poll = set_timer(true, POLL_INTERVAL.as_millis(), move || {
+            let Some((applier, g, snap)) = MOUNTS.with(|m| {
+                let m = m.borrow();
+                let s = m.get(&mount).filter(|s| s.pending.is_none())?;
+                let snap = s.pb.snapshot();
+                (Some(snap.generation) == s.device_gen && snap.phase == PlaybackPhase::Playing)
+                    .then(|| (s.applier.clone(), s.generation, snap))
+            }) else {
+                return;
+            };
+            let a = applier.clone();
+            spawn_local(async move { snapshot_to(&a, g, AudioPhase::Playing, snap) });
+        });
+        let unused = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            if s.poll.is_some() {
+                return poll;
+            }
+            s.poll = poll;
+            None
+        });
+        clear_timer(unused, true);
+    }
+
+    /// DOM 出力の画面の effect（`fandhe-web-dom` の demo が now-playing-controls の同期と合成して渡す）。
+    /// 世代の照合 → 要求の発送 → ポーリングの張り外しの順。
+    pub fn audio_play_effect(state: &AudioPlayState, applier: &WebApplier) {
+        register_teardown();
+        fandhe_platform_web::on_mount_release("media-playback", release_mount);
+        let mount = applier.mount_id();
+        let missing = MOUNTS.with(|m| !m.borrow().contains_key(&mount));
+        if missing {
+            let mount_rec = Mount {
+                applier: applier.clone(),
+                pb: Rc::new(WebMediaPlayback::new(Rc::new(move || on_change(mount)))),
+                generation: state.generation,
+                dispatched: 0,
+                device_gen: None,
+                pending: None,
+                timer: None,
+                poll: None,
+            };
+            MOUNTS.with(|m| m.borrow_mut().insert(mount, mount_rec));
+        }
+        // 1. 画面の世代を反映し、古い世代の確定待ちは捨てる。
+        let stale = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            s.generation = state.generation;
+            if s.pending.is_some_and(|p| p.0 != state.generation) {
+                s.pending = None;
+                return s.timer.take();
+            }
+            None
+        });
+        clear_timer(stale, false);
+        // 2. 発送。同じ世代は二重に始めない（契約表 2）。
+        if let Some((cmd, g)) = take_command(state) {
+            let fresh = MOUNTS.with(|m| {
+                m.borrow_mut().get_mut(&mount).is_some_and(|s| {
+                    let fresh = s.dispatched != g;
+                    s.dispatched = g;
+                    fresh
+                })
+            });
+            if fresh {
+                applier.apply(move |s| mark_command_taken(s, g));
+                match cmd {
+                    AudioCommand::Play => play(applier, mount, g),
+                    AudioCommand::Pause => halt(mount, Some(false)),
+                    AudioCommand::Stop => halt(mount, Some(true)),
+                }
+            }
+        }
+        // 3. ポーリングは Loading / Playing の間だけ。
+        if matches!(state.phase, AudioPhase::Loading | AudioPhase::Playing) {
+            ensure_poll(mount);
+        } else {
+            let p = MOUNTS.with(|m| m.borrow_mut().get_mut(&mount).and_then(|s| s.poll.take()));
+            clear_timer(p, true);
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::PlaybackSnapshot;
     use fandhe_core::screens::audio_play::{pause, play, stop};
     use std::sync::mpsc;
+
+    #[test]
+    fn late_boundary() {
+        assert!(!is_late(100.0, 5099.0));
+        assert!(is_late(100.0, 5100.0));
+    }
 
     struct FakeSt {
         r#gen: u64,

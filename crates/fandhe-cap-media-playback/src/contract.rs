@@ -28,11 +28,12 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 本トレイトは要求を同期で受けて結果を [`MediaPlayback::snapshot`] で読む形のため、Web もそのまま実装する。
 //!
 //! - 入口: `platform_media_playback()` の wasm32 分岐が Web の実装を返す。実装は id だけを持ち、`<audio>`・blob URL・購読・
-//!   `Closure` は `web.rs` の thread_local の表に置く（JS の値は wasm32 の 1 スレッドから出ない）
+//!   `Closure` は `web.rs` の thread_local の表に置く（JS の値は wasm32 の 1 スレッドから出ない）。段が非同期に変わったら
+//!   `fandhe_runtime::request_repaint()` で次のフレームを起こす
 //! - load: 0 バイトと 16 MiB 超（Apple・Windows・Android と同じ上限）は `InvalidInput("media_playback wav")`。前の世代を解放してから、
 //!   `fandhe_platform_web` の音声の土台（`fandhe-platform-web` の crate doc）で DOM に入れない `<audio>` を開く。`loadedmetadata` を
 //!   待たずに `Ready` にする（長さは分かった時点で `duration_ms` に入れる）。開けなければ作りかけを残さず `Internal`
@@ -42,7 +43,7 @@
 //!   それ以外 → `Failed(Internal)`。`ended` → `Ended`、`error` → `Failed(Decode)`
 //! - pause・stop: 同期に反映する（stop は先頭へ戻して `Ready`）。[`MediaPlayback::play_progress`] は `None`
 //! - ライフサイクル: `pagehide`（bfcache を含む）と `visibilitychange`（hidden）で一時停止して `Interrupted` にし、`pageshow`・visible で
-//!   戻っても再開しない。2 つの購読は移す前の `fandhe-web-dom::media_playback` と同じく実装が持つ
+//!   戻っても再開しない。2 つの購読は移す前の `fandhe-web-dom::media_playback` と同じく実装が持ち、shutdown・drop で外す
 //! - 期限: [`START_DEADLINE`] は呼び出し側が測る（ネイティブと同じ）。Web では `performance.now()` で測り、`Instant::now()`・
 //!   `SystemTime::now()` は使わない
 //! - shutdown: 購読を外す → `pause()` → `src` を外す → blob URL を revoke の順（土台の drop 1 か所）。冪等
