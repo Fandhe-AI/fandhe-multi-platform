@@ -23,7 +23,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 本トレイトは同期で渡して OS の操作を [`SharedOsCommand`] から読む形のため、Web もそのまま実装する。
 //!
 //! - 入口: `platform_now_playing_controls()` の wasm32 分岐が Web の実装を返す。実装は JS の値を持たず、登録した handler の
@@ -36,6 +36,7 @@
 //! - clear: `metadata` を外して `playbackState` を `none` にする。action handler は `null` にせず残し、受け口は
 //!   [`SharedOsCommand::disarm`] で閉じる（`null` にするとブラウザの既定動作がページの `<audio>` を直接動かすため。トレイトの
 //!   「受け口を外す」は Web ではこの意味）。handler を外すのは持ち主が替わるときと shutdown
+//!   （shutdown は持ち主が公開入口かマウントかを問わず外し、DOM 出力の画面の全マウントの受け口も disarm する）
 //! - 持ち主: `mediaSession` はページに 1 つなので、最後に publish した側（公開入口か、DOM 出力の画面の 1 マウント）が持つ。替わるときは
 //!   前の持ち主の表示と handler を外し、その受け口を disarm する
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの
