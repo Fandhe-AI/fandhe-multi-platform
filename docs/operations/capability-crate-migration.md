@@ -261,6 +261,23 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     タイマー・`mediaSession` の handler が残らないことを試験か手順で確かめる（#1599 の取り残しを繰り返さない）
   - 移す前に直す既存の不具合は無い（4 機能とも `release_features` に行があり、時刻は `performance.now()` で測り、`Instant`・
     `SystemTime` を使わない）
+- Service Worker を使う 2 機能（#1518 の background-task・background-download）も上の形にそろえる。違いと足すことは次のとおり
+  （`consumer-app-structure.md` 8.2 節）
+  - 先に `cargo-fandhe` に機能の宣言 `web.files`（機能 crate の中のファイルを Web の成果物の直下へ写す。アプリの `web/` と同名なら
+    エラー）を足す PR と、`fandhe-platform-web` に Service Worker の土台（`service_worker`）を足す PR を出す。土台の PR で、今の
+    `fandhe-web-dom` の `background_download.rs` が借りている `background_task.rs` の `wait_until_active`・`to_device_error` と、
+    2 画面が別々に持つ登録・例外の `name` の分類を土台へ寄せる
+  - 2 crate とも trait が依頼と読み戻しに分かれているので、`platform_<stem>()` に wasm32 分岐を足して Web の実装を返す
+    （screen-orientation と同じ）。`shutdown` を持たないので `register_teardown()` は呼ばない
+  - 2 crate ともネイティブ版の effect（`std::thread::spawn`）を `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。
+    background-download はマウントの破棄を `on_mount_release` で解き、`release_features` の行を消す。background-task は 1 回限りの
+    タイマーだけで、解放の登録は要らない
+  - Service Worker のスクリプト（`fandhe-web-dom/web/background-*-sw.js`）は機能 crate の `web/` へ `git mv` し、
+    `scripts/web/build-wasm-dom.sh` の写し元を直す
+  - 機能ごとの PR では依頼の確定（成功・失敗）・画面の破棄の後に、表・進行中の印・`Closure`・タイマーが残らないことを試験か手順で
+    確かめる（#1599 の取り残しを繰り返さない）
+  - 移す前に直す既存の不具合は無い（background-download は `release_features` に行があり、background-task のタイマーは 1 回限り。
+    どちらも `Instant`・`SystemTime` を使わない）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す

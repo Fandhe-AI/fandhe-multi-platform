@@ -385,6 +385,16 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     どれも戻っても再開しません
   - now-playing-controls の `clear` は Web では action handler を `null` にせず、受け口を disarm して閉じます（`null` にすると
     ブラウザの既定動作がページの `<audio>` を直接動かすため）
+- Service Worker を使う 2 機能（background-task・background-download。#1518）の Web は、trait が依頼と読み戻しに分かれているため、
+  `platform_<stem>()` の wasm32 分岐で Web の実装を返します（screen-orientation と同じ）。正は各 crate の `contract.rs` の
+  「Web（wasm32）」節と、`fandhe-platform-web` の crate doc です
+  - 専用の Service Worker の登録と `active` 待ち・例外の `name` の分類は、`fandhe-platform-web` の Service Worker の土台を共有します。
+    スクリプトは機能 crate の `web/` に置き、機能の宣言の `web.files` で `cargo fandhe build --os web` が成果物の直下へ写します
+  - 依頼の `Ok` は受け付けただけを表し、非同期の失敗は次の依頼まで読み戻しに表れます（background-task は `state` の `Err`、
+    background-download は `status` の `Failed`）。前の依頼が確定する前の依頼は busy で断ります
+  - 読み戻しは最後に読んだ値を返し、飛行中でなければ非同期に読み直して、変わったら `request_repaint()` を呼びます。
+    最初の読み出しが終わるまでは `Err` で、未予約・未開始と見せません
+  - 公開入口と画面（DOM 出力のマウントごと）は表を共有しません。ブラウザ側の保存先と Service Worker の登録はオリジンに 1 つです
 - 次の機能は非同期の入口を要しません。同期の入口が OS の完了まで待って実結果を返せる機能と、
   実機能に届く経路がどこにもない OS（対応表で `no` や保留のもの。`Unsupported` 固定）です
 - 保存先の解決（Android の `data_dir`・iOS の `documents_dir`・デスクトップの既定）は `fandhe-cap-local-storage-kv` が持ちます。

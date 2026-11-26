@@ -7,6 +7,10 @@
 //!
 //! [`implementation`] は全対象 OS の最終形。macOS は `apple_background_download`（本 issue）、iOS・Android・
 //! Windows は各 `*_background_download.rs` の実装が返る。
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::background_download`）。本 crate の `web.rs` へ移した後（#1518）は、
+//! [`platform_background_download`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `background_download_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は `std::thread::spawn` を使うため
+//! wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # ポーリング
 //!

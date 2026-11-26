@@ -43,6 +43,34 @@
 //! - **[`ScheduleState::Ran`] の意味**: 直近の予約が実行済みであることの参考値。
 //!   プロセス再起動後や取り消し後は `NotScheduled` を返してよい。実行結果そのものは
 //!   [`BackgroundTask::last_run`] が永続化する
+//!
+//! # Web（wasm32）
+//!
+//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1518）の契約。移すまで wasm32 は `Unsupported`。
+//! [`BackgroundTask`] は依頼（`schedule`・`cancel`）と読み戻し（`state`・`last_run`）に分かれているので、Web も同期の
+//! `platform_background_task()` の wasm32 分岐で実装を返す（begin / poll は足さない。screen-orientation と同じ）。
+//! Background Sync・IndexedDB は Promise のため、`schedule`・`cancel` の `Ok` は依頼を受け付けただけを表し、結果は読み戻しに表れる。
+//!
+//! - 経路: 専用の Service Worker（本 crate の `web/background-task-sw.js`。機能の宣言の `web.files` で `cargo fandhe build --os web` が
+//!   成果物の直下へ写す）を専用 scope で登録し、`sync.register(tag)` を呼ぶ。`fandhe-platform-web` の Service Worker の土台で
+//!   `active` を待つ。保存先（IndexedDB の予約の印と [`RECORD_KEY`]）・予約の印の token・失敗時の後片付けは移す前の
+//!   `fandhe-web-dom::background_task` のまま
+//! - 同期に返す失敗: secure context 外・`serviceWorker`・`SyncManager`・`indexedDB` のどれかが無い → `Unsupported`。公開入口の前の
+//!   依頼が確定する前の `schedule`・`cancel` は `Internal("background task busy")`（待ち行列にしない）
+//! - schedule・cancel の非同期の失敗: 例外の `name` だけで分け（`SecurityError` → `Unsupported`、`NotAllowedError` →
+//!   `PermissionDenied`、それ以外 → `Internal`）、次の `schedule`・`cancel` まで `state` がその `Err` を返す（予約の成功を装わない）
+//! - state・last_run: 最後に読んだ値を返し、読み出しが飛行中でなければ 1 回だけ非同期に読み直す。値が変わったら置いてから
+//!   `fandhe_runtime::request_repaint()`。最初の読み出しが終わるまで、と読み出しに失敗した回は `Err(Internal)`
+//!   （`NotScheduled`・未実行と見せない）。判定は移す前と同じく予約の印の有無で、sync tag は見ない
+//! - 公開入口と DOM 出力の画面は表を共有しない（公開入口はページに 1 つ）。IndexedDB・Service Worker の登録はオリジンに 1 つなので
+//!   共有し、同時に使ったときの順序は複数タブと同じく守らない
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::background_task_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
+//!   同じに動かす（マウントごとのポーリング、読み出しの失敗で表示を壊さない、世代の照合）。ポーリングのタイマーは 1 回限りで、
+//!   破棄済みのマウントへの書き戻しは `Applier` が捨てるため、解放の登録は要らない（移す前と同じ）
+//! - 期限は土台の `active` 待ち（有限回）だけで、経過時間は測らない。予約の時刻は移す前と同じく `Date.now()` の壁時計で、
+//!   `Instant`・`SystemTime` は使わない。`pagehide`・`visibilitychange` は購読しない（ページを閉じても実行されるのが目的）。
+//!   `shutdown` を持たないので `register_teardown()` は不要
+//! - 例外の `message` は画面・ログへ出さない
 
 use crate::error::BackgroundTaskError;
 
