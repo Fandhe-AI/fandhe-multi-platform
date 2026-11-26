@@ -18,6 +18,7 @@
 //! URL・例外の中身は `console` へ出さない（security.md A09）。
 
 use fandhe_core::screens::url_scheme_show::{ActionFailure, ActionOutcome, ShortcutStatus};
+use fandhe_device::url_scheme::{UrlInbox, WEB_SCHEME};
 
 /// ショートカット宣言の状態を画面区分へ写す純関数。
 /// 表示は検知できないので成功側は `Declared` 止まり。非 secure は PWA を入れられず、
@@ -65,6 +66,16 @@ pub(crate) fn classify_register(
     Ok(ActionOutcome::AwaitingConfirmation)
 }
 
+/// クエリ文字列（`location.search`）の `url` を受け口へ通す純関数。`url` が無ければ受信として数えない。
+/// UrlSearchParams は不正 UTF-8 を U+FFFD へ置換して検査をすり抜けるため使わず、置換なしで復号する。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn ingest_search(inbox: &UrlInbox, search: &str, now_unix_ms: u64) {
+    if let Some(raw) = fandhe_platform_web::query_param_bytes(search, "url") {
+        // 弾いた場合も件数へ反映済みのため結果は捨てる。
+        let _ = inbox.receive_bytes(Some(&raw), WEB_SCHEME, now_unix_ms);
+    }
+}
+
 /// 自オリジン + 現在のパスからハンドラ URL を組み立てる（外部入力は混ぜない）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn handler_url(origin: &str, pathname: &str) -> String {
@@ -83,7 +94,7 @@ mod web {
     use js_sys::{Function, Reflect};
     use wasm_bindgen::JsValue;
 
-    use super::{classify_register, classify_shortcut, handler_url};
+    use super::{classify_register, classify_shortcut, handler_url, ingest_search};
     use crate::mount::Applier;
 
     static INBOX: UrlInbox = UrlInbox::new();
@@ -98,11 +109,7 @@ mod web {
             let Ok(search) = window.location().search() else {
                 return;
             };
-            // UrlSearchParams は不正 UTF-8 を U+FFFD へ置換して検査をすり抜けるため使わない。
-            if let Some(raw) = fandhe_platform_web::query_param_bytes(&search, "url") {
-                // 弾いた場合も件数へ反映済みのため結果は捨てる。
-                let _ = INBOX.receive_bytes(Some(&raw), WEB_SCHEME, js_sys::Date::now() as u64);
-            }
+            ingest_search(&INBOX, &search, js_sys::Date::now() as u64);
         });
     }
 
@@ -204,6 +211,34 @@ mod tests {
             classify_register(true, true, false),
             Ok(ActionOutcome::AwaitingConfirmation)
         );
+    }
+
+    /// 起動時のクエリの読み方（`url` が無ければ数えない・置換なしで復号して検査に通す）を固める。
+    #[test]
+    fn ingest_search_counts_only_url_and_rejects_invalid_bytes() {
+        let inbox = UrlInbox::new();
+        ingest_search(&inbox, "?screen=url_scheme_show", 1);
+        assert_eq!(inbox.snapshot().seq, 0);
+
+        ingest_search(
+            &inbox,
+            "?screen=url_scheme_show&url=web%2Bfandhe%3A%2F%2Fa%2Fb",
+            2,
+        );
+        let snap = inbox.snapshot();
+        assert_eq!((snap.seq, snap.rejected), (1, 0));
+        let last = snap.last.expect("受け取った URL");
+        assert_eq!(
+            (last.url.as_str(), last.received_at_unix_ms),
+            ("web+fandhe://a/b", 2)
+        );
+
+        // 不正 UTF-8・scheme 違いは弾いて件数だけ数え、最新の 1 件は残る。
+        ingest_search(&inbox, "?url=web%2Bfandhe%3A%2F%2F%FF", 3);
+        ingest_search(&inbox, "?url=https%3A%2F%2Fx", 4);
+        let snap = inbox.snapshot();
+        assert_eq!((snap.seq, snap.rejected), (3, 2));
+        assert_eq!(snap.last.expect("前の 1 件").url, "web+fandhe://a/b");
     }
 
     #[test]
