@@ -13,6 +13,11 @@
 //!
 //! dispatch（[`platform_ar`]）は全対象 OS の最終形。iOS は `ios.rs`（ARKit、Issue #308。
 //! 非対応端末は `Unsupported`）、Web は `fandhe-web-dom` 側（(c)）、他 OS は対象外で `UnsupportedAr` 固定。
+//!
+//! Web は今は本ドライバを通らない（`fandhe-web-dom::ar`）。本 crate の `web.rs` へ移した後（#1520）は、
+//! [`platform_ar`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `ar_show_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
+//! （`contract` の「Web（wasm32）」）。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

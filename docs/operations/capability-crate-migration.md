@@ -290,6 +290,17 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
   - manifest の `shortcuts`・`file_handlers` は `fandhe-web-dom` の基礎 manifest に残す（着地 URL がアプリごとに違うため）
   - 移す前に直す既存の不具合は無い（file-association は `release_features` に行があり、4 つとも受信時刻に `Date.now()` を使い、
     `Instant`・`SystemTime` を使わない）
+- WebXR の 2 機能（#1520 の ar・ar-camera-view）も上の形にそろえる。違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
+  - 2 機能は同じ crate（`fandhe-cap-ar`）で Web の実装も 1 つなので、`fandhe-platform-web` に土台は足さない（理由は同 crate の doc）。
+    `ar.rs` を `web.rs` へ移す 1 本の PR で、2 機能の対応表の行を一緒に更新する
+  - compass-heading（#1506）と同じく、`platform_ar()` に wasm32 分岐を足して Web の実装を返し、ネイティブ版の `ar_show_effect`
+    （`Instant::now()` に届く）を `cfg(not(target_arch = "wasm32"))` で外して同名の wasm32 版を置く。期限は `performance.now()` で測る
+  - セッションはページに 1 本で、公開入口と DOM 出力の画面が同じものを読む。`dom-overlay` の root は公開入口が `document.body`、
+    画面がマウント先。マウントの解放は `on_mount_release` で登録し、`release_features` の行を消す。`shutdown` を持たないので
+    `register_teardown()` は呼ばない
+  - `fandhe-web-dom` の `is_current` は ar だけが使うので、移すときに消す
+  - 移す前に直す既存の不具合は無い（`Instant::now()` に届くのはネイティブ版の effect だけで、`fandhe-web-dom` の `ar` は
+    `performance.now()` で測っている）
 - 移した機能の対応表の web セルは、`impl` を機能 crate へ書き直し、`detail` の「DOM 出力のみ」と `note` 先頭の
   「`#[fandhe::main]`（egui の canvas）の Web では Unsupported」を外す
 - wasm32 で解決できない依存（`ureq` など）は native の target 依存にし、driver も `cfg(not(target_arch = "wasm32"))` で外す
