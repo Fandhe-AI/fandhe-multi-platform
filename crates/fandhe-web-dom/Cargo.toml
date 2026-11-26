@@ -55,7 +55,7 @@ fandhe-cap-flashlight = { path = "../fandhe-cap-flashlight" }
 fandhe-cap-network-status = { path = "../fandhe-cap-network-status" }
 # location の Web 実装（`location_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
 fandhe-cap-location = { path = "../fandhe-cap-location" }
-# background-task の契約（`RunRecord`・`RECORD_KEY`・`decode_record`）の正本。Web 経路の実装本体は `src/background_task.rs` に残る。
+# background-task の DOM 出力の画面の effect（wasm32 版 `driver::background_task_effect`。Web 実装は機能 crate の `web.rs`、#1518）。
 fandhe-cap-background-task = { path = "../fandhe-cap-background-task" }
 # foldable-posture の Web 実装（`foldable_posture_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
 fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
@@ -274,19 +274,6 @@ web-sys = { workspace = true, features = [
     # PR #1020 レビュー対応: Esc によるドラッグ取り消しは `dragend`（ドラッグ元でのみ
     # 発火）に頼らず `keydown` で検知する（drag_drop.rs モジュール doc 参照）。
     "KeyboardEvent",
-    # Issue #1047: バックグラウンド処理（`background_task` モジュール、Background
-    # Synchronization API + IndexedDB）。`SyncManager` は web-sys に型が無いため
-    # Reflect 経由で呼ぶ（モジュール doc「非対応判定」節参照）。登録・`active` 待ちは
-    # `fandhe-platform-web` の Service Worker の土台（#1518）が持ち、ここは登録の型だけ使う。
-    "ServiceWorkerRegistration",
-    "IdbFactory",
-    "IdbDatabase",
-    "IdbOpenDbRequest",
-    "IdbRequest",
-    "IdbTransaction",
-    "IdbTransactionMode",
-    "IdbObjectStore",
-    "DomStringList",
     # Issue #1219: カスタム URL scheme（`url_scheme` モジュール）。クエリ `url` の読み取り。
     "Location",
     # Issue #608: 共有の受け取り（`share_receive` モジュール）。共有パラメーターを

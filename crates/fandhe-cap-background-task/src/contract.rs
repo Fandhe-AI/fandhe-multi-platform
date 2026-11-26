@@ -46,15 +46,14 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1518）の契約。移すまで wasm32 は `Unsupported`。
+//! 本 crate の `web.rs` が実装する（#1518 で `fandhe-web-dom` から移した）。
 //! [`BackgroundTask`] は依頼（`schedule`・`cancel`）と読み戻し（`state`・`last_run`）に分かれているので、Web も同期の
 //! `platform_background_task()` の wasm32 分岐で実装を返す（begin / poll は足さない。screen-orientation と同じ）。
 //! Background Sync・IndexedDB は Promise のため、`schedule`・`cancel` の `Ok` は依頼を受け付けただけを表し、結果は読み戻しに表れる。
 //!
 //! - 経路: 専用の Service Worker（本 crate の `web/background-task-sw.js`。機能の宣言の `web.files` で `cargo fandhe build --os web` が
 //!   成果物の直下へ写す）を専用 scope で登録し、`sync.register(tag)` を呼ぶ。`fandhe-platform-web` の Service Worker の土台で
-//!   `active` を待つ。保存先（IndexedDB の予約の印と [`RECORD_KEY`]）・予約の印の token・失敗時の後片付けは移す前の
-//!   `fandhe-web-dom::background_task` のまま
+//!   `active` を待つ。保存先（IndexedDB の予約の印と [`RECORD_KEY`]）・予約の印の token・失敗時の後片付けは移す前のまま
 //! - 同期に返す失敗: secure context 外・`serviceWorker`・`SyncManager`・`indexedDB` のどれかが無い → `Unsupported`。公開入口の前の
 //!   依頼が確定する前の `schedule`・`cancel` は `Internal("background task busy")`（待ち行列にしない）
 //! - schedule・cancel の非同期の失敗: 例外の `name` だけで分け（`SecurityError` → `Unsupported`、`NotAllowedError` →

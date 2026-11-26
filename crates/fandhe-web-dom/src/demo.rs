@@ -1252,7 +1252,7 @@ pub fn mount_checkbox_list_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「バックグラウンド処理」（親 #1042、Issue #1047）を
-/// マウントする検証専用エントリポイント。`super::background_task::background_task_effect`
+/// マウントする検証専用エントリポイント。`fandhe_cap_background_task::driver::background_task_effect`
 /// を effect として渡すため、「予約する」「予約を取り消す」ボタン → Background
 /// Synchronization API（`web/background-task-sw.js`）経由の予約・取り消しと、
 /// `Scheduled` の間の定期ポーリングが動く。
@@ -1260,7 +1260,7 @@ pub fn mount_checkbox_list_screen(root_id: &str) -> Result<(), JsValue> {
 /// 画面は `current_screen(&BackgroundTaskState::default())`（= 要求なしの状態）で固定
 /// する（`mount` は `Screen<S>` の再構築に対応しないため、他画面と同じ理由で両ボタンが
 /// 表示され続けるが、`fandhe_core::screens::background_task` 側が `Idle` 以外・
-/// `Scheduled` 中を no-op にするため実害は無い、`background_task.rs` モジュール doc参照）。
+/// `Scheduled` 中を no-op にするため実害は無い、機能 crate の `driver.rs` の `dom` モジュール doc 参照）。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
 /// （panic を API 契約にしない方針、coding-rust.md 準拠）。
@@ -1273,7 +1273,7 @@ pub fn mount_background_task_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         current_background_task_screen(&initial_state),
         initial_state,
-        super::background_task::background_task_effect,
+        fandhe_cap_background_task::driver::background_task_effect,
     )
 }
 
