@@ -18,9 +18,8 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom`（今は `url_scheme.rs` の中）から本 crate の `web.rs` へ移した後（#1519）の契約。移すまで wasm32 は
-//! `Unsupported`。[`AppShortcuts::install`] は同期に結果を返せるので、Web も `platform_app_shortcuts()` の wasm32 分岐（検査の wrapper の
-//! 内側）で実装を返す。
+//! Web の実装は本 crate の `web.rs`（#1519 で `fandhe-web-dom` の `url_scheme.rs` から移した）。[`AppShortcuts::install`] は同期に
+//! 結果を返せるので、Web も `platform_app_shortcuts()` の wasm32 分岐（検査の wrapper の内側）で実装を返す。
 //!
 //! - 項目は Web App Manifest の `shortcuts` の静的宣言で、iOS と同じく `spec` はブラウザへ渡さず、宣言との一致も照合しない
 //!   （検査 [`ShortcutSpec::validate`] は入口が先に通す）。選ばれると `url` が url-scheme の受け口（クエリ `url`）に入る

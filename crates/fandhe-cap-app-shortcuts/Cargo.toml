@@ -15,6 +15,11 @@ fandhe-core = { path = "../fandhe-core" }
 fandhe-runtime = { path = "../fandhe-runtime" }
 thiserror = { workspace = true }
 
+# Web（wasm32）の manifest の宣言の確認（web.rs）と DOM 出力の画面の effect（`Applier`）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+web-sys = { workspace = true, features = ["Document", "Element", "Window"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }
 jni = { workspace = true }
@@ -40,6 +45,9 @@ windows = { workspace = true, features = [
 # Windows のタスクの起動引数が url-scheme の起動引数の解釈（生コマンドライン照合）を通ることをテストで固定する。
 [dev-dependencies]
 fandhe-cap-url-scheme = { path = "../fandhe-cap-url-scheme" }
+# Web の manifest（`fandhe-web-dom/web/manifest.webmanifest`）の `shortcuts.url` を url-scheme の受け口と同じ読み方・検査で確かめる。
+fandhe-device = { path = "../fandhe-device" }
+fandhe-platform-web = { path = "../fandhe-platform-web" }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。

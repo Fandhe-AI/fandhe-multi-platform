@@ -1335,12 +1335,15 @@ version = "0.2.0"
 dependencies = [
  "fandhe-cap-url-scheme",
  "fandhe-core",
+ "fandhe-device",
  "fandhe-platform-android",
  "fandhe-platform-apple",
+ "fandhe-platform-web",
  "fandhe-platform-windows",
  "fandhe-runtime",
  "jni 0.22.4",
  "thiserror 2.0.20",
+ "web-sys",
  "windows 0.61.3",
 ]
 
@@ -3671,6 +3674,7 @@ dependencies = [
  "fandhe-cap-accessibility-prefs",
  "fandhe-cap-app-badge",
  "fandhe-cap-app-lifecycle",
+ "fandhe-cap-app-shortcuts",
  "fandhe-cap-ar",
  "fandhe-cap-audio-devices",
  "fandhe-cap-autofill-otp",
