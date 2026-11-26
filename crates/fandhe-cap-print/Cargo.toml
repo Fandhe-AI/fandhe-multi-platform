@@ -25,6 +25,13 @@ jni = { workspace = true }
 fandhe-platform-windows = { path = "../fandhe-platform-windows" }
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs"] }
 
+# Web 実装（`web.rs`）は `window.print()` と印刷用ブロック（文章・2D の canvas・画面 DOM の複製）を使う（#1521 で
+# `fandhe-web-dom` から移した）。DOM 出力の画面の effect は `fandhe-platform-web` の `Applier` を受け取る。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "Node", "NodeList", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageData"] }
+
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }

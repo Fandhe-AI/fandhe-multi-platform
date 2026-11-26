@@ -83,7 +83,7 @@ fandhe-cap-compose-mail-sms = { path = "../fandhe-cap-compose-mail-sms" }
 fandhe-cap-barcode-scan = { path = "../fandhe-cap-barcode-scan" }
 # nfc の Web 実装（`nfc_read_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
 fandhe-cap-nfc = { path = "../fandhe-cap-nfc" }
-# print の契約（`PrintRequest` の検査）。Web 実装本体は本クレートに残る。
+# print の Web 実装（`print_page_effect`・`print_screen_page_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
 fandhe-cap-print = { path = "../fandhe-cap-print" }
 # window-management の Web 実装（`window_management_show_effect`・`web_initial_state`）は機能 crate へ移した（#1485）。demo.rs が使う。
 fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }

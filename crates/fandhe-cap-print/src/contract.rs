@@ -27,8 +27,8 @@
 //! | Android | `PrintJob` が QUEUED / STARTED / BLOCKED / COMPLETED | CANCELED | 2 秒後も CREATED のまま |
 //! | Web | 到達しない | 到達しない | `window.print()` 呼び出し後は常に |
 //!
-//! 画面の画像の印刷も、各 OS の到達値は文章と同じ（Web は画面 DOM の複製を印刷用ブロックへ入れて
-//! `window.print()` するので、常に `Unconfirmed`）。
+//! 画面の画像の印刷も、各 OS の到達値は文章と同じ（Web は画像を 2D の `<canvas>` に写して、DOM 出力の画面は
+//! 画面 DOM の複製を印刷用ブロックへ入れて `window.print()` するので、常に `Unconfirmed`）。
 //!
 //! | 状況 | 返す値 |
 //! |---|---|
@@ -57,8 +57,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` の `print_page.rs` から本 crate の `web.rs` へ移した後（#1521）の契約。移すまで wasm32 の
-//! [`platform_print`](crate::platform_print) は `UnsupportedPrint` で、DOM 出力の画面だけが `fandhe-web-dom` で動く。
+//! 実装は本 crate の `web.rs`（#1521 で `fandhe-web-dom` の `print_page.rs` から移した）。
 //! `window.print()` はページのどこからでも呼べ、印刷する中身は `body` 直下の印刷用ブロックに組めば足りるため、
 //! `#[fandhe::main]`（egui の canvas）の Web でも扱える。[`Print`] は同期の trait で `window.print()` も同期に戻るので、
 //! `platform_print()` の wasm32 分岐で Web の実装を返す（begin / poll は足さない。macOS・Windows と同じ形）。
@@ -81,7 +80,7 @@
 //!   要求が無いフレームでも呼ぶため wasm32 では panic する。取り込み待ち（`CAPTURE`）・期限の判定もネイティブ専用にする。
 //!   wasm32 版の画面の印刷は今の DOM 出力と同じく、要求時のマウント root の複製（`id` とボタンを外す）をブロックに入れる同期の
 //!   処理で、期限を持たない（`performance.now()` も要らない）。マウントの破棄は `fandhe_platform_web::on_mount_release` に登録した
-//!   解放でそのマウントのブロックを外す（`fandhe-web-dom` の `release_features` の行を消す）
+//!   解放でそのマウントのブロックを外す（`fandhe-web-dom` の `release_features` には行を持たない）
 //! - `register_teardown()` は Android の再生成時の破棄だけを登録し、wasm32 では何もしないが、公開入口・effect の 1 文目で呼ぶ
 //!   形はそろえる。見出し・本文・例外の `message` は DOM の印刷用ブロック以外（ログ・`console`）へ出さない
 //! - 守らない範囲（Web）: sandbox（`allow-modals` なし）やブラウザ設定で `print()` が黙って無視される場合、紙に出たか、
@@ -261,7 +260,7 @@ pub fn fit_rect(src_w: i32, src_h: i32, area_w: i32, area_h: i32) -> Option<(i32
     ))
 }
 
-/// 印刷ダイアログを開く。OS ごとの実装は本 crate の OS 別モジュールと `fandhe-web-dom` が持つ。
+/// 印刷ダイアログを開く。OS ごとの実装は本 crate の OS 別モジュール（Web は `web.rs`）が持つ。
 pub trait Print: Send + Sync {
     /// 印刷ダイアログを開く。結果の意味と OS ごとの到達値はモジュール doc。
     fn print(&self, req: &PrintRequest) -> Result<PrintOutcome, PrintError>;
@@ -311,7 +310,7 @@ mod tests {
 
     #[test]
     fn invalid_body_is_rejected() {
-        let too_many = vec!["a"; 21].join("\n");
+        let too_many = ["a"; 21].join("\n");
         let too_long = "a".repeat(81);
         for b in [
             "",
