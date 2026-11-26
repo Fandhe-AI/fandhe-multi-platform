@@ -419,7 +419,8 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
   - pen-stylus: Pointer Events が種類・筆圧・傾きを `window` へ届けるので、`platform_pen_stylus()` の wasm32 分岐で Web の
     実装を返します。位置はネイティブと同じく egui から取ります
   - drag-drop: Drag and Drop API が文書全体へ届き、File API で中身を読めるので、`platform_drag_drop()` の wasm32 分岐は
-    iOS・Android と同じく出来事を返します。`Err` は返しません
+    iOS・Android と同じく通常は出来事を返し、購読の登録に失敗したときだけ
+    `Err(DropSetupError)` を返します
   - autofill-otp: canvas の文字入力は eframe の隠し `<input>` 1 つを全ての入力欄が共用し、ヒントを付ける欄が無いので、
     `#[fandhe::main]` の Web では `Unsupported` のままです。実装は機能 crate へ移しますが、動くのは DOM 出力の画面だけです
   - 5 機能とも `fandhe-platform-web` に新しい土台は足しません

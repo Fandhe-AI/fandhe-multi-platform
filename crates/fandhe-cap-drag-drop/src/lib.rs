@@ -16,8 +16,9 @@
 //! Web の実装を `fandhe-web-dom` の `drag_drop.rs` から本 crate の `web.rs` へ移した後（#1521）の契約。移すまで wasm32 の
 //! [`platform_drag_drop`] は空の `Ok` を返し（デスクトップと同じ `HostView::file_drag` の契約だが、ブラウザはパスを渡さないので
 //! [`read_dropped`] で読めない）、DOM 出力の画面だけが `fandhe-web-dom` で受け取る。ブラウザは HTML Drag and Drop API の
-//! 出来事を文書全体へ届け、File API で中身を読ませるので、`#[fandhe::main]`（egui の canvas）の Web でも扱い、`Err` は返さない。
-//! `platform_drag_drop()` の wasm32 分岐は iOS・Android と同じく、[`drop_session`] へ積んだ出来事を返す。
+//! 出来事を文書全体へ届け、File API で中身を読ませるので、`#[fandhe::main]`（egui の canvas）の Web でも扱う。
+//! `platform_drag_drop()` の wasm32 分岐は iOS・Android と同じく、通常は [`drop_session`] へ積んだ出来事を返し、
+//! 購読の登録に失敗したときだけ `Err(`[`DropSetupError`]`)` を返す。
 //!
 //! - 購読: `window` の capture 段に `dragenter` / `dragover` / `dragleave` / `drop` と `keydown` を付ける（eframe は canvas で
 //!   `drop` の伝播を止めるため、bubbling の `document` では届かない）。登録はページで 1 回。受け付けは iOS・Android と同じく
