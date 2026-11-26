@@ -7,10 +7,9 @@
 //! ヒント API は completion を持たない同期呼び出しで、iOS は main thread で `UITextField` を触る必要が
 //! あり effect は UI スレッドで動くため、UI スレッドで同期に呼ぶ。`RequestSlot` と bridge は持たない。
 //! **dispatch はここで最終形**（iOS 実装、それ以外は `UnsupportedAutofillOtp`）。Android・macOS は
-//! 保留、Windows は非対応、Linux は対象外で fallback に落ちる。Web は `fandhe-web-dom`（c、#587）が
-//! DOM を直接触って担い、本ドライバは wasm でビルドしない。
-//! 本 crate の `web.rs` へ移した後（#1521）も、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す。
+//! 保留、Windows は非対応、Linux は対象外で fallback に落ちる。Web は DOM を直接触る `web.rs`（c、#587。#1521 で
+//! `fandhe-web-dom` から移した）が担い、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
+//! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は wasm32 では外す。
 //! [`platform_autofill_otp`] は wasm32 でも描画層へ委譲して `Unsupported` を返す（`contract` の「Web（wasm32）」）。
 //!
 //! 「SMS を待つ」（WebOTP）はネイティブに無い。`sms_wait_available` は立たずボタンも出ないが、
@@ -18,6 +17,7 @@
 
 use crate::contract::AutofillOtp;
 use crate::error::AutofillOtpError;
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::otp_input::{
     CoreWaitFailure, HINT_FAILED_STATUS, HintOutcome, OtpInputState, finish_hint, finish_wait,
     mark_hint_applying, mark_waiting, take_hint_request, take_wait_request,
@@ -27,6 +27,7 @@ use fandhe_runtime::{TextInputHint, TextInputHintError};
 
 /// `AutofillOtpError` を画面用の結果へ写像する。内部構造は出さず固定文言だけにする
 /// （security.md A09）。想定外の種別（`PermissionDenied` 等）も失敗に倒す。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_hint_outcome(result: Result<(), AutofillOtpError>) -> Result<HintOutcome, String> {
     match result {
         Ok(()) => Ok(HintOutcome::Applied),
@@ -36,6 +37,7 @@ fn to_hint_outcome(result: Result<(), AutofillOtpError>) -> Result<HintOutcome, 
 }
 
 /// ヒント要求があれば [`AutofillOtp`] を `on = true` で 1 回呼び、世代付きで結果を返す。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_hint(
     state: &OtpInputState,
     sender: &CompletionSender<OtpInputState>,
@@ -53,6 +55,7 @@ fn drive_hint(
 }
 
 /// 待ち受け要求があれば、OS を呼ばず非対応で確定する（ネイティブに WebOTP は無い）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive_wait(state: &OtpInputState, sender: &CompletionSender<OtpInputState>) {
     let Some(request) = take_wait_request(state) else {
         return;
@@ -98,6 +101,7 @@ impl<S> AutofillOtp for HostViewAutofillOtp<'_, S> {
 ///
 /// ponytail: ヒントは OS への 1 回の軽い呼び出しなので UI スレッドで同期に呼ぶ。戻らない呼び出しが
 /// 見つかったら作業スレッド + bridge へ移す。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn autofill_otp_effect(state: &OtpInputState, sender: &CompletionSender<OtpInputState>) {
     if take_hint_request(state).is_none() && take_wait_request(state).is_none() {
         return;
@@ -106,7 +110,11 @@ pub fn autofill_otp_effect(state: &OtpInputState, sender: &CompletionSender<OtpI
     drive_wait(state, sender);
 }
 
-#[cfg(test)]
+/// DOM 出力の画面の effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。中身は `web.rs`。
+#[cfg(target_arch = "wasm32")]
+pub use crate::web::autofill_otp_effect;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedAutofillOtp;

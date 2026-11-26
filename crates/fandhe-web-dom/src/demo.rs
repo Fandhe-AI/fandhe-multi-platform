@@ -402,7 +402,7 @@ pub fn mount_barcode_scan_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「パスワード・ワンタイムコードの自動入力」（Issue #587）を
-/// マウントする検証専用エントリポイント。`super::autofill_otp::otp_input_effect` を effect として渡す。
+/// マウントする検証専用エントリポイント。`fandhe_cap_autofill_otp::driver::autofill_otp_effect` を effect として渡す。
 #[wasm_bindgen]
 pub fn mount_otp_input_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -412,7 +412,7 @@ pub fn mount_otp_input_screen(root_id: &str) -> Result<(), JsValue> {
         root,
         fixed_otp_input_screen(),
         initial_state,
-        super::autofill_otp::otp_input_effect,
+        fandhe_cap_autofill_otp::driver::autofill_otp_effect,
     )
 }
 

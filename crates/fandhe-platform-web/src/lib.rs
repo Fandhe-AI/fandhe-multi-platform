@@ -25,8 +25,7 @@
 //! # 機能を crate へ移すとき（解放フック）
 //!
 //! 破棄時の `release_mount` は、機能 crate が effect の入口で `on_mount_release("<id>", release_mount)`
-//! を呼んで登録する。未移行の機能は `fandhe-web-dom` の `mount::release_features` がまとめて登録する
-//! ため、機能を移すときはその機能の行を `release_features` から消す。
+//! を呼んで登録する（`fandhe-web-dom` に残る機能は無い。#1521 で最後の autofill-otp を移した）。
 //!
 //! # 隠した input 要素（#1515 で足す土台）
 //!

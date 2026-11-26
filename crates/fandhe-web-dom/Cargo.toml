@@ -89,7 +89,7 @@ fandhe-cap-print = { path = "../fandhe-cap-print" }
 fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }
 # screen-orientation の Web 実装（`screen_orientation_show_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
 fandhe-cap-screen-orientation = { path = "../fandhe-cap-screen-orientation" }
-# autofill-otp の契約（`should_fill`・`WaitOutcome`・`WEBOTP_TIMEOUT_MS`）。Web 実装本体は本クレートに残る。
+# autofill-otp の Web 実装（`autofill_otp_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
 fandhe-cap-autofill-otp = { path = "../fandhe-cap-autofill-otp" }
 # user-idle の Web 実装（`user_idle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
 fandhe-cap-user-idle = { path = "../fandhe-cap-user-idle" }
@@ -197,7 +197,7 @@ wasm-bindgen = { workspace = true }
 # workspace 既定（0.4）で、fandhe-render-egui の web 分岐が既に引いているため新規パッケージは増えない。
 wasm-bindgen-futures = { workspace = true }
 console_error_panic_hook = { workspace = true }
-# `autofill_otp` が `Reflect` 等で JS の値を組み立てる。既に workspace 内で解決済みのため新規パッケージは増えない。
+# 各機能が `Reflect` 等で JS の値を組み立てる。既に workspace 内で解決済みのため新規パッケージは増えない。
 js-sys = { workspace = true }
 # `fandhe-device` は wasm32 でも thiserror のみに依存が解決するため新規パッケージは
 # 増えない（`cargo build -p fandhe-device --target wasm32-unknown-unknown` 実査済み。
@@ -215,34 +215,12 @@ web-sys = { workspace = true, features = [
     "Node",
     "Text",
     "console",
-    "Navigator",
-    "NodeList",
     # File API を使う機能（drag-drop は #1521、隠した `<input type="file">` は #1515、`launchQueue` の file-association は
     # #1519）は機能 crate へ移した。
     # `URL`（`Url`）を使っていた background-download は機能 crate へ移した（#1518）。`createImageBitmap`（`ImageBitmap`）を使う
     # 写真選択・バーコード読み取りは #1515、メディア再生の `<audio>` は #1517 で移した。
-    # DOM 離脱検知は `fandhe-platform-web`。ここでは `autofill_otp` が使う。
-    "MutationObserver",
-    "MutationObserverInit",
-    # Issue #909 の生体認証（WebAuthn）が使っていた分。#1510 で機能 crate へ移した後も `autofill_otp` 等が一部を使う
-    # （使わなくなった分の整理はこの移し替えの範囲外）。
-    "CredentialsContainer",
-    "PublicKeyCredential",
-    "PublicKeyCredentialCreationOptions",
-    "PublicKeyCredentialRequestOptions",
-    "PublicKeyCredentialRpEntity",
-    "PublicKeyCredentialUserEntity",
-    "PublicKeyCredentialParameters",
-    "PublicKeyCredentialType",
-    "PublicKeyCredentialDescriptor",
-    "AuthenticatorSelectionCriteria",
-    "AuthenticatorAttachment",
-    "UserVerificationRequirement",
-    "CredentialCreationOptions",
-    "CredentialRequestOptions",
-    "AuthenticatorResponse",
-    "AuthenticatorAssertionResponse",
-    "AuthenticatorAttestationResponse",
+    # DOM 離脱検知（`MutationObserver`）は `fandhe-platform-web`。WebAuthn（#909）は #1510、`navigator.credentials.get` の
+    # WebOTP・`querySelectorAll`（`NodeList`）を使う autofill-otp は #1521 で機能 crate へ移した。
     "Storage",
     "Crypto",
     # Issue #985: HTTP 取得（GET 限定）（`http_fetch` モジュール、Fetch API）。
