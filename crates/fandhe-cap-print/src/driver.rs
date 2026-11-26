@@ -614,6 +614,27 @@ mod tests {
         assert_ne!(cap, to_outcome(Err(PrintError::Internal("print failed"))));
     }
 
+    /// Web の失敗の種類は DOM 出力の画面が今出している文言と同じになる（`fandhe-web-dom` の
+    /// `print_page.rs` の `PRINT_FAILED`・`capture_failure` と一致させる）。
+    #[test]
+    fn web_error_kinds_keep_dom_output_texts() {
+        let failed = Err(PrintFailure::Failed(
+            "OS の印刷を開始できませんでした".into(),
+        ));
+        assert_eq!(
+            to_outcome(Err(PrintError::Internal("print present"))),
+            failed
+        );
+        assert_eq!(
+            to_outcome(Err(PrintError::Internal("print failed"))),
+            failed
+        );
+        assert_eq!(
+            to_outcome(Err(PrintError::Internal("print capture"))),
+            Err(PrintFailure::Failed(CAPTURE_FAILED_TEXT.into()))
+        );
+    }
+
     fn pending_slot(generation: u64, now: Instant) -> Mutex<Option<PendingCapture>> {
         let slot = Mutex::new(None);
         arm_capture(&slot, generation, now);
