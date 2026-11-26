@@ -470,8 +470,11 @@ fn web_build_sequence_for_gallery() {
         to: web.clone()
     }));
     assert!(!ops.iter().any(|o| matches!(o, Op::Write { .. })));
-    // フォントは fandhe-fonts の資産を写す。web.files を宣言した機能に届かないので、写すのはフォントだけ（#1518 の前と同じ）。
-    assert!(app.web_files.is_empty());
+    // gallery は background-task を通じて web.files（Service Worker）を持つ。機能のファイルとフォントを写す。
+    assert_eq!(
+        app.web_files.keys().collect::<Vec<_>>(),
+        ["background-task-sw.js"]
+    );
     let copies: Vec<_> = ops
         .iter()
         .filter_map(|o| match o {
@@ -479,7 +482,13 @@ fn web_build_sequence_for_gallery() {
             _ => None,
         })
         .collect();
-    assert_eq!(copies, [&web.join("fonts/noto-sans-jp-regular.otf")]);
+    assert_eq!(
+        copies,
+        [
+            &web.join("background-task-sw.js"),
+            &web.join("fonts/noto-sans-jp-regular.otf")
+        ]
+    );
     // build は配信しない。
     assert!(!ops.iter().any(|o| matches!(o, Op::Serve { .. })));
 }
@@ -515,6 +524,7 @@ fn web_without_app_index_writes_default_page_and_manifest() {
     app.web_dir = None;
     app.web_has_index = false;
     app.font = None;
+    app.web_files.clear();
     app.web_manifest = Some("{\"name\":\"x\"}".to_string());
     let e = full_env(&app);
     let ops = prepare(&app, &opts(Action::Build, Os::Web, false), &e).expect("通る");
