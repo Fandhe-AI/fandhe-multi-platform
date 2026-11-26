@@ -1,13 +1,15 @@
-//! 型サンプル「バックグラウンドダウンロード」の Web 経路（親 #100、Issue #393）。
+//! background-download の Web 経路（Background Fetch API と Cache Storage。親 #100、Issue #393、#1518 で `fandhe-web-dom` から移した）。
 //!
-//! `fandhe_core::screens::background_download`（端末依存ゼロ）の要求を
-//! [`super::mount::mount_with_effect`] の effect として観測し、Background Fetch API
-//! （専用 Service Worker `web/background-download-sw.js`）でダウンロードをブラウザへ
-//! 依頼する。Chromium だけが対応し、他のブラウザは `Unsupported` を返す。
+//! 専用の Service Worker（本 crate の `web/background-download-sw.js`。機能の宣言の `web.files` で成果物の直下へ写る）で
+//! ダウンロードをブラウザへ依頼する。Chromium だけが対応し、他のブラウザは `Unsupported` を返す。契約は `contract` の
+//! 「Web（wasm32）」節。入口は 2 つで、表を共有しない。
 //!
-//! Web は `fandhe-device` の `BackgroundDownload` trait を通らない（Promise ベースの
-//! 非同期 API で同期 trait に載らないため。`background_task.rs` と同じ理由）。共有するのは
-//! 判定 [`completion_status`]、URL 検証 [`check_url`]、保存名 `FILE_NAME` の 3 つ。
+//! - 公開入口: `driver::platform_background_download` の wasm32 分岐が返す `WebBackgroundDownload`（ページに 1 つの表 [`Public`]）
+//! - DOM 出力の画面: `driver` の wasm32 版 `background_download_effect`（マウントごとのポーリングとタイマー）。本ファイルの
+//!   開始・取り消し・読み出しを呼ぶ
+//!
+//! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。共有するのは判定 [`completion_status`]、
+//! URL 検証 [`check_url`]、保存名 [`crate::FILE_NAME`] の 3 つ。
 //!
 //! # 構成と保存先（Cache Storage、ページと Service Worker の両方が読む）
 //!
@@ -18,9 +20,8 @@
 //!   取り消しはページが書く）
 //! - `FILE_NAME`: 2xx かつ 1 バイト以上の本文（SW が書く。key は世代別の `FILE_NAME/<id>`、結果も `-result/<id>`）
 //!
-//! SW の URL・scope は `background_task` と重ならない専用名にし、既存の SW を置き換えない。
-//! `register()` の戻り値をそのまま使い、`container.ready()` は使わない
-//! （`background_task.rs` の同名の節と同じ理由）。
+//! SW の URL・scope は background-task（`fandhe-cap-background-task` の `web.rs`）と重ならない専用名にし、既存の SW を
+//! 置き換えない。`register()` の戻り値をそのまま使い、`container.ready()` は使わない（別の登録を返し得るため）。
 //!
 //! # 世代（契約表 2）
 //!
@@ -34,9 +35,9 @@
 //!
 //! - 守る: 1 マウント内の開始・取り消し・完了の順序、古い世代の完了の破棄、失敗・HTTP
 //!   エラー・0 バイト・保存ファイル欠落・許可外の最終 URL を成功にしないこと、
-//!   `fetch()` が拒否されたとき `current` を残さないこと
-//! - 守らない: 複数タブの同時操作、再起動後の完了理由の正確さ、ブラウザ UI から取り消した
-//!   ときの表示反映の時間差、SW の完了処理が途中で死んだ場合の「転送中」の張り付き
+//!   `fetch()` が拒否されたとき `current` を残さないこと（公開入口から呼んだときも同じ）
+//! - 守らない: 複数タブの同時操作、公開入口と DOM 出力の画面の同時操作、再起動後の完了理由の正確さ、ブラウザ UI から
+//!   取り消したときの表示反映の時間差、SW の完了処理が途中で死んだ場合の「転送中」の張り付き
 //!   （`ponytail:` 張り付きを検知する期限は置かない）。実ブラウザでの継続確認は #380
 //!
 //! # 秘密値・ログ（security.md A09）
@@ -44,57 +45,40 @@
 //! 画面とログに URL・例外の `message`・`failureReason` の生文字列を出さない。
 //! 最終 URL は Cache Storage に置くだけで表示しない。
 
-use fandhe_cap_background_download::{completion_status, DownloadStatus};
-use fandhe_core::screens::background_download::{DownloadView, UNSUPPORTED};
-
-#[cfg(target_arch = "wasm32")]
-use fandhe_cap_background_download::FILE_NAME;
+use crate::contract::{DownloadStatus, completion_status};
+use crate::error::BackgroundDownloadError;
 use fandhe_device::http::check_url;
 use fandhe_platform_web::ServiceWorkerError;
 
-/// Web の背景ダウンロードの失敗（旧 `fandhe_device::DeviceError` の使っていた分、#1194）。表示文言は旧型と同じ書き出し。
-#[derive(Debug)]
-pub(crate) enum DeviceError {
-    Unsupported(&'static str),
-    PermissionDenied(&'static str),
-    Internal(&'static str),
-    /// 保存元 URL の検査（`check_url`）に通らなかった。
-    Http(String),
-}
-
-impl std::fmt::Display for DeviceError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unsupported(s) => write!(f, "このプラットフォームでは未対応です: {s}"),
-            Self::PermissionDenied(s) => write!(f, "権限が拒否されました: {s}"),
-            Self::Internal(s) => write!(f, "内部エラーが発生しました: {s}"),
-            Self::Http(m) => write!(f, "HTTP エラー: {m}"),
-        }
-    }
-}
-
-impl From<fandhe_device::http::UrlRejected> for DeviceError {
-    fn from(e: fandhe_device::http::UrlRejected) -> Self {
-        Self::Http(e.to_string())
-    }
-}
+/// Service Worker 本体の URL（配布先ディレクトリ直下）と登録 scope。scope は background-task と重ならない専用のサブパス。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SW_URL: &str = "background-download-sw.js";
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const SW_SCOPE: &str = "fandhe-background-download-scope/";
+/// Cache Storage のキャッシュ名と key（`web/background-download-sw.js` と一致させる）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const CACHE_NAME: &str = "fandhe-background-download";
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const KEY_CURRENT: &str = "fandhe-background-download-current";
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const KEY_RESULT: &str = "fandhe-background-download-result";
 
 /// SW が `result` に書く結果の 1 世代分（`web/background-download-sw.js` と形を合わせる）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct ResultRecord {
-    pub id: String,
+struct ResultRecord {
+    id: String,
     /// `completed` / `failed` / `cancelled`。
-    pub kind: String,
-    pub http_status: Option<u16>,
-    pub bytes: u64,
-    pub final_url: String,
-    pub reason: String,
+    kind: String,
+    http_status: Option<u16>,
+    bytes: u64,
+    final_url: String,
+    reason: String,
 }
 
 /// `failureReason`（Background Fetch の失敗理由）を固定文言へ写す（A09）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn failure_text(reason: &str) -> &'static str {
+fn failure_text(reason: &str) -> &'static str {
     match reason {
         "bad-status" => "HTTP エラー",
         "fetch-error" => "接続できません",
@@ -103,26 +87,31 @@ pub(crate) fn failure_text(reason: &str) -> &'static str {
     }
 }
 
-/// 開始・取り消しが投げた例外の `name` を [`DeviceError`] へ写す。`message` は読まない。
+/// 開始・取り消しが投げた例外の `name` を [`BackgroundDownloadError`] へ写す。`message` は読まない。
 /// 分類は `fandhe-platform-web` の土台に任せ、ここは写すだけ。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn error_from_name(name: Option<&str>) -> DeviceError {
+fn error_from_name(name: Option<&str>) -> BackgroundDownloadError {
     from_sw_error(fandhe_platform_web::service_worker_error_from_name(name))
 }
 
-/// 土台の [`ServiceWorkerError`] を [`DeviceError`] へ写す（`register()` の失敗にも使う）。
+/// 土台の [`ServiceWorkerError`] を [`BackgroundDownloadError`] へ写す（`register()` の失敗にも使う）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn from_sw_error(e: ServiceWorkerError) -> DeviceError {
+fn from_sw_error(e: ServiceWorkerError) -> BackgroundDownloadError {
     match e {
-        ServiceWorkerError::PermissionDenied => DeviceError::PermissionDenied("background fetch"),
-        ServiceWorkerError::Unsupported => DeviceError::Unsupported("background download"),
-        ServiceWorkerError::Other => DeviceError::Internal("background download"),
+        ServiceWorkerError::PermissionDenied => {
+            BackgroundDownloadError::PermissionDenied("background fetch")
+        }
+        ServiceWorkerError::Unsupported => {
+            BackgroundDownloadError::Unsupported("background download")
+        }
+        ServiceWorkerError::Other => BackgroundDownloadError::Internal("background download"),
     }
 }
 
 /// 登録の `active` 待ちが切れたときの失敗。移す前は background-task の `Internal` を写していたため、文言を変えない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-const ACTIVATION_TIMEOUT: DeviceError = DeviceError::Internal("background task");
+const ACTIVATION_TIMEOUT: BackgroundDownloadError =
+    BackgroundDownloadError::Internal("background task");
 
 /// 観測した材料から状態を決める純関数（モジュール doc 参照）。
 ///
@@ -131,7 +120,7 @@ const ACTIVATION_TIMEOUT: DeviceError = DeviceError::Internal("background task")
 /// - `record`: `result`（id が違えば無視する）
 /// - `file_bytes`: キャッシュに保存された本文のバイト数
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn status_from(
+fn status_from(
     current_id: &str,
     running: Option<u64>,
     record: Option<&ResultRecord>,
@@ -168,85 +157,127 @@ pub(crate) fn status_from(
 /// 開始失敗時に `current` を消してよいか。マウントが生きていて、current が自分の世代のときだけ。
 /// 旧マウントの遅れた失敗が、再マウント後の新世代（取り消し済みを含む）の current を消さないための判定。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn should_drop_failed_start(live: bool, current: Option<&str>, my_id: &str) -> bool {
+fn should_drop_failed_start(live: bool, current: Option<&str>, my_id: &str) -> bool {
     live && current == Some(my_id)
 }
 
-/// `DeviceError` を画面へ渡す文言へ変換する（`fandhe-cap-background-download` の `driver.rs` の同名関数と同じ文言）。
+/// 公開入口の開始の失敗を、次の `start`・`cancel` まで `status` に出す固定文言へ写す（`contract` の「Web（wasm32）」、A09）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn to_message(e: DeviceError) -> String {
+fn start_failure_text(e: &BackgroundDownloadError) -> &'static str {
     match e {
-        DeviceError::Unsupported(_) => UNSUPPORTED.to_string(),
-        other => other.to_string(),
+        BackgroundDownloadError::PermissionDenied(_) => "許可されていません",
+        _ => "開始できませんでした",
     }
 }
 
-/// 状態の読み出し結果を画面の表示値へ写す。非対応は未観測（`Unknown`）、読み出しの失敗は
-/// `Idle` と区別する（`fandhe-cap-background-download` の `driver.rs` の `to_view` と同じ規則）。
+/// 公開入口の表（ページに 1 つ。`contract` の「Web（wasm32）」）。ブラウザに触れないので native でも試験する。
+///
+/// 依頼（`start`・`cancel`）は確定まで 1 件だけ受け、開始の失敗は次の依頼まで `status` の `Failed` に残す。
+/// 読み戻しは最後に読んだ値を返す。依頼の確定を挟んだ読み出しの結果は古いので捨てて読み直させる（`epoch`）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn to_view(status: Result<DownloadStatus, DeviceError>) -> DownloadView {
-    match status {
-        Ok(DownloadStatus::Idle) => DownloadView::Idle,
-        Ok(DownloadStatus::Running { received, total }) => {
-            DownloadView::Running { received, total }
+#[derive(Debug, Default)]
+struct Public {
+    busy: bool,
+    failure: Option<&'static str>,
+    /// 最後に読んだ値。最初の読み出しが終わるまでは `None`。
+    last: Option<Result<DownloadStatus, BackgroundDownloadError>>,
+    reading: bool,
+    /// 依頼が確定するたびに進む。
+    epoch: u64,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+impl Public {
+    /// 依頼を受け付ける。前の依頼が確定する前なら busy で断る（待ち行列にしない）。
+    fn begin(&mut self) -> Result<(), BackgroundDownloadError> {
+        if self.busy {
+            return Err(BackgroundDownloadError::Internal(
+                "background download busy",
+            ));
         }
-        Ok(DownloadStatus::Completed { bytes }) => DownloadView::Completed { bytes },
-        Ok(DownloadStatus::Cancelled) => DownloadView::Cancelled,
-        Ok(DownloadStatus::Failed(m)) => DownloadView::Failed(m),
-        Err(DeviceError::Unsupported(_)) => DownloadView::Unknown,
-        Err(e) => DownloadView::ReadFailed(to_message(e)),
+        self.busy = true;
+        self.failure = None;
+        Ok(())
+    }
+
+    /// 依頼の確定。開始の失敗だけを残す（取り消しの失敗は世代を変えないので、読み戻しに転送中が残る）。
+    /// 呼び出し側は続けて再描画を頼む。
+    fn finish(&mut self, start: bool, result: Result<(), BackgroundDownloadError>) {
+        self.busy = false;
+        self.failure = match result {
+            Err(e) if start => Some(start_failure_text(&e)),
+            _ => None,
+        };
+        self.epoch += 1;
+    }
+
+    /// 読み出しが飛行中でなければ印を立て、始めたときの `epoch` を返す。
+    fn start_read(&mut self) -> Option<u64> {
+        if self.reading {
+            return None;
+        }
+        self.reading = true;
+        Some(self.epoch)
+    }
+
+    /// 読み出しの結果を置く。再描画が要るなら真（値が変わった・古い結果を捨てた）。
+    fn finish_read(
+        &mut self,
+        epoch: u64,
+        status: Result<DownloadStatus, BackgroundDownloadError>,
+    ) -> bool {
+        self.reading = false;
+        if epoch != self.epoch {
+            return true;
+        }
+        let status = Some(status);
+        let changed = self.last != status;
+        self.last = status;
+        changed
+    }
+
+    fn status(&self) -> Result<DownloadStatus, BackgroundDownloadError> {
+        if let Some(text) = self.failure {
+            return Ok(DownloadStatus::Failed(text.to_string()));
+        }
+        self.last
+            .clone()
+            .unwrap_or(Err(BackgroundDownloadError::Internal(
+                "background download status",
+            )))
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-mod web {
-    use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet};
+pub(crate) use browser::{
+    WebBackgroundDownload, do_cancel, do_start, do_status, is_supported, resolve_url,
+};
 
-    use fandhe_core::screens::background_download::{
-        apply_snapshot, finish_action, mark_in_flight, take_request, Action,
-        BackgroundDownloadState, Phase,
-    };
+#[cfg(target_arch = "wasm32")]
+mod browser {
+    use std::cell::RefCell;
+
     use fandhe_platform_web::{
         find_service_worker, register_service_worker, service_worker_available,
         wait_service_worker_active,
     };
     use js_sys::{Array, Function, Object, Promise, Reflect};
-    use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::Window;
 
     use super::*;
-    use crate::mount::Applier;
-
-    /// 取得先。`FANDHE_DOWNLOAD_URL`（ビルド時）で差し替える。既定は同一オリジンの
-    /// `items.json`（`build-wasm-dom.sh` が dist へ置く 40 B の fixture）。外部 URL は入れない。
-    const DOWNLOAD_URL: &str = match option_env!("FANDHE_DOWNLOAD_URL") {
-        Some(u) => u,
-        None => "items.json",
-    };
-    const SW_URL: &str = "background-download-sw.js";
-    /// `background_task` の scope と重ならない専用のサブパス。
-    const SW_SCOPE: &str = "fandhe-background-download-scope/";
-    const CACHE_NAME: &str = "fandhe-background-download";
-    const KEY_CURRENT: &str = "fandhe-background-download-current";
-    const KEY_RESULT: &str = "fandhe-background-download-result";
-    const POLL_INTERVAL_MS: i32 = 500;
-
-    /// 保留中タイマーの `(handle, closure)`。
-    type Timer = (i32, Closure<dyn FnMut()>);
+    use crate::FILE_NAME;
+    use crate::contract::BackgroundDownload;
 
     thread_local! {
-        /// ポーリングが飛行中のマウント ID（`background_task.rs::POLLING` と同型）。
-        static POLLING: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
-        /// マウントごとの保留中タイマー（破棄時に `clearTimeout` してから closure を drop する）。
-        static TIMERS: RefCell<HashMap<u64, Timer>> =
-            RefCell::new(HashMap::new());
+        /// 公開入口の表（ページに 1 つ。DOM 出力の画面とは共有しない）。
+        static PUBLIC: RefCell<Public> = RefCell::new(Public::default());
     }
 
-    fn internal<E>(_: E) -> DeviceError {
-        DeviceError::Internal("background download")
+    fn internal<E>(_: E) -> BackgroundDownloadError {
+        BackgroundDownloadError::Internal("background download")
     }
 
     fn get(target: &JsValue, name: &str) -> JsValue {
@@ -271,7 +302,7 @@ mod web {
         JsFuture::from(Promise::resolve(&v)).await
     }
 
-    fn is_supported(w: &Window) -> bool {
+    pub(crate) fn is_supported(w: &Window) -> bool {
         // secure context と `navigator.serviceWorker` は土台が確かめる。
         if !service_worker_available(w) {
             return false;
@@ -327,7 +358,7 @@ mod web {
     }
 
     /// 壊れた記録は `Err`（成功や未観測へ畳まない、契約表 6）。
-    fn parse_record(text: &str) -> Result<ResultRecord, DeviceError> {
+    fn parse_record(text: &str) -> Result<ResultRecord, BackgroundDownloadError> {
         let v = js_sys::JSON::parse(text).map_err(internal)?;
         let s = |k: &str| get(&v, k).as_string();
         Ok(ResultRecord {
@@ -341,7 +372,7 @@ mod web {
     }
 
     /// `current` の id。無ければ `None`、壊れていれば `Err`。
-    async fn current_id(cache: &JsValue) -> Result<Option<String>, DeviceError> {
+    async fn current_id(cache: &JsValue) -> Result<Option<String>, BackgroundDownloadError> {
         let Some(text) = cache_text(cache, KEY_CURRENT).await.map_err(internal)? else {
             return Ok(None);
         };
@@ -380,30 +411,23 @@ mod web {
         Ok((!r.is_undefined()).then_some(r))
     }
 
-    fn absolute_url(w: &Window) -> Result<String, DeviceError> {
-        let base = w
-            .document()
-            .and_then(|d| d.base_uri().ok().flatten())
-            .ok_or(internal(()))?;
-        web_sys::Url::new_with_base(DOWNLOAD_URL, &base)
+    /// `url` を document の base で絶対 URL にする。解決できなければ `None`。
+    pub(crate) fn resolve_url(w: &Window, url: &str) -> Option<String> {
+        let base = w.document().and_then(|d| d.base_uri().ok().flatten())?;
+        web_sys::Url::new_with_base(url, &base)
+            .ok()
             .map(|u| u.href())
-            .map_err(internal)
     }
 
-    /// 破棄済みマウントの操作は副作用（current 差し替え・転送の開始・abort）を起こさず戻る。
-    /// 旧画面の継続が、同じ root へ再マウントした新転送を壊さないための確認（AGENTS.md の順序規約）。
-    fn live(mount_id: u64) -> bool {
-        crate::mount::is_live(mount_id)
-    }
-
-    async fn do_start(w: Window, mount_id: u64) -> Result<(), DeviceError> {
-        if !is_supported(&w) {
-            return Err(DeviceError::Unsupported("background download"));
-        }
-        // 取得先は実行時にも検証する（ビルド時の差し替え値を含む、A02・A03）。
-        let abs = absolute_url(&w)?;
-        check_url(&abs)?;
-
+    /// 検査済みの絶対 URL `abs` で転送を始める。`live` が偽になったら副作用（current 差し替え・転送の開始・abort）を
+    /// 起こさず戻る（旧画面の継続が、同じ root へ再マウントした新転送を壊さないための確認。公開入口は常に真）。
+    /// `replace` が偽なら進行中の転送があるとき何もしない（DOM 出力の画面）、真なら abort してから始める（公開入口）。
+    pub(crate) async fn do_start(
+        w: Window,
+        abs: String,
+        live: impl Fn() -> bool,
+        replace: bool,
+    ) -> Result<(), BackgroundDownloadError> {
         let cache = open_cache(&w).await.map_err(internal)?;
         let reg = register_service_worker(&w, SW_URL, SW_SCOPE)
             .await
@@ -413,22 +437,24 @@ mod web {
             .map_err(|_| ACTIVATION_TIMEOUT)?;
         let reg: JsValue = reg.into();
 
-        if !live(mount_id) {
+        if !live() {
             return Ok(());
         }
-        // 進行中なら何もしない（二重開始を作らない）。
-        if let Some(id) = current_id(&cache).await? {
-            if let Some(f) = find_fetch(&reg, &id).await.map_err(internal)? {
-                if get(&f, "result").as_string().as_deref() == Some("") {
-                    return Ok(());
-                }
+        // 進行中なら、DOM 出力の画面は何もしない（二重開始を作らない）。公開入口は abort して置き換える。
+        if let Some(id) = current_id(&cache).await?
+            && let Some(f) = find_fetch(&reg, &id).await.map_err(internal)?
+            && get(&f, "result").as_string().as_deref() == Some("")
+        {
+            if !replace {
+                return Ok(());
             }
+            call(&f, "abort", &[]).await.map_err(internal)?;
         }
 
         // 先に current を新 id へ差し替えてから旧世代を消す。逆順だと、旧 id が current の間に
         // SW が旧本文を書き戻し、誰からも参照されない本文が残る（取り消しと同じ順序）。
         let old = current_id(&cache).await?;
-        if !live(mount_id) {
+        if !live() {
             return Ok(());
         }
         let id = new_id();
@@ -436,7 +462,7 @@ mod web {
         if let Some(old) = &old {
             drop_generation(&cache, old).await.map_err(internal)?;
         }
-        if !live(mount_id) {
+        if !live() {
             return Ok(());
         }
 
@@ -451,7 +477,7 @@ mod web {
             // 確認と削除の間に 1 await 分の窓が残る。
             // ponytail: 窓を閉じるなら Web Locks で start/cancel を直列化する。
             let cur = current_id(&cache).await.ok().flatten();
-            if should_drop_failed_start(live(mount_id), cur.as_deref(), &id) {
+            if should_drop_failed_start(live(), cur.as_deref(), &id) {
                 let _ = cache_delete(&cache, KEY_CURRENT).await;
             }
             return Err(error_from_name(js_error_name(&e).as_deref()));
@@ -459,13 +485,17 @@ mod web {
         Ok(())
     }
 
-    async fn do_cancel(w: Window, mount_id: u64) -> Result<(), DeviceError> {
+    /// 取り消し。`live` の意味は [`do_start`] と同じ。
+    pub(crate) async fn do_cancel(
+        w: Window,
+        live: impl Fn() -> bool,
+    ) -> Result<(), BackgroundDownloadError> {
         if !is_supported(&w) {
-            return Err(DeviceError::Unsupported("background download"));
+            return Err(BackgroundDownloadError::Unsupported("background download"));
         }
         let cache = open_cache(&w).await.map_err(internal)?;
         let old = current_id(&cache).await?;
-        if !live(mount_id) {
+        if !live() {
             return Ok(());
         }
         // 先に abort する。失敗したら current を変えずに Err を返し、表示と実転送を食い違わせない。
@@ -473,12 +503,11 @@ mod web {
         if let (Some(old), Some(reg)) = (
             old.clone(),
             find_service_worker(&w, SW_SCOPE).await.map_err(internal)?,
-        ) {
-            if let Some(f) = find_fetch(reg.as_ref(), &old).await.map_err(internal)? {
-                call(&f, "abort", &[]).await.map_err(internal)?;
-            }
+        ) && let Some(f) = find_fetch(reg.as_ref(), &old).await.map_err(internal)?
+        {
+            call(&f, "abort", &[]).await.map_err(internal)?;
         }
-        if !live(mount_id) {
+        if !live() {
             return Ok(());
         }
         let id = new_id();
@@ -495,9 +524,9 @@ mod web {
             .map_err(internal)
     }
 
-    async fn do_status(w: &Window) -> Result<DownloadStatus, DeviceError> {
+    pub(crate) async fn do_status(w: &Window) -> Result<DownloadStatus, BackgroundDownloadError> {
         if !is_supported(w) {
-            return Err(DeviceError::Unsupported("background download"));
+            return Err(BackgroundDownloadError::Unsupported("background download"));
         }
         let cache = open_cache(w).await.map_err(internal)?;
         let Some(id) = current_id(&cache).await? else {
@@ -514,11 +543,11 @@ mod web {
         let mut running = None;
         if record.as_ref().is_none_or(|r| r.id != id) {
             // 専用 scope の登録を探すだけで、ポーリングで登録を作らない。
-            if let Some(reg) = find_service_worker(w, SW_SCOPE).await.map_err(internal)? {
-                if let Some(f) = find_fetch(reg.as_ref(), &id).await.map_err(internal)? {
-                    // result が確定済みでも SW の完了処理が書き終えるまでは転送中に見せる。
-                    running = Some(get(&f, "downloaded").as_f64().unwrap_or(0.0) as u64);
-                }
+            if let Some(reg) = find_service_worker(w, SW_SCOPE).await.map_err(internal)?
+                && let Some(f) = find_fetch(reg.as_ref(), &id).await.map_err(internal)?
+            {
+                // result が確定済みでも SW の完了処理が書き終えるまでは転送中に見せる。
+                running = Some(get(&f, "downloaded").as_f64().unwrap_or(0.0) as u64);
             }
         }
         let status = status_from(&id, running, record.as_ref(), file_bytes);
@@ -531,119 +560,65 @@ mod web {
         Ok(status)
     }
 
-    /// 保留中のタイマーを 1 本に保つ（古いものは止めてから closure を drop する）。
-    fn schedule_next_poll(applier: &Applier<BackgroundDownloadState>) {
-        let id = applier.mount_id();
-        let Some(w) = web_sys::window() else { return };
-        if !crate::mount::is_live(id) {
-            return;
-        }
-        let a = applier.clone();
-        let cb = Closure::wrap(Box::new(move || a.apply(|_| {})) as Box<dyn FnMut()>);
-        let handle = w
-            .set_timeout_with_callback_and_timeout_and_arguments_0(
-                cb.as_ref().unchecked_ref(),
-                POLL_INTERVAL_MS,
-            )
-            .unwrap_or(0);
-        let old = TIMERS.with(|t| t.borrow_mut().insert(id, (handle, cb)));
-        if let Some((h, _)) = old {
-            w.clear_timeout_with_handle(h);
-        }
+    /// 対応している環境の `window`。無ければ `Unsupported`（同期に返す失敗）。
+    fn supported_window() -> Result<Window, BackgroundDownloadError> {
+        web_sys::window()
+            .filter(is_supported)
+            .ok_or(BackgroundDownloadError::Unsupported("background download"))
     }
 
-    /// マウント破棄時（`mount::release_features` から）にタイマーと飛行中記録を解放する。
-    pub(crate) fn release_mount(mount_id: u64) {
-        POLLING.with(|p| {
-            p.borrow_mut().remove(&mount_id);
-        });
-        if let Some((h, _cb)) = TIMERS.with(|t| t.borrow_mut().remove(&mount_id)) {
-            if let Some(w) = web_sys::window() {
-                w.clear_timeout_with_handle(h);
-            }
-        }
-    }
-
-    /// `mount_with_effect` へ渡す effect（要求の処理とポーリング、`background_task_effect` と同型）。
-    pub fn background_download_effect(
-        state: &BackgroundDownloadState,
-        applier: &Applier<BackgroundDownloadState>,
-    ) {
-        let mount_id = applier.mount_id();
-
-        if let Some(request) = take_request(state) {
-            applier.apply(mark_in_flight);
-            let (generation, action) = (request.generation, request.action);
-            let applier = applier.clone();
-            let Some(w) = web_sys::window() else {
-                applier.apply(move |s| {
-                    finish_action(s, generation, Err(to_message(DeviceError::Unsupported(""))))
-                });
-                return;
+    /// 公開入口の依頼。受け付けたら `Ok` を返し、確定は表へ置いて再描画を頼む。
+    fn submit(w: Window, start: Option<String>) -> Result<(), BackgroundDownloadError> {
+        PUBLIC.with(|p| p.borrow_mut().begin())?;
+        wasm_bindgen_futures::spawn_local(async move {
+            let is_start = start.is_some();
+            let result = match start {
+                Some(abs) => do_start(w, abs, || true, true).await,
+                None => do_cancel(w, || true).await,
             };
-            wasm_bindgen_futures::spawn_local(async move {
-                let result = match action {
-                    Action::Start => do_start(w.clone(), mount_id).await,
-                    Action::Cancel => do_cancel(w.clone(), mount_id).await,
-                };
-                // 完了の確定と直後の状態を 1 回の apply で反映する（古い view が 1 フレーム
-                // 出て二重開始できる窓を作らない）。
-                let view = to_view(do_status(&w).await);
-                applier.apply(move |s| {
-                    finish_action(s, generation, result.map_err(to_message));
-                    apply_snapshot(s, view);
-                });
-            });
-            return;
-        }
+            PUBLIC.with(|p| p.borrow_mut().finish(is_start, result));
+            fandhe_runtime::request_repaint();
+        });
+        Ok(())
+    }
 
-        if state.phase != Phase::Idle {
-            return;
-        }
-        if !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
-            return;
-        }
-        let Some(w) = web_sys::window() else {
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
-            });
+    /// 読み出しが飛行中でなければ 1 回だけ読み直し、変わったら再描画を頼む。
+    fn refresh(w: Window) {
+        let Some(epoch) = PUBLIC.with(|p| p.borrow_mut().start_read()) else {
             return;
         };
-        let prev = state.view.clone();
-        let started_generation = state.generation;
-        let applier = applier.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let status = do_status(&w).await;
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
-            });
-            // 転送中と読み出し失敗は、送信を省く回でも次回を予約する（契約表 4）。
-            let keep_polling = matches!(
-                status,
-                Ok(DownloadStatus::Running { .. })
-                    | Err(DeviceError::Internal(_))
-                    | Err(DeviceError::Http(_))
-            );
-            let view = to_view(status);
-            if view != prev {
-                applier.apply(move |s| {
-                    if s.generation == started_generation && s.phase == Phase::Idle {
-                        apply_snapshot(s, view);
-                    }
-                });
-            }
-            if keep_polling {
-                schedule_next_poll(&applier);
+            if PUBLIC.with(|p| p.borrow_mut().finish_read(epoch, status)) {
+                fandhe_runtime::request_repaint();
             }
         });
     }
-}
 
-#[cfg(target_arch = "wasm32")]
-pub use web::background_download_effect;
-/// マウント破棄時にタイマーを解放する。`mount::release_features` から呼ばれる。
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::release_mount;
+    /// `platform_background_download()` の wasm32 分岐が返す公開入口（状態は [`PUBLIC`] に置く）。
+    pub(crate) struct WebBackgroundDownload;
+
+    impl BackgroundDownload for WebBackgroundDownload {
+        fn start(&self, url: &str) -> Result<(), BackgroundDownloadError> {
+            let w = supported_window()?;
+            // 公開入口に届く URL は Web でも検証する（A02・A03）。
+            let abs = resolve_url(&w, url).ok_or(BackgroundDownloadError::InvalidInput(
+                "background download url",
+            ))?;
+            check_url(&abs)?;
+            submit(w, Some(abs))
+        }
+
+        fn cancel(&self) -> Result<(), BackgroundDownloadError> {
+            submit(supported_window()?, None)
+        }
+
+        fn status(&self) -> Result<DownloadStatus, BackgroundDownloadError> {
+            refresh(supported_window()?);
+            PUBLIC.with(|p| p.borrow().status())
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -765,42 +740,31 @@ mod tests {
     fn error_names_map() {
         assert!(matches!(
             error_from_name(Some("NotAllowedError")),
-            DeviceError::PermissionDenied(_)
+            BackgroundDownloadError::PermissionDenied(_)
         ));
         assert!(matches!(
             error_from_name(Some("SecurityError")),
-            DeviceError::Unsupported(_)
+            BackgroundDownloadError::Unsupported(_)
         ));
         assert!(matches!(
             error_from_name(Some("TypeError")),
-            DeviceError::Internal(_)
+            BackgroundDownloadError::Internal(_)
         ));
-        assert!(matches!(error_from_name(None), DeviceError::Internal(_)));
-    }
-
-    #[test]
-    fn view_mapping_separates_unsupported_and_read_failure() {
-        assert_eq!(
-            to_view(Err(DeviceError::Unsupported("x"))),
-            DownloadView::Unknown
-        );
         assert!(matches!(
-            to_view(Err(DeviceError::Internal("x"))),
-            DownloadView::ReadFailed(_)
+            error_from_name(None),
+            BackgroundDownloadError::Internal(_)
         ));
-        assert_eq!(to_view(Ok(DownloadStatus::Idle)), DownloadView::Idle);
-        assert_eq!(
-            to_view(Ok(DownloadStatus::Cancelled)),
-            DownloadView::Cancelled
-        );
     }
 
     /// `active` 待ちが切れたときの失敗は、移す前から background-task の `Internal` を写した文言（土台へ寄せても変えない）。
     #[test]
     fn activation_timeout_keeps_its_message() {
-        assert!(matches!(ACTIVATION_TIMEOUT, DeviceError::Internal(_)));
+        assert!(matches!(
+            ACTIVATION_TIMEOUT,
+            BackgroundDownloadError::Internal(_)
+        ));
         assert_eq!(
-            to_message(ACTIVATION_TIMEOUT),
+            ACTIVATION_TIMEOUT.to_string(),
             "内部エラーが発生しました: background task"
         );
     }
@@ -809,5 +773,120 @@ mod tests {
     fn default_download_url_is_allowed_on_loopback() {
         assert!(check_url("http://127.0.0.1:8787/items.json").is_ok());
         assert!(check_url("http://example.com/items.json").is_err());
+    }
+
+    /// Service Worker のスクリプト（`web/background-download-sw.js`）が Rust 側と同じキャッシュ名・key を使い、
+    /// ファイル名が登録する URL と同じであること（どちらかを変えると完了が status に届かなくなる）。
+    #[test]
+    fn sw_script_shares_names_with_rust() {
+        let js = include_str!("../web/background-download-sw.js");
+        for (name, value) in [
+            ("CACHE_NAME", CACHE_NAME),
+            ("KEY_CURRENT", KEY_CURRENT),
+            ("KEY_RESULT", KEY_RESULT),
+            ("KEY_FILE", crate::FILE_NAME),
+        ] {
+            let line = format!("const {name} = \"{value}\";");
+            assert!(js.contains(&line), "{line} が SW のスクリプトに無い");
+        }
+        assert!(js.contains("const fileKey = (id) => `${KEY_FILE}/${id}`;"));
+        assert!(js.contains("const resultKey = (id) => `${KEY_RESULT}/${id}`;"));
+        assert_eq!(SW_URL, "background-download-sw.js");
+        assert_eq!(SW_SCOPE, "fandhe-background-download-scope/");
+    }
+
+    /// 開始の失敗は 2 つの固定文言だけ（許可なし・それ以外）。
+    #[test]
+    fn start_failure_text_is_fixed() {
+        assert_eq!(
+            start_failure_text(&BackgroundDownloadError::PermissionDenied("x")),
+            "許可されていません"
+        );
+        for e in [
+            BackgroundDownloadError::Unsupported("x"),
+            BackgroundDownloadError::Internal("x"),
+            BackgroundDownloadError::Http("x".into()),
+        ] {
+            assert_eq!(start_failure_text(&e), "開始できませんでした");
+        }
+    }
+
+    /// 最初の読み出しが終わるまでは `Err(Internal)`（`Idle` と見せない）。読み出しは 1 本だけ。
+    #[test]
+    fn public_status_is_err_until_first_read() {
+        let mut p = Public::default();
+        assert!(matches!(
+            p.status(),
+            Err(BackgroundDownloadError::Internal(_))
+        ));
+        let epoch = p.start_read().expect("飛行中でなければ読み出しを始める");
+        assert_eq!(p.start_read(), None, "読み出しは 1 本だけ");
+        assert!(p.finish_read(epoch, Ok(DownloadStatus::Idle)));
+        assert_eq!(p.status(), Ok(DownloadStatus::Idle));
+
+        let epoch = p.start_read().expect("終わった後は読み直せる");
+        assert!(
+            !p.finish_read(epoch, Ok(DownloadStatus::Idle)),
+            "変わらなければ再描画しない"
+        );
+        let epoch = p.start_read().expect("終わった後は読み直せる");
+        let failed = Err(BackgroundDownloadError::Internal("background download"));
+        assert!(p.finish_read(epoch, failed.clone()));
+        assert_eq!(p.status(), failed);
+    }
+
+    /// 確定する前の依頼は busy。開始の失敗は次の依頼まで `Failed` に残り、取り消しの失敗は残さない。
+    #[test]
+    fn public_requests_are_busy_until_finished_and_keep_start_failure() {
+        let mut p = Public::default();
+        p.begin().expect("最初の依頼は受け付ける");
+        assert_eq!(
+            p.begin(),
+            Err(BackgroundDownloadError::Internal(
+                "background download busy"
+            ))
+        );
+        p.finish(
+            true,
+            Err(BackgroundDownloadError::PermissionDenied(
+                "background fetch",
+            )),
+        );
+        let epoch = p.start_read().expect("読み出しを始める");
+        p.finish_read(epoch, Ok(DownloadStatus::Idle));
+        assert_eq!(
+            p.status(),
+            Ok(DownloadStatus::Failed("許可されていません".into()))
+        );
+
+        p.begin().expect("確定の後は受け付ける");
+        assert_eq!(p.status(), Ok(DownloadStatus::Idle));
+        p.finish(
+            false,
+            Err(BackgroundDownloadError::Internal("background download")),
+        );
+        assert_eq!(p.status(), Ok(DownloadStatus::Idle));
+    }
+
+    /// 依頼の確定を挟んだ読み出しの結果は古いので捨て、再描画で読み直させる。
+    #[test]
+    fn public_discards_read_that_straddles_a_request() {
+        let mut p = Public::default();
+        let epoch = p.start_read().expect("読み出しを始める");
+        p.begin().expect("依頼を受け付ける");
+        p.finish(true, Ok(()));
+        assert!(p.finish_read(epoch, Ok(DownloadStatus::Idle)));
+        assert!(matches!(
+            p.status(),
+            Err(BackgroundDownloadError::Internal(_))
+        ));
+
+        let epoch = p.start_read().expect("読み直せる");
+        let running = DownloadStatus::Running {
+            received: 1,
+            total: None,
+        };
+        assert!(p.finish_read(epoch, Ok(running.clone())));
+        assert_eq!(p.status(), Ok(running));
     }
 }

@@ -470,10 +470,10 @@ fn web_build_sequence_for_gallery() {
         to: web.clone()
     }));
     assert!(!ops.iter().any(|o| matches!(o, Op::Write { .. })));
-    // gallery は background-task を通じて web.files（Service Worker）を持つ。機能のファイルとフォントを写す。
+    // gallery は background-download・background-task を通じて web.files（Service Worker）を持つ。機能のファイルとフォントを写す。
     assert_eq!(
         app.web_files.keys().collect::<Vec<_>>(),
-        ["background-task-sw.js"]
+        ["background-download-sw.js", "background-task-sw.js"]
     );
     let copies: Vec<_> = ops
         .iter()
@@ -485,6 +485,7 @@ fn web_build_sequence_for_gallery() {
     assert_eq!(
         copies,
         [
+            &web.join("background-download-sw.js"),
             &web.join("background-task-sw.js"),
             &web.join("fonts/noto-sans-jp-regular.otf")
         ]

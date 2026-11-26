@@ -38,8 +38,8 @@ cp "${crate_dir}/web/items.json" "${dist_dir}/items.json"
 # Issue #1047: Service Worker はページと同じディレクトリ（scope）へ置く必要があるため
 # dist_dir 直下へ cp する（`fandhe-cap-background-task` の `web.rs` の `SW_URL` の相対参照先。機能の宣言の `web.files`）。
 cp "${repo_root}/crates/fandhe-cap-background-task/web/background-task-sw.js" "${dist_dir}/background-task-sw.js"
-# Issue #393: Background Fetch 用の専用 Service Worker（`fandhe-web-dom` の `background_download.rs` の `SW_URL`）。
-cp "${crate_dir}/web/background-download-sw.js" "${dist_dir}/background-download-sw.js"
+# Issue #393: Background Fetch 用の専用 Service Worker（`fandhe-cap-background-download` の `web.rs` の `SW_URL`。機能の宣言の `web.files`）。
+cp "${repo_root}/crates/fandhe-cap-background-download/web/background-download-sw.js" "${dist_dir}/background-download-sw.js"
 # Issue #419: PWA の manifest（file_handlers）とアイコン。インストール可能にしないと
 # ファイルの関連付け（?screen=file_association_show）は届かない。
 # Issue #1238: manifest は基礎（web/manifest.webmanifest）に、アプリが選んだ機能の宣言
