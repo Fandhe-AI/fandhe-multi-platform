@@ -13,10 +13,13 @@
 //!
 //! PiP API は web-sys では unstable のため `Reflect` + `Function` で呼ぶ。`requestPictureInPicture()` は呼ばれた中で、表の借用の外から
 //! 同期に呼ぶ（transient activation を保つ）。状態が変わったら借用を外してから持ち主の `on_change` を呼ぶ。期限は呼び出し側が測る。
+//! 準備・開始・終了の確定は [`settle`] を通し、`Failed` なら資源をその場で解放する（公開入口には driver の解放が無いため）。
 //! 例外は `name` だけを読み、`message` は読まない。
 
 use std::time::Duration;
 
+#[cfg(any(target_arch = "wasm32", test))]
+use crate::contract::PipPhase;
 use crate::contract::{PipFailure, frame_color};
 
 /// `DOMException.name` → 失敗の種別。
@@ -43,6 +46,26 @@ pub(crate) fn color_at(elapsed_ms: f64) -> [u8; 3] {
     frame_color(Duration::from_millis(ms))
 }
 
+/// 確定待ちの `from` を `to` で確定する。`to` が `Failed` なら資源を取り出して返す（呼び出し側が表の借用の外で解放する。
+/// snapshot の `Failed` は残す）。`from` でなければ何もせず `None`（遅れた確定・解放済み）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn settle<R>(
+    phase: &mut PipPhase,
+    res: &mut Option<R>,
+    from: PipPhase,
+    to: PipPhase,
+) -> Option<Option<R>> {
+    if *phase != from {
+        return None;
+    }
+    *phase = to;
+    Some(if matches!(to, PipPhase::Failed(_)) {
+        res.take()
+    } else {
+        None
+    })
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) use browser::WebPictureInPicture;
 
@@ -61,7 +84,7 @@ mod browser {
         MediaStreamTrack,
     };
 
-    use super::{can_prepare, color_at, failure_from_name};
+    use super::{can_prepare, color_at, failure_from_name, settle};
     use crate::contract::{
         FRAME_HEIGHT, FRAME_WIDTH, POLL_INTERVAL, PictureInPicture, PipFailure, PipPhase,
         PipSnapshot,
@@ -167,6 +190,21 @@ mod browser {
         }
     }
 
+    /// 今の世代の確定待ち `from` を `to` で確定する。失敗なら資源を借用の外で解放してから `on_change` を呼ぶ（失敗の確定はすべてここ）。
+    fn finish(id: u64, generation: u64, from: PipPhase, to: PipPhase) {
+        let done = PIPS.with(|t| {
+            let mut t = t.borrow_mut();
+            let p = t.get_mut(&id).filter(|p| p.generation == generation)?;
+            let taken = settle(&mut p.phase, &mut p.res, from, to)?;
+            Some((taken, Rc::clone(&p.on_change)))
+        });
+        let Some((taken, notify)) = done else { return };
+        if let Some(r) = taken {
+            free(r);
+        }
+        notify();
+    }
+
     /// Promise の結果を `done` へ流す。同期の例外も同じ写し方。Promise でなければイベントの確定を待つ。
     fn watch(ret: Result<JsValue, JsValue>, done: impl FnOnce(Result<(), PipFailure>) + 'static) {
         let name = |e: JsValue| failure_from_name(&get(&e, "name").as_string().unwrap_or_default());
@@ -181,21 +219,22 @@ mod browser {
 
     /// 開始の確定（enter・resolve・reject）。先に来た 1 つだけを反映し、飛行中に届いた終了はここで行う。
     fn started(id: u64, generation: u64, r: Result<(), PipFailure>) {
-        let mut close_now = false;
-        on_event(id, generation, |p| {
-            if p.phase != PipPhase::Starting {
-                return false;
-            }
-            let stop = std::mem::take(&mut p.stop_after_start);
-            if r.is_ok() && stop {
-                close_now = true;
-                return false;
-            }
-            p.phase = r.map_or_else(PipPhase::Failed, |()| PipPhase::Active);
-            true
+        let stop = PIPS.with(|t| {
+            let mut t = t.borrow_mut();
+            let p = t
+                .get_mut(&id)
+                .filter(|p| p.generation == generation && p.phase == PipPhase::Starting)?;
+            Some(std::mem::take(&mut p.stop_after_start))
         });
-        if close_now {
-            close(id, generation, true);
+        match (stop, r) {
+            (None, _) => {}
+            (Some(true), Ok(())) => close(id, generation, true),
+            (Some(_), r) => finish(
+                id,
+                generation,
+                PipPhase::Starting,
+                r.map_or_else(PipPhase::Failed, |()| PipPhase::Active),
+            ),
         }
     }
 
@@ -234,13 +273,8 @@ mod browser {
             true
         });
         watch(call(&document(), "exitPictureInPicture"), move |r| {
-            on_event(id, generation, |p| {
-                if p.phase != PipPhase::Stopping {
-                    return false;
-                }
-                p.phase = r.map_or_else(PipPhase::Failed, |()| PipPhase::Exited);
-                true
-            })
+            let to = r.map_or_else(PipPhase::Failed, |()| PipPhase::Exited);
+            finish(id, generation, PipPhase::Stopping, to)
         });
     }
 
@@ -439,18 +473,11 @@ mod browser {
                 return Err(INTERNAL);
             };
             spawn_local(async move {
-                let ok = JsFuture::from(played).await.is_ok();
-                on_event(id, generation, |p| {
-                    if p.phase != PipPhase::Preparing {
-                        return false;
-                    }
-                    p.phase = if ok {
-                        PipPhase::Ready
-                    } else {
-                        PipPhase::Failed(PipFailure::Internal)
-                    };
-                    true
-                });
+                let to = match JsFuture::from(played).await {
+                    Ok(_) => PipPhase::Ready,
+                    Err(_) => PipPhase::Failed(PipFailure::Internal),
+                };
+                finish(id, generation, PipPhase::Preparing, to);
             });
             Ok(generation)
         }
@@ -530,6 +557,26 @@ mod tests {
         assert!(!can_prepare(false, true, true));
         assert!(!can_prepare(true, false, true));
         assert!(!can_prepare(true, true, false));
+    }
+
+    /// 準備（`play()`）・開始・終了の拒否は `Failed` を残して資源を取り出す（公開入口でも解放される）。成功・遅れた確定は取り出さない。
+    #[test]
+    fn failure_takes_resources_and_keeps_failed() {
+        for from in [PipPhase::Preparing, PipPhase::Starting, PipPhase::Stopping] {
+            let failed = PipPhase::Failed(PipFailure::Internal);
+            let (mut phase, mut res) = (from, Some(()));
+            assert_eq!(settle(&mut phase, &mut res, from, failed), Some(Some(())));
+            assert_eq!((phase, res), (failed, None));
+            // 2 回目（解放済み・遅れた確定）は何もしない。
+            assert_eq!(settle(&mut phase, &mut res, from, failed), None);
+            assert_eq!(phase, failed);
+        }
+        let (mut phase, mut res) = (PipPhase::Preparing, Some(()));
+        assert_eq!(
+            settle(&mut phase, &mut res, PipPhase::Preparing, PipPhase::Ready),
+            Some(None)
+        );
+        assert_eq!((phase, res), (PipPhase::Ready, Some(())));
     }
 
     #[test]
