@@ -19,11 +19,10 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` の `pen_stylus.rs` から本 crate の `web.rs` へ移した後（#1521）の契約。移すまで wasm32 の
-//! [`platform_pen_stylus`](crate::platform_pen_stylus) は [`UnsupportedPenStylus`] で、DOM 出力の画面だけが `fandhe-web-dom`
-//! で動く。ブラウザは Pointer Events を `window` へ届け、種類（`pointerType`）・筆圧（`pressure`）・傾き（`tiltX` / `tiltY`）を
-//! 載せるので、`#[fandhe::main]`（egui の canvas）の Web でも扱える。位置はネイティブと同じく egui から取り、本 trait は種類・
-//! 筆圧・傾きだけを返す。[`PenStylus`] は最新値を読み戻す同期の trait なので、`platform_pen_stylus()` の wasm32 分岐で
+//! Web の実装は `fandhe-web-dom` の `pen_stylus.rs` から本 crate の `web.rs` へ移した（#1521）。ブラウザは Pointer Events を
+//! `window` へ届け、種類（`pointerType`）・筆圧（`pressure`）・傾き（`tiltX` / `tiltY`）を載せるので、`#[fandhe::main]`
+//! （egui の canvas）の Web でも扱える。位置はネイティブと同じく egui から取り、本 trait は種類・筆圧・傾きだけを返す。
+//! [`PenStylus`] は最新値を読み戻す同期の trait なので、`platform_pen_stylus()` の wasm32 分岐で
 //! [`SharedPen`] に書く Web の実装を返す（begin / poll は足さない）。
 //!
 //! - 購読: `window` の capture 段に `pointerdown` / `pointermove` / `pointerup` / `pointercancel` と、`blur`・`pagehide`・

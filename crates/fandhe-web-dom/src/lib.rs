@@ -21,8 +21,6 @@
 //!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
 //! - [`drag_drop`]: 「ドラッグ & ドロップ受け取り」画面の Web 経路（親 #1013、Issue #1017）。
 //!   純関数（事前判定・読了後の再確認・超過分の集約）は native からもテストできるよう `wasm32` gate の外に置く
-//! - [`pen_stylus`]: 「ペン・筆圧で描く」画面の Web 経路（親 #95、Issue #358）。
-//!   純関数（pointerType・筆圧・傾きの写像、座標変換、操作列の反映）のみ `wasm32` gate の外に置く
 //!
 //! # 他 sub-issue との分界（TASK-4.4）
 //!
@@ -65,6 +63,3 @@ pub use mount::{mount, mount_with_effect, Applier, WebEffect};
 /// 型サンプル「パスワード・ワンタイムコードの自動入力」の Web 経路（Issue #587）。[`drag_drop`] と同じ理由で純関数は
 /// native からもテストできるよう gate を外す（wasm 部は内側の `cfg`）。
 pub mod autofill_otp;
-/// 型サンプル「ペン・筆圧で描く」の Web 経路（Issue #358）。[`drag_drop`] と同じ理由で純関数は native からも
-/// テストできるよう gate を外す。
-pub mod pen_stylus;
