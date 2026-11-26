@@ -1805,7 +1805,7 @@ pub fn mount_midi_show_screen(root_id: &str) -> Result<(), JsValue> {
 }
 
 /// `root_id` が指す要素へ型サンプル「AR 表示」（親 #90、Issue #309）をマウントする検証専用
-/// エントリポイント。`super::ar::ar_show_effect` が WebXR セッションを駆動する。
+/// エントリポイント。`fandhe_cap_ar::driver::ar_show_effect`（#1520 で機能 crate へ移した）が WebXR セッションを駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、止められるよう「停止」を最初から足す
 /// （`stop` は冪等のため二重押下は実害にならない）。
@@ -1816,7 +1816,12 @@ pub fn mount_ar_show_screen(root_id: &str) -> Result<(), JsValue> {
     let initial_state = ArShowState::default();
     let screen =
         current_ar_screen(&initial_state).button(AR_STOP_BUTTON_ID, AR_STOP_LABEL, ar_stop);
-    super::mount::mount_with_effect(root, screen, initial_state, super::ar::ar_show_effect)
+    super::mount::mount_with_effect(
+        root,
+        screen,
+        initial_state,
+        fandhe_cap_ar::driver::ar_show_effect,
+    )
 }
 
 /// `root_id` が指す要素へ型サンプル「方位（コンパス）」（親 #1154、Issue #1407）を

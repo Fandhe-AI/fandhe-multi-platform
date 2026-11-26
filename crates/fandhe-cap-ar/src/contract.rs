@@ -30,8 +30,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1520）の契約。移すまで wasm32 の
-//! [`platform_ar`](crate::platform_ar) は `Unsupported` で、DOM 出力の画面だけが `fandhe-web-dom` の `ar` で動く。
+//! 実装は本 crate の `web.rs`（#1520 で `fandhe-web-dom` から移した）。
 //! `ar-camera-view` の Web はブラウザが同じセッションの映像を合成するだけなので、専用の Web 実装は持たない。
 //! [`ArTracking`] は開始・停止と最新値の読み戻しに分かれた同期の trait なので、`platform_ar()` の wasm32 分岐で
 //! Web の実装を返す（begin / poll は足さない。compass-heading の `WebCompass` と同じ形）。
@@ -82,7 +81,7 @@ use std::time::Duration;
 
 use fandhe_device::camera_preview_stream::ScaledFrame;
 
-/// 画面側が OS を読み直す間隔。本 crate の `driver` と `fandhe-web-dom` が共有する唯一の値。
+/// 画面側が OS を読み直す間隔。ネイティブの `driver` と Web の画面（`setInterval`）が共有する唯一の値。
 pub const READ_INTERVAL: Duration = Duration::from_millis(100);
 
 /// 位置の各成分の絶対値の上限（m）。これを超える値は無効サンプルとして捨てる。

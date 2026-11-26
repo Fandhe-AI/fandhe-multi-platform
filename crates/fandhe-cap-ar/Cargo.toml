@@ -2,7 +2,7 @@
 name = "fandhe-cap-ar"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の AR 表示（ar）の機能 crate（契約・iOS 実装・宣言。レンダラ非依存。Web の実装は web-dom）"
+description = "fandhe-multi-platform の AR 表示（ar）の機能 crate（契約・iOS と Web の実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
@@ -18,6 +18,14 @@ thiserror = { workspace = true }
 # 待ちの追跡（`compass::{WaitTracker, NO_READING_TIMEOUT_MS}`）。OS に触れない純粋なコードで、
 # 他機能（camera-preview-stream・compass）も使うため `fandhe-device` に残してある（consumer-app-structure.md §8）。
 fandhe-device = { path = "../fandhe-device" }
+
+# Web 実装（`web.rs`）は WebXR `immersive-ar` を使う（#1520 で `fandhe-web-dom` から移した）。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-platform-web = { path = "../fandhe-platform-web" }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "EventTarget", "Performance"] }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。

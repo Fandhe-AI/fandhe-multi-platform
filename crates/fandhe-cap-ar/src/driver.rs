@@ -12,30 +12,41 @@
 //! 背景では映像を消す。
 //!
 //! dispatch（[`platform_ar`]）は全対象 OS の最終形。iOS は `ios.rs`（ARKit、Issue #308。
-//! 非対応端末は `Unsupported`）、Web は `fandhe-web-dom` 側（(c)）、他 OS は対象外で `UnsupportedAr` 固定。
+//! 非対応端末は `Unsupported`）、Web（wasm32）は `src/web.rs` の `WebAr`（#1520 で `fandhe-web-dom` から移した）、
+//! 他 OS は対象外で `UnsupportedAr` 固定。
 //!
-//! Web は今は本ドライバを通らない（`fandhe-web-dom::ar`）。本 crate の `web.rs` へ移した後（#1520）は、
-//! [`platform_ar`] の wasm32 分岐が Web の実装を返す。DOM 出力の画面は同名の wasm32 版 `ar_show_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が動かし、本ファイルのネイティブ版の effect は wasm32 では外す
-//! （`contract` の「Web（wasm32）」）。
+//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
+//! `setInterval(READ_INTERVAL)` で `WebAr` を読み、期限は `performance.now()` で測る
+//! （`std::time::Instant` は wasm32 で panic するため、上の `drive` と `ar_show_effect` は native に限る）。
 
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::contract::UnsupportedAr;
-use crate::contract::{
-    ArFailure, ArReading, ArSample, ArTracking, LimitedReason, READ_INTERVAL, Tracking,
-};
+use crate::contract::{ArFailure, ArReading, ArTracking, LimitedReason, Tracking};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::{ArSample, READ_INTERVAL};
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::RgbaPixels;
 use fandhe_core::screens::ar_show::{
-    ArFailureView, ArReadingView, ArShowState, ArView, LimitedReasonView, TrackingView,
-    apply_failure, apply_frame, apply_reading, reading_lines,
+    ArFailureView, ArReadingView, LimitedReasonView, TrackingView,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use fandhe_core::screens::ar_show::{
+    ArShowState, ArView, apply_failure, apply_frame, apply_reading, reading_lines,
+};
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_device::camera_preview_stream::{PREVIEW_MAX_SIDE, ScaledFrame};
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_device::compass::WaitTracker;
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた実装を返す（プロセスで 1 個。セッションを二重に作らないため
@@ -49,7 +60,11 @@ pub fn platform_ar() -> Arc<dyn ArTracking> {
             {
                 crate::ios::implementation()
             }
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(target_arch = "wasm32")]
+            {
+                Arc::new(crate::web::WebAr)
+            }
+            #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
             {
                 Arc::new(UnsupportedAr)
             }
@@ -85,6 +100,7 @@ fn to_failure(f: ArFailure) -> ArFailureView {
 }
 
 /// OS 由来の映像を検査して画面の画素にする。寸法・長さが外れたら `None`（映像なし）。
+#[cfg(not(target_arch = "wasm32"))]
 fn to_pixels(f: ScaledFrame) -> Option<RgbaPixels> {
     if f.width.max(f.height) > PREVIEW_MAX_SIDE {
         return None;
@@ -93,6 +109,7 @@ fn to_pixels(f: ScaledFrame) -> Option<RgbaPixels> {
 }
 
 /// driver の記憶（プロセス全体で 1 つ）。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct DriverState {
     /// OS のセッションを開始済みの世代。
@@ -109,8 +126,10 @@ struct DriverState {
     tracker: WaitTracker,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static DRIVER: Mutex<Option<DriverState>> = Mutex::new(None);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn send_failure(sender: &CompletionSender<ArShowState>, session: u64, f: ArFailureView) {
     let _ = sender.send(Box::new(move |s: &mut ArShowState| {
         apply_failure(s, session, f);
@@ -119,20 +138,22 @@ fn send_failure(sender: &CompletionSender<ArShowState>, session: u64, f: ArFailu
 
 /// 背景からの復帰回数。プラットフォームが復帰イベントで増やし、ドライバは増えたときだけ
 /// 待機の起点を引き直す。
+#[cfg(not(target_arch = "wasm32"))]
 static RESUME_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 /// 背景中か。背景中は `NoReading` の待機を進めない。
+#[cfg(not(target_arch = "wasm32"))]
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 /// 背景遷移を記録する。本 crate の `ios.rs` の受け口（`DidEnterBackground` 由来）が呼ぶ。
-#[cfg(any(target_os = "ios", test))]
+#[cfg(all(any(target_os = "ios", test), not(target_arch = "wasm32")))]
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 pub(crate) fn note_backgrounded() {
     BACKGROUND.store(true, Ordering::SeqCst);
 }
 
 /// 背景からの復帰を記録する。本 crate の `ios.rs` の前景復帰の受け口が呼ぶ。復帰回数を先に増やしてから背景フラグを下ろす。
-#[cfg(any(target_os = "ios", test))]
+#[cfg(all(any(target_os = "ios", test), not(target_arch = "wasm32")))]
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 pub(crate) fn note_resumed() {
     RESUME_EPOCH.fetch_add(1, Ordering::SeqCst);
@@ -140,6 +161,7 @@ pub(crate) fn note_resumed() {
 }
 
 /// 開始・停止・間隔判定・読取・送信省略を行う本体（テストから時刻と実装を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &ArShowState,
     sender: &CompletionSender<ArShowState>,
@@ -268,6 +290,8 @@ fn drive(
 }
 
 /// `registry.rs` の `effect` 区画から `ar_show` 画面用に配線される effect ドライバ。
+/// wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn ar_show_effect(state: &ArShowState, sender: &CompletionSender<ArShowState>) {
     let mut guard = DRIVER.lock().unwrap_or_else(|p| p.into_inner());
     let ds = guard.get_or_insert_with(DriverState::default);
@@ -282,7 +306,243 @@ pub fn ar_show_effect(state: &ArShowState, sender: &CompletionSender<ArShowState
     );
 }
 
-#[cfg(test)]
+/// DOM 出力の画面の 1 回の tick の判定（`setInterval` から呼ばれる。時刻は `performance.now()` の ms）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Default)]
+struct ScreenTick {
+    tracker: fandhe_device::compass::WaitTracker,
+    /// 反映済みの可視復帰の回数。
+    resume_seen: u64,
+    /// 反映済みのブラウザ側の終了の回数。
+    ended_seen: u64,
+    /// 最後に画面へ送った表示行（外側 `None` は未送信、内側 `None` は値なし）。
+    last_sent: Option<Option<[String; 3]>>,
+}
+
+/// [`ScreenTick::step`] の結果。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, PartialEq)]
+enum Step {
+    /// 表示が変わらない。送らない。
+    Skip,
+    /// 画面へ送る値（`None` は値なし）。
+    Send(Option<ArReadingView>),
+    /// セッションを止めてから失敗を確定する。
+    Fail(ArFailureView),
+    /// ブラウザ側で終わった（戻る操作）。失敗にせず待機へ戻す。
+    Ended,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl ScreenTick {
+    /// 開始時。`resumed`・`ended` は `web::screen_signals()` の回数。
+    fn begin(&mut self, now_ms: f64, resumed: u64, ended: u64) {
+        self.tracker.begin(now_ms);
+        self.resume_seen = resumed;
+        self.ended_seen = ended;
+        self.last_sent = None;
+    }
+
+    /// 非表示中・開始中（`AwaitingPermission`）は期限を数えない。可視へ戻ったら起点を引き直す。
+    fn step(
+        &mut self,
+        read: Result<crate::contract::ArSample, ArFailure>,
+        hidden: bool,
+        resumed: u64,
+        ended: u64,
+        now_ms: f64,
+    ) -> Step {
+        use crate::contract::ArSample;
+        if ended != self.ended_seen {
+            return Step::Ended;
+        }
+        let (pending, latest) = match read {
+            Err(f) => return Step::Fail(to_failure(f)),
+            Ok(ArSample::AwaitingPermission) => (true, None),
+            Ok(ArSample::Waiting) => (false, None),
+            Ok(ArSample::Reading(r)) => (false, Some(to_view(r))),
+        };
+        if hidden {
+            self.tracker.reset();
+        } else if pending || resumed != self.resume_seen {
+            self.resume_seen = resumed;
+            self.tracker.begin(now_ms);
+        } else if self.tracker.observe(latest.is_some(), now_ms) {
+            return Step::Fail(ArFailureView::NoReading);
+        }
+        let key = latest
+            .as_ref()
+            .map(fandhe_core::screens::ar_show::reading_lines);
+        if self.last_sent.as_ref() == Some(&key) {
+            return Step::Skip;
+        }
+        self.last_sent = Some(key);
+        Step::Send(latest)
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う、マウントごとの状態。
+#[cfg(target_arch = "wasm32")]
+mod web_screen {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use wasm_bindgen::prelude::*;
+
+    use super::{ScreenTick, Step, to_failure};
+    use crate::contract::{ArFailure, ArTracking, READ_INTERVAL};
+    use crate::web::{WebAr, screen_signals, start_on};
+    use fandhe_core::screens::ar_show::{
+        ArFailureView, ArShowState, apply_ended, apply_failure, apply_reading,
+    };
+    use fandhe_platform_web::{Applier, is_live, on_mount_release, root_of};
+
+    /// closure は 1 度だけ作り、世代の切り替えでは set/clear だけを行う（tick の中で失敗を確定すると
+    /// apply → effect が同期で進むため、実行中の closure を drop しない。drop は `release_mount` だけ）。
+    struct Entry {
+        /// 動かしている世代。`None` は停止。
+        session: Option<u64>,
+        interval: Option<i32>,
+        tick: ScreenTick,
+        ticker: Closure<dyn FnMut()>,
+    }
+
+    thread_local! {
+        static ENTRIES: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+
+    fn now_ms() -> Option<f64> {
+        web_sys::window()
+            .and_then(|w| w.performance())
+            .map(|p| p.now())
+    }
+
+    /// interval とセッションを止める（冪等）。
+    fn halt(e: &mut Entry) {
+        if let Some(h) = e.interval.take()
+            && let Some(w) = web_sys::window()
+        {
+            w.clear_interval_with_handle(h);
+        }
+        WebAr.stop();
+    }
+
+    fn new_entry(mount_id: u64, applier: &Applier<ArShowState>) -> Entry {
+        let applier = applier.clone();
+        let ticker = Closure::<dyn FnMut()>::new(move || {
+            if !is_live(mount_id) {
+                return;
+            }
+            let now = now_ms();
+            let read = WebAr.read();
+            let (hidden, resumed, ended) = screen_signals();
+            // ENTRIES の borrow は apply の前に落とす（apply → effect が再び借りるため）。
+            let action = ENTRIES.with(|m| {
+                let mut m = m.borrow_mut();
+                let e = m.get_mut(&mount_id)?;
+                let session = e.session?;
+                // 単調時計を失ったら期限を数えられない。待ち続けず失敗で確定する。
+                let step = match now {
+                    Some(now) => e.tick.step(read, hidden, resumed, ended, now),
+                    None => Step::Fail(ArFailureView::Failed),
+                };
+                if matches!(step, Step::Fail(_) | Step::Ended) {
+                    // 失敗の確定より前にセッションを終える。
+                    halt(e);
+                    e.session = None;
+                }
+                Some((session, step))
+            });
+            match action {
+                Some((session, Step::Fail(v))) => {
+                    applier.apply(move |s| apply_failure(s, session, v));
+                }
+                Some((session, Step::Ended)) => applier.apply(move |s| apply_ended(s, session)),
+                Some((session, Step::Send(v))) => {
+                    applier.apply(move |s| apply_reading(s, session, v));
+                }
+                _ => {}
+            }
+        });
+        Entry {
+            session: None,
+            interval: None,
+            tick: ScreenTick::default(),
+            ticker,
+        }
+    }
+
+    fn release_mount(mount_id: u64) {
+        if let Some(mut e) = ENTRIES.with(|m| m.borrow_mut().remove(&mount_id))
+            && e.session.is_some()
+        {
+            halt(&mut e);
+        }
+    }
+
+    /// 再描画のたびに呼ばれ、`wanted` の立ち上がり・立ち下がり・世代の切り替えでだけ動く。
+    pub(super) fn effect(state: &ArShowState, applier: &Applier<ArShowState>) {
+        on_mount_release("ar", release_mount);
+        let mount_id = applier.mount_id();
+        let session = state.session;
+        let started = ENTRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m
+                .entry(mount_id)
+                .or_insert_with(|| new_entry(mount_id, applier));
+            if !state.wanted {
+                if e.session.take().is_some() {
+                    halt(e);
+                }
+                return None;
+            }
+            if e.session == Some(session) {
+                return None;
+            }
+            if e.session.is_some() {
+                halt(e);
+            }
+            e.session = Some(session);
+            // 「開始」押下の同期区間で呼ぶ（transient activation）。dom-overlay の root はマウント先。
+            let result = start_on(root_of(mount_id).map(JsValue::from)).and_then(|()| {
+                let w = web_sys::window().ok_or(ArFailure::Failed)?;
+                let now = now_ms().ok_or(ArFailure::Failed)?;
+                let h = w
+                    .set_interval_with_callback_and_timeout_and_arguments_0(
+                        e.ticker.as_ref().unchecked_ref(),
+                        READ_INTERVAL.as_millis() as i32,
+                    )
+                    .map_err(|_| ArFailure::Failed)?;
+                e.interval = Some(h);
+                let (_, resumed, ended) = screen_signals();
+                e.tick.begin(now, resumed, ended);
+                Ok(())
+            });
+            if result.is_err() {
+                halt(e);
+                e.session = None;
+            }
+            Some(result)
+        });
+        if let Some(Err(f)) = started {
+            let v = to_failure(f);
+            applier.apply(move |s| apply_failure(s, session, v));
+        }
+    }
+}
+
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect。
+/// `wanted` の立ち上がりで、マウント先を `dom-overlay` の root にして Web の実装（`web.rs` の `WebAr`）のセッションを始め、
+/// `setInterval(READ_INTERVAL)` で読む。マウントの破棄は `on_mount_release` に登録した解放で止める。
+#[cfg(target_arch = "wasm32")]
+pub fn ar_show_effect(
+    state: &fandhe_core::screens::ar_show::ArShowState,
+    applier: &fandhe_platform_web::Applier<fandhe_core::screens::ar_show::ArShowState>,
+) {
+    web_screen::effect(state, applier);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::contract::UnsupportedAr as Unsupported;
@@ -856,5 +1116,84 @@ mod tests {
         );
         apply_all(&rx, &mut s);
         assert!(s.frame.is_none());
+    }
+
+    fn live(x: f64) -> Option<ArReadingView> {
+        match reading(x) {
+            ArSample::Reading(r) => Some(to_view(r)),
+            _ => None,
+        }
+    }
+
+    /// DOM 出力の画面: 非表示は期限を数えず、値なしが期限を超えたら失敗。同じ表示は送らない。
+    #[test]
+    fn screen_tick_hidden_and_expiry() {
+        let mut t = ScreenTick::default();
+        t.begin(0.0, 0, 0);
+        let w = Ok(ArSample::Waiting);
+        assert_eq!(t.step(w, false, 0, 0, 0.0), Step::Send(None));
+        assert_eq!(t.step(w, true, 0, 0, 10_000.0), Step::Skip);
+        assert_eq!(t.step(w, false, 0, 0, 10_000.0), Step::Skip);
+        assert_eq!(
+            t.step(w, false, 0, 0, 10_000.0 + NO_READING_TIMEOUT_MS + 1.0),
+            Step::Fail(ArFailureView::NoReading)
+        );
+        let mut t = ScreenTick::default();
+        t.begin(0.0, 0, 0);
+        assert_eq!(
+            t.step(Ok(reading(0.5)), false, 0, 0, 1.0),
+            Step::Send(live(0.5))
+        );
+        assert_eq!(t.step(Ok(reading(0.5)), false, 0, 0, 2.0), Step::Skip);
+        assert_eq!(t.step(w, false, 0, 0, 3.0), Step::Send(None));
+    }
+
+    /// 可視へ戻ったら起点を引き直す。開始中（権限ダイアログ待ち）は期限に数えない。
+    #[test]
+    fn screen_tick_restarts_on_resume_and_while_pending() {
+        let mut t = ScreenTick::default();
+        t.begin(0.0, 0, 0);
+        let w = Ok(ArSample::Waiting);
+        let p = Ok(ArSample::AwaitingPermission);
+        assert_eq!(t.step(p, false, 0, 0, 0.0), Step::Send(None));
+        assert_eq!(
+            t.step(p, false, 0, 0, NO_READING_TIMEOUT_MS * 3.0),
+            Step::Skip
+        );
+        let base = NO_READING_TIMEOUT_MS * 3.0;
+        assert_eq!(
+            t.step(w, false, 0, 0, base + NO_READING_TIMEOUT_MS),
+            Step::Skip
+        );
+        // 可視復帰（回数が増えた）で起点が引き直され、期限切れにならない。
+        let later = base + NO_READING_TIMEOUT_MS * 2.0;
+        assert_eq!(t.step(w, false, 1, 0, later), Step::Skip);
+        assert_eq!(
+            t.step(w, false, 1, 0, later + NO_READING_TIMEOUT_MS + 1.0),
+            Step::Fail(ArFailureView::NoReading)
+        );
+    }
+
+    /// 開始の失敗は失敗として、ブラウザ側の終了は失敗でなく待機として返す。
+    #[test]
+    fn screen_tick_failure_and_ended() {
+        let mut t = ScreenTick::default();
+        t.begin(0.0, 0, 3);
+        assert_eq!(
+            t.step(Err(ArFailure::PermissionDenied), false, 0, 3, 1.0),
+            Step::Fail(ArFailureView::PermissionDenied)
+        );
+        assert_eq!(t.step(Ok(ArSample::Waiting), false, 0, 4, 1.0), Step::Ended);
+    }
+
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
+    #[test]
+    fn wasm32_dispatch_returns_web_impl() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Arc::new(crate::web::", "WebAr)");
+        let at = src.find(needle).expect("wasm32 の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 }
