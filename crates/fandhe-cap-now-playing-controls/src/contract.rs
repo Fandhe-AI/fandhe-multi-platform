@@ -23,7 +23,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1517）の契約。移すまで wasm32 は `Unsupported`。
+//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! 本トレイトは同期で渡して OS の操作を [`SharedOsCommand`] から読む形のため、Web もそのまま実装する。
 //!
 //! - 入口: `platform_now_playing_controls()` の wasm32 分岐が Web の実装を返す。実装は JS の値を持たず、登録した handler の

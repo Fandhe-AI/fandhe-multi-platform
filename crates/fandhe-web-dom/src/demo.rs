@@ -1734,7 +1734,7 @@ fn audio_play_with_now_playing(
     applier: &super::mount::Applier<AudioPlayState>,
 ) {
     fandhe_cap_media_playback::driver::audio_play_effect(state, applier);
-    super::now_playing::sync(state, applier);
+    fandhe_cap_now_playing_controls::driver::sync_audio_play(state, applier);
 }
 
 /// `root_id` が指す要素へ型サンプル「動画・音声の変換」（親 #91、Issue #315）をマウントする

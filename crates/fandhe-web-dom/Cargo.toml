@@ -167,7 +167,7 @@ fandhe-cap-screen-wake-lock = { path = "../fandhe-cap-screen-wake-lock" }
 fandhe-cap-sleep-lock-events = { path = "../fandhe-cap-sleep-lock-events" }
 # media-playback の DOM 出力の画面の effect（wasm32 版 `driver::audio_play_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
 fandhe-cap-media-playback = { path = "../fandhe-cap-media-playback" }
-# now-playing-controls の契約の型（`OsMediaCommand`・`SharedOsCommand`・`DEMO_TITLE`）。Web 実装の本体は本クレートに残す。
+# now-playing-controls の DOM 出力の画面の同期（wasm32 版 `driver::sync_audio_play`。Web 実装は機能 crate の `web.rs`、#1517）。
 fandhe-cap-now-playing-controls = { path = "../fandhe-cap-now-playing-controls" }
 # notification の Web 実装（`notification_send_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
 fandhe-cap-notification = { path = "../fandhe-cap-notification" }

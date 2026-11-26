@@ -72,9 +72,6 @@ pub mod mount;
 /// クレート単位の `wasm32` gate を外す（内側の `web` サブモジュールのみ gate する）。
 pub mod file_association;
 
-/// 型サンプル「ロック画面・OS のメディア操作」の Web 経路（Issue #384）。純関数は native からもテストする。
-pub mod now_playing;
-
 /// 型サンプル「ドラッグ & ドロップ受け取り」の Web 経路（親 #1013、Issue #1017）。
 /// [`file_association`] と同じ理由で純関数は native からもテストできるようクレート単位の
 /// `wasm32` gate を外す。

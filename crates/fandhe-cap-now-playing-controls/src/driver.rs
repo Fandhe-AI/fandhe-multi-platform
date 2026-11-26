@@ -9,9 +9,8 @@
 //!
 //! [`platform_now_playing`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Android: `android`、Windows: `windows`。いずれも実装済み）。
-//! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。Web は今は本ドライバを通らない
-//! （`fandhe-web-dom::now_playing`）。本 crate の `web.rs` へ移した後（#1517）は、`platform_now_playing` の wasm32 分岐が
-//! Web の実装（`navigator.mediaSession`）を返して [`platform_now_playing_controls`] がそれを渡す。DOM 出力の画面は同名の
+//! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。Web は `web`（`navigator.mediaSession`、
+//! #1517 で `fandhe-web-dom` から移した）で、[`platform_now_playing_controls`] がそれを渡す。DOM 出力の画面は同名の
 //! wasm32 版 `sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの [`SharedOsCommand`] を持って使う。
 //! 本ファイルのネイティブ版の `sync_audio_play`（`CompletionSender` と共有の受信口）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
@@ -23,25 +22,31 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::contract::NowPlayingInfo;
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
     target_os = "android",
-    target_os = "windows"
+    target_os = "windows",
+    target_arch = "wasm32"
 )))]
 use crate::contract::UnsupportedNowPlaying;
-use crate::contract::{NowPlaying, NowPlayingInfo, OsMediaCommand, SharedOsCommand};
+use crate::contract::{NowPlaying, OsMediaCommand, SharedOsCommand};
 use crate::error::NowPlayingControlsError;
 use fandhe_core::screens::audio_play::{
     AudioPhase, AudioPlayState, OsCommand, OsMediaStatus, apply_os_command, os_media_cleared,
     set_os_media_status,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
 /// OS からの操作を拾う再描画の間隔（macOS・Windows。入力が無くても egui が止まらないようにする）。
+#[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 /// プロセスに 1 つだけ持つ実装（`clear` / `shutdown` が `publish` と同じ実体に届くようにする）。
@@ -64,11 +69,16 @@ fn platform_now_playing() -> &'static Arc<dyn NowPlaying> {
         {
             crate::windows::implementation()
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Arc::new(crate::web::WebNowPlaying)
+        }
         #[cfg(not(any(
             target_os = "macos",
             target_os = "ios",
             target_os = "android",
-            target_os = "windows"
+            target_os = "windows",
+            target_arch = "wasm32"
         )))]
         {
             Arc::new(UnsupportedNowPlaying)
@@ -122,7 +132,17 @@ fn to_screen_command(c: OsMediaCommand) -> OsCommand {
     }
 }
 
+/// 操作が画面の状態を変えるか（再生中の Play・一時停止中の Pause は変えない）。
+fn changes_state(cmd: OsMediaCommand, playing: bool) -> bool {
+    match cmd {
+        OsMediaCommand::Play => !playing,
+        OsMediaCommand::Pause => playing,
+        OsMediaCommand::Toggle => true,
+    }
+}
+
 /// 1 フレームぶんの同期（本体。テストから実装・共有状態・Session を差し込めるよう切り出す）。
+#[cfg(not(target_arch = "wasm32"))]
 fn sync(
     state: &AudioPlayState,
     sender: &CompletionSender<AudioPlayState>,
@@ -162,11 +182,7 @@ fn sync(
     // 後続は次フレーム以降（再開の確定待ちなら Loading 明け）まで共有状態に残す。
     // 状態を変えない操作（再生中の Play・一時停止中の Pause）は読み飛ばして続ける。
     while let Some(cmd) = cmds.take() {
-        let changes = match cmd {
-            OsMediaCommand::Play => !playing,
-            OsMediaCommand::Pause => playing,
-            OsMediaCommand::Toggle => true,
-        };
+        let changes = changes_state(cmd, playing);
         let cmd = to_screen_command(cmd);
         let _ = sender.send(Box::new(move |s: &mut AudioPlayState| {
             apply_os_command(s, cmd)
@@ -199,6 +215,7 @@ fn sync(
 }
 
 /// `media_playback::audio_play_effect` から毎フレーム呼ばれる。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn sync_audio_play(state: &AudioPlayState, sender: &CompletionSender<AudioPlayState>) {
     register_teardown();
     sync(
@@ -258,7 +275,98 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+pub use dom::sync_audio_play;
+
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の demo が media-playback の effect の後に呼ぶ（#1517 で `fandhe-web-dom` から移した）。
+/// マウントごとに受け口（[`SharedOsCommand`]）と出した状態を持つ。`mediaSession` の持ち主は `crate::web` が 1 つだけ持つ。
+/// `Applier::apply` と `crate::web` の呼び出しは表の借用の外で行う。
+#[cfg(target_arch = "wasm32")]
+mod dom {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use super::*;
+    use crate::web::{Holder, is_hidden};
+
+    type WebApplier = fandhe_platform_web::Applier<AudioPlayState>;
+
+    #[derive(Default)]
+    struct Mount {
+        /// OS へ出している再生状態（`Some(playing)`）。`None` は取り下げ済み。
+        shown: Option<bool>,
+        cmds: SharedOsCommand,
+    }
+
+    thread_local! {
+        static MOUNTS: RefCell<HashMap<u64, Mount>> = RefCell::new(HashMap::new());
+    }
+
+    /// マウントの破棄（`fandhe_platform_web::on_mount_release`）。受付を止め、持ち主なら表示と handler を外す。
+    fn release_mount(mount: u64) {
+        let m = MOUNTS.with(|m| m.borrow_mut().remove(&mount));
+        if let Some(m) = m {
+            m.cmds.disarm();
+        }
+        crate::web::release(Holder::Mount(mount));
+    }
+
+    /// 毎フレームの同期。`Loading`（再開の確定待ち）の間は表示も保留中の操作も残す。
+    pub fn sync_audio_play(state: &AudioPlayState, applier: &WebApplier) {
+        register_teardown();
+        fandhe_platform_web::on_mount_release("now-playing-controls", release_mount);
+        let mount = applier.mount_id();
+        let holder = Holder::Mount(mount);
+        let cmds = MOUNTS.with(|m| m.borrow_mut().entry(mount).or_default().cmds.clone());
+        let playing = match state.phase {
+            AudioPhase::Playing => true,
+            AudioPhase::Paused => false,
+            AudioPhase::Loading => return,
+            _ => {
+                let shown = MOUNTS.with(|m| m.borrow_mut().get_mut(&mount)?.shown.take());
+                if shown.is_some() {
+                    // 先に受付を止めて保留中の操作を捨て、停止後の古い操作で再開させない。
+                    cmds.disarm();
+                    crate::web::clear(holder);
+                    applier.apply(os_media_cleared);
+                }
+                return;
+            }
+        };
+        // 状態を変える操作は 1 回の effect で 1 件だけ返す（変えない操作は読み飛ばす）。背景では取り出して捨てる。
+        let hidden = is_hidden();
+        while let Some(cmd) = cmds.take() {
+            if !hidden && changes_state(cmd, playing) {
+                let cmd = to_screen_command(cmd);
+                applier.apply(move |s| apply_os_command(s, cmd));
+                break;
+            }
+        }
+        // 変わったときだけ渡す（毎回 apply すると再描画が止まらない、契約表 4）。
+        let changed = MOUNTS.with(|m| {
+            let mut m = m.borrow_mut();
+            let s = m.get_mut(&mount)?;
+            (s.shown != Some(playing)).then(|| s.shown = Some(playing))
+        });
+        if changed.is_none() {
+            return;
+        }
+        cmds.arm();
+        let a = applier.clone();
+        let wake: Rc<dyn Fn()> = Rc::new(move || a.apply(|_| {}));
+        let status = match crate::web::publish(holder, &cmds, wake, playing) {
+            Ok(()) => OsMediaStatus::Sent,
+            Err(e) => {
+                cmds.disarm();
+                to_status(&e)
+            }
+        };
+        applier.apply(move |s| set_os_media_status(s, status));
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use fandhe_core::screens::audio_play::{AudioUpdate, OsCommandSeen, apply_update, play, stop};
@@ -481,6 +589,17 @@ mod tests {
             // 毎フレーム呼び直さない。
             assert_eq!(h.fake.publishes.lock().unwrap().len(), 1);
         }
+    }
+
+    #[test]
+    fn changes_state_truth_table() {
+        use OsMediaCommand::*;
+        assert!(!changes_state(Play, true));
+        assert!(changes_state(Play, false));
+        assert!(changes_state(Pause, true));
+        assert!(!changes_state(Pause, false));
+        assert!(changes_state(Toggle, true));
+        assert!(changes_state(Toggle, false));
     }
 
     #[test]
