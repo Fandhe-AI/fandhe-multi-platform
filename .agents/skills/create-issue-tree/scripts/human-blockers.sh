@@ -173,14 +173,16 @@ jq() { HOME=/nonexistent command jq "$@"; }
 # SCRIPT_DIR は実体のディレクトリの物理パス。tree-lib.sh と同梱のフィルタはどちらもここを基準にする（起動に使った symlink の
 # 置き場所・作業ディレクトリを基準にしない）。ディレクトリの symlink だけなら pwd -P で足りるが、スクリプト自身がファイルの
 # symlink だと dirname がリンクの置き場所になるので、先に BASH_SOURCE[0] を readlink で 1 段ずつ実体まで辿る。相対のリンクは
-# リンクのあるディレクトリを基準にする。readlink -f は古い macOS に無いので使わない。40 段を超える連なりと readlink の失敗は
-# 前提不備で止める
+# リンクのあるディレクトリを基準にする。readlink -f は古い macOS に無いので使わない。readlink には `--` を
+# 渡さない（実装による `--` の扱いの違いを避ける）。代わりに `-` で始まるパスへ `./` を付け、オプションと取り違えないようにする。
+# 40 段を超える連なりと readlink の失敗は前提不備で止める
 SCRIPT_PATH="${BASH_SOURCE[0]}"
+case "${SCRIPT_PATH}" in -*) SCRIPT_PATH="./${SCRIPT_PATH}" ;; esac
 HOPS=0
 while [[ -L "${SCRIPT_PATH}" ]]; do
   HOPS=$((HOPS + 1))
   [[ "${HOPS}" -le 40 ]] || die 2 "スクリプトの symlink の連なりが 40 段を超えます。スクリプトの場所を決められません。"
-  LINK=$(readlink -- "${SCRIPT_PATH}") || die 2 "スクリプトの symlink を読めません（readlink の失敗）。スクリプトの場所を決められません。"
+  LINK=$(readlink "${SCRIPT_PATH}") || die 2 "スクリプトの symlink を読めません（readlink の失敗）。スクリプトの場所を決められません。"
   case "${LINK}" in
     /*) SCRIPT_PATH="${LINK}" ;;
     *) SCRIPT_PATH="$(dirname -- "${SCRIPT_PATH}")/${LINK}" ;;
