@@ -113,6 +113,28 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   握りつぶし: **P0**。判定の精度と再現率のトレードオフを設計文書で決めた分類器
   （「止めたときは必ず正しい」精度優先で、拾いこぼしは後段の処理・人間承認に委ねる
   設計）の「通す側」の挙動はこの項目の対象外で、記録済みの設計判断として扱う
+- **PR での重いジョブの省略の例外**（上の「fail-closed 分岐の fail-open 化」「GitHub Actions の SHA 固定解除」
+  の対象外。2026-11-28・オーナー判断・組織の CI 方針 Fandhe-AI/actions#227）: `ci.yml` の `changes` ジョブは、
+  PR の merge commit が `HEAD^1` との差分で次の許可リストだけのとき `heavy=false` を返し、`test`・`android-env`・
+  `android-build`・`clippy-apple` をジョブ単位で skipped にする（ジョブ単位の skipped は必須チェックを満たし、
+  `ci-complete` は `heavy=false` のときの skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
+  `docs/{architecture,decisions,environment,operations,ime,verification}/`・`skills-lock.json`・`README.md`・
+  `CLAUDE.md`・`AGENTS.md`。ただし `.claude/hooks/`・`.claude/settings*.json` は常に全体を検査する。
+  この許可リストを広げる・常に全体を検査するパスを狭める・次の条件を外す変更はこの例外に当たらず **P1**。
+  - 省くのは PR だけ。main への push では `heavy=true` で全ジョブを実行する。main の失敗は revert を含めて
+    直ちに是正する（`main-red-notify.yml` が Issue で知らせる）
+  - 差分を判定できないとき（merge commit でない・差分が空・`git diff` の失敗・`grep` の異常終了）は
+    `heavy=true`。`changes` ジョブ自体の失敗は `ci-complete` が不合格にする
+  - CI 定義・検証スクリプト（`.github/`〔`CODEOWNERS` を含む〕・`scripts/`・`Makefile`）・ロックファイル
+    （`Cargo.lock`・`pubspec.lock` 等）・ツールチェーン（`rust-toolchain.toml`・`scripts/android/versions.env`）・
+    チェックサム定義は許可リストに含めない。`docs/tokens/`（`cargo test` が読む）・`docs/ai/SCHEMA.md`
+    （`include_str!` で取り込む）・`docs/device/`（`capabilities` ジョブが読む）・`docs/spec/`（サブモジュール）も含めない
+  - `skills-lock.json` は Agent Skill の lock であり、ビルド・テストの依存の lock ではない。省くジョブは
+    `.claude/`・`.agents/`・`skills-lock.json` を読まない（2026-11-28 に確認）。読むようにするときは、同じ PR で
+    許可リストから外す
+  - `fmt`・`clippy`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
+    SHA 固定検査、シークレット・fork 経路に関する検査は PR でも省かない。省くジョブの検査内容は変えない
+  - 検査を別のジョブへ置き換えるときは、置き換え前の job 名と検査項目の一覧を PR に示す
 - **公開リポジトリへの記載**: 本リポジトリは公開で、差分もレビューの指摘も外から読める。
   人名・GitHub ユーザー名・会議名・社内 URL・CI runner の実名やホスト名・端末の識別子
   （UDID・シリアル番号・端末の個体名）・非公開リポジトリ（spec 等）の本文の引用や要約を、
