@@ -21,7 +21,7 @@ paths:
 
 ## runner 方針
 
-- 本リポジトリは **public**。`ci.yml`・`update-external.yml`・`ai-review.yml` の preflight / post_feedback は `ubuntu-latest`、codex review のみ self-hosted（上記の例外）
+- 本リポジトリは **public**。`ci.yml`・`update-external.yml`・`main-red-notify.yml`・`ai-review.yml` の preflight / post_feedback は `ubuntu-latest`、codex review のみ self-hosted（上記の例外）
 - Windows・macOS の実機が要る確認は CI に置かず、手元で行う
 - Windows 専用コードの型検査は `cargo clippy` ジョブの windows-gnu クロス clippy（`--workspace --all-targets`、mingw 導入込み）で行う。実機と MSVC の確認は手元
 - Android 限定コードの clippy は `android クロスビルド` ジョブの `cargo ndk clippy` で行う
@@ -41,6 +41,7 @@ paths:
 - `concurrency` は PR のみ `cancel-in-progress: true`、main への push は取り消さない（`${{ github.event_name == 'pull_request' }}`）
 - **必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない**（条件不一致だと check が pending のままマージ不能になる）。絞りたい場合は `ci.yml` の `changes` ジョブのようにジョブ内で変更検知し、ジョブ単位で skipped にして `ci-complete` で許容する。許可リストは「ビルド・テストに影響しないもの」だけを列挙し、判定不能なら重い側に倒す。変更ファイルは `git diff --no-renames` で取り、リネームの削除元も判定に含める（`docs/ai/SCHEMA.md` は crates が `include_str!` するため含めない）
 - draft PR は skip しない（エージェントが draft で CI を確認する運用があるため）。schedule は `update-external.yml` の日次のみ。頻度を上げない
+- `main-red-notify.yml` は `workflow_run`（`CI` の main への push の run の完了）だけで動き、main の最新の run が赤なら Issue を起票し、緑に戻れば close する（Fandhe-AI/actions の `main-red-issue`）。品質ゲートではないため `ci-complete` の `needs` にも必須チェックにも入れない。`concurrency` を付けない（待機枠の置き換えで完了通知を取りこぼす）。権限はジョブの `actions: read`・`contents: read`・`issues: write` だけで、checkout しない。`ci.yml` を作り直して workflow の ID が変わったら `if` と `workflow-id` を、`name: CI` を変えたら `workflows:` と `workflow-name` を同時に直す
 
 ## ジョブ・workflow を追加するときのチェックリスト
 
