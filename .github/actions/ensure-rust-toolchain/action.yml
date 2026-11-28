@@ -1,9 +1,11 @@
 # rust-toolchain.toml（channel = "stable" + rustfmt/clippy）に rustup のトールチェーンを同期する
 # composite action。ci.yml の fmt / clippy / test / android-env / android-build が共通で使う。
 # GitHub ホストの ubuntu-latest は rustup が導入済みのため、rustup 自体の導入は行わない。
-# `rustup toolchain install`（引数なし）が rust-toolchain.toml の channel と components を
-# 読んで未導入なら導入し、導入済みなら何もしない（冪等）。`rustup show` だけに頼った
-# 自動導入は rustup 1.28 以降で非推奨（warn が出る。将来止まる予定）のため明示する。
+# 引数なしの `rustup toolchain install` は rust-toolchain.toml の channel と components を読んで
+# 未導入なら導入するが、導入済みの stable は更新しない（`using existing install`。runner イメージの
+# stable が最新より古いと、その版のまま使われる）。そこで先に channel を名前で指定して導入する
+# （名前を指定した install は、導入済みでも新しい版があれば更新する）。そのあと引数なしの形で components を揃える。
+# `rustup show` だけに頼った自動導入は rustup 1.28 以降で非推奨（warn が出る。将来止まる予定）のため明示する。
 # 続く `rustup show` は、どの版が active になったかをログへ残すためだけに呼ぶ。
 name: Ensure rust toolchain
 description: rust-toolchain.toml に rustup のトールチェーンを同期する（rustup は runner 導入済み前提）
@@ -14,5 +16,11 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        channel="$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' rust-toolchain.toml)"
+        if [ -z "${channel}" ]; then
+          echo "::error::rust-toolchain.toml の channel を読めない"
+          exit 1
+        fi
+        rustup toolchain install "${channel}" --profile minimal --no-self-update
         rustup toolchain install
         rustup show
