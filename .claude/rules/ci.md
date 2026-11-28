@@ -40,7 +40,15 @@ paths:
 ## 発火条件の方針
 
 - `ci.yml` は `pull_request`（base: main）と `push`（main のみ）。同一ブランチの二重実行を作らない
-- `concurrency` は PR のみ `cancel-in-progress: true`、main への push は取り消さない（`${{ github.event_name == 'pull_request' }}`）
+- `ci.yml`（workflow `CI`）の `concurrency` は次の形にする。PR は新しい push で同じ PR の古い run を取り消す（従来どおり）。main への push も、新しい push が来たら main の進行中・待機中の古い run を取り消す（オーナー判断 2026-11-28。組織の CI 方針 Fandhe-AI/actions#227）。取り消された run の commit の検査は、main の先端の run（それまでの commit をすべて含む main 全体を検査する）と `main-red-notify.yml`（main の最新の push の run が成功以外なら Issue を起票する）が担う
+
+  ```yaml
+  concurrency:
+    group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+  ```
+
+- 取り消してよいのは、上の `ci.yml` の `pull_request` の run と main への `push` の run だけ。`update-external.yml`（schedule・`workflow_dispatch`）・`main-red-notify.yml`（`workflow_run`）・`ai-review.yml` の `concurrency` はこの方針の対象外で変えない。deploy・release・publish・タグ更新・schedule・`workflow_dispatch` の run を取り消す設定は足さない。この条件を外れる取り消し（`ci.yml` 以外の workflow、上の 2 つ以外のイベント、main 以外のブランチへの push）は従来どおり指摘の対象とする
 - **必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない**（条件不一致だと check が pending のままマージ不能になる）。絞りたい場合は `ci.yml` の `changes` ジョブのようにジョブ内で変更検知し、ジョブ単位で skipped にして `ci-complete` で許容する。許可リストは「ビルド・テストに影響しないもの」だけを列挙し、判定不能なら重い側に倒す。変更ファイルは `git diff --no-renames` で取り、リネームの削除元も判定に含める（`docs/ai/SCHEMA.md` は crates が `include_str!` するため、`docs/tokens/` は `cargo test` の `crates/fandhe-core/tests/token_docgen.rs` がコミット済みの `design-token-reference.md` を読むため含めない）
 - draft PR は skip しない（エージェントが draft で CI を確認する運用があるため）。schedule は `update-external.yml` の日次のみ。頻度を上げない
 - `main-red-notify.yml` は `workflow_run`（`CI` の main への push の run の完了）だけで動き、main の最新の run が赤なら Issue を起票し、緑に戻れば close する（Fandhe-AI/actions の `main-red-issue`）。品質ゲートではないため `ci-complete` の `needs` にも必須チェックにも入れない。`concurrency` を付けない（待機枠の置き換えで完了通知を取りこぼす）。権限はジョブの `actions: read`・`contents: read`・`issues: write` だけで、checkout しない。`ci.yml` を作り直して workflow の ID が変わったら `if` と `workflow-id` を、`name: CI` を変えたら `workflows:` と `workflow-name` を同時に直す
