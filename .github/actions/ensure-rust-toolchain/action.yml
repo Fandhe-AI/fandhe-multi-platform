@@ -1,4 +1,4 @@
-# rust-toolchain.toml（rustc 1.99.1 + rustfmt/clippy 固定）に rustup のトールチェーンを同期する
+# rust-toolchain.toml（channel = "stable" + rustfmt/clippy）に rustup のトールチェーンを同期する
 # composite action。ci.yml の fmt / clippy / test / android-env / android-build が共通で使う。
 # GitHub ホストの ubuntu-latest は rustup が導入済みのため、rustup 自体の導入は行わない。
 # `rustup toolchain install`（引数なし）が rust-toolchain.toml の channel と components を
