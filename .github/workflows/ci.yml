@@ -73,9 +73,22 @@ jobs:
             # 移動先しか出ず、ビルド対象を docs/ 配下へ移す PR を docs のみの変更と誤判定する。
             files="$(git diff --no-renames --name-only 'HEAD^1' 'HEAD')"
             if [ -n "${files}" ]; then
-              others="$(printf '%s\n' "${files}" | grep -v -E '^(\.claude/|\.agents/|docs/(architecture|decisions|environment|operations|ime|verification)/|skills-lock\.json$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.github/CODEOWNERS$)' || true)"
-              if [ -z "${others}" ]; then
-                heavy=false
+              # grep の終了状態は 0 = 一致あり、1 = 一致なし、2 以上 = grep の異常。`|| true` で握りつぶすと
+              # 異常のとき出力が空になり heavy=false へ倒れるため、終了状態を見分けて 2 以上は heavy=true のままにする。
+              # 先に常時実行のパス（エージェントの hook・権限設定）を見る。一致する（0）か異常（2 以上）なら全体を検査する。
+              always_rc=0
+              grep -q -E '^\.claude/(hooks/|settings[^/]*\.json$)' <<< "${files}" || always_rc=$?
+              if [ "${always_rc}" -eq 1 ]; then
+                # 許可リスト外のパスがあれば 0（heavy=true のまま）、すべて許可リスト内なら 1（heavy=false）。
+                others_rc=0
+                grep -v -E '^(\.claude/|\.agents/|docs/(architecture|decisions|environment|operations|ime|verification)/|skills-lock\.json$|README\.md$|CLAUDE\.md$|AGENTS\.md$)' <<< "${files}" > /dev/null || others_rc=$?
+                if [ "${others_rc}" -eq 1 ]; then
+                  heavy=false
+                elif [ "${others_rc}" -ne 0 ]; then
+                  echo "::warning::許可リストの判定で grep が異常終了した（exit ${others_rc}）。全体を検査する"
+                fi
+              elif [ "${always_rc}" -ne 0 ]; then
+                echo "::warning::常時実行パスの判定で grep が異常終了した（exit ${always_rc}）。全体を検査する"
               fi
             fi
           fi
