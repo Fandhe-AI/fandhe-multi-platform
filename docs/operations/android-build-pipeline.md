@@ -96,6 +96,8 @@ FANDHE_ANDROID_KEYSTORE_PASSWORD=xxxx \
 scripts/android/verify-android-artifacts.sh                    # debug（.so のみ）
 scripts/android/verify-android-artifacts.sh --release           # release（.so のみ）
 scripts/android/verify-android-artifacts.sh --release --aab     # release + .aab 検証
+scripts/android/verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs
+                                                                # release + .aab 検証（fandhe-gallery は jniLibs の実物を検査）
 ```
 
 `--release`/`--aab` なしの `.so` 検証部分は、内部で `fandhe-core`（rlib）・
@@ -111,6 +113,17 @@ target/android-verify` 呼び出しでビルドし、以下の成果物存在を
 fandhe-gallery-desktop`（native/デスクトップ向け、Android 非対応）をビルド対象から
 除外する。成果物が期待パスに見つからない場合は `fail()` により標準エラーへメッセージを
 出力し、非 0 で終了する。
+
+`--jnilibs <dir>`（`--release` と併用）を付けると、`fandhe-gallery` を
+`target/android-verify` で作り直さず、`build-aab.sh` が `cargo ndk -o` で書き出した
+`<dir>/<abi>/libfandhe_gallery.so`（`.aab` に収載されるのと同じ実物）の 3 ABI 分の存在と
+固定シンボル（`android_main`・`Java_com_fandhe_platform_*`・`nativeOnShareReceived`・
+`nativeOnCameraResult`・`nativeOnDocumentScanResult`）を NDK の `llvm-nm -D --defined-only` で
+検査する。`fandhe-core` の rlib は `-p fandhe-core` だけを `target/android-verify` でビルドして
+3 ABI 分を確かめる。ディレクトリ・ABI 別の `.so`・固定シンボル・`llvm-nm`・`fandhe-core` の rlib の
+どれかが欠ければ非 0 で終了する。`--release` なし・値なしも非 0 で終了する。失敗経路は
+`bash scripts/android/tests/verify-android-artifacts-jnilibs-test.sh`（偽の cargo・cargo-ndk・
+llvm-nm を使い NDK 不要）で確かめられる。
 
 `--aab`（本 issue、S4 で追加）を付けると、`build-aab.sh` が生成した
 `platforms/android/app/build/outputs/bundle/release/app-release.aab` を対象に
@@ -205,14 +218,32 @@ cargo・cargo-ndk 側の詳細な原因は特定できていない。参照: PR 
 
 ## 5. CI 統合について
 
-`.github/workflows/ci.yml` の `android-build` ジョブは、`cargo ndk build（fandhe-core）`
-（`build-android.sh`、debug）の後段に以下 2 ステップを実行する。
+debug のクロスビルド（`build-android.sh`、3 ABI）は `.github/workflows/ci.yml` の `android-env`
+ジョブ（`android NDK/Gradle 導入`）が導入の検証の後に行う。後段の release の `.aab` 生成・検証は
+この成果物を使わないため、`android-build` の直列の経路から外して並列にしている。
+
+`android-build` ジョブ（`android クロスビルド`）は、`cargo ndk clippy`（workspace・arm64-v8a）の
+後段に以下 2 ステップを実行する。
 
 1. `bash scripts/android/build-aab.sh`（未署名 `.aab` 生成。keystore シークレットは CI に
    設定しないため、常に未署名経路を通る）
-2. `bash scripts/android/verify-android-artifacts.sh --release --aab`（`.aab` の独立した
-   事後検証。4.6 節の対策により、直前の `build-aab.sh` が `fandhe-gallery` のみを
-   ビルドしたことに起因する fandhe-core の release 成果物欠落を回避する。参照: PR #483）
+2. `.aab` の事後検証（`verify-android-artifacts.sh`）。4.6 節の対策により、直前の
+   `build-aab.sh` が `fandhe-gallery` のみをビルドしたことに起因する fandhe-core の release
+   成果物欠落を回避する（参照: PR #483）。イベントで引数を変える。
+   - main への push: `--release --aab`。`fandhe-core` と `fandhe-gallery` を
+     `target/android-verify` で作り直す独立した検証
+   - pull_request: `--release --aab --jnilibs target/android/jniLibs`。`fandhe-gallery` は
+     作り直さず、`build-aab.sh` が書き出した jniLibs の `.so`（`.aab` に収載されるのと同じ実物）を
+     検査する。作り直しは `build-aab.sh` の cargo と同じ時間（2026-11 の実測で約 11〜15 分）が
+     かかっていた
+
+| 検査 | main への push | pull_request |
+|------|----------------|--------------|
+| `fandhe-core` の rlib（3 ABI） | `target/android-verify` で作り直して存在を確認 | 同左（`-p fandhe-core` だけ） |
+| `libfandhe_gallery.so`（3 ABI）の存在 | `target/android-verify` で作り直したもの | `target/android/jniLibs/<abi>/` の実物 |
+| 固定シンボル 5 種（`llvm-nm -D --defined-only`） | 作り直した `.so` | jniLibs の実物の `.so` |
+| `.aab` の存在・`AndroidManifest.xml`・3 ABI の `.so` 収載 | 確認する | 確認する |
+| 欠けたとき | 非 0 で終了 | 非 0 で終了 |
 
 `android-build` ジョブの `timeout-minutes` は 90 とする（初回実行時に AGP・Gradle
 依存パッケージのダウンロードが発生するため）。使い捨て VM のため

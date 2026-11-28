@@ -40,6 +40,8 @@ jobs:
   # ジョブ単位で skipped にする（ジョブ単位の skipped は必須チェックを満たす）。
   # 許可リスト外のパスが 1 つでもあれば heavy=true（安全側）。push（main）では常に heavy=true。
   # docs/ai/SCHEMA.md は crates が include_str! で取り込むため許可リストに含めない。
+  # docs/tokens/ は cargo test（crates/fandhe-core/tests/token_docgen.rs）がコミット済みの
+  # design-token-reference.md と生成結果を突き合わせるため許可リストに含めない。
   # --------------------------------------------------
   changes:
     name: changes
@@ -67,7 +69,7 @@ jobs:
             # 移動先しか出ず、ビルド対象を docs/ 配下へ移す PR を docs のみの変更と誤判定する。
             files="$(git diff --no-renames --name-only 'HEAD^1' 'HEAD')"
             if [ -n "${files}" ]; then
-              others="$(printf '%s\n' "${files}" | grep -v -E '^(\.claude/|\.agents/|docs/(architecture|decisions|environment|operations|ime|tokens|verification)/|skills-lock\.json$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.github/CODEOWNERS$)' || true)"
+              others="$(printf '%s\n' "${files}" | grep -v -E '^(\.claude/|\.agents/|docs/(architecture|decisions|environment|operations|ime|verification)/|skills-lock\.json$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.github/CODEOWNERS$)' || true)"
               if [ -z "${others}" ]; then
                 heavy=false
               fi
@@ -314,11 +316,20 @@ jobs:
       - name: 導入結果を検証（バージョン一致確認）
         run: bash scripts/android/setup-android-env.sh --verify-only
 
+      # 導入済みの NDK で、debug の 3 ABI クロスビルド（fandhe-core・fandhe-platform-android・
+      # fandhe-render-egui・機能 crate。対象は scripts/android/build-android.sh 参照）を行う。
+      # android-build の後段（release の build-aab.sh・.aab 検証）はこの成果物を使わないため、
+      # android-build の直列のクリティカルパスから外して本ジョブで並列に行う（約 3 分）。
+      # キャッシュ保存と導入結果の検証より後に置き、導入の検査とキャッシュの保存には影響させない。
+      - name: cargo ndk build（debug・3 ABI）
+        run: bash scripts/android/build-android.sh
+
   # --------------------------------------------------
   # Android クロスビルド（TASK-1.5-S1 / REQ-1）。
   # ジョブごとに別 VM のため、android-env と同じキャッシュ復元 + 冪等インストーラで
   # 前提（NDK・cargo-ndk・rustup Android ターゲット）を満たしてからビルドする。
-  # 対象パッケージは当面 fandhe-core のみ（scripts/android/build-android.sh 参照）。
+  # debug のクロスビルド（build-android.sh）は android-env ジョブで行う。本ジョブは
+  # Android 限定コードの clippy・release の .aab 生成・.aab 検証を行う。
   # --------------------------------------------------
   android-build:
     name: android クロスビルド
@@ -354,9 +365,6 @@ jobs:
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
 
-      - name: cargo ndk build（fandhe-core）
-        run: bash scripts/android/build-android.sh
-
       # Android 限定コード（cfg(target_os = "android")）の SAFETY の lint（#1269）を届かせる。
       # android-env.sh が ANDROID_NDK_HOME 等を export し、cargo-ndk が CC / AR を渡す。
       - name: cargo ndk clippy（workspace・arm64-v8a）
@@ -385,8 +393,20 @@ jobs:
       # されない事象を実 CI で確認したため、fingerprint キャッシュに依存せず
       # 対象成果物を都度作り直す対策を verify-android-artifacts.sh 側に実装した
       # （同スクリプト冒頭コメント参照）。
+      # PR では `--jnilibs target/android/jniLibs` を渡し、fandhe-gallery を専用の target-dir で
+      # 作り直さずに、直前の build-aab.sh が jniLibs へ書き出した .so（.aab に収載されるのと同じ
+      # 実物）の 3 ABI 分の存在と固定シンボルを検査する（作り直しは build-aab.sh の cargo と同じ
+      # 約 11〜15 分かかっていた）。fandhe-core の rlib 3 ABI は PR でも専用の target-dir で作り直して
+      # 確かめる。.so・llvm-nm のどれかが無ければ失敗する（fail-closed。
+      # scripts/android/tests/verify-android-artifacts-jnilibs-test.sh）。main への push は従来どおり
+      # fandhe-gallery も作り直す独立した検証を行う（pull_request 以外は作り直す側に倒す）。
       - name: .aab 成果物の検証
+        if: github.event_name != 'pull_request'
         run: bash scripts/android/verify-android-artifacts.sh --release --aab
+
+      - name: .aab 成果物の検証（jniLibs の実物）
+        if: github.event_name == 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs
 
   # --------------------------------------------------
   # Apple 限定コード（cfg(target_os = "macos" / "ios")）の clippy（#1273）。

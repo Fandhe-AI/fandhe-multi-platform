@@ -97,7 +97,7 @@ node scripts/device/migrate-capability.mjs scaffold <id> [--module <stem>] [--dr
 | 対応表 | `node scripts/device/build-capabilities.mjs --check` |
 | unsafe | `bash scripts/audit/unsafe-audit.sh` |
 | iOS | `scripts/ios/check-lib.sh`（iOS の cfg を触るため必須。CI では検査されない） |
-| Android | `bash scripts/android/build-android.sh`。NDK が無ければ CI の android-build で確認し、PR 本文に未検証と書く |
+| Android | `bash scripts/android/build-android.sh`。NDK が無ければ CI の android-env（`android NDK/Gradle 導入`。debug の 3 ABI クロスビルドを行う）で確認し、PR 本文に未検証と書く |
 | wasm・Windows | `cargo clippy -p fandhe-web-dom --target wasm32-unknown-unknown --all-features -- -D warnings`、`cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings` |
 | ツール | `node --test scripts/device/migrate-capability.test.mjs`、`node scripts/device/migrate-capability.mjs sync --check`（全機能 crate の公開入口と一覧のずれ） |
 | 実挙動 | デスクトップで `FANDHE_PROXY_APP=<screen> cargo run -p fandhe-gallery` を起動し、従来どおりの表示になること |

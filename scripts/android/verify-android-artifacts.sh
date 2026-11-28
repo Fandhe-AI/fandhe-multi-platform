@@ -33,10 +33,22 @@
 # `--aab` を付ける場合は事前に scripts/android/build-aab.sh の実行が必要（未生成時は
 # 案内メッセージ付きで非 0 終了する）。
 #
+# `--jnilibs <dir>`（PR の CI の所要時間短縮で追加）: fandhe-gallery を専用の target-dir で
+# 作り直さず、build-aab.sh が `cargo ndk -o` で書き出した jniLibs（`<dir>/<abi>/libfandhe_gallery.so`、
+# .aab に収載されるのと同じ実物）の 3 ABI 分の存在と固定シンボルを検査する。fandhe-core の
+# rlib は従来どおり専用の target-dir で `-p fandhe-core` だけをビルドして 3 ABI 分を確かめる。
+# `--release` と併用する（jniLibs は build-aab.sh の release ビルドの出力のため）。指定した
+# ディレクトリ・ABI 別の .so・llvm-nm のどれかが無ければ失敗する（fail-closed）。
+# 省略時（main への push・ローカルの既定）は従来どおり fandhe-core と fandhe-gallery を
+# 専用の target-dir で作り直す独立した検証を行う。
+#
 # scripts/android/setup-android-env.sh・scripts/ios/build-cross-targets.sh と同様に
 # 冪等（何度実行しても同じ結果）・set -euo pipefail に揃える。
 #
-# 使い方: scripts/android/verify-android-artifacts.sh [--release] [--aab]
+# 自己チェック（NDK 不要。偽の cargo / cargo-ndk / llvm-nm で失敗経路を確かめる）:
+#   bash scripts/android/tests/verify-android-artifacts-jnilibs-test.sh
+#
+# 使い方: scripts/android/verify-android-artifacts.sh [--release] [--aab] [--jnilibs <dir>]
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,17 +63,31 @@ fail() {
   exit 1
 }
 
+usage="verify-android-artifacts.sh [--release] [--aab] [--jnilibs <dir>]"
 release=0
 aab=0
-# --release / --aab はどちらの順序で渡しても解釈できるよう単純な走査で処理する
-# （引数は 2 つのみで getopts 導入は過剰なため既存の素朴な流儀を維持）。
-for arg in "$@"; do
-  case "${arg}" in
+jnilibs_dir=""
+# --release / --aab / --jnilibs はどの順序で渡しても解釈できるよう単純な走査で処理する
+# （引数は 3 つのみで getopts 導入は過剰なため既存の素朴な流儀を維持）。
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --release) release=1 ;;
     --aab) aab=1 ;;
-    *) fail "不明な引数です: ${arg}（使い方: verify-android-artifacts.sh [--release] [--aab]）" ;;
+    --jnilibs)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || fail "--jnilibs にはディレクトリを指定してください（使い方: ${usage}）"
+      jnilibs_dir="$2"
+      shift
+      ;;
+    *) fail "不明な引数です: $1（使い方: ${usage}）" ;;
   esac
+  shift
 done
+
+if [ -n "${jnilibs_dir}" ]; then
+  [ "${release}" -eq 1 ] || fail "--jnilibs は --release と併用してください（jniLibs は build-aab.sh の release ビルドの出力です）"
+  [ -d "${jnilibs_dir}" ] || fail "--jnilibs のディレクトリが見つかりません: ${jnilibs_dir}（先に bash scripts/android/build-aab.sh を実行してください）"
+  jnilibs_dir="$(cd "${jnilibs_dir}" && pwd)"
+fi
 profile="debug"
 if [ "${release}" -eq 1 ]; then
   profile="release"
@@ -92,6 +118,10 @@ command -v cargo-ndk >/dev/null 2>&1 || fail "cargo-ndk が見つかりません
 # ここに新たな package を追加する場合は package_artifact_suffixes にも同名キーで
 # 対応する成果物種別（rlib / so、スペース区切りで複数可）を追加する。
 packages="fandhe-core fandhe-gallery"
+# --jnilibs 指定時は fandhe-gallery を作り直さず、build-aab.sh の jniLibs の実物を下で検査する。
+if [ -n "${jnilibs_dir}" ]; then
+  packages="fandhe-core"
+fi
 declare -A package_artifact_suffixes=(
   [fandhe-core]="rlib"
   [fandhe-gallery]="so"
@@ -189,10 +219,22 @@ done
 # fandhe-gallery の依存 rlib（機能 crate・fandhe-platform-android）が持つ。rlib のシンボルが
 # cdylib へ書き出されないと、起動時に UnsatisfiedLinkError / android_main 未解決で落ちるため、
 # ビルドが通ってもここで定義の有無を確かめる。
+# --jnilibs 指定時は、build-aab.sh が jniLibs へ書き出した ABI 別の .so（.aab に収載されるのと
+# 同じ実物）を検査する。省略時は上で作り直した target-dir の .so を検査する。
 llvm_nm="$(ls "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-nm 2>/dev/null | head -n 1)"
 [ -n "${llvm_nm}" ] || fail "NDK の llvm-nm が見つかりません: ${ANDROID_NDK_HOME}"
-for triple in ${triples}; do
-  so="${verify_target_dir}/${triple}/${profile}/libfandhe_gallery.so"
+declare -a so_paths=()
+if [ -n "${jnilibs_dir}" ]; then
+  for abi in ${abis}; do
+    so_paths+=("${jnilibs_dir}/${abi}/libfandhe_gallery.so")
+  done
+else
+  for triple in ${triples}; do
+    so_paths+=("${verify_target_dir}/${triple}/${profile}/libfandhe_gallery.so")
+  done
+fi
+for so in "${so_paths[@]}"; do
+  [[ -f "${so}" ]] || fail "期待した .so が見つからない: ${so}"
   symbols="$("${llvm_nm}" -D --defined-only "${so}")"
   grep -q ' android_main$' <<<"${symbols}" || fail "${so} に android_main の定義がありません"
   grep -q ' Java_com_fandhe_platform_' <<<"${symbols}" || fail "${so} に Java_com_fandhe_platform_* の定義がありません"
