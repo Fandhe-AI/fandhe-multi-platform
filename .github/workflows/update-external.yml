@@ -10,10 +10,12 @@
 # （Fandhe-AI/agent-cli-skills イシュー #261）。
 #
 # 参照 SHA の検証記録（2026-11-28 実測）:
-# - 到達性: `gh api repos/Fandhe-AI/actions/compare/main...810765753a26cd06a99f536beba185462f6f8b3a`
+# - 到達性: `gh api repos/Fandhe-AI/actions/compare/main...83df66359c97f1643d1d8e3ee2a9517ad030d1a8`
 #   → `{"status":"identical","ahead_by":0,"behind_by":0}`（`latest` タグと同一）。upstream main の祖先であることを
 #   確認した（実測時点では main の tip そのもの）
-# - コミット: chore: エージェントスキルを最新に更新 (#329)（`latest` タグが指すコミット）
+# - コミット: ci: main full check が赤になったら Issue で知らせる main-red-notify を足す (#334)（`latest` タグが指すコミット）。
+#   前の固定 8107657 からの差分 3 コミットは、上流の自己テスト・main-red-issue・README だけで、
+#   `.github/workflows/update-external.yml` は変わっていない（compare API で確認）
 # - 入力契約: 同 SHA の `.github/workflows/update-external.yml` を contents API で取得し
 #   `on.workflow_call` を確認。本ファイルが渡す with（target / runner-json / submodule-force-checkout /
 #   submodule-auto-merge{,-allowlist} / skills-auto-merge{,-allowlist}）と secrets 2 件
@@ -57,7 +59,7 @@ concurrency:
 jobs:
   update-external:
     # Fandhe-AI/actions は可変タグ `latest` ではなくコミット SHA に固定する
-    uses: Fandhe-AI/actions/.github/workflows/update-external.yml@810765753a26cd06a99f536beba185462f6f8b3a # latest（2026-11-28 時点）
+    uses: Fandhe-AI/actions/.github/workflows/update-external.yml@83df66359c97f1643d1d8e3ee2a9517ad030d1a8 # latest（2026-11-28 時点）
     permissions:
       contents: read
     with:
