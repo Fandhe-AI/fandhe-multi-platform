@@ -1,0 +1,72 @@
+# main の CI（ci.yml の `CI`）が赤（success 以外）で終わったら Issue で知らせ、緑に戻ったら close する。
+#
+# 実装本体は Fandhe-AI/actions の composite action `main-red-issue`。判定は起動元の run ではなく、
+# CI の main への push の最新の run で行う（新しい push に置き換えられた run の結果は通知しない。
+# ci.yml の concurrency で待機中のまま置き換えられた main の run も cancelled で完了するが、最新の
+# run ではないため起票しない）。success 以外は failure・cancelled・timed_out なども起票する
+# （入力で抑止できない）。CI の push の run は集約ジョブ `ci-complete` が `always()` で必ず動く
+# ため、run 全体が skipped になることはない。
+#
+# ci.yml のジョブにせず workflow_run の別 workflow にしている理由（.claude/rules/ci.md
+# 「ジョブ・workflow を追加するときのチェックリスト」1）:
+# - CI の完了（全ジョブの結果）を受けて動く必要があり、CI の run の中では自身の結論を観測できない
+# - workflow_run は既定ブランチの workflow 定義だけが起動し、check-run も既定ブランチの commit に
+#   付くため、PR の HEAD に必須外の check-run を残さない
+# - Issue の書き込み権限を ci.yml（PR のコードを実行する）へ持ち込まない
+# 品質ゲートではないため ci.yml の ci-complete の needs にも ruleset の必須チェックにも入れない。
+#
+# 監視する workflow は ID（383932351 = .github/workflows/ci.yml の `CI`）で固定する。`if` と
+# `workflow-id` の両方に同じ値を書く（起動元の ID を渡すと同じ名前の別 workflow も通るため）。
+# ci.yml を作り直して ID が変わったら両方を書き換え、ci.yml の `name:` を変えたら `workflows:` と
+# `workflow-name` も同時に直す（名前で購読しているため、直さないと黙って起動しなくなる）。
+# 前提: ci.yml の push は `branches: [main]` に限り、tags を指定しない（タグの push の run を
+# main の run と取り違えないため。上流 README の前提条件）。
+#
+# 参照 SHA の検証記録（2026-11-28 確認）:
+# - 到達性: `gh api repos/Fandhe-AI/actions/compare/main...6cf201edc8d5d43c53fb938757f96a2e5ca9b9f5`
+#   → `{"status":"identical","ahead_by":0,"behind_by":0}`（`latest` タグと同一）。upstream main の祖先であることを
+#   確認した（確認時点では main の tip そのもの）。以後 main が進めば status は behind へ
+#   変わるが、`ahead_by: 0` が保たれる限り祖先である事実は変わらない
+# - コミット: feat(ai-review): レビュー履歴を取得して渡し、決着した指摘の出し直しを防ぐ (#328)
+#   （`latest` タグが指すコミット。main-red-issue の最終変更は #313）
+# - 入力契約: 同 SHA の `main-red-issue/action.yml` で inputs が `workflow-id`（required）・
+#   `workflow-name`・`branch`（既定 main）であることを確かめた。下の with はこの範囲内
+# - 中身: composite の 1 step で、同梱の `main-red-issue.sh` を `github.token` で動かす。
+#   外部 action を呼ばず、checkout もしない
+# - Fandhe-AI/actions は可変タグ `latest` ではなくコミット SHA に固定する（AGENTS.md
+#   「Fandhe-AI/actions の参照方式（SHA 固定）」）。上流更新時は本記録ごと手で差し替える
+name: main-red-notify
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# concurrency は付けない（待機枠の置き換えで新しい run の完了通知が取り消され、取りこぼすため）
+
+jobs:
+  notify:
+    # main への push で起動した CI に限る（PR・同名 head ブランチの fork PR では動かさない）
+    if: >-
+      github.event.workflow_run.workflow_id == 383932351 &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # ci.yml の push と同じ GitHub ホスト runner（.claude/rules/ci.md「ランナー」）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Issue の起票・更新・close に必要な最小権限（actions: read は CI の run の読み取り、
+    # contents: read は main の ref の読み取りとタグの不在の確認に要る）。
+    # checkout はせず、PR のコードはこの権限で動かない。
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: Fandhe-AI/actions/main-red-issue@6cf201edc8d5d43c53fb938757f96a2e5ca9b9f5 # latest（2026-11-28 時点）。上流更新時は手で差し替える
+        with:
+          workflow-id: '383932351'
+          workflow-name: CI
