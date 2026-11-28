@@ -27,6 +27,8 @@ paths:
 - Android 限定コードの clippy は `android クロスビルド` ジョブの `cargo ndk clippy` で行う
 - Apple 限定コード（macOS ホスト・`aarch64-apple-ios` の既定 feature と `--all-features`。どちらもテストを含む `--all-targets`）の clippy は `cargo clippy (apple)` ジョブ（macOS runner）で行う
 - Android の Java は `android クロスビルド` の `bundleRelease`（`compileReleaseJavaWithJavac` を含む）で検査する
+- Android の debug クロスビルド（`scripts/android/build-android.sh`、3 ABI）は `android NDK/Gradle 導入` ジョブで、導入の検証の後に行う（release の `.aab` 生成・検証はこの成果物を使わないため、`android クロスビルド` の直列の経路に置かない）
+- `android クロスビルド` の `.aab` 検証（`verify-android-artifacts.sh`）は、main への push では `fandhe-core` と `fandhe-gallery` を専用の target-dir で作り直す独立した検証を行い、PR では `--jnilibs target/android/jniLibs` で `build-aab.sh` が書き出した `.so` の実物を検査する（`fandhe-core` の rlib は PR でも作り直す）。どちらも `.so`・固定シンボル・`llvm-nm` の欠けで失敗する（`docs/operations/android-build-pipeline.md` 5 節）
 - iOS 専用コードの lint は `cargo clippy (apple)` で CI でも見る。リンクを含む型検査は `scripts/ios/check-lib.sh` で手元でも行う（`docs/operations/ios-build-pipeline.md` §8）
 
 ## 必須チェックと集約ジョブ
@@ -39,7 +41,7 @@ paths:
 
 - `ci.yml` は `pull_request`（base: main）と `push`（main のみ）。同一ブランチの二重実行を作らない
 - `concurrency` は PR のみ `cancel-in-progress: true`、main への push は取り消さない（`${{ github.event_name == 'pull_request' }}`）
-- **必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない**（条件不一致だと check が pending のままマージ不能になる）。絞りたい場合は `ci.yml` の `changes` ジョブのようにジョブ内で変更検知し、ジョブ単位で skipped にして `ci-complete` で許容する。許可リストは「ビルド・テストに影響しないもの」だけを列挙し、判定不能なら重い側に倒す。変更ファイルは `git diff --no-renames` で取り、リネームの削除元も判定に含める（`docs/ai/SCHEMA.md` は crates が `include_str!` するため含めない）
+- **必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない**（条件不一致だと check が pending のままマージ不能になる）。絞りたい場合は `ci.yml` の `changes` ジョブのようにジョブ内で変更検知し、ジョブ単位で skipped にして `ci-complete` で許容する。許可リストは「ビルド・テストに影響しないもの」だけを列挙し、判定不能なら重い側に倒す。変更ファイルは `git diff --no-renames` で取り、リネームの削除元も判定に含める（`docs/ai/SCHEMA.md` は crates が `include_str!` するため、`docs/tokens/` は `cargo test` の `crates/fandhe-core/tests/token_docgen.rs` がコミット済みの `design-token-reference.md` を読むため含めない）
 - draft PR は skip しない（エージェントが draft で CI を確認する運用があるため）。schedule は `update-external.yml` の日次のみ。頻度を上げない
 - `main-red-notify.yml` は `workflow_run`（`CI` の main への push の run の完了）だけで動き、main の最新の run が赤なら Issue を起票し、緑に戻れば close する（Fandhe-AI/actions の `main-red-issue`）。品質ゲートではないため `ci-complete` の `needs` にも必須チェックにも入れない。`concurrency` を付けない（待機枠の置き換えで完了通知を取りこぼす）。権限はジョブの `actions: read`・`contents: read`・`issues: write` だけで、checkout しない。`ci.yml` を作り直して workflow の ID が変わったら `if` と `workflow-id` を、`name: CI` を変えたら `workflows:` と `workflow-name` を同時に直す
 
@@ -117,3 +119,5 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 ```
 
 GitHub ホストランナーへの移行後（2026-10、main への push と PR の 2 回）の実測は `ci.yml` 全体 約 18〜20 分。クリティカルパスは `android クロスビルド`（約 17〜19 分）で、`cargo test` 約 3 分・`cargo clippy` 約 2 分。移行前の self-hosted では中央値 約 9.8 分・最大 約 25 分。
+
+2026-11-26〜27 の実測（成功した run）では `android クロスビルド` が PR 約 27〜37 分・main への push 約 22〜37 分に伸びていた。内訳は debug クロスビルド 約 3 分、`cargo ndk clippy` 約 0.5 分、`build-aab.sh` の cargo（release・3 ABI を順に）約 11〜15 分、Gradle 約 2〜3 分、`.aab` 検証の `fandhe-gallery` の作り直し 約 11〜15 分（シンボルと `.aab` の構造の検査は 1 秒未満）。debug クロスビルドを `android NDK/Gradle 導入` へ移し、PR の `.aab` 検証では作り直さずに jniLibs の実物を検査するようにした。
