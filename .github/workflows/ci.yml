@@ -24,11 +24,15 @@ on:
 permissions:
   contents: read
 
+# PR は PR 番号ごと、main への push は ref ごとの group にし、どちらも新しい push で同じ group の
+# 進行中・待機中の古い run を取り消す（.claude/rules/ci.md「発火条件の方針」。オーナー判断 2026-11-28、
+# 組織の CI 方針 Fandhe-AI/actions#227）。取り消された run の commit は main の先端の run が
+# main 全体として検査し、main の最新の push の run が成功以外なら main-red-notify.yml が Issue で知らせる。
+# 本 workflow は pull_request と main への push だけで起動するため、run-<run_id> の group は使われない
+# （ほかのイベントを足したときに互いを取り消さないための既定）。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # PR は新しい push で古い実行を取り消す。main への push は取り消さない
-  # （マージ直後の main の検証が後続マージで欠落しないようにする）。
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
   # --------------------------------------------------
