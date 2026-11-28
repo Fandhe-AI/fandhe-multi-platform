@@ -157,15 +157,17 @@ fn drive_request(
 /// 列挙待ちか。モジュールが存在する macOS（とテスト）でのみ Apple 側の判定を参照し、他 OS は常に false。
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn enumeration_pending() -> bool {
+    // OS ごとの判定を cfg で足し合わせる（if で早期 return する形は、片方の OS だけが残ると clippy の needless_bool になる）。
+    let mut pending = false;
     #[cfg(any(target_os = "macos", test))]
-    if crate::apple::enumeration_pending() {
-        return true;
+    {
+        pending = pending || crate::apple::enumeration_pending();
     }
     #[cfg(any(target_os = "windows", test))]
-    if crate::windows::enumeration_pending() {
-        return true;
+    {
+        pending = pending || crate::windows::enumeration_pending();
     }
-    false
+    pending
 }
 
 /// 列挙待ちか（再接続モジュールが無い OS では常に false）。
