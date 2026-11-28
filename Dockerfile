@@ -6,10 +6,11 @@
 # 前提とし、Apple 系（iOS/watchOS/visionOS/macOS）は Xcode 依存のため Docker 化しない
 # （scripts/apple/・scripts/ios/ 配下スクリプトはホスト macOS 上での実行が前提）。
 #
-# rust-toolchain.toml が channel = "1.99.1" を固定しているため、ベースイメージのタグも
-# 同一バージョンに固定する（ズレるとコンテナ内で rustup が別バージョンの取得を試み、
-# CI ランナー（.claude/rules/ci.md）との再現性が崩れるため）。
-FROM rust:1.99.1-slim-bookworm
+# rust-toolchain.toml は channel = "stable"（版を固定しない。Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。
+# ベースイメージも版を書かないタグにする。公式 rust イメージの既定 toolchain は数値版（例 1.100.0-<host>）で、
+# rust-toolchain.toml が選ぶ stable とは別名になる。そのため下で stable を明示的に導入して既定にし、
+# components とターゲットも stable へ入れる（数値版のままだと stable 側に wasm32 の標準ライブラリが無い）。
+FROM rust:1-slim-bookworm
 
 # 公式 rust イメージは CARGO_HOME=/usr/local/cargo・RUSTUP_HOME=/usr/local/rustup を
 # 既定で設定済み。CARGO_TARGET_DIR は明示的に上書きしない（cargo 既定の
@@ -55,10 +56,13 @@ RUN apt-get update \
         libxkbcommon-x11-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# rust-toolchain.toml の components（rustfmt・clippy）と Web ターゲット（wasm32）を
-# 非 root ユーザーへの切り替え前（root）に導入する。
-RUN rustup component add rustfmt clippy \
-    && rustup target add wasm32-unknown-unknown
+# rust-toolchain.toml の stable と components（rustfmt・clippy）・Web ターゲット（wasm32）を
+# 非 root ユーザーへの切り替え前（root）に導入する。ベースイメージの数値版の toolchain は使わないため消す。
+RUN base_tc="$(rustup default | awk '{print $1}')" \
+    && rustup toolchain install stable --profile minimal \
+        --component rustfmt,clippy --target wasm32-unknown-unknown \
+    && rustup default stable \
+    && case "${base_tc}" in stable-*) ;; *) rustup toolchain uninstall "${base_tc}" ;; esac
 
 # 非 root 実行（最小権限）。CARGO_HOME・RUSTUP_HOME は非 root ユーザーが
 # 書き込めるよう所有権を移してから USER を切り替える。

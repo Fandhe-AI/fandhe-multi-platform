@@ -90,7 +90,7 @@ paths:
 
 - キーは中身のハッシュ（lockfile 等）にする。`github.sha`・`github.run_id` など毎回変わる値は入れない。入れる場合は `restore-keys` の前方一致で直近を拾う設計にし、保存は main に限る
 - `hashFiles('**/Cargo.lock')` のような再帰 glob は使わず、ルートの `Cargo.lock`（ビルド対象に本当に入るものだけ）を指定する。本リポにも `.agents/skills/make/samples/projects/` 配下にスキルのサンプル（`Cargo.lock` 3 件・`pnpm-lock.yaml` 2 件）と `benchmarks/memory/react-native/package-lock.json` があり、再帰 glob はこれらを拾う。依存が変わらないのにスキル更新でキーが変わり全キャッシュを作り直す事故が fandhe-browser・fandhe-frontend・fandhe-db・fandhe-container・template-frontend-react_router で起きた
-- `target/` などビルド成果物をキャッシュするなら、キーにツールチェーンの版（`rustc -vV` の `release`・`commit-hash`）を入れる。`rust-toolchain.toml` は版を固定しているが、キーには実際に使われた `rustc` の値を入れる方が確実。版を入れないと toolchain 更新後も古い成果物に exact hit し続け、exact hit では再保存されないため依存を毎回全再ビルドする（fandhe-db で依存 135 crate を毎回再ビルドしていた）
+- `target/` などビルド成果物をキャッシュするなら、キーにツールチェーンの版（`rustc -vV` の `release`・`commit-hash`）を入れる。`rust-toolchain.toml` は `channel = "stable"` で版が動くため、キーには実際に使われた `rustc` の値を入れる。版を入れないと toolchain 更新後も古い成果物に exact hit し続け、exact hit では再保存されないため依存を毎回全再ビルドする（fandhe-db で依存 135 crate を毎回再ビルドしていた）
 - `restore-keys` で前方一致を許し、キーが変わっても cold にならないようにする
 
 ### サイズを抑える

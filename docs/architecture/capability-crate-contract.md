@@ -301,7 +301,7 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 
 リポジトリの外に、第三者の機能 crate と、それと標準機能 1 つを使うアプリを作り、path 依存でリポジトリの crate を使って確かめました。
 標準機能は `fandhe` の feature を使わず `fandhe-cap-network-status` を直接依存に足しました。
-toolchain はリポジトリと同じ 1.99.1 です（`rust-toolchain.toml` を置く）。どちらの crate も `[workspace]` を持つ独立の workspace です。
+toolchain は当時のリポジトリと同じ 1.99.1 です（`rust-toolchain.toml` を置く。2026-11-28 からリポジトリは stable に追従）。どちらの crate も `[workspace]` を持つ独立の workspace です。
 
 ```text
 ext/
