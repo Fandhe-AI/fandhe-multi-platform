@@ -134,22 +134,25 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
     許可リストから外す
   - `fmt`・`clippy`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
     SHA 固定検査、シークレット・fork 経路に関する検査は PR でも省かない。省くジョブの検査内容は変えない
-    （PR の `android クロスビルド` の ABI の絞り込みは次項の例外の範囲に限る）
+    （唯一の例外は次項の PR の `android クロスビルド` の ABI の絞り込みで、その範囲に限る）
   - 検査を別のジョブへ置き換えるときは、置き換え前の job 名と検査項目の一覧を PR に示す
-- **PR の `android クロスビルド` の ABI の絞り込みの例外**（上の「fail-closed 分岐の fail-open 化」と前項の
-  「省くジョブの検査内容は変えない」の対象外。オーナー方針「PR は差分だけ検査し、main で全体を検査する」・
-  組織の CI 方針 Fandhe-AI/actions#227）: `ci.yml` の `android-build` は `pull_request` のときだけ環境変数
-  `FANDHE_ANDROID_ABIS=arm64-v8a` を渡し、`build-aab.sh` の release の `cargo ndk` と `verify-android-artifacts.sh`
-  （`fandhe-core` の rlib・jniLibs の `.so` の存在と固定シンボル・`.aab` の `.so` 収載）を arm64-v8a だけで行う。
-  次の条件を外す変更はこの例外に当たらず **P1**。
+- **PR の `android クロスビルド` の ABI の絞り込みの例外**（前項の「シンボル検査は PR でも省かない」
+  「省くジョブの検査内容は変えない」と、上の「fail-closed 分岐の fail-open 化」の対象外。2026-11-30・オーナー判断
+  〔下の「オーナー判断」節〕・組織の CI 方針 Fandhe-AI/actions#227）: `ci.yml` の `android-build` は `pull_request` の
+  ときだけ環境変数 `FANDHE_ANDROID_ABIS=arm64-v8a` を渡し、`build-aab.sh` の release の `cargo ndk` と
+  `verify-android-artifacts.sh`（`fandhe-core` の rlib・jniLibs の `.so` の存在と固定シンボル・`.aab` の `.so` 収載）を
+  arm64-v8a だけで行う。PR では armeabi-v7a・x86_64 の release のリンクとシンボル検査を省く（検査の縮小であり、
+  省いた分は main への push で必ず行う）。次の条件を外す変更はこの例外に当たらず **P1**。
   - main への push では空を渡し、3 ABI（arm64-v8a・armeabi-v7a・x86_64）で release ビルドと検証を行う。
     main の失敗は revert を含めて直ちに是正する（`main-red-notify.yml` が Issue で知らせる）
   - 値は `build-aab.sh` と `verify-android-artifacts.sh` が同じ共通関数（`scripts/android/lib/`）で解決し、
-    許可する ABI の集合で検証する。未設定・空・集合外の値（区切りの誤りを含む）を 1 つでも含むときは 3 ABI に倒す。
-    ビルドした ABI より少ない ABI だけを検証する経路を作らない
+    許可する ABI の集合で検証する。共通関数は許可する集合の部分集合（手元の確認用）を受け付けるが、CI が渡すのは
+    `pull_request` の arm64-v8a と、それ以外のイベントの空だけ。未設定・空・集合外の値（区切りの誤りを含む）を
+    1 つでも含むときは 3 ABI に倒す。ビルドした ABI より少ない ABI だけを検証する経路を作らない
   - 絞るのは ABI の数だけ。固定シンボル・`.aab` の構造（`AndroidManifest.xml`・要求外 ABI の混入なし）・
-    未署名の確認・`cargo ndk clippy`（arm64-v8a）は PR でも行う。`android NDK/Gradle 導入` の debug の
-    クロスビルド（`build-android.sh`）は PR でも 3 ABI のまま
+    未署名の確認・`cargo ndk clippy`（arm64-v8a）は PR でも行う。要求外 ABI の混入の検査（jniLibs と `.aab` に
+    対象外の ABI があれば失敗する）は、ABI を絞る実装と同じ変更で入れる（絞り込みだけを先に入れない）。
+    `android NDK/Gradle 導入` の debug のクロスビルド（`build-android.sh`）は PR でも 3 ABI のまま
   - PR では armeabi-v7a・x86_64 向けの `fandhe-gallery`（cdylib）の release のコンパイル・リンクと、その `.so` の
     固定シンボルを確かめない（`build-android.sh` は `fandhe-gallery` を含まない）。この 2 ABI に固有の退行は
     main への push で見つける
@@ -277,6 +280,11 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   公開の文書・コードに書かれた要件で判定し、仕様由来の決定は `docs/architecture/` に書いたものを基準にする
   （根拠: [review-criteria.md](docs/architecture/review-criteria.md)。「優先度判定の一般規則」・観点 2）。
   害の無い規約違反の P2 化と、移し替えで移動元にも無かった機能の欠けを範囲の外にすることは見送り、今の重さのまま
+- 2026-11-30: PR の `android クロスビルド` の release ビルドを arm64-v8a の 1 ABI だけにし、armeabi-v7a・x86_64 の
+  release のリンクとシンボル検査を PR では省くことを、観点 1「シンボル検査は PR でも省かない」の例外として認める。
+  main への push では 3 ABI すべてのビルドとシンボル検査を必ず行う。理由は PR の待ち時間の短縮（`android クロスビルド`
+  の所要時間 p50 約 17 分のうち、release の cargo が 1 ABI あたり約 3〜5 分）。条件は観点 1「PR の
+  `android クロスビルド` の ABI の絞り込みの例外」
 
 ## Fandhe-AI/actions の参照方式（SHA 固定）
 
