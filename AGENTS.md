@@ -134,7 +134,26 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
     許可リストから外す
   - `fmt`・`clippy`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
     SHA 固定検査、シークレット・fork 経路に関する検査は PR でも省かない。省くジョブの検査内容は変えない
+    （PR の `android クロスビルド` の ABI の絞り込みは次項の例外の範囲に限る）
   - 検査を別のジョブへ置き換えるときは、置き換え前の job 名と検査項目の一覧を PR に示す
+- **PR の `android クロスビルド` の ABI の絞り込みの例外**（上の「fail-closed 分岐の fail-open 化」と前項の
+  「省くジョブの検査内容は変えない」の対象外。オーナー方針「PR は差分だけ検査し、main で全体を検査する」・
+  組織の CI 方針 Fandhe-AI/actions#227）: `ci.yml` の `android-build` は `pull_request` のときだけ環境変数
+  `FANDHE_ANDROID_ABIS=arm64-v8a` を渡し、`build-aab.sh` の release の `cargo ndk` と `verify-android-artifacts.sh`
+  （`fandhe-core` の rlib・jniLibs の `.so` の存在と固定シンボル・`.aab` の `.so` 収載）を arm64-v8a だけで行う。
+  次の条件を外す変更はこの例外に当たらず **P1**。
+  - main への push では空を渡し、3 ABI（arm64-v8a・armeabi-v7a・x86_64）で release ビルドと検証を行う。
+    main の失敗は revert を含めて直ちに是正する（`main-red-notify.yml` が Issue で知らせる）
+  - 値は `build-aab.sh` と `verify-android-artifacts.sh` が同じ共通関数（`scripts/android/lib/`）で解決し、
+    許可する ABI の集合で検証する。未設定・空・集合外の値（区切りの誤りを含む）を 1 つでも含むときは 3 ABI に倒す。
+    ビルドした ABI より少ない ABI だけを検証する経路を作らない
+  - 絞るのは ABI の数だけ。固定シンボル・`.aab` の構造（`AndroidManifest.xml`・要求外 ABI の混入なし）・
+    未署名の確認・`cargo ndk clippy`（arm64-v8a）は PR でも行う。`android NDK/Gradle 導入` の debug の
+    クロスビルド（`build-android.sh`）は PR でも 3 ABI のまま
+  - PR では armeabi-v7a・x86_64 向けの `fandhe-gallery`（cdylib）の release のコンパイル・リンクと、その `.so` の
+    固定シンボルを確かめない（`build-android.sh` は `fandhe-gallery` を含まない）。この 2 ABI に固有の退行は
+    main への push で見つける
+  - 絞り込みを他のジョブ・`pull_request` 以外のイベントへ広げる、arm64-v8a 以外の ABI に絞る変更はこの例外に当たらない
 - **公開リポジトリへの記載**: 本リポジトリは公開で、差分もレビューの指摘も外から読める。
   人名・GitHub ユーザー名・会議名・社内 URL・CI runner の実名やホスト名・端末の識別子
   （UDID・シリアル番号・端末の個体名）・非公開リポジトリ（spec 等）の本文の引用や要約を、

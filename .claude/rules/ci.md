@@ -29,6 +29,7 @@ paths:
 - Android の Java は `android クロスビルド` の `bundleRelease`（`compileReleaseJavaWithJavac` を含む）で検査する
 - Android の debug クロスビルド（`scripts/android/build-android.sh`、3 ABI）は `android NDK/Gradle 導入` ジョブで、導入の検証の後に行う（release の `.aab` 生成・検証はこの成果物を使わないため、`android クロスビルド` の直列の経路に置かない）
 - `android クロスビルド` の `.aab` 検証（`verify-android-artifacts.sh`）は、main への push では `fandhe-core` と `fandhe-gallery` を専用の target-dir で作り直す独立した検証を行い、PR では `--jnilibs target/android/jniLibs` で `build-aab.sh` が書き出した `.so` の実物を検査する（`fandhe-core` の rlib は PR でも作り直す）。どちらも `.so`・固定シンボル・`llvm-nm` の欠けで失敗する（`docs/operations/android-build-pipeline.md` 5 節）
+- `android クロスビルド` の release ビルドと `.aab` 検証の ABI は、PR では arm64-v8a だけ、main への push では 3 ABI（arm64-v8a・armeabi-v7a・x86_64）にする。ジョブの `env` で `FANDHE_ANDROID_ABIS` を `pull_request` のときだけ `arm64-v8a`、それ以外は空にし、`build-aab.sh` と `verify-android-artifacts.sh` が同じ共通関数（`scripts/android/lib/`）で解決する。未設定・空・許可する ABI の集合の外の値は 3 ABI に倒す。PR で確かめない範囲（armeabi-v7a・x86_64 向けの `fandhe-gallery` の release ビルドとその `.so` の固定シンボル）と条件は AGENTS.md 観点 1「PR の `android クロスビルド` の ABI の絞り込みの例外」に従う。`android NDK/Gradle 導入` の debug クロスビルドは PR でも 3 ABI のまま
 - iOS 専用コードの lint は `cargo clippy (apple)` で CI でも見る。リンクを含む型検査は `scripts/ios/check-lib.sh` で手元でも行う（`docs/operations/ios-build-pipeline.md` §8）
 
 ## 必須チェックと集約ジョブ
@@ -129,3 +130,5 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 GitHub ホストランナーへの移行後（2026-10、main への push と PR の 2 回）の実測は `ci.yml` 全体 約 18〜20 分。クリティカルパスは `android クロスビルド`（約 17〜19 分）で、`cargo test` 約 3 分・`cargo clippy` 約 2 分。移行前の self-hosted では中央値 約 9.8 分・最大 約 25 分。
 
 2026-11-26〜27 の実測（成功した run）では `android クロスビルド` が PR 約 27〜37 分・main への push 約 22〜37 分に伸びていた。内訳は debug クロスビルド 約 3 分、`cargo ndk clippy` 約 0.5 分、`build-aab.sh` の cargo（release・3 ABI を順に）約 11〜15 分、Gradle 約 2〜3 分、`.aab` 検証の `fandhe-gallery` の作り直し 約 11〜15 分（シンボルと `.aab` の構造の検査は 1 秒未満）。debug クロスビルドを `android NDK/Gradle 導入` へ移し、PR の `.aab` 検証では作り直さずに jniLibs の実物を検査するようにした。
+
+その後の PR の待ち時間は p50 約 27 分で、最長経路は `android クロスビルド`（p50 約 17 分）だった。`build-aab.sh` の release の cargo が 3 ABI を順にビルドしている（1 ABI 約 3〜5 分）ため、PR では arm64-v8a だけにした（1 ABI あたり 3〜5 分 × 2 ABI の短縮を見込む。`.aab` 検証の `fandhe-core` の rlib も 1 ABI になる）。main への push は 3 ABI のまま。
