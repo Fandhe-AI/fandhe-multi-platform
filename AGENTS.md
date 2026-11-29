@@ -280,7 +280,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   公開の文書・コードに書かれた要件で判定し、仕様由来の決定は `docs/architecture/` に書いたものを基準にする
   （根拠: [review-criteria.md](docs/architecture/review-criteria.md)。「優先度判定の一般規則」・観点 2）。
   害の無い規約違反の P2 化と、移し替えで移動元にも無かった機能の欠けを範囲の外にすることは見送り、今の重さのまま
-- 2026-11-30: PR の `android クロスビルド` の release ビルドを arm64-v8a の 1 ABI だけにし、armeabi-v7a・x86_64 の
+- 2026-11-30（#1656）: PR の `android クロスビルド` の release ビルドを arm64-v8a の 1 ABI だけにし、armeabi-v7a・x86_64 の
   release のリンクとシンボル検査を PR では省くことを、観点 1「シンボル検査は PR でも省かない」の例外として認める。
   main への push では 3 ABI すべてのビルドとシンボル検査を必ず行う。理由は PR の待ち時間の短縮（`android クロスビルド`
   の所要時間 p50 約 17 分のうち、release の cargo が 1 ABI あたり約 3〜5 分）。条件は観点 1「PR の
