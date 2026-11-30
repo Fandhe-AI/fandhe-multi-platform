@@ -146,7 +146,11 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
     iOS は共通層（`fandhe-platform-apple`）が application delegate を 1 つだけ持ち、URL・activity の通知と
     背景 URLSession の完了（identifier での登録）を機能の `.m` へ配ります
   - window insets の変化は、共通層の `HostInsets.addListener` へ登録して受けます（#1327）。decorView のリスナーは View につき 1 つのため共通層が 1 つだけ付け、Rust の static への送信と登録済みの機能への配信をそこで行います。PiP の切り替わりは `ComponentActivity.addOnPictureInPictureModeChangedListener` で足ります。手順は `docs/operations/capability-crate-migration.md` §18
-  - 利用者の `MainActivity` に要るのは `GameActivity` の継承と、`static` 初期化子での `System.loadLibrary` だけです
+  - 利用者の `MainActivity` に要るのは `GameActivity` の継承と、`static` 初期化子での `System.loadLibrary`、
+    `onDestroy` で `super.onDestroy()` より前に共通層の終了の入口を呼ぶこと（#259・#1693）だけです。
+    winit が同じプロセスで描画を作り直せないため、ホストの破棄ではプロセスを終わらせます。機能の破棄通知
+    （`onHostDestroyed`）は終わらせる前に共通層が届けます。状態遷移と機能が前提にすることは
+    [android-process-lifecycle.md](android-process-lifecycle.md) に定めます
   - 採らなかった案: `gen` が委譲コードを生成する（出力と宣言の欄が増える。`gen` は現状 `MainActivity` を出さず、`--eject` の対象も設定ファイルだけ）、利用者の手順書で委譲を案内する（「機能を選ぶだけ」が崩れる）、共通の基底 Activity に集める（機能の一覧を知る手段が別に要る）、
     単一 provider に meta-data を集める（同名コンポーネントの異なる定義を拒否する現行の統合規則に欄の追加が要る）
   - 機能が数十に増えて起動時間が問題になれば、`androidx.startup` 型の単一 provider へ寄せます（Phase 5 で計測してから）
