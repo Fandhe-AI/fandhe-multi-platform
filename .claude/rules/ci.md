@@ -28,14 +28,19 @@ paths:
 - Apple 限定コード（macOS ホスト・`aarch64-apple-ios` の既定 feature と `--all-features`。どちらもテストを含む `--all-targets`）の clippy は `cargo clippy (apple)` ジョブ（macOS runner）で行う
 - Android の Java は `android クロスビルド` の `bundleRelease`（`compileReleaseJavaWithJavac` を含む）で検査する
 - Android の debug クロスビルド（`scripts/android/build-android.sh`、3 ABI）は `android NDK/Gradle 導入` ジョブで、導入の検証の後に行う（release の `.aab` 生成・検証はこの成果物を使わないため、`android クロスビルド` の直列の経路に置かない）
-- `android クロスビルド` の `.aab` 検証（`verify-android-artifacts.sh`）は、main への push では `fandhe-core` と `fandhe-gallery` を専用の target-dir で作り直す独立した検証を行い、PR では `--jnilibs target/android/jniLibs` で `build-aab.sh` が書き出した `.so` の実物を検査する（`fandhe-core` の rlib は PR でも作り直す）。どちらも `.so`・固定シンボル・`llvm-nm` の欠けで失敗する（`docs/operations/android-build-pipeline.md` 5 節）
+- release の `fandhe-gallery` の `.so` は ABI ごとの 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`。job id は `android-so-<abi>`）で並列にビルドする（オーナー判断 2026-11-30。PR でも 3 ABI の release ビルドとシンボル検査を保ったまま、`build-aab.sh` の cargo が 3 ABI を順にビルドしていた待ち時間を縮める）。matrix は使わない（job-level の `if` と必須チェックの context 名を固定するため）。3 ジョブは ABI の値のほかは同じ手順にする
+  - ABI 別のジョブ: `build-aab.sh` の `.so` だけを作る段でその ABI の `.so` を作り、`verify-android-artifacts.sh` で検査する。PR は `--jnilibs` でその `.so` の実物の固定シンボルと、その ABI の `fandhe-core` の rlib（専用の target-dir で作り直す）を検査する。main への push は `fandhe-core` と `fandhe-gallery` をその ABI について専用の target-dir で作り直す独立した検証を行う。最後に jniLibs のその ABI のディレクトリのダイジェストをジョブの出力に出し、ディレクトリを成果物（`actions/upload-artifact`）として渡す
+  - `android クロスビルド`: 3 ジョブを `needs` に取り、成果物（`actions/download-artifact`）を受け取って、ジョブの出力のダイジェストとの照合（3 ABI ちょうど・空や 64 桁の 16 進以外の値は不合格）、受け取った 3 ABI の `.so` の固定シンボルの再検査、`cargo ndk clippy`、`build-aab.sh` の組み立ての段（受け取った jniLibs で `bundleRelease`）、`.aab` の検証（3 ABI の収載）を行う
+  - どれかの ABI のジョブが失敗すると `android クロスビルド` は skipped になり、必須チェックの `android クロスビルド` 自体は満たされる。不合格にするのは `ci-complete`（`heavy=true` のときの skipped を許容しない）で、この判定を緩めない
+  - どの段も `.so`・固定シンボル・`llvm-nm`・ダイジェストの欠けや食い違いで失敗する（`docs/operations/android-build-pipeline.md` 5 節）
 - iOS 専用コードの lint は `cargo clippy (apple)` で CI でも見る。リンクを含む型検査は `scripts/ios/check-lib.sh` で手元でも行う（`docs/operations/ios-build-pipeline.md` §8）
 
 ## 必須チェックと集約ジョブ
 
 - ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `codex / preflight` / `codex / review` / `codex / post_feedback` / `Cursor Bugbot`
 - これらのジョブ名を変える・ジョブを削除するときは ruleset 側の更新が先に必要（人間の作業。勝手に変えるとマージ不能になる）
-- ジョブを追加したら `ci.yml` の `ci-complete` の `needs` と判定ループに必ず追加する（skipped は `changes` が `heavy=false` を返した test / android-* / clippy-apple のみ許容）
+- ジョブを追加したら `ci.yml` の `ci-complete` の `needs` と判定ループに必ず追加する（skipped は `changes` が `heavy=false` を返した test / android-*（`android-env`・`android-build`・`android-so-<abi>` の 3 ジョブ）/ clippy-apple のみ許容）
+- ABI 別の 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`）は ruleset の必須チェックへの追加をユーザーに依頼する。追加までは `ci-complete` の `needs` と判定が 3 ジョブの成否を担保する
 
 ## 発火条件の方針
 
@@ -61,12 +66,12 @@ paths:
 4. `actions/checkout` は既存と同じ SHA 固定・`persist-credentials: false`。履歴が不要なら `fetch-depth` は既定（1）のまま。submodule は取得しない
 5. ロジックを YAML に書き込まず `scripts/` のスクリプトや `make` ターゲットを呼ぶ（`.claude/rules/makefile.md`）
 6. lefthook と同じ検査を二重に置かない（`.claude/rules/git-hooks.md`。CI 側が正）
-7. 所要時間の目安: fmt/capabilities は 1 分未満、clippy は約 2〜3 分、test は約 3〜5 分、android クロスビルドは約 10〜23 分。これを大きく超える追加は理由を PR 本文に書く
+7. 所要時間の目安: fmt/capabilities は 1 分未満、clippy は約 2〜3 分、test は約 3〜5 分、android クロスビルドは ABI 別のジョブ（1 ABI の release ビルド）と組み立て（clippy・Gradle・`.aab` 検証）を合わせて約 10〜23 分。これを大きく超える追加は理由を PR 本文に書く
 8. キャッシュを使う場合は「キャッシュ方針」に従う（効果を実測し、保存は main への push のみ。確認結果を PR 本文に書く）
 
 ## キャッシュ方針
 
-現状: android の 2 ジョブだけが `actions/cache` で `~/.fandhe/android`（NDK・SDK）を復元する（key は `versions.env` と `setup-android-env.sh` のハッシュ）。Rust の registry・target はキャッシュしていない。キャッシュを追加する場合は本節に従う。
+現状: android の 2 ジョブ（`android-env`・`android-build`）だけが `actions/cache` で `~/.fandhe/android`（NDK・SDK）を復元する（key は `versions.env` と `setup-android-env.sh` のハッシュ。保存は `android-env` だけ）。ABI 別の 3 ジョブ（`android-so-<abi>`）を足すときも同じ key で復元だけを行い、保存は `android-env` に限る。Rust の registry・target はキャッシュしていない。キャッシュを追加する場合は本節に従う。
 
 ### 前提（容量と課金）
 
@@ -129,3 +134,5 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 GitHub ホストランナーへの移行後（2026-10、main への push と PR の 2 回）の実測は `ci.yml` 全体 約 18〜20 分。クリティカルパスは `android クロスビルド`（約 17〜19 分）で、`cargo test` 約 3 分・`cargo clippy` 約 2 分。移行前の self-hosted では中央値 約 9.8 分・最大 約 25 分。
 
 2026-11-26〜27 の実測（成功した run）では `android クロスビルド` が PR 約 27〜37 分・main への push 約 22〜37 分に伸びていた。内訳は debug クロスビルド 約 3 分、`cargo ndk clippy` 約 0.5 分、`build-aab.sh` の cargo（release・3 ABI を順に）約 11〜15 分、Gradle 約 2〜3 分、`.aab` 検証の `fandhe-gallery` の作り直し 約 11〜15 分（シンボルと `.aab` の構造の検査は 1 秒未満）。debug クロスビルドを `android NDK/Gradle 導入` へ移し、PR の `.aab` 検証では作り直さずに jniLibs の実物を検査するようにした。
+
+2026-11-28 の PR の run では、`build-aab.sh` の cargo が 3 ABI を順に 1 ABI 約 4.5〜5 分でビルドし（合計 約 14 分）、Gradle が 約 2.3 分だった。2026-11-30 のオーナー判断で、release の `.so` を ABI 別の 3 ジョブへ分けて並列にする（3 ABI のビルドとシンボル検査は PR でも保つ）。
