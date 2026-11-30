@@ -10,6 +10,9 @@
 //! `Internal(`[`INTERRUPTED`]`)` で確定する（`hidden` では止めない）。確定・取り消しのどの経路でも codec を閉じ、タイマーを解く。
 //! PCM・出力のバイト列・例外の `message` はログへ出さない（例外は `name` だけを読む）。
 
+use std::any::Any;
+use std::cell::RefCell;
+
 use crate::contract::TRANSCODE_DEADLINE;
 use crate::error::MediaTranscodeError as E;
 
@@ -50,6 +53,24 @@ pub(crate) fn error_from_name(name: Option<&str>) -> E {
     }
 }
 
+/// 確定の知らせ。`Some` は結果、`None` は取り消した要求の連なりが終わったこと。
+type Notify<T> = Box<dyn FnOnce(Option<T>)>;
+/// 要求が終わるまで生かしておくもの（codec・タイマーのコールバック）。
+type Keep = Box<dyn Any>;
+
+/// 要求の Promise の連なりの終わり（[`start`] の `spawn_local` の最後）。取り消した要求なら `done(None)` で知らせ、
+/// 預かったコールバック（codec の出力・タイマー）を手放す。どの経路でも close 済みで、コールバックの実行中でもない前提。
+/// 持ち主（公開入口の記録・画面のマウント）が `Job` を持ち続けても、出力コールバックが捕捉したチャンクをここで落とす（#1599）。
+pub(crate) fn end_chain<T>(done: &RefCell<Option<Notify<T>>>, keep: &RefCell<Vec<Keep>>) {
+    // 知らせる前に借用を外す（知らせの中で Job に触れても借用が重ならないように）。
+    let done = done.borrow_mut().take();
+    if let Some(done) = done {
+        done(None);
+    }
+    let keep = std::mem::take(&mut *keep.borrow_mut());
+    drop(keep);
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) use browser::{Job, available, start};
 
@@ -63,14 +84,14 @@ mod browser {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
 
-    use super::{E, Encoded, INTERRUPTED, error_from_name, is_late, pick_codec};
+    use super::{E, Encoded, INTERRUPTED, Notify, end_chain, error_from_name, is_late, pick_codec};
     use crate::contract::{EMPTY, TIMEOUT, TRANSCODE_DEADLINE, UNREADABLE};
 
     /// 試すコーデックの順（AAC → Opus）。Opus は画面だけが使う。
     const CODECS: [&str; 2] = ["mp4a.40.2", "opus"];
 
-    /// 確定の知らせ。`Some` は結果（確定のとき 1 度だけ）、`None` は取り消した要求の Promise の連なりが終わったこと。
-    type Done = Box<dyn FnOnce(Option<Result<Encoded, E>>)>;
+    /// 確定の知らせ（結果は確定のとき 1 度だけ）。
+    type Done = Notify<Result<Encoded, E>>;
 
     /// 要求 1 件の資源と確定の知らせ。持ち主（公開入口の記録・画面のマウント）と走っている Promise の連なりが `Rc` で持つ。
     pub(crate) struct Job {
@@ -311,11 +332,7 @@ mod browser {
                 }
                 Ok(enc) => running.finish(Ok(enc)),
             }
-            // 取り消した要求は、ここで連なりが終わったことを知らせる。
-            let done = running.done.borrow_mut().take();
-            if let Some(done) = done {
-                done(None);
-            }
+            end_chain(&running.done, &running.keep);
         });
         job
     }
@@ -443,6 +460,26 @@ mod tests {
         assert!(!is_late(100.0, 10_099.0));
         assert!(is_late(100.0, 10_100.0));
         assert!(!is_late(100.0, f64::NAN));
+    }
+
+    #[test]
+    fn end_chain_releases_keep_and_reports_cancel() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let captured = Rc::new(());
+        let keep: RefCell<Vec<Keep>> = RefCell::new(vec![Box::new(captured.clone())]);
+        let called = Rc::new(Cell::new(false));
+        let c = called.clone();
+        let done: RefCell<Option<Notify<()>>> =
+            RefCell::new(Some(Box::new(move |r| c.set(r.is_none()))));
+        end_chain(&done, &keep);
+        assert!(called.get());
+        assert!(keep.borrow().is_empty());
+        assert_eq!(Rc::strong_count(&captured), 1);
+        // 確定済み（done を取り出し済み）でも keep は空になる。
+        keep.borrow_mut().push(Box::new(captured.clone()));
+        end_chain(&done, &keep);
+        assert_eq!(Rc::strong_count(&captured), 1);
     }
 
     #[test]
