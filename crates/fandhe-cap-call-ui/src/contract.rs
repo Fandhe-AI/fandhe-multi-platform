@@ -26,7 +26,7 @@
 //!
 //! - `call_id` はドライバが発番する。一致しない通知は OS 側・ドライバ側の両方で捨てる。取り消し後に
 //!   OS の受理が遅れて届いたら、OS 側で即座に閉じる
-//! - 期限は Rust 側（ドライバ）だけが持つ（[`REPORT_DEADLINE`]・`PERMISSION_DEADLINE`・[`RING_TIMEOUT`]）。
+//! - 期限は Rust 側（ドライバ）だけが持つ（[`REPORT_DEADLINE`]・ドライバ内の `PERMISSION_DEADLINE`・[`RING_TIMEOUT`]）。
 //!   OS 側に独自タイマーを持たせない。経過時間が要るなら単調時計を使う
 //! - Android の通知の許可ダイアログを開いている間は [`REPORT_DEADLINE`] を数えない
 //!   （[`CallUi`] の「Android の通知の許可待ち」節）
@@ -46,7 +46,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// `report_incoming` から [`CallUiEvent::Ringing`] / [`CallUiEvent::Failed`] までの期限。
-/// Android で通知の許可を待った要求は、許可が確定した時点（`PermissionGranted` の受信）から数え直す
+/// Android で通知の許可を待った要求は、許可が確定した時点（ドライバ内の合図 `permission_granted` の受信）から数え直す
 /// （[`CallUi`] の「Android の通知の許可待ち」節）。
 pub const REPORT_DEADLINE: Duration = Duration::from_secs(5);
 /// [`CallUiEvent::Ringing`] から応答までの期限。切れたら `Ended(Unanswered)`。
@@ -102,20 +102,23 @@ pub type CallUiSink = Arc<dyn Fn(CallUiEvent) -> bool + Send + Sync>;
 /// # Android の通知の許可待ち（Issue #287）
 ///
 /// API 33+ で通知（`POST_NOTIFICATIONS`）が未許可のとき、要求を失敗で確定せず、許可ダイアログの結果を待つ。
-/// 以下の通知・定数は契約として先に決めたもので、実装は後続の PR で入れる（今は未許可なら初回を
+/// 以下は契約として先に決めたもので、実装は後続の PR で入れる（今は未許可なら初回を
 /// `Failed { PermissionDenied }` で確定する）。
 ///
-/// - 通知: `CallUiEvent` に `PermissionRequested { call_id }`（ダイアログを出した）と
-///   `PermissionGranted { call_id }`（許可された）を足す。Android だけが送り、iOS は送らない。
-///   どちらも失敗でも成功でもなく、終端でもない
-/// - 状態: ドライバは [`REPORT_DEADLINE`] の内に届いた `PermissionRequested` で「許可待ち」に入り、
-///   [`REPORT_DEADLINE`] を止める。許可待ちの間に受け付けるのは `PermissionGranted` と `Failed` だけで、
+/// - 公開 API は変えない: [`CallUiEvent`]・[`CallUiSink`]・[`CallUi`] のシグネチャに許可待ちの合図を足さない。
+///   利用者に見えるのは今まで通り [`CallUiEvent::Ringing`] か `Failed { PermissionDenied }` だけ
+/// - 合図の道: OS 側（`android.rs`、同じ crate）はドライバの `pub(crate)` の関数
+///   `permission_requested(call_id)`（ダイアログを出した）・`permission_granted(call_id)`（許可された）を
+///   直に呼ぶ。sink は通さない。呼ぶのは sink と同じく OS 側のロックの内側で、現在の `call_id` のときだけ
+///   （取得順は sink と同じ）。ドライバ側も `call_id` を照合し、一致しない合図は捨てる。iOS は呼ばない
+/// - 状態: ドライバは [`REPORT_DEADLINE`] の内に届いた `permission_requested` で「許可待ち」に入り、
+///   [`REPORT_DEADLINE`] を止める。許可待ちの間に受け付けるのは `permission_granted` と `Failed` だけで、
 ///   `Ringing` などは捨てる。画面の段階は `Reporting` のまま（画面の状態型は変えない）
-/// - 期限: 許可待ちは `PERMISSION_DEADLINE`（60 秒、仮置き）まで。起点はドライバが `PermissionRequested`
-///   を受けた時点で、単調時計で測る。`PermissionGranted` を受けたら許可待ちを抜け、その時点から
-///   [`REPORT_DEADLINE`] を数え直す
+/// - 期限: 許可待ちは `PERMISSION_DEADLINE`（60 秒、仮置き。ドライバ内の定数で公開しない）まで。起点は
+///   ドライバが `permission_requested` を受けた時点で、単調時計で測る。`permission_granted` を受けたら
+///   許可待ちを抜け、その時点から [`REPORT_DEADLINE`] を数え直す
 /// - 期限後の結果: `PERMISSION_DEADLINE` を過ぎたら、ドライバが `Failed { PermissionDenied }` で確定してから
-///   [`CallUi::end`] を呼ぶ。期限後に届いた `PermissionGranted` では着信を出さない（OS 側は id の照合で捨てる）。
+///   [`CallUi::end`] を呼ぶ。期限後に届いた `permission_granted` では着信を出さない（OS 側は id の照合で捨てる）。
 ///   ダイアログは閉じない（OS の画面で、閉じる API が無い）。後から許可されても今回の通話は出さず、許可は次の要求から効く
 /// - 拒否: ダイアログで拒否された（戻る操作で閉じた・以前の拒否で OS が尋ねずに返した、を含む）ら
 ///   `Failed { PermissionDenied }`。成功にしない
@@ -125,8 +128,7 @@ pub type CallUiSink = Arc<dyn Fn(CallUiEvent) -> bool + Send + Sync>;
 ///   閉じる（破棄では報告しない。ドライバ側は `reset_pending_tracking` で揃う）。後から届いた許可の結果で
 ///   着信を出さない。ダイアログの結果は、届いた時点で許可待ちの要求（`call_id` が現在値のもの）にだけ効く。
 ///   `Activity` の再生成をまたいで届いた結果は、どの要求にも使わない
-/// - 守る範囲は上の「守る範囲」と同じ（嘘の成功の禁止を含む）。`PermissionRequested`・`PermissionGranted`
-///   も `call_id` の照合の対象で、一致しないものは OS 側・ドライバ側の両方で捨てる
+/// - 守る範囲は上の「守る範囲」と同じ（嘘の成功の禁止を含む）
 pub trait CallUi: Send + Sync {
     /// 疑似着信を 1 件出す。同期で確定する失敗は戻り値で返し、受理は後から `Ringing` で通知する。
     fn report_incoming(&self, call_id: u64, sink: CallUiSink) -> Result<(), CallUiFailure>;
