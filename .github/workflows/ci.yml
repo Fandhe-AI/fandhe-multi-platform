@@ -342,22 +342,232 @@ jobs:
         run: bash scripts/android/build-android.sh
 
   # --------------------------------------------------
-  # Android クロスビルド（TASK-1.5-S1 / REQ-1）。
+  # Android の release の .so（fandhe-gallery の cdylib）の ABI 別の並列ビルド（オーナー判断 2026-11-30。
+  # .claude/rules/ci.md の runner 方針）。build-aab.sh の cargo が 3 ABI を順にビルドしていた
+  # （1 ABI 約 4.5〜5 分）待ち時間を、PR でも 3 ABI の release ビルドとシンボル検査を保ったまま縮める。
+  # matrix は使わない（job-level の if と必須チェックの context 名を固定するため）。3 ジョブは
+  # FANDHE_ANDROID_ABIS・成果物の名前・パスのほかは同じ手順にする（変えるときは 3 つとも直す）。
+  #   1. build-aab.sh の so の段（FANDHE_ANDROID_AAB_STAGE=so）でその ABI の .so を jniLibs へ作る
+  #   2. verify-android-artifacts.sh でその ABI を検査する。PR は --jnilibs で .so の実物の固定シンボルと
+  #      fandhe-core の rlib（専用の target-dir）を、main への push は fandhe-core と fandhe-gallery を
+  #      専用の target-dir で作り直す独立した検証を行う
+  #   3. jniLibs/<abi>/ のダイジェスト（jnilibs-digest.sh）をジョブの出力に出し、ディレクトリを成果物で渡す
+  # 組み立て（Gradle・.aab の検証）は android-build（android クロスビルド）が 3 ジョブの成果物を集めて行う。
+  # --------------------------------------------------
+  android-so-arm64-v8a:
+    name: android クロスビルド (arm64-v8a)
+    runs-on: ubuntu-latest
+    # android-env・他の ABI のジョブへの needs は持たない（並列に動かす。前提は自身で導入する）。
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
+    # 1 ABI の release ビルド（約 5 分）と、main への push での作り直しの検証（同程度）を含む。
+    timeout-minutes: 60
+    env:
+      FANDHE_ANDROID_ABIS: arm64-v8a
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Ensure rust toolchain
+        uses: ./.github/actions/ensure-rust-toolchain
+
+      # 導入先の使い捨て VM 越し復元。保存は android-env ジョブのみ。
+      - name: Android 導入先のキャッシュ復元
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.fandhe/android
+          key: android-env-${{ runner.os }}-${{ hashFiles('scripts/android/versions.env', 'scripts/android/setup-android-env.sh') }}
+
+      - name: Android NDK・Gradle・JDK・cargo-ndk を導入（未導入時のみ）
+        run: bash scripts/android/setup-android-env.sh
+
+      - name: 前提導入の検証
+        run: bash scripts/android/setup-android-env.sh --verify-only
+
+      - name: release の .so を作る（arm64-v8a）
+        env:
+          FANDHE_ANDROID_AAB_STAGE: so
+        run: bash scripts/android/build-aab.sh
+
+      - name: .so の検証（jniLibs の実物・fandhe-core の rlib）
+        if: github.event_name == 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release --jnilibs target/android/jniLibs
+
+      - name: .so の検証（fandhe-core と fandhe-gallery を作り直す独立した検証）
+        if: github.event_name != 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release
+
+      - name: jniLibs のダイジェストを出力する
+        id: digest
+        run: |
+          set -euo pipefail
+          digest="$(bash scripts/android/jnilibs-digest.sh print target/android/jniLibs "${FANDHE_ANDROID_ABIS}")"
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+          echo "[ci] ${FANDHE_ANDROID_ABIS}: ${digest}"
+
+      # 「Re-run all jobs」で同じ名前の成果物を上げ直せるよう overwrite: true にする。
+      - name: jniLibs を成果物として渡す
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-jnilibs-arm64-v8a
+          path: target/android/jniLibs/arm64-v8a/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  android-so-armeabi-v7a:
+    name: android クロスビルド (armeabi-v7a)
+    runs-on: ubuntu-latest
+    # android-env・他の ABI のジョブへの needs は持たない（並列に動かす。前提は自身で導入する）。
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
+    # 1 ABI の release ビルド（約 5 分）と、main への push での作り直しの検証（同程度）を含む。
+    timeout-minutes: 60
+    env:
+      FANDHE_ANDROID_ABIS: armeabi-v7a
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Ensure rust toolchain
+        uses: ./.github/actions/ensure-rust-toolchain
+
+      # 導入先の使い捨て VM 越し復元。保存は android-env ジョブのみ。
+      - name: Android 導入先のキャッシュ復元
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.fandhe/android
+          key: android-env-${{ runner.os }}-${{ hashFiles('scripts/android/versions.env', 'scripts/android/setup-android-env.sh') }}
+
+      - name: Android NDK・Gradle・JDK・cargo-ndk を導入（未導入時のみ）
+        run: bash scripts/android/setup-android-env.sh
+
+      - name: 前提導入の検証
+        run: bash scripts/android/setup-android-env.sh --verify-only
+
+      - name: release の .so を作る（armeabi-v7a）
+        env:
+          FANDHE_ANDROID_AAB_STAGE: so
+        run: bash scripts/android/build-aab.sh
+
+      - name: .so の検証（jniLibs の実物・fandhe-core の rlib）
+        if: github.event_name == 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release --jnilibs target/android/jniLibs
+
+      - name: .so の検証（fandhe-core と fandhe-gallery を作り直す独立した検証）
+        if: github.event_name != 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release
+
+      - name: jniLibs のダイジェストを出力する
+        id: digest
+        run: |
+          set -euo pipefail
+          digest="$(bash scripts/android/jnilibs-digest.sh print target/android/jniLibs "${FANDHE_ANDROID_ABIS}")"
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+          echo "[ci] ${FANDHE_ANDROID_ABIS}: ${digest}"
+
+      # 「Re-run all jobs」で同じ名前の成果物を上げ直せるよう overwrite: true にする。
+      - name: jniLibs を成果物として渡す
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-jnilibs-armeabi-v7a
+          path: target/android/jniLibs/armeabi-v7a/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  android-so-x86_64:
+    name: android クロスビルド (x86_64)
+    runs-on: ubuntu-latest
+    # android-env・他の ABI のジョブへの needs は持たない（並列に動かす。前提は自身で導入する）。
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
+    # 1 ABI の release ビルド（約 5 分）と、main への push での作り直しの検証（同程度）を含む。
+    timeout-minutes: 60
+    env:
+      FANDHE_ANDROID_ABIS: x86_64
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Ensure rust toolchain
+        uses: ./.github/actions/ensure-rust-toolchain
+
+      # 導入先の使い捨て VM 越し復元。保存は android-env ジョブのみ。
+      - name: Android 導入先のキャッシュ復元
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.fandhe/android
+          key: android-env-${{ runner.os }}-${{ hashFiles('scripts/android/versions.env', 'scripts/android/setup-android-env.sh') }}
+
+      - name: Android NDK・Gradle・JDK・cargo-ndk を導入（未導入時のみ）
+        run: bash scripts/android/setup-android-env.sh
+
+      - name: 前提導入の検証
+        run: bash scripts/android/setup-android-env.sh --verify-only
+
+      - name: release の .so を作る（x86_64）
+        env:
+          FANDHE_ANDROID_AAB_STAGE: so
+        run: bash scripts/android/build-aab.sh
+
+      - name: .so の検証（jniLibs の実物・fandhe-core の rlib）
+        if: github.event_name == 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release --jnilibs target/android/jniLibs
+
+      - name: .so の検証（fandhe-core と fandhe-gallery を作り直す独立した検証）
+        if: github.event_name != 'pull_request'
+        run: bash scripts/android/verify-android-artifacts.sh --release
+
+      - name: jniLibs のダイジェストを出力する
+        id: digest
+        run: |
+          set -euo pipefail
+          digest="$(bash scripts/android/jnilibs-digest.sh print target/android/jniLibs "${FANDHE_ANDROID_ABIS}")"
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+          echo "[ci] ${FANDHE_ANDROID_ABIS}: ${digest}"
+
+      # 「Re-run all jobs」で同じ名前の成果物を上げ直せるよう overwrite: true にする。
+      - name: jniLibs を成果物として渡す
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-jnilibs-x86_64
+          path: target/android/jniLibs/x86_64/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # --------------------------------------------------
+  # Android クロスビルド（TASK-1.5-S1 / REQ-1）の組み立て。
   # ジョブごとに別 VM のため、android-env と同じキャッシュ復元 + 冪等インストーラで
-  # 前提（NDK・cargo-ndk・rustup Android ターゲット）を満たしてからビルドする。
-  # debug のクロスビルド（build-android.sh）は android-env ジョブで行う。本ジョブは
-  # Android 限定コードの clippy・release の .aab 生成・.aab 検証を行う。
+  # 前提（NDK・cargo-ndk・rustup Android ターゲット）を満たしてから行う。
+  # debug のクロスビルド（build-android.sh）は android-env ジョブ、release の .so の ABI 別のビルドと
+  # その検査は android-so-<abi> の 3 ジョブで行う。本ジョブは Android 限定コードの clippy と、
+  # 3 ジョブの成果物の照合・.aab の組み立て・.aab の検証を行う。
+  # ABI 別のジョブが 1 つでも失敗すると本ジョブは skipped になる（必須チェックの「android クロスビルド」は
+  # skipped で満たされる）。不合格にするのは ci-complete（heavy=true のときの skipped を許容しない）。
   # --------------------------------------------------
   android-build:
     name: android クロスビルド
     runs-on: ubuntu-latest
-    # android-env への needs は持たない（所要時間短縮）。本ジョブは自身で前提を導入するため
-    # android-env の完了を待つ必要がなく、並列実行できる。
-    needs: changes
+    # android-env への needs は持たない（所要時間短縮）。ABI 別の 3 ジョブの成果物を使うため、
+    # その 3 つだけを待つ。
+    needs: [changes, android-so-arm64-v8a, android-so-armeabi-v7a, android-so-x86_64]
     if: needs.changes.outputs.heavy == 'true'
-    # TASK-11.2-S4（Issue #228）: build-aab.sh（cargo-ndk 3 ABI ビルド + 初回 Gradle 実行時の
-    # AGP・依存パッケージ取得を含む bundleRelease）と verify-android-artifacts.sh --aab を含み、
-    # 使い捨て VM では毎回 ~/.gradle が空のため 90 分の上限を取る。
+    # TASK-11.2-S4（Issue #228）: 初回 Gradle 実行時の AGP・依存パッケージ取得を含む bundleRelease と
+    # verify-android-artifacts.sh --aab を含み、使い捨て VM では毎回 ~/.gradle が空のため 90 分の上限を取る。
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -391,39 +601,55 @@ jobs:
           . scripts/android/android-env.sh
           cargo ndk -t arm64-v8a --platform "${ANDROID_MIN_API}" clippy --workspace --all-features -- -D warnings
 
-      # TASK-11.2-S4（REQ-11 / M3、Issue #228）: TASK-11.2-S2（#226）でマージ済みの
-      # cargo-ndk 成果物 -> Gradle 統合・未署名 .aab 生成パイプラインを CI へ
-      # 組み込む。keystore シークレットは CI に設定しないため（TASK-11.2-S3 / #227
-      # 未マージ、及び security.md A02 方針）、本ステップは常に未署名の .aab を
-      # 生成する（build-aab.sh 内蔵の「未署名であること」検証を参照）。
+      # ABI 別のジョブの成果物を、build-aab.sh が jniLibs として読む場所（target/android/jniLibs/<abi>/）へ受け取る。
+      - name: jniLibs を受け取る（arm64-v8a）
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-jnilibs-arm64-v8a
+          path: target/android/jniLibs/arm64-v8a
+
+      - name: jniLibs を受け取る（armeabi-v7a）
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-jnilibs-armeabi-v7a
+          path: target/android/jniLibs/armeabi-v7a
+
+      - name: jniLibs を受け取る（x86_64）
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-jnilibs-x86_64
+          path: target/android/jniLibs/x86_64
+
+      # 受け取った jniLibs が ABI 別のジョブの検査したものと同じであることを、成果物とは別の経路
+      # （ジョブの出力）のダイジェストで確かめる。3 ABI ちょうど・空や 64 桁の 16 進以外の値は不合格。
+      - name: 受け取った jniLibs のダイジェストを照合
+        env:
+          DIGEST_ARM64_V8A: ${{ needs.android-so-arm64-v8a.outputs.digest }}
+          DIGEST_ARMEABI_V7A: ${{ needs.android-so-armeabi-v7a.outputs.digest }}
+          DIGEST_X86_64: ${{ needs.android-so-x86_64.outputs.digest }}
+        run: >-
+          bash scripts/android/jnilibs-digest.sh check target/android/jniLibs
+          "arm64-v8a=${DIGEST_ARM64_V8A}" "armeabi-v7a=${DIGEST_ARMEABI_V7A}" "x86_64=${DIGEST_X86_64}"
+
+      # TASK-11.2-S4（REQ-11 / M3、Issue #228）: cargo-ndk 成果物 -> Gradle 統合・未署名 .aab 生成。
+      # keystore シークレットは CI に設定しないため（security.md A02 方針）、常に未署名の .aab を
+      # 生成する（build-aab.sh 内蔵の「未署名であること」検証を参照）。package の段は cargo を呼ばず、
+      # 受け取った jniLibs を消さずに使う（3 ABI の .so が揃い、対象外の ABI が無いことを先に確かめる）。
       # bundleRelease は compileReleaseJavaWithJavac を含むため、このステップが Android の Java の
       # コンパイル検査を兼ねる（ソースセットは src/main のみ。debug 版を足しても検査範囲は増えない）。
-      - name: cargo-ndk 成果物を Gradle 統合し未署名 .aab を生成
+      - name: 受け取った jniLibs を Gradle 統合し未署名 .aab を生成
+        env:
+          FANDHE_ANDROID_AAB_STAGE: package
         run: bash scripts/android/build-aab.sh
 
       # build-aab.sh 自身が生成直後に検証済みだが、独立した事後検証として
-      # verify-android-artifacts.sh --aab を別ステップで実行する（zip 構造・
-      # AndroidManifest.xml 収載・ABI 別 .so 収載。verify-android-artifacts.sh
-      # 冒頭コメント参照）。PR #483 CI 是正（Issue #228 フォローアップ）: fandhe-core は
-      # 直前の build-aab.sh 実行時に fandhe-gallery（当時は fandhe-egui-proxy）の依存として release ビルド
-      # 済みだが uplift（target/<triple>/release/libfandhe_core.rlib への配置）は
-      # されない事象を実 CI で確認したため、fingerprint キャッシュに依存せず
-      # 対象成果物を都度作り直す対策を verify-android-artifacts.sh 側に実装した
-      # （同スクリプト冒頭コメント参照）。
-      # PR では `--jnilibs target/android/jniLibs` を渡し、fandhe-gallery を専用の target-dir で
-      # 作り直さずに、直前の build-aab.sh が jniLibs へ書き出した .so（.aab に収載されるのと同じ
-      # 実物）の 3 ABI 分の存在と固定シンボルを検査する（作り直しは build-aab.sh の cargo と同じ
-      # 約 11〜15 分かかっていた）。fandhe-core の rlib 3 ABI は PR でも専用の target-dir で作り直して
-      # 確かめる。.so・llvm-nm のどれかが無ければ失敗する（fail-closed。
-      # scripts/android/tests/verify-android-artifacts-jnilibs-test.sh）。main への push は従来どおり
-      # fandhe-gallery も作り直す独立した検証を行う（pull_request 以外は作り直す側に倒す）。
-      - name: .aab 成果物の検証
-        if: github.event_name != 'pull_request'
-        run: bash scripts/android/verify-android-artifacts.sh --release --aab
-
-      - name: .aab 成果物の検証（jniLibs の実物）
-        if: github.event_name == 'pull_request'
-        run: bash scripts/android/verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs
+      # verify-android-artifacts.sh --aab を別ステップで実行する（zip 構造・AndroidManifest.xml 収載・
+      # 3 ABI の .so 収載）。--jnilibs --no-build で cargo を呼ばずに、.aab に入れた jniLibs の 3 ABI の
+      # .so の存在と固定シンボルも再検査する。fandhe-core の rlib と main への push での作り直しの検証は
+      # ABI 別のジョブが ABI ごとに行う（同スクリプト冒頭コメント参照）。.so・llvm-nm のどれかが無ければ
+      # 失敗する（fail-closed。scripts/android/tests/verify-android-artifacts-jnilibs-test.sh）。
+      - name: .aab 成果物の検証（受け取った jniLibs の実物）
+        run: bash scripts/android/verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs --no-build
 
   # --------------------------------------------------
   # Apple 限定コード（cfg(target_os = "macos" / "ios")）の clippy（#1273）。
@@ -530,7 +756,7 @@ jobs:
     # 失敗・スキップ時にも必ず実行して fail-closed で判定する
     # （bare needs は skipped も success 扱いになるため、明示的に result を検査する）。
     if: ${{ always() }}
-    needs: [changes, fmt, clippy, test, android-env, android-build, clippy-apple, capabilities]
+    needs: [changes, fmt, clippy, test, android-env, android-so-arm64-v8a, android-so-armeabi-v7a, android-so-x86_64, android-build, clippy-apple, capabilities]
     timeout-minutes: 5
     steps:
       - name: 完遂判定（全 needs ジョブが success であること）
@@ -541,6 +767,9 @@ jobs:
           RESULT_CLIPPY: ${{ needs.clippy.result }}
           RESULT_TEST: ${{ needs.test.result }}
           RESULT_ANDROID_ENV: ${{ needs.android-env.result }}
+          RESULT_ANDROID_SO_ARM64_V8A: ${{ needs.android-so-arm64-v8a.result }}
+          RESULT_ANDROID_SO_ARMEABI_V7A: ${{ needs.android-so-armeabi-v7a.result }}
+          RESULT_ANDROID_SO_X86_64: ${{ needs.android-so-x86_64.result }}
           RESULT_ANDROID_BUILD: ${{ needs.android-build.result }}
           RESULT_CLIPPY_APPLE: ${{ needs.clippy-apple.result }}
           RESULT_CAPABILITIES: ${{ needs.capabilities.result }}
@@ -552,13 +781,15 @@ jobs:
             echo "NG: changes = ${RESULT_CHANGES}"
             ok=0
           fi
-          for pair in "fmt:${RESULT_FMT}" "clippy:${RESULT_CLIPPY}" "test:${RESULT_TEST}" "android-env:${RESULT_ANDROID_ENV}" "android-build:${RESULT_ANDROID_BUILD}" "clippy-apple:${RESULT_CLIPPY_APPLE}" "capabilities:${RESULT_CAPABILITIES}"; do
+          for pair in "fmt:${RESULT_FMT}" "clippy:${RESULT_CLIPPY}" "test:${RESULT_TEST}" "android-env:${RESULT_ANDROID_ENV}" "android-so-arm64-v8a:${RESULT_ANDROID_SO_ARM64_V8A}" "android-so-armeabi-v7a:${RESULT_ANDROID_SO_ARMEABI_V7A}" "android-so-x86_64:${RESULT_ANDROID_SO_X86_64}" "android-build:${RESULT_ANDROID_BUILD}" "clippy-apple:${RESULT_CLIPPY_APPLE}" "capabilities:${RESULT_CAPABILITIES}"; do
             name="${pair%%:*}"
             result="${pair#*:}"
-            # test / android-* / clippy-apple は changes が heavy=false（ドキュメント類のみの変更）と判定した
-            # 場合に限り skipped を許容する。それ以外の skipped・failure・cancelled は不合格。
+            # test / android-*（android-env・android-so-<abi> の 3 ジョブ・android-build）/ clippy-apple は
+            # changes が heavy=false（ドキュメント類のみの変更）と判定した場合に限り skipped を許容する。
+            # それ以外の skipped・failure・cancelled は不合格（ABI 別のジョブの失敗で android-build が
+            # skipped になったときも、heavy=true のためここで落ちる）。
             if [ "${result}" = "skipped" ] && [ "${HEAVY}" = "false" ] \
-              && { [ "${name}" = "test" ] || [ "${name}" = "android-env" ] || [ "${name}" = "android-build" ] || [ "${name}" = "clippy-apple" ]; }; then
+              && { [ "${name}" = "test" ] || [ "${name}" = "android-env" ] || [ "${name}" = "android-so-arm64-v8a" ] || [ "${name}" = "android-so-armeabi-v7a" ] || [ "${name}" = "android-so-x86_64" ] || [ "${name}" = "android-build" ] || [ "${name}" = "clippy-apple" ]; }; then
               continue
             fi
             if [ "${result}" != "success" ]; then
