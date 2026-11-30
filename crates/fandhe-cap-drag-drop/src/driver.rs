@@ -490,7 +490,7 @@ struct Entry {
     hovering: bool,
     /// 直近のドロップで払い出した世代番号。`drop` のハンドラだけが書き換えるため、`DragDropState::generation` と常に一致する。
     generation: u64,
-    /// 直近に `dragenter`/`dragover` を受け取った時刻（`Date::now()`、ms）。監視が「`dragover` が一定時間来ない」＝
+    /// 直近に `dragenter`/`dragover` を受け取った時刻（単調時計 `performance.now()`、ms）。監視が「`dragover` が一定時間来ない」＝
     /// セッション終了（取り消し含む）を検知するために使う。
     last_dragover_ms: f64,
     /// `setInterval` の登録に失敗し、`requestAnimationFrame` の監視へ切り替える必要があるか。
@@ -563,6 +563,14 @@ mod web_screen {
     const DRAGOVER_STALE_MS: f64 = 700.0;
     /// 監視タイマーの実行間隔（[`handle_watchdog`] 参照）。
     const DRAGOVER_WATCHDOG_MS: i32 = 300;
+
+    /// 経過時間の起点に使う単調時計（`performance.now()`、ms）。`Date.now()` は壁時計で、時刻合わせで
+    /// 戻ると差が負になり、[`handle_watchdog`] がホバーの終わりを検知できなくなる（#1589）。
+    fn now_ms() -> f64 {
+        web_sys::window()
+            .and_then(|w| w.performance())
+            .map_or(0.0, |p| p.now())
+    }
 
     /// `mount_id` の世代が `generation` と一致するか（追い越し検知、モジュール doc 参照）。
     fn is_latest(mount_id: u64, generation: u64) -> bool {
@@ -841,7 +849,7 @@ mod web_screen {
         dt.set_drop_effect("copy");
         // 監視タイマー（[`handle_watchdog`]）が「セッション終了」と誤判定しない
         // よう、ホバー中かどうかに関わらず毎回時刻を更新する。
-        let now = js_sys::Date::now();
+        let now = now_ms();
         let (already_hovering, raf_watchdog_fallback) = ENTRIES.with(|cell| {
             let mut map = cell.borrow_mut();
             let Some(entry) = map.get_mut(&mount_id) else {
@@ -931,7 +939,7 @@ mod web_screen {
         let stale = ENTRIES.with(|cell| {
             cell.borrow()
                 .get(&mount_id)
-                .map(|e| e.hovering && js_sys::Date::now() - e.last_dragover_ms > DRAGOVER_STALE_MS)
+                .map(|e| e.hovering && now_ms() - e.last_dragover_ms > DRAGOVER_STALE_MS)
                 .unwrap_or(false)
         });
         if stale && take_hovering(mount_id) {
@@ -1065,6 +1073,20 @@ mod tests {
 
         release_mount(7);
         assert_eq!(calls.get(), 2, "2 回目は何もしない");
+    }
+
+    /// ホバーの終わりの判定は単調時計で測る（#1589）。壁時計 `Date.now()` は時刻合わせで戻ると差が負になり、
+    /// 監視がホバーを倒せなくなる。wasm32 のテストは CI で走らないため、本ファイルの source で確かめる。
+    #[test]
+    fn hover_watchdog_uses_monotonic_clock() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        assert!(
+            !src.contains(concat!("Date", "::now")),
+            "壁時計で経過時間を測っている"
+        );
+        assert!(src.contains(concat!("now_ms() - e.", "last_dragover_ms")));
+        assert!(src.contains(concat!("let now = ", "now_ms();")));
     }
 
     fn lock_drive_test() -> std::sync::MutexGuard<'static, ()> {
