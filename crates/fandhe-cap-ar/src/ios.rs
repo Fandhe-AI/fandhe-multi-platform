@@ -3,8 +3,8 @@
 //! 呼ぶ。(a) のスタブを置き換えたもので、dispatch（`driver.rs`）・共通コア画面・trait 契約
 //! （`crate::contract`）は変えない。
 //!
-//! `.m` は OS の生値と状態コードを返すだけで、範囲検査と契約値への写像は [`start_result`] /
-//! [`read_result`] / [`tracking_from_code`] が行う（ホストでテストできるよう `cfg(any(ios, test))`）。
+//! `.m` は OS の生値と状態コードを返すだけで、範囲検査と契約値への写像は `crate::codes` が行う
+//! （Android と共有する。下の試験が iOS から見た写像の挙動を固める）。
 //!
 //! # 再描画
 //!
@@ -31,8 +31,10 @@
 //!
 //! 実機での追跡・権限ダイアログ・背景復帰・中断の挙動は未確認（#306）。
 
-#[cfg(any(target_os = "ios", test))]
-use crate::contract::{ArFailure, ArSample, LimitedReason, Tracking, checked_reading};
+#[cfg(test)]
+use crate::codes::{read_result, start_result, tracking_from_code};
+#[cfg(test)]
+use crate::contract::{ArFailure, ArSample, LimitedReason, Tracking};
 #[cfg(any(target_os = "ios", test))]
 use fandhe_device::camera_preview_stream::ScaledFrame;
 
@@ -55,57 +57,6 @@ fn frame_from_planes(
     )
 }
 
-/// `.m` の start の戻り値を契約へ写す（0 成功 / 1 非対応 / 2 権限拒否 / 他 失敗）。
-#[cfg(any(target_os = "ios", test))]
-fn start_result(code: i32) -> Result<(), ArFailure> {
-    match code {
-        0 => Ok(()),
-        1 => Err(ArFailure::Unsupported),
-        2 => Err(ArFailure::PermissionDenied),
-        _ => Err(ArFailure::Failed),
-    }
-}
-
-/// `.m` の追跡状態コードを契約へ写す。未知の値は None（成功値へ畳まない）。
-#[cfg(any(target_os = "ios", test))]
-fn tracking_from_code(code: i32) -> Option<Tracking> {
-    Some(match code {
-        0 => Tracking::NotAvailable,
-        1 => Tracking::Normal,
-        10 => Tracking::Limited(LimitedReason::Initializing),
-        11 => Tracking::Limited(LimitedReason::ExcessiveMotion),
-        12 => Tracking::Limited(LimitedReason::InsufficientFeatures),
-        13 => Tracking::Limited(LimitedReason::Relocalizing),
-        19 => Tracking::Limited(LimitedReason::Other),
-        _ => return None,
-    })
-}
-
-/// `.m` の read の戻り値を契約へ写す（0 値なし / 1 値あり / 2 権限拒否 / 4 許可待ち / 5 非対応 / 他 失敗）。
-/// 未知の追跡状態・負の平面数・NaN・範囲外の位置は値なし（`.m` 側の守りと二重にする）。
-#[cfg(any(target_os = "ios", test))]
-fn read_result(
-    code: i32,
-    tracking: i32,
-    pos: [f64; 3],
-    planes: i32,
-) -> Result<ArSample, ArFailure> {
-    match code {
-        0 => Ok(ArSample::Waiting),
-        4 => Ok(ArSample::AwaitingPermission),
-        2 => Err(ArFailure::PermissionDenied),
-        5 => Err(ArFailure::Unsupported),
-        1 => {
-            let (Some(t), Ok(planes)) = (tracking_from_code(tracking), u32::try_from(planes))
-            else {
-                return Ok(ArSample::Waiting);
-            };
-            Ok(checked_reading(t, pos, Some(planes)).map_or(ArSample::Waiting, ArSample::Reading))
-        }
-        _ => Err(ArFailure::Failed),
-    }
-}
-
 #[cfg(target_os = "ios")]
 mod imp {
     use std::sync::Arc;
@@ -114,7 +65,7 @@ mod imp {
 
     use fandhe_device::camera_preview_stream::ScaledFrame;
 
-    use super::{read_result, start_result};
+    use crate::codes::{read_result, start_result};
 
     // SAFETY: `ios/fandhe_ios_ar.m`（`build.rs` が iOS ターゲットで
     // コンパイルする）が定義する C ABI。契約は `.m` 冒頭コメント。
@@ -140,7 +91,7 @@ mod imp {
             let (mut tracking, mut pos, mut planes) = (0_i32, [0.0_f64; 3], 0_i32);
             // SAFETY: 3 本のポインタは呼び出しの間有効な排他参照（`pos` は 3 要素）で、`.m` は保持しない。
             let code = unsafe { fandhe_ios_ar_read(&mut tracking, pos.as_mut_ptr(), &mut planes) };
-            read_result(code, tracking, pos, planes)
+            read_result(code, tracking, Some(pos), planes)
         }
 
         #[allow(unsafe_code)]
@@ -240,17 +191,23 @@ mod tests {
     #[test]
     fn read_status_codes() {
         let p = [0.0; 3];
-        assert_eq!(read_result(0, 1, p, 0), Ok(ArSample::Waiting));
-        assert_eq!(read_result(4, 1, p, 0), Ok(ArSample::AwaitingPermission));
-        assert_eq!(read_result(2, 1, p, 0), Err(ArFailure::PermissionDenied));
-        assert_eq!(read_result(5, 1, p, 0), Err(ArFailure::Unsupported));
-        assert_eq!(read_result(3, 1, p, 0), Err(ArFailure::Failed));
-        assert_eq!(read_result(-1, 1, p, 0), Err(ArFailure::Failed));
+        assert_eq!(read_result(0, 1, Some(p), 0), Ok(ArSample::Waiting));
+        assert_eq!(
+            read_result(4, 1, Some(p), 0),
+            Ok(ArSample::AwaitingPermission)
+        );
+        assert_eq!(
+            read_result(2, 1, Some(p), 0),
+            Err(ArFailure::PermissionDenied)
+        );
+        assert_eq!(read_result(5, 1, Some(p), 0), Err(ArFailure::Unsupported));
+        assert_eq!(read_result(3, 1, Some(p), 0), Err(ArFailure::Failed));
+        assert_eq!(read_result(-1, 1, Some(p), 0), Err(ArFailure::Failed));
     }
 
     #[test]
     fn valid_reading_and_invalid_samples() {
-        let ok = read_result(1, 1, [1.0, 2.0, -3.0], 2).unwrap();
+        let ok = read_result(1, 1, Some([1.0, 2.0, -3.0]), 2).unwrap();
         let ArSample::Reading(r) = ok else { panic!() };
         assert_eq!(r.tracking, Tracking::Normal);
         assert_eq!(r.position, Some([1.0, 2.0, -3.0]));
@@ -260,15 +217,15 @@ mod tests {
             [f64::INFINITY, 0.0, 0.0],
             [1000.1, 0.0, 0.0],
         ] {
-            assert_eq!(read_result(1, 1, bad, 0), Ok(ArSample::Waiting));
+            assert_eq!(read_result(1, 1, Some(bad), 0), Ok(ArSample::Waiting));
         }
-        assert_eq!(read_result(1, 99, [0.0; 3], 0), Ok(ArSample::Waiting));
-        assert_eq!(read_result(1, 1, [0.0; 3], -1), Ok(ArSample::Waiting));
+        assert_eq!(read_result(1, 99, Some([0.0; 3]), 0), Ok(ArSample::Waiting));
+        assert_eq!(read_result(1, 1, Some([0.0; 3]), -1), Ok(ArSample::Waiting));
     }
 
     #[test]
     fn not_available_drops_position() {
-        let ArSample::Reading(r) = read_result(1, 0, [1.0, 1.0, 1.0], 0).unwrap() else {
+        let ArSample::Reading(r) = read_result(1, 0, Some([1.0, 1.0, 1.0]), 0).unwrap() else {
             panic!()
         };
         assert_eq!(r.position, None);
