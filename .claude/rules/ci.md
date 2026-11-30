@@ -38,10 +38,10 @@ paths:
 
 ## 必須チェックと集約ジョブ
 
-- ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `codex / preflight` / `codex / review` / `codex / post_feedback` / `Cursor Bugbot`
+- ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `changes` / `capabilities 対応表の検査` / `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド (arm64-v8a)` / `android クロスビルド (armeabi-v7a)` / `android クロスビルド (x86_64)` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `codex / preflight` / `codex / review` / `codex / post_feedback` / `Cursor Bugbot`
 - これらのジョブ名を変える・ジョブを削除するときは ruleset 側の更新が先に必要（人間の作業。勝手に変えるとマージ不能になる）
 - ジョブを追加したら `ci.yml` の `ci-complete` の `needs` と判定ループに必ず追加する（skipped は `changes` が `heavy=false` を返した test / android-*（`android-env`・`android-build`・`android-so-<abi>` の 3 ジョブ）/ clippy-apple のみ許容）
-- ABI 別の 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`）は ruleset の必須チェックへの追加をユーザーに依頼する。追加までは `ci-complete` の `needs` と判定が 3 ジョブの成否を担保する
+- ABI 別の 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`）は 2026-11-30 に ruleset の必須チェックへ追加した（main への push の run の成功を確かめてから）。`ci-complete` の `needs` と判定からも外さない
 
 ## 発火条件の方針
 
