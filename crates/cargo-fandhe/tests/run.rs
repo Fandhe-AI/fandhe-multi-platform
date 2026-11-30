@@ -1479,6 +1479,94 @@ fn android_shell_versions_match_versions_env_and_platforms_android() {
     assert!(pa.contains("arm64-v8a,armeabi-v7a,x86_64"));
 }
 
+/// 破棄のとき、GameActivity が UI スレッドを止める（`super.onDestroy()`）より前に共通層の終了の入口を呼ぶ（#259）。
+/// 生成する殻とカタログの殻の両方を見る。
+#[test]
+fn main_activity_calls_the_exit_entry_before_game_activity_destroy() {
+    let app = gallery(Os::Android);
+    let ops = prepare(&app, &android_opts(Action::Build, false), &aenv(false)).expect("通る");
+    let sh = shell(&app);
+    let generated = written(
+        &ops,
+        "app/src/main/java/com/fandhe/platform/MainActivity.java",
+        &sh,
+    );
+    let catalog = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("platforms/android/app/src/main/java/com/fandhe/platform/MainActivity.java"),
+    )
+    .expect("カタログの MainActivity");
+    for (name, src) in [("殻", generated), ("platforms/android", catalog.as_str())] {
+        // onDestroy の本文は、終了の入口を呼んでから super へ進む 2 文だけ（条件で包まない）。
+        let body: Vec<&str> = src
+            .split("protected void onDestroy() {")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{name}: onDestroy が無い"))
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(3)
+            .collect();
+        assert_eq!(
+            body,
+            [
+                "FeatureLifecycleProvider.endHostProcess(this);",
+                "super.onDestroy();",
+                "}"
+            ],
+            "{name}"
+        );
+    }
+}
+
+/// 終了の入口は「全 provider の破棄通知 → 作り直しなら起動の依頼 → プロセスの終了」の順に進み、
+/// 通知・依頼が投げても残りの通知と終了へ進む（#259、docs/architecture/android-process-lifecycle.md 2.1・2.2）。
+/// Java の単体試験の基盤が無いため、入口の本文の形を読む。実際の動きはエミュレータで確かめる（同文書 4 節）。
+#[test]
+fn exit_entry_notifies_then_restarts_then_always_kills() {
+    let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(
+        "crates/fandhe-platform-android/android/java/com/fandhe/platform/FeatureLifecycleProvider.java",
+    ))
+    .expect("FeatureLifecycleProvider");
+    // 表へ足すのは provider の onCreate（コールバックの登録と同じ所）。
+    let on_create = src
+        .split("public boolean onCreate() {")
+        .nth(1)
+        .expect("onCreate");
+    let order = (
+        on_create.find("PROVIDERS.add(this);"),
+        on_create.find("return true;"),
+    );
+    assert!(matches!(order, (Some(a), Some(r)) if a < r), "{order:?}");
+    let body = src
+        .split("public static void endHostProcess(ComponentActivity host) {")
+        .nth(1)
+        .expect("endHostProcess が無い");
+    let body = &body[..body.find("\n    }\n").expect("本文の終わり")];
+    let steps = [
+        "try {",
+        "for (FeatureLifecycleProvider provider : PROVIDERS) {",
+        "try {",
+        "provider.onHostDestroyed(host);",
+        "} catch (Throwable t) {",
+        "if (host.isChangingConfigurations()) {",
+        "host.startActivity(Intent.makeRestartActivityTask(host.getComponentName()));",
+        "} catch (Throwable t) {",
+        "} finally {",
+        "Process.killProcess(Process.myPid());",
+    ];
+    let mut at = 0;
+    for step in steps {
+        let found = body[at..]
+            .find(step)
+            .unwrap_or_else(|| panic!("順に無い: {step}\n{body}"));
+        at += found + step.len();
+    }
+    // 終了の後に何も置かない（戻らない）。
+    assert_eq!(body[at..].trim(), "}", "{body}");
+}
+
 #[test]
 fn parses_adb_devices_output() {
     let out =

@@ -8,11 +8,16 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Process;
+import android.util.Log;
 
 import androidx.activity.ComponentActivity;
 import androidx.core.util.Consumer;
 
 import com.google.androidgamesdk.GameActivity;
+
+import java.util.ArrayList;
+import java.util.List;
 
 // 機能 crate が Activity のライフサイクルへ参加するための共通の土台（Issue #1257、TASK-21.3）。
 //
@@ -34,11 +39,49 @@ import com.google.androidgamesdk.GameActivity;
 // Intent の配送（Issue #1325）: 起動時の Intent と起動中の `onNewIntent` を機能が受けたいときは、
 // `onHostCreated` から `deliverIntents` を呼ぶ。利用者の `MainActivity` に配線を書かせない。
 //
+// ホストの破棄（Issue #259）: winit はループを抜けず、GameActivity の `onDestroy` が UI スレッドで止まる。
+// ホストの `onDestroy` は `super.onDestroy()` より前に `endHostProcess` を呼び、プロセスを終わらせる。
+// OS の経路（`onActivityDestroyed`）には届かなくなるため、破棄の通知は `endHostProcess` が先に届ける。
+// 状態遷移と機能が前提にすることは docs/architecture/android-process-lifecycle.md が正。
+//
 // provider としては何も公開しない（データを返さず、`exported=false`）。呼び出し元は OS だけ。
 // ponytail: 機能 1 つにつき provider 1 つ。機能が数十に増えて起動時間が問題になれば、
 // androidx.startup 型の単一 provider とメタデータ列挙へ寄せる。
 public abstract class FeatureLifecycleProvider extends ContentProvider
         implements Application.ActivityLifecycleCallbacks {
+
+    private static final String TAG = "FeatureLifecycle";
+
+    // プロセス内の provider の表。足すのは provider の `onCreate`、読むのは `endHostProcess` で、どちらも UI スレッド。
+    private static final List<FeatureLifecycleProvider> PROVIDERS = new ArrayList<>();
+
+    /**
+     * ホストの破棄でプロセスを終わらせる（終了の入口、Issue #259）。ホストの {@code onDestroy} から、
+     * {@code super.onDestroy()} より前に UI スレッドで呼ぶ。戻らない。
+     *
+     * <p>全 provider の {@code onHostDestroyed} → 作り直し（{@code isChangingConfigurations()}）なら起動の依頼 →
+     * プロセスの終了、の順に進む。作り直しが残るのは {@code configChanges} で宣言できない変化
+     * （{@code assetsPaths}・壁紙の配色）だけ。通知や依頼が投げても残りへ進み、終了は {@code finally} で必ず通す。
+     * 投げたまま戻ると {@code super.onDestroy()} で止まるか、未捕捉例外でクラッシュ扱いになるため。
+     */
+    public static void endHostProcess(ComponentActivity host) {
+        try {
+            for (FeatureLifecycleProvider provider : PROVIDERS) {
+                try {
+                    provider.onHostDestroyed(host);
+                } catch (Throwable t) {
+                    Log.w(TAG, "onHostDestroyed: " + t.getClass().getName());
+                }
+            }
+            if (host.isChangingConfigurations()) {
+                host.startActivity(Intent.makeRestartActivityTask(host.getComponentName()));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "restart: " + t.getClass().getName());
+        } finally {
+            Process.killProcess(Process.myPid());
+        }
+    }
 
     /** Activity の生成時（`Activity.onCreate` 内）。ランチャーの登録と状態の復元をここで行う。 */
     protected void onHostCreated(ComponentActivity activity, Bundle savedInstanceState) {}
@@ -112,6 +155,7 @@ public abstract class FeatureLifecycleProvider extends ContentProvider
             return false;
         }
         app.registerActivityLifecycleCallbacks(this);
+        PROVIDERS.add(this);
         return true;
     }
 

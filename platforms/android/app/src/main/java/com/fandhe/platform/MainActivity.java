@@ -9,7 +9,7 @@
 // 「Implement GameActivity in your game」節、取得日 2026-08-01。
 // 決定記録: docs/architecture/android-activity-method.md）。
 //
-// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断だけ。
+// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断、破棄時に共通層の終了の入口を呼ぶこと（#259）だけ。
 // 機能 crate へ移した機能（カメラ撮影・書類スキャン・NFC カードエミュレーション・ホーム画面ウィジェット・
 // 共有テキスト受信・ゲームコントローラ・カスタム URL scheme・ディープリンク・Web 認証セッション・アプリショートカット・
 // OS の検索への登録・バックグラウンドダウンロード・バックグラウンド送信・読み上げ・ファイル選択・マイク録音・音声認識・写真選択）の
@@ -111,6 +111,14 @@ public class MainActivity extends GameActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installAccessibilityOffGuard();
+    }
+
+    // 破棄ではプロセスを終わらせる。GameActivity の onDestroy が UI スレッドで止まるため、super より前に
+    // 共通層の終了の入口を呼ぶ（Issue #259、docs/architecture/android-process-lifecycle.md）。
+    @Override
+    protected void onDestroy() {
+        FeatureLifecycleProvider.endHostProcess(this);
+        super.onDestroy();
     }
 
     // WorkManager の `Operation`（背景アップロードの予約・取り消し）の結果を、確定するまで待つ。

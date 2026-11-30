@@ -28,7 +28,7 @@
 ### 2.1 状態遷移
 
 ホストの `MainActivity.onDestroy` は、`super.onDestroy()` より前に共通層（`fandhe-platform-android`）の
-終了の入口を 1 つ呼びます。入口は次の順に進み、戻りません。
+終了の入口（`FeatureLifecycleProvider.endHostProcess`）を 1 つ呼びます。入口は次の順に進み、戻りません。
 
 1. 機能の破棄通知を届ける（2.2 節）
 2. 設定変更による作り直し（`isChangingConfigurations()` が真）なら、`Intent.makeRestartActivityTask` で
@@ -48,7 +48,7 @@
 | --- | --- | --- | --- | --- |
 | ふつうに閉じる | 最近のアプリから払う、`finish()` | 届ける | しない | 新しいプロセスでコールドスタート |
 | OS による破棄 | 「アクティビティを保持しない」 | 届ける | しない | 戻ったとき OS が新しいプロセスでホストを作り直す |
-| 設定変更による作り直し | `configChanges` に無い設定変更 | 届ける | する | 依頼した起動で、タスクを空にしてコールドスタート |
+| 設定変更による作り直し | `configChanges` で宣言できない変化（`assetsPaths`・壁紙の配色） | 届ける | する | 依頼した起動で、タスクを空にしてコールドスタート |
 
 - ふつうに閉じた場合も終わらせます。プロセスを残すと、次に開いたときに 2 回目の `android_main` で同じ所で止まるためです
 - OS による破棄では、`onSaveInstanceState` で OS に渡した状態が OS の記録に残り、作り直しの `onHostCreated` に
@@ -64,14 +64,14 @@
 base では破棄通知が届いています。GameActivity の `onDestroy` が先頭で呼ぶ `AppCompatActivity.onDestroy()` の中で
 `Activity.onDestroy()` が `ActivityLifecycleCallbacks.onActivityDestroyed` を流し、
 `FeatureLifecycleProvider.onActivityDestroyed`
-（`crates/fandhe-platform-android/android/java/com/fandhe/platform/FeatureLifecycleProvider.java:138`）が
+（`crates/fandhe-platform-android/android/java/com/fandhe/platform/FeatureLifecycleProvider.java`）が
 `onHostDestroyed` を呼びます。止まるのはその後のネイティブの待ちです。
 
 `super.onDestroy()` より前にプロセスを終わらせると、この経路に届きません。そこで終了の入口が、終わらせる前に
 自分で届けます。
 
 - `FeatureLifecycleProvider` は `onCreate` で `registerActivityLifecycleCallbacks` に自分を登録するとき
-  （同ファイル:114）、プロセス内の表にも自分を載せる。終了の入口は表の全 provider の `onHostDestroyed` を呼ぶ
+  （同ファイルの `onCreate`）、プロセス内の表にも自分を載せる。終了の入口は表の全 provider の `onHostDestroyed` を呼ぶ
 - 届く位置は `MainActivity.onDestroy` の中で、OS の経路（`Activity.onDestroy()` の中）と同じく破棄の途中です。
   `isDestroyed()`・`isFinishing()`・`isChangingConfigurations()` は OS の経路と同じ値を返します
 - 1 つの provider の `onHostDestroyed` が例外を投げても、残りの通知と終了へ進む（例外は型名だけをログに出す）

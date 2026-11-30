@@ -9,7 +9,7 @@
 //! `app/src` の外に足したファイルは、重ねた一覧を殻のルートの `.fandhe-overlay` に控え、次回の最初に消す。
 //!
 //! 殻の版（AGP・SDK・minSdk 等）は `platforms/android` と `scripts/android/versions.env` に揃える（`tests/run.rs` が突き合わせる）。
-//! MainActivity は `GameActivity` の継承と `System.loadLibrary(FandheLibrary.NAME)` だけ
+//! MainActivity は `GameActivity` の継承と `System.loadLibrary(FandheLibrary.NAME)`、破棄のときに共通層の終了の入口を呼ぶこと（#259）だけ
 //! （`docs/architecture/consumer-app-structure.md` §3）。Gradle wrapper は同梱しない（wrapper jar のバイナリを避ける。
 //! `platforms/android` と同じく PATH の `gradle` を使う）。署名の値は環境変数のまま子プロセスへ継承し、引数にも殻にも載せない。
 
@@ -487,7 +487,7 @@ apply(from = "{GEN_GRADLE}")
         ("app/src/main/AndroidManifest.xml", shell_manifest(app)),
         (
             "app/src/main/java/com/fandhe/platform/MainActivity.java",
-            "// cargo fandhe run|build が生成。編集しない\npackage com.fandhe.platform;\n\nimport com.google.androidgamesdk.GameActivity;\n\npublic class MainActivity extends GameActivity {\n    static {\n        System.loadLibrary(FandheLibrary.NAME);\n    }\n}\n".to_string(),
+            "// cargo fandhe run|build が生成。編集しない\npackage com.fandhe.platform;\n\nimport com.google.androidgamesdk.GameActivity;\n\npublic class MainActivity extends GameActivity {\n    static {\n        System.loadLibrary(FandheLibrary.NAME);\n    }\n\n    // 破棄ではプロセスを終わらせる。GameActivity の onDestroy が UI スレッドで止まるため、super より前に\n    // 共通層の終了の入口を呼ぶ（#259、docs/architecture/android-process-lifecycle.md）\n    @Override\n    protected void onDestroy() {\n        FeatureLifecycleProvider.endHostProcess(this);\n        super.onDestroy();\n    }\n}\n".to_string(),
         ),
         (
             "app/src/main/res/values/themes.xml",
