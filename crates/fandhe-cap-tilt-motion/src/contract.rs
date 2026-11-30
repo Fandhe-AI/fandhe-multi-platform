@@ -30,8 +30,8 @@ pub trait Motion: Send + Sync {
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;
 }
 
-/// 外部から値を書き換えられるダミー実装（desktop / Web 向け、型サンプルのスライダー代替が
-/// `set` を呼ぶ想定）。`Clone` した先で状態を共有する（複数箇所が同じ最新値を参照する想定の
+/// 外部から値を書き換えられるダミー実装（デスクトップの画面カタログのスライダー代替と Android の push が `set` を呼ぶ）。
+/// デスクトップの [`crate::platform_tilt_motion`] はこれを返さない（#1467）。`Clone` した先で状態を共有する（複数箇所が同じ最新値を参照する想定の
 /// 回帰確認はユニットテスト参照）。
 #[derive(Clone)]
 pub struct DummyMotion(Arc<Mutex<(f32, f32)>>);
@@ -85,6 +85,7 @@ impl Motion for DummyMotion {
 }
 
 /// 常に非対応を返す実装。センサの無い環境の代替として使う（[`DummyMotion`] の初期値 `(0, 0)` を成功として返さない）。
+/// macOS・Windows・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedMotion;
 
