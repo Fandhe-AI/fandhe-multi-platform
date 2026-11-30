@@ -33,6 +33,7 @@ paths:
   - `android クロスビルド`: 3 ジョブを `needs` に取り、成果物（`actions/download-artifact`）を受け取って、ジョブの出力のダイジェストとの照合（3 ABI ちょうど・空や 64 桁の 16 進以外の値は不合格）、受け取った 3 ABI の `.so` の固定シンボルの再検査、`cargo ndk clippy`、`build-aab.sh` の組み立ての段（受け取った jniLibs で `bundleRelease`）、`.aab` の検証（3 ABI の収載）を行う
   - どれかの ABI のジョブが失敗すると `android クロスビルド` は skipped になり、必須チェックの `android クロスビルド` 自体は満たされる。不合格にするのは `ci-complete`（`heavy=true` のときの skipped を許容しない）で、この判定を緩めない
   - どの段も `.so`・固定シンボル・`llvm-nm`・ダイジェストの欠けや食い違いで失敗する（`docs/operations/android-build-pipeline.md` 5 節）
+  - 成果物（名前 `android-jnilibs-<abi>`）の保持は 1 日。日をまたいで `android クロスビルド` だけを再実行すると成果物が無く失敗するため、そのときは run の全ジョブを再実行する
 - iOS 専用コードの lint は `cargo clippy (apple)` で CI でも見る。リンクを含む型検査は `scripts/ios/check-lib.sh` で手元でも行う（`docs/operations/ios-build-pipeline.md` §8）
 
 ## 必須チェックと集約ジョブ
