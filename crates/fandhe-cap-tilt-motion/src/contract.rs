@@ -7,6 +7,7 @@
 //! スライダー UI は #830〜#832 のスコープであり本モジュールでは行わない。
 
 use crate::error::TiltMotionError;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// 傾き検知の契約。戻り値は重力ベクトル `(x, y)` で各成分 `-1.0..=1.0` に正規化されている
@@ -104,9 +105,81 @@ impl Motion for UnsupportedMotion {
     }
 }
 
+/// push 型のセンサ（Android）の状態。値そのものは [`DummyMotion`] が持ち、これはセンサの有無と値の到着だけを持つ。
+/// 値が届く前・センサが無い端末で、[`DummyMotion`] の初期値 `(0, 0)` を傾きの成功として返さないために使う（#1467）。
+/// 書き手は Java の UI スレッド（`src/android.rs` の JNI）、読み手は任意のスレッド。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) struct PushedState(AtomicU8);
+
+/// センサがあるかまだ分からない、またはあって値を待っている（`Activity` の生成前・前面へ戻った直後を含む）。
+const WAITING: u8 = 0;
+/// センサ（重力・加速度のどちらも）が無い。
+const ABSENT: u8 = 1;
+/// 値が届いている。
+const LIVE: u8 = 2;
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+impl PushedState {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicU8::new(WAITING))
+    }
+
+    /// 届いた値を捨てたことにして、センサの有無を記録する（`Activity` の生成時と前面から外れたとき）。
+    pub(crate) fn reset(&self, sensor_present: bool) {
+        let next = if sensor_present { WAITING } else { ABSENT };
+        self.0.store(next, Ordering::Release);
+    }
+
+    /// 値が届いた。値を [`DummyMotion::set`] で書いた後に呼ぶ（読み手は印を見てから値を読む）。
+    pub(crate) fn mark_live(&self) {
+        self.0.store(LIVE, Ordering::Release);
+    }
+
+    /// 状態に応じて `values` の値・`NoReading`・`Unsupported("motion")` を返す。
+    pub(crate) fn read(&self, values: &DummyMotion) -> Result<(f32, f32), TiltMotionError> {
+        match self.0.load(Ordering::Acquire) {
+            LIVE => values.tilt(),
+            ABSENT => Err(TiltMotionError::Unsupported("motion")),
+            _ => Err(TiltMotionError::NoReading),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pushed_state_does_not_return_zero_before_first_value() {
+        let values = DummyMotion::new();
+        let state = PushedState::new();
+        assert_eq!(state.read(&values), Err(TiltMotionError::NoReading));
+        state.reset(true);
+        assert_eq!(state.read(&values), Err(TiltMotionError::NoReading));
+    }
+
+    #[test]
+    fn pushed_state_returns_unsupported_without_sensor() {
+        let values = DummyMotion::new();
+        let state = PushedState::new();
+        state.reset(false);
+        assert_eq!(
+            state.read(&values),
+            Err(TiltMotionError::Unsupported("motion"))
+        );
+    }
+
+    #[test]
+    fn pushed_state_returns_value_after_push_and_waits_again_after_reset() {
+        let values = DummyMotion::new();
+        let state = PushedState::new();
+        state.reset(true);
+        values.set(0.5, -0.25);
+        state.mark_live();
+        assert_eq!(state.read(&values), Ok((0.5, -0.25)));
+        state.reset(true);
+        assert_eq!(state.read(&values), Err(TiltMotionError::NoReading));
+    }
 
     #[test]
     fn set_then_tilt_returns_latest_value() {
