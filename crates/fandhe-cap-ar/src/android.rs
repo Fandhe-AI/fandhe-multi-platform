@@ -1,0 +1,342 @@
+//! Android 向け AR 実装（Issue #1702、親 #1569）。設計は `docs/architecture/android-ar.md` 3〜7 節。
+//! `driver::platform_ar` の Android 経路が返し、描画スレッドから同期に呼ばれる。Java の `ArHelper`（ARCore の
+//! `Session` をワーカーで回す）の static 入口 `start` / `read` / `stop` を JNI で呼び、`read` が写した保持値を
+//! [`sample_from`] で契約へ写す。結果コードの表は iOS と同じで、写像は `crate::codes` を共有する。
+//!
+//! # 原点
+//!
+//! ARCore の世界座標は原点と x/z の向きが開始の姿勢と一致する保証が無いため、Java が (再)開始ごとに進める `epoch` を
+//! 見て、`crate::origin::to_start_frame` で最初の `TRACKING` の値から原点を取り直す。原点は [`AndroidAr`] の `Mutex`
+//! だけに持ち、`stop` で捨てる。`TRACKING` 以外（`PAUSED`・`STOPPED`）は位置を出さない（Java は位置を書かない）。
+//!
+//! # 通知
+//!
+//! `nativeOnArChanged` は追跡状態・水平面の数・値の有無・失敗が変わったときだけ届き、再描画を要求する
+//! （位置だけの変化は driver の 100 ms の pull で拾う）。`nativeOnArBackground` は driver の
+//! `note_backgrounded` / `note_resumed` へ渡し、背景の間は値なしの期限を進めない。
+//!
+//! 守る範囲・守らない範囲は設計 11 節（導入・更新の誘導をしない、GMS の無い端末は `Unsupported` 等）。
+//! 位置・例外のメッセージはログへ出さない。
+
+#[cfg(target_os = "android")]
+use std::sync::{Arc, Mutex, PoisonError};
+
+use crate::codes::read_result;
+use crate::contract::{ArFailure, ArSample};
+use crate::origin::{Origin, to_start_frame};
+
+/// 保持値の寿命（ms）。これより古い値は Java が値なし（0）で返す。iOS の保持値の寿命と同じ。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const MAX_AGE_MS: i64 = 1000;
+
+/// `ArHelper.read` の `out` の長さ: `[tracking, planes, epoch, tx, ty, tz, fx, fz]`。
+const OUT_LEN: usize = 8;
+
+/// `out` の整数の欄を読む。整数でない・範囲外は -1（未知の追跡状態・負の平面数として値なしになる）。
+fn int_field(v: f64) -> i32 {
+    if v.fract() == 0.0 && v >= f64::from(i32::MIN) && v <= f64::from(i32::MAX) {
+        v as i32
+    } else {
+        -1
+    }
+}
+
+/// `ArHelper.read` の戻り値と `out` を契約へ写す。値ありで追跡が `Normal` のときだけ位置を原点の座標へ換算し、
+/// 換算できなければ（原点を取れない向き・非有限）値なし。それ以外は位置なしで `read_result` に渡す。
+fn sample_from(
+    code: i32,
+    out: &[f64; OUT_LEN],
+    origin: &mut Option<Origin>,
+) -> Result<ArSample, ArFailure> {
+    let (tracking, planes) = (int_field(out[0]), int_field(out[1]));
+    let pos = if code == 1 && tracking == 1 {
+        match to_start_frame(origin, out[2], [out[3], out[4], out[5]], [out[6], out[7]]) {
+            Some(p) => Some(p),
+            None => return Ok(ArSample::Waiting),
+        }
+    } else {
+        None
+    };
+    read_result(code, tracking, pos, planes)
+}
+
+/// `nativeOnArBackground` の受け口の本体。背景の間は driver の値なしの期限を止め、戻ったら起点を引き直させる。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn background_changed(background: bool) {
+    if background {
+        crate::driver::note_backgrounded();
+    } else {
+        crate::driver::note_resumed();
+        fandhe_runtime::request_repaint();
+    }
+}
+
+#[cfg(target_os = "android")]
+struct AndroidAr {
+    /// 今の (再)開始の原点。プロセス内でここだけに持つ。
+    origin: Mutex<Option<Origin>>,
+}
+
+#[cfg(target_os = "android")]
+impl crate::contract::ArTracking for AndroidAr {
+    fn start(&self) -> Result<(), ArFailure> {
+        match call(Call::Start) {
+            Some(Ret::Code(code)) => crate::codes::start_result(code),
+            _ => Err(ArFailure::Failed),
+        }
+    }
+
+    fn read(&self) -> Result<ArSample, ArFailure> {
+        let Some(Ret::Read(code, out)) = call(Call::Read) else {
+            return Err(ArFailure::Failed);
+        };
+        let mut origin = self.origin.lock().unwrap_or_else(PoisonError::into_inner);
+        sample_from(code, &out, &mut origin)
+    }
+
+    fn stop(&self) {
+        *self.origin.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let _ = call(Call::Stop);
+    }
+}
+
+/// Android の `ArTracking` 実装を返す（`driver.rs` の Android 経路から 1 度だけ呼ばれる）。
+#[cfg(target_os = "android")]
+pub(crate) fn implementation() -> Arc<dyn crate::contract::ArTracking> {
+    Arc::new(AndroidAr {
+        origin: Mutex::new(None),
+    })
+}
+
+#[cfg(target_os = "android")]
+enum Call {
+    Start,
+    Read,
+    Stop,
+}
+
+#[cfg(target_os = "android")]
+enum Ret {
+    Code(i32),
+    Read(i32, [f64; OUT_LEN]),
+}
+
+/// `ArHelper` の static 入口を JNI で呼ぶ。`None` は呼び出しの失敗。JavaVM と Activity の取得は
+/// `fandhe_platform_android::with_activity_class` に任せ、ここは `unsafe` を持たない。
+#[cfg(target_os = "android")]
+fn call(call: Call) -> Option<Ret> {
+    use fandhe_platform_android::{JniCallFailed, android_app, with_activity_class};
+    use jni::objects::JValue;
+    let app = android_app()?;
+    with_activity_class(
+        &app,
+        jni::jni_str!("com.fandhe.platform.ArHelper"),
+        |env, activity, class| -> Result<Ret, JniCallFailed> {
+            match call {
+                Call::Start => Ok(Ret::Code(
+                    env.call_static_method(
+                        class,
+                        jni::jni_str!("start"),
+                        jni::jni_sig!((android.app.Activity) -> int),
+                        &[JValue::Object(activity)],
+                    )?
+                    .i()?,
+                )),
+                Call::Read => {
+                    let arr = env.new_double_array(OUT_LEN)?;
+                    let code = env
+                        .call_static_method(
+                            class,
+                            jni::jni_str!("read"),
+                            jni::jni_sig!((android.app.Activity, long, double[]) -> int),
+                            &[
+                                JValue::Object(activity),
+                                JValue::Long(MAX_AGE_MS),
+                                JValue::Object(&arr),
+                            ],
+                        )?
+                        .i()?;
+                    let mut out = [0.0; OUT_LEN];
+                    arr.get_region(env, 0, &mut out)?;
+                    Ok(Ret::Read(code, out))
+                }
+                Call::Stop => {
+                    env.call_static_method(
+                        class,
+                        jni::jni_str!("stop"),
+                        jni::jni_sig!((android.app.Activity) -> ()),
+                        &[JValue::Object(activity)],
+                    )?;
+                    Ok(Ret::Code(0))
+                }
+            }
+        },
+    )
+    .ok()
+}
+
+/// `ArHelper.nativeOnArChanged`（Java 側）から呼ばれる JNI エクスポート。再描画を要求するだけ。
+///
+/// # Safety
+/// この関数自体は `unsafe` 操作を含まない。`#[no_mangle]` は JNI 命名規約上の固定シンボル名で、本クレートは
+/// cdylib として 1 つの Android 実行単位にのみリンクされるため他シンボルと衝突しない（既存の JNI エクスポートと同じ根拠）。
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_fandhe_platform_ArHelper_nativeOnArChanged<'caller>(
+    _env: jni::EnvUnowned<'caller>,
+    _class: jni::objects::JClass<'caller>,
+) {
+    fandhe_runtime::request_repaint();
+}
+
+/// `ArHelper.nativeOnArBackground`（Java 側）から呼ばれる JNI エクスポート。
+///
+/// # Safety
+/// 上の `nativeOnArChanged` と同じ根拠。
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_fandhe_platform_ArHelper_nativeOnArBackground<'caller>(
+    _env: jni::EnvUnowned<'caller>,
+    _class: jni::objects::JClass<'caller>,
+    background: jni::sys::jboolean,
+) {
+    background_changed(background);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::{LimitedReason, Tracking};
+
+    /// `[tracking, planes, epoch, tx, ty, tz, fx, fz]`。
+    fn out(tracking: f64, planes: f64, epoch: f64, t: [f64; 3], f: [f64; 2]) -> [f64; OUT_LEN] {
+        [tracking, planes, epoch, t[0], t[1], t[2], f[0], f[1]]
+    }
+
+    #[test]
+    fn status_codes_map_like_ios() {
+        let o = out(1.0, 0.0, 1.0, [0.0; 3], [0.0, -1.0]);
+        let mut origin = None;
+        for (code, want) in [
+            (0, Ok(ArSample::Waiting)),
+            (4, Ok(ArSample::AwaitingPermission)),
+            (2, Err(ArFailure::PermissionDenied)),
+            (3, Err(ArFailure::Failed)),
+            (5, Err(ArFailure::Unsupported)),
+            (6, Err(ArFailure::Failed)),
+            (-1, Err(ArFailure::Failed)),
+        ] {
+            assert_eq!(sample_from(code, &o, &mut origin), want, "{code}");
+        }
+        // 値ありでない読み取りは原点を取らない。
+        assert_eq!(origin, None);
+    }
+
+    #[test]
+    fn tracking_values_from_arcore() {
+        let mut origin = None;
+        for (t, want) in [
+            (0.0, Tracking::NotAvailable),
+            (10.0, Tracking::Limited(LimitedReason::Initializing)),
+            (11.0, Tracking::Limited(LimitedReason::ExcessiveMotion)),
+            (12.0, Tracking::Limited(LimitedReason::InsufficientFeatures)),
+            (19.0, Tracking::Limited(LimitedReason::Other)),
+        ] {
+            // PAUSED・STOPPED は位置を読まない（未初期化の NaN でも値ありのまま）。
+            let o = out(t, 2.0, 1.0, [f64::NAN; 3], [f64::NAN; 2]);
+            let Ok(ArSample::Reading(r)) = sample_from(1, &o, &mut origin) else {
+                panic!("{t}")
+            };
+            assert_eq!(
+                (r.tracking, r.position, r.horizontal_planes),
+                (want, None, Some(2))
+            );
+        }
+        assert_eq!(origin, None);
+    }
+
+    #[test]
+    fn tracking_reading_is_converted_to_start_frame() {
+        let mut origin = None;
+        let first = sample_from(
+            1,
+            &out(1.0, 1.0, 7.0, [5.0, 1.0, 5.0], [1.0, 0.0]),
+            &mut origin,
+        );
+        let Ok(ArSample::Reading(r)) = first else {
+            panic!("{first:?}")
+        };
+        assert_eq!((r.tracking, r.position), (Tracking::Normal, Some([0.0; 3])));
+        let next = sample_from(
+            1,
+            &out(1.0, 1.0, 7.0, [7.0, 1.0, 5.0], [1.0, 0.0]),
+            &mut origin,
+        );
+        let Ok(ArSample::Reading(r)) = next else {
+            panic!("{next:?}")
+        };
+        assert_eq!(r.position, Some([0.0, 0.0, -2.0]));
+        // 背景から戻った（epoch が進んだ）ら取り直す。
+        let again = sample_from(
+            1,
+            &out(1.0, 1.0, 8.0, [9.0, 9.0, 9.0], [0.0, 1.0]),
+            &mut origin,
+        );
+        let Ok(ArSample::Reading(r)) = again else {
+            panic!("{again:?}")
+        };
+        assert_eq!(r.position, Some([0.0; 3]));
+    }
+
+    #[test]
+    fn invalid_values_are_waiting_not_success() {
+        let mut origin = None;
+        // 真下を向いて原点を取れない・非有限の位置・範囲外の換算結果。
+        assert_eq!(
+            sample_from(1, &out(1.0, 0.0, 1.0, [0.0; 3], [0.0, 0.0]), &mut origin),
+            Ok(ArSample::Waiting)
+        );
+        assert_eq!(
+            sample_from(
+                1,
+                &out(1.0, 0.0, 1.0, [f64::NAN, 0.0, 0.0], [1.0, 0.0]),
+                &mut origin
+            ),
+            Ok(ArSample::Waiting)
+        );
+        sample_from(1, &out(1.0, 0.0, 1.0, [0.0; 3], [1.0, 0.0]), &mut origin).unwrap();
+        assert_eq!(
+            sample_from(
+                1,
+                &out(1.0, 0.0, 1.0, [0.0, 1000.5, 0.0], [1.0, 0.0]),
+                &mut origin
+            ),
+            Ok(ArSample::Waiting)
+        );
+        // 未知の追跡状態・整数でない欄・負の平面数。
+        for o in [
+            out(2.0, 0.0, 1.0, [0.0; 3], [1.0, 0.0]),
+            out(f64::NAN, 0.0, 1.0, [0.0; 3], [1.0, 0.0]),
+            out(0.5, 0.0, 1.0, [0.0; 3], [1.0, 0.0]),
+            out(10.0, -1.0, 1.0, [0.0; 3], [1.0, 0.0]),
+            out(10.0, 1e12, 1.0, [0.0; 3], [1.0, 0.0]),
+        ] {
+            assert_eq!(
+                sample_from(1, &o, &mut origin),
+                Ok(ArSample::Waiting),
+                "{o:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn int_field_rejects_non_integers() {
+        assert_eq!(int_field(12.0), 12);
+        assert_eq!(int_field(-3.0), -3);
+        for v in [f64::NAN, f64::INFINITY, 0.25, 3e10] {
+            assert_eq!(int_field(v), -1, "{v}");
+        }
+    }
+}

@@ -12,7 +12,8 @@
 //! 背景では映像を消す。
 //!
 //! dispatch（[`platform_ar`]）は全対象 OS の最終形。iOS は `ios.rs`（ARKit、Issue #308。
-//! 非対応端末は `Unsupported`）、Web（wasm32）は `src/web.rs` の `WebAr`（#1520 で `fandhe-web-dom` から移した）、
+//! 非対応端末は `Unsupported`）、Android は `android.rs`（ARCore、Issue #1702。ARCore の無い・非対応の端末は
+//! `Unsupported`）、Web（wasm32）は `src/web.rs` の `WebAr`（#1520 で `fandhe-web-dom` から移した）、
 //! 他 OS は対象外で `UnsupportedAr` 固定。
 //!
 //! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
@@ -27,7 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 use crate::contract::UnsupportedAr;
 use crate::contract::{ArFailure, ArReading, ArTracking, LimitedReason, Tracking};
 #[cfg(not(target_arch = "wasm32"))]
@@ -60,11 +61,15 @@ pub fn platform_ar() -> Arc<dyn ArTracking> {
             {
                 crate::ios::implementation()
             }
+            #[cfg(target_os = "android")]
+            {
+                crate::android::implementation()
+            }
             #[cfg(target_arch = "wasm32")]
             {
                 Arc::new(crate::web::WebAr)
             }
-            #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+            #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
             {
                 Arc::new(UnsupportedAr)
             }
@@ -145,15 +150,23 @@ static RESUME_EPOCH: AtomicU64 = AtomicU64::new(0);
 #[cfg(not(target_arch = "wasm32"))]
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
-/// 背景遷移を記録する。本 crate の `ios.rs` の受け口（`DidEnterBackground` 由来）が呼ぶ。
-#[cfg(all(any(target_os = "ios", test), not(target_arch = "wasm32")))]
+/// 背景遷移を記録する。本 crate の `ios.rs` の受け口（`DidEnterBackground` 由来）と `android.rs` の受け口
+/// （ホストの `onPause` 由来）が呼ぶ。
+#[cfg(all(
+    any(target_os = "ios", target_os = "android", test),
+    not(target_arch = "wasm32")
+))]
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 pub(crate) fn note_backgrounded() {
     BACKGROUND.store(true, Ordering::SeqCst);
 }
 
-/// 背景からの復帰を記録する。本 crate の `ios.rs` の前景復帰の受け口が呼ぶ。復帰回数を先に増やしてから背景フラグを下ろす。
-#[cfg(all(any(target_os = "ios", test), not(target_arch = "wasm32")))]
+/// 背景からの復帰を記録する。本 crate の `ios.rs`・`android.rs` の前景復帰の受け口が呼ぶ。
+/// 復帰回数を先に増やしてから背景フラグを下ろす。
+#[cfg(all(
+    any(target_os = "ios", target_os = "android", test),
+    not(target_arch = "wasm32")
+))]
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 pub(crate) fn note_resumed() {
     RESUME_EPOCH.fetch_add(1, Ordering::SeqCst);

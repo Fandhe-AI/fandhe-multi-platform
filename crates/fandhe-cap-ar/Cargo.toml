@@ -2,7 +2,7 @@
 name = "fandhe-cap-ar"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の AR 表示（ar）の機能 crate（契約・iOS と Web の実装・宣言。レンダラ非依存）"
+description = "fandhe-multi-platform の AR 表示（ar）の機能 crate（契約・iOS・Android・Web の実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
@@ -27,6 +27,11 @@ wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Document", "Element", "EventTarget", "Performance"] }
 
+# Android 実装（`android.rs`）は ARCore を Java（`android/java/`）で動かし、JNI で読む（#1702）。
+[target.'cfg(target_os = "android")'.dependencies]
+fandhe-platform-android = { path = "../fandhe-platform-android" }
+jni = { workspace = true }
+
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }
@@ -39,6 +44,25 @@ id = "ar"
 [package.metadata.fandhe.ios]
 usage-descriptions = ["NSCameraUsageDescription"]
 frameworks = ["ARKit", "AVFoundation", "CoreVideo", "UIKit"]
+
+# ARCore（版は scripts/android/versions.env の ARCORE_VERSION と揃える。承認は #1702 のコメント）。
+# ARCore は「AR Optional」で使う。対応しない・入っていない端末では Unsupported を返し、ストアの絞り込みはしない。
+[package.metadata.fandhe.android]
+gradle = ["com.google.ar:core:1.57.0"]
+java = ["android/java"]
+permissions = [{ name = "android.permission.CAMERA" }]
+features = [
+  { name = "android.hardware.camera", required = false },
+  { name = "android.hardware.camera.autofocus", required = false },
+]
+application-meta-data = [{ name = "com.google.ar.core", value = "optional" }]
+
+# Activity のライフサイクルへ参加する非公開 provider（FeatureLifecycleProvider、fandhe-platform-android）。
+[[package.metadata.fandhe.android.components]]
+kind = "provider"
+name = "com.fandhe.platform.ArLifecycle"
+exported = false
+attributes = { authorities = "${applicationId}.fandhe.ar" }
 
 [lints]
 workspace = true

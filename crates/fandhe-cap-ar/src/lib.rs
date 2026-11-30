@@ -1,5 +1,5 @@
 //! 機能 crate「AR 表示」（ar）。契約（`contract`）・effect ドライバ（`driver`）・iOS の実装（`ios`＝ARKit の FFI、
-//! `ios/*.m`）・Web の実装（`web`＝WebXR `immersive-ar`、#1520 で `fandhe-web-dom` から移した）・機能宣言
+//! `ios/*.m`）・Android の実装（`android`＝ARCore、`android/java/`）・Web の実装（`web`＝WebXR `immersive-ar`、#1520 で `fandhe-web-dom` から移した）・機能宣言
 //! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
@@ -12,12 +12,22 @@
 //!
 //! 守る範囲と守らない範囲は [`ArTracking`] の契約（`contract.rs`）を参照。
 
-// unsafe は iOS の FFI（`ios`）だけ。それ以外の OS では禁止する。
-#![cfg_attr(not(target_os = "ios"), forbid(unsafe_code))]
-#![cfg_attr(target_os = "ios", deny(unsafe_code))]
+// unsafe は iOS の FFI（`ios`）と Android の JNI エクスポート（`android`）だけ。それ以外の OS では禁止する。
+#![cfg_attr(
+    not(any(target_os = "ios", target_os = "android")),
+    forbid(unsafe_code)
+)]
+#![cfg_attr(any(target_os = "ios", target_os = "android"), deny(unsafe_code))]
 
+// Android の実装（ARCore、#1702）。純関数はホストで試験する。
+#[cfg(any(target_os = "android", all(test, not(target_arch = "wasm32"))))]
+mod android;
 // OS 実装の結果コードの写像（iOS と Android で共有する）。
-#[cfg(any(target_os = "ios", all(test, not(target_arch = "wasm32"))))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "android",
+    all(test, not(target_arch = "wasm32"))
+))]
 mod codes;
 mod contract;
 /// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
@@ -28,7 +38,6 @@ pub mod driver;
 mod ios;
 // Android の位置を開始地点の座標へ写す純関数（Android の実装が使う。#1702）。
 #[cfg(any(target_os = "android", all(test, not(target_arch = "wasm32"))))]
-#[cfg_attr(target_os = "android", allow(dead_code))]
 mod origin;
 // 純関数は native からもテストできるよう gate を外す（ブラウザに触れる部分は内側の `mod browser` だけ wasm32）。
 mod web;
