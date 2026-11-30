@@ -328,6 +328,10 @@ const GRADLE_VERSION_KEYS: &[(&str, &str)] = &[
         "com.google.mlkit:text-recognition-japanese",
         "MLKIT_TEXT_RECOGNITION_JAPANESE_VERSION",
     ),
+    (
+        "com.google.mlkit:barcode-scanning",
+        "MLKIT_BARCODE_SCANNING_VERSION",
+    ),
 ];
 
 #[test]

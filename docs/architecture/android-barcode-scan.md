@@ -2,7 +2,7 @@
 
 - 対応: Issue #1570（barcode-scan の Android）。方針は #335（GMS が無い端末では `Unsupported` を返す条件で GMS 依存を許す）
 - 契約の正: `crates/fandhe-cap-barcode-scan/src/contract.rs`（結果の形・失敗の区別・守る範囲）。本書は Android 固有の決定だけを書く
-- 状態: 設計のみ。実装は #1570 の子 issue で行う。ML Kit の依存は、足す PR の前に利用者の承認を取る（`AGENTS.md`「依存クレートの無断追加」）
+- 状態: 実装済み（#1705）。ML Kit の依存は利用者の承認の記録の範囲（`com.google.mlkit:barcode-scanning` 17.3.0 だけ）で足した
 - 形は文字認識の Android（`android-image-recognition.md`）と同じ。違う所と共有する所は 8 節
 
 ## 1. 範囲
@@ -128,7 +128,8 @@ ML Kit の完了（Java の完了リスナー、同じワーカー）
 ## 9. 宣言と依存（実装の本で足す）
 
 - `[package.metadata.fandhe.android]`: `gradle = ["com.google.mlkit:barcode-scanning:17.3.0"]`、`java = ["android/java"]`。
-  権限は宣言しない
+  アプリが使う権限は無いが、推移依存の manifest が合成で持ち込む `INTERNET`・`ACCESS_NETWORK_STATE` を `permissions` に載せる
+  （文字認識と同じ。載せないと、この機能だけを選んだアプリの検査で、選ばなかった文字認識の宣言が成果物に混じったと見なされる）
 - `fandhe-cap-photo-picker` への依存を Android でも張る（`Cargo.toml` の target の cfg から `target_os = "android"` を外す）。
   写真選択の Java・provider がアプリに入るのは意図どおり（Android で写真を選ぶため）
 - `jni`・`fandhe-platform-android` を Android の依存に足す（workspace の既存の依存。新しい crate は増えない）

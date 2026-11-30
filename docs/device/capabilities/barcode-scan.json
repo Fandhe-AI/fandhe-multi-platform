@@ -16,13 +16,16 @@
       "impl": "crates/fandhe-cap-barcode-scan/apple/fandhe_apple_barcode_scan.m + crates/fandhe-cap-barcode-scan/src/apple.rs + crates/fandhe-cap-barcode-scan/src/driver.rs + crates/fandhe-cap-barcode-scan/src/contract.rs + crates/fandhe-cap-photo-picker/ios/fandhe_ios_photo_picker.m + crates/fandhe-core/src/screens/barcode_scan.rs、Issue #558・#1355"
     },
     "android": {
-      "status": "possible",
-      "api": "ML Kit Barcode Scanning（`com.google.mlkit:barcode-scanning`）/ Google code scanner（`play-services-code-scanner`）",
+      "status": "done",
+      "api": "ML Kit Barcode Scanning の bundled 版（`com.google.mlkit:barcode-scanning` 17.3.0、GMS 依存）",
       "url": [
-        "https://dl.google.com/android/maven2/com/google/mlkit/barcode-scanning/17.3.0/barcode-scanning-17.3.0.pom",
-        "https://dl.google.com/android/maven2/com/google/android/gms/play-services-code-scanner/16.1.0/play-services-code-scanner-16.1.0.pom"
+        "https://developers.google.com/ml-kit/vision/barcode-scanning/android",
+        "https://dl.google.com/android/maven2/com/google/mlkit/barcode-scanning/17.3.0/barcode-scanning-17.3.0.pom"
       ],
-      "note": "ML Kit の bundled 版（17.3.0）も POM が `play-services-basement` / `play-services-mlkit-barcode-scanning` を直接依存に持ち、Google code scanner（16.1.0）は `play-services-base` / `basement` / `tasks` に依存する。GMS が無い・使えない端末では `Unsupported` を返す条件で GMS 依存を許す方針（document-scan・activity-recognition と同じ）に合わせ、`possible` に戻した（#335）。AOSP に画像のバーコード検出の公開 API はない。ZXing 等の同梱 OSS は OS の端末機能ではないので判定に使わない"
+      "note": "実装済み（#1705、親 #1570）。写真選択の Android の受け口（`present_android_photo_picker`）へ要求ごとに受け取りを登録し、選ばれたバイト列を `validate_photo` → ヘッダー検査（辺・画素数）に通してから、Java の直列のワーカーへ積んで読む（写真選択のスレッドは待たない）。読む前に `GoogleApiAvailability.isGooglePlayServicesAvailable` を見て SUCCESS 以外は `Unsupported`（更新ダイアログは出さない）、`MlKitException.UNAVAILABLE` も `Unsupported`。長辺 4096 以下へ `inSampleSize` で縮めて復号し、形式は絞らない（全形式。iOS・Web と同じ）。位置枠を返さないため向きは渡さない。Bitmap は ML Kit の完了（成功・失敗・OutOfMemoryError のどれでも）で 1 か所で解放する。キャンセルは失敗にせず、0 件は「コードなし」の成功、中身（`getRawValue`）は trim せず、文字列にできない値は除く。復号できない・ML Kit のそれ以外の失敗は `Internal`。公開入口は iOS と同じ begin / poll / discard で、同期の入口は `Unsupported` のまま。エミュレータ（GMS あり）で QR 1 件の読み取りと、コードの無い画像の 0 件の成功を確かめた。ML Kit の推移依存（datatransport）が `INTERNET`・`ACCESS_NETWORK_STATE` を合成で持ち込むため、宣言に載せる。APK の増分（実測）: arm64-v8a の 1 ABI 分で約 6.1 MB（ネイティブライブラリ約 4.9 MB・モデル約 0.9 MB・dex 約 0.3 MB）。ML Kit の `.so` は ABI ごとに入るため、ABI を絞らない APK では約 21.5 MB 増える。守らない範囲: GMS が無い端末、実行中の読み取りの取り消し（結果は id 照合で捨てる）、ML Kit の完了が来ない場合の回収（期限なし）、ホストの破棄で切れた要求、版ごとの検出結果の違い。Google code scanner（カメラの UI を GMS が出す）は写真の入力に合わないため使わない。AOSP に画像のバーコード検出の公開 API はない。Android 実機での確認は #554",
+      "detail": "できている（Android 実機確認待ち）",
+      "implStatus": "Android 実機確認待ち（#554）",
+      "impl": "crates/fandhe-cap-barcode-scan/android/java/com/fandhe/platform/BarcodeScanHelper.java + crates/fandhe-cap-barcode-scan/src/android.rs + crates/fandhe-cap-barcode-scan/src/driver.rs + crates/fandhe-cap-photo-picker/src/android.rs + crates/fandhe-core/src/screens/barcode_scan.rs、Issue #1705"
     },
     "macos": {
       "status": "done",
