@@ -265,6 +265,43 @@ fn apply_poll(
     patch
 }
 
+/// マウントごとの読み出しの関門。effect が最後に見た状態と、読み出し中かどうかを持つ。
+/// タイマーは effect を通らずに読み出しを起こすため、操作中の判定もここで行う（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Default)]
+struct PollGate {
+    /// 最後に見た状態が `Idle` ならその世代。操作中（`Requested`・`InFlight`）は `None`。
+    idle_generation: Option<u64>,
+    /// 読み出しが飛行中か。
+    polling: bool,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl PollGate {
+    /// effect が状態を見るたびに呼ぶ。phase と世代は全再構築を伴う更新でだけ変わるため、これで追える。
+    fn observe(&mut self, s: &fandhe_core::screens::background_download::BackgroundDownloadState) {
+        use fandhe_core::screens::background_download::Phase;
+        self.idle_generation = (s.phase == Phase::Idle).then_some(s.generation);
+    }
+
+    /// 読み出しを始めてよければ起点の世代を返す。操作中・飛行中は始めない。
+    fn begin(&mut self) -> Option<u64> {
+        if self.polling {
+            return None;
+        }
+        let generation = self.idle_generation?;
+        self.polling = true;
+        Some(generation)
+    }
+
+    /// 読み出しの終わり。起点の後に操作が挟まった（結果は捨てられる）なら `true` を返す。
+    /// 飛行中に操作が済むと effect の読み出しは始まれないため、呼び出し側が読み直す。
+    fn end(&mut self, started: u64) -> bool {
+        self.polling = false;
+        self.idle_generation != Some(started)
+    }
+}
+
 /// DOM 出力の画面の `p`（説明・状態・失敗の 3 行）に出す文（#844）。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(
@@ -287,15 +324,15 @@ mod dom {
     //! 挙動は移す前と同じ）。公開入口（`crate::web::WebBackgroundDownload`）とは表を共有せず、開始・取り消し・読み出しだけを
     //! `crate::web` から借りる。進行中の転送があれば開始しない（公開入口は置き換える）。
     //!
-    //! マウントごとに飛行中のポーリングの印（`POLLING`）と保留中のタイマー（`TIMERS`）を持ち、マウントの破棄で
+    //! マウントごとに読み出しの関門（`GATES`）と保留中のタイマー（`TIMERS`）を持ち、マウントの破棄で
     //! `fandhe_platform_web::on_mount_release` から [`release_mount`] が解く。タイマーと `Closure` は表から取り出してから
     //! 借用の外で `clearTimeout`・drop する。
 
     use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
     use fandhe_core::screens::background_download::{
-        Action, BackgroundDownloadState, Phase, apply_snapshot, finish_action, mark_in_flight,
+        Action, BackgroundDownloadState, apply_snapshot, finish_action, mark_in_flight,
         take_request,
     };
     use fandhe_device::http::check_url;
@@ -304,7 +341,7 @@ mod dom {
     use wasm_bindgen::prelude::*;
     use web_sys::Window;
 
-    use super::{PollPatch, apply_poll, paragraphs, to_message, to_view};
+    use super::{PollGate, PollPatch, apply_poll, paragraphs, to_message, to_view};
     use crate::contract::DownloadStatus;
     use crate::error::BackgroundDownloadError;
     use crate::web::{do_cancel, do_start, do_status, is_supported, resolve_url};
@@ -321,14 +358,11 @@ mod dom {
     type Timer = (i32, Closure<dyn FnMut()>);
 
     thread_local! {
-        /// ポーリングが飛行中のマウント ID（`fandhe-cap-background-task` の `driver.rs` の `POLLING` と同型）。
-        static POLLING: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
+        /// マウントごとの読み出しの関門（effect が最後に見た状態と飛行中か）。
+        static GATES: RefCell<HashMap<u64, PollGate>> = RefCell::new(HashMap::new());
         /// マウントごとの保留中タイマー（破棄時に `clearTimeout` してから closure を drop する）。
         static TIMERS: RefCell<HashMap<u64, Timer>> =
             RefCell::new(HashMap::new());
-        /// マウントごとの、effect が最後に見た世代。世代は開始・取り消しの押下（全再構築を伴う）でだけ進むため、
-        /// effect を通らないタイマーからの読み出しもこれを起点の世代にできる。
-        static GENERATIONS: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
     }
 
     /// 画面の開始。取得先は実行時にも検証する（ビルド時の差し替え値を含む、A02・A03）。
@@ -367,10 +401,7 @@ mod dom {
 
     /// マウント破棄時（`on_mount_release` から）にタイマーと飛行中記録を解放する。
     fn release_mount(mount_id: u64) {
-        POLLING.with(|p| {
-            p.borrow_mut().remove(&mount_id);
-        });
-        GENERATIONS.with(|g| {
+        GATES.with(|g| {
             g.borrow_mut().remove(&mount_id);
         });
         if let Some((h, _cb)) = TIMERS.with(|t| t.borrow_mut().remove(&mount_id))
@@ -387,7 +418,7 @@ mod dom {
     ) {
         on_mount_release("background-download", release_mount);
         let mount_id = applier.mount_id();
-        GENERATIONS.with(|g| g.borrow_mut().insert(mount_id, state.generation));
+        GATES.with(|g| g.borrow_mut().entry(mount_id).or_default().observe(state));
 
         if let Some(request) = take_request(state) {
             applier.apply(mark_in_flight);
@@ -419,9 +450,6 @@ mod dom {
             return;
         }
 
-        if state.phase != Phase::Idle {
-            return;
-        }
         poll(applier);
     }
 
@@ -429,27 +457,22 @@ mod dom {
     /// 文だけが変わるときは全再構築せず `p` を書き換える（#844）。
     fn poll(applier: &Applier<BackgroundDownloadState>) {
         let mount_id = applier.mount_id();
-        if !is_live(mount_id) || !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
+        if !is_live(mount_id) {
             return;
         }
-        let Some(w) = web_sys::window() else {
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
-            });
-            return;
-        };
-        let Some(started_generation) = GENERATIONS.with(|g| g.borrow().get(&mount_id).copied())
+        let Some(w) = web_sys::window() else { return };
+        let Some(started_generation) =
+            GATES.with(|g| g.borrow_mut().get_mut(&mount_id).and_then(PollGate::begin))
         else {
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
-            });
             return;
         };
         let applier = applier.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let status = do_status(&w).await;
-            POLLING.with(|p| {
-                p.borrow_mut().remove(&mount_id);
+            let stale = GATES.with(|g| {
+                g.borrow_mut()
+                    .get_mut(&mount_id)
+                    .is_some_and(|gate| gate.end(started_generation))
             });
             let keep_polling = matches!(
                 status,
@@ -468,7 +491,9 @@ mod dom {
                     PollPatch::Rebuild => false,
                 },
             );
-            if keep_polling {
+            if stale {
+                poll(&applier);
+            } else if keep_polling {
                 schedule_next_poll(&applier);
             }
         });
@@ -513,6 +538,59 @@ mod tests {
             PollPatch::Rebuild
         );
         assert_eq!(after.view, DownloadView::Idle);
+    }
+
+    /// 保留タイマー → 開始 → 古い終端状態が遅れて届く順でも、転送中の表示を上書きせず読み出しが続く（#844）。
+    /// 操作中はタイマーからも読み出しを始めず、操作が挟まった読み出しの後は読み直す。
+    #[test]
+    fn timer_poll_waits_for_action_and_resumes() {
+        use fandhe_core::screens::background_download::{
+            BackgroundDownloadState, apply_snapshot, finish_action, mark_in_flight,
+        };
+        let running = DownloadView::Running {
+            received: 0,
+            total: Some(100),
+        };
+        // 読み出し失敗で次回を予約した状態から「開始」を押す（effect が Requested・InFlight を見る）。
+        let mut s = BackgroundDownloadState::default();
+        apply_snapshot(&mut s, DownloadView::ReadFailed("x".into()));
+        let mut gate = PollGate::default();
+        gate.observe(&s);
+        start(&mut s);
+        gate.observe(&s);
+        mark_in_flight(&mut s);
+        gate.observe(&s);
+        // 保留タイマーが発火する（読めば操作前の終端状態が返る）。
+        let timer = gate.begin();
+        // 開始と直後の状態の反映が先に済み、effect が読み出しを試みる。
+        let g = s.generation;
+        finish_action(&mut s, g, Ok(()));
+        apply_snapshot(&mut s, running.clone());
+        gate.observe(&s);
+        let after_action = gate.begin();
+        // タイマーの読み出しが遅れて終わる。
+        if let Some(started) = timer {
+            gate.end(started);
+            apply_poll(&mut s, started, DownloadView::Idle);
+        }
+        assert_eq!(s.view, running);
+        assert!(after_action.is_some() || gate.begin().is_some());
+
+        // 読み出しの飛行中に操作が済むと effect は始まれない。終わった読み出しが読み直しを求める。
+        let mut gate = PollGate::default();
+        gate.observe(&s);
+        let started = gate.begin().expect("Idle なら始まる");
+        s.view = DownloadView::ReadFailed("x".into());
+        start(&mut s);
+        gate.observe(&s);
+        mark_in_flight(&mut s);
+        gate.observe(&s);
+        let g = s.generation;
+        finish_action(&mut s, g, Ok(()));
+        gate.observe(&s);
+        assert_eq!(gate.begin(), None);
+        assert!(gate.end(started));
+        assert_eq!(gate.begin(), Some(g));
     }
     use fandhe_core::screens::background_download::{cancel, start};
     use fandhe_device::http::check_url;
