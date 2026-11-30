@@ -31,6 +31,8 @@ jni = { workspace = true }
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["std", "Devices_Lights", "Foundation", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 fandhe-platform-windows = { path = "../fandhe-platform-windows" }
+# `GetDefaultAsync` の完了通知（`SetCompleted`）を期限付きで待つ（#501）。
+windows-future = { workspace = true }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
