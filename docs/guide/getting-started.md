@@ -442,6 +442,10 @@ alarm・image-generation・live-activity・on-device-llm・screen-capture・tran
 - **起動前の登録を持つ機能の直接依存**: 5 節。feature で選ぶか `src/main.rs` で呼びます（#1453）
 - **Web で未対応になる機能**: 5 節。対応表の web セルに「DOM 出力のみ」とある機能は、`#[fandhe::main]` のアプリでは未対応です（#1456）
 - **`gen/` に手を入れない**: 毎回作り直します。変えたいときは追記か `--eject` を使います（7 節）
+- **iOS シミュレータで権限ダイアログに答えないまま起動し直すと画面が黒い**: 前のプロセスのダイアログが画面に残り、
+  新しいプロセスは active になりません。iOS の入口は active になってから画面を作るため、何も描かず effect も呼ばれません。
+  ダイアログに答えてから `cargo fandhe run --os ios` し直すか、`xcrun simctl shutdown`・`boot` でシミュレータを起動し直します。
+  起動直後（最初のフレーム）に権限を求めること自体は問題ありません（#1472）
 
 ## 11. AI に画面と機能を書かせる
 
