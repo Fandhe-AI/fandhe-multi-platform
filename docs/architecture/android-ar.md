@@ -3,7 +3,7 @@
 - 対応: Issue #1569（ar の Android）。方針は #335（GMS が無い端末では `Unsupported` を返す条件で GMS 依存を許す）
 - 契約の正: `crates/fandhe-cap-ar/src/contract.rs`（結果の形・三値・守る範囲）。本書は Android 固有の決定だけを書く
 - 状態: 実装済み（#1702。写像の共有と原点の換算は #1707）。ARCore 1.57.0 の依存は #1702 のコメントで利用者が承認した
-- 後に乗るもの: `ar-camera-view` の Android（#1571）は本書のセッションに映像を足す。共有する所は 8 節
+- 後に乗るもの: `ar-camera-view` の Android（#1571）は本書のセッションに映像を足す。共有する所は 8 節、設計は `android-ar-camera-view.md`
 
 ## 1. 範囲
 
@@ -177,18 +177,15 @@ ARCore の値から `tracking` への写像:
 ## 8. `ar-camera-view`（#1571）と共有するもの
 
 `ar-camera-view` の Android は、本書のセッションに映像を足す（iOS と同じく `ARSession` 相当を 2 本持たない）。
-`ar` の実装の本は次を変えずに残し、#1571 はそこへ足すだけにする。
+設計は `docs/architecture/android-ar-camera-view.md`（#1714）。`ar` の実装の本は次を変えずに残し、#1571 はそこへ足すだけにする。
 
 - 同じ `Session`・同じワーカー・同じ 33 ms の `update`。映像のために別のセッション・タイマー・リスナーを足さない
-- 映像は `update` の直後に同じワーカーで `Frame.acquireCameraImage()`（`YUV_420_888` の CPU 画像）から取り、面をワーカーの
-  持つ配列へ写してから、同じ処理の中で `Image.close()` する（OS の画像を処理の外で持たない。契約表 5）。
-  `NotYetAvailableException` は映像なし
-- Rust の `read_frame` は `read` が値ありを返した同じ読み取りでだけ写しを引き取り、`fandhe_device::camera_preview_stream::downscale_yuv420`
-  で縮める（camera-preview-stream の Android と同じ部品）
-- 停止・失敗・背景・世代の交代で、保持値と同じロック・同じ場所で映像の写しも捨てる。`ar` の本は保持値を捨てる処理を 1 か所に
-  まとめておく
+- 映像は `update` の直後に同じワーカーで `Frame.acquireCameraImage()`（`YUV_420_888` の CPU 画像）から取り、native の受け口で
+  Rust に渡して `fandhe_device::camera_preview_stream::downscale_yuv420` で縮めた写しを持つ。同じ処理の中で `Image.close()` する
+  （OS の画像を処理の外で持たない。契約表 5）
+- 写しは 5 節の `epoch` で照合し、停止・失敗・背景で捨てる
+- `Session` の生成・許可・ライフサイクル・解放の経路は変えない
 - 宣言・依存・許可は `ar` の本で足したものを使う（`ar-camera-view` は対応表の `crate` キーで `ar` を指す）
-- 映像の写しの頻度・CPU 画像の解像度（`CameraConfig`）は #1571 で決める
 
 ## 9. 宣言と依存（実装の本で足す）
 
