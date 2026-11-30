@@ -32,9 +32,9 @@ ML Kit Text Recognition v2 を使い、GMS が無い・使えない端末では 
 写真選択の結果（写真選択の Java のワーカー → JNI → Rust の受け取り）
   ├ キャンセル → slot へ Ok(None)
   ├ 失敗 → slot へ写真選択の失敗を 1:1 で写した Err
-  └ 選択 → validate_photo → precheck（辺・画素数）→ ImageRecognitionHelper.recognize を JNI で呼ぶ（すぐ戻る）
+  └ 選択 → validate_photo → precheck（辺・画素数）→ EXIF の向きを読む → ImageRecognitionHelper.recognize を JNI で呼ぶ（すぐ戻る）
 ImageRecognitionHelper（Java、自前の直列のワーカー）
-  └ GMS 判定 → 縮小して復号 → EXIF の向き → ML Kit process(InputImage)
+  └ GMS 判定 → 縮小して復号 →（反転があれば）左右反転 → ML Kit process(InputImage、回転角つき)
 ML Kit の完了（Java の完了リスナー、同じワーカー）
   └ nativeOnImageRecognitionResult(requestId, code, lines) を 1 回だけ呼ぶ → slot へ置く → request_repaint
 画面 effect / poll_image_recognition
@@ -49,7 +49,8 @@ ML Kit の完了（Java の完了リスナー、同じワーカー）
 
 `ImageRecognitionHelper`（機能 crate の `android/java/com/fandhe/platform/`）は static の入口 2 つだけを持つ。
 
-- `recognize(Context, long requestId, byte[] bytes, int maxSide)`: 署名 `(Landroid/content/Context;J[BI)V`。Rust は
+- `recognize(Context, long requestId, byte[] bytes, int maxSide, int degrees, boolean mirror)`: 署名
+  `(Landroid/content/Context;J[BIIZ)V`。Rust は
   `fandhe_platform_android::with_activity_class` で得た Activity を渡し、Java は `getApplicationContext()` だけを使う
   （OCR は画面を出さないため、Activity の前面・破棄の確認は要らない）
 - `nativeOnImageRecognitionResult(long requestId, int code, String[] lines)`: 要求ごとに 1 回だけ呼ぶ
@@ -64,8 +65,17 @@ ML Kit の完了（Java の完了リスナー、同じワーカー）
 - 縮小の上限 `maxSide` は Rust の定数を正にして引数で渡す（Java に同じ値を書かない。契約表 5）。値は長辺 4096 で、
   iOS の `.m` が HEIC を変換する長辺と同じ。`BitmapFactory.Options.inJustDecodeBounds` で寸法を読み、`inSampleSize` で
   長辺を `maxSide` 以下へ落としてから復号する（`precheck` を通った 64 Mi 画素の画像をそのまま ARGB で展開しない）
-- 向きは `android.media.ExifInterface(InputStream)`（API 24、minSdk 24 で使える）で読み、`InputImage.fromBitmap(bitmap, degrees)`
-  に渡す。EXIF が無い・読めないときは 0 度
+- 向きは Rust が EXIF を読んで決める（`src/android.rs` の `exif_orientation`・`exif_transform`。`image` crate の読み取りを使い、
+  変換の表は `image` の `apply_orientation` と突き合わせるテストで固定する）。EXIF が無い・読めないときは 1（そのまま）。
+  渡すのは「先に左右反転するか」`mirror` と「その後に時計回りに回す角度」`degrees` の 2 つ（#1699）
+
+  | EXIF | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `mirror` | 偽 | 真 | 偽 | 真 | 真 | 偽 | 真 | 偽 |
+  | `degrees` | 0 | 0 | 180 | 180 | 270 | 90 | 90 | 270 |
+
+- Java は `mirror` が真なら `Matrix.preScale(-1, 1)` の `Bitmap.createBitmap` で左右反転した `Bitmap` を作り、回転は
+  `InputImage.fromBitmap(bitmap, degrees)` に任せる。反転を回転だけで近似しない（2・4・5・7 で文字が鏡像になる）
 - 行は `Text.getTextBlocks()` → `TextBlock.getLines()` → `Line.getText()` の順に集める。順序は ML Kit の返す順
 - 失敗を 0 行の成功へ畳まない。`lines` に null の要素があれば code 2 にする（契約表 6）
 - LANGUAGE_UNAVAILABLE は Android では返さない。日本語のモデルは APK に入っている
@@ -86,6 +96,8 @@ ML Kit の完了（Java の完了リスナー、同じワーカー）
   再生成をまたぐ要求の引き継ぎ・`reset_*`・`register_teardown()` の Android 分は足さない
 - `Bitmap` は ML Kit の完了（成功・失敗の両方）まで持ち、完了リスナーの中で `recycle()` する。`process` の前に失敗した経路でも
   `recycle()` する（契約表 5・9）
+- 左右反転では、反転後の `Bitmap` ができた時点で元の `Bitmap` を `recycle()` する（`createBitmap` が同じものを返したときは除く）。
+  反転に失敗したときも元を `recycle()` してから code 2 で返す。同時に持つのは反転の間の 2 枚まで（#1699）
 - ML Kit の `TextRecognizer` は Java の static に 1 つだけ作り、プロセスの間使い続ける（`close()` しない）。プロセスの終了で OS が
   解放する。要求ごとに作って閉じる形にしないため、閉じ損ねの経路が無い
 - Java のワーカーは 1 本の直列の `Executor`（契約表 11）。GMS 判定・復号・`process` の呼び出し・完了リスナーをすべてここで回す
