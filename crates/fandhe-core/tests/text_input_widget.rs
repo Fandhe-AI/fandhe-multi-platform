@@ -46,6 +46,10 @@ fn set_note(state: &mut FormState, value: String) {
     state.note = value;
 }
 
+#[expect(
+    deprecated,
+    reason = "非推奨の `Screen::text_input` が今の挙動のまま残ることを固める試験（#260、消すまで）"
+)]
 fn text_input_screen() -> Screen<FormState> {
     Screen::new("フォーム画面").text_input(WidgetId::from_raw(1), "メモ", get_note, set_note)
 }
@@ -120,6 +124,10 @@ fn render_headless_snapshot_does_not_contain_text_input_line() {
 /// `.text_input()` 混在時も他バリアント（`.text()` 等）の描画・走査に影響しないことを
 /// 確認する（既存 4 バリアントの後方互換性、`Node::Widget` 追加時の回帰防止）。
 #[test]
+#[expect(
+    deprecated,
+    reason = "非推奨の `Screen::text_input` が今の挙動のまま残ることを固める試験（#260、消すまで）"
+)]
 fn text_input_does_not_affect_rendering_of_other_node_variants() {
     let screen: Screen<FormState> = Screen::new("混在画面").text("見出し").text_input(
         WidgetId::from_raw(1),
@@ -482,6 +490,10 @@ fn text_field_entry_is_registered_in_input_category_with_non_empty_preview() {
 /// `catalog.rs`（クレート内部視点）の `text_field_preview_widget_is_backed_by_real_text_input`
 /// が固定化しており、両者が揃うことでカタログ経由の到達性が二重に保証される。
 #[test]
+#[expect(
+    deprecated,
+    reason = "非推奨の `Screen::text_input` が今の挙動のまま残ることを固める試験（#260、消すまで）"
+)]
 fn text_input_builder_produces_exactly_one_widget_node() {
     let screen: Screen<FormState> = Screen::new("TextField プレビュー").text_input(
         WidgetId::from_raw(1),

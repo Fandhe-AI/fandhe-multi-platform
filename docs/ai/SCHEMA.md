@@ -256,7 +256,7 @@ fn main() {
 を要求する（借用を持つ状態型は使えない）。
 
 `impl Into<String>` / `impl Widget<S> + 'static` を引数に取るメソッド（`new` / `text` /
-`text_field` / `button` / `text_input` / `checkbox` / `radio_button` / `toggle_switch` /
+`text_field` / `button` / `checkbox` / `radio_button` / `toggle_switch` /
 `slider` / `progress_bar` / `image(_bound)` / `icon(_bound)` /
 `menu` / `tooltip`）は、`impl Trait` 引数が生む匿名ジェネリック型が fn ポインタ coercion と
 衝突し `let _: fn(...) = Screen::<S>::method;` へ代入できない（turbofish でも明示不可）ため、
@@ -337,8 +337,6 @@ fn build_screen_via_impl_trait_builders() -> Screen<()> {
         .text("見出し")
         .text_field("label", get_string, set_string)
         .button(WidgetId::from_raw(1), "label", on_click)
-        // text_input は egui・web-dom で描画されない。入力欄が要る画面は上の text_field を使う（#74 / #260）。
-        .text_input(WidgetId::from_raw(2), "label", get_string, set_string)
         .checkbox(WidgetId::from_raw(3), "label", get_bool, set_bool)
         .radio_button(WidgetId::from_raw(4), "label", 0, get_usize, set_usize)
         .toggle_switch(WidgetId::from_raw(5), "label", get_bool, set_bool)
@@ -371,7 +369,7 @@ fn build_screen_via_impl_trait_builders() -> Screen<()> {
 
 fn main() {
     assert_screen_signatures::<()>();
-    assert_eq!(build_screen_via_impl_trait_builders().len(), 16);
+    assert_eq!(build_screen_via_impl_trait_builders().len(), 15);
 }
 ```
 
@@ -413,7 +411,7 @@ assert_eq!(assert_iter(screen.iter()), 2);
 - `rgba_image(pixels, alt)`: `Node::RgbaImage` の糖衣構文（`S: 'static` 不要）
 - `text_input` 以降のウィジェット系ビルダーは `Node::Widget(Box<dyn Widget<S>>)` を組み立てる糖衣構文で、
   いずれも `where S: 'static` を要求する。第 1 引数は 2 系統に分かれる
-  - `id: WidgetId` を直接取るもの（`text_input` は egui・web-dom で描画されない。入力欄は `.text_field()` を使う）:
+  - `id: WidgetId` を直接取るもの（`text_input` は非推奨。egui・web-dom で描画されないので、入力欄は `.text_field()` を使う）:
     `text_input` / `checkbox` /
     `radio_button` / `toggle_switch` / `slider` / `progress_bar` / `spinner` / `image(_bound)` /
     `icon(_bound)` / `menu` / `tabs` / `tooltip`
@@ -536,9 +534,9 @@ assert_eq!(assert_iter(screen.iter()), 2);
 `Image` / `ListView` / `ScrollView` / `Dialog` / `LabelWidget` の型そのものは残る（`WidgetCatalog`・`WidgetHarness` の検証用）。
 `.with_node()` で直接置いても egui では描かれない（`widget_coverage` が固定している）。画面を組むときは使わない。
 
-描画されない（何も出ない）ビルダーは、残りの 1 つ:
+描画されない（何も出ない）ビルダーは、残りの 1 つ。`#[deprecated]` を付けた（Issue #260。次の版で消す、#1681）:
 
-| 部品（ビルダー） | 代わりの書き方 |
+| 非推奨のビルダー | 代わりの書き方 |
 | --- | --- |
 | `.text_input()` | `.text_field()` |
 
