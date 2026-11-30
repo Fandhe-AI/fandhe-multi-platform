@@ -22,8 +22,6 @@ use fandhe_core::screens::camera_capture::{
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::platform_camera_capture;
 use crate::{Camera, CameraError, Image};
 
 /// [`CameraError`] を `fandhe_core::screens::camera_capture::CaptureFailure` へ変換する。
@@ -89,13 +87,26 @@ fn spawn_capture(
 }
 
 /// 画面カタログの `effect "camera_capture"` 行から呼ばれる effect ドライバ
-/// （`fn(&S, &CompletionSender<S>)`）。[`platform_camera_capture`] が返す実装を撮影対象にする。
+/// （`fn(&S, &CompletionSender<S>)`）。[`screen_camera`] が返す実装を撮影対象にする。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn camera_capture_effect(
     state: &CameraCaptureState,
     sender: &CompletionSender<CameraCaptureState>,
 ) {
-    spawn_capture(state, sender, platform_camera_capture());
+    spawn_capture(state, sender, screen_camera());
+}
+
+/// 画面カタログが撮る実装。Android・iOS は公開入口 [`crate::platform_camera_capture`] と同じ実カメラ、デスクトップは
+/// 確認用の [`crate::DummyCamera`]。公開入口はデスクトップで `Unsupported` を返すため、格子画像の成功はこの画面の中に閉じる（#1467）。
+#[cfg(not(target_arch = "wasm32"))]
+fn screen_camera() -> Arc<dyn Camera> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    return crate::platform_camera_capture();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    Arc::new(crate::DummyCamera {
+        width: crate::DUMMY_WIDTH,
+        height: crate::DUMMY_HEIGHT,
+    })
 }
 
 /// 画面の `Other` に出す文言（移す前の DOM 出力の画面と同じ）。
@@ -167,7 +178,7 @@ pub fn begin_camera_capture() -> Result<u64, CameraError> {
     crate::web::begin_public()
 }
 
-/// Web 以外は `Unsupported`（成功へは倒さない。ネイティブの撮影は画面の effect が [`platform_camera_capture`] で行う）。
+/// Web 以外は `Unsupported`（成功へは倒さない。Android・iOS の撮影は同期の [`crate::platform_camera_capture`] を使う）。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn begin_camera_capture() -> Result<u64, CameraError> {
     Err(CameraError::Unsupported("camera"))
@@ -317,6 +328,16 @@ mod tests {
             assert!(poll_camera_capture(id).is_none());
             assert!(!discard_camera_capture(id));
         }
+    }
+
+    /// デスクトップの画面カタログは公開入口が `Unsupported` でも確認用のダミーで撮れること（#1467）。
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn desktop_screen_still_captures_dummy() {
+        assert!(matches!(
+            drive(screen_camera()).phase,
+            CapturePhase::Captured(_)
+        ));
     }
 
     #[test]

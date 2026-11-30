@@ -34,25 +34,23 @@
       "impl": "`crates/fandhe-cap-tilt-motion/src/android.rs`、`crates/fandhe-cap-tilt-motion/android/java/com/fandhe/platform/TiltMotionHelper.java`、`crates/fandhe-cap-tilt-motion/android/java/com/fandhe/platform/TiltMotionLifecycle.java`、`crates/fandhe-cap-tilt-motion/src/driver.rs`、Issue 旧#829 / 旧#831 / 旧#845"
     },
     "macos": {
-      "status": "done",
-      "detail": "できている（ダミー、スライダー代替）",
+      "status": "no",
       "api": "標準 API なし（macOS は CoreMotion 非対応）",
-      "note": "`fandhe-device::motion::DummyMotion` が Phase 10 型サンプルの Mac 向けスライダー代替（旧#829）。実センサでの取得は不可",
+      "note": "macOS は CoreMotion のセンサー API を提供しない。公開入口 `platform_tilt_motion()` は `Err(TiltMotionError::Unsupported(\"motion\"))` を返す（#1467）。画面カタログの玉の画面だけが、確認用にスライダー値を共有の `DummyMotion` へ書いて代替する",
       "sourceName": [
         "センサ（傾き）"
       ],
-      "implStatus": "ダミー実装（実センサーは使わず、スライダーで代替）"
+      "implStatus": "取得不可（公開入口は Unsupported。画面カタログはスライダーで代替）"
     },
     "windows": {
-      "status": "done",
-      "detail": "できている（ダミー、スライダー代替）",
+      "status": "possible",
       "api": "WinRT（`Windows.Devices.Sensors.Accelerometer` / `Gyrometer`）",
       "url": "https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors",
-      "note": "`fandhe-device::motion::DummyMotion` が Phase 10 型サンプルの Mac 向けスライダー代替。Windows デスクトップ機は加速度センサ非搭載が多く実センサでの取得は機種依存",
+      "note": "未実装。公開入口 `platform_tilt_motion()` は `Err(TiltMotionError::Unsupported(\"motion\"))` を返す（#1467）。画面カタログの玉の画面だけが、確認用にスライダー値を共有の `DummyMotion` へ書いて代替する。Windows デスクトップ機は加速度センサ非搭載が多く、実装しても取れるかは機種依存",
       "sourceName": [
         "センサ（傾き）"
       ],
-      "implStatus": "ダミー実装（実センサーは使わず、スライダーで代替）"
+      "implStatus": "未実装（公開入口は Unsupported。画面カタログはスライダーで代替）"
     },
     "web": {
       "status": "done",
@@ -68,5 +66,5 @@
       "impl": "`crates/fandhe-cap-tilt-motion/src/web.rs`（`WebMotion`）+ `crates/fandhe-cap-tilt-motion/src/driver.rs`（wasm32 版 `tilt_ball_effect`）+ `crates/fandhe-web-dom/src/demo.rs`（`mount_tilt_ball_screen`）+ `crates/fandhe-web-dom/src/dom_tree.rs`（Canvas の円描画）+ `crates/fandhe-core/src/screens/tilt_ball.rs`（`SensorStatus`）、Issue 旧#989・#1506"
     }
   },
-  "note": "Issue 旧#827（closed）。Android は `SensorManager`（`TYPE_GRAVITY`）→ JNI（旧#831）、iOS は `CMMotionManager` → `extern \"C\"`（旧#832）、両方とも実機で確認済み（旧#827 クローズコメント）。macOS/Windows は `DummyMotion`（`motion.rs`、wasm32 除外 cfg なし＝Web でもコンパイル対象）が画面下部スライダーで値を差し替える代替 UI（`tilt_ball.rs`）。Web は Issue 旧#989 で `DeviceOrientationEvent` を直接配線した（`fandhe-cap-tilt-motion` の `DummyMotion`・`fandhe-gallery` の `registry.rs` の wasm32 除外は egui 経路専用のままで、Web はこれを経由しない `fandhe-web-dom::tilt` が別経路として実装済み）"
+  "note": "Issue 旧#827（closed）。Android は `SensorManager`（`TYPE_GRAVITY`）→ JNI（旧#831）、iOS は `CMMotionManager` → `extern \"C\"`（旧#832）、両方とも実機で確認済み（旧#827 クローズコメント）。macOS・Windows・Linux は実センサの実装を持たず、公開入口 `platform_tilt_motion()` は `Unsupported` を返す（#1467）。画面カタログの玉の画面だけが、画面下部のスライダー値を共有の `DummyMotion` へ書いて代替する（`tilt_ball.rs`）。Web は機能 crate の `src/web.rs` が `DeviceOrientationEvent` を読む（旧#989、#1506）"
 }
