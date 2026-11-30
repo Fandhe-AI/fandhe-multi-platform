@@ -131,6 +131,26 @@ impl<S: 'static> Applier<S> {
     }
 }
 
+/// root 配下の `p` を文書順に `texts` で書き換える（[`Applier::apply_in_place`] の `patch` 用、#844）。
+///
+/// DOM 出力は `Text`・`DynamicText`・`StyledText` を `p` にするため、文だけが変わる更新はこれで全再構築と同じ表示になる。
+/// `p` の数が `texts` と違えば何も書かずに `false` を返す（構造が変わった。`apply_in_place` は全再構築へ倒す）。
+/// ボタンの入れ替わり・effect に観測させる要求の有無は見ないため、呼び出し側が先に確かめる。
+pub fn patch_paragraphs(root: &Element, texts: &[String]) -> bool {
+    let Ok(ps) = root.query_selector_all("p") else {
+        return false;
+    };
+    if ps.length() as usize != texts.len() {
+        return false;
+    }
+    for (i, text) in texts.iter().enumerate() {
+        if let Some(p) = ps.item(i as u32) {
+            p.set_text_content(Some(text));
+        }
+    }
+    true
+}
+
 thread_local! {
     /// これまでにマウントした `(mount_id, root)`。
     static MOUNTS: RefCell<Vec<(u64, Element)>> = const { RefCell::new(Vec::new()) };

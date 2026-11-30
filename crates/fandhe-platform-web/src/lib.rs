@@ -6,7 +6,7 @@
 //!
 //! # 公開するもの
 //!
-//! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`is_live`]・[`root_of`]
+//! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`patch_paragraphs`]（文だけの書き換え）、[`is_live`]・[`root_of`]
 //!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]、
 //!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）、
 //!   カメラの土台（[`open_camera`]・[`Camera`]）、音声の土台（[`open_audio`]・[`play_audio`]・[`Audio`]）、
@@ -195,7 +195,8 @@ pub use hidden_input::{
 };
 #[cfg(target_arch = "wasm32")]
 pub use mount::{
-    Applier, RenderTrigger, WebEffect, is_live, on_mount_release, register_mount, root_of,
+    Applier, RenderTrigger, WebEffect, is_live, on_mount_release, patch_paragraphs, register_mount,
+    root_of,
 };
 #[cfg(target_arch = "wasm32")]
 pub use permission::query_permission;
