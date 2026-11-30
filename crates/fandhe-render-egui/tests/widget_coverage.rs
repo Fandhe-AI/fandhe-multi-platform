@@ -125,6 +125,10 @@ fn walk(shape: &egui::Shape, count: &mut usize, text: &mut String) {
 }
 
 #[test]
+#[expect(
+    deprecated,
+    reason = "非推奨の `Screen::text_input` が今も描かれないことを固める（#260、消すまで）"
+)]
 fn rendered_or_not() {
     // `.image()` が描くのは識別子が保管所に一致するときだけなので、先に置く。
     let _ = fandhe_render_egui::image_store::put(
@@ -289,6 +293,7 @@ fn rendered_or_not() {
             )))),
             true,
         ),
+        // `.text_input()` は非推奨（#260）。描かれないまま残す。入力欄は `.text_field()`。
         (
             "TextInput",
             Screen::new("t").text_input(id(1), "X", rd_str, wr_str),

@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+描画されない `Screen::text_input` を非推奨にする（Issue #260）。
+
+egui・web-dom のどちらにも描画の分岐が無く、置いても入力欄が出なかった。描画を足すと `TextFieldWidget` と二重の実装になるため、
+描画される `.text_field()` に寄せる。
+
+### 非推奨
+
+- `Screen::text_input` に `#[deprecated]` を付けた。シグネチャと挙動（`Node::Widget(TextInput)` を足すだけで描かれない）は変えない。
+  移行は `.text_input(id, label, get, set)` を `.text_field(label, get, set)` に替える（`get` / `set` はそのまま渡せる。`id` は要らない）。
+  次の版で消す（#1681）
+- `TextInput` 型は残す（`WidgetCatalog` の `text_field` プレビューと `WidgetHarness` の検証用）。`.with_node()` で置いても描かれない
+
 終了処理と Android の再生成時の破棄を、機能 crate が初めて使われたときに自分で登録する登録表を足す（Issue #1453）。
 
 直接依存で選んだ標準機能と第三者の機能には、終了処理と再生成時の破棄が走らなかった（入口が feature つきで呼んでいたため）。

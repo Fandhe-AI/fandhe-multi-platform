@@ -75,9 +75,10 @@
 //! - [`text_input::TextInput`]: テキストフィールドウィジェット（TASK-8.3-S13 / REQ-8、
 //!   Issue #108）。`Widget<S>` を実装する具体型として、単一行モノスペース近似の
 //!   `measure` / `paint` を提供する。レガシー `Node::TextField`（`.text_field()`）は
-//!   設計文書 §4.1 の温存方針により変更しない（`Screen::text_input` 経由で
-//!   `Node::Widget` へ統合する新規ウィジェット）。入力イベント・`set` の実配線は
-//!   `text_field::TextFieldWidget`（Issue #109）、`WidgetCatalog` 登録は Issue #110。
+//!   設計文書 §4.1 の温存方針により変更しない（`Node::Widget` へ統合する新規ウィジェット。
+//!   egui・web-dom では描画されず、糖衣の `Screen::text_input` は非推奨、#260）。
+//!   入力イベント・`set` の実配線は `text_field::TextFieldWidget`（Issue #109）、
+//!   `WidgetCatalog` 登録は Issue #110。
 //! - [`text_field::TextFieldWidget`][] / [`text_field::TextFieldInput`][]: テキスト
 //!   フィールドウィジェットの状態・イベント処理（TASK-8.3-S14 / REQ-8、Issue #109）。
 //!   `label` と同じ判断で `Widget<S>` を実装する自己完結の最小型として実装している

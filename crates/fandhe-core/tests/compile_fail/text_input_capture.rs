@@ -12,6 +12,8 @@ fn set_note(state: &mut FormState, value: String) {
     state.note = value;
 }
 
+// `.text_input()` は非推奨（#260）。消すまでキャプチャの拒否を固めるため、警告だけ抑える。
+#[allow(deprecated)]
 fn main() {
     let prefix = String::from("メモ: ");
     let screen: Screen<FormState> = Screen::new("画面").text_input(
