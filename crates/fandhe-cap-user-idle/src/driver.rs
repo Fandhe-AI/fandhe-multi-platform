@@ -217,6 +217,36 @@ fn decide(
     }
 }
 
+/// 検知中の値の変化を反映する。検知中のまま値だけが変わったら `true`（ボタンは出ず、effect の照合も変わらないため
+/// 文だけを書き換えてよい、#844）。許可待ち・再開待ちからの確定は `false` で全再構築し、effect に観測させる。
+#[cfg(any(target_arch = "wasm32", test))]
+fn apply_change(
+    s: &mut fandhe_core::screens::user_idle_show::UserIdleShowState,
+    generation: u64,
+    r: fandhe_core::screens::user_idle_show::WebIdleReading,
+) -> bool {
+    use fandhe_core::screens::user_idle_show::{IdleView, apply_web_change};
+    let was = matches!(s.view, IdleView::Watching(_));
+    apply_web_change(s, generation, r);
+    was && matches!(s.view, IdleView::Watching(_))
+}
+
+/// DOM 出力の画面の `p`（状態・経過・在席・画面ロック・失敗・注記の 6 行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &fandhe_core::screens::user_idle_show::UserIdleShowState) -> Vec<String> {
+    use fandhe_core::screens::user_idle_show::{
+        NOTE, elapsed_text, error_text, presence_text, screen_lock_text, status_text,
+    };
+    vec![
+        status_text(s),
+        elapsed_text(s),
+        presence_text(s),
+        screen_lock_text(s),
+        error_text(s),
+        NOTE.to_string(),
+    ]
+}
+
 #[cfg(target_arch = "wasm32")]
 mod web_screen {
     use std::cell::RefCell;
@@ -224,13 +254,15 @@ mod web_screen {
     use std::rc::Rc;
 
     use fandhe_core::screens::user_idle_show::{
-        IdleView, UserIdleShowState, WebRequestKind, apply_web_change, finish_request, pause_web,
-        pending_request, resume_web,
+        IdleView, UserIdleShowState, WebRequestKind, finish_request, pause_web, pending_request,
+        resume_web,
     };
     use fandhe_platform_web::{Applier, is_live, on_mount_release};
     use wasm_bindgen::prelude::*;
 
-    use super::{Action, FAILED_START, decide, failure_view, reading_view};
+    use super::{
+        Action, FAILED_START, apply_change, decide, failure_view, paragraphs, reading_view,
+    };
     use crate::web::{self, Notice};
 
     type State = UserIdleShowState;
@@ -346,7 +378,16 @@ mod web_screen {
             }
             Notice::Changed(r) => {
                 let r = reading_view(r);
-                applier.apply(move |s| apply_web_change(s, generation, r));
+                // 検知中の値の変化は全再構築せず文だけを書き換える（#844。他の機能と同じ経路に揃える。
+                // 検知中の画面はボタンを出さないため、click の取りこぼしはこの機能では起きない）。
+                let keep = Rc::new(std::cell::Cell::new(false));
+                let set = Rc::clone(&keep);
+                applier.apply_in_place(
+                    move |s| set.set(apply_change(s, generation, r)),
+                    move |root, s| {
+                        keep.get() && fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                    },
+                );
             }
             Notice::Failed(f) => {
                 // 検知は web 側で閉じている。状態の確定を通知より先に行う（契約表 2・3）。
@@ -440,6 +481,40 @@ pub fn user_idle_show_effect(
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// 検知中の値の変化を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（#844）。
+    /// 再開待ちからの確定は文だけにしない（effect が検知中を観測する）。
+    #[test]
+    fn change_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::user_idle_show::{
+            IdleView, ScreenLockView, UserIdleShowState, UserPresenceView, WebIdleReading,
+            current_screen,
+        };
+        let reading = |user| WebIdleReading {
+            user,
+            screen: ScreenLockView::Unlocked,
+        };
+        let mut before = UserIdleShowState {
+            view: IdleView::Resuming,
+            ..Default::default()
+        };
+        let g = before.generation;
+        assert!(!apply_change(
+            &mut before,
+            g,
+            reading(UserPresenceView::Active)
+        ));
+        let mut after = before.clone();
+        assert!(apply_change(&mut after, g, reading(UserPresenceView::Idle)));
+        let texts = paragraphs(&after);
+        assert_ne!(texts, paragraphs(&before));
+        let shown = render_headless(&current_screen(&before), &before);
+        let mut patched = vec![shown[0].clone()];
+        patched.extend(texts.iter().cloned());
+        patched.extend(shown.into_iter().skip(1 + texts.len()));
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
+    }
 
     #[test]
     fn failure_view_is_fixed_text() {
