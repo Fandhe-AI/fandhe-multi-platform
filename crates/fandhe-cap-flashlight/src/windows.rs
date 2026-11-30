@@ -7,7 +7,8 @@
 //!
 //! - `set_on(true)`（ワーカースレッド）: 未保持なら `Lamp::GetDefaultAsync().get()`。null
 //!   （`e.code().0 == 0`）は `Unsupported`、他は `Internal`。`SetIsEnabled(true)` に失敗したら
-//!   `Close` して保持しない。成功したら `Lamp` を保持する。保持済みなら `SetIsEnabled(true)` だけ
+//!   `Close` して保持しない。成功したら `Lamp` を保持する。保持済みなら `SetIsEnabled(true)` を呼び、
+//!   失敗したら（他のアプリに取られた等で失効）`Close` して手放し、取り直しを 1 回だけ行う（#500）
 //! - `set_on(false)`: 未保持は `Ok`。`SetIsEnabled(false)` が成功したら `Close` して手放す。
 //!   失敗したら保持したまま `Internal`（手放すと点いたまま「消灯」と見せる嘘になり、再試行もできない）
 //! - `is_on`（UI スレッド。ブロックしない）: `Unsupported` 確定済みならそれを返す。保持中は
@@ -44,6 +45,43 @@ fn default_failure(code: i32) -> FlashlightError {
     }
 }
 
+/// 点灯の流れが使う `Lamp` の操作。試験で代役に差し替えるための薄い trait。
+#[cfg(any(target_os = "windows", test))]
+trait LampOps {
+    fn set_enabled(&self, on: bool) -> Result<(), ()>;
+    fn close(&self);
+}
+
+/// `set_on(true)` の本体。保持済みの点灯に失敗したら失効とみなして手放し、`acquire` で
+/// 1 回だけ取り直す。`acquire`（`.get()` で待つ）はロックを外して呼ぶ。
+#[cfg(any(target_os = "windows", test))]
+fn turn_on<L: LampOps>(
+    slot: &std::sync::Mutex<Option<L>>,
+    acquire: impl FnOnce() -> Result<L, FlashlightError>,
+) -> Result<(), FlashlightError> {
+    let lock = || slot.lock().unwrap_or_else(|p| p.into_inner());
+    {
+        let mut guard = lock();
+        if let Some(lamp) = guard.as_ref() {
+            if lamp.set_enabled(true).is_ok() {
+                return Ok(());
+            }
+            if let Some(stale) = guard.take() {
+                stale.close();
+            }
+        }
+    }
+    let lamp = acquire()?;
+    if lamp.set_enabled(true).is_err() {
+        lamp.close();
+        return Err(FlashlightError::Internal("flashlight"));
+    }
+    if let Some(old) = lock().replace(lamp) {
+        old.close();
+    }
+    Ok(())
+}
+
 /// メインウィンドウが最小化中か。ウィンドウ未取得なら `None`（`unsafe` を本ファイルに閉じるための薄い関数）。
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
@@ -62,7 +100,7 @@ mod imp {
 
     use windows::Devices::Lights::Lamp;
 
-    use super::default_failure;
+    use super::{LampOps, default_failure, turn_on};
     use crate::contract::Flashlight;
     use crate::error::FlashlightError;
 
@@ -81,6 +119,15 @@ mod imp {
         m.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    impl LampOps for Lamp {
+        fn set_enabled(&self, on: bool) -> Result<(), ()> {
+            self.SetIsEnabled(on).map_err(|_| ())
+        }
+        fn close(&self) {
+            let _ = self.Close();
+        }
+    }
+
     fn internal() -> FlashlightError {
         FlashlightError::Internal("flashlight")
     }
@@ -88,28 +135,17 @@ mod imp {
     impl Flashlight for WindowsFlashlight {
         fn set_on(&self, on: bool) -> Result<(), FlashlightError> {
             if on {
-                // 保持済みなら冪等に点けるだけ（ロックは API 呼び出しの間だけ持つ）。
-                if let Some(lamp) = lock(&self.lamp).as_ref() {
-                    return lamp.SetIsEnabled(true).map_err(|_| internal());
-                }
-                // `.get()` は同期で待つので、ロックを取らずに呼ぶ。
-                let lamp = Lamp::GetDefaultAsync()
-                    .and_then(|op| op.get())
-                    .map_err(|e| {
-                        let err = default_failure(e.code().0);
-                        if matches!(err, FlashlightError::Unsupported) {
-                            self.unsupported.store(true, Ordering::Relaxed);
-                        }
-                        err
-                    })?;
-                if lamp.SetIsEnabled(true).is_err() {
-                    let _ = lamp.Close();
-                    return Err(internal());
-                }
-                if let Some(old) = lock(&self.lamp).replace(lamp) {
-                    let _ = old.Close();
-                }
-                Ok(())
+                turn_on(&self.lamp, || {
+                    Lamp::GetDefaultAsync()
+                        .and_then(|op| op.get())
+                        .map_err(|e| {
+                            let err = default_failure(e.code().0);
+                            if matches!(err, FlashlightError::Unsupported) {
+                                self.unsupported.store(true, Ordering::Relaxed);
+                            }
+                            err
+                        })
+                })
             } else {
                 let mut guard = lock(&self.lamp);
                 let Some(lamp) = guard.as_ref() else {
@@ -142,6 +178,70 @@ pub(crate) use imp::implementation;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Mutex;
+
+    /// `Lamp` の代役。`ok` が偽なら点灯に失敗する（失効を模す）。
+    struct FakeLamp {
+        ok: bool,
+        closed: Rc<Cell<bool>>,
+    }
+
+    impl LampOps for FakeLamp {
+        fn set_enabled(&self, _on: bool) -> Result<(), ()> {
+            if self.ok { Ok(()) } else { Err(()) }
+        }
+        fn close(&self) {
+            self.closed.set(true);
+        }
+    }
+
+    fn lamp(ok: bool) -> (FakeLamp, Rc<Cell<bool>>) {
+        let closed = Rc::new(Cell::new(false));
+        (
+            FakeLamp {
+                ok,
+                closed: closed.clone(),
+            },
+            closed,
+        )
+    }
+
+    #[test]
+    fn stale_lamp_is_closed_and_reacquired() {
+        let (stale, stale_closed) = lamp(false);
+        let slot = Mutex::new(Some(stale));
+        let (fresh, fresh_closed) = lamp(true);
+        let acquired = Cell::new(0);
+        let result = turn_on(&slot, || {
+            acquired.set(acquired.get() + 1);
+            Ok(fresh)
+        });
+        assert!(result.is_ok());
+        assert_eq!(acquired.get(), 1);
+        assert!(stale_closed.get());
+        assert!(!fresh_closed.get());
+        assert!(slot.lock().unwrap().as_ref().is_some_and(|l| l.ok));
+    }
+
+    #[test]
+    fn held_lamp_that_works_is_not_reacquired() {
+        let (held, closed) = lamp(true);
+        let slot = Mutex::new(Some(held));
+        let result = turn_on(&slot, || panic!("取り直さない"));
+        assert!(result.is_ok());
+        assert!(!closed.get());
+    }
+
+    #[test]
+    fn reacquire_failure_is_returned_and_nothing_is_held() {
+        let (stale, _) = lamp(false);
+        let slot = Mutex::new(Some(stale));
+        let result = turn_on(&slot, || Err(FlashlightError::Internal("flashlight")));
+        assert!(matches!(result, Err(FlashlightError::Internal(_))));
+        assert!(slot.lock().unwrap().is_none());
+    }
 
     #[test]
     fn default_failure_maps_null_to_unsupported_and_others_to_internal() {
