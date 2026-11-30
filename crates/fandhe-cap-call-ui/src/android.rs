@@ -8,6 +8,8 @@
 //! `CallUiHelper.report(Activity, long)` の戻り値: 0 = 受け付けた（確定は非同期の `Ringing`）/
 //! 1 = 非対応 / 2 = 失敗。未知の値は失敗。`nativeOnCallUiEvent(id, code)` の code は
 //! [`decode_event`] の写像表のとおりで、未知の値は `Failed{Failed}` に倒し成功にはしない。
+//! 例外は通知の許可待ちの合図 2 つ（[`EVENT_PERMISSION_REQUESTED`] / [`EVENT_PERMISSION_GRANTED`]、
+//! Issue #287）で、sink を通さずドライバの `permission_requested` / `permission_granted` を呼ぶ。
 //!
 //! # 方式: id 照合 + 並行性の集約（契約表 2・11）
 //!
@@ -18,7 +20,7 @@
 //! 一方向。ドライバは自分のロックを持ったまま `report_incoming` / `end` を呼ばないので
 //! デッドロックしない。`report_incoming` / `end` は SLOT を手放してから JNI を呼ぶ。
 //!
-//! 期限（`REPORT_DEADLINE` / `RING_TIMEOUT`）はドライバだけが持つ。期限切れ・画面からの取り消しは
+//! 期限（`REPORT_DEADLINE` / `PERMISSION_DEADLINE` / `RING_TIMEOUT`）はドライバだけが持つ。期限切れ・画面からの取り消しは
 //! ドライバが状態を確定してから `end` を呼ぶので、Java は LocalEnded / Unanswered を報告しない。
 //!
 //! 守る範囲: 1 プロセス内の順序、嘘の成功の禁止（`Ringing` は通知の投稿成功後）、
@@ -39,6 +41,10 @@ use crate::contract::{CallUi, CallUiEvent, CallUiFailure, CallUiSink, EndReason}
 /// `callUiReport` の結果コード（SSOT は Java 側 `CallUiHelper.REPORT_*`）。
 const REPORT_ACCEPTED: i32 = 0;
 const REPORT_UNSUPPORTED: i32 = 1;
+
+/// 通知の許可ダイアログを出した / 許可された合図（SSOT は `CallUiHelper.EVENT_PERMISSION_*`）。
+const EVENT_PERMISSION_REQUESTED: i32 = 8;
+const EVENT_PERMISSION_GRANTED: i32 = 9;
 
 /// Java の受理コードを契約のエラーへ写像する。未知の値は失敗。
 fn decode_report(code: i32) -> Result<(), CallUiFailure> {
@@ -87,18 +93,29 @@ impl Slot {
     }
 
     /// 現在の id の通知だけ sink へ渡す。終端の通知か sink が false を返したら外す。
-    fn emit(&mut self, id: u64, code: i32) {
+    /// 許可待ちの合図は sink を通さず、このロックの内側でドライバへ直に渡す（取得順は sink と同じ）。
+    /// 戻り値はドライバが許可の合図を受け付けたか（Java はこれが false なら着信を出さない）。
+    /// それ以外の通知では常に false で、Java は見ない。
+    fn emit(&mut self, id: u64, code: i32) -> bool {
         let Some((cur, sink)) = self.current.as_ref() else {
-            return;
+            return false;
         };
         if *cur != id {
-            return;
+            return false;
+        }
+        if code == EVENT_PERMISSION_REQUESTED {
+            crate::driver::permission_requested(id);
+            return false;
+        }
+        if code == EVENT_PERMISSION_GRANTED {
+            return crate::driver::permission_granted(id);
         }
         let ev = decode_event(id, code);
         let terminal = matches!(ev, CallUiEvent::Ended { .. } | CallUiEvent::Failed { .. });
         if !sink(ev) || terminal {
             self.current = None;
         }
+        false
     }
 }
 
@@ -189,8 +206,8 @@ extern "system" fn Java_com_fandhe_platform_CallUiHelper_nativeOnCallUiEvent<'ca
     _class: jni::objects::JClass<'caller>,
     call_id: jni::sys::jlong,
     code: jni::sys::jint,
-) {
-    with_slot(|s| s.emit(call_id as u64, code));
+) -> jni::sys::jboolean {
+    with_slot(|s| s.emit(call_id as u64, code))
 }
 
 /// Android の `CallUi` 実装を返す（`driver.rs` の dispatch から呼ばれる）。
@@ -296,6 +313,19 @@ mod tests {
         s.emit(7, 0);
         s.emit(7, 1);
         assert_eq!(log.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn permission_signals_bypass_sink_and_keep_slot() {
+        let (mut s, log) = setup(true);
+        s.emit(7, EVENT_PERMISSION_REQUESTED);
+        s.emit(7, EVENT_PERMISSION_GRANTED);
+        assert!(log.lock().unwrap().is_empty(), "合図は sink へ流さない");
+        s.emit(7, 0);
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec![CallUiEvent::Ringing { call_id: 7 }]
+        );
     }
 
     #[test]

@@ -46,7 +46,13 @@ import java.util.WeakHashMap;
 // 状態は static に置き、main looper の上だけで読み書きする（`ScreenCaptureService.active` と同型）。
 // 確定は `finish` / `answered` の 1 か所に集め、状態を確定してから Rust へ届ける（契約表 2）。
 //
-// 期限（5 秒・30 秒）は Rust のドライバだけが持つ。期限切れ・画面からの取り消しはドライバが先に
+// 通知の許可待ち（Issue #287）: API 33+ で未許可なら、前景のときだけ許可ダイアログを出し、
+// `EVENT_PERMISSION_REQUESTED` を届けて結果を待つ。許可なら `EVENT_PERMISSION_GRANTED` を届けてから
+// 着信を出し、拒否なら権限不足で確定する。待つ相手は `permissionId`（現在の通話と同じ id）だけで、
+// `close`（取り消し・差し替え・破棄）で外し、Rust が許可を受け付けなければ（期限後）閉じるため、
+// 後から届いた結果では着信を出さない。
+//
+// 期限（5 秒・60 秒・30 秒）は Rust のドライバだけが持つ。期限切れ・画面からの取り消しはドライバが先に
 // 確定して `end` を呼ぶので、Java は LocalEnded / Unanswered を報告しない。`end` は常に
 // `DisconnectCause.LOCAL` で閉じ、`MISSED` は区別しない（trait の `end` に理由引数が無いため）。
 //
@@ -68,6 +74,9 @@ final class CallUiHelper {
     static final int EVENT_FAILED_PERMISSION = 5;
     static final int EVENT_FAILED_DISALLOWED = 6;
     static final int EVENT_FAILED = 7;
+    // 許可待ちの合図（終端ではない。Rust 側は sink を通さずドライバへ渡す）。
+    static final int EVENT_PERMISSION_REQUESTED = 8;
+    static final int EVENT_PERMISSION_GRANTED = 9;
 
     static final String EXTRA_CALL_ID = "com.fandhe.platform.CALL_UI_ID";
     static final String ACTION_ANSWER = "com.fandhe.platform.CALL_UI_ANSWER";
@@ -84,10 +93,13 @@ final class CallUiHelper {
 
     private static final String KEY_PERMISSION = "fandhe.call-ui.permission";
 
-    private static native void nativeOnCallUiEvent(long id, int code);
+    // 戻り値は `EVENT_PERMISSION_GRANTED` のときだけ意味を持つ（Rust のドライバが許可を受け付けたか）。
+    private static native boolean nativeOnCallUiEvent(long id, int code);
 
     // 以下の static は main looper 専用。
     static long currentId = RequestTracker.NONE;
+    // 許可ダイアログの結果を待っている通話の id（待っていなければ NONE）。
+    private static long permissionId = RequestTracker.NONE;
     static CallUiConnectionService.CallConnection connection;
     private static Context appContext;
 
@@ -100,7 +112,7 @@ final class CallUiHelper {
     private CallUiHelper(ComponentActivity activity) {
         this.activity = activity;
         this.permissionLauncher = activity.getActivityResultRegistry().register(KEY_PERMISSION, activity,
-                new ActivityResultContracts.RequestPermission(), granted -> { });
+                new ActivityResultContracts.RequestPermission(), this::onPermissionResult);
     }
 
     // Activity の生成時（`CallUiLifecycle` から）。
@@ -156,6 +168,7 @@ final class CallUiHelper {
         CallUiConnectionService.CallConnection c = connection;
         connection = null;
         currentId = RequestTracker.NONE;
+        permissionId = RequestTracker.NONE;
         if (c != null) {
             c.setDisconnected(new DisconnectCause(cause));
             c.destroy();
@@ -229,19 +242,42 @@ final class CallUiHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
-            // 許可待ちは Rust 側の報告期限（5 秒）に収まらないため、今回の要求は権限不足で確定する。
-            // ダイアログは前景のときだけ、次回以降のために出す（結果は待たない）。
-            if (activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
-                try {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
-                } catch (RuntimeException e) {
-                    // 次回に持ち越すだけなので無視する。
-                }
+            // 前景でなければ尋ねられないので権限不足で確定する。合図はダイアログより先に届ける
+            // （結果の配送は非同期なので、許可の合図より前に Rust が許可待ちに入る）。
+            if (!activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+                finish(id, EVENT_FAILED_PERMISSION);
+                return;
             }
-            finish(id, EVENT_FAILED_PERMISSION);
+            permissionId = id;
+            nativeOnCallUiEvent(id, EVENT_PERMISSION_REQUESTED);
+            try {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+            } catch (RuntimeException e) {
+                finish(id, EVENT_FAILED_PERMISSION);
+            }
             return;
         }
         addCall(id);
+    }
+
+    // 許可ダイアログの結果（main）。待っている通話が今も現在値のときだけ効く。取り消し・差し替え・破棄の後
+    // （`close` で NONE）や、Activity の再生成をまたいで新しい helper に届いた結果は捨てる。
+    private void onPermissionResult(boolean granted) {
+        long id = permissionId;
+        if (id == RequestTracker.NONE || id != currentId) {
+            return;
+        }
+        permissionId = RequestTracker.NONE;
+        if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !destroyed()) {
+            // 許可待ちの期限（Rust 側）を過ぎていたら着信を出さずに閉じる。結果はドライバが確定する。
+            if (nativeOnCallUiEvent(id, EVENT_PERMISSION_GRANTED)) {
+                addCall(id);
+            } else {
+                close(DisconnectCause.LOCAL);
+            }
+        } else {
+            finish(id, EVENT_FAILED_PERMISSION);
+        }
     }
 
     private PhoneAccountHandle handle() {
