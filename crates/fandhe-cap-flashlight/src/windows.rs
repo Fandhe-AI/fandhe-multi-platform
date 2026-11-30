@@ -71,10 +71,11 @@ trait AcquireOp: Clone {
 #[cfg(any(target_os = "windows", test))]
 enum Pending<O: AcquireOp> {
     Idle,
-    /// 待機中。`result` は期限内に届いた通知の結果（ワーカーが取り出す）。
+    /// 待機中。`result` は通知が `deadline` より前と判定した結果だけ（ワーカーが取り出す）。
     Waiting {
         generation: u64,
         op: O,
+        deadline: std::time::Instant,
         result: Option<Result<O::Lamp, i32>>,
     },
     /// 期限切れ・`SetCompleted` の失敗の後。終わりを見た側が回収する。
@@ -149,52 +150,64 @@ impl<O: AcquireOp> Acquirer<O> {
             record.pending = Pending::Waiting {
                 generation,
                 op: op.clone(),
+                deadline,
                 result: None,
             };
             (op, generation)
         };
-        if subscribe(&op, generation).is_err() {
-            self.cancel_waiting(generation, &op);
-            return Err(busy());
+        let subscribed = subscribe(&op, generation).is_ok();
+        let mut record = self.lock();
+        if subscribed {
+            let wait = deadline.saturating_duration_since(std::time::Instant::now());
+            record = self
+                .delivered
+                .wait_timeout_while(record, wait, |r| {
+                    matches!(&r.pending,
+                        Pending::Waiting { generation: g, result: None, .. } if *g == generation)
+                })
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+            // 結果は通知が期限内と判定したときだけ入っている。
+            if let Pending::Waiting {
+                generation: g,
+                result,
+                ..
+            } = &mut record.pending
+                && *g == generation
+                && let Some(result) = result.take()
+            {
+                record.pending = Pending::Idle;
+                return result.map_err(default_failure);
+            }
         }
-        let record = self.lock();
-        let wait = deadline.saturating_duration_since(std::time::Instant::now());
-        let (mut record, _) = self
-            .delivered
-            .wait_timeout_while(record, wait, |r| {
-                matches!(&r.pending,
-                    Pending::Waiting { generation: g, result: None, .. } if *g == generation)
-            })
-            .unwrap_or_else(|p| p.into_inner());
-        if let Pending::Waiting {
-            generation: g,
-            result: result @ Some(_),
-            ..
-        } = &mut record.pending
-            && *g == generation
-        {
-            let result = result.take();
-            record.pending = Pending::Idle;
-            return result.map_or(Err(busy()), |r| r.map_err(default_failure));
-        }
+        // 待ちが明けたロックのまま諦める。届いていた結果は捨てずに回収し、未着なら取消中へ移す。
+        let cancel = match std::mem::replace(&mut record.pending, Pending::Idle) {
+            Pending::Waiting {
+                generation: g,
+                op,
+                result,
+                ..
+            } if g == generation => match result {
+                Some(result) => {
+                    record.pending = reclaimed(result);
+                    false
+                }
+                None => {
+                    record.pending = Pending::Canceling { generation, op };
+                    true
+                }
+            },
+            other => {
+                record.pending = other;
+                false
+            }
+        };
         drop(record);
-        self.cancel_waiting(generation, &op);
-        Err(busy())
-    }
-
-    /// 待機中の記録を取消中へ移してから `Cancel` を呼ぶ（`Cancel` は通知をその場で呼びうるのでロックの外）。
-    fn cancel_waiting(&self, generation: u64, op: &O) {
-        {
-            let mut record = self.lock();
-            let current = std::mem::replace(&mut record.pending, Pending::Idle);
-            record.pending = match current {
-                Pending::Waiting {
-                    generation: g, op, ..
-                } if g == generation => Pending::Canceling { generation, op },
-                other => other,
-            };
+        // `Cancel` は通知をその場で呼びうるのでロックの外。
+        if cancel {
+            op.cancel();
         }
-        op.cancel();
+        Err(busy())
     }
 
     /// 取得の入口で前の記録を片付ける。取消中は `Status()` で終わりを見たら回収し、未解放は `Close` を
@@ -217,7 +230,8 @@ impl<O: AcquireOp> Acquirer<O> {
     }
 
     /// 完了の通知（`SetCompleted` のハンドラ）。自分の番号と記録の番号が一致したときだけ取り出す。
-    /// 待機中なら結果を渡してワーカーを起こし、取消中ならその場で回収する。
+    /// 待機中は期限をロックの中で見て、期限内ならワーカーへ渡して起こし、期限後ならその場で回収する。
+    /// 取消中ならその場で回収する。`Status()` が読めなければ記録をそのまま残す（期限切れ・次の要求に任せる）。
     fn on_completed(&self, generation: u64) {
         let mut record = self.lock();
         let current = std::mem::replace(&mut record.pending, Pending::Idle);
@@ -225,22 +239,30 @@ impl<O: AcquireOp> Acquirer<O> {
             Pending::Waiting {
                 generation: g,
                 op,
+                deadline,
                 result: None,
-            } if g == generation => {
-                let result = Some(op.poll().unwrap_or(Err(-1)));
-                self.delivered.notify_all();
-                Pending::Waiting {
+            } if g == generation => match op.poll() {
+                Some(result) if std::time::Instant::now() < deadline => Pending::Waiting {
                     generation,
                     op,
-                    result,
-                }
-            }
+                    deadline,
+                    result: Some(result),
+                },
+                Some(result) => reclaimed(result),
+                None => Pending::Waiting {
+                    generation,
+                    op,
+                    deadline,
+                    result: None,
+                },
+            },
             Pending::Canceling { generation: g, op } if g == generation => match op.poll() {
                 Some(result) => reclaimed(result),
                 None => Pending::Canceling { generation, op },
             },
             other => other,
         };
+        self.delivered.notify_all();
     }
 }
 
@@ -670,6 +692,71 @@ mod tests {
         assert!(closed.get());
         assert!(started);
         assert!(got.is_ok());
+    }
+
+    #[test]
+    fn lamp_delivered_after_the_deadline_is_closed_and_not_returned() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        let (late, closed) = lamp(true);
+        let late = RefCell::new(Some(late));
+        // 期限 0: 購読の中で届く結果はすべて期限後。
+        let got = acq.acquire(
+            || Ok(op.clone()),
+            |_, g| {
+                op.finish(Ok(late.take().expect("1 回だけ")));
+                acq.on_completed(g);
+                Ok(())
+            },
+            Duration::ZERO,
+        );
+        assert!(matches!(got, Err(FlashlightError::Internal(_))));
+        assert!(closed.get());
+        assert!(try_acquire(&acq, Err(-1)).0);
+    }
+
+    #[test]
+    fn result_delivered_before_giving_up_is_closed() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        let (lamp_, closed) = lamp(true);
+        let lamp_ = RefCell::new(Some(lamp_));
+        // 期限内に結果が届いた直後に購読の失敗で取消へ移る。
+        let got = acq.acquire(
+            || Ok(op.clone()),
+            |_, g| {
+                op.finish(Ok(lamp_.take().expect("1 回だけ")));
+                acq.on_completed(g);
+                Err(())
+            },
+            ACQUIRE_TIMEOUT,
+        );
+        assert!(matches!(got, Err(FlashlightError::Internal(_))));
+        assert!(closed.get());
+        assert!(try_acquire(&acq, Err(-1)).0);
+    }
+
+    #[test]
+    fn unreadable_status_at_the_notification_keeps_waiting() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        // 通知は来たが `Status()` が読めない（代役では `Started` のまま）。
+        let got = acq.acquire(
+            || Ok(op.clone()),
+            |_, g| {
+                acq.on_completed(g);
+                Ok(())
+            },
+            SHORT,
+        );
+        assert!(matches!(got, Err(FlashlightError::Internal(_))));
+        // 手放さずに期限切れから取消中へ移り、終わりを見た次の要求で回収する。
+        assert_eq!(op.cancels.get(), 1);
+        assert!(!try_acquire(&acq, Err(-1)).0);
+        let (late, closed) = lamp(true);
+        op.finish(Ok(late));
+        assert!(try_acquire(&acq, Err(-1)).0);
+        assert!(closed.get());
     }
 
     #[test]
