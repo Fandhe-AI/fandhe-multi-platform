@@ -1997,6 +1997,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows 0.61.3",
+ "windows-future",
 ]
 
 [[package]]

@@ -5,7 +5,9 @@
 //!
 //! # 流れ
 //!
-//! - `set_on(true)`（ワーカースレッド）: 未保持なら `Lamp::GetDefaultAsync().get()`。null
+//! - `set_on(true)`（ワーカースレッド）: 未保持なら `Lamp::GetDefaultAsync()` の完了を
+//!   `SetCompleted` + `recv_timeout`（[`ACQUIRE_TIMEOUT`]）で待つ（#501）。期限切れは `Cancel` して
+//!   `Internal`（ドライバの走行中の印が外れ、次の要求を受け付ける）。null
 //!   （`e.code().0 == 0`）は `Unsupported`、他は `Internal`。`SetIsEnabled(true)` に失敗したら
 //!   `Close` して保持しない。成功したら `Lamp` を保持する。保持済みなら `SetIsEnabled(true)` を呼び、
 //!   失敗したら（他のアプリに取られた等で失効）`Close` して手放し、取り直しを 1 回だけ行う（#500）
@@ -14,7 +16,7 @@
 //! - `is_on`（UI スレッド。ブロックしない）: `Unsupported` 確定済みならそれを返す。保持中は
 //!   `IsEnabled` の実値（失敗は `Internal`、前回値は返さない）。未保持は `Some(false)`
 //!
-//! ロックは `.get()` をまたいで持たない（UI スレッドの `is_on` を止めないため）。HRESULT・
+//! ロックは取得の待ちをまたいで持たない（UI スレッドの `is_on` を止めないため）。HRESULT・
 //! デバイス id はログにも画面にも出さない（security.md A09）。`unsafe` と `RoInitialize` は
 //! 使わない（既存の Windows 実装群と同じ前提）。
 //!
@@ -25,7 +27,8 @@
 //! # 既知の天井
 //!
 //! - パッケージ無しの素の exe から `GetDefaultAsync` が届くかは実機確認待ち（#456）。届かない
-//!   と判明したら対応表の `done` を取り下げる。`.get()` に期限は設けない（haptics と同じ）
+//!   と判明したら対応表の `done` を取り下げる
+//! - 期限切れの後に `Cancel` が効かず完了した `Lamp` は受け手が無く、保持されないまま捨てられる
 //! - 最初の点灯要求までは搭載の有無が分からず「消灯しています」と出る。画面を開いただけで
 //!   ライトの利用権を取らないため、事前の probe はしない
 //! - `AvailabilityChanged` は購読しない。終了時の後片付けは OS に任せる
@@ -45,6 +48,24 @@ fn default_failure(code: i32) -> FlashlightError {
     }
 }
 
+/// `GetDefaultAsync` の完了を待つ期限。超えたら失敗を確定する（契約表 3「取得待ちが固着しない」）。
+#[cfg(any(target_os = "windows", test))]
+const ACQUIRE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// 完了ハンドラが送る取得の結果（失敗は HRESULT）を期限まで待つ。期限切れ・送り手の消失は
+/// `Internal`。`imp` から呼ばれ、期限切れの後の `Cancel` は呼び出し側が行う。
+#[cfg(any(target_os = "windows", test))]
+fn await_default<T>(
+    rx: &std::sync::mpsc::Receiver<Result<T, i32>>,
+    timeout: std::time::Duration,
+) -> Result<T, FlashlightError> {
+    match rx.recv_timeout(timeout) {
+        Ok(Ok(lamp)) => Ok(lamp),
+        Ok(Err(code)) => Err(default_failure(code)),
+        Err(_) => Err(FlashlightError::Internal("flashlight")),
+    }
+}
+
 /// 点灯の流れが使う `Lamp` の操作。試験で代役に差し替えるための薄い trait。
 #[cfg(any(target_os = "windows", test))]
 trait LampOps {
@@ -53,7 +74,7 @@ trait LampOps {
 }
 
 /// `set_on(true)` の本体。保持済みの点灯に失敗したら失効とみなして手放し、`acquire` で
-/// 1 回だけ取り直す。`acquire`（`.get()` で待つ）はロックを外して呼ぶ。
+/// 1 回だけ取り直す。`acquire`（期限付きで待つ）はロックを外して呼ぶ。
 #[cfg(any(target_os = "windows", test))]
 fn turn_on<L: LampOps>(
     slot: &std::sync::Mutex<Option<L>>,
@@ -96,11 +117,13 @@ pub(crate) fn main_window_minimized() -> Option<bool> {
 #[cfg(target_os = "windows")]
 mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
     use std::sync::{Arc, Mutex, MutexGuard};
 
     use windows::Devices::Lights::Lamp;
+    use windows_future::{AsyncOperationCompletedHandler, AsyncStatus};
 
-    use super::{LampOps, default_failure, turn_on};
+    use super::{ACQUIRE_TIMEOUT, LampOps, await_default, default_failure, turn_on};
     use crate::contract::Flashlight;
     use crate::error::FlashlightError;
 
@@ -128,6 +151,31 @@ mod imp {
         }
     }
 
+    /// `GetDefaultAsync` を期限付きで待つ。期限切れ・失敗のときは操作を `Cancel` する
+    /// （完了済みなら何もしない）。
+    fn acquire_default() -> Result<Lamp, FlashlightError> {
+        let op = Lamp::GetDefaultAsync().map_err(|e| default_failure(e.code().0))?;
+        let (tx, rx) = mpsc::channel();
+        op.SetCompleted(&AsyncOperationCompletedHandler::new(move |op, status| {
+            let result = match op.ok() {
+                Ok(op) if status == AsyncStatus::Completed => {
+                    op.GetResults().map_err(|e| e.code().0)
+                }
+                // エラー・キャンセルは null（0）と区別して Internal へ寄せる。
+                _ => Err(-1),
+            };
+            // 受信側が期限切れで落ちていても無視してよい。
+            let _ = tx.send(result);
+            Ok(())
+        }))
+        .map_err(|_| internal())?;
+        let result = await_default(&rx, ACQUIRE_TIMEOUT);
+        if result.is_err() {
+            let _ = op.Cancel();
+        }
+        result
+    }
+
     fn internal() -> FlashlightError {
         FlashlightError::Internal("flashlight")
     }
@@ -136,15 +184,11 @@ mod imp {
         fn set_on(&self, on: bool) -> Result<(), FlashlightError> {
             if on {
                 turn_on(&self.lamp, || {
-                    Lamp::GetDefaultAsync()
-                        .and_then(|op| op.get())
-                        .map_err(|e| {
-                            let err = default_failure(e.code().0);
-                            if matches!(err, FlashlightError::Unsupported) {
-                                self.unsupported.store(true, Ordering::Relaxed);
-                            }
-                            err
-                        })
+                    acquire_default().inspect_err(|err| {
+                        if matches!(err, FlashlightError::Unsupported) {
+                            self.unsupported.store(true, Ordering::Relaxed);
+                        }
+                    })
                 })
             } else {
                 let mut guard = lock(&self.lamp);
@@ -241,6 +285,28 @@ mod tests {
         let result = turn_on(&slot, || Err(FlashlightError::Internal("flashlight")));
         assert!(matches!(result, Err(FlashlightError::Internal(_))));
         assert!(slot.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn acquire_wait_that_never_completes_fails_at_the_deadline() {
+        // 送り手を生かしたまま何も送らない（完了しない `GetDefaultAsync` を模す）。
+        let (_tx, rx) = std::sync::mpsc::channel::<Result<(), i32>>();
+        let result = await_default(&rx, std::time::Duration::from_millis(10));
+        assert!(matches!(result, Err(FlashlightError::Internal(_))));
+    }
+
+    #[test]
+    fn acquire_wait_maps_results() {
+        let (tx, rx) = std::sync::mpsc::channel::<Result<u8, i32>>();
+        tx.send(Ok(1)).unwrap();
+        tx.send(Err(0)).unwrap();
+        tx.send(Err(-1)).unwrap();
+        let wait = || await_default(&rx, ACQUIRE_TIMEOUT);
+        assert!(matches!(wait(), Ok(1)));
+        assert!(matches!(wait(), Err(FlashlightError::Unsupported)));
+        assert!(matches!(wait(), Err(FlashlightError::Internal(_))));
+        drop(tx);
+        assert!(matches!(wait(), Err(FlashlightError::Internal(_))));
     }
 
     #[test]
