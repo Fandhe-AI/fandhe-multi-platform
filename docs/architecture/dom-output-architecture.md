@@ -132,6 +132,49 @@ DOM イベント（input/click）
 再描画コストは未検証であり、DOM 出力方式を選ぶ画面の性質（アクセシビリティ・SEO 優先、
 高頻度更新の少ない画面）と整合させる前提を置く。
 
+#### 2.4.1 その場の更新と、全再構築が残る経路（#844）
+
+全再構築はボタンを含む要素を毎回作り直すため、mousedown と mouseup の間に挟まると `click` が発火しない。
+ボタン・入力のイベント起点の再描画は押した後に起きるため問題にならない。問題になるのは、ボタンやスライダーが
+出ている間に機能側が繰り返し `Applier::apply` を呼ぶ経路（映像フレーム・interval・ポーリング・通知の到着）。
+
+この経路は `Applier::apply_in_place(update, patch)`（`fandhe-platform-web`）で、要素を残したまま値だけを書き換える。
+`patch` は root と更新後の状態を受け取り、反映できたら `true` を返す。`false` なら `apply` と同じ全再構築へ倒す。
+文だけが変わる画面は、driver の `paragraphs(s)`（画面の `p` に出る文の並び）を `patch_paragraphs(root, texts)` に渡す。
+`p` の数が合わなければ `false` を返す。全再構築との等価は、各機能の `*_patch_matches_full_render`
+（`paragraphs(s)` と `fandhe_core::render_headless` の文の行が一致する）で固定する。
+
+その場の更新にした機能: camera-preview-stream（`img` の `src` と案内文）、motion-raw-sensors・memory-pressure・
+app-lifecycle・compass-heading・media-playback・location・mic-record・speech-recognition・screen-capture（`p` の文）。
+
+次の経路は全再構築のままとする。
+
+- 初回の描画と、同じ root への再マウント
+- 構造が変わる更新（フェーズの切り替え、開始・停止でボタンが入れ替わる、失敗の確定）。`patch` が `false` を返す
+- 要求を effect に観測させる更新（`apply_in_place` は effect を呼ばない）
+- ボタンを押した結果が 1 回だけ返る単発の機能（clipboard・share-sheet・file-picker など、下の表に無い機能）
+- 1 秒ごとの読み取りで値が変わったときだけ反映する機能（power-state・network-status・safe-area-insets・
+  foldable-posture・system-accent-color・accessibility-prefs・flashlight）。変化は稀で、ボタンが無い画面も多い
+
+次の機能は、繰り返しの源があるのに全再構築のまま残っている。その場の更新へ寄せる予定。
+
+| 機能 | 繰り返しの源 | 出ている操作 | 寄せ方 |
+| --- | --- | --- | --- |
+| ar | 100 ms の interval | 開始・停止 | `patch_paragraphs`（文だけ） |
+| picture-in-picture | 250 ms のポーリング | ボタン 2 | 同上 |
+| background-download | 500 ms のポーリング（進捗） | ボタン 2 | 同上 |
+| midi | ノートの到着 | 開始・停止・消す | 同上 |
+| file-watch | 変更の知らせ | ボタン 6 | 同上 |
+| sleep-lock-events | 状態の変化 | ボタン 1 | 同上 |
+| user-idle | `IdleDetector` の `change` | ボタン 1 | 同上 |
+| gamepad | 毎 rAF | スライダー 2・チェックボックス | `p` に加えて canvas を描き直す |
+| tilt-motion | 毎 rAF | スライダー 2 | 同上 |
+| pen-stylus | 毎 rAF（ペンの入力中） | 消す | 同上 |
+| drag-drop | `dragover`・rAF | なし | drop 先の要素を残す（作り直すと `dragover` を取りこぼしうる） |
+
+文だけの機能で、出ている操作がフェーズで入れ替わるものは、入れ替わらないフェーズのときだけ `patch` が `true` を返す。
+値が届いている間にボタンが 1 回で効くかは、自動の click では再現しないため実ブラウザで人が確かめる。
+
 ### 2.5 選択導線のインターフェース（S3 で実装確定）
 
 画面単位で出力方式を選べる API として、`Screen<S>` を保持する側（アプリ・プロトタイプ層）が
