@@ -20,10 +20,16 @@
       "impl": "crates/fandhe-cap-ar/src/ios.rs + crates/fandhe-cap-ar/ios/fandhe_ios_ar.m + crates/fandhe-cap-ar/src/driver.rs + crates/fandhe-core/src/screens/ar_show.rs + crates/fandhe-cap-ar/src/contract.rs、Issue #1009"
     },
     "android": {
-      "status": "possible",
-      "api": "ARCore（`com.google.ar.core`）",
-      "url": "https://developers.google.com/ar/develop/java/quickstart",
-      "note": "ARCore は Google Play Services for AR の導入・更新を要求する。ARCore を入れられない端末・非対応機では `Unsupported` を返す。GMS が無い・使えない端末では `Unsupported` を返す条件で GMS 依存を許す方針（document-scan・activity-recognition と同じ）に合わせ、`possible` に戻した（#335）。OS 標準（AOSP）の AR API は無い"
+      "status": "done",
+      "api": "ARCore 1.57.0（`ar` の `Session` の 33 ms の `update` が返す `Frame.acquireCameraImage()` の `YUV_420_888` の CPU 画像）を、同じワーカーで Rust へ渡して長辺 320 以下に縮め、egui の画像（`Node::RgbaImage`）で描く",
+      "url": [
+        "https://developers.google.com/ar/develop/java/quickstart",
+        "https://developers.google.com/ar/reference/java/com/google/ar/core/Frame#acquireCameraImage()"
+      ],
+      "note": "実装済み（#1715、設計 docs/architecture/android-ar-camera-view.md）。`ar` の `Session`・ワーカー・許可・ライフサイクル・解放の経路はそのままで、別のセッション・タイマーを足さない。範囲・守る範囲・守らない範囲は iOS と同じ。CPU 画像は保持値を書いた `update` の中で取り、Rust へ渡してから閉じる（OS の画像を `update` の外で持たない）。Rust は縮めた写しを 1 枚だけ持ち、直前の `read` の epoch と一致し受信から 1000 ms 以内のときだけ返す。縮めるのは `read_frame` が直近 1000 ms 以内に呼ばれているときだけ（映像を読む画面が無いときは縮めない）。形式が `YUV_420_888` でない・面や stride の検査不合格・`acquireCameraImage` の例外は「映像なし」で、追跡の失敗にしない。停止・失敗・背景では写しを捨て、縮めている途中の写しも格納しない。ARCore が無い端末・エミュレータは `ar` と同じく `Unsupported`。依存は増やしていない",
+      "detail": "できている（Android 実機確認待ち）",
+      "implStatus": "Android 実機確認待ち（#1000）",
+      "impl": "crates/fandhe-cap-ar/android/java/com/fandhe/platform/ArHelper.java + crates/fandhe-cap-ar/src/android.rs + crates/fandhe-cap-ar/src/driver.rs + crates/fandhe-core/src/screens/ar_show.rs + crates/fandhe-cap-ar/src/contract.rs、Issue #1715"
     },
     "macos": {
       "status": "no",
@@ -50,6 +56,6 @@
       "note": "`ar` の Web 実装（#1520 で機能 crate へ移した。`#[fandhe::main]` の Web からも `platform_ar()` で使える）で、WebXR `immersive-ar` のブラウザがカメラ映像を合成している。マウント先の DOM を `dom-overlay` の root にしてカメラ映像へ重ねる。実質 Android Chrome 限定（Safari 非対応）"
     }
   },
-  "note": "カメラ映像を背景に AR を重ねて出す。`ar`（追跡の数値だけを出す）から切り出した行。iOS は `ar` の画面（`ar_show`）に映像を足す。Web と同じく、1 つの AR セッションの映像と追跡の数値を 1 画面に出す。Web は WebXR `immersive-ar` で実装済み。macOS・Windows は `ar` と同じ理由で no。Android は `ar` と同じくできそう",
+  "note": "カメラ映像を背景に AR を重ねて出す。`ar`（追跡の数値だけを出す）から切り出した行。iOS は `ar` の画面（`ar_show`）に映像を足す。Web と同じく、1 つの AR セッションの映像と追跡の数値を 1 画面に出す。Web は WebXR `immersive-ar` で実装済み。macOS・Windows は `ar` と同じ理由で no。Android は ARCore の CPU 画像で実装済み（#1715）",
   "crate": "ar"
 }
