@@ -12,6 +12,9 @@ use crate::declaration::web_file_name;
 use crate::native::WEB_TRIPLE;
 use crate::workspace::Found;
 
+/// フォントの写し先（成果物の置き場からの相対）。`fandhe` の `src/entry/web.rs` が読む場所。
+const FONT_PATH: &str = "fonts/noto-sans-jp-regular.otf";
+
 /// 到達した機能の `web.files` を、成果物の直下での名前 → 写し元（crate の中へ解決した絶対パス）にまとめる
 /// （`load_app` から呼ぶ）。crate の外・通常ファイル以外は `collect` の `check_paths` が先に断っている。
 /// 名前が別の機能、またはアプリの `web/` 直下の項目（種類を問わない）と重なれば、黙って上書きせず両方を挙げて止める。
@@ -65,6 +68,14 @@ pub(super) fn prepare(
 ) -> Result<Vec<Op>, Vec<String>> {
     let mut problems = Vec::new();
     check_tools(app, opts, env, &mut problems);
+    // フォントの写しはアプリの web/ の写しより後なので、同名があれば黙って上書きする。web.files と同じく止める。
+    if let Some(web) = app.web_dir.as_deref().filter(|_| app.font.is_some()) {
+        if std::fs::symlink_metadata(web.join(FONT_PATH)).is_ok() {
+            problems.push(format!(
+                "`{FONT_PATH}` が fandhe-fonts とアプリの web/{FONT_PATH} の両方にあります。アプリの web/ から外してください"
+            ));
+        }
+    }
     match &app.cdylib {
         Some(name) if problems.is_empty() => Ok(plan(app, opts, env, dir, name)),
         Some(_) => Err(problems),
@@ -194,7 +205,7 @@ fn plan(app: &App, opts: &Options, env: &Env, dir: &Path, name: &str) -> Vec<Op>
     if let Some(from) = &app.font {
         ops.push(Op::Copy {
             from: from.clone(),
-            to: dir.join("fonts/noto-sans-jp-regular.otf"),
+            to: dir.join(FONT_PATH),
             within: app.target_dir.clone(),
         });
     }

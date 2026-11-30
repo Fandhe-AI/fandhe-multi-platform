@@ -564,6 +564,29 @@ fn web_without_app_index_writes_default_page_and_manifest() {
 }
 
 #[test]
+fn web_font_colliding_with_the_app_web_dir_is_refused() {
+    let t = scratch("font-collision");
+    std::fs::create_dir_all(t.join("web/fonts")).expect("作成");
+    let mut app = gallery(Os::Web);
+    app.web_dir = Some(t.join("web"));
+    let e = full_env(&app);
+    let build = opts(Action::Build, Os::Web, false);
+    // fonts/ があっても同名が無ければ通る。
+    assert!(app.font.is_some());
+    prepare(&app, &build, &e).expect("通る");
+    std::fs::write(t.join("web/fonts/noto-sans-jp-regular.otf"), "app").expect("書き込み");
+    let p = errs(prepare(&app, &build, &e));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(
+        p[0].contains("fandhe-fonts とアプリの web/fonts/noto-sans-jp-regular.otf の両方"),
+        "{p:?}"
+    );
+    // フォントを持たないアプリなら衝突しない。
+    app.font = None;
+    prepare(&app, &build, &e).expect("通る");
+}
+
+#[test]
 fn web_prerequisites_are_all_collected_one_line_each() {
     let app = gallery(Os::Web);
     let mut e = env(Os::Macos, &["rustup"], "0.2.1");
