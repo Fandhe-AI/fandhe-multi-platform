@@ -1,5 +1,9 @@
-//! Android 向け写真選択（Issue #1104、Phase 11 型サンプル「写真選択」の Android 経路）。`crate::driver` の Android 経路から呼ばれ、
-//! 提示は `PhotoPickerHelper.request(Activity, long)`（static）、結果は `nativeOnPhotoPickerResult` で 1 度だけ届く pull 型 bridge。
+//! Android 向け写真選択（Issue #1104、Phase 11 型サンプル「写真選択」の Android 経路）。提示は `PhotoPickerHelper.request(Activity, long)`
+//! （static）、結果は `nativeOnPhotoPickerResult` で要求ごとに 1 度だけ届く。
+//!
+//! 写真選択の `driver`・文字認識（`fandhe-cap-image-recognition`）・バーコード読み取り（`fandhe-cap-barcode-scan`）が同じ受け口を
+//! 共有する（Issue #1696、`docs/architecture/android-image-recognition.md` 2・3 節）。[`present_android_photo_picker`] が要求ごとに
+//! 受け取り（`PickDeliver`）を `PendingDelivers` へ登録し、受け口は id で 1 件を取り出して呼ぶ（機能を知らない。iOS の `ios.rs` と同じ形）。
 //!
 //! ファイル選択（`fandhe-cap-file-picker`）と同じ形で、`PhotoPicker` トレイトは通らない。Java 側の責務は「提示 → requestId 付きで
 //! 1 回だけ通知 → 一時ファイルの後始末」と、JPEG / PNG 以外の JPEG への変換だけ。8 MiB 判定・読み取りは
@@ -16,15 +20,18 @@ use fandhe_device::file_picker::{PickedFile, picked_from_document};
 use fandhe_platform_android::{JniCallFailed, with_activity_class};
 
 use crate::error::PhotoPickerError;
+use crate::pending::{PendingDelivers, PickDeliver};
+
+static PENDING: PendingDelivers = PendingDelivers::new();
 
 /// Java 側 `PhotoPickerHelper` が「追跡中の要求がある間の新しい要求」に返す結果コード（busy）。
 const BUSY_CODE: jni::sys::jint = 3;
 
 /// Java 側 `PhotoPickerHelper.request(Activity, long)` を呼び、ピッカーの提示だけを要求する。結果を待たずに即座に戻る。
-/// 戻り値は JNI 呼び出し自体の成否のみ（`false` はメソッド未検出・例外送出等。呼び出し元が
-/// `Err(PhotoPickerError::Internal("photo_picker present"))` を `deliver` へ渡して畳む）。Helper が無い（生成前・破棄後）要求は
+/// 戻り値は JNI 呼び出し自体の成否のみ（`false` はメソッド未検出・例外送出等。[`present_android_photo_picker`] が登録を消し、
+/// その呼び出し元が失敗として確定する）。Helper が無い（生成前・破棄後）要求は
 /// Java 側が `nativeOnPhotoPickerResult` で失敗（code 2）を返して確定する。署名 `(Landroid/app/Activity;J)V` は Java 側の定義と一致させる。
-pub(crate) fn request_photo_pick(request_id: u64) -> bool {
+fn request_photo_pick(request_id: u64) -> bool {
     let Some(app) = fandhe_platform_android::android_app() else {
         return false;
     };
@@ -90,9 +97,9 @@ fn decode_photo_pick_result(
 }
 
 /// `PhotoPickerHelper.nativeOnPhotoPickerResult`（Java 側）から呼ばれる JNI エクスポート関数。引数の意味は
-/// `fandhe-cap-file-picker` の `nativeOnFilePickerResult` と同じ。[`decode_photo_pick_result`] で `PickedFile` にし、写真選択の
-/// bridge へ届ける。`request_id` が現在の要求と不一致（再生成後の遅延到着等）なら `deliver` が捨てる。受け取った内容は
-/// ログ出力・保存しない（A09）。pull 型のため `deliver` の成否に関わらず再描画を要求する。
+/// `fandhe-cap-file-picker` の `nativeOnFilePickerResult` と同じ。[`decode_photo_pick_result`] で `PickedFile` にし、`request_id` で
+/// 登録した受け取りを 1 度だけ呼ぶ。知らない id・取り出し済みの id は捨てる（fd は `decode_photo_pick_result` が閉じる）。受け取った
+/// 内容はログ出力・保存しない（A09）。結果を置いただけでは入力のない egui が次フレームを描かないため、成否に関わらず再描画を要求する。
 ///
 /// # Safety
 /// この関数自体は `unsafe` 操作を含まない（`fd` の `unsafe` な受け取りは [`decode_photo_pick_result`] に閉じる）。
@@ -110,10 +117,20 @@ extern "system" fn Java_com_fandhe_platform_PhotoPickerHelper_nativeOnPhotoPicke
 ) {
     let outcome = unowned_env.with_env(|env| -> Result<(), jni::errors::Error> {
         let result = decode_photo_pick_result(env, code, &name, fd);
-        crate::driver::bridge::deliver(request_id as u64, result);
+        PENDING.dispatch(request_id as u64, result);
         Ok(())
     });
     // JVM 境界を越えて panic させない（`with_env` が `catch_unwind` 済み）。
     let _ = outcome.into_outcome();
     fandhe_runtime::request_repaint();
+}
+
+/// Android の提示関数。`deliver` を要求ごとに登録して写真ピッカーを出す。即時 return する（Java 側が UI スレッドで `launch` する）。
+/// 結果（選択・キャンセル・失敗・busy）は `nativeOnPhotoPickerResult` から `deliver` へ 1 度だけ届く。呼ばれるスレッドは Java の
+/// `fandhe-photo-pick` スレッド（選択）・UI スレッド（キャンセル・`launch` 失敗）、または helper が無いときのこの呼び出しの中。
+/// 受け取りへ渡す前の検査は 1 段目の読み取り・8 MiB 判定（`picked_from_document`）までで、形式・復号の検査は受け取り側が行う。
+/// `false`（JNI 呼び出し自体の同期的な失敗）のときは登録を消して返す（受け取りは呼ばれない。呼び出し側が失敗として確定する）。
+pub fn present_android_photo_picker(deliver: PickDeliver) -> bool {
+    crate::driver::register_teardown();
+    PENDING.present(deliver, request_photo_pick)
 }

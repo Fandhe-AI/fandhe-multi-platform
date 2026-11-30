@@ -411,7 +411,8 @@ pub fn reset_pending_tracking() {
     bridge::reset();
 }
 
-/// 提示を依頼する。結果は非同期に `bridge::deliver` へ届く。`false` は提示依頼自体の同期的な失敗（コールバックは二度と来ない）。
+/// 提示を依頼する。OS へ渡す id は受け取りの登録表（`pending.rs`）が発行し、結果は登録した受け取りから slot の `request_id` で
+/// 非同期に `bridge::deliver` へ届く。`false` は提示依頼自体の同期的な失敗（コールバックは二度と来ない）。
 #[cfg(target_os = "ios")]
 fn present(request_id: u64) -> bool {
     crate::ios::present_ios_photo_picker(Box::new(move |result| {
@@ -421,7 +422,9 @@ fn present(request_id: u64) -> bool {
 
 #[cfg(target_os = "android")]
 fn present(request_id: u64) -> bool {
-    crate::android::request_photo_pick(request_id)
+    crate::android::present_android_photo_picker(Box::new(move |result| {
+        bridge::deliver(request_id, result);
+    }))
 }
 
 /// iOS / Android 版 effect 本体（毎フレーム・UI スレッドから呼ばれる。待機でブロックしない）。
@@ -861,6 +864,30 @@ mod tests {
             assert_eq!(poll_screen(), Some(want));
             assert_eq!(bridge::SCREEN_OWNER.current(), 0);
         }
+        bridge::reset();
+    }
+
+    /// iOS・Android の `present` と同じ組み立て: OS へ渡すのは登録表の id で、届いた結果は受け取りから slot の id で画面へ渡る。
+    /// OS は slot の id を見ない（OS の id は登録表だけが発行する）。
+    #[test]
+    fn os_result_reaches_screen_through_registered_deliver() {
+        let _g = lock();
+        let table = crate::pending::PendingDelivers::new();
+        let id = bridge::begin_screen().unwrap();
+        let mut os_id = 0;
+        assert!(table.present(
+            Box::new(move |r| {
+                bridge::deliver(id, r);
+            }),
+            |sent| {
+                os_id = sent;
+                true
+            },
+        ));
+        assert_eq!(poll_screen(), None);
+        assert!(table.dispatch(os_id, Ok(Some(file(png(8, 4))))));
+        assert!(!table.dispatch(os_id, Ok(None)));
+        assert_eq!(poll_screen(), Some(Ok(Some((8, 4)))));
         bridge::reset();
     }
 
