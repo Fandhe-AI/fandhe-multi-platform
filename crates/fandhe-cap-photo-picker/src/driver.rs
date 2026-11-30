@@ -804,6 +804,66 @@ mod tests {
         bridge::reset();
     }
 
+    /// 画面 effect の poll（`poll_and_finish_owned`）で画面の結果を 1 件取り出し、寸法か文言へ写す。未着は `None`。
+    fn poll_screen() -> Option<Result<Option<(u32, u32)>, String>> {
+        type Seen = Option<Result<Option<(u32, u32)>, String>>;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let sender = fandhe_runtime::CompletionSender::new(tx, std::sync::Arc::new(PollWaker));
+        fandhe_runtime::request_slot::poll_and_finish_owned(
+            &bridge::SLOT,
+            &bridge::SCREEN_OWNER,
+            &sender,
+            |_| {},
+            |s: &mut Seen, o| {
+                let bridge::Outcome::Screen(r) = o else {
+                    panic!("画面の id に公開入口の結果は置かれない");
+                };
+                *s = Some(r.map(|d| d.map(|d| (d.width, d.height))));
+                true
+            },
+            |_s: &mut Seen| panic!("lost にならない"),
+        );
+        let mut seen = None;
+        if let Ok(apply) = rx.try_recv() {
+            apply(&mut seen);
+        }
+        seen
+    }
+
+    /// 画面の要求は、選択・キャンセル・OS の失敗・busy・提示依頼の失敗を 3 値で 1 度だけ受け取る。進行中は公開入口が busy で、
+    /// 同じ id の 2 回目の到着は捨てる。受け取った後は持ち主が外れ、次の要求を始められる。
+    #[test]
+    fn screen_request_receives_each_os_result_once() {
+        let _g = lock();
+        let failed = Err("写真を選べませんでした".to_string());
+        let cases = [
+            (Ok(Some(file(png(8, 4)))), Ok(Some((8, 4)))),
+            (Ok(None), Ok(None)),
+            (
+                Err(PhotoPickerError::Internal("photo_picker pick")),
+                failed.clone(),
+            ),
+            (
+                Err(PhotoPickerError::Internal("photo_picker busy")),
+                failed.clone(),
+            ),
+            (
+                Err(PhotoPickerError::Internal("photo_picker present")),
+                failed,
+            ),
+        ];
+        for (result, want) in cases {
+            let id = bridge::begin_screen().expect("前の要求は受け取り済み");
+            assert!(bridge::begin_public().is_none());
+            assert_eq!(poll_screen(), None, "未着は待つ");
+            assert!(bridge::deliver(id, result));
+            assert!(!bridge::deliver(id, Ok(None)), "2 回目は捨てる");
+            assert_eq!(poll_screen(), Some(want));
+            assert_eq!(bridge::SCREEN_OWNER.current(), 0);
+        }
+        bridge::reset();
+    }
+
     /// 画面の要求が進行中なら公開入口は busy で、画面の持ち主は変わらない。
     #[test]
     fn public_begin_is_busy_while_screen_request_is_in_flight() {
