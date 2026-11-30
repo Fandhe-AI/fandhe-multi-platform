@@ -250,7 +250,8 @@ fn android_manifest_overlay_covers_all_declarations() {
 }
 
 /// `application-meta-data`（`<application>` 直下の `<meta-data>`）を宣言する機能は、生成側と現行 Manifest の
-/// 宣言どおりの属性で出る（第 15 束 #1335 で car-display・payment-request、#1194 で managed-app-config が使い始めた）。
+/// 宣言どおりの属性で出る（第 15 束 #1335 で car-display・payment-request、#1194 で managed-app-config、#1702 で ar が
+/// 使い始めた）。
 #[test]
 fn application_meta_data_matches_declarations() {
     let gen = tags(&gallery()["android/AndroidManifest.xml"]);
@@ -271,8 +272,8 @@ fn application_meta_data_matches_declarations() {
         }
     }
     assert_eq!(
-        n, 4,
-        "car-display の 2 件・payment-request の 1 件・managed-app-config の 1 件"
+        n, 5,
+        "car-display の 2 件・payment-request の 1 件・managed-app-config の 1 件・ar の 1 件"
     );
 }
 
@@ -306,6 +307,7 @@ const GRADLE_VERSION_KEYS: &[(&str, &str)] = &[
     ("androidx.window:window", "WINDOW_VERSION"),
     ("androidx.window:window-java", "WINDOW_VERSION"),
     ("androidx.car.app:app", "CAR_APP_VERSION"),
+    ("com.google.ar:core", "ARCORE_VERSION"),
     ("com.google.guava:guava", "GUAVA_VERSION"),
     ("androidx.credentials:credentials", "CREDENTIALS_VERSION"),
     (

@@ -2,8 +2,7 @@
 
 - 対応: Issue #1569（ar の Android）。方針は #335（GMS が無い端末では `Unsupported` を返す条件で GMS 依存を許す）
 - 契約の正: `crates/fandhe-cap-ar/src/contract.rs`（結果の形・三値・守る範囲）。本書は Android 固有の決定だけを書く
-- 状態: 設計のみ。実装は #1569 の子 issue で行う。ARCore の依存は、足す PR の前に利用者の承認を取る
-  （`AGENTS.md`「依存クレートの無断追加」）
+- 状態: 実装済み（#1702。写像の共有と原点の換算は #1707）。ARCore 1.57.0 の依存は #1702 のコメントで利用者が承認した
 - 後に乗るもの: `ar-camera-view` の Android（#1571）は本書のセッションに映像を足す。共有する所は 8 節
 
 ## 1. 範囲
@@ -112,7 +111,8 @@ ARCore の値から `tracking` への写像:
 | 段 | 値・例外 | 失敗 |
 | --- | --- | --- |
 | 可否の判定 | `UNSUPPORTED_DEVICE_NOT_CAPABLE`・`SUPPORTED_NOT_INSTALLED`・`SUPPORTED_APK_TOO_OLD` | 非対応（5） |
-| 可否の判定 | `UNKNOWN_ERROR`・`UNKNOWN_TIMED_OUT`・`UNKNOWN_CHECKING`（非同期の結果に来たとき） | 失敗（3） |
+| 可否の判定 | `UNKNOWN_ERROR`・`UNKNOWN_TIMED_OUT`・`UNKNOWN_CHECKING`（非同期の結果に来たとき）で、`com.google.ar.core` が入っていない | 非対応（5） |
+| 可否の判定 | 同上で、`com.google.ar.core` が入っている | 失敗（3） |
 | 許可 | 拒否 | 権限拒否（2） |
 | `new Session` | `UnavailableException` の各派生（未導入・APK が古い・SDK が古い・非対応機・導入の拒否） | 非対応（5） |
 | `configure` | `UnsupportedConfigurationException` | 非対応（5） |
@@ -120,6 +120,8 @@ ARCore の値から `tracking` への写像:
 | `resume`・`update` | `CameraNotAvailableException`（他のアプリ・他の機能がカメラを持つ等）・その他の例外 | 失敗（3） |
 | EGL の用意 | 失敗 | 失敗（3） |
 
+- 判定できない値は、Play ストアの導入サービスに繋がらない端末（GMS の無い端末・エミュレータ）で来る。導入の案内は出さない
+  （AR Optional）ので、ARCore が入っていなければ動くことは無く、#335 の方針どおり非対応にする
 - 失敗は次の `start` か `stop` まで `read` が返し続ける。失敗を確定する前にセッションを `pause`・`close` する（契約表 9）
 - 失敗を値なし・0 枚の成功へ畳まない（契約表 6）
 
@@ -143,8 +145,11 @@ ARCore の値から `tracking` への写像:
   ロックで守る。native の受け口はロックの外で呼ぶ
 - 世代: `start` と `stop` が世代を進める。ワーカーに積んだ処理・可否の判定の結果・許可の結果は、受け取った時点の世代と
   今の世代を比べ、違えば捨てる（後から届いた `Session` は作らない・作った後なら `close` する。契約表 2）
-- 許可の要求は UI スレッドで出す。出す直前に、世代と Activity の状態（`RESUMED`・`isFinishing` でない）を見直す。
-  満たさなければ要求を出さず、前景へ戻ったときにもう一度評価する（契約表 2）
+- `stop` は停止の確定とワーカーへの閉じる処理の投入を同じロックの中で行う。閉じる処理は `stop` の世代までの `Session`
+  だけを閉じ、間に入った `start` が作る新しい世代の `Session` は閉じない
+- 許可の要求は UI スレッドで出す。出す直前に、世代と Activity の状態（ホストの `onResume` を受けた後で `onPause` の前・
+  `isFinishing` でない）を見直す。満たさなければ要求を出さず、前景へ戻ったときにもう一度評価する（契約表 2）
+- 許可の結果は要求を出した時の世代と照合する。違えば捨て、今の要求を許可の状態から評価し直す（許可済みなら進め、未許可なら要求を出す）
 - 許可ダイアログによる `onPause` は背景にしない（camera-preview-stream と同じ。契約表 1）
 - 期限は新しく掛けない。可否の判定・`Session` の用意から最初の `update` までにかかる時間は driver の値なしの期限（3 秒）に数える。
   許可ダイアログの待ちは数えない（`AwaitingPermission`）。最初の `update` の後は `PAUSED` でも Limited の値ありなので数えない（4 節）
@@ -155,14 +160,18 @@ ARCore の値から `tracking` への写像:
 - 背景（ホストの `onPause`。許可ダイアログによるものを除く）: 動作中なら `Session.pause()`、保持値を捨て、
   `nativeOnArBackground(true)`。前景（`onResume`）: 動作中だったなら `resume`・`epoch` を進め、`nativeOnArBackground(false)`。
   ARCore の公式の使い方（`onPause` で `pause`、`onResume` で `resume`）に従い、背景でカメラを持たない
+- 背景か否かは AR の状態（停止中を含む）に関係なく記録する。背景の間に `start` された `Session` は `resume` せず、
+  前景に戻ったときに `resume` する
 - Activity のライフサイクルへの参加は `FeatureLifecycleProvider` を継承した非公開 provider（`ArLifecycle`）を宣言の
   `components` に書く。許可の launcher は `onHostCreated` で登録する（STARTED より前の契約）
 - ホストの破棄ではプロセスごと終わる（`android-process-lifecycle.md` 2.3 節）。再生成をまたぐ引き継ぎ・`reset_*`・
   `register_teardown()` の Android 分は足さない
-- `Session` は `start` ごとに作り、`stop`・失敗で `pause` してから `close` する。作った経路と閉じる経路を 1 か所に集める
-  （ワーカーの `closeSession()`）。`close` の例外は失敗として扱い、握りつぶさない（契約表 9）
+- `Session` は `start` ごとに作り、`stop`・失敗で、`pause` の成否によらず `close` を試す。作った経路と閉じる経路を
+  1 か所に集める（ワーカーの `closeSessionUpTo()`）。`close` の例外は失敗として扱い、握りつぶさない（契約表 9）。閉じられなかった `Session` は
+  ワーカーに残して `stop`・失敗のたびに閉じ直し、閉じられるまで次の `start` を失敗（3）にする
 - EGL のコンテキスト・1×1 の pbuffer・`GL_TEXTURE_EXTERNAL_OES` のテクスチャはワーカーに 1 組だけ作り、プロセスの間使い続ける。
-  プロセスの終了で OS が解放する（要求ごとに作って壊す形にしないため、壊し損ねの経路が無い）
+  プロセスの終了で OS が解放する（要求ごとに作って壊す形にしないため、壊し損ねの経路が無い）。作る途中で失敗したら、
+  current を外して作った pbuffer・コンテキストを壊し、開始の失敗（3）にする（次の `start` で作り直す）
 - 33 ms の `update` の予約は動作中だけ持ち、`stop`・失敗・背景で外す
 
 ## 8. `ar-camera-view`（#1571）と共有するもの

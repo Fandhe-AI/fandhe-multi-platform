@@ -35,8 +35,8 @@ pub(crate) fn to_start_frame(
         _ => {
             *origin = None;
             let len = f[0].hypot(f[1]);
-            // NaN も弾く（`is_nan` を先に見る）。
-            if len.is_nan() || len < MIN_HEADING_LEN {
+            // NaN・無限大も弾く（無限大を通すと `heading` が NaN になり、その `epoch` の間戻らない。#1708）。
+            if !len.is_finite() || len < MIN_HEADING_LEN {
                 return None;
             }
             let o = Origin {
@@ -99,7 +99,12 @@ mod tests {
     #[test]
     fn vertical_heading_waits_and_retakes_on_next_value() {
         let mut o = None;
-        for f in [[0.0, 0.0], [1e-4, 0.0], [f64::NAN, 1.0]] {
+        for f in [
+            [0.0, 0.0],
+            [1e-4, 0.0],
+            [f64::NAN, 1.0],
+            [f64::INFINITY, 0.0],
+        ] {
             assert_eq!(to_start_frame(&mut o, 1.0, [0.0; 3], f), None);
             assert_eq!(o, None);
         }
