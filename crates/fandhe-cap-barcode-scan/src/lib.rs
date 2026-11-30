@@ -25,6 +25,9 @@
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
+// Android の結果の写像と受け取り（#1705）。呼び出し側を足すまではホストの試験だけで組み込む。
+#[cfg(test)]
+mod android;
 mod contract;
 /// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。

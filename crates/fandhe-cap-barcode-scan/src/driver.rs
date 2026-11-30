@@ -47,6 +47,8 @@ use fandhe_core::screens::barcode_scan::{BarcodeScanState, ScanFailure};
 use fandhe_core::screens::barcode_scan::{finish_scan, mark_scanning, take_request};
 #[cfg(any(test, target_os = "ios"))]
 use fandhe_device::file_picker::PickedFile;
+#[cfg(any(test, target_os = "ios"))]
+use fandhe_device::photo_picker::PickedPhoto;
 #[cfg(any(test, target_os = "macos", target_os = "ios"))]
 use fandhe_device::photo_picker::precheck_dimensions;
 #[cfg(any(test, target_os = "ios"))]
@@ -83,13 +85,13 @@ pub(crate) fn to_failure(e: BarcodeScanError) -> ScanFailure {
     }
 }
 
-/// PHPicker の結果を検査して読む純粋関数（iOS 経路）。キャンセルは `Ok(None)`（失敗にしない）、
-/// 0 件は成功、失敗は種別のまま返す。バイト列は戻り時に解放される。ホストのテストで検証できるよう `ios` から分離。
+/// 写真選択の結果（[`begin_barcode_scan`] と画面 effect が登録した受け取りが OS コールバックスレッドで渡す）を
+/// 読み取りの前に検査する純粋関数（iOS と、Android の受け取り `crate::android::on_picked` で共有）。キャンセルは `Ok(None)`（失敗にしない）、写真選択の失敗は種別のまま 1:1 で返し、
+/// 選んだ画像は `validate_photo` → ヘッダー検査を通ったものだけを返す。ホストのテストで検証できるよう分離。
 #[cfg(any(test, target_os = "ios"))]
-pub(crate) fn scan_picked_raw(
+pub(crate) fn check_picked(
     result: Result<Option<PickedFile>, PhotoPickerError>,
-    reader: &dyn BarcodeReader,
-) -> Result<Option<Vec<String>>, BarcodeScanError> {
+) -> Result<Option<PickedPhoto>, BarcodeScanError> {
     let file = match result {
         Ok(Some(file)) => file,
         Ok(None) | Err(PhotoPickerError::Cancelled(_)) => return Ok(None),
@@ -97,7 +99,19 @@ pub(crate) fn scan_picked_raw(
     };
     let photo = validate_photo(file.bytes).map_err(BarcodeScanError::from)?;
     precheck_dimensions(&photo).map_err(BarcodeScanError::from)?;
-    reader.read(&photo).map(Some)
+    Ok(Some(photo))
+}
+
+/// iOS の PHPicker 結果を [`check_picked`] で検査して同期に読む。0 件は成功、失敗は種別のまま返す。バイト列は戻り時に解放される。
+#[cfg(any(test, target_os = "ios"))]
+pub(crate) fn scan_picked_raw(
+    result: Result<Option<PickedFile>, PhotoPickerError>,
+    reader: &dyn BarcodeReader,
+) -> Result<Option<Vec<String>>, BarcodeScanError> {
+    match check_picked(result)? {
+        Some(photo) => reader.read(&photo).map(Some),
+        None => Ok(None),
+    }
 }
 
 /// [`scan_picked_raw`] の失敗を画面の失敗種別へ写す（[`to_failure`] で固定文言へ）。実機では画面側が `to_failure` を直接使うため、テストだけが使う。
@@ -513,7 +527,7 @@ mod ios_effect {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::contract::UnsupportedBarcodeReader;
     use fandhe_core::screens::barcode_scan::{
@@ -539,7 +553,7 @@ mod tests {
     }
 
     /// 幅 × 高さをヘッダーに持つ PNG（IHDR の先頭だけ。形式判定とヘッダー検査にだけ使う）。
-    fn png_with_size(w: u32, h: u32) -> PickedPhoto {
+    pub(crate) fn png_with_size(w: u32, h: u32) -> PickedPhoto {
         let mut b = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
         b.extend_from_slice(b"IHDR");
         b.extend_from_slice(&w.to_be_bytes());
@@ -810,7 +824,7 @@ mod tests {
     /// `bridge` の static（slot・持ち主）を触るテストを直列にする。
     static BRIDGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    fn lock() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn lock() -> std::sync::MutexGuard<'static, ()> {
         let g = BRIDGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         bridge::reset();
         g
