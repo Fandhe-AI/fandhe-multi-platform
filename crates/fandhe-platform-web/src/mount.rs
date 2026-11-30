@@ -22,6 +22,13 @@ pub type RenderTrigger = Rc<dyn Fn() -> Result<(), JsValue>>;
 /// [`Applier::apply`] を通す（`fandhe-runtime::EffectFn` と同じ形）。
 pub type WebEffect<S> = fn(&S, &Applier<S>);
 
+/// root 配下の盤面（`div.fandhe-canvas`）を状態 `S` の内容へ描き直す関数（#844）。
+///
+/// 盤面の変換はレンダラ（`fandhe-web-dom`）にあり機能 crate から呼べないため、レンダラが
+/// [`Applier::with_canvas_patch`] で渡し、機能が [`Applier::patch_canvases`] で呼ぶ。描き直せたら `true`、
+/// 盤面の数が合わないなどで描けなければ何も書かずに `false`。
+pub type CanvasPatch<S> = Rc<dyn Fn(&Element, &S) -> bool>;
+
 /// effect が状態を更新して再描画を起こすためのハンドル。
 ///
 /// 非同期処理（`navigator.clipboard` の Promise 等）へ move できるよう [`Clone`] を
@@ -30,6 +37,7 @@ pub struct Applier<S> {
     state: Rc<RefCell<S>>,
     render: RenderTrigger,
     mount_id: u64,
+    canvas_patch: Option<CanvasPatch<S>>,
 }
 
 impl<S> Clone for Applier<S> {
@@ -38,6 +46,7 @@ impl<S> Clone for Applier<S> {
             state: self.state.clone(),
             render: self.render.clone(),
             mount_id: self.mount_id,
+            canvas_patch: self.canvas_patch.clone(),
         }
     }
 }
@@ -49,7 +58,25 @@ impl<S: 'static> Applier<S> {
             state,
             render,
             mount_id,
+            canvas_patch: None,
         }
+    }
+
+    /// レンダラが盤面の描き直し（[`CanvasPatch`]）を持たせる。渡さなければ
+    /// [`Applier::patch_canvases`] は常に `false`（全再構築へ倒す）。
+    pub fn with_canvas_patch(mut self, patch: CanvasPatch<S>) -> Self {
+        self.canvas_patch = Some(patch);
+        self
+    }
+
+    /// root 配下の盤面を `state` の内容へ描き直す（[`Applier::apply_in_place`] の `patch` 用、#844）。
+    ///
+    /// 盤面の要素（`div.fandhe-canvas`）は残し、`style`・`aria-label` と子要素だけを置き換える。レンダラが
+    /// 描き直しを渡していない・盤面の数が合わないときは何も書かずに `false`。
+    pub fn patch_canvases(&self, root: &Element, state: &S) -> bool {
+        self.canvas_patch
+            .as_ref()
+            .is_some_and(|patch| patch(root, state))
     }
 
     /// このハンドルが属するマウントの識別子（マウント呼び出しごとに一意）。

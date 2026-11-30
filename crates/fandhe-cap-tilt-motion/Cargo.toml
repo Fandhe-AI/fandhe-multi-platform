@@ -24,7 +24,7 @@ fandhe-platform-apple = { path = "../fandhe-platform-apple" }
 fandhe-platform-web = { path = "../fandhe-platform-web" }
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
-web-sys = { workspace = true, features = ["Window", "Document", "Event", "EventTarget", "DeviceOrientationEvent", "Screen", "ScreenOrientation", "Performance", "console"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "NodeList", "HtmlInputElement", "Event", "EventTarget", "DeviceOrientationEvent", "Screen", "ScreenOrientation", "Performance", "console"] }
 
 [build-dependencies]
 # iOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。

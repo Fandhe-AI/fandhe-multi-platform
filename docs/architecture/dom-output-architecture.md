@@ -147,7 +147,9 @@ DOM イベント（input/click）
 その場の更新にした機能: camera-preview-stream（`img` の `src` と案内文）、picture-in-picture（プレビューの `img` の
 `src` と `p` の文）、motion-raw-sensors・memory-pressure・app-lifecycle・compass-heading・media-playback・location・
 mic-record・speech-recognition・screen-capture・ar・background-download・midi・sleep-lock-events・user-idle・
-drag-drop（`p` の文）、file-watch（記録の一覧の `li > p` を記録の数に合わせ、増えた行を先頭へ足してから `p` の文）。
+drag-drop（`p` の文）、file-watch（記録の一覧の `li > p` を記録の数に合わせ、増えた行を先頭へ足してから `p` の文）、
+gamepad・pen-stylus（`p` の文と盤面）、tilt-motion（`p` の文・スライダーの値・盤面）。盤面の描き直しは下の
+「canvas の描き直し」節。
 
 background-download は、次のポーリングを空の `apply`（全再構築して effect に読み出しを起こさせる）で予約していた。
 タイマーから読み出しを直接起こし、effect が最後に見た世代を読み出しの起点にする（世代は開始・取り消しの押下でだけ進み、
@@ -162,34 +164,29 @@ background-download は、次のポーリングを空の `apply`（全再構築�
 - 1 秒ごとの読み取りで値が変わったときだけ反映する機能（power-state・network-status・safe-area-insets・
   foldable-posture・system-accent-color・accessibility-prefs・flashlight）。変化は稀で、ボタンが無い画面も多い
 
-次の機能は、繰り返しの源があるのに全再構築のまま残っている。その場の更新へ寄せる予定。
-
-| 機能 | 繰り返しの源 | 出ている操作 | 寄せ方 |
-| --- | --- | --- | --- |
-| gamepad | 毎 rAF | スライダー 2・チェックボックス | `p` に加えて canvas を描き直す |
-| tilt-motion | 毎 rAF | スライダー 2 | 同上 |
-| pen-stylus | 毎 rAF（ペンの入力中） | 消す | 同上 |
+繰り返しの源があるのに全再構築のまま残っている機能は無い。
 
 文だけの機能で、出ている操作がフェーズや値で入れ替わるもの（midi の「消去」は最初のノートで出る）は、
 反映の前後でボタンの並びが変わらないときだけ `patch` が `true` を返す。
 値が届いている間にボタンが 1 回で効くかは、自動の click では再現しないため実ブラウザで人が確かめる。
 
-##### canvas の描き直し（設計。公開 API の追加が要るため未実装）
+##### canvas の描き直し
 
 gamepad・tilt-motion・pen-stylus の盤面は、`CanvasWidget` を `fandhe-web-dom` の `convert_node` が
 `div.fandhe-canvas`（円・内側の矩形を絶対配置の `div` にしたもの）へ変換して描く。`fandhe-web-dom` が機能 crate に
 依存するため、機能 crate からはこの変換を呼べない（循環）。`p` だけを書き換えると盤面が止まるため、
-次の公開 API を足してから寄せる。
+次の公開 API で寄せた。
 
 - `fandhe-platform-web`: 型 `CanvasPatch<S> = Rc<dyn Fn(&Element, &S) -> bool>` と、レンダラ向けの
-  `Applier::with_canvas_patch(self, patch) -> Self`、機能向けの `Applier::patch_canvases(&self, root, state) -> bool`
-  を足す。レンダラが `patch` を渡していなければ `false`（全再構築へ倒す）。`Applier::new` の引数は変えない
-- `fandhe-web-dom`: マウントで `Applier` を作るとき、画面関数から `CanvasPatch` を組んで渡す。中身は
-  `build_dom_tree` の結果から `.fandhe-canvas` を文書順に集め、root 配下の `.fandhe-canvas` と数が合えば、
-  各要素の `style`・`aria-label` と子要素だけを置き換える。数が違う、または盤面の子にイベントの付く要素
-  （ボタン・入力）があれば何も書かずに `false`
+  `Applier::with_canvas_patch(self, patch) -> Self`、機能向けの `Applier::patch_canvases(&self, root, state) -> bool`。
+  レンダラが `patch` を渡していなければ `false`（全再構築へ倒す）。`Applier::new` の引数は変えない
+- `fandhe-web-dom`: マウントで `Applier` を作るとき、画面関数から `CanvasPatch` を組んで渡す（`mount.rs` の
+  `canvas_patch`）。中身は `render` の結果から `.fandhe-canvas` を文書順に集め、root 配下の `.fandhe-canvas` と数が
+  合えば、各要素の属性（`style`・`aria-label` など。無くなった `aria-label` は外す）と子要素だけを置き換える。数が
+  違う、または盤面の子にイベントの付く要素（ボタン・入力）があれば何も書かずに `false`
 - 機能 crate: `apply_in_place` の `patch` で `patch_paragraphs(root, &paragraphs(s)) && applier.patch_canvases(root, s)`
-  を返す。ボタンが入れ替わりうる機能は midi の `keeps_buttons` で先に確かめる
+  を返す。ボタンが入れ替わりうる機能は midi の `keeps_buttons` で先に確かめる（3 機能はボタンの並びが変わらない）。
+  tilt-motion はスライダーが読み取った傾きを映すため、間に `patch_sliders`（`input[type=range]` の値）を挟む
 
 子要素は、全再構築と同じ `build_element`（`mount.rs`。`create_element`・`set_attribute`・`set_text_content` だけで
 組む）で新しい盤面の子を作り、古い子を外してから `append_child` で足す。`style`・`aria-label` も `set_attribute` で
@@ -198,13 +195,13 @@ gamepad・tilt-motion・pen-stylus の盤面は、`CanvasWidget` を `fandhe-web
 pointer の流れも切れない。
 
 gamepad・tilt-motion は、rAF で変化が無いフレームの物理を飛ばすため、表示中の内容の写し `SHOWN`（`driver.rs` の
-`web_screen`）を持つ。今は `effect` だけが `SHOWN` を書くが、`apply_in_place` は `effect` を呼ばない。そのままだと
+`web_screen`）を持つ。`apply_in_place` は `effect` を呼ばないため、`effect` だけが `SHOWN` を書くと
 `SHOWN` が最後の全再構築の時点で止まり、スティック・傾きが戻ったときに `can_skip` が「止まっている」と見て反映を
 飛ばし、ボールが途中で止まる。このため `SHOWN` の書き込みを `record_shown(mount_id, state)` に切り出し、`effect` と
 `patch` の両方から呼ぶ。`patch` では反映の成否より先に呼ぶ（`false` で全再構築へ倒れたときは `effect` がもう一度
 同じ値を書くだけ）。
 
-ponytail: 1 フレームごとに画面全体の `build_dom_tree` を組み、盤面だけを使う（DOM の作成は盤面の子に限る）。
+ponytail: 1 フレームごとに画面全体の `render` を組み、盤面だけを使う（DOM の作成は盤面の子に限る）。
 画面が大きくなって重ければ、盤面の `Node` だけを変換する口を `fandhe-web-dom` に足す。
 
 採らなかった案:
