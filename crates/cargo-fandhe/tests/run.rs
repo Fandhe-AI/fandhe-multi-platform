@@ -1479,6 +1479,41 @@ fn android_shell_versions_match_versions_env_and_platforms_android() {
     assert!(pa.contains("arm64-v8a,armeabi-v7a,x86_64"));
 }
 
+/// 破棄のとき、GameActivity が UI スレッドを止める（`super.onDestroy()`）より前にプロセスを終わらせ、
+/// 作り直しのときはその前に起動を依頼する（#259）。生成する殻とカタログの殻の両方を見る。
+#[test]
+fn main_activity_ends_the_process_before_game_activity_destroy() {
+    let app = gallery(Os::Android);
+    let ops = prepare(&app, &android_opts(Action::Build, false), &aenv(false)).expect("通る");
+    let sh = shell(&app);
+    let generated = written(
+        &ops,
+        "app/src/main/java/com/fandhe/platform/MainActivity.java",
+        &sh,
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = std::fs::read_to_string(
+        root.join("platforms/android/app/src/main/java/com/fandhe/platform/MainActivity.java"),
+    )
+    .expect("カタログの MainActivity");
+    for (name, src) in [("殻", generated), ("platforms/android", catalog.as_str())] {
+        let body = src
+            .split("protected void onDestroy() {")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{name}: onDestroy が無い"));
+        let at = |s: &str| body.find(s);
+        let order = (
+            at("if (isChangingConfigurations()) {\n            startActivity(android.content.Intent.makeRestartActivityTask(getComponentName()));\n        }"),
+            at("android.os.Process.killProcess(android.os.Process.myPid());"),
+            at("super.onDestroy();"),
+        );
+        assert!(
+            matches!(order, (Some(r), Some(k), Some(s)) if r < k && k < s),
+            "{name}: {order:?}"
+        );
+    }
+}
+
 #[test]
 fn parses_adb_devices_output() {
     let out =

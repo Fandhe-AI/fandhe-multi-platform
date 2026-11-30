@@ -9,7 +9,7 @@
 // 「Implement GameActivity in your game」節、取得日 2026-08-01。
 // 決定記録: docs/architecture/android-activity-method.md）。
 //
-// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断だけ。
+// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断、破棄時のプロセス終了（#259）だけ。
 // 機能 crate へ移した機能（カメラ撮影・書類スキャン・NFC カードエミュレーション・ホーム画面ウィジェット・
 // 共有テキスト受信・ゲームコントローラ・カスタム URL scheme・ディープリンク・Web 認証セッション・アプリショートカット・
 // OS の検索への登録・バックグラウンドダウンロード・バックグラウンド送信・読み上げ・ファイル選択・マイク録音・音声認識・写真選択）の
@@ -111,6 +111,31 @@ public class MainActivity extends GameActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installAccessibilityOffGuard();
+    }
+
+    /**
+     * 画面が壊されるとき、プロセスごと終わらせて OS に立ち上げ直させる（Issue #259）。
+     *
+     * <p>GameActivity の {@code onDestroy} は、ネイティブの {@code android_main} が返るまで UI スレッドを待たせる。
+     * winit 0.30.13 は破棄の知らせを捨ててループを抜けないため、{@code super.onDestroy()} を呼ぶと UI
+     * スレッドが止まり、黒画面・ANR になる。winit は 1 プロセスで 2 回目のループも作れないため、同じプロセスで
+     * 描画を作り直す手段が無い。そこで {@code super.onDestroy()} より前にプロセスを終わらせる。
+     * ふつうに閉じたとき・OS による破棄（「アクティビティを保持しない」等）も、次に開くと同じ所で止まるため場面を
+     * 分けない。OS による破棄では、戻ったときに OS が新しいプロセスで Activity を作り直す。
+     * 作り直し（configChanges に無い設定変更）では OS が立ち上げ直さないため、終わらせる直前に起動を依頼する。
+     *
+     * <p>守らない範囲: 古い Activity の {@code onDestroy} より先に新しい Activity が作られる場合（GameActivity は
+     * 新しい方の {@code onCreate} で古い方のネイティブを止める）。Rust 側の終了処理（{@code fandhe_runtime::teardown}）
+     * は走らないが、Android ではもともとループが返らず走っていない。同じプロセスのサービスも止まる。
+     * winit がループを抜けるようになったら外す。
+     */
+    @Override
+    protected void onDestroy() {
+        if (isChangingConfigurations()) {
+            startActivity(android.content.Intent.makeRestartActivityTask(getComponentName()));
+        }
+        android.os.Process.killProcess(android.os.Process.myPid());
+        super.onDestroy();
     }
 
     // WorkManager の `Operation`（背景アップロードの予約・取り消し）の結果を、確定するまで待つ。

@@ -44,8 +44,10 @@ use crate::workspace::{collect, run_metadata, Found};
 /// 生成物の印。これがある `gen/` だけを次回の生成で置き換える（利用者のディレクトリを消さない）。
 const MARKER: &str = ".fandhe-gen";
 pub(crate) const MAIN_ACTIVITY: &str = "com.fandhe.platform.MainActivity";
-/// Android の MainActivity が受け取る設定変更。受け取らないと Activity が作り直され、winit が古い描画スレッドを
-/// 残して黒画面・ANR になる（#73）。Rust の実行層の前提でアプリ固有ではない。古い端末では未知の flag は無視される。
+/// Android の MainActivity が受け取る設定変更。受け取らないと Activity が作り直される。winit は同じプロセスで描画を
+/// 作り直せないため、MainActivity は `onDestroy` でプロセスごと終わらせて立ち上げ直す（#259）。そのたびに起動を
+/// 待たせ、Rust 側の画面状態も失うため、作り直し自体を避ける（#73）。Rust の実行層の前提でアプリ固有ではない。
+/// 古い端末では未知の flag は無視される。
 const MAIN_ACTIVITY_CONFIG_CHANGES: &str = "orientation|screenSize|keyboardHidden|uiMode|fontScale|density|locale|layoutDirection|smallestScreenSize|screenLayout|colorMode|fontWeightAdjustment|keyboard|navigation|touchscreen|mcc|mnc|grammaticalGender";
 /// iOS の scene delegate クラス名。`fandhe-platform-apple/ios/fandhe_ios_scene.m` の `@implementation` と
 /// 一致させる（一致は tests/gen.rs が読み合わせる）。Info.plist が存在しないクラスを名指すと起動しない（#1292）。
