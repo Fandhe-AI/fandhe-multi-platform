@@ -31,7 +31,7 @@ import java.util.WeakHashMap;
 //                   -1 = API 26 未満 / -2 = 例外・破棄済み・未知の kind /
 //                   -3 = 失敗の後始末（フォーカス・レシーバーの解除）も失敗＝元に戻せていない
 //   stop の戻り値: 0 = 解除済み（現在の id でなければ何もせず 0）/ 1 = 解除の失敗
-//                  （onDestroy の解除が失敗していた id の stop も 1）
+//                  （onDestroy・start の片付けで解除が失敗していた id の stop も 1）
 //   native の code: focusChange の生値（1 / -1 / -2 / -3）または 1000（BECOMING_NOISY）
 //   read の戻り値: -1 = 失敗。bit 0-7 = AudioManager.getMode()（範囲外は 0xFF = 不明）、bit 8 = isMusicActive()
 //
@@ -72,23 +72,6 @@ final class AudioSessionHelper {
     private AudioFocusRequest request;
     private BroadcastReceiver receiver;
     private boolean destroyed;
-    // onDestroy の解除に失敗した購読の id。その id の stop は解除失敗として返す。detach で helper が
-    // HELPERS から消えた後も stop が読めるよう static に持つ（id は Rust 側で単調増加するので Activity 間で衝突しない）。
-    private static long lostId = NONE;
-
-    private static synchronized void markLost(long id) {
-        lostId = id;
-    }
-
-    // id が失敗した購読なら記録を消して true。
-    private static synchronized boolean takeLost(long id) {
-        if (lostId != NONE && id == lostId) {
-            lostId = NONE;
-            return true;
-        }
-        return false;
-    }
-
     private AudioSessionHelper(ComponentActivity activity) {
         this.activity = activity;
     }
@@ -100,7 +83,7 @@ final class AudioSessionHelper {
 
     // Activity の破棄時（同上）。保持している資源を解放し、以後の開始を拒否する。
     static void detach(Activity activity) {
-        // 解除の結果（markLost）を記録し終えてから HELPERS から外す。先に外すと、その隙間の stop が
+        // 解除の結果（AudioSessionLostIds）を記録し終えてから HELPERS から外す。先に外すと、その隙間の stop が
         // helper も記録も見つけられず、失敗する解除を成功として返す。
         AudioSessionHelper helper = HELPERS.get(activity);
         if (helper != null) {
@@ -118,7 +101,7 @@ final class AudioSessionHelper {
     static int stop(Activity activity, long id) {
         AudioSessionHelper helper = HELPERS.get(activity);
         // helper が無いのは onDestroy の記録が済んだ後（detach は記録してから外す）なので、記録だけ見ればよい。
-        return helper == null ? (takeLost(id) ? 1 : 0) : helper.stopInternal(id);
+        return helper == null ? (AudioSessionLostIds.take(id) ? 1 : 0) : helper.stopInternal(id);
     }
 
     static int read(Activity activity) {
@@ -147,8 +130,13 @@ final class AudioSessionHelper {
             } else {
                 return START_ERROR;
             }
-            // 古い購読を残さないための片付け（通常は購読が 1 本なので起きない）。
+            // 古い購読を残さないための片付け（通常は購読が 1 本なので起きない）。releaseLocked は current を
+            // 空にするので、失敗したら古い id を記録し、その stop が成功を返さないようにする（#1336）。
+            long old = current;
             if (!releaseLocked()) {
+                if (old != NONE) {
+                    AudioSessionLostIds.mark(old);
+                }
                 return START_UNRESTORED;
             }
             AudioManager am = audioManager();
@@ -208,7 +196,7 @@ final class AudioSessionHelper {
         synchronized (lock) {
             if (current == NONE || id != current) {
                 // onDestroy が同じ lock 内で記録した解除失敗はここで読む。
-                return takeLost(id) ? 1 : 0;
+                return AudioSessionLostIds.take(id) ? 1 : 0;
             }
             return releaseLocked() ? 0 : 1;
         }
@@ -219,7 +207,7 @@ final class AudioSessionHelper {
             destroyed = true;
             long id = current;
             if (!releaseLocked() && id != NONE) {
-                markLost(id);
+                AudioSessionLostIds.mark(id);
             }
         }
     }
