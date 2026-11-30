@@ -16,6 +16,9 @@
 #![cfg_attr(not(target_os = "ios"), forbid(unsafe_code))]
 #![cfg_attr(target_os = "ios", deny(unsafe_code))]
 
+// OS 実装の結果コードの写像（iOS と Android で共有する）。
+#[cfg(any(target_os = "ios", all(test, not(target_arch = "wasm32"))))]
+mod codes;
 mod contract;
 /// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
@@ -23,6 +26,10 @@ pub mod driver;
 #[cfg(any(target_os = "ios", all(test, not(target_arch = "wasm32"))))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+// Android の位置を開始地点の座標へ写す純関数（Android の実装が使う。#1702）。
+#[cfg(any(target_os = "android", all(test, not(target_arch = "wasm32"))))]
+#[cfg_attr(target_os = "android", allow(dead_code))]
+mod origin;
 // 純関数は native からもテストできるよう gate を外す（ブラウザに触れる部分は内側の `mod browser` だけ wasm32）。
 mod web;
 
