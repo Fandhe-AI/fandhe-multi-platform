@@ -89,8 +89,12 @@ final class TiltMotionHelper {
     static void resumed(Activity activity) {
         TiltMotionHelper helper = HELPERS.get(activity);
         if (helper != null && helper.sensorManager != null && helper.motionSensor != null) {
-            helper.sensorManager.registerListener(
+            boolean registered = helper.sensorManager.registerListener(
                     helper.motionListener, helper.motionSensor, SensorManager.SENSOR_DELAY_GAME);
+            // 登録に失敗すると値は届かないため、NoReading のまま待たせず Unsupported にする（#1467）。
+            if (!registered) {
+                nativeResetReading(false);
+            }
         }
     }
 
