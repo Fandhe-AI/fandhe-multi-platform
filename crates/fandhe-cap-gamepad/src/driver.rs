@@ -170,14 +170,15 @@ fn resolve_frame(
     }
 }
 
+/// 代替ボタン（`alt_button`）の押下を、`apply_disconnected` 等が書く押下中の文へ写す。
+fn alt_pressed(alt_button: bool) -> &'static str {
+    if alt_button { "代替ボタン" } else { "" }
+}
+
 /// 代替入力（画面状態の `alt_x`/`alt_y`/`alt_button`）から表示情報を組み立てる。
 #[cfg(not(target_arch = "wasm32"))]
 fn alt_frame(state: &GamepadShowState, view: GamepadView) -> (GamepadView, f32, f32, String) {
-    let pressed = if state.alt_button {
-        "代替ボタン".to_string()
-    } else {
-        String::new()
-    };
+    let pressed = alt_pressed(state.alt_button).to_string();
     (view, state.alt_x, state.alt_y, pressed)
 }
 
@@ -242,7 +243,7 @@ pub fn gamepad_show_effect(state: &GamepadShowState, sender: &CompletionSender<G
 }
 
 /// DOM 出力で次フレームに画面へ適用する内容（[`Gamepad::read`] の結果から決まる、[`resolve_frame`] の Web 版。
-/// DOM 出力では代替入力が操作できないため alt を見ない）。
+/// 代替入力は状態の側にあるため、未接続・非対応は値を持たない。省くかは [`Shown`] の写しで決める）。
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Frame {
@@ -286,6 +287,9 @@ pub(crate) struct Shown {
     pub view: GamepadView,
     pub pressed: String,
     pub at_rest: bool,
+    /// 代替入力を反映しても表示が変わらないか（代替の X・Y が [`STICK_EPSILON`] 以下で、押下中の文が
+    /// `alt_button` と同じ。native の `can_skip_send` が `alt_frame` の値で比べるのと同じ条件）。
+    pub alt_idle: bool,
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -295,6 +299,9 @@ impl Shown {
             view: state.view,
             pressed: pressed_text(state).to_string(),
             at_rest: is_at_rest(state),
+            alt_idle: state.alt_x.abs() <= STICK_EPSILON
+                && state.alt_y.abs() <= STICK_EPSILON
+                && pressed_text(state) == alt_pressed(state.alt_button),
         }
     }
 }
@@ -307,15 +314,9 @@ fn paragraphs(s: &GamepadShowState) -> Vec<String> {
 
 /// `frame` を適用せずスキップしてよいかを判定する（native の `can_skip_send` と同じ考え方。無駄な再描画を避ける）。
 ///
-/// Web DOM 出力では代替入力ウィジェット（スライダー・チェックボックス）が
-/// `Node::Widget` の空 `div` プレースホルダとして描画され実際には操作できない
-/// （`fandhe-web-dom` の `dom_tree.rs` 参照、既存の天井）ため、`alt_x`/`alt_y`/`alt_button` は
-/// 常に既定値のままで変化しない。`DisconnectedAlt`/`UnsupportedAlt` の判定は
-/// view と静止状態の一致だけを見れば足り、native の `can_skip_send` のように
-/// alt 側を比較する必要はない。
-// ponytail: `Node::Widget` の実 DOM マッピングを導入して代替入力が実際に操作
-// できるようになったら、alt 側の変化も比較対象へ足す必要がある
-// （upgrade path、`fandhe-web-dom` の `dom_tree.rs`/`mount.rs` 側の実装が前提）。
+/// DOM 出力の代替入力（スライダー・チェックボックス）は実際の `input` で、`change` が `alt_x`/`alt_y`/`alt_button` を
+/// 書き換える（`fandhe-web-dom` の `mount.rs` の `attach_change`）。未接続・非対応では view と静止に加えて
+/// [`Shown::alt_idle`] も見る。見ないと、スライダーを動かしても次の rAF で反映を省き、玉が動かない（#1690）。
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn can_skip(shown: &Shown, frame: &Frame) -> bool {
     match frame {
@@ -326,8 +327,12 @@ pub(crate) fn can_skip(shown: &Shown, frame: &Frame) -> bool {
                 && *x == 0.0
                 && *y == 0.0
         }
-        Frame::Disconnected => shown.view == GamepadView::DisconnectedAlt && shown.at_rest,
-        Frame::Unsupported => shown.view == GamepadView::UnsupportedAlt && shown.at_rest,
+        Frame::Disconnected => {
+            shown.view == GamepadView::DisconnectedAlt && shown.at_rest && shown.alt_idle
+        }
+        Frame::Unsupported => {
+            shown.view == GamepadView::UnsupportedAlt && shown.at_rest && shown.alt_idle
+        }
     }
 }
 
@@ -640,6 +645,7 @@ mod tests {
             view: GamepadView::DisconnectedAlt,
             pressed: String::new(),
             at_rest: true,
+            alt_idle: true,
         };
         assert!(can_skip(&shown, &Frame::Disconnected));
     }
@@ -650,6 +656,7 @@ mod tests {
             view: GamepadView::DisconnectedAlt,
             pressed: String::new(),
             at_rest: true,
+            alt_idle: true,
         };
         assert!(!can_skip(&shown, &Frame::Unsupported));
     }
@@ -660,6 +667,7 @@ mod tests {
             view: GamepadView::Connected,
             pressed: String::new(),
             at_rest: true,
+            alt_idle: true,
         };
         let frame = Frame::Connected {
             x: 0.0,
@@ -675,6 +683,7 @@ mod tests {
             view: GamepadView::Connected,
             pressed: String::new(),
             at_rest: true,
+            alt_idle: true,
         };
         let frame = Frame::Connected {
             x: 0.5,
@@ -682,6 +691,42 @@ mod tests {
             pressed: String::new(),
         };
         assert!(!can_skip(&shown, &frame));
+    }
+
+    /// 未接続・非対応で代わりのスライダーを動かす・チェックボックスを切り替えると、次の rAF で反映を省かず、
+    /// 玉が動き出し押下中の行が変わる。写しが view と静止だけだと省いてしまう（#1690）。
+    #[test]
+    fn can_skip_false_when_alt_input_changes_while_disconnected_or_unsupported() {
+        use fandhe_core::screens::gamepad_show::{set_alt_button, set_alt_x, set_alt_y};
+        for (frame, apply) in [
+            (
+                Frame::Disconnected,
+                apply_disconnected as fn(&mut GamepadShowState, f32),
+            ),
+            (Frame::Unsupported, apply_unsupported),
+        ] {
+            let at_rest = || {
+                let mut s = GamepadShowState::default();
+                apply(&mut s, DEFAULT_DT);
+                assert!(can_skip(&Shown::of(&s), &frame));
+                s
+            };
+            let edits: [fn(&mut GamepadShowState); 3] = [
+                |s| set_alt_x(s, 1.0),
+                |s| set_alt_y(s, -1.0),
+                |s| set_alt_button(s, true),
+            ];
+            for edit in edits {
+                let mut s = at_rest();
+                edit(&mut s);
+                assert!(!can_skip(&Shown::of(&s), &frame), "{frame:?}");
+                let before = paragraphs(&s);
+                for _ in 0..5 {
+                    apply(&mut s, MAX_DT);
+                }
+                assert_ne!(paragraphs(&s), before, "玉の位置か押下中の行が変わる");
+            }
+        }
     }
 
     /// その場の反映でも写し（`Shown`）を今の状態へ合わせていれば、スティックを戻した後も玉が止まるまで反映が続く。
