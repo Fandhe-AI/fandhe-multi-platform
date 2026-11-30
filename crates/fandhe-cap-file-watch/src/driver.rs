@@ -487,6 +487,21 @@ fn pick_folder() -> Result<Option<std::path::PathBuf>, FileWatchError> {
     }
 }
 
+/// DOM 出力の画面の `p`（状態・失敗・記録の行）に出す文（#844）。記録は `ul > li > p` の 1 行 1 件で、新しい順。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &fandhe_core::screens::file_watch_show::FileWatchShowState) -> Vec<String> {
+    use fandhe_core::Node;
+    use fandhe_core::screens::file_watch_show::{error_text, record_row, status_text};
+    let rows = (0..s.records.len()).map(|i| match record_row(s, i) {
+        Node::Text(t) => t,
+        _ => String::new(),
+    });
+    [status_text(s), error_text(s)]
+        .into_iter()
+        .chain(rows)
+        .collect()
+}
+
 // ---- Web の DOM 出力の画面（wasm32）---------------------------------------------------------
 
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面。マウントごとに observer を 1 つ持ち、OPFS 直下の
@@ -518,7 +533,7 @@ mod web_screen {
     use wasm_bindgen::JsValue;
     use wasm_bindgen_futures::spawn_local;
 
-    use super::{OP_FAILED, START_FAILED, WORK_DIR_NAME, records_from};
+    use super::{OP_FAILED, START_FAILED, WORK_DIR_NAME, paragraphs, records_from};
     use crate::contract::{FolderScan, WatchSignal};
     use crate::web::{self, Observer, SampleOp};
 
@@ -641,11 +656,43 @@ mod web_screen {
             }) else {
                 return;
             };
-            applier.apply(move |s| apply_scan(s, generation, changes, count, truncated));
+            // 記録の反映は全再構築せず、一覧の行と文だけを書き換える（#844。6 つのボタンの click を落とさない）。
+            // 反映はフェーズを変えずボタンの並びも同じで、effect に観測させる要求も生まない。
+            applier.apply_in_place(
+                move |s| apply_scan(s, generation, changes, count, truncated),
+                patch_records,
+            );
             if !again {
                 return;
             }
         }
+    }
+
+    /// 記録の一覧（root で唯一の `ul`）の `li > p` を記録の件数に合わせ、`p` の文を書き換える（#844）。
+    /// 増えた行は一覧の先頭へ足し、上限で溢れた行は末尾から外す（`apply_scan` の `push_front`・`pop_back` と同じ向き）。
+    fn patch_records(root: &web_sys::Element, s: &State) -> bool {
+        let (Ok(Some(ul)), Some(doc)) = (
+            root.query_selector("ul"),
+            web_sys::window().and_then(|w| w.document()),
+        ) else {
+            return false;
+        };
+        let want = s.records.len();
+        for _ in (ul.child_element_count() as usize)..want {
+            let (Ok(li), Ok(p)) = (doc.create_element("li"), doc.create_element("p")) else {
+                return false;
+            };
+            if li.append_child(&p).is_err() || ul.prepend_with_node_1(&li).is_err() {
+                return false;
+            }
+        }
+        while ul.child_element_count() as usize > want {
+            match ul.last_element_child() {
+                Some(li) => li.remove(),
+                None => return false,
+            }
+        }
+        fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
     }
 
     enum StartError {
@@ -939,6 +986,52 @@ pub fn discard_file_watch_scan(request_id: u64) -> bool {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
+    /// 記録の反映を一覧の行と `p` の書き換えだけで済ませても、全再構築と同じ表示になる（#844）。
+    /// ボタンは反映の前後で同じ並びのまま残り、`p` は状態・失敗・新しい順の記録の順に並ぶ。
+    #[test]
+    fn records_patch_matches_full_render() {
+        use super::paragraphs;
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::file_watch_show::{
+            FileWatchShowState, RecordKind, StartInfo, apply_scan, current_screen, finish_start,
+            start,
+        };
+        let mut before = FileWatchShowState::default();
+        start(&mut before);
+        let info = StartInfo {
+            folder: "f".into(),
+            count: 0,
+            truncated: false,
+        };
+        finish_start(&mut before, 1, Ok(info));
+        let full = |s: &FileWatchShowState| render_headless(&current_screen(s), s);
+        let buttons = |lines: Vec<String>| -> Vec<String> {
+            lines.into_iter().filter(|l| l.starts_with('(')).collect()
+        };
+        let mut after = before.clone();
+        apply_scan(
+            &mut after,
+            1,
+            vec![(RecordKind::Created, "a".into())],
+            1,
+            false,
+        );
+        let changes = vec![
+            (RecordKind::Modified, "a".into()),
+            (RecordKind::Created, "b".into()),
+        ];
+        apply_scan(&mut after, 1, changes, 2, false);
+        assert_eq!(after.records.len(), 3);
+        assert_eq!(buttons(full(&after)), buttons(full(&before)));
+        let texts: Vec<String> = full(&after)
+            .into_iter()
+            .skip(1)
+            .filter(|l| !l.starts_with('('))
+            .collect();
+        assert_eq!(paragraphs(&after), texts);
+        assert!(texts[2].contains(" b"), "{texts:?}");
+    }
+
     /// フォルダ選択は macOS・Windows 以外で `Unsupported`（成功にも別種の失敗にもしない）。#1194 で `fandhe-device` から移した。
     #[test]
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]

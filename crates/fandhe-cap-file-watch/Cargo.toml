@@ -28,7 +28,8 @@ fandhe-platform-web = { path = "../fandhe-platform-web" }
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
-web-sys = { workspace = true, features = ["Window", "Navigator", "Performance"] }
+# 記録の一覧のその場の更新（`driver.rs` の `patch_records`、#844）が `Document`・`Element`・`Node` を使う。
+web-sys = { workspace = true, features = ["Window", "Navigator", "Performance", "Document", "Element", "Node"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { path = "../fandhe-platform-android" }

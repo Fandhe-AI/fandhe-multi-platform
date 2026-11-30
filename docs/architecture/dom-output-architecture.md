@@ -146,7 +146,8 @@ DOM イベント（input/click）
 
 その場の更新にした機能: camera-preview-stream（`img` の `src` と案内文）、picture-in-picture（プレビューの `img` の
 `src` と `p` の文）、motion-raw-sensors・memory-pressure・app-lifecycle・compass-heading・media-playback・location・
-mic-record・speech-recognition・screen-capture・ar・background-download・midi・sleep-lock-events・user-idle（`p` の文）。
+mic-record・speech-recognition・screen-capture・ar・background-download・midi・sleep-lock-events・user-idle・
+drag-drop（`p` の文）、file-watch（記録の一覧の `li > p` を記録の数に合わせ、増えた行を先頭へ足してから `p` の文）。
 
 background-download は、次のポーリングを空の `apply`（全再構築して effect に読み出しを起こさせる）で予約していた。
 タイマーから読み出しを直接起こし、effect が最後に見た世代を読み出しの起点にする（世代は開始・取り消しの押下でだけ進み、
@@ -165,11 +166,9 @@ background-download は、次のポーリングを空の `apply`（全再構築�
 
 | 機能 | 繰り返しの源 | 出ている操作 | 寄せ方 |
 | --- | --- | --- | --- |
-| file-watch | 変更の知らせ | ボタン 6 | 記録の一覧（最大 200 行の `p`）が知らせのたびに伸び、`p` の数が合わない。一覧の先頭へ足す |
 | gamepad | 毎 rAF | スライダー 2・チェックボックス | `p` に加えて canvas を描き直す |
 | tilt-motion | 毎 rAF | スライダー 2 | 同上 |
 | pen-stylus | 毎 rAF（ペンの入力中） | 消す | 同上 |
-| drag-drop | `dragover`・rAF | なし | drop 先の要素を残す（作り直すと `dragover` を取りこぼしうる） |
 
 文だけの機能で、出ている操作がフェーズや値で入れ替わるもの（midi の「消去」は最初のノートで出る）は、
 反映の前後でボタンの並びが変わらないときだけ `patch` が `true` を返す。
