@@ -76,8 +76,11 @@ begin / poll / discard 型の入口も出します。同期の入口が OS の�
 | --- | --- | --- | --- |
 | `register` | イベントループの開始前（main thread） | 入口（feature で選んだとき）か利用者の `main`（5.3 節） | URL scheme の受信、背景転送の完了通知 |
 | `shutdown`・`stop_shared_*` | アプリの終了（ウィンドウを閉じる経路） | 登録表（3.4 節） | 子プロセス・OS のセッションの停止 |
-| `reset_*` | Android の Activity 再生成の前 | 登録表（3.4 節） | 保留中の要求と処理済み世代の破棄 |
+| `reset_*` | Android の Activity 再生成の前（Android では空の表を回すだけ。下記） | 登録表（3.4 節） | 保留中の要求と処理済み世代の破棄 |
 
+- Android ではホストの破棄でプロセスを終わらせ（[android-process-lifecycle.md](android-process-lifecycle.md)）、
+  `android_main` が 1 プロセスで 1 回しか呼ばれません。`reset_*` は新しいプロセスの空の表を回すだけで、
+  前の Activity の要求はプロセスと一緒に消えます。片付けは `onHostDestroyed` の中で同期に済ませます
 - `register` は引数を取ることがあります（`fandhe_cap_spotlight_index::register(URL_PREFIX)`）
 - 表の外にも、入口が起動前に呼ぶ Windows の処理があります。タスク スケジューラによる再起動の判定と実行
   （`fandhe_cap_background_task::parse_scheduled_args`・`run_scheduled`）、ファイル起動の経路の登録
