@@ -7,6 +7,7 @@ import android.graphics.Matrix;
 
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.common.MlKitException;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
@@ -16,6 +17,7 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -30,14 +32,14 @@ import java.util.concurrent.Executors;
 // 向き: EXIF は Rust が読み、時計回りの回転角 `degrees` と「回転の前に左右反転するか」`mirror` を渡す（Issue #1699。
 // 反転を含む EXIF 2・4・5・7 を回転だけで扱わない）。反転は Bitmap で行い、回転は `InputImage.fromBitmap` に任せる。
 //
-// Bitmap は ML Kit の完了（成功・失敗の両方）まで持ち、完了リスナーで recycle する。反転で作り直したときは元の Bitmap を
-// すぐ recycle する。`process` の前に失敗した経路でも recycle する。画像・認識した文字・id はログへ出さない。
+// Bitmap は ML Kit の完了（成功・失敗の両方）まで持ち、`run` の finally の 1 か所で recycle する（OutOfMemoryError を含む
+// どの失敗でも）。反転で作り直したときは元の Bitmap をすぐ recycle する。画像・認識した文字・id はログへ出さない。
 final class ImageRecognitionHelper {
     private static final int CODE_OK = 0;
     private static final int CODE_UNSUPPORTED = 1;
     private static final int CODE_FAILED = 2;
 
-    // GMS 判定・復号・process・完了リスナーをすべてここで直列に回す（設計 §6）。
+    // GMS 判定・復号・process とその完了待ち（`Tasks.await`）をすべてここで直列に回す（設計 §6）。
     private static final Executor WORKER = Executors.newSingleThreadExecutor();
     // プロセスの間 1 つだけ使い続ける（close しない。設計 §6）。WORKER の上でだけ触る。
     private static TextRecognizer recognizer;
@@ -64,49 +66,44 @@ final class ImageRecognitionHelper {
             finish(id, CODE_UNSUPPORTED, null);
             return;
         }
-        Bitmap bmp;
+        // 復号から結果の収集までを 1 つの try に入れ、Bitmap の解放は finally の 1 か所だけで行う。
+        // OutOfMemoryError を含むどの失敗でも Bitmap を解放し、finish を 1 回だけ呼ぶ（設計 §6）。
+        Bitmap bmp = null;
+        int code = CODE_FAILED;
+        String[] lines = null;
         try {
             bmp = decode(bytes, maxSide);
             if (bmp != null && mirror) {
                 bmp = flip(bmp);
             }
-        } catch (OutOfMemoryError | RuntimeException e) {
-            bmp = null;
-        }
-        if (bmp == null) {
-            finish(id, CODE_FAILED, null);
-            return;
-        }
-        Bitmap owned = bmp;
-        try {
-            if (recognizer == null) {
-                recognizer = TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
+            if (bmp != null) {
+                if (recognizer == null) {
+                    recognizer = TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
+                }
+                // 完了までこのワーカーで待つ。前の process が終わるまで次の要求を始めないため、共有の recognizer に
+                // process が重ならない（discard の直後に次を選んでも、前の Task の完了を待ってから始まる）。
+                lines = collect(Tasks.await(recognizer.process(InputImage.fromBitmap(bmp, degrees))));
+                code = lines != null ? CODE_OK : CODE_FAILED;
             }
-            recognizer.process(InputImage.fromBitmap(owned, degrees))
-                    .addOnCompleteListener(WORKER, task -> {
-                        owned.recycle();
-                        int code = CODE_FAILED;
-                        String[] lines = null;
-                        try {
-                            if (task.isSuccessful()) {
-                                lines = collect(task.getResult());
-                                code = lines != null ? CODE_OK : CODE_FAILED;
-                            } else {
-                                Exception e = task.getException();
-                                boolean unavailable = e instanceof MlKitException
-                                        && ((MlKitException) e).getErrorCode() == MlKitException.UNAVAILABLE;
-                                code = unavailable ? CODE_UNSUPPORTED : CODE_FAILED;
-                            }
-                        } catch (RuntimeException e) {
-                            code = CODE_FAILED;
-                            lines = null;
-                        }
-                        finish(id, code, lines);
-                    });
-        } catch (RuntimeException e) {
-            owned.recycle();
-            finish(id, CODE_FAILED, null);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            boolean unavailable = cause instanceof MlKitException
+                    && ((MlKitException) cause).getErrorCode() == MlKitException.UNAVAILABLE;
+            code = unavailable ? CODE_UNSUPPORTED : CODE_FAILED;
+            lines = null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            code = CODE_FAILED;
+            lines = null;
+        } catch (OutOfMemoryError | RuntimeException e) {
+            code = CODE_FAILED;
+            lines = null;
+        } finally {
+            if (bmp != null) {
+                bmp.recycle();
+            }
         }
+        finish(id, code, lines);
     }
 
     // 寸法だけ先に読み、長辺が maxSide 以下になるまで 2 の冪で間引いて復号する。復号できなければ null。
@@ -127,17 +124,11 @@ final class ImageRecognitionHelper {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
     }
 
-    // 左右反転した Bitmap を返し、元は recycle する。失敗したら元を recycle して例外をそのまま投げる。
+    // 左右反転した Bitmap を返し、元は recycle する。失敗したら例外をそのまま投げる（元は呼び出し側の finally が解放する）。
     private static Bitmap flip(Bitmap src) {
         Matrix m = new Matrix();
         m.preScale(-1f, 1f);
-        Bitmap out;
-        try {
-            out = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, false);
-        } catch (OutOfMemoryError | RuntimeException e) {
-            src.recycle();
-            throw e;
-        }
+        Bitmap out = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, false);
         if (out != src) {
             src.recycle();
         }

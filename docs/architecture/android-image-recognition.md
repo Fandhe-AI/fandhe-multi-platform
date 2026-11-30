@@ -35,7 +35,7 @@ ML Kit Text Recognition v2 を使い、GMS が無い・使えない端末では 
   └ 選択 → validate_photo → precheck（辺・画素数）→ EXIF の向きを読む → ImageRecognitionHelper.recognize を JNI で呼ぶ（すぐ戻る）
 ImageRecognitionHelper（Java、自前の直列のワーカー）
   └ GMS 判定 → 縮小して復号 →（反転があれば）左右反転 → ML Kit process(InputImage、回転角つき)
-ML Kit の完了（Java の完了リスナー、同じワーカー）
+ML Kit の完了（同じワーカーが Tasks.await で待つ。待つ間、次の要求は始まらない）
   └ nativeOnImageRecognitionResult(requestId, code, lines) を 1 回だけ呼ぶ → slot へ置く → request_repaint
 画面 effect / poll_image_recognition
   └ slot から 1 回だけ取り出す
@@ -94,13 +94,15 @@ ML Kit の完了（Java の完了リスナー、同じワーカー）
 
 - ホストの破棄ではプロセスごと終わる（`android-process-lifecycle.md` 2.3 節）。進行中の OCR は途中で切れ、結果は届かない。
   再生成をまたぐ要求の引き継ぎ・`reset_*`・`register_teardown()` の Android 分は足さない
-- `Bitmap` は ML Kit の完了（成功・失敗の両方）まで持ち、完了リスナーの中で `recycle()` する。`process` の前に失敗した経路でも
-  `recycle()` する（契約表 5・9）
+- `Bitmap` は ML Kit の完了（成功・失敗の両方）まで持ち、`run` の `finally` の 1 か所で `recycle()` する。`process` の前・
+  結果の収集で失敗した経路（`OutOfMemoryError` を含む）でも同じ `finally` で解放し、code 2 で 1 回だけ返す（契約表 5・9）
 - 左右反転では、反転後の `Bitmap` ができた時点で元の `Bitmap` を `recycle()` する（`createBitmap` が同じものを返したときは除く）。
-  反転に失敗したときも元を `recycle()` してから code 2 で返す。同時に持つのは反転の間の 2 枚まで（#1699）
+  反転に失敗したときも元は上の `finally` で `recycle()` し、code 2 で返す。同時に持つのは反転の間の 2 枚まで（#1699）
 - ML Kit の `TextRecognizer` は Java の static に 1 つだけ作り、プロセスの間使い続ける（`close()` しない）。プロセスの終了で OS が
   解放する。要求ごとに作って閉じる形にしないため、閉じ損ねの経路が無い
-- Java のワーカーは 1 本の直列の `Executor`（契約表 11）。GMS 判定・復号・`process` の呼び出し・完了リスナーをすべてここで回す
+- Java のワーカーは 1 本の直列の `Executor`（契約表 11）。GMS 判定・復号・`process` の呼び出しと、その完了を
+  `Tasks.await` で待つところまでをすべてここで回す。前の `Task` が終わるまで次の要求の `process` を始めないため、共有の
+  `TextRecognizer` に `process` が重ならない（discard の直後に次を選んだときも同じ。discard した要求の結果は §5 のとおり捨てる）
 
 ## 7. 実装の分け方
 
@@ -141,5 +143,5 @@ Android で加わる守らない範囲:
 
 - bundled 版が GMS の無い端末で動くか。動くと分かっても、方針（#335）を変えるまでは GMS の判定を外さない
 - 日本語の精度（実機確認 #13）。APK の増分は §8 の実測
-- ML Kit の完了リスナーが要求ごとに必ず 1 回呼ばれるか（成功・失敗のどちらか）。公式文書の `Task` の契約に従う前提で、
+- ML Kit の `Task` が要求ごとに必ず完了するか（成功・失敗のどちらか）。公式文書の `Task` の契約に従う前提で、
   エミュレータ（GMS あり）で成功の経路を fake なしで通した（#1697）。失敗の経路は実機確認 #13 で見る
