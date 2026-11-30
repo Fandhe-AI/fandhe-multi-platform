@@ -17,10 +17,13 @@
 //!   期限切れ（`compass::NO_READING_TIMEOUT_MS` の間値が届かない）・その他の失敗はそれぞれ別表示
 //! - 位置・NSError・OS 固有値をログへ出さない（security.md A09）
 //!
-//! # カメラ映像（`ar-camera-view`、iOS）
+//! # カメラ映像（`ar-camera-view`、iOS・Android）
 //!
 //! - 映像は [`ArTracking::read`] が値ありを返した同じ読み取りでだけ取る。新しい経路・タイマー・
 //!   OS コールバックのリスナーは足さない
+//! - Android は ARCore の `Frame` がワーカーの `update` の間しか使えないため、その `update` の直後に同じワーカーで
+//!   CPU 画像を縮めた写しを 1 枚だけ Rust に持ち、[`ArTracking::read_frame`] は直前の `read` の `epoch` と
+//!   一致する写しを返す（OS の画像は `update` の中で閉じる。`docs/architecture/android-ar-camera-view.md`）
 //! - 取れない形式・未着（二面の YCbCr でない・フレームが無い・寸法や stride の検査不合格）は
 //!   「映像なし」として扱い、失敗にも成功にもしない。形式違いや欠けを画像に見せかけない
 //! - 停止・失敗・背景・中断では映像を捨て、直前の映像を残さない。古い世代の映像も捨てる
