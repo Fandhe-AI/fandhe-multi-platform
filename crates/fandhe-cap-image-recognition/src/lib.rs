@@ -20,6 +20,10 @@
 #![cfg_attr(not(any(target_os = "ios", target_os = "macos")), forbid(unsafe_code))]
 #![cfg_attr(any(target_os = "ios", target_os = "macos"), deny(unsafe_code))]
 
+// Java の結果コードの写像と EXIF の向き。JNI の配線（#1697）までホストの試験からだけ使う。
+#[cfg(test)]
+mod android;
+
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 mod contract;

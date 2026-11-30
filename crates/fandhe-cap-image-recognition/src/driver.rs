@@ -509,7 +509,7 @@ mod unsupported_effect {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::contract::UnsupportedTextRecognizer;
     use fandhe_core::screens::image_recognize::{
@@ -535,7 +535,7 @@ mod tests {
     }
 
     /// 幅 × 高さをヘッダーに持つ PNG（IHDR の先頭だけ。形式判定とヘッダー検査にだけ使う）。
-    fn png_with_size(w: u32, h: u32) -> PickedPhoto {
+    pub(crate) fn png_with_size(w: u32, h: u32) -> PickedPhoto {
         let mut b = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
         b.extend_from_slice(b"IHDR");
         b.extend_from_slice(&w.to_be_bytes());
