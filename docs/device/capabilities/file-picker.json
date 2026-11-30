@@ -65,7 +65,7 @@
       "sourceName": [
         "ファイルダイアログ"
       ],
-      "detail": "できている（未確認）",
+      "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実装済み（実ブラウザ未確認）",
       "impl": "`crates/fandhe-cap-file-picker/src/web.rs` + `crates/fandhe-cap-file-picker/src/driver.rs`（公開入口・DOM 出力の画面の effect） + `crates/fandhe-platform-web/src/hidden_input.rs` + `crates/fandhe-web-dom/src/demo.rs`、Issue 旧#875・#1515"
     }

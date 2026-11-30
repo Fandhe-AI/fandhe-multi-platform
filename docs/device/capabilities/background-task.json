@@ -55,7 +55,7 @@
     },
     "web": {
       "status": "done",
-      "detail": "できている（Chrome 系・secure context 限定）",
+      "detail": "できている（実ブラウザ確認待ち・Chrome 系・secure context 限定）",
       "api": "Background Synchronization API（Service Worker の `sync` イベント）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API",
       "safari": "非対応（WebKit Standards Positions で否定的。Chrome 系のみ対応）",
