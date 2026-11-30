@@ -192,9 +192,18 @@ gamepad・tilt-motion・pen-stylus の盤面は、`CanvasWidget` を `fandhe-web
 - 機能 crate: `apply_in_place` の `patch` で `patch_paragraphs(root, &paragraphs(s)) && applier.patch_canvases(root, s)`
   を返す。ボタンが入れ替わりうる機能は midi の `keeps_buttons` で先に確かめる
 
-子要素の置き換えは `to_html`（属性値と本文をエスケープする）の文字列を `innerHTML` に入れる。盤面の子は円と矩形の
-`div` だけで、利用者の文字列は入らない。スライダー・チェックボックス・「消す」は盤面の外にあり、置き換えの対象外。
-`div.fandhe-canvas` 自体は残すため、pen-stylus の描いている最中の pointer の流れも切れない。
+子要素は、全再構築と同じ `build_element`（`mount.rs`。`create_element`・`set_attribute`・`set_text_content` だけで
+組む）で新しい盤面の子を作り、古い子を外してから `append_child` で足す。`style`・`aria-label` も `set_attribute` で
+書く。§2.6 のとおり `inner_html` へ文字列は渡さない（§2.6 に例外は設けない）。スライダー・チェックボックス・
+「消す」は盤面の外にあり、置き換えの対象外。`div.fandhe-canvas` 自体は残すため、pen-stylus の描いている最中の
+pointer の流れも切れない。
+
+gamepad・tilt-motion は、rAF で変化が無いフレームの物理を飛ばすため、表示中の内容の写し `SHOWN`（`driver.rs` の
+`web_screen`）を持つ。今は `effect` だけが `SHOWN` を書くが、`apply_in_place` は `effect` を呼ばない。そのままだと
+`SHOWN` が最後の全再構築の時点で止まり、スティック・傾きが戻ったときに `can_skip` が「止まっている」と見て反映を
+飛ばし、ボールが途中で止まる。このため `SHOWN` の書き込みを `record_shown(mount_id, state)` に切り出し、`effect` と
+`patch` の両方から呼ぶ。`patch` では反映の成否より先に呼ぶ（`false` で全再構築へ倒れたときは `effect` がもう一度
+同じ値を書くだけ）。
 
 ponytail: 1 フレームごとに画面全体の `build_dom_tree` を組み、盤面だけを使う（DOM の作成は盤面の子に限る）。
 画面が大きくなって重ければ、盤面の `Node` だけを変換する口を `fandhe-web-dom` に足す。
@@ -211,8 +220,8 @@ ponytail: 1 フレームごとに画面全体の `build_dom_tree` を組み、�
 
 | 機能 | 反映を起こす所 | 書き換えてよい条件 |
 | --- | --- | --- |
-| gamepad | rAF（表示中の値と違うときだけ `apply`） | 接続・未接続・非対応の切り替えで文と盤面の数が変わらないとき |
-| tilt-motion | rAF（同上） | 読み取りの値だけが変わるとき |
+| gamepad | rAF（`SHOWN` と違うときだけ反映） | 接続・未接続・非対応の切り替えで文と盤面の数が変わらないとき。その場の反映の後も `SHOWN` が今の状態と一致し、スティックを戻すとボールが止まるまで反映が続く |
+| tilt-motion | rAF（同上） | 読み取りの値だけが変わるとき。`SHOWN` の条件は gamepad と同じ |
 | pen-stylus | rAF 1 本で 1 フレームの操作をまとめて反映 | 失敗の確定（`apply_failure`）は全再構築のまま |
 
 rAF からの反映は effect の読み出しを介さないため、#1686 の落とし穴（操作中の読み出し）は起きない。
