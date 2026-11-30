@@ -175,6 +175,48 @@ background-download は、次のポーリングを空の `apply`（全再構築�
 反映の前後でボタンの並びが変わらないときだけ `patch` が `true` を返す。
 値が届いている間にボタンが 1 回で効くかは、自動の click では再現しないため実ブラウザで人が確かめる。
 
+##### canvas の描き直し（設計。公開 API の追加が要るため未実装）
+
+gamepad・tilt-motion・pen-stylus の盤面は、`CanvasWidget` を `fandhe-web-dom` の `convert_node` が
+`div.fandhe-canvas`（円・内側の矩形を絶対配置の `div` にしたもの）へ変換して描く。`fandhe-web-dom` が機能 crate に
+依存するため、機能 crate からはこの変換を呼べない（循環）。`p` だけを書き換えると盤面が止まるため、
+次の公開 API を足してから寄せる。
+
+- `fandhe-platform-web`: 型 `CanvasPatch<S> = Rc<dyn Fn(&Element, &S) -> bool>` と、レンダラ向けの
+  `Applier::with_canvas_patch(self, patch) -> Self`、機能向けの `Applier::patch_canvases(&self, root, state) -> bool`
+  を足す。レンダラが `patch` を渡していなければ `false`（全再構築へ倒す）。`Applier::new` の引数は変えない
+- `fandhe-web-dom`: マウントで `Applier` を作るとき、画面関数から `CanvasPatch` を組んで渡す。中身は
+  `build_dom_tree` の結果から `.fandhe-canvas` を文書順に集め、root 配下の `.fandhe-canvas` と数が合えば、
+  各要素の `style`・`aria-label` と子要素だけを置き換える。数が違う、または盤面の子にイベントの付く要素
+  （ボタン・入力）があれば何も書かずに `false`
+- 機能 crate: `apply_in_place` の `patch` で `patch_paragraphs(root, &paragraphs(s)) && applier.patch_canvases(root, s)`
+  を返す。ボタンが入れ替わりうる機能は midi の `keeps_buttons` で先に確かめる
+
+子要素の置き換えは `to_html`（属性値と本文をエスケープする）の文字列を `innerHTML` に入れる。盤面の子は円と矩形の
+`div` だけで、利用者の文字列は入らない。スライダー・チェックボックス・「消す」は盤面の外にあり、置き換えの対象外。
+`div.fandhe-canvas` 自体は残すため、pen-stylus の描いている最中の pointer の流れも切れない。
+
+ponytail: 1 フレームごとに画面全体の `build_dom_tree` を組み、盤面だけを使う（DOM の作成は盤面の子に限る）。
+画面が大きくなって重ければ、盤面の `Node` だけを変換する口を `fandhe-web-dom` に足す。
+
+採らなかった案:
+
+- 円と矩形の変換（`circle_to_dom_node`・`inset_rect_to_dom_node`）を `fandhe-platform-web` へ移し、機能 crate が
+  盤面を組む。`CanvasWidget` の `sync_from_state`・`measure`・`paint` と盤面の `div` の形を 3 つの機能 crate が
+  それぞれ知ることになり、レンダラの出力の形が機能 crate に漏れる
+- 画面全体を差分で書き換える汎用の照合（reconcile）。各機能の `paragraphs(s)` も要らなくなるが、構造の照合・
+  イベントの付け直しの範囲が大きく、#844 の残り 3 機能に対して過大
+
+各機能で寄せる条件（実装の PR で試験に固定する）:
+
+| 機能 | 反映を起こす所 | 書き換えてよい条件 |
+| --- | --- | --- |
+| gamepad | rAF（表示中の値と違うときだけ `apply`） | 接続・未接続・非対応の切り替えで文と盤面の数が変わらないとき |
+| tilt-motion | rAF（同上） | 読み取りの値だけが変わるとき |
+| pen-stylus | rAF 1 本で 1 フレームの操作をまとめて反映 | 失敗の確定（`apply_failure`）は全再構築のまま |
+
+rAF からの反映は effect の読み出しを介さないため、#1686 の落とし穴（操作中の読み出し）は起きない。
+
 ### 2.5 選択導線のインターフェース（S3 で実装確定）
 
 画面単位で出力方式を選べる API として、`Screen<S>` を保持する側（アプリ・プロトタイプ層）が
