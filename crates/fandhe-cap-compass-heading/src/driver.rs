@@ -284,6 +284,13 @@ pub fn compass_show_effect(state: &CompassShowState, sender: &CompletionSender<C
     );
 }
 
+/// DOM 出力の画面の `p`（方位・基準と精度の 2 行）に出す文。値の反映は全再構築せずこれだけを書き換える（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &CompassShowState) -> Vec<String> {
+    use fandhe_core::screens::compass_show::{detail_text, heading_text};
+    vec![heading_text(s), detail_text(s)]
+}
+
 /// DOM 出力の画面の 1 回の tick の判定（`setInterval` から呼ばれる。時刻は `performance.now()` の ms）。
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Debug, Default)]
@@ -361,7 +368,7 @@ mod web_screen {
 
     use wasm_bindgen::prelude::*;
 
-    use super::{ScreenTick, Step, to_view};
+    use super::{ScreenTick, Step, paragraphs, to_view};
     use crate::contract::{Compass, CompassFailure, READ_INTERVAL};
     use crate::web::{WebCompass, is_pending, resume_count};
     use fandhe_core::screens::compass_show::{
@@ -436,7 +443,12 @@ mod web_screen {
                 Some((session, Step::Fail(v))) => fail(&applier, session, v),
                 Some((session, Step::Send(h))) => {
                     let v = h.map(to_view);
-                    applier.apply(move |s| apply_reading(s, session, v));
+                    // 全再構築すると「停止」の click が成立しないため、2 行の文だけを書き換える（#844）。
+                    // 値の反映は購読の希望を変えず、ボタンは入れ替わらない。
+                    applier.apply_in_place(
+                        move |s| apply_reading(s, session, v),
+                        |root, s| fandhe_platform_web::patch_paragraphs(root, &paragraphs(s)),
+                    );
                 }
                 _ => {}
             }
@@ -887,6 +899,29 @@ mod tests {
             t.step(Ok(None), false, false, 1, 13_001.0),
             Step::Fail(CompassFailureView::NoReading)
         );
+    }
+
+    /// 値の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    #[test]
+    fn reading_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::compass_show::{apply_reading, current_screen};
+        let mut before = CompassShowState::default();
+        start(&mut before);
+        let live = HeadingView {
+            degrees: 123.4,
+            accuracy: AccuracyView::High,
+        };
+        for v in [Some(live), None] {
+            let mut after = before.clone();
+            apply_reading(&mut after, before.session, v);
+            let texts = paragraphs(&after);
+            let shown = render_headless(&current_screen(&before), &before);
+            let mut patched = vec![shown[0].clone()];
+            patched.extend(texts.iter().cloned());
+            patched.extend(shown.into_iter().skip(1 + texts.len()));
+            assert_eq!(render_headless(&current_screen(&after), &after), patched);
+        }
     }
 
     #[test]

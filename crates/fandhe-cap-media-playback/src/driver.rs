@@ -417,6 +417,22 @@ pub(crate) fn register_teardown() {
 #[cfg(target_arch = "wasm32")]
 pub use dom::audio_play_effect;
 
+/// DOM 出力の画面の `p`（状態・失敗・位置・OS のメディア・OS の操作の 5 行）に出す文。再生中の位置の反映は全再構築せず
+/// これだけを書き換える（#844）。ボタンは状態によらず 3 つとも出るため入れ替わらない。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &AudioPlayState) -> Vec<String> {
+    use fandhe_core::screens::audio_play::{
+        error_text, os_command_text, os_media_text, position_text, status_text,
+    };
+    vec![
+        status_text(s),
+        error_text(s),
+        position_text(s),
+        os_media_text(s),
+        os_command_text(s),
+    ]
+}
+
 /// 開始から期限以上経ったか（`performance.now()` の単調時計、ミリ秒）。
 #[cfg(any(target_arch = "wasm32", test))]
 fn is_late(started_ms: f64, now_ms: f64) -> bool {
@@ -667,8 +683,22 @@ mod dom {
             }) else {
                 return;
             };
-            let a = applier.clone();
-            spawn_local(async move { snapshot_to(&a, g, AudioPhase::Playing, snap) });
+            let update = AudioUpdate::Snapshot {
+                phase: AudioPhase::Playing,
+                position_ms: snap.position_ms,
+                duration_ms: snap.duration_ms,
+            };
+            // 全再構築すると再生・一時停止・停止の click が成立しないため、文だけを書き換える（#844）。
+            // 再生中のままのときだけ。それ以外は全再構築し、effect にポーリングの止め時を観測させる。
+            spawn_local(async move {
+                applier.apply_in_place(
+                    move |s| apply_update(s, g, update),
+                    |root, s| {
+                        s.phase == AudioPhase::Playing
+                            && fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                    },
+                )
+            });
         });
         let unused = MOUNTS.with(|m| {
             let mut m = m.borrow_mut();
@@ -748,6 +778,42 @@ mod tests {
     use crate::contract::PlaybackSnapshot;
     use fandhe_core::screens::audio_play::{pause, play, stop};
     use std::sync::mpsc;
+
+    /// 再生中の位置の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    #[test]
+    fn position_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::audio_play::current_screen;
+        let mut before = AudioPlayState::default();
+        play(&mut before);
+        let g = before.generation;
+        apply_update(
+            &mut before,
+            g,
+            AudioUpdate::Snapshot {
+                phase: AudioPhase::Playing,
+                position_ms: Some(1_000),
+                duration_ms: Some(5_000),
+            },
+        );
+        let mut after = before.clone();
+        apply_update(
+            &mut after,
+            g,
+            AudioUpdate::Snapshot {
+                phase: AudioPhase::Playing,
+                position_ms: Some(2_000),
+                duration_ms: Some(5_000),
+            },
+        );
+        assert_ne!(paragraphs(&after), paragraphs(&before));
+        let texts = paragraphs(&after);
+        let shown = render_headless(&current_screen(&before), &before);
+        let mut patched = vec![shown[0].clone()];
+        patched.extend(texts.iter().cloned());
+        patched.extend(shown.into_iter().skip(1 + texts.len()));
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
+    }
 
     #[test]
     fn late_boundary() {

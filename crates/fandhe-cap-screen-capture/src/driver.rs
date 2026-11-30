@@ -577,10 +577,18 @@ pub fn screen_capture_effect(
         };
         let a = applier.clone();
         let notify = move |e: Event| match e {
-            Event::Elapsed(ms) => a.apply(move |s| {
-                let dt = ms.saturating_sub(s.elapsed_ms);
-                tick(s, dt);
-            }),
+            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える（#844）。
+            // 録画中のままのときだけ。上限で止めの要求が立ったら全再構築し、effect に観測させる。
+            Event::Elapsed(ms) => a.apply_in_place(
+                move |s| {
+                    let dt = ms.saturating_sub(s.elapsed_ms);
+                    tick(s, dt);
+                },
+                |root, s| {
+                    s.phase == fandhe_core::screens::screen_capture::CapturePhase::Recording
+                        && fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                },
+            ),
             Event::Settled => settle_screen(&a, request_id, generation),
         };
         let max = std::time::Duration::from_millis(request.max_duration_ms);
@@ -619,6 +627,13 @@ pub(crate) fn register_teardown() {
         fandhe_runtime::teardown::Teardown::new("screen-capture")
             .on_android_recreate(crate::reset_pending_tracking),
     );
+}
+
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。録画中の経過の反映は全再構築せずこれだけを書き換える（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &fandhe_core::screens::screen_capture::ScreenCaptureState) -> Vec<String> {
+    use fandhe_core::screens::screen_capture::{error_text, status_text};
+    vec![status_text(s), error_text(s)]
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -988,5 +1003,26 @@ mod tests {
             "画面の次の開始で解放される"
         );
         clear_slot();
+    }
+
+    /// 録画中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    #[test]
+    fn elapsed_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::screen_capture::{self as screen, current_screen};
+        let mut before = screen::ScreenCaptureState::default();
+        screen::start_capture(&mut before);
+        screen::mark_recording(&mut before);
+        assert_eq!(before.phase, screen::CapturePhase::Recording);
+        let mut after = before.clone();
+        screen::tick(&mut after, 1_000);
+        assert_eq!(after.phase, screen::CapturePhase::Recording);
+        let texts = paragraphs(&after);
+        assert_ne!(texts, paragraphs(&before));
+        let shown = render_headless(&current_screen(&before), &before);
+        let mut patched = vec![shown[0].clone()];
+        patched.extend(texts.iter().cloned());
+        patched.extend(shown.into_iter().skip(1 + texts.len()));
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
     }
 }

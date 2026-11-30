@@ -642,6 +642,13 @@ pub fn location_effect(
     drive(state, sender, shared);
 }
 
+/// DOM 出力の画面の `p`（状態の 1 行）に出す文。測位の反映は全再構築せずこれだけを書き換える（#844）。
+/// 画面は状態によらず「再試行」を出すため、ボタンは入れ替わらない。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &fandhe_core::screens::location_show::LocationShowState) -> Vec<String> {
+    vec![fandhe_core::screens::location_show::status_text(s)]
+}
+
 #[cfg(target_arch = "wasm32")]
 mod web_screen {
     use std::cell::RefCell;
@@ -650,7 +657,9 @@ mod web_screen {
     use fandhe_core::screens::location_show::{LocationShowState as State, LocationView};
     use fandhe_platform_web::{Applier, is_live, on_mount_release};
 
-    use super::{apply_result, is_new_retry, is_unchanged, restart_location, shared_location};
+    use super::{
+        apply_result, is_new_retry, is_unchanged, paragraphs, restart_location, shared_location,
+    };
     use crate::contract::Location;
 
     struct Mount {
@@ -683,7 +692,19 @@ mod web_screen {
             Some(e.applier.clone())
         });
         if let Some(applier) = applier {
-            applier.apply(move |s| apply_result(s, next));
+            // 全再構築すると「再試行」の click が成立しないため、文だけを書き換える（#844）。
+            // effect が呼ばれないので、送るかどうかの比較に使う表示の記録もここで進める。
+            applier.apply_in_place(
+                move |s| apply_result(s, next),
+                move |root, s| {
+                    MOUNTS.with(|m| {
+                        if let Some(e) = m.borrow_mut().get_mut(&mount_id) {
+                            e.view = s.view;
+                        }
+                    });
+                    fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                },
+            );
         }
     }
 
@@ -770,6 +791,33 @@ mod tests {
 
     /// wasm32 の初回アクセスと再試行が `web.rs` の購読へつながっていること（wasm32 の分岐は native の test から
     /// 呼べないため、ソースで固定する）。消すと Web が `Unsupported` のまま・再試行が効かなくなる。
+    /// 測位の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    #[test]
+    fn fix_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::location_show::current_screen;
+        let before = LocationShowState::default();
+        let fix = Fix {
+            latitude_deg: 35.0,
+            longitude_deg: 139.0,
+            accuracy_m: 12.0,
+        };
+        for next in [
+            Ok(Some(fix)),
+            Ok(None),
+            Err(LocationError::PermissionDenied),
+        ] {
+            let mut after = before;
+            apply_result(&mut after, next);
+            let texts = paragraphs(&after);
+            let shown = render_headless(&current_screen(&before), &before);
+            let mut patched = vec![shown[0].clone()];
+            patched.extend(texts.iter().cloned());
+            patched.extend(shown.into_iter().skip(1 + texts.len()));
+            assert_eq!(render_headless(&current_screen(&after), &after), patched);
+        }
+    }
+
     #[test]
     fn wasm32_paths_reach_web_watch() {
         let src = include_str!("driver.rs");
