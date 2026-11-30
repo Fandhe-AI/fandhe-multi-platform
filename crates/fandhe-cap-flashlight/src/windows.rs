@@ -6,8 +6,11 @@
 //! # 流れ
 //!
 //! - `set_on(true)`（ワーカースレッド）: 未保持なら `Lamp::GetDefaultAsync()` の完了を
-//!   `SetCompleted` + `recv_timeout`（[`ACQUIRE_TIMEOUT`]）で待つ（#501）。期限切れは `Cancel` して
-//!   `Internal`（ドライバの走行中の印が外れ、次の要求を受け付ける）。null
+//!   `SetCompleted` の通知で受け、[`ACQUIRE_TIMEOUT`] まで待つ（#501）。未完了の取得は static の
+//!   記録（[`Acquirer`]、世代つき）が持ち、期限切れ・`SetCompleted` の失敗は取消中として残して
+//!   `Cancel` し `Internal`（ドライバの走行中の印が外れる）。遅れて届いた `Lamp` は通知か次の
+//!   `set_on(true)` の `Status()` の確認が点けずに `Close` する。取消中・未解放（`Close` の失敗）の
+//!   間は取得を始めず busy（`Internal`）。規則は `crate::contract`「Windows の取得」。null
 //!   （`e.code().0 == 0`）は `Unsupported`、他は `Internal`。`SetIsEnabled(true)` に失敗したら
 //!   `Close` して保持しない。成功したら `Lamp` を保持する。保持済みなら `SetIsEnabled(true)` を呼び、
 //!   失敗したら（他のアプリに取られた等で失効）`Close` して手放し、取り直しを 1 回だけ行う（#500）
@@ -16,7 +19,7 @@
 //! - `is_on`（UI スレッド。ブロックしない）: `Unsupported` 確定済みならそれを返す。保持中は
 //!   `IsEnabled` の実値（失敗は `Internal`、前回値は返さない）。未保持は `Some(false)`
 //!
-//! ロックは取得の待ちをまたいで持たない（UI スレッドの `is_on` を止めないため）。HRESULT・
+//! `Lamp` の保持のロックは取得の待ちをまたいで持たない（UI スレッドの `is_on` を止めないため）。HRESULT・
 //! デバイス id はログにも画面にも出さない（security.md A09）。`unsafe` と `RoInitialize` は
 //! 使わない（既存の Windows 実装群と同じ前提）。
 //!
@@ -28,7 +31,8 @@
 //!
 //! - パッケージ無しの素の exe から `GetDefaultAsync` が届くかは実機確認待ち（#456）。届かない
 //!   と判明したら対応表の `done` を取り下げる
-//! - 期限切れの後に `Cancel` が効かず完了した `Lamp` は受け手が無く、保持されないまま捨てられる
+//! - 取消中のまま終わらない操作・`Close` が失敗し続ける `Lamp` の間は `set_on(true)` が busy を
+//!   返し続ける（ライトは点いていない）。プロセス終了時に残った記録は OS に任せる
 //! - 最初の点灯要求までは搭載の有無が分からず「消灯しています」と出る。画面を開いただけで
 //!   ライトの利用権を取らないため、事前の probe はしない
 //! - `AvailabilityChanged` は購読しない。終了時の後片付けは OS に任せる
@@ -52,17 +56,191 @@ fn default_failure(code: i32) -> FlashlightError {
 #[cfg(any(target_os = "windows", test))]
 const ACQUIRE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// 完了ハンドラが送る取得の結果（失敗は HRESULT）を期限まで待つ。期限切れ・送り手の消失は
-/// `Internal`。`imp` から呼ばれ、期限切れの後の `Cancel` は呼び出し側が行う。
+/// 取得の操作（`IAsyncOperation<Lamp>`）のうち記録が使うもの。試験で代役に差し替える。
 #[cfg(any(target_os = "windows", test))]
-fn await_default<T>(
-    rx: &std::sync::mpsc::Receiver<Result<T, i32>>,
-    timeout: std::time::Duration,
-) -> Result<T, FlashlightError> {
-    match rx.recv_timeout(timeout) {
-        Ok(Ok(lamp)) => Ok(lamp),
-        Ok(Err(code)) => Err(default_failure(code)),
-        Err(_) => Err(FlashlightError::Internal("flashlight")),
+trait AcquireOp: Clone {
+    type Lamp: LampOps;
+    /// 終わっていれば結果（`Completed` なら `GetResults`、失敗は HRESULT、取消・エラーは -1）。
+    /// `Started` のまま・`Status()` が読めないなら `None`。
+    fn poll(&self) -> Option<Result<Self::Lamp, i32>>;
+    /// 取り消しを頼む。戻り値は状態の遷移に使わない（契約「`Cancel` の失敗」）。
+    fn cancel(&self);
+}
+
+/// 未完了の取得の記録の状態（契約 `crate::contract`「Windows の取得」）。
+#[cfg(any(target_os = "windows", test))]
+enum Pending<O: AcquireOp> {
+    Idle,
+    /// 待機中。`result` は期限内に届いた通知の結果（ワーカーが取り出す）。
+    Waiting {
+        generation: u64,
+        op: O,
+        result: Option<Result<O::Lamp, i32>>,
+    },
+    /// 期限切れ・`SetCompleted` の失敗の後。終わりを見た側が回収する。
+    Canceling {
+        generation: u64,
+        op: O,
+    },
+    /// 回収で `Close` に失敗した `Lamp`。次の `set_on(true)` が `Close` をやり直す。
+    Unreleased(O::Lamp),
+}
+
+#[cfg(any(target_os = "windows", test))]
+struct Record<O: AcquireOp> {
+    generation: u64,
+    pending: Pending<O>,
+}
+
+/// 未完了の取得の記録（本番はプロセスで 1 つの static、要求より長く生きる）。待ち・通知・回収は
+/// すべて `record` のロックの中で記録を読み替える。完了の通知はロックの外から来る前提。
+#[cfg(any(target_os = "windows", test))]
+struct Acquirer<O: AcquireOp> {
+    record: std::sync::Mutex<Record<O>>,
+    delivered: std::sync::Condvar,
+}
+
+/// 取り出した結果を回収する。`Lamp` は点けずに `Close` し、失敗したら未解放として残す。
+#[cfg(any(target_os = "windows", test))]
+fn reclaimed<O: AcquireOp>(result: Result<O::Lamp, i32>) -> Pending<O> {
+    match result {
+        Ok(lamp) if lamp.close().is_err() => Pending::Unreleased(lamp),
+        _ => Pending::Idle,
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn busy() -> FlashlightError {
+    FlashlightError::Internal("flashlight")
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl<O: AcquireOp> Acquirer<O> {
+    const fn new() -> Self {
+        Self {
+            record: std::sync::Mutex::new(Record {
+                generation: 0,
+                pending: Pending::Idle,
+            }),
+            delivered: std::sync::Condvar::new(),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Record<O>> {
+        self.record.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// `start`（`GetDefaultAsync`）で取得を始め、`subscribe`（`SetCompleted`。番号を捕まえて
+    /// [`Self::on_completed`] を呼ぶ）で通知を受け、`timeout` まで待つ。前の取得が取消中・未解放で
+    /// 片付かなければ始めずに busy（`Internal`）。`subscribe` は通知をその場で呼びうるのでロックの外で呼ぶ。
+    fn acquire(
+        &self,
+        start: impl FnOnce() -> Result<O, i32>,
+        subscribe: impl FnOnce(&O, u64) -> Result<(), ()>,
+        timeout: std::time::Duration,
+    ) -> Result<O::Lamp, FlashlightError> {
+        let deadline = std::time::Instant::now() + timeout;
+        let (op, generation) = {
+            let mut record = self.lock();
+            Self::settle(&mut record)?;
+            let op = start().map_err(default_failure)?;
+            record.generation += 1;
+            let generation = record.generation;
+            record.pending = Pending::Waiting {
+                generation,
+                op: op.clone(),
+                result: None,
+            };
+            (op, generation)
+        };
+        if subscribe(&op, generation).is_err() {
+            self.cancel_waiting(generation, &op);
+            return Err(busy());
+        }
+        let record = self.lock();
+        let wait = deadline.saturating_duration_since(std::time::Instant::now());
+        let (mut record, _) = self
+            .delivered
+            .wait_timeout_while(record, wait, |r| {
+                matches!(&r.pending,
+                    Pending::Waiting { generation: g, result: None, .. } if *g == generation)
+            })
+            .unwrap_or_else(|p| p.into_inner());
+        if let Pending::Waiting {
+            generation: g,
+            result: result @ Some(_),
+            ..
+        } = &mut record.pending
+            && *g == generation
+        {
+            let result = result.take();
+            record.pending = Pending::Idle;
+            return result.map_or(Err(busy()), |r| r.map_err(default_failure));
+        }
+        drop(record);
+        self.cancel_waiting(generation, &op);
+        Err(busy())
+    }
+
+    /// 待機中の記録を取消中へ移してから `Cancel` を呼ぶ（`Cancel` は通知をその場で呼びうるのでロックの外）。
+    fn cancel_waiting(&self, generation: u64, op: &O) {
+        {
+            let mut record = self.lock();
+            let current = std::mem::replace(&mut record.pending, Pending::Idle);
+            record.pending = match current {
+                Pending::Waiting {
+                    generation: g, op, ..
+                } if g == generation => Pending::Canceling { generation, op },
+                other => other,
+            };
+        }
+        op.cancel();
+    }
+
+    /// 取得の入口で前の記録を片付ける。取消中は `Status()` で終わりを見たら回収し、未解放は `Close` を
+    /// やり直す。片付かなければ busy。
+    fn settle(record: &mut Record<O>) -> Result<(), FlashlightError> {
+        record.pending = match std::mem::replace(&mut record.pending, Pending::Idle) {
+            Pending::Idle => Pending::Idle,
+            Pending::Unreleased(lamp) if lamp.close().is_err() => Pending::Unreleased(lamp),
+            Pending::Unreleased(_) => Pending::Idle,
+            Pending::Canceling { generation, op } => match op.poll() {
+                Some(result) => reclaimed(result),
+                None => Pending::Canceling { generation, op },
+            },
+            waiting @ Pending::Waiting { .. } => waiting,
+        };
+        match record.pending {
+            Pending::Idle => Ok(()),
+            _ => Err(busy()),
+        }
+    }
+
+    /// 完了の通知（`SetCompleted` のハンドラ）。自分の番号と記録の番号が一致したときだけ取り出す。
+    /// 待機中なら結果を渡してワーカーを起こし、取消中ならその場で回収する。
+    fn on_completed(&self, generation: u64) {
+        let mut record = self.lock();
+        let current = std::mem::replace(&mut record.pending, Pending::Idle);
+        record.pending = match current {
+            Pending::Waiting {
+                generation: g,
+                op,
+                result: None,
+            } if g == generation => {
+                let result = Some(op.poll().unwrap_or(Err(-1)));
+                self.delivered.notify_all();
+                Pending::Waiting {
+                    generation,
+                    op,
+                    result,
+                }
+            }
+            Pending::Canceling { generation: g, op } if g == generation => match op.poll() {
+                Some(result) => reclaimed(result),
+                None => Pending::Canceling { generation, op },
+            },
+            other => other,
+        };
     }
 }
 
@@ -70,7 +248,7 @@ fn await_default<T>(
 #[cfg(any(target_os = "windows", test))]
 trait LampOps {
     fn set_enabled(&self, on: bool) -> Result<(), ()>;
-    fn close(&self);
+    fn close(&self) -> Result<(), ()>;
 }
 
 /// `set_on(true)` の本体。保持済みの点灯に失敗したら失効とみなして手放し、`acquire` で
@@ -88,17 +266,17 @@ fn turn_on<L: LampOps>(
                 return Ok(());
             }
             if let Some(stale) = guard.take() {
-                stale.close();
+                let _ = stale.close();
             }
         }
     }
     let lamp = acquire()?;
     if lamp.set_enabled(true).is_err() {
-        lamp.close();
+        let _ = lamp.close();
         return Err(FlashlightError::Internal("flashlight"));
     }
     if let Some(old) = lock().replace(lamp) {
-        old.close();
+        let _ = old.close();
     }
     Ok(())
 }
@@ -117,13 +295,12 @@ pub(crate) fn main_window_minimized() -> Option<bool> {
 #[cfg(target_os = "windows")]
 mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::mpsc;
     use std::sync::{Arc, Mutex, MutexGuard};
 
     use windows::Devices::Lights::Lamp;
-    use windows_future::{AsyncOperationCompletedHandler, AsyncStatus};
+    use windows_future::{AsyncOperationCompletedHandler, AsyncStatus, IAsyncOperation};
 
-    use super::{ACQUIRE_TIMEOUT, LampOps, await_default, default_failure, turn_on};
+    use super::{ACQUIRE_TIMEOUT, AcquireOp, Acquirer, LampOps, turn_on};
     use crate::contract::Flashlight;
     use crate::error::FlashlightError;
 
@@ -146,34 +323,42 @@ mod imp {
         fn set_enabled(&self, on: bool) -> Result<(), ()> {
             self.SetIsEnabled(on).map_err(|_| ())
         }
-        fn close(&self) {
-            let _ = self.Close();
+        fn close(&self) -> Result<(), ()> {
+            self.Close().map_err(|_| ())
         }
     }
 
-    /// `GetDefaultAsync` を期限付きで待つ。期限切れ・失敗のときは操作を `Cancel` する
-    /// （完了済みなら何もしない）。
-    fn acquire_default() -> Result<Lamp, FlashlightError> {
-        let op = Lamp::GetDefaultAsync().map_err(|e| default_failure(e.code().0))?;
-        let (tx, rx) = mpsc::channel();
-        op.SetCompleted(&AsyncOperationCompletedHandler::new(move |op, status| {
-            let result = match op.ok() {
-                Ok(op) if status == AsyncStatus::Completed => {
-                    op.GetResults().map_err(|e| e.code().0)
-                }
+    impl AcquireOp for IAsyncOperation<Lamp> {
+        type Lamp = Lamp;
+        fn poll(&self) -> Option<Result<Lamp, i32>> {
+            match self.Status() {
+                Ok(AsyncStatus::Completed) => Some(self.GetResults().map_err(|e| e.code().0)),
+                Ok(AsyncStatus::Started) | Err(_) => None,
                 // エラー・キャンセルは null（0）と区別して Internal へ寄せる。
-                _ => Err(-1),
-            };
-            // 受信側が期限切れで落ちていても無視してよい。
-            let _ = tx.send(result);
-            Ok(())
-        }))
-        .map_err(|_| internal())?;
-        let result = await_default(&rx, ACQUIRE_TIMEOUT);
-        if result.is_err() {
-            let _ = op.Cancel();
+                Ok(_) => Some(Err(-1)),
+            }
         }
-        result
+        fn cancel(&self) {
+            let _ = self.Cancel();
+        }
+    }
+
+    /// 未完了の取得の記録（プロセスで 1 つ。`WindowsFlashlight` より長く生きる）。
+    static ACQUIRER: Acquirer<IAsyncOperation<Lamp>> = Acquirer::new();
+
+    /// `GetDefaultAsync` を期限付きで待つ。通知は自分の番号を捕まえて記録へ渡す。
+    fn acquire_default() -> Result<Lamp, FlashlightError> {
+        ACQUIRER.acquire(
+            || Lamp::GetDefaultAsync().map_err(|e| e.code().0),
+            |op, generation| {
+                op.SetCompleted(&AsyncOperationCompletedHandler::new(move |_, _| {
+                    ACQUIRER.on_completed(generation);
+                    Ok(())
+                }))
+                .map_err(|_| ())
+            },
+            ACQUIRE_TIMEOUT,
+        )
     }
 
     fn internal() -> FlashlightError {
@@ -222,22 +407,28 @@ pub(crate) use imp::implementation;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
     use std::sync::Mutex;
+    use std::time::Duration;
 
-    /// `Lamp` の代役。`ok` が偽なら点灯に失敗する（失効を模す）。
+    /// `Lamp` の代役。`ok` が偽なら点灯に失敗する（失効を模す）。`close_ok` が偽なら `Close` に失敗する。
     struct FakeLamp {
         ok: bool,
         closed: Rc<Cell<bool>>,
+        close_ok: Rc<Cell<bool>>,
     }
 
     impl LampOps for FakeLamp {
         fn set_enabled(&self, _on: bool) -> Result<(), ()> {
             if self.ok { Ok(()) } else { Err(()) }
         }
-        fn close(&self) {
+        fn close(&self) -> Result<(), ()> {
+            if !self.close_ok.get() {
+                return Err(());
+            }
             self.closed.set(true);
+            Ok(())
         }
     }
 
@@ -247,9 +438,73 @@ mod tests {
             FakeLamp {
                 ok,
                 closed: closed.clone(),
+                close_ok: Rc::new(Cell::new(true)),
             },
             closed,
         )
+    }
+
+    /// `IAsyncOperation<Lamp>` の代役。`done` が `None` の間は `Started`。
+    #[derive(Clone, Default)]
+    struct FakeOp {
+        done: Rc<RefCell<Option<Result<FakeLamp, i32>>>>,
+        cancels: Rc<Cell<u32>>,
+    }
+
+    impl FakeOp {
+        fn finish(&self, result: Result<FakeLamp, i32>) {
+            *self.done.borrow_mut() = Some(result);
+        }
+    }
+
+    impl AcquireOp for FakeOp {
+        type Lamp = FakeLamp;
+        fn poll(&self) -> Option<Result<FakeLamp, i32>> {
+            self.done.borrow_mut().take()
+        }
+        fn cancel(&self) {
+            // 取り消しが効かない（`Cancel` の失敗）を模し、状態は変えない。
+            self.cancels.set(self.cancels.get() + 1);
+        }
+    }
+
+    const SHORT: Duration = Duration::from_millis(10);
+
+    /// `op` で取得を始め、通知を張らずに期限まで待つ（完了しない `GetDefaultAsync`）。番号を返す。
+    fn time_out(acq: &Acquirer<FakeOp>, op: &FakeOp) -> u64 {
+        let generation = Cell::new(0);
+        let result = acq.acquire(
+            || Ok(op.clone()),
+            |_, g| {
+                generation.set(g);
+                Ok(())
+            },
+            SHORT,
+        );
+        assert!(matches!(result, Err(FlashlightError::Internal(_))));
+        generation.get()
+    }
+
+    /// 取得を始めようとしたか（`start` が呼ばれたか）と結果を返す。結果はその場の通知で届ける。
+    fn try_acquire(
+        acq: &Acquirer<FakeOp>,
+        result: Result<FakeLamp, i32>,
+    ) -> (bool, Result<FakeLamp, FlashlightError>) {
+        let started = Cell::new(false);
+        let op = FakeOp::default();
+        op.finish(result);
+        let got = acq.acquire(
+            || {
+                started.set(true);
+                Ok(op.clone())
+            },
+            |_, g| {
+                acq.on_completed(g);
+                Ok(())
+            },
+            ACQUIRE_TIMEOUT,
+        );
+        (started.get(), got)
     }
 
     #[test]
@@ -288,25 +543,133 @@ mod tests {
     }
 
     #[test]
-    fn acquire_wait_that_never_completes_fails_at_the_deadline() {
-        // 送り手を生かしたまま何も送らない（完了しない `GetDefaultAsync` を模す）。
-        let (_tx, rx) = std::sync::mpsc::channel::<Result<(), i32>>();
-        let result = await_default(&rx, std::time::Duration::from_millis(10));
-        assert!(matches!(result, Err(FlashlightError::Internal(_))));
+    fn results_delivered_in_time_are_mapped_as_before() {
+        let acq = Acquirer::new();
+        let (fresh, closed) = lamp(true);
+        let (_, got) = try_acquire(&acq, Ok(fresh));
+        assert!(got.is_ok());
+        assert!(!closed.get());
+        assert!(matches!(
+            try_acquire(&acq, Err(0)).1,
+            Err(FlashlightError::Unsupported)
+        ));
+        assert!(matches!(
+            try_acquire(&acq, Err(-1)).1,
+            Err(FlashlightError::Internal(_))
+        ));
+        // どれも記録を残さない（次の取得が始まる）。
+        assert!(try_acquire(&acq, Err(-1)).0);
     }
 
     #[test]
-    fn acquire_wait_maps_results() {
-        let (tx, rx) = std::sync::mpsc::channel::<Result<u8, i32>>();
-        tx.send(Ok(1)).unwrap();
-        tx.send(Err(0)).unwrap();
-        tx.send(Err(-1)).unwrap();
-        let wait = || await_default(&rx, ACQUIRE_TIMEOUT);
-        assert!(matches!(wait(), Ok(1)));
-        assert!(matches!(wait(), Err(FlashlightError::Unsupported)));
-        assert!(matches!(wait(), Err(FlashlightError::Internal(_))));
-        drop(tx);
-        assert!(matches!(wait(), Err(FlashlightError::Internal(_))));
+    fn start_failure_leaves_no_record() {
+        let acq = Acquirer::<FakeOp>::new();
+        let result = acq.acquire(|| Err(-1), |_, _| panic!("張らない"), SHORT);
+        assert!(matches!(result, Err(FlashlightError::Internal(_))));
+        assert!(try_acquire(&acq, Err(-1)).0);
+    }
+
+    #[test]
+    fn timeout_cancels_and_stays_busy_while_started() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        time_out(&acq, &op);
+        assert_eq!(op.cancels.get(), 1);
+        // `Cancel` が効かず `Started` のまま → 始めずに busy。何度でも同じ。
+        for _ in 0..2 {
+            let (started, got) = try_acquire(&acq, Err(-1));
+            assert!(!started);
+            assert!(matches!(got, Err(FlashlightError::Internal(_))));
+        }
+    }
+
+    #[test]
+    fn late_lamp_is_closed_by_the_notification() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        let generation = time_out(&acq, &op);
+        let (late, closed) = lamp(true);
+        op.finish(Ok(late));
+        acq.on_completed(generation);
+        assert!(closed.get());
+        let (fresh, _) = lamp(true);
+        let (started, got) = try_acquire(&acq, Ok(fresh));
+        assert!(started);
+        assert!(got.is_ok());
+    }
+
+    #[test]
+    fn finished_cancel_is_reclaimed_by_status_at_the_next_request() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        time_out(&acq, &op);
+        // 通知は来ないが、操作は終わっている。
+        let (late, closed) = lamp(true);
+        op.finish(Ok(late));
+        let (fresh, _) = lamp(true);
+        let (started, got) = try_acquire(&acq, Ok(fresh));
+        assert!(closed.get());
+        assert!(started);
+        assert!(got.is_ok());
+    }
+
+    #[test]
+    fn subscribe_failure_cancels_and_is_reclaimed_later() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        let result = acq.acquire(|| Ok(op.clone()), |_, _| Err(()), ACQUIRE_TIMEOUT);
+        assert!(matches!(result, Err(FlashlightError::Internal(_))));
+        assert_eq!(op.cancels.get(), 1);
+        assert!(!try_acquire(&acq, Err(-1)).0);
+        let (late, closed) = lamp(true);
+        op.finish(Ok(late));
+        assert!(try_acquire(&acq, Err(-1)).0);
+        assert!(closed.get());
+    }
+
+    #[test]
+    fn stale_notification_does_not_take_the_current_record() {
+        let acq = Acquirer::new();
+        let old = FakeOp::default();
+        let old_generation = time_out(&acq, &old);
+        old.finish(Err(-1));
+        let op = FakeOp::default();
+        let (fresh, _) = lamp(true);
+        let got = acq.acquire(
+            || Ok(op.clone()),
+            |_, g| {
+                // 前の取得の通知が遅れて届く（今の操作は `Started` のまま）。
+                acq.on_completed(old_generation);
+                op.finish(Ok(fresh));
+                acq.on_completed(g);
+                Ok(())
+            },
+            ACQUIRE_TIMEOUT,
+        );
+        assert!(got.is_ok());
+    }
+
+    #[test]
+    fn unreleased_lamp_is_closed_before_the_next_acquire() {
+        let acq = Acquirer::new();
+        let op = FakeOp::default();
+        let generation = time_out(&acq, &op);
+        let (late, closed) = lamp(true);
+        let close_ok = late.close_ok.clone();
+        close_ok.set(false);
+        op.finish(Ok(late));
+        acq.on_completed(generation);
+        // `Close` が失敗し続ける間は始めずに busy。
+        let (started, got) = try_acquire(&acq, Err(-1));
+        assert!(!started);
+        assert!(matches!(got, Err(FlashlightError::Internal(_))));
+        assert!(!closed.get());
+        close_ok.set(true);
+        let (fresh, _) = lamp(true);
+        let (started, got) = try_acquire(&acq, Ok(fresh));
+        assert!(closed.get());
+        assert!(started);
+        assert!(got.is_ok());
     }
 
     #[test]
