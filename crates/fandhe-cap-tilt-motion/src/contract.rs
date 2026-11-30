@@ -24,7 +24,16 @@ use std::sync::{Arc, Mutex};
 /// - API が無い・非 secure context・`beta` / `gamma` が null か非有限値（センサの無い環境で Chrome が出す）・
 ///   購読してから 3 秒（`performance.now()` で測る）値が届かないときは `Err(TiltMotionError::Unsupported("motion"))`
 /// - 値が届いた後に途絶えても失敗にせず、最後の値を返す（Chrome は向きが変わったときだけイベントを出すため）
-/// - `NoReading` を返すのは今は Web だけ。Android は最初の値が届くまで `(0.0, 0.0)` を返す（既存の挙動のまま）
+///
+/// # Android
+///
+/// - 重力センサも加速度センサも無い端末と、前面へ戻ったときのセンサの登録に失敗したときは
+///   `Err(TiltMotionError::Unsupported("motion"))`
+/// - 最初の値が届くまでと、`Activity` が前面から外れてから次の値が届くまでは `Err(TiltMotionError::NoReading)`
+///   （`onPause` でセンサの購読を止めるため、前の値を返し続けない）
+/// - 購読を止めた後に届く値で値ありへ戻らない（登録・解除・値の配送はどれも UI スレッドで、
+///   解除より前に積まれて残った値は `SensorManager` が捨てる）
+/// - 状態はプロセスに 1 つ。`Activity` が複数あると、どれか 1 つの生成・`onPause` で次の値まで `NoReading` に戻る
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;
