@@ -63,7 +63,7 @@ driver の立ち下がり・失敗
 | code | 意味 | Rust の写像 |
 | --- | --- | --- |
 | 0 | 値なし（未開始・可否の判定中・開始中・背景・停止後・`maxAgeMs` を超えた古い値） | `Ok(Waiting)` |
-| 1 | 値あり（`out` に書く） | 下の換算を通して `Ok(Reading)`。換算できなければ `Ok(Waiting)` |
+| 1 | 値あり（`out` に書く） | `tracking` が 1 なら下の換算を通して `Ok(Reading)`（換算できなければ `Ok(Waiting)`）。1 以外は位置なしの `Ok(Reading)` |
 | 2 | 権限拒否 | `Err(PermissionDenied)` |
 | 3 | 失敗 | `Err(Failed)` |
 | 4 | 許可待ち | `Ok(AwaitingPermission)` |
@@ -78,6 +78,10 @@ driver の立ち下がり・失敗
   受信の時刻は `SystemClock.elapsedRealtimeNanos()`（単調時計。契約表 3）で測る
 - 写像（`start_result`・`tracking_from_code`・`read_result`）は今 `ios.rs` にある。Android の実装の本で共有のモジュールへ移し、
   iOS と Android から使う（移す前に今の挙動を `ios.rs` の試験が固めている）
+- 共有する `read_result` は位置を `Option<[f64; 3]>` で受ける形に広げる。`Some` は今と同じく `checked_reading` に通し、
+  不正なら標本ごと `Waiting`。`None` は検査せず位置なしの `ArReading`（追跡状態・水平面の数はそのまま）にする。
+  iOS は常に `Some` を渡すので挙動は変わらない（今の `ios.rs` の試験がそのまま通ることで確かめる）。
+  Android は `tracking` が 1 のときだけ換算した位置を `Some` で渡し、それ以外は `None` を渡す（`t`・`f` を読まない）
 - `nativeOnArChanged()`: 追跡状態・水平面の数・値の有無・失敗が変わったときだけ呼ぶ。Rust は
   `fandhe_runtime::request_repaint()` を呼ぶ（契約表 4）。位置だけの変化では呼ばず、driver の 100 ms の pull で拾う
 - `nativeOnArBackground(boolean)`: 背景へ入った（true）・戻った（false）を知らせる。Rust は driver の
@@ -94,7 +98,12 @@ ARCore の値から `tracking` への写像:
 | `PAUSED` | `BAD_STATE`・`INSUFFICIENT_LIGHT`・`CAMERA_UNAVAILABLE`・その他 | 19 | 出さない |
 | `STOPPED` | — | 0 | 出さない |
 
-- `PAUSED` の間の `Camera.getPose()` は最後の値で、今の位置ではない。位置を `None` にして Limited を返す（嘘の値を出さない）
+- `PAUSED` の間の `Camera.getPose()` は最後の値で、今の位置ではない。位置を `None` にして Limited を返す（嘘の値を出さない）。
+  Java は `PAUSED`・`STOPPED` で `t`・`f` を書かなくてよく、Rust は上の `None` の経路で返すので、古い値・未初期化の値が
+  `checked_reading` に届いて標本ごと `Waiting` になることはない
+- ARCore の初期化中（`PAUSED`・`NONE`）は `Limited(Initializing)` の値ありで、driver の値なしの期限（3 秒）に数えない。
+  iOS の初期化中（ARKit の `limited(.initializing)`）が値ありで期限に数えないのと揃える。`update` が 1 度も済む前は 0（値なし）で、
+  期限に数える（6 節）
 - 水平面の数は `Session.getAllTrackables(Plane.class)` のうち、`getType()` が `HORIZONTAL_UPWARD_FACING` か
   `HORIZONTAL_DOWNWARD_FACING`、`getTrackingState()` が `TRACKING`、`getSubsumedBy()` が null のものを数える
 
@@ -137,8 +146,8 @@ ARCore の値から `tracking` への写像:
 - 許可の要求は UI スレッドで出す。出す直前に、世代と Activity の状態（`RESUMED`・`isFinishing` でない）を見直す。
   満たさなければ要求を出さず、前景へ戻ったときにもう一度評価する（契約表 2）
 - 許可ダイアログによる `onPause` は背景にしない（camera-preview-stream と同じ。契約表 1）
-- 期限は新しく掛けない。可否の判定・`Session` の用意にかかる時間は driver の値なしの期限（3 秒）に数える。
-  許可ダイアログの待ちは数えない（`AwaitingPermission`）
+- 期限は新しく掛けない。可否の判定・`Session` の用意から最初の `update` までにかかる時間は driver の値なしの期限（3 秒）に数える。
+  許可ダイアログの待ちは数えない（`AwaitingPermission`）。最初の `update` の後は `PAUSED` でも Limited の値ありなので数えない（4 節）
 - `stop` の後に、走り終わっていない `update` の結果が保持値へ書かれないよう、書く前に世代を照合する
 
 ## 7. ライフサイクルと資源
@@ -195,7 +204,7 @@ ARCore の値から `tracking` への写像:
 | 本 | 中身 | 依存の追加 |
 | --- | --- | --- |
 | 1（#1701） | 本書と、#1569 の本文・子 issue | なし |
-| 2（#1702） | Android の実装（`ArHelper.java`・`ArLifecycle.java`・`src/android.rs`・写像の共有・dispatch の Android 分岐・driver の背景通知の cfg・宣言・`scripts/android/versions.env`・対応表） | ARCore（承認の後） |
+| 2（#1702） | Android の実装（`ArHelper.java`・`ArLifecycle.java`・`src/android.rs`・写像の共有と `read_result` の位置の `Option` 化・dispatch の Android 分岐・driver の背景通知の cfg・宣言・`scripts/android/versions.env`・対応表） | ARCore（承認の後） |
 
 - 2 本目が目安（`docs/operations/pr-size.md`）を明らかに超える見込みなら、依存の要らない部分（写像の共有のモジュールへの移動と、
   5 節の換算の純関数と試験）を先の本に分ける。その本では dispatch を変えない（Android は `Unsupported` のまま）
