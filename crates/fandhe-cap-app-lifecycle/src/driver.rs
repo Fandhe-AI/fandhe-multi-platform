@@ -20,7 +20,7 @@
 //! 1 件だけ送る（`pending` で畳む）。取り出し・記録・OS への問い直しは UI スレッドのこの effect が行い、
 //! 開始・停止・取り出しは全てこの 1 本に集約する（契約表 11）。共通コアは `fandhe-device` の型を持てず
 //! effect は `&S` しか受け取れないため、購読と記録は [`ACTIVE`] に置く。停止は guard の drop で、
-//! ロックの外で行う。前面・見えているかは覚えず、出来事が届くたびに `read_current` で OS へ問い直す。
+//! ロックの外で行う。画面破棄・終了時は `register_teardown` で登録した [`shutdown`] が外す。前面・見えているかは覚えず、出来事が届くたびに `read_current` で OS へ問い直す。
 //! iOS は入力が無いと egui が描画しないため、[`wake`] が `request_repaint` で次フレームを起こす（契約表 4）。
 //!
 //! エラー文言・ログに OS のコード・メッセージを出さない（security.md A09）。
@@ -384,7 +384,33 @@ fn snapshot_completion_after_start(
 #[cfg(not(target_arch = "wasm32"))]
 /// `registry.rs` の `effect` 区画から `app_lifecycle_show` 画面用に配線される effect ドライバ。
 pub fn app_lifecycle_show_effect(state: &AppLifecycleShowState, sender: &Sender) {
+    register_teardown();
     drive(state, sender, &ACTIVE, platform_app_lifecycle().as_ref());
+}
+
+/// 保持中の購読を止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。画面を離れる / 終了する
+/// とき、停止ボタンや次回の `drive` を待たずに guard と OS の購読を解放する（Issue #934）。
+/// 解除はロックの外で行う（OS コールバックが同じロックを取りうるため）。
+///
+/// wasm32 は購読をマウントが持ち、破棄は `on_mount_release` で行うため何もしない。
+pub fn shutdown() {
+    #[cfg(not(target_arch = "wasm32"))]
+    take_active(&ACTIVE);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn take_active(active: &Mutex<Option<ActiveSubscription>>) {
+    let stale = lock(active).take();
+    drop(stale);
+}
+
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#934）。
+/// effect の先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
+pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("app-lifecycle")
+        .on_exit(shutdown)
+        .on_screen_drop(shutdown);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -570,6 +596,7 @@ pub fn app_lifecycle_show_effect(
     state: &AppLifecycleShowState,
     applier: &fandhe_platform_web::Applier<AppLifecycleShowState>,
 ) {
+    register_teardown();
     web_screen::effect(state, applier);
 }
 
@@ -687,6 +714,30 @@ mod tests {
         fn drops(&self) -> usize {
             self.fake.drops.load(Ordering::SeqCst)
         }
+    }
+
+    /// 登録表の画面破棄・終了処理が、停止ボタンや次の `drive` を待たずに [`ACTIVE`] の購読を外す（#934）。
+    /// [`ACTIVE`] を触るのはこの試験だけ（ほかは `Env::active` を使う）。
+    #[test]
+    fn teardown_releases_active_subscription() {
+        let mut e = Env::new(Fake::new());
+        let receive = |e: &mut Env| {
+            drive(&e.state, &e.sender, &ACTIVE, &e.fake);
+            start(&mut e.state);
+            drive(&e.state, &e.sender, &ACTIVE, &e.fake);
+            assert!(lock(&ACTIVE).is_some());
+        };
+        register_teardown();
+        receive(&mut e);
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(e.drops(), 1);
+        assert!(lock(&ACTIVE).is_none());
+
+        let mut e = Env::new(Fake::new());
+        receive(&mut e);
+        fandhe_runtime::teardown::run_exit();
+        assert_eq!(e.drops(), 1);
+        assert!(lock(&ACTIVE).is_none());
     }
 
     #[test]
