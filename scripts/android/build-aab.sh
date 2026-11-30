@@ -31,10 +31,25 @@
 #                                    制限。security.md A05 対策）。それ以外の値は
 #                                    成果物パス導出規約が崩れるため拒否する。
 #   FANDHE_ANDROID_ABIS              既定: "arm64-v8a armeabi-v7a x86_64"（空白区切り）。
+#                                    値は scripts/android/lib/abis.sh で許可する ABI の
+#                                    集合に照らして解決し、未設定・空・集合外の値を含む
+#                                    ときは 3 ABI に倒す（verify-android-artifacts.sh と
+#                                    同じ解決。CI の ABI 別のジョブは 1 ABI ずつ渡す）。
 #                                    cargo-ndk へ渡す ABI 一覧（-t フラグ）。同じ一覧を
 #                                    `-PfandheAndroidAbis=<カンマ区切り>` として Gradle へも
 #                                    転送し、platforms/android/app/build.gradle.kts の
 #                                    ndk.abiFilters に反映させる（stale ABI 混入対策）。
+#   FANDHE_ANDROID_AAB_STAGE         既定: all。行う段を選ぶ（CI の ABI 別の並列ビルドで追加）。
+#                                    all     = cargo-ndk の .so の作成（フェーズ 2）と Gradle の
+#                                              .aab 生成・検証（フェーズ 3）を続けて行う（従来どおり）
+#                                    so      = フェーズ 2 だけ（jniLibs を作り直し、対象 ABI の .so を
+#                                              書き出して存在を確かめる）。CI の ABI 別のジョブ
+#                                              （android-so-<abi>）が FANDHE_ANDROID_ABIS=<abi> で使う
+#                                    package = フェーズ 3 だけ。jniLibs を消さず、既にある jniLibs
+#                                              （CI では ABI 別のジョブから受け取った成果物）で .aab を
+#                                              組み立てる。jniLibs の ABI のディレクトリが対象 ABI と
+#                                              ちょうど一致し、各 ABI の .so があることを先に確かめる
+#                                    それ以外の値は拒否する。
 #   FANDHE_ANDROID_KEYSTORE          既定: 空（署名しない・未署名 `.aab` を生成する。
 #                                    S2 までと同じ後方互換の既定挙動）。開発署名鍵
 #                                    （`.jks` / PKCS12）のパス。非空の場合のみ署名する。
@@ -67,6 +82,9 @@ repo_root="$(cd -- "${script_dir}/../.." >/dev/null 2>&1 && pwd -P)"
 # shellcheck source=android-env.sh
 # shellcheck disable=SC1091
 . "${script_dir}/android-env.sh"
+# FANDHE_ANDROID_ABIS の解決（verify-android-artifacts.sh と共有）。
+# shellcheck source=lib/abis.sh
+. "${script_dir}/lib/abis.sh"
 
 package="fandhe-gallery"
 lib_name="fandhe_gallery"
@@ -75,7 +93,8 @@ jnilibs_out_dir="${repo_root}/target/android/jniLibs"
 aab_path="${gradle_project_dir}/app/build/outputs/bundle/release/app-release.aab"
 
 profile="${FANDHE_ANDROID_PROFILE:-release}"
-abis="${FANDHE_ANDROID_ABIS:-arm64-v8a armeabi-v7a x86_64}"
+stage="${FANDHE_ANDROID_AAB_STAGE:-all}"
+abis="$(fandhe_resolve_android_abis "${FANDHE_ANDROID_ABIS-}")"
 # 開発署名鍵（TASK-11.2-S3 / #227）。値そのものは fail() / log() へ渡さない
 # （security.md 準拠。パスワードをログ・エラーメッセージへ出力しない）。
 keystore_path="${FANDHE_ANDROID_KEYSTORE:-}"
@@ -96,6 +115,12 @@ case "${profile}" in
   release) ;;
   *)
     fail "FANDHE_ANDROID_PROFILE は release のみ対応: ${profile}"
+    ;;
+esac
+case "${stage}" in
+  all | so | package) ;;
+  *)
+    fail "FANDHE_ANDROID_AAB_STAGE は all・so・package のいずれか: ${stage}"
     ;;
 esac
 
@@ -143,12 +168,15 @@ cd "${repo_root}"
 # 残ったままだと、以降 build.gradle.kts の jniLibs.srcDirs 経由でそれらが
 # 拾われ続けて .aab に混入してしまう
 #（Cursor Bugbot 指摘: stale ABI libs packaged into AAB）。
-log "jniLibs 出力先をクリア: ${jnilibs_out_dir}"
-rm -rf "${jnilibs_out_dir}"
+if [ "${stage}" != "package" ]; then
+  log "jniLibs 出力先をクリア: ${jnilibs_out_dir}"
+  rm -rf "${jnilibs_out_dir}"
+fi
 
 declare -a cargo_ndk_args=()
-# shellcheck disable=SC2206
-abi_list=(${abis})
+# 解決済みの値（許可する ABI の語だけ）を glob 展開なしで分割する。
+declare -a abi_list=()
+read -r -a abi_list <<<"${abis}"
 [ "${#abi_list[@]}" -gt 0 ] || fail "FANDHE_ANDROID_ABIS が空です。少なくとも 1 つ ABI を指定してください"
 for abi in "${abi_list[@]}"; do
   cargo_ndk_args+=(-t "${abi}")
@@ -161,15 +189,36 @@ cargo_ndk_args+=(
   --release
 )
 
-log "cargo ndk ${cargo_ndk_args[*]}"
-cargo ndk "${cargo_ndk_args[@]}"
+if [ "${stage}" != "package" ]; then
+  log "cargo ndk ${cargo_ndk_args[*]}"
+  cargo ndk "${cargo_ndk_args[@]}"
+else
+  # package: 受け取った jniLibs で組み立てる。対象外の ABI のディレクトリが残っていれば
+  # （受け渡しの食い違い）、abiFilters に頼らずここで止める。
+  [ -d "${jnilibs_out_dir}" ] || fail "jniLibs が見つかりません: ${jnilibs_out_dir}（FANDHE_ANDROID_AAB_STAGE=package は既にある jniLibs を使います）"
+  for present_dir in "${jnilibs_out_dir}"/*/; do
+    [ -d "${present_dir}" ] || continue
+    present_abi="$(basename "${present_dir}")"
+    case " ${abi_list[*]} " in
+      *" ${present_abi} "*) ;;
+      *) fail "${jnilibs_out_dir} に対象外の ABI（${present_abi}）があります（対象 ABI: ${abi_list[*]}）" ;;
+    esac
+  done
+  log "FANDHE_ANDROID_AAB_STAGE=package: cargo-ndk を呼ばず、既にある jniLibs（${jnilibs_out_dir}）を使います"
+fi
 
 # --- フェーズ 2 検証: 各 ABI で .so が生成されていること ---------------------
+# package のときは、受け取った jniLibs に対象 ABI がすべて揃っていることの確認を兼ねる。
 for abi in "${abi_list[@]}"; do
   so_path="${jnilibs_out_dir}/${abi}/lib${lib_name}.so"
   [ -f "${so_path}" ] || fail ".so が見つかりません: ${so_path}"
   log "  - ${so_path} 存在確認 OK"
 done
+
+if [ "${stage}" = "so" ]; then
+  log "FANDHE_ANDROID_AAB_STAGE=so: .so の作成までで終えます（.aab は作りません）"
+  exit 0
+fi
 
 # --- フェーズ 3: Gradle による .aab 生成（未署名） --------------------------
 # 本スクリプトは署名を行わない。bundleRelease はデフォルトの signingConfig が

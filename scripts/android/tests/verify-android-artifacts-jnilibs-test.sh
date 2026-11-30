@@ -8,9 +8,15 @@
 # - `--jnilibs` の失敗経路（ディレクトリ・ABI 別の .so・固定シンボル・llvm-nm・fandhe-core の
 #   rlib の欠け、`--release` なし、値なし）がどれも非 0 で終わる（fail-closed）
 # - 省略時は従来どおり fandhe-gallery も専用の target-dir で作り直す
+# - FANDHE_ANDROID_ABIS（scripts/android/lib/abis.sh で解決）で対象 ABI を絞れ、未知の値・空では
+#   3 ABI に倒れる。jniLibs・.aab に対象外の ABI があれば失敗する（検証がビルドより狭くならない）
+# - `--no-build` は cargo を呼ばずに jniLibs の .so（と `--aab`）だけを検査し、欠けでは失敗する
 # 実物の .so から llvm-nm が固定シンボルを拾えることは、CI の android クロスビルドで確かめる。
 # assert_eq / assert_contains 様式・jq 非依存の方針を measure-frame-drop-rate-test.sh に揃える。
 set -euo pipefail
+
+# 呼び出し元の環境の値で既定（3 ABI）のケースが変わらないようにする
+unset FANDHE_ANDROID_ABIS
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 src_dir="${script_dir}/.."
@@ -50,10 +56,11 @@ assert_not_contains() {
   fi
 }
 
-# --- 一時リポジトリ（スクリプトが参照する 3 ファイルだけを写す） ---
+# --- 一時リポジトリ（スクリプトが参照する 4 ファイルだけを写す） ---
 repo="${work_dir}/repo"
-mkdir -p "${repo}/scripts/android"
+mkdir -p "${repo}/scripts/android/lib"
 cp "${src_dir}/verify-android-artifacts.sh" "${src_dir}/android-env.sh" "${src_dir}/versions.env" "${repo}/scripts/android/"
+cp "${src_dir}/lib/abis.sh" "${repo}/scripts/android/lib/"
 target_script="${repo}/scripts/android/verify-android-artifacts.sh"
 
 ndk_revision="$(
@@ -140,11 +147,15 @@ export FANDHE_ANDROID_ROOT="${android_root}"
 export FAKE_CARGO_LOG="${work_dir}/cargo.log"
 base_path="${fake_bin}:${PATH}"
 
-# build-aab.sh の出力に相当する jniLibs を作る（各 ABI に固定シンボル入りの .so）
+# build-aab.sh の出力に相当する jniLibs を作る（各 ABI に固定シンボル入りの .so）。
+# 2 つ目以降の引数で ABI を選べる（省略時は 3 ABI）。
 make_jnilibs() {
   local dir="$1"
+  shift
   local abi
-  for abi in arm64-v8a armeabi-v7a x86_64; do
+  local -a abis=("$@")
+  [ "${#abis[@]}" -gt 0 ] || abis=(arm64-v8a armeabi-v7a x86_64)
+  for abi in "${abis[@]}"; do
     mkdir -p "${dir}/${abi}"
     good_symbols >"${dir}/${abi}/libfandhe_gallery.so"
   done
@@ -242,6 +253,112 @@ assert_eq "ケース 11: 終了コード 0" "0" "${rc}"
 cargo_log="$(cat "${FAKE_CARGO_LOG}")"
 assert_contains "ケース 11: fandhe-core と fandhe-gallery を作り直す" "${cargo_log}" "-p fandhe-core -p fandhe-gallery .*--target-dir ${repo}/target/android-verify"
 assert_contains "ケース 11: 作り直した .so を検査する" "${out}" "シンボル確認 OK: ${repo}/target/android-verify/x86_64-linux-android/release/libfandhe_gallery.so"
+
+# --- ケース 12: FANDHE_ANDROID_ABIS=arm64-v8a（CI の ABI 別のジョブ）は arm64-v8a だけをビルド・検査する ---
+jl="${work_dir}/jl-arm64"
+make_jnilibs "${jl}" arm64-v8a
+FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --jnilibs "${jl}"
+assert_eq "ケース 12: 終了コード 0" "0" "${rc}"
+cargo_log="$(cat "${FAKE_CARGO_LOG}")"
+assert_contains "ケース 12: fandhe-core を arm64-v8a だけでビルドする" "${cargo_log}" "^-t arm64-v8a --platform .*-p fandhe-core .*--release"
+assert_not_contains "ケース 12: 他の ABI をビルドしない" "${cargo_log}" "armeabi-v7a|x86_64"
+assert_contains "ケース 12: arm64-v8a の .so を検査する" "${out}" "シンボル確認 OK: ${jl}/arm64-v8a/libfandhe_gallery.so"
+assert_not_contains "ケース 12: 他の ABI の .so を探さない" "${out}" "armeabi-v7a/libfandhe_gallery.so|x86_64/libfandhe_gallery.so"
+
+# --- ケース 13: 未知の値・区切りの誤り・空は 3 ABI に倒れる（arm64-v8a だけの jniLibs では失敗する） ---
+for value in "mips" "arm64-v8a foo" "arm64-v8a,x86_64" "*" ""; do
+  FANDHE_ANDROID_ABIS="${value}" run_case --release --jnilibs "${work_dir}/jl-ok"
+  assert_eq "ケース 13: 「${value}」は 3 ABI で成功する" "0" "${rc}"
+  cargo_log="$(cat "${FAKE_CARGO_LOG}")"
+  assert_contains "ケース 13: 「${value}」は 3 ABI でビルドする" "${cargo_log}" "-t arm64-v8a -t armeabi-v7a -t x86_64 "
+  FANDHE_ANDROID_ABIS="${value}" run_case --release --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 13: 「${value}」で arm64-v8a だけの jniLibs は終了コード 1" "1" "${rc}"
+  assert_contains "ケース 13: 「${value}」で欠けた .so を出す" "${out}" "期待した .so が見つからない: .*/armeabi-v7a/libfandhe_gallery.so"
+done
+
+# --- ケース 14: 対象より広い jniLibs（3 ABI をビルドして arm64-v8a だけで検証）は失敗する ---
+FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --jnilibs "${work_dir}/jl-ok"
+assert_eq "ケース 14: 対象外の ABI があれば終了コード 1" "1" "${rc}"
+assert_contains "ケース 14: 理由を出す" "${out}" "対象外の ABI（armeabi-v7a）があります"
+
+# --- ケース 15: 省略時（作り直す側）も FANDHE_ANDROID_ABIS に従う ---
+FANDHE_ANDROID_ABIS=arm64-v8a run_case --release
+assert_eq "ケース 15: 終了コード 0" "0" "${rc}"
+cargo_log="$(cat "${FAKE_CARGO_LOG}")"
+assert_contains "ケース 15: arm64-v8a だけで fandhe-core と fandhe-gallery を作り直す" "${cargo_log}" "^-t arm64-v8a --platform .*-p fandhe-core -p fandhe-gallery "
+assert_contains "ケース 15: 完了の triple は arm64 だけ" "${out}" "完了: aarch64-linux-android$"
+
+# --- ケース 16: --aab の ABI の収載（unzip か python3 が要る） ---
+aab_path="${repo}/platforms/android/app/build/outputs/bundle/release/app-release.aab"
+# make_aab <ABI...>: 指定した ABI の .so と AndroidManifest.xml を収載した .aab を置く
+make_aab() {
+  local stage="${work_dir}/aab-stage" abi
+  rm -rf "${stage}" "${aab_path}"
+  mkdir -p "${stage}/base/manifest" "$(dirname "${aab_path}")"
+  : >"${stage}/base/manifest/AndroidManifest.xml"
+  for abi in "$@"; do
+    mkdir -p "${stage}/base/lib/${abi}"
+    good_symbols >"${stage}/base/lib/${abi}/libfandhe_gallery.so"
+  done
+  (cd "${stage}" && python3 -m zipfile -c "${aab_path}" base)
+}
+if command -v python3 >/dev/null 2>&1; then
+  make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16a: arm64-v8a だけの .aab は arm64-v8a 指定で成功する" "0" "${rc}"
+  assert_contains "ケース 16a: 対象外の ABI の収載なしを確かめる" "${out}" "対象外の ABI の収載なしを確認 OK"
+  run_case --release --aab --jnilibs "${work_dir}/jl-ok"
+  assert_eq "ケース 16b: 未設定（3 ABI）では arm64-v8a だけの .aab は終了コード 1" "1" "${rc}"
+  assert_contains "ケース 16b: 欠けた ABI を出す" "${out}" "base/lib/armeabi-v7a/libfandhe_gallery.so が見つかりません"
+  make_aab arm64-v8a armeabi-v7a x86_64
+  run_case --release --aab --jnilibs "${work_dir}/jl-ok"
+  assert_eq "ケース 16c: 3 ABI の .aab は未設定で成功する" "0" "${rc}"
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16d: 3 ABI の .aab を arm64-v8a だけで検証すると終了コード 1" "1" "${rc}"
+  assert_contains "ケース 16d: 理由を出す" "${out}" "対象外の ABI（armeabi-v7a）が収載されています"
+else
+  echo "[verify-android-artifacts-jnilibs-test] SKIP: ケース 16: python3 が見つかりません"
+fi
+
+# --- ケース 17: --no-build（CI の組み立てのジョブ）は cargo を呼ばずに jniLibs の .so だけを検査する ---
+run_case --release --jnilibs "${work_dir}/jl-ok" --no-build
+assert_eq "ケース 17: 終了コード 0" "0" "${rc}"
+assert_eq "ケース 17: cargo を呼ばない" "" "$(cat "${FAKE_CARGO_LOG}")"
+assert_contains "ケース 17: 3 ABI の .so を検査する" "${out}" "シンボル確認 OK: ${work_dir}/jl-ok/armeabi-v7a/libfandhe_gallery.so"
+assert_contains "ケース 17: x86_64 も検査する" "${out}" "シンボル確認 OK: ${work_dir}/jl-ok/x86_64/libfandhe_gallery.so"
+
+# --- ケース 18: --no-build は --jnilibs が無ければ失敗する ---
+run_case --release --no-build
+assert_eq "ケース 18: --jnilibs なしは終了コード 1" "1" "${rc}"
+assert_contains "ケース 18: 理由を出す" "${out}" "--no-build は --jnilibs と併用してください"
+
+# --- ケース 19: --no-build でも .so・固定シンボル・対象外の ABI の欠けで失敗する ---
+run_case --release --jnilibs "${work_dir}/jl-missing-abi" --no-build
+assert_eq "ケース 19a: .so が無ければ終了コード 1" "1" "${rc}"
+run_case --release --jnilibs "${work_dir}/jl-no-android_main" --no-build
+assert_eq "ケース 19b: 固定シンボルが無ければ終了コード 1" "1" "${rc}"
+assert_contains "ケース 19b: 理由を出す" "${out}" "android_main の定義がありません"
+run_case --release --jnilibs "${work_dir}/jl-arm64" --no-build
+assert_eq "ケース 19c: 未設定（3 ABI）で arm64-v8a だけの jniLibs は終了コード 1" "1" "${rc}"
+jl="${work_dir}/jl-extra-abi"
+make_jnilibs "${jl}"
+make_jnilibs "${jl}" x86
+run_case --release --jnilibs "${jl}" --no-build
+assert_eq "ケース 19d: 許可外の ABI のディレクトリがあれば終了コード 1" "1" "${rc}"
+assert_contains "ケース 19d: 理由を出す" "${out}" "対象外の ABI（x86）があります"
+
+# --- ケース 20: --no-build と --aab（3 ABI の .aab） ---
+if command -v python3 >/dev/null 2>&1; then
+  make_aab arm64-v8a armeabi-v7a x86_64
+  run_case --release --aab --jnilibs "${work_dir}/jl-ok" --no-build
+  assert_eq "ケース 20a: 3 ABI の .aab は終了コード 0" "0" "${rc}"
+  assert_contains "ケース 20a: .aab を検証する" "${out}" ".aab 検証完了"
+  make_aab arm64-v8a x86_64
+  run_case --release --aab --jnilibs "${work_dir}/jl-ok" --no-build
+  assert_eq "ケース 20b: ABI の欠けた .aab は終了コード 1" "1" "${rc}"
+else
+  echo "[verify-android-artifacts-jnilibs-test] SKIP: ケース 20: python3 が見つかりません"
+fi
 
 if [ "${fail_count}" -ne 0 ]; then
   echo "[verify-android-artifacts-jnilibs-test] ${fail_count} 件 NG" >&2

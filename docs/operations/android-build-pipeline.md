@@ -49,7 +49,8 @@ REQ-11 受け入れ基準「単一コマンドから Android `.aab`（開発用�
 | `RUST_ANDROID_TARGETS` | `aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`（`versions.env`） | cargo-ndk がビルドする 3 ABI（arm64-v8a / armeabi-v7a / x86_64）に対応する rustup/cargo の triple |
 | `ANDROID_MIN_API` | `24`（`versions.env`） | cargo-ndk `--platform` フラグに渡す Android 最小 API レベル |
 | `FANDHE_ANDROID_PROFILE` | `release`（`build-aab.sh` のみ） | `release` のみ対応。デバッグ署名鍵付きの `bundleDebug` を既定経路にしないための意図的な制限（security.md A05 対策） |
-| `FANDHE_ANDROID_ABIS` | `"arm64-v8a armeabi-v7a x86_64"`（`build-aab.sh` のみ、空白区切り） | cargo-ndk へ渡す ABI 一覧。同じ一覧が `-PfandheAndroidAbis` として Gradle 側の `ndk.abiFilters` にも反映される |
+| `FANDHE_ANDROID_ABIS` | `"arm64-v8a armeabi-v7a x86_64"`（`build-aab.sh`・`verify-android-artifacts.sh`、空白区切り） | cargo-ndk へ渡す ABI 一覧と、成果物検証の対象 ABI。同じ一覧が `-PfandheAndroidAbis` として Gradle 側の `ndk.abiFilters` にも反映される。両スクリプトが `scripts/android/lib/abis.sh` で同じように解決し、許可する ABI（arm64-v8a・armeabi-v7a・x86_64）だけの値はその ABI に絞る。未設定・空・集合外の語（カンマ区切り・glob・改行などを含む）を 1 つでも含む値は 3 ABI に倒す（集合外の語は標準エラーに警告）。CI では ABI 別のジョブが 1 ABI ずつ渡す（5 節）。計測用の `measure-*.sh`・`verify-aab-install.sh` は既定 `arm64-v8a` の別の扱い |
+| `FANDHE_ANDROID_AAB_STAGE` | `all`（`build-aab.sh` のみ） | 行う段。`all` は `.so` の作成と `.aab` の生成・検証を続けて行う（従来どおり）。`so` は jniLibs を作り直して対象 ABI の `.so` を作るまで（Gradle を呼ばない）。`package` は cargo を呼ばず、既にある `target/android/jniLibs/` を消さずに `.aab` を組み立てる（jniLibs の ABI のディレクトリが対象 ABI とちょうど一致し、各 ABI の `.so` があることを先に確かめる）。それ以外の値は非 0 で終了する |
 | `FANDHE_ANDROID_DEEP_LINK_HOST` | 未設定 | ディープリンク（App Links）で受ける https のホスト。設定時だけ `autoVerify` の intent-filter を manifest に重ね、Rust の許可ホストにも使う。未設定なら filter なし・URL は全件拒否。形式が不正ならビルド失敗 |
 
 `FANDHE_ANDROID_KEYSTORE` / `FANDHE_ANDROID_KEYSTORE_PASSWORD` / `FANDHE_ANDROID_KEY_ALIAS` /
@@ -98,6 +99,17 @@ scripts/android/verify-android-artifacts.sh --release           # release（.so 
 scripts/android/verify-android-artifacts.sh --release --aab     # release + .aab 検証
 scripts/android/verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs
                                                                 # release + .aab 検証（fandhe-gallery は jniLibs の実物を検査）
+scripts/android/verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs --no-build
+                                                                # cargo を呼ばず jniLibs の実物と .aab だけを検査
+```
+
+対象 ABI は `FANDHE_ANDROID_ABIS`（3 節。既定は 3 ABI）で、以下の「3 ABI」は既定のときの数。
+`build-aab.sh` と同じ値を渡す（`--jnilibs` のディレクトリ・`.aab` に対象外の ABI があれば、
+検証がビルドより狭いとみて非 0 で終了する）。1 ABI だけを作って検査する例（CI の ABI 別のジョブと同じ形）:
+
+```bash
+FANDHE_ANDROID_AAB_STAGE=so FANDHE_ANDROID_ABIS=arm64-v8a scripts/android/build-aab.sh
+FANDHE_ANDROID_ABIS=arm64-v8a scripts/android/verify-android-artifacts.sh --release --jnilibs target/android/jniLibs
 ```
 
 `--release`/`--aab` なしの `.so` 検証部分は、内部で `fandhe-core`（rlib）・
@@ -123,7 +135,13 @@ fandhe-gallery-desktop`（native/デスクトップ向け、Android 非対応）
 3 ABI 分を確かめる。ディレクトリ・ABI 別の `.so`・固定シンボル・`llvm-nm`・`fandhe-core` の rlib の
 どれかが欠ければ非 0 で終了する。`--release` なし・値なしも非 0 で終了する。失敗経路は
 `bash scripts/android/tests/verify-android-artifacts-jnilibs-test.sh`（偽の cargo・cargo-ndk・
-llvm-nm を使い NDK 不要）で確かめられる。
+llvm-nm を使い NDK 不要）で確かめられる。`FANDHE_ANDROID_ABIS` の解決の規則は
+`bash scripts/android/tests/android-abis-test.sh` で確かめられる。
+
+`--no-build`（`--jnilibs` と併用）を付けると、cargo を呼ばず、`fandhe-core` の rlib の検査も行わずに、
+jniLibs の対象 ABI の `.so` の存在と固定シンボル（`--aab` を付ければ `.aab` の検証も）だけを行う。
+CI の組み立てのジョブが、ABI 別のジョブから受け取った `.so` を再検査するために使う（5 節）。
+`--jnilibs` なしは非 0 で終了する。
 
 `--aab`（本 issue、S4 で追加）を付けると、`build-aab.sh` が生成した
 `platforms/android/app/build/outputs/bundle/release/app-release.aab` を対象に
@@ -133,6 +151,7 @@ llvm-nm を使い NDK 不要）で確かめられる。
 - zip 構造妥当性（`unzip -l` / `python3 -m zipfile` フォールバック）
 - `base/manifest/AndroidManifest.xml` の収載
 - 3 ABI 分の `base/lib/<abi>/libfandhe_gallery.so` の収載
+- 対象外の ABI の `base/lib/<abi>/` が無いこと
 
 `build-aab.sh` 自身も生成直後に同様の検証を内蔵しているが、`--aab` は
 「生成済み成果物への独立した事後検証」として役割を分けている（生成ロジックの
@@ -222,32 +241,54 @@ debug のクロスビルド（`build-android.sh`、3 ABI）は `.github/workflow
 ジョブ（`android NDK/Gradle 導入`）が導入の検証の後に行う。後段の release の `.aab` 生成・検証は
 この成果物を使わないため、`android-build` の直列の経路から外して並列にしている。
 
-`android-build` ジョブ（`android クロスビルド`）は、`cargo ndk clippy`（workspace・arm64-v8a）の
-後段に以下 2 ステップを実行する。
+release の `fandhe-gallery` の `.so` は ABI ごとの 3 ジョブ（`android-so-arm64-v8a`・
+`android-so-armeabi-v7a`・`android-so-x86_64`。名前は `android クロスビルド (<abi>)`）で並列に作る
+（2026-11-30。`build-aab.sh` の cargo が 3 ABI を順にビルドし、1 ABI 約 4.5〜5 分かかっていた）。
+matrix は使わない（job-level の `if` と必須チェックの context 名を固定するため）。PR でも 3 ABI の
+release ビルドとシンボル検査を行う（ABI を絞らない）。各ジョブはジョブの `env` の
+`FANDHE_ANDROID_ABIS` にその ABI を置き、次を行う。
 
-1. `bash scripts/android/build-aab.sh`（未署名 `.aab` 生成。keystore シークレットは CI に
-   設定しないため、常に未署名経路を通る）
-2. `.aab` の事後検証（`verify-android-artifacts.sh`）。4.6 節の対策により、直前の
-   `build-aab.sh` が `fandhe-gallery` のみをビルドしたことに起因する fandhe-core の release
-   成果物欠落を回避する（参照: PR #483）。イベントで引数を変える。
-   - main への push: `--release --aab`。`fandhe-core` と `fandhe-gallery` を
-     `target/android-verify` で作り直す独立した検証
-   - pull_request: `--release --aab --jnilibs target/android/jniLibs`。`fandhe-gallery` は
-     作り直さず、`build-aab.sh` が書き出した jniLibs の `.so`（`.aab` に収載されるのと同じ実物）を
-     検査する。作り直しは `build-aab.sh` の cargo と同じ時間（2026-11 の実測で約 11〜15 分）が
-     かかっていた
+1. `FANDHE_ANDROID_AAB_STAGE=so bash scripts/android/build-aab.sh`（その ABI の `.so` を
+   `target/android/jniLibs/<abi>/` へ作る）
+2. その ABI の検証（`verify-android-artifacts.sh`。4.6 節の対策で `fandhe-core` は専用の target-dir で
+   作り直す）。イベントで引数を変える
+   - pull_request: `--release --jnilibs target/android/jniLibs`。作った `.so` の実物の固定シンボルと
+     `fandhe-core` の rlib を検査する
+   - main への push: `--release`。`fandhe-core` と `fandhe-gallery` を `target/android-verify` で
+     作り直す独立した検証
+3. `scripts/android/jnilibs-digest.sh print` で `jniLibs/<abi>/` のダイジェスト（ディレクトリの下の
+   ファイルの名前と中身の SHA-256 の一覧の SHA-256）をジョブの出力に出し、ディレクトリを成果物
+   （`actions/upload-artifact`、名前 `android-jnilibs-<abi>`、保持 1 日）として渡す
 
-| 検査 | main への push | pull_request |
-|------|----------------|--------------|
-| `fandhe-core` の rlib（3 ABI） | `target/android-verify` で作り直して存在を確認 | 同左（`-p fandhe-core` だけ） |
-| `libfandhe_gallery.so`（3 ABI）の存在 | `target/android-verify` で作り直したもの | `target/android/jniLibs/<abi>/` の実物 |
-| 固定シンボル 5 種（`llvm-nm -D --defined-only`） | 作り直した `.so` | jniLibs の実物の `.so` |
-| `.aab` の存在・`AndroidManifest.xml`・3 ABI の `.so` 収載 | 確認する | 確認する |
-| 欠けたとき | 非 0 で終了 | 非 0 で終了 |
+`android-build` ジョブ（`android クロスビルド`）は 3 ジョブを `needs` に取り、次を行う。
 
-`android-build` ジョブの `timeout-minutes` は 90 とする（初回実行時に AGP・Gradle
-依存パッケージのダウンロードが発生するため）。使い捨て VM のため
-`~/.gradle` はジョブ間で共有されない（導入先 `~/.fandhe/android` のみ `actions/cache` で復元する）。
+1. `cargo ndk clippy`（workspace・arm64-v8a）
+2. 3 ジョブの成果物を `actions/download-artifact` で `target/android/jniLibs/<abi>/` へ受け取る
+3. `scripts/android/jnilibs-digest.sh check` で、受け取った jniLibs が 3 ABI ちょうどであり、各 ABI の
+   ダイジェストがジョブの出力（成果物とは別の経路）と一致することを確かめる。期待値が空・64 桁の
+   16 進以外・ABI の欠けや重複・対象外の ABI やファイルは非 0 で終了する
+4. `FANDHE_ANDROID_AAB_STAGE=package bash scripts/android/build-aab.sh`（cargo を呼ばず、受け取った
+   jniLibs で未署名 `.aab` を生成。keystore シークレットは CI に設定しないため、常に未署名経路を通る）
+5. `.aab` の事後検証（`verify-android-artifacts.sh --release --aab --jnilibs target/android/jniLibs --no-build`）。
+   受け取った 3 ABI の `.so` の固定シンボルを再検査し、`.aab` の 3 ABI の収載を確かめる
+
+どれかの ABI のジョブが失敗すると `android-build` は skipped になる（必須チェックの
+`android クロスビルド` 自体は skipped で満たされる）。不合格にするのは `ci-complete` で、
+`changes` が `heavy=true` を返したときの skipped を許容しない。
+
+| 検査 | ジョブ | main への push | pull_request |
+|------|--------|----------------|--------------|
+| release の cargo-ndk（`fandhe-gallery`） | ABI 別（3 並列） | 各 1 ABI・計 3 ABI | 同左 |
+| `fandhe-core` の rlib | ABI 別 | `target/android-verify` で作り直して存在を確認 | 同左（`-p fandhe-core` だけ） |
+| `libfandhe_gallery.so` の存在・固定シンボル 5 種（`llvm-nm -D --defined-only`） | ABI 別 | `target/android-verify` で作り直した `.so` | `target/android/jniLibs/<abi>/` の実物 |
+| 成果物のダイジェストの照合（3 ABI ちょうど） | `android-build` | 確認する | 確認する |
+| 受け取った 3 ABI の `.so` の存在・固定シンボル 5 種 | `android-build` | 確認する | 確認する |
+| `.aab` の存在・`AndroidManifest.xml`・3 ABI の `.so` 収載・対象外の ABI の不在 | `android-build` | 確認する | 確認する |
+| 欠けたとき・食い違うとき | — | 非 0 で終了 | 非 0 で終了 |
+
+`android-build` ジョブの `timeout-minutes` は 90、ABI 別のジョブは 60 とする（初回実行時に AGP・Gradle
+依存パッケージのダウンロードが発生するため）。使い捨て VM のため `~/.gradle` はジョブ間で共有されない
+（導入先 `~/.fandhe/android` のみ `actions/cache` で復元し、保存は `android-env` だけが行う）。
 
 ## 6. 既知の制約・残課題
 
