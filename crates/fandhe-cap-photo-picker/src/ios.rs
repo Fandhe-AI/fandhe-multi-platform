@@ -1,5 +1,5 @@
 //! iOS 向け写真選択（Issue #1104）の受け口。`ios/fandhe_ios_photo_picker.m`（`PHPickerViewController`）を C ABI で呼び、結果は
-//! 非同期に [`fandhe_rust_photo_picker_outcome`] 経由で、[`present_ios_photo_picker`] に渡された受け取り（`IosPickDeliver`）へ届く。
+//! 非同期に [`fandhe_rust_photo_picker_outcome`] 経由で、[`present_ios_photo_picker`] に渡された受け取り（`PickDeliver`）へ届く。
 //! 写真選択の `driver`・文字認識（`fandhe-cap-image-recognition`）・バーコード読み取り（`fandhe-cap-barcode-scan`）が同じ PHPicker の受け口を
 //! 共有する。要求ごとに受け取りを `PendingDelivers` へ登録し、受け口は id で 1 件を取り出して呼ぶ（機能を知らない）。
 //!
@@ -10,8 +10,7 @@
 use fandhe_device::file_picker::picked_from_path_bytes;
 
 use crate::error::PhotoPickerError;
-pub use crate::pending::IosPickDeliver;
-use crate::pending::PendingDelivers;
+use crate::pending::{PendingDelivers, PickDeliver};
 
 static PENDING: PendingDelivers = PendingDelivers::new();
 
@@ -59,15 +58,14 @@ extern "C" fn fandhe_rust_photo_picker_outcome(
 /// iOS 提示関数。`deliver` を要求ごとに登録して PHPicker を出す。即時 return する（`.m` 側が `dispatch_async(main)` で提示する）。
 /// 提示失敗も code 2 で非同期に通知するため、iOS では通常 `true`。`false`（提示依頼自体の同期的な失敗）のときは登録を消して返す
 /// （受け取りは呼ばれない。呼び出し側が失敗として確定する）。
-pub fn present_ios_photo_picker(deliver: IosPickDeliver) -> bool {
+pub fn present_ios_photo_picker(deliver: PickDeliver) -> bool {
     crate::driver::register_teardown();
-    let request_id = PENDING.register(deliver);
-    #[allow(unsafe_code)]
-    // SAFETY: `fandhe_ios_photo_picker_pick` の契約（`.m` ファイル冒頭コメント）: 引数はプリミティブ整数のみでポインタを経由しない。
-    // 戻り値 0 は提示を依頼できたことのみを意味し、結果は非同期に `fandhe_rust_photo_picker_outcome` へ届く。
-    let presented = unsafe { fandhe_ios_photo_picker_pick(request_id) == 0 };
-    if !presented {
-        PENDING.cancel(request_id);
-    }
-    presented
+    PENDING.present(deliver, |request_id| {
+        #[allow(unsafe_code)]
+        // SAFETY: `fandhe_ios_photo_picker_pick` の契約（`.m` ファイル冒頭コメント）: 引数はプリミティブ整数のみでポインタを経由しない。
+        // 戻り値 0 は提示を依頼できたことのみを意味し、結果は非同期に `fandhe_rust_photo_picker_outcome` へ届く。
+        unsafe {
+            fandhe_ios_photo_picker_pick(request_id) == 0
+        }
+    })
 }

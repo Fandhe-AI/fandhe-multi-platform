@@ -411,7 +411,8 @@ pub fn reset_pending_tracking() {
     bridge::reset();
 }
 
-/// 提示を依頼する。結果は非同期に `bridge::deliver` へ届く。`false` は提示依頼自体の同期的な失敗（コールバックは二度と来ない）。
+/// 提示を依頼する。OS へ渡す id は受け取りの登録表（`pending.rs`）が発行し、結果は登録した受け取りから slot の `request_id` で
+/// 非同期に `bridge::deliver` へ届く。`false` は提示依頼自体の同期的な失敗（コールバックは二度と来ない）。
 #[cfg(target_os = "ios")]
 fn present(request_id: u64) -> bool {
     crate::ios::present_ios_photo_picker(Box::new(move |result| {
@@ -421,7 +422,9 @@ fn present(request_id: u64) -> bool {
 
 #[cfg(target_os = "android")]
 fn present(request_id: u64) -> bool {
-    crate::android::request_photo_pick(request_id)
+    crate::android::present_android_photo_picker(Box::new(move |result| {
+        bridge::deliver(request_id, result);
+    }))
 }
 
 /// iOS / Android 版 effect 本体（毎フレーム・UI スレッドから呼ばれる。待機でブロックしない）。
@@ -801,6 +804,90 @@ mod tests {
         assert_eq!(bridge::SCREEN_OWNER.current(), next);
         bridge::SLOT.clear(next);
         bridge::SCREEN_OWNER.release(next);
+        bridge::reset();
+    }
+
+    /// 画面 effect の poll（`poll_and_finish_owned`）で画面の結果を 1 件取り出し、寸法か文言へ写す。未着は `None`。
+    fn poll_screen() -> Option<Result<Option<(u32, u32)>, String>> {
+        type Seen = Option<Result<Option<(u32, u32)>, String>>;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let sender = fandhe_runtime::CompletionSender::new(tx, std::sync::Arc::new(PollWaker));
+        fandhe_runtime::request_slot::poll_and_finish_owned(
+            &bridge::SLOT,
+            &bridge::SCREEN_OWNER,
+            &sender,
+            |_| {},
+            |s: &mut Seen, o| {
+                let bridge::Outcome::Screen(r) = o else {
+                    panic!("画面の id に公開入口の結果は置かれない");
+                };
+                *s = Some(r.map(|d| d.map(|d| (d.width, d.height))));
+                true
+            },
+            |_s: &mut Seen| panic!("lost にならない"),
+        );
+        let mut seen = None;
+        if let Ok(apply) = rx.try_recv() {
+            apply(&mut seen);
+        }
+        seen
+    }
+
+    /// 画面の要求は、選択・キャンセル・OS の失敗・busy・提示依頼の失敗を 3 値で 1 度だけ受け取る。進行中は公開入口が busy で、
+    /// 同じ id の 2 回目の到着は捨てる。受け取った後は持ち主が外れ、次の要求を始められる。
+    #[test]
+    fn screen_request_receives_each_os_result_once() {
+        let _g = lock();
+        let failed = Err("写真を選べませんでした".to_string());
+        let cases = [
+            (Ok(Some(file(png(8, 4)))), Ok(Some((8, 4)))),
+            (Ok(None), Ok(None)),
+            (
+                Err(PhotoPickerError::Internal("photo_picker pick")),
+                failed.clone(),
+            ),
+            (
+                Err(PhotoPickerError::Internal("photo_picker busy")),
+                failed.clone(),
+            ),
+            (
+                Err(PhotoPickerError::Internal("photo_picker present")),
+                failed,
+            ),
+        ];
+        for (result, want) in cases {
+            let id = bridge::begin_screen().expect("前の要求は受け取り済み");
+            assert!(bridge::begin_public().is_none());
+            assert_eq!(poll_screen(), None, "未着は待つ");
+            assert!(bridge::deliver(id, result));
+            assert!(!bridge::deliver(id, Ok(None)), "2 回目は捨てる");
+            assert_eq!(poll_screen(), Some(want));
+            assert_eq!(bridge::SCREEN_OWNER.current(), 0);
+        }
+        bridge::reset();
+    }
+
+    /// iOS・Android の `present` と同じ組み立て: OS へ渡すのは登録表の id で、届いた結果は受け取りから slot の id で画面へ渡る。
+    /// OS は slot の id を見ない（OS の id は登録表だけが発行する）。
+    #[test]
+    fn os_result_reaches_screen_through_registered_deliver() {
+        let _g = lock();
+        let table = crate::pending::PendingDelivers::new();
+        let id = bridge::begin_screen().unwrap();
+        let mut os_id = 0;
+        assert!(table.present(
+            Box::new(move |r| {
+                bridge::deliver(id, r);
+            }),
+            |sent| {
+                os_id = sent;
+                true
+            },
+        ));
+        assert_eq!(poll_screen(), None);
+        assert!(table.dispatch(os_id, Ok(Some(file(png(8, 4))))));
+        assert!(!table.dispatch(os_id, Ok(None)));
+        assert_eq!(poll_screen(), Some(Ok(Some((8, 4)))));
         bridge::reset();
     }
 

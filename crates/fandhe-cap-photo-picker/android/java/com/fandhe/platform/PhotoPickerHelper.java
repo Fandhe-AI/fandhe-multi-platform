@@ -33,8 +33,9 @@ import java.util.WeakHashMap;
 //
 // helper が無い（生成前・破棄後）要求は、成功にも待ちにもせず失敗（code 2）で確定する。
 //
-// requestId: `request(Activity, long)` が受け取った値をそのまま返す。Rust 側 `bridge` がプロセス内で一意な連番を発行して渡し、
-// 現在の要求と照合する（Activity 再生成後の遅延到着は黙って捨てる）。
+// requestId: `request(Activity, long)` が受け取った値をそのまま返す。Rust 側の受け取りの登録表（`pending.rs`）がプロセス内で一意な
+// 連番を発行して渡し、届いた id で登録した受け取りを 1 度だけ呼ぶ（知らない id・2 回目は捨てる。写真選択自身の受け取りは
+// さらに `bridge` の現在の要求と照合し、Activity 再生成後の遅延到着は黙って捨てる）。
 // code: 0=選択（name/fd が有効）／1=キャンセル／2=失敗（`launch()` 例外・fd 取得失敗・JPEG 以外の変換失敗・復号不能・長辺超過・
 // helper なしのいずれも一律ここへ畳む）／3=busy（追跡中の要求がある間の新しい要求。name/fd は無効）。
 // name: 固定値 "photo"（表示にもログにも出さない。`FilePickerHelper.nativeOnFilePickerResult` と署名を揃えて、Rust 側の受け取り
