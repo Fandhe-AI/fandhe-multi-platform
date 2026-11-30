@@ -25,7 +25,7 @@
       "verified": true,
       "api": "`SensorManager`（`android.hardware`）",
       "url": "https://developer.android.com/develop/sensors-and-location/sensors/sensors_overview",
-      "note": "実装済み（旧#829/旧#831/旧#845）。傾きのみ利用。歩数は `TYPE_STEP_COUNTER` センサー追加で対応可能",
+      "note": "実装済み（旧#829/旧#831/旧#845）。傾きのみ利用。公開入口 `platform_tilt_motion()` は、重力・加速度センサが無い端末で `Unsupported`、最初の値が届くまでと `Activity` が前面から外れた後の次の値までは `NoReading` を返す（`(0, 0)` を成功にしない、#1467）。歩数は `TYPE_STEP_COUNTER` センサー追加で対応可能",
       "sourceName": [
         "加速度・ジャイロ・傾き",
         "加速度・ジャイロ・傾き（`SensorManager`）"

@@ -27,6 +27,10 @@ final class TiltMotionHelper {
     // `x`, `y`: 重力センサ（TYPE_GRAVITY、無ければ TYPE_ACCELEROMETER）の生値。`rotation`: `Surface.ROTATION_*`。
     private static native void nativeOnMotionChanged(float x, float y, int rotation);
 
+    // 届いていた値を捨てたことにして、センサの有無を Rust へ知らせる（生成時と onPause、#1467）。
+    // Rust の公開入口は、センサが無ければ Unsupported、値が届くまでは NoReading を返す（(0, 0) を成功にしない）。
+    private static native void nativeResetReading(boolean sensorPresent);
+
     // Activity ごとの helper（上記クラス冒頭コメント参照）。
     private static final Map<Activity, TiltMotionHelper> HELPERS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -66,7 +70,9 @@ final class TiltMotionHelper {
 
     // Activity の生成時（`TiltMotionLifecycle` から、UI スレッド）。
     static void attach(Activity activity) {
-        HELPERS.put(activity, new TiltMotionHelper(activity));
+        TiltMotionHelper helper = new TiltMotionHelper(activity);
+        HELPERS.put(activity, helper);
+        nativeResetReading(helper.hasSensor());
     }
 
     // Activity の破棄時（同上）。再生成を含む。リスナーを解除する。
@@ -92,7 +98,13 @@ final class TiltMotionHelper {
         TiltMotionHelper helper = HELPERS.get(activity);
         if (helper != null) {
             helper.unregister();
+            // 購読を止めた後の値は古くなるため、次の値が届くまで NoReading にする。
+            nativeResetReading(helper.hasSensor());
         }
+    }
+
+    private boolean hasSensor() {
+        return sensorManager != null && motionSensor != null;
     }
 
     private void unregister() {

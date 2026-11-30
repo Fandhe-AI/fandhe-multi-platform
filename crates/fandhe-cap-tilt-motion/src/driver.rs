@@ -6,20 +6,22 @@
 //!
 //! # デスクトップのスライダー代替と実機センサ（#831/#832）の関係
 //!
-//! [`shared_motion`] が返す `DummyMotion` はプロセス内で 1 個だけ共有する（`OnceLock`）。
+//! `motion_store` が返す `DummyMotion` はプロセス内で 1 個だけ共有する（`OnceLock`）。
 //! デスクトップ（macOS/Windows/Linux）は [`drive`] が毎フレーム
 //! `motion.set(state.tilt_x, state.tilt_y)` でスライダー値を書き込んでから読み戻す
 //! （スライダー UI がセンサの代替として振る舞う、`crate::contract` モジュール doc
 //! 参照）。iOS（#832）は [`drive`] が毎フレーム `crate::ios::IosMotion` を pull し、
-//! 読んだ値を `shared_motion().set(x, y)` へ書き込む（CoreMotion に push
+//! 読んだ値を `motion_store().set(x, y)` へ書き込む（CoreMotion に push
 //! コールバックを持たせず、既存の読み出し経路（`Motion::tilt()` 経由）をそのまま
 //! 流用できる設計、`ios.rs` のモジュール doc 参照）。Android（#831）は
-//! 実センサの push コールバックから直接 `shared_motion().set(x, y)` を呼ぶ想定
+//! 実センサの push コールバックから直接 `motion_store().set(x, y)` を呼ぶ想定
 //! （`set` 呼び出し自体はデスクトップ/iOS 側の pull・Android の push で行い、
 //! 実機では [`drive`] のデスクトップ分岐が上書きしないようにする）。
 //!
 //! デスクトップの公開入口 [`platform_tilt_motion`] は共有の `DummyMotion` を返さず `UnsupportedMotion` を返す（#1467）。
 //! スライダー値は画面カタログの確認用で、センサの値ではないため、利用者のアプリへ傾きの成功として届けない。
+//! Android の公開入口は `crate::android::AndroidMotion`（同じ共有の値に、センサの有無と値の到着を重ねる）を返す。
+//! 共有の値をそのまま返す公開関数 [`shared_motion`] は非推奨（センサの有無・値の未着を区別できないため、#1467）。
 //!
 //! # Web（wasm32）
 //!
@@ -77,8 +79,8 @@ const IOS_IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_mi
 static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 
 /// 端末の傾きを `Motion` として返す入口。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
-/// iOS は `CMMotionManager` を直接 pull する実装、Android は Java からの push が書き込む共有の `DummyMotion`
-/// （clone しても状態を共有する）、wasm32 は `crate::web::WebMotion`（`deviceorientation` を読む。返す値の契約は
+/// iOS は `CMMotionManager` を直接 pull する実装、Android は Java からの push が書き込む共有の値を読む `AndroidMotion`
+/// （センサが無い端末は `Unsupported("motion")`、値が届くまでは `NoReading`。[`crate::Motion`] の doc の「Android」節）、wasm32 は `crate::web::WebMotion`（`deviceorientation` を読む。返す値の契約は
 /// [`crate::Motion`] の doc の「Web（wasm32）」節）。それ以外（macOS・Windows・Linux）は常に `Unsupported("motion")` を返す
 /// `UnsupportedMotion`（画面のスライダーが書く共有の値を傾きの成功として返さない、#1467）。
 pub fn platform_tilt_motion() -> Box<dyn Motion> {
@@ -89,15 +91,24 @@ pub fn platform_tilt_motion() -> Box<dyn Motion> {
     #[cfg(target_arch = "wasm32")]
     return Box::new(crate::web::WebMotion);
     #[cfg(target_os = "android")]
-    return Box::new(shared_motion().clone());
+    return Box::new(crate::android::AndroidMotion);
     #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     Box::new(crate::contract::UnsupportedMotion)
 }
 
 /// 共有 `DummyMotion` への参照を返す（画面の effect と Android の push が書き込む先）。デスクトップではスライダー値で、
 /// センサの値ではない。
-pub fn shared_motion() -> &'static DummyMotion {
+pub(crate) fn motion_store() -> &'static DummyMotion {
     MOTION.get_or_init(DummyMotion::new)
+}
+
+/// 共有 `DummyMotion` への参照を返す（画面カタログの effect と Android の push が書き込む先）。
+#[deprecated(
+    note = "センサの値ではない値（デスクトップは画面のスライダー）を返し、Android でもセンサが無い・値が届く前に \
+            (0, 0) を成功で返す（#1467）。傾きは `platform_tilt_motion()` を使う。次の版で消す"
+)]
+pub fn shared_motion() -> &'static DummyMotion {
+    motion_store()
 }
 
 /// `SensorManager.GRAVITY_EARTH`（Android）と同値の標準重力加速度（m/s^2）。
@@ -237,7 +248,7 @@ fn drive(
 #[cfg(not(target_arch = "wasm32"))]
 pub fn tilt_ball_effect(state: &TiltBallState, sender: &CompletionSender<TiltBallState>) {
     let dt = measure_dt();
-    drive(state, sender, shared_motion(), dt);
+    drive(state, sender, motion_store(), dt);
 }
 
 /// DOM 出力の画面が直近に表示している内容（変化が無ければ適用を省くためだけに使う）。
@@ -383,13 +394,14 @@ mod tests {
         assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
-    /// Android の dispatch が Java の push の書き込み先（共有の `DummyMotion`）を返し、デスクトップ向けの
-    /// `UnsupportedMotion` へ寄っていないこと（#1467）。Android のテストは CI で走らないため source で確かめる。
+    /// Android の dispatch が、共有の `DummyMotion`（センサが無い・値が届く前も `(0, 0)` の成功）をそのまま返さず、
+    /// センサの有無と値の到着を重ねる `AndroidMotion` を返すこと（#1467）。Android のテストは CI で走らないため source で確かめる。
+    /// `AndroidMotion` の返す値は `contract.rs` の `pushed_state_*` の試験で確かめる。
     #[test]
-    fn android_dispatch_returns_shared_motion() {
+    fn android_dispatch_returns_android_motion() {
         let src = include_str!("driver.rs");
         // この行自体に一致しないよう、探す文字列を分けて書く。
-        let needle = concat!("Box::new(shared_motion()", ".clone())");
+        let needle = concat!("Box::new(crate::android::", "AndroidMotion)");
         let at = src.find(needle).expect("Android の dispatch が無い");
         let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
         assert!(cfg.starts_with("target_os = \"android\")]"), "{cfg}");
@@ -399,7 +411,7 @@ mod tests {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn desktop_public_entry_returns_unsupported() {
-        shared_motion().set(0.5, -0.5);
+        motion_store().set(0.5, -0.5);
         assert!(matches!(
             platform_tilt_motion().tilt(),
             Err(TiltMotionError::Unsupported("motion"))
