@@ -564,29 +564,6 @@ fn web_without_app_index_writes_default_page_and_manifest() {
 }
 
 #[test]
-fn web_font_colliding_with_the_app_web_dir_is_refused() {
-    let t = scratch("font-collision");
-    std::fs::create_dir_all(t.join("web/fonts")).expect("作成");
-    let mut app = gallery(Os::Web);
-    app.web_dir = Some(t.join("web"));
-    let e = full_env(&app);
-    let build = opts(Action::Build, Os::Web, false);
-    // fonts/ があっても同名が無ければ通る。
-    assert!(app.font.is_some());
-    prepare(&app, &build, &e).expect("通る");
-    std::fs::write(t.join("web/fonts/noto-sans-jp-regular.otf"), "app").expect("書き込み");
-    let p = errs(prepare(&app, &build, &e));
-    assert_eq!(p.len(), 1, "{p:?}");
-    assert!(
-        p[0].contains("fandhe-fonts とアプリの web/fonts/noto-sans-jp-regular.otf の両方"),
-        "{p:?}"
-    );
-    // フォントを持たないアプリなら衝突しない。
-    app.font = None;
-    prepare(&app, &build, &e).expect("通る");
-}
-
-#[test]
 fn web_prerequisites_are_all_collected_one_line_each() {
     let app = gallery(Os::Web);
     let mut e = env(Os::Macos, &["rustup"], "0.2.1");
@@ -769,6 +746,76 @@ fn symlinked_index_html_counts_as_missing() {
         !app.web_has_index,
         "symlink は写されないので既定ページへ倒す"
     );
+}
+
+/// 作り物の `fandhe-fonts`（フォントの置き場だけ持つ）に path で依存する単独アプリ。
+fn app_with_font(tag: &str) -> PathBuf {
+    let fonts = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("run-{tag}-fonts"));
+    let _ = std::fs::remove_dir_all(&fonts);
+    std::fs::create_dir_all(fonts.join("src")).expect("作成");
+    std::fs::create_dir_all(fonts.join("assets")).expect("作成");
+    std::fs::write(fonts.join("src/lib.rs"), "").expect("書き込み");
+    std::fs::write(fonts.join("assets/NotoSansJP-Regular.otf"), "font").expect("書き込み");
+    std::fs::write(
+        fonts.join("Cargo.toml"),
+        "[package]\nname = \"fandhe-fonts\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n",
+    )
+    .expect("書き込み");
+    standalone(
+        tag,
+        &format!(
+            "[dependencies]\nfandhe-fonts = {{ path = {:?} }}\n",
+            fonts.display().to_string()
+        ),
+    )
+}
+
+#[test]
+fn font_colliding_with_the_app_web_dir_is_refused() {
+    let m = app_with_font("fontclash");
+    let web = m.parent().expect("親").join("web");
+    std::fs::create_dir_all(web.join("fonts")).expect("作成");
+    // fonts/ があっても同名が無ければ通る。
+    assert!(load(&m, Os::Web)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .font
+        .is_some());
+    std::fs::write(web.join("fonts/noto-sans-jp-regular.otf"), "app").expect("書き込み");
+    let p = load(&m, Os::Web).expect_err("拒否");
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(
+        p[0].contains("fandhe-fonts とアプリの web/fonts/noto-sans-jp-regular.otf の両方"),
+        "{p:?}"
+    );
+}
+
+/// `copy_dir` は symlink を写さないので、末尾・途中のどちらが symlink でも成果物では衝突しない。
+#[cfg(unix)]
+#[test]
+fn symlinked_font_path_in_the_app_web_dir_is_not_a_collision() {
+    let m = app_with_font("fontlink");
+    let passes = |m: &Path| {
+        let app = load(m, Os::Web).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(app.font.is_some());
+        prepare(&app, &opts(Action::Build, Os::Web, false), &full_env(&app)).expect("通る");
+    };
+    let root = m.parent().expect("親");
+    let web = root.join("web");
+    let real = root.join("real-fonts");
+    std::fs::create_dir_all(&real).expect("作成");
+    std::fs::write(real.join("noto-sans-jp-regular.otf"), "x").expect("書き込み");
+    // 末尾が symlink。
+    std::fs::create_dir_all(web.join("fonts")).expect("作成");
+    std::os::unix::fs::symlink(
+        real.join("noto-sans-jp-regular.otf"),
+        web.join("fonts/noto-sans-jp-regular.otf"),
+    )
+    .expect("link");
+    passes(&m);
+    // 途中の fonts/ が symlink。
+    std::fs::remove_dir_all(web.join("fonts")).expect("削除");
+    std::os::unix::fs::symlink(&real, web.join("fonts")).expect("link");
+    passes(&m);
 }
 
 /// `web.files` を宣言する機能 crate `fandhe-cap-<id>` を `caps/cap-<id>` に作り、写すファイルを置く。

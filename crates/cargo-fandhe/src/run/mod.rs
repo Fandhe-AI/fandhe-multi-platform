@@ -429,7 +429,21 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
                 .into_iter()
                 .filter(|f| reach.contains(&f.pkg_id))
                 .collect();
-            app.web_files = web::collect_files(&found, app.web_dir.as_deref())?;
+            // フォントと web.files の衝突はまとめて挙げる。
+            let mut problems: Vec<String> = app
+                .font
+                .as_ref()
+                .and(app.web_dir.as_deref())
+                .and_then(web::font_collision)
+                .into_iter()
+                .collect();
+            match web::collect_files(&found, app.web_dir.as_deref()) {
+                Ok(files) => app.web_files = files,
+                Err(e) => problems.extend(e),
+            }
+            if !problems.is_empty() {
+                return Err(problems);
+            }
             // `fandhe-app.web` がテーブル以外ならここで gen と同じエラーで止まる（基礎 manifest の読み込みも同じ関数）。
             if !cfg["web"].is_null() {
                 app.web_manifest = generate_web(opts.manifest.as_deref())?

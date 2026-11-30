@@ -34,7 +34,8 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   名前が別の機能やアプリの `web/` 直下の項目と重なれば、どの 2 つが重なったかを出して何も写さずに止めます。宣言の無いアプリの成果物は変わりません。
   そのため `fandhe-app.web` の無いアプリでも、他の OS と同じく依存にある機能の宣言を全件検証し、壊れた宣言があれば止まります
 - フォント（Noto Sans JP）は、依存に `fandhe-fonts` があれば
-  （描画層は wasm32 以外でだけ依存するため、対象を絞らない依存解決から探します）`fonts/noto-sans-jp-regular.otf` へ写します。無ければ既定フォントで続行します
+  （描画層は wasm32 以外でだけ依存するため、対象を絞らない依存解決から探します）`fonts/noto-sans-jp-regular.otf` へ写します。無ければ既定フォントで続行します。
+  アプリの `web/` から写る同名（途中の `fonts/` も末尾も実体のもの。symlink は写らないので数えません）があれば、両方を出して止めます
 - 配信は GET だけで、配信ディレクトリ配下の通常ファイルだけを返します（`..`・絶対パス・ドライブ文字・symlink は 400）。
   `Host` が `127.0.0.1:<port>`・`localhost:<port>` 以外のリクエストも 400 にします（DNS rebinding 対策）。
   外部プロセス（python 等）を使わないため、cargo-fandhe が終わればポートも閉じます。127.0.0.1 の外へは開きません
