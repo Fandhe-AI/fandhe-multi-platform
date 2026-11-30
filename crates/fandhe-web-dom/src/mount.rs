@@ -51,11 +51,11 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{CompositionEvent, Document, Element, HtmlElement, HtmlInputElement, InputEvent};
 
-use super::dom_tree::{render, DomNode, EventHook, WidgetValueKind};
+use super::dom_tree::{render, DomNode, EventHook, Rendered, WidgetValueKind};
 use super::ime::{composition_phase_from_event_type, ime_event_from_composition};
 
 // `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層、#1185）へ切り出した。
-use fandhe_platform_web::{register_mount, RenderTrigger};
+use fandhe_platform_web::{register_mount, CanvasPatch, RenderTrigger};
 pub use fandhe_platform_web::{Applier, WebEffect};
 
 /// `handler_index` 順に並んだ `Node::Button::on_click` の共有ベクタ
@@ -213,6 +213,13 @@ pub fn mount_with_effect<S: 'static>(
     // クロージャ」を後から詰める。イベントハンドラは `render_slot` 経由で
     // 間接的に再レンダリングを呼び出すため、この時点では中身は空でよい。
     let render_slot: Rc<RefCell<Option<RenderTrigger>>> = Rc::new(RefCell::new(None));
+    let canvas_patch = canvas_patch(
+        document.clone(),
+        screen.clone(),
+        state.clone(),
+        render_slot.clone(),
+        mount_id,
+    );
 
     // 直近世代の入力欄一覧（フォーカス・カーソル位置の保存/復元用、モジュール
     // コメント参照）。初回描画時点ではまだ入力欄が存在しないため空で始める。
@@ -229,6 +236,7 @@ pub fn mount_with_effect<S: 'static>(
         let render_slot = render_slot.clone();
         let input_elements = input_elements.clone();
         let widget_elements = widget_elements.clone();
+        let canvas_patch = canvas_patch.clone();
 
         Rc::new(move || -> Result<(), JsValue> {
             // 全再構築で入力欄も作り直されフォーカスが失われるため、除去前に
@@ -283,7 +291,8 @@ pub fn mount_with_effect<S: 'static>(
                     .clone()
                     .ok_or_else(|| JsValue::from_str("render_slot が未初期化"))?,
                 mount_id,
-            );
+            )
+            .with_canvas_patch(canvas_patch.clone());
             {
                 let state_ref = state.borrow();
                 effect(&state_ref, &applier);
@@ -294,6 +303,107 @@ pub fn mount_with_effect<S: 'static>(
 
     *render_slot.borrow_mut() = Some(render_once.clone());
     render_once()
+}
+
+/// 盤面（`div.fandhe-canvas`）だけを描き直す [`CanvasPatch`] を作る（#844、dom-output-architecture.md §2.4.1）。
+///
+/// 機能が `Applier::patch_canvases` で呼ぶ。画面全体を `render` し直し、盤面を文書順に root 配下の
+/// `.fandhe-canvas` と対応させ、各要素の属性（`style`・`aria-label` など）と子要素だけを置き換える。要素自体は
+/// 残すため、root に付いた pointer の流れ（pen-stylus）も切れない。数が違う・盤面の子にイベントの付く要素が
+/// あるときは何も書かずに `false`（全再構築へ倒す）。子は全再構築と同じ [`build_element`] で組む。
+// ponytail: 1 フレームごとに画面全体を変換し、盤面だけを使う。重ければ盤面の `Node` だけを変換する口を足す。
+fn canvas_patch<S: 'static>(
+    document: Document,
+    screen: Rc<Screen<S>>,
+    state: Rc<RefCell<S>>,
+    render_slot: Rc<RefCell<Option<RenderTrigger>>>,
+    mount_id: u64,
+) -> CanvasPatch<S> {
+    Rc::new(move |root: &Element, s: &S| -> bool {
+        let Rendered {
+            dom,
+            click_handlers,
+            input_handlers,
+            widget_handlers,
+        } = render(&screen, s, mount_id);
+        let mut boards = Vec::new();
+        collect_canvases(&dom, &mut boards);
+        let Ok(found) = root.query_selector_all(".fandhe-canvas") else {
+            return false;
+        };
+        if found.length() as usize != boards.len()
+            || boards.iter().any(|b| b.children.iter().any(has_event_hook))
+        {
+            return false;
+        }
+        let handlers = Handlers {
+            click: Rc::new(click_handlers),
+            input: Rc::new(input_handlers),
+            widget: Rc::new(widget_handlers),
+            render_slot: render_slot.clone(),
+        };
+        let elements = FocusElements {
+            input: Rc::default(),
+            widget: Rc::default(),
+        };
+        boards.iter().enumerate().all(|(i, board)| {
+            found
+                .item(i as u32)
+                .and_then(|n| n.dyn_into::<Element>().ok())
+                .is_some_and(|el| {
+                    replace_board(&document, &el, board, &state, &handlers, &elements).is_ok()
+                })
+        })
+    })
+}
+
+/// `node` 配下の盤面（`class="fandhe-canvas"`）を文書順に集める。
+fn collect_canvases<'a>(node: &'a DomNode, out: &mut Vec<&'a DomNode>) {
+    if node
+        .attrs
+        .iter()
+        .any(|(k, v)| k == "class" && v == "fandhe-canvas")
+    {
+        out.push(node);
+        return;
+    }
+    for child in &node.children {
+        collect_canvases(child, out);
+    }
+}
+
+/// `node` かその子孫にイベントの付く要素（ボタン・入力）があるか。
+fn has_event_hook(node: &DomNode) -> bool {
+    node.event_hook.is_some() || node.children.iter().any(has_event_hook)
+}
+
+/// 盤面の要素 `el` の属性と子要素を `board` へ置き換える（`innerHTML` は使わない、モジュール doc の A03 対策）。
+fn replace_board<S: 'static>(
+    document: &Document,
+    el: &Element,
+    board: &DomNode,
+    state: &Rc<RefCell<S>>,
+    handlers: &Handlers<S>,
+    elements: &FocusElements,
+) -> Result<(), JsValue> {
+    let children = board
+        .children
+        .iter()
+        .map(|c| build_element(document, c, state, handlers, elements))
+        .collect::<Result<Vec<_>, _>>()?;
+    for (name, value) in &board.attrs {
+        el.set_attribute(name, value)?;
+    }
+    if !board.attrs.iter().any(|(k, _)| k == "aria-label") {
+        el.remove_attribute("aria-label")?;
+    }
+    while let Some(child) = el.first_child() {
+        el.remove_child(&child)?;
+    }
+    for child in &children {
+        el.append_child(child)?;
+    }
+    Ok(())
 }
 
 /// [`build_element`] が使うハンドラ一式（`clippy::too_many_arguments` 対策の

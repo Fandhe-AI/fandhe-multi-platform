@@ -261,7 +261,7 @@ struct Shown {
     at_rest: bool,
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 impl Shown {
     fn from_state(state: &TiltBallState) -> Self {
         Self {
@@ -271,6 +271,12 @@ impl Shown {
             at_rest: is_at_rest(state),
         }
     }
+}
+
+/// DOM 出力の画面の `p`（傾きと玉の位置の 1 行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &TiltBallState) -> Vec<String> {
+    vec![fandhe_core::screens::tilt_ball::status_text(s)]
 }
 
 /// `tilt` の結果を画面の表示状態へ写す。値は `Live`、未受信（`NoReading`）は `Waiting`、それ以外は `Unavailable`
@@ -328,6 +334,38 @@ mod web_screen {
     }
 }
 
+/// 表示中の内容の写し `SHOWN` を `state` に合わせる。戻り値は記録が既にあったか（rAF ループが起動済みか）。
+///
+/// effect とその場の反映の両方から呼ぶ（その場の反映は effect を呼ばないため、ここで書かないと写しが最後の全再構築の
+/// 時点で止まり、傾きを戻した直後に `can_skip_web` が反映を省いて玉が途中で止まる、#844）。
+#[cfg(target_arch = "wasm32")]
+fn record_shown(mount_id: u64, state: &TiltBallState) -> bool {
+    web_screen::SHOWN.with(|cell| {
+        cell.borrow_mut()
+            .insert(mount_id, Shown::from_state(state))
+            .is_some()
+    })
+}
+
+/// root 配下のスライダー（傾き X・Y）の値を `values` で書き換える。数が違えば何も書かずに `false`（#844）。
+#[cfg(target_arch = "wasm32")]
+fn patch_sliders(root: &web_sys::Element, values: [f32; 2]) -> bool {
+    use wasm_bindgen::JsCast;
+    let Ok(inputs) = root.query_selector_all("input[type=range]") else {
+        return false;
+    };
+    if inputs.length() as usize != values.len() {
+        return false;
+    }
+    values.iter().enumerate().all(|(i, v)| {
+        inputs
+            .item(i as u32)
+            .and_then(|n| n.dyn_into::<web_sys::HtmlInputElement>().ok())
+            .map(|input| input.set_value(&v.to_string()))
+            .is_some()
+    })
+}
+
 /// 1 フレームぶんの処理。戻り値は「次フレームも続けるか」（マウントが破棄されたら止めて記録を消す）。
 #[cfg(target_arch = "wasm32")]
 fn run_tick_web(
@@ -351,7 +389,19 @@ fn run_tick_web(
     if let Some(shown) = shown
         && !can_skip_web(&shown, &read)
     {
-        applier.apply(move |s| apply_read(s, read, dt));
+        // 全再構築するとスライダーの操作が途切れるため、文・スライダーの値・盤面だけを書き換える（#844）。
+        // 写しは成否より先に書く（`false` で全再構築へ倒れたときは effect が同じ値を書き直すだけ）。
+        let patcher = applier.clone();
+        applier.apply_in_place(
+            move |s| apply_read(s, read, dt),
+            move |root, s| {
+                use fandhe_core::screens::tilt_ball::{get_tilt_x, get_tilt_y};
+                record_shown(mount_id, s);
+                fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                    && patch_sliders(root, [get_tilt_x(s), get_tilt_y(s)])
+                    && patcher.patch_canvases(root, s)
+            },
+        );
     }
     true
 }
@@ -364,12 +414,7 @@ pub fn tilt_ball_effect(
     applier: &fandhe_platform_web::Applier<TiltBallState>,
 ) {
     let mount_id = applier.mount_id();
-    let already_running = web_screen::SHOWN.with(|cell| {
-        cell.borrow_mut()
-            .insert(mount_id, Shown::from_state(state))
-            .is_some()
-    });
-    if already_running {
+    if record_shown(mount_id, state) {
         return;
     }
     // 最初の読み出しで購読を始め、3 秒の期限を数え始める。
@@ -641,6 +686,54 @@ mod tests {
             &Ok((0.0, 0.0))
         ));
         assert!(!can_skip_web(&live, &Ok((0.3, 0.0))));
+    }
+
+    /// その場の反映でも写し（`Shown`）を今の状態へ合わせていれば、傾きを戻した後も玉が止まるまで反映が続く。
+    /// 写しが反映の前（静止）のままだと、戻した直後のフレームを省いて玉が途中で止まる（#844）。
+    #[test]
+    fn ball_rolls_to_rest_when_shown_follows_in_place_updates() {
+        let mut s = TiltBallState::default();
+        apply_read(&mut s, Ok((0.0, 0.0)), DEFAULT_DT);
+        let stale = Shown::from_state(&s);
+        let mut shown = stale;
+        for _ in 0..10 {
+            assert!(!can_skip_web(&shown, &Ok((1.0, 0.0))));
+            apply_read(&mut s, Ok((1.0, 0.0)), DEFAULT_DT);
+            shown = Shown::from_state(&s);
+        }
+        assert!(!is_at_rest(&s));
+        let mut frames = 0;
+        while !can_skip_web(&shown, &Ok((0.0, 0.0))) {
+            apply_read(&mut s, Ok((0.0, 0.0)), DEFAULT_DT);
+            shown = Shown::from_state(&s);
+            frames += 1;
+            assert!(frames < 10_000, "玉が止まらない");
+        }
+        assert!(frames > 0 && is_at_rest(&s));
+        assert!(
+            can_skip_web(&stale, &Ok((0.0, 0.0))),
+            "写しが古いと戻した直後に省く"
+        );
+    }
+
+    /// 読み取りの反映を `p` の書き換えだけで済ませても、全再構築と同じ文になる（盤面は `fandhe-web-dom` が全再構築と
+    /// 同じ変換で描き直し、スライダーの値は `patch_sliders` が書く、#844）。
+    #[test]
+    fn read_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::tilt_ball::current_screen;
+        let mut s = TiltBallState::default();
+        let title = render_headless(&current_screen(&s), &s)[0].clone();
+        for read in [
+            Err(TiltMotionError::NoReading),
+            Ok((0.5, -0.25)),
+            Err(TiltMotionError::Unsupported("motion")),
+        ] {
+            apply_read(&mut s, read, 0.1);
+            let mut patched = vec![title.clone()];
+            patched.extend(paragraphs(&s));
+            assert_eq!(render_headless(&current_screen(&s), &s), patched);
+        }
     }
 
     #[test]

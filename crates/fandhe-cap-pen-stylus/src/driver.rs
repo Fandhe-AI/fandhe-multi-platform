@@ -271,14 +271,27 @@ fn apply_ops(s: &mut PenDrawState, ops: &[Op]) {
     }
 }
 
+/// DOM 出力の画面の `p`（種類・筆圧・傾き・状態の 4 行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &PenDrawState) -> Vec<String> {
+    use fandhe_core::screens::pen_draw::{altitude_text, kind_text, pressure_text, status_text};
+    vec![
+        kind_text(s),
+        pressure_text(s),
+        altitude_text(s),
+        status_text(s),
+    ]
+}
+
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect（#1521 で `fandhe-web-dom` の
 /// `pen_stylus.rs` から移した）。公開入口（`web.rs` の `WebPen`）の購読とは別に、マウント root の Pointer Events を持つ。
 ///
 /// - `mount_with_effect` はイベントのたびに root の子を全部作り直すため、キャンバス要素にはリスナーもポインタキャプチャも
 ///   置けない。変わらない root 要素に Pointer Events（down / move / up / cancel / lostpointercapture）を 1 度だけ登録し、
 ///   `pointerdown` の対象が `.fandhe-canvas` の内側のときだけ主ポインタ 1 本を追う
-/// - イベントは操作のキューへ積むだけ。画面への反映は `requestAnimationFrame` の 1 本だけが 1 フレーム 1 回の `apply` で
-///   まとめて行う（書き手 1 本。全再構築も 1 フレーム 1 回）
+/// - イベントは操作のキューへ積むだけ。画面への反映は `requestAnimationFrame` の 1 本だけが 1 フレーム 1 回の
+///   `apply_in_place` でまとめて行う（書き手 1 本）。全再構築すると「消す」の click が描いている間に成立しないため、
+///   `p` の文と盤面だけを書き換える（#844）。盤面の要素は残るため、root で追っている pointer の流れも切れない
 /// - 離す（終点を積んでから終える。筆圧は最後の接触サンプルを使う）・キャンセル・キャプチャ喪失・`blur`・`pagehide`・
 ///   非表示で接触なしに戻す
 /// - マウントの破棄は `on_mount_release` に登録した `release_mount` でリスナー・rAF・キャプチャを外す
@@ -295,7 +308,7 @@ mod web_screen {
     use js_sys::Reflect;
     use wasm_bindgen::prelude::*;
 
-    use super::{Op, apply_ops, canvas_pos, to_view};
+    use super::{Op, apply_ops, canvas_pos, paragraphs, to_view};
     use crate::web::sample_from_pointer;
 
     /// root に登録する Pointer Events。
@@ -487,7 +500,14 @@ mod web_screen {
                     .unwrap_or_default()
             });
             if !ops.is_empty() {
-                frame_applier.apply(move |s| apply_ops(s, &ops));
+                let patcher = frame_applier.clone();
+                frame_applier.apply_in_place(
+                    move |s| apply_ops(s, &ops),
+                    move |root, s| {
+                        fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                            && patcher.patch_canvases(root, s)
+                    },
+                );
             }
         });
         Entry {
@@ -908,5 +928,37 @@ mod tests {
         clear(&mut s);
         apply_ops(&mut s, &[at(10.0)]);
         assert_eq!(s.point_count(), 0);
+    }
+    /// 1 フレームの操作の反映を `p` と盤面の書き換えだけで済ませても、全再構築と同じ文になり、「消す」の行は反映の前の
+    /// まま残る（盤面は `fandhe-web-dom` が全再構築と同じ変換で描き直す、#844）。
+    #[test]
+    fn ops_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::pen_draw::current_screen;
+        let sample = to_view(crate::web::sample_from_pointer("pen", 0.5, 10.0, 0.0));
+        let at = |x: f32| Op::Sample {
+            generation: 0,
+            pos: (x, 10.0),
+            sample,
+        };
+        let mut s = PenDrawState::default();
+        let before = render_headless(&current_screen(&s), &s);
+        for ops in [vec![at(10.0), at(30.0)], vec![Op::End { generation: 0 }]] {
+            apply_ops(&mut s, &ops);
+            let mut rest = paragraphs(&s).into_iter();
+            let patched: Vec<String> = before
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    if i == 0 || l.starts_with('(') {
+                        l.clone()
+                    } else {
+                        rest.next().unwrap_or_default()
+                    }
+                })
+                .collect();
+            assert_eq!(rest.next(), None);
+            assert_eq!(render_headless(&current_screen(&s), &s), patched);
+        }
     }
 }

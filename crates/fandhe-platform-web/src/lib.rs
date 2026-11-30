@@ -195,8 +195,8 @@ pub use hidden_input::{
 };
 #[cfg(target_arch = "wasm32")]
 pub use mount::{
-    Applier, RenderTrigger, WebEffect, is_live, on_mount_release, patch_paragraphs, register_mount,
-    root_of,
+    Applier, CanvasPatch, RenderTrigger, WebEffect, is_live, on_mount_release, patch_paragraphs,
+    register_mount, root_of,
 };
 #[cfg(target_arch = "wasm32")]
 pub use permission::query_permission;

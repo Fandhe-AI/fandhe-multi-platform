@@ -288,6 +288,23 @@ pub(crate) struct Shown {
     pub at_rest: bool,
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
+impl Shown {
+    fn of(state: &GamepadShowState) -> Self {
+        Self {
+            view: state.view,
+            pressed: pressed_text(state).to_string(),
+            at_rest: is_at_rest(state),
+        }
+    }
+}
+
+/// DOM 出力の画面の `p`（案内・玉の位置・押下中の 1 行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &GamepadShowState) -> Vec<String> {
+    vec![fandhe_core::screens::gamepad_show::status_text(s)]
+}
+
 /// `frame` を適用せずスキップしてよいかを判定する（native の `can_skip_send` と同じ考え方。無駄な再描画を避ける）。
 ///
 /// Web DOM 出力では代替入力ウィジェット（スライダー・チェックボックス）が
@@ -330,6 +347,19 @@ mod web_screen {
     }
 }
 
+/// 表示中の内容の写し `SHOWN` を `state` に合わせる。戻り値は記録が既にあったか（rAF ループが起動済みか）。
+///
+/// effect とその場の反映の両方から呼ぶ（その場の反映は effect を呼ばないため、ここで書かないと写しが最後の全再構築の
+/// 時点で止まり、スティックを戻した直後に `can_skip` が反映を省いて玉が途中で止まる、#844）。
+#[cfg(target_arch = "wasm32")]
+fn record_shown(mount_id: u64, state: &GamepadShowState) -> bool {
+    web_screen::SHOWN.with(|cell| {
+        cell.borrow_mut()
+            .insert(mount_id, Shown::of(state))
+            .is_some()
+    })
+}
+
 /// `mount_id` の直前フレームからの経過秒数を `requestAnimationFrame` のタイムスタンプ（ms）で実測し、`[0.0, MAX_DT]` へ
 /// クランプして返す（native の `measure_dt` と同じ役割）。
 #[cfg(target_arch = "wasm32")]
@@ -361,11 +391,21 @@ fn run_tick_web(
     if let Some(shown) = shown
         && !can_skip(&shown, &frame)
     {
-        applier.apply(move |state| match frame {
-            Frame::Connected { x, y, pressed } => apply_connected(state, x, y, pressed, dt),
-            Frame::Disconnected => apply_disconnected(state, dt),
-            Frame::Unsupported => apply_unsupported(state, dt),
-        });
+        // 全再構築するとスライダー・チェックボックスの操作が途切れるため、文と盤面だけを書き換える（#844）。
+        // 写しは成否より先に書く（`false` で全再構築へ倒れたときは effect が同じ値を書き直すだけ）。
+        let patcher = applier.clone();
+        applier.apply_in_place(
+            move |state| match frame {
+                Frame::Connected { x, y, pressed } => apply_connected(state, x, y, pressed, dt),
+                Frame::Disconnected => apply_disconnected(state, dt),
+                Frame::Unsupported => apply_unsupported(state, dt),
+            },
+            move |root, s| {
+                record_shown(mount_id, s);
+                fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+                    && patcher.patch_canvases(root, s)
+            },
+        );
     }
     !persistent_unsupported
 }
@@ -378,20 +418,7 @@ pub fn gamepad_show_effect(
     applier: &fandhe_platform_web::Applier<GamepadShowState>,
 ) {
     let mount_id = applier.mount_id();
-    let already_running = web_screen::SHOWN.with(|cell| {
-        let mut map = cell.borrow_mut();
-        let existed = map.contains_key(&mount_id);
-        map.insert(
-            mount_id,
-            Shown {
-                view: state.view,
-                pressed: pressed_text(state).to_string(),
-                at_rest: is_at_rest(state),
-            },
-        );
-        existed
-    });
-    if already_running {
+    if record_shown(mount_id, state) {
         return;
     }
     let applier = applier.clone();
@@ -655,6 +682,70 @@ mod tests {
             pressed: String::new(),
         };
         assert!(!can_skip(&shown, &frame));
+    }
+
+    /// その場の反映でも写し（`Shown`）を今の状態へ合わせていれば、スティックを戻した後も玉が止まるまで反映が続く。
+    /// 写しが反映の前（静止）のままだと、戻した直後のフレームを省いて玉が途中で止まる（#844）。
+    #[test]
+    fn ball_rolls_to_rest_when_shown_follows_in_place_updates() {
+        let stick = |x| Frame::Connected {
+            x,
+            y: 0.0,
+            pressed: String::new(),
+        };
+        let reflect =
+            |s: &mut GamepadShowState, x| apply_connected(s, x, 0.0, String::new(), DEFAULT_DT);
+        let mut s = GamepadShowState::default();
+        reflect(&mut s, 0.0);
+        let stale = Shown::of(&s);
+        let mut shown = stale.clone();
+        for _ in 0..10 {
+            assert!(!can_skip(&shown, &stick(1.0)));
+            reflect(&mut s, 1.0);
+            shown = Shown::of(&s);
+        }
+        assert!(!is_at_rest(&s));
+        assert!(
+            can_skip(&stale, &stick(0.0)),
+            "写しが古いと戻した直後に省く"
+        );
+        let mut frames = 0;
+        while !can_skip(&shown, &stick(0.0)) {
+            reflect(&mut s, 0.0);
+            shown = Shown::of(&s);
+            frames += 1;
+            assert!(frames < 10_000, "玉が止まらない");
+        }
+        assert!(frames > 0 && is_at_rest(&s));
+    }
+
+    /// 玉の反映を `p` と盤面の書き換えだけで済ませても、全再構築と同じ文になる（#844）。接続・未接続・非対応の
+    /// 切り替えでも文の行の数は変わらない（盤面は `fandhe-web-dom` が全再構築と同じ変換で描き直す）。
+    #[test]
+    fn ball_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::gamepad_show::current_screen;
+        let mut s = GamepadShowState::default();
+        let before = render_headless(&current_screen(&s), &s);
+        for f in [
+            Frame::Connected {
+                x: 1.0,
+                y: -0.5,
+                pressed: "A".to_string(),
+            },
+            Frame::Unsupported,
+            Frame::Disconnected,
+        ] {
+            match f {
+                Frame::Connected { x, y, pressed } => apply_connected(&mut s, x, y, pressed, 0.1),
+                Frame::Disconnected => apply_disconnected(&mut s, 0.1),
+                Frame::Unsupported => apply_unsupported(&mut s, 0.1),
+            }
+            // 見出し（0 行目）の後ろの文の行が、文書順に `paragraphs(s)` と一致する。
+            let mut patched = vec![before[0].clone()];
+            patched.extend(paragraphs(&s));
+            assert_eq!(render_headless(&current_screen(&s), &s), patched);
+        }
     }
 
     /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
