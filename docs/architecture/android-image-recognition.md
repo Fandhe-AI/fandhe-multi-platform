@@ -2,7 +2,7 @@
 
 - 対応: Issue #1568（image-recognition の Android）。方針は #335（GMS が無い端末では `Unsupported` を返す条件で GMS 依存を許す）
 - 契約の正: `crates/fandhe-cap-image-recognition/src/contract.rs`（結果の形・失敗の区別・守る範囲）。本書は Android 固有の決定だけを書く
-- 状態: 設計のみ。実装は #1568 の子 issue で行う。ML Kit の依存は、足す PR の前に利用者の承認を取る（`AGENTS.md`「依存クレートの無断追加」）
+- 状態: 実装済み（#1697。反転を含む EXIF の向きは #1699）。Android 実機での確認は #13。ML Kit の依存は #1697 で利用者の承認を得て足した（`AGENTS.md`「依存クレートの無断追加」）
 
 ## 1. 範囲
 
@@ -113,17 +113,18 @@ ML Kit の完了（Java の完了リスナー、同じワーカー）
 - 2 本目はバーコード読み取りの Android（#1570）と共有する。先に入った方の PR が作り、後の方は使うだけにする
 - 3 本目が目安（`docs/operations/pr-size.md`）を明らかに超える見込みなら、Java・JNI（`android.rs`）と driver の配線・対応表で分ける
 
-## 8. 宣言と依存（3 本目で足す）
+## 8. 宣言と依存
 
-- `[package.metadata.fandhe.android]`: `gradle = ["com.google.mlkit:text-recognition-japanese:16.0.1"]`、`java = ["android/java"]`。
-  権限は宣言しない
+- `[package.metadata.fandhe.android]`: `gradle = ["com.google.mlkit:text-recognition-japanese:16.0.1"]`、`java = ["android/java"]`、
+  `permissions` に `INTERNET`・`ACCESS_NETWORK_STATE`（次の項の推移依存が持ち込む 2 つ。アプリの処理は使わない）
 - `fandhe-cap-photo-picker` への依存を Android でも張る（`Cargo.toml` の target の cfg から `target_os = "android"` を外す）。
   写真選択の Java・provider がアプリに入るのは意図どおり（Android で写真を選ぶため）
 - `jni`・`fandhe-platform-android` を Android の依存に足す（workspace の既存の依存。新しい crate は増えない）
 - 推移依存の manifest が `INTERNET`・`ACCESS_NETWORK_STATE` を持つ（`transport-backend-cct`・`transport-runtime`）。
-  document-scan の依存と同じ。3 本目で合成後の manifest を確かめ、`verify-capability-scope.sh` の結果を PR に書く
-- APK の増分は日本語のモデル（AAR の展開後で約 5.8 MB）と ABI ごとの OCR のネイティブライブラリ
-  （`libmlkit_google_ocr_pipeline.so`、arm64-v8a で約 11 MB）。3 本目で実測して対応表の note に書く
+  document-scan の依存と同じ。合成で必ず入るため宣言に載せる（載せないと `verify-capability-scope.sh` が、同じ権限を
+  宣言する他の機能の混入と判定する）
+- APK の増分は実測で arm64-v8a の 1 ABI 分が約 14.1 MB（OCR のネイティブライブラリ `libmlkit_google_ocr_pipeline.so` 約 11.1 MB、
+  モデルの assets 約 2.6 MB、dex 約 0.4 MB）。ML Kit の `.so` は ABI ごとに入るため、ABI を絞らない APK では 4 ABI 分で約 44 MB 増える
 
 ## 9. 守る範囲と守らない範囲
 
@@ -139,6 +140,6 @@ Android で加わる守らない範囲:
 ## 10. 未確認
 
 - bundled 版が GMS の無い端末で動くか。動くと分かっても、方針（#335）を変えるまでは GMS の判定を外さない
-- APK の増分と日本語の精度（3 本目と実機確認 #13）
+- 日本語の精度（実機確認 #13）。APK の増分は §8 の実測
 - ML Kit の完了リスナーが要求ごとに必ず 1 回呼ばれるか（成功・失敗のどちらか）。公式文書の `Task` の契約に従う前提で、
-  3 本目で fake を使わずエミュレータで 1 度通す（契約表 5）
+  エミュレータ（GMS あり）で成功の経路を fake なしで通した（#1697）。失敗の経路は実機確認 #13 で見る

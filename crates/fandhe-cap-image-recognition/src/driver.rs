@@ -9,12 +9,13 @@
 //!
 //! - macOS: `apple::AppleTextRecognizer`（#1250）
 //! - Windows: `windows`（#1251。WinRT `OcrEngine`）
-//! - iOS: `ios_effect::drive`（#1252。PHPicker + Vision（`.m` は macOS と共用））。写真選択がコールバック型のため同期の `PhotoPicker` を通らず、
+//! - iOS: `picker_effect::drive`（#1252。PHPicker + Vision（`.m` は macOS と共用））。写真選択がコールバック型のため同期の `PhotoPicker` を通らず、
 //!   `fandhe_cap_photo_picker::present_ios_photo_picker` へ要求ごとの受け取りを登録する。状態型に依存しない入口は begin / poll / discard 型の
 //!   非同期（[`begin_image_recognition`] / [`poll_image_recognition`] / [`discard_image_recognition`]）で、画面 effect と slot を持ち主で分けて共有する
 //!   （`consumer-app-structure.md` §8.2）
-//! - Android: `unsupported_effect::drive`（#1253 まで要求を `Unsupported` で完了させる骨格。写真選択の crate には依存しない）
-//! - wasm32: 同じく `unsupported_effect::drive`（Web は対象外。写真選択の crate に依存しない）
+//! - Android: `picker_effect::drive`（#1697。iOS と同じ経路で、写真選択は `fandhe_cap_photo_picker::present_android_photo_picker`、
+//!   OCR は `android`（ML Kit を Java のワーカーで回し、結果は JNI で slot へ届く。`docs/architecture/android-image-recognition.md`））
+//! - wasm32: `unsupported_effect::drive`（Web は対象外。写真選択の crate に依存しない）
 //! - それ以外（Linux）: `UnsupportedTextRecognizer` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # スレッド（デスクトップ）
@@ -38,7 +39,7 @@ use std::sync::Arc;
     not(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))
 ))]
 use fandhe_cap_photo_picker::PhotoPicker;
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 use fandhe_cap_photo_picker::PhotoPickerError;
 use fandhe_core::screens::image_recognize::{ImageRecognizeState, RecognizeFailure};
 #[cfg(any(
@@ -46,9 +47,9 @@ use fandhe_core::screens::image_recognize::{ImageRecognizeState, RecognizeFailur
     not(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))
 ))]
 use fandhe_core::screens::image_recognize::{finish_recognize, mark_recognizing, take_request};
-#[cfg(any(test, not(any(target_os = "android", target_arch = "wasm32"))))]
+#[cfg(any(test, not(target_arch = "wasm32")))]
 use fandhe_device::photo_picker::{PickedPhoto, precheck_dimensions};
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 use fandhe_device::{file_picker::PickedFile, photo_picker::validate_photo};
 use fandhe_runtime::CompletionSender;
 
@@ -59,8 +60,8 @@ use crate::error::ImageRecognitionError;
 
 /// 現在のプラットフォームに応じた [`TextRecognizer`] 実装を返す（プロセスで 1 個）。状態型に依存しない入口で、
 /// フレームワークの外のアプリも自分の状態型の effect から使える。macOS は Vision、Windows は `OcrEngine`、
-/// iOS・Android・Linux は `Unsupported` 固定（iOS は PHPicker が非同期に結果を返すため、同期の入口では使えない。
-/// iOS は [`begin_image_recognition`] / [`poll_image_recognition`] を使う。Android は #1253 まで骨格）。
+/// iOS・Android・Linux は `Unsupported` 固定（iOS・Android は写真選択と OCR が非同期に結果を返すため、同期の入口では使えない。
+/// [`begin_image_recognition`] / [`poll_image_recognition`] を使う）。
 pub fn platform_image_recognition() -> std::sync::Arc<dyn crate::contract::TextRecognizer> {
     #[cfg(target_os = "macos")]
     {
@@ -78,7 +79,7 @@ pub fn platform_image_recognition() -> std::sync::Arc<dyn crate::contract::TextR
 
 /// `ImageRecognitionError` を画面の失敗種別へ写す。内部識別子・パス・認識文字は利用者向け文言へ
 /// 出さず、上記以外は固定文言にする（security.md A09）。
-#[cfg_attr(any(target_os = "android", target_arch = "wasm32"), allow(dead_code))]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn to_failure(e: ImageRecognitionError) -> RecognizeFailure {
     match e {
         ImageRecognitionError::Unsupported(LANGUAGE_UNAVAILABLE) => {
@@ -93,19 +94,18 @@ pub(crate) fn to_failure(e: ImageRecognitionError) -> RecognizeFailure {
 /// OS を呼ぶ前にヘッダーだけで辺・画素数を検査する（デスクトップ・iOS 共通。圧縮爆弾対策）。
 /// 上限超過は `InvalidInput`、ヘッダーを読めない画像は `Internal`（切り詰めて成功にしない）。検査の本体は
 /// `fandhe_device::photo_picker::precheck_dimensions`（バーコード読み取りと共有）。
-#[cfg(any(test, not(any(target_os = "android", target_arch = "wasm32"))))]
+#[cfg(any(test, not(target_arch = "wasm32")))]
 pub(crate) fn precheck(photo: &PickedPhoto) -> Result<(), ImageRecognitionError> {
     precheck_dimensions(photo).map_err(ImageRecognitionError::from)
 }
 
-/// iOS の PHPicker 結果（`ios_effect::drive`・[`begin_image_recognition`] が登録した受け取りが OS コールバックスレッドで渡す）を
-/// 検査して OCR する純粋関数。キャンセルは `Ok(None)`（失敗にしない）、0 行は成功、失敗は種別のまま返す。
-/// ホストのテストで検証できるよう分離。
-#[cfg(any(test, target_os = "ios"))]
-pub(crate) fn recognize_picked_raw(
+/// 写真選択の結果（`picker_effect::drive`・[`begin_image_recognition`] が登録した受け取りが OS コールバックスレッドで渡す）を
+/// OCR の前に検査する純粋関数（iOS・Android 共通）。キャンセルは `Ok(None)`（失敗にしない）、写真選択の失敗は種別のまま 1:1 で返し、
+/// 選んだ画像は `validate_photo` → ヘッダー検査を通ったものだけを返す。ホストのテストで検証できるよう分離。
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
+pub(crate) fn check_picked(
     result: Result<Option<PickedFile>, PhotoPickerError>,
-    recognizer: &dyn TextRecognizer,
-) -> Result<Option<Vec<String>>, ImageRecognitionError> {
+) -> Result<Option<PickedPhoto>, ImageRecognitionError> {
     let file = match result {
         Ok(Some(file)) => file,
         Ok(None) | Err(PhotoPickerError::Cancelled(_)) => return Ok(None),
@@ -113,7 +113,19 @@ pub(crate) fn recognize_picked_raw(
     };
     let photo = validate_photo(file.bytes).map_err(ImageRecognitionError::from)?;
     precheck(&photo)?;
-    recognizer.recognize(&photo).map(Some)
+    Ok(Some(photo))
+}
+
+/// iOS の PHPicker 結果を [`check_picked`] で検査して同期に OCR する。0 行は成功、失敗は種別のまま返す。
+#[cfg(any(test, target_os = "ios"))]
+pub(crate) fn recognize_picked_raw(
+    result: Result<Option<PickedFile>, PhotoPickerError>,
+    recognizer: &dyn TextRecognizer,
+) -> Result<Option<Vec<String>>, ImageRecognitionError> {
+    match check_picked(result)? {
+        Some(photo) => recognizer.recognize(&photo).map(Some),
+        None => Ok(None),
+    }
 }
 
 /// [`recognize_picked_raw`] の失敗を画面の失敗種別へ写す（[`to_failure`] で固定文言へ）。実機では画面側が `to_failure` を直接使うため、テストだけが使う。
@@ -125,23 +137,26 @@ pub(crate) fn recognize_picked(
     recognize_picked_raw(result, recognizer).map_err(to_failure)
 }
 
-/// iOS の PHPicker 結果を受ける slot と持ち主（pull 型、`fandhe_runtime::request_slot::RequestSlot` の facade）。
+/// iOS・Android の結果を受ける slot と持ち主（pull 型、`fandhe_runtime::request_slot::RequestSlot` の facade）。
 ///
-/// 画面 effect（`ios_effect::drive`）と公開入口（[`begin_image_recognition`] / [`poll_image_recognition`] / [`discard_image_recognition`]）が同じ slot を共有する。
+/// 画面 effect（`picker_effect::drive`）と公開入口（[`begin_image_recognition`] / [`poll_image_recognition`] / [`discard_image_recognition`]）が同じ slot を共有する。
 /// 持ち主（[`bridge::SCREEN_OWNER`]・[`bridge::PUBLIC_OWNER`]）で自分の分の要求を区別し、
 /// 進行中の要求は busy で断り、公開側の未取得の結果は守る。画面側の届いた未取得の結果は、公開入口の開始が捨てずに画面の受け取り待ちへ移し、画面はそのまま受け取る（`SlotOwner::begin_parking`）。
 /// slot には変換前の生の結果（ImageRecognitionError）を置き、画面へ渡すときに [`to_failure`] で写す。
 ///
 /// テストでホストからも検証できるよう `cfg(test)` でもコンパイルする（OS 呼び出しは含まない）。
-#[cfg(any(test, target_os = "ios"))]
-#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 pub(crate) mod bridge {
     use std::sync::Mutex;
 
+    #[cfg(any(test, target_os = "ios"))]
     use fandhe_cap_photo_picker::PhotoPickerError;
+    #[cfg(any(test, target_os = "ios"))]
     use fandhe_device::file_picker::PickedFile;
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
 
+    #[cfg(any(test, target_os = "ios"))]
     use crate::contract::TextRecognizer;
     use crate::error::ImageRecognitionError;
 
@@ -182,8 +197,9 @@ pub(crate) mod bridge {
         SLOT.deliver(request_id, outcome)
     }
 
-    /// PHPicker の結果（`NSItemProvider` のキューから呼ばれる）を検査し、OCRまで済ませて slot へ置く。
+    /// PHPicker の結果（`NSItemProvider` のキューから呼ばれる）を検査し、OCRまで済ませて slot へ置く（iOS）。
     /// 画面・公開入口のどちらの要求も同じ検査（`validate_photo` → ヘッダー検査 → OS）を通る。
+    #[cfg(any(test, target_os = "ios"))]
     pub(crate) fn deliver_picked(
         request_id: u64,
         result: Result<Option<PickedFile>, PhotoPickerError>,
@@ -232,7 +248,7 @@ pub(crate) mod bridge {
     }
 }
 
-/// 写真選択を開き、選ばれた画像をOCR し、結果を [`poll_image_recognition`] で受け取るための要求 id を返す（iOS）。
+/// 写真選択を開き、選ばれた画像をOCR し、結果を [`poll_image_recognition`] で受け取るための要求 id を返す（iOS・Android）。
 ///
 /// 画面の状態型に依存しない非同期の入口で、フレームワークの外のアプリも使える。画面 effect と slot を共有する。
 ///
@@ -243,29 +259,42 @@ pub(crate) mod bridge {
 ///   （残るのは最大 1 件で、結果（認識した行の並び）の件数・長さに上限は無い（入力の画像は 8 MiB 以下に検証済み）。
 ///   本番の reset は無く、解放の契機は画面の次の開始だけ）。
 /// - 自分の未取得の結果があれば `Internal("image_recognition busy")` で断る。
-/// - 写真選択（PHPicker）が進行中のとき（[`discard_image_recognition`] で捨てた後を含む）も、
+/// - 写真選択が進行中のとき（[`discard_image_recognition`] で捨てた後を含む）も、
 ///   OS の観測で写真選択側が busy を返し、結果は失敗（`Internal`）で届く。依頼自体の失敗は `Err`（結果は届かない）。
 ///
-/// 結果の解放: 選んだ画像のバイト列は OS コールバックの中で検査・OCR後に解放され、結果が握るのは認識した行だけ。
+/// 結果の解放: 選んだ画像のバイト列は、iOS は OS コールバックの中で検査・OCR 後に、Android は Java へ複製して渡した後に解放され、
+/// 結果が握るのは認識した行だけ。Android の OCR は discard しても止まらず、結果は id 照合で捨てる。
 /// 取り出さない要求が slot に残ると次の要求も画面 effect の開始も busy で断られるため、不要な要求は [`discard_image_recognition`] で捨てる。
 ///
-/// iOS 以外では `Unsupported`（macOS は同期の [`platform_image_recognition`] と写真選択（`fandhe_cap_photo_picker::platform_photo_picker`）を使う。Android は骨格、Windows・Linux は対象外）。
-#[cfg(target_os = "ios")]
+/// iOS・Android 以外では `Unsupported`（macOS は同期の [`platform_image_recognition`] と写真選択（`fandhe_cap_photo_picker::platform_photo_picker`）を使う。Windows・Linux は対象外）。
+#[cfg(any(target_os = "ios", target_os = "android"))]
 pub fn begin_image_recognition() -> Result<u64, ImageRecognitionError> {
     let request_id =
         bridge::begin_public().ok_or(ImageRecognitionError::Internal("image_recognition busy"))?;
-    let presented = fandhe_cap_photo_picker::present_ios_photo_picker(Box::new(move |result| {
-        bridge::deliver_picked(request_id, result, &crate::apple::AppleTextRecognizer);
-    }));
-    if !presented {
+    if !present_picker(request_id) {
         bridge::abort_public(request_id);
         return Err(ImageRecognitionError::Internal("image_recognition present"));
     }
     Ok(request_id)
 }
 
-/// iOS 以外では `Unsupported`（[`platform_image_recognition`] 参照）。
-#[cfg(not(target_os = "ios"))]
+/// 写真選択を出し、選ばれた画像の検査・OCR の結果を `request_id` で slot へ置く受け取りを登録する（iOS）。
+/// iOS は受け取りの中で同期に OCR する（`.m` が `@autoreleasepool` 内で実行する）。`false` は提示依頼自体の同期的な失敗。
+#[cfg(target_os = "ios")]
+fn present_picker(request_id: u64) -> bool {
+    fandhe_cap_photo_picker::present_ios_photo_picker(Box::new(move |result| {
+        bridge::deliver_picked(request_id, result, &crate::apple::AppleTextRecognizer);
+    }))
+}
+
+/// Android の同じ入口。受け取りの中では検査だけを済ませ、OCR は Java のワーカーへ積んで待たない（`crate::android`）。
+#[cfg(target_os = "android")]
+fn present_picker(request_id: u64) -> bool {
+    crate::android::present_picker(request_id)
+}
+
+/// iOS・Android 以外では `Unsupported`（[`platform_image_recognition`] 参照）。
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn begin_image_recognition() -> Result<u64, ImageRecognitionError> {
     Err(ImageRecognitionError::Unsupported("image_recognition"))
 }
@@ -274,15 +303,16 @@ pub fn begin_image_recognition() -> Result<u64, ImageRecognitionError> {
 ///
 /// 結果は 3 値: 選択・認識 `Ok(Some(..))`（0 件・0 行は成功）、キャンセル `Ok(None)`（失敗ではない）、失敗 `Err`（上限超過は `InvalidInput`、
 /// ヘッダー不正・OS の失敗・写真選択の失敗・busy は `Internal` 等）。slot の要求が失われたとき（reset 等）は、1 度だけ
-/// `Err(Internal("image_recognition lost"))` を返し、以後は `None`。並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS 以外では常に `None`。
+/// `Err(Internal("image_recognition lost"))` を返し、以後は `None`。並行して同じ id を poll しても、結果と喪失が二重に返ることはない。
+/// Android の GMS が使えない端末は `Unsupported`。iOS・Android 以外では常に `None`。
 pub fn poll_image_recognition(
     request_id: u64,
 ) -> Option<Result<Option<Vec<String>>, ImageRecognitionError>> {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     {
         bridge::poll_public(request_id)
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         let _ = request_id;
         None
@@ -293,13 +323,13 @@ pub fn poll_image_recognition(
 /// （他人の id・画面側の id・取り出し済み・0 は `false` で何もしない）。結果が未取得でも進行中でも捨てる。
 ///
 /// discard は写真選択の画面を閉じない。画面が閉じるまで次の [`begin_image_recognition`]（画面 effect の開始も）は、OS の観測で写真選択側が busy を返し、
-/// 失敗（`Internal`）で終わる。後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。iOS 以外では常に `false`。
+/// 失敗（`Internal`）で終わる。後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。iOS・Android 以外では常に `false`。
 pub fn discard_image_recognition(request_id: u64) -> bool {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     {
         bridge::discard_public(request_id)
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         let _ = request_id;
         false
@@ -311,9 +341,9 @@ pub fn image_recognize_effect(
     state: &ImageRecognizeState,
     sender: &CompletionSender<ImageRecognizeState>,
 ) {
-    #[cfg(target_os = "ios")]
-    ios_effect::drive(state, sender);
-    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    picker_effect::drive(state, sender);
+    #[cfg(target_arch = "wasm32")]
     unsupported_effect::drive(state, sender);
     #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     drive_desktop(
@@ -380,16 +410,18 @@ fn drive_desktop(
     }
 }
 
-#[cfg(target_os = "ios")]
-mod ios_effect {
-    //! iOS 向け文字認識の effect ドライバ（Issue #1252）。`crate::driver` の iOS 経路（`image_recognize_effect`）から毎フレーム呼ばれる。
-    //! 写真選択（PHPicker）の結果を受け、`apple::AppleTextRecognizer`（Vision。`.m` は macOS と共用）で OCR して画面状態へ反映する。
-    //! 契約（結果の形・失敗の区別）の SSOT は [`crate::contract`]。
+#[cfg(any(target_os = "ios", target_os = "android"))]
+mod picker_effect {
+    //! iOS・Android 向け文字認識の effect ドライバ（iOS は Issue #1252、Android は #1697）。`crate::driver` の iOS・Android 経路
+    //! （`image_recognize_effect`）から毎フレーム呼ばれる。写真選択の結果を受け、iOS は `apple::AppleTextRecognizer`（Vision。`.m` は
+    //! macOS と共用）、Android は `crate::android`（ML Kit）で OCR して画面状態へ反映する。契約（結果の形・失敗の区別）の SSOT は
+    //! [`crate::contract`]。以下の経路の 2 は iOS の形で、Android は受け取りで検査だけを済ませて OCR を Java のワーカーへ積み、
+    //! 完了が JNI（`nativeOnImageRecognitionResult`）で slot へ届く（`docs/architecture/android-image-recognition.md` §3）。
     //!
     //! # 経路
     //!
     //! 1. `drive` が要求を観測し、[`bridge::SLOT`] で採番した id を持つ受け取り（OCR まで行う閉包）を
-    //!    `fandhe_cap_photo_picker::present_ios_photo_picker` へ登録して PHPicker を出す。公開入口（[`super::begin_image_recognition`]）も
+    //!    写真選択の提示関数（`super::present_picker`）へ登録してピッカーを出す。公開入口（[`super::begin_image_recognition`]）も
     //!    同じ slot・同じ検査を使い、持ち主（`SCREEN_OWNER` / `PUBLIC_OWNER`）で画面と分ける。
     //! 2. 完了は写真選択の crate の受け口（`NSItemProvider` のバックグラウンドキュー）が、登録された受け取りを id で 1 件取り出して呼ぶ。
     //!    受け取りは元のバイト列をここで検査・OCR する（写真選択の `bridge` は表示用に縮小した画素しか持たず OCR に使えない）。OCR は
@@ -413,13 +445,10 @@ mod ios_effect {
     use fandhe_runtime::CompletionSender;
     use fandhe_runtime::request_slot::poll_and_finish_owned;
 
-    use fandhe_cap_photo_picker::present_ios_photo_picker;
-
-    use super::{bridge, to_failure};
-    use crate::apple::AppleTextRecognizer;
+    use super::{bridge, present_picker, to_failure};
     use crate::error::ImageRecognitionError;
 
-    /// iOS 版 effect 本体。
+    /// iOS・Android 版 effect 本体。
     pub(crate) fn drive(
         state: &ImageRecognizeState,
         sender: &CompletionSender<ImageRecognizeState>,
@@ -434,11 +463,8 @@ mod ios_effect {
                 }));
                 return;
             };
-            // iOS では通常 true（提示失敗も非同期に通知される）。false は提示依頼自体の同期的な失敗なので失敗で閉じる。
-            let presented = present_ios_photo_picker(Box::new(move |result| {
-                bridge::deliver_picked(id, result, &AppleTextRecognizer);
-            }));
-            if !presented {
+            // 通常 true（提示失敗も非同期に通知される）。false は提示依頼自体の同期的な失敗なので失敗で閉じる。
+            if !present_picker(id) {
                 bridge::deliver(
                     id,
                     Err(ImageRecognitionError::Internal("image_recognition present")),
@@ -477,15 +503,10 @@ mod ios_effect {
     }
 }
 
-#[cfg(any(target_os = "android", target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
 mod unsupported_effect {
-    //! Android 向け文字認識の骨格（Issue #1250 で置いたスタブ。実装は #1253）と、wasm32（Web は対象外。写真選択の crate に依存しない）の
-    //! 固定の失敗。`crate::driver` の Android・wasm32 経路から毎フレーム呼ばれる。#1253 が ML Kit の
-    //! Java ヘルパークラス・JNI・`RequestSlot` を使った実装に本ファイルの `drive` を置き換える
-    //! （dispatch・画面・文言は #1250 で最終形）。
-    //!
-    //! 現状は要求を観測したら `Unsupported` の失敗を 1 回返す（画面が処理中のまま止まらず、
-    //! 嘘の成功にもならない）。
+    //! wasm32（Web は対象外。写真選択の crate に依存しない）の固定の失敗。`crate::driver` の wasm32 経路から毎フレーム呼ばれる。
+    //! 要求を観測したら `Unsupported` の失敗を 1 回返す（画面が処理中のまま止まらず、嘘の成功にもならない）。
 
     use fandhe_core::screens::image_recognize::{
         ImageRecognizeState, RecognizeFailure, finish_recognize, mark_recognizing, take_request,
@@ -493,7 +514,7 @@ mod unsupported_effect {
 
     use fandhe_runtime::CompletionSender;
 
-    /// Android・wasm32 版 effect 本体。#1253 まで要求を `Unsupported` で完了させるだけ。
+    /// wasm32 版 effect 本体。要求を `Unsupported` で完了させるだけ。
     pub(crate) fn drive(
         state: &ImageRecognizeState,
         sender: &CompletionSender<ImageRecognizeState>,
@@ -819,7 +840,7 @@ pub(crate) mod tests {
     /// `bridge` の static（slot・持ち主）を触るテストを直列にする。
     static BRIDGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    fn lock() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn lock() -> std::sync::MutexGuard<'static, ()> {
         let g = BRIDGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         bridge::reset();
         g
@@ -1064,10 +1085,10 @@ pub(crate) mod tests {
         bridge::reset();
     }
 
-    /// iOS 以外の公開入口は `Unsupported`。
-    #[cfg(not(target_os = "ios"))]
+    /// iOS・Android 以外の公開入口は `Unsupported`。
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     #[test]
-    fn async_entry_is_unsupported_off_ios() {
+    fn async_entry_is_unsupported_off_ios_and_android() {
         assert_eq!(
             begin_image_recognition(),
             Err(ImageRecognitionError::Unsupported("image_recognition"))

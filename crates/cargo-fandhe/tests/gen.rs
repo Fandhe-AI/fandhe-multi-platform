@@ -324,6 +324,10 @@ const GRADLE_VERSION_KEYS: &[(&str, &str)] = &[
         "com.google.android.gms:play-services-mlkit-document-scanner",
         "PLAY_SERVICES_MLKIT_DOCUMENT_SCANNER_VERSION",
     ),
+    (
+        "com.google.mlkit:text-recognition-japanese",
+        "MLKIT_TEXT_RECOGNITION_JAPANESE_VERSION",
+    ),
 ];
 
 #[test]
