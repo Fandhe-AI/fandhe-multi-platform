@@ -147,8 +147,8 @@ ARCore の値から `tracking` への写像:
   今の世代を比べ、違えば捨てる（後から届いた `Session` は作らない・作った後なら `close` する。契約表 2）
 - `stop` は停止の確定とワーカーへの閉じる処理の投入を同じロックの中で行う。閉じる処理は `stop` の世代までの `Session`
   だけを閉じ、間に入った `start` が作る新しい世代の `Session` は閉じない
-- 許可の要求は UI スレッドで出す。出す直前に、世代と Activity の状態（`RESUMED`・`isFinishing` でない）を見直す。
-  満たさなければ要求を出さず、前景へ戻ったときにもう一度評価する（契約表 2）
+- 許可の要求は UI スレッドで出す。出す直前に、世代と Activity の状態（ホストの `onResume` を受けた後で `onPause` の前・
+  `isFinishing` でない）を見直す。満たさなければ要求を出さず、前景へ戻ったときにもう一度評価する（契約表 2）
 - 許可ダイアログによる `onPause` は背景にしない（camera-preview-stream と同じ。契約表 1）
 - 期限は新しく掛けない。可否の判定・`Session` の用意から最初の `update` までにかかる時間は driver の値なしの期限（3 秒）に数える。
   許可ダイアログの待ちは数えない（`AwaitingPermission`）。最初の `update` の後は `PAUSED` でも Limited の値ありなので数えない（4 節）
@@ -165,8 +165,8 @@ ARCore の値から `tracking` への写像:
   `components` に書く。許可の launcher は `onHostCreated` で登録する（STARTED より前の契約）
 - ホストの破棄ではプロセスごと終わる（`android-process-lifecycle.md` 2.3 節）。再生成をまたぐ引き継ぎ・`reset_*`・
   `register_teardown()` の Android 分は足さない
-- `Session` は `start` ごとに作り、`stop`・失敗で `pause` してから `close` する。作った経路と閉じる経路を 1 か所に集める
-  （ワーカーの `closeSessionUpTo()`）。`close` の例外は失敗として扱い、握りつぶさない（契約表 9）。閉じられなかった `Session` は
+- `Session` は `start` ごとに作り、`stop`・失敗で、`pause` の成否によらず `close` を試す。作った経路と閉じる経路を
+  1 か所に集める（ワーカーの `closeSessionUpTo()`）。`close` の例外は失敗として扱い、握りつぶさない（契約表 9）。閉じられなかった `Session` は
   ワーカーに残して `stop`・失敗のたびに閉じ直し、閉じられるまで次の `start` を失敗（3）にする
 - EGL のコンテキスト・1×1 の pbuffer・`GL_TEXTURE_EXTERNAL_OES` のテクスチャはワーカーに 1 組だけ作り、プロセスの間使い続ける。
   プロセスの終了で OS が解放する（要求ごとに作って壊す形にしないため、壊し損ねの経路が無い）。作る途中で失敗したら、

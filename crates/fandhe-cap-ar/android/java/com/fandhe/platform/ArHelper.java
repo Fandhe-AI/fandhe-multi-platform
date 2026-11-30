@@ -15,10 +15,11 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.util.ArrayList;
+
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.lifecycle.Lifecycle;
 
 import com.google.ar.core.ArCoreApk;
 import com.google.ar.core.Camera;
@@ -124,12 +125,15 @@ final class ArHelper {
     // `session` を作った `start` の世代。閉じる対象を世代で選ぶ（`closeSessionUpTo`）。
     private int sessionGeneration;
     private boolean sessionResumed;
-    // `close` が例外で終わった `Session`（ワーカー専用）。閉じられるまで次の `start` を失敗にし、`stop`・失敗の
-    // `closeSessionUpTo` のたびに閉じ直す（契約表 9。helper はプロセスの間 1 つなので要求より長く生きる）。
-    private Session unreleased;
+    // `close` が例外で終わった `Session`（pause は済み・試し済み）。閉じられるまで次の `start` を失敗にし、`stop`・失敗の
+    // `closeSessionUpTo` のたびに `close` だけを試し直す（契約表 9。helper はプロセスの間 1 つなので要求より長く生きる）。
+    private final ArrayList<Session> unreleased = new ArrayList<>();
     private int tickGeneration;
 
     // 以下は UI スレッド専用。
+    // ホストの onResume を受けてから onPause までか。許可を出せるかはこれで決める。通知は Activity の onResume の中から
+    // 届き、AndroidX の Lifecycle はまだ STARTED のため、Lifecycle の状態では判定しない（CameraPreviewHelper と同じ）。
+    private boolean resumed;
     private boolean permissionInFlight;
     private boolean permissionPending;
 
@@ -463,36 +467,48 @@ final class ArHelper {
     }
 
     // `Session` を閉じる経路はここだけ。`gen` より新しい世代の `Session` は閉じない（停止の後の `start` が作ったもの）。
-    // 閉じられなかった `Session` は `unreleased` に残し、次の呼び出しで閉じ直す。
+    // 閉じ損ねた `Session` の閉じ直しは、新しい世代があっても呼ばれるたびに試す（設計 7 節）。
     private void closeSessionUpTo(int gen) {
+        retryUnreleased();
         if (session != null && sessionGeneration > gen) {
             return;
         }
         WORKER.removeCallbacks(tick);
         Session s = session;
+        boolean paused = !sessionResumed; // 未 resume・背景で pause 済み・背景の pause が失敗した後
         session = null;
         sessionResumed = false;
-        retryUnreleased();
-        if (s != null && !release(s)) {
-            unreleased = s;
+        if (s != null) {
+            release(s, paused);
         }
     }
 
-    // `unreleased` を閉じ直す。残っていなければ true。
+    // `unreleased` を `close` だけで閉じ直す。残っていなければ true。
     private boolean retryUnreleased() {
-        if (unreleased != null && release(unreleased)) {
-            unreleased = null;
-        }
-        return unreleased == null;
+        unreleased.removeIf(ArHelper::close);
+        return unreleased.isEmpty();
     }
 
-    private static boolean release(Session s) {
+    // pause の成否によらず close を試す。閉じられなければ `unreleased` に足す（前のものを捨てない）。
+    private void release(Session s, boolean paused) {
+        if (!paused) {
+            try {
+                s.pause();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Session の pause に失敗: " + e.getClass().getName());
+            }
+        }
+        if (!close(s)) {
+            unreleased.add(s);
+        }
+    }
+
+    private static boolean close(Session s) {
         try {
-            s.pause();
             s.close();
             return true;
         } catch (RuntimeException e) {
-            Log.w(TAG, "Session の解放に失敗: " + e.getClass().getName());
+            Log.w(TAG, "Session の close に失敗: " + e.getClass().getName());
             return false;
         }
     }
@@ -578,8 +594,7 @@ final class ArHelper {
         if (permissionInFlight) {
             return; // ダイアログは同時に 1 つ。結果で今の要求を判定する。
         }
-        if (!activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
-                || activity.isFinishing() || activity.isDestroyed()) {
+        if (!resumed || activity.isFinishing() || activity.isDestroyed()) {
             permissionPending = true; // 前景へ戻ったときにもう一度評価する（契約表 2）。
             return;
         }
@@ -605,6 +620,7 @@ final class ArHelper {
     }
 
     private void onResume() {
+        resumed = true;
         if (permissionPending) {
             permissionPending = false;
             requestPermission();
@@ -625,6 +641,7 @@ final class ArHelper {
     // 許可ダイアログによる onPause は背景にしない（camera-preview-stream と同じ）。背景は AR の状態に関係なく記録し、
     // 停止中に背景へ移った後の `start` も前景に戻るまで `resume` しない（`openSession` が `background` を見る）。
     private void onPause() {
+        resumed = false;
         if (permissionInFlight) {
             return;
         }

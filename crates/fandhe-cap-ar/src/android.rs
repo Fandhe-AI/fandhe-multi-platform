@@ -452,4 +452,92 @@ mod tests {
         );
         assert!(rest.contains("textureId = tex[0];"));
     }
+
+    #[test]
+    fn permission_request_uses_own_resumed_flag() {
+        let src = helper_src();
+        // 通知は Activity の onResume の中から届き、AndroidX の Lifecycle はまだ STARTED。
+        assert!(
+            !src.contains("getLifecycle()"),
+            "Lifecycle の状態で判定している"
+        );
+        in_order(
+            method_body(&src, "private void requestPermission() {"),
+            &[
+                "if (!resumed || activity.isFinishing()",
+                "permissionPending = true;",
+            ],
+        );
+        // 保留を評価し直す前に resumed を立て、onPause では早期の return より前に倒す。
+        in_order(
+            method_body(&src, "private void onResume() {"),
+            &[
+                "resumed = true;",
+                "if (permissionPending) {",
+                "requestPermission();",
+            ],
+        );
+        in_order(
+            method_body(&src, "private void onPause() {"),
+            &["resumed = false;", "if (permissionInFlight) {"],
+        );
+    }
+
+    #[test]
+    fn release_closes_even_if_pause_fails_and_retries_close_only() {
+        let src = helper_src();
+        // pause の例外を受け止めてから close を試す。
+        in_order(
+            method_body(&src, "private void release(Session s, boolean paused) {"),
+            &[
+                "if (!paused) {",
+                "s.pause();",
+                "catch (RuntimeException e)",
+                "if (!close(s)) {",
+                "unreleased.add(s);",
+            ],
+        );
+        let close = method_body(&src, "private static boolean close(Session s) {");
+        assert!(close.contains("s.close();") && !close.contains("pause"));
+        // 閉じ直しは close だけ。
+        let retry = method_body(&src, "private boolean retryUnreleased() {");
+        assert!(
+            retry.contains("ArHelper::close")
+                && !retry.contains("release(")
+                && !retry.contains("pause"),
+            "閉じ直しで pause を呼んでいる\n{retry}"
+        );
+        // pause を済ませた（背景の pause が失敗した後を含む）Session は close だけを呼ぶ。
+        in_order(
+            method_body(&src, "private void closeSessionUpTo(int gen) {"),
+            &["boolean paused = !sessionResumed;", "release(s, paused);"],
+        );
+        in_order(
+            method_body(&src, "private void pauseForBackground() {"),
+            &[
+                "sessionResumed = false;",
+                "session.pause();",
+                "fail(sessionGeneration, READ_FAILED);",
+            ],
+        );
+    }
+
+    #[test]
+    fn unreleased_sessions_are_kept_and_retried_on_every_close() {
+        let src = helper_src();
+        // 上書きで前の Session を捨てない。
+        assert!(
+            src.matches("unreleased = ").count() == 1,
+            "unreleased を上書きしている"
+        );
+        assert!(src.contains("private final ArrayList<Session> unreleased"));
+        // 新しい世代の Session が残っていても、閉じ直しは毎回試す。
+        in_order(
+            method_body(&src, "private void closeSessionUpTo(int gen) {"),
+            &[
+                "retryUnreleased();",
+                "if (session != null && sessionGeneration > gen) {",
+            ],
+        );
+    }
 }
