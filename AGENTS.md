@@ -116,8 +116,9 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **PR での重いジョブの省略の例外**（上の「fail-closed 分岐の fail-open 化」「GitHub Actions の SHA 固定解除」
   の対象外。2026-11-28・オーナー判断・組織の CI 方針 Fandhe-AI/actions#227）: `ci.yml` の `changes` ジョブは、
   PR の merge commit が `HEAD^1` との差分で次の許可リストだけのとき `heavy=false` を返し、`test`・`android-env`・
-  `android-build`・`clippy-apple` をジョブ単位で skipped にする（ジョブ単位の skipped は必須チェックを満たし、
-  `ci-complete` は `heavy=false` のときの skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
+  `android-build`・`android-build` の ABI 別の 3 ジョブ（`android-so-arm64-v8a`・`android-so-armeabi-v7a`・
+  `android-so-x86_64`。下の「Android の ABI 別の並列ビルド」）・`clippy-apple` をジョブ単位で skipped にする
+  （ジョブ単位の skipped は必須チェックを満たし、`ci-complete` は `heavy=false` のときの skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
   `docs/{architecture,decisions,environment,operations,ime,verification}/`・`skills-lock.json`・`README.md`・
   `CLAUDE.md`・`AGENTS.md`。ただし `.claude/hooks/`・`.claude/settings*.json` は常に全体を検査する。
   この許可リストを広げる・常に全体を検査するパスを狭める・次の条件を外す変更はこの例外に当たらず **P1**。
@@ -200,6 +201,15 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   **P1**）。`ci-complete` 集約ジョブ
   への `needs:` 追随漏れ（ジョブ追加時）。グローバル状態を汚す処理の workflow への
   持ち込み: **P1**
+- **Android の ABI 別の並列ビルド**（2026-11-30・オーナー判断。[ci.md](.claude/rules/ci.md) の runner 方針）:
+  `ci.yml` は release の `fandhe-gallery` の `.so` を ABI ごとの 3 ジョブ（`android クロスビルド (arm64-v8a)`・
+  `(armeabi-v7a)`・`(x86_64)`。matrix を使わない）で並列にビルドし、`android クロスビルド` が 3 ジョブの成果物を
+  集めて `.aab` を組み立てる。PR でも 3 ABI の release ビルドとシンボル検査を保つ。次の変更は **P1**:
+  - ABI 別のジョブで、その ABI の `.so` の固定シンボルの検査・`fandhe-core` の rlib の検査・main への push での
+    `target/android-verify` の作り直しの検証を外す
+  - `android クロスビルド` で、ABI 別のジョブの出力（成果物のダイジェスト）と受け取った成果物の照合、受け取った
+    3 ABI の `.so` の固定シンボルの再検査、3 ABI ちょうどの jniLibs と `.aab` の 3 ABI 収載の検証を外す
+  - PR で ABI を絞る（3 ABI より少ない ABI だけをビルド・検査する）
 - **テストの `#[ignore]` によるごまかし禁止**: 失敗テストへの `#[ignore]` 追加・
   テストフィルタでの恒久除外による問題の隠蔽: **P1**
 - **Conventional Commits（日本語）**: コミット・PR タイトルは
