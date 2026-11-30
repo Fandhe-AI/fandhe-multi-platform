@@ -518,6 +518,21 @@ fn release_mount(mount_id: u64) {
     }
 }
 
+/// DOM 出力の画面の `p`（案内・状態・失敗と、受け取った一覧の行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &fandhe_core::screens::drag_drop::DragDropState) -> Vec<String> {
+    use fandhe_core::Node;
+    use fandhe_core::screens::drag_drop::{current_screen, error_text, hint_text, status_text};
+    let mut v = vec![hint_text(s), status_text(s), error_text(s)];
+    // 一覧の行だけが `Node::Text`（案内・状態・失敗は `DynamicText`・`StyledText`）。
+    current_screen(s).visit_expanded(s, |n| {
+        if let Node::Text(t) = n {
+            v.push(t.clone());
+        }
+    });
+    v
+}
+
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect（#1521 で `fandhe-web-dom` の
 /// `drag_drop.rs` から移した）。公開入口（`web.rs` の `poll`）の購読とは別に、マウントごとに
 /// `document` のリスナーを持つ。読み取り（候補の確定・`arrayBuffer()`・上限）は `web.rs` を共用する。
@@ -550,7 +565,9 @@ mod web_screen {
     use wasm_bindgen::prelude::*;
     use web_sys::{DragEvent, Event, KeyboardEvent, MouseEvent};
 
-    use super::{ENTRIES, Entry, UNAVAILABLE, into_drop_item, overflow_item, release_mount};
+    use super::{
+        ENTRIES, Entry, UNAVAILABLE, into_drop_item, overflow_item, paragraphs, release_mount,
+    };
     use crate::MAX_DROP_FILES;
     use crate::web::{collect_candidates, has_file_item, is_outside_viewport, read_candidate};
 
@@ -826,6 +843,14 @@ mod web_screen {
         }
     }
 
+    /// ホバーの出入りの反映。全再構築せず `p` の文だけを書き換える（#844。要素を作り直すと疑似の `dragleave` が飛び、
+    /// `dragover` を取りこぼしうる）。出入りは案内・状態・失敗の文だけを変え、一覧の行数も effect の照合も変えない。
+    fn hover(applier: &Applier<DragDropState>, update: fn(&mut DragDropState)) {
+        applier.apply_in_place(update, |root, s| {
+            fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+        });
+    }
+
     /// `dragenter`/`dragover` 共有ハンドラ。既定動作を止め、ドロップ可能を示す
     /// カーソルにし、ホバー未開始のときだけ [`begin_hover`] を送る（モジュール doc
     /// 「ホバー中の抑止」節参照）。
@@ -872,7 +897,7 @@ mod web_screen {
         if raf_watchdog_fallback {
             schedule_raf_watchdog(mount_id, applier.clone());
         }
-        applier.apply(begin_hover);
+        hover(applier, begin_hover);
     }
 
     /// `hovering` フラグを `false` へ倒し、直前の値を返す（[`handle_leave`]/
@@ -899,7 +924,7 @@ mod web_screen {
             return;
         }
         if take_hovering(mount_id) {
-            applier.apply(cancel_hover);
+            hover(applier, cancel_hover);
         }
     }
 
@@ -915,7 +940,7 @@ mod web_screen {
             return;
         }
         if take_hovering(mount_id) {
-            applier.apply(cancel_hover);
+            hover(applier, cancel_hover);
         }
     }
 
@@ -943,7 +968,7 @@ mod web_screen {
                 .unwrap_or(false)
         });
         if stale && take_hovering(mount_id) {
-            applier.apply(cancel_hover);
+            hover(applier, cancel_hover);
         }
     }
 
@@ -956,7 +981,7 @@ mod web_screen {
         // `drop` 時点の `types` はどのブラウザでも確定している（[`has_file_item`] 参照）。
         if !event.data_transfer().is_some_and(|dt| has_file_item(&dt)) {
             if take_hovering(mount_id) {
-                applier.apply(cancel_hover);
+                hover(applier, cancel_hover);
             }
             return;
         }
@@ -1038,6 +1063,30 @@ mod tests {
     use super::*;
 
     use std::sync::Mutex;
+
+    /// ホバーの出入りを `p` の書き換えだけで済ませても、全再構築と同じ表示になる（#844）。一覧の行も文書順に残る。
+    #[test]
+    fn hover_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::drag_drop::{
+            DragDropState, DropItem, begin_hover, cancel_hover, current_screen, finish_drop,
+        };
+        let full = |s: &DragDropState| render_headless(&current_screen(s), s);
+        let mut s = DragDropState::default();
+        let item = |name: &str| DropItem {
+            name: name.into(),
+            result: Ok(3),
+        };
+        finish_drop(&mut s, vec![item("a"), item("b")]);
+        for update in [begin_hover as fn(&mut DragDropState), cancel_hover] {
+            let before = paragraphs(&s);
+            update(&mut s);
+            assert_ne!(paragraphs(&s), before);
+            assert_eq!(paragraphs(&s).len(), before.len());
+            assert_eq!(paragraphs(&s), full(&s)[1..]);
+        }
+        assert!(paragraphs(&s)[3].starts_with('a'), "{:?}", paragraphs(&s));
+    }
 
     /// `drive` のドロップ経路はプロセス全体で共有の [`LATEST_GENERATION`] と
     /// [`ACTIVE_READERS`] を使う。実運用ではドラッグ & ドロップ画面はプロセスに
