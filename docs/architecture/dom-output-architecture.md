@@ -144,8 +144,13 @@ DOM イベント（input/click）
 `p` の数が合わなければ `false` を返す。全再構築との等価は、各機能の `*_patch_matches_full_render`
 （`paragraphs(s)` と `fandhe_core::render_headless` の文の行が一致する）で固定する。
 
-その場の更新にした機能: camera-preview-stream（`img` の `src` と案内文）、motion-raw-sensors・memory-pressure・
-app-lifecycle・compass-heading・media-playback・location・mic-record・speech-recognition・screen-capture（`p` の文）。
+その場の更新にした機能: camera-preview-stream（`img` の `src` と案内文）、picture-in-picture（プレビューの `img` の
+`src` と `p` の文）、motion-raw-sensors・memory-pressure・app-lifecycle・compass-heading・media-playback・location・
+mic-record・speech-recognition・screen-capture・ar・background-download・midi・sleep-lock-events・user-idle（`p` の文）。
+
+background-download は、次のポーリングを空の `apply`（全再構築して effect に読み出しを起こさせる）で予約していた。
+タイマーから読み出しを直接起こし、effect が最後に見た世代を読み出しの起点にする（世代は開始・取り消しの押下でだけ進み、
+押下は全再構築を伴う）。
 
 次の経路は全再構築のままとする。
 
@@ -160,19 +165,14 @@ app-lifecycle・compass-heading・media-playback・location・mic-record・speec
 
 | 機能 | 繰り返しの源 | 出ている操作 | 寄せ方 |
 | --- | --- | --- | --- |
-| ar | 100 ms の interval | 開始・停止 | `patch_paragraphs`（文だけ） |
-| picture-in-picture | 250 ms のポーリング | ボタン 2 | 同上 |
-| background-download | 500 ms のポーリング（進捗） | ボタン 2 | 同上 |
-| midi | ノートの到着 | 開始・停止・消す | 同上 |
-| file-watch | 変更の知らせ | ボタン 6 | 同上 |
-| sleep-lock-events | 状態の変化 | ボタン 1 | 同上 |
-| user-idle | `IdleDetector` の `change` | ボタン 1 | 同上 |
+| file-watch | 変更の知らせ | ボタン 6 | 記録の一覧（最大 200 行の `p`）が知らせのたびに伸び、`p` の数が合わない。一覧の先頭へ足す |
 | gamepad | 毎 rAF | スライダー 2・チェックボックス | `p` に加えて canvas を描き直す |
 | tilt-motion | 毎 rAF | スライダー 2 | 同上 |
 | pen-stylus | 毎 rAF（ペンの入力中） | 消す | 同上 |
 | drag-drop | `dragover`・rAF | なし | drop 先の要素を残す（作り直すと `dragover` を取りこぼしうる） |
 
-文だけの機能で、出ている操作がフェーズで入れ替わるものは、入れ替わらないフェーズのときだけ `patch` が `true` を返す。
+文だけの機能で、出ている操作がフェーズや値で入れ替わるもの（midi の「消去」は最初のノートで出る）は、
+反映の前後でボタンの並びが変わらないときだけ `patch` が `true` を返す。
 値が届いている間にボタンが 1 回で効くかは、自動の click では再現しないため実ブラウザで人が確かめる。
 
 ### 2.5 選択導線のインターフェース（S3 で実装確定）

@@ -232,6 +232,52 @@ pub fn background_download_effect(
     drive_poll(state, sender, dl.as_ref());
 }
 
+/// ポーリングの結果を DOM へどう反映するか（[`apply_poll`] の戻り値）。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum PollPatch {
+    /// 状態が変わらない（世代違い・処理中・同じ値）。DOM に触れない。
+    Same,
+    /// 文だけが変わる。`p` を書き換える。
+    Text,
+    /// 転送中かどうかが変わり、「ダウンロード開始」が出入りする。全再構築して effect に観測させる。
+    Rebuild,
+}
+
+/// ポーリングで読んだ転送状態を画面へ写す。読み出しを始めたときの世代と違う・処理中なら捨てる。
+#[cfg(any(target_arch = "wasm32", test))]
+fn apply_poll(
+    s: &mut fandhe_core::screens::background_download::BackgroundDownloadState,
+    generation: u64,
+    view: DownloadView,
+) -> PollPatch {
+    use fandhe_core::screens::background_download::{Phase, apply_snapshot};
+    if s.generation != generation || s.phase != Phase::Idle || s.view == view {
+        return PollPatch::Same;
+    }
+    let running = |v: &DownloadView| matches!(v, DownloadView::Running { .. });
+    let patch = if running(&s.view) == running(&view) {
+        PollPatch::Text
+    } else {
+        PollPatch::Rebuild
+    };
+    apply_snapshot(s, view);
+    patch
+}
+
+/// DOM 出力の画面の `p`（説明・状態・失敗の 3 行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(
+    s: &fandhe_core::screens::background_download::BackgroundDownloadState,
+) -> Vec<String> {
+    use fandhe_core::screens::background_download::{DESCRIPTION, format_status};
+    vec![
+        DESCRIPTION.to_string(),
+        format_status(&s.view),
+        s.error.clone(),
+    ]
+}
+
 #[cfg(target_arch = "wasm32")]
 pub use dom::background_download_effect;
 
@@ -258,7 +304,7 @@ mod dom {
     use wasm_bindgen::prelude::*;
     use web_sys::Window;
 
-    use super::{to_message, to_view};
+    use super::{PollPatch, apply_poll, paragraphs, to_message, to_view};
     use crate::contract::DownloadStatus;
     use crate::error::BackgroundDownloadError;
     use crate::web::{do_cancel, do_start, do_status, is_supported, resolve_url};
@@ -280,6 +326,9 @@ mod dom {
         /// マウントごとの保留中タイマー（破棄時に `clearTimeout` してから closure を drop する）。
         static TIMERS: RefCell<HashMap<u64, Timer>> =
             RefCell::new(HashMap::new());
+        /// マウントごとの、effect が最後に見た世代。世代は開始・取り消しの押下（全再構築を伴う）でだけ進むため、
+        /// effect を通らないタイマーからの読み出しもこれを起点の世代にできる。
+        static GENERATIONS: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
     }
 
     /// 画面の開始。取得先は実行時にも検証する（ビルド時の差し替え値を含む、A02・A03）。
@@ -301,8 +350,9 @@ mod dom {
         if !is_live(id) {
             return;
         }
+        // 全再構築すると「取り消し」の click が成立しないため、effect を介さず読み出しを直接起こす（#844）。
         let a = applier.clone();
-        let cb = Closure::wrap(Box::new(move || a.apply(|_| {})) as Box<dyn FnMut()>);
+        let cb = Closure::wrap(Box::new(move || poll(&a)) as Box<dyn FnMut()>);
         let handle = w
             .set_timeout_with_callback_and_timeout_and_arguments_0(
                 cb.as_ref().unchecked_ref(),
@@ -320,6 +370,9 @@ mod dom {
         POLLING.with(|p| {
             p.borrow_mut().remove(&mount_id);
         });
+        GENERATIONS.with(|g| {
+            g.borrow_mut().remove(&mount_id);
+        });
         if let Some((h, _cb)) = TIMERS.with(|t| t.borrow_mut().remove(&mount_id))
             && let Some(w) = web_sys::window()
         {
@@ -334,6 +387,7 @@ mod dom {
     ) {
         on_mount_release("background-download", release_mount);
         let mount_id = applier.mount_id();
+        GENERATIONS.with(|g| g.borrow_mut().insert(mount_id, state.generation));
 
         if let Some(request) = take_request(state) {
             applier.apply(mark_in_flight);
@@ -368,7 +422,14 @@ mod dom {
         if state.phase != Phase::Idle {
             return;
         }
-        if !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
+        poll(applier);
+    }
+
+    /// 転送状態を 1 回読み、変わっていれば画面へ写す。転送中と読み出し失敗は次回を予約する（契約表 4）。
+    /// 文だけが変わるときは全再構築せず `p` を書き換える（#844）。
+    fn poll(applier: &Applier<BackgroundDownloadState>) {
+        let mount_id = applier.mount_id();
+        if !is_live(mount_id) || !POLLING.with(|p| p.borrow_mut().insert(mount_id)) {
             return;
         }
         let Some(w) = web_sys::window() else {
@@ -377,15 +438,19 @@ mod dom {
             });
             return;
         };
-        let prev = state.view.clone();
-        let started_generation = state.generation;
+        let Some(started_generation) = GENERATIONS.with(|g| g.borrow().get(&mount_id).copied())
+        else {
+            POLLING.with(|p| {
+                p.borrow_mut().remove(&mount_id);
+            });
+            return;
+        };
         let applier = applier.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let status = do_status(&w).await;
             POLLING.with(|p| {
                 p.borrow_mut().remove(&mount_id);
             });
-            // 転送中と読み出し失敗は、送信を省く回でも次回を予約する（契約表 4）。
             let keep_polling = matches!(
                 status,
                 Ok(DownloadStatus::Running { .. })
@@ -393,13 +458,16 @@ mod dom {
                     | Err(BackgroundDownloadError::Http(_))
             );
             let view = to_view(status);
-            if view != prev {
-                applier.apply(move |s| {
-                    if s.generation == started_generation && s.phase == Phase::Idle {
-                        apply_snapshot(s, view);
-                    }
-                });
-            }
+            let patch = std::rc::Rc::new(std::cell::Cell::new(PollPatch::Same));
+            let set = std::rc::Rc::clone(&patch);
+            applier.apply_in_place(
+                move |s| set.set(apply_poll(s, started_generation, view)),
+                move |root, s| match patch.replace(PollPatch::Same) {
+                    PollPatch::Same => true,
+                    PollPatch::Text => fandhe_platform_web::patch_paragraphs(root, &paragraphs(s)),
+                    PollPatch::Rebuild => false,
+                },
+            );
             if keep_polling {
                 schedule_next_poll(&applier);
             }
@@ -410,6 +478,42 @@ mod dom {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// 転送中の進捗の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 転送中かどうかが変わる反映は全再構築へ倒し、世代違いは捨てる。
+    #[test]
+    fn progress_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::background_download::{
+            BackgroundDownloadState, apply_snapshot, current_screen,
+        };
+        let running = |received| DownloadView::Running {
+            received,
+            total: Some(100),
+        };
+        let mut before = BackgroundDownloadState::default();
+        apply_snapshot(&mut before, running(10));
+        let g = before.generation;
+        let mut after = before.clone();
+        assert_eq!(apply_poll(&mut after, g, running(40)), PollPatch::Text);
+        let texts = paragraphs(&after);
+        let shown = render_headless(&current_screen(&before), &before);
+        let mut patched = vec![shown[0].clone()];
+        patched.extend(texts.iter().cloned());
+        patched.extend(shown.into_iter().skip(1 + texts.len()));
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
+
+        assert_eq!(apply_poll(&mut after, g, running(40)), PollPatch::Same);
+        assert_eq!(
+            apply_poll(&mut after, g + 1, DownloadView::Idle),
+            PollPatch::Same
+        );
+        assert_eq!(
+            apply_poll(&mut after, g, DownloadView::Idle),
+            PollPatch::Rebuild
+        );
+        assert_eq!(after.view, DownloadView::Idle);
+    }
     use fandhe_core::screens::background_download::{cancel, start};
     use fandhe_device::http::check_url;
     use std::sync::Mutex;

@@ -445,6 +445,16 @@ fn web_lock_view(v: Option<LockState>) -> CurrentView {
     }
 }
 
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。受信中の出来事の反映は全再構築せずこれだけを書き換える（#844）。
+/// 反映はフェーズを変えないため、「停止」は入れ替わらない。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(
+    s: &fandhe_core::screens::sleep_lock_events_show::SleepLockEventsShowState,
+) -> Vec<String> {
+    use fandhe_core::screens::sleep_lock_events_show::{error_text, status_text};
+    vec![status_text(s), error_text(s)]
+}
+
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面。マウントごとに [`crate::web`] の検知を 1 本持ち、
 /// 停止・世代違い・`pagehide`・マウント破棄で閉じる。`pagehide` の後は自動で再開しない。
 #[cfg(target_arch = "wasm32")]
@@ -461,7 +471,8 @@ mod web_screen {
     use wasm_bindgen::prelude::*;
 
     use super::{
-        Action, decide, kind_from_device, support_view, web_initial_current, web_lock_view,
+        Action, decide, kind_from_device, paragraphs, support_view, web_initial_current,
+        web_lock_view,
     };
     use crate::contract::{EventLog, SleepLockEvents};
     use crate::web::{self, Failure, Notice, WebSleepLockEvents};
@@ -529,8 +540,11 @@ mod web_screen {
                     .map(|(n, e)| (n, kind_from_device(e)))
                     .collect();
                 let current = web_lock_view(lock);
-                applier
-                    .apply(move |s| apply_snapshot(s, generation, recent, counts, Some(current)));
+                // 全再構築すると「停止」の click が成立しないため、文だけを書き換える（#844）。
+                applier.apply_in_place(
+                    move |s| apply_snapshot(s, generation, recent, counts, Some(current)),
+                    |root, s| fandhe_platform_web::patch_paragraphs(root, &paragraphs(s)),
+                );
             }
             Notice::Failed(f) => {
                 // 検知は閉じている。記録を外してから結果を届ける（契約表 2）。
@@ -639,6 +653,38 @@ pub fn sleep_lock_events_show_effect(
 mod tests {
     use super::*;
     use fandhe_core::screens::sleep_lock_events_show::{Outcome, RUNTIME_FAILED_TEXT, start, stop};
+
+    /// 受信中の出来事の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    #[test]
+    fn snapshot_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::sleep_lock_events_show::{
+            EventKind, Phase, SleepLockEventsShowState, StartFailure, apply_snapshot,
+            current_screen, finish_start,
+        };
+        let mut before = SleepLockEventsShowState::default();
+        start(&mut before);
+        let g = before.generation;
+        finish_start(&mut before, g, Ok::<(), StartFailure>(()));
+        assert_eq!(before.phase, Phase::Receiving);
+        let mut after = before.clone();
+        let mut counts = [0; 6];
+        counts[0] = 1;
+        apply_snapshot(
+            &mut after,
+            g,
+            vec![(1, EventKind::SystemWillSleep)],
+            counts,
+            None,
+        );
+        let texts = paragraphs(&after);
+        assert_ne!(texts, paragraphs(&before));
+        let shown = render_headless(&current_screen(&before), &before);
+        let mut patched = vec![shown[0].clone()];
+        patched.extend(texts.iter().cloned());
+        patched.extend(shown.into_iter().skip(1 + texts.len()));
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
+    }
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc;
 

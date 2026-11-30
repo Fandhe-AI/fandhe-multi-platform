@@ -386,6 +386,29 @@ fn follow_self_stop(state: &mut PipShowState, device: PipPhase) {
     }
 }
 
+/// snapshot とプレビューの色を画面へ写す。フェーズが変わったら `true`（effect に要求・期限の変化を観測させるため
+/// 全再構築する）。色だけの変化は `false` で、[`dom`] は `img` と `p` の書き換えで済ませる（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn apply_report(state: &mut PipShowState, device: PipPhase, color: Option<[u8; 3]>) -> bool {
+    let before = state.phase.clone();
+    follow_self_stop(state, device);
+    let g = state.generation;
+    if let Some(u) = report_for(&state.phase, device) {
+        apply_update(state, g, u);
+    }
+    if let Some(c) = color.filter(|c| state.preview_rgb != Some(*c)) {
+        set_preview(state, c);
+    }
+    state.phase != before
+}
+
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。ボタンは状態によらず 2 つとも出るため入れ替わらない。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(state: &PipShowState) -> Vec<String> {
+    use fandhe_core::screens::pip_show::{error_text, status_text};
+    vec![status_text(state), error_text(state)]
+}
+
 /// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
 /// マウントごとに `crate::web` の実装を 1 つ持ち、snapshot はネイティブと同じ [`report_for`] で画面へ写す。期限は
 /// `performance.now()` と `setTimeout` で測る。実装の呼び出しと書き戻し（`Applier::apply`）は表の借用の外で行う。
@@ -538,16 +561,36 @@ mod dom {
             return;
         }
         let color = t0.map(|t0| color_at(now - t0));
-        applier.apply(move |s| {
-            follow_self_stop(s, snap.phase);
-            let g = s.generation;
-            if let Some(u) = report_for(&s.phase, snap.phase) {
-                apply_update(s, g, u);
-            }
-            if let Some(c) = color.filter(|c| s.preview_rgb != Some(*c)) {
-                set_preview(s, c);
+        // 全再構築すると 2 つのボタンの click が成立しないため、色だけの変化は `img` と文だけを書き換える（#844）。
+        let phase_changed = Rc::new(std::cell::Cell::new(false));
+        let flag = Rc::clone(&phase_changed);
+        applier.apply_in_place(
+            move |s| flag.set(apply_report(s, snap.phase, color)),
+            move |root, s| !phase_changed.get() && patch_preview(root, s),
+        );
+    }
+
+    /// プレビューの `img` の `src` と `p` を書き換える。`img` の有無が状態と食い違えば `false` で全再構築へ倒す。
+    fn patch_preview(root: &web_sys::Element, state: &PipShowState) -> bool {
+        use fandhe_core::Node;
+        use fandhe_core::screens::pip_show::current_screen;
+        let mut src = None;
+        current_screen(state).visit_expanded(state, |n| {
+            if let Node::RgbaImage { pixels, .. } = n {
+                src = fandhe_platform_web::png_data_url(
+                    pixels.width(),
+                    pixels.height(),
+                    pixels.rgba(),
+                );
             }
         });
+        let img = root.query_selector("img.fandhe-image").ok().flatten();
+        let shown = match (src, img) {
+            (Some(src), Some(img)) => img.set_attribute("src", &src).is_ok(),
+            (None, None) => true,
+            _ => false,
+        };
+        shown && fandhe_platform_web::patch_paragraphs(root, &paragraphs(state))
     }
 
     /// 要求を実装へ渡し、確定待ちにして期限を張る。
@@ -645,6 +688,34 @@ mod dom {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// 色だけの変化は全再構築に倒さず、`p` の書き換えで全再構築と同じ表示になる（ボタンと `img` の数は反映の前のまま、
+    /// #844）。フェーズが変わる snapshot は全再構築へ倒す。
+    #[test]
+    fn color_patch_matches_full_render() {
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::pip_show::current_screen;
+        let mut before = PipShowState {
+            phase: PipShowPhase::Active,
+            generation: 2,
+            ..Default::default()
+        };
+        set_preview(&mut before, [1, 2, 3]);
+        let mut after = before.clone();
+        assert!(!apply_report(&mut after, PipPhase::Active, Some([4, 5, 6])));
+        assert_eq!(after.preview_rgb, Some([4, 5, 6]));
+        let texts = paragraphs(&after);
+        let shown = render_headless(&current_screen(&before), &before);
+        // 先頭は題・プレビューの `img`、続いて `p`。
+        let mut patched = shown[..2].to_vec();
+        patched.extend(texts.iter().cloned());
+        patched.extend(shown.into_iter().skip(2 + texts.len()));
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
+
+        let mut exited = after.clone();
+        assert!(apply_report(&mut exited, PipPhase::Exited, Some([4, 5, 6])));
+        assert_eq!(exited.phase, PipShowPhase::Exited);
+    }
 
     #[test]
     fn self_stop_is_tracked_like_stop_and_expires() {

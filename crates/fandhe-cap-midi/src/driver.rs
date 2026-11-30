@@ -332,13 +332,48 @@ pub fn midi_show_effect(state: &MidiShowState, sender: &CompletionSender<MidiSho
     );
 }
 
+/// DOM 出力の画面の `p`（状態・失敗・まとめ・受信したノートの 4 行）に出す文（#844）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn paragraphs(s: &fandhe_core::screens::midi_show::MidiShowState) -> Vec<String> {
+    use fandhe_core::screens::midi_show::{error_text, events_text, status_text, summary_text};
+    vec![
+        status_text(s),
+        error_text(s),
+        summary_text(s),
+        events_text(s),
+    ]
+}
+
+/// `update` を当て、画面に出るボタンの並びが変わらなければ `true`（文だけを書き換えてよい、#844）。
+/// 開始の確定・失敗ではボタンが入れ替わり、最初のノートで「消去」が出る。そのときは全再構築する。
+#[cfg(any(target_arch = "wasm32", test))]
+fn keeps_buttons(
+    s: &mut fandhe_core::screens::midi_show::MidiShowState,
+    update: impl FnOnce(&mut fandhe_core::screens::midi_show::MidiShowState),
+) -> bool {
+    use fandhe_core::Node;
+    use fandhe_core::screens::midi_show::{MidiShowState, current_screen};
+    fn labels(s: &MidiShowState) -> Vec<String> {
+        let mut v = Vec::new();
+        current_screen(s).visit_expanded(s, |n| {
+            if let Node::Button { label, .. } = n {
+                v.push(label.clone());
+            }
+        });
+        v
+    }
+    let before = labels(s);
+    update(s);
+    labels(s) == before
+}
+
 // ---- Web の DOM 出力の画面（wasm32）---------------------------------------------------------
 
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面。マウントごとに [`crate::web`] の受信を 1 本持ち、
 /// 停止・世代違い・`pagehide`・マウント破棄で閉じる。`pagehide` は利用者の停止と同じ扱いで、自動で再開しない。
 ///
 /// 「消去」では開始確定前の保留ノートも捨て、保留の上限で捨てた累計を `DroppedBase` で返す。
-/// ponytail: ノート 1 件ごとに全再描画する。バーストで重ければ `requestAnimationFrame` でまとめる。
+/// ponytail: ノート 1 件ごとに `p` を書き換える。バーストで重ければ `requestAnimationFrame` でまとめる。
 #[cfg(target_arch = "wasm32")]
 mod web_screen {
     use std::cell::RefCell;
@@ -352,7 +387,7 @@ mod web_screen {
     use fandhe_platform_web::{Applier, is_live, on_mount_release};
     use wasm_bindgen::prelude::*;
 
-    use super::{to_failure, to_row};
+    use super::{keeps_buttons, paragraphs, to_failure, to_row};
     use crate::web::{self, Notice};
 
     type State = MidiShowState;
@@ -405,12 +440,12 @@ mod web_screen {
                     }
                 });
             }
-            Notice::Sources { sources, failed } => applier
-                .apply(move |s| apply_update(s, generation, MidiUpdate::Sources(sources, failed))),
+            Notice::Sources { sources, failed } => {
+                in_place(applier, MidiUpdate::Sources(sources, failed), generation);
+            }
             Notice::Notes(notes, dropped) => {
                 let rows: Vec<_> = notes.iter().map(to_row).collect();
-                applier
-                    .apply(move |s| apply_update(s, generation, MidiUpdate::Notes(rows, dropped)));
+                in_place(applier, MidiUpdate::Notes(rows, dropped), generation);
             }
             Notice::Failed(e) => {
                 // 受信は閉じている。記録を外してから結果を届ける（契約表 2）。
@@ -419,6 +454,19 @@ mod web_screen {
                 applier.apply(move |s| apply_update(s, generation, MidiUpdate::Failed(f)));
             }
         }
+    }
+
+    /// 受信中の値の反映。全再構築すると「停止」「消去」の click が成立しないため、ボタンの並びが変わらなければ
+    /// 文だけを書き換える（#844）。受信中の値は effect の照合（フェーズ・世代・`clear_epoch`）を変えない。
+    fn in_place(applier: &Applier<State>, update: MidiUpdate, generation: u64) {
+        let keep = Rc::new(std::cell::Cell::new(false));
+        let set = Rc::clone(&keep);
+        applier.apply_in_place(
+            move |s| set.set(keeps_buttons(s, |s| apply_update(s, generation, update))),
+            move |root, s| {
+                keep.get() && fandhe_platform_web::patch_paragraphs(root, &paragraphs(s))
+            },
+        );
     }
 
     /// window の pagehide を 1 マウントにつき 1 度だけ付ける。付けられなければ `false`。
@@ -553,6 +601,53 @@ pub(crate) fn register_teardown() {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
+    /// 受信中のノートの反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、
+    /// #844）。最初のノートで「消去」が出るときは文だけにしない。
+    #[test]
+    fn notes_patch_matches_full_render() {
+        use super::{keeps_buttons, paragraphs};
+        use fandhe_core::render_headless;
+        use fandhe_core::screens::midi_show::{
+            MidiNoteRow, MidiShowState, MidiUpdate, apply_update, current_screen, start,
+        };
+        let row = |note| MidiNoteRow {
+            on: true,
+            channel: 1,
+            note,
+            velocity: 64,
+        };
+        let mut before = MidiShowState::default();
+        start(&mut before);
+        let g = before.generation;
+        apply_update(&mut before, g, MidiUpdate::Started(1, 0));
+        let mut first = before.clone();
+        assert!(!keeps_buttons(&mut first, |s| {
+            apply_update(s, g, MidiUpdate::Notes(vec![row(60)], 0))
+        }));
+        let before = first;
+        let mut after = before.clone();
+        assert!(keeps_buttons(&mut after, |s| {
+            apply_update(s, g, MidiUpdate::Notes(vec![row(62)], 0))
+        }));
+        let texts = paragraphs(&after);
+        assert_ne!(texts, paragraphs(&before));
+        // `p` は文書順に書き換わり、ボタンの行は反映の前のまま残る。
+        let mut rest = texts.iter().cloned();
+        let patched: Vec<String> = render_headless(&current_screen(&before), &before)
+            .into_iter()
+            .enumerate()
+            .map(|(i, l)| {
+                if i == 0 || l.starts_with('(') {
+                    l
+                } else {
+                    rest.next().unwrap_or_default()
+                }
+            })
+            .collect();
+        assert_eq!(rest.next(), None);
+        assert_eq!(render_headless(&current_screen(&after), &after), patched);
+    }
+
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
     struct NoopWaker;
     impl fandhe_runtime::RepaintWaker for NoopWaker {
