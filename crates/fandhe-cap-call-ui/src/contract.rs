@@ -102,8 +102,6 @@ pub type CallUiSink = Arc<dyn Fn(CallUiEvent) -> bool + Send + Sync>;
 /// # Android の通知の許可待ち（Issue #287）
 ///
 /// API 33+ で通知（`POST_NOTIFICATIONS`）が未許可のとき、要求を失敗で確定せず、許可ダイアログの結果を待つ。
-/// 以下は契約として先に決めたもので、実装は後続の PR で入れる（今は未許可なら初回を
-/// `Failed { PermissionDenied }` で確定する）。
 ///
 /// - 公開 API は変えない: [`CallUiEvent`]・[`CallUiSink`]・[`CallUi`] のシグネチャに許可待ちの合図を足さない。
 ///   利用者に見えるのは今まで通り [`CallUiEvent::Ringing`] か `Failed { PermissionDenied }` だけ
@@ -118,7 +116,8 @@ pub type CallUiSink = Arc<dyn Fn(CallUiEvent) -> bool + Send + Sync>;
 ///   ドライバが `permission_requested` を受けた時点で、単調時計で測る。`permission_granted` を受けたら
 ///   許可待ちを抜け、その時点から [`REPORT_DEADLINE`] を数え直す
 /// - 期限後の結果: `PERMISSION_DEADLINE` を過ぎたら、ドライバが `Failed { PermissionDenied }` で確定してから
-///   [`CallUi::end`] を呼ぶ。期限後に届いた `permission_granted` では着信を出さない（OS 側は id の照合で捨てる）。
+///   [`CallUi::end`] を呼ぶ。期限後に届いた `permission_granted` では着信を出さない（ドライバは受け付けなかったことを
+///   戻り値 `false` で返し、OS 側は着信を出さずに閉じる。確定後は OS 側も id の照合で捨てる）。
 ///   ダイアログは閉じない（OS の画面で、閉じる API が無い）。後から許可されても今回の通話は出さず、許可は次の要求から効く
 /// - 拒否: ダイアログで拒否された（戻る操作で閉じた・以前の拒否で OS が尋ねずに返した、を含む）ら
 ///   `Failed { PermissionDenied }`。成功にしない

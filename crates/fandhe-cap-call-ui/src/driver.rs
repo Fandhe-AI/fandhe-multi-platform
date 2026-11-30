@@ -17,9 +17,16 @@
 //! ため id に使わない）。call_id の照合と段階の更新は 1 つの `Mutex` の内側で行い、sink（OS スレッドから
 //! 呼ばれる）も同じロックを取る。`report_incoming` / `end` は**ロックを外して**呼ぶ（実装が同期で
 //! sink を呼んでもデッドロックしない）。通知は sink → `CompletionSender` の 1 経路だけで画面へ届く。
-//! 期限は単調時計（`Instant`）で測り、`Reporting` / `Ringing` の間だけ `request_repaint_after` で
-//! 次の判定を予約する。期限切れは状態を確定してから `end` を呼び、期限後の `Ringing` / `Answered` は
-//! 成功にしない。
+//! 期限は単調時計（`Instant`）で測り、`Reporting` / `AwaitingPermission` / `Ringing` の間だけ
+//! `request_repaint_after` で次の判定を予約する。期限切れは状態を確定してから `end` を呼び、期限後の
+//! `Ringing` / `Answered` は成功にしない。
+//!
+//! # Android の通知の許可待ち（Issue #287）
+//!
+//! `android.rs` が sink を通さず `permission_requested` / `permission_granted` を直に呼ぶ（OS 側の
+//! `SLOT` のロックの内側で、取得順は sink と同じ）。許可待ちの間は [`REPORT_DEADLINE`] を止めて
+//! `PERMISSION_DEADLINE` で測り、許可を受けたら [`REPORT_DEADLINE`] を数え直す。契約は
+//! `crate::contract::CallUi` の「Android の通知の許可待ち」節。
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -57,10 +64,17 @@ pub fn platform_call_ui() -> &'static Arc<dyn CallUi> {
     })
 }
 
+/// Android の通知の許可ダイアログの結果を待つ上限（仮置き。#275 の実機確認で見直しうる）。
+/// 起点は [`permission_requested`] を受けた時点。公開しない（契約の「許可待ち」節）。
+const PERMISSION_DEADLINE: Duration = Duration::from_secs(60);
+
 /// 通話の段階。`Instant` は段階に入った時刻（期限の起点）。
 #[derive(Clone, Copy)]
 enum Stage {
     Reporting(Instant),
+    /// Android の通知の許可待ち。`REPORT_DEADLINE` を止め、`PERMISSION_DEADLINE` で測る。
+    /// 受け付けるのは `permission_granted` と `Failed` だけ（画面の段階は `Reporting` のまま）。
+    AwaitingPermission(Instant),
     Ringing(Instant),
     Active,
 }
@@ -80,10 +94,59 @@ struct Inner {
     current: Option<Slot>,
 }
 
+/// 単調時計。テストが差し替えて時間を進める（固定の sleep を使わない）。
+type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
+
 /// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
-#[derive(Default)]
 struct Session {
     inner: Arc<Mutex<Inner>>,
+    clock: Clock,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self {
+            inner: Arc::default(),
+            clock: Arc::new(Instant::now),
+        }
+    }
+}
+
+impl Session {
+    /// 記録を捨てて進行中の通話を外す（[`reset_pending_tracking`] の本体）。外した `call_id` を返す。
+    fn reset(&self) -> Option<u64> {
+        let mut g = lock(&self.inner);
+        g.handled = 0;
+        g.current.take().map(|slot| slot.call_id)
+    }
+
+    /// 許可ダイアログを出した合図。`REPORT_DEADLINE` の内に届いた現在の `call_id` だけを許可待ちへ移す。
+    fn permission_requested(&self, call_id: u64, report_deadline: Duration) {
+        let now = (self.clock)();
+        let mut g = lock(&self.inner);
+        if let Some(slot) = g.current.as_mut().filter(|s| s.call_id == call_id)
+            && let Stage::Reporting(t) = slot.stage
+            && now.saturating_duration_since(t) < report_deadline
+        {
+            slot.stage = Stage::AwaitingPermission(now);
+        }
+    }
+
+    /// 許可された合図。`PERMISSION_DEADLINE` の内なら許可待ちを抜け、`REPORT_DEADLINE` を数え直して
+    /// `true` を返す。期限後・id 不一致の合図は捨てて `false`（期限切れは drive が
+    /// `Failed { PermissionDenied }` で確定する）。
+    fn permission_granted(&self, call_id: u64, permission_deadline: Duration) -> bool {
+        let now = (self.clock)();
+        let mut g = lock(&self.inner);
+        if let Some(slot) = g.current.as_mut().filter(|s| s.call_id == call_id)
+            && let Stage::AwaitingPermission(t) = slot.stage
+            && now.saturating_duration_since(t) < permission_deadline
+        {
+            slot.stage = Stage::Reporting(now);
+            return true;
+        }
+        false
+    }
 }
 
 static SESSION: OnceLock<Session> = OnceLock::new();
@@ -93,17 +156,34 @@ fn lock(m: &Mutex<Inner>) -> std::sync::MutexGuard<'_, Inner> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Android の通知の許可ダイアログを出した合図（`android.rs` が `SLOT` のロックの内側で、現在の
+/// `call_id` のときだけ呼ぶ）。sink は通さない。期限の判定をやり直すため描画を起こす。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn permission_requested(call_id: u64) {
+    if let Some(s) = SESSION.get() {
+        s.permission_requested(call_id, REPORT_DEADLINE);
+        fandhe_runtime::request_repaint();
+    }
+}
+
+/// Android の通知が許可された合図（呼び方は [`permission_requested`] と同じ）。受け付けたら `true`。
+/// `false`（期限後・記録なし）なら OS 側は着信を出さずに閉じる（期限後の許可で着信を出さない）。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn permission_granted(call_id: u64) -> bool {
+    let Some(s) = SESSION.get() else {
+        return false;
+    };
+    let accepted = s.permission_granted(call_id, PERMISSION_DEADLINE);
+    fandhe_runtime::request_repaint();
+    accepted
+}
+
 /// Activity 再生成時（`android_main` の再実行）に、ドライバの記録を捨てて進行中の通話を終わらせる。
 /// 画面状態は再生成で generation 0 に戻るため、残すと次の「着信を模擬する」が処理済みとして
 /// 飲み込まれる。OS 側の着信も残さない（契約表 9）。
 pub fn reset_pending_tracking() {
-    let old = SESSION.get().and_then(|s| {
-        let mut g = lock(&s.inner);
-        g.handled = 0;
-        g.current.take()
-    });
-    if let Some(slot) = old {
-        platform_call_ui().end(slot.call_id);
+    if let Some(call_id) = SESSION.get().and_then(Session::reset) {
+        platform_call_ui().end(call_id);
     }
 }
 
@@ -142,11 +222,13 @@ fn send_update(
 fn make_sink(
     inner: Arc<Mutex<Inner>>,
     sender: CompletionSender<CallUiShowState>,
+    clock: Clock,
     call_id: u64,
     report_deadline: Duration,
     ring_timeout: Duration,
 ) -> CallUiSink {
     Arc::new(move |ev: CallUiEvent| -> bool {
+        let now = clock();
         let mut g = lock(&inner);
         let Some(slot) = g.current.as_mut().filter(|s| s.call_id == call_id) else {
             return true;
@@ -154,13 +236,13 @@ fn make_sink(
         let generation = slot.generation;
         match (ev, slot.stage) {
             (CallUiEvent::Ringing { call_id: id }, Stage::Reporting(t))
-                if id == call_id && t.elapsed() < report_deadline =>
+                if id == call_id && now.saturating_duration_since(t) < report_deadline =>
             {
-                slot.stage = Stage::Ringing(Instant::now());
+                slot.stage = Stage::Ringing(now);
                 send_update(&sender, generation, CallUpdate::Ringing)
             }
             (CallUiEvent::Answered { call_id: id }, Stage::Ringing(t))
-                if id == call_id && t.elapsed() < ring_timeout =>
+                if id == call_id && now.saturating_duration_since(t) < ring_timeout =>
             {
                 slot.stage = Stage::Active;
                 send_update(&sender, generation, CallUpdate::Answered)
@@ -198,8 +280,10 @@ fn drive(
     ui: &Arc<dyn CallUi>,
     session: &Session,
     report_deadline: Duration,
+    permission_deadline: Duration,
     ring_timeout: Duration,
 ) {
+    let now = (session.clock)();
     let mut to_end: Vec<u64> = Vec::new();
     let mut to_report: Option<(u64, CallUiSink)> = None;
 
@@ -221,11 +305,12 @@ fn drive(
                 g.current = Some(Slot {
                     call_id,
                     generation,
-                    stage: Stage::Reporting(Instant::now()),
+                    stage: Stage::Reporting(now),
                 });
                 let sink = make_sink(
                     session.inner.clone(),
                     sender.clone(),
+                    session.clock.clone(),
                     call_id,
                     report_deadline,
                     ring_timeout,
@@ -236,17 +321,25 @@ fn drive(
         // 期限判定。確定（current = None と画面への通知）してから end を呼ぶ。
         if to_report.is_none() {
             let verdict = g.current.as_ref().and_then(|slot| match slot.stage {
-                Stage::Reporting(t) => Some((t.elapsed(), report_deadline, true)),
-                Stage::Ringing(t) => Some((t.elapsed(), ring_timeout, false)),
+                Stage::Reporting(t) => Some((t, report_deadline)),
+                Stage::AwaitingPermission(t) => Some((t, permission_deadline)),
+                Stage::Ringing(t) => Some((t, ring_timeout)),
                 Stage::Active => None,
             });
-            if let Some((elapsed, limit, reporting)) = verdict {
+            if let Some((t, limit)) = verdict {
+                let elapsed = now.saturating_duration_since(t);
                 if elapsed >= limit {
                     if let Some(slot) = g.current.take() {
-                        let update = if reporting {
-                            CallUpdate::Failed(CallFailure::Failed(REPORT_TIMEOUT.to_string()))
-                        } else {
-                            CallUpdate::Ended(CallEnd::Unanswered)
+                        let update = match slot.stage {
+                            Stage::Reporting(_) => {
+                                CallUpdate::Failed(CallFailure::Failed(REPORT_TIMEOUT.to_string()))
+                            }
+                            Stage::AwaitingPermission(_) => {
+                                CallUpdate::Failed(CallFailure::PermissionDenied)
+                            }
+                            Stage::Ringing(_) | Stage::Active => {
+                                CallUpdate::Ended(CallEnd::Unanswered)
+                            }
                         };
                         send_update(sender, slot.generation, update);
                         to_end.push(slot.call_id);
@@ -282,6 +375,7 @@ pub fn call_ui_show_effect(state: &CallUiShowState, sender: &CompletionSender<Ca
         platform_call_ui(),
         SESSION.get_or_init(Session::default),
         REPORT_DEADLINE,
+        PERMISSION_DEADLINE,
         RING_TIMEOUT,
     );
 }
@@ -376,6 +470,8 @@ mod tests {
         fake: Arc<Fake>,
         ui: Arc<dyn CallUi>,
         session: Session,
+        /// 差し替えた単調時計の現在値（`advance` で進める）。
+        now: Arc<Mutex<Instant>>,
         sender: CompletionSender<CallUiShowState>,
         rx: Rx,
         state: CallUiShowState,
@@ -384,17 +480,62 @@ mod tests {
     impl H {
         fn new(fake: &Arc<Fake>) -> Self {
             let (sender, rx) = channel();
+            let now = Arc::new(Mutex::new(Instant::now()));
+            let clock_now = now.clone();
             Self {
                 fake: fake.clone(),
                 ui: fake.clone(),
-                session: Session::default(),
+                session: Session {
+                    inner: Arc::default(),
+                    clock: Arc::new(move || *clock_now.lock().unwrap()),
+                },
+                now,
                 sender,
                 rx,
                 state: CallUiShowState::default(),
             }
         }
+        fn advance(&self, d: Duration) {
+            *self.now.lock().unwrap() += d;
+        }
+        /// 本番の期限（`REPORT_DEADLINE` / `PERMISSION_DEADLINE` / `RING_TIMEOUT`）で 1 フレーム回す。
+        fn tick(&mut self) {
+            drive(
+                &self.state,
+                &self.sender,
+                &self.ui,
+                &self.session,
+                REPORT_DEADLINE,
+                PERMISSION_DEADLINE,
+                RING_TIMEOUT,
+            );
+            pump(&mut self.state, &self.rx);
+        }
+        /// 本番の期限で要求を出し、許可ダイアログを出した合図まで進める。call_id を返す。
+        fn report_awaiting_permission(&mut self) -> u64 {
+            report(&mut self.state);
+            self.tick();
+            let (id, _) = self.fake.sink();
+            self.session.permission_requested(id, REPORT_DEADLINE);
+            id
+        }
+        fn granted(&self, id: u64) -> bool {
+            self.session.permission_granted(id, PERMISSION_DEADLINE)
+        }
+        fn send(&mut self, ev: impl Fn(u64) -> CallUiEvent) {
+            self.fake.send(ev);
+            pump(&mut self.state, &self.rx);
+        }
         fn drive_with(&mut self, rd: Duration, rt: Duration) {
-            drive(&self.state, &self.sender, &self.ui, &self.session, rd, rt);
+            drive(
+                &self.state,
+                &self.sender,
+                &self.ui,
+                &self.session,
+                rd,
+                LONG,
+                rt,
+            );
             pump(&mut self.state, &self.rx);
         }
         fn drive(&mut self) {
@@ -427,8 +568,8 @@ mod tests {
         let fake = Fake::new(None, false);
         let mut h = H::new(&fake);
         report(&mut h.state);
-        drive(&h.state, &h.sender, &h.ui, &h.session, LONG, LONG);
-        drive(&h.state, &h.sender, &h.ui, &h.session, LONG, LONG);
+        drive(&h.state, &h.sender, &h.ui, &h.session, LONG, LONG, LONG);
+        drive(&h.state, &h.sender, &h.ui, &h.session, LONG, LONG, LONG);
         assert_eq!(fake.reports.lock().unwrap().len(), 1);
     }
 
@@ -521,10 +662,26 @@ mod tests {
         let fake = Fake::new(None, false);
         let mut h = H::new(&fake);
         report(&mut h.state);
-        drive(&h.state, &h.sender, &h.ui, &h.session, Duration::ZERO, LONG);
+        drive(
+            &h.state,
+            &h.sender,
+            &h.ui,
+            &h.session,
+            Duration::ZERO,
+            LONG,
+            LONG,
+        );
         // 期限を過ぎてから、drive が確定する前に届いた Ringing は成功にしない。
         fake.send(|call_id| CallUiEvent::Ringing { call_id });
-        drive(&h.state, &h.sender, &h.ui, &h.session, Duration::ZERO, LONG);
+        drive(
+            &h.state,
+            &h.sender,
+            &h.ui,
+            &h.session,
+            Duration::ZERO,
+            LONG,
+            LONG,
+        );
         pump(&mut h.state, &h.rx);
         assert!(matches!(h.state.phase, CallPhase::Failed(_)));
     }
@@ -571,11 +728,182 @@ mod tests {
         let fake = Fake::new(None, false);
         let mut h = H::new(&fake);
         report(&mut h.state);
-        drive(&h.state, &h.sender, &h.ui, &h.session, LONG, LONG);
+        drive(&h.state, &h.sender, &h.ui, &h.session, LONG, LONG, LONG);
         let H { fake, rx, .. } = h;
         drop(rx);
         let (id, sink) = fake.sink();
         assert!(!sink(CallUiEvent::Ringing { call_id: id }));
+    }
+
+    // ---- Android の通知の許可待ち（Issue #287） ----
+
+    #[test]
+    fn permission_wait_stops_report_deadline() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        h.report_awaiting_permission();
+        h.advance(REPORT_DEADLINE * 3);
+        h.tick();
+        assert_eq!(h.state.phase, CallPhase::Reporting);
+        assert!(fake.ends.lock().unwrap().is_empty());
+        // 許可待ちの間の Ringing・Answered・Ended は捨てる（受け付けるのは許可と Failed だけ）。
+        h.send(|call_id| CallUiEvent::Ringing { call_id });
+        h.send(|call_id| CallUiEvent::Answered { call_id });
+        h.send(|call_id| CallUiEvent::Ended {
+            call_id,
+            reason: EndReason::RemoteEnded,
+        });
+        assert_eq!(h.state.phase, CallPhase::Reporting);
+        assert!(lock(&h.session.inner).current.is_some());
+    }
+
+    #[test]
+    fn grant_restarts_report_deadline() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        h.advance(REPORT_DEADLINE / 2);
+        let id = h.report_awaiting_permission();
+        h.advance(PERMISSION_DEADLINE / 2);
+        assert!(h.granted(id), "期限内の許可は受け付ける");
+        h.advance(REPORT_DEADLINE - Duration::from_millis(1));
+        h.tick();
+        assert_eq!(h.state.phase, CallPhase::Reporting);
+        h.send(|call_id| CallUiEvent::Ringing { call_id });
+        assert_eq!(h.state.phase, CallPhase::Ringing);
+    }
+
+    #[test]
+    fn report_deadline_after_grant_still_fails() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        let id = h.report_awaiting_permission();
+        h.granted(id);
+        h.advance(REPORT_DEADLINE);
+        h.tick();
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::Failed(REPORT_TIMEOUT.to_string()))
+        );
+        assert_eq!(*fake.ends.lock().unwrap(), vec![id]);
+    }
+
+    #[test]
+    fn permission_deadline_fails_as_denied_and_late_grant_is_dropped() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        let id = h.report_awaiting_permission();
+        h.advance(PERMISSION_DEADLINE - Duration::from_millis(1));
+        h.tick();
+        assert_eq!(h.state.phase, CallPhase::Reporting);
+        h.advance(Duration::from_millis(1));
+        h.tick();
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::PermissionDenied)
+        );
+        assert_eq!(*fake.ends.lock().unwrap(), vec![id]);
+        assert!(!h.granted(id), "期限後の許可は受け付けない");
+        h.send(|call_id| CallUiEvent::Ringing { call_id });
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::PermissionDenied)
+        );
+    }
+
+    #[test]
+    fn grant_after_permission_deadline_before_drive_is_dropped() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        let id = h.report_awaiting_permission();
+        h.advance(PERMISSION_DEADLINE);
+        // drive が確定する前に届いた期限後の許可・Ringing は成功にしない。OS 側は false を見て閉じる。
+        assert!(!h.granted(id));
+        h.send(|call_id| CallUiEvent::Ringing { call_id });
+        h.tick();
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::PermissionDenied)
+        );
+    }
+
+    #[test]
+    fn denial_during_permission_wait_is_permission_denied() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        h.report_awaiting_permission();
+        h.send(|call_id| CallUiEvent::Failed {
+            call_id,
+            failure: CallUiFailure::PermissionDenied,
+        });
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::PermissionDenied)
+        );
+    }
+
+    /// 許可待ちの間の取消（画面の段階は `Reporting` なので、取消は Activity の再生成による破棄）。
+    #[test]
+    fn reset_during_permission_wait_drops_late_grant() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        let id = h.report_awaiting_permission();
+        assert_eq!(h.session.reset(), Some(id));
+        assert!(!h.granted(id));
+        h.send(|call_id| CallUiEvent::Ringing { call_id });
+        assert!(lock(&h.session.inner).current.is_none());
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Reporting,
+            "Ringing は画面へ届かない"
+        );
+    }
+
+    #[test]
+    fn stale_call_id_permission_signals_are_dropped() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        let old = h.report_awaiting_permission();
+        // Activity 再生成で古い要求を外し、新しい画面から次の要求を出す。
+        h.session.reset();
+        h.state = CallUiShowState::default();
+        report(&mut h.state);
+        h.tick();
+        let (new, _) = fake.sink();
+        assert_ne!(old, new);
+        // 古い id の合図で新しい要求の期限は止まらない。
+        h.session.permission_requested(old, REPORT_DEADLINE);
+        h.advance(REPORT_DEADLINE);
+        h.tick();
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::Failed(REPORT_TIMEOUT.to_string()))
+        );
+        // 許可待ちの要求へ古い id の許可が届いても数え直さない。
+        let newer = h.report_awaiting_permission();
+        assert!(!h.granted(old));
+        h.advance(PERMISSION_DEADLINE);
+        h.tick();
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::PermissionDenied)
+        );
+        assert_eq!(fake.ends.lock().unwrap().last(), Some(&newer));
+    }
+
+    #[test]
+    fn permission_requested_after_report_deadline_is_dropped() {
+        let fake = Fake::new(None, false);
+        let mut h = H::new(&fake);
+        report(&mut h.state);
+        h.tick();
+        let (id, _) = fake.sink();
+        h.advance(REPORT_DEADLINE);
+        h.session.permission_requested(id, REPORT_DEADLINE);
+        h.tick();
+        assert_eq!(
+            h.state.phase,
+            CallPhase::Failed(CallFailure::Failed(REPORT_TIMEOUT.to_string()))
+        );
     }
 
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
