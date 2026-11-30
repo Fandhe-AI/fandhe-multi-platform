@@ -16,11 +16,13 @@
 //! # OS 別の分担
 //!
 //! - macOS: `apple::AppleBarcodeReader`（#557）
-//! - iOS: `ios_effect::drive`（#558。PHPicker + Vision。macOS と同じ `.m` で読む）。`fandhe_cap_photo_picker::present_ios_photo_picker` へ
+//! - iOS: `picker_effect::drive`（#558。PHPicker + Vision。macOS と同じ `.m` で読む）。`fandhe_cap_photo_picker::present_ios_photo_picker` へ
 //!   要求ごとの受け取りを登録する。状態型に依存しない入口は begin / poll / discard 型の非同期（[`begin_barcode_scan`] / [`poll_barcode_scan`] /
 //!   [`discard_barcode_scan`]）で、画面 effect と slot を持ち主で分けて共有する（`consumer-app-structure.md` §8.2）
-//! - それ以外（Windows・Android・Linux）: 対応表で `no` / 対象外。写真選択を開かず `Unsupported` で完了させる
-//!   （ダミーの成功実装へは倒さない）。Android は写真選択の crate に依存しない
+//! - Android: `picker_effect::drive`（#1705。iOS と同じ経路で、写真選択は `fandhe_cap_photo_picker::present_android_photo_picker`、
+//!   読み取りは `android`（ML Kit を Java のワーカーで回し、結果は JNI で slot へ届く。`docs/architecture/android-barcode-scan.md`））
+//! - それ以外（Windows・Linux）: 対応表で `no` / 対象外。写真選択を開かず `Unsupported` で完了させる
+//!   （ダミーの成功実装へは倒さない）
 //!
 //! # スレッド（デスクトップ）
 //!
@@ -40,18 +42,18 @@ use std::sync::Arc;
 
 #[cfg(any(test, target_os = "macos"))]
 use fandhe_cap_photo_picker::PhotoPicker;
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 use fandhe_cap_photo_picker::PhotoPickerError;
 use fandhe_core::screens::barcode_scan::{BarcodeScanState, ScanFailure};
-#[cfg(any(test, not(target_os = "ios")))]
+#[cfg(any(test, not(any(target_os = "ios", target_os = "android"))))]
 use fandhe_core::screens::barcode_scan::{finish_scan, mark_scanning, take_request};
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 use fandhe_device::file_picker::PickedFile;
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 use fandhe_device::photo_picker::PickedPhoto;
-#[cfg(any(test, target_os = "macos", target_os = "ios"))]
+#[cfg(any(test, target_os = "macos", target_os = "ios", target_os = "android"))]
 use fandhe_device::photo_picker::precheck_dimensions;
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 use fandhe_device::photo_picker::validate_photo;
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
@@ -62,7 +64,7 @@ use crate::error::BarcodeScanError;
 
 /// 現在のプラットフォームに応じた [`BarcodeReader`] 実装を返す（プロセスで 1 個）。状態型に依存しない入口で、
 /// フレームワークの外のアプリも自分の状態型の effect から使える。macOS は Vision、iOS・Windows・Android・Linux は `Unsupported`
-/// （iOS は PHPicker が非同期に結果を返すため同期の入口では使えない。iOS は [`begin_barcode_scan`] / [`poll_barcode_scan`] を使う）。
+/// （iOS・Android は写真選択と読み取りが非同期に結果を返すため同期の入口では使えない。[`begin_barcode_scan`] / [`poll_barcode_scan`] を使う）。
 pub fn platform_barcode_scan() -> std::sync::Arc<dyn crate::contract::BarcodeReader> {
     #[cfg(target_os = "macos")]
     {
@@ -76,7 +78,13 @@ pub fn platform_barcode_scan() -> std::sync::Arc<dyn crate::contract::BarcodeRea
 
 /// `BarcodeScanError` を画面の失敗種別へ写す。内部識別子・パス・読み取った中身は利用者向け文言へ
 /// 出さず、上記以外は固定文言にする（security.md A09）。
-#[cfg(any(test, target_os = "macos", target_os = "ios", target_arch = "wasm32"))]
+#[cfg(any(
+    test,
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android",
+    target_arch = "wasm32"
+))]
 pub(crate) fn to_failure(e: BarcodeScanError) -> ScanFailure {
     match e {
         BarcodeScanError::Unsupported(_) => ScanFailure::Unsupported,
@@ -85,10 +93,10 @@ pub(crate) fn to_failure(e: BarcodeScanError) -> ScanFailure {
     }
 }
 
-/// 写真選択の結果（[`begin_barcode_scan`] と画面 effect が登録した受け取りが OS コールバックスレッドで渡す）を
-/// 読み取りの前に検査する純粋関数（iOS と、Android の受け取り `crate::android::on_picked` で共有）。キャンセルは `Ok(None)`（失敗にしない）、写真選択の失敗は種別のまま 1:1 で返し、
+/// 写真選択の結果（`picker_effect::drive`・[`begin_barcode_scan`] が登録した受け取りが OS コールバックスレッドで渡す）を
+/// 読み取りの前に検査する純粋関数（iOS・Android 共通）。キャンセルは `Ok(None)`（失敗にしない）、写真選択の失敗は種別のまま 1:1 で返し、
 /// 選んだ画像は `validate_photo` → ヘッダー検査を通ったものだけを返す。ホストのテストで検証できるよう分離。
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
 pub(crate) fn check_picked(
     result: Result<Option<PickedFile>, PhotoPickerError>,
 ) -> Result<Option<PickedPhoto>, BarcodeScanError> {
@@ -123,23 +131,26 @@ pub(crate) fn scan_picked(
     scan_picked_raw(result, reader).map_err(to_failure)
 }
 
-/// iOS の PHPicker 結果を受ける slot と持ち主（pull 型、`fandhe_runtime::request_slot::RequestSlot` の facade）。
+/// iOS・Android の結果を受ける slot と持ち主（pull 型、`fandhe_runtime::request_slot::RequestSlot` の facade）。
 ///
-/// 画面 effect（`ios_effect::drive`）と公開入口（[`begin_barcode_scan`] / [`poll_barcode_scan`] / [`discard_barcode_scan`]）が同じ slot を共有する。
+/// 画面 effect（`picker_effect::drive`）と公開入口（[`begin_barcode_scan`] / [`poll_barcode_scan`] / [`discard_barcode_scan`]）が同じ slot を共有する。
 /// 持ち主（[`bridge::SCREEN_OWNER`]・[`bridge::PUBLIC_OWNER`]）で自分の分の要求を区別し、
 /// 進行中の要求は busy で断り、公開側の未取得の結果は守る。画面側の届いた未取得の結果は、公開入口の開始が捨てずに画面の受け取り待ちへ移し、画面はそのまま受け取る（`SlotOwner::begin_parking`）。
 /// slot には変換前の生の結果（BarcodeScanError）を置き、画面へ渡すときに [`to_failure`] で写す。
 ///
 /// テストでホストからも検証できるよう `cfg(test)` でもコンパイルする（OS 呼び出しは含まない）。
-#[cfg(any(test, target_os = "ios"))]
-#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 pub(crate) mod bridge {
     use std::sync::Mutex;
 
+    #[cfg(any(test, target_os = "ios"))]
     use fandhe_cap_photo_picker::PhotoPickerError;
+    #[cfg(any(test, target_os = "ios"))]
     use fandhe_device::file_picker::PickedFile;
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
 
+    #[cfg(any(test, target_os = "ios"))]
     use crate::contract::BarcodeReader;
     use crate::error::BarcodeScanError;
 
@@ -180,8 +191,9 @@ pub(crate) mod bridge {
         SLOT.deliver(request_id, outcome)
     }
 
-    /// PHPicker の結果（`NSItemProvider` のキューから呼ばれる）を検査し、読み取りまで済ませて slot へ置く。
+    /// PHPicker の結果（`NSItemProvider` のキューから呼ばれる）を検査し、読み取りまで済ませて slot へ置く（iOS）。
     /// 画面・公開入口のどちらの要求も同じ検査（`validate_photo` → ヘッダー検査 → OS）を通る。
+    #[cfg(any(test, target_os = "ios"))]
     pub(crate) fn deliver_picked(
         request_id: u64,
         result: Result<Option<PickedFile>, PhotoPickerError>,
@@ -228,7 +240,7 @@ pub(crate) mod bridge {
     }
 }
 
-/// 写真選択を開き、選ばれた画像を読み取り、結果を [`poll_barcode_scan`] で受け取るための要求 id を返す（iOS）。
+/// 写真選択を開き、選ばれた画像を読み取り、結果を [`poll_barcode_scan`] で受け取るための要求 id を返す（iOS・Android）。
 ///
 /// 画面の状態型に依存しない非同期の入口で、フレームワークの外のアプリも使える。画面 effect と slot を共有する。
 ///
@@ -242,22 +254,35 @@ pub(crate) mod bridge {
 /// - 写真選択（PHPicker）が進行中のとき（[`discard_barcode_scan`] で捨てた後を含む）も、
 ///   OS の観測で写真選択側が busy を返し、結果は失敗（`Internal`）で届く。依頼自体の失敗は `Err`（結果は届かない）。
 ///
-/// 結果の解放: 選んだ画像のバイト列は OS コールバックの中で検査・読み取り後に解放され、結果が握るのは読み取った中身（文字列）だけ。
+/// 結果の解放: 選んだ画像のバイト列は、iOS は OS コールバックの中で検査・読み取り後に、Android は Java へ複製して渡した後に解放され、
+/// 結果が握るのは読み取った中身（文字列）だけ。Android の読み取りは discard しても止まらず、結果は id 照合で捨てる。
 /// 取り出さない要求が slot に残ると次の要求も画面 effect の開始も busy で断られるため、不要な要求は [`discard_barcode_scan`] で捨てる。
 ///
-/// iOS 以外では `Unsupported`（macOS は同期の [`platform_barcode_scan`] と写真選択（`fandhe_cap_photo_picker::platform_photo_picker`）を使う。Windows・Android・Linux は対象外）。
-#[cfg(target_os = "ios")]
+/// iOS・Android 以外では `Unsupported`（macOS は同期の [`platform_barcode_scan`] と写真選択（`fandhe_cap_photo_picker::platform_photo_picker`）を使う。Windows・Linux は対象外）。
+#[cfg(any(target_os = "ios", target_os = "android"))]
 pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     let request_id =
         bridge::begin_public().ok_or(BarcodeScanError::Internal("barcode_scan busy"))?;
-    let presented = fandhe_cap_photo_picker::present_ios_photo_picker(Box::new(move |result| {
-        bridge::deliver_picked(request_id, result, &crate::apple::AppleBarcodeReader);
-    }));
-    if !presented {
+    if !present_picker(request_id) {
         bridge::abort_public(request_id);
         return Err(BarcodeScanError::Internal("barcode_scan present"));
     }
     Ok(request_id)
+}
+
+/// 写真選択を出し、選ばれた画像の検査・読み取りの結果を `request_id` で slot へ置く受け取りを登録する（iOS）。
+/// iOS は受け取りの中で同期に読む（`.m` が `@autoreleasepool` 内で実行する）。`false` は提示依頼自体の同期的な失敗。
+#[cfg(target_os = "ios")]
+fn present_picker(request_id: u64) -> bool {
+    fandhe_cap_photo_picker::present_ios_photo_picker(Box::new(move |result| {
+        bridge::deliver_picked(request_id, result, &crate::apple::AppleBarcodeReader);
+    }))
+}
+
+/// Android の同じ入口。受け取りの中では検査だけを済ませ、読み取りは Java のワーカーへ積んで待たない（`crate::android`）。
+#[cfg(target_os = "android")]
+fn present_picker(request_id: u64) -> bool {
+    crate::android::present_picker(request_id)
 }
 
 /// Web（wasm32）は隠した input で画像を選ばせて `BarcodeDetector` で読み、公開入口だけの slot に結果を置く
@@ -267,8 +292,8 @@ pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     crate::web::begin()
 }
 
-/// iOS・Web 以外では `Unsupported`（[`platform_barcode_scan`] 参照）。
-#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+/// iOS・Android・Web 以外では `Unsupported`（[`platform_barcode_scan`] 参照）。
+#[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
     Err(BarcodeScanError::Unsupported("barcode_scan"))
 }
@@ -277,9 +302,10 @@ pub fn begin_barcode_scan() -> Result<u64, BarcodeScanError> {
 ///
 /// 結果は 3 値: 選択・読み取り `Ok(Some(..))`（0 件・0 行は成功）、キャンセル `Ok(None)`（失敗ではない）、失敗 `Err`（上限超過は `InvalidInput`、
 /// ヘッダー不正・OS の失敗・写真選択の失敗・busy は `Internal` 等）。slot の要求が失われたとき（reset 等）は、1 度だけ
-/// `Err(Internal("barcode_scan lost"))` を返し、以後は `None`。並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS・Web 以外では常に `None`。
+/// `Err(Internal("barcode_scan lost"))` を返し、以後は `None`。並行して同じ id を poll しても、結果と喪失が二重に返ることはない。
+/// Android の GMS が使えない端末は `Unsupported`。iOS・Android・Web 以外では常に `None`。
 pub fn poll_barcode_scan(request_id: u64) -> Option<Result<Option<Vec<String>>, BarcodeScanError>> {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     {
         bridge::poll_public(request_id)
     }
@@ -287,7 +313,7 @@ pub fn poll_barcode_scan(request_id: u64) -> Option<Result<Option<Vec<String>>, 
     {
         crate::web::poll(request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         None
@@ -299,9 +325,9 @@ pub fn poll_barcode_scan(request_id: u64) -> Option<Result<Option<Vec<String>>, 
 ///
 /// discard は写真選択の画面を閉じない。画面が閉じるまで次の [`begin_barcode_scan`]（画面 effect の開始も）は、OS の観測で写真選択側が busy を返し、
 /// 失敗（`Internal`）で終わる。後から届いた結果は id 不一致で捨てられ、新しい要求へは結びつかない。Web（wasm32）は input を外して
-/// 確定を待たずに次の begin を通す（ブラウザの選択画面は閉じない）。iOS・Web 以外では常に `false`。
+/// 確定を待たずに次の begin を通す（ブラウザの選択画面は閉じない）。iOS・Android・Web 以外では常に `false`。
 pub fn discard_barcode_scan(request_id: u64) -> bool {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     {
         bridge::discard_public(request_id)
     }
@@ -309,7 +335,7 @@ pub fn discard_barcode_scan(request_id: u64) -> bool {
     {
         crate::web::discard(request_id)
     }
-    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
         let _ = request_id;
         false
@@ -326,9 +352,9 @@ pub fn barcode_scan_effect(state: &BarcodeScanState, sender: &CompletionSender<B
         &*fandhe_cap_photo_picker::platform_photo_picker(),
         platform_barcode_scan(),
     );
-    #[cfg(target_os = "ios")]
-    ios_effect::drive(state, sender);
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    picker_effect::drive(state, sender);
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     finish_unsupported(state, sender);
 }
 
@@ -372,7 +398,12 @@ fn web_failure(e: BarcodeScanError) -> ScanFailure {
 /// 対応表で `no` / 対象外の OS: 写真選択を開かず `Unsupported` で完了させる。
 #[cfg(any(
     test,
-    not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    ))
 ))]
 fn finish_unsupported(state: &BarcodeScanState, sender: &CompletionSender<BarcodeScanState>) {
     let Some(generation) = take_request(state) else {
@@ -435,17 +466,19 @@ fn drive_desktop(
     }
 }
 
-#[cfg(target_os = "ios")]
-mod ios_effect {
-    //! iOS 向けバーコード・QR 読み取りの effect ドライバ（Issue #558）。`crate::driver` の iOS 経路（`barcode_scan_effect`）から毎フレーム
-    //! 呼ばれる。写真選択（PHPicker）の結果を受け、`apple::AppleBarcodeReader`（Vision `VNDetectBarcodesRequest`。`.m` は macOS と共用）で
-    //! 読んで画面状態へ反映する。契約（結果の形・失敗の区別）の SSOT は [`crate::contract`]。下敷きは文字認識（`fandhe-cap-image-recognition`）の
-    //! iOS 経路。
+#[cfg(any(target_os = "ios", target_os = "android"))]
+mod picker_effect {
+    //! iOS・Android 向けバーコード・QR 読み取りの effect ドライバ（iOS は Issue #558、Android は #1705）。`crate::driver` の iOS・Android
+    //! 経路（`barcode_scan_effect`）から毎フレーム呼ばれる。写真選択の結果を受け、iOS は `apple::AppleBarcodeReader`（Vision
+    //! `VNDetectBarcodesRequest`。`.m` は macOS と共用）、Android は `crate::android`（ML Kit）で読んで画面状態へ反映する。契約（結果の形・
+    //! 失敗の区別）の SSOT は [`crate::contract`]。下敷きは文字認識（`fandhe-cap-image-recognition`）の同じ経路。以下の経路の 2 は iOS の
+    //! 形で、Android は受け取りで検査だけを済ませて読み取りを Java のワーカーへ積み、完了が JNI（`nativeOnBarcodeScanResult`）で slot へ
+    //! 届く（`docs/architecture/android-barcode-scan.md` §4）。
     //!
     //! # 経路
     //!
     //! 1. `drive` が要求を観測し、[`bridge::SLOT`] で採番した id を持つ受け取り（読み取りまで行う閉包）を
-    //!    `fandhe_cap_photo_picker::present_ios_photo_picker` へ登録して PHPicker を出す。公開入口（[`super::begin_barcode_scan`]）も
+    //!    写真選択の提示関数（`super::present_picker`）へ登録してピッカーを出す。公開入口（[`super::begin_barcode_scan`]）も
     //!    同じ slot・同じ検査を使い、持ち主（`SCREEN_OWNER` / `PUBLIC_OWNER`）で画面と分ける。
     //! 2. 完了は写真選択の crate の受け口（`NSItemProvider` のバックグラウンドキュー）が、登録された受け取りを id で 1 件取り出して呼ぶ。
     //!    読み取りはこのコールバックスレッドで同期に走る（`.m` が `@autoreleasepool` 内で実行し、`dispatch_sync` は使わない）。結果を
@@ -468,13 +501,10 @@ mod ios_effect {
     use fandhe_runtime::CompletionSender;
     use fandhe_runtime::request_slot::poll_and_finish_owned;
 
-    use fandhe_cap_photo_picker::present_ios_photo_picker;
-
-    use super::{bridge, to_failure};
-    use crate::apple::AppleBarcodeReader;
+    use super::{bridge, present_picker, to_failure};
     use crate::error::BarcodeScanError;
 
-    /// iOS 版 effect 本体。
+    /// iOS・Android 版 effect 本体。
     pub(crate) fn drive(state: &BarcodeScanState, sender: &CompletionSender<BarcodeScanState>) {
         if let Some(generation) = take_request(state) {
             let _ = sender.send(Box::new(mark_scanning));
@@ -486,11 +516,8 @@ mod ios_effect {
                 }));
                 return;
             };
-            // iOS では通常 true（提示失敗も非同期に通知される）。false は提示依頼自体の同期的な失敗なので失敗で閉じる。
-            let presented = present_ios_photo_picker(Box::new(move |result| {
-                bridge::deliver_picked(id, result, &AppleBarcodeReader);
-            }));
-            if !presented {
+            // 通常 true（提示失敗も非同期に通知される）。false は提示依頼自体の同期的な失敗なので失敗で閉じる。
+            if !present_picker(id) {
                 bridge::deliver(id, Err(BarcodeScanError::Internal("barcode_scan present")));
             }
             return;
@@ -1067,10 +1094,10 @@ pub(crate) mod tests {
         bridge::reset();
     }
 
-    /// iOS・Web 以外の公開入口は `Unsupported`。
-    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+    /// iOS・Android・Web 以外の公開入口は `Unsupported`。
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     #[test]
-    fn async_entry_is_unsupported_off_ios() {
+    fn async_entry_is_unsupported_off_ios_and_android() {
         assert_eq!(
             begin_barcode_scan(),
             Err(BarcodeScanError::Unsupported("barcode_scan"))
