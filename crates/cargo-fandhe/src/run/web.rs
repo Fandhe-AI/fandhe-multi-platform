@@ -12,6 +12,23 @@ use crate::declaration::web_file_name;
 use crate::native::WEB_TRIPLE;
 use crate::workspace::Found;
 
+/// フォントの写し先（成果物の置き場からの相対）。`fandhe` の `src/entry/web.rs` が読む場所。
+const FONT_PATH: &str = "fonts/noto-sans-jp-regular.otf";
+
+/// アプリの `web/` から `copy_dir` が写すものがフォントの写し先と重なれば、その旨を返す（`load_app` から呼ぶ）。
+/// フォントの写しは `web/` の写しより後に走るため、重なれば黙って上書きする。`copy_dir` は symlink を写さないので、
+/// 途中の `fonts/` も末尾も実体（ディレクトリ・通常ファイル）のときだけ衝突とする。
+pub(super) fn font_collision(app_web: &Path) -> Option<String> {
+    let fonts = std::fs::symlink_metadata(app_web.join("fonts")).is_ok_and(|m| m.is_dir());
+    let last =
+        std::fs::symlink_metadata(app_web.join(FONT_PATH)).is_ok_and(|m| m.is_dir() || m.is_file());
+    (fonts && last).then(|| {
+        format!(
+            "`{FONT_PATH}` が fandhe-fonts とアプリの web/{FONT_PATH} の両方にあります。アプリの web/ から外してください"
+        )
+    })
+}
+
 /// 到達した機能の `web.files` を、成果物の直下での名前 → 写し元（crate の中へ解決した絶対パス）にまとめる
 /// （`load_app` から呼ぶ）。crate の外・通常ファイル以外は `collect` の `check_paths` が先に断っている。
 /// 名前が別の機能、またはアプリの `web/` 直下の項目（種類を問わない）と重なれば、黙って上書きせず両方を挙げて止める。
@@ -194,7 +211,7 @@ fn plan(app: &App, opts: &Options, env: &Env, dir: &Path, name: &str) -> Vec<Op>
     if let Some(from) = &app.font {
         ops.push(Op::Copy {
             from: from.clone(),
-            to: dir.join("fonts/noto-sans-jp-regular.otf"),
+            to: dir.join(FONT_PATH),
             within: app.target_dir.clone(),
         });
     }
