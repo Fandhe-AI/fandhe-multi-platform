@@ -145,6 +145,8 @@ ARCore の値から `tracking` への写像:
   ロックで守る。native の受け口はロックの外で呼ぶ
 - 世代: `start` と `stop` が世代を進める。ワーカーに積んだ処理・可否の判定の結果・許可の結果は、受け取った時点の世代と
   今の世代を比べ、違えば捨てる（後から届いた `Session` は作らない・作った後なら `close` する。契約表 2）
+- `stop` は停止の確定とワーカーへの閉じる処理の投入を同じロックの中で行う。閉じる処理は `stop` の世代までの `Session`
+  だけを閉じ、間に入った `start` が作る新しい世代の `Session` は閉じない
 - 許可の要求は UI スレッドで出す。出す直前に、世代と Activity の状態（`RESUMED`・`isFinishing` でない）を見直す。
   満たさなければ要求を出さず、前景へ戻ったときにもう一度評価する（契約表 2）
 - 許可ダイアログによる `onPause` は背景にしない（camera-preview-stream と同じ。契約表 1）
@@ -157,15 +159,18 @@ ARCore の値から `tracking` への写像:
 - 背景（ホストの `onPause`。許可ダイアログによるものを除く）: 動作中なら `Session.pause()`、保持値を捨て、
   `nativeOnArBackground(true)`。前景（`onResume`）: 動作中だったなら `resume`・`epoch` を進め、`nativeOnArBackground(false)`。
   ARCore の公式の使い方（`onPause` で `pause`、`onResume` で `resume`）に従い、背景でカメラを持たない
+- 背景か否かは AR の状態（停止中を含む）に関係なく記録する。背景の間に `start` された `Session` は `resume` せず、
+  前景に戻ったときに `resume` する
 - Activity のライフサイクルへの参加は `FeatureLifecycleProvider` を継承した非公開 provider（`ArLifecycle`）を宣言の
   `components` に書く。許可の launcher は `onHostCreated` で登録する（STARTED より前の契約）
 - ホストの破棄ではプロセスごと終わる（`android-process-lifecycle.md` 2.3 節）。再生成をまたぐ引き継ぎ・`reset_*`・
   `register_teardown()` の Android 分は足さない
 - `Session` は `start` ごとに作り、`stop`・失敗で `pause` してから `close` する。作った経路と閉じる経路を 1 か所に集める
-  （ワーカーの `closeSession()`）。`close` の例外は失敗として扱い、握りつぶさない（契約表 9）。閉じられなかった `Session` は
+  （ワーカーの `closeSessionUpTo()`）。`close` の例外は失敗として扱い、握りつぶさない（契約表 9）。閉じられなかった `Session` は
   ワーカーに残して `stop`・失敗のたびに閉じ直し、閉じられるまで次の `start` を失敗（3）にする
 - EGL のコンテキスト・1×1 の pbuffer・`GL_TEXTURE_EXTERNAL_OES` のテクスチャはワーカーに 1 組だけ作り、プロセスの間使い続ける。
-  プロセスの終了で OS が解放する（要求ごとに作って壊す形にしないため、壊し損ねの経路が無い）
+  プロセスの終了で OS が解放する（要求ごとに作って壊す形にしないため、壊し損ねの経路が無い）。作る途中で失敗したら、
+  current を外して作った pbuffer・コンテキストを壊し、開始の失敗（3）にする（次の `start` で作り直す）
 - 33 ms の `update` の予約は動作中だけ持ち、`stop`・失敗・背景で外す
 
 ## 8. `ar-camera-view`（#1571）と共有するもの

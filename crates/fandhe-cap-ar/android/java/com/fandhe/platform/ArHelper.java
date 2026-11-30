@@ -121,9 +121,11 @@ final class ArHelper {
 
     // 以下はワーカー専用。
     private Session session;
+    // `session` を作った `start` の世代。閉じる対象を世代で選ぶ（`closeSessionUpTo`）。
+    private int sessionGeneration;
     private boolean sessionResumed;
     // `close` が例外で終わった `Session`（ワーカー専用）。閉じられるまで次の `start` を失敗にし、`stop`・失敗の
-    // `closeSession` のたびに閉じ直す（契約表 9。helper はプロセスの間 1 つなので要求より長く生きる）。
+    // `closeSessionUpTo` のたびに閉じ直す（契約表 9。helper はプロセスの間 1 つなので要求より長く生きる）。
     private Session unreleased;
     private int tickGeneration;
 
@@ -231,15 +233,16 @@ final class ArHelper {
         }
     }
 
-    // 冪等で失敗しない。保持値と失敗を捨て、セッションはワーカーで閉じる。
+    // 冪等で失敗しない。保持値と失敗を捨て、この世代より前の `Session` をワーカーで閉じる。停止の確定と投入を同じ
+    // ロックの中で行い、間に入った `start` の判定より先に積む（後から作られる新しい世代の `Session` は閉じない）。
     private void stop() {
         synchronized (lock) {
-            generation++;
+            final int gen = ++generation;
             state = S_STOPPED;
             failure = 0;
             hasValue = false;
+            WORKER.post(() -> closeSessionUpTo(gen));
         }
-        WORKER.post(this::closeSession);
     }
 
     private boolean isCurrent(int gen) {
@@ -301,7 +304,7 @@ final class ArHelper {
         }
     }
 
-        private void openSession(int gen) {
+    private void openSession(int gen) {
         if (!isCurrent(gen)) {
             return;
         }
@@ -315,6 +318,7 @@ final class ArHelper {
         }
         try {
             session = new Session(activity);
+            sessionGeneration = gen;
         } catch (UnavailableException e) {
             fail(gen, READ_UNSUPPORTED);
             return;
@@ -345,7 +349,7 @@ final class ArHelper {
             inBackground = background;
         }
         if (stale) {
-            closeSession(); // 作っている間に止められた。後から届いた `Session` を残さない。
+            closeSessionUpTo(gen); // 作っている間に止められた。後から届いた `Session` を残さない。
         } else if (!inBackground) {
             resumeSession(gen); // 背景なら前景へ戻ったとき `onResume` から再開する。
         }
@@ -444,9 +448,9 @@ final class ArHelper {
         return T_OTHER;
     }
 
-    // 失敗を確定する。先にセッションを閉じる（契約表 9）。古い世代なら閉じるだけで確定しない。
+    // 失敗を確定する。先にその世代までのセッションを閉じる（契約表 9）。古い世代なら閉じるだけで確定しない。
     private void fail(int gen, int code) {
-        closeSession();
+        closeSessionUpTo(gen);
         synchronized (lock) {
             if (generation != gen || state == S_STOPPED) {
                 return;
@@ -458,8 +462,12 @@ final class ArHelper {
         nativeOnArChanged();
     }
 
-    // `Session` を閉じる経路はここだけ。閉じられなかった `Session` は `unreleased` に残し、次の呼び出しで閉じ直す。
-    private void closeSession() {
+    // `Session` を閉じる経路はここだけ。`gen` より新しい世代の `Session` は閉じない（停止の後の `start` が作ったもの）。
+    // 閉じられなかった `Session` は `unreleased` に残し、次の呼び出しで閉じ直す。
+    private void closeSessionUpTo(int gen) {
+        if (session != null && sessionGeneration > gen) {
+            return;
+        }
         WORKER.removeCallbacks(tick);
         Session s = session;
         session = null;
@@ -498,19 +506,13 @@ final class ArHelper {
         try {
             session.pause();
         } catch (RuntimeException e) {
-            fail(currentGeneration(), READ_FAILED);
+            fail(sessionGeneration, READ_FAILED);
         }
     }
 
     private void resumeFromBackground(int gen) {
         if (isCurrent(gen) && session != null && !sessionResumed) {
             resumeSession(gen);
-        }
-    }
-
-    private int currentGeneration() {
-        synchronized (lock) {
-            return generation;
         }
     }
 
@@ -552,7 +554,11 @@ final class ArHelper {
         int[] tex = new int[1];
         GLES20.glGenTextures(1, tex, 0);
         if (tex[0] == 0) {
-            return false; // current なコンテキストでは起きない想定。起きたら開始の失敗として返す。
+            // current なコンテキストでは起きない想定。起きたら作った資源を壊して開始の失敗として返す（次の `start` で作り直す）。
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+            EGL14.eglDestroySurface(display, surface);
+            EGL14.eglDestroyContext(display, context);
+            return false;
         }
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex[0]);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
@@ -616,13 +622,14 @@ final class ArHelper {
         }
     }
 
-    // 許可ダイアログによる onPause は背景にしない（camera-preview-stream と同じ）。
+    // 許可ダイアログによる onPause は背景にしない（camera-preview-stream と同じ）。背景は AR の状態に関係なく記録し、
+    // 停止中に背景へ移った後の `start` も前景に戻るまで `resume` しない（`openSession` が `background` を見る）。
     private void onPause() {
         if (permissionInFlight) {
             return;
         }
         synchronized (lock) {
-            if (state == S_STOPPED || background) {
+            if (background) {
                 return;
             }
             background = true;

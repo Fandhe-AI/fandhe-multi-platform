@@ -339,4 +339,117 @@ mod tests {
             assert_eq!(int_field(v), -1, "{v}");
         }
     }
+
+    // ---- ArHelper.java の本文の形（Java の単体試験の基盤が無いため、直した順序を本文で固める） ----
+
+    fn helper_src() -> String {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("android/java/com/fandhe/platform/ArHelper.java"),
+        )
+        .expect("ArHelper.java")
+    }
+
+    /// `sig` で始まるメソッドの本文（最初の `\n    }\n` まで）。
+    fn method_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let body = src
+            .split(sig)
+            .nth(1)
+            .unwrap_or_else(|| panic!("無い: {sig}"));
+        &body[..body.find("\n    }\n").expect("本文の終わり")]
+    }
+
+    /// `steps` が `body` に順に現れることを確かめ、最後の後ろを返す。
+    fn in_order<'a>(body: &'a str, steps: &[&str]) -> &'a str {
+        let mut at = 0;
+        for step in steps {
+            let found = body[at..]
+                .find(step)
+                .unwrap_or_else(|| panic!("順に無い: {step}\n{body}"));
+            at += found + step.len();
+        }
+        &body[at..]
+    }
+
+    #[test]
+    fn stop_posts_close_inside_lock_and_closes_only_up_to_its_generation() {
+        let src = helper_src();
+        // 停止の確定と投入を同じロックの中で、閉じる対象は stop の世代まで。
+        let rest = in_order(
+            method_body(&src, "private void stop() {"),
+            &[
+                "synchronized (lock) {",
+                "final int gen = ++generation;",
+                "state = S_STOPPED;",
+                "WORKER.post(() -> closeSessionUpTo(gen));",
+            ],
+        );
+        assert_eq!(rest.trim(), "}", "投入がロックの外にある");
+        // 新しい世代の Session は閉じない。
+        let close = method_body(&src, "private void closeSessionUpTo(int gen) {");
+        in_order(
+            close,
+            &[
+                "if (session != null && sessionGeneration > gen) {",
+                "return;",
+                "Session s = session;",
+            ],
+        );
+        // 作った Session に世代を結び付ける。
+        in_order(
+            method_body(&src, "private void openSession(int gen) {"),
+            &[
+                "session = new Session(activity);",
+                "sessionGeneration = gen;",
+            ],
+        );
+        // 世代を持たない閉じる経路を残さない。
+        assert!(!src.contains("closeSession()") && !src.contains("this::closeSession"));
+    }
+
+    #[test]
+    fn background_is_recorded_while_stopped_and_start_waits_for_foreground() {
+        let src = helper_src();
+        let on_pause = method_body(&src, "private void onPause() {");
+        assert!(
+            !on_pause.contains("S_STOPPED"),
+            "停止中の背景を捨てている\n{on_pause}"
+        );
+        in_order(
+            on_pause,
+            &[
+                "synchronized (lock) {",
+                "if (background) {",
+                "background = true;",
+            ],
+        );
+        // 開始は背景なら resume せず、onResume で再開する。
+        in_order(
+            method_body(&src, "private void openSession(int gen) {"),
+            &[
+                "inBackground = background;",
+                "} else if (!inBackground) {",
+                "resumeSession(gen);",
+            ],
+        );
+    }
+
+    #[test]
+    fn egl_texture_failure_releases_context_and_surface() {
+        let src = helper_src();
+        let body = method_body(&src, "private static boolean ensureEgl() {");
+        let rest = in_order(
+            body,
+            &[
+                "GLES20.glGenTextures(1, tex, 0);",
+                "if (tex[0] == 0) {",
+                "EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, \
+                 EGL14.EGL_NO_CONTEXT);",
+                "EGL14.eglDestroySurface(display, surface);",
+                "EGL14.eglDestroyContext(display, context);",
+                "return false;",
+            ],
+        );
+        assert!(rest.contains("textureId = tex[0];"));
+    }
 }
