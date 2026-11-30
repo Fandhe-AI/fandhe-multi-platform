@@ -157,6 +157,9 @@ static bool cancel_tasks_upto(uint64_t upto_gen, uint64_t deadline_ms) {
         int32_t status = http != nil ? (int32_t)http.statusCode : -1;
         NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:location.path error:nil];
         uint64_t bytes = (uint64_t)[attrs fileSize];
+        // background session は OS がリダイレクトを必ず追い、delegate の `willPerformHTTPRedirection` は
+        // 呼ばれない（公式）。転送前には止められないので、最終 URL を Rust の `check_url` で確かめて
+        // 許可外なら保存しない（#400）。
         NSString *finalUrl = task.currentRequest.URL.absoluteString ?: @"";
         // 受け入れ判定・移動・完了通知を file queue 内で一括で行い、cancel / start と直列化する。
         dispatch_sync(file_queue(), ^{
