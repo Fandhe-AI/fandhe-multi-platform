@@ -135,6 +135,8 @@ final class ArHelper {
     // 届き、AndroidX の Lifecycle はまだ STARTED のため、Lifecycle の状態では判定しない（CameraPreviewHelper と同じ）。
     private boolean resumed;
     private boolean permissionInFlight;
+    // 出している許可の要求の世代。結果はこの世代と照合し、違えば捨てる（stop→start で要求をまたがせない）。
+    private int permissionGeneration;
     private boolean permissionPending;
 
     // `registerForActivityResult` は STARTED より前に呼ぶ契約のため、`ArLifecycle.onHostCreated` から生成する。
@@ -586,10 +588,12 @@ final class ArHelper {
     // ---- 許可・ライフサイクル（UI スレッド） ----
 
     private void requestPermission() {
+        final int gen;
         synchronized (lock) {
             if (state != S_AWAITING_PERMISSION) {
                 return;
             }
+            gen = generation;
         }
         if (permissionInFlight) {
             return; // ダイアログは同時に 1 つ。結果で今の要求を判定する。
@@ -600,6 +604,7 @@ final class ArHelper {
         }
         permissionPending = false;
         permissionInFlight = true;
+        permissionGeneration = gen;
         permissionLauncher.launch(Manifest.permission.CAMERA);
     }
 
@@ -611,6 +616,14 @@ final class ArHelper {
                 return; // 止められた・別の世代へ進んだ後の結果。
             }
             gen = generation;
+        }
+        if (gen != permissionGeneration) {
+            // 前の世代の要求の結果。捨てて今の要求を許可の状態から評価し直す（未許可なら要求を出すか前景で出す）。
+            if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                requestPermission();
+                return;
+            }
+            granted = true;
         }
         if (granted) {
             WORKER.post(() -> openSession(gen));

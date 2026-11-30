@@ -484,6 +484,35 @@ mod tests {
     }
 
     #[test]
+    fn permission_result_is_discarded_unless_it_matches_the_request_generation() {
+        let src = helper_src();
+        // 要求を出すときにその世代を覚える。
+        in_order(
+            method_body(&src, "private void requestPermission() {"),
+            &[
+                "gen = generation;",
+                "permissionInFlight = true;",
+                "permissionGeneration = gen;",
+                "permissionLauncher.launch(",
+            ],
+        );
+        // 前の世代の結果は拒否として使わず、今の要求を許可の状態から評価し直す。
+        in_order(
+            method_body(&src, "private void onPermissionResult(boolean granted) {"),
+            &[
+                "gen = generation;",
+                "if (gen != permissionGeneration) {",
+                "!= PackageManager.PERMISSION_GRANTED) {",
+                "requestPermission();",
+                "return;",
+                "granted = true;",
+                "if (granted) {",
+                "fail(gen, READ_DENIED)",
+            ],
+        );
+    }
+
+    #[test]
     fn release_closes_even_if_pause_fails_and_retries_close_only() {
         let src = helper_src();
         // pause の例外を受け止めてから close を試す。
