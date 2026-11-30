@@ -300,8 +300,8 @@ mod tests {
     fn rows() -> Vec<UsbDeviceRow> {
         vec![
             UsbDeviceRow {
-                vendor_id: 0x05ac,
-                product_id: 0x024f,
+                vendor_id: 0x0abc,
+                product_id: 0x0def,
                 name: Some("Keyboard".into()),
             },
             UsbDeviceRow {
@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(
             list_text(&state),
             format!(
-                "2 件\nVID 0x05ac / PID 0x024f  Keyboard\nVID 0x0001 / PID 0x0002  {NAMELESS_TEXT}"
+                "2 件\nVID 0x0abc / PID 0x0def  Keyboard\nVID 0x0001 / PID 0x0002  {NAMELESS_TEXT}"
             )
         );
     }
