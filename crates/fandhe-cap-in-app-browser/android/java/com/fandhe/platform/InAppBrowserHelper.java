@@ -3,11 +3,14 @@ package com.fandhe.platform;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.activity.ComponentActivity;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.lifecycle.Lifecycle;
 
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -25,7 +28,9 @@ import java.util.WeakHashMap;
 // 期限（10 秒）は Rust 側の単調時計だけが持ち、ここには持たない。
 //
 // 結果コードの SSOT は KIND_*（Rust 側 `android.rs` の定数と同じ値）。
-// ライフサイクル: 状態はインスタンスフィールド。再生成後の新インスタンスは NONE から始まり、
+// ライフサイクル: Activity は WeakReference で持ち（`HELPERS` の値から鍵を強く握らない）、UI スレッドへは
+// main Looper の Handler で投げる（#755）。回収済みの Activity では起動せず KIND_INTERRUPTED で確定する。
+// 状態はインスタンスフィールド。再生成後の新インスタンスは NONE から始まり、
 // Rust 側 `reset_pending_tracking()` と対で旧要求を捨てる。旧要求の遅延結果は id 照合で捨てる。
 // 守る範囲: 1 プロセス内の要求順序・嘘の成功の禁止（非前景・ブラウザなしを成功に畳まない）。
 // 守らない範囲: 開いた後に Rust から閉じること・閲覧内容と読み込み失敗の検知・既定ブラウザの
@@ -49,14 +54,15 @@ final class InAppBrowserHelper {
     private static final Map<Activity, InAppBrowserHelper> HELPERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    private final ComponentActivity activity;
+    private final WeakReference<ComponentActivity> activityRef;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final RequestTracker request = new RequestTracker();
     // 起動を OS に渡した要求 / 起動後に onPause を挟んだ要求。どちらも this のロックで守る。
     private long launchedId = RequestTracker.NONE;
     private long leftId = RequestTracker.NONE;
 
     private InAppBrowserHelper(ComponentActivity activity) {
-        this.activity = activity;
+        this.activityRef = new WeakReference<>(activity);
     }
 
     // Activity の生成時（`InAppBrowserLifecycle` から、UI スレッド）。
@@ -104,7 +110,7 @@ final class InAppBrowserHelper {
             launchedId = RequestTracker.NONE;
             leftId = RequestTracker.NONE;
         }
-        activity.runOnUiThread(() -> launch(id, url));
+        uiHandler.post(() -> launch(id, url));
     }
 
     private synchronized void launch(long id, String url) {
@@ -112,7 +118,8 @@ final class InAppBrowserHelper {
         if (request.current() != id) {
             return;
         }
-        if (activity.isFinishing() || activity.isDestroyed()) {
+        ComponentActivity activity = activityRef.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             finish(id, KIND_INTERRUPTED);
             return;
         }
