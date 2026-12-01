@@ -430,8 +430,17 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
     画面ごとに持つのは通知先だけです
   - クエリの値は置換なしで復号し、受信箱の検査（scheme・長さ・制御文字・UTF-8、ファイルは拡張子とサイズ）に通します
   - `fandhe-platform-web` に新しい土台は足しません（共有するのは `query_param_bytes` だけ）
-  - manifest の `shortcuts`・`file_handlers`・`protocol_handlers` は着地 URL と名前がアプリごとに違うため、機能の宣言ではなく
-    アプリの基礎 manifest に書きます（`share_target` は `action` が `./` で共通なので機能の宣言のまま）
+  - manifest の `share_target`・`shortcuts`・`file_handlers` は機能の宣言（`[package.metadata.fandhe.web.manifest]`）から、
+    その機能を選んだアプリの manifest にだけ入ります（#1627）。値は機能 crate の固定値です。着地 URL は受け口・目印のクエリ
+    （url-scheme の `url`、file-association の `file_launch`）だけを持ち、どの画面を出すかはアプリがクエリから決めます。
+    基礎 manifest に同じメンバーを書くとエラーです（`capability-declaration.md` 7 節）。`protocol_handlers` はハンドラの URL が
+    アプリごとに違うため、アプリの基礎 manifest に書きます
+  - 基礎 manifest に `shortcuts`・`file_handlers` を書いていたアプリは、次の順で移します
+    1. 基礎 manifest から 2 つのメンバーを消します。残すと `cargo fandhe gen|run|build --os web` がメンバーと機能の id を挙げて止まります
+    2. 着地 URL の `?screen=` で画面を選んでいたアプリは、クエリ `url`（ショートカット）・`file_launch`（ファイルの関連付け）の
+       有無で選びます
+    3. 出力の manifest に機能の固定値（ショートカット「デモを開く」、`.txt`）が入ることを確かめます。違う項目は書けません
+       （差し替えの手段は作っていません。`capability-declaration.md` 5 節）
 - WebXR の 2 機能（ar・ar-camera-view。#1520）の Web は、trait が開始・停止と最新値の読み戻しに分かれているため、
   `platform_ar()` の wasm32 分岐で Web の実装を返します（compass-heading と同じ形）。正は `fandhe-cap-ar` の `contract.rs` の
   「Web（wasm32）」節です
