@@ -56,8 +56,8 @@ unsafe_op_in_unsafe_fn = "deny"
 # 1 か所に持ち、各 crate は `workspace = true` で参照する（版を変えたらここも合わせる）。同梱物の検査は
 # scripts/audit/verify-package.sh。機能 crate・入口・`fandhe-web-dom` は後続で足す。
 fandhe-core = { path = "crates/fandhe-core", version = "0.2.0" }
-fandhe-device = { path = "crates/fandhe-device", version = "0.1.0" }
-fandhe-fonts = { path = "crates/fandhe-fonts", version = "0.1.0" }
+fandhe-device = { path = "crates/fandhe-device", version = "0.2.0" }
+fandhe-fonts = { path = "crates/fandhe-fonts", version = "0.2.0" }
 fandhe-platform-apple = { path = "crates/fandhe-platform-apple", version = "0.2.0" }
 fandhe-runtime = { path = "crates/fandhe-runtime", version = "0.2.0" }
 # Phase 8（Issue #751）: iOS / macOS 向け ObjC 実装のコンパイルに使う。呼び出しは

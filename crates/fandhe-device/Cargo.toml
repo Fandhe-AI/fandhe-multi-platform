@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-device"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "機能 crate（fandhe-cap-*）が共有する OS に触れない型・検証・定数（consumer-app-structure.md §8）"
 license = "MIT OR Apache-2.0"

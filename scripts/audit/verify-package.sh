@@ -23,8 +23,18 @@ command -v jq >/dev/null 2>&1 || { echo "エラー: jq が見つかりません"
 # 公開の起点（consumer-app-structure.md §3 の表で「する」の crate のうち、ほかから依存されないもの）。
 roots='["fandhe","cargo-fandhe","fandhe-web-dom"]'
 
+metadata="$(cargo metadata --format-version 1 --locked)"
+
+# 版は全 crate で揃える（consumer-app-structure.md §3）。公開しない crate も含めて 1 種類であること。
+versions="$(jq -r '.workspace_members as $ws | [.packages[] | select(.id as $i | $ws | index($i))
+  | "\(.version) \(.name)"] | group_by(split(" ")[0]) | .[] | .[0] + (if length > 1 then " ほか" else "" end)' <<<"${metadata}")"
+if [[ "$(wc -l <<<"${versions}")" -ne 1 ]]; then
+  printf 'エラー: workspace の crate の版が揃っていない（版ごとに 1 件の例）:\n%s\n' "${versions}" >&2
+  exit 1
+fi
+
 # publish が false（metadata では []）でない crate と、起点からたどれない crate を 1 回の metadata で求める。
-report="$(cargo metadata --format-version 1 --locked | jq -r --argjson roots "${roots}" '
+report="$(jq -r --argjson roots "${roots}" <<<"${metadata}" '
   .workspace_members as $ws
   | (.packages | map({key: .id, value: .}) | from_entries) as $pkg
   | (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg]})

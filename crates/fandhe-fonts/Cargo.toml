@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-fonts"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "TASK-10.1（REQ-10 / M3）: CJK 対応フォント（Noto Sans JP）の同梱資産クレート。フォントバイナリを include_bytes! で埋め込み、各プラットフォームレイヤへ配布する"
 license = "MIT OR Apache-2.0"

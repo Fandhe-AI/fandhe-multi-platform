@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-fandhe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3437,7 +3437,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-device"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fandhe-core",
  "image",
@@ -3448,14 +3448,14 @@ dependencies = [
 
 [[package]]
 name = "fandhe-fonts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
 ]
 
 [[package]]
 name = "fandhe-gallery"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cargo-fandhe",
  "eframe",
@@ -3657,7 +3657,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-prototype"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fandhe-core",
 ]
@@ -3696,7 +3696,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-swiftui-bridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fandhe-core",
  "serde",
@@ -3706,7 +3706,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-web-dom"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "console_error_panic_hook",
  "fandhe-cap-accessibility-prefs",
@@ -3801,7 +3801,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-winit-ime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fandhe-core",
  "thiserror 2.0.20",

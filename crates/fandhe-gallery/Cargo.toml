@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-gallery"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "画面カタログ。全機能の画面を登録し、実機確認・撮影に使う非公開アプリ（各 OS の最終成果物を持つ）"
 license = "MIT OR Apache-2.0"

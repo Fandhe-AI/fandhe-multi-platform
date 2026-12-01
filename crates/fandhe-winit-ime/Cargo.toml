@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-winit-ime"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "fandhe-core の IME 境界型（ImeEvent/ImeRequest）と winit（Ime::* イベント / Window::set_ime_*）を接続するプラットフォーム統合レイヤー（REQ-8 / TASK-8.5-S7）"
 license = "MIT OR Apache-2.0"
