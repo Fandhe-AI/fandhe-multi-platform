@@ -16,11 +16,13 @@
       "note": "実装済み（#417）。Files アプリ・共有から `.txt` を渡すと、名前・サイズ・先頭 16 バイト・受信時刻を出す。既定アプリは奪わない（`LSHandlerRank=Alternate`）。通知の observer は `UIApplicationMain` 前に登録し、コールドスタート分も落とさない。OS が渡す `Documents/Inbox/` のコピーは読んだ後に必ず削除する（Inbox 直下以外は消さない）。ファイル URL は url-scheme 側で無視する。守る範囲: 1 プロセス内の受信順、不正入力の非表示、コールドスタート分、Inbox コピーの削除。守らない範囲: 1 回で複数件届いたときは最後の 1 件だけ表示する、open-in-place（security-scoped URL）、main thread での同期読み取り、複数プロセス、scene 形態でない旧経路"
     },
     "android": {
-      "status": "possible",
+      "status": "done",
       "api": "intent-filter `ACTION_VIEW` + `mimeType`（`content:` URI には `pathPattern` が効かないため mimeType だけ）",
       "url": "https://developer.android.com/guide/components/intents-filters",
-      "note": "未実装。content URI が届くため読み取りは ContentResolver を使う。未マージの実装は PR #436",
-      "deferred": "送り手の ContentProvider が読み取りを止めると、Java の read を中断できず fd・一時ファイル・スレッドが回収できない（資源の漏れは守らない範囲にできない）。kill でも回収できない場合があると分かり、別プロセスで読み proxy fd は読まない設計を docs/architecture/android-file-association-read.md に書いた。設計の未確認事項はエミュレータで確かめ済み。実装が済むまで保留（#451）"
+      "detail": "できている（Android 実機確認待ち）",
+      "implStatus": "Android 実機確認待ち（#414）",
+      "impl": "crates/fandhe-cap-file-association/src/contract.rs + crates/fandhe-cap-file-association/src/android.rs + crates/fandhe-cap-file-association/android/java/com/fandhe/platform/FileAssociationLifecycle.java + crates/fandhe-cap-file-association/android/java/com/fandhe/platform/FileAssociationHelper.java + crates/fandhe-cap-file-association/android/java/com/fandhe/platform/FileReadQueue.java + crates/fandhe-cap-file-association/android/java/com/fandhe/platform/FileReadService.java + crates/fandhe-cap-file-association/src/driver.rs + crates/fandhe-core/src/screens/file_association_show.rs + crates/fandhe-cap-file-association/Cargo.toml（宣言）、Issue #451",
+      "note": "実装済み（#451）。他アプリの「開く」（`ACTION_VIEW`）から `.txt`（`content:` URI）を渡すと、名前・サイズ・先頭 16 バイト・受信時刻を出す。読み取りは別プロセス（`:fileread`）の読み手 Service が行い、本体は main looper の直列キュー 1 本で受け付ける。送り手が `query`・`openFile`・pipe で止まっても、期限（10 秒）で読み手プロセスを終わらせて回収し、後続の要求を読む（エミュレータで確認、docs/architecture/android-file-association-read.md §11）。拡張子・種別の検査を通らないものは件数だけ数え、読めない・8 MiB 超は失敗として理由を出す。守る範囲: 1 プロセス内の受信順、止まる送り手からの回収と後続の処理、失敗を成功と表示しないこと、名前・中身をログへ出さないこと。守らない範囲: proxy fd を返す送り手のファイルは読まずに失敗にする、開く前に受信 Activity が終了した場合、本体プロセスの死後の再表示と待ち行列、複数プロセス"
     },
     "macos": {
       "status": "done",

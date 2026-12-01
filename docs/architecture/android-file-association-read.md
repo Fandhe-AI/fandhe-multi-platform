@@ -1,8 +1,8 @@
 # Android のファイルの関連付け: 止まる読み取りを回収する設計
 
-- 対応: Issue #451（親 #102）。未マージの実装は PR #436（ブランチ `feat/418-android-file-association`）
+- 対応: Issue #451（親 #102）。PR #436 の方式は採らなかった（§9）
 - 契約の正: `crates/fandhe-cap-file-association/src/contract.rs`（本書は Android 固有の決定だけを書く）
-- 状態: 設計と裏取りが済み、実装中（§10）。実装が済むまで対応表の Android セルの `deferred` は外さない
+- 状態: 実装済み。エミュレータで止まる送り手からの回収を確かめ（§11）、対応表の Android セルを `done` にした。実機確認は #414
 
 ## 1. 背景
 
@@ -222,5 +222,41 @@ V12 の結果、§5.4 の判定はそのまま使う。V14 の結果、受信 Ac
 1. §3 の V12〜V15 を確かめ、外れがあれば本書を直す（済み。外れは無かった）
 2. `FileInbox` の入口と JNI、読み手の Service、本体のキューを実装する（済み。`MainActivity` の分岐の代わりに
    `FileAssociationLifecycle` が Intent を受ける。状態遷移は `tests/read_queue.rs` が JVM で確かめる）
-3. 止まる送り手のテスト用アプリで、proxy fd・pipe・`query`・`openFile` の各場面を流し、期限後に後続の `.txt` が読めることを確かめる
-4. `file-association.json` の `deferred` を外して `done` にする（#451 の完了条件）
+3. 止まる送り手のテスト用アプリで、proxy fd・pipe・`query`・`openFile` の各場面を流し、期限後に後続の `.txt` が読めることを確かめる（済み。§11）
+4. `file-association.json` の `deferred` を外して `done` にする（#451 の完了条件。済み）
+
+## 11. エミュレータでの確認（止まる送り手）
+
+§10 の 3 の記録。数値の生ログは残さない（`public-repo.md`）。
+
+### 11.1 環境と手順
+
+- Android 14（API 34）の arm64 エミュレータ。API 36 のエミュレータはギャラリーが Vulkan ドライバ内で落ちる（#1270）ため使わない
+- API 34 のエミュレータでは Vulkan の描画が黒くなるので、画面を目で見るためだけに手元のビルドで wgpu を GL に切り替えた。
+  切り替えはコミットしない。読み取りの経路（Java・JNI・`FileInbox`）は変えていない
+- ギャラリーは `FANDHE_PROXY_APP=file_association_show` でビルドし、画面を本機能の表示に固定する
+- 送り手は検証用の小さなアプリ（リポジトリ外）。`ContentProvider` が場面ごとに次のどこかで返らなくなる
+  - `query-stuck`: `query` が返らない
+  - `type-stuck`: `getType` が返らない
+  - `open-stuck`: `openFile` が返らない
+  - `pipe-stuck`: `openFile` は pipe を返すが、書き手が何も書かずに止まる
+  - `proxy-stuck`: `openProxyFileDescriptor` の proxy fd を返し、`onRead` で止まる
+  - `file-ok`: 13 バイトの `.txt` をすぐ返す（後続の要求）
+- 各場面で、止まる要求を `ACTION_VIEW` で渡し、1 秒後に `file-ok` を渡す。読み手プロセスの死は `ActivityManager` のログで、
+  送り手が呼ばれた時刻は送り手のログで見る。本体の Java はログを出さない（§8）
+
+### 11.2 結果
+
+| 場面 | 止まった要求 | 読み手プロセス | 後続の `file-ok` |
+| --- | --- | --- | --- |
+| `query-stuck` | 期限（10 秒）で失敗 | 期限ちょうどに終了し、次の要求で新しい読み手が起動 | 表示された |
+| `type-stuck` | `getType` は約 3 秒で OS が打ち切り、読み取りは成功 | 終了させずに済んだ | 表示された |
+| `open-stuck` | 期限で失敗 | 期限ちょうどに終了し、新しい読み手が起動 | 表示された |
+| `pipe-stuck` | 期限で失敗 | 期限ちょうどに終了し、新しい読み手が起動 | 表示された |
+| `proxy-stuck` | 読まずに失敗（`onRead` は一度も呼ばれず、`onRelease` だけ届いた） | 終了させずに済んだ | 表示された |
+| `open-stuck` を単独で | 期限で「開けませんでした」を表示 | 期限で終了し、読み手のプロセスは残らなかった | — |
+
+- 全場面を通して本体プロセスは同じまま生き続け、読み手のプロセスは同時に 1 つまでだった
+- 拡張子 `.md`・種別 `text/markdown` の要求は `openFile` が呼ばれずに拒否され、弾いた件数だけ 1 増えて、表示中のファイルは変わらなかった
+- 拒否の応答待ちに期限切れ・死が重なる順序（#1738）はエミュレータでは狙って起こせないため、`tests/read_queue.rs` の JVM の試験で確かめる
+- 実機では未確認（#414）
