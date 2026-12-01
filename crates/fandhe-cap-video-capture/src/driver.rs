@@ -317,6 +317,24 @@ impl Bridge {
         *active = None;
     }
 
+    /// 画面の分の要求（[`Self::screen_request`]）だけを捨てる。公開入口の要求と結果は残す（画面の破棄で失わせない）。
+    /// 撮影中なら `forward` で取り消しを渡してカメラを閉じさせ、遅れて届く完了は id 不一致で捨てられる。
+    fn release_screen(&self, forward: fn(u64, PanelOp)) {
+        let mut active = self.lock();
+        let mut screen = self
+            .screen_request
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(mine) = screen.take() else {
+            return;
+        };
+        if active.as_ref().is_some_and(|a| a.request_id == mine) {
+            forward(mine, PanelOp::Cancel);
+            *active = None;
+        }
+        self.slot.clear(mine);
+    }
+
     fn reset(&self) {
         let mut active = self.lock();
         *active = None;
@@ -379,6 +397,15 @@ fn panel_op_from_command(command: PanelCommand) -> PanelOp {
 pub fn reset_pending_tracking() {
     if let Some(b) = BRIDGE.get() {
         b.reset();
+    }
+}
+
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で画面の分の要求だけを捨てる。残すと取り出す画面の無い
+/// 結果が slot を埋め、開き直した画面の最初の要求が発送されない。全部を捨てる [`reset_pending_tracking`] は再生成用。
+/// Web の画面は bridge を使わず、マウントの解放が受け持つ。
+fn release_screen() {
+    if let Some(b) = BRIDGE.get() {
+        b.release_screen(forward_panel_command);
     }
 }
 
@@ -552,14 +579,13 @@ fn forward_panel_command(request_id: u64, command: PanelOp) {
     let _ = (request_id, command);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("video-capture").on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("video-capture")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -1141,5 +1167,43 @@ mod tests {
             ClipOrigin::Received
         ));
         assert_eq!(s.result, None);
+    }
+
+    /// 画面の破棄は自分の撮影だけを取り消して外し、公開入口の要求は残す（全部を捨てる `reset` だと公開入口の結果が届かない）。
+    #[test]
+    fn screen_release_cancels_own_capture_and_keeps_public() {
+        static SENT: Mutex<Vec<(u64, PanelOp)>> = Mutex::new(Vec::new());
+        fn record(id: u64, cmd: PanelOp) {
+            SENT.lock().unwrap().push((id, cmd));
+        }
+        let bridge = new_bridge();
+        let screen = bridge.begin();
+        bridge.release_screen(record);
+        assert_eq!(*SENT.lock().unwrap(), vec![(screen, PanelOp::Cancel)]);
+        assert!(!bridge.has_pending());
+
+        assert!(bridge.try_begin_with(1000));
+        bridge.release_screen(record);
+        assert!(bridge.try_begin_present(1000));
+        bridge.complete_from_os(1000, Ok(VideoCaptureOutcome::Cancelled));
+        assert!(matches!(
+            bridge.slot.take_ready(1000),
+            Some(Ok(VideoCaptureOutcome::Cancelled))
+        ));
+        assert_eq!(
+            SENT.lock().unwrap().len(),
+            1,
+            "公開入口の撮影は取り消さない"
+        );
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。[`BRIDGE`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        let id = bridge().begin();
+        bridge().complete_from_os(id, Err(VideoCaptureFailure::Internal));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(!bridge().has_pending());
     }
 }

@@ -115,8 +115,9 @@ fn read_with(
     }
 }
 
-#[cfg(target_os = "android")]
-static SLOT: RequestSlot<Reply> = RequestSlot::new();
+/// 橋渡しの slot。画面のワーカーと公開入口が共有する。ホストの試験が「画面の破棄で空けない」ことを確かめるため `test` でも持つ。
+#[cfg(any(target_os = "android", test))]
+pub(crate) static SLOT: RequestSlot<Reply> = RequestSlot::new();
 
 /// Activity 再生成直後に登録表（`fandhe_runtime::teardown`）から（`driver::reset_pending_tracking` 経由で）呼ぶ。保留中の要求を捨て、
 /// 待機中のワーカーを失敗で戻し、旧要求の遅延完了を id 不一致で無視させる。

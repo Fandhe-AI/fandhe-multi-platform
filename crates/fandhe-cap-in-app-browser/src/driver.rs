@@ -154,10 +154,9 @@ impl Bridge {
     /// - 結果が届いていて `mark_running` が適用済み: 画面が作り直された新しい要求。前の結果は受け取り手が
     ///   いないので捨て、見送らない（`consumer-app-structure.md` §8.2「画面の次の開始で解放」）
     ///
-    /// 守らない範囲: 発送から `mark_running` の適用までの 1 フレームの間に、[`reset_pending_tracking`] を呼ばずに画面状態を
-    /// 作り直すと、未適用の `mark_running` が捨てられ、前の要求の結果が届いた後も見送り続ける（その間は
-    /// `POLL_INTERVAL` ごとに起床する）。画面状態を作り直す側は
-    /// [`reset_pending_tracking`] を呼ぶ（Android の再生成はそうしている）。
+    /// 発送から `mark_running` の適用までの 1 フレームの間に画面状態を作り直すと、未適用の `mark_running` が捨てられ、
+    /// 前の要求の結果が届いた後も見送り続ける。画面の破棄は [`Bridge::release_screen`]、Android の再生成は
+    /// [`reset_pending_tracking`] がこれを解く（登録表 `fandhe_runtime::teardown` から呼ばれる）。
     fn screen_dispatched(&self) -> bool {
         let mine = self.screen.current();
         if mine == 0 {
@@ -284,6 +283,13 @@ impl Bridge {
         }
     }
 
+    /// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）。画面の前の要求を適用済みとみなし、届いた結果は開き直した
+    /// 画面の次の開始で捨てさせる（[`Bridge::screen_dispatched`]）。進行中なら完了か期限まで待つ。公開入口の要求と結果は触らない。
+    fn release_screen(&self) {
+        self.screen_confirmed
+            .store(self.screen.current(), Ordering::Release);
+    }
+
     /// Activity 再生成での破棄。公開入口の要求が未取得なら、その id の結果を `lost_public` へ残す。
     /// reset の前に結果が載っていればそれ（成功を含む）を、無ければ `Interrupted` を残す
     /// （OS が実際に開いた結果を書き換えず、成功していないものを成功にしない）。
@@ -331,6 +337,13 @@ pub(crate) fn complete_from_os(request_id: u64, result: Outcome) {
 pub fn reset_pending_tracking() {
     if let Some(b) = BRIDGE.get() {
         b.reset();
+    }
+}
+
+/// 画面の破棄で画面の分だけを解く（[`Bridge::release_screen`]）。全部を捨てる [`reset_pending_tracking`] は再生成用。
+fn release_screen() {
+    if let Some(b) = BRIDGE.get() {
+        b.release_screen();
     }
 }
 
@@ -475,14 +488,14 @@ pub fn in_app_browser_show_effect(
     drive(state, sender, IMPL.get_or_init(os_implementation), bridge());
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t =
+        fandhe_runtime::teardown::Teardown::new("in-app-browser").on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("in-app-browser")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -1170,5 +1183,49 @@ mod tests {
         assert!(b.screen_dispatched());
         // 公開側の進行中は次の公開要求を断る。
         assert_eq!(b.begin_with_id(public + 1), Err(InAppBrowserFailure::Busy));
+    }
+
+    /// 画面の破棄は公開入口の待ちを失わせない（全部を捨てる `reset` だと `Interrupted` に化ける）。
+    #[test]
+    fn screen_release_keeps_public_wait() {
+        let b = new_bridge(Duration::from_secs(30));
+        let public = b.begin(b.public).unwrap();
+        b.release_screen();
+        assert!(b.try_begin_present(public));
+        b.complete_from_os(public, Ok(InAppBrowserOutcome::Closed));
+        assert_eq!(poll_open(b, public), Some(Ok(InAppBrowserOutcome::Closed)));
+    }
+
+    /// `mark_running` の適用前に画面が離れても、開き直した画面の最初の要求から OS へ渡る（#1741）。
+    #[test]
+    fn reopened_screen_dispatches_first_request() {
+        let bridge = new_bridge(Duration::from_secs(30));
+        let f = fake(Mode::Interrupt, bridge);
+        let imp: Arc<dyn InAppBrowser> = f.clone();
+        let (sender, rx) = channel();
+        let mut left = InAppBrowserShowState::default();
+        request_open(&mut left);
+        drive(&left, &sender, &imp, bridge);
+        // 画面が離れ、`mark_running` は適用されずに捨てられる。
+        while rx.try_recv().is_ok() {}
+        bridge.release_screen();
+        let mut fresh = InAppBrowserShowState::default();
+        request_open(&mut fresh);
+        drive(&fresh, &sender, &imp, bridge);
+        assert_eq!(f.calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を解く。グローバル bridge の slot は
+    /// 公開入口の試験が使うため触らず、`screen_confirmed` の書き換えだけを見る（触るのはこの試験だけ）。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        let b = bridge();
+        b.screen_confirmed.store(u64::MAX, Ordering::Release);
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(
+            b.screen_confirmed.load(Ordering::Acquire),
+            b.screen.current()
+        );
     }
 }

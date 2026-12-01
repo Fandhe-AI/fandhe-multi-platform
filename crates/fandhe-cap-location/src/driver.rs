@@ -103,7 +103,8 @@ static WINDOWS_DRIVER: Mutex<Option<crate::contract::CommandLocation>> = Mutex::
     target_os = "windows",
     target_os = "android",
     target_os = "ios",
-    target_os = "macos"
+    target_os = "macos",
+    test
 ))]
 static LAST_PROCESSED_RETRY_SEQ: Mutex<u64> = Mutex::new(0);
 
@@ -118,26 +119,32 @@ static ANDROID_STARTED: OnceLock<()> = OnceLock::new();
 #[cfg(target_os = "android")]
 static ANDROID_PRECISE_STARTED: OnceLock<()> = OnceLock::new();
 
-/// Android 専用: [`LAST_PROCESSED_RETRY_SEQ`] を `0` へ戻す（`android_main` が回す登録表（`fandhe_runtime::teardown`）から
-/// `Activity` 再生成のたびに呼ばれる契約、`android.rs::set_android_app` doc と同じ
-/// 「再生成のたびに古い値を残さない」考え方）。
+/// 画面の分だけの片付け: [`LAST_PROCESSED_RETRY_SEQ`] を `0` へ戻す。登録表（`fandhe_runtime::teardown`）が画面
+/// （`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Android の再生成（`reset_retry_tracking` 経由）で呼ぶ。
 ///
-/// `LocationShowState`（`retry_seq` を含む）はプロセスの `static` と異なり `Activity`
-/// 再生成のたびに既定値（`retry_seq: 0`）へ作り直されるが、[`LAST_PROCESSED_RETRY_SEQ`]
-/// はプロセス生存中残り続ける。これを放置すると、再生成前に「再試行」を複数回押して
-/// 世代番号が進んでいた場合、再生成後の新しい画面（`retry_seq` は `0` から再スタート）で
-/// 利用者が改めて「再試行」を押しても、[`LAST_PROCESSED_RETRY_SEQ`] に残った大きい値を
-/// 下回ったままとなり、再要求が一切発火しなくなる。呼び出し元（`android_main` が回す登録表（`fandhe_runtime::teardown`））が
-/// 新しい画面 `S` を構築する前に本関数で基準値を作り直しておけば、両者は必ず `0` から
-/// 揃う。
+/// `LocationShowState`（`retry_seq` を含む）は画面を作り直すたびに既定値（`retry_seq: 0`）へ戻るが、
+/// [`LAST_PROCESSED_RETRY_SEQ`] はプロセス生存中残り続ける。新しい画面を作る前に基準値を `0` へ戻し、両者を揃える。
+/// 公開入口の 1 回取得（[`ONCE`]）は画面と別の利用者の分なので触らない。
+fn release_screen() {
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        test
+    ))]
+    {
+        *LAST_PROCESSED_RETRY_SEQ
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = 0;
+    }
+}
+
+/// Android 専用: `Activity` 再生成のたびに登録表から呼ばれる。画面の分（[`release_screen`]）に加え、1 回取得の要求も
+/// 空ける（`android.rs::set_android_app` doc と同じ「再生成のたびに古い値を残さない」考え方）。
 #[cfg(target_os = "android")]
 pub fn reset_retry_tracking() {
-    let mut last_seq = LAST_PROCESSED_RETRY_SEQ
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
-    *last_seq = 0;
-    drop(last_seq);
-    // 1 回取得の要求も空ける（作り直された画面が、前の画面の要求で busy にならないように）。
+    release_screen();
     reset_once(&ONCE);
 }
 
@@ -755,11 +762,12 @@ pub fn location_effect(
     web_screen::effect(state, applier);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
-    let t =
-        fandhe_runtime::teardown::Teardown::new("location").on_exit(crate::stop_shared_location);
+    let t = fandhe_runtime::teardown::Teardown::new("location")
+        .on_exit(crate::stop_shared_location)
+        .on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_retry_tracking);
     fandhe_runtime::teardown::register(t);
@@ -1186,5 +1194,24 @@ mod tests {
             let shared = shared_location();
             assert!(matches!(shared.last_fix(), Ok(None)));
         }
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が再試行の基準値を戻し、公開入口の 1 回取得の待ちは
+    /// 残す（#1741）。[`LAST_PROCESSED_RETRY_SEQ`] と [`ONCE`] の要求を書くのはこの試験だけ（id は他の試験と重ねない）。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        *LAST_PROCESSED_RETRY_SEQ.lock().unwrap() = 5;
+        ONCE.lock().unwrap().current = Some(OnceRequest {
+            id: u64::MAX,
+            started: Instant::now(),
+        });
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(*LAST_PROCESSED_RETRY_SEQ.lock().unwrap(), 0);
+        let public = ONCE.lock().unwrap().current.take();
+        assert!(
+            public.is_some_and(|r| r.id == u64::MAX),
+            "公開入口の待ちは失わない"
+        );
     }
 }

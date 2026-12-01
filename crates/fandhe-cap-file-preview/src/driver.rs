@@ -221,9 +221,23 @@ impl Session {
         self.slot.reset();
         self.set_timing(None);
     }
+
+    /// 画面の分だけを捨てる。届いて未取得の画面の結果（残すと公開入口の開始が busy で断られ続ける）と、
+    /// 発送済みの世代の記録（残すと開き直した画面の同じ世代の要求が発送されない）。公開入口の要求と結果は残す。
+    /// 進行中の画面の要求は残し、届いた結果は次の画面の開始が置き換える。
+    fn release_screen(&self) {
+        let _ = self.slot.take_ready(self.screen.current());
+        self.set_timing(None);
+    }
 }
 
 static SESSION: Session = Session::new();
+
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で画面の分だけを捨てる。全部を捨てる
+/// [`reset_pending_tracking`] は再生成用。
+fn release_screen() {
+    SESSION.release_screen();
+}
 
 /// Activity 再生成時（`android_main` の再実行）に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録を残すと次の操作が発送されず
@@ -452,14 +466,13 @@ pub fn file_preview_effect(state: &FilePreviewState, sender: &CompletionSender<F
     );
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("file-preview").on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("file-preview")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -908,5 +921,43 @@ mod tests {
             Some(Err(FilePreviewError::PermissionDenied("x")))
         );
         assert_eq!(poll_file_preview(id), None);
+    }
+
+    /// 画面の破棄は画面の結果と記録だけを捨て、公開入口の結果は残す（全部を捨てる `reset` だと取り出せない）。
+    #[test]
+    fn screen_release_keeps_public_result() {
+        let session = session();
+        let mine = session.screen.begin_keeping_foreign(&session.slot).unwrap();
+        assert!(
+            session
+                .slot
+                .deliver(mine, Raw::Screen(Err(FilePreviewFailure::Failed)))
+        );
+        session.release_screen();
+        let public = session
+            .slot
+            .try_begin_unless(|_| true)
+            .expect("画面の結果は空いている");
+        assert!(session.deliver_preview(public, Err(FilePreviewError::Unsupported)));
+        session.release_screen();
+        assert!(matches!(
+            session.slot.take_ready(public),
+            Some(Raw::Preview(Err(FilePreviewError::Unsupported)))
+        ));
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が発送済みの世代の記録を空ける（#1741）。
+    /// [`SESSION`] の記録を触るのはこの試験だけ（slot は公開入口の試験が使うため触らない）。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        SESSION.set_timing(Some(Timing {
+            request_id: 0,
+            generation: 1,
+            started: Instant::now(),
+            has_deadline: false,
+        }));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(SESSION.timing().is_none());
     }
 }

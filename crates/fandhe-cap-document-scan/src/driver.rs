@@ -255,6 +255,21 @@ impl Bridge {
         }
     }
 
+    /// 画面の分の要求（[`Self::screen`] の印）だけを捨てる。公開入口の要求と結果は残す（画面の破棄で失わせない）。
+    /// 進行中なら追跡を外し、遅れて届く完了は id 不一致で捨てられる。撮影 UI は全画面のモーダルで、出ている間に画面は離れない。
+    fn release_screen(&self) {
+        let mine = self.screen.current();
+        if mine == 0 {
+            return;
+        }
+        let mut active = self.lock();
+        if active.as_ref().is_some_and(|a| a.request_id == mine) {
+            *active = None;
+        }
+        self.slot.clear(mine);
+        self.screen.release(mine);
+    }
+
     fn reset(&self) {
         let mut active = self.lock();
         *active = None;
@@ -377,6 +392,13 @@ pub fn poll_scan(request_id: u64) -> Option<Result<ScanResult, DocumentScanFailu
         },
     }))
 }
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で画面の分の要求だけを捨てる。残すと取り出す画面の無い
+/// 結果が slot を埋め、開き直した画面の最初の要求が発送されない。全部を捨てる [`reset_pending_tracking`] は再生成用。
+fn release_screen() {
+    if let Some(b) = BRIDGE.get() {
+        b.release_screen();
+    }
+}
 
 /// 1 フレームぶんの処理。要求の発送・期限判定・完了の画面反映を行う。
 fn drive(
@@ -469,14 +491,13 @@ pub fn document_scan_show_effect(
     );
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("document-scan").on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("document-scan")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -688,6 +709,48 @@ mod tests {
                 .snapshot()
                 .is_some_and(|(i, o)| i == id && o.is_some())
         );
+    }
+
+    /// 画面の破棄は公開入口の進行中の要求を外さない（全部を捨てる `reset` だと表示開始が拒まれ結果が届かない）。
+    #[test]
+    fn screen_release_keeps_public_request() {
+        let b = new_bridge(LONG);
+        let public = b.begin_exclusive(false).unwrap();
+        b.release_screen();
+        assert!(b.try_begin_present(public));
+        b.complete_from_os(public, Ok(DocumentScanOutcome::Cancelled));
+        assert!(matches!(
+            b.slot.take_ready(public),
+            Some(Ok(CoreScan::Cancelled))
+        ));
+    }
+
+    /// 画面が結果を取り出す前に離れても、開き直した画面の最初の要求から OS へ渡る（#1741）。
+    #[test]
+    fn reopened_screen_dispatches_first_request() {
+        let bridge = new_bridge(LONG);
+        let f = fake(Mode::CancelWithoutPresent, bridge);
+        let imp: Arc<dyn DocumentScanner> = f.clone();
+        let (sender, rx) = channel();
+        let mut left = DocumentScanShowState::default();
+        request_scan(&mut left);
+        drive(&left, &sender, &imp, bridge);
+        assert!(bridge.has_pending(), "取り出されない結果が残る");
+        bridge.release_screen();
+        while rx.try_recv().is_ok() {}
+        let mut state = DocumentScanShowState::default();
+        request_scan(&mut state);
+        drive(&state, &sender, &imp, bridge);
+        assert_eq!(f.calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける。[`BRIDGE`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        bridge().begin_exclusive(true).unwrap();
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(!bridge().has_pending());
     }
 
     #[test]
