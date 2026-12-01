@@ -49,5 +49,8 @@ id = "http-get"
 [package.metadata.fandhe.android]
 permissions = [{ name = "android.permission.INTERNET" }]
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true

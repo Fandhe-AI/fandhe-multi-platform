@@ -7,10 +7,11 @@
 #
 # 処理:
 #   1. `cargo metadata` で `publish = false` でない workspace の crate を集める
-#   2. そのうち公開の起点から通常依存（dev を除く）でたどれない crate があれば失敗する（公開しない crate の取り違え）
-#   3. 各 crate の git 管理下のファイルが `cargo package --list` にすべて載るかを照合する。CI のホスト（Linux）では
+#   2. 機能 crate・OS 共通層に docs.rs の対象ターゲットがあり、書いた crate の間で一覧が同じかを確かめる（#1226）
+#   3. 1 のうち公開の起点から通常依存（dev を除く）でたどれない crate があれば失敗する（公開しない crate の取り違え）
+#   4. 各 crate の git 管理下のファイルが `cargo package --list` にすべて載るかを照合する。CI のホスト（Linux）では
 #      コンパイルされない iOS の ObjC・Swift、`cargo fandhe gen` が拾う Java・res の同梱漏れ（include・exclude の誤り）はここで落ちる
-#   4. 集めた crate を 1 回の `cargo package` で固め、展開した中身だけで各 crate をビルドする（cargo の verify。
+#   5. 集めた crate を 1 回の `cargo package` で固め、展開した中身だけで各 crate をビルドする（cargo の verify。
 #      crate 同士の依存は cargo が手元の一時レジストリで解決する）。crate の外を読む build.rs・include_str! はここで落ちる
 #
 # 使い方: verify-package.sh [cargo package へ渡す引数...]（例: 未コミットの変更を含めるときは --allow-dirty）
@@ -44,6 +45,18 @@ report="$(jq -r --argjson roots "${roots}" <<<"${metadata}" '
   reach([$ws[] | select($pkg[.].name as $n | $roots | index($n))]) as $public
   | $ws[] as $id | $pkg[$id] | select(.publish != [])
   | (if ($public | index($id)) then "ok" else "private" end) + " " + .name + " " + (.manifest_path | rtrimstr("/Cargo.toml"))')"
+
+# docs.rs の対象ターゲット（[package.metadata.docs.rs] の targets、#1226）。OS 別のコードを持つ機能 crate・OS 共通層には必須で、
+# 書いた crate の間では同じ一覧にする（consumer-app-structure.md §3.4）。
+docsrs="$(jq -r '.workspace_members as $ws
+  | [.packages[] | select(.id as $i | $ws | index($i)) | select(.publish != []) | {name, t: .metadata.docs.rs.targets}] as $p
+  | ([$p[] | select(.t == null and (.name | test("^fandhe-(cap|platform)-"))) | "未設定: \(.name)"]
+     + ([$p[] | select(.t != null) | .t] | unique
+        | if length > 1 then ["一覧が揃っていない: " + (map(join(",")) | join(" / "))] else [] end))[]' <<<"${metadata}")"
+if [[ -n "${docsrs}" ]]; then
+  printf 'エラー: [package.metadata.docs.rs] の targets:\n%s\n' "${docsrs}" >&2
+  exit 1
+fi
 
 publishable=()
 bad=()

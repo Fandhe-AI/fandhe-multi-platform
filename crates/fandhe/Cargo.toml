@@ -348,5 +348,10 @@ web-sys = { workspace = true, optional = true, features = [
 ] }
 console_error_panic_hook = { workspace = true, optional = true }
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+# 入口は機能を feature で選ぶため、すべての機能の API を出す。
+all-features = true
+
 [lints]
 workspace = true

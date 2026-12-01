@@ -113,6 +113,28 @@ fn app(ctx: &fandhe::egui::Context) -> Box<dyn fandhe::app::ProxyAppDyn> {
 - 採らなかった案: 画面名と構築関数の表を入口へ渡す（従来の形。画面の名前を環境変数やビルド時の値で選ぶ必要が残る）、
   起動前の登録を利用者が書く口（属性の引数・フック）を設ける（機能ごとの手順を利用者が知る必要が残る）
 
+### 3.4 docs.rs の対象ターゲット（#1226）
+
+OS 別のコードを持つ公開 crate（入口 `fandhe`・`fandhe-render-egui`・`fandhe-device`・`fandhe-web-dom`・OS 共通層・機能 crate）は、
+`[package.metadata.docs.rs]` の `targets` に同じ 6 つを書きます。docs.rs は `targets` が無いと既定の Linux だけで文書を作り、
+iOS・Android・Windows・Web の実装が文書に出ないためです。
+
+| ターゲット | 対象の OS |
+| ---------- | -------- |
+| `x86_64-unknown-linux-gnu` | Linux（docs.rs の最初に開く頁） |
+| `aarch64-apple-darwin` | macOS |
+| `aarch64-apple-ios` | iOS |
+| `aarch64-linux-android` | Android |
+| `x86_64-pc-windows-msvc` | Windows |
+| `wasm32-unknown-unknown` | Web |
+
+- docs.rs の設定は workspace から引き継げないため、各 crate の `Cargo.toml` に同じ一覧を書きます。
+  機能 crate・OS 共通層に一覧があることと、書いた crate の間で一覧が揃っていることは `scripts/audit/verify-package.sh` が確かめます
+- OS 別のコードを持たない `cargo-fandhe`・`fandhe-core`・`fandhe-runtime`・`fandhe-fonts`・`fandhe-macros`（proc-macro）には書きません
+- 入口 `fandhe` だけは `all-features = true` も書きます。機能を feature で選ぶため、既定の feature だけでは機能の API が文書に出ません
+- docs.rs は Apple の SDK を持たない Linux で `cargo doc` を回します。`fandhe-platform-apple` の build helper は、docs.rs が設定する
+  `DOCS_RS` があると ObjC・Swift のコンパイルを飛ばします（文書の生成はリンクしないため）
+
 ## 4. 宣言の形式の方針
 
 - 正本は各機能 crate の `[package.metadata.fandhe]` です。`cargo metadata` で解決した依存だけが生成に入ります。

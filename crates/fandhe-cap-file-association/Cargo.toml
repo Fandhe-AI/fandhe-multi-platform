@@ -64,5 +64,8 @@ info-plist = { CFBundleDocumentTypes = [{ CFBundleTypeName = "Plain Text", CFBun
 [package.metadata.fandhe.macos]
 info-plist = { CFBundleDocumentTypes = [{ CFBundleTypeName = "Plain Text", CFBundleTypeRole = "Viewer", LSHandlerRank = "Alternate", LSItemContentTypes = ["public.plain-text"] }] }
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true
