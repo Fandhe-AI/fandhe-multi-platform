@@ -5,14 +5,12 @@ edition = "2024"
 description = "fandhe-multi-platform の payment-request の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 [dependencies]
 # 画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # 完了通知の送り口（CompletionSender）・再描画。egui には依存しない。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -21,14 +19,14 @@ serde_json = { workspace = true }
 
 # Web（wasm32）の実装（web.rs）と DOM 出力の画面の effect（driver.rs）。`PaymentRequest` は web-sys に型が無いため Reflect で呼ぶ。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-fandhe-platform-web = { path = "../fandhe-platform-web" }
+fandhe-platform-web = { workspace = true }
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Event", "EventTarget"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-fandhe-platform-android = { path = "../fandhe-platform-android" }
+fandhe-platform-android = { workspace = true }
 jni = { workspace = true }
 
 # 機能宣言（capability-declaration.md）。`cargo fandhe check` が現行の設定と突き合わせる。
