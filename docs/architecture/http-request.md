@@ -1,7 +1,7 @@
 # HTTP の送信（http-request）の契約
 
 - 対応: Issue #1483（不足を見つけた試行 #1237、Web の http-get の非同期の入口 #1466・#1514）、REQ-21
-- 状態: 設計（実装前）。実装の本で crate の trait doc ができたら、契約の正はそちらへ移し、本書は決定の経緯と実装の本の計画を残す
+- 状態: 実装中（§13 の 1 本目「契約と検証」まで。`crates/fandhe-cap-http-request`）。実装の本で crate の trait doc ができたら、契約の正はそちらへ移し、本書は決定の経緯と実装の本の計画を残す
 - 上位の決まり: [capability-crate-contract.md](capability-crate-contract.md)（機能 crate の契約）、
   [consumer-app-structure.md](consumer-app-structure.md) §8.2（状態型に依存しない入口）、
   [device-bridge-contracts.md](device-bridge-contracts.md)（push 前の自己点検）
@@ -98,6 +98,8 @@ pub fn discard_http_request(request_id: u64) -> bool;
   認証は `Authorization` ヘッダで渡す。`check_url` は http-get・背景ダウンロード・背景アップロードと共有するため、
   これらも userinfo つきの URL を検証の失敗で断るようになる（userinfo で認証していた利用者は http-request へ移る）
 - ASCII だけを受ける（国際化ドメイン名は punycode、パス・クエリは百分率符号化してから渡す）。長さは 8 KiB まで
+- ブラウザが書き換える・捨てる URL を断る。百分率符号化する文字（`"<>^`・バッククォート・`{|}`・空白）、
+  断片（`#`。送られない）、クエリの `'`（`%27` になる）、パスの `.`・`..` 区間（`%2e` を含む。解決されて別のパスになる）
 - 相対 URL は受けない（Web も絶対 URL）。ネイティブに基準の URL が無く、OS をまたいで同じ要求にならないため
 - 平文 `http://` の私設 IPv4 許可は、http-get と同じく開発・実機確認用（Issue #660）。宛先のホストを実行時の利用者の入力で
   決める作りはアプリの責務で、フレームワークは防がない（§11）

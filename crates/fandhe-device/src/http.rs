@@ -16,11 +16,14 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 /// 取得先 URL の検証（security.md A02・A03）。許可するのは `https://`（ホストが空でないもの）と、
 /// ループバック・RFC 1918 私設 IPv4 宛ての `http://`（実機テストで Mac の LAN IP から取得するため、
 /// Issue #660）のみ。ASCII の空白・制御文字を含む URL は拒否する。エラーに URL 全体は含めない（A09）。
-/// `UreqHttp::get` と `background_download`（OS 管理の転送、Issue #390）が共有し、wasm32 でも使える。
+/// `\` と userinfo（`user:pass@`）を含む URL も拒否する（docs/architecture/http-request.md §4.1、#1483）。
+/// ブラウザは `\` を `/` と同じに扱うため、`http://<公開ホスト>\@127.0.0.1/` がここではループバック宛て、
+/// ブラウザでは公開ホスト宛てになる。userinfo は秘密で、認証はヘッダで渡す。
+/// http-get・http-request・背景ダウンロード・アップロード（OS 管理の転送、Issue #390）が共有し、wasm32 でも使える。
 pub fn check_url(url: &str) -> Result<(), UrlRejected> {
     let ok = !url
         .bytes()
-        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control() || b == b'\\')
         && match extract_host(url) {
             Some(_) if url.starts_with("https://") => true,
             Some(host) if url.starts_with("http://") => is_local_plain_http_host(host),
@@ -29,15 +32,17 @@ pub fn check_url(url: &str) -> Result<(), UrlRejected> {
     if ok { Ok(()) } else { Err(UrlRejected) }
 }
 
-/// `url` の authority 部分（ユーザー情報・ポートを除いたホスト名）を取り出す。
-/// スキームを含まない・authority が空等の不正な形式は `None`。
+/// `url` の authority 部分（ポートを除いたホスト名）を取り出す。
+/// スキームを含まない・authority が空・userinfo（`@`）を含む等の不正な形式は `None`。
 fn extract_host(url: &str) -> Option<&str> {
     let rest = url
         .strip_prefix("http://")
         .or_else(|| url.strip_prefix("https://"))?;
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
-    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    if authority.contains('@') {
+        return None;
+    }
     if let Some(bracketed) = authority.strip_prefix('[') {
         bracketed.split(']').next()
     } else {
@@ -90,6 +95,12 @@ mod check_url_tests {
             "https:///x",
             "http://127.0.0.1/a b",
             "https://example.com/\n",
+            // ブラウザでは公開ホスト宛ての平文になる（http-request.md §4.1）
+            "http://example.com\\@127.0.0.1/",
+            "https://example.com\\path",
+            // userinfo は秘密。認証はヘッダで渡す
+            "https://user:pass@example.com/",
+            "http://user@127.0.0.1/",
         ] {
             assert!(check_url(u).is_err(), "{u}");
         }

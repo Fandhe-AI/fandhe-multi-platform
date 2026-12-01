@@ -186,6 +186,26 @@ mod tests {
     }
 
     #[test]
+    fn userinfo_and_backslash_are_rejected_before_connecting() {
+        // http-request.md §4.1（#1483）: `check_url` の拒否で、接続の失敗ではないことを文言で確かめる。
+        // 閉じたポート宛てにして、検証を通ってしまえば接続の失敗（別の文言）になるようにする。
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind は成功する");
+        let port = listener.local_addr().expect("local_addr は成功する").port();
+        drop(listener);
+        let http = UreqHttp::new();
+        for url in [
+            format!("http://user:pass@127.0.0.1:{port}/"),
+            format!("http://example.com\\@127.0.0.1:{port}/"),
+        ] {
+            assert_eq!(
+                http.get(&url),
+                Err(HttpGetError::Http("unsupported scheme or host".into())),
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
     fn redirect_to_external_host_is_not_followed() {
         // ループバック宛ての最初のリクエストは許可されるが、応答が外部ホストへの
         // 302 を返しても ureq の自動追跡を無効化しているため外部へは遷移しない

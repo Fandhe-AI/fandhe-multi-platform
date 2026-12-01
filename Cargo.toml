@@ -116,6 +116,7 @@ fandhe-cap-haptics = { path = "crates/fandhe-cap-haptics", version = "0.2.0" }
 fandhe-cap-health-data = { path = "crates/fandhe-cap-health-data", version = "0.2.0" }
 fandhe-cap-home-widget = { path = "crates/fandhe-cap-home-widget", version = "0.2.0" }
 fandhe-cap-http-get = { path = "crates/fandhe-cap-http-get", version = "0.2.0" }
+fandhe-cap-http-request = { path = "crates/fandhe-cap-http-request", version = "0.2.0" }
 fandhe-cap-human-presence = { path = "crates/fandhe-cap-human-presence", version = "0.2.0" }
 fandhe-cap-image-generation = { path = "crates/fandhe-cap-image-generation", version = "0.2.0" }
 fandhe-cap-image-recognition = { path = "crates/fandhe-cap-image-recognition", version = "0.2.0" }

@@ -167,6 +167,7 @@ fandhe-cap-haptics = { path = "../fandhe-cap-haptics" }
 fandhe-cap-health-data = { path = "../fandhe-cap-health-data" }
 fandhe-cap-home-widget = { path = "../fandhe-cap-home-widget" }
 fandhe-cap-http-get = { path = "../fandhe-cap-http-get" }
+fandhe-cap-http-request = { path = "../fandhe-cap-http-request" }
 fandhe-cap-human-presence = { path = "../fandhe-cap-human-presence" }
 fandhe-cap-image-generation = { path = "../fandhe-cap-image-generation" }
 fandhe-cap-image-recognition = { path = "../fandhe-cap-image-recognition" }
@@ -313,6 +314,7 @@ fandhe = { path = "../fandhe", features = [
     "health-data",
     "home-widget",
     "http-get",
+    "http-request",
     "human-presence",
     "image-generation",
     "image-recognition",

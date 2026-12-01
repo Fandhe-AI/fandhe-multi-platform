@@ -1,0 +1,29 @@
+{
+  "id": "http-request",
+  "name": "HTTP の送信（GET・POST・PUT・PATCH・DELETE）",
+  "group": "既存機能の棚卸し",
+  "order": 12,
+  "platforms": {
+    "ios": {
+      "status": "possible",
+      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+    },
+    "android": {
+      "status": "possible",
+      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+    },
+    "macos": {
+      "status": "possible",
+      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+    },
+    "windows": {
+      "status": "possible",
+      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+    },
+    "web": {
+      "status": "possible",
+      "note": "ブラウザの `fetch` による非同期の入口は #1483 の実装の 3 本目"
+    }
+  },
+  "note": "`fandhe-cap-http-request`。契約は docs/architecture/http-request.md。今は契約と送る前の検証だけで、同期の入口は全 OS で `Unsupported` を返す。表の残り（api・impl 等）は実装の 4 本目で埋める"
+}
