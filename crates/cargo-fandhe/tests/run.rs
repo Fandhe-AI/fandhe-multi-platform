@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build` の手順の組み立てと前提検査のテスト（Issue #1422・#1423・#1424・#1454）。
+//! `cargo fandhe run|build` の手順の組み立てと前提検査のテスト（Issue #1422・#1423・#1424・#1425・#1454）。
 //!
 //! 入力は fandhe-gallery の実メタデータ（`load_app`）と、引数で与える環境のスナップショット。
 //! 手順の組み立て（`prepare`）では実行せず、「何を書き、何を実行するか」と「何が足りないと止まるか」を固定する。
@@ -8,9 +8,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, execute, load_app, macos_host_triple, parse_adb_devices, parse_args,
-    parse_booted_simulators, prepare, run_cli, simulator_entitlements, simulator_info_plist,
-    Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Simulator, Step,
+    check_os, device_entitlements, device_info_plist, execute, identity_matches, load_app,
+    macos_host_triple, parse_adb_devices, parse_args, parse_booted_simulators,
+    parse_devicectl_devices, prepare, run_cli, simulator_entitlements, simulator_info_plist,
+    Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing, Simulator, Step,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -53,9 +54,17 @@ fn full_env(app: &App) -> Env {
     )
 }
 
+/// 実行するコマンド（`Op::Sealed` の中身も含む）。
 fn spawns(ops: &[Op]) -> Vec<&Step> {
     ops.iter()
-        .filter_map(|o| if let Op::Spawn(s) = o { Some(s) } else { None })
+        .filter_map(|o| match o {
+            Op::Spawn(s) => Some(s),
+            Op::Sealed(b) => match &**b {
+                Op::Spawn(s) => Some(s),
+                _ => None,
+            },
+            _ => None,
+        })
         .collect()
 }
 
@@ -1729,10 +1738,10 @@ fn detect_env_reads_rust_targets_for_web_android_and_ios_only() {
         return; // rustup が無い環境では観測されない（検査は飛ばす仕様）
     }
     for os in [Os::Web, Os::Android, Os::Ios] {
-        let e = detect_env(os, Action::Build);
+        let e = detect_env(os, Action::Build, false);
         assert!(e.installed_targets.is_some(), "{os:?}");
     }
-    assert!(detect_env(Os::Macos, Action::Build)
+    assert!(detect_env(Os::Macos, Action::Build, false)
         .installed_targets
         .is_none());
 }
@@ -1899,6 +1908,7 @@ fn ienv() -> Env {
         sdk: true,
         simctl: true,
         booted: vec![sim("iPhone 17 Pro", (26, 5))],
+        ..IosEnv::default()
     };
     e
 }
@@ -2124,10 +2134,7 @@ fn ios_prerequisites_are_all_collected_one_line_each() {
     let p = errs(prepare(&app, &run, &e));
     assert_eq!(p.len(), 1);
     assert!(p[0].contains("macOS でだけ"), "{p:?}");
-    // 実機は未対応、--device は iOS だけ。
-    let mut dev = run.clone();
-    dev.device = true;
-    assert!(errs(prepare(&app, &dev, &ienv()))[0].contains("#1425"));
+    // --device は iOS だけ。
     let mut dev = opts(Action::Build, Os::Macos, false);
     dev.device = true;
     assert!(errs(prepare(&gallery(Os::Macos), &dev, &ienv()))[0].contains("--os ios でだけ"));
@@ -2293,7 +2300,11 @@ fn check_os_refuses_device_and_non_mac_ios_before_reading_the_app() {
         device,
         ..opts(Action::Run, os, false)
     };
-    assert!(check_os(&o(Os::Ios, true), Some(Os::Macos)).expect_err("止まる")[0].contains("#1425"));
+    assert_eq!(check_os(&o(Os::Ios, true), Some(Os::Macos)), Ok(Os::Ios));
+    assert!(
+        check_os(&o(Os::Ios, true), Some(Os::Linux)).expect_err("止まる")[0]
+            .contains("macOS でだけ")
+    );
     for os in [Os::Android, Os::Macos, Os::Web] {
         assert!(
             check_os(&o(os, true), Some(Os::Macos)).expect_err("止まる")[0]
@@ -2326,13 +2337,14 @@ fn run_cli_checks_os_before_loading_the_app() {
         manifest: Some(bad.clone()),
         ..opts(Action::Build, os, false)
     };
-    assert!(run_cli(&o(Os::Ios, true)).expect_err("止まる")[0].contains("#1425"));
     assert!(run_cli(&o(Os::Android, true)).expect_err("止まる")[0].contains("--os ios でだけ"));
-    // ホストが macOS でなければ（CI の Linux）、gen より先にホストの 1 行で止まる。
+    // ホストが macOS でなければ（CI の Linux）、実機でもシミュレータでも gen より先にホストの 1 行で止まる。
     if Os::host() != Some(Os::Macos) {
-        let p = run_cli(&o(Os::Ios, false)).expect_err("止まる");
-        assert_eq!(p.len(), 1);
-        assert!(p[0].contains("macOS でだけ"), "{p:?}");
+        for device in [false, true] {
+            let p = run_cli(&o(Os::Ios, device)).expect_err("止まる");
+            assert_eq!(p.len(), 1);
+            assert!(p[0].contains("macOS でだけ"), "{p:?}");
+        }
     }
 }
 
@@ -2472,6 +2484,15 @@ fn ios_gen_resolves_dependencies_with_the_simulator_triple() {
     let app = load(&m, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"));
     let plist = &app.apple_gen.as_ref().expect("生成済み")["ios/Info.plist"];
     assert!(plist.contains("NSCameraUsageDescription"), "{plist}");
+    // --device は実機の triple で解く（シミュレータでだけ効く依存は入らない）。
+    let o = Options {
+        device: true,
+        manifest: Some(m.clone()),
+        ..opts(Action::Build, Os::Ios, false)
+    };
+    let app = load_app(&o, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"));
+    let plist = &app.apple_gen.as_ref().expect("生成済み")["ios/Info.plist"];
+    assert!(!plist.contains("NSCameraUsageDescription"), "{plist}");
 }
 
 #[test]
@@ -2505,4 +2526,385 @@ fn plist_insertion_ignores_closing_tags_in_comments() {
         out.contains("<string>iPhoneSimulator</string>\n\t</array>\n</dict>\n</plist>"),
         "{out}"
     );
+}
+
+// ---- iOS 実機（#1425）。値はすべて作り物 ----
+
+const IDENTITY: &str = "Apple Development: Fake Person (FAKE000000)";
+const PROFILE: &str = "/fake/secret-dir/dev.mobileprovision";
+const DEVICE: &str = "FAKE0000-1111-2222-3333-444444444444";
+
+/// 復号した開発用プロファイル（作り物。ワイルドカードの App ID、gallery の宣言する entitlements を含む）。
+fn profile_plist(app_id: &str, extra: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\"?>\n<plist version=\"1.0\">\n<dict>\n\t<key>Name</key>\n\t<string>fake</string>\n\t<key>Entitlements</key>\n\t<dict>\n\t\t<key>application-identifier</key>\n\t\t<string>{app_id}</string>\n\t\t<key>com.apple.developer.team-identifier</key>\n\t\t<string>FAKETEAM01</string>\n\t\t<key>get-task-allow</key>\n\t\t<true/>\n\t\t<key>keychain-access-groups</key>\n\t\t<array>\n\t\t\t<string>FAKETEAM01.*</string>\n\t\t</array>\n{extra}\t</dict>\n\t<key>ProvisionedDevices</key>\n\t<array>\n\t\t<string>x</string>\n\t</array>\n</dict>\n</plist>\n"
+    )
+}
+
+const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n";
+
+fn device_opts(action: Action) -> Options {
+    Options {
+        device: true,
+        ..opts(action, Os::Ios, false)
+    }
+}
+
+fn gallery_device() -> App {
+    load_app(&device_opts(Action::Build), Os::Ios).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// すべてそろった実機の環境（署名 2 つ・読めるプロファイル・接続中の実機 1 台）。
+fn denv() -> Env {
+    let mut e = env(Os::Macos, &["rustup", "xcrun"], "0");
+    e.installed_targets = Some(BTreeSet::from(["aarch64-apple-ios".to_string()]));
+    e.ios = IosEnv {
+        arch: "aarch64".into(),
+        sdk: true,
+        devicectl: true,
+        devices: vec![DEVICE.into()],
+        signing: Signing {
+            identity: Some(IDENTITY.into()),
+            identity_matches: 1,
+            profile: Some(PROFILE.into()),
+            profile_plist: Some(profile_plist("FAKETEAM01.*", KITS)),
+        },
+        ..IosEnv::default()
+    };
+    e
+}
+
+/// エラーに署名 ID・プロファイルのパス・端末の識別子を出さない。
+fn assert_no_values(p: &[String]) {
+    for l in p {
+        for v in [IDENTITY, PROFILE, DEVICE, "FAKETEAM01"] {
+            assert!(!l.contains(v), "{v} が出ている: {l}");
+        }
+    }
+}
+
+#[test]
+fn ios_device_build_bundles_the_profile_and_signs_with_its_entitlements() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
+    let dir = ios_dir(&app);
+    let bundle = dir.join("fandhe-gallery.app");
+    let within = app.target_dir.clone();
+    let files = app.apple_gen.as_ref().expect("生成する");
+    // 実機の triple。entitlements は実行体に埋めない（リンク引数が無い）。
+    let steps = spawns(&ops);
+    assert_eq!(
+        steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
+        ["cargo", "codesign"]
+    );
+    assert_eq!(
+        steps[0].args,
+        [
+            "rustc",
+            "--bin",
+            "fandhe-gallery-desktop",
+            "--target",
+            "aarch64-apple-ios",
+            "--manifest-path",
+            &app.manifest.display().to_string()
+        ]
+    );
+    assert!(!ops
+        .iter()
+        .any(|o| matches!(o, Op::Reset { dir: d, .. } if d.ends_with("entitlements"))));
+    assert!(ops.contains(&Op::Copy {
+        from: app
+            .target_dir
+            .join("aarch64-apple-ios/debug/fandhe-gallery-desktop"),
+        to: bundle.join("fandhe-gallery-desktop"),
+        within: within.clone(),
+    }));
+    let plist = device_info_plist(&files["ios/Info.plist"]).expect("足せる");
+    assert!(plist.contains("<string>iPhoneOS</string>"));
+    assert!(ops.contains(&Op::Write {
+        path: bundle.join("Info.plist"),
+        within: within.clone(),
+        body: plist,
+    }));
+    assert!(ops.contains(&Op::Sealed(Box::new(Op::Copy {
+        from: PROFILE.into(),
+        to: bundle.join("embedded.mobileprovision"),
+        within: within.clone(),
+    }))));
+    let ent = dir.join("device.entitlements");
+    let body = ops
+        .iter()
+        .find_map(|o| match o {
+            Op::Write { path, body, .. } if *path == ent => Some(body.clone()),
+            _ => None,
+        })
+        .expect("entitlements を書く");
+    // プロファイルの Entitlements で、ワイルドカードの App ID だけを bundle id に置き換えたもの。
+    assert!(body.contains(
+        "<key>application-identifier</key>\n\t\t<string>FAKETEAM01.com.fandhe.iosapp</string>"
+    ));
+    assert!(body.contains("<string>FAKETEAM01.*</string>") && body.contains("get-task-allow"));
+    assert!(!body.contains("ProvisionedDevices") && !body.contains("<key>Name</key>"));
+    assert_eq!(
+        steps[1].args,
+        [
+            "--force",
+            "--sign",
+            IDENTITY,
+            "--entitlements",
+            &ent.display().to_string(),
+            "--timestamp=none",
+            &bundle.display().to_string()
+        ]
+    );
+    // 書き込みは .app の作り直しの後（コンパイルに失敗しても前回の .app を消さない）。
+    let pos = |f: &dyn Fn(&Op) -> bool| ops.iter().position(f).expect("ある");
+    let reset = pos(&|o| matches!(o, Op::Reset { dir: d, .. } if *d == bundle));
+    let copy = pos(
+        &|o| matches!(o, Op::Sealed(b) if matches!(&**b, Op::Copy { to, .. } if to.ends_with("embedded.mobileprovision"))),
+    );
+    let sign = pos(
+        &|o| matches!(o, Op::Sealed(b) if matches!(&**b, Op::Spawn(s) if s.stage == "codesign")),
+    );
+    assert!(reset < copy && copy < sign);
+    assert!(ops
+        .iter()
+        .any(|o| matches!(o, Op::Say(m) if m.starts_with("iOS 実機向けの成果物"))));
+}
+
+#[test]
+fn ios_device_run_installs_and_launches_with_devicectl() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Run), &denv()).expect("通る");
+    let bundle = ios_dir(&app).join("fandhe-gallery.app");
+    let steps = spawns(&ops);
+    assert_eq!(
+        steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
+        ["cargo", "codesign", "devicectl-install", "devicectl-launch"]
+    );
+    assert_eq!(steps[2].program, "xcrun");
+    assert_eq!(
+        steps[2].args,
+        [
+            "devicectl",
+            "device",
+            "install",
+            "app",
+            "--device",
+            DEVICE,
+            &bundle.display().to_string()
+        ]
+    );
+    assert_eq!(
+        steps[3].args,
+        [
+            "devicectl",
+            "device",
+            "process",
+            "launch",
+            "--device",
+            DEVICE,
+            "--terminate-existing",
+            "com.fandhe.iosapp"
+        ]
+    );
+    // 案内に端末の識別子を出さない。
+    assert!(!ops
+        .iter()
+        .any(|o| matches!(o, Op::Say(m) if m.contains(DEVICE))));
+}
+
+#[test]
+fn ios_device_prerequisites_are_all_collected_without_values() {
+    let app = gallery_device();
+    let run = device_opts(Action::Run);
+    // 署名 2 つと端末が無ければ、3 行。無署名では作らない。
+    let mut e = denv();
+    e.ios.signing = Signing::default();
+    e.ios.devices.clear();
+    let p = errs(prepare(&app, &run, &e));
+    assert_eq!(p.len(), 3, "{p:?}");
+    assert!(p[0].contains("接続中の iOS 実機がありません"), "{p:?}");
+    assert!(
+        p[1].contains("FANDHE_IOS_CODESIGN_IDENTITY がありません"),
+        "{p:?}"
+    );
+    assert!(
+        p[2].contains("FANDHE_IOS_PROVISIONING_PROFILE がありません"),
+        "{p:?}"
+    );
+    // build は端末を見ないが、署名は見る。
+    let p = errs(prepare(&app, &device_opts(Action::Build), &e));
+    assert_eq!(p.len(), 2, "{p:?}");
+    // 設定してあっても、キーチェーンに無い・プロファイルが読めない。
+    let mut e = denv();
+    e.ios.signing.identity_matches = 0;
+    e.ios.signing.profile_plist = None;
+    let p = errs(prepare(&app, &run, &e));
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(
+        p[0].contains("キーチェーン") && p[1].contains("読めません"),
+        "{p:?}"
+    );
+    assert_no_values(&p);
+    // 署名 ID が複数の証明書に当たる（codesign が候補の証明書名を出す前に、件数だけで止める）。
+    let mut e = denv();
+    e.ios.signing.identity_matches = 2;
+    let p = errs(prepare(&app, &run, &e));
+    assert!(p.len() == 1 && p[0].contains("2 件に当たります"), "{p:?}");
+    assert_no_values(&p);
+    // プロファイルが別の bundle id 向け・機能の entitlements が無い。
+    let mut e = denv();
+    e.ios.signing.profile_plist = Some(profile_plist("FAKETEAM01.com.other.app", ""));
+    let p = errs(prepare(&app, &run, &e));
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(
+        p[0].contains("`com.fandhe.iosapp` 向けではありません"),
+        "{p:?}"
+    );
+    assert!(
+        p[1].contains("com.apple.developer.healthkit・com.apple.developer.homekit"),
+        "{p:?}"
+    );
+    assert_no_values(&p);
+    // 端末が複数・devicectl・SDK・Rust の target。
+    let mut e = denv();
+    e.ios.devices.push("FAKE-2".into());
+    let p = errs(prepare(&app, &run, &e));
+    assert!(p[0].contains("2 台") && !p[0].contains("FAKE-2"), "{p:?}");
+    assert_no_values(&p);
+    let mut e = denv();
+    e.ios.devicectl = false;
+    assert!(errs(prepare(&app, &run, &e))[0].contains("devicectl が使えません"));
+    let mut e = denv();
+    e.ios.sdk = false;
+    assert!(errs(prepare(&app, &run, &e))[0].contains("iOS（実機）の SDK"));
+    let mut e = denv();
+    e.installed_targets = Some(BTreeSet::new());
+    assert!(errs(prepare(&app, &run, &e))[0].contains("rustup target add aarch64-apple-ios`"));
+    // 実機の環境はシミュレータを要らない（simctl・起動中のシミュレータが無くても通る）。
+    assert!(prepare(&app, &run, &denv()).is_ok());
+}
+
+/// 署名 ID・プロファイルのパス・端末の識別子を含む手順は、汎用の Spawn・Copy に載せない
+/// （汎用の経路は失敗理由に写し元を書き、子の出力を流すため、値が出る）。
+#[test]
+fn ios_device_values_travel_only_in_sealed_steps() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Run), &denv()).expect("通る");
+    let carrying: Vec<&Op> = ops
+        .iter()
+        .filter(|o| {
+            let d = format!("{o:?}");
+            [IDENTITY, PROFILE, DEVICE].iter().any(|v| d.contains(v))
+        })
+        .collect();
+    // プロファイルの同梱・codesign・devicectl の install と launch。
+    assert_eq!(carrying.len(), 4, "{carrying:?}");
+    for o in carrying {
+        assert!(!matches!(o, Op::Spawn(_) | Op::Copy { .. }), "{o:?}");
+    }
+}
+
+/// プロファイルを写せなくても、失敗理由にそのパスを出さない。
+#[test]
+fn ios_device_profile_copy_failure_does_not_show_the_path() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
+    let op = ops
+        .iter()
+        .find(|o| format!("{o:?}").contains(PROFILE))
+        .expect("プロファイルを同梱する");
+    // PROFILE は作り物のパスで、存在しないため写せない。
+    let e = execute(std::slice::from_ref(op)).expect_err("写せない");
+    assert!(
+        !e.contains("secret-dir") && !e.contains("dev.mobileprovision"),
+        "{e}"
+    );
+}
+
+#[test]
+fn device_entitlements_follow_the_profile() {
+    let b = "com.example.app";
+    // App ID が完全一致ならそのまま、前方一致のワイルドカードは置き換える。
+    let exact =
+        device_entitlements(&profile_plist("T.com.example.app", ""), b, None).expect("通る");
+    assert!(exact.contains("<string>T.com.example.app</string>"));
+    let prefix = device_entitlements(&profile_plist("T.com.example.*", ""), b, None).expect("通る");
+    assert!(
+        prefix.contains("<string>T.com.example.app</string>") && !prefix.contains("com.example.*")
+    );
+    assert!(prefix.starts_with("<?xml") && prefix.trim_end().ends_with("</plist>"));
+    for bad in ["T.com.other.*", "T.com.example.ap", "nodot"] {
+        assert!(
+            device_entitlements(&profile_plist(bad, ""), b, None).is_err(),
+            "{bad}"
+        );
+    }
+    // 求める entitlements のうち、プロファイルに無いキーだけを挙げる（application-identifier は数えない）。
+    let wanted = "<plist>\n<dict>\n\t<key>application-identifier</key>\n\t<string>x</string>\n\t<key>get-task-allow</key>\n\t<true/>\n\t<key>com.apple.developer.nfc</key>\n\t<array/>\n</dict>\n</plist>\n";
+    let p = device_entitlements(&profile_plist("T.*", ""), b, Some(wanted)).expect_err("止まる");
+    assert_eq!(p.len(), 1);
+    assert!(p[0].contains("（com.apple.developer.nfc）"), "{p:?}");
+    // 宣言したキーの値は、プロファイルの値（`*`・候補の配列）に代えて宣言した値にする。
+    let domains = "\t\t<key>com.apple.developer.associated-domains</key>\n\t\t<string>*</string>\n\t\t<key>com.apple.developer.icloud-container-environment</key>\n\t\t<array>\n\t\t\t<string>Development</string>\n\t\t\t<string>Production</string>\n\t\t</array>\n";
+    let wanted = "<plist><dict><key>application-identifier</key><string>x</string><key>com.apple.developer.associated-domains</key><array><string>applinks:example.com</string></array><key>com.apple.developer.icloud-container-environment</key><string>Development</string><key>get-task-allow</key><integer>1</integer></dict></plist>";
+    let out = device_entitlements(&profile_plist("T.*", domains), b, Some(wanted)).expect("通る");
+    assert!(out.contains("<key>com.apple.developer.associated-domains</key>\n\t\t<array><string>applinks:example.com</string></array>"), "{out}");
+    assert!(out.contains("<key>com.apple.developer.icloud-container-environment</key>\n\t\t<string>Development</string>\n\t</dict>"), "{out}");
+    assert!(
+        !out.contains("Production") && !out.contains("<true/>"),
+        "{out}"
+    );
+    assert!(
+        out.contains("<string>T.com.example.app</string>") && !out.contains("<string>x</string>")
+    );
+    assert!(
+        out.contains("<key>get-task-allow</key>\n\t\t<integer>1</integer>"),
+        "{out}"
+    );
+    // 入れ子の dict の中の同名キーは数えない。Entitlements が無ければ止める。
+    let nested =
+        "<plist><dict><key>Other</key><dict><key>Entitlements</key><dict/></dict></dict></plist>";
+    assert!(device_entitlements(nested, b, None).expect_err("止まる")[0]
+        .contains("Entitlements がありません"));
+}
+
+#[test]
+fn parses_devicectl_devices_output() {
+    let dev = |id: &str, platform: &str, reality: &str, pairing: &str, tunnel: &str| {
+        format!(
+            r#"{{"identifier":"{id}","hardwareProperties":{{"platform":"{platform}","reality":"{reality}"}},"connectionProperties":{{"pairingState":"{pairing}","tunnelState":"{tunnel}"}}}}"#
+        )
+    };
+    let new = r#"{"identifier":"N","properties":{"hardware":{"platform":"iOS","reality":"physical"},"connection":{"pairingState":"paired","state":"connected"}}}"#;
+    let json = format!(
+        r#"{{"result":{{"devices":[{},{},{},{},{},{},{new}]}}}}"#,
+        dev("A", "iOS", "physical", "paired", "disconnected"),
+        dev("B", "iOS", "physical", "paired", "connected"),
+        dev("S", "iOS", "simulated", "paired", "disconnected"),
+        dev("W", "watchOS", "physical", "paired", "connected"),
+        dev("U", "iOS", "physical", "unpaired", "connected"),
+        dev("X", "iOS", "physical", "paired", "unavailable"),
+    );
+    assert_eq!(parse_devicectl_devices(&json), ["A", "B", "N"]);
+    assert!(parse_devicectl_devices("not json").is_empty());
+    assert!(parse_devicectl_devices(r#"{"result":{}}"#).is_empty());
+}
+
+#[test]
+fn identity_is_matched_against_listed_identities_only() {
+    let out = "  1) 0123456789ABCDEF0123456789ABCDEF01234567 \"Apple Development: Fake Person (FAKE000000)\"\n  2) 89ABCDEF0123456789ABCDEF0123456789ABCDEF \"Apple Development: Fake Other (FAKE111111)\"\n     2 valid identities found\n";
+    assert_eq!(identity_matches(out, IDENTITY), 1);
+    assert_eq!(
+        identity_matches(out, "0123456789abcdef0123456789abcdef01234567"),
+        1
+    );
+    // 名前の一部が 2 つに当たれば 2（codesign の曖昧さで止まる前に止める）。
+    assert_eq!(identity_matches(out, "Apple Development"), 2);
+    assert_eq!(identity_matches(out, "Apple Distribution"), 0);
+    // 件数の行には当てない。同じ SHA-1 の重複は 1 つに数える。
+    assert_eq!(identity_matches(out, "valid identities"), 0);
+    let twice = format!("{out}  3) 0123456789ABCDEF0123456789ABCDEF01234567 \"Apple Development: Fake Person (FAKE000000)\"\n");
+    assert_eq!(identity_matches(&twice, "Fake Person"), 1);
 }

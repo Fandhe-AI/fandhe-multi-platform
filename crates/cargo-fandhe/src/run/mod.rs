@@ -7,20 +7,23 @@
 //! - 実行器 [`execute`]: 手順を順に実行するだけ。判断は持たない
 //!
 //! Windows・Linux は cargo への委譲、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`、#1454）、Web は `web` モジュール、
-//! Android は `android` モジュール（#1423）、iOS シミュレータは `ios` モジュール（#1424。実機の `--device` は #1425 で、今は前提の不足として止める）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
+//! Android は `android` モジュール（#1423）、iOS は `ios` モジュール（シミュレータ #1424、実機の `--device` #1425 は `ios_device` も使う）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
 //! 終了コードは `main.rs` が決める（失敗は 1）。エラー文に環境変数の値は出さない（security.md）。
 //! 設計は `docs/architecture/run-build-cli.md`。
 
 mod android;
 mod ios;
+mod ios_device;
 mod macos;
 mod serve;
 mod web;
 
 pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
-    parse_booted_simulators, simulator_entitlements, simulator_info_plist, IosEnv, Simulator,
+    device_info_plist, parse_booted_simulators, simulator_entitlements, simulator_info_plist,
+    IosEnv, Simulator,
 };
+pub use ios_device::{device_entitlements, identity_matches, parse_devicectl_devices, Signing};
 pub use macos::host_triple as macos_host_triple;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -42,7 +45,7 @@ pub enum Os {
     Linux,
     Web,
     Android,
-    /// iOS シミュレータ（実機は `--device`、#1425）。
+    /// iOS。省略はシミュレータ、`--device` で実機（#1425）。
     Ios,
 }
 
@@ -82,12 +85,12 @@ impl Os {
         }
     }
 
-    /// `cargo metadata --filter-platform` に渡す triple。デスクトップはホスト向けなので絞らない。
-    fn triple(self) -> Option<&'static str> {
+    /// `cargo metadata --filter-platform` に渡す triple。デスクトップはホスト向けなので絞らない。iOS は `device` で実機かシミュレータかが決まる。
+    fn triple(self, device: bool) -> Option<&'static str> {
         match self {
             Os::Web => Some(WEB_TRIPLE),
             Os::Android => Some(ANDROID_TRIPLE),
-            Os::Ios => Some(ios::host_simulator_triple()),
+            Os::Ios => Some(ios::triple_for(device)),
             Os::Macos | Os::Windows | Os::Linux => None,
         }
     }
@@ -111,7 +114,7 @@ pub struct Options {
     pub release: bool,
     /// `--manifest-path`。省略はカレントのパッケージ。
     pub manifest: Option<PathBuf>,
-    /// `--device`（iOS の実機）。未対応のため `prepare` が止める（#1425）。
+    /// `--device`（iOS の実機、#1425）。`--os ios` 以外では `check_os` が止める。
     pub device: bool,
 }
 
@@ -277,6 +280,9 @@ pub enum Op {
     Serve {
         dir: PathBuf,
     },
+    /// 署名 ID・プロファイルのパス・端末の識別子を扱う手順（中身は `Spawn` か `Copy`）。
+    /// 失敗理由に入力（コマンド行・写し元）を含めず、子の出力は捕まえて捨てる（[`sealed`]）。
+    Sealed(Box<Op>),
 }
 
 /// 対象 OS を決める。省略はホストのデスクトップ OS。決める場所はここだけ（`run_cli` と `prepare` が使う）。
@@ -287,18 +293,18 @@ fn resolve_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
 }
 
 /// 対象 OS を決め、アプリを読む前に分かる不足で止める（`run_cli` が `load_app` の前に、`prepare` も同じく呼ぶ）。
-/// `--device` は #1425 まで未対応で、`--os ios` 以外でも使えない。`--os ios` は macOS でだけ組める。
+/// `--device`（iOS の実機）は `--os ios` でだけ使える。`--os ios` は macOS でだけ組める。
 /// デスクトップ OS はホストと同じときだけ（macOS も gen を走らせるため、ここで止める）。
 /// `load_app` は gen を走らせるため、これより後に判定すると gen のエラーが先に出て原因が分からなくなる。
 pub fn check_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
     let os = resolve_os(opts, host)?;
     match (os, opts.device) {
-        (Os::Ios, true) => Err(vec!["iOS の実機（--device）は未対応です（#1425）。シミュレータで動かすなら --device を外してください".into()]),
-        (_, true) => Err(vec!["--device は --os ios でだけ使えます（iOS の実機。#1425）".into()]),
-        (Os::Ios, false) if host != Some(Os::Macos) => Err(vec![format!(
+        (Os::Ios, _) if host != Some(Os::Macos) => Err(vec![format!(
             "--os ios は macOS でだけビルドできます（ホスト: {}）",
             host.map_or("対応外", Os::name)
         )]),
+        (Os::Ios, _) => Ok(os),
+        (_, true) => Err(vec!["--device は --os ios でだけ使えます（iOS の実機）".into()]),
         (Os::Macos | Os::Windows | Os::Linux, false) if host != Some(os) => Err(vec![format!(
             "--os {} はホスト（{}）と違うため、クロスビルドの実行はできません。{} 上で実行してください",
             os.name(),
@@ -362,7 +368,7 @@ fn cargo_step(app: &App, opts: &Options, env: &Env, extra: &[&str]) -> Step {
 
 /// `cargo metadata` からアプリの情報を作る。Web は wasm32 向けに依存を解決し、`web/`・フォント・manifest も調べる。
 pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
-    let meta = run_metadata(opts.manifest.as_deref(), os.triple())?;
+    let meta = run_metadata(opts.manifest.as_deref(), os.triple(opts.device))?;
     let (dir, cfg, pkg) = app_root(&meta)?;
     let info = AppInfo::from_package(&pkg, dir.clone(), dir.join("gen"));
     let manifest = pkg["manifest_path"]
@@ -475,7 +481,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             let (g, shell) = generate_ios(
                 opts.manifest.as_deref(),
                 gen_dir,
-                ios::host_simulator_triple(),
+                ios::triple_for(opts.device),
             )?;
             for n in g.notes.iter().filter(|n| n.starts_with(EJECT_NOTE)) {
                 eprintln!("{n}");
@@ -509,7 +515,8 @@ pub fn parse_wasm_bindgen_version(out: &str) -> Option<String> {
 }
 
 /// 実環境を観測して [`Env`] にする。rustup の target は Web・Android・iOS だけ、wasm-bindgen の版は Web だけ調べる。
-pub fn detect_env(os: Os, action: Action) -> Env {
+/// `device` は `--device`（iOS の実機。署名の環境変数・iOS 実機の SDK・接続中の実機を調べる）。
+pub fn detect_env(os: Os, action: Action, device: bool) -> Env {
     let commands: BTreeSet<String> = [
         "rustup",
         "wasm-bindgen",
@@ -535,7 +542,7 @@ pub fn detect_env(os: Os, action: Action) -> Env {
         _ => android::AndroidEnv::default(),
     };
     let ios = match os {
-        Os::Ios => ios::detect(&commands, action),
+        Os::Ios => ios::detect(&commands, action, device),
         _ => ios::IosEnv::default(),
     };
     let installed_targets = (rust_targets && commands.contains("rustup"))
@@ -572,7 +579,7 @@ fn output_of(cmd: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// 手順を順に実行する。子プロセスの出力はそのまま流し、失敗した段を 1 行のエラーで返す。
+/// 手順を順に実行する。子プロセスの出力はそのまま流し（[`Op::Sealed`] は捕まえて捨てる）、失敗した段を 1 行のエラーで返す。
 /// 段の名前しか出さない（コマンド行・環境変数の値は出さない）。
 pub fn execute(ops: &[Op]) -> Result<(), String> {
     for op in ops {
@@ -606,21 +613,56 @@ pub fn execute(ops: &[Op]) -> Result<(), String> {
             Op::CopyDir { from, to } => copy_dir(from, to)?,
             Op::Serve { dir } => serve::serve(dir)?,
             Op::Spawn(s) => {
-                let status = Command::new(&s.program)
-                    .args(&s.args)
-                    .envs(s.env.iter().map(|(k, v)| (k, v)))
+                let status = command(s)
                     .status()
                     .map_err(|e| format!("{} の段を起動できません: {e}", s.stage))?;
-                if !status.success() {
-                    let code = status.code().map_or("シグナルで終了".to_string(), |c| {
-                        format!("終了コード {c}")
-                    });
-                    return Err(format!("{} の段が失敗しました（{code}）", s.stage));
-                }
+                finished(s.stage, status)?;
             }
+            Op::Sealed(op) => sealed(op)?,
         }
     }
     Ok(())
+}
+
+fn command(s: &Step) -> Command {
+    let mut c = Command::new(&s.program);
+    c.args(&s.args).envs(s.env.iter().map(|(k, v)| (k, v)));
+    c
+}
+
+/// 段の終了状態だけをエラーにする。
+fn finished(stage: &str, status: std::process::ExitStatus) -> Result<(), String> {
+    if status.success() {
+        return Ok(());
+    }
+    let code = status.code().map_or("シグナルで終了".to_string(), |c| {
+        format!("終了コード {c}")
+    });
+    Err(format!("{stage} の段が失敗しました（{code}）"))
+}
+
+/// [`Op::Sealed`] の実行。子の出力（devicectl は端末の名前・識別子を、codesign は署名 ID を出しうる）は捕まえて捨て、
+/// 段の名前と終了状態だけを返す。写すときは写し元（プロファイルのパス）を失敗理由に含めない（security.md）。
+fn sealed(op: &Op) -> Result<(), String> {
+    match op {
+        Op::Spawn(s) => {
+            let o = command(s)
+                .output()
+                .map_err(|e| format!("{} の段を起動できません（{}）", s.stage, e.kind()))?;
+            finished(s.stage, o.status).map_err(|e| {
+                format!("{e}。出力は署名 ID・端末の識別子を含みうるため出していません。同じコマンドを手で実行して確かめてください")
+            })
+        }
+        Op::Copy { from, to, within } => {
+            check_within(to, within)?;
+            make_parent(to)?;
+            std::fs::copy(from, to)
+                .map(drop)
+                .map_err(|e| format!("{} へ写せません（{}）", to.display(), e.kind()))
+        }
+        // 封をする手順は Spawn・Copy だけ。それ以外を黙って汎用の経路へ流さない。
+        _ => Err("封をした手順は Spawn か Copy だけです".into()),
+    }
 }
 
 /// 重ね置きが書いたファイルの控え（`to` の直下。`.` 始まりなので重ね置きの対象にならない）。
@@ -816,7 +858,7 @@ fn make_parent(path: &Path) -> Result<(), String> {
 /// `cargo fandhe run|build` の本体。問題は 1 件ずつの文字列で返す。
 pub fn run_cli(opts: &Options) -> Result<(), Vec<String>> {
     let os = check_os(opts, Os::host())?;
-    let env = detect_env(os, opts.action);
+    let env = detect_env(os, opts.action, opts.device);
     let app = load_app(opts, os)?;
     let ops = prepare(&app, opts, &env)?;
     execute(&ops).map_err(|e| vec![e])
@@ -839,5 +881,57 @@ mod tests {
         for bad in ["", "wasm-bindgen", "wasm-opt 1.2.3", "0.2.126"] {
             assert_eq!(parse_wasm_bindgen_version(bad), None, "{bad:?}");
         }
+    }
+
+    /// 封をした段は、子の出力（端末の識別子を含みうる）を親へ流さず、失敗理由にも混ぜない。
+    /// 親の標準出力は試験の中から見えないため、試験の実行体を子として起動し直し（`sealed_child`）、その出力を見る。
+    #[cfg(unix)]
+    #[test]
+    fn sealed_spawn_keeps_the_childs_output_and_reports_only_the_status() {
+        let o = Command::new(std::env::current_exe().expect("試験の実行体"))
+            .args([
+                "--exact",
+                "run::tests::sealed_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("FANDHE_SEALED_CHILD", "1")
+            .output()
+            .expect("起動できる");
+        let (out, err) = (
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr),
+        );
+        assert!(o.status.success(), "{out}{err}");
+        assert!(out.contains("1 passed"), "{out}");
+        assert!(
+            !out.contains("FAKE-ID") && !err.contains("FAKE-ID"),
+            "{out}{err}"
+        );
+    }
+
+    /// `sealed_spawn_keeps_the_childs_output_and_reports_only_the_status` から子として起動される。
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "親の試験から起動する"]
+    fn sealed_child() {
+        if std::env::var_os("FANDHE_SEALED_CHILD").is_none() {
+            return;
+        }
+        let step = |script: &str| {
+            Op::Sealed(Box::new(Op::Spawn(Step {
+                stage: "devicectl-install",
+                program: "sh".into(),
+                args: vec!["-c".into(), script.into()],
+                env: Vec::new(),
+            })))
+        };
+        let e = execute(&[step("echo FAKE-ID; echo FAKE-ID >&2; exit 3")]).expect_err("失敗する");
+        assert!(
+            e.starts_with("devicectl-install の段が失敗しました（終了コード 3）。")
+                && !e.contains("FAKE-ID"),
+            "{e}"
+        );
+        execute(&[step("echo FAKE-ID; echo FAKE-ID >&2")]).expect("通る");
     }
 }
