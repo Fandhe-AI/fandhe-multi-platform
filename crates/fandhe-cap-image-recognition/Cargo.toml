@@ -5,28 +5,26 @@ edition = "2024"
 description = "fandhe-multi-platform の画像の文字認識（image-recognition）の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 [dependencies]
 # 画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # 写真 1 枚の型・検証（`PickedPhoto`・`validate_photo`）と寸法の検査（`precheck_dimensions`、バーコード読み取りと共有）。
-fandhe-device = { path = "../fandhe-device" }
+fandhe-device = { workspace = true }
 # 完了通知の送り口（CompletionSender）・要求の追跡（RequestSlot）・再描画。egui には依存しない。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
 # 画像を選ばせる OS 機能（PHPicker・`NSOpenPanel`・Windows のダイアログ・Android の `PickVisualMedia`）は写真選択の機能 crate のものを
 # 使う（consumer-app-structure.md §8）。Android で写真選択の Java helper・provider がアプリに入るのは意図どおり（Android で写真を選ぶため、
 # android-image-recognition.md §8）。wasm32 は対象外（Web は文字認識の標準 API が無い）で、写真選択の依存を混ぜない。
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-fandhe-cap-photo-picker = { path = "../fandhe-cap-photo-picker" }
+fandhe-cap-photo-picker = { workspace = true }
 
 # Android の ML Kit（`ImageRecognitionHelper.java`）を JNI で呼ぶ。EXIF の向きは `image` で読み、回転と反転を Java へ渡す
 # （jpeg は Cargo.lock 済みの zune-jpeg で、新しいパッケージは増えない）。
 [target.'cfg(target_os = "android")'.dependencies]
-fandhe-platform-android = { path = "../fandhe-platform-android" }
+fandhe-platform-android = { workspace = true }
 image = { workspace = true, features = ["jpeg"] }
 jni = { workspace = true }
 
@@ -41,7 +39,7 @@ image = { workspace = true, features = ["jpeg"] }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
-fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }
+fandhe-platform-apple = { workspace = true, features = ["build"] }
 
 # 機能宣言（capability-declaration.md）。画像は呼び出し側が渡すバイト列で、権限は要さない。Vision は macOS・iOS、ML Kit は Android で使う。
 [package.metadata.fandhe]

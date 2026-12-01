@@ -6,12 +6,20 @@ import assert from "node:assert/strict";
 import {
   checkId, stemOf, pascalOf, moveTargets, rewriteSource, usedErrorVariants, unmappedVariants,
   renderErrorRs, replaceBlock, depLines, fandheFeatureLines, renderUnsafeAttr, renderBuildRs, unsafeOsesOf,
-  strErrorVariants, rewriteEdition2024, stripRustLiterals, refPatterns, missingEntry,
+  strErrorVariants, rewriteEdition2024, stripRustLiterals, refPatterns, missingEntry, renderCargoToml,
 } from "./migrate-capability.mjs";
 
 test("checkId: 不正な id を拒む", () => {
   assert.equal(checkId("device-identifier"), "device-identifier");
   for (const bad of ["", "A-b", "a--b", "../x", "a b", "a;b", undefined]) assert.throws(() => checkId(bad));
+});
+
+test("renderCargoToml: 公開できる形（publish を止めず、内部依存は版を持つ workspace 依存）で出す", () => {
+  const toml = renderCargoToml("x", { android: true, apple: true, java: true });
+  assert.doesNotMatch(toml, /^publish\s*=/m);
+  assert.doesNotMatch(toml, /path\s*=/);
+  for (const dep of ["fandhe-core", "fandhe-runtime", "fandhe-platform-android"]) assert.match(toml, new RegExp(`^${dep} = \\{ workspace = true \\}$`, "m"));
+  assert.match(toml, /^fandhe-platform-apple = \{ workspace = true, features = \["build"\] \}$/m);
 });
 
 test("stem と Pascal", () => {

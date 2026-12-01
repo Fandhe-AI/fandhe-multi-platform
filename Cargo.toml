@@ -54,11 +54,20 @@ unsafe_op_in_unsafe_fn = "deny"
 [workspace.dependencies]
 # Issue #1216: 公開する crate 同士の依存。crates.io へ載せる crate は通常依存に版が要るため、path と版をここで
 # 1 か所に持ち、各 crate は `workspace = true` で参照する（版を変えたらここも合わせる）。同梱物の検査は
-# scripts/audit/verify-package.sh。機能 crate・入口・`fandhe-web-dom` は後続で足す。
+# scripts/audit/verify-package.sh。機能 crate はほかの crate から依存されるものだけを置く。
+# 入口・`fandhe-web-dom`・残りの機能 crate の切り替えは後続。
+fandhe-cap-local-storage-kv = { path = "crates/fandhe-cap-local-storage-kv", version = "0.2.0" }
+fandhe-cap-location = { path = "crates/fandhe-cap-location", version = "0.2.0" }
+fandhe-cap-notification = { path = "crates/fandhe-cap-notification", version = "0.2.0" }
+fandhe-cap-photo-picker = { path = "crates/fandhe-cap-photo-picker", version = "0.2.0" }
+fandhe-cap-url-scheme = { path = "crates/fandhe-cap-url-scheme", version = "0.2.0" }
 fandhe-core = { path = "crates/fandhe-core", version = "0.2.0" }
 fandhe-device = { path = "crates/fandhe-device", version = "0.2.0" }
 fandhe-fonts = { path = "crates/fandhe-fonts", version = "0.2.0" }
+fandhe-platform-android = { path = "crates/fandhe-platform-android", version = "0.2.0" }
 fandhe-platform-apple = { path = "crates/fandhe-platform-apple", version = "0.2.0" }
+fandhe-platform-web = { path = "crates/fandhe-platform-web", version = "0.2.0" }
+fandhe-platform-windows = { path = "crates/fandhe-platform-windows", version = "0.2.0" }
 fandhe-runtime = { path = "crates/fandhe-runtime", version = "0.2.0" }
 # Phase 8（Issue #751）: iOS / macOS 向け ObjC 実装のコンパイルに使う。呼び出しは
 # `fandhe-platform-apple`（feature `build`、Issue #1168）に集約しており、各 crate の `build.rs`

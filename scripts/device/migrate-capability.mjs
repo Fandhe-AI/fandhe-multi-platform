@@ -202,16 +202,14 @@ edition = "2024"
 description = "fandhe-multi-platform の ${id} の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 [dependencies]
 # 画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # 完了通知の送り口（CompletionSender）・再描画。egui には依存しない。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
-${android ? `\n[target.'cfg(target_os = "android")'.dependencies]\nfandhe-platform-android = { path = "../fandhe-platform-android" }\njni = { workspace = true }\n` : ""}${apple ? `\n[build-dependencies]\n# iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。\nfandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }\n` : ""}
+${android ? `\n[target.'cfg(target_os = "android")'.dependencies]\nfandhe-platform-android = { workspace = true }\njni = { workspace = true }\n` : ""}${apple ? `\n[build-dependencies]\n# iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。\nfandhe-platform-apple = { workspace = true, features = ["build"] }\n` : ""}
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "${id}"

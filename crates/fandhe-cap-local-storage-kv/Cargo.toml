@@ -5,19 +5,17 @@ edition = "2024"
 description = "fandhe-multi-platform の local-storage-kv の機能 crate（保存先の解決・ノート保存の橋渡し。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 [dependencies]
 # `Storage`・`FsStorage`・`DataDir` は他機能（secure-credential・file-watch・quick-settings-tile など）も使う
 # OS に触れない部品なので `fandhe-device` に残る（consumer-app-structure.md §8）。本 crate はそれを再公開する。
-fandhe-device = { path = "../fandhe-device" }
+fandhe-device = { workspace = true }
 # 画面の状態型（ノート保存の画面。参照してよいのは driver.rs だけ）。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
-fandhe-platform-android = { path = "../fandhe-platform-android" }
+fandhe-platform-android = { workspace = true }
 
 # Web 実装（`web.rs`）は `localStorage` を使う（#1490 で `fandhe-web-dom` から移した）。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
