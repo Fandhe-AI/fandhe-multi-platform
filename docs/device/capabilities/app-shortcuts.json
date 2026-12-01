@@ -44,12 +44,12 @@
     },
     "web": {
       "status": "done",
-      "api": "Web App Manifest の `shortcuts`。`url` は url-scheme の受け口（`?screen=url_scheme_show&url=web%2Bfandhe%3A%2F%2Fshortcut%2Fopen-demo`）に向ける",
+      "api": "Web App Manifest の `shortcuts`。`url` は url-scheme の受け口（`./?url=web%2Bfandhe%3A%2F%2Fshortcut%2Fopen-demo`）に向ける。宣言は機能 crate の `web.manifest` で、選んだアプリの manifest にだけ入る（#1627）",
       "url": "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/shortcuts",
-      "note": "#1519 で機能 crate へ移した。`#[fandhe::main]` の Web では `platform_app_shortcuts()` が同じ判定を返す（`shortcuts` の宣言はアプリが自分の基礎 manifest に書く）。インストール済み PWA のアイコンの右クリック・長押しに「デモを開く」が出て、選ぶと `web+fandhe://shortcut/open-demo` が url-scheme の受け口に入り、画面に 2 行目が出る。表示状態は「宣言済み」。対応ブラウザは Chrome / Edge と見込むが MDN の対応表は未確認（要確認）。守る範囲: 1 プロセス内の受信、不正な URL を出さないこと、非 secure と manifest 欠落で成功を出さないこと。守らない範囲: 未インストールの PWA や Firefox・Safari で項目が出なくても「宣言済み」と表示されること、同じ URL を他ページから開いた場合と区別しないこと、項目の動的な書き換え、複数タブ・複数ウィンドウ",
+      "note": "#1519 で機能 crate へ移した。`#[fandhe::main]` の Web では `platform_app_shortcuts()` が同じ判定を返す（`shortcuts` は機能 crate の宣言から `cargo fandhe gen --os web` が足す。#1627）。インストール済み PWA のアイコンの右クリック・長押しに「デモを開く」が出て、選ぶと `web+fandhe://shortcut/open-demo` が url-scheme の受け口に入り、画面に 2 行目が出る。表示状態は「宣言済み」。対応ブラウザは Chrome / Edge と見込むが MDN の対応表は未確認（要確認）。守る範囲: 1 プロセス内の受信、不正な URL を出さないこと、非 secure と manifest 欠落で成功を出さないこと。守らない範囲: 未インストールの PWA や Firefox・Safari で項目が出なくても「宣言済み」と表示されること、同じ URL を他ページから開いた場合と区別しないこと、項目の動的な書き換え、複数タブ・複数ウィンドウ",
       "detail": "できている（実ブラウザ確認待ち）",
       "implStatus": "実ブラウザ確認待ち（#413）",
-      "impl": "crates/fandhe-cap-app-shortcuts/src/web.rs + crates/fandhe-cap-app-shortcuts/src/driver.rs（wasm32 版 `drive_app_shortcuts`）+ crates/fandhe-web-dom/web/manifest.webmanifest + crates/fandhe-web-dom/src/demo.rs + scripts/web/build-wasm-dom.sh + crates/fandhe-core/src/screens/url_scheme_show.rs + crates/fandhe-cap-app-shortcuts/src/contract.rs、Issue #427・#1519",
+      "impl": "crates/fandhe-cap-app-shortcuts/src/web.rs + crates/fandhe-cap-app-shortcuts/src/driver.rs（wasm32 版 `drive_app_shortcuts`）+ crates/fandhe-cap-app-shortcuts/Cargo.toml（`web.manifest.shortcuts`）+ crates/fandhe-web-dom/web/index.html + crates/fandhe-web-dom/src/demo.rs + scripts/web/build-wasm-dom.sh + crates/fandhe-core/src/screens/url_scheme_show.rs + crates/fandhe-cap-app-shortcuts/src/contract.rs、Issue #427・#1519・#1627",
       "safari": "非対応と認識（要確認）"
     }
   },

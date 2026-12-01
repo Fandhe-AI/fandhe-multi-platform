@@ -259,6 +259,18 @@ fn merge_web_manifest_same_ok_different_rejected() {
     );
 }
 
+/// `shortcuts`・`file_handlers` は配列の和集合で、同じ要素は 1 つ、並びは渡した機能の順（#1627）。
+#[test]
+fn merge_web_manifest_arrays_are_unioned() {
+    let sc = |n: &str| json!({"id":"x","web":{"manifest":{"shortcuts":[{"name":n,"url":"./"}]}}});
+    let (a, b, a2) = (decl(sc("a")), decl(sc("b")), decl(sc("a")));
+    let m = merge(&[("a", &a), ("b", &b), ("c", &a2)]).unwrap();
+    assert_eq!(
+        m.web_manifest["shortcuts"],
+        json!([{"name":"a","url":"./"},{"name":"b","url":"./"}])
+    );
+}
+
 // ---- 拒否 ----
 
 fn problems(v: Value) -> String {
@@ -310,6 +322,66 @@ fn rejects_structure_errors() {
         json!({"id":"x","web":{"manifest":{"share_target":{"action":"a\nb"}}}}),
         "制御文字",
     );
+    // shortcuts・file_handlers は要素の形を決める（#1627）。
+    let web = |k: &str, v: Value| json!({"id":"x","web":{"manifest":{k:v}}});
+    assert_eq!(
+        problems(web(
+            "shortcuts",
+            json!([{"name":"n","url":"./?url=web%2Bfandhe%3A%2F%2Fa"}])
+        )),
+        ""
+    );
+    assert_eq!(
+        problems(web(
+            "file_handlers",
+            json!([{"action":"./?file_launch=1","accept":{"text/plain":[".txt"]}}])
+        )),
+        ""
+    );
+    for (v, needle) in [
+        (json!([]), "配列"),
+        (json!({}), "配列"),
+        (json!([{"name":"n"}]), "shortcuts[0]"),
+        (json!([{"name":"n","url":"./","icons":[]}]), "shortcuts[0]"),
+        (json!([{"name":"","url":"./"}]), "shortcuts[0].name"),
+    ] {
+        assert_rejected(web("shortcuts", v), needle);
+    }
+    for url in [
+        "/abs",
+        "https://evil.example/",
+        "./..",
+        "./a/../b",
+        "./%2E%2e/x",
+        ".//evil.example",
+        "./a\\b",
+        "./?x=a//b",
+    ] {
+        assert_rejected(
+            web("shortcuts", json!([{"name":"n","url":url}])),
+            "shortcuts[0].url",
+        );
+        assert_rejected(
+            web(
+                "file_handlers",
+                json!([{"action":url,"accept":{"text/plain":[".txt"]}}]),
+            ),
+            "file_handlers[0].action",
+        );
+    }
+    for accept in [
+        json!({}),
+        json!({"Text/Plain":[".txt"]}),
+        json!({"text":[".txt"]}),
+        json!({"text/plain":[]}),
+        json!({"text/plain":["txt"]}),
+        json!({"text/plain":[".TXT"]}),
+    ] {
+        assert_rejected(
+            web("file_handlers", json!([{"action":"./","accept":accept}])),
+            "file_handlers[0].accept",
+        );
+    }
     assert_rejected(
         json!({"id":"x","android":{"permisions":[]}}),
         "unknown field",

@@ -40,10 +40,10 @@ cp "${crate_dir}/web/items.json" "${dist_dir}/items.json"
 cp "${repo_root}/crates/fandhe-cap-background-task/web/background-task-sw.js" "${dist_dir}/background-task-sw.js"
 # Issue #393: Background Fetch 用の専用 Service Worker（`fandhe-cap-background-download` の `web.rs` の `SW_URL`。機能の宣言の `web.files`）。
 cp "${repo_root}/crates/fandhe-cap-background-download/web/background-download-sw.js" "${dist_dir}/background-download-sw.js"
-# Issue #419: PWA の manifest（file_handlers）とアイコン。インストール可能にしないと
-# ファイルの関連付け（?screen=file_association_show）は届かない。
-# Issue #1238: manifest は基礎（web/manifest.webmanifest）に、アプリが選んだ機能の宣言
-# （share-receive の share_target 等）を cargo fandhe gen が足して作る。選ばない機能のメンバーは入らない。
+# Issue #419: PWA の manifest とアイコン。インストール可能にしないとファイルの関連付け（?file_launch=1）は届かない。
+# Issue #1238・#1627: manifest は基礎（web/manifest.webmanifest）に、アプリが選んだ機能の宣言
+# （share-receive の share_target・app-shortcuts の shortcuts・file-association の file_handlers）を cargo fandhe gen が足して作る。
+# 選ばない機能のメンバーは入らない。
 cargo run --manifest-path "${repo_root}/Cargo.toml" -q -p cargo-fandhe -- \
   fandhe gen --os web --manifest-path "${crate_dir}/Cargo.toml"
 cp "${crate_dir}/gen/web/manifest.webmanifest" "${dist_dir}/manifest.webmanifest"

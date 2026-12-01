@@ -50,8 +50,9 @@
 //!   consumer と受け口はページの寿命のあいだ残す
 //! - `shutdown` を持たないので `register_teardown()` は要らない。受信時刻は表示用で `Date.now()` の壁時計を使い、`Instant`・
 //!   `SystemTime` は使わない。名前・中身・例外は `console` へ出さない
-//! - `file_handlers` の宣言は今は `fandhe-web-dom` の基礎 manifest にある。`action`（`?screen=` を含む）がアプリごとに違うため、
-//!   本 crate の `web.manifest` へは移さない（`#[fandhe::main]` のアプリは自分の基礎 manifest に `.txt`（`text/plain`）を書く）
+//! - `file_handlers` の宣言は本 crate の `web.manifest`（`Cargo.toml`、#1627）で、本 crate を選んだアプリの manifest にだけ
+//!   `cargo fandhe gen --os web` が足す。値は固定（`.txt`（`text/plain`）、`action` は `./?file_launch=1`）で、`file_launch` は
+//!   目印。どの画面を出すかはアプリがクエリから決める。アプリの基礎 manifest に `file_handlers` を書くと `gen` がエラーにする
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
 //!

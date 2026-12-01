@@ -61,6 +61,13 @@ id = "app-shortcuts"
 [package.metadata.fandhe.ios]
 info-plist = { UIApplicationShortcutItems = [{ UIApplicationShortcutItemTitle = "デモを開く", UIApplicationShortcutItemType = "fandhe://shortcut/open-demo" }] }
 
+# Web: manifest の `shortcuts`。選んだアプリの manifest にだけ入る（#1627）。`url` は url-scheme の受け口（クエリ `url`）へ
+# `fandhe_core::screens::url_scheme_show::WEB_SHORTCUT_URL` を渡す。どの画面を出すかはアプリがクエリから決める（`?screen=` は入れない）。
+# 名前は iOS と同じ。`driver.rs` のテストがこの宣言を画面の定数と照合する。
+[[package.metadata.fandhe.web.manifest.shortcuts]]
+name = "デモを開く"
+url = "./?url=web%2Bfandhe%3A%2F%2Fshortcut%2Fopen-demo"
+
 [package.metadata.fandhe.android]
 java = ["android/java"]
 

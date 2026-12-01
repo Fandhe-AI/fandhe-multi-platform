@@ -164,7 +164,7 @@ pub(crate) const SHELL_APPLICATION_ATTRIBUTES: &[(&str, &str)] = &[
 ];
 
 /// アプリの基礎 manifest。名前・アイコン・`start_url` などアプリが持つ値だけを書く。
-/// 機能が持つメンバー（`share_target` 等）は書けず、`gen` が到達した機能の宣言から足す。
+/// 到達した機能が書くメンバー（`share_target`・`shortcuts`・`file_handlers`）は書けず、`gen` がその宣言から足す（#1627）。
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 struct WebConfig {
@@ -1786,9 +1786,10 @@ fn read_base_manifest(crate_dir: &Path, rel: &str) -> Result<Map<String, Value>,
 }
 
 /// 到達した機能の `web.manifest` を統合し、基礎 manifest に足して整形済みの JSON にする。純粋関数。
-/// 基礎が機能の持つメンバーを書いていたらエラー（二重管理と、選ばない機能の値の残存を防ぐ）。
+/// 到達した機能が書くメンバーを基礎も書いていたら、メンバーと機能の id を挙げてエラー（黙って上書きも和集合もしない。
+/// `web.files` とアプリの `web/` の衝突と同じ止め方、#1627）。到達した機能が書かないメンバーはアプリ自身の値として残す。
 pub(crate) fn render_web(web: &[&Found], base: &Map<String, Value>) -> Result<String, Vec<String>> {
-    let decls: Vec<_> = web
+    let mut decls: Vec<_> = web
         .iter()
         .map(|f| {
             let mut d = f.decl.clone();
@@ -1798,17 +1799,29 @@ pub(crate) fn render_web(web: &[&Found], base: &Map<String, Value>) -> Result<St
             d
         })
         .collect();
+    // 配列の和集合を機能の id 順にする（cargo metadata の package の並びに依らない）。
+    decls.sort_by(|a, b| a.id.cmp(&b.id));
     let refs: Vec<_> = decls.iter().map(|d| (d.id.as_str(), d)).collect();
     let merged =
         merge(&refs).map_err(|e| e.into_iter().map(|e| e.to_string()).collect::<Vec<_>>())?;
-    // 許可リストのメンバーは基礎に書けない（選ばなかった機能の値が残る・二重管理になるため）。
-    if let Some(k) = crate::declaration::WEB_MANIFEST_MEMBERS
-        .iter()
-        .find(|k| base.contains_key(**k))
-    {
-        return Err(vec![format!(
-            "fandhe-app.web.manifest: `{k}` は機能の宣言から足すメンバーです。基礎 manifest から削除してください"
-        )]);
+    let clashes: Vec<String> = merged
+        .web_manifest
+        .keys()
+        .filter(|k| base.contains_key(*k))
+        .map(|k| {
+            let ids: Vec<_> = decls
+                .iter()
+                .filter(|d| d.web.as_ref().is_some_and(|w| w.manifest.contains_key(k)))
+                .map(|d| d.id.as_str())
+                .collect();
+            format!(
+                "fandhe-app.web.manifest: `{k}` は到達した機能（{}）の宣言から足すメンバーです。基礎 manifest から削除してください",
+                ids.join("、")
+            )
+        })
+        .collect();
+    if !clashes.is_empty() {
+        return Err(clashes);
     }
     let mut out = base.clone();
     out.extend(merged.web_manifest);

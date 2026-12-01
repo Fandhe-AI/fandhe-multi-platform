@@ -1,6 +1,6 @@
 //! app-shortcuts の Web（wasm32）実装（#1519 で `fandhe-web-dom` の `url_scheme` から移した。契約は `contract` の「Web（wasm32）」）。
 //!
-//! 項目は Web App Manifest の `shortcuts` の静的宣言（今は `fandhe-web-dom` の基礎 manifest）で、`url` を url-scheme の
+//! 項目は Web App Manifest の `shortcuts` の静的宣言（本 crate の `web.manifest`、#1627）で、`url` を url-scheme の
 //! 受け口（クエリ `url`）へ向ける。新しい受信経路は持たない。項目が出たかは検知できないため `Installed` にはせず、
 //! 成功側は `Declared` 止まり。ブラウザの API を呼ばず副作用が無いので、呼ぶたびに同じ判定をする。
 //! 画面の型には触れない（画面の区分への写しは `driver`）。
