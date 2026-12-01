@@ -2162,7 +2162,9 @@ name = "fandhe-cap-http-request"
 version = "0.2.0"
 dependencies = [
  "fandhe-device",
+ "fandhe-runtime",
  "thiserror 2.0.20",
+ "ureq",
 ]
 
 [[package]]

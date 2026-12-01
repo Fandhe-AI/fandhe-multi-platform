@@ -2,7 +2,7 @@
 name = "fandhe-cap-http-request"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の http-request（HTTP の送信。GET・POST・PUT・PATCH・DELETE）の機能 crate（契約・検証・宣言。レンダラ非依存）"
+description = "fandhe-multi-platform の http-request（HTTP の送信。GET・POST・PUT・PATCH・DELETE）の機能 crate（契約・検証・ネイティブの送信・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 
@@ -10,7 +10,13 @@ repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # 宛先 URL の検証（`check_url`）と本文の上限（`MAX_BODY_BYTES`）。http-get・背景ダウンロード・アップロードと共有する
 # （consumer-app-structure.md §8、http-request.md §2）。
 fandhe-device = { workspace = true }
+# 非同期の入口の結果が届いたときの再描画（`request_repaint`）と終了処理の登録表（`teardown`）。egui には依存しない。
+fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
+
+# ネイティブの送信（http-request.md §9）。wasm32 では `getrandom` が解決できないため native に限る（http-get と同じ）。
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { workspace = true }
 
 # 機能宣言（capability-declaration.md）。権限は http-get と同じ（http-request.md §2）。
 [package.metadata.fandhe]
