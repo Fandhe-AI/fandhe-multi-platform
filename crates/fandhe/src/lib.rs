@@ -80,6 +80,7 @@ pub use fandhe_macros::main;
     feature = "egui",
     feature = "clipboard",
     feature = "file-picker",
+    feature = "http-request",
     feature = "location"
 ))]
 #[doc = include_str!("../../../skills/fandhe-app/reference.md")]
