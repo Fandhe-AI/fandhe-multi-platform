@@ -5,7 +5,6 @@ edition = "2024"
 description = "fandhe-multi-platform の共通コア（宣言的 UI DSL・状態管理・AI 型安全 DSL）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-publish = false
 
 [dependencies]
 # TASK-8.3-S4（REQ-8 / M3、Issue #99）: `fandhe-core` 初のランタイム依存。

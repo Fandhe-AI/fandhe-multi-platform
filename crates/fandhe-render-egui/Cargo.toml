@@ -6,8 +6,6 @@ edition = "2021"
 description = "fandhe-core の Screen<S>/Node<S> を egui で実描画し、各 OS 向けの起動までを担うレンダラ（eframe の型を公開しない）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 # TASK-21.2（Issue #1164）: egui による描画とアプリ起動の置き場。端末機能の配線は持たない。
 # 依存方向は fandhe-render-egui → fandhe-runtime → fandhe-core の一方向
@@ -15,9 +13,9 @@ publish = false
 # 公開 API に型を出さない。
 
 [dependencies]
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # 起床と完了通知（CompletionSender・EffectFn）、Renderer trait。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 egui = { workspace = true }
 image = { workspace = true }
 # ウィジェット → AX ノードマッピング（`src/accessibility.rs`）が使うコア型のみの依存。
@@ -29,7 +27,7 @@ thiserror = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # CJK 対応フォント（Noto Sans JP）の同梱資産。`src/font.rs` の native 版が埋め込む。
 # Web は配信サイズ（REQ-4）のため埋め込まず fetch 方式を維持する。
-fandhe-fonts = { path = "../fandhe-fonts" }
+fandhe-fonts = { workspace = true }
 # wgpu-hal（"vulkan" / "dx12" feature）が推移的に要求する `ordered-float` を rustc 1.88.0 で
 # 解決可能な 5.4 以下へ固定するための直接依存。本クレート自身は使用しない
 # （理由と撤去条件はルート Cargo.toml の `ordered-float` コメント参照）。
@@ -61,7 +59,7 @@ raw-window-handle = { workspace = true }
 # "accesskit" を有効化しても null アダプタのため挙動は不変。上流 bump 後に本コメントと合わせて再検討する
 # （対応表 `screen-reader.json` の iOS 欄の根拠。Issue #1330 で egui-proxy の同じ説明から移した）。
 # UIScene 化シム（`run_ios` が起動前に有効にする。Issue #1292）。
-fandhe-platform-apple = { path = "../fandhe-platform-apple" }
+fandhe-platform-apple = { workspace = true }
 wgpu = { workspace = true }
 eframe = { workspace = true, default-features = false, features = ["wgpu"] }
 

@@ -15,7 +15,7 @@
 //! `ListDetailState::items: Vec<String>`（#726 の最小サンプル）に代えて
 //! `products: Vec<Product>` を持つ（互換フィールドは維持しない）。
 //! `screens/` は「AI が生成した画面モジュールの置き場」（CLAUDE.md、Issue #653）で
-//! `fandhe-core` は `publish = false`（crates.io 未公開）のため外部利用者は存在せず、
+//! `fandhe-core` は crates.io 未公開で外部利用者は存在せず、
 //! 本クレート内の呼び出し側（`crates/fandhe-core/tests/list_detail.rs`・
 //! `crates/fandhe-render-egui/tests/screen_stack_render.rs`）は `products` を参照する。
 //! `docs/ai/SCHEMA.md` パターン 8 の `rust,ignore` コード例（`items` のまま）は

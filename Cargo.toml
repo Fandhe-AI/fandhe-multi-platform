@@ -2,7 +2,6 @@
 resolver = "2"
 members = [
     # Issue #1160: 機能宣言（[package.metadata.fandhe]）の形式検証と統合。`cargo fandhe check`。
-    # 公開の切り替えは #1216（docs/architecture/capability-declaration.md）。
     "crates/cargo-fandhe",
     # 機能 crate は `fandhe-cap-<id>` の名前で 1 機能 1 crate（docs/architecture/consumer-app-structure.md §5）。
     # 1 機能ごとに行を足すと並列の移行作業で衝突するため glob で拾う（docs/operations/capability-crate-migration.md）。
@@ -53,6 +52,14 @@ unsafe_op_in_unsafe_fn = "deny"
 
 # 依存クレートは coding-rust.md の規約に従い workspace で一元管理する。
 [workspace.dependencies]
+# Issue #1216: 公開する crate 同士の依存。crates.io へ載せる crate は通常依存に版が要るため、path と版をここで
+# 1 か所に持ち、各 crate は `workspace = true` で参照する（版を変えたらここも合わせる）。同梱物の検査は
+# scripts/audit/verify-package.sh。機能 crate・入口・`fandhe-web-dom` は後続で足す。
+fandhe-core = { path = "crates/fandhe-core", version = "0.2.0" }
+fandhe-device = { path = "crates/fandhe-device", version = "0.1.0" }
+fandhe-fonts = { path = "crates/fandhe-fonts", version = "0.1.0" }
+fandhe-platform-apple = { path = "crates/fandhe-platform-apple", version = "0.2.0" }
+fandhe-runtime = { path = "crates/fandhe-runtime", version = "0.2.0" }
 # Phase 8（Issue #751）: iOS / macOS 向け ObjC 実装のコンパイルに使う。呼び出しは
 # `fandhe-platform-apple`（feature `build`、Issue #1168）に集約しており、各 crate の `build.rs`
 # は直接使わない。既に workspace 依存グラフ内で解決済み（Cargo.lock 実査済み、1.4.2）の推移依存を

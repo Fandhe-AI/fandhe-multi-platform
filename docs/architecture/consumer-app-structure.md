@@ -26,6 +26,8 @@
 
 判定規則は「入口 crate `fandhe` から到達する crate と CLI を公開し、それ以外は `publish = false`」です。
 crates.io では、公開する crate の通常依存も公開が要るためです。版は全 crate で揃えます（#1216）。
+公開する crate が `cargo package` の同梱物だけでビルドできることと、公開しない crate が `publish = false` のままであることは
+`scripts/audit/verify-package.sh` が確かめます（CI の `cargo test` ジョブ。#1216）。
 名前は仮置きで、#1215 で確定します。
 
 | crate | 役割 | 公開 | 由来・担当 issue |
