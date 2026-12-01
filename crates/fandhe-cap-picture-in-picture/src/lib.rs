@@ -5,7 +5,8 @@
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`pip_show_effect`] を画面
 //! （`fandhe_core::screens::pip_show`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
-//! [`reset_pending_tracking`]（Android）を、アプリ終了時は終了処理の登録表（`fandhe_runtime::teardown`）が [`shutdown`] を呼ぶ。
+//! [`reset_pending_tracking`]（Android）を、画面（`ProxyApp`）の破棄では同じ登録表が `release_screen`（画面の分の小窓と追跡、#1731）を、
+//! アプリ終了時は終了処理の登録表（`fandhe_runtime::teardown`）が [`shutdown`] を呼ぶ。
 //! 入口 [`platform_picture_in_picture`] は画面の状態型に依存しない。Web は `web.rs`（#1517 で `fandhe-web-dom` から移した）を
 //! wasm32 の `platform_picture_in_picture()` が返し、DOM 出力の画面は `fandhe-web-dom` が wasm32 版の `driver::pip_show_effect` を
 //! 登録する（`contract.rs` の「Web（wasm32）」）。

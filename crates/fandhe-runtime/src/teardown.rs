@@ -81,7 +81,11 @@ impl Teardown {
         self
     }
 
-    /// 画面（`ProxyApp`）の破棄で呼ぶ処理。停止操作なしで残りうる購読の解放に使う。
+    /// 画面（`ProxyApp`）の破棄で呼ぶ処理。画面が持つ購読と、effect ドライバが画面のために持つ OS の資源
+    /// （ネイティブのレイヤー・タイマー・セッション）を解放し、追跡（処理済みの要求世代・自動の準備の印・期限の起点）を
+    /// 初期値へ戻すのに使う。開き直した画面は状態も要求世代も初めからになるため、追跡が残ると要求が捨てられる。
+    /// 公開の入口が持つ資源と共有の資源（[`Stage::Shared`]）は止めない。範囲は
+    /// `docs/architecture/capability-crate-contract.md` 3.5 節。
     pub const fn on_screen_drop(mut self, f: fn()) -> Self {
         self.on_screen_drop = Some(f);
         self
