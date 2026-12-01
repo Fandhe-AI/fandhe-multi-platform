@@ -208,7 +208,7 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 ```
 
 - 選ばなかった機能は依存に入らず、呼ぶとコンパイルエラーです。その機能の権限も成果物に入りません
-- 機能ごとの呼び方（同期の入口 `platform_<名前>()`、結果が後から届く機能の `begin_*`・`poll_*`・`discard_*`）は、
+- 機能ごとの呼び方（同期の入口 `platform_<名前>()`、結果が後から届く機能の `begin_*`・`poll_*`・`discard_*`。書き方は 5.1 節）は、
   各機能 crate（`crates/fandhe-cap-<id>`）の doc を見ます
 - 機能の crate（`fandhe-cap-<id>`）を直接依存に書いても選べます。終了処理と Android の再生成時の破棄は、機能 crate が
   初めて使われたときに自分で登録するため、直接依存でも走ります（#1453）。起動前の登録が要る機能（URL scheme の受信・
@@ -217,6 +217,183 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 - Web では、実装が DOM 出力側（`fandhe-web-dom`）に残っている機能は、`#[fandhe::main]` のアプリから未対応を示すエラーを返します
   （文言は機能ごと。#1456）。対応表（`docs/device/capabilities/<id>.json`）の web セルの `detail` に「DOM 出力のみ」とある機能がそれで、
   `note` の先頭にその機能が返すものを書いています。network-status は機能 crate へ移したので、Web でも接続状態を返します
+
+### 5.1 結果が後から届く機能（begin / poll / discard）
+
+ファイル選択のように OS の画面を挟む機能は、`begin_*` で始め、`poll_*` で結果を受け取り、待ちをやめるときは `discard_*` を呼びます。
+effect は毎フレーム呼ばれるため、待っている要求の id を状態に持ち、それを旗にして二重に始めないようにします。
+ファイル選択（`file-picker`）の例です。feature に `file-picker` を足します。
+
+```rust
+// Android は生成される `android_main` が `no_mangle` を伴うため deny へ緩める。
+#![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
+#![cfg_attr(target_os = "android", deny(unsafe_code))]
+
+use std::time::Duration;
+
+use fandhe::app::{CompletionSender, ProxyApp, ProxyAppDyn};
+use fandhe::file_picker::{begin_file_pick, discard_file_pick, poll_file_pick};
+use fandhe::{Screen, WidgetId, egui};
+
+/// 画面の状態。`request` が待っている要求の id で、二重に始めないための旗を兼ねる。
+#[derive(Default)]
+pub struct Picker {
+    want: bool,
+    cancel: bool,
+    request: Option<u64>,
+    message: String,
+}
+
+fn ask(s: &mut Picker) {
+    s.want = true;
+}
+
+fn cancel(s: &mut Picker) {
+    s.cancel = true;
+}
+
+fn screen(_: &Picker) -> Screen<Picker> {
+    Screen::new("ファイル")
+        .button(WidgetId::from_raw(1), "選ぶ", ask)
+        .button(WidgetId::from_raw(2), "やめる", cancel)
+        .dynamic_text(|s: &Picker| s.message.clone())
+}
+
+fn effect(s: &Picker, tx: &CompletionSender<Picker>) {
+    // 始める。id は次のフレームの先頭で状態に入るため、それまで effect は呼ばれず二重には始まらない。
+    if s.want && s.request.is_none() {
+        let begun = begin_file_pick();
+        let _ = tx.send(Box::new(move |s: &mut Picker| {
+            s.want = false;
+            match begun {
+                Ok(id) => {
+                    s.request = Some(id);
+                    s.message = "選んでいます".into();
+                }
+                // 断られた（進行中・未対応の OS）ことも状態へ戻す。
+                Err(e) => s.message = e.to_string(),
+            }
+        }));
+        return;
+    }
+    let Some(id) = s.request else {
+        return;
+    };
+    // 待ちをやめる。OS の画面は閉じないが、後から届く結果は捨てられる。
+    if s.cancel {
+        discard_file_pick(id);
+        let _ = tx.send(Box::new(|s: &mut Picker| {
+            s.cancel = false;
+            s.request = None;
+            s.message = "やめました".into();
+        }));
+        return;
+    }
+    // 受け取る。届くまでは `None` なので、読み直しを予約する。
+    match poll_file_pick(id) {
+        Some(result) => {
+            let message = match result {
+                Ok(Some(file)) => format!("{}（{} バイト）", file.name, file.bytes.len()),
+                Ok(None) => "選ばずに閉じました".into(),
+                Err(e) => e.to_string(),
+            };
+            let _ = tx.send(Box::new(move |s: &mut Picker| {
+                s.request = None;
+                s.message = message;
+            }));
+        }
+        None => tx.request_repaint_after(Duration::from_millis(100)),
+    }
+}
+
+#[fandhe::main]
+fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
+    Box::new(ProxyApp::with_screen_fn(ctx, screen, Picker::default()).with_effect(effect))
+}
+```
+
+- `begin_*` が断ったとき（進行中・未対応の OS）も、`poll_*` の失敗も、文言にして状態へ戻します。待ったまま止まりません
+- `begin_file_pick` は iOS・Android・Web で使えます。デスクトップは `Unsupported` を返し、この例では文言が出ます
+  （デスクトップは同期の `platform_file_picker()` の `pick()` を使います）。機能ごとに使える OS は各機能 crate の doc を見ます
+- 取り出さない要求は残って次の `begin_*` を断らせるため、不要になったら `discard_*` で捨てます
+
+### 5.2 自分で起こした別スレッドの結果を戻す
+
+API への送信のように、自分で別スレッドを起こす処理も、結果は `tx.send` で状態へ戻します。
+ボタンで積んだ操作を別スレッドで送り、終わったら一覧を状態へ戻す例です（feature は要りません）。
+
+```rust
+// Android は生成される `android_main` が `no_mangle` を伴うため deny へ緩める。
+#![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
+#![cfg_attr(target_os = "android", deny(unsafe_code))]
+
+use fandhe::app::{CompletionSender, ProxyApp, ProxyAppDyn};
+use fandhe::{Screen, WidgetId, egui};
+
+/// 画面の状態。`queue` がボタンで積んだ操作、`sending` が処理中の旗。
+#[derive(Default)]
+pub struct Tasks {
+    queue: Vec<String>,
+    sending: bool,
+    items: Vec<String>,
+    error: String,
+}
+
+fn add(s: &mut Tasks) {
+    s.queue.push(format!("タスク {}", s.items.len() + s.queue.len() + 1));
+}
+
+fn screen(_: &Tasks) -> Screen<Tasks> {
+    Screen::new("タスク")
+        .button(WidgetId::from_raw(1), "足す", add)
+        .dynamic_text(|s: &Tasks| format!("一覧: {}", s.items.join("、")))
+        .dynamic_text(|s: &Tasks| if s.sending { "送っています".into() } else { s.error.clone() })
+}
+
+/// 別スレッドで走る処理（API へ送り、一覧を取り直す）。ここでは送った分をそのまま返す。
+fn send_to_api(ops: Vec<String>) -> Result<Vec<String>, String> {
+    Ok(ops)
+}
+
+fn effect(s: &Tasks, tx: &CompletionSender<Tasks>) {
+    // effect は毎フレーム呼ばれる。処理中の旗を見ないと、同じ操作で別スレッドを二重に起こす。
+    if s.queue.is_empty() || s.sending {
+        return;
+    }
+    let tx_thread = tx.clone();
+    let _ = tx.send(Box::new(move |s: &mut Tasks| {
+        // 旗を立てるのと操作を取り出すのを、同じ処理の中で行う。
+        s.sending = true;
+        let ops = std::mem::take(&mut s.queue);
+        std::thread::spawn(move || {
+            let result = send_to_api(ops);
+            // 成功も失敗も状態へ戻し、どちらでも旗を下ろす。
+            let _ = tx_thread.send(Box::new(move |s: &mut Tasks| {
+                s.sending = false;
+                match result {
+                    Ok(items) => {
+                        s.items.extend(items);
+                        s.error.clear();
+                    }
+                    Err(e) => s.error = e,
+                }
+            }));
+        });
+    }));
+}
+
+#[fandhe::main]
+fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
+    Box::new(ProxyApp::with_screen_fn(ctx, screen, Tasks::default()).with_effect(effect))
+}
+```
+
+- 二重に起こさない: effect は毎フレーム呼ばれるため、処理中の旗（`sending`）を見ます。旗を立てるのと操作を取り出すのは、
+  `tx.send` で積んだ同じ処理の中で行います。積んだ処理は次のフレームの先頭で effect より先に流れるため、旗が立つ前に
+  effect がもう一度起こすことはありません
+- 失敗を戻す: 別スレッドは成功も失敗も `tx.send` で戻し、どちらでも旗を下ろします。失敗を戻さないと旗が立ったままになり、
+  以後の操作が送られません
+- `CompletionSender` は `clone` して別スレッドへ渡せます。`send` は描画ループを起こすため、入力が無くても結果が画面に出ます
 
 ## 6. 権限の説明文を書く
 
@@ -494,6 +671,7 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | --- | --- |
 | 2 節の `cargo install --git` | 入った |
 | 4 節・5 節の `cargo fandhe run` | 画面が出て、接続状態（Wi-Fi）が出る |
+| 5.1 節・5.2 節の例（依存は path） | `cargo clippy` が警告なしで通る。effect と積んだ処理をフレームの順に流す試験で、5.2 節は 2 件が一覧に入って旗が下り、5.1 節は macOS で `Unsupported` の文言が状態に入る |
 | 6.1 節の説明文なしの `cargo fandhe gen` | 6.1 節の 2 行で終了コード 1 |
 | 6.2 節の説明文ありの `cargo fandhe check`・`gen` | 終了コード 0。Info.plist に文言、Manifest に権限 |
 | 8.1 節の macOS の `build`・`run`（マイク録音 `mic-record` を選んだアプリ、依存は path） | `.app` ができ、Info.plist に説明文が入り、`codesign -dv` が通る。`run` で画面が出る。説明文を外した `.app` を `open` すると、マイクを求めた時点で TCC に異常終了させられる |
