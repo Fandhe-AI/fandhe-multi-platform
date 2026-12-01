@@ -529,6 +529,9 @@ UTF-8 を保持する Rust の型契約上、modified UTF-8 のまま保持す�
   GameActivity 移行判断を #241 側へ情報共有するかはユーザー承認事項とし、本 issue では
   Issue コメント等の追記を行わない（out-of-scope-tracking.md 準拠）。
 - **watchOS/visionOS の IME 制約**（`ime-architecture.md` §9 と同様、TASK-8.6 のスコープ）。
+- **自動入力（Autofill Framework）との関係**: 描画面を自動入力へ見せる設計は
+  [android-autofill-virtual-view.md](android-autofill-virtual-view.md)（#1286）。本書の GameTextInput の経路は変えず、
+  自動入力の値も同じ状態バッファへ書く。
 - **winit Issue #1497 の進展監視**（`ime-architecture.md` §9 と同様）。Android の
   `InputEvent::TextEvent` 未処理（§3.2）が今後の winit リリースで解消された場合、本文書
   §3.2・§4.1 の前提を再評価する必要がある。

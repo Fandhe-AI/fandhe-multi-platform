@@ -1,0 +1,152 @@
+# Android の描画面を自動入力へ仮想ビューとして見せる設計
+
+- 対応: Issue #1286（設計）。実装は #1734（本書 8 節）
+- 関連: [ime-android-input-connection.md](ime-android-input-connection.md)（GameTextInput の IME 経路）、
+  [consumer-app-structure.md](consumer-app-structure.md) §4（利用者の `MainActivity` に機能固有のコードを書かない、#1257）、
+  [android-activity-method.md](android-activity-method.md)（GameActivity の採用）、
+  対応表 `docs/device/capabilities/autofill-otp.json`、契約 `crates/fandhe-cap-autofill-otp/src/contract.rs`
+
+本書は、GameActivity の描画面 1 枚に egui で描く Android 版で、入力欄を OS の自動入力
+（Autofill Framework、API 26+）へ見せる形を決めます。自動入力・IME・a11y を 1 つの仮想ノード木で扱うか、
+別々に持つかもここで決めます。
+
+## 1. 前提（変えられないもの）
+
+- 描画面は GameActivity 4.4.0 の `mSurfaceView`（`GameActivity$InputEnabledSurfaceView`、`SurfaceView` の子）です。
+  `createSurfaceView()`（protected）が生成し、`onCreateInputConnection` で GameTextInput の `InputConnection` を返します。
+  自動入力に関わる override（`onProvideAutofillVirtualStructure`・`autofill`・`getAutofillType`）は持ちません
+  （AAR の `classes.jar` の定数プールで確認）
+- 自動入力の仮想ノードは `View` の override（`onProvideAutofillVirtualStructure(ViewStructure, int)` と
+  `autofill(SparseArray<AutofillValue>)`）でしか出せません。a11y の `View.AccessibilityDelegate` のような
+  差し込みの口はありません
+- a11y は `accesskit_android`（0.4.2）の `InjectingAdapter` が `mSurfaceView.setAccessibilityDelegate` で
+  `AccessibilityNodeProvider` を差し込み、egui の AccessKit 木を仮想ノードとして出しています
+  （`crates/fandhe-render-egui/Cargo.toml` の Android 分岐）
+- IME は GameTextInput の状態バッファ（`TextInputState`）を Rust が毎フレーム読み、差分を egui の入力へ変えます
+  （`crates/fandhe/src/entry/android.rs`・`soft_keyboard.rs`）
+- 利用者の `MainActivity` に機能固有のコードを書かせません（#1257）。機能の Java は機能 crate が持ち、
+  Activity への参加は非公開 provider（`FeatureLifecycleProvider` の子）が行います
+- minSdk は 24 です。`AutofillManager` は API 26 からです
+
+## 2. 決定の要約
+
+- 自動入力・IME・a11y は**別々に持ちます**。a11y は `accesskit_android` のまま、IME は GameTextInput のまま変えません
+- 自動入力だけ、機能 crate（`fandhe-cap-autofill-otp`）の Java が持つ**透明な重ね View**（以下、受け皿 View）を
+  ホストの content へ足し、そこに仮想ノードを 1 つ（ヒントの付いた入力欄）だけ出します
+- 自動入力が入れた値は、IME と同じ GameTextInput の状態バッファへ書きます。egui へは既存の差分の経路で届きます
+- 結果の契約は iOS・macOS と揃え、`Ok(())` は「ヒントを OS へ伝えた」だけを意味します。候補が出たことは主張しません
+
+## 3. 案の比較
+
+| 案 | 概要 | 判定 |
+| --- | --- | --- |
+| (a) 受け皿 View を重ねる | 機能 crate の provider が `onHostCreated` で、描画も入力の消費もしない View を `mSurfaceView` の兄弟に足し、仮想ノードを出す | **採る** |
+| (b) `createSurfaceView()` を差し替える | `InputEnabledSurfaceView` の子で `onProvideAutofillVirtualStructure` 等を override する | 採らない。override は `MainActivity` に書くしかなく #1257 に反する。全画面の IME・a11y の入る View そのものを替えるため、自動入力を使わないアプリにも差分が及ぶ |
+| (c) 1 つの仮想ノード木で 3 つを扱う | 自前の `AccessibilityNodeProvider` と自動入力の構造を同じ木から出す | 採らない。a11y は AccessKit 木を `accesskit_android` が出しており、自前で出し直すと上流の実装の複製になる。自動入力に要るのはヒントの付いた欄 1 つで、木全体を共有する利点が無い |
+| (d) a11y 木を自動入力の互換モードに読ませる | 自動入力サービスの compatibility mode（a11y 経由）に任せる | 採らない。対象のパッケージはサービス側が決め、アプリから選べない |
+| (e) 隠し `EditText` を重ねる | iOS の隠し `UITextField` と同じ形 | 採らない。IME の入力先が GameTextInput から外れ、ime-android-input-connection.md §4.1 で採らなかった (b) と同じ作り直しになる。フォーカスを `SurfaceView` と取り合う |
+| (f) SMS User Consent / SMS Retriever | SMS から直接コードを読む | 採らない。GMS 依存（対応表の note のとおり） |
+
+(a) は `mSurfaceView` にも `MainActivity` にも手を入れないため、自動入力の依存を外せば差分は残りません。
+
+## 4. 受け皿 View の形
+
+- 置き場所: `mSurfaceView` の親（content の `FrameLayout`）に、`mSurfaceView` と同じ大きさで足します。
+  provider の `onHostCreated` で足し、`onHostDestroyed` で外します
+- 描画しない（`setWillNotDraw(true)`）、触れない（clickable・focusable を false。`onTouchEvent` は false を返し、
+  タッチは下の `mSurfaceView` へ渡る）、a11y に出ない（`importantForAccessibility = no`）
+- `importantForAutofill` は、ヒントが立っている間だけ `yes`、それ以外は `noExcludeDescendants` にします。
+  ヒントの無い画面で自動入力サービスに構造を渡しません
+- 仮想ノードは 1 つだけです（仮想 id は固定）。`onProvideAutofillVirtualStructure` で次を設定します
+  - `setAutofillId(親, 仮想 id)`・`setAutofillType(AUTOFILL_TYPE_TEXT)`
+  - `setAutofillHints({"smsOTPCode"})`（androidx の `HintConstants.AUTOFILL_HINT_SMS_OTP` と同じ文字列。
+    androidx.autofill は足さず、文字列で持つ）
+  - `setDimens`（入力欄の矩形。px、受け皿 View 基準）、`setInputType`（数字）、`setDataIsSensitive(true)`
+  - `setAutofillValue` は入れません（入力中の値を構造へ載せない）
+- 矩形は描画層が持つ入力欄の位置（egui の `PlatformOutput.ime` の矩形）を、ヒントの橋渡しと一緒に渡します
+
+## 5. 流れ
+
+1. 画面の effect が `set_one_time_code_hint(true)` を UI スレッドから呼ぶ（既存の driver と同じ）
+2. 描画層の橋渡し（`HostView::set_text_input_hint`）が、機能 crate の Java の static 入口を JNI で呼び、受け皿 View に
+   ヒントと矩形を渡す
+3. ヒントの付いた欄にフォーカスがある間、受け皿 View が `AutofillManager.notifyViewEntered(view, 仮想 id, 矩形)` を、
+   フォーカスが外れたら `notifyViewExited` を呼ぶ。矩形が動いたら入り直す
+4. 自動入力サービスが候補を出すかは OS・サービス・SMS 次第（守らない範囲）
+5. 利用者が候補を選ぶと、OS が受け皿 View の `autofill(SparseArray<AutofillValue>)` を UI スレッドで呼ぶ
+6. 受け皿 View は値を Rust へ渡し、Rust は世代照合とフォーカスの確認の後、`contract::should_fill`
+   （欄が空のときだけ）を満たせば GameTextInput の状態バッファへ書く（`AndroidApp::set_text_input_state`）。
+   egui へは次フレームの差分（`soft_keyboard::keyboard_events`）で、打鍵と同じ形で届く
+7. `set_one_time_code_hint(false)` または画面の破棄で、`notifyViewExited`・`importantForAutofill` を戻す
+
+利用者がキーボードで打った値を `notifyValueChanged` で知らせるかは、OTP では保存の提案（save UI）が不要なため行いません。
+
+## 6. 既存の経路への影響
+
+### 6.1 IME（ime-android-input-connection.md）
+
+- 入力の経路は変わりません。`mSurfaceView`・`InputEnabledSurfaceView`・GameTextInput の `InputConnection` は
+  そのままで、自動入力の値も同じ状態バッファを通ります。IME と自動入力で入力の正本が分かれません
+- `EditorInfo.inputType` を数字にする件（`set_ime_editor_info`）は、OTP 欄のヒントとして実装 issue で一緒に扱います
+- キーボード内の候補（inline suggestions、API 30+）は、IME の `EditorInfo.autofillId` と受け皿 View の仮想ノードが
+  一致しないと出ない見込みです。GameActivity は `EditorInfo` を自前で写すため、一致させられるかは未確認です（9 節）。
+  出なくてもドロップダウンの候補は残るので、契約は変えません
+
+### 6.2 TalkBack（scripts/android/verify-talkback-a11y.sh）
+
+- a11y の経路は変わりません。受け皿 View は `importantForAccessibility = no` のため、`uiautomator dump` の a11y 木にも
+  出ません。スクリプトの判定と手順の変更は要りません
+- `MainActivity` の a11y 無効時の遮断（親 `FrameLayout` の `AccessibilityDelegate`）は、兄弟の View が増えても
+  効き方が変わりません
+- 実装の確認では、ヒントのある画面で同スクリプトを回し、木に受け皿 View が出ないことを見ます
+
+## 7. 結果の契約（iOS・macOS と揃える）
+
+| 結果 | 意味 |
+| --- | --- |
+| `Ok(())` | 受け皿 View にヒントを立てた（フォーカス中なら `notifyViewEntered` まで呼んだ）。**候補が出るかは分からない** |
+| `Err(Unsupported)` | API 25 以下（`AutofillManager` が無い）、受け皿 View がまだ無い（ホスト生成前） |
+| `Err(Internal(..))` | JNI の呼び出しや View の操作に失敗した |
+
+- 「出た」ことは観測できない前提で、成功を主張しません。`AutofillManager.AutofillCallback` の表示イベントは、
+  キーボード内の候補を含む全ての出し方で届くことを公式文書で確認できていないため、契約にも表示にも使いません
+- 自動入力サービスが無効（`AutofillManager.isEnabled()` が false）でも `Ok(())` です。ヒントは伝えており、
+  候補が出ないのは OS 設定次第（iOS の「候補が出るかは OS と SMS 次第」と同じ扱い）。画面に「入力されます」とは書きません
+- 値が入ったことは、egui の入力欄の値の変化として観測できます。これは打鍵と区別せず、別の完了通知は足しません
+- キャンセルは存在しません（候補を選ばないことは失敗ではない）
+
+## 8. 実装の分け方（#1734）
+
+1 つの issue・1 本の PR で、`fandhe-cap-autofill-otp` に Android 分岐を足します。
+
+- Java: 受け皿 View・static 入口・provider（`onHostCreated` で足し、`onHostDestroyed` で外す）。宣言の
+  `android.components` に provider を足す
+- Rust: `HostView::set_text_input_hint` の Android の橋渡し（矩形を含む）、`autofill` から来た値の受け口と
+  `set_text_input_state` への書き込み、世代照合
+- 試験: 値の受け口（空欄だけ埋める・世代違いを捨てる）の単体試験。値はログ・`Debug` に出さない
+- 対応表の android セルを実装の結果に合わせて更新する。実機確認は最後にまとめる（#576 の流れ）
+
+## 9. 未確認（実装 issue の最初に確かめる）
+
+- 受け皿 View にフォーカスが無いまま `notifyViewEntered(view, 仮想 id, 矩形)` を呼んで、セッションが始まるか。
+  始まらなければ本書へ戻り、(b) を #1257 の例外として扱うかを決め直す
+- GameTextInput の Java 側 `setState` が Rust の `text_input_state()` に反映されるか。`autofill` の値を Java 側で書くか、
+  JNI で Rust へ渡して `set_text_input_state` で書くかをこれで決める
+- inline suggestions を出すために `EditorInfo.autofillId` を仮想ノードへ合わせられるか（6.1）
+- 受け皿 View を足す時点で `mSurfaceView` の親が content に付いているか（`onHostCreated` の順序）
+
+## 10. 守る範囲と守らない範囲
+
+- 守る: 未対応を成功と表示しないこと、ヒントの無い画面で構造を渡さないこと、OS から入った値を加工せず
+  （trim・全角半角変換・桁数の切り詰めをしない）空欄にだけ入れること、値をログ・`Debug` に出さないこと、
+  IME と a11y の経路を変えないこと
+- 守らない: 候補が出るか・どの形で出るか（ドロップダウン・キーボード内）、GMS の SMS API、パスワードとユーザー名、
+  複数の入力欄（仮想ノードは 1 つ）、API 25 以下
+
+## 11. 出典
+
+- Autofill の最適化（仮想構造）: <https://developer.android.com/identity/autofill/autofill-optimize>
+- `AutofillManager`: <https://developer.android.com/reference/android/view/autofill/AutofillManager>
+- `View.onProvideAutofillVirtualStructure`:
+  <https://developer.android.com/reference/android/view/View#onProvideAutofillVirtualStructure(android.view.ViewStructure,%20int)>
+- SMS User Consent（採らない、GMS 依存）: <https://developers.google.com/identity/sms-retriever/user-consent/overview>
