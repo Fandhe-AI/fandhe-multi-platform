@@ -55,11 +55,16 @@ unsafe_op_in_unsafe_fn = "deny"
 # Issue #1216: 公開する crate 同士の依存。crates.io へ載せる crate は通常依存に版が要るため、path と版をここで
 # 1 か所に持ち、各 crate は `workspace = true` で参照する（版を変えたらここも合わせる）。同梱物の検査は
 # scripts/audit/verify-package.sh。機能 crate はほかの crate から依存されるものだけを置く。
-# 入口・`fandhe-web-dom`・残りの機能 crate の切り替えは後続。
+# 入口・`fandhe-web-dom` の切り替えは後続。
+fandhe-cap-device-info = { path = "crates/fandhe-cap-device-info", version = "0.2.0" }
 fandhe-cap-local-storage-kv = { path = "crates/fandhe-cap-local-storage-kv", version = "0.2.0" }
 fandhe-cap-location = { path = "crates/fandhe-cap-location", version = "0.2.0" }
+fandhe-cap-media-playback = { path = "crates/fandhe-cap-media-playback", version = "0.2.0" }
+fandhe-cap-network-status = { path = "crates/fandhe-cap-network-status", version = "0.2.0" }
 fandhe-cap-notification = { path = "crates/fandhe-cap-notification", version = "0.2.0" }
+fandhe-cap-open-in-shell = { path = "crates/fandhe-cap-open-in-shell", version = "0.2.0" }
 fandhe-cap-photo-picker = { path = "crates/fandhe-cap-photo-picker", version = "0.2.0" }
+fandhe-cap-tilt-motion = { path = "crates/fandhe-cap-tilt-motion", version = "0.2.0" }
 fandhe-cap-url-scheme = { path = "crates/fandhe-cap-url-scheme", version = "0.2.0" }
 fandhe-core = { path = "crates/fandhe-core", version = "0.2.0" }
 fandhe-device = { path = "crates/fandhe-device", version = "0.2.0" }

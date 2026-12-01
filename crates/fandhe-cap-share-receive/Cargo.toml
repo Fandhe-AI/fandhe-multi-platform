@@ -5,19 +5,18 @@ edition = "2024"
 description = "共有の受け取り（他アプリから共有されたテキスト 1 件）の機能 crate。契約・effect ドライバ・Android/macOS 実装・宣言を 1 crate に集める"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-publish = false
 
 [dependencies]
 # 画面の状態関数（`share_receive_show`）。端末依存ゼロの共通コア。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # 完了通知（`CompletionSender`）。egui には依存しない。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
 # Web（wasm32）の `share_target` のクエリの受信（web.rs）と DOM 出力の画面の effect（`Applier`）。
 # クエリの置換なしの復号（`query_param_bytes`）と `Applier` は fandhe-platform-web の土台。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-fandhe-platform-web = { path = "../fandhe-platform-web" }
+fandhe-platform-web = { workspace = true }
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = ["History", "Location", "Window"] }
@@ -27,15 +26,15 @@ web-sys = { workspace = true, features = ["History", "Location", "Window"] }
 jni = { workspace = true }
 # Rust からは使わない。Java の基底クラス FeatureLifecycleProvider と RequestTracker を持つ共通層を、
 # `cargo fandhe gen` の到達判定に入れる（ShareReceiveLifecycle のコンパイルに必要）ための依存。
-fandhe-platform-android = { path = "../fandhe-platform-android" }
+fandhe-platform-android = { workspace = true }
 
 [dev-dependencies]
 # web.rs の純関数（クエリの読み方・書き換え先）を native で試験する。native では純関数だけの crate。
-fandhe-platform-web = { path = "../fandhe-platform-web" }
+fandhe-platform-web = { workspace = true }
 
 # macOS の ObjC（`macos/*.m`）のコンパイルに使う。
 [build-dependencies]
-fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }
+fandhe-platform-apple = { workspace = true, features = ["build"] }
 
 # 機能宣言（`cargo fandhe check` が検証し、統合規則に従って各 OS の設定へ反映する）。
 # iOS の共有拡張は #1211 で実装時に足す（未実装の欄は宣言しない）。
