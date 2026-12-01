@@ -70,6 +70,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::error::FileAssociationError;
 use fandhe_device::drag_drop::{DropError, PickedFile, read_dropped, read_dropped_from};
+use fandhe_device::file_picker::MAX_FILE_BYTES;
 
 /// 関連付ける拡張子（小文字、ドットなし）。
 pub const EXTENSION: &str = "txt";
@@ -207,7 +208,7 @@ impl FileInbox {
 
     /// 読み取り結果を記録する。`latest` を置き換え、成功時は先頭だけ残して本体を捨てる。
     pub fn record(&self, result: Result<PickedFile, DropError>, now_ms: u64) {
-        let latest = match result {
+        self.set_latest(match result {
             Ok(f) => Ok(OpenedFile {
                 size: f.bytes.len(),
                 head: f.bytes.iter().copied().take(HEAD_BYTES).collect(),
@@ -215,7 +216,37 @@ impl FileInbox {
                 received_at_unix_ms: now_ms,
             }),
             Err(e) => Err(OpenFailure::from(e)),
-        };
+        });
+    }
+
+    /// 本体の外で読み終えた 1 件を、名前・サイズ・先頭で記録する（Android 用。中身を本体へ運ばない）。
+    ///
+    /// 読むのは別プロセスの読み手で、[`accepts`] の判定は読む前に済んでいる
+    /// （`docs/architecture/android-file-association-read.md` §4・§6）。それでもプロセス境界を越えた値なので、
+    /// 名前が [`validate_name`] を通らなければ拒否、`size` が `MAX_FILE_BYTES` を超えれば [`OpenFailure::TooLarge`]、
+    /// 先頭は [`HEAD_BYTES`] で切る。
+    pub fn record_read(&self, name: &str, size: usize, head: &[u8], now_ms: u64) {
+        if validate_name(name).is_err() {
+            return self.reject();
+        }
+        if size > MAX_FILE_BYTES {
+            return self.record_failure(OpenFailure::TooLarge);
+        }
+        self.set_latest(Ok(OpenedFile {
+            name: name.to_string(),
+            size,
+            head: head.iter().copied().take(HEAD_BYTES).collect(),
+            received_at_unix_ms: now_ms,
+        }));
+    }
+
+    /// 検査を通った後に読めなかった 1 件を記録する（Android 用。期限切れ・読み手の死も含む）。
+    pub fn record_failure(&self, failure: OpenFailure) {
+        self.set_latest(Err(failure));
+    }
+
+    /// `latest` の置き換えと世代の更新を 1 回の lock で行う。
+    fn set_latest(&self, latest: Result<OpenedFile, OpenFailure>) {
         let mut inner = self.guard();
         inner.seq += 1;
         inner.latest = Some(latest);
@@ -272,7 +303,6 @@ impl FileAssociation for UnsupportedFileAssociation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fandhe_device::file_picker::MAX_FILE_BYTES;
 
     /// 一意な一時ディレクトリ（テスト後に消す）。
     fn temp_dir() -> std::path::PathBuf {
@@ -395,6 +425,44 @@ mod tests {
         inbox.receive_file(Some("w.md"), None, File::open(&p).unwrap(), 2);
         assert_eq!(inbox.snapshot().rejected, 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn record_read_keeps_only_head() {
+        let inbox = FileInbox::new();
+        inbox.record_read("a.txt", 19, b"0123456789abcdefXYZ", 7);
+        let snap = inbox.snapshot();
+        let f = snap.latest.unwrap().unwrap();
+        assert_eq!((f.name.as_str(), f.size), ("a.txt", 19));
+        assert_eq!(f.head, b"0123456789abcdef");
+        assert_eq!((f.received_at_unix_ms, snap.rejected, snap.seq), (7, 0, 1));
+    }
+
+    #[test]
+    fn record_read_checks_values_from_other_process() {
+        let inbox = FileInbox::new();
+        inbox.record_read("a.txt", 2, b"hi", 1);
+        let before = inbox.snapshot().latest;
+        // 名前の検査違反は拒否で、前の結果を残す。
+        inbox.record_read("a/b.txt", 2, b"hi", 2);
+        let snap = inbox.snapshot();
+        assert_eq!(snap.latest, before);
+        assert_eq!((snap.rejected, snap.seq), (1, 2));
+        // 上限ちょうどは受理、超えたら TooLarge。
+        inbox.record_read("a.txt", MAX_FILE_BYTES, b"", 3);
+        assert!(matches!(inbox.snapshot().latest, Some(Ok(_))));
+        inbox.record_read("a.txt", MAX_FILE_BYTES + 1, b"", 4);
+        assert_eq!(inbox.snapshot().latest, Some(Err(OpenFailure::TooLarge)));
+    }
+
+    #[test]
+    fn record_failure_replaces_success() {
+        let inbox = FileInbox::new();
+        inbox.record_read("a.txt", 0, b"", 1);
+        inbox.record_failure(OpenFailure::Unreadable);
+        let snap = inbox.snapshot();
+        assert_eq!(snap.latest, Some(Err(OpenFailure::Unreadable)));
+        assert_eq!((snap.rejected, snap.seq), (0, 2));
     }
 
     #[test]
