@@ -5,17 +5,15 @@ edition = "2024"
 description = "fandhe-multi-platform の http-get（HTTP 取得・GET 限定）の機能 crate（契約・共通実装・Web 実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 [dependencies]
 # 画面の状態関数（`mark_loading` / `finish_fetch`）を使う（画面の状態型を参照してよいのは driver.rs だけ）。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # 取得先 URL の検証（`check_url`）と本文上限（`MAX_BODY_BYTES`）。背景ダウンロード・アップロードも使うため
 # `fandhe-device` に残している共有部分（consumer-app-structure.md §8）。
-fandhe-device = { path = "../fandhe-device" }
+fandhe-device = { workspace = true }
 # 完了通知の送り口（CompletionSender）。egui には依存しない。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
@@ -25,7 +23,7 @@ ureq = { workspace = true }
 
 # Web 実装（`web.rs`）はブラウザの `fetch` を使う。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-fandhe-platform-web = { path = "../fandhe-platform-web" }
+fandhe-platform-web = { workspace = true }
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
