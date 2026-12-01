@@ -2,15 +2,12 @@
 //!
 //! HTTP の要求は OS の資源を取り合わないため、1 件の追跡（`RequestSlot`）ではなく上限 [`MAX_IN_FLIGHT`] 件の表を持つ
 //! （capability-crate-contract.md §3.2 の例外）。ネイティブは要求ごとにスレッドを起こし、共有の `ureq::Agent` で送る。
-//! Web（wasm32）の `fetch` は §13 の 3 本目で入り、それまで wasm32 の begin は `Unsupported` を返す。
+//! Web（wasm32）は `spawn_local` で `fetch` し（`web.rs`）、discard・終了処理で `AbortController` を `abort` する。
 //!
 //! 守る: 結果は要求ごとに 1 回だけ届く（スレッドが panic しても `Internal` で 1 回）。id は使い回さず、discard した id の
-//! 結果は捨てる。表の要求・未取得の結果・discard の後もまだ走る送信のスレッドの合計が上限を超えない。
+//! 結果は捨てる。表の要求・未取得の結果・discard の後もまだ走る送信（スレッド・`fetch`）の合計が上限を超えない。
 //! 守らない: discard した要求をサーバーが処理しないこと、同時の要求の到着順（§7.5）。`ureq` が名前解決のために
 //! 起こすスレッドは上限に数えない（期限で待ちを打ち切った後も、OS の名前解決が戻るまで残る）。
-
-// 枠を取ってスレッドを起こす部分は、wasm32 では 3 本目（Web）まで使わない。
-#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -52,26 +49,30 @@ impl Requests {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// 枠を取って進行中の id を返す。上限なら `Busy`。結果は返した [`Delivery`] が 1 回だけ置く。
+    fn reserve(&'static self) -> Result<Delivery, HttpRequestError> {
+        let mut t = self.lock();
+        if t.entries.len() + t.orphans >= MAX_IN_FLIGHT {
+            return Err(HttpRequestError::Busy);
+        }
+        let id = t.next_id;
+        t.next_id += 1;
+        t.entries.push((id, None));
+        Ok(Delivery {
+            requests: self,
+            id,
+            outcome: Err(LOST),
+        })
+    }
+
     /// 枠を取り、`work` を別のスレッドで走らせて id を返す。上限なら `Busy`。
+    #[cfg(not(target_arch = "wasm32"))]
     fn start(
         &'static self,
         work: impl FnOnce() -> Outcome + Send + 'static,
     ) -> Result<u64, HttpRequestError> {
-        let id = {
-            let mut t = self.lock();
-            if t.entries.len() + t.orphans >= MAX_IN_FLIGHT {
-                return Err(HttpRequestError::Busy);
-            }
-            let id = t.next_id;
-            t.next_id += 1;
-            t.entries.push((id, None));
-            id
-        };
-        let delivery = Delivery {
-            requests: self,
-            id,
-            outcome: Err(LOST),
-        };
+        let delivery = self.reserve()?;
+        let id = delivery.id;
         // 起こせなかったときは closure ごと `delivery` が落ち、`LOST` が 1 回届く（失われた要求として扱う）。
         let _ = std::thread::Builder::new()
             .name("fandhe-http-request".into())
@@ -115,7 +116,7 @@ impl Requests {
         true
     }
 
-    /// 表を空にする。進行中の処理は止められないため、終わるまで上限に数える。
+    /// 表を空にする。進行中の処理は終わるまで上限に数える（ネイティブは止められず期限まで、Web は取り消しが届くまで）。
     fn clear(&self) {
         let mut t = self.lock();
         let running = t.entries.iter().filter(|(_, o)| o.is_none()).count();
@@ -124,7 +125,7 @@ impl Requests {
     }
 }
 
-/// 処理の結果を 1 回だけ届ける。スレッドの終わり（panic を含む）で落ちたときに置く（§7.3）。
+/// 処理の結果を 1 回だけ届ける。落ちたときに置く（ネイティブはスレッドの終わり、panic を含む。Web は完了の手の後、§7.3）。
 struct Delivery {
     requests: &'static Requests,
     id: u64,
@@ -144,16 +145,18 @@ fn register_teardown() {
     );
 }
 
-/// アプリの終了で表を空にする（§7.4）。送信中の処理は止められず、期限（15 秒）までに終わって結果は捨てられる。
-/// 2 回呼んでも、使われていなくても安全。
+/// アプリの終了で表を空にする（§7.4）。ネイティブは送信中の処理を止められず、期限（15 秒）までに終わって結果は
+/// 捨てられる。Web は送信中の `fetch` をすべて取り消す。2 回呼んでも、使われていなくても安全。
 pub fn shutdown() {
     REQUESTS.clear();
+    #[cfg(target_arch = "wasm32")]
+    crate::web::abort_all();
 }
 
 /// `request` を検証（§4）し、送信を始めて id（1 以上）を返す。外れたら通信せずに `InvalidRequest`、
 /// 同時の要求（未取得の結果を含む）が 4 件なら `Busy`（`poll` か `discard` で空ける）。
 ///
-/// 結果は [`poll_http_request`] で取り出す。届いたら次のフレームを起こす。wasm32 は今は `Unsupported`（§13 の 3 本目で入る）。
+/// 結果は [`poll_http_request`] で取り出す。届いたら次のフレームを起こす。Web（wasm32）はメインスレッドから呼ぶ。
 pub fn begin_http_request(request: Request) -> Result<u64, HttpRequestError> {
     register_teardown();
     validate(&request)?;
@@ -164,7 +167,13 @@ pub fn begin_http_request(request: Request) -> Result<u64, HttpRequestError> {
     }
     #[cfg(target_arch = "wasm32")]
     {
-        Err(HttpRequestError::Unsupported("http_request"))
+        let delivery = REQUESTS.reserve()?;
+        let id = delivery.id;
+        crate::web::spawn(id, request, move |outcome| {
+            let mut delivery = delivery;
+            delivery.outcome = outcome;
+        });
+        Ok(id)
     }
 }
 
@@ -176,10 +185,16 @@ pub fn poll_http_request(request_id: u64) -> Option<Result<Response, HttpRequest
 
 /// 要求を表から消す。表にあれば `true`。送信中なら結果は届いても捨てる。
 ///
-/// 取り消しは意味しない（サーバーが既に受け取って処理していることがある）。送信中の処理は期限までに終わり、それまで上限に数える。
+/// サーバーが処理しないことは意味しない（既に受け取って処理していることがある）。ネイティブの送信中の処理は期限までに
+/// 終わり、それまで上限に数える。Web は送信中の `fetch` を取り消し、取り消しが届くまで（次のフレームまでに）上限に数える。
 pub fn discard_http_request(request_id: u64) -> bool {
     register_teardown();
-    REQUESTS.discard(request_id)
+    let found = REQUESTS.discard(request_id);
+    #[cfg(target_arch = "wasm32")]
+    if found {
+        crate::web::abort(request_id);
+    }
+    found
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

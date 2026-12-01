@@ -13,12 +13,8 @@ use std::time::Duration;
 
 use fandhe_device::http::MAX_BODY_BYTES;
 
-use crate::contract::{HttpRequest, Method, Request, Response, validate};
+use crate::contract::{HttpRequest, Method, Request, Response, TIMEOUT, is_redirect, validate};
 use crate::error::HttpRequestError;
-
-/// 期限（§5。http-get と同じ値）。起点は送信の開始で、応答の本文の読み終わりまでを含む。
-/// Web の本（§13 の 3 本目）で `AbortController` の期限にも使うときは `contract.rs` へ移す。
-const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// 同期の入口のネイティブの実装。`platform_http_request` が返す。
 pub(crate) struct UreqHttpRequest;
@@ -72,7 +68,7 @@ pub(crate) fn send(agent: &ureq::Agent, request: &Request) -> Result<Response, H
     let mut response = sent.map_err(map_error)?;
     let status = response.status().as_u16();
     // 3xx は追わずに失敗にする（§5）。
-    if (300..400).contains(&status) {
+    if is_redirect(status) {
         return Err(HttpRequestError::Redirected);
     }
     let content_type = response

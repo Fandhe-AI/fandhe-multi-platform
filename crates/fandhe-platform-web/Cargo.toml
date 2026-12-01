@@ -50,6 +50,13 @@ web-sys = { workspace = true, features = [
     "ServiceWorker",
     "ServiceWorkerContainer",
     "ServiceWorkerRegistration",
+    # 応答の本文の上限つきの読み取り（http_body）。
+    "AbortController",
+    "Headers",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "ReadableStreamReadResult",
+    "Response",
 ] }
 
 [package.metadata.docs.rs]

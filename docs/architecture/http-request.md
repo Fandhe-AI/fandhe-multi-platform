@@ -1,7 +1,7 @@
 # HTTP の送信（http-request）の契約
 
 - 対応: Issue #1483（不足を見つけた試行 #1237、Web の http-get の非同期の入口 #1466・#1514）、REQ-21
-- 状態: 実装中（§13 の 2 本目「ネイティブ」まで。`crates/fandhe-cap-http-request`。wasm32 は同期・非同期の入口とも
+- 状態: 実装中（§13 の 3 本目「Web」まで。`crates/fandhe-cap-http-request`。wasm32 は非同期の入口だけで、同期の入口は
   `Unsupported`）。実装の本で crate の trait doc ができたら、契約の正はそちらへ移し、本書は決定の経緯と実装の本の計画を残す
 - 上位の決まり: [capability-crate-contract.md](capability-crate-contract.md)（機能 crate の契約）、
   [consumer-app-structure.md](consumer-app-structure.md) §8.2（状態型に依存しない入口）、
@@ -130,14 +130,18 @@ pub fn discard_http_request(request_id: u64) -> bool;
 
 - **状態コード**: 2xx 以外（4xx・5xx）も `Ok(Response)` で返す。成否の判断はアプリが状態コードで行う
 - **リダイレクト**: 追わない。3xx は失敗（`Redirected`）にする。リダイレクト先は `check_url` を通らず、
-  追うと `Authorization` が別のホストへ渡りうるため。Web は `redirect: "error"` で、ブラウザが通信失敗と区別しないため `Network` になる
+  追うと `Authorization` が別のホストへ渡りうるため。Web は `redirect: "error"` で、ブラウザが 301・302・303・307・308 を
+  通信失敗と区別しないため `Network` になる。ブラウザが応答として返す残りの 3xx（300・304 等）は、ネイティブとそろえて `Redirected`
 - **応答の上限**: 本文は `MAX_BODY_BYTES`（8 MiB）まで。超えたら読み取りを打ち切って `TooLarge`。Web は http-get と同じく
   `ReadableStream` で読みながら数え、一括で確保しない
 - **期限**: `TIMEOUT`（15 秒、http-get と同じ値）。起点は送信の開始（`send` の呼び出し・`begin_http_request` の呼び出し）で、
   接続・本文の送信・応答の本文の読み終わりまでを含む。ネイティブは `ureq` の `timeout_global`、Web は `AbortController` と
-  タイマー。期限を過ぎて届いた応答は成功にしない（device-bridge-contracts.md §3）
+  タイマー。Web は begin の時点の `performance.now()` から測り、begin の後の同期の処理で遅れた分を引いた残りでタイマーを張る。
+  期限を過ぎて届いた応答は成功にしない（device-bridge-contracts.md §3。Web は結果を届ける前にも確かめる）
 - **プロキシ・クッキー**: ネイティブはプロキシを使わない（http-get と同じ `proxy(None)`）。クッキーは保存も送信もしない
   （ネイティブは `ureq` の cookie 機能を入れない、Web は `credentials: "omit"`）
+- **HTTP のキャッシュ**: 使わない。ネイティブは持たず、Web は `cache: "no-store"`（認証つきの応答をブラウザのキャッシュに残さず、
+  ネイティブと同じく毎回サーバーへ送る）
 - **TLS**: ネイティブは `ureq` + rustls + 同梱のルート証明書（`webpki-roots`）、Web はブラウザ。自己署名の証明書は通さない
 
 失敗の種類（`HttpRequestError`、`#[non_exhaustive]`。表示文言は固定）:
@@ -147,7 +151,7 @@ pub fn discard_http_request(request_id: u64) -> bool;
 | `InvalidRequest(&'static str)` | §4 の検証で断った。通信していない |
 | `Network` | 接続・名前解決・TLS の失敗、応答の途中切れ。Web は CORS の拒否とリダイレクトも（区別できないため） |
 | `Timeout` | 期限を過ぎた |
-| `Redirected` | 3xx を受けた（ネイティブ） |
+| `Redirected` | 3xx を受けた（Web は 301・302・303・307・308 を除く） |
 | `TooLarge` | 応答の本文が上限を超えた |
 | `Busy` | 非同期の入口の同時の要求が上限（§7.2） |
 | `Unsupported(&'static str)` | 同期の入口を wasm32 で呼んだ |
@@ -182,7 +186,8 @@ device-bridge-contracts.md §8）。
     出ないほうを取った
   - `release_max_level_debug` にしないのは、開発のビルドでも秘密を出さないため。`ureq` の差し替え（workspace の
     `[patch]`）は外のアプリのビルドに効かないため取らない
-- 守らない: メモリ上の消去（ゼロ埋め）、平文 `http://`（私設 IPv4）宛てに載せた秘密の盗聴、OS・ブラウザの開発者ツールでの観測
+- 守らない: メモリ上の消去（ゼロ埋め）、平文 `http://`（私設 IPv4）宛てに載せた秘密の盗聴、OS・ブラウザの開発者ツールでの観測。
+  ブラウザは CORS の拒否などで要求の URL（クエリを含む）を自分で `console` へ出す。crate の出力ではなく、止められない
 
 ## 7. 非同期の入口（begin / poll / discard）
 
@@ -217,7 +222,8 @@ capability-crate-contract.md §3.2 の begin / poll / discard の形に従う。
 - 同時に出した要求どうしの順序は守らない。結果は終わった順に届き、サーバーが受け取る順も決まらない。
   順序が要るアプリは、前の要求の結果を受けてから次を出す
 - ネイティブのスレッドが結果を置かずに終わった（panic）ときは、`Internal("http_request lost")` を 1 回だけ届ける
-  （スレッドが持つ guard の `Drop` で置く。capability-crate-contract.md §3.2 の「失われた要求は失敗として 1 回だけ」）
+  （スレッドが持つ guard の `Drop` で置く。capability-crate-contract.md §3.2 の「失われた要求は失敗として 1 回だけ」）。
+  Web の `fetch` は同じ guard を完了の手に持ち、手が呼ばれずに落ちたときも同じく 1 回だけ届ける
 - 表はプロセス（Web はタブ）ごと。複数タブ・複数プロセスの間で要求を共有しない
 
 ### 7.4 終了処理・画面を離れたとき
@@ -269,7 +275,7 @@ capability-crate-contract.md §3.2 の begin / poll / discard の形に従う。
 - http-get は変えない。固定 URL から一覧を読むだけの用途は、引き続き http-get で書ける
 - Web の http-get の非同期の入口（#1466 の束で後回しにしたもの）は作らない。Web で読み取りたいアプリは
   `begin_http_request(Request::new(Method::Get, url))` を使う。http-get の Web の同期の入口は `Unsupported` のまま
-- http-get の対応表の `note` の「状態型に依存しない非同期の入口は後続」は、http-request の Web の本で、http-request を指す文へ直す
+- http-get の対応表の `note` の「状態型に依存しない非同期の入口は後続」は、§13 の 4 本目（対応表）で、http-request を指す文へ直す
 - http-get を http-request の上に載せ直すか、廃止するかは、http-request が全 OS で入った後に決める（§12）
 
 ## 11. 守らない範囲
