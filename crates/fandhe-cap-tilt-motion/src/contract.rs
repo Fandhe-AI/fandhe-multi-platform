@@ -35,6 +35,16 @@ use std::sync::{Arc, Mutex};
 /// - 購読を止めた後に届く値で値ありへ戻らない（登録・解除・値の配送はどれも UI スレッドで、
 ///   解除より前に積まれて残った値は `SensorManager` が捨てる）
 /// - 状態はプロセスに 1 つ。`Activity` が複数あると、どれか 1 つの生成・`onPause` で次の値まで `NoReading` に戻る
+///
+/// # iOS
+///
+/// - device motion の無い端末（シミュレータ等）は `Err(TiltMotionError::Unsupported("motion"))`
+/// - 最初の値が届くまでと、アプリが背景へ回ってから・前面へ戻ってから次の値が届くまでは `Err(TiltMotionError::NoReading)`
+///   （値の時刻（`CMLogItem.timestamp`）を背景・前面の通知の時刻と比べ、suspend の前の値を返し続けない）
+/// - 最初の `tilt` で device motion の購読を始め、止める入口は持たない（購読はプロセスの寿命ぶん続く）。
+///   Android は `onPause` で購読を止めるが、iOS は止めないため、非アクティブ（コントロールセンター等）の間や
+///   背景へ回った後で suspend までに届いた値は、届いた値として返す
+/// - main スレッド以外から呼ぶと `Err(TiltMotionError::Internal(..))`
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;
@@ -145,9 +155,46 @@ impl PushedState {
     }
 }
 
+/// iOS の `fandhe_ios_motion_read`（`ios/fandhe_ios_motion.m`）の戻り値と out 引数を `tilt` の結果へ写す（#1678）。
+/// 0 は値あり、2 は値なし（`NoReading`）、1（device motion 非対応）と未知のコードは `Unsupported("motion")`。
+/// ホストの試験で確かめられるよう `src/ios.rs` から切り出している。
+///
+/// 値は `.m` が現在の UI 向きの画面右・画面上方向へ回転済み。ここでは画面上向き正の y を
+/// `fandhe_core::screens::tilt_ball` の座標系（下向き正）へ反転するだけで、向きが変わっても常に
+/// 「画面の上」基準のため全 UI 向きに対応できる。FFI 境界を越えた値は NaN・範囲外をここでも正規化する
+/// （`DummyMotion::set` 側と二重、security.md A08）。
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub(crate) fn ios_read_result(code: i32, x: f32, y: f32) -> Result<(f32, f32), TiltMotionError> {
+    match code {
+        0 => Ok((clamp_finite(x), clamp_finite(-y))),
+        2 => Err(TiltMotionError::NoReading),
+        _ => Err(TiltMotionError::Unsupported("motion")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ios_read_without_sample_is_no_reading() {
+        assert_eq!(
+            ios_read_result(2, 0.0, 0.0),
+            Err(TiltMotionError::NoReading)
+        );
+    }
+
+    #[test]
+    fn ios_read_maps_value_and_failures() {
+        assert_eq!(ios_read_result(0, 0.5, 0.25), Ok((0.5, -0.25)));
+        assert_eq!(ios_read_result(0, f32::NAN, 2.0), Ok((0.0, -1.0)));
+        for code in [1, 3, -1] {
+            assert_eq!(
+                ios_read_result(code, 0.5, 0.5),
+                Err(TiltMotionError::Unsupported("motion"))
+            );
+        }
+    }
 
     #[test]
     fn pushed_state_does_not_return_zero_before_first_value() {
