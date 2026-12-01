@@ -73,6 +73,8 @@ final class FileReadQueue {
     private long currentId;
     private Object currentUri;
     private String currentName;
+    // 判定で取りやめた要求。読み手の応答を待つ間に期限切れ・死が来ても拒否として確定し、`latest` を変えない（#1738）。
+    private boolean currentRejected;
 
     FileReadQueue(Host host) {
         this.host = host;
@@ -111,7 +113,7 @@ final class FileReadQueue {
         conn = null;
         connected = false;
         if (state == State.BUSY) {
-            finish(RESULT_UNREADABLE, null, 0, null);
+            finish(failure(), null, 0, null);
         } else if (state == State.ABORTING || state == State.UNRECLAIMED) {
             host.clearTimer(TIMER_RECLAIM);
             state = State.IDLE;
@@ -127,6 +129,8 @@ final class FileReadQueue {
         boolean ok = host.accepts(name, mime);
         if (ok) {
             currentName = name;
+        } else {
+            currentRejected = true;
         }
         // 取りやめも読み手の応答（`RESULT_REJECTED`）を待ってから確定する。先に確定して unbind すると、
         // 取りやめが届く前に読み手の onDestroy が走り、処理中とみなして自己終了したプロセスに次の bind が巻き込まれる。
@@ -137,8 +141,10 @@ final class FileReadQueue {
         if (state != State.BUSY || id != currentId) {
             return;
         }
-        // 判定を通る前の成功は受理にしない。
-        if (code == RESULT_OK && currentName == null) {
+        // 取りやめた要求は応答の符号によらず拒否。判定を通る前の成功は受理にしない。
+        if (currentRejected) {
+            code = RESULT_REJECTED;
+        } else if (code == RESULT_OK && currentName == null) {
             code = RESULT_UNREADABLE;
         }
         finish(code, currentName, size, head);
@@ -161,7 +167,7 @@ final class FileReadQueue {
             // 状態を先に変えてから失敗を確定し、abort を送る。
             state = State.ABORTING;
             currentUri = null;
-            host.deliver(RESULT_UNREADABLE, null, 0, null);
+            host.deliver(failure(), null, 0, null);
             host.sendAbort(conn, id);
             host.setTimer(TIMER_RECLAIM, id, RECLAIM_MS);
         } else if (kind == TIMER_RECLAIM && state == State.ABORTING) {
@@ -216,6 +222,7 @@ final class FileReadQueue {
         currentId = ++seq;
         currentUri = uri;
         currentName = null;
+        currentRejected = false;
         host.setTimer(TIMER_DEADLINE, currentId, DEADLINE_MS);
         if (connected) {
             host.sendRead(conn, currentId, uri, WATCHDOG_MS);
@@ -227,11 +234,17 @@ final class FileReadQueue {
         }
     }
 
+    /** 処理中の要求を読めずに終えるときの符号。取りやめ済みなら拒否のまま（#1738）。 */
+    private int failure() {
+        return currentRejected ? RESULT_REJECTED : RESULT_UNREADABLE;
+    }
+
     private void finish(int code, String name, long size, byte[] head) {
         host.clearTimer(TIMER_DEADLINE);
         state = State.IDLE;
         currentUri = null;
         currentName = null;
+        currentRejected = false;
         host.deliver(code, name, size, head);
     }
 }

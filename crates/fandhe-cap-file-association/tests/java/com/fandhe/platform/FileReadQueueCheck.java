@@ -96,6 +96,7 @@ public final class FileReadQueueCheck {
     public static void main(String[] args) {
         success();
         rejectAndFolder();
+        rejectWaitEndsAsRejected();
         deadlineAfterConnectWaitsForDeath();
         unreclaimedFailsWithoutWaiting();
         deadlineWhileBinding();
@@ -152,6 +153,31 @@ public final class FileReadQueueCheck {
         q.onMeta(2, "d.txt", null);
         q.onResult(2, FileReadQueue.RESULT_FOLDER, 0, null);
         expect(h, "フォルダ", "bind c2", "read c2 2 u2 " + W, "decision c2 2 true", "deliver 4", "unbind c2");
+    }
+
+    private static void rejectWaitEndsAsRejected() {
+        // 取りやめの応答を待つ間の期限切れは拒否として確定する（#1738。`latest` を失敗で上書きしない）。
+        Fake h = new Fake();
+        FileReadQueue q = new FileReadQueue(h);
+        q.enqueue("u1");
+        q.onConnected("c1");
+        q.onMeta(1, "a.md", "text/markdown");
+        h.take();
+        h.fire(q, D);
+        expect(h, "応答待ちの期限切れは拒否", "deliver " + REJECTED, "abort c1 1");
+        q.onDied("c1");
+        // 応答待ちの間の死も拒否として確定する。
+        q.enqueue("u2");
+        q.onConnected("c2");
+        q.onMeta(2, "b.md", null);
+        h.take();
+        q.onDied("c2");
+        expect(h, "応答待ちの死は拒否", "unbind c2", "deliver " + REJECTED);
+        // 次の要求には持ち越さない。
+        q.enqueue("u3");
+        q.onConnected("c3");
+        q.onDied("c3");
+        expect(h, "次の要求は通常の失敗", "bind c3", "read c3 3 u3 " + W, "unbind c3", "deliver " + UNREADABLE);
     }
 
     private static void deadlineAfterConnectWaitsForDeath() {
