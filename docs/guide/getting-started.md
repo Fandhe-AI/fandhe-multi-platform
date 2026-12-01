@@ -249,7 +249,10 @@ fn ask(s: &mut Picker) {
 }
 
 fn cancel(s: &mut Picker) {
-    s.cancel = true;
+    // 待っている要求が無いときは立てない。立てたままだと次の「選ぶ」の結果を捨ててしまう。
+    if s.request.is_some() {
+        s.cancel = true;
+    }
 }
 
 fn screen(_: &Picker) -> Screen<Picker> {
@@ -321,6 +324,7 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 
 API への送信のように、自分で別スレッドを起こす処理も、結果は `tx.send` で状態へ戻します。
 ボタンで積んだ操作を別スレッドで送り、終わったら一覧を状態へ戻す例です（feature は要りません）。
+`std::thread::spawn` を使うため、この例はネイティブ（Web 以外）専用です。Web（wasm32）では panic します。
 
 ```rust
 // Android は生成される `android_main` が `no_mangle` を伴うため deny へ緩める。
@@ -394,6 +398,8 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 - 失敗を戻す: 別スレッドは成功も失敗も `tx.send` で戻し、どちらでも旗を下ろします。失敗を戻さないと旗が立ったままになり、
   以後の操作が送られません
 - `CompletionSender` は `clone` して別スレッドへ渡せます。`send` は描画ループを起こすため、入力が無くても結果が画面に出ます
+- Web では別スレッドの代わりに、アプリに `wasm-bindgen-futures` を足して `wasm_bindgen_futures::spawn_local` で
+  非同期の処理を起こし、同じく終わりで `tx_thread.send` を呼びます。旗の扱いは上と同じです
 
 ## 6. 権限の説明文を書く
 
