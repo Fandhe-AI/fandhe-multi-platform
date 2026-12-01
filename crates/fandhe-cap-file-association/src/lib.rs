@@ -4,7 +4,7 @@
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`・`ios` と `apple/*.m`、
 //! Windows は `windows`、Web は `web`（`launchQueue`、#1519 で `fandhe-web-dom` から移した。契約は `contract` の「Web（wasm32）」）、
-//! Android は未対応のスタブ）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める。
+//! Android は `android`。別プロセスの読み手が読み、結果だけを受ける）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_file_association()` は状態型に依存しない。
 //!
 //! # 依存方向
@@ -17,12 +17,23 @@
 //! 複数プロセス・UserChoice・他アプリによる上書きは守らない）。
 
 // unsafe は OS 実装の FFI・JNI エクスポートに限る（`// SAFETY:` を付ける）。該当 OS だけ deny へ緩める。
+// Android で許すのは JNI の入口の `#[unsafe(no_mangle)]` だけ（`android.rs`）。
 #![cfg_attr(
-    not(any(target_os = "ios", target_os = "macos", target_os = "windows")),
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )),
     forbid(unsafe_code)
 )]
 #![cfg_attr(
-    any(target_os = "ios", target_os = "macos", target_os = "windows"),
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    ),
     deny(unsafe_code)
 )]
 

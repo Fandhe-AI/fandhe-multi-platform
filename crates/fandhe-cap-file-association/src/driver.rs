@@ -15,7 +15,7 @@
 //! # 実装のある OS
 //!
 //! [`platform_file_association`] が全 OS の最終形。macOS・iOS は `apple`（Issue #416・#417）、Windows は
-//! `windows`、Android は `android` のスタブ（`Unsupported`）、Web は `web`（`launchQueue`、#1519 で `fandhe-web-dom` から移した）が返る。
+//! `windows`、Android は `android`、Web は `web`（`launchQueue`、#1519 で `fandhe-web-dom` から移した）が返る。
 //! DOM 出力の画面は同名の wasm32 版 `file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、
 //! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
