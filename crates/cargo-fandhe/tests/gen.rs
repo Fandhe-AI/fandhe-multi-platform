@@ -218,7 +218,8 @@ fn android_manifest_overlay_covers_all_declarations() {
     assert!(n > 5, "{n}");
 
     // MainActivity の SEND の filter（share-receive）と `fandhe` scheme の VIEW（url-scheme と web-auth-session が
-    // 同じ filter を宣言し、統合規則で 1 つになる、#1333）、MAIN/LAUNCHER（殻の値として gen が出す）の 3 つ。
+    // 同じ filter を宣言し、統合規則で 1 つになる、#1333）、`content:` の `text/plain` の VIEW（file-association、#451）、
+    // MAIN/LAUNCHER（殻の値として gen が出す）の 4 つ。
     let filters = main_activity_filters(&gen);
     let has = |action: &str| {
         filters
@@ -235,7 +236,17 @@ fn android_manifest_overlay_covers_all_declarations() {
             .count(),
         1
     );
-    assert_eq!(filters.len(), 3);
+    assert_eq!(
+        filters
+            .iter()
+            .filter(
+                |f| f.data.iter().any(|d| d.scheme.as_deref() == Some("content")
+                    && d.mime_type.as_deref() == Some("text/plain"))
+            )
+            .count(),
+        1
+    );
+    assert_eq!(filters.len(), 4);
 
     // MainActivity の lib_name はアプリの cdylib 名。
     let (_, lib) = gen
