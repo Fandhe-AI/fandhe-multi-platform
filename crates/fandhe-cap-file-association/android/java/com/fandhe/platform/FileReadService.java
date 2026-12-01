@@ -142,7 +142,8 @@ public final class FileReadService extends Service {
                 if (d.getBoolean(KEY_PROCEED)) {
                     worker.execute(() -> read(req));
                 } else {
-                    endWatch();
+                    // 監視を解除してから応答する。本体はこれを受けて初めて unbind する（onDestroy で current が残らない）。
+                    finish(req, FileReadQueue.RESULT_REJECTED, 0, null);
                 }
                 break;
             }

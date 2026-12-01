@@ -140,7 +140,13 @@ public final class FileReadQueueCheck {
         q.enqueueRejected();
         h.take();
         q.onMeta(1, "a.md", "text/markdown");
-        expect(h, "拒否は判定で取りやめ、後ろの拒否も順に確定", "decision c1 1 false", "deliver 1", "deliver 1", "unbind c1");
+        // 取りやめを送っただけでは確定も unbind もしない（読み手の onDestroy が取りやめより先に走らないように）。
+        expect(h, "拒否は判定で取りやめ、読み手の応答を待つ", "decision c1 1 false");
+        check(q.state() == FileReadQueue.State.BUSY && h.timers.containsKey(D), "応答待ちは BUSY のまま期限を保つ");
+        q.onResult(1, REJECTED, 0, null);
+        expect(h, "応答で拒否を確定し、後ろの拒否も順に確定してから unbind",
+                "deliver 1", "deliver 1", "unbind c1");
+        // unbind の直後に次を積むと新しい読み手へ bind する。
         q.enqueue("u2");
         q.onConnected("c2");
         q.onMeta(2, "d.txt", null);

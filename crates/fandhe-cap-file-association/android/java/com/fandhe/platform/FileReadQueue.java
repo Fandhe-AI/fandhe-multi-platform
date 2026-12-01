@@ -125,13 +125,12 @@ final class FileReadQueue {
             return;
         }
         boolean ok = host.accepts(name, mime);
-        host.sendDecision(conn, id, ok);
         if (ok) {
             currentName = name;
-            return;
         }
-        finish(RESULT_REJECTED, null, 0, null);
-        pump();
+        // 取りやめも読み手の応答（`RESULT_REJECTED`）を待ってから確定する。先に確定して unbind すると、
+        // 取りやめが届く前に読み手の onDestroy が走り、処理中とみなして自己終了したプロセスに次の bind が巻き込まれる。
+        host.sendDecision(conn, id, ok);
     }
 
     void onResult(long id, int code, long size, byte[] head) {
