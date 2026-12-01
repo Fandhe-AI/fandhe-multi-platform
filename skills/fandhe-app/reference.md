@@ -1,6 +1,6 @@
 # fandhe アプリの AI 向けメタ情報
 
-- 対応: #1205、REQ-13 / REQ-21
+- 対応: #1205・#1483、REQ-13 / REQ-21
 
 `fandhe` を依存に持つアプリ（利用者のリポジトリ）で、AI が画面を作り端末機能を足すときに読む資料です。
 fandhe 本体のリポジトリの開発（カタログの画面・機能 crate の実装）には使いません。
@@ -319,6 +319,179 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
     Box::new(ProxyApp::with_screen_fn(ctx, screen, Pick::default()).with_effect(effect))
 }
 ```
+
+API への送信（feature `http-request`）も begin / poll / discard です。file-picker と違い、同時に 4 件まで持て、
+2xx 以外の応答も `Ok` で届きます（成否は状態コードで分ける）。Web でも同じコードで動き、別スレッドも HTTP クライアントの依存も要りません。
+タスク管理アプリの追加と完了の例です。API は `POST /tasks`（本文はタイトル）が作ったタスクの id を本文で返し、
+`PATCH /tasks/<id>` で完了にするものとします。JSON の API なら、本文の組み立てと読み取りにアプリが `serde_json` などを足します。
+操作は積んだ順に 1 件ずつ送り、送っている要求は file-picker の例と同じく `Ticket` で包みます。
+
+```rust
+#![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
+#![cfg_attr(target_os = "android", deny(unsafe_code))]
+
+use std::time::Duration;
+
+use fandhe::app::{CompletionSender, ProxyApp, ProxyAppDyn};
+use fandhe::http_request::{
+    HttpRequestError, Method, Request, Response, begin_http_request, discard_http_request,
+    poll_http_request,
+};
+use fandhe::{Node, Screen, WidgetId, egui};
+
+/// API の基点。`https://` か、開発中だけループバック・私設 IPv4 の `http://`（それ以外は begin が `InvalidRequest`）。
+const API: &str = "http://127.0.0.1:8080";
+
+/// begin が返した要求 id の持ち主。捨てられたら discard する（画面と一緒に捨てられても枠が空く）。
+struct Ticket(u64);
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        discard_http_request(self.0);
+    }
+}
+
+#[derive(Clone)]
+enum Op {
+    Add(String),
+    Complete(u64),
+}
+
+struct Task {
+    id: u64,
+    title: String,
+    done: bool,
+}
+
+#[derive(Default)]
+pub struct Board {
+    input: String,
+    tasks: Vec<Task>,
+    /// ボタンで積んだ操作。先頭から 1 件ずつ送る。
+    queue: Vec<Op>,
+    /// 送っている操作と要求。`Some` の間は次を送らない（二重に送らない旗を兼ねる）。
+    sending: Option<(Op, Ticket)>,
+    message: String,
+}
+
+fn add(s: &mut Board) {
+    let title = std::mem::take(&mut s.input);
+    if !title.trim().is_empty() {
+        s.queue.push(Op::Add(title));
+    }
+}
+
+fn complete(s: &mut Board, row: usize) {
+    if let Some(task) = s.tasks.get(row).filter(|t| !t.done) {
+        s.queue.push(Op::Complete(task.id));
+    }
+}
+
+fn rows(s: &Board) -> Vec<Node<Board>> {
+    s.tasks
+        .iter()
+        .enumerate()
+        .map(|(i, task)| {
+            if task.done {
+                return Node::Text(format!("{}（完了）", task.title));
+            }
+            Node::Row {
+                children: vec![
+                    Node::Text(task.title.clone()),
+                    Node::IndexedButton {
+                        label: "完了".to_string(),
+                        index: i,
+                        on_click: complete,
+                        id: WidgetId::from_raw(100 + i as u64),
+                    },
+                ],
+                tap: None,
+            }
+        })
+        .collect()
+}
+
+fn screen(_: &Board) -> Screen<Board> {
+    Screen::new("タスク")
+        .text_field("タスク", |s: &Board| s.input.clone(), |s: &mut Board, v| s.input = v)
+        .button(WidgetId::from_raw(1), "追加", add)
+        .list(rows)
+        .dynamic_text(|s: &Board| s.message.clone())
+}
+
+/// 届いた結果を状態へ反映する。失敗・2xx 以外は表示して、操作は捨てる。
+fn apply(s: &mut Board, op: Op, result: Result<Response, HttpRequestError>) {
+    let response = match result {
+        Ok(response) if (200..300).contains(&response.status) => response,
+        Ok(response) => {
+            s.message = format!("API が断りました（{}）", response.status);
+            return;
+        }
+        Err(e) => {
+            s.message = format!("送れません: {e}");
+            return;
+        }
+    };
+    s.message.clear();
+    match op {
+        Op::Add(title) => match String::from_utf8_lossy(&response.body).trim().parse() {
+            Ok(id) => s.tasks.push(Task { id, title, done: false }),
+            Err(_) => s.message = "API の応答が読めません".to_string(),
+        },
+        Op::Complete(id) => {
+            if let Some(task) = s.tasks.iter_mut().find(|t| t.id == id) {
+                task.done = true;
+            }
+        }
+    }
+}
+
+fn effect(s: &Board, tx: &CompletionSender<Board>) {
+    if let Some((op, ticket)) = &s.sending {
+        match poll_http_request(ticket.0) {
+            Some(result) => {
+                let op = op.clone();
+                let _ = tx.send(Box::new(move |s: &mut Board| {
+                    s.sending = None;
+                    apply(s, op, result);
+                }));
+            }
+            // 未着。次の poll を予約する。
+            None => tx.request_repaint_after(Duration::from_millis(100)),
+        }
+        return;
+    }
+    let Some(op) = s.queue.first().cloned() else {
+        return;
+    };
+    let request = match &op {
+        Op::Add(title) => Request::new(Method::Post, format!("{API}/tasks"))
+            .header("Content-Type", "text/plain; charset=utf-8")
+            .body(title.clone().into_bytes()),
+        Op::Complete(id) => Request::new(Method::Patch, format!("{API}/tasks/{id}")),
+    };
+    // id はすぐ Ticket に包み、send で状態へ移す。操作を取り出すのも同じ処理の中で行う（次のフレームまで二重に送らない）。
+    let begun = begin_http_request(request).map(Ticket);
+    let _ = tx.send(Box::new(move |s: &mut Board| {
+        s.queue.remove(0);
+        match begun {
+            Ok(ticket) => s.sending = Some((op, ticket)),
+            Err(e) => s.message = format!("送れません: {e}"),
+        }
+    }));
+}
+
+#[fandhe::main]
+fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
+    Box::new(ProxyApp::with_screen_fn(ctx, screen, Board::default()).with_effect(effect))
+}
+```
+
+- 一覧の読み直しは `Request::new(Method::Get, format!("{API}/tasks"))` を同じ形で送ります。Web では http-get の同期の入口が
+  `Unsupported` を返すため、読むだけでもこちらを使います
+- 認証のトークンは `.header("Authorization", …)` で渡します。ヘッダの値・本文は `Debug` とエラー文に出ません。アプリもログに出しません
+- discard はサーバーが処理しないことを意味しません。`POST` を送り直すとタスクが二重にできることがあります（重複を防ぐのは API の側です）
+- Web では API のサーバーが CORS で許す必要があります（`Content-Type` を付けた送信と `PATCH` は preflight を起こす）
 
 ## 6. 宣言と説明文
 
