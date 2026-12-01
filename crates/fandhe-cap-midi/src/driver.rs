@@ -69,7 +69,8 @@ fn tracked() -> &'static Arc<Tracked> {
 /// （`docs/architecture/capability-crate-contract.md` 3.5 節）。picture-in-picture・media-playback の世代の比べ方と揃える。
 struct Tracked {
     os: Arc<dyn MidiInput>,
-    /// 最後に `start` を呼んだ世代。`start`・比べて止めるの間は握り、世代と実装の購読の順序を揃える。
+    /// 最後に `start` を呼んだ世代。錠は採番と比べるときだけ握り、実装の `start`・`stop` と利用者の
+    /// sink は錠の外で呼ぶ（macOS・iOS は `start` の中で同期に `Started` を送り、その sink が始め直せる）。
     generation: Mutex<u64>,
 }
 
@@ -81,18 +82,24 @@ impl Tracked {
         }
     }
 
-    /// 購読を始め、始めた世代を返す。
+    /// 世代を採番してから購読を始め、始めた世代を返す。sink の中で始め直した購読は後の世代を取り、
+    /// 実装の購読も後から置き換えるので、最新の世代と実装の購読は一致する。
+    // 別スレッドから同時に start・stop すると世代と実装の購読の順は揃わない（実装の
+    // start・stop も互いを直列にしない）。要るなら実装側で start・stop を直列にする。
     fn start_tracked(&self, sink: MidiSink) -> (u64, Result<(), MidiError>) {
-        let mut g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
-        *g += 1;
-        (*g, self.os.start(sink))
+        let g = {
+            let mut g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
+            *g += 1;
+            *g
+        };
+        (g, self.os.start(sink))
     }
 
     /// 今の購読が世代 `generation` のものなら止める。後から誰かが始め直していれば止めない。
     #[cfg(not(target_arch = "wasm32"))]
     fn stop_if_current(&self, generation: u64) {
-        let g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
-        if *g == generation {
+        let current = *self.generation.lock().unwrap_or_else(|e| e.into_inner()) == generation;
+        if current {
             self.os.stop();
         }
     }
@@ -946,6 +953,27 @@ mod tests {
         input.start(Arc::new(|_| true)).unwrap();
         release_screen_session(&session, &input);
         assert_eq!(fake.stops.load(Ordering::SeqCst), 0);
+    }
+
+    /// 同期の `Started`（macOS・iOS の `start`）を受けた sink の中で始め直しても戻ってくる（錠を取り直さない）。
+    #[test]
+    fn restart_inside_started_sink_returns() {
+        let fake = Fake::new(None, Some(0));
+        let input = Arc::new(Tracked::new(fake.clone()));
+        let (done, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let again = input.clone();
+            let sink: MidiSink = Arc::new(move |e| {
+                if matches!(e, MidiEvent::Started { .. }) {
+                    again.start(Arc::new(|_| true)).unwrap();
+                }
+                true
+            });
+            input.start(sink).unwrap();
+            done.send(()).unwrap();
+        });
+        rx.recv_timeout(Duration::from_secs(10))
+            .expect("sink の中の start し直しが戻る");
     }
 
     /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の記録を初期値へ戻す。
