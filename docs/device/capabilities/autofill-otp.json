@@ -25,8 +25,8 @@
         "https://developer.android.com/identity/autofill/autofill-optimize",
         "https://developer.android.com/reference/android/view/autofill/AutofillManager"
       ],
-      "note": "未実装。描画面を自動入力フレームワークへ仮想ビューとして公開する設計が要る。SMS User Consent / SMS Retriever は GMS 依存のため採らない（https://developers.google.com/identity/sms-retriever/user-consent/overview）",
-      "deferred": "GameActivity の描画面を自動入力へ仮想ビューとして公開する設計が要る。`createSurfaceView()` の差し替えは全画面の IME・a11y に効くため、別の設計 issue で決めるまで保留。SMS User Consent / SMS Retriever は GMS 依存のため採らない。設計は #1286 で決める"
+      "note": "未実装。設計は `docs/architecture/android-autofill-virtual-view.md`（#1286）。機能 crate の Java が描画面に透明な受け皿 View を重ね、ヒントの付いた入力欄 1 つを仮想ノードとして自動入力へ出す。値は IME と同じ GameTextInput の状態バッファへ書く。IME（GameTextInput）と a11y（accesskit_android）の経路は変えない。SMS User Consent / SMS Retriever は GMS 依存のため採らない（https://developers.google.com/identity/sms-retriever/user-consent/overview）",
+      "deferred": "設計は決めた（`docs/architecture/android-autofill-virtual-view.md`、#1286）。実装は #1734。`createSurfaceView()` の差し替えは利用者の `MainActivity` に機能のコードを要し（#1257）、全画面の IME・a11y の入る View を替えるため採らず、受け皿 View を重ねる。フォーカスの無い View での `notifyViewEntered` でセッションが始まるかを実装の最初に確かめる。「出た」ことは観測できないので、成功を主張しない契約にする（iOS・macOS と同じ）。SMS User Consent / SMS Retriever は GMS 依存のため採らない"
     },
     "macos": {
       "status": "possible",
