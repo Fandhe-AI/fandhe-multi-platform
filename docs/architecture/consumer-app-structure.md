@@ -292,6 +292,10 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
     ページから閉じられない選択ダイアログ（Web Bluetooth・WebUSB・WebHID・Web Serial・Contact Picker。#1511）は取り消せない操作として扱い、
     記録を捨てるだけです。Web Serial の選択の確定後の往復は取り消せるため、discard で後片付けまで通します
   - OS 側でまだ進行中なら、次の begin を OS の観測で busy にします
+- HTTP の送信（http-request、#1483）は、要求どうしが OS の資源を取り合わないため、1 件の追跡ではなく上限つき（4 件）で
+  複数の要求を同時に持ちます。画面と公開入口の排他は持たず、画面も公開入口の 1 利用者として自分の id だけを追います。
+  上の「結果は要求ごとに 1 回」「失われた要求は失敗として 1 回」「discard 後の結果は id で照合して捨てる」は同じです。
+  Web の http-get の非同期の入口は作らず、http-request の `GET` で代えます。契約は [http-request.md](http-request.md)
 - 同期の入口が OS の完了まで待つ機能（calendar の `platform_calendar().add_event`・live-activity の `run_live_activity` など）も、
   同じ begin / poll / discard を公開します。同期の入口は期限を持たず（OS の操作は取り消せず、推測の期限で失敗を返すと後から効いて再試行で
   重複するため）、OS のコールバックが失われると呼び出し側のスレッドが戻りません。待ちを打ち切りたい呼び出し側は begin と poll を使い、

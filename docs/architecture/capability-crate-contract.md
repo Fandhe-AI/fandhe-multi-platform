@@ -66,6 +66,8 @@ begin / poll / discard 型の入口も出します。同期の入口が OS の�
 - OS 側でまだ進行中なら、次の begin は busy で断ります
 - 部品は `fandhe_runtime::request_slot` の `RequestSlot`（要求 1 件の追跡）・`SlotOwner`（画面と公開入口の排他）・
   `PublicEntry`（公開入口の poll・discard・同期の待ち）です。同じ仕組みを新しく書きません
+- 例外は、要求どうしが OS の資源（ダイアログ・センサー）を取り合わない http-request です。上限つきで複数の要求を
+  同時に持つ表を crate の中に持ち、上限を超えたときだけ busy で断ります（[http-request.md](http-request.md) §7）
 
 ### 3.3 起動・終了の口
 
