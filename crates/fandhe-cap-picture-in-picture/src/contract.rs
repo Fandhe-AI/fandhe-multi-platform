@@ -20,6 +20,8 @@
 //! # ライフサイクル（契約表 1）
 //!
 //! - macOS: 窓が背面・最小化でも小窓は続く。終了時は終了処理の登録表（`fandhe_runtime::teardown`）が `shutdown` で止めて解放する
+//! - 全 OS（Web の DOM 出力を除く）: 画面（`ProxyApp`）を離れたら、画面が準備した小窓を `stop` → `shutdown` で解放し、ドライバの
+//!   追跡を初期値へ戻す（`driver::release_screen`、#1731）。公開入口が準備し直した小窓は止めない
 //! - iOS: 小窓中の背景遷移は正常（中断にしない）
 //! - Android: 小窓に入るときの `onPause` を中断と扱わない。Activity の作り直しでは `reset_pending_tracking`
 //! - Web: `pagehide` で小窓を閉じる

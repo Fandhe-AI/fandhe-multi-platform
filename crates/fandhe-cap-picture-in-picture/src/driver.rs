@@ -133,6 +133,31 @@ fn reset_session(session: &Session, pip: &Arc<dyn PictureInPicture>) {
     *inner = SessionInner::default();
 }
 
+/// 画面（`ProxyApp`）の破棄で、effect ドライバが画面のために持つ小窓の資源と追跡を片付ける
+/// （`on_screen_drop`、#1731。範囲は `docs/architecture/capability-crate-contract.md` 3.5 節）。
+/// 開き直した画面は `Default` と要求世代 0 から始まるため、追跡を残すと自動の準備も利用者の要求も捨てられる。
+/// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
+pub(crate) fn release_screen() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(s) = SESSION.get() {
+        release_screen_session(s, platform_picture_in_picture());
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// 資源は今の世代が画面の準備した世代のときだけ `stop` → `shutdown` する。公開入口が準備し直した
+/// 資源（世代が違う）は公開入口のものなので止めない。追跡はどちらでも初期値へ戻す。
+fn release_screen_session(session: &Session, pip: &Arc<dyn PictureInPicture>) {
+    let mut inner = session.inner.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(g) = inner.device_gen
+        && pip.snapshot().generation == g
+    {
+        let _ = pip.stop(g);
+        pip.shutdown();
+    }
+    *inner = SessionInner::default();
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 /// 失敗・期限切れの確定時に、小窓の資源を phase を問わず全部解放し、ドライバの追跡も消す。
 /// 先に `stop` を呼ぶのは、開始済みの小窓を遅れて残さないため（`shutdown` は冪等で再 `prepare` 可能）。
@@ -357,10 +382,12 @@ pub fn shutdown() {
     platform_picture_in_picture().shutdown();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1731）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
-    let t = fandhe_runtime::teardown::Teardown::new("picture-in-picture").on_exit(crate::shutdown);
+    let t = fandhe_runtime::teardown::Teardown::new("picture-in-picture")
+        .on_exit(crate::shutdown)
+        .on_screen_drop(crate::release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -775,6 +802,7 @@ mod tests {
         start_err: Option<PictureInPictureError>,
         auto_active: bool,
         stops: usize,
+        shutdowns: usize,
     }
 
     struct Fake(Mutex<FakeSt>);
@@ -788,6 +816,7 @@ mod tests {
                 start_err: None,
                 auto_active,
                 stops: 0,
+                shutdowns: 0,
             })))
         }
         fn set_phase(&self, p: PipPhase) {
@@ -837,7 +866,9 @@ mod tests {
                 phase: s.phase,
             }
         }
-        fn shutdown(&self) {}
+        fn shutdown(&self) {
+            self.0.lock().unwrap().shutdowns += 1;
+        }
     }
 
     /// 常に `Unsupported` を返す実装（非対応 OS の fallback と同じ契約）。
@@ -1069,6 +1100,59 @@ mod tests {
         reset_session(&h.session, &h.pip);
         assert_eq!(h.fake.0.lock().unwrap().phase, PipPhase::Exited);
         assert!(h.session.inner.lock().unwrap().device_gen.is_none());
+    }
+
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、自動の準備から動き、開始も通る（#1731）。
+    /// 追跡が残ると `auto_prepared` で準備が送られず、開始の要求も処理済みの世代と重なって捨てられる。
+    #[test]
+    fn screen_drop_reopens_from_first_prepare() {
+        let mut h = H::new(Fake::new(true));
+        h.open_ready();
+        start(&mut h.state);
+        h.drive(D);
+        h.drive(D);
+        assert_eq!(h.state.phase, PipShowPhase::Active);
+
+        release_screen_session(&h.session, &h.pip);
+        let st = h.fake.0.lock().unwrap();
+        assert_eq!((st.phase, st.stops, st.shutdowns), (PipPhase::Exited, 1, 1));
+        drop(st);
+
+        h.state = PipShowState::default();
+        h.open_ready();
+        start(&mut h.state);
+        h.drive(D);
+        h.drive(D);
+        assert_eq!(h.state.phase, PipShowPhase::Active);
+    }
+
+    /// 公開入口が準備し直した資源（世代が画面の分と違う）は止めず、追跡だけを初期値へ戻す。
+    #[test]
+    fn screen_drop_keeps_public_entry_resource() {
+        let mut h = H::new(Fake::new(true));
+        h.open_ready();
+        h.fake.0.lock().unwrap().r#gen += 1;
+        release_screen_session(&h.session, &h.pip);
+        let st = h.fake.0.lock().unwrap();
+        assert_eq!((st.phase, st.stops, st.shutdowns), (PipPhase::Ready, 0, 0));
+        drop(st);
+        let inner = h.session.inner.lock().unwrap();
+        assert!(!inner.auto_prepared && inner.handled == 0 && inner.device_gen.is_none());
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の追跡を初期値へ戻す。
+    /// 資源は持たせない（OS 実装を呼ばない）。[`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        {
+            let mut inner = SESSION.get_or_init(Session::default).inner.lock().unwrap();
+            inner.handled = 2;
+            inner.auto_prepared = true;
+        }
+        fandhe_runtime::teardown::run_screen_drop();
+        let inner = SESSION.get().unwrap().inner.lock().unwrap();
+        assert!(!inner.auto_prepared && inner.handled == 0);
     }
 
     #[test]
