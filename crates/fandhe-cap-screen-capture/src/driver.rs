@@ -619,14 +619,56 @@ pub fn reset_pending_tracking() {
     bridge::reset();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた録画だけを止めて slot と持ち主を空ける。
+/// 残すと、離れた後も上限まで録画が続く。公開入口の録画は持ち主が違うので触らない。
+/// Web の画面はマウントの解放が受け持つ。
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "android"
+))]
+fn release_screen() {
+    release_screen_with(|request_id| {
+        let _ = platform_screen_capture().stop(request_id);
+    });
+}
+
+/// [`release_screen`] の本体（試験で停止の依頼先を差し替える）。進行中（同意の確認中・開始待ち・録画中）なら、slot を空ける前に
+/// OS へ停止を依頼する。slot が画面の要求で埋まっている間は公開入口が始まらず、OS も id で照合するため、
+/// 停止は画面の録画にだけ届く。OS は同じ順で停止と次の開始を受ける。錠は握らずに OS を呼ぶ（OS が同期で結果を返しうる）。
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "android"
+))]
+fn release_screen_with(stop: impl FnOnce(u64)) {
+    let request_id = SCREEN_OWNER.current();
+    if request_id == 0 {
+        return;
+    }
+    if bridge::SLOT.is_pending(request_id) {
+        stop(request_id);
+    }
+    bridge::SLOT.clear(request_id);
+    SCREEN_OWNER.release(request_id);
+}
+
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("screen-capture");
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "android"
+    ))]
+    let t = t.on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("screen-capture")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 /// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。録画中の経過の反映は全再構築せずこれだけを書き換える（#844）。
@@ -906,6 +948,72 @@ mod tests {
         bridge::SLOT.reset();
         SCREEN_OWNER.release(SCREEN_OWNER.current());
         PUBLIC_OWNER.release(PUBLIC_OWNER.current());
+    }
+
+    /// 画面の破棄は画面の要求だけを外す。開始待ち（同意の確認中）・録画中は OS へ停止を依頼し、
+    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の録画は止めずに残す（#1741）。
+    #[cfg(any(
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android"
+    ))]
+    #[test]
+    fn screen_release_stops_only_screen_request() {
+        let _g = SLOT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_slot();
+        let begin_screen = || {
+            SCREEN_OWNER
+                .begin_excluding(&bridge::SLOT, &[&PUBLIC_OWNER])
+                .unwrap()
+        };
+        let stopped = std::cell::RefCell::new(Vec::new());
+        let stop = |id: u64| stopped.borrow_mut().push(id);
+        let waiting = begin_screen();
+        release_screen_with(stop);
+        let recording = begin_screen();
+        bridge::mark_started(recording);
+        release_screen_with(stop);
+        assert_eq!(*stopped.borrow(), vec![waiting, recording]);
+        assert!(!bridge::deliver(
+            recording,
+            Err(ScreenCaptureError::Cancelled)
+        ));
+
+        let done = begin_screen();
+        assert!(bridge::deliver(done, Err(ScreenCaptureError::Cancelled)));
+        let public = begin_public_slot().expect("画面の結果は受け取り待ちへ移る");
+        release_screen_with(stop);
+        assert!(bridge::SLOT.snapshot_of(done).is_none());
+        assert_eq!(SCREEN_OWNER.current(), 0);
+        assert_eq!(stopped.borrow().len(), 2, "公開入口の録画は止めない");
+        assert!(bridge::deliver(public, Err(ScreenCaptureError::Cancelled)));
+        assert!(matches!(
+            poll_capture(public),
+            Some(Err(ScreenCaptureError::Cancelled))
+        ));
+        clear_slot();
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    #[cfg(any(
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android"
+    ))]
+    #[test]
+    fn screen_drop_is_registered() {
+        let _g = SLOT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_slot();
+        register_teardown();
+        let screen = SCREEN_OWNER
+            .begin_excluding(&bridge::SLOT, &[&PUBLIC_OWNER])
+            .unwrap();
+        assert!(bridge::deliver(screen, Err(ScreenCaptureError::Cancelled)));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(SCREEN_OWNER.current(), 0);
+        assert!(bridge::SLOT.snapshot().is_none());
     }
 
     /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る（#1383）。

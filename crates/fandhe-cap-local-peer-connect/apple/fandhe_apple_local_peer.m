@@ -19,7 +19,7 @@
 //     なしで破棄して置き換える（古い request_id の結果は Rust 側が照合して捨てる）。
 //     window_ms は Rust 側 `EXCHANGE_WINDOW_MS`（SSOT）で、窓の起点はこの呼び出し（単調時計）。
 //   void fandhe_apple_local_peer_stop(void)
-//     終了時専用。専用キューへ同期ディスパッチして advertiser・browser・session を解放する。完了
+//     終了時と画面の破棄で呼ぶ。専用キューへ同期ディスパッチして advertiser・browser・session を解放する。完了
 //     コールバックは呼ばない。呼び出し元は Rust 側のロックを握らないこと。
 //   bool fandhe_rust_local_peer_offer(request_id, peer_name, bytes, len)
 //   void fandhe_rust_local_peer_finished(request_id, code)

@@ -64,7 +64,7 @@ pub(crate) fn present(
     }
 }
 
-/// 進行中の交換を止める（終了時専用。完了コールバックは呼ばれない）。
+/// 進行中の交換を止める（終了時と画面の破棄で呼ぶ。完了コールバックは呼ばれない）。
 #[allow(unsafe_code)]
 pub(crate) fn stop() {
     // SAFETY: 引数なし。`.m` 側は専用キューへ同期ディスパッチして advertiser・browser・session を
