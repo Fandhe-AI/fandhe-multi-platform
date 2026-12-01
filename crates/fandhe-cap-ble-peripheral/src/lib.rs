@@ -1,8 +1,9 @@
 //! ble-peripheral（BLE の周辺機器役: 固定の GATT サービスを広告し、読み取り専用の特性 1 つを公開する）の機能 crate
 //! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。macOS・iOS は CoreBluetooth の `CBPeripheralManager`（`apple`、iOS は `ios` から委譲）、
 //! Windows は WinRT の GATT サーバー、Android は `BluetoothLeAdvertiser` と `BluetoothGattServer`。Web は対象外。
-//! `fandhe-gallery` の画面登録から effect `ble_peripheral_effect` が呼ばれる。終了時の停止（[`shutdown`]）と Activity 再生成時の通知先の破棄
-//! （Android の [`reset_pending_tracking`]）は `fandhe-gallery` が呼ぶ。
+//! `fandhe-gallery` の画面登録から effect `ble_peripheral_effect` が呼ばれる。終了時の停止（[`shutdown`]）・画面の破棄で画面が始めた
+//! 公開だけを止める処理（#1741）・Activity 再生成時の通知先の破棄（Android の [`reset_pending_tracking`]）は、
+//! 登録表（`fandhe_runtime::teardown`）から呼ばれる。
 //!
 //! 守る範囲: 公開の開始・停止を 1 本の順序にすること、嘘の成功を出さないこと、失敗経路を含む資源の解放（未解放は `stop` で回収し直せる）。
 //! 守らない範囲: 接続した相手との通信内容、複数プロセス、OS 側の非同期確定との時間差。
