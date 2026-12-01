@@ -6,11 +6,11 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_midi`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
+//! `os_midi` の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS / iOS: `apple_midi`（iOS 14 以上。未満は失敗コードを返す）、
 //! Android: `android_midi`（#1400。再生成時は `reset_pending_tracking` を`android_main` が回す登録表（`fandhe_runtime::teardown`）が呼ぶ）、Windows: `windows_midi`（#1402））。それ以外は
 //! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web（#1508 で `fandhe-web-dom` から移した）は
-//! [`platform_midi`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `midi_show_effect`
+//! `os_midi` の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `midi_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）は wasm32 では外す（Web は期限を張らない）。
 //!
 //! # 並行性
@@ -21,7 +21,6 @@
 //! 開始の期限は単調時計（`Instant`）で測り、`Starting` の間だけ `request_repaint_after` で判定を
 //! 予約する。期限切れ後は `stop()` を呼んで遅れて確定した購読を残さない。
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
@@ -38,8 +37,8 @@ use std::time::{Duration, Instant};
 )))]
 use crate::contract::UnsupportedMidiInput;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::contract::{MAX_PENDING_BATCHES, MidiEvent, MidiSink, START_DEADLINE};
-use crate::contract::{MidiInput, NoteEvent};
+use crate::contract::{MAX_PENDING_BATCHES, MidiEvent, START_DEADLINE};
+use crate::contract::{MidiInput, MidiSink, NoteEvent};
 use crate::error::MidiError;
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::midi_show::{
@@ -55,7 +54,62 @@ use fandhe_runtime::CompletionSender;
 pub fn platform_midi() -> &'static Arc<dyn MidiInput> {
     register_teardown();
     static INPUT: OnceLock<Arc<dyn MidiInput>> = OnceLock::new();
-    INPUT.get_or_init(|| {
+    INPUT.get_or_init(|| tracked().clone())
+}
+
+/// 公開入口（[`platform_midi`]）と画面のドライバが共有する、購読の世代つきの実装（#1741）。
+fn tracked() -> &'static Arc<Tracked> {
+    register_teardown();
+    static TRACKED: OnceLock<Arc<Tracked>> = OnceLock::new();
+    TRACKED.get_or_init(|| Arc::new(Tracked::new(os_midi())))
+}
+
+/// 購読を始めるたびに世代を進める包み。実装は購読を 1 つしか持たず、公開入口の `start` も画面の購読を
+/// 置き換えるため、画面の破棄は「今の購読が画面の始めた世代か」を比べて、公開入口の購読を止めない
+/// （`docs/architecture/capability-crate-contract.md` 3.5 節）。picture-in-picture・media-playback の世代の比べ方と揃える。
+struct Tracked {
+    os: Arc<dyn MidiInput>,
+    /// 最後に `start` を呼んだ世代。`start`・比べて止めるの間は握り、世代と実装の購読の順序を揃える。
+    generation: Mutex<u64>,
+}
+
+impl Tracked {
+    fn new(os: Arc<dyn MidiInput>) -> Self {
+        Self {
+            os,
+            generation: Mutex::new(0),
+        }
+    }
+
+    /// 購読を始め、始めた世代を返す。
+    fn start_tracked(&self, sink: MidiSink) -> (u64, Result<(), MidiError>) {
+        let mut g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
+        *g += 1;
+        (*g, self.os.start(sink))
+    }
+
+    /// 今の購読が世代 `generation` のものなら止める。後から誰かが始め直していれば止めない。
+    #[cfg(not(target_arch = "wasm32"))]
+    fn stop_if_current(&self, generation: u64) {
+        let g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
+        if *g == generation {
+            self.os.stop();
+        }
+    }
+}
+
+impl MidiInput for Tracked {
+    fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
+        self.start_tracked(sink).1
+    }
+    fn stop(&self) {
+        self.os.stop();
+    }
+}
+
+/// OS 別の実装を選ぶ（cfg 分岐が全対象 OS の最終形）。
+fn os_midi() -> Arc<dyn MidiInput> {
+    {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         {
             crate::apple::implementation()
@@ -82,7 +136,7 @@ pub fn platform_midi() -> &'static Arc<dyn MidiInput> {
         {
             Arc::new(UnsupportedMidiInput)
         }
-    })
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -103,8 +157,9 @@ struct SessionInner {
     dropped: Option<(u64, Arc<AtomicU64>)>,
     /// 基準を返し済みの `clear_epoch`。
     cleared_epoch: u64,
-    /// 画面の「受信開始」で購読を始め、まだ止めていない。画面の破棄で止めるかの判断に使う（#1741）。
-    subscribed: bool,
+    /// 画面の「受信開始」で始めた購読の世代（[`Tracked`]）。画面が止めたら `None`。
+    /// 画面の破棄はこの世代が今の購読のときだけ止める（#1741）。
+    started: Option<u64>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -127,22 +182,27 @@ impl Session {
     fn reset(&self) {
         *self.inner.lock().unwrap_or_else(|e| e.into_inner()) = SessionInner::default();
     }
+}
 
-    /// 記録を捨て、画面が購読を持っていたかを返す（[`release_screen`] の本体）。
-    fn release_screen(&self) -> bool {
-        std::mem::take(&mut *self.inner.lock().unwrap_or_else(|e| e.into_inner())).subscribed
+/// 記録を捨て、画面が始めた購読が今も実装の購読なら止める（[`release_screen`] の本体）。
+/// 公開入口が始め直した購読（世代が違う）は止めない。非同期の失敗の後も世代は残るが、その後に
+/// 公開入口が始めていれば世代が違い、始めていなければ止める購読が無いので害は無い。
+#[cfg(not(target_arch = "wasm32"))]
+fn release_screen_session(session: &Session, input: &Tracked) {
+    let inner = std::mem::take(&mut *session.inner.lock().unwrap_or_else(|e| e.into_inner()));
+    if let Some(g) = inner.started {
+        input.stop_if_current(g);
     }
 }
 
 /// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、ドライバの記録を捨て、画面が始めた購読だけを止める。
 /// 開き直した画面は世代 0 から始まるため、記録を残すと最初の「受信開始」が処理済みとして捨てられる。
-/// 画面が購読していなければ、公開入口の購読は止めない（範囲は `docs/architecture/capability-crate-contract.md`
-/// 3.5 節）。実装は購読を 1 つしか持たないため、画面の購読中に公開入口が始め直した購読は区別できず止める。
+/// 公開入口の購読は止めない（範囲は `docs/architecture/capability-crate-contract.md` 3.5 節）。
 /// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
 fn release_screen() {
     #[cfg(not(target_arch = "wasm32"))]
-    if SESSION.get().is_some_and(Session::release_screen) {
-        platform_midi().stop();
+    if let Some(s) = SESSION.get() {
+        release_screen_session(s, tracked());
     }
 }
 
@@ -258,7 +318,7 @@ fn to_row(n: &NoteEvent) -> MidiNoteRow {
 fn drive(
     state: &MidiShowState,
     sender: &CompletionSender<MidiShowState>,
-    input: &Arc<dyn MidiInput>,
+    input: &Tracked,
     session: &Session,
     deadline: Duration,
 ) {
@@ -280,16 +340,17 @@ fn drive(
                 let dropped = Arc::new(AtomicU64::new(0));
                 inner.dropped = Some((generation, dropped.clone()));
                 let sink = make_sink(sender.clone(), generation, settle, now, deadline, dropped);
-                inner.subscribed = true;
-                if let Err(e) = input.start(sink) {
+                let (started, result) = input.start_tracked(sink);
+                inner.started = Some(started);
+                if let Err(e) = result {
                     inner.starting = None;
-                    inner.subscribed = false;
+                    inner.started = None;
                     send_update(sender, generation, MidiUpdate::Failed(to_failure(&e)));
                 }
             }
             MidiCommand::Stop => {
                 inner.starting = None;
-                inner.subscribed = false;
+                inner.started = None;
                 input.stop();
             }
         }
@@ -334,7 +395,7 @@ fn drive(
                 expire_start(s, generation)
             }));
             // 遅れて確定した購読を残さない。
-            inner.subscribed = false;
+            inner.started = None;
             input.stop();
         }
     } else {
@@ -349,7 +410,7 @@ pub fn midi_show_effect(state: &MidiShowState, sender: &CompletionSender<MidiSho
     drive(
         state,
         sender,
-        platform_midi(),
+        tracked(),
         SESSION.get_or_init(Session::default),
         START_DEADLINE,
     );
@@ -749,7 +810,7 @@ mod tests {
         let mut state = MidiShowState::default();
         let session = Session::default();
         start(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
         pump(&mut state, &rx);
         (state, sender, rx, session)
@@ -789,7 +850,7 @@ mod tests {
         let fake = Fake::new(None, Some(0));
         let (sender, _rx) = channel();
         let session = Session::default();
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let mut state = MidiShowState::default();
         start(&mut state);
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
@@ -817,11 +878,12 @@ mod tests {
         let fake = Fake::new(None, Some(0));
         let (sender, _rx) = channel();
         let session = Session::default();
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let mut state = MidiShowState::default();
         start(&mut state);
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
-        assert!(session.release_screen(), "画面の購読を止める");
+        release_screen_session(&session, &input);
+        assert_eq!(fake.stops.load(Ordering::SeqCst), 1, "画面の購読を止める");
         let mut state = MidiShowState::default();
         start(&mut state);
         *fake.sink.lock().unwrap() = None;
@@ -838,13 +900,52 @@ mod tests {
         let fake = Fake::new(None, Some(0));
         let (sender, _rx) = channel();
         let session = Session::default();
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let mut state = MidiShowState::default();
         start(&mut state);
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
         stop(&mut state);
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
-        assert!(!session.release_screen());
+        release_screen_session(&session, &input);
+        assert_eq!(
+            fake.stops.load(Ordering::SeqCst),
+            1,
+            "画面の「停止」の 1 回だけ"
+        );
+    }
+
+    /// 画面の購読中に公開入口が始め直した購読は、画面の破棄で止めない（世代が違う）。
+    #[test]
+    fn screen_drop_keeps_public_entry_restart() {
+        let fake = Fake::new(None, Some(0));
+        let (sender, _rx) = channel();
+        let session = Session::default();
+        let input = Tracked::new(fake.clone());
+        let mut state = MidiShowState::default();
+        start(&mut state);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        input.start(Arc::new(|_| true)).unwrap();
+        release_screen_session(&session, &input);
+        assert_eq!(fake.stops.load(Ordering::SeqCst), 0);
+    }
+
+    /// 非同期の失敗の後に公開入口が始めた購読も、画面の破棄で止めない。
+    #[test]
+    fn screen_drop_after_async_failure_keeps_public_entry() {
+        let fake = Fake::new(None, None);
+        let (sender, rx) = channel();
+        let session = Session::default();
+        let input = Tracked::new(fake.clone());
+        let mut state = MidiShowState::default();
+        start(&mut state);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        pump(&mut state, &rx);
+        fake.sink()(MidiEvent::Failed(MidiError::PermissionDenied));
+        pump(&mut state, &rx);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        input.start(Arc::new(|_| true)).unwrap();
+        release_screen_session(&session, &input);
+        assert_eq!(fake.stops.load(Ordering::SeqCst), 0);
     }
 
     /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の記録を初期値へ戻す。
@@ -869,7 +970,7 @@ mod tests {
         let mut state = MidiShowState::default();
         let session = Session::default();
         start(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
         // mark が未適用のまま再実行
         *fake.sink.lock().unwrap() = None;
@@ -884,7 +985,7 @@ mod tests {
         let (mut state, sender, rx, session) = run(&fake);
         let old = fake.sink();
         stop(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
         assert_eq!(fake.stops.load(Ordering::SeqCst), 1);
         old(note(60));
@@ -930,7 +1031,7 @@ mod tests {
         let before = state.dropped;
         assert!(before >= 100);
         clear(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         drive(&state, &sender, &input, &session, Duration::from_secs(5));
         pump(&mut state, &rx);
         assert_eq!(state.dropped, 0);
@@ -961,7 +1062,7 @@ mod tests {
         let mut state = MidiShowState::default();
         let session = Session::default();
         start(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let d = Duration::from_millis(20);
         drive(&state, &sender, &input, &session, d);
         pump(&mut state, &rx);
@@ -983,7 +1084,7 @@ mod tests {
         let mut state = MidiShowState::default();
         let session = Session::default();
         start(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let d = Duration::from_millis(20);
         drive(&state, &sender, &input, &session, d);
         pump(&mut state, &rx);
@@ -1005,7 +1106,7 @@ mod tests {
         let mut state = MidiShowState::default();
         let session = Session::default();
         start(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let d = Duration::from_millis(20);
         drive(&state, &sender, &input, &session, d);
         std::thread::sleep(Duration::from_millis(40));
@@ -1027,7 +1128,7 @@ mod tests {
         let mut state = MidiShowState::default();
         let session = Session::default();
         start(&mut state);
-        let input: Arc<dyn MidiInput> = fake.clone();
+        let input = Tracked::new(fake.clone());
         let d = Duration::from_millis(20);
         drive(&state, &sender, &input, &session, d);
         fake.sink()(MidiEvent::Started {
