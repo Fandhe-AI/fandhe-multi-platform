@@ -139,9 +139,13 @@ impl Drop for Delivery {
     }
 }
 
-fn register_teardown() {
+/// 終了処理と、カタログの画面を離れたときの片付け（画面が出した要求だけ、§7.4）を登録する。同じ id の登録は 1 件に
+/// まとまるため、両方をここで登録する（driver.rs もこれを呼ぶ）。
+pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("http-request").on_exit(crate::shutdown),
+        fandhe_runtime::teardown::Teardown::new("http-request")
+            .on_exit(crate::shutdown)
+            .on_screen_drop(crate::driver::release_screen_requests),
     );
 }
 
@@ -175,6 +179,13 @@ pub fn begin_http_request(request: Request) -> Result<u64, HttpRequestError> {
         });
         Ok(id)
     }
+}
+
+/// 試験用。プロセスの表で使っている枠の数（表の要求と、discard の後もまだ走る処理）。
+#[cfg(test)]
+pub(crate) fn in_use_for_test() -> usize {
+    let t = REQUESTS.lock();
+    t.entries.len() + t.orphans
 }
 
 /// [`begin_http_request`] の結果を 1 回だけ取り出す。進行中・知らない id・取り出し済み・discard 済みは `None`。

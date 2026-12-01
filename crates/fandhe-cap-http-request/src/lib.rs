@@ -4,7 +4,8 @@
 //! （同 §2）。2xx 以外の状態コードと本文もアプリへ返し、認証のトークンを載せた要求を送る。
 //! 中身は契約（`contract`: [`Method`]・[`Request`]・[`Response`]・[`HttpRequest`]）・送る前の検証・失敗の種類
 //! （`error`: [`HttpRequestError`]）・ネイティブの送信（`native`: `ureq`）・Web の送信（`web`: `fetch`）・非同期の入口
-//! （`requests`: [`begin_http_request`]・[`poll_http_request`]・[`discard_http_request`]、同 §7）・機能宣言（`Cargo.toml`）。
+//! （`requests`: [`begin_http_request`]・[`poll_http_request`]・[`discard_http_request`]、同 §7）・カタログの画面の effect ドライバ
+//! （`driver`。画面の状態型を参照してよいのはここだけ）・機能宣言（`Cargo.toml`）。
 //! Web（wasm32）は非同期の入口だけで、同期の入口は `Unsupported` を返す（同 §8）。
 //!
 //! 守る範囲: 送る前に URL・ヘッダ・本文を全 OS で同じ規則で検証し、外れたら通信しないこと。ヘッダの値・本文・
@@ -14,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 mod contract;
+pub mod driver;
 mod error;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;

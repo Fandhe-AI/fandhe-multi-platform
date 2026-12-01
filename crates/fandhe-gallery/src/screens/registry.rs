@@ -601,6 +601,10 @@ generated_screens! {
     fandhe_cap_in_app_browser::driver::in_app_browser_show_effect,
     effect
     #[cfg(not(target_arch = "wasm32"))]
+    "http_request" => fandhe_core::screens::http_request::current_screen,
+    fandhe_cap_http_request::driver::http_request_effect,
+    effect
+    #[cfg(not(target_arch = "wasm32"))]
     "geocoding_search_show" => fandhe_core::screens::geocoding_search_show::current_screen,
     fandhe_cap_geocoding_search::driver::geocoding_search_show_effect,
     effect

@@ -7,6 +7,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 
 [dependencies]
+# カタログの画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
+fandhe-core = { workspace = true }
 # 宛先 URL の検証（`check_url`）と本文の上限（`MAX_BODY_BYTES`）。http-get・背景ダウンロード・アップロードと共有する
 # （consumer-app-structure.md §8、http-request.md §2）。
 fandhe-device = { workspace = true }

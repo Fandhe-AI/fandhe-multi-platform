@@ -49,6 +49,7 @@
         mount_screen_capture_screen,
         mount_tsv_import_screen,
         mount_http_fetch_screen,
+        mount_http_request_screen,
         mount_storage_note_screen,
         mount_tilt_ball_screen,
         mount_camera_capture_screen,
@@ -118,7 +119,7 @@
         mount_translation_screen,
       } from "./fandhe_web_dom.js";
       await init();
-      // 検証用の画面切替（Issue #915/#936/#958/#981/#985/#987/#989/#991/#993/#1007/#1017/#1027/#1037/#1047/#1063/#1223/#1091/#1094/#1103/#1277/#1307/#1311/#423/#1315/#1344/#1333/#1338/#1363/#1387/#1379/#1414/#1401/#271/#315/#1018/#1046/#329/#1013/#344/#347/#367/#389/#393/#419/#539/#559/#587/#608/#632/#672/#824）。既定（?screen 未指定）は従来どおり sample。
+      // 検証用の画面切替（Issue #915/#936/#958/#981/#985/#987/#989/#991/#993/#1007/#1017/#1027/#1037/#1047/#1063/#1223/#1091/#1094/#1103/#1277/#1307/#1311/#423/#1315/#1344/#1333/#1338/#1363/#1387/#1379/#1414/#1401/#271/#315/#1018/#1046/#329/#1013/#344/#347/#367/#389/#393/#419/#539/#559/#587/#608/#632/#672/#824/#1483）。既定（?screen 未指定）は従来どおり sample。
       const params = new URLSearchParams(location.search);
       // 共有ターゲット（Issue #608）・ショートカット・ファイルの関連付け（#1627）: manifest の着地 URL は
       // 機能 crate の固定値で screen を持たないため、受け口・目印のパラメーター名で振り分ける。
@@ -278,6 +279,8 @@
         mount_tsv_import_screen("fandhe-dom-root");
       } else if (screen === "http_fetch") {
         mount_http_fetch_screen("fandhe-dom-root");
+      } else if (screen === "http_request") {
+        mount_http_request_screen("fandhe-dom-root");
       } else if (screen === "notification_send") {
         mount_notification_send_screen("fandhe-dom-root");
       } else {
