@@ -5,8 +5,6 @@ edition = "2024"
 description = "fandhe-multi-platform の Apple（iOS / macOS）共通層（ObjC / Swift 薄層の build script helper・共有ヘッダ・main thread 判定・UIScene 化シム）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-# 公開対象だが、fandhe-core も現在 publish = false のため揃えている。公開設定は #1216 の範囲。
-publish = false
 
 [features]
 # build script（`build.rs`）から使う helper（`build` モジュール）。機能 crate は build 依存として

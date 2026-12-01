@@ -1,11 +1,10 @@
 [package]
 name = "fandhe-device"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "機能 crate（fandhe-cap-*）が共有する OS に触れない型・検証・定数（consumer-app-structure.md §8）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-publish = false
 
 [features]
 display-decode = ["dep:image", "dep:fandhe-core"]
@@ -18,7 +17,7 @@ serde_json = { workspace = true }
 # 表示用の画像復号（feature `display-decode`、`photo_picker::decode_for_display`）。写真選択・書類スキャン・スキャナー機器が
 # 同じ復号と縮小を 1 か所で使う。既定では持ち込まない（画素の型 `RgbaPixels` のための `fandhe-core` も同じ）。
 # jpeg は Cargo.lock 済みの zune-jpeg で、新しいパッケージは増えない。
-fandhe-core = { path = "../fandhe-core", optional = true }
+fandhe-core = { workspace = true, optional = true }
 image = { workspace = true, features = ["jpeg"], optional = true }
 
 # codex-review P1 是正（PR #1018）: `drag_drop::open_for_type_check` が
