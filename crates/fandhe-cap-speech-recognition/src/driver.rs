@@ -950,14 +950,59 @@ pub fn reset_pending_tracking() {
     crate::android::abort_pending();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた聞き取りだけを止めて slot と持ち主を空ける。
+/// 残すと、離れた後も上限まで聞き取りが続く。公開入口の聞き取りは持ち主が違うので触らない。
+/// Web の画面はマウントの解放（`release_screen_mount`）が受け持つ。
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "android"
+))]
+fn release_screen() {
+    release_screen_with(|request_id| {
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        let _ = request_stop(request_id);
+        #[cfg(target_os = "windows")]
+        let _ = crate::windows::request_stop(request_id);
+    });
+}
+
+/// [`release_screen`] の本体（試験で停止の依頼先を差し替える）。進行中（権限確認中・聞き取り中）なら、slot を空ける前に
+/// OS へ停止を依頼する。slot が画面の要求で埋まっている間は公開入口が始まらず、OS も id で照合するため、
+/// 停止は画面の聞き取りにだけ届く。OS は同じ順で停止と次の開始を受ける。錠は握らずに OS を呼ぶ（OS が同期で結果を返しうる）。
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "android"
+))]
+fn release_screen_with(stop: impl FnOnce(u64)) {
+    let request_id = bridge::SCREEN_OWNER.current();
+    if request_id == 0 {
+        return;
+    }
+    if bridge::SLOT.is_pending(request_id) {
+        stop(request_id);
+    }
+    bridge::SLOT.clear(request_id);
+    bridge::SCREEN_OWNER.release(request_id);
+}
+
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("speech-recognition");
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "android"
+    ))]
+    let t = t.on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("speech-recognition")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 /// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。聞き取り中の経過の反映は全再構築せずこれだけを書き換える（#844）。
@@ -1424,6 +1469,52 @@ mod tests {
         assert!(poll_speech_recognition(public).is_some());
         assert!(poll_speech_recognition(public).is_none());
         bridge::reset();
+    }
+
+    /// 画面の破棄は画面の要求だけを外す。開始待ち（権限確認中）・聞き取り中は OS へ停止を依頼し、
+    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の聞き取りは止めずに残す（#1741）。
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
+    #[test]
+    fn screen_release_stops_only_screen_request() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::reset();
+        let stopped = std::cell::RefCell::new(Vec::new());
+        let stop = |id: u64| stopped.borrow_mut().push(id);
+        let waiting = bridge::begin_screen().unwrap();
+        release_screen_with(stop);
+        let listening = bridge::begin_screen().expect("開き直した画面が始められる");
+        bridge::mark_started(listening);
+        release_screen_with(stop);
+        assert_eq!(*stopped.borrow(), vec![waiting, listening]);
+        assert!(!bridge::deliver(listening, error_from_code(4)));
+
+        let done = bridge::begin_screen().unwrap();
+        assert!(bridge::deliver(done, error_from_code(4)));
+        let public = bridge::begin_public().expect("画面の結果は受け取り待ちへ移る");
+        release_screen_with(stop);
+        assert!(bridge::SLOT.snapshot_of(done).is_none());
+        assert_eq!(bridge::SCREEN_OWNER.current(), 0);
+        assert_eq!(stopped.borrow().len(), 2, "公開入口の聞き取りは止めない");
+        assert!(bridge::deliver(public, error_from_code(4)));
+        assert_eq!(
+            poll_speech_recognition(public),
+            Some(Ok(crate::contract::SpeechOutcome::Cancelled))
+        );
+        bridge::reset();
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
+    #[test]
+    fn screen_drop_is_registered() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::reset();
+        register_teardown();
+        let screen = bridge::begin_screen().unwrap();
+        assert!(bridge::deliver(screen, error_from_code(4)));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(bridge::SCREEN_OWNER.current(), 0);
+        assert!(bridge::SLOT.snapshot().is_none());
     }
 
     /// 1 ms 未満（ミリ秒に直すと 0）の上限は `InvalidInput`、端数は切り捨て、上限は丸める。

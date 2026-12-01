@@ -334,10 +334,40 @@ pub fn shutdown() {
     crate::apple::stop();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた交換だけを止めて slot と持ち主を空ける。
+/// 残すと、離れた後も窓（30 秒）の間は電波を使い続け、届いた結果が slot に残って公開入口 [`start_exchange`] が
+/// 画面を開き直すまで `None` を返し続ける。Android は Rust から止める口がなく、交換は窓の終わりか次の開始の置き換えで止まる
+/// （結果は slot を空けたので捨てられる）。
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+fn release_screen() {
+    release_screen_with(|| {
+        #[cfg(any(target_os = "ios", target_os = "macos"))]
+        crate::apple::stop();
+    });
+}
+
+/// [`release_screen`] の本体（試験で停止の依頼先を差し替える）。交換中なら、slot を空ける前に OS へ停止を依頼する。
+/// OS の停止は id を取らないが、slot が画面の要求で埋まっている間は公開入口が始まらないため、止まるのは画面の交換だけ。
+/// 停止は専用キューへの同期の依頼で、戻ってから slot を空けるので、後から始まる公開入口の交換を止めない。錠は握らずに呼ぶ。
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+fn release_screen_with(stop: impl FnOnce()) {
+    let request_id = SCREEN_OWNER.current();
+    if request_id == 0 {
+        return;
+    }
+    if bridge::SLOT.is_pending(request_id) {
+        stop();
+    }
+    bridge::SLOT.clear(request_id);
+    SCREEN_OWNER.release(request_id);
+}
+
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("local-peer-connect").on_exit(crate::shutdown);
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+    let t = t.on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -471,6 +501,69 @@ mod tests {
         let stale = s.generation + 1;
         finish_exchange(&mut s, stale, Ok(None));
         assert_eq!(s.phase, PeerPhase::Exchanging);
+    }
+
+    /// 静的な `bridge::SLOT`・`SCREEN_OWNER` を触る試験を直列にする。
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+    static SLOT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// 公開入口の開始（[`start_exchange`] の slot の取り方。OS の交換は始めない）。
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+    fn begin_public() -> Option<u64> {
+        bridge::SLOT.try_begin_unless(|_| true)
+    }
+
+    /// 画面の破棄は画面の要求だけを外す。交換中は OS へ停止を依頼し、届いた結果は止めずに捨てて公開入口を空ける。
+    /// 公開入口の交換は、画面の持ち主が古い id を指したままでも止めずに残す（#1741）。
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+    #[test]
+    fn screen_release_stops_only_screen_request() {
+        let _g = SLOT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::SLOT.reset();
+        let stops = std::cell::Cell::new(0);
+        let stop = || stops.set(stops.get() + 1);
+        let begin_screen = || SCREEN_OWNER.begin_keeping_foreign(&bridge::SLOT).unwrap();
+
+        let exchanging = begin_screen();
+        release_screen_with(stop);
+        assert_eq!(stops.get(), 1);
+        assert!(!bridge::deliver(exchanging, Ok(None)));
+
+        let done = begin_screen();
+        assert!(bridge::deliver(done, Ok(None)));
+        assert!(
+            begin_public().is_none(),
+            "画面の結果が残る間は公開入口が始まらない"
+        );
+        release_screen_with(stop);
+        assert_eq!(stops.get(), 1, "届いた結果は止めない");
+        let public = begin_public().expect("画面の結果を捨てると公開入口が始まる");
+        bridge::SLOT.clear(public);
+
+        // Android の再生成で画面の要求が消え、持ち主が古い id のまま公開入口が始まった場合。
+        let lost = begin_screen();
+        bridge::SLOT.reset();
+        let public = begin_public().unwrap();
+        assert_eq!(SCREEN_OWNER.current(), lost);
+        release_screen_with(stop);
+        assert_eq!(stops.get(), 1, "公開入口の交換は止めない");
+        assert_eq!(SCREEN_OWNER.current(), 0);
+        assert!(bridge::deliver(public, Ok(None)));
+        assert_eq!(bridge::SLOT.take_ready(public), Some(Ok(None)));
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+    #[test]
+    fn screen_drop_is_registered() {
+        let _g = SLOT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        bridge::SLOT.reset();
+        register_teardown();
+        let screen = SCREEN_OWNER.begin_keeping_foreign(&bridge::SLOT).unwrap();
+        assert!(bridge::deliver(screen, Ok(None)));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(SCREEN_OWNER.current(), 0);
+        assert!(bridge::SLOT.snapshot().is_none());
     }
 
     #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
