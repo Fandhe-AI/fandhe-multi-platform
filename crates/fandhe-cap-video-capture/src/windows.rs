@@ -23,7 +23,8 @@
 //!
 //! パネルの状態は、ワーカーが OS の完了を観測した後にだけ書く。ボタンは命令を立てるだけで、命令は
 //! ワーカーが現在の段と照合して受け付けるか捨てる（`Start` は `Ready`、`Stop` は `Recording`、
-//! `Cancel` は `Ready` / `Recording` のときだけ）。effect が同じ命令を複数回転送しても重複は捨てられる。
+//! `Cancel` は `Ready` / `Starting` / `Recording` のときだけ。`Starting` では開始の完了を待って止める）。
+//! effect が同じ命令を複数回転送しても重複は捨てられる。
 //!
 //! # 並行性（契約表 2・11）
 //!
@@ -483,6 +484,12 @@ mod imp {
                     }
                     self.stop_recording(id);
                 }
+                // 開始の完了待ち（画面の破棄など）。印だけ立て、開始の完了で止めて解放する。
+                (Stage::Starting, PanelOp::Cancel) => {
+                    if let Some(j) = self.cur(id) {
+                        j.cancelling = true;
+                    }
+                }
                 // 状態に合わない命令（重複・遅れて届いた命令）は捨てる。
                 _ => {}
             }
@@ -516,6 +523,13 @@ mod imp {
         fn after_started(&mut self, id: u64, r: windows::core::Result<()>) {
             let Some(j) = self.cur(id) else { return };
             j.op = None;
+            if j.cancelling {
+                // 開始待ちの間に取り消された。始まっていれば止めてから、始まらなければそのまま取り消しで終える。
+                return match r {
+                    Ok(()) => self.stop_recording(id),
+                    Err(_) => self.finish(id, Ok(VideoCaptureOutcome::Cancelled)),
+                };
+            }
             if let Err(e) = r {
                 return self.finish(id, Err(failure_from_hresult(e.code().0)));
             }
