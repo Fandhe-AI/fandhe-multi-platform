@@ -214,6 +214,9 @@ ${android ? `\n[target.'cfg(target_os = "android")'.dependencies]\nfandhe-platfo
 [package.metadata.fandhe]
 id = "${id}"
 ${java ? '\n[package.metadata.fandhe.android]\njava = ["android/java"]\n' : ""}
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true
 `;

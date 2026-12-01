@@ -45,5 +45,8 @@ gradle = ["androidx.security:security-crypto:1.1.0"]
 # SECURE_CREDENTIAL_FILE + ".xml" と一致させる（cargo-fandhe の tests/gen.rs が読み合わせる）。
 backup-exclusions = [{ domain = "sharedpref", path = "fandhe_secure_credential.xml" }]
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true

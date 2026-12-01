@@ -87,5 +87,8 @@ egui_kittest = { workspace = true, features = ["wgpu"] }
 # テストビルド時にだけ eframe の "accesskit" を明示する。
 eframe = { workspace = true, default-features = false, features = ["accesskit"] }
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true

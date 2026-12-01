@@ -77,5 +77,8 @@ frameworks = ["BackgroundTasks"]
 # （不要な `processing` 等は足さない。PiP 用の `audio` は別機能が宣言する）。
 info-plist = { BGTaskSchedulerPermittedIdentifiers = ["com.fandhe.iosapp.background-task"], UIBackgroundModes = ["fetch"] }
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true

@@ -23,5 +23,8 @@ id = "geofence"
 # 半径より良い精度が要る（ACCESS_FINE_LOCATION は geofence だけが求める。現行 Manifest は属性なしの 1 行）。
 permissions = [{ name = "android.permission.ACCESS_FINE_LOCATION" }]
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true

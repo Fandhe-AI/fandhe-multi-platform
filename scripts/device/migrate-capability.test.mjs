@@ -20,6 +20,7 @@ test("renderCargoToml: 公開できる形（publish を止めず、内部依存�
   assert.doesNotMatch(toml, /path\s*=/);
   for (const dep of ["fandhe-core", "fandhe-runtime", "fandhe-platform-android"]) assert.match(toml, new RegExp(`^${dep} = \\{ workspace = true \\}$`, "m"));
   assert.match(toml, /^fandhe-platform-apple = \{ workspace = true, features = \["build"\] \}$/m);
+  assert.match(toml, /^\[package\.metadata\.docs\.rs\]\ntargets = \[/m);
 });
 
 test("stem と Pascal", () => {

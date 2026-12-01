@@ -42,6 +42,13 @@ fn target_os() -> String {
     std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default()
 }
 
+/// docs.rs のビルドか（docs.rs が `DOCS_RS` を設定する）。docs.rs は Linux 上で Apple の SDK・`xcrun` を持たずに
+/// `cargo doc` を回すため、ObjC・Swift のコンパイルを飛ばす。文書の生成はリンクしないので静的ライブラリは要らない（#1226）。
+fn is_docs_rs() -> bool {
+    println!("cargo:rerun-if-env-changed=DOCS_RS");
+    std::env::var_os("DOCS_RS").is_some()
+}
+
 /// ターゲット OS の UI framework 名（iOS は UIKit、それ以外は AppKit）。
 ///
 /// iOS・macOS 共用の `.m` が UI を触るとき、リンク対象を OS で読み分けるために使う。
@@ -159,10 +166,15 @@ pub fn import_link_args(links: &str) {
 ///
 /// `frameworks` はその `.m` が `#import` する framework を完全に書く。
 ///
+/// docs.rs のビルドでは何もしない（[`is_docs_rs`]）。
+///
 /// # Panics
 ///
 /// `src` が `.m` のファイル名でない場合、またはコンパイラが失敗した場合（cc crate による）。
 pub fn compile_objc(src: &str, frameworks: &[&str]) {
+    if is_docs_rs() {
+        return;
+    }
     let lib = Path::new(src)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -254,7 +266,7 @@ fn swift_target(target: &str) -> Option<(&'static str, &'static str, &'static st
 /// `spec.weak` が `true` の framework は弱リンクにする。SDK に無い場合（古い Xcode）は
 /// リンクしない（Swift 側の `canImport` が不成立で Unsupported 経路になるため）。
 /// Apple ツール（`xcrun`）が無いホストでは警告を出してスキップする（型検査専用。リンクは失敗する）。
-/// `spec.require_env`=1（本番・配布ビルド）ではスキップせず panic する。
+/// `spec.require_env`=1（本番・配布ビルド）ではスキップせず panic する。docs.rs のビルドでは何もしない（[`is_docs_rs`]）。
 ///
 /// `rustc-link-arg`（弱リンク・`-rpath`・clang_rt）を出すため、依存元へは自動では伝わらない
 /// （モジュール doc の「制約」）。[`export_link_args`] 用にも記録する。
@@ -263,6 +275,9 @@ fn swift_target(target: &str) -> Option<(&'static str, &'static str, &'static st
 ///
 /// 未対応の `TARGET`、`xcrun` の失敗、swiftc の失敗、`xcrun` が無く `spec.require_env`=1 のとき。
 pub fn compile_swift(spec: &SwiftLib) {
+    if is_docs_rs() {
+        return;
+    }
     let tag = spec.tag;
     let framework = spec.framework;
     println!("cargo:rerun-if-env-changed={}", spec.require_env);

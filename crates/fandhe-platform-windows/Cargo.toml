@@ -15,5 +15,8 @@ raw-window-handle = { workspace = true }
 # WinRT 非同期操作の型（`winrt_async`）。ルート Cargo.toml の `windows-future` コメント参照。
 windows-future = { workspace = true }
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
 [lints]
 workspace = true
