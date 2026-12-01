@@ -66,12 +66,32 @@ pub(super) fn detect_signing() -> Signing {
 
 /// 接続中の iOS 実機の識別子（`run` のときだけ調べる）。
 pub(super) fn detect_devices() -> Vec<String> {
-    output_of(
-        "xcrun",
-        &["devicectl", "list", "devices", "--json-output", "-", "-q"],
-    )
-    .map(|o| parse_devicectl_devices(&o))
-    .unwrap_or_default()
+    list_devices(Command::new("xcrun"))
+}
+
+/// `xcrun devicectl list devices --json-output <一時ファイル> --quiet` の JSON を読む（`xcrun` は試験で差し替える）。
+/// `--json-output` は書き出し先のファイルを取り、標準出力には JSON を出さないため、一時ファイルに出して読み、読んだら消す
+/// （`scripts/ios/verify-device-launch.sh` の `mktemp` と同じ形）。一時ファイルは新規作成に限り（既存・symlink なら諦める）、
+/// 中身は端末の名前・識別子なので本人だけが読める権限で作る。子の出力は捕まえて捨てる（端末の名前を出しうる）。
+fn list_devices(mut xcrun: Command) -> Vec<String> {
+    let path = std::env::temp_dir().join(format!("fandhe-devicectl-{}.json", std::process::id()));
+    let mut new = std::fs::OpenOptions::new();
+    new.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+    if new.open(&path).is_err() {
+        return Vec::new();
+    }
+    let ok = xcrun
+        .args(["devicectl", "list", "devices", "--json-output"])
+        .arg(&path)
+        .arg("--quiet")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    let json = std::fs::read_to_string(&path).ok().filter(|_| ok);
+    let _ = std::fs::remove_file(&path);
+    json.map(|j| parse_devicectl_devices(&j))
+        .unwrap_or_default()
 }
 
 /// `security find-identity -v -p codesigning` の出力で、`identity` に当たる署名 ID の数（SHA-1 で重複を除く）。
@@ -95,7 +115,7 @@ pub fn identity_matches(out: &str, identity: &str) -> usize {
     hits.len()
 }
 
-/// `xcrun devicectl list devices --json-output -` の出力から、使える iOS 実機の識別子を取り出す。
+/// `xcrun devicectl list devices --json-output <ファイル>` の JSON から、使える iOS 実機の識別子を取り出す。
 /// シミュレータ（`reality` が `physical` でない）・iOS 以外・未ペアリング・到達できない（`unavailable`）ものは除く。
 /// 旧来の `*Properties` を先に見て、無ければ置き換え先の `properties` を見る（Xcode 26 は両方を出す）。
 pub fn parse_devicectl_devices(json: &str) -> Vec<String> {
@@ -248,4 +268,43 @@ pub fn device_entitlements(
         out.replace_range(r, &v);
     }
     Ok(out)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// 作り物の xcrun（本物の devicectl は呼ばない）。`--json-output` の次の引数をファイルとみなして JSON を書き、
+    /// 標準出力には何も出さない（本物と同じ）。受け取った引数を `args` に控える。
+    /// 書いた直後のファイルを exec しないよう（並行する試験の fork と重なると ETXTBSY）、`sh <台本>` で読ませる。
+    #[test]
+    fn devices_are_read_from_a_temporary_json_file_that_is_removed() {
+        let dir = std::env::temp_dir().join(format!("fandhe-fake-xcrun-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("作れる");
+        let (fake, args) = (dir.join("xcrun"), dir.join("args"));
+        let json = r#"{"result":{"devices":[{"identifier":"FAKE-ID","hardwareProperties":{"platform":"iOS","reality":"physical"},"connectionProperties":{"pairingState":"paired","tunnelState":"connected"}}]}}"#;
+        std::fs::write(
+            &fake,
+            format!(
+                "printf '%s\\n' \"$@\" > '{}'\nout=; prev=\nfor a in \"$@\"; do [ \"$prev\" = --json-output ] && out=$a; prev=$a; done\n[ \"$out\" = - ] || printf '%s' '{json}' > \"$out\"\n",
+                args.display()
+            ),
+        )
+        .expect("書ける");
+        let mut sh = Command::new("sh");
+        sh.arg(&fake);
+        let got = list_devices(sh);
+        let seen = std::fs::read_to_string(&args).expect("呼ばれた");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, ["FAKE-ID"], "{seen}");
+        let seen: Vec<&str> = seen.lines().collect();
+        let out = seen
+            .iter()
+            .position(|a| *a == "--json-output")
+            .and_then(|i| seen.get(i + 1))
+            .expect("書き出し先を渡す");
+        assert!(*out != "-" && seen.contains(&"--quiet"), "{seen:?}");
+        // 読んだら消す。
+        assert!(!std::path::Path::new(out).exists(), "{out}");
+    }
 }

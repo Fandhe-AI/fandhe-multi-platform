@@ -280,6 +280,9 @@ pub enum Op {
     Serve {
         dir: PathBuf,
     },
+    /// 署名 ID・プロファイルのパス・端末の識別子を扱う手順（中身は `Spawn` か `Copy`）。
+    /// 失敗理由に入力（コマンド行・写し元）を含めず、子の出力は捕まえて捨てる（[`sealed`]）。
+    Sealed(Box<Op>),
 }
 
 /// 対象 OS を決める。省略はホストのデスクトップ OS。決める場所はここだけ（`run_cli` と `prepare` が使う）。
@@ -576,7 +579,7 @@ fn output_of(cmd: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// 手順を順に実行する。子プロセスの出力はそのまま流し、失敗した段を 1 行のエラーで返す。
+/// 手順を順に実行する。子プロセスの出力はそのまま流し（[`Op::Sealed`] は捕まえて捨てる）、失敗した段を 1 行のエラーで返す。
 /// 段の名前しか出さない（コマンド行・環境変数の値は出さない）。
 pub fn execute(ops: &[Op]) -> Result<(), String> {
     for op in ops {
@@ -610,21 +613,56 @@ pub fn execute(ops: &[Op]) -> Result<(), String> {
             Op::CopyDir { from, to } => copy_dir(from, to)?,
             Op::Serve { dir } => serve::serve(dir)?,
             Op::Spawn(s) => {
-                let status = Command::new(&s.program)
-                    .args(&s.args)
-                    .envs(s.env.iter().map(|(k, v)| (k, v)))
+                let status = command(s)
                     .status()
                     .map_err(|e| format!("{} の段を起動できません: {e}", s.stage))?;
-                if !status.success() {
-                    let code = status.code().map_or("シグナルで終了".to_string(), |c| {
-                        format!("終了コード {c}")
-                    });
-                    return Err(format!("{} の段が失敗しました（{code}）", s.stage));
-                }
+                finished(s.stage, status)?;
             }
+            Op::Sealed(op) => sealed(op)?,
         }
     }
     Ok(())
+}
+
+fn command(s: &Step) -> Command {
+    let mut c = Command::new(&s.program);
+    c.args(&s.args).envs(s.env.iter().map(|(k, v)| (k, v)));
+    c
+}
+
+/// 段の終了状態だけをエラーにする。
+fn finished(stage: &str, status: std::process::ExitStatus) -> Result<(), String> {
+    if status.success() {
+        return Ok(());
+    }
+    let code = status.code().map_or("シグナルで終了".to_string(), |c| {
+        format!("終了コード {c}")
+    });
+    Err(format!("{stage} の段が失敗しました（{code}）"))
+}
+
+/// [`Op::Sealed`] の実行。子の出力（devicectl は端末の名前・識別子を、codesign は署名 ID を出しうる）は捕まえて捨て、
+/// 段の名前と終了状態だけを返す。写すときは写し元（プロファイルのパス）を失敗理由に含めない（security.md）。
+fn sealed(op: &Op) -> Result<(), String> {
+    match op {
+        Op::Spawn(s) => {
+            let o = command(s)
+                .output()
+                .map_err(|e| format!("{} の段を起動できません（{}）", s.stage, e.kind()))?;
+            finished(s.stage, o.status).map_err(|e| {
+                format!("{e}。出力は署名 ID・端末の識別子を含みうるため出していません。同じコマンドを手で実行して確かめてください")
+            })
+        }
+        Op::Copy { from, to, within } => {
+            check_within(to, within)?;
+            make_parent(to)?;
+            std::fs::copy(from, to)
+                .map(drop)
+                .map_err(|e| format!("{} へ写せません（{}）", to.display(), e.kind()))
+        }
+        // 封をする手順は Spawn・Copy だけ。それ以外を黙って汎用の経路へ流さない。
+        _ => Err("封をした手順は Spawn か Copy だけです".into()),
+    }
 }
 
 /// 重ね置きが書いたファイルの控え（`to` の直下。`.` 始まりなので重ね置きの対象にならない）。
@@ -843,5 +881,57 @@ mod tests {
         for bad in ["", "wasm-bindgen", "wasm-opt 1.2.3", "0.2.126"] {
             assert_eq!(parse_wasm_bindgen_version(bad), None, "{bad:?}");
         }
+    }
+
+    /// 封をした段は、子の出力（端末の識別子を含みうる）を親へ流さず、失敗理由にも混ぜない。
+    /// 親の標準出力は試験の中から見えないため、試験の実行体を子として起動し直し（`sealed_child`）、その出力を見る。
+    #[cfg(unix)]
+    #[test]
+    fn sealed_spawn_keeps_the_childs_output_and_reports_only_the_status() {
+        let o = Command::new(std::env::current_exe().expect("試験の実行体"))
+            .args([
+                "--exact",
+                "run::tests::sealed_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("FANDHE_SEALED_CHILD", "1")
+            .output()
+            .expect("起動できる");
+        let (out, err) = (
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr),
+        );
+        assert!(o.status.success(), "{out}{err}");
+        assert!(out.contains("1 passed"), "{out}");
+        assert!(
+            !out.contains("FAKE-ID") && !err.contains("FAKE-ID"),
+            "{out}{err}"
+        );
+    }
+
+    /// `sealed_spawn_keeps_the_childs_output_and_reports_only_the_status` から子として起動される。
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "親の試験から起動する"]
+    fn sealed_child() {
+        if std::env::var_os("FANDHE_SEALED_CHILD").is_none() {
+            return;
+        }
+        let step = |script: &str| {
+            Op::Sealed(Box::new(Op::Spawn(Step {
+                stage: "devicectl-install",
+                program: "sh".into(),
+                args: vec!["-c".into(), script.into()],
+                env: Vec::new(),
+            })))
+        };
+        let e = execute(&[step("echo FAKE-ID; echo FAKE-ID >&2; exit 3")]).expect_err("失敗する");
+        assert!(
+            e.starts_with("devicectl-install の段が失敗しました（終了コード 3）。")
+                && !e.contains("FAKE-ID"),
+            "{e}"
+        );
+        execute(&[step("echo FAKE-ID; echo FAKE-ID >&2")]).expect("通る");
     }
 }

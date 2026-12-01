@@ -619,11 +619,11 @@ pub(super) fn prepare(
     let what = match signed {
         Some(s) => {
             let ent = dir.join("device.entitlements");
-            ops.push(Op::Copy {
+            ops.push(Op::Sealed(Box::new(Op::Copy {
                 from: s.profile,
                 to: bundle_dir.join("embedded.mobileprovision"),
                 within: within.clone(),
-            });
+            })));
             ops.push(Op::Write {
                 path: ent.clone(),
                 within: within.clone(),
@@ -642,20 +642,27 @@ pub(super) fn prepare(
         }
     };
     sign.extend(["--timestamp=none".into(), bundle_dir.display().to_string()]);
-    ops.push(Op::Spawn(Step {
+    let codesign = Op::Spawn(Step {
         stage: "codesign",
         program: "codesign".into(),
         args: sign,
         env: Vec::new(),
-    }));
+    });
+    // 実機の codesign は署名 ID を引数に持ち、失敗時に出しうるため出力を捕まえる。
+    ops.push(if device {
+        Op::Sealed(Box::new(codesign))
+    } else {
+        codesign
+    });
     ops.extend(extensions_note("iOS", files, EXTENSIONS));
     ops.push(Op::Say(format!(
         "iOS {what}向けの成果物: {}",
         bundle_dir.display()
     )));
     if let Some(id) = target_device {
+        // devicectl は端末の名前・識別子を出すため、出力を捕まえて終了状態だけを出す。
         let devicectl = |stage, args: &[&str]| {
-            Op::Spawn(Step {
+            Op::Sealed(Box::new(Op::Spawn(Step {
                 stage,
                 program: "xcrun".into(),
                 args: ["devicectl", "device"]
@@ -664,7 +671,7 @@ pub(super) fn prepare(
                     .map(|s| s.to_string())
                     .collect(),
                 env: Vec::new(),
-            })
+            })))
         };
         // 端末の名前・識別子は出さない。
         ops.push(Op::Say("iOS 実機へ入れて起動します".into()));

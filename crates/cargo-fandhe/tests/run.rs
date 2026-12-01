@@ -54,9 +54,17 @@ fn full_env(app: &App) -> Env {
     )
 }
 
+/// 実行するコマンド（`Op::Sealed` の中身も含む）。
 fn spawns(ops: &[Op]) -> Vec<&Step> {
     ops.iter()
-        .filter_map(|o| if let Op::Spawn(s) = o { Some(s) } else { None })
+        .filter_map(|o| match o {
+            Op::Spawn(s) => Some(s),
+            Op::Sealed(b) => match &**b {
+                Op::Spawn(s) => Some(s),
+                _ => None,
+            },
+            _ => None,
+        })
         .collect()
 }
 
@@ -2618,11 +2626,11 @@ fn ios_device_build_bundles_the_profile_and_signs_with_its_entitlements() {
         within: within.clone(),
         body: plist,
     }));
-    assert!(ops.contains(&Op::Copy {
+    assert!(ops.contains(&Op::Sealed(Box::new(Op::Copy {
         from: PROFILE.into(),
         to: bundle.join("embedded.mobileprovision"),
         within: within.clone(),
-    }));
+    }))));
     let ent = dir.join("device.entitlements");
     let body = ops
         .iter()
@@ -2652,9 +2660,12 @@ fn ios_device_build_bundles_the_profile_and_signs_with_its_entitlements() {
     // 書き込みは .app の作り直しの後（コンパイルに失敗しても前回の .app を消さない）。
     let pos = |f: &dyn Fn(&Op) -> bool| ops.iter().position(f).expect("ある");
     let reset = pos(&|o| matches!(o, Op::Reset { dir: d, .. } if *d == bundle));
-    let copy =
-        pos(&|o| matches!(o, Op::Copy { to, .. } if to.ends_with("embedded.mobileprovision")));
-    let sign = pos(&|o| matches!(o, Op::Spawn(s) if s.stage == "codesign"));
+    let copy = pos(
+        &|o| matches!(o, Op::Sealed(b) if matches!(&**b, Op::Copy { to, .. } if to.ends_with("embedded.mobileprovision"))),
+    );
+    let sign = pos(
+        &|o| matches!(o, Op::Sealed(b) if matches!(&**b, Op::Spawn(s) if s.stage == "codesign")),
+    );
     assert!(reset < copy && copy < sign);
     assert!(ops
         .iter()
@@ -2773,6 +2784,43 @@ fn ios_device_prerequisites_are_all_collected_without_values() {
     assert!(errs(prepare(&app, &run, &e))[0].contains("rustup target add aarch64-apple-ios`"));
     // 実機の環境はシミュレータを要らない（simctl・起動中のシミュレータが無くても通る）。
     assert!(prepare(&app, &run, &denv()).is_ok());
+}
+
+/// 署名 ID・プロファイルのパス・端末の識別子を含む手順は、汎用の Spawn・Copy に載せない
+/// （汎用の経路は失敗理由に写し元を書き、子の出力を流すため、値が出る）。
+#[test]
+fn ios_device_values_travel_only_in_sealed_steps() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Run), &denv()).expect("通る");
+    let carrying: Vec<&Op> = ops
+        .iter()
+        .filter(|o| {
+            let d = format!("{o:?}");
+            [IDENTITY, PROFILE, DEVICE].iter().any(|v| d.contains(v))
+        })
+        .collect();
+    // プロファイルの同梱・codesign・devicectl の install と launch。
+    assert_eq!(carrying.len(), 4, "{carrying:?}");
+    for o in carrying {
+        assert!(!matches!(o, Op::Spawn(_) | Op::Copy { .. }), "{o:?}");
+    }
+}
+
+/// プロファイルを写せなくても、失敗理由にそのパスを出さない。
+#[test]
+fn ios_device_profile_copy_failure_does_not_show_the_path() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
+    let op = ops
+        .iter()
+        .find(|o| format!("{o:?}").contains(PROFILE))
+        .expect("プロファイルを同梱する");
+    // PROFILE は作り物のパスで、存在しないため写せない。
+    let e = execute(std::slice::from_ref(op)).expect_err("写せない");
+    assert!(
+        !e.contains("secret-dir") && !e.contains("dev.mobileprovision"),
+        "{e}"
+    );
 }
 
 #[test]

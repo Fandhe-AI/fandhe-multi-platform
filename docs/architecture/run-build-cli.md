@@ -140,7 +140,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   （Xcode の署名と同じ。プロファイルの許す範囲かは見ず、端末の install が止めます）
 - プロファイルは `.app` の `embedded.mobileprovision` として同梱します。プロファイルに端末が含まれるか・期限切れかは見ません（`devicectl` の install が止めます）
 - run は `xcrun devicectl list devices` のうち、ペアリング済みで到達できる iOS の実機（シミュレータを除く）がちょうど 1 台のときだけ進みます。
-  0 台・複数台なら止めます（端末の名前・識別子は出しません）
+  0 台・複数台なら止めます（端末の名前・識別子は出しません）。一覧は一時ファイルに JSON で出して読み、読んだら消します
+- 署名 ID・プロファイルのパス・端末の識別子を扱う段（プロファイルの同梱・実機の codesign・devicectl-install・devicectl-launch）は、
+  子の出力を捕まえて捨て、段の名前と終了状態だけを出します。プロファイルを写せないときも、失敗理由にそのパスを出しません
 - 拡張は `.app` に入れません（シミュレータと同じ）
 
 ### macOS
@@ -176,7 +178,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   Info.plist の `CFBundleIdentifier`・`CFBundleExecutable` が bundle-id・bin 名と一致すること。
   デスクトップ OS（macOS・Windows・Linux）がホストと違えば、アプリを読む前にその 1 行だけで止めます
 - エラーに環境変数の値を出しません（`security.md`）
-- 子プロセスの失敗は出力をそのまま流し、最後にどの段（cargo・wasm-bindgen・wasm-opt・cargo-ndk・gradle・adb-install・adb-start・adb-check・
+- 子プロセスの失敗は出力をそのまま流し（iOS 実機の署名・端末を扱う段は除く）、最後にどの段（cargo・wasm-bindgen・wasm-opt・cargo-ndk・gradle・adb-install・adb-start・adb-check・
   codesign・simctl-install・simctl-launch・devicectl-install・devicectl-launch・app）で止まったかを 1 行出します
   （`app` は macOS の run で起動したアプリ自身の非 0 終了）
 
