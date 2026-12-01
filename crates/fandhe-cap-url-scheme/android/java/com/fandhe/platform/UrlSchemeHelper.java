@@ -14,7 +14,8 @@ import android.net.Uri;
 // `ACTION_VIEW` のときだけ URL を Rust へ渡す（MAIN/LAUNCHER 起動は拒否件数に混ぜない）。他機能の経路は渡さない:
 //   - https の App Links は deep-link の受信箱へ（`DeepLinkLifecycle`）
 //   - `fandhe://web-auth` のコールバックは web-auth-session が確定する（code・state を本受信箱へ流さない、Issue #534）
-// 上の 2 つの判定は他機能の Java に依存せず、同じ条件をここに持つ（機能 crate 同士を Java で結ばない。
+//   - `content:`・`file:` のファイルを開く VIEW は file-association が読む（`FileAssociationHelper`、Issue #451）
+// 上の 3 つの判定は他機能の Java に依存せず、同じ条件をここに持つ（機能 crate 同士を Java で結ばない。
 // web-auth の条件は `WebAuthSessionHelper.isCallback`、https の条件は `DeepLinkHelper.deliver` と一致させる）。
 // null の data はそのまま渡し、Rust 側が拒否として数える。検査（scheme・長さ・制御文字）は Rust に一本化し、
 // ここでは文字列を加工しない。URL はトークンを含みうるためログへ出さない。状態を持たない。
@@ -31,6 +32,10 @@ final class UrlSchemeHelper {
         if (data != null) {
             String scheme = data.getScheme();
             if ("https".equalsIgnoreCase(scheme)) {
+                return;
+            }
+            // ファイルを開く VIEW は file-association が拾う（`FileAssociationHelper.deliver` と一致させる）。
+            if ("content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme)) {
                 return;
             }
             if ("fandhe".equalsIgnoreCase(scheme) && "web-auth".equalsIgnoreCase(data.getAuthority())) {

@@ -75,6 +75,9 @@ V12 の結果、§5.4 の判定はそのまま使う。V14 の結果、受信 Ac
 4. 本体が `nativeAccepts`（共通層の `accepts`）で判定し、続行か取りやめを読み手へ送る。取りやめなら拒否を確定する
 5. 読み手が開いて読み、fd を閉じ、監視を解除してから結果を返す。本体が結果を確定して次へ進む
 
+本体と読み手の間は `Messenger`（oneway の binder）で送る。同じ binder への送信は順序が保たれる。
+送り手の UID が自分でないメッセージは双方で捨てる。
+
 判定を Java に複製しないために手順 3〜4 で往復する。読み取りの成否より先に拒否を確定するのは PR #436 の指摘への対応で、
 `FileInbox` の「拒否は `latest` を変えない」を守るため。
 
@@ -216,6 +219,7 @@ V12 の結果、§5.4 の判定はそのまま使う。V14 の結果、受信 Ac
 ## 10. 実装の順序
 
 1. §3 の V12〜V15 を確かめ、外れがあれば本書を直す（済み。外れは無かった）
-2. `FileInbox` の入口と JNI、読み手の Service、本体のキューを実装する。PR #436 の manifest・intent-filter・`MainActivity` の分岐は流用できる
+2. `FileInbox` の入口と JNI、読み手の Service、本体のキューを実装する（済み。`MainActivity` の分岐の代わりに
+   `FileAssociationLifecycle` が Intent を受ける。状態遷移は `tests/read_queue.rs` が JVM で確かめる）
 3. 止まる送り手のテスト用アプリで、proxy fd・pipe・`query`・`openFile` の各場面を流し、期限後に後続の `.txt` が読めることを確かめる
 4. `file-association.json` の `deferred` を外して `done` にする（#451 の完了条件）

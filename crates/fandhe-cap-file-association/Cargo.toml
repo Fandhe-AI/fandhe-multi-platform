@@ -70,6 +70,28 @@ info-plist = { CFBundleDocumentTypes = [{ CFBundleTypeName = "Plain Text", CFBun
 action = "./?file_launch=1"
 accept = { "text/plain" = [".txt"] }
 
+# Android: `text/plain` の VIEW を MainActivity で受け、別プロセス（`:fileread`）の読み手が読む
+# （docs/architecture/android-file-association-read.md）。`file:` は宣言しない（届いても読まずに拒否する）。
+[package.metadata.fandhe.android]
+java = ["android/java"]
+main-activity-intent-filters = [
+  { actions = ["android.intent.action.VIEW"], categories = ["android.intent.category.DEFAULT"], data = [{ scheme = "content", mimeType = "text/plain" }] },
+]
+
+# Activity のライフサイクルへ参加する非公開 provider（FeatureLifecycleProvider、fandhe-platform-android）。
+[[package.metadata.fandhe.android.components]]
+kind = "provider"
+name = "com.fandhe.platform.FileAssociationLifecycle"
+exported = false
+attributes = { authorities = "${applicationId}.fandhe.file-association" }
+
+# 読み手。止まった読み取りをプロセスの自己終了で回収するため別プロセスにする。URI 許可は UID に付くので isolatedProcess にしない。
+[[package.metadata.fandhe.android.components]]
+kind = "service"
+name = "com.fandhe.platform.FileReadService"
+exported = false
+attributes = { process = ":fileread" }
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
