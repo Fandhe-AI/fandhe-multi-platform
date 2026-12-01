@@ -103,6 +103,8 @@ struct SessionInner {
     dropped: Option<(u64, Arc<AtomicU64>)>,
     /// 基準を返し済みの `clear_epoch`。
     cleared_epoch: u64,
+    /// 画面の「受信開始」で購読を始め、まだ止めていない。画面の破棄で止めるかの判断に使う（#1741）。
+    subscribed: bool,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -124,6 +126,23 @@ impl Session {
     /// 作り直し後の同じ世代の「受信開始」を処理済みとして飲み込むのを防ぐ。poison は無視して進める。
     fn reset(&self) {
         *self.inner.lock().unwrap_or_else(|e| e.into_inner()) = SessionInner::default();
+    }
+
+    /// 記録を捨て、画面が購読を持っていたかを返す（[`release_screen`] の本体）。
+    fn release_screen(&self) -> bool {
+        std::mem::take(&mut *self.inner.lock().unwrap_or_else(|e| e.into_inner())).subscribed
+    }
+}
+
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、ドライバの記録を捨て、画面が始めた購読だけを止める。
+/// 開き直した画面は世代 0 から始まるため、記録を残すと最初の「受信開始」が処理済みとして捨てられる。
+/// 画面が購読していなければ、公開入口の購読は止めない（範囲は `docs/architecture/capability-crate-contract.md`
+/// 3.5 節）。実装は購読を 1 つしか持たないため、画面の購読中に公開入口が始め直した購読は区別できず止める。
+/// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
+fn release_screen() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if SESSION.get().is_some_and(Session::release_screen) {
+        platform_midi().stop();
     }
 }
 
@@ -261,13 +280,16 @@ fn drive(
                 let dropped = Arc::new(AtomicU64::new(0));
                 inner.dropped = Some((generation, dropped.clone()));
                 let sink = make_sink(sender.clone(), generation, settle, now, deadline, dropped);
+                inner.subscribed = true;
                 if let Err(e) = input.start(sink) {
                     inner.starting = None;
+                    inner.subscribed = false;
                     send_update(sender, generation, MidiUpdate::Failed(to_failure(&e)));
                 }
             }
             MidiCommand::Stop => {
                 inner.starting = None;
+                inner.subscribed = false;
                 input.stop();
             }
         }
@@ -312,6 +334,7 @@ fn drive(
                 expire_start(s, generation)
             }));
             // 遅れて確定した購読を残さない。
+            inner.subscribed = false;
             input.stop();
         }
     } else {
@@ -590,10 +613,12 @@ pub fn shutdown() {
     platform_midi().stop();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
-    let t = fandhe_runtime::teardown::Teardown::new("midi").on_exit(crate::shutdown);
+    let t = fandhe_runtime::teardown::Teardown::new("midi")
+        .on_exit(crate::shutdown)
+        .on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -783,6 +808,58 @@ mod tests {
             fake.sink.lock().unwrap().is_some(),
             "リセット後は処理される"
         );
+    }
+
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「受信開始」から動く（#1741）。
+    /// 画面が始めた購読は止める。
+    #[test]
+    fn screen_drop_reopens_from_first_start() {
+        let fake = Fake::new(None, Some(0));
+        let (sender, _rx) = channel();
+        let session = Session::default();
+        let input: Arc<dyn MidiInput> = fake.clone();
+        let mut state = MidiShowState::default();
+        start(&mut state);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        assert!(session.release_screen(), "画面の購読を止める");
+        let mut state = MidiShowState::default();
+        start(&mut state);
+        *fake.sink.lock().unwrap() = None;
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        assert!(
+            fake.sink.lock().unwrap().is_some(),
+            "開き直した画面の要求が通る"
+        );
+    }
+
+    /// 画面が止めた後（購読なし）の破棄は、公開入口の購読を止めない。
+    #[test]
+    fn screen_drop_keeps_public_entry_subscription() {
+        let fake = Fake::new(None, Some(0));
+        let (sender, _rx) = channel();
+        let session = Session::default();
+        let input: Arc<dyn MidiInput> = fake.clone();
+        let mut state = MidiShowState::default();
+        start(&mut state);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        stop(&mut state);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        assert!(!session.release_screen());
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の記録を初期値へ戻す。
+    /// 購読は持たせない（OS 実装を呼ばない）。[`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        SESSION
+            .get_or_init(Session::default)
+            .inner
+            .lock()
+            .unwrap()
+            .handled = 2;
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(SESSION.get().unwrap().inner.lock().unwrap().handled, 0);
     }
 
     #[test]

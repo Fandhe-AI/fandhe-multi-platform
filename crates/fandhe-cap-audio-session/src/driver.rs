@@ -87,6 +87,26 @@ impl Driver {
         }
         *inner = Inner::default();
     }
+
+    /// 握っているセッションは止めずに、記録だけを初期値へ戻す（[`release_screen`] の本体）。
+    fn release_screen(&self) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let guard = inner.guard.take();
+        *inner = Inner {
+            guard,
+            ..Inner::default()
+        };
+    }
+}
+
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、ドライバの記録（処理済みの要求世代・対応範囲の注入済みの印・
+/// 読み戻しの番号）を初期値へ戻す。開き直した画面は世代 0 から始まるため、残すと最初の「開始」が捨てられ、対応範囲も届かない。
+/// 音声セッションはプロセス全体で共有する資源（`Stage::Shared`）なので止めない。終了処理か、開き直した画面の次の
+/// 「開始」が古い guard を解放する（`docs/architecture/capability-crate-contract.md` 3.5 節）。
+fn release_screen() {
+    if let Some(d) = DRIVER.get() {
+        d.release_screen();
+    }
 }
 
 /// Activity 再生成時（`android_main` の再実行）に、握っているセッションを解放し、ドライバの記録を
@@ -313,12 +333,13 @@ pub fn audio_session_show_effect(
     );
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("audio-session")
         .stage(fandhe_runtime::teardown::Stage::Shared)
-        .on_exit(crate::shutdown);
+        .on_exit(crate::shutdown)
+        .on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -587,6 +608,48 @@ mod tests {
         start(&mut r.state);
         r.frame();
         assert_eq!(r.state.phase, AudioSessionPhase::Active);
+    }
+
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、対応範囲が届き、最初の「開始」から動く（#1741）。
+    /// 共有の音声セッション（guard）は画面の破棄では止めず、開き直した画面の「開始」が解放してから始め直す。
+    #[test]
+    fn screen_drop_keeps_shared_session_and_reopens_from_first_start() {
+        let mut r = Rig::new(fake(None, false));
+        start(&mut r.state);
+        r.frame();
+        r.driver.release_screen();
+        assert_eq!(
+            r.fake.stops.load(Ordering::SeqCst),
+            0,
+            "共有の資源は止めない"
+        );
+
+        r.state = AudioSessionShowState::default();
+        r.frame();
+        assert!(r.state.support.is_some(), "対応範囲が届く");
+        start(&mut r.state);
+        r.frame();
+        assert_eq!(r.state.phase, AudioSessionPhase::Active);
+        assert_eq!(
+            r.fake.stops.load(Ordering::SeqCst),
+            1,
+            "古い guard を解放する"
+        );
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`DRIVER`] の記録を初期値へ戻す。
+    /// guard は持たせない（OS 実装を呼ばない）。[`DRIVER`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        {
+            let mut inner = DRIVER.get_or_init(Driver::default).inner.lock().unwrap();
+            inner.handled = 2;
+            inner.support_sent = true;
+        }
+        fandhe_runtime::teardown::run_screen_drop();
+        let inner = DRIVER.get().unwrap().inner.lock().unwrap();
+        assert!(inner.handled == 0 && !inner.support_sent);
     }
 
     #[test]

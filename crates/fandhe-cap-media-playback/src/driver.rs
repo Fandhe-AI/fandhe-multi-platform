@@ -133,18 +133,28 @@ const SETTLE_WINDOW: Duration = Duration::from_secs(2);
 #[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）に、ドライバの記録を破棄して再生を止める。
-/// 画面状態は `default()` に戻るため、処理済み世代を残すと次の「再生」が飲み込まれる。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、
+/// ドライバの記録を破棄して画面の再生を止める。画面状態は `default()` に戻るため、処理済み世代を残すと
+/// 次の「再生」が飲み込まれる。範囲は `docs/architecture/capability-crate-contract.md` 3.5 節。
+/// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
 pub fn reset_pending_tracking() {
-    // Web はネイティブ版の effect を持たない（Activity の再生成も無い）。
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(s) = SESSION.get() {
-        let mut inner = s.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(g) = inner.device_gen {
-            let _ = platform_playback().stop(g);
-        }
-        *inner = SessionInner::default();
+        release_session(s, platform_playback());
     }
+}
+
+/// 今のプレーヤーが画面の読み込んだ世代のときだけ止める。公開入口が読み込み直したプレーヤー
+/// （世代が違う）は公開入口のものなので止めない。記録はどちらでも初期値へ戻す。
+#[cfg(not(target_arch = "wasm32"))]
+fn release_session(session: &Session, pb: &Arc<dyn MediaPlayback>) {
+    let mut inner = session.inner.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(g) = inner.device_gen
+        && pb.snapshot().generation == g
+    {
+        let _ = pb.stop(g);
+    }
+    *inner = SessionInner::default();
 }
 
 fn to_failure(e: &MediaPlaybackError) -> AudioFailure {
@@ -405,10 +415,12 @@ pub fn shutdown() {
     platform_playback().shutdown();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
-    let t = fandhe_runtime::teardown::Teardown::new("media-playback").on_exit(crate::shutdown);
+    let t = fandhe_runtime::teardown::Teardown::new("media-playback")
+        .on_exit(crate::shutdown)
+        .on_screen_drop(crate::reset_pending_tracking);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -1233,6 +1245,56 @@ mod tests {
         *h.session.inner.lock().unwrap() = SessionInner::default();
         h.drive(D);
         assert_eq!(h.fake.0.lock().unwrap().loads, 2);
+    }
+
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「再生」から動く（#1741）。
+    /// 画面の再生は止める。記録が残ると、開き直した画面の世代 1 の要求が処理済みとして捨てられる。
+    #[test]
+    fn screen_drop_reopens_from_first_play() {
+        let mut h = H::new(Fake::new(true));
+        play(&mut h.state);
+        h.drive(D);
+        assert_eq!(h.state.phase, AudioPhase::Playing);
+
+        release_session(&h.session, &h.pb);
+        assert_eq!(h.fake.0.lock().unwrap().stops, 1);
+
+        h.state = AudioPlayState::default();
+        play(&mut h.state);
+        h.drive(D);
+        assert_eq!(h.fake.0.lock().unwrap().loads, 2);
+        assert_eq!(h.state.phase, AudioPhase::Playing);
+    }
+
+    /// 公開入口が読み込み直したプレーヤー（世代が画面の分と違う）は止めず、記録だけを初期値へ戻す。
+    #[test]
+    fn screen_drop_keeps_public_entry_player() {
+        let mut h = H::new(Fake::new(true));
+        play(&mut h.state);
+        h.drive(D);
+        let public = h.pb.load(demo_wav()).unwrap();
+        h.pb.play(public).unwrap();
+        release_session(&h.session, &h.pb);
+        let st = h.fake.0.lock().unwrap();
+        assert_eq!((st.phase, st.stops), (PlaybackPhase::Playing, 0));
+        drop(st);
+        let inner = h.session.inner.lock().unwrap();
+        assert!(inner.handled == 0 && inner.device_gen.is_none());
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の記録を初期値へ戻す。
+    /// プレーヤーは持たせない（OS 実装を呼ばない）。[`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        SESSION
+            .get_or_init(Session::default)
+            .inner
+            .lock()
+            .unwrap()
+            .handled = 2;
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(SESSION.get().unwrap().inner.lock().unwrap().handled, 0);
     }
 
     #[cfg(not(any(
