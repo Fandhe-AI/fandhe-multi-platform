@@ -21,6 +21,8 @@
 //! iOS の背景遷移、Android の `onPause`、Web の `pagehide` / `visibilitychange`（hidden）では一時停止して
 //! `Interrupted` にする。Android の Activity 作り直しでは `release` まで行う。macOS / Windows は窓が
 //! 背面でも再生を続け、終了時は終了処理の登録表（`fandhe_runtime::teardown`）から止める。
+//! 画面（`ProxyApp`）を離れたら、画面が読み込んだ世代の再生だけを止めて追跡を初期値へ戻す（`reset_pending_tracking`、
+//! #1741）。公開入口が読み込み直した再生は止めない。
 //!
 //! # 世代（契約表 2）
 //!

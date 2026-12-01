@@ -178,9 +178,10 @@ pub(crate) fn permission_granted(call_id: u64) -> bool {
     accepted
 }
 
-/// Activity 再生成時（`android_main` の再実行）に、ドライバの記録を捨てて進行中の通話を終わらせる。
-/// 画面状態は再生成で generation 0 に戻るため、残すと次の「着信を模擬する」が処理済みとして
-/// 飲み込まれる。OS 側の着信も残さない（契約表 9）。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、
+/// ドライバの記録を捨てて画面の通話を終わらせる。画面状態は generation 0 に戻るため、残すと次の
+/// 「着信を模擬する」が処理済みとして飲み込まれる。OS 側の着信も残さない（契約表 9）。終わらせるのは
+/// 画面が出した `call_id` だけで、公開入口の通話は止めない（`docs/architecture/capability-crate-contract.md` 3.5 節）。
 pub fn reset_pending_tracking() {
     if let Some(call_id) = SESSION.get().and_then(Session::reset) {
         platform_call_ui().end(call_id);
@@ -380,14 +381,14 @@ pub fn call_ui_show_effect(state: &CallUiShowState, sender: &CompletionSender<Ca
     );
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("call-ui")
+        .on_screen_drop(crate::reset_pending_tracking);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("call-ui")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -721,6 +722,30 @@ mod tests {
         assert!(old.is_some(), "リセット対象の通話がある");
         h.drive();
         assert_eq!(fake.reports.lock().unwrap().len(), 2);
+    }
+
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「着信を模擬する」から動く（#1741）。
+    #[test]
+    fn screen_drop_reopens_from_first_report() {
+        let fake = Fake::new(None, true);
+        let mut h = H::new(&fake);
+        h.report();
+        let id = fake.sink().0;
+        assert_eq!(h.session.reset(), Some(id), "画面の通話だけを終わらせる");
+        h.state = CallUiShowState::default();
+        h.report();
+        assert_eq!(fake.reports.lock().unwrap().len(), 2);
+        assert_eq!(h.state.phase, CallPhase::Ringing);
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の記録を初期値へ戻す。
+    /// 通話は持たせない（OS 実装を呼ばない）。[`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        lock(&SESSION.get_or_init(Session::default).inner).handled = 2;
+        fandhe_runtime::teardown::run_screen_drop();
+        assert_eq!(lock(&SESSION.get().unwrap().inner).handled, 0);
     }
 
     #[test]
