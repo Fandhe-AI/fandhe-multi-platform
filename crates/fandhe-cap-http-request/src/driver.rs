@@ -34,11 +34,17 @@ struct Tracking {
     handled: u64,
     /// 送信中の (id, 見出し)。
     sent: Vec<(u64, &'static str)>,
+    /// マウントの世代。画面を離れるたびに進め、前の画面の Web の poll ループを抜けさせる。
+    generation: u64,
+    /// 今の世代の Web の poll ループが動いているか。
+    polling: bool,
 }
 
 static TRACKING: Mutex<Tracking> = Mutex::new(Tracking {
     handled: 0,
     sent: Vec::new(),
+    generation: 0,
+    polling: false,
 });
 
 fn tracking() -> MutexGuard<'static, Tracking> {
@@ -102,18 +108,21 @@ fn take_orders(state: &HttpRequestState, base: &str) -> Vec<Update> {
 }
 
 /// 届いた結果を取り出す。返した更新は、ロックを放してから画面へ渡す。
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn collect() -> Vec<Update> {
+    collect_from(&mut tracking())
+}
+
+fn collect_from(t: &mut Tracking) -> Vec<Update> {
     let mut updates: Vec<Update> = Vec::new();
-    tracking()
-        .sent
-        .retain(|&(id, label)| match poll_http_request(id) {
-            Some(outcome) => {
-                let line = describe(label, outcome);
-                updates.push(Box::new(move |s| finish(s, id, line)));
-                false
-            }
-            None => true,
-        });
+    t.sent.retain(|&(id, label)| match poll_http_request(id) {
+        Some(outcome) => {
+            let line = describe(label, outcome);
+            updates.push(Box::new(move |s| finish(s, id, line)));
+            false
+        }
+        None => true,
+    });
     updates
 }
 
@@ -121,6 +130,8 @@ fn collect() -> Vec<Update> {
 pub(crate) fn release_screen_requests() {
     let mut t = tracking();
     t.handled = 0;
+    t.generation = t.generation.wrapping_add(1);
+    t.polling = false;
     for (id, _) in t.sent.drain(..) {
         discard_http_request(id);
     }
@@ -140,9 +151,32 @@ pub fn http_request_effect(
     }
 }
 
-/// 送信中の要求を poll するループが動いているか（Web）。
-#[cfg(target_arch = "wasm32")]
-static POLLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 送信中の要求があり、今の世代のループが動いていなければ、動いている印を付けて世代を返す（Web の poll ループの開始）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn start_polling() -> Option<u64> {
+    let mut t = tracking();
+    if t.sent.is_empty() || t.polling {
+        return None;
+    }
+    t.polling = true;
+    Some(t.generation)
+}
+
+/// Web の poll ループの 1 回。世代が変わっていれば（画面を離れた）`None` で、新しい画面の id を取り出さずに抜けさせる。
+/// 2 つ目は送信中が尽きたか。尽きたら画面へ返す前に印を外す（返した後の effect が新しい要求でループを起こし直せるように）。
+#[cfg(any(target_arch = "wasm32", test))]
+fn poll_once(generation: u64) -> Option<(Vec<Update>, bool)> {
+    let mut t = tracking();
+    if t.generation != generation {
+        return None;
+    }
+    let updates = collect_from(&mut t);
+    let idle = t.sent.is_empty();
+    if idle {
+        t.polling = false;
+    }
+    Some((updates, idle))
+}
 
 /// DOM 出力の画面の effect（wasm32 版）。DOM 出力には次のフレームを起こす口が無いため、送信中の要求があるあいだ
 /// 50 ms ごとに poll し、結果が届いたときだけ画面へ返す（poll のたびに組み直すとボタンの click が成立しないため）。
@@ -152,25 +186,21 @@ pub fn http_request_effect(
     applier: &fandhe_platform_web::Applier<HttpRequestState>,
 ) {
     register_teardown();
-    use std::sync::atomic::Ordering::Relaxed;
     // ponytail: 追跡はページで 1 つ。同じ画面を 2 つマウントする構成は扱わない（capability-crate-contract.md §3.5）。
     fandhe_platform_web::on_mount_release("http-request", |_| release_screen_requests());
     for update in take_orders(state, BASE_URL) {
         applier.apply(update);
     }
-    if tracking().sent.is_empty() || POLLING.swap(true, Relaxed) {
+    let Some(generation) = start_polling() else {
         return;
-    }
+    };
     let applier = applier.clone();
     wasm_bindgen_futures::spawn_local(async move {
         loop {
             sleep_ms(50).await;
-            let updates = collect();
-            // 画面へ返す前に止める。返した後の effect が新しい要求でループを起こし直せるように。
-            let idle = tracking().sent.is_empty();
-            if idle {
-                POLLING.store(false, Relaxed);
-            }
+            let Some((updates, idle)) = poll_once(generation) else {
+                return;
+            };
             for update in updates {
                 applier.apply(update);
             }
@@ -262,6 +292,45 @@ mod tests {
                 .contains(&"404: 404 text/plain（9 バイト）not found".to_string())
         );
         assert!(s.in_flight.is_empty());
+    }
+
+    /// 画面を離れてから次の poll の前に開き直して送っても、新しい画面は自分のループを始め、結果は新しい画面へ届く。
+    /// 前の画面のループは新しい画面の結果を取り出さない（破棄済みの applier へ捨てない）。
+    #[test]
+    fn remount_before_next_poll_gets_its_own_loop_and_results() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        release_screen_requests();
+        let (slow, release) = held();
+        let mut old = HttpRequestState::default();
+        send_slow(&mut old);
+        take(&mut old, &slow);
+        let old_loop = start_polling().expect("送信中があればループを始める");
+        release_screen_requests();
+
+        let mut new = HttpRequestState::default();
+        send_get(&mut new);
+        take(&mut new, &echo());
+        let new_loop = start_polling().expect("開き直した画面は自分のループを始められる");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while new.log.is_empty() {
+            assert!(Instant::now() < deadline, "10 秒待っても結果が届かなかった");
+            assert!(
+                poll_once(old_loop).is_none(),
+                "前の画面のループが残っている"
+            );
+            let (updates, _) = poll_once(new_loop).expect("今の世代のループ");
+            apply(&mut new, updates);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(new.in_flight.is_empty());
+        drop(release);
+        release_screen_requests();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while crate::requests::in_use_for_test() > 1 {
+            assert!(Instant::now() < deadline, "10 秒待っても枠が空かなかった");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]

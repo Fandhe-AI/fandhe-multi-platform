@@ -6,7 +6,7 @@
   "platforms": {
     "ios": {
       "status": "done",
-      "detail": "できている（実機確認待ち）",
+      "detail": "できている（iOS 実機確認待ち）",
       "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
       "url": "https://docs.rs/ureq/",
       "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）。iOS の私設 IPv4 宛てのローカルネットワークの許可の要否は実機で決める（http-request.md §12）",
@@ -15,7 +15,7 @@
     },
     "android": {
       "status": "done",
-      "detail": "できている（実機確認待ち）",
+      "detail": "できている（Android 実機確認待ち）",
       "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
       "url": "https://docs.rs/ureq/",
       "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）",
@@ -33,7 +33,7 @@
     },
     "windows": {
       "status": "done",
-      "detail": "できている（実機確認待ち）",
+      "detail": "できている（Windows 実機確認待ち）",
       "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
       "url": "https://docs.rs/ureq/",
       "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）",
