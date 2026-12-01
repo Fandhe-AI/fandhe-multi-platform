@@ -2,7 +2,7 @@
 
 - 対応: Issue #451（親 #102）。未マージの実装は PR #436（ブランチ `feat/418-android-file-association`）
 - 契約の正: `crates/fandhe-cap-file-association/src/contract.rs`（本書は Android 固有の決定だけを書く）
-- 状態: 設計のみ。実装が済むまで対応表の Android セルの `deferred` は外さない
+- 状態: 設計と裏取りが済み、実装中（§10）。実装が済むまで対応表の Android セルの `deferred` は外さない
 
 ## 1. 背景
 
@@ -24,7 +24,8 @@ PR #436 は、届いた `content:` URI を本体プロセスの worker スレッ
 
 ## 3. 裏取りの結果
 
-実測は Android 16（API 36）の arm64 エミュレータ 1 種で、UID の異なる送り手・受け手の検証アプリを使った。実機と他の API レベルは未確認。
+V1〜V11 の実測は Android 16（API 36）の arm64 エミュレータ 1 種で、UID の異なる送り手・受け手の検証アプリを使った。
+V12〜V15 は同じ検証アプリで、API 28・30・34・36 の arm64 エミュレータで確かめた。実機は未確認。
 
 ### 確認済み
 
@@ -45,14 +46,16 @@ PR #436 は、届いた `content:` URI を本体プロセスの worker スレッ
 `killProcess` は `Process.myPid()` と組み合わせて自分の終了に使う（[公式文書](https://developer.android.com/reference/android/os/Process#killProcess(int))）。
 `getType` を止めた送り手では、この環境だと `getType` が打ち切られて `null` を返した。打ち切りの有無には依存せず、§5.3 の期限で扱う。
 
-### 未確認（実装の最初に確かめる）
+### 実装の前に確かめたこと
 
-| # | 確かめること | 外れたときの扱い |
-| --- | --- | --- |
-| V12 | minSdk 24 から現行までと実機で、proxy fd の読み先が `/mnt/appfuse/` で始まること（API 26 未満は API 自体が無い） | 判定を見直す。すり抜けても §5.4 の範囲で止まる |
-| V13 | Files アプリなど通常の送り手の `.txt` が proxy fd でなく読めること | 通常の送り手が proxy fd を返すなら、本設計の範囲では読めない。機能の価値を判断し直す |
-| V14 | 開いた後に受信 Activity が終了しても読み終えられるか | どちらでも嘘の成功にはならない。結果に合わせて §7 の記述を直す |
-| V15 | 画面の回転など Activity の再生成で許可が失われないこと | 失われるなら §7 に書き、再生成中の要求は失敗として扱う |
+| # | 問い | 結果 | 根拠 |
+| --- | --- | --- | --- |
+| V12 | proxy fd の読み先が `/mnt/appfuse/` で始まるか | 始まる。API 28・30・34・36 のすべてで `/mnt/appfuse/<uid>_<n>/<n>` だった。通常のファイルは送り手のパス、pipe は `pipe:[...]` で、どちらも当たらない。API 24・25 は `openProxyFileDescriptor` 自体が無い | 実測。実機は未確認で、公開 API ではない点は変わらない（§5.4） |
+| V13 | Files アプリ（DocumentsUI）の Downloads から渡した `.txt` が proxy fd でなく読めるか | 読める。URI は `com.android.providers.downloads.documents`、読み先は `/storage/emulated/0/Download/<名前>` で、最後まで読めた | 実測（API 28・34・36）。API 30 はエミュレータの入力が効かず未確認 |
+| V14 | 開いた後に受信 Activity が終了しても読み終えられるか | 読み終えられる。終了後は許可が消える（`checkCallingOrSelfUriPermission` が拒否を返す）が、開き済みの fd は通常のファイル・pipe・proxy fd のいずれも最後まで読めた | 実測（API 28・30・34・36） |
+| V15 | 画面の回転など Activity の再生成で許可が失われないか | 失われない。再生成（`savedInstanceState` あり）の後に読み手が開いても許可があり、読めた | 実測（API 28・30・34・36） |
+
+V12 の結果、§5.4 の判定はそのまま使う。V14 の結果、受信 Activity の終了で失敗になるのは開く前に終了した場合だけになる（§7・§8）。
 
 ## 4. 構成
 
@@ -172,6 +175,7 @@ PR #436 は、届いた `content:` URI を本体プロセスの worker スレッ
 | 読み手プロセスの死（abort・監視による自己終了、送り手の死に巻き込まれた場合、その他） | `Unreadable` |
 | proxy fd | `Unreadable` |
 | 開く段の例外・`null`（許可の喪失 `SecurityException` を含む）、読み取りの例外、`checkError` の失敗 | `Unreadable` |
+| 開いた後に受信 Activity が終了した | 読み終えれば受理（V14。開き済みの fd は許可の喪失に影響されない） |
 | 読み手に接続できない（bind 中の期限切れを含む）、待ち行列の溢れ、`UNRECLAIMED` | `Unreadable` |
 
 **3 値について**: この機能に利用者のキャンセル操作は無い。OS が渡したファイルを読むだけで、取り消す画面が無いため。
@@ -193,7 +197,7 @@ PR #436 は、届いた `content:` URI を本体プロセスの worker スレッ
 
 - proxy fd を返す送り手のファイルは読めない。`Unreadable` になる。[公式文書](https://developer.android.com/reference/android/os/storage/StorageManager#openProxyFileDescriptor(int,%20android.os.ProxyFileDescriptorCallback,%20android.os.Handler))が
   用途に挙げるクラウド上のファイルなどが該当しうる
-- 受信 Activity の終了後の読み取り（V6、`Unreadable`。元のファイルは送り手に残る）
+- 開く前に受信 Activity が終了した場合の読み取り（V6、`Unreadable`。元のファイルは送り手に残る。開いた後の終了は V14 のとおり読める）
 - 本体プロセスが死んだ後の再表示と、待ち行列にあった要求
 - 複数プロセスからの受信（受け口は本体の 1 プロセスだけ）
 
@@ -211,7 +215,7 @@ PR #436 は、届いた `content:` URI を本体プロセスの worker スレッ
 
 ## 10. 実装の順序
 
-1. §3 の未確認（V12〜V15）を確かめ、外れがあれば本書を直す
+1. §3 の V12〜V15 を確かめ、外れがあれば本書を直す（済み。外れは無かった）
 2. `FileInbox` の入口と JNI、読み手の Service、本体のキューを実装する。PR #436 の manifest・intent-filter・`MainActivity` の分岐は流用できる
 3. 止まる送り手のテスト用アプリで、proxy fd・pipe・`query`・`openFile` の各場面を流し、期限後に後続の `.txt` が読めることを確かめる
 4. `file-association.json` の `deferred` を外して `done` にする（#451 の完了条件）
