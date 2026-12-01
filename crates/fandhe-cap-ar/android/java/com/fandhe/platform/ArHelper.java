@@ -3,6 +3,8 @@ package com.fandhe.platform;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.graphics.ImageFormat;
+import android.media.Image;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -15,6 +17,7 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 
 import androidx.activity.ComponentActivity;
@@ -31,6 +34,7 @@ import com.google.ar.core.Session;
 import com.google.ar.core.TrackingFailureReason;
 import com.google.ar.core.TrackingState;
 import com.google.ar.core.exceptions.CameraNotAvailableException;
+import com.google.ar.core.exceptions.NotYetAvailableException;
 import com.google.ar.core.exceptions.UnavailableException;
 import com.google.ar.core.exceptions.UnsupportedConfigurationException;
 
@@ -56,6 +60,10 @@ import com.google.ar.core.exceptions.UnsupportedConfigurationException;
 // ライフサイクル: ホストの `onPause`（許可ダイアログによるものを除く）で `Session.pause()`・保持値を捨てて背景を知らせ、
 // `onResume` で `resume`・`epoch` を進めて前景を知らせる。ホストの破棄ではプロセスごと終わる（android-process-lifecycle.md）。
 // 導入・更新の画面（`requestInstall`）は出さない。位置・姿勢・例外のメッセージはログに出さない（例外は型名だけ）。
+//
+// 映像（ar-camera-view、docs/architecture/android-ar-camera-view.md）: 保持値を書いた `update` の直後に同じワーカーで
+// `Frame.acquireCameraImage()` を取り、`nativeOnArFrame` で Rust へ渡してから閉じる。縮める・持つ・変換の頻度を決めるのは
+// Rust（`src/android.rs`）で、ここは画像を `update` の外へ持ち出さない。映像の失敗は追跡の失敗にしない。
 final class ArHelper {
     private static final String TAG = "FandheAr";
 
@@ -88,6 +96,9 @@ final class ArHelper {
     private static native void nativeOnArChanged();
 
     private static native void nativeOnArBackground(boolean background);
+
+    private static native void nativeOnArFrame(long epoch, int width, int height, ByteBuffer y, int yRowStride,
+            ByteBuffer u, ByteBuffer v, int uvRowStride, int uvPixelStride);
 
     private static final Handler WORKER;
 
@@ -390,8 +401,9 @@ final class ArHelper {
         int n = 0;
         float[] tr = null;
         float[] z = null;
+        Frame f;
         try {
-            Frame f = s.update();
+            f = s.update();
             Camera cam = f.getCamera();
             t = trackingCode(cam.getTrackingState(), cam.getTrackingFailureReason());
             if (t == T_NORMAL) {
@@ -411,6 +423,7 @@ final class ArHelper {
             return;
         }
         boolean changed;
+        long ep;
         synchronized (lock) {
             if (generation != gen || state != S_RUNNING || background) {
                 return;
@@ -428,11 +441,44 @@ final class ArHelper {
                 pose[4] = -z[2];
             }
             receivedNanos = SystemClock.elapsedRealtimeNanos();
+            ep = epoch;
         }
         if (changed) {
             nativeOnArChanged();
         }
+        sendFrame(f, ep);
         WORKER.postDelayed(tick, UPDATE_INTERVAL_MS);
+    }
+
+    // `update` の CPU 画像を Rust へ渡す（ワーカー、ロックの外）。形式・面の検査は camera-preview-stream と同じで、
+    // 通らない・取れないときは映像なし。各面は position から remaining 分を `slice()` で渡し（U と V が 1 つの割り当てを
+    // 共有する端末で先頭から読まない）、必要長の検査は Rust の `downscale_yuv420`。毎フレーム起きうるのでログに出さない。
+    private static void sendFrame(Frame f, long ep) {
+        Image image = null;
+        try {
+            image = f.acquireCameraImage();
+            Image.Plane[] planes = image.getPlanes();
+            if (image.getFormat() != ImageFormat.YUV_420_888 || planes.length != 3) {
+                return;
+            }
+            Image.Plane py = planes[0];
+            Image.Plane pu = planes[1];
+            Image.Plane pv = planes[2];
+            if (py.getPixelStride() != 1
+                    || pu.getPixelStride() != pv.getPixelStride()
+                    || pu.getRowStride() != pv.getRowStride()) {
+                return;
+            }
+            nativeOnArFrame(ep, image.getWidth(), image.getHeight(),
+                    py.getBuffer().slice(), py.getRowStride(),
+                    pu.getBuffer().slice(), pv.getBuffer().slice(), pu.getRowStride(), pu.getPixelStride());
+        } catch (NotYetAvailableException | RuntimeException e) {
+            // 映像なし（NotYetAvailable・DeadlineExceeded・ResourceExhausted など）。追跡は続ける。
+        } finally {
+            if (image != null) {
+                image.close();
+            }
+        }
     }
 
     static int trackingCode(TrackingState state, TrackingFailureReason reason) {
