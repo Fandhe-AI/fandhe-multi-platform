@@ -5,7 +5,6 @@ edition = "2021"
 description = "TASK-4.4-S2（REQ-4 / M3）: fandhe-core の Screen<S>/Node<S> を標準 HTML 要素の DOM ツリーとして出力する最小レンダラ（アクセシビリティ・SEO 重視画面向け、独自レンダラ（wasm+WebGL2）とのハイブリッド方式の一方）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
-publish = false
 
 [lib]
 name = "fandhe_web_dom"
@@ -13,14 +12,14 @@ crate-type = ["rlib", "cdylib"]
 
 [build-dependencies]
 # Swift の薄層・弱リンクを持つ機能 crate のリンク指定をホストのテスト実行体へ出し直す（build.rs）。
-fandhe-platform-apple = { path = "../fandhe-platform-apple", features = ["build"] }
+fandhe-platform-apple = { workspace = true, features = ["build"] }
 
 [dependencies]
 # 依存方向は本クレート（最適化レイヤ）→ fandhe-core（共通コア）の一方向
 # （coding-rust.md 準拠）。共通コアへ本クレートの依存を持ち込まない。
-fandhe-core = { path = "../fandhe-core" }
+fandhe-core = { workspace = true }
 # `ImageWidget` の識別子から画素を引く（`image_store`、#1291）。egui 非依存で、依存は fandhe-core のみ。
-fandhe-runtime = { path = "../fandhe-runtime" }
+fandhe-runtime = { workspace = true }
 # 純関数（native `cargo test` 対象）が
 # `fandhe_device::location` の検証・正規化ロジック（`is_valid_fix`/
 # `normalize_axis` 等）を共有するため、wasm32 限定ではなく全ターゲットの依存にする
@@ -28,166 +27,166 @@ fandhe-runtime = { path = "../fandhe-runtime" }
 # 増えない、下の wasm32 向けコメント参照）。同じ最適化レイヤ同士（本クレート ⇔
 # fandhe-render-egui と同様の関係）の依存であり、共通コアとの一方向性は崩さない
 # （coding-rust.md 準拠）。
-fandhe-device = { path = "../fandhe-device" }
+fandhe-device = { workspace = true }
 # file-association の DOM 出力の画面の effect（wasm32 版 `driver::file_association_show_effect`。Web 実装は機能 crate の `web.rs`、#1519）。
-fandhe-cap-file-association = { path = "../fandhe-cap-file-association" }
+fandhe-cap-file-association = { workspace = true }
 # background-download の DOM 出力の画面の effect（wasm32 版 `driver::background_download_effect`。Web 実装は機能 crate の `web.rs`、#1518）。
-fandhe-cap-background-download = { path = "../fandhe-cap-background-download" }
+fandhe-cap-background-download = { workspace = true }
 # share-receive の DOM 出力の画面の effect（wasm32 版 `driver::share_receive_show_effect`。Web 実装は機能 crate の `web.rs`、#1519）。
-fandhe-cap-share-receive = { path = "../fandhe-cap-share-receive" }
+fandhe-cap-share-receive = { workspace = true }
 # accessibility-prefs の Web 実装（`accessibility_prefs_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
-fandhe-cap-accessibility-prefs = { path = "../fandhe-cap-accessibility-prefs" }
+fandhe-cap-accessibility-prefs = { workspace = true }
 # tts の Web 実装（`tts_speak_effect`）は機能 crate にある（#1490）。demo.rs が effect として渡す。
-fandhe-cap-tts = { path = "../fandhe-cap-tts" }
+fandhe-cap-tts = { workspace = true }
 # local-storage-kv の Web 実装（`localStorage`）は機能 crate にある（#1490）。demo.rs がノート保存の初期状態に使う。
-fandhe-cap-local-storage-kv = { path = "../fandhe-cap-local-storage-kv" }
+fandhe-cap-local-storage-kv = { workspace = true }
 # haptics の Web 実装（`haptics_tap_effect`）は機能 crate にある（#1490）。demo.rs が effect として渡す。wasm32 では OS 別の依存が cfg で外れる。
-fandhe-cap-haptics = { path = "../fandhe-cap-haptics" }
+fandhe-cap-haptics = { workspace = true }
 # dynamic-type の Web 実装（`text_scale_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
-fandhe-cap-dynamic-type = { path = "../fandhe-cap-dynamic-type" }
+fandhe-cap-dynamic-type = { workspace = true }
 # share-sheet の Web 実装（`share_text_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-share-sheet = { path = "../fandhe-cap-share-sheet" }
+fandhe-cap-share-sheet = { workspace = true }
 # flashlight の Web 実装（`flashlight_toggle_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
-fandhe-cap-flashlight = { path = "../fandhe-cap-flashlight" }
+fandhe-cap-flashlight = { workspace = true }
 # network-status の Web 実装（`network_status_show_effect`）は機能 crate へ移した（Issue #1456）。demo.rs が effect として渡す。
-fandhe-cap-network-status = { path = "../fandhe-cap-network-status" }
+fandhe-cap-network-status = { workspace = true }
 # location の Web 実装（`location_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
-fandhe-cap-location = { path = "../fandhe-cap-location" }
+fandhe-cap-location = { workspace = true }
 # background-task の DOM 出力の画面の effect（wasm32 版 `driver::background_task_effect`。Web 実装は機能 crate の `web.rs`、#1518）。
-fandhe-cap-background-task = { path = "../fandhe-cap-background-task" }
+fandhe-cap-background-task = { workspace = true }
 # foldable-posture の Web 実装（`foldable_posture_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
-fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
+fandhe-cap-foldable-posture = { workspace = true }
 # camera-preview-stream の DOM 出力の画面の effect（wasm32 版 `driver::camera_preview_stream_show_effect`。Web 実装は機能 crate の `web.rs`、#1516）。
-fandhe-cap-camera-preview-stream = { path = "../fandhe-cap-camera-preview-stream" }
+fandhe-cap-camera-preview-stream = { workspace = true }
 # memory-pressure の Web 実装（`memory_pressure_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
-fandhe-cap-memory-pressure = { path = "../fandhe-cap-memory-pressure" }
+fandhe-cap-memory-pressure = { workspace = true }
 # external-app-launch の Web 実装（`external_app_launch_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
-fandhe-cap-external-app-launch = { path = "../fandhe-cap-external-app-launch" }
+fandhe-cap-external-app-launch = { workspace = true }
 # color-picker の DOM 出力の画面の effect（wasm32 版 `driver::color_picker_pick_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
-fandhe-cap-color-picker = { path = "../fandhe-cap-color-picker" }
+fandhe-cap-color-picker = { workspace = true }
 # camera-capture の DOM 出力の画面の effect（wasm32 版 `driver::camera_capture_effect`。Web 実装は機能 crate の `web.rs`、#1516）。
-fandhe-cap-camera-capture = { path = "../fandhe-cap-camera-capture" }
+fandhe-cap-camera-capture = { workspace = true }
 # digital-credentials の Web 実装（`digital_credentials_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
-fandhe-cap-digital-credentials = { path = "../fandhe-cap-digital-credentials" }
+fandhe-cap-digital-credentials = { workspace = true }
 # app-lifecycle の Web 実装（`app_lifecycle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
-fandhe-cap-app-lifecycle = { path = "../fandhe-cap-app-lifecycle" }
+fandhe-cap-app-lifecycle = { workspace = true }
 # video-capture の DOM 出力の画面の effect（wasm32 版 `driver::video_capture_show_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
-fandhe-cap-video-capture = { path = "../fandhe-cap-video-capture" }
+fandhe-cap-video-capture = { workspace = true }
 # display-refresh-hdr の Web 実装（`display_refresh_hdr_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
-fandhe-cap-display-refresh-hdr = { path = "../fandhe-cap-display-refresh-hdr" }
+fandhe-cap-display-refresh-hdr = { workspace = true }
 # media-cast の DOM 出力の画面の effect（wasm32 版 `driver::cast_show_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
-fandhe-cap-media-cast = { path = "../fandhe-cap-media-cast" }
+fandhe-cap-media-cast = { workspace = true }
 # compose-mail-sms の Web 実装（`compose_mail_sms_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
-fandhe-cap-compose-mail-sms = { path = "../fandhe-cap-compose-mail-sms" }
+fandhe-cap-compose-mail-sms = { workspace = true }
 # barcode-scan の DOM 出力の画面の effect（wasm32 版 `driver::barcode_scan_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
-fandhe-cap-barcode-scan = { path = "../fandhe-cap-barcode-scan" }
+fandhe-cap-barcode-scan = { workspace = true }
 # nfc の Web 実装（`nfc_read_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
-fandhe-cap-nfc = { path = "../fandhe-cap-nfc" }
+fandhe-cap-nfc = { workspace = true }
 # print の Web 実装（`print_page_effect`・`print_screen_page_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
-fandhe-cap-print = { path = "../fandhe-cap-print" }
+fandhe-cap-print = { workspace = true }
 # window-management の Web 実装（`window_management_show_effect`・`web_initial_state`）は機能 crate へ移した（#1485）。demo.rs が使う。
-fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }
+fandhe-cap-window-management = { workspace = true }
 # screen-orientation の Web 実装（`screen_orientation_show_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
-fandhe-cap-screen-orientation = { path = "../fandhe-cap-screen-orientation" }
+fandhe-cap-screen-orientation = { workspace = true }
 # autofill-otp の Web 実装（`autofill_otp_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
-fandhe-cap-autofill-otp = { path = "../fandhe-cap-autofill-otp" }
+fandhe-cap-autofill-otp = { workspace = true }
 # user-idle の Web 実装（`user_idle_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
-fandhe-cap-user-idle = { path = "../fandhe-cap-user-idle" }
+fandhe-cap-user-idle = { workspace = true }
 # safe-area-insets の Web 実装（`safe_area_insets_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
-fandhe-cap-safe-area-insets = { path = "../fandhe-cap-safe-area-insets" }
+fandhe-cap-safe-area-insets = { workspace = true }
 # pen-stylus の Web 実装（`pen_draw_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
-fandhe-cap-pen-stylus = { path = "../fandhe-cap-pen-stylus" }
+fandhe-cap-pen-stylus = { workspace = true }
 # drag-drop の Web 実装（`drag_drop_effect`）は機能 crate へ移した（#1521）。demo.rs が effect として渡す。
-fandhe-cap-drag-drop = { path = "../fandhe-cap-drag-drop" }
+fandhe-cap-drag-drop = { workspace = true }
 # video-transcode の Web 実装（`video_transcode_effect`）は機能 crate へ移した（#1514）。demo.rs が effect として渡す。
-fandhe-cap-video-transcode = { path = "../fandhe-cap-video-transcode" }
+fandhe-cap-video-transcode = { workspace = true }
 # usb-device の Web 実装（`usb_device_show_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
-fandhe-cap-usb-device = { path = "../fandhe-cap-usb-device" }
+fandhe-cap-usb-device = { workspace = true }
 # gamepad の Web 実装（`gamepad_show_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
-fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }
+fandhe-cap-gamepad = { workspace = true }
 # tilt-motion の Web 実装（`tilt_ball_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
-fandhe-cap-tilt-motion = { path = "../fandhe-cap-tilt-motion" }
+fandhe-cap-tilt-motion = { workspace = true }
 # power-state の Web 実装（`power_state_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
-fandhe-cap-power-state = { path = "../fandhe-cap-power-state" }
+fandhe-cap-power-state = { workspace = true }
 # system-accent-color の Web 実装（`system_accent_color_show_effect`）は機能 crate へ移した（#1485）。demo.rs が effect として渡す。
-fandhe-cap-system-accent-color = { path = "../fandhe-cap-system-accent-color" }
+fandhe-cap-system-accent-color = { workspace = true }
 # ar の Web 実装（`ar_show_effect`）は機能 crate へ移した（#1520）。demo.rs が effect として渡す。
-fandhe-cap-ar = { path = "../fandhe-cap-ar" }
+fandhe-cap-ar = { workspace = true }
 # nlp の Web 実装（`nlp_segment_effect`）は機能 crate へ移した（#1490）。demo.rs が effect として渡す。
-fandhe-cap-nlp = { path = "../fandhe-cap-nlp" }
+fandhe-cap-nlp = { workspace = true }
 # mic-record の Web 実装（`mic_record_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
-fandhe-cap-mic-record = { path = "../fandhe-cap-mic-record" }
+fandhe-cap-mic-record = { workspace = true }
 # speech-recognition の Web 実装（`speech_recognize_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
-fandhe-cap-speech-recognition = { path = "../fandhe-cap-speech-recognition" }
+fandhe-cap-speech-recognition = { workspace = true }
 # http-get の Web 実装（`fetch`）。デモ（`mount_http_fetch_screen`）が effect として呼ぶ。
-fandhe-cap-http-get = { path = "../fandhe-cap-http-get" }
+fandhe-cap-http-get = { workspace = true }
 # multi-display の Web 実装（`multi_display_show_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
-fandhe-cap-multi-display = { path = "../fandhe-cap-multi-display" }
+fandhe-cap-multi-display = { workspace = true }
 # audio-devices の Web 実装（`audio_devices_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-audio-devices = { path = "../fandhe-cap-audio-devices" }
+fandhe-cap-audio-devices = { workspace = true }
 # local-fonts の Web 実装（`local_fonts_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-local-fonts = { path = "../fandhe-cap-local-fonts" }
+fandhe-cap-local-fonts = { workspace = true }
 # file-watch の DOM 出力の画面の effect（wasm32 版 `driver::file_watch_show_effect`。Web 実装は機能 crate の `web.rs`、#1514）。
-fandhe-cap-file-watch = { path = "../fandhe-cap-file-watch" }
+fandhe-cap-file-watch = { workspace = true }
 # file-picker・tsv-parse の DOM 出力の画面の effect（wasm32 版 `driver::file_pick_effect`・`tsv_import_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
-fandhe-cap-file-picker = { path = "../fandhe-cap-file-picker" }
+fandhe-cap-file-picker = { workspace = true }
 # photo-picker の DOM 出力の画面の effect（wasm32 版 `driver::photo_pick_effect`。Web 実装は機能 crate の `web.rs`、#1515）。
-fandhe-cap-photo-picker = { path = "../fandhe-cap-photo-picker" }
+fandhe-cap-photo-picker = { workspace = true }
 # on-device-llm の Web 実装（`on_device_llm_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
-fandhe-cap-on-device-llm = { path = "../fandhe-cap-on-device-llm" }
+fandhe-cap-on-device-llm = { workspace = true }
 # contacts の Web 実装（`contact_pick_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
-fandhe-cap-contacts = { path = "../fandhe-cap-contacts" }
+fandhe-cap-contacts = { workspace = true }
 # translation の Web 実装（`translation_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
-fandhe-cap-translation = { path = "../fandhe-cap-translation" }
+fandhe-cap-translation = { workspace = true }
 # media-transcode の Web 実装（`media_transcode_effect`）は機能 crate へ移した（#1514）。demo.rs が effect として渡す。
-fandhe-cap-media-transcode = { path = "../fandhe-cap-media-transcode" }
+fandhe-cap-media-transcode = { workspace = true }
 # app-badge の Web 実装（`app_badge_set_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-app-badge = { path = "../fandhe-cap-app-badge" }
+fandhe-cap-app-badge = { workspace = true }
 # clipboard の Web 実装（`clipboard_text_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-clipboard = { path = "../fandhe-cap-clipboard" }
+fandhe-cap-clipboard = { workspace = true }
 # device-info の Web 実装（`device_info_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-device-info = { path = "../fandhe-cap-device-info" }
+fandhe-cap-device-info = { workspace = true }
 # midi の Web 実装（`midi_show_effect`）は機能 crate へ移した（#1508）。demo.rs が effect として渡す。
-fandhe-cap-midi = { path = "../fandhe-cap-midi" }
+fandhe-cap-midi = { workspace = true }
 # passkey-signin の Web 実装（`passkey_signin_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
-fandhe-cap-passkey-signin = { path = "../fandhe-cap-passkey-signin" }
+fandhe-cap-passkey-signin = { workspace = true }
 # biometric-auth の Web 実装（`biometric_check_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
-fandhe-cap-biometric-auth = { path = "../fandhe-cap-biometric-auth" }
+fandhe-cap-biometric-auth = { workspace = true }
 # screen-capture の Web 実装（`screen_capture_effect`）は機能 crate へ移した（#1513）。demo.rs が effect として渡す。
-fandhe-cap-screen-capture = { path = "../fandhe-cap-screen-capture" }
+fandhe-cap-screen-capture = { workspace = true }
 # eye-dropper の Web 実装（`eye_dropper_pick_effect`）は機能 crate へ移した（Issue #1359）。demo.rs が effect として渡す。
-fandhe-cap-eye-dropper = { path = "../fandhe-cap-eye-dropper" }
+fandhe-cap-eye-dropper = { workspace = true }
 # serial-port の Web 実装（`serial_port_show_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
-fandhe-cap-serial-port = { path = "../fandhe-cap-serial-port" }
+fandhe-cap-serial-port = { workspace = true }
 # fullscreen-immersive の Web 実装（`fullscreen_toggle_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
-fandhe-cap-fullscreen-immersive = { path = "../fandhe-cap-fullscreen-immersive" }
+fandhe-cap-fullscreen-immersive = { workspace = true }
 # screen-wake-lock の Web 実装（`wake_lock_toggle_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
-fandhe-cap-screen-wake-lock = { path = "../fandhe-cap-screen-wake-lock" }
+fandhe-cap-screen-wake-lock = { workspace = true }
 # sleep-lock-events の Web 実装（`sleep_lock_events_show_effect`）は機能 crate へ移した（#1507）。demo.rs が effect として渡す。
-fandhe-cap-sleep-lock-events = { path = "../fandhe-cap-sleep-lock-events" }
+fandhe-cap-sleep-lock-events = { workspace = true }
 # media-playback の DOM 出力の画面の effect（wasm32 版 `driver::audio_play_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
-fandhe-cap-media-playback = { path = "../fandhe-cap-media-playback" }
+fandhe-cap-media-playback = { workspace = true }
 # now-playing-controls の DOM 出力の画面の同期（wasm32 版 `driver::sync_audio_play`。Web 実装は機能 crate の `web.rs`、#1517）。
-fandhe-cap-now-playing-controls = { path = "../fandhe-cap-now-playing-controls" }
+fandhe-cap-now-playing-controls = { workspace = true }
 # notification の Web 実装（`notification_send_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
-fandhe-cap-notification = { path = "../fandhe-cap-notification" }
+fandhe-cap-notification = { workspace = true }
 # bluetooth-le の Web 実装（`ble_scan_effect`）は機能 crate へ移した（#1511）。demo.rs が effect として渡す。
-fandhe-cap-bluetooth-le = { path = "../fandhe-cap-bluetooth-le" }
+fandhe-cap-bluetooth-le = { workspace = true }
 # compass-heading の Web 実装（`compass_show_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
-fandhe-cap-compass-heading = { path = "../fandhe-cap-compass-heading" }
+fandhe-cap-compass-heading = { workspace = true }
 # motion-raw-sensors の Web 実装（`motion_raw_sensors_show_effect`）は機能 crate へ移した（#1506）。demo.rs が effect として渡す。
-fandhe-cap-motion-raw-sensors = { path = "../fandhe-cap-motion-raw-sensors" }
+fandhe-cap-motion-raw-sensors = { workspace = true }
 # payment-request の Web 実装（`payment_request_effect`）は機能 crate へ移した（#1510）。demo.rs が effect として渡す。
-fandhe-cap-payment-request = { path = "../fandhe-cap-payment-request" }
+fandhe-cap-payment-request = { workspace = true }
 # picture-in-picture の DOM 出力の画面の effect（wasm32 版 `driver::pip_show_effect`。Web 実装は機能 crate の `web.rs`、#1517）。
-fandhe-cap-picture-in-picture = { path = "../fandhe-cap-picture-in-picture" }
+fandhe-cap-picture-in-picture = { workspace = true }
 # url-scheme の DOM 出力の画面の effect（wasm32 版 `driver::url_scheme_show_effect`。Web 実装は機能 crate の `web.rs`、#1519）。
 # demo がショートカットの状態の effect（`fandhe-cap-app-shortcuts`）と合成する。
-fandhe-cap-url-scheme = { path = "../fandhe-cap-url-scheme" }
+fandhe-cap-url-scheme = { workspace = true }
 # app-shortcuts の DOM 出力の画面の effect（wasm32 版 `driver::drive_app_shortcuts`。Web 実装は機能 crate の `web.rs`、#1519）。
-fandhe-cap-app-shortcuts = { path = "../fandhe-cap-app-shortcuts" }
+fandhe-cap-app-shortcuts = { workspace = true }
 # Issue #1185: Web 共通層（`Applier`・マウントの生存管理と解放・`png_data_url`）。`dom_tree` が native でも `png_data_url` を使うため全ターゲットの依存にする。
-fandhe-platform-web = { path = "../fandhe-platform-web" }
+fandhe-platform-web = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # 実 DOM 構築（mount.rs）専用。native ビルド（dom_tree.rs / html.rs のみを使う

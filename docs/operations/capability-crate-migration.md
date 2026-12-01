@@ -984,7 +984,8 @@ PiP の切り替わりの口は #1327（§18）で決着していた。はじめ
 
 | 項目 | 扱い |
 |------|------|
-| `crates/fandhe/Cargo.toml` | `[features]` に `<id> = ["dep:fandhe-cap-<id>"]`、`[dependencies]` に `fandhe-cap-<id> = { path = "../fandhe-cap-<id>", optional = true }` を id の順で足す |
+| `crates/fandhe/Cargo.toml` | `[features]` に `<id> = ["dep:fandhe-cap-<id>"]`、`[dependencies]` に `fandhe-cap-<id> = { workspace = true, optional = true }` を id の順で足す |
+| ルートの `Cargo.toml` | `[workspace.dependencies]` に `fandhe-cap-<id> = { path = "crates/fandhe-cap-<id>", version = "<全 crate 共通の版>" }` を名前の順で足す。公開する crate の通常依存には版が要るため（#1216） |
 | `crates/fandhe/src/lib.rs` | `#[cfg(feature = "<id>")] pub mod <stem> { pub use fandhe_cap_<stem>::*; mod driver {} }` を足す。glob で crate ルートを出し、同名の非公開モジュールで機能 crate の `driver` を覆い隠す（入口からドライバへ届かない。consumer-app-structure.md §8.1）。`mod driver {}` には `#[allow(dead_code, hidden_glob_reexports)]` を付ける |
 | 足し忘れ | `crates/fandhe/tests/features.rs` が、`crates/fandhe-cap-*` のすべてに feature・依存・再公開があるかを `cargo test` で検査する |
 
