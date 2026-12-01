@@ -1,7 +1,8 @@
 # HTTP の送信（http-request）の契約
 
 - 対応: Issue #1483（不足を見つけた試行 #1237、Web の http-get の非同期の入口 #1466・#1514）、REQ-21
-- 状態: 実装中（§13 の 1 本目「契約と検証」まで。`crates/fandhe-cap-http-request`）。実装の本で crate の trait doc ができたら、契約の正はそちらへ移し、本書は決定の経緯と実装の本の計画を残す
+- 状態: 実装中（§13 の 2 本目「ネイティブ」まで。`crates/fandhe-cap-http-request`。wasm32 は同期・非同期の入口とも
+  `Unsupported`）。実装の本で crate の trait doc ができたら、契約の正はそちらへ移し、本書は決定の経緯と実装の本の計画を残す
 - 上位の決まり: [capability-crate-contract.md](capability-crate-contract.md)（機能 crate の契約）、
   [consumer-app-structure.md](consumer-app-structure.md) §8.2（状態型に依存しない入口）、
   [device-bridge-contracts.md](device-bridge-contracts.md)（push 前の自己点検）
@@ -167,6 +168,20 @@ device-bridge-contracts.md §8）。
   `Response` の `Debug` は状態コード・`Content-Type`・本文の長さだけを出す
 - ヘッダの値を加工しない（trim しない。device-bridge-contracts.md §8）。前後の空白は §4.3 で断る
 - 送り終えた要求（ヘッダ・本文）は表（§7）に残さない。結果だけを持つ
+- 依存の `ureq` の Trace のログを、ビルドの時点で消す。`ureq` は Trace で URL のパス・クエリ（`DebugUri`）と送受信の
+  バイト列（`ureq-proto` の `log_data`。認証ヘッダ・本文を含む）を出し、アプリが `log` の logger を Trace で入れるだけで
+  秘密が出る。`fandhe-cap-http-request` と `fandhe-cap-http-get` の `Cargo.toml` で `log` に `max_level_debug` を付け
+  （`ureq` と同じネイティブの依存。wasm32 は `ureq` を使わず、付けない）、`trace!` と `log_enabled!(Trace)` を常に偽にする
+  - 代わりに、この 2 つの crate を使うアプリのネイティブのビルドでは Trace のログが全部消える（feature はビルド全体へ
+    効く）。Debug 以下は残り、`ureq` は Debug ではパス・クエリと、決まった名前以外のヘッダの値を伏せる
+  - アプリや別の依存が `log` の `max_level_off`・`max_level_info` など他の `max_level_*` を付けると、`log` の
+    `compile_error!` でビルドが止まる。ログを絞りたいアプリは `release_max_level_*` か実行時の `log::set_max_level` を使う
+  - 守らない: アプリが `release_max_level_trace` を付けた release のビルド。`log` は release で `release_max_level_*` を
+    先に見るため Trace が戻る
+  - `log` の文書はライブラリでこの feature を使わないよう勧める。fandhe はアプリの土台で、利用者の logger の設定で秘密が
+    出ないほうを取った
+  - `release_max_level_debug` にしないのは、開発のビルドでも秘密を出さないため。`ureq` の差し替え（workspace の
+    `[patch]`）は外のアプリのビルドに効かないため取らない
 - 守らない: メモリ上の消去（ゼロ埋め）、平文 `http://`（私設 IPv4）宛てに載せた秘密の盗聴、OS・ブラウザの開発者ツールでの観測
 
 ## 7. 非同期の入口（begin / poll / discard）

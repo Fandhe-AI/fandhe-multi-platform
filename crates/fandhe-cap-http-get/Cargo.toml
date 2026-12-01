@@ -20,6 +20,10 @@ thiserror = { workspace = true }
 # wasm32 では `getrandom` が解決できないため、`ureq` の共通実装（`UreqHttp`）は native に限る。
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { workspace = true }
+# `ureq` が Trace のログへ URL のクエリ・応答の本文を出す経路を、ビルドの時点で消す。feature はビルド全体へ
+# 効くため、この crate を使うアプリでは Trace のログが消え（Debug 以下は残る）、他の `max_level_*` と併用できない。
+# 理由と制約は http-request.md §6。
+log = { version = "0.4", features = ["max_level_debug"] }
 
 # Web 実装（`web.rs`）はブラウザの `fetch` を使う。
 [target.'cfg(target_arch = "wasm32")'.dependencies]

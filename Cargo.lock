@@ -2149,6 +2149,7 @@ dependencies = [
  "fandhe-platform-web",
  "fandhe-runtime",
  "js-sys",
+ "log",
  "serde_json",
  "thiserror 2.0.20",
  "ureq",
@@ -2162,7 +2163,10 @@ name = "fandhe-cap-http-request"
 version = "0.2.0"
 dependencies = [
  "fandhe-device",
+ "fandhe-runtime",
+ "log",
  "thiserror 2.0.20",
+ "ureq",
 ]
 
 [[package]]

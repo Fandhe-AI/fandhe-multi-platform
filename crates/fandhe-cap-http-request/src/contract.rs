@@ -147,14 +147,23 @@ pub trait HttpRequest: Send + Sync {
 
 /// 同期の入口の実装を返す。
 ///
-/// 今はすべての OS で、検証を通した後に `Unsupported` を返す（成功を偽装しない）。ネイティブの `ureq` の実装は
-/// 実装の 2 本目（http-request.md §13）で入る。wasm32 はその後も `Unsupported`（ブラウザの `fetch` は非同期のため）。
+/// ネイティブ（macOS・Windows・Linux・iOS・Android）は `ureq` で送る実装で、期限（15 秒）で必ず戻る。
+/// wasm32 は検証の後に `Unsupported` を返す実装（ブラウザの `fetch` は非同期で同期の入口に載らない。成功を偽装しない）。
 pub fn platform_http_request() -> Box<dyn HttpRequest> {
-    Box::new(UnsupportedHttpRequest)
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Box::new(crate::native::UreqHttpRequest)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Box::new(UnsupportedHttpRequest)
+    }
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 struct UnsupportedHttpRequest;
 
+#[cfg(any(target_arch = "wasm32", test))]
 impl HttpRequest for UnsupportedHttpRequest {
     fn send(&self, request: &Request) -> Result<Response, HttpRequestError> {
         validate(request)?;
@@ -428,8 +437,8 @@ mod tests {
     }
 
     #[test]
-    fn sync_entry_validates_then_reports_unsupported() {
-        let http = platform_http_request();
+    fn wasm32_sync_entry_validates_then_reports_unsupported() {
+        let http = UnsupportedHttpRequest;
         assert_eq!(
             http.send(&Request::new(Method::Get, "http://example.com/")),
             Err(HttpRequestError::InvalidRequest("unsupported url"))
