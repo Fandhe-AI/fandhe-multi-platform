@@ -11,7 +11,7 @@
       "verified": true,
       "api": "CoreMotion（`CMMotionManager.deviceMotion`）",
       "url": "https://developer.apple.com/documentation/coremotion/cmmotionmanager",
-      "note": "実装済み・実機確認済み",
+      "note": "実装済み・実機確認済み。公開入口 `platform_tilt_motion()` は、device motion の無い端末で `Unsupported`、最初の値が届くまでと背景へ回った・前面へ戻った後の次の値までは `NoReading` を返す（`(0, 0)` や suspend 前の値を成功にしない、#1678）",
       "sourceName": [
         "傾き検出（Roll/Pitch）",
         "傾き検出（Roll/Pitch、`CMMotionManager.deviceMotion`）"

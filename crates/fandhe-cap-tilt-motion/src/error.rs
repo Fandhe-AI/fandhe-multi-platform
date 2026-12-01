@@ -10,8 +10,8 @@ pub enum TiltMotionError {
     /// `DeviceError::Internal` に相当する。呼び出し側が固定の識別子を渡す。
     #[error("内部エラーが発生しました: {0}")]
     Internal(&'static str),
-    /// 値がまだ届いていない（購読の直後・ページが非表示の間・Android の `Activity` が前面に無い間）。
-    /// 少し後に読み直せば値が返りうる。返す条件は [`crate::Motion`] の doc の「Web（wasm32）」「Android」節。
+    /// 値がまだ届いていない（購読の直後・ページが非表示の間・Android の `Activity` が前面に無い間・iOS の背景との行き来の直後）。
+    /// 少し後に読み直せば値が返りうる。返す条件は [`crate::Motion`] の doc の「Web（wasm32）」「Android」「iOS」節。
     #[error("傾きの値がまだ届いていません")]
     NoReading,
 }

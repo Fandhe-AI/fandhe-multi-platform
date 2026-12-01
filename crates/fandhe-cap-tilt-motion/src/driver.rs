@@ -79,7 +79,7 @@ const IOS_IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_mi
 static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 
 /// 端末の傾きを `Motion` として返す入口。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
-/// iOS は `CMMotionManager` を直接 pull する実装、Android は Java からの push が書き込む共有の値を読む `AndroidMotion`
+/// iOS は `CMMotionManager` を直接 pull する実装（値が届くまでは `NoReading`。[`crate::Motion`] の doc の「iOS」節）、Android は Java からの push が書き込む共有の値を読む `AndroidMotion`
 /// （センサが無い端末は `Unsupported("motion")`、値が届くまでは `NoReading`。[`crate::Motion`] の doc の「Android」節）、wasm32 は `crate::web::WebMotion`（`deviceorientation` を読む。返す値の契約は
 /// [`crate::Motion`] の doc の「Web（wasm32）」節）。それ以外（macOS・Windows・Linux）は常に `Unsupported("motion")` を返す
 /// `UnsupportedMotion`（画面のスライダーが書く共有の値を傾きの成功として返さない、#1467）。
@@ -206,8 +206,8 @@ fn drive(
 
     // iOS は実センサを pull し、共有状態（`motion`）へ書き込んでから下記で
     // 読み戻す（モジュール doc 参照）。`IosMotion::tilt()` が `Err` を返す
-    // （device motion 非対応、シミュレータ等）場合は共有状態を書き換えず、
-    // 既存の `(0.0, 0.0)` 初期値のまま扱う。
+    // （device motion 非対応・最初の値の前・背景との行き来の直後、#1678）場合は共有状態を書き換えず、
+    // 直前の値（最初は `(0.0, 0.0)` の初期値）のまま扱う。
     #[cfg(target_os = "ios")]
     if let Ok((x, y)) = crate::ios::IosMotion.tilt() {
         motion.set(x, y);

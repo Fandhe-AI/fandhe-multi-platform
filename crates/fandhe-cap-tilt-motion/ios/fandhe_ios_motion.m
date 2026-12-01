@@ -12,9 +12,9 @@
 // 契約（`ios.rs` のコメントと対）:
 //   fandhe_ios_motion_read(&out_x, &out_y) -> 0 で成功。*out_x / *out_y に
 //   -1.0..=1.0 の傾き（現在の UI 向き基準の座標系、符号変換は ios.rs 側の契約）を
-//   書く。device motion のサンプルがまだ届いていない起動直後は (0.0, 0.0) を書いて
-//   0 を返す。1 = 端末が device motion 非対応（シミュレータ等）で out 引数は
-//   書き換えない。呼び出しは egui の update ループ（iOS ではメインスレッド）から
+//   書く。1 = 端末が device motion 非対応（シミュレータ等）。2 = 値なし: サンプルが
+//   まだ届いていない、または最新のサンプルが背景へ回った・前面へ戻った時刻より前（#1678）。
+//   0 以外では out 引数を書き換えない。呼び出しは egui の update ループ（iOS ではメインスレッド）から
 //   のみを想定する（`CMMotionManager` の起動・停止は main スレッドから行う
 //   CoreMotion の作法に合わせる。`UIApplication.connectedScenes` の読み出しも
 //   main スレッド専用のため同じ前提に乗せる）。
@@ -34,6 +34,9 @@
 // `stopDeviceMotionUpdates` を呼ばない
 // （ponytail: 明示停止なしの単純化。バックグラウンドでの電力最適化が要件化したら
 // `UIApplicationDidEnterBackgroundNotification` で止める）。
+// 止めない代わりに、背景へ回った・前面へ戻った時刻（`systemUptime`）より前のサンプルを値なし（2）にし、
+// suspend 前の古い値を返し続けない（Android の `onPause` 後の `NoReading` と揃える、#1678）。
+// サンプルの `timestamp` と比べる形は `fandhe_ios_motion_raw_sensors.m` と同じ。
 
 #import <CoreMotion/CoreMotion.h>
 #import <UIKit/UIKit.h>
@@ -115,6 +118,31 @@ static uint64_t g_device_motion_gen = 0;
 // サンプルをここへ保持する（@synchronized で保護）。tilt と線形加速度の read が共通で読む。
 static CMDeviceMotion *g_latest_motion = nil;
 static NSObject *g_latest_motion_lock = nil;
+
+// tilt が値なしとする境目（`systemUptime`）。`timestamp` がこれより前のサンプルは返さない。
+// 書き手は main キューの observer、読み手は main スレッド専用の `fandhe_ios_motion_read` のため排他は要らない。
+static NSTimeInterval g_tilt_since = 0;
+
+// 背景へ回った・前面へ戻ったときに境目を進める observer を 1 回だけ登録する（main スレッドから呼ぶ）。
+// プロセスの寿命ぶん残す（tilt は device motion を止めないため外す時点が無い）。
+static void FandheTiltObserveLifecycleOnce(void) {
+    static BOOL observing = NO;
+    if (observing) {
+        return;
+    }
+    observing = YES;
+    for (NSNotificationName name in @[
+             UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification
+         ]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name
+                                                        object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(NSNotification *note) {
+                                                      (void)note;
+                                                      g_tilt_since = NSProcessInfo.processInfo.systemUptime;
+                                                    }];
+    }
+}
 
 static NSObject *FandheLatestMotionLock(void) {
     static dispatch_once_t once;
@@ -221,14 +249,13 @@ int32_t fandhe_ios_motion_read(float *out_x, float *out_y) {
     if (fandhe_ios_device_motion_ensure_started() != 0) {
         return 1;
     }
+    FandheTiltObserveLifecycleOnce();
 
     CMDeviceMotion *motion = fandhe_ios_device_motion_latest();
-    if (motion == nil) {
-        // 起動直後、最初のサンプルがまだ届いていない区間（契約: (0.0, 0.0) を
-        // 書いて成功として扱う）。
-        *out_x = 0.0f;
-        *out_y = 0.0f;
-        return 0;
+    if (motion == nil || motion.timestamp < g_tilt_since) {
+        // 最初のサンプルの前と、背景へ回った・前面へ戻った後の次のサンプルの前（ファイル冒頭コメント参照）。
+        // (0.0, 0.0) や古い値を成功にしない（#1678）。
+        return 2;
     }
 
     // `gravity` は端末の物理座標系（portrait 直立時の x: 画面右方向、y: 画面上方向
