@@ -106,7 +106,8 @@ feature に応じて呼んでいました（`crates/fandhe/src/entry/lifecycle.r
 - 登録する処理は、使われていない状態でも 2 回呼ばれても安全にします（停止済みなら何もしない）
 - 他の機能が上に載る共有の OS 資源は `Stage::Shared` にします。`Stage::Feature`（既定）をすべて止めてから止まるため、
   登録順に依らず media-playback → audio-session の順が保たれます。同じ段階の中の順は決めません
-- 画面（`ProxyApp`）の破棄で解放する購読は `on_screen_drop` に登録します（memory-pressure）
+- 画面（`ProxyApp`）の破棄で解放する購読と、effect ドライバが画面のために持つ資源・追跡は `on_screen_drop` に登録します
+  （memory-pressure。範囲は 3.5 節）
 - 守る範囲と守らない範囲（実行中の登録・終了後の登録・並行の実行）は `fandhe_runtime::teardown` のモジュール doc が正です
 
 ```rust
@@ -130,6 +131,52 @@ pub fn platform_hello() -> &'static dyn Greeter {
 入口の先頭の `register_teardown()` を見ます。入口は、crate ルートから出す関数、`driver.rs`・`lib.rs` の `pub fn`、
 公開型（`driver.rs`・`lib.rs` の `pub struct` / `pub enum` と crate ルートが名前で出す型）の `impl` の `fn` です。
 入口 crate から終了処理を直接呼ぶと二重になるため、それも落とします。
+
+### 3.5 画面を離れたときの片付け
+
+「画面を離れた」は `ProxyApp` の破棄を指し、合図は 3.4 節の `on_screen_drop` を使います（#371）。新しい合図は足しません。
+
+| 離れ方 | 起きること | 合図 |
+| --- | --- | --- |
+| `fandhe::app::Menu` で一覧へ戻る（戻るボタン・処理されなかった戻る操作） | 子の `ProxyApp` を捨てる | `on_screen_drop` |
+| 利用者の `ProxyAppDyn` が画面を差し替える | 前の `ProxyApp` を捨てる | `on_screen_drop` |
+| 1 つの `ProxyApp` の中の遷移（`ScreenStack<S>` など状態駆動の画面） | 捨てない。effect は毎フレーム呼ばれ続ける | 無し。effect ドライバが状態から判断する |
+| アプリの終了 | 3.4 節 | `on_exit` |
+| Android の Activity 再生成 | 3.4 節 | `on_android_recreate` |
+| Web の DOM 出力の画面のマウントの破棄 | マウントの資源を捨てる | `on_mount_release`（`fandhe-platform-web`） |
+
+カタログ（`fandhe-gallery`）は 1 プロセスで 1 画面だけを出すため、離れるのは終了と同じです。
+
+#### 片付けるもの
+
+- effect ドライバが画面のために持つ OS の資源（ネイティブのレイヤー・タイマー・セッション）を止めて解放します。
+  picture-in-picture の macOS なら、右下の `AVSampleBufferDisplayLayer` と 1 秒周期の main queue のタイマーです
+- effect ドライバの追跡（処理済みの要求世代・自動の準備を送ったかの印・期限の起点）を初期値へ戻します。
+  次に同じ画面を開くと状態は `Default` から始まり、要求世代も 0 から数え直すためです。追跡が残ると、自動の準備が送られず、
+  利用者の要求も処理済みの世代と重なって捨てられます（picture-in-picture の `Session` の `handled`・`auto_prepared`）
+- 中身は Android の再生成の `reset_*` と同じになることが多く、同じ関数を両方へ登録してかまいません。
+  ただし `reset_*` が公開入口の分まで止める機能は、画面の分だけを止める関数を分けます（次の項）
+
+#### 片付けないもの
+
+- 公開の入口（`platform_<stem>()`・begin / poll / discard）が持つ資源。利用者のアプリが画面の外で使い続けるためです。
+  画面と公開入口が同じ実体を使う機能は、持ち主（`SlotOwner`）が画面のときだけ止めます
+- プロセス全体で共有する資源（`Stage::Shared`。audio-session の音声セッションなど）。終了処理で止めます
+
+#### 守る範囲・守らない範囲
+
+守る:
+
+- `ProxyApp` を捨てるたびに 1 回呼ぶ（`Drop` から `run_screen_drop`）。再び開いた画面は、最初の準備からやり直せる
+- 一覧の表示中に終了しても、終了処理は呼ぶ（`Menu::on_exit`）
+
+守らない:
+
+- 届く先は登録済みの全機能で、捨てた画面が使った機能に限らない。処理は、使っていない状態で呼ばれても、
+  2 回呼ばれても安全にする（3.4 節と同じ）
+- 2 つの `ProxyApp` を同時に動かす構成。片方を捨てると、もう片方の画面の追跡も消える
+- 画面を離れた後も小窓や再生を続けること。続けたい用途は公開の入口を使う
+- 1 つの `ProxyApp` の中の遷移の合図。effect ドライバが状態（表示中の画面）を見て自分で止める
 
 ## 4. 宣言（`[package.metadata.fandhe]`）
 
@@ -304,7 +351,8 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 
 リポジトリの外に、第三者の機能 crate と、それと標準機能 1 つを使うアプリを作り、path 依存でリポジトリの crate を使って確かめました。
 標準機能は `fandhe` の feature を使わず `fandhe-cap-network-status` を直接依存に足しました。
-toolchain は当時のリポジトリと同じ 1.99.1 です（`rust-toolchain.toml` を置く。2026-11-28 からリポジトリは stable に追従）。どちらの crate も `[workspace]` を持つ独立の workspace です。
+toolchain は当時のリポジトリと同じ 1.99.1 です（`rust-toolchain.toml` を置く。2026-11-28 からリポジトリは stable に追従）。
+どちらの crate も `[workspace]` を持つ独立の workspace です。
 
 ```text
 ext/
