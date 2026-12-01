@@ -96,18 +96,35 @@ impl Default for Session {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+impl Session {
+    /// 画面の保留中の要求と期限の起点を捨てる。`os_active` は残し、走っているワーカーが戻るまで次の発送を止める。
+    fn reset(&self) {
+        self.slot.reset();
+        *self.started.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.waiting.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
+
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面の effect だけが使う [`SESSION`] を空ける。
+/// 残すと、取り出す画面の無い結果が slot に残り、開き直した画面の最初の要求が発送されない。
+/// Android の橋渡しの slot は公開入口 [`platform_nfc`] と共有するため空けない（公開入口の待ちを失わせない）。
+/// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
+fn release_screen() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(s) = SESSION.get() {
+        s.reset();
+    }
+}
 
 /// Activity 再生成時（`android_main` の再実行）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の押下が発送されず飲み込まれる。
 /// 古いワーカーの結果は照合で捨てられる。走っている OS 呼び出しは止めず走り切らせる。
 #[cfg(target_os = "android")]
 pub fn reset_pending_tracking() {
-    if let Some(s) = SESSION.get() {
-        s.slot.reset();
-        *s.started.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        *s.waiting.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    }
+    release_screen();
     // Android の橋渡し側の slot も破棄する（保留中の要求を待つワーカーを失敗で戻す）。
     crate::android::reset_pending_tracking();
 }
@@ -361,14 +378,13 @@ mod web_screen {
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("nfc").on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("nfc")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -599,6 +615,21 @@ mod tests {
         assert_eq!(
             platform_nfc().read_one(Duration::ZERO),
             Err(NfcReadFailure::Unsupported)
+        );
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守りを空け、公開入口と共有する
+    /// Android の橋渡しの slot の待ちは残す（#1741）。OS 実装は呼ばない。[`SESSION`] と橋渡しの slot を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        SESSION.get_or_init(Session::default).slot.begin();
+        let public = crate::android::SLOT.begin();
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(SESSION.get().unwrap().slot.snapshot().is_none());
+        assert!(
+            crate::android::SLOT.is_pending(public),
+            "公開入口の待ちは失わない"
         );
     }
 }

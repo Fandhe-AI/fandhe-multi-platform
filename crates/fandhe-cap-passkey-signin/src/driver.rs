@@ -510,14 +510,24 @@ pub(crate) fn fresh_bridge() -> std::sync::MutexGuard<'static, ()> {
     g
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面の分の追跡だけを空ける。
+/// Windows は slot を画面のワーカーだけが使う（公開入口は同期で slot を通らない）ため全部空ける。残すと取り出す画面の
+/// 無い結果が残り、開き直した画面の要求が発送されない。OS の UI はウィンドウに対してモーダルで、走っている間に画面は離れない。
+/// Android は画面の開始が自分の未取得の結果を置き換えるため何もしない（slot は公開入口と共有し、その待ちを失わせない）。
+/// Web はマウントの解放（`crate::web::register_release`）が受け持つ。
+fn release_screen() {
+    #[cfg(target_os = "windows")]
+    bridge::SLOT.reset();
+}
+
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t =
+        fandhe_runtime::teardown::Teardown::new("passkey-signin").on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("passkey-signin")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -807,6 +817,18 @@ mod tests {
                     Ok(Err(PasskeySigninError::Internal))
                 );
                 assert!(begin().is_ok());
+            }
+
+            /// 画面の破棄（登録表の `on_screen_drop`、#1741）は、公開側の届いた未取得の結果を消さない。
+            #[test]
+            fn screen_drop_keeps_public_ready_result() {
+                let _g = fresh();
+                register_teardown();
+                assert!(fandhe_runtime::teardown::registered("passkey-signin"));
+                let id = begin().unwrap();
+                assert!(bridge::deliver(id, Ok(PasskeyOutcome::NotAllowed)));
+                fandhe_runtime::teardown::run_screen_drop();
+                assert_eq!(poll(id), Some(Ok(PasskeyOutcome::NotAllowed)));
             }
 
             /// 再生成の reset は、公開側の届いた未取得の結果を消さない（登録済みを失敗にせず、再試行で重複させない）。
