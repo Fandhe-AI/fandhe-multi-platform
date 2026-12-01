@@ -4,10 +4,21 @@
 //! 捨てる入力は、ネイティブでも断って挙動をそろえる。`Debug` はヘッダの値・本文・URL の userinfo・パス・クエリを出さない。
 
 use std::fmt;
+use std::time::Duration;
 
 use fandhe_device::http::{MAX_BODY_BYTES, check_url};
 
 use crate::error::HttpRequestError;
+
+/// 期限（§5。http-get と同じ値）。起点は送信の開始で、応答の本文の読み終わりまでを含む。
+/// ネイティブは `ureq` の `timeout_global`、Web は `AbortController` のタイマーに使う。
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(15);
+
+/// 失敗（`Redirected`）にする状態コード（§5）。全 3xx。Web は 301・302・303・307・308 をブラウザが
+/// `redirect: "error"` で通信の失敗にするため、ここへ来るのは 304 などの残り（ネイティブとそろえる）。
+pub(crate) fn is_redirect(status: u16) -> bool {
+    (300..400).contains(&status)
+}
 
 /// URL の長さの上限（バイト）。
 const MAX_URL_BYTES: usize = 8 * 1024;
@@ -447,6 +458,19 @@ mod tests {
             http.send(&post()),
             Err(HttpRequestError::Unsupported("http_request"))
         );
+    }
+
+    #[test]
+    fn every_3xx_is_a_redirect() {
+        for (status, want) in [
+            (299, false),
+            (300, true),
+            (304, true),
+            (399, true),
+            (400, false),
+        ] {
+            assert_eq!(is_redirect(status), want, "{status}");
+        }
     }
 
     #[test]

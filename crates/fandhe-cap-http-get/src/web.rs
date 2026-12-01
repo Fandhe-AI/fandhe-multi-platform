@@ -37,7 +37,7 @@
 //!
 //! `crate::contract::TIMEOUT`（15 秒）と同じ値を `AbortController` の期限に使う
 //! （デスクトップと Web で期限を揃える、device-bridge-contracts.md 3 節）。`signal` は
-//! `fetch` と本文の読み取り（`array_buffer()`）の両方に効く。フェッチが先に終わる
+//! `fetch` と本文の読み取り（`ReadableStream`）の両方に効く。フェッチが先に終わる
 //! 通常経路では `clear_timeout_with_handle` でタイマーを解除して `Closure` を drop する
 //! （`fandhe-web-dom` の 旧 `mic_record.rs::Session` と同じ「`forget` しない」方針。`Closure::once_into_js` は
 //! 発火しない場合に `Closure` を解放しない既知の制約があるため使わない、
@@ -45,12 +45,9 @@
 //!
 //! # 本文上限（`MAX_BODY_BYTES`）
 //!
-//! `Content-Length` ヘッダがあれば本文を読む前に確認する。ヘッダが無い・信頼できない
-//! （chunked 応答等）場合に備え、本文は `array_buffer()` で一括確保せず
-//! `ReadableStream`（`response.body()` の reader）でチャンクごとに読み、蓄積量が
-//! `MAX_BODY_BYTES` を超えた時点で reader を `cancel` し `AbortController` も
-//! `abort` して打ち切る（P1 指摘対応。一括確保後の事後確認だと上限がメモリ枯渇防止
-//! として機能しないため）。
+//! 本文は `fandhe_platform_web::read_body_limited`（http-request と共有する土台）で読む。`Content-Length` を
+//! 読む前に確かめ、本文は `ReadableStream` でチャンクごとに数えながら読み、上限を超えた時点で `AbortController` を `abort` し
+//! reader も `cancel` して打ち切る（一括確保後の事後確認だと上限がメモリ枯渇防止として機能しないため）。
 //!
 //! 二重起動防止・画面の固定・結果の書き戻しは `driver.rs`（`http_fetch_effect`）が持つ。本モジュールは
 //! 画面の状態型を知らず、[`fetch_once`] だけを口として出す。
@@ -82,19 +79,8 @@ pub(crate) fn check_status(status: u16) -> Result<(), String> {
     }
 }
 
-/// 本文の長さが上限（[`fandhe_device::http::MAX_BODY_BYTES`]）を超えていないかを
-/// 確認する純関数。
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn check_len(len: u64) -> Result<(), String> {
-    if len > fandhe_device::http::MAX_BODY_BYTES {
-        Err(TOO_LARGE.to_string())
-    } else {
-        Ok(())
-    }
-}
-
 /// `url` が許可される取得先かを判定する純関数（ブラウザ API を呼ばないため
-/// `check_status`/`check_len` と同じく native からもテストできる、`wasm32` gate の
+/// `check_status` と同じく native からもテストできる、`wasm32` gate の
 /// 外に置く）。`crate::contract::UreqHttp::get` のスキーム/ホスト検証（`https://`
 /// 全般、またはループバック/私設 IPv4 宛ての `http://` のみ）と同じ方針を採る
 /// （モジュール doc「取得先」節参照）。相対 URL（スキームを持たない値のうち、
@@ -208,16 +194,17 @@ fn is_local_plain_http_host(host: &str) -> bool {
 #[cfg(target_arch = "wasm32")]
 mod browser {
     use crate::contract::{TIMEOUT, parse_items};
-    use js_sys::Uint8Array;
+    use fandhe_device::http::MAX_BODY_BYTES;
+    use fandhe_platform_web::{BodyError, read_body_limited};
     use wasm_bindgen::JsCast;
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{
-        AbortController, AbortSignal, ReadableStreamDefaultReader, ReadableStreamReadResult,
-        RequestCredentials, RequestInit, RequestRedirect, Response, Window,
+        AbortController, AbortSignal, RequestCredentials, RequestInit, RequestRedirect, Response,
+        Window,
     };
 
-    use super::{NETWORK_FAILURE, TIMEOUT_MESSAGE, check_len, check_status, is_allowed_items_url};
+    use super::{NETWORK_FAILURE, TIMEOUT_MESSAGE, TOO_LARGE, check_status, is_allowed_items_url};
 
     /// 取得先 URL（モジュール doc「取得先」節参照）。実行時の利用者入力で変える経路は
     /// 作らない。
@@ -293,64 +280,17 @@ mod browser {
 
         check_status(response.status())?;
 
-        // Content-Length があれば本文を読む前に確認する（chunked 応答は本文読み取り後の
-        // 再確認に委ねる、モジュール doc「本文上限」節参照）。
-        if let Ok(Some(header)) = response.headers().get("content-length")
-            && let Ok(len) = header.parse::<u64>()
-        {
-            check_len(len)?;
-        }
-
-        let bytes = read_body_limited(&response, controller, &signal).await?;
+        let bytes = read_body_limited(&response, MAX_BODY_BYTES, controller)
+            .await
+            .map_err(|e| match e {
+                BodyError::TooLarge => TOO_LARGE.to_string(),
+                BodyError::Failed => network_or_timeout(&signal),
+            })?;
 
         parse_items(&bytes)
     }
 
-    /// 本文を `ReadableStream` でチャンクごとに読み、蓄積量が `MAX_BODY_BYTES` を
-    /// 超えた時点で打ち切る（モジュール doc「本文上限」節参照、P1 指摘対応）。
-    /// `response.body()` が無い（本文なし）場合は空を返す。
-    async fn read_body_limited(
-        response: &Response,
-        controller: &AbortController,
-        signal: &AbortSignal,
-    ) -> Result<Vec<u8>, String> {
-        let Some(stream) = response.body() else {
-            return Ok(Vec::new());
-        };
-        let reader: ReadableStreamDefaultReader = stream
-            .get_reader()
-            .dyn_into()
-            .map_err(|_| NETWORK_FAILURE.to_string())?;
-
-        let mut bytes: Vec<u8> = Vec::new();
-        loop {
-            let read_result = JsFuture::from(reader.read())
-                .await
-                .map_err(|_| network_or_timeout(signal))?;
-            let read_result: ReadableStreamReadResult = read_result.unchecked_into();
-            if read_result.get_done().unwrap_or(true) {
-                break;
-            }
-            let chunk = Uint8Array::new(&read_result.get_value());
-            // `Content-Length` の無い応答（chunked 等）で単一チャンクが上限を超えることが
-            // あるため、コピー前に `chunk.length()` と既読量の合計を確認する。確保
-            // （`to_vec`/`extend_from_slice`）してから上限判定すると、超過分を含む
-            // バッファを確保してしまいメモリ枯渇防止として機能しない（P1 指摘対応、
-            // security.md A05）。
-            if let Err(err) = check_len(bytes.len() as u64 + chunk.length() as u64) {
-                // 上限超過。reader を解放し `AbortController` も abort して基盤の
-                // ネットワーク転送自体を打ち切る（結果は無視してよい。呼び出し元へは
-                // 既に確定した `err` を返す）。
-                let _ = JsFuture::from(reader.cancel()).await;
-                controller.abort();
-                return Err(err);
-            }
-            bytes.extend_from_slice(&chunk.to_vec());
-        }
-        Ok(bytes)
-    }
-
-    /// `fetch`/`array_buffer` の reject を、`abort` 済みなら期限切れ、それ以外は
+    /// `fetch`・本文の読み取りの reject を、`abort` 済みなら期限切れ、それ以外は
     /// 通信失敗（モジュール doc「ブラウザ側の失敗の畳み込み」節参照）へ写す。
     fn network_or_timeout(signal: &AbortSignal) -> String {
         if signal.aborted() {
@@ -380,19 +320,6 @@ mod tests {
         assert_eq!(check_status(300), Err("HTTP 300".to_string()));
         assert_eq!(check_status(404), Err("HTTP 404".to_string()));
         assert_eq!(check_status(500), Err("HTTP 500".to_string()));
-    }
-
-    #[test]
-    fn len_within_limit_is_ok() {
-        assert!(check_len(fandhe_device::http::MAX_BODY_BYTES).is_ok());
-    }
-
-    #[test]
-    fn len_over_limit_is_failure() {
-        assert_eq!(
-            check_len(fandhe_device::http::MAX_BODY_BYTES + 1),
-            Err(TOO_LARGE.to_string())
-        );
     }
 
     #[test]
