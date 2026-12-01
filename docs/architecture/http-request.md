@@ -93,6 +93,10 @@ pub fn discard_http_request(request_id: u64) -> bool;
 - `check_url` に「`\` を含む URL を断る」を足す。ブラウザの URL 解釈は特別スキームで `\` を `/` と同じに扱うため、
   `http://<公開ホスト>\@127.0.0.1/` は `check_url` ではループバック宛て、ブラウザでは公開ホスト宛ての平文になる。
   ネイティブ（`ureq` が使う URI の解釈）は `\` を受け付けないため、断っても今の利用者の挙動は変わらない
+- `check_url` に「userinfo（`user:pass@`）を含む URL を断る」を足す。今の `check_url` は `@` の前を捨てて宛先を判定し、
+  受け入れている。userinfo は秘密（§6）で、`Debug` で伏せるより入口で断るほうが漏れる経路が残らない。
+  認証は `Authorization` ヘッダで渡す。`check_url` は http-get・背景ダウンロード・背景アップロードと共有するため、
+  これらも userinfo つきの URL を検証の失敗で断るようになる（userinfo で認証していた利用者は http-request へ移る）
 - ASCII だけを受ける（国際化ドメイン名は punycode、パス・クエリは百分率符号化してから渡す）。長さは 8 KiB まで
 - 相対 URL は受けない（Web も絶対 URL）。ネイティブに基準の URL が無く、OS をまたいで同じ要求にならないため
 - 平文 `http://` の私設 IPv4 許可は、http-get と同じく開発・実機確認用（Issue #660）。宛先のホストを実行時の利用者の入力で
@@ -151,13 +155,13 @@ pub fn discard_http_request(request_id: u64) -> bool;
 
 ## 6. 秘密の扱い
 
-認証のトークン（`Authorization` 等のヘッダの値）・URL のクエリ・要求と応答の本文を、秘密として扱う（security.md・
+認証のトークン（`Authorization` 等のヘッダの値）・URL の userinfo（`user:pass@`。§4.1 で断る）・URL のクエリ・要求と応答の本文を、秘密として扱う（security.md・
 device-bridge-contracts.md §8）。
 
 - ログ・標準エラー・ブラウザの `console` へ出さない。crate は URL・ヘッダ・本文を出力する経路を持たない
 - エラー文に含めない。`HttpRequestError` は固定の文言だけを持ち、`ureq` のエラーの文字列（`BadUri` は URI を含む）や
   ブラウザの例外の文字列をそのまま入れない
-- `Request` の `Debug` はメソッド・スキームとホスト・ヘッダの名前だけを出し、ヘッダの値・パス・クエリ・本文は伏せる。
+- `Request` の `Debug` はメソッド・スキームとホスト・ヘッダの名前だけを出し、ヘッダの値・userinfo・パス・クエリ・本文は伏せる（userinfo は §4.1 で断るが、`Debug` も検証の前の値を出しうるため）。
   `Response` の `Debug` は状態コード・`Content-Type`・本文の長さだけを出す
 - ヘッダの値を加工しない（trim しない。device-bridge-contracts.md §8）。前後の空白は §4.3 で断る
 - 送り終えた要求（ヘッダ・本文）は表（§7）に残さない。結果だけを持つ
@@ -237,7 +241,8 @@ capability-crate-contract.md §3.2 の begin / poll / discard の形に従う。
 | Web（wasm32） | ブラウザの `fetch` + `AbortController`（非同期の入口だけ） | 無し。宛先のサーバーが CORS で許す必要がある（`Authorization`・`Content-Type: application/json` は preflight を起こす） |
 
 - 新しい依存は足さない。ネイティブは今の `ureq` 3（`rustls`）で、メソッド・ヘッダ・本文の送信（`DELETE` の本文は
-  `force_send_body`）・状態コードを失敗にしない設定（`http_status_as_error(false)`）・プロキシ無効・期限が足りる。
+  `force_send_body`）・状態コードを失敗にしない設定（`http_status_as_error(false)`）・リダイレクトを追わない設定
+  （`max_redirects(0)`。http-get と同じ。Web の `redirect: "error"` と揃える。§5）・プロキシ無効・期限が足りる。
   Web は今の `web-sys` に feature（`Headers` の設定・本文の `Uint8Array`）を足すだけ
 - Web の本文の上限つきの読み取りは、http-get の `web.rs` と同じ処理になる。2 機能で使う Web の定型として
   `fandhe-platform-web` へ移して共有する（consumer-app-structure.md §8 の表の「OS 層の定型」）
@@ -272,7 +277,7 @@ capability-crate-contract.md §3.2 の begin / poll / discard の形に従う。
 
 | 本 | 中身 | 担当 | 目安 |
 | --- | --- | --- | --- |
-| 1. 契約と検証 | crate `fandhe-cap-http-request` を新設。`Method`・`Request`・`Response`・`HttpRequestError`・§4 の検証・§6 の `Debug`・宣言（`INTERNET`）・`fandhe` の feature。`check_url` の `\` を断る変更と試験。OS に触れない | platform-builder | 400 行 |
+| 1. 契約と検証 | crate `fandhe-cap-http-request` を新設。`Method`・`Request`・`Response`・`HttpRequestError`・§4 の検証・§6 の `Debug`・宣言（`INTERNET`）・`fandhe` の feature。`check_url` の `\`・userinfo を断る変更と試験。OS に触れない | platform-builder | 400 行 |
 | 2. ネイティブ（macOS・Windows・Linux・iOS・Android） | 同期の入口（`ureq`）と、非同期の入口の表（§7。スレッド・上限・再描画・失われた要求・終了処理）。試験はローカルのサーバー（http-get の試験と同じ手法）で、状態コード・リダイレクト・上限・期限・discard・上限の `Busy` を固める | platform-builder | 450 行 |
 | 3. Web | `web.rs`（`fetch`・`AbortController`・期限・discard の取り消し）と wasm32 の表、同期の入口の `Unsupported`。本文の上限つきの読み取りを `fandhe-platform-web` へ移し、http-get の `web.rs` もそれを使う | web-builder | 450 行 |
 | 4. カタログの画面と対応表 | 画面（`fandhe-core/src/screens/`）・effect ドライバ・確認用の送信先（Node の標準モジュールだけで書く、本文をそのまま返すローカルのサーバー）・対応表 `http-request.json`・http-get の `note`（§10） | core-builder・platform-builder | 400 行 |
