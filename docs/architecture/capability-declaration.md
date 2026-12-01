@@ -95,6 +95,14 @@ identity = true
 action = "./"
 method = "GET"
 params = { text = "share_text", url = "share_url" }
+
+[[package.metadata.fandhe.web.manifest.shortcuts]]  # 配列のメンバーは [[...]] で 1 件ずつ書く
+name = "デモを開く"
+url = "./?url=web%2Bfandhe%3A%2F%2Fshortcut%2Fopen-demo"
+
+[[package.metadata.fandhe.web.manifest.file_handlers]]
+action = "./?file_launch=1"
+accept = { "text/plain" = [".txt"] }
 ```
 
 先行 5 機能の例は `crates/cargo-fandhe/tests/fixtures/` にあります。
@@ -120,7 +128,7 @@ params = { text = "share_text", url = "share_url" }
 | `components` | `<activity>`・`<activity-alias>`・`<service>`・`<receiver>`・`<provider>` | `exported` は省略不可。`attributes` は他の `android:*` 属性。`activity-alias` は `target-activity` が必須で、alias は対象の後に出す |
 | `backup-exclusions` | `res/xml` のバックアップ規則 2 本と、`<application>` の `dataExtractionRules`・`fullBackupContent` | 除外だけで、`include`・`allowBackup` は書けない（`include` が 1 件でもあると「それ以外は全部外れる」に意味が反転し、依存 crate がアプリのバックアップ範囲を変えられるため）。`domain` は `root`・`file`・`database`・`sharedpref`・`external`。常に `cloud-backup`・`device-transfer`・`full-backup-content` の 3 か所へ同じ内容を出す |
 | `windows.identity` | パッケージ ID | 生成は #1208 |
-| `web.manifest` | Web App Manifest のメンバー | 書けるのは `share_target` だけ（許可リスト）。基礎 manifest へ足される（7 節、#1238） |
+| `web.manifest` | Web App Manifest のメンバー | 書けるのは `share_target`・`shortcuts`・`file_handlers` だけ（許可リスト、#1627）。基礎 manifest へ足される（7 節、#1238）。値はアプリに依らない形で書く |
 | `web.files` | `cargo fandhe run\|build --os web` の成果物の直下 | crate からの相対パスで、通常ファイルだけ。写し先の名前はパスの最後の要素で、`<id>-` で始める（Service Worker のスクリプトなど、#1518）。`gen` は出さない |
 
 選んだ理由は次のとおりです。
@@ -132,6 +140,10 @@ params = { text = "share_text", url = "share_url" }
 - `flags` を enum にするのは、綴り間違いを `check` で落とすためです。Android がフラグを足し、使う機能が出たら足します
 - `queries` を action だけに限るのは、`<package>` や `QUERY_ALL_PACKAGES` で端末のアプリ一覧が見えると、不要なパッケージ可視性を依存 crate が広げられるためです。tts・音声認識のように、エンジンやサービスの検出に要る action だけを書きます
 - `main-activity-attributes` を許可リストにするのは、MainActivity がアプリ本体の入口で、`exported`・`launchMode`・`taskAffinity`・`permission` などを依存 crate が書き換えると、起動不能やタスク乗っ取りにつながるためです。`web.manifest` と同じ形で、要る機能が出たら足します
+- `shortcuts`・`file_handlers` を機能の宣言に置くのは、機能を外したアプリの manifest に欄が残らないようにするためです（#1627）。
+  値は iOS の `UIApplicationShortcutItems`・`CFBundleDocumentTypes` と同じく機能 crate が固定で持ちます。着地 URL には受け口のクエリ
+  （url-scheme の `url`）か目印のクエリ（file-association の `file_launch`）だけを入れ、`?screen=` のようなアプリ固有の値は入れません。
+  どの画面を出すかは、アプリがクエリから決めます（`fandhe-web-dom` の `index.html` が `share_text` で共有の画面を選ぶのと同じ）
 - alias の対象を同じ宣言内に限るのは、別機能の Activity を指すと、その機能を選ばないアプリで Manifest が壊れるためです。`target-activity` を専用の欄にしたのは、必須・参照先の検査・出力順の制御に使うためです
 
 ## 3. 検証規則
@@ -152,7 +164,17 @@ params = { text = "share_text", url = "share_url" }
 - パスは相対のみです（空・絶対・`..`・`\`・`:` は拒否）。実在と、symlink 解決後に crate 内に収まることも確かめます
 - `backup-exclusions` の `domain` は `root`・`file`・`database`・`sharedpref`・`external` だけです。`path` は相対パスの規則に加えて、`.` のセグメント（ドメイン全体の除外になり、依存 crate がアプリ全体のバックアップを止められるため）、空のセグメント（`a//b`・末尾 `/`。同じ対象の別の綴りが照合をすり抜けるため）、`"`（verify-scope が aapt2 の出力から値を切り出せないため）を拒否します。同じ `(domain, path)` の重複は拒否します
 - 文字列と plist の値に制御文字は置けません
-- `web.manifest` のキーは許可リスト（`share_target`）だけで、値はオブジェクトです。`start_url`・`scope`・`name`・`icons` などアプリの同一性に関わる値を、依存 crate が書き換えられないようにするためです。別のメンバーを機能へ移すときは許可リストに足します
+- `web.manifest` のキーは許可リスト（`share_target`・`shortcuts`・`file_handlers`）だけです。`start_url`・`scope`・`name`・
+  `icons` などアプリの同一性に関わる値を、依存 crate が書き換えられないようにするためです。別のメンバーを機能へ移すときは
+  許可リストに足します。値の形はメンバーごとに決めます（#1627）
+  - `share_target`: オブジェクト
+  - `shortcuts`: 1 件以上のオブジェクトの配列。要素のキーは `name`（空でない文字列）と `url` の 2 つだけで、どちらも必須です
+  - `file_handlers`: 1 件以上のオブジェクトの配列。要素のキーは `action` と `accept` の 2 つだけで、どちらも必須です。
+    `accept` は 1 件以上のオブジェクトで、キーは MIME 型（`type/subtype`。小文字英数字と `.`・`+`・`-`）、値は 1 件以上の拡張子
+    （`.` に続く小文字英数字）の配列です
+  - `shortcuts` の `url` と `file_handlers` の `action` は `./` で始まる相対 URL で、`..` のセグメント・`\`・`//` を含みません。
+    依存 crate が scope の外や別のオリジンへ誘導できないようにするためです
+  - `icons` などの他のキーは、要る機能が出たら足します（未知のキーは拒否します）
 - `web.files` は相対パスの規則と実在に加えて、通常ファイルであること（symlink は解決後に crate 内の通常ファイルなら可）を
   確かめます。写し先の名前は `<id>-` で始め、小文字英数字と `.`・`_`・`-` だけ（末尾の `.` は不可）で、宣言内で重複できません。依存 crate が `index.html`・`manifest.webmanifest`・
   wasm-bindgen の出力（`<lib 名>.js` など。lib 名は `-` を含みません）を差し替えられないようにするためです。別の機能や
@@ -182,7 +204,7 @@ params = { text = "share_text", url = "share_url" }
 | `java`・`res`・`sources` | 統合しない。crate ごとに集める。同名リソースの衝突は Gradle のマージに任せる |
 | `web.files` | 統合しない。crate ごとに集める。写し先の名前が別の機能・アプリの `web/` 直下と重なれば `run\|build --os web` がエラー |
 | `windows.identity` | どれかが true なら true |
-| `web.manifest` | `info-plist` と同じ（同じ値は 1 つ、配列は和集合、オブジェクトは再帰、不一致はエラー）。`share_target` は manifest に 1 つしか置けないため、2 機能が違う値を書くとエラー |
+| `web.manifest` | `info-plist` と同じ（同じ値は 1 つ、配列は和集合、オブジェクトは再帰、不一致はエラー）。`share_target` は manifest に 1 つしか置けないため、2 機能が違う値を書くとエラー。`shortcuts`・`file_handlers` は配列の和集合（同じ要素は 1 つ、機能の id 順） |
 
 エラーには欄と、食い違った 2 機能の id を含めます。
 
@@ -191,6 +213,8 @@ params = { text = "share_text", url = "share_url" }
 | 項目 | 理由・足す条件 |
 |------|--------------|
 | `windows.capabilities` | #1208 で必要になれば足す |
+| `shortcuts`・`file_handlers` の値をアプリが差し替える手段 | 作らない。iOS の `UIApplicationShortcutItems`・`CFBundleDocumentTypes` と同じく機能 crate の固定値。別の項目が要る利用者が出たら、全 OS をまとめて設計する（#1627） |
+| 基礎 manifest と機能の `web.manifest` の配列の和集合 | 作らない。同じメンバーを両方が書くとエラー（7 節）。アプリ自身の項目を機能の項目と並べたい要望が出たら足す（#1627） |
 | 形式の版番号 | 未知キーの拒否で足りる。要否は #1224 で判断する |
 | 到達判定（対象アプリが使う機能だけを生成に入れる） | 実装済み（`crates/cargo-fandhe/src/reach.rs`、#1176）。次を満たす: `cargo tree` の文字列解析に頼らず、`cargo metadata` の `resolve` の package ID で対応付ける / feature の統合が他の workspace member から混ざらない（`resolve.nodes[].features` は使わず、アプリの `default` から feature を自前で活性化する。辺は通常依存のみ） / 対象 OS 限定の依存（`[target.'cfg(...)'.dependencies]`）を含める / 取得元違いの同名同版を区別する / default-members に左右されない |
 | MainActivity を指す alias（ランチャーアイコンの切り替え等） | 使う機能が無い。必要になった issue で足す |
@@ -343,7 +367,10 @@ Web は `cargo fandhe gen --os web` で Web App Manifest だけを出します�
 manifest = "web/manifest.webmanifest"       # アプリの crate からの相対パス。名前・アイコン・start_url 等の基礎
 ```
 
-基礎 manifest に機能のメンバー（`share_target`）を書くとエラーです。`fandhe-app.web` が無いアプリは `--os web` がエラーで、全 OS の `gen` は `web/` を出しません（manifest を配らないアプリは共有先にならないため、嘘の成功にはなりません）。
+基礎 manifest と、wasm32 で到達した機能の両方が同じメンバー（`share_target`・`shortcuts`・`file_handlers`）を書くと、
+メンバーと機能の id を挙げてエラーです。黙って上書きも和集合もしません（`web.files` とアプリの `web/` の衝突と同じ止め方、#1627）。
+到達した機能が書かないメンバーは、基礎のものをアプリ自身の値としてそのまま出します。機能を外すと、その機能のメンバーは出ません。
+`fandhe-app.web` が無いアプリは `--os web` がエラーで、全 OS の `gen` は `web/` を出しません（manifest を配らないアプリは共有先にならないため、嘘の成功にはなりません）。
 
 説明文が欠けると、OS・機能 id・キーを示してエラーにします。`usage-descriptions` は本体と拡張で共有します。
 

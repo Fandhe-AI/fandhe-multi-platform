@@ -287,7 +287,16 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     公開入口と画面で共有する。file-association はマウントの通知先を `on_mount_release` で外し、`release_features` の行を消す
   - `fandhe-web-dom` の `url_scheme.rs` は url-scheme と app-shortcuts の 2 機能を持つので、先に url-scheme を移し、ショートカットの
     部分は app-shortcuts の PR で移す。2 つの effect の合成は `fandhe-web-dom` の demo に置き、2 crate を互いに依存させない
-  - manifest の `shortcuts`・`file_handlers` は `fandhe-web-dom` の基礎 manifest に残す（着地 URL がアプリごとに違うため）
+  - manifest の `shortcuts`・`file_handlers` は #1519 の時点では `fandhe-web-dom` の基礎 manifest に残した。#1627 で機能の宣言へ移す
+    （`share_target` と同じ形。値・基礎 manifest との衝突は `capability-declaration.md` 2〜4・7 節、利用者の移し方は
+    `consumer-app-structure.md` 8.2 節）。移す PR は次をそろえる
+    - cargo-fandhe: `WEB_MANIFEST_MEMBERS` に 2 つを足し、メンバーごとの値の形を検査する。基礎 manifest との衝突は、到達した機能が
+      書くメンバーだけをエラーにする（`share_target` も同じ規則へそろえる）
+    - 2 crate の `Cargo.toml` に宣言を書く。app-shortcuts の `driver.rs` の照合テストは、基礎 manifest ではなく宣言を読む
+      （iOS の `info-plist` の照合と同じ）
+    - `fandhe-web-dom`: 基礎 manifest から 2 つを消し、`index.html` がクエリ `url`・`file_launch` で画面を選ぶ。
+      cargo-fandhe の `web_dom_demo_manifest_keeps_share_target` の期待値を新しい着地 URL に直す
+    - 2 crate の `contract.rs` の「`web.manifest` へは移さない」と、対応表（`docs/device/capabilities/`）の Web の `api`・`impl` を直す
   - 移す前に直す既存の不具合は無い（file-association は `release_features` に行があり、4 つとも受信時刻に `Date.now()` を使い、
     `Instant`・`SystemTime` を使わない）
 - WebXR の 2 機能（#1520 の ar・ar-camera-view）も上の形にそろえる。違いと足すことは次のとおり（`consumer-app-structure.md` 8.2 節）
@@ -825,7 +834,8 @@ web-auth-session）で、URL・Intent・背景転送の完了を受ける 9 機�
 
 ### 既知の制約・利用者の責務
 
-- Web manifest の `shortcuts`・`file_handlers` は基礎 manifest（`fandhe-web-dom/web/manifest.webmanifest`）に残る。宣言の許可リスト（`WEB_MANIFEST_MEMBERS`）は広げない
+- Web manifest の `shortcuts`・`file_handlers` は基礎 manifest（`fandhe-web-dom/web/manifest.webmanifest`）に残る。
+  宣言の許可リスト（`WEB_MANIFEST_MEMBERS`）は広げない（#1627 で機能の宣言へ移す。§7）
 - deep-link の `autoVerify` 付き https の intent-filter（ホストは確認用ドメインに依存）は flavor の `platforms/android/app/src/deeplink/AndroidManifest.xml` に残る。crate doc に利用者の責務として書いた
 - 通信先の制限（iOS の ATS `NSAllowsLocalNetworking`・Android の `network_security_config.xml`）は、background-download・background-upload を選んだアプリが自分の設定に書く（宣言に載せない）
 - Web の実装本体（`url_scheme`・`file_association`・`background_download`）は `fandhe-web-dom` に残り、契約だけを機能 crate から使う（§8）
@@ -834,7 +844,7 @@ web-auth-session）で、URL・Intent・背景転送の完了を受ける 9 機�
 
 - Windows の単一インスタンスの転送を `fandhe-platform-windows` の口へ一般化すること（使うのは 2 機能だけ。他に使う機能が出たら上げる）
 - macOS の Apple Event・Windows の起動引数を受ける共通の口
-- Web manifest の `shortcuts`・`file_handlers` を機能の宣言へ移すこと
+- Web manifest の `shortcuts`・`file_handlers` を機能の宣言へ移すこと（#1627 へ切り出した。§7）
 - 旧構造の撤去（#1194）、iOS・Android の実機確認（人間担当。URL 起動・App Links・背景転送の relaunch・Web 認証のコールバック・ショートカット・Spotlight）
 
 ## 24. 第 14 束（#1334）で出た型
