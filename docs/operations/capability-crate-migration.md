@@ -287,7 +287,7 @@ iOS・Android の実機での確認は人間担当です。移行 PR では行�
     公開入口と画面で共有する。file-association はマウントの通知先を `on_mount_release` で外し、`release_features` の行を消す
   - `fandhe-web-dom` の `url_scheme.rs` は url-scheme と app-shortcuts の 2 機能を持つので、先に url-scheme を移し、ショートカットの
     部分は app-shortcuts の PR で移す。2 つの effect の合成は `fandhe-web-dom` の demo に置き、2 crate を互いに依存させない
-  - manifest の `shortcuts`・`file_handlers` は #1519 の時点では `fandhe-web-dom` の基礎 manifest に残した。#1627 で機能の宣言へ移す
+  - manifest の `shortcuts`・`file_handlers` は #1519 の時点では `fandhe-web-dom` の基礎 manifest に残した。#1627 で機能の宣言へ移した
     （`share_target` と同じ形。値・基礎 manifest との衝突は `capability-declaration.md` 2〜4・7 節、利用者の移し方は
     `consumer-app-structure.md` 8.2 節）。移す PR は次をそろえる
     - cargo-fandhe: `WEB_MANIFEST_MEMBERS` に 2 つを足し、メンバーごとの値の形を検査する。基礎 manifest との衝突は、到達した機能が

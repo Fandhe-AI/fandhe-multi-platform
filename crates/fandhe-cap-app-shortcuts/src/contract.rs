@@ -28,8 +28,9 @@
 //! - ブラウザの API を呼ばず副作用が無いため、別スレッド・[`InstallCell`] の 1 回限りの起動は要らない（呼ぶたびに同じ判定をする）
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::drive_app_shortcuts`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じく
 //!   マウントごとに 1 回だけ注入する。url-scheme の wasm32 版 effect との合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
-//! - `shortcuts` の宣言は今は `fandhe-web-dom` の基礎 manifest にある。着地 URL（`?screen=` を含む）と名前がアプリごとに違うため、
-//!   本 crate の `web.manifest` へは移さない（`#[fandhe::main]` のアプリは自分の基礎 manifest に書く）
+//! - `shortcuts` の宣言は本 crate の `web.manifest`（`Cargo.toml`、#1627）で、本 crate を選んだアプリの manifest にだけ
+//!   `cargo fandhe gen --os web` が足す。値は iOS と同じく固定で、着地 URL は url-scheme の受け口（クエリ `url`）だけを持つ。
+//!   どの画面を出すかはアプリがクエリから決める。アプリの基礎 manifest に `shortcuts` を書くと `gen` がエラーにする
 //! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）

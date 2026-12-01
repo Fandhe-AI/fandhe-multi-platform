@@ -758,12 +758,21 @@ fn web_manifest_has_share_target_only_when_the_feature_is_selected() {
     assert_eq!(v["name"], "demo");
 }
 
+/// 到達した機能が書かないメンバーは、基礎 manifest のものをアプリ自身の値としてそのまま出す（#1627）。
+#[test]
+fn web_manifest_keeps_base_members_no_reached_feature_writes() {
+    let base = r#"{ "name": "demo", "share_target": { "action": "./mine" } }"#;
+    let v = web_manifest(&web_ws("web-own", "", base, WEB_CFG));
+    assert_eq!(v["share_target"]["action"], "./mine");
+}
+
 #[test]
 fn web_manifest_rejects_bad_inputs() {
     let base = r#"{ "name": "demo" }"#;
-    // 基礎が機能のメンバーを持つ。
+    // 基礎が、到達した機能の書くメンバーを持つ: メンバーと機能の id を挙げて止める（#1627）。
     let m = web_ws("web-dup", SHARER_DEP, r#"{ "share_target": {} }"#, WEB_CFG);
-    assert!(errs(generate_web(Some(&m))).contains("share_target"));
+    let e = errs(generate_web(Some(&m)));
+    assert!(e.contains("`share_target`") && e.contains("sharer"), "{e}");
     // fandhe-app.web が無い。
     let m = web_ws("web-nocfg", SHARER_DEP, base, "");
     assert!(errs(generate_web(Some(&m))).contains("fandhe-app.web"));
@@ -800,7 +809,8 @@ fn web_dir_is_not_generated_without_web_config() {
     assert!(!gallery().keys().any(|k| k.starts_with("web/")));
 }
 
-/// fandhe-web-dom は share-receive を選んでいるので、従来の静的 manifest と同じ内容が配信される。
+/// fandhe-web-dom は share-receive・app-shortcuts・file-association を選んでいるので、3 つのメンバーが機能の宣言から入る
+/// （#1627 で `shortcuts`・`file_handlers` を基礎 manifest から移し、着地 URL から `?screen=` を外した）。
 #[test]
 fn web_dom_demo_manifest_keeps_share_target() {
     let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fandhe-web-dom/Cargo.toml");
@@ -815,12 +825,12 @@ fn web_dom_demo_manifest_keeps_share_target() {
             { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
         ],
         "file_handlers": [
-            { "action": "./?screen=file_association_show", "accept": { "text/plain": [".txt"] } }
+            { "action": "./?file_launch=1", "accept": { "text/plain": [".txt"] } }
         ],
         "shortcuts": [
             {
                 "name": "デモを開く",
-                "url": "./?screen=url_scheme_show&url=web%2Bfandhe%3A%2F%2Fshortcut%2Fopen-demo"
+                "url": "./?url=web%2Bfandhe%3A%2F%2Fshortcut%2Fopen-demo"
             }
         ],
         "share_target": {

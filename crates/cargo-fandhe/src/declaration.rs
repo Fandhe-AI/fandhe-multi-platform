@@ -50,7 +50,8 @@ pub fn web_file_name(path: &str) -> &str {
 
 /// 機能の宣言が書ける manifest のメンバー。`start_url`・`scope`・`name`・`icons` などアプリの同一性に
 /// 関わる値を、依存 crate が書き換えられないよう許可リストにする（security.md A05・A08）。
-pub const WEB_MANIFEST_MEMBERS: &[&str] = &["share_target"];
+/// 値の形はメンバーごとに `validate_web_member` が検査する（#1627）。
+pub const WEB_MANIFEST_MEMBERS: &[&str] = &["share_target", "shortcuts", "file_handlers"];
 
 /// iOS / macOS 共通の欄。
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -499,6 +500,13 @@ impl Ctx {
             self.bad(field, message);
         }
     }
+    fn scoped_url(&mut self, field: &str, v: &Value) {
+        self.check(
+            v.as_str().is_some_and(is_scoped_url),
+            field,
+            "`./` で始まる相対 URL にしてください（`..` のセグメント・`\\`・`//` は不可）",
+        );
+    }
     fn dup<'a>(&mut self, field: &str, names: impl Iterator<Item = &'a str>) {
         let mut seen = BTreeSet::new();
         for n in names {
@@ -652,7 +660,7 @@ pub fn validate(d: &Declaration) -> Vec<Problem> {
                     "機能の宣言が書ける manifest のメンバーは {WEB_MANIFEST_MEMBERS:?} だけです"
                 ),
             );
-            c.check(v.is_object(), &field, "オブジェクトにしてください");
+            validate_web_member(&mut c, &field, k, v);
             c.check(
                 no_ctrl(k) && json_no_ctrl(v),
                 &field,
@@ -678,6 +686,93 @@ pub fn validate(d: &Declaration) -> Vec<Problem> {
         c.dup("web.files", w.files.iter().map(|p| web_file_name(p)));
     }
     c.0
+}
+
+/// `web.manifest` のメンバーの値の形を検査する（#1627、capability-declaration.md 3 節）。許可リスト外のメンバーは呼び出し側が断る。
+/// 配列のメンバーは要素のキーを固定し、未知のキーを断る（`icons` などは要る機能が出たら足す）。
+fn validate_web_member(c: &mut Ctx, field: &str, k: &str, v: &Value) {
+    type Item = fn(&mut Ctx, &str, &Map<String, Value>);
+    let (keys, item): (&[&str], Item) = match k {
+        "share_target" => {
+            c.check(v.is_object(), field, "オブジェクトにしてください");
+            return;
+        }
+        "shortcuts" => (&["name", "url"], |c, p, o| {
+            c.check(
+                o["name"].as_str().is_some_and(|s| !s.is_empty()),
+                &format!("{p}.name"),
+                "空でない文字列にしてください",
+            );
+            c.scoped_url(&format!("{p}.url"), &o["url"]);
+        }),
+        "file_handlers" => (&["action", "accept"], |c, p, o| {
+            c.scoped_url(&format!("{p}.action"), &o["action"]);
+            let ap = format!("{p}.accept");
+            let Some(m) = o["accept"].as_object().filter(|m| !m.is_empty()) else {
+                c.bad(&ap, "1 件以上のオブジェクトにしてください");
+                return;
+            };
+            for (mime, exts) in m {
+                c.check(
+                    is_mime(mime),
+                    &ap,
+                    format!("`{mime}` は MIME 型（`type/subtype`。小文字英数字と `.`・`+`・`-`）にしてください"),
+                );
+                c.check(
+                    exts.as_array().is_some_and(|a| {
+                        !a.is_empty() && a.iter().all(|e| e.as_str().is_some_and(is_ext))
+                    }),
+                    &format!("{ap}.{mime}"),
+                    "1 件以上の拡張子（`.` に続く小文字英数字）の配列にしてください",
+                );
+            }
+        }),
+        _ => return,
+    };
+    let Some(items) = v.as_array().filter(|a| !a.is_empty()) else {
+        c.bad(field, "1 件以上のオブジェクトの配列にしてください");
+        return;
+    };
+    for (i, it) in items.iter().enumerate() {
+        let p = format!("{field}[{i}]");
+        match it.as_object() {
+            Some(o) if o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)) => {
+                item(c, &p, o)
+            }
+            _ => c.bad(
+                &p,
+                format!("キーが {keys:?} だけのオブジェクトにしてください"),
+            ),
+        }
+    }
+}
+
+/// `./` で始まり、`..` のセグメント（`%2e` の綴りを含む）・`\`・`//` を含まない相対 URL か。
+/// 依存 crate が manifest の scope の外や別のオリジンへ誘導できないようにする（security.md A05）。
+fn is_scoped_url(s: &str) -> bool {
+    let path = s.split(['?', '#']).next().unwrap_or(s);
+    s.starts_with("./")
+        && !s.contains('\\')
+        && !s.contains("//")
+        && !path
+            .split('/')
+            .any(|seg| seg.to_ascii_lowercase().replace("%2e", ".") == "..")
+}
+
+/// `type/subtype` で、どちらも小文字英数字と `.`・`+`・`-` だけか。
+fn is_mime(s: &str) -> bool {
+    let ok = |p: &str| {
+        !p.is_empty()
+            && p.bytes()
+                .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'+' | b'-'))
+    };
+    s.split_once('/').is_some_and(|(t, st)| ok(t) && ok(st))
+}
+
+/// `.` に続く小文字英数字（`.txt` など）か。
+fn is_ext(s: &str) -> bool {
+    s.strip_prefix('.')
+        .is_some_and(|e| !e.is_empty() && e.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9')))
 }
 
 fn validate_apple(c: &mut Ctx, os: &str, a: &Apple) {

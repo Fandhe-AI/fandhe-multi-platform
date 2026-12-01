@@ -64,6 +64,12 @@ info-plist = { CFBundleDocumentTypes = [{ CFBundleTypeName = "Plain Text", CFBun
 [package.metadata.fandhe.macos]
 info-plist = { CFBundleDocumentTypes = [{ CFBundleTypeName = "Plain Text", CFBundleTypeRole = "Viewer", LSHandlerRank = "Alternate", LSItemContentTypes = ["public.plain-text"] }] }
 
+# Web: manifest の `file_handlers`。選んだアプリの manifest にだけ入る（#1627）。ファイルは `launchQueue`（本 crate の web.rs）で届く。
+# 着地 URL の `file_launch` は目印で、どの画面を出すかはアプリがクエリから決める（`?screen=` は入れない）。
+[[package.metadata.fandhe.web.manifest.file_handlers]]
+action = "./?file_launch=1"
+accept = { "text/plain" = [".txt"] }
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 

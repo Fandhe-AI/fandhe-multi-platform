@@ -120,11 +120,18 @@
       await init();
       // 検証用の画面切替（Issue #915/#936/#958/#981/#985/#987/#989/#991/#993/#1007/#1017/#1027/#1037/#1047/#1063/#1223/#1091/#1094/#1103/#1277/#1307/#1311/#423/#1315/#1344/#1333/#1338/#1363/#1387/#1379/#1414/#1401/#271/#315/#1018/#1046/#329/#1013/#344/#347/#367/#389/#393/#419/#539/#559/#587/#608/#632/#672/#824）。既定（?screen 未指定）は従来どおり sample。
       const params = new URLSearchParams(location.search);
-      // 共有ターゲット（Issue #608）: GET はクエリが置き換わるため screen ではなく
-      // パラメーター名で振り分ける。screen の指定があればそちらを優先する。
+      // 共有ターゲット（Issue #608）・ショートカット・ファイルの関連付け（#1627）: manifest の着地 URL は
+      // 機能 crate の固定値で screen を持たないため、受け口・目印のパラメーター名で振り分ける。
+      // screen の指定があればそちらを優先する。
       const screen =
         params.get("screen") ??
-        (params.has("share_text") || params.has("share_url") ? "share_receive_show" : null);
+        (params.has("share_text") || params.has("share_url")
+          ? "share_receive_show"
+          : params.has("url")
+            ? "url_scheme_show"
+            : params.has("file_launch")
+              ? "file_association_show"
+              : null);
       if (screen === "translation") {
         mount_translation_screen("fandhe-dom-root");
       } else if (screen === "on_device_llm") {

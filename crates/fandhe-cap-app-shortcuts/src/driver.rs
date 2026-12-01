@@ -349,20 +349,22 @@ mod tests {
         }
     }
 
-    /// `fandhe-web-dom` の基礎 manifest の `shortcuts`（Web の宣言）が画面の定数とずれず、`url` が url-scheme の検査を通ること。
+    /// `Cargo.toml` の Web の宣言（`cargo fandhe gen` が manifest の `shortcuts` へ足す元、#1627）が画面の定数とずれず、
+    /// `url` が url-scheme の検査を通り、アプリ固有の `?screen=` を持たないこと。
     #[test]
     fn web_manifest_shortcut_matches_screen_constants() {
         use fandhe_core::screens::url_scheme_show::WEB_SHORTCUT_URL;
-        let m = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../fandhe-web-dom/web/manifest.webmanifest"
-        ));
-        assert!(m.contains(&format!("\"name\": \"{SHORTCUT_TITLE}\"")));
-        let url = m
+        let m = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+        let web = &m[m
+            .find("[[package.metadata.fandhe.web.manifest.shortcuts]]")
+            .expect("web.manifest.shortcuts の宣言")..];
+        assert!(web.contains(&format!("name = \"{SHORTCUT_TITLE}\"")));
+        let url = web
             .lines()
-            .find_map(|l| l.trim().strip_prefix("\"url\": \""))
+            .find_map(|l| l.strip_prefix("url = \""))
             .and_then(|l| l.strip_suffix('"'))
             .expect("shortcuts.url");
+        assert!(!url.contains("screen="), "{url}");
         let q = &url[url.find('?').unwrap()..];
         let raw = fandhe_platform_web::query_param_bytes(q, "url").unwrap();
         assert_eq!(raw, WEB_SHORTCUT_URL.as_bytes());
