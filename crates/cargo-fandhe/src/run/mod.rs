@@ -7,20 +7,23 @@
 //! - 実行器 [`execute`]: 手順を順に実行するだけ。判断は持たない
 //!
 //! Windows・Linux は cargo への委譲、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`、#1454）、Web は `web` モジュール、
-//! Android は `android` モジュール（#1423）、iOS シミュレータは `ios` モジュール（#1424。実機の `--device` は #1425 で、今は前提の不足として止める）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
+//! Android は `android` モジュール（#1423）、iOS は `ios` モジュール（シミュレータ #1424、実機の `--device` #1425 は `ios_device` も使う）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
 //! 終了コードは `main.rs` が決める（失敗は 1）。エラー文に環境変数の値は出さない（security.md）。
 //! 設計は `docs/architecture/run-build-cli.md`。
 
 mod android;
 mod ios;
+mod ios_device;
 mod macos;
 mod serve;
 mod web;
 
 pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
-    parse_booted_simulators, simulator_entitlements, simulator_info_plist, IosEnv, Simulator,
+    device_info_plist, parse_booted_simulators, simulator_entitlements, simulator_info_plist,
+    IosEnv, Simulator,
 };
+pub use ios_device::{device_entitlements, identity_matches, parse_devicectl_devices, Signing};
 pub use macos::host_triple as macos_host_triple;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -42,7 +45,7 @@ pub enum Os {
     Linux,
     Web,
     Android,
-    /// iOS シミュレータ（実機は `--device`、#1425）。
+    /// iOS。省略はシミュレータ、`--device` で実機（#1425）。
     Ios,
 }
 
@@ -82,12 +85,12 @@ impl Os {
         }
     }
 
-    /// `cargo metadata --filter-platform` に渡す triple。デスクトップはホスト向けなので絞らない。
-    fn triple(self) -> Option<&'static str> {
+    /// `cargo metadata --filter-platform` に渡す triple。デスクトップはホスト向けなので絞らない。iOS は `device` で実機かシミュレータかが決まる。
+    fn triple(self, device: bool) -> Option<&'static str> {
         match self {
             Os::Web => Some(WEB_TRIPLE),
             Os::Android => Some(ANDROID_TRIPLE),
-            Os::Ios => Some(ios::host_simulator_triple()),
+            Os::Ios => Some(ios::triple_for(device)),
             Os::Macos | Os::Windows | Os::Linux => None,
         }
     }
@@ -111,7 +114,7 @@ pub struct Options {
     pub release: bool,
     /// `--manifest-path`。省略はカレントのパッケージ。
     pub manifest: Option<PathBuf>,
-    /// `--device`（iOS の実機）。未対応のため `prepare` が止める（#1425）。
+    /// `--device`（iOS の実機、#1425）。`--os ios` 以外では `check_os` が止める。
     pub device: bool,
 }
 
@@ -287,18 +290,18 @@ fn resolve_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
 }
 
 /// 対象 OS を決め、アプリを読む前に分かる不足で止める（`run_cli` が `load_app` の前に、`prepare` も同じく呼ぶ）。
-/// `--device` は #1425 まで未対応で、`--os ios` 以外でも使えない。`--os ios` は macOS でだけ組める。
+/// `--device`（iOS の実機）は `--os ios` でだけ使える。`--os ios` は macOS でだけ組める。
 /// デスクトップ OS はホストと同じときだけ（macOS も gen を走らせるため、ここで止める）。
 /// `load_app` は gen を走らせるため、これより後に判定すると gen のエラーが先に出て原因が分からなくなる。
 pub fn check_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
     let os = resolve_os(opts, host)?;
     match (os, opts.device) {
-        (Os::Ios, true) => Err(vec!["iOS の実機（--device）は未対応です（#1425）。シミュレータで動かすなら --device を外してください".into()]),
-        (_, true) => Err(vec!["--device は --os ios でだけ使えます（iOS の実機。#1425）".into()]),
-        (Os::Ios, false) if host != Some(Os::Macos) => Err(vec![format!(
+        (Os::Ios, _) if host != Some(Os::Macos) => Err(vec![format!(
             "--os ios は macOS でだけビルドできます（ホスト: {}）",
             host.map_or("対応外", Os::name)
         )]),
+        (Os::Ios, _) => Ok(os),
+        (_, true) => Err(vec!["--device は --os ios でだけ使えます（iOS の実機）".into()]),
         (Os::Macos | Os::Windows | Os::Linux, false) if host != Some(os) => Err(vec![format!(
             "--os {} はホスト（{}）と違うため、クロスビルドの実行はできません。{} 上で実行してください",
             os.name(),
@@ -362,7 +365,7 @@ fn cargo_step(app: &App, opts: &Options, env: &Env, extra: &[&str]) -> Step {
 
 /// `cargo metadata` からアプリの情報を作る。Web は wasm32 向けに依存を解決し、`web/`・フォント・manifest も調べる。
 pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
-    let meta = run_metadata(opts.manifest.as_deref(), os.triple())?;
+    let meta = run_metadata(opts.manifest.as_deref(), os.triple(opts.device))?;
     let (dir, cfg, pkg) = app_root(&meta)?;
     let info = AppInfo::from_package(&pkg, dir.clone(), dir.join("gen"));
     let manifest = pkg["manifest_path"]
@@ -475,7 +478,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             let (g, shell) = generate_ios(
                 opts.manifest.as_deref(),
                 gen_dir,
-                ios::host_simulator_triple(),
+                ios::triple_for(opts.device),
             )?;
             for n in g.notes.iter().filter(|n| n.starts_with(EJECT_NOTE)) {
                 eprintln!("{n}");
@@ -509,7 +512,8 @@ pub fn parse_wasm_bindgen_version(out: &str) -> Option<String> {
 }
 
 /// 実環境を観測して [`Env`] にする。rustup の target は Web・Android・iOS だけ、wasm-bindgen の版は Web だけ調べる。
-pub fn detect_env(os: Os, action: Action) -> Env {
+/// `device` は `--device`（iOS の実機。署名の環境変数・iOS 実機の SDK・接続中の実機を調べる）。
+pub fn detect_env(os: Os, action: Action, device: bool) -> Env {
     let commands: BTreeSet<String> = [
         "rustup",
         "wasm-bindgen",
@@ -535,7 +539,7 @@ pub fn detect_env(os: Os, action: Action) -> Env {
         _ => android::AndroidEnv::default(),
     };
     let ios = match os {
-        Os::Ios => ios::detect(&commands, action),
+        Os::Ios => ios::detect(&commands, action, device),
         _ => ios::IosEnv::default(),
     };
     let installed_targets = (rust_targets && commands.contains("rustup"))
@@ -816,7 +820,7 @@ fn make_parent(path: &Path) -> Result<(), String> {
 /// `cargo fandhe run|build` の本体。問題は 1 件ずつの文字列で返す。
 pub fn run_cli(opts: &Options) -> Result<(), Vec<String>> {
     let os = check_os(opts, Os::host())?;
-    let env = detect_env(os, opts.action);
+    let env = detect_env(os, opts.action, opts.device);
     let app = load_app(opts, os)?;
     let ops = prepare(&app, opts, &env)?;
     execute(&ops).map_err(|e| vec![e])

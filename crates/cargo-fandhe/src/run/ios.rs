@@ -1,6 +1,9 @@
 //! `cargo fandhe run|build --os ios` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる、Issue #1424）。
 //!
-//! iOS シミュレータ向けだけを扱う（実機の `--device` は #1425）。Xcode プロジェクトを持たず、xcodebuild にも委譲しない。
+//! iOS シミュレータ向けと、`--device` の実機向け（#1425。署名・端末の選び方は `ios_device`）を扱う。Xcode プロジェクトを持たず、xcodebuild にも委譲しない。
+//! 実機向けは triple が `aarch64-apple-ios`、`CFBundleSupportedPlatforms` が `iPhoneOS` で、entitlements は埋めずに
+//! プロファイル由来のものを codesign に渡し、プロファイルを `embedded.mobileprovision` として同梱して実署名し、
+//! （run は）`xcrun devicectl device install app`・`device process launch` で入れて起動する。
 //! 流れは gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>` → `.app` の作り直し →
 //! 実行体と Info.plist（gen の出力に `CFBundleSupportedPlatforms` を足したもの）の配置 → `codesign --sign -`（ad-hoc）→
 //! （run は）`xcrun simctl install`・`launch`。
@@ -14,13 +17,14 @@
 //! （cargo の `[env]` は依存先から引き継がれず、無いと rustc の既定の最小 OS でリンクされて Info.plist と食い違う）。
 //! `.app` と gen の出力は `<target_dir>/fandhe/<package>/ios/` に置く（アプリの `gen/` には触れない）。
 //! 拡張（`ios/extensions/<name>/`）は組み込まない（拡張のビルドは Xcode のターゲットを要する。#1212 系）。
-//! シミュレータは自動で起動しない（Android のエミュレータと同じ）。署名は鍵の要らない ad-hoc だけで、秘密値は扱わない。
+//! シミュレータは自動で起動しない（Android のエミュレータと同じ）。シミュレータ向けの署名は鍵の要らない ad-hoc だけで、秘密値は扱わない。
 //! eject した Info.plist が bundle id・実行体名・最小 OS で Cargo.toml と食い違うと install・launch が原因の分からない失敗になるため、
 //! 組み立て前に突き合わせて止める。`--device` とホストの検査は `load_app` より前に `run::check_os` が行う。
 
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 
+use super::ios_device::{self, Signing};
 use super::{output_of, Action, App, Env, Op, Options, Step};
 use crate::native::{esc_xml, IOS_MIN_VERSION, IOS_TRIPLE};
 
@@ -44,12 +48,18 @@ pub struct IosEnv {
     /// cargo-fandhe がビルドされた CPU（`std::env::consts::ARCH`）。シミュレータの triple を決める
     /// （Rosetta 下の x86_64 版なら x86_64 のシミュレータ向けになり、Apple silicon でもそのまま動く）。
     pub arch: String,
-    /// `xcrun --sdk iphonesimulator --show-sdk-path` が通る（Xcode が入って選ばれている）。
+    /// 対象の SDK が見つかる（`xcrun --sdk iphonesimulator|iphoneos --show-sdk-path` が通る。Xcode が入って選ばれている）。
     pub sdk: bool,
-    /// `xcrun --find simctl` が通る（`run` のときだけ調べる）。
+    /// `xcrun --find simctl` が通る（シミュレータの `run` のときだけ調べる）。
     pub simctl: bool,
-    /// 起動中の iOS シミュレータ（`run` のときだけ調べる）。
+    /// 起動中の iOS シミュレータ（シミュレータの `run` のときだけ調べる）。
     pub booted: Vec<Simulator>,
+    /// `xcrun --find devicectl` が通る（実機の `run` のときだけ調べる）。
+    pub devicectl: bool,
+    /// 接続中の iOS 実機の識別子（実機の `run` のときだけ調べる。エラー文に出さない）。
+    pub devices: Vec<String>,
+    /// 実機向けの署名の入力（`--device` のときだけ調べる）。
+    pub signing: Signing,
 }
 
 impl IosEnv {
@@ -129,6 +139,15 @@ pub(crate) fn simulator_triple(arch: &str) -> Option<&'static str> {
     }
 }
 
+/// 依存の解決と gen に使う triple。実機は `aarch64-apple-ios`、シミュレータは [`host_simulator_triple`]。
+pub(crate) fn triple_for(device: bool) -> &'static str {
+    if device {
+        IOS_TRIPLE
+    } else {
+        host_simulator_triple()
+    }
+}
+
 /// この cargo-fandhe が動く CPU のシミュレータの triple。`load_app` の metadata と iOS の gen が、
 /// ビルド（[`simulator_triple`]）と同じ依存集合を使うために使う。対応しない CPU は実機向けで代用する（`prepare` が止める）。
 pub(crate) fn host_simulator_triple() -> &'static str {
@@ -136,16 +155,33 @@ pub(crate) fn host_simulator_triple() -> &'static str {
 }
 
 /// 実環境を観測する。`commands` は PATH 上にあったコマンド名。
-pub(super) fn detect(commands: &std::collections::BTreeSet<String>, action: Action) -> IosEnv {
+pub(super) fn detect(
+    commands: &std::collections::BTreeSet<String>,
+    action: Action,
+    device: bool,
+) -> IosEnv {
     let mut i = IosEnv {
         arch: std::env::consts::ARCH.to_string(),
         ..IosEnv::default()
     };
+    if device {
+        i.signing = ios_device::detect_signing();
+    }
     if !commands.contains("xcrun") {
         return i;
     }
-    i.sdk = output_of("xcrun", &["--sdk", "iphonesimulator", "--show-sdk-path"]).is_some();
-    if action == Action::Run {
+    let sdk = if device {
+        "iphoneos"
+    } else {
+        "iphonesimulator"
+    };
+    i.sdk = output_of("xcrun", &["--sdk", sdk, "--show-sdk-path"]).is_some();
+    if action == Action::Run && device {
+        i.devicectl = output_of("xcrun", &["--find", "devicectl"]).is_some();
+        if i.devicectl {
+            i.devices = ios_device::detect_devices();
+        }
+    } else if action == Action::Run {
         i.simctl = output_of("xcrun", &["--find", "simctl"]).is_some();
         if i.simctl {
             i.booted = output_of("xcrun", &["simctl", "list", "devices", "booted", "-j"])
@@ -189,10 +225,18 @@ enum TopEnd {
     Empty(std::ops::Range<usize>),
 }
 
+/// XML の plist の最上位の dict の 1 項目。
+pub(super) struct Entry {
+    pub key: String,
+    /// 値が `<string>` ならその文字列（それ以外は `None`）。
+    pub string: Option<String>,
+    /// 値の要素（開始タグから終了タグまで）の範囲。dict・array が閉じなければ `None`。
+    pub span: Option<std::ops::Range<usize>>,
+}
+
 /// XML の plist の最上位の dict の走査結果。
-struct TopDict {
-    /// キーと、値が `<string>` ならその文字列（それ以外は `None`）。
-    entries: Vec<(String, Option<String>)>,
+pub(super) struct TopDict {
+    pub entries: Vec<Entry>,
     end: Option<TopEnd>,
 }
 
@@ -200,13 +244,14 @@ struct TopDict {
 /// 入れ子の dict・array の中のキーは数えない（`info-plist` の追記は入れ子に同名キーを持ちうる）。
 /// 最初の最上位の dict が閉じたところで止める。
 /// ponytail: タグを数えるだけの走査。CDATA は扱わない（gen も Xcode も出さない）。
-fn scan_top(body: &str) -> TopDict {
+pub(super) fn scan_top(body: &str) -> TopDict {
     let mut t = TopDict {
         entries: Vec::new(),
         end: None,
     };
     let mut depth = 0usize; // dict・array の深さ。最上位の dict の中が 1
     let mut pending: Option<String> = None; // 値を待つ最上位のキー
+    let mut open: Option<(usize, usize)> = None; // 範囲の終わりを待つ値（項目の添字・開始位置）
     let mut pos = 0;
     // `pos` からの本文を `close` まで読み、その後ろへ進む。
     let text_until = |pos: &mut usize, close: &str| {
@@ -246,6 +291,11 @@ fn scan_top(body: &str) -> TopDict {
                     break;
                 }
                 depth = depth.saturating_sub(1);
+                if depth == 1 {
+                    if let Some((i, s)) = open.take() {
+                        t.entries[i].span = Some(s..pos);
+                    }
+                }
             }
             continue;
         }
@@ -258,13 +308,21 @@ fn scan_top(body: &str) -> TopDict {
             continue;
         }
         if depth == 1 {
-            if let Some(k) = pending.take() {
-                let v = match (name, empty) {
+            if let Some(key) = pending.take() {
+                let string = match (name, empty) {
                     ("string", true) => Some(String::new()),
                     ("string", false) => Some(text_until(&mut pos, "</string>")),
                     _ => None,
                 };
-                t.entries.push((k, v));
+                // `<integer>` など文字列でも入れ物でもない値は、終了タグまで飛ばして範囲に含める。
+                if !container && !empty && string.is_none() {
+                    text_until(&mut pos, &format!("</{name}>"));
+                }
+                let span = (!container || empty).then_some(start..pos);
+                if container && !empty {
+                    open = Some((t.entries.len(), start));
+                }
+                t.entries.push(Entry { key, string, span });
             }
         }
         if container && !empty {
@@ -275,7 +333,7 @@ fn scan_top(body: &str) -> TopDict {
 }
 
 fn has_top_key(body: &str, key: &str) -> bool {
-    scan_top(body).entries.iter().any(|(k, _)| k == key)
+    scan_top(body).entries.iter().any(|e| e.key == key)
 }
 
 /// XML の plist の最上位の dict で、`key` の値の文字列。無い・文字列でなければ `None`。
@@ -283,14 +341,32 @@ fn plist_string(body: &str, key: &str) -> Option<String> {
     scan_top(body)
         .entries
         .into_iter()
-        .find(|(k, _)| k == key)
-        .and_then(|(_, v)| v)
+        .find(|e| e.key == key)
+        .and_then(|e| e.string)
+}
+
+/// XML の plist の最上位の dict で、`key` の値の dict を、それだけを持つ XML の plist として返す。無い・dict でなければ `None`。
+pub(super) fn plist_dict(body: &str, key: &str) -> Option<String> {
+    let e = scan_top(body).entries.into_iter().find(|e| e.key == key)?;
+    let v = &body[e.span?];
+    v.starts_with("<dict").then(|| {
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n{v}\n</plist>\n")
+    })
 }
 
 /// gen の Info.plist に、シミュレータ向けの `CFBundleSupportedPlatforms` を足す。
 /// 生成物も eject した XML の plist も、最上位の dict の末尾（最後の `</dict>` の前）へ入れる。
 /// 既に書かれていれば（eject・`info-plist` の追記）、組み立て時に決まる値と食い違いうるため拒否する。
 pub fn simulator_info_plist(body: &str) -> Result<String, String> {
+    with_platform(body, "iPhoneSimulator")
+}
+
+/// 実機向け（`CFBundleSupportedPlatforms` が `iPhoneOS`）。足し方と拒否の条件は [`simulator_info_plist`] と同じ。
+pub fn device_info_plist(body: &str) -> Result<String, String> {
+    with_platform(body, "iPhoneOS")
+}
+
+fn with_platform(body: &str, platform: &str) -> Result<String, String> {
     if has_top_key(body, "CFBundleSupportedPlatforms") {
         return Err("Info.plist に CFBundleSupportedPlatforms があります。シミュレータか実機かで cargo fandhe が決める値のため、eject した Info.plist・`info-plist` の追記から消してください".into());
     }
@@ -298,7 +374,7 @@ pub fn simulator_info_plist(body: &str) -> Result<String, String> {
         body,
         "Info.plist",
         "CFBundleSupportedPlatforms",
-        "<array>\n\t\t<string>iPhoneSimulator</string>\n\t</array>",
+        &format!("<array>\n\t\t<string>{platform}</string>\n\t</array>"),
     )
 }
 
@@ -362,18 +438,27 @@ pub(super) fn prepare(
 ) -> Result<Vec<Op>, Vec<String>> {
     let i = &env.ios;
     let run = opts.action == Action::Run;
+    let device = opts.device;
     let mut problems = Vec::new();
     if !env.commands.contains("xcrun") {
         problems.push(
             "xcrun がありません。Xcode を入れてください（App Store か developer.apple.com）"
                 .to_string(),
         );
+    } else if !i.sdk && device {
+        problems.push("iOS（実機）の SDK が見つかりません。Xcode を入れ、`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` で選んでください（コマンドラインツールだけでは足りません）".to_string());
     } else if !i.sdk {
         problems.push("iOS シミュレータの SDK が見つかりません。Xcode を入れ、`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` で選んでください（コマンドラインツールだけでは足りません）".to_string());
-    } else if run && !i.simctl {
+    } else if run && device && !i.devicectl {
+        problems.push("xcrun devicectl が使えません。Xcode 15 以上を入れ、`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` で選んでください".to_string());
+    } else if run && !device && !i.simctl {
         problems.push("xcrun simctl が使えません。Xcode を入れ、`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` で選んでください".to_string());
     }
-    let triple = simulator_triple(&i.arch);
+    let triple = if device {
+        Some(IOS_TRIPLE)
+    } else {
+        simulator_triple(&i.arch)
+    };
     match (triple, &env.installed_targets) {
         (None, _) => problems.push(format!(
             "この Mac の CPU（{}）向けの iOS シミュレータには対応していません",
@@ -384,12 +469,20 @@ pub(super) fn prepare(
         )),
         _ => {}
     }
-    let sim = if run && i.simctl {
+    let sim = if run && !device && i.simctl {
         i.chosen().map_err(|e| problems.push(e)).ok()
     } else {
         None
     };
+    let target_device = if run && device && i.devicectl {
+        ios_device::chosen(&i.devices)
+            .map_err(|e| problems.push(e))
+            .ok()
+    } else {
+        None
+    };
     let plist = match app.apple_gen.as_ref().and_then(|g| g.get(INFO_PLIST)) {
+        Some(p) if device => device_info_plist(p).map_err(|e| problems.push(e)).ok(),
         Some(p) => simulator_info_plist(p).map_err(|e| problems.push(e)).ok(),
         None => {
             problems.push(
@@ -409,8 +502,21 @@ pub(super) fn prepare(
             None
         }
     };
-    let ents = match (&app.apple_gen, &app.bundle_id) {
-        (Some(g), Some(b)) => g.get(ENTITLEMENTS).and_then(|e| {
+    let gen_ents = app.apple_gen.as_ref().and_then(|g| g.get(ENTITLEMENTS));
+    let signed = device
+        .then(|| {
+            ios_device::signing(
+                &i.signing,
+                app.bundle_id.as_deref(),
+                gen_ents.map(|s| s.as_str()),
+            )
+            .map_err(|e| problems.extend(e))
+            .ok()
+        })
+        .flatten();
+    // シミュレータは実行体に埋める。実機はプロファイル由来のものを署名に入れる（`signed`）。
+    let ents = match (&app.apple_gen, &app.bundle_id, device) {
+        (Some(g), Some(b), false) => g.get(ENTITLEMENTS).and_then(|e| {
             simulator_entitlements(e, b)
                 .map_err(|e| problems.push(e))
                 .ok()
@@ -432,13 +538,14 @@ pub(super) fn prepare(
             ],
         ));
     }
-    let (Some(triple), Some(plist), Some(bundle), Some(bin), Some(files), true) = (
+    let (Some(triple), Some(plist), Some(bundle), Some(bin), Some(files), true, true) = (
         triple,
         plist,
         &app.bundle_id,
         bin,
         &app.apple_gen,
         problems.is_empty(),
+        device == signed.is_some(),
     ) else {
         return Err(problems);
     };
@@ -506,22 +613,84 @@ pub(super) fn prepare(
             within: within.clone(),
             body: plist,
         },
-        Op::Spawn(Step {
-            stage: "codesign",
-            program: "codesign".into(),
-            args: ["--force", "--sign", "-", "--timestamp=none"]
-                .map(String::from)
-                .into_iter()
-                .chain([bundle_dir.display().to_string()])
-                .collect(),
-            env: Vec::new(),
-        }),
     ]);
+    // 実機はプロファイルを同梱し、その entitlements で実署名する。シミュレータは ad-hoc。
+    let mut sign: Vec<String> = vec!["--force".into(), "--sign".into()];
+    let what = match signed {
+        Some(s) => {
+            let ent = dir.join("device.entitlements");
+            ops.push(Op::Copy {
+                from: s.profile,
+                to: bundle_dir.join("embedded.mobileprovision"),
+                within: within.clone(),
+            });
+            ops.push(Op::Write {
+                path: ent.clone(),
+                within: within.clone(),
+                body: s.entitlements,
+            });
+            sign.extend([
+                s.identity,
+                "--entitlements".into(),
+                ent.display().to_string(),
+            ]);
+            "実機"
+        }
+        None => {
+            sign.push("-".into());
+            "シミュレータ"
+        }
+    };
+    sign.extend(["--timestamp=none".into(), bundle_dir.display().to_string()]);
+    ops.push(Op::Spawn(Step {
+        stage: "codesign",
+        program: "codesign".into(),
+        args: sign,
+        env: Vec::new(),
+    }));
     ops.extend(extensions_note("iOS", files, EXTENSIONS));
     ops.push(Op::Say(format!(
-        "iOS シミュレータ向けの成果物: {}",
+        "iOS {what}向けの成果物: {}",
         bundle_dir.display()
     )));
+    if let Some(id) = target_device {
+        let devicectl = |stage, args: &[&str]| {
+            Op::Spawn(Step {
+                stage,
+                program: "xcrun".into(),
+                args: ["devicectl", "device"]
+                    .iter()
+                    .chain(args)
+                    .map(|s| s.to_string())
+                    .collect(),
+                env: Vec::new(),
+            })
+        };
+        // 端末の名前・識別子は出さない。
+        ops.push(Op::Say("iOS 実機へ入れて起動します".into()));
+        ops.push(devicectl(
+            "devicectl-install",
+            &[
+                "install",
+                "app",
+                "--device",
+                id,
+                &bundle_dir.display().to_string(),
+            ],
+        ));
+        // 前回の起動が残っていれば止めてから起動し直す。
+        ops.push(devicectl(
+            "devicectl-launch",
+            &[
+                "process",
+                "launch",
+                "--device",
+                id,
+                "--terminate-existing",
+                bundle,
+            ],
+        ));
+    }
     if let Some(sim) = sim {
         let simctl = |stage, args: Vec<String>| {
             let mut a = vec!["simctl".to_string()];

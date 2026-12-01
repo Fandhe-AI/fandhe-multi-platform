@@ -10,7 +10,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 ```
 
 - `--os` を省くとホストのデスクトップ OS です。同じオプションの重複と、`-` で始まる `--manifest-path` の値は引数エラー（2）です
-- `--os ios` は iOS シミュレータです。`--device`（iOS 実機）は #1425 まで、前提の不足として終了コード 1 で止めます（`--os ios` 以外での `--device` も同じ）。
+- `--os ios` は iOS シミュレータ、`--os ios --device` は iOS 実機です（下の「iOS（実機）」）。`--os ios` 以外での `--device` は前提の不足として終了コード 1 で止めます。
   `--device` と「`--os ios` のホストが macOS か」「デスクトップ OS がホストと同じか」は、アプリを読む（gen を走らせる）前に判定します（gen のエラーが先に出て原因が分からなくならないように）
 - 終了コードは 0 正常 / 1 前提の不足・入力の不正・子プロセスの失敗 / 2 未知の引数です
 
@@ -22,6 +22,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 | windows・linux | `cargo build`。`--os` がホストと違えば止める | `cargo run` |
 | android | gen（Android の分だけ）→ 殻を生成 → `cargo ndk -t <abi>... build --lib` → `gradle :app:assembleDebug`（`--release` は `:app:bundleRelease`、署名必須） | build のあと `adb install -r` → `adb shell am start -W -n <application-id>/com.fandhe.platform.MainActivity` → `adb shell pidof <application-id>`（`--release` は `:app:assembleRelease`） |
 | ios | gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist を置く → `codesign --force --sign - --timestamp=none` | build のあと `xcrun simctl install <UDID> <.app>` → `xcrun simctl launch --terminate-running-process <UDID> <bundle-id>` |
+| ios `--device` | gen（実機の triple）→ `cargo rustc --bin <bin> --target aarch64-apple-ios`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist・`embedded.mobileprovision` を置く → `codesign --force --sign <署名 ID> --entitlements <プロファイル由来> --timestamp=none` | build のあと `xcrun devicectl device install app --device <端末> <.app>` → `xcrun devicectl device process launch --device <端末> --terminate-existing <bundle-id>` |
 | web | `cargo build --lib --target wasm32-unknown-unknown` → 出力先を作り直す → `wasm-bindgen --target web` →（`--release` は `wasm-opt -Os`）→ `web/`・機能の `web.files`・manifest・フォントを足す | build のあと、cargo-fandhe 自身が 127.0.0.1 の空きポートで配り、URL を出す（Ctrl-C で終了） |
 
 - Web の出力先は `<target_dir>/fandhe/<package 名>/web/` です。`cargo build` が成功したあと、`wasm-bindgen` の前にこのディレクトリを消して作り直します（コンパイルに失敗しても前回の成果物は残ります）
@@ -123,6 +124,25 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 - `simctl launch` は起動に失敗すると非 0 で終わります（拒否された起動で確認）。`--terminate-running-process` で前回の起動を止めてから起動します
 - 署名は鍵の要らない ad-hoc だけで、秘密値は扱いません。Swift 薄層の `links` の出し直しはアプリの `build.rs` の役目のままです（`getting-started.md` 10.1 節）
 
+### iOS（実機）
+
+- 署名は環境変数 `FANDHE_IOS_CODESIGN_IDENTITY`（`security find-identity -v -p codesigning` の SHA-1 か証明書名）と
+  `FANDHE_IOS_PROVISIONING_PROFILE`（開発用の `.mobileprovision` のパス）で受け取ります。どちらかが無ければ止め、無署名・ad-hoc の成果物は作りません。
+  署名 ID がキーチェーンの有効な署名 ID に無い・複数に当たる（件数だけ出します）・プロファイルを `security cms -D -i` で開けないときも止めます。値はエラー文・案内に出しません
+- 置き場・gen・Info.plist の検査はシミュレータと同じです（`<target_dir>/fandhe/<package 名>/ios/`）。
+  target は `aarch64-apple-ios` で、設定の生成（依存の解決）も同じ triple で行います（`target_abi = "sim"` で分けた依存は入りません）。
+  Info.plist の `CFBundleSupportedPlatforms` は `iPhoneOS` です
+- entitlements は実行体に埋めず、プロファイルの `Entitlements` を codesign の `--entitlements` に渡します
+  （手組みの `.app` の codesign はプロファイルから継承しないため。`ios/device.entitlements` に書きます）。
+  `application-identifier` が `<prefix>.<bundle-id>` か、bundle-id に前方一致するワイルドカード（`<prefix>.*` など）でなければ止めます。
+  ワイルドカードは `<prefix>.<bundle-id>` に置き換えます。機能の宣言（gen の `ios/App.entitlements`）のキーがプロファイルに無ければ、
+  端末が入れるのを拒むため、無いキーを挙げて止めます。宣言したキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にします
+  （Xcode の署名と同じ。プロファイルの許す範囲かは見ず、端末の install が止めます）
+- プロファイルは `.app` の `embedded.mobileprovision` として同梱します。プロファイルに端末が含まれるか・期限切れかは見ません（`devicectl` の install が止めます）
+- run は `xcrun devicectl list devices` のうち、ペアリング済みで到達できる iOS の実機（シミュレータを除く）がちょうど 1 台のときだけ進みます。
+  0 台・複数台なら止めます（端末の名前・識別子は出しません）
+- 拡張は `.app` に入れません（シミュレータと同じ）
+
 ### macOS
 
 - 素の `cargo build` の実行体には gen の Info.plist が届きません（埋め込むのは gallery の `build.rs` だけです）。
@@ -150,12 +170,15 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   `cargo-ndk`・`gradle`・`java`、run は `adb` と端末 1 台、`--release` は署名の環境変数と keystore ファイルの実在。
   iOS はホストが macOS か（ほかのホストではその 1 行だけ）、`xcrun`・iOS シミュレータの SDK（Xcode が選ばれているか）、
   run は `xcrun simctl` と起動中のシミュレータ 1 台、bundle-id と bin 1 つ（gen と同じ条件）。
+  iOS の実機は、iOS 実機の SDK、署名の環境変数 2 つ・署名 ID がキーチェーンにあること・プロファイルが読めて bundle-id と機能の entitlements に合うこと、
+  run は `xcrun devicectl` と接続中の実機 1 台。
   macOS は bundle-id と bin 1 つ、Info.plist に `$(` が残っていないこと、
   Info.plist の `CFBundleIdentifier`・`CFBundleExecutable` が bundle-id・bin 名と一致すること。
   デスクトップ OS（macOS・Windows・Linux）がホストと違えば、アプリを読む前にその 1 行だけで止めます
 - エラーに環境変数の値を出しません（`security.md`）
 - 子プロセスの失敗は出力をそのまま流し、最後にどの段（cargo・wasm-bindgen・wasm-opt・cargo-ndk・gradle・adb-install・adb-start・adb-check・
-  codesign・simctl-install・simctl-launch・app）で止まったかを 1 行出します（`app` は macOS の run で起動したアプリ自身の非 0 終了）
+  codesign・simctl-install・simctl-launch・devicectl-install・devicectl-launch・app）で止まったかを 1 行出します
+  （`app` は macOS の run で起動したアプリ自身の非 0 終了）
 
 ## 作り
 
@@ -178,7 +201,8 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 
 ## 範囲外
 
-- iOS 実機（`--device`。実署名・プロファイル同梱・`devicectl`、#1425）と、iOS・macOS の拡張の組み込み
+- iOS・macOS の拡張の組み込み
+- iOS 実機の端末の指定（複数台から選ぶ環境変数）・プロファイルの端末と期限の事前検査
 - macOS の実署名・entitlements の署名・notarization
 - Windows の signtool による署名とパッケージ ID（#1208）
 - `versionCode` の設定欄（重ね置きで殻の `app/build.gradle.kts` を置き換えれば上げられる）、`--eject` による殻のファイルの書き出し
