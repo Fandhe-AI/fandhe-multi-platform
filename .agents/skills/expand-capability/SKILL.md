@@ -63,7 +63,8 @@ Step 2 の子 issue と、implement-issue-tree へ渡す指示はこの節を前
 | `crates/fandhe-gallery/Cargo.toml` | 機能 crate の依存と `fandhe` の feature の一覧。`node scripts/device/migrate-capability.mjs sync` が書き直す（手で編集しない） |
 | `crates/fandhe/Cargo.toml`・`crates/fandhe/src/lib.rs` | feature `<id>`・optional 依存・`pub mod <stem>` の再公開（`docs/operations/capability-crate-migration.md` §30） |
 | `crates/fandhe/src/entry/lifecycle.rs` | 起動前の登録 `register` を crate ルートから出すときだけ、`before_launch` に feature 付きで足す（契約 3.3 節） |
-| `crates/fandhe-web-dom/Cargo.toml` | 機能 crate への依存（`fandhe-cap-<id> = { path = "../fandhe-cap-<id>" }`。前例は `fandhe-cap-eye-dropper`・`fandhe-cap-http-get`） |
+| `Cargo.toml`（ルート） | `[workspace.dependencies]` に機能 crate の path と版（`docs/operations/capability-crate-migration.md` §30） |
+| `crates/fandhe-web-dom/Cargo.toml` | 機能 crate への依存（`fandhe-cap-<id> = { workspace = true }`。前例は `fandhe-cap-eye-dropper`・`fandhe-cap-http-get`） |
 | `crates/fandhe-web-dom/src/demo.rs` | Web の確認用マウント（`#[wasm_bindgen]` の `mount_<名前>_screen`）。effect は機能 crate の `driver` を渡す |
 | `crates/fandhe-web-dom/web/index.html` | マウント関数の import と、画面名での呼び出し（`screen === "<名前>"` の分岐） |
 | `docs/device/capabilities/<id>.json` | 実装した OS の `status`・`impl`。既存の機能 crate に入れる機能は `crate` キーでその id を指す |

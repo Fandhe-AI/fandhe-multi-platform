@@ -1,6 +1,7 @@
 //! 入口 crate の feature が全機能 crate を漏れなく選べることの検査（Issue #1199）。
 //!
-//! 機能 crate（`crates/fandhe-cap-<id>`）を足したら、`Cargo.toml` の feature・optional 依存と
+//! 機能 crate（`crates/fandhe-cap-<id>`）を足したら、`Cargo.toml` の feature・optional 依存（`workspace = true`。
+//! 版と path はルートの `[workspace.dependencies]`）と
 //! `src/lib.rs` の再公開を同じ id で足す。足し忘れをここで落とす。
 
 use std::path::Path;
@@ -25,9 +26,7 @@ fn every_capability_crate_has_a_feature_and_reexport() {
             (&manifest, format!("\n{id} = [\"dep:fandhe-cap-{id}\"]\n")),
             (
                 &manifest,
-                format!(
-                    "\nfandhe-cap-{id} = {{ path = \"../fandhe-cap-{id}\", optional = true }}\n"
-                ),
+                format!("\nfandhe-cap-{id} = {{ workspace = true, optional = true }}\n"),
             ),
             (&lib, format!("feature = \"{id}\"")),
             (
