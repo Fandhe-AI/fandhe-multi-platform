@@ -6,6 +6,9 @@
 //! （共有コードの扱いは `docs/architecture/consumer-app-structure.md` §8）。
 //! `UreqHttp` は wasm32 では存在しない（`getrandom` が解決できないため）。Web は `web` モジュールが
 //! ブラウザの `fetch` で実装し、[`TIMEOUT`]・[`MAX_ITEMS`]・[`parse_items`] は desktop と共有する。
+//! `ureq` が Trace のログへ URL のクエリ・応答の本文を出す経路は、`Cargo.toml` の `log` の `max_level_debug` で
+//! ビルドの時点で消す（http-request.md §6）。この crate を使うアプリのネイティブのビルドでは Trace のログが消え
+//! （Debug 以下は残る）、`log` の他の `max_level_*` と併用できない。
 
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_device::http::{MAX_BODY_BYTES, check_url};
@@ -142,6 +145,53 @@ mod tests {
             }
         });
         port
+    }
+
+    /// プロセスに 1 つの logger を Trace で入れ、受けた記録（水準と `target: 本文`）を返す。
+    fn captured_logs() -> &'static std::sync::Mutex<Vec<(log::Level, String)>> {
+        struct Capture(std::sync::Mutex<Vec<(log::Level, String)>>);
+        impl log::Log for Capture {
+            fn enabled(&self, _: &log::Metadata) -> bool {
+                true
+            }
+            fn log(&self, record: &log::Record) {
+                let line = format!("{}: {}", record.target(), record.args());
+                if let Ok(mut logs) = self.0.lock() {
+                    logs.push((record.level(), line));
+                }
+            }
+            fn flush(&self) {}
+        }
+        static CAPTURE: Capture = Capture(std::sync::Mutex::new(Vec::new()));
+        // 2 回目以降の `set_logger` は失敗するが、入っているのは同じ logger。
+        let _ = log::set_logger(&CAPTURE);
+        log::set_max_level(log::LevelFilter::Trace);
+        &CAPTURE.0
+    }
+
+    /// `ureq` の Trace のログでクエリ・本文が出ないこと（`Cargo.toml` の `log` の `max_level_debug`）。
+    #[test]
+    fn secrets_never_reach_the_logs_even_at_trace() {
+        let logs = captured_logs();
+        let port = spawn_fixed_response_server("response-secret");
+        let body = UreqHttp::new()
+            .get(&format!("http://127.0.0.1:{port}/items?token=query-secret"))
+            .expect("get は成功する");
+        assert_eq!(body, b"response-secret");
+        let logs = logs.lock().expect("logger の表");
+        // logger が `ureq` の記録を受けていること（受けていなければ下の確認が素通りになる）。
+        assert!(logs.iter().any(|(_, l)| l.starts_with("ureq")), "{logs:?}");
+        // `ureq-proto` は送受信のバイト列を 16 バイトずつ Trace で出し、秘密が行をまたぐため、Trace は 1 件も無いことで確かめる。
+        assert!(
+            logs.iter().all(|(level, _)| *level != log::Level::Trace),
+            "{logs:?}"
+        );
+        for secret in ["query-secret", "response-secret"] {
+            assert!(
+                !logs.iter().any(|(_, l)| l.contains(secret)),
+                "{secret}: {logs:?}"
+            );
+        }
     }
 
     #[test]

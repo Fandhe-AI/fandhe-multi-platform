@@ -17,6 +17,10 @@ thiserror = { workspace = true }
 # ネイティブの送信（http-request.md §9）。wasm32 では `getrandom` が解決できないため native に限る（http-get と同じ）。
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { workspace = true }
+# `ureq` が Trace のログへ URL のクエリ・認証ヘッダ・本文を出す経路を、ビルドの時点で消す。feature はビルド全体へ
+# 効くため、この crate を使うアプリでは Trace のログが消え（Debug 以下は残る）、他の `max_level_*` と併用できない。
+# 理由と制約は http-request.md §6。
+log = { version = "0.4", features = ["max_level_debug"] }
 
 # 機能宣言（capability-declaration.md）。権限は http-get と同じ（http-request.md §2）。
 [package.metadata.fandhe]

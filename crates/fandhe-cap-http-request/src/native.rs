@@ -3,8 +3,10 @@
 //! 5 OS とも同じ `ureq` + rustls のコードで、OS ごとの分岐を持たない。同期の入口（[`UreqHttpRequest`]）と、
 //! 非同期の入口のスレッド（`requests.rs`）が、共有の [`agent`] で [`send`] を呼ぶ。
 //! `ureq` のエラーの文字列（`BadUri` は URI を含む）はエラーに入れず、固定の種類へ写す（§6、#1745 と同じ穴を避ける）。
-//! この crate は URL・ヘッダ・本文を出力しない。ただし、アプリが `log` の logger を Trace で入れると、`ureq` 自身が
-//! 要求の URL（パス・クエリを含む）をログへ出す（`Debug` までは伏せる）。
+//! この crate は URL・ヘッダ・本文を出力しない。`ureq` 自身は Trace のログで URL のパス・クエリと送受信のバイト列
+//! （認証ヘッダ・本文を含む）を出すため、`Cargo.toml` の `log` の `max_level_debug` でその経路をビルドの時点で消す
+//! （§6）。この crate を使うアプリのネイティブのビルドでは Trace のログが消え（Debug 以下は残り、`ureq` は Debug では
+//! パス・クエリと秘密のヘッダを伏せる）、`log` の他の `max_level_*` と併用できない。
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -125,8 +127,8 @@ mod tests {
     use super::*;
     use crate::contract::platform_http_request;
     use crate::test_server::{closing, held, reply, serve, stalled_body};
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn sends_method_headers_and_body_and_returns_non_2xx() {
@@ -285,6 +287,59 @@ mod tests {
             Err(HttpRequestError::InvalidRequest("invalid header value"))
         );
         assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
+
+    /// プロセスに 1 つの logger を Trace で入れ、受けた記録（水準と `target: 本文`）を返す。
+    fn captured_logs() -> &'static Mutex<Vec<(log::Level, String)>> {
+        struct Capture(Mutex<Vec<(log::Level, String)>>);
+        impl log::Log for Capture {
+            fn enabled(&self, _: &log::Metadata) -> bool {
+                true
+            }
+            fn log(&self, record: &log::Record) {
+                let line = format!("{}: {}", record.target(), record.args());
+                if let Ok(mut logs) = self.0.lock() {
+                    logs.push((record.level(), line));
+                }
+            }
+            fn flush(&self) {}
+        }
+        static CAPTURE: Capture = Capture(Mutex::new(Vec::new()));
+        // 2 回目以降の `set_logger` は失敗するが、入っているのは同じ logger。
+        let _ = log::set_logger(&CAPTURE);
+        log::set_max_level(log::LevelFilter::Trace);
+        &CAPTURE.0
+    }
+
+    #[test]
+    fn secrets_never_reach_the_logs_even_at_trace() {
+        let logs = captured_logs();
+        let url = serve(|_| reply("200 OK", "", b"response-secret"));
+        let post = Request::new(Method::Post, format!("{url}/tasks?token=query-secret"))
+            .header("Authorization", "Bearer header-secret")
+            .header("Content-Type", "text/plain")
+            .body(b"request-secret".to_vec());
+        let res = UreqHttpRequest.send(&post).expect("送れる");
+        assert_eq!(res.body, b"response-secret");
+        let logs = logs.lock().expect("logger の表");
+        // logger が `ureq` の記録を受けていること（受けていなければ下の確認が素通りになる）。
+        assert!(logs.iter().any(|(_, l)| l.starts_with("ureq")), "{logs:?}");
+        // `ureq-proto` は送受信のバイト列を 16 バイトずつ Trace で出し、秘密が行をまたぐため、Trace は 1 件も無いことで確かめる。
+        assert!(
+            logs.iter().all(|(level, _)| *level != log::Level::Trace),
+            "{logs:?}"
+        );
+        for secret in [
+            "query-secret",
+            "header-secret",
+            "request-secret",
+            "response-secret",
+        ] {
+            assert!(
+                !logs.iter().any(|(_, l)| l.contains(secret)),
+                "{secret}: {logs:?}"
+            );
+        }
     }
 
     #[test]
