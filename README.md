@@ -20,6 +20,7 @@ iOS / Android / Android TV / iPad / watchOS / Vision Pro / macOS / Windows / Lin
 | --- | --- |
 | `docs/guide/` | 利用者向けの導入手順（新規作成・機能の追加・実行・配布） |
 | `CONTRIBUTING.md` | 本リポジトリへ変更を送る手順（開発環境・機能 crate の追加・検証・PR・実機確認） |
+| `SECURITY.md` | 脆弱性の報告手段（非公開の報告・対象の版・対象の範囲） |
 | `docs/architecture/` | 設計文書（責務分界・IME・トークン・Web・SwiftUI ブリッジ等） |
 | `docs/environment/` | 開発環境のセットアップ手順（Android NDK・Apple Developer） |
 | `docs/operations/` | 運用手順書（ビルドパイプライン・署名・上流クレート監視） |
