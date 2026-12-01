@@ -34,6 +34,7 @@ web-sys = { workspace = true, features = [
   "AbortController",
   "AbortSignal",
   "Headers",
+  "Performance",
   "RequestCache",
   "RequestCredentials",
   "RequestInit",

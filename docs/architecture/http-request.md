@@ -136,7 +136,8 @@ pub fn discard_http_request(request_id: u64) -> bool;
   `ReadableStream` で読みながら数え、一括で確保しない
 - **期限**: `TIMEOUT`（15 秒、http-get と同じ値）。起点は送信の開始（`send` の呼び出し・`begin_http_request` の呼び出し）で、
   接続・本文の送信・応答の本文の読み終わりまでを含む。ネイティブは `ureq` の `timeout_global`、Web は `AbortController` と
-  タイマー。期限を過ぎて届いた応答は成功にしない（device-bridge-contracts.md §3）
+  タイマー。Web は begin の時点の `performance.now()` から測り、begin の後の同期の処理で遅れた分を引いた残りでタイマーを張る。
+  期限を過ぎて届いた応答は成功にしない（device-bridge-contracts.md §3。Web は結果を届ける前にも確かめる）
 - **プロキシ・クッキー**: ネイティブはプロキシを使わない（http-get と同じ `proxy(None)`）。クッキーは保存も送信もしない
   （ネイティブは `ureq` の cookie 機能を入れない、Web は `credentials: "omit"`）
 - **HTTP のキャッシュ**: 使わない。ネイティブは持たず、Web は `cache: "no-store"`（認証つきの応答をブラウザのキャッシュに残さず、

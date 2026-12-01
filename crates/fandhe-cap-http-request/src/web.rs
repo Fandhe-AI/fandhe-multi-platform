@@ -1,8 +1,10 @@
 //! Web（wasm32）の送信（docs/architecture/http-request.md §5・§7・§9）。
 //!
 //! ブラウザの `fetch` で送り、非同期の入口（`requests.rs`）の表へ結果を渡す。同期の入口は持たない（§8）。
-//! 要求ごとに `AbortController` を 1 つ持ち、期限（`TIMEOUT`）・discard・終了処理で `abort` する。`abort` の後の失敗は
-//! `Timeout` にする（discard・終了処理の分は表が捨てるため、届くのは期限の分だけ）。
+//! 要求ごとに `AbortController` を 1 つ持ち、期限（`TIMEOUT`）・discard・終了処理で `abort` する。期限の起点は begin の
+//! 時点（`spawn` の呼び出し、`performance.now()`）で、`spawn_local` が走るまでの遅れも数える。送る前と結果を届ける前に
+//! 確かめ、過ぎていれば `Timeout`（`settle`）。`abort` の後の失敗は `Timeout` にする（discard・終了処理の分は表が
+//! 捨てるため、届くのは期限の分だけ）。
 //! `redirect: "error"`（301・302・303・307・308 はブラウザが通信の失敗にするため `Network`）・`credentials: "omit"`・
 //! `cache: "no-store"`（ネイティブと同じくキャッシュを使わず、認証つきの応答をブラウザのキャッシュに残さない）で送る。
 //! 本文は `fandhe_platform_web::read_body_limited`（http-get と共有）で上限つきで読む。
@@ -21,7 +23,7 @@ use web_sys::{
     Window,
 };
 
-use crate::contract::{Method, Request, Response, TIMEOUT, is_redirect};
+use crate::contract::{Method, Request, Response, is_redirect, remaining_ms, settle};
 use crate::error::HttpRequestError;
 
 type Outcome = Result<Response, HttpRequestError>;
@@ -33,13 +35,14 @@ thread_local! {
 
 /// 検証済みの `request` の送信を始め、終わったら `deliver` に結果を 1 回渡す。
 pub(crate) fn spawn(id: u64, request: Request, deliver: impl FnOnce(Outcome) + 'static) {
-    let Ok(controller) = AbortController::new() else {
+    // 期限の起点（§5）。begin と同じ JavaScript のタスクで取る。
+    let (Some(started), Ok(controller)) = (now_ms(), AbortController::new()) else {
         deliver(Err(HttpRequestError::Network));
         return;
     };
     CONTROLLERS.with_borrow_mut(|c| c.push((id, controller.clone())));
     wasm_bindgen_futures::spawn_local(async move {
-        let outcome = send(&request, &controller).await;
+        let outcome = send(&request, &controller, started).await;
         CONTROLLERS.with_borrow_mut(|c| c.retain(|(i, _)| *i != id));
         deliver(outcome);
     });
@@ -63,24 +66,30 @@ pub(crate) fn abort_all() {
     }
 }
 
-/// 期限のタイマーを張って送る。タイマーは終わったら外し、`Closure` を drop する（`forget` しない。http-get と同じ）。
-async fn send(request: &Request, controller: &AbortController) -> Outcome {
+/// `performance.now()`（単調時計の ms）。期限を測る。
+fn now_ms() -> Option<f64> {
+    web_sys::window()?.performance().map(|p| p.now())
+}
+
+/// 期限の残りでタイマーを張って送る。タイマーは終わったら外し、`Closure` を drop する（`forget` しない。http-get と同じ）。
+async fn send(request: &Request, controller: &AbortController, started: f64) -> Outcome {
     let window = web_sys::window().ok_or(HttpRequestError::Network)?;
+    // begin の後の同期の処理で期限を過ぎていれば送らない。
+    let left = remaining_ms(started, now_ms().ok_or(HttpRequestError::Network)?)
+        .ok_or(HttpRequestError::Timeout)?;
     let timer = {
         let controller = controller.clone();
         Closure::<dyn FnMut()>::new(move || controller.abort())
     };
     // 張れなければ期限が効かないため、送らずに失敗にする。
     let handle = window
-        .set_timeout_with_callback_and_timeout_and_arguments_0(
-            timer.as_ref().unchecked_ref(),
-            TIMEOUT.as_millis() as i32,
-        )
+        .set_timeout_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), left)
         .map_err(|_| HttpRequestError::Network)?;
     let outcome = fetch(&window, request, controller).await;
     window.clear_timeout_with_handle(handle);
     drop(timer);
-    outcome
+    // タイマーが鳴る前に届いても、begin からの期限を過ぎていれば成功にしない。時計が読めなければ期限を確かめられないため失敗。
+    settle(outcome, started, now_ms().unwrap_or(f64::INFINITY))
 }
 
 async fn fetch(window: &Window, request: &Request, controller: &AbortController) -> Outcome {
