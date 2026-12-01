@@ -7,7 +7,7 @@
 //! DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::translation_effect` を渡す）で使う。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`translation_effect`）と、
-//! Activity 再生成時の `reset_pending_tracking`。入口 [`platform_translation`] は画面の状態型に依存しないため、
+//! Activity 再生成時と画面の破棄の `reset_pending_tracking`。入口 [`platform_translation`] は画面の状態型に依存しないため、
 //! フレームワークの外のアプリも使える。画面の状態型を参照してよいのは `driver` だけ。
 //!
 //! 守る範囲: 1 プロセス内での要求と完了の順序・嘘の成功の禁止・OS 資源の解放。守らない範囲: OS ごとの所要時間、

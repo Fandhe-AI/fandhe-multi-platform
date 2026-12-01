@@ -77,16 +77,22 @@ impl Default for Session {
     }
 }
 
+impl Session {
+    /// 保留中の要求と期限の起点を捨てる（[`reset_pending_tracking`] の本体）。
+    fn reset(&self) {
+        self.slot.reset();
+        *self.started.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）に、保留中の要求を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の取得が発送されず飲み込まれる。
 /// 古いワーカーの結果は照合で捨てられる。走っている OS 呼び出しは止めず走り切らせる。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn reset_pending_tracking() {
     if let Some(s) = SESSION.get() {
-        s.slot.reset();
-        *s.started.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        s.reset();
     }
 }
 
@@ -198,14 +204,14 @@ pub fn app_attest_show_effect(state: &AppAttestState, sender: &CompletionSender<
     );
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("app-attest")
+        .on_screen_drop(crate::reset_pending_tracking);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("app-attest")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -519,6 +525,53 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 1);
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける（#1741）。
+    /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        SESSION.get_or_init(Session::default).slot.begin();
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(SESSION.get().unwrap().slot.snapshot().is_none());
+    }
+
+    /// 処理中に一覧へ戻り（`ProxyApp` の破棄）、結果が届いた後に同じ画面を開き直すと、最初の「取得」から動く（#1741）。
+    /// 追跡が残ると、取り出す画面の無い結果が slot に残り、開き直した画面の要求は `Requested` のまま発送されない。
+    #[test]
+    fn screen_drop_reopens_from_first_request() {
+        let (sender, _old) = channel();
+        let imp = fake(chain);
+        let session = Session::default();
+        let mut state = AppAttestState::default();
+        request_attest(&mut state);
+        drive(&state, &sender, &imp, &session, Duration::from_secs(30));
+        let end = Instant::now() + Duration::from_secs(5);
+        while !matches!(session.slot.snapshot(), Some((_, Some(_)))) {
+            assert!(Instant::now() < end, "結果が届く");
+            std::thread::yield_now();
+        }
+        session.reset();
+
+        let (sender, rx) = channel();
+        let mut state = AppAttestState::default();
+        request_attest(&mut state);
+        pump(
+            &mut state,
+            &sender,
+            &rx,
+            &imp,
+            &session,
+            Duration::from_secs(30),
+        );
+        assert_eq!(
+            state.phase,
+            AttestPhase::Done {
+                count: 2,
+                total_bytes: 1200
+            }
+        );
     }
 
     #[test]

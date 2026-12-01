@@ -1,7 +1,7 @@
 //! video-transcode の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。実行時に作った動画を小さい解像度の mp4 へ 1 回変換する。
 //!
-//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`video_transcode_effect`）と、Activity 再生成時の
-//! `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）から、Android のみ）。Web は WebCodecs のエンジン（`web`。#1514 で
+//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`video_transcode_effect`）と、Activity 再生成時（Android）と画面の破棄の
+//! `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）から）。Web は WebCodecs のエンジン（`web`。#1514 で
 //! `fandhe-web-dom` から移した）を、公開入口 [`begin_video_transcode`] / [`poll_video_transcode`] / [`discard_video_transcode`] と
 //! DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::video_transcode_effect` を渡す）が使う。映像・出力・OS の生エラー値はログに出さない。
 //! 守る範囲は失敗を成功値へ畳まないこと・一時ファイルの解放（未解放は static で追跡し、確認できるまで次の要求を受け付けない）・
@@ -44,7 +44,6 @@ mod web;
 mod windows;
 
 pub use contract::*;
-#[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
 pub use driver::{
     begin_video_transcode, discard_video_transcode, platform_video_transcode, poll_video_transcode,
