@@ -1,7 +1,7 @@
 # HTTP の送信（http-request）の契約
 
 - 対応: Issue #1483（不足を見つけた試行 #1237、Web の http-get の非同期の入口 #1466・#1514）、REQ-21
-- 状態: 実装中（§13 の 3 本目「Web」まで。`crates/fandhe-cap-http-request`。wasm32 は非同期の入口だけで、同期の入口は
+- 状態: 実装中（§13 の 4 本目「カタログの画面と対応表」まで。`crates/fandhe-cap-http-request`。wasm32 は非同期の入口だけで、同期の入口は
   `Unsupported`）。実装の本で crate の trait doc ができたら、契約の正はそちらへ移し、本書は決定の経緯と実装の本の計画を残す
 - 上位の決まり: [capability-crate-contract.md](capability-crate-contract.md)（機能 crate の契約）、
   [consumer-app-structure.md](consumer-app-structure.md) §8.2（状態型に依存しない入口）、

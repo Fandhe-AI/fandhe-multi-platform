@@ -47,6 +47,8 @@ pub mod storage_note;
 
 /// Phase 8 型サンプル「HTTP 取得」（Issue #748）。
 pub mod http_fetch;
+/// 端末機能「HTTP の送信」（Issue #1483）。
+pub mod http_request;
 /// Phase 11 型サンプル「人の在席・離席の検知」（Issue #960）。
 pub mod human_presence_read;
 

@@ -120,6 +120,8 @@ fandhe-cap-mic-record = { workspace = true }
 fandhe-cap-speech-recognition = { workspace = true }
 # http-get の Web 実装（`fetch`）。デモ（`mount_http_fetch_screen`）が effect として呼ぶ。
 fandhe-cap-http-get = { workspace = true }
+# http-request の Web の送信。デモ（`mount_http_request_screen`）が effect として呼ぶ。
+fandhe-cap-http-request = { workspace = true }
 # multi-display の Web 実装（`multi_display_show_effect`）は機能 crate へ移した（#1512）。demo.rs が effect として渡す。
 fandhe-cap-multi-display = { workspace = true }
 # audio-devices の Web 実装（`audio_devices_show_effect`）は機能 crate へ移した（#1509）。demo.rs が effect として渡す。
