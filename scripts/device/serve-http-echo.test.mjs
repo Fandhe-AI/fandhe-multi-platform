@@ -1,6 +1,7 @@
 // serve-http-echo.mjs の単体テスト（`node --test scripts/device/serve-http-echo.test.mjs`）。
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { after, before, describe, it } from "node:test";
 
 import { handle } from "./serve-http-echo.mjs";
@@ -50,5 +51,20 @@ describe("serve-http-echo", () => {
     const r = await send("OPTIONS", "/echo");
     assert.equal(r.status, 204);
     assert.match(r.headers["access-control-allow-headers"], /Content-Type/);
+  });
+
+  it("解けない要求先は 400 で、サーバーは次の要求にも答える", async () => {
+    const raw = await new Promise((resolve, reject) => {
+      const socket = net.connect(port, "127.0.0.1", () => {
+        socket.end("GET //[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+      });
+      let text = "";
+      socket.on("data", (c) => (text += c));
+      socket.on("end", () => resolve(text));
+      socket.on("error", reject);
+    });
+    assert.match(raw, /^HTTP\/1\.1 400 /);
+    const r = await send("GET", "/missing");
+    assert.equal(r.status, 404);
   });
 });

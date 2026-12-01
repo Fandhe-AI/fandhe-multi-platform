@@ -8,7 +8,7 @@
 // - 既定は 127.0.0.1:8788。--host はループバックと RFC 1918 の私設 IPv4 だけ（serve-upload-sink.mjs と同じ規則。
 //   実機から Mac の LAN IP で届かせるとき。アプリは FANDHE_HTTP_REQUEST_URL=http://<LAN IP>:8788 でビルドする）。
 // - /echo: 受けた本文と Content-Type をそのまま 200 で返す。?delay=<秒>（0〜60）だけ待ってから返す（期限切れの確認用）。
-// - /echo 以外は 404 と本文 "not found"。本文が上限（8 MiB）を超えたら 413。
+// - /echo 以外は 404 と本文 "not found"。解けない要求先（`//[` など）は 400。本文が上限（8 MiB）を超えたら 413。
 // - Web（別 origin のページ）から送れるよう、どの応答にも Access-Control-Allow-Origin: * を付け、OPTIONS に 204 を返す。
 // - ログは method・path・bytes・status だけ。ヘッダと本文は出さない。
 
@@ -18,13 +18,22 @@ import { pathToFileURL } from "node:url";
 import { MAX_BYTES, isAllowedHost } from "./serve-upload-sink.mjs";
 
 export function handle(req, res) {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  let url;
+  try {
+    url = new URL(req.url ?? "/", "http://localhost");
+  } catch {
+    // `GET //[` のような解けない要求先で投げた例外がサーバーごと落とさないよう、400 で返す。
+  }
   const done = (status, headers, body, bytes = 0) => {
     res.writeHead(status, { "Access-Control-Allow-Origin": "*", ...headers });
     res.end(body);
-    console.log(`${req.method} ${url.pathname} bytes=${bytes} status=${status}`);
+    console.log(`${req.method} ${url?.pathname ?? "(invalid)"} bytes=${bytes} status=${status}`);
   };
   res.on("error", () => {});
+  if (!url) {
+    req.resume();
+    return done(400, { "Content-Type": "text/plain" }, "bad request");
+  }
   if (req.method === "OPTIONS") {
     req.resume();
     return done(204, {
