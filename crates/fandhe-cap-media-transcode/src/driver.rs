@@ -121,11 +121,10 @@ impl Default for Session {
 
 static SESSION: std::sync::OnceLock<Arc<Session>> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）に、ドライバの処理済み記録を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録（世代 1）を残すと次の
 /// 「変換する」が発送されず飲み込まれる。古いワーカーの結果は古いアプリのチャネルへ届くので
 /// 新しい画面には適用されない。走っている OS 呼び出しは止めず走り切らせる。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn reset_pending_tracking() {
     if let Some(s) = SESSION.get() {
         s.reset();
@@ -471,14 +470,14 @@ pub fn discard_media_transcode(request_id: u64) -> bool {
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("media-transcode")
+        .on_screen_drop(crate::reset_pending_tracking);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("media-transcode")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -702,6 +701,18 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 2);
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）と期限の記録を空ける（#1741）。
+    /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        let s = SESSION.get_or_init(|| Arc::new(Session::default()));
+        let id = s.slot.begin();
+        *s.timing.lock().unwrap() = Some((id, 1, Instant::now()));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(s.slot.snapshot().is_none() && s.timing.lock().unwrap().is_none());
     }
 
     #[test]

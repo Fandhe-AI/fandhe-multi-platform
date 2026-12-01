@@ -1,6 +1,6 @@
 //! media-transcode（実行時に作った音声 1 本の AAC（m4a）への変換と出力の検証） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
 //!
-//! 呼び出し元は `fandhe-gallery` の画面登録（`media_transcode_effect`）と、Activity 再生成時に `reset_pending_tracking` を呼ぶ
+//! 呼び出し元は `fandhe-gallery` の画面登録（`media_transcode_effect`）と、Activity 再生成時と画面の破棄に `reset_pending_tracking` を呼ぶ
 //! 登録表（`fandhe_runtime::teardown`）。Web は WebCodecs のエンジン（`web`。#1514 で `fandhe-web-dom` から移した）を、
 //! 公開入口 [`begin_media_transcode`] / [`poll_media_transcode`] / [`discard_media_transcode`] と DOM 出力の画面
 //! （`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::media_transcode_effect` を渡す）が使い、同じ契約（出力の m4a 検査・
