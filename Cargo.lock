@@ -1127,6 +1127,7 @@ dependencies = [
  "fandhe-cap-health-data",
  "fandhe-cap-home-widget",
  "fandhe-cap-http-get",
+ "fandhe-cap-http-request",
  "fandhe-cap-human-presence",
  "fandhe-cap-image-generation",
  "fandhe-cap-image-recognition",
@@ -2154,6 +2155,14 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "fandhe-cap-http-request"
+version = "0.2.0"
+dependencies = [
+ "fandhe-device",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3522,6 +3531,7 @@ dependencies = [
  "fandhe-cap-health-data",
  "fandhe-cap-home-widget",
  "fandhe-cap-http-get",
+ "fandhe-cap-http-request",
  "fandhe-cap-human-presence",
  "fandhe-cap-image-generation",
  "fandhe-cap-image-recognition",

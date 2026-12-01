@@ -451,6 +451,12 @@ pub mod http_get {
     #[allow(dead_code, hidden_glob_reexports)]
     mod driver {}
 }
+#[cfg(feature = "http-request")]
+pub mod http_request {
+    pub use fandhe_cap_http_request::*;
+    #[allow(dead_code, hidden_glob_reexports)]
+    mod driver {}
+}
 #[cfg(feature = "human-presence")]
 pub mod human_presence {
     pub use fandhe_cap_human_presence::*;
