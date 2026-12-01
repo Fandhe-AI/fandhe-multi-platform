@@ -20,6 +20,9 @@
  * 権限欄は対応表には書かない（Issue #1195）。正本は各機能 crate の `[package.metadata.fandhe]` で、
  * `cargo metadata` で読んだ宣言を JSON の id（別名・基盤は `crate` キー）と結合して生成時に出す。
  * 結合が欠けた・食い違った場合は拒否する（宣言を見ずに「権限なし」と出す嘘の成功を避ける）。
+ *
+ * 段階（Tier 1〜3。Issue #1719）も対応表に書かず、セルの status・verified・experimental と ci.yml の
+ * 検査範囲（CI_SCOPE）から生成時に出す。定義は docs/architecture/capability-support-tiers.md。
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -43,7 +46,11 @@ function load() {
   const names = readdirSync(srcDir).filter((n) => n.endsWith(".json") && !n.startsWith("_")).sort();
   const features = names.map((name) => ({ name, body: JSON.parse(readFileSync(join(srcDir, name), "utf8")) }));
   validate(features, meta);
-  fillPermFromDeclarations(features.map((f) => f.body), loadDeclarations());
+  const { decls, packages } = loadWorkspace();
+  fillPermFromDeclarations(features.map((f) => f.body), decls);
+  const ciPath = join(repoRoot, ".github", "workflows", "ci.yml");
+  const ci = existsSync(ciPath) ? readFileSync(ciPath, "utf8") : "";
+  fillTiers(features.map((f) => f.body), packages, ciScope(ci, packages));
   // order / priority / bundle は計画用メタデータなので、本体へ混ぜずに落とす
   // （HTML へ埋め込む JSON にも出さない）。order の同値は上のファイル名ソートで決まる。
   const sorted = features.map((f) => f.body).sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
@@ -101,6 +108,14 @@ function validate(features, meta) {
         // parked = 機材・相手が手元に無く、確かめられないため別枠にしたセル。進捗の分母から外す。approval・deferred とは併用しない。
         errors.push(`${at}: platforms.${os}.parked は status=possible のセルにのみ文字列で書き、approval・deferred と併用しない`);
       }
+      // verified・experimental は段階の判定に使う（docs/architecture/capability-support-tiers.md §3）。
+      // true 以外の verified や done 以外への記入を通すと、確かめていないセルを確かめたように読める。
+      if (p && p.verified !== undefined && (p.verified !== true || p.status !== "done")) {
+        errors.push(`${at}: platforms.${os}.verified は status=done のセルにのみ true で書く`);
+      }
+      if (p && p.experimental !== undefined && (typeof p.experimental !== "string" || !p.experimental || p.status !== "done")) {
+        errors.push(`${at}: platforms.${os}.experimental は status=done のセルにのみ理由の文字列で書く`);
+      }
       for (const u of badUrls(p)) {
         errors.push(`${at}: platforms.${os}.url は https:// で始まる必要がある (${JSON.stringify(u)})`);
       }
@@ -122,24 +137,25 @@ function validate(features, meta) {
 }
 
 /**
- * 機能 crate（`fandhe-cap-*`）の宣言を id → `[package.metadata.fandhe]` で返す。
+ * workspace の package 一覧と、機能 crate（`fandhe-cap-*`）の宣言（id → `[package.metadata.fandhe]`）を返す。
  * TOML は自前で解釈せず cargo に任せる（cargo-fandhe と同じ方針）。build script を走らせない
  * `--no-deps` と `--offline` で、シェルを介さず固定引数で呼ぶ。失敗時は宣言なしで生成すると
- * 権限欄が嘘になるため、理由を出して終了する。
+ * 権限欄・段階が嘘になるため、理由を出して終了する。
  */
-function loadDeclarations() {
+function loadWorkspace() {
   try {
     const out = execFileSync(
       "cargo",
       ["metadata", "--no-deps", "--format-version", "1", "--offline", "--manifest-path", join(repoRoot, "Cargo.toml")],
       { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] },
     );
+    const { packages } = JSON.parse(out);
     const decls = new Map();
-    for (const p of JSON.parse(out).packages) {
+    for (const p of packages) {
       const f = p.metadata?.fandhe;
       if (p.name.startsWith("fandhe-cap-") && f?.id) decls.set(f.id, f);
     }
-    return decls;
+    return { decls, packages };
   } catch (e) {
     console.error(`[crate-join] crate の宣言を cargo metadata で読めない: ${e.message}`);
     process.exit(1);
@@ -215,6 +231,105 @@ function fillPermFromDeclarations(features, decls) {
   }
 }
 
+// --- 段階（Issue #1719。定義は docs/architecture/capability-support-tiers.md） ------
+// 段階は JSON に書かず、生成のたびに対応表と ci.yml から出し直す。判定できないときは上げない。
+
+/**
+ * CI の検査範囲（文書の §5）。範囲を持つのはここだけ。`job` は ci.yml のジョブの id、
+ * `needles` はそのジョブに全部そろっていなければならないコマンド（1 つでも欠けた OS は CI 検査なし）、
+ * `root` があればその crate の依存に入る crate だけ、無ければ workspace 全体を範囲とする。
+ */
+const CI_SCOPE = {
+  ios: { job: "clippy-apple", needles: ["cargo clippy --workspace --all-targets --target aarch64-apple-ios -- -D warnings"] },
+  android: {
+    job: "android-build",
+    needles: [
+      'cargo ndk -t arm64-v8a --platform "${ANDROID_MIN_API}" clippy --workspace --all-features -- -D warnings',
+      "bash scripts/android/build-aab.sh",
+    ],
+  },
+  macos: { job: "clippy-apple", needles: ["runs-on: macos-", "cargo clippy --workspace --all-targets --all-features -- -D warnings"] },
+  windows: { job: "clippy", needles: ["cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings"] },
+  web: {
+    job: "clippy",
+    needles: ["cargo clippy -p fandhe-web-dom --target wasm32-unknown-unknown --all-features -- -D warnings"],
+    root: "fandhe-web-dom",
+  },
+};
+
+/** wasm32 向けに確実に入る依存の target 表記。否定（not(...)）や他 OS との組み合わせは数えない。 */
+const WASM_DEP_TARGETS = new Set(['cfg(target_arch = "wasm32")', 'cfg(target_family = "wasm")', "wasm32-unknown-unknown"]);
+
+/** ci.yml から 1 ジョブの本文を抜き出す（コメント行は除く。コメントにだけ残ったコマンドを数えない）。 */
+function jobBody(ciText, job) {
+  const lines = String(ciText ?? "").split("\n");
+  const start = lines.findIndex((l) => l.trimEnd() === `  ${job}:`);
+  if (start < 0) return "";
+  const body = [];
+  for (const l of lines.slice(start + 1)) {
+    if (/^ {0,2}\S/.test(l)) break;
+    if (!l.trimStart().startsWith("#")) body.push(l);
+  }
+  return body.join("\n");
+}
+
+/**
+ * `root` の通常の依存をたどった workspace の crate 名の集合。`--all-features` は root にだけ効くため、
+ * optional の依存は root のものだけ数える。wasm32 で入るか読めない target 付きの依存はたどらない。
+ */
+function depClosure(root, packages) {
+  const byName = new Map(packages.map((p) => [p.name, p]));
+  const seen = new Set();
+  const visit = (name, isRoot) => {
+    const p = byName.get(name);
+    if (!p || seen.has(name)) return;
+    seen.add(name);
+    for (const d of p.dependencies ?? []) {
+      if (d.kind != null || (d.optional && !isRoot) || (d.target && !WASM_DEP_TARGETS.has(d.target))) continue;
+      visit(d.name, false);
+    }
+  };
+  visit(root, true);
+  return seen;
+}
+
+/** OS → CI が `-D warnings` でコンパイルする crate 名の集合。ci.yml にコマンドが無い OS は null。 */
+function ciScope(ciText, packages) {
+  const out = {};
+  for (const [os, s] of Object.entries(CI_SCOPE)) {
+    const body = jobBody(ciText, s.job);
+    if (!s.needles.every((n) => body.includes(n))) out[os] = null;
+    else out[os] = s.root ? depClosure(s.root, packages) : new Set(packages.map((p) => p.name));
+  }
+  return out;
+}
+
+/** 1 セルの段階（1・2・3）。done でなければ null。判定の順は文書の §4。 */
+function tierOf(p, ciChecked) {
+  if (p?.status !== "done") return null;
+  if (p.experimental) return 3;
+  if (!ciChecked) return 3;
+  return p.verified === true ? 1 : 2;
+}
+
+/**
+ * 各セルの tier と、Tier 3 の理由（ciMissing）を埋める。結合先 crate が無い機能（`crate: null` の基盤）は
+ * 実装の crate を特定できないため、CI 検査なしとして扱う。
+ */
+function fillTiers(features, packages, scope) {
+  const pkgById = new Map();
+  for (const p of packages) if (p.name.startsWith("fandhe-cap-") && p.metadata?.fandhe?.id) pkgById.set(p.metadata.fandhe.id, p.name);
+  for (const f of features) {
+    const id = "crate" in f ? f.crate : f.id;
+    const pkg = id == null ? undefined : pkgById.get(id);
+    for (const [os, p] of Object.entries(f.platforms)) {
+      const ciChecked = Boolean(pkg && scope[os]?.has(pkg));
+      p.tier = tierOf(p, ciChecked);
+      if (p.tier === 3 && !p.experimental) p.ciMissing = true;
+    }
+  }
+}
+
 // --- --check 専用の追加検査（Issue #948） ----------------------------------
 // スキーマ検証（validate）は「型が正しいか」までで、impl の自由文が指す実体
 // （ファイル）までは見ない。ここは通常生成時には走らせず、
@@ -261,6 +376,12 @@ const excludedCount = excluded.reduce((n, c) => n + c.items.length, 0);
 const APPROVAL_MARK = "🔒申請待ち";
 const DEFERRED_MARK = "⏸保留";
 const PARKED_MARK = "📦別枠";
+/** 段階の定義（正本は docs/architecture/capability-support-tiers.md §2）。凡例に出す。 */
+const TIER_DEFINITIONS = {
+  1: "実機確認済みで、CI でも検査している",
+  2: "実装済みだが、実機確認はまだ（CI では検査している）",
+  3: "実験的。実験的の指定があるか、CI 検査がない",
+};
 const STATUS_CLASS = { done: "s-done", possible: "s-possible", no: "s-no", "n-a": "s-na", unrated: "s-unrated" };
 const GENERATED = "このファイルは生成物です。編集は `docs/device/capabilities/<id>.json`（共通定義は `_meta.json`）に対して行い、`node scripts/device/build-capabilities.mjs` で再生成してください。キャプチャは画像を埋め込まず相対参照するため、配布時は `captures/` ディレクトリを添えてください。";
 
@@ -282,7 +403,8 @@ function urls(p) {
 function cellText(p) {
   const t = p.detail ?? statusLabels[p.status] ?? p.status;
   const mark = p.approval ? APPROVAL_MARK : p.deferred ? DEFERRED_MARK : p.parked ? PARKED_MARK : null;
-  return mark ? `${t}（${mark}）` : t;
+  const withMark = mark ? `${t}（${mark}）` : t;
+  return p.tier ? `${withMark}・Tier ${p.tier}` : withMark;
 }
 
 /** 申請待ちのセル（approval あり）の一覧。申請できる状態になったときの見直し対象。 */
@@ -302,8 +424,10 @@ function tally(os) {
   let done = 0;
   let rated = 0;
   let parked = 0;
+  const tiers = { 1: 0, 2: 0, 3: 0 };
   for (const f of features) {
     const s = f.platforms[os].status;
+    if (f.platforms[os].tier) tiers[f.platforms[os].tier] += 1;
     if (s === "n-a" || s === "unrated") continue;
     if (f.platforms[os].parked) {
       parked += 1;
@@ -312,7 +436,7 @@ function tally(os) {
     rated += 1;
     if (s === "done") done += 1;
   }
-  return { done, rated, parked };
+  return { done, rated, parked, tiers };
 }
 
 /**
@@ -349,14 +473,19 @@ function buildMarkdown() {
     L.push(`| \`verified: ${k}\` | ${md(v)} |`);
   }
   L.push("");
-  L.push("### 1.3 備考の読み方", "");
+  L.push("### 1.3 段階（「できている」のみ）", "");
+  L.push("詳しくは `docs/architecture/capability-support-tiers.md`。対応表と CI の検査範囲から生成のたびに出す。", "");
+  L.push("| 段階 | 意味 |", "| --- | --- |");
+  for (const [k, v] of Object.entries(TIER_DEFINITIONS)) L.push(`| Tier ${k} | ${md(v)} |`);
+  L.push("");
+  L.push("### 1.4 備考の読み方", "");
   L.push(notes.reading, "");
 
   L.push("## 2. 進捗", "");
-  L.push("| OS | できている / 評価済み | 別枠 |", "| --- | --- | --- |");
+  L.push("| OS | できている / 評価済み | Tier 1 | Tier 2 | Tier 3 | 別枠 |", "| --- | --- | --- | --- | --- | --- |");
   for (const os of platforms) {
-    const { done, rated, parked } = tally(os);
-    L.push(`| ${md(platformLabels[os])} | ${done} / ${rated} | ${parked} 件 |`);
+    const { done, rated, parked, tiers } = tally(os);
+    L.push(`| ${md(platformLabels[os])} | ${done} / ${rated} | ${tiers[1]} | ${tiers[2]} | ${tiers[3]} | ${parked} 件 |`);
   }
   L.push("", `全 ${features.length} 機能。「評価済み」は対象外・未評価・別枠（機材・相手待ち）を除いた数。対象の全 OS（できない・対象外を除く）で動く機能は ${allOsDone}。`, "");
 
@@ -388,7 +517,7 @@ function buildMarkdown() {
     L.push("| --- | --- | --- | --- | --- | --- |");
     for (const os of platforms) {
       const p = f.platforms[os];
-      const notesCol = [p.approval ? `申請: ${p.approval}` : null, p.deferred ? `保留: ${p.deferred}` : null, p.parked ? `別枠: ${p.parked}` : null, p.implStatus ? `実態: ${p.implStatus}` : null, p.note,
+      const notesCol = [p.experimental ? `実験的: ${p.experimental}` : null, p.ciMissing ? "CI 検査なし" : null, p.approval ? `申請: ${p.approval}` : null, p.deferred ? `保留: ${p.deferred}` : null, p.parked ? `別枠: ${p.parked}` : null, p.implStatus ? `実態: ${p.implStatus}` : null, p.note,
         p.safari ? `Safari: ${p.safari}` : null, p.impl ? `根拠: ${p.impl}` : null]
         .filter(Boolean).join(" / ");
       L.push(
@@ -449,8 +578,9 @@ function buildHtml() {
   const embedded = JSON.stringify(data).replace(/</g, "\\u003c");
   const summary = platforms
     .map((os) => {
-      const { done, rated, parked } = tally(os);
-      return `<div class="stat"><b>${esc(platformLabels[os])}</b><span>${done} / ${rated}</span>${parked ? `<small>別枠 ${parked} 件</small>` : ""}</div>`;
+      const { done, rated, parked, tiers } = tally(os);
+      return `<div class="stat"><b>${esc(platformLabels[os])}</b><span>${done} / ${rated}</span>` +
+        `<small>Tier 1: ${tiers[1]}・Tier 2: ${tiers[2]}・Tier 3: ${tiers[3]}</small>${parked ? `<small>別枠 ${parked} 件</small>` : ""}</div>`;
     })
     .join("");
   return `<!doctype html>
@@ -510,12 +640,13 @@ dd { margin:0 0 0 12px; color:var(--mut); overflow-wrap:anywhere; }
 <h1>端末機能 対応表（OS × 機能）</h1>
 <p class="lead">${esc(notes.intro)}</p>
 <div class="stats">${summary}<div class="stat"><b>機能数</b><span>${features.length}</span></div><div class="stat"><b>全 OS で動く</b><span>${allOsDone}</span></div></div>
-<details class="legend"><summary>読み方（状態・実機確認の定義）</summary>
+<details class="legend"><summary>読み方（状態・実機確認・段階の定義）</summary>
 <dl>
 ${Object.entries(statusLabels).map(([k, v]) =>
   `<dt><span class="s ${STATUS_CLASS[k]}">${esc(v)}</span></dt><dd>${esc(statusDefinitions[k] ?? "")}</dd>`).join("\n")}
 ${Object.entries(verifiedDefinitions).map(([k, v]) =>
   `<dt><code>verified: ${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("\n")}
+${Object.entries(TIER_DEFINITIONS).map(([k, v]) => `<dt>Tier ${esc(k)}</dt><dd>${esc(v)}</dd>`).join("\n")}
 </dl>
 <p>${esc(notes.reading)}</p>
 </details>
@@ -593,14 +724,15 @@ function cell(p) {
   const links = (p.url ? (Array.isArray(p.url) ? p.url : [p.url]) : [])
     .map((u) => '<a href="' + esc(u) + '" rel="noreferrer">' + esc(u) + '</a>').join('<br>');
   const ap = p.approval ? '<span class="d" title="' + esc(p.approval) + '">' + AM + '</span>' : p.deferred ? '<span class="d" title="' + esc(p.deferred) + '">' + DM + '</span>' : p.parked ? '<span class="d" title="' + esc(p.parked) + '">' + PM + '</span>' : '';
-  const rows = [['申請', esc(p.approval)], ['保留', esc(p.deferred)], ['別枠', esc(p.parked)], ['実態', esc(p.implStatus)], ['API', esc(p.api)], ['権限', esc(p.perm)],
+  const tier = p.tier ? '<span class="d">Tier ' + p.tier + (p.ciMissing ? '（CI 検査なし）' : '') + '</span>' : '';
+  const rows = [['実験的', esc(p.experimental)], ['申請', esc(p.approval)], ['保留', esc(p.deferred)], ['別枠', esc(p.parked)], ['実態', esc(p.implStatus)], ['API', esc(p.api)], ['権限', esc(p.perm)],
     ['ドキュメント', links], ['備考', esc(p.note)], ['Safari', esc(p.safari)], ['根拠', esc(p.impl)]]
     .filter(([, v]) => v);
   const more = rows.length
     ? '<details><summary>詳細</summary><dl>' + rows.map(([k, v]) =>
         '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl></details>'
     : '';
-  return '<span class="s ' + CLS[p.status] + '">' + esc(label) + '</span>' + ap + detail + more;
+  return '<span class="s ' + CLS[p.status] + '">' + esc(label) + '</span>' + ap + tier + detail + more;
 }
 
 function render() {
@@ -673,4 +805,4 @@ if (invokedAsCli) {
 }
 
 // テスト（scripts/device/build-capabilities.test.mjs）専用のエクスポート。
-export { checkImplPaths, extractImplPaths, badUrls, joinDeclarations, permText };
+export { checkImplPaths, extractImplPaths, badUrls, joinDeclarations, permText, tierOf, ciScope, depClosure, jobBody };
