@@ -158,7 +158,7 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 | `.claude/rules/security.md` | OWASP Top 10・秘密情報混入防止・unsafe 監査 |
 | `.claude/rules/japanese-style.md` | 日本語出力スタイル（表記・コミット・コード内コメント） |
 | `.claude/rules/conventional-commits.md` | Conventional Commits 詳細規約（type / scope / 破壊的変更） |
-| `.claude/rules/code-comment-style.md` | コメント規約（役割・責務境界・呼び出し文脈の埋め込み） |
+| `.claude/rules/code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない） |
 | `.claude/rules/out-of-scope-tracking.md` | スコープ外事項の追跡規約（Issue 確認 → 承認 → 起票） |
 | `.claude/rules/ci.md` | CI 規約（**GitHub ホスト runner が原則**・必須チェック名・発火条件・ジョブ追加チェックリスト・キャッシュ方針） |
 | `docs/architecture/device-bridge-contracts.md` | 端末機能の橋渡し PR の push 前自己点検（類型別のチェック表・使う部品）。レビューからも読めるよう `docs/` に置き、`.claude/rules/` には参照だけを残す |
