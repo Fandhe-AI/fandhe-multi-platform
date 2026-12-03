@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### Windows でカメラ撮影ができる（#1674）
+
+#### 追加
+
+- `camera-capture` の `platform_camera_capture()` が、Windows で既定のカメラから 1 枚撮って返す。カメラの無い端末では
+  これまでどおり `Unsupported` を返す
+
 ### 範囲外のポートの URL を送る前に断る（#1793）
 
 #### 修正

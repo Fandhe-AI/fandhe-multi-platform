@@ -1585,6 +1585,7 @@ dependencies = [
  "fandhe-platform-android",
  "fandhe-platform-apple",
  "fandhe-platform-web",
+ "fandhe-platform-windows",
  "fandhe-runtime",
  "jni 0.22.4",
  "js-sys",
@@ -1592,6 +1593,8 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "windows 0.61.3",
+ "windows-future",
 ]
 
 [[package]]

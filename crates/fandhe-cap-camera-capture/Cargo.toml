@@ -26,6 +26,12 @@ web-sys = { workspace = true, features = ["Document", "EventTarget", "HtmlMediaE
 fandhe-platform-android = { workspace = true }
 jni = { workspace = true }
 
+# WinRT `MediaCapture` の撮影（windows.rs）。完了の待ち合わせは共通層（`fandhe_platform_windows::winrt_async`）。
+[target.'cfg(target_os = "windows")'.dependencies]
+fandhe-platform-windows = { workspace = true }
+windows = { workspace = true, features = ["std", "Foundation", "Graphics_Imaging", "Media_Capture", "Media_MediaProperties", "Storage_Streams"] }
+windows-future = { workspace = true }
+
 [build-dependencies]
 # iOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { workspace = true, features = ["build"] }
