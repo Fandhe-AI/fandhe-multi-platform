@@ -4,7 +4,7 @@
 //! `requestVideoFrameCallback`（`web.rs`。#1516 で `fandhe-web-dom` から移し、wasm32 の `platform_camera_preview_stream()` と
 //! DOM 出力の画面で使う）。
 //! `fandhe-gallery` の画面登録から effect `camera_preview_stream_show_effect` が呼ばれ、終了時に `shutdown`、
-//! Activity 再生成時に `reset_pending_tracking` を最終成果物が呼ぶ。
+//! 画面の破棄と Activity 再生成時に `reset_pending_tracking` が登録表（`fandhe_runtime::teardown`）から呼ばれる。
 //!
 //! 守る範囲: 1 プロセス内の順序、失敗・中断・非対応を成功へ畳まないこと、全終了経路でのカメラの解放。
 //! 守らない範囲: フレームの間隔・時刻、前面・背面の切り替え、露出・焦点・ライト、複数カメラ・複数画面、OS が止めた後の自動再開。
