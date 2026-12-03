@@ -1374,6 +1374,23 @@ pub(crate) fn generate_macos(
     generate_for(manifest, Some("macos"), Some(gen_dir), triple)
 }
 
+/// `cargo fandhe build --os windows` 用の `AppxManifest.xml`。`fandhe-app.windows` を書いたアプリだけ `Some`。
+/// 書かないアプリは、ほかの欄も検査しない（素の `cargo build` のまま）。機能の宣言は使わないので依存を解かない。
+pub(crate) fn windows_manifest(cfg: &Value, app: &AppInfo) -> Result<Option<String>, Vec<String>> {
+    if cfg["windows"].is_null() {
+        return Ok(None);
+    }
+    let cfg = AppConfig::parse(cfg)?;
+    // Windows の設定は eject の対象外。`eject/windows/` に置いたファイルを黙って無視せず、gen と同じく止める。
+    apply_eject(
+        &app.dir,
+        Some("windows"),
+        &mut BTreeMap::new(),
+        &mut Vec::new(),
+    )?;
+    cfg.windows.map(|w| appx::manifest(&w, app)).transpose()
+}
+
 /// 殻（run・build が target 配下に作る Gradle プロジェクト・`.app`）へ渡すアプリの入力。gen の出力には入らない。
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ShellInput {

@@ -385,8 +385,8 @@ publisher-display-name = "Example"           # 利用者に見せる発行者名
 - 残りは crate から取ります。版は `version` に `.0` を足した 4 つ組、実行体は唯一の bin、表示名は crate 名です。
   pre-release・build metadata のある版と、65535 を超える数字はエラーです。Store は 1 つ目の数字が 0 の版を受け付けません
 - 値の形は公式スキーマに合わせて検査し、合わなければ欄の名前を挙げてエラーにします
-- 出すのは manifest だけです。manifest が指す画像（`Assets\` の 3 枚）と `ProcessorArchitecture` は、パッケージを作るときに足します。
-  パッケージの作成と署名はまだありません（#1208）
+- `gen` が出すのは manifest だけです。manifest が指す画像（`Assets\` の 3 枚）と `ProcessorArchitecture` は、
+  `cargo fandhe build` がパッケージ（`.msix`、未署名）を作るときに足します（`run-build-cli.md`）。署名は利用者が行います
 
 説明文が欠けると、OS・機能 id・キーを示してエラーにします。`usage-descriptions` は本体と拡張で共有します。
 
@@ -447,7 +447,7 @@ cargo fandhe gen --eject ios/Info.plist [--eject ...] [--manifest-path <Cargo.to
 
 `CFBundleSupportedPlatforms`（シミュレータか実機かは組み立て時に決まる、#1201）、
 applicationId・compileSdk、`<application>` の属性（バックアップ規則の 2 属性を除く。アプリの `application-attributes` は殻の Manifest にだけ効き、gen は出さない）、拡張の Info.plist の確定値化、
-framework のリンクと Xcode のターゲット（#1212）、Windows のパッケージの作成と署名・AppxManifest の eject（#1208）、`run`/`build` への組み込み（#1201）、
+framework のリンクと Xcode のターゲット（#1212）、Windows のパッケージの署名・AppxManifest の eject（#1208）、`run`/`build` への組み込み（#1201）、
 eject 後の差分検知（生成結果の控えを残さない）、`--eject` による Android の殻のファイルの書き出し、`verify-scope` の Web 対応。
 
 ## 8. 選ばなかった機能の検査（`cargo fandhe verify-scope`）

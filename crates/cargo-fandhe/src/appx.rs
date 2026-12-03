@@ -2,7 +2,7 @@
 //!
 //! 呼び出し元は `native`。アプリが `[package.metadata.fandhe-app.windows]` を書いたときだけ出す。
 //! 値の形は Windows SDK の `AppxManifestTypes.xsd` に合わせて、生成の前に検査する。
-//! 範囲外: 画像の用意・`ProcessorArchitecture`（組み立て時に決まる）・パッケージの作成と署名（#1208）。
+//! 画像・`ProcessorArchitecture`（組み立て時に決まる）・パッケージの作成は `run::windows`。範囲外: 署名（利用者が行う）。
 
 use serde::Deserialize;
 
