@@ -1381,7 +1381,7 @@ pub(crate) fn windows_manifest(cfg: &Value, app: &AppInfo) -> Result<Option<Stri
         return Ok(None);
     }
     let cfg = AppConfig::parse(cfg)?;
-    // Windows の設定は eject の対象外。`eject/windows/` に置いたファイルを黙って無視せず、gen と同じく止める。
+    // Windows の設定は eject の対象外。`eject/windows/` に置いたファイル（画像を除く）を黙って無視せず、gen と同じく止める。
     apply_eject(
         &app.dir,
         Some("windows"),
@@ -1498,24 +1498,34 @@ const EJECTED_COMMENT: &str =
 
 /// 殻の重ね置きの置き場（`eject/` からの相対。末尾の `/` つき）。`cargo fandhe run|build --os android` が殻へ重ねる。
 const SHELL_OVERLAY_REL: &str = "android/shell/";
+/// Windows のパッケージの画像の置き場（`eject/` からの相対）。`cargo fandhe build --os windows` が `run::windows` で読む。
+const WINDOWS_IMAGES_REL: &str = "windows/Assets";
 /// 殻の重ね置きを辿る深さの上限。Java のパッケージ（`app/src/main/java/com/example/…`）が入るため `EJECT_MAX_DEPTH` より深い。
 const SHELL_OVERLAY_MAX_DEPTH: usize = 16;
 
 /// 殻の重ね置きの置き場 `<アプリの crate>/eject/android/shell`。
 pub(crate) fn shell_overlay_dir(app_dir: &Path) -> PathBuf {
-    SHELL_OVERLAY_REL
-        .trim_end_matches('/')
-        .split('/')
+    eject_path(app_dir, SHELL_OVERLAY_REL.trim_end_matches('/'))
+}
+
+/// パッケージの画像の置き場 `<アプリの crate>/eject/windows/Assets`。
+pub(crate) fn windows_images_dir(app_dir: &Path) -> PathBuf {
+    eject_path(app_dir, WINDOWS_IMAGES_REL)
+}
+
+fn eject_path(app_dir: &Path, rel: &str) -> PathBuf {
+    rel.split('/')
         .fold(app_dir.join(EJECT_DIR), |p, s| p.join(s))
 }
 
-/// 殻の重ね置きのファイル（置き場からの相対、区切りは `/`、昇順）を集める。置き場が無ければ空。
-/// symlink（置き場の途中を含む）・特殊ファイル・UTF-8 でない名前・`gen/`（gen の出力先と衝突する）・深すぎる階層はエラー。
-/// `.` で始まる名前は飛ばす。中身は検査しない（png などのバイナリも置ける）。
-pub(crate) fn shell_overlay(app_dir: &Path) -> Result<Vec<String>, Vec<String>> {
-    let root = shell_overlay_dir(app_dir);
-    crate::run::check_within(&root, app_dir).map_err(|e| vec![e])?;
-    match fs::symlink_metadata(&root) {
+/// `eject/` の中の置き場 `root` のファイル（`root` からの相対、区切りは `/`）。無ければ空。`root` までの symlink はエラー。
+pub(crate) fn overlay_files(
+    root: &Path,
+    app_dir: &Path,
+    max_depth: usize,
+) -> Result<Vec<(String, fs::FileType)>, Vec<String>> {
+    crate::run::check_within(root, app_dir).map_err(|e| vec![e])?;
+    match fs::symlink_metadata(root) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(vec![format!("{} を調べられません: {e}", root.display())]),
         Ok(md) if !md.is_dir() => {
@@ -1527,7 +1537,19 @@ pub(crate) fn shell_overlay(app_dir: &Path) -> Result<Vec<String>, Vec<String>> 
         Ok(_) => {}
     }
     let mut found = Vec::new();
-    walk_eject(&root, "", 0, SHELL_OVERLAY_MAX_DEPTH, None, &mut found).map_err(|e| vec![e])?;
+    walk_eject(root, "", 0, max_depth, &[], &mut found).map_err(|e| vec![e])?;
+    Ok(found)
+}
+
+/// 殻の重ね置きのファイル（置き場からの相対、区切りは `/`、昇順）を集める。置き場が無ければ空。
+/// symlink（置き場の途中を含む）・特殊ファイル・UTF-8 でない名前・`gen/`（gen の出力先と衝突する）・深すぎる階層はエラー。
+/// `.` で始まる名前は飛ばす。中身は検査しない（png などのバイナリも置ける）。
+pub(crate) fn shell_overlay(app_dir: &Path) -> Result<Vec<String>, Vec<String>> {
+    let found = overlay_files(
+        &shell_overlay_dir(app_dir),
+        app_dir,
+        SHELL_OVERLAY_MAX_DEPTH,
+    )?;
     let at = |rel: &str| format!("{EJECT_DIR}/{SHELL_OVERLAY_REL}{rel}");
     let mut errs = Vec::new();
     let mut rels = Vec::new();
@@ -1566,13 +1588,13 @@ fn ejectable(rel: &str) -> bool {
 
 /// `eject/` の通常ファイルを集める（`rel` は `eject/` からの相対、区切りは `/`）。symlink・特殊ファイルも種別つきで返す。
 /// `.` で始まる名前（`.DS_Store`・エディタの退避・ロックファイル）は、種別を見る前に飛ばす。UTF-8 でない名前は拒否する。
-/// `skip`（`rel` と一致するディレクトリ）の中は辿らない（殻の重ね置きは別の上限で `shell_overlay` が辿る）。
+/// `skip`（`rel` と一致するディレクトリ）の中は辿らない（殻の重ね置きと Windows の画像は、使う側が `overlay_files` で辿る）。
 fn walk_eject(
     dir: &Path,
     rel: &str,
     depth: usize,
     max_depth: usize,
-    skip: Option<&str>,
+    skip: &[&str],
     out: &mut Vec<(String, fs::FileType)>,
 ) -> Result<(), String> {
     if depth > max_depth {
@@ -1600,7 +1622,7 @@ fn walk_eject(
             .file_type()
             .map_err(|e| format!("{} を調べられません: {e}", ent.path().display()))?;
         if ft.is_dir() {
-            if skip != Some(rel.as_str()) {
+            if !skip.contains(&rel.as_str()) {
                 walk_eject(&ent.path(), &rel, depth + 1, max_depth, skip, out)?;
             }
         } else {
@@ -1636,7 +1658,7 @@ fn apply_eject(
         "",
         0,
         EJECT_MAX_DEPTH,
-        Some(SHELL_OVERLAY_REL.trim_end_matches('/')),
+        &[SHELL_OVERLAY_REL.trim_end_matches('/'), WINDOWS_IMAGES_REL],
         &mut found,
     )
     .map_err(|e| vec![e])?;

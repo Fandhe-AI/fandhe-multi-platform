@@ -7,22 +7,88 @@
 use std::path::Path;
 
 use super::{cargo_step, App, Env, Op, Options, Step};
+use crate::native::{overlay_files, windows_images_dir};
 
-/// manifest が `Assets\` で指す画像。アプリのアイコンを決めなくても組めるよう、無地の仮の画像を入れる（Android の殻の既定アイコンと同じ扱い）。
-const IMAGES: [(&str, &[u8]); 3] = [
+/// manifest が `Assets\` で指す画像（名前・一辺の px・仮の画像）。アプリが `eject/windows/Assets/` に置かなければ、
+/// 無地の仮の画像を入れる（Android の殻の既定アイコンと同じ扱い）。
+const IMAGES: [(&str, u32, &[u8]); 3] = [
     (
         "StoreLogo.png",
+        50,
         include_bytes!("../../assets/windows/StoreLogo.png"),
     ),
     (
         "Square150x150Logo.png",
+        150,
         include_bytes!("../../assets/windows/Square150x150Logo.png"),
     ),
     (
         "Square44x44Logo.png",
+        44,
         include_bytes!("../../assets/windows/Square44x44Logo.png"),
     ),
 ];
+
+/// アプリが `eject/windows/Assets/` に置いた画像の名前。知らない名前・大きさか PNG の形が違う画像はエラー（1 枚 1 行）。
+pub(super) fn images(app_dir: &Path) -> Result<Vec<&'static str>, Vec<String>> {
+    let root = windows_images_dir(app_dir);
+    let (mut names, mut errs) = (Vec::new(), Vec::new());
+    for (rel, ft) in overlay_files(&root, app_dir, 1)? {
+        let at = format!("eject/windows/Assets/{rel}");
+        let Some((name, px, _)) = IMAGES.into_iter().find(|(n, ..)| *n == rel) else {
+            let known = IMAGES.map(|(n, ..)| n).join("、");
+            errs.push(format!("{at}: 置ける画像は {known} だけです"));
+            continue;
+        };
+        if !ft.is_file() {
+            errs.push(format!(
+                "{at}: 通常ファイルではありません（symlink は使えません）"
+            ));
+            continue;
+        }
+        match std::fs::read(root.join(name)).map(|b| png_size(&b)) {
+            Ok(Some(size)) if size == (px, px) => names.push(name),
+            Ok(Some((w, h))) => errs.push(format!(
+                "{at}: {px}x{px} の PNG にしてください（今は {w}x{h}）"
+            )),
+            Ok(None) => errs.push(format!(
+                "{at}: {px}x{px} の PNG にしてください（PNG ではないか、途中で切れています）"
+            )),
+            Err(e) => errs.push(format!("{at} を読めません: {e}")),
+        }
+    }
+    if !errs.is_empty() {
+        errs.sort();
+        return Err(errs);
+    }
+    names.sort_unstable();
+    Ok(names)
+}
+
+/// PNG の幅と高さ。チャンクが IHDR から IEND まで揃い、IDAT があることまで見る（CRC と圧縮データは見ない）。
+/// 揃っていなければ `None`。
+fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+    // 署名と、長さ 13 の IHDR の頭。続きは幅 4・高さ 4・残り 5・CRC 4。
+    let ihdr = png.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")?;
+    let (w, rest) = ihdr.split_first_chunk()?;
+    let (h, rest) = rest.split_first_chunk()?;
+    let mut rest = rest.get(9..)?;
+    let mut has_idat = false;
+    loop {
+        let (len, body) = rest.split_first_chunk()?;
+        let (kind, body) = body.split_first_chunk::<4>()?;
+        let len = usize::try_from(u32::from_be_bytes(*len)).ok()?;
+        rest = body.get(len.checked_add(4)?..)?;
+        match kind {
+            b"IDAT" => has_idat = true,
+            b"IEND" => {
+                return (has_idat && rest.is_empty())
+                    .then(|| (u32::from_be_bytes(*w), u32::from_be_bytes(*h)));
+            }
+            _ => {}
+        }
+    }
+}
 
 /// この cargo-fandhe が動く CPU の (triple, manifest の `ProcessorArchitecture`)。`--target` を明示するのは、
 /// アプリの `build.target` で出力先や CPU が変わり、違う実行体を入れるのを防ぐため。
@@ -87,10 +153,18 @@ pub(super) fn prepare(
             ),
         },
     ];
-    ops.extend(IMAGES.map(|(name, body)| Op::WriteBytes {
-        path: content.join("Assets").join(name),
-        within: within.clone(),
-        body,
+    ops.extend(IMAGES.map(|(name, _, body)| {
+        let path = content.join("Assets").join(name);
+        let within = within.clone();
+        if app.windows_images.contains(&name) {
+            Op::Copy {
+                from: windows_images_dir(&app.dir).join(name),
+                to: path,
+                within,
+            }
+        } else {
+            Op::WriteBytes { path, within, body }
+        }
     }));
     ops.push(Op::Spawn(Step {
         stage: "makeappx",
@@ -107,8 +181,13 @@ pub(super) fn prepare(
         env: Vec::new(),
     }));
     ops.push(Op::Say(format!(
-        "Windows の成果物: {}（未署名。このままでは入りません。subject が `fandhe-app.windows.publisher` と同じ証明書で署名してください。アイコンは仮の画像です）",
-        msix.display()
+        "Windows の成果物: {}（未署名。このままでは入りません。subject が `fandhe-app.windows.publisher` と同じ証明書で署名してください{}）",
+        msix.display(),
+        if app.windows_images.len() < IMAGES.len() {
+            "。仮の画像が入っています。`eject/windows/Assets/` に置くと差し替わります"
+        } else {
+            ""
+        }
     )));
     Ok(ops)
 }

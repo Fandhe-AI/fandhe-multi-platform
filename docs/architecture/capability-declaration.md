@@ -435,7 +435,8 @@ cargo fandhe gen --eject ios/Info.plist [--eject ...] [--manifest-path <Cargo.to
 - `android/` のパスだけを指定した `--eject` は Android の分だけ生成します（iOS の bundle-id が無いアプリでも使えます）
 - `--eject` は値が要り、`--os web`・`check` とは併用できません（終了コード 2）
 - `eject/android/shell/**` は `--eject` の対象ではなく、`run`/`build --os android` が殻へ重ねる入力です（`run-build-cli.md` の Android）。
-  `gen` は見ず、綴り違いの検査にも入れません。`gen/` を含むと `run`/`build` が拒否します
+  `gen` は見ず、綴り違いの検査にも入れません。`gen/` を含むと `run`/`build` が拒否します。
+  `eject/windows/Assets/` の画像も同じく `gen` は見ず、`build --os windows` がパッケージに入れます
 
 ### 書き出しの安全策
 
