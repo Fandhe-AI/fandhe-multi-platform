@@ -66,7 +66,7 @@ fandhe-multi-platform/
 │   ├── android/                 # Android ビルド・テスト・検証スクリプト
 │   │                             # setup・build・verify・計測（フレームレート・メモリ等）
 │   ├── apple/                   # Apple（watchOS・visionOS・iOS・macOS）ビルド・Rust ブリッジ
-│   ├── audit/                   # コード品質監査（unsafe-audit.sh）・成果物への未選択機能の混入検査（verify-capability-scope.sh）・公開する crate の同梱物の検査（verify-package.sh）
+│   ├── audit/                   # コード品質監査（unsafe-audit.sh）・成果物への未選択機能の混入検査（verify-capability-scope.sh）・公開する crate の同梱物の検査（verify-package.sh）・Rust の最低版の検査（check-msrv.sh）
 │   ├── build/                   # プラットフォーム横断ビルド・ストア提出パイプライン
 │   ├── ios/                     # iOS シミュレータ向けビルド・実描画確認スクリプト
 │   ├── device/                  # 端末機能の対応表生成・人手確認の issue 操作・機能 crate への移行ツール（migrate-capability.mjs）

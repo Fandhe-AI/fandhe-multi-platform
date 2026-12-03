@@ -2,6 +2,7 @@
 name = "fandhe"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の入口。使う端末機能を feature で選ぶ（契約だけを再公開する）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

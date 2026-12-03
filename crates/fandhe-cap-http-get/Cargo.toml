@@ -2,6 +2,7 @@
 name = "fandhe-cap-http-get"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の http-get（HTTP 取得・GET 限定）の機能 crate（契約・共通実装・Web 実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

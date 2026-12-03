@@ -2,6 +2,7 @@
 name = "fandhe-cap-share-receive"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "共有の受け取り（他アプリから共有されたテキスト 1 件）の機能 crate。契約・effect ドライバ・Android/macOS 実装・宣言を 1 crate に集める"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

@@ -2,6 +2,7 @@
 name = "fandhe-platform-apple"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の Apple（iOS / macOS）共通層（ObjC / Swift 薄層の build script helper・共有ヘッダ・main thread 判定・UIScene 化シム）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

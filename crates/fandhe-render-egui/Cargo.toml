@@ -3,6 +3,7 @@ name = "fandhe-render-egui"
 version = "0.2.0"
 # 移した元（fandhe-egui-proxy）に合わせる。2024 への移行は rustfmt と意味論の差分が混ざるため別件にする。
 edition = "2021"
+rust-version.workspace = true
 description = "fandhe-core の Screen<S>/Node<S> を egui で実描画し、各 OS 向けの起動までを担うレンダラ（eframe の型を公開しない）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

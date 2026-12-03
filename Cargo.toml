@@ -41,6 +41,11 @@ members = [
     "crates/fandhe-winit-ime",
 ]
 
+# 対応する Rust の最低版。全 crate が継ぐ。上げるのは破壊的変更（docs/architecture/versioning-policy.md 2 節）。
+# 検査は scripts/audit/check-msrv.sh。開発に使う版（rust-toolchain.toml）とは別。
+[workspace.package]
+rust-version = "1.88"
+
 # SAFETY コメントの検査は clippy の lint に任せる（docs/architecture/unsafe-audit.md、Issue #1269）。
 # 非公開の `unsafe fn` も対象にする設定はルートの clippy.toml（check-private-items）。
 [workspace.lints.clippy]
