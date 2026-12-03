@@ -14,18 +14,19 @@ use std::ffi::c_char;
 use std::sync::Arc;
 
 use crate::contract::{
-    BlePeripheral, CHARACTERISTIC_UUID, LOCAL_NAME, OnEvent, READ_VALUE, SERVICE_UUID,
-    StartOutcome, StopOutcome, event_from_apple_code, stop_outcome_from_apple,
+    BlePeripheral, CHARACTERISTIC_UUID, LOCAL_NAME, OnEvent, READ_VALUE, SERVICE_UUID, StopOutcome,
+    event_from_apple_code, stop_outcome_from_apple,
 };
 use crate::error::BlePeripheralError;
 
 use crate::SessionSlot;
 
-/// 現在の公開の session と通知先（プロセスに 1 つ）。
+/// 開始の番号と、現在の公開の通知先（プロセスに 1 つ）。
 static SESSION: SessionSlot = SessionSlot::new();
 
 // SAFETY: `apple/fandhe_apple_ble_peripheral.m` が定義する C ABI（`build.rs` が iOS / macOS の
-// コンパイル・リンクする）。契約は `.m` ファイル冒頭コメントに集約する。
+// コンパイル・リンクする）。契約は `.m` ファイル冒頭コメントに集約する。`stop` は値渡しだけで、
+// どの値・どのスレッドから呼んでも健全なので `safe` にする。
 #[allow(unsafe_code)]
 unsafe extern "C" {
     fn fandhe_apple_ble_peripheral_start(
@@ -35,7 +36,7 @@ unsafe extern "C" {
         local_name: *const c_char,
         value: *const c_char,
     ) -> i32;
-    fn fandhe_apple_ble_peripheral_stop() -> i32;
+    safe fn fandhe_apple_ble_peripheral_stop(number: u64) -> i32;
 }
 
 /// 固定値を NUL 終端の `'static` 文字列にする（定数は ASCII で NUL を含まない）。
@@ -48,45 +49,43 @@ struct ApplePeripheral;
 
 impl BlePeripheral for ApplePeripheral {
     #[allow(unsafe_code)]
-    fn start(&self, session: u64, on_event: OnEvent) -> Result<StartOutcome, BlePeripheralError> {
+    fn start(&self, on_event: OnEvent) -> Result<u64, BlePeripheralError> {
+        let failed = BlePeripheralError::Internal("ble_peripheral start");
         let (Some(service), Some(characteristic), Some(name), Some(value)) = (
             c_str(SERVICE_UUID),
             c_str(CHARACTERISTIC_UUID),
             c_str(LOCAL_NAME),
             c_str(READ_VALUE),
         ) else {
-            return Err(BlePeripheralError::Internal("ble_peripheral start"));
+            return Err(failed);
         };
-        // 先に通知先を置く（`.m` の最初の事象を落とさない）。古い session の事象は照合で捨てられる。
-        SESSION.set(session, on_event);
-        // SAFETY: 4 つのポインタは呼び出しの間生きている NUL 終端の CString を指す。`.m` は戻る前に
-        // NSString へコピーし終える契約で、ポインタを保持しない。戻り値 0 は依頼の受理だけを意味し、
-        // 結果は非同期に `fandhe_rust_ble_peripheral_event` 経由で届く。
-        let code = unsafe {
-            fandhe_apple_ble_peripheral_start(
-                session,
-                service.as_ptr(),
-                characteristic.as_ptr(),
-                name.as_ptr(),
-                value.as_ptr(),
-            )
-        };
-        if code == 0 {
-            Ok(StartOutcome::Accepted)
-        } else {
-            SESSION.clear();
-            Err(BlePeripheralError::Internal("ble_peripheral start"))
-        }
+        SESSION.start(on_event, |number| {
+            // SAFETY: 4 つのポインタは呼び出しの間生きている NUL 終端の CString を指す。`.m` は戻る前に
+            // NSString へコピーし終える契約で、ポインタを保持しない。戻り値 0 は依頼の受理だけを意味し、
+            // 結果は非同期に `fandhe_rust_ble_peripheral_event` 経由で届く。
+            let code = unsafe {
+                fandhe_apple_ble_peripheral_start(
+                    number,
+                    service.as_ptr(),
+                    characteristic.as_ptr(),
+                    name.as_ptr(),
+                    value.as_ptr(),
+                )
+            };
+            if code == 0 { Ok(()) } else { Err(failed) }
+        })
     }
 
-    #[allow(unsafe_code)]
+    fn stop_if(&self, number: u64) -> Result<StopOutcome, BlePeripheralError> {
+        SESSION.stop(Some(number), |number| {
+            stop_outcome_from_apple(fandhe_apple_ble_peripheral_stop(number))
+        })
+    }
+
     fn stop(&self) -> Result<StopOutcome, BlePeripheralError> {
-        // Rust 側のロックを離してから `.m` の専用キューへ同期ディスパッチする（契約表 11）。
-        SESSION.clear();
-        // SAFETY: 引数なし。`.m` 側は専用キューへ同期ディスパッチして停止と解放を行う
-        // （main queue は使わない）。呼び出し元は Rust 側のロックを握らない契約。
-        let code = unsafe { fandhe_apple_ble_peripheral_stop() };
-        stop_outcome_from_apple(code)
+        SESSION.stop(None, |number| {
+            stop_outcome_from_apple(fandhe_apple_ble_peripheral_stop(number))
+        })
     }
 }
 

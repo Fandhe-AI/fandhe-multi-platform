@@ -12,9 +12,10 @@
 //     引数の文字列は同期にコピーし、戻った後は参照しない。依頼を受けたら 0 を返し、処理は専用
 //     シリアルキューで非同期に進む。引数が NULL なら 1 を返す。進行中の公開があれば完了通知なしで
 //     破棄して置き換える（古い session の事象は Rust 側が照合して捨てる）。
-//   int32_t fandhe_apple_ble_peripheral_stop(void)
-//     専用キューへ同期ディスパッチして停止と解放を行う。完了コールバックは呼ばない。
-//     0 = 停止した / 1 = 動いていなかった。呼び出し元は Rust 側のロックを握らないこと。
+//   int32_t fandhe_apple_ble_peripheral_stop(uint64_t session)
+//     session の公開（0 なら誰のでも）だけを、専用キューで止めて解放する。完了コールバックは呼ばない。
+//     0 = 停止した / 1 = 動いていなかった・session が違う / 3 = 専用キューの上から呼ばれたので、積んだだけで戻った。
+//     呼び出し元は Rust 側のロックを握らないこと。
 //   fandhe_rust_ble_peripheral_event(session, code)
 //     Rust 側が公開する `extern "C"` 関数。code: 0 公開中（開始のコールバック成功）/ 1 読み取り 1 件 /
 //     2 Bluetooth オフ / 3 権限拒否 / 4 非対応 / 5 失敗 / 6 中断（iOS の背景遷移で発火）。
@@ -75,6 +76,8 @@ static dispatch_queue_t FandheBlePeripheralQueue(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
       g_queue = dispatch_queue_create("com.fandhe.ble-peripheral", DISPATCH_QUEUE_SERIAL);
+      // 専用キューの上にいるかを見分ける印。
+      dispatch_queue_set_specific(g_queue, &g_queue, &g_queue, NULL);
     });
     return g_queue;
 }
@@ -300,15 +303,22 @@ int32_t fandhe_apple_ble_peripheral_start(uint64_t session, const char *service_
     return 0;
 }
 
-int32_t fandhe_apple_ble_peripheral_stop(void) {
+int32_t fandhe_apple_ble_peripheral_stop(uint64_t session) {
     __block int32_t result = 1;
-    dispatch_sync(FandheBlePeripheralQueue(), ^{
+    dispatch_block_t stop = ^{
       @autoreleasepool {
-          if (g_delegate != nil) {
+          if (g_delegate != nil && (session == 0 || g_delegate.session == session)) {
+              FandheBlePeripheralTeardown();
               result = 0;
           }
-          FandheBlePeripheralTeardown();
       }
-    });
+    };
+    dispatch_queue_t queue = FandheBlePeripheralQueue();
+    if (dispatch_get_specific(&g_queue) != NULL) {
+        // 通知の中から呼ばれた。同期で待つと固まる。
+        dispatch_async(queue, stop);
+        return 3;
+    }
+    dispatch_sync(queue, stop);
     return result;
 }
