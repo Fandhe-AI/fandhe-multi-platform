@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkImplPaths, extractImplPaths, badUrls, joinDeclarations, permText, tierOf, ciScope, depClosure } from "./build-capabilities.mjs";
+import { checkImplPaths, extractImplPaths, badUrls, joinDeclarations, permText, tierOf, fillTiers, ciScope, depClosure } from "./build-capabilities.mjs";
 
 test("extractImplPaths: 対象拡張子のパスのみ抽出し、関数名・拡張子の取りこぼしをしない", () => {
   const text =
@@ -152,4 +152,20 @@ test("ciScope: 該当ジョブにコマンドが無い OS（別ジョブ・コ�
 test("depClosure: Web は fandhe-web-dom の依存に入る crate だけ（推移の optional・非 wasm・dev は入れない）", () => {
   assert.deepEqual([...depClosure("fandhe-web-dom", pkgs)].sort(), ["fandhe-cap-a", "fandhe-cap-b", "fandhe-cap-opt", "fandhe-web-dom"]);
   assert.deepEqual([...depClosure("missing", pkgs)], []);
+});
+
+test("fillTiers: crate: null の機能は impl の crate がすべて CI の範囲にあるセルだけ Tier 1・2 にする", () => {
+  const tier = (impl, crates, verified) => {
+    const p = { status: "done", impl, verified };
+    fillTiers([{ id: "base", crate: null, platforms: { ios: p } }], [], { ios: crates });
+    assert.equal(p.ciMissing, p.tier === 3 ? true : undefined);
+    return p.tier;
+  };
+  const scope = new Set(["fandhe-core", "fandhe-winit-ime"]);
+  assert.equal(tier("`crates/fandhe-core/src/a.rs`（`f`）、`crates/fandhe-winit-ime`、Issue #1", scope), 2);
+  assert.equal(tier("crates/fandhe-core/src/a.rs、docs/architecture/a.md", scope, true), 1);
+  assert.equal(tier("crates/fandhe-core/src/a.rs + crates/fandhe-other/src/b.rs", scope, true), 3); // 範囲外の crate が混ざる
+  assert.equal(tier("crates/fandhe-core/src/a.rs + platforms/android/A.java", scope, true), 3); // crate の外のコード
+  for (const impl of [undefined, "旧#1", "docs/architecture/a.md"]) assert.equal(tier(impl, scope, true), 3); // 読み取れない
+  assert.equal(tier("crates/fandhe-core/src/a.rs", null, true), 3); // ci.yml にコマンドが無い OS
 });

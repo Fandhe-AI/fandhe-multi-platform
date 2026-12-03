@@ -313,8 +313,17 @@ function tierOf(p, ciChecked) {
 }
 
 /**
+ * セルの impl に書かれたコードがすべて CI の検査範囲の crate にあるか。`crate: null` の基盤の機能の判定に使う。
+ * 空・パスなし・`crates/` の外のコードを含むときは false（判定できないので上げない）。`docs/` は実装ではないので数えない。
+ */
+function implInScope(impl, crates) {
+  const dirs = String(impl ?? "").match(/\b(?:crates|platforms|scripts|benchmarks)\/[\w-]+/g) ?? [];
+  return dirs.length > 0 && dirs.every((d) => d.startsWith("crates/") && Boolean(crates?.has(d.slice("crates/".length))));
+}
+
+/**
  * 各セルの tier と、Tier 3 の理由（ciMissing）を埋める。結合先 crate が無い機能（`crate: null` の基盤）は
- * 実装の crate を特定できないため、CI 検査なしとして扱う。
+ * impl のパスから実装の crate を読み取る。
  */
 function fillTiers(features, packages, scope) {
   const pkgById = new Map();
@@ -323,7 +332,7 @@ function fillTiers(features, packages, scope) {
     const id = "crate" in f ? f.crate : f.id;
     const pkg = id == null ? undefined : pkgById.get(id);
     for (const [os, p] of Object.entries(f.platforms)) {
-      const ciChecked = Boolean(pkg && scope[os]?.has(pkg));
+      const ciChecked = f.crate === null ? implInScope(p.impl, scope[os]) : Boolean(pkg && scope[os]?.has(pkg));
       p.tier = tierOf(p, ciChecked);
       if (p.tier === 3 && !p.experimental) p.ciMissing = true;
     }
@@ -805,4 +814,4 @@ if (invokedAsCli) {
 }
 
 // テスト（scripts/device/build-capabilities.test.mjs）専用のエクスポート。
-export { checkImplPaths, extractImplPaths, badUrls, joinDeclarations, permText, tierOf, ciScope, depClosure, jobBody };
+export { checkImplPaths, extractImplPaths, badUrls, joinDeclarations, permText, tierOf, fillTiers, ciScope, depClosure, jobBody };
