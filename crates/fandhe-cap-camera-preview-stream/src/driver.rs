@@ -287,8 +287,8 @@ impl Drop for Active {
 #[cfg(not(target_arch = "wasm32"))]
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
-/// プロセス終了時の解放（最終成果物 `fandhe-gallery` の `shutdown` から）。デスクトップやモバイルでは「画面を離れる」と
-/// プロセスが終わるため、ここが解放の経路になる。停止の待ちはロックの外で行う。
+/// プロセス終了時の解放（登録表（`fandhe_runtime::teardown`）から呼ばれる）。止めるのは画面の effect が始めた映像だけ。
+/// 停止の待ちはロックの外で行う。
 pub fn shutdown() {
     // Web はネイティブ版の effect を持たず、ページ終了時の後片付けはブラウザに任せる。
     #[cfg(not(target_arch = "wasm32"))]
@@ -299,9 +299,9 @@ pub fn shutdown() {
     }
 }
 
-/// Activity 再生成時（`android_main` の再実行）に、実行中の映像を止めて破棄する。画面状態は再生成で
-/// `default()` に戻るため、残すと旧セッションが動いたまま新しい UI スレッドと `ACTIVE` を取り合う。
-/// 他の長時間ドライバの `reset_pending_tracking` と同じ位置づけで、停止の待ちはロックの外で行う。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Activity 再生成時に、画面の effect が始めた映像を止めて破棄する。
+/// 残すと、一覧へ戻った後もカメラが動き続ける。公開入口の session は呼び出し側が持つので止まらない。
+/// Web は何もしない（マウントの破棄で止める）。
 pub fn reset_pending_tracking() {
     shutdown();
 }
@@ -681,11 +681,12 @@ pub fn camera_preview_stream_show_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
-    let t =
-        fandhe_runtime::teardown::Teardown::new("camera-preview-stream").on_exit(crate::shutdown);
+    let t = fandhe_runtime::teardown::Teardown::new("camera-preview-stream")
+        .on_exit(crate::shutdown)
+        .on_screen_drop(crate::reset_pending_tracking);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -1065,8 +1066,10 @@ mod tests {
         assert_ne!(e.state.zoom, ZoomView::Value(2.0));
     }
 
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の映像を止める（#1741）。
     #[test]
-    fn reset_pending_tracking_releases_static_session() {
+    fn screen_drop_releases_static_session() {
+        register_teardown();
         let drops = Arc::new(AtomicUsize::new(0));
         let session = FakeSession {
             drops: drops.clone(),
@@ -1080,7 +1083,7 @@ mod tests {
             last_zoom_seq: 0,
             session: Box::new(session),
         });
-        reset_pending_tracking();
+        fandhe_runtime::teardown::run_screen_drop();
         assert!(lock(&ACTIVE).is_none());
         assert_eq!(drops.load(Ordering::SeqCst), 1);
     }

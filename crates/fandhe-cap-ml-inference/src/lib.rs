@@ -4,8 +4,8 @@
 //! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`ml_infer_effect`] を画面
-//! （`fandhe_core::screens::ml_infer`）の effect として登録する。Activity 再生成では Android の入口から
-//! [`reset_pending_tracking`] を呼ぶ。egui・`fandhe-device` には依存しない。
+//! （`fandhe_core::screens::ml_infer`）の effect として登録する。画面の破棄と Activity 再生成では
+//! 登録表（`fandhe_runtime::teardown`）から [`reset_pending_tracking`] が呼ばれる。egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`MlInference`] の契約（`contract.rs`）を参照。
 

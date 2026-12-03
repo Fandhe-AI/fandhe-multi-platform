@@ -76,15 +76,21 @@ struct Session {
     inflight: Mutex<Option<(u64, Instant)>>,
 }
 
+impl Session {
+    fn reset(&self) {
+        *self.inflight.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）に、ドライバの処理済み記録を破棄する。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Activity 再生成時に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録（世代 1）を残すと次の
 /// 「推論する」が発送されず飲み込まれる。古いワーカーの結果は古いアプリのチャネルへ届くので
 /// 新しい画面には適用されない。走っている OS 呼び出しは止めず走り切らせる。
 pub fn reset_pending_tracking() {
     if let Some(s) = SESSION.get() {
-        *s.inflight.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        s.reset();
     }
 }
 
@@ -213,14 +219,14 @@ pub fn ml_infer_effect(state: &MlInferState, sender: &CompletionSender<MlInferSt
     );
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("ml-inference")
+        .on_screen_drop(crate::reset_pending_tracking);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("ml-inference")
-            .on_android_recreate(crate::reset_pending_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_pending_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -281,6 +287,36 @@ mod tests {
         match &s.phase {
             MlInferPhase::Failed(f) => f,
             p => panic!("失敗のはず: {p:?}"),
+        }
+    }
+
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の処理済みの世代を空ける（#1741）。
+    /// [`SESSION`] を触るのはこの試験だけ。
+    #[test]
+    fn screen_drop_is_registered() {
+        register_teardown();
+        let session = SESSION.get_or_init(Session::default);
+        *session.inflight.lock().unwrap() = Some((1, Instant::now()));
+        fandhe_runtime::teardown::run_screen_drop();
+        assert!(session.inflight.lock().unwrap().is_none());
+    }
+
+    /// 一覧へ戻って同じ画面を開き直すと、最初の「推論する」から動く（#1741）。
+    /// 処理済みの世代 1 が残ると、開き直した画面の世代 1 の要求と重なって発送されない。
+    #[test]
+    fn screen_drop_reopens_from_first_request() {
+        let (sender, rx) = channel();
+        let imp = fake(|| Ok(24.0));
+        let session = Session::default();
+        for _ in 0..2 {
+            let mut state = MlInferState::default();
+            request_infer(&mut state, MlModelChoice::Valid);
+            drive(&state, &sender, &imp, &session, Duration::from_secs(30));
+            for _ in 0..2 {
+                rx.recv_timeout(Duration::from_secs(5)).expect("完了が届く")(&mut state);
+            }
+            assert!(matches!(state.phase, MlInferPhase::Done { .. }));
+            session.reset();
         }
     }
 

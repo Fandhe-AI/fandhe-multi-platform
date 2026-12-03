@@ -20,7 +20,7 @@
 //! 失敗中のときは、偽の現在地で登録せず [`restart_location`] で測位を再起動して案内する。
 //! Fix の鮮度は判定しない（オーナー判断 10/4、`crate::contract` 参照）。最新 Fix を
 //! そのまま登録・判定に使い、受信からの経過時間を画面に出して判断を利用者に任せる。
-//! Android は Activity 再生成のたびに [`reset_register_tracking`] で static 側の登録をすべて破棄する。
+//! 画面の破棄と Android の Activity 再生成のたびに [`reset_register_tracking`] で static 側の登録をすべて破棄する。
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -75,11 +75,10 @@ impl GeofenceDriver {
 
 static DRIVER: Mutex<Option<GeofenceDriver>> = Mutex::new(None);
 
-/// Android: Activity 再生成で画面の `GeofenceShowState` が未登録の既定値に戻るのに合わせ、
-/// static 側の登録（判定器・登録地点・案内・履歴・処理済み世代）をまとめて破棄して未登録へ
-/// 揃える（永続化はしない。`fandhe_cap_location::reset_retry_tracking` と同じ位置づけで
-/// 登録表（`fandhe_runtime::teardown`）から呼ぶ）。
-#[cfg(any(target_os = "android", test))]
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Android の Activity 再生成で `GeofenceShowState` が
+/// 未登録の既定値に戻るのに合わせ、static 側の登録（判定器・登録地点・案内・履歴・処理済み世代）をまとめて破棄する
+/// （永続化はしない）。登録表（`fandhe_runtime::teardown`）から呼ぶ。共有の測位と、[`platform_geofence`] が返した
+/// 判定器には触れない。
 pub fn reset_register_tracking() {
     *DRIVER.lock().unwrap_or_else(|p| p.into_inner()) = None;
 }
@@ -208,14 +207,14 @@ fn restart_if_supported(_location: &SharedLocation) {
     restart_location(_location, true);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
+    let t = fandhe_runtime::teardown::Teardown::new("geofence")
+        .on_screen_drop(crate::reset_register_tracking);
     #[cfg(target_os = "android")]
-    fandhe_runtime::teardown::register(
-        fandhe_runtime::teardown::Teardown::new("geofence")
-            .on_android_recreate(crate::reset_register_tracking),
-    );
+    let t = t.on_android_recreate(crate::reset_register_tracking);
+    fandhe_runtime::teardown::register(t);
 }
 
 #[cfg(test)]
@@ -426,8 +425,11 @@ mod tests {
         assert_eq!(d.notice, Some(RegisterNotice::NoFix));
     }
 
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が登録と処理済み世代を空け、開き直した画面の
+    /// 最初の登録が通る（#1741）。
     #[test]
-    fn reset_register_tracking_discards_registration() {
+    fn screen_drop_discards_registration_and_reopens() {
+        register_teardown();
         let loc = SharedLocation::new();
         loc.push_fix(fix_at(35.0, 5.0));
         let mut s = GeofenceShowState::default();
@@ -439,8 +441,8 @@ mod tests {
             step(&mut s, &loc, d, 1);
             assert_eq!(s.view.inside, Some(true));
         }
-        reset_register_tracking();
-        // 再生成後の新しい画面（既定値）で最初の effect が走っても、以前の登録は現れない。
+        fandhe_runtime::teardown::run_screen_drop();
+        // 開き直した画面（既定値）で最初の effect が走っても、以前の登録は現れない。
         let mut fresh = GeofenceShowState::default();
         let mut g = DRIVER.lock().unwrap_or_else(|p| p.into_inner());
         let d = g.get_or_insert_with(GeofenceDriver::new);
@@ -449,5 +451,9 @@ mod tests {
         assert_eq!(fresh.view.inside, None);
         assert!(fresh.view.events.is_empty());
         assert_eq!(fresh.view.notice, None);
+        // 処理済み世代が残ると、世代 1 の登録は捨てられる。
+        request(&mut fresh, 100.0);
+        step(&mut fresh, &loc, d, 3);
+        assert_eq!(fresh.view.inside, Some(true));
     }
 }
