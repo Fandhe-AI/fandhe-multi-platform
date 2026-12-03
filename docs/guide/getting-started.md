@@ -7,7 +7,7 @@ fandhe でアプリを新しく作り、端末機能を足し、各 OS で動か
 
 v1 前のため API は変わることがあります（変更と移行手順は `CHANGELOG.md`、版の上げ方は `docs/architecture/versioning-policy.md`）。
 crates.io には未公開で、依存は git か path で書きます。
-iOS の `cargo fandhe run`・`build` はシミュレータだけで、実機は未対応です（8.5 節）。
+iOS の `cargo fandhe run`・`build` はシミュレータ向けです。実機は `--device` と署名が要ります（8.5 節）。
 
 ## 1. 前提
 
@@ -23,9 +23,16 @@ iOS の `cargo fandhe run`・`build` はシミュレータだけで、実機は�
 Android の Gradle・SDK platform・build-tools・NDK の版は、リポジトリの `scripts/android/versions.env` に合わせます（生成する Gradle プロジェクトがその版を前提にします）。
 
 足りないものは `cargo fandhe run`・`build` が実行前に全件を 1 行ずつ、直し方つきで出します。環境は変えません。
+macOS の JDK だけは、無くてもこの検査を通り、ビルドの後に gradle の段で止まります（#1779）。先に `java -version` が通ることを確かめます。
 
-Android の SDK・NDK・Gradle は、リポジトリを clone して `scripts/android/setup-android-env.sh` で揃えることもできます
-（`docs/environment/android-ndk-gradle-setup.md`）。
+Android の JDK・SDK・NDK・Gradle は、リポジトリを clone して揃えることもできます（Linux x86_64 と Apple silicon の Mac。
+`docs/environment/android-ndk-gradle-setup.md`）。2 行目は `JAVA_HOME`・`ANDROID_HOME`・`PATH` を通すもので、新しいシェルごとに実行します。
+エミュレータは入りません。
+
+```sh
+bash <clone 先>/scripts/android/setup-android-env.sh
+source <clone 先>/scripts/android/android-env.sh
+```
 
 ## 2. `cargo fandhe` を入れる
 
@@ -210,7 +217,8 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 
 - 選ばなかった機能は依存に入らず、呼ぶとコンパイルエラーです。その機能の権限も成果物に入りません
 - 機能ごとの呼び方（同期の入口 `platform_<名前>()`、結果が後から届く機能の `begin_*`・`poll_*`・`discard_*`。書き方は 5.1 節）は、
-  各機能 crate（`crates/fandhe-cap-<id>`）の doc を見ます
+  各機能 crate（`crates/fandhe-cap-<id>`）の doc を見ます。feature を足してから、アプリの直下で
+  `cargo doc -p fandhe-cap-<id> --no-deps --open` を実行すると開きます
 - 機能の crate（`fandhe-cap-<id>`）を直接依存に書いても選べます。終了処理と Android の再生成時の破棄は、機能 crate が
   初めて使われたときに自分で登録するため、直接依存でも走ります（#1453）。起動前の登録が要る機能（URL scheme の受信・
   ファイルを開く・背景処理など）だけは、feature で選ぶか `src/main.rs` で呼びます。見分け方と第三者の機能の作り方は
@@ -475,6 +483,39 @@ NSLocationUsageDescription = "近くの店舗を地図に出すために、現�
 - どのキーが要るかは、機能 crate の `Cargo.toml` の `[package.metadata.fandhe.ios]`・`[package.metadata.fandhe.macos]` の
   `usage-descriptions` でも分かります
 
+### 6.3 呼ぶ
+
+許可ダイアログは、機能を初めて使ったときに OS が出します。許可を求めるコードは要りません。
+`location` は 5.1 節と同じ begin / poll / discard の形です。5.1 節の `src/lib.rs` の次の 3 か所を替えると、「選ぶ」で現在地が出ます。
+
+- `fandhe::file_picker` の `use` を `use fandhe::location::{begin_location, discard_location, poll_location};` にします
+- `begin_file_pick`・`poll_file_pick`・`discard_file_pick` を、それぞれ `begin_location`・`poll_location`・`discard_location` にします
+- 結果を文言にする `match result` を次にします
+
+```rust
+            let message = match result {
+                Ok(fix) => format!("{:.5}, {:.5}", fix.latitude_deg, fix.longitude_deg),
+                Err(e) => e.to_string(),
+            };
+```
+
+シミュレータとエミュレータは位置を持たないことがあり、そのままでは 30 秒後に「時間内に現在地を取得できませんでした」になります。先に位置を入れます。
+
+```sh
+# iOS シミュレータ（緯度,経度）
+xcrun simctl location booted set 35.681236,139.767125
+
+# Android エミュレータ（API 31 以上。緯度,経度）
+adb shell appops set com.android.shell android:mock_location allow
+adb shell cmd location providers add-test-provider fused
+adb shell cmd location providers set-test-provider-enabled fused true
+adb shell cmd location providers set-test-provider-location fused --location 35.681236,139.767125
+```
+
+- Android では `adb emu geo fix` の位置は届きません。`location` は GPS を使わないためです。出る座標は、おおよその位置の許可なので少しずれます
+- Android を元に戻すときは `adb shell cmd location providers remove-test-provider fused` と
+  `adb shell appops set com.android.shell android:mock_location default` を実行します
+
 ## 7. `check` と `gen`
 
 | コマンド | すること |
@@ -539,13 +580,14 @@ cargo fandhe run --os android     # adb の端末 1 台の ABI だけ作り、�
 
 - 成果物は `target/fandhe/my-app/android/app/build/outputs/apk/debug/app-debug.apk` です
 - Gradle プロジェクト（殻）は `target/fandhe/my-app/android/` に毎回作ります。`MainActivity` を書く必要はありません
-- `run` は端末が 0 台・複数台なら止まります。複数なら `ANDROID_SERIAL` で選びます。エミュレータは自動で起動しません
+- `run` は端末が 0 台・複数台なら止まります。複数なら `ANDROID_SERIAL` で選びます。エミュレータは自動で起動しません。
+  先に Android Studio の Device Manager か、SDK の `emulator/emulator -avd <名前>` で起動します（名前は `emulator/emulator -list-avds`）
 - アイコン・`google-services.json`・`versionCode` などの殻のファイルは、`eject/android/shell/` に同じ相対パスで置いて置き換えます
   （`docs/architecture/run-build-cli.md` の「殻の重ね置き」）
 
 ### 8.4 Windows の配布物
 
-signtool の署名・パッケージ ID（#1208）、MSIX とストア提出（#3）は未対応です。
+signtool の署名・パッケージ ID・MSIX（#1208）、ストア提出（#1213）は未対応です。
 
 ### 8.5 iOS
 
@@ -555,7 +597,8 @@ cargo fandhe build --os ios   # シミュレータ向けの .app
 cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動する
 ```
 
-- 先にシミュレータを起動しておきます（Simulator.app か `xcrun simctl boot "<端末名>"`。端末名は `xcrun simctl list devices available`）。
+- 先にシミュレータを `xcrun simctl boot "<端末名>"` で起動しておきます（端末名は `xcrun simctl list devices available`）。
+  画面は `open -a Simulator` で開きます。Xcode 27 では Simulator.app が無く、`open -a DeviceHub` です（DeviceHub を終えるとシミュレータも止まります）。
   自動では起動しません。起動中の iOS シミュレータが 0 台・複数台なら止まります（複数なら使わないものを `xcrun simctl shutdown` で止めます）
 - Intel Mac では target が `x86_64-apple-ios` です（`rustup target add x86_64-apple-ios`）。cargo-fandhe がホストの CPU から選びます
 - 成果物は `target/fandhe/my-app/ios/my-app.app` です。ad-hoc 署名（`codesign --sign -`）で、シミュレータ専用です
@@ -563,7 +606,8 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 - entitlements は Xcode のシミュレータ向けと同じく実行体に埋め込み、署名には入れません（`application-identifier` は bundle id で足します）
 - `eject/ios/Info.plist` を置いたときは、`CFBundleIdentifier`・`CFBundleExecutable`・`MinimumOSVersion` を `bundle-id`・bin 名・17.0 にそろえます（違えば止まります）
 - 拡張（ウィジェット・ライブアクティビティ）は `.app` に入りません。拡張を要る機能はシミュレータでも動きません
-- 実機（`--device`）は未対応です（#1425）
+- 実機は `--device` を付けます。署名 ID とプロファイルを環境変数 `FANDHE_IOS_CODESIGN_IDENTITY`・`FANDHE_IOS_PROVISIONING_PROFILE` で渡します
+  （`docs/architecture/run-build-cli.md` の「iOS（実機）」。用意は `docs/environment/apple-developer-setup.md`）
 
 ## 9. 配布物を作る
 
@@ -571,8 +615,8 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 | --- | --- | --- |
 | Android | `cargo fandhe build --os android --release` で署名済みの `.aab` | 使える。Play への提出は手で行う |
 | Web | `cargo fandhe build --os web --release`（`wasm-opt -Os` を通す）。`target/fandhe/my-app/web/` を静的ホスティングに置く | 使える（本書の手順では未確認、13 節） |
-| iOS・macOS | `cargo fandhe` での署名・提出は未対応。`build --os ios` の `.app` はシミュレータ専用 | #1425。証明書とプロファイルの用意は `docs/environment/apple-developer-setup.md` |
-| Windows | 未対応 | signtool の署名・パッケージ ID は #1208、MSIX とストア提出は #3 |
+| iOS・macOS | `cargo fandhe` での配布用の署名・提出は未対応 | #1213。証明書とプロファイルの用意は `docs/environment/apple-developer-setup.md` |
+| Windows | 未対応 | signtool の署名・パッケージ ID・MSIX は #1208、ストア提出は #1213 |
 
 ### 9.1 Android の署名
 
@@ -710,7 +754,8 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | 10.1 節の 6 機能の組み込み | screen-capture は、`build.rs` が無いと macOS のリンクが `Undefined symbols` で失敗し、手順どおりに足すと通って起動する。alarm は、`.cargo/config.toml` が無いと 10.1 節の文言で止まり、`build.rs` が無いと iOS シミュレータ向けのリンクが失敗し、両方を足すと通る |
 | 8.5 節の `run --os ios`・`build --os ios --release`（4 節のアプリ、依存は path） | iOS シミュレータ（iOS 26.5）で起動し、「カウンター」の画面が出る。`--release` の `.app` もできる |
 | 10.1 節の alarm を `.cargo/config.toml` なしで `run --os ios`（依存は path） | `build.rs` があれば通り、シミュレータで起動する |
+| 2 節から 8 節までを順に写し、`network-status`・`location`・`clipboard` を選んだアプリ（#1206。Rust 1.100.0、Xcode 27.1） | iOS シミュレータ（iOS 26.5）と Android エミュレータ（API 34）で起動し、接続状態・許可ダイアログ・現在地・コピーが動く |
+| 11 節のスキルの導入（依存は git） | `.claude/skills/fandhe-app/` に写せた |
 | 11 節のスキルの導入（依存は path） | `.claude/skills/fandhe-app/` に写せた。経緯を知らない AI が、スキルだけを頼りに位置情報（`location`）の画面を足し、`cargo fandhe check`・`gen`・macOS の `cargo build`・`cargo test` が通った |
 
 Windows・Linux の `run`・`build`、Web の `--release`、実機での起動は、この手順では確かめていません。
-11 節を git（`main`）依存で入れる手順は、`skills/` が `main` に入るまで確かめられないため、未確認です。

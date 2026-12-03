@@ -76,7 +76,7 @@ impl IosEnv {
         let usable: Vec<&Simulator> = all.iter().copied().filter(|s| s.version >= min).collect();
         match (usable.as_slice(), all.as_slice()) {
             ([one], _) => Ok(one),
-            ([], []) => Err("起動中の iOS シミュレータがありません。Simulator.app か `xcrun simctl boot \"<端末名>\"` で起動してください（端末名は `xcrun simctl list devices available`。iOS のランタイムが無ければ `xcodebuild -downloadPlatform iOS` で入れます。自動では起動しません）".into()),
+            ([], []) => Err("起動中の iOS シミュレータがありません。`xcrun simctl boot \"<端末名>\"` で起動してください（端末名は `xcrun simctl list devices available`。iOS のランタイムが無ければ `xcodebuild -downloadPlatform iOS` で入れます。自動では起動しません）".into()),
             ([], old) => Err(format!(
                 "起動中の iOS シミュレータ {} は最小 OS（iOS {IOS_MIN_VERSION}）より古いため入れられません。iOS {IOS_MIN_VERSION} 以上のシミュレータを起動してください",
                 names(old)

@@ -2111,7 +2111,9 @@ fn ios_prerequisites_are_all_collected_one_line_each() {
     );
     assert!(
         p[1].contains("起動中の iOS シミュレータがありません")
-            && p[1].contains("xcrun simctl boot"),
+            && p[1].contains("xcrun simctl boot")
+            // Xcode 27 には無いアプリを案内しない。
+            && !p[1].contains("Simulator.app"),
         "{p:?}"
     );
     // Xcode の不足は段ごとに 1 行（xcrun → SDK → simctl）。
