@@ -51,8 +51,8 @@ import java.util.concurrent.CountDownLatch;
 // コールバックは start ごとに token を捕まえ、current と違う旧世代の通知は捨てる。
 //
 // ライフサイクル: onStop で資源を解放して中断（コード 6）で確定し、自動では再開しない。onPause は見ない
-// （許可ダイアログは onPause しか起こさないため）。onDestroy も同様に確定してから bg スレッドを終える。
-// 再生成後の新インスタンスは空から始まり、旧 token の通知は Rust 側 reset_pending_tracking と照合で捨てられる。
+// （許可ダイアログは onPause しか起こさないため）。onDestroy の直後にプロセスが終わり、残った資源は OS が解放する
+// （docs/architecture/android-process-lifecycle.md）。新しいプロセスへは何も引き継がない。
 //
 // レシーバーは RECEIVER_EXPORTED で登録する（システムの broadcast は NOT_EXPORTED では届かない）。
 // ACTION_STATE_CHANGED は protected broadcast だが、受信側でも action と extra を検証する。
@@ -61,7 +61,7 @@ import java.util.concurrent.CountDownLatch;
 // 分岐をしない（開始失敗の errorCode は生のまま Rust へ渡す）。中心役のアドレス・名前・読み取りの中身・
 // OS のエラーコードはログへ出さない。
 // 守らない範囲: 他アプリの同時アドバタイズ、端末名が長く scan response が DATA_TOO_LARGE になる場合
-// （Failed になる）、背景でのアドバタイズ、Activity 再生成をまたぐ公開の継続。
+// （Failed になる）、背景でのアドバタイズ、ホストの破棄をまたぐ公開の継続。
 final class BlePeripheralHelper {
     // 値は Rust の CODE_*（SSOT）に合わせる。
     private static final int CODE_ADVERTISING = 0;
@@ -115,7 +115,7 @@ final class BlePeripheralHelper {
         HELPERS.put(activity, new BlePeripheralHelper(activity));
     }
 
-    // Activity の破棄時（同上）。再生成を含む。保持している資源を解放し、保留中の要求を捨てる。
+    // Activity の破棄時（同上）。解放を試みるが、直後にプロセスが終わるので完了は待たない。
     static void detach(Activity activity) {
         BlePeripheralHelper helper = HELPERS.remove(activity);
         if (helper != null) {

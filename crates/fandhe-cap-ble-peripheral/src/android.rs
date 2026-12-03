@@ -9,10 +9,11 @@
 //! `BlePeripheralHelper`（`HandlerThread` 1 本の直列キュー）が行う。本モジュールは JNI 越しの
 //! 橋渡しと、事象の世代照合（`SessionSlot`）、コードの写像（`fandhe_device` の純関数）だけを担う。
 //!
-//! # token と Activity 再生成
+//! # token と Activity の破棄
 //!
-//! Java とのやりとりに使う token は、`SessionSlot` が振る開始の番号（Activity 再生成をまたいでも使い回さない）。
-//! 再生成時は登録表（`fandhe_runtime::teardown`）が [`reset_pending_tracking`] で通知先を捨てる。
+//! Java とのやりとりに使う token は、`SessionSlot` が振る開始の番号（プロセス内で使い回さない）。
+//! ホストの破棄ではプロセスごと終わり、番号も未解放の資源も次へ引き継がない
+//! （`docs/architecture/android-process-lifecycle.md`）。
 //!
 //! # JNI 署名（Java 側と 2 か所で一致させる。native 宣言は Rust の要求を経ないと呼ばれないので no-op スタブは置かない）
 //!
@@ -39,8 +40,8 @@ use crate::SessionSlot;
 /// 開始の番号（token）と、現在の公開の通知先（プロセスに 1 つ）。
 static SESSION: SessionSlot = SessionSlot::new();
 
-/// Activity 再生成時に通知先を捨てる（登録表（`fandhe_runtime::teardown`）から呼ばれる）。旧 Activity の遅延した通知は
-/// token 不一致（slot が空）で捨てられる。
+/// 通知先を捨てる（登録表（`fandhe_runtime::teardown`）の `on_android_recreate` から呼ばれる）。
+/// `android_main` はプロセスに 1 回なので、呼ばれるのは何も始まっていないときだけ。
 pub fn reset_pending_tracking() {
     SESSION.clear();
 }
@@ -214,7 +215,7 @@ mod tests {
         SESSION.deliver(token, PeripheralEvent::Read);
         assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-        // 再生成: 通知先を捨てた後は旧 token の通知が届かない。
+        // 通知先を捨てた後は旧 token の通知が届かない。
         reset_pending_tracking();
         SESSION.deliver(token, PeripheralEvent::Read);
         assert_eq!(hits.load(Ordering::SeqCst), 1);

@@ -97,7 +97,8 @@
 //! 非同期操作が OS の中で片付くまでの時間差、読み取り要求の到着レート（ATT の往復で上限が決まり、
 //! 件数の通知は 1 件ずつキューへ積む）、Apple で公開の確定より先に届いた読み取りの通知順、
 //! Android で端末名が長く scan response が `DATA_TOO_LARGE` になる場合（`Failed` になる）、
-//! 背景でのアドバタイズ、Activity 再生成をまたぐ公開の継続と未解放の資源の回収。
+//! 背景でのアドバタイズ、Android でホストの破棄をまたぐ公開の継続（プロセスごと終わり、資源は OS が解放する。
+//! `docs/architecture/android-process-lifecycle.md`）。
 
 use std::sync::Arc;
 

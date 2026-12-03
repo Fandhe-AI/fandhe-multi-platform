@@ -8,7 +8,7 @@ import androidx.activity.ComponentActivity;
 // 宣言は `fandhe-cap-ble-peripheral` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 // 実処理は `BlePeripheralHelper` に任せる（仕組みは `FeatureLifecycleProvider` 参照）。許可ダイアログのランチャーは `attach`（`Activity.onCreate` の中、STARTED より前）で登録する。
 //
-// Stopped は `Activity.onStop()` の中、つまり `super.onStop()` の中で届く。従来の `MainActivity` は `super.onStop()` の前に helper を呼んでいたが、同じ `onStop` の内側で呼ばれるため `isChangingConfigurations()` などの判定は変わらない。破棄（再生成を含む）では helper が公開と GATT サーバーを解放し、未解放が残った場合の回収は `stop` が担う。
+// Stopped は `Activity.onStop()` の中、つまり `super.onStop()` の中で届く。従来の `MainActivity` は `super.onStop()` の前に helper を呼んでいたが、同じ `onStop` の内側で呼ばれるため `isChangingConfigurations()` などの判定は変わらない。破棄では直後にプロセスが終わり、残った公開と GATT サーバーは OS が解放する。
 public final class BlePeripheralLifecycle extends FeatureLifecycleProvider {
     @Override
     protected void onHostCreated(ComponentActivity activity, Bundle savedInstanceState) {
