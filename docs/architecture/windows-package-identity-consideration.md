@@ -1,6 +1,6 @@
 # Windows パッケージ ID 導入の検討記録（ADR）
 
-- **状態: 方針決定済み（2026-11-10、§7）**。実装は未着手です。本書を入れても導入したことにはなりません
+- **状態: 方針決定済み（2026-11-10、2026-12-03 追記、§7）**。実行時に ID の有無を調べる所だけ実装済みです。AppxManifest の生成は未実装です（#1208）
 - 対象: 端末機能の Windows 実装（機能 crate の `crates/fandhe-cap-*/src/windows.rs`）と対応表の Windows セル
 - 関連 Issue: #3（ストア提出パイプライン。Windows `.msix` を含む）、#335（対応表の `no` の振り分け）
 - 本書で変えないもの: コード、マニフェスト、CI、対応表 JSON（`docs/device/capabilities/*.json`）
@@ -101,7 +101,7 @@ identity を付けると、次の挙動が変わる可能性があります。�
 | `human-presence`・`radio-control`・`activity-recognition`・`ble-peripheral` | 素の exe では宣言不要の見込み | セルの記述はパッケージ時に capability（`humanPresence`・`radios`・`activity`・`bluetooth`）が要るとする | identity 付きで宣言の有無を比べる |
 | `launch-at-login`・`url-scheme`・`file-association` | HKCU へ直接書く | 公式の仮想化の記述は virtualized app 向けで、sparse の例は `unvirtualizedResources` を宣言するため変わらない見込み | 書いた値を `regedit` で見て、実際に起動を確かめる |
 | `device-info` | `RtlGetVersion` と HKLM の読み取り | manifest の影響を受ける `GetVersionEx` を使っていないため変わらない見込み | 埋め込み前後で表示を比べる |
-| `open-system-settings` | パッケージ ファミリー名（PFN）が無いので自アプリの頁は非対応と返す | identity があると PFN があり、非対応の返答が実情と合わなくなる | identity の有無を見て返すかを決め、頁が開くかを見る |
+| `open-system-settings` | 実行時に identity を調べ、あれば自アプリの頁を開き、無ければ非対応と返す（§7.1） | 自アプリの頁が開くようになる | identity の有無の両方で、頁が開くか・非対応と出るかを見る |
 | `secure-credential` | `PasswordVault` を使う | 切り替え前の保存値を読めるかの記述を見つけられなかった。読めないとデータの消失に当たる | 素の exe で保存し、identity 付きで読み戻す |
 
 このほか、公式の [identity 必須一覧](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/winrt-api-desktop-app-support)
@@ -179,6 +179,24 @@ sparse package は、自前のインストーラーで配る利用者向けの�
 1. **フル MSIX の自己署名 opt-in 経路を採る**。素の exe の実機確認の後に着手する。区分 A・B はこの経路で確かめる
 2. **identity 付きでだけ動くセルは `done` のまま、note に「identity 付きのみ・自己署名の確認経路」と書く**。対応表の定義に関わるため、機能 PR より先に docs PR で定義を更新する
 3. **配布の署名は Store に任せる**（自前で有料署名を契約しない）。Store の登録は、オーナーの了承を確認してから進める
+
+2026-12-03 に、利用者のアプリへ出す形を次のとおり決めた（#1208）。実装は素の exe の実機確認を待たずに進め、
+実機確認は最後にまとめて行う。
+
+1. **宣言で有効にしたアプリだけ AppxManifest を生成する**。既定は素の exe（identity なし）のまま変えない
+2. **identity の有無は実行時に OS へ聞く**。宣言やビルド時の設定からは決めない（登録されていない exe は、宣言があっても identity を持たないため）
+3. **証明書はフレームワークから出さない**。配布時の署名は利用者が用意する（Store へ出すなら Store が再署名する）
+
+### 7.1 identity が無いときの返事
+
+- identity が要ると公式文書に明記された機能は、`fandhe_platform_windows::package_family_name()` を見て、無ければ非対応を返す。
+  OS から読めなかったときは「無い」とみなさず、失敗を返す
+- 非対応は各機能の `Unsupported` で返す。`open-system-settings` は通知の頁なら identity なしでも開けるため、頁ごとの非対応を表す
+  既存の `PageUnavailable` を返す
+- 実装済みで identity が要るのは、いまは `open-system-settings` の「自アプリの設定」だけ。§2.2 の区分 A〜D は Windows の実装が
+  まだ無く、機能 crate があるものは identity の有無によらず `Unsupported` を返す。実装する issue で同じ判定を入れる
+- 公式の identity 必須一覧に載るクラスを使うだけの実装済みの機能（§3 の後半）は、先回りして断らない。素の exe でも動く可能性があり、
+  動いている機能を止めてしまうため。実機で OS が identity なしを理由に断ると分かった機能だけ、そのエラーを `Unsupported` へ写す
 
 ## 8. 未確認事項
 

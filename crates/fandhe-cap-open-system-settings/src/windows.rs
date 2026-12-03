@@ -3,9 +3,9 @@
 //!
 //! 通知は固定の `ms-settings:notifications` を `ShellExecuteW`（Windows 共通層の
 //! `fandhe_platform_windows::open_url`）で開き、戻り値をそのまま写す。自アプリの設定（`ms-settings:appsfeatures-app?<PFN>`）は
-//! パッケージ ファミリー名が要り、パッケージ化していない本アプリには無いため、OS を呼ばずに
-//! `PageUnavailable` を返す（別の頁で代わりに開かない）。渡す URI は定数 1 つだけで、外から URI を
-//! 受ける経路は作らない。新しい `unsafe` も、`windows` クレートの feature も足さない。
+//! パッケージ ファミリー名（PFN）が要る。実行時に OS へ聞き、パッケージ ID が無ければ（素の exe）頁を開かずに
+//! `PageUnavailable` を返す（別の頁で代わりに開かない）。渡す URI は定数と OS が返した PFN だけで作り、外から URI を
+//! 受ける経路は作らない。
 //!
 //! 写像は純関数 [`uri_for`] / [`outcome_from_shell`] に置き、ホストでもテストできるよう
 //! モジュールは `cfg(any(windows, test))`。
@@ -31,11 +31,14 @@ const SE_ERR_NOASSOC: isize = 31;
 /// 通知の設定の URI。固定値で、外から URI を受ける経路は作らない。
 const NOTIFICATIONS_URI: &str = "ms-settings:notifications";
 
-/// 頁に対応する URI。自アプリの設定は Windows に入口が無いため `None`。
-pub(crate) fn uri_for(page: SettingsPage) -> Option<&'static str> {
+/// 自アプリの設定の URI の頭。後ろに自アプリの PFN を付ける。
+const APP_SETTINGS_URI: &str = "ms-settings:appsfeatures-app?";
+
+/// 頁に対応する URI。自アプリの設定は、PFN が無い（パッケージ ID が無い）と開けないため `None`。
+pub(crate) fn uri_for(page: SettingsPage, family_name: Option<&str>) -> Option<String> {
     match page {
-        SettingsPage::AppSettings => None,
-        SettingsPage::Notifications => Some(NOTIFICATIONS_URI),
+        SettingsPage::AppSettings => family_name.map(|name| format!("{APP_SETTINGS_URI}{name}")),
+        SettingsPage::Notifications => Some(NOTIFICATIONS_URI.to_owned()),
     }
 }
 
@@ -57,9 +60,14 @@ struct WindowsOpenSystemSettings;
 #[cfg(target_os = "windows")]
 impl crate::contract::OpenSystemSettings for WindowsOpenSystemSettings {
     fn open(&self, page: SettingsPage) -> Result<OpenSettingsOutcome, OpenSystemSettingsError> {
-        match uri_for(page) {
+        let family_name = match page {
+            SettingsPage::AppSettings => fandhe_platform_windows::package_family_name()
+                .map_err(|_| OpenSystemSettingsError::Internal("open settings package"))?,
+            SettingsPage::Notifications => None,
+        };
+        match uri_for(page, family_name.as_deref()) {
             None => Ok(OpenSettingsOutcome::PageUnavailable),
-            Some(uri) => outcome_from_shell(fandhe_platform_windows::open_url(uri)),
+            Some(uri) => outcome_from_shell(fandhe_platform_windows::open_url(&uri)),
         }
     }
 }
@@ -75,11 +83,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn app_settings_has_no_uri_and_notifications_is_fixed() {
-        assert_eq!(uri_for(SettingsPage::AppSettings), None);
+    fn app_settings_needs_package_identity_and_notifications_does_not() {
+        assert_eq!(uri_for(SettingsPage::AppSettings, None), None);
         assert_eq!(
-            uri_for(SettingsPage::Notifications),
+            uri_for(SettingsPage::AppSettings, Some("App_8wekyb3d8bbwe")).as_deref(),
+            Some("ms-settings:appsfeatures-app?App_8wekyb3d8bbwe")
+        );
+        assert_eq!(
+            uri_for(SettingsPage::Notifications, None).as_deref(),
             Some("ms-settings:notifications")
+        );
+    }
+
+    /// テストの実行ファイルは素の exe なので、設定アプリを開かずに非対応を返す。
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn app_settings_is_unavailable_without_package_identity() {
+        assert_eq!(
+            implementation().open(SettingsPage::AppSettings),
+            Ok(OpenSettingsOutcome::PageUnavailable)
         );
     }
 

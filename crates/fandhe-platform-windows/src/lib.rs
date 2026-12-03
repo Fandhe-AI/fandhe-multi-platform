@@ -11,6 +11,7 @@
 //!   motion-raw-sensors）が、互いの OS 実装を呼び合わずに同じ判定を共用する
 //! - WinRT 非同期操作の完了をキューへ積む [`winrt_async`]: 作業スレッドで完了を待たない機能が共用する
 //! - Known Folder のパス解決 [`known_folder`]: Pictures（photo-library）・Music（music-library）が共用する
+//! - パッケージ ID の照会 [`package_family_name`]: ID が無いと動かない機能が、実行時に有無を見て非対応を返すために使う
 //!
 //! egui・eframe・winit・`fandhe-device` には依存しない（機能 crate の依存グラフに入れないため）。
 //! Windows 以外ではクレート全体が空。`unsafe` は次の計 9 か所だけで、
@@ -29,7 +30,8 @@ use std::marker::PhantomData;
 use std::sync::OnceLock;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::HWND;
+use windows::ApplicationModel::Package;
+use windows::Win32::Foundation::{APPMODEL_ERROR_NO_PACKAGE, HWND};
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVAR_CHANGE_FLAGS, PROPVARIANT, PropVariantChangeType,
 };
@@ -148,6 +150,24 @@ pub fn open_url(url: &str) -> isize {
     result.0 as isize
 }
 
+/// [`package_family_name`] の失敗（パッケージ ID の有無を OS から読めなかった）。「ID が無い」とは区別する。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PackageQueryFailed;
+
+/// このプロセスのパッケージ ファミリー名。パッケージ ID が無い（素の exe）なら `Ok(None)`。
+/// パッケージ ID が要ると公式文書に明記された機能だけが呼び、`None` なら非対応を返す
+/// （`docs/architecture/windows-package-identity-consideration.md` §7）。どのスレッドからでも呼べる。
+pub fn package_family_name() -> Result<Option<String>, PackageQueryFailed> {
+    let name = Package::Current()
+        .and_then(|package| package.Id())
+        .and_then(|id| id.FamilyName());
+    match name {
+        Ok(name) => Ok(Some(name.to_string_lossy())),
+        Err(e) if e.code() == APPMODEL_ERROR_NO_PACKAGE.to_hresult() => Ok(None),
+        Err(_) => Err(PackageQueryFailed),
+    }
+}
+
 /// Known Folder（`FOLDERID_Pictures`・`FOLDERID_Music` など）のパスを OS から得る。失敗は `None`（HRESULT の詳細は
 /// 載せない）。OneDrive 等へリダイレクトされたパスもそのまま返す。`CoInitializeEx` は不要（Known Folder API と
 /// `CoTaskMemFree` は COM の初期化を要さない）。呼び出し元は photo-library と music-library の Windows 実装。
@@ -164,4 +184,15 @@ pub fn known_folder(id: &GUID) -> Option<std::path::PathBuf> {
     // SAFETY: `pwstr.0` は `SHGetKnownFolderPath` が確保したブロックで、ここで 1 回だけ解放する。
     unsafe { CoTaskMemFree(Some(pwstr.0 as *const _)) };
     converted.ok().map(std::path::PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// テストの実行ファイルは素の exe なので、OS は「ID なし」と答える。
+    #[test]
+    fn test_binary_has_no_package_identity() {
+        assert_eq!(package_family_name(), Ok(None));
+    }
 }

@@ -10,13 +10,13 @@
 //!
 //! - `HandedOff`: OS が依頼を受け付けただけ。画面が実際に出たか・利用者が何を変えたかは分からない
 //! - `NotOpened`: OS が開かなかった（失敗扱いにしない）
-//! - `PageUnavailable`: この OS では開けない頁。OS は呼ばない（Windows の自アプリの設定）
+//! - `PageUnavailable`: この OS では開けない頁（パッケージ ID の無い Windows の自アプリの設定）
 //!
 //! | 状況 | 返す値 |
 //! |---|---|
 //! | OS が受け付けた | `Ok(HandedOff)`（Windows・iOS・Android） |
 //! | OS が開かなかった | `Ok(NotOpened)`（Windows の `SE_ERR_NOASSOC`・iOS の completion が `false`・Android の `ActivityNotFoundException`） |
-//! | この OS では開けない頁 | `Ok(PageUnavailable)`（Windows の自アプリの設定） |
+//! | この OS では開けない頁 | `Ok(PageUnavailable)`（パッケージ ID の無い Windows の自アプリの設定） |
 //! | 非対応（macOS・Linux・Web ほか。iOS / Android は実装が入るまで） | `Err(Unsupported("open settings"))` |
 //! | 失敗（Windows のその他の戻り値・Android の非前景・未知のコード） | `Err(Internal("open settings ..."))` |
 //!
@@ -30,7 +30,7 @@
 //! - Android: `ACTION_APPLICATION_DETAILS_SETTINGS` / `ACTION_APP_NOTIFICATION_SETTINGS` を
 //!   `startActivity` で開く。`ActivityNotFoundException` は `NotOpened`。RESUMED でなければ起動せず失敗
 //! - Windows: 通知は `ms-settings:notifications` を `ShellExecuteW` で開く。自アプリの設定は
-//!   パッケージ ファミリー名が要るため `PageUnavailable`
+//!   パッケージ ファミリー名を付けた `ms-settings:appsfeatures-app` で開く。パッケージ ID が無ければ `PageUnavailable`
 //!
 //! OS を正にする。事前判定（`canOpenURL`・`resolveActivity`・`AssocQueryStringW`）はしない。
 //! 開いた後の状態は記憶も推測もせず、前面への復帰も監視しない。タイマー・期限で結果を作らない。
@@ -62,7 +62,7 @@ pub enum OpenSettingsOutcome {
     HandedOff,
     /// OS が開かなかった。失敗ではない。
     NotOpened,
-    /// この OS では開けない頁。OS は呼んでいない。
+    /// この OS では開けない頁（Windows ではパッケージ ID が無いとき）。設定画面は開いていない。
     PageUnavailable,
 }
 
