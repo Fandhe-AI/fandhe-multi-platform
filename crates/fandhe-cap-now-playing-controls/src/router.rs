@@ -20,6 +20,8 @@ struct State {
     last: u64,
     /// 失ったと通知された登録の最大値。これ以下の登録は受け付けない。
     lost_upto: i64,
+    /// 登録の id なしで失った回数。`publish` の途中で増えたら、その表示は受け付けない。
+    losses: u64,
     current: Option<Current>,
 }
 
@@ -47,6 +49,7 @@ impl Router {
             state: Mutex::new(State {
                 last: 0,
                 lost_upto: -1,
+                losses: 0,
                 current: None,
             }),
         }
@@ -68,9 +71,10 @@ impl Router {
         os: impl FnOnce() -> Result<i64, NowPlayingControlsError>,
     ) -> Result<u64, NowPlayingControlsError> {
         let _order = self.order();
+        let losses = self.state().losses;
         let registration = os()?;
         let mut st = self.state();
-        if registration <= st.lost_upto {
+        if registration <= st.lost_upto || losses != st.losses {
             st.lose_current();
             return Err(NowPlayingControlsError::Internal);
         }
@@ -121,6 +125,8 @@ impl Router {
             if st.current.as_ref().is_none_or(|c| c.registration != r) {
                 return false;
             }
+        } else {
+            st.losses += 1;
         }
         st.lose_current()
     }
@@ -228,6 +234,25 @@ mod tests {
         assert!(second.is_err());
         assert_eq!((a.lost(), b.lost()), (Some(first), None));
         assert!(!b.push(Play));
+    }
+
+    /// 登録を見分けない OS でも、`os` の途中で表示を失ったら受け口を開かない。
+    #[test]
+    fn loss_without_registration_during_publish_fails() {
+        let (r, a) = (Router::new(), SharedOsCommand::new());
+        let lost_while_publishing = || {
+            r.publish(&a, || {
+                r.lose(None);
+                Ok(0)
+            })
+        };
+        assert!(lost_while_publishing().is_err(), "前の表示なし");
+        assert!(!r.push(0, Play));
+        let first = r.publish(&a, || Ok(0)).unwrap();
+        assert!(lost_while_publishing().is_err(), "前の表示あり");
+        assert_eq!(a.lost(), Some(first));
+        assert!(!r.push(0, Play));
+        assert!(r.publish(&a, || Ok(0)).is_ok(), "次の表示は受け付ける");
     }
 
     /// 並行の `publish` は直列になり、最後に OS へ渡した側の受け口だけが開いている。
