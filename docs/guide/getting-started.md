@@ -604,6 +604,7 @@ cargo fandhe build --release
 ```
 
 - 成果物は `target\fandhe\my-app\windows\my-app.msix` です。未署名なので、入れる前に 9.2 節の署名が要ります
+- 画像は無地の仮のものです。`eject/windows/Assets/` に PNG を置くと差し替わります（名前と大きさは `docs/architecture/run-build-cli.md` の「Windows のパッケージ」）
 - `cargo fandhe run` は、表を書いても素の exe を起動します
 - パッケージで動かすと、素の exe と挙動が変わる機能がありえます（未確認。`docs/architecture/windows-package-identity-consideration.md` 3 節）
 - 値の決まりは `docs/architecture/capability-declaration.md` 7 節、パッケージの中身は `docs/architecture/run-build-cli.md` の「Windows のパッケージ」です

@@ -281,7 +281,7 @@ fn windows_build_takes_images_from_eject() {
     cargo_fandhe::generate(Some(&m)).expect("生成できる");
 }
 
-/// 大きさ・形式・名前が違う画像は、ビルドの前に 1 枚 1 行で止める。
+/// 大きさ・PNG の形・名前が違う画像は、ビルドの前に 1 枚 1 行で止める。
 #[test]
 fn windows_build_refuses_wrong_images() {
     let m = standalone("msix-bad-images", WINDOWS_ID);
@@ -296,12 +296,7 @@ fn windows_build_refuses_wrong_images() {
         (
             "Square44x44Logo.png",
             b"\xff\xd8\xff\xe0jpeg".to_vec(),
-            "PNG ではありません",
-        ),
-        (
-            "Square150x150Logo.png",
-            png(150, 150)[..20].to_vec(),
-            "PNG ではありません",
+            "PNG ではない",
         ),
         ("Logo.png", png(50, 50), "置ける画像は"),
     ] {
@@ -318,12 +313,59 @@ fn windows_build_refuses_wrong_images() {
     }
 }
 
-/// 大きさだけが本物の PNG の頭（署名と IHDR の幅・高さ）。
+/// チャンクの並びだけが本物の PNG（CRC と圧縮データは見ないので埋めるだけ）。
 fn png(w: u32, h: u32) -> Vec<u8> {
     let mut v = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     v.extend(w.to_be_bytes());
     v.extend(h.to_be_bytes());
+    v.extend([0; 9]);
+    v.extend(b"\0\0\0\x01IDAT\0crc_");
+    v.extend(b"\0\0\0\0IENDcrc_");
     v
+}
+
+/// 付属の仮の画像 3 枚は、アプリの画像として置いても通る。
+#[test]
+fn windows_build_accepts_bundled_images() {
+    let m = standalone("msix-bundled-images", WINDOWS_ID);
+    let assets = m.parent().expect("親").join("eject/windows/Assets");
+    std::fs::create_dir_all(&assets).expect("作成");
+    let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/windows");
+    let names = [
+        "Square150x150Logo.png",
+        "Square44x44Logo.png",
+        "StoreLogo.png",
+    ];
+    for name in names {
+        std::fs::copy(bundled.join(name), assets.join(name)).expect("コピー");
+    }
+    assert_eq!(load(&m, Os::Windows).expect("読める").windows_images, names);
+}
+
+/// 途中で切れた PNG と IDAT の無い PNG は、大きさが合っていてもビルドの前に止める。
+#[test]
+fn windows_build_refuses_broken_png() {
+    let m = standalone("msix-broken-png", WINDOWS_ID);
+    let assets = m.parent().expect("親").join("eject/windows/Assets");
+    std::fs::create_dir_all(&assets).expect("作成");
+    let whole = png(50, 50);
+    // 署名 8 + IHDR 25 = 33、IDAT 13 = 46。
+    let no_idat = [&whole[..33], &whole[46..]].concat();
+    let mut too_long = whole.clone();
+    too_long[33..37].fill(0xff);
+    // 大きさまで・IHDR まで・IDAT の途中・IDAT まで・最後の 1 バイト欠け。
+    let mut cases = [24, 33, 42, 46, whole.len() - 1]
+        .map(|n| whole[..n].to_vec())
+        .to_vec();
+    cases.extend([no_idat, too_long]);
+    for body in cases {
+        std::fs::write(assets.join("StoreLogo.png"), &body).expect("書き込み");
+        let e = load(&m, Os::Windows).expect_err("止まる");
+        assert!(
+            e.len() == 1 && e[0].contains("PNG ではない"),
+            "{body:?}: {e:?}"
+        );
+    }
 }
 
 /// 画像のほかは `eject/windows/` に置けない。黙って無視せず止める。

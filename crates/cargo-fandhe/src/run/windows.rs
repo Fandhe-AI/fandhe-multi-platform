@@ -4,7 +4,6 @@
 //! できる `.msix` は未署名で、署名は利用者が自分の証明書で行う（証明書も秘密値も扱わない）。
 //! run と宣言の無いアプリはここを通らず、cargo へ委譲する。ホストが Windows かは `run::check_os` が見る。
 
-use std::io::Read;
 use std::path::Path;
 
 use super::{cargo_step, App, Env, Op, Options, Step};
@@ -30,7 +29,7 @@ const IMAGES: [(&str, u32, &[u8]); 3] = [
     ),
 ];
 
-/// アプリが `eject/windows/Assets/` に置いた画像の名前。知らない名前・大きさか形式の違う画像はエラー（1 枚 1 行）。
+/// アプリが `eject/windows/Assets/` に置いた画像の名前。知らない名前・大きさか PNG の形が違う画像はエラー（1 枚 1 行）。
 pub(super) fn images(app_dir: &Path) -> Result<Vec<&'static str>, Vec<String>> {
     let root = windows_images_dir(app_dir);
     let (mut names, mut errs) = (Vec::new(), Vec::new());
@@ -47,13 +46,13 @@ pub(super) fn images(app_dir: &Path) -> Result<Vec<&'static str>, Vec<String>> {
             ));
             continue;
         }
-        match png_size(&root.join(name)) {
+        match std::fs::read(root.join(name)).map(|b| png_size(&b)) {
             Ok(Some(size)) if size == (px, px) => names.push(name),
             Ok(Some((w, h))) => errs.push(format!(
                 "{at}: {px}x{px} の PNG にしてください（今は {w}x{h}）"
             )),
             Ok(None) => errs.push(format!(
-                "{at}: {px}x{px} の PNG にしてください（PNG ではありません）"
+                "{at}: {px}x{px} の PNG にしてください（PNG ではないか、途中で切れています）"
             )),
             Err(e) => errs.push(format!("{at} を読めません: {e}")),
         }
@@ -66,19 +65,29 @@ pub(super) fn images(app_dir: &Path) -> Result<Vec<&'static str>, Vec<String>> {
     Ok(names)
 }
 
-/// PNG の幅と高さ（先頭の署名と IHDR から読む）。PNG でなければ `None`。
-fn png_size(path: &Path) -> std::io::Result<Option<(u32, u32)>> {
-    let mut head = Vec::new();
-    std::fs::File::open(path)?.take(24).read_to_end(&mut head)?;
-    Ok(head
-        .strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
-        .and_then(|r| <[u8; 8]>::try_from(r).ok())
-        .map(|[a, b, c, d, e, f, g, h]| {
-            (
-                u32::from_be_bytes([a, b, c, d]),
-                u32::from_be_bytes([e, f, g, h]),
-            )
-        }))
+/// PNG の幅と高さ。チャンクが IHDR から IEND まで揃い、IDAT があることまで見る（CRC と圧縮データは見ない）。
+/// 揃っていなければ `None`。
+fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+    // 署名と、長さ 13 の IHDR の頭。続きは幅 4・高さ 4・残り 5・CRC 4。
+    let ihdr = png.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")?;
+    let (w, rest) = ihdr.split_first_chunk()?;
+    let (h, rest) = rest.split_first_chunk()?;
+    let mut rest = rest.get(9..)?;
+    let mut has_idat = false;
+    loop {
+        let (len, body) = rest.split_first_chunk()?;
+        let (kind, body) = body.split_first_chunk::<4>()?;
+        let len = usize::try_from(u32::from_be_bytes(*len)).ok()?;
+        rest = body.get(len.checked_add(4)?..)?;
+        match kind {
+            b"IDAT" => has_idat = true,
+            b"IEND" => {
+                return (has_idat && rest.is_empty())
+                    .then(|| (u32::from_be_bytes(*w), u32::from_be_bytes(*h)));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// この cargo-fandhe が動く CPU の (triple, manifest の `ProcessorArchitecture`)。`--target` を明示するのは、
