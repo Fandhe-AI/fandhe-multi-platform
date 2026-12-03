@@ -6,6 +6,7 @@
 //! - [`check_workspace`] - `cargo metadata` で解決した全 crate の宣言を検証する（統合・到達判定はしない）
 //! - `reach` モジュール - アプリが依存として解決した機能 crate の到達判定（feature の活性化を自前で辿る）
 //! - `native` モジュール - 到達した機能の宣言だけからネイティブ設定（Manifest・Gradle・Info.plist・entitlements、Web は `--os web` で Web App Manifest）を生成する（`cargo fandhe gen`。`gen` は 2024 edition の予約語のため別名）
+//! - `appx` モジュール - Windows の AppxManifest（パッケージ ID を有効にしたアプリだけ、#1208）。`native` が使う
 //! - [`eject`] - 生成した設定ファイルを `<アプリの crate>/eject/` へ書き出す（`cargo fandhe gen --eject`、#1202）。`eject/` のファイルは gen・run・build が生成の代わりに使う
 //! - `run` モジュール - アプリの実行・ビルド（`cargo fandhe run|build`、デスクトップ・Web・Android・iOS シミュレータ、#1422・#1423・#1424）。手順は純粋関数で組み、実行器が順に走らせる
 //! - `scope` モジュール - 選ばなかった機能の宣言が成果物に無いことの照合（`cargo fandhe verify-scope`、#1178）
@@ -16,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+mod appx;
 pub mod declaration;
 pub mod merge;
 pub mod native;

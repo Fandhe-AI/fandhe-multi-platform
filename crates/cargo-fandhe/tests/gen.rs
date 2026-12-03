@@ -1280,3 +1280,60 @@ fn app_application_attributes_accept_alphanumeric_keys() {
     let m = make_ws("app-android-attr-digit", "app", &[("app", app)]);
     generate(Some(&m)).unwrap();
 }
+
+#[test]
+fn appx_manifest_is_generated_only_when_the_app_declares_it() {
+    let files = |tag: &str, rest: &str| {
+        let m = make_ws(tag, "app", &[("app", app_pkg(rest))]);
+        let files = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
+        // Gradle に出る絶対パスは workspace ごとに違うため、比べる前にそろえる。
+        let root = format!("gen-{tag}");
+        files
+            .into_iter()
+            .map(|(k, v)| (k, v.replace(&root, "gen-ws")))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let off = files("appx-off", "");
+    let mut on = files(
+        "appx-on",
+        "[package.metadata.fandhe-app.windows]\nidentity-name = \"Example.App\"\n\
+         publisher = \"CN=Example, O=\\\"A & B, Inc.\\\", C=JP\"\npublisher-display-name = \"A & B\"\n",
+    );
+    let xml = on
+        .remove("windows/AppxManifest.xml")
+        .expect("宣言したので出る");
+    // 残りは宣言の有無で 1 バイトも変わらない。
+    assert_eq!(off, on);
+    assert!(gallery().keys().all(|k| !k.starts_with("windows/")));
+
+    assert_eq!(
+        xml,
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<!-- cargo fandhe gen が生成。編集しない -->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap uap10 rescap">
+    <Identity Name="Example.App" Publisher="CN=Example, O=&quot;A &amp; B, Inc.&quot;, C=JP" Version="0.0.0.0" />
+    <Properties>
+        <DisplayName>app</DisplayName>
+        <PublisherDisplayName>A &amp; B</PublisherDisplayName>
+        <Logo>Assets\StoreLogo.png</Logo>
+    </Properties>
+    <Dependencies>
+        <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.19041.0" />
+    </Dependencies>
+    <Capabilities>
+        <rescap:Capability Name="runFullTrust" />
+    </Capabilities>
+    <Applications>
+        <Application Id="App" Executable="app.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+            <uap:VisualElements DisplayName="app" Description="app" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+        </Application>
+    </Applications>
+</Package>
+"#
+    );
+}

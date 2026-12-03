@@ -17,12 +17,14 @@
 //! アプリ自身の追記（`fandhe-app.<os>.info-plist`・`entitlements`）は生成値へ同じ統合規則で足し、食い違えばエラーにする（#1202）。
 //! Android は `fandhe-app.android` を擬似の宣言者（id `[package.metadata.fandhe-app]`）として機能と同じ `merge` へ入れる（#1202）。
 //!
+//! Windows の AppxManifest は `appx` が作る。`fandhe-app.windows` を書いたアプリにだけ出す（#1208）。
+//!
 //! 出力先は `<アプリの crate>/gen/` に固定する（consumer-app-structure.md §4、gitignore する）。
 //! Info.plist の説明文（`*UsageDescription`）は既定値を持たず、アプリ側の
 //! `[package.metadata.fandhe-app]` に無ければエラーにする（既定文言のまま審査に出る事故を防ぐ）。
 //! 範囲外: `CFBundleSupportedPlatforms`（シミュレータか実機かは組み立て時に決まる。`run|build --os ios` が足す、#1424）、
 //! applicationId・compileSdk・`<application>` の属性（バックアップ規則の 2 属性を除く）、macOS・拡張の Info.plist の確定値化、
-//! Xcode のターゲット・framework のリンク（#1212）、Windows の identity（#1208）、
+//! Xcode のターゲット・framework のリンク（#1212）、
 //! 既存設定からの切り替え（#1194）。
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +34,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use crate::appx::{self, WindowsConfig};
 use crate::declaration::{
     android_problems, check_paths, entitlements_problems, info_plist_problems,
     main_activity_attribute_allows, no_ctrl, strip_qualifier, Android, BackupDomain, ComponentKind,
@@ -94,6 +97,8 @@ pub(crate) struct AppConfig {
     macos: OsConfig,
     /// Web を出すアプリだけが書く。無いアプリには `web/` を出さない。
     web: Option<WebConfig>,
+    /// パッケージ ID を付けるアプリだけが書く。無いアプリには `windows/` を出さない。
+    windows: Option<WindowsConfig>,
     #[serde(default)]
     android: AndroidConfig,
 }
@@ -421,6 +426,7 @@ impl AppConfig {
                 errs.push(format!("fandhe-app.macos.bundle-id: `{b}` はドット区切り（2 セグメント以上）の英数字とハイフンにし、各セグメントは英数字で始めてください"));
             }
         }
+        errs.extend(cfg.windows.iter().flat_map(WindowsConfig::problems));
         for (os, c) in [("ios", &cfg.ios), ("macos", &cfg.macos)] {
             if let Some(n) = &c.display_name {
                 if n.trim().is_empty() || !no_ctrl(n) {
@@ -1289,6 +1295,14 @@ pub(crate) fn render_for(
         };
         apple_files(&ctx, base, &m, &mut files, &mut errs);
     }
+    if let Some(w) = cfg.windows.as_ref().filter(|_| want("windows")) {
+        match appx::manifest(w, app) {
+            Ok(s) => {
+                files.insert(appx::PATH.into(), s);
+            }
+            Err(e) => errs.extend(e),
+        }
+    }
     errs.sort();
     errs.dedup();
     if !errs.is_empty() {
@@ -1461,7 +1475,7 @@ const EJECT_MAX_DEPTH: usize = 8;
 /// 差し替えたときの通知の接頭辞。run・build の `load_app` も同じ文言で出す。
 pub const EJECT_NOTE: &str = "eject 済み: ";
 /// 生成した先頭の「編集しない」コメントと、eject で差し替える文言。XML のコメントは `--` を含められない。
-const GENERATED_COMMENT: &str = "cargo fandhe gen が生成。編集しない";
+pub(crate) const GENERATED_COMMENT: &str = "cargo fandhe gen が生成。編集しない";
 const EJECTED_COMMENT: &str =
     "cargo fandhe gen の eject で書き出した。`eject/` のこのファイルを消せば生成へ戻る";
 

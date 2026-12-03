@@ -486,5 +486,5 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
   利用者のアプリがこれらを選ぶときは同じ出し直しが要ります（`#[fandhe::main]` では吸収できません）
 - Linux の `fandhe-platform-*` は作りません。対応表に Linux の列が無いためです。必要になったら足します
 - 名前の確定と予約（#1215）、Windows のパッケージ ID（#1208）。
-  パッケージ ID の方針は `windows-package-identity-consideration.md` §7 で決まり、AppxManifest の生成が残っています
+  パッケージ ID の方針は `windows-package-identity-consideration.md` §7 で決まり、パッケージの作成と署名が残っています
 - crates.io の新規 crate 公開の制限は未確認です（#1217 で確かめます）
