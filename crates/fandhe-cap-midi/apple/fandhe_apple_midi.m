@@ -3,63 +3,55 @@
 //
 // `crates/fandhe-cap-midi/src/apple.rs` から C ABI 経由で呼ばれる。`build.rs::build_macos`
 // （macOS）・`build_ios` がコンパイルし CoreMIDI をリンクする。iOS は iOS 14 以降で動き、
-// それ未満は戻りコード 1（失敗）。iOS ではペアリング UI（CABTMIDICentralViewController）を使わず、
+// それ未満は失敗。iOS ではペアリング UI（CABTMIDICentralViewController）を使わず、
 // ペア済み・他アプリで接続済みのソースだけを受ける。背景遷移中の受信継続は守らない範囲。
 //
 // 契約:
-//   fandhe_apple_midi_start(uint64_t epoch, uint32_t *out_sources, uint32_t *out_failed) -> int32_t
-//     epoch は Rust が購読ごとに採番する 0 以外の世代。受信ブロックは今の世代を Rust へ渡して照合させる。
-//     ソースの接続時に connRefCon へ接続の世代（停止後の最初の start の epoch）を埋め込み、停止→再開を
-//     またいで遅れて走る古い受信ブロックのデータはそれで捨てる（refcon は値渡しで解放が要らない）。
-//     停止を挟まない 2 回目の start は、接続を残したまま受け手だけを替える。切断・再接続はしない
-//     （どちらも実行中の受信ブロックの終わりを待つため、通知の中から start を呼ぶと固まる）。
-//     0 = 成功（*out_sources に接続できたソース数、*out_failed に接続できなかった数。
-//         0 台も成功。一部の接続失敗は受信を止めず、失敗数を Rust へ渡して画面に出す）。
-//     1 = client / port の作成に失敗、または OS が古い。
-//     2 = ソースが 1 台以上あるのに全部の接続に失敗（購読は残さない）。
-//     OSStatus の生値は返さない（固定コードへ写す、security.md A09）。
+//   fandhe_apple_midi_start(uint64_t epoch)
+//     購読を epoch のものに置き換える操作をキューへ積んで戻る。epoch は Rust が開始ごとに採番する 0 以外の値。
+//     結果は fandhe_rust_midi_sources で 1 回届く。
 //   fandhe_apple_midi_stop(void)
-//     全ソースを切断する。冪等。client / port はプロセス寿命で 1 つだけ持ち、破棄しない
-//     （Apple の注意に従う）。停止 = 全ソース切断。
+//     全ソースを切断する操作をキューへ積んで戻る。冪等。client / port はプロセス寿命で 1 つだけ持ち、
+//     破棄しない（Apple の注意に従う）。
 //   fandhe_rust_midi_ump(const uint32_t *words, uint32_t count, uint64_t epoch)  -- Rust 側が公開
 //     受信コールバック 1 回につき 1 回、全パケットの words を連結して渡す（UMP のメッセージは
-//     パケットをまたがない）。
+//     パケットをまたがない）。epoch は接続したときの値。今の購読と違えば Rust が捨てる。
 //   fandhe_rust_midi_sources(uint32_t count, uint32_t failed, uint64_t epoch)  -- Rust 側が公開
-//     SetupChanged で接続数が変わったときに呼ぶ（failed = 現時点で未接続のソース数）。
+//     接続できたソース数と、できなかった数。開始のとき 1 回と、SetupChanged のたびに呼ぶ。
+//     client / port を作れない、または OS が古いときは (0, 1)。OSStatus の生値は渡さない（security.md A09）。
 //
-// 並行性（device-bridge-contracts.md 11）: 接続済み集合と Connect / Disconnect の呼び出しは
-// すべて 1 本のミューテックス g_lock の内側で行う。Rust への通知はロックの外で呼ぶ。
-// 受信ブロックはロックを取らず、refcon が今の接続の世代と違えば即 return する。SetupChanged で追加ソースの
-// 接続に失敗しても購読は終了させず、接続数と失敗数を通知する（start 経路のみ、全滅時は失敗扱い）。main への dispatch_sync は
-// 使わない（main 側が同じロックを取るとデッドロックするため）。
+// 並行性（device-bridge-contracts.md 11）: CoreMIDI の操作と下の static は、直列キュー 1 本の中だけで触る。
+// 切断は実行中の受信ブロックの終わりを待つため、受信スレッドや Rust のロックの中では行わない。
 //
 // 演奏内容（ノート・ベロシティ・バイト列）はログへ出力しない。権限・entitlement は不要の見込み
 // （#1397 で確認）。MIDINetworkSession は有効にしない（ローカルネットワークの許可を求めない）。
 
 #import <CoreMIDI/CoreMIDI.h>
 #import <Foundation/Foundation.h>
-#include <pthread.h>
-#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
 extern void fandhe_rust_midi_ump(const uint32_t *words, uint32_t count, uint64_t epoch);
 extern void fandhe_rust_midi_sources(uint32_t count, uint32_t failed, uint64_t epoch);
 
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-// 購読中の世代。0 = 停止中。start / stop が g_lock の内側で更新する。
-static _Atomic uint64_t g_epoch = 0;
-// 接続の世代。停止後の最初の start で、g_epoch より先に更新する。
-static _Atomic uint64_t g_conn_epoch = 0;
+// 以下はキューの中だけで読み書きする。g_epoch は購読中の開始の番号で、0 = 停止中。
+static uint64_t g_epoch = 0;
 static MIDIClientRef g_client = 0;
 static MIDIPortRef g_port = 0;
 static NSMutableSet<NSNumber *> *g_connected = nil;
 
+static dispatch_queue_t fandhe_queue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("fandhe-midi", DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL);
+    });
+    return queue;
+}
+
 // 受信ブロック。@autoreleasepool の内側で処理し、1 回のコールバックを Rust への 1 呼び出しにまとめる。
-static void fandhe_deliver(const MIDIEventList *list, uint64_t conn_epoch) {
-    // g_epoch を先に読む。逆順だと、間に停止→再開が入ったとき古い接続のデータに新しい世代が付く。
-    uint64_t epoch = atomic_load(&g_epoch);
-    if (epoch == 0 || conn_epoch != atomic_load(&g_conn_epoch) || list == NULL) {
+static void fandhe_deliver(const MIDIEventList *list, uint64_t epoch) {
+    if (list == NULL) {
         return;
     }
     @autoreleasepool {
@@ -100,9 +92,8 @@ static void fandhe_deliver(const MIDIEventList *list, uint64_t conn_epoch) {
     }
 }
 
-// g_lock を保持した状態で呼ぶ。現在のソースと接続済み集合の差分を接続 / 切断し、接続数を返す。
-// *failed には接続に失敗した数を入れる。
-static uint32_t fandhe_refresh_locked(uint32_t *failed) {
+// 現在のソースと接続済み集合の差分を接続 / 切断し、結果を Rust へ渡す。
+static void fandhe_refresh(void) {
     NSMutableSet<NSNumber *> *now = [NSMutableSet set];
     ItemCount total = MIDIGetNumberOfSources();
     for (ItemCount i = 0; i < total; i++) {
@@ -117,37 +108,32 @@ static uint32_t fandhe_refresh_locked(uint32_t *failed) {
             [g_connected removeObject:old];
         }
     }
-    uint32_t bad = 0;
+    uint32_t failed = 0;
     for (NSNumber *e in now) {
         if (![g_connected containsObject:e]) {
-            OSStatus st = MIDIPortConnectSource(
-                g_port, (MIDIEndpointRef)e.unsignedIntValue,
-                (void *)(uintptr_t)atomic_load(&g_conn_epoch));
+            // refcon は値渡しで、解放が要らない。
+            OSStatus st = MIDIPortConnectSource(g_port, (MIDIEndpointRef)e.unsignedIntValue,
+                                                (void *)(uintptr_t)g_epoch);
             if (st == noErr) {
                 [g_connected addObject:e];
             } else {
-                bad++;
+                failed++;
             }
         }
     }
-    if (failed != NULL) {
-        *failed = bad;
-    }
-    return (uint32_t)g_connected.count;
+    fandhe_rust_midi_sources((uint32_t)g_connected.count, failed, g_epoch);
 }
 
-static void fandhe_disconnect_all_locked(void) {
-    for (NSNumber *e in [g_connected copy]) {
+static void fandhe_disconnect_all(void) {
+    for (NSNumber *e in g_connected) {
         MIDIPortDisconnectSource(g_port, (MIDIEndpointRef)e.unsignedIntValue);
     }
     [g_connected removeAllObjects];
 }
 
-// g_lock を保持した状態で呼ぶ。client / port が無ければ作る（プロセス寿命で 1 つ）。
-// port 作成に失敗した client は *to_dispose へ退避する。MIDIClientDispose は実行中の通知
-// ブロック（g_lock を取る）の完了を待つため、呼び出し側が g_lock を解放してから破棄する。
-static BOOL fandhe_ensure_client_locked(MIDIClientRef *to_dispose) {
-    if (g_client != 0 && g_port != 0) {
+// client / port が無ければ作る（プロセス寿命で 1 つ）。
+static BOOL fandhe_ensure_client(void) {
+    if (g_port != 0) {
         return YES;
     }
     if (@available(macOS 11.0, iOS 14.0, *)) {
@@ -157,20 +143,13 @@ static BOOL fandhe_ensure_client_locked(MIDIClientRef *to_dispose) {
                 if (msg->messageID != kMIDIMsgSetupChanged) {
                     return;
                 }
-                uint32_t count = 0;
-                uint32_t failed = 0;
-                pthread_mutex_lock(&g_lock);
-                uint64_t epoch = atomic_load(&g_epoch);
-                if (epoch != 0) {
-                    count = fandhe_refresh_locked(&failed);
-                }
-                pthread_mutex_unlock(&g_lock);
-                if (epoch != 0) {
-                    fandhe_rust_midi_sources(count, failed, epoch);
-                }
+                dispatch_async(fandhe_queue(), ^{
+                    if (g_epoch != 0) {
+                        fandhe_refresh();
+                    }
+                });
             });
         if (st != noErr) {
-            g_client = 0;
             return NO;
         }
         st = MIDIInputPortCreateWithProtocol(
@@ -180,9 +159,8 @@ static BOOL fandhe_ensure_client_locked(MIDIClientRef *to_dispose) {
             });
         if (st != noErr) {
             g_port = 0;
-            // port 失敗時に client を残すと再試行で二重に作られるため破棄対象にする
-            *to_dispose = g_client;
-            g_client = 0;
+            // 残すと再試行で二重に作られる。
+            MIDIClientDispose(g_client);
             return NO;
         }
         return YES;
@@ -190,43 +168,21 @@ static BOOL fandhe_ensure_client_locked(MIDIClientRef *to_dispose) {
     return NO;
 }
 
-int32_t fandhe_apple_midi_start(uint64_t epoch, uint32_t *out_sources, uint32_t *out_failed) {
-    if (out_sources == NULL || out_failed == NULL || epoch == 0) {
-        return 1;
-    }
-    int32_t code = 0;
-    MIDIClientRef to_dispose = 0;
-    pthread_mutex_lock(&g_lock);
-    if (!fandhe_ensure_client_locked(&to_dispose)) {
-        code = 1;
-    } else {
-        if (atomic_load(&g_epoch) == 0) {
-            atomic_store(&g_conn_epoch, epoch);
-        }
-        atomic_store(&g_epoch, epoch);
-        uint32_t failed = 0;
-        uint32_t count = fandhe_refresh_locked(&failed);
-        if (count == 0 && failed > 0) {
-            atomic_store(&g_epoch, 0);
-            fandhe_disconnect_all_locked();
-            code = 2;
+void fandhe_apple_midi_start(uint64_t epoch) {
+    dispatch_async(fandhe_queue(), ^{
+        fandhe_disconnect_all();
+        if (fandhe_ensure_client()) {
+            g_epoch = epoch;
+            fandhe_refresh();
         } else {
-            *out_sources = count;
-            *out_failed = failed;
+            fandhe_rust_midi_sources(0, 1, epoch);
         }
-    }
-    pthread_mutex_unlock(&g_lock);
-    if (to_dispose != 0) {
-        MIDIClientDispose(to_dispose);
-    }
-    return code;
+    });
 }
 
 void fandhe_apple_midi_stop(void) {
-    pthread_mutex_lock(&g_lock);
-    atomic_store(&g_epoch, 0);
-    if (g_port != 0) {
-        fandhe_disconnect_all_locked();
-    }
-    pthread_mutex_unlock(&g_lock);
+    dispatch_async(fandhe_queue(), ^{
+        g_epoch = 0;
+        fandhe_disconnect_all();
+    });
 }

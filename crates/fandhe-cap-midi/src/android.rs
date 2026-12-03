@@ -86,17 +86,17 @@ impl Router {
         f(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// 購読を `sink` に置き換え、新しい epoch で Java の操作 `java` を行う。失敗したら購読を外す。
+    /// 購読を `sink` に置き換え、新しい epoch で Java の操作 `java` を行って epoch を返す。失敗したら購読を外す。
     /// 外した sink は、`java` を終えてロックを手放してから破棄する（破棄の中の `start` が後の購読になる）。
     fn start(
         &self,
         sink: MidiSink,
         java: impl FnOnce(u64) -> Result<(), MidiError>,
-    ) -> Result<(), MidiError> {
+    ) -> Result<u64, MidiError> {
         let (result, _removed) = {
             let _order = self.order.lock().unwrap_or_else(|e| e.into_inner());
             let (epoch, old) = self.replace(Some(sink));
-            let result = java(epoch);
+            let result = java(epoch).map(|()| epoch);
             let failed = result.is_err().then(|| self.detach(epoch));
             (result, (old, failed))
         };
@@ -104,9 +104,13 @@ impl Router {
     }
 
     /// 購読を外して Java の操作 `java` を行う。以後の通知は epoch 不一致で捨てる。破棄の順は `start` と同じ。
-    fn stop(&self, java: impl FnOnce()) {
+    /// `only` があれば、その epoch が今のものであるときだけ行う（sink が外れていても Java のポートは閉じる）。
+    fn stop(&self, only: Option<u64>, java: impl FnOnce()) {
         let _removed = {
             let _order = self.order.lock().unwrap_or_else(|e| e.into_inner());
+            if only.is_some_and(|epoch| epoch != self.with(|s| s.epoch)) {
+                return;
+            }
             let (_, old) = self.replace(None);
             java();
             old
@@ -199,19 +203,26 @@ struct AndroidMidi;
 
 #[cfg(target_os = "android")]
 impl MidiInput for AndroidMidi {
-    fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
+    fn start(&self, sink: MidiSink) -> Result<u64, MidiError> {
         ROUTER.start(sink, |epoch| match call_activity(Some(epoch)) {
             Some(code) => decode_start(code),
             None => Err(MidiError::Internal),
         })
     }
 
-    fn stop(&self) {
-        // Java の onDestroy が先に片付けている場合の失敗は無視してよい。
-        ROUTER.stop(|| {
-            let _ = call_activity(None);
-        });
+    fn stop_if(&self, number: u64) {
+        ROUTER.stop(Some(number), stop_java);
     }
+
+    fn stop(&self) {
+        ROUTER.stop(None, stop_java);
+    }
+}
+
+/// Java の onDestroy が先に片付けている場合の失敗は無視してよい。
+#[cfg(target_os = "android")]
+fn stop_java() {
+    let _ = call_activity(None);
 }
 
 /// `MidiHelper.start(Activity, long)`（`Some(epoch)`、戻り値は結果コード）または
@@ -378,13 +389,7 @@ mod tests {
 
     /// Java の操作が成功する `start`。新しい epoch を返す。
     fn begin(r: &Router, sink: MidiSink) -> u64 {
-        let mut epoch = 0;
-        let java = |e| {
-            epoch = e;
-            Ok(())
-        };
-        assert!(r.start(sink, java).is_ok());
-        epoch
+        r.start(sink, |_| Ok(())).unwrap()
     }
 
     fn setup(ret: bool) -> (Router, u64, Log) {
@@ -414,7 +419,7 @@ mod tests {
         let r = Router::new();
         r.data(0, 0, &[0x90, 60, 100]);
         let (r2, e, log) = setup(true);
-        r2.stop(|| {});
+        r2.stop(None, || {});
         r2.data(e, 0, &[0x90, 60, 100]);
         r2.started(e, 0, 0);
         assert!(lines(&log).is_empty());
@@ -490,7 +495,7 @@ mod tests {
         assert_eq!(n.load(Ordering::SeqCst), 3);
         assert!(r.start(sink(true), |_| Err(MidiError::Internal)).is_err());
         begin(&r, sink(true));
-        r.stop(|| {});
+        r.stop(None, || {});
         assert_eq!(n.load(Ordering::SeqCst), 6);
         let e = begin(&r, sink(false));
         r.started(e, 0, 0);
@@ -551,7 +556,7 @@ mod tests {
                     };
                     assert!(r.start(Arc::new(|_| true), op).is_err());
                 }
-                _ => r.stop(|| *java.lock().unwrap() = 0),
+                _ => r.stop(None, || *java.lock().unwrap() = 0),
             }
             r.started(*java.lock().unwrap(), 1, 0);
             assert_eq!(lines(&log), ["started 1 0"], "{outer}");
@@ -568,7 +573,22 @@ mod tests {
             Ok(())
         };
         assert!(r.start(Arc::new(|_| true), java).is_ok());
-        r.stop(held);
+        r.stop(None, held);
+    }
+
+    /// 番号を渡した停止は、その番号が今の購読のときだけ効く。受け手が外れた後も Java のポートは閉じる。
+    #[test]
+    fn stop_with_number_only_stops_that_subscription() {
+        let (r, old, _) = setup(true);
+        let log = Log::default();
+        let e = begin(&r, sink(&log, false));
+        r.stop(Some(old), || panic!("ほかの購読を止めた"));
+        r.started(e, 1, 0);
+        assert_eq!(lines(&log), ["started 1 0"]);
+        let mut closed = 0;
+        r.stop(Some(e), || closed += 1);
+        assert_eq!(closed, 1);
+        r.stop(Some(e), || panic!("止めた番号でもう一度止めた"));
     }
 
     #[test]

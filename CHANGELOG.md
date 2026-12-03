@@ -13,6 +13,28 @@
 
 ## [Unreleased]
 
+### 破壊的変更: MIDI の `start` が開始の番号を返し、番号で止められるようにする（#1750）
+
+#### 破壊的変更
+
+- `MidiInput::start` の戻り値が `Result<(), MidiError>` から `Result<u64, MidiError>`（開始の番号）になった
+- `MidiInput` に `stop_if(&self, number: u64)` を足した。既定の実装は無く、自前の実装はコンパイルが壊れる
+- macOS・iOS の `start` は、開始の確定を待たずに戻る。結果は後から `MidiSink` に届く `Started` か `Failed` で分かる
+  （Android・Windows・Web と同じ）
+
+#### 移行手順
+
+1. 自分が始めた購読だけを止めるコードは、`start` が返した番号を覚え、`stop()` を `stop_if(番号)` に替える
+2. `MidiInput` を自分で実装しているコードは、`start` で増え続ける番号を返し、`stop_if` ではその番号が動いているときだけ止める
+3. macOS・iOS で `start` の `Err` だけを見ているコードは、`MidiEvent::Failed` も扱う
+
+#### 修正
+
+- MIDI の画面で停止するか開始が期限切れになると、アプリが `platform_midi()` で始めた購読まで止まるのを直した
+- MIDI の画面を離れても、画面が始めた購読が動き続けるのを直した
+- MIDI の画面を開き直すと、最初の「受信開始」が効かないことがあるのを直した
+- macOS・iOS で、`MidiSink` の中から `MidiInput::stop` を呼ぶと固まるのを直した
+
 ### 破壊的変更: MIDI の通知を Android・Windows でもロックの外で呼ぶ（#1750）
 
 #### 破壊的変更

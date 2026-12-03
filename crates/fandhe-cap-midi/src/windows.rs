@@ -66,21 +66,25 @@ impl Router {
     }
 
     /// 新しい購読を始め、その epoch のコマンド投入（`enqueue`）を同じロックの内側で行う。
-    /// 投入順が epoch 順と一致する。投入に失敗したら購読を外して false を返す。
-    fn begin_enqueue(&self, sink: MidiSink, enqueue: impl FnOnce(u64) -> bool) -> bool {
-        let (ok, _removed) = self.with(|s| {
+    /// 投入順が epoch 順と一致する。epoch を返す。投入に失敗したら購読を外して `None` を返す。
+    fn begin_enqueue(&self, sink: MidiSink, enqueue: impl FnOnce(u64) -> bool) -> Option<u64> {
+        let (epoch, _removed) = self.with(|s| {
             s.epoch += 1;
             let old = s.sink.replace(sink);
             let ok = enqueue(s.epoch);
-            (ok, [old, if ok { None } else { s.sink.take() }])
+            let failed = if ok { None } else { s.sink.take() };
+            (ok.then_some(s.epoch), [old, failed])
         });
-        ok
+        epoch
     }
 
     /// 購読を外し、`Stop` の投入を同じロックの内側で行う（`begin_enqueue` と順序が揃う）。
-    /// 以後の通知は epoch 不一致で捨てる。
-    fn end_enqueue(&self, enqueue: impl FnOnce(u64)) {
+    /// 以後の通知は epoch 不一致で捨てる。`only` があれば、その epoch が今のものであるときだけ行う。
+    fn end_enqueue(&self, only: Option<u64>, enqueue: impl FnOnce(u64)) {
         let _removed = self.with(|s| {
+            if only.is_some_and(|epoch| epoch != s.epoch) {
+                return None;
+            }
             s.epoch += 1;
             enqueue(s.epoch);
             s.sink.take()
@@ -244,21 +248,27 @@ mod win {
     pub(super) struct WindowsMidi;
 
     impl MidiInput for WindowsMidi {
-        fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
+        fn start(&self, sink: MidiSink) -> Result<u64, MidiError> {
             // 世代更新と投入は同じロックで行い、投入順を世代順に揃える（mpsc 送信はブロックしない）。
-            let ok = ROUTER.begin_enqueue(sink, |e| {
+            let epoch = ROUTER.begin_enqueue(sink, |e| {
                 queue().is_some_and(|q| q.send(Cmd::Start(e)).is_ok())
             });
-            if ok { Ok(()) } else { Err(MidiError::Internal) }
+            epoch.ok_or(MidiError::Internal)
+        }
+
+        fn stop_if(&self, number: u64) {
+            ROUTER.end_enqueue(Some(number), send_stop);
         }
 
         fn stop(&self) {
-            // sink を先に外す。後片付けはワーカーが行う。
-            ROUTER.end_enqueue(|e| {
-                if let Some(q) = queue() {
-                    let _ = q.send(Cmd::Stop(e));
-                }
-            });
+            ROUTER.end_enqueue(None, send_stop);
+        }
+    }
+
+    /// 後片付けはワーカーが行う。
+    fn send_stop(epoch: u64) {
+        if let Some(q) = queue() {
+            let _ = q.send(Cmd::Stop(epoch));
         }
     }
 
@@ -560,12 +570,7 @@ mod tests {
     }
 
     fn begin(r: &Router, sink: MidiSink) -> u64 {
-        let mut epoch = 0;
-        assert!(r.begin_enqueue(sink, |e| {
-            epoch = e;
-            true
-        }));
-        epoch
+        r.begin_enqueue(sink, |_| true).unwrap()
     }
 
     fn started() -> MidiEvent {
@@ -604,7 +609,7 @@ mod tests {
         let e = begin(&r, sink);
         r.emit(e, started());
         assert_eq!(n.load(Ordering::SeqCst), 1);
-        r.end_enqueue(|_| {});
+        r.end_enqueue(None, |_| {});
         r.emit(e, started());
         assert_eq!(n.load(Ordering::SeqCst), 1);
         assert!(!r.is_current(e));
@@ -637,7 +642,7 @@ mod tests {
                             let sink: MidiSink = Arc::new(|_| true);
                             r.begin_enqueue(sink, |e| tx.send(e).is_ok());
                         } else {
-                            r.end_enqueue(|e| tx.send(e).unwrap());
+                            r.end_enqueue(None, |e| tx.send(e).unwrap());
                         }
                     }
                 })
@@ -689,8 +694,8 @@ mod tests {
         assert_eq!(n.load(Ordering::SeqCst), 2);
         begin(&r, sink(true));
         begin(&r, sink(true));
-        r.end_enqueue(|_| {});
-        assert!(!r.begin_enqueue(sink(true), |_| false));
+        r.end_enqueue(None, |_| {});
+        assert!(r.begin_enqueue(sink(true), |_| false).is_none());
         assert_eq!(n.load(Ordering::SeqCst), 5);
     }
 
@@ -734,17 +739,38 @@ mod tests {
             );
             let push = |e| queue.lock().unwrap().push(e);
             match outer {
-                "start" => assert!(r.begin_enqueue(Arc::new(|_| true), |e| {
-                    push(e);
-                    true
-                })),
-                "failed start" => assert!(!r.begin_enqueue(Arc::new(|_| true), |_| false)),
-                _ => r.end_enqueue(push),
+                "start" => {
+                    let op = |e| {
+                        push(e);
+                        true
+                    };
+                    assert!(r.begin_enqueue(Arc::new(|_| true), op).is_some());
+                }
+                "failed start" => {
+                    assert!(r.begin_enqueue(Arc::new(|_| true), |_| false).is_none());
+                }
+                _ => r.end_enqueue(None, push),
             }
             let last = *queue.lock().unwrap().last().unwrap();
             r.emit(last, started());
             assert_eq!(n.load(Ordering::SeqCst), 1, "{outer}");
         }
+    }
+
+    /// 受け手が外れた後も、ワーカーへの `Stop` は積む。
+    #[test]
+    fn 番号を渡した停止はその番号が今の購読のときだけ積む() {
+        let (s1, _) = counting_sink(true);
+        let (s2, n2) = counting_sink(false);
+        let r = Router::new();
+        let (e1, e2) = (begin(&r, s1), begin(&r, s2));
+        r.end_enqueue(Some(e1), |_| panic!("ほかの購読を止めた"));
+        r.emit(e2, started());
+        assert_eq!(n2.load(Ordering::SeqCst), 1);
+        let mut stopped = 0;
+        r.end_enqueue(Some(e2), |_| stopped += 1);
+        assert_eq!(stopped, 1);
+        r.end_enqueue(Some(e2), |_| panic!("止めた番号でもう一度止めた"));
     }
 
     #[test]
