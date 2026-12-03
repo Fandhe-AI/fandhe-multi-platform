@@ -587,7 +587,26 @@ cargo fandhe run --os android     # adb の端末 1 台の ABI だけ作り、�
 
 ### 8.4 Windows の配布物
 
-signtool の署名・パッケージ ID・MSIX（#1208）、ストア提出（#1213）は未対応です。
+何もしなければ、Windows の `cargo fandhe build` は素の exe を作ります。
+アプリの `Cargo.toml` に次の表を書くと、代わりにパッケージ（`.msix`）を作ります。
+
+```toml
+[package.metadata.fandhe-app.windows]
+identity-name = "Example.MyApp"
+publisher = "CN=Example"              # 署名に使う証明書の subject と同じ値
+publisher-display-name = "Example"
+```
+
+Windows SDK の `makeappx` が要ります。Developer PowerShell for VS で打つと PATH が通っています。
+
+```powershell
+cargo fandhe build --release
+```
+
+- 成果物は `target\fandhe\my-app\windows\my-app.msix` です。未署名なので、入れる前に 9.2 節の署名が要ります
+- `cargo fandhe run` は、表を書いても素の exe を起動します
+- パッケージで動かすと、素の exe と挙動が変わる機能がありえます（未確認。`docs/architecture/windows-package-identity-consideration.md` 3 節）
+- 値の決まりは `docs/architecture/capability-declaration.md` 7 節、パッケージの中身は `docs/architecture/run-build-cli.md` の「Windows のパッケージ」です
 
 ### 8.5 iOS
 
@@ -616,7 +635,7 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 | Android | `cargo fandhe build --os android --release` で署名済みの `.aab` | 使える。Play への提出は手で行う |
 | Web | `cargo fandhe build --os web --release`（`wasm-opt -Os` を通す）。`target/fandhe/my-app/web/` を静的ホスティングに置く | 使える（本書の手順では未確認、13 節） |
 | iOS・macOS | `cargo fandhe` での配布用の署名・提出は未対応 | #1213。証明書とプロファイルの用意は `docs/environment/apple-developer-setup.md` |
-| Windows | 未対応 | signtool の署名・パッケージ ID・MSIX は #1208、ストア提出は #1213 |
+| Windows | `cargo fandhe build --release` で未署名の `.msix`（8.4 節）。署名は自分の証明書で行う（9.2 節） | Windows 実機では未確認。ストア提出は #1213 |
 
 ### 9.1 Android の署名
 
@@ -640,6 +659,38 @@ keytool はパスワードを 2 回、`read` は 1 回、入力を求めます�
 - 鍵のパスワードが keystore と違うときだけ `FANDHE_ANDROID_KEY_PASSWORD` を足します
 - `run --os android --release` は署名済みの `.apk` を入れて起動します
 - keystore とパスワードはリポジトリに入れません。2 回目以降の提出は `versionCode` を上げます（8.3 節の殻の置き換え）
+
+### 9.2 Windows の署名
+
+署名の証明書は利用者が用意します。fandhe は証明書を配らず、証明書も暗証番号も受け取りません。
+**この節の手順は公式文書をもとに書いたもので、Windows 実機では未確認です。**
+
+手元の PC で試すだけなら、自己署名の証明書で足ります。8.4 節の `.msix` を作ったあと、アプリの直下で、
+管理者として開いた Developer PowerShell for VS から打ちます。`CN=Example` は `publisher` の値、`Example.MyApp` は `identity-name` の値です。
+
+```powershell
+# 証明書を作り、この PC に信頼させる
+$cert = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}") -Subject "CN=Example" -FriendlyName "my-app test"
+Export-Certificate -Cert $cert -FilePath "$env:TEMP\my-app-test.cer"
+Import-Certificate -FilePath "$env:TEMP\my-app-test.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople"
+
+# 署名して入れる
+$msix = "target\fandhe\my-app\windows\my-app.msix"
+signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+Add-AppxPackage -Path $msix
+```
+
+入ると、スタートメニューから起動できます。試し終えたら、同じ窓でアプリと証明書を消します。
+
+```powershell
+Get-AppxPackage -Name Example.MyApp | Remove-AppxPackage
+Remove-Item "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)", "Cert:\CurrentUser\My\$($cert.Thumbprint)", "$env:TEMP\my-app-test.cer"
+```
+
+- 自己署名の証明書は手元の確認専用です。ほかの人へ配るなら、認証局が発行したコード署名の証明書を使います
+- 証明書は Windows の証明書ストアに入れ、`/sha1` に拇印を渡して選びます。`.pfx` はダブルクリックで取り込み、暗証番号は画面で入力します。
+  signtool の `/p` や設定ファイル・スクリプトに暗証番号を書きません（履歴とプロセス一覧に残さないため）
+- `publisher` と証明書の subject が違うと、署名が失敗します
 
 ## 10. 既知の落とし穴
 
@@ -758,4 +809,4 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | 11 節のスキルの導入（依存は git） | `.claude/skills/fandhe-app/` に写せた |
 | 11 節のスキルの導入（依存は path） | `.claude/skills/fandhe-app/` に写せた。経緯を知らない AI が、スキルだけを頼りに位置情報（`location`）の画面を足し、`cargo fandhe check`・`gen`・macOS の `cargo build`・`cargo test` が通った |
 
-Windows・Linux の `run`・`build`、Web の `--release`、実機での起動は、この手順では確かめていません。
+Windows・Linux の `run`・`build`、Windows のパッケージと署名（8.4 節・9.2 節）、Web の `--release`、実機での起動は、この手順では確かめていません。
