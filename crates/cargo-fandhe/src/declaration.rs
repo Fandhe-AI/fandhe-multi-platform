@@ -376,7 +376,7 @@ pub struct MetaData {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Windows {
-    /// パッケージ ID が要る機能なら true（生成は #1208）。
+    /// パッケージ ID が要る機能なら true。生成には影響しない（付けるかはアプリの `fandhe-app.windows` が決める）。
     pub identity: bool,
 }
 

@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### Windows のパッケージ ID に使う AppxManifest を生成する（#1208）
+
+#### 追加
+
+- `[package.metadata.fandhe-app.windows]` を書いたアプリだけ、`cargo fandhe gen` が `gen/windows/AppxManifest.xml` を出す。
+  書かないアプリの出力は変わらない。パッケージの作成と署名はまだ無い。
+  書き方は [docs/architecture/capability-declaration.md](docs/architecture/capability-declaration.md) の 7 節
+
 ### Windows で、パッケージ ID があれば自アプリの設定画面を開く（#1208）
 
 #### 変更

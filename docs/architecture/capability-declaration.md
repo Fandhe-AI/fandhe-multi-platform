@@ -127,7 +127,7 @@ accept = { "text/plain" = [".txt"] }
 | `application-meta-data` | `<application>` 直下の `<meta-data>` | `resource`（`@` 始まり）か `value` の一方。コンポーネントの後に `name` 順で出す |
 | `components` | `<activity>`・`<activity-alias>`・`<service>`・`<receiver>`・`<provider>` | `exported` は省略不可。`attributes` は他の `android:*` 属性。`activity-alias` は `target-activity` が必須で、alias は対象の後に出す |
 | `backup-exclusions` | `res/xml` のバックアップ規則 2 本と、`<application>` の `dataExtractionRules`・`fullBackupContent` | 除外だけで、`include`・`allowBackup` は書けない（`include` が 1 件でもあると「それ以外は全部外れる」に意味が反転し、依存 crate がアプリのバックアップ範囲を変えられるため）。`domain` は `root`・`file`・`database`・`sharedpref`・`external`。常に `cloud-backup`・`device-transfer`・`full-backup-content` の 3 か所へ同じ内容を出す |
-| `windows.identity` | パッケージ ID | 生成は #1208 |
+| `windows.identity` | なし | パッケージ ID が要る機能の印。付けるかどうかはアプリの `fandhe-app.windows` が決める（7 節） |
 | `web.manifest` | Web App Manifest のメンバー | 書けるのは `share_target`・`shortcuts`・`file_handlers` だけ（許可リスト、#1627）。基礎 manifest へ足される（7 節、#1238）。値はアプリに依らない形で書く |
 | `web.files` | `cargo fandhe run\|build --os web` の成果物の直下 | crate からの相対パスで、通常ファイルだけ。写し先の名前はパスの最後の要素で、`<id>-` で始める（Service Worker のスクリプトなど、#1518）。`gen` は出さない |
 
@@ -372,6 +372,22 @@ manifest = "web/manifest.webmanifest"       # アプリの crate からの相対
 到達した機能が書かないメンバーは、基礎のものをアプリ自身の値としてそのまま出します。機能を外すと、その機能のメンバーは出ません。
 `fandhe-app.web` が無いアプリは `--os web` がエラーで、全 OS の `gen` は `web/` を出しません（manifest を配らないアプリは共有先にならないため、嘘の成功にはなりません）。
 
+Windows のパッケージ ID は、アプリが次の表を書いたときだけ付けられます（#1208）。書かないアプリには `windows/` を出さず、素の exe のままです。
+
+```toml
+[package.metadata.fandhe-app.windows]
+identity-name = "Example.App"                # 英数字・`.`・`-` の 3〜50 文字
+publisher = "CN=Example, O=Example, C=JP"    # 署名の証明書の subject と同じ値
+publisher-display-name = "Example"           # 利用者に見せる発行者名
+```
+
+- 3 つとも必須です。Store へ出すなら、どれも Partner Center が割り当てた値と一致させます
+- 残りは crate から取ります。版は `version` に `.0` を足した 4 つ組、実行体は唯一の bin、表示名は crate 名です。
+  pre-release・build metadata のある版と、65535 を超える数字はエラーです。Store は 1 つ目の数字が 0 の版を受け付けません
+- 値の形は公式スキーマに合わせて検査し、合わなければ欄の名前を挙げてエラーにします
+- 出すのは manifest だけです。manifest が指す画像（`Assets\` の 3 枚）と `ProcessorArchitecture` は、パッケージを作るときに足します。
+  パッケージの作成と署名はまだありません（#1208）
+
 説明文が欠けると、OS・機能 id・キーを示してエラーにします。`usage-descriptions` は本体と拡張で共有します。
 
 ### 出力
@@ -386,6 +402,7 @@ manifest = "web/manifest.webmanifest"       # アプリの crate からの相対
 | `macos/Info.plist` | ビルド設定変数の定型 7 キー（`fandhe-app.macos.bundle-id` があれば確定値）、アプリ全体の値、説明文、`info-plist`、アプリの `info-plist` の追記 |
 | `ios/App.entitlements`・`macos/App.entitlements` | `entitlements` と、展開した App Group（ios は `group.<prefix>.<名>`、macos は `$(TeamIdentifierPrefix)<prefix>.<名>`）、アプリの `entitlements` の追記 |
 | `<os>/extensions/<name>/Info.plist`・`<name>.entitlements` | 拡張ごとの plist と entitlements |
+| `windows/AppxManifest.xml` | `fandhe-app.windows` があるときだけ。full trust のデスクトップアプリの manifest（Windows 10 2004 以降） |
 | `web/manifest.webmanifest` | `--os web` のときだけ。基礎 manifest に、wasm32 で到達した機能の `web.manifest` を足した JSON。選ばなかった機能のメンバーは入らない |
 | `.fandhe-gen` | 生成物の印 |
 
@@ -430,7 +447,7 @@ cargo fandhe gen --eject ios/Info.plist [--eject ...] [--manifest-path <Cargo.to
 
 `CFBundleSupportedPlatforms`（シミュレータか実機かは組み立て時に決まる、#1201）、
 applicationId・compileSdk、`<application>` の属性（バックアップ規則の 2 属性を除く。アプリの `application-attributes` は殻の Manifest にだけ効き、gen は出さない）、拡張の Info.plist の確定値化、
-framework のリンクと Xcode のターゲット（#1212）、Windows の identity（#1208）、`run`/`build` への組み込み（#1201）、
+framework のリンクと Xcode のターゲット（#1212）、Windows のパッケージの作成と署名・AppxManifest の eject（#1208）、`run`/`build` への組み込み（#1201）、
 eject 後の差分検知（生成結果の控えを残さない）、`--eject` による Android の殻のファイルの書き出し、`verify-scope` の Web 対応。
 
 ## 8. 選ばなかった機能の検査（`cargo fandhe verify-scope`）
