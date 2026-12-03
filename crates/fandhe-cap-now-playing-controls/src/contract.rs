@@ -122,6 +122,7 @@ impl NowPlaying for UnsupportedNowPlaying {
 struct Inner {
     armed: bool,
     pending: VecDeque<OsMediaCommand>,
+    lost: Option<u64>,
 }
 
 /// 保留できる操作の上限。再開の確定待ちが長引いても無限に溜めない。
@@ -153,6 +154,23 @@ impl SharedOsCommand {
         let mut g = self.lock();
         g.armed = false;
         g.pending.clear();
+    }
+
+    /// `number` の表示を OS が失った。受付を止め、番号を残す。
+    pub(crate) fn mark_lost(&self, number: u64) {
+        self.disarm();
+        self.lock().lost = Some(number);
+    }
+
+    /// OS が最後に失った表示の番号。
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn lost(&self) -> Option<u64> {
+        self.lock().lost
+    }
+
+    /// 同じ受け口（`clone` を含む）か。
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
     }
 
     /// armed で、かつ保留の上限内のときだけ到着順（FIFO）で保留する。戻り値は保留したかどうか。

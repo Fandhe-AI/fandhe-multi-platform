@@ -49,6 +49,9 @@ mod error;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
+// 各 OS の実装が使うまでの間、呼び出し元は試験だけ（#1741）。
+#[allow(dead_code)]
+mod router;
 #[cfg(any(target_arch = "wasm32", test))]
 mod web;
 #[cfg(any(target_os = "windows", test))]
