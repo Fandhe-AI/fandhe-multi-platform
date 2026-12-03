@@ -253,7 +253,80 @@ fn windows_without_declaration_or_on_run_delegates_to_cargo() {
     }
 }
 
-/// `eject/windows/` は使えない。黙って無視せず止める。
+/// `eject/windows/Assets/` の画像は、仮の画像の代わりに入る。置かない分は仮のまま。
+#[test]
+fn windows_build_takes_images_from_eject() {
+    let ios = "[package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.app\"\n";
+    let m = standalone("msix-images", &format!("{WINDOWS_ID}{ios}"));
+    let assets = m.parent().expect("親").join("eject/windows/Assets");
+    std::fs::create_dir_all(&assets).expect("作成");
+    let logo = assets.join("Square44x44Logo.png");
+    std::fs::write(&logo, png(44, 44)).expect("書き込み");
+
+    let app = load(&m, Os::Windows).expect("読める");
+    let e = env(Os::Windows, &["makeappx"], "0");
+    let ops = prepare(&app, &opts(Action::Build, Os::Windows, false), &e).expect("通る");
+    let copied: Vec<_> = ops
+        .iter()
+        .filter_map(|o| match o {
+            Op::Copy { from, to, .. } if to.ends_with("Assets/Square44x44Logo.png") => Some(from),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copied, [&logo]);
+    let placeholders = ops.iter().filter(|o| matches!(o, Op::WriteBytes { .. }));
+    assert_eq!(placeholders.count(), 2);
+
+    // 全 OS の gen は、Windows の画像を理由に止まらない。
+    cargo_fandhe::generate(Some(&m)).expect("生成できる");
+}
+
+/// 大きさ・形式・名前が違う画像は、ビルドの前に 1 枚 1 行で止める。
+#[test]
+fn windows_build_refuses_wrong_images() {
+    let m = standalone("msix-bad-images", WINDOWS_ID);
+    let assets = m.parent().expect("親").join("eject/windows/Assets");
+    std::fs::create_dir_all(&assets).expect("作成");
+    for (name, body, want) in [
+        (
+            "StoreLogo.png",
+            png(50, 51),
+            "50x50 の PNG にしてください（今は 50x51）",
+        ),
+        (
+            "Square44x44Logo.png",
+            b"\xff\xd8\xff\xe0jpeg".to_vec(),
+            "PNG ではありません",
+        ),
+        (
+            "Square150x150Logo.png",
+            png(150, 150)[..20].to_vec(),
+            "PNG ではありません",
+        ),
+        ("Logo.png", png(50, 50), "置ける画像は"),
+    ] {
+        let p = assets.join(name);
+        std::fs::write(&p, body).expect("書き込み");
+        let e = load(&m, Os::Windows).expect_err("止まる");
+        assert!(
+            e.len() == 1
+                && e[0].contains(&format!("eject/windows/Assets/{name}"))
+                && e[0].contains(want),
+            "{e:?}"
+        );
+        std::fs::remove_file(&p).expect("削除");
+    }
+}
+
+/// 大きさだけが本物の PNG の頭（署名と IHDR の幅・高さ）。
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut v = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    v.extend(w.to_be_bytes());
+    v.extend(h.to_be_bytes());
+    v
+}
+
+/// 画像のほかは `eject/windows/` に置けない。黙って無視せず止める。
 #[test]
 fn windows_build_refuses_ejected_files() {
     let m = standalone("msix-eject", WINDOWS_ID);

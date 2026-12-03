@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### Windows のパッケージの画像を差し替える（#1208）
+
+#### 追加
+
+- アプリの `eject/windows/Assets/` に `StoreLogo.png`・`Square150x150Logo.png`・`Square44x44Logo.png` を置くと、
+  Windows の `cargo fandhe build` が仮の画像の代わりにパッケージへ入れる。置かなければ変わらない。
+  大きさは [docs/architecture/run-build-cli.md](docs/architecture/run-build-cli.md) の「Windows のパッケージ」
+
 ### Windows のパッケージ（MSIX）を `cargo fandhe build` で作る（#1208）
 
 #### 追加

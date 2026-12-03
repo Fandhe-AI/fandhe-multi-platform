@@ -197,6 +197,8 @@ pub struct App {
     pub bundle_id: Option<String>,
     /// `AppxManifest.xml` の中身。`fandhe-app.windows` を書いたアプリを Windows 向けに build するときだけ作る。
     pub appx_manifest: Option<String>,
+    /// `eject/windows/Assets/` に置いた画像の名前。`appx_manifest` を作るときだけ読み、仮の画像の代わりに入れる。
+    pub windows_images: Vec<&'static str>,
 }
 
 /// 実行環境のスナップショット。判定を純粋にするため、実環境の観測は [`detect_env`] だけが行う。
@@ -424,6 +426,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         apple_gen: None,
         bundle_id: None,
         appx_manifest,
+        windows_images: Vec::new(),
     };
     match os {
         Os::Web => {
@@ -520,6 +523,12 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             }
             app.apple_gen = Some(g.files);
             app.bundle_id = shell.macos_bundle_id;
+        }
+        Os::Windows if app.appx_manifest.is_some() => {
+            app.windows_images = windows::images(&app.dir)?;
+            for name in &app.windows_images {
+                eprintln!("{EJECT_NOTE}windows/Assets/{name}");
+            }
         }
         Os::Windows | Os::Linux => {}
     }

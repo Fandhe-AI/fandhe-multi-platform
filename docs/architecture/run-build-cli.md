@@ -171,7 +171,15 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   `<target_dir>/fandhe/<package 名>/windows/<package 名>.msix` を作ります。書かないアプリは `cargo build` のままです
 - できる `.msix` は未署名で、署名するまで入りません。証明書はフレームワークから出さず、署名は利用者が `publisher` と同じ subject の証明書で行います。
   証明書と暗証番号を受け取る口はありません
-- 画像は無地の仮のものです（Android の殻が既定のアイコンで組めるのと同じ扱い）。差し替えはまだありません
+- 画像は、アプリの crate の `eject/windows/Assets/` に同じ名前で置くと差し替わります（Android の `eject/android/shell/` と同じ置き方）。
+  置かない分は無地の仮の画像です。大きさは次のとおりで、大きさ・形式・名前が違えばビルドの前に止まります
+
+  | ファイル | 大きさ（PNG） |
+  | --- | --- |
+  | `eject/windows/Assets/StoreLogo.png` | 50x50 |
+  | `eject/windows/Assets/Square150x150Logo.png` | 150x150 |
+  | `eject/windows/Assets/Square44x44Logo.png` | 44x44 |
+
 - `makeappx` は Windows でしか動かないため、テストは入れるファイルと引数を固定するだけです。実物で通るかは未確認です
 
 ## 前提の検査
@@ -217,6 +225,6 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 - iOS・macOS の拡張の組み込み
 - iOS 実機の端末の指定（複数台から選ぶ環境変数）・プロファイルの端末と期限の事前検査
 - macOS の実署名・entitlements の署名・notarization
-- Windows のパッケージの署名（利用者が行う）・画像の差し替え（#1208）
+- Windows のパッケージの署名（利用者が行う）、画像の倍率別の版（`scale-200` など）（#1208）
 - `versionCode` の設定欄（重ね置きで殻の `app/build.gradle.kts` を置き換えれば上げられる）、`--eject` による殻のファイルの書き出し
 - 既存の `scripts/` を CLI 呼び出しへ寄せること
