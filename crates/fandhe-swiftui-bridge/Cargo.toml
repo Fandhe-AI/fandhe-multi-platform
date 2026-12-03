@@ -2,6 +2,7 @@
 name = "fandhe-swiftui-bridge"
 version = "0.2.0"
 edition = "2021"
+rust-version.workspace = true
 description = "Rust コア（fandhe-core）と SwiftUI 描画層を extern \"C\" で接続するプラットフォーム統合レイヤー（REQ-3 / TASK-3.2）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

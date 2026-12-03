@@ -2,6 +2,7 @@
 name = "fandhe-cap-live-activity"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 # iOS の Swift 薄層（ActivityKit）のリンク指定（`-rpath` など）を最終成果物（fandhe-gallery）へ渡す。
 # `cargo:rustc-link-arg` は出した package 自身の成果物にしか効かないため、`build.rs` の `export_link_args` が
 # `DEP_FANDHE_CAP_LIVE_ACTIVITY_*` として公開し、gallery の `build.rs` が出し直す。

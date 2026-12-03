@@ -13,7 +13,7 @@ iOS の `cargo fandhe run`・`build` はシミュレータだけで、実機は�
 
 | 対象 | 要るもの |
 | --- | --- |
-| 共通 | rustup・cargo（stable）。本書は Rust 1.99.1 で確かめた（当時はリポジトリも 1.99.1 に固定。2026-11-28 から stable に追従） |
+| 共通 | rustup・cargo（stable）。最低版は Rust 1.88。本書は Rust 1.99.1 で確かめた（当時はリポジトリも 1.99.1 に固定。2026-11-28 から stable に追従） |
 | macOS | Xcode（コマンドラインツールを含む） |
 | iOS | Xcode（コマンドラインツールだけでは足りない。`xcode-select` で選ぶ）・iOS のシミュレータ、Rust の iOS シミュレータ target |
 | Linux | `build-essential`・`pkg-config`。実行には `libxcursor1`・`libxi6`・`libxkbcommon-x11-0`（Ubuntu/Debian の例） |

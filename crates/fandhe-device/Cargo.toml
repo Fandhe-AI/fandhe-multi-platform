@@ -2,6 +2,7 @@
 name = "fandhe-device"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "機能 crate（fandhe-cap-*）が共有する OS に触れない型・検証・定数（consumer-app-structure.md §8）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

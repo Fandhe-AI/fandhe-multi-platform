@@ -2,6 +2,7 @@
 name = "fandhe-cap-http-request"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の http-request（HTTP の送信。GET・POST・PUT・PATCH・DELETE）の機能 crate（契約・検証・ネイティブと Web の送信・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
