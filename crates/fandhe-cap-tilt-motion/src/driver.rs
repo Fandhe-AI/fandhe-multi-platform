@@ -38,7 +38,7 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use crate::contract::{DummyMotion, Motion};
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(target_arch = "wasm32", target_os = "windows", test))]
 use crate::error::TiltMotionError;
 #[cfg(any(target_arch = "wasm32", test))]
 use fandhe_core::screens::tilt_ball::SensorStatus;
@@ -181,6 +181,12 @@ fn can_skip_send(state: &TiltBallState, x: f32, y: f32) -> bool {
         && state.tilt_y.abs() <= TILT_EPSILON
 }
 
+/// 送信を省いた後もセンサを読み直すか。センサが無いときだけ止める（値の未着と一時的な失敗は、読み直せば値が返りうる）。
+#[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
+fn keeps_polling(read: &Result<(f32, f32), TiltMotionError>) -> bool {
+    !matches!(read, Err(TiltMotionError::Unsupported(_)))
+}
+
 /// 前回呼び出しからの経過秒数を実測し、`[0.0, MAX_DT]` へクランプして返す。
 /// 初回呼び出し（`LAST_TICK` が `None`）は [`DEFAULT_DT`] を使う。
 #[cfg(not(target_arch = "wasm32"))]
@@ -206,7 +212,7 @@ fn measure_dt() -> f32 {
 /// 閾値、PR #844 是正）かつ玉が静止中は送信をスキップし、egui をスリープさせる
 /// （`CompletionSender::send` が毎回 `request_repaint` を呼ぶため、無条件送信だと
 /// 静止中も毎フレーム描画が回り続けてしまう、Issue #830 実装計画 §2(d)）。iOS と
-/// センサの値が取れている Windows は、このスキップ中も [`IDLE_POLL_INTERVAL`] 間隔で起こし直し、
+/// センサのある Windows は、このスキップ中も [`IDLE_POLL_INTERVAL`] 間隔で起こし直し、
 /// 次のセンササンプルを取りこぼさないようにする（[`IDLE_POLL_INTERVAL`] のコメント参照）。
 #[cfg(not(target_arch = "wasm32"))]
 fn drive(
@@ -241,12 +247,12 @@ fn drive(
     };
 
     if can_skip_send(state, x, y) {
-        // iOS と値が取れている Windows: 定期的に起こして pull し直す（IDLE_POLL_INTERVAL のコメント参照）。
+        // iOS とセンサのある Windows: 定期的に起こして pull し直す（IDLE_POLL_INTERVAL のコメント参照）。
         // Android/それ以外のデスクトップは push（#831 実装後）・次回入力で再度呼ばれる想定のため不要。
         #[cfg(target_os = "ios")]
         sender.request_repaint_after(IDLE_POLL_INTERVAL);
         #[cfg(target_os = "windows")]
-        if sensor.is_ok() {
+        if keeps_polling(&sensor) {
             sender.request_repaint_after(IDLE_POLL_INTERVAL);
         }
         return;
@@ -576,6 +582,14 @@ mod tests {
         let state = TiltBallState::default();
 
         assert!(can_skip_send(&state, 0.0, 0.0));
+    }
+
+    #[test]
+    fn polling_stops_only_without_sensor() {
+        assert!(keeps_polling(&Ok((0.0, 0.0))));
+        assert!(keeps_polling(&Err(TiltMotionError::NoReading)));
+        assert!(keeps_polling(&Err(TiltMotionError::Internal("motion"))));
+        assert!(!keeps_polling(&Err(TiltMotionError::Unsupported("motion"))));
     }
 
     #[test]
