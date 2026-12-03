@@ -1,33 +1,64 @@
-# Changelog — fandhe-core
+<!-- markdownlint-configure-file { "MD024": { "siblings_only": true } } -->
+# Changelog
 
-書式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に、バージョニングは
-[Semantic Versioning](https://semver.org/lang/ja/)（0.x 系: minor で破壊的変更を許容）に従う。
+利用者のコード・設定・ビルドに効く変更を、全 crate まとめて書きます。
+書き方と版の上げ方は [docs/architecture/versioning-policy.md](docs/architecture/versioning-policy.md) にあります。
+
+- どの版も crates.io には公開していません。見出しの版は各 crate の `Cargo.toml` の版、日付は版を区切った日です
+- `[Unreleased]` は、版を区切った後に `main` へ入った変更です。git で依存するときは、ここも読んでください
+- 手を入れないとビルドや動作が変わりうる変更は、見出しを「破壊的変更:」で始めます
+- 機能 crate と CLI（`cargo fandhe`）の追加は網羅していません（#1224 より前の分）。使える機能は対応表
+  （`docs/device/`）、CLI は [docs/guide/getting-started.md](docs/guide/getting-started.md) が正です
+- 2026-10-14 の初回公開より前の項目の番号（#587・#680・#726）は、旧リポジトリのものです
 
 ## [Unreleased]
 
-描画されない `Screen::text_input` を非推奨にする（Issue #260）。
+### 描画されない `Screen::text_input` を非推奨にする（Issue #260）
 
 egui・web-dom のどちらにも描画の分岐が無く、置いても入力欄が出なかった。描画を足すと `TextFieldWidget` と二重の実装になるため、
 描画される `.text_field()` に寄せる。
 
-### 非推奨
+#### 非推奨
 
 - `Screen::text_input` に `#[deprecated]` を付けた。シグネチャと挙動（`Node::Widget(TextInput)` を足すだけで描かれない）は変えない。
   移行は `.text_input(id, label, get, set)` を `.text_field(label, get, set)` に替える（`get` / `set` はそのまま渡せる。`id` は要らない）。
   次の版で消す（#1681）
 - `TextInput` 型は残す（`WidgetCatalog` の `text_field` プレビューと `WidgetHarness` の検証用）。`.with_node()` で置いても描かれない
 
-終了処理と Android の再生成時の破棄を、機能 crate が初めて使われたときに自分で登録する登録表を足す（Issue #1453）。
+### 破壊的変更: tilt-motion に「まだ値が無い」を表す失敗を足す（#1522）
+
+#### 破壊的変更
+
+- `fandhe_cap_tilt_motion::TiltMotionError` に `NoReading` を足した。網羅 `match` はコンパイルが壊れる
+- Android・iOS・Web の `tilt` は、最初の値が届くまで `Err(TiltMotionError::NoReading)` を返す
+
+#### 移行手順
+
+1. `match` に `TiltMotionError::NoReading` の腕を足す（値が届くまで待つ扱いにする）
+
+### 破壊的変更: local-storage-kv の入口の戻り値を全 OS で揃える（#1504）
+
+#### 破壊的変更
+
+- `platform_local_storage_kv()` の戻り値を `Result<FsStorage, _>` から `Result<Box<dyn Storage>, LocalStorageKvError>` に変えた。
+  Web では `localStorage` に保存する
+
+#### 移行手順
+
+1. 受け取る型を `Box<dyn Storage>` に変える。`read`・`write` の呼び方は同じ
+2. `FsStorage` 固有のメソッドを使うコードは、`fandhe_device::storage::FsStorage` を直接使う（Web では使えない）
+
+### 破壊的変更: 終了処理と Android の再生成時の破棄を、機能 crate が初めて使われたときに自分で登録する登録表を足す（Issue #1453）
 
 直接依存で選んだ標準機能と第三者の機能には、終了処理と再生成時の破棄が走らなかった（入口が feature つきで呼んでいたため）。
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `fandhe_render_egui::app::set_teardown_hooks` を撤去。終了処理・画面の破棄の処理は `fandhe_runtime::teardown::register` で
   機能ごとに登録する（プロセスで何件でも登録できる。同じ id は 1 件にまとめる）
 - `fandhe::__private::register_teardown_hooks` を撤去（入口と描画層が登録表を回すため、呼ぶ必要が無くなった）
 
-### 追加
+#### 追加
 
 - `fandhe_runtime::teardown`: `Teardown::new(id)` に `on_exit`・`on_screen_drop`・`on_android_recreate`・`stage` を足して
   `register` する。
@@ -40,7 +71,7 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   `NativeNotifier::notify` など trait の実装を含む）の先頭で自分を登録する。
   feature で選んでも直接依存で選んでも同じに片付けが走る
 
-### 変更
+#### 変更
 
 - Android の新しいプロセスでは、使われていない機能の `reset_*` を呼ばなくなった。前のプロセスが残した固定 id の通知は、
   プロセスで最初の Activity の生成で Java の `attach` が 1 回だけ閉じる（live-activity の `LiveActivityHelper.attach`、
@@ -48,12 +79,12 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
 - Web でも、画面（`ProxyApp`）の破棄で `run_screen_drop` が走る（旧版は入口が終了フックを登録しない Web では何も呼ばなかった）
 - 起動前の登録（`register`・Windows の起動時の処理）は従来どおり入口が feature の分だけ呼ぶ
 
-一覧の行ごとに別の画像を出せるようにし、一定時間後に状態を変える書き方を足す（Issue #1291）。
+### 破壊的変更: 一覧の行ごとに別の画像を出せるようにし、一定時間後に状態を変える書き方を足す（Issue #1291）
 
 画素の保管所（`fandhe_runtime::image_store`）が 1 枠だったため、一覧の行ごとに別の画像を出せなかった。
 また effect は毎フレーム呼ばれる状態なしの関数で、時間で戻る表示はスレッドと sleep を利用者が毎回書く必要があった。
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `fandhe_runtime::image_store::put` は、同じ識別子だけを置き換え、別の識別子の画像を残す（旧版は 1 枠で、後から置いた画像が先の画像を消していた）。
   `clear()` は従来どおり全部を捨てる。写真選択・書類スキャン・スキャナーが世代付きの識別子で前の画像を解放していたのは
@@ -63,7 +94,7 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   利用者の識別子との衝突を避ける）。状態が持つ識別子はドライバが作る値なので、利用者側の変更は不要
 - `image_store::set_on_clear(fn())` を `set_on_remove(fn(&str))` へ変更（捨てた識別子ごとに呼ぶ。レンダラが GPU テクスチャを同時に捨てる用）
 
-### 追加
+#### 追加
 
 - `image_store::begin_frame()`（`ProxyApp` が完了・予約の適用の後、描画の直前に呼ぶ）: このフレームですでに描かれた画像は、フレーム末尾の effect などの
   `put` で追い出さない（追い出す順は、描かれていない画像、足りなければ前のフレームだけで描かれた画像。新しく置いた画像は後者に入れ、
@@ -108,13 +139,13 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
 - 機能 crate `fandhe-cap-notification` に `begin_notification` / `poll_notification` / `discard_notification`
   （iOS・Android。ほかは `Unsupported`、Issue #1450）。同期の `NativeNotifier::notify` は同じ経路の上で OS の完了まで待つ
 
-### 挙動の変更（Issue #1450）
+#### 挙動の変更（Issue #1450）
 
 - notification（iOS・Android）: 後から来た要求（画面・同期の `NativeNotifier::notify` とも）は先行を置き換えず、
   `Internal("notification busy")` で断る。旧版は先行の待ちを `Cancelled` で戻していた（先行の通知は後から出うる）。
   画面が Android の再生成の `reset` で要求を失ったときは、`Cancelled` ではなく失敗で終える
 
-### 移行手順
+#### 移行手順
 
 1. 1 枚だけ置いて「前の画像は置き換えで消える」ことに頼っていた effect は、不要になった画像を `remove` / `remove_prefix` で捨てる
    （捨てなくても合計 64 MiB を超えれば古い順に捨てられる）
@@ -124,19 +155,19 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
 4. `image_store::put` の戻り値（`PutResult`、`#[must_use]`）を扱う。`let _ =` で捨てると、置けなかった識別子を毎フレーム復号し直す
    ことになりうる（`image_store` の doc の例のように、置けなかったら失敗として読み直さない）
 
-`.icon()` / `.icon_bound()` を egui・web-dom で描かれるようにし、名前を文字列から列挙型 `IconName` へ変える（Issue #1437）。
+### 破壊的変更: `.icon()` / `.icon_bound()` を描かれるようにし、名前を列挙型 `IconName` へ変える（Issue #1437）
 
 名前の語彙が決まっておらず、図柄を引く仕組みも無かったため egui で何も描かれなかった。閉じた語彙にして、
 未知の名前を型で作れなくした。図柄は egui の既定フォントの Unicode 記号に写す（新しい依存・資産なし）。
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `Screen::icon` の `name` を `impl Into<String>` から `IconName` へ、`Screen::icon_bound` の `get` を `ReadFn<S, String>` から
   `ReadFn<S, IconName>` へ変更
 - `Icon::fixed` / `Icon::bound` / `IconSource` も同様。`Icon::name_text() -> &str` を `Icon::name() -> Option<IconName>` へ置換
   （`bound` の初回 sync 前は `None`）
 
-### 追加
+#### 追加
 
 - `IconName`（`fandhe_core::IconName`。`ALL`・`glyph()`。`#[non_exhaustive]`）
 - `Icon` が `Widget::accessibility_label`（ラベル。空なら `None`）と `Widget::as_any` を実装
@@ -146,26 +177,27 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   Emoji_Presentation=Yes の字はブラウザによりカラーのまま残りうる
 - gallery の `icons` 画面
 
-### 挙動の変更
+#### 挙動の変更
 
 - egui: ラベルが空の `Icon` は AX ノードを作らない（装飾用）。それ以外は role Image・名前はラベル
 - swiftui-bridge: 変化なし（`Node::Widget` は従来どおり共通の変換）
 - `IconWidget` / `IconWidgetSource` は文字列のままで、`.with_node()` で置いても描かれない（`Icon` を使う）
 
-### 移行手順
+#### 移行手順
 
-1. `.icon(id, "settings", label)` を `.icon(id, IconName::Settings, label)` へ。名前の対応は `IconName` の各変種（`Settings`・`Search`・`Home` 等）。
+1. `.icon(id, "settings", label)` を `.icon(id, IconName::Settings, label)` へ。
+   名前の対応は `IconName` の各変種（`Settings`・`Search`・`Home` 等）。
    語彙に無い名前を使っていた場合は、近い変種へ置き換えるか issue で語彙の追加を依頼する
 2. `.icon_bound(id, get, label)` の `get` を `fn(&S) -> IconName` に変える（状態に名前の文字列を持っていたなら `IconName` を持つ）
 3. `icon.name_text()` を `icon.name()` へ（`Option<IconName>`。文字は `name.glyph()`）
 4. 装飾用のアイコン（読み上げ不要）は第 3 引数を `""` にする
 
-`.label()`・`.list_view()`・`.scroll_view()` を削除し、`.dialog()` と `.image()` / `.image_bound()` を描かれる型へ変える（Issue #1427）。
+### 破壊的変更: 描かれないビルダーを削除し、`.dialog()` と `.image()` を描かれる型へ変える（Issue #1427）
 
 どれも egui で何も描かれず、同じ役割の描かれる書き方が既にあった。「置いても何も出ない」書き方を残さず、
 役割ごとに書き方を 1 つへ寄せる。
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `Screen::label` / `Screen::list_view` / `Screen::scroll_view` を削除
 - `Screen::dialog` の引数を `(id, title, body, open)` から `DialogWidget<S>` 1 つへ変更（描かれない `Dialog<S>` ではなく
@@ -173,7 +205,7 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
 - `Screen::image` / `Screen::image_bound` が作る型を `Image<S>` から `ImageWidget<S>` へ変更（呼び出しの書き方は同じ。
   `Node::Widget` の中身を `Image<S>` へ downcast していた場合は `ImageWidget<S>` へ）。`Image<S>` の型自体は残る
 
-### 追加
+#### 追加
 
 - `Label<S>` が `Widget::as_any` を実装。`fandhe-render-egui` が `Label` を文字として描く。
   `Stack` / `Grid` / `Card` / `Tooltip` の子が `Label` のときも描かれる（#1430 の「子 `Label` は描かれない」を解消）
@@ -183,7 +215,7 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   読み込むものではなく、置けるのは同時に 1 枚
 - `screens::containers`（gallery の `containers`）に子 `Label`（固定・状態束縛）を足した
 
-### 挙動の変更
+#### 挙動の変更
 
 - egui: 子 `Label` を描く。`Label` の AX は、合成ノードから egui の label ノードに変わった
   （macOS・Android・Windows。ノードは 1 つのまま）。`ImageWidget` の AX は alt をラベルとして持つ。
@@ -198,7 +230,7 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   （従来どおり。固定文字の `Label` は `aria-label` だけが出る。コンテナの子も同じ）
 - swiftui-bridge: 変化なし（`Node::Widget` は従来どおり型を問わず共通の変換）
 
-### 移行手順
+#### 移行手順
 
 1. `.label(id, get)` を `.dynamic_text(get)` へ（コンテナの子にするなら `Label::bound(id, get)` / `Label::fixed(id, text)`）
 2. `.list_view(id, len, item)` を `.list()`（`expand` が `Node::Text` 等を返す）、大量なら `.virtual_list()` へ
@@ -208,9 +240,9 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
 5. `.image(id, "assets/x.png", alt)` でパスの画像が出ると期待していた場合は、`fandhe_runtime::image_store::put` で
    同じ識別子の画素を置くか、画素を持っているなら `.rgba_image()` を使う
 
-`Stack`・`Grid`・`Card`・`Tooltip` の子を egui で描画する（Issue #1430）。
+### `Stack`・`Grid`・`Card`・`Tooltip` の子を egui で描画する（Issue #1430）
 
-### 追加
+#### 追加
 
 - `Stack` / `Grid` / `Card` / `Tooltip` が `Widget::children`（子を `Node::Widget` に包んで宣言順に返す。
   `Card` は無効化中は空）と `Widget::as_any` を実装。子の操作が `WidgetValueChanged` の path で状態へ届く
@@ -219,7 +251,7 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   実機で未確認）。iOS・Web・Linux のタッチには本文へ届く経路が無い（既知の天井）
 - 確認用画面 `screens::containers`（gallery の `containers`）
 
-### 挙動の変更
+#### 挙動の変更
 
 - これらのコンテナの子が `Node::expand_children` / `resolve_node_at` / `Screen::visit_*` から辿れる
   （それ以前は子なしとして扱われた）
@@ -227,45 +259,45 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   無効化した `Card` は子が消える（`DialogWidget` と同じ割り切り）。`Stack` の方向・`Grid` の列は反映しない
 - swiftui-bridge: スナップショットが空 list の入れ子になる（スキーマ版は変わらない）
 
-`menu`・`tabs` を egui で描画し、選択を状態へ返せるようにする（Issue #1429）。
+### 破壊的変更: `menu`・`tabs` を egui で描画し、選択を状態へ返せるようにする（Issue #1429）
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `Screen::menu` / `Menu::bound` に書き戻し先 `set_open: WriteFn<S, bool>` と
   `set_selected: WriteFn<S, usize>` を追加（引数の並びは `open, set_open, selected, set_selected`）
 - `Screen::tabs` / `Tabs::bound` に書き戻し先 `set_selected: WriteFn<S, usize>` を追加
 
-### 追加
+#### 追加
 
 - `Menu` / `Tabs` が `Widget::apply_value` を実装。`WidgetValue::Bool` は開閉、`WidgetValue::Index` は
   選択を書く（範囲外の番号は無視。`Menu` は選択に続けて `set_open(false)` も呼ぶ）
 - `Menu` / `Tabs` に `Widget::as_any` を実装（egui 描画の downcast 用）
 - 確認用画面 `screens::menu_tabs`（gallery の `menu-tabs`）
 
-### 移行手順
+#### 移行手順
 
 1. `.menu(id, label, items, open, selected)` を `.menu(id, label, items, open, set_open, selected, set_selected)` へ
 2. `.tabs(id, labels, selected)` を `.tabs(id, labels, selected, set_selected)` へ
 
-`ScreenStack` の構築関数が状態を読み取り専用で受け取れるようにする（Issue #1289）。
+### 破壊的変更: `ScreenStack` の構築関数が状態を読み取り専用で受け取れるようにする（Issue #1289）
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `ScreenStack::new` / `push` が受け取る型を `fn() -> Screen<S>` から `fn(&S) -> Screen<S>` に変更
 - `ScreenStack::current` を `current(&self, state: &S)` に変更
 - `screens::list_detail::{list_screen, detail_screen}` が `&ListDetailState` を受け取る。詳細画面の
   トグルボタンの文言を `LABEL_ADD_FAVORITE` / `LABEL_REMOVE_FAVORITE` に変更（状態で切り替わる）
 
-### 移行手順
+#### 移行手順
 
 1. 画面を作る関数の引数に `_state: &S` を足す（状態を読まない画面は未使用のままでよい）
 2. `stack.current()` を `stack.current(state)` に置き換える（`state.nav.current(state)`）
 3. 状態で文言が変わるボタンへ `ButtonClicked` を送る側は、dispatch のたびに画面を組み直し、
    その時点の文言を使う
 
-一覧の行内に複数の操作を横に並べられるようにする（Issue #1288）。
+### 破壊的変更: 一覧の行内に複数の操作を横に並べられるようにする（Issue #1288）
 
-### 追加
+#### 追加
 
 - `Node::Row { children, tap }`: 子を左から右へ並べる行。`tap` が指すボタンの当たり判定を行全体へ
   広げる（egui。ボタン以外の所＝文字・余白のタップが入口を押す）。`Node::row_tap_target()` が指す子の位置とラベルを返す
@@ -276,21 +308,21 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
 - `fandhe-render-egui`: `Node::List` の `axis`（`Vertical` / `Horizontal` / `Grid`）を描画へ配線。横並び（`Row`・`Horizontal`）は幅を超えると折り返す
 - `fandhe-web-dom`: `Row` は `div.fandhe-row`（flex）。`ul` には軸が縦以外のときだけ style を付ける
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - 公開 enum `Node` に `Row` と `CellButton` バリアントを追加。`Node` を網羅 match している
   呼び出し側はコンパイルが壊れる
 - `Node::List` に `Horizontal` / `Grid` を指定した画面は、egui での並びが縦から変わる
   （これまで描画は軸を無視していた）。縦の `List` も `ui.vertical` で包むため egui の自動 id が変わる
 
-### 移行手順
+#### 移行手順
 
 1. `Node` の網羅 match に `Node::Row { .. }` / `Node::CellButton { .. }` 分岐を追加するか、`_` で受ける
 2. 意図せず軸を指定していた `List` は `Axis::Vertical`（既定）へ戻す
 
-実画素の画像ノード `Node::RgbaImage` を追加し、カメラ撮影のサムネイルを実画素にする（Issue #5）。
+### 破壊的変更: 実画素の画像ノード `Node::RgbaImage` を追加し、カメラ撮影のサムネイルを実画素にする（Issue #5）
 
-### 追加
+#### 追加
 
 - `ui::RgbaPixels` / `RGBA_MAX_SIDE`: 検証済み RGBA8 画素列（`new` が長さ不一致・寸法 0・
   一辺 2048 超を `None` にする。`Debug` は画素を出さない）
@@ -298,44 +330,45 @@ egui・web-dom のどちらにも描画の分岐が無く、置いても入力�
   `[画像 W×H: alt]` を出す
 - `screens::camera_capture::{THUMB_MAX_SIDE, thumbnail_size}`
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - 公開 enum `Node` に `RgbaImage` バリアントを追加。`Node` を網羅 match している呼び出し側は
   コンパイルが壊れる
 - `screens::camera_capture::Thumbnail` の `rows` を `pixels: RgbaPixels` に置き換え、
   `THUMB_COLS` / `THUMB_ROWS` を削除（輝度モザイクの廃止）
 
-### 移行手順
+#### 移行手順
 
 1. `Node` の網羅 match に `Node::RgbaImage { .. }` 分岐を追加するか、`_` で受ける
 2. `Thumbnail::rows` / `THUMB_COLS` / `THUMB_ROWS` の参照を `Thumbnail::pixels` に置き換える
 
-画面遷移スタック（`ScreenStack`）の戻る操作を `Event` 経由で発火する導線を追加（Issue #726）。
+### 破壊的変更: 画面遷移スタック（`ScreenStack`）の戻る操作を `Event` 経由で発火する導線を追加（Issue #726）
 
-### 追加
+#### 追加
 
 - `state::Event::BackRequested`: OS の戻る操作（macOS/Linux/Windows の Esc・Android の
   バックキー等）をプラットフォームレイヤが変換して渡すイベント。`ui::request_back` へ委譲し、
   画面の `.on_back()` ハンドラ（典型的には `ui::ScreenStack::pop`）を発火する
   （`fandhe-egui-proxy::dispatch_back_if_requested` が実配線）
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - 公開 enum `state::Event` に `BackRequested` バリアントを追加。`Event` を
   網羅 match（`match event { ... }` を `_ => {}` 無しで書いている）呼び出し側は
   コンパイルが壊れる
 
-### 移行手順
+#### 移行手順
 
 1. `Event` を網羅 match している箇所へ `BackRequested` 分岐を追加するか、
    `_ => { /* 既存の分岐 */ }` のワイルドカードで受ける
 2. 戻る操作を扱わない呼び出し側は、既存の match アームに手を加えず
    `Event::BackRequested => {}` のような no-op 分岐を追加すれば移行完了
 
-IME セッション識別子によるフォーカス遷移直後の遅延イベント誤帰属対策
-（Issue #587、PR #680）。設計文書: `docs/architecture/ime-architecture.md` §4.8。
+### 破壊的変更: IME セッション識別子によるフォーカス遷移直後の遅延イベント誤帰属対策（Issue #587、PR #680）
 
-### 破壊的変更（BREAKING CHANGE）
+設計文書: `docs/architecture/ime-architecture.md` §4.8。
+
+#### 破壊的変更
 
 - `ImeRequest` に `BeginSession(ImeSessionId)` バリアントを追加。`ImeRequest` を
   網羅 match（`match request { ... }` を `_ => {}` 無しで書いている）呼び出し側は
@@ -345,7 +378,7 @@ IME セッション識別子によるフォーカス遷移直後の遅延イベ�
   から `dispatch_ime<S>(&mut self, fields: &mut [&mut TextFieldWidget<S>], session: Option<ImeSessionId>, event: ImeEvent)`
   へ変更（`crates/fandhe-core/src/ui/ime_focus.rs`）
 
-### 移行手順
+#### 移行手順
 
 1. `ImeRequest` を網羅 match している箇所へ `BeginSession(_)` 分岐を追加する。
    `BeginSession` は native（winit 等）へ転送する要求ではないため、既存の
@@ -386,11 +419,12 @@ IME セッション識別子によるフォーカス遷移直後の遅延イベ�
 
 ## [0.2.0] - 2026-08-12
 
-TV フォーカスナビゲーション対応（TASK-17.1 / TASK-17.2、REQ-17）。
+### 破壊的変更: TV フォーカスナビゲーション対応（TASK-17.1 / TASK-17.2、REQ-17）
+
 設計文書: `docs/architecture/tv-focus-navigation-architecture.md`
 （3.1 節・4.3 節・4.4 節・5 節）。
 
-### 破壊的変更（BREAKING CHANGE）
+#### 破壊的変更
 
 - `Screen::button()` のシグネチャを `button(label, on_click)` から
   `button(id: WidgetId, label, on_click)` へ変更（id が先頭引数）
@@ -398,7 +432,7 @@ TV フォーカスナビゲーション対応（TASK-17.1 / TASK-17.2、REQ-17�
 - `Node::List` / `Node::VirtualList` に `axis: Axis` フィールドを追加
   （構造体リテラルで構築している場合のみ影響。ビルダー経由は非破壊）
 
-### 移行手順
+#### 移行手順
 
 1. `.button(label, on_click)` 呼び出しへ画面内で一意な id を追加する:
    `.button(WidgetId::from_raw(1), label, on_click)`。
@@ -408,7 +442,7 @@ TV フォーカスナビゲーション対応（TASK-17.1 / TASK-17.2、REQ-17�
 3. `Node::List { .. }` / `Node::VirtualList { .. }` リテラルへ `axis:` を追加する
    （従来挙動は `Axis::default()` = `Vertical`）
 
-### 追加
+#### 追加
 
 - `Axis` enum（`Vertical` / `Horizontal` / `Grid { columns }`）
 - `Screen::list_with_axis()` / `Screen::virtual_list_with_axis()`（既存

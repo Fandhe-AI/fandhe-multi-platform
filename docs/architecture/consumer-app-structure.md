@@ -474,8 +474,7 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
 
 いずれも本書では決めません。担当 issue を併記します。
 
-- 版の方針（#1224）。0.x の間は全 crate で揃えます。1.0 以降は `fandhe-runtime` の契約を安定させ、
-  機能 crate を別々に上げられる形が推し案です
+- 1.0 以降の版の上げ方。案は `versioning-policy.md` の 6 節にあります（0.x の間の方針は同書で決めた、#1224）
 - 公式で保証する範囲（#1221）。機能と OS ごとの対応水準（段階）は `capability-support-tiers.md` で決めた（#1220）
 - `fandhe-platform-apple` の弱リンク・`-rpath`・clang_rt の届け方（#1168 の後続）。
   `cargo:rustc-link-arg` は、出した package 自身の bin・cdylib・テストにしか効かず、依存元へ伝わりません

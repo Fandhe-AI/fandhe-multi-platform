@@ -96,6 +96,8 @@ push の前に次を通します。CI に載っていない検査もあります
 - ブランチ名は `<type>/<issue 番号>-<要旨>`（例: `feat/1234-clipboard-image-android`）
 - コミットと PR のタイトルは [Conventional Commits](./.claude/rules/conventional-commits.md) の形式です。type は英語、説明は日本語で書けます。
   scope にはクレート名から `fandhe-` を除いた部分を書きます（例: `feat(cap-clipboard): Android で画像を貼り付けられるようにする`）
+- 利用者のコード・設定・ビルド・動作に効く変更は、同じ PR で [`CHANGELOG.md`](./CHANGELOG.md) に書きます。
+  破壊的変更の扱いは [`docs/architecture/versioning-policy.md`](./docs/architecture/versioning-policy.md) のとおりです
 - PR の本文に、変更の目的・確かめたこと（上の検証の結果）・関係する issue（`Closes #<番号>`）を書きます
 - 必須の検査（CI と自動レビュー）がすべて通り、レビューのスレッドが解決したらマージできます。
   自動レビューの観点は [`AGENTS.md`](./AGENTS.md) にあります。指摘のうち PR の目的の外のものは、別の issue にします

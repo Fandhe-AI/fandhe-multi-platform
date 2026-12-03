@@ -39,7 +39,7 @@
 - egui・`fandhe-render-egui`・入口 crate `fandhe` には依存しません。レンダラを差し替えても機能 crate を変えずに済ませるためです
   （`consumer-app-structure.md` 7 節）。標準機能では、`fandhe` が機能 crate に依存する側なので循環もします
 - `fandhe-runtime`・`fandhe-platform-*` は、アプリの `fandhe` と同じ版に解決されるよう版の指定をそろえます。
-  版がずれると runtime が 2 つ解決され、起床が届かず型も一致しません（0.x の間は全 crate 同版、#1224）
+  版がずれると runtime が 2 つ解決され、起床が届かず型も一致しません（0.x の間は全 crate 同版。`versioning-policy.md`）
 
 ## 3. 公開 API
 
@@ -342,7 +342,7 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
   （`fandhe_runtime::teardown` のモジュール doc）
 - 依存の中で `fandhe-runtime` が互換しない 2 版に分かれると、機能 crate は別の表へ登録し、入口と描画層が回す表には載らず、
   片付けが走りません。同じ機能 crate の 2 版が同じ id で並ぶと、後から登録した版は捨てられます（警告だけ出ます）
-- 版の互換。0.x の間は `fandhe-runtime`・`fandhe-platform-*`・`fandhe-device` の契約が変わりえます（#1224）
+- 版の互換。0.x の間は `fandhe-runtime`・`fandhe-platform-*`・`fandhe-device` の契約が変わりえます（`versioning-policy.md`）
 - `verify-scope` は、カタログ（`--catalog` の workspace）に無い機能の混入を検出しません。
   第三者の機能が選ばれていない成果物を検査するときは、その crate を含む workspace をカタログに渡します
 - 利用者アプリの macOS の素の `cargo run` の実行体には、`cargo fandhe gen` の Info.plist が届きません。

@@ -15,6 +15,7 @@ fandhe-multi-platform/
 ├── CLAUDE.md                    # 開発ガイドライン・委譲方針・規約・subagent 定義
 ├── README.md                    # プロジェクト概要・セットアップ手順
 ├── AGENTS.md                    # レビュー観点集（ai-review（provider: codex）が PR の base コミットの本書を基準に読む）
+├── CHANGELOG.md                 # 利用者に効く変更と移行手順（全 crate で 1 つ。書き方は docs/architecture/versioning-policy.md）
 ├── skills-lock.json             # 導入スキルの記録（skills add の履歴）
 ├── Cargo.toml                   # workspace ルート
 ├── Makefile                     # よく使うコマンドの薄い入口（実体は scripts/ か cargo 1 行。.claude/rules/makefile.md、make skill）

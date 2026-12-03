@@ -5,7 +5,8 @@
 fandhe でアプリを新しく作り、端末機能を足し、各 OS で動かして配布物を作るまでの手順です。
 本書のコマンドとコードは、リポジトリの外の新しいディレクトリで本書どおりに写して確かめました（13 節）。
 
-v1 前のため API は変わることがあります。crates.io には未公開で、依存は git か path で書きます。
+v1 前のため API は変わることがあります（変更と移行手順は `CHANGELOG.md`、版の上げ方は `docs/architecture/versioning-policy.md`）。
+crates.io には未公開で、依存は git か path で書きます。
 iOS の `cargo fandhe run`・`build` はシミュレータだけで、実機は未対応です（8.5 節）。
 
 ## 1. 前提
