@@ -6,7 +6,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use fandhe_device::http::{MAX_BODY_BYTES, check_url};
+use fandhe_device::http::{MAX_BODY_BYTES, check_url, has_valid_port};
 
 use crate::error::HttpRequestError;
 
@@ -212,6 +212,9 @@ pub(crate) fn validate(request: &Request) -> Result<(), HttpRequestError> {
     if url.len() > MAX_URL_BYTES || !url.is_ascii() {
         return Err(Invalid("url is too long or not ascii"));
     }
+    if !has_valid_port(url) {
+        return Err(Invalid("invalid port"));
+    }
     check_url(url).map_err(|_| Invalid("unsupported url"))?;
     // ブラウザが書き換える・捨てる URL を断る（§4.1）。百分率符号化する文字（`"<>^`{|}` 等）・断片（`#`。送られない）・
     // クエリの `'`（特別スキームで `%27` になる）・パスの `.`・`..` 区間（解決されて別のパスになる）。
@@ -221,10 +224,6 @@ pub(crate) fn validate(request: &Request) -> Result<(), HttpRequestError> {
     let path = before_query.find('/').map_or("", |i| &before_query[i..]);
     if !url.bytes().all(is_url_byte) || query.contains('\'') {
         return Err(Invalid("url needs percent-encoding"));
-    }
-    let authority = before_query.strip_suffix(path).unwrap_or(before_query);
-    if !has_valid_port(authority) {
-        return Err(Invalid("invalid port"));
     }
     if path.split('/').any(is_dot_segment) {
         return Err(Invalid("url has dot segments"));
@@ -283,20 +282,6 @@ pub(crate) fn validate(request: &Request) -> Result<(), HttpRequestError> {
 /// URL にそのまま置ける文字（RFC 3986 の unreserved・reserved から `#` を除き、`%` を足したもの）。
 fn is_url_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"-._~:/?[]@!$&'()*+,;=%".contains(&b)
-}
-
-/// `authority`（userinfo は `check_url` が断っている）にポートが無いか、数字だけで `u16` の範囲か（§4.1）。
-fn has_valid_port(authority: &str) -> bool {
-    // IPv6 は `]` の後ろ、ほかは最初の `:` から後ろがポート。
-    let rest = match authority.rsplit_once(']') {
-        Some((_, rest)) => rest,
-        None => authority.find(':').map_or("", |i| &authority[i..]),
-    };
-    // `u16` の解釈は先頭の `+` を許すため、数字だけかも見る。
-    rest.is_empty()
-        || rest
-            .strip_prefix(':')
-            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok())
 }
 
 /// パスの `.`・`..` 区間（`%2e` を含む。大文字・小文字を区別しない）。

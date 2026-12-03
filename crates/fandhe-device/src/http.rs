@@ -19,11 +19,13 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 /// `\` と userinfo（`user:pass@`）を含む URL も拒否する（docs/architecture/http-request.md §4.1、#1483）。
 /// ブラウザは `\` を `/` と同じに扱うため、`http://<公開ホスト>\@127.0.0.1/` がここではループバック宛て、
 /// ブラウザでは公開ホスト宛てになる。userinfo は秘密で、認証はヘッダで渡す。
+/// 外れたポート（[`has_valid_port`]）も拒否する。
 /// http-get・http-request・背景ダウンロード・アップロード（OS 管理の転送、Issue #390）が共有し、wasm32 でも使える。
 pub fn check_url(url: &str) -> Result<(), UrlRejected> {
     let ok = !url
         .bytes()
         .any(|b| b.is_ascii_whitespace() || b.is_ascii_control() || b == b'\\')
+        && has_valid_port(url)
         && match extract_host(url) {
             Some(_) if url.starts_with("https://") => true,
             Some(host) if url.starts_with("http://") => is_local_plain_http_host(host),
@@ -32,17 +34,37 @@ pub fn check_url(url: &str) -> Result<(), UrlRejected> {
     if ok { Ok(()) } else { Err(UrlRejected) }
 }
 
-/// `url` の authority 部分（ポートを除いたホスト名）を取り出す。
-/// スキームを含まない・authority が空・userinfo（`@`）を含む等の不正な形式は `None`。
-fn extract_host(url: &str) -> Option<&str> {
+/// `url` にポートが無いか、数字だけで `u16` の範囲か。`ureq` は外れたポートを無視して既定のポートへ送る。
+/// authority を取り出せない URL は `true`（[`check_url`] が別の理由で断る）。
+pub fn has_valid_port(url: &str) -> bool {
+    let Some(authority) = extract_authority(url) else {
+        return true;
+    };
+    // IPv6 は `]` の後ろ、ほかは最初の `:` から後ろがポート。
+    let rest = match authority.rsplit_once(']') {
+        Some((_, rest)) => rest,
+        None => authority.find(':').map_or("", |i| &authority[i..]),
+    };
+    // `u16` の解釈は先頭の `+` を許すため、数字だけかも見る。
+    rest.is_empty()
+        || rest
+            .strip_prefix(':')
+            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok())
+}
+
+/// `url` の authority 部分（ポートを含む）。http(s) でない・userinfo（`@`）を含む URL は `None`。
+fn extract_authority(url: &str) -> Option<&str> {
     let rest = url
         .strip_prefix("http://")
         .or_else(|| url.strip_prefix("https://"))?;
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
-    if authority.contains('@') {
-        return None;
-    }
+    (!authority.contains('@')).then_some(authority)
+}
+
+/// `url` のホスト名（ポートを除く）。authority を取り出せない・ホストが空の URL は `None`。
+fn extract_host(url: &str) -> Option<&str> {
+    let authority = extract_authority(url)?;
     if let Some(bracketed) = authority.strip_prefix('[') {
         bracketed.split(']').next()
     } else {
@@ -106,6 +128,31 @@ mod check_url_tests {
             "http://user@127.0.0.1/",
         ] {
             assert!(check_url(u).is_err(), "{u}");
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_ports() {
+        for u in [
+            "https://h:99999/",
+            "https://h:65536",
+            "https://h:abc/",
+            "https://h:+80/",
+            "https://h:/",
+            "https://h:80:80/",
+            "http://127.0.0.1:99999?q=1",
+            "https://[::1]:99999/",
+            "https://[::1]x/",
+        ] {
+            assert!(check_url(u).is_err(), "{u}");
+        }
+        for u in [
+            "https://h:65535?q=a:b",
+            "https://h/a:b",
+            "https://[::1]:8443/",
+            "https://[::1]/",
+        ] {
+            assert!(check_url(u).is_ok(), "{u}");
         }
     }
 }
