@@ -5,7 +5,7 @@
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum HttpGetError {
-    /// 通信・許可 URL 検証・応答上限超過などの失敗。
+    /// 通信・許可 URL 検証・応答上限超過などの失敗。この crate は短い固定の理由だけを入れる（URL と `ureq` の文言は入れない）。
     #[error("HTTP エラー: {0}")]
     Http(String),
     /// 同期の入口がこのターゲットに無い（wasm32。呼び出し側が固定の識別子を渡す）。
