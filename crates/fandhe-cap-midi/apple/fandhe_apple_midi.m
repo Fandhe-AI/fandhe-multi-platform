@@ -8,10 +8,11 @@
 //
 // 契約:
 //   fandhe_apple_midi_start(uint64_t epoch, uint32_t *out_sources, uint32_t *out_failed) -> int32_t
-//     epoch は Rust が購読ごとに採番する 0 以外の世代。ソースの接続時に connRefCon へ世代を
-//     埋め込み、受信ブロックはそれを Rust へ渡して照合させる（接続時点で不変。停止→再開を
-//     またいで遅れて走る古い受信ブロックのデータを Rust 側で捨てるため。refcon は値渡しで
-//     解放が要らないので、進行中のコールバックの間も有効）。
+//     epoch は Rust が購読ごとに採番する 0 以外の世代。受信ブロックは今の世代を Rust へ渡して照合させる。
+//     ソースの接続時に connRefCon へ接続の世代（停止後の最初の start の epoch）を埋め込み、停止→再開を
+//     またいで遅れて走る古い受信ブロックのデータはそれで捨てる（refcon は値渡しで解放が要らない）。
+//     停止を挟まない 2 回目の start は、接続を残したまま受け手だけを替える。切断・再接続はしない
+//     （どちらも実行中の受信ブロックの終わりを待つため、通知の中から start を呼ぶと固まる）。
 //     0 = 成功（*out_sources に接続できたソース数、*out_failed に接続できなかった数。
 //         0 台も成功。一部の接続失敗は受信を止めず、失敗数を Rust へ渡して画面に出す）。
 //     1 = client / port の作成に失敗、または OS が古い。
@@ -28,7 +29,7 @@
 //
 // 並行性（device-bridge-contracts.md 11）: 接続済み集合と Connect / Disconnect の呼び出しは
 // すべて 1 本のミューテックス g_lock の内側で行う。Rust への通知はロックの外で呼ぶ。
-// 受信ブロックはロックを取らず、refcon の世代が 0 なら即 return する。SetupChanged で追加ソースの
+// 受信ブロックはロックを取らず、refcon が今の接続の世代と違えば即 return する。SetupChanged で追加ソースの
 // 接続に失敗しても購読は終了させず、接続数と失敗数を通知する（start 経路のみ、全滅時は失敗扱い）。main への dispatch_sync は
 // 使わない（main 側が同じロックを取るとデッドロックするため）。
 //
@@ -48,14 +49,17 @@ extern void fandhe_rust_midi_sources(uint32_t count, uint32_t failed, uint64_t e
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 // 購読中の世代。0 = 停止中。start / stop が g_lock の内側で更新する。
 static _Atomic uint64_t g_epoch = 0;
+// 接続の世代。停止後の最初の start で、g_epoch より先に更新する。
+static _Atomic uint64_t g_conn_epoch = 0;
 static MIDIClientRef g_client = 0;
 static MIDIPortRef g_port = 0;
 static NSMutableSet<NSNumber *> *g_connected = nil;
 
 // 受信ブロック。@autoreleasepool の内側で処理し、1 回のコールバックを Rust への 1 呼び出しにまとめる。
-static void fandhe_deliver(const MIDIEventList *list, uint64_t epoch) {
-    // 世代は接続時に埋めた refcon 由来（実行時の g_epoch は読まない）。
-    if (epoch == 0 || list == NULL) {
+static void fandhe_deliver(const MIDIEventList *list, uint64_t conn_epoch) {
+    // g_epoch を先に読む。逆順だと、間に停止→再開が入ったとき古い接続のデータに新しい世代が付く。
+    uint64_t epoch = atomic_load(&g_epoch);
+    if (epoch == 0 || conn_epoch != atomic_load(&g_conn_epoch) || list == NULL) {
         return;
     }
     @autoreleasepool {
@@ -118,7 +122,7 @@ static uint32_t fandhe_refresh_locked(uint32_t *failed) {
         if (![g_connected containsObject:e]) {
             OSStatus st = MIDIPortConnectSource(
                 g_port, (MIDIEndpointRef)e.unsignedIntValue,
-                (void *)(uintptr_t)atomic_load(&g_epoch));
+                (void *)(uintptr_t)atomic_load(&g_conn_epoch));
             if (st == noErr) {
                 [g_connected addObject:e];
             } else {
@@ -196,6 +200,9 @@ int32_t fandhe_apple_midi_start(uint64_t epoch, uint32_t *out_sources, uint32_t 
     if (!fandhe_ensure_client_locked(&to_dispose)) {
         code = 1;
     } else {
+        if (atomic_load(&g_epoch) == 0) {
+            atomic_store(&g_conn_epoch, epoch);
+        }
         atomic_store(&g_epoch, epoch);
         uint32_t failed = 0;
         uint32_t count = fandhe_refresh_locked(&failed);
