@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 // `src/android.rs` が egui スレッドから static の `publish` / `clear`（第 1 引数は Activity）を JNI で同期呼び出しし、OS からの
 // 再生・一時停止は `nativeOnNowPlayingCommand` で Rust の `SharedOsCommand` へ返す。
 //
-// コード表（SSOT はここ。Rust 側 `decode_result` / `decode_command` が同じ値で写像する）:
+// コード表（SSOT はここ。Rust 側 `android.rs` の `publish` / `decode_command` が同じ値で読む）:
 //   publish の戻り（long）: 負は失敗（-1 FAILED / -2 TIMEOUT）、正は成功で現在の session の id（1 始まり）。0 は返さない。
 //   操作の通知は session id を添える。Rust は取り下げのたびに受け入れる id を捨て、publish 成功で
 //   返った id だけを受け入れるため、取り下げ前の session の遅延した操作は新しい再生に効かない。
@@ -61,7 +61,7 @@ final class NowPlayingHelper {
 
     private static native void nativeOnNowPlayingCommand(int code, long sessionId);
 
-    // publish 成功後のライフサイクル処理（onPause / onResume）で session を失って解放したことを
+    // publish 成功後のライフサイクル処理（onPause / onResume / onDestroy）で session を失って解放したことを
     // Rust へ知らせる。Rust は受け入れ id を捨て、画面の状態を失敗にして、次の状態変化で再 publish する。
     private static native void nativeOnNowPlayingFailed(long sessionId);
 
@@ -110,7 +110,8 @@ final class NowPlayingHelper {
     private Desired desired;
     // desired / session が変わるたびに進める。タイムアウト後の後片付けが後続の変更を壊さないための照合用。
     private long generation;
-    private long nextSessionId;
+    // プロセスで増え続け、Activity の再生成でも使い回さない（UI スレッド専用）。
+    private static long nextSessionId;
     private long sessionId;
 
     // Activity ごとの helper（上記クラス冒頭コメント参照）。
@@ -216,7 +217,7 @@ final class NowPlayingHelper {
         });
         long code = await(call);
         if (code == RESULT_TIMEOUT) {
-            // 放棄した publish が失敗として確定する。Rust は commands を disarm し同じ状態で再試行しない
+            // 放棄した publish が失敗として確定する。Rust は前の表示も失ったものとして扱う
             // ため、以前の session と表示を残さない。世代が進んでいなければ（後続の publish・clear が
             // 何も変えていなければ）その場で取り下げる。進んでいれば後続の結果を壊さない。
             synchronized (lock) {
@@ -433,10 +434,16 @@ final class NowPlayingHelper {
     }
 
     // `NowPlayingLifecycle` の `onHostDestroyed`（UI スレッド）から呼ぶ。以後に届く旧要求・旧操作は何もしない。
+    // 破棄と行き違いに成功した publish も、Rust が失敗にできるよう、失った session を知らせる。
     void onDestroy() {
+        long lostId;
         synchronized (lock) {
             destroyed = true;
+            lostId = session != null ? sessionId : 0;
             release();
+        }
+        if (lostId > 0) {
+            nativeOnNowPlayingFailed(lostId);
         }
     }
 }

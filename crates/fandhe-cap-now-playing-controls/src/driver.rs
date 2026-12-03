@@ -2,28 +2,31 @@
 //! `fandhe_core::screens::audio_play`（端末依存ゼロ）が `Playing` / `Paused` の間だけ、
 //! `crate::contract::NowPlaying` で曲名と再生状態を OS の「再生中」表示へ渡し、
 //! OS から来た再生・一時停止を画面の状態へ返す。`fandhe-gallery` の `audio_play` の effect が
-//! `fandhe-cap-media-playback` の `audio_play_effect` の後で [`sync_audio_play`] を毎フレーム呼ぶ（2 機能の crate は互いに依存させない）。
+//! `fandhe-cap-media-playback` の `audio_play_effect` の後で `sync_audio_play` を毎フレーム呼ぶ（2 機能の crate は互いに依存させない）。
 //! 契約の SSOT は `crate::contract`。
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_now_playing`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
+//! `platform_now_playing` の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Android: `android`、Windows: `windows`。いずれも実装済み）。
 //! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。Web は `web`（`navigator.mediaSession`、
 //! #1517 で `fandhe-web-dom` から移した）で、[`platform_now_playing_controls`] がそれを渡す。DOM 出力の画面は同名の
 //! wasm32 版 `sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの [`SharedOsCommand`] を持って使う。
-//! 本ファイルのネイティブ版の `sync_audio_play`（`CompletionSender` と共有の受信口）は wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! 本ファイルのネイティブ版の `sync_audio_play`（`CompletionSender` を使う）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 並行性
 //!
-//! OS 側のコールバックは [`commands`] の共有状態へ `push` するだけ。このドライバが毎フレーム `take` して
-//! 画面へ `Completion` で返す。取り下げでは **`take` より先に** `disarm` するので、停止を確定した後に
+//! OS 側のコールバックは画面の受け口へ `push` するだけ。このドライバが毎フレーム `take` して
+//! 画面へ `Completion` で返す。取り下げは受け口を閉じて保留も捨てるので、停止を確定した後に
 //! 届いた古い操作では再開しない。`Loading`（再開の確定待ち）の間は操作を取り出さず残す。
+//! 停止・画面の破棄では、画面が出した番号だけを `clear_if` で取り下げる（公開入口の表示は残す）。
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 #[cfg(not(target_arch = "wasm32"))]
-use std::time::Duration;
+use std::{
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::contract::NowPlayingInfo;
@@ -88,32 +91,45 @@ fn platform_now_playing() -> &'static Arc<dyn NowPlaying> {
 
 /// プロセスに 1 つだけ持つ実装（`clear` / `shutdown` が `publish` と同じ実体に届くようにする）。
 /// フレームワークの外のアプリも、画面の状態型なしで OS の「再生中」表示を操作できる入口。
+/// OS からの操作は、`publish` に渡した自分の [`SharedOsCommand`] から `take()` で取り出す。
 pub fn platform_now_playing_controls() -> Arc<dyn NowPlaying> {
     register_teardown();
     Arc::clone(platform_now_playing())
 }
 
-/// プロセスに 1 つの共有状態。各 OS の層は `push` だけを呼ぶ。
-///
-/// 画面の状態型を使わないアプリへの公開口でもある（[`sync_audio_play`] を経由しない場合）。受付は自分で管理する:
-/// [`platform_now_playing_controls`] の `publish` の前に `arm()`（`publish` が失敗したら `disarm()`）、
-/// OS からの再生・一時停止は `take()` で取り出す。`clear` / 停止を確定する前に `disarm()` して、停止後に届く古い操作を捨てる。
-pub fn commands() -> &'static SharedOsCommand {
-    register_teardown();
-    static COMMANDS: OnceLock<SharedOsCommand> = OnceLock::new();
-    COMMANDS.get_or_init(SharedOsCommand::new)
+/// 画面が OS へ出している表示。
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Shown {
+    /// 渡した再生状態（`Some(playing)`）。`publish` の失敗でも記録し、毎フレーム呼び直さない。
+    playing: Option<bool>,
+    /// 成功した `publish` の番号。
+    number: Option<u64>,
 }
 
 /// ドライバの可変状態。テストが並列で干渉しないよう static から切り出して引数で渡す。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Session {
-    /// OS へ渡している状態（`Some(playing)`）。`publish` の失敗でも記録し、毎フレーム呼び直さない。
-    shown: Mutex<Option<bool>>,
-    /// OS 側が publish 成功後に session を失った（Android のライフサイクル処理の失敗）。
-    /// 次の同期で操作の受付を止め、画面を `Failed` にする。
-    os_failed: AtomicBool,
+    shown: Mutex<Shown>,
+    cmds: SharedOsCommand,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl Session {
+    fn shown(&self) -> MutexGuard<'_, Shown> {
+        self.shown.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// 画面の破棄。画面が出した表示だけを取り下げ、記録を初期値へ戻す。
+    fn release(&self, np: &dyn NowPlaying) {
+        if let Some(number) = std::mem::take(&mut *self.shown()).number {
+            np.clear_if(number);
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
 fn to_status(e: &NowPlayingControlsError) -> OsMediaStatus {
@@ -141,37 +157,35 @@ fn changes_state(cmd: OsMediaCommand, playing: bool) -> bool {
     }
 }
 
-/// 1 フレームぶんの同期（本体。テストから実装・共有状態・Session を差し込めるよう切り出す）。
+/// 1 フレームぶんの同期（本体。テストから実装・Session を差し込めるよう切り出す）。
 #[cfg(not(target_arch = "wasm32"))]
 fn sync(
     state: &AudioPlayState,
     sender: &CompletionSender<AudioPlayState>,
     np: &dyn NowPlaying,
-    cmds: &SharedOsCommand,
     session: &Session,
 ) {
-    let mut shown = session.shown.lock().unwrap_or_else(|p| p.into_inner());
+    let mut shown = session.shown();
     let playing = match state.phase {
         AudioPhase::Playing => true,
         AudioPhase::Paused => false,
         // 再開の確定待ち。OS の表示も保留中の操作もそのまま残す。
         AudioPhase::Loading => return,
         _ => {
-            session.os_failed.store(false, Ordering::SeqCst);
-            if shown.take().is_some() {
-                // 先に受付を止めて保留中の操作を捨て、停止後の古い操作で再開させない。
-                cmds.disarm();
-                np.clear();
+            if let Some(number) = shown.number.take() {
+                np.clear_if(number);
+            }
+            if shown.playing.take().is_some() {
                 let _ = sender.send(Box::new(os_media_cleared));
             }
             return;
         }
     };
 
-    // OS 側で session を失った。受付を止めて失敗を画面へ返す。`shown` は残すので同じ状態では
-    // 呼び直さず、再生・一時停止が切り替わった次の同期で再 publish する。
-    if session.os_failed.swap(false, Ordering::SeqCst) {
-        cmds.disarm();
+    // OS が画面の表示を失った。`playing` は残すので同じ状態では呼び直さず、
+    // 再生・一時停止が切り替わった次の同期で再 publish する。
+    if shown.number.is_some() && session.cmds.lost() == shown.number {
+        shown.number = None;
         let _ = sender.send(Box::new(|s: &mut AudioPlayState| {
             set_os_media_status(s, OsMediaStatus::Failed)
         }));
@@ -181,7 +195,7 @@ fn sync(
     // 同じ drain で連続適用され、途中の Pause が後続の Play で上書きされて消える。
     // 後続は次フレーム以降（再開の確定待ちなら Loading 明け）まで共有状態に残す。
     // 状態を変えない操作（再生中の Play・一時停止中の Pause）は読み飛ばして続ける。
-    while let Some(cmd) = cmds.take() {
+    while let Some(cmd) = session.cmds.take() {
         let changes = changes_state(cmd, playing);
         let cmd = to_screen_command(cmd);
         let _ = sender.send(Box::new(move |s: &mut AudioPlayState| {
@@ -192,14 +206,19 @@ fn sync(
         }
     }
 
-    if *shown != Some(playing) {
-        *shown = Some(playing);
-        cmds.arm();
+    if shown.playing != Some(playing) {
+        shown.playing = Some(playing);
         let info = NowPlayingInfo::new(playing, state.position_ms, state.duration_ms);
-        let status = match np.publish(info) {
-            Ok(()) => OsMediaStatus::Sent,
+        let status = match np.publish(info, &session.cmds) {
+            Ok(number) => {
+                shown.number = Some(number);
+                OsMediaStatus::Sent
+            }
             Err(e) => {
-                cmds.disarm();
+                // 古い再生状態の表示を残さない。
+                if let Some(number) = shown.number.take() {
+                    np.clear_if(number);
+                }
                 to_status(&e)
             }
         };
@@ -222,56 +241,41 @@ pub fn sync_audio_play(state: &AudioPlayState, sender: &CompletionSender<AudioPl
         state,
         sender,
         platform_now_playing().as_ref(),
-        commands(),
         SESSION.get_or_init(Session::default),
     );
 }
 
-/// OS 側の層（Android の JNI）から、publish 成功後に session を失ったことを伝える。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub(crate) fn mark_os_failure() {
-    SESSION
-        .get_or_init(Session::default)
-        .os_failed
-        .store(true, Ordering::SeqCst);
-}
-
-/// `mark_os_failure` の印を捨てる（解放済みの古い session の通知を新しい session に持ち越さない）。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub(crate) fn clear_os_failure() {
+/// 画面の破棄。画面が出した表示だけを取り下げる（公開の入口の表示は残す）。
+#[cfg(not(target_arch = "wasm32"))]
+fn release_screen() {
     if let Some(s) = SESSION.get() {
-        s.os_failed.store(false, Ordering::SeqCst);
+        s.release(platform_now_playing().as_ref());
     }
 }
 
-/// Activity 再生成時に記録を捨てて表示を取り下げる（画面状態は `default()` に戻るため、残すと
-/// 次の再生で表示が出ない）。
+/// Activity 再生成時に記録を捨て、公開入口の分も含めて表示を取り下げる（画面状態は `default()` に戻るため、
+/// 残すと次の再生で表示が出ない）。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn reset_pending_tracking() {
-    commands().disarm();
     platform_now_playing().clear();
-    // Java 側の session id は新しい Activity で 1 から採番し直すため、失敗済み id の記録も捨てる。
-    #[cfg(target_os = "android")]
-    crate::android::reset_session_state();
-    if let Some(s) = SESSION.get() {
-        *s.shown.lock().unwrap_or_else(|p| p.into_inner()) = None;
-        s.os_failed.store(false, Ordering::SeqCst);
-    }
+    #[cfg(not(target_arch = "wasm32"))]
+    release_screen();
 }
 
 /// アプリ終了時に表示を取り下げる（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。
 pub fn shutdown() {
-    commands().disarm();
     #[cfg(target_arch = "wasm32")]
     dom::shutdown_mounts();
     platform_now_playing().shutdown();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t =
         fandhe_runtime::teardown::Teardown::new("now-playing-controls").on_exit(crate::shutdown);
+    #[cfg(not(target_arch = "wasm32"))]
+    let t = t.on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -281,7 +285,7 @@ pub(crate) fn register_teardown() {
 pub use dom::sync_audio_play;
 
 /// DOM 出力の画面（wasm32）。`fandhe-web-dom` の demo が media-playback の effect の後に呼ぶ（#1517 で `fandhe-web-dom` から移した）。
-/// マウントごとに受け口（[`SharedOsCommand`]）と出した状態を持つ。`mediaSession` の持ち主は `crate::web` が 1 つだけ持つ。
+/// マウントごとに受け口（[`SharedOsCommand`]）と出した状態・番号を持つ。
 /// `Applier::apply` と `crate::web` の呼び出しは表の借用の外で行う。
 #[cfg(target_arch = "wasm32")]
 mod dom {
@@ -290,7 +294,7 @@ mod dom {
     use std::rc::Rc;
 
     use super::*;
-    use crate::web::{Holder, is_hidden};
+    use crate::web::is_hidden;
 
     type WebApplier = fandhe_platform_web::Applier<AudioPlayState>;
 
@@ -298,6 +302,8 @@ mod dom {
     struct Mount {
         /// OS へ出している再生状態（`Some(playing)`）。`None` は取り下げ済み。
         shown: Option<bool>,
+        /// 成功した `publish` の番号。
+        number: Option<u64>,
         cmds: SharedOsCommand,
     }
 
@@ -305,23 +311,27 @@ mod dom {
         static MOUNTS: RefCell<HashMap<u64, Mount>> = RefCell::new(HashMap::new());
     }
 
-    /// マウントの破棄（`fandhe_platform_web::on_mount_release`）。受付を止め、持ち主なら表示と handler を外す。
+    /// マウントの記録を表の借用の内側で読み書きする。
+    fn with<R>(mount: u64, f: impl FnOnce(&mut Mount) -> R) -> R {
+        MOUNTS.with(|m| f(m.borrow_mut().entry(mount).or_default()))
+    }
+
+    /// マウントの破棄（`fandhe_platform_web::on_mount_release`）。このマウントの表示と handler だけを外す。
     fn release_mount(mount: u64) {
         let m = MOUNTS.with(|m| m.borrow_mut().remove(&mount));
         if let Some(m) = m {
-            m.cmds.disarm();
+            if let Some(number) = m.number {
+                crate::web::clear(Some(number));
+            }
+            crate::web::release(Some(&m.cmds));
         }
-        crate::web::release(Some(Holder::Mount(mount)));
     }
 
-    /// 終了処理（`crate::shutdown`）。全マウントの受付を止め、出した状態を忘れる（次の同期で出し直す）。
-    /// `mediaSession` の持ち主は `NowPlaying::shutdown` が種類によらず外す。
+    /// 終了処理（`crate::shutdown`）。出した状態を忘れる（次の同期で出し直す）。表示は `NowPlaying::shutdown` が外す。
     pub(super) fn shutdown_mounts() {
-        // disarm は Rust の Mutex だけで JS へ触れないため借用の内側でよい。
         MOUNTS.with(|m| {
             for s in m.borrow_mut().values_mut() {
-                s.shown = None;
-                s.cmds.disarm();
+                (s.shown, s.number) = (None, None);
             }
         });
     }
@@ -331,23 +341,33 @@ mod dom {
         register_teardown();
         fandhe_platform_web::on_mount_release("now-playing-controls", release_mount);
         let mount = applier.mount_id();
-        let holder = Holder::Mount(mount);
-        let cmds = MOUNTS.with(|m| m.borrow_mut().entry(mount).or_default().cmds.clone());
+        let cmds = with(mount, |m| m.cmds.clone());
         let playing = match state.phase {
             AudioPhase::Playing => true,
             AudioPhase::Paused => false,
             AudioPhase::Loading => return,
             _ => {
-                let shown = MOUNTS.with(|m| m.borrow_mut().get_mut(&mount)?.shown.take());
+                let (shown, number) = with(mount, |m| (m.shown.take(), m.number.take()));
+                if let Some(number) = number {
+                    crate::web::clear(Some(number));
+                }
                 if shown.is_some() {
-                    // 先に受付を止めて保留中の操作を捨て、停止後の古い操作で再開させない。
-                    cmds.disarm();
-                    crate::web::clear(holder);
                     applier.apply(os_media_cleared);
                 }
                 return;
             }
         };
+        // ブラウザが表示を失った。再生・一時停止が切り替わった次の同期で出し直す。
+        let lost = with(mount, |m| {
+            let lost = m.number.is_some() && m.cmds.lost() == m.number;
+            if lost {
+                m.number = None;
+            }
+            lost
+        });
+        if lost {
+            applier.apply(|s| set_os_media_status(s, OsMediaStatus::Failed));
+        }
         // 状態を変える操作は 1 回の effect で 1 件だけ返す（変えない操作は読み飛ばす）。背景では取り出して捨てる。
         let hidden = is_hidden();
         while let Some(cmd) = cmds.take() {
@@ -358,21 +378,21 @@ mod dom {
             }
         }
         // 変わったときだけ渡す（毎回 apply すると再描画が止まらない、契約表 4）。
-        let changed = MOUNTS.with(|m| {
-            let mut m = m.borrow_mut();
-            let s = m.get_mut(&mount)?;
-            (s.shown != Some(playing)).then(|| s.shown = Some(playing))
-        });
-        if changed.is_none() {
+        if with(mount, |m| m.shown.replace(playing)) == Some(playing) {
             return;
         }
-        cmds.arm();
         let a = applier.clone();
         let wake: Rc<dyn Fn()> = Rc::new(move || a.apply(|_| {}));
-        let status = match crate::web::publish(holder, &cmds, wake, playing) {
-            Ok(()) => OsMediaStatus::Sent,
+        let status = match crate::web::publish(&cmds, wake, playing) {
+            Ok(number) => {
+                with(mount, |m| m.number = Some(number));
+                OsMediaStatus::Sent
+            }
             Err(e) => {
-                cmds.disarm();
+                // 古い再生状態の表示を残さない。
+                if let Some(number) = with(mount, |m| m.number.take()) {
+                    crate::web::clear(Some(number));
+                }
                 to_status(&e)
             }
         };
@@ -383,8 +403,8 @@ mod dom {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::router::Router;
     use fandhe_core::screens::audio_play::{AudioUpdate, OsCommandSeen, apply_update, play, stop};
-    use std::sync::Mutex;
     use std::sync::mpsc;
 
     /// 起床を捨てるだけの waker（テストは受信側で完了を直接確かめる）。
@@ -394,30 +414,47 @@ mod tests {
         fn wake_after(&self, _delay: Duration) {}
     }
 
-    #[derive(Default)]
+    /// 番号と受け口は本物の `Router` に任せ、OS の呼び出しだけを記録する。
     struct Fake {
+        router: Router,
         publishes: Mutex<Vec<bool>>,
         clears: Mutex<usize>,
         err: Mutex<Option<NowPlayingControlsError>>,
     }
 
+    impl Fake {
+        fn push(&self, cmd: OsMediaCommand) -> bool {
+            self.router.push(0, cmd)
+        }
+        fn clears(&self) -> usize {
+            *self.clears.lock().unwrap()
+        }
+    }
+
     impl NowPlaying for Fake {
-        fn publish(&self, info: NowPlayingInfo) -> Result<(), NowPlayingControlsError> {
-            self.publishes.lock().unwrap().push(info.playing);
-            match self.err.lock().unwrap().take() {
-                Some(e) => Err(e),
-                None => Ok(()),
-            }
+        fn publish(
+            &self,
+            info: NowPlayingInfo,
+            commands: &SharedOsCommand,
+        ) -> Result<u64, NowPlayingControlsError> {
+            self.router.publish(commands, || {
+                self.publishes.lock().unwrap().push(info.playing);
+                self.err.lock().unwrap().take().map_or(Ok(0), Err)
+            })
+        }
+        fn clear_if(&self, number: u64) {
+            self.router
+                .clear(Some(number), || *self.clears.lock().unwrap() += 1);
         }
         fn clear(&self) {
-            *self.clears.lock().unwrap() += 1;
+            self.router
+                .clear(None, || *self.clears.lock().unwrap() += 1);
         }
         fn shutdown(&self) {}
     }
 
     struct H {
         fake: Fake,
-        cmds: SharedOsCommand,
         session: Session,
         sender: CompletionSender<AudioPlayState>,
         rx: mpsc::Receiver<fandhe_runtime::Completion<AudioPlayState>>,
@@ -440,8 +477,12 @@ mod tests {
                 },
             );
             Self {
-                fake: Fake::default(),
-                cmds: SharedOsCommand::new(),
+                fake: Fake {
+                    router: Router::new(),
+                    publishes: Mutex::default(),
+                    clears: Mutex::default(),
+                    err: Mutex::default(),
+                },
                 session: Session::default(),
                 sender: CompletionSender::new(tx, Arc::new(NoopWaker)),
                 rx,
@@ -450,13 +491,7 @@ mod tests {
         }
         /// 1 フレーム: 同期して、届いた Completion を画面へ反映する。
         fn frame(&mut self) {
-            sync(
-                &self.state,
-                &self.sender,
-                &self.fake,
-                &self.cmds,
-                &self.session,
-            );
+            sync(&self.state, &self.sender, &self.fake, &self.session);
             while let Ok(c) = self.rx.try_recv() {
                 c(&mut self.state);
             }
@@ -470,7 +505,7 @@ mod tests {
         h.frame();
         assert_eq!(*h.fake.publishes.lock().unwrap(), vec![true]);
         assert_eq!(h.state.os_media, OsMediaStatus::Sent);
-        h.cmds.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Pause);
         h.frame();
         assert_eq!(h.state.phase, AudioPhase::Paused);
         h.frame();
@@ -482,20 +517,25 @@ mod tests {
         let mut h = H::new();
         h.frame();
         assert_eq!(h.state.os_media, OsMediaStatus::Sent);
-        h.session.os_failed.store(true, Ordering::SeqCst);
+        assert!(h.fake.router.lose(None));
         h.frame();
         assert_eq!(h.state.os_media, OsMediaStatus::Failed);
         assert_eq!(*h.fake.publishes.lock().unwrap(), vec![true]);
         // 受付は止まっている。
-        h.cmds.push(OsMediaCommand::Pause);
-        assert!(h.cmds.take().is_none());
+        assert!(!h.fake.push(OsMediaCommand::Pause));
+        // 次の状態変化で出し直し、終わった番号の失敗を持ち越さない。
+        h.state.phase = AudioPhase::Paused;
+        h.frame();
+        h.frame();
+        assert_eq!(*h.fake.publishes.lock().unwrap(), vec![true, false]);
+        assert_eq!(h.state.os_media, OsMediaStatus::Sent);
     }
 
     #[test]
     fn os_pause_is_applied_without_failure() {
         let mut h = H::new();
         h.frame();
-        h.cmds.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Pause);
         h.frame();
         assert_eq!(h.state.phase, AudioPhase::Paused);
         assert_eq!(h.state.last_os_command, Some(OsCommandSeen::Pause));
@@ -508,11 +548,11 @@ mod tests {
         h.frame();
         stop(&mut h.state);
         // 停止を確定した後に届いた古い再生操作。
-        h.cmds.push(OsMediaCommand::Play);
+        h.fake.push(OsMediaCommand::Play);
         h.frame();
-        assert_eq!(*h.fake.clears.lock().unwrap(), 1);
-        assert_eq!(h.cmds.take(), None);
-        assert!(!h.cmds.push(OsMediaCommand::Play));
+        assert_eq!(h.fake.clears(), 1);
+        assert_eq!(h.session.cmds.take(), None);
+        assert!(!h.fake.push(OsMediaCommand::Play));
         assert_eq!(h.state.phase, AudioPhase::Stopped);
         assert_eq!(h.state.os_media, OsMediaStatus::Off);
     }
@@ -521,15 +561,15 @@ mod tests {
     fn loading_keeps_pending_command_until_playing() {
         let mut h = H::new();
         h.frame();
-        h.cmds.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Pause);
         h.frame();
         assert_eq!(h.state.phase, AudioPhase::Paused);
         // 再開の確定待ちの間に届いた操作は取り出さず残す。
         play(&mut h.state);
-        h.cmds.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Pause);
         h.frame();
-        assert_eq!(h.cmds.take(), Some(OsMediaCommand::Pause));
-        h.cmds.push(OsMediaCommand::Pause);
+        assert_eq!(h.session.cmds.take(), Some(OsMediaCommand::Pause));
+        h.fake.push(OsMediaCommand::Pause);
         let g = h.state.generation;
         apply_update(
             &mut h.state,
@@ -548,15 +588,15 @@ mod tests {
     fn play_then_pause_in_one_batch_keeps_pause_after_loading() {
         let mut h = H::new();
         h.frame();
-        h.cmds.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Pause);
         h.frame();
         assert_eq!(h.state.phase, AudioPhase::Paused);
-        h.cmds.push(OsMediaCommand::Play);
-        h.cmds.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Play);
+        h.fake.push(OsMediaCommand::Pause);
         h.frame();
         assert_eq!(h.state.phase, AudioPhase::Loading);
-        assert_eq!(h.cmds.take(), Some(OsMediaCommand::Pause));
-        h.cmds.push(OsMediaCommand::Pause);
+        assert_eq!(h.session.cmds.take(), Some(OsMediaCommand::Pause));
+        h.fake.push(OsMediaCommand::Pause);
         let g = h.state.generation;
         apply_update(
             &mut h.state,
@@ -575,8 +615,8 @@ mod tests {
     fn pause_then_play_in_one_batch_is_applied_one_per_frame() {
         let mut h = H::new();
         h.frame();
-        h.cmds.push(OsMediaCommand::Pause);
-        h.cmds.push(OsMediaCommand::Play);
+        h.fake.push(OsMediaCommand::Pause);
+        h.fake.push(OsMediaCommand::Play);
         h.frame();
         // Pause だけが適用され、Play は次フレームまで残る。
         assert_eq!(h.state.phase, AudioPhase::Paused);
@@ -598,11 +638,64 @@ mod tests {
             *h.fake.err.lock().unwrap() = Some(err);
             h.frame();
             assert_eq!(h.state.os_media, want);
-            assert!(!h.cmds.push(OsMediaCommand::Play));
+            assert!(!h.fake.push(OsMediaCommand::Play));
             h.frame();
             // 毎フレーム呼び直さない。
             assert_eq!(h.fake.publishes.lock().unwrap().len(), 1);
         }
+    }
+
+    /// 画面が終わる道筋のどれでも、後から公開入口が出した表示と受け口には触れない。
+    #[test]
+    fn ending_the_screen_keeps_the_entry_display() {
+        type End = fn(&mut H);
+        let ends: [(&str, End); 3] = [
+            ("停止", |h| {
+                stop(&mut h.state);
+                h.frame();
+            }),
+            ("画面の破棄", |h| h.session.release(&h.fake)),
+            ("更新の失敗", |h| {
+                h.state.phase = AudioPhase::Paused;
+                *h.fake.err.lock().unwrap() = Some(NowPlayingControlsError::Internal);
+                h.frame();
+            }),
+        ];
+        for (name, end) in ends {
+            let mut h = H::new();
+            h.frame();
+            let entry = SharedOsCommand::new();
+            let info = NowPlayingInfo::new(true, None, None);
+            h.fake.publish(info, &entry).unwrap();
+            end(&mut h);
+            assert_eq!(h.fake.clears(), 0, "{name}");
+            assert!(h.fake.push(OsMediaCommand::Pause), "{name}");
+            assert_eq!(entry.take(), Some(OsMediaCommand::Pause), "{name}");
+        }
+    }
+
+    /// 画面の破棄では画面の表示を取り下げ、開き直した画面は最初から出し直す。
+    #[test]
+    fn screen_drop_clears_its_display_and_reopened_screen_publishes() {
+        let mut h = H::new();
+        h.frame();
+        h.session.release(&h.fake);
+        assert_eq!(h.fake.clears(), 1);
+        assert!(!h.fake.push(OsMediaCommand::Play));
+        h.frame();
+        assert_eq!(*h.fake.publishes.lock().unwrap(), vec![true, true]);
+    }
+
+    /// 更新に失敗したら、古い再生状態の表示を残さない。
+    #[test]
+    fn failed_update_clears_the_previous_display() {
+        let mut h = H::new();
+        h.frame();
+        h.state.phase = AudioPhase::Paused;
+        *h.fake.err.lock().unwrap() = Some(NowPlayingControlsError::Internal);
+        h.frame();
+        assert_eq!(h.fake.clears(), 1);
+        assert_eq!(h.state.os_media, OsMediaStatus::Failed);
     }
 
     #[test]
@@ -620,7 +713,7 @@ mod tests {
     fn unsupported_dispatch_never_succeeds() {
         let mut h = H::new();
         let np = crate::contract::UnsupportedNowPlaying;
-        sync(&h.state, &h.sender, &np, &h.cmds, &h.session);
+        sync(&h.state, &h.sender, &np, &h.session);
         while let Ok(c) = h.rx.try_recv() {
             c(&mut h.state);
         }

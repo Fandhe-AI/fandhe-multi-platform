@@ -399,7 +399,7 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
     映像を受け始めた後の hidden と `pagehide` は、camera-capture では取り消し、camera-preview-stream では停止（背景・画面を離れた）で、
     どちらも再開しません。許可ダイアログの表示中の hidden では止めません（モバイル Chromium はダイアログの表示中に hidden になるため）
 - メディア要素を使う 4 機能（media-playback・now-playing-controls・media-cast・picture-in-picture。#1517）の Web は、どれも trait が
-  要求を同期で受けて結果を snapshot（now-playing-controls は共有の受信口）で読む形のため、`platform_<stem>()` の wasm32 分岐で Web の
+  要求を同期で受けて結果を snapshot（now-playing-controls は `publish` に渡した受け口）で読む形のため、`platform_<stem>()` の wasm32 分岐で Web の
   実装を返します（camera-preview-stream と同じ）。実装は id だけを持ち、JS の値は `web.rs` の表に置きます。正は各 crate の
   `contract.rs` の「Web（wasm32）」節と、`fandhe-platform-web` の crate doc です
   - WAV を `<audio>` で鳴らす media-playback と media-cast は、`fandhe-platform-web` の音声の土台（Blob・blob URL・`<audio>`・
@@ -410,12 +410,12 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
   - 期限はネイティブと同じく呼び出し側が測ります。Web では `performance.now()` で測り、`Instant::now()`・`SystemTime::now()` は
     使いません
   - 公開入口と画面（DOM 出力のマウントごと）は資源を共有しません。ただし `mediaSession` と小窓（`pictureInPictureElement`）は
-    ページに 1 つのため、最後に使った側が持ち、前の持ち主は外れます（now-playing-controls は表示と受け口を外し、
+    ページに 1 つのため、最後に使った側が持ち、前の持ち主は外れます（now-playing-controls は前の受け口を閉じ、
     picture-in-picture は `Exited` になります）
   - `pagehide` と `visibilitychange` の扱いは移す前と同じです。media-playback は両方で `Interrupted`、media-cast は `pagehide` だけで
     `Interrupted`、picture-in-picture は `pagehide` だけで小窓を閉じ、now-playing-controls は hidden の間の操作を捨てます。
     どれも戻っても再開しません
-  - now-playing-controls の `clear` は Web では action handler を `null` にせず、受け口を disarm して閉じます（`null` にすると
+  - now-playing-controls の `clear` は Web では action handler を `null` にせず、受け口だけを閉じます（`null` にすると
     ブラウザの既定動作がページの `<audio>` を直接動かすため）
 - Service Worker を使う 2 機能（background-task・background-download。#1518）の Web は、trait が依頼と読み戻しに分かれているため、
   `platform_<stem>()` の wasm32 分岐で Web の実装を返します（screen-orientation と同じ）。正は各 crate の `contract.rs` の
