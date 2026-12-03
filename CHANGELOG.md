@@ -13,6 +13,21 @@
 
 ## [Unreleased]
 
+### 破壊的変更: MIDI の通知を Android・Windows でもロックの外で呼ぶ（#1750）
+
+#### 破壊的変更
+
+- Android・Windows でも、`MidiInput::stop` と行き違いの通知が、`stop` の後に `MidiSink` へ届くことがある。
+  `MidiSink` が複数のスレッドから同時に呼ばれることもある（macOS・iOS と同じ）
+
+#### 移行手順
+
+1. `MidiInput` を直接使うコードは、止めた後に届いた通知を `MidiSink` の側で捨てる（`midi_show_effect` は捨てている）
+
+#### 修正
+
+- Android・Windows で、`MidiSink` の中から `MidiInput` の `start` / `stop` を呼ぶと固まるのを直した
+
 ### Rust の最低版を 1.88 に決める（#1225）
 
 #### 追加
