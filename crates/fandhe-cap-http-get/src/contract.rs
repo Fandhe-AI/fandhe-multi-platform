@@ -108,18 +108,31 @@ fn http_message(e: fandhe_device::http::UrlRejected) -> String {
 impl Http for UreqHttp {
     fn get(&self, url: &str) -> Result<Vec<u8>, HttpGetError> {
         check_url(url).map_err(|e| HttpGetError::Http(http_message(e)))?;
-        let mut response = self
-            .agent
-            .get(url)
-            .call()
-            .map_err(|e| HttpGetError::Http(e.to_string()))?;
+        let mut response = self.agent.get(url).call().map_err(map_error)?;
         response
             .body_mut()
             .with_config()
-            .limit(MAX_BODY_BYTES)
+            // `ureq` の `limit(n)` は n バイト読んだ後の読み取りを（終わりでも）失敗にするため、1 足して
+            // 「`MAX_BODY_BYTES` ちょうどまで通し、超えたら失敗」にする（http-request と同じ）。
+            .limit(MAX_BODY_BYTES + 1)
             .read_to_vec()
-            .map_err(|e| HttpGetError::Http(e.to_string()))
+            .map_err(map_error)
     }
+}
+
+/// `ureq` の失敗を短い固定の理由へ写す。`ureq` の文言は URL（クエリの秘密を含む）や応答の一部を含みうるため持たない。
+#[cfg(not(target_arch = "wasm32"))]
+fn map_error(e: ureq::Error) -> HttpGetError {
+    HttpGetError::Http(match e {
+        ureq::Error::StatusCode(code) => format!("http status: {code}"),
+        ureq::Error::Timeout(_) => "timed out".into(),
+        ureq::Error::BodyExceedsLimit(_) => "response body is too large".into(),
+        ureq::Error::BadUri(_) | ureq::Error::Http(_) => "invalid url".into(),
+        ureq::Error::HostNotFound => "host not found".into(),
+        // `ErrorKind` の文言は標準ライブラリの固定文（"connection refused" 等）。
+        ureq::Error::Io(io) => io.kind().to_string(),
+        _ => "network error".into(),
+    })
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -129,19 +142,20 @@ mod tests {
     use std::net::TcpListener;
 
     /// 固定 HTTP/1.1 応答を 1 回返すローカルサーバー（ダミー URL・実ネットワーク非依存）。
-    fn spawn_fixed_response_server(body: &'static str) -> u16 {
+    fn spawn_fixed_response_server(body: impl Into<Vec<u8>>) -> u16 {
+        let body = body.into();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind は成功する");
         let port = listener.local_addr().expect("local_addr は成功する").port();
         std::thread::spawn(move || {
             if let Ok((mut stream, _)) = listener.accept() {
                 let mut buf = [0u8; 1024];
                 let _ = stream.read(&mut buf);
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
                 );
-                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
             }
         });
         port
@@ -202,6 +216,44 @@ mod tests {
             .get(&format!("http://127.0.0.1:{port}/"))
             .expect("get は成功する");
         assert_eq!(body, b"hello");
+    }
+
+    #[test]
+    fn body_at_the_limit_passes_and_one_more_byte_fails() {
+        let get = |len: u64| {
+            let port = spawn_fixed_response_server(vec![b'a'; len as usize]);
+            UreqHttp::new()
+                .get(&format!("http://127.0.0.1:{port}/"))
+                .map(|body| body.len() as u64)
+        };
+        assert_eq!(get(MAX_BODY_BYTES), Ok(MAX_BODY_BYTES));
+        assert_eq!(
+            get(MAX_BODY_BYTES + 1),
+            Err(HttpGetError::Http("response body is too large".into()))
+        );
+    }
+
+    #[test]
+    fn errors_never_carry_the_text_of_ureq() {
+        // `check_url` を通り、`ureq` の URI 解釈で失敗する URL。
+        assert_eq!(
+            UreqHttp::new().get("https://127.0.0.1/<?token=query-secret"),
+            Err(HttpGetError::Http("invalid url".into()))
+        );
+        // `BadUri` は文言に URL 全体を含む。
+        let secret = "https://example.com/?token=query-secret";
+        for e in [
+            ureq::Error::BadUri(secret.into()),
+            ureq::Error::RequireHttpsOnly(secret.into()),
+            ureq::Error::Io(std::io::Error::other(secret)),
+        ] {
+            let shown = format!("{:?}", map_error(e));
+            assert!(!shown.contains("query-secret"), "{shown}");
+        }
+        assert_eq!(
+            map_error(ureq::Error::StatusCode(404)),
+            HttpGetError::Http("http status: 404".into())
+        );
     }
 
     #[test]
