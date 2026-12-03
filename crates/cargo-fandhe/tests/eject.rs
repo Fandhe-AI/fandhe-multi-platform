@@ -388,6 +388,7 @@ fn android_env() -> Env {
         android: AndroidEnv {
             sdk: true,
             ndk: true,
+            jdk: true,
             ..AndroidEnv::default()
         },
         ios: Default::default(),
