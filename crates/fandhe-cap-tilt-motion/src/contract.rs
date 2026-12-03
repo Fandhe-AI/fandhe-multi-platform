@@ -52,7 +52,7 @@ use std::sync::{Arc, Mutex};
 ///   無い結果は覚えず、`tilt` のたびに OS へ問い合わせる
 /// - センサが値を返さない間は `Err(TiltMotionError::NoReading)`、OS の呼び出しに失敗したら `Err(TiltMotionError::Internal(..))`
 /// - 最初の `tilt` でセンサを取り、止める入口は持たない（プロセスの寿命ぶん保持する）
-/// - 値は端末の既定の向きが基準で、画面の回転を補正しない
+/// - 値は今の画面の向きが基準。画面の回転が読めないときは `Err(TiltMotionError::Internal(..))`
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;

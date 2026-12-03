@@ -46,13 +46,13 @@
       "status": "done",
       "api": "WinRT `Windows.Devices.Sensors.Accelerometer`（`GetDefault(AccelerometerReadingType.Gravity)`、無ければ `GetDefault()`）",
       "url": "https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer",
-      "note": "実装済み（#1675、実機確認は #1796）。公開入口 `platform_tilt_motion()` は、内蔵の加速度センサが無い端末（デスクトップ PC の多く）で `Unsupported`、センサが値を返さない間は `NoReading`、OS の呼び出しの失敗は `Internal` を返す（`(0, 0)` を成功にしない）。センサが無い結果は覚えない（Connected Standby の間も `GetDefault` が null を返すため）。値は端末の既定の向きが基準で、画面の回転を補正しない。画面カタログの玉の画面は、センサの値が取れないときだけスライダー値で代替する。守らない範囲: センサの精度・周期、スリープからの復帰直後に OS が古い値を返す場合。一次情報: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.getdefault / https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.getcurrentreading / https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometerreadingtype / https://learn.microsoft.com/en-us/windows/uwp/devices-sensors/sensor-orientation",
+      "note": "実装済み（#1675、実機確認は #1796）。公開入口 `platform_tilt_motion()` は、内蔵の加速度センサが無い端末（デスクトップ PC の多く）で `Unsupported`、センサが値を返さない間は `NoReading`、OS の呼び出しの失敗は `Internal` を返す（`(0, 0)` を成功にしない）。センサが無い結果は覚えない（Connected Standby の間も `GetDefault` が null を返すため）。値は端末固定の座標で届くため、`EnumDisplaySettingsW` の `dmDisplayOrientation` で今の画面の向きへ直す（読めなければ `Internal`）。画面カタログの玉の画面は、センサの値が取れないときだけスライダー値で代替する。守らない範囲: センサの精度・周期、スリープからの復帰直後に OS が古い値を返す場合、外付けの画面での向き。一次情報: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.getdefault / https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.getcurrentreading / https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometerreadingtype / https://learn.microsoft.com/en-us/windows/uwp/devices-sensors/sensor-orientation / https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-devmodew",
       "sourceName": [
         "センサ（傾き）"
       ],
       "implStatus": "Windows 実機確認待ち（#1796）",
       "detail": "できている（Windows 実機確認待ち）",
-      "impl": "`crates/fandhe-cap-tilt-motion/src/windows.rs`、`crates/fandhe-cap-tilt-motion/src/driver.rs`、Issue #1675"
+      "impl": "`crates/fandhe-cap-tilt-motion/src/windows.rs`、`crates/fandhe-platform-windows/src/lib.rs`（`display_rotation`）、`crates/fandhe-cap-tilt-motion/src/driver.rs`、Issue #1675"
     },
     "web": {
       "status": "done",

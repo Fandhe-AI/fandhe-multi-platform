@@ -122,11 +122,14 @@ pub fn shared_motion() -> &'static DummyMotion {
 
 /// `SensorManager.GRAVITY_EARTH`（Android）と同値の標準重力加速度（m/s^2）。
 /// [`gravity_to_tilt`] が重力ベクトルを `-1.0..=1.0` の傾き値へ正規化する除数として使う。
-/// 実呼び出し元（`src/android.rs` の JNI エクスポート）は Android ターゲットのみに
+/// 実呼び出し元（`src/android.rs` の JNI エクスポートと `src/windows.rs`）は Android・Windows だけに
 /// 存在するため、他ターゲットでは `#[cfg(test)]` のユニットテストのみが参照する
 /// （dead_code 誤検知を避けるため `cfg_attr` で許可する）。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-const GRAVITY_EARTH: f32 = 9.80665;
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "windows")),
+    allow(dead_code)
+)]
+pub(crate) const GRAVITY_EARTH: f32 = 9.80665;
 
 /// Android の重力センサ値（`TYPE_GRAVITY`、無ければ `TYPE_ACCELEROMETER`）を画面座標の
 /// 傾き `(tilt_x, tilt_y)` へ写像する純関数（Issue #831）。`src/android.rs` の JNI
@@ -141,7 +144,10 @@ const GRAVITY_EARTH: f32 = 9.80665;
 /// `tilt.0 > 0` で右、`tilt.1 > 0` で下へ加速）に従う。未知の `rotation` 値は
 /// 回転なし（`Surface.ROTATION_0`）と同じ写像へフォールバックする（fail-safe。
 /// OS から想定外の値が来ても panic・未定義動作にしない、security.md A03 準拠）。
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "windows")),
+    allow(dead_code)
+)]
 pub(crate) fn gravity_to_tilt(gx: f32, gy: f32, rotation: i32) -> (f32, f32) {
     // 画面基準（右方向, 上方向）成分へ写像する。回転した分だけセンサ軸を逆回転させる。
     let (sx, sy) = match rotation {
