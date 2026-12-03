@@ -222,6 +222,10 @@ pub(crate) fn validate(request: &Request) -> Result<(), HttpRequestError> {
     if !url.bytes().all(is_url_byte) || query.contains('\'') {
         return Err(Invalid("url needs percent-encoding"));
     }
+    let authority = before_query.strip_suffix(path).unwrap_or(before_query);
+    if !has_valid_port(authority) {
+        return Err(Invalid("invalid port"));
+    }
     if path.split('/').any(is_dot_segment) {
         return Err(Invalid("url has dot segments"));
     }
@@ -279,6 +283,20 @@ pub(crate) fn validate(request: &Request) -> Result<(), HttpRequestError> {
 /// URL にそのまま置ける文字（RFC 3986 の unreserved・reserved から `#` を除き、`%` を足したもの）。
 fn is_url_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"-._~:/?[]@!$&'()*+,;=%".contains(&b)
+}
+
+/// `authority`（userinfo は `check_url` が断っている）にポートが無いか、数字だけで `u16` の範囲か（§4.1）。
+fn has_valid_port(authority: &str) -> bool {
+    // IPv6 は `]` の後ろ、ほかは最初の `:` から後ろがポート。
+    let rest = match authority.rsplit_once(']') {
+        Some((_, rest)) => rest,
+        None => authority.find(':').map_or("", |i| &authority[i..]),
+    };
+    // `u16` の解釈は先頭の `+` を許すため、数字だけかも見る。
+    rest.is_empty()
+        || rest
+            .strip_prefix(':')
+            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok())
 }
 
 /// パスの `.`・`..` 区間（`%2e` を含む。大文字・小文字を区別しない）。
@@ -401,6 +419,14 @@ mod tests {
             ("https://h/v1/../admin", "url has dot segments"),
             ("https://h/v1/.%2E/admin", "url has dot segments"),
             ("https://h/./a", "url has dot segments"),
+            ("https://h:99999/", "invalid port"),
+            ("https://h:65536", "invalid port"),
+            ("https://h:abc/", "invalid port"),
+            ("https://h:+80/", "invalid port"),
+            ("https://h:/", "invalid port"),
+            ("https://h:80:80/", "invalid port"),
+            ("https://[::1]:99999/", "invalid port"),
+            ("https://[::1]x/", "invalid port"),
         ] {
             assert_eq!(reason(&Request::new(Method::Get, url)), want, "{url}");
         }
@@ -408,8 +434,49 @@ mod tests {
         for url in [
             "https://h/it's/a..b/.well-known/u@x?q=%22%27&m=a@b",
             "https://[::1]:8443/",
+            "https://[::1]/",
+            "https://h:65535?q=a:b",
+            "https://h/a:b",
         ] {
             assert_eq!(validate(&Request::new(Method::Get, url)), Ok(()), "{url}");
+        }
+    }
+
+    #[test]
+    fn accepts_requests_exactly_at_the_limits() {
+        let get = || Request::new(Method::Get, URL);
+        let url = format!("{URL}?{}", "a".repeat(MAX_URL_BYTES - URL.len() - 1));
+        assert_eq!(url.len(), MAX_URL_BYTES);
+        assert_eq!(validate(&Request::new(Method::Get, url.clone())), Ok(()));
+        assert_eq!(
+            reason(&Request::new(Method::Get, url + "a")),
+            "url is too long or not ascii"
+        );
+
+        let many = (0..MAX_HEADERS).fold(get(), |r, i| r.header(format!("X-{i}"), "v"));
+        assert_eq!(validate(&many), Ok(()));
+
+        let sized = |total: usize| get().header("X-A", "a".repeat(total - "X-A".len()));
+        assert_eq!(validate(&sized(MAX_HEADER_BYTES)), Ok(()));
+        assert_eq!(
+            reason(&sized(MAX_HEADER_BYTES + 1)),
+            "headers are too large"
+        );
+
+        // 1 バイト超えは `rejects_bad_bodies` が見る。
+        let body = Request::new(Method::Put, URL)
+            .header("Content-Type", "application/octet-stream")
+            .body(vec![0; MAX_BODY_BYTES as usize]);
+        assert_eq!(validate(&body), Ok(()));
+    }
+
+    #[test]
+    fn rejects_every_forbidden_header() {
+        for name in FORBIDDEN_HEADERS {
+            for name in [name.to_string(), name.to_ascii_lowercase()] {
+                let r = Request::new(Method::Get, URL).header(name, "x");
+                assert_eq!(reason(&r), "forbidden header", "{r:?}");
+            }
         }
     }
 

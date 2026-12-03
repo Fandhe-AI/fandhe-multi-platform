@@ -82,6 +82,9 @@ mod check_url_tests {
             "http://127.0.0.1:8787/items.json",
             "http://localhost/x",
             "http://192.168.0.5/x",
+            // userinfo ではない `@`（パス・クエリ）
+            "https://example.com/u/a@b.com",
+            "https://example.com?email=a@b",
         ] {
             assert!(check_url(u).is_ok(), "{u}");
         }
