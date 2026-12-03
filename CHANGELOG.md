@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### 範囲外のポートの URL を送る前に断る（#1793）
+
+#### 修正
+
+- `http-get`（Web を除く）・`background-download`・`background-upload` で、ポートが範囲外・数字でない・空の URL
+  （`https://example.com:99999/` など）を失敗にする。`http-get` は、指定と違う既定のポートへつながっていた
+
 ### HTTP の取得と送信の境界とエラー文を直す（#1752・#1745・#1747）
 
 #### 修正
