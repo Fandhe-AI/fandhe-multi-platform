@@ -711,6 +711,42 @@ mod tests {
         assert_eq!(n.load(Ordering::SeqCst), 1);
     }
 
+    /// 外した sink の破棄の中で始めた購読は、外側の操作より後に積まれ、最後の購読として通知を受ける。
+    #[test]
+    fn 破棄の中で始めた購読は外側の操作の後に残る() {
+        struct Restart(Arc<Router>, Arc<Mutex<Vec<u64>>>, Option<MidiSink>);
+        impl Drop for Restart {
+            fn drop(&mut self) {
+                let epoch = begin(&self.0, self.2.take().unwrap());
+                self.1.lock().unwrap().push(epoch);
+            }
+        }
+        for outer in ["start", "failed start", "stop"] {
+            let (next, n) = counting_sink(true);
+            let (r, queue) = (Arc::new(Router::new()), Arc::default());
+            let restart = Restart(r.clone(), Arc::clone(&queue), Some(next));
+            begin(
+                &r,
+                Arc::new(move |_| {
+                    let _ = &restart;
+                    true
+                }),
+            );
+            let push = |e| queue.lock().unwrap().push(e);
+            match outer {
+                "start" => assert!(r.begin_enqueue(Arc::new(|_| true), |e| {
+                    push(e);
+                    true
+                })),
+                "failed start" => assert!(!r.begin_enqueue(Arc::new(|_| true), |_| false)),
+                _ => r.end_enqueue(push),
+            }
+            let last = *queue.lock().unwrap().last().unwrap();
+            r.emit(last, started());
+            assert_eq!(n.load(Ordering::SeqCst), 1, "{outer}");
+        }
+    }
+
     #[test]
     fn inputs_は二重追加を無視し数え直す() {
         let mut i: Inputs<u8> = Inputs::new();

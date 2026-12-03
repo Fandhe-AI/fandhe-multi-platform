@@ -16,10 +16,11 @@
 //!
 //! # 並行性の集約（契約表 2・11）
 //!
-//! ロックは Java の制御ロック 1 本（`MidiHelper.lock`）と、本ファイルの `ROUTER` 1 本だけ。
-//! sink はどちらのロックも持たずに呼ぶ（sink の中から `start` / `stop` を呼べる）。件数の通知は Java が
-//! ロックの中で HandlerThread へ積むため、届く順は確定した順になる。取得順は「Java → Rust」の一方向で、
-//! Rust の `start` / `stop` は `ROUTER` を手放してから JNI を呼ぶ。
+//! ロックは Java の制御ロック 1 本（`MidiHelper.lock`）と、本ファイルの `ROUTER` の 2 本（操作の順序と状態）。
+//! 取得順は「操作の順序 → Java → 状態」の一方向。`start` / `stop` は操作の順序のロックを、採番から Java の操作が
+//! 終わるまで持つ（Rust と Java の epoch を食い違わせない）。状態のロックは手放してから JNI を呼ぶ。
+//! sink の呼び出しと破棄は、どのロックも持たず、Java の操作を終えてから行う（その中から `start` / `stop` を
+//! 呼べる）。件数の通知は Java がロックの中で HandlerThread へ積むため、届く順は確定した順になる。
 //!
 //! 守る範囲: 1 プロセス内の順序、非対応・失敗を成功へ畳まないこと、停止・再生成後の通知の破棄、
 //! 開いたポートの解放。守らない範囲: `onPause` 後の背景受信の停止制御、BLE MIDI の接続
@@ -61,51 +62,76 @@ struct State {
 
 /// epoch・sink・入力ソースごとの running status を 1 本のロックで守る純ロジック（host でテストする）。
 /// sink の呼び出しと、外した sink の破棄はロックの外で行う。
-struct Router(Mutex<State>);
+struct Router {
+    /// `start` / `stop` を採番から Java の操作の終わりまで直列にする。通知の経路は取らない。
+    order: Mutex<()>,
+    state: Mutex<State>,
+}
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 impl Router {
     const fn new() -> Self {
-        Self(Mutex::new(State {
-            epoch: 0,
-            sink: None,
-            parsers: BTreeMap::new(),
-        }))
+        Self {
+            order: Mutex::new(()),
+            state: Mutex::new(State {
+                epoch: 0,
+                sink: None,
+                parsers: BTreeMap::new(),
+            }),
+        }
     }
 
     /// ロックの poison は無視して進める（以後の停止が効かなくなるのを避ける）。
     fn with<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
-        f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
+        f(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// 新しい購読を始める。epoch を進めて旧通知を無効にし、新しい epoch を返す。
-    fn begin(&self, sink: MidiSink) -> u64 {
-        let (epoch, _removed) = self.with(|s| {
+    /// 購読を `sink` に置き換え、新しい epoch で Java の操作 `java` を行う。失敗したら購読を外す。
+    /// 外した sink は、`java` を終えてロックを手放してから破棄する（破棄の中の `start` が後の購読になる）。
+    fn start(
+        &self,
+        sink: MidiSink,
+        java: impl FnOnce(u64) -> Result<(), MidiError>,
+    ) -> Result<(), MidiError> {
+        let (result, _removed) = {
+            let _order = self.order.lock().unwrap_or_else(|e| e.into_inner());
+            let (epoch, old) = self.replace(Some(sink));
+            let result = java(epoch);
+            let failed = result.is_err().then(|| self.detach(epoch));
+            (result, (old, failed))
+        };
+        result
+    }
+
+    /// 購読を外して Java の操作 `java` を行う。以後の通知は epoch 不一致で捨てる。破棄の順は `start` と同じ。
+    fn stop(&self, java: impl FnOnce()) {
+        let _removed = {
+            let _order = self.order.lock().unwrap_or_else(|e| e.into_inner());
+            let (_, old) = self.replace(None);
+            java();
+            old
+        };
+    }
+
+    /// epoch を進めて sink を差し替え、新しい epoch と外した sink を返す。
+    fn replace(&self, sink: Option<MidiSink>) -> (u64, Option<MidiSink>) {
+        self.with(|s| {
             s.epoch += 1;
             s.parsers.clear();
-            (s.epoch, s.sink.replace(sink))
-        });
-        epoch
+            (s.epoch, std::mem::replace(&mut s.sink, sink))
+        })
     }
 
-    /// 購読を外す。以後の通知は epoch 不一致で捨てる。
-    fn end(&self) {
-        let _removed = self.with(|s| {
-            s.epoch += 1;
-            s.parsers.clear();
-            s.sink.take()
-        });
-    }
-
-    /// その epoch の sink だけを外す（開始の失敗・受け手なし）。
-    fn fail(&self, epoch: u64) {
-        let _removed = self.with(|s| {
+    /// その epoch の sink だけを外して返す（開始の失敗・受け手なし）。
+    #[must_use]
+    fn detach(&self, epoch: u64) -> Option<MidiSink> {
+        self.with(|s| {
             if epoch != s.epoch {
                 return None;
             }
             s.parsers.clear();
             s.sink.take()
-        });
+        })
     }
 
     /// `make` が作った通知を現在の epoch の sink へ渡す。false を返されたら受け手なしとして外す。
@@ -117,7 +143,7 @@ impl Router {
         if let Some((sink, ev)) = target
             && !sink(ev)
         {
-            self.fail(epoch);
+            drop(self.detach(epoch));
         }
     }
 
@@ -174,22 +200,17 @@ struct AndroidMidi;
 #[cfg(target_os = "android")]
 impl MidiInput for AndroidMidi {
     fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
-        let epoch = ROUTER.begin(sink);
-        // ROUTER を手放してから JNI を呼ぶ（Java → Rust の一方向を守る）。
-        let result = match call_activity(Some(epoch)) {
+        ROUTER.start(sink, |epoch| match call_activity(Some(epoch)) {
             Some(code) => decode_start(code),
             None => Err(MidiError::Internal),
-        };
-        if result.is_err() {
-            ROUTER.fail(epoch);
-        }
-        result
+        })
     }
 
     fn stop(&self) {
-        ROUTER.end();
         // Java の onDestroy が先に片付けている場合の失敗は無視してよい。
-        let _ = call_activity(None);
+        ROUTER.stop(|| {
+            let _ = call_activity(None);
+        });
     }
 }
 
@@ -355,10 +376,21 @@ mod tests {
         })
     }
 
+    /// Java の操作が成功する `start`。新しい epoch を返す。
+    fn begin(r: &Router, sink: MidiSink) -> u64 {
+        let mut epoch = 0;
+        let java = |e| {
+            epoch = e;
+            Ok(())
+        };
+        assert!(r.start(sink, java).is_ok());
+        epoch
+    }
+
     fn setup(ret: bool) -> (Router, u64, Log) {
         let log = Log::default();
         let r = Router::new();
-        let e = r.begin(sink(&log, ret));
+        let e = begin(&r, sink(&log, ret));
         (r, e, log)
     }
 
@@ -382,7 +414,7 @@ mod tests {
         let r = Router::new();
         r.data(0, 0, &[0x90, 60, 100]);
         let (r2, e, log) = setup(true);
-        r2.end();
+        r2.stop(|| {});
         r2.data(e, 0, &[0x90, 60, 100]);
         r2.started(e, 0, 0);
         assert!(lines(&log).is_empty());
@@ -433,7 +465,8 @@ mod tests {
         struct Probe(Arc<Router>, Arc<AtomicUsize>);
         impl Probe {
             fn check(&self) {
-                assert!(self.0.0.try_lock().is_ok(), "ロックを持ったまま");
+                assert!(self.0.order.try_lock().is_ok(), "順序のロックを持ったまま");
+                assert!(self.0.state.try_lock().is_ok(), "状態のロックを持ったまま");
                 self.1.fetch_add(1, Ordering::SeqCst);
             }
         }
@@ -450,17 +483,16 @@ mod tests {
                 ret
             })
         };
-        let e = r.begin(sink(true));
+        let e = begin(&r, sink(true));
         r.started(e, 0, 0);
         r.sources(e, 1, 0);
         r.data(e, 1, &[0x90, 60, 100]);
         assert_eq!(n.load(Ordering::SeqCst), 3);
-        let e = r.begin(sink(true));
-        r.fail(e);
-        r.begin(sink(true));
-        r.end();
+        assert!(r.start(sink(true), |_| Err(MidiError::Internal)).is_err());
+        begin(&r, sink(true));
+        r.stop(|| {});
         assert_eq!(n.load(Ordering::SeqCst), 6);
-        let e = r.begin(sink(false));
+        let e = begin(&r, sink(false));
         r.started(e, 0, 0);
         assert_eq!(n.load(Ordering::SeqCst), 8);
     }
@@ -470,22 +502,82 @@ mod tests {
     fn restart_inside_sink_survives_old_sink_returning_false() {
         let (r, log) = (Arc::new(Router::new()), Log::default());
         let (r2, next) = (r.clone(), sink(&log, true));
-        let e = r.begin(Arc::new(move |_| {
-            r2.begin(next.clone());
+        let restart = move |_| {
+            begin(&r2, next.clone());
             false
-        }));
+        };
+        let e = begin(&r, Arc::new(restart));
         r.started(e, 0, 0);
         r.started(e + 1, 2, 0);
         assert_eq!(lines(&log), ["started 2 0"]);
     }
 
+    /// 外した sink の破棄の中で始めた購読が、外側の `start` / `stop`（失敗も含む）の後も残って通知を受ける。
     #[test]
-    fn fail_only_detaches_same_epoch() {
+    fn start_inside_dropped_sink_wins_over_outer_operation() {
+        /// 破棄されると新しい購読を始める。2 つ目は Java が今受けている epoch（0 は停止）。
+        struct Restart(Arc<Router>, Arc<Mutex<u64>>, Option<MidiSink>);
+        impl Drop for Restart {
+            fn drop(&mut self) {
+                let java = |e| {
+                    *self.1.lock().unwrap() = e;
+                    Ok(())
+                };
+                assert!(self.0.start(self.2.take().unwrap(), java).is_ok());
+            }
+        }
+        for outer in ["start", "failed start", "stop"] {
+            let (r, java, log) = (Arc::new(Router::new()), Arc::default(), Log::default());
+            let restart = Restart(r.clone(), Arc::clone(&java), Some(sink(&log, true)));
+            begin(
+                &r,
+                Arc::new(move |_| {
+                    let _ = &restart;
+                    true
+                }),
+            );
+            match outer {
+                "start" => {
+                    let op = |e| {
+                        *java.lock().unwrap() = e;
+                        Ok(())
+                    };
+                    assert!(r.start(Arc::new(|_| true), op).is_ok());
+                }
+                "failed start" => {
+                    let op = |_| {
+                        *java.lock().unwrap() = 0;
+                        Err(MidiError::Internal)
+                    };
+                    assert!(r.start(Arc::new(|_| true), op).is_err());
+                }
+                _ => r.stop(|| *java.lock().unwrap() = 0),
+            }
+            r.started(*java.lock().unwrap(), 1, 0);
+            assert_eq!(lines(&log), ["started 1 0"], "{outer}");
+        }
+    }
+
+    /// Java の操作の間は、ほかのスレッドの `start` / `stop` が割り込まない（Rust と Java の epoch が揃う）。
+    #[test]
+    fn java_operations_run_in_epoch_order() {
+        let r = Router::new();
+        let held = || assert!(r.order.try_lock().is_err(), "ほかの操作が割り込める");
+        let java = |_| {
+            held();
+            Ok(())
+        };
+        assert!(r.start(Arc::new(|_| true), java).is_ok());
+        r.stop(held);
+    }
+
+    #[test]
+    fn detach_only_removes_same_epoch() {
         let (r, e, log) = setup(true);
-        r.fail(e - 1);
+        assert!(r.detach(e - 1).is_none());
         r.started(e, 0, 0);
         assert_eq!(lines(&log).len(), 1);
-        r.fail(e);
+        assert!(r.detach(e).is_some());
         r.started(e, 0, 0);
         assert_eq!(lines(&log).len(), 1);
     }

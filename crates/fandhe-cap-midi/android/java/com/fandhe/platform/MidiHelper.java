@@ -34,9 +34,9 @@ import java.util.Set;
 //
 // スレッドとロック: OS のコールバックは専用の HandlerThread で受け、状態の変更は `lock` の
 // 内側で行う（制御ロックはこの 1 本だけ）。`stop` / `onDestroy` は呼び出しスレッドでロックを取り、
-// 同期で close と登録解除を済ませてから戻る。ロック取得順は Java → Rust の一方向
-// （Rust は自分のロックを手放してから本クラスを呼ぶ）。受信（`Receiver.onSend`）はロックを
-// 取らず、`current` の volatile 読みで判定する。Rust の sink に届く通知はロックの外で呼ぶ
+// 同期で close と登録解除を済ませてから戻る。Rust は操作の順序のロックだけを持って本クラスを呼び、
+// 本クラスが `lock` の内側から取るのは Rust の状態のロックだけ（取得順は一方向）。
+// 受信（`Receiver.onSend`）はロックを取らず、`current` の volatile 読みで判定する。Rust の sink に届く通知はロックの外で呼ぶ
 // （入力数は `reportLocked` が HandlerThread へ積む。通知の中から `start` / `stop` を呼んでも止まらない）。
 //
 // ライフサイクル: `onPause` では何もしない（背景での受信継続は守らない範囲）。`onDestroy`
