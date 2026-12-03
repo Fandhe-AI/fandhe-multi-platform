@@ -130,6 +130,140 @@ fn windows_and_linux_build_and_run_delegate_to_cargo() {
     }
 }
 
+// ---- Windows のパッケージ（#1208）----
+
+const WINDOWS_ID: &str =
+    "[package.metadata.fandhe-app.windows]\nidentity-name = \"Example.MyApp\"\n\
+     publisher = \"CN=Example\"\npublisher-display-name = \"Example\"\n";
+
+/// makeappx は Windows でしか動かないため、実行せずに、入れるファイルと引数の全文を固定する。
+#[test]
+fn windows_build_packs_an_unsigned_msix_when_declared() {
+    let app = load(&standalone("msix", WINDOWS_ID), Os::Windows).expect("読める");
+    let e = env(Os::Windows, &["makeappx"], "0");
+    let ops = prepare(&app, &opts(Action::Build, Os::Windows, true), &e).expect("通る");
+    let dir = app.target_dir.join("fandhe").join("my-app").join("windows");
+    let pkg = dir.join("package");
+    let (triple, arch) = match (
+        std::env::consts::ARCH,
+        cfg!(all(windows, target_env = "gnu")),
+    ) {
+        ("aarch64", _) => ("aarch64-pc-windows-msvc", "arm64"),
+        (_, true) => ("x86_64-pc-windows-gnu", "x64"),
+        (_, false) => ("x86_64-pc-windows-msvc", "x64"),
+    };
+
+    let steps = spawns(&ops);
+    assert_eq!(steps.len(), 2);
+    let manifest = app.manifest.display().to_string();
+    assert_eq!(
+        steps[0].args,
+        [
+            "build",
+            "--bin",
+            "my-app-desktop",
+            "--target",
+            triple,
+            "--release",
+            "--manifest-path",
+            &manifest
+        ]
+    );
+    let (d, p) = (
+        pkg.display().to_string(),
+        dir.join("my-app.msix").display().to_string(),
+    );
+    assert_eq!(steps[1].program, "makeappx");
+    assert_eq!(steps[1].args, ["pack", "/o", "/d", &d, "/p", &p]);
+
+    // cargo が成功してから置き場を作り直す。
+    assert!(matches!(&ops[0], Op::Spawn(_)));
+    assert!(matches!(&ops[1], Op::Reset { dir: r, .. } if *r == dir));
+    let exe = app
+        .target_dir
+        .join(triple)
+        .join("release")
+        .join("my-app-desktop.exe");
+    assert!(matches!(&ops[2], Op::Copy { from, to, .. }
+        if *from == exe && *to == pkg.join("my-app-desktop.exe")));
+    let Op::Write { path, body, .. } = &ops[3] else {
+        panic!("{:?}", ops[3]);
+    };
+    assert_eq!(*path, pkg.join("AppxManifest.xml"));
+    assert!(body.contains(&format!(
+        "<Identity ProcessorArchitecture=\"{arch}\" Name=\"Example.MyApp\" Publisher=\"CN=Example\" Version=\"0.1.0.0\" />"
+    )), "{body}");
+    // 画像は manifest が指す 3 枚で、名前どおりの大きさの PNG。
+    let images: Vec<_> = ops
+        .iter()
+        .filter_map(|o| match o {
+            Op::WriteBytes { path, body, .. } => Some((path, *body)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(images.len(), 3);
+    for ((path, png), (name, px)) in images.into_iter().zip([
+        ("StoreLogo.png", 50u32),
+        ("Square150x150Logo.png", 150),
+        ("Square44x44Logo.png", 44),
+    ]) {
+        assert_eq!(*path, pkg.join("Assets").join(name));
+        assert!(body.contains(&format!("Assets\\{name}")));
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(png[16..24], [px.to_be_bytes(), px.to_be_bytes()].concat());
+    }
+    assert!(matches!(ops.last(), Some(Op::Say(s)) if s.contains("未署名")));
+
+    let e = errs(prepare(
+        &app,
+        &opts(Action::Build, Os::Windows, false),
+        &env(Os::Windows, &[], "0"),
+    ));
+    assert!(
+        e.len() == 1 && e[0].contains("makeappx") && e[0].contains("Windows SDK"),
+        "{e:?}"
+    );
+}
+
+/// 宣言の無いアプリの build・run と、宣言したアプリの run は cargo への委譲だけ（makeappx も要らない）。
+#[test]
+fn windows_without_declaration_or_on_run_delegates_to_cargo() {
+    let e = env(Os::Windows, &[], "0");
+    for (tag, toml, action, word) in [
+        ("win-plain-build", "", Action::Build, "build"),
+        ("win-plain-run", "", Action::Run, "run"),
+        ("win-id-run", WINDOWS_ID, Action::Run, "run"),
+    ] {
+        let mut o = opts(action, Os::Windows, false);
+        o.manifest = Some(standalone(tag, toml));
+        let app = load_app(&o, Os::Windows).expect("読める");
+        assert_eq!(
+            prepare(&app, &o, &e).expect("通る"),
+            [Op::Spawn(Step {
+                stage: "cargo",
+                program: SECRET.into(),
+                args: vec![
+                    word.into(),
+                    "--manifest-path".into(),
+                    app.manifest.display().to_string()
+                ],
+                env: vec![]
+            })]
+        );
+    }
+}
+
+/// `eject/windows/` は使えない。黙って無視せず止める。
+#[test]
+fn windows_build_refuses_ejected_files() {
+    let m = standalone("msix-eject", WINDOWS_ID);
+    let dir = m.parent().expect("親").join("eject").join("windows");
+    std::fs::create_dir_all(&dir).expect("作成");
+    std::fs::write(dir.join("AppxManifest.xml"), "<Package/>").expect("書き込み");
+    let e = load(&m, Os::Windows).expect_err("止まる");
+    assert!(e[0].contains("eject/windows/AppxManifest.xml"), "{e:?}");
+}
+
 // ---- macOS（#1454）----
 
 fn macos_bundle(app: &App) -> PathBuf {

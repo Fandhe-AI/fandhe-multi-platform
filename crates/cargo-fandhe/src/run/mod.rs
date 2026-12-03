@@ -6,7 +6,7 @@
 //! - 入力の取得 [`load_app`]・[`detect_env`]: `cargo metadata` と実環境（PATH・rustup・wasm-bindgen の版）から入力を作る
 //! - 実行器 [`execute`]: 手順を順に実行するだけ。判断は持たない
 //!
-//! Windows・Linux は cargo への委譲、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`、#1454）、Web は `web` モジュール、
+//! Windows・Linux は cargo への委譲（パッケージ ID を宣言した Windows の build だけ `windows` モジュール、#1208）、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`、#1454）、Web は `web` モジュール、
 //! Android は `android` モジュール（#1423）、iOS は `ios` モジュール（シミュレータ #1424、実機の `--device` #1425 は `ios_device` も使う）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
 //! 終了コードは `main.rs` が決める（失敗は 1）。エラー文に環境変数の値は出さない（security.md）。
 //! 設計は `docs/architecture/run-build-cli.md`。
@@ -17,6 +17,7 @@ mod ios_device;
 mod macos;
 mod serve;
 mod web;
+mod windows;
 
 pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
@@ -31,8 +32,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::native::{
-    app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay, AppInfo,
-    ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH, WEB_TRIPLE,
+    app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay,
+    windows_manifest, AppInfo, ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH, WEB_TRIPLE,
 };
 use crate::reach::reachable;
 use crate::workspace::{collect, run_metadata, Found};
@@ -194,6 +195,8 @@ pub struct App {
     pub apple_gen: Option<BTreeMap<String, String>>,
     /// `fandhe-app.<ios|macos>.bundle-id`（iOS・macOS のときだけ、対象 OS の分を読む）。iOS は `simctl launch` に渡す。
     pub bundle_id: Option<String>,
+    /// `AppxManifest.xml` の中身。`fandhe-app.windows` を書いたアプリを Windows 向けに build するときだけ作る。
+    pub appx_manifest: Option<String>,
 }
 
 /// 実行環境のスナップショット。判定を純粋にするため、実環境の観測は [`detect_env`] だけが行う。
@@ -201,7 +204,7 @@ pub struct App {
 pub struct Env {
     /// ホストのデスクトップ OS。対応外は `None`。
     pub host: Option<Os>,
-    /// PATH 上にあるコマンド名（`rustup`・`wasm-bindgen`・`wasm-opt`・`cargo-ndk`・`gradle`・`gradle.bat`・`java`・`adb`・`xcrun`）。
+    /// PATH 上にあるコマンド名（`rustup`・`wasm-bindgen`・`wasm-opt`・`cargo-ndk`・`gradle`・`gradle.bat`・`java`・`adb`・`xcrun`・`makeappx`）。
     pub commands: BTreeSet<String>,
     /// `rustup target list --installed`。rustup が無い・取得できないときは `None`（検査を飛ばす）。
     pub installed_targets: Option<BTreeSet<String>>,
@@ -247,6 +250,12 @@ pub enum Op {
         path: PathBuf,
         within: PathBuf,
         body: String,
+    },
+    /// `Write` のバイナリ版（cargo-fandhe に埋め込んだ画像）。
+    WriteBytes {
+        path: PathBuf,
+        within: PathBuf,
+        body: &'static [u8],
     },
     /// 前回の殻の重ね置きが書いたファイルを消す（`dir` の `.fandhe-overlay` に控えがある分だけ。Gradle の
     /// `build/`・`.gradle/` など他のものは消さない。控えの項目が通常ファイルでなければ飛ばし、空になった親ディレクトリは消す）。
@@ -331,11 +340,15 @@ pub fn prepare(app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<Stri
         Os::Android => android::prepare(app, opts, env, &out_dir(app, os)),
         Os::Ios => ios::prepare(app, opts, env, &out_dir(app, os)),
         Os::Macos => macos::prepare(app, opts, env, &out_dir(app, os)),
-        Os::Windows | Os::Linux => desktop_prepare(app, opts, env),
+        Os::Windows => match &app.appx_manifest {
+            Some(m) => windows::prepare(app, opts, env, &out_dir(app, os), m),
+            None => desktop_prepare(app, opts, env),
+        },
+        Os::Linux => desktop_prepare(app, opts, env),
     }
 }
 
-/// Windows・Linux は cargo へ委譲する（ホストとの一致は `check_os` が見る）。
+/// Windows（パッケージ ID を宣言した build を除く）・Linux は cargo へ委譲する（ホストとの一致は `check_os` が見る）。
 fn desktop_prepare(app: &App, opts: &Options, env: &Env) -> Result<Vec<Op>, Vec<String>> {
     if app.bins.is_empty() {
         return Err(vec![
@@ -386,6 +399,10 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             .flatten()
             .find(|p| p["name"].as_str() == Some(name))
     };
+    let appx_manifest = match (os, opts.action) {
+        (Os::Windows, Action::Build) => windows_manifest(&cfg, &info)?,
+        _ => None,
+    };
     let mut app = App {
         name: info.name,
         version: info.version,
@@ -406,6 +423,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         shell_overlay: Vec::new(),
         apple_gen: None,
         bundle_id: None,
+        appx_manifest,
     };
     match os {
         Os::Web => {
@@ -527,6 +545,7 @@ pub fn detect_env(os: Os, action: Action, device: bool) -> Env {
         "java",
         "adb",
         "xcrun",
+        "makeappx",
     ]
     .into_iter()
     .filter(|c| on_path(c))
@@ -590,12 +609,8 @@ pub fn execute(ops: &[Op]) -> Result<(), String> {
                 crate::native::write(dir, files)?;
             }
             Op::Reset { dir, within } => reset_dir(dir, within)?,
-            Op::Write { path, within, body } => {
-                check_within(path, within)?;
-                make_parent(path)?;
-                std::fs::write(path, body)
-                    .map_err(|e| format!("{} を書けません: {e}", path.display()))?;
-            }
+            Op::Write { path, within, body } => write_file(path, within, body.as_bytes())?,
+            Op::WriteBytes { path, within, body } => write_file(path, within, body)?,
             Op::Prune { dir, within } => prune_overlay(dir, within)?,
             Op::Overlay {
                 from,
@@ -622,6 +637,12 @@ pub fn execute(ops: &[Op]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn write_file(path: &Path, within: &Path, body: &[u8]) -> Result<(), String> {
+    check_within(path, within)?;
+    make_parent(path)?;
+    std::fs::write(path, body).map_err(|e| format!("{} を書けません: {e}", path.display()))
 }
 
 fn command(s: &Step) -> Command {

@@ -20,6 +20,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 | --- | --- | --- |
 | macos | gen（macOS の分だけ）→ `cargo build --bin <bin> --target <ホストの triple>` → `.app` を作り直す → 実行体（`Contents/MacOS/<bin>`）・Info.plist（`Contents/Info.plist`）を置く → `codesign --force --sign - --timestamp=none` | build のあと `.app` の中の実行体を直接起動する |
 | windows・linux | `cargo build`。`--os` がホストと違えば止める | `cargo run` |
+| windows（パッケージ ID を宣言したアプリ） | `cargo build --bin <bin> --target <ホストの triple>` → 置き場を作り直す → 実行体・`AppxManifest.xml`・画像 3 枚を置く → `makeappx pack` | `cargo run`（素の exe のままで、パッケージ ID は付かない） |
 | android | gen（Android の分だけ）→ 殻を生成 → `cargo ndk -t <abi>... build --lib` → `gradle :app:assembleDebug`（`--release` は `:app:bundleRelease`、署名必須） | build のあと `adb install -r` → `adb shell am start -W -n <application-id>/com.fandhe.platform.MainActivity` → `adb shell pidof <application-id>`（`--release` は `:app:assembleRelease`） |
 | ios | gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist を置く → `codesign --force --sign - --timestamp=none` | build のあと `xcrun simctl install <UDID> <.app>` → `xcrun simctl launch --terminate-running-process <UDID> <bundle-id>` |
 | ios `--device` | gen（実機の triple）→ `cargo rustc --bin <bin> --target aarch64-apple-ios`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist・`embedded.mobileprovision` を置く → `codesign --force --sign <署名 ID> --entitlements <プロファイル由来> --timestamp=none` | build のあと `xcrun devicectl device install app --device <端末> <.app>` → `xcrun devicectl device process launch --device <端末> --terminate-existing <bundle-id>` |
@@ -164,6 +165,15 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 - run は `open` ではなく `.app` の中の実行体を直接起動します。標準出力と終了コードを残すためです（`open` は子の出力も終了コードも返しません）。
   この起動では、TCC は起動元のターミナルの許可で判定します。アプリ自身の名前で許可ダイアログを確かめるときは `open <.app>` を使うよう案内を出します
 
+### Windows のパッケージ（#1208）
+
+- `[package.metadata.fandhe-app.windows]`（`capability-declaration.md` 7 節）を書いたアプリだけ、`build` が
+  `<target_dir>/fandhe/<package 名>/windows/<package 名>.msix` を作ります。書かないアプリは `cargo build` のままです
+- できる `.msix` は未署名で、署名するまで入りません。証明書はフレームワークから出さず、署名は利用者が `publisher` と同じ subject の証明書で行います。
+  証明書と暗証番号を受け取る口はありません
+- 画像は無地の仮のものです（Android の殻が既定のアイコンで組めるのと同じ扱い）。差し替えはまだありません
+- `makeappx` は Windows でしか動かないため、テストは入れるファイルと引数を固定するだけです。実物で通るかは未確認です
+
 ## 前提の検査
 
 - 実行前に不足を全件集め、1 件 1 行で「何が無いか。直し方」を出します。環境を黙って変えません（`rustup target add` などは案内だけ）
@@ -176,10 +186,11 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   run は `xcrun devicectl` と接続中の実機 1 台。
   macOS は bundle-id と bin 1 つ、Info.plist に `$(` が残っていないこと、
   Info.plist の `CFBundleIdentifier`・`CFBundleExecutable` が bundle-id・bin 名と一致すること。
+  Windows でパッケージ ID を宣言したアプリの build は bin 1 つと `makeappx`（Windows SDK）。
   デスクトップ OS（macOS・Windows・Linux）がホストと違えば、アプリを読む前にその 1 行だけで止めます
 - エラーに環境変数の値を出しません（`security.md`）
 - 子プロセスの失敗は出力をそのまま流し（iOS 実機の署名・端末を扱う段は除く）、最後にどの段（cargo・wasm-bindgen・wasm-opt・cargo-ndk・gradle・adb-install・adb-start・adb-check・
-  codesign・simctl-install・simctl-launch・devicectl-install・devicectl-launch・app）で止まったかを 1 行出します
+  codesign・makeappx・simctl-install・simctl-launch・devicectl-install・devicectl-launch・app）で止まったかを 1 行出します
   （`app` は macOS の run で起動したアプリ自身の非 0 終了）
 
 ## 作り
@@ -206,6 +217,6 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 - iOS・macOS の拡張の組み込み
 - iOS 実機の端末の指定（複数台から選ぶ環境変数）・プロファイルの端末と期限の事前検査
 - macOS の実署名・entitlements の署名・notarization
-- Windows の signtool による署名とパッケージ ID（#1208）
+- Windows のパッケージの署名（利用者が行う）・画像の差し替え（#1208）
 - `versionCode` の設定欄（重ね置きで殻の `app/build.gradle.kts` を置き換えれば上げられる）、`--eject` による殻のファイルの書き出し
 - 既存の `scripts/` を CLI 呼び出しへ寄せること
