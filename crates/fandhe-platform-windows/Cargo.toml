@@ -2,6 +2,7 @@
 name = "fandhe-platform-windows"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の Windows 共通層（メインウィンドウの HWND の保持・COM 初期化ガード・URL を既定の関連付けで開く入口・WinRT 完了をキューへ積む部品。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

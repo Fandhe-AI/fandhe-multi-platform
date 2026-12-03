@@ -2,6 +2,7 @@
 name = "fandhe-cap-home-widget"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform のホームウィジェット（home-widget）の機能 crate（契約・Android/macOS 実装・宣言・Swift。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

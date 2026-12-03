@@ -13,6 +13,12 @@
 
 ## [Unreleased]
 
+### Rust の最低版を 1.88 に決める（#1225）
+
+#### 追加
+
+- 全 crate に `rust-version = "1.88"` を書いた。これより古い Rust では cargo がビルドを止める
+
 ### 描画されない `Screen::text_input` を非推奨にする（Issue #260）
 
 egui・web-dom のどちらにも描画の分岐が無く、置いても入力欄が出なかった。描画を足すと `TextFieldWidget` と二重の実装になるため、

@@ -2,6 +2,7 @@
 name = "fandhe-web-dom"
 version = "0.2.0"
 edition = "2021"
+rust-version.workspace = true
 description = "TASK-4.4-S2（REQ-4 / M3）: fandhe-core の Screen<S>/Node<S> を標準 HTML 要素の DOM ツリーとして出力する最小レンダラ（アクセシビリティ・SEO 重視画面向け、独自レンダラ（wasm+WebGL2）とのハイブリッド方式の一方）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

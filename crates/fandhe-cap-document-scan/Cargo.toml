@@ -2,6 +2,7 @@
 name = "fandhe-cap-document-scan"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の機能 crate: 書類スキャン（iOS の VisionKit・Android の ML Kit Document Scanner）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

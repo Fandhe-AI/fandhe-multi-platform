@@ -2,6 +2,7 @@
 name = "fandhe-platform-android"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の Android 共通層（AndroidApp の保持と JNI 呼び出しの定型。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

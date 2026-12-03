@@ -2,6 +2,7 @@
 name = "fandhe-platform-web"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の Web 共通層（状態の書き戻し・マウントの生存管理と解放・権限の問い合わせ・隠した input・カメラ・音声・Service Worker の土台・クエリの復号。DOM レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
