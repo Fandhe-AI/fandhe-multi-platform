@@ -2,6 +2,7 @@
 name = "fandhe-core"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の共通コア（宣言的 UI DSL・状態管理・AI 型安全 DSL）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

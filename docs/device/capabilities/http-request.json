@@ -5,25 +5,51 @@
   "order": 12,
   "platforms": {
     "ios": {
-      "status": "possible",
-      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+      "status": "done",
+      "detail": "できている（iOS 実機確認待ち）",
+      "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
+      "url": "https://docs.rs/ureq/",
+      "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）。iOS の私設 IPv4 宛てのローカルネットワークの許可の要否は実機で決める（http-request.md §12）",
+      "implStatus": "実装済み（実機確認待ち）",
+      "impl": "crates/fandhe-cap-http-request/src/native.rs（`ureq`）+ src/requests.rs（begin / poll / discard）+ src/contract.rs（検証）+ src/driver.rs（カタログの画面の effect）+ crates/fandhe-core/src/screens/http_request.rs、Issue #1483"
     },
     "android": {
-      "status": "possible",
-      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+      "status": "done",
+      "detail": "できている（Android 実機確認待ち）",
+      "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
+      "url": "https://docs.rs/ureq/",
+      "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）",
+      "implStatus": "実装済み（実機確認待ち）",
+      "impl": "crates/fandhe-cap-http-request/src/native.rs（`ureq`）+ src/requests.rs（begin / poll / discard）+ src/contract.rs（検証）+ src/driver.rs（カタログの画面の effect）+ crates/fandhe-core/src/screens/http_request.rs、Issue #1483"
     },
     "macos": {
-      "status": "possible",
-      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+      "status": "done",
+      "detail": "できている（Mac 目視待ち）",
+      "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
+      "url": "https://docs.rs/ureq/",
+      "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）",
+      "implStatus": "実装済み（Mac 目視待ち）",
+      "impl": "crates/fandhe-cap-http-request/src/native.rs（`ureq`）+ src/requests.rs（begin / poll / discard）+ src/contract.rs（検証）+ src/driver.rs（カタログの画面の effect）+ crates/fandhe-core/src/screens/http_request.rs、Issue #1483"
     },
     "windows": {
-      "status": "possible",
-      "note": "ネイティブの送信（`ureq`）は #1483 の実装の 2 本目"
+      "status": "done",
+      "detail": "できている（Windows 実機確認待ち）",
+      "api": "`ureq`（Rust クレート。OS の API ではなく、Android は `INTERNET` 権限だけ）",
+      "url": "https://docs.rs/ureq/",
+      "note": "実装済み（#1483）。`begin_http_request` / `poll_http_request` / `discard_http_request` と同期の `platform_http_request()`。https 全般とループバック・私設 IPv4 の平文 http だけ。リダイレクトは追わず失敗、本文 8 MiB・期限 15 秒・同時 4 件。2xx 以外も状態コードと本文を返す。カタログの画面（`FANDHE_PROXY_APP=http_request`）は確認用の送信先 `scripts/device/serve-http-echo.mjs` へ送る（実機はビルド時の `FANDHE_HTTP_REQUEST_URL` で Mac の LAN の IP へ）",
+      "implStatus": "実装済み（実機確認待ち）",
+      "impl": "crates/fandhe-cap-http-request/src/native.rs（`ureq`）+ src/requests.rs（begin / poll / discard）+ src/contract.rs（検証）+ src/driver.rs（カタログの画面の effect）+ crates/fandhe-core/src/screens/http_request.rs、Issue #1483"
     },
     "web": {
-      "status": "possible",
-      "note": "ブラウザの `fetch` による非同期の入口は #1483 の実装の 3 本目"
+      "status": "done",
+      "detail": "できている（実ブラウザ確認待ち）",
+      "api": "`fetch`（Fetch API）+ `AbortController`",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API",
+      "safari": "対応（実ブラウザ未確認）",
+      "note": "実装済み（#1483）。非同期の入口だけで、同期の `platform_http_request()` は `Unsupported`。`redirect: \"error\"`・`credentials: \"omit\"`・`cache: \"no-store\"`。期限 15 秒は `AbortController` で打ち切る。discard は `fetch` を取り消すが、枠が空くのは次のマイクロタスクで、同じ呼び出しの中で続けて begin すると `Busy`。CORS で拒否された要求とリダイレクトは区別できず `Network`。カタログの画面は `fandhe-web-dom` の `?screen=http_request` で、確認用の送信先 `scripts/device/serve-http-echo.mjs`（CORS を許す）へ送る",
+      "implStatus": "実装済み（実ブラウザ未確認）",
+      "impl": "crates/fandhe-cap-http-request/src/web.rs（`fetch`）+ src/requests.rs + src/driver.rs（DOM 出力の画面の effect）+ crates/fandhe-platform-web/src/http_body.rs（本文の上限つきの読み取り）+ crates/fandhe-web-dom/src/demo.rs（mount_http_request_screen）+ crates/fandhe-core/src/screens/http_request.rs、Issue #1483"
     }
   },
-  "note": "`fandhe-cap-http-request`。契約は docs/architecture/http-request.md。今は契約と送る前の検証だけで、同期の入口は全 OS で `Unsupported` を返す。表の残り（api・impl 等）は実装の 4 本目で埋める"
+  "note": "`fandhe-cap-http-request`（入口 crate `fandhe` の feature `http-request`）。契約は docs/architecture/http-request.md。http-get（固定 URL への GET、2xx 以外は失敗）と違い、GET・POST・PUT・PATCH・DELETE を送り、2xx 以外の状態コードと本文もアプリへ返す。宛先の検証は http-get と共有（`fandhe_device::http::check_url`）。サーバーの冪等性・利用者の入力で宛先を決めるアプリの SSRF・CORS の設定は守らない"
 }

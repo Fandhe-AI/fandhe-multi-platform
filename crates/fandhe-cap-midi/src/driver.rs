@@ -7,7 +7,7 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_midi`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS / iOS: `apple_midi`（iOS 14 以上。未満は失敗コードを返す）、
+//! モジュールだけを埋める（macOS / iOS: `apple_midi`（iOS 14 以上。未満は `Failed` を届ける）、
 //! Android: `android_midi`（#1400。再生成時は `reset_pending_tracking` を`android_main` が回す登録表（`fandhe_runtime::teardown`）が呼ぶ）、Windows: `windows_midi`（#1402））。それ以外は
 //! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web（#1508 で `fandhe-web-dom` から移した）は
 //! [`platform_midi`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `midi_show_effect`
@@ -19,7 +19,9 @@
 //! 渡し、通知は sink → `CompletionSender` の 1 経路だけで画面へ届く。未適用の通知が
 //! [`MAX_PENDING_BATCHES`] に達したら、追加のノートは送らず数えて捨てる（`dropped`、画面に出す）。
 //! 開始の期限は単調時計（`Instant`）で測り、`Starting` の間だけ `request_repaint_after` で判定を
-//! 予約する。期限切れ後は `stop()` を呼んで遅れて確定した購読を残さない。
+//! 予約する。期限切れ後は購読を止めて、遅れて確定した購読を残さない。
+//!
+//! 画面の分を止めるときは、画面が始めた番号だけを `stop_if` で止める（公開入口が始め直した購読を止めない）。
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
@@ -97,6 +99,8 @@ struct Session {
 struct SessionInner {
     /// 開始待ちの世代・開始時刻（期限判定用）・開始完了と期限切れの排他確定フラグ。
     starting: Option<(u64, Instant, Arc<AtomicU8>)>,
+    /// 画面が最後に始めた購読の番号。
+    number: Option<u64>,
     /// 処理済みの要求世代（`mark_command_taken` の反映前に二重処理しない）。
     handled: u64,
     /// 現在の sink の世代と取りこぼしカウンタ（「消去」の基準を同じカウンタから読む）。
@@ -119,11 +123,26 @@ const SETTLE_EXPIRED: u8 = 2;
 static SESSION: OnceLock<Session> = OnceLock::new();
 
 #[cfg(not(target_arch = "wasm32"))]
+impl SessionInner {
+    /// 画面が始めた購読だけを止める。
+    fn stop(&mut self, input: &Arc<dyn MidiInput>) {
+        if let Some(number) = self.number.take() {
+            input.stop_if(number);
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl Session {
     /// 画面状態（generation 0 から再開）と食い違う記録を捨てる。作り直し前の `handled` が
-    /// 作り直し後の同じ世代の「受信開始」を処理済みとして飲み込むのを防ぐ。poison は無視して進める。
-    fn reset(&self) {
-        *self.inner.lock().unwrap_or_else(|e| e.into_inner()) = SessionInner::default();
+    /// 作り直し後の同じ世代の「受信開始」を処理済みとして飲み込むのを防ぐ。捨てた記録を返す。poison は無視して進める。
+    fn reset(&self) -> SessionInner {
+        std::mem::take(&mut *self.inner.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// 画面の破棄。開き直した画面の世代は最初からになるため、記録も捨てる。
+    fn release(&self, input: &Arc<dyn MidiInput>) {
+        self.reset().stop(input);
     }
 }
 
@@ -261,14 +280,17 @@ fn drive(
                 let dropped = Arc::new(AtomicU64::new(0));
                 inner.dropped = Some((generation, dropped.clone()));
                 let sink = make_sink(sender.clone(), generation, settle, now, deadline, dropped);
-                if let Err(e) = input.start(sink) {
-                    inner.starting = None;
-                    send_update(sender, generation, MidiUpdate::Failed(to_failure(&e)));
+                match input.start(sink) {
+                    Ok(number) => inner.number = Some(number),
+                    Err(e) => {
+                        inner.starting = None;
+                        send_update(sender, generation, MidiUpdate::Failed(to_failure(&e)));
+                    }
                 }
             }
             MidiCommand::Stop => {
                 inner.starting = None;
-                input.stop();
+                inner.stop(input);
             }
         }
     }
@@ -312,7 +334,7 @@ fn drive(
                 expire_start(s, generation)
             }));
             // 遅れて確定した購読を残さない。
-            input.stop();
+            inner.stop(input);
         }
     } else {
         sender.request_repaint_after(deadline - elapsed);
@@ -590,10 +612,21 @@ pub fn shutdown() {
     platform_midi().stop();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた購読だけを止める。
+/// Web の画面はマウントの解放（`release_mount`）が受け持つ。
+#[cfg(not(target_arch = "wasm32"))]
+fn release_screen() {
+    if let Some(s) = SESSION.get() {
+        s.release(platform_midi());
+    }
+}
+
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("midi").on_exit(crate::shutdown);
+    #[cfg(not(target_arch = "wasm32"))]
+    let t = t.on_screen_drop(release_screen);
     #[cfg(target_os = "android")]
     let t = t.on_android_recreate(crate::reset_pending_tracking);
     fandhe_runtime::teardown::register(t);
@@ -663,6 +696,8 @@ mod tests {
         error: Mutex<Option<MidiError>>,
         auto_started: Option<usize>,
         sink: Mutex<Option<MidiSink>>,
+        /// 最後に振った番号と、動いている購読の番号。
+        numbers: Mutex<(u64, Option<u64>)>,
         stops: AtomicUsize,
     }
 
@@ -672,29 +707,45 @@ mod tests {
                 error: Mutex::new(error),
                 auto_started,
                 sink: Mutex::new(None),
+                numbers: Mutex::default(),
                 stops: AtomicUsize::new(0),
             })
         }
         fn sink(&self) -> MidiSink {
             self.sink.lock().unwrap().clone().expect("sink")
         }
+        fn running(&self) -> Option<u64> {
+            self.numbers.lock().unwrap().1
+        }
     }
 
     impl MidiInput for Fake {
-        fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
+        fn start(&self, sink: MidiSink) -> Result<u64, MidiError> {
             if let Some(e) = self.error.lock().unwrap().take() {
                 return Err(e);
             }
             *self.sink.lock().unwrap() = Some(sink.clone());
+            let number = {
+                let mut n = self.numbers.lock().unwrap();
+                n.0 += 1;
+                n.1 = Some(n.0);
+                n.0
+            };
             if let Some(n) = self.auto_started {
                 sink(MidiEvent::Started {
                     sources: n,
                     failed: 0,
                 });
             }
-            Ok(())
+            Ok(number)
+        }
+        fn stop_if(&self, number: u64) {
+            if self.running() == Some(number) {
+                self.stop();
+            }
         }
         fn stop(&self) {
+            self.numbers.lock().unwrap().1 = None;
             self.stops.fetch_add(1, Ordering::SeqCst);
         }
     }
@@ -897,6 +948,42 @@ mod tests {
             MidiPhase::Failed(MidiFailure::Failed(m)) if m == START_TIMEOUT
         ));
         assert_eq!(fake.stops.load(Ordering::SeqCst), 1);
+    }
+
+    /// 画面の停止・期限切れ・破棄は、公開入口が始め直した購読を止めない。
+    #[test]
+    fn screen_only_stops_its_own_subscription() {
+        for by in ["stop", "expire", "drop"] {
+            let fake = Fake::new(None, None);
+            let (mut state, sender, rx, session) = run(&fake);
+            let input: Arc<dyn MidiInput> = fake.clone();
+            let public = input.start(Arc::new(|_| true)).unwrap();
+            let mut deadline = Duration::from_secs(5);
+            match by {
+                "stop" => stop(&mut state),
+                "expire" => deadline = Duration::ZERO,
+                _ => session.release(&input),
+            }
+            drive(&state, &sender, &input, &session, deadline);
+            pump(&mut state, &rx);
+            assert_eq!(fake.running(), Some(public), "{by}");
+        }
+    }
+
+    /// 始め直しに失敗しても、画面が前に始めた購読の番号は残り、後で止められる。
+    #[test]
+    fn failed_restart_keeps_the_previous_number() {
+        let fake = Fake::new(None, Some(0));
+        let (_state, sender, _rx, session) = run(&fake);
+        let input: Arc<dyn MidiInput> = fake.clone();
+        *fake.error.lock().unwrap() = Some(MidiError::Internal);
+        let mut state = MidiShowState::default();
+        state.generation = 1;
+        start(&mut state);
+        drive(&state, &sender, &input, &session, Duration::from_secs(5));
+        assert!(fake.error.lock().unwrap().is_none(), "始め直しが失敗した");
+        session.release(&input);
+        assert_eq!(fake.running(), None);
     }
 
     #[test]

@@ -215,7 +215,7 @@ accept = { "text/plain" = [".txt"] }
 | `windows.capabilities` | #1208 で必要になれば足す |
 | `shortcuts`・`file_handlers` の値をアプリが差し替える手段 | 作らない。iOS の `UIApplicationShortcutItems`・`CFBundleDocumentTypes` と同じく機能 crate の固定値。別の項目が要る利用者が出たら、全 OS をまとめて設計する（#1627） |
 | 基礎 manifest と機能の `web.manifest` の配列の和集合 | 作らない。同じメンバーを両方が書くとエラー（7 節）。アプリ自身の項目を機能の項目と並べたい要望が出たら足す（#1627） |
-| 形式の版番号 | 未知キーの拒否で足りる。要否は #1224 で判断する |
+| 形式の版番号 | 付けない。未知キーの拒否と crate の版で足りる（`versioning-policy.md` の 2.2 節、#1224） |
 | 到達判定（対象アプリが使う機能だけを生成に入れる） | 実装済み（`crates/cargo-fandhe/src/reach.rs`、#1176）。次を満たす: `cargo tree` の文字列解析に頼らず、`cargo metadata` の `resolve` の package ID で対応付ける / feature の統合が他の workspace member から混ざらない（`resolve.nodes[].features` は使わず、アプリの `default` から feature を自前で活性化する。辺は通常依存のみ） / 対象 OS 限定の依存（`[target.'cfg(...)'.dependencies]`）を含める / 取得元違いの同名同版を区別する / default-members に左右されない |
 | MainActivity を指す alias（ランチャーアイコンの切り替え等） | 使う機能が無い。必要になった issue で足す |
 | `<application>` の属性（`localeConfig` 等） | アプリ全体の値で、機能の宣言に書かない。例外はバックアップ規則の 2 属性（`backup-exclusions` があるときだけ gen が出す）。アプリは `fandhe-app.android.application-attributes` で殻の Manifest に足せる（§7） |

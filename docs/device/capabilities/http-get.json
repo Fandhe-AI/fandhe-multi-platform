@@ -46,7 +46,7 @@
       "api": "`fetch`（Fetch API）+ `AbortController`",
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API",
       "safari": "対応",
-      "note": "`#[fandhe::main]`（egui の canvas）の Web では `platform_http_get()` が `Unsupported` を返す（ブラウザの `fetch` は非同期で、同期の `Http::get` に載らない）。状態型に依存しない非同期の入口は #1456 の後続。実装済み（Issue 旧#985）。GET 限定・`redirect: \"error\"`・`credentials: \"omit\"`。本文上限（8 MiB）・タイムアウト（15 秒）・件数上限（100）・JSON 解析は `fandhe_device::http`（`MAX_BODY_BYTES`/`TIMEOUT`/`MAX_ITEMS`/`parse_items`）を desktop 実装と共有する。実ブラウザでの確認は未了",
+      "note": "`#[fandhe::main]`（egui の canvas）の Web では `platform_http_get()` が `Unsupported` を返す（ブラウザの `fetch` は非同期で、同期の `Http::get` に載らない）。Web で読み取るアプリは http-request の `begin_http_request(Request::new(Method::Get, url))` を使う（http-get の非同期の入口は作らない、http-request.md §10）。実装済み（Issue 旧#985）。GET 限定・`redirect: \"error\"`・`credentials: \"omit\"`。本文上限（8 MiB）・タイムアウト（15 秒）・件数上限（100）・JSON 解析は `fandhe_device::http`（`MAX_BODY_BYTES`/`TIMEOUT`/`MAX_ITEMS`/`parse_items`）を desktop 実装と共有する。実ブラウザでの確認は未了",
       "sourceName": [
         "HTTP 取得"
       ],

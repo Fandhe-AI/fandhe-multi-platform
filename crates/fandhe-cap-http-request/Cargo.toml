@@ -2,15 +2,48 @@
 name = "fandhe-cap-http-request"
 version = "0.2.0"
 edition = "2024"
-description = "fandhe-multi-platform の http-request（HTTP の送信。GET・POST・PUT・PATCH・DELETE）の機能 crate（契約・検証・宣言。レンダラ非依存）"
+rust-version.workspace = true
+description = "fandhe-multi-platform の http-request（HTTP の送信。GET・POST・PUT・PATCH・DELETE）の機能 crate（契約・検証・ネイティブと Web の送信・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 
 [dependencies]
+# カタログの画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
+fandhe-core = { workspace = true }
 # 宛先 URL の検証（`check_url`）と本文の上限（`MAX_BODY_BYTES`）。http-get・背景ダウンロード・アップロードと共有する
 # （consumer-app-structure.md §8、http-request.md §2）。
 fandhe-device = { workspace = true }
+# 非同期の入口の結果が届いたときの再描画（`request_repaint`）と終了処理の登録表（`teardown`）。egui には依存しない。
+fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
+
+# ネイティブの送信（http-request.md §9）。wasm32 では `getrandom` が解決できないため native に限る（http-get と同じ）。
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { workspace = true }
+# `ureq` が Trace のログへ URL のクエリ・認証ヘッダ・本文を出す経路を、ビルドの時点で消す。feature はビルド全体へ
+# 効くため、この crate を使うアプリでは Trace のログが消え（Debug 以下は残る）、他の `max_level_*` と併用できない。
+# 理由と制約は http-request.md §6。
+log = { version = "0.4", features = ["max_level_debug"] }
+
+# Web の送信（`web.rs`、http-request.md §9）。ブラウザの `fetch` と `AbortController`。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# 本文の上限つきの読み取り（`read_body_limited`。http-get と共有する）。
+fandhe-platform-web = { workspace = true }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = [
+  "Window",
+  "AbortController",
+  "AbortSignal",
+  "Headers",
+  "Performance",
+  "RequestCache",
+  "RequestCredentials",
+  "RequestInit",
+  "RequestRedirect",
+  "Response",
+] }
 
 # 機能宣言（capability-declaration.md）。権限は http-get と同じ（http-request.md §2）。
 [package.metadata.fandhe]

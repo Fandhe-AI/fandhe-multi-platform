@@ -2,6 +2,7 @@
 name = "fandhe-cap-http-get"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の http-get（HTTP 取得・GET 限定）の機能 crate（契約・共通実装・Web 実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
@@ -20,11 +21,15 @@ thiserror = { workspace = true }
 # wasm32 では `getrandom` が解決できないため、`ureq` の共通実装（`UreqHttp`）は native に限る。
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { workspace = true }
+# `ureq` が Trace のログへ URL のクエリ・応答の本文を出す経路を、ビルドの時点で消す。feature はビルド全体へ
+# 効くため、この crate を使うアプリでは Trace のログが消え（Debug 以下は残る）、他の `max_level_*` と併用できない。
+# 理由と制約は http-request.md §6。
+log = { version = "0.4", features = ["max_level_debug"] }
 
 # Web 実装（`web.rs`）はブラウザの `fetch` を使う。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# 本文の上限つきの読み取り（`read_body_limited`。http-request と共有する）。
 fandhe-platform-web = { workspace = true }
-js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = [
@@ -35,11 +40,6 @@ web-sys = { workspace = true, features = [
   "RequestRedirect",
   "RequestCredentials",
   "Response",
-  "Headers",
-  # 本文を一括確保せず `ReadableStream` で逐次読み取りながら `MAX_BODY_BYTES` を適用する。
-  "ReadableStream",
-  "ReadableStreamDefaultReader",
-  "ReadableStreamReadResult",
 ] }
 
 # 機能宣言（capability-declaration.md）。現行の Manifest と突き合わせ済み（cargo-fandhe の tests）。

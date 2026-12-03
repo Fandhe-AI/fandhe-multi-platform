@@ -5,14 +5,15 @@
 fandhe でアプリを新しく作り、端末機能を足し、各 OS で動かして配布物を作るまでの手順です。
 本書のコマンドとコードは、リポジトリの外の新しいディレクトリで本書どおりに写して確かめました（13 節）。
 
-v1 前のため API は変わることがあります。crates.io には未公開で、依存は git か path で書きます。
+v1 前のため API は変わることがあります（変更と移行手順は `CHANGELOG.md`、版の上げ方は `docs/architecture/versioning-policy.md`）。
+crates.io には未公開で、依存は git か path で書きます。
 iOS の `cargo fandhe run`・`build` はシミュレータだけで、実機は未対応です（8.5 節）。
 
 ## 1. 前提
 
 | 対象 | 要るもの |
 | --- | --- |
-| 共通 | rustup・cargo（stable）。本書は Rust 1.99.1 で確かめた（当時はリポジトリも 1.99.1 に固定。2026-11-28 から stable に追従） |
+| 共通 | rustup・cargo（stable）。最低版は Rust 1.88。本書は Rust 1.99.1 で確かめた（当時はリポジトリも 1.99.1 に固定。2026-11-28 から stable に追従） |
 | macOS | Xcode（コマンドラインツールを含む） |
 | iOS | Xcode（コマンドラインツールだけでは足りない。`xcode-select` で選ぶ）・iOS のシミュレータ、Rust の iOS シミュレータ target |
 | Linux | `build-essential`・`pkg-config`。実行には `libxcursor1`・`libxi6`・`libxkbcommon-x11-0`（Ubuntu/Debian の例） |
@@ -320,25 +321,31 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
   （デスクトップは同期の `platform_file_picker()` の `pick()` を使います）。機能ごとに使える OS は各機能 crate の doc を見ます
 - 取り出さない要求は残って次の `begin_*` を断らせるため、不要になったら `discard_*` で捨てます
 
-### 5.2 自分で起こした別スレッドの結果を戻す
+### 5.2 API へ送って結果を状態へ戻す（http-request）
 
-API への送信のように、自分で別スレッドを起こす処理も、結果は `tx.send` で状態へ戻します。
-ボタンで積んだ操作を別スレッドで送り、終わったら一覧を状態へ戻す例です（feature は要りません）。
-`std::thread::spawn` を使うため、この例はネイティブ（Web 以外）専用です。Web（wasm32）では panic します。
+API への送信も 5.1 節と同じ begin / poll / discard の形で書きます（feature `http-request`）。
+ボタンで積んだ操作を 1 件ずつ `POST` し、届いたら一覧を状態へ戻す例です。別スレッドを起こさないため、Web でも同じコードで動きます。
+送り先は確認用のサーバー（fandhe のリポジトリの `scripts/device/serve-http-echo.mjs`。`/echo` が受けた本文をそのまま返す）です。
+`node scripts/device/serve-http-echo.mjs` で 127.0.0.1:8788 に立ちます。
 
 ```rust
 // Android は生成される `android_main` が `no_mangle` を伴うため deny へ緩める。
 #![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
 #![cfg_attr(target_os = "android", deny(unsafe_code))]
 
+use std::time::Duration;
+
 use fandhe::app::{CompletionSender, ProxyApp, ProxyAppDyn};
+use fandhe::http_request::{Method, Request, begin_http_request, poll_http_request};
 use fandhe::{Screen, WidgetId, egui};
 
-/// 画面の状態。`queue` がボタンで積んだ操作、`sending` が処理中の旗。
+const API: &str = "http://127.0.0.1:8788/echo";
+
+/// 画面の状態。`queue` がボタンで積んだ操作、`request` が送っている要求の id で、二重に送らないための旗を兼ねる。
 #[derive(Default)]
 pub struct Tasks {
     queue: Vec<String>,
-    sending: bool,
+    request: Option<u64>,
     items: Vec<String>,
     error: String,
 }
@@ -351,38 +358,51 @@ fn screen(_: &Tasks) -> Screen<Tasks> {
     Screen::new("タスク")
         .button(WidgetId::from_raw(1), "足す", add)
         .dynamic_text(|s: &Tasks| format!("一覧: {}", s.items.join("、")))
-        .dynamic_text(|s: &Tasks| if s.sending { "送っています".into() } else { s.error.clone() })
-}
-
-/// 別スレッドで走る処理（API へ送り、一覧を取り直す）。ここでは送った分をそのまま返す。
-fn send_to_api(ops: Vec<String>) -> Result<Vec<String>, String> {
-    Ok(ops)
+        .dynamic_text(|s: &Tasks| if s.request.is_some() { "送っています".into() } else { s.error.clone() })
 }
 
 fn effect(s: &Tasks, tx: &CompletionSender<Tasks>) {
-    // effect は毎フレーム呼ばれる。処理中の旗を見ないと、同じ操作で別スレッドを二重に起こす。
-    if s.queue.is_empty() || s.sending {
+    // 受け取る。届くまでは `None` なので、読み直しを予約する。
+    if let Some(id) = s.request {
+        match poll_http_request(id) {
+            // 2xx 以外も `Ok` で届く。成否は状態コードで分ける。
+            Some(Ok(response)) if (200..300).contains(&response.status) => {
+                let title = String::from_utf8_lossy(&response.body).into_owned();
+                let _ = tx.send(Box::new(move |s: &mut Tasks| {
+                    s.request = None;
+                    s.items.push(title);
+                    s.error.clear();
+                }));
+            }
+            Some(other) => {
+                let error = match other {
+                    Ok(response) => format!("断られました（{}）", response.status),
+                    Err(e) => e.to_string(),
+                };
+                let _ = tx.send(Box::new(move |s: &mut Tasks| {
+                    s.request = None;
+                    s.error = error;
+                }));
+            }
+            None => tx.request_repaint_after(Duration::from_millis(100)),
+        }
         return;
     }
-    let tx_thread = tx.clone();
+    // 送る。id は次のフレームの先頭で状態に入るため、それまで effect は呼ばれず二重には送らない。
+    let Some(title) = s.queue.first() else {
+        return;
+    };
+    let request = Request::new(Method::Post, API)
+        .header("Content-Type", "text/plain; charset=utf-8")
+        .body(title.clone().into_bytes());
+    let begun = begin_http_request(request);
     let _ = tx.send(Box::new(move |s: &mut Tasks| {
-        // 旗を立てるのと操作を取り出すのを、同じ処理の中で行う。
-        s.sending = true;
-        let ops = std::mem::take(&mut s.queue);
-        std::thread::spawn(move || {
-            let result = send_to_api(ops);
-            // 成功も失敗も状態へ戻し、どちらでも旗を下ろす。
-            let _ = tx_thread.send(Box::new(move |s: &mut Tasks| {
-                s.sending = false;
-                match result {
-                    Ok(items) => {
-                        s.items.extend(items);
-                        s.error.clear();
-                    }
-                    Err(e) => s.error = e,
-                }
-            }));
-        });
+        // 送った操作を取り出すのも、旗を立てるのと同じ処理の中で行う。断られた操作も捨て、失敗を表示する。
+        s.queue.remove(0);
+        match begun {
+            Ok(id) => s.request = Some(id),
+            Err(e) => s.error = e.to_string(),
+        }
     }));
 }
 
@@ -392,14 +412,17 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 }
 ```
 
-- 二重に起こさない: effect は毎フレーム呼ばれるため、処理中の旗（`sending`）を見ます。旗を立てるのと操作を取り出すのは、
-  `tx.send` で積んだ同じ処理の中で行います。積んだ処理は次のフレームの先頭で effect より先に流れるため、旗が立つ前に
-  effect がもう一度起こすことはありません
-- 失敗を戻す: 別スレッドは成功も失敗も `tx.send` で戻し、どちらでも旗を下ろします。失敗を戻さないと旗が立ったままになり、
-  以後の操作が送られません
-- `CompletionSender` は `clone` して別スレッドへ渡せます。`send` は描画ループを起こすため、入力が無くても結果が画面に出ます
-- Web では別スレッドの代わりに、アプリに `wasm-bindgen-futures` を足して `wasm_bindgen_futures::spawn_local` で
-  非同期の処理を起こし、同じく終わりで `tx_thread.send` を呼びます。旗の扱いは上と同じです
+- 二重に送らない: effect は毎フレーム呼ばれるため、送っている要求の id（`request`）を旗にします。begin の結果は
+  `tx.send` で積んだ処理の中で状態へ入れます。積んだ処理は次のフレームの先頭で effect より先に流れるため、id が入る前に
+  effect がもう一度送ることはありません
+- 失敗を戻す: 送る前の検証に外れた・同時の要求が多すぎる（`Busy`）・期限切れ・通信の失敗は `Err`、2xx 以外は `Ok` の状態コードで
+  届きます。どれも状態へ戻して旗を下ろします。戻さないと旗が立ったままになり、以後の操作が送られません
+- `poll_http_request` は結果を 1 回だけ返します。待ちをやめるときは `discard_http_request(id)` を呼びます（サーバーが処理しないことは意味しません）。
+  画面と一緒に要求を捨てる書き方は、`skills/fandhe-app/reference.md` 5 節の `Ticket` です
+- 宛先は `https://` と、ループバック・私設 IPv4 の `http://` だけです。Web ではサーバーが CORS で許す必要があります
+- 読むだけなら `Request::new(Method::Get, url)` です。Web では http-get の同期の入口が `Unsupported` を返すため、こちらを使います
+- HTTP 以外で自分で別スレッドを起こす処理（ネイティブ）も、`CompletionSender` を `clone` して渡し、終わりで `tx.send` を呼び、
+  旗の扱いは上と同じにします
 
 ## 6. 権限の説明文を書く
 
@@ -677,7 +700,7 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | --- | --- |
 | 2 節の `cargo install --git` | 入った |
 | 4 節・5 節の `cargo fandhe run` | 画面が出て、接続状態（Wi-Fi）が出る |
-| 5.1 節・5.2 節の例（依存は path） | `cargo clippy` が警告なしで通る。effect と積んだ処理をフレームの順に流す試験で、5.2 節は 2 件が一覧に入って旗が下り、5.1 節は macOS で `Unsupported` の文言が状態に入る |
+| 5.1 節・5.2 節の例（依存は path） | `cargo clippy` が警告なしで通る。effect と積んだ処理をフレームの順に流す試験で、5.1 節は macOS で `Unsupported` の文言が状態に入る。5.2 節は確認用のサーバー（`serve-http-echo.mjs`）へ 2 件を送って一覧に入り、旗が下りる。サーバーを止めると失敗の文言が状態に入る。5.2 節は `--target wasm32-unknown-unknown` の `cargo check` も通る |
 | 6.1 節の説明文なしの `cargo fandhe gen` | 6.1 節の 2 行で終了コード 1 |
 | 6.2 節の説明文ありの `cargo fandhe check`・`gen` | 終了コード 0。Info.plist に文言、Manifest に権限 |
 | 8.1 節の macOS の `build`・`run`（マイク録音 `mic-record` を選んだアプリ、依存は path） | `.app` ができ、Info.plist に説明文が入り、`codesign -dv` が通る。`run` で画面が出る。説明文を外した `.app` を `open` すると、マイクを求めた時点で TCC に異常終了させられる |

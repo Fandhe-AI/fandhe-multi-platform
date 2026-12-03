@@ -2,6 +2,7 @@
 name = "fandhe-cap-url-scheme"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "カスタム URL scheme の受信（fandhe://）の機能 crate。契約・effect ドライバ・OS 別実装・宣言を 1 crate に集める"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

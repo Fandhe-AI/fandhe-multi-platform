@@ -116,6 +116,9 @@ use fandhe_core::screens::haptics_tap::{
 use fandhe_core::screens::http_fetch::{
     current_screen as current_http_fetch_screen, HttpFetchState,
 };
+use fandhe_core::screens::http_request::{
+    current_screen as current_http_request_screen, HttpRequestState,
+};
 use fandhe_core::screens::local_fonts_show::{
     current_screen as current_local_fonts_screen, LocalFontsShowState,
 };
@@ -1043,6 +1046,22 @@ pub fn mount_http_fetch_screen(root_id: &str) -> Result<(), JsValue> {
         current_http_fetch_screen(&initial_state),
         initial_state,
         fandhe_cap_http_get::driver::http_fetch_effect,
+    )
+}
+
+/// `root_id` が指す要素へ端末機能「HTTP の送信」（Issue #1483）をマウントする検証専用エントリポイント。
+/// `fandhe_cap_http_request::driver::http_request_effect` が公開の非同期の入口（ブラウザの `fetch`）で送る。
+/// 送信先は確認用のサーバー（`scripts/device/serve-http-echo.mjs`）。
+#[wasm_bindgen]
+pub fn mount_http_request_screen(root_id: &str) -> Result<(), JsValue> {
+    let root = root_element(root_id)?;
+
+    let initial_state = HttpRequestState::default();
+    super::mount::mount_with_effect(
+        root,
+        current_http_request_screen(&initial_state),
+        initial_state,
+        fandhe_cap_http_request::driver::http_request_effect,
     )
 }
 

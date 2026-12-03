@@ -2,6 +2,7 @@
 name = "fandhe-macros"
 version = "0.2.0"
 edition = "2024"
+rust-version.workspace = true
 description = "fandhe-multi-platform の `#[fandhe::main]`（各 OS の入口を生成する属性）。利用者は入口 crate `fandhe` 経由で使う"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"

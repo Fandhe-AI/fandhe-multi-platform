@@ -4,10 +4,43 @@
 //! 捨てる入力は、ネイティブでも断って挙動をそろえる。`Debug` はヘッダの値・本文・URL の userinfo・パス・クエリを出さない。
 
 use std::fmt;
+use std::time::Duration;
 
 use fandhe_device::http::{MAX_BODY_BYTES, check_url};
 
 use crate::error::HttpRequestError;
+
+/// 期限（§5。http-get と同じ値）。起点は送信の開始で、応答の本文の読み終わりまでを含む。
+/// ネイティブは `ureq` の `timeout_global`、Web は `AbortController` のタイマーに使う。
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(15);
+
+/// 起点 `started_ms` から期限までの残り（ms、切り上げ）。過ぎていれば `None`（§5）。時刻は同じ単調時計の ms
+/// （Web は `performance.now()`）。Web は begin の時点を起点にし、送る前にこれで確かめて残りでタイマーを張る。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn remaining_ms(started_ms: f64, now_ms: f64) -> Option<i32> {
+    let left = TIMEOUT.as_millis() as f64 - (now_ms - started_ms);
+    (left > 0.0).then(|| left.ceil() as i32)
+}
+
+/// 期限を過ぎて届いた結果を `Timeout` に替える（§5「期限を過ぎて届いた応答は成功にしない」）。Web が結果を
+/// 届ける直前に呼ぶ。begin の後に同期の処理が続いてタイマーが遅れて張られても、begin からの期限を守る。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn settle(
+    outcome: Result<Response, HttpRequestError>,
+    started_ms: f64,
+    now_ms: f64,
+) -> Result<Response, HttpRequestError> {
+    match remaining_ms(started_ms, now_ms) {
+        Some(_) => outcome,
+        None => Err(HttpRequestError::Timeout),
+    }
+}
+
+/// 失敗（`Redirected`）にする状態コード（§5）。全 3xx。Web は 301・302・303・307・308 をブラウザが
+/// `redirect: "error"` で通信の失敗にするため、ここへ来るのは 304 などの残り（ネイティブとそろえる）。
+pub(crate) fn is_redirect(status: u16) -> bool {
+    (300..400).contains(&status)
+}
 
 /// URL の長さの上限（バイト）。
 const MAX_URL_BYTES: usize = 8 * 1024;
@@ -147,14 +180,23 @@ pub trait HttpRequest: Send + Sync {
 
 /// 同期の入口の実装を返す。
 ///
-/// 今はすべての OS で、検証を通した後に `Unsupported` を返す（成功を偽装しない）。ネイティブの `ureq` の実装は
-/// 実装の 2 本目（http-request.md §13）で入る。wasm32 はその後も `Unsupported`（ブラウザの `fetch` は非同期のため）。
+/// ネイティブ（macOS・Windows・Linux・iOS・Android）は `ureq` で送る実装で、期限（15 秒）で必ず戻る。
+/// wasm32 は検証の後に `Unsupported` を返す実装（ブラウザの `fetch` は非同期で同期の入口に載らない。成功を偽装しない）。
 pub fn platform_http_request() -> Box<dyn HttpRequest> {
-    Box::new(UnsupportedHttpRequest)
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Box::new(crate::native::UreqHttpRequest)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Box::new(UnsupportedHttpRequest)
+    }
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 struct UnsupportedHttpRequest;
 
+#[cfg(any(target_arch = "wasm32", test))]
 impl HttpRequest for UnsupportedHttpRequest {
     fn send(&self, request: &Request) -> Result<Response, HttpRequestError> {
         validate(request)?;
@@ -269,6 +311,36 @@ mod tests {
     use super::*;
 
     const URL: &str = "https://api.example.com/tasks";
+
+    fn ok() -> Result<Response, HttpRequestError> {
+        Ok(Response {
+            status: 200,
+            content_type: None,
+            body: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn response_after_deadline_from_begin_is_timeout() {
+        // begin（1000ms）から 15 秒を過ぎて届いた応答は、タイマーが後から張られていても成功にしない。
+        assert_eq!(
+            settle(ok(), 1_000.0, 16_000.0),
+            Err(HttpRequestError::Timeout)
+        );
+        assert_eq!(
+            settle(ok(), 1_000.0, 20_000.0),
+            Err(HttpRequestError::Timeout)
+        );
+        assert_eq!(settle(ok(), 1_000.0, 15_999.0), ok());
+    }
+
+    #[test]
+    fn remaining_counts_from_begin() {
+        // 送る前に 4 秒の同期処理が挟まれば、タイマーは残りの 11 秒で張る。
+        assert_eq!(remaining_ms(1_000.0, 5_000.0), Some(11_000));
+        assert_eq!(remaining_ms(1_000.0, 15_999.5), Some(1));
+        assert_eq!(remaining_ms(1_000.0, 16_000.0), None);
+    }
 
     fn post() -> Request {
         Request::new(Method::Post, URL)
@@ -428,8 +500,8 @@ mod tests {
     }
 
     #[test]
-    fn sync_entry_validates_then_reports_unsupported() {
-        let http = platform_http_request();
+    fn wasm32_sync_entry_validates_then_reports_unsupported() {
+        let http = UnsupportedHttpRequest;
         assert_eq!(
             http.send(&Request::new(Method::Get, "http://example.com/")),
             Err(HttpRequestError::InvalidRequest("unsupported url"))
@@ -438,6 +510,19 @@ mod tests {
             http.send(&post()),
             Err(HttpRequestError::Unsupported("http_request"))
         );
+    }
+
+    #[test]
+    fn every_3xx_is_a_redirect() {
+        for (status, want) in [
+            (299, false),
+            (300, true),
+            (304, true),
+            (399, true),
+            (400, false),
+        ] {
+            assert_eq!(is_redirect(status), want, "{status}");
+        }
     }
 
     #[test]

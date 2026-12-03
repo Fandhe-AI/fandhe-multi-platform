@@ -22,13 +22,14 @@
 //!
 //! # 並行性（契約表 2・11）
 //!
-//! ロックは `ROUTER` 1 本だけ。sink はそのロックの内側で呼ぶ（`stop` が戻った後に sink が走らない
-//! 保証。sink は mpsc 送信と atomic だけでブロックしない）。ハンドラ内では `.get()` しない。
+//! ロックは `ROUTER` 1 本だけ。sink はロックの外で呼ぶ（sink の中から `start` / `stop` を呼べる）。
+//! ハンドラ内では `.get()` しない。
 //!
-//! 守る範囲: 1 プロセス内の順序、失敗を成功へ畳まないこと、`stop` 後に sink を呼ばないこと、
+//! 守る範囲: 1 プロセス内の順序、失敗を成功へ畳まないこと、古い epoch の通知を捨てること、
 //! 全経路でのハンドラ解除と `Close`。演奏内容・デバイス ID・HRESULT はログへ出さない（A09）。
 //! 守らない範囲: 他アプリがポートを排他で開いている場合（開けない入力として `failed` に数える）、
-//! 複数ポート間の厳密な到着順、抜き差し確定との時間差による件数表示の一時的な食い違い。
+//! 複数ポート間の厳密な到着順、抜き差し確定との時間差による件数表示の一時的な食い違い、
+//! 開始確定の直前に届いたノート、停止と行き違いの通知（受け手が捨てる）。
 //! `FromIdAsync` はワーカー内で待たない。`Completed` ハンドラが `Cmd::Opened`（epoch・id 付き）を
 //! キューへ戻し、待機中も `Stop` / 抜き差しを処理できる。取り消し・世代不一致・抜去済み・古い要求で遅れて
 //! 開いたポートは `Opened` の処理で必ず `Close` する。`Started` は保留中の open が 0 件になってから流す。
@@ -42,73 +43,71 @@ use std::sync::{Arc, Mutex};
 use crate::contract::{MidiEvent, MidiInput, MidiSink};
 use crate::error::MidiError;
 
-/// epoch と sink を 1 本のロックで守る純ロジック（host でテストする）。
-#[derive(Default)]
-struct Router {
+struct State {
     epoch: u64,
     sink: Option<MidiSink>,
 }
 
+/// epoch と sink を 1 本のロックで守る純ロジック（host でテストする）。
+/// sink の呼び出しと、外した sink の破棄はロックの外で行う。
+struct Router(Mutex<State>);
+
 impl Router {
-    /// 新しい購読を始める。epoch を進めて旧通知を無効にし、新しい epoch を返す。
-    fn begin(&mut self, sink: MidiSink) -> u64 {
-        self.epoch += 1;
-        self.sink = Some(sink);
-        self.epoch
+    const fn new() -> Self {
+        Self(Mutex::new(State {
+            epoch: 0,
+            sink: None,
+        }))
     }
 
-    /// `begin` と、その epoch のコマンド投入（`enqueue`）を同じロックの内側で行う。
-    /// 投入順が epoch 順と一致する。投入に失敗したら購読を外して false を返す。
-    fn begin_enqueue(&mut self, sink: MidiSink, enqueue: impl FnOnce(u64) -> bool) -> bool {
-        let e = self.begin(sink);
-        if enqueue(e) {
-            true
-        } else {
-            self.end();
-            false
-        }
+    /// ロックの poison は無視して進める（以後の停止が効かなくなるのを避ける）。
+    fn with<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
+        f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// `end` と、その epoch の `Stop` 投入を同じロックの内側で行う（`begin_enqueue` と順序が揃う）。
-    fn end_enqueue(&mut self, enqueue: impl FnOnce(u64)) {
-        self.end();
-        enqueue(self.epoch);
+    /// 新しい購読を始め、その epoch のコマンド投入（`enqueue`）を同じロックの内側で行う。
+    /// 投入順が epoch 順と一致する。epoch を返す。投入に失敗したら購読を外して `None` を返す。
+    fn begin_enqueue(&self, sink: MidiSink, enqueue: impl FnOnce(u64) -> bool) -> Option<u64> {
+        let (epoch, _removed) = self.with(|s| {
+            s.epoch += 1;
+            let old = s.sink.replace(sink);
+            let ok = enqueue(s.epoch);
+            let failed = if ok { None } else { s.sink.take() };
+            (ok.then_some(s.epoch), [old, failed])
+        });
+        epoch
     }
 
-    /// 購読を外す。以後の通知は epoch 不一致で捨てる。
-    fn end(&mut self) {
-        self.epoch += 1;
-        self.sink = None;
+    /// 購読を外し、`Stop` の投入を同じロックの内側で行う（`begin_enqueue` と順序が揃う）。
+    /// 以後の通知は epoch 不一致で捨てる。`only` があれば、その epoch が今のものであるときだけ行う。
+    fn end_enqueue(&self, only: Option<u64>, enqueue: impl FnOnce(u64)) {
+        let _removed = self.with(|s| {
+            if only.is_some_and(|epoch| epoch != s.epoch) {
+                return None;
+            }
+            s.epoch += 1;
+            enqueue(s.epoch);
+            s.sink.take()
+        });
     }
 
     /// 現在の epoch の sink へ通知を渡す。false を返されたら受け手なしとして外す。
-    fn emit(&mut self, epoch: u64, ev: MidiEvent) {
-        if epoch != self.epoch {
-            return;
-        }
-        let Some(sink) = self.sink.as_ref() else {
-            return;
-        };
-        if !sink(ev) {
-            self.sink = None;
+    fn emit(&self, epoch: u64, ev: MidiEvent) {
+        let sink = self.with(|s| s.sink.clone().filter(|_| epoch == s.epoch));
+        if let Some(sink) = sink
+            && !sink(ev)
+        {
+            let _removed = self.with(|s| s.sink.take_if(|_| epoch == s.epoch));
         }
     }
 
     /// `epoch` が現在の購読か（古い `Start` コマンドを処理前に捨てるため）。
     fn is_current(&self, epoch: u64) -> bool {
-        epoch == self.epoch && self.sink.is_some()
+        self.with(|s| epoch == s.epoch && s.sink.is_some())
     }
 }
 
-static ROUTER: Mutex<Router> = Mutex::new(Router {
-    epoch: 0,
-    sink: None,
-});
-
-/// ロックの poison は無視して進める（sink 内の panic で以後の停止が効かなくなるのを避ける）。
-fn with_router<R>(f: impl FnOnce(&mut Router) -> R) -> R {
-    f(&mut ROUTER.lock().unwrap_or_else(|e| e.into_inner()))
-}
+static ROUTER: Router = Router::new();
 
 /// 列挙完了時の開始結果。1 台以上見つかって全部開けないときだけ失敗（0 台は成功）。
 fn start_event(opened: usize, failed: usize) -> MidiEvent {
@@ -249,25 +248,27 @@ mod win {
     pub(super) struct WindowsMidi;
 
     impl MidiInput for WindowsMidi {
-        fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
+        fn start(&self, sink: MidiSink) -> Result<u64, MidiError> {
             // 世代更新と投入は同じロックで行い、投入順を世代順に揃える（mpsc 送信はブロックしない）。
-            let ok = with_router(|r| {
-                r.begin_enqueue(sink, |e| {
-                    queue().is_some_and(|q| q.send(Cmd::Start(e)).is_ok())
-                })
+            let epoch = ROUTER.begin_enqueue(sink, |e| {
+                queue().is_some_and(|q| q.send(Cmd::Start(e)).is_ok())
             });
-            if ok { Ok(()) } else { Err(MidiError::Internal) }
+            epoch.ok_or(MidiError::Internal)
+        }
+
+        fn stop_if(&self, number: u64) {
+            ROUTER.end_enqueue(Some(number), send_stop);
         }
 
         fn stop(&self) {
-            // sink を先に外す（以後 sink は呼ばれない）。後片付けはワーカーが行う。
-            with_router(|r| {
-                r.end_enqueue(|e| {
-                    if let Some(q) = queue() {
-                        let _ = q.send(Cmd::Stop(e));
-                    }
-                })
-            });
+            ROUTER.end_enqueue(None, send_stop);
+        }
+    }
+
+    /// 後片付けはワーカーが行う。
+    fn send_stop(epoch: u64) {
+        if let Some(q) = queue() {
+            let _ = q.send(Cmd::Stop(epoch));
         }
     }
 
@@ -390,7 +391,7 @@ mod win {
                     _ => None,
                 };
                 if let Some(n) = note {
-                    with_router(|r| r.emit(epoch, MidiEvent::Notes(vec![n])));
+                    ROUTER.emit(epoch, MidiEvent::Notes(vec![n]));
                 }
                 Ok(())
             },
@@ -431,21 +432,14 @@ mod win {
         }
         let (opened, failed) = s.inputs.counts();
         if s.started {
-            with_router(|r| {
-                r.emit(
-                    s.epoch,
-                    MidiEvent::Sources {
-                        sources: opened,
-                        failed,
-                    },
-                )
-            });
+            let sources = opened;
+            ROUTER.emit(s.epoch, MidiEvent::Sources { sources, failed });
             return false;
         }
         s.started = true;
         let ev = start_event(opened, failed);
         let failed_start = matches!(ev, MidiEvent::Failed(_));
-        with_router(|r| r.emit(s.epoch, ev));
+        ROUTER.emit(s.epoch, ev);
         failed_start
     }
 
@@ -457,7 +451,7 @@ mod win {
             match cmd {
                 Cmd::Start(e) => {
                     // 古い世代の Start は、新しいセッションを壊す前に捨てる。
-                    if !with_router(|r| r.is_current(e)) {
+                    if !ROUTER.is_current(e) {
                         continue;
                     }
                     if let Some(s) = session.take() {
@@ -469,7 +463,7 @@ mod win {
                     };
                     match result {
                         Ok(s) => session = Some(s),
-                        Err(err) => with_router(|r| r.emit(e, MidiEvent::Failed(err))),
+                        Err(err) => ROUTER.emit(e, MidiEvent::Failed(err)),
                     }
                 }
                 Cmd::Stop(e) => {
@@ -538,7 +532,7 @@ mod win {
                 Cmd::Stopped(e) => {
                     // 世代が一致する間は OS 起点の停止。成功を装わず失敗を通知して片付ける。
                     if session.as_ref().is_some_and(|s| s.epoch == e) {
-                        with_router(|r| r.emit(e, MidiEvent::Failed(MidiError::Internal)));
+                        ROUTER.emit(e, MidiEvent::Failed(MidiError::Internal));
                         if let Some(s) = session.take() {
                             teardown(s);
                         }
@@ -575,6 +569,10 @@ mod tests {
         (sink, n)
     }
 
+    fn begin(r: &Router, sink: MidiSink) -> u64 {
+        r.begin_enqueue(sink, |_| true).unwrap()
+    }
+
     fn started() -> MidiEvent {
         MidiEvent::Started {
             sources: 0,
@@ -607,11 +605,11 @@ mod tests {
     #[test]
     fn router_は_end_後に_sink_を呼ばない() {
         let (sink, n) = counting_sink(true);
-        let mut r = Router::default();
-        let e = r.begin(sink);
+        let r = Router::new();
+        let e = begin(&r, sink);
         r.emit(e, started());
         assert_eq!(n.load(Ordering::SeqCst), 1);
-        r.end();
+        r.end_enqueue(None, |_| {});
         r.emit(e, started());
         assert_eq!(n.load(Ordering::SeqCst), 1);
         assert!(!r.is_current(e));
@@ -621,9 +619,9 @@ mod tests {
     fn router_は古い_epoch_を捨てる() {
         let (s1, n1) = counting_sink(true);
         let (s2, n2) = counting_sink(true);
-        let mut r = Router::default();
-        let e1 = r.begin(s1);
-        let e2 = r.begin(s2);
+        let r = Router::new();
+        let e1 = begin(&r, s1);
+        let e2 = begin(&r, s2);
         r.emit(e1, started());
         assert_eq!(n1.load(Ordering::SeqCst), 0);
         r.emit(e2, started());
@@ -633,19 +631,18 @@ mod tests {
     #[test]
     fn 世代更新と投入は同じロックで順序が揃う() {
         use std::sync::mpsc;
-        let router = Arc::new(Mutex::new(Router::default()));
+        let router = Arc::new(Router::new());
         let (tx, rx) = mpsc::channel::<u64>();
         let hs: Vec<_> = (0..8)
             .map(|i| {
                 let (r, tx) = (router.clone(), tx.clone());
                 std::thread::spawn(move || {
                     for _ in 0..200 {
-                        let mut g = r.lock().unwrap();
                         if i % 2 == 0 {
                             let sink: MidiSink = Arc::new(|_| true);
-                            g.begin_enqueue(sink, |e| tx.send(e).is_ok());
+                            r.begin_enqueue(sink, |e| tx.send(e).is_ok());
                         } else {
-                            g.end_enqueue(|e| tx.send(e).unwrap());
+                            r.end_enqueue(None, |e| tx.send(e).unwrap());
                         }
                     }
                 })
@@ -662,11 +659,118 @@ mod tests {
     #[test]
     fn router_は_false_を返した_sink_を以後呼ばない() {
         let (sink, n) = counting_sink(false);
-        let mut r = Router::default();
-        let e = r.begin(sink);
+        let r = Router::new();
+        let e = begin(&r, sink);
         r.emit(e, started());
         r.emit(e, started());
         assert_eq!(n.load(Ordering::SeqCst), 1);
+    }
+
+    /// sink を呼ぶ間も、外した sink を破棄する間もロックを持たない（中から `start` / `stop` を呼んでも止まらない）。
+    #[test]
+    fn router_は_sink_の呼び出しと破棄をロックの外で行う() {
+        struct Probe(Arc<Router>, Arc<AtomicUsize>);
+        impl Probe {
+            fn check(&self) {
+                assert!(self.0.0.try_lock().is_ok(), "ロックを持ったまま");
+                self.1.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                self.check();
+            }
+        }
+        let (r, n) = (Arc::new(Router::new()), Arc::new(AtomicUsize::new(0)));
+        let sink = |ret: bool| -> MidiSink {
+            let p = Probe(r.clone(), n.clone());
+            Arc::new(move |_| {
+                p.check();
+                ret
+            })
+        };
+        let e = begin(&r, sink(false));
+        r.emit(e, started());
+        assert_eq!(n.load(Ordering::SeqCst), 2);
+        begin(&r, sink(true));
+        begin(&r, sink(true));
+        r.end_enqueue(None, |_| {});
+        assert!(r.begin_enqueue(sink(true), |_| false).is_none());
+        assert_eq!(n.load(Ordering::SeqCst), 5);
+    }
+
+    #[test]
+    fn 通知の中で始め直した購読は古い_sink_の_false_で外れない() {
+        let (next, n) = counting_sink(true);
+        let r = Arc::new(Router::new());
+        let r2 = r.clone();
+        let e = begin(
+            &r,
+            Arc::new(move |_| {
+                begin(&r2, next.clone());
+                false
+            }),
+        );
+        r.emit(e, started());
+        r.emit(e + 1, started());
+        assert_eq!(n.load(Ordering::SeqCst), 1);
+    }
+
+    /// 外した sink の破棄の中で始めた購読は、外側の操作より後に積まれ、最後の購読として通知を受ける。
+    #[test]
+    fn 破棄の中で始めた購読は外側の操作の後に残る() {
+        struct Restart(Arc<Router>, Arc<Mutex<Vec<u64>>>, Option<MidiSink>);
+        impl Drop for Restart {
+            fn drop(&mut self) {
+                let epoch = begin(&self.0, self.2.take().unwrap());
+                self.1.lock().unwrap().push(epoch);
+            }
+        }
+        for outer in ["start", "failed start", "stop"] {
+            let (next, n) = counting_sink(true);
+            let (r, queue) = (Arc::new(Router::new()), Arc::default());
+            let restart = Restart(r.clone(), Arc::clone(&queue), Some(next));
+            begin(
+                &r,
+                Arc::new(move |_| {
+                    let _ = &restart;
+                    true
+                }),
+            );
+            let push = |e| queue.lock().unwrap().push(e);
+            match outer {
+                "start" => {
+                    let op = |e| {
+                        push(e);
+                        true
+                    };
+                    assert!(r.begin_enqueue(Arc::new(|_| true), op).is_some());
+                }
+                "failed start" => {
+                    assert!(r.begin_enqueue(Arc::new(|_| true), |_| false).is_none());
+                }
+                _ => r.end_enqueue(None, push),
+            }
+            let last = *queue.lock().unwrap().last().unwrap();
+            r.emit(last, started());
+            assert_eq!(n.load(Ordering::SeqCst), 1, "{outer}");
+        }
+    }
+
+    /// 受け手が外れた後も、ワーカーへの `Stop` は積む。
+    #[test]
+    fn 番号を渡した停止はその番号が今の購読のときだけ積む() {
+        let (s1, _) = counting_sink(true);
+        let (s2, n2) = counting_sink(false);
+        let r = Router::new();
+        let (e1, e2) = (begin(&r, s1), begin(&r, s2));
+        r.end_enqueue(Some(e1), |_| panic!("ほかの購読を止めた"));
+        r.emit(e2, started());
+        assert_eq!(n2.load(Ordering::SeqCst), 1);
+        let mut stopped = 0;
+        r.end_enqueue(Some(e2), |_| stopped += 1);
+        assert_eq!(stopped, 1);
+        r.end_enqueue(Some(e2), |_| panic!("止めた番号でもう一度止めた"));
     }
 
     #[test]

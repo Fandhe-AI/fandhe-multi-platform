@@ -126,9 +126,11 @@ struct ReaderSlot;
 
 impl ReaderSlot {
     /// 上限未満なら枠を 1 つ確保する。上限に達していれば `None`。
+    // 後継の `try_update` は最低版（`rust-version`）の Rust に無い。
+    #[allow(deprecated)]
     fn acquire() -> Option<Self> {
         ACTIVE_READERS
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
                 (n < MAX_READERS).then_some(n + 1)
             })
             .ok()

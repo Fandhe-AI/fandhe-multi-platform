@@ -457,6 +457,8 @@ mod browser {
 
     /// 今の購読。`session` は動いている受信の id（`pagehide` で閉じた間は `None`）。
     struct Sub {
+        /// 開始の番号。最初の受信の id を使い、復帰で受信を開き直しても変えない。
+        number: u64,
         sink: MidiSink,
         session: Option<u64>,
         /// `Started` を届けたか。bfcache 復帰でやり直すのは確定した購読だけ。
@@ -470,24 +472,34 @@ mod browser {
     }
 
     impl MidiInput for WebMidiInput {
-        fn start(&self, sink: MidiSink) -> Result<(), MidiError> {
+        fn start(&self, sink: MidiSink) -> Result<u64, MidiError> {
             if !supported() {
                 return Err(MidiError::Unsupported);
             }
-            close_sub();
             if !ensure_page_listeners() {
                 return Err(MidiError::Internal);
             }
             let session = open_for_sub(false);
-            SUB.with(|s| {
-                *s.borrow_mut() = Some(Sub {
+            // 古い sink は最後に破棄する（破棄の中の `start` が後の購読になる）。
+            let old = SUB.with(|s| {
+                s.borrow_mut().replace(Sub {
+                    number: session,
                     sink,
                     session: Some(session),
                     confirmed: false,
                 })
             });
+            if let Some(id) = old.as_ref().and_then(|x| x.session) {
+                stop(id);
+            }
             begin(session);
-            Ok(())
+            Ok(session)
+        }
+
+        fn stop_if(&self, number: u64) {
+            if SUB.with(|s| s.borrow().as_ref().is_some_and(|x| x.number == number)) {
+                close_sub();
+            }
         }
 
         fn stop(&self) {

@@ -11,7 +11,7 @@
 //!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）、
 //!   カメラの土台（[`open_camera`]・[`Camera`]）、音声の土台（[`open_audio`]・[`play_audio`]・[`Audio`]）、
 //!   Service Worker の土台（[`service_worker_available`]・[`register_service_worker`]・[`find_service_worker`]・
-//!   [`wait_service_worker_active`]）
+//!   [`wait_service_worker_active`]）、`fetch` の応答の本文を上限つきで読む土台（[`read_body_limited`]・[`BodyError`]）
 //! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
 //! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）・
 //!   [`camera_error_from_name`]（カメラの例外の分類、純関数）・[`play_error_from_name`]（`play()` の例外の分類、純関数）・
@@ -126,6 +126,13 @@
 //! - 登録の解除はしない（ページを閉じても動かすのが目的）。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の
 //!   feature だけ）、`unsafe` も使わない
 //!
+//! # 応答の本文の上限つきの読み取り（#1483 で足す土台）
+//!
+//! `fetch` の応答の本文を読む 2 crate（http-get・http-request）が共有する土台を、本 crate の `http_body` に置く
+//! （http-request.md §9・§13）。`Content-Length` を読む前に確かめ、本文は `ReadableStream` でチャンクごとに数えながら読み、
+//! 上限を超えるチャンクはコピーする前に打ち切る（`AbortController` を `abort` し、reader も `cancel`）。上限ちょうどは通す。
+//! 期限のタイマー・`fetch` の組み立て・失敗の写像は機能ごとに違うため、各 crate に残す。本文はログへ出さない。
+//!
 //! # 起動時の入力・manifest（#1519 では土台を足さない）
 //!
 //! url-scheme・app-shortcuts・share-receive・file-association の 4 機能を移すとき、共有するのは既存の [`query_param_bytes`] だけで、
@@ -158,6 +165,8 @@
 
 mod audio;
 mod camera;
+#[cfg(any(target_arch = "wasm32", test))]
+mod http_body;
 mod media;
 mod png;
 mod query;
@@ -173,6 +182,8 @@ pub use service_worker::{ServiceWorkerError, service_worker_error_from_name};
 pub use audio::{Audio, AudioEvent, AudioOpenError, AudioPlacement, open_audio, play_audio};
 #[cfg(target_arch = "wasm32")]
 pub use camera::{Camera, CameraFacing, TrackEvent, open_camera};
+#[cfg(target_arch = "wasm32")]
+pub use http_body::{BodyError, read_body_limited};
 #[cfg(target_arch = "wasm32")]
 pub use service_worker::{
     find_service_worker, register_service_worker, service_worker_available,
