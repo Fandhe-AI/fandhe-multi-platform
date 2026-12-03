@@ -1,6 +1,6 @@
 //! Phase 11 の拡充ループ（親 #1137、Issue #1398）: 接続中の MIDI 入力から届いたノートオン / オフを
 //! 受ける契約。`fandhe-cap-midi`（`src/driver.rs`）（effect ドライバ）が [`MidiInput::start`] /
-//! [`MidiInput::stop`] を呼び、各 OS 実装（macOS: CoreMIDI = #1398、iOS: #1399、Android: #1400、
+//! [`MidiInput::stop_if`] を呼び、各 OS 実装（macOS: CoreMIDI = #1398、iOS: #1399、Android: #1400、
 //! Windows: #1402）が本トレイトを実装する。Web（#1401。#1508 で `fandhe-web-dom` から本 crate の
 //! `web.rs` へ移した）も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
@@ -11,7 +11,7 @@
 //!
 //! - 成功: `start` が `Ok`、続いて [`MidiEvent::Started`]。接続中の入力が 0 台でも成功（正常）
 //! - 非対応: `Err(MidiError::Unsupported)`。成功値へ倒さない
-//! - 失敗: `Err(MidiError::Internal)`、または非同期の [`MidiEvent::Failed`]
+//! - 失敗: `Err(MidiError::Internal)`、または非同期の [`MidiEvent::Failed`]（macOS・iOS は常に後者。iOS 14 未満も含む）
 //! - 利用者の停止は失敗ではない（[`MidiInput::stop`]）。`PermissionDenied` は Web 専用（非同期の
 //!   [`MidiEvent::Failed`] で届く）
 //!
@@ -23,7 +23,7 @@
 //! 通知（受け手が捨てる。ドライバは世代で見分ける）、背景遷移中の受信継続、OS 側の抜き差し確定との時間差による
 //! 件数表示の一時的な食い違い、Web の許可ダイアログ放置時の期限・Safari（非対応）・bfcache に入っている間のノート。
 //!
-//! 並行性の集約先は OS ごとに 1 本（macOS は `.m` の 1 ロックと受信スレッドから sink への 1 経路）。
+//! 並行性の集約先は OS ごとに 1 本（macOS・iOS は CoreMIDI の操作を積む直列キュー）。
 //! 受信内容（ノート・ベロシティ・バイト列）はログに出さない（security.md A09）。
 //!
 //! # Web（wasm32）
@@ -118,7 +118,7 @@ pub enum MidiEvent {
     },
     /// OS のコールバック 1 回ぶんのノート。
     Notes(Vec<NoteEvent>),
-    /// 非同期の開始失敗（Windows が使う）。
+    /// 非同期の開始失敗。
     Failed(MidiError),
 }
 
@@ -126,14 +126,17 @@ pub enum MidiEvent {
 /// 複数のスレッドから同時に呼ばれることがある。
 pub type MidiSink = Arc<dyn Fn(MidiEvent) -> bool + Send + Sync>;
 
-/// MIDI 入力の購読。
+/// MIDI 入力の購読。プロセスに 1 つで、後の `start` が前の購読を置き換える。
+/// 番号の約束は `docs/architecture/capability-crate-contract.md` の「開始の番号で見分けて止める」。
 pub trait MidiInput: Send + Sync {
     /// 購読を始める。即時に確定する失敗は戻り値で返す。同期で確定できる実装は `start` の中で
     /// `sink(Started{..})` を呼んでよい。非同期の実装は後から `Started` か `Failed` を流す
-    /// （期限 [`START_DEADLINE`] はドライバが持つ）。
-    fn start(&self, sink: MidiSink) -> Result<(), MidiError>;
-    /// 購読を止める。冪等。登録を確実に外す。停止と行き違いになった通知は、`stop` が戻った後に
-    /// 届くことがある。受け手が捨てる。
+    /// （期限 [`START_DEADLINE`] はドライバが持つ）。戻り値は [`stop_if`](Self::stop_if) に渡す開始の番号。
+    fn start(&self, sink: MidiSink) -> Result<u64, MidiError>;
+    /// `number` の購読がまだ動いているときだけ止める。ほかの `start` が始めた購読には触れない。
+    fn stop_if(&self, number: u64);
+    /// 誰が始めたかによらず、今の購読を止める。冪等。登録を確実に外す。停止と行き違いになった通知は、
+    /// `stop`・`stop_if` が戻った後に届くことがある。受け手が捨てる。
     fn stop(&self);
 }
 
@@ -142,9 +145,10 @@ pub trait MidiInput: Send + Sync {
 pub struct UnsupportedMidiInput;
 
 impl MidiInput for UnsupportedMidiInput {
-    fn start(&self, _sink: MidiSink) -> Result<(), MidiError> {
+    fn start(&self, _sink: MidiSink) -> Result<u64, MidiError> {
         Err(MidiError::Unsupported)
     }
+    fn stop_if(&self, _number: u64) {}
     fn stop(&self) {}
 }
 
