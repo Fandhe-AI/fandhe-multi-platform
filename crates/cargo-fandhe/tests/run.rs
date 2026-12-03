@@ -1256,11 +1256,12 @@ fn android_opts(action: Action, release: bool) -> Options {
 
 /// すべてそろった Android 環境。端末は 1 台（x86_64）。署名の変数は release のテストだけ足す。
 fn aenv(signed: bool) -> Env {
-    let mut e = env(Os::Macos, &["cargo-ndk", "gradle", "java", "adb"], "0");
+    let mut e = env(Os::Macos, &["cargo-ndk", "gradle", "adb"], "0");
     e.installed_targets = Some(ALL_TRIPLES.iter().map(|s| s.to_string()).collect());
     e.android = AndroidEnv {
         sdk: true,
         ndk: true,
+        jdk: true,
         devices: vec!["emulator-5554".into()],
         serial_env: None,
         device_abi: Some("x86_64".into()),
@@ -1487,7 +1488,7 @@ fn android_prerequisites_are_all_collected_one_line_each() {
     let mut e = env(Os::Macos, &[], "0");
     e.installed_targets = Some(BTreeSet::new());
     let p = errs(prepare(&app, &android_opts(Action::Build, true), &e));
-    // cdylib・application-id・SDK・NDK・cargo-ndk・gradle・java・target 3 つ・署名。
+    // cdylib・application-id・SDK・NDK・cargo-ndk・gradle・JDK・target 3 つ・署名。
     assert_eq!(p.len(), 11, "{p:?}");
     for want in [
         "cdylib",
@@ -1496,7 +1497,7 @@ fn android_prerequisites_are_all_collected_one_line_each() {
         "ANDROID_NDK_HOME",
         "cargo-ndk",
         "gradle",
-        "java",
+        "JDK",
         "--release",
     ] {
         assert!(p.iter().any(|l| l.contains(want)), "{want}: {p:?}");
@@ -1509,6 +1510,62 @@ fn android_prerequisites_are_all_collected_one_line_each() {
     let p = errs(prepare(&app, &android_opts(Action::Run, false), &e));
     assert!(p.iter().any(|l| l.starts_with("adb がありません")), "{p:?}");
     assert!(p.iter().any(|l| l.contains("端末がありません")), "{p:?}");
+}
+
+/// JDK の有無は、偽の `gradle`・`java` を PATH の先頭に置いて差し替える。
+#[cfg(unix)]
+#[test]
+fn android_missing_jdk_stops_before_the_build() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = scratch("jdk");
+    let script = |rel: &str, body: &str| {
+        let p = d.join(rel);
+        std::fs::create_dir_all(p.parent().expect("親")).expect("作成");
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).expect("書き込み");
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).expect("権限");
+    };
+    // macOS の `/usr/bin/java` と同じく、あるが失敗する。
+    script("stub/java", "exit 1");
+    script("jdk/bin/java", "exit 0");
+    // Gradle の起動スクリプトと同じく `JAVA_HOME` を先に使う。
+    script(
+        "gradle/gradle",
+        r#"exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -version"#,
+    );
+    // Homebrew の gradle と同じく、自分の JDK で動く。
+    script("brew/gradle", "exit 0");
+    let jdk_missing = |dirs: &[&str], java_home: Option<&str>| {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        // 手元の Gradle は外し、`dirs` に置いたものだけを見せる。
+        let rest = std::env::split_paths(&path).filter(|p| !p.join("gradle").is_file());
+        let path = std::env::join_paths(dirs.iter().map(|p| d.join(p)).chain(rest)).expect("PATH");
+        let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_cargo-fandhe"));
+        c.args(["build", "--os", "android", "--manifest-path"])
+            .arg(gallery_manifest())
+            .env("PATH", path)
+            // SDK の不足で必ず止め、ビルドを始めさせない。
+            .env_remove("ANDROID_HOME")
+            .env_remove("ANDROID_SDK_ROOT")
+            .env_remove("JAVA_HOME");
+        if let Some(h) = java_home {
+            c.env("JAVA_HOME", d.join(h));
+        }
+        let o = c.output().expect("起動");
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert_eq!(o.status.code(), Some(1), "{err}");
+        assert!(err.contains("Android SDK が見つかりません"), "{err}");
+        err.lines()
+            .filter(|l| l.contains("JDK がありません"))
+            .count()
+    };
+    assert_eq!(jdk_missing(&["gradle", "stub"], None), 1);
+    assert_eq!(jdk_missing(&["gradle", "stub"], Some("jdk")), 0);
+    assert_eq!(jdk_missing(&["gradle", "jdk/bin"], None), 0);
+    assert_eq!(jdk_missing(&["brew", "stub"], None), 0);
+    // Gradle も無いとき。
+    assert_eq!(jdk_missing(&["stub"], None), 1);
+    assert_eq!(jdk_missing(&["stub"], Some("jdk")), 0);
+    assert_eq!(jdk_missing(&["jdk/bin"], None), 0);
 }
 
 #[test]

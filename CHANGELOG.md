@@ -36,6 +36,13 @@
 - `open-system-settings` の `SettingsPage::AppSettings` は、Windows でパッケージ ID のあるアプリなら OS の設定画面を開く。
   パッケージ ID の無いアプリ（既定の素の exe）は、これまでどおり `PageUnavailable` を返す
 
+### JDK が無いとき、Android のビルドを始める前に止める（#1779）
+
+#### 修正
+
+- macOS で JDK が無くても `cargo fandhe run`・`build --os android` が前提の検査を通り、Rust のビルドの後に止まるのを直した。
+  `JAVA_HOME` だけに JDK がある環境では止めなくなった
+
 ### 破壊的変更: BLE の周辺機器役の `start` が開始の番号を返し、番号で止められるようにする（#1741）
 
 #### 破壊的変更

@@ -23,7 +23,6 @@ iOS の `cargo fandhe run`・`build` はシミュレータ向けです。実機�
 Android の Gradle・SDK platform・build-tools・NDK の版は、リポジトリの `scripts/android/versions.env` に合わせます（生成する Gradle プロジェクトがその版を前提にします）。
 
 足りないものは `cargo fandhe run`・`build` が実行前に全件を 1 行ずつ、直し方つきで出します。環境は変えません。
-macOS の JDK だけは、無くてもこの検査を通り、ビルドの後に gradle の段で止まります（#1779）。先に `java -version` が通ることを確かめます。
 
 Android の JDK・SDK・NDK・Gradle は、リポジトリを clone して揃えることもできます（Linux x86_64 と Apple silicon の Mac。
 `docs/environment/android-ndk-gradle-setup.md`）。2 行目は `JAVA_HOME`・`ANDROID_HOME`・`PATH` を通すもので、新しいシェルごとに実行します。
