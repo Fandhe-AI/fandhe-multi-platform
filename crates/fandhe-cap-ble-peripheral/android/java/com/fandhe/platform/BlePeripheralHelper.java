@@ -42,7 +42,7 @@ import java.util.concurrent.CountDownLatch;
 // BLE の周辺機器役（Issue #1123、親 #164 の b-android）の Android 実装ヘルパー。固定の GATT サービス 1 つと
 // 読み取り専用の特性 1 つを公開し、アドバタイズする。書き込み・通知・ペアリング・背景でのアドバタイズは範囲外。
 // Activity ごとに 1 つ、`BlePeripheralLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。
-// Rust の `fandhe-cap-ble-peripheral`（`src/android.rs`）が static の `start`（開始）と `stop`（停止）（第 1 引数は Activity）を JNI で呼び、事象は native 2 本で返す。
+// Rust の `fandhe-cap-ble-peripheral`（`src/android.rs`）が static の `start`（開始）と `stop`（停止）（第 1 引数は Activity、第 2 引数は開始の番号 token）を JNI で呼び、事象は native 2 本で返す。
 // UUID と値は Rust の定数を引数で受け取る（Java に複製しない）。端末名は scan response に OS が載せる。
 //
 // 並行性: 公開の状態（current・GATT server・advertiser・receiver）は HandlerThread 1 本（bg）専用でロックを
@@ -76,6 +76,7 @@ final class BlePeripheralHelper {
     private static final int STOP_STOPPED = 0;
     private static final int STOP_NOT_RUNNING = 1;
     private static final int STOP_FAILED = 2;
+    private static final int STOP_REQUESTED = 3;
 
     private static native void nativeOnBlePeripheralEvent(long token, int code);
 
@@ -136,10 +137,10 @@ final class BlePeripheralHelper {
         return helper == null ? 1 : helper.start(token, service, characteristic, text);
     }
 
-    // Rust から呼ぶ入口。helper が無い（生成前・破棄後）要求は成功にも待ちにもせず、失敗で確定する。
-    static int stop(Activity activity) {
+    // Rust から呼ぶ入口。token の公開（0 なら誰のでも）だけを止める。helper が無い（生成前・破棄後）なら動いていない。
+    static int stop(Activity activity, long token) {
         BlePeripheralHelper helper = HELPERS.get(activity);
-        return helper == null ? STOP_NOT_RUNNING : helper.stop();
+        return helper == null ? STOP_NOT_RUNNING : helper.stop(token);
     }
 
     private BlePeripheralHelper(ComponentActivity activity) {
@@ -178,20 +179,17 @@ final class BlePeripheralHelper {
         return posted ? 0 : 1;
     }
 
-    // egui スレッドから同期で呼ばれる。bg は main を待たないのでデッドロックしない。
-    int stop() {
+    // 同期で呼ばれる。bg は main を待たないのでデッドロックしない。
+    int stop(long token) {
+        if (Looper.myLooper() == bg.getLooper()) {
+            // 通知の中から呼ばれた。待つと固まるので、積むだけで戻る。
+            return bg.post(() -> stopOnBg(token)) ? STOP_REQUESTED : STOP_NOT_RUNNING;
+        }
         final int[] result = {STOP_FAILED};
         final CountDownLatch latch = new CountDownLatch(1);
         boolean posted = bg.post(() -> {
             try {
-                if (current == 0) {
-                    // 停止済みでも、前回の解放失敗が残っていれば回収し直す。
-                    result[0] = !unreleased ? STOP_NOT_RUNNING
-                            : teardown() ? STOP_STOPPED : STOP_FAILED;
-                } else {
-                    current = 0;
-                    result[0] = teardown() ? STOP_STOPPED : STOP_FAILED;
-                }
+                result[0] = stopOnBg(token);
             } finally {
                 latch.countDown();
             }
@@ -207,6 +205,15 @@ final class BlePeripheralHelper {
             return STOP_FAILED;
         }
         return result[0];
+    }
+
+    private int stopOnBg(long token) {
+        // 前回の解放失敗が残っていれば（current は 0）、token を問わず回収し直す。
+        if (!unreleased && (current == 0 || (token != 0 && token != current))) {
+            return STOP_NOT_RUNNING;
+        }
+        current = 0;
+        return teardown() ? STOP_STOPPED : STOP_FAILED;
     }
 
     void onStop() {
@@ -429,7 +436,7 @@ final class BlePeripheralHelper {
     }
 
     // 何度呼んでも安全。各解放を個別に捕まえ、きれいに解放できたかを返す。失敗した資源は参照を残し（unreleased = true）、
-    // 次の stop() の teardown で回収し直す。失敗した段より後の資源も解放を試みる。
+    // 次の start・stop の teardown で回収し直す。失敗した段より後の資源も解放を試みる。
     @SuppressLint("MissingPermission")
     private boolean teardown() {
         boolean clean = true;

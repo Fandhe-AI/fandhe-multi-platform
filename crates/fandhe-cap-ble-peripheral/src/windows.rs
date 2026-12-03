@@ -28,8 +28,8 @@
 //! （[`State`]）はワーカーのローカル変数にだけ置く（ロックを持たない）。開始手順の途中の `stop` は
 //! 保留中の操作を `Cancel` して `Stopped` を即返す（OS を待たない）。取り消しと競合して後から届いた
 //! 完了は `session` で照合して捨てる（公開もハンドラ登録もまだなので、参照を捨てれば解放になる）。
-//! 解放（`Remove*` / `StopAdvertising`）は戻り値を 1 件ずつ見て、失敗したら [`Running`] を
-//! 未解放のまま持ち続けて次の Start / Stop で再試行する。公開の確定（Started）より前に応答した
+//! 解放（`Remove*` / `StopAdvertising`）は戻り値を 1 件ずつ見て、失敗したら [`State::Unreleased`] として
+//! 持ち続けて次の Start / Stop で再試行する。公開の確定（Started）より前に応答した
 //! 読み取りは [`Running::early_reads`] に溜め、確定後にまとめて通知する。
 //!
 //! 中心役の識別子・読み取りの中身・HRESULT はログにも画面にも出さない（security.md A09）。
@@ -42,6 +42,7 @@
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, OnceLock};
+use std::thread::ThreadId;
 
 use windows::Devices::Bluetooth::BluetoothAdapter;
 use windows::Devices::Bluetooth::GenericAttributeProfile::{
@@ -59,7 +60,7 @@ use windows_future::{AsyncOperationCompletedHandler, AsyncStatus, IAsyncInfo, IA
 
 use crate::contract::{
     BlePeripheral, CHARACTERISTIC_UUID, EndReason, OnEvent, PeripheralEvent, READ_VALUE,
-    SERVICE_UUID, StartOutcome, StopOutcome, end_reason_from_windows_bluetooth_error,
+    SERVICE_UUID, StopOutcome, end_reason_from_windows_bluetooth_error,
     event_from_windows_advertisement_status,
 };
 use crate::error::BlePeripheralError;
@@ -71,13 +72,14 @@ const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
 /// `E_FAIL`（完了が成功以外で、OS が理由を返さないときの代用）。
 const E_FAIL: i32 = 0x8000_4005_u32 as i32;
 
-/// 現在の公開の session と通知先（OS のハンドラとワーカーが共有する受け口）。
+/// 開始の番号と、現在の公開の通知先（OS のハンドラとワーカーが共有する受け口）。
 static SESSION: SessionSlot = SessionSlot::new();
 
 /// ワーカーへの命令。開始・停止・各段の完了・OS の通知はすべてここを順に通る。
 enum Cmd {
     Start(u64),
-    Stop(Sender<Result<StopOutcome, BlePeripheralError>>),
+    /// その番号の公開（`None` は誰のでも）を止める。
+    Stop(Option<u64>, Sender<Result<StopOutcome, BlePeripheralError>>),
     Adapter(u64, windows::core::Result<BluetoothAdapter>),
     Radio(u64, windows::core::Result<Radio>),
     Provider(u64, windows::core::Result<GattServiceProviderResult>),
@@ -107,6 +109,16 @@ enum State {
         held: Held,
     },
     Running(Running),
+    /// 番号は終わったが、解放に失敗した資源。
+    Unreleased(Running),
+}
+
+/// 解放する。失敗した分は未解放として持ち越す。
+fn release(mut running: Running) -> State {
+    match running.release() {
+        Ok(()) => State::Idle,
+        Err(()) => State::Unreleased(running),
+    }
 }
 
 /// 公開済み（または解放待ち）の状態。解放に失敗した分は残り、次の機会に再試行する。
@@ -209,10 +221,11 @@ fn spawn<T: RuntimeType + 'static>(
     op.cast()
 }
 
-/// Windows 実装。開始手順の途中の `stop` は保留操作を `Cancel` して即 `Stopped` を返す。
+/// Windows 実装。開始手順の途中の停止は保留操作を `Cancel` して即 `Stopped` を返す。
 struct WindowsBlePeripheral;
 
-static WORKER: OnceLock<Option<Sender<Cmd>>> = OnceLock::new();
+/// ワーカーのキューとスレッド。
+static WORKER: OnceLock<Option<(Sender<Cmd>, ThreadId)>> = OnceLock::new();
 
 fn worker() -> Option<&'static Sender<Cmd>> {
     WORKER
@@ -223,36 +236,46 @@ fn worker() -> Option<&'static Sender<Cmd>> {
                 .name("ble-peripheral".into())
                 .spawn(move || run_worker(rx, own))
                 .ok()
-                .map(|_| tx)
+                .map(|worker| (tx, worker.thread().id()))
         })
         .as_ref()
+        .map(|(tx, _)| tx)
+}
+
+const STOP_FAILED: BlePeripheralError = BlePeripheralError::Internal("ble_peripheral stop");
+
+/// `only` の公開（`None` は誰のでも）を止める。
+fn request_stop(only: Option<u64>) -> Result<StopOutcome, BlePeripheralError> {
+    // ワーカー未起動なら動いていない。
+    let Some(Some((tx, worker))) = WORKER.get() else {
+        return Ok(StopOutcome::NotRunning);
+    };
+    let (reply_tx, reply_rx) = mpsc::channel();
+    tx.send(Cmd::Stop(only, reply_tx))
+        .map_err(|_| STOP_FAILED)?;
+    if std::thread::current().id() == *worker {
+        // 通知の中から呼ばれた。返事を待つと固まる。
+        return Ok(StopOutcome::Requested);
+    }
+    // ワーカーは OS を待たないので、Stop には即座に返事が返る。
+    reply_rx.recv().unwrap_or(Err(STOP_FAILED))
 }
 
 impl BlePeripheral for WindowsBlePeripheral {
-    fn start(&self, session: u64, on_event: OnEvent) -> Result<StartOutcome, BlePeripheralError> {
-        SESSION.set(session, on_event);
-        let sent = worker().is_some_and(|tx| tx.send(Cmd::Start(session)).is_ok());
-        if !sent {
-            SESSION.clear();
-            return Err(BlePeripheralError::Internal("ble_peripheral start"));
-        }
-        Ok(StartOutcome::Accepted)
+    fn start(&self, on_event: OnEvent) -> Result<u64, BlePeripheralError> {
+        SESSION.start(on_event, |session| {
+            worker()
+                .and_then(|tx| tx.send(Cmd::Start(session)).ok())
+                .ok_or(BlePeripheralError::Internal("ble_peripheral start"))
+        })
+    }
+
+    fn stop_if(&self, number: u64) -> Result<StopOutcome, BlePeripheralError> {
+        SESSION.stop(Some(number), |_| request_stop(Some(number)))
     }
 
     fn stop(&self) -> Result<StopOutcome, BlePeripheralError> {
-        SESSION.clear();
-        // ワーカー未起動なら動いていない。
-        let Some(Some(tx)) = WORKER.get() else {
-            return Ok(StopOutcome::NotRunning);
-        };
-        let (reply_tx, reply_rx) = mpsc::channel();
-        if tx.send(Cmd::Stop(reply_tx)).is_err() {
-            return Err(BlePeripheralError::Internal("ble_peripheral stop"));
-        }
-        // ワーカーは OS を待たないので、Stop には即座に返事が返る。
-        reply_rx
-            .recv()
-            .unwrap_or(Err(BlePeripheralError::Internal("ble_peripheral stop")))
+        SESSION.stop(None, |_| request_stop(None))
     }
 }
 
@@ -291,6 +314,15 @@ fn stage(
     }
 }
 
+/// 停止で解放した後の状態と、呼び出し元へ返す結果。
+fn stopped(left: State) -> (State, Result<StopOutcome, BlePeripheralError>) {
+    let outcome = match left {
+        State::Unreleased(_) => Err(STOP_FAILED),
+        _ => Ok(StopOutcome::Stopped),
+    };
+    (left, outcome)
+}
+
 fn step(state: State, cmd: Cmd, tx: &Sender<Cmd>) -> State {
     match cmd {
         Cmd::Start(session) => {
@@ -300,11 +332,11 @@ fn step(state: State, cmd: Cmd, tx: &Sender<Cmd>) -> State {
                 State::Opening { op, .. } => {
                     let _ = op.Cancel();
                 }
-                State::Running(mut old) => {
-                    if old.release().is_err() {
+                State::Running(old) | State::Unreleased(old) => {
+                    if let left @ State::Unreleased(_) = release(old) {
                         // 解放できないまま開始しない（契約表 9）。未解放は持ち越す。
                         SESSION.deliver(session, PeripheralEvent::Ended(EndReason::Failed));
-                        return State::Running(old);
+                        return left;
                     }
                 }
             }
@@ -369,44 +401,30 @@ fn step(state: State, cmd: Cmd, tx: &Sender<Cmd>) -> State {
             } if current == session => match publish(session, &mut held, result, tx) {
                 Ok(r) => State::Running(r),
                 Err((reason, partial)) => {
+                    // 部分的に確保した分を解放してから知らせる。
+                    let left = partial.map_or(State::Idle, release);
                     SESSION.deliver(session, PeripheralEvent::Ended(reason));
-                    // 部分的に確保した分の解放に失敗したら未解放として持ち越す。
-                    match partial {
-                        Some(mut p) => {
-                            if p.release().is_err() {
-                                State::Running(p)
-                            } else {
-                                State::Idle
-                            }
-                        }
-                        None => State::Idle,
-                    }
+                    left
                 }
             },
             other => other,
         },
-        Cmd::Stop(reply) => match state {
-            State::Idle => {
-                let _ = reply.send(Ok(StopOutcome::NotRunning));
-                State::Idle
-            }
-            State::Opening { op, .. } => {
-                // Cancel の結果は見ない。競合して後から届く完了は session 照合で捨てる。
-                let _ = op.Cancel();
-                let _ = reply.send(Ok(StopOutcome::Stopped));
-                State::Idle
-            }
-            State::Running(mut r) => match r.release() {
-                Ok(()) => {
-                    let _ = reply.send(Ok(StopOutcome::Stopped));
-                    State::Idle
+        Cmd::Stop(only, reply) => {
+            let matches = |session| only.is_none_or(|n| n == session);
+            let (state, outcome) = match state {
+                State::Opening { session, op, .. } if matches(session) => {
+                    // Cancel の結果は見ない。競合して後から届く完了は session 照合で捨てる。
+                    let _ = op.Cancel();
+                    (State::Idle, Ok(StopOutcome::Stopped))
                 }
-                Err(()) => {
-                    let _ = reply.send(Err(BlePeripheralError::Internal("ble_peripheral stop")));
-                    State::Running(r)
-                }
-            },
-        },
+                State::Running(r) if matches(r.session) => stopped(release(r)),
+                // 番号を問わず回収し直す。
+                State::Unreleased(r) => stopped(release(r)),
+                other => (other, Ok(StopOutcome::NotRunning)),
+            };
+            let _ = reply.send(outcome);
+            state
+        }
         Cmd::Read(session) => {
             let mut state = state;
             if let State::Running(r) = &mut state
@@ -426,7 +444,7 @@ fn step(state: State, cmd: Cmd, tx: &Sender<Cmd>) -> State {
             error,
         } => {
             let mut state = state;
-            let mut released = false;
+            let mut ended = None;
             if let State::Running(r) = &mut state {
                 // 古い世代の通知は捨てる。
                 if r.session == session {
@@ -437,9 +455,7 @@ fn step(state: State, cmd: Cmd, tx: &Sender<Cmd>) -> State {
                             if reason == EndReason::Failed && r.radio_is_off() {
                                 reason = EndReason::BluetoothOff;
                             }
-                            // 確定した reason は保つ。解放に失敗した分は未解放のまま持ち越す。
-                            released = r.release().is_ok();
-                            SESSION.deliver(session, PeripheralEvent::Ended(reason));
+                            ended = Some(reason);
                         }
                         Some(PeripheralEvent::Advertising) => {
                             r.advertising = true;
@@ -452,7 +468,15 @@ fn step(state: State, cmd: Cmd, tx: &Sender<Cmd>) -> State {
                     }
                 }
             }
-            if released { State::Idle } else { state }
+            match (ended, state) {
+                (Some(reason), State::Running(r)) => {
+                    // 解放してから知らせる。解放に失敗しても、確定した reason は保つ。
+                    let left = release(r);
+                    SESSION.deliver(session, PeripheralEvent::Ended(reason));
+                    left
+                }
+                (_, state) => state,
+            }
         }
     }
 }

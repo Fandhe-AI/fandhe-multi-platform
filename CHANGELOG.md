@@ -13,6 +13,30 @@
 
 ## [Unreleased]
 
+### 破壊的変更: BLE の周辺機器役の `start` が開始の番号を返し、番号で止められるようにする（#1741）
+
+#### 破壊的変更
+
+- `BlePeripheral::start` の引数から `session` を外し、戻り値を `Result<StartOutcome, _>` から `Result<u64, _>`
+  （開始の番号）にした。`StartOutcome` は無くなった
+- `BlePeripheral` に `stop_if(&self, number: u64)` を足した。既定の実装は無く、自前の実装はコンパイルが壊れる
+- `StopOutcome` に `Requested`（通知の中から呼ばれたので、停止を待たずに依頼だけした）を足した
+- `fandhe-core` の `PeripheralPhase` に `StopFailed` を足した
+
+#### 移行手順
+
+1. `start(session, on_event)` を `start(on_event)` に替え、自分が始めた公開だけを止めるコードは、返った番号を覚えて
+   `stop()` を `stop_if(番号)` に替える
+2. `BlePeripheral` を自分で実装しているコードは、`start` で増え続ける番号を返し、`stop_if` ではその番号が動いているときだけ止める
+3. `StopOutcome`・`PeripheralPhase` を `match` しているコードは、増えた値を扱う。`Requested` では、まだ解放を確かめていない
+
+#### 修正
+
+- BLE の周辺機器役の画面を離れても、画面が始めた公開が動き続けるのを直した
+- 画面で停止すると、アプリが `platform_ble_peripheral()` で始めた公開まで止まるのを直した
+- 停止に失敗すると、画面から停止をやり直せないのを直した
+- `OnEvent` の中から `BlePeripheral::stop` を呼ぶと固まるのを直した
+
 ### 破壊的変更: MIDI の `start` が開始の番号を返し、番号で止められるようにする（#1750）
 
 #### 破壊的変更

@@ -34,7 +34,7 @@
 //! | 区分 | 起点 |
 //! |---|---|
 //! | 公開中 | 開始のコールバックが成功を返した（[`PeripheralEvent::Advertising`]） |
-//! | 停止（利用者） | [`BlePeripheral::stop`] が [`StopOutcome::Stopped`] を返した |
+//! | 停止（利用者） | [`BlePeripheral::stop_if`] / [`BlePeripheral::stop`] が [`StopOutcome::Stopped`] を返した |
 //! | 中断（iOS の背景遷移・Android の `onStop`） | [`EndReason::Interrupted`] |
 //! | Bluetooth オフ | [`EndReason::BluetoothOff`] |
 //! | 権限拒否 | [`EndReason::PermissionDenied`] |
@@ -46,7 +46,7 @@
 //! 公開できるか・許可があるかを事前に問い合わせず、state の通知（`poweredOn` 待ち・
 //! `unauthorized`・`poweredOff`・`unsupported`）とサービス登録・アドバタイズ開始のコールバックの
 //! 結果を写す。アプリ側に「アドバタイズ中」の記憶を持たない。[`BlePeripheral::start`] の
-//! [`StartOutcome::Accepted`] は依頼を受けたことだけを意味し、公開中とは別。公開後に state が
+//! 成功（番号）は依頼を受けたことだけを意味し、公開中とは別。公開後に state が
 //! `poweredOn` を外れたら資源を解放して [`PeripheralEvent::Ended`] で確定し、自動で再開しない。
 //! 数値コードの写像は本モジュールの純関数が SSOT。未知のコードは失敗に倒し、成功を作らない。
 //!
@@ -60,9 +60,16 @@
 //! main queue は使わない。Windows は `mpsc` と専用スレッド。Android は `HandlerThread` 1 本で、
 //! `AdvertiseCallback`・`BluetoothGattServerCallback`（binder スレッド）・state の broadcast はそのキューへ
 //! post する）。そのキュー上で OS の完了を待たない。
-//! 完了はコールバックからキューへ積む。`start` は非ブロッキング、`stop` はキューへの短い同期呼び出しで、
-//! 開始手順が途中でも待たず、保留中の OS 操作を取り消して戻る。呼び出し元は Rust 側のロックを握ったまま
-//! `stop` を呼ばない（契約表 11）。
+//! 完了はコールバックからキューへ積む。`start` は非ブロッキング、`stop_if`・`stop` はキューへの短い同期呼び出しで、
+//! 開始手順が途中でも待たず、保留中の OS 操作を取り消して戻る。そのキューの上（通知の中）から呼ばれたら、
+//! 積むだけで待たずに [`StopOutcome::Requested`] を返す。呼び出し元は、通知の中でも取るロックを握ったまま
+//! `stop_if`・`stop` を呼ばず、通知の中で別のスレッドの `stop_if`・`stop` が戻るのを待たない（契約表 11）。
+//!
+//! # 開始の番号と未解放の資源
+//!
+//! `docs/architecture/capability-crate-contract.md` 3.5 節に従う。番号は OS 実装が振り、番号の順にキューへ積む。
+//! 解放に失敗した資源は番号が終わった後も覚え、次の `start`・`stop_if`・`stop`（番号は問わない）で回収し直す。
+//! 回収できない間の `start` は、番号を返した後に [`EndReason::Failed`] で終わる。
 //!
 //! # 読み取りの数え方
 //!
@@ -76,14 +83,13 @@
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
 //! 守る: 1 プロセス内の順序、嘘の成功の禁止（「公開中」は開始のコールバック成功時だけ）、
-//! 全終了経路での解放、古い世代（session）の事象を捨てること、中心役の識別子と読み取りの中身を
-//! ログ・画面に出さないこと、開始手順の途中の `stop` が保留中の OS 操作を取り消して
-//! [`StopOutcome::Stopped`] を返すこと、取り消しと競合して後から届いた生成結果を世代で照合して捨てること、
+//! 全終了経路での解放、終わった番号の事象を今の通知先へ渡さないこと、中心役の識別子と読み取りの中身を
+//! ログ・画面に出さないこと、開始手順の途中の停止が保留中の OS 操作を取り消して
+//! [`StopOutcome::Stopped`] を返すこと、取り消しと競合して後から届いた生成結果を番号で照合して捨てること、
 //! Windows で公開が確定する前に応答した読み取りを確定後にまとめて数えること、
-//! Android で許可ダイアログ中の `stop`・`onStop` を確定させること、後から届いた許可結果を session で
+//! Android で許可ダイアログ中の `stop`・`onStop` を確定させること、後から届いた許可結果を番号で
 //! 照合して捨てること、失敗した段でも GATT server を close すること、解放の例外で `BluetoothOff` を
-//! `Failed` に上書きしないこと、
-//! 画面の破棄では最後に開始を受け付けさせたのが画面のときだけ止めること（公開入口が置き換えた公開は止めない、#1741）。
+//! `Failed` に上書きしないこと。
 //!
 //! 守らない: 他アプリの同時アドバタイズ、OS によるアドバタイズの間隔・中身の変更、
 //! 読み取らない接続の検出、複数プロセスでの同時公開、終了処理と重なった読み取りの数え漏れ、
@@ -91,8 +97,7 @@
 //! 非同期操作が OS の中で片付くまでの時間差、読み取り要求の到着レート（ATT の往復で上限が決まり、
 //! 件数の通知は 1 件ずつキューへ積む）、Apple で公開の確定より先に届いた読み取りの通知順、
 //! Android で端末名が長く scan response が `DATA_TOO_LARGE` になる場合（`Failed` になる）、
-//! 背景でのアドバタイズ、Activity 再生成をまたぐ公開の継続、画面の破棄と別スレッドからの公開入口の開始が同時に起きた場合
-//! （画面の公開と見て公開入口の公開を止めうる）。
+//! 背景でのアドバタイズ、Activity 再生成をまたぐ公開の継続と未解放の資源の回収。
 
 use std::sync::Arc;
 
@@ -149,23 +154,18 @@ pub enum PeripheralEvent {
 }
 
 /// 事象の通知先。任意のスレッドから呼ばれうるため `Send + Sync`。
-/// 世代（session）の照合はドライバ側の受け口が行う。
+/// 停止・置き換えと行き違いになった事象は、後から届くことがある。受け手が捨てる。
 pub type OnEvent = Arc<dyn Fn(PeripheralEvent) + Send + Sync>;
 
-/// `start` の結果（`Err` 以外）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StartOutcome {
-    /// 依頼を受けた。公開中かどうかは後続の [`PeripheralEvent`] で決まる。
-    Accepted,
-}
-
-/// `stop` の結果（`Err` 以外）。
+/// `stop_if`・`stop` の結果（`Err` 以外）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopOutcome {
     /// 動いていた公開（開始手順の途中を含む）を止めて資源を解放した。
     Stopped,
-    /// 動いていなかった（後始末の経路で失敗にしない）。
+    /// 動いていなかった、または番号が違った（後始末の経路で失敗にしない）。
     NotRunning,
+    /// 停止を依頼した。通知の中から呼んだときだけ返る。解放は確かめていない。
+    Requested,
 }
 
 const STOP_FAILED: BlePeripheralError = BlePeripheralError::Internal("ble_peripheral stop");
@@ -228,32 +228,40 @@ pub fn event_from_windows_advertisement_status(status: i32, error: i32) -> Optio
     }
 }
 
-/// `.m` の停止の戻り値（0 が停止、1 が未起動）→ 結果。それ以外は失敗。
+/// `.m`・Android の Java の停止の戻り値（0 が停止、1 が未起動、3 が依頼だけ）→ 結果。それ以外は失敗。
 pub fn stop_outcome_from_apple(code: i32) -> Result<StopOutcome, BlePeripheralError> {
     match code {
         0 => Ok(StopOutcome::Stopped),
         1 => Ok(StopOutcome::NotRunning),
+        3 => Ok(StopOutcome::Requested),
         _ => Err(STOP_FAILED),
     }
 }
 
 /// 周辺機器役の OS 実装が満たす契約。詳細はモジュール doc。
 pub trait BlePeripheral: Send + Sync {
-    /// 公開を依頼する。`session` は事象を照合する世代で、`on_event` へ事象を流す。
-    /// 進行中の公開があれば完了通知なしで置き換える。
-    fn start(&self, session: u64, on_event: OnEvent) -> Result<StartOutcome, BlePeripheralError>;
+    /// 公開を依頼し、開始の番号を返す。事象は `on_event` へ流す。番号は増え続け、使い回さない。
+    /// 進行中の公開があれば完了通知なしで置き換える。失敗したら前の公開には触れない。
+    fn start(&self, on_event: OnEvent) -> Result<u64, BlePeripheralError>;
 
-    /// 公開を止めて資源を解放する。完了の事象は流さない（戻り値が結果）。
+    /// `number` の公開が動いているときだけ止めて資源を解放する。完了の事象は流さない（戻り値が結果）。
+    fn stop_if(&self, number: u64) -> Result<StopOutcome, BlePeripheralError>;
+
+    /// 誰が始めた公開でも止めて資源を解放する。ほかは [`stop_if`](Self::stop_if) と同じ。
     fn stop(&self) -> Result<StopOutcome, BlePeripheralError>;
 }
 
-/// 非対応 OS 用。`start` は `Unsupported`、`stop` は後始末のため `NotRunning`。
+/// 非対応 OS 用。`start` は `Unsupported`、`stop_if`・`stop` は後始末のため `NotRunning`。
 #[derive(Debug, Default, Clone, Copy)]
 pub struct UnsupportedBlePeripheral;
 
 impl BlePeripheral for UnsupportedBlePeripheral {
-    fn start(&self, _session: u64, _on_event: OnEvent) -> Result<StartOutcome, BlePeripheralError> {
+    fn start(&self, _on_event: OnEvent) -> Result<u64, BlePeripheralError> {
         Err(BlePeripheralError::Unsupported)
+    }
+
+    fn stop_if(&self, _number: u64) -> Result<StopOutcome, BlePeripheralError> {
+        Ok(StopOutcome::NotRunning)
     }
 
     fn stop(&self) -> Result<StopOutcome, BlePeripheralError> {
@@ -326,6 +334,10 @@ mod tests {
             stop_outcome_from_apple(1),
             Ok(StopOutcome::NotRunning)
         ));
+        assert!(matches!(
+            stop_outcome_from_apple(3),
+            Ok(StopOutcome::Requested)
+        ));
         for code in [-1, 2, 99, i32::MIN, i32::MAX] {
             assert!(matches!(
                 stop_outcome_from_apple(code),
@@ -391,9 +403,10 @@ mod tests {
     fn unsupported_never_succeeds_on_start() {
         let imp = UnsupportedBlePeripheral;
         assert!(matches!(
-            imp.start(1, Arc::new(|_| {})),
+            imp.start(Arc::new(|_| {})),
             Err(BlePeripheralError::Unsupported)
         ));
+        assert!(matches!(imp.stop_if(1), Ok(StopOutcome::NotRunning)));
         assert!(matches!(imp.stop(), Ok(StopOutcome::NotRunning)));
     }
 
