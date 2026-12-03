@@ -15,6 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use super::{output_of, Action, App, Env, Op, Options, Os, Step};
 use crate::native::{esc_xml, shell_overlay_dir, MAIN_ACTIVITY, SHELL_APPLICATION_ATTRIBUTES};
@@ -52,6 +53,8 @@ pub struct AndroidEnv {
     pub sdk: bool,
     /// NDK がある（`ANDROID_NDK_HOME` か `<SDK>/ndk/*`）。
     pub ndk: bool,
+    /// Gradle を動かせる JDK がある。
+    pub jdk: bool,
     /// adb が `device` 状態で認識している端末のシリアル（`run` のときだけ調べる）。
     pub devices: Vec<String>,
     /// 環境変数 `ANDROID_SERIAL`。
@@ -111,6 +114,7 @@ pub(super) fn detect(commands: &BTreeSet<String>, action: Action) -> AndroidEnv 
     let mut a = AndroidEnv {
         sdk: sdk_dir.is_some(),
         ndk,
+        jdk: has_jdk(commands, var("JAVA_HOME").map(PathBuf::from)),
         serial_env: var("ANDROID_SERIAL").and_then(|s| s.into_string().ok()),
         signing: SIGNING_VARS
             .into_iter()
@@ -134,6 +138,23 @@ pub(super) fn detect(commands: &BTreeSet<String>, action: Action) -> AndroidEnv 
         }
     }
     a
+}
+
+/// Gradle を動かせる JDK があるか。PATH の `java` の有無では決めない（macOS は JDK が無くても `/usr/bin/java` がある）。
+/// JDK の選び方は Gradle に任せる（Homebrew の `gradle` は、`JAVA_HOME` も PATH の JDK も無くても自分の JDK で動く）。
+/// Gradle が無いときだけ、Gradle と同じ順（`JAVA_HOME`、PATH）で `java` を試す。
+fn has_jdk(commands: &BTreeSet<String>, java_home: Option<PathBuf>) -> bool {
+    let gradle = gradle_cmd(Os::host());
+    let (program, arg) = if commands.contains(gradle) {
+        (gradle.into(), "--version")
+    } else {
+        let java = java_home.map_or("java".into(), |h| h.join("bin/java"));
+        (java, "-version")
+    };
+    Command::new(program)
+        .arg(arg)
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 /// Gradle の起動コマンド。Windows の gradle は `gradle.bat`（`Command` は `.bat` を補わない）。
@@ -176,7 +197,6 @@ pub(super) fn prepare(
             gradle_cmd(env.host),
             "Gradle を入れて PATH に通してください",
         ),
-        ("java", "JDK（17 以上）を入れて PATH に通してください"),
     ];
     if run {
         tools.push((
@@ -188,6 +208,9 @@ pub(super) fn prepare(
         if !env.commands.contains(cmd) {
             problems.push(format!("{cmd} がありません。{fix}"));
         }
+    }
+    if !a.jdk {
+        problems.push("Gradle を動かせる JDK がありません。JDK（17 以上）を入れて、環境変数 JAVA_HOME に設定するか PATH に通してください".to_string());
     }
 
     // run は端末の ABI だけ、build は 3 ABI。

@@ -169,7 +169,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 - 実行前に不足を全件集め、1 件 1 行で「何が無いか。直し方」を出します。環境を黙って変えません（`rustup target add` などは案内だけ）
 - 見るもの: Rust の target（rustup があるとき）、bin（デスクトップ）・cdylib（Web・Android）の有無、`wasm-bindgen` CLI の有無と
   Cargo.lock の `wasm-bindgen` との版の一致、`--release` の `wasm-opt`。Android は application-id、`ANDROID_HOME`（または `ANDROID_SDK_ROOT`）、NDK、
-  `cargo-ndk`・`gradle`・`java`、run は `adb` と端末 1 台、`--release` は署名の環境変数と keystore ファイルの実在。
+  `cargo-ndk`・`gradle`・JDK（`gradle --version` が動くか）、run は `adb` と端末 1 台、`--release` は署名の環境変数と keystore ファイルの実在。
   iOS はホストが macOS か（ほかのホストではその 1 行だけ）、`xcrun`・iOS シミュレータの SDK（Xcode が選ばれているか）、
   run は `xcrun simctl` と起動中のシミュレータ 1 台、bundle-id と bin 1 つ（gen と同じ条件）。
   iOS の実機は、iOS 実機の SDK、署名の環境変数 2 つ・署名 ID がキーチェーンにあること・プロファイルが読めて bundle-id と機能の entitlements に合うこと、
