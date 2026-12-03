@@ -1,4 +1,4 @@
-//! 表示の番号と、OS の操作を入れる受け口の対応（`docs/architecture/capability-crate-contract.md` 3.5 節）。
+//! 表示の番号と、OS の操作を入れる受け口の対応（`docs/architecture/capability-crate-contract.md` 3.5 節）。全 OS の実装が使う。
 //!
 //! 錠は 2 つに分ける。`order` は `publish`・`clear` を OS の操作が終わるまで順に通し、`state` は番号と受け口を守る。
 //! OS の通知（[`push`](Router::push)・[`lose`](Router::lose)）は `state` だけを取り、`state` を持ったまま OS を呼ばない。

@@ -11,15 +11,17 @@
 //!   `PermissionDenied` は返さない
 //! - OS からの一時停止・再生は失敗ではなく、画面の `Paused` / `Playing` への遷移として扱う（契約表 10）
 //! - 位置は `position_ms <= duration_ms` のときだけ渡す。範囲外は変換の前に `None` へ落とす（[`NowPlayingInfo::new`]）
-//! - `clear` / `shutdown` は冪等。登録したコマンドの解除と表示の取り下げを済ませてから戻る
+//! - `publish` は更新でも新しい番号を返す。番号は使い回さない。画面の片付けは [`NowPlaying::clear_if`] で自分の番号だけを取り下げる
+//!   （共通の決まりは `docs/architecture/capability-crate-contract.md` 3.5 節）
+//! - `clear_if` / `clear` / `shutdown` は冪等。登録したコマンドの解除と表示の取り下げを済ませてから戻る
 //! - 曲名・位置・OS の生エラーをログへ出さない
 //!
 //! # 並行経路の集約（契約表 11）
 //!
-//! Rust 側の受付は [`SharedOsCommand`] の Mutex 1 本。OS 側のコールバック（macOS の main queue、
-//! Android の main Looper、Windows の SMTC のスレッド）は [`SharedOsCommand::push`] するだけで、
-//! 画面の状態には触れない。画面側の effect ドライバが毎フレーム [`SharedOsCommand::take`] で取り出す。
-//! 停止を確定したあとは [`SharedOsCommand::disarm`] が保留中の操作も捨てるので、古い操作で再開しない。
+//! 受け口 [`SharedOsCommand`] は利用者（画面・公開入口の呼び出し側）ごとに作り、`publish` に渡す。OS 側のコールバック
+//! （macOS の main queue、Android の main Looper、Windows の SMTC のスレッド）は、届いた時点で開いている受け口へ置くだけで、
+//! 画面の状態には触れない。利用者は [`SharedOsCommand::take`] で取り出す。
+//! 受け口の開け閉めは OS 実装が番号を変えるのと一度に行う。閉じると保留中の操作も捨てるので、古い操作で再開しない。
 //!
 //! # Web（wasm32）
 //!
@@ -29,19 +31,14 @@
 //! - 入口: `platform_now_playing_controls()` の wasm32 分岐が Web の実装を返す。実装は JS の値を持たず、登録した handler の
 //!   `Closure` は `web.rs` の thread_local に置く
 //! - publish: `navigator.mediaSession` か `MediaMetadata` が無ければ `Err(Unsupported)`。[`DEMO_TITLE`] の `MediaMetadata` と
-//!   `playbackState`（`playing` / `paused`）を渡し、`play`・`pause` の action handler を登録する。途中で例外が出たら渡した分を戻して
-//!   `Err(Internal)`。`Ok` はブラウザへ渡しただけを表し、表示されたとは言わない。位置（`setPositionState`）は渡さない
-//! - handler: `document.hidden` の間に届いた操作は捨てる（移す前と同じ）。それ以外は `commands().push` し、積めたら
-//!   `fandhe_runtime::request_repaint()` で取り出しを促す
-//! - clear: `metadata` を外して `playbackState` を `none` にする。action handler は `null` にせず残し、受け口は
-//!   [`SharedOsCommand::disarm`] で閉じる（`null` にするとブラウザの既定動作がページの `<audio>` を直接動かすため。トレイトの
-//!   「受け口を外す」は Web ではこの意味）。handler を外すのは持ち主が替わるときと shutdown
-//!   （shutdown は持ち主が公開入口かマウントかを問わず外し、DOM 出力の画面の全マウントの受け口も disarm する）
-//! - 持ち主: `mediaSession` はページに 1 つなので、最後に publish した側（公開入口か、DOM 出力の画面の 1 マウント）が持つ。替わるときは
-//!   前の持ち主の表示と handler を外し、その受け口を disarm する
+//!   `playbackState`（`playing` / `paused`）を渡し、`play`・`pause` の action handler を登録する。途中で例外が出たら表示を消して
+//!   `Err(Internal)`（前の表示も残らない）。`Ok` はブラウザへ渡しただけを表し、表示されたとは言わない。位置（`setPositionState`）は渡さない
+//! - handler: `document.hidden` の間に届いた操作は捨てる（移す前と同じ）。それ以外は受け口へ置き、置けたら利用者の画面を起こす
+//!   （公開入口は `fandhe_runtime::request_repaint()`）
+//! - clear: `metadata` を外して `playbackState` を `none` にする。action handler は `null` にせず残す（`null` にするとブラウザの
+//!   既定動作がページの `<audio>` を直接動かすため）。handler を外すのは shutdown と、最後に publish したマウントの破棄
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの
-//!   [`SharedOsCommand`] を使い、公開入口の `commands()` と共有しない。`Loading` の間は操作を残すことは移す前と同じ。マウントの破棄は
-//!   `on_mount_release` でそのマウントが持ち主なら外す（`fandhe-web-dom` の `release_features` の行を消す）
+//!   [`SharedOsCommand`] を使う。`Loading` の間は操作を残すことは移す前と同じ
 //! - 曲名・例外の `message` はログへ出さない
 //!
 //! # 守る範囲と守らない範囲
@@ -98,9 +95,17 @@ impl NowPlayingInfo {
 
 /// OS のメディア操作 UI への橋渡し（モジュール doc の「契約」節）。UI スレッドから同期で呼ばれ、すぐ戻ること。
 pub trait NowPlaying: Send + Sync {
-    /// 曲名（[`DEMO_TITLE`]）と再生状態を OS へ渡し、OS 側の再生・一時停止の受け口を有効にする。
-    fn publish(&self, info: NowPlayingInfo) -> Result<(), NowPlayingControlsError>;
-    /// 表示を取り下げ、受け口を外す（冪等）。
+    /// 曲名（[`DEMO_TITLE`]）と再生状態を OS へ渡し、OS 側の再生・一時停止を `commands` で受け付ける。
+    /// - 戻り値: この表示の番号（[`clear_if`](Self::clear_if) に渡す）。更新でも新しい番号になる
+    /// - 失敗: 前の番号の表示が残ることがある。要らなければ `clear_if` で取り下げる
+    fn publish(
+        &self,
+        info: NowPlayingInfo,
+        commands: &SharedOsCommand,
+    ) -> Result<u64, NowPlayingControlsError>;
+    /// `number` の表示がまだ出ているときだけ取り下げ、受け口を閉じる。ほかの `publish` が出した表示には触れない。
+    fn clear_if(&self, number: u64);
+    /// 誰が出したかによらず、今の表示を取り下げて受け口を閉じる（冪等）。
     fn clear(&self);
     /// アプリ終了時の後片付け（冪等）。
     fn shutdown(&self);
@@ -111,9 +116,14 @@ pub trait NowPlaying: Send + Sync {
 pub struct UnsupportedNowPlaying;
 
 impl NowPlaying for UnsupportedNowPlaying {
-    fn publish(&self, _info: NowPlayingInfo) -> Result<(), NowPlayingControlsError> {
+    fn publish(
+        &self,
+        _info: NowPlayingInfo,
+        _commands: &SharedOsCommand,
+    ) -> Result<u64, NowPlayingControlsError> {
         Err(NowPlayingControlsError::Unsupported)
     }
+    fn clear_if(&self, _number: u64) {}
     fn clear(&self) {}
     fn shutdown(&self) {}
 }
@@ -128,7 +138,9 @@ struct Inner {
 /// 保留できる操作の上限。再開の確定待ちが長引いても無限に溜めない。
 const MAX_PENDING: usize = 64;
 
-/// OS 側のコールバックが操作を置く共有状態。判定と更新は同じ Mutex の内側で行う。
+/// OS から来た操作の受け口。利用者ごとに作って [`NowPlaying::publish`] に渡し、[`take`](Self::take) で取り出す。
+/// [`arm`](Self::arm)・[`disarm`](Self::disarm)・[`mark_lost`](Self::mark_lost)・[`push`](Self::push) は
+/// [`NowPlaying`] の実装が呼ぶ。
 #[derive(Debug, Clone, Default)]
 pub struct SharedOsCommand {
     inner: Arc<Mutex<Inner>>,
@@ -157,14 +169,13 @@ impl SharedOsCommand {
     }
 
     /// `number` の表示を OS が失った。受付を止め、番号を残す。
-    pub(crate) fn mark_lost(&self, number: u64) {
+    pub fn mark_lost(&self, number: u64) {
         self.disarm();
         self.lock().lost = Some(number);
     }
 
-    /// OS が最後に失った表示の番号。
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn lost(&self) -> Option<u64> {
+    /// OS が最後に失った表示の番号。[`NowPlaying::publish`] が返した番号と同じなら、その表示はもう出ていない。
+    pub fn lost(&self) -> Option<u64> {
         self.lock().lost
     }
 
@@ -256,7 +267,10 @@ mod tests {
 
     #[test]
     fn unsupported_publish_is_not_success() {
-        let r = UnsupportedNowPlaying.publish(NowPlayingInfo::new(true, None, None));
+        let r = UnsupportedNowPlaying.publish(
+            NowPlayingInfo::new(true, None, None),
+            &SharedOsCommand::new(),
+        );
         assert!(matches!(r, Err(NowPlayingControlsError::Unsupported)));
     }
 

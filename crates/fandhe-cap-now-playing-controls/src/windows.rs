@@ -1,10 +1,10 @@
 //! Windows 向けロック画面・OS のメディア操作実装（Issue #385、親 #98）。
 //! `SystemMediaTransportControls`（SMTC）へ曲名と再生状態を渡し、メディアキー・SMTC フライアウトの
-//! 再生・一時停止を本 crate の `driver.rs::commands()` へ積む。
+//! 再生・一時停止を今の受け口へ積む。
 //!
 //! - 呼び出し元: 本 crate の `driver::platform_now_playing` の Windows 経路（effect ドライバが UI スレッドから
 //!   `publish` / `clear` を呼ぶ）。契約の SSOT は `crate::contract`。
-//! - スレッド: `ButtonPressed` は UI 以外のスレッドで届く。handler は `commands().push` だけを行い、
+//! - スレッド: `ButtonPressed` は UI 以外のスレッドで届く。handler は `ROUTER.push` だけを行い、
 //!   画面の状態や `held` のロックには触れない（契約表 11）。SMTC は `Send + Sync` なので Mutex 1 本で足りる。
 //! - `unsafe` は `GetForWindow` の 1 箇所に閉じる。HRESULT・曲名はログにも画面にも出さず、
 //!   エラーは固定ラベル `now_playing` に畳む（A09）。
@@ -54,8 +54,9 @@ mod imp {
     use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
     use windows::core::HSTRING;
 
-    use crate::contract::{DEMO_TITLE, NowPlaying, NowPlayingInfo};
+    use crate::contract::{DEMO_TITLE, NowPlaying, NowPlayingInfo, SharedOsCommand};
     use crate::error::NowPlayingControlsError;
+    use crate::router::ROUTER;
 
     use super::command_from_button;
 
@@ -112,7 +113,7 @@ mod imp {
                         .and_then(|a| a.Button().ok())
                         .and_then(|b| command_from_button(b.0))
                     {
-                        crate::commands().push(cmd);
+                        ROUTER.push(0, cmd);
                     }
                     Ok(())
                 }))
@@ -141,10 +142,8 @@ mod imp {
             u.MusicProperties()?.SetTitle(&HSTRING::from(DEMO_TITLE))?;
             u.Update()
         }
-    }
 
-    impl NowPlaying for WindowsNowPlaying {
-        fn publish(&self, info: NowPlayingInfo) -> Result<(), NowPlayingControlsError> {
+        fn os_publish(&self, info: NowPlayingInfo) -> Result<(), NowPlayingControlsError> {
             let mut guard = self.lock();
             if guard.is_none() {
                 *guard = Some(Self::acquire()?);
@@ -157,15 +156,35 @@ mod imp {
                 if let Some(h) = guard.take() {
                     release(h);
                 }
+                // 前の番号の表示も消えている。
+                ROUTER.lose(None);
                 return Err(ERR);
             }
             Ok(())
         }
 
-        fn clear(&self) {
+        fn os_clear(&self) {
             if let Some(h) = self.lock().take() {
                 release(h);
             }
+        }
+    }
+
+    impl NowPlaying for WindowsNowPlaying {
+        fn publish(
+            &self,
+            info: NowPlayingInfo,
+            commands: &SharedOsCommand,
+        ) -> Result<u64, NowPlayingControlsError> {
+            ROUTER.publish(commands, || self.os_publish(info).map(|()| 0))
+        }
+
+        fn clear_if(&self, number: u64) {
+            ROUTER.clear(Some(number), || self.os_clear());
+        }
+
+        fn clear(&self) {
+            ROUTER.clear(None, || self.os_clear());
         }
 
         fn shutdown(&self) {
@@ -190,10 +209,13 @@ mod tests {
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn host_build_is_unsupported() {
-        use crate::contract::NowPlayingInfo;
+        use crate::contract::{NowPlayingInfo, SharedOsCommand};
         assert!(
             implementation()
-                .publish(NowPlayingInfo::new(true, None, None))
+                .publish(
+                    NowPlayingInfo::new(true, None, None),
+                    &SharedOsCommand::new()
+                )
                 .is_err()
         );
     }
