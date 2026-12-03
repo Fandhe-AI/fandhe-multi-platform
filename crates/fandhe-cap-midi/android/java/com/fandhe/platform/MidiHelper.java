@@ -36,7 +36,8 @@ import java.util.Set;
 // 内側で行う（制御ロックはこの 1 本だけ）。`stop` / `onDestroy` は呼び出しスレッドでロックを取り、
 // 同期で close と登録解除を済ませてから戻る。ロック取得順は Java → Rust の一方向
 // （Rust は自分のロックを手放してから本クラスを呼ぶ）。受信（`Receiver.onSend`）はロックを
-// 取らず、`current` の volatile 読みで判定する。
+// 取らず、`current` の volatile 読みで判定する。Rust の sink に届く通知はロックの外で呼ぶ
+// （入力数は `reportLocked` が HandlerThread へ積む。通知の中から `start` / `stop` を呼んでも止まらない）。
 //
 // ライフサイクル: `onPause` では何もしない（背景での受信継続は守らない範囲）。`onDestroy`
 // （Activity 再生成を含む）は購読を破棄する。新インスタンスは epoch を持たない状態から始まる。
@@ -59,7 +60,7 @@ final class MidiHelper {
 
     private final ComponentActivity activity;
     private final Object lock = new Object();
-    // 以下 lock の内側でのみ読み書きする（current は受信スレッドから volatile で読む）。
+    // 以下 lock の内側でのみ読み書きする（current は受信と入力数の通知が lock の外から volatile で読む）。
     private volatile long current = NONE;
     private boolean destroyed;
     // openDevice を出して完了通知がまだ来ていない数。0 になるまで HandlerThread を終了しない
@@ -180,7 +181,7 @@ final class MidiHelper {
         }
     }
 
-    // 冪等。戻った後は native を呼ばない（Rust 側も epoch を進めて捨てる）。
+    // 冪等。古い epoch の通知は捨てる。照合の後に行き違った分は受け手が捨てる。
     private void stop() {
         synchronized (lock) {
             current = NONE;
@@ -258,17 +259,24 @@ final class MidiHelper {
         }
     }
 
-    // lock の内側で呼ぶ。open が全部済んでいれば入力数を通知する（初回は Started、以降は Sources）。
+    // lock の内側で呼ぶ。open が全部済んでいれば入力数の通知を積む（初回は Started、以降は Sources）。
+    // lock の外で届き、届く順は積んだ順（= lock を取った順）になる。
     private void reportLocked(long epoch) {
         if (!pending.isEmpty()) return;
         int failed = 0;
         for (int n : failedByDevice.values()) failed += n;
-        if (!startedSent) {
-            startedSent = true;
-            nativeOnMidiStarted(epoch, ports.size(), failed);
-        } else {
-            nativeOnMidiSources(epoch, ports.size(), failed);
-        }
+        final int failedCount = failed;
+        final int sources = ports.size();
+        final boolean first = !startedSent;
+        startedSent = true;
+        handler.post(() -> {
+            if (epoch != current) return;
+            if (first) {
+                nativeOnMidiStarted(epoch, sources, failedCount);
+            } else {
+                nativeOnMidiSources(epoch, sources, failedCount);
+            }
+        });
     }
 
     // lock の内側で呼ぶ。1 デバイスのポートとデバイスを閉じる。
