@@ -22,11 +22,11 @@
 
 ## 2. 前提条件
 
-- **ホスト OS**: Linux x86_64（現行の `setup-android-env.sh` は Linux 専用設計。
-  macOS / Windows ホストでの Android 環境構築は本書のスコープ外。7 章参照）。
-- **基本ツール**: `curl` / `unzip` / `tar` / `sha256sum` / `sha1sum` / `flock` /
-  `df`（いずれも一般的な Linux ディストリビューションに標準搭載）。
-- **rustup**: リポジトリルートの `rust-toolchain.toml`（1.88.0 系）に対応する
+- **ホスト OS**: Linux x86_64 か、Apple silicon の macOS（Intel Mac と Windows は
+  本書のスコープ外。9 章参照）。
+- **基本ツール**: `curl` / `unzip` / `tar` / `df` と、Linux は `sha256sum` / `sha1sum` /
+  `flock`（いずれも OS に標準搭載。macOS は `shasum` などで代える）。
+- **rustup**: リポジトリルートの `rust-toolchain.toml`（最新の stable）に対応する
   ツールチェーンを導入済みであること。未導入でも `setup-android-env.sh` 自体は失敗せず、
   rustup/cargo に依存する手順（rustup Android ターゲット追加・cargo-ndk 導入）のみを
   skip する（3 章参照）。
@@ -148,15 +148,15 @@ adb・実機/エミュレータへの端末接続そのものは本手順書の�
 ## 8. 受け入れ基準との整合確認
 
 | 本書の該当箇所 | 対応する spec 記述 |
-|---|---|
+| --- | --- |
 | 3 章（インストール手順）・4 章（検証手順） | REQ-11 受け入れ基準「Android NDK・Gradle のインストール手順を開発環境セットアップ手順として文書化する」（`docs/spec/04-requirements.md` L157） |
 | 本書全体 | TASK-11.4「内容: Android NDK・Gradle のインストール手順を開発環境セットアップ手順として文書化する」「成果物: 環境セットアップ手順書」（`docs/spec/05-tasks.md` L364-368） |
 | 本書全体（TASK-11.3 の検証結果と合わせて） | M4 完了基準「Android `.aab` パイプラインがエミュレータへインストール・起動できることを確認し、NDK/Gradle インストール手順が文書化されている」（`docs/spec/06-roadmap.md` L148。前半のエミュレータ確認は TASK-11.3・Issue #246 で達成済み、後半の文書化を本書で達成） |
 
 ## 9. スコープ外（out-of-scope）
 
-- macOS / Windows ホストでの Android 環境構築（現行の `setup-android-env.sh` が
-  Linux x86_64 前提の設計であるため）。必要になった場合は
+- Intel Mac / Windows ホストでの Android 環境構築（`setup-android-env.sh` が
+  対応しないため）。必要になった場合は
   `.claude/rules/out-of-scope-tracking.md` のフローに従い、ユーザー承認後に別 Issue として
   検討する。
 - 実機/エミュレータへのインストール・起動確認そのもの（TASK-11.3・Issue #246 のスコープ。

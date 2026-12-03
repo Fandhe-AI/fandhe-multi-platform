@@ -23,7 +23,8 @@
 //!     }
 //! }
 //!
-//! /// フレームごと（effect）に呼ぶ。`None` の間は `POLL_INTERVAL` 後に読み直す。
+//! /// フレームごとに呼ぶ。`None` の間は `POLL_INTERVAL` 後に読み直す。
+//! /// `fandhe` の effect は `&Here` を受け取るため、状態の書き換えは `tx.send` で積む（getting-started.md 5.1 節・6.3 節）。
 //! fn on_frame(s: &mut Here) {
 //!     let Some(id) = s.request else { return };
 //!     match poll_location(id) {
