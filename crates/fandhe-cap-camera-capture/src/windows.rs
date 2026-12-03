@@ -220,9 +220,12 @@ mod os {
     }
 
     fn drop_screen() {
-        let mut slot = lock(&SLOT);
-        slot.drop_screen();
-        if slot.unclosed.is_some() {
+        let unclosed = {
+            let mut slot = lock(&SLOT);
+            slot.drop_screen();
+            slot.unclosed.is_some()
+        };
+        if unclosed {
             // 閉じ直すだけ。UI スレッドを止めない。スレッドを作れなければ、次の撮影が閉じ直す。
             let _ = std::thread::Builder::new().spawn(|| run(&SLOT, None, close, |_| Ok(())));
         }
