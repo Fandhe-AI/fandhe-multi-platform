@@ -20,7 +20,9 @@
 //!     Err         -> Idle（失敗）
 //! Waiting --Advertising(session)--> Advertising
 //! Waiting/Advertising --Ended(reason, session)--> Idle（理由別の文言）
-//! Waiting/Advertising --停止--> StopRequested --mark--> Stopping --finish_stop--> Idle（停止しました）
+//! Waiting/Advertising/StopFailed --停止--> StopRequested --mark--> Stopping --finish_stop-->
+//!     Ok  -> Idle（停止しました）
+//!     Err -> StopFailed（停止をやり直せる）
 //! ```
 //!
 //! 「公開中」は OS の開始コールバック成功の事象（[`ScreenEvent::Advertising`]）でだけ表示する。
@@ -38,6 +40,8 @@ pub const WAITING_STATUS: &str = "準備中…";
 pub const ADVERTISING_STATUS: &str = "公開中";
 /// 処理中の表示。
 pub const BUSY_STATUS: &str = "処理中…";
+/// 停止に失敗した後の表示。
+pub const NOT_STOPPED_STATUS: &str = "停止できていません";
 /// 利用者の停止で止まった（通常色）。
 pub const STOPPED_NOTICE: &str = "停止しました";
 /// iOS の背景遷移・Android の `onStop` で止めた（通常色。失敗とは別の文言）。
@@ -76,6 +80,8 @@ pub enum PeripheralPhase {
     StopRequested,
     /// ドライバが停止を処理中。
     Stopping,
+    /// 停止に失敗した。停止をやり直せる。
+    StopFailed,
 }
 
 /// 依頼の結果（非対応を加えたもの）。
@@ -191,11 +197,11 @@ pub fn request_start(state: &mut BlePeripheralState) {
     clear_messages(state);
 }
 
-/// 「停止」ボタンのハンドラ。`Waiting` / `Advertising` 以外は no-op。
+/// 「停止」ボタンのハンドラ。`Waiting` / `Advertising` / `StopFailed` 以外は no-op。
 pub fn request_stop(state: &mut BlePeripheralState) {
     if !matches!(
         state.phase,
-        PeripheralPhase::Waiting | PeripheralPhase::Advertising
+        PeripheralPhase::Waiting | PeripheralPhase::Advertising | PeripheralPhase::StopFailed
     ) {
         return;
     }
@@ -269,7 +275,10 @@ pub fn finish_stop(
         Ok(StopResult::Stopped | StopResult::NotRunning) => {
             state.notice = STOPPED_NOTICE.to_string();
         }
-        Err(PeripheralFailure) => state.error = STOP_FAILED_ERROR.to_string(),
+        Err(PeripheralFailure) => {
+            state.phase = PeripheralPhase::StopFailed;
+            state.error = STOP_FAILED_ERROR.to_string();
+        }
     }
 }
 
@@ -322,6 +331,7 @@ fn status_label(phase: PeripheralPhase) -> &'static str {
         PeripheralPhase::Idle => IDLE_STATUS,
         PeripheralPhase::Waiting => WAITING_STATUS,
         PeripheralPhase::Advertising => ADVERTISING_STATUS,
+        PeripheralPhase::StopFailed => NOT_STOPPED_STATUS,
         _ => BUSY_STATUS,
     }
 }
@@ -355,7 +365,7 @@ pub fn error_text(state: &BlePeripheralState) -> String {
     state.error.clone()
 }
 
-/// 画面を組み立てる。「公開」は `Idle` のときだけ、「停止」は `Waiting` / `Advertising` のときだけ出す。
+/// 画面を組み立てる。「公開」は `Idle` のときだけ、「停止」は `Waiting` / `Advertising` / `StopFailed` のときだけ出す。
 pub fn current_screen(state: &BlePeripheralState) -> Screen<BlePeripheralState> {
     let screen = Screen::new("BLE の周辺機器役")
         .dynamic_text(state_text)
@@ -365,7 +375,7 @@ pub fn current_screen(state: &BlePeripheralState) -> Screen<BlePeripheralState> 
         .error_text(error_text);
     match state.phase {
         PeripheralPhase::Idle => screen.button(START_BUTTON_ID, "公開", request_start),
-        PeripheralPhase::Waiting | PeripheralPhase::Advertising => {
+        PeripheralPhase::Waiting | PeripheralPhase::Advertising | PeripheralPhase::StopFailed => {
             screen.button(STOP_BUTTON_ID, "停止", request_stop)
         }
         _ => screen,
@@ -580,14 +590,16 @@ mod tests {
     }
 
     #[test]
-    fn stop_failure_is_error_and_idle() {
+    fn stop_failure_is_error_and_retryable() {
         let mut s = advertising();
         request_stop(&mut s);
         mark_in_flight(&mut s);
         let g = s.generation;
         finish_stop(&mut s, g, Err(PeripheralFailure));
-        assert_eq!(s.phase, PeripheralPhase::Idle);
+        assert_eq!(s.phase, PeripheralPhase::StopFailed);
         assert_eq!(s.error, STOP_FAILED_ERROR);
+        request_stop(&mut s);
+        assert_eq!(take_action(&s).unwrap().action, PeripheralAction::Stop);
     }
 
     #[test]
@@ -608,6 +620,7 @@ mod tests {
             PeripheralPhase::Advertising,
             PeripheralPhase::StopRequested,
             PeripheralPhase::Stopping,
+            PeripheralPhase::StopFailed,
         ] {
             let s = BlePeripheralState {
                 phase,

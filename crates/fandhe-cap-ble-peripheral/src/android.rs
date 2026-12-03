@@ -11,44 +11,33 @@
 //!
 //! # token と Activity 再生成
 //!
-//! 画面の session は画面状態ごとに数え直されるため、Activity 再生成後の新しい画面の session が
-//! 旧 Activity の session と衝突しうる。Java とのやりとりと `SessionSlot` の照合には、プロセス単調の
-//! [`next_token`] を使う。再生成時は登録表（`fandhe_runtime::teardown`）が [`reset_pending_tracking`] で通知先を捨てる。
+//! Java とのやりとりに使う token は、`SessionSlot` が振る開始の番号（Activity 再生成をまたいでも使い回さない）。
+//! 再生成時は登録表（`fandhe_runtime::teardown`）が [`reset_pending_tracking`] で通知先を捨てる。
 //!
 //! # JNI 署名（Java 側と 2 か所で一致させる。native 宣言は Rust の要求を経ないと呼ばれないので no-op スタブは置かない）
 //!
-//! - `int blePeripheralStart(long, String, String, String)`（0 = 受理）
-//! - `int blePeripheralStop()`（0 = 停止・1 = 動いていなかった・2 = 解放失敗）
+//! - `int BlePeripheralHelper.start(Activity, long token, String, String, String)`（0 = 受理）
+//! - `int BlePeripheralHelper.stop(Activity, long token)`（token 0 は誰のでも。0 = 停止・1 = 動いていなかった・2 = 解放失敗・3 = 依頼だけ）
 //! - `BlePeripheralHelper.nativeOnBlePeripheralEvent(long token, int code)`
 //! - `BlePeripheralHelper.nativeOnBlePeripheralStartFailure(long token, int errorCode)`
 //!
 //! 中心役のアドレス・名前・読み取りの中身・OS のエラーコードはログへ出さない（security.md A09）。
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::contract::BlePeripheral;
 #[cfg(target_os = "android")]
 use crate::contract::{
-    CHARACTERISTIC_UUID, OnEvent, PeripheralEvent, READ_VALUE, SERVICE_UUID, StartOutcome,
-    StopOutcome, end_reason_from_android_advertise_error, event_from_apple_code,
-    stop_outcome_from_apple,
+    CHARACTERISTIC_UUID, OnEvent, PeripheralEvent, READ_VALUE, SERVICE_UUID, StopOutcome,
+    end_reason_from_android_advertise_error, event_from_apple_code, stop_outcome_from_apple,
 };
 #[cfg(target_os = "android")]
 use crate::error::BlePeripheralError;
 
 use crate::SessionSlot;
 
-/// 現在の公開の token と通知先（プロセスに 1 つ）。
+/// 開始の番号（token）と、現在の公開の通知先（プロセスに 1 つ）。
 static SESSION: SessionSlot = SessionSlot::new();
-
-/// Java とのやりとりに使うプロセス単調の token の次の値（0 は「動いていない」なので 1 から）。
-static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
-
-/// token を払い出す。画面の session と違い、Activity 再生成をまたいでも衝突しない。
-fn next_token() -> u64 {
-    NEXT_TOKEN.fetch_add(1, Ordering::Relaxed)
-}
 
 /// Activity 再生成時に通知先を捨てる（登録表（`fandhe_runtime::teardown`）から呼ばれる）。旧 Activity の遅延した通知は
 /// token 不一致（slot が空）で捨てられる。
@@ -119,47 +108,45 @@ impl AndroidPeripheral {
         })
     }
 
-    fn call_stop() -> Result<i32, BlePeripheralError> {
-        Self::with_helper(|env, activity, class| {
+    /// `token` の公開（0 なら誰のでも）を止める。
+    fn call_stop(token: u64) -> Result<StopOutcome, BlePeripheralError> {
+        let code = Self::with_helper(|env, activity, class| {
             let ret = env.call_static_method(
                 class,
                 jni::jni_str!("stop"),
-                jni::jni_sig!((android.app.Activity) -> int),
-                &[jni::objects::JValue::Object(activity)],
+                jni::jni_sig!((android.app.Activity, long) -> int),
+                &[
+                    jni::objects::JValue::Object(activity),
+                    jni::objects::JValue::Long(token as jni::sys::jlong),
+                ],
             )?;
             Ok(ret.i()?)
-        })
+        });
+        match code {
+            Ok(code) => stop_outcome_from_apple(code),
+            Err(BlePeripheralError::Unsupported) => Ok(StopOutcome::NotRunning),
+            Err(_) => Err(BlePeripheralError::Internal("ble_peripheral stop")),
+        }
     }
 }
 
 #[cfg(target_os = "android")]
 impl BlePeripheral for AndroidPeripheral {
-    fn start(&self, _session: u64, on_event: OnEvent) -> Result<StartOutcome, BlePeripheralError> {
-        let token = next_token();
-        // 先に通知先を置く（Java の最初の事象を落とさない）。
-        SESSION.set(token, on_event);
-        match Self::call_start(token) {
-            Ok(0) => Ok(StartOutcome::Accepted),
+    fn start(&self, on_event: OnEvent) -> Result<u64, BlePeripheralError> {
+        SESSION.start(on_event, |token| match Self::call_start(token) {
+            Ok(0) => Ok(()),
             // Activity が無いときは `Unsupported` をそのまま返す。
-            Err(e @ BlePeripheralError::Unsupported) => {
-                SESSION.clear();
-                Err(e)
-            }
-            Ok(_) | Err(_) => {
-                SESSION.clear();
-                Err(BlePeripheralError::Internal("ble_peripheral start"))
-            }
-        }
+            Err(e @ BlePeripheralError::Unsupported) => Err(e),
+            Ok(_) | Err(_) => Err(BlePeripheralError::Internal("ble_peripheral start")),
+        })
+    }
+
+    fn stop_if(&self, number: u64) -> Result<StopOutcome, BlePeripheralError> {
+        SESSION.stop(Some(number), Self::call_stop)
     }
 
     fn stop(&self) -> Result<StopOutcome, BlePeripheralError> {
-        // Rust 側のロックを離してから Java の直列キューへ同期呼び出しする（契約表 11）。
-        SESSION.clear();
-        match Self::call_stop() {
-            Ok(code) => stop_outcome_from_apple(code),
-            Err(BlePeripheralError::Unsupported) => Ok(StopOutcome::NotRunning),
-            Err(_) => Err(BlePeripheralError::Internal("ble_peripheral stop")),
-        }
+        SESSION.stop(None, Self::call_stop)
     }
 }
 
@@ -210,27 +197,20 @@ extern "system" fn Java_com_fandhe_platform_BlePeripheralHelper_nativeOnBlePerip
 mod tests {
     use super::*;
     use crate::contract::PeripheralEvent;
-    use std::sync::atomic::AtomicUsize;
-
-    #[test]
-    fn tokens_are_monotonic() {
-        let a = next_token();
-        let b = next_token();
-        assert!(b > a && a >= 1);
-    }
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
     fn reset_drops_stale_notifications() {
         // 同じ static を使うテストはこの 1 本だけ。
         let hits = Arc::new(AtomicUsize::new(0));
-        let h = Arc::clone(&hits);
-        let token = next_token();
-        SESSION.set(
-            token,
-            Arc::new(move |_| {
-                h.fetch_add(1, Ordering::SeqCst);
-            }),
-        );
+        let start = |add| {
+            let h = Arc::clone(&hits);
+            let on_event = Arc::new(move |_| {
+                h.fetch_add(add, Ordering::SeqCst);
+            });
+            SESSION.start(on_event, |_| Ok::<(), ()>(())).unwrap()
+        };
+        let token = start(1);
         SESSION.deliver(token, PeripheralEvent::Read);
         assert_eq!(hits.load(Ordering::SeqCst), 1);
 
@@ -240,15 +220,8 @@ mod tests {
         assert_eq!(hits.load(Ordering::SeqCst), 1);
 
         // 新しい token は旧 token と衝突せず、旧 token の通知は新しい通知先へ届かない。
-        let h = Arc::clone(&hits);
-        let fresh = next_token();
+        let fresh = start(10);
         assert_ne!(fresh, token);
-        SESSION.set(
-            fresh,
-            Arc::new(move |_| {
-                h.fetch_add(10, Ordering::SeqCst);
-            }),
-        );
         SESSION.deliver(token, PeripheralEvent::Read);
         assert_eq!(hits.load(Ordering::SeqCst), 1);
         SESSION.deliver(fresh, PeripheralEvent::Read);
