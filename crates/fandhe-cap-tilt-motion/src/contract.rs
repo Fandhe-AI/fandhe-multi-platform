@@ -45,6 +45,14 @@ use std::sync::{Arc, Mutex};
 ///   Android は `onPause` で購読を止めるが、iOS は止めないため、非アクティブ（コントロールセンター等）の間や
 ///   背景へ回った後で suspend までに届いた値は、届いた値として返す
 /// - main スレッド以外から呼ぶと `Err(TiltMotionError::Internal(..))`
+///
+/// # Windows
+///
+/// - 内蔵の加速度センサが無い端末（デスクトップ PC の多く）は `Err(TiltMotionError::Unsupported("motion"))`。
+///   無い結果は覚えず、`tilt` のたびに OS へ問い合わせる
+/// - センサが値を返さない間は `Err(TiltMotionError::NoReading)`、OS の呼び出しに失敗したら `Err(TiltMotionError::Internal(..))`
+/// - 最初の `tilt` でセンサを取り、止める入口は持たない（プロセスの寿命ぶん保持する）
+/// - 値は端末の既定の向きが基準で、画面の回転を補正しない
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;
@@ -105,7 +113,7 @@ impl Motion for DummyMotion {
 }
 
 /// 常に非対応を返す実装。センサの無い環境の代替として使う（[`DummyMotion`] の初期値 `(0, 0)` を成功として返さない）。
-/// macOS・Windows・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
+/// macOS・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedMotion;
 

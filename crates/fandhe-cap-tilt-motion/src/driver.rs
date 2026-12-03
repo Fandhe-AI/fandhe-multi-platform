@@ -10,7 +10,7 @@
 //! デスクトップ（macOS/Windows/Linux）は [`drive`] が毎フレーム
 //! `motion.set(state.tilt_x, state.tilt_y)` でスライダー値を書き込んでから読み戻す
 //! （スライダー UI がセンサの代替として振る舞う、`crate::contract` モジュール doc
-//! 参照）。iOS（#832）は [`drive`] が毎フレーム `crate::ios::IosMotion` を pull し、
+//! 参照）。Windows で加速度センサの値が取れるときは、スライダー値の代わりにその値を書き込む（#1675）。iOS（#832）は [`drive`] が毎フレーム `crate::ios::IosMotion` を pull し、
 //! 読んだ値を `motion_store().set(x, y)` へ書き込む（CoreMotion に push
 //! コールバックを持たせず、既存の読み出し経路（`Motion::tilt()` 経由）をそのまま
 //! 流用できる設計、`ios.rs` のモジュール doc 参照）。Android（#831）は
@@ -18,7 +18,8 @@
 //! （`set` 呼び出し自体はデスクトップ/iOS 側の pull・Android の push で行い、
 //! 実機では [`drive`] のデスクトップ分岐が上書きしないようにする）。
 //!
-//! デスクトップの公開入口 [`platform_tilt_motion`] は共有の `DummyMotion` を返さず `UnsupportedMotion` を返す（#1467）。
+//! デスクトップの公開入口 [`platform_tilt_motion`] は共有の `DummyMotion` を返さず、Windows は `WindowsMotion`、
+//! macOS・Linux は `UnsupportedMotion` を返す（#1467・#1675）。
 //! スライダー値は画面カタログの確認用で、センサの値ではないため、利用者のアプリへ傾きの成功として届けない。
 //! Android の公開入口は `crate::android::AndroidMotion`（同じ共有の値に、センサの有無と値の到着を重ねる）を返す。
 //! 共有の値をそのまま返す公開関数 [`shared_motion`] は非推奨（センサの有無・値の未着を区別できないため、#1467）。
@@ -60,19 +61,19 @@ const DEFAULT_DT: f32 = 1.0 / 60.0;
 /// 入力（厳密な `0.0` を作れる）・実センサ双方で同じ静止判定を成立させる。
 const TILT_EPSILON: f32 = 0.02;
 
-/// iOS（pull 方式、モジュール doc 参照）で静止判定によりガードした後、次に
-/// `CMMotionManager` を pull し直すまでの間隔。
+/// iOS と Windows（pull 方式、モジュール doc 参照）で静止判定によりガードした後、次に
+/// センサを pull し直すまでの間隔。
 ///
-/// iOS のセンサ実装は push コールバックを持たないため、ここで再描画予約を
+/// どちらのセンサ実装も push コールバックを持たないため、ここで再描画予約を
 /// 切ると次にセンサ値を読みに来る機会が無くなり、静止後に端末を傾けても
 /// `update` が呼ばれなくなる（codex-review 指摘 P1、PR #844）。無条件に
 /// 60fps で pull し続けると静止判定を入れた意味（Issue #830 実装計画 §2(d)）が
 /// 薄れるため、この間隔での定期 pull に妥協する。
-/// ponytail: 固定間隔のポーリング。取りこぼし（最大 `IOS_IDLE_POLL_INTERVAL` 分の
+/// ponytail: 固定間隔のポーリング。取りこぼし（最大 `IDLE_POLL_INTERVAL` 分の
 /// 反応遅延）が要件上問題になった場合は、加速度の変化量をトリガーに即時
 /// 再描画する等の設計に上げる。
-#[cfg(target_os = "ios")]
-const IOS_IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(200);
+#[cfg(any(target_os = "ios", target_os = "windows"))]
+const IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// プロセス内で共有する `DummyMotion`（デスクトップのスライダー代替・#831/#832 の
 /// push 先、モジュール doc 参照）。
@@ -81,7 +82,8 @@ static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 /// 端末の傾きを `Motion` として返す入口。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 /// iOS は `CMMotionManager` を直接 pull する実装（値が届くまでは `NoReading`。[`crate::Motion`] の doc の「iOS」節）、Android は Java からの push が書き込む共有の値を読む `AndroidMotion`
 /// （センサが無い端末は `Unsupported("motion")`、値が届くまでは `NoReading`。[`crate::Motion`] の doc の「Android」節）、wasm32 は `crate::web::WebMotion`（`deviceorientation` を読む。返す値の契約は
-/// [`crate::Motion`] の doc の「Web（wasm32）」節）。それ以外（macOS・Windows・Linux）は常に `Unsupported("motion")` を返す
+/// [`crate::Motion`] の doc の「Web（wasm32）」節）、Windows は加速度センサを直接 pull する `WindowsMotion`
+/// （センサが無い端末は `Unsupported("motion")`。同「Windows」節）。それ以外（macOS・Linux）は常に `Unsupported("motion")` を返す
 /// `UnsupportedMotion`（画面のスライダーが書く共有の値を傾きの成功として返さない、#1467）。
 pub fn platform_tilt_motion() -> Box<dyn Motion> {
     // iOS は画面の effect を経由しなくても測れるよう、実センサを直接 pull する実装を返す
@@ -92,7 +94,14 @@ pub fn platform_tilt_motion() -> Box<dyn Motion> {
     return Box::new(crate::web::WebMotion);
     #[cfg(target_os = "android")]
     return Box::new(crate::android::AndroidMotion);
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
+    #[cfg(target_os = "windows")]
+    return Box::new(crate::windows::WindowsMotion);
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    )))]
     Box::new(crate::contract::UnsupportedMotion)
 }
 
@@ -185,15 +194,14 @@ fn measure_dt() -> f32 {
 /// `motion` から傾きを読み、静止 + 傾き 0 でなければ [`step`] を適用する完了を送る。
 ///
 /// デスクトップのみ、読み出し前に `state.tilt_x`/`tilt_y`（スライダー入力値）を
-/// `motion` へ書き込む（モジュール doc 参照。Android/iOS は実センサ値を上書きしない）。
+/// `motion` へ書き込む（モジュール doc 参照。Android/iOS と、値が取れた Windows は実センサ値を上書きしない）。
 /// `Motion::tilt()` が `Err` を返す（未対応プラットフォーム）場合は何もしない。
 /// 傾きが [`TILT_EPSILON`] 以下（実センサのノイズをノイズとして無視するための
 /// 閾値、PR #844 是正）かつ玉が静止中は送信をスキップし、egui をスリープさせる
 /// （`CompletionSender::send` が毎回 `request_repaint` を呼ぶため、無条件送信だと
-/// 静止中も毎フレーム描画が回り続けてしまう、Issue #830 実装計画 §2(d)）。iOS の
-/// みこのスキップ中も [`IOS_IDLE_POLL_INTERVAL`] 間隔で起こし直し、次のセンサ
-/// サンプルを取りこぼさないようにする（同 PR 是正、[`IOS_IDLE_POLL_INTERVAL`]
-/// のコメント参照）。
+/// 静止中も毎フレーム描画が回り続けてしまう、Issue #830 実装計画 §2(d)）。iOS と
+/// センサの値が取れている Windows は、このスキップ中も [`IDLE_POLL_INTERVAL`] 間隔で起こし直し、
+/// 次のセンササンプルを取りこぼさないようにする（[`IDLE_POLL_INTERVAL`] のコメント参照）。
 #[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &TiltBallState,
@@ -213,16 +221,28 @@ fn drive(
         motion.set(x, y);
     }
 
+    // Windows は加速度センサの値があればスライダー値の代わりに使う（取れないときはスライダーのまま）。
+    #[cfg(target_os = "windows")]
+    let sensor = crate::windows::WindowsMotion.tilt();
+    #[cfg(target_os = "windows")]
+    if let Ok((x, y)) = sensor {
+        motion.set(x, y);
+    }
+
     let (x, y) = match motion.tilt() {
         Ok(tilt) => tilt,
         Err(_) => return,
     };
 
     if can_skip_send(state, x, y) {
-        // iOS のみ: 定期的に起こして pull し直す（IOS_IDLE_POLL_INTERVAL のコメント参照）。
-        // Android/デスクトップは push（#831 実装後）・次回入力で再度呼ばれる想定のため不要。
+        // iOS と値が取れている Windows: 定期的に起こして pull し直す（IDLE_POLL_INTERVAL のコメント参照）。
+        // Android/それ以外のデスクトップは push（#831 実装後）・次回入力で再度呼ばれる想定のため不要。
         #[cfg(target_os = "ios")]
-        sender.request_repaint_after(IOS_IDLE_POLL_INTERVAL);
+        sender.request_repaint_after(IDLE_POLL_INTERVAL);
+        #[cfg(target_os = "windows")]
+        if sensor.is_ok() {
+            sender.request_repaint_after(IDLE_POLL_INTERVAL);
+        }
         return;
     }
 
@@ -452,8 +472,20 @@ mod tests {
         assert!(cfg.starts_with("target_os = \"android\")]"), "{cfg}");
     }
 
-    /// デスクトップの公開入口が、画面のスライダーが書いた共有の値を傾きの成功として返さないこと（#1467）。
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    /// Windows の dispatch が常に非対応の `UnsupportedMotion` へ落ちず、加速度センサの実装を返すこと（#1675）。
+    /// Windows のテストは CI で走らないため source で確かめる。
+    #[test]
+    fn windows_dispatch_returns_windows_motion() {
+        let src = include_str!("driver.rs");
+        // この行自体に一致しないよう、探す文字列を分けて書く。
+        let needle = concat!("Box::new(crate::windows::", "WindowsMotion)");
+        let at = src.find(needle).expect("Windows の dispatch が無い");
+        let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        assert!(cfg.starts_with("target_os = \"windows\")]"), "{cfg}");
+    }
+
+    /// センサの実装が無いデスクトップの公開入口が、画面のスライダーが書いた共有の値を傾きの成功として返さないこと（#1467）。
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
     #[test]
     fn desktop_public_entry_returns_unsupported() {
         motion_store().set(0.5, -0.5);

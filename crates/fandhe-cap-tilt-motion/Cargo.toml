@@ -18,6 +18,10 @@ thiserror = { workspace = true }
 [target.'cfg(target_os = "ios")'.dependencies]
 fandhe-platform-apple = { workspace = true }
 
+# 加速度センサ（WinRT `Accelerometer`、`src/windows.rs`）。
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true, features = ["std", "Devices_Sensors", "Foundation", "Win32_Foundation"] }
+
 # Web の傾き（`src/web.rs`）と DOM 出力の画面 effect（`driver.rs` の wasm32 版）。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 fandhe-platform-web = { workspace = true }
