@@ -1,15 +1,14 @@
 //! Windows のカメラ撮影（Issue #1674）。WinRT `MediaCapture` で既定のカメラから 1 枚撮る。
 //!
+//! 同時 1 件・取り消し・解放の契約は `docs/architecture/desktop-camera-capture.md`。
+//!
 //! - 撮影 UI・プレビューは出さない（Web と同じく、呼んだ時点の 1 枚を撮る）
-//! - 同時に撮るのは 1 件。途中なら `Internal("camera busy")`
-//! - 画面の破棄は画面が始めた撮影だけを、終了処理はすべての撮影を取り消す（契約 3.5 節）
-//! - 取り消し・失敗を含む全経路で、保留中の操作の完了を待ってから `MediaCapture` を閉じる
 //! - 画素・HRESULT・OS のエラー文はログにも結果にも出さない
 //!
 //! 天井: `InitializeAsync` は公式には STA 指定だが、MTA のワーカーで呼ぶ（`fandhe-cap-video-capture` と同じ）。
-//! OS が操作の完了を返さないと、`capture` は戻らない。
 
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Mutex, MutexGuard};
 
 use crate::CameraError;
 
@@ -23,19 +22,22 @@ enum Event {
     Stop(CameraError),
 }
 
-/// 進行中の撮影（同時 1 件）と、画面の世代。
-struct Slot {
+/// 進行中の撮影（同時 1 件）と、画面の世代、閉じられなかったカメラ。
+struct Slot<C> {
     /// 画面の破棄ごとに進む。破棄より前に作った画面の撮影を、後から始めない。
     screen: u64,
     /// 持ち主（画面なら世代、公開入口なら `None`）と合図の送り口。
     running: Option<(Option<u64>, Sender<Event>)>,
+    /// 閉じ直せるまで、次の撮影を始めない。
+    unclosed: Option<C>,
 }
 
-impl Slot {
+impl<C> Slot<C> {
     const fn new() -> Self {
         Self {
             screen: 0,
             running: None,
+            unclosed: None,
         }
     }
 
@@ -64,18 +66,80 @@ impl Slot {
     }
 }
 
-/// 保留中の操作の終わりを待つ。`Stop` が先なら `cancel` を呼び、操作が終わってからその失敗を返す。
-fn wait_done(rx: &Receiver<Event>, cancel: impl Fn()) -> Result<(), CameraError> {
-    let mut stopped = None;
-    loop {
-        match rx.recv() {
-            Ok(Event::Done(result)) => return stopped.map_or(result, Err),
-            Ok(Event::Stop(e)) => {
-                cancel();
-                stopped.get_or_insert(e);
-            }
-            Err(_) => return Err(INTERNAL),
+fn lock<C>(slot: &Mutex<Slot<C>>) -> MutexGuard<'_, Slot<C>> {
+    slot.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 1 回の撮影の合図の受け口。
+struct Session {
+    tx: Sender<Event>,
+    rx: Receiver<Event>,
+}
+
+impl Session {
+    /// `Stop` が届いていれば、その失敗を返す。
+    fn check_stop(&self) -> Result<(), CameraError> {
+        match self.rx.try_recv() {
+            Ok(Event::Stop(e)) => Err(e),
+            _ => Ok(()),
         }
+    }
+
+    /// 1 段を進めて、操作の終わりを待つ。`Stop` が先に届いていれば始めず、途中なら `cancel` して終わりを待つ。
+    fn stage<Op>(
+        &self,
+        start: impl FnOnce() -> Result<Op, CameraError>,
+        cancel: impl Fn(&Op),
+    ) -> Result<(), CameraError> {
+        self.check_stop()?;
+        let op = start()?;
+        let mut stopped = None;
+        loop {
+            match self.rx.recv() {
+                Ok(Event::Done(result)) => return stopped.map_or(result, Err),
+                Ok(Event::Stop(e)) => {
+                    cancel(&op);
+                    stopped.get_or_insert(e);
+                }
+                Err(_) => return Err(INTERNAL),
+            }
+        }
+    }
+}
+
+/// 1 件の撮影を受け付けて終わらせる。前に閉じられなかったカメラを先に閉じ直し、閉じられなければ `shoot` を呼ばない。
+fn run<C, T>(
+    slot: &Mutex<Slot<C>>,
+    owner: Option<u64>,
+    close: impl Fn(&C) -> bool,
+    shoot: impl FnOnce(&Session) -> Result<T, CameraError>,
+) -> Result<T, CameraError> {
+    let (tx, rx) = channel();
+    let session = Session { tx, rx };
+    lock(slot).begin(owner, session.tx.clone())?;
+    let unclosed = lock(slot).unclosed.take();
+    let result = unclosed
+        .map_or(Ok(()), |camera| release(slot, camera, close, Ok(())))
+        .and_then(|()| shoot(&session));
+    lock(slot).running = None;
+    // ここから先に `Stop` は届かない。届いていれば、撮れていても成功にしない。
+    result.and_then(|value| session.check_stop().map(|()| value))
+}
+
+/// カメラを閉じて、撮影の結果を返す。閉じられなければカメラを残し、撮れていても取り消しでも失敗にする。
+fn release<C>(
+    slot: &Mutex<Slot<C>>,
+    camera: C,
+    close: impl Fn(&C) -> bool,
+    shot: Result<(), CameraError>,
+) -> Result<(), CameraError> {
+    if close(&camera) {
+        return shot;
+    }
+    lock(slot).unclosed = Some(camera);
+    match shot {
+        Ok(()) | Err(CameraError::Cancelled(_)) => Err(INTERNAL),
+        failed => failed,
     }
 }
 
@@ -95,8 +159,8 @@ pub(crate) use os::WindowsCamera;
 
 #[cfg(target_os = "windows")]
 mod os {
-    use std::sync::mpsc::{Receiver, Sender, channel};
-    use std::sync::{Mutex, MutexGuard};
+    use std::sync::Mutex;
+    use std::sync::mpsc::channel;
 
     use fandhe_platform_windows::winrt_async::{spawn, spawn_action};
     use fandhe_runtime::teardown::{Teardown, register};
@@ -110,16 +174,16 @@ mod os {
     };
     use windows::Media::MediaProperties::ImageEncodingProperties;
     use windows::Storage::Streams::InMemoryRandomAccessStream;
-    use windows::core::{Result as WinResult, RuntimeType};
-    use windows_future::{IAsyncAction, IAsyncInfo, IAsyncOperation};
+    use windows::core::{AgileReference, Result as WinResult, RuntimeType};
+    use windows_future::{IAsyncAction, IAsyncOperation};
 
-    use super::{Event, INTERNAL, Slot, error_from_hresult, wait_done};
+    use super::{Event, INTERNAL, Session, Slot, error_from_hresult, lock, release, run};
     use crate::{Camera, CameraError, Image, checked_rgba_len};
 
-    static SLOT: Mutex<Slot> = Mutex::new(Slot::new());
+    static SLOT: Mutex<Slot<AgileReference<MediaCapture>>> = Mutex::new(Slot::new());
 
-    fn slot() -> MutexGuard<'static, Slot> {
-        SLOT.lock().unwrap_or_else(|e| e.into_inner())
+    fn close(camera: &AgileReference<MediaCapture>) -> bool {
+        camera.resolve().and_then(|c| c.Close()).is_ok()
     }
 
     fn os_error(e: windows::core::Error) -> CameraError {
@@ -142,7 +206,7 @@ mod os {
         pub(crate) fn screen() -> Self {
             register_teardown();
             Self {
-                screen: Some(slot().screen),
+                screen: Some(lock(&SLOT).screen),
             }
         }
     }
@@ -150,34 +214,33 @@ mod os {
     fn register_teardown() {
         register(
             Teardown::new("camera-capture")
-                .on_exit(|| slot().stop())
-                .on_screen_drop(|| slot().drop_screen()),
+                .on_exit(|| lock(&SLOT).stop())
+                .on_screen_drop(drop_screen),
         );
+    }
+
+    fn drop_screen() {
+        let mut slot = lock(&SLOT);
+        slot.drop_screen();
+        if slot.unclosed.is_some() {
+            // 閉じ直すだけ。UI スレッドを止めない。スレッドを作れなければ、次の撮影が閉じ直す。
+            let _ = std::thread::Builder::new().spawn(|| run(&SLOT, None, close, |_| Ok(())));
+        }
     }
 
     impl Camera for WindowsCamera {
         fn capture(&self) -> Result<Image, CameraError> {
-            let (tx, rx) = channel();
-            slot().begin(self.screen, tx.clone())?;
-            let result = Session { tx, rx }.capture();
-            slot().running = None;
-            result
+            run(&SLOT, self.screen, close, Session::capture)
         }
-    }
-
-    /// 1 回の撮影の合図の受け口。
-    struct Session {
-        tx: Sender<Event>,
-        rx: Receiver<Event>,
     }
 
     impl Session {
         fn capture(&self) -> Result<Image, CameraError> {
             let stream = InMemoryRandomAccessStream::new().map_err(os_error)?;
             let camera = MediaCapture::new().map_err(os_error)?;
-            let shot = self.shoot(&camera, &stream);
-            let closed = camera.Close().map_err(|_| INTERNAL);
-            shot.and(closed)?;
+            // 閉じられなかったときに残す参照。カメラを開く前に作り、開いた後の失敗を作らない。
+            let held = AgileReference::new(&camera).map_err(os_error)?;
+            release(&SLOT, held, close, self.shoot(&camera, &stream))?;
             self.decode(&stream)
         }
 
@@ -191,7 +254,7 @@ mod os {
             settings
                 .SetStreamingCaptureMode(StreamingCaptureMode::Video)
                 .map_err(os_error)?;
-            self.action(camera.InitializeWithSettingsAsync(&settings))?;
+            self.action(|| camera.InitializeWithSettingsAsync(&settings))?;
             let jpeg = ImageEncodingProperties::CreateJpeg().map_err(os_error)?;
             let tx = self.tx.clone();
             let failed = camera
@@ -200,7 +263,7 @@ mod os {
                     Ok(())
                 }))
                 .map_err(os_error)?;
-            let shot = self.action(camera.CapturePhotoToStreamAsync(&jpeg, stream));
+            let shot = self.action(|| camera.CapturePhotoToStreamAsync(&jpeg, stream));
             let removed = camera.RemoveFailed(failed).map_err(|_| INTERNAL);
             shot.and(removed)
         }
@@ -208,18 +271,20 @@ mod os {
         /// 撮れた JPEG を、向きを直した RGBA にする。
         fn decode(&self, stream: &InMemoryRandomAccessStream) -> Result<Image, CameraError> {
             stream.Seek(0).map_err(os_error)?;
-            let decoder = self.operation(BitmapDecoder::CreateAsync(stream))?;
+            let decoder = self.operation(|| BitmapDecoder::CreateAsync(stream))?;
             let width = decoder.OrientedPixelWidth().map_err(os_error)?;
             let height = decoder.OrientedPixelHeight().map_err(os_error)?;
             let len = checked_rgba_len(width, height)?;
             let transform = BitmapTransform::new().map_err(os_error)?;
-            let pixels = self.operation(decoder.GetPixelDataTransformedAsync(
-                BitmapPixelFormat::Rgba8,
-                BitmapAlphaMode::Straight,
-                &transform,
-                ExifOrientationMode::RespectExifOrientation,
-                ColorManagementMode::ColorManageToSRgb,
-            ))?;
+            let pixels = self.operation(|| {
+                decoder.GetPixelDataTransformedAsync(
+                    BitmapPixelFormat::Rgba8,
+                    BitmapAlphaMode::Straight,
+                    &transform,
+                    ExifOrientationMode::RespectExifOrientation,
+                    ColorManagementMode::ColorManageToSRgb,
+                )
+            })?;
             let rgba = pixels.DetachPixelData().map_err(os_error)?.to_vec();
             if rgba.len() != len {
                 return Err(INTERNAL);
@@ -231,30 +296,40 @@ mod os {
             })
         }
 
-        fn action(&self, op: WinResult<IAsyncAction>) -> Result<(), CameraError> {
-            self.wait(spawn_action(op, &self.tx, |r| {
-                Event::Done(r.map_err(os_error))
-            }))
+        fn action(
+            &self,
+            start: impl FnOnce() -> WinResult<IAsyncAction>,
+        ) -> Result<(), CameraError> {
+            self.stage(
+                || {
+                    spawn_action(start(), &self.tx, |r| Event::Done(r.map_err(os_error)))
+                        .map_err(os_error)
+                },
+                |op| {
+                    let _ = op.Cancel();
+                },
+            )
         }
 
         fn operation<T: RuntimeType + Send + 'static>(
             &self,
-            op: WinResult<IAsyncOperation<T>>,
+            start: impl FnOnce() -> WinResult<IAsyncOperation<T>>,
         ) -> Result<T, CameraError> {
             let (value_tx, value_rx) = channel();
-            self.wait(spawn(op, &self.tx, move |r| {
-                Event::Done(r.map_err(os_error).map(|value| {
-                    let _ = value_tx.send(value);
-                }))
-            }))?;
+            self.stage(
+                || {
+                    spawn(start(), &self.tx, move |r| {
+                        Event::Done(r.map_err(os_error).map(|value| {
+                            let _ = value_tx.send(value);
+                        }))
+                    })
+                    .map_err(os_error)
+                },
+                |op| {
+                    let _ = op.Cancel();
+                },
+            )?;
             value_rx.try_recv().map_err(|_| INTERNAL)
-        }
-
-        fn wait(&self, op: WinResult<IAsyncInfo>) -> Result<(), CameraError> {
-            let op = op.map_err(os_error)?;
-            wait_done(&self.rx, || {
-                let _ = op.Cancel();
-            })
         }
     }
 }
@@ -262,7 +337,6 @@ mod os {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::sync::mpsc::channel;
 
     use super::*;
 
@@ -282,25 +356,113 @@ mod tests {
         ));
     }
 
+    const STOP: Event = Event::Stop(CameraError::Cancelled("camera"));
+
+    fn session() -> Session {
+        let (tx, rx) = channel();
+        Session { tx, rx }
+    }
+
     /// 取り消しは操作を止め、操作が終わってから返す（撮れていても成功にしない）。
     #[test]
     fn stop_cancels_and_waits_for_the_operation() {
-        let (tx, rx) = channel();
-        tx.send(Event::Stop(CameraError::Cancelled("camera")))
-            .unwrap();
+        let s = session();
         let cancelled = Cell::new(false);
-        let result = wait_done(&rx, || {
-            cancelled.set(true);
-            tx.send(Event::Done(Ok(()))).unwrap();
-        });
+        let result = s.stage(
+            || s.tx.send(STOP).map_err(|_| INTERNAL),
+            |()| {
+                cancelled.set(true);
+                s.tx.send(Event::Done(Ok(()))).unwrap();
+            },
+        );
         assert!(cancelled.get());
         assert!(matches!(result, Err(CameraError::Cancelled("camera"))));
-        assert!(rx.try_recv().is_err(), "操作の終わりを受け取ってから返す");
+        assert!(s.rx.try_recv().is_err(), "操作の終わりを受け取ってから返す");
+    }
+
+    /// 初期化の完了の直後に画面が破棄されたら、撮影を始めない。
+    #[test]
+    fn stop_after_a_stage_prevents_the_next_one() {
+        let s = session();
+        let done = || s.tx.send(Event::Done(Ok(()))).map_err(|_| INTERNAL);
+        let init = s.stage(
+            || done().and_then(|()| s.tx.send(STOP).map_err(|_| INTERNAL)),
+            |()| {},
+        );
+        assert!(init.is_ok());
+        let started = Cell::new(false);
+        let photo = s.stage(
+            || {
+                started.set(true);
+                done()
+            },
+            |()| {},
+        );
+        assert!(!started.get());
+        assert!(matches!(photo, Err(CameraError::Cancelled("camera"))));
+    }
+
+    /// 最後の段の後に届いた取り消しも、成功にしない。
+    #[test]
+    fn stop_before_the_end_is_not_a_success() {
+        let slot = Mutex::new(Slot::<()>::new());
+        let result = run(
+            &slot,
+            Some(0),
+            |()| true,
+            |_| {
+                lock(&slot).drop_screen();
+                Ok(())
+            },
+        );
+        assert!(matches!(result, Err(CameraError::Cancelled("camera"))));
+    }
+
+    /// 閉じられなかったカメラを閉じ直せるまで、次の撮影を始めない。
+    #[test]
+    fn unclosed_camera_blocks_the_next_capture() {
+        let slot = Mutex::new(Slot::new());
+        let shots = Cell::new(0);
+        let capture = |closes: bool, shot| {
+            run(
+                &slot,
+                None,
+                |_| closes,
+                |_| {
+                    shots.set(shots.get() + 1);
+                    release(&slot, "camera", |_| closes, shot)
+                },
+            )
+        };
+        assert!(matches!(
+            capture(false, Ok(())),
+            Err(CameraError::Internal("camera"))
+        ));
+        assert!(matches!(
+            capture(false, Ok(())),
+            Err(CameraError::Internal("camera"))
+        ));
+        assert_eq!(shots.get(), 1, "閉じ直せない間は撮らない");
+        assert!(capture(true, Ok(())).is_ok());
+        assert_eq!(shots.get(), 2);
+
+        // 取り消しは失敗に変え、ほかの失敗はそのまま返す。
+        let cancelled = Err(CameraError::Cancelled("camera"));
+        assert!(matches!(
+            capture(false, cancelled),
+            Err(CameraError::Internal("camera"))
+        ));
+        assert!(capture(true, Ok(())).is_ok());
+        let denied = Err(CameraError::PermissionDenied("camera"));
+        assert!(matches!(
+            capture(false, denied),
+            Err(CameraError::PermissionDenied("camera"))
+        ));
     }
 
     #[test]
     fn screen_drop_stops_only_the_screen_capture() {
-        let mut slot = Slot::new();
+        let mut slot = Slot::<()>::new();
         let (tx, rx) = channel();
         slot.begin(Some(0), tx.clone()).unwrap();
         assert!(matches!(
