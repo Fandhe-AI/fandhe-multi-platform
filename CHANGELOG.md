@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### Windows で、パッケージ ID があれば自アプリの設定画面を開く（#1208）
+
+#### 変更
+
+- `open-system-settings` の `SettingsPage::AppSettings` は、Windows でパッケージ ID のあるアプリなら OS の設定画面を開く。
+  パッケージ ID の無いアプリ（既定の素の exe）は、これまでどおり `PageUnavailable` を返す
+
 ### 破壊的変更: BLE の周辺機器役の `start` が開始の番号を返し、番号で止められるようにする（#1741）
 
 #### 破壊的変更
