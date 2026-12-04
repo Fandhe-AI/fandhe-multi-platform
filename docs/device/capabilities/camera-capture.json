@@ -32,7 +32,7 @@
     },
     "macos": {
       "status": "done",
-      "detail": "できている（Mac 実機確認待ち）",
+      "detail": "できている（Mac 目視待ち）",
       "api": "AVFoundation `AVCaptureSession` + `AVCapturePhotoOutput`",
       "url": [
         "https://developer.apple.com/documentation/avfoundation/avcapturephotooutput",
@@ -43,7 +43,7 @@
       "sourceName": [
         "カメラ・マイク"
       ],
-      "implStatus": "Mac 実機確認待ち（#1798）",
+      "implStatus": "Mac 目視待ち（#1798）",
       "impl": "`crates/fandhe-cap-camera-capture/macos/fandhe_macos_camera.m` + `crates/fandhe-cap-camera-capture/src/macos.rs` + `crates/fandhe-cap-camera-capture/src/driver.rs`、Issue #1674"
     },
     "windows": {
