@@ -72,8 +72,17 @@ const TILT_EPSILON: f32 = 0.02;
 /// ponytail: 固定間隔のポーリング。取りこぼし（最大 `IDLE_POLL_INTERVAL` 分の
 /// 反応遅延）が要件上問題になった場合は、加速度の変化量をトリガーに即時
 /// 再描画する等の設計に上げる。
-#[cfg(any(target_os = "ios", target_os = "windows"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "windows",
+    all(test, not(target_arch = "wasm32"))
+))]
 const IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Windows でセンサが取れない・OS の呼び出しに失敗したときに、読み直すまでの間隔
+/// （Connected Standby の間も「無い」と返るため、読み直しは止めない）。
+#[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
+const FAILED_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// プロセス内で共有する `DummyMotion`（デスクトップのスライダー代替・#831/#832 の
 /// push 先、モジュール doc 参照）。
@@ -181,10 +190,13 @@ fn can_skip_send(state: &TiltBallState, x: f32, y: f32) -> bool {
         && state.tilt_y.abs() <= TILT_EPSILON
 }
 
-/// 送信を省いた後もセンサを読み直すか。センサが無いときだけ止める（値の未着と一時的な失敗は、読み直せば値が返りうる）。
+/// 送信を省いた後、次にセンサを読み直すまでの間隔。どの結果でも読み直しは止めない（[`Motion`] の doc の「Windows」節）。
 #[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
-fn keeps_polling(read: &Result<(f32, f32), TiltMotionError>) -> bool {
-    !matches!(read, Err(TiltMotionError::Unsupported(_)))
+fn idle_poll_interval(read: &Result<(f32, f32), TiltMotionError>) -> std::time::Duration {
+    match read {
+        Ok(_) | Err(TiltMotionError::NoReading) => IDLE_POLL_INTERVAL,
+        Err(TiltMotionError::Unsupported(_) | TiltMotionError::Internal(_)) => FAILED_POLL_INTERVAL,
+    }
 }
 
 /// 前回呼び出しからの経過秒数を実測し、`[0.0, MAX_DT]` へクランプして返す。
@@ -212,8 +224,8 @@ fn measure_dt() -> f32 {
 /// 閾値、PR #844 是正）かつ玉が静止中は送信をスキップし、egui をスリープさせる
 /// （`CompletionSender::send` が毎回 `request_repaint` を呼ぶため、無条件送信だと
 /// 静止中も毎フレーム描画が回り続けてしまう、Issue #830 実装計画 §2(d)）。iOS と
-/// センサのある Windows は、このスキップ中も [`IDLE_POLL_INTERVAL`] 間隔で起こし直し、
-/// 次のセンササンプルを取りこぼさないようにする（[`IDLE_POLL_INTERVAL`] のコメント参照）。
+/// Windows は、このスキップ中も定期的に起こし直し、次のセンササンプルを取りこぼさない
+/// ようにする（間隔は `IDLE_POLL_INTERVAL`。Windows は `idle_poll_interval` が読み取りの結果で決める）。
 #[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &TiltBallState,
@@ -247,14 +259,12 @@ fn drive(
     };
 
     if can_skip_send(state, x, y) {
-        // iOS とセンサのある Windows: 定期的に起こして pull し直す（IDLE_POLL_INTERVAL のコメント参照）。
+        // iOS と Windows: 定期的に起こして pull し直す（IDLE_POLL_INTERVAL のコメント参照）。
         // Android/それ以外のデスクトップは push（#831 実装後）・次回入力で再度呼ばれる想定のため不要。
         #[cfg(target_os = "ios")]
         sender.request_repaint_after(IDLE_POLL_INTERVAL);
         #[cfg(target_os = "windows")]
-        if keeps_polling(&sensor) {
-            sender.request_repaint_after(IDLE_POLL_INTERVAL);
-        }
+        sender.request_repaint_after(idle_poll_interval(&sensor));
         return;
     }
 
@@ -585,11 +595,15 @@ mod tests {
     }
 
     #[test]
-    fn polling_stops_only_without_sensor() {
-        assert!(keeps_polling(&Ok((0.0, 0.0))));
-        assert!(keeps_polling(&Err(TiltMotionError::NoReading)));
-        assert!(keeps_polling(&Err(TiltMotionError::Internal("motion"))));
-        assert!(!keeps_polling(&Err(TiltMotionError::Unsupported("motion"))));
+    fn polling_continues_for_every_result() {
+        for (read, millis) in [
+            (Ok((0.0, 0.0)), 200),
+            (Err(TiltMotionError::NoReading), 200),
+            (Err(TiltMotionError::Unsupported("motion")), 2000),
+            (Err(TiltMotionError::Internal("motion")), 2000),
+        ] {
+            assert_eq!(idle_poll_interval(&read).as_millis(), millis, "{read:?}");
+        }
     }
 
     #[test]

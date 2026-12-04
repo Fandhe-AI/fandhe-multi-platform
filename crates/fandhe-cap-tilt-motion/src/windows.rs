@@ -95,18 +95,16 @@ mod imp {
                 Some(sensor) => sensor,
                 None => open()?,
             };
-            let result = read(&sensor)
-                .map_err(|e| failure_from_hresult(e.code().0, TiltMotionError::NoReading))
-                .and_then(|(x, y)| {
-                    let rotation = fandhe_platform_windows::display_rotation()
-                        .ok_or(TiltMotionError::Internal("motion"))?;
-                    tilt_from_acceleration(x, y, rotation)
-                });
-            // 読み取りに失敗したセンサは手放し、次の `tilt` で取り直す。
-            if !matches!(result, Err(TiltMotionError::Internal(_))) {
+            let acceleration = read(&sensor)
+                .map_err(|e| failure_from_hresult(e.code().0, TiltMotionError::NoReading));
+            // 読み取りに失敗したセンサは手放し、次の `tilt` で取り直す（画面の向きの失敗では手放さない）。
+            if !matches!(acceleration, Err(TiltMotionError::Internal(_))) {
                 *held = Some(sensor);
             }
-            result
+            let (x, y) = acceleration?;
+            let rotation = fandhe_platform_windows::display_rotation()
+                .ok_or(TiltMotionError::Internal("motion"))?;
+            tilt_from_acceleration(x, y, rotation)
         }
     }
 }
