@@ -48,11 +48,16 @@ use std::sync::{Arc, Mutex};
 ///
 /// # Windows
 ///
-/// - 内蔵の加速度センサが無い端末（デスクトップ PC の多く）は `Err(TiltMotionError::Unsupported("motion"))`。
-///   無い結果は覚えず、`tilt` のたびに OS へ問い合わせる
-/// - センサが値を返さない間は `Err(TiltMotionError::NoReading)`、OS の呼び出しに失敗したら `Err(TiltMotionError::Internal(..))`
-/// - 最初の `tilt` でセンサを取り、止める入口は持たない（プロセスの寿命ぶん保持する）
-/// - 値は今の画面の向きが基準。画面の回転が読めないときは `Err(TiltMotionError::Internal(..))`
+/// - 最初の `tilt` で内蔵の加速度センサ（重力の読み取り。無ければ標準）を取り、読み取り間隔を設定して、プロセスに 1 個持ち続ける。
+///   止める入口は持たず、間隔も戻さない（iOS と同じ）
+/// - センサが取れない（`Accelerometer.GetDefault` が null）ときは `Err(TiltMotionError::Unsupported("motion"))`。
+///   Connected Standby の間も null が返るため「今は無い」の意味で、結果を覚えず次の `tilt` でまた聞く
+/// - 持っているセンサが値を返さない・値が非有限のときは `Err(TiltMotionError::NoReading)`（センサは持ち続ける）
+/// - OS の呼び出しに失敗したときは `Err(TiltMotionError::Internal(..))`。センサを手放し、次の `tilt` で取り直す
+/// - 値を合わせる画面の向きが読めないときも `Err(TiltMotionError::Internal(..))`。センサは手放さない
+/// - 読み直しは呼ぶ側が続ける。玉の画面は、玉が止まっている間も、値あり・`NoReading` は 200 ms、
+///   `Unsupported`・`Internal` は 2 秒おきに読み直し、どの結果でも止めない
+/// - 守らない範囲: 復帰直後に古い値が 1 回返ること、外付けの画面での向き、複数プロセス、精度・周期
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;

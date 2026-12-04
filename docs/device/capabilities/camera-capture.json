@@ -41,14 +41,21 @@
       "implStatus": "未実装（公開入口は Unsupported。画面カタログは確認用のダミー）"
     },
     "windows": {
-      "status": "possible",
-      "api": "WinRT（`Windows.Media.Capture.MediaCapture`）",
-      "url": "https://learn.microsoft.com/en-us/uwp/api/windows.media.capture.mediacapture",
-      "note": "未実装。公開入口 `platform_camera_capture()` は `Err(CameraError::Unsupported(\"camera\"))` を返す（#1467）。画面カタログの撮影だけが、確認用に `DummyCamera`（市松模様の画像）を撮る（`driver.rs` の `screen_camera`）",
+      "status": "done",
+      "detail": "できている（Windows 実機確認待ち）",
+      "api": "WinRT `MediaCapture`（`InitializeWithSettingsAsync`、`CapturePhotoToStreamAsync`）+ `BitmapDecoder`",
+      "url": [
+        "https://learn.microsoft.com/en-us/uwp/api/windows.media.capture.mediacapture",
+        "https://learn.microsoft.com/en-us/uwp/api/windows.media.capture.mediacapture.capturephototostreamasync",
+        "https://learn.microsoft.com/en-us/uwp/api/windows.graphics.imaging.bitmapdecoder",
+        "https://learn.microsoft.com/en-us/windows/apps/develop/camera/camera-privacy-setting"
+      ],
+      "note": "実装済み（#1674、実機確認は #1798）。公開入口 `platform_camera_capture()` は、既定のカメラで撮影 UI を出さずに 1 枚撮り、向きを直した元の寸法の RGBA を返す。`E_ACCESSDENIED` は権限拒否、カメラなし（`MF_E_NO_CAPTURE_DEVICES_AVAILABLE`）は非対応、それ以外は内部エラー（格子画像を成功にしない）。同時に撮るのは 1 件。画面の破棄は画面が始めた撮影だけを、終了処理はすべての撮影を取り消す。どの経路でも保留中の操作の完了を待ってから `MediaCapture` を閉じる。守らない範囲: 使うカメラの選択（OS の既定）、画質・露出、64 MiB（約 1,670 万画素）を超える写真（`InvalidImageSize`）、OS が操作の完了を返さない場合。天井: `InitializeAsync` は公式には STA 指定で、MTA のワーカーで呼ぶ（video-capture の Windows と同じ）",
       "sourceName": [
         "カメラ・マイク"
       ],
-      "implStatus": "未実装（公開入口は Unsupported。画面カタログは確認用のダミー）"
+      "implStatus": "Windows 実機確認待ち（#1798）",
+      "impl": "`crates/fandhe-cap-camera-capture/src/windows.rs` + `crates/fandhe-cap-camera-capture/src/driver.rs`、Issue #1674"
     },
     "web": {
       "status": "done",
@@ -64,5 +71,5 @@
       "impl": "`crates/fandhe-cap-camera-capture/src/web.rs` + `src/driver.rs`（wasm32 版 `camera_capture_effect`・`begin_camera_capture` 系）+ `crates/fandhe-web-dom/src/demo.rs`（`mount_camera_capture_screen`）、Issue 旧#991・#1516"
     }
   },
-  "note": "iOS は `UIImagePickerController` + `extern \"C\"`（`fandhe-cap-camera-capture/src/ios.rs`、Issue 旧#751、本表 iOS 欄のとおり実機確認済み）。Android は `AndroidCamera`（`CameraCaptureHelper` の Java Intent 経由、Issue 旧#750）、macOS・Windows・Linux は実カメラの実装を持たず、公開入口 `platform_camera_capture()` は `Unsupported` を返す（#1467。画面カタログだけが確認用の `DummyCamera` を撮る）。Web は `Camera` トレイト（`DummyCamera` を含む）を通らず、機能 crate の `web.rs` が `getUserMedia` を呼ぶ（Issue 旧#991・#1516、本表 Web 欄参照）"
+  "note": "iOS は `UIImagePickerController` + `extern \"C\"`（`fandhe-cap-camera-capture/src/ios.rs`、Issue 旧#751、本表 iOS 欄のとおり実機確認済み）。Android は `AndroidCamera`（`CameraCaptureHelper` の Java Intent 経由、Issue 旧#750）、Windows は WinRT `MediaCapture`（`windows.rs`、#1674）、macOS・Linux は実カメラの実装を持たず、公開入口 `platform_camera_capture()` は `Unsupported` を返す（#1467。画面カタログだけが確認用の `DummyCamera` を撮る）。Web は `Camera` トレイト（`DummyCamera` を含む）を通らず、機能 crate の `web.rs` が `getUserMedia` を呼ぶ（Issue 旧#991・#1516、本表 Web 欄参照）"
 }

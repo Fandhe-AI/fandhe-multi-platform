@@ -188,13 +188,8 @@ pub fn finish_capture(state: &mut CameraCaptureState, result: Result<Thumbnail, 
 /// 状態に応じた案内文言（ダミー文言、フレームワーク・実端末の挙動を示唆しない表現）。
 pub fn status_text(state: &CameraCaptureState) -> String {
     match &state.phase {
-        // Web（`getUserMedia`）・Android/iOS（`fandhe-cap-camera-capture` の `Camera` の実装）は
-        // 実カメラへアクセスするが、macOS/Windows/Linux は引き続き `DummyCamera`
-        // （固定の市松模様画像）を使う（`fandhe-cap-camera-capture/src/driver.rs`
-        // の `screen_camera` 参照。公開入口 `platform_camera_capture` は Unsupported、#1467）。`state` はどの実装が動いているかを知らない
-        // （共通コアはプラットフォーム固有クレートへ依存しない、coding-rust.md
-        // 「クレート構成」節）ため、実カメラ/ダミーの両方に当てはまる表現にする
-        // （Codex 指摘 #998）。
+        // 状態は、撮るのが実カメラか確認用の `DummyCamera`（macOS・Linux。機能 crate の `screen_camera`）かを知らない。
+        // どちらにも当てはまる文言にする。
         CapturePhase::Idle => "「撮影」を押すと 1 枚撮影します".to_string(),
         CapturePhase::Requested | CapturePhase::Capturing => "撮影中…".to_string(),
         CapturePhase::Captured(thumb) => format!("撮影結果（{}×{}）", thumb.width, thumb.height),
