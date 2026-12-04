@@ -14,7 +14,7 @@ use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder};
 
-use crate::desktop::{Event, INTERNAL};
+use crate::desktop::{Event, INTERNAL, Session};
 use crate::{CameraError, Image, checked_rgba_len};
 
 /// 進行中の撮影へ `.m` からの知らせを渡す口。前の撮影の遅れた知らせは番号で捨てる。
@@ -68,6 +68,17 @@ fn started(code: i32) -> Result<(), CameraError> {
     }
 }
 
+/// 撮影の段。止まったカメラから完了が届くとは限らないため、取り消しは完了を待たずに終える。
+/// カメラは、続く `release` が止める。
+pub(crate) fn take_photo(
+    session: &Session,
+    start: impl FnOnce() -> Result<(), CameraError>,
+) -> Result<(), CameraError> {
+    session.stage(start, |()| {
+        let _ = session.tx.send(Event::Done(Ok(())));
+    })
+}
+
 /// 撮れた JPEG を、向きを直した RGBA にする。
 fn decode(jpeg: &[u8]) -> Result<Image, CameraError> {
     let mut decoder = JpegDecoder::new(Cursor::new(jpeg)).map_err(|_| INTERNAL)?;
@@ -91,8 +102,8 @@ pub(crate) use os::{Handle, close};
 mod os {
     use std::sync::{Mutex, MutexGuard};
 
-    use super::{Inbox, decode, started};
-    use crate::desktop::{Event, SLOT, Session, release};
+    use super::{Inbox, decode, started, take_photo};
+    use crate::desktop::{SLOT, Session, release};
     use crate::{CameraError, Image};
 
     static INBOX: Mutex<Inbox> = Mutex::new(Inbox::new());
@@ -133,15 +144,7 @@ mod os {
             self.stage(|| started(fandhe_macos_camera_authorize(id)), |()| {})?;
             self.check_stop()?;
             started(fandhe_macos_camera_open(id))?;
-            self.stage(
-                || started(fandhe_macos_camera_shoot(id)),
-                |()| {
-                    // 止まったカメラから、撮影の完了が届くとは限らない。止まったことを完了とする。
-                    if close(&Handle) {
-                        let _ = self.tx.send(Event::Done(Ok(())));
-                    }
-                },
-            )
+            take_photo(self, || started(fandhe_macos_camera_shoot(id)))
         }
     }
 

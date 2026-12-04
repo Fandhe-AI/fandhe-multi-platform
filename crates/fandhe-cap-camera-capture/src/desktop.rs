@@ -315,6 +315,27 @@ mod tests {
         ));
     }
 
+    /// macOS の撮影中の取り消しでカメラを止められず、写真の完了も届かなくても、撮影は終わる。カメラは次の撮影で閉じ直す。
+    #[test]
+    fn failed_close_on_stop_ends_the_capture() {
+        static SLOT: Mutex<Slot<()>> = Mutex::new(Slot::new());
+        let (tx, rx) = channel();
+        // 待ち続ける不具合を、試験の停止でなく失敗にする。
+        std::thread::spawn(move || {
+            let stuck = |_: &()| false;
+            let _ = tx.send(run(&SLOT, None, stuck, |s| {
+                let start = || s.tx.send(STOP).map_err(|_| INTERNAL);
+                let shot = crate::macos::take_photo(s, start);
+                release(&SLOT, (), stuck, shot)
+            }));
+        });
+        let result = rx.recv_timeout(std::time::Duration::from_secs(10));
+        assert!(matches!(result, Ok(Err(CameraError::Internal("camera")))));
+        assert!(lock(&SLOT).unclosed.is_some());
+        assert!(run(&SLOT, None, |()| true, |_| Ok(())).is_ok());
+        assert!(lock(&SLOT).unclosed.is_none());
+    }
+
     #[test]
     fn screen_drop_stops_only_the_screen_capture() {
         let mut slot = Slot::<()>::new();
