@@ -32,6 +32,28 @@
 
 登録を外した後は取り消しが届かないため、「取り消しが先か、撮影の終わりが先か」は必ずどちらかに決まる。
 
+### 3.1 macOS の撮影の段
+
+macOS には、始めた撮影 1 回だけを取り消す API が無い。`AVCaptureSession` を止めることを「操作の取り消しと完了」とみなし、
+表の「段の途中の取り消し」と「解放」を次のように読み替える。許可を求める段は応答を待ち（6 節）、
+初期化の段は終わりを待つ。
+
+1. 撮影の段で取り消しか失敗の通知が届いたら、撮影の完了の知らせを待たずに段を終え、解放へ進む
+2. 解放では、失敗の通知の登録を外してから `stopRunning` を呼ぶ。[止まり切るまで戻らない][stop-running]
+3. `isRunning` が偽なら、閉じたとみなしてセッションと delegate を放す。真なら、どちらも放さずに 5 節へ進む
+
+撮影の完了の知らせは、止めた後に届いてもよい。
+
+- 取り消しで終えた段の結果は、後から完了が届いても変えない
+- 知らせ（撮影の完了・失敗の通知・許可の応答）は、どれも撮影ごとの番号を持つ。進行中の撮影の番号でなければ捨てるため、
+  次の撮影へ混ざらない
+- `AVCapturePhotoOutput` は [delegate を弱参照で持つ][weak-delegate]。放した後の知らせは、どこにも届かない。
+  知らせの処理中に放しても、[処理が終わるまで delegate は残る][arc-weak]
+
+[stop-running]: https://developer.apple.com/documentation/avfoundation/avcapturesession/stoprunning()
+[weak-delegate]: https://developer.apple.com/library/archive/samplecode/AVCamManual/Listings/AVCamManual_AVCamManualCameraViewController_m.html
+[arc-weak]: https://clang.llvm.org/docs/AutomaticReferenceCounting.html#semantics
+
 ## 4. 画面の破棄と終了処理
 
 どちらも UI スレッドで走る。錠の中で取り消しを受け口へ積むだけで、撮影の終わりを待たない。
