@@ -11,15 +11,17 @@
 //!   motion-raw-sensors）が、互いの OS 実装を呼び合わずに同じ判定を共用する
 //! - WinRT 非同期操作の完了をキューへ積む [`winrt_async`]: 作業スレッドで完了を待たない機能が共用する
 //! - Known Folder のパス解決 [`known_folder`]: Pictures（photo-library）・Music（music-library）が共用する
+//! - 今の画面の回転 [`display_rotation`]: 端末固定の座標で届くセンサの値を画面の向きへ直す機能（tilt-motion）が使う
 //! - パッケージ ID の照会 [`package_family_name`]: ID が無いと動かない機能が、実行時に有無を見て非対応を返すために使う
 //!
 //! egui・eframe・winit・`fandhe-device` には依存しない（機能 crate の依存グラフに入れないため）。
-//! Windows 以外ではクレート全体が空。`unsafe` は次の計 9 か所だけで、
+//! Windows 以外ではクレート全体が空。`unsafe` は次の計 10 か所だけで、
 //! - [`ComInit`] の COM 呼び出し 2 か所
 //! - [`open_url`] の `ShellExecuteW` 1 か所
 //! - [`lpwstr_variant`] の `PropVariantChangeType` 1 か所
 //! - [`minimize`] の `IsIconic`・`InvalidateRect` 2 か所
 //! - [`known_folder`] の `SHGetKnownFolderPath`・`PWSTR` 変換・`CoTaskMemFree` 3 か所
+//! - [`display_rotation`] の `EnumDisplaySettingsW`（と、書き込まれた共用体の読み取り）1 か所
 //!
 //! クレートルートは `deny(unsafe_code)`。
 
@@ -32,6 +34,7 @@ use std::sync::OnceLock;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::ApplicationModel::Package;
 use windows::Win32::Foundation::{APPMODEL_ERROR_NO_PACKAGE, HWND};
+use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVAR_CHANGE_FLAGS, PROPVARIANT, PropVariantChangeType,
 };
@@ -62,6 +65,23 @@ pub fn remember_window(window: &impl HasWindowHandle) {
 /// [`remember_window`] が控えたメインウィンドウの HWND。未登録なら `None`。
 pub fn window() -> Option<HWND> {
     WINDOW.get().map(|&h| HWND(h as *mut std::ffi::c_void))
+}
+
+/// 今の画面の回転（`dmDisplayOrientation`。0〜3 が、端末の既定の向きから反時計回りに 0・90・180・270 度）。
+/// 読めなければ `None`。画面が複数あるときは、呼び出したスレッドの画面（公式の既定）の値。
+#[allow(unsafe_code)]
+pub fn display_rotation() -> Option<u32> {
+    let mut mode = DEVMODEW {
+        dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+        ..Default::default()
+    };
+    // SAFETY: `mode` は `dmSize` を設定した有効な構造体で、関数はポインタを保持しない。画面の名前の NULL は
+    // 今の画面を指す（公式）。共用体は全体がゼロ初期化済みで、どのビット列でも有効な整数だけを読む。
+    unsafe {
+        EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode)
+            .as_bool()
+            .then_some(mode.Anonymous1.Anonymous2.dmDisplayOrientation.0)
+    }
 }
 
 /// [`lpwstr_variant`] の失敗（型変換が失敗）。呼び出し元が自分の契約上のエラーへ写像する。

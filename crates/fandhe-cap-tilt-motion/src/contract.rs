@@ -45,6 +45,19 @@ use std::sync::{Arc, Mutex};
 ///   Android は `onPause` で購読を止めるが、iOS は止めないため、非アクティブ（コントロールセンター等）の間や
 ///   背景へ回った後で suspend までに届いた値は、届いた値として返す
 /// - main スレッド以外から呼ぶと `Err(TiltMotionError::Internal(..))`
+///
+/// # Windows
+///
+/// - 最初の `tilt` で内蔵の加速度センサ（重力の読み取り。無ければ標準）を取り、読み取り間隔を設定して、プロセスに 1 個持ち続ける。
+///   止める入口は持たず、間隔も戻さない（iOS と同じ）
+/// - センサが取れない（`Accelerometer.GetDefault` が null）ときは `Err(TiltMotionError::Unsupported("motion"))`。
+///   Connected Standby の間も null が返るため「今は無い」の意味で、結果を覚えず次の `tilt` でまた聞く
+/// - 持っているセンサが値を返さない・値が非有限のときは `Err(TiltMotionError::NoReading)`（センサは持ち続ける）
+/// - OS の呼び出しに失敗したときは `Err(TiltMotionError::Internal(..))`。センサを手放し、次の `tilt` で取り直す
+/// - 値を合わせる画面の向きが読めないときも `Err(TiltMotionError::Internal(..))`。センサは手放さない
+/// - 読み直しは呼ぶ側が続ける。玉の画面は、玉が止まっている間も、値あり・`NoReading` は 200 ms、
+///   `Unsupported`・`Internal` は 2 秒おきに読み直し、どの結果でも止めない
+/// - 守らない範囲: 復帰直後に古い値が 1 回返ること、外付けの画面での向き、複数プロセス、精度・周期
 pub trait Motion: Send + Sync {
     /// 最新の傾き `(x, y)` を返す。
     fn tilt(&self) -> Result<(f32, f32), TiltMotionError>;
@@ -105,7 +118,7 @@ impl Motion for DummyMotion {
 }
 
 /// 常に非対応を返す実装。センサの無い環境の代替として使う（[`DummyMotion`] の初期値 `(0, 0)` を成功として返さない）。
-/// macOS・Windows・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
+/// macOS・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedMotion;
 
