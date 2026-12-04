@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### Windows で端末の傾きを読む（#1675）
+
+#### 追加
+
+- `tilt-motion` の `platform_tilt_motion()` が、Windows で内蔵の加速度センサの傾きを返す。センサの無い端末では
+  これまでどおり `Unsupported` を返す
+
 ### Windows でカメラ撮影ができる（#1674）
 
 #### 追加

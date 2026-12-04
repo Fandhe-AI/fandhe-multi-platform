@@ -43,14 +43,16 @@
       "implStatus": "取得不可（公開入口は Unsupported。画面カタログはスライダーで代替）"
     },
     "windows": {
-      "status": "possible",
-      "api": "WinRT（`Windows.Devices.Sensors.Accelerometer` / `Gyrometer`）",
-      "url": "https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors",
-      "note": "未実装。公開入口 `platform_tilt_motion()` は `Err(TiltMotionError::Unsupported(\"motion\"))` を返す（#1467）。画面カタログの玉の画面だけが、確認用にスライダー値を共有の `DummyMotion` へ書いて代替する。Windows デスクトップ機は加速度センサ非搭載が多く、実装しても取れるかは機種依存",
+      "status": "done",
+      "api": "WinRT `Windows.Devices.Sensors.Accelerometer`（`GetDefault(AccelerometerReadingType.Gravity)`、無ければ `GetDefault()`）",
+      "url": "https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer",
+      "note": "実装済み（#1675、実機確認は #1796）。公開入口 `platform_tilt_motion()` は、内蔵の加速度センサが無い端末（デスクトップ PC の多く）で `Unsupported`、センサが値を返さない間は `NoReading`、OS の呼び出しの失敗は `Internal` を返す（`(0, 0)` を成功にしない）。センサが無い結果は覚えない（Connected Standby の間も `GetDefault` が null を返すため）。値は端末固定の座標で届くため、`EnumDisplaySettingsW` の `dmDisplayOrientation` で今の画面の向きへ直す（読めなければ `Internal`）。画面カタログの玉の画面は、センサの値が取れないときだけスライダー値で代替する。守らない範囲: センサの精度・周期、スリープからの復帰直後に OS が古い値を返す場合、外付けの画面での向き。一次情報: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.getdefault / https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.getcurrentreading / https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometerreadingtype / https://learn.microsoft.com/en-us/windows/uwp/devices-sensors/sensor-orientation / https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-devmodew",
       "sourceName": [
         "センサ（傾き）"
       ],
-      "implStatus": "未実装（公開入口は Unsupported。画面カタログはスライダーで代替）"
+      "implStatus": "Windows 実機確認待ち（#1796）",
+      "detail": "できている（Windows 実機確認待ち）",
+      "impl": "`crates/fandhe-cap-tilt-motion/src/windows.rs`、`crates/fandhe-platform-windows/src/lib.rs`（`display_rotation`）、`crates/fandhe-cap-tilt-motion/src/driver.rs`、Issue #1675"
     },
     "web": {
       "status": "done",
@@ -66,5 +68,5 @@
       "impl": "`crates/fandhe-cap-tilt-motion/src/web.rs`（`WebMotion`）+ `crates/fandhe-cap-tilt-motion/src/driver.rs`（wasm32 版 `tilt_ball_effect`）+ `crates/fandhe-web-dom/src/demo.rs`（`mount_tilt_ball_screen`）+ `crates/fandhe-web-dom/src/dom_tree.rs`（Canvas の円描画）+ `crates/fandhe-core/src/screens/tilt_ball.rs`（`SensorStatus`）、Issue 旧#989・#1506"
     }
   },
-  "note": "Issue 旧#827（closed）。Android は `SensorManager`（`TYPE_GRAVITY`）→ JNI（旧#831）、iOS は `CMMotionManager` → `extern \"C\"`（旧#832）、両方とも実機で確認済み（旧#827 クローズコメント）。macOS・Windows・Linux は実センサの実装を持たず、公開入口 `platform_tilt_motion()` は `Unsupported` を返す（#1467）。画面カタログの玉の画面だけが、画面下部のスライダー値を共有の `DummyMotion` へ書いて代替する（`tilt_ball.rs`）。Web は機能 crate の `src/web.rs` が `DeviceOrientationEvent` を読む（旧#989、#1506）"
+  "note": "Issue 旧#827（closed）。Android は `SensorManager`（`TYPE_GRAVITY`）→ JNI（旧#831）、iOS は `CMMotionManager` → `extern \"C\"`（旧#832）、両方とも実機で確認済み（旧#827 クローズコメント）。Windows は `Accelerometer` を読む（#1675）。macOS・Linux は実センサの実装を持たず、公開入口 `platform_tilt_motion()` は `Unsupported` を返す（#1467）。画面カタログの玉の画面だけが、画面下部のスライダー値を共有の `DummyMotion` へ書いて代替する（`tilt_ball.rs`）。Web は機能 crate の `src/web.rs` が `DeviceOrientationEvent` を読む（旧#989、#1506）"
 }

@@ -48,8 +48,6 @@ use std::sync::{Arc, Mutex};
 ///
 /// # Windows
 ///
-/// 実装（#1675）が入るまでは、常に `Err(TiltMotionError::Unsupported("motion"))`。
-///
 /// - 最初の `tilt` で内蔵の加速度センサ（重力の読み取り。無ければ標準）を取り、読み取り間隔を設定して、プロセスに 1 個持ち続ける。
 ///   止める入口は持たず、間隔も戻さない（iOS と同じ）
 /// - センサが取れない（`Accelerometer.GetDefault` が null）ときは `Err(TiltMotionError::Unsupported("motion"))`。
@@ -120,7 +118,7 @@ impl Motion for DummyMotion {
 }
 
 /// 常に非対応を返す実装。センサの無い環境の代替として使う（[`DummyMotion`] の初期値 `(0, 0)` を成功として返さない）。
-/// macOS・Windows・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
+/// macOS・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedMotion;
 

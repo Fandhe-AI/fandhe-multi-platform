@@ -1,6 +1,6 @@
 //! tilt-motion（傾きセンサ: 端末の傾き（重力ベクトル）を読み、画面の玉を転がす）の機能 crate
 //! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。iOS は `CMMotionManager` の gravity を毎フレーム pull し、Android は
-//! `SensorManager` の重力センサ値を Java から push で受ける。デスクトップは画面のスライダー値を `DummyMotion` へ書いて代替し（公開入口は `UnsupportedMotion`、#1467。共有の値を返す `shared_motion()` は非推奨）、
+//! `SensorManager` の重力センサ値を Java から push で受ける。Windows は `Accelerometer` を pull する（#1675）。macOS・Linux は画面のスライダー値を `DummyMotion` へ書いて代替し（公開入口は `UnsupportedMotion`、#1467。共有の値を返す `shared_motion()` は非推奨）、
 //! Web は `src/web.rs`（`DeviceOrientationEvent`、#1506 で `fandhe-web-dom` から移した）。`fandhe-gallery` の画面登録から effect `tilt_ball_effect` が呼ばれる。
 //! Android の画面ゲート（[`set_screen_active`]）は `fandhe-gallery` の起動画面の選択（`select.rs`）が画面の決定直後に呼ぶ。
 //!
@@ -31,6 +31,9 @@ mod error;
 #[cfg(target_os = "ios")]
 mod ios;
 mod web;
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod windows;
 
 #[cfg(target_os = "android")]
 pub use android::set_screen_active;
