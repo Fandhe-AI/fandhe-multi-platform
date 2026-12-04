@@ -103,7 +103,7 @@ fn screen_camera() -> Arc<dyn Camera> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     return crate::platform_camera_capture();
     #[cfg(target_os = "windows")]
-    return Arc::new(crate::windows::WindowsCamera::screen());
+    return Arc::new(crate::desktop::DesktopCamera::screen());
     #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
     Arc::new(crate::DummyCamera {
         width: crate::DUMMY_WIDTH,

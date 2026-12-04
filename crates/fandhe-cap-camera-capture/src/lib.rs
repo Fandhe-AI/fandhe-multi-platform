@@ -66,6 +66,8 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "windows", test))]
+mod desktop;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(any(target_os = "android", test))]
@@ -222,7 +224,7 @@ pub fn platform_camera_capture() -> Arc<dyn Camera> {
     }
     #[cfg(target_os = "windows")]
     {
-        Arc::new(windows::WindowsCamera::public())
+        Arc::new(desktop::DesktopCamera::public())
     }
     #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
     {
