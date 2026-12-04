@@ -96,15 +96,20 @@ pub fn camera_capture_effect(
     spawn_capture(state, sender, screen_camera());
 }
 
-/// 画面カタログが撮る実装。Android・iOS・Windows は公開入口 [`crate::platform_camera_capture`] と同じ実カメラ、macOS・Linux は
-/// 確認用の [`crate::DummyCamera`]。公開入口は macOS・Linux で `Unsupported` を返すため、格子画像の成功はこの画面の中に閉じる（#1467）。
+/// 画面カタログが撮る実装。Android・iOS・macOS・Windows は公開入口 [`crate::platform_camera_capture`] と同じ実カメラ、Linux は
+/// 確認用の [`crate::DummyCamera`]。公開入口は Linux で `Unsupported` を返すため、格子画像の成功はこの画面の中に閉じる（#1467）。
 #[cfg(not(target_arch = "wasm32"))]
 fn screen_camera() -> Arc<dyn Camera> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     return crate::platform_camera_capture();
-    #[cfg(target_os = "windows")]
-    return Arc::new(crate::windows::WindowsCamera::screen());
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    return Arc::new(crate::desktop::DesktopCamera::screen());
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )))]
     Arc::new(crate::DummyCamera {
         width: crate::DUMMY_WIDTH,
         height: crate::DUMMY_HEIGHT,
@@ -180,7 +185,7 @@ pub fn begin_camera_capture() -> Result<u64, CameraError> {
     crate::web::begin_public()
 }
 
-/// Web 以外は `Unsupported`（成功へは倒さない。Android・iOS・Windows の撮影は同期の [`crate::platform_camera_capture`] を使う）。
+/// Web 以外は `Unsupported`（成功へは倒さない。Android・iOS・macOS・Windows の撮影は同期の [`crate::platform_camera_capture`] を使う）。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn begin_camera_capture() -> Result<u64, CameraError> {
     Err(CameraError::Unsupported("camera"))
@@ -333,7 +338,12 @@ mod tests {
     }
 
     /// 実カメラの無いデスクトップの画面カタログは公開入口が `Unsupported` でも確認用のダミーで撮れること（#1467）。
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )))]
     #[test]
     fn desktop_screen_still_captures_dummy() {
         assert!(matches!(

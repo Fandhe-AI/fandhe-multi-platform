@@ -1587,6 +1587,7 @@ dependencies = [
  "fandhe-platform-web",
  "fandhe-platform-windows",
  "fandhe-runtime",
+ "image",
  "jni 0.22.4",
  "js-sys",
  "thiserror 2.0.20",

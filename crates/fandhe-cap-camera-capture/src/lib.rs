@@ -1,7 +1,7 @@
 //! カメラ撮影（camera-capture）の機能 crate（REQ-21 / TASK-21.3、Issue #1170）。
 //!
 //! 契約（[`Camera`]・[`Image`]・[`CameraError`]・[`DummyCamera`]）、OS 別の実装（Android: JNI 経由で
-//! `CameraCaptureHelper`、iOS: `ios/fandhe_ios_camera.m`、Windows: `windows.rs`、それ以外: 非対応）、画面の状態機械
+//! `CameraCaptureHelper`、iOS: `ios/fandhe_ios_camera.m`、macOS: `macos.rs`、Windows: `windows.rs`、それ以外: 非対応）、画面の状態機械
 //! （`fandhe_core::screens::camera_capture`）へ橋渡しする effect ドライバ（`driver`:
 //! [`camera_capture_effect`]。画面の状態型を参照してよいのは `driver` だけ）、機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める。
 //!
@@ -19,7 +19,7 @@
 //! `UnsupportedCamera` のまま（[`DummyCamera`] の格子画像を成功にしない、#1456）。
 //!
 //! - 入口: [`begin_camera_capture`] / [`poll_camera_capture`] / [`discard_camera_capture`]（`fandhe-cap-on-device-llm` と同じ形）。
-//!   wasm32 以外は begin が `Err(Unsupported("camera"))`・poll が `None`・discard が `false`（Android・iOS・Windows は同期の [`platform_camera_capture`] を使う）
+//!   wasm32 以外は begin が `Err(Unsupported("camera"))`・poll が `None`・discard が `false`（Android・iOS・macOS・Windows は同期の [`platform_camera_capture`] を使う）
 //! - begin: 公開入口の要求が途中 → `Err(Internal("camera busy"))`。secure context でない・`getUserMedia` が無い →
 //!   `Err(Unsupported("camera"))`。どちらも結果は届かない。`fandhe_platform_web` のカメラの土台で、`video: true` を begin の中で
 //!   同期に開いてから要求 id を返す
@@ -56,18 +56,25 @@
 //! 無視するため、旧 sender への送信が届いても no-op で実害は無い。pull 型へ寄せて中断センチネル
 //! （status 7 相当）まで復元させると、再生成直後の画面に「失敗しました」を出す改悪になる。
 
-// unsafe は Android の JNI エクスポート 1 関数と iOS の FFI 呼び出しに限る（それぞれ `# Safety` /
+// unsafe は Android の JNI エクスポート 1 関数と iOS・macOS の FFI に限る（それぞれ `# Safety` /
 // `// SAFETY:` を付ける）。それ以外のターゲットでは使えないようにする（coding-rust.md）。
 #![cfg_attr(
-    not(any(target_os = "android", target_os = "ios")),
+    not(any(target_os = "android", target_os = "ios", target_os = "macos")),
     forbid(unsafe_code)
 )]
-#![cfg_attr(any(target_os = "android", target_os = "ios"), deny(unsafe_code))]
+#![cfg_attr(
+    any(target_os = "android", target_os = "ios", target_os = "macos"),
+    deny(unsafe_code)
+)]
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+mod desktop;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(any(target_os = "macos", test))]
+mod macos;
 #[cfg(any(target_os = "android", test))]
 mod mailbox;
 #[cfg(target_arch = "wasm32")]
@@ -101,10 +108,11 @@ fn checked_rgba_len(width: u32, height: u32) -> Result<usize, CameraError> {
         .ok_or(CameraError::InvalidImageSize(width, height))
 }
 
-/// macOS・Linux の画面カタログが撮る [`DummyCamera`] の撮影サイズ（`driver` の effect が使う。公開入口は使わない）。
+/// Linux の画面カタログが撮る [`DummyCamera`] の撮影サイズ（`driver` の effect が使う。公開入口は使わない）。
 #[cfg(not(any(
     target_os = "android",
     target_os = "ios",
+    target_os = "macos",
     target_os = "windows",
     target_arch = "wasm32"
 )))]
@@ -112,6 +120,7 @@ pub(crate) const DUMMY_WIDTH: u32 = 160;
 #[cfg(not(any(
     target_os = "android",
     target_os = "ios",
+    target_os = "macos",
     target_os = "windows",
     target_arch = "wasm32"
 )))]
@@ -159,7 +168,7 @@ pub trait Camera: Send + Sync {
     fn capture(&self) -> Result<Image, CameraError>;
 }
 
-/// 固定の格子パターン RGBA を返すダミー実装（実カメラの無い環境での画面の動作確認用）。macOS・Linux の画面カタログの effect が使う。
+/// 固定の格子パターン RGBA を返すダミー実装（実カメラの無い環境での画面の動作確認用）。Linux の画面カタログの effect が使う。
 /// [`platform_camera_capture`] はこれを返さない（格子画像を撮影の成功として利用者のアプリへ届けない、#1467）。
 pub struct DummyCamera {
     /// 撮影する画像の幅（ピクセル）。
@@ -188,17 +197,27 @@ impl Camera for DummyCamera {
     }
 }
 
-/// 常に非対応を返す実装（wasm32・macOS・Linux の [`platform_camera_capture`] が返す）。
+/// 常に非対応を返す実装（wasm32・Linux の [`platform_camera_capture`] が返す）。
 /// [`DummyCamera`] の格子画像を撮影の成功として返さない。Web は同期の [`Camera::capture`] では返せないためこれを返し、
-/// begin / poll / discard を使う（crate doc の「Web（wasm32）」）。macOS・Linux は実カメラの実装を持たない。
+/// begin / poll / discard を使う（crate doc の「Web（wasm32）」）。Linux は実カメラの実装を持たない。
 #[cfg(any(
-    not(any(target_os = "android", target_os = "ios", target_os = "windows")),
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )),
     test
 ))]
 struct UnsupportedCamera;
 
 #[cfg(any(
-    not(any(target_os = "android", target_os = "ios", target_os = "windows")),
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )),
     test
 ))]
 impl Camera for UnsupportedCamera {
@@ -207,10 +226,10 @@ impl Camera for UnsupportedCamera {
     }
 }
 
-/// 実行対象プラットフォームに応じたカメラ実装を返す。Android・iOS・Windows は実カメラ、それ以外（wasm32・macOS・Linux）は
+/// 実行対象プラットフォームに応じたカメラ実装を返す。Android・iOS・macOS・Windows は実カメラ、それ以外（wasm32・Linux）は
 /// 常に [`CameraError::Unsupported`] を返す実装（[`DummyCamera`] の格子画像を成功として返さない、#1456・#1467）。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
-/// 画面カタログの effect（`driver`）は、実カメラのある OS では同じカメラを、macOS・Linux では確認用の [`DummyCamera`] を撮る。
+/// 画面カタログの effect（`driver`）は、実カメラのある OS では同じカメラを、Linux では確認用の [`DummyCamera`] を撮る。
 pub fn platform_camera_capture() -> Arc<dyn Camera> {
     #[cfg(target_os = "android")]
     {
@@ -220,11 +239,16 @@ pub fn platform_camera_capture() -> Arc<dyn Camera> {
     {
         Arc::new(ios::IosCamera)
     }
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
-        Arc::new(windows::WindowsCamera::public())
+        Arc::new(desktop::DesktopCamera::public())
     }
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )))]
     {
         Arc::new(UnsupportedCamera)
     }
@@ -253,16 +277,23 @@ mod tests {
             .find(needle)
             .expect("実カメラの無い OS の dispatch が無い");
         let (_, cfg) = src[..at].rsplit_once("#[cfg(").expect("cfg が無い");
+        // 改行と字下げは整形で変わる。
+        let cfg: String = cfg.split_whitespace().collect();
         assert!(
             cfg.starts_with(
-                "not(any(target_os = \"android\", target_os = \"ios\", target_os = \"windows\")))]"
+                "not(any(target_os=\"android\",target_os=\"ios\",target_os=\"macos\",target_os=\"windows\")))]"
             ),
             "{cfg}"
         );
     }
 
     /// 実カメラの無いデスクトップの公開入口が撮影の成功を返さないこと（#1467。画面カタログの確認用のダミーは effect の中だけ）。
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows"
+    )))]
     #[test]
     fn desktop_public_entry_returns_unsupported() {
         assert!(matches!(
