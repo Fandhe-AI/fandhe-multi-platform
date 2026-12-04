@@ -102,7 +102,7 @@ bash scripts/audit/unsafe-audit.sh
 target を足すときは、この一覧と CI のジョブにも足す。
 
 | 構成 | CI のジョブ |
-|------|-------------|
+| --- | --- |
 | ホスト（Linux）`--all-targets --all-features` | `cargo clippy` |
 | `x86_64-pc-windows-gnu` `--workspace --all-targets` | `cargo clippy` |
 | `wasm32-unknown-unknown`（`fandhe-web-dom`） | `cargo clippy` |
@@ -138,7 +138,7 @@ cargo clippy -p fandhe-web-dom --target wasm32-unknown-unknown -- -D warnings
 | `fandhe` | 免除（`FORBID_EXEMPT_CRATES`。入口 crate。クレートルートは iOS のみ `deny(unsafe_code)`、他は `forbid`。`fandhe-egui-proxy` の iOS の入力欄の橋渡しを移した、Issue #1200） | iOS のみ（`src/entry/ios_text_input.rs` の `unsafe extern "C"` 宣言と呼び出し、`#[unsafe(no_mangle)]` のコールバック 4、`CStr::from_ptr` 1） | 直前に `// SAFETY:` コメントまたは `# Safety` あり | 合格 |
 | `fandhe-render-egui` | 適用済み（`#![forbid(unsafe_code)]` を全ターゲットで適用。描画とアプリ起動を `fandhe-egui-proxy` から移したクレートで、`unsafe` を含まない。TASK-21.2 / Issue #1164） | 0 件 | — | 合格 |
 | `fandhe-platform-apple` | 未適用（`FORBID_EXEMPT_CRATES` により免除。クレートルートは `#![deny(unsafe_code)]` を採用し、`main_thread` モジュールのみ `unsafe` を許容する。`crates/fandhe-egui-proxy/src/device/ios.rs` から移した `pthread_main_np` の宣言と呼び出し、TASK-21.2 / Issue #1168） | 2 件（`src/lib.rs` の `unsafe extern "C"` 宣言 1 + `pthread_main_np` 呼び出し 1。iOS・macOS ターゲットのみ） | 2 件とも直前に `// SAFETY:` コメントあり | 合格 |
-| `fandhe-cap-camera-capture` | 未適用（`FORBID_EXEMPT_CRATES` により免除。クレートルートは Android・iOS のみ `deny(unsafe_code)` へ緩める `cfg_attr`。Issue #1170） | 5 件（iOS: `src/ios.rs` の `unsafe extern "C"` 宣言 1 + `fandhe_ios_camera_capture` 呼び出し 1 + `free_captured_buffer` 内の解放呼び出し 1 + `std::slice::from_raw_parts` 1／Android: `src/android.rs` の `#[unsafe(no_mangle)]` JNI エクスポート 1。JavaVM と Activity の `unsafe` は `fandhe-platform-android` の `with_activity` に集約済み） | 4 件は直前に `// SAFETY:` コメントあり、`no_mangle` 1 件は `# Safety` 節あり | 合格 |
+| `fandhe-cap-camera-capture` | 未適用（`FORBID_EXEMPT_CRATES` により免除。クレートルートは Android・iOS・macOS のみ `deny(unsafe_code)` へ緩める `cfg_attr`。Issue #1170） | 9 件（iOS: `src/ios.rs` の `unsafe extern "C"` 宣言 1 + `fandhe_ios_camera_capture` 呼び出し 1 + `free_captured_buffer` 内の解放呼び出し 1 + `std::slice::from_raw_parts` 1／Android: `src/android.rs` の `#[unsafe(no_mangle)]` JNI エクスポート 1。JavaVM と Activity の `unsafe` は `fandhe-platform-android` の `with_activity` に集約済み／macOS: `src/macos.rs` の `unsafe extern "C"` 宣言 1 + 受け口の `#[unsafe(no_mangle)]` と `unsafe extern "C" fn` で 2 + `std::slice::from_raw_parts` 1、#1674） | 6 件は直前に `// SAFETY:` コメントあり、`no_mangle` の 2 関数（3 件）は `# Safety` 節あり | 合格 |
 | `fandhe-swiftui-bridge` | 未適用（`FORBID_EXEMPT_CRATES` により免除。クレートルートは `#![deny(unsafe_code)]` を採用し、設計文書 §3.1「unsafe 境界の規約」のとおり `ffi` モジュールのみ `unsafe` を許容し他モジュールは禁止する） | 29 件（`src/ffi/mod.rs` 25 件 = 公開 `unsafe extern "C" fn` 4 + 本体内の `unsafe` ブロック 6（196・227・275・278・309・347 行）+ `#[cfg(test)]` 内の呼び出し 15 件、`src/ffi/buffer.rs` 4 件。スクリプトは `src/` 配下を一律に走査する仕様のためテストコードも件数に含む） | 29 件とも直前のコメント・属性ブロックに `// SAFETY:` または `# Safety` あり | 合格 |
 | `fandhe-platform-android` | 未適用（`FORBID_EXEMPT_CRATES` により免除。クレートルートは `#![deny(unsafe_code)]`、`with_activity` のみ `unsafe` を許容。Android 以外ではクレート全体が `cfg` で空） | 3 件（`with_activity` の `JavaVM::from_raw` と `as_cast_raw`、`HostInsets` の JNI 入口 `#[unsafe(no_mangle)]` 1。ホストでは検出されうる） | `from_raw`・`as_cast_raw` は直前に `// SAFETY:` コメントあり、`no_mangle` 1 件は doc コメントの `# Safety` 相当（関数本体に `unsafe` 操作は無い）。#1327 で JNI 入口を `fandhe-egui-proxy` から移した | Issue #1166 追加分 |
 | `fandhe-platform-web` | 適用済み（`crates/fandhe-platform-web/src/lib.rs`、`#![forbid(unsafe_code)]`、TASK-21.4 / Issue #1185） | 0 件 | 該当なし | 合格 |

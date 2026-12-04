@@ -1,6 +1,6 @@
 //! デスクトップのカメラ撮影の共通部分（Issue #1674）。同時 1 件・取り消し・解放を持つ。
 //!
-//! 契約は `docs/architecture/desktop-camera-capture.md`。OS の呼び出しは `windows.rs`
+//! 契約は `docs/architecture/desktop-camera-capture.md`。OS の呼び出しは `windows.rs`・`macos.rs`
 //! （`Handle`・`close`・`Session::capture`）に置く。
 
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -139,16 +139,19 @@ pub(crate) fn release<C>(
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) use os::{DesktopCamera, SLOT};
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 mod os {
     use std::sync::Mutex;
 
     use fandhe_runtime::teardown::{Teardown, register};
 
     use super::{Session, Slot, lock, run};
+    #[cfg(target_os = "macos")]
+    use crate::macos::{Handle, close};
+    #[cfg(target_os = "windows")]
     use crate::windows::{Handle, close};
     use crate::{Camera, CameraError, Image};
 
