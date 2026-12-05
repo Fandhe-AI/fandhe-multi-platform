@@ -1,5 +1,5 @@
 //! `Node::VirtualList` の egui 実描画パス（`render_virtual_list`）を検証する
-//! 結合テスト（TASK-5.5 残課題、Issue #487・親 issue #83）。
+//! 結合テスト（TASK-5.5 残課題）。
 //!
 //! `desktop_render.rs` と同じ wgpu アダプタ欠如時のスキップパターン
 //! （`is_adapter_unavailable_panic`）を踏襲する（重複コメントは避け、判定理由は
@@ -8,7 +8,7 @@
 //! 300 項目規模（REQ-5 の性能確認基準）の `VirtualList` を、可視領域が数項目分しか
 //! 収まらない小さいビューポート（`HarnessBuilder::with_size`）で描画し、
 //! `item(state, index)` が実際に呼び出された index を記録することで
-//! 「可視範囲外ノードが描画されない」（Issue #487 受け入れ条件）ことを検証する。
+//! 「可視範囲外ノードが描画されない」ことを検証する。
 
 use egui_kittest::kittest::Queryable;
 use fandhe_core::{Node, Screen, StateStore, WidgetId};
@@ -47,7 +47,7 @@ struct VirtualListState {
     /// 対話ノード検証（[`clicking_button_inside_virtual_list_dispatches_event`]）で
     /// ボタン押下回数を数えるカウンタ。他のテストでは常に 0 のまま。
     count: usize,
-    /// 直近にクリックされた `IndexedButton` の生成時 index（Issue #491）。
+    /// 直近にクリックされた `IndexedButton` の生成時 index。
     /// 位置解決が生成時 index を正しく引き継ぐことの検証に使う。
     last_clicked_index: Option<usize>,
 }
@@ -130,7 +130,7 @@ fn build_harness_with(
 }
 
 /// [`fandhe_render_egui::render_screen_with_recyclers`] 経由でフレーム跨ぎ再利用プールを
-/// 保持する `Harness` を構築する（Issue #490 の受け入れ条件検証用）。
+/// 保持する `Harness` を構築する。
 /// `recyclers` は `move` クロージャへ捕捉され、`harness.run()` を複数回呼んでも
 /// 同一のプールがフレームをまたいで使われる。
 fn build_harness_with_recyclers(
@@ -197,7 +197,7 @@ fn harness_or_skip(
 }
 
 /// 300 項目のうち、可視ウィンドウ外（末尾付近）の項目は `item` が一度も呼ばれず、
-/// egui のラベルとしても存在しないことを検証する（Issue #487 受け入れ条件の中核）。
+/// egui のラベルとしても存在しないことを検証する（可視範囲外ノードを描画しないことの中核）。
 #[test]
 fn out_of_view_items_are_never_built_or_rendered() {
     let _gpu_guard = GPU_SERIAL
@@ -295,8 +295,7 @@ fn scrolling_shifts_visible_window_without_building_far_items() {
 
 /// `push_id` に用いる id salt が「ウィンドウ内の列挙位置」ではなく
 /// 「絶対 index」であることを、`egui::Id` の生成結果を突き合わせて検証する
-/// （Issue #487 受け入れ条件「スクロール位置に応じた widget id が安定している」の
-/// 直接的な回帰防止。GPU 非依存）。
+/// （「スクロール位置に応じた widget id が安定している」ことの直接的な回帰防止。GPU 非依存）。
 #[test]
 fn item_id_salt_is_derived_from_absolute_index_not_window_position() {
     // ウィンドウが `[0..7)` の場合と `[93..100)` の場合とで、絶対 index 95 に対応する
@@ -470,7 +469,7 @@ fn interactive_list_len(_state: &VirtualListState) -> usize {
 
 /// ネスト側で使うボタンラベル。
 ///
-/// Issue #491（動的生成子内の対話ノードのハンドラ解決）により、`VirtualList::item` が
+/// 動的生成子内の対話ノードのハンドラ解決により、`VirtualList::item` が
 /// 動的生成した子ボタンも `Event::ButtonClickedAt`（`ui::click_button_at` による位置
 /// 解決）で dispatch まで届く。ラベル一致の非展開走査（`Event::ButtonClicked`）は
 /// 経路として使わないため、同一ラベルのボタンをトップレベルに併置する必要はない
@@ -478,7 +477,7 @@ fn interactive_list_len(_state: &VirtualListState) -> usize {
 const INTERACTIVE_BUTTON_LABEL: &str = "vl-増加";
 
 /// 動的生成子内の対話ノードには生成時 index を埋め込む `Node::IndexedButton`
-/// （Issue #491）を使う。`_index` は本テストでは 1 項目のみのため使わないが、
+/// を使う。`_index` は本テストでは 1 項目のみのため使わないが、
 /// 実際の項目 index が `bump_count_at` へ渡ることは `indexed_button_receives_generation_index`
 /// で別途検証する。
 fn interactive_list_item(_state: &VirtualListState, index: usize) -> Node<VirtualListState> {
@@ -510,7 +509,7 @@ fn build_interactive_screen() -> Screen<VirtualListState> {
 }
 
 /// `VirtualList` 経由で描画された対話的ノード（`Node::IndexedButton`）のクリックが
-/// `Event::ButtonClickedAt`（位置解決、Issue #491）として dispatch まで届き、
+/// `Event::ButtonClickedAt`（位置解決）として dispatch まで届き、
 /// 状態が更新されることを検証する（`allocate_exact_size` +
 /// `new_child(UiBuilder::max_rect)` の描画経路で対話ノードのクリック判定・
 /// イベント発火が機能すること）。
@@ -570,13 +569,13 @@ fn clicking_button_inside_virtual_list_dispatches_event() {
     );
 }
 
-// Issue #540（非 TV `render_virtual_list` の `Axis::Horizontal` 対応）検証:
+// 非 TV `render_virtual_list` の `Axis::Horizontal` 対応の検証:
 // `tv_focus.rs::render_virtual_list_horizontal` からの移植先が実際に横描画・横仮想化
 // することを確認する。`fandhe_core::Axis` は `#[cfg(target_os = ...)]` を含まない共通コア
 // 型のため、TV 側テスト（`tv_focus.rs` 内 `#[cfg(test)]`）とほぼ同じ検証観点を非 TV 側
 // （`Screen::virtual_list_with_axis` → `render_screen` 公開 API 経由）で再現する。
 
-/// Issue #540 検証用の横方向 `VirtualList` 総項目数。
+/// 横方向 `VirtualList` の検証用の総項目数。
 const HORIZONTAL_TOTAL_ITEMS: usize = 60;
 
 /// 横方向テスト用の項目幅（縦版 `ITEM_EXTENT` と同じ規模）。
@@ -802,11 +801,11 @@ fn horizontal_scrolling_shifts_visible_window_without_building_far_items() {
     );
 }
 
-// Issue #551（非 TV `render_virtual_list` の `Axis::Grid` 複数列対応）検証:
+// 非 TV `render_virtual_list` の `Axis::Grid` 複数列対応の検証:
 // `tv_focus.rs::render_virtual_list_vertical_or_grid` からの移植先が実際に行単位で
-// 複数列描画・行単位仮想化することを確認する（#540 Horizontal 対応と同じ観点構成）。
+// 複数列描画・行単位仮想化することを確認する（Horizontal 対応の検証と同じ観点構成）。
 
-/// Issue #551 検証用の列数。
+/// グリッドの検証用の列数。
 const GRID_COLUMNS: usize = 3;
 
 /// グリッドテスト用の行高（`item_extent` = 1 行の高さ）。
@@ -1036,7 +1035,7 @@ fn grid_virtual_list_keeps_equal_column_pitch_regardless_of_content_width() {
 }
 
 /// TV 側（`TvFocusController::update` 経由の `tv_focus.rs::render_virtual_list_vertical_or_grid`）
-/// でも列ピッチが内容幅に依存しないことを検証する（Issue #558）。検証観点・
+/// でも列ピッチが内容幅に依存しないことを検証する。検証観点・
 /// アサーションは非 TV 側 [`grid_virtual_list_keeps_equal_column_pitch_regardless_of_content_width`]
 /// と同一で、描画入口だけを TV 側へ差し替える。
 #[test]
@@ -1126,7 +1125,7 @@ fn assert_equal_column_pitch(
     );
 }
 
-// Issue #490（ListRecycler のフレーム跨ぎ配線）検証: `render_screen_with_recyclers` +
+// `ListRecycler` のフレーム跨ぎ配線の検証: `render_screen_with_recyclers` +
 // `VirtualListRecyclers` を使う場合、可視範囲が不変ならフレーム間で `item` が
 // 再構築されないこと・状態変化時は無効化されて再構築されること・スクロール時は
 // 新規流入分のみ再構築されることを検証する。
@@ -1156,7 +1155,7 @@ fn build_stateful_screen() -> Screen<VirtualListState> {
         .virtual_list(stateful_list_len, stateful_list_item, ITEM_EXTENT)
 }
 
-/// フレーム間再利用の基本契約（Issue #490 受け入れ条件）: 状態・スクロール位置が
+/// フレーム間再利用の基本契約: 状態・スクロール位置が
 /// 不変なフレームでは `item` が一度も呼ばれない（`VirtualListRecyclers` 経由で
 /// `ListRecycler` がフレームをまたいで保持され、可視分が全件キャッシュヒットする）。
 ///
@@ -1190,7 +1189,7 @@ fn recyclers_reuse_visible_items_across_frames_without_state_change() {
     );
 }
 
-/// 状態変化時の無効化検証（Issue #490 §5-2 / A08 整合性）: "bump" ボタン押下で
+/// 状態変化時の無効化検証（A08 整合性）: "bump" ボタン押下で
 /// `StateStore::version` が進んだ次フレームでは可視分が全件再構築され、
 /// 古いラベル（`stateful-0-0`）は消え新しいラベル（`stateful-0-1`）が現れる
 /// （stale ノードが残らないことの直接検証）。
@@ -1225,7 +1224,7 @@ fn recyclers_rebuild_visible_items_after_state_version_changes() {
     );
 }
 
-/// スクロール時の差分構築検証（Issue #490 §5-3）: `VirtualListRecyclers` 経由では
+/// スクロール時の差分構築検証: `VirtualListRecyclers` 経由では
 /// ウィンドウシフト後の新規構築数が、可視ウィンドウ全体の項目数より少ないこと
 /// （= 大半の項目がキャッシュ再利用され、新規流入分のみ構築されること）を検証する。
 ///

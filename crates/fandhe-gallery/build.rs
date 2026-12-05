@@ -7,7 +7,7 @@
 //! 弱リンク・`-rpath`・clang_rt をここで受け取って出し直す
 //! （`fandhe-platform-apple` の `build` モジュール doc 参照）。Apple 以外では何もしない。
 //!
-//! macOS の Info.plist（Issue #1194）: 素の実行体（非バンドル）でも TCC の許可プロンプト（位置情報・マイク等）が出るよう、
+//! macOS の Info.plist: 素の実行体（非バンドル）でも TCC の許可プロンプト（位置情報・マイク等）が出るよう、
 //! `-sectcreate __TEXT __info_plist` で実行体へ埋め込む（macOS 10.15+ は埋め込みが無いと CoreLocation の許可を出さない）。
 //! 中身は機能 crate の宣言と `[package.metadata.fandhe-app.macos]` から毎回生成し、手書きの Info.plist は持たない。
 //! iOS・Android の生成物はバンドルを組むスクリプト（`scripts/ios/*`・`scripts/android/*`）が `cargo fandhe gen` で作る。

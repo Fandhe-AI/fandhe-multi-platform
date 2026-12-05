@@ -1,4 +1,4 @@
-//! 画面カタログ `fandhe-gallery` のデスクトップ（macOS・Windows・Linux）・iOS の実行体（TASK-1.2、Issue #1165）。
+//! 画面カタログ `fandhe-gallery` のデスクトップ（macOS・Windows・Linux）・iOS の実行体（TASK-1.2）。
 //!
 //! 通常は `lib.rs` の `#[fandhe::main]` が生成した [`fandhe_gallery::main`] を呼ぶだけ（入口の中身は `fandhe`）。
 //! Android・Web では生成された `main` は何もしない（入口は cdylib の `android_main`・`#[wasm_bindgen(start)]`）。
@@ -20,8 +20,8 @@ fn main() -> Result<(), fandhe_render_egui::LaunchError> {
     Ok(())
 }
 
-/// コールドスタート計測（デスクトップ）。計測後に自動でウィンドウを閉じてプロセスを終える（複数回試行して中央値を取る運用、
-/// Issue #593）。ウィンドウの大きさとバックエンドは通常起動と揃える。
+/// コールドスタート計測（デスクトップ）。計測後に自動でウィンドウを閉じてプロセスを終える（複数回試行して中央値を取る運用）。
+/// ウィンドウの大きさとバックエンドは通常起動と揃える。
 #[cfg(all(
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")),
     feature = "cold-start-probe"

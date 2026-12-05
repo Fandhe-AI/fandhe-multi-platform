@@ -1,5 +1,5 @@
 //! iOS のソフトキーボード（日本語変換を含む）の確定・未確定文字列を egui の入力
-//! イベントへ橋渡しする（Issue #795）。
+//! イベントへ橋渡しする。
 //!
 //! winit 0.30.13 の iOS ビュー（クラス名 `WinitUIView`）は `UIKeyInput` のみ実装し
 //! `UITextInput`（marked text）を持たないため、日本語キーボードの変換中文字列が
@@ -382,7 +382,7 @@ mod platform {
             }
         }
 
-        /// Issue #800: winit の iOS ビューは `inner_size` を safe area の大きさで返すが、
+        /// winit の iOS ビューは `inner_size` を safe area の大きさで返すが、
         /// wgpu の `CAMetalLayer`（drawable）は全画面分あり、egui-wgpu は描画前に
         /// attachment 全体を `clear_color` でクリアしてから egui のパネル（safe area
         /// 大）を描く。既定の `clear_color`（eframe 既定 = ほぼ黒の

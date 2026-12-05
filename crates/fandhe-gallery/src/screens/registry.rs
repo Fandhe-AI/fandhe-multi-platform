@@ -1,16 +1,16 @@
-//! 画面レジストリ（Issue #715）。`crates/fandhe-core/src/screens/<name>.rs` を
+//! 画面レジストリ。`crates/fandhe-core/src/screens/<name>.rs` を
 //! 追加したら、`screens/mod.rs` の `pub mod <name>;` と対でここに 1 行足す。
 //! 端末アプリは `FANDHE_PROXY_APP=<画面名>` でこの一覧から画面を選ぶ。
 //!
-//! `nav "<name>" => 関数,`（`generated_screens!` の nav 区画、Issue #726）は
+//! `nav "<name>" => 関数,`（`generated_screens!` の nav 区画）は
 //! `ScreenStack<S>` のような状態駆動の画面遷移を持つ画面向け。詳細は
 //! `docs/ai/SCHEMA.md`「新規画面ファイルの置き場と `mod` 追加の作法」を参照。
 //!
 //! 端末機能の画面は `#[cfg(not(target_arch = "wasm32"))]` を行頭に付けて登録する
 //! （機能 crate への依存が native 分岐にしか無いため。理由は `screens.rs` のマクロ doc を参照）。
 //! 状態を端末保存領域から構築する画面（メモ保存等）は `init` 区画（`screens.rs` の
-//! `generated_screens!` doc 参照、Issue #747）を使う。状態駆動 + 端末 I/O 起動を伴う
-//! 画面（HTTP 取得・カメラ撮影等）は `effect` 区画（同 doc 参照、Issue #748/#749）を使う。
+//! `generated_screens!` doc 参照）を使う。状態駆動 + 端末 I/O 起動を伴う
+//! 画面（HTTP 取得・カメラ撮影等）は `effect` 区画（同 doc 参照）を使う。
 
 /// `audio_play` 画面の effect。再生（`fandhe-cap-media-playback`）の後で OS のメディア操作
 /// （`fandhe-cap-now-playing-controls`）へ曲名と状態を渡し、OS から来た操作を画面へ返す。
@@ -39,7 +39,7 @@ fn url_scheme_show_effect(
     fandhe_cap_app_shortcuts::driver::drive_app_shortcuts(state, sender);
 }
 
-/// `row-images` 画面の effect（Issue #1291）。行ごとの画素を `image_store` へ（無い行だけ）置き、時間で戻る表示と定期更新を
+/// `row-images` 画面の effect。行ごとの画素を `image_store` へ（無い行だけ）置き、時間で戻る表示と定期更新を
 /// `CompletionSender::after` で予約する。毎フレーム呼ばれるが、同じキーの予約が残る間は何もしない。
 fn row_images_effect(
     state: &fandhe_core::screens::row_images::RowImagesState,

@@ -1,6 +1,6 @@
-//! Android の入口（`#[fandhe::main]` が生成する `android_main` から呼ぶ。Issue #1200）。
+//! Android の入口（`#[fandhe::main]` が生成する `android_main` から呼ぶ）。
 //!
-//! Activity 方式は GameActivity（Issue #242、決定記録 `docs/architecture/android-activity-method.md`）、
+//! Activity 方式は GameActivity（決定記録 `docs/architecture/android-activity-method.md`）、
 //! バックエンドは Vulkan 固定（REQ-1、`fandhe_render_egui::launch::run_android`）。利用者の `MainActivity`
 //! （`GameActivity` を継承し `System.loadLibrary` で cdylib を読む）から `android_main` が呼ばれ、ここへ来る。
 //!
@@ -21,7 +21,7 @@ pub(crate) fn run(app: AndroidApp, title: &str, build: super::BuildFn) {
     set_android_app(app.clone());
     // Activity 再生成では画面状態が作り直される（世代 0・`Idle`）。プロセスの static に残った旧要求が残ると、
     // 次の要求が飲み込まれたり、遅延した完了が新しい画面へ結びついたりするため、新しい画面状態を作る前に捨てる。
-    // 捨てる処理は、このプロセスで使われた機能 crate が登録したもの（新しいプロセスでは空。Issue #1453）。
+    // 捨てる処理は、このプロセスで使われた機能 crate が登録したもの（新しいプロセスでは空）。
     fandhe_runtime::teardown::run_android_recreate();
 
     if let Err(err) = fandhe_render_egui::launch::run_android(app, title, move |lc| {
@@ -39,7 +39,7 @@ pub(crate) fn run(app: AndroidApp, title: &str, build: super::BuildFn) {
 }
 
 /// [`run`] が組み立てる画面を包み、`update` の先頭で [`poll_soft_keyboard`] を呼んでから
-/// フレーム本体（`inner`）に委譲する（Issue #796）。終了処理（`on_exit`）と背景色も `inner` へ渡す
+/// フレーム本体（`inner`）に委譲する。終了処理（`on_exit`）と背景色も `inner` へ渡す
 /// （`ProxyApp`・`Menu` は `on_exit` で端末機能を止める）。
 struct SoftKeyboardApp {
     inner: Box<dyn fandhe_render_egui::EguiApp>,
@@ -61,26 +61,21 @@ impl fandhe_render_egui::EguiApp for SoftKeyboardApp {
 }
 
 /// ソフトキーボードの状態バッファ（`AndroidApp::text_input_state()`）を毎フレーム
-/// ポーリングし、前回との差分を egui の入力イベントへ変換して積む（Issue #796）。
+/// ポーリングし、前回との差分を egui の入力イベントへ変換して積む。
 ///
 /// winit の Android バックエンド（0.30.13）は `InputEvent::TextEvent`（GameTextInput の
-/// コンポジション更新）を処理せず、Gboard 等のソフトキーボードの入力が `InputConnection`
-/// 経由で書き換える状態バッファは winit を経由しても egui へ届かない。
-/// `AndroidApp::text_input_state()` は `take = false` の読み出しで、winit が
-/// `input_events_iter` を占有していても現在値をいつでも読める。そのため本関数は winit の
-/// イベントループとは独立に毎フレーム状態を読み、差分だけを egui イベントへ変換する
-/// （変換ロジック本体は [`super::soft_keyboard`] の純関数へ委譲）。
+/// コンポジション更新）を処理せず、Gboard 等の入力が書き換える状態バッファは winit を経由しても
+/// egui へ届かない。`text_input_state()` は `take = false` の読み出しで、winit が `input_events_iter` を
+/// 占有していても現在値を読める。そのため winit のイベントループとは独立に毎フレーム読み、差分だけを
+/// egui イベントへ変換する（変換ロジック本体は [`super::soft_keyboard`] の純関数）。
 ///
-/// [`egui::Context::wants_keyboard_input`] が `false`（テキスト編集 UI にフォーカスなし）
-/// の間はポーリングしない。フォーカス中の `egui::Id`（`ctx.memory(|m| m.focused())`）が
-/// 前回と異なる場合（`None → Some` の新規フォーカスと、`Some(a) → Some(b)` の別欄への
-/// 移動の両方）は、前のフォーカス先の入力文脈が Gboard 側に残らないよう状態バッファを
-/// 明示的にリセットする。`wants_keyboard_input` の true/false 遷移だけでは、preedit 表示中に
-/// Tab 等で同じ「wants = true」のまま別欄へ移るケースを検出できないため。
-///
-/// preedit 表示中に別欄へ移った場合、旧 preedit 自体は egui 側がフォーカス喪失を検知して
-/// `ime_enabled = false` にする（egui 標準動作）ため、本関数側は次回のポーリングに向けて
-/// `prev` を初期化するだけでよい（旧 preedit を閉じる `Ime` イベントを明示的に送る必要はない）。
+/// [`egui::Context::wants_keyboard_input`] が `false`（テキスト編集 UI にフォーカスなし）の間は
+/// ポーリングしない。フォーカス中の `egui::Id`（`ctx.memory(|m| m.focused())`）が前回と異なる場合
+/// （`None → Some` の新規フォーカスと、`Some(a) → Some(b)` の別欄への移動の両方）は、前のフォーカス先の
+/// 入力文脈が Gboard 側に残らないよう状態バッファを明示的にリセットする。`wants_keyboard_input` の
+/// 遷移だけでは、preedit 表示中に Tab 等で別欄へ移るケースを検出できないため。
+/// このとき旧 preedit は egui 側がフォーカス喪失で `ime_enabled = false` にするため、本関数は次回の
+/// ポーリングに向けて `prev` を初期化するだけでよい（`Ime` イベントを明示的に送る必要はない）。
 ///
 /// 既知の制約: このリセットにより GameTextInput バッファは空になるため、既存テキストの
 /// あるフィールドへフォーカスした直後に 1 回だけ Backspace を押すと、バッファ側には
@@ -163,7 +158,7 @@ static SOFT_KEYBOARD: std::sync::Mutex<SoftKeyboardState> =
 
 /// `fandhe_platform_android::window_insets_px`（`HostInsets` が JNI 経由で書く物理 px）を読み、
 /// `fandhe_render_egui::app` の純関数 `insets_px_to_margin` へ橋渡しして、`CentralPanel` の
-/// `inner_margin` へ加算する `egui::Margin`（論理 pt）を返す（Issue #579）。未受信は 0。
+/// `inner_margin` へ加算する `egui::Margin`（論理 pt）を返す。未受信は 0。
 ///
 /// `ProxyAppDyn::set_inset_margin_supplier`
 /// へ渡すクロージャから毎フレーム呼ばれる。値の更新は OS のリスナー発火時のみ（イベント駆動）で、

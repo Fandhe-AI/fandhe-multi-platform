@@ -1,4 +1,4 @@
-//! カタログの起動画面の選択（Issue #1200 で各 OS の入口から移した）。`lib.rs` の `#[fandhe::main]` の関数が呼ぶ。
+//! カタログの起動画面の選択。`lib.rs` の `#[fandhe::main]` の関数が呼ぶ。
 //!
 //! 入口（`fandhe`）は画面の名前を知らず、渡した関数が返す画面を出すだけ。カタログは検証・撮影で画面を
 //! 名前で選ぶため、名前の解決（環境変数 `FANDHE_PROXY_APP` → ビルド時の `option_env!` → Android の debug システムプロパティ）と、
@@ -65,8 +65,8 @@ fn requested_app_name() -> Option<String> {
         .or_else(os_default_name)
 }
 
-/// Windows: レジストリのコマンドは環境変数を渡せないため、URL 起動（Issue #1216）なら `url_scheme_show`、
-/// ファイル起動（Issue #416）なら `file_association_show` を既定にする。起動済みインスタンスへ転送した起動は、
+/// Windows: レジストリのコマンドは環境変数を渡せないため、URL 起動なら `url_scheme_show`、
+/// ファイル起動なら `file_association_show` を既定にする。起動済みインスタンスへ転送した起動は、
 /// 入口の起動前の登録（`fandhe`）の中で終了済みなので、ここへ来るのは自分が受ける側のときだけ。
 #[cfg(target_os = "windows")]
 fn os_default_name() -> Option<String> {
@@ -133,7 +133,7 @@ fn read_debug_proxy_app_property() -> String {
 
 /// `debug-proxy-app` feature 無効時（ストア提出物を含む既定ビルド）の
 /// [`read_debug_proxy_app_property`] 代替。システムプロパティを一切読まず空文字列を返し、
-/// 起動画面を既定（sample）へ落とす（Issue #718）。
+/// 起動画面を既定（sample）へ落とす。
 #[cfg(all(target_os = "android", not(feature = "debug-proxy-app")))]
 fn read_debug_proxy_app_property() -> String {
     String::new()
@@ -148,8 +148,8 @@ mod tests {
     /// 検証できない（実機検証は `scripts/android/verify-tv-focus.sh`、TASK-17.2）。
     /// ここでは panic せず戻り値を返すことのみを最小確認する（`cargo ndk test` で
     /// Android ターゲット向けにコンパイル・実行できることの確認を兼ねる）。
-    /// `debug-proxy-app` feature 無効時は FFI を含まないスタブ（空文字列）が対象になる
-    /// （Issue #718）。FFI 版の確認には `--features debug-proxy-app` が要る。
+    /// `debug-proxy-app` feature 無効時は FFI を含まないスタブ（空文字列）が対象になる。
+    /// FFI 版の確認には `--features debug-proxy-app` が要る。
     #[test]
     fn read_debug_proxy_app_property_does_not_panic() {
         let _ = read_debug_proxy_app_property();

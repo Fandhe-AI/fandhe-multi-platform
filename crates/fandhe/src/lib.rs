@@ -1,4 +1,4 @@
-//! fandhe: fandhe-multi-platform の入口 crate（Issue #1199、REQ-21 / TASK-21.5）。
+//! fandhe: fandhe-multi-platform の入口 crate（REQ-21 / TASK-21.5）。
 //!
 //! 利用者はこの crate だけに依存し、使う端末機能を feature で選ぶ。feature 名は対応表の id
 //! （`docs/device/capabilities/<id>.json`）で、`fandhe::<stem>`（id の `-` を `_` にした名前）に
@@ -14,7 +14,7 @@
 //! カタログの画面とつなぐ effect ドライバ（`fandhe_cap_<stem>::driver`）は出さない（`docs/architecture/consumer-app-structure.md` §8.1）。
 //! 画面の宣言（`Screen`・`Node`・`StateStore` など）は `fandhe-core` を、画面の組み立てと切り替えは [`app`] を使う。
 //!
-//! 各 OS の入口は [`main`]（`#[fandhe::main]`）で生成する（Issue #1200）。画面を作る関数 1 つに付けると、
+//! 各 OS の入口は [`main`]（`#[fandhe::main]`）で生成する。画面を作る関数 1 つに付けると、
 //! デスクトップと iOS の `main`、Android の `android_main`、Web の `start` ができる。選んだ端末機能の起動前の登録
 //! （URL scheme の受信など）・終了処理・Activity 再生成時の破棄は入口が feature に応じて行うため、利用者は書かない。
 //!
@@ -71,7 +71,7 @@ pub use egui;
 #[cfg(feature = "egui")]
 pub use fandhe_macros::main;
 
-/// 利用者向けの AI 向けメタ情報（`skills/fandhe-app/reference.md`、Issue #1205）の Rust のコード例を doctest として
+/// 利用者向けの AI 向けメタ情報（`skills/fandhe-app/reference.md`）の Rust のコード例を doctest として
 /// コンパイルし、API の変更で資料が古くなったことを `cargo test` で検知する（`fandhe-core` が `docs/ai/SCHEMA.md` を
 /// 取り込むのと同じ形）。例が使う機能の feature がそろうときだけ有効で、`cargo test --workspace` では
 /// `fandhe-gallery` が全機能を選ぶためそろう。

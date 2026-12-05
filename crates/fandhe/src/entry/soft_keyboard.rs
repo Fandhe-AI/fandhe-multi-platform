@@ -1,11 +1,10 @@
-//! ソフトキーボードの状態バッファ差分を egui の入力イベント列へ変換する純関数群
-//! （Issue #796 Android / #795 iOS）。
+//! ソフトキーボードの状態バッファ差分を egui の入力イベント列へ変換する純関数群。
 //!
 //! Android の `AndroidApp::text_input_state()`（`TextInputState { text, compose_region }`）・
 //! iOS の `UITextField.text` + `markedTextRange` は、いずれも「確定済みテキスト全体
 //! （未確定文字列を含む 1 本の文字列）＋ 未確定領域のスパン」という同じ形をしている。
 //! この共通形を `(text: &str, compose: Option<(usize, usize)>)` として本モジュールへ渡すことで、
-//! `android.rs`（#796）・`ios.rs`（#795）の両ポーリング実装がプラットフォーム型
+//! `android.rs`・`ios.rs` の両ポーリング実装がプラットフォーム型
 //! （`winit::platform::android::activity::TextInputState` / `NSRange` 等）を一切
 //! 引きずらずに同じ変換ロジックを共有できる。呼び出し元がプラットフォーム固有の単位
 //! （Android は Java の UTF-16 コード単位、iOS は `NSString` の UTF-16 コード単位）を

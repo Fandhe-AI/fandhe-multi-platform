@@ -1,4 +1,4 @@
-//! 入口 crate の feature が全機能 crate を漏れなく選べることの検査（Issue #1199）。
+//! 入口 crate の feature が全機能 crate を漏れなく選べることの検査。
 //!
 //! 機能 crate（`crates/fandhe-cap-<id>`）を足したら、`Cargo.toml` の feature・optional 依存（`workspace = true`。
 //! 版と path はルートの `[workspace.dependencies]`）と
@@ -50,7 +50,7 @@ fn every_capability_crate_has_a_feature_and_reexport() {
 }
 
 /// 機能 crate が crate ルートから出す起動前の登録（`register`）を、入口（`src/entry/lifecycle.rs`）が feature つきで
-/// 呼んでいることの検査（Issue #1200）。起動前の登録は初めて使われるより前に要るため、登録表へ遅らせられない。
+/// 呼んでいることの検査。起動前の登録は初めて使われるより前に要るため、登録表へ遅らせられない。
 ///
 /// 入口が呼ばないと、利用者は機能ごとの手順を自分で書く必要が出る（`#[fandhe::main]` だけで動く前提が崩れる）。
 /// crate ルートの `pub use …` と `pub fn` の名前をテキストで拾う近似で、OS の `cfg` は見ない。
@@ -79,7 +79,7 @@ fn every_before_launch_entry_is_called_by_the_entry() {
 }
 
 /// 終了処理・再生成時の破棄の口（`shutdown`・`stop_shared_*`・`reset_*`）を持つ機能 crate が、自分で登録表
-/// （`fandhe_runtime::teardown`）へ登録していることの検査（Issue #1453）。
+/// （`fandhe_runtime::teardown`）へ登録していることの検査。
 ///
 /// feature で選んでも直接依存で選んでも同じ口を通るよう、入口（`src/entry/lifecycle.rs`）からは呼ばない。
 /// 登録は「初めて使われたとき」に行うため、次の関数の本体の先頭で `register_teardown()` を呼ぶことも検査する
@@ -185,7 +185,7 @@ fn every_teardown_entry_is_registered_by_the_crate() {
 }
 
 /// media-playback → audio-session の停止順（音声セッションの上で再生する機能を先に止める）を、登録順に依らず
-/// 段階で保つことの検査（Issue #1453。段階の順そのものは `fandhe_runtime::teardown` のテストが固定する）。
+/// 段階で保つことの検査（段階の順そのものは `fandhe_runtime::teardown` のテストが固定する）。
 /// コメントは見ず、`register_teardown` の本体の `.stage(…)` を照合する。
 #[test]
 fn audio_session_stops_after_its_users() {

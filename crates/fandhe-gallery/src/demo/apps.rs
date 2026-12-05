@@ -15,7 +15,7 @@ use fandhe_runtime::Renderer as _;
 use crate::demo::tv_focus::TvFocusController;
 use crate::demo::tv_sample::{tv_sample_screen, TvState};
 
-// TASK-2.3（#54）計測マーカー: 以下はプロトタイプ描画対象切替（TASK-2.2-S5 / #52）の
+// TASK-2.3 計測マーカー: 以下はプロトタイプ描画対象切替（TASK-2.2-S5）の
 // 専用型。共通/プラットフォーム別コード比率計測（分母）としてマーカー登録する
 // （docs/architecture/code-ratio-classification.md・scripts/metrics/code-classification.env 参照）。
 // fandhe-prototype:begin
@@ -25,10 +25,10 @@ use crate::demo::tv_sample::{tv_sample_screen, TvState};
 /// 変化に追従して表示画面を毎フレーム引き直す必要があるため、`Screen<AppState>` を
 /// キャッシュせず `update` のたびに `fandhe_prototype::current_screen` へ問い合わせる
 /// （設計書 4 章のシーケンス「dispatch → version 進行 → current_screen 引き直し →
-/// 再描画」の実配線、S5 #52 のスコープ）。
+/// 再描画」の実配線）。
 pub struct PrototypeApp {
     store: fandhe_core::StateStore<fandhe_prototype::AppState>,
-    /// `Node::VirtualList` の項目ノードをフレームをまたいで再利用するプール（#490）。
+    /// `Node::VirtualList` の項目ノードをフレームをまたいで再利用するプール。
     /// `current_screen` が毎フレーム画面を引き直す設計（本構造体の doc 参照）でも、
     /// 「同一 version → 同一画面」の純関数契約さえ保たれれば `path` ベースの
     /// プール識別（`recyclers` モジュール doc 参照）はそのまま機能する
@@ -50,7 +50,7 @@ impl PrototypeApp {
 
 impl EguiApp for PrototypeApp {
     /// 現在の `AppState` から表示画面を引き直し、`render_screen_with_recyclers` へ
-    /// 委譲する（フレーム跨ぎ再利用プールを保持する版、#490）。
+    /// 委譲する（フレーム跨ぎ再利用プールを保持する版）。
     ///
     /// `render_screen_with_recyclers` は描画中に発火したイベントを走査完了後に
     /// まとめて `store.dispatch` するため、遷移ハンドラ（`nav::go_to_*` 等）による
@@ -69,16 +69,16 @@ impl EguiApp for PrototypeApp {
 
 /// TV フォーカスナビゲーション検証用アプリケーション本体（TASK-17.2 / REQ-17）。
 ///
-/// `ProxyApp`/`PrototypeApp` と同じく `StateStore` 経由で状態を保持する（#536 で
-/// [`TvFocusController::update`] の決定操作・クリックが `StateStore::dispatch`
-/// （`Event::ButtonActivatedAt`）へ統一されたことに伴い、直接所有をやめた）。
+/// `ProxyApp`/`PrototypeApp` と同じく `StateStore` 経由で状態を保持する
+/// （[`TvFocusController::update`] の決定操作・クリックは `StateStore::dispatch`
+/// の `Event::ButtonActivatedAt` を通す）。
 /// `tv_sample_screen()`（`tv_sample.rs`）を固定で保持し、実描画・入力処理は
 /// [`TvFocusController::update`] へ委譲する。
 pub struct TvFocusApp {
     screen: Screen<TvState>,
     store: StateStore<TvState>,
     controller: TvFocusController<TvState>,
-    /// window insets 供給関数（Issue #579、`ProxyApp::inset_margin` と同じ契約）。
+    /// window insets 供給関数（`ProxyApp::inset_margin` と同じ契約）。
     inset_margin: Option<InsetMarginSupplier>,
 }
 
