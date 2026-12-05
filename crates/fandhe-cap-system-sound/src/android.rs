@@ -1,4 +1,4 @@
-//! Android 向けシステムの効果音（ビープ）実装（Issue #940、親 #183）。`driver.rs` の
+//! Android 向けシステムの効果音（ビープ）実装。`driver.rs` の
 //! Android 経路（egui スレッドから同期）から呼ばれ、`ToneGenerator.startTone(TONE_PROP_BEEP)` を
 //! JNI で叩く。契約は `crate::contract`、Java 側と結果コードの SSOT は `SystemSoundHelper`。
 //!

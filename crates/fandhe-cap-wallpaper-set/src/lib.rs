@@ -1,4 +1,4 @@
-//! wallpaper-set（壁紙・ロック画面の設定）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
+//! wallpaper-set（壁紙・ロック画面の設定）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`wallpaper_set_effect`）と、Activity 再生成時の
 //! 登録表（`fandhe_runtime::teardown`）（`reset_pending_tracking`）。Android（`WallpaperManager`）・macOS（`NSWorkspace`）・
@@ -39,7 +39,7 @@ pub use driver::begin_wallpaper_set;
 #[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
 pub use driver::{platform_wallpaper_set, poll_wallpaper_set, sample_png};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::WallpaperSetError;

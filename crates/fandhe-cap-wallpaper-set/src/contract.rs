@@ -1,9 +1,9 @@
-//! 壁紙・ロック画面の設定の抽象（Phase 11 の拡充ループ、Issue #970）。
+//! 壁紙・ロック画面の設定の抽象。
 //!
 //! 範囲は「アプリが作った PNG 1 枚を端末の壁紙に設定するだけ」。利用者が選んだ画像、元の壁紙へ
 //! 戻す操作、ホームとロックの同時指定、画面ごとの指定、ライブ壁紙は扱わない。
 //! macOS は `NSWorkspace.setDesktopImageURL`（全画面へ設定して読み戻す）、Windows は
-//! `SystemParametersInfoW(SPI_SETDESKWALLPAPER)`、Android（#971）は `WallpaperManager`。
+//! `SystemParametersInfoW(SPI_SETDESKWALLPAPER)`、Android は `WallpaperManager`。
 //! macOS / Windows は同期の [`Wallpaper`] 実装、Android はコールバック型のため pull 型 `bridge`
 //! で `fandhe_core::screens::wallpaper_set`（端末依存ゼロの状態機械）へ書き戻す
 //! （`photo_save` と同じ判断）。それ以外は [`UnsupportedWallpaper`]。
@@ -16,11 +16,11 @@
 //! | 状況 | 返す値 |
 //! |---|---|
 //! | macOS: 全画面で設定し読み戻しも一致 / Windows: `SystemParametersInfoW` が成功 | `Ok(Home)` |
-//! | Android のロック画面（#971） | `Ok(Lock)` |
-//! | 管理者設定で禁止（Android `isSetWallpaperAllowed == false`、#971） | `PermissionDenied("wallpaper")` |
+//! | Android のロック画面 | `Ok(Lock)` |
+//! | 管理者設定で禁止（Android `isSetWallpaperAllowed == false`） | `PermissionDenied("wallpaper")` |
 //! | 入力不正（PNG でない・空・上限超過） | `InvalidInput("photo_library png")` |
 //! | 元ファイルの書き込み失敗、OS のエラー、読み戻しの不一致、画面が 0 枚 | `Internal("wallpaper …")` |
-//! | 非対応（Linux・iOS、macOS / Windows のロック画面、まだスタブの OS） | `Unsupported("wallpaper")` |
+//! | 非対応（Linux・iOS、macOS / Windows のロック画面） | `Unsupported("wallpaper")` |
 //!
 //! # 元ファイル
 //!

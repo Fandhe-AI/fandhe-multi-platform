@@ -1,4 +1,4 @@
-//! Android 向け壁紙設定実装（Issue #971、親 #188）。`driver.rs` の Android 経路
+//! Android 向け壁紙設定実装。`driver.rs` の Android 経路
 //! （pull 型 `bridge`）から `begin_set` が呼ばれる。Java 側 `WallpaperHelper` が
 //! `WallpaperManager.setStream` でホーム画面・ロック画面へ設定する。
 //!

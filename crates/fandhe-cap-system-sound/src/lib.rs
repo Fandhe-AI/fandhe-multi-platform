@@ -1,4 +1,4 @@
-//! system-sound（OS 標準の効果音・ビープ）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
+//! system-sound（OS 標準の効果音・ビープ）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`system_sound_beep_effect`）。Android（`ToneGenerator`）・
 //! macOS（`NSBeep`）・Windows（`PlaySoundW`）が実装し、iOS・Linux は `Unsupported`。Android の `ToneGenerator` は
@@ -33,7 +33,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_system_sound;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::SystemSoundError;

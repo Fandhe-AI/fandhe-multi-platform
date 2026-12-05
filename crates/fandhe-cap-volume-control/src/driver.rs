@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #166、Issue #785）「システム音量」の effect ドライバ。
+//! 「システム音量」の effect ドライバ。
 //! `crate::contract::VolumeControl` へ要求を渡し、読み戻しを
 //! `fandhe_core::screens::volume_control_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。契約の SSOT は
@@ -8,7 +8,7 @@
 //!
 //! [`platform_volume_control`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `macos`、Windows: `windows`、
-//! iOS: `ios`（#786）、Android: `android`（#787））。それ以外は
+//! iOS: `ios`、Android: `android`）。それ以外は
 //! `UnsupportedVolumeControl` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! # 1 フレームの流れ

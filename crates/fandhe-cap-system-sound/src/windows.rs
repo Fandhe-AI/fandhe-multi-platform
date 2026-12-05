@@ -1,4 +1,4 @@
-//! Windows 向けシステムの効果音実装（Issue #939）。`driver.rs` の Windows 経路から
+//! Windows 向けシステムの効果音実装。`driver.rs` の Windows 経路から
 //! 呼ばれ、`PlaySoundW` を同期で 1 回呼ぶ（スレッド制約なし、package identity 不要）。契約は
 //! `crate::contract`。
 //!

@@ -1,4 +1,4 @@
-//! volume-control の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。端末のシステム音量（メディア音量）の読み取りと 1 段階の変更。
+//! volume-control の機能 crate（REQ-21 / TASK-21.4）。端末のシステム音量（メディア音量）の読み取りと 1 段階の変更。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`volume_control_show_effect`）。守る範囲は 1 プロセス内の順序・失敗を成功と見せないこと、
 //! 守らない範囲は他アプリによる音量変更への追従（driver が 1 秒ごとに読み直す）。
@@ -37,7 +37,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_volume_control;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::VolumeControlError;

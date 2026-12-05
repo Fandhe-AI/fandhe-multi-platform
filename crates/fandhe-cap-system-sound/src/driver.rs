@@ -1,4 +1,4 @@
-//! Phase 11（親 #183、Issue #939）「システムの効果音・ビープ」の effect ドライバ。
+//! 「システムの効果音・ビープ」の effect ドライバ。
 //! `fandhe_core::screens::system_sound_beep`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::SystemSound` で OS 標準の警告音 1 回を要求して
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -14,7 +14,7 @@
 //! # 対応 OS
 //!
 //! macOS: [`crate::macos`]、Windows: [`crate::windows`]、
-//! Android: `ToneGenerator`（JNI）[`crate::android`]（#940）。
+//! Android: `ToneGenerator`（JNI）[`crate::android`]。
 //! iOS（OS 標準の音を鳴らせない）・Linux は `UnsupportedSystemSound`。
 
 use std::sync::Arc;

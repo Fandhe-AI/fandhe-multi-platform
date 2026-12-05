@@ -1,4 +1,4 @@
-//! iOS 向けシステム音量実装（Issue #786、親 #166）。`AVAudioSession.outputVolume` を読み、
+//! iOS 向けシステム音量実装。`AVAudioSession.outputVolume` を読み、
 //! 変更は画面の下端に置く `MPVolumeView`（OS の音量スライダー）を利用者が操作する。
 //! `driver` の dispatch（iOS 経路、egui の update と同じ main thread から同期）から
 //! 呼ばれ、契約は `crate::contract` の「OS ごとの写像」節。
