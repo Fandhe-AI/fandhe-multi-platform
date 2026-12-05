@@ -1,4 +1,4 @@
-//! macOS 向け USB 機器一覧実装（Issue #505）。`macos/fandhe_macos_usb_device.m`（IOKit の
+//! macOS 向け USB 機器一覧実装。`macos/fandhe_macos_usb_device.m`（IOKit の
 //! `IOUSBHostDevice` 列挙。`build.rs` が macOS ターゲットでコンパイルし
 //! IOKit をリンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ
 //! `// SAFETY:` で契約を明記する。`driver.rs` の macOS 経路から呼ばれ、契約は

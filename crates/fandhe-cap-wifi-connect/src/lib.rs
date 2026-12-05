@@ -1,4 +1,4 @@
-//! wifi-connect の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。指定した SSID（とパスワード）の Wi-Fi への接続を OS に依頼する。
+//! wifi-connect の機能 crate（REQ-21 / TASK-21.4）。指定した SSID（とパスワード）の Wi-Fi への接続を OS に依頼する。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`wifi_connect_show_effect`）。SSID・パスワードはログ・エラー・`Debug` に出さず、trim しない（秘密値）。
 //! 守る範囲は 1 プロセス内の要求の順序・失敗を成功と見せないこと・Activity 破棄時の保留要求の確定、守らない範囲は接続の維持と OS のダイアログの表示有無
@@ -35,7 +35,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_wifi_connect;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::WifiConnectError;

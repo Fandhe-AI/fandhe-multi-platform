@@ -1,8 +1,8 @@
-//! Phase 11 の拡充ループ（親 #125、Issue #631）: 無操作時間（最後の入力からの経過）を 1 回読む契約。
+//! 無操作時間（最後の入力からの経過）を 1 回読む契約。
 //! この crate の `driver` が 1 秒間隔の pull で [`UserIdle::idle_for`] を
 //! 呼び、各 OS 実装（macOS: `CGEventSourceSecondsSinceLastEventType`、Windows: `GetLastInputInfo`
 //! と `GetTickCount`）が本トレイトを実装する。iOS・Android は OS 全体の値を返す公開 API が無く
-//! 対応表で `no`。Web は `web.rs`（#632、#1507 で `fandhe-web-dom` から移した）が Idle Detection API を使い、
+//! 対応表で `no`。Web は `web.rs` が Idle Detection API を使い、
 //! 本トレイトは経由しない。Web の入口は下の「Web（wasm32）」。
 //!
 //! # 結果の種類（契約表 6・10）
@@ -43,7 +43,7 @@
 //!   `Err(Internal)`（「操作中」に畳まない）。どちらも `stop` までそのまま
 //! - `stop`: abort・リスナー解除・`clearTimeout` を行い、以後の `read` は `Ok(None)`。後から解決した許可・開始の結果は捨てる
 //! - `pagehide` で abort して `read` を `Ok(None)` へ戻し、`pageshow`（`persisted` が真）で許可を求めずに `start` だけを
-//!   やり直す。DOM 出力の画面は今までどおり一時停止と再開を自分で出す
+//!   やり直す。DOM 出力の画面は一時停止と再開を自分で出す
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!

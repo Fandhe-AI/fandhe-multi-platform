@@ -1,4 +1,4 @@
-//! Android 向け USB 機器一覧実装（Issue #507、親 #112）。`driver.rs` の Android 経路
+//! Android 向け USB 機器一覧実装。`driver.rs` の Android 経路
 //! （`drive_sync`）から egui スレッドでボタン押下ごとに同期で 1 回呼ばれる。契約は
 //! `crate::contract`（範囲は接続中機器の VID・PID・製品名の一覧のみ。機器のオープン・
 //! 転送・抜き差しへの追従・接続許可の要求は範囲外）。

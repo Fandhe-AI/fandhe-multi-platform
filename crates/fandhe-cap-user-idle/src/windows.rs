@@ -1,4 +1,4 @@
-//! Windows 向け無操作時間実装（Issue #631）。`driver` の Windows 経路から呼ばれ、
+//! Windows 向け無操作時間実装。`driver` の Windows 経路から呼ばれ、
 //! Win32 `GetLastInputInfo` と `GetTickCount` を UI スレッドから同期で呼ぶ（数 µs。package identity
 //! 不要）。`UserIdle` の契約は `crate::contract`。
 //!
