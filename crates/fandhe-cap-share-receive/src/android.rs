@@ -1,14 +1,14 @@
-//! Android 向け共有の受け取り（Issue #607、親 #122）。`lib.rs` の `platform_share_receive` の
+//! Android 向け共有の受け取り。`lib.rs` の `platform_share_receive` の
 //! Android 経路から呼ばれる。
 //!
 //! 他アプリの共有シート（`ACTION_SEND` + `text/plain` + `EXTRA_TEXT`）から届いたテキストを、
 //! Java 側 `ShareReceiveHelper.deliver`（非公開 provider `ShareReceiveLifecycle` が Activity の
-//! 生成時と `onNewIntent` から呼ぶ。利用者の `MainActivity` には何も書かせない、#1257）が [`Java_com_fandhe_platform_ShareReceiveHelper_nativeOnShareReceived`] 経由で
+//! 生成時と `onNewIntent` から呼ぶ。利用者の `MainActivity` には何も書かせない）が [`Java_com_fandhe_platform_ShareReceiveHelper_nativeOnShareReceived`] 経由で
 //! 渡す。受け口 [`INBOX`] はプロセス全体の static で、UI ができる前（コールドスタート）に
 //! 届いた分もここに溜まる。検査・保持は共通層 [`ShareInbox`] に
 //! 一本化し、本モジュールは JNI の橋渡しだけを持つ。本文は秘密値を含みうるためログへ出さない。
 //! no-op スタブは置かない: `ShareReceiveLifecycle`（本 crate の Java）は、本 crate を選んだアプリにだけ
-//! `cargo fandhe gen` の srcDirs で入るため、Java の native 宣言と Rust の実体は必ず一緒にリンクされる（#1194）。
+//! `cargo fandhe gen` の srcDirs で入るため、Java の native 宣言と Rust の実体は必ず一緒にリンクされる。
 
 use crate::{ShareInbox, ShareReceive, ShareReceiveError, ShareSnapshot};
 

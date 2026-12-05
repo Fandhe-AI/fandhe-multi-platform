@@ -1,4 +1,4 @@
-//! macOS 向け共有の受け取り（Issue #606）。`lib.rs` の `platform_share_receive` の
+//! macOS 向け共有の受け取り。`lib.rs` の `platform_share_receive` の
 //! macOS 経路と `fandhe-gallery` の `main.rs`（登録）から使われる。`macos/fandhe_macos_share_receive.m` が
 //! サービスメニューの要求（`NSServices`）を受け、`fandhe_rust_share_receive_received` を
 //! 呼ぶ（本 crate の `build.rs` がコンパイルする）。

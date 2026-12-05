@@ -1,12 +1,11 @@
-//! Android 向けホーム画面ウィジェット実装（Issue #1067、親 #1064、macOS 実装 #1065 の
-//! 横展開。機能 crate への移設は #1174）。`lib.rs` の Android 経路から [`AndroidHomeWidget`]
+//! Android 向けホーム画面ウィジェット実装。`lib.rs` の Android 経路から [`AndroidHomeWidget`]
 //! （[`crate::HomeWidget`] 実装）を使う。AndroidApp の取得と JavaVM への attach は
 //! `fandhe-platform-android` の `with_activity` に任せ、本ファイルに `unsafe` は無い。
 //!
 //! # 保存主体
 //!
 //! 保存・読み出し・再描画要求はすべて Java 側が行う（`HomeWidgetProvider.setText` /
-//! `readText`。利用者の `MainActivity` に受け口は要らない、#1257）。保存先は SharedPreferences
+//! `readText`。利用者の `MainActivity` に受け口は要らない）。保存先は SharedPreferences
 //! `fandhe_home_widget` の `text` キー。本モジュールは JNI 越しの橋渡しと、入力検証
 //! （`validate_text`、JNI より前）・戻り値の写像だけを担う。
 //!

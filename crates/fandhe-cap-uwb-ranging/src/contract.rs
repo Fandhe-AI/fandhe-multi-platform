@@ -1,8 +1,8 @@
-//! UWB による相手との距離（と方向の可否）の契約（Issue #653、親 #129、対応表 `uwb-ranging`）。
+//! UWB による相手との距離（と方向の可否）の契約（対応表 `uwb-ranging`）。
 //! 同じアプリを入れた近くの端末と測距用の識別子（discovery token）を交換し、相手までの距離を
 //! 出し続けるための橋渡し。この crate の `driver` が `start` / `stop` と
 //! 間隔つきの [`UwbRanging::read`] を行う（pull 型。OS 側が最新値を持ち、画面側が読む。
-//! `activity_recognition` と同型）。実体は iOS の `NearbyInteraction` + `MultipeerConnectivity`（後続 #654）。
+//! `activity_recognition` と同型）。実体は iOS の `NearbyInteraction` + `MultipeerConnectivity`。
 //!
 //! 距離は表示のためだけの値で、認可・施錠・本人確認などの判断には使わない。
 //!
@@ -63,7 +63,7 @@
 //!
 //! 距離・token・相手の表示名・`NSError` のコードをログへ出さない（契約表 8、`security.md`）。
 //!
-//! # 後続 iOS 実装（#654）への要点
+//! # iOS 実装の要点
 //!
 //! - 能力は `NISession.deviceCapabilities`（iOS 16+）。それより前は `isSupported` で距離を判定し、
 //!   方向は [`Support::Unknown`] にする

@@ -1,4 +1,4 @@
-//! ホーム画面ウィジェットに表示する 1 行テキストの機能 crate（REQ-21 / TASK-21.3、Issue #1174）。
+//! ホーム画面ウィジェットに表示する 1 行テキストの機能 crate（REQ-21 / TASK-21.3）。
 //!
 //! 契約（[`HomeWidget`]・[`HomeWidgetError`]・[`validate_text`]・[`UnsupportedHomeWidget`]）、
 //! Android 実装（JNI 経由で `HomeWidgetProvider.setText` など）、macOS 実装（App Group コンテナ +
@@ -63,12 +63,11 @@ use std::sync::Arc;
 /// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 
 /// ホーム画面ウィジェットの失敗種別。保存値・パスを含めない固定の種別だけを持つ（`security.md` A09）。
-/// 画面に出る文言は従来の `HomeWidgetError` と同じ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum HomeWidgetError {
     /// 現在のプラットフォームではホーム画面ウィジェットを提供できない（ドライバが画面側の固定文言へ写す）。

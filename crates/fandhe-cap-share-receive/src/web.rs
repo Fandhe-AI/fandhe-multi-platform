@@ -1,4 +1,4 @@
-//! share-receive の Web（wasm32）実装（#1519 で `fandhe-web-dom` の `share_receive` から移した。契約は crate doc の「Web（wasm32）」）。
+//! share-receive の Web（wasm32）実装（契約は crate doc の「Web（wasm32）」）。
 //!
 //! - 受け方: manifest の `share_target`（本 crate の `web.manifest`、`cargo fandhe gen --os web` が足す。`method: GET`、Service Worker なし）。
 //!   インストール済み PWA が共有先に選ばれると、ブラウザが共有内容をクエリ `share_text` / `share_url` に載せて自ページを開く。
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn manifest_declares_get_share_target() {
-        // share_target は機能の宣言（fandhe-cap-share-receive の web.manifest）にある（#1238）。
+        // share_target は機能の宣言（fandhe-cap-share-receive の web.manifest）にある。
         let m = include_str!("../Cargo.toml");
         let section = m
             .split("[package.metadata.fandhe.web.manifest.share_target]")
