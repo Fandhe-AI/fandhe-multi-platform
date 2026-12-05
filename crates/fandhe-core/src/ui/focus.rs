@@ -1,25 +1,19 @@
 //! Android TV 等のリモコン操作向けフォーカス移動・再解決コア（TASK-17.2 / REQ-17）。
 //!
-//! `docs/architecture/tv-focus-navigation-architecture.md`（§3・§4.4・§5）の設計を
-//! 実装化したもの。共通コアはレイアウト・実描画矩形を一切持たない
-//! （`responsibility-boundary.md` §3）ため、本モジュールが提供するのは
+//! `docs/architecture/tv-focus-navigation-architecture.md`（§3・§4.4・§5）の実装。共通コアは
+//! レイアウト・実描画矩形を持たない（`responsibility-boundary.md` §3）ため、提供するのは次まで。
 //!
 //! - フォーカス可能ノード（`Node::Button` / `Node::IndexedButton` / `Node::CellButton`、§3.1。
-//!   `Node::Row` は横向きの入れ物でフォーカス対象ではない）の
-//!   ツリー順（DFS・挿入順、§3.2）に基づく近傍探索・軸解決（§4.4「軸解決アルゴリズム」）
+//!   `Node::Row` は横向きの入れ物でフォーカス対象ではない）のツリー順（DFS・挿入順、§3.2）に
+//!   基づく近傍探索・軸解決（§4.4「軸解決アルゴリズム」）
 //! - 現在フォーカス中の 1 件（[`FocusEntry`]）のみを保持し、`id`（`WidgetId`）比較で
 //!   構造変化を自動検知・復旧する自己更新型 API（[`FocusRing::rebuild`]、§4.4）
 //!
-//! までであり、`VirtualList` の描画窓（`VisibleRange`）の保持・更新（reveal 契約、
-//! §4.6）と、決定ボタン押下時の実発火（[`super::event::activate_focus_at`]、§5）は
-//! いずれも本モジュールの外側（プラットフォーム統合レイヤ／`event` モジュール）の
-//! 責務であり、`FocusRing` はどちらも行わない。
-//!
-//! 呼び出し文脈: プラットフォームレイヤ（Android TV）が方向キー入力を受けるたびに
-//! [`FocusRing::move_focus`] を、状態 `S` 更新後（または画面表示直後）に
-//! [`FocusRing::rebuild`] を呼ぶ想定。両メソッドとも `Screen<S>` / `state: &S` を
-//! 都度受け取り、`Node::List::expand` 等の都度評価の設計を踏襲する（レイアウト・
-//! 描画状態は共通コア側で保持しない）。
+//! `VirtualList` の描画窓（`VisibleRange`）の保持・更新（reveal 契約、§4.6）と決定ボタン押下の
+//! 実発火（[`super::event::activate_focus_at`]、§5）は外側（プラットフォーム統合レイヤ／`event`
+//! モジュール）の責務。プラットフォームレイヤは方向キー入力ごとに [`FocusRing::move_focus`] を、
+//! 状態 `S` 更新後（または画面表示直後）に [`FocusRing::rebuild`] を呼ぶ。両メソッドとも
+//! `Screen<S>` / `state: &S` を都度受け取る。
 
 use std::collections::{HashMap, VecDeque};
 
@@ -44,13 +38,10 @@ const VIRTUAL_LIST_SEARCH_MARGIN: usize = 8;
 /// スキップ探索の上限設定」）。この走査は探索窓ヒントを用いない（[`VIRTUAL_LIST_SEARCH_MARGIN`]
 /// とは独立の定数）。
 ///
-/// codex-review P1 指摘（フォーカス可能項目が存在しない・末尾にしかない大規模
-/// `VirtualList` で `0..len(state)` を無制限に走査し、仮想化契約〔`item()` 呼び出しが
-/// `len` に比例しない〕を破る）を受けて導入した。値は本書 §7 が実測ベースの再検討
-/// 事項として先送りしていたものを、この不変条件（有界化）の観点で最小限確定した
-/// 初期値である。TV 向け画面が 1 画面あたり想定する可視項目数（数十件程度）の
-/// 数倍を確保しつつ、数万件規模のリストでの不定コストを避ける値として `256` を
-/// 選んだ。実機・実データでの体感遅延計測後に調整する前提の値である。
+/// フォーカス可能項目が無い・末尾にしかない大規模 `VirtualList` で `0..len(state)` を
+/// 無制限に走査すると仮想化契約（`item()` 呼び出しが `len` に比例しない）を破るための上限。
+/// 1 画面の想定可視項目数（数十件）の数倍を確保しつつ数万件規模の不定コストを避ける値として
+/// `256` を選んだ。実機・実データでの体感遅延計測後に調整する前提の値である（§7）。
 const FALLBACK_SCAN_LIMIT: usize = 256;
 
 /// 観測キャッシュ（[`ObservedCache`]）の既定上限件数
@@ -85,7 +76,7 @@ pub struct FocusEntry {
 }
 
 /// 方向キーの 4 方向（設計文書 §4.4）。4 方向とも「直近の祖先コンテナの `Axis` が
-/// この方向を扱うか」という単一規則で解決する（§4.2「4 巡目レビューでの指摘」）。
+/// この方向を扱うか」という単一規則で解決する（§4.4「軸解決アルゴリズム（4 方向共通）」）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusDirection {
     Up,
@@ -153,42 +144,27 @@ pub struct FocusRing {
     current: Option<FocusEntry>,
     observed: ObservedCache,
     /// 直近の [`Self::rebuild`] 呼び出しで受け取った [`WindowHints`] のコピー
-    /// （codex-review P1 対応: [`Self::move_focus`] の方向探索有界化に使う、
-    /// [`find_candidate_in_container`] 参照）。`move_focus` は `Screen<S>` / `S` は
-    /// 都度受け取るが `WindowHints` までは受け取らない公開シグネチャ（0.2.0 で
-    /// 確定済み・変更不可）のため、`rebuild` の呼び出しのたびにここへ複製しておき
-    /// `move_focus` から読み出す。`rebuild` が一度も呼ばれていない場合は空マップ
-    /// のままであり、[`find_candidate_in_container`] は「ヒントなし」として現在位置
-    /// 中心の固定マージンへフォールバックする。
+    /// （[`Self::move_focus`] の方向探索の有界化に使う、[`find_candidate_in_container`] 参照）。
+    /// `move_focus` の公開シグネチャ（0.2.0 で確定・変更不可）は `WindowHints` を受け取らない
+    /// ため、`rebuild` のたびにここへ複製する。`rebuild` 未呼び出しなら空マップで、
+    /// [`find_candidate_in_container`] は現在位置中心の固定マージンへフォールバックする。
     window_hints: WindowHints,
-    /// 段階探索カーソル（codex-review 9 巡目 P1 対応、詳細は [`SearchCursor`]
-    /// のドキュメント参照）。`WindowBounded`（[`ContainerSearch`]）で打ち切った
-    /// 探索の再開位置を、同一コンテナ・同一方向・同一フォーカスのまま連打された
+    /// 段階探索カーソル（[`SearchCursor`] 参照）。`WindowBounded`（[`ContainerSearch`]）で
+    /// 打ち切った探索の再開位置を、同一コンテナ・同一方向・同一フォーカスのまま連打された
     /// 場合に限り引き継ぐ。
     search_cursor: Option<SearchCursor>,
 }
 
-/// [`FocusRing::search_cursor`] が保持する段階探索の再開状態（codex-review 9 巡目
-/// P1 対応）。
+/// [`FocusRing::search_cursor`] が保持する段階探索の再開状態。
 ///
-/// 背景: `WindowBounded`（[`ContainerSearch`]）は「窓の外に候補が残るかもしれない
-/// が、この 1 回の入力ではそこまで探索しない」という有界化の結果であり、
-/// フォーカス自体は移動しない。566bc97 時点のコメントは「reveal 後の再入力で
-/// 前進する」としていたが、reveal はフォーカス移動（＝描画側の追随）を前提に
-/// 発火するため、フォーカスが動かない限り reveal も `WindowHints` も進まず、
-/// 同じ入力を繰り返しても同じ探索窓・同じ打ち切り位置が再現するだけだった
-/// （非フォーカス項目が [`VIRTUAL_LIST_SEARCH_MARGIN`] 幅より連続する
-/// `VirtualList` では到達可能な項目へ永久に移動できない、9 巡目 codex-review
-/// 指摘）。
-///
-/// 対応方針: `FocusRing` 側に「どこまで調べ終えたか」を覚えておく探索カーソルを
-/// 持たせ、同一コンテナ・同一方向への入力が連続する限り、打ち切り位置の続きから
-/// 探索窓を再構成する。フォーカス・画面は段階探索の途中では動かない（視覚的な
-/// フィードバックはない）が、1 入力あたりの走査量は従来どおり
-/// `VIRTUAL_LIST_SEARCH_MARGIN` 相当で有界のまま、連打を重ねることで任意の
-/// 距離まで前進できる（各入力が O(margin) を保ったまま合計 O(距離) で到達する
-/// 償却的な段階探索）。到達時（[`ContainerSearch::Found`]）または コンテナの
-/// 実端（[`ContainerSearch::Exhausted`]）に達した時点でカーソルを破棄する。
+/// `WindowBounded`（[`ContainerSearch`]）ではフォーカスが動かないため、reveal も
+/// `WindowHints` も進まず、同じ入力を繰り返しても同じ探索窓が再現するだけになる
+/// （非フォーカス項目が [`VIRTUAL_LIST_SEARCH_MARGIN`] 幅より連続すると永久に到達できない）。
+/// そこで「どこまで調べ終えたか」を覚え、同一コンテナ・同一方向への入力が続く限り打ち切り位置の
+/// 続きから探索窓を再構成する。段階探索の途中はフォーカス・画面とも動かないが、1 入力あたりの
+/// 走査量は O(margin) で有界のまま、連打を重ねて合計 O(距離) で到達できる。
+/// 到達時（[`ContainerSearch::Found`]）またはコンテナの実端（[`ContainerSearch::Exhausted`]）に
+/// 達した時点でカーソルを破棄する。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SearchCursor {
     /// 探索対象コンテナの path（[`find_candidate_in_container`] の
@@ -205,15 +181,10 @@ struct SearchCursor {
     /// （段階探索中はフォーカス自体が動かない設計のため、一致していれば同じ
     /// 探索の続きとみなせる）。
     anchor_id: WidgetId,
-    /// カーソル生成時点でフォーカスしていたノードの `path`（codex-review should
-    /// 指摘対応）。`id` 一致のみでは不十分: `rebuild` の三段探索（第 1〜2 段）は
-    /// 「同じ `id` の項目を別の path で再捕捉する」ことを正規の挙動として許容する
-    /// （リスト並べ替え等で基底データの index が変わるケース）。段階探索中に
-    /// そうした再捕捉が起きると、`resume_index` は古い index 空間のまま次の
-    /// `move_focus` へ引き継がれ、並べ替え後の別コンテナ・別位置から探索が
-    /// 再開してしまう（意図しないジャンプ・逆行・到達不能）。「段階探索中は
-    /// フォーカスの path も不変」という設計前提を検証に落とし込むため、`id` と
-    /// `path` の両方が一致する場合のみカーソルを有効とみなす。
+    /// カーソル生成時点でフォーカスしていたノードの `path`。`rebuild` の三段探索は
+    /// 同じ `id` を別 path で再捕捉することを許容する（並べ替え等）ため、`id` だけでは
+    /// 古い index 空間の `resume_index` が引き継がれ、別位置から再開してしまう。
+    /// `id` と `path` の両方が一致する場合のみカーソルを有効とみなす。
     anchor_path: Vec<usize>,
 }
 
@@ -251,13 +222,13 @@ impl FocusRing {
     /// `self.current` を `id` 比較で自動検証し、必要なら復旧する（設計文書 §4.4
     /// 「再解決アルゴリズム」）。呼び出し元の構造変化申告に依存しない自己更新型
     /// API であり、`current` と観測キャッシュは同一インスタンス上で呼び出しを
-    /// またいで引き継がれる（10 巡目改訂で構築型から変更した理由も同節参照）。
+    /// またいで引き継がれる。
     ///
     /// `window_hints` は第 2 段（有界全域探索）が `VirtualList` の探索窓を定める
     /// ための読み取り専用ヒント（[`WindowHints`] 参照）。
     pub fn rebuild<S>(&mut self, screen: &Screen<S>, state: &S, window_hints: &WindowHints) {
         // `move_focus` が方向探索の有界化に使えるよう複製しておく（`window_hints`
-        // フィールドのコメント参照、codex-review P1 対応）。
+        // フィールドのコメント参照）。
         self.window_hints = window_hints.clone();
 
         let Some(entry) = self.current.take() else {
@@ -320,18 +291,11 @@ impl FocusRing {
     /// を最新化しておく想定（設計文書 §4.4「軸解決アルゴリズム」冒頭の前提）。
     ///
     /// `VirtualList` コンテナ内の移動探索は直近の `rebuild` で受け取った
-    /// [`WindowHints`]（[`Self::window_hints`] フィールド）と固定マージンで
-    /// 有界化する（codex-review P1 対応: 巨大 `VirtualList` で現在位置以降が
-    /// 非フォーカス要素だと 1 回の方向キー入力で全項目を生成しうる仮想化契約違反の
-    /// 是正、[`find_candidate_in_container`] 参照）。探索窓の外までは移動できず
-    /// 移動失敗（フォーカス維持）として扱う。
-    ///
-    /// 窓境界で打ち切った探索は [`Self::search_cursor`]（[`SearchCursor`]）に
-    /// 再開位置を記録し、同一コンテナ・同一方向への入力が連続する限り続きから
-    /// 探索する（codex-review 9 巡目 P1 対応、[`SearchCursor`] のドキュメント
-    /// 参照）。段階探索の途中はフォーカス・画面とも動かないが、1 入力あたりの
-    /// 走査量は引き続き有界のまま、連打を重ねることで到達可能な項目へ最終的に
-    /// 移動できる。
+    /// [`WindowHints`]（[`Self::window_hints`] フィールド）と固定マージンで有界化する
+    /// （1 入力で全項目を生成しうる仮想化契約違反を防ぐ、[`find_candidate_in_container`] 参照）。
+    /// 窓の外までは移動できず移動失敗（フォーカス維持）として扱う。窓境界で打ち切った探索は
+    /// [`Self::search_cursor`]（[`SearchCursor`]）に再開位置を記録し、同一コンテナ・同一方向への
+    /// 入力が続く限り続きから探索する（連打で到達可能な項目へ最終的に移動できる）。
     pub fn move_focus<S>(
         &mut self,
         screen: &Screen<S>,
@@ -407,11 +371,8 @@ impl FocusRing {
                     }
                     ContainerSearch::WindowBounded { next_index } => {
                         // 探索窓の境界で打ち切った: 先に候補がいる可能性が残るため
-                        // 祖先コンテナへエスケープせず、フォーカス維持のまま
-                        // 移動失敗として確定する（Cursor Bugbot High 指摘対応、
-                        // `ContainerSearch` のドキュメント参照）。次回同じ
-                        // コンテナ・同じ方向への入力が続けばここから再開する
-                        // （`SearchCursor` ドキュメント参照）。
+                        // 祖先コンテナへエスケープせず、フォーカス維持のまま移動失敗として
+                        // 確定する。同じコンテナ・同じ方向への入力が続けばここから再開する。
                         self.search_cursor = Some(SearchCursor {
                             container_prefix: container_prefix.to_vec(),
                             direction,
@@ -422,9 +383,9 @@ impl FocusRing {
                         return false;
                     }
                     ContainerSearch::Exhausted => {
-                        // コンテナの端（実端）まで走査して候補がなかった: 従来どおり
-                        // 祖先コンテナへのエスケープ条件（下へ続く）。このコンテナに
-                        // 対する段階探索カーソルはもう意味を持たないため破棄する。
+                        // コンテナの端（実端）まで走査して候補がなかった: 祖先コンテナへの
+                        // エスケープ条件（下へ続く）。このコンテナに対する段階探索カーソルは
+                        // もう意味を持たないため破棄する。
                         if matches!(
                             &self.search_cursor,
                             Some(cursor) if cursor.container_prefix == container_prefix
@@ -436,8 +397,7 @@ impl FocusRing {
             }
 
             // 自コンテナがこの方向を扱わない、またはコンテナの端まで扱って候補が
-            // 存在しなかった: 双方とも祖先コンテナへのエスケープ条件（設計文書
-            // §4.4 の 5 巡目改訂で統一済み）。
+            // 存在しなかった: 双方とも祖先コンテナへのエスケープ条件（設計文書 §4.4）。
             t -= 1;
         }
     }
@@ -453,10 +413,8 @@ fn focusable_id<S>(node: &Node<S>) -> Option<WidgetId> {
     }
 }
 
-/// `Node::List` / `Node::VirtualList` / `Node::Row`（横向き、Issue #1288）の分岐を正規化した列挙ビュー（#537、旧
-/// `container_axis_len` / `container_child` / `container_frame_with_window` /
-/// `find_candidate_in_container` の window_bound 判定に散在していた同型 match の
-/// 集約先）。[`container_kind`] が生成する。
+/// `Node::List` / `Node::VirtualList` / `Node::Row`（横向き）の分岐を正規化した列挙ビュー
+/// （同型 match の集約先）。[`container_kind`] が生成する。
 ///
 /// `Virtual` バリアントは `item()`（1 項目分の `Node<S>` 生成関数）を**呼び出さない**
 /// （仮想化契約: `item()` 評価は呼び出し側が窓内の index に限定して行う）。関数
@@ -492,7 +450,7 @@ fn container_kind<S>(node: &Node<S>, state: &S) -> Option<ContainerKind<S>> {
             len: len(state),
             item: *item,
         }),
-        // `Row`（Issue #1288）は横向きの入れ物。行の地（行タップ）はフォーカス対象にせず、
+        // `Row` は横向きの入れ物。行の地（行タップ）はフォーカス対象にせず、
         // 入口のボタンから同じ操作へ届く。
         Node::Row { children, .. } => Some(ContainerKind::Slice {
             axis: Axis::Horizontal,
@@ -553,8 +511,8 @@ fn container_child<S>(
 ///
 /// `columns` は開発者が渡す任意の `usize` であり、`columns.max(1) as isize` の
 /// キャストは `columns > isize::MAX` で折り返す（`usize::MAX` → `-1` で Up/Down が
-/// 反転する、`isize::MAX + 1` → `isize::MIN` で単項マイナスが panic する、いずれも
-/// codex-review P1 指摘）。`isize::try_from` で検証し、表現できない場合は
+/// 反転する、`isize::MAX + 1` → `isize::MIN` で単項マイナスが panic する）。
+/// `isize::try_from` で検証し、表現できない場合は
 /// 「この方向は扱わない」と同じ `None`（祖先コンテナへのエスケープ）で安全側に倒す。
 fn axis_step(axis: Axis, direction: FocusDirection) -> Option<isize> {
     match (axis, direction) {
@@ -574,8 +532,7 @@ fn axis_step(axis: Axis, direction: FocusDirection) -> Option<isize> {
 }
 
 /// `move_focus` の方向探索が `VirtualList` コンテナ内で許容する index 範囲を求める
-/// （codex-review P1 対応: `find_candidate_in_container` が候補発見まで `len` 件を
-/// 無制限に反復し、各 index で `item()` を呼ぶ仮想化契約違反の是正）。
+/// （候補発見まで `len` 件反復して `item()` を呼ぶ仮想化契約違反を防ぐ有界化）。
 ///
 /// [`virtual_list_search_window`]（第 2 段・再捕捉用途）と基本方式は同じ「ヒント ±
 /// マージン」だが、既定値・ヒント不採用の扱いが異なる: 再捕捉は「ヒントが無ければ
@@ -583,14 +540,10 @@ fn axis_step(axis: Axis, direction: FocusDirection) -> Option<isize> {
 /// 方向移動は常に `start_index`（現在フォーカス中の index）を含む窓でなければ
 /// 実用にならない。
 ///
-/// `step_magnitude` は呼び出し元（[`find_candidate_in_container`]）が
-/// `axis_step` の絶対値（1 ステップで進む index 差分）を渡す。`Axis::Grid` の
-/// Up/Down は 1 行分の移動が `columns` 単位で index をまたぐため、item 数固定の
-/// マージンでは `columns` が大きいと最初の 1 行移動でも窓外に出て失敗する
-/// （Cursor Bugbot High 指摘）。マージンを「item 数」ではなく「ステップ数（既定
-/// [`VIRTUAL_LIST_SEARCH_MARGIN`]）× ステップ幅（`step_magnitude`）」で決めることで、
-/// Grid でも数ステップ分の余裕を確保しつつ、`step_magnitude` は `columns`（有限）
-/// で頭打ちのため有界性は維持する。
+/// `step_magnitude` は呼び出し元（[`find_candidate_in_container`]）が渡す `axis_step` の
+/// 絶対値。マージンを「item 数」ではなく「ステップ数（既定 [`VIRTUAL_LIST_SEARCH_MARGIN`]）×
+/// ステップ幅」で決める。`Axis::Grid` の Up/Down は 1 行で `columns` 件またぐため、item 数固定だと
+/// 最初の 1 行移動でも窓外に出る。`step_magnitude` は `columns`（有限）で頭打ちのため有界性は保つ。
 fn direction_move_window(
     container_path: &[usize],
     start_index: usize,
@@ -615,9 +568,9 @@ fn direction_move_window(
     clamped_start..clamped_end
 }
 
-/// [`find_candidate_in_container`] の探索結果（Cursor Bugbot High 指摘対応:
-/// 「探索窓の境界で打ち切った（窓の先にまだ候補がいる可能性が残る）」ケースと
-/// 「コンテナの端まで走査したが候補が存在しなかった」ケースを区別する）。
+/// [`find_candidate_in_container`] の探索結果。「探索窓の境界で打ち切った（窓の先に
+/// まだ候補がいる可能性が残る）」ケースと「コンテナの端まで走査したが候補が存在
+/// しなかった」ケースを区別する。
 ///
 /// 前者（[`Self::WindowBounded`]）を後者と同一視して祖先コンテナへエスケープすると、
 /// まだ項目が残っているのに隣の兄弟コンテナへフォーカスが飛んでしまう
@@ -625,16 +578,13 @@ fn direction_move_window(
 /// 呼び出し元（[`FocusRing::move_focus`]）は [`Self::WindowBounded`] を受け取った
 /// 場合、祖先コンテナへ遡らず `move_focus` 全体を失敗（フォーカス維持）で終える。
 ///
-/// 併せて「窓の先のどこまで調べ終えたか」（`next_index`）を返す。9 巡目
-/// codex-review 指摘への対応として、`FocusRing::search_cursor`（[`SearchCursor`]）
-/// がこれを次回探索の再開位置として引き継ぎ、段階的に前進できるようにする
-/// （フォーカス自体は動かないため reveal に頼らない設計、`SearchCursor`
-/// ドキュメント参照）。
+/// 併せて「窓の先のどこまで調べ終えたか」（`next_index`）を返し、
+/// `FocusRing::search_cursor`（[`SearchCursor`]）が次回探索の再開位置として引き継ぐ。
 enum ContainerSearch {
     /// フォーカス可能な候補が見つかった。
     Found(FocusEntry),
     /// コンテナの端（index 範囲外・`Grid` の行境界）まで走査したが候補がなかった。
-    /// 祖先コンテナへのエスケープ対象（従来どおりの挙動）。
+    /// 祖先コンテナへのエスケープ対象。
     Exhausted,
     /// `VirtualList` の探索窓の外に達したため打ち切った。窓の先にまだ候補が
     /// いる可能性が残るため、エスケープしてはならない。`next_index` は未検証の
@@ -650,19 +600,15 @@ enum ContainerSearch {
 /// 行境界）に達すると [`ContainerSearch::Exhausted`]（祖先コンテナへのエスケープ、
 /// 呼び出し元が処理）。
 ///
-/// `resume_index` が `Some` の場合、実際に列挙を始める起点は `start_index` ではなく
-/// こちらを使う（[`SearchCursor`] による段階探索の再開、codex-review 9 巡目 P1
-/// 対応）。`start_index` を起点に固定したままだと、フォーカスが動かない
-/// `WindowBounded` の性質上、毎回まったく同じ探索窓が再構成されて前進しない
-/// （`SearchCursor` ドキュメント参照）。行境界判定（`row_constrained`）だけは
-/// 「現在フォーカス中の行」を指す `start_index` を基準にし続ける（再開位置は
-/// 同じ行の内側にしか進まないため矛盾しない）。
+/// `resume_index` が `Some` の場合は列挙の起点を `start_index` ではなくこちらにする
+/// （[`SearchCursor`] による段階探索の再開。起点を固定すると毎回同じ窓が再構成されて前進しない）。
+/// 行境界判定（`row_constrained`）だけは現在の行を指す `start_index` を基準にし続ける
+/// （再開位置は同じ行の内側にしか進まないため矛盾しない）。
 ///
 /// `container_prefix` が `VirtualList` を指す場合のみ、[`direction_move_window`]
-/// が求める窓の外への index 到達を [`ContainerSearch::WindowBounded`] として打ち切る
-/// （codex-review P1 対応・566bc97）。`List`（非仮想化）・トップレベル（`Screen`）は
-/// 仮想化契約の対象外のため有界化しない（設計文書 §2、モジュール内の他の探索関数と
-/// 同じ扱い）。
+/// が求める窓の外への index 到達を [`ContainerSearch::WindowBounded`] として打ち切る。
+/// `List`（非仮想化）・トップレベル（`Screen`）は仮想化契約の対象外のため有界化しない
+/// （設計文書 §2）。
 #[allow(clippy::too_many_arguments)]
 fn find_candidate_in_container<S>(
     screen: &Screen<S>,
@@ -698,12 +644,9 @@ fn find_candidate_in_container<S>(
     // トップレベルは有界化しない、関数ドキュメント参照）。この解決は 1 回だけ
     // （ループの外）行い、ループ内で毎回 `resolve_node_at` を呼ぶコストは払わない。
     //
-    // #537: あえて [`container_kind`] は使わない。ここは「VirtualList か否か」の
-    // 判別だけが目的で、`len`/`item` の値は不要（`len` は引数で既に渡っている）。
-    // `container_kind` を経由すると `List` の場合に `expand(state)` を評価してしまい
-    // （`ContainerKind::Slice` 構築のため）、従来この分岐が `List` に対して一切
-    // `expand` を呼んでいなかった評価回数を変えてしまう。よって軽量な `matches!`
-    // 判別のみにとどめる。
+    // あえて [`container_kind`] は使わない。ここは「VirtualList か否か」の判別だけが目的で、
+    // `container_kind` を経由すると `List` で `expand(state)` を評価し評価回数が変わるため、
+    // 軽量な `matches!` 判別のみにとどめる。
     let window_bound = if container_prefix.is_empty() {
         None
     } else {
@@ -721,9 +664,8 @@ fn find_candidate_in_container<S>(
 
     // 列挙の開始位置: `resume_index` があればそれ自体を最初に検証する（ループ先頭の
     // `idx += step` を打ち消す形で 1 ステップ手前から始める）。`resume_index` が
-    // `None`（段階探索の再開でない通常の移動）の場合は従来どおり `start_index`
-    // （現在フォーカス中の index）そのものは検証済み扱いとし、そこから 1 歩進めた
-    // 位置を最初に検証する。
+    // `None`（通常の移動）の場合は `start_index`（現在フォーカス中の index）を検証済み扱い
+    // とし、そこから 1 歩進めた位置を最初に検証する。
     let mut idx = match resume_index {
         Some(resume) => resume as isize - step,
         None => start_index as isize,
@@ -744,10 +686,8 @@ fn find_candidate_in_container<S>(
             && (idx_usize < window.start || idx_usize >= window.end)
         {
             // 探索窓の外: 「まだ先に候補がいるかもしれない」ため、コンテナの
-            // 端到達（Exhausted）とは区別し WindowBounded を返す
-            // （Cursor Bugbot High 指摘対応）。未検証のこの index を次回の
-            // 再開位置として呼び出し元（`FocusRing::search_cursor`）へ渡す
-            // （codex-review 9 巡目 P1 対応、`SearchCursor` ドキュメント参照）。
+            // 端到達（Exhausted）とは区別し WindowBounded を返す。未検証のこの index を
+            // 次回の再開位置として `FocusRing::search_cursor` へ渡す（`SearchCursor` 参照）。
             return ContainerSearch::WindowBounded {
                 next_index: idx_usize,
             };
@@ -767,11 +707,8 @@ fn find_candidate_in_container<S>(
 
         if let Some(initial) = container_frame(&child, path.clone(), state) {
             // ネストしたコンテナ（棚の中の棚等）: ツリー順で辿った最初のフォーカス
-            // 可能ノードへ descend する（設計文書 §4.4 の 3.）。反復 DFS
-            // （[`traverse_focusable`]）を使う（codex-review P1 対応、詳細は
-            // [`FocusStackFrame`] のコメント参照）。この descend 自体は
-            // `FALLBACK_SCAN_LIMIT` で有界化された別窓（先頭スキャン）を使うため
-            // ここでの WindowBounded 契約とは独立の関心事である。
+            // 可能ノードへ反復 DFS（[`traverse_focusable`]）で descend する（設計文書 §4.4 の 3.）。
+            // この descend は `FALLBACK_SCAN_LIMIT` で有界化された別窓を使い、WindowBounded 契約とは独立。
             if let Some(entry) = traverse_focusable(
                 initial,
                 state,
@@ -791,22 +728,12 @@ fn find_candidate_in_container<S>(
 /// 「最初の一致で早期終了する走査」を、再帰ではなくヒープ上の `Vec` スタックで
 /// 表現する）。
 ///
-/// codex-review P1 指摘（旧 `first_focusable_in_node` / `find_by_id_in_node` が
-/// `List`/`VirtualList` のネストごとに自身を再帰し、ネスト深度に上限がないため
-/// 深いツリーでネイティブコールスタックを枯渇させうる。`event::resolve_node_at` が
-/// A05 対策として反復処理を採用した方針と不整合）への対応。`resolve_node_at` と
-/// 同じ「反復ループで降下し、コールスタックを深さに応じて伸ばさない」方針を
-/// コンテナ探索側にも適用したもの。
-///
-/// あえて深度上限の定数は設けない: `resolve_node_at` 自身も深度上限を持たず
-/// （`path` の長さは呼び出し元が構築する値であり、降下ロジックはそれに追随する
-/// だけ）、本エンジンも同じ考え方を踏襲する。ネイティブコールスタック（既定 8MB
-/// 程度、段あたり数十〜数百バイト消費）に対し、本スタックはヒープ上の `Vec` で
-/// ネスト 1 段あたり高々 `path: Vec<usize>` 1 個分（数十バイト）を消費するのみで、
-/// 段数に応じてコールスタックが伸びる経路そのものが存在しない。1 入力あたりの
-/// 処理量（仮想化契約）は本スタックの深度ではなく `item()` 呼び出し回数で管理し
-/// ており（[`FALLBACK_SCAN_LIMIT`]・[`VIRTUAL_LIST_SEARCH_MARGIN`]・第 2 段の
-/// 探索窓）、この 2 つの有界化は独立した関心事である。
+/// ネスト深度に上限がないため、再帰ではネイティブコールスタックを枯渇させうる。
+/// `event::resolve_node_at`（A05 対策で反復処理）と同じく、反復ループで降下してコールスタックを
+/// 深さに応じて伸ばさない。深度上限の定数は設けない（`resolve_node_at` も持たず、本スタックは
+/// 段あたり `path: Vec<usize>` 1 個分のヒープを消費するだけ）。1 入力あたりの処理量は深度では
+/// なく `item()` 呼び出し回数で管理する（[`FALLBACK_SCAN_LIMIT`]・[`VIRTUAL_LIST_SEARCH_MARGIN`]・
+/// 第 2 段の探索窓）。
 enum FocusStackFrame<S> {
     /// `Screen` トップレベル、または `List::expand` が返した子ノード列を走査中の段。
     Slice {
@@ -826,8 +753,7 @@ enum FocusStackFrame<S> {
 
 /// フォーカス可能ノード探索の共通エンジン（反復 DFS、[`FocusStackFrame`] 参照）。
 /// [`find_first_focusable`]・[`find_by_id`]・[`find_candidate_in_container`] の
-/// ネスト descend が共有する（旧 `first_focusable_in_node` / `find_by_id_in_node`
-/// の再帰実装を統合、codex-review P1 対応）。
+/// ネスト descend が共有する。
 ///
 /// `initial` は開始時点のスタック（`Screen` トップレベル、または既知のコンテナ
 /// ノードの子）。`virtual_window` は `VirtualList` に遭遇するたびに走査する index
@@ -947,15 +873,11 @@ fn container_frame<S>(node: &Node<S>, path: Vec<usize>, state: &S) -> Option<Foc
 /// （[`traverse_focusable`] の入口。初回 `rebuild` と第 3 段フォールバックが
 /// 共有する走査、設計文書 §4.4）。
 ///
-/// `VirtualList` は先頭 [`FALLBACK_SCAN_LIMIT`] 件のみへ `item()` を呼ぶ有界化を行う
-/// （codex-review P1 対応: フォーカス可能項目が存在しない・末尾にしかない大規模リストで
-/// `0..len(state)` を無制限走査し仮想化契約を破ることの是正）。この走査は探索窓ヒントを
-/// 用いない（設計文書 §4.4「先頭フォールバック」の 11・12 巡目改訂が確定した「着地点を
-/// スクロール位置に依存させない決定的な先頭スキャン」という契約を維持するため、
-/// [`VIRTUAL_LIST_SEARCH_MARGIN`]・`WindowHints` は第 2 段〔`find_by_id`〕専用のまま
-/// とする）。上限内に候補がなければ `None`（フォーカスなし、`move_focus`/`decide` は
-/// no-op になるだけで安全）。`List`（非仮想化）は従来どおり全展開する（仮想化契約の
-/// 対象外、設計文書 §2）。
+/// `VirtualList` は先頭 [`FALLBACK_SCAN_LIMIT`] 件のみへ `item()` を呼ぶ（仮想化契約の有界化）。
+/// 着地点をスクロール位置に依存させない決定的な先頭スキャンとするため探索窓ヒントは用いない
+/// （[`VIRTUAL_LIST_SEARCH_MARGIN`]・`WindowHints` は第 2 段〔`find_by_id`〕専用、設計文書 §4.4
+/// 「先頭フォールバック」）。上限内に候補がなければ `None`（フォーカスなし、`move_focus`/`decide`
+/// は no-op になるだけで安全）。`List`（非仮想化）は全展開する（仮想化契約の対象外、設計文書 §2）。
 fn find_first_focusable<S>(
     screen: &Screen<S>,
     state: &S,
@@ -1152,7 +1074,7 @@ mod tests {
     }
 
     /// 机上検証 #3: ButtonA [0,0,0] Down → ButtonD [0,1,0]（棚から出て次の棚の
-    /// 先頭へ。Cursor Bugbot 指摘「棚内で Up/Down と Left/Right が重複する」の解消）。
+    /// 先頭へ。棚内で Up/Down と Left/Right が重複しない）。
     #[test]
     fn move_focus_escapes_shelf_to_next_shelf_on_down() {
         let screen = axis_tree();
@@ -1207,7 +1129,7 @@ mod tests {
     }
 
     /// 机上検証 #8: Grid idx1（行0列1、最上行） Up → ButtonD [0,1,0]（grid 最上行から
-    /// 棚へ戻る。Cursor Bugbot High 指摘「Grid becomes a focus trap」の解消）。
+    /// 棚へ戻る。Grid がフォーカスを閉じ込めない）。
     #[test]
     fn move_focus_grid_escapes_to_shelf_on_up_from_top_row() {
         let screen = axis_tree();
@@ -1565,7 +1487,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `first_focusable_in_node` の有界化（codex-review P1 対応）のテスト。
+    // 先頭スキャン（`find_first_focusable`）の有界化のテスト。
     // ------------------------------------------------------------------
 
     /// 先頭 [`FALLBACK_SCAN_LIMIT`] 件を超えた位置にしかフォーカス可能項目が
@@ -1648,8 +1570,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `Axis::Grid { columns: usize::MAX }` の isize 変換安全性のテスト
-    // （codex-review P1 対応: `columns as isize` の折り返し・panic の是正）。
+    // `Axis::Grid { columns: usize::MAX }` の isize 変換安全性（折り返し・panic しない）のテスト。
     // ------------------------------------------------------------------
 
     /// `columns` に `usize::MAX` を渡しても `axis_step` が折り返し値
@@ -1712,8 +1633,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // codex-review 7 巡目 P1 対応: 方向移動の有界化（`find_candidate_in_container`）・
-    // 反復 DFS への変更（`traverse_focusable`）のテスト。
+    // 方向移動の有界化（`find_candidate_in_container`）・反復 DFS（`traverse_focusable`）のテスト。
     // ------------------------------------------------------------------
 
     /// 全長 100 万件・全項目非フォーカス可能な `VirtualList` 単体のテスト用状態
@@ -1738,7 +1658,7 @@ mod tests {
 
     /// 巨大 `VirtualList`（len=10^6）で現在位置以降に候補が存在しない場合、方向移動
     /// 1 回の `item()` 呼び出し回数が探索窓（既定マージン近傍）に留まり、リスト全長
-    /// には比例しないことを検証する（codex-review 7 巡目 P1 指摘の主張そのものの確認）。
+    /// には比例しないことを検証する。
     #[test]
     fn move_focus_bounds_item_calls_in_huge_virtual_list_with_no_focusable_neighbor() {
         let state = HugeVirtualState::default();
@@ -1840,10 +1760,9 @@ mod tests {
     }
 
     /// 深さ 10^4 段の `List` ネストに対し `rebuild`（内部で最初のフォーカス可能ノード
-    /// 探索＝旧 `first_focusable_in_node` 相当）・`move_focus` を呼んでも、反復 DFS
-    /// （[`traverse_focusable`]）を使うためネイティブコールスタックを消費せず、
-    /// panic（スタックオーバーフロー）せず完了することを検証する（codex-review 7
-    /// 巡目 P1 対応）。
+    /// 探索）・`move_focus` を呼んでも、反復 DFS（[`traverse_focusable`]）を使うため
+    /// ネイティブコールスタックを消費せず、panic（スタックオーバーフロー）せず完了する
+    /// ことを検証する。
     #[test]
     fn rebuild_and_move_focus_complete_without_stack_overflow_on_deep_nesting() {
         // `path` の深さは「トップレベル選択 1 段 + `expand` 呼び出し回数
@@ -1873,7 +1792,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // Cursor Bugbot High 指摘 2 件（PR #539）の回帰テスト。
+    // `direction_move_window` のステップ幅と `ContainerSearch` の区別の回帰テスト。
     // ------------------------------------------------------------------
 
     /// `columns` が探索マージン（既定 8）を超える `Axis::Grid` の `VirtualList` 単体の
@@ -1913,7 +1832,7 @@ mod tests {
         )
     }
 
-    /// Bugbot High 指摘 1: `columns`（12）が固定マージン（既定 8）を超える Grid で、
+    /// `columns`（12）が固定マージン（既定 8）を超える Grid で、
     /// 行 1 の先頭（index=12）から Up 1 回で行 0 の先頭（index=0）へ移動できることを
     /// 検証する。マージンを「item 数」ではなく「ステップ数 × ステップ幅
     /// （`columns`）」で決める（[`direction_move_window`]）修正がないと、固定
@@ -1938,7 +1857,7 @@ mod tests {
         assert_eq!(ring.current().unwrap().id, WidgetId::from_raw(0));
     }
 
-    /// Bugbot High 指摘 2: 探索窓の境界で打ち切った（`ContainerSearch::WindowBounded`）
+    /// 探索窓の境界で打ち切った（`ContainerSearch::WindowBounded`）
     /// 場合、コンテナの端まで走査して候補がなかった場合（`Exhausted`）と異なり
     /// 祖先コンテナへエスケープしないことを検証する。
     ///
@@ -2028,8 +1947,7 @@ mod tests {
     }
 
     /// 対照実験: コンテナの端（`Exhausted`）まで走査して候補がなかった場合は
-    /// 従来どおり祖先コンテナへエスケープすることを確認する（既存挙動の回帰確認、
-    /// 机上検証 #3 相当のツリーを再利用）。
+    /// 祖先コンテナへエスケープすることを確認する（机上検証 #3 相当のツリーを再利用）。
     #[test]
     fn move_focus_exhausted_container_still_escapes_to_next_sibling() {
         let screen = axis_tree();
@@ -2043,21 +1961,19 @@ mod tests {
         assert_eq!(ring.current().unwrap().id, WidgetId::from_raw(4));
     }
 
-    // --- codex-review 9 巡目 P1 対応: 段階探索カーソル（`SearchCursor`）の検証 ---
+    // --- 段階探索カーソル（`SearchCursor`）の検証 ---
     //
     // 巨大 `VirtualList`（len=10^6）の中央付近に「現在フォーカス位置（index）」と
     // 「そこから `STAGGERED_TARGET_OFFSET` 件先の到達可能項目」のみを `Button` とし、
     // 間を非フォーカス可能な `Text` で埋めたツリーを使う。オフセットは既定マージン
-    // （`VIRTUAL_LIST_SEARCH_MARGIN` = 8）を大きく超えるため、`WindowBounded` の
-    // 段階探索カーソルが機能しない限り、同方向の入力をいくら繰り返しても到達
-    // できない（`move_focus_window_bounded_does_not_escape_to_sibling_container`
-    // が示す「窓外は永久にフォーカス維持」という 566bc97 時点の挙動そのもの）。
+    // （`VIRTUAL_LIST_SEARCH_MARGIN` = 8）を大きく超えるため、段階探索カーソルが
+    // 機能しない限り、同方向の入力をいくら繰り返しても到達できない。
 
     #[derive(Default)]
     struct StaggeredVirtualState {
         item_call_count: std::cell::Cell<usize>,
-        /// 段階探索の途中で基底データが並べ替わったことを模す（should 指摘対応
-        /// テスト専用）。0 なら従来どおり `STAGGERED_CURRENT_INDEX` /
+        /// 段階探索の途中で基底データが並べ替わったことを模す
+        /// （テスト専用）。0 なら `STAGGERED_CURRENT_INDEX` /
         /// `STAGGERED_CURRENT_INDEX + STAGGERED_TARGET_OFFSET` に固定 button が
         /// 置かれる。非 0 にすると両 index がまとめてこの分だけ後方へずれる
         /// （挿入等で基底配列がシフトし、同じ id の項目が別 index で
@@ -2113,8 +2029,7 @@ mod tests {
     }
 
     /// マージン超の距離にしか候補がない `VirtualList` で、同方向の入力を繰り返すと
-    /// 段階探索カーソルにより最終的に到達可能項目へフォーカスが移ることを検証する
-    /// （codex-review 9 巡目 P1 指摘そのものの確認）。
+    /// 段階探索カーソルにより最終的に到達可能項目へフォーカスが移ることを検証する。
     #[test]
     fn move_focus_staged_search_reaches_target_beyond_margin_via_repeated_input() {
         let state = StaggeredVirtualState::default();
@@ -2243,11 +2158,9 @@ mod tests {
         );
     }
 
-    /// codex-review should 指摘の検証: 段階探索の途中で「同一 id・別 path」への
-    /// 再捕捉が起きる `rebuild`（基底データの並べ替えを模す）を挟むと、
-    /// `id` のみの旧判定では見逃されカーソルが生き残ってしまっていたが、
-    /// `path` も検証する新判定ではカーソルが破棄され、並べ替え後の位置から
-    /// 正しく探索が再開されることを確認する。
+    /// 段階探索の途中で「同一 id・別 path」への再捕捉が起きる `rebuild`（基底データの
+    /// 並べ替えを模す）を挟むと、`path` も検証するためカーソルが破棄され、並べ替え後の
+    /// 位置から正しく探索が再開されることを確認する（`id` だけでは見逃す）。
     #[test]
     fn move_focus_staged_search_cursor_discarded_on_same_id_reindex_rebuild() {
         let state = StaggeredVirtualState::default();
@@ -2307,7 +2220,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `Row` / `CellButton`（Issue #1288）。
+    // `Row` / `CellButton`。
     // ------------------------------------------------------------------
 
     fn row_no_op(_state: &mut AxisTreeState, _cell: (usize, usize)) {}
