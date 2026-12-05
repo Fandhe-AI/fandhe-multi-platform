@@ -1,4 +1,4 @@
-//! Windows 向け単語分割実装（Issue #1094）。`driver.rs` の Windows 経路から呼ばれ、
+//! Windows 向け単語分割実装。`driver.rs` の Windows 経路から呼ばれ、
 //! WinRT `Windows.Data.Text.WordsSegmenter` で分割する（`WordSegmenter` トレイトを実装）。
 //! `CreateWithLanguage` / `GetTokens` はどちらも同期 API で `.get()` 待ちが無いため、
 //! ワーカースレッドは使わず呼ばれたスレッドで完結する。

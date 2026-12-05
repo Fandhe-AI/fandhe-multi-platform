@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #180、Issue #898）「ジャイロ・磁気・線形加速度」の effect ドライバ。
+//! 「ジャイロ・磁気・線形加速度」の effect ドライバ。
 //! `fandhe_core::screens::motion_raw_sensors_show`（端末依存ゼロ）の種類ごとの `wanted` の立ち上がりで
 //! `crate::contract::MotionRawSensors::start`、立ち下がりで `stop` を呼び、購読中は
 //! [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -13,9 +13,8 @@
 //! 1 つの種類の失敗で他の種類を止めない。判定と状態更新は `DRIVER` のロックの内側で行い、
 //! 経路はこのドライバ 1 本に集約する（契約表 2・11）。
 //!
-//! dispatch（[`platform_motion_raw_sensors`]）は全対象 OS の最終形。iOS・Android・Windows は各 OS モジュール
-//! （#900・#901・#899）、Web（wasm32）は `src/web.rs` の `WebMotionRawSensors`（#902。#1506 で `fandhe-web-dom` から移した）、
-//! macOS・Linux は `UnsupportedMotionRawSensors` 固定。
+//! dispatch（[`platform_motion_raw_sensors`]）は全対象 OS の最終形。iOS・Android・Windows は各 OS モジュール、
+//! Web（wasm32）は `src/web.rs` の `WebMotionRawSensors`、macOS・Linux は `UnsupportedMotionRawSensors` 固定。
 //!
 //! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
 //! 再描画のたびではなく `setInterval(READ_INTERVAL)` で読む（`std::time::Instant` は wasm32 で panic するため、
@@ -487,7 +486,7 @@ mod web_screen {
                 (changes, failures)
             });
             if !changes.is_empty() {
-                // 全再構築すると「停止」ボタンの click が成立しないため、行の文だけを書き換える（#815）。
+                // 全再構築すると「停止」ボタンの click が成立しないため、行の文だけを書き換える。
                 applier.apply_in_place(
                     move |s| {
                         for (kind, session, v) in changes {

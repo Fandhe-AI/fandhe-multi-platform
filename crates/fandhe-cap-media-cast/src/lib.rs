@@ -1,7 +1,7 @@
 //! 機能 crate「外部機器への再生」（media-cast）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 別実装（`apple`・`ios`・`windows`・`web`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1189。移行の手順は `docs/operations/capability-crate-migration.md`）。Web は `web.rs`
-//! （Remote Playback API、#1517 で `fandhe-web-dom` から移した。`contract` の「Web（wasm32）」）。
+//! （REQ-21 / TASK-21.4、移行の手順は `docs/operations/capability-crate-migration.md`）。Web は `web.rs`
+//! （Remote Playback API。`contract` の「Web（wasm32）」）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`cast_show_effect`] を画面
 //! （`fandhe_core::screens::media_cast_show` など）の effect として登録する。DOM 出力の画面は `fandhe-web-dom` が

@@ -1,4 +1,4 @@
-//! 単語分割の抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/nlp.json`）。
+//! 単語分割の抽象（対応表 `docs/device/capabilities/nlp.json`）。
 //!
 //! 扱う範囲は「入力文字列を単語に分割し、件数と一覧を返す」ことだけ。品詞タグ付け・
 //! 言語判定・翻訳・要約は扱わない。対象は iOS / macOS（NaturalLanguage `NLTokenizer`）、

@@ -1,17 +1,16 @@
-//! Windows 向け外部機器への再生（Issue #388、親 #99 の windows 子）。本 crate の `driver.rs::platform_media_cast` の
+//! Windows 向け外部機器への再生。本 crate の `driver.rs::platform_media_cast` の
 //! Windows 経路から呼ばれ、契約（SSOT）は `crate::contract`。
 //! 実行時に生成した WAV を WinRT `MediaPlayer`（メモリ上の `InMemoryRandomAccessStream`、ループ）で鳴らし、
 //! アプリのボタンから OS の `CastingDevicePicker` を出して Miracast・DLNA・Bluetooth の受信機へ送る。
 //! 出力先の名前と接続状態は画面に出す。画面ミラーリング・動画・アプリからの切断は範囲外。
 //!
-//! # 方式と、スタブ時の注意との違い
+//! # 方式
 //!
 //! `CastingSource` は `MediaPlayer::GetAsCastingSource` からしか得られないため、Media Engine
 //! （`fandhe-cap-media-playback` の `windows.rs`）は流用しない。WinRT の活性化は実行時にだけ失敗し import table に載らない
 //! ので、Windows N でも exe の起動は巻き込まない（活性化失敗は `Failed(Unsupported)`）。
-//! スタブの doc は「接続は UI スレッドで」としていたが、デスクトップには CoreDispatcher がなく
-//! `CastingDevice` / `CastingConnection` / `MediaPlayer` は agile のため、接続はワーカーで行う
-//! （実機で確認する項目、#379）。ピッカーだけは owner window の都合で UI スレッドで開く。
+//! デスクトップには CoreDispatcher がなく `CastingDevice` / `CastingConnection` / `MediaPlayer` は agile のため、
+//! 接続はワーカーで行う（実機で確認する項目、#379）。ピッカーだけは owner window の都合で UI スレッドで開く。
 //!
 //! # スレッドと直列化（契約表 2・11）
 //!

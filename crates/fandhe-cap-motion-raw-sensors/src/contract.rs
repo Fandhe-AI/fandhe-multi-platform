@@ -1,4 +1,4 @@
-//! ジャイロ・磁気・線形加速度の生値の契約（親 #180、Issue #898）。端末の生センサー値を画面に出すための
+//! ジャイロ・磁気・線形加速度の生値の契約。端末の生センサー値を画面に出すための
 //! 橋渡しで、本 crate の `driver` が種類ごとに購読の開始・停止と
 //! 間隔つきの [`MotionRawSensors::read`] を行う（pull 型。OS 側が最新値を持ち、画面側が読む）。
 //! `environment_sensors` と同型で、種類（[`RawKind`]）を引数に持つ。`motion`（傾き）とは別の機能。
@@ -34,11 +34,11 @@
 //! 経路は画面の driver 1 本に集約し、種類ごとの `wanted` の立ち上がり・立ち下がりでだけ
 //! `start` / `stop` する。背景遷移は driver に持ち込まず、各 OS の実装が OS の事実で扱う。
 //!
-//! # 後続の OS 実装への要点
+//! # OS 実装への要点
 //!
-//! - Windows（#899）: WinRT `Windows.Devices.Sensors` の `Gyrometer`（°/s）・`Magnetometer`（µT）などを
+//! - Windows: WinRT `Windows.Devices.Sensors` の `Gyrometer`（°/s）・`Magnetometer`（µT）などを
 //!   `GetDefault` で取る。`GetCurrentReading` が null なら値なし、null の `GetDefault` は
-//!   `NotPresent`、`E_ACCESSDENIED` は `PermissionDenied`。線形加速度の取り方は #899 で確定する
+//!   `NotPresent`、`E_ACCESSDENIED` は `PermissionDenied`。線形加速度は `Accelerometer`（`AccelerometerReadingType::Linear`）
 //!   - **`ReportInterval` は設定しない**（既定のまま。戻す処理が要らず、停止失敗の経路が無い）。停止・最小化・
 //!     破棄は WinRT オブジェクトの drop だけで行う
 //!   - **最小化の検出**は `fandhe-cap-environment-sensors` の `windows.rs` の `ensure_minimize_watcher`（`IsIconic` を 200ms 周期）。
@@ -52,12 +52,12 @@
 //!     値なしに写す）、複数プロセスが同じセンサーを使うこと。実機で確かめる点は、センサーオブジェクトを別スレッドで
 //!     drop してよいか（agile か）と、既定の間隔で `GetCurrentReading` が値を返すか
 //!   - 一次情報: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.gyrometer.reportinterval
-//! - iOS（#900）: `CMMotionManager`（`g_motion_manager` を `tilt` と共有）。ジャイロは rad/s、磁気は µT、
+//! - iOS: `CMMotionManager`（`g_motion_manager` を `tilt` と共有）。ジャイロは rad/s、磁気は µT、
 //!   線形加速度は `userAcceleration`（g）。`timestamp` と `systemUptime` を比べて古い値を捨てる。
 //!   `is*Available` が false なら `NotPresent`
-//! - Android（#901）: `Sensor.TYPE_GYROSCOPE`（rad/s）・`TYPE_MAGNETIC_FIELD`（µT）・
+//! - Android: `Sensor.TYPE_GYROSCOPE`（rad/s）・`TYPE_MAGNETIC_FIELD`（µT）・
 //!   `TYPE_LINEAR_ACCELERATION`（m/s²）。`onPause` で解除、`onDestroy` の後は `Failed`
-//! - Web（#902。#1506 で機能 crate の `src/web.rs` へ移した）: `DeviceMotionEvent`（`rotationRate` は °/s、`acceleration` は m/s²）。
+//! - Web（`src/web.rs`）: `DeviceMotionEvent`（`rotationRate` は °/s、`acceleration` は m/s²）。
 //!   磁場は `UnsupportedOnOs`。iOS Safari の `requestPermission()` は「開始」と同じ同期区間で呼ぶ。
 //!   非表示のときと成分が null のときは値なし
 

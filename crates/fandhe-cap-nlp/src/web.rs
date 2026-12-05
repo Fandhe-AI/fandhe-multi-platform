@@ -1,4 +1,4 @@
-//! nlp の Web 経路（親 #1093、Issue #1094。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! nlp の Web 経路。
 //!
 //! 同期の入口 [`WebWordSegmenter`]: `driver::platform_nlp()` の wasm32 分岐が返し、`Intl.Segmenter`（granularity `word`）で
 //! 分割する。`#[fandhe::main]`（egui の canvas）のアプリと、`driver` の wasm32 版の画面 effect（DOM 出力）の両方が使う。

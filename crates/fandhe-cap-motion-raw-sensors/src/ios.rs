@@ -1,8 +1,7 @@
-//! iOS 向けジャイロ・磁気・線形加速度の生値実装（Issue #900、親 #180）。
-//! `ios/fandhe_ios_motion_raw_sensors.m`（CoreMotion `CMMotionManager`、`build.rs` が iOS ターゲットの
-//! コンパイルする）を `unsafe extern "C"` 3 関数で呼ぶ。#898 のスタブを
-//! 置き換えたもので、dispatch（本 crate の `driver`）・共通コア画面・trait 契約
-//! （`crate::contract`）は変えない。
+//! iOS 向けジャイロ・磁気・線形加速度の生値実装。
+//! `ios/fandhe_ios_motion_raw_sensors.m`（CoreMotion `CMMotionManager`、`build.rs` が iOS ターゲットで
+//! コンパイルする）を `unsafe extern "C"` 3 関数で呼ぶ。dispatch は本 crate の `driver`、
+//! 契約は `crate::contract`。
 //!
 //! 角速度は rad/s、磁場は µT、線形加速度は G を、OS が返した単位と軸のまま渡す。`.m` は生の double と
 //! 状態コードを返すだけで、契約値への写像と有限性の検査は [`start_result`] / [`read_result`] が行う
