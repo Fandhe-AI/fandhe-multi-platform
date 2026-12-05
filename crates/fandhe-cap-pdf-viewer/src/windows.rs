@@ -1,4 +1,4 @@
-//! Windows 向け PDF 表示（Issue #470。親 #107）。WinRT `Windows.Data.Pdf` で 1 ページ目を描く。
+//! Windows 向け PDF 表示。WinRT `Windows.Data.Pdf` で 1 ページ目を描く。
 //!
 //! 呼び出し元: `driver.rs` の Windows 経路が `implementation` を呼び、ワーカー
 //! スレッドから `render_first_page` を同期に呼ぶ。期限・世代・`check_page` の再検査は呼び出し側が
@@ -7,7 +7,7 @@
 //!
 //! 失敗の写像（全呼び出し箇所で一貫。`map_load_err` / `map_render_err`）:
 //! - アクティベーション失敗（`REGDB_E_CLASSNOTREG` / `E_NOINTERFACE` / package identity 無し）
-//!   → `Unsupported("pdf_viewer")`。ダミーの成功へは倒さない
+//!   → `Unsupported`。ダミーの成功へは倒さない
 //! - 読み込み段の失敗: パスワード要求 → `ENCRYPTED`、それ以外 → `BROKEN`
 //! - 描画・復号段の失敗 → 固定ラベル `Internal`
 //!

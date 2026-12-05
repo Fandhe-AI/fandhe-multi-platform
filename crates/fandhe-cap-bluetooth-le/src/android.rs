@@ -1,4 +1,4 @@
-//! Android 向け BLE スキャンの橋渡し（Issue #1062）。本 crate の `driver` の Android 経路から、スキャンの開始（権限確認込み）を
+//! Android 向け BLE スキャンの橋渡し。本 crate の `driver` の Android 経路から、スキャンの開始（権限確認込み）を
 //! Java 側 `BluetoothLeHelper.requestBleScan(Activity, long, int)` へ JNI の static 呼び出しで依頼する
 //! （`fandhe_platform_android::with_activity_class`。第 1 引数は Activity）。結果を待たずに即座に戻り、広告ごとに
 //! `nativeOnBleScanResult`、終了時に 1 回 `nativeOnBleScanFinished`（下の JNI エクスポート）が `crate::OBSERVED` / `crate::bridge`
@@ -15,8 +15,8 @@ const BLE_ID_MAX_UNITS: i32 = 64;
 /// BLE の広告名の UTF-16 単位数の上限（GAP の Local Name は最大 248 バイト）。
 const BLE_NAME_MAX_UNITS: i32 = 248;
 
-/// Java 側 `BluetoothLeHelper.requestBleScan(Activity, long, int)` を呼び、スキャン開始（権限確認込み）を要求する
-/// （Issue #1062）。結果を待たず即座に戻る。`duration_ms` は呼び出し元が `SCAN_DURATION_MS`（SSOT）から変換済みで、
+/// Java 側 `BluetoothLeHelper.requestBleScan(Activity, long, int)` を呼び、スキャン開始（権限確認込み）を要求する。
+/// 結果を待たず即座に戻る。`duration_ms` は呼び出し元が `SCAN_DURATION_MS`（SSOT）から変換済みで、
 /// Java はそのまま期限に使う（期限を複製しない、device-bridge-contracts.md 3 節）。
 ///
 /// 戻り値は JNI 呼び出し自体の成否のみ（`false` なら呼び出し元が `Internal` で完了させる）。`unsafe` は共通層
@@ -68,7 +68,7 @@ pub(crate) fn cancel_ble_scan() {
     );
 }
 
-/// `BluetoothLeHelper.nativeOnBleScanResult`（Java 側）から呼ばれる JNI エクスポート関数（Issue #1062）。
+/// `BluetoothLeHelper.nativeOnBleScanResult`（Java 側）から呼ばれる JNI エクスポート関数。
 /// 広告 1 件を `OBSERVED` へ足す（要求 id 不一致は `Observer` が捨てる）。`address` が読めない・長すぎる広告は捨てる。
 /// `rssi` は Java の生値（取得不能の番兵も 127 のまま）を `rssi_from_apple` で `None` へ写す。
 ///
@@ -106,7 +106,7 @@ extern "system" fn Java_com_fandhe_platform_BluetoothLeHelper_nativeOnBleScanRes
     let _ = outcome.into_outcome();
 }
 
-/// `BluetoothLeHelper.nativeOnBleScanFinished`（Java 側）から呼ばれる JNI エクスポート関数（Issue #1062）。
+/// `BluetoothLeHelper.nativeOnBleScanFinished`（Java 側）から呼ばれる JNI エクスポート関数。
 /// `code == 0` は成功、それ以外は `error_from_android_code` で写す。要求 id が古ければ `finish` が捨てる。
 ///
 /// # Safety

@@ -1,6 +1,6 @@
-//! iOS 向け PDF 表示実装（Issue #471。親 #107 の b-ios）。
+//! iOS 向け PDF 表示実装。
 //!
-//! 呼び出し元: `driver.rs` の iOS 経路が `implementation` を呼ぶ。macOS（#469）と共用の
+//! 呼び出し元: `driver.rs` の iOS 経路が `implementation` を呼ぶ。macOS と共用の
 //! `crate::apple::ApplePdfPageRenderer`（CoreGraphics。`.m` に `#if` 分岐は無い）を返すだけで、
 //! dispatch・画面・文言は触らない。
 //!

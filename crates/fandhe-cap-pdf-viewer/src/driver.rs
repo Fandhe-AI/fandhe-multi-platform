@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #107）型サンプル「PDF 表示」（Issue #469）の effect ドライバ。
+//! 型サンプル「PDF 表示」の effect ドライバ。
 //! `fandhe_core::screens::pdf_first_page`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::PdfPageRenderer` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -7,12 +7,12 @@
 //!
 //! Web は対象外。
 //!
-//! # OS 別の分担（dispatch は #469 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::ApplePdfPageRenderer`]（#469）
-//! - iOS: `ios_pdf_viewer`（Issue #471。macOS と共用の `ApplePdfPageRenderer` を返す）
-//! - Windows: `windows_pdf_viewer`（windows の子。`Windows.Data.Pdf`）
-//! - Android: `android_pdf_viewer`（b-android。`PdfRenderer`）
+//! - macOS: [`crate::apple::ApplePdfPageRenderer`]
+//! - iOS: `ios_pdf_viewer`（macOS と共用の `ApplePdfPageRenderer` を返す）
+//! - Windows: `windows_pdf_viewer`（`Windows.Data.Pdf`）
+//! - Android: `android_pdf_viewer`（`PdfRenderer`）
 //! - それ以外（Linux）: `UnsupportedPdfPageRenderer` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -103,7 +103,7 @@ impl Default for Session {
 
 static SESSION: std::sync::OnceLock<Arc<Session>> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、ドライバの処理済み記録を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録を残すと次の「表示」が
 /// 発送されず飲み込まれる。古いワーカーの結果は古いアプリのチャネルへ届くので新しい画面には
 /// 適用されない。走っている OS 呼び出しは止めず走り切らせる。
@@ -239,7 +239,7 @@ pub fn pdf_first_page_effect(
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("pdf-viewer")
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(n, 2);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）と期限の記録を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）と期限の記録を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {

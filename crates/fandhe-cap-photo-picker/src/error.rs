@@ -1,22 +1,21 @@
-//! photo-picker の失敗の種類。画面の状態型にも `fandhe-device` の `DeviceError` にも依存しないよう、機能 crate ごとに持つ（Issue #1355）。
-//! 表示文言は移行前の `DeviceError` と同じ書き出しで、識別子は `photo_picker` のまま固定する（画面に出る文言を変えない）。
-//! OS の文言は持たない（ログ・`Debug` に出さない契約）。
+//! photo-picker の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ。
+//! 識別子は呼び出し側が固定の `&'static str`（`photo_picker` 始まり）で渡し、OS の文言は持たない（ログ・`Debug` に出さない契約）。
 
 use fandhe_device::file_picker::PickError;
 
 /// photo-picker の失敗。使うバリアントだけを持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PhotoPickerError {
-    /// `DeviceError::Unsupported` に相当する。呼び出し側が固定の識別子を渡す。
+    /// このプラットフォームでは未対応。
     #[error("このプラットフォームでは未対応です: {0}")]
     Unsupported(&'static str),
-    /// `DeviceError::InvalidInput` に相当する（サイズ超過など）。呼び出し側が固定の識別子を渡す。
+    /// 入力が不正（サイズ超過など）。
     #[error("入力が不正です: {0}")]
     InvalidInput(&'static str),
-    /// `DeviceError::Internal` に相当する。呼び出し側が固定の識別子を渡す。
+    /// 内部エラー。
     #[error("内部エラーが発生しました: {0}")]
     Internal(&'static str),
-    /// `DeviceError::Cancelled` に相当する（利用者のキャンセル。失敗として見せない）。呼び出し側が固定の識別子を渡す。
+    /// 利用者のキャンセル（失敗として見せない）。
     #[error("操作がキャンセルされました: {0}")]
     Cancelled(&'static str),
 }

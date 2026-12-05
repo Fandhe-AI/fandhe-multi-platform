@@ -1,4 +1,4 @@
-//! photo-picker の Web 実装（`wasm32` 専用、#1515 で `fandhe-web-dom` の `file_picker.rs` から移した）。
+//! photo-picker の Web 実装（`wasm32` 専用）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。`<input type="file" accept="image/*">` の生成・購読・解放は `fandhe_platform_web` の
 //! 隠した input の土台（`open_file_input`・`close_input`・`read_file`）が持ち、本モジュールは「開く → 読む → 1 段目の検査」と、
@@ -37,7 +37,7 @@ const ID: &str = "photo-picker";
 /// 写真だけを選ばせる `accept`。
 const ACCEPT: &str = "image/*";
 
-// 画面の文言は移す前の `fandhe-web-dom` と同じ（対応表の確認記録が引く）。読む前の上限超過だけ、1 段目と同じ「画像」の文言にそろえた。
+// 画面の文言は対応表の確認記録が引く。読む前の上限超過だけ、1 段目と同じ「画像」の文言にそろえる。
 const UNAVAILABLE: &str = "このブラウザではファイル選択を使えません";
 const READ_FAILED: &str = "ファイルを読み取れませんでした";
 const UNREADABLE: &str = "画像として読み取れませんでした";

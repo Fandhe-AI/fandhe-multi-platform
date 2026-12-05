@@ -1,4 +1,4 @@
-//! bluetooth-le の Web 経路（Web Bluetooth の `navigator.bluetooth.requestDevice()`。旧 #1063、#1511 で `fandhe-web-dom` から移した）。
+//! bluetooth-le の Web 経路（Web Bluetooth の `navigator.bluetooth.requestDevice()`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ呼び出し（[`start`]）を使う。
 //! - 公開入口: `driver::begin_bluetooth_le` が [`begin_public`] で呼び、結果を `driver::bridge::SLOT` へ置く
@@ -32,7 +32,7 @@ pub(crate) const START_FAILED: BluetoothLeError = BluetoothLeError::Internal("bl
 pub(crate) const FAILED: BluetoothLeError = BluetoothLeError::Internal("bluetooth_le failed");
 /// 選ばれた機器の `id` が文字列で取れない。
 pub(crate) const ID_MISSING: BluetoothLeError = BluetoothLeError::Internal("bluetooth_le id");
-/// 画面だけが見分ける `SecurityError`（移す前の「ボタン操作・https が必要」の案内を保つ）。公開入口へは
+/// 画面だけが見分ける `SecurityError`（「ボタン操作・https が必要」の案内に使う）。公開入口へは
 /// [`for_public`] が [`FAILED`] に畳むため、`poll_bluetooth_le` からは返らない。
 pub(crate) const SECURITY_FAILED: BluetoothLeError =
     BluetoothLeError::Internal("bluetooth_le security");

@@ -1,8 +1,8 @@
-//! Android 向け写真選択（Issue #1104、Phase 11 型サンプル「写真選択」の Android 経路）。提示は `PhotoPickerHelper.request(Activity, long)`
+//! Android 向け写真選択。提示は `PhotoPickerHelper.request(Activity, long)`
 //! （static）、結果は `nativeOnPhotoPickerResult` で要求ごとに 1 度だけ届く。
 //!
 //! 写真選択の `driver`・文字認識（`fandhe-cap-image-recognition`）・バーコード読み取り（`fandhe-cap-barcode-scan`）が同じ受け口を
-//! 共有する（Issue #1696、`docs/architecture/android-image-recognition.md` 2・3 節）。[`present_android_photo_picker`] が要求ごとに
+//! 共有する（`docs/architecture/android-image-recognition.md` 2・3 節）。[`present_android_photo_picker`] が要求ごとに
 //! 受け取り（`PickDeliver`）を `PendingDelivers` へ登録し、受け口は id で 1 件を取り出して呼ぶ（機能を知らない。iOS の `ios.rs` と同じ形）。
 //!
 //! ファイル選択（`fandhe-cap-file-picker`）と同じ形で、`PhotoPicker` トレイトは通らない。Java 側の責務は「提示 → requestId 付きで

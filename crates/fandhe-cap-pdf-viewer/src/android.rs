@@ -1,4 +1,4 @@
-//! Android 向け PDF 表示の実装（Issue #472、親 #107 の b-android）。
+//! Android 向け PDF 表示の実装。
 //! `driver.rs` の Android 経路から `implementation` が呼ばれ、ドライバのワーカースレッドから
 //! `PdfPageHelper.renderFirstPage(Context, byte[], int)` を同期 JNI（署名 `(Landroid/content/Context;[BI)[B`）で 1 回呼ぶ
 //! （`MainActivity` には何も書かない）。Java 側は `PdfPageHelper`（`android.graphics.pdf.PdfRenderer`）。Rust への native コールバックは無い。

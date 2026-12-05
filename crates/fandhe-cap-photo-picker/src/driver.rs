@@ -1,13 +1,13 @@
-//! Phase 11（親 #1101）型サンプル「写真選択」（Issue #1103）の effect ドライバ（機能 crate `fandhe-cap-photo-picker` の中核、
-//! Issue #1355）。`fandhe_core::screens::photo_pick`（端末依存ゼロ）の要求を観測し、[`PhotoPicker`] で画像を 1 枚選ばせ、
+//! 型サンプル「写真選択」の effect ドライバ（機能 crate `fandhe-cap-photo-picker` の中核）。
+//! `fandhe_core::screens::photo_pick`（端末依存ゼロ）の要求を観測し、[`PhotoPicker`] で画像を 1 枚選ばせ、
 //! **実際に復号できることを確かめてから**（契約の 2 段目、`fandhe_device::photo_picker` モジュール doc）画素を
 //! `fandhe_runtime::image_store` へ置き、`CompletionSender` 経由で成功を返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。復号そのものは `fandhe_device::photo_picker::decode_for_display`
 //! （写真選択・書類スキャン・スキャナー機器が共有する 1 か所）に任せ、ここは形式名・サイズ・失敗の文言への写像だけを持つ。
 //!
-//! Web（wasm32）は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の
-//! [`begin_photo_pick`] / [`poll_photo_pick`] / [`discard_photo_pick`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
-//! `photo_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
+//! Web（wasm32）は `web.rs` を使う。公開入口の [`begin_photo_pick`] / [`poll_photo_pick`] / [`discard_photo_pick`] の wasm32 分岐と、
+//! DOM 出力の画面用の同名の wasm32 版 `photo_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が呼ぶ。
+//! 公開入口と画面は slot を共有しない。
 //! ネイティブ版の effect は OS のピッカーへの橋渡しと `decode_for_display` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # スレッド
@@ -19,7 +19,7 @@
 //!
 //! macOS / Windows: [`RfdPhotoPicker`](crate::RfdPhotoPicker)。Linux は `UnsupportedPhotoPicker` 固定（ダミーの成功実装へは倒さない）。
 //!
-//! iOS / Android（Issue #1104）は `PhotoPicker` トレイトを通らない。OS のピッカー（`PHPickerViewController` / `PickVisualMedia`）は
+//! iOS / Android は `PhotoPicker` トレイトを通らない。OS のピッカー（`PHPickerViewController` / `PickVisualMedia`）は
 //! コールバック型のため、`biometric_auth` と同じ pull 型 `bridge`（`fandhe_runtime::request_slot::RequestSlot`）で結果を受ける。
 //! 画面の状態型に依存しない入口は begin / poll / discard 型の非同期（[`begin_photo_pick`] / [`poll_photo_pick`] / [`discard_photo_pick`]）で、
 //! 画面 effect と同じ slot を持ち主（`SlotOwner`）で分けて共有する（`consumer-app-structure.md` §8.2）。復号確認は OS コールバックのスレッド側（`bridge::deliver`）で
@@ -550,7 +550,7 @@ pub fn photo_pick_effect(state: &PhotoPickState, sender: &CompletionSender<Photo
     drive(state, sender, platform_photo_picker().as_ref());
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 /// 毎回、表示していない `blob:` URL を解き、要求があれば `Picking` へ進めて開き、確定を `finish_pick` で反映する。
 /// 選ぶ・検証・復号の確かめは `web.rs`（画面の状態型に依存しない）、`ShownPhoto` への写しと状態遷移はここが持つ（§8.1）。
 #[cfg(target_arch = "wasm32")]
@@ -570,7 +570,7 @@ pub fn photo_pick_effect(
         let result = result.map(|shown| {
             shown.map(|d| ShownPhoto {
                 source: d.url,
-                // 移す前の `fandhe-web-dom` と同じ表示名（`Debug` の大文字。WebP は `WEBP`）。
+                // 表示名は `Debug` の大文字（WebP は `WEBP`）。
                 format: format!("{:?}", d.photo.format).to_uppercase(),
                 size: d.photo.bytes.len(),
                 width: d.width,
@@ -584,7 +584,7 @@ pub fn photo_pick_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

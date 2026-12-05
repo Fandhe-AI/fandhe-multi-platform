@@ -1,6 +1,6 @@
 //! 機能 crate「PDF 表示」（pdf-viewer）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 別実装（`android`・`apple`・`ios`・`windows`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1189。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4。手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`pdf_first_page_effect`] を画面
 //! （`fandhe_core::screens::pdf_viewer_show` など）の effect として登録する。
