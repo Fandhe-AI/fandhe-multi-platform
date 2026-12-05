@@ -8,11 +8,9 @@ import android.net.Uri;
 
 import java.io.File;
 
-// OS 管理のバックグラウンドダウンロード（Issue #392、親 #100）の Android 実装ヘルパー。
-// Rust の `crates/fandhe-cap-background-download/src/android.rs` が static の `start` / `cancel` / `status` を呼ぶ（機能 crate の
-// Java は利用者の `MainActivity` に受け口を要求しない。#1333。旧: Rust が
-// ドライバのワーカースレッド（start/cancel）と egui スレッド（status）から
-// `MainActivity.backgroundDownloadStart` 等を同期 JNI で呼んでいた）。
+// OS 管理のバックグラウンドダウンロードの Android 実装ヘルパー。
+// Rust の `crates/fandhe-cap-background-download/src/android.rs` が static の `start` / `cancel` / `status` を呼ぶ
+// （機能 crate の Java は利用者の `MainActivity` に受け口を要求しない）。
 //
 // 戻り値のコードの SSOT はここで、Rust 側が同じ値で解釈する。
 //   start : 0=OK / 1=DownloadManager が無い / 2=開始失敗

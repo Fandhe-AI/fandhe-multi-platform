@@ -14,7 +14,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
 
-// アプリアイコンのバッジ画面（Issue #1362、親 #1141）の Android 実装ヘルパー。`AppBadgeLifecycle` から
+// アプリアイコンのバッジ画面の Android 実装ヘルパー。`AppBadgeLifecycle` から
 // 生成・委譲される（Rust の `fandhe-cap-app-badge/src/android.rs` が `static メソッド set(Activity, long, int)` を
 // JNI で呼び、結果を `nativeOnAppBadgeResult` で受ける）。
 //

@@ -38,7 +38,7 @@ import com.google.ar.core.exceptions.NotYetAvailableException;
 import com.google.ar.core.exceptions.UnavailableException;
 import com.google.ar.core.exceptions.UnsupportedConfigurationException;
 
-// AR 表示（ar）の Android 実装ヘルパー（Issue #1702、親 #1569）。設計は docs/architecture/android-ar.md 3〜7 節。
+// AR 表示（ar）の Android 実装ヘルパー。設計は docs/architecture/android-ar.md 3〜7 節。
 // ARCore（`com.google.ar:core`）の `Session` で追跡状態・カメラの位置・水平面の数を保持値へ書き、Rust の
 // `fandhe-cap-ar/src/android.rs` が static の `start(Activity)` / `read(Activity, long, double[])` / `stop(Activity)` を
 // JNI で呼んで読む（pull 型）。状態の変化は `nativeOnArChanged`、背景と前景の切り替えは `nativeOnArBackground` で知らせる。
