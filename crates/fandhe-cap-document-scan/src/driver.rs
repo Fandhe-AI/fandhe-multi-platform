@@ -549,8 +549,8 @@ mod tests {
         Silent,
         /// 表示を始め、指定の画像・ページ数でスキャンを送る。
         PresentThenScan(Vec<u8>, u32),
-        /// 表示を始め、`ms` 待ってからキャンセルを送る。
-        PresentThenCancel(u64),
+        /// 表示を始めてキャンセルを送る。
+        PresentThenCancel,
         /// 表示を始めずにスキャンを送る（契約違反の OS）。
         ScanWithoutPresent,
         /// 表示を始めずにキャンセルを送る（契約違反の OS）。
@@ -588,10 +588,9 @@ mod tests {
                         }
                     });
                 }
-                Mode::PresentThenCancel(ms) => {
+                Mode::PresentThenCancel => {
                     std::thread::spawn(move || {
                         if b.try_begin_present(request_id) {
-                            std::thread::sleep(Duration::from_millis(ms));
                             b.complete_from_os(request_id, Ok(DocumentScanOutcome::Cancelled));
                         }
                     });
@@ -792,7 +791,7 @@ mod tests {
 
     #[test]
     fn cancel_is_not_a_failure() {
-        let (s, _) = run(Mode::PresentThenCancel(0), LONG);
+        let (s, _) = run(Mode::PresentThenCancel, LONG);
         assert_eq!(s.result, Some(Ok(CoreOutcome::Cancelled)));
         assert_eq!(error_text(&s), "");
     }
@@ -880,10 +879,32 @@ mod tests {
         assert!(timed_out(bridge));
     }
 
+    /// 表示開始の後は、期限を過ぎてフレームを回しても `TimedOut` にならない。
+    /// 実時間を待たず、起点を期限より前へずらして期限切れの時刻を作る。
     #[test]
     fn after_present_deadline_no_longer_applies() {
-        let (s, _) = run(Mode::PresentThenCancel(120), Duration::from_millis(30));
-        assert_eq!(s.result, Some(Ok(CoreOutcome::Cancelled)));
+        let bridge = new_bridge(LONG);
+        let imp: Arc<dyn DocumentScanner> = fake(Mode::Silent, bridge);
+        let (sender, rx) = channel();
+        let mut state = DocumentScanShowState::default();
+        request_scan(&mut state);
+        let frame = |state: &mut DocumentScanShowState| {
+            drive(state, &sender, &imp, bridge);
+            while let Ok(c) = rx.try_recv() {
+                c(state);
+            }
+        };
+        frame(&mut state);
+        let id = bridge.slot.snapshot().unwrap().0;
+        assert!(bridge.try_begin_present(id));
+        bridge.lock().as_mut().unwrap().started = Instant::now()
+            .checked_sub(LONG * 2)
+            .expect("単調時計が期限の 2 倍より進んでいる");
+        frame(&mut state);
+        assert_eq!(state.phase, Phase::Running, "表示中は期限切れにしない");
+        bridge.complete_from_os(id, Ok(DocumentScanOutcome::Cancelled));
+        frame(&mut state);
+        assert_eq!(state.result, Some(Ok(CoreOutcome::Cancelled)));
     }
 
     #[test]
