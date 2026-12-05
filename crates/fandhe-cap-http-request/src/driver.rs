@@ -1,4 +1,4 @@
-//! `fandhe_core::screens::http_request`（カタログの画面）の effect ドライバ（Issue #1483、http-request.md §13 の 4 本目）。
+//! `fandhe_core::screens::http_request`（カタログの画面）の effect ドライバ（http-request.md §13 の 4 本目）。
 //! 画面が積んだ操作を、利用者のアプリと同じ公開の非同期の入口（begin / poll / discard、§7）で送り・取り消し、結果を
 //! 画面へ返す。ネイティブは `fandhe-gallery` の `screens/registry.rs` から毎フレーム、Web は `fandhe-web-dom` の
 //! `mount_http_request_screen` から描画ごとに呼ばれる。画面の状態型を参照してよいのは本モジュールだけ。

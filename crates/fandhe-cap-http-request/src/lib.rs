@@ -1,4 +1,4 @@
-//! http-request（HTTP の送信。`GET`・`POST`・`PUT`・`PATCH`・`DELETE`）の機能 crate（REQ-21、Issue #1483）。
+//! http-request（HTTP の送信。`GET`・`POST`・`PUT`・`PATCH`・`DELETE`）の機能 crate（REQ-21）。
 //!
 //! 契約の正は docs/architecture/http-request.md。http-get（固定 URL への `GET`、2xx 以外は失敗）を広げず別の機能にした
 //! （同 §2）。2xx 以外の状態コードと本文もアプリへ返し、認証のトークンを載せた要求を送る。

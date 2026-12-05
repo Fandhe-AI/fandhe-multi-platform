@@ -1,11 +1,11 @@
-//! Android 向け NFC カードエミュレーション（HCE）の実装（親 #151、Issue #1129）。
+//! Android 向け NFC カードエミュレーション（HCE）の実装。
 //! `lib.rs` の Android 経路（`platform_nfc_card_emulation`）から呼ばれ、effect ドライバのワーカースレッドで
 //! [`CardEmulation::status`] として使われる。
 //!
 //! 流れ: OS は `android/res/xml/apduservice.xml` の AID への SELECT を `NfcCardEmulationService`
 //! （`HostApduService`）へ振り、サービスが固定の応答を返して `NfcCardEmulationHelper.recordResponse` が
 //! プロセス内 static に回数と時刻を記録する。Rust は `NfcCardEmulationHelper.status(Context, aid)`（static。
-//! 利用者の `MainActivity` に受け口は要らない、#1257）を JNI で呼び、`long[5] = [state, nfcEnabled, defaultForAid, responses, sinceLastMs]`
+//! 利用者の `MainActivity` に受け口は要らない）を JNI で呼び、`long[5] = [state, nfcEnabled, defaultForAid, responses, sinceLastMs]`
 //! （配置の正は Java の `NfcCardEmulationHelper`）を [`decode_status`] で契約の型へ写す。
 //!
 //! JNI の署名は Java 側（`NfcCardEmulationHelper`）と本ファイルの 2 か所で一致させる:
@@ -17,10 +17,9 @@
 //! `android_app()` が `None`、JNI 失敗、Java 例外、配列の形の不一致は `Internal`（`Unsupported` に
 //! するとドライバがポーリングをやめるため使わない）。例外の文言は読まず、ログにも出さない。
 //!
-//! Activity 再生成: 本機能は同期の pull 型で要求 id も保留中の要求も持たない（`RequestSlot` /
-//! `RequestTracker` は使わない）。回数と時刻は Activity ではなくプロセス内 static にあるため再生成で
-//! 失われず、再生成中の JNI 失敗は `Internal` になるだけで次回のポーリングで回復する。古い完了が
-//! 新しい要求を上書きしない世代管理はドライバが担う。
+//! Activity 再生成: 同期の pull 型で要求 id も保留中の要求も持たない（`RequestSlot` / `RequestTracker` は
+//! 使わない）。回数と時刻はプロセス内 static にあるため再生成で失われず、再生成中の JNI 失敗は `Internal` に
+//! なるだけで次回のポーリングで回復する。古い完了が新しい要求を上書きしない世代管理はドライバが担う。
 //!
 //! 守る範囲: 1 プロセス内で回数と時刻が同じ lock で一貫すること、失敗を 0 回や成功にしないこと。
 //! 守らない範囲: プロセス終了で回数が 0 に戻ること、他アプリが同じ AID を登録したときの振り先、
