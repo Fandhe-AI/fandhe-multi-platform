@@ -1,10 +1,9 @@
-//! 画像内のバーコード・QR 読み取りの抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/barcode-scan.json`、親 #116、Issue #557）。
+//! 画像内のバーコード・QR 読み取りの抽象（対応表 `docs/device/capabilities/barcode-scan.json`）。
 //!
 //! 扱う範囲は「写真選択（`fandhe-cap-photo-picker`）で選んだ画像 1 枚のバーコード・QR を読み、
 //! 中身の文字列の一覧を返す」ことだけ。カメラのライブ読み取り・位置枠・形式の絞り込み・形式名の
-//! 返却は扱わない。対象は iOS / macOS（Vision `VNDetectBarcodesRequest`）と Web
-//! （`BarcodeDetector`）。Android・Windows は OS 標準の API が無く対象外。
+//! 返却は扱わない。対象は iOS / macOS（Vision `VNDetectBarcodesRequest`）・Android（ML Kit
+//! Barcode Scanning）・Web（`BarcodeDetector`）。Windows は OS 標準の API が無く対象外。
 //! 一発呼び出し型の同期 API。呼び出し側（この crate の effect ドライバ）は
 //! UI を止めないようワーカースレッドから呼ぶ。
 //!
@@ -33,11 +32,11 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
+//! Web の実装は本 crate の `web.rs`。
 //! `BarcodeDetector.detect()` は Promise で結果を返すため [`BarcodeReader::read`] の同期の戻り値では返せず、同期の
 //! `platform_barcode_scan()` は wasm32 でも [`UnsupportedBarcodeReader`] のまま。iOS と同じく begin / poll / discard を使う。
 //!
-//! - 入口: `begin_barcode_scan` / `poll_barcode_scan` / `discard_barcode_scan` に wasm32 分岐を足す（型は iOS と同じ）
+//! - 入口: `begin_barcode_scan` / `poll_barcode_scan` / `discard_barcode_scan` に wasm32 分岐を持つ（型は iOS と同じ）
 //! - begin: `window.BarcodeDetector` が関数でない → 選択画面を開かずに `Err(Unsupported("barcode_scan"))`。それ以外は
 //!   `fandhe_platform_web` の隠した input の土台（`fandhe-platform-web` の crate doc）で、持ち主を公開入口にして
 //!   `<input type="file" accept="image/*">` を同期で開いてから要求 id を返す。写真選択の crate（`fandhe-cap-photo-picker`）には
@@ -52,8 +51,8 @@
 //! - discard: 記録を捨て、土台の `close_input` で input と購読を外す。走っている `detect()` は取り消せないため、確定まで走らせて
 //!   結果を id の照合で捨てる。確定を待たずに次の begin を通す（要求ごとに独立した資源で、`cancel` を出さないブラウザで戻れなく
 //!   ならないため）
-//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `barcode_scan`。マウントごと）と共有しない（#1512〜#1514 の例外と同じ）
-//! - DOM 出力の画面の挙動（`BarcodeDetector` が無ければ写真選択を開かない・形式が空なら選択後に非対応）は移す前と同じ。画面の破棄で
+//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `barcode_scan`。マウントごと）と共有しない
+//! - DOM 出力の画面の挙動は、`BarcodeDetector` が無ければ写真選択を開かず、形式が空なら選択後に非対応とする。画面の破棄で
 //!   土台がそのマウントの input を閉じ、走っている検出の結果は世代照合と `is_live` で捨てる
 //! - 期限は張らない。`pagehide` でも閉じない。読んだ中身・画像のバイト列・例外の `message` はログへ出さない
 

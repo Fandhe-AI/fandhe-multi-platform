@@ -1,4 +1,4 @@
-//! Android 向けバックグラウンドダウンロード実装（Issue #392、親 #100 の b-android）。
+//! Android 向けバックグラウンドダウンロード実装。
 //! `driver::platform_background_download` の Android 経路から呼ばれ、ドライバのワーカー
 //! スレッド（`start` / `cancel`）と egui スレッド（`status`）から `BackgroundDownloadHelper` の static メソッド
 //! （第 1 引数は Context。利用者の `MainActivity` に受け口は要らない）を同期 JNI で呼ぶ pull 型（要求 id・`RequestSlot`・

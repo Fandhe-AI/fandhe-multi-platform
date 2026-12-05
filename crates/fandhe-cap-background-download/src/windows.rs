@@ -1,12 +1,12 @@
-//! Windows 向けバックグラウンドダウンロード実装（Issue #394。親 #100）。BITS
+//! Windows 向けバックグラウンドダウンロード実装。BITS
 //! （`IBackgroundCopyManager`）に固定 URL の転送 1 件を依頼する。`BackgroundDownloader` は
 //! package identity が要るため使わない。BITS は開始したユーザーがログオンしている間、アプリが
 //! 終了しても転送を続ける。
 //!
-//! `crates/fandhe-cap-background-download/src/driver.rs::implementation` の Windows 経路から [`implementation`] が
+//! `driver::platform_background_download` の Windows 経路から [`implementation`] が
 //! 呼ばれ、返った `crate::contract::BackgroundDownload` を effect ドライバが
-//! 別スレッドから `start` / `cancel`、UI スレッドから `status` で使う。dispatch と `lib.rs` は
-//! 触らない。macOS の本 crate の `apple.rs` と同じ契約・同じ失敗文言で揃える。
+//! 別スレッドから `start` / `cancel`、UI スレッドから `status` で使う。
+//! macOS の本 crate の `apple.rs` と同じ契約・同じ失敗文言で揃える。
 //!
 //! # 構造（契約表 11）
 //!

@@ -1,4 +1,4 @@
-//! biometric-auth の Web 経路（WebAuthn の `navigator.credentials.create()` / `get()`。旧 #909、#1510 で `fandhe-web-dom` から移した）。
+//! biometric-auth の Web 経路（WebAuthn の `navigator.credentials.create()` / `get()`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1。画面用の文言への写像は `driver` の
 //! `web_screen_outcome`）。2 つの入口が同じ要求（`browser::start`）を使う。
@@ -38,7 +38,7 @@
 //!
 //! `create` / `get` はクリックから続く同期区間で呼ぶ（呼ぶ前に `await` を挟まない。transient activation のため）。
 //! 公開入口の要求だけ `AbortController` を持ち、discard で `abort()` する。画面のマウント破棄・`pagehide` では取り消さない
-//! （移す前と同じ。reject の表に `AbortError` の行が無く、取り消すと公開側に `Ok(Failed)` が届くため）。
+//! （reject の表に `AbortError` の行が無く、取り消すと公開側に `Ok(Failed)` が届くため）。
 //! アプリ側の期限は置かない（`timeout` も設定しない）。画面の effect はマイクロタスクへ退避されて同じ世代を再観測するため、
 //! マウントごとの発送済み世代で二重に発送しない。`NotAllowedError` は authenticator 側で credential が消えたときと
 //! キャンセルを区別できない（プライバシー仕様。ponytail: 復旧は `localStorage` のキー削除。自動再登録はしない）。
@@ -124,7 +124,7 @@ pub(crate) fn decode_hex(s: &str) -> Option<Vec<u8>> {
 }
 
 /// 開始の失敗。結果は届かない。`create` / `get` を呼ぶ前の失敗と、その同期例外を分ける
-/// （公開入口は同期例外を `Unsupported` か `Internal("biometric start")` に、画面は移す前と同じく reject と同じ表で写す）。
+/// （公開入口は同期例外を `Unsupported` か `Internal("biometric start")` に、画面は reject と同じ表で写す）。
 #[derive(Debug)]
 pub(crate) enum StartError {
     /// 事前判定・`localStorage`・乱数・`AbortController` の失敗。
@@ -144,7 +144,7 @@ impl StartError {
         }
     }
 
-    /// 画面へ返す結果（移す前の `fandhe-web-dom` と同じ）。
+    /// 画面へ返す結果。
     pub(crate) fn for_screen(self) -> Outcome {
         match self {
             Self::Before(e) => Err(e),
@@ -179,7 +179,7 @@ mod browser {
     use crate::driver::bridge;
     use crate::error::BiometricAuthError;
 
-    /// `localStorage` に登録済み credential ID を保持するキー（移す前と同じ。既存の登録を引き継ぐ）。
+    /// `localStorage` に登録済み credential ID を保持するキー（既存の登録を引き継ぐため名前を変えない）。
     const STORAGE_KEY: &str = "fandhe.biometric_auth.credential_id";
     /// マウント破棄時の解放の登録 key（`fandhe_platform_web::on_mount_release`）。
     const RELEASE_KEY: &str = "biometric-auth";

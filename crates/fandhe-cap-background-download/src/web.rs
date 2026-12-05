@@ -1,4 +1,4 @@
-//! background-download の Web 経路（Background Fetch API と Cache Storage。親 #100、Issue #393、#1518 で `fandhe-web-dom` から移した）。
+//! background-download の Web 経路（Background Fetch API と Cache Storage）。
 //!
 //! 専用の Service Worker（本 crate の `web/background-download-sw.js`。機能の宣言の `web.files` で成果物の直下へ写る）で
 //! ダウンロードをブラウザへ依頼する。Chromium だけが対応し、他のブラウザは `Unsupported` を返す。契約は `contract` の
@@ -108,7 +108,7 @@ fn from_sw_error(e: ServiceWorkerError) -> BackgroundDownloadError {
     }
 }
 
-/// 登録の `active` 待ちが切れたときの失敗。移す前は background-task の `Internal` を写していたため、文言を変えない。
+/// 登録の `active` 待ちが切れたときの失敗。background-task の `Internal` と同じ文言のまま変えない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const ACTIVATION_TIMEOUT: BackgroundDownloadError =
     BackgroundDownloadError::Internal("background task");
@@ -756,7 +756,7 @@ mod tests {
         ));
     }
 
-    /// `active` 待ちが切れたときの失敗は、移す前から background-task の `Internal` を写した文言（土台へ寄せても変えない）。
+    /// `active` 待ちが切れたときの失敗は、background-task の `Internal` と同じ文言のまま変えない。
     #[test]
     fn activation_timeout_keeps_its_message() {
         assert!(matches!(

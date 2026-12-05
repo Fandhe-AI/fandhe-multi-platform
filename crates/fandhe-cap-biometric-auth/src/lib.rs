@@ -1,9 +1,9 @@
-//! 生体認証の機能 crate（REQ-21 / TASK-21.4、Issue #1330、手順は `docs/operations/capability-crate-migration.md`）。
+//! 生体認証の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 生体認証（指紋・顔）の成否を 1 回確かめる。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 実装（iOS・macOS は `LAContext`、Android は `BiometricPrompt`、Windows は Windows Hello）を 1 つに集める。
 //! 認証 UI はいずれもコールバック型のため、`BiometricAuth` trait を通さず pull 型の bridge（`RequestSlot`）で結果を受ける
-//! （trait 経由は Linux などの `Unsupported` 固定だけ）。Web（WebAuthn）は `web.rs` が実装し（#1510 で `fandhe-web-dom` から移した）、
+//! （trait 経由は Linux などの `Unsupported` 固定だけ）。Web（WebAuthn）は `web.rs` が実装し、
 //! Promise を返すため [`begin_biometric_auth`] / [`poll_biometric_auth`] / [`discard_biometric_auth`] で使う
 //! （同期の [`platform_biometric_auth`] は wasm32 でも `Unsupported`）。
 //!

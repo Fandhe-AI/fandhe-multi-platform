@@ -1,6 +1,6 @@
-//! Phase 11 の拡充ループ（親 #100、Issue #390）: OS 管理のバックグラウンドダウンロードの契約。
+//! OS 管理のバックグラウンドダウンロードの契約。
 //! `crates/fandhe-cap-background-download/src/driver.rs`（effect ドライバ）が [`BackgroundDownload`] を
-//! 呼び、各 OS 実装（macOS: background `NSURLSession` = #390、iOS・Android・Windows・Web は後続の子）が
+//! 呼び、各 OS 実装（macOS・iOS: background `NSURLSession`、Android: `DownloadManager`、Windows: BITS、Web）が
 //! 本トレイトを実装する。ファイル 1 つの転送を OS に依頼し、アプリが閉じても OS が続ける。
 //! `http-get`（前面の GET 1 回）や `background_task`（短時間の処理）とは別機能。
 //!
@@ -25,15 +25,15 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` が実装する（#1518 で `fandhe-web-dom` から移した）。
+//! 本 crate の `web.rs` が実装する。
 //! [`BackgroundDownload`] は依頼（`start`・`cancel`）と読み戻し（`status`）に分かれているので、Web も同期の
 //! `platform_background_download()` の wasm32 分岐で実装を返す（begin / poll は足さない。screen-orientation と同じ）。
 //! Background Fetch・Cache Storage は Promise のため、`start`・`cancel` の `Ok` は依頼を受け付けただけを表し、結果は `status` に表れる。
 //!
 //! - 経路: 専用の Service Worker（本 crate の `web/background-download-sw.js`。機能の宣言の `web.files` で `cargo fandhe build --os web`
 //!   が成果物の直下へ写す）を専用 scope で登録し、`fandhe-platform-web` の
-//!   Service Worker の土台で `active` を待ってから `backgroundFetch.fetch` を呼ぶ。保存先は Cache Storage で、key と世代の扱いは
-//!   移す前のまま（`current` を先に差し替えてから旧世代を消す）
+//!   Service Worker の土台で `active` を待ってから `backgroundFetch.fetch` を呼ぶ。保存先は Cache Storage で、
+//!   世代の切り替えは `current` を先に差し替えてから旧世代を消す
 //! - 同期に返す失敗: secure context 外・`serviceWorker`・`BackgroundFetchManager`・`caches` のどれかが無い → `Unsupported`。
 //!   `start` の URL は document の base で絶対 URL にしてから `check_url` に通し（公開入口の入力を Web でも検証する）、
 //!   解決できなければ `InvalidInput("background download url")`、通らなければ `Http`。公開入口の前の依頼が確定する前の
@@ -46,8 +46,8 @@
 //!   `fandhe_runtime::request_repaint()`。最初の読み出しが終わるまでは `Err(Internal)`（`Idle` と見せない）
 //! - 公開入口と DOM 出力の画面は表を共有しない（公開入口はページに 1 つ）。Cache Storage・Service Worker の登録はオリジンに 1 つなので
 //!   共有し、同時に使ったときの順序は複数タブと同じく守らない
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::background_download_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
-//!   同じに動かす（進行中なら `start` しない、マウントの破棄後は副作用を起こさない、500 ms のポーリング）。マウントの破棄は
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::background_download_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//!   動かす（進行中なら `start` しない、マウントの破棄後は副作用を起こさない、500 ms のポーリング）。マウントの破棄は
 //!   `on_mount_release` でそのマウントのタイマーと飛行中の印を解く（`fandhe-web-dom` の `release_features` の行を消す）
 //! - 期限は `fandhe-platform-web` の土台の `active` 待ち（有限回）だけで、経過時間は測らない（`Instant`・`SystemTime` を使わない）。
 //!   `pagehide`・`visibilitychange` は購読しない（ページを閉じても続く転送が目的）。`shutdown` を持たないので `register_teardown()` は不要

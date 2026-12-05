@@ -1,5 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #905）型サンプル「生体認証」（Issue #906 macOS →
-//! #907 Windows・#908 iOS/Android 横展開）の effect ドライバ。
+//! 型サンプル「生体認証」の effect ドライバ。
 //! `fandhe_core::screens::biometric_check`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
@@ -13,8 +12,7 @@
 //! RequestSlot` の facade で、`CompletionSender` も画面の `generation` も保持しない
 //! pull 型: OS 側コールバックは結果を置くだけで、画面への反映は毎フレーム
 //! [`drive_callback`] が **その時点の** `sender`/`state` を使って行う
-//! （`RequestSlot`/`poll_and_finish` のモジュール doc 参照、Issue #943 で 3 機能の
-//! 共通部品へ統合）。[`present`] が Apple/Android 向けの提示処理へ振り分ける
+//! （`RequestSlot`/`poll_and_finish` のモジュール doc 参照）。[`present`] が Apple/Android 向けの提示処理へ振り分ける
 //! （Windows は `crate::windows::present` を [`drive_callback`] から直接呼ぶ、後述）。
 //!
 //! # 上記 4 OS と Web 以外（Linux）: `BiometricAuth` トレイト経由
@@ -27,7 +25,7 @@
 //!
 //! [`begin_biometric_auth`] / [`poll_biometric_auth`] / [`discard_biometric_auth`] と、DOM 出力の画面用の同名の
 //! wasm32 版 `biometric_check_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う
-//! （`contract` の「Web（wasm32）」）。WebAuthn の呼び出しは本 crate の `web.rs`（#1510 で `fandhe-web-dom` から移した）。
+//! （`contract` の「Web（wasm32）」）。WebAuthn の呼び出しは本 crate の `web.rs`。
 
 #[cfg(not(any(
     target_os = "macos",
@@ -76,17 +74,17 @@ pub(crate) fn to_outcome(
         .map_err(to_message)
 }
 
-/// Web の非対応ブラウザ・secure context 外・`navigator.credentials` が無い・乱数を取れないときの画面の案内（移す前と同じ）。
+/// Web の非対応ブラウザ・secure context 外・`navigator.credentials` が無い・乱数を取れないときの画面の案内。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_UNAVAILABLE_TEXT: &str =
     "このブラウザ・接続では生体認証を使えません（https か localhost が必要）";
-/// `localStorage` が使えない（登録済み credential ID を保持できない）ときの画面の案内（移す前と同じ）。
+/// `localStorage` が使えない（登録済み credential ID を保持できない）ときの画面の案内。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_STORAGE_TEXT: &str = "このブラウザでは認証情報を保持できません";
-/// `authenticatorData` を取得できなかった（古い Safari 等）ときの画面の案内（移す前と同じ）。
+/// `authenticatorData` を取得できなかった（古い Safari 等）ときの画面の案内。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_AUTH_DATA_TEXT: &str = "認証データを確認できませんでした";
-/// `authenticatorAttachment` が `"platform"` ではなかったときの画面の案内（移す前と同じ）。
+/// `authenticatorAttachment` が `"platform"` ではなかったときの画面の案内。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_NOT_PLATFORM_TEXT: &str =
     "この端末の生体認証・PIN で確認できませんでした（別の端末で確認された可能性があります）";
@@ -95,7 +93,7 @@ const WEB_NOT_PLATFORM_TEXT: &str =
 const WEB_BUSY_TEXT: &str = "他の生体認証が処理中です。完了後にもう一度お試しください";
 
 /// Web（`web.rs`）の確定した結果を画面の表示へ写す（画面の型を参照するのは `driver` だけ、
-/// `consumer-app-structure.md` §8.1）。Web 固有の失敗は移す前の `fandhe-web-dom` と同じ文言にし、
+/// `consumer-app-structure.md` §8.1）。Web 固有の失敗は専用の文言にし、
 /// それ以外は [`to_outcome`]（ネイティブと共通）に任せる。
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_screen_outcome(
@@ -186,13 +184,8 @@ pub(crate) fn outcome_from_reply(
 /// | 5 | `RetriesExhausted` | `Ok(Failed)` |
 /// | それ以外 | 未知 | `Err(Internal("biometric outcome"))` |
 ///
-/// 呼び出し元（本 crate の `windows.rs`）が Windows 限定モジュールのため、
-/// 本関数自体には `cfg` を付けず全ターゲットでコンパイル・テスト対象にする
-/// （macOS ホスト・Linux CI runner 上の `cargo test`/clippy でも失敗系を
-/// 検証できるようにする。呼ばれない環境では `dead_code` にならないよう pub(crate)
-/// のまま外へ公開する。呼び出し元が存在しない非 Windows ターゲットでは
-/// `dead_code` を許容する（`fandhe-cap-share-sheet` の `driver.rs::cancel_due` と同じ ponytail 方針:
-/// 全ターゲットでテストするためだけに `cfg` を割らない）。
+/// 呼び出し元（本 crate の `windows.rs`）は Windows 限定のため、非 Windows では `dead_code` を許容し、
+/// `cfg` は付けず全ターゲットでコンパイル・テストする（`fandhe-cap-share-sheet` の `driver.rs::cancel_due` と同じ方針）。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn outcome_from_verification(
     code: i32,
@@ -239,7 +232,7 @@ pub(crate) mod bridge {
     use fandhe_runtime::request_slot::PublicEntry;
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
 
-    /// 4 OS: 画面へ反映する完了結果（`super::to_outcome` 後の形。移す前と同じ）。
+    /// 4 OS: 画面へ反映する完了結果（`super::to_outcome` 後の形）。
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) type Outcome = Result<CoreAuthOutcome, String>;
     /// Web: ブラウザの生の結果。公開入口 `poll_biometric_auth` がそのまま返す
@@ -704,12 +697,9 @@ pub fn reset_pending_tracking() {
 /// | 5 | 中断（OS 起因の取り消し、または再生成を伴わない Activity 破棄。利用者のキャンセルではない。`Err(Internal("biometric interrupted"))`） |
 /// | それ以外 | 未知（`Err(Internal("biometric outcome"))`） |
 ///
-/// 呼び出し元（`android.rs::Java_..._nativeOnBiometricResult`）は Android にのみ
-/// 存在する（`lib.rs` の `mod android` cfg 参照）ため、それ以外のターゲット（例:
-/// Linux CI runner 上の clippy）では本関数も未使用になり `dead_code` で
-/// `-D warnings` に落ちる。`fandhe-cap-share-sheet` の `driver.rs::cancel_due` と同じ理由で
-/// `cfg_attr(allow(dead_code))` を付け、host（macOS/Windows/Linux）上でも
-/// `cargo test` で写像表を検証できるようにする。
+/// 呼び出し元（`android.rs::Java_..._nativeOnBiometricResult`）は Android にのみ存在する（`lib.rs` の `mod android` cfg 参照）。
+/// 他ターゲットでは `cfg_attr(allow(dead_code))` で未使用警告を抑え、host の `cargo test` で写像表を検証する
+/// （`fandhe-cap-share-sheet` の `driver.rs::cancel_due` と同じ理由）。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn outcome_from_android_code(
     code: i32,
@@ -725,7 +715,7 @@ pub(crate) fn outcome_from_android_code(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -786,7 +776,7 @@ mod tests {
         }
     }
 
-    /// Web の画面の文言は移す前の `fandhe-web-dom` と同じ。失敗は `Authenticated` にならない。
+    /// Web の画面の失敗は `Authenticated` にならない。
     #[test]
     fn web_screen_text_is_kept_from_before_the_move() {
         use crate::web::{AUTH_DATA_FAILED, NOT_PLATFORM_FAILED, STORAGE_FAILED};
@@ -1095,7 +1085,7 @@ fn fresh_bridge() -> std::sync::MutexGuard<'static, ()> {
     g
 }
 
-/// [`bridge`] の単体テスト。要求の追跡そのもの（採番・first-wins・照合・Android 再生成時の `reset` 回帰、PR #917）は
+/// [`bridge`] の単体テスト。要求の追跡そのもの（採番・first-wins・照合・Android 再生成時の `reset` 回帰）は
 /// `fandhe-runtime/src/request_slot.rs::RequestSlot` 側で検証済みのため、ここでは facade が担う「`deliver` 境界での
 /// `to_outcome` 変換」（4 OS）と、Web の画面・公開入口の排他・discard を固定する。OS 側実装（`.m`/`.java`/本 crate の
 /// `windows.rs`/`web.rs` のブラウザ呼び出し）のビルドを要さず host 上の `cargo test` で回せる（slot の値はホストでは

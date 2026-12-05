@@ -1,13 +1,13 @@
-//! iOS 向けバックグラウンドダウンロード実装（Issue #391。親 #100 の b-ios）。
-//! `crates/fandhe-cap-background-download/src/driver.rs::implementation` の iOS 経路から呼ばれ、macOS と共用の
-//! `apple_background_download`（`apple/fandhe_apple_background_download.m`、background `NSURLSession`）を返す。
+//! iOS 向けバックグラウンドダウンロード実装。
+//! `driver::platform_background_download` の iOS 経路から呼ばれ、macOS と共用の
+//! `apple::instance`（`apple/fandhe_apple_background_download.m`、background `NSURLSession`）を返す。
 //! session を作れなければ `Unsupported`（成功を装うダミーにはしない）。Linux ホストの `cargo test` では
 //! 共用実装が無いため、関数と import は iOS 限定にしている。
 //!
 //! # iOS 固有の挙動
 //!
 //! - 転送は OS の別プロセスが行い、アプリが suspend されても続く。OS が転送完了でアプリを背景起動すると、
-//!   共通層（`fandhe-platform-apple` の `ios/fandhe_ios_app_delegate.m`、Issue #1325）の application delegate が
+//!   共通層（`fandhe-platform-apple` の `ios/fandhe_ios_app_delegate.m`）の application delegate が
 //!   `application:handleEventsForBackgroundURLSession:completionHandler:` を受け、identifier が download の
 //!   ものなら [`register`] で登録した `.m` の `fandhe_apple_bgdl_handle_events` へ渡す。そこで同じ identifier の
 //!   session を作り直して保留中のイベントを delegate へ配らせ、配り終えたら completion handler を 1 回だけ呼ぶ。
@@ -16,7 +16,7 @@
 //!
 //! # 再描画（契約表 4）
 //!
-//! OS コールバックが状態を変えた直後、`apple_background_download` の `imp::repaint()` が
+//! OS コールバックが状態を変えた直後、`apple` の `imp::repaint()` が
 //! `fandhe_runtime::request_repaint` を呼び次フレームを起こす（入力が無いと egui が描画せず表示が止まるため）。
 //!
 //! # 守る範囲と守らない範囲（契約表 11）

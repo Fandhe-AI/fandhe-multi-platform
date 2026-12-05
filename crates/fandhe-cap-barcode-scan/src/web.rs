@@ -1,4 +1,4 @@
-//! barcode-scan の Web 実装（`wasm32` 専用、#1515 で `fandhe-web-dom` の `barcode_scan.rs` から移した）。
+//! barcode-scan の Web 実装（`wasm32` 専用）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。`<input type="file" accept="image/*">` の生成・購読・解放は `fandhe_platform_web` の
 //! 隠した input の土台（`open_file_input`・`close_input`・`read_file`）が持ち、本モジュールは「開く → 読む → 検査 →

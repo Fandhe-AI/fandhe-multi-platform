@@ -1,4 +1,4 @@
-//! Windows 向け生体認証実装（Issue #907）。本 crate の `driver.rs` の Windows 経路
+//! Windows 向け生体認証実装。本 crate の `driver.rs` の Windows 経路
 //! から呼ばれ、WinRT `UserConsentVerifier`（Windows Hello）を
 //! `IUserConsentVerifierInterop`（`Win32_System_WinRT`）経由でウィンドウ束縛して呼ぶ
 //! （`fandhe-cap-share-sheet/src/windows.rs` と同じ「子プロセス方式は自分のウィンドウを持てず使えないため、
@@ -30,7 +30,7 @@
 //! `DisabledByPolicy`/`DeviceBusy` を返すため可否判定はそこで吸収できる。
 //!
 //! `Verified`（`outcome_from_verification` の code 0）は生体一致に限らず PIN 等の
-//! Windows Hello 端末所有者認証でも返る既知の制約（`biometric_auth::outcome_from_verification`
+//! Windows Hello 端末所有者認証でも返る既知の制約（`driver::outcome_from_verification`
 //! の doc 参照）。
 
 use std::sync::Mutex;
