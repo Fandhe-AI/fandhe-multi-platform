@@ -1,28 +1,20 @@
-//! ヘッドレス描画マッピング（TASK-1.1-S2 / REQ-1 / #18）。
+//! ヘッドレス描画マッピング（TASK-1.1-S2 / REQ-1）。
 //!
-//! [`super::screen::Screen::visit_expanded`]（S4 の走査基盤）の上に構築した、
-//! 「ノード列 → テキスト表現」の変換契約を提供する。実描画バックエンド
-//! （macOS / Web 等、TASK-1.2 以降のスコープ）を持たないため、テスト・example・
-//! 将来のプラットフォームレイヤ描画走査（TASK-1.2 以降）が参照する最小限の
-//! テキスト表現を返す。
-//!
-//! 書式は `docs/spec/03-poc/ai-optimization/dsl/src/lib.rs`（PoC-6）の
-//! `render_headless` を踏襲する（本モジュールは `tests/poc6_alignment.rs` に
-//! あったテストローカル実装を公開 API へ昇格したもの）:
+//! [`super::screen::Screen::visit_expanded`] の上に「ノード列 → テキスト表現」の変換契約を
+//! 提供する。実描画バックエンドを持たないテスト・example が参照する最小のテキスト表現を返す。
+//! 書式は PoC-6 の `render_headless` に揃える（`tests/poc6_alignment.rs` で照合）:
 //!
 //! - 先頭行は `# {タイトル}`
 //! - `Node::Text` はそのままの文字列
-//! - `Node::DynamicText`（Issue #581）は `get(state)` の現在値をそのまま 1 行
-//!   （`Node::Text` と同じ書式。状態非依存かどうかの違いのみ）
-//! - `Node::StyledText`（Issue #812）も `get(state)` の現在値をそのまま 1 行
-//!   （`role` はヘッドレス出力には含めない。色解決は #813 のプラットフォームレイヤの
-//!   スコープであり、本関数はテキスト表現のみを返す契約のため）
+//! - `Node::DynamicText` は `get(state)` の現在値をそのまま 1 行（`Node::Text` と同じ書式）
+//! - `Node::StyledText` も `get(state)` の現在値をそのまま 1 行（`role` は出力しない。
+//!   色解決はプラットフォームレイヤが担い、本関数はテキスト表現のみを返す契約のため）
 //! - `Node::TextField` は `[{label}: {get(state)}]`
-//! - `Node::Button` / `Node::IndexedButton` / `Node::CellButton`（Issue #491・#1288）は `({label})`
-//! - `Node::Row` 自身は行を出力しない。子が左から順に 1 行ずつ出る（Issue #1288）
-//! - `Node::List` 自身は行を出力しない。子ノードは `visit_expanded` の再帰展開により
-//!   本関数へ後続して渡され、各バリアントに応じたアームで処理される
-//!   （ネストした `List` も深さ優先で展開される）。
+//! - `Node::Button` / `Node::IndexedButton` / `Node::CellButton` は `({label})`
+//! - `Node::RgbaImage` は `[画像 {幅}×{高さ}: {alt}]`
+//! - `Node::Row` 自身は行を出力しない。子が左から順に 1 行ずつ出る
+//! - `Node::List` / `Node::VirtualList` / `Node::Widget` 自身は行を出力しない。子は
+//!   `visit_expanded` の再帰展開（深さ優先）で後続して渡され、各アームで処理される
 //!
 //! 呼び出し元はテキストを画面へ表示するデータとしてのみ扱うこと。本関数は
 //! 引数の `Screen` / 状態以外の外部入力（引数・環境変数・ネットワーク）を
@@ -68,7 +60,7 @@ pub fn render_headless<S>(screen: &Screen<S>, state: &S) -> Vec<String> {
     screen.visit_expanded(state, |node| match node {
         Node::Text(text) => out.push(text.clone()),
         Node::DynamicText { get } => out.push(get(state)),
-        // role は出力しない（Issue #812。色解決は #813 のプラットフォームレイヤが担う）。
+        // role は出力しない（色解決はプラットフォームレイヤが担う）。
         Node::StyledText { get, .. } => out.push(get(state)),
         Node::TextField { label, get, .. } => out.push(format!("[{}: {}]", label, get(state))),
         Node::Button { label, .. } => out.push(format!("({label})")),
@@ -76,7 +68,7 @@ pub fn render_headless<S>(screen: &Screen<S>, state: &S) -> Vec<String> {
         Node::CellButton { label, .. } => out.push(format!("({label})")),
         Node::Row { .. } => {
             // `List` と同様、自身は行を出力しない。子は `visit_expanded` が
-            // `expand_children` 経由で順に渡す（Issue #1288）。
+            // `expand_children` 経由で順に渡す。
         }
         Node::List { .. } => {
             // `List` 自身は行を出力しない。子ノードは `visit_expanded` の再帰展開に
@@ -99,13 +91,13 @@ pub fn render_headless<S>(screen: &Screen<S>, state: &S) -> Vec<String> {
             // 子ノード（`DialogWidget::content` 等、`Widget::children(state)` が返す
             // 状態依存の子ノード列）は `visit_expanded` が `Node::expand_children`
             // 経由でこのクロージャへ後続して渡すため、Text/Button 等の各アームで
-            // 処理される（Issue #739）。
+            // 処理される。
             //
             // `visit_expanded` は `&Node<S>` の共有参照のみを渡すため、
             // `Widget::sync_from_state`（`&mut self` を要求、widget.rs 参照）を
             // ここから呼ぶ経路は依然として存在しない。この状態で `widget.paint()` を
             // 呼んでしまうと、ウィジェット構築時点の古いキャッシュ値を
-            // 状態非依存に描画してしまう（TASK-8.3-S2 レビューで指摘、Issue #97）。
+            // 状態非依存に描画してしまう。
             // reconcile/sync パス（設計文書 §4.4、S3・#98 のスコープ）が
             // `Node::Widget` へ `&mut` を届ける手段を確立するまで、`paint()` への
             // 委譲は行わない。S3 でこの no-op を置き換える際は widget.rs の
@@ -180,7 +172,7 @@ mod tests {
     }
 
     /// `Node::DynamicText` が `get(state)` の現在値をそのまま 1 行出力し、状態更新後の
-    /// 再呼び出しに追随することを検証する（Issue #581）。
+    /// 再呼び出しに追随することを検証する。
     #[test]
     fn dynamic_text_renders_current_state_value_and_tracks_updates() {
         fn get_count_label(state: &CounterState) -> String {
@@ -207,7 +199,7 @@ mod tests {
     }
 
     /// `Node::StyledText`（`.error_text()` ビルダー由来）は `role` を出力に混ぜず、
-    /// `get(state)` の現在値のみを 1 行出力する（Issue #812 の受け入れ条件）。
+    /// `get(state)` の現在値のみを 1 行出力する。
     #[test]
     fn error_text_renders_current_state_value_without_role() {
         fn get_error_label(state: &CounterState) -> String {
@@ -332,7 +324,7 @@ mod tests {
     /// `Node::Widget` は行を出力しない（真の no-op）ことを検証する。
     ///
     /// `sync_from_state` を呼べる経路がないままキャッシュ値をそのまま描画すると
-    /// 状態非依存の誤表示になる（TASK-8.3-S2 レビュー指摘、Issue #97）ため、
+    /// 状態非依存の誤表示になるため、
     /// `render_headless` は `Node::Widget` を安全側（無出力）に倒す。
     #[test]
     fn widget_node_renders_no_lines() {
@@ -394,7 +386,7 @@ mod tests {
         );
     }
 
-    /// `Row` の子が順に出る（Issue #1288）。
+    /// `Row` の子が順に出る。
     #[test]
     fn row_renders_children_in_order() {
         fn rows(_: &CounterState) -> Vec<Node<CounterState>> {

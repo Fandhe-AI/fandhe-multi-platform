@@ -134,26 +134,21 @@ pub enum ImeRequest {
     ///
     /// 担保できるかはプラットフォーム実装依存である点に注意する。macOS・Windows・
     /// **Linux の X11** を含む winit 0.30 系の一部プラットフォームでは
-    /// `Window::set_ime_purpose` が no-op であることが TASK-8.5-S9（macOS）・
-    /// TASK-8.5-S11（Windows）・TASK-8.5-S13（Linux X11）のソース検証で判明しており、
+    /// `Window::set_ime_purpose` が no-op であり（TASK-8.5-S9・S11・S13 のソース検証）、
     /// `Password` を渡しても IME 学習・予測変換の抑止が保証されない。**Linux の
     /// Wayland のみ唯一の対応プラットフォームであり**、`ContentHint::SensitiveData`/
-    /// `ContentPurpose::Password` としてコンポジタへ実際に伝わる（同 §3.2 表 #5。
-    /// 反映を保証するものではなくヒントに留まる）。
+    /// `ContentPurpose::Password` としてコンポジタへ実際に伝わる（反映を保証するものでは
+    /// なくヒントに留まる）。
     ///
-    /// **S23（#204）時点では `ImePurpose::Password` 設定時に本バリアントへ加えて
-    /// `ImeRequest::SetEnabled(false)` を発行し IME 自体を無効化する方針だったが、
-    /// iOS/Android では `SetEnabled` がソフトウェアキーボードの表示/非表示に直結し
-    /// キーボードごと隠れる欠陥（PR #457 Bugbot 指摘）があり撤回済みである。現行の
+    /// `Password` でも `ImeRequest::SetEnabled(false)` を追加発行しない。iOS/Android では
+    /// `SetEnabled` がソフトウェアキーボードの表示/非表示に直結し、キーボードごと隠れるため。
     /// [`crate::ui::text_field::TextFieldWidget::set_ime_purpose`] / `apply_input` は
-    /// `Password` でも常に本バリアントのみを発行し、`SetEnabled` は他の purpose と
-    /// 同様に扱う（`text_field.rs` モジュール doc「Password 時のポリシー」参照）。
-    /// ヒントが no-op なプラットフォームでの代替担保はプラットフォーム層
-    /// （`fandhe-winit-ime`）に委ねる方針へ変更し、Issue #586 で macOS
-    /// （SecureEventInput）・Android（`EditorInfo`）向けに実装した
-    /// （`docs/architecture/ime-known-constraints.md` §3.3 参照。iOS・Linux X11・
-    /// Windows・Web は引き続き非保証）。複数フィールド間の調停は S24（#205）の
-    /// スコープであり未解決のまま。
+    /// `SetEnabled` を他の purpose と同様に扱う（`text_field.rs` モジュール doc
+    /// 「Password 時のポリシー」参照）。ヒントが no-op なプラットフォームでの代替担保は
+    /// プラットフォーム層（`fandhe-winit-ime`）が担い、macOS（SecureEventInput）・
+    /// Android（`EditorInfo`）のみ実装済みで、iOS・Linux X11・Windows・Web は非保証
+    /// （`docs/architecture/ime-known-constraints.md` §3.3 参照）。複数フィールド間の
+    /// 調停は `ime_focus.rs`（`ImeFocusCoordinator`）が担う。
     SetPurpose(ImePurpose),
     /// 新しい IME セッションの開始宣言（Issue #587）。`ImeFocusCoordinator::focus` が新フィールドの
     /// `SetEnabled(true)` 等より前に発行し、以降の `ImeEvent` をこの識別子へ帰属させるようプラット

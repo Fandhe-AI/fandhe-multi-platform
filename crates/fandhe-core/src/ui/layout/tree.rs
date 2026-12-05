@@ -30,8 +30,8 @@ impl fmt::Debug for LayoutNodeId {
 
 /// サイズ計測・配置を行うレイアウトツリー。
 ///
-/// 呼び出し元（プラットフォームレイヤの描画走査・将来の `Widget<S>` 実装層、いずれも
-/// 本 issue のスコープ外）は `new_leaf` / `new_leaf_with_measure` / `new_with_children` で
+/// 呼び出し元（プラットフォームレイヤの描画走査・将来の `Widget<S>` 実装層）は
+/// `new_leaf` / `new_leaf_with_measure` / `new_with_children` で
 /// ツリーを構築し、`compute_layout` で計算した後 `layout` で各ノードの配置結果を読む。
 pub struct LayoutTree {
     inner: taffy::TaffyTree<Box<dyn Measure>>,
@@ -127,8 +127,7 @@ impl LayoutTree {
                         // `AvailableSpace::Definite` として `Measure` へ伝播させる。
                         // ここで `available_space` をそのまま使うと、既知の幅制約が
                         // 無視され、テキスト折り返し高さのようなコンテンツ依存サイズが
-                        // 誤った制約（親の available_space）で計算されてしまう
-                        // （Bugbot 指摘: PR #356 review comment 3683040107）。
+                        // 誤った制約（親の available_space）で計算されてしまう。
                         let width = known_dimensions
                             .width
                             .map(AvailableSpace::Definite)
@@ -438,7 +437,6 @@ mod tests {
 
     #[test]
     fn measure_receives_known_width_when_height_is_auto() {
-        // Bugbot 指摘（PR #356 review comment 3683040107）の回帰テスト:
         // 幅固定・高さ auto のように片軸のみ既知の場合でも、既知の幅制約が
         // `Measure` へ伝播し、`available_space`（ここでは 1000.0）ではなく
         // 既知の幅（50.0）を基準に折り返し高さが計算されることを検証する。

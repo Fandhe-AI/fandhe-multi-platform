@@ -1,24 +1,19 @@
-//! 宣言層へ見せるレイアウトスタイル語彙。
+//! 宣言層へ見せるレイアウトスタイル語彙（TASK-8.3-S4）。
 //!
-//! taffy の `Style` は CSS 相当の広い語彙を持つが、本 issue（TASK-8.3-S4）は
-//! 4h スコープの最小サブセットのみを公開する（設計文書 §1 分担表）。フレックス方向・
-//! ギャップ・パディング・flex_grow・固定/自動サイズのみを扱い、グリッド等は
-//! S43〜S45（スタック・グリッド）で拡張する想定（out-of-scope-tracking.md 対象）。
+//! taffy の `Style` は CSS 相当の広い語彙を持つが、最小サブセットのみを公開する
+//! （設計文書 §1 分担表）。フレックス方向・ギャップ・パディング・flex_grow・固定/自動
+//! サイズのみを扱い、グリッド等は扱わない（out-of-scope-tracking.md 対象）。
 //!
 //! taffy の型は `ui::layout` の外へ露出させない方針（§4.3）のため、本モジュールが
 //! `LayoutStyle` → `taffy::style::Style` の変換を一手に引き受ける。
 //!
-//! TASK-8.4-S15（REQ-8 / REQ-2、#171）で `crate::token`（デザイントークン基盤、
-//! TASK-8.4）が確定した寸法トークン（`SpacingValue` / `SizeValue`）との接続を
-//! 追加した（[`Dimension::from_size`] / [`LayoutStyle::with_gap_token`] /
-//! [`LayoutStyle::with_padding_token`]）。トークン型ビルダーが受け取るのは
-//! `TokenResolver::resolve` 済みの具体値であり、`LayoutStyle` 自身は
-//! `TokenRef`（未解決の参照）を一切保持しない。taffy へ渡す `to_taffy` の
-//! 変換境界（下記）は本 issue のスコープ外で、トークン経由か生 `f32` 経由かを
-//! 問わず同じ経路を通る。トークン値は構築時点（`SpacingValue::new` /
-//! `DimensionValue::new`）で有限・非負が検証済みのため、`to_taffy` の
-//! `.max(0.0)` クランプは実質的に到達しない防御の多重化に留まる
-//! （生 `f32` 経由のビルダーが検証を経ない値を渡す既存経路のために残す）。
+//! 寸法トークン（`SpacingValue` / `SizeValue`、TASK-8.4-S15）との接続は
+//! [`Dimension::from_size`] / [`LayoutStyle::with_gap_token`] /
+//! [`LayoutStyle::with_padding_token`] が担う。受け取るのは `TokenResolver::resolve` 済みの
+//! 具体値であり、`LayoutStyle` 自身は `TokenRef`（未解決の参照）を一切保持しない。
+//! トークン経由か生 `f32` 経由かを問わず `to_taffy` の同じ経路を通る。トークン値は
+//! 構築時点（`SpacingValue::new` / `DimensionValue::new`）で有限・非負が検証済みのため、
+//! `to_taffy` の `.max(0.0)` クランプは検証を経ない生 `f32` 経由のビルダーのために残す防御である。
 
 /// 幅・高さに指定できる値。
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -1,25 +1,21 @@
 //! `Node::Widget` へ差し込む汎用キャンバスウィジェット [`CanvasWidget`]
-//! （Issue #830 の型サンプル `tilt_ball` が最初の利用者）。
+//! （型サンプル `screens::tilt_ball` が利用者）。
 //!
-//! `PaintCommand`（`Circle`/`StyledRect` 等）を実描画へ届ける経路が本クレート内に
-//! 存在しなかった（`fandhe-render-egui::paint_command` の変換関数はあるが
-//! `Node::Widget` からの実配線が無い、Issue #828 の同モジュール doc 参照）ため、
-//! 本ウィジェットが橋渡しを担う。`ui/progress.rs`（`ProgressBar<S>`）と同じ構造上の
-//! 判断（`Widget<S>` を実装する自己完結の最小型、状態の SSOT はアプリ状態 `S`）を踏襲する。
+//! `PaintCommand`（`Circle`/`StyledRect` 等）を `Node::Widget` 経由で実描画へ届ける橋渡しを担う。
+//! `ui/progress.rs`（`ProgressBar<S>`）と同じく、`Widget<S>` を実装する自己完結の最小型で、
+//! 状態の SSOT はアプリ状態 `S` に置く。
 //!
-//! `fandhe-render-egui` 側は `Checkbox`/`Slider` 等（Issue #806）と同じ `clone_box` →
-//! `sync_from_state` → `as_any().downcast_ref` の経路で `CanvasWidget<S>` を見つけ、
-//! [`Widget::paint`] が返す `PaintCommand` 列を `paint_command::paint_circle` 等へ渡す
-//! （`fandhe-render-egui` の `render.rs` の `Node::Widget` 分岐参照。`Widget::paint()` を
-//! 実際に呼ぶのは `fandhe-render-egui` のみで、`render_headless` / `fandhe-web-dom` /
-//! `fandhe-swiftui-bridge` は `Node::Widget` を状態非依存のプレースホルダとして扱う
-//! 既存契約を維持する、`widget.rs` の「未配線の契約」参照）。
+//! `fandhe-render-egui` は `Checkbox`/`Slider` 等と同じ `clone_box` → `sync_from_state` →
+//! `as_any().downcast_ref` の経路で `CanvasWidget<S>` を見つけ、[`Widget::paint`] が返す
+//! `PaintCommand` 列を `paint_command::paint_circle` 等へ渡す（同クレート `render.rs` の
+//! `Node::Widget` 分岐参照）。`Widget::paint()` を呼ぶのは `fandhe-render-egui` のみで、
+//! `render_headless` / `fandhe-web-dom` / `fandhe-swiftui-bridge` は `Node::Widget` を
+//! 状態非依存のプレースホルダとして扱う（`widget.rs` の「未配線の契約」参照）。
 //!
 //! 個別画面固有の型（玉の物理等）は持たず、`paint: ReadFn<S, Vec<PaintCommand>>` 経由で
-//! 画面側（`screens::tilt_ball` 等）が描画内容を組み立てる（プラットフォームレイヤが
-//! `screens::` の個別型を直接掴まないようにする設計判断、Issue #830）。
-//! `paint` が返す `PaintCommand` の座標はキャンバス左上を原点とするローカル座標とし、
-//! [`Widget::paint`] がキャンバスの配置矩形 `origin` 分だけ平行移動してから返す
+//! 画面側が描画内容を組み立てる（プラットフォームレイヤが `screens::` の個別型を直接
+//! 掴まないため）。`paint` が返す座標はキャンバス左上原点のローカル座標とし、
+//! [`Widget::paint`] が配置矩形 `origin` 分だけ平行移動して返す
 //! （画面側の物理計算をキャンバスの画面上位置から独立させるため）。
 
 use super::widget::{AccessibilityRole, InteractionState, Measurement, Widget, WidgetId};

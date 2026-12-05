@@ -1,9 +1,7 @@
 //! ウィジェット共通トレイト・インタラクション状態・共通スタイリング基盤
-//! （TASK-8.3-S2 / REQ-8 / REQ-9 / REQ-13、Issue #97）。
+//! （TASK-8.3-S2 / REQ-8 / REQ-9 / REQ-13）。
 //!
-//! 親設計文書 `docs/architecture/widget-architecture.md`（TASK-8.3-S1、#96）の
-//! §4.3 が確定したシグネチャ契約を Rust コードとして定義するモジュールであり、
-//! 以下を提供する。
+//! `docs/architecture/widget-architecture.md` §4.3 のシグネチャ契約を Rust コードとして定義する。
 //!
 //! - [`WidgetId`] / [`Measurement`] / [`PaintCommand`] / [`AccessibilityRole`]:
 //!   `Widget<S>` トレイトが使うプレースホルダ型
@@ -12,22 +10,19 @@
 //! - [`VisualState`] / [`StateStyles`]: 状態 → 見た目を解決する共通スタイリング基盤
 //! - [`Widget`]: ウィジェット実装層の共通契約（object safe トレイト）
 //!
-//! **[`PaintCommand`] の契約**（TASK-8.4-S14、デザイントークン基盤、#170）:
-//! [`PaintCommand::StyledRect`] / [`PaintCommand::StyledText`] と、
-//! [`Widget::paint_styled`] という既定実装付きメソッドを持つ。トークン
+//! **[`PaintCommand`] の契約**（TASK-8.4-S14）: [`PaintCommand::StyledRect`] /
+//! [`PaintCommand::StyledText`] と既定実装付きの [`Widget::paint_styled`] を持つ。トークン
 //! （`crate::token`）解決済みの**具体値**（`ColorValue` / `TypographyValue`）のみを
 //! 運び、`TokenRef` 自体は保持しない契約とする（描画バックエンドはトークンの存在を
 //! 知らない、`docs/architecture/design-token-architecture.md` §5.4 準拠）。基本
 //! ウィジェット（Action/Input/Display カテゴリ、`ui/style_tokens.rs` 参照）のみが
-//! `paint_styled` をオーバーライドし、Container/Overlay カテゴリ（#171）は
+//! `paint_styled` をオーバーライドし、Container/Overlay カテゴリは
 //! 既定実装（`paint()` への無スタイルフォールバック）のまま据え置く。
 //!
 //! 二層モデル（設計文書 §3）における「ウィジェット実装層」の受け皿であり、
 //! アプリ状態 `S` へは一切含めない。宣言層（`Screen<S>` / `Node<S>`）の
-//! 既存 API・REQ-13 の関数ポインタ限定方針は変更しない後方互換な拡張とする。
-//!
-//! [`Node::Widget`][super::node::Node::Widget] が `Box<dyn Widget<S>>` を保持する
-//! 呼び出し元となる。
+//! API・REQ-13 の関数ポインタ限定方針は変えない。[`Node::Widget`][super::node::Node::Widget]
+//! が `Box<dyn Widget<S>>` を保持する。
 
 /// ウィジェット実体を画面ツリー上で一意に特定する識別子（TASK-8.3-S1 契約）。
 ///
@@ -37,8 +32,8 @@
 /// （OWASP A03 対策、`.claude/rules/security.md`）。
 ///
 /// ツリー位置（親からの子インデックス列）を `u64` へ折り畳むアルゴリズムの
-/// 具体化は S3（#98）のスコープとする（設計文書 §4.2「未解決事項」）。本 issue
-/// では識別子の型と最小 API（`from_raw` / `raw`）のみを定義する。
+/// 具体化は S3（#98）のスコープとする（設計文書 §4.2「未解決事項」）。現在は
+/// 識別子の型と最小 API（`from_raw` / `raw`）のみを定義する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WidgetId(u64);
 
@@ -46,7 +41,7 @@ impl WidgetId {
     /// 生の `u64` 値から `WidgetId` を構築する。
     ///
     /// ツリー位置からの折り畳みアルゴリズム自体は S3（#98）が実装するため、
-    /// 本 issue の時点では変換元を問わない最小コンストラクタとして提供する。
+    /// 現在は変換元を問わない最小コンストラクタとして提供する。
     pub const fn from_raw(raw: u64) -> Self {
         WidgetId(raw)
     }
@@ -60,7 +55,7 @@ impl WidgetId {
 /// レイアウトエンジン（S4、`taffy` 導入見込み）へ渡す計測結果のプレースホルダ型。
 ///
 /// `taffy::geometry::Size<f32>` 等の具体型への対応は S4（#99）が確定する
-/// （設計文書 §4.3・§9「未解決事項」）。本 issue はプレースホルダまでを契約とする。
+/// （設計文書 §4.3・§9「未解決事項」）。現在はプレースホルダまでを契約とする。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Measurement {
     /// 幅（論理ピクセル相当、単位は具体化未定・S4 のスコープ）。
@@ -115,8 +110,7 @@ pub enum PaintCommand {
     /// 適用できるようにする（装飾の具体表現はプラットフォーム慣習に委ねる）。
     /// 装飾を持たないレンダラは 3 セグメントを連結して `Text` 相当として描画してよい。
     /// 生成は [`super::composition_display::CompositionDisplay::into_paint_command`] を経由する
-    /// （`TextFieldWidget::paint` が Composing 中に本バリアントを出力する。配線は
-    /// S8（TASK-8.5-S8、#189）で完了済み）。
+    /// （`TextFieldWidget::paint` が Composing 中に本バリアントを出力する）。
     CompositionText {
         /// 確定バッファのうち anchor より前の部分。
         before: String,
@@ -261,7 +255,7 @@ pub enum AccessibilityRole {
     Separator,
 }
 
-/// ウィジェットへの入力を表す列挙（本 issue で新設、設計文書 §5「S2」の割当）。
+/// ウィジェットへの入力を表す列挙（設計文書 §5「S2」の割当）。
 ///
 /// ポインタ出入り・押下・解放・フォーカス移動を表現し、[`InteractionState::apply`]
 /// の遷移入力として使う。外部由来の文字列を一切キーにせず、列挙のみで構成する
@@ -283,7 +277,7 @@ pub enum InteractionInput {
     FocusLost,
 }
 
-/// ウィジェットが一時的に持つインタラクション状態（TASK-8.3-S1 契約・本 issue で実装）。
+/// ウィジェットが一時的に持つインタラクション状態（TASK-8.3-S1 契約）。
 ///
 /// アプリ状態 `S` には含めない（設計文書 §3 二層モデル）。`Widget<S>` を実装する
 /// 各ウィジェット実体が内部フィールドとして保持し、[`Self::apply`] /
@@ -304,7 +298,7 @@ pub struct InteractionState {
 impl InteractionState {
     /// `input` に応じて状態を遷移させる。
     ///
-    /// 状態遷移の意味論（本 issue の設計判断）:
+    /// 状態遷移の意味論:
     /// - **disabled 中はすべての入力を無視する**。無効化されたウィジェットが
     ///   hover/press/focus の見た目に反応しない、という直感的な意味論を優先する。
     /// - **`PointerExited` は `hovered` と `pressed` を同時に解除する**。押下中に
@@ -332,7 +326,7 @@ impl InteractionState {
     ///
     /// `true` にした時点で `hovered` / `pressed` / `focused` をすべて解除する。
     /// 無効化されたウィジェットが hover 等の見た目のまま残る不整合を防ぐための
-    /// 意図的な副作用（本 issue の設計判断）。
+    /// 意図的な副作用。
     pub fn set_disabled(&mut self, disabled: bool) {
         self.disabled = disabled;
         if disabled {
@@ -346,7 +340,7 @@ impl InteractionState {
     ///
     /// `focused` は視覚状態と直交する（フォーカスリング等の加算的装飾）ため
     /// `VisualState` には混ぜず、呼び出し元が `self.focused` を併用する設計とする
-    /// （本 issue の設計判断、`docs/architecture/widget-architecture.md` を補完）。
+    /// （`docs/architecture/widget-architecture.md` を補完）。
     pub fn visual_state(&self) -> VisualState {
         if self.disabled {
             VisualState::Disabled
@@ -360,12 +354,12 @@ impl InteractionState {
     }
 }
 
-/// 見た目の解決に使う優先順位付き視覚状態（本 issue で新設）。
+/// 見た目の解決に使う優先順位付き視覚状態。
 ///
 /// 優先順位は `Disabled > Pressed > Hovered > Idle`（[`InteractionState::visual_state`]
 /// が導出）。`focused` は本列挙に含まれない直交した状態であり、フォーカスリング等の
 /// 加算的装飾として別途扱う（`docs/architecture/widget-architecture.md` §4.3 を
-/// 補完する本 issue の設計判断）。
+/// 補完する設計判断）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisualState {
     /// 通常状態（hover/press/disabled のいずれでもない）。
@@ -378,12 +372,12 @@ pub enum VisualState {
     Disabled,
 }
 
-/// 状態別スタイル値のコンテナ（本 issue で新設、共通スタイリング基盤の核心）。
+/// 状態別スタイル値のコンテナ（共通スタイリング基盤の核心）。
 ///
 /// base 値 + 状態別 `Option<T>` オーバーライドを持ち、[`Self::resolve`] で
 /// 未設定状態を base へフォールバック解決する。具体的な色・寸法等のトークン型
-/// （デザイントークン、TASK-8.4）は `T` として後続タスクが注入するため、本 issue
-/// では `T` を型パラメータとしたジェネリックなコンテナのみを提供する。
+/// （デザイントークン、TASK-8.4）は `T` として後続タスクが注入するため、本型
+/// は `T` を型パラメータとしたジェネリックなコンテナのみを提供する。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StateStyles<T> {
     base: T,
@@ -447,10 +441,10 @@ impl<T> StateStyles<T> {
 ///
 /// 各ウィジェット実装は内部に [`InteractionState`] を保持し、入力イベントに応じて
 /// [`InteractionState::apply`] / [`InteractionState::set_disabled`] を呼ぶことで
-/// `interaction_state()` が返す値を更新する（本 issue の拡張点。トレイト自体の
+/// `interaction_state()` が返す値を更新する（拡張点。トレイト自体の
 /// シグネチャは変更しない）。
 ///
-/// `Send + Sync` をスーパートレイトに持つ（PR #357 レビュー指摘対応）。
+/// `Send + Sync` をスーパートレイトに持つ。
 /// [`super::node::Node::Widget`] は `Box<dyn Widget<S>>` を保持するが、Rust の enum は
 /// 全バリアントが `Send`（`Sync`）の場合にのみ `Send`（`Sync`）になるため、この境界が
 /// ないと `Widget` バリアントの追加だけで `Node<S>` / `Screen<S>` 全体が
@@ -464,7 +458,7 @@ pub trait Widget<S>: std::fmt::Debug + Send + Sync {
     /// 更新する（reconcile フェーズ、設計文書 §4.4）。宣言層から渡された
     /// 関数ポインタ（`fn(&S) -> T` 相当、REQ-13 制約下）のみを介して `S` に触れる。
     ///
-    /// **未配線の契約（TASK-8.3-S2 時点、Issue #97 レビューで判明）**:
+    /// **未配線の契約**:
     /// `render_headless`（`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・
     /// `to_snapshot_node`（`fandhe-swiftui-bridge`）の `Node::Widget` 走査は
     /// `&Node<S>` の共有参照のみを持ち、`&mut self` を要求する本メソッドを
@@ -477,8 +471,7 @@ pub trait Widget<S>: std::fmt::Debug + Send + Sync {
     ///
     /// なお [`Widget::children`] は本メソッドを経ない共有参照走査からも呼べる
     /// （子ノード列は `state` から都度導出する契約のため）。`fandhe-render-egui` は
-    /// `clone_box` した上で本メソッドを呼んで sync 済みのクローンを描画に使う
-    /// （Issue #739）。
+    /// `clone_box` した上で本メソッドを呼んで sync 済みのクローンを描画に使う。
     fn sync_from_state(&mut self, state: &S);
 
     /// レイアウトエンジン（S4）から与えられた制約のもとで自身の必要寸法を返す。
@@ -512,14 +505,14 @@ pub trait Widget<S>: std::fmt::Debug + Send + Sync {
         None
     }
 
-    /// 現在のインタラクション状態（本 issue が更新・参照ロジックを実装）。
+    /// 現在のインタラクション状態。
     fn interaction_state(&self) -> InteractionState;
 
     /// オブジェクトセーフな複製（`dyn Widget<S>` は標準の `Clone` を実装できない
     /// ための代替、設計文書 §4.1）。
     fn clone_box(&self) -> Box<dyn Widget<S>>;
 
-    /// トークン解決込みの描画列を返す（TASK-8.4-S14、#170）。
+    /// トークン解決込みの描画列を返す（TASK-8.4-S14）。
     ///
     /// 既定実装は [`Widget::paint`] へフォールバックするため、本メソッドを
     /// オーバーライドしない Container/Overlay カテゴリ（S15、#171 以降のスコープ）の
@@ -538,7 +531,7 @@ pub trait Widget<S>: std::fmt::Debug + Send + Sync {
         self.paint(origin, size)
     }
 
-    /// 状態依存の子ノード列を返す（`Node::List::expand` と同じ意味論、Issue #739）。
+    /// 状態依存の子ノード列を返す（`Node::List::expand` と同じ意味論）。
     ///
     /// `Node::expand_children`（`ui/node.rs`）・`Screen::visit_node_expanded`
     /// （`ui/screen.rs`）・`ui::event::resolve_node_at`（`ui/event.rs`）が本メソッド
@@ -552,7 +545,7 @@ pub trait Widget<S>: std::fmt::Debug + Send + Sync {
     }
 
     /// プラットフォームレイヤ（`fandhe-render-egui::render_node` 等）が具象型へ
-    /// downcast するための穴（Issue #739）。`Node::Widget(Box<dyn Widget<S>>)` の
+    /// downcast するための穴。`Node::Widget(Box<dyn Widget<S>>)` の
     /// 共有参照からしか辿れない現行契約を崩さずに、`DialogWidget` のような固有
     /// フィールド（title / body / dismiss_label 等）へアクセスするために使う。
     ///

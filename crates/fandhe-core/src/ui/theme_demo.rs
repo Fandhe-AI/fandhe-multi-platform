@@ -1,24 +1,17 @@
-//! サンプル・カタログへのテーマ適用デモ（TASK-8.4-S23、Issue #179）。
+//! サンプル・カタログへのテーマ適用デモ（TASK-8.4-S23 / REQ-8）。
 //!
-//! 親 issue #156（TASK-8.4「デザイントークン基盤実装」/ REQ-8 / M3）の分解
-//! sub-issue（23/24）。S1〜S19 が実装したトークンスキーマ・解決エンジン
-//! （[`crate::token::resolver`]）・プラットフォーム別既定テーマ（S16、
-//! [`crate::token::platform_theme`]）・ウィジェット配線（S14、
-//! [`super::style_tokens`]）を用いて、「テーマがサンプル画面・ウィジェットカタログへ
-//! 実際に適用され、ライト/ダークで見た目（解決値）が変わる」ことを一気通貫で
-//! 示すデモを提供する。代表 1 画面サンプル（[`super::sample::sample_screen`]）と
-//! ウィジェットカタログ（[`super::catalog::WidgetCatalog`]）に対し、テーマ
-//! （[`crate::token::ThemeVariant`] によるライト/ダーク差分）を適用した解決結果を
-//! ヘッドレスで確認できるデモ用の公開関数群を提供する。テーマ切替は
-//! [`crate::token::platform_theme`]（ブリッジ関数、`platform_theme.rs` モジュール doc
-//! 参照）と `TokenResolver::with_themes` / `set_active_theme` 経由で行う。
+//! トークン解決エンジン（[`crate::token::resolver`]）・プラットフォーム別既定テーマ
+//! （[`crate::token::platform_theme`]）・ウィジェット配線（[`super::style_tokens`]）を用い、
+//! 代表 1 画面サンプル（[`super::sample::sample_screen`]）とウィジェットカタログ
+//! （[`super::catalog::WidgetCatalog`]）へテーマ（[`crate::token::ThemeVariant`] による
+//! ライト/ダーク差分）を適用した解決結果をヘッドレスで確認する公開関数群を提供する。
+//! テーマ切替は [`crate::token::platform_theme`] と `TokenResolver::with_themes` /
+//! `set_active_theme` 経由で行う。
 //!
 //! ## 依存契約
 //!
-//! - [`super::sample`] / [`super::catalog`] を変更せず、それらの既存公開 API
-//!   （`sample_screen` / `WidgetCatalog::with_builtins` 等）のみを利用する
-//!   自己完結モジュール（`recycle.rs` / `catalog.rs` が採った前例を踏襲し、
-//!   並行実装中の他 sub-issue とのコンフリクトを避ける）。
+//! - [`super::sample`] / [`super::catalog`] を変更せず、既存公開 API
+//!   （`sample_screen` / `WidgetCatalog::with_builtins` 等）のみを利用する自己完結モジュール。
 //! - すべての公開関数は `Result` を返し、panic を API 契約にしない
 //!   （`.claude/rules/coding-rust.md`）。解決失敗（未定義キー・型不一致等）は
 //!   `TokenError` をそのまま呼び出し元へ伝播する。
