@@ -1,13 +1,13 @@
-//! Phase 11（親 #132）型サンプル「端末・アプリの真正性証明」（Issue #677）の effect ドライバ。
+//! 型サンプル「端末・アプリの真正性証明」の effect ドライバ。
 //! `fandhe_core::screens::app_attest_show`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::AppAttest` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `crate::contract`。
 //!
-//! # OS 別の分担（dispatch は #677 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - Android: `android`（#678。`AndroidKeyStore` の Key Attestation）
+//! - Android: `android`（`AndroidKeyStore` の Key Attestation）
 //! - iOS: 有料の開発者登録が切れているため deferred（対応表で管理。再開時は別 issue で分岐を足す）
 //! - macOS・Windows・Linux・Web: 対応する公式 API が無い（no）ため `UnsupportedAppAttest` 固定
 //!   （ダミーの成功実装へは倒さない）
@@ -87,7 +87,7 @@ impl Session {
 
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、保留中の要求を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の取得が発送されず飲み込まれる。
 /// 古いワーカーの結果は照合で捨てられる。走っている OS 呼び出しは止めず走り切らせる。
 pub fn reset_pending_tracking() {
@@ -204,7 +204,7 @@ pub fn app_attest_show_effect(state: &AppAttestState, sender: &CompletionSender<
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("app-attest")
@@ -527,7 +527,7 @@ mod tests {
         assert_eq!(n, 1);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {
@@ -537,7 +537,7 @@ mod tests {
         assert!(SESSION.get().unwrap().slot.snapshot().is_none());
     }
 
-    /// 処理中に一覧へ戻り（`ProxyApp` の破棄）、結果が届いた後に同じ画面を開き直すと、最初の「取得」から動く（#1741）。
+    /// 処理中に一覧へ戻り（`ProxyApp` の破棄）、結果が届いた後に同じ画面を開き直すと、最初の「取得」から動く。
     /// 追跡が残ると、取り出す画面の無い結果が slot に残り、開き直した画面の要求は `Requested` のまま発送されない。
     #[test]
     fn screen_drop_reopens_from_first_request() {

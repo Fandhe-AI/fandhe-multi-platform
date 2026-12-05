@@ -1,8 +1,7 @@
-//! ウィンドウ管理（位置・サイズ・最前面）（Phase 11 の拡充ループ、親 #127、Issue #636、対応表
-//! `docs/device/capabilities/window-management.json`）。
+//! ウィンドウ管理（位置・サイズ・最前面）（対応表 `docs/device/capabilities/window-management.json`）。
 //!
 //! 扱う範囲は「今のウィンドウ 1 枚」の位置・大きさの読み戻しと、左上への移動・既定サイズへの復帰・
-//! 最前面の ON / OFF だけ。対象は macOS（#636）、Windows（#637）、Web の PWA 窓（#638）。
+//! 最前面の ON / OFF だけ。対象は macOS、Windows、Web の PWA 窓。
 //! 画面の列挙（multi-display）、全画面（fullscreen-immersive）、複数ウィンドウ、位置・大きさの保存と復元は扱わない。
 //! 本 crate の `driver` が UI スレッドから [`WindowManager::request`] で操作を依頼し、
 //! [`WindowManager::snapshot`] を読み戻して（デスクトップは毎フレーム、Web は `setTimeout` の間隔で）画面
@@ -26,7 +25,7 @@
 //! - **座標系**: 左上原点。デスクトップは egui point（`zoom_factor` 込み）、Web は CSS px。
 //!   macOS は Cocoa の左下原点を主画面（`NSScreen.screens[0]`）の高さで反転する
 //!   （[`frame_from_cocoa`]、winit の `flip_window_screen_coordinates` と同じ）。
-//!   Windows は `rcWork`（物理 px）を `pixels_per_point` で割る（#637）
+//!   Windows は `rcWork`（物理 px）を `pixels_per_point` で割る
 //! - **既定サイズの SSOT** は `fandhe_core::screens::window_management_show::DEFAULT_INNER_SIZE`。
 //!   `fandhe-core` は本クレートに依存できず、`fandhe-gallery` の `main.rs` も同じ値を使うため、
 //!   ここへは複製せず [`WindowOp::ResizeInner`] が目標値を持つ
@@ -44,11 +43,11 @@
 //! （OS がウィンドウごと片付ける）、Web のタブ・Chromium 以外。いずれも表示が一時的に食い違うか
 //! 操作できないだけで、データ消失・資源漏れ・嘘の成功には至らない。
 //!
-//! # 後続 OS の目安
+//! # OS ごとの実装の要点
 //!
-//! - Windows（#637）: `GetWindowLongW(GWL_EXSTYLE)` の `WS_EX_TOPMOST` と、`MonitorFromWindow` +
+//! - Windows: `GetWindowLongW(GWL_EXSTYLE)` の `WS_EX_TOPMOST` と、`MonitorFromWindow` +
 //!   `GetMonitorInfoW` の `rcWork` を読む。外枠の見えない縁のため見た目は数 px 内側になる
-//! - Web（#638、#1485 で機能 crate へ移した）: インストールした PWA の窓で `moveTo` / `resizeTo`、`screenX` / `innerWidth` 等で
+//! - Web: インストールした PWA の窓で `moveTo` / `resizeTo`、`screenX` / `innerWidth` 等で
 //!   読み戻す。最前面は不可（`always_on_top` を `false` にする）。ブラウザのタブ・`matchMedia` が読めない・`moveTo` / `resizeTo` が無いときは
 //!   移動・サイズ変更も `Unsupported`。外枠・内側が読めない・引数の検証に落ちた・`moveTo` / `resizeTo` が例外・作業領域が読めないときは `Internal`
 

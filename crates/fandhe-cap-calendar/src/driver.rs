@@ -1,5 +1,4 @@
-//! Phase 11（親 #1118）型サンプル「予定の追加」（Issue #1224 macOS・#1225 iOS）の
-//! effect ドライバ。
+//! 型サンプル「予定の追加」の effect ドライバ。
 //! `fandhe_core::screens::calendar_add`（端末依存ゼロ）の要求を観測し、検査
 //! （`crate::contract::EventDraft::parse`）を通ったものだけを OS へ渡して、
 //! 結果を `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から
@@ -9,7 +8,7 @@
 //! - macOS / iOS: EventKit（iOS は EventKitUI の編集画面）はコールバック型のため
 //!   `CalendarEvents` を通らず、pull 型 [`bridge`]（`RequestSlot` の facade）で
 //!   毎フレーム [`drive_callback`] が結果を反映する
-//! - Android（#1226）: `Intent.ACTION_INSERT` でカレンダーアプリの編集画面を開く（権限なし）。
+//! - Android: `Intent.ACTION_INSERT` でカレンダーアプリの編集画面を開く（権限なし）。
 //!   同じ pull 型 [`bridge`]。編集画面へ渡せたら `HandedToOs`（「保存した」とは見せない）、
 //!   アプリ無し・非前景・起動失敗は失敗
 //! - それ以外（Linux・Windows）: `UnsupportedCalendar` を同期に呼び「非対応」を表示する
@@ -373,7 +372,7 @@ pub fn calendar_add_effect(state: &CalendarAddState, sender: &CompletionSender<C
     drive(state, sender, &crate::contract::UnsupportedCalendar);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

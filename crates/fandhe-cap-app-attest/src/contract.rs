@@ -1,5 +1,4 @@
-//! 端末・アプリの真正性証明の抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/app-attest.json`、
-//! 親 #132、Issue #677）。
+//! 端末・アプリの真正性証明の抽象（対応表 `docs/device/capabilities/app-attest.json`）。
 //!
 //! 扱う範囲は「要求ごとに新しい鍵を作り、乱数の challenge を結び付けた証明データ
 //! （Android は Key Attestation の証明書チェーン）を 1 回取得し、件数とサイズだけを表示する」こと。
@@ -36,7 +35,7 @@
 //!   走り切るが、実装側は finally で鍵を消す
 //! - **並行性**（契約表 2）: 世代は画面が要求ごとに進め、完了は「処理中かつ同じ世代」のときだけ
 //!   適用する。処理中の再押下は無視する
-//! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる（#1741）
+//! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる
 //! - **資源の解放**（契約表 9）: 鍵は要求ごとに一意な名前で作り、成功・失敗・期限切れの全経路で消す
 //! - **秘密値**（契約表 8）: challenge・証明データ・鍵名・keyId をログ・画面・`Debug` に出さない
 //!
@@ -155,7 +154,7 @@ pub trait AppAttest: Send + Sync {
     ) -> Result<Attestation, AppAttestError>;
 }
 
-/// 対象外 OS・未実装 OS のフォールバック。ダミーの成功実装へは倒さない。
+/// Android 以外の OS のフォールバック。ダミーの成功実装へは倒さない。
 pub struct UnsupportedAppAttest;
 
 impl AppAttest for UnsupportedAppAttest {

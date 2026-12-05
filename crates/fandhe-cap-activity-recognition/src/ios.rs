@@ -1,8 +1,7 @@
-//! iOS 向け行動認識実装（Issue #614、親 #124）。`ios/fandhe_ios_activity_recognition.m`
+//! iOS 向け行動認識実装。`ios/fandhe_ios_activity_recognition.m`
 //! （CoreMotion `CMMotionActivityManager` の購読、`build.rs` が iOS ターゲットで
 //! コンパイルする）を `unsafe extern "C"` 3 関数で呼ぶ。`driver` の iOS 経路が
-//! [`implementation`] を呼ぶ。dispatch・共通コア画面・ドライバ・trait 契約
-//! （`crate::contract`）は #613 の最終形のまま変えない。
+//! [`implementation`] を呼ぶ。
 //!
 //! `.m` は OS の生値と状態コードを返すだけで、範囲検査と契約値への写像は [`start_result`] /
 //! [`read_result`] / [`kind_from_flags`] が行う（ホストでテストできるよう `cfg(any(ios, test))`）。

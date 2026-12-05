@@ -1,9 +1,9 @@
-//! 予定を 1 件追加する機能の抽象（Phase 11 の拡充ループ、親 #1118、Issue #1224）。
+//! 予定を 1 件追加する機能の抽象。
 //!
 //! 範囲は「予定を 1 件追加するだけ」。読み取り・一覧・リマインダーは扱わない。
-//! macOS は `EKEventStore` の write-only 権限（macOS 14 以上）で保存し、iOS（#1225）は
-//! 権限なしで `EKEventEditViewController` を出す（iOS 17 以上）。Android（#1226、
-//! `Intent.ACTION_INSERT`）は後から同じ契約に乗せる。macOS / iOS は OS がコールバック型の
+//! macOS は `EKEventStore` の write-only 権限（macOS 14 以上）で保存し、iOS は
+//! 権限なしで `EKEventEditViewController` を出す（iOS 17 以上）。Android
+//! （`Intent.ACTION_INSERT`）は権限なしでカレンダーアプリの編集画面を開く。macOS / iOS / Android は OS がコールバック型の
 //! ため [`CalendarEvents`] を通らず、`fandhe_core::screens::calendar_add`
 //! （端末依存ゼロの状態機械）へ pull 型 `bridge` で書き戻す（`biometric_auth` と同じ判断）。
 //! それ以外は [`UnsupportedCalendar`]。

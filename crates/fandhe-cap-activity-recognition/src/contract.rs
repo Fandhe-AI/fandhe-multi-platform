@@ -1,5 +1,5 @@
-//! 行動認識（歩行・走行・乗り物など）の契約（Issue #613、親 #124）。端末が推定した現在の
-//! 行動種別と確度を画面に出すための橋渡しで、本 crate の `driver` の
+//! 行動認識（歩行・走行・乗り物など）の契約。端末が推定した現在の
+//! 行動種別と確度を画面に出すための橋渡しで、本 crate の
 //! `driver` が購読の開始・停止と間隔つきの [`ActivityRecognizer::read`] を行う
 //! （pull 型。OS 側が最新値を持ち、画面側が読む。`compass` と同型）。
 //!
@@ -32,7 +32,7 @@
 //!
 //! # Android
 //!
-//! 実装済み（#1127）。実体は `ActivityRecognitionHelper`（Java）と `android.rs`。
+//! 実装済み。実体は `ActivityRecognitionHelper`（Java）と `android.rs`。
 //!
 //! Play services の `ActivityRecognitionClient.requestActivityUpdates(interval, PendingIntent)` を使う
 //! （Transition API は確度が無く遷移時しか通知しないため採らない）。
@@ -131,7 +131,7 @@ pub trait ActivityRecognizer: Send + Sync {
     fn stop(&self);
 }
 
-/// 対象外 OS・未実装 OS の dispatch 先。ダミーの成功実装へは倒さない。
+/// 実装を持たない OS（macOS・Linux 等）の dispatch 先。ダミーの成功実装へは倒さない。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedActivityRecognizer;
 

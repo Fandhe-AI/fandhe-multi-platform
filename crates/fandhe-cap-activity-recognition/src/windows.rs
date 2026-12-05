@@ -1,4 +1,4 @@
-//! Windows 向け行動認識実装（Issue #613、親 #124）。`driver` の Windows 経路から
+//! Windows 向け行動認識実装。`driver` の Windows 経路から
 //! UI スレッドで呼ばれ、WinRT `Windows.Devices.Sensors.ActivitySensor` の最新の行動を
 //! 共有状態経由で pull させる（`ActivityRecognizer` トレイトを実装）。
 //!

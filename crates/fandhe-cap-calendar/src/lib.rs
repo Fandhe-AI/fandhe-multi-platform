@@ -1,7 +1,7 @@
 //! 機能 crate「予定の追加」（calendar）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 別実装（`apple`＝EventKit の FFI、`apple/*.m`、`android`＝カレンダーアプリの編集画面を開く JNI、
 //! `android/java/*`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4、移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`calendar_add_effect`] を画面
 //! （`fandhe_core::screens::calendar_add`）の effect として登録する。Activity 再生成では gallery の
@@ -36,7 +36,7 @@ pub use contract::*;
 #[cfg(target_os = "android")]
 pub use driver::reset_pending_tracking;
 pub use driver::{begin_add_event, discard_add_event, platform_calendar, poll_add_event};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::CalendarError;

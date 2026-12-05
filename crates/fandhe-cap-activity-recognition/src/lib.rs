@@ -1,4 +1,4 @@
-//! activity-recognition（歩行・乗車などの行動認識）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! activity-recognition（歩行・乗車などの行動認識）の機能 crate（REQ-21 / TASK-21.4）。
 //! iOS は `CMMotionActivityManager`、Android は Play services の `ActivityRecognitionClient`、Windows は `ActivitySensor` で読む。
 //! `fandhe-gallery` の画面登録から effect `activity_recognition_show_effect` が呼ばれ、継続配信の値を pull で読む。
 //!
@@ -32,6 +32,6 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_activity_recognition;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
