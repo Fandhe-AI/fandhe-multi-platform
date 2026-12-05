@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #93）型サンプル「端末内 LLM」（Issue #345）。
+//! 型サンプル「端末内 LLM」。
 //! 「質問する」で固定の短いプロンプトを端末内のモデルへ 1 回渡し、応答の全文を表示する 1 画面。
 //! 使えない端末では理由つきの失敗を出す。`FANDHE_PROXY_APP=on_device_llm` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-on-device-llm`（`src/driver.rs`））が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_respond`] で状態を進める。全対象 OS（macOS / iOS / Web）で
-//! 同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。Web でだけ起きる失敗種別
+//! 同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。Web でだけ起きる失敗種別
 //! （[`LlmFailure::PermissionDenied`]・[`LlmFailure::Interrupted`]）の文言もここで定義する。
 //!
 //! ```text

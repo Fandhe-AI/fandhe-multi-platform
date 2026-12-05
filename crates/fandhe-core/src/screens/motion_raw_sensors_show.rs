@@ -1,11 +1,11 @@
-//! Phase 11 の拡充ループ（親 #180）型サンプル「ジャイロ・磁気・線形加速度」（Issue #898）。
+//! 型サンプル「ジャイロ・磁気・線形加速度」。
 //! 「開始」「停止」の 1 組で 3 種類（角速度・磁場・線形加速度）の購読を始め・止め、3 行に現在値を出す。
 //! `FANDHE_PROXY_APP=motion_raw_sensors_show` で選ばれ、`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod motion_raw_sensors_show;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 値の取得は
 //! `fandhe-cap-motion-raw-sensors` の `driver.rs` が行い、[`apply_reading`] / [`apply_failure`] で注入する。
-//! 状態・定数・文言は全対象 OS 分をここで定義し、後続の OS 実装（#899〜#902）は画面を触らない。
+//! 状態・定数・文言は全対象 OS 分をここで定義し、OS 実装は画面を触らない。
 //! OS 固有の操作 UI は置かない。Web の `requestPermission()` も「開始」と同じ同期区間で呼ぶため
 //! 専用ボタンは要らない。
 //!

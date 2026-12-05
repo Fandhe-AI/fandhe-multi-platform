@@ -1,11 +1,11 @@
-//! Phase 11（端末機能の拡充ループ、親 #85）型サンプル「地図表示」（Issue #273）。
+//! 型サンプル「地図表示」。
 //! 地点を選ぶと OS が決まった範囲の地図を静止画 1 枚で返し、画面に描く。
 //! `FANDHE_PROXY_APP=map_view_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod map_view_show;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。座標の検証と OS 呼び出しは effect
 //! ドライバ（`fandhe-cap-map-view` の `driver.rs`）が [`take_request`] で要求を観測して行い、[`finish`] で結果を
-//! 注入する。本画面は二重要求防止・世代照合・文言だけを持つ。全 OS 分の文言は (a) で確定する。
+//! 注入する。本画面は二重要求防止・世代照合・文言だけを持つ。全 OS 分の文言をここで確定する。
 //!
 //! # 結果を混同しない理由
 //!

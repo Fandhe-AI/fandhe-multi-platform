@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #108）型サンプル「音楽ライブラリ」（Issue #482）。
+//! 型サンプル「音楽ライブラリ」。
 //! 「曲の一覧を読む」ボタン → 端末内の曲のタイトルとアーティストを OS の返す順で先頭 20 件だけ
 //! 読んで一覧にする 1 画面。`FANDHE_PROXY_APP=music_library_list` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -9,8 +9,8 @@
 //! `crates/fandhe-cap-music-library/src/driver.rs` が [`take_request`] で要求を観測し [`finish_list`] で結果を注入する
 //! （`pedometer_read.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（macOS / Windows / iOS / Android）の文言・状態をここで確定済みで、後続の OS 実装
-//! （#483 / #484 / #485）は本画面を触らない。起動時には読まない（許可ダイアログを開いただけで
+//! 全対象 OS（macOS / Windows / iOS / Android）の文言・状態をここで確定済みで、OS 実装は
+//! 本画面を触らない。起動時には読まない（許可ダイアログを開いただけで
 //! 出さないため）。
 //!
 //! # 0 曲と失敗の区別

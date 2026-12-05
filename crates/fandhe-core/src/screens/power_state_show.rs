@@ -1,17 +1,17 @@
-//! Phase 11 の拡充ループ（親 #1128）型サンプル「電源状態」（Issue #1274）。
+//! 型サンプル「電源状態」。
 //! 電池残量・充電状態・省電力モード・熱状態を 1 画面に並べる。`FANDHE_PROXY_APP=power_state_show`
 //! で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod power_state_show;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。表示用の型は device 側と別に持ち、写像は呼び出し側
-//! （`fandhe-cap-power-state` の `driver.rs`、Web は #1277 の `fandhe-web-dom`）が行う
+//! （`fandhe-cap-power-state` の `driver.rs`、Web は `fandhe-web-dom`）が行う
 //! （`text_scale_preview` と同じ「コアは device に依存できないので複製する」判断）。
 //!
 //! 操作 UI は無い（1 秒間隔の pull のみ）。結果は [`finish_read`] で注入する。`Read` の後に
 //! エラーが来たら前回値を捨てる（最後の値を出し続けない、契約表 1）。
 //!
-//! 全対象 OS の文言をここで確定済みで、後続の OS 実装は本画面を触らない。
+//! 全対象 OS の文言をここで確定済みで、OS 実装は本画面を触らない。
 
 use crate::Screen;
 

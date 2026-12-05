@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #89）型サンプル「機械学習モデル推論」（Issue #289）。
+//! 型サンプル「機械学習モデル推論」。
 //! 「推論する」で固定の線形モデルに固定入力を渡して 1 回推論し、出力・期待値・所要時間を
 //! 表示する 1 画面。「壊れたモデルで試す」は OS がモデルを拒否することを確かめるための
 //! 失敗系のボタン。`FANDHE_PROXY_APP=ml_infer` で選ばれ、
@@ -8,7 +8,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-ml-inference` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_infer`] で状態を進める。全対象 OS（macOS / iOS / Windows /
-//! Android）で同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。
+//! Android）で同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。
 //!
 //! ```text
 //! Idle/Done/Failed --ボタン--> Requested (generation += 1, 前回の結果を消す)

@@ -1,11 +1,11 @@
-//! Phase 11 の拡充ループ型サンプル「ワンタイムコードの入力」（親 #121、Issue #585、a）。
+//! 型サンプル「ワンタイムコードの入力」。
 //! `FANDHE_PROXY_APP=otp_input` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod otp_input;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。ヒントの OS 呼び出しは effect ドライバ
 //! （`fandhe-cap-autofill-otp` の `driver.rs`）が [`take_hint_request`] で観測して行い、[`finish_hint`] で結果を注入する。
-//! Web の WebOTP 待ち受け（「SMS を待つ」）は `fandhe-web-dom`（c、#587）が [`take_wait_request`] /
-//! [`finish_wait`] で同じ形に乗せる。全 OS 分の状態・定数・文言は (a) で確定している。Web は
+//! Web の WebOTP 待ち受け（「SMS を待つ」）は `fandhe-web-dom` が [`take_wait_request`] /
+//! [`finish_wait`] で同じ形に乗せる。全 OS 分の状態・定数・文言はここで確定している。Web は
 //! 起動後に対応可否が決まるため、[`current_screen`] ではなく固定画面 [`fixed_screen`] を使う。
 //!
 //! # 結果を混同しない理由

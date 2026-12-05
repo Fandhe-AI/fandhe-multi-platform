@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #97）型サンプル「ピクチャ・イン・ピクチャ」（Issue #364）。
+//! 型サンプル「ピクチャ・イン・ピクチャ」。
 //! 「小窓にする」「小窓をやめる」の 2 ボタンで、実行時に生成した単色映像（5 色を 1 秒ごとに切り替え）を
 //! OS の小窓へ出す 1 画面。`FANDHE_PROXY_APP=pip_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! `fandhe-cap-picture-in-picture` の `driver.rs` が [`take_command`] で要求を観測し、
 //! [`apply_update`] で通知を注入する（`audio_play.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（macOS / iOS / Android / Web）の状態・文言をここで確定済みで、後続の OS 実装は本画面を
+//! 全対象 OS（macOS / iOS / Android / Web）の状態・文言をここで確定済みで、OS 実装は本画面を
 //! 触らない。ボタンは Web の `mount` が `Screen` を作り直さない制約のため状態によらず常に出す。
 //!
 //! ```text

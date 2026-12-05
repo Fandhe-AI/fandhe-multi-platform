@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #137）型サンプル「アプリの言語」（Issue #1073）。
+//! 型サンプル「アプリの言語」。
 //! 「言語を読む」ボタン → OS から「アプリが使う言語のタグ」と「設定の出どころ」を 1 回読んで表示し、
 //! 設定の場所を文章で案内する 1 画面。`FANDHE_PROXY_APP=per_app_language_show` で選ばれ、
 //! `fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる（`screens/mod.rs` の
@@ -8,7 +8,7 @@
 //! `fandhe-cap-per-app-language` の `driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
 //! （`device_identifier_show.rs` と同型。読み取りは全 OS で同期のため読み取り中の相は置かない）。
 //!
-//! 全対象 OS の文言・状態をここで確定済みで、後続の OS 実装（#1074・#1075）は本画面を触らない。
+//! 全対象 OS の文言・状態をここで確定済みで、OS 実装は本画面を触らない。
 
 use crate::{Screen, WidgetId};
 

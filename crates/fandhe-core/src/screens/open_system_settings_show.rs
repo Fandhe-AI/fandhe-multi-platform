@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #171）型サンプル「OS の設定画面を開く」（Issue #798）。
+//! 型サンプル「OS の設定画面を開く」。
 //! 自アプリの設定・通知の設定を開く 2 ボタンだけの 1 画面。
 //! `FANDHE_PROXY_APP=open_system_settings_show` で選ばれ、`crates/fandhe-gallery/src/screens/
 //! registry.rs` の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod open_system_settings_show;` と対）。
@@ -7,7 +7,7 @@
 //! 置き場」節の制約どおり）。OS 呼び出しは機能 crate の effect ドライバ
 //! （`crates/fandhe-cap-open-system-settings/src/driver.rs`）が [`take_request`] で要求を観測して行い、[`finish_open`] で
 //! 結果を注入する。本画面は二重押し防止と文言だけを持ち、全対象 OS（Windows・iOS・Android）の
-//! 文言をここで決める（後続の OS 実装は画面を触らない）。
+//! 文言をここで決める（OS 実装は画面を触らない）。
 //!
 //! # 結果を混同しない理由
 //!

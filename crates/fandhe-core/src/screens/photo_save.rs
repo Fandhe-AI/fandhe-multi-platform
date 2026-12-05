@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1121）型サンプル「写真の保存」（Issue #1254）。
+//! 型サンプル「写真の保存」。
 //! 説明文と「画像を 1 枚保存」ボタンだけの 1 画面。`FANDHE_PROXY_APP=photo_save` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod photo_save;` と対）。入力欄を持たないのは、保存する画像を
@@ -8,7 +8,7 @@
 //! 「新規画面ファイルの置き場」節の制約どおり）。PNG の検査と OS 呼び出しは effect ドライバが
 //! [`take_request`] で要求を観測して行い、[`finish_save`] で結果を注入する。本画面は
 //! 二重押し防止と文言だけを持つ。保存先ごとの完了文言（iOS / macOS・Android・Windows）は
-//! (a) で全 OS 分を確定しておき、後続の OS 別 PR は共通ファイルに触れない。
+//! 全 OS 分をここで確定しており、OS 別の実装は共通ファイルに触れない。
 //!
 //! # 結果を混同しない理由
 //!
