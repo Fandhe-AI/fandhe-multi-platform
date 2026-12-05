@@ -1,4 +1,4 @@
-//! file-picker（tsv-parse を含む）の Web 実装（`wasm32` 専用、#1515 で `fandhe-web-dom` の `file_picker.rs` から移した）。
+//! file-picker（tsv-parse を含む）の Web 実装（`wasm32` 専用）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。`<input type="file">` の生成・購読・解放は `fandhe_platform_web` の隠した input の
 //! 土台（`open_file_input`・`close_input`・`read_file`）が持ち、本モジュールは「開く → 読む → 3 値で返す」だけを書く。
@@ -23,9 +23,9 @@ use crate::{MAX_FILE_BYTES, PickedFile, sanitize_picked_name};
 
 /// 土台で入力を引く機能の id。
 const ID: &str = "file-picker";
-/// 画面で開けなかったときの案内（移す前の `fandhe-web-dom` と同じ文言）。
+/// 画面で開けなかったときの案内。
 const UNAVAILABLE: &str = "このブラウザではファイル選択を使えません";
-/// 画面で読めなかったときの案内（移す前と同じ文言）。
+/// 画面で読めなかったときの案内。
 const READ_FAILED: &str = "ファイルを読み取れませんでした";
 
 /// 結果の 3 値（選択・キャンセル `Ok(None)`・失敗）。
@@ -66,7 +66,7 @@ pub(crate) fn drive<S: 'static>(state: &S, applier: &Applier<S>, hooks: PickHook
     applier.apply(hooks.mark_picking);
     let done_applier = applier.clone();
     let opened = pick(InputOwner::Mount(applier.mount_id()), move |result| {
-        // 画面の文言は移す前と同じ（上限超過だけ上限値入り、他の失敗は読み取り失敗）。
+        // 画面の文言: 上限超過だけ上限値入り、他の失敗は読み取り失敗。
         let result = result.map_err(|e| match e {
             FilePickerError::InvalidInput(_) => to_message(e),
             _ => READ_FAILED.to_string(),

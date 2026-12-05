@@ -1,10 +1,10 @@
-//! macOS / iOS 向けカスタム URL scheme 受信（Issue #1215・#1217）。`driver::platform_url_scheme` の macOS・iOS 分岐から使われる。macOS は
+//! macOS / iOS 向けカスタム URL scheme 受信。`driver::platform_url_scheme` の macOS・iOS 分岐から使われる。macOS は
 //! `macos/fandhe_macos_url_scheme.m` が登録する Apple Event `kAEGetURL` ハンドラ、iOS は
 //! `ios/fandhe_ios_url_scheme.m` が scene 通知（旧経路は共通層の delegate の `application:openURL:options:` が合流）
 //! と、起動通知の `launchOptions`（コールドスタート）から
 //! [`fandhe_rust_url_scheme_received`] が呼ばれる（いずれも `build.rs` がコンパイルする）。
 //!
-//! iOS は scene 形態のため URL・ホーム画面ショートカット（Issue #425）とも
+//! iOS は scene 形態のため URL・ホーム画面ショートカットとも
 //! `ios/fandhe_ios_scene.m` の通知経由で届く。
 //!
 //! 受け口 [`INBOX`] はプロセス全体の static で、UI ができる前（コールドスタート）に

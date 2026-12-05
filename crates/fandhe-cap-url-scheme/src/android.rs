@@ -1,12 +1,12 @@
-//! Android 向けカスタム URL scheme 受信（Issue #1218）。`driver::platform_url_scheme` の Android 分岐から使われ、
-//! Java 側 `UrlSchemeLifecycle`（起動時と `onNewIntent` を共通層の `deliverIntents` で配る、#1325）が
+//! Android 向けカスタム URL scheme 受信。`driver::platform_url_scheme` の Android 分岐から使われ、
+//! Java 側 `UrlSchemeLifecycle`（起動時と `onNewIntent` を共通層の `deliverIntents` で配る）が
 //! `UrlSchemeHelper.deliver` 経由で [`Java_com_fandhe_platform_UrlSchemeHelper_nativeOnUrlSchemeReceived`] を呼ぶ。
 //!
 //! 受け口 [`INBOX`] はプロセス全体の static で、UI ができる前（コールドスタート）に
 //! 届いた URL もここに溜まる。検査・保持は共通側の `crate::contract::UrlInbox`
 //! に任せ、本モジュールは JNI の橋渡しだけを持つ。URL は秘密値を含みうるためログへ出さない。
 //! JNI 署名は Java の native 宣言と本ファイルの 2 か所で `(String) -> void` に一致させる
-//! （本 crate を選んだアプリにだけ Java が入るので no-op スタブは要らない、#1194）。
+//! （本 crate を選んだアプリにだけ Java が入るので no-op スタブは要らない）。
 
 use crate::contract::{InboxSnapshot, SCHEME, UrlInbox, UrlScheme};
 use crate::error::UrlSchemeError;

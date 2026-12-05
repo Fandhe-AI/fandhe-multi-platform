@@ -1,4 +1,4 @@
-//! Android 向けファイル選択（Issue #874、Phase 11 型サンプル「ファイル選択」の Android 経路、案 B）。`crate::driver` の Android 経路から呼ばれ、
+//! Android 向けファイル選択。`crate::driver` の Android 経路から呼ばれ、
 //! 提示は `FilePickerHelper.request(Activity, long)`（static）、結果は `nativeOnFilePickerResult` で 1 度だけ届く pull 型 bridge。
 //!
 //! iOS/Android は `FilePicker` trait を通らない（`crate::contract` の doc 参照）。Java 側の責務は「提示 → requestId 付きで 1 回だけ通知 →
@@ -61,7 +61,7 @@ pub(crate) fn request_file_pick(request_id: u64) -> bool {
 /// `launch()` 例外等を一律ここへ畳んでいる。詳細分類は行わない）。
 ///
 /// `fd` の所有権を受け取り、この関数内で読み切って close する。名前の検証より **先に** fd の所有権を取る（後続のどの失敗経路でも
-/// `file` の drop で必ず 1 回 close され、detach 済み fd がリークしない。codex P1）。検証と読み取りは
+/// `file` の drop で必ず 1 回 close され、detach 済み fd がリークしない）。検証と読み取りは
 /// `picked_from_document`（`fandhe-device`）が担う。
 #[allow(unsafe_code)]
 fn decode_file_pick_result(
@@ -94,7 +94,7 @@ fn decode_file_pick_result(
     picked_from_document(code, file, raw_name.as_deref()).map_err(FilePickerError::from)
 }
 
-/// `FilePickerHelper.nativeOnFilePickerResult`（Java 側）から呼ばれる JNI エクスポート関数（Issue #874、案 B）。
+/// `FilePickerHelper.nativeOnFilePickerResult`（Java 側）から呼ばれる JNI エクスポート関数。
 ///
 /// [`decode_file_pick_result`] で `PickedFile` へ変換し、`crate::driver::bridge::deliver` へ届ける。`request_id` が現在追跡中の
 /// 要求と不一致（プロセス死後の再配送・旧要求の遅延到着）なら `deliver` が黙って捨てる。受け取った内容はログ出力・保存を一切行わない

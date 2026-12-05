@@ -1,5 +1,4 @@
-//! Android 向け BLE 周辺機器役の実装（Issue #1123、親 #164 の b-android。骨格は #1122）。
-//! 本 crate の `driver` の Android 経路から [`AndroidPeripheral`]
+//! Android 向け BLE 周辺機器役の実装。本 crate の `driver` の Android 経路から [`AndroidPeripheral`]
 //! （`crate::contract::BlePeripheral` 実装）が使われる。契約と守る範囲は
 //! `crate::contract` のモジュール doc が SSOT。
 //!

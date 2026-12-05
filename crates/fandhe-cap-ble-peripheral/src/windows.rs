@@ -1,4 +1,4 @@
-//! Windows 向け BLE の周辺機器役実装（Issue #1101）。本 crate の `driver` の Windows 経路
+//! Windows 向け BLE の周辺機器役実装。本 crate の `driver` の Windows 経路
 //! （`platform_ble_peripheral`）から呼ばれ、WinRT `GattServiceProvider` で固定のサービス UUID 1 つ・
 //! 読み取り専用の特性 1 つを公開する。契約と守る範囲は `crate::contract` のモジュール
 //! doc、状態の写像（`BluetoothError` / アドバタイズ status → 事象）はそこの純関数が SSOT。

@@ -1,4 +1,4 @@
-//! url-scheme の Web（wasm32）実装（#1519 で `fandhe-web-dom` の `url_scheme` から移した。契約は `contract` の「Web（wasm32）」）。
+//! url-scheme の Web（wasm32）実装（契約は `contract` の「Web（wasm32）」）。
 //!
 //! - 受信: `web+fandhe` のハンドラや manifest の `shortcuts` が自ページを開き直すと、URL はクエリ `url` に載る。
 //!   公開入口（[`WebUrlScheme`]）と DOM 出力の画面（`driver` の wasm32 版 effect）の先に呼ばれた方が [`snapshot`] で 1 回だけ読み、

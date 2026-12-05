@@ -1,10 +1,9 @@
-//! url-scheme（カスタム URL scheme `fandhe://` の受信）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。
+//! url-scheme（カスタム URL scheme `fandhe://` の受信）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 扱う範囲は「OS から push で届いた URL 文字列を検査し、最新 1 件を保持して画面が読めるようにする」ところまで。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS / iOS は `apple`、Android は
 //! `android` と `android/java` の Java、Windows は `windows`）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を
-//! 1 crate に集める。Web はクエリ `url` の受信と `web+fandhe` の登録（`web.rs`、#1519 で `fandhe-web-dom` から移した。
-//! 契約は `contract` の「Web（wasm32）」）。
+//! 1 crate に集める。Web はクエリ `url` の受信と `web+fandhe` の登録（`web.rs`。契約は `contract` の「Web（wasm32）」）。
 //!
 //! # 依存方向
 //!
@@ -16,8 +15,8 @@
 //!
 //! # Android の受け口
 //!
-//! `UrlSchemeLifecycle`（非公開 provider）が共通層の `deliverIntents` で起動時と `onNewIntent` を `UrlSchemeHelper.deliver` へ配る
-//! （#1325）。`deliver` は `ACTION_VIEW` のうち https（deep-link の受信箱へ）と `fandhe://web-auth`（web-auth-session の
+//! `UrlSchemeLifecycle`（非公開 provider）が共通層の `deliverIntents` で起動時と `onNewIntent` を `UrlSchemeHelper.deliver` へ配る。
+//! `deliver` は `ACTION_VIEW` のうち https（deep-link の受信箱へ）と `fandhe://web-auth`（web-auth-session の
 //! コールバック。code・state を本受信箱へ流さない）を除いて渡す。利用者の `MainActivity` には何も書かせない。
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）

@@ -1,6 +1,6 @@
-//! iOS 向けファイル選択（Issue #873、案 B）。`crate::driver` の iOS 経路から [`present_file_picker`] が呼ばれ、`ios/fandhe_ios_file_picker.m`
+//! iOS 向けファイル選択。`crate::driver` の iOS 経路から [`present_file_picker`] が呼ばれ、`ios/fandhe_ios_file_picker.m`
 //! （`UIDocumentPickerViewController`）が提示する。他の端末機能の実装と異なり `FilePicker` トレイトを **通らない**
-//! （`crate::contract` の doc「案 B」参照）。提示関数は即時 return し、結果は非同期に [`fandhe_rust_file_picker_outcome`] 経由で
+//! （`crate::contract` の doc 参照）。提示関数は即時 return し、結果は非同期に [`fandhe_rust_file_picker_outcome`] 経由で
 //! `crate::driver::bridge` へ直接届く。ブロッキング待ちが無いため、ワーカースレッド・mailbox は持たない。
 //!
 //! `unsafe` は FFI の呼び出しと、受け口のポインタを読む 1 行、`#[unsafe(no_mangle)]` に限る。読み取り・8 MiB 判定・EOF の扱いは
@@ -17,7 +17,7 @@ unsafe extern "C" {
     fn fandhe_ios_file_picker_pick(request_id: u64) -> i32;
 }
 
-/// `ios/fandhe_ios_file_picker.m` の delegate から呼ばれる `extern "C"` エクスポート関数（Issue #873、案 B）。契約（`.m` ファイル冒頭コメント）:
+/// `ios/fandhe_ios_file_picker.m` の delegate から呼ばれる `extern "C"` エクスポート関数。契約（`.m` ファイル冒頭コメント）:
 ///   `code`: 0 = 選択（`path_ptr`/`path_len` が tmp コピーの絶対パスを指す UTF-8 バイト列）・1 = キャンセル・それ以外 = 内部エラー。
 ///   0 以外では `path_ptr` を参照しない。
 ///
@@ -57,7 +57,7 @@ extern "C" fn fandhe_rust_file_picker_outcome(
     fandhe_runtime::request_repaint();
 }
 
-/// iOS 提示関数（Issue #873、案 B）。`crate::driver` のモバイル版 `drive_mobile_with` から呼ばれる。`request_id` は `bridge::begin` が
+/// iOS 提示関数。`crate::driver` のモバイル版 `drive_mobile_with` から呼ばれる。`request_id` は `bridge::begin` が
 /// 払い出すプロセス内一意な ID（画面の `generation` ではない）。即時 return（`.m` 側が `dispatch_async(main)` へ提示処理を積んで戻る）
 /// ため、呼び出し元をブロックしない。iOS は常に `true`（`.m` 側の `fandhe_ios_file_picker_pick` は常に 0）を返し、提示失敗
 /// （top view controller 不在等）も code 2 で非同期に通知する（`.m` ファイル冒頭コメント参照）。戻り値 `false` は Android の JNI 失敗専用

@@ -1,4 +1,4 @@
-//! カスタム URL scheme の受信（Phase 11 の拡充ループ、親 #1116、Issue #1215）。
+//! カスタム URL scheme の受信。
 //!
 //! 扱う範囲は「OS から push で届いた URL 文字列を検査し、最新 1 件を保持して画面が
 //! 読めるようにする」ところまで。パース・ルーティングはしない（対応表
@@ -26,7 +26,7 @@
 //!
 //! # 各 OS の届き方（同じ契約で扱う）
 //!
-//! - macOS（Issue #1215）: Apple Event `kAEGetURL`。イベントループ開始前にハンドラを登録する。
+//! - macOS: Apple Event `kAEGetURL`。イベントループ開始前にハンドラを登録する。
 //!   winit 0.30 は自前の application delegate を登録し、差し替えると panic する。Apple Event
 //!   ハンドラ方式は delegate に触れないため、その delegate と衝突しない
 //! - iOS: シーン無しの delegate の `application:openURL:options:` と、起動通知の `launchOptions`
@@ -36,7 +36,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` が実装する（#1519 で `fandhe-web-dom` から移した）。
+//! 本 crate の `web.rs` が実装する。
 //! [`UrlScheme`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も `platform_url_scheme()` の wasm32 分岐で実装を返す
 //! （begin / poll は足さない）。
 //!
@@ -47,10 +47,10 @@
 //! - `snapshot` は常に `Ok`。クエリの受け取りはどのブラウザでもでき、ハンドラの登録 API が無いこと（Safari など）は受信の失敗ではない
 //! - 受け口（static の `UrlInbox`）と 1 回限りの読み込みは、公開入口と DOM 出力の画面で共有する（起動時の URL はページに 1 つで、
 //!   別々に読むと同じ URL を 2 回数えるため）
-//! - 登録（`registerProtocolHandler`）は trait に無く、DOM 出力の画面のボタンだけが持つ（移す前と同じ。`Ok` は「登録を要求した」まで）。
+//! - 登録（`registerProtocolHandler`）は trait に無く、DOM 出力の画面のボタンだけが持つ（`Ok` は「登録を要求した」まで）。
 //!   `#[fandhe::main]` の Web で受けるには、アプリが自分で登録するか基礎 manifest に `protocol_handlers` を書く
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じに
-//!   動かす。ショートカットの状態の注入は app-shortcuts の wasm32 版 `driver::drive_app_shortcuts` へ分け、2 つの合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かす。
+//!   ショートカットの状態の注入は app-shortcuts の wasm32 版 `driver::drive_app_shortcuts` へ分け、2 つの合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
 //! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない。URL・例外は `console` へ出さない
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）

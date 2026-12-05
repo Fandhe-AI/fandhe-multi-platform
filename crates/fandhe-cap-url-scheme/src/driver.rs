@@ -1,7 +1,5 @@
-//! Phase 11 の拡充ループ（親 #1116）型サンプル「カスタム URL scheme」（Issue #1215）の
-//! effect ドライバ。`fandhe_core::screens::url_scheme_show`（端末依存ゼロ）へ、
-//! `crate::contract::UrlScheme` が持つ受信状態を注入する
-//! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
+//! カスタム URL scheme の effect ドライバ。`fandhe_core::screens::url_scheme_show`（端末依存ゼロ）へ、`crate::contract::UrlScheme` が持つ
+//! 受信状態を注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`fandhe-cap-gamepad` の `drive` と同型）。
 //!
 //! # pull 型のポーリング
@@ -14,10 +12,9 @@
 //!
 //! # 実装のある OS
 //!
-//! macOS・iOS（`apple` mod、Issue #1215・#1217）、Android（`android` mod、Issue #1218）と Windows
-//! （`windows` mod、Issue #1216）。他 OS は
+//! macOS・iOS（`apple` mod）、Android（`android` mod）と Windows（`windows` mod）。他 OS は
 //! [`UnsupportedUrlScheme`] 固定で、画面には「未対応」と出る。
-//! Web は [`platform_url_scheme`] の wasm32 分岐が本 crate の `web.rs` の実装を返す（#1519 で `fandhe-web-dom` から移した）。
+//! Web は [`platform_url_scheme`] の wasm32 分岐が本 crate の `web.rs` の実装を返す。
 //! DOM 出力の画面は同名の wasm32 版 `url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、
 //! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
@@ -192,8 +189,8 @@ pub use dom::url_scheme_show_effect;
 
 #[cfg(target_arch = "wasm32")]
 mod dom {
-    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1519 で `fandhe-web-dom` から移した。
-    //! 挙動は移す前と同じ）。受け口と 1 回限りの読み込みは公開入口（`crate::web::WebUrlScheme`）と共有する。
+    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる。
+    //! 受け口と 1 回限りの読み込みは公開入口（`crate::web::WebUrlScheme`）と共有する。
     //! ショートカットの状態は注入しない（app-shortcuts の Web の部分。2 つの合成は呼ぶ側の demo が持つ）。
     //! マウントごとの資源を持たないので `on_mount_release` は要らない。
 
@@ -244,7 +241,7 @@ mod tests {
         assert!(crate::contract::validate_url(INTENT_URL, SCHEME).is_ok());
     }
 
-    /// Swift 側（macOS の App Intents、Issue #1148）が画面側の定数と同じ文字列を持つ。
+    /// Swift 側（macOS の App Intents）が画面側の定数と同じ文字列を持つ。
     #[test]
     fn intent_swift_matches_screen_constants() {
         use fandhe_core::screens::url_scheme_show::{INTENT_TITLE, INTENT_URL};
@@ -344,7 +341,7 @@ mod tests {
         assert_eq!(show::registration_text(&state), "");
     }
 
-    /// Web の登録の結果から画面の結果と文言への写し（#1519 で移す前の web-dom と同じ）。
+    /// Web の登録の結果から画面の結果と文言への写し。
     #[test]
     fn web_register_result_maps_each_outcome() {
         use crate::web::RegisterOutcome as R;

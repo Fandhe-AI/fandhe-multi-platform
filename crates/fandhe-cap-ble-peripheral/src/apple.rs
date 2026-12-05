@@ -1,4 +1,4 @@
-//! iOS / macOS 向け BLE の周辺機器役の実装（Issue #778 macOS、#779 iOS）。
+//! iOS / macOS 向け BLE の周辺機器役の実装。
 //! 本 crate の `driver` の macOS 経路と `ios`（委譲）から呼ばれ、
 //! CoreBluetooth `CBPeripheralManager` 実装（`apple/fandhe_apple_ble_peripheral.m`、`build.rs` が
 //! iOS / macOS でコンパイル・リンクする）を `unsafe extern "C"` 2 関数で

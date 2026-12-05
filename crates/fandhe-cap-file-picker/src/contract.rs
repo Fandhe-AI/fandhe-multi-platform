@@ -1,4 +1,4 @@
-//! ファイル選択ダイアログの契約（Phase 11、Issue #872）。
+//! ファイル選択ダイアログの契約。
 //!
 //! `Clipboard`/`Tts` と同じ request/response の一発呼び出し型（1 回の `pick()` = 1 回のダイアログ）。[`FilePicker`] トレイトの
 //! 同期契約はデスクトップ（macOS/Windows）専用。
@@ -29,7 +29,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
+//! Web の実装は本 crate の `web.rs`。
 //! 隠した `<input type="file">` の結果は `change` の後に届くため [`FilePicker::pick`] の同期の戻り値では返せず、同期の
 //! `platform_file_picker()` は wasm32 でも `Err`（固定の案内）のまま。iOS・Android と同じく begin / poll / discard を使う。
 //!
@@ -42,13 +42,12 @@
 //!   上限超過 → `Err(InvalidInput("file_picker size"))`、読み取り失敗 → `Err(Internal("file_picker read"))`。キャンセル（`cancel`・
 //!   ファイル 0 件の `change`）→ `Ok(None)`。結果を置いたら `fandhe_runtime::request_repaint()` で次フレームを起こす
 //! - discard: 記録を捨て、土台の `close_input` で input と購読を外す。ブラウザの選択画面は閉じないが、確定を待たずに次の begin を
-//!   通す（`cancel` を出さないブラウザでは確定が来ず、#1511 のように確定まで busy にすると戻れないため）
+//!   通す（`cancel` を出さないブラウザでは確定が来ず、確定まで busy にすると戻れないため）
 //! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `file_pick`・`tsv_import`。マウントごと）と共有しない（input は
-//!   要求ごとに独立した要素で、片方の解放が他方を壊さないため。#1512〜#1514 の例外と同じ）。iOS・Android の slot の共有と
+//!   要求ごとに独立した要素で、片方の解放が他方を壊さないため）。iOS・Android の slot の共有と
 //!   受け取り待ちへの移し替えは wasm32 では使わない。バイト列は poll で渡すまでの間だけ記録に持つ
 //! - tsv-parse の公開入口は足さない。利用者は `begin_file_pick` の結果を `fandhe_core::tsv::parse_tsv` へ渡す（ネイティブと同じ）
-//! - DOM 出力の画面（`file_pick_effect`・`tsv_import_effect`）の挙動は移す前と同じ。どちらも土台を使い、画面の破棄で土台がそのマウントの
-//!   input を閉じる
+//! - DOM 出力の画面（`file_pick_effect`・`tsv_import_effect`）はどちらも土台を使い、画面の破棄で土台がそのマウントの input を閉じる
 //! - 期限は張らない。`pagehide` でも閉じない。ファイル名・中身・例外の `message` はログへ出さない
 
 use crate::error::FilePickerError;
