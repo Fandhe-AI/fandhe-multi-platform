@@ -1,7 +1,7 @@
-//! file-watch（選んだフォルダの作成・更新・削除の監視） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! file-watch（選んだフォルダの作成・更新・削除の監視） の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`file_watch_show_effect`）と、DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が
-//! wasm32 版の `driver::file_watch_show_effect` を渡す）。Web 実装（`web`。#1514 で `fandhe-web-dom` から移した）は wasm32 の
+//! wasm32 版の `driver::file_watch_show_effect` を渡す）。Web 実装（`web`）は wasm32 の
 //! `platform_file_watch()`・公開入口 [`begin_file_watch_scan`] / [`poll_file_watch_scan`] / [`discard_file_watch_scan`]・
 //! DOM 出力の画面が使う。フォルダ選択は `fandhe-device` の `file_picker` に残る共有部品を使う。
 //! 守る範囲は監視の開始失敗を成功にしないことと、停止・破棄時の OS 監視資源の解放で、OS 側の通知の取りこぼし・

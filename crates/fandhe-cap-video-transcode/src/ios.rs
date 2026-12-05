@@ -1,4 +1,4 @@
-//! iOS 向け動画の変換実装（Issue #1016 b-ios）。
+//! iOS 向け動画の変換実装。
 //! `driver::platform_video_transcode` の iOS 経路から呼ばれ、macOS と共用の
 //! `AVAssetWriter` + `AVAssetExportSession` 実装（`crate::apple::AppleVideoTranscode`）を返す。
 //! dispatch・画面・文言は触らない。

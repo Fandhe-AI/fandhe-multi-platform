@@ -1,4 +1,4 @@
-//! macOS 向けフォルダ変更監視実装（Issue #1410）。`macos/fandhe_macos_file_watch.m`（CoreServices の
+//! macOS 向けフォルダ変更監視実装。`macos/fandhe_macos_file_watch.m`（CoreServices の
 //! FSEventStream。`build.rs` が macOS 分岐でコンパイルする）を
 //! `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `fandhe-cap-file-watch/src/driver.rs` の macOS 経路から UI スレッドで呼ばれ、契約は `fandhe_cap_file_watch`。

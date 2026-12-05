@@ -1,4 +1,4 @@
-//! デスクトップのカメラ撮影の共通部分（Issue #1674）。同時 1 件・取り消し・解放を持つ。
+//! デスクトップのカメラ撮影の共通部分。同時 1 件・取り消し・解放を持つ。
 //!
 //! 契約は `docs/architecture/desktop-camera-capture.md`。OS の呼び出しは `windows.rs`・`macos.rs`
 //! （`Handle`・`close`・`Session::capture`）に置く。

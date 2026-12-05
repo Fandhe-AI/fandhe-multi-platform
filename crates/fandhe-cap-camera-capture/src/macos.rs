@@ -1,4 +1,4 @@
-//! macOS のカメラ撮影（Issue #1674）。`macos/fandhe_macos_camera.m`（AVFoundation）で既定のカメラから 1 枚撮る。
+//! macOS のカメラ撮影。`macos/fandhe_macos_camera.m`（AVFoundation）で既定のカメラから 1 枚撮る。
 //!
 //! 同時 1 件・取り消し・解放は `desktop.rs`。C ABI の契約は `.m` の冒頭。
 //!

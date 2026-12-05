@@ -1,4 +1,4 @@
-//! video-transcode の Web（wasm32）のエンジン（#1514 で `fandhe-web-dom` から移した）。
+//! video-transcode の Web（wasm32）のエンジン。
 //!
 //! 実行時に作った元動画（[`fill_source_frame_bgra`](crate::fill_source_frame_bgra)、1280×720・15 fps・30 フレーム）を WebCodecs の
 //! `VideoEncoder` で 640×360 へ符号化し、`VideoDecoder` で復号し直した結果（[`Encoded`]）を返す。縮小は符号化器に任せる（仕様の MUST scale）。

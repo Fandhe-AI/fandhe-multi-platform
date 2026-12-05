@@ -1,4 +1,4 @@
-//! iOS 向けカメラ実装（Issue #751）。`crate::platform_camera_capture`（`cfg(target_os = "ios")` 分岐）から
+//! iOS 向けカメラ実装。`crate::platform_camera_capture`（`cfg(target_os = "ios")` 分岐）から
 //! 構築される。
 //!
 //! 実装は `unsafe extern "C"` で `ios/fandhe_ios_camera.m`（本 crate の `build.rs` が iOS
@@ -70,8 +70,7 @@ impl Camera for IosCamera {
             3 => return Err(CameraError::Cancelled("camera")),
             // 4 = 内部エラー（presenter 不在・エンコード失敗・二重呼び出し等、
             // `fandhe_ios_camera.m` 冒頭コメントの契約）。機種としてカメラが
-            // 使えないわけではないため `Unsupported` にせず区別する
-            // （PR #791 レビュー指摘: Internal errors reported as unsupported）。
+            // 使えないわけではないため `Unsupported` にせず区別する。
             _ => return Err(CameraError::Internal("camera bridge")),
         }
 

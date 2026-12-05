@@ -1,4 +1,4 @@
-//! camera-capture の Web 実装（`wasm32` 専用、#1516 で `fandhe-web-dom` の `camera_capture.rs` から移した）。
+//! camera-capture の Web 実装（`wasm32` 専用）。
 //!
 //! 契約は crate doc の「Web（wasm32）」節。ストリーム・`<video>`・`<canvas>` の生成と解放は `fandhe_platform_web` のカメラの土台
 //! （`open_camera`・`Camera`。drop 1 か所で止まる）が持ち、本モジュールは「開く → 映像の準備を待つ → 元の寸法の RGBA を読む」と、

@@ -1,4 +1,4 @@
-//! Windows 向け動画の変換（Issue #1015）。`Windows.Media.Transcoding.MediaTranscoder` で
+//! Windows 向け動画の変換。`Windows.Media.Transcoding.MediaTranscoder` で
 //! 実行時に作った元動画（1280×720・15 fps・30 フレーム）を小さい動画の MP4 へ 1 回変換する。
 //!
 //! 呼び出し元: `driver::platform` の Windows 経路がワーカースレッドから

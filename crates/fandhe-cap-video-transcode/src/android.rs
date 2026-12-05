@@ -1,4 +1,4 @@
-//! Android 向け動画の変換実装（Issue #1017、親 #340 の b-android）。
+//! Android 向け動画の変換実装。
 //! `driver::platform_video_transcode` の Android 経路から、ドライバのワーカースレッドで呼ばれ、
 //! `VideoTranscodeHelper.transcode(Context, ...)`（static）を同期 JNI で 1 回呼ぶ。Java 側は `VideoTranscodeHelper`
 //! （`MediaCodec` で元動画を作り、復号・縮小・符号化し、`MediaMuxer` で MPEG-4）。
