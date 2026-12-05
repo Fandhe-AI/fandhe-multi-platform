@@ -1,4 +1,4 @@
-//! Android 向け触覚フィードバック実装（Issue #1092、#1187）。`driver.rs` の effect ドライバから egui スレッドで
+//! Android 向け触覚フィードバック実装。`driver.rs` の effect ドライバから egui スレッドで
 //! 同期に呼ばれ、Java の `HapticsHelper.tap(Context)`（static、`Vibrator.vibrate`）を JNI で呼ぶ。
 //! 非同期コールバックを持たないため mailbox を介さず、戻り値を [`decode_haptics_result`] で写すだけで済む。
 //! Java が返す結果コード（SSOT は `HapticsHelper.RESULT_*`）: 0 = 要求を渡した（サイレント・システム触覚オフでは

@@ -1,4 +1,4 @@
-//! Windows 向け触覚フィードバック実装（Issue #1091）。`driver.rs` の Windows
+//! Windows 向け触覚フィードバック実装。`driver.rs` の Windows
 //! 経路から呼ばれ、WinRT `VibrationDevice` / `SimpleHapticsController` で軽い振動を
 //! 1 回要求する（`Haptics` トレイトを実装。呼び出し側がワーカースレッドで呼ぶ前提、
 //! `.get()` が同期待ちのため）。

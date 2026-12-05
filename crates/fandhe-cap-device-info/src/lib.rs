@@ -1,5 +1,5 @@
-//! device-info（端末・OS 情報: OS 名と版・機種・メモリ量・空き容量）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! 画面ボタンの押下ごとに 1 回だけ同期で読む（macOS・Windows・iOS・Android）。Web（`navigator.userAgentData` 等）は `web.rs` が実装し（#1509）、
+//! device-info（端末・OS 情報: OS 名と版・機種・メモリ量・空き容量）の機能 crate（REQ-21 / TASK-21.4）。
+//! 画面ボタンの押下ごとに 1 回だけ同期で読む（macOS・Windows・iOS・Android）。Web（`navigator.userAgentData` 等）は `web.rs` が実装し、
 //! 版と機種が Promise で届くため wasm32 だけの [`begin_device_info`] / [`poll_device_info`] / [`discard_device_info`] で読む
 //! （同期の `platform_device_info()` は wasm32 では `Unsupported`）。
 //! `fandhe-gallery` の画面登録から effect `device_info_show_effect` が呼ばれる。
@@ -54,7 +54,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::{begin_device_info, discard_device_info, platform_device_info, poll_device_info};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// OS 実装（`macos.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::DeviceInfoError;

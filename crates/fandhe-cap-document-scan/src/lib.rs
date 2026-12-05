@@ -1,18 +1,17 @@
 //! 機能 crate「書類スキャン」（document-scan）。契約（本ファイル）・effect ドライバ（`driver`）・
 //! iOS の FFI（`ios`、`ios/*.m`）・Android の JNI（`android`、`android/java/*`）・機能宣言
-//! （`Cargo.toml` の `[package.metadata.fandhe]`）をこの crate に持つ（TASK-21.3 / Issue #1171、
+//! （`Cargo.toml` の `[package.metadata.fandhe]`）をこの crate に持つ（TASK-21.3、
 //! 構造の設計は `docs/architecture/consumer-app-structure.md`）。
 //! 利用側は [`document_scan_show_effect`] を画面（`fandhe_core::screens::document_scan_show`）の
 //! effect として登録する。Activity 再生成では Android の入口から [`reset_pending_tracking`] を呼ぶ。
 //! egui・winit・`fandhe-device` には依存しない。
 //!
-//! 書類スキャンの抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/document-scan.json`、親 #145、Issue #747）。
+//! 書類スキャンの抽象（対応表 `docs/device/capabilities/document-scan.json`）。
 //!
 //! 扱う範囲は「OS のスキャン UI を出し、返ってきた 1 ページ目の画像を表示する」ことまで。
 //! 2 ページ目以降・PDF 化・文字認識・保存・共有は扱わない。対象は iOS（`VisionKit` の
-//! `VNDocumentCameraViewController`、実体は #748）と Android（ML Kit Document Scanner、
-//! 実体は #1125。#1124 ではスタブ）。macOS・Windows は `no`、Web は対象外。effect ドライバ
+//! `VNDocumentCameraViewController`）と Android（ML Kit Document Scanner）。
+//! macOS・Windows は `no`、Web は対象外。effect ドライバ
 //! （`driver.rs`）が本モジュールの trait を呼び、OS 層が実装する。
 //!
 //! # 契約
@@ -20,7 +19,7 @@
 //! - **結果の三値**（契約表 10）: 「スキャンした」（[`DocumentScanOutcome::Scanned`]）/
 //!   「キャンセル」（[`DocumentScanOutcome::Cancelled`]。利用者が閉じた。失敗にしない）/
 //!   失敗（[`DocumentScanFailure`] の理由別、非対応を含む）
-//! - **失敗の理由**（写像表。iOS 欄は #748 への指示）:
+//! - **失敗の理由**（写像表）:
 //!
 //! | 状況 | iOS | Android | 返す値 |
 //! | --- | --- | --- | --- |
@@ -56,13 +55,13 @@
 //!   - UI の提示は main queue で行う
 //!   - 権限の応答時にアプリが前面になければ、UI を出さず `Interrupted` を返す
 //!   - 結果を共有状態へ入れた直後に `fandhe_runtime::request_repaint` を呼ぶ
-//!   - `UIImage` は長辺 2048 画素以下に縮めてから JPEG へ変換して渡す（親 #145 の実装方針。
-//!     もともと 2048 以下なら描き直さない）。縮小は OS 層の義務で、Rust 側では縮めない
+//!   - `UIImage` は長辺 2048 画素以下に縮めてから JPEG へ変換して渡す（もともと
+//!     2048 以下なら描き直さない）。縮小は OS 層の義務で、Rust 側では縮めない
 //!   - 結果は撮影 UI が閉じたのを確かめてから返す（遷移中は遷移の完了を待って閉じる）
 //!   - 提示の完了コールバックが猶予（5 秒）内に来なければ `Internal` で確定する。この失敗だけは
 //!     撮影 UI が出ていない前提で先に返し、遅れて出た UI は提示の完了後に閉じる
 //!   - `imageOfPageAtIndex:` の前に `pageCount` を確かめる
-//! - **OS 層の義務** Android（#1125 が trait doc を変えずに実装する）:
+//! - **OS 層の義務** Android:
 //!   - `try_begin_present` が true のときだけ launch する。`getStartScanIntent` の Task は main executor で受ける
 //!   - オプションは `setGalleryImportAllowed(false)`・`setPageLimit(1)`・JPEG。更新ダイアログは出さない
 //!   - 結果の処理（読み込み・縮小・`Bitmap` の recycle）は main 以外の単一スレッドで行う

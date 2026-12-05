@@ -1,4 +1,4 @@
-//! haptics の Web 経路（親 #1090、Issue #1091。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! haptics の Web 経路。
 //!
 //! 同期の入口 [`WebHaptics`]: `driver::platform_haptics()` の wasm32 分岐が返し、`navigator.vibrate` で軽い振動を
 //! 1 回要求する。`#[fandhe::main]`（egui の canvas）のアプリと、`driver` の wasm32 版の画面 effect（DOM 出力）の両方が使う。

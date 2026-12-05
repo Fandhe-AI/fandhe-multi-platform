@@ -1,10 +1,10 @@
-//! Phase 11（親 #1090）型サンプル「触覚フィードバック」（Issue #1091）の effect ドライバ。
+//! 「触覚フィードバック」の effect ドライバ。
 //! `fandhe_core::screens::haptics_tap`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::Haptics` で OS へ軽い振動 1 回を要求して `CompletionSender`
 //! 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! Web（wasm32）は `web.rs` の `WebHaptics`（`navigator.vibrate`。#1490 で `fandhe-web-dom` から移した）を返し、
+//! Web（wasm32）は `web.rs` の `WebHaptics`（`navigator.vibrate`）を返し、
 //! DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す。
 //! 契約（`Ok` の意味・`Unsupported` の条件・連打）の SSOT は `crate::contract`。
 //!
@@ -231,7 +231,7 @@ mod tests {
         state
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");

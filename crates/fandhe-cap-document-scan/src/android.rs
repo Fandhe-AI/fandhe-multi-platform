@@ -1,10 +1,10 @@
-//! Android 向け書類スキャン（ML Kit Document Scanner、親 #145、Issue #1125。契約は
+//! Android 向け書類スキャン（ML Kit Document Scanner。契約は
 //! crate ルート `lib.rs`）。`driver.rs` の Android 経路（dispatch）から
 //! [`implementation`] が呼ばれる。Java 側 `DocumentScanHelper` が Google Play services の撮影 UI を出し、
 //! 1 ページ目を長辺 2048 以下の JPEG にして返す。
 //!
 //! 流れ: `scan` → JNI `DocumentScanHelper.scan(Activity, id, maxBytes)`（static。利用者の `MainActivity` に
-//! 受け口は要らない。Activity への参加は `DocumentScanLifecycle`、#1257）→ Java が UI スレッドで前面・
+//! 受け口は要らない。Activity への参加は `DocumentScanLifecycle`）→ Java が UI スレッドで前面・
 //! Google Play services を確認し、撮影 UI の起動直前に `nativeTryBeginPresent`（本ファイルの export が
 //! `driver::try_begin_present` を呼ぶ）で期限切れ・差し替えと排他にする → 結果を worker で JPEG 化し
 //! ページのファイルを消してから `nativeOnDocumentScanResult(id, kind, pageCount, jpeg)` →

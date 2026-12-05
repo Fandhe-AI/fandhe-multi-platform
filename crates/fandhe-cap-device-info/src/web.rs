@@ -1,4 +1,4 @@
-//! device-info の Web 経路（`navigator.userAgentData`・`userAgent`・`deviceMemory`。旧 #1307、#1509 で `fandhe-web-dom` から移した）。
+//! device-info の Web 経路（`navigator.userAgentData`・`userAgent`・`deviceMemory`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ読み取り（`browser::start`）を使う。
 //! - 公開入口: `driver::begin_device_info` が [`begin_read`] で呼び、結果を `driver::bridge::SLOT` へ置く

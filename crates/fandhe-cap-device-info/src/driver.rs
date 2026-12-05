@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1131）型サンプル「端末・OS 情報」（Issue #1304）の effect ドライバ。
-//! `fandhe_core::screens::device_info_show`（端末依存ゼロ）の要求を `take_request` で観測し、
+//! 「端末・OS 情報」の effect ドライバ。`fandhe_core::screens::device_info_show`（端末依存ゼロ）の要求を `take_request` で観測し、
 //! `crate::contract::DeviceInfo` を UI スレッドから同期で 1 回だけ読んで、結果を
 //! `CompletionSender` 経由で注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。契約の SSOT は
@@ -9,9 +8,9 @@
 //!
 //! [`platform_device_info`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、
-//! iOS: `ios`（#1305）、Android: `android`（#1306））。それ以外は
+//! iOS: `ios`、Android: `android`）。それ以外は
 //! `UnsupportedDeviceInfo` 固定で、ダミーの成功実装へは倒さない。
-//! Web（wasm32、#1509）は版と機種が Promise で届くため本経路を通らず、[`begin_device_info`] / [`poll_device_info`] /
+//! Web（wasm32）は版と機種が Promise で届くため本経路を通らず、[`begin_device_info`] / [`poll_device_info`] /
 //! [`discard_device_info`] と、DOM 出力の画面用の同名の wasm32 版 `device_info_show_effect`（`fandhe_platform_web::Applier`
 //! を受け取る）が `bridge` の同じ要求の追跡を使う（`contract` の「Web（wasm32）」）。読み取りは `web.rs`。
 //!
