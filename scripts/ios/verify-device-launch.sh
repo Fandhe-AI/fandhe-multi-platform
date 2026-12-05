@@ -1,83 +1,33 @@
 #!/usr/bin/env bash
-# TASK-1.4 系（REQ-1、Issue #567、親: #565）: iPhone 実機（無料 Apple ID の
-# Personal Team・free provisioning 前提）への fandhe アプリのビルド・実署名・
-# インストール・起動確認を行う。計測（コールドスタート・フレームレート等）は
-# 一切含まない（それらは scripts/ios/measure-cold-start.sh 等、有償 Apple Developer
-# Program（Issue #12）完了後のスコープ）。
+# iPhone 実機（無料 Apple ID の Personal Team・free provisioning 前提）への fandhe アプリのビルド・実署名・
+# インストール・起動確認を行う（TASK-1.4 系 / REQ-1）。計測は含まない（scripts/ios/measure-cold-start.sh 等、
+# 有償 Apple Developer Program〔Issue #12〕完了後のスコープ）。
+# - 由来: measure-cold-start.sh のフェーズ 1〜3（接続確認・cargo build → .app 手組み → .mobileprovision 埋め込み →
+#   entitlements 抽出 → codesign）を、計測なしの起動確認専用に独立実装する（あちらは Xcode 16 必須の --console 計測を含む）。
+#   規約（フェーズ分割・決定的パス受け渡し・進捗ログは stderr／結果は stdout）は build-simulator-app.sh に倣う。
+# - 範囲: 前提検査 → 接続確認 → プロファイル確保 → ビルド → 実署名 → インストール → 起動コマンド送出まで。起動後の判定は
+#   人間の目視に委ねる（devicectl に logcat・screencap 相当が無く libimobiledevice 等の追加依存が要るため。Android 版
+#   scripts/android/verify-android-launch.sh とは粒度が異なる）。uninstall は既定で行わない。
+# - 署名: Personal Team は wildcard のプロファイルを発行できない。platforms/apple/project.yml の FandheIosApp
+#   （bundle id com.fandhe.iosapp、CODE_SIGN_STYLE: Automatic）を `-allowProvisioningUpdates` でビルドさせてプロファイルを
+#   自動生成させ、その .mobileprovision を手組みの Rust/winit 製 FandheIosApp（fandhe-gallery）へ流用する。
 #
-# 位置づけ・重複回避:
-# - scripts/ios/measure-cold-start.sh のフェーズ 1〜3（実機接続確認・cargo build →
-#   .app 手組み → .mobileprovision 埋め込み → entitlements 抽出 → codesign 実署名）が
-#   前例。本スクリプトは同じ手順を「計測なしの起動確認専用」として独立実装する
-#   （measure-cold-start.sh は Xcode 16 必須の --console 計測を含み目的が異なるため、
-#   無理に共通化しない）。
-# - scripts/ios/build-simulator-app.sh・verify-simulator-render.sh のフェーズ分割・
-#   決定的パス受け渡し・進捗ログは標準エラー出力／結果は標準出力という規約を踏襲する。
-# - scripts/android/verify-android-launch.sh（Issue #566）と同じ「実機起動確認」タスクの
-#   姉妹実装。ただし粒度は完全には揃っていない。本スクリプトが行うのは
-#   前提検査 → 接続確認 → プロファイル確保 → ビルド → 実署名 → インストール → 起動コマンド
-#   の送出までで、起動後の判定は人間による目視確認に委ねる。Android 側が持つ
-#   logcat によるクラッシュ検出・adb screencap によるスクリーンショット証跡取得に
-#   相当する機械的判定は、iOS では devicectl に同等機能がなく別ツール
-#   （libimobiledevice 等）の追加依存が必要になるため実装していない。
-#   また後片付け（uninstall）は既定では行わず、目視確認のためアプリを端末に残す
-#   （FANDHE_IOS_UNINSTALL_AFTER=1 指定時のみ uninstall する）。
-#
-# 無料 Apple ID（Personal Team）はプロビジョニングプロファイルを wildcard 発行できないため、
-# platforms/apple/project.yml の iOS ホストターゲット FandheIosApp（bundle id
-# com.fandhe.iosapp、CODE_SIGN_STYLE: Automatic）を Xcode の
-# `-allowProvisioningUpdates` でビルドさせ、Personal Team 向けのプロファイルを
-# 自動生成させたうえで、生成された .mobileprovision を実配布対象の Rust/winit 製
-# FandheIosApp（fandhe-gallery、こちらは Xcode ターゲット化されていない手組みバンドル）
-# へ流用する。
-#
-# platforms/apple/project.yml には iOS ホストターゲット FandheIosApp（bundle id
-# com.fandhe.iosapp）を本 PR で追加済み。project.yml が未反映のまま古い
-# Fandhe.xcodeproj を使っている環境では、フェーズ 1（profile）で明確なエラーにより
-# 停止する（後述）。
-#
-# 環境変数インターフェース:
-#   FANDHE_IOS_DEVICE_UDID        既定: 空（`xcrun devicectl list devices` から接続中の
-#                                  iOS 実機を自動解決。複数台接続時は候補を列挙して停止）。
-#                                  値・候補一覧はログへそのまま出力しない
-#                                  （末尾数桁のマスク表示のみ、security.md 準拠）。
-#   FANDHE_DEVELOPMENT_TEAM       既定: 空（未指定時は `security find-identity -v -p
-#                                  codesigning` の証明書から Team ID を自動解決する。
-#                                  scripts/apple/verify-device-launch-watchos.sh・
-#                                  verify-visionos-device-launch.sh と同じ命名。曖昧な
-#                                  場合は候補件数のみ報告し停止する。値そのものは
-#                                  ログへ出力しない）。
-#   FANDHE_IOS_PROVISIONING_PROFILE 既定: 空（未指定時は上記の自動生成・自動解決を行う）。
-#                                  指定時は、自動選定経路と同じ 4 条件（bundle id・
-#                                  development team・対象実機・有効期限）を検証した
-#                                  うえで採用する（Issue #567 5 巡目レビュー指摘）。
-#                                  この検証を迂回する手段は用意しない（6 巡目レビュー
-#                                  指摘: fail-open な迂回経路は署名前の必須検証を無効化
-#                                  するため fail-closed のみを許容する）。検証不能・
-#                                  不一致の場合は原因別のエラーメッセージ（no-bundle-match /
-#                                  team-mismatch / device-not-provisioned / expired）で
-#                                  対処方法を案内したうえで停止する。
-#   FANDHE_IOS_CODESIGN_IDENTITY  既定: 空（未指定時はプロファイルの証明書と
-#                                  `security find-identity -v -p codesigning` を SHA1
-#                                  ハッシュで突き合わせ自動解決。曖昧な場合は候補数のみ
-#                                  報告し、手動確認コマンドを案内して停止する）。
-#   FANDHE_IOS_UNINSTALL_AFTER    既定: 空（起動確認後もアプリを端末に残し、目視確認できる
-#                                  ようにする）。値 "1" を指定した場合のみ起動確認後に
-#                                  uninstall する。
-#   FANDHE_IOS_DESTINATION_TIMEOUT xcodebuild -destination-timeout に渡す秒数（既定: 120）。
-#                                  無線（localNetwork）接続端末では DDI（Developer Disk
-#                                  Image）マウントに時間がかかるため、実測で 15 秒では
-#                                  不足することを確認済み（Issue #567 実機検証）。
-#   FANDHE_ITEMS_URL              既定: 空。指定時は `http_fetch` 型サンプルの取得先を
-#                                  ビルド時に焼き込み（`fandhe-cap-http-get` の
-#                                  `option_env!("FANDHE_ITEMS_URL")`）、`.app` の
-#                                  Info.plist に LAN 限定の ATS 例外
-#                                  （NSAllowsLocalNetworking）と
-#                                  NSLocalNetworkUsageDescription を差し替える
-#                                  （Issue #660）。ストア提出パイプライン
-#                                  （scripts/build/）はこの経路を通らない。
-#                                  ビルド後は unset すること。
-#
+# 環境変数（値・個体識別子はログへ出さない。UDID・SHA1 は末尾数桁のマスク表示のみ。security.md）:
+#   FANDHE_IOS_DEVICE_UDID        既定: 空（`xcrun devicectl list devices` から接続中の iOS 実機を自動解決。複数台なら候補を列挙して停止）。
+#   FANDHE_DEVELOPMENT_TEAM       既定: 空（署名証明書から Team ID を自動解決。曖昧なら候補件数のみ報告して停止。
+#                                  命名は verify-device-launch-watchos.sh・verify-visionos-device-launch.sh と同じ）。
+#   FANDHE_IOS_PROVISIONING_PROFILE 既定: 空（自動生成・自動解決）。指定時も自動選定と同じ 4 条件（bundle id・development team・
+#                                  対象実機・有効期限）を検証してから採用する。署名前の必須検証を無効化しないため迂回手段は無い（fail-closed）。不一致・検証不能は原因別
+#                                  （no-bundle-match / team-mismatch / device-not-provisioned / expired）に案内して停止する。
+#   FANDHE_IOS_CODESIGN_IDENTITY  既定: 空（プロファイルの証明書と `security find-identity -v -p codesigning` を SHA1 ハッシュで
+#                                  突き合わせて自動解決。曖昧なら候補数のみ報告し、手動確認コマンドを案内して停止）。
+#   FANDHE_IOS_UNINSTALL_AFTER    既定: 空（起動確認後もアプリを残して目視確認できるようにする）。"1" の時のみ uninstall する。
+#   FANDHE_IOS_DESTINATION_TIMEOUT xcodebuild -destination-timeout の秒数（既定: 120）。無線（localNetwork）接続は
+#                                  DDI（Developer Disk Image）マウントに時間がかかり、15 秒では不足する（実機で確認済み）。
+#   FANDHE_ITEMS_URL              既定: 空。指定時は `http_fetch` 型サンプルの取得先をビルド時に焼き込み（`fandhe-cap-http-get` の
+#                                  `option_env!("FANDHE_ITEMS_URL")`）、`.app` の Info.plist に LAN 限定の ATS 例外
+#                                  （NSAllowsLocalNetworking）と NSLocalNetworkUsageDescription を差し替える。ストア提出パイプライン
+#                                  （scripts/build/）はこの経路を通らない。ビルド後は unset すること。
 
 # 使い方:
 #   scripts/ios/verify-device-launch.sh                # 全フェーズを順に実行
@@ -144,29 +94,25 @@ app_name="FandheIosApp"
 bundle_id="com.fandhe.iosapp"
 fandhe_target="aarch64-apple-ios"
 fandhe_bin_name="fandhe-gallery-desktop"
-# Info.plist・entitlements は機能 crate の宣言とアプリ設定から生成する（Issue #1194。project.yml の
-# FandheIosApp も生成した entitlements を指す）。バンドルへの配置は scripts/ios/stage-info-plist.sh。
+# Info.plist・entitlements は機能 crate の宣言とアプリ設定から生成する（project.yml の FandheIosApp も
+# 生成した entitlements を指す）。バンドルへの配置は scripts/ios/stage-info-plist.sh。
 "${repo_root}/scripts/build/gen-gallery.sh" || fail "cargo fandhe gen に失敗しました"
 
 app_dir="${out_dir}/${app_name}.app"
 profile_state_file="${out_dir}/resolved-provisioning-profile-path"
 
 # --- デバイス UDID 解決 ------------------------------------------------------
-# `xcrun devicectl list devices` のテキスト表は "unavailable" が正規表現
-# `connected|available` に部分一致してしまい、利用不能な端末を利用可能と誤判定する
-# バグが実機で再現した（Issue #567 7 巡目レビュー指摘 M1。例:
-# "unavailable" 状態の端末が `grep -Ei 'connected|available'` に一致する）。
-# `--json-output` + python3 で構造的に判定する（他の JSON 解決関数と同方針）。
+# `xcrun devicectl list devices` のテキスト表は "unavailable" が正規表現 `connected|available` に部分一致し、
+# 利用不能な端末を利用可能と誤判定する。`--json-output` + python3 で構造的に判定する。
 # 実機の `connectionProperties`（実データで確認済み）:
 #   - pairingState: "paired" であること（未ペアリングは対象外）
-#   - tunnelState: "unavailable" の場合は到達不能（除外）。"disconnected"
-#     （通常の待機状態。devicectl が install/launch 時に必要に応じてトンネルを
-#     再確立する）・"connected"（現在接続中）はいずれも利用可能として候補に含める。
-#     "connected" は優先的にソートする（同じペアリング済み候補内でのタイブレークのみ。
-#     除外条件にはしない。scripts/apple/verify-device-launch-watchos.sh と同方針）。
+#   - tunnelState: "unavailable" は到達不能（除外）。"disconnected"（通常の待機状態。devicectl が install/launch 時に
+#     必要に応じてトンネルを再確立する）・"connected"（現在接続中）はいずれも候補に含める。"connected" は優先的に
+#     ソートする（同じペアリング済み候補内のタイブレークのみ。除外条件にはしない。
+#     scripts/apple/verify-device-launch-watchos.sh と同方針）。
 #   - hardwareProperties.platform == "iOS" で iPhone 以外（ペアリング済み Watch 等）を除外
-# A03 対策の核。以降 install/launch には UDID のみを渡す。値・候補名はログへ
-# 出力しない（候補列挙時もモデル名のみ表示し、個体名は出力しない。S6 参照）。
+# A03 対策の核。以降 install/launch には UDID のみを渡す。値・候補名はログへ出力しない
+# （候補列挙時もモデル名のみ表示し、個体名は出力しない）。
 resolve_device_udid() {
   local override="${FANDHE_IOS_DEVICE_UDID:-}"
   if [[ -n "${override}" ]]; then
@@ -234,16 +180,13 @@ PYEOF
   printf '%s\n' "${sorted}" | cut -f2
 }
 
-# codesign 用の署名 ID（SHA1）集合に対応する証明書の development team（Team ID）を
-# 集める（resolve_development_team 専用ヘルパー）。`security find-identity -v -p
-# codesigning` の CN 末尾の括弧書き（例: "(<証明書 ID>)"）は証明書 ID であって
-# Team ID ではないため使わない（Issue #567 実機検証で判明。CN 末尾を Team ID として
-# 誤採用すると、後続のプロファイル検証が team-mismatch で必ず失敗する）。Team ID は
-# 証明書 subject の OU フィールドに入っているため、`security find-certificate -a -Z -p`
-# で全証明書の SHA-1 hash + PEM を取得し、対象 SHA1 に一致する PEM だけを
-# `openssl x509 -noout -subject` に通して OU を抜き出す。証明書名での部分一致検索
-# （find-certificate -c "<name>"）は同名証明書で誤って別証明書を拾うため使わない。
-# 値（Team ID・証明書内容）はログへ出力しない。
+# codesign 用の署名 ID（SHA1）集合に対応する証明書の development team（Team ID）を集める
+# （resolve_development_team 専用ヘルパー）。`security find-identity -v -p codesigning` の CN 末尾の括弧書き
+# （"(<証明書 ID>)"）は証明書 ID であって Team ID ではないため使わない（誤採用すると後続のプロファイル検証が
+# team-mismatch で必ず失敗する）。Team ID は証明書 subject の OU にあるため、`security find-certificate -a -Z -p`
+# で全証明書の SHA-1 hash + PEM を取得し、対象 SHA1 に一致する PEM だけを `openssl x509 -noout -subject` に
+# 通して OU を抜き出す。証明書名での部分一致検索（find-certificate -c "<name>"）は同名証明書で別証明書を拾うため
+# 使わない。値（Team ID・証明書内容）はログへ出力しない。
 resolve_team_ids_for_sha1s() {
   local target_sha1s_file="$1"
   local certs_file
@@ -292,12 +235,10 @@ PYEOF
 }
 
 # --- development team（Team ID）解決 -----------------------------------------
-# FANDHE_DEVELOPMENT_TEAM が既に注入されていればそれを使う（scripts/apple/
-# verify-device-launch-watchos.sh・verify-visionos-device-launch.sh と同じ命名。
-# project.yml には書かず環境変数からのみ注入する方針）。未指定時は
-# `security find-identity -v -p codesigning` の有効な署名 ID（SHA1）を集め、
-# resolve_team_ids_for_sha1s で証明書 subject の OU から Team ID を求め、
-# 一意に決まる場合のみ採用する。値そのものはログへ出力しない。
+# FANDHE_DEVELOPMENT_TEAM が注入されていればそれを使う（project.yml には書かず環境変数からのみ注入する方針）。
+# 未指定時は `security find-identity -v -p codesigning` の有効な署名 ID（SHA1）を集め、
+# resolve_team_ids_for_sha1s で証明書 subject の OU から Team ID を求め、一意に決まる場合のみ採用する。
+# 値そのものはログへ出力しない。
 resolve_development_team() {
   local override="${FANDHE_DEVELOPMENT_TEAM:-}"
   if [[ -n "${override}" ]]; then
@@ -340,13 +281,10 @@ resolve_development_team() {
 }
 
 # --- 端末 OS バージョン解決（DDI 不整合の事前情報用） -------------------------
-# 受け取る udid（CoreDevice 識別子）で `xcrun devicectl device info details
-# --device <udid>` を直接呼ぶため、他関数のような「一覧から identifier で
-# 引き当てる」処理自体が無く、hardwareProperties.udid との取り違えは発生しない
-# （Issue #567 3 巡目レビューで確認済み。実機でも 26.6.1 と正しく表示された）。
-# JSON 出力（--json-output のみが公式にサポートされたスクリプト用インターフェース）
-# から osVersionNumber を再帰的に探して返す。取得に失敗しても致命的にせず空文字を
-# 返す（DDI マウント失敗時のガイダンス表示を補強する目的の best-effort 情報のため）。
+# 受け取る udid（CoreDevice 識別子）で `xcrun devicectl device info details --device <udid>` を直接呼ぶ。
+# JSON 出力（--json-output のみが公式にサポートされたスクリプト用インターフェース）から osVersionNumber を再帰的に
+# 探して返す。取得に失敗しても致命的にせず空文字を返す（DDI マウント失敗時のガイダンス表示を補強する
+# best-effort 情報のため）。
 resolve_device_os_version() {
   local udid="$1"
   local json_file
@@ -387,14 +325,10 @@ PYEOF
 }
 
 # --- 端末の接続形態解決（無線 vs USB。DDI マウント失敗時のガイダンス用） ---------
-# 受け取る udid は resolve_device_udid が返す CoreDevice 識別子（トップレベル
-# "identifier"）。`xcrun devicectl list devices --json-output` の各要素も
-# トップレベル "identifier" で対象端末を選び、connectionProperties.transportType
-# を返す（"localNetwork" | "wired" 等）。以前は hardwareProperties.udid と比較して
-# おり、resolve_device_udid が返す identifier とは別物のため常に不一致となる
-# バグがあった（実機で「接続形態: 不明」と誤表示されることを確認、Issue #567
-# 3 巡目レビュー）。取得失敗時は空文字を返し best-effort に留める
-# （resolve_device_os_version と同方針）。
+# 受け取る udid は resolve_device_udid が返す CoreDevice 識別子（トップレベル "identifier"）。
+# `xcrun devicectl list devices --json-output` の各要素をトップレベル "identifier" で引き当て、
+# connectionProperties.transportType（"localNetwork" | "wired" 等）を返す。hardwareProperties.udid とは別物で、
+# 比較すると常に不一致になる。取得失敗時は空文字を返し best-effort に留める（resolve_device_os_version と同方針）。
 resolve_device_transport_type() {
   local udid="$1"
   local json_file
@@ -422,14 +356,10 @@ PYEOF
 }
 
 # --- 実機のハードウェア UDID 解決（ProvisionedDevices 照合用） -----------------
-# 受け取る coredevice_udid は resolve_device_udid と同じ CoreDevice 識別子
-# （トップレベル "identifier"）。xcrun devicectl list devices --json-output の
-# 各要素をトップレベル "identifier" で引き当て、.mobileprovision の
-# ProvisionedDevices に入る「ハードウェア UDID」（hardwareProperties.udid、
-# xcodebuild が使う値）を返す（この関数はもとから identifier で正しく比較できて
-# いた。resolve_device_transport_type の取り違えとは別物、Issue #567 3 巡目
-# レビューで確認済み）。取得失敗時は呼び出し元が fail する（プロファイル選定の
-# 必須条件のため best-effort にはしない）。
+# 受け取る coredevice_udid は resolve_device_udid と同じ CoreDevice 識別子（トップレベル "identifier"）。
+# `xcrun devicectl list devices --json-output` の各要素を "identifier" で引き当て、.mobileprovision の
+# ProvisionedDevices に入る「ハードウェア UDID」（hardwareProperties.udid、xcodebuild が使う値）を返す。
+# 取得失敗時は呼び出し元が fail する（プロファイル選定の必須条件のため best-effort にはしない）。
 resolve_device_hardware_udid() {
   local coredevice_udid="$1"
   local json_file
@@ -460,30 +390,24 @@ PYEOF
   printf '%s\n' "${hw_udid}"
 }
 
-# xcodebuild のビルドログ（target/ios-device-launch/xcodebuild-profile.log へ保存する）
-# は保存する時点でマスクを通す（scripts/apple/verify-visionos-device-launch.sh の
-# mask_secrets と同方針だが、あちらはログファイル自体は未加工のまま保存し stderr 表示
-# 時のみマスクする設計であるのに対し、本スクリプトはファイル本体を確実にマスク済みに
-# する。ログファイルを人間が Issue・PR に共有する運用のため security.md「ログ・エラー
-# メッセージにシークレットを出力しない」を保存物にも適用する）。
-# 渡された各値（Team ID・CoreDevice UDID・ハードウェア UDID・署名 ID・プロファイル
-# パス等）をリテラル置換した上で、UUID 形式トークン・`DEVELOPMENT_TEAM = <値>`
-# 形式のビルド設定行・`Signing Identity` 行（証明書の氏名・メールアドレスを含み得る）・
-# 40 桁の 16 進（証明書 SHA1）・$HOME（ユーザー固有パス）も汎用パターンで捕捉する。
+# xcodebuild のビルドログ（target/ios-device-launch/xcodebuild-profile.log へ保存する）は、保存する時点でマスクを通す。
+# scripts/apple/verify-visionos-device-launch.sh の mask_secrets は stderr 表示時のみマスクするのに対し、本スクリプトは
+# ファイル本体を確実にマスク済みにする（ログを人間が Issue・PR に共有する運用のため、security.md
+# 「ログ・エラーメッセージにシークレットを出力しない」を保存物にも適用する）。
+# 渡された各値（Team ID・CoreDevice UDID・ハードウェア UDID・署名 ID・プロファイルパス等）をリテラル置換した上で、
+# UUID 形式トークン・`DEVELOPMENT_TEAM = <値>` 形式のビルド設定行・`Signing Identity` 行（証明書の氏名・メール
+# アドレスを含み得る）・40 桁の 16 進（証明書 SHA1）・$HOME（ユーザー固有パス）も汎用パターンで捕捉する。
 #
-# 【注意】このマスクは既知パターンの伏せ字化に留まり、完全性を保証しない
-# （プロビジョニングプロファイル名等、想定外の形式で氏名・識別情報が漏れる余地は
-# 残る）。ログを Issue・PR へ共有する前に必ず内容を目視確認すること
-# （Issue #567 3 巡目レビュー・security.md 準拠）。
+# 【注意】このマスクは既知パターンの伏せ字化に留まり、完全性を保証しない（プロビジョニングプロファイル名等、
+# 想定外の形式で氏名・識別情報が漏れる余地は残る）。ログを Issue・PR へ共有する前に必ず内容を目視確認すること。
 mask_secrets() {
   local input
   input="$(cat)"
   local value
   for value in "$@" "${HOME}"; do
     if [[ -n "${value}" ]]; then
-      # value 未クォートだとパターン置換（${var//pattern/repl}）の pattern 側が
-      # グロブとして解釈される（例: value に "*" を含む場合に意図せず広く一致する）。
-      # クォートしてリテラル置換に固定する（Issue #567 7 巡目レビュー指摘 N3）。
+      # value 未クォートだとパターン置換（${var//pattern/repl}）の pattern 側がグロブとして解釈される
+      # （例: value に "*" を含むと意図せず広く一致する）。クォートしてリテラル置換に固定する。
       input="${input//"${value}"/<REDACTED>}"
     fi
   done
@@ -495,20 +419,13 @@ mask_secrets() {
 }
 
 # --- プロビジョニングプロファイルの検証・選定（共通処理） --------------------
-# 「bundle id 一致 / development team 一致 / 対象実機が ProvisionedDevices に
-# 含まれる / 有効期限内」の 4 条件を、自動選定経路（mode=select、
-# 存在する複数の profiles_dir を横断して候補を 1 件選ぶ）と明示指定経路
-# （mode=check、FANDHE_IOS_PROVISIONING_PROFILE で与えられた 1 件を検証する）の
-# 両方から同じ判定ロジックで検証する（Issue #567 5 巡目レビュー指摘: 明示指定経路が
-# 検証を迂回していた問題への対応。二重実装を避けるため evaluate() を共有する）。
-# select: 渡された全ディレクトリ（新パス・旧パスのうち存在する分。呼び出し元
-#   phase_profile が解決する）を横断して候補を集め、条件を満たす中で有効期限が
-#   最も新しいものを選ぶ（Issue #567 10 巡目レビュー指摘 P1: 新パスが存在する場合に
-#   旧パス側の有効なプロファイルを一切探索しないバグへの対応）。1 件も無ければ、
-#   全候補が共通してブロックされた最初の段階（bundle → team → device → 期限）を
-#   理由として報告する（元の逐次フィルタ実装と同じ優先順位）。
-# check: 指定 1 件が 4 条件を満たすか検証し、満たさなければ最初に外れた段階を
-#   理由として報告する。
+# 「bundle id 一致 / development team 一致 / 対象実機が ProvisionedDevices に含まれる / 有効期限内」の 4 条件を、
+# 自動選定経路（mode=select）と明示指定経路（mode=check、FANDHE_IOS_PROVISIONING_PROFILE の 1 件を検証）の
+# 両方で同じ判定ロジック（evaluate()）により検証する。
+# select: 渡された全ディレクトリ（新パス・旧パスのうち存在する分。呼び出し元 phase_profile が解決する）を横断して
+#   候補を集め、条件を満たす中で有効期限が最も新しいものを選ぶ。1 件も無ければ、全候補が共通してブロックされた
+#   最初の段階（bundle → team → device → 期限）を理由として報告する。
+# check: 指定 1 件が 4 条件を満たすか検証し、満たさなければ最初に外れた段階を理由として報告する。
 select_or_check_profile() {
   python3 - "$@" <<'PYEOF'
 import datetime
@@ -639,22 +556,18 @@ PYEOF
 }
 
 # --- フェーズ 1: profile ------------------------------------------------------
-# プロビジョニングプロファイルを確保する。FANDHE_IOS_PROVISIONING_PROFILE 指定時は
-# それを使う（select_or_check_profile の check モードで下記 4 条件を検証する）。
-# 未指定時は project.yml の FandheIosApp ホストターゲットを
-# `-allowProvisioningUpdates` でビルドさせ、Personal Team 向けに自動生成させたうえで
-# 保存先ディレクトリから bundle id・development team・対象実機・有効期限の 4 条件
-# （select_or_check_profile の select モード）を満たす候補中、有効期限が最も新しい
-# ものを選ぶ。条件を満たす候補が複数あっても曖昧エラーにはせず最新期限のものへ
-# 決定的に絞り込むため、追加の曖昧性検査は行わない。
+# プロビジョニングプロファイルを確保する。FANDHE_IOS_PROVISIONING_PROFILE 指定時はそれを使う
+# （select_or_check_profile の check モードで 4 条件を検証）。未指定時は project.yml の FandheIosApp
+# ホストターゲットを `-allowProvisioningUpdates` でビルドさせて Personal Team 向けに自動生成させ、保存先
+# ディレクトリから 4 条件（bundle id・development team・対象実機・有効期限。select モード）を満たす候補中、
+# 有効期限が最も新しいものを選ぶ。候補が複数あっても最新期限へ決定的に絞るため、追加の曖昧性検査は行わない。
 phase_profile() {
   local explicit="${FANDHE_IOS_PROVISIONING_PROFILE:-}"
   if [[ -n "${explicit}" ]]; then
     [[ -f "${explicit}" ]] || fail "FANDHE_IOS_PROVISIONING_PROFILE で指定されたファイルが見つかりません（値はログへ出力しません）。"
 
-    # 検証を迂回する手段は用意しない（fail-closed。6 巡目レビュー指摘）。
-    # 自動選定経路と同じ 4 条件（bundle id・team・対象実機・有効期限）を検証する
-    # ため、明示指定経路でも Team ID・対象実機のハードウェア UDID を先に解決する。
+    # 検証を迂回する手段は用意しない（fail-closed）。自動選定経路と同じ 4 条件を検証するため、
+    # 明示指定経路でも Team ID・対象実機のハードウェア UDID を先に解決する。
     local device_udid team_id hardware_udid
     device_udid="$(resolve_device_udid)"
     team_id="$(resolve_development_team)"
@@ -713,10 +626,8 @@ phase_profile() {
 
   local apple_dir="${repo_root}/platforms/apple"
   local xcodeproj_path="${apple_dir}/Fandhe.xcodeproj"
-  # project.yml が SSOT のため、.xcodeproj が未生成・project.yml より古い・
-  # FandheIosApp scheme が含まれていない（この PR より前に生成された環境で
-  # ターゲット追加が反映されていない）のいずれかであれば再生成する。
-  # xcodegen generate は冪等（generate-xcodeproj.sh 冒頭コメント参照）なので
+  # project.yml が SSOT のため、.xcodeproj が未生成・project.yml より古い・FandheIosApp scheme が含まれていない
+  # のいずれかなら再生成する。xcodegen generate は冪等（generate-xcodeproj.sh 冒頭コメント参照）なので
   # 都度実行のコストは小さく、無条件の毎回再生成より軽い判定に留める。
   local needs_regen=0
   if [[ ! -d "${xcodeproj_path}" ]]; then
@@ -746,9 +657,8 @@ phase_profile() {
   device_udid="$(resolve_device_udid)"
   log "実機（UDID 末尾: $(mask_tail "${device_udid}")）向けに FandheIosApp をビルドし、Personal Team のプロビジョニングプロファイルを自動生成させます。"
 
-  # DEVELOPMENT_TEAM は project.yml へ書かず環境変数からのみ注入する（既存の
-  # scripts/apple/verify-device-launch-watchos.sh・verify-visionos-device-launch.sh と
-  # 同方針）。CODE_SIGN_STYLE: Automatic でも DEVELOPMENT_TEAM 自体は必須のため、
+  # DEVELOPMENT_TEAM は project.yml へ書かず環境変数からのみ注入する（verify-device-launch-watchos.sh・
+  # verify-visionos-device-launch.sh と同方針）。CODE_SIGN_STYLE: Automatic でも DEVELOPMENT_TEAM 自体は必須のため、
   # 未指定時は codesign 用証明書から自動解決する（resolve_development_team 参照）。
   local team_id
   team_id="$(resolve_development_team)"
@@ -764,11 +674,10 @@ phase_profile() {
   確認してください。"
   log "実機のハードウェア UDID を解決しました（値はログへ出力しません）。"
 
-  # xcodebuild は既定 60 秒 destination 待ちのうえ、DDI（Developer Disk Image）が
-  # マウントできない場合でも「タイムアウトした」としか表示せず原因が読み取りにくい。
-  # -destination-timeout で早めに失敗させ、下記のログ検査で原因を補足する。
-  # 既定 120 秒: 無線（localNetwork）接続端末では DDI マウントに時間がかかり、実測で
-  # 15 秒では不足・120 秒で成功することを確認済み（Issue #567 実機検証）。
+  # xcodebuild は既定 60 秒 destination を待ち、DDI（Developer Disk Image）がマウントできない場合も
+  # 「タイムアウトした」としか表示せず原因が読み取りにくい。-destination-timeout で早めに失敗させ、
+  # 下記のログ検査で原因を補足する。既定 120 秒: 無線（localNetwork）接続では DDI マウントに時間がかかり、
+  # 15 秒では不足・120 秒で成功することを実機で確認済み。
   local destination_timeout="${FANDHE_IOS_DESTINATION_TIMEOUT:-120}"
   local -a xcodebuild_args=(
     -allowProvisioningUpdates
@@ -780,11 +689,10 @@ phase_profile() {
     build
   )
 
-  # DDI 不整合（Xcode 同梱 DDI が端末 iOS より古い）の事前情報として、Xcode ビルド番号・
-  # 端末 OS バージョン・接続形態（無線 vs USB）を表示する。バージョン比較による事前
-  # ブロックは行わない（新しい Xcode が新 OS に対応済みのケースを誤って弾かないため。
-  # あくまで失敗時のガイダンス強化が目的）。無線（localNetwork）接続の場合は DDI
-  # マウントが遅延・失敗しやすいため、ビルド前に警告を出す（実測の主因、Issue #567）。
+  # DDI 不整合（Xcode 同梱 DDI が端末 iOS より古い）の事前情報として、Xcode ビルド番号・端末 OS バージョン・
+  # 接続形態（無線 vs USB）を表示する。バージョン比較による事前ブロックは行わない（新しい Xcode が新 OS に対応済みの
+  # ケースを誤って弾かないため。失敗時のガイダンス強化が目的）。無線（localNetwork）接続は DDI マウントが
+  # 遅延・失敗しやすい（実測の主因）ため、ビルド前に警告を出す。
   local xcode_build_version device_os_version device_transport_type
   xcode_build_version="$(xcodebuild -version 2>/dev/null | awk '/Build version/{print $NF}')"
   device_os_version="$(resolve_device_os_version "${device_udid}")"
@@ -821,13 +729,10 @@ phase_profile() {
   必ず内容を目視確認してください。"
   fi
 
-  # Xcode 16 以降、プロビジョニングプロファイルの保存先が
-  # ~/Library/Developer/Xcode/UserData/Provisioning Profiles/ へ変更された（実測: 旧パス
-  # は未生成で新パスに 4 件存在。Issue #567）。ただし Xcode の更新・切り戻しや複数
-  # バージョン併用後は旧パス側にのみ有効なプロファイルが残る環境もあり得るため、
-  # 存在する方だけに絞らず両方を探索対象にする（新パスが存在すれば旧パスを
-  # 探索しない、という誤り方は過去の検証記録（非公開）の
-  # 「両方の位置をチェックする」契約に反する。Issue #567 10 巡目レビュー指摘 P1）。
+  # Xcode 16 以降、プロビジョニングプロファイルの保存先は ~/Library/Developer/Xcode/UserData/Provisioning Profiles/
+  # （新パス）に変わった。ただし Xcode の更新・切り戻しや複数バージョン併用で、旧パス
+  # （~/Library/MobileDevice/Provisioning Profiles）にのみ有効なプロファイルが残る環境もあるため、
+  # 存在する方だけに絞らず両方を探索対象にする。
   local profiles_dir_new="${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles"
   local profiles_dir_legacy="${HOME}/Library/MobileDevice/Provisioning Profiles"
   local -a profiles_dirs=()
@@ -844,18 +749,13 @@ phase_profile() {
     log "  - ${dir}"
   done
 
-  # bundle id・development team・対象実機（ProvisionedDevices）が一致し、かつ
-  # 有効期限内のプロファイルを選ぶ。判定条件は select_or_check_profile()（上部
-  # 共通処理）に集約しており、明示指定経路（mode=check）とロジックを共有する
-  # （Issue #567 5 巡目レビュー指摘）。`security cms -D` による復号と有効期限比較は
-  # plistlib（<date> を素の datetime として解釈できる）に任せることで、PlistBuddy
-  # の日時書式パースの脆さを避ける（build-simulator-app.sh が Info.plist 検査に
-  # python3 を使っている先例と同方針）。同一 bundle id のプロファイルが複数 Team・
-  # 複数端末向けに同居し得るため（実機検証で確認済み）、Team・端末不一致のものは
-  # 候補から除外する。ExpirationDate は plist 上 UTC を表す naive datetime として
-  # 復元されるため、比較対象の「今」も UTC 基準（datetime.now(timezone.utc) を
-  # naive 化）に揃える（ローカル時刻のまま比較すると UTC より進んだタイムゾーンで
-  # 早期に期限切れ誤判定する）。
+  # bundle id・development team・対象実機（ProvisionedDevices）が一致し、かつ有効期限内のプロファイルを選ぶ。
+  # 判定条件は select_or_check_profile()（上部共通処理）に集約し、明示指定経路（mode=check）とロジックを共有する。
+  # `security cms -D` による復号と有効期限比較は plistlib（<date> を素の datetime として解釈できる）に任せ、
+  # PlistBuddy の日時書式パースの脆さを避ける。同一 bundle id のプロファイルが複数 Team・複数端末向けに同居し得る
+  # ため（実機検証で確認済み）、Team・端末不一致のものは候補から除外する。ExpirationDate は plist 上 UTC を表す
+  # naive datetime として復元されるため、比較対象の「今」も UTC 基準（datetime.now(timezone.utc) を naive 化）に
+  # 揃える（ローカル時刻のまま比較すると UTC より進んだタイムゾーンで早期に期限切れと誤判定する）。
   local selection_output
   if ! selection_output="$(select_or_check_profile select "${bundle_id}" "${team_id}" "${hardware_udid}" "${profiles_dirs[@]}")"; then
     case "${selection_output}" in
@@ -893,10 +793,9 @@ phase_profile() {
 }
 
 # --- フェーズ 2: build ---------------------------------------------------
-# 実機向け crate ビルド。既定では計測用 feature を付けない（起動確認専用）。
-# `FANDHE_IOS_CARGO_FEATURES` を指定した場合のみ、その feature 付きでビルドする
-# （TASK-5.3 / Issue #571: 実機フレームレート計測で `frame-metrics` を渡すため。
-# 環境変数名・入力検証は scripts/ios/build-simulator-app.sh と同一の契約に揃える）。
+# 実機向け crate ビルド。既定では計測用 feature を付けない（起動確認専用）。`FANDHE_IOS_CARGO_FEATURES` を
+# 指定した場合のみ、その feature 付きでビルドする（実機フレームレート計測で `frame-metrics` を渡すため。
+# 環境変数名・入力検証は scripts/ios/build-simulator-app.sh と同一の契約）。
 phase_build() {
   log "rustup target add ${fandhe_target}"
   rustup target add "${fandhe_target}" >/dev/null
@@ -925,26 +824,16 @@ phase_build() {
 
 # --- フェーズ 3: bundle ----------------------------------------------------
 # .app を組み立てる（バイナリ + Info.plist + embedded.mobileprovision）。
-# プロファイルは必ず profile フェーズが検証済みで書き出した状態ファイル
-# （profile_state_file）からのみ読む。FANDHE_IOS_PROVISIONING_PROFILE を
-# ここで直接参照すると、`--phase bundle` 単体実行時に select_or_check_profile
-# の 4 条件検証（bundle id・development team・対象実機・有効期限）を一切
-# 通らずに未検証のプロファイルを採用できてしまう（Issue #567 6 巡目レビュー
-# 指摘 2）。「検証を通った状態ファイル経由でのみ次フェーズへ進む」という
-# 既存の疎結合契約（本ファイル冒頭コメント参照）をそのまま検証契約としても
-# 適用する設計を採る（案 a。案 b の「bundle フェーズ内で検証を再実行する」
-# よりも実装が単純で、検証ロジックの置き場所を profile フェーズ 1 箇所に
-# 保てる）。FANDHE_IOS_PROVISIONING_PROFILE を使いたい場合は
-# `--phase profile` を先に実行して状態ファイルへ検証済みパスを確定させる。
+# プロファイルは profile フェーズが検証済みで書き出した状態ファイル（profile_state_file）からのみ読む。
+# FANDHE_IOS_PROVISIONING_PROFILE をここで直接参照すると、`--phase bundle` 単体実行時に select_or_check_profile の
+# 4 条件検証を通らず未検証のプロファイルを採用できてしまうため、「検証を通った状態ファイル経由でのみ次フェーズへ
+# 進む」疎結合契約（本ファイル冒頭コメント参照）を検証契約としても適用する。FANDHE_IOS_PROVISIONING_PROFILE を
+# 使うなら `--phase profile` を先に実行して状態ファイルへ検証済みパスを確定させる。
 #
-# 状態ファイルは検証時点のパス 1 行のみを保持し、検証に使った対象実機・Team・
-# 検証日時とは結び付いていない（UDID・Team ID を状態ファイルへ平文で永続化する
-# 案は、ディスク上に増える識別子を避けるため不採用。Issue #567 7 巡目レビュー
-# 指摘 S2）。そのため profile フェーズ実行後に対象実機・Team・プロファイルの
-# 有効期限が変わっていても検知できないという古さの問題が残る。これを防ぐため、
-# bundle フェーズの冒頭で現在の team / hardware_udid を用いて
-# select_or_check_profile check を再実行し、状態ファイルの内容が今も有効か
-# 確認してから採用する。
+# 状態ファイルは検証時点のパス 1 行のみで、対象実機・Team・検証日時とは結び付いていない（ディスク上に増える
+# 識別子を避けるため UDID・Team ID は平文で永続化しない）。profile フェーズ後に対象実機・Team・有効期限が
+# 変わっても検知できないため、bundle フェーズの冒頭で現在の team / hardware_udid により select_or_check_profile
+# check を再実行し、状態ファイルの内容が今も有効か確認してから採用する。
 phase_bundle() {
   local built_binary="${repo_root}/target/${fandhe_target}/release/${fandhe_bin_name}"
   [[ -f "${built_binary}" ]] || fail "ビルド成果物が見つかりません: ${built_binary}（先に build フェーズを実行してください）"
@@ -979,12 +868,10 @@ phase_bundle() {
   "${repo_root}/scripts/ios/stage-info-plist.sh" "${app_dir}" "${app_name}" \
     || fail "Info.plist の配置に失敗しました"
 
-  # FANDHE_ITEMS_URL 指定時のみ、LAN 限定の ATS 例外を .app 側の Info.plist へ
-  # 追加する（リポジトリの plist ファイル自体は変更しない、Issue #660）。
-  # `fandhe-cap-http-get` の `driver.rs` の FANDHE_ITEMS_URL 形式検証（http://<host>...、ビルド時 assert）に
-  # 加えて、ここでも許容文字のホワイトリストで弾く（A03 対策、
-  # FANDHE_IOS_CARGO_FEATURES の検査に倣う）。値をログへ出す場合はホスト部を
-  # マスクする（security.md ログ方針）。
+  # FANDHE_ITEMS_URL 指定時のみ、LAN 限定の ATS 例外を .app 側の Info.plist へ追加する（リポジトリの plist
+  # ファイル自体は変更しない）。`fandhe-cap-http-get` の `driver.rs` の FANDHE_ITEMS_URL 形式検証
+  # （http://<host>...、ビルド時 assert）に加えて、ここでも許容文字のホワイトリストで弾く（A03 対策、
+  # FANDHE_IOS_CARGO_FEATURES の検査に倣う）。値をログへ出す場合はホスト部をマスクする（security.md ログ方針）。
   local items_url="${FANDHE_ITEMS_URL:-}"
   if [[ -n "${items_url}" ]]; then
     # 正規表現は変数に置く（`[[ =~ ]]` に直書きすると角括弧の扱いが意図とずれる）。
@@ -994,12 +881,12 @@ phase_bundle() {
       fail "FANDHE_ITEMS_URL に許容されない形式が含まれています（値はログへ出力しません）。"
     fi
     log "FANDHE_ITEMS_URL 指定を検出しました。LAN 限定の ATS 例外を Info.plist へ追加します。"
-    # リポジトリ側 plist に同キーが入っている（Issue #391）ので `-replace`（`-insert` は既存キーで失敗する）。
+    # リポジトリ側 plist に同キーがあるため `-replace`（`-insert` は既存キーで失敗する）。
     plutil -replace NSAppTransportSecurity -xml \
       '<dict><key>NSAllowsLocalNetworking</key><true/></dict>' \
       "${app_dir}/Info.plist" \
       || fail "Info.plist への NSAppTransportSecurity 差し替えに失敗しました。"
-    # 同じく Issue #488 で plist に入ったため `-replace`。
+    # 同じくリポジトリ側 plist にあるキーのため `-replace`。
     plutil -replace NSLocalNetworkUsageDescription -string \
       '型サンプル「HTTP 取得」の実機確認で Mac 上のダミー API へ接続します' \
       "${app_dir}/Info.plist" \
@@ -1032,24 +919,19 @@ phase_sign() {
   if [[ -z "${identity}" ]]; then
     identity="$(resolve_codesign_identity "${embedded_profile}")"
   else
-    # 明示指定された署名 ID も、embedded profile の DeveloperCertificates に
-    # 含まれるかを検証する（未検証のまま通すと自動解決経路と同型の迂回になる。
-    # Issue #567 7 巡目レビュー指摘 S3。resolve_codesign_identity と同じ
+    # 明示指定された署名 ID も、embedded profile の DeveloperCertificates に含まれるかを検証する
+    # （未検証のまま通すと自動解決経路と同型の迂回になる。resolve_codesign_identity と同じ
     # SHA1 突き合わせロジックを check モードとして共有する）。
     check_codesign_identity "${identity}" "${embedded_profile}"
   fi
   [[ -n "${identity}" ]] || fail "codesign 用の署名 ID を解決できませんでした。"
 
-  # sign フェーズが途中で失敗した場合、entitlements.plist・embedded-profile.plist
-  # （Team prefix 付き App ID を含む）を target/ 配下に残置しない（Issue #567
-  # 7 巡目レビュー指摘 N4）。set -e により失敗時は `return` を経由せず即座に
-  # プロセスが終了するため、RETURN トラップではなく EXIT トラップを使う
-  # （変数値はトラップ設定時点で展開しておき、関数を抜けた後の変数消失を回避する）。
-  # 正常終了時は明示的に rm したうえでトラップを解除する。
-  # 一時 plist（Team prefix 付き App ID を含む）は sign が途中で失敗しても残さない。
-  # trap にパスをコマンド文字列として埋め込むと、repo_root（checkout 先の絶対パス）に
-  # シングルクォートが含まれる場合に引用が閉じて任意コマンドが実行される。実際に
-  # 再現を確認したため、パスはグローバル変数へ渡し、trap には固定の関数名だけを登録する。
+  # sign フェーズが途中で失敗しても、entitlements.plist・embedded-profile.plist（Team prefix 付き App ID を含む）を
+  # target/ 配下に残置しない。set -e により失敗時は `return` を経由せず即座にプロセスが終了するため、
+  # RETURN トラップではなく EXIT トラップを使う。正常終了時は明示的に rm したうえでトラップを解除する。
+  # trap にパスをコマンド文字列として埋め込むと、repo_root（checkout 先の絶対パス）にシングルクォートが含まれる
+  # 場合に引用が閉じて任意コマンドが実行される（再現確認済み）。パスはグローバル変数へ渡し、trap には
+  # 固定の関数名だけを登録する。
   sign_entitlements_plist="${out_dir}/entitlements.plist"
   sign_embedded_profile_plist="${out_dir}/embedded-profile.plist"
   local entitlements_plist="${sign_entitlements_plist}"
@@ -1067,10 +949,8 @@ phase_sign() {
   log "実署名 OK"
 }
 
-# embedded.mobileprovision の DeveloperCertificates（DER 証明書群）から SHA1
-# ハッシュ一覧を抽出する（resolve_codesign_identity・check_codesign_identity の
-# 共通処理。旧実装ではこの結果を格納する変数名が matched_count という
-# リファクタ残骸だったため改名した。Issue #567 7 巡目レビュー指摘 N2）。
+# embedded.mobileprovision の DeveloperCertificates（DER 証明書群）から SHA1 ハッシュ一覧を抽出する
+# （resolve_codesign_identity・check_codesign_identity の共通処理）。
 extract_profile_cert_sha1s() {
   local profile_path="$1"
   python3 - "${profile_path}" <<'PYEOF' 2>/dev/null
@@ -1128,11 +1008,9 @@ resolve_codesign_identity() {
   printf '%s\n' "${candidates[0]}"
 }
 
-# FANDHE_IOS_CODESIGN_IDENTITY で明示指定された署名 ID を検証する（fail-closed。
-# resolve_codesign_identity と同じ SHA1 突き合わせロジックを使う。Issue #567
-# 7 巡目レビュー指摘 S3）。SHA1 ハッシュ（40 桁 16 進）をそのまま指定した場合は
-# 直接照合する。それ以外（証明書名等）を指定した場合は
-# `security find-identity -v -p codesigning` から一意に対応する SHA1 を
+# FANDHE_IOS_CODESIGN_IDENTITY で明示指定された署名 ID を検証する（fail-closed。resolve_codesign_identity と
+# 同じ SHA1 突き合わせロジックを使う）。SHA1 ハッシュ（40 桁 16 進）をそのまま指定した場合は直接照合する。
+# それ以外（証明書名等）を指定した場合は `security find-identity -v -p codesigning` から一意に対応する SHA1 を
 # 引き当てたうえで照合する（曖昧な場合は SHA1 での明示指定を促して停止する）。
 check_codesign_identity() {
   local identity="$1"
@@ -1165,17 +1043,14 @@ check_codesign_identity() {
 }
 
 # --- フェーズ 5: install ---------------------------------------------------
-# device UDID は profile フェーズと独立に毎回 resolve_device_udid() で解決し直す
-# （状態ファイルへ UDID を平文で永続化しない方針は S2 と同じ。Issue #567
-# 7 巡目レビュー指摘 S4）。実害の有無は以下の理由で限定的と判断した:
-# - 端末が 1 台のみ、または FANDHE_IOS_DEVICE_UDID 明示指定時は毎回同じ値に決定的に
-#   解決される（挙動が変わり得るのは複数台環境で自動選定に委ねた場合のみ）。
-# - 万一 profile フェーズと異なる端末へインストールしても、当該端末に対象
-#   プロファイルが登録されていなければ iOS 側の署名・プロビジョニング検証で
-#   install/launch が失敗する（fail-closed。「誤った端末へ黙って配布される」
-#   事態にはならない）。
-# 複数台を明示的に切り替えて検証する場合は、各 --phase 実行のたびに
-# FANDHE_IOS_DEVICE_UDID を明示指定して意図しない切り替わりを防ぐこと。
+# device UDID は profile フェーズと独立に毎回 resolve_device_udid() で解決し直す（状態ファイルへ UDID を平文で
+# 永続化しない方針）。実害は限定的:
+# - 端末が 1 台のみ、または FANDHE_IOS_DEVICE_UDID 明示指定時は毎回同じ値に決定的に解決される（挙動が変わり得るのは
+#   複数台環境で自動選定に委ねた場合のみ）。
+# - 万一 profile フェーズと異なる端末へインストールしても、その端末に対象プロファイルが登録されていなければ iOS 側の
+#   署名・プロビジョニング検証で install/launch が失敗する（fail-closed。「誤った端末へ黙って配布される」事態には
+#   ならない）。
+# 複数台を明示的に切り替えて検証する場合は、各 --phase 実行のたびに FANDHE_IOS_DEVICE_UDID を明示指定すること。
 phase_install() {
   [[ -d "${app_dir}" ]] || fail "アプリバンドルが見つかりません: ${app_dir}（先に sign フェーズを実行してください）"
   local device_udid
@@ -1188,7 +1063,7 @@ phase_install() {
 # --- フェーズ 6: launch ---------------------------------------------------
 # `--console`（Xcode 16+ 必須）は使わない。起動プロセスの出力中継は行わず、
 # `--terminate-existing` のみで既存インスタンスを終了してから起動する。
-# device UDID の独立再解決については phase_install 冒頭コメント（S4）を参照。
+# device UDID の独立再解決については phase_install 冒頭コメントを参照。
 phase_launch() {
   local device_udid
   device_udid="$(resolve_device_udid)"

@@ -1,24 +1,14 @@
 #!/usr/bin/env bash
-# TASK-1.3-S3（REQ-1 / M3、Issue #42）: iOS 向けビルド成果物の生成確認。
+# iOS 向けビルド成果物の生成確認（TASK-1.3-S3 / REQ-1）。
 #
-# 前提タスク（TASK-1.3-S1: Cargo.toml ターゲット条件分岐、TASK-1.3-S2: iOS 向け
-# wgpu（Metal）バックエンド初期化）は本コミット時点で未実装（Issue #40 / #41 は open）。
-# そのため本スクリプトは Metal バックエンドの成果物ではなく、共通コア
-# （fandhe-core、`#![forbid(unsafe_code)]`・プラットフォーム非依存）が iOS 3 ターゲット
-# （実機 arm64 / シミュレータ arm64 / シミュレータ x86_64）向けに Rust ライブラリ成果物
-# （.rlib）を生成できることを、Linux 環境から cross-compile することで確認するプロキシ
-# 検証である。TASK-1.3-S1/S2 完了後は本スクリプトのビルド対象に該当クレートを追加し、
-# 実機・Xcode 環境での最終確認（TASK-1.4、Issue #229、人間担当）へ引き継ぐ。
+# 共通コア（fandhe-core、`#![forbid(unsafe_code)]`・プラットフォーム非依存）と FFI ブリッジ層
+# （fandhe-swiftui-bridge）が、iOS 3 ターゲット（実機 arm64 / シミュレータ arm64 / シミュレータ x86_64）向けの
+# ライブラリ成果物を生成できることを、Linux から cross-compile して確認するプロキシ検証。
+# Metal バックエンド（fandhe-render-egui）はビルド対象外で、実機・Xcode 環境での最終確認は
+# TASK-1.4（#229、人間担当）。
 #
-# TASK-7.2（REQ-7 / M3、Issue #94）: scripts/apple/build-watchos-visionos-targets.sh
-# の先例（TASK-3.2-S2 で新設された FFI ブリッジ層 `fandhe-swiftui-bridge` を
-# ビルド対象へ追加した際に導入した `FANDHE_APPLE_PACKAGES` 環境変数化）に倣い、
-# 本スクリプトも対象パッケージを環境変数化し、`fandhe-swiftui-bridge` を
-# 既定対象へ追加した（Apple 系ターゲットすべてで同ブリッジ層のコンパイルを
-# 確認する、TASK-3.1 レポート §7 の引き継ぎ指示に対応）。
-#
-# scripts/android/setup-android-env.sh・scripts/web/build-wasm-proxy.sh と同様に
-# 冪等（何度実行しても同じ結果）・set -euo pipefail に揃える。
+# scripts/android/setup-android-env.sh・scripts/web/build-wasm-proxy.sh と同様に冪等・set -euo pipefail。
+# 対象パッケージの環境変数化は scripts/apple/build-watchos-visionos-targets.sh に倣う。
 #
 # 使い方: scripts/ios/build-cross-targets.sh
 #   環境変数 FANDHE_IOS_TARGETS で対象ターゲットを空白区切りで上書きできる
@@ -30,10 +20,9 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../.." && pwd)"
 
-# 現時点で iOS ターゲット向けにビルド可能なのは、プラットフォーム依存コードを
-# 持たない共通コア（fandhe-core）と、それのみに依存する FFI ブリッジ層
-# （fandhe-swiftui-bridge、TASK-3.2-S2）のみ（fandhe-render-egui は wgpu 依存で
-# wgpu 依存の egui バックエンドで、実描画は verify-simulator-render.sh 等で確認するため対象外）。
+# iOS ターゲット向けにビルドできるのは、プラットフォーム依存コードを持たない共通コア（fandhe-core）と、
+# それだけに依存する FFI ブリッジ層（fandhe-swiftui-bridge）のみ。fandhe-render-egui は wgpu 依存の
+# egui バックエンドで、実描画は verify-simulator-render.sh 等で確認するため対象外。
 packages="${FANDHE_IOS_PACKAGES:-fandhe-core fandhe-swiftui-bridge}"
 targets="${FANDHE_IOS_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios}"
 
@@ -45,8 +34,8 @@ for target in ${targets}; do
     echo "[build-cross-targets] cargo build -p ${package} --target ${target}"
     cargo build --manifest-path "${repo_root}/Cargo.toml" -p "${package}" --target "${target}"
 
-    # fandhe-swiftui-bridge は crate-type = ["staticlib", "lib"] のため、Swift 側が
-    # リンクする成果物は `.a`（staticlib）側で確認する（他パッケージは従来どおり `.rlib`）。
+    # fandhe-swiftui-bridge は crate-type = ["staticlib", "lib"] のため、Swift 側がリンクする
+    # `.a`（staticlib）側で成果物を確認する（他パッケージは `.rlib`）。
     if [[ "${package}" == "fandhe-swiftui-bridge" ]]; then
       artifact="${repo_root}/target/${target}/debug/lib${package//-/_}.a"
     else

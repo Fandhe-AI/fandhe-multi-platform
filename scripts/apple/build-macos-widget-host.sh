@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Issue #1065（親 #1064）: macOS のホーム画面ウィジェット用ホストアプリ
+# macOS のホーム画面ウィジェット用ホストアプリ
 # （FandheWidgetHost + 同梱の WidgetKit 拡張 FandheTextWidget）をビルド・導入する。
 # `platforms/apple/project.yml`（SSOT）から xcodegen で .xcodeproj を作り、xcodebuild で
 # ビルドする。xcodegen / Xcode は自動インストールしない（generate-xcodeproj.sh と同じ流儀）。
@@ -63,7 +63,7 @@ else
   sign_args=("DEVELOPMENT_TEAM=${FANDHE_DEVELOPMENT_TEAM}" -allowProvisioningUpdates)
 fi
 
-# ウィジェット拡張の Info.plist・entitlements は home-widget の宣言から生成する（project.yml が gen を指す、Issue #1194）。
+# ウィジェット拡張の Info.plist・entitlements は home-widget の宣言から生成する（project.yml が gen を指す）。
 "${repo_root}/scripts/build/gen-gallery.sh"
 echo "[build-macos-widget-host] xcodegen generate"
 xcodegen generate --spec "${apple_dir}/project.yml" --project "${apple_dir}" >/dev/null
@@ -82,7 +82,7 @@ if [[ ! -d "${appex}" ]]; then
   echo "[build-macos-widget-host] エラー: 拡張が同梱されていません: ${appex}" >&2
   exit 1
 fi
-# App Intents（Issue #1148）のメタデータは Xcode のビルドでだけ抽出される。無ければ公開されない。
+# App Intents のメタデータは Xcode のビルドでだけ抽出される。無ければ公開されない。
 if [[ ! -d "${app_path}/Contents/Resources/Metadata.appintents" ]]; then
   echo "[build-macos-widget-host] エラー: App Intents のメタデータがありません: ${app_path}/Contents/Resources/Metadata.appintents" >&2
   exit 1

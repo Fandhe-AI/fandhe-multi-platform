@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# カタログアプリの iOS バンドル（.app）へ Info.plist とプライバシーマニフェストを入れる（Issue #1194）。
+# カタログアプリの iOS バンドル（.app）へ Info.plist とプライバシーマニフェストを入れる。
 #
 # Info.plist は `cargo fandhe gen` の出力（crates/fandhe-gallery/gen/ios/Info.plist。機能 crate の宣言と
 # アプリ設定から作る）を使い、手書きの Info.plist は持たない。生成は呼び出し側が先に

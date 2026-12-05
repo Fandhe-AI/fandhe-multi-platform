@@ -1,35 +1,26 @@
 #!/usr/bin/env bash
-# TASK-5.3（REQ-5 / M4、Issue #238）: iOS シミュレータ上で `frame-metrics` feature
-# 有効ビルドを起動し、`FANDHE_FRAME_METRICS=<json>` 行を捕捉して参考値として記録する。
+# iOS シミュレータ上で `frame-metrics` feature 有効ビルドを起動し、`FANDHE_FRAME_METRICS=<json>` 行を
+# 捕捉して参考値として記録する（TASK-5.3 / REQ-5）。
 #
-# 位置づけ: PoC-4（`docs/spec/03-poc/performance/README.md`）が「条件付き達成・参考値」
-# に留めた macOS プロキシ実測を、固定 60Hz パネル実機（iPhone 15、TASK-5.3 の
-# 「固定 60Hz 環境」要件に合致）で
-# 再計測するための手順（検証記録は非公開）から
-# 呼び出される。**シミュレータは可変リフレッシュレート・実機と異なる GPU パスのため
-# 参考値に過ぎず、本スクリプトの出力は REQ-5 受け入れ基準の判定に使わない**
-# （実機計測は同手順書 §4 の人間担当セクションで別途行う）。
-#
-# 呼び出し先: `scripts/ios/build-simulator-app.sh`（cargo build → .app 組み立て →
-# ad-hoc 署名 → .ipa 化。フェーズ分割済み）。`FANDHE_IOS_CARGO_FEATURES=frame-metrics` を
-# 与えて計測専用ビルドへ切り替える（`crates/fandhe-gallery/src/demo/frame_metrics.rs`
-# モジュール doc の「feature ゲート契約」参照）。ビルド・署名・パッケージング・
-# シミュレータ起動確認のロジックは重複実装せず、`verify-simulator-render.sh` と同じ
-# UDID 解決・boot/install/launch パターンを踏襲する。
-#
-# 実行環境について: iOS シミュレータ向け cargo build（Apple SDK リンカ必須）・
-# codesign・xcrun simctl は macOS 限定。Linux 実行時は手順を案内して明示的に失敗する
-# （ci.md 準拠、自動インストールはしない）。
+# - 位置づけ: PoC-4（`docs/spec/03-poc/performance/README.md`）が「条件付き達成・参考値」に留めた macOS
+#   プロキシ実測を、固定 60Hz パネルの実機（iPhone 15）で再計測する手順（検証記録は非公開）から呼ばれる。
+#   **シミュレータは可変リフレッシュレート・実機と異なる GPU パスのため参考値に過ぎず、本スクリプトの
+#   出力は REQ-5 受け入れ基準の判定に使わない**（実機計測は同手順書 §4 の人間担当セクション）。
+# - 呼び出し先: `scripts/ios/build-simulator-app.sh`（全フェーズ）に `FANDHE_IOS_CARGO_FEATURES=frame-metrics`
+#   を与えて計測専用ビルドへ切り替える（`crates/fandhe-gallery/src/demo/frame_metrics.rs` モジュール doc の
+#   「feature ゲート契約」参照）。ビルド・署名・パッケージングは重複実装せず、シミュレータの UDID 解決・
+#   boot/install/launch は `verify-simulator-render.sh` と同じパターン。
+# - 実行環境: cargo build（Apple SDK リンカ必須）・codesign・xcrun simctl は macOS 限定。Linux では手順を
+#   案内して失敗する（ci.md 準拠、自動インストールはしない）。
 #
 # 使い方: scripts/ios/measure-frame-rate.sh
 #   前提: macOS 14+ / Xcode 15+（`rustup target add aarch64-apple-ios-sim` 実行済み）。
-#   環境変数 FANDHE_IOS_SIM_DEVICE で起動先シミュレータのデバイス名を上書きできる
-#   （`verify-simulator-render.sh` と同じ規約: 完全一致・UDID へ解決してから使用）。
+#   FANDHE_IOS_SIM_DEVICE: 起動先シミュレータのデバイス名の上書き（`verify-simulator-render.sh` と同じ規約:
+#   完全一致・UDID へ解決してから使用）。
 #
-# 出力: `FANDHE_FRAME_METRICS=<json>` を含む `xcrun simctl launch --console` の
-# 標準出力・エビデンス用スクリーンショットを `_/verification/task-5.3/` へ保存し、
-# 標準出力へ結果記録テンプレートを整形出力する（`verify-simulator-render.sh` と同様、
-# 進捗ログは標準エラー出力へ書き、標準出力はテンプレート専用に保つ）。
+# 出力: `FANDHE_FRAME_METRICS=<json>` を含む `xcrun simctl launch --console` の出力とエビデンス用
+# スクリーンショットを `_/verification/task-5.3/` へ保存し、標準出力へ結果記録テンプレートを出す
+# （進捗ログは標準エラー、標準出力はテンプレート専用）。
 set -euo pipefail
 
 unset CDPATH
@@ -206,10 +197,8 @@ console_log="${out_dir}/console.log"
 log "xcrun simctl launch --console ${device_udid} ${bundle_id}（最大 ${timeout_seconds} 秒待機）"
 
 metrics_line=""
-# `timeout` コマンド（GNU coreutils）の有無に関わらず、常にバックグラウンド実行 +
-# `FANDHE_FRAME_METRICS=` 行検出によるポーリング早期終了を用いる。`timeout` 実行時に
-# 待機を固定 ${timeout_seconds} 秒に固定してしまうと、計測完了（約 10 秒）後も
-# 残り時間分無駄に待機してしまうため（macOS 標準 coreutils 非対応分岐との非対称を解消）。
+# `timeout` コマンドの有無に関わらず、バックグラウンド実行 + `FANDHE_FRAME_METRICS=` 行検出のポーリングで
+# 早期終了する。`timeout` で待機を固定 ${timeout_seconds} 秒にすると、計測完了（約 10 秒）後も無駄に待つため。
 xcrun simctl launch --console "${device_udid}" "${bundle_id}" > "${console_log}" 2>&1 &
 console_pid=$!
 waited=0
@@ -221,12 +210,10 @@ while kill -0 "${console_pid}" 2>/dev/null && [[ "${waited}" -lt "${timeout_seco
   fi
 done
 
-# ここではまだアプリを終了させない。`FrameMetricsApp::update`（`crates/fandhe-gallery/src/demo/frame_metrics.rs`）は
-# 計測完了後もオーバーレイウィンドウの表示を継続する設計のため、検出直後の
-# アプリ生存中にスクリーンショットを撮ることで、これから記録する metrics_line と
-# 完全に同じ計測ランのオーバーレイをエビデンスにできる（アプリを一旦終了して
-# 再起動すると、そのランはゼロから計測をやり直すため、証跡画像と記録済みの
-# メトリクス値が食い違ってしまう）。
+# ここではまだアプリを終了させない。`FrameMetricsApp::update`（`crates/fandhe-gallery/src/demo/frame_metrics.rs`）
+# は計測完了後もオーバーレイを表示し続けるため、検出直後の生存中にスクリーンショットを撮れば、記録する
+# metrics_line と同じ計測ランのオーバーレイを証跡にできる（再起動するとランがゼロから計測し直され、
+# 証跡画像と記録済みメトリクス値が食い違う）。
 metrics_line="$(grep -o 'FANDHE_FRAME_METRICS=.*' "${console_log}" | tail -n 1 || true)"
 if [[ -z "${metrics_line}" ]]; then
   kill "${console_pid}" 2>/dev/null || true
@@ -237,10 +224,8 @@ if [[ -z "${metrics_line}" ]]; then
 fi
 log "計測結果を捕捉しました: ${metrics_line}"
 
-# `eprintln!("FANDHE_FRAME_METRICS=...")` は同一 `update()` 呼び出し内で
-# `egui::Window::show` より前に実行されるため、ログ検出の瞬間に必ずしも
-# オーバーレイの描画がコンポジタへ反映済みとは限らない。1 フレーム分の余裕を
-# 見てからスクリーンショットを取得する。
+# `eprintln!("FANDHE_FRAME_METRICS=...")` は同一 `update()` 内で `egui::Window::show` より前に実行されるため、
+# ログ検出の瞬間にオーバーレイがコンポジタへ反映済みとは限らない。1 フレーム分の余裕を見てから撮る。
 sleep 1
 
 evidence_timestamp="$(date +%Y%m%d-%H%M%S)"

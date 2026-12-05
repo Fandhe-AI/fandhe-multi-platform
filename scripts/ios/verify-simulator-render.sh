@@ -1,67 +1,39 @@
 #!/usr/bin/env bash
-# TASK-1.4（REQ-1 / M4、Issue #229、Conditional Go 条件 3）: iOS シミュレータへの
-# 実インストール・起動・スクリーンショット取得までを macOS 上で 1 コマンド実行できる
-# ようにするスクリプト。
+# iOS シミュレータへの実インストール・起動・スクリーンショット取得までを macOS 上で 1 コマンド実行する
+# （TASK-1.4 / REQ-1、Issue #229）。
 #
-# 背景・経緯:
-# - TASK-1.3（#39、クローズ済み）で iOS 向け wgpu（Metal）切替（`ios.rs`）と
-#   `aarch64-apple-ios(-sim)` 向けビルド・.ipa 生成（TASK-11.1-S2/S3、
-#   `scripts/ios/build-simulator-app.sh`）までは完了したが、実描画（シミュレータへの
-#   実インストール・起動・目視確認）は未検証のまま
-#   （`ios.rs` 冒頭コメント
-#   参照。いずれも本 issue へ明示的に申し送り済み）。
-# - 呼び出し先: `scripts/ios/build-simulator-app.sh`（cargo build → .app 組み立て →
-#   ad-hoc 署名 → .ipa 化。フェーズ分割済み、TASK-11.1-S1/S2/S3 / Issue #220〜222・#486）。
-#   ビルド・署名・パッケージングのロジックは重複させず、本スクリプトは
-#   同スクリプトの全フェーズ呼び出しと `xcrun simctl` の起動確認手順との統合のみを担う。
-# - 呼び出し元: 人間担当者が macOS 上で直接実行する。
-# - `scripts/apple/verify-simulator-launch.sh`（TASK-3.3-S5 / #69、watchOS・visionOS 版）の
-#   先例に規約を揃える: simctl デバイス名 → UDID 解決（A03 対策）・冪等性（既に
-#   Booted なら成功扱い）・Linux 実行時は手順を案内して明示的に失敗・進捗ログは
-#   標準エラー出力へ書き標準出力は結果記録テンプレート専用に保つ、の 4 点を踏襲する。
-#
-# 実行環境について: iOS シミュレータ向け cargo build（Apple SDK リンカ必須）・
-# codesign・xcrun simctl は macOS 限定。Linux 実行時は手順を案内して明示的に失敗する
-# （ci.md「グローバル状態を汚す処理・野良インストールを書かない」準拠のため、
-# Xcode 等の自動インストールはしない。存在確認と導入案内のみ行う）。
+# - 背景: iOS 向け wgpu（Metal）切替（`ios.rs`）と `aarch64-apple-ios(-sim)` 向けビルド・.ipa 生成
+#   （`scripts/ios/build-simulator-app.sh`）は完了済みだが、実描画（実インストール・起動・目視確認）は
+#   未検証（`ios.rs` 冒頭コメント参照）。本スクリプトがその確認手順を担う。
+# - 呼び出し先: `scripts/ios/build-simulator-app.sh`（全フェーズ）。ビルド・署名・パッケージングは重複させず、
+#   その呼び出しと `xcrun simctl` の起動確認手順の統合だけを担う。呼び出し元は macOS 上の人間担当者。
+# - 規約: `scripts/apple/verify-simulator-launch.sh` に揃える（simctl デバイス名 → UDID 解決〔A03〕・
+#   boot 済みなら成功扱いの冪等性・Linux では手順を案内して失敗・進捗ログは標準エラーで標準出力は
+#   結果記録テンプレート専用）。
+# - 実行環境: cargo build（Apple SDK リンカ必須）・codesign・xcrun simctl は macOS 限定
+#   （ci.md 準拠で Xcode 等は自動インストールせず、存在確認と導入案内のみ）。
 #
 # 使い方: scripts/ios/verify-simulator-render.sh
 #   前提: macOS 14+ / Xcode 15+（`rustup target add aarch64-apple-ios-sim` 実行済み）。
-#   環境変数 FANDHE_IOS_SIM_DEVICE で起動先シミュレータのデバイス名を上書きできる
-#   （既定: `xcrun simctl list devices available` から iPhone/iPad の先頭デバイスを
-#   自動選択）。値は `xcrun simctl list devices available` に実在するデバイス名
-#   （UDID 手前の名前欄）と完全一致するもののみを許容し、それ以外は検証エラーで
-#   停止する。内部的には一致したデバイスの UDID（simctl 出力から抽出した
-#   `[0-9A-Fa-f-]{36}` 形式のトークン）へ解決してから boot/install/launch/screenshot に
-#   渡す（A03 インジェクション対策。デバイス名は空白や記号を含みうるため名前文字列を
-#   直接コマンド引数に展開せず、実在確認済みの UDID のみを展開する）。
+#   FANDHE_IOS_SIM_DEVICE: 起動先シミュレータのデバイス名の上書き（既定: `xcrun simctl list devices available`
+#     の iPhone/iPad の先頭）。同コマンドに実在するデバイス名（UDID 手前の名前欄）との完全一致のみ許容し、
+#     それ以外は検証エラーで停止する。一致したデバイスの UDID（`[0-9A-Fa-f-]{36}` 形式のトークン）へ解決して
+#     から boot/install/launch/screenshot に渡す（A03: 名前文字列は展開せず、実在確認済みの UDID だけを展開する）。
+#   `build-simulator-app.sh` の環境変数（`FANDHE_IOS_SIM_TARGET` / `FANDHE_IOS_PROFILE` / `FANDHE_IOS_OUT_DIR` 等）は
+#   そのまま透過する（export 済みの値を引き継ぐだけで、独自の解釈・上書きはしない）。
+#   冪等: boot 済みのデバイスに再実行しても失敗しない。
 #
-#   `scripts/ios/build-simulator-app.sh` 側の環境変数インターフェース
-#   （`FANDHE_IOS_SIM_TARGET` / `FANDHE_IOS_PROFILE` / `FANDHE_IOS_OUT_DIR` 等）は
-#   そのまま透過する（本スクリプトは export 済みの環境変数をサブプロセスへ引き継ぐのみで、
-#   独自に解釈・上書きはしない）。
+# 出力: 標準出力末尾に結果記録テンプレートへ転記する値を出す。進捗ログ・cargo/xcodebuild 相当の出力は標準エラー。
+# スクリーンショットは `_/verification/task-1.4/` に保存し、個体識別子（UDID・シリアル等）は含めない。
+# シミュレータ向けのため ad-hoc 署名（証明書・プロビジョニングプロファイルは扱わない。security.md）。
 #
-# 冪等性について: 既に boot 済みのデバイスに対して再実行しても失敗しない
-#   （`scripts/apple/verify-simulator-launch.sh` の冪等方針を踏襲）。
-#
-# 本スクリプトの標準出力末尾に結果記録テンプレートへ転記すべき値を整形出力する。
-# 進捗ログ・cargo/xcodebuild 相当の出力は標準エラー出力へ書く（標準出力は
-# テンプレートと関数の戻り値専用に保つ。ログとの混在を避けるため）。
-#
-# 目視確認が必要で自動化対象外の項目（手順書 §4 のチェック表に残る）:
-# - 日本語ラベルがフォールバック文言でなく `fandhe_core::sample_screen()` 由来の
-#   文言（「代表 1 画面サンプル」等）で、tofu 表示でないこと
-# - ボタン押下・テキスト入力の操作が Rust コア側の状態更新に反映されること
-#
-# シミュレータ向けビルドのため ad-hoc 署名（証明書・プロビジョニングプロファイルは
-# 一切扱わない、security.md 準拠）。取得するスクリーンショットは
-# `_/verification/task-1.4/` 配下に保存するが、個体識別子（UDID・シリアル等）は
-# 一切含めない。
+# 目視確認が必要で自動化対象外（手順書 §4 のチェック表）: 日本語ラベルがフォールバック文言でなく
+# `fandhe_core::sample_screen()` 由来の文言（「代表 1 画面サンプル」等）で tofu 表示でないこと・
+# ボタン押下とテキスト入力の操作が Rust コア側の状態更新に反映されること。
 set -euo pipefail
 
-# CDPATH が設定された環境では相対パスへの `cd` が意図しないディレクトリへ解決され
-# うるため、起点で無効化する（`scripts/ios/build-simulator-app.sh` と同じ対策、
-# Issue #488 Bugbot 指摘 / A05 対策の踏襲）。
+# CDPATH が設定された環境では相対パスへの `cd` が意図しないディレクトリへ解決されうるため、
+# 起点で無効化する（`scripts/ios/build-simulator-app.sh` と同じ対策、A05）。
 unset CDPATH
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)"
@@ -75,7 +47,7 @@ evidence_dir="${repo_root}/_/verification/task-1.4"
 # アプリの `MinimumOSVersion`（`cargo fandhe gen` の `crates/fandhe-gallery/gen/ios/Info.plist`）と
 # 揃える。既定デバイス選択（`FANDHE_IOS_SIM_DEVICE` 未指定時）がこれ未満のランタイムに
 # 解決されると `simctl install` が非互換エラーで必ず失敗するため、既定選択はこの
-# メジャーバージョン以降のランタイムに限定する（Review 指摘 Medium 対応）。
+# メジャーバージョン以降のランタイムに限定する。
 min_ios_major_version="17"
 
 # 進捗ログ・エラーは標準エラー出力へ書く（標準出力は関数の戻り値・最終テンプレート専用）。
@@ -88,15 +60,11 @@ err() {
 }
 
 # --- 0. 実描画確認と両立しない委譲先環境変数の拒否 --------------------------
-# `build-simulator-app.sh` の `FANDHE_IOS_SKIP_SIGN` / `FANDHE_IOS_APP_BINARY` は
-# Linux 上での構造検証専用の注入点（同スクリプト冒頭コメント参照）であり、
-# 本スクリプトが実施する「シミュレータへの実インストール・実描画確認」とは
-# 目的が相反する。未署名の `.app` は `simctl install` が受け付けず、スタブ
-# バイナリは起動しても実際の画面が描画されないため、これらが設定されたまま
-# 実行すると「起動成功」の体裁で中身の伴わない検証結果を生成しうる
-# （A05 対策: 検証の意図と実体の食い違いを起点で拒否する。本開発環境の
-# smoke テストで実際にこの 2 変数を export したまま実行してしまう事故が
-# あったため、環境変数の引き継ぎ経路を素通しにせず明示的に検査する）。
+# `build-simulator-app.sh` の `FANDHE_IOS_SKIP_SIGN` / `FANDHE_IOS_APP_BINARY` は Linux 上の構造検証専用の
+# 注入点（同スクリプト冒頭コメント参照）で、本スクリプトの「実インストール・実描画確認」と目的が相反する。
+# 未署名の `.app` は `simctl install` が受け付けず、スタブバイナリは起動しても画面が描画されないため、
+# 設定されたまま実行すると「起動成功」の体裁で中身の伴わない結果を生成しうる。環境変数の引き継ぎ経路を
+# 素通しにせず、検証の意図と実体の食い違いを起点で拒否する（A05）。
 for forbidden_var in FANDHE_IOS_SKIP_SIGN FANDHE_IOS_APP_BINARY; do
   forbidden_value="${!forbidden_var:-}"
   if [[ -n "${forbidden_value}" ]]; then
@@ -196,8 +164,7 @@ filter_devices_by_min_ios_major_version() {
 # デバイス名の完全一致（UDID 手前の名前欄の trim 済み文字列と一致）のみを許容する
 # （明示指定時はユーザーの判断を優先し、バージョン絞り込みは行わない）。
 # 既定選択（未指定時）は `min_ios_major_version` 未満のランタイムを候補から除外する
-# （Review 指摘 Medium 対応: 除外しないと旧ランタイムの先頭デバイスが選ばれ
-# `simctl install` が非互換エラーで必ず失敗しうるため）。
+# （除外しないと旧ランタイムの先頭デバイスが選ばれ、`simctl install` が非互換エラーで必ず失敗しうるため）。
 resolve_sim_device() {
   local override_value="${FANDHE_IOS_SIM_DEVICE:-}"
   local raw_devices
@@ -268,9 +235,8 @@ boot_install_launch_screenshot() {
   else
     log "xcrun simctl boot ${device_udid}"
     local boot_output
-    # 状態確認と boot 実行の間に別プロセスが boot させる競合稀に備え、
-    # "already booted" 系のメッセージも許容する（冪等性の二重の担保。
-    # verify-simulator-launch.sh の Boot race 対応と同方針）。
+    # 状態確認と boot 実行の間に別プロセスが boot させる競合に備え、
+    # "already booted" 系のメッセージも許容する（冪等性の二重の担保）。
     if ! boot_output="$(xcrun simctl boot "${device_udid}" 2>&1)"; then
       if ! grep -qiE "already booted|current state: booted" <<<"${boot_output}"; then
         err "simctl boot に失敗しました: ${boot_output}"
@@ -331,9 +297,8 @@ device_name="${resolved%%|*}"
 device_udid="${resolved##*|}"
 log "iOS シミュレータデバイス: ${device_name} (${device_udid})"
 
-# 対象 UDID が属するランタイムの表示用バージョン文字列（例: "iOS 17.2"）を求める。
-# `grep -B <固定行数>` の遡り窓だとランタイムが多い環境で見出し行が窓外に出て
-# 「不明」へ落ちうるため、見出し追跡による 1 パス走査で解決する（Review 指摘 Low 対応）。
+# 対象 UDID が属するランタイムの表示用バージョン文字列（例: "iOS 17.2"）を求める。`grep -B <固定行数>` の
+# 遡り窓だとランタイムが多い環境で見出し行が窓外に出て「不明」へ落ちうるため、見出し追跡による 1 パス走査で解決する。
 resolve_os_version_for_udid() {
   local target_udid="$1"
   local current_header=""
@@ -359,8 +324,7 @@ resolve_os_version_for_udid() {
 os_version="$(resolve_os_version_for_udid "${device_udid}")"
 
 # 同日内の再実行で過去のエビデンス（スクリーンショット）を無言で上書きしないよう、
-# 日付だけでなく時刻（秒単位）まで含めたタイムスタンプをファイル名へ使う
-# （Review 指摘 Low 対応）。
+# 日付だけでなく時刻（秒単位）まで含めたタイムスタンプをファイル名へ使う。
 evidence_timestamp="$(date +%Y%m%d-%H%M%S)"
 screenshot_path="${evidence_dir}/simulator-${evidence_timestamp}.png"
 

@@ -1,45 +1,30 @@
 #!/usr/bin/env bash
-# TASK-3.1（REQ-3 / M3、Issue #56）: watchOS/visionOS 向けビルド成果物の生成確認。
+# watchOS/visionOS 向けビルド成果物の生成確認（TASK-3.1 / REQ-3）。
 #
-# PoC-2（docs/spec/03-poc/watchos-visionos/README.md）で、使い捨ての最小ライブラリ
-# `mpf-minimal` が aarch64-apple-watchos / aarch64-apple-watchos-sim /
-# aarch64-apple-visionos / aarch64-apple-visionos-sim の 4 ターゲットへ
-# `rustup target add` のみ（`-Zbuild-std` 不要）でコンパイル成功することを確認済み。
-# 本スクリプトはこれを本実装コードベース（fandhe-core、プラットフォーム非依存の
-# 共通コア、`#![forbid(unsafe_code)]`）で再現する検証手順を恒久化したものであり、
-# scripts/ios/build-cross-targets.sh（TASK-1.3-S3）の流儀（冪等・set -euo pipefail・
-# 成果物存在確認）に厳密に倣う。
+# PoC-2（docs/spec/03-poc/watchos-visionos/README.md）で、4 ターゲット
+# （aarch64-apple-watchos{,-sim} / aarch64-apple-visionos{,-sim}）が `rustup target add` のみ
+# （`-Zbuild-std` 不要）でコンパイルできると確認済み。本スクリプトはこれを本実装
+# （fandhe-core・fandhe-swiftui-bridge）で再現する手順で、scripts/ios/build-cross-targets.sh の
+# 流儀（冪等・set -euo pipefail・成果物存在確認）に倣う。
 #
-# ツールチェーンについて: ルートの rust-toolchain.toml は CI ランナーとの
-# バージョン一致のため 1.88.0 に固定されている（PR #306）が、1.88.0 には
-# watchOS/visionOS ターゲットが rustup 配布されていない（実機確認済み）。
-# 1.96.0 では 4 ターゲットすべてが rustup 配布されており（PoC-2 も 1.96.0 で実施）、
-# `cargo +<toolchain>` の `+toolchain` 指定は rust-toolchain.toml の固定より優先される
-# 仕様のため、本スクリプト内でのみ 1.96.0 を局所使用し、ワークスペース全体の
-# ツールチェーン固定は変更しない。
-#
-# スコープ境界: TASK-3.2-S2（Issue #59）で `fandhe-swiftui-bridge`（extern "C" エクス
-# ポート層・staticlib 化）が新設されたため、本スクリプトのビルド対象へ追加した。
-# Swift 側ラッパ API（S5・#62、`platforms/apple/` 配下）等、Rust クレート境界の外側
-# にあるものは引き続き本スクリプトの対象外。ビルド対象を fandhe-core /
-# fandhe-swiftui-bridge に限定するのは、fandhe-render-egui が wgpu 依存で PoC-2 の
-# 知見どおり watchOS/visionOS 未対応のため。
+# - ツールチェーン: 4 ターゲットは Rust 1.96.0 で rustup 配布されている。`cargo +<toolchain>` は
+#   rust-toolchain.toml より優先されるため、本スクリプト内でだけ 1.96.0 を使い、
+#   ワークスペースのツールチェーン指定は変えない。
+# - 対象: fandhe-core（`#![forbid(unsafe_code)]` の共通コア）と fandhe-swiftui-bridge（FFI 層）。
+#   fandhe-render-egui は wgpu 依存で watchOS/visionOS 未対応のため含めない。
+#   Swift 側ラッパ（`platforms/apple/` 配下）は Rust クレート境界の外で対象外。
 #
 # 使い方: scripts/apple/build-watchos-visionos-targets.sh
-#   環境変数 FANDHE_APPLE_TARGETS で対象ターゲットを空白区切りで上書きできる
-#   （既定: aarch64-apple-watchos aarch64-apple-watchos-sim
-#          aarch64-apple-visionos aarch64-apple-visionos-sim）。
-#   環境変数 FANDHE_APPLE_TOOLCHAIN で使用ツールチェーンを上書きできる（既定: 1.96.0）。
-#   環境変数 FANDHE_APPLE_PACKAGES で対象パッケージを空白区切りで上書きできる
-#   （既定: fandhe-core fandhe-swiftui-bridge）。
+#   FANDHE_APPLE_TARGETS: 対象ターゲットを空白区切りで上書き（既定: 上記 4 ターゲット全部）。
+#   FANDHE_APPLE_TOOLCHAIN: 使用ツールチェーンを上書き（既定: 1.96.0）。
+#   FANDHE_APPLE_PACKAGES: 対象パッケージを空白区切りで上書き（既定: fandhe-core fandhe-swiftui-bridge）。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../.." && pwd)"
 
-# 現時点で watchOS/visionOS ターゲット向けにビルド可能なのは、プラットフォーム依存
-# コードを持たない共通コア（fandhe-core）と、それのみに依存する FFI ブリッジ層
-# （fandhe-swiftui-bridge、TASK-3.2-S2）のみ（fandhe-render-egui は wgpu 依存で対象外）。
+# watchOS/visionOS 向けにビルドできるのは、プラットフォーム依存コードを持たない共通コア
+# （fandhe-core）と、それだけに依存する FFI ブリッジ層（fandhe-swiftui-bridge）のみ。
 packages="${FANDHE_APPLE_PACKAGES:-fandhe-core fandhe-swiftui-bridge}"
 targets="${FANDHE_APPLE_TARGETS:-aarch64-apple-watchos aarch64-apple-watchos-sim aarch64-apple-visionos aarch64-apple-visionos-sim}"
 toolchain="${FANDHE_APPLE_TOOLCHAIN:-1.96.0}"
@@ -55,8 +40,8 @@ for target in ${targets}; do
     echo "[build-watchos-visionos-targets] cargo +${toolchain} build -p ${package} --target ${target}"
     cargo "+${toolchain}" build --manifest-path "${repo_root}/Cargo.toml" -p "${package}" --target "${target}"
 
-    # fandhe-swiftui-bridge は crate-type = ["staticlib", "lib"] のため、Swift 側が
-    # リンクする成果物は `.a`（staticlib）側で確認する（他パッケージは従来どおり `.rlib`）。
+# fandhe-swiftui-bridge は crate-type = ["staticlib", "lib"] のため、Swift 側がリンクする
+# `.a`（staticlib）側で成果物を確認する（他パッケージは `.rlib`）。
     if [[ "${package}" == "fandhe-swiftui-bridge" ]]; then
       artifact="${repo_root}/target/${target}/debug/lib${package//-/_}.a"
     else

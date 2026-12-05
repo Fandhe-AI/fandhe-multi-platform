@@ -1,52 +1,26 @@
 #!/usr/bin/env bash
-# REQ-3 / TASK-3.3-S5（Issue #69）: watchOS・visionOS 両シミュレータへの起動確認を
-# macOS 上で 1 コマンド実行できるようにするスクリプト。
-#
-# 背景・経緯:
-# - Issue #69 は PR #334 の
-#   マージ後、受け入れ条件（両 OS シミュレータでの起動確認）自体が本開発環境
-#   （Linux・Swift/Xcode 不在）では実施不能なため reopen され、人間担当の追跡 issue と
-#   なっている。手順書作成時点のブロッカー（#59・TASK-3.4 系）はその後すべて解消済み
-#   だが、手順書 §5-2 は汎用記述のまま実体（TASK-3.4 成果物）と対応しておらず、
-#   人間担当者が初回 XCFramework 未生成の罠（generate-xcodeproj.sh 冒頭コメント参照）を
-#   踏みかねない。本スクリプトはその手順を自動化し、実施コストと事故の芽を減らす。
-# - 呼び出し先: `scripts/apple/build-bridge-xcframework.sh`（初回 XCFramework 先行生成）・
-#   `scripts/apple/generate-xcodeproj.sh`（.xcodeproj 生成）。ビルドロジックは重複させず、
-#   本スクリプトは両者と `xcodebuild` / `xcrun simctl` の呼び出し順序の統合のみを担う。
-# - 呼び出し元: 人間担当者が macOS 上で直接実行する。
-#
-# 実行環境について: watchOS・visionOS シミュレータビルド・起動には Xcode ツールチェーンが
-# 必須なため macOS 限定。Linux 実行時は手順を案内して明示的に失敗する
-# （ci.md「グローバル状態を汚す処理・野良インストールを書かない」準拠のため、
-# xcodegen 等の自動インストールはしない。存在確認と導入案内のみ行う）。
+# watchOS・visionOS 両シミュレータへの起動確認を macOS 上で 1 コマンド実行する（REQ-3 / TASK-3.3-S5）。
+# - 目的: 手順書 §5-2 は汎用記述で、初回 XCFramework 未生成の罠（generate-xcodeproj.sh 冒頭コメント参照）を
+#   人間担当者が踏みかねない。その手順を自動化して事故の芽を減らす。人間担当の追跡 issue は #69。
+# - 呼び出し先: build-bridge-xcframework.sh（初回 XCFramework 先行生成）・generate-xcodeproj.sh（.xcodeproj 生成）。
+#   ビルドロジックは重複させず、両者と `xcodebuild` / `xcrun simctl` の呼び出し順序の統合だけを担う。
+#   呼び出し元は macOS 上の人間担当者。
+# - 実行環境: Xcode が要るため macOS 限定。Linux では手順を案内して失敗する（ci.md 準拠で xcodegen 等は自動
+#   インストールせず、存在確認と導入案内のみ）。シミュレータ向けのため署名不要で、証明書・プロビジョニング
+#   プロファイルは扱わない（security.md）。
 #
 # 使い方: scripts/apple/verify-simulator-launch.sh
-#   前提: macOS 14+ / Xcode 15+（watchOS・visionOS SDK・シミュレータランタイム導入済み）、
-#         `brew install xcodegen` 等で xcodegen 導入済みであること。
-#   環境変数 FANDHE_WATCH_SIM_DEVICE / FANDHE_VISION_SIM_DEVICE で起動先シミュレータの
-#   デバイス名を上書きできる（既定: `xcrun simctl list devices available` から
-#   watchOS/visionOS の先頭デバイスを自動選択）。値は `xcrun simctl list devices available`
-#   に実在するデバイス名（UDID 手前の名前欄）と完全一致するもののみを許容し、それ以外は
-#   検証エラーで停止する。内部的には一致したデバイスの UDID（simctl 出力から抽出した
-#   `[0-9A-Fa-f-]{36}` 形式のトークン）へ解決してから boot/install/launch に渡す
-#   （A03 インジェクション対策。デバイス名は空白や記号を含みうるため名前文字列を
-#   直接コマンド引数に展開せず、実在確認済みの UDID のみを展開する）。
-#
-# 冪等性について: 既に boot 済みのデバイスに対して再実行しても失敗しない
-#   （`scripts/apple/build-bridge-xcframework.sh` 等、既存スクリプト群の冪等方針を踏襲）。
-#
-# 本スクリプトの標準出力末尾に §5-3 結果記録テンプレートへ転記すべき値を整形出力する。
-# 進捗ログ・xcodebuild の出力は標準エラー出力へ書く（標準出力は §5-3 テンプレートと
-# 関数の戻り値専用に保つ。ログとの混在を避けるため）。
-#
-# 目視確認が必要で自動化対象外の項目（手順書 §5-2 の確認項目に残る）:
-# - 表示文言がフォールバック文言（`"画面を表示できません"`）でなく
-#   `fandhe_core::sample_screen()` 由来の文言であること
-# - ボタン押下・テキスト入力の操作が Rust コア側の状態更新に反映されること
-# - watchOS 側の `WatchScreenModel.lastError == nil`（デバッガ・ログ出力で確認）
-#
-# シミュレータ向けビルドのため署名不要。証明書・プロビジョニングプロファイルは
-# 一切扱わない（security.md 準拠）。
+#   前提: macOS 14+ / Xcode 15+（watchOS・visionOS SDK・シミュレータランタイム導入済み）、xcodegen 導入済み。
+#   FANDHE_WATCH_SIM_DEVICE / FANDHE_VISION_SIM_DEVICE: 起動先シミュレータのデバイス名の上書き（既定:
+#     `xcrun simctl list devices available` の watchOS/visionOS の先頭）。同コマンドに実在するデバイス名
+#     （UDID 手前の名前欄）との完全一致のみ許容し、それ以外は検証エラーで停止する。一致したデバイスの UDID
+#     （`[0-9A-Fa-f-]{36}` 形式のトークン）へ解決して boot/install/launch に渡す（A03: 空白や記号を含みうる
+#     名前文字列は展開せず、実在確認済みの UDID だけを展開する）。
+#   冪等: boot 済みのデバイスに再実行しても失敗しない。
+# 出力: 標準出力末尾に §5-3 結果記録テンプレートへ転記する値。進捗ログ・xcodebuild の出力は標準エラー。
+# 自動化対象外の目視確認（手順書 §5-2）: 表示文言がフォールバック文言（`"画面を表示できません"`）でなく
+# `fandhe_core::sample_screen()` 由来であること・ボタン押下とテキスト入力が Rust コア側に反映されること・
+# watchOS 側の `WatchScreenModel.lastError == nil`（デバッガ・ログ出力で確認）。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,8 +28,7 @@ repo_root="$(cd "${script_dir}/../.." && pwd)"
 apple_dir="${repo_root}/platforms/apple"
 xcodeproj_path="${apple_dir}/Fandhe.xcodeproj"
 xcframework_info_plist="${apple_dir}/FandheSwiftUIBridge/Artifacts/FandheBridge.xcframework/Info.plist"
-# `/target` は .gitignore 済み（Rust ビルド成果物向けだが、DerivedData も同様に
-# 生成物であり追跡対象外であるべきなので流用する。新規 .gitignore エントリ不要）。
+# `/target` は .gitignore 済みなので DerivedData もここに置く（新規 .gitignore エントリ不要）。
 derived_data_dir="${repo_root}/target/apple-simulator-derived-data"
 build_log_dir="${derived_data_dir}/build-logs"
 
@@ -222,34 +195,28 @@ boot_install_launch() {
   else
     log "xcrun simctl boot ${device_udid}"
     local boot_output
-    # 状態確認と boot 実行の間に別プロセスが boot させる競合稀に備え、
+    # 状態確認と boot 実行の間に別プロセスが boot させる競合に備え、
     # "already booted" 系のメッセージも許容する（冪等性の二重の担保）。
     if ! boot_output="$(xcrun simctl boot "${device_udid}" 2>&1)"; then
       if ! grep -qiE "already booted|current state: booted" <<<"${boot_output}"; then
         err "simctl boot に失敗しました: ${boot_output}"
         exit 1
       fi
-      # 「既に Booted」競合で boot が失敗したケースは、実質的に is_device_booted で
-      # 検出できるはずだった既存ブートと同じ状態（Bugbot 指摘: Boot race mishandles
-      # readiness failure）。このスクリプトが新規に boot を開始したわけではないため
-      # just_booted は 0 のまま維持し、後続の bootstatus 失敗を非致命的に扱う
-      # 「既に Booted」スキップパスとロジックを揃える。
+      # 「既に Booted」競合の boot 失敗は is_device_booted が検出する既存ブートと同じ状態。
+      # このスクリプトが boot を開始したわけではないため just_booted は 0 のまま維持し、
+      # 後続の bootstatus 失敗を非致命的に扱う「既に Booted」スキップパスと揃える。
       log "simctl boot が競合（既に Booted）で失敗したため、bootstatus は非致命的に扱います（device=${device_udid}）。"
     else
       just_booted=1
     fi
   fi
 
-  # `simctl boot` はランタイムの準備完了を待たずに返るため、特に watchOS・visionOS の
-  # コールドブート（初回起動）では Booting 状態のまま install/launch を実行すると
-  # 失敗しうる（Bugbot 指摘: Missing simulator boot readiness wait）。
-  # `simctl bootstatus` はブート完了までブロックするコマンドで待つ。冪等性のため
-  # boot をスキップした分岐（既に Booted）でも無条件に呼び出すが、その分岐では
-  # bootstatus が非ゼロ終了しても致命扱いにしない（simctl の未検証の挙動差異で
-  # 既存の「既に Booted なら成功」パスを壊さないため）。本スクリプトが実際に
-  # boot を実行した（just_booted=1）場合のみ、起動完了を確認できないことを致命
-  # エラーとする。進捗（コールドブート時は数分かかりうる）は標準エラー出力へ
-  # そのまま流し、標準出力は関数の戻り値専用に保つ契約を維持する。
+  # `simctl boot` はランタイムの準備完了を待たずに返り、特にコールドブートでは Booting 状態のまま
+  # install/launch すると失敗しうるため、`simctl bootstatus` でブート完了までブロックして待つ。
+  # boot をスキップした分岐（既に Booted）でも呼ぶが、そこでは非ゼロ終了を致命扱いにしない
+  # （simctl の挙動差異で「既に Booted なら成功」パスを壊さないため）。本スクリプトが boot を実行した
+  # （just_booted=1）場合だけ、起動完了を確認できないことを致命エラーとする。
+  # 進捗（コールドブート時は数分）は標準エラーへ流し、標準出力は関数の戻り値専用に保つ。
   log "xcrun simctl bootstatus ${device_udid}（起動完了待ち。コールドブート時は数分かかる場合があります）"
   if ! xcrun simctl bootstatus "${device_udid}" 1>&2; then
     if [[ "${just_booted}" == "1" ]]; then

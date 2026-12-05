@@ -1,49 +1,26 @@
 #!/usr/bin/env bash
-# TASK-5.1（REQ-5 / M4、Issue #236）: iOS 実機での fandhe / ネイティブ SDK 比較
-# コールドスタート計測スクリプト。
+# iOS 実機での fandhe / ネイティブ SDK 比較コールドスタート計測スクリプト（TASK-5.1 / REQ-5）。
 #
-# 位置づけ: scripts/ios/verify-simulator-render.sh（TASK-1.4）・
-# scripts/ios/build-simulator-app.sh（TASK-11.1）が確立した「macOS 限定・冪等・
-# 進捗ログは stderr / 結果は stdout 末尾に整形出力」の規約を踏襲する。ただし
-# 対象はシミュレータではなく**実機**であり、`xcrun devicectl`（Xcode 15+ 同梱。
-# ただし本スクリプトの計測本体（フェーズ 5）は `--console`（Xcode 16 で追加）を
-# 使うため、本スクリプト自体は Xcode 16+ が必須）経由でインストール・起動・
-# ログ取得を行う。Xcode 15 では `--terminate-existing` は使えても `--console` は
-# 使えないため、フェーズ 1 の前提条件チェックは両者を区別して検査する
-# （Review 指摘対応）。
+# - 規約: scripts/ios/verify-simulator-render.sh・build-simulator-app.sh と同じく macOS 限定・冪等・
+#   進捗ログは stderr / 結果は stdout 末尾に整形出力。対象はシミュレータでなく実機で、`xcrun devicectl`
+#   経由でインストール・起動・ログ取得を行う。計測本体（フェーズ 5）は `--console`（Xcode 16 で追加）を
+#   使うため Xcode 16+ が必須（`--terminate-existing` は Xcode 15 から。フェーズ 1 は両者を区別して検査する）。
+# - 前提: TASK-18.2（Issue #12、Apple Developer Program の開発署名）が未完了なら、署名フェーズ
+#   （フェーズ 2）で fail-fast する。
+# - fandhe 側の計測: `crates/fandhe-gallery/src/demo/cold_start.rs` の `ColdStartProbe` が、計測の起点
+#   （`crates/fandhe-gallery/src/main.rs` の iOS 版 `main`）から初回フレーム描画完了までの経過時間を
+#   `COLD_START_MS=<value>` 形式で stderr へ出す契約。本スクリプトは devicectl のコンソール出力から抽出する。
+# - ネイティブ比較側: `benchmarks/coldstart/ios-native/` の SwiftUI アプリが `main.swift` 冒頭を `t0` として
+#   同形式で出力する。両者の t0 はプロセス内の最初期の地点で、dyld・プロセス起動時間は含まれない近似。
+# - 実行環境: `xcodebuild` / `devicectl` は macOS + Xcode 限定のため、Linux では手順を案内して失敗する
+#   （ci.md 準拠で Xcode 等は自動インストールしない）。
 #
-# 前提条件（TASK-18.2 / Issue #12、本 issue 作成時点で OPEN）:
-#   実機へのインストールには Apple Developer Program の開発署名（証明書・
-#   プロビジョニングプロファイル）が必須。TASK-18.2 完了前は本スクリプトを
-#   実行しても署名フェーズで fail-fast する（下記フェーズ 2 参照）。
-#
-# 計測方法（fandhe 側）: `crates/fandhe-gallery/src/demo/cold_start.rs` の `ColdStartProbe`
-# が計測の起点（`crates/fandhe-gallery/src/main.rs` の iOS 版 `main`）から初回フレーム描画完了までの経過時間を
-# `COLD_START_MS=<value>` の形式で stderr（Console.app 経由で `log` コマンドから
-# 参照可能）へ出力する契約（同ファイル冒頭コメント参照）。本スクリプトは
-# `log stream`（または `devicectl` 経由のプロセスログ）からこの行を抽出する。
-#
-# 計測方法（ネイティブ比較アプリ側）: `benchmarks/coldstart/ios-native/` の
-# SwiftUI アプリが `main.swift` 冒頭を `t0` として同一の `COLD_START_MS=<value>`
-# 形式で出力する（同ディレクトリの `main.swift` 冒頭コメント参照）。
-#
-# 両者の t0 はどちらもプロセス内の最初期の地点（fandhe 側は crates/fandhe-gallery/src/main.rs の
-# iOS 版 `main` の doc にある計測の起点）で、dyld・プロセス起動時間は含まれない近似。
-#
-# 実行環境について: `xcodebuild` / `devicectl` は macOS + Xcode 限定のため、
-# Linux 実行時は手順を案内して明示的に失敗する（ci.md「野良インストール禁止」
-# 準拠のため Xcode 等の自動インストールはしない）。
-#
-# 環境変数インターフェース:
-#   FANDHE_IOS_DEVICE_UDID   必須（macOS 実行時）。対象実機の UDID
-#                            （`xcrun devicectl list devices` で確認）。
-#                            値はログへ出力しない（個体識別子の記載禁止・
-#                            security.md 準拠）。
-#   FANDHE_IOS_TEAM_ID       必須（macOS 実行時）。Apple Developer Team ID。
-#                            リポジトリ・ログには一切書き込まない
-#                            （環境変数経由でのみ受け取る、security.md 準拠）。
+# 環境変数:
+#   FANDHE_IOS_DEVICE_UDID   必須（macOS 実行時）。対象実機の UDID（`xcrun devicectl list devices` で確認）。
+#                            値はログへ出力しない（個体識別子の記載禁止・security.md）。
+#   FANDHE_IOS_TEAM_ID       必須（macOS 実行時）。Apple Developer Team ID。環境変数経由でのみ受け取り、
+#                            リポジトリ・ログには書かない（security.md）。
 #   FANDHE_COLD_START_TRIALS 既定: 5（各実装の試行回数。中央値を採用する）。
-#
 # 使い方: scripts/ios/measure-cold-start.sh
 set -euo pipefail
 
@@ -86,30 +63,19 @@ fi
 for tool in xcrun xcodebuild rustup cargo xcodegen; do
   command -v "${tool}" >/dev/null 2>&1 || fail "${tool} が見つかりません（Xcode / xcodegen 導入を確認してください）"
 done
-# `script`（BSD 版、疑似 TTY 割り当て用。フェーズ 5 の devicectl console 出力取得で
-# 使用）は macOS 標準搭載のため、上記ツール群とは別に単独で検査する（Bugbot 指摘対応）。
+# `script`（BSD 版、疑似 TTY 割り当て用。フェーズ 5 の devicectl console 出力取得で使用）は
+# macOS 標準搭載のため、上記ツール群とは別に単独で検査する。
 command -v script >/dev/null 2>&1 || fail "script コマンドが見つかりません（macOS 標準搭載のはずです。PATH を確認してください）"
 
-# コールドスタート判定の前提となる `devicectl device process launch
-# --terminate-existing`（フェーズ 5 参照）が使えることを事前に検査する。
-# 非対応の devicectl（Xcode 15 未満相当）のまま進行すると、フェーズ 5 の
-# COLD_START_MS 抽出失敗時に「アプリの出力を確認してください」という
-# 見当違いのメッセージで fail し、真因（devicectl バージョン）へ気付きにくい
-# ため、ここで先回りして案内する（Review 指摘対応）。
-#
-# `--terminate-existing` は Xcode 15 で追加されたが、フェーズ 5 の計測本体が
-# 実際に使う `--console`（起動したプロセスの標準出力/標準エラー出力を中継し、
-# COLD_START_MS= 行の抽出元になる）は Xcode 16 で追加されたオプションであり、
-# Xcode 15 環境では `--terminate-existing` のみ通過してこのゲートを素通りし、
-# フェーズ 5 で `--console` 自体が無視される（または devicectl がエラーになる）
-# ことで誤解を招く抽出失敗メッセージに落ちる。そのため両オプションを個別に
-# 検査し、Xcode 16+ を要求する（Review 指摘対応）。
+# `devicectl device process launch` の `--terminate-existing`（Xcode 15+）と `--console`（Xcode 16+。
+# 起動したプロセスの出力を中継し、COLD_START_MS= 行の抽出元になる）が使えることを事前に検査する。
+# 非対応のまま進むと、フェーズ 5 の抽出失敗で「アプリの出力を確認してください」という見当違いの
+# メッセージになり、真因（devicectl のバージョン）に気付きにくい。Xcode 15 は `--terminate-existing` だけ
+# 通るため、両オプションを個別に検査して Xcode 16+ を要求する。
 
-# `set -o pipefail` 下で `devicectl ... --help | grep -q ...` を直接パイプすると、
-# grep が早期にマッチしてパイプを閉じた際に devicectl 側が SIGPIPE で
-# 非ゼロ終了し、フラグが実際に存在していても fail 分岐へ入る恐れがある
-# （false-fail）。先に出力をキャプチャしてから grep することで devicectl の
-# 終了コードにパイプラインの結果が影響されないようにする（Review 指摘対応）。
+# `set -o pipefail` 下で `devicectl ... --help | grep -q ...` を直接パイプすると、grep が早期に終了した際に
+# devicectl が SIGPIPE で非ゼロ終了し、フラグがあっても fail 分岐に入る（false-fail）。
+# 先に出力をキャプチャしてから grep し、devicectl の終了コードがパイプラインに影響されないようにする。
 devicectl_help="$(xcrun devicectl device process launch --help 2>&1 || true)"
 printf '%s\n' "${devicectl_help}" | grep -q -- "--terminate-existing" \
   || fail "お使いの devicectl は --terminate-existing に対応していません
@@ -140,19 +106,14 @@ fi
 log "実機接続確認 OK"
 
 # --- フェーズ 3: fandhe 側ビルド・バンドル・実機署名 ------------------------
-# 実機向け FandheIosApp は本 issue の時点で xcodeproj ターゲット化されておらず
-# （platforms/apple/project.yml は FandheWatchApp/FandheVisionApp のみを定義、
-# TASK-3.4 系列参照）、scripts/ios/build-simulator-app.sh（aarch64-apple-ios-sim
-# 固定・ad-hoc 署名専用）と同じ「cargo build → .app 手組み → codesign」の手順を、
-# 実機ターゲット（aarch64-apple-ios）・実署名（Team ID・プロビジョニング
-# プロファイル）向けに本スクリプト内で行う。ロジックの重複を避けるため
-# build-simulator-app.sh 本体は改修せず、本スクリプトに実機専用の手順として
-# 実装する（シミュレータ検証（TASK-1.4）・実機計測（本 issue）は目的が異なり、
-# 署名要件（ad-hoc / 実署名）も非対称なため、無理に共通化しない判断）。
+# 実機向けは scripts/ios/build-simulator-app.sh（aarch64-apple-ios-sim 固定・ad-hoc 署名専用）と同じ
+# 「cargo build → .app 手組み → codesign」を、実機ターゲット（aarch64-apple-ios）・実署名（Team ID・
+# プロビジョニングプロファイル）向けに本スクリプト内で行う。シミュレータ検証と実機計測は目的も署名要件
+# （ad-hoc / 実署名）も異なるため共通化せず、build-simulator-app.sh は改修しない。
 fandhe_target="aarch64-apple-ios"
 fandhe_bin_name="fandhe-gallery-desktop"
 fandhe_app_name="FandheIosApp"
-# Info.plist は機能 crate の宣言とアプリ設定から生成する（Issue #1194。配置は scripts/ios/stage-info-plist.sh）。
+# Info.plist は機能 crate の宣言とアプリ設定から生成する（配置は scripts/ios/stage-info-plist.sh）。
 "${repo_root}/scripts/build/gen-gallery.sh" || fail "cargo fandhe gen に失敗しました"
 
 fandhe_out_dir="${repo_root}/target/ios-device"
@@ -172,10 +133,8 @@ codesign_identity="${FANDHE_IOS_CODESIGN_IDENTITY:-}"
 log "rustup target add ${fandhe_target}"
 rustup target add "${fandhe_target}" >/dev/null
 
-# `cold-start-probe` feature（既定 off、`crates/fandhe-gallery/Cargo.toml` 参照）を
-# 本スクリプトから明示的に有効化する。無効のままだと `main.rs` の iOS 版 `main` は
-# `ColdStartProbe` を経由せず `COLD_START_MS=` を出力しないため（Review 指摘対応）、
-# 計測を行う本スクリプトの実行時のみ opt-in する。
+# `cold-start-probe` feature（既定 off、`crates/fandhe-gallery/Cargo.toml` 参照）を明示的に有効化する。
+# 無効だと iOS 版 `main` は `ColdStartProbe` を経由せず `COLD_START_MS=` を出力しないため、計測時のみ opt-in する。
 log "cargo build -p fandhe-gallery --bin ${fandhe_bin_name} --target ${fandhe_target} --profile release --features fandhe-gallery/cold-start-probe"
 cargo build --manifest-path "${repo_root}/Cargo.toml" -p fandhe-gallery --bin "${fandhe_bin_name}" \
   --target "${fandhe_target}" --profile release --features fandhe-gallery/cold-start-probe
@@ -194,14 +153,10 @@ cp "${fandhe_built_binary}" "${fandhe_app_dir}/${fandhe_app_name}"
 # バンドル内へコピーするのみ）。
 cp "${provisioning_profile}" "${fandhe_app_dir}/embedded.mobileprovision"
 
-# Xcode 経由の署名と異なり、手組みバンドルの codesign は provisioning profile から
-# entitlements（application-identifier・Team ID 等）を自動継承しない。付けないまま
-# 実機（devicectl）へインストール・起動すると entitlement 不一致で失敗し得るため、
-# provisioning profile から entitlements plist を抽出して明示的に渡す
-# （Review 指摘対応）。抽出結果は gitignore 済みの target/ 配下（本スクリプト冒頭で
-# 定義済みの fandhe_out_dir）にのみ書き出し、リポジトリへは一切含めない。
-# codesign 完了後は不要になるため削除する（値自体は個体識別子・秘密情報ではないが、
-# 一時ファイルを不要に残さない方針）。
+# 手組みバンドルの codesign は、Xcode 経由と異なり provisioning profile から entitlements
+# （application-identifier・Team ID 等）を自動継承せず、付けないと実機へのインストール・起動が
+# entitlement 不一致で失敗し得る。provisioning profile から entitlements plist を抽出して明示的に渡す。
+# 抽出結果は gitignore 済みの target/ 配下（fandhe_out_dir）にのみ書き、codesign 完了後に削除する。
 entitlements_plist="${fandhe_out_dir}/entitlements.plist"
 security cms -D -i "${provisioning_profile}" > "${fandhe_out_dir}/embedded-profile.plist"
 /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "${fandhe_out_dir}/embedded-profile.plist" > "${entitlements_plist}"
@@ -229,10 +184,9 @@ mkdir -p "${native_build_dir}"
 # ハッシュ付きサブディレクトリを含み後段の成果物探索が脆くなるため、
 # `CONFIGURATION_BUILD_DIR` でリポジトリ内の決定的パスへ出力先を固定する。
 log "xcodebuild build -project ${native_xcodeproj} -scheme FandheColdStartNative -configuration Release -destination id=${device_udid}"
-# scheme ベースビルドは `-configuration` を省略すると既定で Debug になる。fandhe 側は
-# `--profile release`（cargo）でビルドしているため、ここで明示的に Release を指定して
-# 両実装のビルド構成を揃えないと、ネイティブ側は最適化なしバイナリとの比較になり
-# コールドスタート計測が非対称になる（Bugbot 指摘対応、review id 4834058437）。
+# scheme ベースビルドは `-configuration` 省略で Debug になる。fandhe 側は cargo の `--profile release` の
+# ため、明示的に Release を指定して両実装のビルド構成を揃える（揃えないとネイティブ側が最適化なしに
+# なり、コールドスタート計測が非対称になる）。
 xcodebuild build \
   -project "${native_xcodeproj}" \
   -scheme "FandheColdStartNative" \
@@ -259,13 +213,11 @@ median() {
 }
 
 extract_cold_start_ms() {
-  # `--console` の出力から `COLD_START_MS=<数値>;` の数値部分のみを抽出する。
-  # `script`（疑似 TTY 経由の記録、下記 run_trials 参照）は CR を挟むことがあるため
-  # 先に取り除く。末尾の `;`（fandhe 側 `crates/fandhe-gallery/src/demo/cold_start.rs`・ネイティブ側 `ContentView.swift`
-  # 双方が出力する行終端マーカー）を正規表現へ必須で含めることで、pty の折り返し幅で
-  # 数値が途中改行された場合に断片（例: `COLD_START_MS=12`）を誤って正しい値として
-  # 抽出することを防ぎ、抽出失敗として fail-fast させる（Bugbot 指摘対応、
-  # review id 4834058437）。
+  # `--console` の出力から `COLD_START_MS=<数値>;` の数値部分だけを抽出する。`script`（疑似 TTY 経由の記録。
+  # 下記 run_trials 参照）は CR を挟むことがあるため先に取り除く。末尾の `;`（fandhe 側
+  # `crates/fandhe-gallery/src/demo/cold_start.rs`・ネイティブ側 `ContentView.swift` が出す行終端マーカー）を
+  # 正規表現に必須で含めるのは、pty の折り返しで数値が途中改行されたとき断片（例: `COLD_START_MS=12`）を
+  # 正しい値として抽出せず、抽出失敗として fail-fast させるため。
   tr -d '\r' | grep -oE "COLD_START_MS=[0-9]+;" | tail -n1 | sed -E 's/^COLD_START_MS=([0-9]+);$/\1/'
 }
 
@@ -276,52 +228,33 @@ run_trials() {
   local -a values=()
   local i
   log "adb 相当（devicectl）install: ${app_path}"
-  # `run_trials` は戻り値（中央値）を `$( ... )`（コマンド置換）経由で受け取るため、
-  # `devicectl` の進捗出力が標準出力に漏れると戻り値へ混入して数値判定が壊れる
-  # （scripts/android/measure-cold-start.sh の同種の Review 指摘と同じ理由）。
-  # 進捗はここでは案内しないため /dev/null へ捨てる（失敗時は非 0 終了で
-  # set -e により停止するので情報は失われない）。
+  # `run_trials` は戻り値（中央値）を `$( ... )` で受け取るため、devicectl の進捗出力が標準出力に漏れると
+  # 戻り値へ混入して数値判定が壊れる（scripts/android/measure-cold-start.sh と同じ理由）。
+  # 進捗は案内しないため /dev/null へ捨てる（失敗時は非 0 終了で set -e により停止するので情報は失われない）。
   xcrun devicectl device install app --device "${device_udid}" "${app_path}" >/dev/null
   for ((i = 1; i <= trials; i++)); do
     log "  [${label}] 試行 ${i}/${trials}"
-    # `devicectl device process terminate` は `--bundle-id` を受け付けず `--pid`
-    # のみを受理する。かつては（誤って）`--bundle-id` を渡して `|| true` で
-    # エラーを握り潰していたため、無音の no-op になり実機上のプロセスが
-    # 生き残ったまま次の試行へ進んでいた（Bugbot 指摘対応）。ウォッチドッグは
-    # ローカルの `--console` ホストプロセスのみを kill し、実機上のアプリ本体は
-    # 終了させない。`--pid` 単発 terminate 自体は存在するが、使うには
-    # `devicectl device info processes` から対象 bundle-id の PID を毎回検索する
-    # 手順が必要で、その出力形式に依存する分脆い。そのため事前 terminate には
-    # 頼らず、下記の起動コマンド側の `--terminate-existing` で「起動直前に同一
-    # bundle-id の実行中インスタンスを終了してから起動する」ことを devicectl 自身に
-    # 保証させる方式に切り替える（2 回目以降の試行を確実にコールドスタートにする）。
+    # `devicectl device process terminate` は `--bundle-id` を受け付けず `--pid` のみを受理し、`--pid` を使うには
+    # `devicectl device info processes` から毎回 PID を検索する必要があり出力形式に依存して脆い。そのため事前
+    # terminate には頼らず、起動コマンドの `--terminate-existing` で「起動直前に同一 bundle-id の実行中
+    # インスタンスを終了する」ことを devicectl に保証させる（2 回目以降の試行を確実にコールドスタートにする）。
+    # 下記ウォッチドッグが kill するのはローカルの `--console` ホストプロセスだけで、実機上のアプリは終了させない。
     sleep 1
     local value
-    # `--console` はプロセスが終了するまで標準出力/標準エラー出力を中継し続ける。
-    # fandhe / ネイティブ比較アプリのいずれも `COLD_START_MS=` 出力後もプロセスは
-    # 起動状態を維持するため（ユーザー操作を待つ通常の GUI アプリ）、放置すると
-    # `devicectl` コマンド自体が終了せず本スクリプトがハングする。バックグラウンド
-    # 実行 + ウォッチドッグで一定時間後に強制終了することで、`COLD_START_MS=` 行を
-    # 受け取った後にハングしないようにする（macOS には GNU coreutils の `timeout`
-    # が既定で入っていないため自前で実装する）。
+    # `--console` はプロセス終了まで出力を中継し続ける。fandhe / ネイティブ比較アプリは `COLD_START_MS=` 出力後も
+    # 起動状態を維持する（GUI アプリ）ため、放置すると devicectl が終了せずハングする。バックグラウンド実行 +
+    # ウォッチドッグで一定時間後に強制終了する（macOS には GNU coreutils の `timeout` が既定で無いため自前）。
     local launch_pid
-    # `devicectl device process launch --console` はアプリの標準出力/標準エラー出力を
-    # 中継する際に、呼び出し元の標準出力が TTY であるかどうかで挙動を変える実装が
-    # 確認されている。バックグラウンド実行 + パイプ/リダイレクトのみ（TTY 無し）の
-    # 状態では `print`/`eprintln` 出力（`COLD_START_MS=` 行を含む）がストリームされず、
-    # 抽出が毎回失敗し得る（Bugbot 指摘対応、review id 4834058437）。`script -q` で
-    # 疑似 TTY を割り当てた上で devicectl を起動し、その TTY 越しの出力をファイルへ
-    # 記録することで、TTY 有無に依存する分岐を回避する。
+    # `devicectl device process launch --console` は呼び出し元の標準出力が TTY かどうかで挙動を変える。
+    # バックグラウンド実行 + リダイレクトのみ（TTY 無し）では `COLD_START_MS=` 行がストリームされず抽出が
+    # 毎回失敗し得るため、`script -q` で疑似 TTY を割り当てて devicectl を起動し、その出力をファイルへ記録する。
     script -q "${launch_console_tmp_dir}/.launch-console.tmp" \
       xcrun devicectl device process launch --console --terminate-existing --device "${device_udid}" "${bundle_id}" \
       >/dev/null 2>&1 &
     launch_pid=$!
-    # `script` は子プロセス（xcrun 経由の devicectl）へ SIGTERM を転送しないため、
-    # `launch_pid`（script 自身）だけを kill してもプロセスツリー
-    # （script → xcrun → devicectl）の下位が孤児として残り続け、devicectl が
-    # pty のスレーブ側を握ったまま次回試行の `--console` アタッチと競合しうる。
-    # `pgrep -P` でプロセスツリーを辿り、末端（devicectl）から順に TERM を送る
-    # （Bugbot 指摘対応、review id 4834058437）。
+    # `script` は子プロセス（xcrun 経由の devicectl）へ SIGTERM を転送しないため、`launch_pid` だけを kill すると
+    # 下位（script → xcrun → devicectl）が孤児として残り、pty のスレーブ側を握ったまま次回試行の `--console` と
+    # 競合しうる。`pgrep -P` でプロセスツリーを辿り、末端（devicectl）から順に TERM を送る。
     ( sleep 15
       local descendant child
       for descendant in $(pgrep -P "${launch_pid}" 2>/dev/null || true); do
