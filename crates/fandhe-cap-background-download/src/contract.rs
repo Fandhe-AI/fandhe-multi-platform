@@ -48,7 +48,7 @@
 //!   共有し、同時に使ったときの順序は複数タブと同じく守らない
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::background_download_effect`（`fandhe_platform_web::Applier` を受け取る）が
 //!   動かす（進行中なら `start` しない、マウントの破棄後は副作用を起こさない、500 ms のポーリング）。マウントの破棄は
-//!   `on_mount_release` でそのマウントのタイマーと飛行中の印を解く（`fandhe-web-dom` の `release_features` の行を消す）
+//!   `on_mount_release` でそのマウントのタイマーと飛行中の印を解く
 //! - 期限は `fandhe-platform-web` の土台の `active` 待ち（有限回）だけで、経過時間は測らない（`Instant`・`SystemTime` を使わない）。
 //!   `pagehide`・`visibilitychange` は購読しない（ページを閉じても続く転送が目的）。`shutdown` を持たないので `register_teardown()` は不要
 //! - URL・例外の `message`・`failureReason` の生文字列は画面・ログへ出さない
