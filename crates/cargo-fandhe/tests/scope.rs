@@ -1,4 +1,4 @@
-//! `cargo fandhe verify-scope` の検査のテスト（Issue #1178）。
+//! `cargo fandhe verify-scope` の検査のテスト。
 //!
 //! 一時 workspace に 3 機能（cam・nfc・both）を置き、アプリは cam だけを選ぶ。
 //! 実物に近い観測テキスト（aapt2・Gradle・codesign・otool・plutil の断片）が通ること、
@@ -514,7 +514,7 @@ fn unselected_backup_exclusion_fails_and_selected_passes() {
     assert!(e.contains("読めません"), "{e}");
 }
 
-/// アプリ自身が追記した Info.plist・entitlements のキーは、未選択の機能が同名を宣言していても違反にしない（Issue #1202）。
+/// アプリ自身が追記した Info.plist・entitlements のキーは、未選択の機能が同名を宣言していても違反にしない。
 #[test]
 fn app_appended_keys_are_not_forbidden() {
     let observed = format!(
@@ -528,7 +528,7 @@ fn app_appended_keys_are_not_forbidden() {
         e.contains("UIBackgroundModes") && e.contains("com.apple.developer.healthkit"),
         "{e}"
     );
-    // アプリが追記すれば通る（キー単位。追記していない他のキーは従来どおり違反）。
+    // アプリが追記すれば通る（キー単位。追記していない他のキーは違反のまま）。
     let app = format!(
         "{SELECT_CAM}[package.metadata.fandhe-app.ios.info-plist]\nUIBackgroundModes = [\"fetch\"]\n\
          [package.metadata.fandhe-app.ios.entitlements]\n\"com.apple.developer.healthkit\" = true\n"
@@ -591,7 +591,7 @@ fn app_appended_key_keeps_framework_ban_regardless_of_order() {
     assert!(e.contains("framework") && e.contains("CoreNFC"), "{e}");
 }
 
-/// アプリ自身の Android の宣言は、未選択の機能が同じ権限を宣言していても違反にしない（Issue #1202）。
+/// アプリ自身の Android の宣言は、未選択の機能が同じ権限を宣言していても違反にしない。
 #[test]
 fn app_android_declaration_is_not_forbidden() {
     let observed = format!("{ANDROID_CLEAN}E: uses-permission (name=\"android.permission.NFC\")\n");
@@ -599,7 +599,7 @@ fn app_android_declaration_is_not_forbidden() {
     let m = make_ws("app-android-none", SELECT_CAM, &[]);
     let e = check("android", &m, &observed).unwrap_err();
     assert!(e.contains("android.permission.NFC"), "{e}");
-    // アプリが宣言すれば通る。書いていない権限は従来どおり違反。
+    // アプリが宣言すれば通る。書いていない権限は違反のまま。
     let app = format!(
         "{SELECT_CAM}[package.metadata.fandhe-app.android]\npermissions = [{{ name = \"android.permission.NFC\" }}]\n"
     );

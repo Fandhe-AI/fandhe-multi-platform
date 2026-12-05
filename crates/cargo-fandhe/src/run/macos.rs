@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build --os macos` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる、Issue #1454）。
+//! `cargo fandhe run|build --os macos` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる）。
 //!
 //! 素の `cargo run` の実行体には gen の Info.plist が届かず、説明文を要する機能（マイク等）は `open` で起動すると
 //! 許可を求めた時点で TCC に異常終了させられる。そのため iOS（`ios` モジュール）と同じく `.app` に包む。

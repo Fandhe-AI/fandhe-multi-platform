@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build` の手順の組み立てと前提検査のテスト（Issue #1422・#1423・#1424・#1425・#1454）。
+//! `cargo fandhe run|build` の手順の組み立てと前提検査のテスト。
 //!
 //! 入力は fandhe-gallery の実メタデータ（`load_app`）と、引数で与える環境のスナップショット。
 //! 手順の組み立て（`prepare`）では実行せず、「何を書き、何を実行するか」と「何が足りないと止まるか」を固定する。
@@ -130,7 +130,7 @@ fn windows_and_linux_build_and_run_delegate_to_cargo() {
     }
 }
 
-// ---- Windows のパッケージ（#1208）----
+// ---- Windows のパッケージ ----
 
 const WINDOWS_ID: &str =
     "[package.metadata.fandhe-app.windows]\nidentity-name = \"Example.MyApp\"\n\
@@ -379,7 +379,7 @@ fn windows_build_refuses_ejected_files() {
     assert!(e[0].contains("eject/windows/AppxManifest.xml"), "{e:?}");
 }
 
-// ---- macOS（#1454）----
+// ---- macOS ----
 
 fn macos_bundle(app: &App) -> PathBuf {
     app.target_dir
@@ -1355,7 +1355,7 @@ fn symlinked_web_dir_is_ignored_and_not_copied() {
     assert!(!t.join("dst/secret.txt").exists());
 }
 
-// ---- Android（Issue #1423）----
+// ---- Android ----
 
 const KEYSTORE: &str = "/ks/secret-keystore-4d1.jks";
 const ALL_TRIPLES: [&str; 4] = [
@@ -1794,7 +1794,7 @@ fn android_shell_versions_match_versions_env_and_platforms_android() {
     assert!(pa.contains("arm64-v8a,armeabi-v7a,x86_64"));
 }
 
-/// 破棄のとき、GameActivity が UI スレッドを止める（`super.onDestroy()`）より前に共通層の終了の入口を呼ぶ（#259）。
+/// 破棄のとき、GameActivity が UI スレッドを止める（`super.onDestroy()`）より前に共通層の終了の入口を呼ぶ。
 /// 生成する殻とカタログの殻の両方を見る。
 #[test]
 fn main_activity_calls_the_exit_entry_before_game_activity_destroy() {
@@ -1836,7 +1836,7 @@ fn main_activity_calls_the_exit_entry_before_game_activity_destroy() {
 }
 
 /// 終了の入口は「全 provider の破棄通知 → 作り直しなら起動の依頼 → プロセスの終了」の順に進み、
-/// 通知・依頼が投げても残りの通知と終了へ進む（#259、docs/architecture/android-process-lifecycle.md 2.1・2.2）。
+/// 通知・依頼が投げても残りの通知と終了へ進む（docs/architecture/android-process-lifecycle.md 2.1・2.2）。
 /// Java の単体試験の基盤が無いため、入口の本文の形を読む。実際の動きはエミュレータで確かめる（同文書 4 節）。
 #[test]
 fn exit_entry_notifies_then_restarts_then_always_kills() {
@@ -2124,7 +2124,7 @@ fn write_refuses_paths_outside_or_through_symlinks() {
     assert!(w(within.join("ok2/b.txt")).is_ok());
 }
 
-/// `application-attributes` は殻の `<application>` の既定をキー単位で置き換え、足す。gen の overlay には出ない（Issue #1202）。
+/// `application-attributes` は殻の `<application>` の既定をキー単位で置き換え、足す。gen の overlay には出ない。
 #[test]
 fn android_application_attributes_override_shell_defaults_and_stay_out_of_overlay() {
     let m = android_only(
@@ -2161,7 +2161,7 @@ fn android_application_attributes_override_shell_defaults_and_stay_out_of_overla
     assert!(files["android/fandhe.gradle"].contains("/android/res"));
 }
 
-/// 属性を書かなければ殻の Manifest は従来のまま。予約キー（overlay・ビルド種別の持ち分）は拒否する。
+/// 属性を書かなければ殻の Manifest は殻の既定のまま。予約キー（overlay・ビルド種別の持ち分）は拒否する。
 #[test]
 fn android_application_attributes_default_and_reserved_keys() {
     let m = android_only(
@@ -2193,7 +2193,7 @@ fn android_application_attributes_default_and_reserved_keys() {
     }
 }
 
-// ---- iOS シミュレータ（#1424）----
+// ---- iOS シミュレータ ----
 
 const UDID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -2836,7 +2836,7 @@ fn plist_insertion_ignores_closing_tags_in_comments() {
     );
 }
 
-// ---- iOS 実機（#1425）。値はすべて作り物 ----
+// ---- iOS 実機。値はすべて作り物 ----
 
 const IDENTITY: &str = "Apple Development: Fake Person (FAKE000000)";
 const PROFILE: &str = "/fake/secret-dir/dev.mobileprovision";

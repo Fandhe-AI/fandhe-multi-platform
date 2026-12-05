@@ -1,6 +1,6 @@
-//! `cargo fandhe run|build --os ios` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる、Issue #1424）。
+//! `cargo fandhe run|build --os ios` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる）。
 //!
-//! iOS シミュレータ向けと、`--device` の実機向け（#1425。署名・端末の選び方は `ios_device`）を扱う。Xcode プロジェクトを持たず、xcodebuild にも委譲しない。
+//! iOS シミュレータ向けと、`--device` の実機向け（署名・端末の選び方は `ios_device`）を扱う。Xcode プロジェクトを持たず、xcodebuild にも委譲しない。
 //! 実機向けは triple が `aarch64-apple-ios`、`CFBundleSupportedPlatforms` が `iPhoneOS` で、entitlements は埋めずに
 //! プロファイル由来のものを codesign に渡し、プロファイルを `embedded.mobileprovision` として同梱して実署名し、
 //! （run は）`xcrun devicectl device install app`・`device process launch` で入れて起動する。

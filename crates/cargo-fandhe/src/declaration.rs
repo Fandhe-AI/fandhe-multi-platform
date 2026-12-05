@@ -2,8 +2,7 @@
 //!
 //! 型は `deny_unknown_fields` で未知キーを拒否し（綴り間違い・未対応欄の黙殺を防ぐ）、
 //! 意味の検査は [`validate`] が全問題を集めて返す。パスの実在確認は crate の位置が要るため
-//! [`check_paths`] に分ける。呼び出し元は [`crate::check_workspace`] と、将来の
-//! `cargo fandhe gen`（#1176）。
+//! [`check_paths`] に分ける。呼び出し元は [`crate::check_workspace`] と `cargo fandhe gen`。
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -25,7 +24,7 @@ pub struct Declaration {
     pub web: Option<Web>,
 }
 
-/// Web の欄。生成物は Web App Manifest（`cargo fandhe gen --os web`、#1238）と、成果物へ写すファイル（#1518）。
+/// Web の欄。生成物は Web App Manifest（`cargo fandhe gen --os web`）と、成果物へ写すファイル。
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Web {
@@ -50,7 +49,7 @@ pub fn web_file_name(path: &str) -> &str {
 
 /// 機能の宣言が書ける manifest のメンバー。`start_url`・`scope`・`name`・`icons` などアプリの同一性に
 /// 関わる値を、依存 crate が書き換えられないよう許可リストにする（security.md A05・A08）。
-/// 値の形はメンバーごとに `validate_web_member` が検査する（#1627）。
+/// 値の形はメンバーごとに `validate_web_member` が検査する。
 pub const WEB_MANIFEST_MEMBERS: &[&str] = &["share_target", "shortcuts", "file_handlers"];
 
 /// iOS / macOS 共通の欄。
@@ -83,7 +82,7 @@ pub struct Extension {
     pub deployment_target: String,
     /// crate からの相対パス。
     pub sources: Vec<String>,
-    /// 拡張の Info.plist の `*UsageDescription` のキーだけ。文言は利用者が書く（生成は #1176）。
+    /// 拡張の Info.plist の `*UsageDescription` のキーだけ。文言は利用者が書く。
     #[serde(default)]
     pub usage_descriptions: Vec<String>,
     #[serde(default)]
@@ -688,7 +687,7 @@ pub fn validate(d: &Declaration) -> Vec<Problem> {
     c.0
 }
 
-/// `web.manifest` のメンバーの値の形を検査する（#1627、capability-declaration.md 3 節）。許可リスト外のメンバーは呼び出し側が断る。
+/// `web.manifest` のメンバーの値の形を検査する（capability-declaration.md 3 節）。許可リスト外のメンバーは呼び出し側が断る。
 /// 配列のメンバーは要素のキーを固定し、未知のキーを断る（`icons` などは要る機能が出たら足す）。
 fn validate_web_member(c: &mut Ctx, field: &str, k: &str, v: &Value) {
     type Item = fn(&mut Ctx, &str, &Map<String, Value>);
