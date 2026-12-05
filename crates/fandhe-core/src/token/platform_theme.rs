@@ -1,16 +1,12 @@
 //! プラットフォーム別既定テーマ（iOS HIG / Material Design 準拠値、
-//! TASK-8.4-S16、#172）。
+//! TASK-8.4-S16）。
 //!
-//! `docs/architecture/design-token-architecture.md`（TASK-8.4-S1、#157）§1 の
-//! 分担表・§7 は「プラットフォーム別既定テーマの具体値（iOS HIG / Material
-//! Design 準拠値）は S16 のスコープ」と定める。`docs/architecture/theme-switching-architecture.md`
-//! §5 も同様に「`Theme` 構造に iOS/Android 準拠の具体値を載せる」を S16（#172）に
-//! 委ねている。S6〜S13（色パレット・タイポグラフィ・スペーシング・サイズ/角丸/
-//! 高さ・ボーダー/シャドウ・アニメーション/duration の各既定値）はすべて
-//! フレームワーク中立の値に留められており、本モジュールがその上にプラットフォーム
-//! 準拠の具体値を後勝ちで重ねる「合成レイヤ」を担う。
+//! 各カテゴリの既定値はフレームワーク中立に留め、本モジュールがその上に
+//! プラットフォーム準拠の具体値を後勝ちで重ねる「合成レイヤ」を担う
+//! （`docs/architecture/design-token-architecture.md` §1・§7、
+//! `docs/architecture/theme-switching-architecture.md` §5）。
 //!
-//! ## 表現形式（テーマ切替 S5・#161 との契約）
+//! ## 表現形式
 //!
 //! `TokenResolver::new(base, theme_overrides)` の「ベース → テーマ差分 →
 //! エイリアス解決」の 3 段階契約（`token-resolution-architecture.md` §3.3）に
@@ -33,33 +29,22 @@
 //! tonal palette の意味論と一致し、resolver の「テーマ差分適用 → エイリアス解決」
 //! の順序をそのまま活用できる）。
 //!
-//! ## `ThemeVariant` / `Theme` との統合（S5、#161）
+//! ## `ThemeVariant` / `Theme` との統合
 //!
-//! `platform_base_token_set` / `platform_dark_overrides` は関数名でライト/ダークを
-//! 区別する低レベル API である（既存呼び出し元との後方互換維持）。[`platform_theme`]
-//! 関数が、これら 2 関数と `theme::ThemeVariant` / `theme::Theme` との統合窓口
-//! （ブリッジ）を提供する:
-//! `ThemeVariant::Light` は空差分の `Theme`、`ThemeVariant::Dark` は
-//! `platform_dark_overrides` の差分を持つ `Theme` を返す。
-//!
-//! ## 呼び出し文脈
-//!
-//! S14/S15（ウィジェット・レイアウトへのトークン適用配線、#170/#171）が
-//! `platform_base_token_set` / `platform_dark_overrides` の戻り値を
-//! `TokenResolver` へ渡す入口として利用し、S19（AI 型安全 DSL からのトークン
-//! 参照 API、#175）が型付き参照の対象として `ThemePlatform` を扱う想定。
-//! [`platform_theme`] は `TokenResolver::with_themes` へそのまま渡せる
-//! `Theme` を返すため、`ui::theme_demo`（S23、#179）の `demo_resolver` が
-//! この経路で `TokenResolver` を構築する。`ThemePlatform` の選択自体は
+//! 上の 2 関数は関数名でライト/ダークを区別する低レベル API である。
+//! [`platform_theme`] がこれらと `theme::ThemeVariant` / `theme::Theme` との
+//! 統合窓口（ブリッジ）で、`ThemeVariant::Light` は空差分の `Theme`、
+//! `ThemeVariant::Dark` は `platform_dark_overrides` の差分を持つ `Theme` を返す。
+//! 戻り値は `TokenResolver::with_themes` へそのまま渡せる。`ThemePlatform` の選択は
 //! プラットフォーム統合レイヤ・アプリコードの責務であり、本クレートは OS 検出を
-//! 行わない（REQ-2 の一方向依存、security.md）。
+//! 行わない（REQ-2 の一方向依存）。
 //!
 //! ## スコープ外
 //!
 //! - elevation × shadow のプラットフォーム別合成表現（`shadow.rs` が言及する
 //!   残余分）は対象外
-//! - 外部ファイルからのテーマ読み込み（S17、#173）
-//! - テーマ切替・適用の網羅テスト（S22、#178）
+//! - 外部ファイルからのテーマ読み込み（`token::file` は `TokenSet` の読み込みのみ）
+//! - テーマ切替・適用の網羅テスト（`tests/theme_switching.rs` が担う）
 
 use super::animation::DurationValue;
 use super::animation::duration_token_set;
@@ -524,8 +509,8 @@ fn apply_android_base(set: &mut TokenSet) -> Result<(), TokenError> {
     override_duration_normal(set, android::DURATION_NORMAL_MS)?;
     // animation.standard / animation.enter は NORMAL（250ms）を値コピーで
     // 埋め込んでいるため、上記の duration.normal 上書きだけでは反映されない
-    // （override_animation_duration のドキュメント参照）。Bugbot 指摘（PR #428）
-    // により発覚した「normal」duration の 300ms/250ms 不整合を解消する。
+    // （override_animation_duration のドキュメント参照）。「normal」相当の
+    // duration が 300ms と 250ms に食い違わないよう、同じ値で上書きする。
     override_animation_duration(
         set,
         "animation.standard",
@@ -892,11 +877,10 @@ mod tests {
 
     #[test]
     fn android_animation_standard_and_enter_duration_match_duration_normal() {
-        // Bugbot 指摘（PR #428）: apply_android_base が duration.normal のみを
-        // 300ms へ上書きすると、animation.standard / animation.enter は
-        // NORMAL（250ms）を値コピーで埋め込んだままのため「normal」相当の
-        // duration が 300ms と 250ms の 2 通りで食い違っていた。両トークンが
-        // duration.normal と同じ値を持つことを固定する回帰テスト。
+        // apply_android_base が duration.normal のみを 300ms へ上書きすると、
+        // 値コピーで NORMAL（250ms）を埋め込んだ animation.standard /
+        // animation.enter と食い違う。両トークンが duration.normal と同じ値を
+        // 持つことを固定する回帰テスト。
         let set = platform_base_token_set(ThemePlatform::Android).expect("構築は成功する");
 
         let duration_path = TokenPath::from_dotted("duration.normal").expect("パスは有効");

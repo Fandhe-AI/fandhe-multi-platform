@@ -1,27 +1,19 @@
-//! スペーシングトークンの専用値型・スケール定数（TASK-8.4-S10、#166）。
+//! スペーシングトークンの専用値型・スケール定数（TASK-8.4-S10）。
 //!
-//! `docs/architecture/design-token-architecture.md`（TASK-8.4-S1、#157）§4.3・§5.2 が
-//! 定めるスペーシング値モデルを実装契約として引き継ぐ。同文書 §5.2 の素案は
-//! spacing / size / radius の 3 カテゴリで共有する `DimensionValue { value: f32 }`
-//! の型エイリアスを示すが、カテゴリ取り違えを型で検出するため、本モジュールは
-//! size / radius（`dimension::DimensionValue`）とは分離した spacing 専用の
-//! 検証付き newtype `SpacingValue(f32)` として実装する（値モデル自体＝論理ピクセル
-//! 相当の f32 という契約は変えていない）。同文書 §4.1 の割り当て表によりカテゴリ
-//! `spacing`（余白・間隔）は S10（#166）に単独で割り当てられている。
+//! `docs/architecture/design-token-architecture.md` §4.3・§5.2 のスペーシング値
+//! モデル（論理ピクセル相当の f32。`ui/geometry.rs` の `Point` / `Size` と単位系を
+//! 揃える）を実装する。§5.2 の素案は spacing / size / radius で
+//! `DimensionValue { value: f32 }` を共有するが、カテゴリ取り違えを型で検出するため
+//! spacing 専用の検証付き newtype `SpacingValue(f32)` とする。
 //!
-//! 値は論理ピクセル相当の f32 とし、`ui/geometry.rs` の `Point` / `Size` と単位系を
-//! 揃える（§4.3）。プラットフォーム準拠（iOS HIG / Material）の具体値調整は S16
-//! （#172）のスコープであり、本モジュールのスケール定数はフレームワーク中立の
-//! 既定値に留める。本モジュールは値型・定数・`TokenSet` ビルダーの提供のみを担う。
-//! キー命名（`spacing.md` 等の t シャツサイズ表記）は §4.2 の例示キーに準拠する。
+//! スケール定数はフレームワーク中立の既定値に留め、本モジュールは値型・定数・
+//! `TokenSet` ビルダーの提供のみを担う。キー命名（`spacing.md` 等の t シャツサイズ
+//! 表記）は §4.2 の例示キーに準拠する。
 //!
 //! `ui/stack_grid.rs`（`Stack::with_spacing_token` / `Grid::with_spacing_token`）・
 //! `ui/card.rs`（`Card::with_padding_token`）・`ui/layout/style.rs`
 //! （`LayoutStyle::with_gap_token` / `with_padding_token`）が spacing トークンを
-//! 消費する（TASK-8.4-S15、#171）。本モジュールは値型・スケール定数の提供に留まり、
-//! 配線先（`ui/` 配下）は解決済みの具体値のみを受け取る契約は変えていない
-//! （`ui/widget.rs` の `PaintCommand` / `StateStyles` 等ウィジェット本体の配線は
-//! S14、#170 が別途担う）。
+//! 消費し、配線先は解決済みの具体値のみを受け取る。
 
 use super::error::TokenError;
 use super::schema::{TokenDefinition, TokenPath, TokenSet, TokenValue};

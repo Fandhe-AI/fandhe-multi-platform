@@ -1,19 +1,11 @@
-//! テーマ切替機構のデータ型（TASK-8.4-S5、#161）。
+//! テーマ切替機構のデータ型（TASK-8.4-S5）。
 //!
-//! `docs/architecture/theme-switching-architecture.md`（TASK-8.4-S4、#160 の
-//! 成果物）§2〜§4 を実装契約としてそのまま Rust コード化する（同文書 §9 が
-//! 「本文書 §2〜§4 の型・API・伝搬フローをそのまま実装する」ことを S5 のスコープ
-//! と明記している）。二層アーキテクチャ（REQ-2）上は共通コアに閉じ、OS の
-//! ライト/ダーク検出等の具体実装はプラットフォーム統合レイヤの責務とする
-//! （§2.4・§3.3）。
+//! `docs/architecture/theme-switching-architecture.md` §2〜§4 の型・API・伝搬フローを
+//! 実装する。二層アーキテクチャ（REQ-2）上は共通コアに閉じ、OS のライト/ダーク
+//! 検出等の具体実装はプラットフォーム統合レイヤの責務とする（§2.4・§3.3）。
 //!
-//! ## モジュール配置（設計文書からの乖離）
-//!
-//! 設計文書 §2.2 は `crates/fandhe-core/src/tokens/theme.rs`（複数形の
-//! `tokens/`）を配置案としつつ、「実ファイル分割は S5 の実装判断に委ねる」と
-//! 留保している（同文書 §7「モジュール配置の表記乖離」も参照）。実リポジトリの
-//! 実際のディレクトリ構成は S3（#159）以降 `token/`（単数形）で確定済みのため、
-//! `token::theme`（単数形）を採用する。
+//! 配置は設計文書 §2.2 の案 `tokens/theme.rs` ではなく実ディレクトリの `token::theme`
+//! とする（同文書 §7「モジュール配置の表記乖離」）。
 //!
 //! ## 型 3 種
 //!
@@ -26,9 +18,8 @@
 //!
 //! [`super::resolver::TokenResolver::with_themes`] がライト/ダーク両方の
 //! [`Theme`] を受け取り、[`super::resolver::TokenResolver::set_active_theme`]
-//! で [`ThemeVariant`] を渡して切替を行う（`resolver.rs` モジュール doc 参照）。
-//! [`super::platform_theme::platform_theme`]（S16、#172）が
-//! プラットフォーム別既定テーマを [`Theme`] として構築するブリッジを提供する。
+//! で [`ThemeVariant`] を渡して切替を行う。[`super::platform_theme::platform_theme`]
+//! がプラットフォーム別既定テーマを [`Theme`] として構築するブリッジ。
 
 use super::schema::TokenSet;
 
@@ -41,9 +32,8 @@ use super::schema::TokenSet;
 /// `#[non_exhaustive]` は付与しない。カスタムテーマ（3 値目以降のバリアント）
 /// 拡張は設計文書 §7 が明示的にスコープ外としており、内部の網羅的 match
 /// （`TokenResolver::set_active_theme` の `themes` 配列インデックス変換等）を
-/// 安全に保てるメリットの方が、将来の拡張性より優先される（判断根拠を実装計画
-/// §3.1 に明記済み）。将来カスタムテーマを追加する場合は、この属性の要否を
-/// 含めて改めて設計判断する。
+/// 安全に保てるメリットの方が、将来の拡張性より優先される。将来カスタムテーマを
+/// 追加する場合は、この属性の要否を含めて改めて設計判断する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThemeVariant {
     /// ライトテーマ。

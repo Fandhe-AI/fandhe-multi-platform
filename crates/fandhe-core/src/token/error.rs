@@ -1,70 +1,36 @@
 //! トークン解決処理のエラー型。
 //!
-//! `docs/architecture/token-resolution-architecture.md` §4.2 が定める 4 分類
+//! `docs/architecture/token-resolution-architecture.md` §4.2 の 4 分類
 //! （`UndefinedReference` / `TypeMismatch` / `CircularReference` /
-//! `MaxDepthExceeded`）を実装契約として引き継ぐ。同設計文書は `thiserror` の
-//! 使用を示唆するが、`crates/fandhe-core/src/ui/layout/error.rs` の前例
-//! （「`fandhe-core` のランタイム依存を taffy のみに限定する」方針）に倣い、
-//! 本エラー型も `std::error::Error` を手動実装する（型付きエラー 4 分類という
-//! 契約自体は完全に維持する）。
+//! `MaxDepthExceeded`）を実装する。`fandhe-core` のランタイム依存を taffy のみに
+//! 限定する方針（`crates/fandhe-core/src/ui/layout/error.rs` と同じ）のため、
+//! `thiserror` を使わず `std::error::Error` を手動実装する。
 //!
-//! `InvalidPath` は §3.2 が S17（外部定義ファイル読み込み）のパース契約として
-//! 定める許可文字集合・`..` セグメント拒否を、`TokenPath` の構築時点（型の
-//! 不変条件）で最小限保証するために追加した分類。設計文書 §4.2 の 4 分類には
-//! 含まれないが、S17 が本格的な構文パースを実装するまでの間、型システム経由の
-//! 防御的検証として存在する（S17 実装時に重複・統合を検討する対象、§7 残課題）。
-//!
-//! `InvalidTypography` は `super::typography::FontWeightValue` / `TypographyValue` の
-//! 構築時検証（ウェイト域外・行間の非有限値等）を、他のトークン値検証と同様に
-//! panic せず `Result` で報告する分類（TASK-8.4-S9、#165）。
-//!
-//! `InvalidSpacing` は `super::spacing::SpacingValue::new` の構築時検証（非有限値・
-//! 負値）を独立分類として報告する分類（TASK-8.4-S10、#166）。スペーシング値域検証と
-//! タイポグラフィ値域検証は異なる契約であり、S17/S18 のエラー分類を混同させない
-//! ために分ける。
-//!
-//! `InvalidDimension` は `super::dimension::DimensionValue`（size / radius
-//! カテゴリ共用）の構築時検証（非有限値・負値）を報告する分類（TASK-8.4-S11、
-//! #167）。`ElevationValue` は `u8` の階層値であり型として非負が保証されるため
-//! 本バリアントを用いた検証エラーを持たない（infallible なコンストラクタ）。
-//!
-//! `InvalidBorder` / `InvalidShadow` は `super::border::BorderValue` /
-//! `super::shadow::ShadowValue` の構築時検証（幅・ぼかし半径の非有限値・負値等）を
-//! panic せず `Result` で報告する分類（TASK-8.4-S12、#168）。
-//!
-//! `InvalidDuration` は `super::animation::DurationValue::new` の構築時検証
-//! （非有限値・負値）を独立分類として報告する分類（TASK-8.4-S13、#169）。
-//! duration 値域検証とスペーシング値域検証は異なる契約であり、S17/S18 の
-//! エラー分類を混同させないために分ける。
-//!
-//! `InvalidReferenceSyntax` / `ParseError` / `FileRead` は外部定義ファイル読み込みの
-//! 境界（`token::file`、feature `token-file`）が使う分類（TASK-8.4-S17、#173）。
-//! `InvalidPath` は `TokenPath` 型の不変条件（文字集合・`..` 拒否）を表す既存分類
-//! であり、`token::file` はこれを内部的に呼び出すのみで独自の重複検証は行わない。
-//! `InvalidReferenceSyntax` は `TokenPath` の検証範囲外にある参照文字列そのものの
-//! 構文（`{...}` 波括弧・長さ上限）を扱う、`token::file` 固有のパース境界エラー
-//! として分離する。`ParseError` は JSON 形状・`$type`/`$value` の値形状・上限
-//! （トークン件数・ネスト深さ）等、構文レベルの検証全般を集約する（意味レベルの
-//! 検証・複数エラーの集約報告は S18、#174 のスコープであり、本分類は fail-fast の
-//! 単一エラーのみを返す、§5.3 のデータフロー契約）。`FileRead` は `std::io::Error`
-//! を要因として保持したいが、`TokenError` は `Clone`/`PartialEq` を導出するため
-//! （`io::Error` はいずれも実装しない）、理由文字列へ変換して保持する。
-//!
-//! `ThemeOverrideCategoryMismatch` は `docs/architecture/token-resolution-architecture.md`
-//! §4.2・`docs/architecture/design-token-architecture.md` §6 の「型不一致の検出と
-//! エラー報告形式」契約が使う分類（TASK-8.4-S18、#174）。既存の `TypeMismatch` は
-//! エイリアスチェーンを辿った際の参照先カテゴリ不一致を検出するが、テーマ差分が
-//! ベースと同一キーへ異なるカテゴリの定義を直接宣言するケース（チェーンを
-//! 辿らない、キー単位の宣言不整合）は検出できない。`super::validation` の
-//! `validate_token_sets` がこの分類を専有し、`TypeMismatch` の意味論
-//! （チェーン走査中の検出）を変更しない。
+//! 追加分類（詳細は各バリアントの doc）:
+//! - `InvalidPath`: `TokenPath` の型不変条件（許可文字集合・`..` セグメント拒否、
+//!   §3.2）。`token::file` もこれを呼ぶだけで、独自の重複検証は持たない。
+//! - `InvalidColor` / `InvalidTypography` / `InvalidSpacing` / `InvalidDimension` /
+//!   `InvalidBorder` / `InvalidShadow` / `InvalidDuration`: 値型の構築時検証を panic
+//!   せず `Result` で返す。値域の契約が異なるため分類を混同させない。
+//!   `ElevationValue` は `u8` で非負が型で保証され、検証エラーを持たない。
+//! - `InvalidReferenceSyntax` / `ParseError` / `FileRead`: `token::file`（feature
+//!   `token-file`）の境界。`InvalidReferenceSyntax` は参照文字列そのものの構文
+//!   （`{...}` 波括弧・長さ上限）、`ParseError` は JSON 形状・`$type`/`$value` の値形状・
+//!   上限（トークン件数・ネスト深さ）等の構文レベルの検証全般を表す。fail-fast の
+//!   単一エラーのみを返し、意味レベルの検証・複数エラーの集約は `validation` が担う
+//!   （§5.3）。`FileRead` は `TokenError` が `Clone`/`PartialEq` を導出するため
+//!   （`io::Error` はいずれも実装しない）、理由文字列へ変換して保持する。
+//! - `ThemeOverrideCategoryMismatch`: テーマ差分がベースと同一キーへ異なるカテゴリを
+//!   直接宣言した不整合。チェーンを辿らないため `TypeMismatch` では検出できない。
+//!   `validation::validate_token_sets` だけが使い、`TypeMismatch` の意味論
+//!   （チェーン走査中の検出）は変えない。
 
 use core::fmt;
 
-/// トークン解決時に発生し得るエラー（TASK-8.4-S3、#159）。
+/// トークン解決時に発生し得るエラー。
 ///
 /// coding-rust.md の「panic を API 契約にしない」方針に従い、`TokenResolver`
-/// は本エラーを `Result` で返す。呼び出し元（S19 の DSL 参照 API 等）は
+/// は本エラーを `Result` で返す。呼び出し元（DSL 参照 API 等）は
 /// フォールバック値を自動補完しない（設計文書 §4.1）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenError {
@@ -105,67 +71,62 @@ pub enum TokenError {
         /// 検証に失敗した理由（不正な文字・空セグメント等）。
         reason: String,
     },
-    /// `ColorValue::from_hex`（TASK-8.4-S6、#162）による 16 進色文字列の解釈に
-    /// 失敗した。`InvalidPath` とは別分類として扱う（トークンパスの構文検証と
-    /// 色値のフォーマット検証は異なる契約であり、S17/S18 のエラー分類を
-    /// 混同させないため）。
+    /// `ColorValue::from_hex` による 16 進色文字列の解釈に失敗した。
+    /// `InvalidPath` とは別分類として扱う（トークンパスの構文検証と色値の
+    /// フォーマット検証は異なる契約のため）。
     InvalidColor {
         /// 検証に失敗した理由（先頭 `#` 欠落・長さ不正・非 16 進文字等）。
         reason: String,
     },
-    /// `TypographyValue::new`（TASK-8.4-S8、#164）/
-    /// `typography::FontWeightValue::new`（TASK-8.4-S9、#165）によるタイポグラフィ値の
-    /// 構築時検証に失敗した。`InvalidColor` とは別分類として扱う（フォント
-    /// ファミリ・サイズ・行間・ウェイトの不変条件は色値の 16 進フォーマット検証と
-    /// 異なる契約であり、S8/S9 で同じ分類を再利用する）。
+    /// `TypographyValue::new` / `typography::FontWeightValue::new` による
+    /// タイポグラフィ値の構築時検証に失敗した。`InvalidColor` とは別分類として扱う
+    /// （フォントファミリ・サイズ・行間・ウェイトの不変条件は色値の 16 進
+    /// フォーマット検証と異なる契約のため）。
     InvalidTypography {
         /// 検証に失敗した理由（空 family・制御文字混入・過大長・非有限 size・
         /// 0 以下の size・域外のウェイト・非有限の行間等）。
         reason: String,
     },
-    /// `spacing::SpacingValue::new`（TASK-8.4-S10、#166）による検証に失敗した。
+    /// `spacing::SpacingValue::new` による検証に失敗した。
     /// 非有限値（NaN・無限大）・負値を拒否する。`InvalidTypography` とは別分類
-    /// として扱う（スペーシング値域検証とタイポグラフィ値域検証は異なる契約で
-    /// あり、S17/S18 のエラー分類を混同させないため）。
+    /// として扱う（スペーシング値域検証とタイポグラフィ値域検証は異なる契約の
+    /// ため）。
     InvalidSpacing {
         /// 検証に失敗した理由（非有限値・負値等）。
         reason: String,
     },
-    /// `super::dimension::DimensionValue::new`（TASK-8.4-S11、#167）による
+    /// `super::dimension::DimensionValue::new` による
     /// size / radius トークン値の構築時検証に失敗した。
     InvalidDimension {
         /// 検証に失敗した理由（非有限値・負値等）。
         reason: String,
     },
-    /// `BorderValue::new`（TASK-8.4-S12、#168）によるボーダー値の構築時検証に
-    /// 失敗した。
+    /// `BorderValue::new` によるボーダー値の構築時検証に失敗した。
     InvalidBorder {
         /// 検証に失敗した理由（非有限の幅・負の幅等）。
         reason: String,
     },
-    /// `ShadowValue::new`（TASK-8.4-S12、#168）によるシャドウ値の構築時検証に
-    /// 失敗した。
+    /// `ShadowValue::new` によるシャドウ値の構築時検証に失敗した。
     InvalidShadow {
         /// 検証に失敗した理由（非有限のオフセット・非有限または負のぼかし半径等）。
         reason: String,
     },
-    /// `animation::DurationValue::new`（TASK-8.4-S13、#169）による検証に失敗した。
+    /// `animation::DurationValue::new` による検証に失敗した。
     /// 非有限値（NaN・無限大）・負値を拒否する。`InvalidSpacing` とは別分類として
-    /// 扱う（duration 値域検証とスペーシング値域検証は異なる契約であり、
-    /// S17/S18 のエラー分類を混同させないため）。
+    /// 扱う（duration 値域検証とスペーシング値域検証は異なる契約のため）。
     InvalidDuration {
         /// 検証に失敗した理由（非有限値・負値等）。
         reason: String,
     },
     /// 外部定義ファイルの参照文字列（`"{group.token}"` 形式）の構文検証に失敗した
-    /// （TASK-8.4-S17、#173、feature `token-file`）。
+    /// （feature `token-file`）。
     InvalidReferenceSyntax {
         /// 検証に失敗した理由（波括弧欠落・空パス・長さ超過等）。
         reason: String,
     },
-    /// 外部定義ファイルの JSON 形状・値の解釈に失敗した（TASK-8.4-S17、#173、
-    /// feature `token-file`）。意味レベルの検証（未定義参照・循環等）は含まず、
-    /// 構文レベルの検証のみを表す（§5.3 のデータフロー契約: S17 → S18 → 解決エンジン）。
+    /// 外部定義ファイルの JSON 形状・値の解釈に失敗した（feature `token-file`）。
+    /// 意味レベルの検証（未定義参照・循環等）は含まず、構文レベルの検証のみを表す
+    /// （§5.3 のデータフロー契約: `file` → `validation` → 解決エンジン）。
     ParseError {
         /// 問題が検出されたトークンパスの文字列表現（グループ直下等パス確定前は空文字列）。
         path: String,
@@ -173,15 +134,15 @@ pub enum TokenError {
         reason: String,
     },
     /// 外部定義ファイルの読み込み（存在しないパス・サイズ上限超過・I/O エラー）に
-    /// 失敗した（TASK-8.4-S17、#173、feature `token-file`）。
+    /// 失敗した（feature `token-file`）。
     FileRead {
         /// 失敗理由（`std::io::Error` の `Display` 出力、またはサイズ上限超過等の
         /// 独自メッセージ）。
         reason: String,
     },
-    /// テーマ差分がベースと同一キーに対して異なるカテゴリの定義を宣言している
-    /// （TASK-8.4-S18、#174）。`TypeMismatch` とは別分類として扱う（チェーンを
-    /// 辿らない、キー単位の宣言不整合を検出するため）。
+    /// テーマ差分がベースと同一キーに対して異なるカテゴリの定義を宣言している。
+    /// `TypeMismatch` とは別分類として扱う（チェーンを辿らない、キー単位の宣言
+    /// 不整合を検出するため）。
     ThemeOverrideCategoryMismatch {
         /// カテゴリが食い違っているトークンパスの文字列表現。
         path: String,

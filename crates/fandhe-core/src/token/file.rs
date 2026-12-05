@@ -1,54 +1,43 @@
-//! 外部トークン定義ファイル読み込み・シリアライズ境界（TASK-8.4-S17、#173、
+//! 外部トークン定義ファイルの読み込み・シリアライズ境界（TASK-8.4-S17、
 //! feature `token-file`）。
 //!
-//! `docs/architecture/design-token-architecture.md` §6・
-//! `docs/architecture/token-resolution-architecture.md` §3.1〜§3.2・§5.3 が
-//! 定める契約を実装する:
+//! `docs/architecture/token-resolution-architecture.md` §3.1〜§3.2・§5.3 と
+//! `docs/architecture/design-token-architecture.md` §6 の契約を実装する:
 //!
 //! - **参照構文の集約**: DTCG 風の `{group.token}` 参照文字列パースは本モジュールに
-//!   集約する。解決エンジン（`resolver`）・スキーマ（`schema`）は構造化済みの
-//!   [`super::schema::TokenRef`] のみを受け渡し、生文字列を境界の外へ渡さない
-//!   （§3.1）。
+//!   集約する。`resolver`・`schema` へは構造化済みの [`super::schema::TokenRef`] のみを
+//!   渡し、生文字列を境界の外へ渡さない（§3.1）。
 //! - **DoS 耐性**: ファイルサイズ・トークン件数・ネスト深さ/セグメント数・
-//!   セグメント長・参照文字列長のそれぞれに上限を設ける（下記 `pub const`、
-//!   §3.2「上限を設けること」の具体化、security.md の DoS 耐性観点）。
-//! - **S18（#174）との境界**: 本モジュールは構文レベルの検証（JSON 形状・
+//!   セグメント長・参照文字列長のそれぞれに上限を設ける（下記 `pub const`、§3.2）。
+//! - **`validation` との境界**: 本モジュールは構文レベルの検証（JSON 形状・
 //!   文字集合・上限・値域）のみを行い、fail-fast の単一 `Result<_, TokenError>`
-//!   で返す。未定義参照・循環・型不一致といった意味レベルの検証、複数エラーの
-//!   集約・報告形式は S18（#174）のスコープであり、本モジュールは resolver へ
-//!   直結する API を持たない（読み込んだ `TokenSet` は S18 の検証を経てから
-//!   `TokenResolver` へ渡す前提、§5.3）。
+//!   で返す。未定義参照・循環・型不一致といった意味レベルの検証と複数エラーの
+//!   集約は `validation` が担う。resolver へ直結する API は持たない（§5.3）。
 //!
 //! ## ファイル形式（DTCG 部分準拠）
 //!
-//! ネストされたグループオブジェクト + `$type`/`$value` キーを持つトークン
-//! オブジェクトという DTCG 風の形状を採用するが、以下の点で **部分準拠**
-//! （逸脱あり）:
+//! ネストされたグループ + `$type`/`$value` を持つトークンオブジェクトという形状で、
+//! 次の点で DTCG から逸脱する:
 //!
 //! - 参照は `$value` 全体が `"{group.token}"` 形式の文字列であるトークンとして
 //!   表現し、[`super::schema::TokenDefinition::Reference`] へ変換する（`category`
 //!   は `$type` から決定する）
-//! - `$type` は各トークンに必須（DTCG のグループレベル `$type` 継承は非対応 =
-//!   簡略化した逸脱）
+//! - `$type` は各トークンに必須（グループレベルの `$type` 継承は非対応）
 //! - `$description` / `$extensions` は受理するが読み捨てる（値の検証は行わない）。
 //!   未知の `$type` 値・想定外の値形状は [`TokenError::ParseError`] で拒否する
 //!
-//! カテゴリ別のエンコーディング表（`TokenCategory` 12 種すべてに対応）は
-//! 実装計画 §2.2 を参照。値域検証（非有限値・負値・制御文字等）は既存の
-//! 検証付きコンストラクタ（`ColorValue::from_hex` 等）へ委譲し、二重実装しない。
-//!
-//! ## 依存関係
-//!
-//! `serde_json::Value` を走査してドメイン型へ手動変換する（`serde` derive は
-//! 使わない）。ドメイン型に serde 属性を付けないことで、エラー位置の詳細報告・
-//! ネスト深さ/件数上限の自前制御を独立に保つ（実装計画 §2.1）。
+//! カテゴリ別のエンコーディング（`TokenCategory` 12 種すべて）は
+//! `decode_value_for_category` / `serialize_value` が持つ。値域検証（非有限値・負値・
+//! 制御文字等）は既存の検証付きコンストラクタ（`ColorValue::from_hex` 等）へ委譲し、
+//! 二重実装しない。`serde` derive は使わず `serde_json::Value` を手で走査する
+//! （エラー位置の報告とネスト深さ/件数上限を自前で制御するため）。
 //!
 //! ## セキュリティ（OWASP A08「整合性の不備」）
 //!
-//! 外部トークン定義ファイルは**信頼できない入力**として扱う。本モジュールが
-//! 返す `TokenSet` は S18（#174）のバリデーションを経てから `TokenResolver` へ
-//! 渡す前提であり、ネットワーク経由のテーマ配信（OTA、Web 限定）を行う場合は
-//! 別途署名検証が必須である（security.md A08、本モジュールのスコープ外）。
+//! 外部トークン定義ファイルは**信頼できない入力**として扱う。返す `TokenSet` は
+//! `validation` の検証を経てから `TokenResolver` へ渡す前提。ネットワーク経由の
+//! テーマ配信（OTA、Web 限定）を行う場合は別途署名検証が必須である（security.md
+//! A08、本モジュールのスコープ外）。
 
 use std::fs;
 use std::path::Path;
@@ -257,8 +246,7 @@ fn f64_field(obj: &Map<String, Value>, field: &str, path: &TokenPath) -> Result<
 /// JSON 数値を非負整数として解釈する。`serde_json::Value::as_u64` は `2.0` のような
 /// 小数点付きの整数値相当のリテラルを `None` として弾んでしまうため、Python の
 /// `json` 等の外部ジェネレータが出力するこの形式も許容できるよう、整数表現に
-/// フォールバックできない場合のみ小数表現を経由して整数値かどうか検証する
-/// （Bugbot 指摘、PR #430）。
+/// フォールバックできない場合のみ小数表現を経由して整数値かどうか検証する。
 fn value_as_whole_u64(value: &Value) -> Option<u64> {
     if let Some(n) = value.as_u64() {
         return Some(n);
@@ -370,7 +358,7 @@ fn decode_animation(value: &Value, path: &TokenPath) -> Result<TokenValue, Token
     Ok(TokenValue::Animation(AnimationValue::new(duration, easing)))
 }
 
-/// カテゴリ別エンコーディング表（実装計画 §2.2）に従い `$value` を [`TokenValue`] へ
+/// カテゴリ別のエンコーディングに従い `$value` を [`TokenValue`] へ
 /// デコードする。値域検証は各カテゴリの検証付きコンストラクタへ委譲する。
 fn decode_value_for_category(
     category: TokenCategory,
@@ -445,7 +433,7 @@ fn decode_value_for_category(
 
 /// トークン 1 件分（`$type` + `$value` を持つオブジェクト）を [`TokenDefinition`] へ
 /// 変換する。`$value` 全体が `"{group.token}"` 形式の文字列の場合は参照
-/// （[`TokenDefinition::Reference`]）として扱う（実装計画 §2.2「準拠度」）。
+/// （[`TokenDefinition::Reference`]）として扱う。
 fn parse_token_definition(
     path: &TokenPath,
     obj: &Map<String, Value>,
@@ -471,7 +459,7 @@ fn parse_token_definition(
 }
 
 /// JSON オブジェクトツリーを再帰的に走査し、`$type` を持つオブジェクトをトークン
-/// 定義として、それ以外をグループとして扱う（実装計画 §4 ステップ 4）。
+/// 定義として、それ以外をグループとして扱う。
 ///
 /// `$` で始まるキー（`$description` / `$extensions` 等）はグループ直下でも
 /// スキップする（`TokenPath` の許可文字集合に `$` を含まないため、誤ってパス
@@ -527,7 +515,7 @@ fn walk_group(
             // 形状であり、グループとして黙って走査すると `$value` がグループ直下
             // キー（`$` 始まり）としてスキップされ、トークンが失われたまま
             // parsing が成功してしまう。本モジュールの fail-fast な構文検証契約
-            // （モジュール冒頭コメント §「S18 との境界」参照）に反するため、
+            // （モジュール冒頭コメント「`validation` との境界」参照）に反するため、
             // ここで明示的にエラーとして拒否する。
             return Err(TokenError::ParseError {
                 path: segments.join("."),
@@ -545,7 +533,7 @@ fn walk_group(
 /// JSON 文字列から [`TokenSet`] を構築する（外部定義ファイル読み込みの構文
 /// パース境界本体、TASK-8.4-S17）。
 ///
-/// `TokenResolver` へ渡す前に S18（#174）のバリデーションを経る前提であり
+/// `TokenResolver` へ渡す前に `validation` の検証を経る前提であり
 /// （§5.3）、本関数自体は resolver を呼び出さない。
 ///
 /// # Errors
@@ -937,9 +925,9 @@ mod tests {
 
     #[test]
     fn parse_token_set_json_accepts_whole_float_for_integer_fields() {
-        // Bugbot 指摘（PR #430）: Python の `json` 等が出力する `2.0` / `400.0` の
-        // ような小数点付きの整数値相当のリテラルを、elevation・typography の
-        // weight で拒否せず受理できることを確認する回帰テスト。
+        // Python の `json` 等が出力する `2.0` / `400.0` のような小数点付きの
+        // 整数値相当のリテラルを、elevation・typography の weight で拒否せず
+        // 受理できることを確認する回帰テスト。
         let json = r##"{
             "typography": { "t": { "$type": "typography", "$value": {
                 "family": "sans-serif", "size": 16.0, "lineHeight": 24.0,
@@ -976,8 +964,7 @@ mod tests {
     #[test]
     fn parse_token_set_json_rejects_value_without_type() {
         // `$type` を持たず `$value` のみを持つノードをグループとして黙って走査
-        // すると、トークンが失われたまま parsing が成功してしまう回帰を防ぐ
-        // （Bugbot 指摘 f7407fe5-4d65-40ad-b6da-97df74f8a907）。
+        // すると、トークンが失われたまま parsing が成功してしまう回帰を防ぐ。
         let json = r##"{ "x": { "y": { "$value": "#ffffff" } } }"##;
         let err =
             parse_token_set_json(json).expect_err("'$type' の無い '$value' ノードは拒否される");
