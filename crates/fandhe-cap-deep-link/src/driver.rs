@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #153）型サンプル「ディープリンク」（Issue #1278）の
+//! 型サンプル「ディープリンク」の
 //! effect ドライバ。`fandhe_core::screens::deep_link_show`（端末依存ゼロ）へ、
 //! `crate::contract::DeepLink` が持つ受信状態を注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -13,8 +13,8 @@
 //!
 //! # 実装のある OS
 //!
-//! 分岐は Android だけ（`android_deep_link`。static の受信箱と JNI の受け口を持つ、
-//! Issue #1279）。iOS・macOS は対応表で保留中のため fallback の
+//! 分岐は Android だけ（`android_deep_link`。static の受信箱と JNI の受け口を持つ）。
+//! iOS・macOS は対応表で保留中のため fallback の
 //! [`UnsupportedDeepLink`] に入る。保留が外れたときは、その再着手の (a) で分岐を足す。
 
 use std::time::Duration;

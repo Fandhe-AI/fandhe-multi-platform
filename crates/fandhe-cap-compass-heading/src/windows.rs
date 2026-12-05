@@ -1,4 +1,4 @@
-//! Windows 向け方位実装（Issue #1404、親 #1154）。本 crate の `driver` の Windows 経路から
+//! Windows 向け方位実装。本 crate の `driver` の Windows 経路から
 //! UI スレッドで呼ばれ、WinRT `Windows.Devices.Sensors.Compass` の最新値を同期に pull する
 //! （`ReadingChanged` は購読しない。`Compass` トレイトを実装）。
 //!

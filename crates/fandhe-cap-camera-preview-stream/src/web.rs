@@ -1,5 +1,4 @@
-//! camera-preview-stream の Web 実装（`getUserMedia` + `requestVideoFrameCallback`。#1516 で `fandhe-web-dom` の
-//! `camera_preview_stream.rs` から移した）。
+//! camera-preview-stream の Web 実装（`getUserMedia` + `requestVideoFrameCallback`）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。[`CameraPreview`] をそのまま実装し、`driver` の
 //! `platform_camera_preview_stream()` の wasm32 分岐（外のアプリ）と、DOM 出力の画面（`driver` の wasm32 版
@@ -26,7 +25,7 @@ use crate::contract::{
     MAX_SOURCE_SIDE, PackedLayout, PreviewFrame, downscale_packed, preview_size,
 };
 
-/// 描いて読む最小間隔（ミリ秒、rVFC の単調な時刻）。移す前の画面の表示間引きと同じ値で、実ブラウザで見直す（#808）。
+/// 描いて読む最小間隔（ミリ秒、rVFC の単調な時刻）。画面の表示間引きと同じ値で、実ブラウザで見直す（#808）。
 const MIN_DRAW_INTERVAL_MS: f64 = 200.0;
 
 /// 元寸法から縮小用の `<canvas>` の寸法を決める。検証は縮小の前に行い、範囲外は `None`。

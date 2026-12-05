@@ -1,4 +1,4 @@
-//! 方位（コンパス）の契約（Issue #1404、親 #1154）。端末の向きを磁北基準の度で
+//! 方位（コンパス）の契約。端末の向きを磁北基準の度で
 //! 画面に出すための橋渡しで、本 crate の `driver` が購読の開始・停止と
 //! 間隔つきの [`Compass::read`] を行う（pull 型。OS 側が最新値を持ち、画面側が読む）。
 //!
@@ -75,7 +75,7 @@ pub trait Compass: Send + Sync {
     fn stop(&self);
 }
 
-/// 対象外 OS・未実装 OS の dispatch 先。ダミーの成功実装へは倒さない。
+/// 対応する OS 実装が無い OS の dispatch 先。ダミーの成功実装へは倒さない。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedCompass;
 
