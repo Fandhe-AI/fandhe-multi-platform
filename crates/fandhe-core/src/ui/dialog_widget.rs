@@ -1,115 +1,62 @@
-//! ダイアログ・モーダルウィジェットの状態・イベント処理（TASK-8.3-S47 / REQ-8、Issue #142）。
+//! ダイアログ・モーダルウィジェットの状態・イベント処理（TASK-8.3-S47 / REQ-8）。
 //!
-//! `ui::Dialog`（TASK-8.3-S46 / Issue #141）とは別に、
-//! [`super::scroll_view_widget::ScrollViewWidget`] / [`super::icon_widget::IconWidget`]と
-//! 同じ判断で、`Widget<S>` を実装する自己完結のダイアログウィジェット型
-//! [`DialogWidget`] として実装する。
-//!
-//! 型名・ファイル名は `dialog::Dialog` との衝突を避けるため
-//! `DialogWidget` / `dialog_widget.rs` とする（`scroll_view_widget::ScrollViewWidget` /
-//! `icon_widget::IconWidget` と同じ命名判断）。`dialog::Dialog` との型統合は行わない
-//! （`.claude/rules/out-of-scope-tracking.md` 対象）。
-//!
-//! `measure` / `paint` は `Dialog` の正式な基本描画実装がスコープであるため、
-//! 本型では状態・イベント処理を単体で検証可能にするための最小の暫定実装
-//! （[`super::checkbox::CheckboxWidget`] と同様、`Dialog` と揃えた定数・
-//! パネル寸法近似のみ）を提供する。
+//! `Widget<S>` を実装する自己完結の型 [`DialogWidget`]。`dialog::Dialog` とは名前・実装とも
+//! 独立しており、型統合は行わない。`measure` / `paint` は状態・イベント処理を単体で検証する
+//! ための暫定実装（`Dialog` と揃えた定数・パネル寸法近似のみ）。
 //!
 //! ## 状態・イベント処理
 //!
-//! - **意味づけ済み入力 [`DialogInput`]**: Esc（[`DialogInput::Dismiss`]）・閉じるボタンの
-//!   確定（[`DialogInput::ConfirmClose`]）・フォーカス移動（[`DialogInput::FocusNext`] /
-//!   [`DialogInput::FocusPrev`]）の意味づけ済み列挙のみで構成し、生キーコード・生文字列を
-//!   一切持たない（`CheckboxInput` / `ScrollViewInput` と同型の OWASP A03 対策、
-//!   `.claude/rules/security.md` 準拠）。
-//! - **開閉状態の SSOT はアプリ状態 `S`**: [`Self::new_dynamic`] が受け取る
-//!   `open_source: ReadFn<S, bool>` 経由の [`Widget::sync_from_state`] のみが表示キャッシュ
-//!   `cached_open` を更新する（`Dialog`（S46）・`CheckboxWidget` と同じ制御型の設計判断）。
-//! - **書き込み経路 `set: WriteFn<S, bool>`**: 構築時に必須で受け取り [`Self::write_fn`] で
-//!   公開する（`Checkbox::write_fn` / `ToggleSwitch::write_fn` と同型のアクセサ）。
-//!   `Dialog`（S46）はまだこの書き込み経路を持たないため、本型が単独で保持する
-//!   （S48 での型統合時に突き合わせる、モジュール doc 冒頭参照）。SSOT はあくまで
-//!   アプリ状態 `S` 側（REQ-13、環境キャプチャ不可の関数ポインタに限定）。
-//! - **dismiss 確定は `Event::ButtonClicked` を返す**（`Event` enum への専用バリアント
-//!   追加はスコープ外。`CheckboxWidget` / `ToggleSwitch` の legacy button bridge と同じ
-//!   運用）。宣言層はレガシー `.button(label, handler)` で受け、`StateStore::dispatch` を
-//!   経由して `S` へ反映後、`sync_from_state` で新値が還流する想定。実際の `S` への書き込み
-//!   （`write_fn` 経由）はテストで直接呼んで検証する（`write_fn` 自体を `apply_pointer` /
-//!   `handle_input` から自動配線しない設計判断、上記と同じ理由）。ブリッジキーは
-//!   タイトルから派生させず、専用フィールド [`Self::dismiss_label`] として明示的に保持する
-//!   （宣言層の `.button(label, ...)` キーと確実に一致させるための意図的な分離）。
-//! - **背景（スクリム）クリックによる dismiss は座標が要る**: [`InteractionInput`] は
-//!   ポインタ出入り・押下・解放・フォーカス移動のみで座標を持たないため、
-//!   `apply_input(InteractionInput)` 単体では「スクリム上での press→release」を判定
-//!   できない（`hovered` はダイアログ全体（modal 時は画面全域）への出入りを示すのみで
-//!   パネル内クリックと区別できない）。[`ScrollViewWidget`][super::scroll_view_widget::ScrollViewWidget]
-//!   が座標を持つ専用入力型を導入したのと同じ判断で、本型は座標解決済みの領域
-//!   [`DialogHitRegion`]（[`Self::hit_region`] が算出）を明示的な引数として受け取る
-//!   [`Self::apply_pointer`] を提供する。押下時の領域を `press_region` として記録し、
-//!   解放時の領域と両方が `Scrim` かつ `modal` の場合、または両方が `CloseButton`
-//!   の場合（modal 可否を問わず、閉じるボタンは常時有効）に dismiss を発火する
-//!   （`CheckboxWidget::apply_input` の「press-and-drag-away では発火しない」意味論を、
-//!   座標ベースの領域比較で再現。`PointerExited` で `press_region` をクリアする）。
-//!   `press_region` は `apply_pointer` / `PointerExited` 以外にも、`sync_from_state`
-//!   による開閉クローズ・`set_disabled(true)`・`handle_input` の dismiss 発火（`Dismiss` /
-//!   `ConfirmClose`）でも都度クリアする。これらの経路をまたいで直前の `press_region` が
-//!   残存すると、後続の `PointerReleased` で意図しない dismiss 再発火や Esc との
-//!   二重発火を招くため（バグ修正、PR #389 の指摘対応）。
-//! - **`hit_region` の境界**: 非有限（NaN/inf）座標は安全側の [`DialogHitRegion::Outside`]
-//!   を返す。パネル・スクリムの寸法自体も [`normalize_non_negative_finite`] で
-//!   非有限値・負値を `0.0` へ丸めるため、不正なサイズ通知を受けても panic せず
-//!   「常に非ヒット」という安全側の結果に収束する（OWASP A04 相当の数値健全性対策、
-//!   `scroll_view_widget::normalize_non_negative_finite` と同じ丸め方針）。
-//! - **フォーカストラップ**: `focused_index: Option<usize>` にダイアログ内フォーカス位置を
-//!   保持する（`InteractionState::focused` とは直交するウィジェットローカルな一時 UI 状態、
-//!   `radio_group::RadioGroupWidget` の roving focus と同じ整理）。フォーカス対象スロットは
-//!   `[閉じるボタン]`（常時）＋（[`Self::with_content_slot`] で有効化した場合のみ）
-//!   `[コンテンツ]` の最小構成とし、`FocusNext` / `FocusPrev` はラップアラウンドで巡回して
-//!   ダイアログ外へフォーカスを逃がさない。`sync_from_state` が開閉遷移（false→true）を
-//!   検知したら初期フォーカス（閉じるボタン、スロット `0`）へリセットし、true→false で
-//!   `None` へクリアする。
-//! - **閉状態・disabled 中はすべての入力を無視**（安全側の判断、`CheckboxWidget` /
-//!   `ScrollViewWidget` と同じ）。`hit_test` も `!cached_open` の間は常に `false` を返し、
-//!   modal 全域捕捉のジオメトリが閉じたダイアログの背景ヒットを奪わないようにする。
+//! - 入力は意味づけ済みの [`DialogInput`]（[`DialogInput::Dismiss`] = Esc・
+//!   [`DialogInput::ConfirmClose`]・[`DialogInput::FocusNext`] / [`DialogInput::FocusPrev`]）のみで、
+//!   生キーコード・文字列を持たない（OWASP A03）。
+//! - 開閉状態の SSOT はアプリ状態 `S`。[`Self::new_dynamic`] の `open_source: ReadFn<S, bool>`
+//!   経由の [`Widget::sync_from_state`] だけが表示キャッシュ `cached_open` を更新する。
+//! - 書き込み経路 `set: WriteFn<S, bool>` は構築時に必須で受け取り [`Self::write_fn`] で公開する
+//!   （`Dialog` は持たないため本型が単独で保持する）。`apply_pointer` / `handle_input` からは
+//!   自動配線しない。SSOT は `S` 側（REQ-13、環境キャプチャ不可の関数ポインタに限定）。
+//! - dismiss 確定は `Event::ButtonClicked` を返す（専用バリアントは作らない）。宣言層は
+//!   `.button(label, handler)` で受け、`StateStore::dispatch` 後に `sync_from_state` で還流する。
+//!   ブリッジキーはタイトルから派生させず [`Self::dismiss_label`] に明示保持する（宣言層のキーと
+//!   確実に一致させるため）。
+//! - 背景（スクリム）クリックの dismiss は座標が要る。[`InteractionInput`] は座標を持たず、
+//!   `hovered` ではパネル内クリックと区別できないため、[`Self::hit_region`] が算出した
+//!   [`DialogHitRegion`] を引数に取る [`Self::apply_pointer`] で判定する。押下時の領域を
+//!   `press_region` に記録し、解放時と両方が `Scrim` かつ `modal`、または両方が `CloseButton`
+//!   （modal 可否を問わない）のときに dismiss を発火する（press-and-drag-away では発火しない）。
+//! - `press_region` は `PointerExited`・`sync_from_state` によるクローズ・`set_disabled(true)`・
+//!   `handle_input` の dismiss 発火（`Dismiss` / `ConfirmClose`）でもクリアする。残ると後続の
+//!   `PointerReleased` で意図しない再発火や Esc との二重発火を招くため。
+//! - `hit_region` は非有限座標で [`DialogHitRegion::Outside`] を返す。パネル・スクリム寸法も
+//!   [`normalize_non_negative_finite`] で非有限値・負値を `0.0` へ丸め、不正なサイズ通知でも
+//!   panic せず「常に非ヒット」に収束する。
+//! - フォーカストラップ: `focused_index: Option<usize>`（`InteractionState::focused` とは直交する
+//!   ローカル状態）。スロットは `[閉じるボタン]`（常時）＋（[`Self::with_content_slot`] 有効時のみ）
+//!   `[コンテンツ]`。`FocusNext` / `FocusPrev` はラップアラウンドしダイアログ外へ逃がさない。
+//!   開遷移（false→true）で閉じるボタン（スロット `0`）へリセットし、閉遷移で `None` へ戻す。
+//! - 閉状態・disabled 中はすべての入力を無視する。`hit_test` も `!cached_open` の間は常に
+//!   `false` を返し、modal 全域のジオメトリが閉じたダイアログの背景ヒットを奪わないようにする。
 //!
 //! ## `Widget<S>` 実装
 //!
-//! - `measure` / `paint` / `hit_test` は `Dialog`（S46）の確定寸法契約（modal 時は
-//!   scrim 全域、非modal 時はパネル矩形のみ）を暫定的に踏襲する（定数値も揃えている）。
-//!   ただし本型は子コンテンツ（`Box<dyn Widget<S>>`）を保持せず、
-//!   [`Self::with_content_slot`] は「フォーカス巡回対象にコンテンツスロットを含めるか」の
-//!   真偽値のみを表す（実際の子ウィジェット合成は S48 以降、`Dialog`（S46）との型統合の
-//!   スコープ）。
-//! - `sync_from_state`: `open_source` が `Some` の場合のみ `cached_open` を更新する
-//!   （`CheckboxWidget::sync_from_state` と同型。`None` の場合は静的初期値のまま no-op）。
-//! - `children`（Issue #739）と `content_nodes`（PR #792 codex-review 指摘 A）:
-//!   [`Self::with_content`] で設定した `content` スロットは開状態のときだけ
-//!   `content(state)` を返す `Node<S>` 列である。表示用に常時この列を取得したい
-//!   呼び出し（`fandhe-render-egui` 側の描画）は [`Self::content_nodes`] を使う。一方
-//!   `Widget::children` は走査ツリー（`Node::expand_children` /
-//!   `Screen::visit_node_expanded` / `ui::event::resolve_node_at`）双方の入口であり、
-//!   ここが子を返すとイベント解決（`resolve_node_at` 経由のクリック判定）も子へ
-//!   降下してしまう。そのため `children` は `interaction.disabled` の間は常に空を
-//!   返し、`content_nodes` へは委譲しない（「disabled 中はすべての入力を無視する」
-//!   契約を子ノードの入力にも及ぼすための実装。子の表示自体は `content_nodes` 経由で
-//!   維持される想定 — `fandhe-render-egui` が `add_enabled_ui(false)` 等で描画するのは表示側の
-//!   責務）。上記の [`Self::has_content_slot`]（フォーカス巡回対象に含めるかの
-//!   真偽値のみ）とは別物であり、両者は独立して設定できる。
+//! - `measure` / `paint` / `hit_test` は `Dialog` の寸法契約（modal 時は scrim 全域、非 modal 時は
+//!   パネル矩形のみ）と定数値を暫定的に踏襲する。子ウィジェットは保持せず、
+//!   [`Self::with_content_slot`] はフォーカス巡回にコンテンツスロットを含めるかの真偽値だけを表す。
+//! - `sync_from_state`: `open_source` が `Some` の場合のみ `cached_open` を更新する（`None` は no-op）。
+//! - `children` と `content_nodes`: [`Self::with_content`] の `content` は開状態のときだけ
+//!   `content(state)` の `Node<S>` 列を返す。表示用（`fandhe-render-egui` の描画）は
+//!   [`Self::content_nodes`] を使う。`Widget::children` は走査ツリー（`Node::expand_children` /
+//!   `Screen::visit_node_expanded` / `ui::event::resolve_node_at`）の入口でもあり、子を返すと
+//!   クリック判定も子へ降下するため、`interaction.disabled` の間は常に空を返す（disabled 中の
+//!   見た目は表示側が `add_enabled_ui(false)` 等で描く）。[`Self::has_content_slot`] とは独立。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。検証は `Widget`
-//! メソッド・[`Self::apply_pointer`] / [`Self::handle_input`] の直接呼び出しで行う。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: 既存バックエンドは `&Node<S>` の
+//! 共有参照で走査するため [`Widget::sync_from_state`] を呼ぶ経路が無い。検証は `Widget` メソッド・
+//! [`Self::apply_pointer`] / [`Self::handle_input`] の直接呼び出しで行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) `WidgetCatalog` 登録・テスト網羅拡充（S48 / #143）、
-//! (b) reconcile パス（`&mut` を `Node::Widget` へ届ける経路）未配線の既知契約、
-//! (c) プラットフォームレイヤでの実キーコード → `DialogInput` 変換・
-//! アクセシビリティ連携（フォーカス可視化）、
-//! (d) `Event::ButtonClicked` 専用バリアント化・`WidgetId` ベースディスパッチ統合、
-//! (e) アニメーション・`AlertDialog` ロール分岐（S46 記録済み）、
-//! (f) S46（#141）マージ後の `dialog::Dialog` との型統合（実子コンテンツ合成を含む）。
+//! **スコープ外**: プラットフォームレイヤでの実キーコード → `DialogInput` 変換とフォーカス可視化、
+//! `Event::ButtonClicked` の専用バリアント化・`WidgetId` ベースのディスパッチ統合、アニメーション・
+//! `AlertDialog` ロール分岐、`dialog::Dialog` との型統合（実子コンテンツ合成を含む）。
+//! `WidgetCatalog` には本型ではなく `Dialog` を登録している。
 
 use crate::state::{Event, ReadFn, WriteFn};
 
@@ -129,10 +76,8 @@ const APPROX_LINE_HEIGHT: f32 = 20.0;
 const PANEL_WIDTH: f32 = 320.0;
 
 /// タイトル・本文の周囲に確保する余白（論理ピクセル相当）。
-/// `dialog::Dialog`（S46）の `PANEL_PADDING` と同じ値。
-///
-/// TASK-8.4-S15（#171）: `dialog::Dialog` と同じ理由でスペーシングトークンの
-/// 既定スケール（`spacing.md` = 16px）から導出するよう差し替えた。値は不変。
+/// `dialog::Dialog` の `PANEL_PADDING` と同じ値で、スペーシングトークンの既定スケール
+/// （`spacing.md` = 16px、TASK-8.4-S15）から導出する。
 const PANEL_PADDING: f32 = crate::token::spacing_scale::MD.value();
 
 /// パネル右上に配置する閉じるボタン領域の一辺（論理ピクセル相当のプレースホルダ）。
@@ -155,7 +100,7 @@ fn normalize_non_negative_finite(value: f32) -> f32 {
     }
 }
 
-/// [`DialogWidget`] へのキーボード入力を表す列挙（本 issue の核心）。
+/// [`DialogWidget`] へのキーボード入力を表す列挙。
 ///
 /// 外部由来の生キーコード・文字列を直接扱わず、意味づけ済みの列挙のみで構成することで
 /// OWASP A03（インジェクション）対策を型レベルで担保する（`CheckboxInput` /
@@ -191,8 +136,7 @@ pub enum DialogHitRegion {
     Outside,
 }
 
-/// ダイアログ・モーダルウィジェット（TASK-8.3-S47 で新設する自己完結の状態・
-/// イベント処理型）。
+/// ダイアログ・モーダルウィジェット（TASK-8.3-S47、自己完結の状態・イベント処理型）。
 pub struct DialogWidget<S> {
     id: WidgetId,
     title: String,
@@ -222,7 +166,7 @@ pub struct DialogWidget<S> {
     /// hover/pressed/disabled/focus。
     interaction: InteractionState,
     /// 開状態のときに走査ツリーへ実際に差し込む子ノード列（[`Self::with_content`]）。
-    /// `None` は子なし（[`Widget::children`] 参照、Issue #739）。
+    /// `None` は子なし（[`Widget::children`] 参照）。
     content: Option<ReadFn<S, Vec<Node<S>>>>,
 }
 
@@ -345,15 +289,14 @@ impl<S> DialogWidget<S> {
     }
 
     /// フォーカス巡回にコンテンツスロットを含めるかを設定するビルダーメソッド
-    /// （既定は `false`。実際の子ウィジェット合成は S48 以降のスコープ、モジュール doc
-    /// 参照）。
+    /// （既定は `false`。子ノードの差し込みは [`Self::with_content`] が別に担う）。
     pub fn with_content_slot(mut self, has_content_slot: bool) -> Self {
         self.has_content_slot = has_content_slot;
         self
     }
 
     /// 開状態のときに走査ツリーへ差し込む子ノード列を設定するビルダーメソッド
-    /// （既定は `None` = 子なし、Issue #739）。[`Widget::children`] の実装本体は
+    /// （既定は `None` = 子なし）。[`Widget::children`] の実装本体は
     /// [`Self::has_content_slot`]（フォーカス巡回対象かどうかの真偽値）とは独立に
     /// 動作する。
     pub fn with_content(mut self, content: ReadFn<S, Vec<Node<S>>>) -> Self {
@@ -406,7 +349,7 @@ impl<S> DialogWidget<S> {
         self.interaction.visual_state()
     }
 
-    /// 表示用に子ノード列を返す（PR #792 codex-review 指摘 A）。`disabled` は見ない
+    /// 表示用に子ノード列を返す。`disabled` は見ない
     /// （表示は維持し、`fandhe-render-egui` が `add_enabled_ui(false)` 等で disabled 見た目を
     /// 描く用途）。開閉判定は [`Widget::children`] と同じ基準（`open_source` があれば
     /// それを直接呼び、なければ `cached_open`）。閉状態・`content` 未設定なら空。
@@ -425,8 +368,7 @@ impl<S> DialogWidget<S> {
     }
 
     /// disabled フラグを切り替える。`disabled` へ遷移する際は直前の `press_region` も
-    /// クリアする（`apply_pointer` / `PointerExited` と同じ理由。モジュール doc の
-    /// 「スコープ外事項」参照）。
+    /// クリアする（`apply_pointer` / `PointerExited` と同じ理由。モジュール doc 参照）。
     pub fn set_disabled(&mut self, disabled: bool) {
         if disabled {
             self.press_region = None;
@@ -544,12 +486,9 @@ impl<S> DialogWidget<S> {
         region: DialogHitRegion,
     ) -> Option<Event> {
         if !self.cached_open || self.interaction.disabled {
-            // 閉状態・disabled 中は「すべての入力を無視する」契約（モジュール doc・
-            // handle_input と同じ設計判断）のため、interaction.apply へ委譲しない
-            // （Bugbot 指摘対応）。以前はここで interaction.apply(input) を呼んで
-            // おり、ダイアログが閉じていても pressed 等へ書き込み得た。press_region
-            // のクリアのみ行い、pressed/hovered/focused の後始末は close 遷移側
-            // （sync_from_state）と set_disabled 側にそれぞれ委ねる。
+            // 閉状態・disabled 中は「すべての入力を無視する」契約のため、
+            // interaction.apply へ委譲しない（閉じたダイアログに pressed 等を書き込まない）。
+            // pressed/hovered/focused の後始末は sync_from_state と set_disabled 側が担う。
             self.press_region = None;
             return None;
         }
@@ -600,8 +539,7 @@ impl<S> DialogWidget<S> {
             DialogInput::Dismiss => {
                 // 直前の scrim プレスが残存したまま Esc で dismiss すると、後続の
                 // PointerReleased で二重発火し得るため、ここでもクリアする
-                // （モジュール doc「スコープ外事項」参照。`sync_from_state` /
-                // `set_disabled(true)` と同じ理由）。
+                // （モジュール doc 参照。`sync_from_state` / `set_disabled(true)` と同じ理由）。
                 self.press_region = None;
                 Some(Event::ButtonClicked {
                     label: self.dismiss_label.clone(),
@@ -652,12 +590,9 @@ impl<S: 'static> Widget<S> for DialogWidget<S> {
         } else if previous_open && !self.cached_open {
             self.focused_index = None;
             self.press_region = None;
-            // close 時点で pressed/hovered/focused を残さない（Bugbot 指摘対応）。
-            // Esc 等の同期的な close がマウスダウン中に発生すると hit_test が
-            // ダイアログ消失中は false を返すため PointerReleased が届かず、
-            // pressed が古い状態のまま残り得る。apply_pointer 側の早期リターン
-            // （closed/disabled 中は interaction.apply を呼ばない）と対にして、
-            // close の瞬間にここで確実にリセットする。
+            // close 時点で pressed/hovered/focused を残さない。マウスダウン中の同期的な
+            // close では hit_test が false を返して PointerReleased が届かないため、
+            // apply_pointer 側の早期リターンと対にしてここで確実にリセットする。
             self.interaction.hovered = false;
             self.interaction.pressed = false;
             self.interaction.focused = false;
@@ -748,13 +683,12 @@ impl<S: 'static> Widget<S> for DialogWidget<S> {
     /// `sync_from_state` を経ない共有参照走査（`render_headless` 等）でも正しい
     /// 開閉状態で判定できるよう、`open_source` が `Some` ならそれを直接呼んで判定し
     /// （`cached_open` の古い値に頼らない）、`None`（`new_static` 構築）の場合のみ
-    /// `cached_open` へフォールバックする（Issue #739）。
+    /// `cached_open` へフォールバックする。
     ///
     /// `children` は走査（`Node::expand_children`）・イベント解決
     /// （`ui::event::resolve_node_at`）双方の入口であるため、`interaction.disabled`
-    /// の間は常に空を返す（PR #792 codex-review 指摘 A：disabled 中に子ハンドラが
-    /// クリックで実行できてしまう既存契約の迂回を塞ぐ）。表示のみを維持したい場合は
-    /// [`Self::content_nodes`] を使う。
+    /// の間は常に空を返す（disabled 中に子ハンドラがクリックで実行されるのを防ぐ）。
+    /// 表示のみを維持したい場合は [`Self::content_nodes`] を使う。
     fn children(&self, state: &S) -> Vec<Node<S>> {
         if self.interaction.disabled {
             return Vec::new();
@@ -1146,8 +1080,8 @@ mod tests {
 
     #[test]
     fn close_button_press_and_release_dismisses_modal_dialog() {
-        // PR #389 のバグ修正: 閉じるボタンの press→release が dismiss を発火しない
-        // 問題があった（scrim 同士の比較のみを見ていた）。
+        // 閉じるボタン上の press→release でも dismiss を発火することを確認する
+        // （scrim 同士だけを比較すると発火しない）。
         let mut dialog = make_static(true);
 
         dialog.apply_pointer(
@@ -1204,9 +1138,8 @@ mod tests {
 
     #[test]
     fn stale_press_region_after_close_transition_does_not_leak_into_reopen() {
-        // PR #389 のバグ修正: `sync_from_state` によるクローズ時に `press_region` が
-        // 残存すると、再度開いた直後の無関係な PointerReleased で誤って dismiss が
-        // 発火し得た。
+        // `sync_from_state` によるクローズ時に `press_region` が残存すると、
+        // 再度開いた直後の無関係な PointerReleased で誤って dismiss が発火し得る。
         let mut dialog = make_dynamic(true);
         let mut state = FormState {
             dialog_open: true,
@@ -1272,8 +1205,8 @@ mod tests {
 
     #[test]
     fn closed_dialog_does_not_mutate_interaction_state() {
-        // Bugbot 指摘（PR #389）: 以前は closed/disabled 中も interaction.apply が
-        // 呼ばれており、存在しないダイアログに pressed 等をセットし得た。
+        // closed/disabled 中は interaction.apply を呼ばず、存在しないダイアログに
+        // pressed 等をセットしないことを確認する。
         let mut dialog = make_static(false);
 
         dialog.apply_pointer(InteractionInput::PointerPressed, DialogHitRegion::Panel);
@@ -1284,10 +1217,9 @@ mod tests {
 
     #[test]
     fn dismiss_during_press_clears_stale_interaction_state_on_close() {
-        // Bugbot 指摘（PR #389）: Esc（同期的な close）がマウスダウン中に発生すると
-        // hit_test はダイアログ消失中は false を返すため PointerReleased が届かず、
-        // pressed/hovered/focused が古い状態のまま残り得た。close 遷移
-        // （sync_from_state）でこれらをリセットすることを確認する。
+        // Esc（同期的な close）がマウスダウン中に発生すると hit_test はダイアログ
+        // 消失中は false を返すため PointerReleased が届かない。close 遷移
+        // （sync_from_state）で pressed/hovered/focused がリセットされることを確認する。
         let mut dialog = make_dynamic(true);
         let mut state = FormState {
             dialog_open: true,
@@ -1426,7 +1358,7 @@ mod tests {
         assert!(!widget.interaction_state().disabled);
     }
 
-    // --- (i) children（Issue #739） ---
+    // --- (i) children ---
 
     fn expand_content(_state: &FormState) -> Vec<Node<FormState>> {
         fn on_click(state: &mut FormState) {
@@ -1476,7 +1408,7 @@ mod tests {
 
     #[test]
     fn children_is_empty_when_disabled_but_content_nodes_still_returns_content() {
-        // PR #792 codex-review 指摘 A: disabled 中は children を空にして
+        // disabled 中は children を空にして
         // resolve_node_at 経由の入力解決から子を除外する。表示用の content_nodes は
         // disabled を見ないため、`fandhe-render-egui` 側で見た目だけ維持できる。
         let mut dialog = make_dynamic(true).with_content(expand_content);

@@ -1,61 +1,37 @@
-//! スライダーウィジェット `Slider<S>`（TASK-8.3-S28/S29 / REQ-8、Issue #123/#124）。
+//! スライダーウィジェット `Slider<S>`（TASK-8.3-S28/S29 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3、60 sub-issue）の 28〜29/60。スライダーの 3 工程
-//! （S28: API 設計・基本描画 → S29: 状態・イベント処理 → S30: テスト・カタログ登録）の
-//! うち第 1・第 2 工程であり、ウィジェット基盤（`Widget<S>` トレイト・`InteractionState`・
-//! ヒットテスト・レイアウト・`WidgetHarness`・`WidgetCatalog`）と、同型の先行ウィジェット
-//! [`super::toggle_switch::ToggleSwitch`]（S25/S26、Issue #120/#121）・
-//! [`super::checkbox::Checkbox`]（S19、Issue #114）・
-//! [`super::tab_bar::TabBarWidget`]（座標付き press/release）・
-//! [`super::scroll_view_widget::ScrollViewWidget`]（ドラッグ状態機械、S41）が確立した
-//! パターンを踏襲し、`Widget<S>` を実装する具体型 [`Slider`] を新設して基本描画
-//! （measure / paint / hit_test / accessibility_role、S28）と、ドラッグ・キーボードに
-//! よる状態・イベント処理（[`Self::press`] / [`Self::drag`] / [`Self::release`] /
-//! [`Self::cancel_press`] / [`Self::apply_input`] / [`Self::handle_input`]、S29）を
-//! 実装する。
+//! `Widget<S>` を実装する [`Slider`] の基本描画（measure / paint / hit_test /
+//! accessibility_role）と、ドラッグ・キーボードによる状態・イベント処理（[`Self::press`] /
+//! [`Self::drag`] / [`Self::release`] / [`Self::cancel_press`] / [`Self::apply_input`] /
+//! [`Self::handle_input`]）。`min`/`max`/`step` を enum バリアントに持たせないため
+//! `Node::Widget(Box<dyn Widget<S>>)` 経由で追加する（`docs/architecture/widget-architecture.md` §2・§4.1）。
 //!
-//! 設計文書 `docs/architecture/widget-architecture.md` §2 は `min`/`max`/`step` を
-//! 「enum バリアントに直接持たせない」根拠例として本ウィジェットを挙げており、
-//! `Node::Widget(Box<dyn Widget<S>>)` 経由での追加が前提（同文書 §4.1）。
+//! - 値の SSOT はアプリ状態 `S`。[`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] で
+//!   表示用キャッシュ `cached_value: f32` を更新するだけで、中間編集状態を持たない。
+//! - `set: WriteFn<S, f32>` は [`Self::write_fn`] で取り出す書き込み経路で、本ウィジェットは
+//!   `&mut S` に触れない。確定は [`Self::release`] / [`Self::handle_input`] が返す
+//!   `Event::ButtonClicked` へブリッジするだけで、`S` への書き込みは呼び出し側が
+//!   `write_fn()(state, slider.value())` を実行する契約。
+//! - `min` / `max` / `step` は数値健全性（OWASP A04 相当）のため構築時に正規化する: `min > max` は
+//!   入れ替え、非有限値（NaN/inf）は既定範囲（`0.0..=1.0`）へフォールバックする。`with_step` の
+//!   `step <= 0.0` または非有限値は `None`（連続値）扱い。スナップは [`Self::snap_to_step`] が
+//!   ドラッグ・キーボード両経路で適用する。
+//! - ロールは本ウィジェット専用の [`super::widget::AccessibilityRole::Slider`]
+//!   （`accesskit::Role::Slider` へ対応予定）。
+//! - `PaintCommand` は拡張しない（3 バックエンドのプレースホルダ契約に波及するため）。描画列は
+//!   `[Rect（トラック）, Rect（フィル済みトラック）, Rect（サム）, Text(値の書式化文字列),
+//!   Text(label)]`。値テキストは `format!("{cached_value:.1}/{max:.1}")` 相当の決め打ち書式で、
+//!   ヘッドレスでも値の差分をコマンド列で検証できる。外部入力文字列を経由せず `f32` から
+//!   生成するため、インジェクション経路にならない（OWASP A03）。
 //!
-//! - 値の SSOT はアプリ状態 `S`。ウィジェットは [`crate::state::ReadFn`] 経由の
-//!   [`Widget::sync_from_state`] で表示用キャッシュ `cached_value: f32` を更新するのみで、
-//!   中間編集状態を持たない（`ToggleSwitch` / `Checkbox` と同じ構造上の理由）。
-//! - `set: WriteFn<S, f32>` は [`Self::write_fn`] で取り出せる書き込み経路であり、
-//!   本ウィジェットが `&mut S` に直接触れることはない。確定は [`Self::release`] /
-//!   [`Self::handle_input`] が返す `Event::ButtonClicked` へブリッジするのみで、
-//!   実際の `S` への書き込みは呼び出し側が `write_fn()(state, slider.value())` を
-//!   実行する契約を維持する（`ToggleSwitch::apply_input` / `Checkbox::apply_input` と
-//!   同じく `Event` enum への専用バリアント追加はスコープ外）。
-//! - `min` / `max` / `step` は数値健全性（OWASP A04 相当、`.claude/rules/security.md`）の
-//!   ため構築時に正規化する: `min > max` は入れ替え、非有限値（NaN/inf）は既定範囲
-//!   （`0.0..=1.0`）へフォールバックする。`step` は `with_step` で任意設定し、
-//!   `step <= 0.0` または非有限値は `None`（連続値）扱いへ落とす。`step` のスナップは
-//!   [`Self::snap_to_step`]（S29）がドラッグ・キーボード両経路で実際に適用する。
-//! - [`super::widget::AccessibilityRole::Slider`] を本ウィジェット専用のロールとして
-//!   `widget.rs` へ加法的に追加する（`accesskit::Role::Slider` へ対応予定）。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約に波及するため安全側に倒す — `Checkbox` / `ToggleSwitch` と同じ
-//!   判断）。描画列は `[Rect（トラック）, Rect（フィル済みトラック）, Rect（サム）,
-//!   Text(値の書式化文字列), Text(label)]` とし、値テキストは内部生成の決め打ち書式
-//!   （`format!("{cached_value:.1}/{max:.1}")` 相当）とすることで、ヘッドレス環境でも
-//!   値の差分がコマンド列の差分として検証できる構成にする。値テキストは外部入力文字列を
-//!   経由せず `f32` から生成するため、インジェクション経路にならない（OWASP A03 対策）。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: 既存バックエンドは `&Node<S>` の
+//! 共有参照で走査するため [`Widget::sync_from_state`] を呼ぶ経路が無い。reconcile/sync パスが
+//! `Node::Widget` へ `&mut` を届けるまで、各バックエンドは `Node::Widget` を状態非依存の
+//! プレースホルダとして扱う。検証は `Widget` メソッドの直接呼び出し（＋必要なら
+//! [`super::harness::WidgetHarness`]）で行う。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。S3（#98）確立済みの
-//! reconcile/sync パスが `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は
-//! `Node::Widget` を状態非依存のプレースホルダとして扱う契約を維持する。検証は
-//! `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
-//!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) `Event::SliderChanged` 専用バリアント新設 + `WidgetId` ベースディスパッチ統合
-//! （`checkbox` S20 / `toggle_switch` S26 / `dialog` S47 と同一の既知 scope-out）、
-//! (b) `WidgetCatalog` への登録・テスト網羅拡充は TASK-8.3-S30（Issue #125）で完了した、
-//! (c) 垂直向きスライダー・目盛り表示・ドラッグアニメーション、
-//! (d) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）。
+//! **スコープ外**: `Event::SliderChanged` 専用バリアント + `WidgetId` ベースのディスパッチ統合
+//! （全インタラクティブウィジェット共通の既知課題）、垂直向き・目盛り表示・ドラッグアニメーション。
 
 use crate::state::{Event, ReadFn, WidgetValue, WriteFn};
 
@@ -314,7 +290,7 @@ impl<S> Slider<S> {
     /// （ウィジェットローカル状態）は関知しないため、ここで明示的に後始末する
     /// （`ScrollViewWidget::set_disabled` と同じ判断）。単に `drag` を `None` にするだけでは
     /// jump-to-click / ドラッグ中のプレビュー値（`cached_value`）が未コミットのまま残り続け、
-    /// 無効化後も確定していない値が表示され続けてしまう（Cursor Bugbot 指摘、Issue #124）。
+    /// 無効化後も確定していない値が表示され続けてしまう。
     /// [`Self::cancel_press`] と同じ「ドラッグ開始前の値へ復元し、確定イベントは発火しない」
     /// 挙動へ委譲することで、再度 enable した際に stale なドラッグ基準が残る問題と、
     /// 未コミット値が残留する問題の両方を同時に解消する。
@@ -375,7 +351,7 @@ impl<S> Slider<S> {
         Some(self.snap_to_step(self.min + ratio * span))
     }
 
-    /// ポインタ押下を処理し、トラック領域内であればドラッグを開始する（TASK-8.3-S29 の核心）。
+    /// ポインタ押下を処理し、トラック領域内であればドラッグを開始する（TASK-8.3-S29）。
     ///
     /// [`Widget::hit_test`] と同じ半開区間（`[origin, origin + size)`）の矩形包含判定を
     /// まずウィジェット全体（トラック・ギャップ・ラベルを含む）に対して行い（`disabled`
@@ -383,20 +359,15 @@ impl<S> Slider<S> {
     /// は常に適用する。一方でドラッグ開始・jump-to-click は「トラック本体（`[origin.0,
     /// origin.0 + effective_track_width]`、[`Self::point_to_value`] と同じ実効幅）」に
     /// 押下位置が収まっている場合のみ行う。`point_to_value` はトラック外の X 座標も
-    /// `[0.0, 1.0]` へクランプして返すため、ここでトラック内判定を挟まずに呼び出すと、
-    /// トラックとラベルの間の隙間やラベル自体をクリックしただけでプレビュー値が `max` へ
-    /// 飛んでしまう（Cursor Bugbot 指摘、Issue #124）。右端は閉区間（`<=`）とし、トラック
-    /// 右端ちょうど（`ratio == 1.0`、サムの位置）への押下は従来どおりドラッグ開始を許可する。
+    /// `[0.0, 1.0]` へクランプして返すため、トラック内判定を挟まないと隙間やラベルの
+    /// クリックでプレビュー値が `max` へ飛ぶ。右端は閉区間（`<=`）とし、トラック
+    /// 右端ちょうど（`ratio == 1.0`、サムの位置）への押下はドラッグ開始を許可する。
     ///
     /// ウィジェット全体の x 方向の包含判定も右端を閉区間（`<=`）とする。`size.width <=
-    /// TRACK_WIDTH`（ラベル用の余白が無い狭いレイアウト）では実効トラック幅
-    /// （[`Self::point_to_value`] 参照）がウィジェット全体の幅と一致し、`hit_test`
-    /// と同じ半開区間（`<`）のままだと `point.0 == origin.0 + size.width` ちょうどの
-    /// クリック（トラック右端＝`max`）がこのウィジェット全体判定で弾かれ、`within_track`
-    /// の閉区間判定に到達する前に `press` が早期リターンしてしまい `max` に到達できない
-    /// （Cursor Bugbot 指摘、Issue #124）。`hit_test`（隣接ウィジェットとの境界重複を避ける
-    /// 半開区間の契約）はこの局所判定とは独立のため、ここを閉区間にしても `hit_test` の
-    /// 契約・既存テストには影響しない。y 方向は `hit_test` と同じ半開区間を維持する。
+    /// TRACK_WIDTH` の狭いレイアウトでは実効トラック幅がウィジェット全体の幅と一致し、
+    /// 半開区間のままだと `point.0 == origin.0 + size.width`（トラック右端＝`max`）の
+    /// クリックが弾かれて `max` に到達できないため。`hit_test`（隣接ウィジェットとの境界重複を
+    /// 避ける半開区間の契約）とは独立した局所判定であり、y 方向は半開区間を維持する。
     pub fn press(&mut self, point: (f32, f32), origin: (f32, f32), size: Measurement) {
         if self.interaction.disabled {
             return;
@@ -475,8 +446,8 @@ impl<S> Slider<S> {
     /// `FocusLost` でドラッグを中断しない設計のため、キャンセルは呼び出し側がこの
     /// メソッドを直接呼ぶ契約）で `pressed` が真のまま残り、スライダーが視覚的に
     /// 「押下中」で固定されてしまう（`TabBarWidget::cancel_press` /
-    /// `RadioGroupWidget::cancel_press` が `pressed_*` を確実にクリアするのと同じ理由、
-    /// Cursor Bugbot 指摘、Issue #124）。ドラッグ未開始（`self.drag` が `None`）での
+    /// `RadioGroupWidget::cancel_press` が `pressed_*` を確実にクリアするのと同じ理由）。
+    /// ドラッグ未開始（`self.drag` が `None`）での
     /// 呼び出しでも `pressed` 解除は行う（`release` が `drag.take()?` より前に
     /// `PointerReleased` を適用するのと同じく、押下状態の解除は常に安全側で行う判断）。
     pub fn cancel_press(&mut self) {
@@ -500,7 +471,7 @@ impl<S> Slider<S> {
     /// ポインタ領域外へ出ても継続する（本メソッドの上記契約）ため、`pressed` だけを
     /// 素通しで解除すると [`Self::visual_state`] が `Idle` に戻り、進行中のジェスチャと
     /// 見た目が乖離する（`pressed` を「ジェスチャ進行中」の指標として扱う呼び出し側も
-    /// 同様に食い違う、Cursor Bugbot 指摘、Issue #124）。ドラッグ中の `PointerExited` に
+    /// 同様に食い違う）。ドラッグ中の `PointerExited` に
     /// 限り、`hovered` の解除は反映しつつ `pressed` はキャプチャ継続を表す `true` へ
     /// 復元する（`InteractionState` 自体の意味論は変更せず、拡張点はウィジェット側に
     /// 閉じるという `InteractionState::apply` のドキュメントの方針に従う）。
@@ -527,7 +498,7 @@ impl<S> Slider<S> {
     /// 後続の [`Self::cancel_press`] や [`Self::set_disabled`] がここでコミット済みの値を
     /// ドラッグ開始前の古い値（`drag_origin_value`）へ巻き戻し、表示と `S` が非同期になる
     /// （[`super::scroll_view_widget::ScrollViewWidget`] がドラッグ以外の値変更時に drag を
-    /// クリアするのと同じ判断、Cursor Bugbot 指摘、Issue #124）。
+    /// クリアするのと同じ判断）。
     pub fn handle_input(&mut self, input: SliderInput) -> Option<Event> {
         if self.interaction.disabled || !self.interaction.focused {
             return None;
@@ -573,7 +544,7 @@ impl<S: 'static> Widget<S> for Slider<S> {
     /// 保持しているため、ここで無条件に上書きすると `cached_value` のプレビューが消え、
     /// 後続の [`Self::release`] がドラッグ開始前の古い値を確定させてしまう
     /// （[`super::text_field::TextFieldWidget`] がフォーカス中の編集バッファを外部更新から
-    /// 守るのと同じ判断、Cursor Bugbot 指摘、Issue #124）。未配線の契約はモジュール doc を
+    /// 守るのと同じ判断）。未配線の契約はモジュール doc を
     /// 参照。
     fn sync_from_state(&mut self, state: &S) {
         if self.drag.is_some() {
@@ -685,7 +656,7 @@ impl<S: 'static> Widget<S> for Slider<S> {
     }
 
     /// `WidgetValue::Number` を `[min, max]` へクランプしたうえで `write_fn()` へ
-    /// 書き込む（Issue #805 / 親 #804）。`NaN` は信頼境界の入力検証として拒否する
+    /// 書き込む。`NaN` は信頼境界の入力検証として拒否する
     /// （A03 対策）。`Bool` / `Index` 等の型不一致も `false` を返し、状態を変更しない。
     /// range クランプは拒否ではなく飽和（saturate）とする: egui 等の標準部品は
     /// `[min, max]` 内の値しか返さないため、範囲外の入力は乖離した値に対する
@@ -940,11 +911,9 @@ mod tests {
 
     #[test]
     fn sync_from_state_does_not_clobber_drag_preview() {
-        // Cursor Bugbot 指摘（Issue #124, Medium, review 4824653465,
-        // BUGBOT_BUG_ID: dfc20ebd-7fba-4788-becb-21a521294289）: ドラッグ中は `S` が
-        // まだドラッグ開始前の値を保持しているため、reconcile（sync_from_state）を
-        // 無条件で適用するとプレビュー値が消え、後続の release が古い値を確定して
-        // しまっていた。ドラッグ中の sync_from_state が no-op であることを検証する。
+        // ドラッグ中は `S` がまだドラッグ開始前の値を保持しているため、reconcile
+        // （sync_from_state）を無条件で適用するとプレビュー値が消え、後続の release が
+        // 古い値を確定してしまう。ドラッグ中の sync_from_state が no-op であることを検証する。
         let mut slider = new_slider(0.0, 100.0);
         slider.sync_from_state(&FormState { volume: 20.0 });
 
@@ -1474,9 +1443,8 @@ mod tests {
 
     #[test]
     fn cancel_press_clears_pressed_interaction_state() {
-        // Cursor Bugbot 指摘（Issue #124, Medium）: cancel_press はプレビュー値・drag は
-        // クリアするが interaction.pressed を戻さないため、OS 側のポインタキャプチャ
-        // キャンセル等の後もスライダーが視覚的に「押下中」のまま残ってしまっていた。
+        // cancel_press はプレビュー値・drag に加えて interaction.pressed も戻す。戻さないと
+        // OS 側のポインタキャプチャキャンセル等の後もスライダーが視覚的に「押下中」のまま残る。
         let mut slider = new_slider(0.0, 100.0);
 
         slider.press((80.0, 0.0), (0.0, 0.0), TRACK_SIZE);
@@ -1501,11 +1469,10 @@ mod tests {
 
     #[test]
     fn press_reaches_max_when_track_fills_entire_narrow_widget() {
-        // Cursor Bugbot 指摘（Issue #124, Medium）: `size.width <= TRACK_WIDTH` の
-        // 狭いレイアウトでは実効トラック幅（`TRACK_WIDTH.min(size.width)`）がウィジェット
-        // 全体の幅と一致するため、`point_to_value` が `max` に対応させる座標
-        // （`origin.0 + size.width` ちょうど）が、`press` のウィジェット全体ヒット判定
-        // （半開区間）で弾かれ、クリックで `max` に到達できなかった。
+        // `size.width <= TRACK_WIDTH` の狭いレイアウトでは実効トラック幅
+        // （`TRACK_WIDTH.min(size.width)`）がウィジェット全体の幅と一致する。`point_to_value` が
+        // `max` に対応させる座標（`origin.0 + size.width` ちょうど）でも、`press` のウィジェット
+        // 全体判定で弾かれずに `max` へ到達できることを検証する。
         let narrow = Measurement {
             width: 100.0, // TRACK_WIDTH (160.0) 未満のため実効トラック幅 = size.width
             height: 20.0,
@@ -1562,7 +1529,7 @@ mod tests {
     #[test]
     fn press_on_track_right_edge_still_starts_drag_and_jumps_to_max() {
         // トラック右端ちょうど（実効トラック幅 = min(TRACK_WIDTH, size.width) = 160.0）は
-        // サムの位置に相当するため、従来どおりドラッグ開始・jump-to-click を許可する。
+        // サムの位置に相当するため、ドラッグ開始・jump-to-click を許可する。
         let mut slider = new_slider(0.0, 100.0);
 
         slider.press((160.0, 0.0), (0.0, 0.0), TRACK_SIZE);
@@ -1579,11 +1546,10 @@ mod tests {
 
     #[test]
     fn press_on_label_area_does_not_start_drag_or_jump_to_max() {
-        // Cursor Bugbot 指摘（Issue #124, High）: ラベル領域（トラック外）をクリックすると
-        // press はヒットするが、point_to_value がトラック幅基準で範囲外を 1.0 にクランプする
-        // ため、値が max へ飛んでしまっていた。トラック外の押下はドラッグを開始しないこと、
-        // かつプレビュー値も変化しないことを検証する。TRACK_SIZE.width(200.0) はトラック幅
-        // (160.0) より広いため、x=180.0 はラベル・ギャップ領域に相当する。
+        // ラベル領域（トラック外）の押下は press としてはヒットするが、point_to_value は
+        // トラック幅基準で範囲外を 1.0 にクランプするため、値が max へ飛び得る。トラック外の
+        // 押下はドラッグを開始せず、プレビュー値も変化しないことを検証する。TRACK_SIZE.width
+        // (200.0) はトラック幅 (160.0) より広いため、x=180.0 はラベル・ギャップ領域に相当する。
         let mut slider = new_slider(0.0, 100.0);
         slider.sync_from_state(&FormState { volume: 20.0 });
 
@@ -1643,7 +1609,7 @@ mod tests {
 
     #[test]
     fn set_disabled_true_restores_preview_to_drag_origin_value() {
-        // Cursor Bugbot 指摘（Issue #124, Medium）: disable が drag をクリアするだけでは
+        // disable が drag をクリアするだけでは
         // jump-to-click / ドラッグ中の未コミットプレビュー値が残留してしまう。
         // cancel_press と同じ「ドラッグ開始前の値へ復元する」挙動を検証する。
         let mut slider = new_slider(0.0, 100.0);
@@ -1778,13 +1744,10 @@ mod tests {
 
     #[test]
     fn handle_input_commit_clears_stale_drag_so_cancel_press_does_not_revert() {
-        // Cursor Bugbot 指摘（Issue #124, Medium, review 4824653465,
-        // BUGBOT_BUG_ID: f716f30a-0588-4a48-a5fe-503503fa75a6）: ポインタドラッグ中に
-        // キーボード操作（handle_input）が割り込んでコミットしても `drag`
-        // （`drag_origin_value`）が残ったままだと、後続の cancel_press がキーボードで
-        // 確定済みの値をドラッグ開始前の値へ巻き戻してしまっていた。handle_input が
-        // 値を変化させた場合は drag を破棄し、続く cancel_press が no-op になることを
-        // 検証する。
+        // ポインタドラッグ中にキーボード操作（handle_input）が割り込んでコミットしても
+        // `drag`（`drag_origin_value`）が残ったままだと、後続の cancel_press がキーボードで
+        // 確定済みの値をドラッグ開始前の値へ巻き戻す。handle_input が値を変化させた場合は
+        // drag を破棄し、続く cancel_press が no-op になることを検証する。
         let mut slider = new_slider(0.0, 100.0).with_step(10.0);
         slider.apply_input(InteractionInput::FocusGained);
         slider.sync_from_state(&FormState { volume: 20.0 });
@@ -1808,7 +1771,7 @@ mod tests {
 
     #[test]
     fn handle_input_commit_clears_stale_drag_so_set_disabled_does_not_revert() {
-        // 上記と同じ根拠（Issue #124, BUGBOT_BUG_ID: f716f30a-0588-4a48-a5fe-503503fa75a6）を
+        // 上記と同じ根拠を
         // `set_disabled(true)`（内部で `cancel_press` を呼ぶ）経路でも検証する。
         let mut slider = new_slider(0.0, 100.0).with_step(10.0);
         slider.apply_input(InteractionInput::FocusGained);
@@ -1861,12 +1824,12 @@ mod tests {
         assert_eq!(slider.visual_state(), VisualState::Pressed);
 
         // ドラッグ中に領域外へ出ても、ポインタキャプチャ継続中は pressed 見た目を維持する
-        // （drag は中断されないため。Cursor Bugbot 指摘、Issue #124）。
+        // （drag は中断されないため）。
         slider.apply_input(InteractionInput::PointerExited);
         assert!(slider.interaction_state().pressed);
         assert_eq!(slider.visual_state(), VisualState::Pressed);
 
-        // ドラッグ中でない通常の PointerExited では従来どおり pressed を解除する。
+        // ドラッグ中でない通常の PointerExited では pressed を解除する。
         slider.release();
         slider.apply_input(InteractionInput::PointerPressed);
         slider.apply_input(InteractionInput::PointerExited);
