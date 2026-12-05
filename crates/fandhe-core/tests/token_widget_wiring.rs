@@ -1,5 +1,5 @@
 //! 結合テスト: デザイントークン基盤（`fandhe_core::token`）と基本ウィジェット
-//! （`fandhe_core::ui`）の配線（TASK-8.4-S14、Issue #170）を、クレート外部の
+//! （`fandhe_core::ui`）の配線（TASK-8.4-S14）を、クレート外部の
 //! 公開 API のみを使って検証する。
 //!
 //! ローカルで組み立てた `TokenSet`（パレット + セマンティックマッピング +
@@ -160,7 +160,7 @@ fn label_widget_paint_styled_carries_resolved_typography() {
 
 #[test]
 fn theme_override_changes_resolved_button_background() {
-    // テーマ切替（S5、#161 のスコープ）契約: `set_theme_overrides` で Primary の
+    // テーマ切替（S5）契約: `set_theme_overrides` で Primary の
     // 参照先を差し替えると、同じウィジェットの `paint_styled` 出力が追従すること。
     let base = base_token_set(palette::BLUE_500, palette::WHITE);
     let mut resolver = TokenResolver::new(base, TokenSet::new());

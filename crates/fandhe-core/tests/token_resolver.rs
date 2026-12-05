@@ -1,9 +1,9 @@
-//! `token` モジュールの公開 API 経由の結合テスト（TASK-8.4-S3、#159）。
+//! `token` モジュールの公開 API 経由の結合テスト（TASK-8.4-S3）。
 //!
 //! `docs/architecture/token-resolution-architecture.md` §6「S21 が対象とすべき
 //! テスト観点（最小限）」から、本 issue のスコープで固定化すべき最小ケースを
 //! 引き継ぐ。網羅的なユニットテストは `resolver.rs` / `schema.rs` / `error.rs` の
-//! inline テストが担う（Issue #177）。本ファイルは公開 API
+//! inline テストが担う。本ファイルは公開 API
 //! （`fandhe_core::token::*` の再エクスポート）が意図どおり機能することの
 //! 結合テストに留める。
 
@@ -317,7 +317,7 @@ fn color_referencing_typography_is_type_mismatch() {
 
 #[test]
 fn resolves_border_token_via_public_api() {
-    // TASK-8.4-S12（#168）: border カテゴリのトークンも公開 API から解決できること。
+    // TASK-8.4-S12: border カテゴリのトークンも公開 API から解決できること。
     let border = BorderValue::new(
         1.0,
         BorderStyleValue::Solid,
@@ -388,7 +388,7 @@ fn border_color_reference_to_non_color_category_is_type_mismatch() {
 
 #[test]
 fn resolves_shadow_token_via_public_api() {
-    // TASK-8.4-S12（#168）: shadow カテゴリのトークンも公開 API から解決できること。
+    // TASK-8.4-S12: shadow カテゴリのトークンも公開 API から解決できること。
     let shadow = ShadowValue::new(0.0, 4.0, 8.0, TokenRef::new(path("color.primary")))
         .expect("テスト用の正当なシャドウ値");
 
@@ -723,12 +723,12 @@ fn invalid_reference_syntax_rejected_at_construction() {
 
 #[test]
 fn default_border_and_shadow_token_sets_resolve_via_public_api() {
-    // レビュー指摘対応: border_token_set() / shadow_token_set() が返す既定
+    // border_token_set() / shadow_token_set() が返す既定
     // トークンセットをそのまま palette_token_set() と合成し、消費者が最初に
     // 触る「既定トークンセットを丸ごと使う」経路を結合テストとして固定化する
-    // （手組みの BorderValue/ShadowValue のみを使う既存テストでは、
-    // border.strong 等のキー名や参照先パレットキーの変更に対する回帰検出が
-    // 漏れていた）。
+    // （手組みの BorderValue/ShadowValue のみを使うテストでは、
+    // border.strong 等のキー名や参照先パレットキーの変更に対する回帰を
+    // 検出できない）。
     let mut base = palette_token_set().expect("パレット構築は成功する");
     for (key, definition) in border_token_set().expect("ボーダートークン構築は成功する")
     {
@@ -768,7 +768,7 @@ fn default_border_and_shadow_token_sets_resolve_via_public_api() {
     }
 }
 
-// 以下、TASK-8.4-S21（#177）が追加する結合テスト。`resolve_all` /
+// 以下、TASK-8.4-S21 の結合テスト。`resolve_all` /
 // `set_theme_overrides` は resolver.rs 側の inline テストで内部契約を検証済み
 // だが、公開 API（`fandhe_core::` の再エクスポート）経由でも同じ契約を満たす
 // ことを検収する（再エクスポートの取りこぼしを検知するための結合テスト）。

@@ -1,10 +1,9 @@
-//! `ui::theme_demo` の公開 API 経由の結合テスト（TASK-8.4-S23、Issue #179）。
+//! `ui::theme_demo` の公開 API 経由の結合テスト（TASK-8.4-S23）。
 //!
-//! `crates/fandhe-core/tests/platform_theme.rs` の前例に倣い、`fandhe_core::*`
-//! の再エクスポートのみを経由して「サンプル・カタログへのテーマ適用デモ」の
-//! 公開契約を固定化する。デモ API 表面（`demo_resolver` / `themed_sample_lines` /
+//! `fandhe_core::*` の再エクスポートのみを経由して
+//! 「サンプル・カタログへのテーマ適用デモ」の公開契約を固定化する。デモ API 表面（`demo_resolver` / `themed_sample_lines` /
 //! `themed_catalog_lines`）のみを対象とし、テーマ切替・適用の網羅ユニットテスト
-//! （S22 / #178 のスコープ）とは重複しない。
+//! （S22 のスコープ）とは重複しない。
 
 use fandhe_core::ui::WidgetCatalog;
 use fandhe_core::{

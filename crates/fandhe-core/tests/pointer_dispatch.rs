@@ -1,10 +1,10 @@
 //! ヒットテスト → ポインタディスパッチ → `StateStore::dispatch` の一気通貫結合テスト
-//! （TASK-8.3-S3 / REQ-8、Issue #98）。
+//! （TASK-8.3-S3 / REQ-8）。
 //!
 //! `Screen<S>` にボタンを 1 つ宣言し、対応する `HitRegion` を手動で組んだ上で、
 //! 座標クリック（Down→Up）が実際に `StateStore` の状態更新・`version` 増加まで
-//! 到達することを検証する。矩形の算出（レイアウトプロトコル、Issue #99）自体は
-//! 本 issue のスコープ外のため、`HitRegion` はテスト内で決め打ちの矩形を用いて構築する。
+//! 到達することを検証する。矩形の算出（レイアウトプロトコル）自体は
+//! 本テストのスコープ外のため、`HitRegion` はテスト内で決め打ちの矩形を用いて構築する。
 
 use fandhe_core::{
     Event, HitRegion, Point, PointerDispatcher, PointerEvent, PointerEventKind, Rect, Screen, Size,

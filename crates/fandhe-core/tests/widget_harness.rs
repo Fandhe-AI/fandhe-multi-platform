@@ -1,10 +1,10 @@
-//! `WidgetHarness` の結合テスト（TASK-8.3-S5 / REQ-8、Issue #100）。
+//! `WidgetHarness` の結合テスト（TASK-8.3-S5 / REQ-8）。
 //!
 //! 設計文書 `docs/architecture/widget-architecture.md` §4.4 の 7 状態ライフサイクル
 //! （宣言 → mount → update → layout → paint → event → unmount）と、`ui::ListRecycler`
 //! 同様の再利用条件（状態バージョン不変ならスナップショットを再構築しない）を、
 //! S7〜S60 のウィジェット結合テストが真似できる使用例として検証する。矩形の算出
-//! （レイアウトプロトコル、Issue #99）自体はスコープ外のため、`pointer_dispatch.rs`
+//! （レイアウトプロトコル）自体はスコープ外のため、`pointer_dispatch.rs`
 //! と同じく `HitRegion` は決め打ちの矩形をテスト側で組み立てる。
 
 use fandhe_core::{

@@ -1,10 +1,9 @@
 //! `token::typed`（型付きトークン参照 API）の公開 API 経由の結合テスト
-//! （TASK-8.4-S19、#175）。
+//! （TASK-8.4-S19）。
 //!
-//! `crates/fandhe-core/tests/platform_theme.rs` の前例に倣い、`fandhe_core::*` の
-//! 再エクスポートのみを経由して `TypedTokenRef<K>` / `SemanticColorRole::typed_ref`
-//! の公開契約（ライト/ダークテーマ切替・エイリアスチェーン越しの型付き解決が
-//! `platform_base_token_set` / `platform_dark_overrides`（S16、#172）と組み合わせて
+//! `fandhe_core::*` の再エクスポートのみを経由して `TypedTokenRef<K>` /
+//! `SemanticColorRole::typed_ref` の公開契約（ライト/ダークテーマ切替・エイリアスチェーン越しの型付き解決が
+//! `platform_base_token_set` / `platform_dark_overrides`（S16）と組み合わせて
 //! 正しく動作すること）を固定化する。カテゴリ単位の単体検証は
 //! `crates/fandhe-core/src/token/typed.rs` の `#[cfg(test)] mod tests` が担い、
 //! 本ファイルは「公開 API 経由で一連の流れが通ること」の結合確認に留める。

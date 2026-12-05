@@ -1,4 +1,4 @@
-//! `screens::form`（M7 型サンプル「フォーム」、Issue #728）のヘッドレス結合テスト。
+//! `screens::form`（M7 型サンプル「フォーム」）のヘッドレス結合テスト。
 //! 別クレートとしてコンパイルされるため、公開 API（`click_button` / `render_headless`）
 //! のみを使う。
 
@@ -30,9 +30,8 @@ fn initial_render_shows_fields() {
     assert!(!lines.contains(&EMAIL_ERROR.to_string()));
     assert!(!lines.contains(&AGREE_ERROR.to_string()));
     assert!(!lines.contains(&"送信しました".to_string()));
-    // codex-review 指摘（PR #736 P1）の回帰防止: エラー・成功文言は `StyledText` /
-    // `DynamicText`（`Node::Text` と同格の単一テキスト）で表示され、`.list()`
-    // （`ul`/`li` 契約）を誤って条件付き単一メッセージへ流用していないことを確認する。
+    // エラー・成功文言は `StyledText` / `DynamicText`（`Node::Text` と同格の
+    // 単一テキスト）で表示され、`.list()`（`ul`/`li` 契約）を誤って条件付き単一メッセージへ流用していないことを確認する。
     // 非エラー時は `StyledText` / `DynamicText` の既知の挙動として空文字列の行が残る
     // （form.rs モジュール冒頭のトレードオフ説明を参照）。
 }

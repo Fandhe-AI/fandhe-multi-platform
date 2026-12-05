@@ -1,10 +1,10 @@
 //! `token::validate_token_sets` / `TokenResolver::validated` の公開 API 経由の
-//! 結合テスト（TASK-8.4-S18、#174）。
+//! 結合テスト（TASK-8.4-S18）。
 //!
 //! `docs/architecture/token-resolution-architecture.md` §5.3 が定める
-//! 「S17 → S18 → 解決エンジン」データフロー契約のうち、S18（本 issue）が
+//! 「S17 → S18 → 解決エンジン」データフロー契約のうち、S18 が
 //! 提供するゲートウェイを公開 API から確認する。網羅的なユニットテスト拡充は
-//! S21/S22（#177/#178）のスコープであり、本ファイルは既定トークンセット
+//! S21/S22 のスコープであり、本ファイルは既定トークンセット
 //! （`platform_base_token_set` / `platform_dark_overrides`）が検証を通過する
 //! ことと、壊れたセットで集約レポートが返ることの結合テストに留める。
 
@@ -20,7 +20,7 @@ fn path(dotted: &str) -> TokenPath {
 
 #[test]
 fn platform_default_token_sets_pass_validation() {
-    // S16（#172）が提供する既定トークンセット（プラットフォーム準拠の具体値）が
+    // S16 が提供する既定トークンセット（プラットフォーム準拠の具体値）が
     // S18 の検証ゲートを通過することを確認する（§5.3 契約の実例）。
     let base = platform_base_token_set(ThemePlatform::Ios).expect("iOS 既定ベースは構築できる");
     let overrides =
@@ -84,7 +84,7 @@ fn validated_rejects_broken_set_via_public_api() {
 
 #[test]
 fn base_side_breakage_masked_by_a_valid_override_is_still_rejected() {
-    // レビュー指摘の repro（TASK-8.4-S18 review、#174）: ベース側で x が未定義
+    // ベース側で x が未定義
     // 参照（missing）を指しているが、同一キー x をテーマ差分が有効な値で
     // 上書きしている場合、テーマ差分優先ルックアップだけでは検証をすり抜けて
     // しまう。ベース単独でも解決できることまで検証することで、この組み合わせ
@@ -170,10 +170,10 @@ fn set_validated_theme_overrides_revalidates_before_switching() {
 
 #[test]
 fn platform_default_dark_theme_switch_stays_validated_after_switching_back_to_light() {
-    // Issue #177 / #178 の一般契約テストを補う実例として、既定の
+    // 一般契約テストを補う実例として、既定の
     // プラットフォームセットで「ダーク → ライト（テーマ差分を空に戻す）」という
     // 正当なテーマ切替を経ても resolve が壊れないことを set_validated_theme_overrides
-    // 経由で確認する（platform_theme のセットが本 PR の base 単独検証を通過する
+    // 経由で確認する（platform_theme のセットが base 単独検証を通過する
     // ことの実例確認も兼ねる）。
     let base = platform_base_token_set(ThemePlatform::Ios).expect("iOS 既定ベースは構築できる");
     let dark_overrides =
@@ -221,7 +221,7 @@ fn theme_override_category_mismatch_is_reported_via_public_api() {
 
 #[test]
 fn base_undefined_reference_is_reported_even_when_hidden_by_category_mismatch() {
-    // レビュー指摘の再現ケース（#174, TASK-8.4-S18）: ベースの `x` が未定義
+    // ベースの `x` が未定義
     // 参照（`missing` を指す `Reference`）で壊れており、同一キー `x` を
     // テーマ差分が異なるカテゴリの `Value` で上書きしている。この組み合わせ
     // では 1. のテーマ差分優先ルックアップは上書き後の値が解決に使われるため

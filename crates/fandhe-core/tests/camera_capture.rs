@@ -1,4 +1,4 @@
-//! `crate::screens::camera_capture`（Issue #749）の結合テスト。`render_headless` の
+//! `crate::screens::camera_capture` の結合テスト。`render_headless` の
 //! 行内容・`click_button`（動的生成子内のボタン解決）を通して、
 //! 「撮影 → 撮影中 → 成功/失敗 → 撮り直す」の各経路が `current_screen(&state)` の
 //! 実際の描画・イベント配線で成立することを検証する（`tests/confirm_dialog.rs` と同型）。
@@ -123,7 +123,7 @@ fn finish_capture_ignored_outside_capturing() {
     );
 }
 
-/// PR #791 レビュー指摘対応: ユーザーによるキャンセルは `Failed` にせず `Idle` へ戻す
+/// ユーザーによるキャンセルは `Failed` にせず `Idle` へ戻す
 /// （`UIImagePickerController` のキャンセルは正常操作であり失敗表示すべきではない）。
 #[test]
 fn cancel_capture_returns_to_idle_from_capturing() {
