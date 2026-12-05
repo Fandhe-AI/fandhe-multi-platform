@@ -1,5 +1,4 @@
-//! PDF 表示の抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/pdf-viewer.json`、
-//! 親 #107、Issue #469）。
+//! PDF 表示の抽象（対応表 `docs/device/capabilities/pdf-viewer.json`）。
 //!
 //! 扱う範囲は「アプリに埋め込んだサンプル PDF（[`sample_pdf`]、3 ページ）の 1 ページ目を
 //! 長辺 [`MAX_SIDE`] px 以内の RGBA に描き、総ページ数と一緒に返す」ことだけ。利用者が持ち込む
@@ -12,7 +11,7 @@
 //!
 //! - **成功**: [`check_page`] を通ったものだけ。ページ数が 1 以上・寸法が `1..=`[`MAX_SIDE`]・
 //!   `rgba.len() == width * height * 4`、をすべて満たす（契約表 6「嘘の成功」）
-//! - **失敗の区別**: 非対応 → `Err(Unsupported("pdf_viewer"))`、壊れている → `Internal(`[`BROKEN`]`)`、
+//! - **失敗の区別**: 非対応 → `Err(Unsupported)`、壊れている → `Internal(`[`BROKEN`]`)`、
 //!   暗号化（開けない）→ `Internal(`[`ENCRYPTED`]`)`、0 ページ → `Internal(`[`EMPTY`]`)`、
 //!   寸法不正 → `Internal(`[`SIZE`]`)`、期限切れ → `Internal(`[`TIMEOUT`]`)`、
 //!   入力が空・上限超え → `InvalidInput`、それ以外 → `Internal`

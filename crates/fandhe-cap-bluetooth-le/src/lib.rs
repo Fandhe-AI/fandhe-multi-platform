@@ -1,7 +1,7 @@
 //! bluetooth-le（BLE スキャン: 近くの BLE 機器を一定時間探して、識別子・広告名・RSSI を一覧にする）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。macOS・iOS は CoreBluetooth、Windows は WinRT の `BluetoothLEAdvertisementWatcher`、
+//! （REQ-21 / TASK-21.4）。macOS・iOS は CoreBluetooth、Windows は WinRT の `BluetoothLEAdvertisementWatcher`、
 //! Android は `BluetoothLeScanner`（結果は 4 OS とも pull 型の `bridge` / `OBSERVED` で受ける）。Web（Web Bluetooth の `requestDevice`）は
-//! `web.rs` が実装し（#1511 で `fandhe-web-dom` から移した）、Promise を返すため [`begin_bluetooth_le`] / [`poll_bluetooth_le`] /
+//! `web.rs` が実装し、Promise を返すため [`begin_bluetooth_le`] / [`poll_bluetooth_le`] /
 //! [`discard_bluetooth_le`] で使う（同期の [`platform_bluetooth_le`] は wasm32 でも `Unsupported`）。
 //! `fandhe-gallery` の画面登録と `fandhe-web-dom` の DOM 出力の画面から effect `ble_scan_effect` が呼ばれる。終了時のスキャンの停止（[`stop_shared_scan`]）と
 //! Activity 再生成時の保留の破棄（Android の [`reset_pending_tracking`]）は `fandhe-gallery` が呼ぶ。

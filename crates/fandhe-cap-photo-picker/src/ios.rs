@@ -1,4 +1,4 @@
-//! iOS 向け写真選択（Issue #1104）の受け口。`ios/fandhe_ios_photo_picker.m`（`PHPickerViewController`）を C ABI で呼び、結果は
+//! iOS 向け写真選択の受け口。`ios/fandhe_ios_photo_picker.m`（`PHPickerViewController`）を C ABI で呼び、結果は
 //! 非同期に [`fandhe_rust_photo_picker_outcome`] 経由で、[`present_ios_photo_picker`] に渡された受け取り（`PickDeliver`）へ届く。
 //! 写真選択の `driver`・文字認識（`fandhe-cap-image-recognition`）・バーコード読み取り（`fandhe-cap-barcode-scan`）が同じ PHPicker の受け口を
 //! 共有する。要求ごとに受け取りを `PendingDelivers` へ登録し、受け口は id で 1 件を取り出して呼ぶ（機能を知らない）。
@@ -21,7 +21,7 @@ unsafe extern "C" {
     fn fandhe_ios_photo_picker_pick(request_id: u64) -> i32;
 }
 
-/// `ios/fandhe_ios_photo_picker.m` の完了ハンドラから呼ばれる `extern "C"` エクスポート（Issue #1104）。`code` の意味・パスの寿命は
+/// `ios/fandhe_ios_photo_picker.m` の完了ハンドラから呼ばれる `extern "C"` エクスポート。`code` の意味・パスの寿命は
 /// `fandhe-cap-file-picker` の `fandhe_rust_file_picker_outcome` と同じ（0 = 選択でパスは `NSItemProvider` が渡した一時ファイル、
 /// 1 = キャンセル、3 = busy、それ以外 = 変換失敗等の内部エラー）。選択時は `picked_from_path_bytes` が同期に読み切ってから戻り、続けて
 /// 登録された受け取りが 2 段検査（`validate_photo` → 復号確認）などを **この呼び出しスレッド**（`NSItemProvider` のバックグラウンド

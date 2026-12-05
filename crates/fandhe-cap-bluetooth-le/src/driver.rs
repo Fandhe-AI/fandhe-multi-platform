@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1059、Issue #1060）型サンプル「BLE スキャン」の effect
-//! ドライバ。`fandhe_core::screens::ble_scan`（端末依存ゼロ）の要求を観測し、結果を
+//! 型サンプル「BLE スキャン」の effect ドライバ。`fandhe_core::screens::ble_scan`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約の SSOT は `crate::contract`（10 秒・上限 50 件・`normalize_scan`）。
@@ -21,10 +20,10 @@
 //! プロセス終了と同義（`FANDHE_PROXY_APP` は 1 プロセス 1 画面）のため、
 //! [`stop_shared_scan`] を終了処理の登録表（`fandhe_runtime::teardown`）から呼んでスキャンを止める。
 //! 走査が始まる前の待ちには期限がないため、[`stop_shared_scan`] は同期入口の待ち手と、結果がまだ画面へ渡っていない
-//! 画面の要求を `Cancelled` で戻し、まだ始まっていない走査を各 OS で取り消す（契約の「待ちを戻す」、#1451）。
+//! 画面の要求を `Cancelled` で戻し、まだ始まっていない走査を各 OS で取り消す（契約の「待ちを戻す」）。
 //! 再要求は古いセッションを置き換え、古い request_id の結果は照合して捨てる。
 //!
-//! # Android（#1062）
+//! # Android
 //!
 //! iOS / macOS / Windows と同じ pull 型 [`bridge`] / [`OBSERVED`] を使う。Java 側
 //! （`BluetoothLeHelper.requestBleScan`）が `BluetoothLeScanner` を UI スレッド 1 本に集約して
@@ -41,7 +40,7 @@
 //!
 //! [`begin_bluetooth_le`] / [`poll_bluetooth_le`] / [`discard_bluetooth_le`] と、DOM 出力の画面用の同名の wasm32 版
 //! `ble_scan_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う（`contract` の「Web（wasm32）」）。
-//! Web Bluetooth の呼び出しは本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。選択ダイアログはページから
+//! Web Bluetooth の呼び出しは本 crate の `web.rs`。選択ダイアログはページから
 //! 閉じられないため、[`stop_shared_scan`] は wasm32 では Web の要求に触れない。
 //!
 //! # 守る範囲 / 守らない範囲
@@ -168,7 +167,7 @@ pub(crate) fn error_from_bluetooth_error(code: i32) -> BluetoothLeError {
     }
 }
 
-/// Web の画面へ出す案内（`SecurityError`・呼び出しの失敗は移す前の `fandhe-web-dom` と同じ文言）。
+/// Web の画面へ出す案内（`SecurityError`・呼び出しの失敗）。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_SECURITY_TEXT: &str =
     "Bluetooth の呼び出しが許可されませんでした（ボタン操作・https が必要です）";
@@ -431,7 +430,7 @@ pub(crate) mod bridge {
     use fandhe_runtime::request_slot::PublicEntry;
     use fandhe_runtime::request_slot::RequestSlot;
 
-    /// 4 OS: 画面へ反映する完了結果（`to_core` 後の形。移す前と同じ）。
+    /// 4 OS: 画面へ反映する完了結果（`to_core` 後の形）。
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) type Outcome = Result<Vec<BleRow>, ScanError>;
     /// Web: ブラウザの結果。公開入口 `poll_bluetooth_le` がそのまま返す（画面 effect は slot の結果を使わず、
@@ -705,7 +704,7 @@ pub fn reset_pending_tracking() {
 }
 
 /// 進行中のスキャンとまだ始まっていない走査を取り消し、同期入口（`NativeBluetoothLe::scan`）の待ちと、結果がまだ画面へ
-/// 渡っていない画面の要求を `Cancelled` で戻す（OS の完了を待たない、契約の「待ちを戻す」、#1451）。画面が結果を
+/// 渡っていない画面の要求を `Cancelled` で戻す（OS の完了を待たない、契約の「待ちを戻す」）。画面が結果を
 /// 受け取った後なら、画面には実際の結果が出る。アプリ終了時に終了処理の登録表（`fandhe_runtime::teardown`）から
 /// 呼ばれるほか、走査が始まる前の待ちから戻れなくなった呼び出し側が別スレッドから呼ぶ。止めた要求の完了が後から届いても、
 /// 観測バッファと受け口から消してあるため id の照合で捨てられる。Android は `BluetoothLeHelper.cancel` が走査・
@@ -736,7 +735,7 @@ pub fn stop_shared_scan() {
     crate::windows::stop_shared();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t =
@@ -776,7 +775,7 @@ mod tests {
     }
 
     /// 走査が始まる前で OS の完了が来ない要求も、`stop_shared_scan` で同期入口の待ち手と画面の要求の両方が戻る。
-    /// 受け口を空けないと、画面は自分の id を見失わず `Scanning` のまま残る（#1451）。wasm32 の停止は受け口に触れない。
+    /// 受け口を空けないと、画面は自分の id を見失わず `Scanning` のまま残る。wasm32 の停止は受け口に触れない。
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn stop_releases_waiter_and_screen_request_without_os_completion() {

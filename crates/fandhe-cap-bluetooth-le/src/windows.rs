@@ -1,4 +1,4 @@
-//! Windows 向け BLE スキャン実装（Issue #1060）。本 crate の `driver` の Windows
+//! Windows 向け BLE スキャン実装。本 crate の `driver` の Windows
 //! 経路から呼ばれ、WinRT `BluetoothLEAdvertisementWatcher` を [`present`] /
 //! [`stop_shared`] のセッション管理（ワーカースレッド・期限タイマ・停止合図）で駆動する
 //! （`BluetoothLe` トレイトは通さない。`fandhe-cap-speech-recognition` の `windows.rs` と同型）。

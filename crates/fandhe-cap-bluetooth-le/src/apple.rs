@@ -1,4 +1,4 @@
-//! iOS / macOS 向け BLE スキャン実装（Issue #1060 macOS・#1061 iOS）。
+//! iOS / macOS 向け BLE スキャン実装。
 //! 本 crate の `driver` の iOS / macOS 経路から呼ばれ、CoreBluetooth 実装
 //! （`apple/fandhe_apple_bluetooth_le.m`、`build.rs` が iOS / macOS で
 //! コンパイル・リンクする）を `unsafe extern "C"` 2 関数（[`present`] /
