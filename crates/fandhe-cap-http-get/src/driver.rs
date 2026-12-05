@@ -1,28 +1,27 @@
-//! `fandhe_core::screens::http_fetch`（Issue #748）の effect ドライバ。画面の
+//! `fandhe_core::screens::http_fetch` の effect ドライバ。画面の
 //! `FetchPhase::Requested` を観測し、`crate::contract::UreqHttp` で
 //! ローカル検証用ダミー API を別スレッドから取得、`CompletionSender` 経由で
 //! `mark_loading` / `finish_fetch` を送る（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画
 //! から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
 //! 画面の状態型を参照してよいのは本モジュールだけ（契約は `crate::contract`）。
-//!
-//! wasm32 では、同名の `http_fetch_effect`（`fandhe_platform_web::Applier` 版）が `crate::web::fetch_once`
-//! （状態型に依存しない fetch の口）を呼んで結果を書き戻す。画面の状態の観測と反映だけを本モジュールが持つ。
+//! wasm32 では同名の `http_fetch_effect`（`fandhe_platform_web::Applier` 版）が `crate::web::fetch_once`
+//! （状態型に依存しない fetch の口）を呼んで結果を書き戻す。
 //!
 //! # 二重起動防止（wasm32）
 //!
 //! `Applier::apply` は effect 実行中（`state` が借用中）の同期呼び出しをマイクロタスクへ退避する。
 //! `Requested` を見たらまず `spawn_local` へ丸ごと逃がし、その中で `apply` により「`Requested` のままか」を
-//! 確認しつつ `mark_loading` を適用する。`spawn_local` のタスク実行時には元の `render_once` は終わっており
-//! `state` の借用は外れているため、`apply` は同期的に実行され `Rc<Cell<bool>>` へ成否を記録できる。
-//! これが `true` のときだけ `fetch` を始めるので、同じ `Requested` を複数回の再描画で観測しても二重取得しない
+//! 確認しつつ `mark_loading` を適用する。タスク実行時には `state` の借用は外れているため `apply` は同期的に
+//! 実行され、`Rc<Cell<bool>>` へ成否を記録できる。これが `true` のときだけ `fetch` を始めるので、
+//! 同じ `Requested` を複数回の再描画で観測しても二重取得しない
 //! （`Requested` → `Loading` 二段階契約、device-bridge-contracts.md 2 節）。
 //!
 //! # 画面の固定（wasm32、他 Web 画面と同じ既知の制約）
 //!
 //! `mount` は `Screen<S>` の再構築に対応しないため、`current_screen(&HttpFetchState::default())`
-//! （「取得」ボタン）で固定する。`Failed` 時の「再試行」ボタンは表示されないが、「取得」の `start_fetch` は
-//! `Failed` からも `Requested` へ進むため、`Failed` の表示のまま再度「取得」を押せば再試行できる。
+//! （「取得」ボタン）で固定する。`Failed` 時の「再試行」ボタンは表示されないが、`Failed` の表示のまま
+//! 再度「取得」を押せば再試行できる（`start_fetch` は `Failed` からも `Requested` へ進む）。
 
 use crate::contract::Http;
 #[cfg(target_arch = "wasm32")]
@@ -36,7 +35,7 @@ use fandhe_runtime::CompletionSender;
 /// ローカル検証用ダミー API の URL（受入 2: `node scripts/web/serve-brotli.mjs`
 /// 等で 8787 番へ立てる想定、docs/operations/http-fetch-device-check.md 参照）。文言・URL はダミー。
 /// 実機テスト（iPhone から Mac の LAN IP へ取得しに行く場合等）ではループバックへ
-/// 到達できないため、ビルド時 `FANDHE_ITEMS_URL` で差し替え可能にする（Issue #660）。
+/// 到達できないため、ビルド時 `FANDHE_ITEMS_URL` で差し替え可能にする。
 /// `fandhe-gallery` の `select.rs` の `FANDHE_PROXY_APP`（画面切り替え）と同じ `option_env!` 方式を使うのは、
 /// rustc がこの環境変数への依存をコンパイル成果物に記録し、値を変えれば再ビルドが
 /// 走るようになるため（build.rs で `cargo:rerun-if-env-changed` を書く必要がない）。
@@ -50,8 +49,8 @@ const ITEMS_URL: &str = match option_env!("FANDHE_ITEMS_URL") {
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 ///
 /// wasm32 は [`UnsupportedHttp`]（`get` が常に `HttpGetError::Unsupported`）。ブラウザの `fetch` は非同期で同期の
-/// `Http::get` に載らないため。`#[fandhe::main]` の Web からも呼べるが取得はできない（#1456。状態型に依存しない
-/// 非同期の入口は後続）。DOM 出力の画面 effect（wasm32 版 [`http_fetch_effect`]）は `web.rs` の fetch を使う。
+/// `Http::get` に載らないため。`#[fandhe::main]` の Web からも呼べるが取得はできない（状態型に依存しない
+/// 非同期の入口は後続、#1456）。DOM 出力の画面 effect（wasm32 版 [`http_fetch_effect`]）は `web.rs` の fetch を使う。
 pub fn platform_http_get() -> Box<dyn Http> {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -68,10 +67,8 @@ pub fn platform_http_get() -> Box<dyn Http> {
 /// ビルド時検証（下の `assert!`）専用の構文チェックであり、接続先ホストが
 /// ループバック・私設 IP かどうかの信頼境界判定は含まない（実行時に
 /// `crate::contract::UreqHttp::get` が担う、security.md A02/A03）。
-// `const _: () = assert!(...)` の中でしか呼ばれておらず、rustc の dead_code 解析は
-// 無名 const（`_`）の初期化式を到達可能グラフに含めないため、実際には使われていても
-// 誤検出される（コンパイル時アサーション定石のよくある制約）。テストからも呼ぶため
-// 完全な未使用ではない。
+// `const _: () = assert!(...)` の中でしか呼ばれず、rustc の dead_code 解析は無名 const の
+// 初期化式を到達可能に含めないため誤検出される（テストからも呼ぶ）。
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(dead_code)]
 const fn is_plain_http_url(url: &str) -> bool {
@@ -102,7 +99,7 @@ const fn is_plain_http_url(url: &str) -> bool {
     true
 }
 
-// ビルド時検証（Issue #660）: `FANDHE_ITEMS_URL` に構文の外れた値を渡した場合、
+// ビルド時検証: `FANDHE_ITEMS_URL` に構文の外れた値を渡した場合、
 // 実機ビルドを進めず即座に失敗させる。ここでは構文のみ検証し、接続先ホストの
 // 信頼境界（ループバック・私設 IP 限定）は `crate::contract::UreqHttp::get` が
 // 実行時に担う。
@@ -114,7 +111,7 @@ const _: () = assert!(
 
 /// `http.get(url)` の応答（JSON 配列）を `Vec<String>` へ変換する。解析・件数上限
 /// （`crate::contract::MAX_ITEMS`）は Web 実装（`web.rs`）と共有する
-/// `crate::contract::parse_items` に委譲する（Issue #985、二重管理を避ける SSOT 方針）。
+/// `crate::contract::parse_items` に委譲する（二重管理を避ける）。
 /// エラーメッセージに応答本文・URL 全体は含めない（security.md A09 ログ方針、
 /// `DeviceError` の踏襲）。wasm32 では [`platform_http_get`] が非対応のため、それを渡すと `Unsupported` の文言で失敗する。
 pub fn fetch_items(http: &dyn Http, url: &str) -> Result<Vec<String>, String> {

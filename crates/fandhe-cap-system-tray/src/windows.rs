@@ -1,4 +1,4 @@
-//! Windows 向けシステムトレイ実装（Issue #1039）。`contract.rs::
+//! Windows 向けシステムトレイ実装。`contract.rs::
 //! platform_tray` の Windows 分岐から呼ばれ、`Shell_NotifyIconW`（通知領域
 //! アイコン）+ 不可視のトップレベルウィンドウ + `TrackPopupMenu`（右クリック
 //! メニュー）で実装する。`fandhe-cap-share-sheet/src/windows.rs`/`fandhe-cap-biometric-auth` の `windows.rs` と同じく
@@ -21,15 +21,13 @@
 //! （タスクバー・Alt+Tab に出さない）だけを付けた通常の（ただし `WS_VISIBLE` を
 //! 付けない）トップレベルウィンドウを使う（実装計画 §3.5 参照）。
 //!
-//! # 待ち時間切れを持たない理由（オーナー判断 10/2、Issue #1039 是正）
+//! # 待ち時間切れを持たない理由
 //!
 //! `hide` の後始末依頼は `SendMessageTimeoutW`（期限付き）ではなく
 //! `SendMessageW`（期限無し、同期）で送る。`SendMessageW` は呼び出し先の
 //! `WndProc`（アイコン専用スレッド上）が戻り値を返すまで呼び出し元をブロック
 //! するため、`NIM_DELETE` の成否をその戻り値として直接受け取れる。これにより
-//! 「依頼は届いたが結果が未確定」という中間状態（旧実装の `Slot::PendingHide`・
-//! `CLEANED_GENERATION`・`DELETE_OUTCOME`・`wait_for_cleanup` のポーリング）が
-//! そもそも発生しない。
+//! 「依頼は届いたが結果が未確定」という中間状態がそもそも発生しない。
 //!
 //! 無期限待ちでもアイコン専用スレッドが固まらないのは次の理由による。
 //! - アイコン専用スレッドはこのモジュールの `WndProc`/メッセージループ専用で、
@@ -48,7 +46,7 @@
 //! 速やかに確定し `ready_tx` へ届く。
 //!
 //! `show`/`hide` は `crate::driver::drive` が生成する
-//! 作業スレッドから呼ばれる契約（P1 是正、`contract.rs` モジュール doc
+//! 作業スレッドから呼ばれる契約（`driver.rs` モジュール doc
 //! 「別スレッドへ逃がす理由」参照）。呼び出しスレッド自体は毎回異なり得るが、
 //! `drive` 側の二重 dispatch 防止（`mark_showing`/`mark_hiding` が完了を待たず
 //! 次の要求を塞ぐ）により同時に実行される `show`/`hide` は常に 1 件のみのため、
@@ -130,7 +128,7 @@ thread_local! {
 }
 
 /// Windows 向け `SystemTray` 実装。`crate::driver::drive`
-/// が生成する作業スレッドから呼ばれる契約（モジュール doc参照、P1 是正）。
+/// が生成する作業スレッドから呼ばれる契約（モジュール doc 参照）。
 pub(crate) struct WindowsSystemTray;
 
 impl SystemTray for WindowsSystemTray {
@@ -138,7 +136,7 @@ impl SystemTray for WindowsSystemTray {
         // `CURRENT` は表示が確定する（`Shown` を書く）まで握り続ける。作業スレッドで
         // 表示中にアプリが終了すると `on_exit` の `hide` が走るが、ロックを放して
         // いると `Idle` を見て `NotShown` を返し、その後に追加されたアイコンが
-        // 残る（PR #1041 codex・Bugbot 指摘）。握っていれば `hide` は表示の確定を
+        // 残る。握っていれば `hide` は表示の確定を
         // 待ってから削除する。専用スレッド（`tray_thread_main`/`wnd_proc`）は
         // `CURRENT` を取らないため、ここで待ってもデッドロックしない。
         let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
@@ -239,7 +237,7 @@ fn tray_thread_main(
     THREAD_TITLE.with(|cell| *cell.borrow_mut() = title.clone());
     // Explorer が再起動すると通知領域のアイコンは全て消え、トップレベル
     // ウィンドウへ `TaskbarCreated` が送られる。受けたら登録し直す
-    // （Shell_NotifyIcon の定番の作法、PR #1041 codex 指摘）。
+    // （Shell_NotifyIcon の定番の作法）。
     // SAFETY: 定数のワイド文字列を渡すのみ。
     let taskbar_created = unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarCreated")) };
     TASKBAR_CREATED.with(|cell| cell.set(taskbar_created));
@@ -257,8 +255,7 @@ fn tray_thread_main(
     }
 
     // 成功を通知した直後からメニュー選択が届き得るため、世代は通知より先に
-    // 設定する（初期値 0 のまま `QUEUE.push` されて選択が捨てられるのを防ぐ、
-    // PR #1041 codex 指摘）。
+    // 設定する（初期値 0 のまま `QUEUE.push` されて選択が捨てられるのを防ぐ）。
     CURRENT_GENERATION.with(|cell| cell.set(generation));
     if ready_tx.send(Some(hwnd.0 as isize)).is_err() {
         // `show` 側の `ready_rx.recv()` は期限無しで待つため、通常この経路には
@@ -305,10 +302,10 @@ thread_local! {
     static TASKBAR_CREATED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// Explorer 再起動後、`NIM_ADD`（再登録）と確認用の `NIM_MODIFY` が両方失敗し、
     /// 通知領域にアイコンが無いと確認できた状態（`wnd_proc` の `TaskbarCreated`
-    /// 処理参照、P1-2 是正）。`NIM_ADD` のみの失敗（`NIM_MODIFY` は成功、アイコン
+    /// 処理参照）。`NIM_ADD` のみの失敗（`NIM_MODIFY` は成功、アイコン
     /// 実在）では `true` にしない。`true` のときだけ `WM_TRAY_HIDE` は削除する
     /// ものが無いので成功扱いでウィンドウを畳む（`hide` → 再度 `show` で復旧
-    /// できるようにする。PR #1041 codex 指摘）。
+    /// できるようにする）。
     static ICON_MISSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -394,7 +391,7 @@ fn write_wtext<const N: usize>(dest: &mut [u16; N], text: &str) {
 /// アイコンを追加・更新する（`message` は `NIM_ADD`/`NIM_MODIFY`）。失敗時は
 /// `false`。`NIM_MODIFY` での呼び出しは [`wnd_proc`] の `TaskbarCreated` 処理が
 /// 「`NIM_ADD` 失敗時にアイコンが実在するか」を確かめるのに使う（`set_icon` の
-/// 呼び出し元参照、P1-2 是正）。
+/// 呼び出し元参照）。
 #[allow(unsafe_code)]
 fn set_icon(hwnd: HWND, title: &str, message: NOTIFY_ICON_MESSAGE) -> bool {
     // SAFETY: `None` を渡すと既定のアプリケーションアイコンを返す（失敗しうるが
@@ -442,8 +439,7 @@ unsafe extern "system" fn wnd_proc(
         // 同じ uID で存在するための失敗もあり得る）。`NIM_MODIFY`（同じ uID・
         // hwnd）を試し、それが成功すれば実在すると確認できる（`ICON_MISSING =
         // false`）。両方失敗したときのみ不在と確認できたとして `true` にする
-        // （P1-2 是正、PR #1041 codex 指摘: 再登録失敗だけでアイコン削除を
-        // 成功扱いしない）。
+        // （再登録失敗だけでアイコン削除を成功扱いしない）。
         let missing = !added && !set_icon(hwnd, &title, NIM_MODIFY);
         ICON_MISSING.with(|cell| cell.set(missing));
         return LRESULT(0);
@@ -468,7 +464,7 @@ unsafe extern "system" fn wnd_proc(
             // 「6. 嘘の成功」）。
             // `NIM_DELETE` は常に試す（`TaskbarCreated` は DPI 変更等でアイコンが
             // 残ったまま届くこともあり、そのとき `NIM_ADD` の失敗はアイコンが既に
-            // あるためなので、ここで消さないと残骸が残る。Cursor Bugbot 指摘）。
+            // あるためなので、ここで消さないと残骸が残る）。
             // 再登録に失敗してアイコンが本当に無い場合は削除の失敗を成功扱いにする
             // （`ICON_MISSING` doc 参照）。
             let deleted = unsafe { Shell_NotifyIconW(NIM_DELETE, &data) }.as_bool();

@@ -1,7 +1,7 @@
-//! http-get の失敗の種類。`fandhe-device` の `DeviceError` に依存しないよう機能 crate ごとに持つ（Issue #1183）。
-//! 表示文言は移行前の `DeviceError::Http` と同じ。メッセージに URL 全体・応答本文は含めない（security.md A09）。
+//! http-get の失敗の種類。`fandhe-device` の `DeviceError` に依存しないよう機能 crate ごとに持つ。
+//! メッセージに URL 全体・応答本文は含めない（security.md A09）。
 
-/// http-get の失敗。種類は増えうる（#1456 で `Unsupported` を足した）ので、利用者の `match` には `_` の腕を要する。
+/// http-get の失敗。種類は増えうるので、利用者の `match` には `_` の腕を要する。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum HttpGetError {

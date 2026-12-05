@@ -1,10 +1,9 @@
-//! ゲームコントローラ（ゲームパッド）入力の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、
-//! Android の入力経路は Issue #1303）。
+//! ゲームコントローラ（ゲームパッド）入力の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 扱う範囲は「接続中の先頭 1 台のスティック・トリガ・ボタンの最新値を OS から読み、
 //! `fandhe_core::screens::gamepad_show` へ渡す」ところまで。契約（`contract`）、失敗の種類（`error`）、
 //! 画面向け effect ドライバ（[`gamepad_show_effect`]）、Android・Apple・Windows の実装、宣言
-//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 crate に集める。Web は本 crate の `web.rs`（#1490）が Gamepad API を
+//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 crate に集める。Web は本 crate の `web.rs` が Gamepad API を
 //! 読み、DOM 出力（`fandhe-web-dom` の `demo.rs`）は wasm32 版の `gamepad_show_effect` を渡す。
 //! 利用者のアプリはこの crate を依存に足すだけで使える（`docs/architecture/consumer-app-structure.md` §4）。
 //!
@@ -14,15 +13,15 @@
 //! `fandhe-platform-web`（`Applier`）にも依存する。egui には依存しない。呼び出し元は `fandhe-gallery`（effect の登録）、
 //! Android の画面ゲートを切り替える登録表（`fandhe_runtime::teardown`）、DOM 出力の画面を組む `fandhe-web-dom` の `demo.rs`。
 //!
-//! # Android の入力は `Window.Callback` を包んで観測する（Issue #1303）
+//! # Android の入力は `Window.Callback` を包んで観測する
 //!
 //! Android のボタン・軸の入力は `DecorView` から `Window.getCallback()`（通常は Activity）の
-//! `dispatchKeyEvent` / `dispatchGenericMotionEvent` へ渡る。従来は利用者の `MainActivity` がこの 2 つを
-//! override してから JNI へ中継していたが、それでは「機能を選ぶだけで使える」にならない。
+//! `dispatchKeyEvent` / `dispatchGenericMotionEvent` へ渡る。利用者の `MainActivity` にこの 2 つの override と
+//! JNI への中継を求めると「機能を選ぶだけで使える」にならない。
 //! `GamepadLifecycle`（`FeatureLifecycleProvider` の派生）が `onHostCreated` で共通層 `HostInput`
-//! （`fandhe-platform-android`、#1327）へ観測者を登録する。`HostInput` が Window の callback を包み、
+//! （`fandhe-platform-android`）へ観測者を登録する。`HostInput` が Window の callback を包み、
 //! 通知してから元の callback の戻り値をそのまま返す。**イベントは消費しない**ため、TV フォーカス
-//! （旧 #280）の十字キーの経路は変わらない。AppCompat も同じ方法で包んでおり、どちらが外側でも委譲は連なる。
+//! の十字キーの経路は変わらない。AppCompat も同じ方法で包んでおり、どちらが外側でも委譲は連なる。
 //! 接続状態の監視（`InputManager`）は `onHostResumed` / `onHostPaused` に対で結ぶ。
 //!
 //! # 対象 OS

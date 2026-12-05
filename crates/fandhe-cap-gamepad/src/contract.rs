@@ -1,5 +1,4 @@
-//! ゲームコントローラ（ゲームパッド）入力の抽象（Phase 11 の拡充ループ、親 #932、
-//! Issue #933）。`Motion`/`Location` と同じ継続 push 型（束 `continuous-push`）で、
+//! ゲームコントローラ（ゲームパッド）入力の抽象。`Motion`/`Location` と同じ継続 push 型（束 `continuous-push`）で、
 //! 最新のスナップショットだけを保持する契約とする。
 //!
 //! # 契約（実装側が必ず守ること）
@@ -19,7 +18,7 @@
 //!   - 現在のプラットフォームでは未対応: `Err(GamepadError::Unsupported("gamepad"))`。Web の非標準配置
 //!     （`mapping !== "standard"`。コントローラの差し替えで解消しうる）は `Err(GamepadError::Unsupported("gamepad mapping"))`。
 //!   - 接続はしているが読み取りが一時的に失敗した: `Err(GamepadError::Internal("gamepad read"))`。
-//! - **複数台接続**: 先頭 1 台のみを扱う。2 台目以降は無視する（本 Issue のスコープ外、
+//! - **複数台接続**: 先頭 1 台のみを扱う。2 台目以降は無視する（スコープ外、
 //!   複数台の合成・切替は将来課題）。
 //! - **切断後**: 直前の値を返し続けない。切断を検知したら次回以降の [`Gamepad::read`]
 //!   は速やかに `Ok(None)` へ戻す（`fandhe-cap-location` の `contract.rs::push_failure` が保持していた `Fix` を
@@ -46,8 +45,7 @@ pub struct GamepadSnapshot {
     pub buttons: u16,
 }
 
-/// ボタンのビット定数。1 実装しかない列挙型・個別構造体は作らず、`u16` ビットマスクに
-/// 一本化する（実装が Windows のみの本 Issue の時点で複数実装向けの抽象を先取りしない）。
+/// ボタンのビット定数。列挙型・個別構造体にせず、`u16` ビットマスクに一本化する。
 pub const BUTTON_A: u16 = 1 << 0;
 pub const BUTTON_B: u16 = 1 << 1;
 pub const BUTTON_X: u16 = 1 << 2;

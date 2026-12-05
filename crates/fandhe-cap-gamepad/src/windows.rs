@@ -1,4 +1,4 @@
-//! Windows 向けゲームコントローラ実装（Issue #933）。`driver.rs` の
+//! Windows 向けゲームコントローラ実装。`driver.rs` の
 //! `platform_gamepad()` の Windows 経路から呼ばれ、WinRT
 //! `Windows.Gaming.Input.Gamepad`（<https://learn.microsoft.com/en-us/uwp/api/windows.gaming.input.gamepad>）
 //! を読む。
@@ -26,12 +26,12 @@ use windows::Gaming::Input::{Gamepad as WinGamepad, GamepadButtons, GamepadReadi
 
 /// [`crate::contract::Gamepad`] の Windows 実装。状態を持たない
 /// （`Gamepads()` は毎回 OS 側の一覧を引く。`fandhe-cap-system-sound` の `windows.rs` と同じ判断で、
-/// 常駐スレッド・イベント購読は持たない、ホットプラグ通知は本 Issue のスコープ外）。
+/// 常駐スレッド・イベント購読は持たない、ホットプラグ通知は対象外）。
 pub(crate) struct WindowsGamepad;
 
 /// `GamepadButtons`（WinRT）から [`crate::contract`] のビットマスクへの写像
-/// （SSOT を本関数に一本化する）。`Paddle*` は本 Issue の [`crate::contract`]
-/// ビット定数に対応が無いため無視する（スコープ外、モジュール doc 参照）。
+/// （SSOT を本関数に一本化する）。`Paddle*` は [`crate::contract`] の
+/// ビット定数に対応が無いため無視する。
 fn map_buttons(buttons: GamepadButtons) -> u16 {
     let mut mask = 0u16;
     let pairs: &[(GamepadButtons, u16)] = &[

@@ -1,23 +1,21 @@
-//! Android 向けゲームコントローラ実装（Issue #935、親 #932、Windows 実装 #933 の横展開）。
-//! `driver.rs` の `platform_gamepad()` Android 分岐から使われる。
+//! Android 向けゲームコントローラ実装。`driver.rs` の `platform_gamepad()` Android 分岐から使われる。
 //!
 //! # 受け口が Java 側にある理由
 //!
 //! `android-activity`（GameActivity グルー）・`winit` の Android backend はいずれも
 //! `SOURCE_TOUCHSCREEN` 以外の `MotionEvent` を native へ渡す前に捨てる／タッチとして
-//! 扱ってしまうため、Rust 側だけではスティック・トリガの入力を受け取れない（#935
-//! 実装計画 §2.1）。そのため Java（`GamepadHelper` / `GamepadLifecycle`）で受けて
-//! JNI push する（傾き #831 と同型）。Activity の `dispatch*` override ではなく、
-//! `GamepadLifecycle` が共通層 `HostInput` へ観測者を登録して観測する（#1303・#1327。利用者の
-//! `MainActivity` に委譲コードを書かせないため）。
+//! 扱ってしまうため、Rust 側だけではスティック・トリガの入力を受け取れない。
+//! そのため Java（`GamepadHelper` / `GamepadLifecycle`）で受けて JNI push する（傾きと同型）。
+//! Activity の `dispatch*` override ではなく、`GamepadLifecycle` が共通層 `HostInput` へ
+//! 観測者を登録して観測する（利用者の `MainActivity` に委譲コードを書かせないため）。
 //!
-//! # 「観測のみ・消費しない」で TV フォーカス（#280）を守る
+//! # 「観測のみ・消費しない」で TV フォーカスを守る
 //!
 //! `HostInput` が包んだ `Window.Callback` の `dispatchKeyEvent`/`dispatchGenericMotionEvent` はイベントを
 //! 一切消費せず（元の callback の戻り値をそのまま返す）、ゲームパッド由来なら
 //! 追加で本モジュールの JNI エクスポートへ通知するだけに留める。リモコンの
-//! `KEYCODE_DPAD_*` は従来どおり GameActivity → winit → `egui::Key::Arrow*` →
-//! `fandhe-gallery` の `demo/tv_focus.rs` へ流れ続ける（#935 実装計画 §2.2）。
+//! `KEYCODE_DPAD_*` は GameActivity → winit → `egui::Key::Arrow*` →
+//! `fandhe-gallery` の `demo/tv_focus.rs` へ流れ続ける。
 //!
 //! # 接続状態はレベルトリガ（再走査）
 //!
@@ -39,9 +37,7 @@
 //! 時点で別機器という扱いになる。`InputDevice.getControllerNumber()` は機器ごとに
 //! 固有の値であり、片割れ同士の共通識別には使えない（Android 公式仕様）。公開 API に
 //! 複数 deviceId を再結合する手段が無いため、束ね機能は正しく作れない。よって本実装は
-//! [`Tracked`] が deviceId を 1 つだけ保持し、走査で見つかった先頭 1 台のみを追跡する
-//! （親 issue #932 の v1 範囲。PR #939 の codex-review 指摘 P0「Scan fuses unrelated
-//! gamepad IDs」・P1「controllerNumber の前提が誤り」を受けて束ね機能自体を撤去した）。
+//! [`Tracked`] が deviceId を 1 つだけ保持し、走査で見つかった先頭 1 台のみを追跡する。
 //! split pad 機種は片側のみが操作対象になる（`docs/device/capabilities/gamepad.json`
 //! の `android.note` にも明記）。
 //!
@@ -73,13 +69,13 @@ use crate::contract::{
 /// `MotionEvent`/`KeyEvent` の `source`（Android `InputDevice`）が
 /// ゲームパッド／ジョイスティック由来かどうかを判定する。`SOURCE_GAMEPAD`
 /// （`0x0401`）・`SOURCE_JOYSTICK`（`0x0100_0010`）いずれかのビットが立って
-/// いれば真（#935 実装計画 §3、Android 公式定数値）。
+/// いれば真（Android 公式定数値）。
 ///
 /// HAT 軸を持たず十字キーを `SOURCE_DPAD`（`0x0201`）の `KeyEvent` のみで通知する
 /// 機種があるため、`SOURCE_DPAD` が立ち `SOURCE_KEYBOARD`（`0x0101`）を含まない
 /// 場合も真とする。TV リモコンの `KEYCODE_DPAD_*` は `SOURCE_KEYBOARD | SOURCE_DPAD`
 /// （`0x0301`）で来るため、`SOURCE_KEYBOARD` ビットで区別すれば TV フォーカス
-/// （#280）の経路を誤って「接続中」にしない（codex-review 指摘、PR #939）。
+/// の経路を誤って「接続中」にしない。
 fn is_gamepad_source(source: i32) -> bool {
     const SOURCE_GAMEPAD: i32 = 0x0000_0401;
     const SOURCE_JOYSTICK: i32 = 0x0100_0010;
@@ -110,7 +106,7 @@ fn apply_flat(value: f32, flat: f32) -> f32 {
 /// `KeyEvent#getKeyCode()`（Android `KeyEvent.KEYCODE_BUTTON_*`/`KEYCODE_DPAD_*`）を
 /// [`crate::contract`] のビット定数へ写像する。未知の keyCode は `None`
 /// （panic せず無視する、security.md A03）。`L2`/`R2` のデジタルのみ報告する機種の
-/// トリガ反映はスコープ外（#935 実装計画 §7）。
+/// トリガ反映はスコープ外。
 fn map_key_code(key_code: i32) -> Option<u16> {
     Some(match key_code {
         96 => BUTTON_A,
@@ -154,7 +150,7 @@ fn hat_to_buttons(hat_x: f32, hat_y: f32) -> u16 {
 
 /// 先頭 1 台ぶんの最新値（[`crate::contract`] モジュール doc の「複数台接続」
 /// 契約: 2 台目以降は無視する。split pad 機種の非対応についてはモジュール doc
-/// 「split pad は非対応」参照、PR #939）。
+/// 「split pad は非対応」参照）。
 struct Tracked {
     device_id: i32,
     left: (f32, f32),
@@ -232,7 +228,7 @@ impl PendingScan {
 /// （モジュール doc「ロジックを Rust 側に寄せる理由」参照）。
 pub(crate) struct AndroidGamepadState {
     current: Option<Tracked>,
-    /// `presence()` が一度でも呼ばれたか（Bugbot 指摘 PR #939）。`false` の間だけ
+    /// `presence()` が一度でも呼ばれたか。`false` の間だけ
     /// `accept_or_adopt` の「先頭 1 台の走査漏れの保険」を有効にする。一度
     /// `presence()` を経た後は、切断（`presence(false, _)`）後に遅延到着した
     /// `MotionEvent`/`KeyEvent` が `current == None` を「新規デバイス」と誤認して
@@ -308,7 +304,7 @@ impl AndroidGamepadState {
     /// 残っていなければ未接続へ戻すのではなく、走査で最初に見つかった deviceId を
     /// 新たな追跡対象として中立値で採用し直す（別デバイスへの切り替え、または
     /// 初回接続。split pad 等の複数 deviceId 束ねは行わない。モジュール doc
-    /// 「split pad は非対応」参照、PR #939）。
+    /// 「split pad は非対応」参照）。
     pub(crate) fn presence_scan_end(&mut self) {
         let scan = self.pending_scan.take().unwrap_or_default();
         if scan.is_empty() {
@@ -435,7 +431,7 @@ impl Default for AndroidGamepadState {
 #[cfg(target_os = "android")]
 static STATE: Mutex<AndroidGamepadState> = Mutex::new(AndroidGamepadState::new());
 
-/// 現在表示中の画面が `gamepad_show` かどうか（Bugbot 指摘、PR #939）。Java 側は画面に関わらず
+/// 現在表示中の画面が `gamepad_show` かどうか。Java 側は画面に関わらず
 /// `MotionEvent` を常に配送するため、表示していない画面でのスティックドリフトによる高頻度の
 /// `request_repaint` を防ぐゲートとして使う。呼び出し元（`android_main` が起動画面を決めた直後）が
 /// [`set_screen_active`] で差し替える。
@@ -455,7 +451,7 @@ fn active_screen_uses_gamepad() -> bool {
     ACTIVE_SCREEN_USES_GAMEPAD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Android 実ゲームコントローラ実装（Issue #935）。`driver.rs` の
+/// Android 実ゲームコントローラ実装。`driver.rs` の
 /// `platform_gamepad()` Android 分岐から構築される。
 #[cfg(target_os = "android")]
 pub struct AndroidGamepad;
@@ -471,7 +467,7 @@ impl crate::contract::Gamepad for AndroidGamepad {
 }
 
 /// `GamepadHelper.nativeOnGamepadPresenceScanBegin`（Java 側）から呼ばれる JNI
-/// エクスポート関数（Issue #935）。`reportGamepadPresence()` が `InputDevice.getDeviceIds()`
+/// エクスポート関数。`reportGamepadPresence()` が `InputDevice.getDeviceIds()`
 /// の再走査を開始したことを通知する。以降の deviceId は
 /// [`Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenceScanId`] で 1 件ずつ
 /// 届き、[`Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenceScanEnd`] で
@@ -500,7 +496,7 @@ extern "system" fn Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenc
 }
 
 /// `GamepadHelper.nativeOnGamepadPresenceScanId`（Java 側）から呼ばれる JNI
-/// エクスポート関数（Issue #935）。走査中に見つかったゲームパッド/ジョイスティック
+/// エクスポート関数。走査中に見つかったゲームパッド/ジョイスティック
 /// ソースの `device_id` を 1 件通知する。安全性根拠は
 /// [`Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenceScanBegin`] と同じ。
 #[cfg(target_os = "android")]
@@ -518,7 +514,7 @@ extern "system" fn Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenc
 }
 
 /// `GamepadHelper.nativeOnGamepadPresenceScanEnd`（Java 側）から呼ばれる JNI
-/// エクスポート関数（Issue #935）。走査結果を確定する（`AndroidGamepadState::presence_scan_end`
+/// エクスポート関数。走査結果を確定する（`AndroidGamepadState::presence_scan_end`
 /// 参照）。安全性根拠は
 /// [`Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenceScanBegin`] と同じ。
 #[cfg(target_os = "android")]
@@ -539,17 +535,17 @@ extern "system" fn Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenc
     fandhe_runtime::request_repaint();
 }
 
-/// `GamepadHelper.nativeOnGamepadMotion`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #935）。`dispatchGenericMotionEvent` が最新サンプルのみ（履歴サンプルは
+/// `GamepadHelper.nativeOnGamepadMotion`（Java 側）から呼ばれる JNI エクスポート関数。
+/// `dispatchGenericMotionEvent` が最新サンプルのみ（履歴サンプルは
 /// 読まない）を中継する。安全性根拠は [`Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenceScanBegin`]
 /// と同じ。
 ///
 /// `request_repaint` は (1) `gamepad_show` 画面を表示中（[`active_screen_uses_gamepad`]）
 /// かつ (2) 追跡中デバイスへ反映しスナップショットが実際に変化した（[`AndroidGamepadState::motion`]
-/// の戻り値）場合に限って呼ぶ（Bugbot 指摘 PR #939。無視対象デバイス・非表示画面でのスティック
+/// の戻り値）場合に限って呼ぶ（無視対象デバイス・非表示画面でのスティック
 /// ドリフトが毎サンプル UI ループを起こすのを防ぐ、`ACTIVE_SCREEN_USES_GAMEPAD` doc と同じ理由。
 /// `ACTION_MOVE` は静止中も連続発火するため、変化判定が無いと静止スティックでも
-/// 毎サンプル repaint し続ける、二次指摘参照）。
+/// 毎サンプル repaint し続ける）。
 #[cfg(target_os = "android")]
 #[allow(unsafe_code, clippy::too_many_arguments)]
 #[unsafe(no_mangle)]
@@ -597,8 +593,8 @@ extern "system" fn Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadMotion(
     }
 }
 
-/// `GamepadHelper.nativeOnGamepadKey`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #935）。`dispatchKeyEvent` の DOWN/UP を中継する。安全性根拠は
+/// `GamepadHelper.nativeOnGamepadKey`（Java 側）から呼ばれる JNI エクスポート関数。
+/// `dispatchKeyEvent` の DOWN/UP を中継する。安全性根拠は
 /// [`Java_com_fandhe_platform_GamepadHelper_nativeOnGamepadPresenceScanBegin`] と同じ。
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
@@ -666,7 +662,7 @@ mod tests {
         assert_eq!(after.left_stick, (0.5, -0.5));
     }
 
-    /// Bugbot 二次指摘（PR #939）: `ACTION_MOVE` は静止中も連続発火するため、
+    /// `ACTION_MOVE` は静止中も連続発火するため、
     /// 同一サンプルの再送では `false`（変化なし）を返し、呼び出し元の
     /// `request_repaint` 連打を防ぐことを確認する。
     #[test]
@@ -781,7 +777,7 @@ mod tests {
     }
 
     /// HAT 軸を持たず十字キーを `SOURCE_DPAD`（`SOURCE_KEYBOARD` を含まない）で
-    /// 通知する機種でも DOWN が反映されることを確認する（codex-review 指摘 PR #939）。
+    /// 通知する機種でも DOWN が反映されることを確認する。
     #[test]
     fn dpad_only_source_key_without_keyboard_bit_is_accepted() {
         const SOURCE_DPAD_ONLY: i32 = 0x0000_0201;
@@ -792,7 +788,7 @@ mod tests {
     }
 
     /// TV リモコン（`SOURCE_KEYBOARD | SOURCE_DPAD`）は `SOURCE_KEYBOARD` ビットを
-    /// 含むため引き続き無視される（#280 のリモコン経路を誤って奪わない）。
+    /// 含むため引き続き無視される（リモコン経路を誤って奪わない）。
     #[test]
     fn dpad_with_keyboard_bit_is_still_ignored() {
         let mut state = AndroidGamepadState::new();
@@ -801,7 +797,7 @@ mod tests {
         assert_eq!(state.snapshot().unwrap().buttons, 0);
     }
 
-    /// Bugbot 指摘（PR #939）: `presence(false)` 後に同一デバイス由来の遅延到着
+    /// `presence(false)` 後に同一デバイス由来の遅延到着
     /// `MotionEvent`/`KeyEvent` が届いても、`disconnect` が undone されない
     /// （`current` が `None` のまま）ことを確認する。
     #[test]
@@ -839,7 +835,7 @@ mod tests {
         assert_eq!(state.snapshot().unwrap().left_stick, (0.0, 0.0));
     }
 
-    /// `presence()` が一度も呼ばれていない起動直後は、従来どおり最初のイベントで
+    /// `presence()` が一度も呼ばれていない起動直後は、最初のイベントで
     /// 走査漏れの保険が働くことを確認する（回帰防止）。
     #[test]
     fn motion_before_first_presence_call_still_adopts_as_safety_net() {
@@ -991,7 +987,7 @@ mod tests {
     /// 走査で 2 台見つかった場合（split pad の 2 つの deviceId、または無関係な
     /// 独立した 2 台のコントローラ、いずれにせよ Rust 側からは区別できない）は
     /// 先頭 1 台のみを追跡し、2 台目からの入力は混入しないことを確認する
-    /// （モジュール doc「split pad は非対応」参照、PR #939 の設計変更）。
+    /// （モジュール doc「split pad は非対応」参照）。
     #[test]
     fn scan_with_two_devices_tracks_only_the_first_and_ignores_the_second() {
         let mut state = AndroidGamepadState::new();
@@ -1029,7 +1025,7 @@ mod tests {
     }
 
     /// 追跡中の deviceId が再走査結果から消えたら未接続へ戻り、値が残らないことを
-    /// 確認する（codex-review 指摘 P1 対応、PR #939）。
+    /// 確認する。
     #[test]
     fn tracked_device_missing_from_rescan_reverts_to_disconnected() {
         let mut state = AndroidGamepadState::new();

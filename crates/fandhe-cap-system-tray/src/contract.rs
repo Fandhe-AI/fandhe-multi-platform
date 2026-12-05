@@ -1,5 +1,5 @@
-//! システムトレイ（メニューバーアイコン / 通知領域アイコン）の抽象（Phase 11 の
-//! 拡充ループ、親 #1038、Issue #1039）。`Notifier`/`Share` と同じ request/response
+//! システムトレイ（メニューバーアイコン / 通知領域アイコン）の抽象。
+//! `Notifier`/`Share` と同じ request/response
 //! 型の操作（`show`/`hide`）に加え、表示中はメニュー選択を継続的に受け取る必要が
 //! あるため、選択の受け取りは専用の [`SelectionQueue`] で管理する。
 //!
@@ -190,8 +190,7 @@ impl SelectionQueue {
 
     /// 未表示のときだけ [`begin`](Self::begin) する。表示中なら `None`。表示中かの
     /// 判定と開始を同じロック内で行い、2 スレッドが同時に表示を始めて二重表示に
-    /// なるのを防ぐ（`is_active` と `begin` を別々に呼ぶと間に割り込まれる。PR #1041
-    /// codex 指摘）。
+    /// なるのを防ぐ（`is_active` と `begin` を別々に呼ぶと間に割り込まれる）。
     pub fn try_begin(&self, item_count: usize) -> Option<u64> {
         let mut state = self.lock();
         if state.active {

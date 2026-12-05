@@ -1,4 +1,4 @@
-//! iOS / macOS 向けゲームコントローラ実装（Issue #934、親 #932）。
+//! iOS / macOS 向けゲームコントローラ実装。
 //! `driver.rs::platform_gamepad` の Apple 分岐（`any(target_os = "ios",
 //! target_os = "macos")`）から呼ばれ、GameController.framework（`GCController`）
 //! 実装（`apple/fandhe_apple_gamepad.m`、`build.rs` が iOS・macOS 双方で

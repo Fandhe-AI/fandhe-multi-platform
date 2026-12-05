@@ -1,4 +1,4 @@
-//! 型サンプル「HTTP 取得（GET 限定）」の Web 経路（Issue #985）。
+//! 型サンプル「HTTP 取得（GET 限定）」の Web 経路。
 //!
 //! ブラウザの `fetch`（Fetch API）で GET だけを行い、取得結果（`Result<Vec<String>, String>`）を返す。
 //! 画面の状態型には依存しない（`driver.rs` の `http_fetch_effect` が呼び、画面へ書き戻す）。
@@ -8,7 +8,7 @@
 //! （`crate::contract` モジュール doc 参照）ため、本モジュールが DOM レンダラ側の
 //! 対応実装にあたる。ただし本文上限・タイムアウト・件数上限・JSON 解析
 //! （`MAX_BODY_BYTES`/`TIMEOUT`/`MAX_ITEMS`/`parse_items`）は desktop 実装
-//! （`fandhe_device::http`）と共有する（二重管理を避ける SSOT 方針、Issue #985）。
+//! （`fandhe_device::http`）と共有する（二重管理を避ける）。
 //!
 //! # 取得先（`FANDHE_ITEMS_URL`、`driver.rs` の `ITEMS_URL` と
 //! 同じ env 名・同じ `option_env!` 方式）
@@ -22,7 +22,7 @@
 //! スキーム/ホスト検証（`fandhe_device::http` 参照）を通らないため）。
 //! [`is_allowed_items_url`] で、相対 URL・`https://`・ループバック/私設 IPv4
 //! 宛ての `http://` のみへ絞り、それ以外（公開ホスト宛て平文 http 等）はネットワークへ
-//! 出る前に拒否する（P1 指摘対応、security.md A02）。
+//! 出る前に拒否する（security.md A02）。
 //!
 //! # ブラウザ側の失敗の畳み込み（対応表 `docs/device/capabilities/http-get.json` の
 //! web 欄と対）
@@ -39,7 +39,7 @@
 //! （デスクトップと Web で期限を揃える、device-bridge-contracts.md 3 節）。`signal` は
 //! `fetch` と本文の読み取り（`ReadableStream`）の両方に効く。フェッチが先に終わる
 //! 通常経路では `clear_timeout_with_handle` でタイマーを解除して `Closure` を drop する
-//! （`fandhe-web-dom` の 旧 `mic_record.rs::Session` と同じ「`forget` しない」方針。`Closure::once_into_js` は
+//! （「`forget` しない」方針。`Closure::once_into_js` は
 //! 発火しない場合に `Closure` を解放しない既知の制約があるため使わない、
 //! `fandhe-cap-tts` の `web.rs` のモジュール doc 参照）。
 //!
@@ -91,7 +91,7 @@ pub(crate) fn check_status(status: u16) -> Result<(), String> {
 /// バックスラッシュ混在を許容してホストへ辿り着く（`http:/example.com` や
 /// `http:\example.com` も `http://example.com` と同じ扱いになる）。厳密な
 /// `"http://"`/`"https://"` 前方一致と `"://"` 部分一致だけを見ると、この寛容さの
-/// 分だけ検証をすり抜けられる（P1 指摘対応、security.md A02）。[`scheme_of`] で
+/// 分だけ検証をすり抜けられる（security.md A02）。[`scheme_of`] で
 /// スキームを取り出してから判定することで、スラッシュの個数・種類に依存せず
 /// ブラウザと同じ最終的な宛先を検証する。
 ///
@@ -100,7 +100,7 @@ pub(crate) fn check_status(status: u16) -> Result<(), String> {
 /// のように先頭に空白を挟んだ値が `scheme_of` では英字始まりでないためスキームなし
 /// （相対 URL）と誤判定される一方、ブラウザの `fetch` は前処理後に `http://example.com`
 /// として解釈するため、公開ホストへの平文 HTTP がこの検証をすり抜ける
-/// （PR #995 codex/cursor 指摘対応、security.md A02）。
+/// （security.md A02）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn is_allowed_items_url(url: &str) -> bool {
     let url = &whatwg_preprocess(url);
@@ -179,8 +179,7 @@ fn extract_host(rest: &str) -> &str {
 }
 
 /// ループバック、または RFC 1918 私設 IPv4 リテラル宛てかどうか
-/// （`fandhe_device::http::is_local_plain_http_host` と同じ判定基準。実機 LAN 検証用の
-/// 許可、Issue #660 参照）。
+/// （`fandhe_device::http::is_local_plain_http_host` と同じ判定基準。実機 LAN 検証用の許可）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn is_local_plain_http_host(host: &str) -> bool {
     host == "127.0.0.1"
@@ -232,7 +231,7 @@ mod browser {
             Closure::<dyn FnMut()>::new(move || controller.abort())
         };
         // 設定に失敗したら 15 秒 TIMEOUT 契約が効かないまま無応答取得が残りうるため、
-        // `do_fetch` を呼ばずここで打ち切る（P1 指摘対応。`.ok()` で握りつぶさない）。
+        // `do_fetch` を呼ばずここで打ち切る（`.ok()` で握りつぶさない）。
         let timeout_id = window
             .set_timeout_with_callback_and_timeout_and_arguments_0(
                 timeout_closure.as_ref().unchecked_ref(),
@@ -256,8 +255,7 @@ mod browser {
         window: &Window,
         controller: &AbortController,
     ) -> Result<Vec<String>, String> {
-        // ネットワークへ出る前にスキーム/ホストを検証する（モジュール doc「取得先」節・
-        // P1 指摘対応）。
+        // ネットワークへ出る前にスキーム/ホストを検証する（モジュール doc「取得先」節）。
         if !is_allowed_items_url(ITEMS_URL) {
             return Err(INVALID_ITEMS_URL.to_string());
         }
@@ -334,7 +332,7 @@ mod tests {
 
     #[test]
     fn plain_http_to_public_host_is_rejected() {
-        // P1 指摘の回帰テスト（security.md A02）。
+        // security.md A02。
         assert!(!is_allowed_items_url("http://example.com/items.json"));
     }
 
@@ -361,9 +359,8 @@ mod tests {
 
     #[test]
     fn backslash_protocol_relative_url_is_rejected() {
-        // PR #995 codex/cursor P1 指摘の回帰テスト。ブラウザはバックスラッシュを
-        // スラッシュと同様に扱うため、`//` と同じ組み合わせをすべて拒否する
-        // （security.md A02）。
+        // ブラウザはバックスラッシュをスラッシュと同様に扱うため、`//` と同じ組み合わせを
+        // すべて拒否する（security.md A02）。
         assert!(!is_allowed_items_url("\\\\example.com/items.json"));
         assert!(!is_allowed_items_url("/\\example.com/items.json"));
         assert!(!is_allowed_items_url("\\/example.com/items.json"));
@@ -371,8 +368,8 @@ mod tests {
 
     #[test]
     fn scheme_with_missing_or_backslash_slashes_is_resolved_like_a_browser() {
-        // PR #995 codex P1 指摘の回帰テスト。スラッシュが 1 個以下・バックスラッシュ
-        // 混在でも、ブラウザは特別スキームのホストへ辿り着く（security.md A02）。
+        // スラッシュが 1 個以下・バックスラッシュ混在でも、ブラウザは特別スキームのホストへ
+        // 辿り着く（security.md A02）。
         assert!(is_allowed_items_url("https:/example.com/items.json"));
         assert!(is_allowed_items_url("https:example.com/items.json"));
         assert!(!is_allowed_items_url("http:/example.com/items.json"));
@@ -389,9 +386,8 @@ mod tests {
 
     #[test]
     fn leading_whitespace_before_public_http_scheme_is_rejected() {
-        // PR #995 codex/cursor 指摘の回帰テスト。ブラウザは先頭の空白/制御文字を
-        // 除去してから解釈するため、`scheme_of` が素の文字列を見て「英字始まりでない
-        // ＝相対 URL」と誤判定してすり抜ける経路を塞ぐ（security.md A02）。
+        // ブラウザは先頭の空白/制御文字を除去してから解釈するため、`scheme_of` が素の文字列を見て
+        // 「英字始まりでない＝相対 URL」と誤判定してすり抜ける経路を塞ぐ（security.md A02）。
         assert!(!is_allowed_items_url(" http://example.com/items.json"));
         assert!(!is_allowed_items_url("\thttp://example.com/items.json"));
         assert!(!is_allowed_items_url("\nhttp://example.com/items.json"));
@@ -404,7 +400,7 @@ mod tests {
         // スキームの途中に紛れ込ませても検証をすり抜けさせない。
         assert!(!is_allowed_items_url("ht\ttp://example.com/items.json"));
         assert!(!is_allowed_items_url("http:/\n/example.com/items.json"));
-        // 先頭のタブが除去されて `http://...` に解決される（cursor[bot] 指摘の例）。
+        // 先頭のタブが除去されて `http://...` に解決される。
         assert!(!is_allowed_items_url("\thttp://example.com/items.json"));
     }
 
