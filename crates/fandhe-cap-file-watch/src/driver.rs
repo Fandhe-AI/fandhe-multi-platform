@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1143）型サンプル「フォルダの変更監視」（Issue #1410）の effect ドライバ。
+//! 型サンプル「フォルダの変更監視」の effect ドライバ。
 //! `fandhe_core::screens::file_watch_show`（端末依存ゼロ）の要求を `take_start` / `take_op` で観測し、
 //! `crate::contract::FileWatch` を呼んで、結果を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
@@ -6,9 +6,9 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_file_watch`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `macos_file_watch`、Windows: `windows_file_watch`（#1411）、
-//! iOS: `ios_file_watch`（#1412）、Android: `android_file_watch`（#1413））。それ以外は
+//! [`platform_file_watch`] の cfg 分岐が全対象 OS を網羅し、各 OS は `implementation()` を持つ
+//! モジュールが実装する（macOS: `macos_file_watch`、Windows: `windows_file_watch`、
+//! iOS: `ios_file_watch`、Android: `android_file_watch`）。それ以外は
 //! `UnsupportedFileWatch` 固定で、ダミーの成功実装へは倒さない。Web は下の「Web（wasm32）」。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS / iOS は
 //! `extern "C"` の受け口 `fandhe_rust_file_watch_fire` を使う。
@@ -21,7 +21,7 @@
 //! `pending` と完了の送信だけ。共通コアは `fandhe-device` の型を持てず effect は `&S` しか受け取れない
 //! ため、基準の走査結果は `ACTIVE` に置く。停止は guard の drop で、ロックの外で行う。
 //!
-//! # 選んだフォルダ（Issue #37）
+//! # 選んだフォルダ（#37）
 //!
 //! 「フォルダを選ぶ」は `take_pick` で観測し、UI スレッドから `fandhe_device::file_picker::pick_folder`
 //! を同期で呼ぶ（file_pick と同じ。ダイアログを閉じるまでブロックする）。選んだパスは `PICKED` に
@@ -33,7 +33,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! #1514 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。[`platform_file_watch`] の wasm32 分岐が Web の実装（`FileSystemObserver` + OPFS）を返し、
+//! [`platform_file_watch`] の wasm32 分岐が Web の実装（`FileSystemObserver` + OPFS）を返し、
 //! 公開入口の `begin_file_watch_scan` / `poll_file_watch_scan` / `discard_file_watch_scan` と、DOM 出力の画面用の同名の wasm32 版
 //! `file_watch_show_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は observer と記録を
 //! 共有しない。ネイティブ版の effect は `std::fs` の走査とフォルダ選択を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
@@ -117,7 +117,7 @@ pub fn platform_file_watch() -> Arc<dyn FileWatch> {
 
 // ---- 登録表（全 OS 共通）-------------------------------------------------------------------
 
-// 登録表は macOS 以外では後続の子（#1411〜#1413）が使い始めるまで未使用。
+// 登録表は OS 実装が使う。OS 実装を持たない Linux・wasm32 では未使用のため dead_code を許す。
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 type Callbacks = Mutex<HashMap<u64, OnSignal>>;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -461,7 +461,7 @@ pub fn file_watch_show_effect(state: &FileWatchShowState, sender: &Sender) {
     );
 }
 
-/// フォルダ選択ダイアログを 1 回開く（「選んだフォルダ」用、Issue #37）。
+/// フォルダ選択ダイアログを 1 回開く（「選んだフォルダ」用、#37）。
 ///
 /// 結果は 3 値: 選択 `Ok(Some(path))` / キャンセル `Ok(None)` / 失敗 `Err`。固定タイムアウトは掛けない。
 /// macOS の `NSOpenPanel`（rfd）はメインスレッド必須のため、UI スレッドから同期で呼ぶ。Windows は
@@ -487,7 +487,7 @@ fn pick_folder() -> Result<Option<std::path::PathBuf>, FileWatchError> {
     }
 }
 
-/// DOM 出力の画面の `p`（状態・失敗・記録の行）に出す文（#844）。記録は `ul > li > p` の 1 行 1 件で、新しい順。
+/// DOM 出力の画面の `p`（状態・失敗・記録の行）に出す文。記録は `ul > li > p` の 1 行 1 件で、新しい順。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::file_watch_show::FileWatchShowState) -> Vec<String> {
     use fandhe_core::Node;
@@ -505,7 +505,7 @@ fn paragraphs(s: &fandhe_core::screens::file_watch_show::FileWatchShowState) -> 
 // ---- Web の DOM 出力の画面（wasm32）---------------------------------------------------------
 
 /// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面。マウントごとに observer を 1 つ持ち、OPFS 直下の
-/// `file-watch` フォルダを見張る（移す前の `fandhe-web-dom::file_watch` と同じ挙動）。
+/// `file-watch` フォルダを見張る。
 ///
 /// 合図ごとに作業フォルダ直下を再走査し、前回との差分を記録にする。合図が走査中に届いたら `dirty` を立て、
 /// 走査が終わったらもう 1 周する（捨てない）。利用者の停止・破棄は正常（observer を drop して `disconnect`）、
@@ -656,7 +656,7 @@ mod web_screen {
             }) else {
                 return;
             };
-            // 記録の反映は全再構築せず、一覧の行と文だけを書き換える（#844。6 つのボタンの click を落とさない）。
+            // 記録の反映は全再構築せず、一覧の行と文だけを書き換える（6 つのボタンの click を落とさない）。
             // 反映はフェーズを変えずボタンの並びも同じで、effect に観測させる要求も生まない。
             applier.apply_in_place(
                 move |s| apply_scan(s, generation, changes, count, truncated),
@@ -668,7 +668,7 @@ mod web_screen {
         }
     }
 
-    /// 記録の一覧（root で唯一の `ul`）の `li > p` を記録の件数に合わせ、`p` の文を書き換える（#844）。
+    /// 記録の一覧（root で唯一の `ul`）の `li > p` を記録の件数に合わせ、`p` の文を書き換える。
     /// 増えた行は一覧の先頭へ足し、上限で溢れた行は末尾から外す（`apply_scan` の `push_front`・`pop_back` と同じ向き）。
     fn patch_records(root: &web_sys::Element, s: &State) -> bool {
         let (Ok(Some(ul)), Some(doc)) = (
@@ -804,7 +804,7 @@ mod web_screen {
     pub(super) fn effect(state: &State, applier: &Applier<State>) {
         on_mount_release("file-watch", release_mount);
         let mount = applier.mount_id();
-        // 0. フォルダ選択（Issue #37）。Web は未対応と答えて「選択中」のまま残さない。
+        // 0. フォルダ選択（#37）。Web は未対応と答えて「選択中」のまま残さない。
         //    世代照合は finish_pick が持つため、二重に送っても後続は捨てられる。
         //    `showDirectoryPicker` での実装は後続。
         if let Some(generation) = take_pick(state) {
@@ -986,7 +986,7 @@ pub fn discard_file_watch_scan(request_id: u64) -> bool {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    /// 記録の反映を一覧の行と `p` の書き換えだけで済ませても、全再構築と同じ表示になる（#844）。
+    /// 記録の反映を一覧の行と `p` の書き換えだけで済ませても、全再構築と同じ表示になる。
     /// ボタンは反映の前後で同じ並びのまま残り、`p` は状態・失敗・新しい順の記録の順に並ぶ。
     #[test]
     fn records_patch_matches_full_render() {
@@ -1032,7 +1032,7 @@ mod tests {
         assert!(texts[2].contains(" b"), "{texts:?}");
     }
 
-    /// フォルダ選択は macOS・Windows 以外で `Unsupported`（成功にも別種の失敗にもしない）。#1194 で `fandhe-device` から移した。
+    /// フォルダ選択は macOS・Windows 以外で `Unsupported`（成功にも別種の失敗にもしない）。
     #[test]
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     fn pick_folder_is_unsupported_off_desktop() {

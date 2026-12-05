@@ -1,7 +1,6 @@
-//! Phase 11 の拡充ループ（親 #1143、Issue #1410）: 作業フォルダ 1 つの「直下の通常ファイル」の
-//! 作成・更新・削除を見張る契約。`fandhe-cap-file-watch`（`src/driver.rs`）（effect ドライバ）が
-//! [`FileWatch::start`] で OS の監視を開始し、各 OS 実装（macOS: FSEvents #1410、Windows: #1411、
-//! iOS: #1412、Android: #1413）と Web（`FileSystemObserver`、#1414。#1514 で本 crate の `web.rs` へ移した）が
+//! 作業フォルダ 1 つの「直下の通常ファイル」の作成・更新・削除を見張る契約。
+//! `fandhe-cap-file-watch` の effect ドライバ（`src/driver.rs`）が [`FileWatch::start`] で OS の監視を開始し、
+//! 各 OS 実装（macOS: FSEvents、Windows、iOS、Android）と Web（`FileSystemObserver`、本 crate の `web.rs`）が
 //! 本トレイトを実装する（Web の走査は下の「Web（wasm32）」）。
 //!
 //! # 方式: OS の通知は「合図」、記録は自前の再走査と差分
@@ -18,7 +17,7 @@
 //! - 実行中の停止（フォルダ消失・走査失敗・[`WatchSignal::Failed`]）= 失敗。成功を装わない
 //! - あふれ・取りこぼし（`MustScanSubDirs` / `*Dropped` / 0 バイト完了 / `ERROR_NOTIFY_ENUM_DIR` /
 //!   Web の `unknown` 等）= `Changed`（失敗にしない）
-//! - 非対応: `Err(Unsupported("file_watch"))`、開始の失敗: `Err(Internal("file_watch start"))`
+//! - 非対応: `Err(FileWatchError::Unsupported)`、開始の失敗: `Err(FileWatchError::Internal)`
 //!
 //! `PermissionDenied` は返さない（アプリ専用の作業フォルダで権限が要らない。Web の許可は画面側）。
 //!
@@ -44,7 +43,6 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は #1514 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
 //! `FileSystemObserver` の通知も合図として扱えるため、[`FileWatch`] をそのまま実装する（`midi` の Web と同じ形）。
 //! 走査だけは OPFS の `entries()` が Promise で同期の [`scan`] では返せないため、Web 用の非同期の入口を足す。
 //!
@@ -73,7 +71,7 @@
 //!   `SystemTime::now()` は使わない）。期限は新しい `SCAN_DEADLINE`（10 秒の仮置き）を `performance.now()` で測り、過ぎたら `Err(Internal)`。
 //!   一覧は中止できないため、discard は記録を捨てるだけで、一覧が終わるまで次の begin は busy。走査は `pagehide` では止めない（短いため）
 //! - 公開入口の監視・走査は、画面（DOM 出力の `file_watch_show`。マウントごと）と observer も記録も共有しない（observer は独立の資源で、
-//!   片方の `disconnect()` が他方を壊さないため）。画面の挙動（OPFS の `file-watch` フォルダ・サンプル操作・Web Locks の排他）は移す前と同じ
+//!   片方の `disconnect()` が他方を壊さないため）。画面は OPFS の `file-watch` フォルダ・サンプル操作・Web Locks の排他を使う
 //! - 守らない範囲: Chromium デスクトップ以外（`FileSystemObserver` が無ければ `Unsupported`）、複数タブ・複数マウントが同じフォルダを書く
 //!   場合の表示の食い違い、走査と走査の間の「作成して即削除」、[`MAX_SCAN_ENTRIES`] 超
 //! - ファイル名・内容・例外の `message` はログへ出さない。走査結果は poll で渡すまでの間だけ記録に持つ

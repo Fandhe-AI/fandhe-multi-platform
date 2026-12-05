@@ -7,7 +7,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1516 で `fandhe-web-dom` から移した）。公開入口の [`begin_camera_capture`] /
+//! Web の実装は本 crate の `web.rs`。公開入口の [`begin_camera_capture`] /
 //! [`poll_camera_capture`] / [`discard_camera_capture`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
 //! `camera_capture_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
 //! ネイティブ版の effect はワーカースレッドで撮るため wasm32 では外す（crate doc の「Web（wasm32）」）。
@@ -51,7 +51,7 @@ pub fn capture_thumbnail(camera: &dyn Camera) -> Result<Thumbnail, CaptureFailur
 ///
 /// 送信失敗（受信側 `ProxyApp` がドロップ済み）は `let _ =` で無視する
 /// （panic を API 契約にしない、coding-rust.md 準拠）。Android の Activity 再生成時も
-/// 同じ経路で無視される（モジュール doc「Activity 再生成と完了の配送（#881 の判断）」参照）。
+/// 同じ経路で無視される（モジュール doc「Activity 再生成と完了の配送」参照）。
 #[cfg(not(target_arch = "wasm32"))]
 fn spawn_capture(
     state: &CameraCaptureState,
@@ -97,7 +97,7 @@ pub fn camera_capture_effect(
 }
 
 /// 画面カタログが撮る実装。Android・iOS・macOS・Windows は公開入口 [`crate::platform_camera_capture`] と同じ実カメラ、Linux は
-/// 確認用の [`crate::DummyCamera`]。公開入口は Linux で `Unsupported` を返すため、格子画像の成功はこの画面の中に閉じる（#1467）。
+/// 確認用の [`crate::DummyCamera`]。公開入口は Linux で `Unsupported` を返すため、格子画像の成功はこの画面の中に閉じる。
 #[cfg(not(target_arch = "wasm32"))]
 fn screen_camera() -> Arc<dyn Camera> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -116,12 +116,12 @@ fn screen_camera() -> Arc<dyn Camera> {
     })
 }
 
-/// 画面の `Other` に出す文言（移す前の DOM 出力の画面と同じ）。
+/// Web の失敗を画面の `Other` に出す固定の文言。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_CAPTURE_FAILED: &str = "カメラの映像を取得できませんでした";
 
 /// Web の結果（元の寸法の [`Image`]）→ 画面の結果。縮小はネイティブと同じ [`thumbnail_from_rgba`]。権限・非対応以外の失敗は
-/// 移す前と同じ固定の文言へ畳む（内部識別子を画面へ出さない）。取り消しは呼び出し側が先に `cancel_capture` へ分ける。
+/// 固定の文言（`WEB_CAPTURE_FAILED`）へ畳む（内部識別子を画面へ出さない）。取り消しは呼び出し側が先に `cancel_capture` へ分ける。
 #[cfg(any(target_arch = "wasm32", test))]
 fn web_screen_result(raw: Result<Image, CameraError>) -> Result<Thumbnail, CaptureFailure> {
     let failed = || CaptureFailure::Other(WEB_CAPTURE_FAILED.to_string());
@@ -153,7 +153,7 @@ fn release_mount(mount_id: u64) {
     crate::web::discard(crate::web::Owner::Mount(mount_id));
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1516）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 /// `Requested` で、そのマウントの撮影が途中でなければ `Capturing` へ進めて撮る（effect の再入で二重に始めない）。
 /// 撮影は `web.rs`（画面の状態型に依存しない）、状態遷移と縮小はここが持つ（§8.1）。
 #[cfg(target_arch = "wasm32")]
@@ -293,7 +293,7 @@ mod tests {
         ));
     }
 
-    /// Web の結果の画面への写像: 縮小して元の寸法を保ち、権限・非対応は分け、それ以外は移す前の固定の文言。
+    /// Web の結果の画面への写像: 縮小して元の寸法を保ち、権限・非対応は分け、それ以外は固定の文言。
     #[test]
     fn web_screen_result_maps_like_before_the_move() {
         let thumb = web_screen_result(Ok(checkerboard_image(640, 480))).expect("成功する");
@@ -337,7 +337,7 @@ mod tests {
         }
     }
 
-    /// 実カメラの無いデスクトップの画面カタログは公開入口が `Unsupported` でも確認用のダミーで撮れること（#1467）。
+    /// 実カメラの無いデスクトップの画面カタログは公開入口が `Unsupported` でも確認用のダミーで撮れること。
     #[cfg(not(any(
         target_os = "android",
         target_os = "ios",

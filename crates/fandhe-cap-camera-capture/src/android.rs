@@ -1,6 +1,6 @@
 //! Android 向けカメラ実装。`CameraCaptureHelper.request(Activity, long)`（機能 crate の Java の static メソッド）を
 //! JNI で呼び、結果を `CameraCaptureHelper.nativeOnCameraResult`（Java 側）から受ける。利用者の
-//! `MainActivity` に受け口は要らない（#1257。Activity への参加は `CameraCaptureLifecycle`）。
+//! `MainActivity` に受け口は要らない（Activity への参加は `CameraCaptureLifecycle`）。
 //!
 //! 呼び出し元は `crate::platform_camera_capture`（`cfg(target_os = "android")` 分岐）。`AndroidApp` の取得と
 //! JavaVM への attach・Activity とクラスの取得は `fandhe-platform-android` の `with_activity_class` に任せ、
@@ -19,7 +19,7 @@ use crate::{Camera, CameraError, Image, MAX_IMAGE_BYTES};
 /// 撮影 1 件を仲介する mailbox（プロセス内で単一飛行、`CaptureMailbox` 参照）。
 /// Activity 再生成時に届く完了は旧 `ProxyApp` の `CompletionSender` へ送られ捨てられるが、
 /// Java 側が status 7 で中断決着させるため新画面が引き継ぐべき実結果は存在しない
-/// （#881、`lib.rs` のモジュール doc 参照）。
+/// （`lib.rs` のモジュール doc 参照）。
 static CAPTURE_MAILBOX: CaptureMailbox = CaptureMailbox::new();
 
 /// JNI コールバック待ちの上限（ponytail: カメラアプリの起動・撮影・戻りは通常数秒
@@ -27,7 +27,7 @@ static CAPTURE_MAILBOX: CaptureMailbox = CaptureMailbox::new();
 /// 値自体に強い実測根拠はない。実機で `Capturing` 固着の報告が出たら見直す）。
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// `Camera::capture()` を Java 側 `CameraCaptureHelper.request` へ委譲する実装（Issue #750 / #1257）。
+/// `Camera::capture()` を Java 側 `CameraCaptureHelper.request` へ委譲する実装。
 pub struct AndroidCamera;
 
 impl AndroidCamera {
@@ -49,7 +49,7 @@ impl Camera for AndroidCamera {
         // 要求 ID を発行し、JNI 往復（`request(Activity, long)` → Java 側が保持 →
         // `nativeOnCameraResult` で返却）に乗せて運ぶ。`deliver` はこの ID が一致する結果のみ
         // 受理するため、タイムアウト後に届いた古い要求のコールバックが新しい要求の結果と
-        // 取り違えられない（`CaptureMailbox` doc 参照、codex-review 指摘 PR #790）。
+        // 取り違えられない（`CaptureMailbox` doc 参照）。
         let Some(request_id) = CAPTURE_MAILBOX.begin() else {
             // UI 側は Requested → Capturing の二段階状態機械のため通常はここへ
             // 到達しないが、多重呼び出しに対する防御として単一飛行を守る。

@@ -1,5 +1,4 @@
-//! 動画の変換の抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/video-transcode.json`、
-//! 親 #340、Issue #1014）。
+//! 動画の変換の抽象（対応表 `docs/device/capabilities/video-transcode.json`）。
 //!
 //! 扱う範囲は「実行時に作った元動画（[`SOURCE_WIDTH`]×[`SOURCE_HEIGHT`]・[`SOURCE_FPS`] fps・
 //! [`SOURCE_FRAMES`] フレーム＝2 秒・映像のみ・H.264）を OS の変換経路で小さい解像度の MP4 へ
@@ -44,7 +43,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1514 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! WebCodecs（`VideoEncoder` / `VideoDecoder` / `VideoFrame`）は Promise とコールバックで結果を返し、[`VideoTranscode::transcode`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_video_transcode()` は wasm32 でも [`UnsupportedVideoTranscode`]。
 //!
@@ -58,18 +57,18 @@
 //!   復号し直して [`check_decoded`] に通す（寸法は [`TARGET_WIDTH`]×[`TARGET_HEIGHT`] を符号化器へ渡す）
 //! - 符号形式は H.264（`avc1.42001f`、`avc: { format: "avc" }`）だけ。`isConfigSupported` で符号化と復号の両方に対応しなければ
 //!   `Err(Unsupported)`。VP9・VP8 しか使えないブラウザは公開入口では `Unsupported`（MP4 へ包む形式を H.264 に限るため。
-//!   DOM 出力の画面は移す前と同じく VP9 → VP8 へ落として表示する）
+//!   DOM 出力の画面は VP9 → VP8 へ落として表示する）
 //! - begin: secure context でない・`VideoEncoder` / `VideoDecoder` / `VideoFrame` が無い → `Err(Unsupported)`、公開入口の要求が途中 →
-//!   `Err(Internal("video_transcode busy"))`（新しい識別子）。どれも結果は届かない。対応の確かめ（`isConfigSupported`）は Promise の
+//!   `Err(Internal("video_transcode busy"))`。どれも結果は届かない。対応の確かめ（`isConfigSupported`）は Promise の
 //!   ため、非対応はその後に結果として `Err(Unsupported)` が届く。[`RELEASE_PENDING`] は Web では起きない（一時ファイルが無く、
 //!   `close()` は同期のため）
 //! - 期限: [`TRANSCODE_DEADLINE`] を begin の呼び出しから単調時計 `performance.now()` で測り（`Instant::now()` は wasm32 で panic する）、
 //!   `setTimeout` で codec を閉じて `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
 //! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `video_transcode`。マウントごと）と
-//!   共有しない。codec は要求ごとに作って閉じる独立の資源のため（画面のマウント同士と同じ扱い）。画面の挙動は移す前と同じ
+//!   共有しない。codec は要求ごとに作って閉じる独立の資源のため（画面のマウント同士と同じ扱い）
 //! - discard は記録を捨て、途中の要求の codec を閉じて取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。
 //!   Promise の連なりが終わるまで次の begin は busy で、確定した結果は id で照合して捨てる
-//! - `pagehide` で途中の要求の codec を閉じ、`Err(Internal("video_transcode interrupted"))`（新しい識別子。上の「結果の三値」の中断）
+//! - `pagehide` で途中の要求の codec を閉じ、`Err(Internal("video_transcode interrupted"))`（上の「結果の三値」の中断）
 //!   で確定する。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）では止めない（変換は短いため）。
 //!   リスナーは初回の begin で登録し、ページの寿命まで持つ
 //! - 資源: 成功・失敗・期限切れ・discard・`pagehide` のすべての経路で codec を閉じ、`VideoFrame`（入力・復号出力）を使い終えた直後に
@@ -615,7 +614,7 @@ mod tests {
         ));
     }
 
-    /// Web の書き出し（`fandhe_device::mp4_mux`）で包んだ MP4 が、ネイティブと同じ検査を通る（#1514）。
+    /// Web の書き出し（`fandhe_device::mp4_mux`）で包んだ MP4 が、ネイティブと同じ検査を通る。
     #[test]
     fn muxed_h264_passes_check_mp4_video() {
         use fandhe_device::mp4_mux::{Sample, mux_h264};

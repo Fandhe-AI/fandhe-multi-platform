@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #340）型サンプル「動画の変換」（Issue #1014）の effect ドライバ。
+//! 型サンプル「動画の変換」の effect ドライバ。
 //! `fandhe_core::screens::video_transcode`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::VideoTranscode` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -9,15 +9,15 @@
 //!
 //! 公開入口の [`begin_video_transcode`] / [`poll_video_transcode`] / [`discard_video_transcode`] と、DOM 出力の画面
 //! （`fandhe-web-dom` の `demo.rs`）用の同名の wasm32 版 `video_transcode_effect`（`fandhe_platform_web::Applier` を受け取る）が
-//! `web.rs`（#1514 で `fandhe-web-dom` から移した）を使う。両者は slot と codec を共有しない（要求ごとに作って閉じるため）。
+//! `web.rs` を使う。両者は slot と codec を共有しない（要求ごとに作って閉じるため）。
 //! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
-//! # OS 別の分担（dispatch は #1014 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担（dispatch は [`platform_video_transcode`]。各 OS は自分のモジュールの `implementation()` を持つ）
 //!
-//! - macOS: [`crate::apple::AppleVideoTranscode`]（#1014）
-//! - iOS: `ios_video_transcode` 経由で `AppleVideoTranscode`（#1016 b-ios）
-//! - Windows: `windows_video_transcode`（#1015。いまはスタブ）
-//! - Android: `android_video_transcode`（#1017 b-android）
+//! - macOS: [`crate::apple::AppleVideoTranscode`]
+//! - iOS: `crate::ios::implementation()` 経由で `AppleVideoTranscode`
+//! - Windows: `crate::windows::implementation()`
+//! - Android: `crate::android::implementation()`
 //! - それ以外（Linux）: `UnsupportedVideoTranscode` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -62,9 +62,9 @@ use fandhe_core::screens::video_transcode::{
 use fandhe_runtime::CompletionSender;
 use fandhe_runtime::request_slot::RequestSlot;
 
-/// 現在のプラットフォームに応じた `VideoTranscode` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `VideoTranscode` 実装を返す。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
-/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
+/// Web（wasm32）は `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 pub fn platform_video_transcode() -> Arc<dyn VideoTranscode> {
     register_teardown();
     #[cfg(target_os = "macos")]
@@ -216,7 +216,7 @@ impl Default for Session {
 #[cfg(not(target_arch = "wasm32"))]
 static SESSION: std::sync::OnceLock<Arc<Session>> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、ドライバの処理済み記録を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録（世代 1）を残すと次の
 /// 「変換する」が発送されず飲み込まれる。古いワーカーの結果は古いアプリのチャネルへ届くので
 /// 新しい画面には適用されない。走っている OS 呼び出しは止めず走り切らせる。
@@ -387,7 +387,7 @@ fn verified_length(e: &crate::web::Encoded) -> Result<std::time::Duration, Video
     check_decoded(chunks, &e.frames, TARGET_WIDTH, TARGET_HEIGHT)
 }
 
-/// Web の結果 → 画面の表示（移す前の DOM 出力の画面と同じ。出力はコンテナなしで、寸法と長さは復号し直したフレームから求める）。
+/// Web の結果 → 画面の表示（出力はコンテナなしで、寸法と長さは復号し直したフレームから求める）。
 #[cfg(any(target_arch = "wasm32", test))]
 fn screen_output(e: &crate::web::Encoded) -> Result<VideoTranscodeOutput, VideoTranscodeError> {
     let len = verified_length(e)?;
@@ -477,7 +477,7 @@ fn release_screen_mount(mount: u64) {
 }
 
 /// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
-/// マウントごとに要求を 1 件走らせ、H.264 に対応しなければ VP9 → VP8 へ落とす（移す前と同じ）。`pagehide` は中断として書き戻す。
+/// マウントごとに要求を 1 件走らせ、H.264 に対応しなければ VP9 → VP8 へ落とす。`pagehide` は中断として書き戻す。
 #[cfg(target_arch = "wasm32")]
 pub fn video_transcode_effect(
     state: &fandhe_core::screens::video_transcode::VideoTranscodeState,
@@ -618,7 +618,7 @@ pub fn discard_video_transcode(request_id: u64) -> bool {
     }
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("video-transcode")
@@ -876,7 +876,7 @@ mod tests {
         assert_eq!(n, 2);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）と期限の記録を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）と期限の記録を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {

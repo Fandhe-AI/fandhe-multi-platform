@@ -1,4 +1,4 @@
-//! Android 向けフォルダ変更監視実装（Issue #1413）。Rust から inotify（`FileObserver` が包んでいる
+//! Android 向けフォルダ変更監視実装。Rust から inotify（`FileObserver` が包んでいる
 //! のと同じカーネル機能）を直接呼び、アプリ専用の作業フォルダを監視する。`fandhe-cap-file-watch/src/driver.rs` の
 //! Android 経路（UI スレッド）から呼ばれ、契約は `fandhe_cap_file_watch`。JNI・Java・権限は不要
 //! （作業フォルダは内部ストレージ）。参考: <https://man7.org/linux/man-pages/man7/inotify.7.html>
@@ -15,7 +15,7 @@
 //!
 //! - `IN_Q_OVERFLOW`・空読み・欠けたヘッダは取りこぼしを意味するので `Changed`（再走査で吸収）
 //! - 監視ルートの削除・移動・アンマウント（`IN_DELETE_SELF` / `IN_MOVE_SELF` / `IN_UNMOUNT` /
-//!   `IN_IGNORED`）は `Failed`。開始失敗（inotify 上限 ENOSPC を含む）は `Internal("file_watch start")`
+//!   `IN_IGNORED`）は `Failed`。開始失敗（inotify 上限 ENOSPC を含む）は `FileWatchError::Internal`
 //!
 //! # 守る範囲 / 守らない範囲
 //!

@@ -1,4 +1,4 @@
-//! Windows のカメラ撮影（Issue #1674）。WinRT `MediaCapture` で既定のカメラから 1 枚撮る。
+//! Windows のカメラ撮影。WinRT `MediaCapture` で既定のカメラから 1 枚撮る。
 //!
 //! 同時 1 件・取り消し・解放は `desktop.rs`。
 //!

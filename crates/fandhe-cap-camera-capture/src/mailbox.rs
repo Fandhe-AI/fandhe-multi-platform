@@ -11,8 +11,7 @@ use crate::{CameraError, Image};
 
 /// [`CaptureMailbox`] の内部状態。単一飛行（同時に 1 件の撮影のみ）を強制する。
 /// `Pending`/`Ready` は要求 ID（`u64`）を保持し、`deliver` が古い要求への遅延コールバックを
-/// 新しい要求の結果と取り違えないようにする（codex-review 指摘、PR #790。下記
-/// `CaptureMailbox` doc 参照）。
+/// 新しい要求の結果と取り違えないようにする（下記 `CaptureMailbox` doc 参照）。
 enum MailboxSlot {
     /// 撮影要求なし。
     Idle,
@@ -32,7 +31,7 @@ enum MailboxSlot {
 /// `nativeOnCameraResult` 引数）に乗せて運び、`cancel`/`deliver`/`wait` はすべて同じ ID を
 /// 要求する。これにより「要求 A が `wait` タイムアウトで `Idle` に戻った後、要求 B が `begin` して
 /// から A の遅延コールバックが届く」順序でも、`deliver` は ID 不一致で無視され、B が A の古い
-/// 結果を受け取らない（codex-review 指摘、PR #790）。
+/// 結果を受け取らない。
 pub struct CaptureMailbox {
     slot: Mutex<MailboxSlot>,
     condvar: Condvar,
@@ -178,7 +177,7 @@ mod tests {
         );
     }
 
-    /// codex-review 指摘（PR #790）の再現: 要求 A が `wait` タイムアウトで `Idle` に
+    /// 要求 A が `wait` タイムアウトで `Idle` に
     /// 戻った後、要求 B が `begin` してから A の遅延コールバックが `deliver` されても、
     /// ID 不一致のため無視され、B は自分の結果が届くまで `wait` で待ち続ける
     /// （A の古い結果を受け取らない）。

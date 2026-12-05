@@ -1,4 +1,4 @@
-//! file-watch の Web 実装（Chrome 133+ の `FileSystemObserver` + OPFS。旧 #1414、#1514 で `fandhe-web-dom` から移した）。
+//! file-watch の Web 実装（Chrome 133+ の `FileSystemObserver` + OPFS）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。部品を 3 つの使い手が使う。
 //! - [`WebFileWatch`]: `driver::platform_file_watch()` の wasm32 分岐が返す [`FileWatch`] の実装（`#[fandhe::main]` の Web）
@@ -6,20 +6,14 @@
 //! - 部品（[`detect`]・[`open_dir`]・[`Observer`]・[`list_raw`]・[`run_op_locked`]）: `driver` の wasm32 版
 //!   `file_watch_show_effect`（DOM 出力の画面。マウントごとに observer を 1 つ持つ）
 //!
-//! 公開入口と画面は observer も記録も共有しない（片方の `disconnect()` が他方を壊さない）。
-//!
 //! # 方式（ネイティブ 4 OS と同じ）
 //!
 //! オブザーバーの通知は「合図」で、`type` 以外（`changedHandle` 等）は読まない。`errored` だけが失敗で、
 //! `unknown`・未知の種別は `Changed`（再走査が吸収する）。走査は `dir.entries()` の一覧と `getFile()` の
 //! `size`・`lastModified` から [`folder_scan_from`] で作る。
 //!
-//! # Reflect を使う理由
-//!
 //! web-sys に `FileSystemObserver` が無く、OPFS の `createWritable` 等も不安定 API のため `js_sys::Reflect` で呼ぶ
-//! （`web-sys` の feature は足さない）。
-//!
-//! 例外の `message`・ファイル名・内容は画面にも console にも出さない（security.md A09）。
+//! （`web-sys` の feature は足さない）。例外の `message`・ファイル名・内容は画面にも console にも出さない（security.md A09）。
 //!
 //! # 既知の天井
 //!

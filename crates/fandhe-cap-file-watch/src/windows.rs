@@ -1,4 +1,4 @@
-//! Windows 向けフォルダ変更監視実装（Issue #1411）。Win32 `ReadDirectoryChangesW`（overlapped I/O）で
+//! Windows 向けフォルダ変更監視実装。Win32 `ReadDirectoryChangesW`（overlapped I/O）で
 //! アプリ専用の作業フォルダを監視する。`fandhe-cap-file-watch/src/driver.rs` の Windows 経路から UI スレッドで呼ばれ、
 //! 契約は `fandhe_cap_file_watch`。COM は使わない。権限は不要（Win32 のファイル API で package identity 不要）。
 //!
@@ -13,7 +13,7 @@
 //! # 写像
 //!
 //! - 0 バイト完了・`ERROR_NOTIFY_ENUM_DIR`（バッファあふれ）は取りこぼしを意味するので `Changed`（再走査で吸収）
-//! - フォルダ削除などの I/O 失敗は `Failed`。開始失敗は `Internal("file_watch start")`
+//! - フォルダ削除などの I/O 失敗は `Failed`。開始失敗は `FileWatchError::Internal`
 //! - `LAST_WRITE` 通知はファイルのクローズ後に遅れて届くことがある（再走査で吸収。遅れの大きさは #1409 で実機確認）
 //!
 //! # 守る範囲 / 守らない範囲

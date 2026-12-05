@@ -1,4 +1,4 @@
-//! カメラ撮影（camera-capture）の機能 crate（REQ-21 / TASK-21.3、Issue #1170）。
+//! カメラ撮影（camera-capture）の機能 crate（REQ-21 / TASK-21.3）。
 //!
 //! 契約（[`Camera`]・[`Image`]・[`CameraError`]・[`DummyCamera`]）、OS 別の実装（Android: JNI 経由で
 //! `CameraCaptureHelper`、iOS: `ios/fandhe_ios_camera.m`、macOS: `macos.rs`、Windows: `windows.rs`、それ以外: 非対応）、画面の状態機械
@@ -14,9 +14,9 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は `web.rs`（#1516 で `fandhe-web-dom` から移した）。`getUserMedia`（許可ダイアログを含む）・`play()`・フレーム待ちは
+//! Web の実装は `web.rs`。`getUserMedia`（許可ダイアログを含む）・`play()`・フレーム待ちは
 //! どれも非同期で、[`Camera::capture`] の同期の戻り値では返せない。同期の [`platform_camera_capture`] は wasm32 でも
-//! `UnsupportedCamera` のまま（[`DummyCamera`] の格子画像を成功にしない、#1456）。
+//! `UnsupportedCamera` のまま（[`DummyCamera`] の格子画像を成功にしない）。
 //!
 //! - 入口: [`begin_camera_capture`] / [`poll_camera_capture`] / [`discard_camera_capture`]（`fandhe-cap-on-device-llm` と同じ形）。
 //!   wasm32 以外は begin が `Err(Unsupported("camera"))`・poll が `None`・discard が `false`（Android・iOS・macOS・Windows は同期の [`platform_camera_capture`] を使う）
@@ -28,28 +28,26 @@
 //!   `Err(InvalidImageSize(w, h))`。読んだ長さが合わなければ `Err(Internal("camera"))`。縮小は呼び出し側に任せる（ネイティブの
 //!   公開入口と同じ）。結果を置いたら `fandhe_runtime::request_repaint()` で次フレームを起こす
 //! - 失敗の写像（土台の分類から）: 許可なし → `PermissionDenied("camera")`、カメラなし・非対応 → `Unsupported("camera")`、使用中・
-//!   それ以外・`play()` の失敗・フレーム待ちの期限切れ → `Internal("camera")`（画面では移す前と同じ `CaptureFailure::Other` の文言）
+//!   それ以外・`play()` の失敗・フレーム待ちの期限切れ → `Internal("camera")`（画面では `CaptureFailure::Other` の固定の文言）
 //! - 取り消し: `pagehide` と、映像を受け始めた後の `document.hidden` → `Err(Cancelled("camera"))`（画面の `cancel_capture` と同じ扱い）。
 //!   許可ダイアログの応答待ちの間の hidden では取り消さない（モバイル Chromium はダイアログの表示中に hidden になるため）
 //! - 期限: 映像の準備（`play()` と最初のフレーム）の待ちだけに 5 秒を張る。許可ダイアログの応答待ちには張らない。
 //!   `Instant::now()`・`SystemTime::now()` は使わない（wasm32 で panic する）
 //! - discard: 記録を捨てる。映像を受けていればその場でカメラを drop する。許可ダイアログはページから閉じられないため、応答が届くまでは
-//!   次の begin を busy にし、届いたストリームはすぐ止める（mic-record と同じ。#1509）
+//!   次の begin を busy にし、届いたストリームはすぐ止める（`fandhe-cap-mic-record` と同じ）
 //! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力。マウントごと）と共有しない（ストリームは要求ごとに
-//!   独立していて、片方の解放が他方を壊さないため。#1512 の例外と同じ）。RGBA は poll で渡すまでの間だけ記録に持つ
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::camera_capture_effect`（`fandhe_platform_web::Applier` を受け取る）。元の寸法の
-//!   `Image` をネイティブと同じ `thumbnail_from_rgba` で縮小し、文言・三値は移す前と同じ。マウントの破棄は `on_mount_release` で
-//!   そのマウントのカメラを drop して表から外す
+//!   独立していて、片方の解放が他方を壊さないため）。RGBA は poll で渡すまでの間だけ記録に持つ
+//! - DOM 出力の画面は同名の wasm32 版 `driver::camera_capture_effect`（`driver` の doc 参照。マウントの破棄でそのマウントのカメラを drop する）
 //! - ネイティブ版の effect（`std::thread::spawn` で撮る）は wasm32 では外す。画素・デバイス名・例外の `message` はログへ出さない
 //!
-//! # Activity 再生成と完了の配送（#881 の判断）
+//! # Activity 再生成と完了の配送
 //!
 //! `driver::spawn_capture` のワーカースレッドは要求元の `ProxyApp` が持つ `CompletionSender` を clone
 //! して持ち出す（push 型）。Android で Activity が再生成される（`configChanges` で止められない
 //! 再生成。回転や uiMode / locale は抑止済み）と `ProxyApp` ごと作り直されるため、持ち出し済み
 //! sender は旧チャンネルを指したまま実送信は `let _ =` で無視される。
 //!
-//! 同型の課題を pull 型で解消した機能（ファイル選択、#871）もあるが、camera は push 型を維持する。
+//! 同型の課題を pull 型で解消した機能（ファイル選択）もあるが、camera は push 型を維持する。
 //! 理由: Java `CameraCaptureHelper` の復元処理は `pendingCaptureRequestId` を復元し、即座に
 //! `nativeOnCameraResult(id, …, 7)` を送って撮影を中断決着させる。これにより新 `ProxyApp` の
 //! 画面は常に `CapturePhase::Idle` から始まり、`finish_capture` は `Capturing` 以外の phase を
@@ -137,9 +135,8 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
-/// 撮影の失敗。文言は移行前の共通エラー型（`DeviceError`、#1194 で撤去）の同名バリアントと同じにしてあり、
-/// `CaptureFailure::Other` に出る表示を移行前から変えない。第 1 引数は内部識別子のみ
-/// （端末固有情報は含めない、security.md A09）。
+/// 撮影の失敗。`CaptureFailure::Other` に出る表示は各 `#[error]` の文言。
+/// `&'static str` の引数は内部識別子のみ（端末固有情報は含めない、security.md A09）。
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum CameraError {
     /// 端末側の権限設定でアクセスが拒否された。
@@ -169,7 +166,7 @@ pub trait Camera: Send + Sync {
 }
 
 /// 固定の格子パターン RGBA を返すダミー実装（実カメラの無い環境での画面の動作確認用）。Linux の画面カタログの effect が使う。
-/// [`platform_camera_capture`] はこれを返さない（格子画像を撮影の成功として利用者のアプリへ届けない、#1467）。
+/// [`platform_camera_capture`] はこれを返さない（格子画像を撮影の成功として利用者のアプリへ届けない）。
 pub struct DummyCamera {
     /// 撮影する画像の幅（ピクセル）。
     pub width: u32,
@@ -227,7 +224,7 @@ impl Camera for UnsupportedCamera {
 }
 
 /// 実行対象プラットフォームに応じたカメラ実装を返す。Android・iOS・macOS・Windows は実カメラ、それ以外（wasm32・Linux）は
-/// 常に [`CameraError::Unsupported`] を返す実装（[`DummyCamera`] の格子画像を成功として返さない、#1456・#1467）。
+/// 常に [`CameraError::Unsupported`] を返す実装（[`DummyCamera`] の格子画像を成功として返さない）。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 /// 画面カタログの effect（`driver`）は、実カメラのある OS では同じカメラを、Linux では確認用の [`DummyCamera`] を撮る。
 pub fn platform_camera_capture() -> Arc<dyn Camera> {
@@ -266,7 +263,7 @@ mod tests {
         ));
     }
 
-    /// 実カメラの無い OS の dispatch が [`DummyCamera`]（格子画像の嘘の成功）へ落ちないこと（#1456・#1467）。
+    /// 実カメラの無い OS の dispatch が [`DummyCamera`]（格子画像の嘘の成功）へ落ちないこと。
     /// wasm32 のテストは CI で走らないため、wasm32 を含む分岐の cfg を本ファイルの source で確かめる。
     #[test]
     fn dispatch_without_camera_returns_unsupported() {
@@ -287,7 +284,7 @@ mod tests {
         );
     }
 
-    /// 実カメラの無いデスクトップの公開入口が撮影の成功を返さないこと（#1467。画面カタログの確認用のダミーは effect の中だけ）。
+    /// 実カメラの無いデスクトップの公開入口が撮影の成功を返さないこと（画面カタログの確認用のダミーは effect の中だけ）。
     #[cfg(not(any(
         target_os = "android",
         target_os = "ios",
@@ -347,7 +344,7 @@ mod tests {
 
     #[test]
     fn error_messages_match_device_error() {
-        // `CaptureFailure::Other` に出る文言を移行前（fandhe-device）から変えない。
+        // `CaptureFailure::Other` に出る表示は `#[error]` の文言どおり。
         assert_eq!(
             CameraError::InvalidImageSize(1, 2).to_string(),
             "画像サイズが不正または大きすぎます: 1x2"
