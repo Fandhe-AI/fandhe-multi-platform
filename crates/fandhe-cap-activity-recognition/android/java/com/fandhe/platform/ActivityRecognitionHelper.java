@@ -46,6 +46,7 @@ import java.util.WeakHashMap;
 //   PendingIntent 単位で持ち、同じ PendingIntent への requestActivityUpdates は前の購読を置き換える。同じ
 //   requestCode と Intent（filterEquals）の PendingIntent はプロセス再起動後も同一として照合される。
 //   このため世代番号・未解放の記録・解除の再試行は持たない。
+//   https://developers.google.com/android/reference/com/google/android/gms/location/ActivityRecognitionClient
 //   https://developer.android.com/reference/android/app/PendingIntent （同一性は Intent.filterEquals と requestCode）
 // - 状態は main thread だけで読み書きする（Activity のライフサイクル・Task listener（main executor）・
 //   BroadcastReceiver.onReceive はすべて main）。Rust ワーカーが JNI で読む値は不変の `Snapshot` を volatile で公開する。
