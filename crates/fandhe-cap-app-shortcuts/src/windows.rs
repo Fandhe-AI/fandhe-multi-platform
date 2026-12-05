@@ -1,4 +1,4 @@
-//! Windows 向けアプリショートカット実装（Issue #428、親 #101）。タスクバーのジャンプリストに
+//! Windows 向けアプリショートカット実装。タスクバーのジャンプリストに
 //! 「デモを開く」タスクを 1 件登録する。`driver::platform_app_shortcuts` のワーカースレッド
 //! （`ON_WORKER`）から呼ばれ、契約は `crate::contract`。
 //!

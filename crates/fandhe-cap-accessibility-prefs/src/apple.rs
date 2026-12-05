@@ -1,4 +1,4 @@
-//! macOS / iOS 向けアクセシビリティ設定実装（Issue #1308 が macOS、#1309 が iOS、親 #1132）。
+//! macOS / iOS 向けアクセシビリティ設定実装。
 //! 本 crate の `driver.rs::platform_accessibility_prefs` の macOS 経路と、iOS 経路
 //! （本 crate の `ios.rs` 経由）から呼ばれ、`apple/fandhe_apple_accessibility_prefs.m`
 //! （`build.rs` がコンパイル）を C ABI で呼ぶ。

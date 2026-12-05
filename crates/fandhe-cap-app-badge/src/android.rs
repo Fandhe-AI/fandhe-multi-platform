@@ -1,4 +1,4 @@
-//! Android 向けバッジ設定実装（Issue #1362、親 #1141）。`fandhe-cap-app-badge/src/driver.rs` の Android 経路
+//! Android 向けバッジ設定実装。`fandhe-cap-app-badge/src/driver.rs` の Android 経路
 //! （`begin_set`）から呼ばれる。Android にバッジ専用 API は無いため、Java 側 `AppBadgeHelper` が
 //! `NotificationCompat.Builder.setNumber` を付けた無音の通知を固定 ID で 1 件出し、0 では
 //! `cancel` で消す。

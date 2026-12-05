@@ -1,5 +1,4 @@
-//! アプリショートカット（長押し・ジャンプリスト・Dock メニュー）の登録（Phase 11 の拡充ループ、
-//! 親 #101、Issue #424）。
+//! アプリショートカット（長押し・ジャンプリスト・Dock メニュー）の登録。
 //!
 //! 扱う範囲は「OS にショートカット 1 件を出す側」だけ。選ばれたときの受信は新しく作らず、
 //! 各 OS が URL（ネイティブは `fandhe://shortcut/open-demo`、Web は `web+fandhe://…`）として
@@ -18,17 +17,17 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1519 で `fandhe-web-dom` の `url_scheme.rs` から移した）。[`AppShortcuts::install`] は同期に
+//! Web の実装は本 crate の `web.rs`。[`AppShortcuts::install`] は同期に
 //! 結果を返せるので、Web も `platform_app_shortcuts()` の wasm32 分岐（検査の wrapper の内側）で実装を返す。
 //!
 //! - 項目は Web App Manifest の `shortcuts` の静的宣言で、iOS と同じく `spec` はブラウザへ渡さず、宣言との一致も照合しない
 //!   （検査 [`ShortcutSpec::validate`] は入口が先に通す）。選ばれると `url` が url-scheme の受け口（クエリ `url`）に入る
 //! - 結果: secure context 外 → `Err(Unsupported)`（PWA を入れられない）。`link[rel=manifest]` が無い → `Err(Internal)`（構成の不備で、
-//!   画面では失敗）。それ以外 → `Ok(Declared)`（項目が出たかは確かめられない）。移す前の画面の 3 区分と同じ
+//!   画面では失敗）。それ以外 → `Ok(Declared)`（項目が出たかは確かめられない）
 //! - ブラウザの API を呼ばず副作用が無いため、別スレッド・[`InstallCell`] の 1 回限りの起動は要らない（呼ぶたびに同じ判定をする）
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::drive_app_shortcuts`（`fandhe_platform_web::Applier` を受け取る）が移す前と同じく
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::drive_app_shortcuts`（`fandhe_platform_web::Applier` を受け取る）が
 //!   マウントごとに 1 回だけ注入する。url-scheme の wasm32 版 effect との合成は呼ぶ側（`fandhe-web-dom` の demo）が持つ
-//! - `shortcuts` の宣言は本 crate の `web.manifest`（`Cargo.toml`、#1627）で、本 crate を選んだアプリの manifest にだけ
+//! - `shortcuts` の宣言は本 crate の `web.manifest`（`Cargo.toml`）で、本 crate を選んだアプリの manifest にだけ
 //!   `cargo fandhe gen --os web` が足す。値は iOS と同じく固定で、着地 URL は url-scheme の受け口（クエリ `url`）だけを持つ。
 //!   どの画面を出すかはアプリがクエリから決める。アプリの基礎 manifest に `shortcuts` を書くと `gen` がエラーにする
 //! - `shutdown`・マウントごとの資源を持たないので、`register_teardown()`・`on_mount_release` は要らない

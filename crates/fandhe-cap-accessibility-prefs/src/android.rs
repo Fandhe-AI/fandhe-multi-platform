@@ -1,4 +1,4 @@
-//! Android 向けアクセシビリティ設定実装（Issue #1308 で枠、#1310 で実装）。
+//! Android 向けアクセシビリティ設定実装。
 //! `driver.rs::implementation` の Android 経路から呼ばれ、Java 側
 //! `AccessibilityPrefsHelper.read(Context)` の static メソッドを JNI で橋渡しする。
 //!
