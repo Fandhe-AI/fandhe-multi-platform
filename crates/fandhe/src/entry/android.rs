@@ -64,21 +64,19 @@ impl fandhe_render_egui::EguiApp for SoftKeyboardApp {
 /// ポーリングし、前回との差分を egui の入力イベントへ変換して積む（Issue #796）。
 ///
 /// winit の Android バックエンド（0.30.13）は `InputEvent::TextEvent`（GameTextInput の
-/// コンポジション更新）を処理しないため、Gboard 等のソフトキーボードの入力が
-/// `InputConnection` 経由で書き換える状態バッファは winit を経由しても egui へ届かない
-/// （#660 実測）。
-/// `AndroidApp::text_input_state()` は `take = false` の読み出しで winit が
-/// `input_events_iter` を占有していても現在値をいつでも読めるため、本関数は winit の
+/// コンポジション更新）を処理せず、Gboard 等のソフトキーボードの入力が `InputConnection`
+/// 経由で書き換える状態バッファは winit を経由しても egui へ届かない。
+/// `AndroidApp::text_input_state()` は `take = false` の読み出しで、winit が
+/// `input_events_iter` を占有していても現在値をいつでも読める。そのため本関数は winit の
 /// イベントループとは独立に毎フレーム状態を読み、差分だけを egui イベントへ変換する
 /// （変換ロジック本体は [`super::soft_keyboard`] の純関数へ委譲）。
 ///
 /// [`egui::Context::wants_keyboard_input`] が `false`（テキスト編集 UI にフォーカスなし）
 /// の間はポーリングしない。フォーカス中の `egui::Id`（`ctx.memory(|m| m.focused())`）が
-/// 前回と異なる場合（`None → Some` の新規フォーカスに加え、`Some(a) → Some(b)` の
-/// 別欄への移動も含む）は、前のフォーカス先の入力文脈が Gboard 側に残らないよう
-/// 状態バッファを明示的にリセットする。`wants_keyboard_input` の true/false 遷移だけを
-/// 見ていた旧実装では、preedit 表示中に Tab 等で同じ「wants = true」のまま別の
-/// テキスト欄へ移動するケースを検出できなかった（レビュー指摘）。
+/// 前回と異なる場合（`None → Some` の新規フォーカスと、`Some(a) → Some(b)` の別欄への
+/// 移動の両方）は、前のフォーカス先の入力文脈が Gboard 側に残らないよう状態バッファを
+/// 明示的にリセットする。`wants_keyboard_input` の true/false 遷移だけでは、preedit 表示中に
+/// Tab 等で同じ「wants = true」のまま別欄へ移るケースを検出できないため。
 ///
 /// preedit 表示中に別欄へ移った場合、旧 preedit 自体は egui 側がフォーカス喪失を検知して
 /// `ime_enabled = false` にする（egui 標準動作）ため、本関数側は次回のポーリングに向けて
@@ -98,7 +96,7 @@ fn poll_soft_keyboard(ctx: &egui::Context) {
     let wants = ctx.wants_keyboard_input();
     if !wants {
         // ロックは状態フィールドの書き換えのみに限定し、`app.*` 呼び出しはロック外で行う
-        // （codex-review 指摘: ロック区間から FFI 越しの呼び出しを外す）。
+        // （ロックを持ったまま FFI 越しの呼び出しをしないため）。
         let mut state = SOFT_KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
         state.focused = None;
         return;

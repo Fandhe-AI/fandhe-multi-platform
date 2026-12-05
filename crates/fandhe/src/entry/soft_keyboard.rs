@@ -53,7 +53,7 @@ pub(crate) fn utf16_to_byte_index(text: &str, utf16_index: usize) -> Option<usiz
 /// android-activity `TextInputState::compose_region` の契約（「結果が空幅なら None と
 /// 等価」）に合わせている。
 ///
-/// `compose` の座標系は UTF-16 コード単位（Bugbot 指摘の「UTF-8 バイト位置」ではない）。
+/// `compose` の座標系は UTF-16 コード単位（UTF-8 バイト位置ではない）。
 /// GameTextInput のネイティブ側 `stateFromJava`（`gametextinput.cpp`）が Java `State`
 /// （`selectionStart`/`selectionEnd`/`composingRegionStart`/`composingRegionEnd`、いずれも
 /// `String`（UTF-16）上のインデックス）の int フィールドを単位変換せずそのまま
@@ -313,8 +313,8 @@ mod tests {
         assert_eq!(utf16_to_byte_index(text, 3), Some(5)); // emoji(2 units) 分進んだ 'b' の直前
     }
 
-    /// レビュー指摘（codex 6 巡目 P2）: サロゲートペア（絵文字、UTF-16 で 2 コード単位）の
-    /// 途中を指す位置は `None`（丸めて別のバイト位置を返さない）。
+    /// サロゲートペア（絵文字、UTF-16 で 2 コード単位）の途中を指す位置は `None`
+    /// （丸めて別のバイト位置を返さない）。
     #[test]
     fn utf16_to_byte_index_mid_surrogate_pair_is_none() {
         let text = "a😀b";
@@ -357,8 +357,8 @@ mod tests {
         assert_eq!(snap.compose, None);
     }
 
-    /// レビュー指摘（codex 6 巡目 P2）: 片端だけが文字列長を超える span は、
-    /// 丸めた位置（旧実装では `Some("ello")`）ではなく未確定領域なしとして扱う。
+    /// 片端だけが文字列長を超える span は、丸めた位置（`Some("ello")`）ではなく
+    /// 未確定領域なしとして扱う。
     #[test]
     fn snapshot_with_end_beyond_text_length_falls_back_to_no_compose() {
         let snap = snapshot("hello", Some((1, 200)));
@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(snap.compose, None);
     }
 
-    /// レビュー指摘（codex 6 巡目 P2）: span の端がサロゲートペアの途中を指す場合も
+    /// span の端がサロゲートペアの途中を指す場合も
     /// 未確定領域なしとして扱う。
     #[test]
     fn snapshot_with_mid_surrogate_span_falls_back_to_no_compose() {
@@ -472,10 +472,9 @@ mod tests {
         );
     }
 
-    /// レビュー指摘（must）: `defer`（preedit を閉じるだけの 1 フレーム目）の後、
-    /// 呼び出し元が `applied.prev` をそのまま次回の `prev` に採用すれば、
-    /// 2 フレーム目で同じ `next` を渡すだけで実際に Backspace が発火することを確認する
-    /// （修正前は呼び出し側が `prev` を更新しないまま同じ入力で永久に defer し続けるバグがあった）。
+    /// `defer`（preedit を閉じるだけの 1 フレーム目）の後、呼び出し元が `applied.prev` を
+    /// そのまま次回の `prev` に採用すれば、2 フレーム目で同じ `next` を渡すだけで実際に
+    /// Backspace が発火することを確認する（`prev` を更新しないと同じ入力で永久に defer する）。
     #[test]
     fn backspace_while_composing_fires_backspace_on_second_frame() {
         let composing = KeyboardSnapshot {
@@ -540,9 +539,9 @@ mod tests {
         assert_eq!(applied.prev, snap);
     }
 
-    /// レビュー指摘（codex 3 件目）: egui `TextEdit` は単独の `Event::Text("\n")` を
-    /// 無視するため、改行を含む挿入文字列は行ごとに `Event::Text` + `Event::Key::Enter`
-    /// へ分解しなければならない。compose なし（`prev.compose.is_none()`）の経路を確認する。
+    /// egui `TextEdit` は単独の `Event::Text("\n")` を無視するため、改行を含む挿入文字列は
+    /// 行ごとに `Event::Text` + `Event::Key::Enter` へ分解しなければならない。
+    /// compose なし（`prev.compose.is_none()`）の経路を確認する。
     #[test]
     fn insert_with_newline_splits_into_text_and_enter_key_events() {
         let prev = KeyboardSnapshot::default();
@@ -612,7 +611,7 @@ mod tests {
         assert_eq!(applied.prev, next);
     }
 
-    /// レビュー指摘（codex 4 件目）: 確定文字列が改行で始まる場合、先頭セグメントが
+    /// 確定文字列が改行で始まる場合、先頭セグメントが
     /// 空文字列になる（`push_commit_with_newlines` は `Commit("")` を送る）。
     /// 空 Commit だけだと egui 側に旧 preedit が残る quirk があるため、
     /// 先に `Ime(Preedit(""))` を送ってから `Ime(Commit(""))` を送ることを確認する。
@@ -652,10 +651,10 @@ mod tests {
         assert_eq!(applied.prev, next);
     }
 
-    /// レビュー指摘（codex 5 巡目）: 改行の正規化を `split_lines`（出力時）だけでなく
-    /// `snapshot`（`committed`/`compose` の構築時）でも行うことを確認する。正規化前は
-    /// `committed_diff` が `"a\r\n"` を 2 文字（`\r` と `\n`）の差分として数え、
-    /// Backspace が 2 回発火する不具合があった（CRLF は 1 文字の改行として 1 回で足りる）。
+    /// 改行の正規化を `split_lines`（出力時）だけでなく `snapshot`（`committed`/`compose` の
+    /// 構築時）でも行うことを確認する。正規化しないと `committed_diff` が `"a\r\n"` を
+    /// 2 文字（`\r` と `\n`）の差分として数え、Backspace が 2 回発火する
+    /// （CRLF は 1 文字の改行として 1 回で足りる）。
     #[test]
     fn crlf_to_no_newline_transition_fires_single_backspace() {
         let prev = snapshot("a\r\n", None);

@@ -24,7 +24,7 @@
 //! 文字列（`Node::Text` / `TextField::label` / `get(state)` の戻り値）が
 //! ブラウザの HTML パーサへ再解釈される経路自体が存在しない。
 //!
-//! # effect フック（Issue #859）
+//! # effect フック
 //!
 //! 端末機能（クリップボード等）を使う画面のために、再描画の直後に呼ばれる
 //! [`WebEffect`] を [`mount_with_effect`] で受け取れる。`fandhe-core` の画面は
@@ -54,7 +54,7 @@ use web_sys::{CompositionEvent, Document, Element, HtmlElement, HtmlInputElement
 use super::dom_tree::{render, DomNode, EventHook, Rendered, WidgetValueKind};
 use super::ime::{composition_phase_from_event_type, ime_event_from_composition};
 
-// `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層、#1185）へ切り出した。
+// `Applier`・マウントの生存管理は `fandhe-platform-web`（Web 共通層）にある。
 use fandhe_platform_web::{register_mount, CanvasPatch, RenderTrigger};
 pub use fandhe_platform_web::{Applier, WebEffect};
 
@@ -67,7 +67,7 @@ type ClickHandlers<S> = Rc<Vec<fn(&mut S)>>;
 type InputHandlers<S> = Rc<Vec<fn(&mut S, String)>>;
 
 /// `handler_index` 順に並んだ、`sync_from_state` 済みの `Checkbox`/`ToggleSwitch`/
-/// `Slider`/`RadioButton` 複製の共有ベクタ（Issue #993、実体は
+/// `Slider`/`RadioButton` 複製の共有ベクタ（実体は
 /// [`super::dom_tree::Rendered::widget_handlers`] と同じ）。[`attach_change`] が
 /// `change` イベントでこの複製の [`Widget::apply_value`] を直接呼ぶ。
 type WidgetHandlers<S> = Rc<Vec<Box<dyn Widget<S>>>>;
@@ -91,7 +91,7 @@ type WidgetElements = Rc<RefCell<Vec<Option<Element>>>>;
 
 /// 再構築前にフォーカスされていた要素が、[`InputElements`]（`TextField`）と
 /// [`WidgetElements`]（`Checkbox`/`ToggleSwitch`/`Slider`/`RadioButton`）の
-/// どちらの `handler_index` に対応するか（Issue #993。全再構築のたびに両方の
+/// どちらの `handler_index` に対応するか（全再構築のたびに両方の
 /// 要素が作り直されるため、`TextField` と同じ理由でウィジェット側にもフォーカス
 /// 復元を広げないと、キーボード操作（Space・矢印キー）が 1 回ごとに途切れる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,7 +187,7 @@ pub fn mount<S: 'static>(
     mount_with_effect(root, screen, initial_state, |_state, _applier| {})
 }
 
-/// [`mount`] に再描画直後の [`WebEffect`] を加えた版（Issue #859）。
+/// [`mount`] に再描画直後の [`WebEffect`] を加えた版。
 /// 端末機能（クリップボード等）を使う画面はこちらを使う
 /// （モジュール doc「effect フック」節参照）。
 pub fn mount_with_effect<S: 'static>(
@@ -225,7 +225,7 @@ pub fn mount_with_effect<S: 'static>(
     // コメント参照）。初回描画時点ではまだ入力欄が存在しないため空で始める。
     let input_elements: InputElements = Rc::new(RefCell::new(Vec::new()));
     // 直近世代のウィジェット要素一覧（`Checkbox`/`ToggleSwitch`/`Slider`/`RadioButton`
-    // の `input`、フォーカス復元用、Issue #993）。
+    // の `input`、フォーカス復元用）。
     let widget_elements: WidgetElements = Rc::new(RefCell::new(Vec::new()));
 
     let render_once: RenderTrigger = {
@@ -305,7 +305,7 @@ pub fn mount_with_effect<S: 'static>(
     render_once()
 }
 
-/// 盤面（`div.fandhe-canvas`）だけを描き直す [`CanvasPatch`] を作る（#844、dom-output-architecture.md §2.4.1）。
+/// 盤面（`div.fandhe-canvas`）だけを描き直す [`CanvasPatch`] を作る（dom-output-architecture.md §2.4.1）。
 ///
 /// 機能が `Applier::patch_canvases` で呼ぶ。画面全体を `render` し直し、盤面を文書順に root 配下の
 /// `.fandhe-canvas` と対応させ、各要素の属性（`style`・`aria-label` など）と子要素だけを置き換える。要素自体は
@@ -407,7 +407,7 @@ fn replace_board<S: 'static>(
 }
 
 /// [`build_element`] が使うハンドラ一式（`clippy::too_many_arguments` 対策の
-/// 引数まとめ、Issue #993 で `widget` を追加した際に導入）。値そのものは
+/// 引数まとめ）。値そのものは
 /// [`super::dom_tree::Rendered`] の各フィールドを `Rc` で共有したもの。
 struct Handlers<S> {
     click: ClickHandlers<S>,
@@ -544,27 +544,24 @@ fn attach_click<S: 'static>(
 /// `input` イベントを無視する。
 ///
 /// 変換確定の commit は `compositionend` イベントで行う（このイベントは仕様上
-/// 必ず発火する。`isComposing: false` の追従 `input` イベントで commit すると、
+/// 必ず発火する）。`isComposing: false` の追従 `input` イベントで commit すると、
 /// Chromium / Safari ではその追従 `input` イベントが必ず発火するとは限らず、
 /// 確定済みの IME 変換結果が state へ反映されないまま次の全再構築でフィールドから
-/// 消える（PR #341 のレビュー指摘・TASK-4.4-S2 / REQ-4）。`compositionend` と
-/// 後続 `input`（isComposing: false）が
+/// 消える（TASK-4.4-S2 / REQ-4）。`compositionend` と後続 `input`（isComposing: false）が
 /// 両方発火するブラウザでは commit が 2 回走るが、同一値の再代入・再描画で
 /// 副作用はなく安全側に倒している。
 ///
 /// `compositionstart`/`compositionupdate`/`compositionend` の 3 イベントはいずれも
 /// [`super::ime::ime_event_from_composition`] を単一の変換経路として経由させる
-/// （TASK-8.5-S21 / REQ-8、Issue #202、`ime-architecture.md` §4.5）。ただし本レンダラは
+/// （TASK-8.5-S21 / REQ-8、`ime-architecture.md` §4.5）。ただし本レンダラは
 /// DOM `<input>` へブラウザの IME を素通しする方式であり、`<input>` 要素自体が
 /// preedit をネイティブ表示するため、`ImeEvent::Enabled`（`compositionstart`）・
 /// `ImeEvent::Preedit`（`compositionupdate`）はコア描画へ反映せず no-op とする
 /// （コア側で `Preedit` を描画すると二重表示になる、`ime.rs` モジュール doc「二重表示の
-/// 回避」参照）。`ImeEvent::Commit`（`compositionend`）到達時のみ既存の `commit`
+/// 回避」参照）。`ImeEvent::Commit`（`compositionend`）到達時のみ `commit`
 /// クロージャを呼ぶが、その際に運ぶ値は `ImeEvent::Commit` が保持する合成断片
-/// （`CompositionEvent.data`）ではなく、従来どおり `input.value()`（`Node::TextField::set`
-/// が全文置換型のため全文が必要、`ime.rs` モジュール doc「commit 値の扱い」参照）。
-/// この配線判断により、既存の観測可能な挙動（`isComposing` スキップ + `compositionend`
-/// commit）は変更しない。
+/// （`CompositionEvent.data`）ではなく `input.value()`（`Node::TextField::set`
+/// が全文置換型のため全文が必要）。
 fn attach_input<S: 'static>(
     element: &Element,
     handler_index: usize,
@@ -636,7 +633,7 @@ fn attach_input<S: 'static>(
     // `ime_event_from_composition` は `CompositionPhase::End` を必ず `ImeEvent::Commit`
     // へ変換する（`ime.rs` の対応表参照。`End` から到達しうる分岐は他にないため、ここでの
     // `match` によるバリアント判定は行わない）。実際に反映する値は合成断片ではなく
-    // `input.value()`（全文、上のドキュメントコメント「commit 値の扱い」参照）とするため、
+    // `input.value()`（全文、上のドキュメントコメント参照）とするため、
     // `commit` クロージャへは素通しする。
     let composition_closure = Closure::wrap(Box::new(move |event: web_sys::Event| {
         commit(&event);
@@ -651,7 +648,7 @@ fn attach_input<S: 'static>(
 }
 
 /// `change` イベントで `widget_handlers[handler_index]`（`sync_from_state` 済みの
-/// `Checkbox`/`ToggleSwitch`/`Slider`/`RadioButton` 複製、Issue #993）の
+/// `Checkbox`/`ToggleSwitch`/`Slider`/`RadioButton` 複製）の
 /// [`Widget::apply_value`] へ `HtmlInputElement` の現在値を適用し、適用後に
 /// `render_slot` 経由で再レンダリングをトリガーする。
 ///
@@ -673,7 +670,7 @@ fn attach_change<S: 'static>(
         if let Some(widget) = widget_handlers.get(handler_index) {
             // disabled ガード: `fandhe_core::ui::set_widget_value_at` が `path` 解決後に
             // 行うのと同じ確認を、`handler_index` 直引きの本経路でも複製の
-            // `interaction_state()` から再現する（PR #808 codex-review P1 と同じ観点）。
+            // `interaction_state()` から再現する。
             if !widget.interaction_state().disabled {
                 let input = event
                     .target()

@@ -1,5 +1,5 @@
 //! Web（DOM `compositionevent`）経由の日本語入力シナリオ再現テスト
-//! （TASK-8.5-S21 / REQ-8 / M3、Issue #202、親 #181）。
+//! （TASK-8.5-S21 / REQ-8 / M3）。
 //!
 //! `fandhe-winit-ime/tests/linux_japanese_input.rs` 等（S9・S12・S14）が確立した
 //! 「確定済みイベント列を変換関数 → `TextFieldWidget::apply_ime` へ流す」検証方式を、
@@ -29,7 +29,7 @@
 //!   配線は同一値の再代入・再描画に留まり、二重適用（buffer への二重挿入）にはならない
 //!   ことの説明的確認。ただし `apply_ime(Commit)` 自体は「合成断片の挿入」であり、
 //!   同一フラグメントを 2 回連続適用すれば意図どおり buffer へ再挿入される
-//!   （冪等ではない、Bugbot レビュー #456 指摘）。この二重適用回避は `TextFieldWidget`
+//!   （冪等ではない）。この二重適用回避は `TextFieldWidget`
 //!   側の性質ではなく、`mount.rs` が `compositionend` と後続 `input` のいずれも
 //!   `apply_ime` を経由させず `input.value()`（全文）で置換する配線設計に依存する。
 //!   本ファイルでは「`apply_ime` の `Commit` は非冪等である」ことを実際に確認し、
@@ -195,14 +195,13 @@ fn control_characters_in_commit_data_are_sanitized_by_core_contract() {
 /// 冪等ではない。同一フラグメント（"ねこ"）を compositionstart → compositionupdate →
 /// compositionend の正規サイクルで 2 回連続適用すると、2 回目も
 /// `composition.anchor`（1 回目の確定後カーソル位置）へ再挿入され、buffer は
-/// "ねこねこ" になる（Bugbot レビュー #456 指摘: 旧テストは空 Commit（キャンセル）を
-/// 使っており、この非冪等性を検証できていなかった）。
+/// "ねこねこ" になる。
 ///
 /// この実際の二重挿入があるからこそ、`mount.rs`（`attach_input`）は
 /// `compositionend` およびその後続 `input`（isComposing:false）のどちらでも
 /// `apply_ime` へ合成断片を渡さず、`input.value()`（全文）を読み直して
 /// `input_handlers`（`Node::TextField::set`、全文置換）へ渡す配線にしている
-/// （`mount.rs` モジュール doc §"attach_input" 参照）。本テストは
+/// （`mount.rs` の `attach_input` の doc 参照）。本テストは
 /// `TextFieldWidget` 単体の契約（非冪等）を固定化し、`mount.rs` 側の全文置換方式が
 /// 必須の防御であることを裏付ける。
 #[test]
