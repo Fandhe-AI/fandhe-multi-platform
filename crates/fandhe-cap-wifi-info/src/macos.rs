@@ -1,4 +1,4 @@
-//! macOS 向け Wi-Fi 情報実装（Issue #514、親 #111）。`macos/fandhe_macos_wifi_info.m`
+//! macOS 向け Wi-Fi 情報実装。`macos/fandhe_macos_wifi_info.m`
 //! （CoreWLAN `CWWiFiClient` + CoreLocation の許可判定。`build.rs` が macOS 分岐で
 //! コンパイルし CoreWLAN をリンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` は
 //! この呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver` の macOS 経路から

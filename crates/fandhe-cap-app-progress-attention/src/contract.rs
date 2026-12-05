@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #174、Issue #860）: Dock・タスクバーの進捗表示と注意喚起の契約。
+//! Dock・タスクバーの進捗表示と注意喚起の契約。
 //! `driver.rs` が画面の要求を観測して
 //! [`AppProgressAttention`] の 3 メソッドを UI スレッドから同期に呼ぶ。macOS
 //! （`NSDockTile.contentView` / `requestUserAttention`）と Windows（`ITaskbarList3` /

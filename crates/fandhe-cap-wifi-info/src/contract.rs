@@ -1,9 +1,9 @@
 //! Wi-Fi 情報（今つないでいる Wi-Fi の名前と電波強度、OS が持つ直近のスキャン結果の上位数件）の抽象
-//! （Phase 11 の拡充ループ、対応表 `docs/device/capabilities/wifi-info.json`、親 #111、Issue #514）。
+//! （対応表 `docs/device/capabilities/wifi-info.json`）。
 //!
 //! 扱う範囲は「ボタンを押すと現在の接続の SSID と dBm、周辺ネットワークの上位 [`MAX_NEARBY`] 件を
 //! 読む」ことだけ。**自分からスキャンを起こさない**・接続操作・BSSID は扱わない。
-//! 対象は macOS（#514）・Windows・Android。iOS は対応表で `deferred`、Web は `no`。
+//! 対象は macOS・Windows・Android。iOS は対応表で `deferred`、Web は `no`。
 //! 本 crate の `driver` がワーカースレッドで [`WifiInfo::read`] を呼ぶ
 //! （ブロッキングの契約）。全 OS が [`Ssid::from_bytes`]・[`rssi_from_dbm`]・[`normalize_nearby`]
 //! を通して整形する。

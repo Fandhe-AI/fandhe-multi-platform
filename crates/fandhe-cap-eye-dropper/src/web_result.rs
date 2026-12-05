@@ -1,7 +1,7 @@
 //! Web の `EyeDropper.open()` の結果（resolve した `sRGBHex`・reject した例外名）を `Result` へ写す純関数。
 //! 呼び出し元は `web.rs`（wasm32）。ブラウザ API に触れないため全ターゲットでテストできる。
 //! 契約（`sRGBHex` の検査・例外名の写像）は `fandhe_device::eye_dropper` が SSOT で、本モジュールは
-//! その `DeviceError` を機能 crate の `EyeDropperError` へ写すだけ。拾った色・例外の `message` は読まない・出さない。
+//! その `PickColorError` を機能 crate の `EyeDropperError` へ写すだけ。拾った色・例外の `message` は読まない・出さない。
 
 use fandhe_device::eye_dropper::{PickedColor, color_from_srgb_hex, error_from_dom_exception_name};
 

@@ -1,13 +1,13 @@
-//! Phase 11 型サンプル「付属機器のペアリング」（親 #143、Issue #740）の effect ドライバ。
+//! 付属機器のペアリングの effect ドライバ。
 //! `fandhe_core::screens::companion_device_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::CompanionDevicePicker` に機器選択画面の表示を依頼して、
 //! OS 層から届く結果を `CompletionSender` 経由で画面へ返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約（結果の三値・期限・守る範囲）の SSOT は本 crate の `contract`。
 //!
-//! # OS 別の分担（dispatch・bridge・本ファイルは #740 で最終形。後続の子はここを触らない）
+//! # OS 別の分担
 //!
-//! - Android: `src/android.rs`（#741。`CompanionDeviceManager`、API 33 以上）
+//! - Android: `src/android.rs`（`CompanionDeviceManager`、API 33 以上）
 //! - iOS: 保留（`AccessorySetupKit` を宣言すると `bluetooth-le` と両立しない）。OS 別モジュールを
 //!   置かず fallback に含める。保留を解くときは dispatch の変更を別 issue で扱う
 //! - macOS・Windows・Linux: 対応表で `no` のため `UnsupportedCompanionDevicePicker` 固定
@@ -194,7 +194,7 @@ pub(crate) fn complete_from_os(request_id: u64, result: Outcome) {
 /// Activity 再生成時（`android_main` の再実行）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の要求が発送されず飲み込まれる。
 /// 旧要求の遅延完了は id 不一致で捨てられる（関連付けの解除は OS 層の責務）。
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）でも呼ぶ。追跡は画面の effect だけが使い（公開入口の
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）でも呼ぶ。追跡は画面の effect だけが使い（公開入口の
 /// [`CompanionDevicePicker::pick`] の結果は照合で捨てられる）、空けても公開入口の待ちは失われない。
 pub fn reset_pending_tracking() {
     if let Some(b) = BRIDGE.get() {
@@ -282,7 +282,7 @@ pub fn companion_device_show_effect(
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("companion-device")
@@ -632,7 +632,7 @@ mod tests {
         }
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が追跡を空け、開き直した画面が発送できる（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が追跡を空け、開き直した画面が発送できる。
     /// [`BRIDGE`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {

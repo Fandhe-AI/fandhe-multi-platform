@@ -1,4 +1,4 @@
-//! macOS 向け進捗表示・注意喚起実装（Issue #860）。`macos/fandhe_macos_app_progress_attention.m`
+//! macOS 向け進捗表示・注意喚起実装。`macos/fandhe_macos_app_progress_attention.m`
 //! （`NSDockTile.contentView` + `display`、`requestUserAttention:NSCriticalRequest`、`build.rs` が
 //! macOS ターゲットでコンパイルする）を `unsafe extern "C"` 3 関数で呼ぶ。
 //! `unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver.rs`

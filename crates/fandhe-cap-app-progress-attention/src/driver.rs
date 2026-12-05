@@ -1,6 +1,5 @@
-//! Phase 11（親 #174）型サンプル「Dock・タスクバーの進捗表示と注意喚起」（Issue #860）の
-//! effect ドライバ。`fandhe_core::screens::app_progress_attention_show`（端末依存ゼロ）の要求を
-//! 観測し、進捗は `crate::contract::ProgressValue` で検査してから OS へ渡し、
+//! Dock・タスクバーの進捗表示と注意喚起の effect ドライバ。
+//! `fandhe_core::screens::app_progress_attention_show`（端末依存ゼロ）の要求を観測し、進捗は `crate::contract::ProgressValue` で検査してから OS へ渡し、
 //! 結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、
 //! `fandhe-cap-app-badge/src/driver.rs` の同期経路と同型）。契約と守る範囲は
 //! `contract` のモジュール doc を参照。

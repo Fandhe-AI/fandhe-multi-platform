@@ -1,4 +1,4 @@
-//! companion-device（付属機器のペアリング）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。付属機器のペアリング（`CompanionDeviceManager`）で BLE 機器を 1 台選ばせ、名前を返す（関連付けは残さない）。
+//! companion-device（付属機器のペアリング）の機能 crate（REQ-21 / TASK-21.4）。付属機器のペアリング（`CompanionDeviceManager`）で BLE 機器を 1 台選ばせ、名前を返す（関連付けは残さない）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`companion_device_show_effect`）と、画面の破棄・Activity 再生成時の
 //! `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）から）。守る範囲は 1 プロセス内の要求順序・嘘の成功の禁止・旧要求の関連付けの解除、
@@ -21,6 +21,6 @@ pub mod driver;
 
 pub use contract::*;
 pub use driver::{platform_companion_device, reset_pending_tracking};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
