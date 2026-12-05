@@ -1,19 +1,10 @@
-//! 変換候補ウィンドウの位置計算（TASK-8.5-S6 / REQ-8、Issue #187）。
+//! 変換候補ウィンドウの位置計算（TASK-8.5-S6 / REQ-8）。
 //!
-//! `docs/architecture/ime-architecture.md` §4.2 の契約により、コアは
+//! `docs/architecture/ime-architecture.md` §4.2・§4.3 により、コアは
 //! `ImeRequest::SetCursorArea { origin, size }` で**論理ピクセル座標**のカーソル矩形を
 //! プラットフォーム層へ通知する（物理ピクセル変換・スケールファクタはプラットフォーム層の
-//! 責務、winit なら `Window::set_ime_cursor_area` へ委譲）。同 §4.3 の責務分界表で
-//! 「変換候補ウィンドウの位置計算（カーソル座標 → 論理ピクセル矩形）」はコア担当と
-//! 定義されている。
-//!
-//! `docs/architecture/text-input-state-model.md` §6 は、`Composition::anchor` /
-//! `cursor` から `ImeRequest::SetCursorArea` へ渡す論理ピクセル座標を計算すると定める。
-//! `crates/fandhe-core/src/ui/text_field.rs` モジュール doc が採った先例（既存 main の
-//! 公開 API のみに依存する自己完結実装とし、後続で型統合する）を踏襲し、本モジュールは
-//! `Composition` に依存せず**プリミティブ引数（`&str` / `usize`）を取る純関数**として
-//! 実装する。`TextFieldWidget` への配線・`Composition` ベースへの引数型統合は
-//! TASK-8.5-S8（Issue #189）へ申し送る（`.claude/rules/out-of-scope-tracking.md` 準拠）。
+//! 責務、winit なら `Window::set_ime_cursor_area` へ委譲）。本モジュールは `Composition` に依存せず
+//! **プリミティブ引数（`&str` / `usize`）を取る純関数**とする。
 //!
 //! # 計算意味論
 //!
@@ -25,21 +16,14 @@
 //!
 //! 暫定計測は `text_field.rs::measure`（1 文字幅 8.0 px・行高 16.0 px の等幅近似）と
 //! 一致させる（本モジュールの [`CHAR_WIDTH`] / [`LINE_HEIGHT`] 定数）。CJK の実グリフ幅とは
-//! 乖離するが、cosmic-text 等の正確なテキスト計測 API による置換は既存の申し送り事項
-//! （crate-feature-matrix.md）と同じ扱いとし、本 issue のスコープ外とする。
+//! 乖離する。char 数ベースの計算のため、絵文字・サロゲートペアを含む preedit でも panic しない。
 //!
 //! # スコープ外事項
 //!
-//! - `ImeRequest` / `ImeEvent` 列挙自体の定義（TASK-8.5-S7 Issue #188・S23 Issue #204）。
-//! - `TextFieldWidget` への配線・`SetCursorArea` の発行タイミング制御（S8 Issue #189）。
-//! - 物理ピクセル変換・スケールファクタ（プラットフォーム層 S9〜S22）。
-//! - cosmic-text 等による正確なグリフ測定。**グリフ実測待ち**（cosmic-text 導入、
-//!   TASK-8.5-S26・Issue #207 で確認済み・既存申し送りと同一）。CHAR_WIDTH の等幅近似は
-//!   絵文字（1 char が視覚的に全角相当）でも変わらず適用されるため、preedit 内カーソルが
-//!   grapheme 境界の内部を指す場合の表示上のスナップは cosmic-text 導入後に再検討する
-//!   （S26 の残課題、S29・Issue #210 で文書化）。本モジュール自体は char 数ベースの
-//!   計算のため、絵文字・サロゲートペアを含む preedit でも panic しないことをテストで
-//!   確認済み（下記 `tests` モジュール参照）。
+//! - `TextFieldWidget` への配線・`SetCursorArea` の発行タイミング制御（`TextFieldWidget` は現在発行しない）。
+//! - cosmic-text 等による正確なグリフ測定。等幅近似は絵文字（1 char が視覚的に全角相当）にも
+//!   そのまま適用されるため、preedit 内カーソルが grapheme 境界の内部を指す場合の表示上のスナップは
+//!   cosmic-text 導入後に再検討する。
 
 use super::geometry::{Point, Rect, Size};
 
@@ -172,12 +156,12 @@ fn resolve_preedit_caret(
 /// プラットフォーム層は本関数の戻り値の原点を候補ウィンドウの基準座標として使うため
 /// （`ime-architecture.md` §4.2）、原点を左へシフトすると、フィールド右端付近で
 /// 幅の広い選択範囲・preedit キャレットに対して実際の合成範囲より手前を指す矩形を
-/// 返してしまい、候補ウィンドウの位置がずれる（Bugbot 指摘の再発防止）。
+/// 返してしまい、候補ウィンドウの位置がずれる。
 /// 原点は「フィールド範囲そのものから外れている場合」のみクランプし、
 /// 幅・高さは残りの領域に収まるよう縮めることで「フィールド内に収める」契約を満たす。
 /// このため、フィールドが極端に小さい・ゼロサイズの場合は [`CARET_WIDTH`] の
 /// 下限より矩形が小さくなることを許容する（「フィールド内に収める」が優先契約であり、
-/// 後続 issue（S8）がこれを「キャレット最小幅の欠落」として引き戻さないよう明記する）。
+/// これを「キャレット最小幅の欠落」として引き戻さない）。
 fn clamp_to_field(rect: Rect, field: Rect) -> Rect {
     let field_right = field.origin.x + field.size.width;
     let field_bottom = field.origin.y + field.size.height;
@@ -228,7 +212,7 @@ mod tests {
 
     #[test]
     fn emoji_preedit_does_not_panic_and_uses_char_count() {
-        // TASK-8.5-S26（#207）: ZWJ 連結絵文字（7 char・1 grapheme cluster）を
+        // ZWJ 連結絵文字（7 char・1 grapheme cluster）を
         // preedit に含めても panic せず、char 数ベースの等幅近似で計算されることを
         // 確認する（グリフ実測は cosmic-text 導入待ちの既知の残課題、モジュール doc 参照）。
         let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\u{200d}\u{1f466}";
@@ -307,7 +291,7 @@ mod tests {
         // buffer="abcde"(5 char)・anchor=5・preedit="XYZ"・cursor=(0,3) -> display 5..8。
         // x = 5*8=40, 素の width = 3*8=24 で右端 (40+24=64) がフィールド幅 (50) を
         // 超える。clamp_to_field は origin.x (表示上のキャレット x) を左へシフトさせず、
-        // width のみ残り領域 (50-40=10) へ縮めること（Bugbot 指摘の再発防止）。
+        // width のみ残り領域 (50-40=10) へ縮めること。
         let p = params(Size::new(50.0, 20.0), "abcde", 5, "XYZ", Some((0, 3)));
         let rect = ime_cursor_area(&p);
         assert_eq!(rect.origin.x, 5.0 * CHAR_WIDTH);

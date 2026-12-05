@@ -1,23 +1,13 @@
-//! ラベル・テキストウィジェット（TASK-8.3-S10 / S11、REQ-8 / REQ-13、Issue #105 / #106）。
+//! ラベル・テキストウィジェット（TASK-8.3-S10 / S11、REQ-8 / REQ-13）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の分解 sub-issue（10/60・11/60）。
-//! [`super::widget::Widget`] トレイト（TASK-8.3-S2 / #97）の契約を成立させる最初期の
-//! 具体ウィジェット型として、本モジュールは 2 つの独立した型を提供する。
+//! 2 つの独立した型を提供する。どちらも既存 main の公開 API のみに依存する自己完結の型で、
+//! 型統合（重複する描画・計測ロジックの一本化）は未対応（`.claude/rules/out-of-scope-tracking.md` の対象）。
 //!
-//! - [`Label`]（S10 / #105）: API 設計・基本描画を担当する型。既存の
-//!   [`super::node::Node::Text`]（状態 `S` に依存しない静的文字列）とは異なり、
-//!   状態 `S` に束縛されたテキスト表示を [`LabelSource::Bound`]（関数ポインタ限定、
-//!   REQ-13）で提供する。
-//! - [`LabelWidget`]（S11 / #106）: 状態・イベント処理（hover/press/focus 等の
-//!   インタラクション状態の実配線）を担当する型。
+//! - [`Label`] は API・基本描画を担う。状態 `S` に依存しない静的文字列の [`super::node::Node::Text`] と
+//!   異なり、状態 `S` に束縛されたテキスト表示を [`LabelSource::Bound`]（関数ポインタ限定、REQ-13）で提供する。
+//! - [`LabelWidget`] は状態・イベント処理（hover/press/focus 等のインタラクション状態の実配線）を担う。
 //!
-//! S10 と S11 はそれぞれ既存 main の公開 API のみに依存する自己完結の型として
-//! 独立に実装している（`ui::hit_test` / `ui::catalog` 等が採ったのと同じ判断）。
-//! 両者は名前が異なり実体も独立しているため統合を行わず両立させる。
-//! 型統合（重複する描画・計測ロジックの一本化）は別 issue のスコープとし、
-//! `.claude/rules/out-of-scope-tracking.md` のフロー対象として追跡する。
-//!
-//! **実描画の経路**（Issue #1427）: `fandhe-render-egui`（`Node::Widget` の `Label` 分岐）は
+//! **実描画の経路**: `fandhe-render-egui`（`Node::Widget` の `Label` 分岐）は
 //! [`Widget::as_any`] で [`Label`] へ downcast し、クローンを `sync_from_state` してから
 //! `text()` を読んで `ui.label` で描く。`Stack` / `Grid` / `Card` / `Tooltip` の子としても描かれる。
 //! **[`LabelWidget`] は描かれない**（`Screen` のビルダーも無い。文字は `Label` か `.text()` /
@@ -28,9 +18,7 @@
 //! （`fandhe-web-dom`）・`to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>`
 //! 共有参照のみを持ち `sync_from_state` を呼べないため、`Node::Widget` 経由で
 //! 組み込んだ本モジュールのウィジェットは現状これらのバックエンドでは無出力
-//! （プレースホルダ）のままとなる。S3（#98）が reconcile/sync パスを確立するまで
-//! この契約は変更しない。本モジュールが提供するのは `Widget::paint` 自体の実装と、
-//! `WidgetHarness` 等を通じた直接呼び出し経路での検証までである。
+//! （プレースホルダ）のままとなる。reconcile/sync パスが確立するまでこの契約は変更しない。
 
 use crate::state::ReadFn;
 
@@ -83,7 +71,7 @@ impl<S> Clone for LabelSource<S> {
     }
 }
 
-/// ラベル・テキストウィジェット（TASK-8.3-S10 / Issue #105）。
+/// ラベル・テキストウィジェット（TASK-8.3-S10）。
 ///
 /// [`Widget<S>`] を実装する最初期の具体型。`sync_from_state` で更新される表示
 /// キャッシュ（`cached_text`）を保持し、`paint` は常にこのキャッシュ値のみを
@@ -233,7 +221,7 @@ impl<S: 'static> Widget<S> for Label<S> {
     }
 
     /// 描画バックエンド（`fandhe-render-egui`）が具象型へ downcast して `text()` を読み、
-    /// コンテナの子の文字を描くための口（Issue #1427）。
+    /// コンテナの子の文字を描くための口。
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
@@ -265,10 +253,9 @@ impl<S: 'static> Widget<S> for Label<S> {
     }
 }
 
-/// ラベル・テキストウィジェット（TASK-8.3-S11 で新設する自己完結の最小実装）。
+/// ラベル・テキストウィジェット（TASK-8.3-S11、自己完結の最小実装）。
 ///
-/// `measure` / `paint` は元々 S10（#105）の基本描画実装がスコープであったため、
-/// 本型では状態・イベント処理を単体で検証可能にするための暫定実装（文字数に応じた
+/// `measure` / `paint` は状態・イベント処理を単体で検証可能にするための暫定実装（文字数に応じた
 /// 素朴な計測、`PaintCommand::Text` への変換のみ）を提供する。正式なテキスト
 /// レイアウト（`cosmic-text` 等、TASK-8.4 以降）への置き換え、および [`Label`]
 /// との型統合は別作業のスコープとする。
@@ -600,7 +587,7 @@ mod tests {
     }
 
     /// `Widget<S>: Send + Sync` 境界を `Label<S>` が満たすことの静的アサーション
-    /// （PR #357 レビュー指摘対応と同じ回帰防止パターン、widget.rs 参照）。
+    /// （widget.rs と同じ回帰防止パターン）。
     #[test]
     fn label_is_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}

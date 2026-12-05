@@ -1,52 +1,26 @@
-//! タブウィジェットの状態・イベント処理実装（TASK-8.3-S53 / REQ-8、Issue #148）。
+//! タブバーウィジェット [`TabBarWidget`] の状態・イベント処理（TASK-8.3-S53 / REQ-8）。
 //!
-//! `RadioGroupWidget`（#118）と同じ判断（既存 main の公開 API のみに依存する
-//! 自己完結実装とし、`tabs::Tabs` との型統合は後工程へ委ねる）を踏襲し、
-//! [`Widget<S>`] を実装する最小のタブバー型 [`TabBarWidget`] として実装する
-//! （`measure` / `paint` は暫定実装）。
-//!
-//! **命名の衝突回避**（`.claude/rules/out-of-scope-tracking.md` 隣接の設計判断）:
-//! `tabs.rs` / `tabs::Tabs<S>` との file-add 衝突を避けるため、本ファイルは
-//! `tab_bar.rs`、型名は `TabBarWidget<S>` / `TabBarInput` とする（`text_input.rs`/
-//! `text_field.rs`、`scroll_view.rs`/`scroll_view_widget.rs` と同じ分離判断）。
-//! `tabs::Tabs` との型統合は行わない。
-//!
-//! タブはラジオボタングループと同じ「**排他選択**」が本質のウィジェットのため、
-//! `RadioGroupWidget`（`super::radio_group`）を最重要の設計参照とし、以下を本 issue の
-//! 設計判断とする。
+//! 既存 main の公開 API のみに依存する自己完結実装で、`measure` / `paint` は暫定実装。
+//! `tabs.rs` / `tabs::Tabs<S>` との衝突を避けて `tab_bar.rs`・`TabBarWidget<S>` / `TabBarInput` と
+//! 名付け、`tabs::Tabs` とは型を統合しない。タブは「**排他選択**」が本質のため、
+//! `RadioGroupWidget`（`super::radio_group`）を設計の基準にする。
 //!
 //! - 選択中タブの SSOT はアプリ状態 `S`（`Option<usize>`）に置く（設計文書 §3 二層モデル）。
 //!   ウィジェットは表示キャッシュ（`cached_selected`）のみを保持し、`&mut S` には触れない。
-//! - 選択確定（ポインタ・キーボードいずれも）は既存の
-//!   [`crate::state::Event::ButtonClicked`]（タブラベル）を返すのみとし、widget 層は
-//!   `&mut S` に一切触れない（`RadioGroupWidget` と同じブリッジ設計。状態書き換えの
-//!   単一ソースを `StateStore::dispatch` に保つ）。専用バリアント `Event::TabSelected` の
-//!   新設・`WidgetId` ベースディスパッチ統合は本 issue のスコープ外とする（PR 本文に記録、
-//!   `.claude/rules/out-of-scope-tracking.md` 準拠）。
-//! - 範囲外インデックス（`labels.len()` 以上）は `None` へ安全側でクランプし、panic
-//!   させない（`.claude/rules/coding-rust.md` のエラーハンドリング方針）。
-//! - タブヘッダは横一列として扱い、[`TabBarWidget::tab_at`] で x 座標からヘッダ
-//!   インデックスを解決する（ラベル幅 + 左右パディングの累積幅で行内位置を解決）。
-//!   press したタブを `pressed_tab` で追跡し、**同一タブ上での release のみ**確定
-//!   イベントを発火する（press → 領域外へ exit → release では発火しない）。確定時は
-//!   `focused_index` も確定タブへ同期する（`RadioGroupWidget` の Bugbot 指摘
-//!   「Pointer select skips focus update」の再発防止）。
-//! - キーボード操作は生キーコード・文字列を扱わず、意味づけ済みの列挙 [`TabBarInput`]
-//!   のみで構成する（`RadioGroupInput` / `widget::InteractionInput` と同じ設計判断で
-//!   OWASP A03 対策を型レベルで担保する、`.claude/rules/security.md` 準拠）。
-//!   `FocusNext` / `FocusPrev`（矢印キー相当）はタブ間の roving focus をラップアラウンドで
-//!   移動し **selection-follows-focus**（WAI-ARIA Tabs の automatic activation。
-//!   `RadioGroupWidget` と挙動を統一）する。`Select`（Space/Enter 相当）はフォーカス中
-//!   タブの確定イベントを発火する。`focused`（タブバーがフォーカスを保持）かつ非
-//!   disabled のときのみ受け付け、空のタブリストでは常に `None` を返す（panic させない）。
+//! - 選択確定（ポインタ・キーボードいずれも）は既存の [`crate::state::Event::ButtonClicked`]
+//!   （タブラベル）を返すのみとし、状態書き換えの単一ソースを `StateStore::dispatch` に保つ。
+//! - 範囲外インデックス（`labels.len()` 以上）は `None` へ安全側でクランプし、panic させない。
+//! - ポインタ: [`TabBarWidget::tab_at`] が x 座標からヘッダを解決し、press したタブと同一タブ上の
+//!   release のみ確定する（[`TabBarWidget::release`] 参照）。
+//! - キーボード: 生キーコード・文字列を扱わず、意味づけ済みの列挙 [`TabBarInput`] のみで構成する
+//!   （OWASP A03 対策を型レベルで担保、`.claude/rules/security.md`）。roving focus と
+//!   selection-follows-focus の規則は [`TabBarWidget::handle_input`] 参照。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: reconcile パス
-//! （`&mut self` を `Node::Widget` へ届ける経路）は S3 以降も未確立であり、本モジュールの
-//! `sync_from_state` は現時点でユニットテストからのみ駆動される。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: reconcile パス（`&mut self` を
+//! `Node::Widget` へ届ける経路）は未確立で、`sync_from_state` は現時点でユニットテストからのみ駆動される。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! `Event::TabSelected` 専用バリアントの新設・`WidgetId` ベースディスパッチ統合、
-//! S52（#147）マージ後の型統合、実描画確認（フォーカスリング等の視覚表現）。
+//! **スコープ外**: `Event::TabSelected` 専用バリアントの新設・`WidgetId` ベースディスパッチ統合、
+//! `tabs::Tabs` との型統合、実描画確認（フォーカスリング等の視覚表現）。
 
 use crate::state::{Event, ReadFn};
 
@@ -91,7 +65,7 @@ fn tab_width(label: &str) -> f32 {
     label.chars().count() as f32 * APPROX_CHAR_WIDTH + TAB_PADDING
 }
 
-/// タブバーへのキーボード入力を表す列挙（本 issue の核心）。
+/// タブバーへのキーボード入力を表す列挙。
 ///
 /// 外部由来の生キーコード・文字列を一切扱わず、意味づけ済みの列挙のみで構成する
 /// ことで OWASP A03（インジェクション）対策を型レベルで担保する
@@ -108,7 +82,7 @@ pub enum TabBarInput {
     Select,
 }
 
-/// タブバーウィジェット（TASK-8.3-S53 で新設する自己完結の実装）。
+/// タブバーウィジェット（TASK-8.3-S53、自己完結の実装）。
 ///
 /// `Debug` / `Clone` は手動実装する（`RadioGroupWidget` / `Checkbox` と同じく、状態型 `S`
 /// を所有していないため `derive` マクロが自動付与する `S: Debug` / `S: Clone` という
@@ -270,7 +244,7 @@ impl<S> TabBarWidget<S> {
         None
     }
 
-    /// ポインタ押下を記録する（本 issue の核心）。
+    /// ポインタ押下を記録する。
     ///
     /// `tab_at` で解決したヘッダを `pressed_tab` として追跡し、この時点ではまだ確定
     /// イベントを発火しない（確定は [`Self::release`] が同一タブ上でのみ行う）。
@@ -284,7 +258,7 @@ impl<S> TabBarWidget<S> {
     }
 
     /// ポインタ解放を処理し、press 時と同一タブ上での release のみ確定イベントを
-    /// 発火する（本 issue の核心）。
+    /// 発火する。
     ///
     /// press → 領域外へ exit（[`Self::cancel_press`]）→ release という経路では
     /// `pressed_tab` が既に `None` のため発火しない。press したタブと異なるタブ上で
@@ -294,8 +268,7 @@ impl<S> TabBarWidget<S> {
     ///
     /// 確定イベントを発火する分岐では `focused_index` も確定したタブへ同期する
     /// （roving focus とポインタ確定の位置がずれると、直後の `FocusNext` /
-    /// `FocusPrev` / `Select` がポインタ操作前のフォーカス位置から動作してしまうため。
-    /// `RadioGroupWidget` の Bugbot 指摘「Pointer select skips focus update」対応）。
+    /// `FocusPrev` / `Select` がポインタ操作前のフォーカス位置から動作してしまうため）。
     pub fn release(
         &mut self,
         point: (f32, f32),
@@ -344,7 +317,7 @@ impl<S> TabBarWidget<S> {
         }
     }
 
-    /// キーボード操作を処理する（本 issue の核心、WAI-ARIA Tabs 準拠の最小実装）。
+    /// キーボード操作を処理する（WAI-ARIA Tabs 準拠の最小実装）。
     ///
     /// `focused`（タブバーがフォーカス保持）かつ非 disabled のときのみ受け付ける。
     /// 空のタブリストでは常に `None` を返し panic させない。`FocusNext` / `FocusPrev` は
@@ -613,8 +586,7 @@ mod tests {
 
     #[test]
     fn press_then_release_on_same_tab_updates_focused_index() {
-        // RadioGroupWidget の Bugbot 指摘「Pointer select skips focus update」の
-        // 回帰テスト。ポインタでタブを確定した後、roving focus がそのタブへ追従して
+        // ポインタでタブを確定した後、roving focus がそのタブへ追従して
         // いないと直後の FocusNext/FocusPrev/Select がポインタ操作前の位置から動作
         // してしまう。
         let mut bar: TabBarWidget<TabState> =

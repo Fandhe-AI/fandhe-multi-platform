@@ -1,51 +1,28 @@
-//! ツールチップウィジェット `Tooltip<S>`（TASK-8.3-S55 / REQ-8、Issue #150）。
+//! ツールチップウィジェット `Tooltip<S>`（TASK-8.3-S55 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の分解
-//! sub-issue（55/60）。ツールチップの API 設計・基本描画を担い、
-//! `Widget<S>` トレイト（TASK-8.3-S2 / #97）と、先行ウィジェットが確立した
-//! 以下のパターンを組み合わせて [`Tooltip`] を新設する。
-//!
-//! - テキストの状態束縛（[`super::label::Label`] S10 / [`super::image::Image`] S34）:
-//!   本文の SSOT はアプリ状態 `S`（[`TooltipSource::Bound`]）または構築時の固定値
-//!   （[`TooltipSource::Static`]）。ウィジェットは [`crate::state::ReadFn`] 経由の
-//!   [`Widget::sync_from_state`] で表示用キャッシュ `cached_text` を更新するのみで、
-//!   中間編集状態を持たない。
-//! - 可視状態に応じた描画切替（[`super::dialog::Dialog`] S46）: `visible == false` の
-//!   間、ツールチップのバブルは「存在しないもの」として扱う（`paint` に一切含めない）。
-//!   `Dialog` と異なり表示制御をアプリ状態 `S` へ束縛せず、明示 API
-//!   [`Tooltip::show`] / [`Tooltip::hide`] のみで切り替える最小可視モデルとする
-//!   （hover 起因の表示・遅延タイマーは S56 のスコープ、モジュール doc 下部参照）。
-//! - コンテナ型のアンカー保持（[`super::dialog::Dialog::with_content`] /
-//!   [`super::scroll_view::ScrollView`] S40）: ツールチップが装飾する対象
-//!   `anchor: Option<Box<dyn Widget<S>>>` を保持し、`sync_from_state` / `hit_test` は
-//!   アンカーへ委譲するのみで `S` へ直接触れない。
-//!
-//! - **`measure`**: アンカーの計測結果をそのまま返す（アンカーなしはゼロ寸法）。
-//!   ツールチップのバブルはオーバーレイでありレイアウト空間を消費しない、という
-//!   本ウィジェットの中核セマンティクス。
+//! - 本文の SSOT はアプリ状態 `S`（[`TooltipSource::Bound`]）または構築時の固定値
+//!   （[`TooltipSource::Static`]）。[`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] で
+//!   表示用キャッシュ `cached_text` を更新するのみで、中間編集状態を持たない。
+//! - 可視状態はアプリ状態 `S` へ束縛せず、明示 API [`Tooltip::show`] / [`Tooltip::hide`] のみで
+//!   切り替える最小可視モデル。`visible == false` の間、バブルは `paint` に一切含めない。
+//! - 装飾対象 `anchor: Option<Box<dyn Widget<S>>>` を保持し（[`super::dialog::Dialog::with_content`]
+//!   と同型）、`sync_from_state` / `hit_test` はアンカーへ委譲するのみで `S` へ直接触れない。
+//! - **`measure`**: アンカーの計測結果をそのまま返す（アンカーなしはゼロ寸法）。バブルは
+//!   オーバーレイでありレイアウト空間を消費しない、という本ウィジェットの中核セマンティクス。
 //! - **`paint`**: アンカーの `paint` 結果に続けて、`visible && !disabled` のときのみ
-//!   `[Rect（バブル背景）, Text(cached_text)]` を連結する。非表示時はバブル分を
-//!   一切出さない（`Dialog` の「閉=不存在」前例と同じ判断）。`PaintCommand` は拡張しない
-//!   （`Text(String)` / `Rect` の 2 種のまま、3 バックエンドのプレースホルダ契約に
-//!   波及するため安全側に倒す — `Dialog` / `Tabs` と同じ判断）。
-//! - **`hit_test`**: アンカーへ委譲する（アンカーなしは常に `false`）。バブル自体は
-//!   非インタラクティブ（ツールチップは装飾であり操作対象ではない）。
-//! - [`super::widget::AccessibilityRole::Tooltip`] を本ウィジェット専用のロールとして
-//!   `widget.rs` へ加法的に追加する（`accesskit::Role::Tooltip` へ対応予定）。
+//!   `[Rect（バブル背景）, Text(cached_text)]` を連結する。`PaintCommand` は拡張しない
+//!   （`Text(String)` / `Rect` の 2 種のまま。3 バックエンドのプレースホルダ契約に波及するため）。
+//! - **`hit_test`**: アンカーへ委譲する（アンカーなしは常に `false`）。バブル自体は非インタラクティブ。
+//! - ロールは [`super::widget::AccessibilityRole::Tooltip`]（`accesskit::Role::Tooltip` へ写る）。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この契約を
-//! 変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`（`fandhe-core`）・
+//! `convert_node`（`fandhe-web-dom`）・`to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>` の
+//! 共有参照のみで走査するため、`&mut self` を要求する [`Widget::sync_from_state`] を呼ぶ経路が
+//! 存在しない。この契約を変更しない。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) hover 起因の表示・非表示、表示遅延タイマー、`InteractionInput` 配線（S56 / #151）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S57 / #152）、
-//! (c) バブルの配置（上下左右）・座標・z-order（`PaintCommand` に座標・レイヤが表現
-//! できないため拡張を見送り、`Dialog` S46 (c) と同じ判断）、
-//! (d) バブル内リッチコンテンツ（テキスト以外）、
-//! (e) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）。
+//! **スコープ外**: 本型での hover 起因の表示・非表示・表示遅延タイマー・`InteractionInput` 配線
+//! （可視性の状態機械は別型 `TooltipWidget`（`tooltip_widget.rs`）が持つ）、バブルの配置（上下左右）・
+//! 座標・z-order（`PaintCommand` に座標・レイヤを表現できないため）、バブル内リッチコンテンツ（テキスト以外）。
 
 use super::widget::{
     AccessibilityRole, InteractionState, Measurement, PaintCommand, VisualState, Widget, WidgetId,
@@ -108,8 +85,8 @@ pub struct Tooltip<S> {
     /// 同型のコンテナパターン）。`measure` / `hit_test` はアンカーへ委譲する。
     anchor: Option<Box<dyn Widget<S>>>,
     /// バブルの表示・非表示。既定は `false`（[`Self::fixed`] / [`Self::bound`] 参照）。
-    /// S55 では明示 API [`Self::show`] / [`Self::hide`] のみで切り替える最小可視モデル
-    /// とし、hover 起因の表示・遅延タイマーは S56（#151）のスコープとする。
+    /// 明示 API [`Self::show`] / [`Self::hide`] のみで切り替える最小可視モデルで、
+    /// hover 起因の表示・遅延タイマーは持たない。
     visible: bool,
     interaction: InteractionState,
 }
@@ -204,7 +181,7 @@ impl<S: 'static> Tooltip<S> {
         self.interaction.visual_state()
     }
 
-    /// バブルを表示状態にする（明示 API、hover 連動は S56 のスコープ）。
+    /// バブルを表示状態にする（明示 API、hover 連動は持たない）。
     pub fn show(&mut self) {
         self.visible = true;
     }

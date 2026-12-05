@@ -1,49 +1,32 @@
-//! アイコンウィジェット `Icon<S>`（TASK-8.3-S37 / REQ-8 / REQ-9 / REQ-13、Issue #132）。
+//! アイコンウィジェット `Icon<S>`（TASK-8.3-S37 / REQ-8 / REQ-9 / REQ-13）。
 //!
-//! `Widget<S>` トレイト（TASK-8.3-S2 / #97）と、表示専用・ソース識別子ベースという点で
-//! 最も近い同型の先行ウィジェット [`super::image::Image`]（#129）が確立したパターンを
-//! 踏襲し、`Widget<S>` を実装する具体型 [`Icon`] が基本描画（sync_from_state /
-//! measure / paint / hit_test / accessibility_role）を実装する。
+//! `Node<S>` enum は温存し `Node::Widget(Box<dyn Widget<S>>)` 経由でツリーへ組み込む
+//! （`docs/architecture/widget-architecture.md` §4.1）。
 //!
-//! 設計文書 `docs/architecture/widget-architecture.md` §4.1 の方針に従い、
-//! `Node<S>` enum は温存し `Node::Widget(Box<dyn Widget<S>>)` 経由でツリーへ組み込む。
-//!
-//! - アイコン名（識別子）の SSOT はアプリ状態 `S`（[`IconSource::Bound`]）または構築時の
-//!   固定値（[`IconSource::Static`]）。ウィジェットは [`crate::state::ReadFn`] 経由の
-//!   [`Widget::sync_from_state`] で表示用キャッシュ `cached_name` を更新するのみで、
-//!   中間編集状態を持たない（`Image` と同じ構造上の理由）。
-//! - アイコン名は閉じた列挙型 [`IconName`]（#1437）。「知らない名前」を型で作れなくし、
-//!   描画側に未知名の分岐を持たせない。各名前は Unicode の記号 1 文字（[`IconName::glyph`]）へ
-//!   写る。`fandhe-core` は記号の字面を持つだけで、フォントの解決・アセット I/O は一切
-//!   行わない（ヘッドレス）。egui は記号専用の family（既定フォントの emoji-icon-font・Noto Emoji）へ、
-//!   web-dom は同じ文字をテキストとして出す。
-//! - [`super::widget::AccessibilityRole::Image`] を共用する（`widget.rs` は変更しない）。
-//!   accesskit にアイコン専用ロールは存在せず `Role::Image` が包含するため、プラット
-//!   フォームロールが区別しない場合に専用バリアントを立てない判断
-//!   （`ProgressBar` / `Spinner` が `AccessibilityRole::ProgressIndicator` を共用する
-//!   前例と同じ判断）。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約に波及するため安全側に倒す — `Image` と同じ判断）。描画列は
-//!   `[Rect（アイコンプレースホルダ枠）, Text(label)]` とする。`label` はアクセシビリティ
-//!   ラベル（開発者指定）で、`Text` へ出すのはこれだけ。アイコン名は閉じた列挙型で外部の文字列
-//!   ではないが、ヘッドレスの `paint` には記号も出さない（`Image` の alt 方式と揃える）。
-//! - サイズ（`size`）は正方形の 1 辺長として構築時に数値健全性を担保する: 非有限値
-//!   （NaN/inf）または `<= 0.0` の場合は既定寸法（`DEFAULT_ICON_SIZE`。egui・web-dom が描く大きさ）へ
-//!   フォールバックする（`Slider::normalize_range` / `Image::normalize_intrinsic_size` と
-//!   同型の安全側判断、OWASP A04 相当）。
+//! - アイコン名の SSOT はアプリ状態 `S`（[`IconSource::Bound`]）または構築時の固定値
+//!   （[`IconSource::Static`]）。[`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] で
+//!   表示用キャッシュ `cached_name` を更新するのみで、中間編集状態を持たない。
+//! - アイコン名は閉じた列挙型 [`IconName`]。「知らない名前」を型で作れなくし、描画側に未知名の分岐を
+//!   持たせない。各名前は Unicode の記号 1 文字（[`IconName::glyph`]）へ写る。`fandhe-core` は記号の
+//!   字面を持つだけで、フォントの解決・アセット I/O は一切行わない（ヘッドレス）。
+//! - ロールは [`super::widget::AccessibilityRole::Image`] を共用する（accesskit にアイコン専用ロールは
+//!   無く `Role::Image` が包含するため）。
+//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま。3 バックエンドの
+//!   プレースホルダ契約に波及するため）。描画列は `[Rect（アイコンプレースホルダ枠）, Text(label)]`。
+//!   `label` はアクセシビリティラベル（開発者指定）で、`Text` へ出すのはこれだけ。アイコン名は閉じた列挙型で
+//!   外部の文字列ではないが、ヘッドレスの `paint` には記号も出さない（`Image` の alt 方式と揃える）。
+//! - サイズ（`size`）は正方形の 1 辺長。非有限値（NaN/inf）または `<= 0.0` の場合は構築時に既定寸法
+//!   （`DEFAULT_ICON_SIZE`。egui・web-dom が描く大きさ）へフォールバックする（OWASP A04 相当）。
 //!
 //! **sync の経路**（[`super::widget`] モジュール doc 参照）: `render_headless`（`fandhe-core`）・
 //! `to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため
-//! [`Widget::sync_from_state`] を呼べず、`Node::Widget` を状態非依存のプレースホルダとして扱う。
-//! 一方 `fandhe-render-egui` と `fandhe-web-dom`（`convert_icon_widget`）は `clone_box` した複製へ
-//! `sync_from_state` をかけて読むので、`icon_bound` は状態に追従して描かれる。
+//! [`Widget::sync_from_state`] を呼べず、`Node::Widget` を状態非依存のプレースホルダとして扱う
+//! （この契約を変更しない）。一方 `fandhe-render-egui` と `fandhe-web-dom`（`convert_icon_widget`）は
+//! `clone_box` した複製へ `sync_from_state` をかけて読むので、`icon_bound` は状態に追従して描かれる。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) SVG / アイコンフォントの同梱・tint / テーマ配色（#1437 では egui の既定フォントの記号に
-//! 写す。swiftui-bridge は `Node::Widget` を型を問わず共通の変換にしているため未対応）、
-//! (b) タップ可能アイコン等の状態・イベント処理（S38 / #133）、
-//! (c) `WidgetCatalog` 登録・テスト網羅拡充（S39 / #134）、
-//! (d) `render_headless`・swiftui-bridge が `sync_from_state` を呼ばないこと（上記「sync の経路」参照、既存契約を変更しない）。
+//! **スコープ外**: SVG / アイコンフォントの同梱・tint / テーマ配色（egui は既定フォントの記号で描く。
+//! swiftui-bridge は `Node::Widget` を型を問わず共通の変換にしているため未対応）、タップ可能アイコン等の
+//! イベント処理（インタラクション状態は別型 `IconWidget`（`icon_widget.rs`）が持つ）。
 
 use crate::state::ReadFn;
 
@@ -61,7 +44,7 @@ const DEFAULT_ICON_SIZE: f32 = 24.0;
 /// 1 行で済み、`ALL` と `glyph` の食い違いを作らない）。
 macro_rules! icon_names {
     ($($(#[$doc:meta])* $variant:ident => $glyph:literal,)+) => {
-        /// アイコンの名前（閉じた語彙、#1437）。`Screen::icon` / `Screen::icon_bound` へ渡す。
+        /// アイコンの名前（閉じた語彙）。`Screen::icon` / `Screen::icon_bound` へ渡す。
         ///
         /// 文字列ではなく列挙型にして、綴りの誤りや未対応の名前をコンパイル時に弾く
         /// （AI 型安全 DSL、REQ-13）。各名前は [`Self::glyph`] の Unicode 記号 1 文字へ写り、
@@ -398,7 +381,7 @@ impl<S: 'static> Widget<S> for Icon<S> {
     }
 
     /// アイコンは表示専用要素であり、常に `false` を返す（`Image::hit_test` と同じ
-    /// 安全側の判断）。タップ可能アイコン等の対話は後続工程（S38）で再検討する。
+    /// 安全側の判断）。タップ可能アイコン等の対話はスコープ外。
     fn hit_test(&self, _point: (f32, f32), _origin: (f32, f32), _size: Measurement) -> bool {
         false
     }
@@ -424,7 +407,7 @@ impl<S: 'static> Widget<S> for Icon<S> {
     }
 
     /// 描画バックエンド（`fandhe-render-egui`・`fandhe-web-dom`）が具象型へ downcast して
-    /// [`Icon::name`] を読むための口（#1437）。
+    /// [`Icon::name`] を読むための口。
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
@@ -473,7 +456,7 @@ mod tests {
         state.active_icon
     }
 
-    // 語彙（#1437）
+    // 語彙
 
     #[test]
     fn glyphs_are_distinct_single_chars() {

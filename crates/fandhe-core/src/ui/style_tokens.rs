@@ -1,42 +1,28 @@
-//! 基本ウィジェット（Action/Input/Display カテゴリ）へのトークン適用配線
-//! （TASK-8.4-S14、Issue #170）。
+//! 基本ウィジェット（Action/Input/Display カテゴリ）へのトークン適用配線（TASK-8.4-S14）。
 //!
-//! 親 issue #156（TASK-8.4「デザイントークン基盤」）の分解 sub-issue。S1〜S13 が
-//! `crate::token` に実装したスキーマ・解決エンジン・色/タイポグラフィ/スペーシング/
-//! アニメーション値型と、TASK-8.3 が `ui::widget` に実装したウィジェット共通トレイト
-//! （[`super::widget::Widget`]・[`super::widget::StateStyles`]）を橋渡しする
-//! 中核モジュールである。
+//! `crate::token` のスキーマ・解決エンジン・値型と、`ui::widget` のウィジェット共通トレイト
+//! （[`super::widget::Widget`]・[`super::widget::StateStyles`]）を橋渡しする。
 //!
-//! - [`StyleTokenRefs`]: 1 状態分のスタイルスロット（背景・前景・タイポグラフィ）を
-//!   `TokenRef` の束として表現する。[`super::widget::StateStyles`] を
-//!   `T = StyleTokenRefs` でインスタンス化することで、状態別（Idle/Hovered/Pressed/
-//!   Disabled）のトークン参照を表現できる。
+//! - [`StyleTokenRefs`]: 1 状態分のスタイルスロット（背景・前景・タイポグラフィ）を `TokenRef` の束として
+//!   表す。`StateStyles<StyleTokenRefs>` で状態別（Idle/Hovered/Pressed/Disabled）のトークン参照を表す。
 //! - [`ResolvedWidgetStyle`]: 解決済み具体値（`ColorValue` / `TypographyValue`）の束。
 //!   [`super::widget::PaintCommand::StyledRect`] / `StyledText` へそのまま渡せる形。
 //! - [`resolve_widget_style`]: `StateStyles<StyleTokenRefs>` から `VisualState` に
 //!   応じたスロットを選び、`TokenResolver` 経由で具体値まで解決する。
-//! - `action_style_refs` / `input_style_refs` / `display_style_refs`: ウィジェット種別
-//!   ごとの既定マッピング（セマンティックロール → スロットの構造のみを定義し、
-//!   具体色値はテーマの `TokenSet`（S16、#172 以降のスコープ）が決める）。
-//! - [`style_paint_commands`]: 無スタイルの `paint()` 出力（`Rect` / `Text` のみから
-//!   成る列）を、解決済み具体値へ機械的に写像するヘルパー。個々の描画構造（矩形の
-//!   個数・テキストの有無条件）は各ウィジェットの `paint()` が既に確定しているため、
-//!   `paint_styled` は「同じ構造のまま色・タイポグラフィだけを差し替える」薄い
-//!   オーバーライドに徹する（`Button` のみ `style` フィールドで種別を明示保持する
-//!   例示実装とし、他の基本ウィジェットは本ヘルパー経由の軽量配線に留める設計判断、
-//!   `.claude/rules/out-of-scope-tracking.md` 準拠で PR 本文に記録する）。
+//! - `action_style_refs` / `input_style_refs` / `display_style_refs`: ウィジェット種別ごとの既定マッピング
+//!   （セマンティックロール → スロットの構造のみ。具体色値はテーマの `TokenSet` が決める）。
+//! - [`style_paint_commands`]: 無スタイルの `paint()` 出力（`Rect` / `Text` のみ）を、解決済み具体値へ
+//!   機械的に写像する。描画構造は各ウィジェットの `paint()` が確定済みのため、`paint_styled` は
+//!   同じ構造のまま色・タイポグラフィだけを差し替える薄いオーバーライドに徹する（`style` フィールドで
+//!   種別を明示保持するのは `Button` のみで、他の基本ウィジェットは本ヘルパー経由で配線する）。
 //!
-//! 解決失敗（未定義キー・型不一致等）は `Err` を返し panic しない
-//! （coding-rust.md の panic 禁止方針）。呼び出し元（各ウィジェットの
-//! [`super::widget::Widget::paint_styled`] オーバーライド）は `Err` を
-//! 無スタイル描画列へのフォールバックとして扱う契約とする。
+//! 解決失敗（未定義キー・型不一致等）は `Err` を返し panic しない。呼び出し元（各ウィジェットの
+//! [`super::widget::Widget::paint_styled`] オーバーライド）は `Err` を無スタイル描画列へのフォールバック
+//! として扱う契約とする。
 //!
-//! TASK-8.4-S19（#175）以降、内部の色・タイポグラフィ解決は
-//! `crate::token::typed::TypedTokenRef` へ委譲し（`resolve_color` /
-//! `resolve_typography` 参照）、重複していた型不一致検出ロジックを一本化した。
-//! `StyleTokenRefs` の公開フィールド型（`Option<TokenRef>`）自体は破壊的変更を
-//! 避けるため変更せず、`with_background_typed` 等の加法的な型付きビルダーを
-//! 追加するに留める（型付きフィールド化は別 issue の申し送り事項）。
+//! 色・タイポグラフィの解決は `crate::token::typed::TypedTokenRef` へ委譲する（`resolve_color` /
+//! `resolve_typography` 参照）。`StyleTokenRefs` の公開フィールド型（`Option<TokenRef>`）は破壊的変更を
+//! 避けるため変えず、型付きの設定は `with_background_typed` 等のビルダーで行う（型付きフィールド化は未対応）。
 
 #[cfg(test)]
 use crate::token::TokenValue;
@@ -86,11 +72,11 @@ impl StyleTokenRefs {
         self
     }
 
-    /// 背景色トークン参照を型付き参照から設定する（TASK-8.4-S19、#175。
+    /// 背景色トークン参照を型付き参照から設定する（TASK-8.4-S19。
     /// [`Self::with_background`] の加法的な型安全版。フィールドの型自体は
     /// 無型 `Option<TokenRef>` のまま変更しない — 破壊的変更を避けるため
     /// `TypedTokenRef<ColorKind>` を内部で無型化して格納する。DSL 生成コードが
-    /// カテゴリを型で保証したうえで渡せる入口として追加した）。
+    /// カテゴリを型で保証したうえで渡せる入口）。
     pub fn with_background_typed(mut self, token_ref: ColorTokenRef) -> Self {
         self.background = Some(token_ref.into_ref());
         self
@@ -128,19 +114,17 @@ pub struct ResolvedWidgetStyle {
 
 /// 単一のトークン参照を色値として解決する。
 ///
-/// TASK-8.4-S19（#175）以降は `token::typed::TypedTokenRef<ColorKind>` への
-/// 一時的な持ち上げ（`ColorTokenRef::from_ref`）を経由して解決する薄いラッパーへ
-/// 委譲しており、型不一致検出ロジックの実体は `typed.rs` の 1 箇所に集約されている
+/// `token::typed::TypedTokenRef<ColorKind>` への一時的な持ち上げ（`ColorTokenRef::from_ref`）を
+/// 経由して解決する。型不一致検出ロジックの実体は `typed.rs` の 1 箇所に集約されている
 /// （`resolver.resolve` の結果が `TokenValue::Color` であることを検証し、不一致は
-/// `TokenError::TypeMismatch` として報告する挙動自体は変更しない。
-/// `semantic_color::resolve_semantic_color` と同じ安全網、`token/semantic_color.rs`
-/// 参照）。
+/// `TokenError::TypeMismatch` として報告する。`semantic_color::resolve_semantic_color` と
+/// 同じ安全網、`token/semantic_color.rs` 参照）。
 fn resolve_color(resolver: &TokenResolver, token_ref: &TokenRef) -> Result<ColorValue, TokenError> {
     ColorTokenRef::from_ref(token_ref.clone()).resolve(resolver)
 }
 
 /// 単一のトークン参照をタイポグラフィ値として解決する（[`resolve_color`] と同型。
-/// TASK-8.4-S19（#175）以降は `TypographyTokenRef` への委譲）。
+/// `TypographyTokenRef` へ委譲する）。
 fn resolve_typography(
     resolver: &TokenResolver,
     token_ref: &TokenRef,
@@ -198,7 +182,7 @@ fn body_typography_ref() -> Result<TokenRef, TokenError> {
 ///
 /// 背景 = `Primary`、前景 = `OnPrimary`、タイポグラフィ = `typography.body`。
 /// Disabled はセマンティックロールを `Surface`/`OnSurface`（減衰表現）へ切り替える
-/// 構造のみを定義し、実際の減衰量（不透明度調整等）の最終調整は S16（#172）に委ねる。
+/// 構造のみを定義し、実際の減衰量（不透明度調整等）の最終調整は TASK-8.4-S16 に委ねる。
 ///
 /// # Errors
 ///
@@ -539,7 +523,7 @@ mod tests {
 
     #[test]
     fn with_typed_builders_populate_same_slots_as_untyped_builders() {
-        // TASK-8.4-S19（#175）: with_*_typed が既存の with_* と同一の TokenRef を
+        // with_*_typed が既存の with_* と同一の TokenRef を
         // 格納すること（フィールド型 Option<TokenRef> 自体は変更しない契約）を確認する。
         let color_ref = SemanticColorRole::Primary
             .typed_ref()

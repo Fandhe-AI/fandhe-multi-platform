@@ -1,53 +1,28 @@
-//! スクロールビューウィジェット `ScrollView<S>`（TASK-8.3-S40 / REQ-8 / REQ-9、
-//! Issue #135）。
+//! スクロールビューウィジェット `ScrollView<S>`（TASK-8.3-S40 / REQ-8 / REQ-9）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の 40/60。
-//! スクロールビューの 3 工程（S40: API 設計・基本描画 → S41: 状態・イベント処理（#136）→
-//! S42: テスト・カタログ登録（#137））のうち第 1 工程であり、`Widget<S>` トレイト
-//! （TASK-8.3-S2 / #97）と、先行ウィジェット（[`super::label::Label`] S10 /
-//! [`super::slider::Slider`] S28 / [`super::image::Image`] S34 等）が確立したパターンを
-//! 踏襲し、`Widget<S>` を実装する具体型 [`ScrollView`] を新設して基本描画
-//! （sync_from_state / measure / paint / hit_test / accessibility_role）まで実装する。
+//! 単一の子コンテンツ（`Box<dyn Widget<S>>`）をスクロール可能なビューポート内に置くコンテナ型。
+//! [`super::scroll`]（リストスクロールの幾何ヘルパー）とは別物で、オフセットのクランプは
+//! [`super::scroll::clamp_scroll_offset`] を再利用する（[`ScrollView::effective_offset`] 参照）。
 //!
-//! 本ウィジェットセット初のコンテナ型ウィジェットであり、単一の子コンテンツ
-//! （`Box<dyn Widget<S>>`）をスクロール可能なビューポート内に配置する。複数子の合成
-//! （スタック・グリッド）は後続タスク（TASK-8.3-S43 系列）のスコープとし、
-//! 単一子に限定する。
+//! - オフセット・寸法の非有限値（NaN/inf）・負値は構築時・使用時に安全側（`0.0`）へ丸め、
+//!   ゼロ除算・inf 伝播・panic を排除する（OWASP A04 相当、`.claude/rules/security.md`）。
+//! - 子計測の緩和制約には `f32::MAX` ではなく有限定数 [`MAX_CONTENT_EXTENT`] を使う
+//!   （`f32::MAX` を子側の乗算にそのまま渡すとオーバーフローで `inf` が伝播しうるため）。
+//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま。3 バックエンドの
+//!   プレースホルダ契約に波及するため）。描画列は `[Rect（ビューポート枠）] + content.paint(..) +
+//!   （オーバーフローする軸ごとに）Rect（スクロールバーサム）`。自前の `Text` は一切出力しない
+//!   （外部由来文字列をヘッドレス出力へ流さない、OWASP A03 対策）。
 //!
-//! 既存 [`super::scroll`]（TASK-5.5-S5 / #88、リストスクロール幾何ヘルパー）とは別物
-//! （ファイル名を `scroll_view` とし名前衝突を避ける）。オフセットのクランプは
-//! [`super::scroll::clamp_scroll_offset`] を再利用し、丸めロジックを二重管理しない
-//! （[`ScrollView::effective_offset`] 参照）。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`（`fandhe-core`）・
+//! `convert_node`（`fandhe-web-dom`）・`to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>` の
+//! 共有参照のみで走査するため、`&mut self` を要求する [`Widget::sync_from_state`] を呼ぶ経路が
+//! 存在しない。この契約を変更しない。
 //!
-//! - オフセット・寸法の非有限値（NaN/inf）・負値は構築時・使用時に安全側（`0.0`）へ
-//!   丸め、ゼロ除算・inf 伝播・panic を排除する（OWASP A04 相当、`.claude/rules/security.md`）。
-//! - 子計測の緩和制約には `f32::MAX` ではなく有限定数 [`MAX_CONTENT_EXTENT`] を使う。
-//!   `f32::MAX` を子側の乗算にそのまま渡すとオーバーフローで `inf` が伝播しうるため、
-//!   安全側に小さい（それでも十分大きい）有限値を採用する。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約に波及するため安全側に倒す判断は先行ウィジェットと同じ）。
-//!   描画列は `[Rect（ビューポート枠）] + content.paint(..) + （オーバーフローする軸ごとに）
-//!   Rect（スクロールバーサム）` とする。自前の `Text` は一切出力しない（外部由来文字列を
-//!   ヘッドレス出力へ流さない、OWASP A03 対策）。
-//! - 描画クリッピング（ビューポート外へはみ出す子コンテンツの視覚的な切り取り）は
-//!   `PaintCommand` に座標・クリップ矩形が表現できないため扱わない
-//!   （スコープ外 (c) 参照）。
-//!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この契約を
-//! 変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
-//!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) ホイール・ドラッグ・キーボードによるスクロール入力とオフセット更新の実配線
-//! （S41 / #136）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S42 / #137）、
-//! (c) 描画クリッピング（`PaintCommand` 拡張は 3 バックエンド契約に波及するため
-//! 安全側に見送り）、
-//! (d) 慣性スクロール・スクロールバーの掴みドラッグ・複数子コンテンツ
-//! （スタックレイアウトとの合成で扱う）、
-//! (e) reconcile パス未配線の既知契約（既存契約を変更しない）。
+//! **スコープ外**:
+//! - スクロール入力（ホイール・ドラッグ・キーボード）とオフセット更新の配線（入力処理は別型
+//!   `ScrollViewWidget`（`scroll_view_widget.rs`）にあり、本型には無い）。
+//! - 描画クリッピング（`PaintCommand` に座標・クリップ矩形を表現できないため）。
+//! - 慣性スクロール・スクロールバーの掴みドラッグ・複数子コンテンツ（スタックレイアウトとの合成で扱う）。
 
 use super::scroll::clamp_scroll_offset;
 use super::widget::{
@@ -61,7 +36,7 @@ use super::widget::{
 /// 有限値（約 100 万論理ピクセル）に留める（OWASP A04 相当の数値健全性対策）。
 const MAX_CONTENT_EXTENT: f32 = 1_048_576.0;
 
-/// スクロール可能な軸の指定（本 issue で新設）。既定は [`ScrollAxis::Vertical`]。
+/// スクロール可能な軸の指定。既定は [`ScrollAxis::Vertical`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScrollAxis {
     /// 縦方向のみスクロール可能（既定）。
@@ -259,7 +234,7 @@ impl<S: 'static> Widget<S> for ScrollView<S> {
     /// （祖先から見て本ウィジェットは「入れ子にされたコンテンツ」）。この値を
     /// そのまま自身のビューポート寸法として採用すると、入れ子の `ScrollView` が
     /// 約 100 万論理ピクセルという人為的な寸法を報告し、祖先側の overflow 判定・
-    /// オフセットクランプが常に破綻する（Cursor Bugbot 指摘、PR #381）。
+    /// オフセットクランプが常に破綻する。
     /// 該当軸は自身の [`Self::relaxed_constraint`] で自身の子コンテンツを計測した
     /// 自然な寸法に置き換える（軸ごとに独立判定。多段の入れ子でも各段が同じ判定を
     /// 適用するため再帰的に解決される）。
@@ -319,7 +294,7 @@ impl<S: 'static> Widget<S> for ScrollView<S> {
     }
 
     /// スクロールビュー自身は常に `false` を返す（先行ウィジェットと同じ安全側の
-    /// 既定。ホイール・ドラッグの実配線は S41、モジュール doc 参照）。
+    /// 既定。ホイール・ドラッグは本型に配線しない、モジュール doc 参照）。
     fn hit_test(&self, _point: (f32, f32), _origin: (f32, f32), _size: Measurement) -> bool {
         false
     }
@@ -521,7 +496,7 @@ mod tests {
 
         // 非スクロール軸ではない width はそのまま。height は sentinel を
         // 自身の子コンテンツの自然な寸法（Label の測定結果）へ置き換える
-        // ため、MAX_CONTENT_EXTENT より十分小さい値になる（回帰テスト、PR #381）。
+        // ため、MAX_CONTENT_EXTENT より十分小さい値になる。
         assert_eq!(measured.width, 100.0);
         assert!(measured.height < MAX_CONTENT_EXTENT);
     }
@@ -538,10 +513,8 @@ mod tests {
         };
         let (_, overflows_y) = outer.overflows(viewport);
 
-        // 修正前は入れ子の ScrollView（inner）の measure が relaxed_constraint 経由の
-        // MAX_CONTENT_EXTENT をそのまま採用し、outer から見て常に overflow 扱いに
-        // なっていた。Label の自然な高さはビューポート未満のため overflow しない
-        // のが正しい（Cursor Bugbot 指摘、PR #381 の回帰テスト）。
+        // 入れ子の ScrollView（inner）は relaxed_constraint 経由の MAX_CONTENT_EXTENT を
+        // 自身の寸法に採らない。Label の自然な高さはビューポート未満のため overflow しない。
         assert!(!overflows_y);
     }
 

@@ -1,47 +1,28 @@
-//! コンポジション（未確定文字列）表示合成モジュール（TASK-8.5-S5 / REQ-8、Issue #186）。
+//! コンポジション（未確定文字列）表示合成モジュール（TASK-8.5-S5 / REQ-8）。
 //!
-//! 親 issue #181（TASK-8.5「IME 統合実装」）の 30 分割 sub-issue（5/30）。
-//! `docs/architecture/text-input-state-model.md`（S2・#183）§4.4 が確定した表示文字列の
-//! 導出（純関数 `display = buffer[..anchor] ⊕ composition.text ⊕ buffer[anchor..]`）を、
-//! 実際の描画表現（[`super::widget::PaintCommand::CompositionText`]）へ落とす。同文書
-//! §6 に「S5: §4.4 の表示文字列導出を実際の描画（下線・背景色等）に落とす」と明記されて
-//! いる本モジュールの役割そのものである。
+//! `docs/architecture/text-input-state-model.md` §4.4 の表示文字列の導出（純関数
+//! `display = buffer[..anchor] ⊕ composition.text ⊕ buffer[anchor..]`）を、描画表現
+//! [`super::widget::PaintCommand::CompositionText`] へ落とす。
 //!
-//! - **呼び出し文脈**: `TextFieldWidget::paint`（S8、#189）が Composing 中に本モジュールを
-//!   呼び出し、`PaintCommand::CompositionText` へ変換する（配線済み）。本モジュール自体は
-//!   `text_selection.rs`（S4・#185）が採った自己完結モジュール新設パターンを踏襲し、
-//!   `Composition` 型・`TextFieldWidget` に一切依存しない独立した純関数・型として実装する。
-//!   `Composition` 型に依存しない純関数構成を意図的に維持する（`text_field.rs` 内の
-//!   `Composition` が保持する
-//!   `anchor` / `text` / `cursor` を呼び出し側で本モジュールの引数へ橋渡しする形を保つ
-//!   ことで、表示合成ロジックを状態モデルの内部表現から独立させ、将来
-//!   `Composition` の内部表現が変わっても本モジュールの純関数契約に影響しない）。
+//! - **呼び出し文脈**: `TextFieldWidget::paint` が Composing 中に呼び、`PaintCommand::CompositionText` へ
+//!   変換する。`Composition` の内部表現が変わっても純関数契約に影響させないため、`Composition` 型・
+//!   `TextFieldWidget` に依存せず、`anchor` / `text` / `cursor` は呼び出し側が引数へ橋渡しする。
 //! - **char オフセット契約**: `anchor`・`cursor` はいずれも char 単位オフセット
-//!   （[`super::text_selection::CharOffset`] と同じ座標系、`ime-architecture.md` §4.1・
-//!   §4.6）。byte 変換は [`super::text_selection::byte_offset_at`] を再利用し、本モジュール
-//!   内でロジックを重複させない（S4・#185）。
+//!   （[`super::text_selection::CharOffset`] と同じ座標系、`ime-architecture.md` §4.1・§4.6）。
+//!   byte 変換は [`super::text_selection::byte_offset_at`] を再利用し、ロジックを重複させない。
+//!   grapheme cluster 境界へのスナップは行わない（grapheme 対応の編集操作は `text_field.rs` の
+//!   `handle_input` 側）。`byte_offset_at` は char 境界へのみ変換するため、絵文字・サロゲートペアを
+//!   含む `anchor` / `cursor` でも panic しない（`tests` モジュールで固定化）。
 //! - **Web のカーソル非公開フォールバック**: `cursor: None` は「preedit 末尾にキャレット」
 //!   既定動作を表す（`ime-architecture.md` §4.6、DOM の `compositionupdate` がカーソル
 //!   範囲を公開しないケースの契約）。
 //!
 //! **機微情報の露出防止**（`.claude/rules/security.md` / `text-input-state-model.md` §5
 //! 不変条件 7）: [`CompositionDisplay`] の `Debug` 出力には `before` / `preedit` / `after`
-//! の内容を一切含めない（char 数のみ）。既存 `Composition`（S2 設計）・`TextFieldWidget`
-//! の Debug マスク方針を継承する。
+//! の内容を一切含めない（char 数のみ）。
 //!
-//! **スコープ外**（`out-of-scope-tracking.md` 準拠）: preedit 装飾（下線・背景色）の
-//! デザイントークン化は検出時にユーザー確認のうえ起票（自動起票はしない）、変換候補
-//! ウィンドウ位置計算は S6（#187）、winit `Ime::*` ハンドリングは S7（#188）が担当する。
-//! `TextFieldWidget` への配線は S8（#189）で完了済み。
-//!
-//! **grapheme cluster・サロゲートペア境界の網羅検証（TASK-8.5-S26 / #207）**:
-//! 本モジュールは `anchor` / `cursor` を char 単位オフセットのまま `&str` を
-//! 分割・連結するのみで、grapheme cluster 境界へのスナップは行わない（設計文書
-//! §4.6 の契約どおり、char 単位オフセット契約はプラットフォーム境界で維持する。
-//! grapheme 対応が必要な編集操作本体は `text_field.rs` の `handle_input` 側で行う）。
-//! 絵文字・サロゲートペアを含む `anchor` / `cursor` でも `byte_offset_at`
-//! （char 境界へのみ変換）経由のため panic しないことをテストで固定化する
-//! （下記 `tests` モジュール参照）。
+//! **スコープ外**: preedit 装飾（下線・背景色）のデザイントークン化（検出時にユーザー確認のうえ起票し、
+//! 自動起票はしない）。変換候補ウィンドウの位置計算は `ime_cursor_area.rs` が担う。
 
 use super::text_selection::byte_offset_at;
 use super::widget::PaintCommand;
@@ -220,7 +201,7 @@ mod tests {
 
     #[test]
     fn zwj_family_emoji_anchor_does_not_split_cluster_and_does_not_panic() {
-        // TASK-8.5-S26（#207）: `anchor` が ZWJ 連結絵文字（7 char・1 grapheme
+        // `anchor` が ZWJ 連結絵文字（7 char・1 grapheme
         // cluster）の char 境界を指しても panic せず、char 単位契約どおりに
         // buffer を分割・連結できることを確認する（grapheme 対応は編集操作側の
         // 責務であり、本モジュールは char 境界の範囲で安全であればよい）。
@@ -235,7 +216,7 @@ mod tests {
     #[test]
     fn combining_accent_preedit_boundary_does_not_panic() {
         // 'e' + U+0301（結合鋭アクセント）を含む buffer への preedit 挿入が
-        // panic しないことを確認する（TASK-8.5-S26 / #207）。
+        // panic しないことを確認する。
         let buffer = "a\u{65}\u{301}b"; // a, e, ́, b の 4 char
         let display = CompositionDisplay::synthesize(buffer, 3, "x", Some((0, 1)));
         assert_eq!(display.display_string(), "a\u{65}\u{301}xb");
@@ -251,10 +232,8 @@ mod tests {
         assert!(debug.contains("preedit_len"));
     }
 
-    // 以下、TASK-8.5-S27（#208）が追加する境界ケース。
-    // `docs/architecture/text-input-state-model.md` §4.4 の純関数が anchor の
-    // 両端・collapsed cursor・全区間マルチバイト・空 buffer で破綻しないことを
-    // 棚卸しして補う（プロダクションコードは無変更）。
+    // 以下、境界ケース。`docs/architecture/text-input-state-model.md` §4.4 の純関数が
+    // anchor の両端・collapsed cursor・全区間マルチバイト・空 buffer で破綻しないこと。
 
     #[test]
     fn anchor_zero_leaves_before_empty() {
