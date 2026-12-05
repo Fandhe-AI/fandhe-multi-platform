@@ -26,6 +26,8 @@ pub(crate) struct Slot<C> {
     running: Option<(Option<u64>, Sender<Event>)>,
     /// 閉じ直せるまで、次の撮影を始めない。
     unclosed: Option<C>,
+    /// 撮影中に画面が破棄された。その撮影が、登録を外す前に閉じ直す。
+    reclose: bool,
 }
 
 impl<C> Slot<C> {
@@ -34,6 +36,7 @@ impl<C> Slot<C> {
             screen: 0,
             running: None,
             unclosed: None,
+            reclose: false,
         }
     }
 
@@ -48,11 +51,17 @@ impl<C> Slot<C> {
         Ok(())
     }
 
-    fn drop_screen(&mut self) {
+    /// 世代を進め、画面の撮影を取り消す。呼び出し側が閉じ直しを始めるべきなら真。
+    fn drop_screen(&mut self) -> bool {
         self.screen += 1;
         if matches!(self.running, Some((Some(_), _))) {
             self.stop();
         }
+        if self.running.is_some() {
+            self.reclose = true;
+            return false;
+        }
+        self.unclosed.is_some()
     }
 
     fn stop(&self) {
@@ -104,6 +113,8 @@ impl Session {
 }
 
 /// 1 件の撮影を受け付けて終わらせる。前に閉じられなかったカメラを先に閉じ直し、閉じられなければ `shoot` を呼ばない。
+///
+/// 撮影中に画面が破棄されていたら、残ったカメラを登録を外す前に閉じ直す（破棄の側は閉じ直しを始めないため）。
 fn run<C, T>(
     slot: &Mutex<Slot<C>>,
     owner: Option<u64>,
@@ -115,9 +126,18 @@ fn run<C, T>(
     lock(slot).begin(owner, session.tx.clone())?;
     let unclosed = lock(slot).unclosed.take();
     let result = unclosed
-        .map_or(Ok(()), |camera| release(slot, camera, close, Ok(())))
+        .map_or(Ok(()), |camera| release(slot, camera, &close, Ok(())))
         .and_then(|()| shoot(&session));
-    lock(slot).running = None;
+    loop {
+        let mut s = lock(slot);
+        let reclose = std::mem::take(&mut s.reclose);
+        let Some(camera) = s.unclosed.take_if(|_| reclose) else {
+            s.running = None;
+            break;
+        };
+        drop(s);
+        let _ = release(slot, camera, &close, Ok(()));
+    }
     // ここから先に `Stop` は届かない。届いていれば、撮れていても成功にしない。
     result.and_then(|value| session.check_stop().map(|()| value))
 }
@@ -187,12 +207,7 @@ mod os {
     }
 
     fn drop_screen() {
-        let unclosed = {
-            let mut slot = lock(&SLOT);
-            slot.drop_screen();
-            slot.unclosed.is_some()
-        };
-        if unclosed {
+        if lock(&SLOT).drop_screen() {
             // 閉じ直すだけ。UI スレッドを止めない。スレッドを作れなければ、次の撮影が閉じ直す。
             let _ = std::thread::Builder::new().spawn(|| run(&SLOT, None, close, |_| Ok(())));
         }
@@ -334,6 +349,36 @@ mod tests {
         assert!(lock(&SLOT).unclosed.is_some());
         assert!(run(&SLOT, None, |()| true, |_| Ok(())).is_ok());
         assert!(lock(&SLOT).unclosed.is_none());
+    }
+
+    /// 閉じられなかったカメラを残してから登録を外すまでに画面が破棄されても、登録を外す前に閉じ直す。
+    #[test]
+    fn screen_drop_before_the_end_recloses_the_camera() {
+        let slot = Mutex::new(Slot::new());
+        let closes = Cell::new(0);
+        let close = |_: &&str| {
+            closes.set(closes.get() + 1);
+            closes.get() > 1
+        };
+        let result = run(&slot, None, close, |_| {
+            let shot = release(&slot, "camera", close, Ok(()));
+            // 撮影中なので、破棄の側は閉じ直しを始めない。
+            assert!(!lock(&slot).drop_screen());
+            shot
+        });
+        assert!(matches!(result, Err(CameraError::Internal("camera"))));
+        assert_eq!(closes.get(), 2);
+        let slot = lock(&slot);
+        assert!(slot.unclosed.is_none() && slot.running.is_none());
+    }
+
+    /// 撮影中でなければ、破棄の側が閉じ直しを始める。
+    #[test]
+    fn screen_drop_while_idle_starts_the_reclose() {
+        let mut slot = Slot::new();
+        assert!(!slot.drop_screen());
+        slot.unclosed = Some(());
+        assert!(slot.drop_screen());
     }
 
     #[test]
