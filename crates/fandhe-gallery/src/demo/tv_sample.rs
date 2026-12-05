@@ -1,37 +1,29 @@
 //! TV フォーカスナビゲーション実機検証用サンプル画面（TASK-17.2 / REQ-17）。
 //!
 //! `docs/architecture/tv-focus-navigation-architecture.md` §8「後続タスクで確認すべき
-//! こと」がカバーする確認事項のうち、単一画面で機械的に再現できるもの（上下左右移動・
-//! 決定操作・`Axis::Grid` の行境界・大規模 `VirtualList` での性能）を検証できる構成にする。
-//! 実際の入力駆動・フォーカスハイライト・reveal 配線は [`crate::tv_focus`] が担い、
-//! 本モジュールは `Screen<TvState>` の構築（画面の「内容」）のみを持つ。
+//! こと」のうち、単一画面で機械的に再現できるもの（上下左右移動・決定操作・`Axis::Grid` の
+//! 行境界・大規模 `VirtualList` での性能）を検証できる構成にする。入力駆動・フォーカス
+//! ハイライト・reveal 配線は [`crate::tv_focus`] が担い、本モジュールは `Screen<TvState>` の構築のみを持つ。
 //!
-//! 画面構成（`docs/architecture/tv-focus-navigation-architecture.md` §4.4「机上検証」の
-//! ツリー例に対応）:
+//! 画面構成（同文書 §4.4「机上検証」のツリー例に対応）:
 //! - 見出しテキスト（フォーカス不可）
 //! - 棚 1・棚 2（`Node::List`、`Axis::Horizontal`、各 3 項目）: 縦に 2 段積んだ棚を
-//!   `Down`/`Up` で棚ごと移動できることを検証する（Cursor Bugbot 指摘の実機検証）
-//! - グリッド（`Node::VirtualList`、`Axis::Grid { columns: 3 }`）: 行境界での
-//!   `Left`/`Right` no-op・`Up`/`Down` の行間ジャンプ・grid 最上行から棚へのエスケープを
-//!   検証する
-//! - ネストしたリスト（`Node::VirtualList` の項目がさらに `Node::VirtualList` を返す
-//!   1 段ネスト構造、`Axis::Vertical`）: §4.6 が定める多段 reveal（`FocusEntry.path` 上の
-//!   すべての `VirtualList` 祖先を外側→内側の順に最小移動で更新する契約）を検証する
-//!   （reviewer 指摘 medium。実運用ではスクロール可能領域を入れ子にする UI は避けるのが
-//!   一般的だが、§4.6 の契約自体は「ネストした `VirtualList`」を明示的に扱うため、
-//!   検証用にあえて用意する）
-//! - 大規模リスト（`Node::VirtualList`、`Axis::Vertical`、1200 項目）: 大規模
-//!   `VirtualList` でのフォーカス移動性能（§4.5・8 節確認事項 8）と reveal（§4.6・
-//!   確認事項 9）を検証する
+//!   `Down`/`Up` で棚ごと移動できることを検証する
+//! - グリッド（`Node::VirtualList`、`Axis::Grid { columns: 3 }`）: 行境界での `Left`/`Right`
+//!   no-op・`Up`/`Down` の行間ジャンプ・grid 最上行から棚へのエスケープを検証する
+//! - ネストしたリスト（`Node::VirtualList` の項目がさらに `Node::VirtualList` を返す 1 段
+//!   ネスト構造、`Axis::Vertical`）: §4.6 の多段 reveal（`FocusEntry.path` 上のすべての
+//!   `VirtualList` 祖先を外側→内側の順に最小移動で更新する契約）を検証する。実運用では
+//!   スクロール可能領域を入れ子にする UI は避けるのが一般的だが、§4.6 がネストを明示的に
+//!   扱うため検証用にあえて用意する
+//! - 大規模リスト（`Node::VirtualList`、`Axis::Vertical`、1200 項目）: 大規模 `VirtualList` での
+//!   フォーカス移動性能（§4.5・8 節確認事項 8）と reveal（§4.6・確認事項 9）を検証する
 //!
-//! **`WidgetId` の採番について（reviewer 指摘 low）**: 本ファイルの各項目 id は
-//! `1 + i`（棚 1）・`11 + i`（棚 2）・`21 + index`（グリッド）・`1000 + index`
-//! （大規模リスト）・`NESTED_ID_BASE + index`（ネストしたリスト）といずれも
-//! **index 由来**であり、これは設計文書 §3.1 が警告するアンチパターン（「並び順ではなく
-//! 項目が表すデータの永続的な同一性から採番することを推奨する」）と同型である。
-//! 本サンプル画面は項目の挿入・削除・並べ替えを一切行わない固定順の構成のため実害はない
-//! （id と論理項目の対応がフレームをまたいでずれることがない）が、実画面で
-//! `List`/`VirtualList` の項目が動的に増減・並べ替わる場合は、項目固有の永続 ID
+//! **`WidgetId` の採番について**: 本ファイルの各項目 id は `1 + i`（棚 1）・`11 + i`（棚 2）・
+//! `21 + index`（グリッド）・`1000 + index`（大規模リスト）・`NESTED_ID_BASE + index`
+//! （ネストしたリスト）といずれも **index 由来**で、設計文書 §3.1 が警告するアンチパターン
+//! （永続的な同一性から採番することを推奨）と同型である。本サンプルは挿入・削除・並べ替えを
+//! 行わない固定順のため実害はないが、項目が動的に増減・並べ替わる実画面では、項目固有の永続 ID
 //! （例: `WidgetId::from_raw(item.persistent_id)`）を使うこと。
 
 use fandhe_core::{Axis, Node, ReadIndexedFn, Screen, WidgetId};
@@ -46,7 +38,7 @@ const GRID_LEN: usize = 7;
 /// 大規模 `VirtualList` の総項目数（「1000 件級」の要求、8 節確認事項 8）。
 const BIG_LIST_LEN: usize = 1200;
 /// ネストしたリスト（外側）のグループ数。各グループの項目がさらに `VirtualList`
-/// （内側）を持つ（§4.6 多段 reveal 検証、reviewer 指摘 medium）。
+/// （内側）を持つ（§4.6 多段 reveal 検証）。
 const NESTED_GROUP_COUNT: usize = 3;
 /// ネストしたリスト（内側）1 グループあたりの項目数。既定の可視ウィンドウ
 /// （overscan 込みで数件〜十数件程度）を超える件数にし、reveal の実地検証を意味あるものにする。
@@ -210,7 +202,7 @@ fn nested_leaf(index: usize, id_base: u64) -> Node<TvState> {
         // index 由来の id: 本サンプルは項目の並びが固定（挿入・削除・並べ替えを
         // 行わない）ため実害はないが、実画面では §3.1 が推奨するとおり項目固有の
         // 永続 ID（データの同一性由来）を使うこと。index をそのまま使うと、並べ替え・
-        // 挿入時にフォーカス対象の id が意図せず変わり得る（reviewer 指摘 low）。
+        // 挿入時にフォーカス対象の id が意図せず変わり得る。
         id: WidgetId::from_raw(id_base + index as u64),
     }
 }
