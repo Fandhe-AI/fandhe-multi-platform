@@ -1,4 +1,4 @@
-//! iOS 向けスマートホーム実装（Issue #1080、親 #147）。`ios/fandhe_ios_smart_home.m`
+//! iOS 向けスマートホーム実装。`ios/fandhe_ios_smart_home.m`
 //! （HomeKit `HMHomeManager`。`build.rs` が iOS 分岐でコンパイルし HomeKit をリンクする）を
 //! `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `driver` の iOS 経路からワーカースレッドで呼ばれ、契約は `crate::contract`。

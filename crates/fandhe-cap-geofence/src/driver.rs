@@ -1,10 +1,10 @@
-//! Phase 11 の拡充ループ（親 #1056）型サンプル「ジオフェンス」（Issue #1057）の effect
+//! 型サンプル「ジオフェンス」の effect
 //! ドライバ。`fandhe_core::screens::geofence_show`（端末依存ゼロ）へ、location の最新 Fix を
 //! `crate::contract::GeofenceTracker` で判定した結果のスナップショットを渡す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! オーナー判断（10/4）により OS の領域監視 API は使わず、[`fandhe_cap_location::shared_location`]
+//! オーナー判断により OS の領域監視 API は使わず、[`fandhe_cap_location::shared_location`]
 //! の継続取得に乗せて Rust 側で判定する。`fandhe-core` は機能 crate の契約に依存できないため、
 //! 判定器は本モジュールの `static` が持つ（画面状態は表示用スナップショットだけ）。
 //!
@@ -16,9 +16,9 @@
 //!   しないこと
 //!
 //! location の起動・停止は location 画面に揃える（Apple は [`start_apple_location_once`]、
-//! 停止はアプリ終了時の `stop_shared_location` のみ）。登録時に測位が失敗中または
-//! 失敗中のときは、偽の現在地で登録せず [`restart_location`] で測位を再起動して案内する。
-//! Fix の鮮度は判定しない（オーナー判断 10/4、`crate::contract` 参照）。最新 Fix を
+//! 停止はアプリ終了時の `stop_shared_location` のみ）。登録時に測位が未取得または
+//! 失敗中のときは、偽の現在地で登録せず要求を保留する。失敗中なら [`restart_location`] で測位を再起動して案内する。
+//! Fix の鮮度は判定しない（オーナー判断、`crate::contract` 参照）。最新 Fix を
 //! そのまま登録・判定に使い、受信からの経過時間を画面に出して判断を利用者に任せる。
 //! 画面の破棄と Android の Activity 再生成のたびに [`reset_register_tracking`] で static 側の登録をすべて破棄する。
 
@@ -75,7 +75,7 @@ impl GeofenceDriver {
 
 static DRIVER: Mutex<Option<GeofenceDriver>> = Mutex::new(None);
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Android の Activity 再生成で `GeofenceShowState` が
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）と Android の Activity 再生成で `GeofenceShowState` が
 /// 未登録の既定値に戻るのに合わせ、static 側の登録（判定器・登録地点・案内・履歴・処理済み世代）をまとめて破棄する
 /// （永続化はしない）。登録表（`fandhe_runtime::teardown`）から呼ぶ。共有の測位と、[`platform_geofence`] が返した
 /// 判定器には触れない。
@@ -207,7 +207,7 @@ fn restart_if_supported(_location: &SharedLocation) {
     restart_location(_location, true);
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("geofence")
@@ -426,7 +426,7 @@ mod tests {
     }
 
     /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が登録と処理済み世代を空け、開き直した画面の
-    /// 最初の登録が通る（#1741）。
+    /// 最初の登録が通る。
     #[test]
     fn screen_drop_discards_registration_and_reopens() {
         register_teardown();

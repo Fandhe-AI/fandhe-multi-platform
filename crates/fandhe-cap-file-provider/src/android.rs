@@ -1,4 +1,4 @@
-//! Android 向け「OS のファイル画面に出る保存先」の実装（Issue #1020、親 #194）。
+//! Android 向け「OS のファイル画面に出る保存先」の実装。
 //! `driver` の Android 経路（`platform_file_provider`）から呼ばれる。契約は
 //! `crate::contract`（再利用しない書類 ID 方式）。
 //!
