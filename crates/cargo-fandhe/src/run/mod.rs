@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build`: アプリを各 OS 向けにビルド・起動する（REQ-21 / TASK-21.5、Issue #1422・親 #1201）。
+//! `cargo fandhe run|build`: アプリを各 OS 向けにビルド・起動する（REQ-21 / TASK-21.5）。
 //!
 //! 構成は 3 層に分ける。
 //! - 純粋関数 [`prepare`]: アプリ情報（[`App`]）・オプション・環境のスナップショット（[`Env`]）から、
@@ -6,8 +6,8 @@
 //! - 入力の取得 [`load_app`]・[`detect_env`]: `cargo metadata` と実環境（PATH・rustup・wasm-bindgen の版）から入力を作る
 //! - 実行器 [`execute`]: 手順を順に実行するだけ。判断は持たない
 //!
-//! Windows・Linux は cargo への委譲（パッケージ ID を宣言した Windows の build だけ `windows` モジュール、#1208）、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`、#1454）、Web は `web` モジュール、
-//! Android は `android` モジュール（#1423）、iOS は `ios` モジュール（シミュレータ #1424、実機の `--device` #1425 は `ios_device` も使う）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
+//! Windows・Linux は cargo への委譲（パッケージ ID を宣言した Windows の build だけ `windows` モジュール）、macOS は `macos` モジュール（gen の Info.plist を入れた `.app`）、Web は `web` モジュール、
+//! Android は `android` モジュール、iOS は `ios` モジュール（実機の `--device` は `ios_device` も使う）。`scripts/` は gallery 専用で利用者に配られないため呼ばない。
 //! 終了コードは `main.rs` が決める（失敗は 1）。エラー文に環境変数の値は出さない（security.md）。
 //! 設計は `docs/architecture/run-build-cli.md`。
 
@@ -46,7 +46,7 @@ pub enum Os {
     Linux,
     Web,
     Android,
-    /// iOS。省略はシミュレータ、`--device` で実機（#1425）。
+    /// iOS。省略はシミュレータ、`--device` で実機。
     Ios,
 }
 
@@ -115,7 +115,7 @@ pub struct Options {
     pub release: bool,
     /// `--manifest-path`。省略はカレントのパッケージ。
     pub manifest: Option<PathBuf>,
-    /// `--device`（iOS の実機、#1425）。`--os ios` 以外では `check_os` が止める。
+    /// `--device`（iOS の実機）。`--os ios` 以外では `check_os` が止める。
     pub device: bool,
 }
 

@@ -1,9 +1,9 @@
 //! `cargo fandhe check` / `cargo fandhe gen`。
 //! - `check`: workspace 内の機能宣言を検証する
-//! - `gen`: アプリが選んだ機能の宣言からネイティブ設定を `<アプリの crate>/gen/` へ生成する（`--os web` は Web App Manifest だけ、#1238）
-//! - `gen --eject <パス>`: 生成した設定ファイルを `<アプリの crate>/eject/` へ書き出す（以後は生成の代わりに使われる、#1202）
-//! - `run` / `build`: アプリを OS 向けにビルド・起動する（macos・windows・linux・web・android・ios シミュレータ、#1422・#1423・#1424）
-//! - `verify-scope`: 選ばなかった機能の宣言が成果物の観測テキストに無いことを検査する（#1178）
+//! - `gen`: アプリが選んだ機能の宣言からネイティブ設定を `<アプリの crate>/gen/` へ生成する（`--os web` は Web App Manifest だけ）
+//! - `gen --eject <パス>`: 生成した設定ファイルを `<アプリの crate>/eject/` へ書き出す（以後は生成の代わりに使われる）
+//! - `run` / `build`: アプリを OS 向けにビルド・起動する（macos・windows・linux・web・android・ios シミュレータ）
+//! - `verify-scope`: 選ばなかった機能の宣言が成果物の観測テキストに無いことを検査する
 //!
 //! 終了コード: 0 正常 / 1 宣言・入力の不正（`run`/`build` では前提の不足と子プロセスの失敗も 1） / 2 未知の引数。
 

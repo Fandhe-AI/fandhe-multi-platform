@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build --os android` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる、Issue #1423）。
+//! `cargo fandhe run|build --os android` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる）。
 //!
 //! 流れは gen（Android の分だけ）→ 殻の生成 → `cargo ndk`（`.so` を殻の `jniLibs` へ）→ `gradle` →
 //! （run は）`adb install`・`am start -W`・`pidof` で起動の確認（`am start` は失敗でも 0 を返すため）。
@@ -9,7 +9,7 @@
 //! `app/src` の外に足したファイルは、重ねた一覧を殻のルートの `.fandhe-overlay` に控え、次回の最初に消す。
 //!
 //! 殻の版（AGP・SDK・minSdk 等）は `platforms/android` と `scripts/android/versions.env` に揃える（`tests/run.rs` が突き合わせる）。
-//! MainActivity は `GameActivity` の継承と `System.loadLibrary(FandheLibrary.NAME)`、破棄のときに共通層の終了の入口を呼ぶこと（#259）だけ
+//! MainActivity は `GameActivity` の継承と `System.loadLibrary(FandheLibrary.NAME)`、破棄のときに共通層の終了の入口を呼ぶことだけ
 //! （`docs/architecture/consumer-app-structure.md` §3）。Gradle wrapper は同梱しない（wrapper jar のバイナリを避ける。
 //! `platforms/android` と同じく PATH の `gradle` を使う）。署名の値は環境変数のまま子プロセスへ継承し、引数にも殻にも載せない。
 

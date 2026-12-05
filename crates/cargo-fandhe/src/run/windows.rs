@@ -1,4 +1,4 @@
-//! パッケージ ID を宣言したアプリの `cargo fandhe build --os windows` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる、#1208）。
+//! パッケージ ID を宣言したアプリの `cargo fandhe build --os windows` の手順（`run/mod.rs` の [`prepare`](super::prepare) から呼ばれる）。
 //!
 //! `cargo build --bin <bin>` → パッケージに入れるファイル（実行体・`AppxManifest.xml`・画像）の配置 → `makeappx pack`。
 //! できる `.msix` は未署名で、署名は利用者が自分の証明書で行う（証明書も秘密値も扱わない）。

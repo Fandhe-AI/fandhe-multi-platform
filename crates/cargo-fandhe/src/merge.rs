@@ -1,7 +1,7 @@
 //! 複数機能の宣言を 1 つへ統合する規則（`capability-declaration.md` §統合規則）。
 //!
 //! 機能を id 順に処理するので結果は決定的。入力は検証済みの宣言で、出力は
-//! `cargo fandhe gen`（#1176）が Info.plist・Manifest・Gradle へ展開する元になる。
+//! `cargo fandhe gen` が Info.plist・Manifest・Gradle へ展開する元になる。
 //! `java`・`res`・`sources` は統合せず crate ごとに集める（同名リソースの衝突は Gradle のマージに任せる）。
 
 use std::collections::{BTreeMap, BTreeSet};

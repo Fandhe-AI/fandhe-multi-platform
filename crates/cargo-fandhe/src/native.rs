@@ -1,4 +1,4 @@
-//! `cargo fandhe gen`: アプリが選んだ機能の宣言だけからネイティブ設定を生成する（REQ-21 / TASK-21.3、Issue #1176）。
+//! `cargo fandhe gen`: アプリが選んだ機能の宣言だけからネイティブ設定を生成する（REQ-21 / TASK-21.3）。
 //!
 //! 呼び出し元は `main.rs` の `gen` サブコマンド（と統合テスト）。入力は `cargo metadata` の解決結果で、
 //! どの機能 crate を含めるかは `reach` が決め、宣言の統合は `merge` が行う。ここは統合結果を
@@ -6,23 +6,23 @@
 //! （宣言は第三者の crate からも来る。security.md A03）。
 //!
 //! 殻（Android の Gradle・Manifest、iOS の Info.plist）が要る値のうち、機能の宣言とアプリの crate から
-//! 決まるものもここで出す（#1259）。基盤の Gradle 依存は `fandhe-platform-android` の宣言から、
+//! 決まるものもここで出す。基盤の Gradle 依存は `fandhe-platform-android` の宣言から、
 //! MainActivity の宣言（exported・launchMode・configChanges・ライブラリ名・LAUNCHER）と
 //! `FandheLibrary.NAME`（機能の宣言からは、MainActivity の許可済み属性と `<application>` 直下の meta-data も出す）、iOS の確定値の Info.plist（実行体名・bundle id・版・`UIDeviceFamily` 等）は
 //! アプリの crate（lib/bin target・version）と `fandhe-app.ios.bundle-id` から出す。
 //!
 //! iOS の `UIApplicationSceneManifest` も殻の確定値として常に出す（アプリ全体の構成で、機能の宣言に
-//! 書けない。無いと実機で起動直後に終了する、#1292）。機能の `info-plist` が殻のキーを上書きする宣言はエラーにする。
+//! 書けない。無いと実機で起動直後に終了する）。機能の `info-plist` が殻のキーを上書きする宣言はエラーにする。
 //!
-//! アプリ自身の追記（`fandhe-app.<os>.info-plist`・`entitlements`）は生成値へ同じ統合規則で足し、食い違えばエラーにする（#1202）。
-//! Android は `fandhe-app.android` を擬似の宣言者（id `[package.metadata.fandhe-app]`）として機能と同じ `merge` へ入れる（#1202）。
+//! アプリ自身の追記（`fandhe-app.<os>.info-plist`・`entitlements`）は生成値へ同じ統合規則で足し、食い違えばエラーにする。
+//! Android は `fandhe-app.android` を擬似の宣言者（id `[package.metadata.fandhe-app]`）として機能と同じ `merge` へ入れる。
 //!
-//! Windows の AppxManifest は `appx` が作る。`fandhe-app.windows` を書いたアプリにだけ出す（#1208）。
+//! Windows の AppxManifest は `appx` が作る。`fandhe-app.windows` を書いたアプリにだけ出す。
 //!
 //! 出力先は `<アプリの crate>/gen/` に固定する（consumer-app-structure.md §4、gitignore する）。
 //! Info.plist の説明文（`*UsageDescription`）は既定値を持たず、アプリ側の
 //! `[package.metadata.fandhe-app]` に無ければエラーにする（既定文言のまま審査に出る事故を防ぐ）。
-//! 範囲外: `CFBundleSupportedPlatforms`（シミュレータか実機かは組み立て時に決まる。`run|build --os ios` が足す、#1424）、
+//! 範囲外: `CFBundleSupportedPlatforms`（シミュレータか実機かは組み立て時に決まる。`run|build --os ios` が足す）、
 //! applicationId・compileSdk・`<application>` の属性（バックアップ規則の 2 属性を除く）、macOS・拡張の Info.plist の確定値化、
 //! Xcode のターゲット・framework のリンク（#1212）、
 //! 既存設定からの切り替え（#1194）。
@@ -48,15 +48,15 @@ use crate::workspace::{collect, run_metadata, Found};
 const MARKER: &str = ".fandhe-gen";
 pub(crate) const MAIN_ACTIVITY: &str = "com.fandhe.platform.MainActivity";
 /// Android の MainActivity が受け取る設定変更。受け取らないと Activity が作り直される。winit は同じプロセスで描画を
-/// 作り直せないため、MainActivity は `onDestroy` でプロセスごと終わらせて立ち上げ直す（#259）。そのたびに起動を
-/// 待たせ、Rust 側の画面状態も失うため、作り直し自体を避ける（#73）。Rust の実行層の前提でアプリ固有ではない。
+/// 作り直せないため、MainActivity は `onDestroy` でプロセスごと終わらせて立ち上げ直す。そのたびに起動を
+/// 待たせ、Rust 側の画面状態も失うため、作り直し自体を避ける。Rust の実行層の前提でアプリ固有ではない。
 /// 古い端末では未知の flag は無視される。
 const MAIN_ACTIVITY_CONFIG_CHANGES: &str = "orientation|screenSize|keyboardHidden|uiMode|fontScale|density|locale|layoutDirection|smallestScreenSize|screenLayout|colorMode|fontWeightAdjustment|keyboard|navigation|touchscreen|mcc|mnc|grammaticalGender";
 /// iOS の scene delegate クラス名。`fandhe-platform-apple/ios/fandhe_ios_scene.m` の `@implementation` と
-/// 一致させる（一致は tests/gen.rs が読み合わせる）。Info.plist が存在しないクラスを名指すと起動しない（#1292）。
+/// 一致させる（一致は tests/gen.rs が読み合わせる）。Info.plist が存在しないクラスを名指すと起動しない。
 const IOS_SCENE_DELEGATE: &str = "FandheSceneDelegate";
 /// iOS の最低対応版。`.cargo/config.toml` の `IPHONEOS_DEPLOYMENT_TARGET` と揃える（一致は tests/gen.rs が保証する）。
-/// `cargo fandhe run|build --os ios` は cargo へ同じ値を `IPHONEOS_DEPLOYMENT_TARGET` で渡す（#1201 の申し送り）。
+/// `cargo fandhe run|build --os ios` は cargo へ同じ値を `IPHONEOS_DEPLOYMENT_TARGET` で渡す。
 pub(crate) const IOS_MIN_VERSION: &str = "17.0";
 /// ライブラリ名を Java から参照させるクラス（アプリは `System.loadLibrary(FandheLibrary.NAME)` と書く）。
 const LIBRARY_CLASS_PATH: &str = "android/java/com/fandhe/platform/FandheLibrary.java";
@@ -74,12 +74,12 @@ pub(crate) const APP_GROUPS_KEY: &str = "com.apple.security.application-groups";
 pub struct Generated {
     pub gen_dir: PathBuf,
     pub files: BTreeMap<String, String>,
-    /// 成功時に添える通知（生成を飛ばした OS と理由、`eject/` のファイルで差し替えた分の「eject 済み: <rel>」）。失敗ではないため終了コードは変えない（Issue #1399）。
+    /// 成功時に添える通知（生成を飛ばした OS と理由、`eject/` のファイルで差し替えた分の「eject 済み: <rel>」）。失敗ではないため終了コードは変えない。
     pub notes: Vec<String>,
 }
 
 /// cdylib の無いアプリで Android の生成を飛ばしたときの通知。iOS・デスクトップだけのアプリでは正しい状態なので
-/// 警告にはせず、Android を対象にするつもりで書き忘れた利用者が気付けるよう直し方を添える（Issue #1399）。
+/// 警告にはせず、Android を対象にするつもりで書き忘れた利用者が気付けるよう直し方を添える。
 pub const ANDROID_SKIPPED_NOTE: &str =
     "Android: 生成しません（lib の crate-type に cdylib がありません。\
 Android を対象にするなら `[lib]` の `crate-type` に \"cdylib\" を足してください）";
@@ -169,7 +169,7 @@ pub(crate) const SHELL_APPLICATION_ATTRIBUTES: &[(&str, &str)] = &[
 ];
 
 /// アプリの基礎 manifest。名前・アイコン・`start_url` などアプリが持つ値だけを書く。
-/// 到達した機能が書くメンバー（`share_target`・`shortcuts`・`file_handlers`）は書けず、`gen` がその宣言から足す（#1627）。
+/// 到達した機能が書くメンバー（`share_target`・`shortcuts`・`file_handlers`）は書けず、`gen` がその宣言から足す。
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 struct WebConfig {
@@ -184,7 +184,7 @@ struct OsConfig {
     #[serde(default)]
     usage_descriptions: BTreeMap<String, String>,
     /// バンドル ID（`CFBundleIdentifier`）。iOS の Info.plist を出すとき必須。macOS は書いたときだけ
-    /// 本体の Info.plist を Xcode の変数ではなく確定値で出す（Xcode を通さずに実行体へ埋め込む用、#1194）。
+    /// 本体の Info.plist を Xcode の変数ではなく確定値で出す（Xcode を通さずに実行体へ埋め込む用）。
     bundle_id: Option<String>,
     /// 表示名（`CFBundleDisplayName`）。アプリ全体の値で、機能の宣言には書かない。
     display_name: Option<String>,
@@ -905,7 +905,7 @@ impl AppleCtx<'_> {
 }
 
 /// `UIApplicationSceneManifest`。機能の宣言ではなくアプリ全体の構成で、選んだ機能に関係なく常に出す。
-/// 無いと iOS 実機で起動直後に終了する（#1292、TN3187）。application ロールは winit の window を付け、
+/// 無いと iOS 実機で起動直後に終了する（TN3187）。application ロールは winit の window を付け、
 /// 外部ディスプレイ ロールは window を付けない（`fandhe_ios_scene.m`）。複数 window scene は許可しない。
 fn ios_scene_manifest() -> Value {
     let role = |name: &str| {
@@ -924,7 +924,7 @@ fn ios_scene_manifest() -> Value {
 }
 
 /// iOS 本体の土台。Xcode の変数ではなく確定値を書く（Xcode を通さない組み立てでもそのまま使える）。
-/// `CFBundleSupportedPlatforms` は組み立て時の値（シミュレータか実機か）のため出さない（`run/ios.rs` が足す、#1424）。
+/// `CFBundleSupportedPlatforms` は組み立て時の値（シミュレータか実機か）のため出さない（`run/ios.rs` が足す）。
 fn ios_base(app: &AppInfo, cfg: &OsConfig) -> Result<Map<String, Value>, Vec<String>> {
     let mut errs = Vec::new();
     let bundle = cfg.bundle_id.clone().unwrap_or_else(|| {
@@ -1224,7 +1224,7 @@ pub(crate) fn render_for(
     {
         match &app.cdylib {
             // Android の入口（`android_main`）は cdylib にしか置けない。cdylib の無いアプリは Android を対象にしない
-            // （iOS・デスクトップだけのアプリ。Issue #1200）ので、Android の生成物を出さない。
+            // （iOS・デスクトップだけのアプリ）ので、Android の生成物を出さない。
             None => {}
             Some(lib) if !is_ident(lib) => errs.push(format!(
                 "android: lib 名 `{lib}` は英数字と `_` の識別子にしてください"
@@ -1353,7 +1353,7 @@ pub(crate) fn generate_android(
     generate_for(manifest, Some("android"), Some(gen_dir), IOS_TRIPLE)
 }
 
-/// iOS の分だけ生成する（`cargo fandhe run|build --os ios` 用の内部入口、#1424）。Android・macOS の必須条件を検査しない。
+/// iOS の分だけ生成する（`cargo fandhe run|build --os ios` 用の内部入口）。Android・macOS の必須条件を検査しない。
 /// 依存は `triple`（ビルドと同じシミュレータの triple）で解く。`target_abi = "sim"` などで分けた依存も、ビルドと同じ集合で設定を作る。
 /// 出力先は `gen_dir`（アプリの `gen/` には触れない）。bundle id は戻りの [`ShellInput`] に入る。
 pub(crate) fn generate_ios(
@@ -1364,7 +1364,7 @@ pub(crate) fn generate_ios(
     generate_for(manifest, Some("ios"), Some(gen_dir), triple)
 }
 
-/// macOS の分だけ生成する（`cargo fandhe run|build --os macos` 用の内部入口、#1454）。iOS・Android の必須条件を検査しない。
+/// macOS の分だけ生成する（`cargo fandhe run|build --os macos` 用の内部入口）。iOS・Android の必須条件を検査しない。
 /// 依存は `triple`（ビルドと同じホストの triple）で解く。出力先は `gen_dir`（アプリの `gen/` には触れない）。bundle id は戻りの [`ShellInput`] に入る。
 pub(crate) fn generate_macos(
     manifest: Option<&Path>,
@@ -1783,7 +1783,7 @@ pub fn eject(manifest: Option<&Path>, rels: &[String]) -> Result<Vec<PathBuf>, V
     Ok(written)
 }
 
-/// Web だけを生成する（`cargo fandhe gen --os web`、#1238）。bin や iOS 設定を持たない Web 専用の
+/// Web だけを生成する（`cargo fandhe gen --os web`）。bin や iOS 設定を持たない Web 専用の
 /// アプリ（fandhe-web-dom）が、Android・iOS の殻の必須条件に阻まれず manifest を得るための入口。
 /// 基礎 manifest（`fandhe-app.web.manifest`）に、wasm32 で到達した機能の `web.manifest` を足して出す。
 /// 選ばなかった機能のメンバーは入らない。`fandhe-app.web` が無いアプリはエラー（何も出ないため）。
@@ -1840,7 +1840,7 @@ fn read_base_manifest(crate_dir: &Path, rel: &str) -> Result<Map<String, Value>,
 
 /// 到達した機能の `web.manifest` を統合し、基礎 manifest に足して整形済みの JSON にする。純粋関数。
 /// 到達した機能が書くメンバーを基礎も書いていたら、メンバーと機能の id を挙げてエラー（黙って上書きも和集合もしない。
-/// `web.files` とアプリの `web/` の衝突と同じ止め方、#1627）。到達した機能が書かないメンバーはアプリ自身の値として残す。
+/// `web.files` とアプリの `web/` の衝突と同じ止め方）。到達した機能が書かないメンバーはアプリ自身の値として残す。
 pub(crate) fn render_web(web: &[&Found], base: &Map<String, Value>) -> Result<String, Vec<String>> {
     let mut decls: Vec<_> = web
         .iter()
@@ -2227,7 +2227,7 @@ mod tests {
             f(&mut a);
             err(render(&[], &[], &[], &ok, &a))
         };
-        // cdylib が無いアプリは Android を対象にしない（Android の生成物を出さずに通る。Issue #1200）。
+        // cdylib が無いアプリは Android を対象にしない（Android の生成物を出さずに通る）。
         let mut no_lib = app();
         no_lib.cdylib = None;
         let files = render(&[], &[], &[], &ok, &no_lib).expect("cdylib が無くても通る");
@@ -2335,7 +2335,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    // ---- アプリの追記（info-plist・entitlements、#1202）----
+    // ---- アプリの追記（info-plist・entitlements）----
 
     fn ios_with(extra: Value) -> AppConfig {
         let mut ios = json!({"bundle-id": BID});
@@ -2484,7 +2484,7 @@ mod tests {
         let files = render(&[], &[], &[], &c, &app()).unwrap();
         let e = &files["ios/App.entitlements"];
         assert!(e.contains("<key>aps-environment</key>"), "{e}");
-        // 追記が無ければ出さない（従来どおり）。
+        // 追記が無ければ出さない。
         assert!(!render(&[], &[], &[], &ios_cfg(), &app())
             .unwrap()
             .contains_key("ios/App.entitlements"));

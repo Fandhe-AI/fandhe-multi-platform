@@ -1,7 +1,7 @@
-//! `cargo fandhe gen` の生成物のテスト（Issue #1176）。
+//! `cargo fandhe gen` の生成物のテスト。
 //!
 //! 1. カタログアプリ（fandhe-gallery）の生成結果が、全機能の宣言とアプリ設定どおりで、殻（platforms/）に
-//!    手書きの宣言が残っていないことを確かめる（各 OS の設定は生成物だけを使う、#1194）。
+//!    手書きの宣言が残っていないことを確かめる（各 OS の設定は生成物だけを使う）。
 //! 2. 一時 workspace で実際の cargo を通し、宣言・入力の不正の拒否と到達判定（他 member の feature の
 //!    混入なし・対象 OS に限った依存）を確かめる。
 
@@ -165,7 +165,7 @@ fn main_activity_filters(t: &[Tag]) -> Vec<IntentFilter> {
 
 // ---- 1. gallery の生成結果と現行設定の比較 ----
 
-/// カタログアプリの殻（platforms/android）は application の属性だけを持ち、機能の宣言を手で書かない（#1194）。
+/// カタログアプリの殻（platforms/android）は application の属性だけを持ち、機能の宣言を手で書かない。
 /// Java・res・依存は gen の `fandhe.gradle` を取り込むだけで、build.gradle.kts に機能ごとの行を書かない。
 #[test]
 fn android_shell_has_no_hand_written_declarations() {
@@ -218,7 +218,7 @@ fn android_manifest_overlay_covers_all_declarations() {
     assert!(n > 5, "{n}");
 
     // MainActivity の SEND の filter（share-receive）と `fandhe` scheme の VIEW（url-scheme と web-auth-session が
-    // 同じ filter を宣言し、統合規則で 1 つになる、#1333）、`content:` の `text/plain` の VIEW（file-association、#451）、
+    // 同じ filter を宣言し、統合規則で 1 つになる）、`content:` の `text/plain` の VIEW（file-association）、
     // MAIN/LAUNCHER（殻の値として gen が出す）の 4 つ。
     let filters = main_activity_filters(&gen);
     let has = |action: &str| {
@@ -261,8 +261,7 @@ fn android_manifest_overlay_covers_all_declarations() {
 }
 
 /// `application-meta-data`（`<application>` 直下の `<meta-data>`）を宣言する機能は、生成側と現行 Manifest の
-/// 宣言どおりの属性で出る（第 15 束 #1335 で car-display・payment-request、#1194 で managed-app-config、#1702 で ar が
-/// 使い始めた）。
+/// 宣言どおりの属性で出る。
 #[test]
 fn application_meta_data_matches_declarations() {
     let gen = tags(&gallery()["android/AndroidManifest.xml"]);
@@ -424,7 +423,7 @@ fn plist_array(plist: &str, key: &str) -> String {
     body.split_whitespace().collect()
 }
 
-/// iOS の殻の確定値（Xcode を通さない組み立てでもそのまま使える）とアプリ全体の値（#1194）。
+/// iOS の殻の確定値（Xcode を通さない組み立てでもそのまま使える）とアプリ全体の値。
 #[test]
 fn ios_shell_values_and_app_keys() {
     let gen = &gallery()["ios/Info.plist"];
@@ -463,7 +462,7 @@ fn ios_shell_values_and_app_keys() {
 
 #[test]
 fn ios_scene_manifest_names_the_shim_delegate() {
-    // 無いと実機で起動直後に終了する（#1292）。選んだ機能に関係なく出す。
+    // 無いと実機で起動直後に終了する。選んだ機能に関係なく出す。
     let gen = &gallery()["ios/Info.plist"];
     let scene = gen
         .split("<key>UIApplicationSceneManifest</key>")
@@ -662,7 +661,7 @@ fn missing_usage_description_is_an_error() {
     let g = generate(Some(&m)).unwrap();
     assert!(g.files["ios/Info.plist"].contains("<string>写真を撮ります</string>"));
     assert!(g.files["android/AndroidManifest.xml"].contains("android.permission.CAMERA"));
-    // cdylib のあるアプリには Android を飛ばした通知を出さない（Issue #1399）。
+    // cdylib のあるアプリには Android を飛ばした通知を出さない。
     assert!(g.notes.is_empty(), "{:?}", g.notes);
 }
 
@@ -723,7 +722,7 @@ fn target_specific_dependency_reaches_only_its_os() {
     assert!(!g.files["ios/Info.plist"].contains("NSCameraUsageDescription"));
 }
 
-// ---- 3. Web manifest（#1238）----
+// ---- 3. Web manifest ----
 
 /// `share_target` を宣言する機能 crate。
 fn web_cap() -> (String, String) {
@@ -769,7 +768,7 @@ fn web_manifest_has_share_target_only_when_the_feature_is_selected() {
     assert_eq!(v["name"], "demo");
 }
 
-/// 到達した機能が書かないメンバーは、基礎 manifest のものをアプリ自身の値としてそのまま出す（#1627）。
+/// 到達した機能が書かないメンバーは、基礎 manifest のものをアプリ自身の値としてそのまま出す。
 #[test]
 fn web_manifest_keeps_base_members_no_reached_feature_writes() {
     let base = r#"{ "name": "demo", "share_target": { "action": "./mine" } }"#;
@@ -780,7 +779,7 @@ fn web_manifest_keeps_base_members_no_reached_feature_writes() {
 #[test]
 fn web_manifest_rejects_bad_inputs() {
     let base = r#"{ "name": "demo" }"#;
-    // 基礎が、到達した機能の書くメンバーを持つ: メンバーと機能の id を挙げて止める（#1627）。
+    // 基礎が、到達した機能の書くメンバーを持つ: メンバーと機能の id を挙げて止める。
     let m = web_ws("web-dup", SHARER_DEP, r#"{ "share_target": {} }"#, WEB_CFG);
     let e = errs(generate_web(Some(&m)));
     assert!(e.contains("`share_target`") && e.contains("sharer"), "{e}");
@@ -820,8 +819,7 @@ fn web_dir_is_not_generated_without_web_config() {
     assert!(!gallery().keys().any(|k| k.starts_with("web/")));
 }
 
-/// fandhe-web-dom は share-receive・app-shortcuts・file-association を選んでいるので、3 つのメンバーが機能の宣言から入る
-/// （#1627 で `shortcuts`・`file_handlers` を基礎 manifest から移し、着地 URL から `?screen=` を外した）。
+/// fandhe-web-dom は share-receive・app-shortcuts・file-association を選んでいるので、3 つのメンバーが機能の宣言から入る。
 #[test]
 fn web_dom_demo_manifest_keeps_share_target() {
     let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fandhe-web-dom/Cargo.toml");
@@ -1033,7 +1031,7 @@ fn app_backup_exclusions_reject_bad_path() {
     assert!(errs(generate(Some(&m))).contains("fandhe-app.android.backup-exclusions[0].path"));
 }
 
-/// cdylib の無いアプリ（iOS・デスクトップだけ）は Android を対象にしないため、Android を出さずに通る（Issue #1200）。
+/// cdylib の無いアプリ（iOS・デスクトップだけ）は Android を対象にしないため、Android を出さずに通る。
 #[test]
 fn app_without_cdylib_skips_android() {
     let (dir, toml) = cap("cam");
@@ -1051,11 +1049,11 @@ fn app_without_cdylib_skips_android() {
         "{:?}",
         g.files.keys()
     );
-    // 飛ばしたことは通知で知らせる（Issue #1399）。
+    // 飛ばしたことは通知で知らせる。
     assert_eq!(g.notes, [cargo_fandhe::ANDROID_SKIPPED_NOTE]);
 }
 
-/// アプリの追記（`fandhe-app.ios.info-plist`・`entitlements`）が実際の TOML から plist へ届く（Issue #1202）。
+/// アプリの追記（`fandhe-app.ios.info-plist`・`entitlements`）が実際の TOML から plist へ届く。
 /// 6 つの型を通し、殻のテーブルへ再帰し、機能の宣言の配列と和集合になる。
 #[test]
 fn app_info_plist_and_entitlements_append_from_toml() {
@@ -1138,7 +1136,7 @@ fn macos_append_emits_without_features_or_bundle_id() {
     assert!(g.files["macos/App.entitlements"].contains("com.apple.security.app-sandbox"));
 }
 
-/// アプリの `android` 欄は機能の宣言と同じ型で読み、擬似の宣言者として統合される（Issue #1202）。
+/// アプリの `android` 欄は機能の宣言と同じ型で読み、擬似の宣言者として統合される。
 /// 権限が overlay に出て、`res`・`java` はアプリの crate が基準になり、食い違いは宣言者の id つきでエラーになる。
 #[test]
 fn app_android_declaration_merges_like_a_feature() {
@@ -1173,7 +1171,7 @@ fn app_android_declaration_merges_like_a_feature() {
         g.contains(&format!("java.srcDirs += ['{base}/android/java']")),
         "{g}"
     );
-    // アプリが何も書かなければ従来どおり（宣言者が増えても出力は変わらない）。
+    // アプリが何も書かなければ出力は変わらない（宣言者が増えても）。
     let m = make_ws(
         "app-android-none",
         "app",

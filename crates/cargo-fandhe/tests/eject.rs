@@ -1,4 +1,4 @@
-//! `cargo fandhe gen --eject` と `eject/` の差し替えのテスト（Issue #1202）。
+//! `cargo fandhe gen --eject` と `eject/` の差し替えのテスト。
 //! 実際の cargo を通す単独アプリ（`[workspace]` を自分で持つ）を一時ディレクトリに作って確かめる。
 
 use std::fs;
@@ -12,7 +12,7 @@ use cargo_fandhe::{eject, generate, write};
 
 /// cdylib・bin・iOS の bundle-id・Android の application-id を持つ単独アプリ。`extra` は追加の TOML。
 ///
-/// 殻の置き場は `<target_dir>/fandhe/<package>/`。`CARGO_TARGET_DIR` を共有の置き場にするとフィクスチャの外になるため（#1448）、
+/// 殻の置き場は `<target_dir>/fandhe/<package>/`。`CARGO_TARGET_DIR` を共有の置き場にするとフィクスチャの外になるため、
 /// package 名を `tag` ごとに変えて並列のテスト同士で殻を共有しないようにし、前回の実行の殻（symlink・壊れた控え）も消す。
 /// 外の置き場はこのテストを build した target（`CARGO_TARGET_TMPDIR` の親）と同じになる。既定の置き場ではフィクスチャの中にでき、`root` ごと消える。
 fn app(tag: &str, extra: &str) -> PathBuf {
@@ -294,7 +294,7 @@ fn android_only_eject_works_without_ios_bundle_id() {
     assert!(generate(Some(&m)).is_err());
     eject(Some(&m), &rels(&["android/AndroidManifest.xml"])).unwrap();
     assert!(dir(&m).join("eject/android/AndroidManifest.xml").is_file());
-    // ios/ を混ぜると全 OS を生成するので、従来どおり bundle-id で止まる。
+    // ios/ を混ぜると全 OS を生成するので、bundle-id で止まる。
     assert!(eject(
         Some(&m),
         &rels(&["android/AndroidManifest.xml", "ios/Info.plist"])
@@ -433,7 +433,7 @@ fn shell_overlay_replaces_same_path_and_adds_new_files_after_the_shell() {
     assert_eq!(read("app/build.gradle.kts"), b"// mine\nversionCode = 2\n");
     assert_eq!(read("app/google-services.json"), b"{}");
     assert_eq!(read("app/src/main/res/mipmap-hdpi/ic_launcher.png"), png);
-    // 置かなかった殻のファイルは従来どおり。
+    // 置かなかった殻のファイルは生成のまま。
     assert!(String::from_utf8(read("settings.gradle.kts"))
         .unwrap()
         .contains("include(\":app\")"));

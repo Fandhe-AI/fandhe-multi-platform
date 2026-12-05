@@ -1,4 +1,4 @@
-//! 選ばなかった機能の宣言が成果物に混ざっていないことの検査（`cargo fandhe verify-scope`、Issue #1178）。
+//! 選ばなかった機能の宣言が成果物に混ざっていないことの検査（`cargo fandhe verify-scope`）。
 //!
 //! 禁止集合 = カタログ（全機能の宣言）−（アプリが到達した宣言）。成果物から外部ツール
 //! （aapt2・codesign・otool・Gradle 等）で取り出したテキストに、禁止集合の値が 1 つでも
@@ -113,7 +113,7 @@ fn tokens(d: &Declaration, os: &str) -> Vec<(&'static str, String)> {
 
 /// 禁止集合: カタログのうち到達しなかった機能の値から、到達した機能が宣言する値を引く。
 /// `app` はアプリが追記した `(値, 種別)` で、禁止に入れない。値ごとではなく種別つきで飛ばすので、
-/// 同じ値の別種別（framework・拡張ターゲット）の禁止は残る（#1202）。
+/// 同じ値の別種別（framework・拡張ターゲット）の禁止は残る。
 pub(crate) fn forbidden_tokens(
     reached: &[&Declaration],
     catalog: &[&Declaration],

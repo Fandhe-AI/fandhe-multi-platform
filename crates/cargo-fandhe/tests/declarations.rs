@@ -16,7 +16,7 @@ const IDS: [&str; 5] = [
 ];
 
 /// 機能 crate（`crates/fandhe-cap-<id>`）があればその `Cargo.toml` の宣言部分、
-/// 無ければ `tests/fixtures/<id>.toml` を返す（機能 crate へ移した機能から fixture を消していく）。
+/// 無ければ `tests/fixtures/<id>.toml` を返す（機能 crate がある機能は fixture を持たない）。
 fn fixture(id: &str) -> String {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let krate = manifest.join(format!("../fandhe-cap-{id}/Cargo.toml"));
@@ -78,8 +78,8 @@ fn fixtures_ws(tag: &str, ids: &[&str]) -> PathBuf {
     make_ws(tag, &crates)
 }
 
-/// 実 workspace の機能 crate（`crates/fandhe-cap-*`）が持つ宣言。機能 crate へ移した id は fixture を
-/// 持たず、ここから読む（#1170〜#1174 が順に移す）。全テストで 1 回だけ `cargo metadata` を通す。
+/// 実 workspace の機能 crate（`crates/fandhe-cap-*`）が持つ宣言。機能 crate がある id は fixture を
+/// 持たず、ここから読む。全テストで 1 回だけ `cargo metadata` を通す。
 fn real_decls() -> &'static [Declaration] {
     static REAL: std::sync::OnceLock<Vec<Declaration>> = std::sync::OnceLock::new();
     REAL.get_or_init(|| {
@@ -93,7 +93,7 @@ fn real_decl(id: &str) -> Option<Declaration> {
     real_decls().iter().find(|d| d.id == id).cloned()
 }
 
-/// `ids` の宣言を集める。実 crate に移した id はそれを使い、残りは fixture から作った一時 workspace を
+/// `ids` の宣言を集める。実 crate がある id はそれを使い、残りは fixture から作った一時 workspace を
 /// 通す。順序は `ids` に揃える。
 fn decls_for(tag: &str, ids: &[&str]) -> Vec<Declaration> {
     let rest: Vec<&str> = ids
@@ -141,7 +141,7 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert!(m.macos.info_plist.contains_key("NSServices"));
     assert_eq!(m.android.features.len(), 4);
     assert!(m.android.features.values().all(|r| !r));
-    // HomeWidgetProvider・NfcCardEmulationService と、3 機能の Lifecycle provider（#1257）。
+    // HomeWidgetProvider・NfcCardEmulationService と、3 機能の Lifecycle provider。
     assert_eq!(m.android.components.len(), 5);
     assert_eq!(m.android.gradle.len(), 1);
     assert!(m.android.permissions.contains_key("android.permission.NFC"));
@@ -259,7 +259,7 @@ fn merge_web_manifest_same_ok_different_rejected() {
     );
 }
 
-/// `shortcuts`・`file_handlers` は配列の和集合で、同じ要素は 1 つ、並びは渡した機能の順（#1627）。
+/// `shortcuts`・`file_handlers` は配列の和集合で、同じ要素は 1 つ、並びは渡した機能の順。
 #[test]
 fn merge_web_manifest_arrays_are_unioned() {
     let sc = |n: &str| json!({"id":"x","web":{"manifest":{"shortcuts":[{"name":n,"url":"./"}]}}});
@@ -309,7 +309,7 @@ fn accepts_minimal_valid() {
 #[test]
 fn rejects_structure_errors() {
     assert_rejected(json!({"id":"x","linux":{}}), "unknown field");
-    // web は manifest のメンバーだけ（許可リスト・オブジェクト・制御文字）。#1238
+    // web は manifest のメンバーだけ（許可リスト・オブジェクト・制御文字）。
     assert_rejected(
         json!({"id":"x","web":{"manifest":{"start_url":{}}}}),
         "web.manifest.start_url",
@@ -322,7 +322,7 @@ fn rejects_structure_errors() {
         json!({"id":"x","web":{"manifest":{"share_target":{"action":"a\nb"}}}}),
         "制御文字",
     );
-    // shortcuts・file_handlers は要素の形を決める（#1627）。
+    // shortcuts・file_handlers は要素の形を決める。
     let web = |k: &str, v: Value| json!({"id":"x","web":{"manifest":{k:v}}});
     assert_eq!(
         problems(web(
@@ -780,7 +780,7 @@ fn extension_usage_descriptions_validated_and_merged_by_equality() {
 }
 
 // ---- 現行設定との突き合わせ（capability-declaration.md §6）----
-// Manifest・srcDirs・NSServices・拡張の plist/entitlements は生成物との比較へ移した（tests/gen.rs、#1176）。
+// Manifest・srcDirs・NSServices・拡張の plist/entitlements は tests/gen.rs が生成物と比べる。
 // ここに残すのは生成しない項目（framework のリンク・Xcode の拡張ターゲット・Swift の import）。Gradle の版は
 // tests/gen.rs が versions.env と突き合わせる。寿命: #1212（Xcode ターゲット生成）で撤去する。
 
@@ -807,7 +807,7 @@ fn declared(id: &str) -> Declaration {
 fn ios_frameworks_match_build_rs() {
     // 説明文は gen の出力に入る（tests/gen.rs の usage_descriptions_come_from_the_app_config）。ここは framework のリンクだけ。
     for id in IDS {
-        // framework をリンクするのは機能 crate 自身の build.rs（全機能を移し終え、egui-proxy は #1200 で撤去した）。
+        // framework をリンクするのは機能 crate 自身の build.rs。
         let own = format!("crates/fandhe-cap-{id}/build.rs");
         let has_build_rs = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -850,7 +850,7 @@ fn widget_extension_matches_project_yml_and_swift() {
         "PRODUCT_BUNDLE_IDENTIFIER: com.fandhe.widgethost.{}",
         ext.bundle_suffix
     )));
-    // Swift 本体は機能 crate の `sources` にあり、project.yml がそのパスを拡張の sources に含める（#1174）。
+    // Swift 本体は機能 crate の `sources` にあり、project.yml がそのパスを拡張の sources に含める。
     let mut swift = String::new();
     for src in &ext.sources {
         assert!(
@@ -872,7 +872,7 @@ fn widget_extension_matches_project_yml_and_swift() {
     }
 }
 
-/// 基盤の Gradle 依存（games-activity 4.4.0）は android-activity 0.6 系に対応する版（#1259）。
+/// 基盤の Gradle 依存（games-activity 4.4.0）は android-activity 0.6 系に対応する版。
 /// 上げるときは `fandhe-platform-android` の宣言と `scripts/android/versions.env` を一緒に直す。
 #[test]
 fn games_activity_version_matches_android_activity_in_lock() {
@@ -888,7 +888,7 @@ fn games_activity_version_matches_android_activity_in_lock() {
     );
 }
 
-// ---- #1328: activity-alias・application の meta-data・権限のフラグ・MainActivity の属性 ----
+// ---- activity-alias・application の meta-data・権限のフラグ・MainActivity の属性 ----
 
 fn full_android() -> Value {
     json!({

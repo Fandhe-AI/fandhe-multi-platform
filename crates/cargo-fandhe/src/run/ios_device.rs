@@ -1,4 +1,4 @@
-//! `cargo fandhe run|build --os ios --device` の実機に固有の部分（`ios::prepare` から呼ばれる、Issue #1425）。
+//! `cargo fandhe run|build --os ios --device` の実機に固有の部分（`ios::prepare` から呼ばれる）。
 //!
 //! 署名は環境変数 `FANDHE_IOS_CODESIGN_IDENTITY`（署名 ID）と `FANDHE_IOS_PROVISIONING_PROFILE`（`.mobileprovision` のパス）で受け取る。
 //! どちらかが無ければ止め、無署名・ad-hoc の成果物は作らない。値はエラー文・案内に出さない（security.md）。
