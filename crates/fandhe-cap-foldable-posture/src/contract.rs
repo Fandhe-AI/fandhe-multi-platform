@@ -1,8 +1,8 @@
-//! 折りたたみ端末の姿勢と折れ目の契約（Issue #723、親 #141）。
+//! 折りたたみ端末の姿勢と折れ目の契約。
 //! 端末が「平ら」か「折れている」か、折れ目がどこを通るかを取得するための橋渡しで、
 //! 本 crate の `driver` が間隔つきで
 //! [`FoldablePostureSource::read`] を呼ぶ（pull 型。OS の変更通知は購読しない）。
-//! Web は本 crate の `web.rs`（#1485）が Device Posture API と Viewport Segments API を読み、
+//! Web は本 crate の `web.rs` が Device Posture API と Viewport Segments API を読み、
 //! 生の値を本モジュールの [`reading_from_raw`] に通して契約の値へ写す。
 //!
 //! # 契約
@@ -23,7 +23,7 @@
 //! - **未受信**: [`FoldablePostureSource::read`] の `Ok(None)`。画面は「読み取り中」に戻り、
 //!   前回値を残さない。ネイティブ OS 実装だけが返す（Web は呼ばれるたびに同期で読むので未受信が無く、返さない）
 //!
-//! # Android の写像（Issue #1097 で確定、実装は #1098）
+//! # Android の写像
 //!
 //! Jetpack WindowManager の `WindowLayoutInfo` を `onStart` で購読し `onStop` で解除する。
 //!
@@ -129,7 +129,7 @@ pub trait FoldablePostureSource: Send + Sync {
     fn read(&self) -> Result<Option<PostureReading>, FoldablePostureError>;
 }
 
-/// 常に非対応を返す実装（Android 以外のネイティブ OS の dispatch 先、Android スタブの中身）。
+/// 常に非対応を返す実装（Android 以外のネイティブ OS の dispatch 先、ホストのテストビルドの `android` モジュールの中身）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedFoldablePosture;
 

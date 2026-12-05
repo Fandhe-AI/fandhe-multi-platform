@@ -1,5 +1,5 @@
 //! environment-sensors（気圧・照度・近接センサー: 種類ごとに購読を始め、最新値を画面に出す）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。iOS は `CMAltimeter`（気圧）、Android は `SensorManager`、Windows は WinRT の
+//! （REQ-21 / TASK-21.4）。iOS は `CMAltimeter`（気圧）、Android は `SensorManager`、Windows は WinRT の
 //! `Barometer`・`LightSensor`・`ProximitySensor`。macOS・Web は対象外。`fandhe-gallery` の画面登録から effect
 //! `environment_sensors_show_effect` が呼ばれる。Windows の最小化の判定は共通層（`fandhe_platform_windows::minimize`）の
 //! 受け口へ登録して受け取り、motion-raw-sensors とは互いに依存しない。
@@ -35,7 +35,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_environment_sensors;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// OS 実装（`ios.rs`・`android.rs`・`windows.rs`）が crate 直下の名前で使うドライバ内の関数（`note_backgrounded`・`note_resumed`）。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::EnvironmentSensorsError;

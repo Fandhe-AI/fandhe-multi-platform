@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #106、Issue #458）「ライト（トーチ）」の effect ドライバ。
+//! 「ライト（トーチ）」の effect ドライバ。
 //! `fandhe_core::screens::flashlight_toggle`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::Flashlight` で OS へ点灯 / 消灯を要求して結果を注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
@@ -14,8 +14,8 @@
 //! 3. `Idle`: `READ_INTERVAL` ごとに `is_on` を pull して反映（外部の点け消しへの追従）。
 //!    送信を省く分岐でも次回の再描画を必ず予約する（契約表 4）
 //!
-//! dispatch（[`platform_flashlight`]）は全対象 OS の最終形。iOS は AVFoundation の torch 実装（#460）、Android は #461、Windows は
-//! #459（本実装）。それ以外は `UnsupportedFlashlight` 固定（Web は下の「Web（wasm32）」）。
+//! dispatch（[`platform_flashlight`]）: iOS は `src/ios.rs`（AVFoundation の torch）、Android は `src/android.rs`、Windows は
+//! `src/windows.rs`。それ以外は `UnsupportedFlashlight` 固定（Web は下の「Web（wasm32）」）。
 //!
 //! Windows は最小化を検知したら（専用ウォッチャースレッドが HWND の `IsIconic` を定期確認する。
 //! 描画フレームに依存しない）、ワーカーで `set_on(false)` を直列に実行する。最小化中は
@@ -29,7 +29,7 @@
 //!
 //! 公開入口の [`begin_flashlight`] / [`poll_flashlight`] / [`discard_flashlight`] / [`flashlight_is_on`] と、
 //! DOM 出力の画面用の同名の wasm32 版 `flashlight_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）が
-//! 本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）を使う。両者はトラックと slot を共有しない。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
+//! 本 crate の `web.rs` を使う。両者はトラックと slot を共有しない。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
 //! wasm32 では外す（`contract` の「Web（wasm32）」）。
 
 #[cfg(target_os = "windows")]

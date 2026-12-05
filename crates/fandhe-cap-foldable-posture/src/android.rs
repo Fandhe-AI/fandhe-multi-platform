@@ -1,4 +1,4 @@
-//! Android 向け折りたたみ姿勢実装（Issue #1098、親 #141）。`driver` の
+//! Android 向け折りたたみ姿勢実装。`driver` の
 //! Android 経路から呼ばれ、Jetpack WindowManager の `WindowLayoutInfo` を Java 側
 //! `FoldablePostureHelper`（`onStart` で購読、`onStop` で解除）が保持したスナップショットとして
 //! 読み、`crate::contract` の「Android の写像」表どおりに契約の値へ写す。

@@ -1,4 +1,4 @@
-//! iOS 向けライト（トーチ）実装（Issue #460、親 #106）。`ios/fandhe_ios_flashlight.m` を呼ぶ
+//! iOS 向けライト（トーチ）実装。`ios/fandhe_ios_flashlight.m` を呼ぶ
 //! C ABI ラッパーで、`driver` の dispatch（iOS 経路）から呼ばれる。契約は
 //! `crate::contract`。
 //!
