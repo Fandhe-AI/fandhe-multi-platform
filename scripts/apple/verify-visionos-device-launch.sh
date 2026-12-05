@@ -1,60 +1,29 @@
 #!/usr/bin/env bash
-# REQ-3 / TASK-3.5-S2（Issue #233、親: TASK-3.5 / #231）: visionOS 実機（Apple Vision Pro）
-# 上で `FandheVisionApp` が証明書・プロビジョニングを伴う署名ビルドで起動することを、
-# macOS 上で 1 コマンド実行できるようにするスクリプト。
-#
-# 背景・経緯:
-# - `scripts/apple/verify-simulator-launch.sh`（#69）はシミュレータ向け（署名不要）であり、
-#   実機向けの署名ビルド・devicectl 経由のインストール・起動は対象外。本スクリプトはその
-#   実機版に相当するが、#232（S1 watchOS 実機検証）と並列実行されるため、共有スクリプトは
-#   作らず visionOS 専用のファイルとして独立させている（衝突回避）。
-# - 呼び出し先: `scripts/apple/build-bridge-xcframework.sh`（初回 XCFramework 先行生成）・
-#   `scripts/apple/generate-xcodeproj.sh`（.xcodeproj 生成）。ビルドロジックは重複させず、
-#   本スクリプトは両者と `xcodebuild` / `xcrun devicectl` の呼び出し順序の統合のみを担う。
-# - 呼び出し元: 人間担当者が macOS 上で直接実行する。
-#
-# 実行環境について: 実機向け署名ビルド・devicectl 経由のインストール・起動には Xcode
-# ツールチェーンと Apple Development 証明書が必須なため macOS 限定。Linux 実行時は手順を
-# 案内して明示的に失敗する（ci.md「グローバル状態を汚す処理・野良インストールを書かない」
-# 準拠のため、xcodegen 等の自動インストールはしない。存在確認と導入案内のみ行う）。
-#
-# 前提条件:
-#   - Issue #12（TASK-18.2）完了: Apple Developer Program 登録・Apple Development 証明書・
-#     Development プロビジョニングプロファイル・実機 UDID のデバイス登録
-#   - Apple Vision Pro 実機の調達・Developer Mode 有効化・Xcode との Wi-Fi ペアリング
-#   - macOS + Xcode（visionOS SDK）・xcodegen 導入済み
+# visionOS 実機（Apple Vision Pro）上で `FandheVisionApp` が署名ビルドで起動することを macOS 上で 1 コマンド検証する
+# （REQ-3 / TASK-3.5-S2）。
+# - 設計: verify-simulator-launch.sh の実機版（署名ビルド・devicectl 経由のインストール・起動）。watchOS 実機検証と
+#   並列に作られたため共有スクリプトにせず、visionOS 専用のファイルとして独立させている。
+# - 呼び出し先: build-bridge-xcframework.sh（初回の XCFramework 先行生成）・generate-xcodeproj.sh。ビルドロジックは
+#   重複させず、両者と `xcodebuild` / `xcrun devicectl` の呼び出し順序の統合だけを担う。呼び出し元は macOS 上の人間担当者。
+# - 実行環境: Xcode と Apple Development 証明書が要るため macOS 限定。Linux では手順を案内して失敗する
+#   （ci.md 準拠で xcodegen 等は自動インストールせず、存在確認と導入案内のみ）。
+# - 前提: Issue #12（TASK-18.2）の Apple Developer Program 登録・証明書・Development プロファイル・実機 UDID の登録。
+#   Vision Pro 実機の Developer Mode 有効化と Xcode との Wi-Fi ペアリング。macOS + Xcode（visionOS SDK）・xcodegen 導入済み。
 #
 # 使い方: scripts/apple/verify-visionos-device-launch.sh
-#   環境変数 FANDHE_VISION_DEVICE でデバイス名を上書きできる（既定: `xcrun devicectl list
-#   devices` から visionOS 実機の先頭デバイスを自動選択）。devicectl の出力はカラム区切り表
-#   であり名前欄の抽出に実機依存の前提があるため、値は実在するデバイス名との前方一致で
-#   判定する（詳細は resolve_device_identifier 内コメント参照）。内部では前方一致で
-#   特定した行から実在確認済みのデバイス識別子（UUID）のみを抽出し、後続コマンドへ渡す
-#   （A03 インジェクション対策。名前一致の厳密さに関わらずコマンド引数へは UUID のみを
-#   展開する方針は verify-simulator-launch.sh の UDID 解決と同一）。
-#   環境変数 FANDHE_DEVELOPMENT_TEAM（Apple Developer Team ID）の設定が必須。
-#   実機向け署名ビルドは Automatic Signing であっても CLI（xcodebuild -allowProvisioningUpdates）
-#   からは対象チームを解決できず未設定のまま実行すると署名エラーで失敗するため、
-#   本スクリプトは実行前チェックとして未設定を検出し案内のうえ即座に失敗する（fail-fast）。
-#   ビルド設定へは `DEVELOPMENT_TEAM=<値>` として注入する（project.yml・リポジトリへは
-#   書き込まない。値そのものはログへ出力せず、xcodebuild の出力ダンプからもマスクする）。
-#
-# 冪等性について: 既にインストール済みのアプリに対して再実行しても失敗しない
-#   （install は上書きインストールとして扱われる。simulator 版と同様の方針）。
-#
-# 本スクリプトの標準出力末尾に結果記録テンプレートへ転記すべき値を整形出力する。
-# 進捗ログ・xcodebuild の出力は標準エラー出力へ書く（標準出力はテンプレートと
-# 関数の戻り値専用に保つ。ログとの混在を避けるため）。
-#
-# 目視確認が必要で自動化対象外の項目（手順書の確認項目に残る）:
-# - 表示文言がフォールバック文言（`"画面を表示できません"`）でなく
-#   `fandhe_core::sample_screen()` 由来の文言であること
-# - ボタン押下の操作が Rust コア側の状態更新に反映されること
-# - 一定時間クラッシュしないこと
-#
-# セキュリティ上の注意（security.md 準拠）:
-# - 証明書シリアル・Team ID・UDID はログ・stdout へ一切出力しない（件数・成否のみ表示）。
-# - `DEVELOPMENT_TEAM` の値そのものは echo しない。
+#   FANDHE_VISION_DEVICE: デバイス名の上書き（既定: `xcrun devicectl list devices` の visionOS 実機の先頭）。devicectl の
+#     出力はカラム区切り表で名前欄の抽出に実機依存の前提があるため、前方一致で判定する（resolve_device_identifier 内コメント
+#     参照）。一致した行から実在確認済みの識別子（UUID）だけを抽出して後続コマンドへ渡す（A03: 一致の厳密さによらず
+#     UUID だけを展開する）。
+#   FANDHE_DEVELOPMENT_TEAM（Apple Developer Team ID）: 必須。実機向け署名ビルドは Automatic Signing でも CLI
+#     （xcodebuild -allowProvisioningUpdates）から対象チームを解決できず署名エラーになるため、未設定は案内のうえ即座に
+#     失敗する（fail-fast）。`DEVELOPMENT_TEAM=<値>` としてビルド設定へ注入し、project.yml・リポジトリへは書かない。
+#     値はログへ出さず、xcodebuild の出力ダンプからもマスクする。
+#   冪等: インストール済みでも再実行できる（install は上書き）。
+# 出力: 標準出力末尾に結果記録テンプレートへ転記する値。進捗ログ・xcodebuild の出力は標準エラー。
+# 自動化対象外の目視確認（手順書）: 表示文言が `fandhe_core::sample_screen()` 由来でフォールバック文言でないこと・
+# ボタン押下が Rust コア側に反映されること・一定時間クラッシュしないこと。
+# セキュリティ（security.md）: 証明書シリアル・Team ID・UDID はログ・stdout へ出さない（件数・成否のみ表示）。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -62,8 +31,7 @@ repo_root="$(cd "${script_dir}/../.." && pwd)"
 apple_dir="${repo_root}/platforms/apple"
 xcodeproj_path="${apple_dir}/Fandhe.xcodeproj"
 xcframework_info_plist="${apple_dir}/FandheSwiftUIBridge/Artifacts/FandheBridge.xcframework/Info.plist"
-# `/target` は .gitignore 済み（Rust ビルド成果物向けだが、実機向け DerivedData も
-# 生成物であり追跡対象外であるべきなので流用する。新規 .gitignore エントリ不要）。
+# `/target` は .gitignore 済みなので DerivedData もここに置く（新規 .gitignore エントリ不要）。
 derived_data_dir="${repo_root}/target/apple-device-derived-data"
 build_log_dir="${derived_data_dir}/build-logs"
 
@@ -115,11 +83,9 @@ if [[ "${codesigning_identity_count}" -lt 1 ]]; then
 fi
 log "Apple Development 証明書を ${codesigning_identity_count} 件検出しました（詳細はログへ出力しません）。"
 
-# FANDHE_DEVELOPMENT_TEAM の未設定を実行前に検出する（fail-fast）。
-# Automatic Signing であっても CLI（xcodebuild -allowProvisioningUpdates）は Xcode の
-# ログイン済みアカウントに紐づく既定チームを解決できないため、未設定のまま実行すると
-# 署名前提（証明書・プロビジョニング）を満たしていても xcodebuild build の段階で
-# 署名エラーとして失敗する。値自体はログへ出力しないため件数・成否のみ表示する。
+# FANDHE_DEVELOPMENT_TEAM の未設定を実行前に検出する（fail-fast）。Automatic Signing でも CLI
+# （xcodebuild -allowProvisioningUpdates）は Xcode のログイン済みアカウントの既定チームを解決できず、
+# 未設定だと xcodebuild build の段階で署名エラーになる。値はログへ出さず件数・成否のみ表示する。
 if [[ -z "${FANDHE_DEVELOPMENT_TEAM:-}" ]]; then
   err "環境変数 FANDHE_DEVELOPMENT_TEAM が未設定です。"
   echo "[verify-visionos-device-launch] 実機向け署名ビルドには Apple Developer Team ID が必要です。" >&2
@@ -148,45 +114,32 @@ bash "${script_dir}/generate-xcodeproj.sh" 1>&2
 
 # --- 5. 実機デバイス解決 ------------------------------------------------------
 #
-# `xcrun devicectl list devices` の出力から visionOS 実機を抽出し、
-# "<表示名>|<識別子>" の形式で 1 件返す。FANDHE_VISION_DEVICE が指定された場合は
-# デバイス名の前方一致を許容する（simulator 版の resolve_sim_device と異なり、
-# devicectl はカラム区切り表であるため名前欄の抽出方法が異なる。下記コメント参照）。
-# 内部では実在確認済みの識別子（UUID）のみを install/launch へ渡す
-# （A03 インジェクション対策。デバイス名は自由テキストのため直接コマンド引数へ展開しない。
-# この安全性は名前一致の厳密さ（前方一致か完全一致か）に依存しない）。
+# `xcrun devicectl list devices` の出力から visionOS 実機を抽出し、"<表示名>|<識別子>" で 1 件返す。
+# FANDHE_VISION_DEVICE 指定時は名前の前方一致を許容する（devicectl はカラム区切り表のため、名前欄の
+# 抽出方法が simulator 版の resolve_sim_device と異なる）。install/launch へは実在確認済みの識別子
+# （UUID）だけを渡す（A03: 名前は自由テキストのため展開しない。この安全性は一致の厳密さに依存しない）。
 #
 # 【devicectl の出力形式に関する前提（要 macOS 実機確認）】
-# `xcrun devicectl list devices` はヘッダー行＋
-# 「Name  Hostname  Identifier  State  Model」の 2 個以上スペース区切り表を出力する
-# 想定（Xcode 15 系の一般的な形式）。simctl（`Name (UDID) (State)`）とは異なり、
-# 名前欄と UUID の間に Hostname 列が挟まるため、UUID 手前までを名前として
-# 単純に trim すると Hostname を巻き込む。そのため本スクリプトでは
-# 「2 個以上の空白」をカラム区切りとみなして名前欄のみを抽出する
-# （デバイス名自体は単一スペースを含みうるが、カラム区切りは通常それより広い
-# ことを前提とする）。この前提が実機の実際の出力と異なる場合、Mac 側の運用者は
-# 下記 `extract_device_name` の sed パターンを実測値に合わせて調整すること。
+# `xcrun devicectl list devices` はヘッダー行＋「Name  Hostname  Identifier  State  Model」の
+# 2 個以上スペース区切り表を出す想定（Xcode 15 系の一般的な形式）。simctl と違い名前欄と UUID の間に
+# Hostname 列が挟まるため、UUID 手前までを名前とすると Hostname を巻き込む。そこで「2 個以上の空白」を
+# カラム区切りとみなして名前欄だけを抽出する（デバイス名は単一スペースを含みうるが、カラム区切りは
+# それより広い前提）。実機の出力と異なる場合は、下記 `extract_device_name` の sed パターンを実測値に合わせて調整する。
 extract_device_name() {
   sed -E 's/[[:space:]]{2,}.*$//' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//'
 }
 
-# devicectl の生出力（Identifier 列に UUID を含む）をログ・stderr へ出す前に必ず通す。
-# UDID をログに残さない方針（本ファイル冒頭のコメント・security.md・
-# Mac 側フォローアップ手順の「スクリプト出力を貼る前に識別子をスクラブする」運用と整合させる）。
+# devicectl の生出力（Identifier 列に UUID を含む）をログ・stderr へ出す前に必ず通す
+# （UDID をログに残さない方針。security.md）。
 mask_device_identifiers() {
   sed -E 's/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/<REDACTED-UDID>/g'
 }
 
-# xcodebuild の出力（失敗時ログダンプ等）に UDID に加え DEVELOPMENT_TEAM（Team ID）が
-# 含まれうる箇所を通す共通マスク。xcodebuild はビルド設定を `DEVELOPMENT_TEAM = XXXXXXXXXX`
-# の形でログへそのまま書き出すため、UUID マスクだけでは Team ID が漏洩する（security.md・
-# 本ファイル冒頭「DEVELOPMENT_TEAM の値そのものは echo しない」に抵触するため必須）。
-# 1) FANDHE_DEVELOPMENT_TEAM はスクリプト冒頭の fail-fast チェックで必須化済みのため、
-#    呼び出し時点で必ず値が入っている。リテラル一致で置換する（主経路）。
-# 2) 保険として `DEVELOPMENT_TEAM = <値>` 形式のビルド設定行そのものも捕捉する
-#    （代入の右辺のみを対象にした狭い正規表現。一般的な英数字 10 文字全体を対象にすると
-#    xcodebuild ログ中の無関係なトークン（ターゲット名・ハッシュ断片等）まで誤って
-#    マスクし、失敗診断に必要な情報を潰してしまうため、パターンを限定する）。
+# xcodebuild の出力（失敗時ログダンプ等）を通す共通マスク。xcodebuild は `DEVELOPMENT_TEAM = XXXXXXXXXX`
+# の形でビルド設定をそのまま書くため、UUID マスクだけでは Team ID が漏れる（security.md）。
+# 1) FANDHE_DEVELOPMENT_TEAM は冒頭の fail-fast で必須化済みなので、その値をリテラル一致で置換する（主経路）。
+# 2) 保険として `DEVELOPMENT_TEAM = <値>` 形式の設定行も捕捉する。右辺だけを対象にした狭い正規表現にするのは、
+#    英数字 10 文字全体を対象にするとターゲット名・ハッシュ断片等まで潰し、失敗診断の情報を失うため。
 mask_secrets() {
   local input
   input="$(cat)"
@@ -211,15 +164,13 @@ resolve_device_identifier() {
   local vision_lines
   vision_lines="$(echo "${list_output}" | grep -iE 'vision' || true)"
 
-  # available（接続・ペアリング済み）でない行を選ぶと install が失敗するため、
-  # 該当時は警告ログへ状態を残す（simulator 版の `list devices available` 相当の
-  # フィルタが devicectl には存在しないため、状態列を目視できるようログに残す方針）。
+  # available（接続・ペアリング済み）でない行を選ぶと install が失敗する。devicectl には simulator 版の
+  # `list devices available` 相当のフィルタが無いため、該当時は警告ログへ状態を残す。
   local matched_line=""
   if [[ -n "${override_value}" ]]; then
     matched_line="$(echo "${vision_lines}" | while IFS= read -r line; do
       name="$(extract_device_name <<<"${line}")"
-      # 完全一致だと Hostname 巻き込みの実測差異で常に不一致になりうるため、
-      # 前方一致（名前欄が override_value で始まる）を許容する。
+      # 完全一致だと Hostname 巻き込みの実測差異で常に不一致になりうるため、前方一致を許容する。
       if [[ "${name}" == "${override_value}"* ]]; then
         echo "${line}"
         break
@@ -263,11 +214,10 @@ log "visionOS 実機デバイス: ${device_name}"
 
 # --- 6. 実機向け署名ビルド ----------------------------------------------------
 #
-# `-allowProvisioningUpdates` は Apple Development 証明書・Development プロファイルの
-# 自動更新を許可するが、署名種別自体は project.yml の CODE_SIGN_STYLE: Automatic の
-# 範囲に閉じる（A05: 過剰権限を追加しない）。FANDHE_DEVELOPMENT_TEAM は手順 2 で
-# 未設定を検出済み（fail-fast）のため、ここでは無条件にビルド設定へ注入する。
-# 値自体はログへ出力せず、xcodebuild の失敗ログダンプからも mask_secrets でマスクする。
+# `-allowProvisioningUpdates` は Apple Development 証明書・Development プロファイルの自動更新を許可するが、
+# 署名種別は project.yml の CODE_SIGN_STYLE: Automatic の範囲に閉じる（A05: 過剰権限を追加しない）。
+# FANDHE_DEVELOPMENT_TEAM は手順 2 の fail-fast で未設定を検出済みのため、無条件にビルド設定へ注入する。
+# 値はログへ出さず、失敗ログダンプからも mask_secrets でマスクする。
 build_args=(
   build
   -project "${xcodeproj_path}"
@@ -314,11 +264,10 @@ if ! launch_output="$(xcrun devicectl device process launch --device "${device_i
   exit 1
 fi
 
-# 成否判定は devicectl launch コマンド自体の終了コードのみで行う（上の if で確認済み）。
-# PID の抽出はテンプレートへの参考情報にすぎず、devicectl の実際の出力キー名は
-# 本環境（Linux）では実測できないため、抽出できない場合でも致命エラーにしない
-# （launch 自体が成功した最後のステップで exit させ、macOS 側の運用者を
-# 手詰まりにしないため）。抽出できなかった場合は生出力をそのままテンプレートへ流す。
+# 成否判定は devicectl launch コマンド自体の終了コードだけで行う（上の if で確認済み）。PID の抽出は
+# テンプレートへの参考情報にすぎず、devicectl の出力キー名は Linux では実測できないため、抽出できなくても
+# 致命エラーにしない（launch は成功しており、macOS 側の運用者を手詰まりにしない）。
+# 抽出できなければ生出力をそのままテンプレートへ流す。
 launch_pid="$(echo "${launch_output}" | grep -oE 'processIdentifier[[:space:]:=]+[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
 if [[ -z "${launch_pid}" ]]; then
   launch_pid="(未取得。生出力（識別子（UUID）はマスク済み）: $(echo "${launch_output}" | mask_device_identifiers))"

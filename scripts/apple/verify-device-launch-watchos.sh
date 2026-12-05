@@ -1,75 +1,30 @@
 #!/usr/bin/env bash
-# REQ-3 / TASK-3.5-S1（Issue #232、親: #231「TASK-3.5」）: watchOS 実機（証明書・
-# プロビジョニングプロファイル適用済み）へ `FandheWatchApp` をビルド・インストール・
-# 起動し、クラッシュせず立ち上がることを検証するスクリプト。
-#
-# 位置づけ・呼び出し文脈:
-# - `scripts/apple/verify-simulator-launch.sh`（TASK-3.3-S5 / #69）の設計
-#   （macOS 限定・冪等・ログは stderr / 記録テンプレート値は stdout・UDID 解決による
-#   A03 対策）を実機版として踏襲する。シミュレータと異なり実機は署名（証明書・
-#   プロビジョニングプロファイル）が必須になる点、デバイス識別子の形式・取得手段
-#   （`simctl` ではなく `devicectl`）が異なる点が主な相違。
-# - 呼び出し先: `scripts/apple/build-bridge-xcframework.sh`（初回 XCFramework 先行生成。
-#   既定ターゲットに実機向け `aarch64-apple-watchos` を含むため追加の引数指定は不要）・
-#   `scripts/apple/generate-xcodeproj.sh`（.xcodeproj 生成）。
-# - 呼び出し元: 人間担当者が macOS 上で直接実行する。
-#
-# 実行環境について: 実機ビルド・インストール・起動には Xcode ツールチェーン・
-# 署名済みプロビジョニングプロファイル・ペアリング済み実機が必須なため macOS 限定。
-# Linux 実行時は手順を案内して明示的に失敗する（ci.md「グローバル状態を汚す処理・
-# 野良インストールを書かない」準拠のため、xcodegen 等の自動インストールはしない）。
-# 本スクリプト自体も CI には組み込まない（実機・署名必須のためローカル実行のみ）。
-#
-# 前提（本スクリプトが検査するのではなく、実行前に満たされている必要がある事項）:
-# - Issue #12（TASK-18.2）: Apple Developer Program 登録・証明書・プロビジョニング
-#   プロファイル取得が完了していること（本スクリプト作成時点で #12 は OPEN）。
-# - Apple Watch 実機（Series 9 / Ultra 2 以降。XCFramework の実機スライスは
-#   `aarch64-apple-watchos`（arm64）のみのため、arm64_32 世代（Series 8 以前）は対象外）。
-# - 実機が Mac とペアリング済みの iPhone 経由で devicectl から見えていること。
+# watchOS 実機へ `FandheWatchApp` をビルド・インストール・起動し、クラッシュせず立ち上がることを検証する（REQ-3 / TASK-3.5-S1）。
+# - 設計: verify-simulator-launch.sh の実機版（macOS 限定・冪等・ログは stderr / テンプレート値は stdout・UDID 解決で A03）。
+#   相違は署名が必須なことと、デバイス操作が `devicectl` なこと。
+# - 呼び出し先: build-bridge-xcframework.sh（初回の XCFramework 先行生成。既定ターゲットに実機向け
+#   `aarch64-apple-watchos` を含む）・generate-xcodeproj.sh。呼び出し元は macOS 上の人間担当者で、CI には組み込まない。
+# - 実行環境: Xcode・署名済みプロファイル・ペアリング済み実機が要るため macOS 限定。Linux では手順を案内して失敗する
+#   （ci.md 準拠で xcodegen 等は自動インストールしない）。
+# - 前提（検査せず実行前に満たす）: Issue #12（TASK-18.2）の Apple Developer Program 登録・証明書・プロファイル取得。
+#   実機は Series 9 / Ultra 2 以降（XCFramework の実機スライスは arm64 のみで arm64_32 世代は対象外）で、
+#   ペアリング済みの iPhone 経由で devicectl から見えること。
 #
 # 使い方: scripts/apple/verify-device-launch-watchos.sh
-#   環境変数 FANDHE_WATCH_DEVICE_NAME でインストール先実機の機種名（例: "Apple Watch
-#   Series 10 (46mm)"。ユーザーが付けた個体名ではなく `hardwareProperties.marketingName`）
-#   を指定できる（既定: `devicectl list devices` の JSON 出力から watchOS かつ
-#   ペアリング済み（`pairingState == paired`）の実機を自動選択。`tunnelState`
-#   （`connected` / `available` / `disconnected` 等）はインストール・起動前の時点では
-#   未確立のことが多く必須条件にしない（ペアリング済みならインストール契機に
-#   トンネルが確立されうるため）。ただし `connected` な実機があれば優先し、
-#   同順位内では先頭を選択する。未ペアリングのデバイスのみ候補から除外する）。
-#   値は実在する機種名と完全一致するもののみを許容し、
-#   それ以外は検証エラーで停止する。内部的には一致したデバイスの identifier
-#   （`^[0-9A-Fa-f-]{8,64}$` で検証済みのトークン）へ解決してから install/launch に渡す
-#   （A03 インジェクション対策。デバイス名は空白を含みうるため名前文字列を直接
-#   コマンド引数に展開せず、実在確認済みの identifier のみを展開する）。
-#   環境変数 FANDHE_DEVELOPMENT_TEAM で署名チームを注入できる（未指定の場合、
-#   Xcode 側に既定チームが設定済みならそれに従う。project.yml には一切書かない方針
-#   — project.yml 末尾コメント参照）。
-#   環境変数 FANDHE_ALLOW_PROVISIONING_UPDATES=1 を指定すると
-#   `xcodebuild -allowProvisioningUpdates` を有効にし、不足しているプロビジョニング
-#   プロファイルの自動作成・更新を許可する（既定は無効。`~/Library` 配下へ書き込む
-#   副作用があり、ci.md の「グローバル状態を汚す処理を書かない」方針に鑑み既定オフとし、
-#   明示的なオプトインを要求する）。
-#
-# 冪等性について: 既にインストール済みのアプリに対して再実行しても失敗しない
-#   （`devicectl device install app` は上書きインストールとして働く）。
-#
-# 本スクリプトの標準出力末尾に §5-3 結果記録テンプレートへ転記すべき値を整形出力する。
-# 進捗ログ・xcodebuild の出力は標準エラー出力へ書く（標準出力は §5-3 テンプレートと
-# 関数の戻り値専用に保つ。ログとの混在を避けるため）。
-#
-# 秘密情報の取り扱い（security.md / apple-developer-setup.md §5 準拠）:
-# - 証明書シリアル番号・署名アイデンティティ名・Team ID・デバイス個体識別子
-#   （UDID・シリアル番号）は標準出力・標準エラー出力のいずれにも出力しない。
-#   署名アイデンティティは `security find-identity` の「件数」のみをログへ出す。
-# - `xcodebuild` の全出力（Team ID を含みうる）はログファイルへのみ書き出し、
-#   標準エラーへは要点（末尾数十行）のみを表示する。ログファイルの内容は
-#   Issue・PR にそのまま貼らないこと（本スクリプトの出力ではなく手順書 §5-4 に明記）。
-#
-# 目視確認が必要で自動化対象外の項目（手順書 §5-2-1 に残る）:
-# - 表示文言がフォールバック（「画面を表示できません」）でなく
-#   `fandhe_core::sample_screen()` 由来の文言であること
-# - ボタン押下が Rust コア側の状態更新に反映されること
-# - `WatchScreenModel.lastError == nil`（ログ確認）・クラッシュなしで起動完了すること
+#   FANDHE_WATCH_DEVICE_NAME: 機種名（例: "Apple Watch Series 10 (46mm)"。`hardwareProperties.marketingName`）。
+#     実在する機種名との完全一致のみ許容し、それ以外は停止する。一致したデバイスの identifier
+#     （`^[0-9A-Fa-f-]{8,64}$` で検証済み）へ解決して install/launch に渡す（A03: 名前文字列は展開しない）。
+#     既定は watchOS かつ `pairingState == paired` の実機を自動選択（`tunnelState` は必須にせず `connected` を優先、
+#     同順位は先頭。未ペアリングは除外）。
+#   FANDHE_DEVELOPMENT_TEAM: 署名チーム。未指定なら Xcode 側の既定チームに従う（project.yml には書かない）。
+#   FANDHE_ALLOW_PROVISIONING_UPDATES=1: `xcodebuild -allowProvisioningUpdates` を有効にする（`~/Library` への
+#     書き込みを伴うため既定オフの明示的オプトイン）。冪等: インストール済みでも再実行できる（上書きインストール）。
+# 出力: 標準出力末尾に §5-3 結果記録テンプレートへ転記する値。進捗ログ・xcodebuild の出力は標準エラー。
+# 秘密情報（security.md）: 証明書シリアル・署名アイデンティティ名・Team ID・デバイス個体識別子は出力しない
+# （署名アイデンティティは件数のみ）。xcodebuild の全出力はログファイルへだけ書き、標準エラーへは末尾のみ出す。
+# ログは Issue・PR に貼らない（手順書 §5-4）。
+# 自動化対象外の目視確認（手順書 §5-2-1）: 表示文言が `fandhe_core::sample_screen()` 由来でフォールバックでないこと・
+# ボタン押下が Rust コア側に反映されること・`WatchScreenModel.lastError == nil` かつクラッシュなしで起動完了すること。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -77,8 +32,7 @@ repo_root="$(cd "${script_dir}/../.." && pwd)"
 apple_dir="${repo_root}/platforms/apple"
 xcodeproj_path="${apple_dir}/Fandhe.xcodeproj"
 xcframework_info_plist="${apple_dir}/FandheSwiftUIBridge/Artifacts/FandheBridge.xcframework/Info.plist"
-# `/target` は .gitignore 済み（Rust ビルド成果物向けだが、DerivedData も同様に
-# 生成物であり追跡対象外であるべきなので流用する。新規 .gitignore エントリ不要）。
+# `/target` は .gitignore 済みなので DerivedData もここに置く（新規 .gitignore エントリ不要）。
 derived_data_dir="${repo_root}/target/apple-device-derived-data"
 build_log_dir="${derived_data_dir}/build-logs"
 
@@ -123,40 +77,26 @@ fi
 log "コード署名アイデンティティ: ${identity_count} 件確認（詳細はログへ出力しません）。"
 
 # --- 3. 実機の解決（devicectl の JSON 出力から identifier を取得） --------------
-# `xcrun devicectl` のテキスト表は将来のフォーマット変更に弱く、また実機
-# identifier は simctl の UDID とは形式が異なる（8-4-4-4-12 の保証がない）ため、
-# 名前欄の素朴な文字列切り出しに頼らず `--json-output` を jq で解析する。
+# テキスト表は将来の形式変更に弱く、実機 identifier は simctl の UDID と形式が異なる
+# （8-4-4-4-12 の保証がない）ため、`--json-output` を jq で解析する。
 devicectl_json="${derived_data_dir}/devicectl-list-devices.json"
 log "xcrun devicectl list devices --json-output ${devicectl_json}"
-# `devicectl list devices` は `--json-output` 指定時でも人間可読の表を標準出力へ
-# 出し続ける（構造化データは JSON ファイル側に書かれるため、この表は不要）。
-# この表にはデバイス名・identifier（UDID 相当）が含まれるため、標準エラーへ
-# リダイレクトすると秘密情報の混入禁止方針（security.md）に反する。標準出力は
-# 破棄し、進捗メッセージのみ本来の標準エラーへ流す。
+# `--json-output` 指定時も人間可読の表が標準出力へ出続ける。この表にはデバイス名・identifier が
+# 含まれ、標準エラーへ流すと秘密情報の混入禁止方針（security.md）に反するため、標準出力は破棄する。
 if ! xcrun devicectl list devices --json-output "${devicectl_json}" >/dev/null; then
   err "devicectl list devices に失敗しました。実機が Mac（または経由の iPhone）とペアリング済みか確認してください。"
   exit 1
 fi
 
-# watchOS デバイスのみを対象に、"<表示名>\t<identifier>" 形式で 1 行ずつ抽出する。
-# 表示名はユーザーが付けた個体名（例:「〇〇の Apple Watch」）ではなく機種名
-# （`hardwareProperties.marketingName`、例: "Apple Watch Series 10 (46mm)"）を
-# 優先して使う。結果記録テンプレート（§5-3）へそのまま転記される値であり、
-# 個体名が記録に残らないようにするため（個体識別子の記載禁止方針
-# 方針と同じ配慮）。marketingName が取得できない場合のみ deviceProperties.name に
-# フォールバックする。
-# identifier は devicectl の `identifier` フィールド（UUID 形式が多いが、simctl の
-# UDID と混同しないよう固定長を仮定せず `^[0-9A-Fa-f-]{8,64}$` で緩く検証する）。
-# ペアリング済みの実機のみを候補とする（`connectionProperties.pairingState` が
-# "paired" のもの）。`tunnelState`（"connected" / "available" / "disconnected" 等）は
-# フィルタ条件にしない — ペアリング済みでも install/launch 前は "available" や
-# "disconnected" のままであることが多く、これを必須にすると「ペアリング済みの
-# 使用可能な実機が接続されているにもかかわらず見つからない」という誤検出で
-# インストール前に中断してしまう（Issue #232 PR #493 レビュー指摘）。
-# ただし tunnelState == "connected" な実機があれば install/launch の成功率が
-# 高いため、同じペアリング済み実機の中では先に並べる（sort_by によるタイブレーク。
-# 除外はしない）。devicectl の一覧にはオフライン・未ペアリングの watch も
-# 含まれうるため、未ペアリングのみを候補から除外する。
+# watchOS デバイスを "<表示名>\t<identifier>" で 1 行ずつ抽出する。
+# - 表示名: 個体名でなく機種名（`hardwareProperties.marketingName`、例: "Apple Watch Series 10 (46mm)"）を
+#   優先する。§5-3 テンプレートへそのまま転記されるため、個体名を記録に残さない。取得できない場合のみ
+#   deviceProperties.name にフォールバックする。
+# - identifier: 固定長を仮定せず `^[0-9A-Fa-f-]{8,64}$` で緩く検証する。
+# - 候補: `pairingState` が "paired" のものだけ（未ペアリングを除外）。`tunnelState` は条件にしない。
+#   ペアリング済みでも install/launch 前は "available" や "disconnected" が多く、必須にすると
+#   使用可能な実機が見つからずインストール前に中断してしまう。`connected` は成功率が高いので
+#   同じ集合の中で先に並べる（sort_by のタイブレーク。除外はしない）。
 watch_devices="$(jq -r '
   [
     .result.devices[]?

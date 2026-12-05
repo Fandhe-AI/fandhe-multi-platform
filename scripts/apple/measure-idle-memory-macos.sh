@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# TASK-5.2（REQ-5 / REQ-6 実施後、Issue #237）: macOS 上でのアイドル時メモリ（RSS）
-# 再計測スクリプト。
+# macOS 上でのアイドル時メモリ（RSS）再計測スクリプト（TASK-5.2 / REQ-5・REQ-6）。
 #
-# 位置づけ: TASK-6.3（#93）が
-# 申し送った「macOS 実機（またはプロキシ環境）で fandhe-gallery-desktop の feature
-# 絞り込み前後のアイドル時メモリを PoC-4 と同一手法（`ps -o rss=`、空 NSWindow
-# ベースライン差し引き）で再計測する」を実施するためのスクリプト。
-# `scripts/metrics/measure-idle-memory.sh`（Linux・Xvfb 版）の macOS 対応物であり、
-# macOS は実ディスプレイが常時利用可能なため Xvfb 相当の処理は不要（そのまま起動する）。
+# fandhe-gallery-desktop の feature 絞り込み前後のアイドル時メモリを、PoC-4 と同一手法
+# （`ps -o rss=`、空 NSWindow ベースライン差し引き）で macOS 実機（またはプロキシ環境）にて再計測する。
+# `scripts/metrics/measure-idle-memory.sh`（Linux・Xvfb 版）の macOS 対応物。macOS は実ディスプレイが
+# 常時使えるため Xvfb 相当の処理は不要（そのまま起動する）。
 #
 # 呼び出し元: 人間担当（Mac + Xcode 環境）。CI 組み込みは行わない
 # （measure-idle-memory.sh と同じ運用方針。ci.md の CI 制約とも独立）。
@@ -59,7 +56,7 @@ RSS_AT_WAIT=()
 RSS_AT_10S=()
 
 # measure-idle-memory.sh の sample_rss と同じ方針: ゾンビプロセスの RSS を
-# 有効なサンプルとして誤記録しない（Linux 版で確認済みの Bugbot 指摘への対応を踏襲）。
+# 有効なサンプルとして誤記録しない。
 sample_rss() {
   local pid="$1"
   local state

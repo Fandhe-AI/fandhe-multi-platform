@@ -1,46 +1,28 @@
 #!/usr/bin/env bash
-# REQ-3 / TASK-3.4-S1（Issue #71）: `platforms/apple/project.yml`（SSOT）から
-# `platforms/apple/Fandhe.xcodeproj` を生成する。
+# `platforms/apple/project.yml`（SSOT）から `platforms/apple/Fandhe.xcodeproj` を生成する
+# XcodeGen のラッパー（REQ-3 / TASK-3.4-S1）。`.xcodeproj` 本体はコミットしない。
+# scripts/apple/build-watchos-visionos-targets.sh の流儀（冪等・set -euo pipefail・成果物存在確認）に倣う。
 #
-# 本スクリプトは XcodeGen（https://github.com/yonaskolb/XcodeGen）のラッパーであり、
-# `.xcodeproj` 本体をコミットしない方針（project.yml のコメント参照）を実行可能にする。
-# scripts/apple/build-watchos-visionos-targets.sh（TASK-3.1）の流儀（冪等・
-# set -euo pipefail・成果物存在確認・詳細ヘッダコメント）に倣う。
+# - 実行環境: Xcode ツールチェーンが要るため macOS 限定。Linux（CI 含む）では手順を案内して失敗する。
+#   xcodegen は自動インストールせず存在確認だけ行う（ci.md「グローバル状態を汚す処理・野良インストールを書かない」）。
+# - 前提: `brew install xcodegen` 等で導入済みであること。
 #
-# 実行環境について: `.xcodeproj` 生成・検証には Xcode ツールチェーンが必要なため macOS 限定。
-# 本開発環境（Linux, CI 含む）では実行できないため、Linux 実行時は手順を案内して
-# 明示的に失敗する（ci.md「グローバル状態を汚す処理・野良インストールを書かない」準拠のため、
-# xcodegen の自動インストールはしない。存在確認のみ行う）。
+# 【重要】初回実行前に XCFramework を先行生成すること（TASK-3.4-S3）:
+#   `FandheSwiftUIBridge/Package.swift` の binaryTarget は SwiftPM の依存解決時点で
+#   `Artifacts/FandheBridge.xcframework` の存在を判定する。project.yml の `aggregateTargets:` 配下の
+#   buildScripts（`xcode-prebuild-bridge.sh` 経由の cargo 再ビルド）は Xcode がビルドを開始した後にしか
+#   走らないため、依存解決が先に走る初回だけ間に合わない。
+#     1. 初回: `bash scripts/apple/build-bridge-xcframework.sh` を先に実行してから本スクリプト / Xcode を開く。
+#     2. 2 回目以降: aggregate ターゲットの buildScripts が鮮度を保つ（アプリターゲットがパッケージグラフを
+#        解決する前にターゲット依存として完了する）ので、先行生成は不要。
+#   XCFramework 未生成（`Artifacts/FandheBridge.xcframework` 不在）なら、生成は止めず警告だけ出す
+#   （XCFramework 不在でも依存解決自体は壊れない設計）。
 #
-# 使い方: scripts/apple/generate-xcodeproj.sh
-#   前提: `brew install xcodegen` 等で xcodegen 導入済みであること（自動インストールしない）。
-#
-# 【重要】初回実行前に XCFramework を先行生成すること（TASK-3.4-S3 / #73）:
-#   `FandheSwiftUIBridge/Package.swift` の binaryTarget は SwiftPM マニフェスト評価
-#   （依存解決）時点で `Artifacts/FandheBridge.xcframework` の存在を判定する。
-#   project.yml の `aggregateTargets:` 配下の buildScripts（`xcode-prebuild-bridge.sh`
-#   経由の cargo 再ビルド。PR #352 の Cursor Bugbot 指摘対応によりアプリターゲット直下の
-#   preBuildScripts から専用の aggregate ターゲットへ切り出し済み。project.yml の
-#   aggregateTargets: 直前のコメント参照）は「Xcode がビルドを開始した後」にしか
-#   走らないため、依存解決自体が先に走る初回だけは間に合わない。二段構えの役割分担:
-#     1. 初回: `bash scripts/apple/build-bridge-xcframework.sh` を先に実行してから
-#        xcodegen generate（本スクリプト）/ Xcode を開く。
-#     2. 2 回目以降: aggregate ターゲット経由の buildScripts が鮮度維持を担うため、
-#        都度の先行生成は不要（アプリターゲットがパッケージグラフを解決する前に
-#        ターゲット依存として完了することが保証されるため、常に最新の XCFramework が
-#        リンクされる）。
-#   本スクリプトは XCFramework 未生成（`Artifacts/FandheBridge.xcframework` 不在）を
-#   検知した場合、生成を止めずに警告のみ表示する（依存解決自体は #72 の設計により
-#   XCFramework 不在でも壊れないため）。
-#
-# 生成後の確認手順（macOS・人間担当）:
+# 生成後の確認（macOS・人間担当）:
 #   xcodegen --version
-#   xcodebuild -list -project platforms/apple/Fandhe.xcodeproj
-#     → FandheWatchApp / FandheVisionApp の 2 ターゲットが列挙されることを確認する。
+#   xcodebuild -list -project platforms/apple/Fandhe.xcodeproj  # FandheWatchApp / FandheVisionApp が列挙される
 #   xcodebuild build -project platforms/apple/Fandhe.xcodeproj -scheme FandheWatchApp \
-#     -destination 'generic/platform=watchOS Simulator'
-#     → #72（packages/binaryTarget）・#73（preBuildScripts/dependencies）の配線が
-#     完成しているため、ビルド成功を確認できる（visionOS も同様）。
+#     -destination 'generic/platform=watchOS Simulator'  # ビルドが成功する（visionOS も同様）
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,7 +56,7 @@ if [[ ! -f "${xcframework_info_plist}" ]]; then
 fi
 
 # project.yml の FandheIosApp の entitlements・FandheTextWidget と FandheLiveActivity の Info.plist / entitlements は
-# cargo fandhe gen の出力を指す（#1194）。生成してからプロジェクトを作る（無いとそれらのターゲットのビルドが失敗する）。
+# cargo fandhe gen の出力を指す。生成してからプロジェクトを作る（無いとそれらのターゲットのビルドが失敗する）。
 echo "[generate-xcodeproj] scripts/build/gen-gallery.sh"
 "${repo_root}/scripts/build/gen-gallery.sh"
 echo "[generate-xcodeproj] xcodegen generate --spec ${spec_file}"
