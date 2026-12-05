@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #125）型サンプル「無操作時間の検知」（Issue #631）の effect ドライバ。
+//! 型サンプル「無操作時間の検知」の effect ドライバ。
 //! `crate::contract::UserIdle` を 1 秒間隔で UI スレッドから同期 pull し、
 //! `fandhe_core::screens::user_idle_show`（端末依存ゼロ）へ結果を `CompletionSender` 経由で渡す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -9,7 +9,7 @@
 //! [`platform_user_idle`] の cfg 分岐が全対象 OS の最終形。macOS は `macos`、Windows は
 //! `windows` が `implementation()` を持つ。iOS・Android は OS 全体の値を返す公開 API が
 //! 無く対応表で `no` のため、fallback の `UnsupportedUserIdle`（常に `Unsupported`）が受け持ち、
-//! 専用のスタブモジュールは置かない。Web（`web.rs`、#1507 で `fandhe-web-dom` から移した）でも wasm32 の
+//! 専用のスタブモジュールは置かない。Web（`web.rs`）でも wasm32 の
 //! [`platform_user_idle`] は `UnsupportedUserIdle` のまま（経過秒は取れない）で、Web の値は
 //! `platform_web_user_idle()` で読む。DOM 出力の画面用に同名の wasm32 版 `user_idle_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）を持ち、native の 1 秒間隔の pull（`Instant`）は wasm32 では外す。
@@ -218,7 +218,7 @@ fn decide(
 }
 
 /// 検知中の値の変化を反映する。検知中のまま値だけが変わったら `true`（ボタンは出ず、effect の照合も変わらないため
-/// 文だけを書き換えてよい、#844）。許可待ち・再開待ちからの確定は `false` で全再構築し、effect に観測させる。
+/// 文だけを書き換えてよい）。許可待ち・再開待ちからの確定は `false` で全再構築し、effect に観測させる。
 #[cfg(any(target_arch = "wasm32", test))]
 fn apply_change(
     s: &mut fandhe_core::screens::user_idle_show::UserIdleShowState,
@@ -231,7 +231,7 @@ fn apply_change(
     was && matches!(s.view, IdleView::Watching(_))
 }
 
-/// DOM 出力の画面の `p`（状態・経過・在席・画面ロック・失敗・注記の 6 行）に出す文（#844）。
+/// DOM 出力の画面の `p`（状態・経過・在席・画面ロック・失敗・注記の 6 行）に出す文。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::user_idle_show::UserIdleShowState) -> Vec<String> {
     use fandhe_core::screens::user_idle_show::{
@@ -378,7 +378,7 @@ mod web_screen {
             }
             Notice::Changed(r) => {
                 let r = reading_view(r);
-                // 検知中の値の変化は全再構築せず文だけを書き換える（#844。他の機能と同じ経路に揃える。
+                // 検知中の値の変化は全再構築せず文だけを書き換える（他の機能と同じ経路に揃える。
                 // 検知中の画面はボタンを出さないため、click の取りこぼしはこの機能では起きない）。
                 let keep = Rc::new(std::cell::Cell::new(false));
                 let set = Rc::clone(&keep);
@@ -482,7 +482,7 @@ pub fn user_idle_show_effect(
 mod tests {
     use super::*;
 
-    /// 検知中の値の変化を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（#844）。
+    /// 検知中の値の変化を `p` の書き換えだけで済ませても、全再構築と同じ表示になる。
     /// 再開待ちからの確定は文だけにしない（effect が検知中を観測する）。
     #[test]
     fn change_patch_matches_full_render() {

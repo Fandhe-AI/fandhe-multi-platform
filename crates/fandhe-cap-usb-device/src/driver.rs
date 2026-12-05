@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #112、Issue #505）型サンプル「USB 機器」の effect ドライバ。
+//! 型サンプル「USB 機器」の effect ドライバ。
 //! `fandhe_core::screens::usb_device_show`（端末依存ゼロ）の要求を `take_request` で観測し、
 //! `crate::contract::UsbDevices` を呼んで、結果を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
@@ -7,9 +7,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_usb_device`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `macos_usb_device`、Windows: `windows_usb_device`（#506）、
-//! Android: `android_usb_device`（#507））。それ以外（iOS を含む）は `UnsupportedUsbDevices` 固定で、
-//! ダミーの成功実装へは倒さない。
+//! モジュールだけを埋める（macOS: `macos.rs`、Windows: `windows.rs`、Android: `android.rs`）。
+//! それ以外（iOS を含む）は `UnsupportedUsbDevices` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! # 同期のみ・期限なし
 //!
@@ -23,7 +22,7 @@
 //! [`begin_usb_device`] / [`poll_usb_device`] / [`discard_usb_device`] と、DOM 出力の画面用の同名の wasm32 版
 //! `usb_device_show_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge`（wasm32 にだけ置く `RequestSlot`。
 //! ホストのテストでも slot の扱いを確かめるため `test` でもコンパイルする）を使う（`contract` の「Web（wasm32）」）。
-//! WebUSB / WebHID の呼び出しは本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。
+//! WebUSB / WebHID の呼び出しは本 crate の `web.rs`。
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
 use crate::contract::UnsupportedUsbDevices;
@@ -81,7 +80,7 @@ fn to_failure(e: UsbDeviceError) -> ReadFailure {
     }
 }
 
-/// 失敗時の固定文言（ネイティブ・Web で共通。移す前の `fandhe-web-dom` と同じ）。
+/// 失敗時の固定文言（ネイティブ・Web で共通）。
 const FAILED_TEXT: &str = "USB 機器の読み取り";
 /// 公開入口・別の画面の要求が処理中のときの Web の画面の案内。
 #[cfg(any(target_arch = "wasm32", test))]
@@ -251,7 +250,7 @@ pub fn usb_device_show_effect(
     let api = match request.source {
         ReadSource::WebUsb => UsbPickApi::WebUsb,
         ReadSource::WebHid => UsbPickApi::WebHid,
-        // Web は browser_picker でしかマウントしないので防御の分岐（移す前と同じ）。
+        // Web は browser_picker でしかマウントしないので防御の分岐。
         ReadSource::System => {
             applier.apply(move |s| finish_read(s, generation, Err(ReadFailure::Unsupported)));
             return;

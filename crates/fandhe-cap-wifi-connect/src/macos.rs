@@ -1,4 +1,4 @@
-//! macOS 向け「指定した Wi-Fi への接続」実装（Issue #791、親 #165）。
+//! macOS 向け「指定した Wi-Fi への接続」実装。
 //! `macos/fandhe_macos_wifi_connect.m`（CoreWLAN の directed scan と
 //! `associateToNetwork:password:error:`、CoreLocation の許可要求。`build.rs` が macOS 分岐で
 //! コンパイルし CoreWLAN をリンクする）を `unsafe extern "C"` 1 関数で呼ぶ。

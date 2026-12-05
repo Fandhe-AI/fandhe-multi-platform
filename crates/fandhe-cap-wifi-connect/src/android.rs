@@ -1,4 +1,4 @@
-//! Android 向け「指定した Wi-Fi への接続」実装（Issue #1065、親 #1060）。
+//! Android 向け「指定した Wi-Fi への接続」実装。
 //! `driver` の dispatch（Android 経路）から呼ばれ、契約の SSOT は
 //! `crate::contract`。Java 側は `WifiConnectHelper`（Specifier の生成・
 //! `requestNetwork`・callback・解放）。

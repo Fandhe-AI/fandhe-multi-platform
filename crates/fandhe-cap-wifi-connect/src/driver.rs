@@ -1,4 +1,4 @@
-//! Phase 11（親 #165）型サンプル「指定した Wi-Fi への接続」（Issue #791）の effect ドライバ。
+//! 型サンプル「指定した Wi-Fi への接続」の effect ドライバ。
 //! `fandhe_core::screens::wifi_connect_show`（端末依存ゼロ）の要求を観測し、入力を
 //! `crate::contract::validate` で検査してから `WifiConnect` で接続を 1 回要求し、
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -15,9 +15,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_wifi_connect`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
-//! （macOS: `macos_wifi_connect`（#791）、Windows: `windows_wifi_connect`（#792）、
-//! Android: `src/android.rs`（#1065））。Android の JNI 照合は OS 別モジュールの
-//! 内部で行う。それ以外（iOS は対応表で `deferred`・Linux 等）は `UnsupportedWifiConnect` 固定で、
+//! （macOS: `src/macos.rs`、Windows: `src/windows.rs`、Android: `src/android.rs`）。
+//! Android の JNI 照合は OS 別モジュールの内部で行う。それ以外（iOS は対応表で `deferred`・Linux 等）は `UnsupportedWifiConnect` 固定で、
 //! ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;

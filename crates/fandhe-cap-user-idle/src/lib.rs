@@ -1,7 +1,7 @@
-//! user-idle の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。OS 全体の無操作時間を 1 秒間隔で読む。
+//! user-idle の機能 crate（REQ-21 / TASK-21.4）。OS 全体の無操作時間を 1 秒間隔で読む。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`user_idle_show_effect`）。macOS（CoreGraphics）と Windows（`GetLastInputInfo`）が実装し、
-//! Web 実装は `web.rs`（#1507 で `fandhe-web-dom` から移した）で、wasm32 の入口 `platform_web_user_idle()` と
+//! Web 実装は `web.rs` で、wasm32 の入口 `platform_web_user_idle()` と
 //! wasm32 版 `driver::user_idle_show_effect` から使う。iOS・Android は OS 全体の値を返す API が無く `Unsupported`。
 //! 守る範囲は不正値（NaN・負・折り返し）を成功に畳まないこと。守らない範囲は別セッション・RDP の入力。
 //!
@@ -35,6 +35,6 @@ pub use driver::platform_web_user_idle;
 pub use error::UserIdleError;
 #[cfg(target_arch = "wasm32")]
 pub use web::WebUserIdle;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;

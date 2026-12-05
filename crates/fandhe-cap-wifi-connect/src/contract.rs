@@ -1,8 +1,8 @@
 //! 指定した Wi-Fi への接続（SSID とパスワードを指定して接続を 1 回要求し、OS の結果を受ける）の抽象
-//! （Phase 11 の拡充ループ、対応表 `docs/device/capabilities/wifi-connect.json`、親 #165、Issue #791）。
+//! （対応表 `docs/device/capabilities/wifi-connect.json`）。
 //!
 //! 本 crate の `driver` がワーカースレッドで [`WifiConnect::connect`] を
-//! 呼ぶ（ブロッキングの契約）。対象は macOS（#791）・Windows（#792）・Android（API 29 以上）。iOS は対応表で
+//! 呼ぶ（ブロッキングの契約）。対象は macOS・Windows・Android（API 29 以上）。iOS は対応表で
 //! `deferred`、Web は `no`。入力は [`validate`] を通した [`ConnectRequest`] だけが OS へ渡る。
 //! 今つながっている Wi-Fi を読む `wifi_info` とは別で、本機能は書き込み側。
 //!
@@ -59,10 +59,10 @@
 //!
 //! # OS ごとの写像
 //!
-//! - macOS（#791）: directed scan で SSID のバイト一致する network だけを残し、暗号なし・
+//! - macOS: directed scan で SSID のバイト一致する network だけを残し、暗号なし・
 //!   WPA/WPA2/WPA3 Personal 系だけに `associateToNetwork:password:error:` を呼ぶ。許可は未決定の
 //!   ときだけ要求する。失敗したときに電源・許可を読み直して理由を分ける
-//! - Windows（#792 への約束）: `WlanConnect` の戻り値だけでは成功にせず、`connection_complete`
+//! - Windows: `WlanConnect` の戻り値だけでは成功にせず、`connection_complete`
 //!   の通知を待つ。登録 → 接続 → 解除 → context の解放 → ハンドルを閉じる、の順を全経路で守る。
 //!   プロファイル XML は SSID を 16 進で入れ、パスワードは XML エスケープする。WPA2-Personal（AES）と
 //!   暗号なしだけを扱う
