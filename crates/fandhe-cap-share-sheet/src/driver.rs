@@ -1,5 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #896）型サンプル「共有」（Issue #897 macOS →
-//! #898 Windows → #899 iOS/Android 横展開）の effect ドライバ。
+//! 共有の effect ドライバ。
 //! `fandhe_core::screens::share_text`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
@@ -7,14 +6,14 @@
 //! # macOS/iOS/Android/Windows: pull 型 `bridge`（OS の共有 UI はいずれもコールバック型）
 //!
 //! `NSSharingServicePicker`（macOS）/ `UIActivityViewController`（iOS）/
-//! `Intent.createChooser`（Android）/ `DataTransferManager`（Windows）はいずれも
+//! `Intent.createChooser`（Android）/ `DataTransferManager`（Windows）は
 //! delegate・コールバック型（提示 → 結果を非同期通知）のため、`Share` トレイトを
 //! 通さずコアの状態機械へ直接書き戻す（`fandhe-cap-file-picker` の `driver.rs` の iOS/Android 経路と
 //! 同型）。[`bridge`] は `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で、
 //! `CompletionSender` も画面の `generation` も保持しない pull 型: OS 側コールバックは
 //! 結果を置くだけで、画面への反映は毎フレーム [`drive_callback`] が **その時点の**
 //! `sender`/`state` を使って行う（`RequestSlot`/`poll_and_finish` のモジュール doc
-//! 参照、Issue #943 で 3 機能の共通部品へ統合）。macOS/iOS/Android は [`present`] が
+//! 参照）。macOS/iOS/Android は [`present`] が
 //! OS ごとの提示処理（`apple::present`/`android::request_share`）へ振り分ける。
 //!
 //! Windows のみ、`DataTransferManager` に「共有 UI を閉じた」イベントが無いため
@@ -24,19 +23,19 @@
 //! # 上記 4 OS 以外（Linux）: `Share` トレイト経由
 //!
 //! Linux は [`UnsupportedShare`]（`crate::contract::UnsupportedShare`）を
-//! `Share` トレイト経由で呼び、`Unsupported("share")` を画面へ「この環境では共有
+//! `Share` トレイト経由で呼び、`Unsupported` を画面へ「この環境では共有
 //! シートを使えません」として表示する。
 //!
-//! Web（wasm32、#1509）は [`begin_share_sheet`] / [`poll_share_sheet`] / [`discard_share_sheet`] の wasm32 分岐と、
+//! Web（wasm32）は [`begin_share_sheet`] / [`poll_share_sheet`] / [`discard_share_sheet`] の wasm32 分岐と、
 //! DOM 出力の画面用の同名の wasm32 版 `share_text_effect`（`fandhe_platform_web::Applier` を受け取る）が `bridge` の
 //! 同じ slot を使う（`contract` の「Web（wasm32）」）。画面は slot を進行中の印にだけ使い、確定したら空けてから書き戻す。
 //!
-//! # 既知の天井（Issue #899 §2.6）
+//! # 既知の天井
 //!
 //! Android/iOS とも、共有 UI 表示中に画面（`ShareTextState`）が破棄・再生成される
 //! （Android の Activity 再生成が典型）と、後から届く結果は `phase != Idle` 判定で
 //! 反映されず捨てられる（固着はしない）。無検証の再開 API は追加しない
-//! （`file_pick` の `RestoreRequested` は本 Issue でも導入しない、実装計画 §2.6 参照）。
+//! （`file_pick` の `RestoreRequested` 相当も導入しない）。
 
 use crate::contract::{Share, ShareOutcome as DeviceShareOutcome, ShareRequest};
 use crate::error::ShareSheetError;
@@ -103,10 +102,10 @@ fn to_outcome(
     to_core(result).map_err(to_message)
 }
 
-/// OS 側の結果コード（iOS/macOS/Android の 3 経路で共通、Issue #899 §2.2 の表参照）を
+/// OS 側の結果コード（iOS/macOS/Android の 3 経路で共通）を
 /// [`crate::contract::ShareOutcome`] へ写す純関数。`cfg` 無しで全ターゲットから
-/// テストできる（iOS/Android を同じ表に載せるため #899 で統合）。未知のコードは `Internal("share outcome")` として扱う
-/// （偽の成功・偽のキャンセルを作らない）。Windows（#898）は
+/// テストできる。未知のコードは `Internal` として扱う
+/// （偽の成功・偽のキャンセルを作らない）。Windows は
 /// `DataTransferManager`/`windows::present` 側で `Result` を直接返すため、
 /// このコード表には乗らない。
 ///
@@ -115,7 +114,7 @@ fn to_outcome(
 /// | 0 | `Ok(Shared)` | completed==YES | service 非 nil | 選択 broadcast 受信 |
 /// | 1 | `Ok(Cancelled)` | completed==NO&&error==nil | service nil | （使わない） |
 /// | 2 | `Ok(NoTarget)` | （使わない） | services 空 | （使わない） |
-/// | 3 | `Err(Internal("share present"))` | VC 不在/error!=nil | window 不在等 | launch() 例外 |
+/// | 3 | `Err(Internal)` | VC 不在/error!=nil | window 不在等 | launch() 例外 |
 /// | 4 | `Ok(Unknown)` | （使わない） | （使わない） | chooser 終了・broadcast 未受信 |
 ///
 /// 呼び出し元（`apple.rs`/`android.rs`）が macOS/iOS/Android の 3 OS にのみ
@@ -164,7 +163,7 @@ pub(crate) mod bridge {
     /// 公開側の poll・discard 本体を直列にする。並行 poll で結果が二重に返らないため。
     static PUBLIC_POLL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    /// 画面側の開始。自分の前の要求は置き換え（従来どおり）、公開入口の進行中の要求・未取得の結果は置き換えず `None`。
+    /// 画面側の開始。自分の前の要求は置き換え、公開入口の進行中の要求・未取得の結果は置き換えず `None`。
     /// Web は `navigator.share()` の Promise を取り消せず同時に 2 件開けないため、自分の進行中も置き換えない。
     pub(crate) fn begin_screen() -> Option<u64> {
         #[cfg(target_arch = "wasm32")]
@@ -256,9 +255,9 @@ pub(crate) mod bridge {
     }
 }
 
-/// OS へ提示を依頼する（Apple 系は `apple_share::present`、Android は
+/// OS へ提示を依頼する（Apple 系は `apple::present`、Android は
 /// `android::request_share`）。戻り値は「提示依頼を受理できたか」（`false` は
-/// 呼び出し元が `Err(Internal("share present"))` として畳む）。Windows は戻り値の形が
+/// 呼び出し元が `Err(Internal)` として畳む）。Windows は戻り値の形が
 /// 異なる（`Result` で失敗理由まで返す）ため、この `present` には含めず
 /// [`drive_callback`] から `windows::present` を直接呼ぶ。
 #[cfg(target_os = "android")]
@@ -331,8 +330,7 @@ fn windows_cancel_check(request_id: u64, focused: bool) -> bool {
     cancel_due(tracking.lost_focus, tracking.regained_at, now, CANCEL_GRACE)
 }
 
-/// macOS/iOS/Android/Windows 経路の共有 effect ドライバ本体（旧 `drive_mac`。Windows
-/// 追加により OS 中立の名前へ改名、モジュール doc「pull 型」参照）。
+/// macOS/iOS/Android/Windows 経路の共有 effect ドライバ本体（モジュール doc「pull 型」参照）。
 #[cfg(any(
     target_os = "macos",
     target_os = "ios",

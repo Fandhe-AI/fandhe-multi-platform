@@ -1,4 +1,4 @@
-//! iOS 向けクリップボード実装（`UIPasteboard`、Issue #859）。`driver` の `platform_clipboard` が
+//! iOS 向けクリップボード実装（`UIPasteboard`）。`driver` の `platform_clipboard` が
 //! iOS 経路で [`IosClipboard`] を返し、`ios/fandhe_ios_clipboard.m`（UIKit の `UIPasteboard`）を `unsafe extern "C"`
 //! 3 関数で呼ぶ。ボタン押下時のみ呼ばれる（毎フレームではない）。
 //!
@@ -9,7 +9,7 @@
 use crate::contract::Clipboard;
 use crate::error::ClipboardError;
 
-// main thread 判定は Apple 共通層（`fandhe-platform-apple`）が持つ（codex-review 指摘 P1、PR #844）。
+// main thread 判定は Apple 共通層（`fandhe-platform-apple`）が持つ。
 #[cfg(target_os = "ios")]
 use fandhe_platform_apple::is_main_thread;
 /// ホストのテストでは main スレッド判定を使わない（FFI は iOS ターゲットでしか載らない）。
@@ -41,7 +41,7 @@ fn free_clipboard_buffer(ptr: *mut core::ffi::c_char) {
     unsafe { fandhe_ios_clipboard_free(ptr) };
 }
 
-/// iOS 実クリップボード実装（`UIPasteboard`、Issue #859）。
+/// iOS 実クリップボード実装（`UIPasteboard`）。
 pub struct IosClipboard;
 
 #[cfg(target_os = "ios")]
@@ -82,13 +82,13 @@ impl Clipboard for IosClipboard {
         // 可能領域を指す。`from_raw_parts` はコピーを取らないため、`to_vec` で所有
         // バイト列へ写した後に [`free_clipboard_buffer`] で ObjC 側の所有権を解放する
         // （以降 `out_text` は再利用しない）。`strlen` ではなく `out_len` を使うため、
-        // 埋め込み NUL があっても途中で切り詰めない（codex-review 指摘 P1、PR #860）。
+        // 埋め込み NUL があっても途中で切り詰めない。
         let bytes = unsafe { std::slice::from_raw_parts(out_text.cast::<u8>(), out_len) }.to_vec();
         free_clipboard_buffer(out_text);
 
         // 内部 NUL を含む文字列は受け付けない。書き込み側が `CString::new` で同じ理由
         // （C 文字列にできない）から弾いており、読み書きで判定を揃える
-        // （codex-review 指摘 P1、PR #860。黙って切り詰めるより明示的に失敗させる）。
+        // （黙って切り詰めるより明示的に失敗させる）。
         if bytes.contains(&0) {
             return Err(ClipboardError::Internal("clipboard read: embedded nul"));
         }

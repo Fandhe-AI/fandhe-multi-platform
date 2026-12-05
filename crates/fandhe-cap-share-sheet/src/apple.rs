@@ -1,4 +1,4 @@
-//! iOS / macOS 向け共有シート実装（Issue #897 macOS → #899 iOS 横展開）。
+//! iOS / macOS 向け共有シート実装。
 //! `driver.rs` の macOS/iOS 経路から呼ばれ、AppKit（`NSSharingServicePicker`）/
 //! UIKit（`UIActivityViewController`）実装（`apple/fandhe_apple_share.m`、`build.rs` が
 //! iOS 全体・macOS でコンパイル・リンクする）を
@@ -9,8 +9,7 @@
 //! `.m` 側の delegate コールバックから [`fandhe_rust_share_outcome`]（本モジュールが
 //! 公開する `extern "C"` 関数）が呼ばれ、`driver::bridge` へ結果を push する
 //! （pull 型）。結果コード → 意味の
-//! 対応は `driver::outcome_from_code`（iOS/macOS/Android 共通、Issue #899
-//! §2.2 の表）に一本化する。
+//! 対応は `driver::outcome_from_code`（iOS/macOS/Android 共通）に一本化する。
 //!
 //! 共有テキスト・URL をログへ出力しない（security.md A09）。
 

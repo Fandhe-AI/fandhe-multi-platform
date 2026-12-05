@@ -1,4 +1,4 @@
-//! クリップボード読み書きの抽象（Phase 11、Issue #859）。
+//! クリップボード読み書きの抽象。
 //!
 //! `Storage`/`Camera` と同じ request/response の一発呼び出し型で、`Motion` のような
 //! 継続 push の共有状態は持たない。OS のクリップボードは呼び出しごとに最新値を
@@ -18,7 +18,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（#1509 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! `navigator.clipboard` は Promise を返すため本トレイトは通らず（`platform_clipboard()` は wasm32 でも `Err`）、
 //! wasm32 だけの非同期の入口で読み書きする。
 //!
@@ -132,8 +132,7 @@ impl Clipboard for DummyClipboard {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         // 空文字列は「空」として `None` へ畳む（`ArboardClipboard`・iOS・Android の
-        // 各実装と同じ規則に揃える。実装ごとに空状態の表示が変わらないようにする、
-        // codex-review 指摘 P2、PR #860）。
+        // 各実装と同じ規則に揃える。実装ごとに空状態の表示が変わらないようにする）。
         Ok(guard.clone().filter(|text| !text.is_empty()))
     }
 
@@ -175,7 +174,7 @@ mod tests {
 
     #[test]
     fn dummy_normalizes_empty_string_to_none() {
-        // 実 OS 実装（空なら `Ok(None)`）と挙動を揃える（codex-review P2、PR #860）。
+        // 実 OS 実装（空なら `Ok(None)`）と挙動を揃える。
         let clipboard = DummyClipboard::new();
         clipboard.set_text("").unwrap();
         assert_eq!(clipboard.get_text().unwrap(), None);
@@ -207,7 +206,7 @@ mod tests {
     /// 書き換える副作用があり、ヘッドレス CI（ディスプレイサーバ不在）では
     /// `ArboardClipboard::new()` 自体が失敗するため。実行は
     /// `cargo test -p fandhe-cap-clipboard --lib -- --ignored --nocapture` で行う
-    /// （Issue #859 の Mac 目視確認の機械的な裏付けとして使う）。
+    /// （Mac での目視確認の機械的な裏付けとして使う）。
     #[test]
     #[ignore = "実 OS のクリップボードを書き換えるため手動実行（--ignored）"]
     #[cfg(target_os = "macos")]

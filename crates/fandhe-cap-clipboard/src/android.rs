@@ -1,4 +1,4 @@
-//! Android 向けクリップボード実装（`ClipboardManager`、Issue #859）。`driver` の `platform_clipboard` が
+//! Android 向けクリップボード実装（`ClipboardManager`）。`driver` の `platform_clipboard` が
 //! Android 経路で [`AndroidClipboard`] を返し、Java 側 `ClipboardHelper.request(Context, long, int, String)`（static）を
 //! JNI で呼んで、`nativeOnClipboardResult` で返った値を [`decode_clipboard_result`] で契約の結果へ写す。
 //!
@@ -56,7 +56,7 @@ fn request_with(
     start: impl FnOnce(u64) -> bool,
 ) -> Result<Option<String>, ClipboardError> {
     let began = Instant::now();
-    // 進行中・未取得の結果がある間は後続要求を拒否する（旧 Mailbox と同じ単一飛行。先行要求の結果を上書きしない）。
+    // 進行中・未取得の結果がある間は後続要求を拒否する（単一飛行。先行要求の結果を上書きしない）。
     let Some(id) = slot.try_begin_unless(|_| true) else {
         return Err(ClipboardError::Internal("clipboard busy"));
     };
@@ -92,7 +92,7 @@ pub(crate) fn reset_pending_tracking() {
     SLOT.reset();
 }
 
-/// Android 実クリップボード実装（`ClipboardManager`、Issue #859）。
+/// Android 実クリップボード実装（`ClipboardManager`）。
 #[cfg(target_os = "android")]
 pub struct AndroidClipboard;
 
@@ -146,7 +146,7 @@ fn call_request(id: u64, op: i32, text: &str) -> bool {
     .is_ok()
 }
 
-/// `ClipboardHelper.nativeOnClipboardResult`（Java 側）から呼ばれる JNI エクスポート関数（Issue #859）。
+/// `ClipboardHelper.nativeOnClipboardResult`（Java 側）から呼ばれる JNI エクスポート関数。
 ///
 /// 受け取った内容は [`SLOT`] へ届けるだけで、ログ出力・保存は一切行わない（クリップボードは他アプリの
 /// パスワード等が載り得る機密経路のため痕跡を残さない、security.md A09）。旧要求の遅延到着は `deliver` が

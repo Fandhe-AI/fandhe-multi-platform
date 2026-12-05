@@ -1,4 +1,4 @@
-//! 通知の中も含めて `start` / `stop` / `stop_if` を呼んだ後に、今の受け手へノートが届くことの検査（Issue #1750）。
+//! 通知の中も含めて `start` / `stop` / `stop_if` を呼んだ後に、今の受け手へノートが届くことの検査。
 //! 送り元は `virtual_source.c`（CoreMIDI の仮想ソース）で、実機は要らない。
 #![cfg(target_os = "macos")]
 

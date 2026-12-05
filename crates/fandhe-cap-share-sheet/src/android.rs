@@ -1,4 +1,4 @@
-//! Android 向け共有シート実装（Issue #899、親 #896、#1302 で機能 crate へ移動）。`driver` の Android 経路から
+//! Android 向け共有シート実装。`driver` の Android 経路から
 //! [`request_share`] が呼ばれ、Java 側 `ShareSheetHelper.share(Activity, long, String, String)` の static メソッドを
 //! JNI で橋渡しする。`Intent.createChooser` は選択結果を返さないため、Java 側が `IntentSender` の
 //! broadcast で選択完了を検出し、受信できれば `Shared`、chooser が閉じても届かなければ `Unknown`

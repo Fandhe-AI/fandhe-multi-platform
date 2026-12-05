@@ -1,8 +1,8 @@
-//! midi（MIDI 入力の受信とノート表示） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! midi（MIDI 入力の受信とノート表示） の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`midi_show_effect`）、Activity 再生成時に `reset_pending_tracking` を呼ぶ登録表（`fandhe_runtime::teardown`）、
 //! 終了時に購読を止める終了処理の登録表（`fandhe_runtime::teardown`）（`shutdown`）、画面の分を止める画面の破棄（`release_screen`）。契約のパーサ
-//! （`MidiParser`・`NoteEvent`）は Web 実装（`web.rs`、#1508 で `fandhe-web-dom` から移した。`platform_midi()` の
+//! （`MidiParser`・`NoteEvent`）は Web 実装（`web.rs`。`platform_midi()` の
 //! wasm32 分岐と wasm32 版 `driver::midi_show_effect` から使う）と共有する。機能 crate は wasm32 でも通るよう OS 別の依存を
 //! target で外す。Android は Activity ごとの
 //! helper（`MidiLifecycle`）で購読と HandlerThread を持つ。守る範囲は購読の解放と、停止後に届く古い世代の入力を捨てることで、

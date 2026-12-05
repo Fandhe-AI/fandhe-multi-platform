@@ -1,4 +1,4 @@
-//! Windows 向け MIDI 入力実装（Issue #1402、親 #1137）。本 crate の `driver.rs::platform_midi` の
+//! Windows 向け MIDI 入力実装。本 crate の `driver.rs::platform_midi` の
 //! Windows 経路から呼ばれ、WinRT `Windows.Devices.Midi.MidiInPort` が型付きで渡すノートオン / オフを
 //! `crate::contract::NoteEvent::from_wire` で検証して sink へ流す。
 //!
@@ -14,11 +14,11 @@
 //! # 結果の種類（契約表 6・10）
 //!
 //! - 0 台は成功（`Started{0, 0}`）。1 台以上見つかったのに全部開けないときだけ
-//!   `Failed(Internal("midi open"))`。一部だけ開けないときは `failed` で数える
-//! - WinRT クラス未登録（`REGDB_E_CLASSNOTREG`）は `Unsupported("midi")`。それ以外の起動失敗は
-//!   `Internal("midi start")`
+//!   `Failed(Internal)`。一部だけ開けないときは `failed` で数える
+//! - WinRT クラス未登録（`REGDB_E_CLASSNOTREG`）は `Unsupported`。それ以外の起動失敗は
+//!   `Internal`
 //! - 利用者の停止は失敗にしない（`stop` は冪等）。OS 起点の watcher 停止（`Stopped`）は
-//!   `Failed(Internal("midi watcher"))` を通知して片付ける（解除後の停止は届かない）
+//!   `Failed(Internal)` を通知して片付ける（解除後の停止は届かない）
 //!
 //! # 並行性（契約表 2・11）
 //!

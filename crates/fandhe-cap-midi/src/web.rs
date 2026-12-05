@@ -1,4 +1,4 @@
-//! MIDI 入力の Web 実装（親 #1137、Issue #1401。#1508 で `fandhe-web-dom` から機能 crate へ移した）。
+//! MIDI 入力の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。受信 1 本（[`open`] / [`begin`] / [`stop`]）を
 //! 2 つの入口が使う。
@@ -13,11 +13,8 @@
 //! 付けてから `open()` し（登録から確定までの通知を落とさない）、全部の確定で開始を知らせる。バイト列は
 //! [`MidiParser`] でノートオン / オフにする。
 //!
-//! - 拒否（`NotAllowedError` / `SecurityError`）= `PermissionDenied`、非対応（secure context 外・`requestMIDIAccess`
-//!   無し・`NotSupportedError`）= `Unsupported`、それ以外 = `Internal`
-//! - 入力 0 台は成功。`open()` に失敗した入力は `failed` に数える（0 台の成功とは別になる）
-//! - `requestMIDIAccess` は中断できず許可ダイアログを含むため期限を張らない。遅れて解決した結果は受信の id の照合で
-//!   捨て、誰も使っていない開いた入力は閉じる
+//! - 失敗の写像（`PermissionDenied` / `Unsupported` / `Internal`）・入力 0 台の成功・`open()` 失敗の `failed` 計上・期限を張らないこと・
+//!   遅れて解決した結果の破棄は `contract.rs` の「Web（wasm32）」節が正。遅れた結果は受信の id の照合で捨てる
 //! - 開始の確定前に届いたノートは最大 [`MAX_SHOWN_EVENTS`] 件保留し、超えた古い分は捨てて数える
 //!
 //! `pagehide`・bfcache 復帰の扱いは入口ごとに違うため、受信 1 本は持たない（`WebMidiInput` は閉じてやり直し、
