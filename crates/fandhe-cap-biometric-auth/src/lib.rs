@@ -1,4 +1,4 @@
-//! 生体認証の機能 crate（REQ-21 / TASK-21.4）。
+//! 生体認証の機能 crate（REQ-21 / TASK-21.4、手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 生体認証（指紋・顔）の成否を 1 回確かめる。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 実装（iOS・macOS は `LAContext`、Android は `BiometricPrompt`、Windows は Windows Hello）を 1 つに集める。
