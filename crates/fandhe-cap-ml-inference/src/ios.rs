@@ -1,4 +1,4 @@
-//! iOS 向け機械学習推論実装（Issue #291 b-ios）。
+//! iOS 向け機械学習推論実装。
 //! `driver.rs` の iOS 経路から呼ばれ、macOS と共用の Core ML 実装
 //! （`apple::AppleMlInference`）を返す。dispatch・画面・文言は触らない。
 //!

@@ -1,4 +1,4 @@
-//! Android の文字認識（Issue #1697。設計は `docs/architecture/android-image-recognition.md` の 3〜6 節）。写真選択の受け取り
+//! Android の文字認識（設計は `docs/architecture/android-image-recognition.md` の 3〜6 節）。写真選択の受け取り
 //! （[`present_picker`]）で選んだ画像を検査し、ML Kit の OCR を Java の `ImageRecognitionHelper`（自前の直列のワーカー）へ積んで待たない。
 //! 完了は `nativeOnImageRecognitionResult` で要求ごとに 1 回だけ届き、`driver::bridge` の slot へ置く（画面 effect・公開入口と共有）。
 //!
@@ -37,7 +37,7 @@ pub(crate) fn on_java_result(request_id: u64, code: i32, lines: Option<Vec<Strin
     bridge::deliver(request_id, outcome_from_java(code, lines))
 }
 
-/// EXIF の Orientation（1〜8）を「左右反転してから、時計回りに回して正立させる角度」へ写す（#1699）。Java は反転を `Bitmap` へ当て、
+/// EXIF の Orientation（1〜8）を「左右反転してから、時計回りに回して正立させる角度」へ写す。Java は反転を `Bitmap` へ当て、
 /// 角度は `InputImage.fromBitmap(bitmap, degrees)` に渡す。2・4・5・7 は鏡像反転を含み、回転だけでは表せない。範囲外は 1 と同じ。
 pub(crate) fn exif_transform(orientation: u8) -> (i32, bool) {
     match orientation {

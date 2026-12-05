@@ -1,6 +1,6 @@
-//! Android の `ImageRecognitionHelper.java` の後始末と直列化を本文の形で確かめる（PR #1711 の指摘）。
+//! Android の `ImageRecognitionHelper.java` の後始末と直列化を本文の形で確かめる。
 //!
-//! ML Kit・Bitmap・JNI の結果通知は JVM の代役で回せないため、`run` の本文の形を読む（#1693 と同じ）。
+//! ML Kit・Bitmap・JNI の結果通知は JVM の代役で回せないため、`run` の本文の形を読む。
 //! 設計は `docs/architecture/android-image-recognition.md` の 4・6 節。
 
 const HELPER: &str =

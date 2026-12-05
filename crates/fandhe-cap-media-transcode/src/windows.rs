@@ -1,4 +1,4 @@
-//! Windows 向け動画・音声の変換（Issue #312）。`Windows.Media.Transcoding.MediaTranscoder` で
+//! Windows 向け動画・音声の変換。`Windows.Media.Transcoding.MediaTranscoder` で
 //! 実行時に作った PCM を AAC-LC の m4a へ 1 回変換する。
 //!
 //! 呼び出し元: `fandhe-cap-media-transcode/src/driver.rs` の Windows 経路がワーカースレッドから `transcode` を

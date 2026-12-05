@@ -1,5 +1,4 @@
-//! 機械学習モデル推論の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/ml-inference.json`、親 #89、Issue #289）。
+//! 機械学習モデル推論の抽象（対応表 `docs/device/capabilities/ml-inference.json`）。
 //!
 //! 扱う範囲は「固定の線形モデル `y = 2·x0 + 3·x1 + 1` に固定入力 `x = [4, 5]` を渡して
 //! 1 回推論し、出力を期待値（24）と照合する」ことだけ。モデルファイルは置かず、実行時に

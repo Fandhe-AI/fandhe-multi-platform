@@ -1,4 +1,4 @@
-//! media-transcode の Web（wasm32）のエンジン（#1514 で `fandhe-web-dom` から移した）。
+//! media-transcode の Web（wasm32）のエンジン。
 //!
 //! WebCodecs の `AudioEncoder` で PCM を符号化し、`AudioDecoder` で復号し直して確かめた結果（[`Encoded`]）を返す。
 //! 画面の型は持たず、公開入口（`driver` の `begin_media_transcode` 等）と DOM 出力の画面（`driver` の wasm32 版
@@ -60,7 +60,7 @@ type Keep = Box<dyn Any>;
 
 /// 要求の Promise の連なりの終わり（[`start`] の `spawn_local` の最後）。取り消した要求なら `done(None)` で知らせ、
 /// 預かったコールバック（codec の出力・タイマー）を手放す。どの経路でも close 済みで、コールバックの実行中でもない前提。
-/// 持ち主（公開入口の記録・画面のマウント）が `Job` を持ち続けても、出力コールバックが捕捉したチャンクをここで落とす（#1599）。
+/// 持ち主（公開入口の記録・画面のマウント）が `Job` を持ち続けても、出力コールバックが捕捉したチャンクをここで落とす。
 pub(crate) fn end_chain<T>(done: &RefCell<Option<Notify<T>>>, keep: &RefCell<Vec<Keep>>) {
     // 知らせる前に借用を外す（知らせの中で Job に触れても借用が重ならないように）。
     let done = done.borrow_mut().take();

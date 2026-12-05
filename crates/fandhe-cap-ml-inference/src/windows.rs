@@ -1,4 +1,4 @@
-//! Windows 向け機械学習推論（Issue #290）。WinML（`Windows.AI.MachineLearning`、Windows 10 1809 以降）を呼ぶ。
+//! Windows 向け機械学習推論。WinML（`Windows.AI.MachineLearning`、Windows 10 1809 以降）を呼ぶ。
 //!
 //! 呼び出し元: `driver.rs` の Windows 経路。ワーカースレッド上で `infer` を同期に
 //! 呼ぶ。期限・世代照合・出力の照合・画面向けの失敗写像は呼び出し側が担い、本ファイルは
