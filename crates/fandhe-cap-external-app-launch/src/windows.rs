@@ -1,4 +1,4 @@
-//! Windows 向け「電話発信・地図など他アプリの起動」の実装（親 #176、Issue #861）。
+//! Windows 向け「電話発信・地図など他アプリの起動」の実装。
 //! `driver.rs` の Windows 経路（dispatch）から呼ばれる。契約は
 //! `crate::contract`。
 //!

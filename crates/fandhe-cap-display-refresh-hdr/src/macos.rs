@@ -1,4 +1,4 @@
-//! macOS 向け画面のリフレッシュレート・HDR・広色域実装（Issue #870）。
+//! macOS 向け画面のリフレッシュレート・HDR・広色域実装。
 //! `macos/fandhe_macos_display_refresh_hdr.m`（`NSScreen` / `CGDisplayMode`、`build.rs` が macOS
 //! ターゲットでコンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。
 //! `unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver.rs`

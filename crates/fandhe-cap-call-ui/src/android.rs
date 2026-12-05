@@ -1,4 +1,4 @@
-//! Android 向け通話 UI 実装（Issue #278、親 #87。(a) は #276）。`driver.rs::platform_call_ui`
+//! Android 向け通話 UI 実装。`driver.rs::platform_call_ui`
 //! の android 経路から呼ばれ、self-managed `ConnectionService` と着信通知（CallStyle + full-screen
 //! intent）を Java の `CallUiHelper` 経由で動かす。応答・拒否の結果は native コールバックで
 //! `CallUiSink` へ流す。
@@ -8,8 +8,8 @@
 //! `CallUiHelper.report(Activity, long)` の戻り値: 0 = 受け付けた（確定は非同期の `Ringing`）/
 //! 1 = 非対応 / 2 = 失敗。未知の値は失敗。`nativeOnCallUiEvent(id, code)` の code は
 //! [`decode_event`] の写像表のとおりで、未知の値は `Failed{Failed}` に倒し成功にはしない。
-//! 例外は通知の許可待ちの合図 2 つ（[`EVENT_PERMISSION_REQUESTED`] / [`EVENT_PERMISSION_GRANTED`]、
-//! Issue #287）で、sink を通さずドライバの `permission_requested` / `permission_granted` を呼ぶ。
+//! 例外は通知の許可待ちの合図 2 つ（[`EVENT_PERMISSION_REQUESTED`] / [`EVENT_PERMISSION_GRANTED`]）で、
+//! sink を通さずドライバの `permission_requested` / `permission_granted` を呼ぶ。
 //!
 //! # 方式: id 照合 + 並行性の集約（契約表 2・11）
 //!

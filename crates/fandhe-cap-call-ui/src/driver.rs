@@ -1,14 +1,13 @@
-//! Phase 11 の拡充ループ（親 #87）型サンプル「通話 UI 統合」（Issue #276）の effect ドライバ。
+//! 型サンプル「通話 UI 統合」の effect ドライバ。
 //! `fandhe_core::screens::call_ui_show`（端末依存ゼロ）の要求を `take_command` で観測し、
 //! `crate::contract::CallUi` で疑似着信を出し / 取り消し、届いた通知を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
-//! 契約の SSOT は `fandhe_device::call_ui`。
 //!
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_call_ui`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（iOS: `ios`（#277）、Android: `android`（#278。再生成時は
-//! `reset_pending_tracking` を登録表（`fandhe_runtime::teardown`）が呼ぶ））。それ以外は `UnsupportedCallUi` 固定で、
+//! モジュールだけを埋める（iOS: `ios`、Android: `android`。再生成時は
+//! `reset_pending_tracking` を登録表（`fandhe_runtime::teardown`）が呼ぶ）。それ以外は `UnsupportedCallUi` 固定で、
 //! ダミーの成功実装へは倒さない。
 //!
 //! # 並行性と期限
@@ -21,7 +20,7 @@
 //! `request_repaint_after` で次の判定を予約する。期限切れは状態を確定してから `end` を呼び、期限後の
 //! `Ringing` / `Answered` は成功にしない。
 //!
-//! # Android の通知の許可待ち（Issue #287）
+//! # Android の通知の許可待ち
 //!
 //! `android.rs` が sink を通さず `permission_requested` / `permission_granted` を直に呼ぶ（OS 側の
 //! `SLOT` のロックの内側で、取得順は sink と同じ）。許可待ちの間は [`REPORT_DEADLINE`] を止めて
@@ -178,7 +177,7 @@ pub(crate) fn permission_granted(call_id: u64) -> bool {
     accepted
 }
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、
 /// ドライバの記録を捨てて画面の通話を終わらせる。画面状態は generation 0 に戻るため、残すと次の
 /// 「着信を模擬する」が処理済みとして飲み込まれる。OS 側の着信も残さない（契約表 9）。終わらせるのは
 /// 画面が出した `call_id` だけで、公開入口の通話は止めない（`docs/architecture/capability-crate-contract.md` 3.5 節）。
@@ -381,7 +380,7 @@ pub fn call_ui_show_effect(state: &CallUiShowState, sender: &CompletionSender<Ca
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("call-ui")
@@ -724,7 +723,7 @@ mod tests {
         assert_eq!(fake.reports.lock().unwrap().len(), 2);
     }
 
-    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「着信を模擬する」から動く（#1741）。
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「着信を模擬する」から動く。
     #[test]
     fn screen_drop_reopens_from_first_report() {
         let fake = Fake::new(None, true);
@@ -760,7 +759,7 @@ mod tests {
         assert!(!sink(CallUiEvent::Ringing { call_id: id }));
     }
 
-    // ---- Android の通知の許可待ち（Issue #287） ----
+    // ---- Android の通知の許可待ち ----
 
     #[test]
     fn permission_wait_stops_report_deadline() {

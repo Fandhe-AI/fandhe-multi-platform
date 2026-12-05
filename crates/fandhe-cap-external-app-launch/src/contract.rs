@@ -1,4 +1,4 @@
-//! 電話発信・地図など他アプリの起動の抽象（Phase 11 の拡充ループ、親 #176、Issue #861）。
+//! 電話発信・地図など他アプリの起動の抽象。
 //!
 //! 範囲は「固定の 2 操作（電話・地図）を OS に渡し、OS の戻り値をそのまま画面に出す」ことだけ。
 //! 電話は固定番号 [`PHONE_URI`]（北米の架空用予約帯）、地図は固定地点（東京駅）。任意の URL・番号・
@@ -19,7 +19,7 @@
 //! | 開けるアプリが無い | `Ok(NoHandler)`（macOS の `openURL:` が NO・Windows の `ERROR_NO_ASSOCIATION`・iOS の completion が `false`・Android の `ActivityNotFoundException`） |
 //! | 利用者のキャンセル | `Ok(Cancelled)`（Windows の `ERROR_CANCELLED`） |
 //! | この OS では開けない | `Ok(TargetUnavailable)`（Windows の地図） |
-//! | 非対応（Linux ほか・Web の `window` 無し。iOS / Android は実装が入るまで） | `Err(Unsupported("external app launch"))` |
+//! | 非対応（Linux ほか・Web の `window` 無し） | `Err(Unsupported("external app launch"))` |
 //! | 失敗（Windows のその他の失敗・Android の非前景・未知のコード・Web の `set_href` の例外） | `Err(Internal("external app ..."))` |
 //!
 //! 「OS に渡した」を「開いた」「発信した」と読める文言にしない。開けなかった操作を別の URL で
@@ -34,7 +34,7 @@
 //!   completion の `success` で `HandedOff` / `NoHandler`
 //! - Android: 電話は `ACTION_DIAL`、地図は `ACTION_VIEW` + [`GEO_URI`]。`ActivityNotFoundException` は
 //!   `NoHandler`。RESUMED でなければ起動せず失敗
-//! - Web: `location.href` へ [`PHONE_URI`] / [`GEO_URI`] を代入。`HandedOff` しか返せない（#1490 で機能 crate へ移した）。`window` が無ければ `Unsupported`、
+//! - Web: `location.href` へ [`PHONE_URI`] / [`GEO_URI`] を代入。`HandedOff` しか返せない。`window` が無ければ `Unsupported`、
 //!   `set_href` の例外は `Internal`
 //!
 //! OS を正にする。事前判定（`canOpenURL`・`resolveActivity`・`AssocQueryStringW`）はしない。

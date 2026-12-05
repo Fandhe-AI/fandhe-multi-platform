@@ -1,5 +1,5 @@
-//! Phase 11 の拡充ループ（親 #177）型サンプル「画面のリフレッシュレート・HDR・広色域」
-//! （Issue #870）の effect ドライバ。`fandhe_core::screens::display_refresh_hdr_show`（端末依存
+//! 型サンプル「画面のリフレッシュレート・HDR・広色域」
+//! の effect ドライバ。`fandhe_core::screens::display_refresh_hdr_show`（端末依存
 //! ゼロ）の要求を `take_request` で観測し、`crate::contract::DisplayRefreshHdr`
 //! を UI スレッドから同期で 1 回だけ読んで、結果を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -8,8 +8,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_display_refresh_hdr`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()`
-//! を持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、iOS: `ios`（#871）、
-//! Android: `android`（#872）。Web は `web::WebDisplayRefreshHdr` を直接返す（#873。#1485 で `fandhe-web-dom` から移した））。それ以外は
+//! を持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、iOS: `ios`、
+//! Android: `android`。Web は `web::WebDisplayRefreshHdr` を直接返す）。それ以外は
 //! `UnsupportedDisplayRefreshHdr` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
@@ -155,7 +155,7 @@ mod tests {
         fn wake_after(&self, _delay: std::time::Duration) {}
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");
