@@ -1,14 +1,12 @@
-//! Phase 11 の拡充ループ（親 #168、Issue #812）型サンプル「カメラのライブ映像」。
-//! 「映像を始める」で背面カメラのライブ映像を受け取り、最新 1 枚を縮めて表示し、受け取ったフレーム数・
-//! 元の寸法・OS から読んだズーム値を出す。ズームは「1 倍」「2 倍」で切り替える。
-//! `FANDHE_PROXY_APP=camera_preview_stream_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod camera_preview_stream_show;` と対）。
+//! 型サンプル「カメラのライブ映像」。「映像を始める」で背面カメラのライブ映像を受け取り、最新 1 枚を
+//! 縮めて表示し、受け取ったフレーム数・元の寸法・OS から読んだズーム値を出す。ズームは「1 倍」「2 倍」で
+//! 切り替える。`FANDHE_PROXY_APP=camera_preview_stream_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは
 //! `fandhe-cap-camera-preview-stream` の `driver.rs` が [`take_start`] / [`take_zoom`] で要求を観測し、`apply_*` /
-//! [`finish_zoom`] で結果を注入する。**起動時には映像を始めない**（ボタン起点）。全対象 OS（iOS・Android・
-//! Web）の状態・文言をここで確定済みで、後続 OS の実装（#813〜#815）は本画面を触らない。
+//! [`finish_zoom`] で結果を注入する。**起動時には映像を始めない**（ボタン起点）。全対象 OS（iOS・macOS・
+//! Android・Windows・Web）の状態・文言をここで確定し、OS 実装は本画面を触らない。
 //!
 //! # 世代
 //!

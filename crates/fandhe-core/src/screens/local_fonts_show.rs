@@ -1,22 +1,16 @@
-//! Phase 11（端末機能の拡充ループ、親 #1145）型サンプル「OS 搭載フォント」（Issue #1376）。
-//! 「一覧を取得」ボタンで端末にあるフォントのファミリー名を OS から 1 回読んで一覧にし、
-//! 「再取得」で読み直す 1 画面。`FANDHE_PROXY_APP=local_fonts_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod local_fonts_show;` と対）。範囲は名前の一覧のみで、選んで描画に
-//! 使うことは扱わない。
+//! 型サンプル「OS 搭載フォント」。「一覧を取得」ボタンで端末にあるフォントのファミリー名を OS から 1 回
+//! 読んで一覧にし、「再取得」で読み直す 1 画面。`FANDHE_PROXY_APP=local_fonts_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。範囲は名前の一覧のみで、
+//! 選んで描画に使うことは扱わない。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節）。OS 呼び出しは
-//! `fandhe-cap-local-fonts/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
-//! （`audio_devices_show.rs` と同型の状態機械）。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。
+//! OS 呼び出しは `fandhe-cap-local-fonts/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で
+//! 結果を注入する（`audio_devices_show.rs` と同型の状態機械）。
 //!
-//! **起動時には読まない**。初期状態は `Idle` でボタンを出し、押下で初めて要求を立てる。Web の
-//! `queryLocalFonts()` はユーザー操作の外では `SecurityError` になり、開いただけで許可ダイアログを
-//! 出さないためにも全 OS で揃える。
-//!
-//! 全対象 OS（macOS / Windows / iOS / Android / Web）の文言・状態をここで確定済みで、後続の
-//! OS 実装（#1377 / #1378 / #1379）は本画面を触らない。[`ReadFailure::PermissionDenied`] は
-//! Web だけが使う。
+//! **起動時には読まない**。初期状態は `Idle` でボタンを出し、押下で初めて要求を立てる。Web の `queryLocalFonts()` は
+//! ユーザー操作の外では `SecurityError` になり、開いただけで許可ダイアログを出さないためにも全 OS で揃える。
+//! 全対象 OS（macOS / Windows / iOS / Android / Web）の文言・状態をここで確定し、OS 実装は本画面を触らない。
+//! [`ReadFailure::PermissionDenied`] は Web だけが使う。
 //!
 //! # 0 件と失敗の区別
 //!

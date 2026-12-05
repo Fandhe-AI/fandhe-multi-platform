@@ -1,12 +1,9 @@
-//! Phase 8（親 #752）型サンプル「HTTP 取得」（Issue #748）。「取得」ボタン →
-//! 取得中表示 → 一覧、失敗時はエラー文言 + 再試行の 3 状態を持つ 1 画面。
-//! `FANDHE_PROXY_APP=http_fetch` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
-//! の `effect` 区画から呼び出される（`screens/mod.rs` の `pub mod http_fetch;` と対）。
+//! 型サンプル「HTTP 取得」。「取得」ボタン → 取得中表示 → 一覧、失敗時はエラー文言 + 再試行の
+//! 3 状態を持つ 1 画面。`FANDHE_PROXY_APP=http_fetch` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。取得結果は本モジュール外
-//! （`fandhe-cap-http-get` の effect ドライバ、`crates/fandhe-cap-http-get/src/driver.rs` 参照）が
-//! [`finish_fetch`] を通して注入する契約。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。
+//! 取得結果は `crates/fandhe-cap-http-get/src/driver.rs` の effect ドライバが [`finish_fetch`] を通して注入する契約。
 //!
 //! # 状態機械
 //!
@@ -19,19 +16,15 @@
 //!                    (Failed から start_fetch で Requested へ戻れる = 再試行)
 //! ```
 //!
-//! `Requested` → `Loading` を二段階に分けているのは、effect ドライバが
-//! `fn(&S, &CompletionSender<S>)` という**関数ポインタで状態を持たない**ため
-//! （`fandhe-runtime::EffectFn`）。ドライバは `Requested` を見た瞬間に
-//! 起動要求を検知するが、自分がすでにスレッドを起動済みかを覚えておけない。
-//! そこで「起動済みか」を状態側（`Loading`）で表現し、ドライバは `Loading` へは
-//! 一度も自分で遷移させず、`mark_loading` の完了を送るだけにする。完了は
-//! `ProxyApp::update` のフレーム先頭（`drain_completions`）で `apply` されるため、
-//! 同一フレーム内で `Requested` が 2 回観測されることはなく、二重取得は起きない
-//! （フレーム内順序「drain → 描画/dispatch → effect」が契約、`fandhe-render-egui` の `app.rs` 参照）。
+//! `Requested` → `Loading` を二段階に分けているのは、effect ドライバが `fn(&S, &CompletionSender<S>)` という
+//! **関数ポインタで状態を持たない**ため（`fandhe-runtime::EffectFn`）。ドライバは `Requested` を見た瞬間に起動要求を
+//! 検知するが、自分がすでにスレッドを起動済みかを覚えておけない。そこで「起動済みか」を状態側（`Loading`）で表現し、
+//! ドライバは `Loading` へは一度も自分で遷移させず、`mark_loading` の完了を送るだけにする。完了は `ProxyApp::update` の
+//! フレーム先頭（`drain_completions`）で `apply` されるため、同一フレーム内で `Requested` が 2 回観測されることはなく、
+//! 二重取得は起きない（フレーム内順序「drain → 描画/dispatch → effect」が契約、`fandhe-render-egui` の `app.rs` 参照）。
 //!
-//! `Loading` 以外で届いた [`finish_fetch`] は無視する（`Idle` に戻った後や、
-//! 前の取得が正しく終わる前に古い完了が届いても状態を上書きしない防御、
-//! `docs/ai/SCHEMA.md` パターン 9 の「apply は無条件に実行される」契約を
+//! `Loading` 以外で届いた [`finish_fetch`] は無視する（`Idle` に戻った後や、前の取得が正しく終わる前に古い完了が
+//! 届いても状態を上書きしない防御、`docs/ai/SCHEMA.md` パターン 9 の「apply は無条件に実行される」契約を
 //! 呼び出し元（本モジュール）側で安全に使うための判定）。
 
 use crate::{Node, Screen, WidgetId};
@@ -114,7 +107,7 @@ pub fn expand_items(state: &HttpFetchState) -> Vec<Node<HttpFetchState>> {
 }
 
 /// HTTP 取得画面。フェーズに応じて操作ボタンを組み替える（`Fixed` 画面はボタンを
-/// 条件表示できない制約、`screens/confirm_dialog.rs` と同型の `nav` 方式、Issue #726）。
+/// 条件表示できない制約、`screens/confirm_dialog.rs` と同型の `nav` 方式）。
 /// `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から
 /// `fn(&S) -> Screen<S>` として呼ばれる契約。
 pub fn current_screen(state: &HttpFetchState) -> Screen<HttpFetchState> {

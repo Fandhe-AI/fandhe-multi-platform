@@ -1,17 +1,15 @@
-//! Phase 11（端末機能の拡充ループ、親 #1136）型サンプル「音声デバイス」（Issue #1330）。
-//! 画面を開くと接続中の音声入力・出力デバイスの名前を OS から 1 回読んで一覧にし、「再取得」で
-//! 読み直す 1 画面。`FANDHE_PROXY_APP=audio_devices_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod audio_devices_show;` と対）。範囲は一覧のみで、出力先の選択・
-//! 切り替え・音量は扱わない。
+//! 型サンプル「音声デバイス」。画面を開くと接続中の音声入力・出力デバイスの名前を OS から 1 回読んで
+//! 一覧にし、「再取得」で読み直す 1 画面。`FANDHE_PROXY_APP=audio_devices_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。範囲は一覧のみで、
+//! 出力先の選択・切り替え・音量は扱わない。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは
 //! `fandhe-cap-audio-devices/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
 //! （`device_info_show.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（macOS / Windows / iOS / Android / Web）の文言・状態をここで確定済みで、後続の
-//! OS 実装（#1331 / #1332 / #1333）は本画面を触らない。方向ごとの状態は [`DeviceGroup`]:
+//! 全対象 OS（macOS / Windows / iOS / Android / Web）の文言・状態をここで確定し、OS 実装は本画面を
+//! 触らない。方向ごとの状態は [`DeviceGroup`]:
 //! iOS の入力は [`DeviceGroup::OnlyWhileMicActive`]、Web の許可前は
 //! [`DeviceGroup::AfterMicPermission`]（Web だけが使う）。OS 固有の操作 UI は無い。
 //!
@@ -234,7 +232,7 @@ pub fn current_screen(state: &AudioDevicesShowState) -> Screen<AudioDevicesShowS
     let mut screen = Screen::new(TITLE)
         .dynamic_text(status_text)
         .error_text(error_text);
-    // 操作を前、長い一覧を最後に置く（窓外へ出てもボタンへ届く。Issue #77）。
+    // 操作を前、長い一覧を最後に置く（窓外へ出てもボタンへ届く）。
     if state.phase == ReadPhase::Idle {
         screen = screen.button(READ_BUTTON_ID, READ_LABEL, read);
     }

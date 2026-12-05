@@ -1,19 +1,16 @@
-//! Phase 11 の拡充ループ（親 #932）型サンプル「ゲームコントローラ」（Issue #933）。
-//! `FANDHE_PROXY_APP=gamepad_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod gamepad_show;` と対）。
+//! 型サンプル「ゲームコントローラ」。`FANDHE_PROXY_APP=gamepad_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。ゲームコントローラの実読み取りは
-//! 本モジュール外（`fandhe-cap-gamepad` の effect ドライバ、`driver.rs`）が
-//! `fandhe_cap_gamepad::Gamepad` を pull し、[`apply_connected`] /
+//! 「新規画面ファイルの置き場」節）。ゲームコントローラの読み取りは `fandhe-cap-gamepad` の
+//! `driver.rs` が `fandhe_cap_gamepad::Gamepad` を pull し、[`apply_connected`] /
 //! [`apply_disconnected`] / [`apply_unsupported`] を呼んで結果を注入する。
 //!
 //! 玉の絵・物理は [`crate::screens::tilt_ball`] の公開 API（[`tilt_ball::step`] /
 //! [`tilt_ball::ball_commands`]）をそのまま再利用する（複製しない）。左スティックの
 //! `(x, y)` を `tilt_ball::TiltBallState::tilt_x`/`tilt_y` 相当の入力として渡す。
 //!
-//! # 3 状態を区別する理由（Issue #859 の再発防止）
+//! # 3 状態を区別する理由
 //!
 //! 「接続中」「未接続（代替入力が効いている）」「非対応（代替入力が効いている）」を
 //! 同じ文言で潰さない。代替入力（スライダー・チェックボックス）は実装が非対応・
@@ -33,7 +30,7 @@ const ALT_BUTTON_CHECKBOX_ID: WidgetId = WidgetId::from_raw(4);
 /// 「接続中」の案内ラベル。
 pub const CONNECTED_LABEL: &str = "接続中";
 /// 「未接続（代替入力が効いている）」の案内ラベル。`CONNECTED_LABEL` と別文言にする
-/// （モジュール doc の再発防止、Issue #859）。
+/// （モジュール doc「3 状態を区別する理由」）。
 pub const DISCONNECTED_ALT_LABEL: &str = "未接続（代替入力）";
 /// 「非対応（代替入力が効いている）」の案内ラベル。同じく別文言。
 pub const UNSUPPORTED_ALT_LABEL: &str = "非対応（代替入力）";
@@ -41,13 +38,12 @@ pub const UNSUPPORTED_ALT_LABEL: &str = "非対応（代替入力）";
 const NO_BUTTON_TEXT: &str = "なし";
 /// 代替入力チェックボックスが表す仮想ボタン名。
 const ALT_BUTTON_LABEL: &str = "代替ボタン";
-/// 「傾き無し」とみなす代替入力のデッドゾーン（`fandhe_cap_gamepad::
-/// STICK_EPSILON` と同じ値）。[`apply_alt_frame`] が [`tilt_ball::step`] に渡す前に
+/// 「傾き無し」とみなす代替入力のデッドゾーン（`fandhe-cap-gamepad` の `driver.rs` の
+/// `STICK_EPSILON` と同じ値）。[`apply_alt_frame`] が [`tilt_ball::step`] に渡す前に
 /// この閾値以下を 0.0 として畳む。effect ドライバ側は接続時のみこの畳み込みを行い
 /// [`apply_disconnected`]/[`apply_unsupported`] へは生の `alt_x`/`alt_y` をそのまま
 /// 渡す契約（`fandhe-cap-gamepad` の `driver.rs::drive` 参照）のため、ここで畳まないとスライダーの残留値が
-/// 玉に力を与え続け、静止しきらず effect ドライバの skip-send 判定が永久に成立しない
-/// （Cursor Bugbot 指摘 Medium、PR #937）。
+/// 玉に力を与え続け、静止しきらず effect ドライバの skip-send 判定が永久に成立しない。
 const ALT_STICK_EPSILON: f32 = 0.02;
 
 /// 画面が表示しうる接続状態（モジュール doc の 3 分岐）。
@@ -265,7 +261,7 @@ mod tests {
         let text = status_text(&state);
         assert!(text.contains(DISCONNECTED_ALT_LABEL));
         assert!(text.contains(NO_BUTTON_TEXT));
-        // Issue #859 の再発防止: 未接続・非対応時に「接続中」を出さない。
+        // 未接続・非対応時に「接続中」を出さない。
         assert!(!text.contains(CONNECTED_LABEL));
     }
 
@@ -319,8 +315,7 @@ mod tests {
     #[test]
     fn apply_disconnected_ignores_residual_alt_input_within_deadzone() {
         // ALT_STICK_EPSILON 以下の残留スライダー値は玉に力を与えず、静止させる
-        // （Cursor Bugbot 指摘 Medium、PR #937: 畳まないと skip-send 判定が
-        // 永久に成立しない）。
+        // （畳まないと skip-send 判定が永久に成立しない）。
         let mut state = GamepadShowState::default();
         set_alt_x(&mut state, ALT_STICK_EPSILON);
         set_alt_y(&mut state, -ALT_STICK_EPSILON);

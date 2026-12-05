@@ -1,21 +1,15 @@
-//! Phase 11（端末機能の拡充ループ、親 #858）型サンプル「クリップボード」（Issue #859）。
-//! 入力欄 + 「コピー」→ OS のクリップボードへ書き、「貼り付け」→ 読み戻して表示する
-//! 往復 1 画面。`FANDHE_PROXY_APP=clipboard_text` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod clipboard_text;` と対）。
+//! 型サンプル「クリップボード」。入力欄 + 「コピー」→ OS のクリップボードへ書き、「貼り付け」→
+//! 読み戻して表示する往復 1 画面。`FANDHE_PROXY_APP=clipboard_text` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の読み書きは本モジュール外
-//! （`fandhe-cap-clipboard` の effect ドライバ）が
-//! [`take_request`] で要求を観測し [`finish_copy`] / [`finish_paste`] で結果を注入する。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。読み書きは
+//! `fandhe-cap-clipboard` の effect ドライバが [`take_request`] で要求を観測し [`finish_copy`] / [`finish_paste`] で結果を注入する。
 //!
 //! # 往復を「自アプリで書いて自アプリで読む」にしている理由
 //!
-//! iOS 16 以降、他アプリがコピーした内容を `UIPasteboard.general.string` で読むと
-//! OS の許可アラートが出る。自アプリがコピーした内容の読み取りはアラート無しで
-//! 通るため、型サンプルは「コピー → 貼り付け」の往復にしてダイアログに阻まれず
-//! デモできる形にする（`docs/device/capabilities/clipboard.json` の iOS 欄）。
-//! 他アプリでコピーした内容を読む場合はアラートが出る旨を [`IOS_NOTICE`] で画面に示す。
+//! iOS 16 以降、他アプリがコピーした内容を `UIPasteboard.general.string` で読むと OS の許可アラートが出るが、
+//! 自アプリがコピーした内容はアラート無しで読める。そのため「コピー → 貼り付け」の往復にしてダイアログに阻まれず
+//! デモする（`docs/device/capabilities/clipboard.json` の iOS 欄）。他アプリの内容を読むとアラートが出る旨は [`IOS_NOTICE`] で示す。
 //!
 //! # 要求 → 結果の一巡（二重実行しない根拠）
 //!
@@ -24,12 +18,10 @@
 //!   OS 呼び出し（同期） --finish_copy/finish_paste--> pending=None + 結果表示
 //! ```
 //!
-//! effect ドライバは `fn(&S, &CompletionSender<S>)` の関数ポインタで状態を持てないが、
-//! クリップボードは同期 API のため `http_fetch` の `Requested` → `Loading` 二段構えが
-//! 要らない。フレーム内順序が「drain → 描画/dispatch → effect」で固定されている
-//! （`fandhe-render-egui::app` の契約）ため、ボタン押下で立った `pending` を観測する
-//! effect 呼び出しは 1 回だけで、完了の `apply`（次フレーム先頭の drain）で
-//! `pending` が下りる。
+//! effect ドライバは `fn(&S, &CompletionSender<S>)` の関数ポインタで状態を持てないが、ネイティブのクリップボードは
+//! 同期 API のため `http_fetch` の `Requested` → `Loading` 二段構えが要らない。フレーム内順序が
+//! 「drain → 描画/dispatch → effect」で固定されている（`fandhe-render-egui::app` の契約）ため、ボタン押下で立った
+//! `pending` を観測する effect 呼び出しは 1 回だけで、完了の `apply`（次フレーム先頭の drain）で `pending` が下りる。
 
 use crate::{Screen, WidgetId};
 

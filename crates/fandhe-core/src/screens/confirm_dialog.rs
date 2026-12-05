@@ -1,35 +1,23 @@
-//! M7（#724）の型サンプル「確認ダイアログ」（Issue #729 / #739）。メモ一覧の各行にある
-//! 「削除」ボタンを押すと、背後の一覧を残したまま前面に確認パネル
-//! （「○○を削除しますか？」+ キャンセル / 削除）が現れ、キャンセル・削除・
-//! Esc（`.on_back()`）・パネル外タップのいずれでも閉じる 1 画面。
-//! `FANDHE_PROXY_APP=confirm_dialog` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
-//! から呼び出される（`screens/mod.rs` の `pub mod confirm_dialog;` と対）。
+//! 型サンプル「確認ダイアログ」。メモ一覧の各行にある「削除」ボタンを押すと、背後の一覧を残したまま
+//! 前面に確認パネル（「○○を削除しますか？」+ キャンセル / 削除）が現れ、キャンセル・削除・
+//! Esc（`.on_back()`）・パネル外タップのいずれでも閉じる 1 画面。`FANDHE_PROXY_APP=confirm_dialog` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `nav` 区画から呼ばれる。
 //!
-//! ## `DialogWidget` 方式（Issue #739）
+//! ## `DialogWidget` 方式
 //!
-//! `Dialog<S>`（S46。`Screen::dialog` は Issue #1427 で削除）は実描画・開閉イベント未配線のまま
-//! （`docs/ai/SCHEMA.md` 参照）だが、[`crate::ui::DialogWidget`]（S47）に
-//! `Widget::children` 経由の子ノード降下（[`DialogWidget::with_content`]）が加わったため
-//! （`ui/widget.rs` / `ui/node.rs::expand_children` / `ui/event.rs::resolve_node_at`）、
-//! 「一覧区画は常に描画したまま、その後ろに `Node::Widget(DialogWidget)` を重ねる」
-//! 構成が組めるようになった。`fandhe-render-egui` は開状態の `DialogWidget` を前面パネル + スクリムで
-//! 描画し、パネル外タップを `dismiss_label` と同名のパネル内 `Button`
-//! （[`DISMISS_LABEL`] = 「キャンセル」 = [`CANCEL_ID`]）へ `Event::ButtonClickedAt` として
-//! dispatch する（`fandhe-render-egui` 側の実装は別 Issue コメント参照）。これにより従来の
-//! 「一覧区画 ⇔ 確認区画」を排他的に切り替える `nav` 方式（PR #737）とは異なり、背後の
-//! 一覧が常に存在するため「外側」領域が実在し、外側タップで閉じる UI を実現できる。
+//! `Dialog<S>`（S46）は描画・開閉イベントが未配線（`docs/ai/SCHEMA.md` 参照）のため、
+//! [`crate::ui::DialogWidget`]（S47）の `Widget::children` 経由の子ノード降下（[`DialogWidget::with_content`]）
+//! を使い、「一覧区画は常に描画したまま、その後ろに `Node::Widget(DialogWidget)` を重ねる」構成にする。
+//! `fandhe-render-egui` は開状態の `DialogWidget` を前面パネル + スクリムで描画し、パネル外タップを
+//! `dismiss_label` と同名のパネル内 `Button`（[`DISMISS_LABEL`] = 「キャンセル」 = [`CANCEL_ID`]）へ
+//! `Event::ButtonClickedAt` として dispatch する。背後の一覧が常に存在するため「外側」領域が実在し、
+//! 外側タップで閉じる UI を実現できる。
 //!
-//! 開閉状態の SSOT は引き続きアプリ状態 `S`（[`is_confirming`] が
-//! `state.pending` から導出、[`set_confirming`] が閉方向のみ書き込む）。
-//! `confirm_dialog_screen(state) -> Screen<ConfirmDialogState>` のシグネチャ・
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `nav` 契約は変更しない
-//! （registry 側の変更は不要）。
+//! 開閉状態の SSOT はアプリ状態 `S`（[`is_confirming`] が `state.pending` から導出、
+//! [`set_confirming`] が閉方向のみ書き込む）。
 //!
-//! 確認文言（「○○を削除しますか？」）は `DialogWidget` 本体の `body` ではなく、
-//! `expand_confirm` が返す展開可能な子ノード（`Node::Text`、先頭要素）として持つ
-//! （PR #792 codex-review 指摘 B）。`body` を使うと `render_headless` /
-//! `convert_node` 等の非展開走査（`Widget::children` を呼ばない経路）に文言が
-//! 出ず、既存出力が退行するため。`DialogWidget` の `body` は空文字。
+//! 確認文言は `DialogWidget` 本体の `body`（空文字）ではなく、`expand_confirm` が返す子ノード（`Node::Text`、先頭要素）
+//! として持つ。`body` を使うと `render_headless` / `convert_node` 等の非展開走査（`Widget::children` を呼ばない経路）に文言が出ないため。
 
 use crate::ui::{DialogWidget, Node, Screen, WidgetId};
 
@@ -59,7 +47,7 @@ pub struct ConfirmDialogState {
 impl Default for ConfirmDialogState {
     /// 画面レジストリ（`generated_screens!`）は `Default::default()` で初期状態を
     /// 作るため、ダミーのメモ 3 件・確認パネル非表示で初期化する
-    /// （`screens/settings.rs` と同じ判断、Issue #729 コメント参照）。
+    /// （`screens/settings.rs` と同じ判断）。
     fn default() -> Self {
         ConfirmDialogState {
             memos: vec![
@@ -78,10 +66,9 @@ impl Default for ConfirmDialogState {
 /// backdrop（前面パネル + スクリム描画）は視覚的に背景操作を遮るのみで、
 /// `StateStore::dispatch` 経由の一覧ボタン操作（path 解決した `ButtonClickedAt`）は
 /// ハンドラに直接届くため防げない。「モーダル表示中は背景操作を無効化する」契約を
-/// 描画バックエンドに依存せずコア側（ハンドラ）でも保証する（Issue #739、
-/// PR #792 codex-review 2 巡目 P1 指摘）。`pending` が範囲外を指す（既に確定操作後の
-/// 無効値）場合は `is_confirming` が `false` を返すため、このガードでは弾かず
-/// `index < state.memos.len()` の通常経路で復帰できる（3 巡目 P1 指摘）。
+/// 描画バックエンドに依存せずコア側（ハンドラ）でも保証する。`pending` が範囲外を指す
+/// （既に確定操作後の無効値）場合は `is_confirming` が `false` を返すため、このガードでは弾かず
+/// `index < state.memos.len()` の通常経路で復帰できる。
 pub fn request_delete(state: &mut ConfirmDialogState, index: usize) {
     if is_confirming(state) {
         return;
@@ -108,8 +95,7 @@ pub fn confirm_delete(state: &mut ConfirmDialogState) {
 }
 
 /// `DialogWidget::new_dynamic` の `open_source`。`pending` が `memos` 内の有効な
-/// index を指す間だけ確認パネルを開状態とする（範囲外 pending は非表示、
-/// PR #737 レビュー P1 指摘と同じ理由）。
+/// index を指す間だけ確認パネルを開状態とする（範囲外 pending は非表示）。
 fn is_confirming(state: &ConfirmDialogState) -> bool {
     state
         .pending
@@ -153,13 +139,10 @@ fn expand_memo_rows(state: &ConfirmDialogState) -> Vec<Node<ConfirmDialogState>>
 }
 
 /// `DialogWidget::with_content` へ渡す子ノード展開。確認文言（`Node::Text`）+
-/// 「キャンセル」「削除」の 2 ボタンを返す（PR #792 codex-review 指摘 B: 文言を
-/// パネル本体の `body` へ移すと `render_headless` 等の非展開走査に出なくなり
-/// 既存出力が退行するため、展開可能な子ノードへ戻した。`DialogWidget` 本体の
-/// `body` は空文字とする、[`confirm_dialog_screen`] 参照）。`DialogWidget::children`
-/// が開状態でのみ本関数を呼ぶ契約のため、ここでは追加の開閉判定を行わない。
+/// 「キャンセル」「削除」の 2 ボタンを返す（文言を `body` に置かない理由はモジュール doc 参照）。
+/// `DialogWidget::children` が開状態でのみ本関数を呼ぶ契約のため、ここでは追加の開閉判定を行わない。
 /// `pending` が範囲外（既に確定操作後で本関数の再入があり得る）の場合は文言を
-/// 空にする（安全側の判断、旧 `confirm_body` と同じ方針）。
+/// 空にする（安全側の判断）。
 fn expand_confirm(state: &ConfirmDialogState) -> Vec<Node<ConfirmDialogState>> {
     let message = match state.pending.and_then(|index| state.memos.get(index)) {
         Some(name) => format!("「{name}」を削除しますか？"),
@@ -186,11 +169,10 @@ fn expand_confirm(state: &ConfirmDialogState) -> Vec<Node<ConfirmDialogState>> {
 /// `fn(&S) -> Screen<S>` として呼ばれる契約（`screens/list_detail.rs::current_screen`
 /// と同型、`docs/ai/SCHEMA.md` パターン 8）。
 ///
-/// `.on_back(cancel_delete)` は確認表示中のみ登録する（現状維持）。非表示時は
+/// `.on_back(cancel_delete)` は確認表示中のみ登録する。非表示時は
 /// `.on_back()` 未設定のため `request_back` は `false` を返し、Esc / Android
-/// バックキーは上位の画面遷移・アプリ終了へそのまま渡る（PR #737 レビュー指摘と
-/// 同じ契約、`screens/list_detail.rs` の `back_requested_pops_detail_but_is_no_op_on_root`
-/// と同じ設計判断）。
+/// バックキーは上位の画面遷移・アプリ終了へそのまま渡る（`tests/list_detail.rs` の
+/// `back_requested_pops_detail_but_is_no_op_on_root` と同じ設計判断）。
 pub fn confirm_dialog_screen(state: &ConfirmDialogState) -> Screen<ConfirmDialogState> {
     let confirming = is_confirming(state);
     let dialog = DialogWidget::new_dynamic(
@@ -243,8 +225,6 @@ mod tests {
     /// `request_delete(0)` 後は確認パネルの確認文言・「キャンセル」「削除」ボタンが
     /// 出現し、背後の一覧行（削除ボタン込み）も引き続き出力されることを確認する
     /// （一覧を透過表示したまま前面にパネルを重ねる構成、モジュール doc 参照）。
-    /// 確認文言のヘッドレス出力は PR #792 codex-review 指摘 B（旧テストの
-    /// 文言 assert を復活）。
     #[test]
     fn render_after_request_delete_shows_confirm_panel_and_list() {
         let mut state = initial_state();
@@ -262,7 +242,7 @@ mod tests {
         assert!(lines.iter().any(|line| line.contains("メモ 1")));
     }
 
-    /// 外側タップ回帰（Issue #739）: 確認表示中の `Node::Widget` を取り出し、
+    /// 外側タップ回帰: 確認表示中の `Node::Widget` を取り出し、
     /// `clone_box` + `sync_from_state` で reconcile 済みクローンを作った上で
     /// `hit_region` がパネル外座標を `Scrim` と判定し、`apply_pointer` の
     /// press → release が返す `Event` を `StateStore::dispatch` すると
@@ -271,8 +251,8 @@ mod tests {
     /// `Event::ButtonClicked { label: "キャンセル" }` は非展開走査
     /// （`click_button`）ではパネル内ボタンへ到達できないため、`fandhe-render-egui` が行うのと
     /// 同じ変換（path 解決 → `ButtonClickedAt`）をテスト側でも行う
-    /// （`ui::event::resolve_node_at` 相当、`path = [dialog_index, 0]` は
-    /// `expand_confirm` の先頭要素＝「キャンセル」ボタン）。
+    /// （`ui::event::resolve_node_at` 相当、`path = [dialog_index, 1]` は
+    /// `expand_confirm` の 2 番目の要素＝「キャンセル」ボタン）。
     #[test]
     fn tapping_outside_the_panel_dismisses_via_dialog_widget_dismiss_button() {
         let mut state = initial_state();
@@ -326,7 +306,7 @@ mod tests {
         // 返すが、動的生成子（`with_content`）内のボタンは非展開走査（`click_button`）
         // では解決できないため、`fandhe-render-egui` が行うのと同じ変換（path 解決込みの
         // `ButtonClickedAt`）へ組み替えて `StateStore::dispatch` する
-        // （`ui::event::resolve_node_at` 相当、モジュール冒頭のコメント参照）。
+        // （`ui::event::resolve_node_at` 相当）。
         let crate::state::Event::ButtonClicked { label } = event else {
             panic!("ButtonClicked であるべき");
         };
@@ -338,8 +318,7 @@ mod tests {
             &crate::state::Event::ButtonClickedAt {
                 label,
                 // path = [dialog_index, 1]: `expand_confirm` の 2 番目の要素
-                // （0: 確認文言の Text、1: 「キャンセル」ボタン。PR #792
-                // codex-review 指摘 B で先頭に Text を戻したため index がずれた）。
+                // （0: 確認文言の Text、1: 「キャンセル」ボタン）。
                 path: vec![dialog_index, 1],
             },
         );
@@ -351,7 +330,7 @@ mod tests {
     }
 
     /// パネル内「削除」を `ButtonClickedAt` で dispatch すると `memos` が 1 件減り、
-    /// `pending` がクリアされることを確認する（Issue #739）。
+    /// `pending` がクリアされることを確認する。
     #[test]
     fn clicking_confirm_button_inside_panel_removes_memo() {
         let mut state = initial_state();
@@ -364,8 +343,7 @@ mod tests {
             .expect("DialogWidget ノードが存在する");
 
         // path = [dialog_index, 2]: `expand_confirm` の 3 番目の要素＝「削除」ボタン
-        // （0: 確認文言の Text、1: 「キャンセル」ボタン、2: 「削除」ボタン。
-        // PR #792 codex-review 指摘 B で先頭に Text を戻したため index がずれた）。
+        // （0: 確認文言の Text、1: 「キャンセル」ボタン、2: 「削除」ボタン）。
         let handled = click_button_at(&screen, &[dialog_index, 2], "削除", &mut state);
 
         assert!(handled);
@@ -376,12 +354,10 @@ mod tests {
         assert_eq!(state.pending, None);
     }
 
-    /// PR #792 codex-review 3 巡目 P1 指摘の回帰: `pending` が範囲外
-    /// （`memos` 1 件・`pending == Some(1)`）を指す状態は `is_confirming` が
-    /// `false` を返すため確認パネルは非表示。この状態で一覧の「削除」
-    /// （`request_delete(0)`）を押すと、旧ガード（`pending.is_some()`）では
-    /// 無視されて画面操作で復帰できなかったが、`is_confirming` 基準のガードでは
-    /// 通常どおり `pending` が有効値へ更新される。
+    /// 回帰: `pending` が範囲外（`memos` 1 件・`pending == Some(1)`）を指す状態は
+    /// `is_confirming` が `false` を返すため確認パネルは非表示。この状態で一覧の「削除」
+    /// （`request_delete(0)`）を押すと、ガードに弾かれず `pending` が有効値へ更新される
+    /// （画面操作で復帰できる）。
     #[test]
     fn request_delete_recovers_when_pending_is_out_of_range() {
         let mut state = ConfirmDialogState {
@@ -395,11 +371,11 @@ mod tests {
         assert_eq!(state.pending, Some(0));
     }
 
-    /// PR #792 codex-review 3 巡目 P2 指摘の回帰: `request_delete(0)` 後の画面を
+    /// 回帰: `request_delete(0)` 後の画面を
     /// `visit_windowed` で走査しても、`Node::Widget`（`DialogWidget`）配下の
     /// 確認文言・「キャンセル」「削除」ボタンが `visit_expanded` 経由の走査と同様に
-    /// 得られることを確認する（`visit_node_windowed` が List / VirtualList に加え
-    /// Widget の子へも降下するようになったため）。
+    /// 得られることを確認する（`visit_node_windowed` は List / VirtualList に加え
+    /// Widget の子へも降下する）。
     #[test]
     fn visit_windowed_descends_into_dialog_widget_children() {
         let mut state = initial_state();

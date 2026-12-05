@@ -1,11 +1,8 @@
-//! Phase 11 の拡充ループ（親 #887）型サンプル「位置情報」（Issue #888）。
-//! `FANDHE_PROXY_APP=location_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod location_show;` と対）。
+//! 型サンプル「位置情報」。`FANDHE_PROXY_APP=location_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の測位は本モジュール外
-//! （`fandhe-cap-location` の effect ドライバ、`driver.rs`）が
+//! 「新規画面ファイルの置き場」節）。測位は `fandhe-cap-location` の `driver.rs` が
 //! `fandhe_cap_location::SharedLocation` を pull し、[`apply_fix`] /
 //! [`apply_failure`] を呼んで結果を注入する。
 //!
@@ -60,7 +57,7 @@ pub struct LocationShowState {
     /// 前回処理済みの値と比較し、増えていたときだけ測位を再要求する契約。OS 起点の
     /// 回復（例: Android `onProviderEnabled` からの `nativeOnLocationRetrying`）は
     /// [`apply_waiting`] を呼ぶだけで本フィールドを進めないため、`view` の遷移だけを
-    /// 見て「再試行」と誤認することがない（codex-review P1 指摘、PR #894）。
+    /// 見て「再試行」と誤認することがない。
     pub retry_seq: u64,
 }
 
@@ -216,9 +213,8 @@ mod tests {
 
     #[test]
     fn retry_advances_retry_seq_but_apply_waiting_does_not() {
-        // `retry_seq` は「再試行」ボタン経由のみで進む世代番号（codex-review P1
-        // 指摘、PR #894）。OS 起点の回復通知に相当する `apply_waiting` は表示のみ
-        // 戻し、世代番号を進めない。
+        // `retry_seq` は「再試行」ボタン経由のみで進む世代番号。OS 起点の回復通知に
+        // 相当する `apply_waiting` は表示のみ戻し、世代番号を進めない。
         let mut state = LocationShowState::default();
         assert_eq!(state.retry_seq, 0);
 

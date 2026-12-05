@@ -1,21 +1,16 @@
-//! Phase 11（端末機能の拡充ループ、親 #1042）型サンプル「バックグラウンド処理」
-//! （Issue #1043）。「予約する」「予約を取り消す」の 2 ボタン + 予約状態・最後の
+//! 型サンプル「バックグラウンド処理」。「予約する」「予約を取り消す」の 2 ボタン + 予約状態・最後の
 //! 実行結果の表示を持つ 1 画面。`FANDHE_PROXY_APP=background-task` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod background_task;` と対）。
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の OS 呼び出しは本モジュール外
-//! （`fandhe-cap-background-task` の effect ドライバ（`driver.rs`）が
+//! 「新規画面ファイルの置き場」節）。OS 呼び出しは `fandhe-cap-background-task` の `driver.rs` が
 //! [`take_request`] で要求を観測し [`finish_action`] で結果を注入する
 //! （`notification_send.rs` と同型の状態機械）。
 //!
-//! 他の型サンプルと異なり、OS が利用者の操作なしに非同期で処理を実行しうる
-//! （予約 → バックグラウンドで発火 → 保存）ため、予約状態・最後の実行結果は
-//! ボタン操作の結果だけでなく effect ドライバによる定期的な観測（ポーリング）でも
-//! 更新される（[`apply_snapshot`]）。「予約しました」の文言は「実行されるタイミングは
-//! OS 次第です」までに留め、「実行しました」とは言い切らない
-//! （`device-bridge-contracts.md`「6. 嘘の成功」「10. キャンセル・正常終了・失敗の
+//! OS が利用者の操作なしに非同期で処理を実行しうる（予約 → バックグラウンドで発火 → 保存）ため、
+//! 予約状態・最後の実行結果はボタン操作の結果だけでなくポーリングでも更新される（[`apply_snapshot`]）。
+//! 「予約しました」の文言は「実行されるタイミングは OS 次第です」までに留め、「実行しました」とは
+//! 言い切らない（`device-bridge-contracts.md`「6. 嘘の成功」「10. キャンセル・正常終了・失敗の
 //! 三値」参照）。
 //!
 //! ```text
@@ -119,10 +114,8 @@ pub struct BackgroundTaskState {
     /// `generation`（[`apply_snapshot`] が更新）。[`finish_action`] が
     /// 「発火が完了通知より先に届いた（今の要求と同じ世代の `Ran`）」のか
     /// 「前回までの実行が残っているだけ（古い世代の `Ran`）」のかを区別するために
-    /// 持つ。`Ran` 以外へ遷移したら `None` に戻す（Bugbot 指摘、PR #1048
-    /// レビュースレッド参照: 新しい `schedule` 成功時に古い世代の `Ran` を
-    /// 「発火済みだから」と誤って保持し続け、予約状態の表示が実行済みのまま
-    /// 固まる不具合の修正）。
+    /// 持つ。`Ran` 以外へ遷移したら `None` に戻す（古い世代の `Ran` を保持し続けると、
+    /// 新しい `schedule` が成功しても予約状態の表示が実行済みのまま固まるため）。
     pub ran_at_generation: Option<u64>,
     /// OS 側の最後の実行結果（ポーリングで更新、[`apply_snapshot`]）。
     pub last_run_view: LastRunView,
@@ -214,7 +207,7 @@ pub fn finish_action(
                     // 「6. 嘘の成功」参照）。ただし保持してよいのは「今の要求と同じ
                     // 世代で観測された `Ran`」だけ。前回までの実行が残っているだけの
                     // 古い世代の `Ran` まで保持すると、再予約が成功しても画面が
-                    // 「実行済み」のまま固まる（Bugbot 指摘、PR #1048）。
+                    // 「実行済み」のまま固まる。
                     let ran_this_generation = state.schedule_view == ScheduleView::Ran
                         && state.ran_at_generation == Some(generation);
                     if !ran_this_generation {
@@ -439,8 +432,7 @@ mod tests {
     fn finish_action_reschedule_success_clears_stale_ran_view() {
         // 前回の実行で `Ran` になった後、新しい `schedule` が成功した場合は
         // 「前回までの実行が残っているだけ」の古い世代の `Ran` であり、今回の
-        // 要求の発火ではない。`Scheduled` へ正しく進む必要がある
-        // （Bugbot 指摘「Reschedule keeps stale Ran view」、PR #1048）。
+        // 要求の発火ではない。`Scheduled` へ正しく進む必要がある。
         let mut state = BackgroundTaskState::default();
         schedule(&mut state); // generation = 1
         mark_in_flight(&mut state);

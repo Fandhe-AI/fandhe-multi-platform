@@ -1,28 +1,22 @@
-//! Phase 11 の拡充ループ型サンプル「ドラッグ & ドロップ」（親 #1013、Issue #1014）。
-//! ウィンドウ全体をドロップ領域とし、Finder/エクスプローラーからファイルを落とすと
-//! 名前とサイズの一覧を表示する 1 画面。`FANDHE_PROXY_APP=drag_drop` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod drag_drop;` と対）。
+//! 型サンプル「ドラッグ & ドロップ」。ウィンドウ全体をドロップ領域とし、Finder/エクスプローラーから
+//! ファイルを落とすと名前とサイズの一覧を表示する 1 画面。`FANDHE_PROXY_APP=drag_drop` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない）。実際のホバー/ドロップの
-//! 検知・読み取りは本モジュール外（`fandhe-cap-drag-drop` の `driver.rs`）が
-//! egui `RawInput::hovered_files`/`dropped_files` を観測し、[`begin_hover`]/
-//! [`cancel_hover`]/[`finish_drop`] を呼んで結果を注入する。
+//! **端末依存はゼロ**（`fandhe-device` を import しない）。ホバー/ドロップの検知・読み取りは
+//! `fandhe-cap-drag-drop` の `driver.rs` が egui `RawInput::hovered_files`/`dropped_files` を観測し、
+//! [`begin_hover`]/[`cancel_hover`]/[`finish_drop`] を呼んで結果を注入する。
 //!
-//! ドロップはユーザーの操作そのもの（要求 → OS 応答の往復が無い）であるため、
-//! `file_pick`/`tsv_import` のような世代番号（`generation`）は持たない。1 フレームに
-//! 1 度しか状態を進められない push 型のイベント（egui-winit がドロップ一覧を
-//! `take` で消費する）なので、二重発火の心配が無い（`fandhe-cap-drag-drop` の `driver.rs`
-//! モジュール doc 参照）。
+//! ドロップはユーザーの操作そのもの（要求 → OS 応答の往復が無い）であるため、`file_pick`/`tsv_import` の
+//! ような要求の世代番号は持たない。1 フレームに 1 度しか状態を進められない push 型のイベント（egui-winit が
+//! ドロップ一覧を `take` で消費する）なので、二重発火の心配が無い（`fandhe-cap-drag-drop` の `driver.rs`
+//! モジュール doc 参照）。`generation` は読み取り完了の照合に使う。
 //!
 //! # 成功・部分失敗・0 件・キャンセルを混同しない理由
 //!
-//! `file_pick`/`tsv_import` と同じ再発防止方針（契約表 6「嘘の成功」）:
-//! フォルダ・8 MiB 超・読めない・複数件中の一部失敗を「受け取りました」に丸めると、
-//! ユーザーは自分の落としたファイルのうちどれが失敗したのか区別できない。
-//! 一部でも失敗があれば `status`（成功の文言）は空にし、`error`
-//! （`TextRole::Error`）へ件数付きの案内を出す。個々の成否は [`expand_items`]
-//! の一覧に 1 行ずつ出す。
+//! `file_pick`/`tsv_import` と同じ方針（契約表 6「嘘の成功」）: フォルダ・8 MiB 超・読めない・複数件中の
+//! 一部失敗を「受け取りました」に丸めると、ユーザーは自分の落としたファイルのうちどれが失敗したのか区別できない。
+//! 一部でも失敗があれば `status`（成功の文言）は空にし、`error`（`TextRole::Error`）へ件数付きの案内を出す。
+//! 個々の成否は [`expand_items`] の一覧に 1 行ずつ出す。
 //!
 //! ```text
 //! Idle --（ホバー開始、ウィンドウ外から入ってきた）--> begin_hover: hovering = true
@@ -38,7 +32,7 @@ pub const IDLE_HINT: &str = "ここへファイルをドロップしてくださ
 pub const HOVER_HINT: &str = "離すと受け取ります";
 /// バックグラウンド読み取り中（[`begin_drop_read`] 済みで [`finish_drop_with_overflow`]
 /// 未到達）の案内。読み取りに時間がかかる間、前回の成功表示を残さず
-/// 処理中であることを示す（codex 指摘 #1018 対応、レビュー指摘 2）。
+/// 処理中であることを示す。
 pub const READING_HINT: &str = "読み込んでいます…";
 /// キャンセルされたとき（領域外へ出た/取り消された）の案内。失敗ではない
 /// （モジュール doc・契約表 10「キャンセル・正常終了・失敗の三値」参照）。
@@ -71,11 +65,10 @@ pub struct DragDropState {
     /// 世代」）。`fandhe-cap-drag-drop` の `driver.rs::drive` がドロップのたびに
     /// [`begin_drop_read`] で確定させ、読み取り完了時に [`is_current_generation`]
     /// で照合する。一致しなければ、後続のドロップに上書きされた古い結果として
-    /// 読み取り結果を捨てる（読み取りを別スレッドへ逃がしたことで生じる
-    /// 「要求と完了の往復」を成立させるための最小限の世代管理、codex 指摘
-    /// #1018 対応）。
+    /// 読み取り結果を捨てる（読み取りを別スレッドで行うため生じる
+    /// 「要求と完了の往復」を成立させるための最小限の世代管理）。
     pub generation: u64,
-    /// バックグラウンド読み取りが進行中か（契約表 4 相当、レビュー指摘 2）。
+    /// バックグラウンド読み取りが進行中か（契約表 4 相当）。
     /// [`begin_drop_read`] で `true`、[`finish_drop_with_overflow`] で `false`
     /// に倒す。`true` の間は前回の `items`/`status`/`error` を出さず
     /// [`READING_HINT`] を出す（新しい操作の結果と誤認されるのを防ぐ）。
@@ -95,13 +88,9 @@ pub fn begin_hover(state: &mut DragDropState) {
 /// 保持したまま（`file_pick` が前回の選択結果を残すのと同じ判断）。
 ///
 /// `state.reading`（[`begin_drop_read`] 済みで読み取りがまだ進行中）の間は
-/// `status` を上書きしない。直前のドロップの背景読み取りが続いている最中に
-/// 別のホバー（新しいドラッグ）が領域外へ出て取り消されると、進行中の読み取り
-/// とは無関係な取り消しのはずが `CANCELLED_STATUS` を書き込んでしまい、
-/// [`READING_HINT`]（まだ完了していない）の横に「取り消しました」が並んで
-/// 表示され、実際は継続中のドロップがキャンセルされたかのように見える
-/// （Cursor Bugbot 指摘、PR #1018 是正）。`hovering` 自体は読み取り中でも
-/// 素直に `false` へ戻す。
+/// `status` を上書きしない。読み取り中に別のホバーが取り消されたとき、[`READING_HINT`] の横に
+/// 「取り消しました」が並び、継続中のドロップがキャンセルされたかのように見えるため。
+/// `hovering` 自体は読み取り中でも `false` へ戻す。
 pub fn cancel_hover(state: &mut DragDropState) {
     if !state.hovering {
         return;
@@ -118,9 +107,8 @@ pub fn cancel_hover(state: &mut DragDropState) {
 /// `fandhe-cap-drag-drop` の `driver.rs::drive` は、ワーカースレッドを起動する前にこの結果を
 /// 完了クロージャ経由で `state.generation` へ同期的に書き込む（ワーカー起動と
 /// 世代確定の間に別のドロップが割り込んでも、両者が同じ番号を払い出さない
-/// ようにするため）。読み取り本体を UI スレッドから追い出したことで生じる
-/// 「要求 → 完了」の往復を成立させる最小限の世代管理（契約表 2、codex 指摘
-/// #1018 対応）。
+/// ようにするため）。読み取り本体を UI スレッドの外で行うため生じる
+/// 「要求 → 完了」の往復を成立させる最小限の世代管理（契約表 2）。
 pub fn next_generation(state: &DragDropState) -> u64 {
     state.generation + 1
 }
@@ -128,20 +116,14 @@ pub fn next_generation(state: &DragDropState) -> u64 {
 /// [`next_generation`] が返した値を確定させる。ワーカースレッド起動前に
 /// 同期で送る完了の中から呼ぶ。
 ///
-/// `hovering` もここで即座に `false` へ倒す（codex 指摘 #1018 対応）。
-/// 倒さないと、ドロップ直後の次フレームでは egui-winit のホバー一覧が既に
-/// 空（`fandhe-cap-drag-drop` の `driver.rs` モジュール doc の 0.33.3 挙動）なのに
-/// `state.hovering` はまだ `true` のままになり、`fandhe-cap-drag-drop` の `driver.rs::drive`
-/// の「hovering=false かつ state.hovering=true」分岐が発火して
-/// [`cancel_hover`] が呼ばれる。バックグラウンド読み取りが終わるまでの間、
-/// 本来ドロップ結果が出るはずの画面に「ドロップを取り消しました」が
-/// 誤表示される（契約表 1 相当の誤検知、Issue #1014 レビュー指摘）。
+/// `hovering` もここで即座に `false` へ倒す。倒さないと、ドロップ直後の次フレームで
+/// egui-winit のホバー一覧が既に空（`fandhe-cap-drag-drop` の `driver.rs` モジュール doc の 0.33.3 挙動）
+/// なのに `state.hovering` が `true` のままで、`driver.rs::drive` の「hovering=false かつ
+/// state.hovering=true」分岐が [`cancel_hover`] を呼び、読み取り完了まで「ドロップを取り消しました」が
+/// 誤表示される（契約表 1 相当の誤検知）。
 ///
-/// 併せて `reading` を `true` へ倒し、前回の `items`/`status`/`error` を
-/// クリアする。読み取りに時間がかかるファイル・フォルダをドロップした場合、
-/// クリアしないと完了まで前回の「受け取りました」という結果と一覧が
-/// 表示され続け、新しい操作の結果と誤認される（codex 指摘 #1018 対応、
-/// レビュー指摘 2）。
+/// 併せて `reading` を `true` へ倒し、前回の `items`/`status`/`error` をクリアする
+/// （完了まで前回の結果が表示され続け、新しい操作の結果と誤認されるのを防ぐ）。
 pub fn begin_drop_read(state: &mut DragDropState, generation: u64) {
     state.generation = generation;
     state.hovering = false;
@@ -174,9 +156,9 @@ pub fn finish_drop(state: &mut DragDropState, items: Vec<DropItem>) {
 /// 上限超過分を 1 件の集約 [`DropItem`] へまとめた際の実件数（集約 1 件は
 /// 既に `items` に含まれているため、そのまま合算すると集約行の 1 件分が
 /// 二重計上される。`overflow` から 1 を引いた分だけ上乗せする）。総件数・
-/// 失敗件数の表示が実数より少なくなるのを防ぐ（codex 指摘 #1018 対応。
+/// 失敗件数の表示が実数より少なくなるのを防ぐ。
 /// 例: 532 件ドロップし 500 件が上限超過（残り 32 件は全件成功）なら
-/// 「532 件中 500 件を受け取れませんでした」と正しく出る）。
+/// 「532 件中 500 件を受け取れませんでした」と出る。
 pub fn finish_drop_with_overflow(state: &mut DragDropState, items: Vec<DropItem>, overflow: usize) {
     state.hovering = false;
     state.reading = false;
@@ -323,9 +305,8 @@ mod tests {
 
     #[test]
     fn finish_drop_with_overflow_counts_real_overflow_not_the_aggregate_row() {
-        // 532 件ドロップし、501 件目以降（32 件）が 1 件の集約行へ畳まれたケース。
-        // 総件数・失敗件数とも集約行の 1 件分ではなく実数（32 件）が反映される
-        // ことを確認する（codex 指摘 #1018 対応）。
+        // 成功 1 件 + 超過 32 件を畳んだ集約行 1 件のケース。総件数・失敗件数とも
+        // 集約行の 1 件分ではなく実数（32 件）が反映されることを確認する。
         let mut state = DragDropState::default();
         let overflow = 32;
         finish_drop_with_overflow(
@@ -376,7 +357,7 @@ mod tests {
     fn stale_generation_is_detected_after_newer_drop_begins() {
         // `fandhe-cap-drag-drop` の `driver.rs::drive` は、ワーカースレッドの読み取り完了時に
         // この照合で古い世代（後続のドロップに上書きされた分）の結果を捨てる
-        // （契約表 2、codex 指摘 #1018 対応）。
+        // （契約表 2）。
         let mut state = DragDropState::default();
         let first = next_generation(&state);
         begin_drop_read(&mut state, first);
@@ -389,7 +370,7 @@ mod tests {
 
     #[test]
     fn begin_drop_read_clears_previous_result_and_shows_reading_hint() {
-        // レビュー指摘 2: 前回成功した後、読み取りに時間がかかるドロップを
+        // 前回成功した後、読み取りに時間がかかるドロップを
         // 行うと、完了まで前回の結果が表示され続けて新しい操作と誤認される。
         let mut state = DragDropState::default();
         finish_drop(
@@ -422,7 +403,7 @@ mod tests {
 
     #[test]
     fn cancel_hover_while_reading_does_not_overwrite_reading_hint_with_cancelled_status() {
-        // Cursor Bugbot 指摘（PR #1018）: 背景読み取り中に別のホバーが取り消されても、
+        // 背景読み取り中に別のホバーが取り消されても、
         // 進行中の読み取りとは無関係な CANCELLED_STATUS を書き込んではいけない。
         let mut state = DragDropState::default();
         let generation = next_generation(&state);

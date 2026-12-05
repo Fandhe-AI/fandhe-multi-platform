@@ -1,7 +1,7 @@
 //! 一覧→詳細の画面遷移スタック（[`crate::ui::ScreenStack`]）を用いた型サンプル
-//! 「一覧→詳細」（Issue #730。#726 の最小サンプルを実アプリ型へ拡張）。
+//! 「一覧→詳細」。
 //!
-//! 文言はダミー、画面レジストリ `crates/fandhe-gallery/src/screens.rs` の
+//! 文言はダミー、画面レジストリ `crates/fandhe-gallery/src/screens/registry.rs` の
 //! `nav "list_detail"` から `FANDHE_PROXY_APP=list_detail` で起動できる。
 //!
 //! 商品 20 件の一覧（[`crate::ui::Node::VirtualList`] + 行タップで詳細へ遷移）と、
@@ -12,14 +12,8 @@
 //! `nav.push(detail_screen)`、詳細画面の「戻る」ボタン（および `.on_back()`）が
 //! `nav.pop()` を呼ぶ（`fn` ポインタのみで遷移・状態更新を表現する、REQ-13）。
 //!
-//! `ListDetailState::items: Vec<String>`（#726 の最小サンプル）に代えて
-//! `products: Vec<Product>` を持つ（互換フィールドは維持しない）。
-//! `screens/` は「AI が生成した画面モジュールの置き場」（CLAUDE.md、Issue #653）で
-//! `fandhe-core` は crates.io 未公開で外部利用者は存在せず、
-//! 本クレート内の呼び出し側（`crates/fandhe-core/tests/list_detail.rs`・
-//! `crates/fandhe-render-egui/tests/screen_stack_render.rs`）は `products` を参照する。
-//! `docs/ai/SCHEMA.md` パターン 8 の `rust,ignore` コード例（`items` のまま）は
-//! コンパイル対象外の最小形説明であり、拡張後の実装は本ファイルを参照する旨を記載している。
+//! `docs/ai/SCHEMA.md` パターン 8 の `rust,ignore` コード例（`items: Vec<String>`）は
+//! コンパイル対象外の最小形説明で、拡張後の実装（`products: Vec<Product>`）は本ファイルを参照する。
 
 use crate::ui::{Node, Screen, ScreenStack, WidgetId};
 
@@ -44,7 +38,7 @@ pub struct Product {
     /// 商品説明（ダミー定型文）。
     pub description: String,
     /// お気に入り登録済みかどうか。詳細画面のトグルが書き換え、一覧の行表示へ
-    /// 反映される（状態共有の本丸、Issue #730）。
+    /// 反映される（状態共有の本丸）。
     pub favorite: bool,
 }
 
@@ -185,15 +179,15 @@ fn toggle_label(state: &ListDetailState) -> &'static str {
 
 /// 詳細画面のトグルボタンから呼ばれる。`selected` が範囲外の
 /// 場合は何もしない（`get_mut` による据え置き）。一覧へ戻った際、この変更が
-/// [`product_row`] の [`row_label`] を通じて即座に反映される（状態共有、Issue #730）。
+/// [`product_row`] の [`row_label`] を通じて即座に反映される（状態共有）。
 fn toggle_favorite(state: &mut ListDetailState) {
     if let Some(product) = state.products.get_mut(state.selected) {
         product.favorite = !product.favorite;
     }
 }
 
-/// 一覧画面（root）。商品 20 件を `VirtualList`（`Node::List` は egui 側で
-/// スクロールしないため使わない。モジュール冒頭参照）で描画する。
+/// 一覧画面（root）。商品 20 件を `VirtualList`（`docs/ai/SCHEMA.md` パターン 7）で
+/// 描画する。
 pub fn list_screen(_state: &ListDetailState) -> Screen<ListDetailState> {
     Screen::new("一覧").text("行をタップで詳細へ").virtual_list(
         product_count,
@@ -206,7 +200,7 @@ pub fn list_screen(_state: &ListDetailState) -> Screen<ListDetailState> {
 /// （Esc・Android バックキー）も `.on_back(go_back)` で同じハンドラに配線する。
 ///
 /// トグルボタンの文言は現在のお気に入り状態から組む（`ScreenStack` の構築関数が状態を
-/// 読める例、Issue #1289）。状態の書き込みは従来どおり `toggle_favorite`（`fn(&mut S)`）のみ。
+/// 読める例）。状態の書き込みは `toggle_favorite`（`fn(&mut S)`）のみ。
 pub fn detail_screen(state: &ListDetailState) -> Screen<ListDetailState> {
     Screen::new("詳細")
         .dynamic_text(detail_name)

@@ -1,15 +1,11 @@
-//! Phase 11 の拡充ループ型サンプル「Bluetooth Classic」（親 #130、Issue #659）。
-//! 画面を開くとペアリング済みの Bluetooth Classic 機器を OS から 1 回読んで一覧にし、
-//! 「検索（12 秒）」で周辺の機器を固定窓で 1 回検索して同じ一覧へ足す 1 画面。
-//! `FANDHE_PROXY_APP=bluetooth_classic_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod bluetooth_classic_show;` と対）。接続・ペアリング・機器のアドレス表示は
-//! 扱わない。
+//! 型サンプル「Bluetooth Classic」。画面を開くとペアリング済みの Bluetooth Classic 機器を OS から
+//! 1 回読んで一覧にし、「検索（12 秒）」で周辺の機器を固定窓で 1 回検索して同じ一覧へ足す 1 画面。
+//! `FANDHE_PROXY_APP=bluetooth_classic_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
+//! の `effect` 区画から呼ばれる。接続・ペアリング・機器のアドレス表示は扱わない。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 呼び出しは
-//! `fandhe-cap-bluetooth-classic` の `driver.rs` が [`take_paired_request`] /
-//! [`take_discover_request`] で要求を観測し、[`finish_paired`] / [`finish_discover`] で結果を注入する。
-//! 状態・定数・文言は全 OS 分をここで確定し、後続の OS 実装は画面に触らない。
+//! `fandhe-cap-bluetooth-classic` の `driver.rs` が [`take_paired_request`] / [`take_discover_request`] で要求を観測し、
+//! [`finish_paired`] / [`finish_discover`] で結果を注入する。状態・定数・文言は全 OS 分をここで確定し、OS 実装は画面に触らない。
 //!
 //! # 0 件と失敗を混同しない理由
 //!

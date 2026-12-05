@@ -1,20 +1,17 @@
-//! Phase 11（端末機能の拡充ループ、親 #1143）型サンプル「フォルダの変更監視」（Issue #1410）。
-//! 「監視を開始」でアプリ専用の作業フォルダ 1 つの直下のファイルを見張り、作成・更新・削除を
-//! 新しい順の一覧に出す 1 画面。確認用に「ファイルを作る / 更新する / 削除する」ボタンで作業フォルダを
-//! 自分で変えられる。`FANDHE_PROXY_APP=file_watch_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod file_watch_show;` と対）。
+//! 型サンプル「フォルダの変更監視」。「監視を開始」でアプリ専用の作業フォルダ 1 つの直下のファイルを
+//! 見張り、作成・更新・削除を新しい順の一覧に出す 1 画面。確認用に「ファイルを作る / 更新する / 削除する」
+//! ボタンで作業フォルダを自分で変えられる。`FANDHE_PROXY_APP=file_watch_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //! 「フォルダを選ぶ」で利用者が選んだフォルダへ監視先を切り替えられる（Issue #37。デスクトップのみ。
 //! 他 OS は「選べません」を出す）。選んだフォルダのパスはドライバが持ち、本状態には表示名と照合用 id だけを
 //! 置く。選んだフォルダは利用者のファイルなので、確認用の作成・更新・削除は受け付けない。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節）。OS 呼び出しは `fandhe-cap-file-watch`（`src/driver.rs`） が
-//! [`take_start`] / [`take_op`] / [`take_pick`] で要求を観測し、[`finish_start`] / [`apply_scan`] / [`mark_failed`] /
-//! [`finish_op`] / [`finish_pick`] で結果を注入する。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。
+//! OS 呼び出しは `fandhe-cap-file-watch`（`src/driver.rs`）が [`take_start`] / [`take_op`] / [`take_pick`] で要求を観測し、
+//! [`finish_start`] / [`apply_scan`] / [`mark_failed`] / [`finish_op`] / [`finish_pick`] で結果を注入する。
 //!
 //! **起動時には監視しない**（ボタン起点）。全対象 OS（macOS / Windows / iOS / Android / Web）の
-//! 状態・文言をここで確定済みで、後続 OS の実装（#1411〜#1414）は本画面を触らない。
+//! 状態・文言をここで確定し、OS 実装は本画面を触らない。
 //!
 //! # 世代
 //!
