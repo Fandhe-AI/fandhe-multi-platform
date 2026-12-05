@@ -1,4 +1,4 @@
-//! iOS 向けバックグラウンド処理実装（Issue #1045）。`BGTaskScheduler` +
+//! iOS 向けバックグラウンド処理実装。`BGTaskScheduler` +
 //! `BGAppRefreshTaskRequest`（`ios/fandhe_ios_background_task.m`、`build.rs` が
 //! コンパイル・リンクする）を `unsafe extern "C"` 3 関数
 //! （[`ffi::register`]/[`ffi::submit`]/[`ffi::cancel`]）で呼ぶ。`unsafe` はこの
@@ -8,15 +8,13 @@
 //! `driver.rs` の iOS 経路から [`IosBackgroundTask`] を使う
 //! （`crate::contract::BackgroundTask` 実装）。
 //!
-//! # 世代管理をしない（オーナー承認済み方針、2026-10-02）
+//! # 世代管理をしない
 //!
-//! 予約の世代を厳密に追跡・照合することはしない。[`ScheduleState`] は OS への
-//! 問い合わせ結果または自前の「予約した」印を出す参考値であり、発火
-//! （[`on_fired`]）は現在の状態に関わらず必ず `Ran` にする。古い要求の発火が
-//! 新しい予約の状態を `Ran` に変えることはあり得るが、参考値である以上
-//! 許容する。確定した事実は [`BackgroundTask::last_run`] が返す記録のみで、
-//! こちらは世代照合ではなく**時刻の新しい方を残す**規則で保護する
-//! （[`on_fired`] 参照）。
+//! [`ScheduleState`] は OS への問い合わせ結果または自前の「予約した」印を出す参考値で、
+//! 発火（[`on_fired`]）は現在の状態に関わらず必ず `Ran` にする。古い要求の発火が
+//! 新しい予約の状態を `Ran` に変えることはあり得るが、参考値である以上許容する。
+//! 確定した事実は [`BackgroundTask::last_run`] が返す記録のみで、こちらは世代照合では
+//! なく**時刻の新しい方を残す**規則で保護する（[`on_fired`] 参照）。
 //!
 //! # 発火経路（新規プロセスが主経路）
 //!
@@ -50,8 +48,8 @@ const EARLIEST_BEGIN_SECS: f64 = 60.0;
 
 // 以下 `ffi_decl`/`ffi` は実 C ABI シンボルを参照するため `target_os = "ios"` のみで
 // コンパイルする（host の `cargo test`（`cfg(test)` によるモジュール全体の
-// コンパイル対象化）では存在しないシンボルのためリンクできない。モジュール doc
-// 「モジュールの cfg」参照）。host テストは [`IosBackgroundTask::with_ffi`] へ
+// コンパイル対象化）では存在しないシンボルのためリンクできない。`lib.rs` の
+// `mod ios` の cfg 参照）。host テストは [`IosBackgroundTask::with_ffi`] へ
 // モック関数ポインタを注入して検証する。
 #[cfg(target_os = "ios")]
 mod ffi_decl {
@@ -147,7 +145,7 @@ impl BackgroundTask for IosBackgroundTask {
         // そのため送信が失敗した時点で OS 側に予約は残っていない。失敗時も
         // `Scheduled` を維持すると、UI は「予約済み」と表示するが OS 側の予約は
         // 実在しない状態不整合になる（嘘の成功、device-bridge-contracts.md
-        // 「9. 失敗時のリソース解放・共有状態復元」「6. 嘘の成功」、codex P1 #1050）。
+        // 「9. 失敗時のリソース解放・共有状態復元」「6. 嘘の成功」）。
         inner.state = if result.is_ok() {
             // 二重予約は置き換え契約。OS 側は常に高々 1 件のため、Rust 側の
             // 状態もそのまま `Scheduled` に更新する（世代を使わない理由はモジュール
@@ -198,7 +196,7 @@ static RECORD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 ///
 /// disk I/O（[`read_record`]/[`write_record_if_newer`]）は `state` ロックの外で行う。
 /// ロックを握ったまま保存を待つと、同じロックを取る対向経路（期限切れ通知等）が
-/// 保存完了まで止まる（codex P1 指摘、#1050）。ロックは保存結果を状態へ反映する
+/// 保存完了まで止まる。ロックは保存結果を状態へ反映する
 /// 一瞬だけ取る。
 ///
 /// 戻り値は保存の成否（`.m` 側の `setTaskCompletedWithSuccess:` 判定に使う）。
@@ -208,16 +206,13 @@ fn on_fired(task: &IosBackgroundTask, result: RunResult, now_unix_ms: u64) -> bo
         result,
     };
     // 比較から書き込みまでを記録専用のロックで直列化する（通常完了と期限切れが
-    // 同じ旧記録を読んで、古い方が後から上書きするのを防ぐ。codex・Bugbot 指摘、
-    // #1050）。`state` ロックとは別にし、保存中に `state` を握らない設計は保つ。
-    // 状態（`write_failed` 等）の反映もこのロックの内側で行い、保存の順序と
-    // 失敗状態の反映順をそろえる（並行する発火で後の保存失敗が先の成功で上書き
-    // されないように。PR #1050 codex 指摘）。ロック順は `RECORD_LOCK` → `state`
-    // の一方向のみ（`state` を握ったまま `RECORD_LOCK` を取る経路は無い）。
+    // 同じ旧記録を読んで、古い方が後から上書きするのを防ぐ）。`state` ロックとは別にし、
+    // 保存中に `state` を握らない。状態（`write_failed` 等）の反映もこのロックの内側で行い、
+    // 保存の順序と失敗状態の反映順をそろえる（後の保存失敗が先の成功で上書きされない）。
+    // ロック順は `RECORD_LOCK` → `state` の一方向のみ（`state` を握ったまま `RECORD_LOCK` を取る経路は無い）。
     let _record_guard = RECORD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     // 既存記録より古ければ書かない・読み出し I/O エラーなら書かずに `Err`・壊れた記録は
-    // 上書きして回復する、の規則は `write_record_if_newer` に一本化する（PR #1050 codex
-    // 指摘。自前の比較は I/O エラーでも上書きしていた）。
+    // 上書きして回復する、の規則は `write_record_if_newer` に一本化する。
     let write_result = write_record_if_newer(task.storage.as_ref(), &record);
 
     let mut inner = task.state.lock().expect("lock は成功する");
@@ -438,7 +433,7 @@ mod tests {
         assert_eq!(task.state().unwrap(), ScheduleState::Scheduled);
     }
 
-    // codex P1 / Cursor Bugbot 指摘（#1050）の再現: `.m` 側の `submit` は新規送信前に
+    // `.m` 側の `submit` は新規送信前に
     // 既存要求を必ず取り消すため（ファイル冒頭コメント参照）、一度 `Scheduled` に
     // なった後の再 submit が失敗すると OS 側には予約が残らない。Rust 側の状態も
     // `NotScheduled` へ追随することを確認する（嘘の成功の回帰防止）。

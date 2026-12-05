@@ -1,4 +1,4 @@
-//! バックグラウンド処理の抽象（Phase 11 の拡充ループ、親 #1042、Issue #1043）。
+//! バックグラウンド処理の抽象。
 //!
 //! 扱う範囲は「処理を 1 件予約する → OS の都合で最大 1 回実行される → 実行時刻と
 //! 結果を保存する → 次に画面を開いたとき表示する」の 1 本道に限る。繰り返し実行・
@@ -7,8 +7,7 @@
 //!
 //! # 契約（各実装・呼び出し元が守る不変条件）
 //!
-//! 設計判断として、予約・取り消し・
-//! 実行の順序が入れ替わる競合条件を厳密に処理する契約は採らず、次の簡略版で統一する。
+//! 予約・取り消し・実行の順序が入れ替わる競合条件を厳密に処理する契約は採らず、次の簡略版で統一する。
 //! 守るのは 1 プロセス内の順序と嘘の成功の禁止で、複数タブ・複数プロセス・同一
 //! ミリ秒の重なりは既知の制約とする（`AGENTS.md`「端末機能の並行性は守備範囲で
 //! 判定する」）。
@@ -46,27 +45,27 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs` が実装する（#1518 で `fandhe-web-dom` から移した）。
+//! 本 crate の `web.rs` が実装する。
 //! [`BackgroundTask`] は依頼（`schedule`・`cancel`）と読み戻し（`state`・`last_run`）に分かれているので、Web も同期の
 //! `platform_background_task()` の wasm32 分岐で実装を返す（begin / poll は足さない。screen-orientation と同じ）。
 //! Background Sync・IndexedDB は Promise のため、`schedule`・`cancel` の `Ok` は依頼を受け付けただけを表し、結果は読み戻しに表れる。
 //!
 //! - 経路: 専用の Service Worker（本 crate の `web/background-task-sw.js`。機能の宣言の `web.files` で `cargo fandhe build --os web` が
 //!   成果物の直下へ写す）を専用 scope で登録し、`sync.register(tag)` を呼ぶ。`fandhe-platform-web` の Service Worker の土台で
-//!   `active` を待つ。保存先（IndexedDB の予約の印と [`RECORD_KEY`]）・予約の印の token・失敗時の後片付けは移す前のまま
+//!   `active` を待つ。保存先は IndexedDB（予約の印と [`RECORD_KEY`]）で、予約の印の token・失敗時の後片付けは `web.rs` が持つ
 //! - 同期に返す失敗: secure context 外・`serviceWorker`・`SyncManager`・`indexedDB` のどれかが無い → `Unsupported`。公開入口の前の
 //!   依頼が確定する前の `schedule`・`cancel` は `Internal("background task busy")`（待ち行列にしない）
 //! - schedule・cancel の非同期の失敗: 例外の `name` だけで分け（`SecurityError` → `Unsupported`、`NotAllowedError` →
 //!   `PermissionDenied`、それ以外 → `Internal`）、次の `schedule`・`cancel` まで `state` がその `Err` を返す（予約の成功を装わない）
 //! - state・last_run: 最後に読んだ値を返し、読み出しが飛行中でなければ 1 回だけ非同期に読み直す。値が変わったら置いてから
 //!   `fandhe_runtime::request_repaint()`。最初の読み出しが終わるまで、と読み出しに失敗した回は `Err(Internal)`
-//!   （`NotScheduled`・未実行と見せない）。判定は移す前と同じく予約の印の有無で、sync tag は見ない
+//!   （`NotScheduled`・未実行と見せない）。判定は予約の印の有無で、sync tag は見ない
 //! - 公開入口と DOM 出力の画面は表を共有しない（公開入口はページに 1 つ）。IndexedDB・Service Worker の登録はオリジンに 1 つなので
 //!   共有し、同時に使ったときの順序は複数タブと同じく守らない
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::background_task_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
-//!   同じに動かす（マウントごとのポーリング、読み出しの失敗で表示を壊さない、世代の照合）。ポーリングのタイマーは 1 回限りで、
-//!   破棄済みのマウントへの書き戻しは `Applier` が捨てるため、解放の登録は要らない（移す前と同じ）
-//! - 期限は土台の `active` 待ち（有限回）だけで、経過時間は測らない。予約の時刻は移す前と同じく `Date.now()` の壁時計で、
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::background_task_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//!   動かす（マウントごとのポーリング、読み出しの失敗で表示を壊さない、世代の照合）。ポーリングのタイマーは 1 回限りで、
+//!   破棄済みのマウントへの書き戻しは `Applier` が捨てるため、解放の登録は要らない
+//! - 期限は土台の `active` 待ち（有限回）だけで、経過時間は測らない。予約の時刻は `Date.now()` の壁時計で、
 //!   `Instant`・`SystemTime` は使わない。`pagehide`・`visibilitychange` は購読しない（ページを閉じても実行されるのが目的）。
 //!   `shutdown` を持たないので `register_teardown()` は不要
 //! - 例外の `message` は画面・ログへ出さない
@@ -86,7 +85,7 @@ pub enum ScheduleState {
 
 /// 実行結果（[`RunRecord::result`]）。`Expired` は iOS の `expirationHandler`等、
 /// OS の実行可能時間切れを検知できる実装が使う想定。macOS 実装は `Completed` のみを
-/// 書き込む。Android（`WorkManager`、Issue #1046）の `Worker.doWork()` は即座に
+/// 書き込む。Android（`WorkManager`）の `Worker.doWork()` は即座に
 /// 記録を書いて終わるため停止による中断の余地がほぼ無く、同様に `Completed` のみを
 /// 書き込む（`android.rs` モジュール doc 参照）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,16 +223,14 @@ pub fn read_record(
 ///
 /// 比較と書き込みは不可分ではない。複数のプロセス（Windows のタスク起動プロセス等）
 /// が同時に書くと、最後に書いた方が残る（古い時刻が残り得る）。1 件の予約が同時に
-/// 複数回実行されることは通常なく、契約を緩めた判断（オーナー判断 10/2）に沿って
-/// プロセス間ロックは持たない（PR #1049 で一度入れたロックが取得失敗時の扱い等の
-/// 指摘を重ねたため撤去した経緯がある）。
+/// 複数回実行されることは通常なく、モジュール doc「契約」節の簡略版に沿って
+/// プロセス間ロックは持たない。
 pub fn write_record_if_newer(
     storage: &dyn fandhe_device::storage::Storage,
     record: &RunRecord,
 ) -> Result<(), BackgroundTaskError> {
     // 保存層の読み出しエラー（一時的な I/O 失敗等）は既存の新しい記録を確認できない
-    // ため `Err` で返す。上書きして回復するのは、読めたが形式が壊れている場合だけ
-    // （PR #1053 codex 指摘）。
+    // ため `Err` で返す。上書きして回復するのは、読めたが形式が壊れている場合だけ。
     if let Some(bytes) = storage.read(RECORD_KEY)?
         && let Ok(existing) = decode_record(&bytes)
         && existing.ran_at_unix_ms > record.ran_at_unix_ms
