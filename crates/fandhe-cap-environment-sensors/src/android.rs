@@ -1,4 +1,4 @@
-//! Android 向け気圧・照度・近接センサー実装（Issue #611、親 #123）。本 crate の `driver` の
+//! Android 向け気圧・照度・近接センサー実装。本 crate の `driver` の
 //! Android 経路から egui スレッドで呼ばれ、`EnvironmentSensorsHelper` の static `start` / `read` / `stop`（第 1 引数は Activity）を
 //! 同期 JNI で呼んで最新値を pull する（継続配信型のため要求 id・`RequestSlot` は使わない）。
 //! Java 側は `EnvironmentSensorsHelper`（`TYPE_PRESSURE` / `TYPE_LIGHT` / `TYPE_PROXIMITY`）。
@@ -12,7 +12,7 @@
 //!   （hPa / lx / 距離 cm）、extraBits は近接だけ最大測定範囲の double 生ビット。時刻は
 //!   `SystemClock.elapsedRealtime()`（単調時計）。JNI 失敗・null・長さ違いは `Failed`
 //!
-//! 権限は不要のため `PermissionDenied` は返さない。範囲・鮮度の検査は `fandhe_device` の関数で行う。
+//! 権限は不要のため `PermissionDenied` は返さない。範囲・鮮度の検査は `crate::contract` の関数で行う。
 //!
 //! # ライフサイクル
 //!

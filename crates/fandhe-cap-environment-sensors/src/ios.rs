@@ -1,8 +1,6 @@
-//! iOS 向け気圧・近接センサー実装（Issue #610、親 #123）。`ios/fandhe_ios_environment_sensors.m`
+//! iOS 向け気圧・近接センサー実装。`ios/fandhe_ios_environment_sensors.m`
 //! （CoreMotion `CMAltimeter` の気圧購読と `UIDevice` の近接監視、`build.rs` が iOS ターゲットの
-//! コンパイルする）を `unsafe extern "C"` 6 関数で呼ぶ。#609 のスタブを
-//! 置き換えたもので、dispatch（本 crate の `driver`）・共通コア画面・trait 契約
-//! （`crate::contract`）は変えない。
+//! コンパイルする）を `unsafe extern "C"` 6 関数で呼ぶ。dispatch は本 crate の `driver`、trait 契約は `crate::contract`。
 //!
 //! 照度は iOS に公開 API が無い（SensorKit は研究用 entitlement が要る）ので常に `UnsupportedOnOs`。
 //!

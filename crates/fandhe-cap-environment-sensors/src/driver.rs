@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #123、Issue #609）「気圧・照度・近接」の effect ドライバ。
+//! 「気圧・照度・近接」の effect ドライバ。
 //! `fandhe_core::screens::environment_sensors_show`（端末依存ゼロ）の種類ごとの `wanted` の立ち上がりで
 //! `crate::contract::EnvironmentSensors::start`、立ち下がりで `stop` を呼び、購読中は
 //! [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -14,9 +14,8 @@
 //!
 //! 判定と状態更新は `DRIVER` のロックの内側で行い、経路はこのドライバ 1 本に集約する（契約表 2・11）。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。iOS・Android・Windows は
-//! `src/ios.rs` 等の各 OS 実装（#610・#611・#612）、
-//! macOS・Linux は `UnsupportedEnvironmentSensors` 固定。Web は対応表で `no` のため配線しない。
+//! dispatch（[`implementation`]）: iOS・Android・Windows は `src/ios.rs`・`src/android.rs`・`src/windows.rs` の
+//! 各 OS 実装、macOS・Linux は `UnsupportedEnvironmentSensors` 固定。Web は対応表で `no` のため配線しない。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -122,8 +121,8 @@ static RESUME_EPOCH: AtomicU64 = AtomicU64::new(0);
 /// 背景中か。背景中は `NoReading` の待機を進めない。
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
-/// 背景遷移を記録する。各 OS の実装（iOS #610 の `DidEnterBackground`、Android #611 の `onPause`、
-/// Windows #612 の最小化）が自分のモジュールから呼ぶ。
+/// 背景遷移を記録する。各 OS の実装（iOS の `DidEnterBackground`、Android の `onPause`、
+/// Windows の最小化）が自分のモジュールから呼ぶ。
 #[cfg(any(target_os = "ios", target_os = "android", target_os = "windows", test))]
 pub(crate) fn note_backgrounded() {
     BACKGROUND.store(true, Ordering::SeqCst);

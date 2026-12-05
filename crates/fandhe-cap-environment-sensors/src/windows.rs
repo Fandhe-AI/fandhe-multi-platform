@@ -1,8 +1,7 @@
-//! Windows 向け気圧・照度・近接センサー実装（Issue #612、親 #123）。本 crate の `driver` の
+//! Windows 向け気圧・照度・近接センサー実装。本 crate の `driver` の
 //! Windows 経路の dispatch 先で、UI スレッドの driver から種類ごとに `start` / `read` / `stop` を呼ばれる。
 //! WinRT `Windows.Devices.Sensors` の `Barometer` / `LightSensor` / `ProximitySensor` を使う
-//! （`ReadingChanged` は購読しない。最新値を同期に pull する。契約は `fandhe-device` の
-//! `environment_sensors` 参照）。
+//! （`ReadingChanged` は購読しない。最新値を同期に pull する。契約は `crate::contract` 参照）。
 //!
 //! # 流れ
 //!
@@ -34,7 +33,7 @@
 //! 最小化の受け口 [`ensure_minimize_watcher`] が気圧の受信記録を捨てて `note_backgrounded`、復元で `note_resumed` を呼ぶ。
 //! 復元では共通層が `InvalidateRect` で 1 フレーム起こす（背景のまま走るフレームが再描画を予約せず、ポーリングが
 //! 止まるのを防ぐ。契約表 4）。背景中に OS 側の購読は止めない。
-//! このウォッチャーは motion-raw-sensors（#1145）と共用する（各機能が自分の受け口を登録する）。
+//! このウォッチャーは motion-raw-sensors と共用する（各機能が自分の受け口を登録する）。
 //!
 //! HRESULT・センサー値・デバイス ID・セレクタ文字列はログにも画面にも出さない（security.md A09）。
 //!

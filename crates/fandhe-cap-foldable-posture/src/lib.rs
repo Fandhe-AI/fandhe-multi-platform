@@ -1,5 +1,5 @@
-//! foldable-posture（折りたたみの姿勢・ヒンジ）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! Android は Jetpack WindowManager の `FoldingFeature`、Web は本 crate の `web.rs`（#1485）が Device Posture API と
+//! foldable-posture（折りたたみの姿勢・ヒンジ）の機能 crate（REQ-21 / TASK-21.4）。
+//! Android は Jetpack WindowManager の `FoldingFeature`、Web は本 crate の `web.rs` が Device Posture API と
 //! Viewport Segments API を読む。他の OS は `Unsupported`。
 //! `fandhe-gallery` の画面登録から effect `foldable_posture_show_effect` が呼ばれ、`READ_INTERVAL` ごとに読み直す。
 //!
@@ -27,7 +27,7 @@ mod web;
 
 pub use contract::*;
 pub use driver::platform_foldable_posture;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::FoldablePostureError;

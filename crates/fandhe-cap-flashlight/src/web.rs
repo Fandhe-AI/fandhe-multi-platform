@@ -1,4 +1,4 @@
-//! flashlight の Web 経路（`MediaStreamTrack` の `torch`。旧 #462、#1512 で `fandhe-web-dom` から移した）。
+//! flashlight の Web 経路（`MediaStreamTrack` の `torch`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。トラック・世代・点灯の希望・購読を **key ごと**に持ち、
 //! 2 つの入口が別の key で使う（トラックを共有しない。`contract` の「Web（wasm32）」）。
@@ -60,7 +60,7 @@ pub(crate) fn failure_from_error_name(name: Option<&str>) -> FlashlightError {
 }
 
 /// 非同期の再開後に結果を採用してよいか（記録の生存・世代一致・まだ望まれている）。
-/// screen-wake-lock を機能 crate へ移したとき（#1512）に写した。機能 crate 同士で共有しない。
+/// screen-wake-lock の `is_current` と同じ考え方で、機能 crate 同士では共有しない。
 pub(crate) fn is_current(live: bool, entry_epoch: u64, started_epoch: u64, desired: bool) -> bool {
     live && entry_epoch == started_epoch && desired
 }

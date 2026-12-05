@@ -1,4 +1,4 @@
-//! Windows 向けライト（トーチ）実装（Issue #459、親 #106）。`driver` の dispatch
+//! Windows 向けライト（トーチ）実装。`driver` の dispatch
 //! （Windows 経路）から呼ばれ、WinRT `Windows.Devices.Lights.Lamp` で点灯 / 消灯する
 //! （契約は `crate::contract`）。最小化での消灯は `driver` 側が
 //! 通常の `set_on(false)` 経路に載せる。
@@ -6,14 +6,14 @@
 //! # 流れ
 //!
 //! - `set_on(true)`（ワーカースレッド）: 未保持なら `Lamp::GetDefaultAsync()` の完了を
-//!   `SetCompleted` の通知で受け、[`ACQUIRE_TIMEOUT`] まで待つ（#501）。未完了の取得は static の
+//!   `SetCompleted` の通知で受け、[`ACQUIRE_TIMEOUT`] まで待つ。未完了の取得は static の
 //!   記録（[`Acquirer`]、世代つき）が持ち、期限切れ・`SetCompleted` の失敗は取消中として残して
 //!   `Cancel` し `Internal`（ドライバの走行中の印が外れる）。遅れて届いた `Lamp` は通知か次の
 //!   `set_on(true)` の `Status()` の確認が点けずに `Close` する。取消中・未解放（`Close` の失敗）の
 //!   間は取得を始めず busy（`Internal`）。規則は `crate::contract`「Windows の取得」。null
 //!   （`e.code().0 == 0`）は `Unsupported`、他は `Internal`。`SetIsEnabled(true)` に失敗したら
 //!   `Close` して保持しない。成功したら `Lamp` を保持する。保持済みなら `SetIsEnabled(true)` を呼び、
-//!   失敗したら（他のアプリに取られた等で失効）`Close` して手放し、取り直しを 1 回だけ行う（#500）
+//!   失敗したら（他のアプリに取られた等で失効）`Close` して手放し、取り直しを 1 回だけ行う
 //! - `set_on(false)`: 未保持は `Ok`。`SetIsEnabled(false)` が成功したら `Close` して手放す。
 //!   失敗したら保持したまま `Internal`（手放すと点いたまま「消灯」と見せる嘘になり、再試行もできない）
 //! - `is_on`（UI スレッド。ブロックしない）: `Unsupported` 確定済みならそれを返す。保持中は

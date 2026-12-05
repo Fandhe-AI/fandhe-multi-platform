@@ -1,4 +1,4 @@
-//! 気圧・照度・近接センサーの契約（Issue #609、親 #123）。端末の環境センサーの値を画面に出すための
+//! 気圧・照度・近接センサーの契約。端末の環境センサーの値を画面に出すための
 //! 橋渡しで、本 crate の `driver` が種類ごとに購読の開始・停止と
 //! 間隔つきの [`EnvironmentSensors::read`] を行う（pull 型。OS 側が最新値を持ち、画面側が読む）。
 //! 方位（`compass`）と同型で、種類（[`SensorKind`]）を引数に持つ。
@@ -35,13 +35,13 @@
 //! 経路は画面の driver 1 本に集約し、種類ごとの `wanted` の立ち上がり・立ち下がりでだけ
 //! `start` / `stop` する。OS 側の非同期（Windows の近接の列挙）は実装側で世代を付け、停止後の結果を捨てる。
 //!
-//! # 後続の OS 実装への要点
+//! # OS 実装への要点
 //!
-//! - iOS（#610）: 気圧は `CMAltimeter`（kPa）、近接は `UIDevice` の proximity monitoring。照度は常に
+//! - iOS: 気圧は `CMAltimeter`（kPa）、近接は `UIDevice` の proximity monitoring。照度は常に
 //!   `UnsupportedOnOs`。拒否コードは 2 種とも拾い、main queue で切り替え `dispatch_sync` は使わない。背景で値を捨てる
-//! - Android（#611）: Java ヘルパーと同期 JNI の署名を 3 か所で一致させる。`onPause` / `onResume` /
+//! - Android: Java ヘルパーと同期 JNI の署名を 3 か所で一致させる。`onPause` / `onResume` /
 //!   `onDestroy` を扱い、気圧だけ [`is_fresh`] で古さを判定、近接は [`proximity_from_distance`]
-//! - Windows（#612）: 気圧・照度は同期 pull、近接は作業スレッドで 1 回だけ列挙して世代を付ける。
+//! - Windows: 気圧・照度は同期 pull、近接は作業スレッドで 1 回だけ列挙して世代を付ける。
 //!   `E_ACCESSDENIED` は `PermissionDenied`
 //!
 //! 定数は仮置きで、実機確認（#602）で見直す。
@@ -138,7 +138,7 @@ pub trait EnvironmentSensors: Send + Sync {
     fn stop(&self, kind: SensorKind);
 }
 
-/// 対象外 OS・未実装 OS の dispatch 先。ダミーの成功実装へは倒さない。
+/// 対応する OS 実装が無いターゲット（macOS・Linux 等）の dispatch 先。ダミーの成功実装へは倒さない。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedEnvironmentSensors;
 

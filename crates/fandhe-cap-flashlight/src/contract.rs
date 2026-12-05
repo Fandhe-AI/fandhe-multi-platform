@@ -1,5 +1,4 @@
-//! ライト（トーチ）の点灯 / 消灯（Phase 11 の拡充ループ、親 #106、Issue #458、対応表
-//! `docs/device/capabilities/flashlight.json`）。
+//! ライト（トーチ）の点灯 / 消灯（対応表 `docs/device/capabilities/flashlight.json`）。
 //!
 //! 扱う範囲は「ライトを点ける / 消す」と「OS から読み戻した点灯状態」だけ（明るさ調整・点滅は
 //! 扱わない）。対象は iOS / Android / Windows / Web（macOS は `n-a`）。本 crate の
@@ -19,7 +18,7 @@
 //!   （同「10. キャンセル・正常終了・失敗」）
 //! - **スレッド**: iOS・Android は UI スレッドから呼ぶ。Windows は同期待ちを含むためワーカーから呼ぶ
 //! - **背景遷移・破棄で自分から消灯し、戻っても点け直さない**（iOS は `DidEnterBackground`、
-//!   Android は `onStop`、Web は hidden / `pagehide`、Windows は最小化）。親 #106 の判断点 1 (A)
+//!   Android は `onStop`、Web は hidden / `pagehide`、Windows は最小化）
 //! - **経路**: 画面 → effect →（Windows はワーカー）の 1 本。画面側の `Applying` / `Confirming`
 //!   が直列を保証する（同「11. 並行経路の集約と守備範囲」）。権限ダイアログを待たない一発呼び出しで
 //!   読み戻しは pull のため、`RequestSlot` / `RequestTracker` は使わない
@@ -33,7 +32,7 @@
 //! 後片付けは OS に任せる、熱による減光、Web の複数タブ。いずれも表示が一時的に食い違うだけで、
 //! データ消失・資源漏れ・嘘の成功には至らない。
 //!
-//! # Windows の取得（`Lamp::GetDefaultAsync`、#501）
+//! # Windows の取得（`Lamp::GetDefaultAsync`）
 //!
 //! 未保持の `set_on(true)` は `GetDefaultAsync` で `Lamp` を取る。完了しない取得でワーカーと画面を
 //! 固めないため、期限と取り消しを次の形にする（`device-bridge-contracts.md`「3. 期限・キャンセル」
@@ -70,7 +69,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! 点灯は `getUserMedia`（許可ダイアログを含む）→ `applyConstraints` の Promise の連なりで、許可の拒否は reject でしか分からない。
 //! `set_on` で `PermissionDenied` を返せないため、同期の `platform_flashlight()` は wasm32 でも [`UnsupportedFlashlight`]。
 //!

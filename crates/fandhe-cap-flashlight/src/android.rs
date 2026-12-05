@@ -1,4 +1,4 @@
-//! Android 向けライト（トーチ）実装（Issue #461、親 #106）。`driver` の Android 経路
+//! Android 向けライト（トーチ）実装。`driver` の Android 経路
 //! （egui スレッドから同期）から呼ばれ、`CameraManager.setTorchMode` を JNI で叩く。
 //! Java 側の SSOT は `FlashlightHelper`、結果コードの SSOT は `crate::contract`。
 //!

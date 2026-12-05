@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #141、Issue #723）「折りたたみの姿勢」の effect ドライバ。
+//! 「折りたたみの姿勢」の effect ドライバ。
 //! `crate::contract::FoldablePostureSource` を一定間隔で読み、結果を
 //! `fandhe_core::screens::foldable_posture_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
@@ -11,10 +11,9 @@
 //!
 //! `Ok(None)`（未受信）は画面を「読み取り中」に戻し、再描画を予約する。
 //!
-//! dispatch（[`platform_foldable_posture`]）は**最終形**。Android は `crate::android`
-//! （#1098 で実装済み）、他のネイティブ OS は対応表で未評価・対象外・できないのため
+//! dispatch（[`platform_foldable_posture`]）: Android は `crate::android`。他のネイティブ OS は対応表で未評価・対象外・できないのため
 //! `UnsupportedFoldablePosture` に固定する。iOS が `possible` になったら別の (a) で分岐を足す。
-//! Web は `web.rs`（#724。#1485 で `fandhe-web-dom` から移した）が返す。
+//! Web は `web.rs` が返す。
 //!
 //! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
 //! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
@@ -213,7 +212,7 @@ mod tests {
     use core_screen::FoldablePostureView as View;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");
@@ -224,7 +223,7 @@ mod tests {
         assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
-    /// 画面の失敗文言は端末の値（数字）を含まない（security.md A09。#1485 で Web の経路から移した）。
+    /// 画面の失敗文言は端末の値（数字）を含まない（security.md A09）。
     #[test]
     fn failed_label_has_no_digits() {
         assert!(!FAILED_LABEL.chars().any(|c| c.is_ascii_digit()));
