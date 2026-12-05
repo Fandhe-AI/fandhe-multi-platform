@@ -1,4 +1,4 @@
-//! drag-drop の Web 実装（親 #1013、Issue #1017。#1521 で `fandhe-web-dom` の `drag_drop.rs` から機能 crate へ移した）。
+//! drag-drop の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。読み取り（フォルダの判別・上限・`arrayBuffer()`）を
 //! 2 つの入口が共用する。

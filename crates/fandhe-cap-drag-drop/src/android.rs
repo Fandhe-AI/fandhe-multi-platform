@@ -1,4 +1,4 @@
-//! Android 向けドラッグ & ドロップ受け取りの JNI 受け口（Issue #1016、#1302 で機能 crate へ移動）。
+//! Android 向けドラッグ & ドロップ受け取りの JNI 受け口。
 //! Java 側 `DragDropHelper` が DecorView の `View.OnDragListener` で観測した 1 件ずつのイベントを、
 //! iOS と同じ集約器 [`crate::drop_session`] へ橋渡しする。要求 1 件 → 応答 1 件の `RequestSlot` 型ではなく、
 //! 集約器がセッション id で世代を追う（`drop_session` モジュール doc「Android 経路」参照）。

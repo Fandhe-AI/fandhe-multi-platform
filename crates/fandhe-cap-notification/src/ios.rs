@@ -1,4 +1,4 @@
-//! iOS 向けローカル通知実装（Issue #1005）。本 crate の `driver` の iOS 経路
+//! iOS 向けローカル通知実装。本 crate の `driver` の iOS 経路
 //! （`bridge`/`drive_callback`）から呼ばれ、`UserNotifications`（`UNUserNotificationCenter`）
 //! 実装（`ios/fandhe_ios_notification.m`、`build.rs` が
 //! コンパイル・リンクする）を `unsafe extern "C"` 1 関数（[`present`]）で呼ぶ。

@@ -1,6 +1,6 @@
 //! notification（ローカル通知: タイトルと本文を OS へ渡して表示を依頼する。プッシュ通知は扱わない）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。macOS は `osascript`、Windows は WinRT Toast、iOS は `UserNotifications`、
-//! Android は `NotificationManagerCompat`（権限ダイアログの結果をコールバックで受ける iOS・Android は `bridge`）。Web は `Notification`（`web.rs`、#1509。wasm32 の begin / poll と DOM 出力の画面 effect が同じ `bridge` を使う）。
+//! （REQ-21 / TASK-21.4）。macOS は `osascript`、Windows は WinRT Toast、iOS は `UserNotifications`、
+//! Android は `NotificationManagerCompat`（権限ダイアログの結果をコールバックで受ける iOS・Android は `bridge`）。Web は `Notification`（`web.rs`。wasm32 の begin / poll と DOM 出力の画面 effect が同じ `bridge` を使う）。
 //! `fandhe-gallery` の画面登録から effect `notification_send_effect` が呼ばれる。Windows のスタートメニューのショートカットによる
 //! AUMID の登録（[`ensure_app_aumid`]・[`APP_AUMID`]・[`setting_result_for`]）は alarm も使うため、Windows 限定で公開する。
 //!

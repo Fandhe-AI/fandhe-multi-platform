@@ -1,4 +1,4 @@
-//! notification の Web 経路（Web Notifications API の `Notification`。旧 #1007、#1509 で `fandhe-web-dom` から移した）。
+//! notification の Web 経路（Web Notifications API の `Notification`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ呼び出し（`browser::start`）を使う。
 //! - 公開入口: `driver::begin_notification` の wasm32 分岐が [`begin_notify`] で呼び、結果を `driver::bridge::SLOT` へ置く

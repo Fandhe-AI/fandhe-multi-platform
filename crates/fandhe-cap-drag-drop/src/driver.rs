@@ -1,29 +1,21 @@
-//! Phase 11 の拡充ループ（親 #1013）型サンプル「ドラッグ & ドロップ」（Issue #1014）の
-//! effect ドライバ。`fandhe_core::screens::drag_drop`（端末依存ゼロ）へ、egui が
-//! 観測したホバー/ドロップのイベントを橋渡しする（`fandhe-gallery` の `screens/registry.rs` の
-//! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn`
-//! 参照）。
+//! 型サンプル「ドラッグ & ドロップ」の effect ドライバ。`fandhe_core::screens::drag_drop`（端末依存ゼロ）へ、
+//! egui が観測したホバー/ドロップのイベントを橋渡しする（`fandhe-gallery` の `screens/registry.rs` の
+//! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! ドロップ領域はウィンドウ全体
-//! （egui の `ViewportBuilder::drag_and_drop` は `None` のまま winit の既定＝有効に
-//! 任せている。入口（`fandhe` の `src/entry/`）の変更は不要）。領域外へ出た = ウィンドウ外 =
-//! `HoveredFileCancelled` として扱われる。
+//! ドロップ領域はウィンドウ全体（egui の `ViewportBuilder::drag_and_drop` は `None` のまま winit の既定＝有効に
+//! 任せている。入口の変更は不要）。領域外へ出た = ウィンドウ外 = `HoveredFileCancelled` として扱われる。
 //!
 //! # デスクトップ（macOS/Windows）と iOS/Android で経路が分かれる理由
 //!
-//! iOS/Android では egui-winit がドラッグ & ドロップイベントを一切発火させないため
-//! （`HostView::file_drag` は常に空を返す）、[`drive`]（本
-//! モジュールの経路）をそのまま流用できない。[`drag_drop_effect`] は
-//! `target_os` に応じて [`drive`]（デスクトップ）と [`drive_events`] +
-//! [`crate::drop_session`]（iOS は `crate::ios` 経由で `UIDropInteraction`
-//! を橋渡し、Issue #1015。Android は `fandhe_runtime::request_repaint` 呼び出し込みの
-//! JNI 受け口が直接 `drop_session` を駆動、Issue #1016）の経路に分かれる。デスクトップの
-//! [`drive`] を iOS/Android で呼んではいけない（`file_drag()` が常に「ホバー無し」を
-//! 返すため、ホバー中の間、毎フレーム誤って `cancel_hover` が送られてしまう）。Windows の
-//! OLE ドロップ登録は winit の既定に任せている（本モジュールは何も登録しない）。
-//! Web（wasm32）の DOM 出力の画面は同名の wasm32 版 `drag_drop_effect`（`fandhe_platform_web::Applier` を受け取る。
-//! #1521 で `fandhe-web-dom` から移した）が動かし、本ファイルのネイティブ版（読み取りに `std::thread::spawn` を使う）は
-//! wasm32 では外す（crate doc の「Web（wasm32）」）。
+//! iOS/Android では egui-winit がドラッグ & ドロップイベントを一切発火させないため（`HostView::file_drag` は
+//! 常に空を返す）、[`drive`] をそのまま流用できない。[`drag_drop_effect`] は `target_os` に応じて
+//! [`drive`]（デスクトップ）と [`drive_events`] + [`crate::drop_session`]（iOS は `crate::ios` 経由で
+//! `UIDropInteraction` を橋渡し。Android は `fandhe_runtime::request_repaint` 呼び出し込みの JNI 受け口が
+//! 直接 `drop_session` を駆動）の経路に分かれる。デスクトップの [`drive`] を iOS/Android で呼んではいけない
+//! （`file_drag()` が常に「ホバー無し」を返すため、ホバー中の間、毎フレーム誤って `cancel_hover` が送られてしまう）。
+//! Windows の OLE ドロップ登録は winit の既定に任せている（本モジュールは何も登録しない）。
+//! Web（wasm32）の DOM 出力の画面は同名の wasm32 版 `drag_drop_effect`（`fandhe_platform_web::Applier` を受け取る）が
+//! 動かし、本ファイルのネイティブ版（読み取りに `std::thread::spawn` を使う）は wasm32 では外す（crate doc の「Web（wasm32）」）。
 //!
 //! # egui-winit 0.33.3 の挙動（設計の前提）
 //!
@@ -32,34 +24,29 @@
 //! - `DroppedFile` はホバー一覧を空にしてドロップ一覧へ 1 回だけ積む。
 //!   `RawInput::take` がドロップ一覧を移動するため、2 フレーム目以降には現れない
 //!
-//! # ライフサイクル・並行性（契約表 1・2、Issue #1014 自己点検）
+//! # ライフサイクル・並行性（契約表 1・2）
 //!
 //! デスクトップには Activity 再生成に相当する再生成が無い。ホバー中にウィンドウを
 //! 閉じれば画面状態ごと破棄され、「最後に届いた値」を返し続ける経路も無い
 //! （ドロップ一覧は 1 フレーム限りの push 型イベント）。
 //!
-//! 実ファイルの読み取り（最大 [`MAX_DROP_FILES`] 件 ×
-//! `fandhe_device::drag_drop::MAX_FILE_BYTES`、合計最大 256 MiB）はワーカー
-//! スレッドへ逃がす（低速ディスク・ネットワーク越しのファイルで UI スレッドが
-//! 応答しなくなるのを防ぐ、codex 指摘 #1018 対応）。これにより「要求 → 完了」の
-//! 往復が生じるため、`fandhe_core::screens::drag_drop::DragDropState::generation`
-//! による最小限の世代照合（[`drive`] 参照）が必要になった。二重送信自体は
-//! （生成した世代を確認する前段の）[`drive`] の分岐順（ドロップ優先 →
-//! ホバー開始 → ホバー取り消し）と `state.hovering` の比較で防ぐ。
+//! 実ファイルの読み取り（最大 [`MAX_DROP_FILES`] 件 × `fandhe_device::drag_drop::MAX_FILE_BYTES`、
+//! 合計最大 256 MiB）はワーカースレッドへ逃がす（低速ディスク・ネットワーク越しのファイルで UI スレッドが
+//! 応答しなくなるのを防ぐ）。「要求 → 完了」の往復が生じるため、
+//! `fandhe_core::screens::drag_drop::DragDropState::generation` による最小限の世代照合（[`drive`] 参照）が必要になる。
+//! 二重送信自体は（生成した世代を確認する前段の）[`drive`] の分岐順（ドロップ優先 → ホバー開始 →
+//! ホバー取り消し）と `state.hovering` の比較で防ぐ。
 //!
-//! 読み取りはドロップごとに専用スレッドで行い、同時に生きる読み取りスレッドを
-//! [`MAX_READERS`] 本までに抑える（[`ReaderSlot`]）。codex 指摘 #1018 は
-//! 「ドロップのたびにスレッドが無制限に増える」と「単一ワーカーだと応答しない
-//! ファイル（低速なネットワークドライブ等）の読み取り中に新しいドロップが進まない」の
-//! 両方を挙げたため、上限付きで並べる形にした。上限に達している間のドロップは
-//! 待たせずに即座に失敗として返す（固まった表示にしない、契約表 2・6）。
-//! 追い越された仕事は [`LATEST_GENERATION`] との照合で次のファイル 1 件
-//! 読み終えた時点で切り上がり、完了通知も世代照合で捨てられる。
+//! 読み取りはドロップごとに専用スレッドで行い、同時に生きる読み取りスレッドを [`MAX_READERS`] 本までに抑える
+//! （[`ReaderSlot`]）。ドロップのたびにスレッドが無制限に増えるのと、単一ワーカーだと応答しないファイル
+//! （低速なネットワークドライブ等）の読み取り中に新しいドロップが進まないのを避けるため、上限付きで並べる。
+//! 上限に達している間のドロップは待たせずに即座に失敗として返す（固まった表示にしない、契約表 2・6）。
+//! 追い越された仕事は [`LATEST_GENERATION`] との照合で次のファイル 1 件を読み終えた時点で切り上がり、
+//! 完了通知も世代照合で捨てられる。
 //!
-//! ドロップ開始時は [`begin_drop_read`] が前回の結果表示（`items`/`status`/
-//! `error`）を即座にクリアする。クリアしないと、読み取りに時間がかかる
-//! ドロップの最中、完了まで前回の「受け取りました」という表示が残り続けて
-//! 新しい操作の結果と誤認される（レビュー指摘 2 対応）。
+//! ドロップ開始時は [`begin_drop_read`] が前回の結果表示（`items`/`status`/`error`）を即座にクリアする。
+//! クリアしないと、読み取りに時間がかかるドロップの最中、完了まで前回の「受け取りました」という表示が
+//! 残り続けて新しい操作の結果と誤認される。
 
 use std::fs::File;
 use std::path::PathBuf;
@@ -79,7 +66,7 @@ use fandhe_runtime::CompletionSender;
 // 検証する」方針、`fandhe-cap-gamepad` の `android.rs` と同型）。
 use crate::drop_session::{DropEvent, DroppedItem};
 
-/// 直近に読み取りスレッドへ渡した世代番号（codex 指摘 #1018 対応）。
+/// 直近に読み取りスレッドへ渡した世代番号。
 ///
 /// 読み取りスレッド（[`drive`] が立てる）は 1 ファイル読むたびにこの static と
 /// 突き合わせ、既に新しいドロップへ差し替えられていれば残りを読まずに抜ける。
@@ -170,7 +157,7 @@ pub fn drag_drop_effect(state: &DragDropState, sender: &CompletionSender<DragDro
     #[cfg(target_os = "ios")]
     {
         // 毎フレーム、install 成否に関わらず先に呼ぶ（画面が表示中である証跡を
-        // 更新する。`ios_drag_drop::mark_active` doc・codex 指摘 #1019 参照）。
+        // 更新する。`crate::ios::mark_active` doc 参照）。
         crate::ios::mark_active();
         match crate::ios::ensure_installed() {
             Some(crate::ios::InstallResult::Installed) => {
@@ -195,10 +182,9 @@ pub fn drag_drop_effect(state: &DragDropState, sender: &CompletionSender<DragDro
     #[cfg(target_os = "android")]
     {
         // Android は取り付け（`setOnDragListener`）を Java 側 `DragDropHelper` が担うため、
-        // iOS の `ensure_installed`/`mark_active` に相当する処理は無い（Issue #1016
-        // 実装計画 §3-1）。JNI 受け口（`android.rs` の `nativeOnDragDrop*`）が
-        // 毎フレームではなくイベント発生時に `crate::drop_session` へ push し、そのたびに
-        // `fandhe_runtime::request_repaint()` を呼ぶため、ここでは溜まったイベントを
+        // iOS の `ensure_installed`/`mark_active` に相当する処理は無い。JNI 受け口（`android.rs` の
+        // `nativeOnDragDrop*`）が毎フレームではなくイベント発生時に `crate::drop_session` へ push し、
+        // そのたびに `fandhe_runtime::request_repaint()` を呼ぶため、ここでは溜まったイベントを
         // drain するだけでよい（契約表 4）。
         drive_events(sender, crate::drop_session::take_events());
     }
@@ -303,9 +289,8 @@ fn drive(
     dropped: Vec<Option<PathBuf>>,
 ) {
     if !dropped.is_empty() {
-        // 枠を先に確保する。上限に達していれば世代を進めず（読み込み中のドロップを
-        // 無効にしない、Cursor Bugbot 指摘 PR #1018）、表示中の結果にも触れずに
-        // 失敗の文言だけを出す。読み込み中の分は完了すれば通常どおり反映される。
+        // 枠を先に確保する。上限に達していれば世代を進めず（読み込み中のドロップを無効にしない）、
+        // 表示中の結果にも触れずに失敗の文言だけを出す。読み込み中の分は完了すれば通常どおり反映される。
         let Some(slot) = ReaderSlot::acquire() else {
             let _ = sender.send(Box::new(|s: &mut DragDropState| {
                 cancel_hover(s);
@@ -349,27 +334,21 @@ fn drive(
     }
 }
 
-/// ドロップされたパスの一覧を [`DropItem`] へ変換する。[`MAX_DROP_FILES`] を
-/// 超えた分は読まない上に [`DropItem`] へも変換せず、件数を 1 件へ集約して
-/// `TooMany` にする（`fandhe_device::drag_drop` モジュール doc 「1 回のドロップで
-/// 読む件数の上限」参照）。超過分を 1 件ずつ処理・保持すると、大量ドロップ時に
-/// 入力件数に比例してメモリ確保・描画コストが増え続け上限の意味が無くなるため、
-/// 入力件数そのものをここで打ち切る（codex 指摘 #1018 対応）。
+/// ドロップされたパスの一覧を [`DropItem`] へ変換する。[`MAX_DROP_FILES`] を超えた分は
+/// 読まない上に [`DropItem`] へも変換せず、件数を 1 件へ集約して `TooMany` にする
+/// （`fandhe_device::drag_drop` モジュール doc 「1 回のドロップで読む件数の上限」参照）。
+/// 超過分を 1 件ずつ処理・保持すると、大量ドロップ時に入力件数に比例してメモリ確保・描画コストが
+/// 増え続け上限の意味が無くなるため、入力件数そのものをここで打ち切る。
 ///
-/// 戻り値の第 2 要素は実際の超過件数（`(名前, 理由)` を 1 件へ畳んだ表示行とは
-/// 別に保持する）。`finish_drop_with_overflow` へそのまま渡し、集約行 1 件では
-/// 総件数・失敗件数の表示が実数より少なくなるのを防ぐ（codex 指摘 #1018 対応）。
-///
-/// 呼び出し元 [`drive`] がワーカースレッド上で呼ぶ（最大 [`MAX_DROP_FILES`] ×
-/// `fandhe_device::drag_drop::MAX_FILE_BYTES` の同期読み取りを UI スレッドから
-/// 追い出すため、codex 指摘 #1018 対応）。
-///
-/// `generation` は自分がこの読み取りを始めた時点の世代。1 ファイル読むたびに
-/// [`LATEST_GENERATION`] と突き合わせ、既に新しいドロップに差し替えられていれば
-/// 残りを読まずに打ち切る（完了通知は [`drive`] 側の [`is_current_generation`]
-/// でどのみち捨てられるため UI には影響しない。ワーカー自体の寿命を縮めるための
-/// キャンセルであり、codex 指摘 #1018「連続ドロップで読み取りワーカーが無制限に
-/// 増える」対応）。
+/// - 戻り値: 第 2 要素は実際の超過件数（`(名前, 理由)` を 1 件へ畳んだ表示行とは別に保持する）。
+///   `finish_drop_with_overflow` へそのまま渡し、集約行 1 件では総件数・失敗件数の表示が
+///   実数より少なくなるのを防ぐ
+/// - 呼び出し: [`drive`] がワーカースレッド上で呼ぶ（最大 [`MAX_DROP_FILES`] ×
+///   `fandhe_device::drag_drop::MAX_FILE_BYTES` の同期読み取りを UI スレッドから追い出すため）
+/// - `generation`: この読み取りを始めた時点の世代。1 ファイル読むたびに [`LATEST_GENERATION`] と
+///   突き合わせ、既に新しいドロップに差し替えられていれば残りを読まずに打ち切る（完了通知は
+///   [`drive`] 側の [`is_current_generation`] でどのみち捨てられるため UI には影響せず、
+///   ワーカー自体の寿命を縮めるためのキャンセル）
 ///
 /// 名前・内容・パスをログへ出さない（security.md A09）。
 ///
@@ -411,7 +390,7 @@ fn read_all(paths: Vec<Option<PathBuf>>, generation: u64) -> (Vec<DropItem>, usi
 /// 上限（[`MAX_DROP_FILES`]）超過分を 1 件へ集約した表示行。`overflow == 0` なら
 /// `None`。デスクトップ（[`read_all`]）と iOS（本 crate の `ios.rs::
 /// fandhe_rust_drag_drop_begin` が超過分を計算し、読み込み完了後に集約する側）の
-/// 両方で使う共通部品（安易な複製を避ける、実装計画 §2.2「再利用」）。
+/// 両方で使う共通部品（安易な複製を避けるため）。
 pub(crate) fn overflow_item(overflow: usize) -> Option<DropItem> {
     (overflow > 0).then(|| DropItem {
         name: format!("（他 {overflow} 件）"),
@@ -473,7 +452,7 @@ pub(crate) fn item_from_fd(code: i32, file: Option<File>, name: String) -> Dropp
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -497,7 +476,7 @@ struct Entry {
     last_dragover_ms: f64,
     /// `setInterval` の登録に失敗し、`requestAnimationFrame` の監視へ切り替える必要があるか。
     raf_watchdog_fallback: bool,
-    /// `requestAnimationFrame` の監視ループが回っているか（ホバー中だけ回す。二重起動の防止と再始動の判定、codex 指摘 PR #1020）。
+    /// `requestAnimationFrame` の監視ループが回っているか（ホバー中だけ回す。二重起動の防止と再始動の判定）。
     raf_watchdog_running: bool,
     /// 解放（[`release_mount`]）で行う後始末（`document` のリスナーの取り外し・監視の `clearInterval`）。closure も中で捨てる。
     undo: Vec<Box<dyn FnOnce()>>,
@@ -509,7 +488,7 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// マウント破棄時の解放（wasm32 版 `drag_drop_effect` が `on_mount_release` に登録する、#1635）。行を消してから後始末を
+/// マウント破棄時の解放（wasm32 版 `drag_drop_effect` が `on_mount_release` に登録する）。行を消してから後始末を
 /// すべて行う。`requestAnimationFrame` の監視は次の tick で行が無い（ホバー中でない）のを見て自分で止まり、読み取り中の
 /// `spawn_local` は世代の照合（行が無ければ不一致）で残りを読まずに抜ける（書き込みは `Applier` が捨てる）。2 回目以降は何もしない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -520,7 +499,7 @@ fn release_mount(mount_id: u64) {
     }
 }
 
-/// DOM 出力の画面の `p`（案内・状態・失敗と、受け取った一覧の行）に出す文（#844）。
+/// DOM 出力の画面の `p`（案内・状態・失敗と、受け取った一覧の行）に出す文。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::drag_drop::DragDropState) -> Vec<String> {
     use fandhe_core::Node;
@@ -535,21 +514,21 @@ fn paragraphs(s: &fandhe_core::screens::drag_drop::DragDropState) -> Vec<String>
     v
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect（#1521 で `fandhe-web-dom` の
-/// `drag_drop.rs` から移した）。公開入口（`web.rs` の `poll`）の購読とは別に、マウントごとに
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面が使う wasm32 版の effect。
+/// 公開入口（`web.rs` の `poll`）の購読とは別に、マウントごとに
 /// `document` のリスナーを持つ。読み取り（候補の確定・`arrayBuffer()`・上限）は `web.rs` を共用する。
 ///
 /// - ドロップ領域は文書全体。`mount.rs` は再描画のたびに root 配下を全部作り直すため、子要素にはリスナーを置けない。
 ///   `document` に置くと、領域外への drop でブラウザがファイルを開いてページを離れる既定動作も一緒に止まる
 /// - ホバー中は `dragover` の高頻度発火を [`begin_hover`] へ送らない（`Entry::hovering` で間引く）
 /// - 取り消し: `relatedTarget` が無く座標がビューポートの外の `dragleave`（全再構築で要素が消えると飛ぶ疑似の leave は
-///   内側の座標で来る。PR #1020 レビュー指摘）、`Escape` の `keydown`（OS 起点のドラッグには `dragend` が届かない）、
+///   内側の座標で来る）、`Escape` の `keydown`（OS 起点のドラッグには `dragend` が届かない）、
 ///   `dragover` が途切れたときの監視（`setInterval`。登録できなければホバー中だけ `requestAnimationFrame`）
 /// - 世代: `drop` の同期ハンドラだけが `Entry::generation` を書き換え、`DragDropState::generation` と一致させる。
 ///   読み取りは `spawn_local` で 1 件ずつ、追い越されたら残りを読まない。完了は [`is_current_generation`] で照合する
 /// - 登録失敗: 4 本のリスナーのどれかが付かなければ付けた分を外し、[`FAILED_PREFIX`] 付きの案内にする。`ENTRIES` の行は
 ///   終端状態として残す（消すと次の再描画で登録し直して同じ失敗を繰り返す、契約表 4・9）
-/// - マウントの破棄: `on_mount_release` に登録した [`release_mount`] でリスナーと監視を外す（#1635）
+/// - マウントの破棄: `on_mount_release` に登録した [`release_mount`] でリスナーと監視を外す
 ///
 /// 守らない: `relatedTarget` と座標を正しく送らない古い WebKit のちらつき、`dragover` の間隔が監視の猶予より長い環境での
 /// 誤った取り消し（次の `dragover` で戻る）、複数タブ（ほかは crate doc の「Web（wasm32）」）。
@@ -584,7 +563,7 @@ mod web_screen {
     const DRAGOVER_WATCHDOG_MS: i32 = 300;
 
     /// 経過時間の起点に使う単調時計（`performance.now()`、ms）。`Date.now()` は壁時計で、時刻合わせで
-    /// 戻ると差が負になり、[`handle_watchdog`] がホバーの終わりを検知できなくなる（#1589）。
+    /// 戻ると差が負になり、[`handle_watchdog`] がホバーの終わりを検知できなくなる。
     fn now_ms() -> f64 {
         web_sys::window()
             .and_then(|w| w.performance())
@@ -603,8 +582,7 @@ mod web_screen {
 
     /// `mount_id` で現在ドラッグがホバー中か（[`Entry::hovering`]、モジュール
     /// doc 参照）。[`handle_drop`] の完了クロージャが、先行ドロップの読み取り中に
-    /// 割り込んだ別のドラッグのホバー状態を上書きしないための読み取り専用問い合わせ
-    /// （codex 指摘、PR #1020）。
+    /// 割り込んだ別のドラッグのホバー状態を上書きしないための読み取り専用問い合わせ。
     fn is_hovering(mount_id: u64) -> bool {
         ENTRIES.with(|cell| {
             cell.borrow()
@@ -716,15 +694,12 @@ mod web_screen {
         };
         push_undo(mount_id, listeners);
 
-        // OS 起点のドラッグ取り消しを検知する監視タイマー（[`handle_watchdog`]
-        // 参照）。4 本のリスナーとは異なり、登録に失敗しても本来のドラッグ &
-        // ドロップ機能（受け取り・キャンセル自体）は成立するため、失敗時は
-        // `FAILED_PREFIX` エラーへは倒さない（契約表 6 は「嘘の成功」を禁じる
-        // ものであり、本体機能が実際に動く状態で補助機能の欠落をエラー扱いに
-        // する必要はない）。ただし監視を諦めるだけだと、OS 側が起点の外部
-        // ドラッグで keydown も届かない環境では hovering が取り消し後も残り
-        // 続ける唯一の検知経路が失われる（codex 指摘、PR #1020）。
-        // `requestAnimationFrame` は `setInterval` とは別の API（CSP 等の
+        // OS 起点のドラッグ取り消しを検知する監視タイマー（[`handle_watchdog`] 参照）。
+        // 4 本のリスナーと違い、登録に失敗しても本来の受け取り・キャンセルは成立するため
+        // `FAILED_PREFIX` エラーへは倒さない（契約表 6 は「嘘の成功」を禁じるもので、本体が
+        // 動く状態で補助機能の欠落をエラー扱いにする必要はない）。ただし監視を諦めるだけだと、
+        // OS 起点の外部ドラッグで keydown も届かない環境では、取り消し後も hovering が残り続ける
+        // 唯一の検知経路を失う。`requestAnimationFrame` は `setInterval` とは別の API（CSP 等の
         // 失敗要因を必ずしも共有しない）のため、代替の終了検知として使う。
         let on_watchdog: Closure<dyn FnMut()> = {
             let applier = applier.clone();
@@ -744,7 +719,7 @@ mod web_screen {
         } else {
             // ここでは開始しない。ホバー中しか意味の無い監視のため、
             // フラグだけ立てて実際の起動は [`handle_hover`] がホバー開始時に行う
-            // （[`schedule_raf_watchdog`] 参照、codex 指摘 PR #1020）。
+            // （[`schedule_raf_watchdog`] 参照）。
             ENTRIES.with(|cell| {
                 if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
                     entry.raf_watchdog_fallback = true;
@@ -764,25 +739,22 @@ mod web_screen {
 
     /// [`register`] の `setInterval` 登録が失敗した場合の代替監視ループ。
     /// [`handle_watchdog`] と同じ判定を `requestAnimationFrame` の自己再スケジュール
-    /// で回す（登録失敗を代替の終了検知なしに黙って諦めない、codex 指摘 PR #1020）。
+    /// で回す（代替の終了検知なしに黙って諦めない）。
     ///
-    /// ホバー中（[`Entry::hovering`]）だけ回す。ドラッグが一度も始まらない、
-    /// または終了した後まで毎フレーム回り続けると無駄な `handle_watchdog` 呼び出しが
-    /// 続くため（codex 指摘、PR #1020）、[`handle_hover`] がホバー開始のたびに
-    /// この関数を呼んで起動し、tick 自身がホバー終了を検知したら自己再スケジュール
-    /// をやめて [`Entry::raf_watchdog_running`] を下ろす。次にホバーが始まれば
-    /// [`handle_hover`] が再びこの関数を呼んで起動し直す。[`Entry::raf_watchdog_running`]
-    /// で二重起動を防ぐ。
+    /// ホバー中（[`Entry::hovering`]）だけ回す。ドラッグが始まらない間や終了した後まで
+    /// 毎フレーム回ると無駄な `handle_watchdog` 呼び出しが続くため、[`handle_hover`] が
+    /// ホバー開始のたびにこの関数を呼んで起動し、tick 自身がホバー終了を検知したら
+    /// 自己再スケジュールをやめて [`Entry::raf_watchdog_running`] を下ろす。次にホバーが
+    /// 始まれば再び起動し直す。[`Entry::raf_watchdog_running`] で二重起動を防ぐ。
     ///
     /// 自己再スケジュールのクロージャは `Rc<RefCell>` で自身を捕捉する定番の
     /// wasm-bindgen 手筋。`Entry` へは保持させず、この自己参照サイクルだけで
     /// 生存させる（解放の [`release_mount`] が行を消すと、次の tick でホバー中でないと
-    /// みなして止まる）。`window`/`requestAnimationFrame`
-    /// 自体が取れない場合はループを開始しない（多重で失敗を諦めるだけであり、
-    /// 本体機能には影響しない）。ループ終了時（tick 内で自己再スケジュールを
-    /// やめる分岐）に `slot` へ `None` を代入してこの循環を切る。切らないと
+    /// みなして止まる）。`window`/`requestAnimationFrame` 自体が取れない場合は
+    /// ループを開始しない（本体機能には影響しない）。ループ終了時（tick 内で自己
+    /// 再スケジュールをやめる分岐）に `slot` へ `None` を代入して循環を切る。切らないと
     /// `slot`（`Closure` と捕捉した `applier`）の参照カウントが 0 にならず、
-    /// ドラッグを繰り返すたびに蓄積する（codex 指摘、PR #1020）。
+    /// ドラッグを繰り返すたびに蓄積する。
     fn schedule_raf_watchdog(mount_id: u64, applier: Applier<DragDropState>) {
         let already_running = ENTRIES.with(|cell| {
             let mut map = cell.borrow_mut();
@@ -816,14 +788,10 @@ mod web_screen {
                     entry.raf_watchdog_running = false;
                 }
             });
-            // `slot` は自分自身（この `Closure`）を `slot_for_tick` 経由で
-            // 捕捉する自己参照サイクルのため、ここで `None` を代入して切らないと
-            // Rc の参照カウントが 0 にならず `Closure`（と捕捉した `applier`）が
-            // 解放されない（codex 指摘、PR #1020）。ループ終了はここでしか
-            // 判定しないため、切る場所もここに限定できる。呼び出し中の
-            // `Closure` 自身をここで drop しても、この tick の呼び出しは
-            // 既に開始済みで JS 側はこの後この `Closure` を参照しないため安全
-            // （wasm-bindgen の自己再スケジュール定番手筋の後始末）。
+            // `slot` は自分自身（この `Closure`）を `slot_for_tick` 経由で捕捉する自己参照のため、
+            // ここで `None` を代入して切らないと Rc の参照カウントが 0 にならず `Closure`（と捕捉した
+            // `applier`）が解放されない。この tick の呼び出しは開始済みで、JS 側はこの後この `Closure` を
+            // 参照しないため、呼び出し中の自身を drop しても安全。
             *slot_for_tick.borrow_mut() = None;
         }));
         let started = web_sys::window().is_some_and(|window| {
@@ -835,7 +803,7 @@ mod web_screen {
         });
         if !started {
             // 初回登録に失敗したらフラグを戻し、自己参照を切って `Closure` を解放する。
-            // 戻さないと以後のホバーで二重起動とみなされ再試行できない（codex 指摘、PR #1020）。
+            // 戻さないと以後のホバーで二重起動とみなされ再試行できない。
             ENTRIES.with(|cell| {
                 if let Some(entry) = cell.borrow_mut().get_mut(&mount_id) {
                     entry.raf_watchdog_running = false;
@@ -845,7 +813,7 @@ mod web_screen {
         }
     }
 
-    /// ホバーの出入りの反映。全再構築せず `p` の文だけを書き換える（#844。要素を作り直すと疑似の `dragleave` が飛び、
+    /// ホバーの出入りの反映。全再構築せず `p` の文だけを書き換える（要素を作り直すと疑似の `dragleave` が飛び、
     /// `dragover` を取りこぼしうる）。出入りは案内・状態・失敗の文だけを変え、一覧の行数も effect の照合も変えない。
     fn hover(applier: &Applier<DragDropState>, update: fn(&mut DragDropState)) {
         applier.apply_in_place(update, |root, s| {
@@ -862,8 +830,7 @@ mod web_screen {
     /// document がそのドラッグの有効な drop target になってしまい、離した際に
     /// `drop` イベントが発火する。`handle_drop` はファイル種別の項目のみを
     /// 候補にするため、ファイルが 1 件も無いドロップは 0 件の読み取り結果となり
-    /// 「受け取れるファイルがありませんでした」という誤った失敗表示になる
-    /// （PR #1020 レビュー指摘）。
+    /// 「受け取れるファイルがありませんでした」という誤った失敗表示になる。
     fn handle_hover(mount_id: u64, event: Event, applier: &Applier<DragDropState>) {
         let event: DragEvent = event.unchecked_into();
         let Some(dt) = event.data_transfer() else {
@@ -895,7 +862,7 @@ mod web_screen {
         });
         // `setInterval` 監視が使えない環境では、ホバー開始のこのタイミングで
         // `requestAnimationFrame` 監視ループを起動する（常時回さずホバー中だけ
-        // 動かす、[`schedule_raf_watchdog`] 参照、codex 指摘 PR #1020）。
+        // 動かす、[`schedule_raf_watchdog`] 参照）。
         if raf_watchdog_fallback {
             schedule_raf_watchdog(mount_id, applier.clone());
         }
@@ -951,7 +918,7 @@ mod web_screen {
     /// 限らず（ネイティブドラッグ中は OS がキー入力を横取りすることがある）、
     /// `dragleave` もポインターが動いていなければビューポート内判定のまま無視される
     /// ため、[`handle_keydown`]/[`handle_leave`] のどちらにも掛からず `hovering` が
-    /// 残り続け得る（codex 指摘、PR #1020）。`dragover` はホバー中 UA が
+    /// 残り続け得る。`dragover` はホバー中 UA が
     /// 継続的に（数百 ms 間隔で）発火させ続ける仕様のため、一定時間
     /// （[`DRAGOVER_STALE_MS`]）途切れたら、経路に依存しない最終防波堤として
     /// セッション終了（取り消し含む）とみなし `hovering` を倒す。
@@ -979,7 +946,7 @@ mod web_screen {
     fn handle_drop(mount_id: u64, event: Event, applier: &Applier<DragDropState>) {
         let event: DragEvent = event.unchecked_into();
         // ファイルを含まないドロップ（テキスト等）は受け取りの対象外。状態を変えず、
-        // 既定動作も止めずに返す（失敗として表示しない、契約表 6・codex 指摘 PR #1020）。
+        // 既定動作も止めずに返す（失敗として表示しない、契約表 6）。
         // `drop` 時点の `types` はどのブラウザでも確定している（[`has_file_item`] 参照）。
         if !event.data_transfer().is_some_and(|dt| has_file_item(&dt)) {
             if take_hovering(mount_id) {
@@ -995,7 +962,7 @@ mod web_screen {
         });
 
         // 上限・超過件数はファイル種別（`kind() == "file"`）の項目数だけを基準に決め、保持する候補は先頭
-        // MAX_DROP_FILES 件に絞る（`crate::web::collect_candidates`、PR #1020 レビュー指摘・codex 指摘）。
+        // MAX_DROP_FILES 件に絞る（`crate::web::collect_candidates`）。
         let (candidates, overflow) = event
             .data_transfer()
             .map(|dt| {
@@ -1025,14 +992,11 @@ mod web_screen {
             applier.apply(move |s| {
                 if is_current_generation(s, generation) {
                     finish_drop_with_overflow(s, items, overflow);
-                    // finish_drop_with_overflow は s.hovering を無条件で false に
-                    // 倒す。だがこの完了は非同期（読み取り中）に届くため、その間に
-                    // 別のファイルが文書上へドラッグされ始めていると、Entry.hovering
-                    // （dragover 間引き用のローカル真値）は既に true になっている。
-                    // ここで再同期しないと、Entry.hovering == true のため以後の
-                    // dragover が begin_hover を呼ばず（handle_hover の間引き）、
-                    // 実際にはホバー中なのに s.hovering == false のまま固着する
-                    // （codex 指摘、PR #1020）。
+                    // finish_drop_with_overflow は s.hovering を無条件で false に倒すが、この完了は
+                    // 非同期（読み取り中）に届く。その間に別のファイルのドラッグが始まっていると
+                    // Entry.hovering（dragover 間引き用のローカル真値）は既に true で、以後の
+                    // dragover が begin_hover を呼ばず s.hovering == false のまま固着する。
+                    // そのためここで再同期する。
                     if is_hovering(mount_id) {
                         begin_hover(s);
                     }
@@ -1066,7 +1030,7 @@ mod tests {
 
     use std::sync::Mutex;
 
-    /// ホバーの出入りを `p` の書き換えだけで済ませても、全再構築と同じ表示になる（#844）。一覧の行も文書順に残る。
+    /// ホバーの出入りを `p` の書き換えだけで済ませても、全再構築と同じ表示になる。一覧の行も文書順に残る。
     #[test]
     fn hover_patch_matches_full_render() {
         use fandhe_core::render_headless;
@@ -1097,7 +1061,7 @@ mod tests {
     /// 使うテストはこのロックで直列化する（ロック自体はテスト専用）。
     static DRIVE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
-    /// DOM 出力の画面の解放（#1635）: 積んだ後始末をすべて 1 回ずつ行い、行を消す。2 回目は何もしない。
+    /// DOM 出力の画面の解放: 積んだ後始末をすべて 1 回ずつ行い、行を消す。2 回目は何もしない。
     #[test]
     fn release_mount_undoes_everything_once_and_removes_row() {
         use std::cell::Cell;
@@ -1126,7 +1090,7 @@ mod tests {
         assert_eq!(calls.get(), 2, "2 回目は何もしない");
     }
 
-    /// ホバーの終わりの判定は単調時計で測る（#1589）。壁時計 `Date.now()` は時刻合わせで戻ると差が負になり、
+    /// ホバーの終わりの判定は単調時計で測る。壁時計 `Date.now()` は時刻合わせで戻ると差が負になり、
     /// 監視がホバーを倒せなくなる。wasm32 のテストは CI で走らないため、本ファイルの source で確かめる。
     #[test]
     fn hover_watchdog_uses_monotonic_clock() {
@@ -1335,7 +1299,7 @@ mod tests {
         let (sender, rx) = sender_with_channel();
         let mut state = DragDropState::default();
         // MAX_DROP_FILES を大きく超える件数でも、超過分を 1 件ずつ DropItem 化
-        // せず 1 件へ集約することを確認する（codex 指摘 #1018 対応）。
+        // せず 1 件へ集約することを確認する。
         let overflow = 500;
         let paths: Vec<Option<std::path::PathBuf>> = (0..MAX_DROP_FILES + overflow)
             .map(|_| Some(write_temp_file(b"")))
@@ -1407,15 +1371,11 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// レビュー指摘（Issue #1018 High）再発防止: ドロップ直後の次フレームは
-    /// 既にホバー一覧が空（本 crate の `driver.rs` モジュール doc の
-    /// egui-winit 0.33.3 挙動）になる。読み取りワーカーがまだ完了していない
-    /// 間にこのフレームが来ても、`begin_drop_read` が世代確定と同時に
-    /// `state.hovering` を `false` へ倒し済みなら `drive` の「hovering=false
-    /// かつ state.hovering=true」分岐（cancel_hover 送出）は発火しない。
-    /// バックグラウンド読み取りの実時間に依存させないよう、`drive`（の
-    /// 呼び出し）を経由せず `begin_drop_read` 適用直後の状態を直接組み立てて
-    /// 検証する。
+    /// ドロップ直後の次フレームは既にホバー一覧が空（本ファイルのモジュール doc の
+    /// egui-winit 0.33.3 挙動）になる。読み取りワーカーが未完了のうちにこのフレームが来ても、
+    /// `begin_drop_read` が世代確定と同時に `state.hovering` を `false` へ倒し済みなら
+    /// `drive` の「hovering=false かつ state.hovering=true」分岐（cancel_hover 送出）は発火しない。
+    /// 実時間に依存させないよう、`drive` を経由せず `begin_drop_read` 適用直後の状態を直接組み立てて検証する。
     #[test]
     fn drop_in_progress_next_frame_does_not_send_cancel() {
         let (sender, rx) = sender_with_channel();
@@ -1585,7 +1545,7 @@ mod tests {
 
         /// `overflow > 0` のとき、集約行 1 件を `items` へ追加してから
         /// `finish_drop_with_overflow` へ渡す（コア側の「超過分は集約行として
-        /// 既に含まれている」契約、実装計画 §2.3 参照）。
+        /// 既に含まれている」契約）。
         #[test]
         fn finished_with_overflow_appends_aggregate_row() {
             let (sender, rx) = sender_with_channel();

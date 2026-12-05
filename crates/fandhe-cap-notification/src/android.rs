@@ -1,4 +1,4 @@
-//! Android 向けローカル通知の橋渡し（Issue #1006）。本 crate の `driver` の Android 経路から、通知の表示（権限確認込み）を
+//! Android 向けローカル通知の橋渡し。本 crate の `driver` の Android 経路から、通知の表示（権限確認込み）を
 //! Java 側 `NotificationHelper.requestNotification(Activity, long, String, String)` へ JNI の static 呼び出しで依頼する
 //! （`fandhe_platform_android::with_activity_class`。第 1 引数は Activity）。結果を待たずに即座に戻り、実結果は
 //! `NotificationHelper.nativeOnNotificationResult`（下の JNI エクスポート）が非同期に届ける（`crate::bridge` と pull 型）。
@@ -42,7 +42,7 @@ pub(crate) fn request_notification(request_id: u64, title: &str, body: &str) -> 
     .is_ok()
 }
 
-/// `NotificationHelper.nativeOnNotificationResult`（Java 側）から呼ばれる JNI エクスポート関数（Issue #1006）。
+/// `NotificationHelper.nativeOnNotificationResult`（Java 側）から呼ばれる JNI エクスポート関数。
 /// シンボル名は JNI の命名規約で固定。`code` は [`crate::outcome_from_code`] で変換し、[`crate::bridge::deliver`] へ届ける。
 /// `request_id` が現在追跡中の要求と不一致（プロセス死後の再配送・旧要求の遅延到着）なら `deliver` が黙って捨てる。
 /// `deliver` の成否に関わらず無条件で再描画を起こし、`drive_callback` が次フレームで結果を観測できるようにする。

@@ -1,6 +1,5 @@
-//! iOS 向けドラッグ & ドロップ受け取り実装（Issue #1015、親 #1013）。`driver.rs`
-//! の `drag_drop_effect` iOS 分岐から呼ばれ、`UIDropInteraction`
-//! （`ios/fandhe_ios_drag_drop.m`、`build.rs` が iOS のときだけ
+//! iOS 向けドラッグ & ドロップ受け取り実装。`driver.rs` の `drag_drop_effect` iOS 分岐から呼ばれ、
+//! `UIDropInteraction`（`ios/fandhe_ios_drag_drop.m`、`build.rs` が iOS のときだけ
 //! コンパイル・リンクする）を `unsafe extern "C"` 1 関数（[`ensure_installed`] が
 //! 呼ぶ [`fandhe_ios_drag_drop_install`]）で呼ぶ。`unsafe` はこの呼び出し 1 箇所に
 //! 閉じ `// SAFETY:` で契約を明記する（`fandhe-cap-notification` の `ios.rs::present` と同型、
@@ -27,9 +26,8 @@
 //!
 //! # 判定と更新は同じロックの内側（契約表 2）
 //!
-//! [`fandhe_rust_drag_drop_item`] は読み取り（I/O）をロックの外（本関数の中、
-//! `crate::drop_session::item` 呼び出し前）で終えてから、集約器へ結果を渡す
-//! （`drop_session.rs` モジュール doc 参照。ロック保持中に I/O を行わない）。
+//! [`fandhe_rust_drag_drop_item`] は読み取り（I/O）をロックの外（`crate::drop_session::item`
+//! 呼び出し前）で終えてから集約器へ結果を渡す（`drop_session.rs` モジュール doc 参照）。
 //!
 //! # 入力は信頼境界（A03、契約表 5「FFI 境界」）
 //!
@@ -72,9 +70,8 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 
 /// インストール失敗時の再試行間隔（ミリ秒）。この間隔より短い間隔で
 /// [`ensure_installed`] が呼ばれても [`fandhe_ios_drag_drop_install`] を呼び直さず
-/// 早期 return する（codex 指摘 #1019: 失敗が続く間、毎フレーム
-/// `sender.send()` → `CompletionSender::send()` の `request_repaint()` が呼ばれ
-/// 再描画が止まらない問題への対処、契約表 4）。
+/// 早期 return する（失敗が続く間、毎フレーム `sender.send()` → `CompletionSender::send()` の
+/// `request_repaint()` が呼ばれて再描画が止まらなくなるのを避ける、契約表 4）。
 const INSTALL_RETRY_INTERVAL_MS: u64 = 1000;
 
 /// 直近の取り付け試行が失敗で、まだ成功していないか。再試行待ちの間も失敗を返し続けるために保持する
@@ -91,18 +88,18 @@ pub(crate) fn install_failed() -> bool {
 /// 実際の時刻 0 が衝突するのはプロセス起動直後の一瞬のみで実害は無い（同 doc 参照）。
 static LAST_INSTALL_ATTEMPT_MS: AtomicU64 = AtomicU64::new(0);
 
-/// `driver::drag_drop_effect` の iOS 分岐から毎フレーム呼ばれる。
-/// [`INSTALLED`] が `false` の間だけ [`fandhe_ios_drag_drop_install`] を呼び、
-/// 冪等な `UIDropInteraction` の取り付けを試みる（`.m` 側も
-/// `objc_setAssociatedObject` 相当の static で二重付与を防ぐ二重の安全網、
-/// `.m` ファイル冒頭コメント参照）。
-///
 /// 取り付けを試みた結果。画面への反映（失敗文言の出し入れ）は `driver` が行う。
 pub(crate) enum InstallResult {
     Installed,
     Failed,
 }
 
+/// `driver::drag_drop_effect` の iOS 分岐から毎フレーム呼ばれる。
+/// [`INSTALLED`] が `false` の間だけ [`fandhe_ios_drag_drop_install`] を呼び、
+/// 冪等な `UIDropInteraction` の取り付けを試みる（`.m` 側も
+/// `objc_setAssociatedObject` 相当の static で二重付与を防ぐ二重の安全網、
+/// `.m` ファイル冒頭コメント参照）。
+///
 /// 取り付けを試みた場合だけ結果を返す（済み・再試行間隔内は `None`）。失敗を画面へ見せる（契約表 6、黙って
 /// ダミー化しない）判断と文言は画面の型を知る `driver` が持つ。
 #[allow(unsafe_code)]
@@ -112,9 +109,8 @@ pub(crate) fn ensure_installed() -> Option<InstallResult> {
     }
 
     // last == 0 は「一度も試みていない」番兵（`LAST_INSTALL_ATTEMPT_MS` doc 参照）。
-    // 初回はここを飛ばして即座に試行する（codex/Bugbot 指摘 #1019: 番兵初期値の
-    // せいで起動後 1 秒間、初回インストールがスロットル扱いでスキップされる問題
-    // への対処）。
+    // 初回はここを飛ばして即座に試行する（番兵初期値のせいで起動後 1 秒間、初回インストールが
+    // スロットル扱いでスキップされるのを避ける）。
     let now = now_ms();
     let last = LAST_INSTALL_ATTEMPT_MS.load(Ordering::SeqCst);
     if last != 0 {
@@ -156,10 +152,9 @@ const SCREEN_ACTIVE_WINDOW_MS: u64 = 500;
 
 /// [`mark_active`] が repaint を予約する間隔（ミリ秒）。[`SCREEN_ACTIVE_WINDOW_MS`]
 /// より十分短く取り、利用者操作が無いアイドル中でも有効期間が切れる前に必ず
-/// 次の [`mark_active`] 呼び出し（= 次フレーム）が来るようにする（codex/Bugbot
-/// 指摘 #1019: egui は repaint 要求が無いとアイドル中 `drag_drop_effect` 自体が
-/// 呼ばれず、`mark_active` が更新されないまま有効期間が切れて最初のドロップを
-/// 拒否する問題への対処、契約表 1・4）。
+/// 次の [`mark_active`] 呼び出し（= 次フレーム）が来るようにする（egui は repaint 要求が
+/// 無いとアイドル中 `drag_drop_effect` 自体が呼ばれず、`mark_active` が更新されないまま
+/// 有効期間が切れて最初のドロップを拒否してしまうため、契約表 1・4）。
 const SCREEN_ACTIVE_POLL_INTERVAL_MS: u64 = SCREEN_ACTIVE_WINDOW_MS / 2;
 
 /// 直近に [`mark_active`] が呼ばれた時刻（[`now_ms`] 基準）。0 は「一度も
@@ -167,19 +162,16 @@ const SCREEN_ACTIVE_POLL_INTERVAL_MS: u64 = SCREEN_ACTIVE_WINDOW_MS / 2;
 /// その間はまだ画面表示前のため実害は無い）。
 static LAST_ACTIVE_MS: AtomicU64 = AtomicU64::new(0);
 
-/// `driver::drag_drop_effect` の iOS 分岐から毎フレーム呼ばれる。
-/// `UIDropInteraction` はウィンドウ全体へ一度取り付けたら本モジュールの
-/// `INSTALLED` が `true` の間ずっと delegate が動き続けるため（本ファイル冒頭
-/// コメント「ライフサイクル・登録トークン」参照）、この画面の effect が実際に
-/// 駆動されている（= 画面が表示中の）期間を別途記録し、
-/// [`fandhe_rust_drag_drop_is_active`] 経由で `.m` 側へ伝える（codex 指摘 #1019:
-/// 別画面表示中に受けたドロップを本画面の結果として誤表示する問題への対処、
-/// 契約表 1）。現状の `screens/registry.rs` は 1 プロセス 1 画面構成のため
-/// 到達しないが、将来 `ScreenStack` 等で複数画面が同一プロセス内に共存する
-/// 構成になっても壊れないよう、画面側の生存期間を境界として持たせる。
+/// `driver::drag_drop_effect` の iOS 分岐から毎フレーム呼ばれ、この画面の effect が実際に
+/// 駆動されている（= 画面が表示中の）期間を記録して [`fandhe_rust_drag_drop_is_active`] 経由で
+/// `.m` 側へ伝える。`UIDropInteraction` はウィンドウ全体へ一度取り付けたら [`INSTALLED`] が
+/// `true` の間ずっと delegate が動き続けるため、別画面表示中に受けたドロップを本画面の結果として
+/// 誤表示しないよう（契約表 1）、画面側の生存期間を境界として持たせる。現状の
+/// `screens/registry.rs` は 1 プロセス 1 画面構成のため到達しないが、複数画面が同一プロセス内に
+/// 共存する構成でも壊れない。
 ///
 /// [`SCREEN_ACTIVE_POLL_INTERVAL_MS`] 後の repaint も併せて予約し、利用者操作の
-/// 有無に関わらずこの画面が表示され続ける限り有効期間を切らさない（doc 上記参照）。
+/// 有無に関わらずこの画面が表示され続ける限り有効期間を切らさない。
 pub(crate) fn mark_active() {
     LAST_ACTIVE_MS.store(now_ms(), Ordering::SeqCst);
     fandhe_runtime::request_repaint_after(std::time::Duration::from_millis(
