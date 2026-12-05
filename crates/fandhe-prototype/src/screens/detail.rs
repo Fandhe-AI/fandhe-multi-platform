@@ -1,10 +1,10 @@
 //! 詳細画面（`Route::Detail`）。
 //!
 //! `docs/architecture/prototype-app-design.md` 2 章の構成（選択中項目のタイトル
-//! `Text`・メモ編集 `TextField`・「一覧へ戻る」`Button`）を実装する（S3 #50）。
+//! `Text`・メモ編集 `TextField`・「一覧へ戻る」`Button`）を実装する。
 //! [`crate::nav::current_screen`] から `Route::Detail` のディスパッチ先として呼ばれる。
 //!
-//! 「一覧へ戻る」ボタンは [`crate::nav::go_to_list`]（S5 #52 が実装本体を持つ）を
+//! 「一覧へ戻る」ボタンは [`crate::nav::go_to_list`] を
 //! そのまま使う。本ファイルに暫定ローカル実装は置かない。
 
 use fandhe_core::Screen;
@@ -17,8 +17,8 @@ use crate::state::{AppState, get_memo, selected_item, set_memo};
 /// 互換の関数ポインタ、`.list()` ビルダー経由で状態依存テキストを表現する）。
 ///
 /// `fandhe-core` の `Screen::text()` は静的文字列専用のため、`AppState::selected` に
-/// 追従するタイトル表示には `Node::List` の子要素展開を用いる（設計判断は親 issue #47
-/// / TASK-2.2 の計画を参照）。選択対象が存在しない（`items` が空）場合は panic せず
+/// 追従するタイトル表示には `Node::List` の子要素展開を用いる（設計判断は
+/// TASK-2.2 の計画を参照）。選択対象が存在しない（`items` が空）場合は panic せず
 /// フォールバック文言を返す（panic を API 契約にしない、coding-rust.md）。
 fn expand_selected_title(state: &AppState) -> Vec<Node<AppState>> {
     match selected_item(state) {
@@ -73,33 +73,32 @@ mod tests {
                 Node::VirtualList { .. } => "virtual_list",
                 Node::TextField { label, .. } => label.as_str(),
                 Node::Button { label, .. } => label.as_str(),
-                // 本プロトタイプ画面は Issue #491 時点で `IndexedButton` を使わない
+                // 本プロトタイプ画面は `IndexedButton` を使わない
                 // （動的生成子の対話ノードは未追加）。到達しないはずの分岐だが、
                 // 網羅性のために明示する。
                 Node::IndexedButton { label, .. } => label.as_str(),
-                // `Row` / `CellButton`（Issue #1288）も使わない。網羅性のために明示する。
+                // `Row` / `CellButton` も使わない。網羅性のために明示する。
                 Node::CellButton { label, .. } => label.as_str(),
                 Node::Row { .. } => "row",
                 Node::Text(_) => "text",
-                // 本プロトタイプ画面は Issue #581 時点で `DynamicText` を使わない
+                // 本プロトタイプ画面は `DynamicText` を使わない
                 // （動的テキストは未導入）。到達しないはずの分岐だが、網羅性のために明示する。
                 Node::DynamicText { .. } => "dynamic_text",
-                // 本プロトタイプ画面は Issue #812 時点で `StyledText`（`.error_text()`）を
+                // 本プロトタイプ画面は `StyledText`（`.error_text()`）を
                 // 使わない。到達しないはずの分岐だが、網羅性のために明示する。
                 Node::StyledText { .. } => "styled_text",
-                // 本プロトタイプ画面は TASK-8.3-S2 時点で `Widget` を使わない
+                // 本プロトタイプ画面は `Widget` を使わない
                 // （個別ウィジェット実装は S7 以降のスコープ）。到達しないはずの分岐だが、
-                // 網羅性のために明示する（Issue #97）。
+                // 網羅性のために明示する。
                 Node::Widget(_) => "widget",
-                // 同様に `RgbaImage`（Issue #5）も使わない。
+                // 同様に `RgbaImage` も使わない。
                 Node::RgbaImage { .. } => "rgba_image",
             })
             .collect();
         assert_eq!(labels, vec!["list", "メモ", "一覧へ戻る"]);
     }
 
-    /// `detail_screen_builds_with_at_least_one_node`（旧スタブテスト）相当の
-    /// 非空検証を維持する。
+    /// 詳細画面が 1 つ以上のノードを持つ（空でない）ことを検証する。
     #[test]
     fn detail_screen_builds_with_at_least_one_node() {
         let screen = detail_screen();

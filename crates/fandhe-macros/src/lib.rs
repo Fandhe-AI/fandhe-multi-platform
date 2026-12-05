@@ -1,4 +1,4 @@
-//! `#[fandhe::main]`: 画面を作る関数 1 つから、各 OS の入口を生成する属性（Issue #1200、REQ-21 / TASK-21.5）。
+//! `#[fandhe::main]`: 画面を作る関数 1 つから、各 OS の入口を生成する属性（REQ-21 / TASK-21.5）。
 //!
 //! proc-macro は別 crate が必須のため本 crate に置き、入口 crate `fandhe` が `fandhe::main` として再公開する
 //! （`docs/architecture/consumer-app-structure.md` §3）。生成するコードは `::fandhe::__private` の入口関数を呼ぶだけで、

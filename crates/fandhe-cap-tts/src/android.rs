@@ -1,4 +1,4 @@
-//! Android 向け読み上げ実装（`TextToSpeech`、Issue #866）。`crate::driver` の `platform_tts` が Android 経路で
+//! Android 向け読み上げ実装（`TextToSpeech`）。`crate::driver` の `platform_tts` が Android 経路で
 //! [`AndroidTts`] を返し、Java 側 `TtsHelper.request(Activity, long, int, String)`（static）を JNI で呼んで、
 //! `nativeOnTtsAccepted` / `nativeOnTtsResult` で返った結果を 2 本の mailbox で `Tts` の同期契約へ戻す。
 //! Activity のライフサイクルへの参加は `TtsLifecycle`（`FeatureLifecycleProvider` 派生）が担う
@@ -323,7 +323,7 @@ impl Tts for AndroidTts {
     fn speak(&self, text: &str) -> Result<u64, TtsError> {
         // 内部 NUL を含むテキストは JNI 文字列としては渡せてしまうが、iOS 側
         // （`CString::new` が拒否）と判定を揃えるため Rust 側で先に弾く
-        // （#866 実装計画 §3-5、FFI 境界の対称性）。
+        // （FFI 境界の対称性）。
         if text.contains('\0') {
             return Err(TtsError::InvalidInput("tts text"));
         }
@@ -388,8 +388,7 @@ impl Tts for AndroidTts {
 }
 
 /// Java 側から届いた読み上げ結果を解釈する（`nativeOnTtsResult` 本体）。
-/// `status` の意味は `TtsHelper.request`（Java 側実装）と対で決める
-/// （#866 実装計画 §5 の表）。
+/// `status` の意味は `TtsHelper.request`（Java 側実装）と対で決める。
 fn decode_tts_result(status: i32) -> Result<(), TtsError> {
     match status {
         0 => Ok(()),

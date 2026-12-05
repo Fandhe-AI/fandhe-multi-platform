@@ -1,4 +1,4 @@
-//! 描画層の観測値と操作の口（Issue #1302）。
+//! 描画層の観測値と操作の口。
 //!
 //! 端末機能の effect ドライバが、描画層（egui 等）から読みたい値（ウィンドウのフォーカス・
 //! ファイルのドラッグ状況・ポインタの押下）と、描画層へ渡したい操作（拡大率の差し替え）を
@@ -11,7 +11,7 @@
 //! - 呼んでよい時点は [`crate::EffectFn`] と同じく、描画ループのフレーム末尾（UI スレッド）だけ。
 //!   別スレッドから呼ばない
 //! - 画面の読み戻し（`request_screenshot` / `tagged_screenshot`）・ウィンドウ操作（`window_state` /
-//!   `request_window` / `viewport_size`）・入力欄のヒント（`set_text_input_hint`）も同じ口に載せる（Issue #1326）。
+//!   `request_window` / `viewport_size`）・入力欄のヒント（`set_text_input_hint`）も同じ口に載せる。
 //!   値は egui・eframe の型を使わず、この module の型で受け渡す
 //! - 全メソッドに既定の実装がある。描画層が観測できない（テスト・ヘッドレス）場合の既定値は
 //!   「観測していない」側に倒してあり、成功の表示や権限の行使を既定値だけで起こさない
@@ -89,7 +89,7 @@ pub enum WindowCommand {
     /// 最前面に固定する（`true`）か、通常へ戻す（`false`）。
     AlwaysOnTop(bool),
     /// 全画面表示にする（`true`）か、通常へ戻す（`false`）。成否は
-    /// [`HostView::window_state`] の `fullscreen` の読み戻しで判定する（Issue #1334）。
+    /// [`HostView::window_state`] の `fullscreen` の読み戻しで判定する。
     Fullscreen(bool),
 }
 
@@ -183,14 +183,14 @@ pub trait HostView {
 
     /// OS が報告した物理画素密度（1 point あたりの画素数）。拡大率（zoom）を含まない。
     /// Android の insets（物理 px）を dp へ換算するために使う。未確定・非対応は `None`
-    /// （既定。換算できない値を 0 にせず、呼び出し側は「読めない」として扱う。Issue #1334）。
+    /// （既定。換算できない値を 0 にせず、呼び出し側は「読めない」として扱う）。
     fn native_pixels_per_point(&self) -> Option<f32> {
         None
     }
 
     /// キャンバス `id` 上で主ボタンを押下中のポインタ位置（キャンバス左上原点）。押していなければ
     /// `None`（既定。接触なし）。描画層が毎フレーム記録した値を読むだけで、effect はフレーム末尾で
-    /// 呼ばれるため同じフレームの値が見える（pen-stylus 用、Issue #1334）。
+    /// 呼ばれるため同じフレームの値が見える（pen-stylus 用）。
     fn canvas_pointer(&self, _id: WidgetId) -> Option<(f32, f32)> {
         None
     }

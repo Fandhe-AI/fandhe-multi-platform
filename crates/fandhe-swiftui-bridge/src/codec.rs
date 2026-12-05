@@ -1,15 +1,14 @@
-//! 引数・戻り値の JSON シリアライズ・デシリアライズ（TASK-3.2-S3 / #60、REQ-3）。
+//! 引数・戻り値の JSON シリアライズ・デシリアライズ（TASK-3.2-S3、REQ-3）。
 //!
 //! `docs/architecture/swiftui-bridge-architecture.md` §3.2（JSON ハイブリッド方式の採用）・
-//! §3.1「codec モジュール」の実装。`unsafe` を一切含まない安全コードのみで完結する
-//! （クレートルートの `#![deny(unsafe_code)]` に対し、本モジュールは `#[allow(unsafe_code)]`
-//! を一切使わない）。
+//! §3.1「codec モジュール」の実装。`unsafe` を含まない安全コードのみで完結し、
+//! クレートルートの `#![deny(unsafe_code)]` を `#[allow(unsafe_code)]` で緩めない。
 //!
 //! # 呼び出し文脈
 //!
-//! S2（#59）の `ffi` モジュールが `extern "C"` エクスポート関数の内部で本モジュールの
-//! [`encode_snapshot`] / [`decode_event`] を呼び出す想定（設計文書 3.3 の関数シグネチャ草案
-//! `fandhe_render_snapshot` / `fandhe_dispatch_event` を参照）。本モジュール自体は
+//! `ffi` モジュールが `extern "C"` エクスポート関数の内部で本モジュールの
+//! [`encode_snapshot`] / [`decode_event`] を呼び出す（設計文書 3.3 の
+//! `fandhe_render_snapshot` / `fandhe_dispatch_event`）。本モジュール自体は
 //! `fandhe-core` の `Screen<S>` / `Node<S>` / `Event` のみに依存し、FFI 境界（ポインタ・
 //! 生存性検査）には関与しない。
 //!
@@ -23,8 +22,7 @@
 //!
 //! 走査は `Screen::iter()` と `Node::expand_children()` による再帰で行い、
 //! `Screen::visit_expanded()`（フラットなコールバック列）ではなく、`List` の子要素境界を
-//! JSON の入れ子構造として保持する（Swift 側が子要素を判別可能にするための精緻化。
-//! S6（#63）の設計文書最終化にこの判断を反映するよう申し送り済み）。
+//! JSON の入れ子構造として保持する（Swift 側が子要素を判別できるようにするため）。
 //!
 //! # イベント側（Swift → Rust）
 //!
@@ -37,8 +35,8 @@ use serde::{Deserialize, Serialize};
 
 /// スナップショット JSON のスキーマ世代番号。
 ///
-/// S2（#59）の `fandhe_abi_version()` と併せて Rust ⇔ Swift のスキーマ世代不整合を
-/// 検出可能にする布石（A08 整合性の不備対策、設計文書 §5）。
+/// `fandhe_abi_version()` と併せて Rust ⇔ Swift のスキーマ世代不整合を検出可能にする
+/// （A08 整合性の不備対策、設計文書 §5）。
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 
 /// Swift から受け取るイベント JSON ペイロードの長さ上限（バイト数）。
@@ -156,8 +154,7 @@ fn to_snapshot_node<S>(node: &Node<S>, state: &S) -> SnapshotNode {
         Node::Text(text) => SnapshotNode::Text { text: text.clone() },
         Node::DynamicText { get } => SnapshotNode::Text { text: get(state) },
         // role の伝搬（`SnapshotNode` への専用フィールド追加）は #813 / #814 の判断待ち
-        // （未起票、計画メモ参照）。本 Issue（#812）時点では `DynamicText` と同じ
-        // `SnapshotNode::Text` への変換に留める。
+        // （未起票、計画メモ参照）。当面は `DynamicText` と同じ `SnapshotNode::Text` へ変換する。
         Node::StyledText { get, .. } => SnapshotNode::Text { text: get(state) },
         Node::TextField { label, get, .. } => SnapshotNode::TextField {
             label: label.clone(),
@@ -167,7 +164,7 @@ fn to_snapshot_node<S>(node: &Node<S>, state: &S) -> SnapshotNode {
             label: label.clone(),
         },
         Node::IndexedButton { label, .. } | Node::CellButton { label, .. } => {
-            // 動的生成子内のボタン（Issue #491。`CellButton`〔#1288〕も同じ）。Swift 側へは既存 `SnapshotNode::Button`
+            // 動的生成子内のボタン（`CellButton` も同じ）。Swift 側へは既存 `SnapshotNode::Button`
             // と区別せずマッピングする（見た目・スナップショット構造は同一）。
             // イベントデコード側（`EventPayload` への `ButtonClickedAt` 追加）は
             // 本モジュールの対象外（out-of-scope-tracking.md 対象）。
@@ -175,7 +172,7 @@ fn to_snapshot_node<S>(node: &Node<S>, state: &S) -> SnapshotNode {
                 label: label.clone(),
             }
         }
-        // `Row`（Issue #1288）は `SnapshotNode::List` として渡す（スキーマの版は上げない。
+        // `Row` は `SnapshotNode::List` として渡す（スキーマの版は上げない。
         // Swift 側は縦に並ぶ。横並びの配線は対象外）。
         Node::List { .. } | Node::Row { .. } => {
             let children = node
@@ -210,14 +207,14 @@ fn to_snapshot_node<S>(node: &Node<S>, state: &S) -> SnapshotNode {
             // 持つ経路から呼ばれ、`Widget::sync_from_state`（`&mut self` 要求、
             // `fandhe_core` widget.rs 参照）を先に呼ぶ手段がない。この状態で
             // `paint()` を呼ぶとウィジェット構築時点の古いキャッシュ値を状態非依存に
-            // Swift 側へ送ってしまう（TASK-8.3-S2 レビュー指摘、Issue #97）。
+            // Swift 側へ送ってしまう（TASK-8.3-S2）。
             //
-            // 一方で `Widget::children`（Issue #739 で追加）は状態依存の子ノード列
+            // 一方で `Widget::children` は状態依存の子ノード列
             // （例: `DialogWidget` が開状態のときの確認文言・ボタン）を返す設計で、
             // `&self` のみで呼べる。これを呼ばずに空プレースホルダを返すと
             // `confirm_dialog_screen` のような「確認区画を Widget の子に持つ」画面で
-            // 文言・ボタンがスナップショットから消えてしまう（codex-review 2 巡目
-            // 指摘）。そのため `List` と同じ変換で子ノードを再帰的に出力する。
+            // 文言・ボタンがスナップショットから消えてしまう。そのため `List` と同じ変換で
+            // 子ノードを再帰的に出力する。
             // ウィジェット本体（`paint()` 配線）は未対応のまま。
             let children = widget
                 .children(state)
@@ -232,9 +229,9 @@ fn to_snapshot_node<S>(node: &Node<S>, state: &S) -> SnapshotNode {
 /// `screen` を `state` に対して走査し、JSON（UTF-8 バイト列）のスナップショットへ
 /// シリアライズする（設計文書 §3.3「`fandhe_render_snapshot`」の実体）。
 ///
-/// S2（#59）の `ffi` モジュールから呼ばれ、`extern "C"` 境界を越えて Swift 側へ返す
-/// バッファの中身を構築する想定。`S` に対してジェネリックであり、単相化（特定の
-/// アプリ状態型への固定）は S2 の ffi 層が行う。
+/// `ffi` モジュールから呼ばれ、`extern "C"` 境界を越えて Swift 側へ返すバッファの中身を
+/// 構築する。`S` に対してジェネリックであり、単相化（特定のアプリ状態型への固定）は
+/// `ffi` 層が行う。
 pub fn encode_snapshot<S>(
     screen: &Screen<S>,
     state: &S,
@@ -283,7 +280,7 @@ mod tests {
     /// （`Screen<SampleState>`）自体から `title()` / `len()` / 各 `Node` の `get` を
     /// 都度導出して照合する。こうすることで `sample_screen()` にノードが増減しても
     /// 本テストの期待値更新漏れが起きない（構造変更時に追随すべき唯一の場所は
-    /// `sample.rs` と `tests/sample_screen.rs` に一本化する、Issue #694）。
+    /// `sample.rs` と `tests/sample_screen.rs` に一本化する）。
     #[test]
     fn encode_snapshot_reflects_title_nodes_and_current_state() {
         let screen = sample_screen();
@@ -346,7 +343,7 @@ mod tests {
     }
 
     /// `Node::DynamicText` が `SnapshotNode::Text`（`List` ではなく）へ変換され、
-    /// `get(state)` の現在値を反映することを検証する（Issue #581、単体レベルの回帰防止）。
+    /// `get(state)` の現在値を反映することを検証する（単体レベルの回帰防止）。
     #[test]
     fn encode_snapshot_converts_dynamic_text_to_snapshot_text() {
         struct CountState {
@@ -369,7 +366,7 @@ mod tests {
         }
     }
 
-    /// `Row` は `SnapshotNode::List`、`CellButton` は `Button` として出る（Issue #1288）。
+    /// `Row` は `SnapshotNode::List`、`CellButton` は `Button` として出る。
     #[test]
     fn row_and_cell_button_encode_as_list_and_button() {
         struct S;
@@ -519,8 +516,7 @@ mod tests {
 
     /// `Node::Widget` は既定の `Widget::children`（空）を `List` と同じ変換で
     /// 詰め替えるため、子を持たないウィジェットは空の `SnapshotNode::List` へ
-    /// 変換されることを検証する（`widget.paint()` を呼ばない、TASK-8.3-S2
-    /// レビュー指摘・Issue #97。子ノード降下は Issue #739 で追加）。
+    /// 変換されることを検証する（`widget.paint()` を呼ばない、TASK-8.3-S2）。
     #[test]
     fn widget_node_converts_to_empty_list_when_no_children() {
         use fandhe_core::{
@@ -579,7 +575,7 @@ mod tests {
     /// `confirm_dialog_screen` の `Node::Widget(DialogWidget)` は開状態
     /// （`pending = Some(0)`）のとき `Widget::children` 経由で確認文言・
     /// 「キャンセル」「削除」ボタンをスナップショットへ出力することを検証する
-    /// （PR #792 codex-review 2 巡目 P1 指摘の回帰防止）。
+    /// （確認区画を `Widget` の子に持つ画面で文言が消えないことの回帰防止）。
     #[test]
     fn encode_snapshot_includes_dialog_widget_children_when_confirming() {
         use fandhe_core::screens::confirm_dialog::{confirm_dialog_screen, ConfirmDialogState};

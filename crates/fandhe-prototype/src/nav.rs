@@ -1,5 +1,5 @@
 //! ルーティングディスパッチ（`Route` → 表示する `Screen<AppState>`）と、
-//! 画面間ナビゲーション・状態共有を担う遷移ハンドラ本体（S5 #52）。
+//! 画面間ナビゲーション・状態共有を担う遷移ハンドラ本体。
 //!
 //! `fandhe_core::ui::Node<S>` には専用のナビゲーション機構がなく、本クレートでは
 //! 画面遷移を「ボタン押下ハンドラ（`fn(&mut AppState)`）が `AppState::route` を
@@ -11,9 +11,9 @@
 //! 遷移ハンドラ（[`go_to_list`] / [`go_to_detail`] / [`go_to_settings`] /
 //! [`select_next`] / [`select_prev`]）のシグネチャ・責務は
 //! `docs/architecture/prototype-app-design.md` 4 章で確定済みで、本モジュールが
-//! 唯一の実装本体（S5 #52）である。各画面（[`crate::screens`]）はこれらを
+//! 唯一の実装本体である。各画面（[`crate::screens`]）はこれらを
 //! `fn(&mut AppState)` の関数ポインタとしてそのまま `Screen::button` へ渡し、
-//! モジュール内に重複定義しない（S2〜S4 の暫定ローカルハンドラはここへ集約済み）。
+//! モジュール内に重複定義しない。
 //! `AppState` を横断する状態共有（`items` の選択添字・メモ本文等）は
 //! すべて単一の `AppState` を経由するため、遷移そのものはこれらのフィールドを
 //! 変更しない（`go_to_detail` が `selected` を保持する等）。
@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(current_screen(&state).title(), "設定");
     }
 
-    /// 画面別の出力方式（TASK-4.4-S3 / Issue #81）を固定化する。設定画面のみ
+    /// 画面別の出力方式（TASK-4.4-S3）を固定化する。設定画面のみ
     /// `RenderMode::Dom`（`TextField` フォームを含み a11y 効果が現れるため）を指定し、
     /// 一覧・詳細は既定の `RenderMode::Canvas` のままであることを、
     /// `current_screen` のディスパッチ経由で（画面個別実装を経由せず）検証する。

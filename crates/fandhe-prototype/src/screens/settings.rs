@@ -1,16 +1,15 @@
 //! 設定画面（`Route::Settings`）。
 //!
-//! S4 #51（設計書 `docs/architecture/prototype-app-design.md` 2 章の
-//! 確定構成: 見出し `Text`・ユーザー名 `TextField`・「一覧へ戻る」`Button`）。
+//! 設計書 `docs/architecture/prototype-app-design.md` 2 章の
+//! 確定構成: 見出し `Text`・ユーザー名 `TextField`・「一覧へ戻る」`Button`。
 //!
-//! 「一覧へ戻る」ボタンは [`crate::nav::go_to_list`]（S5 #52 が実装本体を持つ）に
-//! 集約済み（S4 マージ後の統合、本 issue #52 のスコープ）。本ファイルに暫定
+//! 「一覧へ戻る」ボタンは [`crate::nav::go_to_list`] を使う。本ファイルに暫定
 //! ローカル実装は置かない。
 //!
-//! TASK-4.4-S3（REQ-4 / Issue #81）では、`TextField` フォームを含み
+//! TASK-4.4-S3（REQ-4）では、`TextField` フォームを含み
 //! `<label for>`/`<input id>` 関連付けの効果が最も現れる本画面を
 //! `RenderMode::Dom` 指定の例とした（一覧・詳細は既定の `RenderMode::Canvas` のまま）。
-//! S4（#82）の a11y/SEO 確認テストの検証対象となる想定。
+//! a11y/SEO 確認テスト（S4 #82）の検証対象となる想定。
 
 use fandhe_core::{RenderMode, Screen, WidgetId};
 
@@ -22,7 +21,7 @@ use crate::state::{AppState, get_user_name, set_user_name};
 /// タイトル `"設定"` は [`crate::nav::current_screen`] のディスパッチテストが
 /// 他画面と判別するためのキーとして使うため変更しない。
 /// ユーザー名の読み書きは [`crate::state::get_user_name`] / [`crate::state::set_user_name`]
-/// （S1 #48 実装済み、`ReadFn`/`WriteFn` 互換の関数ポインタ）にそのまま委譲する。
+/// （`ReadFn`/`WriteFn` 互換の関数ポインタ）にそのまま委譲する。
 /// 出力方式は `RenderMode::Dom` を指定する（TASK-4.4-S3、本モジュールコメント参照）。
 pub fn settings_screen() -> Screen<AppState> {
     Screen::new("設定")

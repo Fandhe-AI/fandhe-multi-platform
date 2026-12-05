@@ -22,7 +22,7 @@ pub type RenderTrigger = Rc<dyn Fn() -> Result<(), JsValue>>;
 /// [`Applier::apply`] を通す（`fandhe-runtime::EffectFn` と同じ形）。
 pub type WebEffect<S> = fn(&S, &Applier<S>);
 
-/// root 配下の盤面（`div.fandhe-canvas`）を状態 `S` の内容へ描き直す関数（#844）。
+/// root 配下の盤面（`div.fandhe-canvas`）を状態 `S` の内容へ描き直す関数。
 ///
 /// 盤面の変換はレンダラ（`fandhe-web-dom`）にあり機能 crate から呼べないため、レンダラが
 /// [`Applier::with_canvas_patch`] で渡し、機能が [`Applier::patch_canvases`] で呼ぶ。描き直せたら `true`、
@@ -69,7 +69,7 @@ impl<S: 'static> Applier<S> {
         self
     }
 
-    /// root 配下の盤面を `state` の内容へ描き直す（[`Applier::apply_in_place`] の `patch` 用、#844）。
+    /// root 配下の盤面を `state` の内容へ描き直す（[`Applier::apply_in_place`] の `patch` 用）。
     ///
     /// 盤面の要素（`div.fandhe-canvas`）は残し、`style`・`aria-label` と子要素だけを置き換える。レンダラが
     /// 描き直しを渡していない・盤面の数が合わないときは何も書かずに `false`。
@@ -83,8 +83,7 @@ impl<S: 'static> Applier<S> {
     ///
     /// effect は `fn` ポインタで自前の状態を持てないため、「この画面が処理中か」を
     /// effect 側で覚えたい場合はこの ID をキーにする。同じページへ同じ画面を 2 つ
-    /// マウントしたときに、一方の飛行中状態がもう一方を止めてしまうのを防ぐ
-    /// （codex-review 指摘 P1、PR #860）。
+    /// マウントしたときに、一方の飛行中状態がもう一方を止めてしまうのを防ぐ。
     pub fn mount_id(&self) -> u64 {
         self.mount_id
     }
@@ -101,7 +100,7 @@ impl<S: 'static> Applier<S> {
     /// 「apply は非同期継続からのみ呼ぶ」という暗黙の契約を呼び出し側に強制せずに済む。
     pub fn apply(&self, update: impl FnOnce(&mut S) + 'static) {
         // 破棄済みマウント（同じ root へ再マウント・root の DOM 離脱）への書き戻しは捨てる。
-        // 飛行中の非同期継続が新しい画面を旧画面で上書きしないため（契約表 1・2、PR #1105）。
+        // 飛行中の非同期継続が新しい画面を旧画面で上書きしないため（契約表 1・2）。
         if !is_live(self.mount_id) {
             return;
         }
@@ -125,7 +124,7 @@ impl<S: 'static> Applier<S> {
     ///
     /// 全再構築はボタンを含む要素を毎回作り直すため、mousedown と mouseup の間に挟まると
     /// `click` が発火しない。映像フレームのように高頻度で届く更新は、ボタン等を残したまま
-    /// 一部の要素だけを書き換える（Issue #815）。`patch` は root 要素と更新後の状態を受け取り、
+    /// 一部の要素だけを書き換える。`patch` は root 要素と更新後の状態を受け取り、
     /// 反映できたら `true` を返す。`false`（対象要素が無い等、構造が変わる更新）のときは
     /// [`Applier::apply`] と同じ全再構築へ倒す。effect は呼ばない（要求の観測が要る更新には使わない）。
     pub fn apply_in_place(
@@ -158,7 +157,7 @@ impl<S: 'static> Applier<S> {
     }
 }
 
-/// root 配下の `p` を文書順に `texts` で書き換える（[`Applier::apply_in_place`] の `patch` 用、#844）。
+/// root 配下の `p` を文書順に `texts` で書き換える（[`Applier::apply_in_place`] の `patch` 用）。
 ///
 /// DOM 出力は `Text`・`DynamicText`・`StyledText` を `p` にするため、文だけが変わる更新はこれで全再構築と同じ表示になる。
 /// `p` の数が `texts` と違えば何も書かずに `false` を返す（構造が変わった。`apply_in_place` は全再構築へ倒す）。

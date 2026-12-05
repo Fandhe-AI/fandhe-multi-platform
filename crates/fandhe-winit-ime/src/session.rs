@@ -28,8 +28,8 @@
 //! - Windows: `Enabled`（`WM_IME_STARTCOMPOSITION`）が正当な `Commit` に必ず先行する。
 //!   `Disabled` 到達前に旧セッションの「空 Preedit → Commit」が届く形は、
 //!   IMM32 単独駆動（同期配送）の範囲ではこの規則で正しく旧セッションへ
-//!   帰属する。**TSF 経由の非同期配送では区別できない残存制約が残る**（Issue #4、
-//!   下記「Enabled ゲート」節の Windows 項参照）。
+//!   帰属する。**TSF 経由の非同期配送では区別できない残存制約が残る**
+//!   （下記「Enabled ゲート」節の Windows 項参照）。
 //! - Linux（X11・Wayland）: `Disabled`/`Enabled` が同期発火するため、`Disabled` の
 //!   直後に昇格させれば十分。Wayland の `zwp_text_input_v3` `done` バッチが `Enabled`
 //!   後に旧セッションの in-flight イベントを送る場合は本状態機械でも判別できない
@@ -70,7 +70,7 @@
 //!     ない。次の `setMarkedText:` は `ime_state == Disabled` を経由するため
 //!     必ず `Enabled` を先に発行し（同ファイルの `setMarkedText:`）、本ゲートは
 //!     正当な系列を素通しする。
-//!   - Windows（残存制約、Issue #4）: `set_ime_allowed` は `ImmAssociateContextEx`
+//!   - Windows（残存制約）: `set_ime_allowed` は `ImmAssociateContextEx`
 //!     の切替のみで `ime_state` をリセットしない。キューに残った旧フィールドの
 //!     `WM_IME_COMPOSITION`/`WM_IME_ENDCOMPOSITION` は `WM_IME_STARTCOMPOSITION`
 //!     （`Enabled`）を伴わずに届きうる。IMM32 単独駆動の範囲

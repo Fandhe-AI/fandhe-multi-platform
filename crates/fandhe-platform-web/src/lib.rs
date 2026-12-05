@@ -1,4 +1,4 @@
-//! fandhe-multi-platform の Web 共通層（TASK-21.4 / Issue #1185、REQ-21）。
+//! fandhe-multi-platform の Web 共通層（TASK-21.4、REQ-21）。
 //!
 //! 端末機能の Web 実装が共有する部品を、DOM レンダラ（`fandhe-web-dom`）から切り出した crate。
 //! `fandhe-platform-android` / `fandhe-platform-apple` と同じ位置づけで、機能 crate（`fandhe-cap-*`）が
@@ -25,9 +25,9 @@
 //! # 機能を crate へ移すとき（解放フック）
 //!
 //! 破棄時の `release_mount` は、機能 crate が effect の入口で `on_mount_release("<id>", release_mount)`
-//! を呼んで登録する（`fandhe-web-dom` に残る機能は無い。#1521 で最後の autofill-otp を移した）。
+//! を呼んで登録する（`fandhe-web-dom` に残る機能は無い）。
 //!
-//! # 隠した input 要素（#1515 で足す土台）
+//! # 隠した input 要素
 //!
 //! 隠した `<input>` でブラウザの選択画面を開く 5 crate（file-picker と同じ crate の tsv-parse・photo-picker・barcode-scan・
 //! video-capture・color-picker）が共有する土台を、本 crate の `hidden_input`（`wasm32` 専用）に置く。
@@ -43,18 +43,18 @@
 //!   `showPicker()` の例外 → `Err`。`Err` のときは足した要素・購読を残さない
 //! - 確定は 1 回だけ: file は `change`（1 つ目の `File`、空なら `None`）か `cancel`（`None`）、color は `change`（`value`）で確定する。
 //!   受けたコールバックの中では何も捨てず、`spawn_local` へ移ってから記録を表から外し、要素を DOM から除き、購読を外し、`Closure` と
-//!   完了の手が捕まえた値を drop し、その後で完了の手を呼ぶ。確定の後に表へ何も残さない（#1599 の取り残しを繰り返さない）
+//!   完了の手が捕まえた値を drop し、その後で完了の手を呼ぶ。確定の後に表へ何も残さない
 //! - 閉じる: `close_input(id, 持ち主)` は記録を外して同じ後片付けをし、完了の手を呼ばずに drop する。ブラウザの選択画面はページから
 //!   閉じられないため、閉じた後に選ばれた値は届かない。画面のマウントの持ち主の入力は、土台が自分で `on_mount_release` に登録した
 //!   解放で、そのマウントの分だけを閉じる（機能 crate が書き漏らしても残らない）
 //! - 読む: `read_file(file, max_bytes)` は `File::size()` で上限を確かめてから `arrayBuffer()` を待ち、読んだ長さをもう一度確かめて
 //!   `Vec<u8>` を返す（上限超過と読み取り失敗を分けて返す）。ファイル名・中身・例外の `message` はログへ出さない
-//! - 期限・タイマーは張らない。`pagehide`・`visibilitychange` でも閉じない（移す前と同じ）。`cancel` を出さないブラウザでは file が
+//! - 期限・タイマーは張らない。`pagehide`・`visibilitychange` でも閉じない。`cancel` を出さないブラウザでは file が
 //!   確定しないため、持ち主が閉じる
 //! - 守らない範囲: ブラウザが選択画面を開かない・2 つ目を開かない場合（確定しないまま残り、持ち主が閉じる）、複数タブ
 //! - 新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
-//! # カメラの映像（#1516 で足す土台）
+//! # カメラの映像
 //!
 //! `getUserMedia` でカメラの映像を受ける 2 crate（camera-capture・camera-preview-stream）が共有する土台を、本 crate の `camera`
 //! （`wasm32` 専用）に置く。各機能はこれを使い、ストリーム・`<video>`・縮小用の `<canvas>` の生成と解放を自分で書かない。
@@ -67,8 +67,8 @@
 //! - 開く失敗: reject・同期例外の `name` だけを読み、許可なし（`NotAllowedError`・`PermissionDeniedError`）・カメラなし
 //!   （`NotFoundError`・`OverconstrainedError`・`DevicesNotFoundError`）・使用中（`NotReadableError`・`TrackStartError`）・
 //!   非対応（`NotSupportedError`・`SecurityError`）・それ以外に分ける純関数を置く（ブラウザに触れないので native でも試験する）。
-//!   各 crate はこの分類を自分の失敗の型へ写す（camera-capture が旧名の `DevicesNotFoundError`・`TrackStartError` を新名と同じに
-//!   扱うようになるほかは、今の 2 画面の写像を変えない）
+//!   各 crate はこの分類を自分の失敗の型へ写す（camera-capture は旧名の `DevicesNotFoundError`・`TrackStartError` も新名と同じに
+//!   扱う）
 //! - カメラ: DOM に入れない `<video muted playsinline>` へ `srcObject` で流し、`play()` の Promise を返す。フレームは、渡された
 //!   寸法の `<canvas>`（`willReadFrequently`。カメラごとに 1 つ作って使い回す）へ `drawImage` してから `getImageData` で RGBA を読む。
 //!   寸法は呼び出し側が検証してから渡す。`videoWidth`・`videoHeight`・`readyState` とトラックの `mute`・`unmute`・`ended` の購読も
@@ -85,7 +85,7 @@
 //! - 期限・タイマーは張らない（フレーム待ちの期限は camera-capture が持つ）。画素・デバイス名・トラックのラベル・例外の `message` は
 //!   ログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
-//! # WAV を鳴らす `<audio>`（#1517 で足す土台）
+//! # WAV を鳴らす `<audio>`
 //!
 //! 実行時に作った WAV を `<audio>` で鳴らす 2 crate（media-playback・media-cast）が共有する土台を、本 crate の `audio`
 //! （`wasm32` 専用）に置く。各機能はこれを使い、Blob・blob URL・`<audio>` の生成と解放を自分で書かない。
@@ -104,11 +104,10 @@
 //!   blob URL を revoke の順に後片付けする。media-cast の `disableRemotePlayback` は drop の前に呼び出し側が立てる
 //! - 期限・タイマーは張らない。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない
 //!
-//! # Service Worker の登録（#1518 で足す土台）
+//! # Service Worker の登録
 //!
 //! 専用の Service Worker を登録する 2 crate（background-task・background-download）が共有する土台を、本 crate の `service_worker`
-//! （`wasm32` 専用）に置く。`fandhe-web-dom` の `background_download.rs` が `background_task.rs` の `wait_until_active` と
-//! エラーの変換を借りていたのを寄せたもので、移した後に機能 crate どうしを依存させないため。保存先（IndexedDB・Cache Storage）・sync tag・
+//! （`wasm32` 専用）に置く。active 待ちとエラーの変換は、機能 crate どうしを依存させないため本 crate に置く。保存先（IndexedDB・Cache Storage）・sync tag・
 //! Background Fetch の扱いは機能ごとに違うため、各 crate に残す。
 //!
 //! - 前提: secure context で `navigator.serviceWorker` があるかを確かめる関数を置く。機能ごとの API（`SyncManager` など）の有無は
@@ -126,14 +125,14 @@
 //! - 登録の解除はしない（ページを閉じても動かすのが目的）。例外の `message` はログへ出さない。新しい依存は足さず（`web-sys` の
 //!   feature だけ）、`unsafe` も使わない
 //!
-//! # 応答の本文の上限つきの読み取り（#1483 で足す土台）
+//! # 応答の本文の上限つきの読み取り
 //!
 //! `fetch` の応答の本文を読む 2 crate（http-get・http-request）が共有する土台を、本 crate の `http_body` に置く
 //! （http-request.md §9・§13）。`Content-Length` を読む前に確かめ、本文は `ReadableStream` でチャンクごとに数えながら読み、
 //! 上限を超えるチャンクはコピーする前に打ち切る（`AbortController` を `abort` し、reader も `cancel`）。上限ちょうどは通す。
 //! 期限のタイマー・`fetch` の組み立て・失敗の写像は機能ごとに違うため、各 crate に残す。本文はログへ出さない。
 //!
-//! # 起動時の入力・manifest（#1519 では土台を足さない）
+//! # 起動時の入力・manifest（土台を足さない）
 //!
 //! url-scheme・app-shortcuts・share-receive・file-association の 4 機能を移すとき、共有するのは既存の [`query_param_bytes`] だけで、
 //! 新しい土台は足さない。クエリを読むのは url-scheme（`url`）と share-receive（`share_text`・`share_url`）で、キーが重ならず、
@@ -142,14 +141,14 @@
 //! file-association だけ、`link[rel=manifest]` の有無は app-shortcuts だけが読むため、それぞれの機能 crate に置く。
 //! 2 つ目の利用者が出たら本 crate へ移す（`setConsumer` はページに 1 つなので、`launchQueue` は特に重ねて登録しない）。
 //!
-//! # WebXR（#1520 では土台を足さない）
+//! # WebXR（土台を足さない）
 //!
 //! ar と ar-camera-view は同じ機能 crate（`fandhe-cap-ar`）で、Web の実装も 1 つ（映像はブラウザが合成する）。WebXR を使う
 //! crate が 1 つなので、セッションの要求・XR 用の WebGL 層・`getViewerPose`・例外の分類は `fandhe-cap-ar` の `web.rs` に置き、
 //! 本 crate には足さない。使うのは既存の `Applier`・`is_live`・`root_of`（`dom-overlay` の root）・`on_mount_release` だけ。
 //! 2 つ目の利用者が出たら本 crate へ移す。
 //!
-//! # DOM 要素に依存する 5 機能（#1521 では土台を足さない）
+//! # DOM 要素に依存する 5 機能（土台を足さない）
 //!
 //! 印刷用ブロック（print・print-screen は同じ crate）、`window` の Pointer Events（pen-stylus）、Drag and Drop の購読
 //! （drag-drop）、入力欄の `autocomplete` と WebOTP（autofill-otp）は、どれも使う crate が 1 つなので各機能 crate の `web.rs` に
