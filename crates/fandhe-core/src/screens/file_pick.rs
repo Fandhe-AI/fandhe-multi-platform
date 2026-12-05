@@ -1,17 +1,14 @@
-//! Phase 11（端末機能の拡充ループ、親 #871）型サンプル「ファイル選択」（Issue #872）。
-//! 「ファイルを選ぶ」ボタン → OS 標準の「開く」ダイアログ → 選択結果（名前とサイズ）を
-//! 表示する 1 画面。`FANDHE_PROXY_APP=file_pick` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod file_pick;` と対）。
+//! 型サンプル「ファイル選択」。「ファイルを選ぶ」ボタン → OS 標準の「開く」ダイアログ → 選択結果
+//! （名前とサイズ）を表示する 1 画面。`FANDHE_PROXY_APP=file_pick` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際のダイアログ表示・読み取りは
-//! 本モジュール外（`fandhe-cap-file-picker` の effect ドライバ、`driver.rs`）が
-//! [`take_request`] で要求を観測し [`finish_pick`] で結果を注入する。
+//! 「新規画面ファイルの置き場」節）。ダイアログ表示・読み取りは `fandhe-cap-file-picker` の
+//! `driver.rs` が [`take_request`] で要求を観測し [`finish_pick`] で結果を注入する。
 //!
 //! # 成功・キャンセル・失敗を混同しない理由
 //!
-//! `tts_speak`/`clipboard_text` と同じ再発防止方針（#859 P1 指摘と同型）: 選択できない
+//! `tts_speak`/`clipboard_text` と同じ方針: 選択できない
 //! 環境やサイズ超過を黙って「選択しませんでした」に丸めると、ユーザーは自分のファイルが
 //! 選ばれたのか単に開かなかったのか区別できない。本画面は成功・キャンセルを `status`
 //! （通常色）、失敗を `error`（`error_text` で `TextRole::Error`）の別フィールドへ
@@ -25,8 +22,7 @@
 //! ```
 //!
 //! 世代番号（`generation`）は [`take_request`]/[`finish_pick`] の照合に使い、
-//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する
-//! （`tts_speak` の `speak_generation` と同じ判断）。
+//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する。
 
 use crate::{Screen, WidgetId};
 

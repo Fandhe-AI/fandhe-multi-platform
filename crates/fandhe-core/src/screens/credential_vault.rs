@@ -1,28 +1,23 @@
-//! Phase 11（端末機能の拡充ループ、親 #921）型サンプル「資格情報」（Issue #922）。
-//! キー + 値の入力欄 + 「保存」「読み出し」「削除」→ OS のセキュアストア（macOS/iOS
-//! Keychain 等）へ保存・読み出し・削除する 1 画面。`FANDHE_PROXY_APP=credential_vault`
-//! で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から
-//! 呼ばれる（`screens/mod.rs` の `pub mod credential_vault;` と対）。
+//! 型サンプル「資格情報」。キー + 値の入力欄 + 「保存」「読み出し」「削除」→ OS のセキュアストア
+//! （macOS/iOS Keychain 等）へ保存・読み出し・削除する 1 画面。`FANDHE_PROXY_APP=credential_vault`
+//! で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の保存・読み出し・削除は
-//! 本モジュール外（`fandhe-cap-secure-credential` の
-//! `driver.rs`）が [`take_request`] で要求を観測し
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。
+//! 保存・読み出し・削除は `fandhe-cap-secure-credential` の `driver.rs` が [`take_request`] で要求を観測し
 //! [`finish_store`] / [`finish_load`] / [`finish_delete`] で結果を注入する。
 //!
 //! # 入力欄のマスク表示は本画面の範囲外（設計判断）
 //!
 //! `Node::TextField` にはマスク属性が無く、追加するとレンダラ横断（`fandhe-render-egui`・
 //! web-dom・swiftui-bridge 等 10 ファイル超）の変更になる（実装計画 §3.1）。
-//! 代替として、値入力は通常の `text_field` のまま、**保存成功時に入力欄を空にする**
-//! （[`finish_store`]）。読み出した値は状態側で `•` にマスクして表示し
-//! （[`loaded_text`]）、「表示 / 隠す」ボタン（[`toggle_reveal`]）で切り替える。
+//! 代替として、値入力は通常の `text_field` のまま、**保存成功時に入力欄を空にする**（[`finish_store`]）。
+//! 読み出した値は状態側で `•` にマスクして表示し（[`loaded_text`]）、「表示 / 隠す」ボタン（[`toggle_reveal`]）で切り替える。
 //! DSL へのマスク付き入力欄追加は別 Issue の対象（out-of-scope-tracking.md）。
 //!
 //! # 要求 → 結果の一巡
 //!
-//! `clipboard_text.rs` と同型の同期往復（OS のセキュアストア API は同期のため
-//! `http_fetch` のような二段構えは不要）。
+//! OS のセキュアストア API は同期だが、許可ダイアログ等でブロック時間に上限が無いため effect ドライバは別スレッドで呼ぶ。
+//! 起動直後に `mark_dispatched` で起動済みを立て、応答待ち中の再起動を防ぐ（`http_fetch` の `mark_loading` と同じ役割）。
 
 use crate::{Screen, WidgetId};
 
@@ -91,7 +86,7 @@ enum Outcome {
     /// OS のセキュアストア呼び出し待ち（許可ダイアログ等で無期限になりうる、
     /// モジュール doc 参照）。`store`/`load`/`delete` が要求を立てた直後に設定し、
     /// `finish_*` が結果で上書きするまで [`status_text`] に表示し続ける
-    /// （Bugbot 指摘: ボタンが消えるだけで進行中であることが画面から分からない）。
+    /// （ボタンが消えるだけでは進行中であることが画面から分からないため）。
     Pending,
 }
 
@@ -111,7 +106,7 @@ pub struct CredentialVaultState {
     /// `pending` の要求が既に別スレッドへ起動済みかどうか。effect ドライバ
     /// （`fandhe-cap-secure-credential` の `driver.rs`）は毎フレーム
     /// 呼ばれるため、`pending` だけでは応答待ち中に同じ要求を毎フレーム再起動して
-    /// しまう（cursor-bot High 指摘）。`take_request` は `dispatched` が立っている間
+    /// しまう。`take_request` は `dispatched` が立っている間
     /// `None` を返し、[`mark_dispatched`] で起動直後に立てる
     /// （`http_fetch::FetchPhase::Loading` と同じ「起動済みマーキング」の役割）。
     dispatched: bool,
@@ -143,9 +138,9 @@ pub fn get_key(state: &CredentialVaultState) -> String {
 
 /// キー入力欄の入力を反映する（`Screen::text_field` の setter）。
 /// キーを変更したら読み出し済みの値を破棄する（別キーの秘密値が「表示」で
-/// 残って見える誤表示を防ぐ、codex-review P2 指摘）。処理中（`pending` が
+/// 残って見える誤表示を防ぐ）。処理中（`pending` が
 /// 立っている間）は no-op（応答待ち中にキーを変えると `finish_load` が
-/// 別キーの結果を反映してしまう、cursor-bot Medium 指摘。ボタンは `pending` 中
+/// 別キーの結果を反映してしまう。ボタンは `pending` 中
 /// `current_screen` から外すが入力欄は残るため、setter 側でも塞ぐ）。
 pub fn set_key(state: &mut CredentialVaultState, value: String) {
     if state.pending.is_some() {
@@ -189,7 +184,7 @@ pub fn store(state: &mut CredentialVaultState) {
         return;
     }
     // 空判定は trim して行うが、渡す値は前後空白を含む入力そのもの
-    // （前後空白も秘密値の正当な構成要素、codex-review 指摘）。
+    // （前後空白も秘密値の正当な構成要素）。
     state.pending = Some(VaultRequest::Store {
         key: key.to_string(),
         secret: state.input.clone(),
@@ -273,7 +268,7 @@ pub fn finish_store(state: &mut CredentialVaultState, result: Result<(), String>
         Ok(()) => {
             state.input.clear();
             // 上書き保存後に古い読み出し結果（reveal 中なら平文）が画面に
-            // 残らないようにする（finish_delete との非対称を解消、Bugbot 指摘）。
+            // 残らないようにする（finish_delete と同じく破棄する）。
             state.loaded = None;
             state.reveal = false;
             Outcome::Stored
@@ -301,8 +296,7 @@ pub fn finish_load(state: &mut CredentialVaultState, result: Result<Option<Strin
             Outcome::Missing
         }
         Err(message) => {
-            // 読み出し失敗時に直前の（別キーの可能性がある）秘密値を残さない
-            // （codex-review P2 指摘）。
+            // 読み出し失敗時に直前の（別キーの可能性がある）秘密値を残さない。
             state.loaded = None;
             outcome_from_error(message)
         }
@@ -388,7 +382,7 @@ mod tests {
         set_input(&mut state, "  secret-value  ".to_string());
         store(&mut state);
         // key は trim するが、秘密値は前後空白も正当な構成要素として
-        // そのまま渡す（codex-review 指摘）。
+        // そのまま渡す。
         assert_eq!(
             state.pending,
             Some(VaultRequest::Store {

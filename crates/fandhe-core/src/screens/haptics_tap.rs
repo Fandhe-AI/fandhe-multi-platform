@@ -1,18 +1,16 @@
-//! Phase 11（端末機能の拡充ループ、親 #1090）型サンプル「触覚フィードバック」（Issue #1091）。
-//! 「振動」ボタン → OS へ軽い振動 1 回を要求し、結果（要求した/非搭載/失敗）を表示する 1 画面。
-//! `FANDHE_PROXY_APP=haptics_tap` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
-//! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod haptics_tap;` と対）。
+//! 型サンプル「触覚フィードバック」。「振動」ボタン → OS へ軽い振動 1 回を要求し、結果（要求した/非搭載/
+//! 失敗）を表示する 1 画面。`FANDHE_PROXY_APP=haptics_tap` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。OS 呼び出しは本モジュール外
-//! （`fandhe-cap-haptics` の `driver.rs`。Web の DOM 出力も同じ crate の wasm32 版 effect）が
-//! [`take_request`] で要求を観測し [`finish_tap`] で結果を注入する
+//! 「新規画面ファイルの置き場」節）。OS 呼び出しは `fandhe-cap-haptics` の `driver.rs`（Web の DOM 出力も
+//! 同じ crate の wasm32 版 effect）が [`take_request`] で要求を観測し [`finish_tap`] で結果を注入する
 //! （`notification_send.rs` と同型の状態機械）。
 //!
 //! # 「振動しました」と言い切らない理由
 //!
 //! `Ok` の意味は OS ごとに異なり、macOS・Web は実際に振動したかを検知できない
-//! （`fandhe_device::haptics` の契約節）。そのため成功文言は [`REQUESTED_STATUS`] に留める
+//! （`fandhe-cap-haptics` の `contract.rs`「契約」節）。そのため成功文言は [`REQUESTED_STATUS`] に留める
 //! （`device-bridge-contracts.md`「6. 嘘の成功」）。
 //!
 //! # 連打

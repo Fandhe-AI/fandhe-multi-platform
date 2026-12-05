@@ -1,8 +1,6 @@
-//! Phase 11（端末機能の拡充ループ、親 #178）型サンプル「アプリの前面・背面」（Issue #893）。
-//! 「受け取りを始める」で OS のアプリの前面・背面・凍結の通知を購読し、受信順の番号つきで直近 8 件と
-//! 種類ごとの回数を出す 1 画面。`FANDHE_PROXY_APP=app_lifecycle_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod app_lifecycle_show;` と対）。
+//! 型サンプル「アプリの前面・背面」。「受け取りを始める」で OS のアプリの前面・背面・凍結の通知を購読し、
+//! 受信順の番号つきで直近 8 件と種類ごとの回数を出す 1 画面。`FANDHE_PROXY_APP=app_lifecycle_show` で
+//! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは
@@ -10,9 +8,8 @@
 //! [`finish_start`] / [`apply_snapshot`] / [`mark_failed`] / [`mark_left`] で結果を注入する。
 //! device の型はドライバが本画面の鏡像の型へ写す。
 //!
-//! **起動時には購読しない**（ボタン起点）。全対象 OS の状態・文言をここで確定済みで、後続 OS の
-//! 実装（iOS・Android・Web）は本画面を触らない。表示は [`SupportView`]（OS が知らせる種類と読める状態）で
-//! 決め、OS 名では分岐しない。OS が知らせない種類は「この OS では取れない」と出し、「0 回」とは出さない
+//! **起動時には購読しない**（ボタン起点）。全対象 OS の状態・文言をここで確定し、OS 実装は本画面を
+//! 触らない。表示は [`SupportView`]（OS が知らせる種類と読める状態）で決め、OS 名では分岐しない。OS が知らせない種類は「この OS では取れない」と出し、「0 回」とは出さない
 //! （凍結・ページのキャッシュからの復帰は Web の一部だけが知らせる）。
 //!
 //! # 世代

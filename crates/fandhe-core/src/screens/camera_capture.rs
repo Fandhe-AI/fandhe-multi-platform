@@ -1,30 +1,23 @@
-//! Phase 8（端末機能、親 #752）の型サンプル「カメラ撮影」（Issue #749）。「撮影」ボタン
-//! → 端末カメラ起動 → サムネイル表示 + 「撮り直す」、権限拒否・未対応環境では文言表示の
-//! みで済ませる 1 画面。`FANDHE_PROXY_APP=camera_capture` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼び出される
-//! （`screens/mod.rs` の `pub mod camera_capture;` と対）。
+//! 型サンプル「カメラ撮影」。「撮影」ボタン → 端末カメラ起動 → サムネイル表示 + 「撮り直す」、
+//! 権限拒否・未対応環境では文言表示のみで済ませる 1 画面。`FANDHE_PROXY_APP=camera_capture` で
+//! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! 状態機械: `Idle` → （撮影ボタン）→ `Requested` → （effect ドライバが撮影開始を
-//! 検知）→ `Capturing` → （完了）→ `Captured(Thumbnail)` / `Failed(CaptureFailure)`。
-//! `Requested → Capturing` の二段階遷移は、機能 crate（`fandhe-cap-camera-capture`）の effect ドライバが関数
-//! ポインタ（状態を持てない）で駆動されるため、「起動要求が来た」ことを状態側で
-//! 検知できるようにする契約（HTTP 取得画面 `#748` と同型、`docs/ai/SCHEMA.md`
-//! パターン 9 参照）。`Capturing` 以外で届いた完了は無視し、二重発火・古い完了による
-//! 状態の巻き戻しを防ぐ。
+//! 状態機械: `Idle` → （撮影ボタン）→ `Requested` → （effect ドライバが撮影開始を検知）→ `Capturing` →
+//! （完了）→ `Captured(Thumbnail)` / `Failed(CaptureFailure)`。`Requested → Capturing` の二段階遷移は、
+//! 機能 crate（`fandhe-cap-camera-capture`）の effect ドライバが関数ポインタ（状態を持てない）で駆動されるため、
+//! 「起動要求が来た」ことを状態側で検知できるようにする契約（`http_fetch` と同型、`docs/ai/SCHEMA.md` パターン 9 参照）。
+//! `Capturing` 以外で届いた完了は無視し、二重発火・古い完了による状態の巻き戻しを防ぐ。
 //!
-//! `fandhe-core` は端末依存ゼロを維持するため、実カメラアクセス（`fandhe-device` の
-//! `Camera` トレイト呼び出し）はここでは行わない。`crates/fandhe-cap-camera-capture/src/driver.rs` が
-//! OS のカメラを呼び、結果をこのモジュールの
-//! 型（`Thumbnail` / `CaptureFailure`）へ変換して `CompletionSender` 経由で反映する
+//! `fandhe-core` は端末依存ゼロを維持するため、カメラ呼び出し（`fandhe-cap-camera-capture` の
+//! `Camera` トレイト）はここでは行わない。`crates/fandhe-cap-camera-capture/src/driver.rs` が撮影し、
+//! 結果をこのモジュールの型（`Thumbnail` / `CaptureFailure`）へ変換して `CompletionSender` 経由で反映する
 //! （依存方向はプロキシ → コアの一方向、coding-rust.md 準拠）。
 //!
-//! 撮影結果のサムネイルは実画素で表示する。`thumbnail_from_rgba` が長辺
-//! [`THUMB_MAX_SIDE`] ピクセルに収まるようブロック平均で縮小し、検証済みの
-//! [`RgbaPixels`] として状態に保持、`current_screen` が `Screen::rgba_image`
-//! （`Node::RgbaImage`）で描画させる（Issue #5。`fandhe-render-egui` は GPU テクスチャ、
-//! web-dom は `<img src="data:image/png;base64,…">` として出す）。状態には生の RGBA
-//! （最大 64 MiB、`fandhe-device` の `MAX_IMAGE_BYTES` 参照）を持たず、縮小後の
-//! 最大 160x160x4 = 100 KiB に抑える（UI 状態・ヘッドレス出力の肥大を避ける設計判断）。
+//! 撮影結果のサムネイルは実画素で表示する。`thumbnail_from_rgba` が長辺 [`THUMB_MAX_SIDE`] ピクセルに収まるよう
+//! ブロック平均で縮小し、検証済みの [`RgbaPixels`] として状態に保持、`current_screen` が `Screen::rgba_image`
+//! （`Node::RgbaImage`）で描画させる（`fandhe-render-egui` は GPU テクスチャ、web-dom は
+//! `<img src="data:image/png;base64,…">` として出す）。状態には生の RGBA（最大 64 MiB、`fandhe-cap-camera-capture` の
+//! `MAX_IMAGE_BYTES`）を持たず、縮小後の最大 160x160x4 = 100 KiB に抑える（UI 状態・ヘッドレス出力の肥大を避けるため）。
 
 use crate::ui::{Node, RgbaPixels, Screen, WidgetId};
 
@@ -166,7 +159,7 @@ pub fn mark_capturing(state: &mut CameraCaptureState) {
 /// ユーザーによる撮影キャンセルを反映する。`Capturing` 以外で届いた場合は無視する
 /// （`finish_capture` と同じ順序契約）。`CaptureFailure` を経由させず `Idle` へ戻す
 /// （`UIImagePickerController` 等のキャンセルは正常なユーザー操作であり、失敗として
-/// 表示すべきではない。呼び出し元は `crates/fandhe-cap-camera-capture/src/driver.rs`、PR #791 レビュー指摘対応）。
+/// 表示すべきではない。呼び出し元は `crates/fandhe-cap-camera-capture/src/driver.rs`）。
 pub fn cancel_capture(state: &mut CameraCaptureState) {
     if matches!(state.phase, CapturePhase::Capturing) {
         state.phase = CapturePhase::Idle;

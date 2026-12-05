@@ -1,12 +1,9 @@
-//! Phase 11 の拡充ループ型サンプル「BLE スキャン」（親 #1059、Issue #1060）。
-//! 「スキャン（10 秒）」ボタン → 周辺の BLE 機器を約 10 秒スキャンし、名前と電波強度
-//! （RSSI）を一覧表示する 1 画面。`FANDHE_PROXY_APP=ble_scan` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod ble_scan;` と対）。
+//! 型サンプル「BLE スキャン」。「スキャン（10 秒）」ボタン → 周辺の BLE 機器を約 10 秒スキャンし、
+//! 名前と電波強度（RSSI）を一覧表示する 1 画面。`FANDHE_PROXY_APP=ble_scan` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際のスキャンは本モジュール外
-//! （`fandhe-cap-bluetooth-le` の effect ドライバ（`driver.rs`）が
+//! 「新規画面ファイルの置き場」節）。スキャンは `fandhe-cap-bluetooth-le` の `driver.rs` が
 //! [`take_request`] で要求を観測し、[`finish_scan`] で結果を注入する。
 //! 接続・読み書き・ペアリングは扱わない。
 //!
@@ -24,8 +21,7 @@
 //! ```
 //!
 //! 世代番号（`generation`）は [`take_request`]/[`finish_scan`] の照合に使い、
-//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する
-//! （`biometric_check::AuthPhase` と同じ判断）。
+//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する。
 
 use crate::{Node, Screen, WidgetId};
 

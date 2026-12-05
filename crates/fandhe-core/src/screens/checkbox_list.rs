@@ -1,11 +1,7 @@
-//! Phase 11 の拡充ループ型サンプル「チェックボックス一覧」（親 #1036、Issue #1037）。
-//! `Node::List` の各行に `Checkbox` を 1 つずつ置き、辞書 5 件のオン・オフを扱う。
-//! myIme 設定画面が要する「辞書を複数選んでオン・オフする」形の実証。
-//!
-//! `FANDHE_PROXY_APP=checkbox-list` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` から呼び出されるほか、
-//! `crates/fandhe-web-dom/src/demo.rs` の `mount_checkbox_list_screen` からも
-//! 同じ [`checkbox_list_screen`] を使う（`screens/mod.rs` の `pub mod checkbox_list;` と対）。
+//! 型サンプル「チェックボックス一覧」。`Node::List` の各行に `Checkbox` を 1 つずつ置き、辞書 5 件の
+//! オン・オフを扱う。myIme 設定画面が要する「辞書を複数選んでオン・オフする」形の実証。
+//! `FANDHE_PROXY_APP=checkbox-list` で `crates/fandhe-gallery/src/screens/registry.rs` から呼ばれるほか、
+//! `crates/fandhe-web-dom/src/demo.rs` の `mount_checkbox_list_screen` も同じ [`checkbox_list_screen`] を使う。
 //!
 //! `render_headless` は `Node::Widget`（`Checkbox` を含む）の行を出力しない契約
 //! （`ui/render.rs` 参照）のため、各行の切り替え結果は画面下部の集約テキスト
@@ -18,10 +14,8 @@
 //! 可変行数化は `Node<S>` の設計変更にあたるためスコープ外とする
 //! （`.claude/rules/out-of-scope-tracking.md` 準拠）。
 //!
-//! スクロールの天井: `Node::List` は自前でスクロールしない（`ProxyApp` は
-//! `CentralPanel` 直描画でトップレベルに `ScrollArea` を持たない、
-//! `list_detail.rs` モジュール doc 参照）。本画面は 5 行 + ボタン 2 + 集約の
-//! 固定件数のため画面内に収まる想定で、新しい仕組みは足さない。
+//! スクロール: `Node::List` は自前でスクロールしないが、画面全体は `fandhe-render-egui` の `render.rs` が
+//! 外側の `ScrollArea` で包む。本画面は 5 行 + ボタン 2 + 集約の固定件数のため、新しい仕組みは足さない。
 
 use crate::ui::{Checkbox, Node};
 use crate::{Screen, WidgetId};

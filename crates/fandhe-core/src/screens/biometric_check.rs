@@ -1,23 +1,18 @@
-//! Phase 11（端末機能の拡充ループ、親 #905）型サンプル「生体認証」（Issue #906）。
-//! 「認証する」ボタン → OS の生体認証 UI が開き、結果（認証した/キャンセル/使えない/
-//! 失敗）を表示する 1 画面。`FANDHE_PROXY_APP=biometric_check` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod biometric_check;` と対）。
+//! 型サンプル「生体認証」。「認証する」ボタン → OS の生体認証 UI が開き、結果（認証した/キャンセル/
+//! 使えない/失敗）を表示する 1 画面。`FANDHE_PROXY_APP=biometric_check` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の認証 UI 提示・入力検証は
-//! 本モジュール外（`fandhe-cap-biometric-auth` の
-//! `driver.rs`）が [`take_request`] で要求を観測し [`finish_auth`] で
-//! 結果を注入する。
+//! 「新規画面ファイルの置き場」節）。認証 UI 提示・入力検証は `fandhe-cap-biometric-auth` の
+//! `driver.rs` が [`take_request`] で要求を観測し [`finish_auth`] で結果を注入する。
 //!
 //! # 認証した・キャンセル・使えない・失敗を混同しない理由
 //!
-//! `share_text`/`file_pick` と同じ再発防止方針: キャンセルや失敗を黙って
+//! `share_text`/`file_pick` と同じ方針: キャンセルや失敗を黙って
 //! 「認証しました」に丸めると、利用者は自分の認証が本当に成功したのか誤解しうる
 //! （security.md A07「認証の失敗」）。本画面は認証した・キャンセル・使えない・失敗を
 //! `status`（通常色。いずれも OS が判定した正常な結果）、それ以外の内部エラーを
-//! `error`（`error_text` で `TextRole::Error`）の別フィールドへ書き分ける
-//! （`share_text::ShareTextState` と同型）。
+//! `error`（`error_text` で `TextRole::Error`）の別フィールドへ書き分ける。
 //!
 //! ```text
 //! Idle --「認証する」--> phase=Requested, generation += 1
@@ -27,8 +22,7 @@
 //! ```
 //!
 //! 世代番号（`generation`）は [`take_request`]/[`finish_auth`] の照合に使い、
-//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する
-//! （`share_text::SharePhase` と同じ判断）。
+//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する。
 
 use crate::{Screen, WidgetId};
 
