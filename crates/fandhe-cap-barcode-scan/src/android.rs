@@ -1,4 +1,4 @@
-//! Android のバーコード・QR 読み取り（Issue #1705。設計は `docs/architecture/android-barcode-scan.md` の 4〜7 節）。写真選択の受け取り
+//! Android のバーコード・QR 読み取り（設計は `docs/architecture/android-barcode-scan.md` の 4〜7 節）。写真選択の受け取り
 //! （[`present_picker`]）で選んだ画像を検査し、ML Kit Barcode Scanning を Java の `BarcodeScanHelper`（自前の直列のワーカー）へ積んで
 //! 待たない。完了は `nativeOnBarcodeScanResult` で要求ごとに 1 回だけ届き、`driver::bridge` の slot へ置く（画面 effect・公開入口と共有）。
 //!

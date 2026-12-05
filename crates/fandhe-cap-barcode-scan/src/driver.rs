@@ -1,5 +1,5 @@
-//! Phase 11（親 #116）型サンプル「バーコード・QR 読み取り」（Issue #557）の effect ドライバ（機能 crate `fandhe-cap-barcode-scan` の中核、
-//! Issue #1355）。`fandhe_core::screens::barcode_scan`（端末依存ゼロ）の要求を観測し、写真選択（機能 crate `fandhe-cap-photo-picker`）で
+//! 型サンプル「バーコード・QR 読み取り」の effect ドライバ（機能 crate `fandhe-cap-barcode-scan` の中核）。
+//! `fandhe_core::screens::barcode_scan`（端末依存ゼロ）の要求を観測し、写真選択（機能 crate `fandhe-cap-photo-picker`）で
 //! 選ばせた画像 1 枚を [`BarcodeReader`] で読んで `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
@@ -7,7 +7,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web（`BarcodeDetector`、#559）は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の [`begin_barcode_scan`] /
+//! Web（`BarcodeDetector`）は本 crate の `web.rs` が実装する。公開入口の [`begin_barcode_scan`] /
 //! [`poll_barcode_scan`] / [`discard_barcode_scan`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `barcode_scan_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。画像は写真選択の crate を通さず、`fandhe-platform-web` の隠した
 //! input の土台で選ばせる。公開入口と画面は slot を共有しない。画面の非対応はブラウザの文言（`ScanFailure::BrowserUnsupported`）にする。
@@ -15,11 +15,11 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: `apple::AppleBarcodeReader`（#557）
-//! - iOS: `picker_effect::drive`（#558。PHPicker + Vision。macOS と同じ `.m` で読む）。`fandhe_cap_photo_picker::present_ios_photo_picker` へ
+//! - macOS: `apple::AppleBarcodeReader`
+//! - iOS: `picker_effect::drive`（PHPicker + Vision。macOS と同じ `.m` で読む）。`fandhe_cap_photo_picker::present_ios_photo_picker` へ
 //!   要求ごとの受け取りを登録する。状態型に依存しない入口は begin / poll / discard 型の非同期（[`begin_barcode_scan`] / [`poll_barcode_scan`] /
 //!   [`discard_barcode_scan`]）で、画面 effect と slot を持ち主で分けて共有する（`consumer-app-structure.md` §8.2）
-//! - Android: `picker_effect::drive`（#1705。iOS と同じ経路で、写真選択は `fandhe_cap_photo_picker::present_android_photo_picker`、
+//! - Android: `picker_effect::drive`（iOS と同じ経路で、写真選択は `fandhe_cap_photo_picker::present_android_photo_picker`、
 //!   読み取りは `android`（ML Kit を Java のワーカーで回し、結果は JNI で slot へ届く。`docs/architecture/android-barcode-scan.md`））
 //! - それ以外（Windows・Linux）: 対応表で `no` / 対象外。写真選択を開かず `Unsupported` で完了させる
 //!   （ダミーの成功実装へは倒さない）
@@ -358,7 +358,7 @@ pub fn barcode_scan_effect(state: &BarcodeScanState, sender: &CompletionSender<B
     finish_unsupported(state, sender);
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 /// `BarcodeDetector` が無ければ選択画面を開かず非対応で完了する（選ばせてから「非対応」と言わない）。それ以外は開いて、確定を
 /// `finish_scan` で反映する（破棄したマウント・古い世代への反映は `Applier::apply` と世代照合が捨てる）。
 #[cfg(target_arch = "wasm32")]
@@ -468,7 +468,7 @@ fn drive_desktop(
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 mod picker_effect {
-    //! iOS・Android 向けバーコード・QR 読み取りの effect ドライバ（iOS は Issue #558、Android は #1705）。`crate::driver` の iOS・Android
+    //! iOS・Android 向けバーコード・QR 読み取りの effect ドライバ。`crate::driver` の iOS・Android
     //! 経路（`barcode_scan_effect`）から毎フレーム呼ばれる。写真選択の結果を受け、iOS は `apple::AppleBarcodeReader`（Vision
     //! `VNDetectBarcodesRequest`。`.m` は macOS と共用）、Android は `crate::android`（ML Kit）で読んで画面状態へ反映する。契約（結果の形・
     //! 失敗の区別）の SSOT は [`crate::contract`]。下敷きは文字認識（`fandhe-cap-image-recognition`）の同じ経路。以下の経路の 2 は iOS の
@@ -486,8 +486,7 @@ mod picker_effect {
     //! 3. `drive` が毎フレーム `request_slot::poll_and_finish_owned` で自分の分の結果を拾い、`finish_scan` で反映する。slot の要求が
     //!    失われたとき（reset 等）は処理中のまま止めず失敗で確定する。
     //!
-    //! 以前は要求 id の目印（`1 << 62`）で写真選択・文字認識と受け口を共有していたが、要求ごとに受け取りを登録する形にしたため、
-    //! 機能ごとの目印・振り分けの順序への依存は無い。
+    //! 受け取りは要求ごとに登録するため、機能ごとの目印・振り分けの順序には依存しない。
     //!
     //! # 守る範囲 / 守らない範囲
     //!
@@ -1106,7 +1105,7 @@ pub(crate) mod tests {
         assert!(!discard_barcode_scan(1));
     }
 
-    /// Web の画面: 非対応はブラウザの文言、上限超過・それ以外は端末と同じ文言（移す前の `fandhe-web-dom` と同じ）。
+    /// Web の画面: 非対応はブラウザの文言、上限超過・それ以外は端末と同じ文言。
     #[test]
     fn web_failure_maps_unsupported_to_browser() {
         use fandhe_core::screens::barcode_scan::BROWSER_UNSUPPORTED_STATUS;

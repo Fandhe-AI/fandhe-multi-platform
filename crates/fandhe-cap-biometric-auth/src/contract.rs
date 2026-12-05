@@ -1,4 +1,4 @@
-//! 生体認証の抽象（Phase 11 の拡充ループ、親 #905、Issue #906）。
+//! 生体認証の抽象。
 //!
 //! `Share`/`FilePicker` と同じ request/response の一発呼び出し型。結果は 4 値:
 //! 認証した / キャンセル / 使えない（未登録・非搭載・パスコード未設定） / 失敗
@@ -16,7 +16,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（旧 #909。#1510 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! WebAuthn は Promise を返すため `platform_biometric_auth()` は wasm32 でも [`UnsupportedBiometricAuth`]。
 //!
 //! - 入口: `begin_biometric_auth(reason)` が要求 id を返し、`poll_biometric_auth(id)` が
@@ -28,7 +28,7 @@
 //!   secure context でない・`navigator.credentials` が無い・乱数を取れない → `Err(Unsupported)`、`localStorage` を読めない →
 //!   `Err(Internal("biometric storage"))`、`AbortController` を作れない・同期例外が `SecurityError` 以外 →
 //!   `Err(Internal("biometric start"))`、同期例外が `SecurityError` → `Err(Unsupported)`。結果は届かない
-//!   （画面 effect は移す前と同じく、同期例外も下の reject の表で写す）
+//!   （画面 effect は同期例外も下の reject の表で写す）
 //! - 結果: `authenticatorAttachment` が `"platform"` で UV フラグが立てば `Ok(Authenticated)`（初回は credential ID の保存まで済んだとき。
 //!   保存の失敗は `Err(Internal("biometric storage"))`）。UV は PIN を含みうるため、Web の `Authenticated` は「生体で確かめた」ではなく
 //!   「OS が本人確認に成功したと判定した」。署名・attestation はサーバーが無いため検証しない。UV が立たない → `Ok(Failed)`、
@@ -43,7 +43,7 @@
 //! - discard は記録を捨てたうえで、要求ごとの `AbortController` で `abort()` する（取り消せる操作のため。
 //!   `consumer-app-structure.md` 8.2 節）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる。
 //!   abort が間に合わず登録が済むと credential ID は保存される（未確定。次の begin は `get()` になる）。
-//!   画面のマウント破棄・`pagehide` では取り消さない（移す前と同じ。reject の表に `AbortError` の行が無く、取り消すと
+//!   画面のマウント破棄・`pagehide` では取り消さない（reject の表に `AbortError` の行が無く、取り消すと
 //!   公開側に `Ok(Failed)` が届くため）。破棄した画面の要求も、利用者が OS の画面を閉じるまで公開入口の begin は busy（既知の天井）
 //! - 生体データは受け取らない。保存するのは credential ID（`localStorage`）だけで、応答のほかの値（公開鍵・署名・
 //!   `clientDataJSON`）と例外の `message` は保持・出力しない

@@ -1,4 +1,4 @@
-//! iOS / macOS 向け生体認証実装（Issue #906 macOS・#908 iOS。`LAContext` は macOS と
+//! iOS / macOS 向け生体認証実装（`LAContext` は macOS と
 //! 同一 API のため、iOS 側は提示 VC を要求せず同じ経路で完了する）。
 //! 本 crate の `driver.rs` の macOS/iOS 経路から呼ばれ、`LocalAuthentication`
 //! （`LAContext`）実装（`apple/fandhe_apple_biometric.m`、`build.rs` が iOS 全体・

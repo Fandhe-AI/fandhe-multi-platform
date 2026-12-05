@@ -1,4 +1,4 @@
-//! Android 向け生体認証（Issue #908）。`crate::driver` の Android 経路から呼ばれ、提示は
+//! Android 向け生体認証。`crate::driver` の Android 経路から呼ばれ、提示は
 //! `BiometricAuthHelper.request(Activity, long, String)`（static）、結果は `nativeOnBiometricResult` で 1 度だけ届く
 //! pull 型 bridge（`crate::driver::bridge`）。`BiometricAuth` trait は通らない。`code` の意味は
 //! `crate::driver::outcome_from_android_code` の doc（Java 側 `BiometricAuthHelper` の code 定数と対）を参照。

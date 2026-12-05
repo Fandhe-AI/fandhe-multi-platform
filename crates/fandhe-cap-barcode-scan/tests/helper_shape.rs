@@ -1,6 +1,6 @@
-//! Android の `BarcodeScanHelper.java` の後始末と直列化を本文の形で確かめる（文字認識の PR #1711 の指摘を最初から守る）。
+//! Android の `BarcodeScanHelper.java` の後始末と直列化を本文の形で確かめる。
 //!
-//! ML Kit・Bitmap・JNI の結果通知は JVM の代役で回せないため、`run` の本文の形を読む（#1693 と同じ）。
+//! ML Kit・Bitmap・JNI の結果通知は JVM の代役で回せないため、`run` の本文の形を読む。
 //! 設計は `docs/architecture/android-barcode-scan.md` の 6・7 節。
 
 const HELPER: &str = include_str!("../android/java/com/fandhe/platform/BarcodeScanHelper.java");

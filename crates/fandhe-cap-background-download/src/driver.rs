@@ -1,13 +1,12 @@
-//! Phase 11 の拡充ループ（親 #100、Issue #390）型サンプル「バックグラウンドダウンロード」の
-//! effect ドライバ。`fandhe_core::screens::background_download`（端末依存ゼロ）のボタン要求を観測して
+//! 型サンプル「バックグラウンドダウンロード」の effect ドライバ。`fandhe_core::screens::background_download`（端末依存ゼロ）のボタン要求を観測して
 //! `crate::contract::BackgroundDownload` を呼び、`CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約。`fandhe-cap-background-task` の `driver.rs` と同型）。
 //!
 //! # OS 実装の差し込み口
 //!
-//! [`implementation`] は全対象 OS の最終形。macOS は `apple_background_download`（本 issue）、iOS・Android・
-//! Windows は各 `*_background_download.rs` の実装が返る。
-//! Web は [`platform_background_download`] の wasm32 分岐が本 crate の `web.rs` の実装を返す（#1518 で `fandhe-web-dom` から移した）。
+//! [`platform_background_download`] が全対象 OS の最終形。macOS は `apple::instance`、iOS・Android・
+//! Windows は各 `ios`・`android`・`windows` の `implementation()` が返す。
+//! Web は [`platform_background_download`] の wasm32 分岐が本 crate の `web.rs` の実装を返す。
 //! DOM 出力の画面は同名の wasm32 版 `background_download_effect`（`fandhe_platform_web::Applier` を受け取る）が動かす。
 //! ネイティブ版の effect は `std::thread::spawn` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
@@ -266,7 +265,7 @@ fn apply_poll(
 }
 
 /// マウントごとの読み出しの関門。effect が最後に見た状態と、読み出し中かどうかを持つ。
-/// タイマーは effect を通らずに読み出しを起こすため、操作中の判定もここで行う（#844）。
+/// タイマーは effect を通らずに読み出しを起こすため、操作中の判定もここで行う。
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Debug, Default)]
 struct PollGate {
@@ -302,7 +301,7 @@ impl PollGate {
     }
 }
 
-/// DOM 出力の画面の `p`（説明・状態・失敗の 3 行）に出す文（#844）。
+/// DOM 出力の画面の `p`（説明・状態・失敗の 3 行）に出す文。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(
     s: &fandhe_core::screens::background_download::BackgroundDownloadState,
@@ -320,9 +319,9 @@ pub use dom::background_download_effect;
 
 #[cfg(target_arch = "wasm32")]
 mod dom {
-    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1518 で `fandhe-web-dom` から移した。
-    //! 挙動は移す前と同じ）。公開入口（`crate::web::WebBackgroundDownload`）とは表を共有せず、開始・取り消し・読み出しだけを
-    //! `crate::web` から借りる。進行中の転送があれば開始しない（公開入口は置き換える）。
+    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる。
+    //! 公開入口（`crate::web::WebBackgroundDownload`）とは表を共有せず、開始・取り消し・読み出しだけを `crate::web` から借りる。
+    //! 進行中の転送があれば開始しない（公開入口は置き換える）。
     //!
     //! マウントごとに読み出しの関門（`GATES`）と保留中のタイマー（`TIMERS`）を持ち、マウントの破棄で
     //! `fandhe_platform_web::on_mount_release` から [`release_mount`] が解く。タイマーと `Closure` は表から取り出してから
@@ -384,7 +383,7 @@ mod dom {
         if !is_live(id) {
             return;
         }
-        // 全再構築すると「取り消し」の click が成立しないため、effect を介さず読み出しを直接起こす（#844）。
+        // 全再構築すると「取り消し」の click が成立しないため、effect を介さず読み出しを直接起こす。
         let a = applier.clone();
         let cb = Closure::wrap(Box::new(move || poll(&a)) as Box<dyn FnMut()>);
         let handle = w
@@ -454,7 +453,7 @@ mod dom {
     }
 
     /// 転送状態を 1 回読み、変わっていれば画面へ写す。転送中と読み出し失敗は次回を予約する（契約表 4）。
-    /// 文だけが変わるときは全再構築せず `p` を書き換える（#844）。
+    /// 文だけが変わるときは全再構築せず `p` を書き換える。
     fn poll(applier: &Applier<BackgroundDownloadState>) {
         let mount_id = applier.mount_id();
         if !is_live(mount_id) {
@@ -504,7 +503,7 @@ mod dom {
 mod tests {
     use super::*;
 
-    /// 転送中の進捗の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 転送中の進捗の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     /// 転送中かどうかが変わる反映は全再構築へ倒し、世代違いは捨てる。
     #[test]
     fn progress_patch_matches_full_render() {
@@ -540,7 +539,7 @@ mod tests {
         assert_eq!(after.view, DownloadView::Idle);
     }
 
-    /// 保留タイマー → 開始 → 古い終端状態が遅れて届く順でも、転送中の表示を上書きせず読み出しが続く（#844）。
+    /// 保留タイマー → 開始 → 古い終端状態が遅れて届く順でも、転送中の表示を上書きせず読み出しが続く。
     /// 操作中はタイマーからも読み出しを始めず、操作が挟まった読み出しの後は読み直す。
     #[test]
     fn timer_poll_waits_for_action_and_resumes() {
