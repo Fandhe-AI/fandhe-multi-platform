@@ -1,4 +1,4 @@
-//! egui 描画アプリの本体（TASK-1.2 / TASK-21.2 #1164）。`StateStore` を保持して毎フレーム
+//! egui 描画アプリの本体（TASK-1.2 / TASK-21.2）。`StateStore` を保持して毎フレーム
 //! [`crate::render_screen`] へ委譲する [`ProxyApp`] と、起床口（[`EguiWaker`]）、
 //! 端末機能ドライバ向けの読み書き口（[`HostView`] の egui 実装）を置く。
 //!
@@ -14,25 +14,25 @@ use fandhe_core::{sample_screen, SampleState, Screen, StateStore};
 use crate::launch::EguiApp;
 use crate::recyclers::VirtualListRecyclers;
 
-/// `CentralPanel` の `inner_margin` へ加算する window insets 供給関数（Issue #579）。
+/// `CentralPanel` の `inner_margin` へ加算する window insets 供給関数。
 ///
 /// `fandhe` の `src/entry/android.rs`（`cfg(target_os = "android")`）が `AndroidApp::content_rect()` を
 /// 捕捉したクロージャを注入する契約で、非 Android では `None`（追加 margin なし・
-/// 既存の描画結果を変えない）のまま。Android 専用の型（`android-activity` の
-/// `Rect` 等）を本モジュールへ持ち込まないよう、契約は `&egui::Context -> egui::Margin`
-/// にとどめている（cfg(target_os = "android") を入口の `android.rs` 側に閉じ込める設計判断）。
+/// 描画結果を変えない）のまま。Android 専用の型（`android-activity` の `Rect` 等）を
+/// 本モジュールへ持ち込まないよう、契約は `&egui::Context -> egui::Margin` にとどめ、
+/// `cfg(target_os = "android")` を入口の `android.rs` 側に閉じ込める。
 ///
 /// 公開しているのは、レジストリ経由（`screens::build_app`）で型消去された
 /// `Box<dyn ProxyAppDyn>` へも同じ供給関数を注入できるようにするため
-/// （`ProxyAppDyn::set_inset_margin_supplier` / `fandhe` の `src/entry/android.rs` 参照、Issue #715）。
+/// （`ProxyAppDyn::set_inset_margin_supplier` / `fandhe` の `src/entry/android.rs` 参照）。
 pub type InsetMarginSupplier = Box<dyn Fn(&egui::Context) -> egui::Margin>;
 
 use fandhe_runtime::{
     drain_completions, drain_timers, HostView, Renderer, RepaintWaker, Screenshot, TextInputHint,
     TextInputHintError, WindowCommand, WindowRect, WindowState,
 };
-/// 起床と完了通知の型は egui 非依存の `fandhe-runtime` が持つ（Issue #1162）。
-/// `crate::app::CompletionSender` などの既存パスを保つための再公開。
+/// 起床と完了通知の型は egui 非依存の `fandhe-runtime` が持つ。
+/// `crate::app::CompletionSender` などのパスを保つための再公開。
 pub use fandhe_runtime::{Completion, CompletionSender, EffectFn};
 
 /// egui の描画ループを起こす [`RepaintWaker`] 実装。`ProxyApp` と iOS / Android の起床口
@@ -60,7 +60,7 @@ impl RepaintWaker for EguiWaker {
     }
 }
 
-/// egui の入力・コンテキストを [`HostView`] へつなぐ。機能 crate は egui を知らずに使う（Issue #1302）。
+/// egui の入力・コンテキストを [`HostView`] へつなぐ。機能 crate は egui を知らずに使う。
 impl HostView for EguiWaker {
     /// `egui::RawInput::focused` への薄い委譲。
     fn focused(&self) -> bool {
@@ -79,8 +79,7 @@ impl HostView for EguiWaker {
     }
 
     /// `egui::PointerState::primary_down` への薄い委譲。スライダーのドラッグ中に拡大率を変えると
-    /// スライダー自身が別の point 空間へ再マップされて倍率が飛ぶため、拡大率の適用を保留する判定に使う
-    /// （PR #920 是正）。
+    /// スライダー自身が別の point 空間へ再マップされて倍率が飛ぶため、拡大率の適用を保留する判定に使う。
     fn pointer_primary_down(&self) -> bool {
         self.0.input(|i| i.pointer.primary_down())
     }
@@ -89,8 +88,8 @@ impl HostView for EguiWaker {
     ///
     /// `set_zoom_factor` 自体は repaint を要求しないので、フレーム末尾で呼ばれる effect が
     /// 入力待ちのアイドル状態のまま止まらないよう `request_repaint` する。記録は `ctx.data` の
-    /// 領域に持ち、プロセス全体の static にしない（Context A の適用値を B が適用済みと誤判定しない。
-    /// PR #920 是正）。`get_persisted` / `insert_persisted` を使うのは、将来 `persistence` を
+    /// 領域に持ち、プロセス全体の static にしない（Context A の適用値を B が適用済みと誤判定しない）。
+    /// `get_persisted` / `insert_persisted` を使うのは、将来 `persistence` を
     /// 有効にしても読み直せなくするため。
     fn set_zoom_factor(&self, zoom: f32) {
         self.0.set_zoom_factor(zoom);
@@ -175,7 +174,7 @@ impl HostView for EguiWaker {
         self.0.native_pixels_per_point()
     }
 
-    /// `lib.rs` の `CanvasWidget` 分岐が毎フレーム `ctx.data` へ書いた値を読む。
+    /// `render.rs` の `CanvasWidget` 分岐が毎フレーム `ctx.data` へ書いた値を読む。
     fn canvas_pointer(&self, id: fandhe_core::WidgetId) -> Option<(f32, f32)> {
         self.0
             .data(|d| d.get_temp::<Option<(f32, f32)>>(canvas_pointer_id(id.raw())))
@@ -203,8 +202,8 @@ impl HostView for EguiWaker {
     }
 }
 
-/// テスト専用の直接構築（旧構造の `device/*` のテストが使う。#1194 で撤去）。`device/*` の effect ドライバ単体テストが、自前の
-/// `mpsc::channel` と `egui::Context::default()` から [`CompletionSender`] を作るために使う。
+/// テスト専用の直接構築。自前の `mpsc::channel` と `egui::Context::default()` から
+/// [`CompletionSender`] を作るために使う。
 #[doc(hidden)]
 pub fn egui_sender<S>(
     tx: std::sync::mpsc::Sender<Completion<S>>,
@@ -213,7 +212,7 @@ pub fn egui_sender<S>(
     CompletionSender::new(tx, Arc::new(EguiWaker(ctx)))
 }
 
-/// `CanvasWidget` のポインタ位置を `ctx.data` に置くときの `egui::Id`（`lib.rs` が書き、
+/// `CanvasWidget` のポインタ位置を `ctx.data` に置くときの `egui::Id`（`render.rs` が書き、
 /// [`HostView::canvas_pointer`] が読む）。
 #[doc(hidden)]
 pub fn canvas_pointer_id(widget_raw: u64) -> egui::Id {
@@ -221,14 +220,14 @@ pub fn canvas_pointer_id(widget_raw: u64) -> egui::Id {
 }
 
 /// `CanvasWidget` の「このフレームに押された」を `ctx.data` に置くときの `egui::Id`
-/// （`lib.rs` が書き、[`HostView::canvas_pressed`] が読む）。
+/// （`render.rs` が書き、[`HostView::canvas_pressed`] が読む）。
 #[doc(hidden)]
 pub fn canvas_pressed_id(widget_raw: u64) -> egui::Id {
     egui::Id::new(("fandhe_canvas_pressed", widget_raw))
 }
 
 /// `CanvasWidget` の「このフレームに接触が終わった位置」を `ctx.data` に置くときの `egui::Id`
-/// （`lib.rs` が書き、[`HostView::canvas_released`] が読む）。
+/// （`render.rs` が書き、[`HostView::canvas_released`] が読む）。
 #[doc(hidden)]
 pub fn canvas_released_id(widget_raw: u64) -> egui::Id {
     egui::Id::new(("fandhe_canvas_released", widget_raw))
@@ -261,22 +260,18 @@ fn find_tagged_screenshot(events: &[egui::Event], tag: u64) -> Option<Arc<egui::
 }
 
 /// window insets（物理 px、left/top/right/bottom）を `CentralPanel` の内側余白
-/// （論理 pt の `egui::Margin`）へ変換する純関数（Issue #579）。
+/// （論理 pt の `egui::Margin`）へ変換する純関数。
 ///
 /// `insets_px` は `MainActivity`（Java 側 `OnApplyWindowInsetsListener`）が
 /// `WindowInsetsCompat.Type.systemBars() | Type.displayCutout()` から取得し、
-/// JNI 経由で渡す値（`fandhe` の `src/entry/android.rs` の `android_inset_margin` 参照。旧実装の
-/// `AndroidApp::content_rect()` 方式は GameActivity 経路で insets を反映しないことを
-/// 実機で確認したため廃止した、PR #596 是正）。負値（想定外の入力）は 0 に、
+/// JNI 経由で渡す値（`fandhe` の `src/entry/android.rs` の `android_inset_margin` 参照）。
+/// `AndroidApp::content_rect()` は GameActivity 経路で insets を反映しないため使わない。負値（想定外の入力）は 0 に、
 /// `egui::Margin`（`i8`）の表現上限（127pt）は飽和させてクランプする。
 /// `pixels_per_point` が 0 以下（想定外の入力）の場合は 1.0 として扱い、ゼロ除算を避ける。
 ///
-/// 呼び出し元: `fandhe` の `src/entry/android.rs` の `android_inset_margin`（`InsetMarginSupplier` 契約）。
-/// ユニットテストで境界値を検証する。
-///
-/// 実呼び出し元（`fandhe` の `src/entry/android.rs`）は Android ターゲットのみコンパイル対象になるため、
-/// それ以外のターゲットの通常ビルドでは未使用になる（`cfg(test)` のユニットテストからは
-/// 使われる。純関数として全ターゲットでテスト可能にしておくための意図的な構成）。
+/// 呼び出し元の `fandhe` の `src/entry/android.rs`（`android_inset_margin`、`InsetMarginSupplier` 契約）は
+/// Android ターゲットのみコンパイル対象のため、それ以外の通常ビルドでは未使用になる
+/// （純関数として全ターゲットでユニットテストできるようにした意図的な構成）。
 #[doc(hidden)]
 pub fn insets_px_to_margin(insets_px: (f32, f32, f32, f32), pixels_per_point: f32) -> egui::Margin {
     let (left, top, right, bottom) = insets_px;
@@ -317,38 +312,38 @@ pub fn central_panel_with_insets(
 /// 検証用アプリケーション本体。既定では `sample_screen()`（REQ-1 の受け入れ基準:
 /// テキスト・テキスト入力・ボタン・リストを含む 1 画面）を `StateStore` 経由で保持するが、
 /// `S` を差し替えることで画面レジストリに登録した画面（`fandhe_core::screens::*`）も
-/// 同じ描画経路（`render_screen_with_recyclers`）に載せられる（Issue #715）。
+/// 同じ描画経路（`render_screen_with_recyclers`）に載せられる。
 /// 画面名からの解決は `screens::build_app`（`generated_screens!` マクロ）が担い、
 /// 本構造体自体は具象の `S` を知る必要がある呼び出し元（テスト・[`ProxyApp::new`]）
 /// からのみ直接構築される。
 pub struct ProxyApp<S = SampleState> {
     source: ScreenSource<S>,
     store: StateStore<S>,
-    /// `Node::VirtualList` の項目ノードをフレームをまたいで再利用するプール（#490）。
+    /// `Node::VirtualList` の項目ノードをフレームをまたいで再利用するプール。
     /// `render_screen_with_recyclers` へ毎フレーム渡す契約（`recyclers` モジュール doc
-    /// 参照。egui 側の永続領域は使わず、呼び出し側であるここが保持する設計判断）。
+    /// 参照。egui 側の永続領域は使わず、呼び出し側であるここが保持する）。
     recyclers: VirtualListRecyclers<S>,
     /// native 自動撮影モード（`fandhe-gallery` の `select.rs` の `FANDHE_PROXY_AUTOSHOT`）専用の状態。
     /// wasm 側では常に `None` で本フィールドは使われない。
     autoshot: Option<AutoShot>,
-    /// window insets 供給関数（Issue #579）。`fandhe` の `src/entry/android.rs` が `with_inset_margin_supplier`
+    /// window insets 供給関数。`fandhe` の `src/entry/android.rs` が `with_inset_margin_supplier`
     /// 経由で注入する。他プラットフォームでは `None`（`central_panel_with_insets` 参照）。
     inset_margin: Option<InsetMarginSupplier>,
-    /// 外部 I/O 完了キューの送信側（Issue #745）。将来 `fandhe-device`（未実装）等の
+    /// 外部 I/O 完了キューの送信側。将来 `fandhe-device`（未実装）等の
     /// 別スレッドが [`ProxyApp::completion_sender`] で clone して保持し、I/O 完了時に
     /// `Completion<S>` を送る想定。
     completions_tx: std::sync::mpsc::Sender<Completion<S>>,
-    /// 外部 I/O 完了キューの受信側（Issue #745）。`update` のフレーム先頭で
+    /// 外部 I/O 完了キューの受信側。`update` のフレーム先頭で
     /// [`drain_completions`] へ渡す（単一コンシューマ、UI スレッド限定）。
     completions_rx: std::sync::mpsc::Receiver<Completion<S>>,
-    /// [`CompletionSender::send`] が描画ループを起こすための起床口（Issue #745 是正）。
+    /// [`CompletionSender::send`] が描画ループを起こすための起床口。
     /// `completion_sender` は毎フレーム呼ばれうるため、構築時に 1 度だけ作って共有する。
     waker: Arc<EguiWaker>,
-    /// 画面非依存の汎用 I/O 起動フック（Issue #748）。`registry.rs` の `effect` 区画から
+    /// 画面非依存の汎用 I/O 起動フック。`registry.rs` の `effect` 区画から
     /// [`Self::with_effect`] 経由で注入される。既定 `None`（大半の画面は端末 I/O を
     /// 持たないため、フックなしのまま何もしない）。
     effect: Option<EffectFn<S>>,
-    /// 「一定時間後に状態を変える」予約表（#1291）。effect が [`CompletionSender::after`] で積み、
+    /// 「一定時間後に状態を変える」予約表。effect が [`CompletionSender::after`] で積み、
     /// `update` のフレーム先頭で [`drain_timers`] が流す。アプリごとに 1 つで、アプリの破棄とともに消える。
     timers: Arc<fandhe_runtime::Timers<S>>,
     /// このフレームに来た戻る操作を画面が処理しなかった（[`ProxyAppDyn::take_unhandled_back`]）。
@@ -365,11 +360,11 @@ struct AutoShot {
     /// PNG 保存の成否を `fandhe-gallery` 側へ伝える共有フラグ。
     /// `eframe::App::logic` は戻り値でプロセス終了コードへ介入できないため、
     /// `run_native` 完了後に `fandhe-gallery` の `main.rs` がこのフラグを読み、失敗時は非ゼロで終了する
-    /// （Bugbot 指摘: 保存失敗時も成功終了していた不整合の是正）。
+    /// （保存失敗時に成功終了しないようにするため）。
     save_failed: Arc<AtomicBool>,
 }
 
-/// [`ProxyApp`] が描画対象の `Screen<S>` をどう得るかの区別（Issue #726）。
+/// [`ProxyApp`] が描画対象の `Screen<S>` をどう得るかの区別。
 ///
 /// `Fixed` は構築時に固定した 1 画面を毎フレームそのまま描く。`FromState` は
 /// `ScreenStack<S>`（`fandhe_core::ScreenStack`）のような
@@ -384,7 +379,7 @@ enum ScreenSource<S> {
 impl<S> ScreenSource<S> {
     /// `state` の現在値から描画対象の `Screen<S>` を得る。`Fixed` は保持している画面を
     /// 借用するだけ（`ProxyApp::update` が 1 フレームに 2 回呼ぶため、固定画面を
-    /// 毎回クローンしない。codex-review 指摘 P1、PR #733）。`FromState` は
+    /// 毎回クローンしない）。`FromState` は
     /// `current(state)` の呼び出しごとに新しい `Screen<S>` を構築する必要があるため
     /// 所有値を返す。
     fn build(&self, state: &S) -> std::borrow::Cow<'_, Screen<S>> {
@@ -419,14 +414,14 @@ impl ProxyApp<SampleState> {
 }
 
 impl<S> ProxyApp<S> {
-    /// 任意の `Screen<S>`・初期状態からアプリを構築する（Issue #715）。
+    /// 任意の `Screen<S>`・初期状態からアプリを構築する。
     /// `screens::build_app`（画面名 → 画面のレジストリ解決）が呼ぶ汎用エントリで、
     /// [`ProxyApp::<SampleState>::new`] はこの薄いラッパー。
     pub fn with_screen(ctx: &egui::Context, screen: Screen<S>, state: S) -> Self {
         Self::with_source(ctx, ScreenSource::Fixed(screen), state)
     }
 
-    /// 状態駆動で毎フレーム画面を引き直すアプリを構築する（Issue #726）。
+    /// 状態駆動で毎フレーム画面を引き直すアプリを構築する。
     /// `current` は `ScreenStack<S>` を状態に持つ画面（`fandhe_core::screens::list_detail`
     /// 等）の `current_screen(&S) -> Screen<S>` のような入口関数を渡す想定
     /// （`screens::build_app` の `nav` 区画から呼ばれる、`fandhe-gallery` の `screens.rs` 参照）。
@@ -453,7 +448,7 @@ impl<S> ProxyApp<S> {
         }
     }
 
-    /// 画面非依存の汎用 I/O 起動フックを注入する（Issue #748）。
+    /// 画面非依存の汎用 I/O 起動フックを注入する。
     /// `registry.rs` の `effect` 区画（`generated_screens!` マクロ）が
     /// `with_screen_fn(...).with_effect(driver)` の形で呼ぶ契約。
     pub fn with_effect(mut self, effect: EffectFn<S>) -> Self {
@@ -461,9 +456,7 @@ impl<S> ProxyApp<S> {
         self
     }
 
-    /// 外部 I/O 完了キューへの送信ハンドルを複製して返す（Issue #745。
-    /// codex-review / Cursor Bugbot 指摘 P1 是正で素の `mpsc::Sender` から
-    /// [`CompletionSender`] へ変更した）。
+    /// 外部 I/O 完了キューへの送信ハンドル（[`CompletionSender`]）を複製して返す。
     ///
     /// 呼び出し元（将来の `fandhe-device` 等、未実装）は返り値を別スレッドへ渡し、
     /// I/O 完了時に `Completion<S>`（`Box::new(move |state: &mut S| { ... })`）を
@@ -475,7 +468,7 @@ impl<S> ProxyApp<S> {
             .with_timers(&self.timers)
     }
 
-    /// window insets 供給関数を注入する（Issue #579、`fandhe` の `src/entry/android.rs` からのみ呼ばれる）。
+    /// window insets 供給関数を注入する（`fandhe` の `src/entry/android.rs` からのみ呼ばれる）。
     /// `supplier` は毎フレーム `update` 内で呼ばれるため、高コストな処理を含めない契約。
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn with_inset_margin_supplier(
@@ -486,9 +479,8 @@ impl<S> ProxyApp<S> {
         self
     }
 
-    /// native 自動撮影モードを有効化する（Issue #715: レジストリ経由の名前指定画面にも
-    /// 同じ撮影経路を注入できるよう、[`ProxyApp::new_with_autoshot`] からロジックを
-    /// 切り出した）。`&mut self` を取るのは [`ProxyAppDyn::set_autoshot`] から
+    /// native 自動撮影モードを有効化する（レジストリ経由の名前指定画面にも同じ撮影経路を
+    /// 注入できるよう、[`ProxyApp::new_with_autoshot`] と共有する）。`&mut self` を取るのは [`ProxyAppDyn::set_autoshot`] から
     /// 型消去済みの `Box<dyn ProxyAppDyn>` 越しに呼べるようにするため。
     fn set_autoshot(&mut self, output_path: std::path::PathBuf, save_failed: Arc<AtomicBool>) {
         self.autoshot = Some(AutoShot {
@@ -501,12 +493,12 @@ impl<S> ProxyApp<S> {
     }
 }
 
-/// レジストリ（`screens::build_app`）が返す型消去済み `ProxyApp<S>`（Issue #715）。
+/// レジストリ（`screens::build_app`）が返す型消去済み `ProxyApp<S>`。
 ///
 /// `S` はレジストリ登録時に画面ビルダー関数の戻り型から推論されるため、
 /// 呼び出し元（`fandhe` の `src/entry/` とカタログ）は具象の `S` を知らないまま
 /// `Box<dyn EguiApp>` として扱いつつ、Android 限定の window insets 供給関数
-/// （Issue #579）だけは本トレイト越しに注入できる。
+/// だけは本トレイト越しに注入できる。
 pub trait ProxyAppDyn: EguiApp {
     /// [`ProxyApp::with_inset_margin_supplier`] の dyn 越し版。
     ///
@@ -515,7 +507,7 @@ pub trait ProxyAppDyn: EguiApp {
     /// builder メソッド（`self -> Self`）を trait object 越しには呼べないため。
     fn set_inset_margin_supplier(&mut self, supplier: InsetMarginSupplier);
 
-    /// [`ProxyApp::set_autoshot`] の dyn 越し版（Issue #715）。名前指定で解決した
+    /// [`ProxyApp::set_autoshot`] の dyn 越し版。名前指定で解決した
     /// 生成画面にも native 自動撮影（`FANDHE_PROXY_AUTOSHOT`）を配線できるようにする。
     fn set_autoshot(&mut self, output_path: std::path::PathBuf, save_failed: Arc<AtomicBool>);
 
@@ -544,21 +536,19 @@ impl<S: 'static> EguiApp for ProxyApp<S> {
     /// 自動撮影の配線（`ViewportCommand::Screenshot` の要求・応答受け取り）と
     /// 画面描画（`render_screen` への委譲）をまとめて担う。
     ///
-    /// eframe 0.33 の `App` トレイトは `logic`/`ui` に分割されておらず本 `update` 一本
-    /// のため、自動撮影の状態遷移（`ctx` 直接アクセスが必要）と描画（`ui` 経由）を
-    /// この 1 メソッド内で順に行う（PR #306 CI 是正: rustc 1.88 互換の egui/eframe
-    /// 0.33 系へダウングレードしたことに伴う API 差分の追随）。
+    /// eframe 0.33 の `App` トレイトは `logic`/`ui` に分割されておらず本 `update` 一本のため、
+    /// 自動撮影の状態遷移（`ctx` 直接アクセスが必要）と描画（`ui` 経由）をこの 1 メソッド内で順に行う。
     fn update(&mut self, ctx: &egui::Context) {
         // 外部 I/O 完了の反映はフレーム先頭・単一スレッド（UI スレッド）に限定し、
-        // `dispatch`（描画内のボタン処理等）との書き込み競合を避ける（Issue #745）。
+        // `dispatch`（描画内のボタン処理等）との書き込み競合を避ける。
         drain_completions(&mut self.store, &self.completions_rx);
-        // 期限の来た `after` の予約も同じ位置（描画・dispatch より前）で反映する（#1291）。
+        // 期限の来た `after` の予約も同じ位置（描画・dispatch より前）で反映する。
         drain_timers(&mut self.store, &self.timers, &*self.waker);
         // 画像の保管所へフレームの区切りを知らせる。**完了・予約の適用（上の 2 行）より後、描画の直前**に呼ぶ。
         // 完了の適用（モバイルの写真選択・書類スキャン・スキャナーが `put` する）の間は、前のフレームで描いた画像が
         // 「今のフレーム」のままで、追い出されず拒否もされる。ここで区切りを進めると、このフレームで描かれた画像は
         // フレーム末尾の effect の `put` でも追い出されない（見えている行が alt との間でちらつかない。
-        // `image_store::begin_frame` 参照、#1291）。
+        // `image_store::begin_frame` 参照）。
         fandhe_runtime::image_store::begin_frame();
 
         if let Some(autoshot) = &mut self.autoshot {
@@ -586,7 +576,7 @@ impl<S: 'static> EguiApp for ProxyApp<S> {
                                 // フラグを立てるだけでは `done`/`Close` の配線は変えず、
                                 // ウィンドウは通常どおり閉じつつプロセスの終了コードで
                                 // 失敗を検知できるようにする（coding-rust.md の
-                                // 「panic を API 契約にしない」方針・Bugbot 指摘の是正）。
+                                // 「panic を API 契約にしない」方針）。
                                 eprintln!("スクリーンショットの保存に失敗した: {err}");
                                 autoshot.save_failed.store(true, Ordering::SeqCst);
                             }
@@ -598,10 +588,9 @@ impl<S: 'static> EguiApp for ProxyApp<S> {
             }
         }
 
-        // `ScreenSource::FromState`（`ScreenStack<S>` 等の状態駆動画面、Issue #726）は
-        // 毎フレーム引き直す必要があるため、描画のたびに `source.build` を呼ぶ
-        // （`Fixed` は `Cow::Borrowed` で保持画面を借用するだけ、クローンしない。
-        // codex-review 指摘 P1、PR #733）。
+        // `ScreenSource::FromState`（`ScreenStack<S>` 等の状態駆動画面）は毎フレーム
+        // 引き直す必要があるため、描画のたびに `source.build` を呼ぶ
+        // （`Fixed` は `Cow::Borrowed` で保持画面を借用するだけ、クローンしない）。
         let screen = self.source.build(self.store.state());
 
         central_panel_with_insets(ctx, &self.inset_margin).show(ctx, |ui| {
@@ -609,20 +598,17 @@ impl<S: 'static> EguiApp for ProxyApp<S> {
         });
 
         // OS の戻る操作（Esc/Android バックキー）は、描画中のボタン処理で
-        // `store` の画面スタックが変わった可能性があるため、描画に使った
-        // `screen` をそのまま渡さず `source.build` で `store` の最新状態から
-        // 再取得した画面へ dispatch する（同一フレームに戻るボタンと
-        // BrowserBack 等の複合入力が来ても、1 フレーム内で一貫した画面へ
-        // イベントを送るため。PR #733 レビュー是正）。`Fixed` はここでも
-        // `Cow::Borrowed` を返すため 2 回目の呼び出しでも複製は発生しない。
+        // `store` の画面スタックが変わった可能性があるため、描画に使った `screen` を
+        // そのまま渡さず `source.build` で `store` の最新状態から再取得した画面へ
+        // dispatch する（同一フレームに戻るボタンと BrowserBack 等の複合入力が来ても、
+        // 1 フレーム内で一貫した画面へイベントを送るため）。`Fixed` はここでも
+        // `Cow::Borrowed` を返すので 2 回目の呼び出しでも複製は発生しない。
         //
-        // `ScreenSource::FromState` は Esc/BrowserBack が来ていないフレームでも毎回
-        // 呼ぶ（Esc/BrowserBack の有無で事前に呼び分けることも検討したが、
-        // `dispatch_back_if_requested` はテキスト入力のフォーカス状態を 1 フレーム分
-        // 持ち越すブックキーピングを毎フレーム行う契約になっており（同関数のコメント
-        // 参照）、呼び出しを間引くとその情報が古いフレームのまま取り残されて
-        // 誤判定を招く。`Fixed` はゼロコピーになった以上、この 2 回目の呼び出し自体の
-        // コストは小さく単純化を優先した。codex-review 指摘 P1 の判断根拠）。
+        // `ScreenSource::FromState` は Esc/BrowserBack が来ていないフレームでも毎回呼ぶ。
+        // `take_back_request` はテキスト入力のフォーカス状態を 1 フレーム分持ち越す
+        // ブックキーピングを毎フレーム行う契約のため、呼び出しを間引くとその情報が
+        // 古いフレームのまま取り残されて誤判定を招く。`Fixed` はゼロコピーなので、
+        // 2 回目の呼び出し自体のコストは小さい。
         let screen_after_render = self.source.build(self.store.state());
         // 画面が処理しなかった戻る操作は、親（`Menu`）が [`ProxyAppDyn::take_unhandled_back`] で受け取る。
         self.unhandled_back = crate::render::take_back_request(ctx)
@@ -630,8 +616,8 @@ impl<S: 'static> EguiApp for ProxyApp<S> {
                 .store
                 .dispatch(&screen_after_render, &fandhe_core::Event::BackRequested);
 
-        // 汎用 I/O 起動フック（Issue #748）。`drain_completions` で確定した最新状態
-        // （上記 `dispatch_back_if_requested` までの反映を経た `store.state()`）を渡し、
+        // 汎用 I/O 起動フック。`drain_completions` で確定した最新状態
+        // （上記の戻る操作の dispatch までの反映を経た `store.state()`）を渡し、
         // フレーム末尾で 1 回だけ呼ぶ。`&S` の借用のみのため `effect` 自身は状態を
         // 変更できず、変更が必要な場合は `CompletionSender::send` → 次フレーム先頭の
         // `drain_completions` を経由する（同一フレーム内で二重に起動要求を観測しない
@@ -643,15 +629,15 @@ impl<S: 'static> EguiApp for ProxyApp<S> {
 
     /// ウィンドウを閉じる（プロセスは直後に終了する）タイミングで、登録表の終了処理
     /// （[`fandhe_runtime::teardown::run_exit`]）を呼ぶ。`static` に保持しているため `Drop` が走らない端末リソース
-    /// （TTS の子プロセス等）を明示的に止めるためのもの（Issue #865 の codex-review P1 指摘）。
-    /// 何を止めるかは、使われた機能 crate が自分で登録する（Issue #1453）。
+    /// （TTS の子プロセス等）を明示的に止めるためのもの。
+    /// 何を止めるかは、使われた機能 crate が自分で登録する。
     fn on_exit(&mut self) {
         fandhe_runtime::teardown::run_exit();
     }
 }
 
 /// 画面（`ProxyApp`）の破棄時に、停止操作なしで残りうる購読を解放する（同一プロセスで別画面へ
-/// 切り替えても guard・通知登録が残らないようにする。メモリ逼迫の通知、Issue #911）。
+/// 切り替えても guard・通知登録が残らないようにする。メモリ逼迫の通知）。
 /// 実際の解放処理は、機能 crate が登録表へ登録した画面の破棄の処理（[`fandhe_runtime::teardown::run_screen_drop`]）。
 impl<S> Drop for ProxyApp<S> {
     fn drop(&mut self) {
@@ -683,7 +669,7 @@ mod completion_queue_tests {
         count: u32,
     }
 
-    /// PR #920 の回帰チェック: 適用済み拡大率の記録は `egui::Context` 単位に分離される。
+    /// 適用済み拡大率の記録は `egui::Context` 単位に分離される。
     #[test]
     fn applied_zoom_factor_is_isolated_per_context() {
         let (tx_a, _ra) = std::sync::mpsc::channel::<Completion<Counter>>();
@@ -696,8 +682,7 @@ mod completion_queue_tests {
     }
 
     /// [`CompletionSender::send`] が `request_repaint` を呼び、アイドル中（入力待ち）の
-    /// egui コンテキストにも再描画要求が伝わることを確認する（codex-review /
-    /// Cursor Bugbot 指摘 P1 の是正、Issue #745）。`Context::has_requested_repaint` は
+    /// egui コンテキストにも再描画要求が伝わることを確認する。`Context::has_requested_repaint` は
     /// 新規 `Context` でも常に true を返す実装（初期状態で `outstanding` が非ゼロ）の
     /// ため差分検知に使えず、代わりに `set_request_repaint_callback` で
     /// `request_repaint` が実際に呼ばれたことを直接観測する。
@@ -726,7 +711,7 @@ mod completion_queue_tests {
 mod inset_margin_tests {
     use super::insets_px_to_margin;
 
-    /// insets なし（すべて 0px）なら margin もゼロ（Issue #579）。
+    /// insets なし（すべて 0px）なら margin もゼロ。
     #[test]
     fn no_insets_yields_zero_margin() {
         let margin = insets_px_to_margin((0.0, 0.0, 0.0, 0.0), 3.0);

@@ -1,47 +1,36 @@
-//! `Node::VirtualList` の可視項目ノードをフレームをまたいで保持するプール
-//! （Issue #490 / 親 issue #83 の残課題、#487 で完了した `ScrollArea::show_viewport`
-//! 配線の仕上げ）。
+//! `Node::VirtualList` の可視項目ノードをフレームをまたいで保持するプール。
 //!
 //! `fandhe_core::ui::ListRecycler<S>` は可視ウィンドウ内の `Node<S>` をフレーム間で
-//! 再利用するキャッシュだが、フレームをまたいで保持する主体が必要になる。
-//! `render_screen<S>` は `S: 'static` を要求しない設計（`lib.rs` モジュール doc 参照）
-//! であり、egui 側の永続領域（`Ui::memory` / `Context::data`）は `'static + Any +
-//! Clone + Send + Sync` を要求するネイティブ実装のため、`Widget<S>` へ
-//! `Send + Sync` を追加するという `fandhe-core` 側のより大きな破壊的変更なしには
-//! egui 側へ `ListRecycler<S>` を保持できない。そこで本モジュールは egui の永続領域を
-//! 使わず、呼び出し側（[`crate::app::ProxyApp`] / `PrototypeApp` /
-//! 結合テストハーネス）がフィールドとして保持し、[`crate::render_screen_with_recyclers`]
-//! へ明示的に渡す設計を採る（egui 永続領域案は不採用。out-of-scope-tracking.md 対象の
-//! 再検討事項として記録済み）。
+//! 再利用するキャッシュで、フレームをまたいで保持する主体が要る。egui の永続領域
+//! （`Ui::memory` / `Context::data`）は `'static + Any + Clone + Send + Sync` を要求するが、
+//! `ListRecycler<S>` は `Clone` を実装しない。そのため egui の永続領域は使わず、呼び出し側
+//! （[`crate::app::ProxyApp`] / `PrototypeApp` / 結合テストハーネス）がフィールドとして保持し、
+//! [`crate::render_screen_with_recyclers`] へ明示的に渡す。
 //!
 //! **前提契約**: 画面は状態の純関数であること（同一
 //! [`fandhe_core::StateStore::version`] → 同一画面）。`path`（ツリー上の位置）を
-//! キーにプールを再利用するため、version が不変のままツリー構造だけが変わるケースは
-//! 契約違反として扱う（`ListRecycler::acquire` 側の version 無効化が「状態変化時は
-//! 全件再構築」を保証するため、通常の dispatch 経由の状態変化では stale ノードは
-//! 混入しない）。
+//! キーにプールを再利用するため、version が不変のままツリー構造だけが変わるケースは契約違反
+//! （dispatch 経由の状態変化では `ListRecycler::acquire` の version 無効化が全件再構築を保証する）。
 //!
 //! **ネスト対応（take/restore パターン）**: `ListRecycler::acquire` は内部スロットへの
-//! 参照 `Vec<&Node<S>>` を返すため、子ノード描画の再帰中に同じプールマップを
-//! 可変借用すると借用チェッカーに拒否される。そこで [`VirtualListRecyclers::take`] で
-//! 対象 `path` の `ListRecycler` をマップから取り出し（所有権を得る）、
-//! `acquire` と項目描画を終えてから [`VirtualListRecyclers::restore`] でマップへ戻す。
-//! 取り出されている間は当該 `path` のプールがマップから消えているだけなので、
+//! 参照 `Vec<&Node<S>>` を返すため、子ノード描画の再帰中に同じプールマップを可変借用すると
+//! 借用チェッカーに拒否される。そこで [`VirtualListRecyclers::take`] で対象 `path` の
+//! `ListRecycler` を取り出し、`acquire` と項目描画を終えてから
+//! [`VirtualListRecyclers::restore`] で戻す。取り出し中は当該 `path` のプールがマップから消えるだけで、
 //! ネストした別 `path` の再帰呼び出しは独立してマップにアクセスできる。
 //!
 //! **メモリ有界性（A05 対策）**: [`VirtualListRecyclers::begin_frame`] は前フレームで
-//! 実際に使われたプール一式を「前フレーム分」として退避し、新しいフレームの
-//! プール集合を空から開始する。フレーム中に `take` されなかった前フレームのプールは
-//! フレーム境界（次の `begin_frame` 呼び出し時）で破棄される。これによりプール数は
-//! 「直近フレームで実際に描画された `VirtualList` 数」に有界となり、画面遷移を
-//! 繰り返してもメモリが単調増加しない。
+//! 実際に使われたプール一式を「前フレーム分」として退避し、新しいフレームのプール集合を
+//! 空から開始する。フレーム中に `take` されなかった前フレームのプールは次の
+//! `begin_frame` で破棄されるため、プール数は「直近フレームで実際に描画された
+//! `VirtualList` 数」に有界となり、画面遷移を繰り返してもメモリが単調増加しない。
 
 use std::collections::BTreeMap;
 
 use fandhe_core::ui::ListRecycler;
 
 /// 画面ツリー上の `VirtualList` ごとに [`ListRecycler<S>`] をフレームをまたいで
-/// 保持するプール（Issue #490）。キーは `path`（ツリー上の兄弟内 index 列。
+/// 保持するプール。キーは `path`（ツリー上の兄弟内 index 列。
 /// `render_node` / `render_virtual_list` の `path` 引数と同じ表現）。
 ///
 /// 呼び出し元（`ProxyApp` / `PrototypeApp` / 結合テストの `build_ui_state` クロージャ）が
@@ -204,13 +193,9 @@ mod tests {
             "path_b を take しなかったフレームでは pool_count は 1 のはず"
         );
 
-        // 3 フレーム目に入ったところで、path_b が「1 フレーム前（2 フレーム目）に
-        // 一度も take されなかった前フレーム分」として破棄される
-        // （`begin_frame` は「直前の `current`」を `previous` へ退避する契約のため、
-        // 2 フレーム目の `previous`（1 フレーム目の current）にはまだ path_b が
-        // 残っており、2 フレーム目中に take すれば復元できてしまう。破棄を
-        // 確認するには、path_b を運ばなかった 2 フレーム目を経てからの
-        // 3 フレーム目まで進める必要がある）。
+        // 3 フレーム目で path_b が破棄される。2 フレーム目の `previous` には
+        // まだ path_b が残り、2 フレーム目中に take すれば復元できるため、
+        // 破棄の確認は path_b を運ばなかった 2 フレーム目を経た 3 フレーム目で行う。
         recyclers.begin_frame();
         let recycler_b = recyclers.take(&path_b);
         assert_eq!(

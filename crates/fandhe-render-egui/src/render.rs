@@ -16,52 +16,36 @@ use crate::{rgba_image, text_role};
 /// `screen` を `store` の現在状態で 1 フレーム分描画し、発生した UI イベントを
 /// `store.dispatch` へ配線する。
 ///
-/// 状態への書き込みは `fandhe_core::Event`（`ButtonClickedAt` / `TextFieldChanged`）を
-/// 経由した `StateStore::dispatch` のみに限定し、`&mut S` をこの関数の外へ
-/// 直接公開しない契約を維持する（`state::store` モジュールの設計方針を踏襲）。
-/// `Node::Widget(DialogWidget)` のパネル外タップ dismiss（Issue #739、`render_node` の
-/// 該当アーム参照）も同じ `Event::ButtonClickedAt` を `ctx.pending_events` へ積むだけで、
-/// この契約から逸脱しない。
-/// `Node::Button` / `Node::IndexedButton` / `Node::CellButton` はいずれも位置解決
-/// （`Event::ButtonClickedAt` / `ui::click_button_at`）で dispatch する
-/// （Issue #491。動的生成子内のボタンをラベル一致の非展開走査では解決できない
-/// 制約の解消。`render_node` の該当アーム参照）。
+/// - 書き込み経路: 状態への書き込みは `fandhe_core::Event` を経由した
+///   `StateStore::dispatch` のみ。`&mut S` をこの関数の外へ公開しない
+///   （`state::store` モジュールの設計方針を踏襲）。`DialogWidget` のパネル外タップ dismiss も
+///   `Event::ButtonClickedAt` を `ctx.pending_events` へ積むだけで、この契約から逸脱しない。
+/// - ボタン: `Node::Button` / `IndexedButton` / `CellButton` はいずれも位置解決
+///   （`Event::ButtonClickedAt` / `ui::click_button_at`）で dispatch する。動的生成子内の
+///   ボタンはラベル一致の非展開走査では解決できないため（`render_node` の該当アーム参照）。
+/// - 走査中は `store.state()`（共有参照）のみ借用し、発火したイベントは走査完了後に
+///   まとめて `dispatch` する。
+/// - 走査: `Screen::visit_expanded` は `List` / `VirtualList` を区別せず無条件に全展開するため、
+///   `Node::VirtualList` だけを [`render_virtual_list`]（`ScrollArea::show_viewport` +
+///   `compute_visible_range` による可視範囲限定描画）へ分岐できない。そこで [`render_node`] による
+///   自前の事前順（pre-order）再帰走査にする。走査順序と「`List` 自身は行を描かない」契約は
+///   `visit_node_expanded` と同一に保つ（TASK-1.2 の要素欠落 0 件テストが依存する）。
+///   窓掛け走査 `Screen::visit_windowed` も使えない: 可視範囲を呼び出し前に確定させる契約、
+///   単一 range を全 `VirtualList` へ一律適用する設計（ネストごとの独立スクロールと非両立）、
+///   コールバックへ絶対 index を渡さない（`id_salt` に必須）ため。
 ///
-/// 走査中は `store.state()`（共有参照）のみを借用し、発火したイベントは走査完了後に
-/// まとめて `dispatch` する（走査中に `store` を可変借用しないための実装上の制約）。
-///
-/// TASK-5.5 の残課題（#83 クローズコメント、Issue #487）: `Node::List` は
-/// `fandhe_core::ui::Screen::visit_expanded` と同じ「都度全展開」の意味論を保つため
-/// 自前で再帰展開するが、`Node::VirtualList` のみ [`render_virtual_list`]
-/// （`egui::ScrollArea::show_viewport` + `compute_visible_range` による可視範囲限定
-/// 描画）へ分岐させる必要がある。`Screen::visit_expanded` は `List`/`VirtualList` を
-/// 区別せず一律に全展開する 1 本の走査 API であり、このクロージャ内から
-/// 「`VirtualList` だけ全展開させない」制御はできない（`visit_node_expanded` は
-/// `f(node)` の後に無条件で子を展開する、screen.rs 参照）。そのため本関数は
-/// `Screen::visit_expanded` を使わず、[`render_node`] による自前の事前順（pre-order）
-/// 再帰走査へ置き換える。走査順序・「`List` 自身は行を描かない」という契約は
-/// `visit_node_expanded` と同一に保つ（TASK-1.2 の要素欠落 0 件テストが依存する契約）。
-/// なお fandhe-core 側の窓掛け走査 `Screen::visit_windowed` も本呼び出し形状には
-/// 使えない: 可視範囲 `range` を呼び出し前に確定させる契約（本関数は
-/// `ScrollArea::show_viewport` が返すビューポートから range を求める）・
-/// 単一 range を全 `VirtualList` へ一律適用する設計（ネストごとの独立スクロールと
-/// 非両立）・コールバックへ絶対 index を渡さない（`id_salt` に必須）の 3 点による。
-///
-/// `S: 'static` 境界は [`render_node`] 内の `DialogWidget<S>` への
-/// `downcast_ref`（`Any` の要件）に必要（Issue #739）。アプリ状態は通常所有型で
-/// 借用を含まないため、実務上の制約にはならない。
+/// `S: 'static` 境界は [`render_node`] 内の `DialogWidget<S>` への `downcast_ref`
+/// （`Any` の要件）に必要。アプリ状態は通常所有型で借用を含まないため、実務上の制約にはならない。
 pub fn render_screen<S: 'static>(ui: &mut egui::Ui, screen: &Screen<S>, store: &mut StateStore<S>) {
-    // `render_screen` は「フレーム跨ぎの再利用は不要な呼び出し元向けの互換ラッパー」
-    // という位置付けにする（#490）。関数ローカルの一時プールで委譲するため、
-    // 挙動は毎フレーム可視分を全件新規構築するのみに保たれる。
-    // フレーム間再利用が必要な呼び出し元は `render_screen_with_recyclers` を使う契約
-    // （`recyclers` モジュール doc・`VirtualListRecyclers` の設計判断を参照）。
+    // フレーム跨ぎの再利用が不要な呼び出し元向けの互換ラッパー。関数ローカルの一時プールへ
+    // 委譲するので、毎フレーム可視分を全件新規構築する。再利用が要る呼び出し元は
+    // `render_screen_with_recyclers` を使う（`recyclers` モジュール doc 参照）。
     let mut recyclers = VirtualListRecyclers::new();
     render_screen_with_recyclers(ui, screen, store, &mut recyclers);
 }
 
 /// 状態を反映した複製から `accessibility_label` を読む。`Tooltip::bound`・`Label::bound` 等は
-/// 本文を `sync_from_state` で初めて持つため、未反映の widget から読むと空になる（PR #1443 codex 指摘）。
+/// 本文を `sync_from_state` で初めて持つため、未反映の widget から読むと空になる。
 /// `Stack` / `Grid` / `Card` は自前のラベルを持たず、複製・sync が子の入れ子の深さに比例して
 /// 重複するだけなので、そのまま読む（`None`）。
 #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
@@ -74,7 +58,7 @@ fn synced_accessibility_label<S: 'static>(widget: &dyn Widget<S>, state: &S) -> 
     }
     let mut synced = widget.clone_box();
     synced.sync_from_state(state);
-    // Issue #1427: ソースが空の `ImageWidget`（写真選択の選ぶ前など。何も描かない）は alt の名前も出さない。
+    // ソースが空の `ImageWidget`（写真選択の選ぶ前など。何も描かない）は alt の名前も出さない。
     // `bound` は sync 前のキャッシュが空なので、sync 済みの複製で判定する。
     if synced
         .as_any()
@@ -86,7 +70,7 @@ fn synced_accessibility_label<S: 'static>(widget: &dyn Widget<S>, state: &S) -> 
     synced.accessibility_label()
 }
 
-/// [`render_screen`] のフレーム跨ぎ再利用版（#490）。`recyclers` を呼び出し側
+/// [`render_screen`] のフレーム跨ぎ再利用版。`recyclers` を呼び出し側
 /// （[`ProxyApp`](crate::app::ProxyApp) / `PrototypeApp` / 結合テストハーネス）がフィールドとして
 /// フレームをまたいで保持し、本関数へ毎フレーム渡す契約にする（`recyclers` モジュール doc
 /// 参照。egui 側の永続領域には保持しない設計判断）。
@@ -98,14 +82,14 @@ fn synced_accessibility_label<S: 'static>(widget: &dyn Widget<S>, state: &S) -> 
 /// （REQ-5 受け入れ基準「immediate mode に起因する性能劣化がないこと」）。
 ///
 /// `S: 'static` 境界は [`render_screen`] と同じ理由（`DialogWidget<S>` への
-/// `downcast_ref`、Issue #739）で必要。
+/// `downcast_ref`）で必要。
 pub fn render_screen_with_recyclers<S: 'static>(
     ui: &mut egui::Ui,
     screen: &Screen<S>,
     store: &mut StateStore<S>,
     recyclers: &mut VirtualListRecyclers<S>,
 ) {
-    // Issue #616 症状 B / #663: Linux（fcitx5 既定の XIM `PreeditNothing`）では
+    // Linux（fcitx5 既定の XIM `PreeditNothing`）では
     // egui-winit が `Preedit` を一切合成せず `Ime(Commit(s))` のみが届き、egui 側の
     // `ime_cursor_range`（既定値のまま）とカーソルが不一致で確定文字列が破棄される。
     // 描画開始前にイベント列を正規化し、この破棄を経路ごと消す
@@ -134,10 +118,9 @@ pub fn render_screen_with_recyclers<S: 'static>(
     ui.separator();
 
     let state = store.state();
-    // 見出しは固定せず本文と一緒にスクロールさせる（既存の見た目を保つ最小の変更）。
-    // VirtualList を含む画面も包む。VirtualList 側は見えている高さを上限にした内側
-    // スクロールなので、仮想化は有限の viewport で効いたまま、ボタン群を越えて外側で
-    // 一覧まで届く（Issue #77）。
+    // 見出しは固定せず本文と一緒にスクロールさせる。VirtualList を含む画面も包む。
+    // VirtualList 側は見えている高さを上限にした内側スクロールなので、仮想化は有限の
+    // viewport で効いたまま、ボタン群を越えて外側で一覧まで届く。
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         // 画面ごとに位置を分ける（共通の id だと、画面を移ったとき前の画面の位置を引き継ぐ）。
@@ -178,52 +161,41 @@ impl<S: 'static> fandhe_runtime::Renderer<S> for EguiRenderer<'_, S> {
 }
 
 /// 縦 `VirtualList` の内側スクロールの高さ上限。外側（画面ルート）スクロールで
-/// 見えている高さを使い、窓が極端に低くても数行分は確保する（Issue #77）。
+/// 見えている高さを使い、窓が極端に低くても数行分は確保する。
 fn virtual_list_max_height(ui: &egui::Ui, item_extent: f32) -> f32 {
     ui.clip_rect().height().max(item_extent * 3.0)
 }
 
-/// OS の戻る操作を検知して `Event::BackRequested` を dispatch する（Issue #726）。
+/// OS の戻る操作を検知して `Event::BackRequested` を dispatch する。
 ///
-/// [`ProxyApp`](crate::app::ProxyApp)（`ScreenSource::FromState`）が毎フレーム [`render_screen_with_recyclers`]
-/// の後に呼ぶ想定の窓口で、kittest ベースの結合テスト（`tests/screen_stack_render.rs`）からも
-/// 同じ実装を共有する（描画と戻る検知で別実装を持たない、二重管理を避ける設計判断）。
+/// [`ProxyApp`](crate::app::ProxyApp)（`ScreenSource::FromState`）が毎フレーム
+/// [`render_screen_with_recyclers`] の後に呼ぶ窓口で、kittest の結合テスト
+/// （`tests/screen_stack_render.rs`）も同じ実装を共有する（描画と戻る検知で別実装を持たない）。
 ///
-/// - `egui::Key::Escape`: macOS/Linux/Windows のデスクトップ入力
-/// - `egui::Key::BrowserBack`: Android の KEYCODE_BACK。winit 0.30 系が
-///   `NamedKey::BrowserBack` へ正規化し、egui-winit が `Key::BrowserBack` へ写像する
-///   （JNI 側の追加配線は不要）
+/// - `egui::Key::Escape`: デスクトップ入力
+/// - `egui::Key::BrowserBack`: Android の KEYCODE_BACK。winit 0.30 系が `NamedKey::BrowserBack` へ
+///   正規化し、egui-winit が `Key::BrowserBack` へ写像する（JNI 側の追加配線は不要）
 ///
 /// 発火した場合は `true` を返す（呼び出し元は戻り値を無視してよい）。
 ///
-/// `Escape` はテキスト入力欄へフォーカス中（IME 変換のキャンセル・編集の取り消し目的の
-/// 押下を含む）は戻る操作へ変換しない。フォーカス中の `Id` が `TextEdit` の状態として
-/// 保存されているか（`egui::text_edit::TextEditState::load`）で判定する。単に
-/// `ctx.memory(|m| m.focused())` の有無だけを見ると、Button 等 TextEdit 以外の
-/// ウィジェットへ Tab フォーカスした場合も Esc が除外されてしまう
-/// （Issue #726 レビュー指摘 P1）。`BrowserBack`
-/// （Android の物理戻るキー）はテキスト入力中でも常に戻る操作として扱う。
-///
-/// `Escape` は `ctx.input_mut(|i| i.consume_key(...))` で消費状態を見て判定する
-/// （`i.key_pressed` だけを見ると、Esc で閉じるオーバーレイ（`egui::Modal` の
-/// `ModalResponse::should_close` 等）が同フレーム内でその Esc を消費して閉じたあとでも、
-/// 同じ Esc が二重に画面スタックの pop へ渡ってしまう。PR #733 レビュー指摘 P1）。
-/// この関数は描画（[`render_screen_with_recyclers`]）の後に呼ぶ契約のため、描画中に
-/// オーバーレイ側が `consume_key` 済みなら、ここでの `consume_key` は false を返す。
-/// なお `egui::Popup`（コンボボックス等）の Esc クローズは egui 側が `consume_key` を
-/// 呼ばず `key_pressed` のみで判定しているため、この仕組みだけでは救えない
-/// （upstream の既知の制約）。`Menu` の描画（Issue #1429）は、Popup が Esc で閉じたと
-/// 判定したときに自分で `consume_key` して、閉じると戻るの二重発火を防ぐ。
-/// 他の部品が `egui::Popup` を使う場合も同じ対処が要る。
-///
-/// `Escape` / `BrowserBack` を長押しした場合、OS はキーリピートとして毎フレーム
-/// `Event::Key { pressed: true, repeat: true, .. }` を送り続ける（egui 0.33.3
-/// `input_state/mod.rs` の `count_and_consume_key` を実査済み。`pressed: true` のみで
-/// 一致判定しており `repeat` の値は見ない）。この関数はキーリピートのフレームでは
-/// 発火させない（[`consume_key_ignoring_repeat`] 参照）。ただし repeat のみのフレームでも
-/// 一致したイベントは consume する（consume しないまま放置すると、同じキー押下が
-/// 別のフレーム・別の判定ロジックへ漏れて二重処理される恐れがあるため、
-/// 上記コメントの「同フレーム内の二重消費を避ける」契約は保つ）。
+/// - テキスト入力中の `Escape`: IME 変換のキャンセル・編集の取り消し目的の押下を含むため、
+///   テキスト入力欄へフォーカス中は戻る操作へ変換しない。判定は、フォーカス中の `Id` が
+///   `TextEdit` の状態として保存されているか（`egui::text_edit::TextEditState::load`）で行う。
+///   `ctx.memory(|m| m.focused())` の有無だけを見ると、Button 等へ Tab フォーカスした場合も
+///   Esc が除外されてしまう。`BrowserBack` はテキスト入力中でも常に戻る操作として扱う。
+/// - 二重消費の防止: `Escape` は `ctx.input_mut(|i| i.consume_key(...))` の消費状態で判定する
+///   （`key_pressed` だけだと、Esc で閉じるオーバーレイ（`egui::Modal` の
+///   `ModalResponse::should_close` 等）が同フレームで消費した Esc まで画面スタックの pop へ
+///   渡る）。この関数は描画の後に呼ぶ契約なので、描画中に消費済みなら `consume_key` は false を返す。
+///   `egui::Popup`（コンボボックス等）の Esc クローズは egui 側が `consume_key` を呼ばず
+///   `key_pressed` のみで判定するため、この仕組みでは救えない（upstream の既知の制約）。
+///   `Menu` の描画は、Popup が Esc で閉じたと判定したときに自分で `consume_key` して
+///   二重発火を防ぐ。他の部品が `egui::Popup` を使う場合も同じ対処が要る。
+/// - キーリピート: `Escape` / `BrowserBack` の長押しで OS は毎フレーム
+///   `Event::Key { pressed: true, repeat: true, .. }` を送る（egui 0.33.3 `input_state/mod.rs`
+///   の `count_and_consume_key` は `pressed: true` のみで一致判定し `repeat` を見ない）。
+///   リピートのフレームでは発火させない（[`consume_key_ignoring_repeat`] 参照）が、
+///   一致したイベントは consume する（放置すると別のフレーム・別の判定ロジックへ漏れて二重処理される）。
 pub fn dispatch_back_if_requested<S>(
     ctx: &egui::Context,
     screen: &Screen<S>,
@@ -237,30 +209,24 @@ pub fn dispatch_back_if_requested<S>(
 /// [`dispatch_back_if_requested`] の doc のとおり。画面が処理しなかった戻る操作を親（[`crate::Menu`]）へ
 /// 渡すため、[`crate::ProxyApp`] は判定と画面への配送を分けて呼ぶ。毎フレーム呼ぶ契約も同じ。
 pub(crate) fn take_back_request(ctx: &egui::Context) -> bool {
-    // Cursor Bugbot 指摘（PR #733）: `egui::Memory::set_focus_lock_filter`（`escape: true`
-    // をテキスト入力へ適用する箇所、`Node::TextField` 描画部）は
-    // `had_focus_last_frame(id) && has_focus(id)` の両方を満たすフレームでしか
-    // filter を書き換えない（egui 0.33.3 `memory/mod.rs` L860 実査済み）。フォーカス
-    // 獲得直後の 1 フレーム（`had_focus_last_frame` が false）は素通りし、
-    // 続く 1 フレームも `Focus::begin_pass`（同 L525〜）が Esc を「filter 未設定」として
-    // 先に消費してフォーカスを剥奪してしまうため、結局 filter が有効になるまでの間に
-    // 最短で 1 フレーム、`escape: true` を適用できない隙間ができる。このフレームでは
-    // `ctx.memory(|m| m.focused())` が既に `None` を返すため、直後の判定だけでは
-    // 検知できない。そこで「直前にこの関数を呼んだフレームでテキスト入力が
-    // フォーカスしていたか」を `text_input_focused_last_frame_id` の一時領域に
-    // 記録し、フォールバックとして OR する（剥奪される直前のフレームの情報を補う）。
+    // `egui::Memory::set_focus_lock_filter`（`escape: true` をテキスト入力へ適用する箇所、
+    // `Node::TextField` 描画部）は `had_focus_last_frame(id) && has_focus(id)` を満たす
+    // フレームでしか filter を書き換えない（egui 0.33.3 `memory/mod.rs` L860）。
+    // フォーカス獲得直後の 1 フレームは素通りし、続く 1 フレームも `Focus::begin_pass`
+    // （同 L525〜）が Esc を「filter 未設定」として先に消費してフォーカスを剥奪するため、
+    // filter が有効になるまで `escape: true` を適用できない隙間が最短 1 フレームある。
+    // そのフレームは `ctx.memory(|m| m.focused())` が既に `None` を返し、直後の判定では検知できない。
+    // そこで「直前にこの関数を呼んだフレームでテキスト入力がフォーカスしていたか」を
+    // `text_input_focused_last_frame_id` の一時領域に記録し、フォールバックとして OR する。
     //
-    // codex-review 指摘 P2（PR #733）: この関数は [`app::ProxyApp::update`] から
-    // 毎フレーム呼ばれる契約のため（同関数のコメント参照）、一時領域は
-    // 「今フレームの生の判定結果」で必ず毎回上書きする。「読み出し → 今フレームの
-    // 生の判定 → 書き込み」の順で必ず両方行うことで、フォールバックの寿命を
-    // 厳密に 1 フレームへ限定する（この順序を崩すと、Tab/クリックで Button 等へ
-    // フォーカスを移した直後のフレームでも古い `true` が読まれ、Esc が誤って
-    // 無視される）。
+    // この関数は [`app::ProxyApp::update`] から毎フレーム呼ばれる契約なので、一時領域は
+    // 「読み出し → 今フレームの生の判定 → 書き込み」の順で毎回上書きし、フォールバックの
+    // 寿命を 1 フレームに限定する（崩すと、Tab/クリックで Button 等へフォーカスを移した
+    // 直後も古い `true` が読まれ、Esc が誤って無視される）。
     let focused_now = ctx.memory(|m| m.focused());
     let text_input_focused_now =
         focused_now.is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some());
-    // 「読み出し → 今フレームの生の判定で上書き」を必ず両方行う（P2 是正）。
+    // 読み出しと上書きを必ず両方行う（上のコメント参照）。
     let focused_last_frame = ctx.data_mut(|d| {
         let id = text_input_focused_last_frame_id();
         let previous = d.get_temp::<bool>(id).unwrap_or(false);
@@ -285,7 +251,7 @@ pub(crate) fn take_back_request(ctx: &egui::Context) -> bool {
 
 /// [`dispatch_back_if_requested`] が「直前フレームでテキスト入力がフォーカスしていたか」を
 /// 一時記憶するための `egui::Id`。`Node::TextField` 描画部（本ファイル）が書き込み、
-/// `dispatch_back_if_requested` が読んで消費する（Cursor Bugbot 指摘、PR #733）。
+/// `dispatch_back_if_requested` が読んで消費する。
 fn text_input_focused_last_frame_id() -> egui::Id {
     egui::Id::new("fandhe_egui_proxy_text_input_focused_last_frame")
 }
@@ -323,7 +289,7 @@ fn consume_key_ignoring_repeat(
 }
 
 /// IME の `Commit` 直前に同一文字列の `Preedit` を合成注入し、カーソルが先頭以外の
-/// ときに確定文字列が無言で破棄される問題を防ぐ（Issue #616 症状 B / #663）。
+/// ときに確定文字列が無言で破棄される問題を防ぐ。
 /// [`render_screen_with_recyclers`] の描画開始前にイベント列へ適用する。
 ///
 /// ## 機序（egui-winit 0.33.3 / egui 0.33.3 のソース実査で確認済み）
@@ -409,12 +375,12 @@ fn render_node<S: 'static>(
         }
         Node::DynamicText { get } => {
             // `Node::Text` と同じラベル描画。都度 `get(state)` を評価するため
-            // 状態変化にフレームごと追随する（Issue #581、node.rs 参照）。
+            // 状態変化にフレームごと追随する（node.rs 参照）。
             ui.label(get(state));
         }
         Node::StyledText { role, get } => {
             // `role` に応じた色解決（`TokenResolver` 経由、macOS/Android では live
-            // region 公開も行う）は `text_role.rs` に委譲する（#813 で解決済み）。
+            // region 公開も行う）は `text_role.rs` に委譲する。
             text_role::styled_label(ui, *role, get(state));
         }
         Node::TextField { label, get, .. } => {
@@ -422,31 +388,23 @@ fn render_node<S: 'static>(
             ui.horizontal(|ui| {
                 let label_response = ui.label(label);
                 // `labelled_by` で隣接ラベルをアクセシブルネームとして関連付ける
-                // （AccessKit ツリー上でラベル文字列から入力欄自体を検索できるようにする。
-                // egui_kittest の `get_by_label` は本関連付けに依存するため必須）。
-                // Issue #614: 既定の `text_edit_singleline` は Enter を
-                // `TextEdit::return_key`（既定 Some(Enter)）にマッチさせて
-                // `surrender_focus` する（egui 0.33.3 builder.rs L1006-1018）。
-                // IME の確定操作も Enter キーのため、日本語入力中は一語確定
-                // するたびに入力欄からフォーカスが外れ連続入力できなくなる。
-                // `return_key(None)` で当該分岐自体を無効化し、単一行
-                // TextField 上の Enter を no-op（フォーカス維持・改行なし）
-                // にする。フォーカス離脱は Tab / クリックのみが担う。
+                // （AccessKit ツリー上でラベル文字列から入力欄を検索できる。egui_kittest の
+                // `get_by_label` はこの関連付けに依存する）。
+                // 既定の `text_edit_singleline` は Enter を `TextEdit::return_key`（既定 Some(Enter)）に
+                // マッチさせて `surrender_focus` する（egui 0.33.3 builder.rs L1006-1018）。IME の確定
+                // 操作も Enter なので、日本語入力中は一語確定するたびにフォーカスが外れ連続入力できなくなる。
+                // `return_key(None)` でその分岐を無効化し、単一行 TextField の Enter を no-op
+                // （フォーカス維持・改行なし）にする。フォーカス離脱は Tab / クリックのみが担う。
                 let field_response = ui
                     .add(egui::TextEdit::singleline(&mut buffer).return_key(None))
                     .labelled_by(label_response.id);
-                // Issue #726 codex-review 指摘: egui は `TextEdit` の既定設定
-                // （`EventFilter::escape == false`）では Esc 押下時に
-                // `Memory::begin_pass` がユーザーコードより先にフォーカスを
-                // 剥奪してしまう（IME 変換・編集キャンセル目的の Esc と区別できない）。
-                // このため `dispatch_back_if_requested`（同ファイル下部）が
-                // 「Esc 時にテキスト入力がフォーカス中か」を見ようとしても、
-                // 見た時点で既にフォーカスが外れており判定できない。
-                // フォーカス確定後（前フレームと今フレームの双方でフォーカス中）に
-                // `escape: true` を明示指定し、Esc を「消費されたが no-op」として
-                // TextField 側に留め、egui 自身の自動デフォーカスを止める
-                // （`set_focus_lock_filter` は初回フォーカス直後の 1 フレームは
-                // 適用されない egui 側の設計のため、以降のフレームで確実に効く）。
+                // egui は `TextEdit` の既定（`EventFilter::escape == false`）では Esc 押下時に
+                // `Memory::begin_pass` がユーザーコードより先にフォーカスを剥奪する（IME 変換・編集
+                // キャンセル目的の Esc と区別できない）。そのため `dispatch_back_if_requested` が
+                // 「Esc 時にテキスト入力がフォーカス中か」を見た時点では既にフォーカスが外れている。
+                // フォーカス確定後（前フレームと今フレームの双方でフォーカス中）に `escape: true` を
+                // 明示し、Esc を「消費されたが no-op」として TextField 側に留める
+                // （`set_focus_lock_filter` は初回フォーカス直後の 1 フレームは適用されない）。
                 ui.memory_mut(|memory| {
                     memory.set_focus_lock_filter(
                         field_response.id,
@@ -456,15 +414,10 @@ fn render_node<S: 'static>(
                         },
                     );
                 });
-                // Cursor Bugbot 指摘（PR #733）: 上の `set_focus_lock_filter` の
-                // ガード（`had_focus_last_frame && has_focus`）が満たされず filter が
-                // まだ効いていないフレームでは、`egui::Memory::begin_pass` が
-                // ここへ到達する前に Esc でフォーカスを剥奪済みになる場合がある。
-                // このフレームでは `field_response.has_focus()` も既に `false` を返すため、
-                // 剥奪される直前のフレームの情報は `dispatch_back_if_requested` 側が
-                // 自前で 1 フレーム分だけ持ち越して補う（codex-review 指摘 P2、
-                // detail は同関数のコメント参照。記録・参照とも同関数へ一本化しており、
-                // ここでは一時領域への書き込みを行わない）。
+                // 上の filter がまだ効いていないフレームでは、`egui::Memory::begin_pass` がここへ到達
+                // する前に Esc でフォーカスを剥奪済みで、`field_response.has_focus()` も既に `false`
+                // になる。その 1 フレーム分の情報は `take_back_request` が自前で持ち越して補う
+                // （記録・参照とも同関数へ一本化しており、ここでは一時領域へ書き込まない）。
                 if field_response.changed() {
                     ctx.pending_events.push(Event::TextFieldChanged {
                         label: label.clone(),
@@ -474,13 +427,11 @@ fn render_node<S: 'static>(
             });
         }
         Node::Button { label, .. } => {
-            // Issue #491: 動的生成子（`List`/`VirtualList`）内のボタンをラベル一致の
-            // 非展開走査（`Event::ButtonClicked`）では解決できないため、位置解決
-            // （`Event::ButtonClickedAt` / `ui::click_button_at`）へ統一する。トップレベル
-            // に置かれた既存のボタンも同じ経路（`path` 長 1）を通るが、`click_button_at`
-            // はラベル一致の整合性ガードを最終的に必ず通すため、既存の「ラベル一致で
-            // 発火する」挙動自体は変わらない（`path` はレンダラが構築する一意な位置を
-            // 使うだけで、二重解決や意味論変更を持ち込まない）。
+            // 動的生成子（`List`/`VirtualList`）内のボタンはラベル一致の非展開走査
+            // （`Event::ButtonClicked`）では解決できないため、位置解決
+            // （`Event::ButtonClickedAt` / `ui::click_button_at`）へ統一する。トップレベルの
+            // ボタンも同じ経路（`path` 長 1）を通るが、`click_button_at` はラベル一致の
+            // 整合性ガードを必ず通すので、「ラベル一致で発火する」挙動は変わらない。
             if ui.button(label).clicked() {
                 ctx.pending_events.push(Event::ButtonClickedAt {
                     label: label.clone(),
@@ -489,7 +440,7 @@ fn render_node<S: 'static>(
             }
         }
         Node::IndexedButton { label, .. } | Node::CellButton { label, .. } => {
-            // `CellButton`（Issue #1288）も同じ。行・列は葉ノードが持つ。
+            // `CellButton` も同じ。行・列は葉ノードが持つ。
             // 動的生成子が埋め込んだ index はノード自身が保持しているため、
             // dispatch 側は `path` のみで対象ノードへ再到達すればよい
             // （`click_button_at` が葉ノードから `index` を取り出して `on_click` へ渡す）。
@@ -502,7 +453,7 @@ fn render_node<S: 'static>(
         }
         Node::List { expand, axis } => {
             // `List` 自身は行を描かない。子ノードを都度全展開し、`axis` に従って並べる
-            // （Issue #1288。`Screen::visit_node_expanded` と同じ事前順の契約）。
+            // （`Screen::visit_node_expanded` と同じ事前順の契約）。
             render_children(ui, *axis, &expand(state), state, path, ctx);
         }
         Node::Row { children, .. } => {
@@ -551,51 +502,27 @@ fn render_node<S: 'static>(
         }
         Node::RgbaImage { pixels, alt } => rgba_image::show(ui, pixels, alt, path),
         Node::Widget(widget) => {
-            // `Widget<S>` トレイトオブジェクトの実描画配線は、`DialogWidget`（S47、
-            // Issue #739）と `Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton`
-            // （Issue #806・親 #804）・`ProgressBar` / `Spinner` / `Separator`（Issue #1428）・
-            // `Menu` / `Tabs`（Issue #1429）・`Stack` / `Grid` / `Card` / `Tooltip`（Issue #1430）・
-            // `Label` / `ImageWidget`（Issue #1427）・`Icon`（Issue #1437）を配線済み（下記ブロック参照）。
-            // それ以外の具象型（レイアウトプロトコル S4 等が未確定）は引き続き
-            // AX ノード公開のみに留める（TASK-8.3-S2、Issue #97、
-            // out-of-scope-tracking.md 対象）。
+            // `Widget<S>` トレイトオブジェクトの実描画は、`DialogWidget`・`Checkbox` / `ToggleSwitch` /
+            // `Slider` / `RadioButton`・`ProgressBar` / `Spinner` / `Separator`・`Menu` / `Tabs`・
+            // `Stack` / `Grid` / `Card` / `Tooltip`・`Label` / `ImageWidget`・`Icon` を下記ブロックで配線している。
+            // それ以外の具象型（レイアウトプロトコル S4 等が未確定）は AX ノード公開のみに留める
+            // （TASK-8.3-S2、out-of-scope-tracking.md 対象）。
             //
-            // AX ツリーへの公開は TASK-9.1-S2（REQ-9、Issue #215）で配線した。
-            // `accessibility_role()` / `accessibility_label()` / `interaction_state()`
-            // は `&self` 経由のみで済むため、上記の未配線契約に抵触しない。
-            // S1（#214）で macOS 通常ビルドの eframe "accesskit" feature を有効化した
-            // （`Cargo.toml` の `cfg(target_os = "macos")` 専用 target 分岐参照）。
-            // Linux CI は `target_os = "macos"` に一致しないため本ブロックは
-            // コンパイル対象外となり、CI を壊さない（macOS 実機での VoiceOver 読み上げ
-            // 確認は人間担当、S3 レポート §5・Issue #216 の reopen 運用で引き継ぐ、
-            // out-of-scope-tracking.md 対象）。
+            // AX ツリーへの公開（REQ-9）は macOS・Android（GameActivity 方式）・Windows（ナレーター）で
+            // 同じ経路を使う。`accessibility_role()` / `accessibility_label()` / `interaction_state()` は
+            // `&self` 経由のみで済み、上記の未配線契約に抵触しない。`Cargo.toml` の
+            // `cfg(target_os = ...)` 分岐で eframe "accesskit"（Android は加えて accesskit_winit の
+            // "accesskit_android"）を有効化している。Linux CI は一致せず本ブロックはコンパイル対象外。
+            // VoiceOver・TalkBack・ナレーターの実機読み上げ確認は人間担当で未確認
+            // （out-of-scope-tracking.md 対象）。
+            // 呼び出しは `dyn Widget<S>` 経由のメソッド解決なので、トレイト自体の `use`
+            // （`use fandhe_core::Widget as _;`）は要らない。
             //
-            // TASK-9.3-S2（REQ-9 / M4、Issue #243）: Android（GameActivity 方式、#242）
-            // 向けにも同じ AX ノード公開経路を展開する。`Cargo.toml` の
-            // `cfg(target_os = "android")` 分岐で eframe "accesskit" +
-            // accesskit_winit "accesskit_android" を有効化済みで、
-            // `accesskit_node_builder` 呼び出しは macOS と同一の `&self` 経由のみのため
-            // 追加配線は不要。
-            // TalkBack 実機での読み上げ確認は S3（#244、人間担当）へ引き継ぐ。
-            //
-            // Issue #1001（REQ-9）: Windows（ナレーター）向けにも同じ AX ノード公開経路を
-            // 展開する。`Cargo.toml` の `cfg(target_os = "windows")` 分岐で eframe
-            // "accesskit" を有効化済みで、`accesskit_node_builder` 呼び出しは
-            // macOS / Android と同一の `&self` 経由のみのため追加配線は不要。ナレーター
-            // 実機での読み上げ確認は人間担当（実機・msvc 環境がないため未確認、
-            // out-of-scope-tracking.md 対象）。
-            // 呼び出しは `dyn Widget<S>` トレイトオブジェクト経由のメソッド解決であり、
-            // ジェネリック境界（`T: Widget<S>`）と異なりトレイト自体のスコープ内 `use` を
-            // 要求しない（Rust の trait object メソッド解決の仕様）。そのため
-            // `use fandhe_core::Widget as _;` は不要（unused import 警告を検証で確認済み）。
-            //
-            // Issue #806: `Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton` は
-            // egui 標準部品（下記ブロック）が自前で正しい accesskit ノード（role・label）
-            // を生成する。この 4 型（と #1428 の `ProgressBar` / `Spinner`、#1429 の `Menu` / `Tabs`）に対して以下の合成 AX ノードも重ねて登録すると、
-            // 同一ラベル・同一 role のノードが 2 つ存在することになり
-            // `egui_kittest::get_by_label` 等が一意に解決できなくなる（実測で確認済み）。
-            // `as_any` は型判定のみに使い、クローン前の `widget` から直接呼べる
-            // （`sync_from_state` 前でも型自体は変わらない）。
+            // `Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton` は egui 標準部品（下記ブロック）が
+            // 自前で正しい accesskit ノード（role・label）を生成する。この 4 型と `ProgressBar` /
+            // `Spinner` / `Menu` / `Tabs` / `Label` に合成 AX ノードを重ねると、同一ラベル・同一 role の
+            // ノードが 2 つになり `egui_kittest::get_by_label` 等が一意に解決できなくなる。
+            // `as_any` は型判定のみに使い、クローン前の `widget` から直接呼べる。
             #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
             let is_natively_rendered = widget.as_any().is_some_and(|any| {
                 any.is::<Checkbox<S>>()
@@ -608,7 +535,7 @@ fn render_node<S: 'static>(
                     || any.is::<Tabs<S>>()
                     || any.is::<Label<S>>()
             });
-            // `Stack` / `Grid` / `Card` / `Tooltip`（Issue #1430）は egui のレイアウト部品で描くが、
+            // `Stack` / `Grid` / `Card` / `Tooltip` は egui のレイアウト部品で描くが、
             // AX は上の合成ノード（Stack・Grid・Card は Group、Tooltip は Tooltip の役割）を残す。
             // 子が自分の AX ノードを出すので二重にはならない。
             #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
@@ -617,7 +544,7 @@ fn render_node<S: 'static>(
                 let role = widget.accessibility_role();
                 let label = synced_accessibility_label(widget.as_ref(), state);
                 let interaction = widget.interaction_state();
-                // Issue #1437: ラベルが空の `Icon` は装飾用。名前のない Image ノードを作って読み上げに混ぜない。
+                // ラベルが空の `Icon` は装飾用。名前のない Image ノードを作って読み上げに混ぜない。
                 let decorative_icon =
                     label.is_none() && widget.as_any().is_some_and(|any| any.is::<Icon<S>>());
                 if !decorative_icon {
@@ -631,21 +558,18 @@ fn render_node<S: 'static>(
                 }
             }
 
-            // `DialogWidget`（S47）・`Checkbox` / `ToggleSwitch` / `Slider` /
-            // `RadioButton`（Issue #806）・`ProgressBar` / `Spinner` / `Separator`（Issue #1428）・
-            // `Menu` / `Tabs`（Issue #1429）・`Label` / `ImageWidget`（Issue #1427）・`Icon`（Issue #1437）を実描画する。`Checkbox` とは別系統の自己完結型
-            // `CheckboxWidget`（`checkbox.rs`）は未配線のまま（#806 のスコープ外）。reconcile 契約
-            // （`Widget::sync_from_state` は `&mut self` を要求し `&Node<S>` の
-            // 共有参照走査からは呼べない、`widget.rs` doc 参照）を満たすため
-            // `clone_box` したクローンへ `sync_from_state` を適用してから
-            // `as_any().downcast_ref` で具象型を取り出す。`DialogWidget::children`
-            // 自体は `open_source` から直接開閉を判定するため sync 前の `widget` からでも
-            // 正しく子を返すが（`dialog_widget.rs` doc 参照）、他フィールド
-            // （title/body/dismiss_label のキャッシュ値）は sync 済みクローンで
-            // 読むという契約に統一する。
-            // Issue #1430: `Stack` / `Grid` / `Card` は自身が読む値（向き・間隔・列数・余白）が
-            // 状態に依存せず、子は下の `render_node` が 1 つずつ `sync_from_state` するため、sync 前の
-            // `widget` から downcast する。ここで全体を複製・sync すると入れ子の深さに比例して重複する。
+            // `DialogWidget`・`Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton`・
+            // `ProgressBar` / `Spinner` / `Separator`・`Menu` / `Tabs`・`Label` / `ImageWidget`・`Icon`
+            // を実描画する。`Checkbox` とは別系統の自己完結型 `CheckboxWidget`（`checkbox.rs`）は
+            // 未配線のまま（#806 のスコープ外）。reconcile 契約（`Widget::sync_from_state` は
+            // `&mut self` を要求し `&Node<S>` の共有参照走査からは呼べない、`widget.rs` doc 参照）を
+            // 満たすため、`clone_box` したクローンへ `sync_from_state` を適用してから
+            // `as_any().downcast_ref` で具象型を取り出す。`DialogWidget::children` は `open_source`
+            // から直接開閉を判定するため sync 前でも正しく子を返すが（`dialog_widget.rs` doc 参照）、
+            // 他フィールド（title/body/dismiss_label のキャッシュ値）は sync 済みクローンで読む契約に統一する。
+            // `Stack` / `Grid` / `Card` は自身が読む値（向き・間隔・列数・余白）が状態に依存せず、
+            // 子は下の `render_node` が 1 つずつ `sync_from_state` するため、sync 前の `widget` から
+            // downcast する（全体を複製・sync すると入れ子の深さに比例して重複する）。
             // 子は `Widget::children`（`child_nodes`）と同じ並びで `render_node` へ再帰する。path は
             // `path + 子の添字` で `resolve_node_at` の降下規則と一致し、子の操作は
             // `WidgetValueChanged { path }` として `set_widget_value_at` へ届く。
@@ -715,28 +639,22 @@ fn render_node<S: 'static>(
                     let dismiss_label = dialog.dismiss_label().to_string();
                     let is_modal = dialog.is_modal();
                     let disabled = dialog.interaction_state().disabled;
-                    // 表示は `content_nodes` 経由（`disabled` を見ず開状態なら常に
-                    // 返す、`dialog_widget.rs` の PR #792 codex-review 指摘 A 対応）。
-                    // `Widget::children` は disabled 中に空を返す契約に変わったため
-                    // （同ファイル参照）、表示用途では使えない。
+                    // 表示は `content_nodes` 経由（`disabled` を見ず開状態なら常に返す、
+                    // `dialog_widget.rs` 参照）。`Widget::children` は disabled 中に空を返す
+                    // 契約のため、表示用途では使えない。
                     let children = dialog.content_nodes(state);
 
-                    // パネル外タップ（backdrop クリック）を、パネル内の
-                    // `dismiss_label` と同名 `Node::Button` の path へ変換する
-                    // （既存の legacy button bridge 契約、`dialog_widget.rs` モジュール
-                    // doc 参照）。同名ボタンが無い場合は `Event::ButtonClicked`
-                    // （非展開走査 `click_button`）へフォールバックしない（security-auditor
-                    // 指摘・A08）: `ButtonClicked` はラベル一致のみで木を走査し任意位置の
-                    // 同名ボタンを発火させ得るため、path + label で対象を一意に絞る
-                    // `ButtonClickedAt` 経路に限定する。外側タップで閉じたい画面は
+                    // パネル外タップ（backdrop クリック）を、パネル内の `dismiss_label` と同名
+                    // `Node::Button` の path へ変換する（legacy button bridge 契約、`dialog_widget.rs`
+                    // モジュール doc 参照）。同名ボタンが無い場合は `Event::ButtonClicked`
+                    // （非展開走査 `click_button`）へフォールバックしない（A08）: `ButtonClicked` は
+                    // ラベル一致のみで木を走査し任意位置の同名ボタンを発火させ得るため、path + label で
+                    // 対象を一意に絞る `ButtonClickedAt` 経路に限定する。外側タップで閉じたい画面は
                     // `with_content` の子に `dismiss_label` と同名の `Button` を置く契約とする。
-                    // `content_nodes` の列挙 index で探すが、`resolve_node_at`
-                    // （`click_button_at` の内部実装）が実際に辿るのは
-                    // `Widget::children` の列挙であり、非 disabled 時は `children`
-                    // （disabled 中は空を返す）と `content_nodes` の列挙順・要素は
-                    // 一致する（`dialog_widget.rs` の `children` 実装が非 disabled 時に
-                    // `content_nodes` へ委譲するため）。よってこの index は非 disabled
-                    // 時のみ実際に解決可能な path になる。
+                    // `content_nodes` の列挙 index で探すが、`resolve_node_at`（`click_button_at` の内部実装）
+                    // が辿るのは `Widget::children` の列挙で、非 disabled 時は `content_nodes` と列挙順・要素が
+                    // 一致する（`dialog_widget.rs` の `children` が非 disabled 時に `content_nodes` へ委譲する）。
+                    // よってこの index が実際に解決できる path になるのは非 disabled 時のみ。
                     let dismiss_event =
                         children
                             .iter()
@@ -754,9 +672,8 @@ fn render_node<S: 'static>(
                             });
 
                     // パネル本体の内容（見出し・本文・子）を描画する。子だけを
-                    // `add_enabled_ui(!disabled, ..)` で包み、disabled 中はクリックが
-                    // egui 側で発火しないようにする（見た目は維持、PR #792
-                    // codex-review 指摘 A）。モーダル・非モーダル両経路で共有する。
+                    // `add_enabled_ui(!disabled, ..)` で包み、disabled 中はクリックが egui 側で
+                    // 発火しないようにする（見た目は維持）。モーダル・非モーダル両経路で共有する。
                     let panel_content = |ui: &mut egui::Ui, ctx: &mut RenderContext<S>| {
                         ui.heading(&title);
                         if !body.is_empty() {
@@ -778,8 +695,7 @@ fn render_node<S: 'static>(
                         let modal =
                             egui::Modal::new(modal_id).show(ui.ctx(), |ui| panel_content(ui, ctx));
 
-                        // backdrop dismiss は disabled 中は積まない（入力遮断、
-                        // PR #792 codex-review 指摘 A）。
+                        // backdrop dismiss は disabled 中は積まない（入力遮断）。
                         if !disabled && modal.backdrop_response.clicked() {
                             if let Some(dismiss_event) = dismiss_event {
                                 ctx.pending_events.push(dismiss_event);
@@ -787,8 +703,7 @@ fn render_node<S: 'static>(
                         }
                     } else {
                         // 非モーダル: `egui::Modal` は常に backdrop（クリックブロック
-                        // 用の透明スクリム）を持つため使えない（PR #792 codex-review
-                        // 指摘 B）。`egui::Area` + `Frame::popup` で背景入力を遮断
+                        // 用の透明スクリム）を持つため使えない。`egui::Area` + `Frame::popup` で背景入力を遮断
                         // しないパネルとして描く（backdrop なし・dismiss なし）。
                         egui::Area::new(modal_id)
                             .order(egui::Order::Foreground)
@@ -839,8 +754,7 @@ fn render_node<S: 'static>(
                         // （`toggle_switch` 関数参照）ため、隣接ラベルを紐付けないと
                         // `egui_kittest::get_by_label` でこの部品を一意に特定できない。
                         // ラベルは `Sense::click()` を付けて、`Checkbox` / `RadioButton`
-                        // と同じく文字を押しても切り替わるようにする（Bugbot 指摘、
-                        // PR #809）。
+                        // と同じく文字を押しても切り替わるようにする。
                         let label_response =
                             ui.add(egui::Label::new(ts.label_text()).sense(egui::Sense::click()));
                         let toggle_response =
@@ -868,16 +782,15 @@ fn render_node<S: 'static>(
                     let mut slider = egui::Slider::new(&mut value, sl.min()..=sl.max())
                         .text(sl.label_text())
                         // 既定の `SliderClamping::Always` は描画するだけで現在値を
-                        // step 境界へ丸め直し `changed()` を立てる（Bugbot 指摘 P1、
-                        // PR #809）。ユーザー編集時のみ丸め・clamp する `Edits` にし、
-                        // 「表示するだけで値が書き変わる」事故を防ぐ。
+                        // step 境界へ丸め直し `changed()` を立てる。ユーザー編集時のみ
+                        // 丸め・clamp する `Edits` にし、「表示するだけで値が書き変わる」事故を防ぐ。
                         .clamping(egui::SliderClamping::Edits);
                     if let Some(step) = sl.step() {
                         slider = slider.step_by(step as f64);
                     }
                     // ドラッグ中は毎フレーム dispatch される。次フレームで
                     // `sync_from_state` 経由の状態値へ再読込されるため、
-                    // 連続ドラッグでも取りこぼしなく反映される（Issue #806）。
+                    // 連続ドラッグでも取りこぼしなく反映される。
                     if ui.add(slider).changed() {
                         ctx.pending_events.push(Event::WidgetValueChanged {
                             id: widget.id(),
@@ -904,7 +817,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<ProgressBar<S>>())
             {
-                // Issue #1428: 表示専用。`fraction()` は sync 済みで 0.0..=1.0 の有限値
+                // 表示専用。`fraction()` は sync 済みで 0.0..=1.0 の有限値
                 // （NaN・±∞・範囲外は `ProgressBar` 側で正規化済み）。% は `paint()` と同じ
                 // 四捨五入。ラベルがあれば「ラベル 42%」の 1 文字列にして棒の上に重ねる。
                 // AX は egui の `ProgressBar` / `Spinner` が自前のノードを出すため、合成ノードは
@@ -936,13 +849,13 @@ fn render_node<S: 'static>(
                 )))]
                 let _ = response;
             } else if synced.as_any().is_some_and(|any| any.is::<Spinner<S>>()) {
-                // Issue #1428: egui の `Spinner` は自分で再描画を要求する。
+                // egui の `Spinner` は自分で再描画を要求する。
                 ui.add(egui::Spinner::new());
             } else if let Some(sep) = synced
                 .as_any()
                 .and_then(|any| any.downcast_ref::<Separator<S>>())
             {
-                // Issue #1428: 太さ（`thickness`）は egui の `Separator` に相当する指定が無いため
+                // 太さ（`thickness`）は egui の `Separator` に相当する指定が無いため
                 // 反映しない。縦線は親の主方向が横のとき（`Node::Row` 内）だけ。縦の主方向で
                 // 縦線を置くと後続の部品が 1 画面分押し出されるため横線にする。
                 // AX は `ImageWidget` の分岐と同じく、egui の `Separator` が AX ノードを出さないため
@@ -958,7 +871,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<Menu<S>>())
             {
-                // Issue #1429: 開閉と選択は状態が正。トリガー押下は `Bool(!open)`、項目の選択は
+                // 開閉と選択は状態が正。トリガー押下は `Bool(!open)`、項目の選択は
                 // `Index(i)`（`Menu::apply_value` が選択と閉じるのを続けて書く）、外側クリック・Esc は
                 // `Bool(false)` を積む。ポップアップの開閉は egui のメモリではなく `open` で決める。
                 let disabled = widget.interaction_state().disabled;
@@ -1030,7 +943,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<Tabs<S>>())
             {
-                // Issue #1429: 見出しを横に並べ（幅を超えたら折り返す）、押したタブの index を
+                // 見出しを横に並べ（幅を超えたら折り返す）、押したタブの index を
                 // `WidgetValue::Index` で積む。選択中の見た目は `selectable_label` の選択状態で出す。
                 // 中身（`Tabs::with_content`）は描かない。画面側が選択中の状態を読んで出し分ける。
                 let disabled = widget.interaction_state().disabled;
@@ -1098,7 +1011,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<ImageWidget<S>>())
             {
-                // Issue #1103: 識別子が `image_store` の画像と一致するときだけ実画素を描く
+                // 識別子が `image_store` の画像と一致するときだけ実画素を描く
                 // （復号確認済みの画像のみが置かれる）。無ければ alt を文字で描く（下記。ソースが空なら何も描かない）。
                 // AX は上の合成ノード（role Image + `ImageWidget::accessibility_label` の alt）を使うため
                 // `is_natively_rendered` には足さない。
@@ -1109,9 +1022,9 @@ fn render_node<S: 'static>(
                             .max_height(320.0),
                     );
                 } else if !img.source_text().is_empty() {
-                    // Issue #1427: 識別子を示したのに画素が置かれていないとき（保管所は識別子ごとの画素だけを持ち、パスや
-                    // URL は読み込まない。容量超過で追い出された行もここへ来る）、何も出さず黙らせず alt を文字で出す。ソースが空のとき
-                    // （写真選択の選ぶ前など）は従来どおり何も描かない。
+                    // 識別子を示したのに画素が置かれていないとき（保管所は識別子ごとの画素だけを持ち、パスや
+                    // URL は読み込まない。容量超過で追い出された行もここへ来る）、alt を文字で出す。
+                    // ソースが空のとき（写真選択の選ぶ前など）は何も描かない。
                     // `ui.label` は AX に Label ノードを出し、合成の Image ノード（alt）と二重に読まれるため、
                     // AX ノードを作らずに galley を直接描く。
                     let galley = egui::WidgetText::from(img.alt_text()).into_galley(
@@ -1128,7 +1041,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<Icon<S>>())
             {
-                // Issue #1437: `IconName` の記号（`IconName::glyph`）を記号専用の family
+                // `IconName` の記号（`IconName::glyph`）を記号専用の family
                 // （`font::icon_font_family`。CJK を入れず emoji-icon-font・Noto Emoji だけ。全名前に字形があることは `icon_render` が確かめる）で
                 // 一辺 `icon_size` の正方形の中央に描く。`bound` の sync 前（名前なし）は場所だけ取って描かない。
                 // 文字は painter で直接描くので AX ノードは増えず、読み上げは上の合成ノード
@@ -1149,7 +1062,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<Label<S>>())
             {
-                // Issue #1427: `Label`（`Stack` 等のコンテナの子として置く文字）。`Node::Text` /
+                // `Label`（`Stack` 等のコンテナの子として置く文字）。`Node::Text` /
                 // `Node::DynamicText` と同じ `ui.label` で、`sync_from_state` 済みの複製から読むため
                 // `Label::bound` は状態変化に追随する。egui の label が自前で AX ノードを出すので
                 // 合成ノードは重ねない（上の `is_natively_rendered`）。
@@ -1158,7 +1071,7 @@ fn render_node<S: 'static>(
                 .as_any()
                 .and_then(|any| any.downcast_ref::<CanvasWidget<S>>())
             {
-                // Issue #830: `PaintCommand`（Issue #828）を実描画へ届ける唯一の経路。
+                // `PaintCommand` を実描画へ届ける唯一の経路。
                 // `measure` は `CanvasWidget` 側で固定サイズをクランプ済みのため、
                 // ここでは無限の `available` を渡してそのまま確保する
                 // （レイアウトプロトコル未確定、S4 のスコープ）。
@@ -1166,7 +1079,7 @@ fn render_node<S: 'static>(
                     width: f32::INFINITY,
                     height: f32::INFINITY,
                 });
-                // Issue #355: ペン描画キャンバス（`captures_drag`）だけ drag を拾い、ルートの
+                // ペン描画キャンバス（`captures_drag`）だけ drag を拾い、ルートの
                 // `ScrollArea` のドラッグスクロールを止める。他画面は hover のまま（スクロール維持）。
                 // 押下中の位置（キャンバス左上原点）は `CompletionSender::canvas_pointer` が渡す。
                 let captures = canvas.captures_drag();
@@ -1227,7 +1140,7 @@ fn render_node<S: 'static>(
                         PaintCommand::Circle { .. } => {
                             crate::paint_command::paint_circle(&painter, &command);
                         }
-                        // `InsetRect` は辺からの距離（セーフエリアの内側、Issue #444）。
+                        // `InsetRect` は辺からの距離（セーフエリアの内側）。
                         PaintCommand::InsetRect {
                             left,
                             top,
@@ -1255,15 +1168,14 @@ fn render_node<S: 'static>(
 }
 
 /// egui 公式デモ（`egui_demo_lib::demo::toggle_switch`）と同型のトグルスイッチ描画。
-/// `ui.toggle_value` は選択ボタン風の見た目になりスイッチ形状にならないため使わない
-/// （Issue #806、ユーザー合意済み）。`Node::Widget` の `ToggleSwitch` 分岐から呼ぶ。
+/// `ui.toggle_value` は選択ボタン風の見た目になりスイッチ形状にならないため使わない。
+/// `Node::Widget` の `ToggleSwitch` 分岐から呼ぶ。
 ///
 /// 既知の差分: egui 0.33 の `WidgetType` にスイッチ相当のバリアントが無く
 /// `widget_info` 経由では role が `CheckBox` になる。コアの
 /// `ToggleSwitch::accessibility_role()`（`AccessibilityRole::Switch`）と一致させるため、
 /// `WidgetInfo` 登録後に `accesskit_node_builder` で同じノードの role を `Switch` へ
-/// 直接補正する（macOS/Android/Windows のみ、下記参照。ノードを新規追加するわけではない。
-/// Issue #1001 で Windows を追加）。
+/// 直接補正する（macOS/Android/Windows のみ、下記参照。ノードを新規追加するわけではない）。
 fn toggle_switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     let desired_size = ui.spacing().interact_size.y * egui::vec2(2.0, 1.0);
     let (rect, mut response) = ui.allocate_exact_size(desired_size, egui::Sense::click());
@@ -1283,9 +1195,9 @@ fn toggle_switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
         ..egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, "")
     });
     // `WidgetInfo` 経由では role が `CheckBox` になる（関数 doc の既知の差分）ため、
-    // 同じノード（`response.id`）へ後追いで role のみ `Switch` へ補正する（P1、
-    // PR #809 レビュー指摘）。合成 AX ノードの重複回避ガード（`Node::Widget` の
-    // `is_natively_rendered` 参照）と同じ理由で macOS/Android/Windows のみで有効化する。
+    // 同じノード（`response.id`）へ後追いで role のみ `Switch` へ補正する。
+    // 合成 AX ノードの重複回避ガード（`Node::Widget` の `is_natively_rendered` 参照）と
+    // 同じ理由で macOS/Android/Windows のみで有効化する。
     #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_role(crate::accessibility::to_accesskit_role(
@@ -1321,7 +1233,7 @@ fn toggle_switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 /// 呼び出し箇所を 1 つに保つ。
 const VIRTUAL_LIST_OVERSCAN: usize = 3;
 
-/// 子ノード列を `axis` に従って並べる（`Node::List` / `Node::Row` 共通、Issue #1288）。
+/// 子ノード列を `axis` に従って並べる（`Node::List` / `Node::Row` 共通）。
 ///
 /// 子の path は `path` + 子の添字（`event::resolve_node_at` の降下規則と一致）。
 /// 子が空なら何も確保しない（空の一覧で余白が増えない）。`Grid` は 1 子を 1 セルとし、
@@ -1337,7 +1249,7 @@ fn render_children<S: 'static>(
     render_children_spaced(ui, axis, None, children, state, path, ctx);
 }
 
-/// [`render_children`] に子同士の間隔 `spacing`（`Stack` / `Grid` が指定、Issue #1430）を足した版。
+/// [`render_children`] に子同士の間隔 `spacing`（`Stack` / `Grid` が指定）を足した版。
 ///
 /// 間隔は並べる側（この関数が作る縦・横の Ui と `egui::Grid`）にだけ掛け、各子は外側の
 /// `item_spacing` へ戻した scope の中で描く。さもないと子孫（`Tabs` の見出し・入れ子の `Card`
@@ -1417,58 +1329,40 @@ fn render_children_spaced<S: 'static>(
     }
 }
 
-/// `Node::VirtualList` を `egui::ScrollArea::show_viewport` で可視範囲のみ描画する
-/// （TASK-5.5 残課題、Issue #487・親 issue #83）。
+/// `Node::VirtualList` を `egui::ScrollArea::show_viewport` で可視範囲のみ描画する。
 ///
 /// `fandhe_core::ui::scroll`（`total_content_extent` / `clamp_scroll_offset`）と
 /// `fandhe_core::ui::virtual_list::compute_visible_range` を組み合わせて呼ぶという
-/// `virtual_list.rs` モジュール doc が定める契約どおりに実装する:
-/// 1. [`fandhe_core::total_content_extent`] で総項目数から `ScrollArea` へ渡す
-///    総コンテンツ高さを求める（スクロールバーの長さ・位置を実項目数と整合させる）。
-/// 2. `show_viewport` が返す `viewport`（現在の可視領域、コンテンツ座標系）の
-///    `viewport.min.y` を [`fandhe_core::clamp_scroll_offset`] で安全側にクランプする
-///    （`virtual_list.rs` モジュール doc が要求する「クランプ済みオフセットを渡す」
-///    呼び出し順序）。
+/// `virtual_list.rs` モジュール doc の契約どおりに実装する:
+/// 1. [`fandhe_core::total_content_extent`] で総項目数から総コンテンツ高さを求め `ScrollArea` へ渡す
+///    （スクロールバーの長さ・位置を実項目数と整合させる）。
+/// 2. `show_viewport` が返す `viewport`（コンテンツ座標系）の `viewport.min.y` を
+///    [`fandhe_core::clamp_scroll_offset`] でクランプする（モジュール doc が要求する
+///    「クランプ済みオフセットを渡す」呼び出し順序）。
 /// 3. [`fandhe_core::compute_visible_range`] で可視 index 範囲を求め、その範囲のみ
-///    `item(state, index)` を呼んで描画する（可視範囲外は `item` を一切呼ばない。
-///    「可視範囲外ノードが描画されない」という Issue #487 の受け入れ条件そのもの）。
+///    `item(state, index)` を呼んで描画する（可視範囲外は `item` を一切呼ばない）。
 ///
-/// **widget id の安定化**: 各項目は `ui.push_id(("fandhe-virtual-item", index), ...)`
-/// で **絶対 index**（ウィンドウ内の相対位置ではない）から決定的に `egui::Id` を
-/// 生成する。ウィンドウ相対位置（`0..range.len()` の列挙位置）から id を作ると、
-/// スクロールに伴いウィンドウが 1 つずれるだけで同じ index の項目の id が変わり、
-/// egui 側のウィジェット状態（フォーカス・アニメーション等）が別項目へ混線する
-/// （Issue #487 受け入れ条件の該当項目）。`ScrollArea` 自体の `id_salt` にも
-/// `path`（画面ツリー上の位置）を与え、同一画面内に複数の `VirtualList` が
-/// 存在してもスクロール状態が衝突しないようにする。
-///
-/// **レイアウト上の制約**: 各可視項目は `item_extent` ちょうどの高さへ拘束して
-/// 描画する（`allocate_exact_size` による固定行高。項目内容が `item_extent` を
-/// 超える場合は行内に収まらずはみ出すが、レイアウト位置は崩れない）。これにより
-/// `compute_visible_range` が前提とする「1 項目 = `item_extent` px」の幾何モデルと
-/// 実描画レイアウトが一致し、スクロールバーの長さ・位置が実項目数と整合する。
-/// また `ScrollArea` は `auto_shrink([false, true])` とし、総コンテンツ高さが
-/// 利用可能領域より小さい場合は縮む（後続の兄弟ノードを不要に圧迫しない）。
-/// 総コンテンツ高さが利用可能領域を超える場合は残りの垂直領域全体を占有するため、
-/// 常に可視であるべき兄弟ノードは `VirtualList` より前に配置すること
-/// （`Node::VirtualList` に高さ指定パラメータを追加する API 拡張は別途検討）。
-/// なお非有限・非正の `item_extent` は入口で `0.0` へ正規化され、可視範囲が
-/// `0..0` となるためリストは空表示になる（`scroll.rs` と同じ安全側フォールバック）。
-///
-/// 可視範囲内の項目ノードは [`fandhe_core::ui::ListRecycler`] 経由で取得する（#490）。
-/// `path` に対応するプールを `ctx.recyclers`（[`VirtualListRecyclers`]。呼び出し側が
-/// フレームをまたいで保持する）から
-/// [`VirtualListRecyclers::take`] で取り出し、`ListRecycler::acquire` で
-/// `ctx.version`（[`fandhe_core::StateStore::version`]）をキャッシュ無効化キーとして
-/// 渡し、描画後に [`VirtualListRecyclers::restore`] でプールへ戻す（`recyclers`
-/// モジュール doc の take/restore パターン参照）。`acquire` が返す `Vec<&Node<S>>` は
-/// 取り出した `recycler`（`ctx.recyclers` とは別のローカル変数）を借用するだけなので、
-/// 項目の再帰描画中に `ctx.recyclers` へネストした `VirtualList` からアクセスしても
-/// 借用は競合しない。
-// Issue #540 で `axis` 引数を追加し 8 引数になった（`fandhe-gallery` の `demo/tv_focus.rs::render_virtual_list`
-// と同型の分岐関数）。既存の `RenderContext` 集約方針はそれ以外の可変状態
-// （version・pending_events・recyclers）向けであり、`axis` は 1 回の呼び出しで
-// 完結する分岐条件のため無理に構造体化せず、同ファイル内の他分岐関数と同じ
+/// - widget id: 各項目は `ui.push_id(("fandhe-virtual-item", index), ...)` で **絶対 index** から
+///   決定的に `egui::Id` を作る。ウィンドウ内の相対位置から作ると、スクロールでウィンドウが 1 つ
+///   ずれるだけで同じ index の項目の id が変わり、egui 側のウィジェット状態（フォーカス・
+///   アニメーション等）が別項目へ混線する。`ScrollArea` の `id_salt` にも `path`（画面ツリー上の位置）を
+///   与え、同一画面内の複数の `VirtualList` でスクロール状態が衝突しないようにする。
+/// - レイアウト: 各可視項目は `item_extent` ちょうどの高さへ拘束して描画する（`allocate_exact_size`
+///   による固定行高。内容が超える場合は行内からはみ出すがレイアウト位置は崩れない）。
+///   `compute_visible_range` が前提とする「1 項目 = `item_extent` px」の幾何モデルと実描画が一致する。
+///   `ScrollArea` は `auto_shrink([false, true])` で、総コンテンツ高さが利用可能領域より小さければ縮む。
+///   超える場合は残りの垂直領域全体を占有するため、常に可視であるべき兄弟ノードは `VirtualList` より
+///   前に置くこと（高さ指定パラメータの追加は別途検討）。非有限・非正の `item_extent` は入口で
+///   `0.0` へ正規化され、可視範囲が `0..0` となってリストは空表示になる（`scroll.rs` と同じ安全側フォールバック）。
+/// - プール: 可視範囲内の項目ノードは [`fandhe_core::ui::ListRecycler`] 経由で取得する。`path` に対応する
+///   プールを `ctx.recyclers`（[`VirtualListRecyclers`]。呼び出し側がフレームをまたいで保持する）から
+///   [`VirtualListRecyclers::take`] で取り出し、`ListRecycler::acquire` に `ctx.version`
+///   （[`fandhe_core::StateStore::version`]）をキャッシュ無効化キーとして渡し、描画後に
+///   [`VirtualListRecyclers::restore`] で戻す（`recyclers` モジュール doc の take/restore パターン）。
+///   `acquire` が返す `Vec<&Node<S>>` は取り出したローカルの `recycler` を借用するだけなので、
+///   ネストした `VirtualList` から `ctx.recyclers` へアクセスしても借用は競合しない。
+// `axis` 引数を持つ 8 引数の分岐関数。`RenderContext` は version・pending_events・recyclers 向けで、
+// `axis` は 1 回の呼び出しで完結する分岐条件のため構造体化せず、同ファイル内の他の分岐関数と同じ
 // `#[allow(clippy::too_many_arguments)]` を付ける（`fandhe-gallery` の `demo/tv_focus.rs` の同名関数と同じ判断）。
 #[allow(clippy::too_many_arguments)]
 fn render_virtual_list<S: 'static>(
@@ -1495,7 +1389,7 @@ fn render_virtual_list<S: 'static>(
         0.0
     };
 
-    // Issue #540/#551: `axis` は `Node::VirtualList` の宣言的な配置意味情報
+    // `axis` は `Node::VirtualList` の宣言的な配置意味情報
     // （`fandhe_core::ui::node::Axis` doc 参照）。`Horizontal` は専用の横描画経路
     // （[`render_virtual_list_horizontal`]）、`Grid { columns }` は専用の複数列描画経路
     // （[`render_virtual_list_grid`]）へ分岐させる。`Vertical` のみ以下の既存の縦描画・
@@ -1567,7 +1461,7 @@ fn render_virtual_list<S: 'static>(
                     // 各項目を `item_extent` ちょうどの高さの行へ拘束する。
                     // 項目内容の実高さに依存せずカーソルが正確に `item_extent` ずつ
                     // 進むため、スペーサー計算・スクロール幾何モデルと実レイアウトが
-                    // 一致する（レビュー指摘: 幾何モデルと実描画高さの乖離の解消）。
+                    // 一致する。
                     let (row_rect, _response) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), item_extent),
                         egui::Sense::hover(),
@@ -1595,7 +1489,7 @@ fn render_virtual_list<S: 'static>(
         });
 }
 
-/// `Axis::Horizontal` の非 TV 描画経路（[`render_virtual_list`] からの委譲、Issue #540）。
+/// `Axis::Horizontal` の非 TV 描画経路（[`render_virtual_list`] からの委譲）。
 /// `render_virtual_list` の縦版と対を成し、`item_extent` を項目「幅」として
 /// `ScrollArea::horizontal()` + 横仮想化で描画する。可視範囲計算は
 /// [`fandhe_core::total_content_extent`] / [`fandhe_core::clamp_scroll_offset`] /
@@ -1604,8 +1498,8 @@ fn render_virtual_list<S: 'static>(
 /// 差し替えて流用する。id_salt・[`VirtualListRecyclers`] の扱いは縦版と同一規約
 /// （絶対 index 由来の id、`path` キーのプールをフレームをまたいで再利用）を維持する。
 ///
-/// TV 側 `tv_focus::render_virtual_list_horizontal` を移植した実装だが、能動的 reveal
-/// （フォーカス追従スクロール）は TV 専用機構のため持ち込まない（本関数は常に
+/// TV 側 `tv_focus::render_virtual_list_horizontal` と同型だが、能動的 reveal
+/// （フォーカス追従スクロール）は TV 専用機構のため持たない（本関数は常に
 /// `ScrollArea` 既定のスクロール位置のみに従う）。
 fn render_virtual_list_horizontal<S: 'static>(
     ui: &mut egui::Ui,
@@ -1623,7 +1517,7 @@ fn render_virtual_list_horizontal<S: 'static>(
         // 広がり、交差軸（高さ = index 1）は true で 1 行分の高さに収まる。
         // `[true, false]` にすると交差軸（高さ）が `ui.available_height()` を
         // 埋めてしまい、横リストを縦に積むレイアウトで親パネルの全高を専有する
-        // （`fandhe-gallery` の `demo/tv_focus.rs` の同ポリシーと同じ理由、Cursor Bugbot 指摘 Medium 相当）。
+        // （`fandhe-gallery` の `demo/tv_focus.rs` の同ポリシーと同じ理由）。
         .auto_shrink([false, true])
         .show_viewport(ui, |ui, viewport| {
             let total_extent = fandhe_core::total_content_extent(total_len, item_extent);
@@ -1701,17 +1595,16 @@ fn render_virtual_list_horizontal<S: 'static>(
         });
 }
 
-/// `Axis::Grid { columns }` の非 TV 描画経路（[`render_virtual_list`] からの委譲、Issue #551）。
+/// `Axis::Grid { columns }` の非 TV 描画経路（[`render_virtual_list`] からの委譲）。
 /// `total_len` 件の項目を `columns` 列の行に折り返し、行単位で縦仮想化する
 /// （`item_extent` は 1 行の高さ）。可視範囲計算は縦版と同じ純関数
 /// （[`fandhe_core::total_content_extent`] / [`fandhe_core::clamp_scroll_offset`] /
 /// [`fandhe_core::compute_visible_range`]）を「項目数」ではなく「行数」に適用し、
 /// 可視行の範囲を `* columns` で項目 index 範囲へ変換する。
 ///
-/// TV 側 `tv_focus::render_virtual_list_vertical_or_grid` の Grid 幾何ロジックを
-/// 移植した実装だが、能動的 reveal（フォーカス追従スクロール）・`TvRenderCtx`・
-/// hints（`ctx.new_hints`）は TV 専用機構のため持ち込まない（本関数は常に
-/// `ScrollArea` 既定のスクロール位置のみに従う）。
+/// TV 側 `tv_focus::render_virtual_list_vertical_or_grid` の Grid 幾何ロジックと同型だが、
+/// 能動的 reveal（フォーカス追従スクロール）・`TvRenderCtx`・hints（`ctx.new_hints`）は
+/// TV 専用機構のため持たない（本関数は常に `ScrollArea` 既定のスクロール位置のみに従う）。
 #[allow(clippy::too_many_arguments)]
 fn render_virtual_list_grid<S: 'static>(
     ui: &mut egui::Ui,
@@ -1745,7 +1638,7 @@ fn render_virtual_list_grid<S: 'static>(
                 VIRTUAL_LIST_OVERSCAN,
             );
             // 可視行の範囲を項目 index 範囲へ変換する（overflow・クランプの理由は
-            // `fandhe_core::grid_item_range` の doc 参照、Issue #557 で TV 側と共通化）。
+            // `fandhe_core::grid_item_range` の doc 参照。TV 側と共通）。
             let item_range = fandhe_core::grid_item_range(&row_range, columns, total_len);
 
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -1768,7 +1661,7 @@ fn render_virtual_list_grid<S: 'static>(
                 // 列は `row_rect.width() / columns` の均等セル幅で固定する。
                 // `push_id` 内で自然幅のまま `left_to_right` へ積むと、前の列の内容幅
                 // （項目内容依存）で後続列の x が決まってしまい、内容が長い列があると
-                // 列が揃わず後続セルへ重なる（codex 指摘）。`render_virtual_list_horizontal`
+                // 列が揃わず後続セルへ重なる。`render_virtual_list_horizontal`
                 // の「セル矩形を自前で確保し `new_child` + `set_clip_rect` で幅を固定・
                 // クリップする」設計（同関数 doc 参照）を列方向にも適用する。
                 let cell_width = row_rect.width() / columns as f32;
@@ -1897,7 +1790,7 @@ mod ime_commit_injection_tests {
     }
 }
 
-/// app_badge_set 画面に入力欄が描画されること（#74: `text_input` は未描画だった）の回帰チェック。
+/// app_badge_set 画面に入力欄が描画されることの回帰チェック。
 #[cfg(test)]
 mod app_badge_set_input_tests {
     use egui_kittest::kittest::Queryable;
@@ -1918,8 +1811,7 @@ mod app_badge_set_input_tests {
     }
 }
 
-/// [`dispatch_back_if_requested`] のフォーカス除外分岐（Issue #726 codex-review 指摘）の
-/// 回帰チェック。`egui_kittest` の既定レンダラ（`LazyRenderer`）は `.render()`（画像化）
+/// [`dispatch_back_if_requested`] のフォーカス除外分岐の回帰チェック。`egui_kittest` の既定レンダラ（`LazyRenderer`）は `.render()`（画像化）
 /// を呼ばない限り wgpu アダプタを要求しないため、`tests/screen_stack_render.rs` と異なり
 /// GPU アダプタ欠如環境でもスキップなしに実行できる。
 #[cfg(test)]
@@ -1940,7 +1832,7 @@ mod back_dispatch_focus_tests {
                 |s: &State| s.text.clone(),
                 |s: &mut State, v: String| s.text = v,
             )
-            // Tab でテキスト入力からフォーカスを移す先として使う（P2 回帰テスト参照）。
+            // Tab でテキスト入力からフォーカスを移す先として使う。
             .button(WidgetId::from_raw(0), "noop", |_s: &mut State| {})
             .on_back(|s: &mut State| s.popped = true)
     }
@@ -1976,16 +1868,12 @@ mod back_dispatch_focus_tests {
         );
     }
 
-    /// codex-review 指摘 P2（PR #733）の回帰チェック。`text_input_focused_last_frame_id`
-    /// の一時フラグは「フォーカスを剥奪された直後」限定のフォールバックであり、
-    /// Tab/クリックで正常にフォーカスが Button 等へ移った場合は対象外にする必要がある。
-    /// 短絡評価に任せて `remove_temp` を呼ばない実装だと、TextField フォーカス中に
-    /// 立てたフラグが消費されず残留し、Button へ移った直後のフレームの Esc まで
-    /// 誤って戻る操作から除外されてしまう。
-    /// `Harness::run` は内部で複数フレーム分の `step` を実行して安定化させるため、
-    /// フォーカスが続いた実フレーム数（残留フラグが蓄積する条件）を厳密に作れず
-    /// 検証にならない（`escape_does_not_pop_immediately_after_text_field_gains_focus`
-    /// と同じ理由）。`step` で 1 フレームずつ進める。
+    /// `text_input_focused_last_frame_id` の一時フラグは「フォーカスを剥奪された直後」限定の
+    /// フォールバックなので、Tab/クリックで正常にフォーカスが Button 等へ移った場合は対象外に
+    /// する必要がある。フラグが消費されず残留すると、Button へ移った直後のフレームの Esc まで
+    /// 誤って戻る操作から除外される。`Harness::run` は内部で複数フレーム分の `step` を実行して
+    /// 安定化させ、フォーカスが続いた実フレーム数（残留フラグが蓄積する条件）を厳密に作れないため、
+    /// `step` で 1 フレームずつ進める。
     #[test]
     fn escape_pops_after_tab_moves_focus_away_from_text_field() {
         let mut harness = build_harness();
@@ -2027,19 +1915,14 @@ mod back_dispatch_focus_tests {
         );
     }
 
-    /// Cursor Bugbot 指摘（PR #733）の回帰チェック。テキスト入力がフォーカスを得た
-    /// 「直後の 1 フレーム」に届いた Esc は `BackRequested` へ変換してはいけない
-    /// （`set_focus_lock_filter` のガードが `had_focus_last_frame(id) && has_focus(id)`
-    /// を要求するため、フォーカス獲得直後の 1 フレームは `escape: true` の filter が
-    /// まだ効かず、`egui::Memory::begin_pass` が先にフォーカスを剥奪してしまう。
-    /// `dispatch_back_if_requested` 冒頭のコメント参照）。
+    /// テキスト入力がフォーカスを得た「直後の 1 フレーム」に届いた Esc は `BackRequested` へ
+    /// 変換しない。`set_focus_lock_filter` のガードが `had_focus_last_frame(id) && has_focus(id)`
+    /// を要求するため、獲得直後の 1 フレームは `escape: true` の filter がまだ効かず、
+    /// `egui::Memory::begin_pass` が先にフォーカスを剥奪する（`take_back_request` のコメント参照）。
     ///
-    /// `Harness::run` は内部で複数フレーム分の `step` を実行して安定化させるため、
-    /// この 1 フレームだけの隙間を素通りしてしまい検証にならない
-    /// （`egui_kittest::Harness::step` の実装を実査し確認済み: `run` は
-    /// レイアウトが安定するまで複数回 `step` する一方、`step` は
-    /// キュー済みイベント 1 件ごとに 1 フレームを実行する）。
-    /// そのため `run` ではなく `step` で 1 フレームずつ厳密に進める。
+    /// `Harness::run` はレイアウトが安定するまで複数回 `step` するため、この 1 フレームの
+    /// 隙間を素通りする。`step` はキュー済みイベント 1 件ごとに 1 フレームを実行するので、
+    /// `run` ではなく `step` で 1 フレームずつ進める。
     #[test]
     fn escape_does_not_pop_immediately_after_text_field_gains_focus() {
         let mut harness = build_harness();
@@ -2088,20 +1971,16 @@ mod back_dispatch_focus_tests {
         );
     }
 
-    /// Cursor Bugbot 指摘（PR #733）の回帰チェック。`consume_key` は `pressed: true` の
-    /// みで一致判定し `repeat` を見ないため、長押しキーリピートのみのフレーム
-    /// （最初の press イベントを含まない）でも毎フレーム発火してしまっていた。
-    /// [`consume_key_ignoring_repeat`] が repeat のみのフレームを弾くことを確認する。
+    /// `consume_key` は `pressed: true` のみで一致判定し `repeat` を見ないため、
+    /// [`consume_key_ignoring_repeat`] が repeat のみのフレーム（最初の press を含まない）を
+    /// 弾くことを確認する。
     ///
-    /// `Event::Key.repeat` は送り手が指定した値をそのまま使えるわけではなく、
-    /// egui 側の `InputState::begin_pass`（`input_state/mod.rs`）がその場で
-    /// 上書きする（同じキーが前フレームから `keys_down` に残っていれば `repeat: true`
-    /// に強制される）。そのため、最初の press（`keys_down` へ挿入・repeat: false で
-    /// 消費・pop 発生）を経ずにいきなり repeat イベントだけを注入しても、
-    /// egui が `first_press = true` と判定して `repeat` を `false` に戻してしまい
-    /// 検証にならない。実機の「押しっぱなし」を模すには、まず素の press を送って
-    /// 消費させたうえで、2 フレーム目に同じキーの press イベントをもう一度送る
-    /// （このとき `keys_down` に既に入っているため egui が `repeat: true` へ補正する）。
+    /// `Event::Key.repeat` は送り手の指定値がそのまま使われず、egui の `InputState::begin_pass`
+    /// （`input_state/mod.rs`）が上書きする（同じキーが前フレームから `keys_down` に残っていれば
+    /// `repeat: true` に強制される）。最初の press を経ずに repeat イベントだけを注入すると
+    /// `first_press = true` と判定され `repeat` が `false` に戻って検証にならない。
+    /// 押しっぱなしを模すには、まず素の press を送って消費させ、2 フレーム目に同じキーの
+    /// press をもう一度送る（`keys_down` に既に入っているため egui が `repeat: true` へ補正する）。
     #[test]
     fn escape_repeat_only_frame_does_not_dispatch_back() {
         let mut harness = build_harness();

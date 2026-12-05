@@ -3,7 +3,7 @@
 //! 利用者のコード（`fandhe` の各 OS の入口を含む）は [`EguiApp`] を実装した値を
 //! `build` クロージャで返すだけで、eframe の型（`eframe::App`・`CreationContext`・
 //! `NativeOptions`・`Frame`・`eframe::Result`）には触れない。`impl eframe::App` は本モジュールの
-//! 非公開アダプタ 1 つだけに書く（受け入れ条件: 公開 API に eframe の型を出さない、#1164）。
+//! 非公開アダプタ 1 つだけに書く（受け入れ条件: 公開 API に eframe の型を出さない）。
 //!
 //! バックエンドは OS ごとに固定する（`docs/architecture/responsibility-boundary.md`）。
 //! デスクトップは eframe 既定（glow）、iOS は Metal、Android は Vulkan、Web は WebGL2。
@@ -19,7 +19,7 @@ pub trait EguiApp {
 
     /// 描画先全体を塗る背景色（sRGB ガンマ空間の 0..=1。`Color32::to_normalized_gamma_f32` の値）。
     /// 既定は eframe の既定と同じ（ほぼ黒、わずかに透過）。iOS は safe area 外（ノッチ周辺）を
-    /// パネル背景色に揃えるために上書きする（Issue #800）。
+    /// パネル背景色に揃えるために上書きする。
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
     }
@@ -129,7 +129,7 @@ where
 /// iOS はフルスクリーン前提のため、ウィンドウの大きさは指定しない。
 ///
 /// 起動前に UIScene 化シムを有効にする。Info.plist の `UIApplicationSceneManifest` が名指す
-/// `FandheSceneDelegate` をリンクに残し、winit の window を scene へ付ける（Issue #1292）。
+/// `FandheSceneDelegate` をリンクに残し、winit の window を scene へ付ける。
 /// 呼び出し元（gen の出力で組んだアプリを含む）が個別に呼ばなくてよいよう、起動関数の側に置く。
 #[cfg(target_os = "ios")]
 pub fn run_ios<F>(title: &str, build: F) -> Result<(), LaunchError>

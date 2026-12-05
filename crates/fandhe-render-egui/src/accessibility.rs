@@ -1,6 +1,6 @@
 //! `fandhe_core::ui::widget::AccessibilityRole` → `accesskit::Role` 変換と、
 //! ウィジェットのロール・アクセシブルネーム・インタラクション状態から
-//! `accesskit::Node`（AX ノード）を構築するマッピング層（TASK-9.1-S2、REQ-9、Issue #215）。
+//! `accesskit::Node`（AX ノード）を構築するマッピング層（TASK-9.1-S2、REQ-9）。
 //!
 //! `fandhe-core` は `accesskit` へ依存しない設計（依存方向規約、
 //! `.claude/rules/coding-rust.md`）であり、`AccessibilityRole::doc` が定める
@@ -10,9 +10,9 @@
 //! 本モジュールはターゲット非依存の純粋関数のみで構成する（egui の "accesskit"
 //! feature・`accesskit_macos` 等のプラットフォームアダプタには一切依存しない）。
 //! egui/AccessKit の描画経路への実配線（`ctx.accesskit_node_builder` 呼び出し）は
-//! `lib.rs` の `render_screen` 側（macOS / Android / Windows 限定、
-//! `#[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]`、
-//! Issue #1001 で Windows を追加）が本モジュールの関数を呼び出す形で行う。
+//! `render.rs` の `Node::Widget` 分岐（macOS / Android / Windows 限定、
+//! `#[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]`）が
+//! 本モジュールの関数を呼び出す形で行う。
 
 use accesskit::{Action, Node, Role};
 use fandhe_core::{AccessibilityRole, InteractionState};
@@ -51,14 +51,12 @@ pub fn to_accesskit_role(role: AccessibilityRole) -> Role {
 ///
 /// `Dialog` / `RadioGroup` / `List` はコンテナロールだが、AT（スクリーンリーダー）が
 /// フォーカスを当てて内部へ移動できる必要があるため `Action::Focus` を付与する
-/// （`Dialog` はモーダルとしてフォーカストラップの起点になり、`RadioGroup` は
-/// roving tabindex のコンテナ、`List` はリストボックス相当としてフォーカス移動の
-/// 起点になる、いずれも WAI-ARIA の実務慣行）。
+/// （`Dialog` はフォーカストラップの起点、`RadioGroup` は roving tabindex のコンテナ、
+/// `List` はリストボックス相当のフォーカス移動の起点。いずれも WAI-ARIA の実務慣行）。
 ///
 /// 表示専用ロール（`Label` / `Image` / `ScrollView` / `Group` / `Tooltip` /
-/// `Separator` / `ProgressIndicator`）には `Action::Focus` を付与しない
-/// （スクリーンリーダーの roving focus 対象を実際に操作可能な要素・
-/// ナビゲーション起点となるコンテナへ限定する）。
+/// `Separator` / `ProgressIndicator`）には付与しない（roving focus の対象を、
+/// 操作可能な要素とナビゲーション起点のコンテナへ限定する）。
 fn is_operable(role: AccessibilityRole) -> bool {
     matches!(
         role,
