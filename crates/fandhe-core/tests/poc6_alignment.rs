@@ -12,8 +12,7 @@
 //!   `expand: fn(&S) -> Vec<Node<S>>` に一般化されている（子に任意ノードを許容する
 //!   意図的な設計拡張）。本テストではその差分を踏まえ、`Node::Text` へ変換する
 //!   `expand` を用いて PoC-6 の `items` 相当の挙動を再現する。
-//! - 書き込み側アクセサ（`fn(&mut S, T)` を置き換える型）は `state::WriteFn`
-//!   （Issue #30、#307）へ統合されている。
+//! - 書き込み側アクセサ（`fn(&mut S, T)` を置き換える型）は `state::WriteFn` へ統合されている。
 
 use fandhe_core::state::ReadAccessor;
 use fandhe_core::{Node, Screen, WidgetId, click_button, render_headless};
@@ -55,14 +54,13 @@ fn expand_items(state: &ListState) -> Vec<Node<ListState>> {
     state.items.iter().cloned().map(Node::Text).collect()
 }
 
-// PoC-6 の `render_headless` 相当のヘッドレス描画は、`fandhe_core` の公開 API
-// `fandhe_core::render_headless`（Issue #18）が担う。PoC-6 の出力書式のうち `# タイトル` /
-// テキストそのまま / `[ラベル: 値]` / `(ラベル)` は踏襲するが、`List` の項目書式
-// （PoC-6: `- {item}`）は踏襲しない。`fandhe_core` の `expand` は `Vec<Node<S>>` を返す
-// 一般化がされており、展開された子は `Node::Text` として `visit_expanded` により
-// 後続訪問され、`Text` アームでプレフィックスなしのそのままの文字列として積まれる
-// （`List` 自身は行を出力しない）。以下のテストは公開 API 切り替え後もアサーション
-// を変更しておらず、挙動互換の回帰検証として機能する。
+// PoC-6 の `render_headless` 相当のヘッドレス描画は、公開 API `fandhe_core::render_headless`
+// が担う。PoC-6 の出力書式のうち `# タイトル` / テキストそのまま / `[ラベル: 値]` /
+// `(ラベル)` は踏襲するが、`List` の項目書式（PoC-6: `- {item}`）は踏襲しない。
+// `fandhe_core` の `expand` は `Vec<Node<S>>` を返す一般化がされており、展開された子は
+// `Node::Text` として `visit_expanded` により後続訪問され、`Text` アームでプレフィックス
+// なしのそのままの文字列として積まれる（`List` 自身は行を出力しない）。以下のテストは
+// 挙動互換の回帰検証として機能する。
 
 /// PoC-6 のフォーム画面 A（テキスト・テキスト入力欄・ボタン）を、`fandhe_core` の
 /// `Screen::new` + `with_node` / `button` で構築できることを確認する。

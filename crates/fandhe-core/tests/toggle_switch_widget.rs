@@ -1,16 +1,14 @@
-//! `ToggleSwitch<S>`（トグルスイッチウィジェット）の結合テスト（TASK-8.3-S27 / REQ-8、
-//! Issue #122）。
+//! `ToggleSwitch<S>`（トグルスイッチウィジェット）の結合テスト（TASK-8.3-S27 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`Screen::toggle_switch()` が生成する `Node::Widget`
-//! が、既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じてもフレームループ・
-//! バージョン再利用の意味論（S5 契約）を壊さないこと、および `render_headless`
-//! （`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して未配線のまま安全側
-//! （無出力）であることを検証する。`tests/radio_button_widget.rs` のパターンを
-//! トグルスイッチ向けに踏襲する。
+//! `Screen::toggle_switch()` が生成する `Node::Widget` が、既存の `WidgetHarness` を
+//! 通じてもフレームループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および
+//! `render_headless`（`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して
+//! 未配線のまま安全側（無出力）であることを検証する。`tests/radio_button_widget.rs` の
+//! パターンをトグルスイッチ向けに踏襲する。
 //!
 //! `ToggleSwitchInput` / `apply_input` 等のイベント配線は本ファイルの対象外
-//! （Issue #121 のスコープ）のため、`ToggleSwitch::bound` / `Widget` トレイト直接
-//! 呼び出しの範囲で検証する。
+//! （Issue #121）のため、`ToggleSwitch::bound` / `Widget` トレイト直接呼び出しの
+//! 範囲で検証する。
 
 use fandhe_core::{
     LifecyclePhase, Measurement, Node, PaintCommand, Screen, ToggleSwitch, Widget, WidgetHarness,

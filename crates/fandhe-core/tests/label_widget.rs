@@ -1,12 +1,10 @@
-//! `Label` / `LabelWidget`（TASK-8.3-S10 / S11 / S12、REQ-8 / REQ-13、
-//! Issue #105 / #106 / #107）の結合テスト。
+//! `Label` / `LabelWidget`（TASK-8.3-S10 / S11 / S12、REQ-8 / REQ-13）の結合テスト。
 //!
-//! 親 issue #95 の一部。`Label::bound`（`.with_node()`） ビルダーを含む画面を `WidgetHarness` で
-//! 駆動し、(a) フレームループ・バージョン再利用の意味論が `Node::Widget` 追加によって
-//! 壊れないこと、(b) `render_headless` スナップショットにウィジェット行が現れない
-//! （`widget.rs` の未配線契約の固定化）ことを検証する。加えて `Label` / `LabelWidget`
-//! を直接駆動するライフサイクル・インタラクション状態の結合テストを、クレート外部
-//! （公開 API 経由）で検証する（Issue #107）。
+//! `Label::bound`（`.with_node()`）ビルダーを含む画面を `WidgetHarness` で駆動し、
+//! (a) フレームループ・バージョン再利用の意味論が `Node::Widget` 追加によって壊れないこと、
+//! (b) `render_headless` スナップショットにウィジェット行が現れない（`widget.rs` の
+//! 未配線契約の固定化）ことを検証する。加えて `Label` / `LabelWidget` を直接駆動する
+//! ライフサイクル・インタラクション状態の結合テストを、クレート外部（公開 API 経由）で検証する。
 
 use fandhe_core::{
     AccessibilityRole, HitRegion, InteractionInput, Label, LabelWidget, Measurement, Node,
@@ -110,7 +108,7 @@ fn label_direct_drive_sync_measure_paint_lifecycle() {
 /// `Label::fixed`（S10）の直接駆動ライフサイクル。`sync_from_state` は状態に依存しない
 /// 固定文言のため呼び出し前後で `text()` が変化しないこと（`label.rs` の
 /// `LabelSource::Static` 分岐 doc 参照）、`measure` → `paint` が一貫して固定文言を
-/// 参照することを確認する（TASK-8.3-S12 / Issue #107）。
+/// 参照することを確認する（TASK-8.3-S12）。
 #[test]
 fn label_fixed_sync_from_state_is_no_op_and_lifecycle_stays_consistent() {
     let mut label: Label<Counter> = Label::fixed(WidgetId::from_raw(3), "固定ラベル");
@@ -130,7 +128,7 @@ fn label_fixed_sync_from_state_is_no_op_and_lifecycle_stays_consistent() {
 
 /// `LabelWidget::new_static`（S11）の sync 挙動: `sync_from_state` は常に no-op で
 /// あり、構築時の固定文言を保持し続けることを公開 API 経由で確認する
-/// （TASK-8.3-S12 / Issue #107）。
+/// （TASK-8.3-S12）。
 #[test]
 fn label_widget_new_static_sync_from_state_is_no_op() {
     let mut label: LabelWidget<Counter> =
@@ -143,7 +141,7 @@ fn label_widget_new_static_sync_from_state_is_no_op() {
 
 /// `LabelWidget::new_dynamic`（S11）の sync 挙動: 構築直後は `initial` を保持し、
 /// `sync_from_state` 呼び出しごとに状態変化へ追随することを公開 API 経由で確認する
-/// （TASK-8.3-S12 / Issue #107）。
+/// （TASK-8.3-S12）。
 #[test]
 fn label_widget_new_dynamic_sync_from_state_tracks_state_changes() {
     let mut label = LabelWidget::new_dynamic(WidgetId::from_raw(5), "初期値", read_count);
@@ -157,7 +155,7 @@ fn label_widget_new_dynamic_sync_from_state_tracks_state_changes() {
 }
 
 /// `LabelWidget`（S11）のインタラクション状態遷移: `apply_input` による hover / pressed の
-/// `visual_state()` 遷移を公開 API 経由で確認する（TASK-8.3-S12 / Issue #107）。
+/// `visual_state()` 遷移を公開 API 経由で確認する（TASK-8.3-S12）。
 /// 優先順位（`Disabled > Pressed > Hovered > Idle`）は `InteractionState::visual_state`
 /// （`widget.rs`）の契約に従う。`focus` は `visual_state()` に影響しない設計判断
 /// （`widget.rs` の `focused_does_not_affect_visual_state` 参照）のため、フォーカス入力
@@ -191,7 +189,7 @@ fn label_widget_apply_input_transitions_visual_state_via_public_api() {
 
 /// `LabelWidget`（S11）の `set_disabled(true)` 後は、ポインタ・フォーカス入力が
 /// すべて無視され `visual_state()` が `Disabled` に固定されることを公開 API 経由で
-/// 確認する（TASK-8.3-S12 / Issue #107、`label_widget_disabled_ignores_pointer_and_focus_input`
+/// 確認する（TASK-8.3-S12、`label_widget_disabled_ignores_pointer_and_focus_input`
 /// のユニットテスト版と対の結合テスト）。
 #[test]
 fn label_widget_disabled_ignores_all_interaction_input_via_public_api() {
@@ -212,7 +210,7 @@ fn label_widget_disabled_ignores_all_interaction_input_via_public_api() {
 
 /// `Label` / `LabelWidget` の `accessibility_role` / `hit_test` 契約が、公開 API
 /// （`Widget<S>` トレイト境界）を経由しても固定であることを確認する
-/// （TASK-8.3-S12 / Issue #107）。ラベル・テキストは表示専用要素であり、常に
+/// （TASK-8.3-S12）。ラベル・テキストは表示専用要素であり、常に
 /// ポインタ透過（`hit_test` は常に `false`）・`AccessibilityRole::Label` を返す設計
 /// 判断（`label.rs` 参照）。
 #[test]
@@ -237,7 +235,7 @@ fn label_and_label_widget_accessibility_role_and_hit_test_are_fixed_via_trait_ob
 /// ハーネス経由の回帰: 複数ラベル（`Label::bound`（`.with_node()`） × 2 + button）画面で、`tap` に
 /// よるボタンイベント発火 → 状態バージョン更新 → 次フレームで `frames_rendered` が
 /// 増える一方、スナップショットにウィジェット行が現れない（未配線契約の完全一致固定）
-/// ことを検証する（TASK-8.3-S12 / Issue #107）。`Label::bound`（`.with_node()`） を 2 件配置し、
+/// ことを検証する（TASK-8.3-S12）。`Label::bound`（`.with_node()`） を 2 件配置し、
 /// 複数 `Node::Widget` が同時に存在する場合でも未配線契約が崩れないことを固定化する。
 #[test]
 fn multiple_labels_harness_regression_button_tap_updates_frame_count_without_widget_output() {

@@ -26,15 +26,15 @@ fn sample_screen_includes_text_button_and_list() {
     screen.visit(|node| match node {
         Node::Text(_) => text_count += 1,
         Node::DynamicText { .. } => dynamic_text_count += 1,
-        // `sample_screen()` は `.error_text()` を使わない（Issue #812 のスコープ外）。
+        // `sample_screen()` は `.error_text()` を使わない。
         // 到達しないはずの分岐だが、網羅性のために明示する。
         Node::StyledText { .. } => {}
         Node::TextField { .. } => text_field_count += 1,
         Node::Button { .. } => button_count += 1,
-        // `sample_screen()` は `IndexedButton`（動的生成子の対話ノード）を使わない
-        // （Issue #491 のスコープ）。到達しないはずの分岐だが、網羅性のために明示する。
+        // `sample_screen()` は `IndexedButton`（動的生成子の対話ノード）を使わない。
+        // 到達しないはずの分岐だが、網羅性のために明示する。
         Node::IndexedButton { .. } => {}
-        // `Row` / `CellButton`（Issue #1288）も使わない。
+        // `Row` / `CellButton` も使わない。
         Node::CellButton { .. } | Node::Row { .. } => {}
         Node::List { .. } => list_count += 1,
         // `sample_screen()` は `VirtualList` を使わない（TASK-1.1-S6 由来の代表画面の
@@ -43,7 +43,7 @@ fn sample_screen_includes_text_button_and_list() {
         // coding-rust.md のエラーハンドリング方針）。
         Node::VirtualList { .. } => {}
         // `sample_screen()` は `Widget` を使わない（個別ウィジェット実装は
-        // Issue #97 のスコープ）。到達しないはずの分岐だが、網羅性のために明示する。
+        // 本サンプルのスコープ外）。到達しないはずの分岐だが、網羅性のために明示する。
         Node::Widget(_) => {}
         Node::RgbaImage { .. } => {}
     });
@@ -138,7 +138,7 @@ fn text_field_get_set_round_trip_through_state() {
 }
 
 /// `render_headless(sample_screen(), state)` の出力が、見出し・メモ欄・ボタン 2 種・
-/// リスト展開結果を期待どおりの書式・順序で含むことを確認する（TASK-1.1-S2 / #18、
+/// リスト展開結果を期待どおりの書式・順序で含むことを確認する（TASK-1.1-S2、
 /// 描画マッピングと代表 1 画面サンプルの結合動作確認）。
 #[test]
 fn render_headless_reflects_sample_screen_state() {
@@ -175,7 +175,7 @@ fn render_headless_reflects_sample_screen_state() {
 }
 
 /// カウント増加ボタンを複数回押下すると、ヘッドレス描画のカウント表示行が
-/// 都度の押下に追随して更新されることを確認する（Issue #581: ボタン押下が画面へ
+/// 都度の押下に追随して更新されることを確認する（ボタン押下が画面へ
 /// 反映されない不具合の回帰防止）。
 #[test]
 fn render_headless_reflects_count_after_multiple_increments() {

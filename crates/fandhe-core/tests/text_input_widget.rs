@@ -1,28 +1,25 @@
 //! `TextInput<S>` / `TextFieldWidget<S>`（テキストフィールドウィジェット）の結合テスト
-//! （TASK-8.3-S15 / REQ-8、Issue #110）。
+//! （TASK-8.3-S15 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`crates/fandhe-core/src/ui/catalog.rs` の
-//! `text_field` エントリの接続先はレガシー `Node::TextField`（`Screen::text_field`
-//! ビルダー）ではなく `TextInput<S>`（`text_input.rs` 参照、Issue #108）
-//! （`catalog.rs` の `builtin_entries` / `text_field_preview_screen` /
+//! `crates/fandhe-core/src/ui/catalog.rs` の `text_field` エントリの接続先は
+//! レガシー `Node::TextField`（`Screen::text_field` ビルダー）ではなく `TextInput<S>`
+//! （`text_input.rs` 参照。`catalog.rs` の `builtin_entries` / `text_field_preview_screen` /
 //! `preview_text_field` doc 参照）。
 //!
-//! `tests/button_widget.rs` が確立した 4 軸構成を踏襲する。ただし `TextInput<S>`
-//! （Issue #108）と `TextFieldWidget<S>`（Issue #109）は型統合されておらず自己完結の
-//! 2 型のまま並存する（`text_field.rs` モジュール doc §スコープ外参照）ため、軸 3 は
-//! 両型それぞれの契約を固定化する:
+//! `tests/button_widget.rs` の 4 軸構成を踏襲する。ただし `TextInput<S>` と
+//! `TextFieldWidget<S>` は型統合されておらず自己完結の 2 型のまま並存する
+//! （`text_field.rs` モジュール doc §スコープ外参照）ため、軸 3 は両型それぞれの契約を固定化する:
 //!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `Node::Widget(TextInput)` を含む画面でも
-//!    フレームループのバージョン再利用・初回ライフサイクル順
-//!    （Declared → Mounted → Layout → Paint）が壊れないこと。
+//! 1. `WidgetHarness` 契約: `Node::Widget(TextInput)` を含む画面でもフレームループの
+//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
+//!    壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget` は未配線のまま安全側
 //!    （無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し + イベント処理（クレート外部・公開 API 経由の契約
-//!    固定化）: `TextInput<S>` の measure / paint / hit_test / accessibility_role /
-//!    sync_from_state、`TextFieldWidget<S>` のフォーカス → 入力（制御文字除去・
-//!    マルチバイト文字）→ Commit → `StateStore::dispatch` の E2E、disabled・非フォーカス中
-//!    の入力無視、blur-commit、Cancel の巻き戻し、Debug マスク（`text_field.rs` /
-//!    `text_input.rs` 内ユニットテストと重複する軸は代表ケースに絞る）。
+//! 3. `Widget` トレイト直接呼び出し + イベント処理（クレート外部・公開 API 経由）:
+//!    `TextInput<S>` の measure / paint / hit_test / accessibility_role / sync_from_state、
+//!    `TextFieldWidget<S>` のフォーカス → 入力（制御文字除去・マルチバイト文字）→ Commit →
+//!    `StateStore::dispatch` の E2E、disabled・非フォーカス中の入力無視、blur-commit、
+//!    Cancel の巻き戻し、Debug マスク（内蔵ユニットテストと重複する軸は代表ケースに絞る）。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("text_field")` で
 //!    エントリが取得でき、`category == Input`・preview が panic せずタイトル行を返すこと。
 
@@ -192,7 +189,7 @@ fn text_input_paint_returns_rect_label_and_value_via_public_api() {
 }
 
 /// `hit_test` が `measure` の返す確定寸法全域をカバーすることを、クレート外部から
-/// 固定化する（`TextInput<S>` は disabled 切り替えの公開 API を持たないため、S13 時点の
+/// 固定化する（`TextInput<S>` は disabled 切り替えの公開 API を持たないため、
 /// 有効状態での包含判定のみをここで確認する。disabled 分岐は `text_input.rs` 内
 /// ユニットテスト `hit_test_returns_false_when_disabled_even_if_point_inside_rect` が
 /// 固定化済み）。
@@ -287,7 +284,7 @@ fn insert_text_strips_control_characters_via_public_api() {
 }
 
 /// 絵文字（ZWJ 連結・肌色修飾子を含む grapheme cluster）を挿入 → 削除 → Commit する
-/// 代表シナリオを、クレート外部の公開 API のみで固定化する（TASK-8.5-S26 / #207）。
+/// 代表シナリオを、クレート外部の公開 API のみで固定化する（TASK-8.5-S26）。
 /// `DeleteBackward` が grapheme cluster 単位で作用し、Commit で確定した
 /// `Event::TextFieldChanged` の値が破壊されていないことを確認する。
 #[test]
@@ -400,7 +397,7 @@ fn text_input_debug_output_does_not_expose_cached_value_via_public_api() {
     assert!(!output.contains("秘密の値"));
 }
 
-// --- (3c) IME 統合配線（TASK-8.5-S8 / REQ-8、Issue #189） -------------------
+// --- (3c) IME 統合配線（TASK-8.5-S8 / REQ-8） -------------------
 
 /// フォーカス → 挿入 → Preedit（未確定文字列）→ Commit（確定）→ blur という
 /// IME コンポジションの一連の流れが単一フィールドで一気通貫に動き、`StateStore::dispatch`
@@ -464,7 +461,7 @@ fn ime_composition_lifecycle_reaches_state_store_via_public_api() {
 
 /// `WidgetCatalog::with_builtins()` から `text_field` エントリが取得でき、
 /// `category == Input`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S15 / Issue #110、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S15、カタログ登録の受け入れ条件）。
 #[test]
 fn text_field_entry_is_registered_in_input_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();

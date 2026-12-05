@@ -1,7 +1,7 @@
-//! テーマ切替・適用のユニットテスト（TASK-8.4-S22、#178）。
+//! テーマ切替・適用のユニットテスト（TASK-8.4-S22）。
 //!
-//! `docs/architecture/theme-switching-architecture.md`（S4、#160）§6 が定める
-//! 「S22（#178）が対象とすべきテスト観点」6 項目を固定化する結合テストである。
+//! `docs/architecture/theme-switching-architecture.md` §6 が定める「S22 が対象とすべき
+//! テスト観点」6 項目を固定化する結合テストである。
 //! `fandhe_core::token::*` の公開 API のみを経由し（`token_resolver.rs` の慣例に
 //! 従う）、`token::resolver` の内部実装には依存しない。
 //!
@@ -11,7 +11,7 @@
 //! `resolve_all`）で検証する（下記 `light_to_dark...` 等、後方互換の回帰確認を
 //! 兼ねる）。観点 4（`theme_generation` の冪等性）・観点 5（`ThemeVariant` 伝搬）は
 //! `TokenResolver::with_themes` / `set_active_theme` / `theme_generation` /
-//! `ThemePreference::resolved_with` 経由で検証する（Issue #161）。
+//! `ThemePreference::resolved_with` 経由で検証する。
 
 use fandhe_core::token::{
     ColorTokenRef, ColorValue, SemanticColorRole, Theme, ThemePlatform, ThemePreference,
@@ -306,7 +306,7 @@ fn typed_ref_sees_switched_value() {
 }
 
 // --- 設計文書 §6 観点 4: 同一 ThemeVariant への再切替は冪等であり、
-//     theme_generation が進まないこと（Issue #161） ---
+//     theme_generation が進まないこと ---
 
 #[test]
 fn same_variant_re_switch_is_idempotent_and_keeps_generation() {
@@ -353,7 +353,7 @@ fn light_dark_light_round_trip_advances_generation_by_two() {
 }
 
 // --- 設計文書 §6 観点 5: ThemePreference::System が解決した ThemeVariant が
-//     set_active_theme 経由で正しく反映されること（Issue #161） ---
+//     set_active_theme 経由で正しく反映されること ---
 
 #[test]
 fn theme_preference_system_resolved_variant_is_reflected_via_set_active_theme() {

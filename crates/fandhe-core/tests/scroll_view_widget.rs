@@ -1,17 +1,15 @@
-//! `ScrollView<S>`（スクロールビューウィジェット）の結合テスト（TASK-8.3-S42 / REQ-8、
-//! Issue #137）。
+//! `ScrollView<S>`（スクロールビューウィジェット）の結合テスト（TASK-8.3-S42 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`ScrollView` が生成する `Node::Widget`
-//! が、既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じてもフレームループ・
-//! バージョン再利用の意味論（S5 契約）を壊さないこと、および `render_headless`
+//! `ScrollView` が生成する `Node::Widget` が、既存の `WidgetHarness` を通じてもフレーム
+//! ループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および `render_headless`
 //! （`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して未配線のまま安全側
 //! （無出力）であることを検証する。`tests/icon_widget.rs` のパターンをスクロール
 //! ビュー向けに踏襲する。
 //!
 //! `ScrollView<S>` は単一の子 `Widget<S>` をスクロール可能なビューポート内に配置する
-//! コンテナ型 API で、`ScrollAxis` でスクロール可能軸を指定する（Issue #135）。
-//! 本テストはこのコンテナ型 API のみを対象とし、状態束縛のスクロールオフセットは
-//! 本ファイルの対象外（Issue #136 のスコープ）。
+//! コンテナ型 API で、`ScrollAxis` でスクロール可能軸を指定する。本テストはこの
+//! コンテナ型 API のみを対象とし、状態束縛のスクロールオフセットは本ファイルの対象外
+//! （Issue #136）。
 
 use fandhe_core::{
     Label, LifecyclePhase, Measurement, Node, PaintCommand, Screen, ScrollAxis, ScrollView, Widget,
@@ -100,12 +98,11 @@ fn scroll_view_does_not_affect_rendering_of_other_node_variants() {
 }
 
 /// `set_offset_clamps_across_boundary_inputs_via_effective_offset` 専用の固定計測
-/// コンテンツ（Bugbot 指摘対応: PR #383 レビュー、`crates/fandhe-core/tests/scroll_view_widget.rs`
-/// L106-L134）。`Label` の測定は常に固定行高（`APPROX_LINE_HEIGHT`）を返すため
-/// ビューポートを超えず、上限クランプ（`effective_offset` が
-/// `[0, content_height - viewport_height]` へ丸める経路）を一度も経由しないという
-/// 問題があった。本型は `measure` が常に `available` に依存しない固定の大きな高さを
-/// 返すことで、実際にビューポートを超えるコンテンツを模し、上限クランプを検証可能にする。
+/// コンテンツ。`Label` の測定は常に固定行高（`APPROX_LINE_HEIGHT`）を返しビューポートを
+/// 超えないため、上限クランプ（`effective_offset` が
+/// `[0, content_height - viewport_height]` へ丸める経路）を通らない。本型は `measure` が
+/// `available` に依存しない固定の大きな高さを返し、ビューポートを超えるコンテンツを
+/// 模して上限クランプを検証可能にする。
 #[derive(Debug, Clone)]
 struct OverflowingContent {
     id: WidgetId,
@@ -150,7 +147,7 @@ impl Widget<FeedState> for OverflowingContent {
 /// (4) `set_offset` で設定した生オフセットが `effective_offset` によって
 /// `[0, content_height - viewport_height]` へクランプされること（境界値: 負値・
 /// NaN・inf に加え、上限側の実オーバーフロー）を、`Widget` トレイトを直接呼び出して
-/// 検証する（`scroll::clamp_scroll_offset`、TASK-5.5-S5 / #88 の既存契約と整合）。
+/// 検証する（`scroll::clamp_scroll_offset`、TASK-5.5-S5 の既存契約と整合）。
 #[test]
 fn set_offset_clamps_across_boundary_inputs_via_effective_offset() {
     let viewport = Measurement {

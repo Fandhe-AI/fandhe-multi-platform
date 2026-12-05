@@ -1,36 +1,24 @@
-//! TASK-5.5-S4（REQ-5 / #87）: 300 項目規模の性能確認テスト。
+//! TASK-5.5-S4（REQ-5）: 300 項目規模の性能確認テスト。
 //!
-//! `docs/architecture/list-virtualization-architecture.md` §3.5 が定義する S4 の
-//! 検証観点 2 点をテストケース化する:
-//!   1. 展開ノード数がウィンドウ幅（`visible_count + overscan * 2` 程度）に比例し、
-//!      総項目数（300 等）に比例しないこと（決定的アサーション、通常の CI で実行）。
-//!   2. フレームタイム計測（REQ-5 の 95 パーセンタイル 16.6ms 基準との比較。
-//!      `#[ignore]` を付け、手動 release 実行のみで走らせる。debug ビルド・
-//!      CI runner の負荷変動による flaky 化を避けるため）。
-//!
-//! 実測は `--ignored` の release 計測テストで手動実行する。
+//! `docs/architecture/list-virtualization-architecture.md` §3.5 の S4 検証観点 2 点:
+//!   1. 展開ノード数がウィンドウ幅（`visible_count + overscan * 2` 程度）に比例し、総項目数
+//!      （300 等）に比例しないこと（決定的アサーション、通常の CI で実行）。
+//!   2. フレームタイム計測（REQ-5 の 95 パーセンタイル 16.6ms 基準との比較）。debug ビルド・
+//!      CI runner の負荷変動による flaky 化を避けるため `#[ignore]` とし、`--ignored` の
+//!      release 実行で手動計測する。
 //!
 //! ## テスト構成
 //!
-//! - **ウィンドウ算出**: `fandhe_core::compute_visible_range`（クレートルート
-//!   re-export、Issue #85 のコア実装）をそのまま呼び出す。
-//! - **ウィンドウ内ノード生成**: `Node::List::expand` は `fn(&S) -> Vec<Node<S>>`（index を
-//!   受け取らない）であるため、仮想化経路は `Screen` / `Node::List` を経由できない。
-//!   代わりに `fandhe_core::ui::ListRecycler::acquire`（`Range<usize>` を外部から渡す
-//!   自己完結 API、Issue #86）へ [`item_at`] を渡して呼び出す。`ListRecycler` は
-//!   `Node::VirtualList` の有無に依存しない。
-//! - **再利用統計（`built_count` / `reused_count` / `slot_count`）**: 「スクロール中に
-//!   新規流入項目数ぶんのみ `built` が増える」ことを
-//!   `scrolling_recycler_reuses_cached_nodes_and_bounds_memory` テストで実際に assert する。
+//! - **ウィンドウ算出**: `fandhe_core::compute_visible_range` をそのまま呼ぶ。
+//! - **ウィンドウ内ノード生成**: `Node::List::expand` は index を受け取らない
+//!   `fn(&S) -> Vec<Node<S>>` のため、仮想化経路は `Screen` / `Node::List` を経由できない。
+//!   代わりに `ListRecycler::acquire`（`Range<usize>` を外部から渡す API）へ [`item_at`] を渡す。
+//! - **再利用統計**: スクロール中に新規流入項目数ぶんのみ `built` が増えることを
+//!   `scrolling_recycler_reuses_cached_nodes_and_bounds_memory` で assert する。
 //!
-//! ## 全展開経路とウィンドウ経路で「同じ仕事」を測る
-//!
-//! 全展開（ベースライン）・ウィンドウ限定生成の双方を、同一の
-//! [`visit_node_for_work`]（`render_headless` と同じ「ノード種別ごとに文字列を
-//! 組み立てて `Vec` へ積む」処理）に通す。こうしないと、計測差分が「仮想化の効果」
-//! ではなく「`render_headless` 側の `String` アロケーションの有無」を測ってしまう
-//! （両経路が同一の per-node コストを負担する設計であることが、ノード数の差＝
-//! 仮想化の効果、という比較の前提となる）。
+//! 全展開経路とウィンドウ経路は同一の [`visit_node_for_work`]（`render_headless` と同じ
+//! 「ノード種別ごとに文字列を組み立てて `Vec` へ積む」処理）を通す。こうしないと、計測差分が
+//! 仮想化の効果ではなく `render_headless` 側の `String` アロケーションの有無を測ってしまう。
 
 use fandhe_core::ui::ListRecycler;
 use fandhe_core::{Node, Screen, compute_visible_range};
@@ -83,7 +71,7 @@ fn visit_node_for_work(node: &Node<PerfState>, state: &PerfState, out: &mut Vec<
         Node::TextField { label, get, .. } => out.push(format!("[{}: {}]", label, get(state))),
         Node::Button { label, .. } => out.push(format!("({label})")),
         Node::IndexedButton { label, .. } => out.push(format!("({label})")),
-        // 本テストは `Row` / `CellButton`（Issue #1288）を使わない。
+        // 本テストは `Row` / `CellButton`を使わない。
         Node::CellButton { .. } | Node::Row { .. } => {}
         Node::List { .. } => {}
         // 本テストは `ListRecycler` 経由でウィンドウ経路を測定するため
@@ -143,7 +131,7 @@ fn windowed_generation_count_is_bounded_by_window_not_by_total_len() {
         let state = PerfState::new(len);
         let range = compute_visible_range(VIEWPORT_EXTENT, 0.0, ITEM_EXTENT, len, OVERSCAN);
 
-        // ウィンドウ内ノード取得は `ListRecycler::acquire`（Issue #86）を経由する。
+        // ウィンドウ内ノード取得は `ListRecycler::acquire`を経由する。
         // 初回呼び出しのため全件新規構築になるが、取得件数自体はウィンドウ幅に一致する。
         let mut recycler: ListRecycler<PerfState> = ListRecycler::new();
         let nodes = recycler.acquire(range.clone(), 1, &state, item_at);
@@ -204,7 +192,7 @@ fn scrolling_keeps_live_node_count_bounded_across_frames() {
     }
 }
 
-/// 検証観点 1e: `ListRecycler`（Issue #86）を通したスクロールシミュレーションで、
+/// 検証観点 1e: `ListRecycler` を通したスクロールシミュレーションで、
 /// 「新規構築（`built_count`）は新たに可視域へ入った項目数ぶんのみ増加し、既存項目は
 /// 再利用（`reused_count`）される」こと、および `slot_count` がウィンドウ幅で有界に
 /// 保たれることを assert する（設計文書 §3.5 が S3 へ引き継いだ検証観点そのもの）。

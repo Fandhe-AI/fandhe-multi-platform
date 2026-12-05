@@ -1,34 +1,26 @@
-//! `TextFieldWidget<S>` × IME のライフサイクルを横断する結合テスト
-//! （TASK-8.5-S28 / REQ-8、Issue #209）。
+//! `TextFieldWidget<S>` × IME のライフサイクルを横断する結合テスト（TASK-8.5-S28 / REQ-8）。
 //!
-//! 親 issue #181（TASK-8.5「IME 統合実装」）の sub-issue 28/30。
-//! `docs/architecture/ime-architecture.md` §1 の分担表で、本 issue は
-//! 「S7〜S24 の統合をテストする」と定義されている。
+//! `docs/architecture/ime-architecture.md` §1 の分担表で、S28 は「S7〜S24 の統合をテストする」
+//! と定義されている。既存テストとの分担:
 //!
-//! ## 既存テストとの分担（重複回避の判断根拠）
+//! - `crates/fandhe-core/src/ui/text_field.rs` 内 `#[cfg(test)] mod tests`: 状態モデル・
+//!   コンポジション単体のユニットテスト（§4.3 遷移表・§5 不変条件）を網羅済み。
+//! - `crates/fandhe-core/tests/text_input_widget.rs`: 単一フィールドの E2E
+//!   （`ime_composition_lifecycle_reaches_state_store_via_public_api`）を固定化済み。
+//! - `crates/fandhe-winit-ime/tests/`: S10〜S25 のプラットフォーム別イベント列の再現
+//!   （macOS/Windows/Linux/iOS/Android・韓国語中国語）。
 //!
-//! - `crates/fandhe-core/src/ui/text_field.rs` 内 `#[cfg(test)] mod tests`（S14・S27）は
-//!   状態モデル・コンポジション単体の**ユニットテスト**（§4.3 遷移表・§5 不変条件）を
-//!   網羅済み。
-//! - `crates/fandhe-core/tests/text_input_widget.rs`（S15）は `ime_composition_lifecycle_
-//!   reaches_state_store_via_public_api` で単一フィールドの E2E（フォーカス → Preedit →
-//!   Commit → blur-commit → `StateStore::dispatch`）を既に固定化済み。
-//! - `crates/fandhe-winit-ime/tests/` は S10〜S25 のプラットフォーム別**イベント列の
-//!   再現**（macOS/Windows/Linux/iOS/Android・韓国語中国語）を担当する。
-//!
-//! 本ファイルは上記いずれとも異なる軸、すなわち「複数の公開 API 呼び出しを跨ぐ
-//! 遷移の結合」（複数フィールド間のフォーカス遷移・Password purpose 切替との
-//! 相互作用・Enabled/Disabled 再サイクル耐性・disabled との干渉）に集中する。
-//! 単一フィールドのハッピーパス（シナリオ 1）は E2E 経路の存在確認として
-//! 代表ケースのみ再掲し、詳細な分岐網羅は上記既存テストに委ねる。
+//! 本ファイルは「複数の公開 API 呼び出しを跨ぐ遷移の結合」（複数フィールド間のフォーカス遷移・
+//! Password purpose 切替との相互作用・Enabled/Disabled 再サイクル耐性・disabled との干渉）に
+//! 集中する。単一フィールドのハッピーパス（シナリオ 1）は E2E 経路の存在確認として代表
+//! ケースのみ再掲し、詳細な分岐網羅は上記既存テストに委ねる。
 //!
 //! ## 前提（複数フィールド間の IME 調停の扱い）
 //!
-//! 複数フィールド間の IME 調停（S24、Issue #205）専用の調停 API は存在しないため、
-//! シナリオ 4 は各フィールドの `TextFieldWidget<S>` per-widget 公開 API のみを用いて、
-//! アプリ側が両フィールドの `apply_input` / `take_ime_requests` を呼び分ける
-//! 現状の契約を固定化する（調停 API が追加された場合はその受け入れ条件側で
-//! 別途結合テストを検討する、`.claude/rules/out-of-scope-tracking.md` 準拠）。
+//! 複数フィールド間の IME 調停（S24、Issue #205）専用の調停 API は存在しないため、シナリオ 4 は
+//! 各フィールドの `TextFieldWidget<S>` per-widget 公開 API のみを用い、アプリ側が両フィールドの
+//! `apply_input` / `take_ime_requests` を呼び分ける現状の契約を固定化する（調停 API が追加された
+//! 場合はその受け入れ条件側で別途結合テストを検討する、`.claude/rules/out-of-scope-tracking.md` 準拠）。
 
 use fandhe_core::ui::{ImeCursorAreaParams, ime_cursor_area};
 use fandhe_core::{
@@ -220,7 +212,7 @@ fn focus_lost_during_composition_discards_preedit_but_keeps_dirty_blur_commit() 
 /// A 宛の遅延 `Commit` が B の buffer に混入しないこと、Normal → Password の
 /// purpose 切替が正しく行われることを固定化する。
 ///
-/// S24（#205）の専用調停 API は存在しないため、per-widget API のみで構成する
+/// S24 の専用調停 API は存在しないため、per-widget API のみで構成する
 /// （モジュール doc「前提」参照）。
 #[test]
 fn focus_transition_between_two_fields_sequences_requests_and_isolates_delayed_commit() {
