@@ -1,4 +1,4 @@
-//! Phase 11（親 #189）型サンプル「無線の状態と切り替え」（Issue #972）の effect ドライバ。
+//! 型サンプル「無線の状態と切り替え」の effect ドライバ。
 //! `fandhe_core::screens::radio_control_show`（端末依存ゼロ）の要求を観測し、`RadioControl` で
 //! 状態を 1 回読む / 切り替えを 1 回要求し、`CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、
@@ -15,8 +15,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`implementation`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
-//! （macOS: `macos`（#972）、Windows: `windows`（#973）、
-//! Android: `android`（#974））。それ以外（iOS・Linux 等）は
+//! （macOS: `macos`、Windows: `windows`、
+//! Android: `android`）。それ以外（iOS・Linux 等）は
 //! `UnsupportedRadioControl` 固定で、ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;
@@ -203,7 +203,7 @@ pub fn radio_control_show_effect(
     drive(state, sender, platform_radio_control(), access_starter());
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

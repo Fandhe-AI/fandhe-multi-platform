@@ -1,13 +1,13 @@
 //! 機能 crate「ピクチャ・イン・ピクチャ」（picture-in-picture。映像の小窓表示）。契約（`contract`）・失敗の種類（`error`）・
 //! effect ドライバ（`driver`）・OS 別実装（`apple`＝iOS・macOS の AVKit、`ios`＝`apple` を返す薄い層と `.m` からの再描画の受け口、
 //! `android`＝Activity の小窓、`web`＝Picture-in-Picture API）・`apple/*.m`・`android/java/*`・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を
-//! 1 つに集める（REQ-21 / TASK-21.4、Issue #1335。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! 1 つに集める（REQ-21 / TASK-21.4。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`pip_show_effect`] を画面
 //! （`fandhe_core::screens::pip_show`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
-//! [`reset_pending_tracking`]（Android）を、画面（`ProxyApp`）の破棄では同じ登録表が `release_screen`（画面の分の小窓と追跡、#1731）を、
+//! [`reset_pending_tracking`]（Android）を、画面（`ProxyApp`）の破棄では同じ登録表が `release_screen`（画面の分の小窓と追跡）を、
 //! アプリ終了時は終了処理の登録表（`fandhe_runtime::teardown`）が [`shutdown`] を呼ぶ。
-//! 入口 [`platform_picture_in_picture`] は画面の状態型に依存しない。Web は `web.rs`（#1517 で `fandhe-web-dom` から移した）を
+//! 入口 [`platform_picture_in_picture`] は画面の状態型に依存しない。Web は `web.rs` を
 //! wasm32 の `platform_picture_in_picture()` が返し、DOM 出力の画面は `fandhe-web-dom` が wasm32 版の `driver::pip_show_effect` を
 //! 登録する（`contract.rs` の「Web（wasm32）」）。
 //! Windows は保留、Linux は `Unsupported` 固定。egui・`fandhe-device` には依存しない。

@@ -1,4 +1,4 @@
-//! Android 向けピクチャ・イン・ピクチャ実装（Issue #366、親 #97 の b-android）。
+//! Android 向けピクチャ・イン・ピクチャ実装。
 //! `driver.rs` の `platform_picture_in_picture` の Android 経路から egui スレッドで呼ばれ、
 //! `PictureInPictureHelper.prepare` / `start` / `stop` / `snapshot` / `shutdown`（static、第 1 引数は Activity）を同期 JNI で呼ぶ
 //! pull 型。Java 側は `PictureInPictureHelper`。Java から Rust への native コールバックは無い

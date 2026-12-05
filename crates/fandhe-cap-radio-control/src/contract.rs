@@ -1,9 +1,9 @@
 //! 無線（Wi-Fi・Bluetooth）の状態取得と切り替え（状態を 1 回読む・オン/オフを 1 回要求する）の抽象
-//! （Phase 11 の拡充ループ、対応表 `docs/device/capabilities/radio-control.json`、親 #189、Issue #972）。
+//! （対応表 `docs/device/capabilities/radio-control.json`）。
 //!
 //! `driver` がワーカースレッドで [`RadioControl::read`] と
-//! [`RadioControl::set`] を呼ぶ（ブロッキングの契約）。対象は macOS（#972）・Windows（#973）・
-//! Android（#974）。iOS・Web は対応表で `no`。`network-status`（接続の有無・種別）や `wifi-info`
+//! [`RadioControl::set`] を呼ぶ（ブロッキングの契約）。対象は macOS・Windows・
+//! Android。iOS・Web は対応表で `no`。`network-status`（接続の有無・種別）や `wifi-info`
 //! （SSID・スキャン）とは別で、本機能は無線そのものの on/off。
 //!
 //! # 契約
@@ -42,14 +42,14 @@
 //!
 //! # OS ごとの写像
 //!
-//! - macOS（#972）: Wi-Fi は `CWWiFiClient.interface` の `powerOn` と `setPower:error:`。Bluetooth は
+//! - macOS: Wi-Fi は `CWWiFiClient.interface` の `powerOn` と `setPower:error:`。Bluetooth は
 //!   `IOBluetoothHostController.powerState` の読み取りのみで、`set` は `Unsupported`
 //!   （切り替えの公開 API なし）
-//! - Windows（#973）: `Radio::GetRadiosAsync` を Kind で絞った先頭 1 つを使い、無ければ
+//! - Windows: `Radio::GetRadiosAsync` を Kind で絞った先頭 1 つを使い、無ければ
 //!   [`RadioState::NotPresent`]。`RequestAccessAsync` の後に `SetStateAsync`。`Allowed` は
 //!   [`SwitchOutcome::Accepted`]、`DeniedByUser` は `PermissionDenied`、`DeniedBySystem` と
 //!   `Unspecified` は [`DENIED_BY_SYSTEM`]
-//! - Android（#974）: Wi-Fi の切り替えと Bluetooth のオフは設定画面を開いて
+//! - Android: Wi-Fi の切り替えと Bluetooth のオフは設定画面を開いて
 //!   [`SwitchOutcome::Opened`]。Bluetooth のオンは `ACTION_REQUEST_ENABLE` で、`RESULT_OK` は
 //!   [`SwitchOutcome::Applied`]、`RESULT_CANCELED` は [`SwitchOutcome::NotChanged`]。[`RadioState::Disabled`] は返さない（相当する OS 値がない）。
 //!   読み取りの `SecurityException` は `PermissionDenied`

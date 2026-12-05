@@ -1,5 +1,5 @@
 //! quick-settings-tile（OS のシステム UI に置いた 1 操作のボタンの押下回数を読んで画面に出す）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。macOS は App Group の回数ファイルを読み、Android は `TileService` の
+//! （REQ-21 / TASK-21.4）。macOS は App Group の回数ファイルを読み、Android は `TileService` の
 //! 保存先を JNI で読む。`fandhe-gallery` の画面登録から effect `quick_settings_tile_show_effect` が呼ばれる。
 //! macOS の対応可否（26 以降）は `fandhe-cap-device-info` で OS の版を読んで判定する。
 //!

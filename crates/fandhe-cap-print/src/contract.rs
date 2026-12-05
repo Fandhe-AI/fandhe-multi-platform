@@ -80,7 +80,7 @@
 //!   要求が無いフレームでも呼ぶため wasm32 では panic する。取り込み待ち（`CAPTURE`）・期限の判定もネイティブ専用にする。
 //!   wasm32 版の画面の印刷は今の DOM 出力と同じく、要求時のマウント root の複製（`id` とボタンを外す）をブロックに入れる同期の
 //!   処理で、期限を持たない（`performance.now()` も要らない）。マウントの破棄は `fandhe_platform_web::on_mount_release` に登録した
-//!   解放でそのマウントのブロックを外す（`fandhe-web-dom` の `release_features` には行を持たない）
+//!   解放でそのマウントのブロックを外す
 //! - `register_teardown()` は Android の再生成時の破棄だけを登録し、wasm32 では何もしないが、公開入口・effect の 1 文目で呼ぶ
 //!   形はそろえる。見出し・本文・例外の `message` は DOM の印刷用ブロック以外（ログ・`console`）へ出さない
 //! - 守らない範囲（Web）: sandbox（`allow-modals` なし）やブラウザ設定で `print()` が黙って無視される場合、紙に出たか、

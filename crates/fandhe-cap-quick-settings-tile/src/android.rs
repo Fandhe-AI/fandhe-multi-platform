@@ -1,4 +1,4 @@
-//! Android 向けクイック設定タイル（`TileService`）の実装（親 #139、Issue #720）。
+//! Android 向けクイック設定タイル（`TileService`）の実装。
 //! 本 crate の `driver` の Android 経路（dispatch）から呼ばれ、effect ドライバの
 //! ワーカースレッドで [`QuickSettingsTile::snapshot`] として回数を読む。
 //!
