@@ -1,8 +1,7 @@
-//! Phase 11 の拡充ループ（親 #1131、Issue #1304）: 端末・OS 情報（OS 名と版・機種・メモリ量・
-//! 空き容量）を 1 回読む契約。本 crate の `driver` が「端末情報を読む」
+//! 端末・OS 情報（OS 名と版・機種・メモリ量・空き容量）を 1 回読む契約。本 crate の `driver` が「端末情報を読む」
 //! ボタン押下時に [`DeviceInfo::read`] を 1 回だけ呼び、各 OS 実装（macOS: `NSProcessInfo` +
 //! `sysctl` + `NSURL` のボリューム容量、Windows: `RtlGetVersion` + レジストリ + `GlobalMemoryStatusEx`
-//! と `GetDiskFreeSpaceExW`、iOS: #1305、Android: #1306）が本トレイトを実装する。Web は `navigator` 系 API を
+//! と `GetDiskFreeSpaceExW`、iOS: `ios`、Android: `android`）が本トレイトを実装する。Web は `navigator` 系 API を
 //! 使い、本トレイトは経由しない（下の「Web（wasm32）」）。
 //!
 //! # 結果の種類（契約表 6・10）
@@ -41,7 +40,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（旧 #1307。#1509 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! 版と機種は Promise（`getHighEntropyValues`）で届くため `platform_device_info()` は wasm32 でも [`UnsupportedDeviceInfo`]。
 //!
 //! - 入口: wasm32 だけの `begin_device_info()` が要求 id を返し、`poll_device_info(id)` が

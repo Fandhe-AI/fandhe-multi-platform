@@ -1,5 +1,4 @@
-//! Phase 11 型サンプル「書類スキャン」（親 #145、Issue #747）の effect ドライバ（機能 crate
-//! `fandhe-cap-document-scan` の中核、TASK-21.3 / Issue #1171）。
+//! 「書類スキャン」の effect ドライバ（機能 crate `fandhe-cap-document-scan` の中核、TASK-21.3）。
 //! `fandhe_core::screens::document_scan_show`（端末依存ゼロ）の要求を観測し、
 //! [`DocumentScanner`] に撮影 UI の表示を依頼して、OS 層から届く結果を
 //! `fandhe_runtime::CompletionSender` 経由で画面へ返す（`fandhe-gallery` の `screens/registry.rs` の
@@ -7,10 +6,10 @@
 //! 契約（結果の三値・期限・守る範囲）の SSOT は crate ルート（`lib.rs`）。
 //! 復号確認済みの画素は `fandhe_runtime::image_store` へ置き、レンダラが識別子で引いて描く。
 //!
-//! # OS 別の分担（dispatch・bridge・本ファイルは #747・#1124 で最終形。後続の子はここを触らない）
+//! # OS 別の分担（dispatch・bridge・本ファイルは全 OS の最終形。OS 実装は各 OS のモジュールだけを埋める）
 //!
-//! - iOS: `ios`（#748。`VNDocumentCameraViewController`）
-//! - Android: `android`（#1125。ML Kit Document Scanner）
+//! - iOS: `ios`（`VNDocumentCameraViewController`）
+//! - Android: `android`（ML Kit Document Scanner）
 //! - macOS・Windows・Linux: 対応表で `no` のため `UnsupportedDocumentScanner` 固定
 //!   （ダミーの成功実装へは倒さない）。Web は対象外（gallery が wasm32 では本 crate を依存に入れない）
 //!
@@ -287,14 +286,14 @@ fn bridge() -> &'static Bridge {
 }
 
 /// OS 層が撮影 UI を出す直前に呼ぶ。`false` なら出さない（モジュール doc 参照）。
-// iOS の受け口、Android は #1125 の JNI 受け口が呼ぶ。デスクトップとスタブのうちは未使用。
+// iOS・Android の受け口が呼ぶ。それ以外の OS では未使用。
 #[allow(dead_code)]
 pub(crate) fn try_begin_present(request_id: u64) -> bool {
     bridge().try_begin_present(request_id)
 }
 
 /// OS 層が結果を 1 回だけ送る受け口（モジュール doc 参照）。
-// iOS の受け口、Android は #1125 の JNI 受け口が呼ぶ。デスクトップとスタブのうちは未使用。
+// iOS・Android の受け口が呼ぶ。それ以外の OS では未使用。
 #[allow(dead_code)]
 pub(crate) fn complete_from_os(
     request_id: u64,
@@ -392,7 +391,7 @@ pub fn poll_scan(request_id: u64) -> Option<Result<ScanResult, DocumentScanFailu
         },
     }))
 }
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で画面の分の要求だけを捨てる。残すと取り出す画面の無い
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で画面の分の要求だけを捨てる。残すと取り出す画面の無い
 /// 結果が slot を埋め、開き直した画面の最初の要求が発送されない。全部を捨てる [`reset_pending_tracking`] は再生成用。
 fn release_screen() {
     if let Some(b) = BRIDGE.get() {
@@ -491,7 +490,7 @@ pub fn document_scan_show_effect(
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("document-scan").on_screen_drop(release_screen);
@@ -724,7 +723,7 @@ mod tests {
         ));
     }
 
-    /// 画面が結果を取り出す前に離れても、開き直した画面の最初の要求から OS へ渡る（#1741）。
+    /// 画面が結果を取り出す前に離れても、開き直した画面の最初の要求から OS へ渡る。
     #[test]
     fn reopened_screen_dispatches_first_request() {
         let bridge = new_bridge(LONG);

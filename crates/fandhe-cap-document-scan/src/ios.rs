@@ -1,4 +1,4 @@
-//! iOS 向け書類スキャン実装（親 #145、Issue #748）。`driver.rs` の iOS 経路（dispatch）から
+//! iOS 向け書類スキャン実装。`driver.rs` の iOS 経路（dispatch）から
 //! [`implementation`] が呼ばれ、`ios/fandhe_ios_document_scan.m`（VisionKit
 //! `VNDocumentCameraViewController`。本 crate の `build.rs` が iOS のときにコンパイルして VisionKit を
 //! リンクする）を `unsafe extern "C"` で呼ぶ。`unsafe` はこの FFI 宣言と受け口に閉じ、各所に

@@ -1,4 +1,4 @@
-//! Windows 向け端末・OS 情報実装（Issue #1304）。本 crate の `driver` の Windows 経路から呼ばれ、
+//! Windows 向け端末・OS 情報実装。本 crate の `driver` の Windows 経路から呼ばれ、
 //! Win32 を UI スレッドから同期で 1 回ずつ呼ぶ（package identity・管理者権限は不要）。契約は
 //! `crate::contract`。
 //!
@@ -10,7 +10,7 @@
 //!   `GetDiskFreeSpaceExW` の `lpFreeBytesAvailableToCaller`（呼び出し元が使える空き）
 //!
 //! 個体識別子（`MachineGuid` 等）は読まない。値の写像は純関数に切り出し、ホストでもテストする
-//! （Windows でしか走らない写像テストを作らない、#1257 の反省）。
+//! （Windows でしか走らない写像テストを作らないため）。
 //!
 //! 一次情報: <https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlgetversion>
 //!

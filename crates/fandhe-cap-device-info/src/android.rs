@@ -1,5 +1,4 @@
-//! Android 向け端末・OS 情報実装（Issue #1306）。本 crate の `driver` の Android 経路から
-//! egui スレッドでボタン押下ごとに同期で 1 回呼ばれる。契約は `crate::contract`。
+//! Android 向け端末・OS 情報実装。本 crate の `driver` の Android 経路から egui スレッドでボタン押下ごとに同期で 1 回呼ばれる。契約は `crate::contract`。
 //!
 //! Java 側 `DeviceInfoHelper.read(Context)`（static、JNI シグネチャ `(Landroid/content/Context;)Ljava/lang/String;`）が、OS 版・機種・メモリ総量・空き容量を U+001F 区切りの
 //! 4 項目で返す。詰め方の SSOT は `DeviceInfoHelper.java` 冒頭。文字列から数値・契約の値への

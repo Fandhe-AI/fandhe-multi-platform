@@ -1,8 +1,6 @@
-//! iOS 向け端末・OS 情報実装（Issue #1305）。`ios/fandhe_ios_device_info.m`
-//! （`NSProcessInfo` + `sysctl` + `NSURL` のボリューム容量、`build.rs` が iOS ターゲットの
-//! コンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。#1304 の
-//! スタブを置き換えたもので、dispatch（本 crate の `driver`）と共通コア画面は変えない。
-//! 契約は `crate::contract`。
+//! iOS 向け端末・OS 情報実装。`ios/fandhe_ios_device_info.m`
+//! （`NSProcessInfo` + `sysctl` + `NSURL` のボリューム容量、`build.rs` が iOS ターゲットで
+//! コンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。契約は `crate::contract`。
 //!
 //! `.m` の生値（負値の番兵、固定長の機種バッファ）は [`from_raw`] で契約の値へ写す
 //! （ホストでテストできるようモジュールは `cfg(any(ios, test))`）。OS 名は機種が `iPad` で
@@ -10,8 +8,8 @@
 //!
 //! # 再描画
 //!
-//! OS コールバックを持たず結果を共有状態へ書く経路が無いため、`fandhe_runtime::request_repaint` は
-//! 呼ばない。再描画は `drive` の完了通知（`CompletionSender::send`）が起こす。
+//! OS コールバックを持たず結果を共有状態へ書く経路が無いため、`fandhe_runtime::request_repaint` は呼ばない。
+//! 再描画は `drive` の完了通知（`CompletionSender::send`）が起こす。
 //!
 //! # 守る範囲・守らない範囲
 //!
