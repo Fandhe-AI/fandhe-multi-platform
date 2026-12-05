@@ -329,7 +329,7 @@ fn item_id_salt_is_derived_from_absolute_index_not_window_position() {
 /// 生成されることの契約テスト（GPU 非依存）。親の `path` を引き継がず
 /// 兄弟内 index のみ（`vec![index]`）へリセットすると、別の親配下の同 index リストや
 /// トップレベルの同 index リストと id が一致してしまい、スクロール状態が衝突する
-/// （security-auditor 指摘の回帰防止。`render_virtual_list` の `child_path` 構築参照）。
+/// （`render_virtual_list` の `child_path` 構築参照）。
 #[test]
 fn nested_virtual_list_scroll_id_salt_uses_full_path() {
     // トップレベル 5 番目のリストと、親 0 の子 5 番目にネストしたリスト。
@@ -372,9 +372,8 @@ fn build_sibling_screen() -> Screen<VirtualListState> {
 
 /// 総コンテンツ高さが利用可能領域より小さい `VirtualList` の後続に兄弟ノードを
 /// 置いた場合、`auto_shrink([false, true])` によりリストがコンテンツ高さへ縮み、
-/// 兄弟が可視領域内へ描画されることを検証する（reviewer 指摘: 旧実装の
-/// `auto_shrink([false, false])` はリストが残りの垂直領域を全占有し、後続兄弟を
-/// ビューポート下端へ押し出していた）。
+/// 兄弟が可視領域内へ描画されることを検証する（`auto_shrink([false, false])` では
+/// リストが残りの垂直領域を全占有し、後続兄弟をビューポート下端へ押し出す）。
 #[test]
 fn trailing_sibling_after_small_virtual_list_stays_visible() {
     let _gpu_guard = GPU_SERIAL
@@ -405,9 +404,8 @@ fn trailing_sibling_after_small_virtual_list_stays_visible() {
 }
 
 /// 可視項目の行送り（隣接項目の top 差分）が `item_extent` と一致することを
-/// 検証する（reviewer 指摘: 旧実装は項目の実描画高さ（ラベル約 18px + 既定
-/// スペーシング）で行送りされ、`compute_visible_range` の幾何モデル
-/// 「1 項目 = `item_extent` px」と実レイアウトが乖離していた）。
+/// 検証する（項目の実描画高さ（ラベル約 18px + 既定スペーシング）で行送りされると、
+/// `compute_visible_range` の幾何モデル「1 項目 = `item_extent` px」と実レイアウトが乖離する）。
 #[test]
 fn visible_item_row_pitch_matches_item_extent() {
     let _gpu_guard = GPU_SERIAL
@@ -435,7 +433,7 @@ fn long_text_item(_state: &VirtualListState, index: usize) -> Node<VirtualListSt
 }
 
 /// 固定高の行で、幅を超える文字列が折り返さず行の高さ内へ収まる（次の行へ重ならない）
-/// ことを検証する（PR #1072 指摘: 狭い画面で折り返した行が重なる）。
+/// ことを検証する。
 #[test]
 fn long_text_in_fixed_height_row_does_not_wrap_into_next_row() {
     let _gpu_guard = GPU_SERIAL
@@ -513,11 +511,11 @@ fn build_interactive_screen() -> Screen<VirtualListState> {
 
 /// `VirtualList` 経由で描画された対話的ノード（`Node::IndexedButton`）のクリックが
 /// `Event::ButtonClickedAt`（位置解決、Issue #491）として dispatch まで届き、
-/// 状態が更新されることを検証する（reviewer 指摘: `allocate_exact_size` +
-/// `new_child(UiBuilder::max_rect)` の新描画経路で対話ノードのクリック判定・
-/// イベント発火が機能することの回帰テスト、位置解決導入後の新契約への更新）。
+/// 状態が更新されることを検証する（`allocate_exact_size` +
+/// `new_child(UiBuilder::max_rect)` の描画経路で対話ノードのクリック判定・
+/// イベント発火が機能すること）。
 ///
-/// トップレベルの併置ボタンは不要になった（[`INTERACTIVE_BUTTON_LABEL`] のコメント
+/// トップレベルへのボタンの併置は不要（[`INTERACTIVE_BUTTON_LABEL`] のコメント
 /// 参照）。ネスト側単独のボタンをクリックし、`count == 1`（ちょうど 1 回発火）を
 /// 検証する。
 #[test]
@@ -640,7 +638,7 @@ fn build_horizontal_harness_or_skip(
 }
 
 /// `Axis::Horizontal` の項目が横一列（`left()` 差 = `item_extent`、`top()` 同一）に
-/// 並ぶことを検証する（縦描画固定だった旧実装ではこの位置関係が成立しない）。
+/// 並ぶことを検証する。
 #[test]
 fn horizontal_virtual_list_places_items_side_by_side() {
     let _gpu_guard = GPU_SERIAL
@@ -1016,10 +1014,9 @@ fn grid_virtual_list_scrolling_shifts_visible_window_without_building_far_items(
 /// 幅の異なる内容（長い Text と短い Text の混在）でも列の x 座標が均等セル幅で
 /// 固定され、行をまたいでも同一列の x が一致すること・長い内容の隣に置かれた
 /// 短い内容が本来のセル境界から x がずれない（＝長い内容の実幅に押し出されない、
-/// 隣セルへ重ならない）ことを検証する（codex 指摘の回帰防止。`row_ui.push_id` で
-/// 自然幅のまま `left_to_right` へ積んでいた旧実装は、行 0 の列 0 に長い内容がある
-/// 場合のみ行 0 の列 1・2 の x が押し出され、行 1（列 0 が短い）の列 1・2 の x と
-/// 一致しなくなる）。
+/// 隣セルへ重ならない）ことを検証する（`row_ui.push_id` で自然幅のまま
+/// `left_to_right` へ積むと、行 0 の列 0 に長い内容がある場合のみ行 0 の列 1・2 の x が
+/// 押し出され、行 1（列 0 が短い）の列 1・2 の x と一致しなくなる）。
 #[test]
 fn grid_virtual_list_keeps_equal_column_pitch_regardless_of_content_width() {
     let _gpu_guard = GPU_SERIAL

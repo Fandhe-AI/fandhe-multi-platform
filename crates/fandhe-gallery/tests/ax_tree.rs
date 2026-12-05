@@ -1,42 +1,29 @@
-//! AX ツリー公開の機械的検証（TASK-9.1-S3 / REQ-9 / Issue #216）。
+//! AX ツリー公開の機械的検証（TASK-9.1-S3 / REQ-9）。
 //!
-//! 親 TASK-9.1（Issue #213）の受け入れ基準は「VoiceOver 相当の読み上げが 1 要素以上
-//! 成立すること」だが、本開発環境（Linux・x86_64）には macOS・VoiceOver が存在しない。
-//! VoiceOver は NSAccessibility 経由で AccessKit の AX ツリーを読み上げる（accesskit の
-//! macOS アダプタが NSAccessibility プロトコルへブリッジする構造、PoC-1 実証と同じ経路）ため、
-//! **VoiceOver が実際に読み上げる情報源そのもの**である
-//! AccessKit ツリー（role・accessible name）を `egui_kittest` 経由で Linux 上から機械的に
-//! 検査することで、macOS 実機なしに検証できる範囲を最大化する
-//! （「実機不可時は人間担当手順書 + 機械的代替検証」パターンを踏襲）。
-//!
-//! macOS 実機での VoiceOver 実読み上げ確認は人間担当に委ねる。
+//! 親 TASK-9.1 の受け入れ基準は「VoiceOver 相当の読み上げが 1 要素以上成立すること」だが、
+//! 本開発環境（Linux・x86_64）には macOS・VoiceOver が無い。VoiceOver は NSAccessibility 経由で
+//! AccessKit の AX ツリーを読み上げる（accesskit の macOS アダプタが NSAccessibility へブリッジする
+//! 構造、PoC-1 実証と同じ経路）ため、**VoiceOver が実際に読み上げる情報源そのもの**である
+//! AccessKit ツリー（role・accessible name）を `egui_kittest` 経由で Linux 上から機械的に検査し、
+//! 実機なしで検証できる範囲を最大化する。macOS 実機での VoiceOver 実読み上げ確認は人間担当に委ねる。
 //!
 //! ## 検証範囲
 //!
-//! egui/eframe 側の標準ウィジェット（`ui.heading` / `ui.label` / `ui.button` /
-//! `ui.text_edit_singleline`）が `Cargo.toml` の dev-dependencies（`egui_kittest` の
-//! `"wgpu"` feature が無条件に有効化する `egui`/`"accesskit"` feature、および
-//! `eframe` 側の明示的な `"accesskit"` feature 有効化）により常時公開する AX ノード
-//! のみを検証対象とする。独自ウィジェット（`Node::Widget`）由来の AX マッピング
-//! （`src/accessibility.rs`、`render_screen`（`src/lib.rs`）の `Node::Widget` アーム）
-//! は本テストの対象外とする。
+//! egui/eframe 標準ウィジェット（`ui.heading` / `ui.label` / `ui.button` / `ui.text_edit_singleline`）が
+//! `Cargo.toml` の dev-dependencies（`egui_kittest` の `"wgpu"` feature が有効化する
+//! `egui`/`"accesskit"` feature、および `eframe` 側の明示的な `"accesskit"` feature）により常時公開する
+//! AX ノードのみが対象。独自ウィジェット（`Node::Widget`）由来の AX マッピング（`src/accessibility.rs`、
+//! `render_screen`（`src/lib.rs`）の `Node::Widget` アーム）は対象外。
 //!
-//! ## GPU アダプタ不要（`desktop_render.rs` / `prototype_render.rs` との相違点）
+//! ## GPU アダプタ不要
 //!
-//! `desktop_render.rs` / `prototype_render.rs` は PNG エビデンス保存のため
-//! `egui_kittest::wgpu::WgpuTestRenderer` を明示的に指定しており、wgpu アダプタが
-//! 存在しない環境（CI ランナー等）では `Harness` 構築時に panic するため、
-//! アダプタ欠如を検出してテストをスキップする機構を備える。
-//!
-//! 本ファイルは AccessKit の role・accessible name のみを検査し、画素のラスタライズ
-//! 結果は用いないため、`.renderer(...)` を指定せず既定の `LazyRenderer`
-//! （wgpu セットアップを要求しない）に委ねる。AX ツリーは `egui::Context` が
-//! `Harness::run` の中で（描画バックエンドと独立に）構築するため、wgpu アダプタの
-//! 有無に関わらず全テストが実行される（`WGPU_ADAPTER_NAME=nonexistent-adapter-xyz
-//! WGPU_BACKEND=noop` でアダプタ選択を強制的に失敗させても全 7 件成功することを
-//! 実機確認済み）。したがって本ファイルには「スキップ」の概念がなく、
-//! `cargo test` の `ok` は常に「実際に検査を実行して合格した」ことを意味する
-//! （Issue #216 レビュー指摘対応: スキップと合格が区別できない問題の解消）。
+//! `desktop_render.rs`（`fandhe-render-egui`）と `prototype_render.rs` は PNG エビデンス保存のため
+//! `egui_kittest::wgpu::WgpuTestRenderer` を指定し、アダプタ欠如を検出してスキップする機構を持つ。
+//! 本ファイルは role・accessible name のみを検査し画素を使わないため `.renderer(...)` を指定せず、
+//! 既定の `LazyRenderer`（wgpu セットアップ不要）に委ねる。AX ツリーは描画バックエンドと独立に
+//! `egui::Context` が `Harness::run` の中で構築するため、アダプタの有無に関わらず全テストが実行される
+//! （`WGPU_ADAPTER_NAME=nonexistent-adapter-xyz WGPU_BACKEND=noop` でアダプタ選択を失敗させても成功する）。
+//! したがって本ファイルに「スキップ」は無く、`cargo test` の `ok` は常に「実際に検査して合格した」ことを意味する。
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -137,8 +124,7 @@ fn sample_screen_list_items_are_exposed_as_labels_after_adding() {
     // アクセシブルネームを共有する `ui.text_edit_singleline`（本稿）の 2 ノードを
     // 生成する（`fandhe_render_egui::render_screen` の `Node::TextField` アーム参照）。
     // 「メモ」ラベル自体（`Role::Label`）も 8 要素の内訳に含まれるため、
-    // `Role::TextInput` の入力欄と分けて両方を検証する
-    // （Issue #216 レビュー指摘対応: メモの `Role::Label` ノードが未検証だった問題の解消）。
+    // `Role::TextInput` の入力欄と分けて両方を検証する。
     harness.get_by_role_and_label(Role::Label, "メモ");
     harness.get_by_role_and_label(Role::TextInput, "メモ");
     harness.get_by_role_and_label(Role::Button, "カウントを増やす");
@@ -170,7 +156,7 @@ fn prototype_list_screen_exposes_role_and_label_for_all_widget_kinds() {
 /// 「設定」ボタン押下で設定画面へ遷移した後、`TextField`（ユーザー名）・
 /// ボタン（一覧へ戻る）が role・label 付きで公開されていることを検証する
 /// （`RenderMode::Dom` 指定画面。本テストは native/egui 描画経路のみを対象とし、
-/// DOM 出力側の a11y 確認は TASK-4.4-S4（Issue #82）が別途担当済み）。
+/// DOM 出力側の a11y 確認は TASK-4.4-S4 が別途担当）。
 #[test]
 fn prototype_settings_screen_exposes_role_and_label_after_navigation() {
     let mut harness = build_prototype_harness();
@@ -193,8 +179,7 @@ fn prototype_settings_screen_exposes_role_and_label_after_navigation() {
 /// 実項目を 1 件作ってから選択・遷移させる（`fandhe_prototype::screens::list::add_item`
 /// が新規項目を追加すると同時に `selected` をその項目へ合わせるため、詳細画面は
 /// 空状態フォールバック文言（`detail.rs::expand_selected_title` の `None` 分岐）
-/// ではなく実データのタイトルを展開する。空リストのまま検証すると選択タイトルの
-/// AX パスが実質未検証になる問題の解消、Issue #216 レビュー指摘対応）。
+/// ではなく実データのタイトルを展開する。空リストのままでは選択タイトルの AX パスを検証できない）。
 #[test]
 fn prototype_detail_screen_exposes_role_and_label_after_navigation() {
     let mut harness = build_prototype_harness();

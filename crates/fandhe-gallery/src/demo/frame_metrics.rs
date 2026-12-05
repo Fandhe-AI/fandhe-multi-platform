@@ -1,43 +1,30 @@
-//! 固定 60Hz 環境でのフレームレート計測ワークロード（TASK-5.3 / REQ-5、Issue #238）。
+//! 固定 60Hz 環境でのフレームレート計測ワークロード（TASK-5.3 / REQ-5）。
 //!
-//! PoC-4（`docs/spec/03-poc/performance/README.md`）の macOS プロキシ実測は
-//! ProMotion（可変リフレッシュレート）のノイズを含み「条件付き達成・参考値」に
-//! 留まったため、固定 60Hz パネル実機（iPhone 15 / Pixel 10a、`min_refresh_rate`
-//! 固定後）で PoC-4 と同じプロトコル（300 項目リスト・warmup 破棄・p95 パーセンタイル・
-//! 16.6ms 超過率）を再計測するための専用アプリをここに実装する。
+//! 固定 60Hz パネル実機（iPhone 15 / Pixel 10a、`min_refresh_rate` 固定後）で、PoC-4
+//! （`docs/spec/03-poc/performance/README.md`）と同じプロトコル（300 項目リスト・warmup 破棄・
+//! p95 パーセンタイル・16.6ms 超過率）を再計測する専用アプリ。macOS プロキシ実測は
+//! ProMotion（可変リフレッシュレート）のノイズを含み参考値に留まる。
 //!
-//! **feature ゲート契約**: 本モジュールは非 default cargo feature `frame-metrics`
-//! （`Cargo.toml` 参照）が有効な場合のみコンパイル対象になる加法的（additive）な
-//! 追加であり、通常ビルド（feature 無効）の挙動・依存関係を一切変更しない
+//! **feature ゲート契約**: 非 default cargo feature `frame-metrics`（`Cargo.toml` 参照）が有効な
+//! ときだけコンパイルされる加法的な追加で、通常ビルドの挙動・依存関係を変えない
 //! （`.claude/rules/coding-rust.md` の feature 設計方針）。呼び出し元は feature 有効時の
-//! `main.rs`（デスクトップ相当・iOS の feature 分岐）・`lib.rs`
-//! （Android の `android_main` の feature 分岐）の 3 箇所のみで、いずれも計測専用ビルドへ
-//! エントリそのものを差し替える（通常起動の `fandhe_render_egui::ProxyApp` 経路（`select.rs`）とは
-//! 共存しない別ビルド）。
-//! wasm32 は対象外（Web の計測は既存の `web/index.html` `?measure=1` 計装、TASK-4.5 を使う）。
+//! `main.rs`（デスクトップ相当・iOS の feature 分岐）・`lib.rs`（Android の `android_main` の
+//! feature 分岐）の 3 箇所のみで、いずれも入口ごと計測専用ビルドへ差し替える（通常起動の
+//! `select.rs` 経路とは共存しない別ビルド）。wasm32 は対象外（Web の計測は `web/index.html`
+//! `?measure=1` の計装、TASK-4.5）。
 //!
-//! **計測プロトコル**（PoC-4 準拠）: [`fandhe_core::Screen::virtual_list`] で 300 項目の
-//! `Node::VirtualList` 画面を構築し、`fandhe_render_egui::render_screen`（`render.rs`）の
-//! 実描画パス（`render_virtual_list` の可視範囲限定描画）を通す。`ctx.request_repaint()` で
-//! 毎フレーム再描画を要求し、vsync ペーシング下で 60Hz 律速の連続再描画を駆動する。
-//! 可視項目のテキストは [`FrameMetricsState::tick`]（`Cell` による内部可変性。
-//! 状態アクセスは `fn(&S) -> T` 関数ポインタ限定という DSL の制約（REQ-13）の範囲内で
-//! 毎フレーム変化させるための設計）に応じて切り替わり、実レイアウトの再計算を伴う
-//! 「脈動アニメーション」相当の負荷を生む（`render_virtual_list` 内部の
-//! `egui::ScrollArea` へ外部からスクロール位置を注入する API が無いため、
-//! 自動スクロールではなくこの脈動負荷を計測ワークロードとして採用する。
-//! 計画書 §8 リスク (2) のフォールバック）。
+//! **計測プロトコル**: [`fandhe_core::Screen::virtual_list`] の 300 項目 `Node::VirtualList` を
+//! `fandhe_render_egui::render_screen` の実描画パス（可視範囲限定描画）で描き、`ctx.request_repaint()`
+//! で毎フレーム再描画を要求して vsync 律速の連続再描画を駆動する。可視項目のテキストを
+//! [`FrameMetricsState::tick`]（`Cell` による内部可変性。状態アクセスは `fn(&S) -> T` 限定という
+//! DSL の制約 REQ-13 の範囲内）で毎フレーム切り替え、実レイアウトの再計算を伴う脈動負荷を生む。
+//! `ScrollArea` へスクロール位置を外部から注入する API が無いため、自動スクロールではなくこの脈動負荷を採る。
+//! warmup 120 フレームを破棄し、600 フレーム（約 10 秒 @ 60Hz）の間隔から p50 / p95 / max /
+//! 16.6ms 超過率を算出する（[`summarize`]）。判定は「p95 が 16.6ms 以内かつ超過率 5% 未満」（REQ-5）。
 //!
-//! warmup 120 フレームを破棄した後、600 フレーム（約 10 秒 @ 60Hz）のフレーム間隔を
-//! 収集し、p50 / p95 / max / 16.6ms 超過率（フレーム落ち率）を算出する
-//! （[`summarize`]）。判定は「p95 が 16.6ms 以内かつ超過率 5% 未満」（REQ-5 受け入れ基準）。
-//!
-//! 結果出力は 3 経路（[`FrameMetricsApp::on_measurement_complete`]）:
-//! (a) 画面内オーバーレイ（`egui::Window`。実機でのスクリーンショット記録用）、
-//! (b) 構造化ログ 1 行 `FANDHE_FRAME_METRICS=<json>` を stderr へ（デスクトップ/
-//! シミュレータでの `--console` 捕捉用）、(c) Android のみ `result_path`
-//! （`AndroidApp::internal_data_path()` 配下、[`run_android`] が設定）へ
-//! JSON ファイル書き出し。
+//! 結果は 3 経路（[`FrameMetricsApp::on_measurement_complete`]）: (a) 画面内オーバーレイ（`egui::Window`、
+//! 実機スクリーンショット用）、(b) stderr の 1 行 `FANDHE_FRAME_METRICS=<json>`（`--console` 捕捉用）、
+//! (c) Android のみ `result_path`（`AndroidApp::internal_data_path()` 配下、[`run_android`] が設定）への JSON ファイル。
 
 use std::cell::Cell;
 

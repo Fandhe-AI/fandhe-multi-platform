@@ -1,5 +1,5 @@
 //! `crates/fandhe-core/src/screens/` へ登録された画面を、端末アプリが実行時に
-//! 名前で選んで描画するためのレジストリ（Issue #715。Issue #1165 で `fandhe-egui-proxy` から移した）。
+//! 名前で選んで描画するためのレジストリ。
 //!
 //! [`generated_screens!`] マクロで「画面名 → 画面ビルダー関数」を列挙し、[`build_app`] が
 //! 名前から [`fandhe_render_egui::ProxyApp`]（型消去済み、[`fandhe_render_egui::ProxyAppDyn`]）を構築する。
@@ -11,54 +11,44 @@
 //! `crates/fandhe-core/src/screens/mod.rs` の `pub mod` 行と対で、子モジュール
 //! [`registry`]（`screens/registry.rs`）のマクロ呼び出しへ 1 行（`"画面名" => クレートパス::関数名,`）
 //! を足す。`registry.rs` はマクロ呼び出しのみを持つ小さなファイルで、マクロ定義や
-//! 名前解決（本ファイル）とは分けてある（Issue #715）。
+//! 名前解決（本ファイル）とは分けてある。
 
 /// 画面名 → 画面ビルダー関数（`fn() -> fandhe_core::Screen<S>`、`S: Default`）の対応を
 /// 列挙し、[`build_app`] と `registered_names`（テスト用）を生成する。
 ///
-/// マクロの引数形式は `"名前" => パス::関数,` の並びのみを受け付ける
-/// （余計な省略形は提供しない。呼び出し例は下の登録一覧を参照）。
+/// 引数は 4 区画をこの固定順でのみ受け付ける（呼び出し例は下の登録一覧を参照）:
+/// - 非 `nav` 区画: `"名前" => パス::関数,`。余計な省略形は提供しない。
+/// - `nav "名前" => パス::関数,`（`関数: fn(&S) -> Screen<S>`）: `ScreenStack<S>` のような
+///   状態駆動の画面遷移は固定 1 画面を保持できないため、
+///   [`fandhe_render_egui::app::ProxyApp::with_screen_fn`] 経由で毎フレーム引き直す
+///   （`fandhe_render_egui::app::ScreenSource::FromState` 参照。両区画で画面名が重複しなければ併記可能）。
+/// - `init "名前" => 画面ビルダー, 状態ファクトリ,`: 状態を `Default::default()` ではなく
+///   明示的な状態ファクトリ（`fn() -> S`）から構築したい画面向け。端末保存領域からの読み込みなど
+///   構築時に副作用を伴う初期化を、`fandhe-core` 側の画面コードに `fandhe-device` を参照させずに
+///   配線できる（機能 crate の `driver.rs` がファクトリを提供する。例: `fandhe-cap-local-storage-kv` の
+///   `storage_note_state`）。
+/// - `effect "名前" => パス::current_screen , パス::driver ,`: `current_screen: fn(&S) -> Screen<S>` は
+///   `nav` 区画と同じ状態駆動画面で、`driver: fn(&S, &CompletionSender<S>)`
+///   （[`fandhe_render_egui::app::EffectFn`]）を `ProxyApp::with_effect` 経由で追加配線する
+///   （画面のボタン → 端末 I/O 起動。`fandhe_render_egui::app::ProxyApp::update` のフレーム末尾から毎フレーム
+///   呼ばれる）。HTTP 取得・カメラ撮影のように独立した状態駆動画面を複数行並記してよい。
 ///
-/// `nav "名前" => パス::関数,`（`関数: fn(&S) -> Screen<S>`、Issue #726）の区画も併記できる。
-/// `ScreenStack<S>` のような状態駆動の画面遷移は固定 1 画面を保持できないため、
-/// [`fandhe_render_egui::app::ProxyApp::with_screen_fn`] 経由で毎フレーム引き直す
-/// （`fandhe_render_egui::app::ScreenSource::FromState` 参照。両区画で画面名が重複しなければ併記可能）。
-///
-/// `init "名前" => 画面ビルダー, 状態ファクトリ,`（Issue #747）の区画は状態を
-/// `Default::default()` ではなく明示的な状態ファクトリ（`fn() -> S`）から構築したい
-/// 画面向け。端末保存領域からの読み込みなど構築時に副作用を伴う初期化を、`fandhe-core`
-/// 側の画面コードに `fandhe-device` を参照させずに配線できる（機能 crate の `driver.rs` が
-/// ファクトリを提供する。例: `fandhe-cap-local-storage-kv` の `storage_note_state`）。
-///
-/// `effect "名前" => パス::current_screen , パス::driver ,`（Issue #748/#749）の区画は
-/// `nav` の後に併記できる。`current_screen: fn(&S) -> Screen<S>` は `nav` 区画と同じ
-/// 状態駆動画面で、`driver: fn(&S, &CompletionSender<S>)`（[`fandhe_render_egui::app::EffectFn`]）を
-/// `ProxyApp::with_effect` 経由で追加配線する（画面のボタン → 端末 I/O 起動、
-/// `fandhe_render_egui::app::ProxyApp::update` のフレーム末尾から毎フレーム呼ばれる）。同区画には
-/// 複数行を並べてよい（HTTP 取得・カメラ撮影のように独立した状態駆動画面を並記する
-/// 用途、Issue #749）。
-///
-/// マクロパターンは非 `nav` 区画・`nav` 区画・`init` 区画・`effect` 区画のこの固定順
-/// のみを受け付ける。後の区画の行を前の区画より前に書くとパターンマッチに失敗し
-/// ビルドが壊れるため、新規の非 `nav` 行は既存の `nav`/`init`/`effect` 行より前
-/// （無ければブロック末尾）に、新規の `nav` 行は既存の `init`/`effect` 行より前
-/// （無ければブロック末尾）に、新規の `init` 行は既存の `effect` 行より前
-/// （無ければブロック末尾）に追加する
+/// 後の区画の行を前の区画より前に書くとパターンマッチに失敗しビルドが壊れるため、新規の
+/// 非 `nav` 行は既存の `nav`/`init`/`effect` 行より前、`nav` 行は既存の `init`/`effect` 行より前、
+/// `init` 行は既存の `effect` 行より前（いずれも無ければブロック末尾）に追加する
 /// （`docs/ai/SCHEMA.md`「新規画面ファイルの置き場と `mod` 追加の作法」参照）。
 ///
-/// 各行には `#[cfg(...)]` 等の属性を 0 個以上付けられる（Issue #746）。
-/// 端末機能の画面は `#[cfg(not(target_arch = "wasm32"))]`
-/// を行頭に付けて登録し（機能 crate への依存が native 分岐にしか無いため。Web の実装は
-/// `fandhe-web-dom` 側）、条件不成立のビルドではその行自体が存在しない
+/// 各行には `#[cfg(...)]` 等の属性を 0 個以上付けられる。端末機能の画面は
+/// `#[cfg(not(target_arch = "wasm32"))]` を行頭に付けて登録し（機能 crate への依存が native 分岐にしか
+/// 無いため。Web の実装は `fandhe-web-dom` 側）、条件不成立のビルドではその行自体が存在しない
 /// ものとして扱われる（`registered_names`・`build_app` のどちらにも現れない）。
-/// 非 `nav` 行は `$(#[$attr])* "名前" => ...`、`nav` 行は
-/// `nav $(#[$nav_attr])* "名前" => ...`（属性は `nav` キーワードの後）、`init` 行は
-/// `init $(#[$init_attr])* "名前" => 画面ビルダー, 状態ファクトリ,`（属性は `init`
-/// キーワードの後）、`effect` 行は `effect $(#[$fx_attr])* "名前" => ...`（属性は
-/// `effect` キーワードの後）と、属性の位置が区画で異なる点に注意する（各区画キーワード
-/// を見た時点で他区画の候補から外せるようにし、マクロの repetition 境界をあいまいさ
-/// なく解決するための制約。`macro_rules!` は同じフラグメント種別の repetition が
-/// 連続すると `local ambiguity` エラーになるため）。
+/// 属性の位置は区画で異なる: 非 `nav` 行は `$(#[$attr])* "名前" => ...`、`nav` 行は
+/// `nav $(#[$nav_attr])* "名前" => ...`（`nav` キーワードの後）、`init` 行は
+/// `init $(#[$init_attr])* "名前" => 画面ビルダー, 状態ファクトリ,`（`init` キーワードの後）、
+/// `effect` 行は `effect $(#[$fx_attr])* "名前" => ...`（`effect` キーワードの後）。
+/// 各区画キーワードを見た時点で他区画の候補から外し、マクロの repetition 境界をあいまいさなく
+/// 解決するための制約（`macro_rules!` は同じフラグメント種別の repetition が連続すると
+/// `local ambiguity` エラーになる）。
 macro_rules! generated_screens {
     (
         $( $(#[$attr:meta])* $name:literal => $builder:path , )*

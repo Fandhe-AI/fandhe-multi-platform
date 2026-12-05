@@ -2,60 +2,37 @@
 //!
 //! `docs/architecture/tv-focus-navigation-architecture.md` §6.2 が定めるプラットフォーム
 //! レイヤ責務（キーイベント → `FocusDirection` 変換、`FocusRing` 駆動、決定操作の接続、
-//! reveal、ハイライト描画）をまとめて実装する。共通コア（`fandhe_core::ui::focus` /
+//! reveal、ハイライト描画）を実装する。共通コア（`fandhe_core::ui::focus` /
 //! `fandhe_core::activate_focus_at`）はフォーカス状態の解決までを担い、本モジュールは
-//! それを実際の egui 描画・入力へ配線する（§6.2 の分界。共通コアへの変更は行わない）。
+//! それを egui の描画・入力へ配線する（共通コアは変更しない）。
 //!
-//! **入力ブリッジの実装方式**: Android の GameActivity（`android-activity` クレート）が
-//! 配信する `KeyEvent`（`KEYCODE_DPAD_UP`/`DOWN`/`LEFT`/`RIGHT`/`CENTER`）は、
-//! `fandhe-render-egui` の `launch.rs`（`run_android`）が `eframe::run_native` へ委譲するブート経路の内部（`eframe` が使う
-//! winit の Android バックエンド）で、既に `egui::Event::Key { key: egui::Key::Arrow* /
-//! Enter, .. }` へ正規化されている（`egui-winit` が担う既存の変換経路であり、本クレートが
-//! 独自の Android FFI・`unsafe` を追加する必要はない）。本モジュールはこの正規化済み
-//! `egui::Event::Key` を [`read_navigation_input`] で読み、`FocusDirection`（十字キー）・
-//! 決定操作（Enter/Space）へ変換する。デスクトップの物理キーボードの矢印キー・Enter も
-//! 同じ `egui::Key` 経路を通るため、同一コードでローカル検証できる（タスク制約:
-//! デスクトップでも同経路を駆動できるようにする）。
+//! **入力ブリッジの実装方式**: Android の GameActivity が配信する `KeyEvent`
+//! （`KEYCODE_DPAD_UP`/`DOWN`/`LEFT`/`RIGHT`/`CENTER`）は、`fandhe-render-egui` の `launch.rs`
+//! （`run_android`）が委譲する `eframe`（winit の Android バックエンド）の内部で
+//! `egui::Event::Key`（`Arrow*` / `Enter`）へ正規化済みのため、独自の Android FFI・`unsafe` は要らない。
+//! [`read_navigation_input`] がこれを `FocusDirection`（十字キー）・決定操作（Enter/Space）へ変換する。
+//! デスクトップの矢印キー・Enter も同じ経路を通るため、同一コードでローカル検証できる。
 //!
-//! **未検証事項**: `KEYCODE_DPAD_CENTER` が winit 経由で `egui::Key::Enter` へ正規化
-//! されるかは実機/エミュレータでの確認が前提であり、設計文書 8 節確認事項 6
-//! （GameActivity 経由のキーイベント受信）と同じ未検証事項として残る
-//! （TASK-17.2 の完了条件、本レポートでも報告する）。
+//! **未検証事項**: `KEYCODE_DPAD_CENTER` が winit 経由で `egui::Key::Enter` へ正規化されるかは
+//! 実機/エミュレータでの確認が前提で、設計文書 8 節確認事項 6（GameActivity 経由のキーイベント
+//! 受信）と同じ未検証事項として残る（TASK-17.2）。
 //!
-//! **reveal（可視範囲追随、§4.6）の実装方式（能動的）**: `egui::Response::
-//! scroll_to_me` のみに頼る受動的な実装は、対象ボタンがそのフレームで実際に
-//! 描画された場合しか効果を持たない。フォーカス確定直後（`FocusRing` の三段探索
-//! による再捕捉・先頭フォールバック、または連続移動）でフォーカス先が現在の描画窓
-//! （前フレームの `VisibleRange`）の外側へ着地した場合、対象ボタンはそもそも
-//! 描画されないため `scroll_to_me` が一度も呼ばれず、永久に窓外のまま復帰できない
-//! （受動的実装だけでは reveal を保証できない理由）。
+//! **reveal（可視範囲追随、§4.6）の実装方式（能動的）**: `egui::Response::scroll_to_me` だけに頼る
+//! 受動的実装は、フォーカス先が前フレームの描画窓（`VisibleRange`）の外へ着地すると対象ボタンが
+//! 描画されず `scroll_to_me` が呼ばれないため、窓外のまま復帰できない。そこで [`render_virtual_list`] は
+//! `ScrollArea` を構築する**前**に、`FocusEntry.path` のこのコンテナ内の対象 index と前フレームの
+//! `VisibleRange`（[`TvRenderCtx::old_hints`]、§4.4 の探索窓ヒントを転用）を比較し、窓外なら
+//! [`compute_reveal_offset`] で算出したオフセットを `ScrollArea::vertical_scroll_offset` で**その場で上書き**する。
+//! これで今フレームの `show_viewport` が返す `VisibleRange` が対象を含み、`scroll_to_me`（受動的な保険として
+//! 残す）も効く。§4.6 の「上方向へ外れたら窓の先頭、下方向なら窓の末尾に対象 index が入る位置へ揃える」は
+//! [`compute_reveal_offset`] の分岐が実装し、窓内なら上書きしない（最小移動）。
+//! ネストした `VirtualList` でも、各コンテナが自身の `path` だけを基準に独立して算出し、外側 → 内側の
+//! 再帰描画の順序がそのまま §4.6 の更新順になる。
 //!
-//! [`render_virtual_list`] が `ScrollArea` を構築する**前**に、
-//! `FocusEntry.path` の該当セグメント（このコンテナ内の対象 index）と、前フレームの
-//! `VisibleRange`（[`TvRenderCtx::old_hints`]、[`WindowHints`] と同じ型・§4.4 の探索窓
-//! ヒントを reveal 用に転用したもの）を比較し、対象が窓外なら [`compute_reveal_offset`]
-//! で目的のスクロールオフセットを算出して `ScrollArea::vertical_scroll_offset` で
-//! **その場で上書き**する。これにより `show_viewport` が今フレーム内で返す
-//! `VisibleRange` 自体が対象を含むように前倒しで確定するため、対象ボタンが今フレームで
-//! 実際に描画され、`scroll_to_me`（受動的な保険として残す）も正しく動く。§4.6 が要求する
-//! 「上方向へ外れた場合は窓の先頭に、下方向へ外れた場合は窓の末尾に対象 index が入る
-//! 位置へ揃える」は [`compute_reveal_offset`] の分岐（前フレーム窓との前後関係で判定）が
-//! 直接実装する。すでに窓内なら上書きしない（無用なスナップを防ぐ、最小移動の一部）。
-//!
-//! ネストした `VirtualList`（`VirtualList` の項目がさらに `VirtualList` を返す構成）
-//! でも、この算出は [`render_virtual_list`] が呼ばれるたびにそのコンテナ自身の `path`
-//! だけを基準に独立して行うため、追加の分岐なしに各階層で個別に機能する。外側の
-//! `render_virtual_list` 呼び出しが先に完了してから内側の項目（もう 1 段の
-//! `VirtualList`）が描画されるという再帰描画の順序が、そのまま「外側→内側」の
-//! 更新順を実現する（§4.6）。
-//!
-//! **決定操作の `StateStore` 経由化（#536）**: [`fandhe_core::activate_focus_at`]
-//! は `state: &mut S` を直接要求し、[`fandhe_core::StateStore`] が `&mut S` を外部へ
-//! 公開しない設計と噛み合わない。そのため本モジュールは `state: &mut S` ではなく
-//! `store: &mut StateStore<S>` を受け取り、読み取りは `store.state()`、決定操作は
-//! [`fandhe_core::Event::ButtonActivatedAt`]（id ベースの決定操作、`ButtonClickedAt` と
-//! 対称）を `store.dispatch(screen, &Event::ButtonActivatedAt { .. })` へ通す設計に統一する
-//! （`TvFocusApp`（`apps.rs`）参照）。
+//! **決定操作の `StateStore` 経由化**: [`fandhe_core::activate_focus_at`] は `state: &mut S` を要求するが
+//! [`fandhe_core::StateStore`] は `&mut S` を外部へ公開しない。そのため `store: &mut StateStore<S>` を受け取り、
+//! 読み取りは `store.state()`、決定操作は [`fandhe_core::Event::ButtonActivatedAt`]（id ベース、
+//! `ButtonClickedAt` と対称）を `store.dispatch(screen, ..)` へ通す（`TvFocusApp`（`apps.rs`）参照）。
 
 use fandhe_core::{
     clamp_scroll_offset, compute_visible_range, grid_item_range, total_content_extent, Axis, Event,
@@ -70,10 +47,9 @@ use fandhe_render_egui::recyclers::VirtualListRecyclers;
 /// 異なるため、値を共有せず本モジュール専用の定数として持つ）。
 const TV_VIRTUAL_LIST_OVERSCAN: usize = 3;
 
-/// 1 フレーム分の描画で共有する可変状態（[`crate::RenderContext`] と同じ設計判断。
-/// #536 で決定操作を `StateStore` 経由へ統一したことに伴い、マウス/タッチクリックも
-/// 走査中に直接発火せず `pending_events` へ積み、走査完了後にまとめて dispatch する
-/// 契約へ揃えた）。
+/// 1 フレーム分の描画で共有する可変状態（[`crate::RenderContext`] と同じ設計判断）。
+/// マウス/タッチクリックは走査中に直接発火せず `pending_events` へ積み、走査完了後に
+/// まとめて dispatch する。
 struct TvRenderCtx<'a, S> {
     /// 現在フォーカス中のノードの path（[`fandhe_core::FocusEntry::path`]）。
     /// ハイライト表示の対象判定に使う。
@@ -89,7 +65,7 @@ struct TvRenderCtx<'a, S> {
     /// `VirtualList` 項目ノードのフレーム間再利用プール（`recyclers` モジュール doc）。
     recyclers: &'a mut VirtualListRecyclers<S>,
     /// `ListRecycler::acquire` のキャッシュ無効化キー。[`StateStore::version`] を
-    /// そのまま使う（#536 で独自カウンタを廃止し `StateStore` の版管理へ統一）。
+    /// そのまま使う（版管理は `StateStore` に一本化している）。
     version: u64,
     /// 走査中に発火したクリックイベント。走査完了後に [`TvFocusController::update`]
     /// がまとめて `store.dispatch` する（`lib.rs::RenderContext::pending_events` と
@@ -136,24 +112,19 @@ impl<S> TvFocusController<S> {
     /// 手順（設計文書 §4.4・§5・§6.2 の接続順序）:
     /// 1. 入力ブリッジで方向キー/決定操作を読む。
     /// 2. 決定操作の**前**に [`FocusRing::rebuild`] を呼ぶ（§4.4「id による二層検証」）。
-    ///    前フレーム後の状態更新・リストの挿入/並べ替えで保持中の path が stale に
-    ///    なっている場合があり、rebuild を先に済ませて path を最新化してから決定操作を
-    ///    解決しないと、id ガードが古い path に対して false を返し、決定入力そのものが
-    ///    握りつぶされる（codex-review 5 巡目 P1 指摘の再発防止。§4.4 の自己更新型
-    ///    フォーカス契約どおり、rebuild を「決定操作の前段」として毎フレーム先に通す）。
-    /// 3. 決定操作があれば rebuild 後の現在フォーカスに対して
-    ///    `store.dispatch(screen, &Event::ButtonActivatedAt { .. })`（§5、#536 で
-    ///    `StateStore` 経由へ統一）を呼ぶ。状態変化が起きた場合は、その変化でツリー
-    ///    構造が変わりうるためもう一度 rebuild して構造再検証する（下記コメント参照）。
-    /// 4. 方向キー入力があれば [`FocusRing::move_focus`] を呼ぶ（§4.4「軸解決
-    ///    アルゴリズム」）。決定操作と方向キーが同一フレームに来た場合は決定を先に
-    ///    確定し、その結果（再 rebuild 後の最新構造）に対して移動する意図的な順序。
-    /// 5. 描画（ハイライト・reveal・探索窓ヒント捕捉を兼ねる、§6.2）。マウス/タッチ
-    ///    クリックは走査完了後にまとめて `store.dispatch` する（`TvRenderCtx::
-    ///    pending_events` 参照。決定操作と同じ `Event::ButtonActivatedAt` 経路）。
-    ///    決定操作（手順 3）と異なり dispatch 後の即時 rebuild は行わず、次フレーム
-    ///    冒頭の rebuild（手順 2）に委ねる。StateStore 経由化前の実装（state_changed
-    ///    フラグのみ立てて rebuild しない）から意図的に踏襲した非対称性。
+    ///    前フレーム後の状態更新・リストの挿入/並べ替えで保持中の path が stale だと、
+    ///    id ガードが古い path に対して false を返し決定入力が握りつぶされるため、
+    ///    path を最新化してから決定操作を解決する（§4.4 の自己更新型フォーカス契約）。
+    /// 3. 決定操作があれば rebuild 後の現在フォーカスに
+    ///    `store.dispatch(screen, &Event::ButtonActivatedAt { .. })`（§5）を呼ぶ。状態変化が
+    ///    起きた場合はツリー構造が変わりうるためもう一度 rebuild して構造再検証する。
+    /// 4. 方向キー入力があれば [`FocusRing::move_focus`] を呼ぶ（§4.4「軸解決アルゴリズム」）。
+    ///    決定操作と方向キーが同一フレームに来た場合は決定を先に確定し、その結果
+    ///    （再 rebuild 後の最新構造）に対して移動する意図的な順序。
+    /// 5. 描画（ハイライト・reveal・探索窓ヒント捕捉を兼ねる、§6.2）。マウス/タッチクリックは
+    ///    走査完了後にまとめて `store.dispatch` する（`TvRenderCtx::pending_events` 参照。
+    ///    決定操作と同じ `Event::ButtonActivatedAt` 経路）。手順 3 と異なり dispatch 後の即時
+    ///    rebuild は行わず、次フレーム冒頭の rebuild（手順 2）に委ねる意図的な非対称性。
     pub fn update(&mut self, ui: &mut egui::Ui, screen: &Screen<S>, store: &mut StateStore<S>) {
         self.recyclers.begin_frame();
         // 画像キャッシュの掃除。通常描画経路（lib.rs）と同じくフレーム冒頭で行い、
@@ -250,7 +221,7 @@ fn read_navigation_input(ctx: &egui::Context) -> (Option<FocusDirection>, bool) 
 /// [`TvFocusController::update`] の再帰描画本体。`lib.rs::render_node` と同じ
 /// 「事前順走査・`List` 自身は行を描かない」契約、および「走査完了後にまとめて
 /// `store.dispatch` する」契約（`ctx.pending_events`、`lib.rs::RenderContext` と
-/// 同じ設計、#536 で `StateStore` 経由へ統一）を踏襲する。
+/// 同じ設計）を踏襲する。
 fn render_node<S>(
     ui: &mut egui::Ui,
     node: &Node<S>,
@@ -263,12 +234,12 @@ fn render_node<S>(
             ui.label(text);
         }
         Node::DynamicText { get } => {
-            // `Node::Text` と同じ非フォーカス可能なラベル描画（Issue #581）。
+            // `Node::Text` と同じ非フォーカス可能なラベル描画。
             ui.label(get(state));
         }
         Node::StyledText { role, get } => {
             // `DynamicText` と同じ非フォーカス可能なラベル描画に、`fandhe-render-egui` の `text_role.rs`
-            // による色解決（#813 で解決済み）を重ねる。
+            // による色解決を重ねる。
             fandhe_render_egui::text_role::styled_label(ui, *role, get(state));
         }
         Node::Button { label, id, .. } => {
@@ -278,7 +249,7 @@ fn render_node<S>(
             render_focusable_button(ui, label, *id, path, ctx);
         }
         Node::Row { children, .. } => {
-            // 横並び（Issue #1288）。行タップはこの検証用描画では扱わない
+            // 横並び。行タップはこの検証用描画では扱わない
             // （入口のボタンが押せる）。
             let mut child_path = path.to_vec();
             child_path.push(0);
@@ -339,9 +310,9 @@ fn render_node<S>(
 /// （§4.6、モジュール冒頭参照）・マウス/タッチクリックの受付をまとめて担う。
 ///
 /// クリックは `id`/`path` から組み立てた [`fandhe_core::Event::ButtonActivatedAt`] を
-/// `ctx.pending_events` へ積むだけに留め、即時発火はしない（#536 で決定操作を
-/// `StateStore::dispatch` へ統一したことに伴い、キーボード決定操作と同じ経路へ揃えた。
-/// 実際の dispatch は [`TvFocusController::update`] が走査完了後にまとめて行う）。
+/// `ctx.pending_events` へ積むだけに留め、即時発火はしない（キーボード決定操作と同じ
+/// `StateStore::dispatch` 経路へ揃えるため。実際の dispatch は
+/// [`TvFocusController::update`] が走査完了後にまとめて行う）。
 fn render_focusable_button<S>(
     ui: &mut egui::Ui,
     label: &str,
@@ -379,8 +350,7 @@ fn render_focusable_button<S>(
 /// `Axis::Horizontal` は `FocusRing`（`fandhe_core::ui::focus`）が Left/Right で移動を
 /// 実装している配置軸と表示・操作を一致させるため、項目を横一列に並べ
 /// `ScrollArea::horizontal` で横スクロールする専用経路（[`render_virtual_list_horizontal`]）
-/// へ分岐する（codex-review 4 巡目 P1 指摘: 宣言した配置軸と実際の表示・操作が
-/// 食い違っていた欠陥の修正）。可視範囲計算はいずれの軸も [`compute_visible_range`] /
+/// へ分岐する。可視範囲計算はいずれの軸も [`compute_visible_range`] /
 /// [`total_content_extent`] / [`clamp_scroll_offset`]（軸非依存の純関数）を再利用し、
 /// 求めた項目 index 範囲を設計文書 §4.4「探索窓ヒント」どおり [`TvRenderCtx::new_hints`]
 /// へ記録する契約は両経路で共通にする。
@@ -433,14 +403,12 @@ fn render_virtual_list_vertical_or_grid<S>(
     // 中ノードの直近の親（`path` の 1 段先が対象 index）である場合のみ、`ScrollArea` を
     // 構築する前にオフセットの上書きを検討する。対象が居ないコンテナ・既に前フレームの
     // 可視範囲内のコンテナは何もしない（無用なスナップを防ぐ）。
-    // フォーカス先がこのコンテナの直下（1 段下）とは限らない。ネストした
-    // `VirtualList` の内側の葉、`VirtualList` → `List` → button 等、より深い子孫に
-    // ある場合でも、このコンテナ自身の窓は「path 上の全 `VirtualList` 祖先を
-    // 外側→内側順に更新する」契約（§4.6）どおり reveal を発動させる必要がある
-    // （Cursor Bugbot High 指摘: 厳密一致 `== path.len() + 1` だと 2 段以上深い
-    // フォーカスで外側コンテナの reveal が発動せず窓外着地に詰む）。そのため
-    // prefix 一致（`focused.len() > path.len()`）へ緩め、`focused[path.len()]`
-    // （このコンテナ内での子 index）を使う。
+    // フォーカス先はこのコンテナの直下（1 段下）とは限らない。ネストした `VirtualList` の
+    // 内側の葉、`VirtualList` → `List` → button 等のより深い子孫でも、「path 上の全
+    // `VirtualList` 祖先を外側→内側順に更新する」契約（§4.6）どおり外側の窓も reveal を
+    // 発動させる必要がある（厳密一致だと窓外着地で詰む）。そのため prefix 一致
+    // （`focused.len() > path.len()`）で判定し、`focused[path.len()]`（このコンテナ内での
+    // 子 index）を使う。
     let focus_index_here = ctx.focused_path.as_ref().and_then(|focused| {
         if focused.len() > path.len() && focused[..path.len()] == *path {
             Some(focused[path.len()])
@@ -486,7 +454,7 @@ fn render_virtual_list_vertical_or_grid<S>(
             TV_VIRTUAL_LIST_OVERSCAN,
         );
         // `usize` overflow を避けるため、共通実装（`fandhe_core::grid_item_range` の
-        // doc 参照、Issue #557 で非 TV 側と共通化）へ委譲する。
+        // doc 参照。非 TV 側と共通）へ委譲する。
         let item_range = grid_item_range(&row_range, columns, total_len);
         ctx.new_hints.insert(path.to_vec(), item_range.clone());
 
@@ -505,10 +473,10 @@ fn render_virtual_list_vertical_or_grid<S>(
                 egui::vec2(ui.available_width(), item_extent),
                 egui::Sense::hover(),
             );
-            // 列は `row_rect.width() / columns` の均等セル幅で固定する（Issue #558）。
+            // 列は `row_rect.width() / columns` の均等セル幅で固定する。
             // 行 `Ui` 1 つへ自然幅のまま `left_to_right` で積むと、前の列の内容幅で
             // 後続列の x が決まり、内容が長い項目のある行だけ列がずれて隣セルへ重なる。
-            // 非 TV 側 `render_virtual_list_grid`（`lib.rs`、#551）と同じく、セル矩形を
+            // 非 TV 側 `render_virtual_list_grid`（`lib.rs`）と同じく、セル矩形を
             // 自前で確保し `new_child` + `set_clip_rect` で幅を固定・クリップする。
             // `columns == 1`（`Axis::Vertical`）でもセル幅 = 行幅となり、単純な行 `Ui`
             // と同じ配置になる（横はみ出しのクリップのみが追加される）。
@@ -557,8 +525,7 @@ fn render_virtual_list_vertical_or_grid<S>(
 ///
 /// 戻り値は項目を並べた横一列（`ui.horizontal`）の実際の消費幅（`Response::rect.width()`）。
 /// 呼び出し元（[`render_virtual_list`]）は通常無視するが、単体テストが「幅が
-/// `item_extent` 単位で厳密に消費されているか」（Cursor Bugbot 指摘 Medium）を
-/// `egui::Ui` 抜きに検証できるよう公開する。
+/// `item_extent` 単位で厳密に消費されているか」を `egui::Ui` 抜きに検証できるよう公開する。
 fn render_virtual_list_horizontal<S>(
     ui: &mut egui::Ui,
     path: &[usize],
@@ -592,9 +559,8 @@ fn render_virtual_list_horizontal<S>(
     // 主軸（横スクロールの幅 = index 0）は false（縦版の交差軸=幅と同じ「利用可能幅を
     // 埋める」）で shelf の横幅いっぱいに広がり、交差軸（高さ = index 1）は true
     // （縦版の主軸=高さと同じ「内容に合わせて縮む」）で 1 行分の高さに収まる。
-    // Cursor Bugbot 指摘（Medium）: 逆の `[true, false]` だと交差軸（高さ）が
-    // `ui.available_height()` を埋めてしまい、横リストを縦に積む shelf 構成
-    // （TV 定番レイアウト）で親パネルの全高を専有してしまっていた。
+    // 逆の `[true, false]` だと交差軸（高さ）が `ui.available_height()` を埋め、
+    // 横リストを縦に積む shelf 構成（TV 定番レイアウト）で親パネルの全高を専有してしまう。
     let mut scroll_area = egui::ScrollArea::horizontal()
         .id_salt(("fandhe-tv-virtual-list", path.to_vec()))
         .auto_shrink([false, true]);
@@ -631,20 +597,14 @@ fn render_virtual_list_horizontal<S>(
                 if let Some(last) = child_path.last_mut() {
                     *last = index;
                 }
-                // 幅は仮想化の前提（`item_extent` = 列幅。スペーサー・
-                // `compute_visible_range`・reveal オフセットの計算単位）どおり厳密固定し、
-                // 高さのみ内容依存にする（縦版の行 = 主軸を固定・交差軸を内容依存にする
-                // 設計と対称）。`ui.allocate_ui_with_layout` は desired_size を
-                // 「ヒント」としてしか使わず、内容がそれを超えると実際に使った幅
-                // （`min_rect`）をそのまま親のカーソル前進量に使ってしまう
-                // （egui 0.33 `Ui::allocate_ui` doc「If the contents overflow, more
-                // space will be allocated」）。そのため `item_extent` より広い内容
-                // （長いラベルのボタン等）があると、この項目だけでなく後続の
-                // スペーサー・仮想化計算が実レイアウトとずれる
-                // （Cursor Bugbot 指摘 Medium）。回避のため子 `Ui` を `new_child` で
-                // 自前に作り、実際の使用幅を無視して `advance_cursor_after_rect` で
-                // 常に `item_extent` 幅として親のカーソルを進める（高さのみ子 `Ui` の
-                // 実測値 `min_rect().height()` を使い、内容依存を維持する）。
+                // 幅は仮想化の前提（`item_extent` = 列幅。スペーサー・`compute_visible_range`・
+                // reveal オフセットの計算単位）どおり厳密固定し、高さのみ内容依存にする
+                // （縦版の行と対称）。`allocate_ui_with_layout` は内容が desired_size を超えると
+                // 実際の使用幅を親のカーソル前進量に使い（egui 0.33 `Ui::allocate_ui` doc「If the
+                // contents overflow, more space will be allocated」）、長いラベルのボタン等で後続の
+                // スペーサー・仮想化計算が実レイアウトとずれる。そのため `new_child` で子 `Ui` を作り、
+                // `advance_cursor_after_rect` で常に `item_extent` 幅だけ進める（高さは子 `Ui` の
+                // `min_rect().height()`）。
                 let cell_rect = egui::Rect::from_min_size(
                     ui.cursor().min,
                     egui::vec2(item_extent, ui.available_height().max(0.0)),
@@ -657,7 +617,7 @@ fn render_virtual_list_horizontal<S>(
                 // `new_child` の `max_rect` はレイアウト制約のヒントであり描画・
                 // hit-testing をクリップしない。`item_extent` を超える内容が隣セルへ
                 // 視覚的・操作的にはみ出さないよう、セル矩形（親のクリップとの交差）で
-                // 明示的にクリップする（Cursor Bugbot 指摘 Medium）。
+                // 明示的にクリップする。
                 cell_ui.set_clip_rect(cell_rect.intersect(ui.clip_rect()));
                 cell_ui.push_id(("fandhe-tv-item", index), |ui| {
                     render_node(ui, child, state, &child_path, ctx);
@@ -760,7 +720,7 @@ mod tests {
     }
 
     /// `render_focusable_button` がクリックで積む `Event::ButtonActivatedAt`
-    /// （#536、`ctx.pending_events`）を `store.dispatch` すると、実際に状態が
+    /// （`ctx.pending_events`）を `store.dispatch` すると、実際に状態が
     /// 更新されることを確認する（決定操作と同じ経路へ統一したクリック処理の検証。
     /// egui のクリック応答自体の発火判定は egui_kittest 相当の統合検証が必要なため
     /// ホスト側の単体テストの範囲外。ここでは `pending_events → dispatch` の
@@ -783,7 +743,7 @@ mod tests {
     }
 
     /// TV 経路でも `update` 冒頭で画像キャッシュが掃除され、描画されなくなった
-    /// 画像の画素・テクスチャが解放される（codex P1 の再発防止）。
+    /// 画像の画素・テクスチャが解放される。
     #[test]
     fn update_releases_image_cache_for_images_no_longer_drawn() {
         let pixels = fandhe_core::RgbaPixels::new(1, 1, vec![255u8; 4]).expect("有効な画素");
@@ -818,7 +778,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `compute_reveal_offset`（能動的 reveal、reviewer 指摘 high の修正）のテスト。
+    // `compute_reveal_offset`（能動的 reveal）のテスト。
     // ------------------------------------------------------------------
 
     /// 対象が前フレームの可視範囲内なら `None`（オフセット変更不要）を返す。
@@ -828,11 +788,10 @@ mod tests {
         assert!(compute_reveal_offset(10, 1, 20.0, Some(&old_range), 200.0).is_none());
     }
 
-    /// reviewer 指摘 high の核心: 前フレームの可視範囲外（下方向）へフォーカスが
-    /// 確定した場合、[`compute_reveal_offset`] が返すオフセットで
-    /// [`compute_visible_range`] を再計算すると、次フレームの `item_range` が
-    /// 対象 index を実際に含むことを確認する（「窓外へ着地すると永久に復帰できない」
-    /// 欠陥の再発防止）。
+    /// 前フレームの可視範囲外（下方向）へフォーカスが確定した場合、
+    /// [`compute_reveal_offset`] が返すオフセットで [`compute_visible_range`] を
+    /// 再計算すると、次フレームの `item_range` が対象 index を実際に含むことを確認する
+    /// （窓外へ着地すると復帰できなくなることの防止）。
     #[test]
     fn compute_reveal_offset_targets_row_when_outside_old_window_below() {
         let old_range: VisibleRange = 0..10;
@@ -897,15 +856,14 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // ネストした `VirtualList`（reviewer 指摘 medium）での多段 reveal の結合テスト。
+    // ネストした `VirtualList` での多段 reveal の結合テスト。
     // ------------------------------------------------------------------
 
     /// `tv_sample_screen()` のネストしたリスト section（`VirtualList` の項目が
     /// さらに `VirtualList` を返す 1 段ネスト構造）の奥深く（既定の可視ウィンドウ外）
     /// までフォーカスを移動し、`TvFocusController::update` を 1 フレーム呼ぶだけで
     /// 外側・内側**両方**のコンテナの `window_hints`（= 今フレームの `item_range`）が
-    /// 対象を含むように更新されることを確認する（reviewer 指摘 medium: high の修正が
-    /// ネストでも成立することの検証）。
+    /// 対象を含むように更新されることを確認する（reveal がネストでも成立すること）。
     ///
     /// `TvFocusController::ring`/`window_hints` は本モジュールの子である `tests` から
     /// 直接アクセスできる（Rust のプライバシー規則: 親モジュールの private フィールドは
@@ -997,17 +955,12 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // Cursor Bugbot High 指摘: `focus_index_here` の厳密一致
-    // （`focused.len() == path.len() + 1`）だと、フォーカスが外側コンテナの
-    // ちょうど 1 段下ではなくより深い子孫にある場合に外側コンテナの reveal が
-    // 発動しない。上記 `nested_virtual_list_reveal_...` が検出できなかった理由:
-    // `tv_sample_screen()` のネストしたリスト section は外側グループ数が
-    // `NESTED_GROUP_COUNT = 3` のみで、`compute_visible_range` の overscan（3）
-    // だけで全 3 グループが常に可視範囲に収まってしまい、外側コンテナの
-    // forced_offset が実際には不要だった（受動的な既定窓のままでもテストの
-    // assertion が偶然通っていた）。以下のテストは外側コンテナの項目数を
-    // 十分大きくし、既定の描画窓（overscan 込み）では確実に対象を含まない
-    // 位置までフォーカスを進めることで、この見落としを再現する。
+    // `focus_index_here` は `focused.len() > path.len()`（prefix 一致）で判定するため、
+    // フォーカスが外側コンテナの 1 段下より深い子孫にあっても外側コンテナの reveal が
+    // 発動する。上記 `nested_virtual_list_reveal_...` では検出できない: `tv_sample_screen()`
+    // の外側グループ数は `NESTED_GROUP_COUNT = 3` のみで、overscan（3）だけで全グループが
+    // 可視範囲に収まり forced_offset が不要になるため。以下のテストは外側コンテナの項目数を
+    // 十分大きくし、既定の描画窓（overscan 込み）に確実に含まれない位置までフォーカスを進める。
     // ------------------------------------------------------------------
 
     /// 上記 2 テスト共通の最小状態（全項目が同一の関数ポインタを共有するため、
@@ -1148,9 +1101,8 @@ mod tests {
 
     /// ケース 1（VirtualList → VirtualList）: 外側コンテナの既定窓では確実に
     /// 含まれない深部（末尾付近）までフォーカスを進めても、1 フレームの
-    /// `update` で外側・内側両方の `window_hints` が対象を含むことを確認する。
-    /// 修正前（厳密一致条件）はこの assertion が外側側で失敗する
-    /// （Cursor Bugbot High 指摘の再現・修正確認）。
+    /// `update` で外側・内側両方の `window_hints` が対象を含むことを確認する
+    /// （prefix 一致でなく厳密一致だと外側側の assertion が失敗する）。
     #[test]
     fn nested_virtual_list_reveal_reaches_far_outer_group() {
         let screen = deep_nested_virtual_list_tree();
@@ -1249,10 +1201,9 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // codex-review 5 巡目 P1 指摘: 決定操作を rebuild より先に処理すると、直前の
-    // 状態更新でフォーカス対象の path がずれていた場合に決定入力が破棄される
-    // （id ガードが stale な path に対して false を返す）。`update` 内で
-    // rebuild → decide の順に直したことの検証。
+    // 決定操作を rebuild より先に処理すると、直前の状態更新でフォーカス対象の path が
+    // ずれていた場合に決定入力が破棄される（id ガードが stale な path に対して false を返す）。
+    // `update` が rebuild → decide の順で処理することの検証。
     // ------------------------------------------------------------------
 
     /// 安定な `id`（`items` の値）を保ちつつ順序が変わりうる `List` 1 本のみを持つ
@@ -1311,9 +1262,9 @@ mod tests {
         });
     }
 
-    /// codex-review 5 巡目 P1 指摘の核心: 前フレーム後の状態更新でフォーカス対象の
-    /// path がずれた直後に決定入力を送っても、破棄されず（rebuild が先に path を
-    /// 最新化するため）正しい対象（id ベース）で発火することを確認する。
+    /// 前フレーム後の状態更新でフォーカス対象の path がずれた直後に決定入力を送っても、
+    /// 破棄されず（rebuild が先に path を最新化するため）正しい対象（id ベース）で
+    /// 発火することを確認する。
     #[test]
     fn decide_fires_correct_target_after_focused_path_shifts() {
         let mut state = StaleFocusState {
@@ -1358,10 +1309,8 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // codex-review 4 巡目 P1 指摘: `Axis::Horizontal` の `render_virtual_list`
-    // （[`render_virtual_list_horizontal`]）が横スクロール・横方向の可視範囲計算を
-    // 使うことの検証（縦スクロール実装のまま軸だけ `Horizontal` を許していた欠陥の
-    // 再発防止）。
+    // `Axis::Horizontal` の `render_virtual_list`（[`render_virtual_list_horizontal`]）が
+    // 横スクロール・横方向の可視範囲計算を使うことの検証。
     // ------------------------------------------------------------------
 
     const HORIZONTAL_LEN: usize = 200;
@@ -1432,11 +1381,9 @@ mod tests {
         );
     }
 
-    /// Cursor Bugbot 指摘（Medium）の再発防止: 横 `VirtualList`（shelf）が親パネルの
-    /// 全高を専有せず、内容（1 行分のボタン高さ）に収まることを検証する。修正前は
-    /// `auto_shrink([true, false])` + 各項目を `ui.available_height()` で確保していたため、
-    /// 交差軸（高さ）がビューポート高さ近くまで消費されていた（横リストを縦に積む
-    /// shelf 構成が壊れる原因）。`CentralPanel` は `ui.expand_to_include_rect` で
+    /// 横 `VirtualList`（shelf）が親パネルの全高を専有せず、内容（1 行分のボタン高さ）に
+    /// 収まることを検証する（交差軸の高さがビューポート高さ近くまで消費されると、横リストを
+    /// 縦に積む shelf 構成が壊れる）。`CentralPanel` は `ui.expand_to_include_rect` で
     /// 常にパネル全体まで `min_rect` を広げる（egui の意図的な panel 仕様）ため、
     /// ここでは内容に合わせて自動サイズする `egui::Area` で計測する
     /// （`ScrollArea` 自身の `auto_shrink` 適用結果を直接反映する）。
@@ -1476,9 +1423,8 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // Cursor Bugbot 指摘（Medium）の再発防止: `item_extent` より広い内容（長い
-    // ラベルのボタン）でも仮想化の幅計算（スペーサー・可視範囲）が実レイアウトと
-    // 一致することの検証。
+    // `item_extent` より広い内容（長いラベルのボタン）でも仮想化の幅計算
+    // （スペーサー・可視範囲）が実レイアウトと一致することの検証。
     // ------------------------------------------------------------------
 
     const WIDE_ITEM_EXTENT: f32 = 20.0;
@@ -1498,13 +1444,10 @@ mod tests {
     /// 幅が `item_extent` を超える内容を持つ横 `VirtualList` を 1 フレーム描画しても、
     /// 項目を並べた横一列の実際の消費幅（[`render_virtual_list_horizontal`] の戻り値）が
     /// `total_extent`（`total_len * item_extent`）を超えないことを確認する
-    /// （3dda8a3 で `allocate_ui_with_layout` の desired size を `(item_extent, 0.0)` へ
-    /// 変えた際、幅ピン止めが失われて各セルが内容分だけ拡張してしまっていた欠陥の
-    /// 再発防止。egui の `Ui::allocate_ui` は内容が desired_size を超えると実際に
-    /// 使った幅をそのまま親へ伝播するため（0.33 doc「If the contents overflow, more
-    /// space will be allocated」）、外側の `Area`/`Panel` の見た目の幅ではなく行 `Ui`
-    /// 自身の消費幅を直接見ることで幅超過を確実に検出する。修正前はこの assertion が
-    /// 失敗する）。
+    /// （幅のピン止めが外れると各セルが内容分だけ拡張する。egui の `Ui::allocate_ui` は
+    /// 内容が desired_size を超えると実際に使った幅をそのまま親へ伝播するため（0.33 doc
+    /// 「If the contents overflow, more space will be allocated」）、外側の `Area`/`Panel` の
+    /// 見た目の幅ではなく行 `Ui` 自身の消費幅を直接見て幅超過を確実に検出する）。
     #[test]
     fn horizontal_virtual_list_clamps_width_when_content_wider_than_item_extent() {
         let state = DeepNestState;
