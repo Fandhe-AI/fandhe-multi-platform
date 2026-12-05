@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #130）型サンプル「Bluetooth Classic」: macOS 実装（Issue #659）。
+// 「Bluetooth Classic」: macOS 実装。
 // IOBluetooth の `IOBluetoothDevice.pairedDevices`（ペアリング済み一覧）と
 // `IOBluetoothDeviceInquiry`（周辺の機器の検索）を使う。接続・ペアリング操作・電源の ON 操作はしない。
 // 機器のアドレス文字列は同一機器の判定キーとして Rust 側へ渡すだけで、画面にもログにも出さない。

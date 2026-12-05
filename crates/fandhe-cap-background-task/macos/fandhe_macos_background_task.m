@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #1042）型サンプル「バックグラウンド処理」: macOS 実装
-// （Issue #1043）。`NSBackgroundActivityScheduler` は macOS 専用 API（iOS には存在
+// 「バックグラウンド処理」: macOS 実装。`NSBackgroundActivityScheduler` は macOS 専用 API（iOS には存在
 // しない）のため、iOS/macOS 共用の `apple/*.m` ではなくここ（`macos/` 配下）に置く
 // （`apple/fandhe_apple_location.m` 等との違い）。
 //
@@ -17,7 +16,7 @@
 //     既存予約は失われない。identifier は `generation` ごとに一意にする（固定の
 //     identifier を新旧で共有すると、新しい scheduler を登録した直後に旧
 //     scheduler を `invalidate` したとき、システム側が identifier を鍵に登録解除し
-//     新しい予約まで巻き込んで解除しうるため。Cursor Bugbot 指摘対応）。
+//     新しい予約まで巻き込んで解除しうるため）。
 //   fandhe_macos_background_task_cancel(void) -> void
 //     既存の予約があれば `invalidate` して nil にする。未予約でも安全（べき等）。
 //   fandhe_rust_background_task_fired(uint64_t generation) -> Rust 側

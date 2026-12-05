@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #174）型サンプル「Dock・タスクバーの進捗表示と注意喚起」: macOS 実装（Issue #860）。
+// 「Dock・タスクバーの進捗表示と注意喚起」: macOS 実装。
 // `NSDockTile.contentView` にアイコン＋進捗バーを自前で描いて `display` し、注意喚起は
 // `requestUserAttention:NSCriticalRequest`（前面になるか取り消されるまで Dock のアイコンが跳ねる）。権限は不要。
 //

@@ -1,6 +1,6 @@
-// AR 表示: iOS 実装（Issue #308、親 #90 の (b-ios)）。ARKit の `ARSession`（ARWorldTrackingConfiguration、
+// AR 表示: iOS 実装。ARKit の `ARSession`（ARWorldTrackingConfiguration、
 // 水平面検出）から追跡状態・開始地点からの位置・水平面の数だけを写し、static に保持する（pull 型）。
-// カメラ映像（Issue #1009、(b-ios)）は `fandhe_ios_ar_read_frame` が `currentFrame.capturedImage` の生の面を
+// カメラ映像は `fandhe_ios_ar_read_frame` が `currentFrame.capturedImage` の生の面を
 // Rust へ同期に渡し、RGB 変換と縮小は Rust が行う。`ARFrame` / pixel buffer は呼び出しの中で手放し保持しない。
 //
 // `crates/fandhe-cap-ar/src/ios.rs` から C ABI 経由で呼ばれる。本 crate の `build.rs` が iOS ターゲットで

@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #101）型サンプル「アプリショートカット」: macOS 実装（Issue #424）。
+// 「アプリショートカット」: macOS 実装。
 // Dock の右クリックメニューに項目を 1 つ足す。選ばれると固定 URL を url-scheme の受け口
 // （`fandhe_rust_url_scheme_received`、`fandhe-cap-url-scheme` の `src/apple.rs`）へ渡す。検査は `UrlInbox` が行う。
 //

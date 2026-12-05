@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #100）: OS 管理のバックグラウンドダウンロードを Apple（macOS / iOS）へ
-// 橋渡しする（Issue #390 macOS、#391 iOS）。background `NSURLSession` は iOS と macOS で
+// OS 管理のバックグラウンドダウンロードを Apple（macOS / iOS）へ
+// 橋渡しする。background `NSURLSession` は iOS と macOS で
 // 同一 API のため 1 ファイルを共用する。iOS だけ背景起動の受け口（`TARGET_OS_IOS` の区画）を持つ。
 //
 // `crates/fandhe-cap-background-download/src/apple.rs` から C ABI 経由で呼ばれ、
@@ -28,7 +28,7 @@
 //     // 終えられなかった。世代 1 以上 upto_gen 以下の task だけ取り消す。task の列挙 completion が
 //     // `[task cancel]` を呼び終えるまで待ってから戻る（戻った時点で取り消し依頼が OS に渡っている）
 //   void fandhe_apple_bgdl_register_events(void);   // iOS のみ、main thread から `UIApplicationMain` より前に
-//     // 共通層（`fandhe-platform-apple` の `fandhe_ios_register_background_session`、Issue #1325）へ、download の
+//     // 共通層（`fandhe-platform-apple` の `fandhe_ios_register_background_session`）へ、download の
 //     // session identifier の完了を受ける登録をする。冪等
 //   void fandhe_apple_bgdl_handle_events(NSString *identifier, void (^handler)(void));   // iOS のみ
 //     // main thread から呼ぶ（共通層の application delegate が
@@ -159,7 +159,7 @@ static bool cancel_tasks_upto(uint64_t upto_gen, uint64_t deadline_ms) {
         uint64_t bytes = (uint64_t)[attrs fileSize];
         // background session は OS がリダイレクトを必ず追い、delegate の `willPerformHTTPRedirection` は
         // 呼ばれない（公式）。転送前には止められないので、最終 URL を Rust の `check_url` で確かめて
-        // 許可外なら保存しない（#400）。
+        // 許可外なら保存しない。
         NSString *finalUrl = task.currentRequest.URL.absoluteString ?: @"";
         // 受け入れ判定・移動・完了通知を file queue 内で一括で行い、cancel / start と直列化する。
         dispatch_sync(file_queue(), ^{
@@ -257,7 +257,7 @@ int32_t fandhe_apple_bgdl_start(const char *url, uint64_t gen, uint64_t deadline
             return 2;
         }
         // 置き換え: 前の転送（世代 gen 未満）を、保存先の削除より前に止める（削除に失敗しても前の転送を
-        // 残さない、#407）。OS への依頼が終わるまで期限つきで待ち、終わらなければ新しい task は作らない。
+        // 残さない）。OS への依頼が終わるまで期限つきで待ち、終わらなければ新しい task は作らない。
         // 世代で絞るので、後から作る新しい task（gen 以上）は巻き込まない。
         if (cancel_tasks_upto(gen - 1, deadline_ms)) {
             return 4;

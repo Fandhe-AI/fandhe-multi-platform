@@ -1,9 +1,9 @@
-// Phase 11 の拡充ループ（親 #1141）型サンプル「バッジの設定」の iOS 実装（Issue #1361）。
+// 「バッジの設定」の iOS 実装。
 // `UNUserNotificationCenter.setBadgeCount(_:withCompletionHandler:)`（iOS 16+）を呼ぶ。
 //
 // `crates/fandhe-cap-app-badge/src/ios.rs` から C ABI 経由で呼ばれる。
 // `build.rs` が `cc` コンパイルする（UserNotifications は
-// 通知機能 #1005 で既にリンク済み）。
+// 通知機能で既にリンク済み）。
 //
 // 契約（pull 型。`fandhe_ios_notification.m` と同型、coding-rust.md の FFI 例外規定）:
 //   int32_t fandhe_ios_app_badge_set(uint64_t request_id, uint32_t value)

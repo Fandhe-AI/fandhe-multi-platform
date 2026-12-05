@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1136）型サンプル「音声デバイス」: iOS 実装（Issue #1331）。
+// 「音声デバイス」: iOS 実装。
 // `AVAudioSession` を**読むだけ**で、入力候補（`availableInputs`）と現在の出力経路
 // （`currentRoute.outputs`）の `portName` を返す。`setCategory` / `setActive` は呼ばない。
 // 共有セッションは mic-record（`apple/fandhe_apple_mic_record.m`）が category を切り替えて
