@@ -1,11 +1,11 @@
-//! AR 表示の契約（Issue #307、親 #90）。ARKit / WebXR の追跡状態・開始地点からの位置・水平面の数を
+//! AR 表示の契約。ARKit / WebXR の追跡状態・開始地点からの位置・水平面の数を
 //! 画面に出すための橋渡しで、`driver.rs` が開始・停止と間隔つきの
 //! [`ArTracking::read`] を行う（pull 型。OS 側が最新値を持ち、画面側が読む）。カメラ映像は `ar-camera-view` の範囲で、同じ画面・
 //! 同じセッションに出す（下の「カメラ映像」）。
 //!
 //! # 契約
 //!
-//! - 結果は [`ArSample`] か [`ArFailure`]。`DeviceError` へ variant を足すと既存の網羅 match が
+//! - 結果は [`ArSample`] か [`ArFailure`]。共通の失敗型へ variant を足すと既存の網羅 match が
 //!   壊れるため機能固有の enum にする（`compass::CompassFailure` と同じ判断）
 //! - [`ArSample::Waiting`] は「まだ値が無い / 未開始 / 停止後 / 無効なサンプルを捨てた後」。
 //!   原点（0,0,0）や直前の値で代用しない（`device-bridge-contracts.md`「6. 嘘の成功」）
@@ -33,7 +33,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（#1520 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! `ar-camera-view` の Web はブラウザが同じセッションの映像を合成するだけなので、専用の Web 実装は持たない。
 //! [`ArTracking`] は開始・停止と最新値の読み戻しに分かれた同期の trait なので、`platform_ar()` の wasm32 分岐で
 //! Web の実装を返す（begin / poll は足さない。compass-heading の `WebCompass` と同じ形）。
@@ -77,8 +77,8 @@
 //! 契約表 10（三値）・11（並行経路）への対応: 経路は画面の driver 1 本に集約され、開始・停止は
 //! `wanted` の立ち上がり・立ち下がりでだけ行う。
 //!
-//! 期限の追跡は `compass::WaitTracker` をそのまま使う。
-//! ponytail: 3 機能目で共通モジュールへ移す（現状 2 機能目なので複製せず参照のみ）。
+//! 期限の追跡は `fandhe_device::compass::WaitTracker` をそのまま使う。
+//! ponytail: 共通モジュールへ移す（compass-heading・environment-sensors と合わせて 3 機能が使う）。
 
 use std::time::Duration;
 

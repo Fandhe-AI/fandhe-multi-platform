@@ -1,4 +1,4 @@
-//! macOS 向けアプリの前面・背面の通知実装（Issue #893）。`macos/fandhe_macos_app_lifecycle.m`
+//! macOS 向けアプリの前面・背面の通知実装。`macos/fandhe_macos_app_lifecycle.m`
 //! （`NSApplication` の通知。`build.rs` が macOS 分岐でコンパイルする）を
 //! `unsafe extern "C"` 3 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `driver.rs` の macOS 経路から UI スレッドで呼ばれ、契約は

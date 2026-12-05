@@ -1,4 +1,4 @@
-//! メモリ逼迫・負荷の Web 実装（親 #179、Issue #914。#1507 で `fandhe-web-dom` から機能 crate へ移した）。
+//! メモリ逼迫・負荷の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ購読の仕組み（[`subscribe`]）を使う。
 //! - 同期の入口 [`WebMemoryPressure`]: `driver::platform_memory_pressure()` の wasm32 分岐が返す。
@@ -16,7 +16,7 @@
 //!
 //! bfcache 復帰後に observer が配信を続けるかは仕様上確かめられないため、ページに 1 組の `pagehide` / `pageshow`
 //! で全購読を `disconnect` し、`persisted` の復帰で `observe` し直す。`observe` の呼び出しごとに番号を振り、
-//! 古い呼び出しの Promise の結果は捨てる（#1527 と同じ照合）。
+//! 古い呼び出しの Promise の結果は捨てる。
 //!
 //! 守る範囲 / 守らない範囲は `contract.rs` の「Web（wasm32）」を参照。例外・記録の生値は console にも DOM にも
 //! 出さない（security.md A09）。

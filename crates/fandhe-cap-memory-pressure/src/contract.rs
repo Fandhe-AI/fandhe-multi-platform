@@ -1,8 +1,7 @@
-//! Phase 11 の拡充ループ（親 #179、Issue #911）: メモリ逼迫（と Web の CPU 負荷）の通知を OS の
-//! 通知で受け取る契約。`driver.rs`（effect ドライバ）が
-//! [`MemoryPressure::start`] で購読を開始し、各 OS 実装（macOS・Windows: #911、iOS: b-ios、Android:
-//! b-android）が本トレイトを実装する。それ以外の環境は [`UnsupportedMemoryPressure`] が非対応を返す。
-//! Web は `web.rs`（#1507 で `fandhe-web-dom` から移した）が本トレイトを実装する（下の「Web（wasm32）」）。
+//! メモリ逼迫（と Web の CPU 負荷）の通知を OS の通知で受け取る契約。`driver.rs`（effect ドライバ）が
+//! [`MemoryPressure::start`] で購読を開始し、各 OS 実装（macOS・Windows・iOS・Android）が本トレイトを
+//! 実装する。それ以外の環境は [`UnsupportedMemoryPressure`] が非対応を返す。
+//! Web は `web.rs` が本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 合図は OS の通知、今の状態は OS へ問い直す
 //!

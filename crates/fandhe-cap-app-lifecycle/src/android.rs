@@ -1,4 +1,4 @@
-//! Android 向けアプリの前面・背面の通知実装（Issue #895、親 #178。共通コアと macOS / Windows は #893）。
+//! Android 向けアプリの前面・背面の通知実装。
 //! `driver.rs::platform_app_lifecycle` の android 経路から UI スレッドで呼ばれ、
 //! `onResume` / `onPause` / `onStart` / `onStop` を Java の `AppLifecycleHelper` 経由で受け、
 //! 今の状態を `ActivityManager.getMyMemoryState` の `importance` で読む。契約は

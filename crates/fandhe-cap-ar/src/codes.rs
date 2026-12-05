@@ -1,4 +1,4 @@
-//! OS 実装（iOS の `ios/fandhe_ios_ar.m`、Android の `ArHelper.java`）が返す結果コードを契約へ写す（Issue #1702）。
+//! OS 実装（iOS の `ios/fandhe_ios_ar.m`、Android の `ArHelper.java`）が返す結果コードを契約へ写す。
 //! 値の表は 2 つの OS で同じにし、写像を 1 か所に置く（`docs/architecture/android-ar.md` 4 節）。
 //! 呼び出し元は `ios.rs`（と Android の実装）。OS に触れない純関数で、ホストで試験する。
 

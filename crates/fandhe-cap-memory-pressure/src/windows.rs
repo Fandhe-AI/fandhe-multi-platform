@@ -1,4 +1,4 @@
-//! Windows 向けメモリ逼迫の通知実装（Issue #911、契約は `crate::contract`）。
+//! Windows 向けメモリ逼迫の通知実装（契約は `crate::contract`）。
 //! `driver.rs` の dispatch から UI スレッドで呼ばれる。Win32 の
 //! `CreateMemoryResourceNotification`（`LowMemoryResourceNotification` / `HighMemoryResourceNotification`）
 //! と待機で受け、COM は使わない。権限は不要。

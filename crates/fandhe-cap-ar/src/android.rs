@@ -1,4 +1,4 @@
-//! Android 向け AR 実装（Issue #1702、親 #1569）。設計は `docs/architecture/android-ar.md` 3〜7 節。
+//! Android 向け AR 実装。設計は `docs/architecture/android-ar.md` 3〜7 節。
 //! `driver::platform_ar` の Android 経路が返し、描画スレッドから同期に呼ばれる。Java の `ArHelper`（ARCore の
 //! `Session` をワーカーで回す）の static 入口 `start` / `read` / `stop` を JNI で呼び、`read` が写した保持値を
 //! [`sample_from`] で契約へ写す。結果コードの表は iOS と同じで、写像は `crate::codes` を共有する。
@@ -15,7 +15,7 @@
 //! （位置だけの変化は driver の 100 ms の pull で拾う）。`nativeOnArBackground` は driver の
 //! `note_backgrounded` / `note_resumed` へ渡し、背景の間は値なしの期限を進めない。
 //!
-//! # カメラ映像（ar-camera-view、#1715。設計は `docs/architecture/android-ar-camera-view.md`）
+//! # カメラ映像（ar-camera-view。設計は `docs/architecture/android-ar-camera-view.md`）
 //!
 //! `Frame` はワーカーの `update` の間しか使えないため、Java がその直後に CPU 画像を `nativeOnArFrame` で渡し、
 //! 受け口が [`frame_from_planes`] で縮めた写しを 1 枚だけ [`FRAMES`] に持つ。[`ArTracking::read_frame`] は直前の
@@ -637,7 +637,7 @@ mod tests {
         }
     }
 
-    // ---- ArHelper.java の本文の形（Java の単体試験の基盤が無いため、直した順序を本文で固める） ----
+    // ---- ArHelper.java の本文の形（Java の単体試験の基盤が無いため、守るべき順序を本文で固める） ----
 
     fn helper_src() -> String {
         std::fs::read_to_string(
