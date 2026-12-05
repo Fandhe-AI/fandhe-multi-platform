@@ -1,10 +1,9 @@
-//! ファイルを既定アプリで開く・ファイルマネージャーで選択表示する機能の抽象
-//! （Phase 11 の拡充ループ、親 #146、Issue #749）。
+//! ファイルを既定アプリで開く・ファイルマネージャーで選択表示する機能の抽象。
 //!
 //! 範囲は「指定ファイルを既定アプリで開く」「ファイルマネージャーで選択表示する」の 2 操作だけ。
 //! ゴミ箱は破壊的なので範囲外。検査の SSOT は [`ShellPath::new`] と [`ShellPath::check_openable`]
 //! （これ以外では OS へ渡すパスを作れない）。`driver`（effect ドライバ）が値を検査して
-//! から OS 実装（macOS は `NSWorkspace`、Windows は #750）を呼ぶ。
+//! から OS 実装（macOS は `NSWorkspace`、Windows は `ShellExecuteExW` と `SHOpenFolderAndSelectItems`）を呼ぶ。
 //!
 //! # 結果の三値
 //!

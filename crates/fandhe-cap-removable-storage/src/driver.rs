@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #175）型サンプル「外部ストレージの着脱」（Issue #858）の effect ドライバ。
+//! 型サンプル「外部ストレージの着脱」の effect ドライバ。
 //! `fandhe_core::screens::removable_storage_show`（端末依存ゼロ）の要求を `take_init` / `take_start` /
 //! `take_refresh` で観測し、`crate::contract::RemovableStorage` を呼んで、結果を
 //! `CompletionSender` 経由で注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -7,9 +7,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_removable_storage`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `macos_removable_storage`、Windows: `windows_removable_storage`
-//! （いずれも #858）、Android: `android_removable_storage`（JNI 実装、#859））。それ以外（iOS・Linux 等）は
+//! [`platform_removable_storage`] の cfg 分岐が OS ごとに `implementation()` を持つモジュールを選ぶ
+//! （macOS: `macos`、Windows: `windows`、Android: `android`（JNI 実装））。それ以外（iOS・Linux 等）は
 //! `UnsupportedRemovableStorage` 固定で、ダミーの成功実装へは倒さない。Web は本ドライバを通らない。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS は `extern "C"` の
 //! 受け口 `fandhe_rust_removable_storage_fire` を使う。

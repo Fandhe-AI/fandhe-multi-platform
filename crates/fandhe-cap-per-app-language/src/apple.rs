@@ -1,4 +1,4 @@
-//! macOS / iOS 向けアプリ別の言語設定実装（Issue #1073 が macOS、#1074 が iOS、親 #137）。
+//! macOS / iOS 向けアプリ別の言語設定実装。
 //! `driver::platform_per_app_language` の macOS 経路（iOS は
 //! `ios.rs` 経由）から呼ばれ、`apple/fandhe_apple_per_app_language.m`
 //! （`build.rs` が コンパイル）を C ABI で呼ぶ。
@@ -8,7 +8,8 @@
 //!
 //! `.m` は `Bundle.main.preferredLocalizations` の先頭を NUL 終端の UTF-8 で書く。
 //! status 非 0（nil・空・収まらない）・NUL 無し・UTF-8 でない・`clean_tag` で不正は `Internal`
-//! （成功にしない、契約表 6）。`UTF8String` が NULL の場合も `.m` は -1 を返し、同じく `Internal`。成功は常に `LanguageSource::Unknown`（Apple にアプリ別 / OS 全体を
+//! （成功にしない、契約表 6）。`UTF8String` が NULL の場合も `.m` は -1 を返し、同じく `Internal`。
+//! 成功は常に `LanguageSource::Unknown`（Apple にアプリ別 / OS 全体を
 //! 区別する公開 API が無い）。値をログへ出さない。
 //!
 //! 読み取りは同期で購読を持たず、保持する資源も無い（契約表 1・2・3 は該当なし）。

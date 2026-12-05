@@ -1,4 +1,4 @@
-//! iOS 向けアプリ別の言語設定実装（Issue #1074。親 #137 の b-ios、骨格は #1073）。
+//! iOS 向けアプリ別の言語設定実装。
 //! `driver::platform_per_app_language` の iOS 経路から呼ばれ、macOS と共用の
 //! `apple`（`apple/fandhe_apple_per_app_language.m`、`Bundle.main.preferredLocalizations` の先頭）を返す。
 //! Linux ホストの `cargo test` では共用実装が存在しないため、関数と import は iOS 限定にしている。

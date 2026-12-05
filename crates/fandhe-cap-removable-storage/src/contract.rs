@@ -1,7 +1,7 @@
-//! Phase 11 の拡充ループ（親 #175、Issue #858）: 外部ストレージ（ボリューム）の着脱を OS の通知で
+//! 外部ストレージ（ボリューム）の着脱を OS の通知で
 //! 受け取り、今のボリューム一覧を OS から読み直す契約。本 crate の
 //! `driver.rs`（effect ドライバ）が [`RemovableStorage::start`] で購読を開始し、
-//! 各 OS 実装（macOS・Windows: #858、Android: #859）が本トレイトを実装する。iOS と Web は対応表で
+//! 各 OS 実装（macOS・Windows・Android）が本トレイトを実装する。iOS と Web は対応表で
 //! 対象外（`UnsupportedRemovableStorage`）。
 //!
 //! # 方式: 出来事は OS の通知、一覧は OS へ問い直す
@@ -42,7 +42,7 @@
 //! macOS の強制抜去で `willUnmount` が届かないこと、一覧の読み取りが I/O で待つ間（ネットワーク
 //! ボリューム等）の画面の停止と期限、複数プロセス・複数窓、OS 側の通知の遅れ。
 //!
-//! # 後続 OS の要点
+//! # OS 実装の要点
 //!
 //! OS 資源は `id` で持ち、生ポインタを渡さない。停止は「登録解除 → OS の解除 → 解放」の順で、ロックの
 //! 内側では待たない。Android の写像は [`state_from_android`] / [`event_from_android_state`] /

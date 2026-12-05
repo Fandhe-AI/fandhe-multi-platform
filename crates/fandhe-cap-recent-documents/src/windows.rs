@@ -1,4 +1,4 @@
-//! Windows 向け「最近使った項目」の実装（Issue #989、親 #193、骨格は #988）。
+//! Windows 向け「最近使った項目」の実装。
 //! `driver`（effect ドライバ）の windows 経路から UI スレッドで同期に呼ばれ、
 //! 契約は `crate::contract`。
 //!

@@ -1,4 +1,4 @@
-//! Windows 向け外部ストレージの着脱の実装（Issue #858、親 #175）。`driver.rs`
+//! Windows 向け外部ストレージの着脱の実装。`driver.rs`
 //! （effect ドライバ）の windows 経路から UI スレッドで呼ばれ、契約は
 //! `crate::contract`。ホストでは写像（`fandhe_device` の純関数）だけをテストし、
 //! Win32 を呼ぶ部分は Windows ビルドだけ。

@@ -1,4 +1,4 @@
-//! macOS 向け外部ストレージの着脱の実装（Issue #858、親 #175）。`macos/fandhe_macos_removable_storage.m`
+//! macOS 向け外部ストレージの着脱の実装。`macos/fandhe_macos_removable_storage.m`
 //! （NSWorkspace の通知センターと `mountedVolumeURLs`。`build.rs` が macOS 分岐で
 //! コンパイルする）を `unsafe extern "C"` 3 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で
 //! 契約を明記する。`driver.rs` の macOS 経路から UI スレッドで呼ばれ、契約は
