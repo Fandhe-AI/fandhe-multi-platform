@@ -1,12 +1,11 @@
-//! 物・サービスの決済シート（Payment Request API + Google Pay、TEST 環境）の抽象
-//! （Phase 11 の拡充ループ、親 #114、Issue #541）。
+//! 物・サービスの決済シート（Payment Request API + Google Pay、TEST 環境）の抽象。
 //!
 //! 範囲は「Google Pay の TEST 環境で固定金額の決済シートを出し、結果を返す」まで。**実決済はしない**。
 //! PSP 連携は範囲外。画面（`fandhe_core::screens::payment_request`、端末依存ゼロ）へは
 //! 本 crate の effect ドライバ（`driver.rs`）が写像する。
-//! Web（`web.rs`、#1510）は wasm で [`PaymentSheet`]（ブロッキング）を呼べないため trait を実装せず、
+//! Web（`web.rs`）は wasm で [`PaymentSheet`]（ブロッキング）を呼べないため trait を実装せず、
 //! const と [`outcome_from_dom_error`] を使って Promise を begin / poll / discard で返す（下の「Web（wasm32）」）。
-//! Android（Issue #1130 の骨格、実装は #1131、`android.rs`）は Google Pay API（TEST 環境）のコールバック型のため
+//! Android（`android.rs`）は Google Pay API（TEST 環境）のコールバック型のため
 //! [`PaymentSheet`] を実装せず、`driver.rs` の pull 型 bridge から Android 用 const と
 //! [`outcome_from_android_result`] を共有する。iOS・macOS は対応表で保留、Windows は非対応のため配線しない。
 //!
@@ -73,14 +72,14 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1510）の契約。
+//! Web の実装は本 crate の `web.rs`。
 //! Payment Request API は Promise を返すため `platform_payment_request()` は wasm32 でも [`UnsupportedPaymentSheet`]。
 //!
-//! - 入口: 既存の `start_payment_check` / `start_payment` / `poll_payment` の wasm32 分岐（Android と同じ関数・同じ規則）と、
-//!   新しい `discard_payment(id)`。start は `new PaymentRequest(`[`METHOD_DATA_JSON`]`, `[`DETAILS_JSON`]`)` を作り、
+//! - 入口: `start_payment_check` / `start_payment` / `poll_payment` の wasm32 分岐（Android と同じ関数・同じ規則）と、
+//!   `discard_payment(id)`。start は `new PaymentRequest(`[`METHOD_DATA_JSON`]`, `[`DETAILS_JSON`]`)` を作り、
 //!   `canMakePayment()` / `show()` を同期で呼んでから戻る（`show()` は transient activation を要するため前に `await` を挟まない）。
 //!   進行中・未取得の要求があれば `None`。開始の失敗（secure context でない・`PaymentRequest` が無い・構築や呼び出しの同期例外）も
-//!   id を返し、[`poll_payment`](crate::poll_payment) が結果として 1 度だけ返す（今の start と同じ）
+//!   id を返し、[`poll_payment`](crate::poll_payment) が結果として 1 度だけ返す
 //! - 結果: 確認は `canMakePayment()` の `true` → `Available`、`false` → `Unsupported`。決済は承認後に `complete("success")` が
 //!   解決したときだけ `TestAuthorized`（決済の成立ではない）。確認の reject は `NotSupportedError`・`SecurityError` →
 //!   `Unsupported`、それ以外（`AbortError` を含む）→ 失敗（調べ損ねを成功にも取り消しにも畳まない）。決済の reject は
@@ -88,14 +87,13 @@
 //!   `complete` の失敗・その他 → 失敗（固定文言）。上の「課金を起こさない設計」は
 //!   そのまま守る（`response.details` を読まない。const 以外から要求を組み立てない）
 //! - 画面 effect（DOM 出力の `payment_request`）と同じ `bridge::SLOT` を使う。どちらかが進行中・公開側の結果が未取得の間の start は
-//!   `None`、画面は失敗を表示する。画面どうしも同じ slot を使うため、同じページの 2 つ目の画面の要求は busy で失敗の文言になる
-//!   （移す前はマウントごとに独立していた）。期限は張らない
+//!   `None`、画面は失敗を表示する。画面どうしも同じ slot を使うため、同じページの 2 つ目の画面の要求は busy で失敗の文言になる。期限は張らない
 //! - `discard_payment(id)` は公開入口の現在の要求のときだけ `true` を返して記録を捨て、決済シートなら `abort()` する（取り消せる
 //!   操作のため。`consumer-app-structure.md` 8.2 節）。Promise が確定するまで次の start は `None` で、確定した結果は id で照合して捨てる。
 //!   取り消しが間に合わず承認された要求も `complete("success")` でシートを閉じてから結果を捨てる（未確定。課金は上の設計で起きない）。
 //!   wasm32 以外は `false`（Android は記録を捨てる手段を持たず、OS の結果が届くまで待つ）
 //! - `pagehide`（bfcache 退避を含む）は画面・公開入口とも進行中の決済シートを `abort()` し、公開側の poll は `Cancelled` を返す。
-//!   画面のマウント破棄は画面の要求だけを取り消す（移す前と同じ）
+//!   画面のマウント破棄は画面の要求だけを取り消す
 
 use crate::error::PaymentRequestError;
 

@@ -1,4 +1,4 @@
-//! Windows 向け写真保存（Issue #1254、親 #1121）。`driver.rs` の Windows 経路から
+//! Windows 向け写真保存。`driver.rs` の Windows 経路から
 //! 呼ばれる。Windows には写真ライブラリを管理する OS API が無く、Pictures は通常のフォルダ。
 //! 本モジュールは Pictures のパス解決（`SHGetKnownFolderPath(FOLDERID_Pictures)`）だけを持ち、
 //! 書き込みは `crate::contract::FolderPhotoLibrary`（safe code、失敗時の

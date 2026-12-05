@@ -1,21 +1,19 @@
-//! Phase 11（親 #114）型サンプル「物・サービスの決済」（Issue #541）の effect ドライバ。
+//! 型サンプル「物・サービスの決済」の effect ドライバ。
 //! `fandhe_core::screens::payment_request`（端末依存ゼロ）の要求を観測し、`contract.rs`
 //! の [`PaymentSheet`] を呼んで結果を `CompletionSender` 経由で返す
 //! （`screens/registry.rs` の `effect` 区画から呼ばれる契約）。契約と守る範囲は
 //! `contract.rs` のモジュール doc を参照。
 //!
-//! - Android（Issue #1130 で骨格、#1131 で実装）: コールバック型のため pull 型 [`bridge`]
+//! - Android: コールバック型のため pull 型 [`bridge`]
 //!   （`RequestSlot` の facade）で毎フレーム [`drive_callback`] が結果を反映する。
 //!   `android_payment_request::begin` が Google Pay API（TEST）を JNI で呼ぶ
 //! - それ以外のネイティブ（macOS・Linux・Windows・iOS）は対応表で保留または非対応のため、同期で
 //!   [`UnsupportedPaymentSheet`] を呼び「使えない」を表示する
 //!
-//! - Web（wasm32、#1510）: Payment Request API は Promise を返すため [`PaymentSheet`] は通らず、[`start_payment_check`] /
+//! - Web（wasm32）: Payment Request API は Promise を返すため [`PaymentSheet`] は通らず、[`start_payment_check`] /
 //!   [`start_payment`] / [`poll_payment`] の wasm32 分岐・[`discard_payment`] と、DOM 出力の画面用の同名の wasm32 版
 //!   `payment_request_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を共有する
 //!   （`contract` の「Web（wasm32）」）。要求の発行は `web.rs`
-//!
-//! **dispatch はこれが最終形**で、後続の子は触らない。
 
 use crate::contract::{PaymentOutcome, PaymentSheet, UnsupportedPaymentSheet};
 use crate::error::PaymentRequestError;
@@ -416,7 +414,7 @@ pub fn payment_request_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

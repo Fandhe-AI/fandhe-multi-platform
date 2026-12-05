@@ -1,4 +1,4 @@
-//! OS の設定画面を開く機能の抽象（Phase 11 の拡充ループ、親 #171、Issue #798）。
+//! OS の設定画面を開く機能の抽象。
 //!
 //! 範囲は「固定の 2 頁（自アプリの設定・通知の設定）を開くよう OS に頼み、OS の戻り値をそのまま
 //! 画面に出す」ことだけ。権限を拒否された後に利用者を OS の設定画面へ案内する操作で、任意の
@@ -17,7 +17,7 @@
 //! | OS が受け付けた | `Ok(HandedOff)`（Windows・iOS・Android） |
 //! | OS が開かなかった | `Ok(NotOpened)`（Windows の `SE_ERR_NOASSOC`・iOS の completion が `false`・Android の `ActivityNotFoundException`） |
 //! | この OS では開けない頁 | `Ok(PageUnavailable)`（パッケージ ID の無い Windows の自アプリの設定） |
-//! | 非対応（macOS・Linux・Web ほか。iOS / Android は実装が入るまで） | `Err(Unsupported("open settings"))` |
+//! | 非対応（macOS・Linux・Web ほか） | `Err(Unsupported("open settings"))` |
 //! | 失敗（Windows のその他の戻り値・Android の非前景・未知のコード） | `Err(Internal("open settings ..."))` |
 //!
 //! 「OS に渡した」を「開いた」「設定した」と読める文言にしない。開けなかった頁を別の頁で代わりに

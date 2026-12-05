@@ -1,4 +1,4 @@
-//! Windows 向け「OS の設定画面を開く」の実装（親 #171、Issue #798）。`driver.rs` の
+//! Windows 向け「OS の設定画面を開く」の実装。`driver.rs` の
 //! Windows 経路（dispatch）から呼ばれる。契約は `crate::contract`。
 //!
 //! 通知は固定の `ms-settings:notifications` を `ShellExecuteW`（Windows 共通層の

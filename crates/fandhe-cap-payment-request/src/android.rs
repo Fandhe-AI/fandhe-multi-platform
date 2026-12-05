@@ -1,4 +1,4 @@
-//! Issue #1131（親 #114）: Android 向け決済シートの実装。`driver.rs` の
+//! Android 向け決済シートの実装。`driver.rs` の
 //! `drive_callback`（Android 経路）から呼ばれ、Google Pay API（`play-services-wallet`、環境は TEST 固定）
 //! で「使えるか」の確認と固定 1 円の決済シートを出す。Java 側は `PaymentRequestHelper`。
 //!

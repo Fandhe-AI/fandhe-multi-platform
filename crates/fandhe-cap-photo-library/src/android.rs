@@ -1,4 +1,4 @@
-//! Android 向け写真ライブラリ保存（Issue #1256）。`driver.rs` の Android 経路から
+//! Android 向け写真ライブラリ保存。`driver.rs` の Android 経路から
 //! 呼ばれ、Java 側 `PhotoSaveHelper`（static 入口）へ PNG を渡して
 //! MediaStore（API 29+、権限不要）に保存する。結果は `nativeOnPhotoSaveResult` が
 //! `photo_save::bridge::deliver` へ pull 型で届ける。API 28 以下は `Unsupported`。

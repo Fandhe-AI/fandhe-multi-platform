@@ -1,14 +1,14 @@
-//! Phase 11（親 #1121）型サンプル「写真の保存」（Issue #1254）の effect ドライバ。
+//! 型サンプル「写真の保存」の effect ドライバ。
 //! `fandhe_core::screens::photo_save`（端末依存ゼロ）の要求を観測し、アプリが生成した PNG
 //! （[`sample_png`]）を `fandhe_device::photo_library::PngImage` で検査してから OS へ渡し、
 //! 結果を `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、
 //! `fandhe-cap-calendar` の driver と同型）。契約と守る範囲は `crate::contract` の
 //! モジュール doc を参照。
 //!
-//! - macOS（#1254）/ iOS（#1255）/ Android（#1256）: コールバック型のため pull 型 [`bridge`]
+//! - macOS / iOS / Android: コールバック型のため pull 型 [`bridge`]
 //!   （`RequestSlot` の facade）で毎フレーム [`drive_callback`] が結果を反映する。
 //!   Android は API 28 以下のみ `Unsupported` を返す
-//! - Windows（#1254）/ それ以外: [`PhotoLibrary`] を同期に呼ぶ。Windows は Pictures フォルダへ
+//! - Windows / それ以外: [`PhotoLibrary`] を同期に呼ぶ。Windows は Pictures フォルダへ
 //!   書き、Linux は `UnsupportedPhotoLibrary` で「非対応」を表示する
 
 use crate::contract::{PhotoLibrary, PngImage, SavedTo};
@@ -295,7 +295,7 @@ pub fn photo_save_effect(state: &PhotoSaveState, sender: &CompletionSender<Photo
 ))]
 static SLOT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -459,7 +459,7 @@ mod bridge_tests {
         PUBLIC_OWNER.release(PUBLIC_OWNER.current());
     }
 
-    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る（#1383）。
+    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る。
     #[test]
     fn public_begin_parks_unpolled_screen_result_and_screen_poll_receives_it() {
         let _g = SLOT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());

@@ -1,8 +1,7 @@
-//! iOS 向け「OS の設定画面を開く」実装（親 #171、Issue #799）。
+//! iOS 向け「OS の設定画面を開く」実装。
 //! `UIApplication.open(_:options:completionHandler:)`（`ios/fandhe_ios_open_system_settings.m`、
 //! `build.rs` が iOS 分岐でコンパイル）を `unsafe extern "C"` 1 関数で呼ぶ。
-//! `driver.rs` の iOS 経路（`begin_open`）から呼ばれ、dispatch・共通コア画面は
-//! #798 で確定済みで触らない。契約の SSOT は `crate::contract`。
+//! `driver.rs` の iOS 経路（`begin_open`）から呼ばれる。契約の SSOT は `crate::contract`。
 //!
 //! 結果は `.m` の completion から [`fandhe_rust_open_system_settings_outcome`] が
 //! `open_system_settings::bridge` へ置く（pull 型）。結果コード表の SSOT は

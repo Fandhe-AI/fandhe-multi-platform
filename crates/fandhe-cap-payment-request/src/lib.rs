@@ -1,12 +1,12 @@
 //! 機能 crate「物・サービスの決済」（payment-request。Google Pay の TEST 環境で固定 1 円の決済シートを出す。実決済はしない）。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・Android 実装（`android`＝Google Pay API、
 //! `android/java/*`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1335。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4。手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`payment_request_effect`] を画面
 //! （`fandhe_core::screens::payment_request`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
 //! [`reset_pending_tracking`]（Android）を呼ぶ。`fandhe-web-dom` の DOM 出力の画面も同じ [`payment_request_effect`]（wasm32 版）を使う。
-//! Web（Payment Request API）は `web.rs` が実装し（#1510）、Promise を返すため [`start_payment_check`] / [`start_payment`] /
+//! Web（Payment Request API）は `web.rs` が実装し、Promise を返すため [`start_payment_check`] / [`start_payment`] /
 //! [`poll_payment`] / [`discard_payment`] で使う（同期の `platform_payment_request()` は wasm32 でも `Unsupported`）。
 //! iOS・macOS は対応表で保留、Windows は非対応のため `Unsupported` 固定。egui・`fandhe-device` には依存しない。
 //!

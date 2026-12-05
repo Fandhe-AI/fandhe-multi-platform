@@ -1,4 +1,4 @@
-//! パスキー（WebAuthn）の登録・サインイン要求の抽象（Phase 11 の拡充ループ、親 #92、Issue #342）。
+//! パスキー（WebAuthn）の登録・サインイン要求の抽象。
 //!
 //! 範囲は「OS がパスキーの登録・サインイン UI を出し、署名付きの応答が返る」まで。
 //! **サーバー検証なしのデモ**で、署名と rpIdHash は検証しない（検証には暗号の新規依存が要る。既知の天井）。
@@ -6,8 +6,8 @@
 //! `clientDataJSON` の `type`・`challenge` と authenticatorData のフラグで確かめる
 //! （[`check_client_data`]・[`verify_response`]）。画面（`fandhe_core::screens::passkey_signin`、
 //! 端末依存ゼロ）へは本クレートの effect ドライバ（`src/driver.rs`）が写像する。
-//! Windows（#343）が [`Passkey`] を実装し、Web（#344。本 crate の `web.rs`、下の「Web（wasm32）」）と
-//! 写像の純関数（[`outcome_from_dom_error`]・base64url・検証）を共有する。Android（#1280）は Credential Manager がコールバック型のため、画面の effect は
+//! Windows が [`Passkey`] を実装し、Web（本 crate の `web.rs`、下の「Web（wasm32）」）と
+//! 写像の純関数（[`outcome_from_dom_error`]・base64url・検証）を共有する。Android は Credential Manager がコールバック型のため、画面の effect は
 //! 同じ写像・検証を使って bridge へ直接届け、`platform_passkey_signin()` は OS の完了まで `run` を block する（打ち切れる入口は `begin_passkey_signin` / `poll_passkey_signin` / `discard_passkey_signin`）。iOS・macOS は対応表で保留（`deferred`）のため配線しない。
 //!
 //! # 結果の種類（[`PasskeyOutcome`]）
@@ -54,14 +54,14 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（旧 #344。#1510 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! WebAuthn は Promise を返すため [`Passkey`] は実装せず、`platform_passkey_signin()` は wasm32 でも `Unsupported`。
 //!
 //! - 入口: `begin_passkey_signin` / `poll_passkey_signin` / `discard_passkey_signin` の wasm32 分岐（Android と同じ関数）。
 //!   begin は `navigator.credentials.create()` / `get()` を同期で呼んでから戻る（transient activation の前に `await` を挟まない）。
 //!   secure context でない・`navigator.credentials` か `PublicKeyCredential` が無い → `Err(Unsupported)`、`location.hostname` が空・
 //!   乱数か `AbortController` を作れない → `Err(Internal)`、同期例外は [`outcome_from_dom_error`] が `Unsupported` にする名前なら
-//!   `Err(Unsupported)`、それ以外は `Err(Internal)`。結果は届かない（画面 effect は移す前と同じく、同期例外も reject と同じ表で写す）
+//!   `Err(Unsupported)`、それ以外は `Err(Internal)`。結果は届かない（画面 effect は同期例外も reject と同じ表で写す）
 //! - 要求: RP ID は指定せずブラウザがオリジンから決め、整合確認に渡す RP ID は `location.hostname`。challenge と登録の user.id は
 //!   要求ごとに `crypto.getRandomValues` で作る。登録は discoverable credential（`residentKey: "required"`）・UV 必須
 //! - 結果: 応答が [`verify_response`] を通れば `Ok(Registered)` / `Ok(AssertionReturned)`（サインインの成立ではない）。
@@ -73,7 +73,7 @@
 //!   8.2 節。Android は OS の UI を閉じない）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる。
 //!   abort が間に合わず登録が済むと資格情報は作られうる（未確定）
 //! - `pagehide`（bfcache 退避を含む）は画面・公開入口とも進行中の要求を `abort()` し、公開側の poll は `Ok(NotAllowed)` を返す。
-//!   画面のマウント破棄は画面の要求だけを取り消す（移す前と同じ）
+//!   画面のマウント破棄は画面の要求だけを取り消す
 
 use crate::error::PasskeySigninError;
 

@@ -1,7 +1,7 @@
-//! 画像を 1 枚、写真ライブラリへ保存する機能の抽象（Phase 11 の拡充ループ、親 #1121、Issue #1254）。
+//! 画像を 1 枚、写真ライブラリへ保存する機能の抽象。
 //!
 //! 範囲は「アプリが作った PNG 1 枚を保存するだけ」。アルバムの作成・一覧・削除は扱わない。
-//! iOS / macOS は `PHPhotoLibrary`（add-only 認可）、Android（#1256）は `MediaStore`、
+//! iOS / macOS は `PHPhotoLibrary`（add-only 認可）、Android は `MediaStore`、
 //! Windows は Pictures フォルダへのファイル書き込み（[`FolderPhotoLibrary`]）で保存する。
 //! iOS / macOS / Android は OS がコールバック型のため [`PhotoLibrary`] を通らず、
 //! `fandhe_core::screens::photo_save`（端末依存ゼロの状態機械）へ pull 型 `bridge` で書き戻す
@@ -18,7 +18,7 @@
 //! | 権限拒否・制限（restricted 含む）、Android 24〜28 の実行時権限拒否 | `PermissionDenied("photo_library")` |
 //! | 入力不正（PNG でない・空・上限超過） | `InvalidInput("photo_library png")` |
 //! | 書き込み・OS 呼び出しの失敗（ライブラリ未設定、iCloud 側の失敗を含む） | `Internal("photo_library …")` |
-//! | 非対応（Linux・Web、macOS 11 / iOS 14 未満、まだスタブの OS） | `Unsupported("photo_library")` |
+//! | 非対応（Linux・Web、macOS 11 / iOS 14 未満） | `Unsupported("photo_library")` |
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）
 //!
