@@ -1,4 +1,4 @@
-//! background-task の Web 経路（Background Synchronization API と IndexedDB。#1047、#1518 で `fandhe-web-dom` から移した）。
+//! background-task の Web 経路（Background Synchronization API と IndexedDB）。
 //!
 //! 専用の Service Worker（本 crate の `web/background-task-sw.js`。機能の宣言の `web.files` で成果物の直下へ写る）の
 //! `sync` イベントで「処理を 1 件予約する → ブラウザの都合で最大 1 回発火する → 実行時刻を保存する → 次に読んだとき返す」を
@@ -14,11 +14,8 @@
 //! # 保存先（IndexedDB、ページと Service Worker の両方が読む）
 //!
 //! `localStorage` は Service Worker から読めないため使わない。DB 名 [`DB_NAME`]、
-//! object store [`STORE_NAME`]（out-of-line key）に 2 つの key を持つ。
-//!
-//! - [`PENDING_KEY`] は予約中の印（値は予約した時刻、ms）
-//! - [`crate::RECORD_KEY`] は最後の実行記録
-//!   （`encode_record` と同じ JSON 文字列）
+//! object store [`STORE_NAME`]（out-of-line key）に 2 つの key を持つ。[`PENDING_KEY`] は予約中の印
+//! （値は予約した時刻、ms）、[`crate::RECORD_KEY`] は最後の実行記録（`encode_record` と同じ JSON 文字列）。
 //!
 //! sync tag は固定の [`SYNC_TAG`]。`web/background-task-sw.js` が `sync`
 //! イベントで `PENDING_KEY` を確認し、あれば `RECORD_KEY` を書いて `PENDING_KEY` を
@@ -32,16 +29,12 @@
 //!
 //! # 予約状態の判定（`schedule_state`）
 //!
-//! オーナー承認済みの方針（10/2、Issue #1047）で契約を単純化した。正確さは保証しない
-//! 参考値として、`PENDING_KEY`（自前の「予約した」印）があれば `Scheduled`、無く実行
-//! 記録があれば `Ran`、どちらも無ければ `NotScheduled` とする。sync tag
-//! （`getTags()`）は取り消し後も残るため判定に使わない（PR #1051 codex 指摘）。
-//! tag 消失を何らかの確定条件（連続観測回数等）で「放棄」と
-//! 判定して `PENDING_KEY` を自動で片付ける仕組みは置かない（codex 指摘: 同期実行中の
-//! 一時的な tag 消失を放棄と誤認し予約情報を消す／片付け失敗を成功扱いする／片付け
-//! 失敗でポーリングが止まる／再予約が放棄カウンタを引き継ぐ、いずれも仕組み自体の
-//! 削除で解消する）。`PENDING_KEY` の削除は `do_cancel` のベストエフォートの
-//! 取り消し操作のみが行う。
+//! 正確さは保証しない参考値として、`PENDING_KEY`（自前の「予約した」印）があれば `Scheduled`、
+//! 無く実行記録があれば `Ran`、どちらも無ければ `NotScheduled` とする。sync tag
+//! （`getTags()`）は取り消し後も残るため判定に使わない。
+//! tag 消失を確定条件（連続観測回数等）で「放棄」と判定して `PENDING_KEY` を自動で片付ける
+//! 仕組みは置かない（同期実行中の一時的な tag 消失を放棄と誤認して予約情報を消し得るため）。
+//! `PENDING_KEY` の削除は `do_cancel` のベストエフォートの取り消し操作のみが行う。
 //!
 //! # 非対応判定
 //!
@@ -51,31 +44,21 @@
 //!
 //! # register の戻り値を使う（`ready()` は使わない）
 //!
-//! `do_schedule` は `container.register(SW_URL)` が返す
-//! `ServiceWorkerRegistration` をそのまま保持し、それへ `sync.register()` する。
-//! `container.ready()` は「現在ページを制御している」登録を返すため、既存の
-//! 広い scope の Service Worker がページを制御していると、今回登録した
-//! `background-task-sw.js` とは別の登録が返ってしまい、その `sync` ハンドラが
-//! 一生発火しない（codex 指摘: PR #1051）。`register()` の Promise は
-//! アクティベーションを待たずに登録が作られた時点で解決するため、`ready()` の
-//! ような「インストールが失敗すると永久に解決しない」期限も不要になる。
+//! `do_schedule` は `container.register(SW_URL)` が返す `ServiceWorkerRegistration` へ
+//! `sync.register()` する。`container.ready()` は「現在ページを制御している」登録を返すため、
+//! 広い scope の既存 Service Worker がページを制御していると別の登録が返り、
+//! `background-task-sw.js` の `sync` ハンドラが発火しない。`register()` の Promise は
+//! 登録が作られた時点で解決するため、`ready()` のように永久に解決しない心配も無い。
 //!
 //! # register の scope を専用にする（既存 Service Worker を置き換えない）
 //!
-//! 既定（scope オプション省略）では `register(SW_URL)` が `SW_URL` と同じ
-//! ディレクトリ（= ページと同じ scope）へ登録される。同じディレクトリで既存の
-//! Service Worker（`fetch` 等のハンドラを持つ）が既にその scope を持っていると、
-//! 新しいスクリプトがそれを置き換え、既存ハンドラが失われてしまう（codex 指摘:
-//! PR #1051）。`do_schedule` は [`SW_SCOPE`]（ページ・既存 SW の既定 scope とは
-//! 重ならない専用のサブパス）を指定して登録することで、既存の登録と共存する。
-//! `sync.register()` はページを制御しているかに関係なく登録オブジェクトへ呼べる
-//! ため、専用 scope で登録してもこの画面の用途は成立する（上記「register の
-//! 戻り値を使う」と同じ理由）。
+//! scope を省略すると `SW_URL` と同じディレクトリ（= ページと同じ scope）へ登録され、
+//! その scope を持つ既存の Service Worker（`fetch` 等のハンドラ）を置き換えてしまう。
+//! `do_schedule` は [`SW_SCOPE`]（専用のサブパス）を指定して既存の登録と共存する。
+//! `sync.register()` はページを制御しているかに関係なく登録オブジェクトへ呼べるため、これで成立する。
 //!
-//! 一方で `sync.register()` は `registration.active` が `null` の間
-//! `InvalidStateError` で reject する（Bugbot 指摘: PR #1051）。`do_schedule` は
-//! `sync.register()` の前に `active` になるまで短い間隔でポーリングし
-//! （土台の `fandhe_platform_web::wait_service_worker_active`、有限回数で諦める）、`container.ready()` を使わずに
+//! `sync.register()` は `registration.active` が `null` の間 `InvalidStateError` で reject するため、
+//! `do_schedule` はその前に土台の `fandhe_platform_web::wait_service_worker_active`（有限回数で諦める）で
 //! 同じ登録の activation だけを待つ。
 //!
 //! # 秘密値・ログ（security.md A09）
@@ -125,7 +108,7 @@ fn from_sw_error(e: ServiceWorkerError) -> BackgroundTaskError {
 /// `Scheduled`/`NotScheduled`/`Ran` の判定純関数（モジュール doc「予約状態の判定」
 /// 参照）。ブラウザ API を呼ばないため native からもテストできる。参考値。
 /// 予約の印（`PENDING_KEY`）があれば `Scheduled`。sync tag は取り消し後も残るため
-/// 判定に使わない（PR #1051 codex 指摘）。
+/// 判定に使わない。
 fn schedule_state(has_pending: bool, has_record: bool) -> ScheduleState {
     if has_pending {
         return ScheduleState::Scheduled;
@@ -284,7 +267,7 @@ mod browser {
         // API の有無だけを見る。`window.indexed_db()` は利用中にサイト設定等で保存先が
         // 使えなくなっても失敗するため、ここで呼ぶと「読めない」を「非対応 = 未予約・
         // 未実行」へ畳んでしまう。実際の利用失敗は `open_db` の失敗として読み取り失敗
-        // （`PollOutcome::ReadFailed`）で扱う（PR #1051 codex 指摘）。
+        // （`read` が `None`）で扱う。
         has_property(&global, "indexedDB")
     }
 
@@ -295,11 +278,10 @@ mod browser {
     /// `Promise` へ変換する。`onsuccess`/`onerror` は IDB 仕様上どちらか一度だけ発火
     /// するが、`Closure::once_into_js` は呼ばれて初めて内部の `Closure` を解放する
     /// ため、発火しなかった側は `request` から参照を外しても Rust 側のメモリが
-    /// 解放されない（Bugbot 指摘: PR #1051。`do_poll` は `Scheduled` の間毎秒
-    /// [`read_snapshot`] 経由で複数発行するため放置すると蓄積する）。`Closure::wrap`
-    /// で両方の `Closure` を呼び出し元へ返し、`Promise` が解決するまで保持させる
-    /// ことで、発火・未発火にかかわらず関数を抜けるときに確実に drop される
-    /// （`forget()` しない、旧 `mic_record.rs` と同じ方針）。
+    /// 解放されない（ポーリングは `Scheduled` の間毎秒 [`read_snapshot`] 経由で複数発行
+    /// するため放置すると蓄積する）。`Closure::wrap` で両方の `Closure` を呼び出し元へ返し、
+    /// `Promise` が解決するまで保持させることで、発火・未発火にかかわらず関数を抜けるときに
+    /// 確実に drop される（`forget()` しない）。
     fn request_promise(request: IdbRequest) -> (Promise, Vec<EventClosure>) {
         let mut closures: Vec<EventClosure> = Vec::new();
         let promise = {
@@ -331,8 +313,8 @@ mod browser {
     }
 
     /// 開いた IndexedDB 接続を、成功・失敗のどの経路で抜けても閉じる
-    /// （`do_poll` は約 1 秒ごとに開くため、閉じないと接続が溜まり後続の更新を
-    /// 妨げる。PR #1051 codex 指摘）。
+    /// （ポーリングは約 1 秒ごとに開くため、閉じないと接続が溜まり後続の更新を
+    /// 妨げる）。
     struct CloseOnDrop(IdbDatabase);
 
     impl std::ops::Deref for CloseOnDrop {
@@ -369,7 +351,7 @@ mod browser {
                 // どちらかは必ず発火する。未発火ハンドラをその時点で外す（`request_promise`
                 // と同じ理由）。発火・未発火にかかわらず 3 つの `Closure` すべてを
                 // `closures` へ積み、呼び出し元が `Promise` の解決後に drop する
-                // （Bugbot 指摘: PR #1051、`request_promise` のコメント参照）。
+                // （`request_promise` のコメント参照）。
                 let clear_upgrade_on_success = open_req.clone();
                 let clear_upgrade_on_error = open_req.clone();
                 let upgrade_req = open_req.clone();
@@ -428,11 +410,11 @@ mod browser {
     /// `IdbTransaction` の `complete`（全要求の書き込みが確定）を 1 回だけ解決する
     /// `Promise` へ変換する。個々の `IdbRequest` の `onsuccess` だけを見て成功を
     /// 返すと、その後トランザクションが `abort`（クオータ超過・ブラウザ都合等）で
-    /// 打ち切られても呼び出し元には書き込み成功が伝わってしまう（codex 指摘:
-    /// PR #1051、`device-bridge-contracts.md`「6. 嘘の成功」）。`error` は `abort` に
+    /// 打ち切られても呼び出し元には書き込み成功が伝わってしまう
+    /// （`device-bridge-contracts.md`「6. 嘘の成功」）。`error` は `abort` に
     /// 先立って転送されてくるため両方を拒否として扱う。[`request_promise`] と同じ
     /// 理由で 3 つの `Closure` すべてを呼び出し元へ返し、`Promise` の解決後に
-    /// drop させる（Bugbot 指摘: PR #1051）。
+    /// drop させる。
     fn transaction_promise(tx: IdbTransaction) -> (Promise, Vec<EventClosure>) {
         let mut closures: Vec<EventClosure> = Vec::new();
         let promise = {
@@ -490,17 +472,15 @@ mod browser {
         let (pending_promise, _pending_closures) = request_promise(pending_req);
         let (record_promise, _record_closures) = request_promise(record_req);
         // 片方が失敗しても両方の完了を待ってから closure を drop する（先に `?` で抜ける
-        // と、まだ完了していない要求のハンドラが解放済みの closure を呼び得る。PR #1051
-        // codex 指摘）。
+        // と、まだ完了していない要求のハンドラが解放済みの closure を呼び得る）。
         let pending_res = JsFuture::from(pending_promise).await;
         let record_res = JsFuture::from(record_promise).await;
         let pending_val = pending_res?;
         let record_val = record_res?;
         let pending = pending_val.as_f64().map(|f| f as u64);
         // `undefined`（key が無い、正常な「未実行」）と、値はあるが文字列でない
-        // （形式不正）を区別する（codex 指摘: 両方を `as_string() == None` へ畳むと
-        // 形式不正が `NeverRan` に誤表示される、`device-bridge-contracts.md`
-        // 「6. 嘘の成功」）。
+        // （形式不正）を区別する（両方を `as_string() == None` へ畳むと形式不正が
+        // `NeverRan` に誤表示される、`device-bridge-contracts.md`「6. 嘘の成功」）。
         let last_run = if record_val.is_undefined() {
             Ok(None)
         } else {
@@ -513,10 +493,9 @@ mod browser {
     }
 
     /// `PENDING_KEY` を書く。要求の `onsuccess` だけでなく [`transaction_promise`]
-    /// でトランザクションの `complete` まで待ってから返す（codex 指摘: PR #1051。
-    /// `complete` 前に `abort` された場合は書き込みが確定しておらず、ここで `Ok`
-    /// を返すと予約ボタンが成功表示のまま `PENDING_KEY` は残らない「嘘の成功」に
-    /// なる、`device-bridge-contracts.md`「6.」）。
+    /// でトランザクションの `complete` まで待ってから返す（`complete` 前に `abort` された
+    /// 場合は書き込みが確定しておらず、ここで `Ok` を返すと予約ボタンが成功表示のまま
+    /// `PENDING_KEY` は残らない「嘘の成功」になる、`device-bridge-contracts.md`「6.」）。
     async fn write_pending(db: &IdbDatabase, token: f64) -> Result<(), JsValue> {
         let (tx, s) = store(db, IdbTransactionMode::Readwrite)?;
         s.put_with_key(&JsValue::from_f64(token), &JsValue::from_str(PENDING_KEY))?;
@@ -538,11 +517,11 @@ mod browser {
 
     /// `PENDING_KEY` が `token`（自分が [`write_pending`] で書いた値）のときだけ消す。
     /// 同一オリジンの別タブが同時に予約して印を書き換えていたら触らない（予約失敗の
-    /// 後片付けで他タブの予約を消さない。PR #1051 codex 指摘）。読み出しと削除は 1 本の
+    /// 後片付けで他タブの予約を消さない）。読み出しと削除は 1 本の
     /// readwrite トランザクション内で行い（`onsuccess` 内で削除を積む）、IndexedDB が
     /// タブ間で直列化するため比較と削除の間に割り込まれない。`get` の `onsuccess`
     /// も [`Closure::wrap`] で保持し、関数末尾まで drop しない（`get` がエラーになり
-    /// `onsuccess` が発火しなかった場合でも解放する、Bugbot 指摘: PR #1051）。
+    /// `onsuccess` が発火しなかった場合でも解放する）。
     async fn delete_pending_if(db: &IdbDatabase, token: f64) -> Result<(), JsValue> {
         let (tx, s) = store(db, IdbTransactionMode::Readwrite)?;
         let req = s.get(&JsValue::from_str(PENDING_KEY))?;
@@ -562,7 +541,7 @@ mod browser {
 
     /// 予約失敗時の後片付け（自分の予約の印を消す）を行い、返すエラーを決める。
     /// 後片付け自体が失敗したら、印が残って後から実行され得るため元のエラーでは
-    /// なく「後片付けに失敗した」ことを返す（失敗確定と表示しない。PR #1051 codex 指摘）。
+    /// なく「後片付けに失敗した」ことを返す（失敗確定と表示しない）。
     async fn cleanup_then(
         db: &IdbDatabase,
         token: f64,
@@ -602,7 +581,7 @@ mod browser {
     /// `register()` が返す登録をそのまま使う（`container.ready()` は別の登録を
     /// 返し得るため使わない、モジュール doc「register の戻り値を使う」参照）。
     /// `sync.register()` の前に土台の `wait_service_worker_active` で worker の activation を
-    /// 待つ（Bugbot 指摘: active 前に呼ぶと reject される。`Instant` は使わず 50 ms × 最大 100 回）。register が失敗したら
+    /// 待つ（active 前に呼ぶと reject される。`Instant` は使わず 50 ms × 最大 100 回）。register が失敗したら
     /// `PENDING_KEY` を削除して戻す（契約表「9. 失敗時のリソース解放」）。
     pub(crate) async fn do_schedule(window: Window) -> Result<(), BackgroundTaskError> {
         let registration = register_service_worker(&window, SW_URL, SW_SCOPE)
@@ -633,8 +612,8 @@ mod browser {
 
     /// 「予約を取り消す」。非対応環境では `Unsupported`、対応環境では
     /// `PENDING_KEY` を削除してべき等に戻す（未予約での取り消しも契約上 `Ok`、
-    /// `fandhe_device::background_task` モジュール doc 参照）。Background Sync に
-    /// 取り消し API は無いためベストエフォート（オーナー承認済みの方針、10/2）。
+    /// `contract` モジュール doc「取り消しはベストエフォート」参照）。Background Sync に
+    /// 取り消し API は無いためベストエフォート。
     /// 直前に始まった実行は記録として残り得る。
     pub(crate) async fn do_cancel(window: Window) -> Result<(), BackgroundTaskError> {
         if !is_supported(&window) {
@@ -653,8 +632,8 @@ mod browser {
 
     /// 予約状態と最後の実行記録を 1 回読む。非対応環境は呼ばずに「未予約・未実行」へ畳む
     /// （`ponytail:` DOM 出力の画面の表示の簡略化。公開入口は先に `is_supported` で `Unsupported` を返すので通らない）。
-    /// IDB の読み取り自体が失敗した回は `None`（呼び出し側は表示を書き換えずに読み直す）。sync tag（`getTags()`）は見ない
-    /// （取り消し後も tag は残るため、tag で `Scheduled` を判定すると取り消しが反映されない。PR #1051 codex 指摘）。
+    /// IDB の読み取り自体が失敗した回は `None`（呼び出し側は未予約・未実行と見せず、失敗として扱って読み直す）。
+    /// sync tag（`getTags()`）は見ない（取り消し後も tag は残るため、tag で `Scheduled` を判定すると取り消しが反映されない）。
     pub(crate) async fn read(window: &Window) -> Option<Snapshot> {
         if !is_supported(window) {
             return Some(Snapshot {

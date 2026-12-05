@@ -1,5 +1,4 @@
-//! Phase 11（親 #1042）型サンプル「バックグラウンド処理」（Issue #1043）の
-//! effect ドライバ。`fandhe_core::screens::background_task`（端末依存ゼロ）の
+//! 型サンプル「バックグラウンド処理」の effect ドライバ。`fandhe_core::screens::background_task`（端末依存ゼロ）の
 //! ボタン要求を観測して `crate::contract::BackgroundTask` を呼び、
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect`
 //! 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約。
@@ -7,9 +6,8 @@
 //!
 //! # ボタン要求（同期呼び出し + 別スレッド）
 //!
-//! `schedule()`/`cancel()` は FFI 1 回と状態更新だけで UI を要さないため、
-//! `fandhe-cap-notification` の `drive` と同じく別スレッドへ逃がして完了を送る
-//! （`CompletionSender::send` 経由。UI スレッドをブロックしない）。
+//! `schedule()`/`cancel()` は FFI 1 回と状態更新だけで UI を要さないため、別スレッドへ逃がして `CompletionSender::send` で
+//! 完了を送る（UI スレッドをブロックしない）。
 //!
 //! # ポーリング（OS が非同期に処理を実行するため）
 //!
@@ -22,11 +20,11 @@
 //! 契約。予約が無い間は他の操作がこの画面を再描画するまで追加のポーリングは
 //! 起きない。disk I/O は 1 回の `read`/`lock` 程度で軽量なため許容する）。
 //!
-//! # macOS・Windows・iOS・Android 実装（Issue #1043〜#1046）。Web は兄弟 issue（#1047）
+//! # 対応 OS と Web
 //!
 //! macOS・Windows・iOS・Android 以外は [`crate::contract::UnsupportedBackgroundTask`]
 //! 固定（`Unsupported` は画面側で固定文言へ畳む、[`to_message`]）。
-//! Web は [`platform_background_task`] の wasm32 分岐が本 crate の `web.rs` の実装を返す（#1518 で `fandhe-web-dom` から移した）。
+//! Web は [`platform_background_task`] の wasm32 分岐が本 crate の `web.rs` の実装を返す。
 //! DOM 出力の画面は同名の wasm32 版 `background_task_effect`（`fandhe_platform_web::Applier` を受け取る）が動かす。
 //! ネイティブ版の effect は `std::thread::spawn` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 
@@ -271,51 +269,35 @@ pub use dom::background_task_effect;
 
 #[cfg(target_arch = "wasm32")]
 mod dom {
-    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1518 で `fandhe-web-dom` から移した。
-    //! 挙動は移す前と同じ）。公開入口（`crate::web::WebBackgroundTask`）とは表を共有せず、予約・取り消し・読み出しだけを
+    //! DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる。
+    //! 公開入口（`crate::web::WebBackgroundTask`）とは表を共有せず、予約・取り消し・読み出しだけを
     //! `crate::web` から借りる。ポーリングのタイマーは 1 回限りで、破棄済みのマウントへの書き戻しは `Applier` が捨てるため、
     //! 解放の登録は要らない。
     //!
     //! # ポーリング
     //!
-    //! `fandhe-core` の `Screen<S>` は再構築されないため、予約状態・最後の実行結果は
-    //! effect の定期観測で画面へ反映する（`fandhe_cap_speech_recognition`・`fandhe_cap_notification` の `web.rs` と
-    //! 違い結果が非同期に届き得るため）。Web の `WebEffect` は再描画のたびに呼ばれるが
-    //! `Applier::apply` 自体がさらに再描画を起こすため、素朴に「毎回ポーリング」すると
-    //! 自己再入になる。`phase == Idle` かつ飛行中でないときのみポーリングを始め
+    //! `fandhe-core` の `Screen<S>` は再構築されず結果は非同期に届くため、予約状態・最後の実行結果は
+    //! effect の定期観測で画面へ反映する。`Applier::apply` 自体が再描画を起こし effect が再入するため、
+    //! `phase == Idle` かつ飛行中でないときのみポーリングを始め
     //! （`POLLING` でマウント単位に直列化、`fandhe_cap_clipboard` の `driver.rs::IN_FLIGHT` と同型）、
     //! 差分が無ければ何もしない。`Scheduled` の間だけ 1 秒後に `apply(|_| {})` で
     //! 再描画し、次のポーリングへつなげる（送信を省略する分岐でも pull 型は次回を予約する
-    //! 契約、`device-bridge-contracts.md`「4. ポーリング・再描画」）。IDB の読み取り
-    //! 自体が失敗した回（`crate::web::read` が `None`）は「予約状態が
-    //! 変わった」という情報を持たないため表示を一切書き換えない（cursor 指摘: 失敗時に
-    //! 固定文言へ上書きすると、直前の正しい表示 — 例えば実行済みの結果 — が「再試行
-    //! します」と言いながら実際には再試行しない終端の失敗表示に化けてしまう）。
-    //! 直前の表示が何であったかに関係なく次回ポーリングを予約する（codex 指摘:
-    //! 読み取り失敗を「未予約確定」へ畳むと `PENDING_KEY` が残っていても
-    //! `NotScheduled` と誤表示される。さらに初回表示（直前状態が `Unknown`）で失敗すると
-    //! `Scheduled` 限定の再試行では次回が予約されず固まる。失敗状態のまま再描画し続け
-    //! ないが再試行は毎回予約する、`device-bridge-contracts.md`「4.」）。
+    //! 契約、`device-bridge-contracts.md`「4. ポーリング・再描画」）。
+    //! IDB の読み取り自体が失敗した回（`crate::web::read` が `None`）は予約状態の表示を書き換えず、
+    //! 最後の実行欄だけを「再試行中」の失敗表示にする。直前の表示に関係なく次回ポーリングを予約する
+    //! （未予約と誤表示せず、初回表示（直前状態が `Unknown`）での失敗でも止まらない）。
     //!
-    //! 直後の 1 回分だけ差分の有無にかかわらず冗長なポーリングが起き得る
-    //! （`apply_snapshot` の再描画が effect を再入させ、`POLLING` が既に空のため
-    //! もう 1 回ポーリングしてしまう）。2 回目は 1 回目と同じ値になり差分が無いため
-    //! `apply` は呼ばれず、そこで収束する（無限再入にはならない）。
+    //! 直後の 1 回分だけ冗長なポーリングが起き得る（`apply_snapshot` の再描画が effect を
+    //! 再入させ、`POLLING` が既に空のため）。2 回目は差分が無く `apply` を呼ばないので収束する。
     //! `ponytail:` 専用のガード変数で初回だけ抑止する手もあるが、収束が保証されている
     //! ため最小実装では見送る。
     //!
-    //! # ポーリング開始後に操作が完了した場合の世代照合（codex 指摘: PR #1051）
+    //! # ポーリング開始後に操作が完了した場合の世代照合
     //!
-    //! 読み出しは非同期（IDB アクセスを挟む）ため、ポーリング開始後に利用者が
-    //! 「予約を取り消す」等を押して操作が完了していると、ポーリングが読んだ値は
-    //! 既に古い。古い値で `apply_snapshot`
-    //! を呼ぶと、例えば取り消し完了後の `NotScheduled` を取り消し前の `Scheduled` へ
-    //! 戻してしまう。`background_task_effect` はポーリング開始時点の
-    //! `state.generation` を控え、結果を反映する `applier.apply` のクロージャ内
-    //! （状態に触れる時点、他の操作がその間に割り込んでいないかを再確認できる
-    //! 唯一の場所）で、現在の世代が一致し `phase == Idle`（操作が進行中でない）
-    //! ことを確認してから `apply_snapshot` を呼ぶ。合わなければ結果を捨てる
-    //! （次回ポーリングの予約は従来どおり行う）。
+    //! 読み出しは非同期のため、その間に操作が完了していると読んだ値は古い（取り消し完了後の
+    //! `NotScheduled` を取り消し前の `Scheduled` へ戻してしまう）。開始時点の `state.generation` を控え、
+    //! `applier.apply` のクロージャ内（割り込みを再確認できる唯一の場所）で、世代が一致し
+    //! `phase == Idle` のときだけ `apply_snapshot` を呼ぶ。合わなければ結果を捨てる（次回ポーリングの予約は行う）。
 
     use std::cell::RefCell;
     use std::collections::HashSet;
@@ -434,7 +416,7 @@ mod dom {
                             // 世代照合は状態に触れる時点（このクロージャ内）で行う。
                             // ポーリング開始後に新しい操作が始まっている（世代が
                             // 進んだ）、または操作がまだ進行中（`Idle` でない）なら、
-                            // 読んだ値は既に古いため捨てる（codex 指摘: PR #1051）。
+                            // 読んだ値は既に古いため捨てる。
                             if s.generation == started_generation && s.phase == Phase::Idle {
                                 apply_snapshot(s, schedule_view, last_run_view);
                             }
@@ -446,14 +428,10 @@ mod dom {
                     }
                 }
                 None => {
-                    // 保存先を読めないことを最後の実行欄に出す（未実行・古い値のまま
-                    // 見せない。PR #1051 codex 指摘）。予約状態は情報が無いので触らず、
-                    // 実際に毎回再試行するので「再試行中」と書いてよい。回復すれば次の
-                    // `Observed` が差分として上書きする。世代・phase の照合は `Observed`
-                    // と同じ。
-                    // 表示が変わるときだけ反映する（毎回 apply すると再描画で effect が
-                    // 即座に再入し、タイマーとは別にポーリングが増殖する。PR #1051 codex・
-                    // Bugbot 指摘）。再試行は下の `schedule_next_poll` の 1 経路だけ。
+                    // 保存先を読めないことを最後の実行欄に出す（未実行・古い値のまま見せない）。
+                    // 予約状態は情報が無いので触らない。毎回再試行するので「再試行中」と書いてよい。
+                    // 表示が変わるときだけ反映する（毎回 apply すると再入でポーリングが増殖する）。
+                    // 再試行は下の `schedule_next_poll` の 1 経路だけ。
                     let failed_view = super::LastRunView::ReadFailed(
                         "保存先を読み取れません（再試行中）".to_string(),
                     );
@@ -464,13 +442,8 @@ mod dom {
                             }
                         });
                     }
-                    // 直前の `prev_schedule_view` が
-                    // `Scheduled` かどうかに関係なく次回ポーリングを予約する
-                    // （codex 指摘: 初回表示（直前状態が `Unknown`）で IDB の
-                    // open が一時失敗すると `Scheduled` 条件を満たさず
-                    // 次回が予約されずポーリングが止まる。読み取り失敗は一時的な
-                    // 障害として毎回再試行する契約にする、送信を省略する分岐でも
-                    // 次回を予約する、`device-bridge-contracts.md`「4.」）。
+                    // `prev_schedule_view` に関係なく次回を予約する（初回表示で失敗しても止めない。
+                    // 読み取り失敗は一時的な障害として毎回再試行する、`device-bridge-contracts.md`「4.」）。
                     schedule_next_poll(&applier);
                 }
             }

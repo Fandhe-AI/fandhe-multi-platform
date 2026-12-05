@@ -1,53 +1,38 @@
-//! Android 向けバックグラウンド処理実装（Issue #1046、親 #1042、macOS 実装 #1043 の
-//! 横展開）。`WorkManager`/`OneTimeWorkRequest` を呼ぶ Java 側 `BackgroundTaskHelper` の
-//! static 入口を橋渡しする。`driver.rs` の Android 経路から
-//! [`AndroidBackgroundTask`] を使う（`crate::contract::BackgroundTask`
-//! 実装）。
+//! Android 向けバックグラウンド処理実装。`WorkManager`/`OneTimeWorkRequest` を呼ぶ Java 側
+//! `BackgroundTaskHelper` の static 入口を橋渡しする。`driver.rs` の Android 経路から
+//! [`AndroidBackgroundTask`] を使う（`crate::contract::BackgroundTask` 実装）。
 //!
-//! # 記録を書く主体（macOS 実装との違い）
+//! # 記録を書く主体
 //!
-//! macOS 実装（`macos.rs`）は OS の発火コールバックが Rust
-//! プロセス内へ届くため、Rust 側が `write_record` で記録を書く。`WorkManager` は
-//! Activity も cdylib も動いていない冷えたプロセスで `Worker` を起動しうるため、
+//! `WorkManager` は Activity も cdylib も動いていない冷えたプロセスで `Worker` を起動しうるため、
 //! `android_main` 前提の `fandhe_platform_android::android_app()` が `None` になる。この
 //! プロセスで記録を書くと取りこぼすため、Java 側の `BackgroundTaskWorker`
-//! （`platforms/android/app/src/main/java/com/fandhe/platform/BackgroundTaskWorker.java`）
+//! （本 crate の `android/java/com/fandhe/platform/BackgroundTaskWorker.java`）
 //! が `crate::contract::RECORD_KEY`/`encode_record` と同じ形式・
-//! 保存先（`getFilesDir()` 直下、[`super::android::data_dir`] と同じパス）へ直接
+//! 保存先（`getFilesDir()` 直下、`fandhe_cap_local_storage_kv::data_dir()` と同じパス）へ直接
 //! 書き込む。本モジュールは Rust プロセスが動いている間の `schedule`/`cancel`
 //! の橋渡しと、保存済み記録の読み出し（[`read_record`]、ファイルは共通）だけを担う。
 //!
 //! # 二重予約は REPLACE
 //!
-//! 本 crate の `contract.rs` の契約（二重予約は置き換え）に合わせ、Java 側は
-//! `ExistingWorkPolicy.REPLACE` で一意名 `enqueueUniqueWork` する
-//! （`BackgroundTaskHelper.schedule` 参照）。
+//! 二重予約は置き換え契約に合わせ、Java 側が `ExistingWorkPolicy.REPLACE` の一意名
+//! `enqueueUniqueWork` で置き換える（`BackgroundTaskHelper.schedule` 参照）。
 //!
 //! # `RunResult::Expired` は使わない
 //!
-//! `Worker.doWork()` は即座に記録を書いて終わるため、OS の停止による中断の余地が
-//! ほぼ無い。停止された `Worker` は `WorkManager` が再試行するだけで、結果は
-//! 報告しない（`contract.rs` の `RunResult` doc 参照）。
+//! `Worker.doWork()` は即座に記録を書いて終わり、停止された `Worker` は `WorkManager` が
+//! 再試行するだけで結果を報告しないため、`Expired` は書かない。
 //!
-//! # 状態は参考値・`WorkManager` へは問い合わせない（オーナー承認済み方針、10/2、
-//! Windows 実装 `windows.rs` と同じ形）
+//! # 状態は参考値・`WorkManager` へは問い合わせない（`windows.rs` と同じ形）
 //!
-//! 当初は `backgroundTaskStateBits()` で `WorkInfo` を毎回問い合わせていたが、
-//! 次の 3 件の指摘（PR #1052）で破棄した。
+//! `WorkInfo` の照会は使わない。`REPLACE` で置き換えた旧世代の結果が混ざり、背景スレッドでの
+//! 照会完了が再描画を起こさず、古いキャッシュが `schedule` 直後の `Scheduled` を上書きするため。
 //!
-//! - `getWorkInfosForUniqueWork` が返す全履歴をビット合算するため、`REPLACE` で
-//!   置き換えた旧世代の `FAILED`/`SUCCEEDED` が現在の予約状態に混ざる
-//! - 背景スレッドでの照会完了が UI の再描画を起こさないため、初期値
-//!   （`NotScheduled`）が再描画されるまで残り続ける
-//! - 古いキャッシュが `schedule` 直後の `Scheduled` を上書きし、ポーリングが
-//!   そのまま止まる
-//!
-//! [`AndroidBackgroundTask::state`] は [`WindowsBackgroundTask::state`]（Issue #1044）
-//! と同じ形に単純化し、プロセス内に持つ直近の予約時刻（[`AndroidBackgroundTask::
+//! [`AndroidBackgroundTask::state`] はプロセス内に持つ直近の予約時刻（[`AndroidBackgroundTask::
 //! scheduled_at_ms`]）と、保存済みの実行記録（[`read_record`]、共通 key）を比較
 //! するだけで判定する: 予約時刻があり、記録がそれより古い（または無い）→
-//! `Scheduled`、記録が予約時刻以降 → `Ran`、予約していない → `NotScheduled`
-//! （記録があれば `Ran`）。取り消しで予約時刻を消す。この判定は参考値であり、
+//! `Scheduled`、記録が予約時刻以降 → `Ran`、予約していない → 記録があっても
+//! `NotScheduled`。取り消しで予約時刻を消す。この判定は参考値であり、
 //! `WorkManager` 側の実際の状態との食い違いを正確に解消する契約は採らない
 //! （アプリ再起動後は予約時刻が失われるため、再予約するまでは `NotScheduled` を
 //! 返す。trait 契約で許容。OS 側の予約は残り、発火すれば記録される）。
@@ -75,7 +60,7 @@ fn decide_state(scheduled_at_ms: Option<u64>, ran_at_unix_ms: Option<u64>) -> Sc
         (Some(_), _) => ScheduleState::Scheduled,
         // このプロセスで予約していない（再起動後・取り消し後）なら、過去の記録が
         // あっても `NotScheduled`（`Ran` は「直近の予約が実行済み」の意味。過去の
-        // 実行結果は `last_run()` が表示する。PR #1052 codex 指摘）。
+        // 実行結果は `last_run()` が表示する）。
         (None, _) => ScheduleState::NotScheduled,
     }
 }
@@ -102,7 +87,7 @@ fn now_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Android 実バックグラウンド処理実装（`WorkManager`、Issue #1046）。
+/// Android 実バックグラウンド処理実装（`WorkManager`）。
 /// `driver.rs::platform_background_task` の Android 分岐から構築される。
 #[cfg(target_os = "android")]
 pub struct AndroidBackgroundTask {
@@ -114,7 +99,7 @@ pub struct AndroidBackgroundTask {
 
 #[cfg(target_os = "android")]
 impl AndroidBackgroundTask {
-    /// `storage` は [`super::android::data_dir`] から作った `FsStorage` を渡す契約
+    /// `storage` は `fandhe_cap_local_storage_kv::data_dir()` から作った `FsStorage` を渡す契約
     /// （`last_run()` の読み出し先が Java 側 `BackgroundTaskWorker` の書き込み先と
     /// 一致する、モジュール doc「記録を書く主体」参照）。
     pub fn new(storage: Arc<dyn Storage>) -> Self {
@@ -163,7 +148,7 @@ impl BackgroundTask for AndroidBackgroundTask {
     fn schedule(&self) -> Result<(), BackgroundTaskError> {
         // 予約時刻は enqueue より前に取る。制約の無い `OneTimeWorkRequest` は
         // enqueue の完了待ち中に実行され得るため、後で取ると実行記録の方が古く
-        // 見え、実行済みでも `Scheduled` のまま残る（PR #1052 codex 指摘）。
+        // 見え、実行済みでも `Scheduled` のまま残る。
         let scheduled_at = now_unix_ms();
         let ok = self.call_schedule();
         if ok {
@@ -186,7 +171,7 @@ impl BackgroundTask for AndroidBackgroundTask {
     fn cancel(&self) -> Result<(), BackgroundTaskError> {
         let ok = self.call_cancel();
         // 未予約での取り消しもべき等に `Ok`（`cancelUniqueWork` は未予約でも成功する
-        // 契約、モジュール doc 参照）。JNI 呼び出し自体の失敗（`android_app()` が
+        // 契約、`BackgroundTaskHelper.cancel` 参照）。JNI 呼び出し自体の失敗（`android_app()` が
         // `None`・メソッド未検出等）のみ `Err` にする。
         if ok {
             *self

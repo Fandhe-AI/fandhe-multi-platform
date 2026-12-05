@@ -1,7 +1,7 @@
-//! Windows 向けバックグラウンド処理実装（Issue #1044）。Task Scheduler 2.0 COM
+//! Windows 向けバックグラウンド処理実装。Task Scheduler 2.0 COM
 //! （`ITaskService`/`ITaskFolder`/`ITaskDefinition`/`ITimeTrigger`/`IExecAction`）で、
 //! 自分の実行ファイルを専用引数付きで 1 回だけ起動するタスクを現在ユーザーで登録する。
-//! パッケージ化前提の `BackgroundTaskBuilder` は使わない（10-01 のユーザー判断）。
+//! パッケージ化前提の `BackgroundTaskBuilder` は使わない。
 //!
 //! `driver.rs` の Windows 経路から [`WindowsBackgroundTask`] を使う
 //! （`crate::contract::BackgroundTask` 実装、`macos.rs`
@@ -10,15 +10,12 @@
 //! 保存済みの実行記録と自分が出した予約時刻を比較するだけで判定する
 //! （下記「状態判定」節）。
 //!
-//! # 契約の簡略化（オーナー判断 10/2、本 crate の `contract.rs` モジュール
-//! doc「契約」節参照）
+//! # 契約の簡略化（本 crate の `contract.rs` モジュール doc「契約」節参照）
 //!
 //! 予約・取り消し・実行の順序が入れ替わる競合条件を厳密に処理する契約は採らない。
-//! 旧実装が持っていた「世代番号による子プロセスの照合」「世代発行とタスク登録を
-//! プロセス間 named Mutex で直列化する」仕組みは削除した（削除理由は PR #1049 の
-//! レビュー履歴を参照。named Mutex のプロセス間ロック取得失敗時の fail-open・
-//! 取り消しとの排他漏れ・世代永続化の失敗無視・昇格時の `CreateMutexW` 失敗は、
-//! いずれもこの仕組み自体を無くすことで解消する）。代わりに次の 3 点に単純化する。
+//! 世代番号による子プロセスの照合や、プロセス間 named Mutex による直列化は持たない
+//! （ロック取得失敗・取り消しとの排他・世代の永続化がそれぞれ失敗点になるため）。
+//! 次の 3 点に単純化する。
 //!
 //! - **子プロセスの引数**: [`task_arguments`] は固定フラグのみ（世代番号を含まない）。
 //!   [`run_scheduled`] は登録済みタスク定義との照合をせず、起動されたら常に実行結果
@@ -51,7 +48,7 @@
 //! [`WindowsBackgroundTask`] が持つ直近の予約時刻（`scheduled_at_ms`）と、保存済みの
 //! 実行記録（`crate::contract::read_record`、共通 key）を比較する
 //! だけで判定する: 予約なし → `NotScheduled`、記録の `ran_at_unix_ms` が予約時刻
-//! 以降 → `Ran`、それ以外で現在時刻が予約時に記録した `EndBoundary` 未満 →
+//! より後（同じミリ秒は含まない）→ `Ran`、それ以外で現在時刻が予約時に記録した `EndBoundary` 未満 →
 //! `Scheduled`、以上（Task Scheduler が `SetDeleteExpiredTaskAfter` で自動削除済みの
 //! 見込み）→ `NotScheduled`。この判定は参考値であり、OS 側の実際の状態との食い違い
 //! を正確に解消する契約は採らない（モジュール doc「契約の簡略化」節参照）。
@@ -279,7 +276,7 @@ impl BackgroundTask for WindowsBackgroundTask {
         // 保存済みの実行記録（共通 key）が自分の予約時刻より後なら `Ran` とみなす
         // 参考値の判定（モジュール doc「契約の簡略化」節参照。正確さは保証しない）。
         // 同じミリ秒は「前の予約の記録」とみなし `Ran` にしない（実行は予約の
-        // `START_DELAY_SECS` 後以降なので実運用では失うものが無い。PR #1049 codex 指摘）。
+        // `START_DELAY_SECS` 後以降なので実運用では失うものが無い）。
         if read_record(self.storage.as_ref())
             .ok()
             .flatten()

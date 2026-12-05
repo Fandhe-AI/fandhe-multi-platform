@@ -1,4 +1,4 @@
-//! background-task（OS のバックグラウンド実行を 1 件予約し、実行記録を読む）の機能 crate（REQ-21 / TASK-21.4、Issue #1332）。
+//! background-task（OS のバックグラウンド実行を 1 件予約し、実行記録を読む）の機能 crate（REQ-21 / TASK-21.4）。
 //! Android は WorkManager、iOS は BGTaskScheduler、macOS は NSBackgroundActivityScheduler、Windows は Task Scheduler 2.0。
 //! Web は Background Synchronization API と IndexedDB（`web.rs`、専用の Service Worker は `web/background-task-sw.js`。契約は
 //! `contract` の「Web（wasm32）」）。呼び出し元は `fandhe-gallery` の画面登録・`fandhe-web-dom` の DOM 出力（`background_task_effect`）と、起動時の入口

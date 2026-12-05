@@ -1,4 +1,4 @@
-//! macOS 向けバックグラウンド処理実装（Issue #1043）。`NSBackgroundActivityScheduler`
+//! macOS 向けバックグラウンド処理実装。`NSBackgroundActivityScheduler`
 //! （`macos/fandhe_macos_background_task.m`、`build.rs` が macOS ターゲットで
 //! コンパイル・リンクする）を `unsafe extern "C"` 2 関数（[`ffi::schedule`]/
 //! [`ffi::cancel`]）で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する
@@ -12,7 +12,7 @@
 //! `schedule`/`cancel` のたびに `generation` を進める。`.m` 側の block（発火時）が
 //! 渡す `generation` が現在の世代と一致し、かつ `ScheduleState::Scheduled` のときだけ
 //! 実行結果を保存する。取り消し後・置き換え後に古い世代の発火が届いても捨てる
-//! （二重予約は置き換え・取り消し後の発火は無視、モジュール doc 参照）。
+//! （二重予約は置き換え・取り消し後の発火は無視）。
 //!
 //! `schedule()` は FFI 呼び出しより先に `state` を `Scheduled` にする
 //! （発火が状態確定より先に届いて実行が失われるのを防ぐ。FFI が失敗したときだけ、
@@ -24,8 +24,7 @@
 //! 発火が届いても、[`pending_replacement`](Inner::pending_replacement) 経由で
 //! 記録を取りこぼさない（置き換えが最終的に失敗した場合にのみ `last_run` へ
 //! 反映する。置き換え失敗時に旧世代へ戻すだけでは、この窓で届いた発火が
-//! 捨てられたまま復元できないため、`device-bridge-contracts.md`
-//! 「2. 並行性・世代」の構造的欠陥になる。PR #1048 レビュー指摘）。
+//! 捨てられたまま復元できないため。`device-bridge-contracts.md`「2. 並行性・世代」）。
 //!
 //! # ロック順序
 //!
@@ -194,10 +193,10 @@ impl BackgroundTask for MacBackgroundTask {
             // 失敗していた場合はその失敗を捨てない。新しい予約が有効に
             // なった後も、直近の発火が保存できなかった事実自体は変わらない
             // ため、`last_run()` が `Err` を返し続けるよう反映する
-            // （`device-bridge-contracts.md`「6. 嘘の成功」、PR #1048 レビュー指摘）。
+            // （`device-bridge-contracts.md`「6. 嘘の成功」）。
             // ただし FFI 復帰後この lock を取るまでに新しい予約自身が既に発火して
             // いれば（`state` が `Scheduled` でない）、そちらの方が新しい結果なので
-            // 旧予約の結果で上書きしない（PR #1048 codex 指摘）。
+            // 旧予約の結果で上書きしない。
             let new_fired =
                 inner.generation == generation && inner.state != ScheduleState::Scheduled;
             if let (Some(write_failed), false) = (fired_during_transition, new_fired) {
@@ -266,7 +265,7 @@ fn on_fired(task: &MacBackgroundTask, generation: u64, now_unix_ms: u64) {
         // 「世代管理」参照）、旧世代の発火として記録を取りこぼさず控える
         // （`schedule()` が置き換え失敗時にこれを読んで `state` へ反映する）。
         // 新しい予約自身が既に発火済み（`state` が `Scheduled` でない）なら、
-        // そちらの記録の方が新しいので旧世代の記録で上書きしない（PR #1048 codex 指摘）。
+        // そちらの記録の方が新しいので旧世代の記録で上書きしない。
         let newer_fired = inner.state != ScheduleState::Scheduled;
         if let Some(pending) = inner.pending_replacement.as_mut()
             && pending.generation == generation
@@ -422,7 +421,7 @@ mod tests {
         // 置き換え（2 回目）の `schedule_fn` が失敗するケース。`.m` 側は新しい
         // scheduler の生成に失敗した場合、既存の（1 回目の）予約には触れず残す
         // 契約なので、Rust 側の世代・状態も 1 回目のものへ戻り、その発火が
-        // 捨てられず受理できる必要がある（PR #1048 レビュー指摘の回帰テスト）。
+        // 捨てられず受理できる必要がある。
         let task = task_with(succeed_once_then_fail, Arc::new(MemStorage::default()));
         assert!(task.schedule().is_ok());
         let first_generation = task.state.lock().unwrap().generation;
@@ -458,8 +457,8 @@ mod tests {
         // `generation` を進める。その窓の間に旧予約（置き換えられる予定の予約）が
         // 発火し、かつ置き換え自体が失敗するケース。旧世代の発火を単純に世代
         // 不一致として捨てると、置き換え失敗で世代を旧予約へ戻しても、実際に
-        // 行われた実行が `last_run()` に残らない（PR #1048 codex 指摘の回帰
-        // テスト、device-bridge-contracts.md「2. 並行性・世代」）。
+        // 行われた実行が `last_run()` に残らない（device-bridge-contracts.md
+        // 「2. 並行性・世代」）。
         let storage: Arc<dyn Storage> = Arc::new(MemStorage::default());
         let task = Arc::new(MacBackgroundTask::with_ffi(
             storage,
@@ -509,8 +508,8 @@ mod tests {
     fn fired_during_in_flight_replacement_write_failure_is_not_lost_when_replacement_succeeds() {
         // 置き換え（2 回目）の `schedule_fn` が成功するケース。その窓の間に旧予約が
         // 発火し `write_record` に失敗していた場合、新しい予約が有効になった後も
-        // その保存失敗を捨てて `Ok(())` に畳んではならない（PR #1048 レビュー指摘
-        // の回帰テスト、device-bridge-contracts.md「6. 嘘の成功」）。
+        // その保存失敗を捨てて `Ok(())` に畳んではならない（device-bridge-contracts.md
+        // 「6. 嘘の成功」）。
         let storage: Arc<dyn Storage> = Arc::new(FailingWriteStorage);
         let task = Arc::new(MacBackgroundTask::with_ffi(
             storage,
@@ -581,7 +580,7 @@ mod tests {
     fn newer_successful_fire_is_not_overwritten_by_old_write_failure() {
         // 置き換え窓の間に旧予約が発火して保存に失敗し、続けて新しい予約自身も
         // 発火して保存に成功したケース。新しい結果の方が新しいので、旧予約の
-        // 失敗で `last_run()` を Err に戻してはならない（PR #1048 codex 指摘）。
+        // 失敗で `last_run()` を Err に戻してはならない。
         let task = Arc::new(MacBackgroundTask::with_ffi(
             Arc::new(FailOnceStorage::default()),
             succeed_once_then_fire_old_and_new,
@@ -621,7 +620,7 @@ mod tests {
     #[test]
     fn late_old_fire_does_not_overwrite_newer_record() {
         // 置き換え窓の間に新しい予約が先に発火・保存し、その後で旧予約が発火した
-        // ケース。旧世代の記録で永続化済みの新しい記録を巻き戻さない（PR #1048 codex 指摘）。
+        // ケース。旧世代の記録で永続化済みの新しい記録を巻き戻さない。
         let task = Arc::new(MacBackgroundTask::with_ffi(
             Arc::new(MemStorage::default()),
             succeed_once_then_fire_new_and_old,
@@ -645,8 +644,7 @@ mod tests {
     #[test]
     fn older_fire_does_not_overwrite_newer_saved_record() {
         // 既に新しい時刻の記録があるとき、古い時刻の発火で巻き戻さない
-        // （本 crate の `contract.rs` 契約「実行記録は時刻の新しい方を残す」、
-        // PR #1053 codex 指摘）。
+        // （本 crate の `contract.rs` 契約「実行記録は時刻の新しい方を残す」）。
         let storage: Arc<dyn Storage> = Arc::new(MemStorage::default());
         crate::contract::write_record(
             storage.as_ref(),
