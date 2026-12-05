@@ -1,10 +1,9 @@
-//! Android 向け OS の検索への登録（Issue #562、親 #117 の b-android）。
+//! Android 向け OS の検索への登録。
 //! `driver` の Android 経路から、ドライバのワーカースレッドで呼ばれ、
 //! `SpotlightIndexHelper.index` / `removeAll`（static。利用者の `MainActivity` に受け口は要らない）を同期 JNI で 1 回呼ぶ。
-//! JNI 署名は `(Landroid/content/Context;…)I`。
-//! Java 側は `SpotlightIndexHelper`（AppSearch の platform storage、API 31 以上）。
-//! Java から Rust への native コールバックは無いので、JNI 署名の照合先は Java のみ。
-//! Android に受信経路は無い。dispatch・画面・文言は触らない。
+//! JNI 署名は `(Landroid/content/Context;…)I`。Java 側は `SpotlightIndexHelper`（AppSearch の platform storage、
+//! API 31 以上）。Java から Rust への native コールバックは無いので、JNI 署名の照合先は Java のみ。
+//! Android に受信経路は無い。
 //!
 //! # コード表（SSOT は Java `SpotlightIndexHelper`）
 //!

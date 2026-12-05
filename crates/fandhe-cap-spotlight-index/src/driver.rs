@@ -1,4 +1,4 @@
-//! Phase 11（親 #117）型サンプル「OS の検索への登録」（Issue #560）の effect ドライバ。
+//! 型サンプル「OS の検索への登録」の effect ドライバ。
 //! `fandhe_core::screens::spotlight_index`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::SpotlightIndex` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -6,11 +6,11 @@
 //! `fandhe-cap-url-scheme` の受け口を読み、OS の検索から開かれた項目の URL（`fandhe://spotlight/<id>`）を画面へ渡す
 //! （機能 crate 同士の依存。受信は url-scheme の `UrlInbox` に乗る）。
 //!
-//! # OS 別の分担（dispatch は #560 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: `apple`（#560）
-//! - iOS: `ios`（#561）
-//! - Android: `android`（#562）
+//! - macOS: `apple`
+//! - iOS: `ios`
+//! - Android: `android`
 //! - Windows・Linux: `UnsupportedSpotlightIndex` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）

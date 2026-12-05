@@ -1,4 +1,4 @@
-//! Android 向けスリープ・ロックの通知実装（Issue #811、親 #167。共通コアと macOS / Windows は #810）。
+//! Android 向けスリープ・ロックの通知実装。
 //! `driver::platform_sleep_lock_events` の android 経路から UI スレッドで呼ばれ、
 //! 画面の消灯・点灯と解除を Java の `SleepLockEventsHelper`（`BroadcastReceiver`）経由で受け、
 //! 今の状態を `PowerManager.isInteractive` / `KeyguardManager.isKeyguardLocked` で読む。契約は

@@ -1,4 +1,4 @@
-//! Windows 向けシステムのアクセント色実装（Issue #421、親 #103）。
+//! Windows 向けシステムのアクセント色実装。
 //! `driver.rs::platform_system_accent_color` の Windows 経路から呼ばれ、WinRT
 //! `UISettings.GetColorValue(UIColorType.Accent)` を UI スレッドで同期に読む
 //! （1 秒に 1 回。`ColorValuesChanged` は購読しない）。

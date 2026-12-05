@@ -1,11 +1,11 @@
 //! 機能 crate「システムのアクセント色」（system-accent-color）。契約（`contract`）・失敗の種類（`error`）・
 //! effect ドライバ（`driver`）・OS 別実装（`android`・`macos`・`windows`・`web`、`macos/*.m`、`android/java/*`）・
-//! 機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める（REQ-21 / TASK-21.4、Issue #1189。
+//! 機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める（REQ-21 / TASK-21.4。
 //! 移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`system_accent_color_show_effect`] を
 //! 画面（`fandhe_core::screens::system_accent_color_show`）の effect として登録する。DOM 出力の画面には
-//! `fandhe-web-dom` が wasm32 版の effect を渡す（Web 実装は本 crate の `web.rs`、#1485）。
+//! `fandhe-web-dom` が wasm32 版の effect を渡す（Web 実装は本 crate の `web.rs`）。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 [`platform_system_accent_color`] は状態型に依存しない。
 //!
 //! 守る範囲と守らない範囲は `contract.rs` の契約を参照。

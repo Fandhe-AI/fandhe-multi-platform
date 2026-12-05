@@ -1,4 +1,4 @@
-//! Android 向けシステムのアクセント色実装（Issue #422）。
+//! Android 向けシステムのアクセント色実装。
 //! `driver.rs::platform_system_accent_color` の Android 経路から呼ばれ、Java 側
 //! `SystemAccentColorHelper.read(Context)` を JNI の static 呼び出しで橋渡しする（`MainActivity` には何も書かない）。
 //!
