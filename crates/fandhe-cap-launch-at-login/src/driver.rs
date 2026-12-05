@@ -1,14 +1,12 @@
-//! Phase 11 の拡充ループ（親 #134）型サンプル「ログイン時の自動起動」（Issue #696）の effect
-//! ドライバ。`fandhe_core::screens::launch_at_login_show`（端末依存ゼロ）の要求を観測し、
+//! 「ログイン時の自動起動」の effect ドライバ。
+//! `fandhe_core::screens::launch_at_login_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::LaunchAtLogin` を別スレッドで呼んで結果を `CompletionSender`
 //! 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、
 //! 登録の駆動を 1 つの effect にまとめる他機能のドライバと同型）。契約と守る範囲は
 //! `contract` のモジュール doc を参照。
 //!
-//! **dispatch はここで最終形にしてあり、後続 issue は OS 別モジュールだけを埋める**。
-//!
 //! - macOS: [`crate::macos`]（`SMAppService.mainApp`）
-//! - Windows: [`crate::windows`]（HKCU の Run キー。Issue #697）
+//! - Windows: [`crate::windows`]（HKCU の Run キー）
 //! - それ以外: `UnsupportedLaunchAtLogin` 固定で、画面には「未対応」と出る
 //!
 //! # 流れ

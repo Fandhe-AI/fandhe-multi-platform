@@ -1,4 +1,4 @@
-//! macOS 向け OS 搭載フォント一覧実装（Issue #1376）。`macos/fandhe_macos_local_fonts.m`
+//! macOS 向け OS 搭載フォント一覧実装。`macos/fandhe_macos_local_fonts.m`
 //! （`NSFontManager.availableFontFamilies`。`build.rs` が macOS 分岐で
 //! コンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で
 //! 契約を明記する。`fandhe-cap-local-fonts/src/driver.rs` の macOS 経路（`drive_sync`）から UI スレッドで呼ばれ、

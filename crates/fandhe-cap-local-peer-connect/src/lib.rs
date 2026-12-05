@@ -2,7 +2,7 @@
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 別実装（`apple`＝iOS・macOS の
 //! MultipeerConnectivity、`ios`＝`apple` への委譲、`android`＝Wi-Fi Aware）・`apple/*.m`・`android/java/*`・機能宣言
 //! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1335。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4、手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`peer_connect_effect`] を画面
 //! （`fandhe_core::screens::peer_connect`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が

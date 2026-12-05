@@ -1,4 +1,4 @@
-//! Android 向け OS 搭載フォント一覧実装（Issue #1378、親 #1145）。`fandhe-cap-local-fonts/src/driver.rs` の
+//! Android 向け OS 搭載フォント一覧実装。`fandhe-cap-local-fonts/src/driver.rs` の
 //! Android 経路（`drive_sync`）から egui スレッドでボタン押下ごとに同期で 1 回呼ばれる。
 //! 契約は `fandhe_cap_local_fonts`（範囲はファミリー名の一覧のみ。描画への利用は範囲外）。
 //!

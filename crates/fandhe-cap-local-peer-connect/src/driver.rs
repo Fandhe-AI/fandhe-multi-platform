@@ -1,5 +1,5 @@
-//! Phase 11 の拡充ループ（親 #110、Issue #511）型サンプル「近くの端末との直接通信」の effect
-//! ドライバ。`fandhe_core::screens::peer_connect`（端末依存ゼロ）の要求を観測し、結果を
+//! 「近くの端末との直接通信」の effect ドライバ。
+//! `fandhe_core::screens::peer_connect`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約の SSOT は `contract.rs`（30 秒の窓・200 バイト・`sanitize_received`・
@@ -15,7 +15,7 @@
 //! # OS ごとの `present`
 //!
 //! 3 OS とも `present(request_id, own_name, outgoing, window) -> Result<(), LocalPeerConnectError>` の同じ形で、
-//! 後続の OS 実装は自分のモジュールの中身だけを埋め、本ファイルの dispatch には触らない。
+//! dispatch が OS ごとに呼ぶ。
 //! - macOS: `apple.rs`（MultipeerConnectivity の `.m`）
 //! - iOS: `ios.rs`（macOS と共用の `apple.rs` へ委譲する）
 //! - Android: `android.rs`（`LocalPeerHelper`、Wi-Fi Aware）
@@ -334,7 +334,7 @@ pub fn shutdown() {
     crate::apple::stop();
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた交換だけを止めて slot と持ち主を空ける。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面が始めた交換だけを止めて slot と持ち主を空ける。
 /// 残すと、離れた後も窓（30 秒）の間は電波を使い続け、届いた結果が slot に残って公開入口 [`start_exchange`] が
 /// 画面を開き直すまで `None` を返し続ける。Android は Rust から止める口がなく、交換は窓の終わりか次の開始の置き換えで止まる
 /// （結果は slot を空けたので捨てられる）。
@@ -362,7 +362,7 @@ fn release_screen_with(stop: impl FnOnce()) {
     SCREEN_OWNER.release(request_id);
 }
 
-/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("local-peer-connect").on_exit(crate::shutdown);
@@ -514,7 +514,7 @@ mod tests {
     }
 
     /// 画面の破棄は画面の要求だけを外す。交換中は OS へ停止を依頼し、届いた結果は止めずに捨てて公開入口を空ける。
-    /// 公開入口の交換は、画面の持ち主が古い id を指したままでも止めずに残す（#1741）。
+    /// 公開入口の交換は、画面の持ち主が古い id を指したままでも止めずに残す。
     #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
     #[test]
     fn screen_release_stops_only_screen_request() {
@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(bridge::SLOT.take_ready(public), Some(Ok(None)));
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける。
     #[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
     #[test]
     fn screen_drop_is_registered() {

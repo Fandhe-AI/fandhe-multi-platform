@@ -1,4 +1,4 @@
-//! launch-at-login（ログイン時の自動起動）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! launch-at-login（ログイン時の自動起動）の機能 crate（REQ-21 / TASK-21.4）。
 //! macOS は `SMAppService.mainApp`、Windows は HKCU の Run キーで実装する。iOS・Android・Web は対象外で `Unsupported`。
 //! `fandhe-gallery` の画面登録から effect `launch_at_login_show_effect` が呼ばれ、画面のボタン操作ごとに契約を別スレッドで呼ぶ。
 //!
@@ -31,7 +31,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_launch_at_login;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::LaunchAtLoginError;

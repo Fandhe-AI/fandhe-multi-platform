@@ -1,7 +1,7 @@
-//! local-fonts（OS 搭載フォントのファミリー名一覧） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! local-fonts（OS 搭載フォントのファミリー名一覧） の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録と `fandhe-web-dom` の DOM 出力の画面（どちらも `local_fonts_show_effect`）。
-//! ボタン押下ごとに OS を 1 回読む。Web（`queryLocalFonts()`）は `web.rs` が実装し（#1509）、Promise を返すため wasm32 だけの
+//! ボタン押下ごとに OS を 1 回読む。Web（`queryLocalFonts()`）は `web.rs` が実装し、Promise を返すため wasm32 だけの
 //! [`begin_local_fonts`] / [`poll_local_fonts`] / [`discard_local_fonts`] で読む（同期の `platform_local_fonts()` は wasm32 では `Unsupported`）。
 //! 守る範囲は取れなかった結果を「0 件」の成功にしないことと 1 プロセス内の取得で、フォントの追加・削除の追従・
 //! OS 間の一覧の一致・描画への利用は守らない。
@@ -51,7 +51,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::{begin_local_fonts, discard_local_fonts, platform_local_fonts, poll_local_fonts};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::LocalFontsError;

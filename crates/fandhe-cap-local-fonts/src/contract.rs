@@ -1,7 +1,7 @@
-//! Phase 11 の拡充ループ（親 #1145、Issue #1376）: 端末に入っているフォントの「ファミリー名」を
+//! 端末に入っているフォントの「ファミリー名」を
 //! 一覧で 1 回読む契約。`fandhe-cap-local-fonts`（`src/driver.rs`） が「一覧を取得」ボタン押下ごとに
 //! [`LocalFonts::list_families`] を 1 回だけ呼び、各 OS 実装（macOS: AppKit `NSFontManager`、
-//! Windows: DirectWrite、iOS: UIKit `UIFont.familyNames`、Android: #1378）が本トレイトを実装する。Web は
+//! Windows: DirectWrite、iOS: UIKit `UIFont.familyNames`、Android: `SystemFonts`）が本トレイトを実装する。Web は
 //! `queryLocalFonts()` を使い、本トレイトは経由しない（下の「Web（wasm32）」）。
 //!
 //! 範囲は「ファミリー名を一覧で出す」だけ。選んで描画に使うこと、書体（太さ・斜体・PostScript 名）、
@@ -48,7 +48,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（旧 #1379。#1509 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! `queryLocalFonts()` は Promise を返すため `platform_local_fonts()` は wasm32 でも [`UnsupportedLocalFonts`]。
 //!
 //! - 入口: wasm32 だけの `begin_local_fonts()` が要求 id を返し、`poll_local_fonts(id)` が
