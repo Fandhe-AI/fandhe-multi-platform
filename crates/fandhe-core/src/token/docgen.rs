@@ -333,8 +333,7 @@ pub fn generate_token_reference(sections: &[TokenDocSection]) -> Result<String, 
 ///
 /// `examples/generate_token_docs.rs` と `tests/token_docgen.rs` の双方が
 /// 本関数を呼び出すことで、セクション構成ロジックを二重管理しない
-/// （実装計画のとおり、鮮度検証テストは本関数が返す構成を「真実源」として
-/// 生成結果と比較する）。
+/// （鮮度検証テストは本関数が返す構成を「真実源」として生成結果と比較する）。
 ///
 /// # Errors
 ///

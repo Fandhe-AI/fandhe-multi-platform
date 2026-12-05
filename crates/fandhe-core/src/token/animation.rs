@@ -1,24 +1,17 @@
-//! アニメーション・duration トークンの専用値型・スケール定数（TASK-8.4-S13、#169）。
+//! アニメーション・duration トークンの専用値型・スケール定数（TASK-8.4-S13）。
 //!
-//! `docs/architecture/design-token-architecture.md`（TASK-8.4-S1、#157）§4.1 の
-//! 割り当て表により `animation` / `duration` の 2 カテゴリは S13（#169）に
-//! 単独で割り当てられている。同文書 §4.3 の値モデルは「時間はミリ秒相当の f32
-//! （またはミリ秒整数）、イージングは閉じた列挙（曲線名）」、§5.2 の素案は
+//! `docs/architecture/design-token-architecture.md` §4.3 の値モデルは「時間はミリ秒相当の
+//! f32（またはミリ秒整数）、イージングは閉じた列挙（曲線名）」、§5.2 の素案は
 //! `DurationValue { milliseconds: f32 }` / `AnimationValue { duration: DurationValue,
 //! easing: EasingValue }` / `EasingValue { Linear, EaseIn, EaseOut, EaseInOut }` である。
-//! `SpacingValue`（TASK-8.4-S10、#166）が spacing / size / radius 共有の素案の型
-//! エイリアスを spacing 専用の検証付き newtype へ差し替えた前例に倣い、
-//! `DurationValue` も素案の生構造体をそのまま使わず検証付き newtype として実装する
-//! （値モデル自体＝ミリ秒相当の f32 という契約は変えていない）。
+//! `DurationValue` は `SpacingValue` と同じく素案の生構造体をそのまま使わず、検証付き
+//! newtype として実装する（値モデル自体＝ミリ秒相当の f32 という契約は変えていない）。
 //!
-//! 値は `ui/` 側のレイアウト計算とは異なる時間軸の単位系だが、`SpacingValue` と
-//! 同じ「非有限値・負値を構築時点で拒否する」防御方針を踏襲する（後段のアニメーション
-//! タイミング計算へ不正値を伝播させない、security.md の DoS 耐性観点）。
-//! イージングは cubic-bezier パラメータ化や spring アニメーション等を含まない閉じた
-//! 4 列挙（§5.2）に留め、拡張が必要になった場合はユーザー承認のうえ別 issue で扱う
-//! （out-of-scope-tracking.md 対象）。プラットフォーム準拠の具体値調整は S16（#172）、
-//! ウィジェットへの配線は S14/S15、外部ファイル読み込みは S17 のスコープであり、
-//! 本モジュールは値型・定数・`TokenSet` ビルダーの提供のみを担う。
+//! 非有限値・負値を構築時点で拒否する（後段のアニメーションタイミング計算へ不正値を
+//! 伝播させない、security.md の DoS 耐性観点）。イージングは cubic-bezier
+//! パラメータ化や spring アニメーション等を含まない閉じた 4 列挙（§5.2）に留め、
+//! 拡張が必要になった場合はユーザー承認のうえ別 issue で扱う（out-of-scope-tracking.md
+//! 対象）。本モジュールは値型・定数・`TokenSet` ビルダーの提供のみを担う。
 
 use super::error::TokenError;
 use super::schema::{TokenDefinition, TokenPath, TokenSet, TokenValue};

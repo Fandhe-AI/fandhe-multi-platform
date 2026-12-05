@@ -1,26 +1,24 @@
 //! トークン解決エンジンが依存するスキーマ型。
 //!
-//! 各バリアントの担当カテゴリと `docs/architecture/design-token-architecture.md`
-//! §4.1・§4.3・§5.2 の対応は次のとおり: `Color`（[`super::color::ColorValue`]、
-//! TASK-8.4-S6、#162）、`Typography`（[`super::typography::TypographyValue`]、
-//! フォントファミリ・サイズ・行間・ウェイト・スタイルを統合した値型、
-//! TASK-8.4-S8/S9、#164・#165）、`Spacing`（[`super::spacing::SpacingValue`]、
-//! TASK-8.4-S10、#166）、`Size` / `Radius` / `Elevation`
-//! （[`super::dimension::SizeValue`] / [`super::dimension::RadiusValue`] /
-//! [`super::dimension::ElevationValue`]、TASK-8.4-S11、#167）、`Border` /
-//! `Shadow`（[`super::border::BorderValue`] / [`super::shadow::ShadowValue`]、
-//! TASK-8.4-S12、#168）、`Duration` / `Animation`
-//! （[`super::animation::DurationValue`] / [`super::animation::AnimationValue`]、
-//! TASK-8.4-S13、#169）。
+//! `TokenValue` のバリアントと値型の対応（`docs/architecture/design-token-architecture.md`
+//! §4.1・§4.3・§5.2）:
+//! - `Color`: [`super::color::ColorValue`]
+//! - `Typography`: [`super::typography::TypographyValue`]（フォントファミリ・サイズ・
+//!   行間・ウェイト・スタイルを統合）
+//! - `Spacing`: [`super::spacing::SpacingValue`]
+//! - `Size` / `Radius` / `Elevation`: [`super::dimension::SizeValue`] /
+//!   [`super::dimension::RadiusValue`] / [`super::dimension::ElevationValue`]
+//! - `Border` / `Shadow`: [`super::border::BorderValue`] / [`super::shadow::ShadowValue`]
+//! - `Duration` / `Animation`: [`super::animation::DurationValue`] /
+//!   [`super::animation::AnimationValue`]
 //!
-//! `Dimension` / `Text` は暫定バリアントとして残置し、`Size` / `Radius` /
-//! `Elevation` の専用カテゴリとは分離する（型不一致検出のためカテゴリを分離する
-//! 必要があり、既に他 sub-issue が使用中の可能性があるため削除・整理は対象外）。
+//! `Dimension` / `Text` は暫定バリアントとして残置し、型不一致を検出するため
+//! `Size` / `Radius` / `Elevation` の専用カテゴリとは分離する。
 //!
-//! `TokenValue::as_spacing` / `as_size` / `as_radius`（TASK-8.4-S15、#171）は
-//! `ui/` 配下のコンテナ・レイアウト配線（`Stack::with_spacing_token` 等）向けの
-//! 最小ブリッジであり、`TokenResolver::resolve` の解決結果から型安全に値を
-//! 取り出す。文字列キーの実行時解決は持たない。
+//! `TokenValue::as_spacing` / `as_size` / `as_radius` は `ui/` 配下のコンテナ・
+//! レイアウト配線（`Stack::with_spacing_token` 等）向けの最小ブリッジであり、
+//! `TokenResolver::resolve` の解決結果から型安全に値を取り出す。文字列キーの
+//! 実行時解決は持たない。
 
 use std::collections::HashMap;
 
@@ -35,9 +33,8 @@ use super::typography::TypographyValue;
 
 /// `TokenPath` の構築時に許可する文字集合を判定する。
 ///
-/// 設計文書 §3.2 が S17（外部定義ファイル読み込み）のパース契約として定める
-/// 「英数字・`-`・`_` のみ」を、型の不変条件としても最小限保証するために使う
-/// （本格的な構文パース・DTCG 準拠度決定は S17 のスコープ）。
+/// `token-resolution-architecture.md` §3.2 がパース契約として定める「英数字・`-`・
+/// `_` のみ」を、型の不変条件としても保証する（参照構文のパースは `token::file`）。
 fn is_allowed_segment_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '-' || c == '_'
 }
@@ -46,9 +43,8 @@ fn is_allowed_segment_char(c: char) -> bool {
 ///
 /// 設計文書 §3.1 が定める「生の `String` を解決エンジンの境界を越えて受け渡さない」
 /// 契約に従い、セグメント列を保持するパース済み表現として保持する。外部シリアライズ
-/// 表現（`{group.token}` 構文）の本格的なパースは S17（#173）のスコープであり、本型は
-/// S17 が生成する構造化データの受け皿、または S3 内部でのテスト用構築手段として
-/// 存在する。
+/// 表現（`{group.token}` 構文）のパースは `token::file` が担い、本型はその構造化
+/// データの受け皿、または内部・テスト用の構築手段として存在する。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TokenPath(Vec<String>);
 
@@ -56,9 +52,8 @@ impl TokenPath {
     /// セグメント列から `TokenPath` を構築する。
     ///
     /// 設計文書 §3.2 の契約（許可文字集合・`..` セグメント拒否）を、型の
-    /// 不変条件として検証する。パス長・セグメント数の上限は S17 が実装時に
-    /// 決定するスコープのため、本コンストラクタでは検証しない（§3.2「上限の
-    /// 具体値は S17 が実装時に決定」）。
+    /// 不変条件として検証する。パス長・セグメント数の上限は本コンストラクタでは
+    /// 検証せず、外部入力の境界である `token::file` が検証する（§3.2）。
     ///
     /// # Errors
     ///
@@ -94,8 +89,8 @@ impl TokenPath {
 
     /// ドット区切りの単一文字列から構築する簡易コンストラクタ（テスト・サンプル用）。
     ///
-    /// 本格的な参照文字列パース（DTCG `{group.token}` 構文からの変換）は S17 の
-    /// スコープであり、本メソッドは単純なドット分割のみを行う簡易版に留まる。
+    /// 参照文字列パース（DTCG `{group.token}` 構文からの変換）は `token::file` が
+    /// 担い、本メソッドは単純なドット分割のみを行う簡易版に留まる。
     pub fn from_dotted(path: &str) -> Result<Self, TokenError> {
         Self::new(path.split('.').map(str::to_string).collect())
     }
@@ -376,7 +371,7 @@ mod tests {
     fn as_size_returns_none_for_radius_variant_type_mismatch_is_detected() {
         // Size / Radius は同一の DimensionValue を共有するため、値そのものでは
         // 取り違えを検出できない。バリアント一致で判別できることを確認する
-        // （実装計画のテスト観点「Size と Radius の取り違え検出」）。
+        // （Size と Radius の取り違え検出）。
         let value = TokenValue::Radius(DimensionValue::new(8.0).expect("正当な値"));
         assert_eq!(value.as_size(), None);
         assert_eq!(value.as_radius().map(DimensionValue::value), Some(8.0));

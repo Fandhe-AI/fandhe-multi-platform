@@ -1,31 +1,18 @@
 //! サイズ・radius・elevation トークンの専用値型・既定スケール定義
-//! （TASK-8.4-S11、#167）。
+//! （TASK-8.4-S11）。
 //!
-//! `docs/architecture/design-token-architecture.md`（TASK-8.4-S1、#157）§4.1 の
-//! 割り当て表は「`size` / `radius` / `elevation` | サイズ・角丸・高さ（z 軸的な
-//! 階層表現） | S11（#167）」と定めており、本モジュールがこの 3 カテゴリを
-//! 実装する。§4.3 の値モデルの契約は次のとおり:
+//! `docs/architecture/design-token-architecture.md` §4.1 の `size` / `radius` /
+//! `elevation` の 3 カテゴリを実装する。§4.3 の値モデルの契約は次のとおり:
 //! - size / radius: 論理ピクセル相当の f32（`ui::geometry` の `Point` / `Size`
 //!   と単位系を揃える）
 //! - elevation: 整数の階層値（0 から始まる段階）。実際の陰影表現は shadow
-//!   カテゴリ（S12、#168）と合成する契約であり、本モジュールは階層順位のみを
-//!   表現する
+//!   カテゴリと合成する契約であり、本モジュールは階層順位のみを表現する
 //!
-//! `color::ColorValue` / `typography::TypographyValue` が確立した「専用値型 +
-//! 検証付き構築 + 既定トークンセット関数」というパターンを踏襲する。
-//!
-//! 他 sub-issue との契約:
-//! - S10（#166、spacing）: 設計文書 §5.2 は spacing / size / radius が
-//!   `DimensionValue` を共有する想定を示すが、size / radius が本モジュールの
-//!   `DimensionValue` を使うのに対し、spacing は独自の `SpacingValue`
-//!   （`spacing.rs`）を使う（カテゴリ取り違えを型で検出するための分離）。
-//! - S12（#168、border / shadow）: elevation の階層値と shadow の陰影表現を
-//!   合成する。本モジュールは階層値の受け渡しのみを担う。
-//! - S14/S15（#170/#171、ウィジェット配線）・S16（#172、プラットフォーム別
-//!   既定テーマ）: 本モジュールが公開する既定スケール定数・トークンセットを
-//!   消費する。
-//! - S19（#175、AI 型安全 DSL）: `size_scale` / `radius_scale` /
-//!   `elevation_level` モジュールの `pub const` を型付き参照の対象とする。
+//! `color::ColorValue` / `typography::TypographyValue` と同じ「専用値型 +
+//! 検証付き構築 + 既定トークンセット関数」のパターンを取る。設計文書 §5.2 は
+//! spacing / size / radius が `DimensionValue` を共有する想定を示すが、spacing は
+//! 独自の `SpacingValue`（`spacing.rs`）を使う（カテゴリ取り違えを型で検出する
+//! ための分離）。
 
 use super::error::TokenError;
 use super::schema::{TokenDefinition, TokenPath, TokenSet, TokenValue};

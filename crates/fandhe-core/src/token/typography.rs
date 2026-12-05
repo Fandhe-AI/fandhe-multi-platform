@@ -1,26 +1,19 @@
-//! タイポグラフィトークンの専用値型・既定スケール定義（TASK-8.4-S8、#164 /
-//! TASK-8.4-S9、#165）。
+//! タイポグラフィトークンの専用値型・既定スケール定義（TASK-8.4-S8 /
+//! TASK-8.4-S9）。
 //!
-//! `docs/architecture/design-token-architecture.md`（TASK-8.4-S1、#157）§4.1・
-//! §4.3・§5.2 が定めるタイポグラフィトークンの値モデルを実装契約として引き継ぐ。
-//! 同文書 §4.1 の割り当て表により typography カテゴリは S8（フォントファミリ・
-//! サイズ、#164）と S9（行間・ウェイト・スタイル、#165）の 2 issue に分割されて
-//! 実装されたが、両者は同一の [`TypographyValue`] のフィールド群として本モジュール
-//! で統合済みである。
+//! `docs/architecture/design-token-architecture.md` §4.1・§4.3・§5.2 の値モデルを
+//! 実装する。フォントファミリ・サイズ・行間・ウェイト・スタイルは単一の
+//! [`TypographyValue`] のフィールド群として統合する。
 //!
-//! `schema::TokenValue::Typography` は S8 で新設したバリアントであり、
-//! [`ColorValue`](super::color::ColorValue) が確立した「専用値型 + 検証付き
-//! 構築 + 既定トークンセット関数」というパターンを踏襲する。`TypographyValue`
-//! は非公開フィールド + 検証付きコンストラクタ [`TypographyValue::new`] +
-//! アクセサという構成を取る（`ColorValue` は全域が正当な `u8` のため公開
-//! フィールドで足りるが、`TypographyValue` は空文字列・非有限値等の不変条件を
-//! 持つため、構築経路を型で閉じている）。
+//! [`ColorValue`](super::color::ColorValue) と同じ「専用値型 + 検証付き構築 +
+//! 既定トークンセット関数」のパターンを取る。`ColorValue` は全域が正当な `u8` の
+//! ため公開フィールドで足りるが、`TypographyValue` は空文字列・非有限値等の不変条件を
+//! 持つため、非公開フィールド + 検証付きコンストラクタ [`TypographyValue::new`] +
+//! アクセサで構築経路を型で閉じる。
 //!
-//! プラットフォーム別の具体値調整（iOS HIG / Material 準拠）は S16（#172）の
-//! スコープであり、本モジュールの既定値はフレームワーク中立に留める。外部定義
-//! ファイル読み込み時の構文パース（DTCG 等）は S17（#173）のスコープ、AI 型
-//! 安全 DSL からの型付き参照 API は S19（#175）のスコープ。いずれも本モジュールは
-//! 検証済みの `TypographyValue` を受け渡すデータ表現としてのみ関与する。
+//! 既定値はフレームワーク中立に留める（プラットフォーム準拠の値は `platform_theme`）。
+//! 外部ファイルのパース（`token::file`）・型付き参照（`typed`）に対しては、検証済みの
+//! `TypographyValue` を受け渡すデータ表現としてのみ関与する。
 
 use super::error::TokenError;
 use super::schema::{TokenDefinition, TokenPath, TokenSet, TokenValue};
