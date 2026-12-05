@@ -1,73 +1,43 @@
-//! プログレス表示ウィジェット `ProgressBar<S>` / `Spinner<S>`（TASK-8.3-S31 / REQ-8、
-//! Issue #126）と、その状態・イベント処理を担う `ProgressWidget<S>` /
-//! `ProgressMode`（TASK-8.3-S32 / REQ-8、Issue #127）。
+//! プログレス表示ウィジェット `ProgressBar<S>` / `Spinner<S>`（TASK-8.3-S31 / REQ-8）と、
+//! その状態・イベント処理を担う `ProgressWidget<S>` / `ProgressMode`（TASK-8.3-S32 / REQ-8）。
 //!
-//! `ProgressBar` / `Spinner` は、ウィジェット基盤（`Widget<S>` トレイト・
-//! `InteractionState`・ヒットテスト・レイアウト・`WidgetHarness`・`WidgetCatalog`）と、
-//! 同型の先行ウィジェット [`super::checkbox::Checkbox`]（Issue #114）・
-//! [`super::toggle_switch::ToggleSwitch`]（Issue #120）が確立したパターンを踏襲し、
-//! `Widget<S>` を実装する具体型 [`ProgressBar`]（determinate）・[`Spinner`]
-//! （indeterminate）として実装している。
+//! [`ProgressBar`]（determinate）・[`Spinner`]（indeterminate）と、自己完結の最小型
+//! [`ProgressWidget`] / [`ProgressMode`] は独立した実装で、統合せず本ファイルに共存させる
+//! （`checkbox::Checkbox` / `checkbox::CheckboxWidget` と同じ判断。統合はスコープ外 (a)）。
 //!
-//! **`ProgressBar` / `Spinner` と `ProgressWidget` の型分離について**:
-//! `checkbox::CheckboxWidget` と同じ判断で `Widget<S>` を実装する自己完結の最小型
-//! [`ProgressWidget`] / [`ProgressMode`] を独立に実装している。`ProgressBar` /
-//! `Spinner` と `ProgressWidget` は名前が異なり実装も独立しているため、統合は行わず
-//! 両立させている（`label::Label` / `label::LabelWidget`、`checkbox::Checkbox` /
-//! `checkbox::CheckboxWidget` と同じ判断。統合作業自体は別 issue のスコープ、
-//! `.claude/rules/out-of-scope-tracking.md` 準拠）。ファイル名も `checkbox.rs` /
-//! `label.rs` の前例に倣い `progress.rs` へ両者を共存させる。
-//!
-//! - **`ProgressBar<S>`**: 進捗値（0.0..=1.0）の SSOT はアプリ状態 `S`。ウィジェットは
-//!   [`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] で表示用キャッシュ
-//!   `cached_fraction: f32` を更新するのみで、中間編集状態を持たない
-//!   （`Checkbox` / `ToggleSwitch` と同じ構造上の理由）。**`WriteFn` は持たない**
-//!   （プログレスは表示専用でユーザー編集対象でないため。`Checkbox::bound` /
-//!   `ToggleSwitch::bound` が `set` を先行確保したのは後続工程でトグル配線が
-//!   あったためであり、プログレスには該当しない — 安全側の最小 API とする）。
-//! - **`Spinner<S>`**: indeterminate であり進捗値を持たない。状態バインディングも
-//!   持たず、`sync_from_state` は no-op とする。型パラメータ `S` はビルダー API
-//!   （`Screen<S>::spinner`）との整合のためのマーカーであり、`PhantomData<fn(&S)>`
-//!   で表現する（`S` の所有権・drop 順序に影響を与えない不変マーカー）。
-//! - **`ProgressWidget<S>` / `ProgressMode`**（S32、本モジュールの状態・イベント処理
-//!   実装）: determinate モードは `state::ReadFn<S, f32>` 経由の `sync_from_state` のみが
-//!   表示用キャッシュ `cached_fraction` を更新する制御型（`[0.0, 1.0]` クランプ・
-//!   非有限値の `0.0` フォールバック）、indeterminate モードはアニメーション位相を
-//!   [`ProgressWidget::advance`]（`elapsed_secs` 引数）で前進させる（壁時計は
-//!   プラットフォームレイヤが駆動、本クレートは純粋関数のみ提供。負値・非有限値は
-//!   no-op、OWASP A04 対策）。`ProgressBar` / `Spinner` 同様、非インタラクティブ要素
-//!   であり `hit_test` は常に `false`。
+//! - **`ProgressBar<S>`**: 進捗値（0.0..=1.0）の SSOT はアプリ状態 `S`。[`crate::state::ReadFn`]
+//!   経由の [`Widget::sync_from_state`] で表示用キャッシュ `cached_fraction: f32` を更新するのみで、
+//!   中間編集状態を持たない。表示専用でユーザー編集対象でないため **`WriteFn` は持たない**。
+//! - **`Spinner<S>`**: 進捗値も状態バインディングも持たず、`sync_from_state` は no-op。型パラメータ
+//!   `S` はビルダー API（`Screen<S>::spinner`）との整合のためのマーカーで、`PhantomData<fn(&S)>`
+//!   で表す（`S` の所有権・drop 順序に影響を与えない不変マーカー）。
+//! - **`ProgressWidget<S>` / `ProgressMode`**: determinate モードは `state::ReadFn<S, f32>` 経由の
+//!   `sync_from_state` のみが `cached_fraction` を更新する制御型（`[0.0, 1.0]` クランプ・
+//!   非有限値の `0.0` フォールバック）。indeterminate モードはアニメーション位相を
+//!   [`ProgressWidget::advance`]（`elapsed_secs` 引数）で前進させる（壁時計はプラットフォーム
+//!   レイヤが駆動し、本クレートは純粋関数のみ提供。負値・非有限値は no-op、OWASP A04 対策）。
 //! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約に波及するため安全側に倒す — `Checkbox` S19 / `ToggleSwitch` S25 と
-//!   同じ判断）。`ProgressBar` の描画列は `[Rect（トラック）, （fraction > 0.0 のときのみ）
-//!   Rect（フィル）, Text(進捗率文字列 例 "42%"), （label 非空時）Text(label)]`、`Spinner`
+//!   プレースホルダ契約に波及するため）。`ProgressBar` の描画列は `[Rect（トラック）, （fraction > 0.0
+//!   のときのみ）Rect（フィル）, Text(進捗率文字列 例 "42%"), （label 非空時）Text(label)]`、`Spinner`
 //!   は `[Rect（プレースホルダ枠）, Text(回転マーク定数)]`、`ProgressWidget` は
 //!   determinate/indeterminate いずれも `[Rect（トラック）, Rect（フィル／走行セグメント）,
 //!   Text(パーセント表記)]` とする。値・位相の差分はいずれもコマンド列上の `Text` 側で
 //!   表現する（`f32` から内部生成し外部入力文字列を経由しない、OWASP A03 対策）。
-//! - `hit_test` はいずれも常に `false`（表示専用。[`super::label::Label`] と同じ判断）。
-//! - `accessibility_role` はいずれも [`AccessibilityRole::ProgressIndicator`]
-//!   （バー・スピナー共用。accesskit `Role::ProgressIndicator` / SwiftUI `ProgressView`
-//!   が双方を包含するため専用ロールを分けない）。
-//! - `Debug` / `Clone` は手動実装する（`Checkbox` / `ToggleSwitch` と同じく、状態型 `S` を
-//!   所有していないため `derive` マクロが自動付与する `S: Debug` / `S: Clone` という
-//!   不要な境界を避ける）。進捗値・ラベルは非機密のため `Debug` にそのまま含める。
+//! - `hit_test` はいずれも常に `false`（表示専用）。
+//! - `accessibility_role` はいずれも [`AccessibilityRole::ProgressIndicator`]（accesskit
+//!   `Role::ProgressIndicator` / SwiftUI `ProgressView` がバー・スピナー双方を包含するため）。
+//! - `Debug` / `Clone` は手動実装する（`S` を所有しないため、`derive` が付ける `S: Debug` /
+//!   `S: Clone` という不要な境界を避ける）。進捗値・ラベルは非機密のため `Debug` にそのまま含める。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
+//! **未配線の契約**（[`Widget::sync_from_state`] の doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。S3（#98）確立済みの
-//! reconcile/sync パスが `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は
-//! `Node::Widget` を状態非依存のプレースホルダとして扱う契約を維持する。検証は
-//! `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
+//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査し `sync_from_state` を呼べないため、
+//! `Node::Widget` を状態非依存のプレースホルダとして扱う。検証は `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
 //! (a) `ProgressBar` / `Spinner` と `ProgressWidget` / `ProgressMode` の型統合、
-//! (b) ~~`WidgetCatalog` 登録・テスト網羅拡充（S33 #128）~~ — S33（Issue #128）で完了
-//! （`catalog.rs` の `progress_bar` / `spinner` エントリ、`tests/progress_widget.rs`
-//! 参照）、(c) フィル矩形の実寸（進捗率に応じた幅）描画（`PaintCommand` の幾何情報拡張後の
-//! 別作業）、(d) reconcile パス（`&mut` を `Node::Widget` へ届ける経路）未配線の既知契約
-//! （上記参照、S3 系の別作業）。
+//! (b) フィル矩形の実寸（進捗率に応じた幅）描画（`PaintCommand` の幾何情報拡張後の別作業）、
+//! (c) reconcile パス（`&mut` を `Node::Widget` へ届ける経路）未配線の既知契約（上記参照）。
 
 use std::marker::PhantomData;
 
@@ -98,7 +68,7 @@ const SPINNER_SIZE: f32 = 16.0;
 /// スピナーの回転を表す簡易マーク（`PaintCommand::Text` へ渡すプレースホルダ）。
 ///
 /// `PaintCommand` を拡張しない方針（モジュール doc 参照）のため、実際の回転位相・
-/// フレーム駆動は持たず固定文字列を返す（S32 #127 のスコープ）。
+/// フレーム駆動は持たず固定文字列を返す（回転位相は [`ProgressWidget`] が担う）。
 const SPINNER_MARK: &str = "\u{27F3}";
 
 const TRACK_WIDTH: f32 = 120.0;
@@ -260,7 +230,7 @@ impl<S: 'static> Widget<S> for ProgressBar<S> {
         Box::new(self.clone())
     }
 
-    /// `fandhe-render-egui` が具象型へ `downcast_ref` して実描画する（Issue #1428）。
+    /// `fandhe-render-egui` が具象型へ `downcast_ref` して実描画する。
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
@@ -295,7 +265,7 @@ impl<S: 'static> Widget<S> for ProgressBar<S> {
 /// スピナーウィジェット（TASK-8.3-S31、`Widget<S>` 実装型、indeterminate）。
 ///
 /// 状態バインディングを持たず、`sync_from_state` は no-op とする（回転位相・
-/// active 連動などの状態・イベント処理は S32 #127 のスコープ、モジュール doc 参照）。
+/// active 連動などの状態・イベント処理は [`ProgressWidget`] が担う、モジュール doc 参照）。
 /// `Debug` / `Clone` は手動実装する（モジュール doc 参照）。
 pub struct Spinner<S> {
     id: WidgetId,
@@ -356,8 +326,7 @@ impl<S: 'static> Widget<S> for Spinner<S> {
 
     /// `[Rect（プレースホルダ枠）, Text(回転マーク定数)]` の描画プリミティブ列を返す。
     ///
-    /// 実際の回転アニメーションは持たず固定文字列を返す（S32 #127 のスコープ、
-    /// モジュール doc 参照）。
+    /// 実際の回転アニメーションは持たず固定文字列を返す（モジュール doc 参照）。
     fn paint(&self, _origin: (f32, f32), _size: Measurement) -> Vec<PaintCommand> {
         vec![
             PaintCommand::Rect,
@@ -382,7 +351,7 @@ impl<S: 'static> Widget<S> for Spinner<S> {
         Box::new(self.clone())
     }
 
-    /// `fandhe-render-egui` が具象型へ `downcast_ref` して実描画する（Issue #1428）。
+    /// `fandhe-render-egui` が具象型へ `downcast_ref` して実描画する。
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
@@ -425,7 +394,7 @@ pub enum ProgressMode {
     Indeterminate,
 }
 
-/// プログレス表示ウィジェット（TASK-8.3-S32 で新設する自己完結の最小実装）。
+/// プログレス表示ウィジェット（TASK-8.3-S32、自己完結の最小実装）。
 ///
 /// `Debug` / `Clone` は `LabelWidget` / `Slider` と同じ理由（状態 `S` を所有しない
 /// フィールドのみで構成されるため、`derive` が付与する不要な `S: Debug` /
@@ -590,7 +559,7 @@ impl<S: 'static> Widget<S> for ProgressWidget<S> {
 
     fn measure(&self, available: Measurement) -> Measurement {
         // 暫定計測（`Slider` と同じプレースホルダ定数方式、正式なレイアウト計算は
-        // レイアウトプロトコル・S31 統合後の別作業）。
+        // レイアウトプロトコル・`ProgressBar` / `Spinner` との型統合後の別作業）。
         Measurement {
             width: TRACK_WIDTH.min(available.width),
             height: TRACK_HEIGHT.min(available.height),

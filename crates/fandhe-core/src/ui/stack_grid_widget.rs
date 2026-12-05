@@ -1,88 +1,43 @@
-//! スタック・グリッドレイアウトの状態・イベント処理（TASK-8.3-S44 / REQ-8、Issue #139）。
+//! スタック・グリッドレイアウトの状態・イベント処理（TASK-8.3-S44 / REQ-8）。
 //!
-//! [`super::text_field::TextFieldWidget`]（#109）・
-//! [`super::scroll_view_widget::ScrollViewWidget`]（#136）と同じ判断（既存 main の
-//! 公開 API のみに依存する自己完結実装とし、`stack_grid::Stack` / `stack_grid::Grid`
-//! との型統合は別作業に委ねる）を踏襲し、[`Widget<S>`] を実装する自己完結の
-//! コンテナ型 [`StackWidget`] / [`GridWidget`] として実装する。
-//!
-//! 型名・ファイル名は `stack_grid::Stack` / `stack_grid::Grid` との衝突を避けるため
-//! `StackWidget` / `GridWidget` / `stack_grid_widget.rs` とする
-//! （`scroll_view_widget::ScrollViewWidget` と同じ命名判断）。型統合は行わない
-//! （`.claude/rules/out-of-scope-tracking.md` 対象）。
+//! [`Widget<S>`] を実装する自己完結のコンテナ型 [`StackWidget`] / [`GridWidget`]。
+//! `stack_grid::Stack` / `stack_grid::Grid` との名前衝突を避けて別名・別ファイルとし、型統合はしない。
 //!
 //! ## 状態
 //!
-//! - **状態はウィジェットローカル**: 子リスト・軸・列数・ギャップ・フォーカス中の子
-//!   インデックスはアプリ状態 `S` ではなくウィジェット内部状態として持つ
-//!   （`ScrollViewWidget` と同じ判断。レイアウトコンテナはアプリ状態を変更しないため、
-//!   `state::Event` に新バリアントは追加しない）。そのため [`Widget::sync_from_state`] は
-//!   全子への委譲のみを行う（`S` 自体は読み書きしない）。
-//! - **ギャップ・列数の防御的正規化**: ギャップは非有限値・負値を `0.0` へ正規化し
-//!   （`ScrollViewWidget::set_viewport_extent` と同じ判断）、グリッドの列数は `1` 未満を
-//!   `1` へクランプする（0 列グリッドは除算・添字計算で未定義動作になるため）。
+//! - 子リスト・軸・列数・ギャップ・フォーカス中の子はウィジェット内部状態に持ち、アプリ状態 `S` は
+//!   読み書きしない。[`Widget::sync_from_state`] は全子への委譲のみを行う。
+//! - ギャップは非有限値・負値を `0.0` へ、グリッドの列数は `1` 未満を `1` へ正規化する
+//!   （0 列グリッドは除算・添字計算で未定義動作になるため）。
 //!
-//! ## イベント処理（本 issue の核心その 2）
+//! ## イベント処理
 //!
-//! - **意味づけ済み入力**: [`StackInput`]（`FocusNext`/`FocusPrev`/`FocusFirst`/`FocusLast`）・
-//!   [`GridInput`]（`FocusUp`/`FocusDown`/`FocusLeft`/`FocusRight`/`FocusFirst`/`FocusLast`）
-//!   のみで構成し、生キーコード・生文字列を一切持たない（`ScrollViewInput` と同じ
-//!   OWASP A03 対策、`.claude/rules/security.md` 準拠）。
-//! - **disabled 子のスキップ**: フォーカス走査は各子の [`Widget::interaction_state`] の
-//!   `disabled` を参照し、無効な子を飛ばす。全子が disabled、または子が空の場合は
-//!   何も変化させず `false` を返す。
-//! - **端はクランプ（ラップしない）**: [`super::radio_group::RadioGroupWidget`]
-//!   （`FocusNext`/`FocusPrev` がグループ内排他選択のためラップアラウンドする）とは
-//!   異なり、本ウィジェットは「選択」ではなく「フォーカス走査」のみが責務であるため、
-//!   末尾で `FocusNext`（グリッドは各方向）を適用しても先頭へ戻らず変化なし（`false`）を
-//!   返す（一般的なツリー/グリッドウィジェットのキーボードナビゲーション慣行に従う）。
-//! - **コンテナ disabled との一体性**: コンテナ自体の [`InteractionState::disabled`] の
-//!   間は全入力を無視して `false` を返す。[`Self::set_disabled(true)`] はフォーカス
-//!   インデックスも解除する（`ScrollViewWidget::set_disabled` が `drag` をクリアするのと
-//!   同じ、stale 状態防止の判断）。
-//! - **`handle_input` は `bool` を返す**: フォーカス走査はアプリ状態 `S` を変更しないため
-//!   （`ScrollViewWidget::handle_input` と同じ設計判断）、フォーカスが変化したか
-//!   （再描画要否判定用）のみを返す。
-//! - **`apply_input`**: hover/press/focus の反映は [`InteractionState::apply`] へそのまま
-//!   委譲する。
-//! - **ポインタの子ルーティング**: [`StackWidget::child_rect`] / [`StackWidget::child_at`]
-//!   （グリッドは [`GridWidget::child_rect`] / [`GridWidget::child_at`]）が、軸・列数・
-//!   ギャップから子ごとの配置矩形を算出し、座標から子インデックスを解決する。
-//!   半開区間規約（`[origin, origin + size)`）は [`super::checkbox::Checkbox::hit_test`] に
-//!   揃え、ギャップ領域はどの子矩形にも含まれないため `None` を返す。実際のディスパッチは
-//!   既存の [`super::pointer::PointerDispatcher`] / [`super::hit_test::hit_test`] 経路に
-//!   委ね、本モジュールでは走査ロジックを二重管理しない。
+//! - 入力は意味づけ済みの [`StackInput`] / [`GridInput`] だけで、生キーコード・生文字列を持たない
+//!   （OWASP A03 対策）。
+//! - フォーカス走査は disabled な子（[`Widget::interaction_state`]）を飛ばす。子が空・全子が
+//!   disabled・コンテナ自体が disabled のときは何も変化させず `false` を返す。
+//! - 端はクランプしラップしない（選択ではなくフォーカス走査が責務のため）。末尾で先へ進めても
+//!   先頭へ戻らず `false` を返す。
+//! - [`Self::set_disabled(true)`] はフォーカスインデックスも解除する（stale 状態防止）。
+//! - `handle_input` は `S` を変えないため、フォーカスが変化したか（再描画要否）だけを返す。
+//! - 子へのポインタ振り分けは `child_rect` / `child_at` が半開区間（`[origin, origin + size)`）で
+//!   解決し、ギャップ領域は `None`。ディスパッチ自体は [`super::pointer::PointerDispatcher`] に委ねる。
 //!
 //! ## `Widget<S>` 実装
 //!
-//! - `sync_from_state`: 全子へ委譲する（`ScrollView` が確立予定のコンテナ委譲パターンを
-//!   先取りする形。`&mut self` を要求するため、[`super::widget`] モジュール doc が指摘する
-//!   「未配線の契約」（`render_headless` 等は `&Node<S>` の共有参照のみで走査する）は
-//!   本ウィジェットにも適用される）。
-//! - `measure`: スタックは主軸方向に子の計測値の合計 + ギャップ、交差軸は最大値
-//!   （子は `available` に対して独立に計測され、複数子間のアラインメント・伸縮比は
-//!   スコープ外、モジュール doc 参照）。グリッドは全子の最大幅・最大高を 1 セル寸法とし、
-//!   `列数 × セル幅 + ギャップ` / `行数 × セル高 + ギャップ` を返す（等幅セルの最小実装）。
-//! - `paint`: 各子の `paint` 結果を [`Self::child_rect`] が算出した位置でそのまま連結する。
-//!   `PaintCommand` は既存の `Text` / `Rect` の 2 種から拡張しない（`ScrollViewWidget` と
-//!   同じ判断、3 バックエンドのプレースホルダ契約へ波及するため）。
-//! - `hit_test`: 自矩形内判定かつ `!disabled`（`ScrollViewWidget::hit_test` と同じ半開区間
-//!   規約。子ごとのヒットテストは [`Self::child_at`] を経由する別経路とする）。
-//! - `accessibility_role`: 本 issue で新設する [`AccessibilityRole::Group`] を返す
-//!   （accesskit `Role::Group` へ対応予定。コンテナ型はいずれも汎用のグループロールを
-//!   共用する）。
-//! - `clone_box`: 子は各子の `clone_box` で深い複製を行う。
+//! - `measure`: スタックは主軸方向に子の計測値の合計 + ギャップ、交差軸は最大値。グリッドは全子の
+//!   最大幅・最大高を 1 セル寸法とし `列数 × セル幅 + ギャップ` / `行数 × セル高 + ギャップ` を
+//!   返す（等幅セルの最小実装）。
+//! - `paint`: `PaintCommand` は `Text` / `Rect` の 2 種から拡張しない（3 バックエンドの
+//!   プレースホルダ契約へ波及するため）。
+//! - `accessibility_role`: [`AccessibilityRole::Group`]（コンテナ型で共用する）。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) S43（#138）マージ後の型統合、
+//! **スコープ外事項**: (a) `stack_grid::Stack` / `stack_grid::Grid` との型統合、
 //! (b) プラットフォームレイヤ（`fandhe-render-egui` / `fandhe-web-dom` /
-//!     `fandhe-swiftui-bridge`）への実配線、
-//! (c) `WidgetCatalog` 登録・結合テスト網羅拡充（S45 / #140）、
+//! `fandhe-swiftui-bridge`）への実配線、(c) `WidgetCatalog` 登録・結合テスト網羅拡充、
 //! (d) アラインメント・伸縮比（flex-grow 相当）・セル結合（span）・RTL 対応、
-//! (e) `ui::layout`（taffy ラッパ）との統合（既存の各コンテナウィジェットも自己完結
-//!     measure の前例に従う）、
-//! (f) reconcile パス未配線の既知契約（[`super::widget`] モジュール doc 参照）は
-//!     変更しない。
+//! (e) `ui::layout`（taffy ラッパ）との統合、(f) reconcile パス未配線の既知契約
+//! （`&mut self` の `sync_from_state` を呼ぶ経路がない。[`Widget::sync_from_state`] の doc 参照）。
 
 use super::widget::{
     AccessibilityRole, InteractionInput, InteractionState, Measurement, PaintCommand, VisualState,
@@ -121,7 +76,7 @@ const MAX_CONTENT_EXTENT: f32 = 1_048_576.0;
 /// グリッド全体の幅・高さ等）には本関数を使わず [`clamp_total_extent`] を使うこと。
 /// 前者は「異常値を無視する」判断だが、後者は「有効な値の合計がオーバーフローした」
 /// 状況のため、`0.0` に丸めると計測値と描画・ヒットテスト位置が食い違う
-/// （PR #385 レビュー指摘、`GridWidget::measure`/`GridWidget::child_rect` 不整合）。
+/// （`GridWidget::measure`/`GridWidget::child_rect` の不整合）。
 fn clamp_extent(value: f32) -> f32 {
     if value.is_finite() && value >= 0.0 {
         value.min(MAX_CONTENT_EXTENT)
@@ -167,7 +122,7 @@ pub enum StackAxis {
     Horizontal,
 }
 
-/// [`StackWidget`] への意味づけ済み入力（本 issue の核心）。
+/// [`StackWidget`] への意味づけ済み入力。
 ///
 /// 生キーコード・生文字列を一切持たない列挙のみで構成する（`ScrollViewInput` と同型の
 /// OWASP A03 対策、`.claude/rules/security.md` 準拠）。
@@ -303,7 +258,7 @@ impl<S> StackWidget<S> {
         self.interaction.apply(input);
     }
 
-    /// [`StackInput`] を適用し、フォーカス位置が変化したかを返す（本 issue の核心 API）。
+    /// [`StackInput`] を適用し、フォーカス位置が変化したかを返す。
     ///
     /// コンテナ自体が disabled の間は全入力を無視して `false` を返す。子が空、または
     /// 全子が disabled の場合も `false` を返す。
@@ -405,7 +360,7 @@ impl<S: 'static> Widget<S> for StackWidget<S> {
         self.id
     }
 
-    /// 全子への委譲のみを行う（モジュール doc §「状態はウィジェットローカル」参照。
+    /// 全子への委譲のみを行う（モジュール doc §「状態」参照。
     /// 本ウィジェット自体は `S` から読み取るべき表示値を持たない）。
     fn sync_from_state(&mut self, state: &S) {
         for child in &mut self.children {
@@ -486,7 +441,7 @@ impl<S: 'static> Widget<S> for StackWidget<S> {
     }
 }
 
-/// [`GridWidget`] への意味づけ済み入力（本 issue の核心）。
+/// [`GridWidget`] への意味づけ済み入力。
 ///
 /// [`StackInput`] と同じく生キーコード・生文字列を持たない（OWASP A03 対策）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -507,8 +462,7 @@ pub enum GridInput {
 
 /// グリッドレイアウトウィジェット（TASK-8.3-S44、`Widget<S>` 実装型、状態・イベント処理）。
 ///
-/// `Debug` は手動実装する（[`StackWidget`] と同じ理由、モジュール doc §
-/// 「スタックレイアウトウィジェット」参照）。
+/// `Debug` は手動実装する（[`StackWidget`] の doc と同じ理由）。
 pub struct GridWidget<S> {
     id: WidgetId,
     columns: usize,
@@ -632,7 +586,7 @@ impl<S> GridWidget<S> {
             .is_some_and(|child| !child.interaction_state().disabled)
     }
 
-    /// [`GridInput`] を適用し、フォーカス位置が変化したかを返す（本 issue の核心 API）。
+    /// [`GridInput`] を適用し、フォーカス位置が変化したかを返す。
     ///
     /// コンテナ自体が disabled の間は全入力を無視して `false` を返す。子が空、または
     /// 全子が disabled の場合も `false` を返す。方向移動（`FocusUp`/`FocusDown`/
@@ -733,7 +687,7 @@ impl<S> GridWidget<S> {
     /// セル位置オフセット（`col`/`row` × セル寸法 + ギャップ）は [`Self::measure`] の
     /// 総幅・総高さクランプと同じ [`clamp_total_extent`] を通す。クランプせず生の
     /// 乗算のみで配置すると、[`Self::measure`] が返すクランプ後の計測サイズと
-    /// 実際の描画・ヒットテスト位置が食い違いうる（PR #385 レビュー指摘）。
+    /// 実際の描画・ヒットテスト位置が食い違いうる。
     pub fn child_rect(
         &self,
         index: usize,
@@ -1163,9 +1117,9 @@ mod tests {
         assert_eq!(counter_b.load(Ordering::SeqCst), 1);
     }
 
-    /// レビュー回帰テスト: 子 `Widget::measure` が `NaN`/`inf`/負値を返しても
+    /// 回帰テスト: 子 `Widget::measure` が `NaN`/`inf`/負値を返しても
     /// `measure` の集計値が有限・非負に留まることを検証する（`stack_grid::Stack`
-    /// と同型の正規化・クランプ、モジュール doc §「ギャップ・列数の防御的正規化」参照）。
+    /// と同型の正規化・クランプ、モジュール doc §「状態」参照）。
     #[test]
     fn measure_normalizes_non_finite_and_negative_child_measurements() {
         let stack = StackWidget::new(WidgetId::from_raw(1), StackAxis::Vertical)
@@ -1187,7 +1141,7 @@ mod tests {
         assert_eq!(measurement.width, 30.0);
     }
 
-    /// レビュー回帰テスト: `child_rect` の累積オフセット・寸法が子の異常な `measure`
+    /// 回帰テスト: `child_rect` の累積オフセット・寸法が子の異常な `measure`
     /// 戻り値に汚染されず、常に有限であることを検証する。
     #[test]
     fn child_rect_normalizes_non_finite_and_negative_child_measurements() {
@@ -1406,7 +1360,7 @@ mod tests {
         assert_eq!(grid.child_at((12.0, 3.0), (0.0, 0.0), available()), None);
     }
 
-    /// レビュー回帰テスト: `cell_size`（`measure`/`child_rect` の内部ヘルパー）が
+    /// 回帰テスト: `cell_size`（`measure`/`child_rect` の内部ヘルパー）が
     /// 子の `NaN`/`inf`/負値の `measure` 戻り値を正規化・クランプすることを検証する
     /// （`stack_grid::Grid` と同型の防御、[`StackWidget`] 側の同名テスト参照）。
     #[test]
@@ -1428,7 +1382,7 @@ mod tests {
         assert_eq!(measurement.height, 2.0 * 40.0 + 5.0);
     }
 
-    /// レビュー回帰テスト: `child_rect` が返す寸法・原点が子の異常な `measure`
+    /// 回帰テスト: `child_rect` が返す寸法・原点が子の異常な `measure`
     /// 戻り値に汚染されず、常に有限であることを検証する。
     #[test]
     fn grid_child_rect_normalizes_non_finite_and_negative_child_measurements() {
@@ -1446,13 +1400,9 @@ mod tests {
         }
     }
 
-    /// レビュー回帰テスト（PR #385 指摘: 「Grid measure clamp mismatches layout」）:
     /// セル寸法が [`MAX_CONTENT_EXTENT`] 相当まで大きく、列数を掛けた総幅が
     /// クランプ閾値を超える状況で、`measure` が返すクランプ後の総幅と `child_rect` が
     /// 返す各セルの位置が食い違わないこと（後者が前者を超えないこと）を検証する。
-    /// 修正前は `child_rect` が未クランプの `col * (cell_width + gap)` 演算で位置を
-    /// 算出していたため、`measure` の総幅（`MAX_CONTENT_EXTENT` にクランプ済み）を
-    /// 大きく超える位置に子を配置し、計測サイズとヒットテスト位置が乖離していた。
     #[test]
     fn grid_measure_and_child_rect_stay_consistent_when_cell_totals_exceed_clamp() {
         // セル寸法は MAX_CONTENT_EXTENT ちょうど（子の測定値は clamp_extent を素通り
