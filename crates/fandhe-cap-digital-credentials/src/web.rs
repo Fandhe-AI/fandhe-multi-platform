@@ -1,4 +1,4 @@
-//! digital-credentials の Web 経路（`navigator.credentials.get({ digital })`。旧 #959、#1510 で `fandhe-web-dom` から移した）。
+//! digital-credentials の Web 経路（`navigator.credentials.get({ digital })`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ要求（`browser::start`）を使う。
 //! - 公開入口: `driver::begin_digital_credentials` が [`begin_request`] で呼び、結果を `driver::bridge::SLOT` へ置く。

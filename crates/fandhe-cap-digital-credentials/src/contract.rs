@@ -1,5 +1,4 @@
-//! デジタル身分証の提示要求（Digital Credentials API、検証側）の抽象
-//! （Phase 11 の拡充ループ、親 #186、Issue #958）。
+//! デジタル身分証の提示要求（Digital Credentials API、検証側）の抽象。
 //!
 //! 範囲は「固定の要求（18 歳以上か）を 1 種類出し、ウォレットの応答の有無と種別だけを返す」まで。
 //! 応答の中身は読まない・検証しない・表示しない・保存しない・送らない。**本人確認・年齢確認の根拠にしてはならない**。
@@ -41,7 +40,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（旧 #959。#1510 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! `navigator.credentials.get()` は Promise を返すため、同期の `platform_digital_credentials()` は wasm32 でも `Unsupported`。
 //!
 //! - 入口: `begin_digital_credentials()` が要求 id を返し、`poll_digital_credentials(id)` が
@@ -50,7 +49,7 @@
 //! - begin は事前判定（secure context・`navigator.credentials`・`DigitalCredential.userAgentAllowsProtocol(`[`PROTOCOL`]`)`）を
 //!   通してから、[`request_json`] の要求で `get({ digital, signal })` を同期で呼んで戻る（transient activation の前に `await` を
 //!   挟まない）。事前判定で使えない → `Err(Unsupported(FEATURE))`、判定自体の例外・乱数か `AbortController` を作れない・
-//!   同期例外 → `Err(Internal("digital_credentials failed"))`。結果は届かない（画面 effect は移す前と同じく、同期例外も
+//!   同期例外 → `Err(Internal("digital_credentials failed"))`。結果は届かない（画面 effect は同期例外も
 //!   reject と同じ表で写す）
 //! - 結果: 解決値を [`outcome_from_response`]、reject を [`outcome_from_dom_error`] で写す（表は上の「結果の種類」）。
 //!   `Ok(Responded)` は応答があったことだけで、中身（`data`）は読まない・返さない
@@ -59,7 +58,7 @@
 //! - discard は記録を捨てたうえで要求の `AbortController` で `abort()` する（取り消せる操作のため。`consumer-app-structure.md`
 //!   8.2 節）。Promise が確定するまで次の begin は busy で、確定した結果は id で照合して捨てる
 //! - `pagehide`（bfcache 退避を含む）は画面・公開入口とも進行中の要求を `abort()` し、公開側の poll は `Ok(Cancelled)` を返す。
-//!   画面のマウント破棄は画面の要求だけを取り消す（移す前と同じ）
+//!   画面のマウント破棄は画面の要求だけを取り消す
 
 use crate::error::DigitalCredentialsError;
 use fandhe_device::passkey::base64url_encode;

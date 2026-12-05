@@ -1,8 +1,7 @@
-//! iOS 向け UWB 測距実装（Issue #654、親 #129）。`ios/fandhe_ios_uwb_ranging.m`
-//! （NearbyInteraction の `NISession` + MultipeerConnectivity による token 交換。`build.rs` が iOS ターゲットの
+//! iOS 向け UWB 測距実装。`ios/fandhe_ios_uwb_ranging.m`
+//! （NearbyInteraction の `NISession` + MultipeerConnectivity による token 交換。`build.rs` が iOS ターゲットで
 //! コンパイルする）を `unsafe extern "C"` 4 関数で呼ぶ。`driver` の
-//! iOS 経路が [`implementation`] を呼ぶ。dispatch・共通コア画面・driver・trait 契約
-//! （`crate::contract`）は #653 の最終形のまま変えない。
+//! iOS 経路が [`implementation`] を呼ぶ。
 //!
 //! `.m` は OS の生値と状態コードを返すだけで、契約値への写像は [`capabilities_result`] /
 //! [`start_result`] / [`read_result`] が行う（ホストでテストできるよう `cfg(any(ios, test))`）。

@@ -88,8 +88,7 @@ pub fn share_receive_show_effect(
     drive(state, sender, platform_share_receive(), platform_guide());
 }
 
-/// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が `mount_with_effect` へ渡す（#1519 で `fandhe-web-dom` から移した。
-/// 挙動は移す前と同じ）。受け口と 1 回限りの読み込みは公開入口（`crate::web::WebShareReceive`）と共有し、読んだら
+/// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が `mount_with_effect` へ渡す。受け口と 1 回限りの読み込みは公開入口（`crate::web::WebShareReceive`）と共有し、読んだら
 /// `?screen=share_receive_show` へ置き換える。effect は読み込みのたびに呼ばれるのでポーリングは要らない。
 /// `shutdown`・マウントごとの資源を持たないので `register_teardown()`・`on_mount_release` は使わない。
 #[cfg(target_arch = "wasm32")]

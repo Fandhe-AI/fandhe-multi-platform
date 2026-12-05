@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #129、Issue #653）「UWB による距離・方向」の effect ドライバ。
+//! 「UWB による距離・方向」の effect ドライバ。
 //! `fandhe_core::screens::uwb_ranging_show`（端末依存ゼロ）の `wanted` の立ち上がりで
 //! `crate::contract::UwbRanging::start`、立ち下がりで `stop` を呼び、測距中は
 //! [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -13,7 +13,7 @@
 //! [`ExchangeDeadline`] だけ（OS 側に別の期限を持たせない）。許可待ちは数えない。
 //! 距離は [`validate_distance_m`] を通った値だけを、[`StaleTracker`] が新しいと判定した間だけ出す。
 //!
-//! dispatch（[`platform_uwb_ranging`]）は全対象 OS の最終形。iOS は `ios.rs`、Android（GMS 依存で保留）・
+//! dispatch（[`platform_uwb_ranging`]）: iOS は `ios.rs`、Android（GMS 依存で保留）・
 //! macOS・Windows・Linux は `UnsupportedUwbRanging`。
 
 use std::sync::{Arc, Mutex};

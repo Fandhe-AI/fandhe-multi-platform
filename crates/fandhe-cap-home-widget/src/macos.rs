@@ -1,4 +1,4 @@
-//! Issue #1065（macOS）: ホーム画面ウィジェットの Apple 向け実装（機能 crate への移設は #1174）。
+//! ホーム画面ウィジェットの Apple 向け実装（macOS）。
 //! [`crate::HomeWidget`] を、App Group コンテナ内のファイル 1 つ（保存）と
 //! ホストアプリ経由の `reloadAllTimelines`（再描画要求）で満たす。`lib.rs` の macOS 経路から
 //! 呼ばれる。iOS（#1212）は同じ [`AppGroupHomeWidget`] に自分の再描画関数を渡して再利用する想定。
@@ -33,7 +33,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::{HomeWidget, HomeWidgetError, validate_text};
 
 /// 保存先ファイル名（`widget_text` を 16 進符号化した名前）。Swift 側の定数と一致させる。
-/// 旧実装（`FsStorage`）の保存済みファイルと互換にするため値は変えない。
+/// 保存済みのファイルと互換にするため値は変えない。
 pub const WIDGET_FILE_NAME: &str = "7769646765745f74657874";
 /// 一時ファイルを保存先の名前空間から分離するサブディレクトリ名。
 const TMP_SUBDIR: &str = ".fandhe-tmp";

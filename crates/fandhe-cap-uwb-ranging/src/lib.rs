@@ -1,4 +1,4 @@
-//! uwb-ranging の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。TODO: 役割・呼び出し元・守る範囲 / 守らない範囲を書く。
+//! uwb-ranging の機能 crate（REQ-21 / TASK-21.4、手順は `docs/operations/capability-crate-migration.md`）。TODO: 役割・呼び出し元・守る範囲 / 守らない範囲を書く。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `platform_uwb_ranging()` は状態型に依存しないため、
@@ -19,7 +19,7 @@ mod ios;
 
 pub use contract::*;
 pub use driver::platform_uwb_ranging;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::UwbRangingError;

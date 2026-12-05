@@ -1,11 +1,11 @@
-//! Phase 11（親 #186）型サンプル「デジタル身分証の提示要求」（Issue #958）の effect ドライバ。
+//! 「デジタル身分証の提示要求」の effect ドライバ。
 //! `fandhe_core::screens::digital_credentials`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。
 //! 契約と守る範囲は `crate::contract` のモジュール doc を参照。
 //!
 //! 全ネイティブ OS（macOS・Linux・Windows・iOS・Android）は同期で `Unsupported` を返す。
-//! **dispatch はこれが最終形**で、後続の子は触らない。ネイティブはワーカーを持たないため `RequestSlot` は使わない。
-//! Web（wasm32、#1510）は `navigator.credentials.get()` が Promise を返すため本経路を通らず、wasm32 にだけ置く
+//! ネイティブはワーカーを持たないため `RequestSlot` は使わない。
+//! Web（wasm32）は `navigator.credentials.get()` が Promise を返すため本経路を通らず、wasm32 にだけ置く
 //! `bridge`（`RequestSlot`）を [`begin_digital_credentials`] / [`poll_digital_credentials`] / [`discard_digital_credentials`] と、
 //! DOM 出力の画面用の同名の wasm32 版 `digital_credentials_effect`（`fandhe_platform_web::Applier` を受け取る）が共有する
 //! （`contract` の「Web（wasm32）」）。要求の発行は `web.rs`。
