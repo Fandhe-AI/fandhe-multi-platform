@@ -1,11 +1,11 @@
 //! 機能 crate「画面スリープ抑止」（screen-wake-lock）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ
 //! （`driver`）・OS 別実装（`android`・`ios`・`macos`・`windows`、`ios/*.m`・`macos/*.m`、
 //! `android/java/*`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が `driver::wake_lock_toggle_effect` を画面
 //! （`fandhe_core::screens::wake_lock_toggle`）の effect として登録し、Web の DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）は
-//! wasm32 版の同名の effect を渡す。Web（Screen Wake Lock API）は `web.rs` が実装し（#1512 で `fandhe-web-dom` から移した）、
+//! wasm32 版の同名の effect を渡す。Web（Screen Wake Lock API）は `web.rs` が実装し、
 //! wasm32 の [`begin_screen_wake_lock`] 系と DOM 出力の画面で使う。egui・`fandhe-device` には依存しない。
 //!
 //! 守る範囲と守らない範囲は [`ScreenWakeLock`] の契約（`contract.rs`）を参照。

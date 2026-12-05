@@ -1,4 +1,4 @@
-//! safe-area-insets の Web 経路（親 #105、Issue #447。#1485 で `fandhe-web-dom` から機能 crate へ移した）。
+//! safe-area-insets の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ [`read`] を使う。
 //! - 同期の入口 [`WebSafeArea`]: `driver::platform_safe_area_insets()` の wasm32 分岐が返す。

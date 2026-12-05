@@ -1,4 +1,4 @@
-//! 画面スリープの抑止（Phase 11 の拡充ループ、親 #1129、Issue #1278、対応表
+//! 画面スリープの抑止（対応表
 //! `docs/device/capabilities/screen-wake-lock.json`）。
 //!
 //! 扱う範囲は「アプリが前面にいる間、画面の自動消灯・スリープを止める / 戻す」ことだけ。
@@ -38,14 +38,14 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は `fandhe-web-dom` から本 crate の `web.rs` へ移した（#1512）。
+//! Web の実装は本 crate の `web.rs`。
 //! `navigator.wakeLock.request("screen")` と `WakeLockSentinel.release()` は Promise を返し、取得の失敗は reject でしか分からない。
 //! `set_keep_awake` の `Ok` を「効いている」の意味で返せないため、同期の `platform_screen_wake_lock()` は wasm32 でも
 //! [`UnsupportedScreenWakeLock`]。
 //!
-//! - 入口: 新しい `begin_screen_wake_lock(keep)` が要求 id を返し、`poll_screen_wake_lock(id)` が
+//! - 入口: `begin_screen_wake_lock(keep)` が要求 id を返し、`poll_screen_wake_lock(id)` が
 //!   `Option<Result<(), ScreenWakeLockError>>` を 1 度だけ返す。使わない要求は `discard_screen_wake_lock(id)` で捨てる。
-//!   いま効いているかは新しい `screen_wake_lock_held()`（同期）が、公開入口の sentinel の `released` で答える（[`ScreenWakeLock::is_held`] の Web 版）。
+//!   いま効いているかは `screen_wake_lock_held()`（同期）が、公開入口の sentinel の `released` で答える（[`ScreenWakeLock::is_held`] の Web 版）。
 //!   wasm32 以外の 4 関数は `Unsupported` / `None` / `false` / `false`（同期の [`ScreenWakeLock`] を使う）
 //! - begin は API を同期で呼んでから戻る。secure context でない・`navigator.wakeLock` か `request` が無い → `Err(Unsupported)`、
 //!   同期例外 → `Err(Internal)`。結果は届かない
@@ -78,7 +78,7 @@ pub trait ScreenWakeLock: Send + Sync {
     fn is_held(&self) -> bool;
 }
 
-/// 対象外 OS（Linux 等）・初期化失敗時のフォールバック。ダミーの成功実装へは倒さない。
+/// 実装の無い OS（Linux 等）・初期化失敗時のフォールバック。ダミーの成功実装へは倒さない。
 pub struct UnsupportedScreenWakeLock;
 
 impl ScreenWakeLock for UnsupportedScreenWakeLock {

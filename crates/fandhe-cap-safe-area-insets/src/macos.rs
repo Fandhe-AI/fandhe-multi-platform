@@ -1,4 +1,4 @@
-//! macOS 向けセーフエリア実装（Issue #444、親 #105）。
+//! macOS 向けセーフエリア実装。
 //! `macos/fandhe_macos_safe_area_insets.m`（窓の `contentView.safeAreaInsets`、`build.rs` が macOS
 //! ターゲットでコンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。
 //! `unsafe` はこの呼び出しに閉じる。`driver` の macOS 経路から呼ばれ、

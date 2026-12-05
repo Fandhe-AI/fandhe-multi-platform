@@ -1,10 +1,10 @@
-//! シリアルポート（ポートの一覧と、選んだポートでの 1 行の往復）の抽象（Phase 11 の拡充ループ、
-//! 対応表 `docs/device/capabilities/serial-port.json`、親 #131、Issue #670）。
+//! シリアルポート（ポートの一覧と、選んだポートでの 1 行の往復）の抽象（対応表
+//! `docs/device/capabilities/serial-port.json`）。
 //!
 //! 扱う範囲は「ポートを一覧し、選んだポートを固定設定（[`BAUD_RATE`] bps・8N1・フロー制御なし）で
 //! 開き、固定の 1 行 [`SEND_LINE`] を送って LF までの 1 行を受け、毎回閉じる」ことだけ。
-//! 設定の変更・連続受信・バイナリの往復・任意文字列の送信は扱わない。対象は macOS（#670）・
-//! Windows（#671）・Web（#672）。iOS・Android は対応表で `no`。
+//! 設定の変更・連続受信・バイナリの往復・任意文字列の送信は扱わない。対象は macOS・
+//! Windows・Web。iOS・Android は対応表で `no`。
 //! この crate の `driver` が専用ワーカー 1 本から [`SerialPorts::list`] と
 //! [`round_trip`] を呼ぶ（ブロッキングの契約）。Web は本モジュールの trait を使わず
 //! 本 crate の `web.rs` が `navigator.serial` で実装し、定数と失敗の意味だけを共有する（下の「Web（wasm32）」）。
@@ -45,11 +45,11 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は `fandhe-web-dom` から本 crate の `web.rs` へ移した（#1511）。
+//! Web の実装は本 crate の `web.rs`。
 //! Web Serial は Promise を返すため、同期の `platform_serial_port()` は wasm32 でも [`UnsupportedSerialPorts`]。Web に一覧は無く
 //! （`getPorts()` で許可済みのポートを黙って列挙しない）、利用者が選んだ 1 ポートでの 1 往復だけを扱う。
 //!
-//! - 入口: 新しい `begin_serial_port()` が要求 id を返し、`poll_serial_port(id)` が
+//! - 入口: `begin_serial_port()` が要求 id を返し、`poll_serial_port(id)` が
 //!   `Option<Result<ReceivedLine, SerialPortFailure>>` を 1 度だけ返す。使わない要求は `discard_serial_port(id)` で捨てる。
 //!   wasm32 以外の 3 関数は `Unsupported` / `None` / `false`（同期の [`SerialPorts`] と [`round_trip`] を使う）
 //! - begin は `navigator.serial.requestPort({ filters: [] })` を同期で呼んでから戻る（transient activation の前に `await` を
@@ -74,7 +74,7 @@
 //! - discard は記録を捨てる。選択の確定前はダイアログを閉じられないため、確定まで次の begin は busy で、確定してもポートを開かずに
 //!   終える。確定後は画面のマウント破棄と同じく保留中の読み書きを解き（reader の `cancel`・writer の `abort`）、後片付けを通す。
 //!   後片付けが済むまで次の begin は busy で、結果は id で照合して捨てる（取り消しの結果は届かない）
-//! - `pagehide` では取り消さない（移す前と同じ。bfcache・離脱時にブラウザがポートを閉じるかは推測のままで、守らない範囲）。
+//! - `pagehide` では取り消さない（bfcache・離脱時にブラウザがポートを閉じるかは推測のままで、守らない範囲）。
 //!   wasm32 にワーカーは無く、[`shutdown`](crate::shutdown) は何もしない
 //! - `getInfo()`・connect / disconnect イベント・受信バイト・例外の `message` は読まない・保持しない・出力しない
 
@@ -183,7 +183,7 @@ pub trait SerialPorts: Send + Sync {
     fn open(&self, name: &str) -> Result<Box<dyn SerialLink>, SerialPortFailure>;
 }
 
-/// 対象外 OS・スタブ・初期化失敗時のフォールバック。ダミーの成功実装へは倒さない。
+/// 実装の無い OS・初期化失敗時のフォールバック。ダミーの成功実装へは倒さない。
 pub struct UnsupportedSerialPorts;
 
 impl SerialPorts for UnsupportedSerialPorts {
@@ -244,7 +244,7 @@ pub fn failure_from_errno(errno: i32) -> SerialPortFailure {
     }
 }
 
-/// Win32 エラーコードを失敗種別へ写す（#671 が呼ぶ）。
+/// Win32 エラーコードを失敗種別へ写す（`windows.rs` が呼ぶ）。
 ///
 /// 対応は文書からの推測で、Windows 実機確認で確かめる（COM ポートが使用中のとき
 /// `ERROR_ACCESS_DENIED` が返る前提で `Busy` に寄せている）。

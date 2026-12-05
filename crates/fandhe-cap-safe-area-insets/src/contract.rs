@@ -1,10 +1,10 @@
-//! セーフエリア（ディスプレイ切り欠き・システムバー）の契約（Issue #444、親 #105）。
+//! セーフエリア（ディスプレイ切り欠き・システムバー）の契約。
 //! 画面の 4 辺について「OS が内容を置くなと言っている余白」を論理単位で取得するための
 //! 橋渡しで、本 crate の `driver` が間隔つきで
 //! [`SafeAreaSource::read`] を呼ぶ（pull 型。OS の変更通知は購読しない）。
-//! Web は本 crate の `web.rs` が viewport の `env(safe-area-inset-*)` を読む（#1485）。`window`・`document`・`body` が無い・
-//! `env()` 非対応は `Unsupported`、要素の作成・style 設定・計算済みスタイルの取得と解析の失敗、値域外は `Internal`。1 回の読み取りで探り用の要素を足して外すため、
-//! 毎フレームではなく [`READ_INTERVAL`] ごとに呼ぶ。
+//! Web は本 crate の `web.rs` が viewport の `env(safe-area-inset-*)` を読む。`window`・`document`・`body` が無い・
+//! `env()` 非対応は `Unsupported`、要素の作成・style 設定・計算済みスタイルの取得と解析の失敗、値域外は
+//! `Internal`。1 回の読み取りで探り用の要素を足して外すため、毎フレームではなく [`READ_INTERVAL`] ごとに呼ぶ。
 //!
 //! # 契約
 //!
@@ -60,7 +60,7 @@ pub trait SafeAreaSource: Send + Sync {
     fn read(&self) -> Result<Option<Insets>, SafeAreaInsetsError>;
 }
 
-/// 常に非対応を返す実装（未実装 OS の dispatch 先・スタブ）。
+/// 常に非対応を返す実装（実装の無い OS の dispatch 先）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedSafeArea;
 

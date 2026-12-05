@@ -1,13 +1,14 @@
-//! Android 向けセーフエリア実装（Issue #446、親 #105）。契約は `contract`、
+//! Android 向けセーフエリア実装。契約は `contract`、
 //! 呼び出し元は `driver` の Android 経路（dispatch は毎フレーム
 //! [`implementation`] を呼び、画面側が 1 秒間隔で `read` する pull 型）。
 //!
 //! # 値の出どころ
 //!
-//! 共通層 `HostInsets`（Java。`SafeAreaInsetsLifecycle` が `onHostStarted` で配り先を登録して取り付ける）の `ViewCompat.setOnApplyWindowInsetsListener`（`systemBars | displayCutout` の
-//! 合計）→ JNI `nativeOnWindowInsetsChanged` → `fandhe_platform_android` の static（物理 px、受信済みフラグつき）。
+//! 共通層 `HostInsets`（Java。`SafeAreaInsetsLifecycle` が `onHostStarted` で配り先を登録して取り付ける）の
+//! `ViewCompat.setOnApplyWindowInsetsListener`（`systemBars | displayCutout` の合計）
+//! → JNI `nativeOnWindowInsetsChanged` → `fandhe_platform_android` の static（物理 px、受信済みフラグつき）。
 //! 本モジュールは `fandhe_platform_android::window_insets_px` を pull で読み、
-//! `HostView::native_pixels_per_point()` で dp に換算する（#1327 で口を共通層へ移した。dispatch は変えていない）。
+//! `HostView::native_pixels_per_point()` で dp に換算する。
 //!
 //! # 結果
 //!

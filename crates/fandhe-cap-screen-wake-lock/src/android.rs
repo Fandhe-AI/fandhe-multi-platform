@@ -1,4 +1,4 @@
-//! Android 向け画面スリープ抑止実装（Issue #1280、親 #1129）。`driver.rs` の
+//! Android 向け画面スリープ抑止実装。`driver.rs` の
 //! Android 経路から呼ばれ、`FLAG_KEEP_SCREEN_ON` を Window に付け外しする。Java 側の SSOT は
 //! `ScreenWakeLockHelper`（結果コード・UI スレッドへの橋渡し）。
 //!

@@ -1,4 +1,4 @@
-//! Phase 11（親 #1129）型サンプル「画面スリープの抑止」（Issue #1278）の effect ドライバ。
+//! 「画面スリープの抑止」の effect ドライバ。
 //! `fandhe_core::screens::wake_lock_toggle`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::ScreenWakeLock` で抑止を取る / 外し、直後に
 //! [`ScreenWakeLock::is_held`] で実際に効いているかを読み戻して `CompletionSender` 経由で
@@ -12,18 +12,16 @@
 //! 紐づくため、取得と解除を同じスレッドで対にする必要がある（haptics の Windows ワーカー経路は
 //! 踏襲しない）。
 //!
-//! # 対応 OS と後続
+//! # 対応 OS
 //!
-//! macOS: `macos`、Windows: `windows`、iOS（#1279）:
-//! `ios`。Android（#1280）: `android`。
-//! dispatch・共通コア画面は本 PR で最終形にしてある。それ以外（Linux・wasm32）は
-//! `UnsupportedScreenWakeLock` 固定。
+//! macOS: `macos`、Windows: `windows`、iOS: `ios`、Android: `android`。
+//! それ以外（Linux・wasm32）は `UnsupportedScreenWakeLock` 固定。
 //!
 //! # Web（wasm32）
 //!
 //! 公開入口の [`begin_screen_wake_lock`] / [`poll_screen_wake_lock`] / [`discard_screen_wake_lock`] /
 //! [`screen_wake_lock_held`] と、DOM 出力の画面用の同名の wasm32 版 `wake_lock_toggle_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）を使う。
+//! （`fandhe_platform_web::Applier` を受け取る）が本 crate の `web.rs` を使う。
 //! 両者は sentinel と slot を共有しない（公開入口は `web::PUBLIC_KEY`、画面はマウントの id。`contract` の「Web（wasm32）」）。
 //! ネイティブ版の effect と `drive` は wasm32 から外す。
 
