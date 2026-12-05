@@ -25,7 +25,7 @@ pub enum PointerEventKind {
     Down,
     /// ポインタが離された（タップ終了・マウスボタン解放）。
     Up,
-    /// ポインタが移動した（本 issue のスコープではキャプチャ状態を変更しない）。
+    /// ポインタが移動した（キャプチャ状態を変更しない）。
     Move,
     /// OS 側のジェスチャ横取り等によるキャンセル。キャプチャを解放するのみ。
     Cancel,
@@ -82,8 +82,8 @@ impl PointerDispatcher {
     ///   キャプチャ中のキーがヒットテスト結果に含まれない・キャプチャなしの場合は
     ///   `None` を返し、キャプチャは解放する（press-and-drag-away で完全に外れて
     ///   離した場合にのみ発火しない一般的な挙動）。
-    /// - `Move`: キャプチャ状態を変更しない（本 issue のスコープでは hover 等の
-    ///   インタラクション状態遷移は扱わない。TASK-8.3-S2 / Issue #97 のスコープ）。
+    /// - `Move`: キャプチャ状態を変更しない（hover 等のインタラクション状態遷移は
+    ///   扱わない。TASK-8.3-S2 のスコープ）。
     /// - `Cancel`: キャプチャを解放するのみ。
     ///
     /// いずれの分岐も panic せず `None` を返せる設計にしている
@@ -207,7 +207,7 @@ mod tests {
     fn up_on_captured_target_confirms_click_even_when_overlapping_sibling_is_frontmost() {
         // captured 対象の手前に重なる別のキー付きウィジェット（front）が存在する場合でも、
         // captured 自体がまだヒットテスト結果に含まれていればクリックを確定させる
-        // （Cursor Bugbot 指摘: 最前面ヒットのみで判定すると、キャプチャ中ウィジェット上に
+        // （最前面ヒットのみで判定すると、キャプチャ中ウィジェット上に
         // 重なる／ネストした別ウィジェットが最前面になった際に press-and-drag-away 以外の
         // 正当なクリックまで取りこぼす）。
         let captured_region = HitRegion::leaf(rect(0.0, 0.0, 10.0, 10.0), "increment");

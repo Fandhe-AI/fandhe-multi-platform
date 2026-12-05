@@ -58,23 +58,21 @@ pub fn add_item(state: &mut SampleState) {
     state.items.push(label);
 }
 
-/// カウント値の表示文字列を取得する（`Node::DynamicText::get`、Issue #581）。
+/// カウント値の表示文字列を取得する（`Node::DynamicText::get`）。
 ///
 /// `.text()` は静的文字列のみを受け付け状態 `S` に追随しないため動的表示には使えない
-/// （screen.rs 参照）。以前は 1 件の `Node::Text` を返す `Node::List` で代用していたが、
+/// （screen.rs 参照）。1 件の `Node::Text` を返す `Node::List` で代用しないのは、
 /// `List` は「動的な子要素一覧」の契約を各バックエンド（`fandhe-web-dom` の
 /// `<ul><li>`・`fandhe-swiftui-bridge` の `SnapshotNode::List`）が前提にしており、
-/// 単一ラベルがリストとして誤って公開されていた（codex レビュー P1 指摘）。
-/// `Node::DynamicText` へ置き換え、状態非依存の `.text()` と対をなす形にする。
+/// 単一ラベルがリストとして誤って公開されるため。
 pub fn count_label(state: &SampleState) -> String {
     format!("カウント: {}", state.count)
 }
 
 /// 状態からリスト表示用の子ノード一覧を生成する（`Node::List::expand`）。
 ///
-/// S4（#20）マージにより `List` の定義は `items: fn(&S) -> Vec<String>` から
-/// `expand: fn(&S) -> Vec<Node<S>>` へ変わった。各項目は静的な `Node::Text` へ
-/// 変換して返す（子ノードの型は `Node<S>` 自身に固定される、node.rs 参照）。
+/// 各項目は静的な `Node::Text` へ変換して返す（`List::expand` の子ノードの型は
+/// `Node<S>` 自身に固定される、node.rs 参照）。
 pub fn expand_items(state: &SampleState) -> Vec<Node<SampleState>> {
     state.items.iter().cloned().map(Node::Text).collect()
 }
@@ -87,12 +85,12 @@ pub fn expand_items(state: &SampleState) -> Vec<Node<SampleState>> {
 /// `tests/sample_screen.rs`（結合テスト）の双方から参照される、TASK-1.1-S6 の
 /// 中心的な公開 API。
 ///
-/// カウント値表示（`.dynamic_text(count_label)`）は末尾に追加する（Issue #581）。
+/// カウント値表示（`.dynamic_text(count_label)`）は末尾に置く。
 ///
 /// 他クレート（`fandhe-swiftui-bridge` / `fandhe-web-dom`）のテストや `docs/ai/SCHEMA.md`
 /// の doctest は、本関数の構造（件数・添字・文言）を独立にハードコードせず、戻り値の
 /// `len()` / `title()` / 各 `Node` の `get` から都度導出すること。構造を変えたときに
-/// 更新する場所は本関数と `tests/sample_screen.rs` の 2 か所に一本化する（Issue #694）。
+/// 更新する場所は本関数と `tests/sample_screen.rs` の 2 か所に一本化する。
 pub fn sample_screen() -> Screen<SampleState> {
     Screen::new("サンプル画面")
         .text("代表 1 画面サンプル")
@@ -104,6 +102,4 @@ pub fn sample_screen() -> Screen<SampleState> {
 }
 
 // `sample_screen` の要素構成・件数・順序の検証は `tests/sample_screen.rs`
-// （`sample_screen_includes_text_button_and_list`）に統合済み。以前は本モジュール
-// にもほぼ同内容のユニットテストがあり重複していたため、公開 API のみを用いる
-// 結合テスト側に一本化した（Review 指摘対応）。
+// （`sample_screen_includes_text_button_and_list`）が公開 API のみで行う。

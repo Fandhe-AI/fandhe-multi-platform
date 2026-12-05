@@ -1,26 +1,18 @@
-//! リストのスクロール幾何ヘルパー（TASK-5.5-S5 / REQ-5、Issue #88）。
+//! リストのスクロール幾何ヘルパー（TASK-5.5-S5 / REQ-5）。
 //!
-//! 親 issue #83（リスト仮想化・再利用機構実装）の分解 sub-issue（5/5）。
-//! S1（可視範囲算出・ウィンドウイング設計、#84）が定めた設計文書
-//! （`docs/architecture/list-virtualization-architecture.md` §3.5）は、S5 の責務を
-//! 「総コンテンツ高さ `len * item_extent` を `egui::ScrollArea` へ明示し、可視範囲のみ
-//! 描画してもスクロールバーの長さ・位置が実項目数と整合すること」と定めている。
+//! 総コンテンツ高さ `len * item_extent` を `egui::ScrollArea` へ明示し、可視範囲のみ
+//! 描画してもスクロールバーの長さ・位置が実項目数と整合するようにする
+//! （`docs/architecture/list-virtualization-architecture.md` §3.5）。
+//! `Node::VirtualList` / `compute_visible_range` の型・API に依存しない自己完結の純粋関数とする。
 //!
-//! `recycle.rs`（S3・#86）と同じ判断（計画書 2 章のフォールバック）に従い、
-//! `Node::VirtualList` / `compute_visible_range`（S2・#85）の型・API に
-//! 一切依存しない自己完結の純粋関数として実装している。
-//!
-//! 呼び出し文脈: プラットフォームレイヤ（`fandhe-render-egui`）が毎フレーム
-//! [`total_content_extent`]（`ScrollArea` へ渡す総高さ）と
+//! 呼び出し文脈: プラットフォームレイヤ（`fandhe-render-egui` の `render_virtual_list`）が
+//! 毎フレーム [`total_content_extent`]（`ScrollArea` へ渡す総高さ）と
 //! [`clamp_scroll_offset`]（`ScrollArea` から得たオフセットの防御的クランプ）を呼ぶ。
-//! `render_screen` 側の `egui::ScrollArea::show_viewport` 統合は Issue #487（親 issue #83
-//! の残課題）で完了した（`crates/fandhe-render-egui/src/render.rs` の `render_virtual_list`
-//! 参照。両関数を `clamp_scroll_offset` → `compute_visible_range` の順で呼ぶ契約は
-//! `virtual_list.rs` モジュール doc も参照）。
+//! `clamp_scroll_offset` → `compute_visible_range` の順で呼ぶ契約は
+//! `virtual_list.rs` モジュール doc も参照。
 //!
-//! いずれの関数も `#![forbid(unsafe_code)]`（fandhe-core 既定方針）のもとで実装し、
-//! 非有限値（`NaN` / 無限大）・負値・オーバーフローを安全側の値へ丸めることで
-//! panic を排除する（panic を API 契約にしない、coding-rust.md のエラーハンドリング方針）。
+//! いずれの関数も非有限値（`NaN` / 無限大）・負値・オーバーフローを安全側の値へ丸め、
+//! panic を API 契約にしない（coding-rust.md のエラーハンドリング方針）。
 
 /// 項目数 `len` と 1 項目あたりの高さ `item_extent` から、リストの総コンテンツ高さを
 /// 算出する。

@@ -1,4 +1,4 @@
-//! ラジオボタンウィジェット `RadioButton<S>`（TASK-8.3-S22 / REQ-8、Issue #117）。
+//! ラジオボタンウィジェット `RadioButton<S>`（TASK-8.3-S22 / REQ-8）。
 //!
 //! 本モジュールは共通トレイト [`super::widget::Widget`] を実装する具体ウィジェット型
 //! `RadioButton<S>` を提供する。
@@ -10,19 +10,13 @@
 //! `get: ReadFn<S, usize>` が返す「グループの現在選択値」と一致するかどうかで
 //! 選択状態（`cached_selected`）を判定する。
 //!
-//! **将来拡張候補（out-of-scope-tracking.md 対象、PR 報告でユーザーへ報告）**:
-//! 選択肢値の汎用型化（`usize` → `V: PartialEq`）、専用 `RadioGroup` コンテナの
-//! 追加。いずれもスコープ外事項。
+//! **スコープ外（out-of-scope-tracking.md 対象）**: 選択肢値の汎用型化
+//! （`usize` → `V: PartialEq`）、専用 `RadioGroup` コンテナの追加。
 //!
-//! **`set` の実配線・イベント処理（Issue #118）**は本型を直接拡張するのではなく、
-//! 兄弟モジュールの [`super::RadioGroupWidget`] が担う別型として実現されている
-//! （`RadioButton<S>` 自体の `set` は契約明示のみで完結し、グループ全体の入力処理は
-//! `RadioGroupWidget` 側の責務）。`WidgetCatalog` 登録・テスト網羅拡充（S24、#119）は
-//! [`super::catalog`] への `radio_button` エントリ登録（[`super::catalog::WidgetCatalog::with_builtins`]）
-//! と、本モジュール・`tests/radio_button_widget.rs` のユニット/結合テストとして完了済み。
-//! カタログのプレビューは未配線契約（[`super::widget::Widget::sync_from_state`] が
-//! 共有参照走査へ未接続）のまま安全側（タイトル行のみ出力）で動作する仕様を維持している
-//! （全ウィジェット共通の横断課題であり本モジュール単独では解消しない）。
+//! グループ全体の入力処理は兄弟モジュールの [`super::RadioGroupWidget`]（別型）が担う。
+//! `RadioButton<S>` の `set` は `apply_value`（`ui::event::set_widget_value_at` 経由）が
+//! 呼ぶ。カタログのプレビューは未配線契約（[`super::widget::Widget::sync_from_state`]
+//! が共有参照走査へ未接続）のため安全側（タイトル行のみ出力）で動作する（全ウィジェット共通）。
 
 use super::widget::{
     AccessibilityRole, InteractionState, Measurement, PaintCommand, Widget, WidgetId,
@@ -61,8 +55,7 @@ pub struct RadioButton<S> {
     /// （REQ-13、環境キャプチャ不可）。同一グループの全 `RadioButton` が同じ `get` を
     /// 共有することで排他選択を表現する。
     get: ReadFn<S, usize>,
-    /// 選択時に自身の `value` を状態へ書き込む関数ポインタ。実際のイベント配線は
-    /// S23（#118）のスコープであり、契約（シグネチャ）のみを確定させる。
+    /// 選択時に自身の `value` を状態へ書き込む関数ポインタ（`apply_value` が呼ぶ）。
     set: WriteFn<S, usize>,
     /// [`Widget::sync_from_state`] が更新する選択状態キャッシュ（`is_selected()` が返す値）。
     cached_selected: bool,
@@ -150,7 +143,7 @@ impl<S> RadioButton<S> {
     /// 同一グループの全 `RadioButton<S>`（モジュール doc 参照）はこの `get` を共有するため、
     /// 関数ポインタのアドレス自体がグループ識別子として使える。`fandhe-web-dom` が
     /// `<input type="radio">` の `name` 属性を同一グループ間で揃えるために参照する
-    /// （Issue #999 レビュー指摘: name 未設定だと矢印キー選択・Tab 巡回が壊れる）。
+    /// （name 未設定だと矢印キー選択・Tab 巡回が壊れるため）。
     pub fn read_fn(&self) -> ReadFn<S, usize> {
         self.get
     }
@@ -267,9 +260,9 @@ impl<S: 'static> Widget<S> for RadioButton<S> {
     }
 
     /// `WidgetValue::Index` が自身の `value()` と一致するときのみ `write_fn()` へ
-    /// 書き込む（Issue #805 / 親 #804）。`WidgetId` の一致は呼び出し元
+    /// 書き込む。`WidgetId` の一致は呼び出し元
     /// `ui::event::set_widget_value_at` が本メソッド呼び出し前に確認済みのため、
-    /// ここでは行わない（id ガードは一元化する設計、レビュー指摘対応）。不一致は
+    /// ここでは行わない（id ガードは一元化する設計）。不一致は
     /// `ButtonClickedAt` の label ガードと同じ整合性検証（描画時と dispatch 時の状態
     /// 乖離による誤発火防止、A08 対策。id ガードに加えたグループ内選択肢の二段目）
     /// として `false` を返す。`Bool` / `Number` 等の型不一致も `false` を返す。

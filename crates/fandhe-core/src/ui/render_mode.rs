@@ -69,8 +69,8 @@ where
     ///
     /// 呼び出し側が構築前に一方のレンダラを独自に起動済みだった場合でも
     /// 「いかなる遷移列でも active なレンダラは常に高々 1 つ」という不変条件を型レベルで
-    /// 保証するため、構築時に両レンダラへ `deactivate` を呼んでから `current` を `None` にする
-    /// （Issue #81 レビュー指摘対応）。`deactivate` は「起動していないなら何もしない」冪等な
+    /// 保証するため、構築時に両レンダラへ `deactivate` を呼んでから `current` を `None` にする。
+    /// `deactivate` は「起動していないなら何もしない」冪等な
     /// 実装であることを [`RendererLifecycle`] の契約として前提にする。将来
     /// `fandhe-web-dom` 側で wasm32 結線（`RendererLifecycle` 実装）を追加する際も、
     /// この冪等性を満たすように実装すること。
@@ -221,7 +221,7 @@ mod tests {
 
     /// 構築前に一方のレンダラが独自に起動済みであっても、`new` が両レンダラへ
     /// `deactivate` を呼ぶため構築直後は両方非 active になることを検証する
-    /// （Issue #81 レビュー指摘: 呼び出し側の前提条件違反を型で吸収する）。
+    /// （呼び出し側の前提条件違反を型で吸収する）。
     #[test]
     fn new_deactivates_pre_activated_renderers() {
         let mut pre_activated_canvas = MockRenderer::default();
@@ -236,7 +236,7 @@ mod tests {
     }
 
     /// `canvas_mut` / `dom_mut` / `into_inner` が個々のレンダラへの直接アクセス経路として
-    /// 機能することを検証する（Issue #81 レビュー指摘: 駆動経路の脱出口）。
+    /// 機能することを検証する（駆動経路の脱出口）。
     #[test]
     fn accessors_expose_individual_renderers() {
         let mut switcher = ModeSwitcher::new(MockRenderer::default(), MockRenderer::default());

@@ -1,4 +1,4 @@
-//! テキストフィールドウィジェット `TextInput<S>`（TASK-8.3-S13 / REQ-8、Issue #108）。
+//! テキストフィールドウィジェット `TextInput<S>`（TASK-8.3-S13 / REQ-8）。
 //!
 //! 本モジュールは共通トレイト [`super::widget::Widget`] を実装する
 //! 具体ウィジェット型として `TextInput<S>` を提供する。
@@ -12,12 +12,9 @@
 //! （アクセシビリティロールは既存の [`super::widget::AccessibilityRole::TextInput`] を
 //! そのまま使うため名称も整合する）。
 //!
-//! **S14/S15 の消化状況**: 入力イベント処理・`InteractionState::apply` の配線は
-//! S14（#109、`text_field.rs` の `TextFieldWidget<S>` として新設。`TextInput<S>` 自体との
-//! 型統合は別作業のまま、`text_field.rs` モジュール doc §スコープ外参照）で完了した。
-//! `WidgetCatalog` への登録・テスト網羅拡充は S15（#110）で完了し、`catalog.rs` の
-//! `text_field` エントリはレガシー `Node::TextField` から本型（`TextInput<S>`）へ
-//! 差し替え済み（`catalog.rs` の `text_field_preview_screen` doc 参照）。
+//! 入力イベント処理・`InteractionState::apply` の配線は兄弟型 `TextFieldWidget<S>`
+//! （`text_field.rs`）が担う（本型との型統合は `text_field.rs` モジュール doc §スコープ外参照）。
+//! `catalog.rs` の `text_field` エントリは本型を使う（`text_field_preview_screen` doc 参照）。
 
 use super::widget::{
     AccessibilityRole, InteractionState, Measurement, PaintCommand, Widget, WidgetId,
@@ -558,8 +555,7 @@ mod tests {
 
     #[test]
     fn hit_test_returns_false_for_zero_size_at_origin() {
-        // 0 サイズの矩形は半開区間では常に非ヒットになる（閉区間だった旧実装では
-        // 原点がヒットしてしまう不整合があった）。
+        // 0 サイズの矩形は半開区間では常に非ヒットになる（閉区間だと原点がヒットする）。
         let input: TextInput<FormState> =
             TextInput::bound(WidgetId::from_raw(1), "メモ", get_note, set_note);
 
