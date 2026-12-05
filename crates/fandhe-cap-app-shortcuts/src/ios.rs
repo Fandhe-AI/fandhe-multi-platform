@@ -1,4 +1,4 @@
-//! iOS 向けアプリショートカット実装（Issue #425、親 #101）。
+//! iOS 向けアプリショートカット実装。
 //! `crates/fandhe-cap-app-shortcuts/src/driver.rs::platform` の iOS 経路から呼ばれ、契約は
 //! `fandhe_cap_app_shortcuts`。
 //!

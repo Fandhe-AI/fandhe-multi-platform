@@ -1,4 +1,4 @@
-//! accessibility-prefs の Web 経路（親 #1132、Issue #1311。#1485 で `fandhe-web-dom` から機能 crate へ移した）。
+//! accessibility-prefs の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ [`read`] を使う。
 //! - 同期の入口 [`WebAccessibilityPrefs`]: `driver::platform_accessibility_prefs()` の wasm32 分岐が返す。

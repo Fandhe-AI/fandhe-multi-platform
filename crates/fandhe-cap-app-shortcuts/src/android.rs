@@ -1,4 +1,4 @@
-//! Android 向けアプリショートカット実装（Issue #426、親 #101）。ランチャーのアイコン長押しに
+//! Android 向けアプリショートカット実装。ランチャーのアイコン長押しに
 //! 「デモを開く」を出す。`driver` の Android 経路からワーカースレッド（`ON_WORKER`）で呼ばれ、
 //! 契約は `crate::contract`。Java 側 `AppShortcutsHelper.install`（static）を JNI で同期に呼ぶ。
 //! 選ばれたショートカットは url-scheme の経路（`UrlSchemeLifecycle` → `UrlInbox`）に乗る（機能 crate 同士は Java でも結ばない）。

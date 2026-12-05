@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #101）型サンプル「アプリショートカット」（Issue #424）の
-//! effect ドライバ。`fandhe_core::screens::url_scheme_show`（端末依存ゼロ）へ、
+//! 型サンプル「アプリショートカット」の effect ドライバ。`fandhe_core::screens::url_scheme_show`（端末依存ゼロ）へ、
 //! `crate::contract::AppShortcuts` の登録結果を一度だけ注入する。
 //! `fandhe-gallery` の `screens/registry.rs` が url-scheme の effect の後に続けて呼ぶ（選ばれたショートカットの
 //! 受信は URL として url-scheme の `UrlInbox` に入るので、ここは「OS に出す側」だけ。
@@ -7,8 +6,8 @@
 //!
 //! # dispatch
 //!
-//! [`platform_app_shortcuts`] はネイティブの全 OS 分の最終形（macOS #424・iOS #425・Android #426・Windows #428）。ネイティブの分岐・
-//! `ON_WORKER` は変えない。Web（#427）は wasm32 分岐が本 crate の `web.rs` の実装を返す（#1519 で `fandhe-web-dom` から移した）。
+//! [`platform_app_shortcuts`] はネイティブの全 OS 分（macOS・iOS・Android・Windows）の分岐を持ち、
+//! Web は wasm32 分岐が本 crate の `web.rs` の実装を返す。
 //! DOM 出力の画面は同名の wasm32 版 `drive_app_shortcuts`（`fandhe_platform_web::Applier` を受け取る）が動かし、
 //! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
@@ -47,7 +46,7 @@ use fandhe_runtime::CompletionSender;
 #[cfg(not(target_arch = "wasm32"))]
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-/// Windows・Android は別スレッドで呼ぶ。後続の子は変えない。
+/// Windows・Android は別スレッドで呼ぶ。
 #[cfg(not(target_arch = "wasm32"))]
 const ON_WORKER: bool = cfg!(any(target_os = "windows", target_os = "android"));
 
@@ -181,7 +180,6 @@ pub fn drive_app_shortcuts(
 }
 
 /// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が url-scheme の wasm32 版 effect の前に呼ぶ
-/// （#1519 で `fandhe-web-dom` の `shortcut_status_effect` から移した。挙動は移す前と同じ）。
 /// 未注入のときだけ判定して 1 回注入する。Web の判定は副作用が無いので [`InstallCell`](crate::contract::InstallCell) は通さない。
 /// マウントごとの資源を持たないので `on_mount_release` は要らない。
 #[cfg(target_arch = "wasm32")]
@@ -336,7 +334,7 @@ mod tests {
         assert!(manifest.contains(&format!("\"{SHORTCUT_TITLE}\"")));
     }
 
-    /// Web の判定（`web.rs`）から画面の区分への写しが移す前の web-dom の `classify_shortcut` と同じであること。
+    /// Web の判定（`web.rs`）の 3 結果（非対応・失敗・宣言済み）が画面の区分へ写ること。
     #[test]
     fn web_outcomes_map_to_previous_screen_statuses() {
         for (secure, has_manifest, want) in [

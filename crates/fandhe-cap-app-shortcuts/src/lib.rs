@@ -1,10 +1,10 @@
 //! app-shortcuts（アプリショートカット: Dock メニュー・ホーム画面長押し・ジャンプリスト・ランチャーの長押し）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。「デモを開く」1 項目を OS へ出す。選ばれたショートカットは
+//! （REQ-21 / TASK-21.4）。「デモを開く」1 項目を OS へ出す。選ばれたショートカットは
 //! 固定の URL（`fandhe://shortcut/open-demo`）として url-scheme の受信箱へ入り、検査は url-scheme の `UrlInbox` が行う。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS は `macos` と `macos/*.m`、
 //! iOS は Info.plist の静的宣言、Android は `android` と `android/java`、Windows は `windows`、Web は manifest の `shortcuts` の
-//! 宣言を確かめる `web`（#1519 で `fandhe-web-dom` から移した。契約は `contract` の「Web（wasm32）」））を 1 つに集める。
+//! 宣言を確かめる `web`（契約は `contract` の「Web（wasm32）」））を 1 つに集める。
 //! 画面の状態型・定数を参照してよいのは `driver` だけ（契約と OS 実装は [`ShortcutSpec`] を引数で受ける）。
 //! 入口 `pub fn platform_app_shortcuts()` は状態型に依存しないため、
 //! フレームワークの外のアプリも使える。

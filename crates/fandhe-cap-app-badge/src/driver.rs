@@ -1,15 +1,13 @@
-//! Phase 11（親 #1141）型サンプル「バッジの設定」（Issue #1360）の effect ドライバ。
+//! 型サンプル「バッジの設定」の effect ドライバ。
 //! `fandhe_core::screens::app_badge_set`（端末依存ゼロ）の要求を観測し、値を
 //! `crate::contract::BadgeValue` で検査してから OS へ渡し、結果を `CompletionSender`
 //! 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、`fandhe-cap-photo-library` の `driver.rs`
 //! と同型）。契約と守る範囲は `fandhe_cap_app_badge` のモジュール doc を参照。
 //!
-//! - iOS（#1361）/ Android（#1362）: コールバック型のため pull 型 [`bridge`]（`RequestSlot`
+//! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot`
 //!   の facade）で毎フレーム `drive_callback` が結果を反映する。画面の外の入口（同期の [`platform_app_badge`] と
-//!   打ち切れる [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`]）も同じ slot を使う。各 OS モジュールが実装済み。
-//!   **dispatch はここで最終形にしてあり、
-//!   後続 issue は OS 別モジュールだけを埋める**
-//! - Web（wasm32、#1509）: [`begin_app_badge`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `app_badge_set_effect`
+//!   打ち切れる [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`]）も同じ slot を使う。
+//! - Web（wasm32）: [`begin_app_badge`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `app_badge_set_effect`
 //!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う。`setAppBadge` の呼び出しは `web.rs`
 //! - macOS / Windows / それ以外: [`AppBadge`] を UI スレッドで同期に呼ぶ。Linux は
 //!   `UnsupportedAppBadge` で「非対応」を表示する
@@ -396,7 +394,7 @@ pub fn app_badge_set_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

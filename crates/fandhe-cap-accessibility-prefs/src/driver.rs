@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1132、Issue #1308）「アクセシビリティ設定の追従」の effect ドライバ。
+//! 「アクセシビリティ設定の追従」の effect ドライバ。
 //! `crate::contract::AccessibilityPrefsSource` を一定間隔で読み、結果を
 //! `fandhe_core::screens::accessibility_prefs_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
@@ -8,9 +8,8 @@
 //! （視差軽減オン）は状態が変わらなければ送信を省くが、次の読み取りまでの再描画を必ず予約する
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
-//! dispatch（[`platform_accessibility_prefs`]）は全対象 OS の最終形。iOS は本 crate の `ios.rs`
-//! （#1309）、Android は本 crate の `android.rs`（#1310）、Web は本 crate の `web.rs`（#1311。#1485 で
-//! `fandhe-web-dom` から移した）が返す。
+//! dispatch（[`platform_accessibility_prefs`]）は全対象 OS 分。iOS は本 crate の `ios.rs`、
+//! Android は `android.rs`、Web は `web.rs` が返す。
 //!
 //! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、tick は
 //! `web.rs` の `setInterval` が刻み、経過時間は `performance.now()` で測る（`std::time::Instant` は wasm32 で
@@ -262,7 +261,7 @@ mod tests {
         )
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");

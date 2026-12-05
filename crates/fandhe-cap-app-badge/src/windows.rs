@@ -1,4 +1,4 @@
-//! Windows 向けバッジ実装（Issue #1360、#29）。`ITaskbarList3::SetOverlayIcon` でメインウィンドウの
+//! Windows 向けバッジ実装。`ITaskbarList3::SetOverlayIcon` でメインウィンドウの
 //! タスクバーボタンに件数（1〜9999）を数字入りの 16x16 アイコンとして重ねる（0 は外す）。
 //! タスクバー進捗（`SetProgressValue`）は使わず、`set` は進捗を触らない（併用しない）。
 //! HWND は `fandhe_platform_windows::window()` と共通。`fandhe-cap-app-badge/src/driver.rs` の Windows 経路から
