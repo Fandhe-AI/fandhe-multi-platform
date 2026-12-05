@@ -1,7 +1,7 @@
 //! 値が届かない時間の追跡（ar・compass-heading・environment-sensors が共有する純関数・定数）。
 //!
 //! 方位の契約（`Compass`・`Heading`・`Accuracy`・`CompassFailure`・`READ_INTERVAL`・`normalize_heading` など）は
-//! `fandhe-cap-compass-heading` が持つ。ここに残すのは、2 機能以上が使う OS に触れない部品だけ
+//! `fandhe-cap-compass-heading` が持つ。ここにあるのは、2 機能以上が使う OS に触れない部品だけ
 //! （`docs/architecture/consumer-app-structure.md` §8）。`fandhe-cap-compass-heading` の `contract` が再公開する。
 
 /// 購読を始めてから（または値なしに戻ってから）この時間、値が届かなければ失敗とする。

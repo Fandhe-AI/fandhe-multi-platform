@@ -1,7 +1,7 @@
-//! カメラのライブ映像の縮小の部品（OS に触れない純関数。Phase 11 の拡充ループ、親 #168、Issue #812）。
+//! カメラのライブ映像の縮小の部品（OS に触れない純関数）。
 //!
 //! 機能の契約（`CameraPreview`・`PreviewSession`・イベント・ズームなど）は `fandhe-cap-camera-preview-stream` が持つ。
-//! ここに残すのは、2 機能以上が使う縮小の部品だけ（`docs/architecture/consumer-app-structure.md` §8。機能 crate 同士を
+//! ここにあるのは、2 機能以上が使う縮小の部品だけ（`docs/architecture/consumer-app-structure.md` §8。機能 crate 同士を
 //! 依存させない）。`fandhe-cap-ar` は AR の映像の縮小に、`fandhe-web-dom` は Web の `getUserMedia` の映像の縮小に使い、
 //! `fandhe-cap-camera-preview-stream` は各 OS 実装の縮小に使う（再公開する）。
 //!

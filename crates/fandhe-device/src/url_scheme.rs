@@ -1,4 +1,4 @@
-//! カスタム URL scheme の受信（Phase 11 の拡充ループ、親 #1116、Issue #1215）。
+//! カスタム URL scheme の受信。
 //!
 //! 扱う範囲は「OS から push で届いた URL 文字列を検査し、最新 1 件を保持して画面が
 //! 読めるようにする」ところまで。パース・ルーティングはしない（対応表
@@ -6,7 +6,7 @@
 //! 本モジュールは OS に触れない部品（検査・受信箱）だけを持つ。機能の契約（`UrlScheme` trait）・
 //! effect ドライバ・各 OS 実装は `fandhe-cap-url-scheme`（`UrlScheme` はそこで再公開する）。
 //! deep-link・file-association・web-auth-session・in-app-browser・Web 実装が同じ検査を使うため、
-//! 機能 crate 同士の依存を作らず、ここに残して共有する（`capability-crate-migration.md` §23）。
+//! 機能 crate 同士の依存を作らず、ここに置いて共有する（`capability-crate-migration.md` §23）。
 //! `RequestSlot` 型（要求 1 件に結果 1 件）ではなく、OS が任意のタイミングで書き込む継続配信型として扱う。
 //!
 //! # 契約（各 OS 実装・呼び出し元が守る不変条件）
@@ -27,7 +27,7 @@
 //!
 //! # 各 OS の届き方（同じ契約で扱う）
 //!
-//! - macOS（Issue #1215）: Apple Event `kAEGetURL`。イベントループ開始前にハンドラを登録する。
+//! - macOS: Apple Event `kAEGetURL`。イベントループ開始前にハンドラを登録する。
 //!   winit 0.30 は自前の application delegate を登録し、差し替えると panic する。Apple Event
 //!   ハンドラ方式は delegate に触れないため、その delegate と衝突しない
 //! - iOS: シーン無しの delegate の `application:openURL:options:` と、起動通知の `launchOptions`
@@ -45,7 +45,7 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-/// URL の検査に通らなかった（`InvalidUrl` の後継、#1194）。値は固定の識別子で、URL は含めない。
+/// URL の検査に通らなかった。値は固定の識別子で、URL は含めない。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("入力が不正です: {0}")]
 pub struct InvalidUrl(pub &'static str);

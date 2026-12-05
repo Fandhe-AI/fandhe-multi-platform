@@ -1,4 +1,4 @@
-//! 符号化済みのサンプルを MP4（ISO BMFF）へ包む書き出し（mux）の共有部品（Issue #1514）。
+//! 符号化済みのサンプルを MP4（ISO BMFF）へ包む書き出し（mux）の共有部品。
 //!
 //! Web の WebCodecs はコンテナを作らないため、機能 crate `fandhe-cap-media-transcode`（AAC → m4a）と
 //! `fandhe-cap-video-transcode`（H.264 → MP4）の `web.rs` が、符号化チャンクのバイト列と `decoderConfig.description`

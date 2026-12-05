@@ -1,8 +1,8 @@
-//! 画面のスポイト（色の取得）の契約（Phase 11 の拡充ループ、親 #148、Issue #762）。
+//! 画面のスポイト（色の取得）の契約。
 //!
 //! 利用者が画面上で選んだ 1 点の色を sRGB の `#rrggbb` で返す。呼び出し元は
 //! `fandhe-cap-eye-dropper` の effect ドライバ（`driver`、macOS）と、
-//! Web 子（#763）の `fandhe-web-dom`。既存 id の color-picker（色選択ダイアログ）とは別機能。
+//! Web 子の `fandhe-web-dom`。既存 id の color-picker（色選択ダイアログ）とは別機能。
 //!
 //! # 結果の区別（嘘の成功を作らない）
 //!
@@ -50,7 +50,7 @@
 //! 拾った色（フィンガープリントに使える）と例外の `message` はログ・エラーメッセージに出さず、
 //! 永続化しない。
 
-/// 色の取得の失敗（`DeviceError` の後継、#1194）。使うバリアントだけを持つ。
+/// 色の取得の失敗。使うバリアントだけを持つ。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PickColorError {
     /// 利用者の取り消し。

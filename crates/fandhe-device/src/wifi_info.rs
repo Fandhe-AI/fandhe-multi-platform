@@ -1,6 +1,6 @@
 //! Wi-Fi の電源状態の判定（Windows の wifi-info と wifi-connect が共有する純関数）。
 //!
-//! 機能の契約（`WifiInfo`・`Ssid`・`normalize_nearby` など）は `fandhe-cap-wifi-info` が持つ。ここに残すのは、
+//! 機能の契約（`WifiInfo`・`Ssid`・`normalize_nearby` など）は `fandhe-cap-wifi-info` が持つ。ここにあるのは、
 //! 2 機能以上が使う OS に触れない部品だけ（`docs/architecture/consumer-app-structure.md` §8）。機能 crate 同士を
 //! 依存させないため、`fandhe-cap-wifi-info` と `fandhe-cap-wifi-connect` はどちらもここを参照する。
 

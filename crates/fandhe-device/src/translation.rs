@@ -1,5 +1,5 @@
-//! 端末内翻訳が使う純粋な検証だけを置く（Issue #1330）。契約・OS 実装・ドライバは機能 crate
-//! `fandhe-cap-translation` へ移した。ここに残すのは、他の機能 crate（`fandhe-cap-spell-check`）も使う
+//! 端末内翻訳が使う純粋な検証だけを置く。契約・OS 実装・ドライバは機能 crate
+//! `fandhe-cap-translation` が持つ。ここにあるのは、他の機能 crate（`fandhe-cap-spell-check`）も使う
 //! 言語タグの構文検査だけで、`fandhe-device` から機能 crate へは依存させない
 //! （`docs/architecture/consumer-app-structure.md` §8、`docs/operations/capability-crate-migration.md` §7）。
 

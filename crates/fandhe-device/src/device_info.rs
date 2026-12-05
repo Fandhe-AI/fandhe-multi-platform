@@ -1,7 +1,7 @@
 //! OS が返した文字列の整形（多数の機能 crate が共有する純関数）。
 //!
 //! 端末情報の契約（`DeviceInfo`・`DeviceInfoSnapshot`・`require_any`）は `fandhe-cap-device-info` が持つ。
-//! ここに残すのは、2 機能以上が使う OS に触れない部品だけ（`docs/architecture/consumer-app-structure.md` §8）。
+//! ここにあるのは、2 機能以上が使う OS に触れない部品だけ（`docs/architecture/consumer-app-structure.md` §8）。
 //! `fandhe-cap-device-info` の `contract` が再公開するため、どちらの経路からも同じ関数を呼べる。
 
 /// 文字列項目の長さ上限（文字数）。
