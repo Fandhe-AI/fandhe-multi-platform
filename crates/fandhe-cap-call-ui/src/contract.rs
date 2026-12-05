@@ -1,7 +1,6 @@
-//! Phase 11 の拡充ループ（親 #87、Issue #276）: 疑似着信を OS の着信 UI に出し、応答・拒否・終了の
-//! 結果を画面へ返す契約。`driver.rs`（effect ドライバ）が
-//! [`CallUi::report_incoming`] / [`CallUi::end`] を呼び、各 OS 実装（iOS: CallKit = #277、
-//! Android: self-managed `ConnectionService` = #278）が本トレイトを実装する。macOS・Windows・Web は
+//! 疑似着信を OS の着信 UI に出し、応答・拒否・終了の結果を画面へ返す契約。`driver.rs`（effect ドライバ）が
+//! [`CallUi::report_incoming`] / [`CallUi::end`] を呼び、各 OS 実装（iOS: CallKit、
+//! Android: self-managed `ConnectionService`）が本トレイトを実装する。macOS・Windows・Web は
 //! 対象外で [`UnsupportedCallUi`] 固定。
 //!
 //! 範囲は「アプリ内の操作で疑似着信を 1 件出し、結果を返す」ことのみ。固定の発信者名を使う。
@@ -99,12 +98,12 @@ pub type CallUiSink = Arc<dyn Fn(CallUiEvent) -> bool + Send + Sync>;
 
 /// 着信 UI の契約（プロセスに 1 つ）。
 ///
-/// # Android の通知の許可待ち（Issue #287）
+/// # Android の通知の許可待ち
 ///
 /// API 33+ で通知（`POST_NOTIFICATIONS`）が未許可のとき、要求を失敗で確定せず、許可ダイアログの結果を待つ。
 ///
 /// - 公開 API は変えない: [`CallUiEvent`]・[`CallUiSink`]・[`CallUi`] のシグネチャに許可待ちの合図を足さない。
-///   利用者に見えるのは今まで通り [`CallUiEvent::Ringing`] か `Failed { PermissionDenied }` だけ
+///   利用者に見えるのは [`CallUiEvent::Ringing`] か `Failed { PermissionDenied }` だけ
 /// - 合図の道: OS 側（`android.rs`、同じ crate）はドライバの `pub(crate)` の関数
 ///   `permission_requested(call_id)`（ダイアログを出した）・`permission_granted(call_id)`（許可された）を
 ///   直に呼ぶ。sink は通さない。呼ぶのは sink と同じく OS 側のロックの内側で、現在の `call_id` のときだけ
@@ -122,7 +121,7 @@ pub type CallUiSink = Arc<dyn Fn(CallUiEvent) -> bool + Send + Sync>;
 /// - 拒否: ダイアログで拒否された（戻る操作で閉じた・以前の拒否で OS が尋ねずに返した、を含む）ら
 ///   `Failed { PermissionDenied }`。成功にしない
 /// - 尋ねられないとき: `Activity` が前景（`RESUMED`）でない、またはダイアログを出せなかったときは、
-///   許可待ちに入らず `Failed { PermissionDenied }` で確定する（今の挙動のまま）
+///   許可待ちに入らず `Failed { PermissionDenied }` で確定する
 /// - 取消: 許可待ちの間に [`CallUi::end`]・次の要求による差し替え・`Activity` の破棄が起きたら、その要求は
 ///   閉じる（破棄では報告しない。ドライバ側は `reset_pending_tracking` で揃う）。後から届いた許可の結果で
 ///   着信を出さない。ダイアログの結果は、届いた時点で許可待ちの要求（`call_id` が現在値のもの）にだけ効く。

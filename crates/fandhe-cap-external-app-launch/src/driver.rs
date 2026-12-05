@@ -1,4 +1,4 @@
-//! Phase 11（親 #176）型サンプル「電話発信・地図など他アプリの起動」（Issue #861）の effect ドライバ。
+//! 型サンプル「電話発信・地図など他アプリの起動」の effect ドライバ。
 //! `fandhe_core::screens::external_app_launch_show`（端末依存ゼロ）の要求を観測し、操作を
 //! `crate::contract::LaunchTarget` へ写して OS へ渡し、結果を
 //! `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、
@@ -7,10 +7,9 @@
 //!
 //! - macOS・Windows: [`ExternalAppLaunch`] を UI スレッドで同期に呼ぶ
 //! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
-//!   `drive_callback` が結果を反映する。iOS は実装済み（#862）、Android は (b-android) が埋めるまでスタブ
-//!   （`Unsupported`）。**dispatch はここで最終形にしてあり、後続 issue は OS 別モジュールだけを埋める**
-//! - Web（wasm32）: `web.rs` の `WebExternalAppLaunch`（`location.href` へ固定の URI、#864。#1490 で `fandhe-web-dom` から
-//!   移した）を同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す
+//!   `drive_callback` が結果を反映する。iOS は `ios`、Android は `android` が実装する。
+//!   **dispatch はここで最終形にしてあり、OS 別モジュールだけを埋める**
+//! - Web（wasm32）: `web.rs` の `WebExternalAppLaunch`（`location.href` へ固定の URI）を同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す
 //! - Linux・それ以外: `UnsupportedExternalAppLaunch` で「非対応」を表示する
 
 use crate::contract::{LaunchOutcome, LaunchTarget};
@@ -314,7 +313,7 @@ pub fn external_app_launch_show_effect(
     applier.apply(move |s| finish_launch(s, generation, outcome));
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -336,7 +335,7 @@ mod tests {
         fn wake_after(&self, _delay: std::time::Duration) {}
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");

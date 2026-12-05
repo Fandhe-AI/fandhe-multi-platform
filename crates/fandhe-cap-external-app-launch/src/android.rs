@@ -1,4 +1,4 @@
-//! Android 向け「電話発信・地図など他アプリの起動」実装（親 #176、Issue #863）。`driver.rs` の
+//! Android 向け「電話発信・地図など他アプリの起動」実装。`driver.rs` の
 //! Android 経路（dispatch）から呼ばれる。Java 側 `ExternalAppLaunchHelper` が固定の 2 種
 //! （電話 `ACTION_DIAL`・地図 `ACTION_VIEW`）を `startActivity` で開く。契約の SSOT は
 //! `crate::contract`。

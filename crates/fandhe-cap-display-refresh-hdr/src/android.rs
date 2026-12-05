@@ -1,4 +1,4 @@
-//! Android 向け「画面のリフレッシュレート・HDR・広色域」（親 #177、Issue #872）。
+//! Android 向け「画面のリフレッシュレート・HDR・広色域」。
 //! `driver.rs` の Android 経路から、egui スレッドが押下ごとに
 //! 同期で 1 回呼ぶ。契約の SSOT は `crate::contract`。
 //!

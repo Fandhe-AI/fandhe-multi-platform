@@ -1,4 +1,4 @@
-//! display-refresh-hdr の Web 経路（Issue #873、親 #177。#1485 で `fandhe-web-dom` から機能 crate へ移した）。
+//! display-refresh-hdr の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //! - 同期の入口 [`WebDisplayRefreshHdr`]: `driver::platform_display_refresh_hdr()` の wasm32 分岐が返し、

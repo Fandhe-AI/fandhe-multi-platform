@@ -1,4 +1,4 @@
-//! iOS 向け「電話発信・地図など他アプリの起動」（親 #176、Issue #862）。`driver.rs` の
+//! iOS 向け「電話発信・地図など他アプリの起動」。`driver.rs` の
 //! iOS 経路（dispatch）から呼ばれ、`ios/fandhe_ios_external_app_launch.m` の
 //! `UIApplication.openURL:options:completionHandler:` へ固定 URL を渡す。結果は completion から
 //! [`fandhe_rust_external_app_launch_outcome`] 経由で `bridge::deliver` に届く。契約の SSOT は

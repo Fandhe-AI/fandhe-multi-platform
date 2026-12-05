@@ -1,4 +1,4 @@
-//! Windows 向け画面のリフレッシュレート・HDR・広色域実装（Issue #870）。
+//! Windows 向け画面のリフレッシュレート・HDR・広色域実装。
 //! `driver.rs` の Windows 経路から呼ばれ、Win32 / DXGI を UI スレッドから
 //! 同期で 1 回ずつ呼ぶ（package identity・管理者権限は不要）。契約は
 //! `crate::contract`。

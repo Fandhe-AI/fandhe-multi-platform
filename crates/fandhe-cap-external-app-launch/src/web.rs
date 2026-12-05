@@ -1,4 +1,4 @@
-//! external-app-launch の Web 経路（Issue #864、親 #176。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! external-app-launch の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //! - 同期の入口 [`WebExternalAppLaunch`]: `driver::platform_external_app_launch()` の wasm32 分岐が返し、
