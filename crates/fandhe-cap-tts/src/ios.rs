@@ -1,4 +1,4 @@
-//! iOS 向け読み上げ実装（`AVSpeechSynthesizer`、Issue #866）。`crate::driver` の `platform_tts` が iOS 経路で
+//! iOS 向け読み上げ実装（`AVSpeechSynthesizer`）。`crate::driver` の `platform_tts` が iOS 経路で
 //! [`IosTts`] を返す。`ios/fandhe_ios_tts.m` を `unsafe extern "C"` 2 関数で呼び、`AVSpeechSynthesizerDelegate` の完了を
 //! `fandhe_rust_tts_outcome`（`.m` から呼ばれる受け口）で受けて [`TtsOutcome`] を解決する。呼び出し元は driver の
 //! TTS ワーカースレッド（`worker_loop`）と、公開入口 `platform_tts()` を使う任意のスレッド。`speak`/`stop` の Rust 側は
@@ -187,8 +187,7 @@ extern "C" fn fandhe_rust_tts_outcome(generation: u64, _cancelled: i32) {
 /// はアプリ終了時に main スレッドから TTS ワーカーへ要求を送りその完了を待つため
 /// （`driver.rs::shutdown` 参照）、ここで `dispatch_sync(main, ...)` の
 /// ような main スレッドへの同期委譲を挟むと、main が完了を待つ一方でワーカーの
-/// 処理が main の空き待ちになる相互待ち（デッドロック）が起こり得る
-/// （#866 実装計画 §3-2）。
+/// 処理が main の空き待ちになる相互待ち（デッドロック）が起こり得る。
 ///
 /// 世代 id の採番元は static [`NEXT_TTS_GENERATION`] にする: 結果の保持先 [`TTS_OUTCOME`] が
 /// プロセス全体で 1 個のため、インスタンス毎に採番すると複数の `IosTts`（`Tts` は公開 API で誰でも

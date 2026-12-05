@@ -1,6 +1,6 @@
-//! Android の共通層（TASK-21.2、Issue #1166）。
+//! Android の共通層（TASK-21.2）。
 //!
-//! 機能 crate が egui に依存しないよう、Android の機能実装が共通で要る 3 点だけを
+//! 機能 crate が egui に依存しないよう、Android の機能実装が共通で要る部品だけを
 //! レンダラ非依存で切り出した crate。依存方向は `fandhe`・機能 crate → 本 crate
 //! の一方向で、egui / eframe / winit は参照しない。
 //!
@@ -9,7 +9,7 @@
 //! - [`with_activity`]: JavaVM への attach と Activity 取得の定型（`unsafe` はここに閉じる）
 //! - [`with_activity_class`]: 上に加え、機能の Java クラスを解決して static メソッドを呼ぶ定型
 //!
-//! - [`window_insets_px`]: `HostInsets`（Java）が decorView の insets リスナーから送る物理 px の読み出し（#1327）
+//! - [`window_insets_px`]: `HostInsets`（Java）が decorView の insets リスナーから送る物理 px の読み出し
 //!
 //! Java 側の共有クラス（`RequestTracker`・`FeatureLifecycleProvider`・`HostInsets`・`HostInput`、`android/java`）も本 crate が持つ。
 //! 機能 crate の宣言ではなくこの crate の宣言（`[package.metadata.fandhe]`）が srcDirs に載せる。
@@ -145,15 +145,15 @@ pub fn read_bounded_string(
 /// `HostInsets`（Java）が JNI 経由で書き込む window insets（物理 px、systemBars | displayCutout）。
 ///
 /// `AndroidApp::content_rect()` は GameActivity 経路（android-activity 0.6.1）で insets を反映せず
-/// 常に画面全体を返すため（Issue #579 の実機確認）、Java 側リスナー → JNI で受ける。呼び出し元は
-/// `fandhe` の入口（描画の余白、`src/entry/android.rs`）と safe-area-insets の機能（#1327 で旧 `MainActivity` 経路から移した）。
+/// 常に画面全体を返すため（実機で確認済み）、Java 側リスナー → JNI で受ける。呼び出し元は
+/// `fandhe` の入口（描画の余白、`src/entry/android.rs`）と safe-area-insets の機能。
 /// 4 本を個別に読み書きするため組としての原子性は無い。UI スレッドの書き込み中に描画スレッドが読むと
 /// 新旧混在になり得るが、ずれは最大 1 フレームで次の読み出しで自己修正される（見た目のみ）。
 static INSET_LEFT: AtomicI32 = AtomicI32::new(0);
 static INSET_TOP: AtomicI32 = AtomicI32::new(0);
 static INSET_RIGHT: AtomicI32 = AtomicI32::new(0);
 static INSET_BOTTOM: AtomicI32 = AtomicI32::new(0);
-/// insets を 1 回でも受け取ったか。初期値 0 と「本当に 0」を区別する印（Issue #446）。
+/// insets を 1 回でも受け取ったか。初期値 0 と「本当に 0」を区別する印。
 static INSET_RECEIVED: AtomicBool = AtomicBool::new(false);
 
 /// 受信済みなら insets を物理 px の `[top, right, bottom, left]` で返し、未受信なら `None`。

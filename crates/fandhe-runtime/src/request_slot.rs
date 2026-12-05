@@ -1,7 +1,7 @@
 //! request/response 型端末機能（`fandhe-cap-share-sheet` の `driver.rs` / `fandhe-cap-biometric-auth` の `driver.rs` /
-//! `fandhe-cap-file-picker` の `driver.rs`）共通の「要求 1 件の追跡」（pull 型 bridge、Issue #943 /
-//! 親 #941）。3 機能がそれぞれ逐語コピーしていた `Mutex<Option<Pending>>` +
-//! `AtomicU64` 採番 + `snapshot`/`clear`/`reset` をここへ一本化する。
+//! `fandhe-cap-file-picker` の `driver.rs`）共通の「要求 1 件の追跡」（pull 型 bridge）。
+//! `Mutex<Option<Pending>>` + `AtomicU64` 採番 + `snapshot`/`clear`/`reset` を機能ごとに
+//! 持たず、ここへ集約する。
 //!
 //! [`RequestSlot`] は `CompletionSender` も画面の `generation` も保持しない
 //! pull 型: OS 側コールバックは結果を置くだけで、画面への反映は毎フレームの
@@ -11,14 +11,13 @@
 //! 変換（`to_outcome`）は facade 側に残す（`RequestSlot` は変換済みの値を
 //! 格納するだけ）。
 //!
-//! レンダラ非依存のため `fandhe-runtime` に置く（Issue #1166）。各機能 crate の
+//! レンダラ非依存のため `fandhe-runtime` に置く。各機能 crate の
 //! `driver.rs`（`fandhe-platform-*` を使う側を含む）が共通で使う。
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// share / biometric_auth の `drive_callback` 後半で共通のポーリング間隔
-/// （旧: 各モジュールが個別に持っていた `POLL_INTERVAL`）。
+/// share / biometric_auth の `drive_callback` 後半で共通のポーリング間隔。
 pub const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// OS へ渡した要求と、届いた結果。
@@ -40,10 +39,10 @@ struct Inner<O> {
 ///
 /// 採番は機能（`RequestSlot` インスタンス）ごとに独立させる。グローバル 1 本の
 /// カウンタにまとめない: OS 側（Java の `static long` 等）が見る request_id の
-/// 系列を機能をまたいで変えないため（既存 3 実装の挙動を保つ）。
+/// 系列を機能をまたいで変えないため。
 pub struct RequestSlot<O> {
     pending: Mutex<Inner<O>>,
-    /// 0 は「未要求」の番兵として使わない（既存 3 実装と同じ）。
+    /// 0 は「未要求」の番兵として使わない。
     next_request_id: AtomicU64,
 }
 
@@ -308,8 +307,7 @@ impl<O> RequestSlot<O> {
 ///
 /// `file_pick::drive_mobile` はここを通さない: Restore 2 腕（Activity 再生成中の
 /// 復元）を持ち、かつ待機中に `request_repaint_after` を呼ばない設計（再描画は
-/// JNI/FFI の受け口が行う）のため、寄せるとポーリングが増えて挙動が変わる
-/// （Issue #943 実装計画 §3.4）。
+/// JNI/FFI の受け口が行う）のため、寄せるとポーリングが増えて挙動が変わる。
 pub fn poll_and_finish<S: 'static, O: Clone + Send + 'static>(
     slot: &'static RequestSlot<O>,
     sender: &crate::CompletionSender<S>,
@@ -630,7 +628,7 @@ mod tests {
     }
 
     /// 再生成の reset は、公開側の届いた未取得の結果を残して取り出させ、進行中の要求は失われた扱いにする。
-    /// 画面側の届いた結果（受け口・受け取り待ち）は従来どおり捨てる。
+    /// 画面側の届いた結果（受け口・受け取り待ち）は捨てる。
     #[test]
     fn public_reset_keeps_own_ready_result_and_drops_the_rest() {
         let slot: RequestSlot<u8> = RequestSlot::new();

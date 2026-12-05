@@ -1,4 +1,4 @@
-//! エラーコード enum・詳細メッセージ保持・panic 遮断ヘルパ（TASK-3.2-S4 / #61、REQ-3）。
+//! エラーコード enum・詳細メッセージ保持・panic 遮断ヘルパ（TASK-3.2-S4、REQ-3）。
 //!
 //! `docs/architecture/swiftui-bridge-architecture.md` §3.3「エラー伝播」・§3.1「所有権・
 //! 寿命規約」（無効ハンドル時の書き込み先分離）の実装。設計文書が規定する 2 層方式
@@ -6,8 +6,8 @@
 //!
 //! # 呼び出し文脈
 //!
-//! `ffi` モジュールが `extern "C"` エクスポート関数の内部から本モジュールを利用する
-//! （Issue #59）。具体的には以下の使い分けを `ffi` 層へ強制する:
+//! `ffi` モジュールが `extern "C"` エクスポート関数の内部から本モジュールを利用する。
+//! 具体的には以下の使い分けを `ffi` 層へ強制する:
 //!
 //! - 有効なハンドル（`FandheStore` 等）使用時のエラー詳細は [`ErrorSlot`]（per-handle
 //!   ストレージ）へ [`ErrorSlot::record`] する。
@@ -16,16 +16,16 @@
 //!   スレッドローカルへ書く。無効ハンドルの実体（解放済みかもしれないメモリ）へは
 //!   書き込まないことで use-after-free を回避する（設計文書 §3.1 所有権・寿命規約、
 //!   §3.3 エラー伝播）。
-//! - `fandhe_last_error_message`（S2 スコープ）は [`thread_last_error`] /
+//! - `fandhe_last_error_message` は [`thread_last_error`] /
 //!   [`ErrorSlot::message`] のいずれも**非破壊の読み取り**として実装する必要がある
 //!   （設計文書: 「純粋な読み取り専用アクセサであり一切書き込まない」）。本モジュールの
 //!   両アクセサは読み取り時に値を消費（take）しない。
 //! - 各エクスポート関数の本体は [`catch_panic`] で包み、Rust の panic が FFI 境界を
 //!   越えて Swift 側の未定義動作を引き起こさないようにする。
 //!
-//! 本モジュールは `codec` と同様 `unsafe` を一切含まない（クレートルートの
-//! `#![deny(unsafe_code)]` に対し `#[allow(unsafe_code)]` を使わない。`ffi` モジュールのみが
-//! `unsafe` を許可される設計、設計文書 §3.1「unsafe 境界の規約」）。
+//! 本モジュールは `codec` と同様 `unsafe` を含まない（クレートルートの `#![deny(unsafe_code)]`
+//! に対し `#[allow(unsafe_code)]` を使わない。`ffi` モジュールのみが `unsafe` を許可される設計、
+//! 設計文書 §3.1「unsafe 境界の規約」）。
 
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -39,7 +39,7 @@ use crate::codec::CodecError;
 /// 混入し得るため、格納前に切り詰めて肥大・情報過多を防ぐ（A05 対策、security.md 準拠）。
 pub const MAX_ERROR_MESSAGE_LEN: usize = 4 * 1024;
 
-/// FFI 境界（`ffi` モジュール、S2: #59）が Swift 側へ返す `i32` エラーコード。
+/// FFI 境界（`ffi` モジュール）が Swift 側へ返す `i32` エラーコード。
 ///
 /// `0` は成功、負値はエラー種別を表す（設計文書 §3.3「エラー伝播」）。正値は `ffi` 層の
 /// セマンティクス（例: `fandhe_dispatch_event` の再描画要否）のために予約し、本 enum では
@@ -123,7 +123,7 @@ pub fn set_thread_last_error(message: String) {
 
 /// スレッドローカルの最終エラーメッセージを読み取る（非破壊。値を消費しない）。
 ///
-/// `fandhe_last_error_message`（S2 スコープ）は純粋な読み取り専用アクセサとして実装する
+/// `fandhe_last_error_message` は純粋な読み取り専用アクセサとして実装する
 /// 必要があるため（設計文書 §3.3）、本関数は呼び出し後も値を保持し続ける。
 pub fn thread_last_error() -> Option<String> {
     THREAD_LAST_ERROR.with(|cell| cell.borrow().clone())
@@ -131,7 +131,7 @@ pub fn thread_last_error() -> Option<String> {
 
 /// 有効なハンドル（`FandheStore` 等）使用時のエラー詳細を保持する per-handle ストレージ。
 ///
-/// S2 の `FandheStore` がフィールドとして埋め込む前提の契約。「有効ハンドル使用時のエラーは
+/// `FandheStore` がフィールドとして埋め込む前提の契約。「有効ハンドル使用時のエラーは
 /// ここへ、無効ハンドル使用時はスレッドローカルへ」という書き分け（use-after-free 回避、
 /// 設計文書 §3.1 所有権・寿命規約）の実体側の受け皿となる。
 ///

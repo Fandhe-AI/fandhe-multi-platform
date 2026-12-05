@@ -1,6 +1,6 @@
-//! 読み上げ（TTS）の機能 crate（REQ-21 / TASK-21.4、Issue #1354、手順は `docs/operations/capability-crate-migration.md`）。
+//! 読み上げ（TTS）の機能 crate（REQ-21 / TASK-21.4、手順は `docs/operations/capability-crate-migration.md`）。
 //! 任意テキストを OS の音声合成で読み上げ、停止する。macOS・Windows は OS 同梱の音声合成コマンド（`CommandTts`、子プロセス）、
-//! iOS は `AVSpeechSynthesizer`、Android は `TextToSpeech`、Web は `SpeechSynthesis`（`web`、#1490）が実装する。
+//! iOS は `AVSpeechSynthesizer`、Android は `TextToSpeech`、Web は `SpeechSynthesis`（`web`）が実装する。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（iOS は `ios`、Android は `android`、Web は `web`）を
 //! 1 つに集める。画面の状態型を参照してよいのは `driver` だけ。入口 [`platform_tts`] は画面の状態型に依存しないため、
@@ -36,7 +36,7 @@ mod web;
 
 pub use contract::*;
 pub use driver::{platform_tts, shutdown};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::TtsError;

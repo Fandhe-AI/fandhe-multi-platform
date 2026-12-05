@@ -13,7 +13,7 @@
 //! `Internal`）。null 応答・長さ 0 は空の `Vec` にして検証へ渡し、成功に畳まない。
 //! challenge・user.id・資格情報 ID・署名・HRESULT・エラー名はログにも `Debug` にも出さない。
 //!
-//! # 既知の天井（Issue #337 で実機確認）
+//! # 既知の天井（実機で確認済み）
 //!
 //! - OS は clientDataJSON を返さず、アプリが渡したものをそのまま使うため、`verify_response` の
 //!   clientData 照合は Windows では循環する。要求の取り違えは世代照合で防ぐ。

@@ -1,5 +1,5 @@
 //! Apple（iOS / macOS）向けの共通層。機能ごとの crate が ObjC / Swift 薄層を自分の中に持てるように、
-//! 全機能で共有する部品だけをここに置く（TASK-21.2 / Issue #1168、親 #1159）。
+//! 全機能で共有する部品だけをここに置く（TASK-21.2）。
 //!
 //! - `include/fandhe_ios_common.h`: 全 `.m` が `#import` する共有ヘッダ。`build` モジュールの
 //!   `compile_objc` が `-I` へ常に足すため、利用側は何も指定しなくてよい。
@@ -10,12 +10,12 @@
 //! - [`app_group_id`]・`macos_app_group_dir`: 拡張を持つ機能（home-widget・quick-settings-tile）が共有する
 //!   App Group の ID / コンテナパスの組み立てと Team ID 検証。
 //!
-//! - [`ios_scene_install`]（iOS）: UIScene 化シム `ios/fandhe_ios_scene.m` を有効にする（Issue #1292）。
+//! - [`ios_scene_install`]（iOS）: UIScene 化シム `ios/fandhe_ios_scene.m` を有効にする。
 //!   Info.plist の `UIApplicationSceneManifest` が名指す `FandheSceneDelegate` はレンダラに依存せず、
 //!   外部ディスプレイ・URL・ショートカットの通知を受ける機能 crate が本 crate に依存するため、ここに置く。
 //!   winit が scene に対応（upstream #4723）したら削除する。
 //!
-//! - `include/fandhe_ios_app_events.h`（iOS、Issue #1325）: URL・activity の通知名と、共通層の application delegate
+//! - `include/fandhe_ios_app_events.h`（iOS）: URL・activity の通知名と、共通層の application delegate
 //!   （`ios/fandhe_ios_app_delegate.m`）への登録口 `fandhe_ios_register_background_session`・
 //!   `fandhe_ios_app_delegate_install`。機能の `.m` が `#import` して受ける（Rust の登録 API は持たない）。
 //!   共通層は機能の記号を参照しない。

@@ -371,7 +371,7 @@ pub fn tts_speak_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("tts").on_exit(crate::shutdown);
@@ -694,7 +694,7 @@ mod tests {
         // 統合確認: 発話を発送した直後のフレームで停止要求を立てても、同じ `tts_speak_effect`
         // 呼び出しで停止側の `mark_stop_dispatched` が届く（発話完了を待たされない）。
         // プロセス共有の `COMMAND_QUEUE`（実ワーカースレッド）を経由するため、ワーカーの
-        // 発話完了（`finish_speak`）が同じチャンネルへ混入することがある（#966）。
+        // 発話完了（`finish_speak`）が同じチャンネルへ混入することがある。
         let (sender, rx) = sender_with_channel();
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "長い発話".to_string());

@@ -1,4 +1,4 @@
-//! Windows 共通層（TASK-21.4 / Issue #1184）。機能をまたいで使う Windows 固有の部品だけを置く。
+//! Windows 共通層（TASK-21.4）。機能をまたいで使う Windows 固有の部品だけを置く。
 //!
 //! - メインウィンドウの HWND の保持: 起動側（`fandhe-gallery`）が [`remember_window`] で 1 度控え、
 //!   各機能の Windows 実装が [`window`] で読む。1 プロセス 1 ウィンドウが前提

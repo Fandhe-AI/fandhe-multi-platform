@@ -1,6 +1,6 @@
 //! build script（`build.rs`）から使う Apple 向け helper。ObjC（`.m`）と Swift 薄層のコンパイル、
 //! framework のリンクを 1 か所に集め、機能 crate が同じ手順を複製しないようにする
-//! （TASK-21.2 / Issue #1168）。
+//! （TASK-21.2）。
 //!
 //! 呼び出し元は各機能 crate の `build.rs`（`fandhe-platform-apple` を feature `build` 付きの
 //! build 依存にする）。いずれの関数も **build script 専用**で、失敗はビルド失敗にする
@@ -43,7 +43,7 @@ fn target_os() -> String {
 }
 
 /// docs.rs のビルドか（docs.rs が `DOCS_RS` を設定する）。docs.rs は Linux 上で Apple の SDK・`xcrun` を持たずに
-/// `cargo doc` を回すため、ObjC・Swift のコンパイルを飛ばす。文書の生成はリンクしないので静的ライブラリは要らない（#1226）。
+/// `cargo doc` を回すため、ObjC・Swift のコンパイルを飛ばす。文書の生成はリンクしないので静的ライブラリは要らない。
 fn is_docs_rs() -> bool {
     println!("cargo:rerun-if-env-changed=DOCS_RS");
     std::env::var_os("DOCS_RS").is_some()
@@ -211,7 +211,7 @@ pub struct SwiftLib {
 }
 
 /// Swift 薄層をコンパイルする iOS の最小 OS（下の [`swift_target`] の triple と揃える）。
-/// `cargo-fandhe` が出す `Info.plist` の `MinimumOSVersion` も同じ値（Issue #1398）。
+/// `cargo-fandhe` が出す `Info.plist` の `MinimumOSVersion` も同じ値。
 const IOS_MIN_VERSION: &str = "17.0";
 
 /// iOS 向けリンクの最小 OS（`IPHONEOS_DEPLOYMENT_TARGET`）が Swift 薄層の最小 OS 以上かを確かめる。
@@ -219,7 +219,7 @@ const IOS_MIN_VERSION: &str = "17.0";
 /// rustc は未設定だと実機 10.0・シミュレータ 14.0 でリンクし、17.0 向けの Swift 薄層が参照する
 /// `___chkstk_darwin` が実機向けで解決できない。リンカのエラーからは原因を読み取れないため、
 /// build script の時点で直し方を添えて止める。cargo の `[env]` は依存先から引き継がれないので、
-/// 本体の `.cargo/config.toml` は利用者のアプリに届かない（Issue #1398）。
+/// 本体の `.cargo/config.toml` は利用者のアプリに届かない。
 fn check_ios_deployment_target(value: Option<&str>) -> Result<(), String> {
     let min_major: u32 = IOS_MIN_VERSION
         .split('.')
@@ -388,7 +388,7 @@ pub fn compile_swift(spec: &SwiftLib) {
     }
     link_arg("-Wl,-rpath,/usr/lib/swift");
     // Swift の `#available` は `__isPlatformVersionAtLeast`（compiler-rt）を参照する。macOS は rustc が
-    // clang_rt を自動リンクするが iOS は無いため、iOS では明示的にリンクする（Issue #346）。
+    // clang_rt を自動リンクするが iOS は無いため、iOS では明示的にリンクする。
     if sdk != "macosx" {
         let resource_dir = xcrun(&["--sdk", sdk, "clang", "--print-resource-dir"]);
         let rt = if sdk == "iphoneos" { "ios" } else { "iossim" };
