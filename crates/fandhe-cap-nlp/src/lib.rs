@@ -1,10 +1,10 @@
 //! 機能 crate「単語分割」（nlp）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・
 //! OS 別実装（`android`＝`BreakIterator`、`apple`＝NaturalLanguage の ObjC、`windows`＝`WordsSegmenter`、`web`＝`Intl.Segmenter`、
 //! `apple/*.m`、`android/java/*`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4、移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`nlp_segment_effect`] を画面
-//! （`fandhe_core::screens::nlp_segment`）の effect として登録する。Web は本 crate の `web.rs`（#1490）が
+//! （`fandhe_core::screens::nlp_segment`）の effect として登録する。Web は本 crate の `web.rs` が
 //! `Intl.Segmenter` で分割し、DOM 出力（`fandhe-web-dom` の `demo.rs`）は wasm32 版の `nlp_segment_effect` を渡す。
 //! egui・`fandhe-device` には依存しない。
 //!

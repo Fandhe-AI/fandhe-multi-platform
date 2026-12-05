@@ -1,4 +1,4 @@
-//! Android 向けジャイロ・磁気・線形加速度の生値実装（Issue #901、親 #180）。
+//! Android 向けジャイロ・磁気・線形加速度の生値実装。
 //! 本 crate の `driver` の Android 経路から egui スレッドで呼ばれ、
 //! `MotionRawSensorsHelper` の static `start` / `read` / `stop`（第 1 引数は Activity）を同期 JNI で呼んで最新値を pull する
 //! （継続配信型のため要求 id・`RequestSlot` は使わない）。Java 側は `MotionRawSensorsHelper`

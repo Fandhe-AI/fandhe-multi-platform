@@ -1,7 +1,7 @@
-//! Windows 向けジャイロ・磁気・線形加速度の生値実装（Issue #1145、親 #180）。
+//! Windows 向けジャイロ・磁気・線形加速度の生値実装。
 //! 本 crate の `driver` の Windows 経路の dispatch 先で、UI スレッドの driver から種類ごとに
 //! `start` / `read` / `stop` を呼ばれる。契約は `crate::contract`（特に
-//! 「後続の OS 実装への要点 > Windows」）に従う。
+//! 「OS 実装への要点 > Windows」）に従う。
 //!
 //! # 流れ
 //!

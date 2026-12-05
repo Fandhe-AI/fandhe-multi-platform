@@ -1,4 +1,4 @@
-//! ジャイロ・磁気・線形加速度の Web 実装（親 #180、Issue #902。#1506 で `fandhe-web-dom` から機能 crate へ移した）。
+//! ジャイロ・磁気・線形加速度の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。購読はページに 1 本で、2 つの入口が同じ値を読む。
 //! - 同期の入口 [`WebMotionRawSensors`]: `driver::platform_motion_raw_sensors()` の wasm32 分岐が返す。

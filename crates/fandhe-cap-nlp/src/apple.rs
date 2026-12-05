@@ -1,4 +1,4 @@
-//! macOS / iOS 向け単語分割実装（Issue #1094・#1095）。`driver.rs` の macOS / iOS 経路から呼ばれ、
+//! macOS / iOS 向け単語分割実装。`driver.rs` の macOS / iOS 経路から呼ばれ、
 //! `apple/fandhe_apple_nlp.m`（NaturalLanguage `NLTokenizer`。`build.rs` が
 //! コンパイル）を `unsafe extern "C"` 1 関数で呼ぶ。トークンは `.m` から
 //! コールバックで 1 件ずつ Rust の `Vec<String>` へ積み、所有権とアロケータは境界を

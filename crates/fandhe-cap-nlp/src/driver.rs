@@ -1,10 +1,10 @@
-//! Phase 11（親 #1093）型サンプル「単語分割」（Issue #1094）の effect ドライバ。
+//! 型サンプル「単語分割」の effect ドライバ。
 //! `fandhe_core::screens::nlp_segment`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::WordSegmenter` で OS の単語分割を呼んで `CompletionSender` 経由で
 //! 結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! Web（wasm32）は `web.rs` の `WebWordSegmenter`（`Intl.Segmenter`、#1094。#1490 で `fandhe-web-dom` から移した）を返し、
+//! Web（wasm32）は `web.rs` の `WebWordSegmenter`（`Intl.Segmenter`）を返し、
 //! DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す。契約（結果の形・失敗の区別）の SSOT は
 //! `crate::contract`。
 //!
@@ -20,7 +20,7 @@
 //!
 //! macOS / iOS: [`crate::apple::AppleWordSegmenter`]、Windows:
 //! [`crate::windows::WindowsWordSegmenter`]、Android:
-//! `android::AndroidWordSegmenter`（#1095）、Web: `web::WebWordSegmenter`。それ以外（Linux）は
+//! `android::AndroidWordSegmenter`、Web: `web::WebWordSegmenter`。それ以外（Linux）は
 //! `UnsupportedWordSegmenter` 固定（ダミーの成功実装へは倒さない）。
 
 use std::sync::Arc;
@@ -181,7 +181,7 @@ mod tests {
         state
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");

@@ -1,4 +1,4 @@
-//! media-cast の Web 実装（Remote Playback API = `HTMLMediaElement.remote`。#1517 で `fandhe-web-dom` の `media_cast.rs` から移した）。
+//! media-cast の Web 実装（Remote Playback API = `HTMLMediaElement.remote`）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。[`MediaCast`](crate::MediaCast) をそのまま実装し、`driver` の
 //! `platform_media_cast()` の wasm32 分岐（外のアプリ）と、DOM 出力の画面（`driver` の wasm32 版 `cast_show_effect`。

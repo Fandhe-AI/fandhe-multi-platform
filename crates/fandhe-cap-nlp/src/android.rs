@@ -1,4 +1,4 @@
-//! Android 向け単語分割実装（Issue #1095、#1187）。`driver.rs` の effect ドライバから egui スレッドで同期に
+//! Android 向け単語分割実装。`driver.rs` の effect ドライバから egui スレッドで同期に
 //! 呼ばれ、Java の `NlpHelper.segment(String)`（static、`android.icu.text.BreakIterator`）を JNI で呼ぶ。
 //! 非同期コールバックを持たないため mailbox を介さず、戻り値（トークンを U+0000 で連結した文字列。
 //! トークン 0 件は空文字列、失敗は null）を [`decode_android_tokens`] で写すだけで済む。

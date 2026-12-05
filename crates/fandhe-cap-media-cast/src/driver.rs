@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #99）型サンプル「外部機器への再生」（Issue #386）の effect ドライバ。
+//! 型サンプル「外部機器への再生」の effect ドライバ。
 //! `fandhe_core::screens::cast_show`（端末依存ゼロ）の要求を `take_command` で観測し、
 //! `crate::contract::MediaCast` を操作して、状態を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
@@ -7,8 +7,7 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_media_cast`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Windows: `windows`。
-//! Web: `web`（#1517 で `fandhe-web-dom` から移した）。いずれも実装済み）。DOM 出力の画面は同名の wasm32 版 `cast_show_effect`
+//! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Windows: `windows`、Web: `web`）。DOM 出力の画面は同名の wasm32 版 `cast_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を 1 つ持ち、公開入口と共有しない。本ファイルのネイティブ版の effect は期限を
 //! `Instant` で測るため wasm32 では外す（`contract` の「Web（wasm32）」）。Android（Cast SDK が GMS 前提のため保留）と Linux は
 //! `UnsupportedMediaCast` 固定で、ダミーの成功実装へは倒さない。
@@ -385,7 +384,7 @@ pub fn shutdown() {
     platform_media_cast().release();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("media-cast").on_exit(crate::shutdown);
@@ -401,7 +400,7 @@ fn is_late(started_ms: f64, now_ms: f64, deadline: std::time::Duration) -> bool 
     now_ms - started_ms >= deadline.as_secs_f64() * 1000.0
 }
 
-/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる。
 /// マウントごとに `crate::web` の実装を 1 つ持ち、snapshot はネイティブと同じ [`updates_for`] で画面へ写す。期限は
 /// `performance.now()` と `setTimeout` で測る。実装の呼び出しと書き戻し（`Applier::apply`）は表の借用の外で行う。
 #[cfg(target_arch = "wasm32")]
