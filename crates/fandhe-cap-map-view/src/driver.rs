@@ -1,13 +1,13 @@
-//! Phase 11（親 #85）型サンプル「地図表示」（Issue #273）の effect ドライバ。
+//! 型サンプル「地図表示」の effect ドライバ。
 //! `fandhe_core::screens::map_view_show`（端末依存ゼロ）の要求を観測し、地点を
 //! `crate::contract::MapRegion` で検証してから OS の地図スナップショットへ渡し、
 //! 結果を `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。
 //! 契約と守る範囲は `crate::contract` のモジュール doc を参照。
 //!
 //! OS 別の置き場:
-//! - macOS: `apple.rs` + `apple/fandhe_apple_map_view.m`（#273）。コールバック型のため
+//! - macOS: `apple.rs` + `apple/fandhe_apple_map_view.m`。コールバック型のため
 //!   pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム [`drive_callback`] が結果を反映する
-//! - iOS: 同じ `.m` の iOS 分岐（Issue #274。macOS と実装を共用）
+//! - iOS: 同じ `.m` の iOS 分岐（macOS と実装を共用）
 //! - それ以外: `UnsupportedMapSnapshotter` を同期に呼んで「非対応」を表示する
 //!
 //! 期限（[`SNAPSHOT_DEADLINE`]）は `start` を呼んだ時刻を起点に単調時計で測り、切れたら
@@ -507,7 +507,7 @@ mod bridge_tests {
         PUBLIC_OWNER.release(PUBLIC_OWNER.current());
     }
 
-    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る（#1383）。
+    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る。
     #[test]
     fn public_begin_parks_unpolled_screen_result_and_screen_poll_receives_it() {
         let _g = SLOT_SERIAL.lock().unwrap_or_else(|e| e.into_inner());

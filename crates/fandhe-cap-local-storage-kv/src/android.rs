@@ -1,5 +1,5 @@
 //! Android の保存先。`android-activity` の `AndroidApp::internal_data_path()`（`getFilesDir()` 相当）を使うため
-//! JNI を書かずに済む（Issue #750）。`lib.rs` の `data_dir` から呼ばれる。
+//! JNI を書かずに済む。`lib.rs` の `data_dir` から呼ばれる。
 
 use fandhe_device::DataDir;
 

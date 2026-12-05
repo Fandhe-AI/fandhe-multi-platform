@@ -1,5 +1,5 @@
 //! iOS の保存先。`$HOME` がアプリごとにサンドボックス化されたコンテナのルートを指すため、`Documents` を連結する
-//! だけで App Store の審査要件（ユーザーデータは Documents/Library 配下）に沿う（Issue #751）。
+//! だけで App Store の審査要件（ユーザーデータは Documents/Library 配下）に沿う。
 //! `lib.rs` の `data_dir` から呼ばれる。
 
 use fandhe_device::DataDir;

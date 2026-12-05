@@ -1,4 +1,4 @@
-//! Android 向け画面輝度実装（Issue #635、親 #126）。`driver` の Android
+//! Android 向け画面輝度実装。`driver` の Android
 //! 経路から呼ばれ、`WindowManager.LayoutParams.screenBrightness` を Window に設定・解除する
 //! （解除は `BRIGHTNESS_OVERRIDE_NONE`）。Java 側の SSOT は `ScreenBrightnessHelper`
 //! （結果コード・番兵値・UI スレッドへの橋渡し）。

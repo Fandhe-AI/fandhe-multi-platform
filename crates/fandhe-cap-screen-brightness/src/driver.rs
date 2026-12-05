@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #126、Issue #633）「画面の明るさ」の effect ドライバ。
+//! 「画面の明るさ」の effect ドライバ。
 //! `crate::contract::ScreenBrightness` へ要求を渡し、読み戻しを
 //! `fandhe_core::screens::screen_brightness_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる。ワーカーは作らない）。
@@ -9,8 +9,8 @@
 //! （入力が無いと egui が描画せず pull が止まる、契約表 4）。読み取りに失敗・非対応のときは
 //! 予約しない（失敗状態で再描画し続けない）。期限は `Instant`（単調時計）で測る（契約表 3）。
 //!
-//! dispatch（[`platform_screen_brightness`]）は全対象 OS の最終形。iOS は `ios.rs`
-//! （#634）、Android は `android.rs`（#635）が返す。macOS・Web は `no`、
+//! dispatch（[`platform_screen_brightness`]）は iOS では `ios.rs`、
+//! Android では `android.rs` が返す。macOS・Web は `no`、
 //! Windows は `deferred` のため `UnsupportedScreenBrightness` 固定。
 
 use std::sync::{Arc, Mutex};

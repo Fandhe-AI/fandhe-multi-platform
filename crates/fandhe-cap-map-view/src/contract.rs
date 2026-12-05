@@ -1,4 +1,4 @@
-//! 地図表示（Phase 11 の拡充ループ、親 #85、Issue #273）の契約。
+//! 地図表示の契約。
 //! 決まった地点の静止画を 1 枚取得して `fandhe_device::Image`（RGBA）で返す。ライブ地図・ズーム・パン・
 //! 注釈は扱わない。本 crate の effect ドライバ（`driver.rs`）が
 //! [`MapSnapshotter`] を呼び、共通コアの画面（`fandhe_core::screens::map_view_show`）へ結果を渡す。
