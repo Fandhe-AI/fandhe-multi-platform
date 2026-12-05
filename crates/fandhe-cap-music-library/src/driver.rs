@@ -1,4 +1,4 @@
-//! Phase 11（親 #108）型サンプル「音楽ライブラリ」（Issue #482）の effect ドライバ。
+//! 型サンプル「音楽ライブラリ」の effect ドライバ。
 //! `fandhe_core::screens::music_library_list`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::MusicLibrary` で曲のタイトルとアーティストを読んで
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -13,8 +13,7 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_music_library`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
-//! 埋める（macOS: `macos.rs`（#482）、Windows: `windows.rs`（#483）、
-//! iOS: `ios.rs`（#484）、Android: `android.rs`（#485））。
+//! 埋める（macOS: `macos.rs`、Windows: `windows.rs`、iOS: `ios.rs`、Android: `android.rs`）。
 //! それ以外（Linux 等）は `UnsupportedMusicLibrary` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! 文字列バッファの解釈 [`tracks_from_nul_buffer`] は macOS・iOS の `.m` が共用する。

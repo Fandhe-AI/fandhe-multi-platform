@@ -1,4 +1,4 @@
-//! iOS 向け音楽ライブラリ実装（Issue #484、親 #108）。`ios/fandhe_ios_music_library.m`
+//! iOS 向け音楽ライブラリ実装。`ios/fandhe_ios_music_library.m`
 //! （MediaPlayer `MPMediaQuery songsQuery` + `MPMediaLibrary requestAuthorization:`。`build.rs` が iOS 分岐で
 //! コンパイルする。MediaPlayer はリンク済み）を `unsafe extern "C"` 1 関数で呼ぶ。
 //! `unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver.rs` の iOS 経路から

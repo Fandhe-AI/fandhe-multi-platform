@@ -1,5 +1,5 @@
-//! macOS / iOS 向け端末内 LLM 実装（Issue #345 macOS、Issue #346 iOS）。
-//! `fandhe-cap-on-device-llm/src/driver.rs` の macOS 経路と iOS 経路（`ios_on_device_llm` 経由）から呼ばれ、`apple/fandhe_apple_on_device_llm.swift`
+//! macOS / iOS 向け端末内 LLM 実装。
+//! `fandhe-cap-on-device-llm/src/driver.rs` の macOS 経路と iOS 経路（`ios.rs` 経由）から呼ばれ、`apple/fandhe_apple_on_device_llm.swift`
 //! （FoundationModels。`build.rs` が swiftc で静的ライブラリ化）を
 //! `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出し 1 か所に閉じる
 //! （coding-rust.md の FFI 例外規定準拠）。`build.rs` のコンパイル条件・`lib.rs` の `mod` の cfg と

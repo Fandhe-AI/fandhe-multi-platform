@@ -1,4 +1,4 @@
-//! Android 向けネットワーク接続状態実装（Issue #1282 で枠、#1284 で実装）。
+//! Android 向けネットワーク接続状態実装。
 //! `driver.rs::platform_network_status` の Android 経路から呼ばれ、
 //! `ConnectivityManager` / `NetworkCapabilities` を読む Java 側
 //! `NetworkStatusHelper.read` を JNI の static 呼び出しで橋渡しする。

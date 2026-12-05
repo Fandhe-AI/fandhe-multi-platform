@@ -1,4 +1,4 @@
-//! iOS 向けネットワーク接続状態実装（Issue #1282 で枠、#1283 で実装）。
+//! iOS 向けネットワーク接続状態実装。
 //! `driver.rs::platform_network_status` の iOS 経路から呼ばれ、Apple 共用の
 //! `apple::AppleNetworkStatus`（`NWPathMonitor`）を返す。
 //! `fandhe-cap-screen-wake-lock` の `ios.rs` と同様、Linux ホストの `cargo test` では `AppleNetworkStatus` が

@@ -1,4 +1,4 @@
-//! music-library（端末内の曲のタイトルとアーティストを先頭 20 件だけ読む）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! music-library（端末内の曲のタイトルとアーティストを先頭 20 件だけ読む）の機能 crate（REQ-21 / TASK-21.4）。
 //! macOS は iTunesLibrary（`ITLibrary`）、iOS は MediaPlayer（`MPMediaQuery`）、Android は MediaStore、Windows はファイルのタグ走査。Web は対象外。再生・アートワーク・総件数は扱わない。
 //! 呼び出し元は `fandhe-gallery` の画面登録（`registry.rs` の `effect` 区画）が登録する effect ドライバ（`driver`）で、ワーカースレッドから OS 実装を呼ぶ。
 //!

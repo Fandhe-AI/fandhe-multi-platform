@@ -1,5 +1,4 @@
-//! 端末内 LLM の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/on-device-llm.json`、親 #93、Issue #345）。
+//! 端末内 LLM の抽象（対応表 `docs/device/capabilities/on-device-llm.json`）。
 //!
 //! 扱う範囲は「固定の短いプロンプトを 1 回渡し、応答の全文を受け取って表示する。使えない端末
 //! では理由つきの失敗を出す」ことだけ。ストリーミング・会話履歴・利用者が入力するプロンプト・
@@ -49,7 +48,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! Prompt API（`LanguageModel`）は `availability()` → `create()` → `prompt()` の Promise の連なりで、[`OnDeviceLlm::respond`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_on_device_llm()` は wasm32 でも [`UnsupportedOnDeviceLlm`]。
 //!
@@ -66,7 +65,7 @@
 //!   `setTimeout` で `abort()` して `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
 //! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `on_device_llm`。マウントごと）と共有しない。
 //!   セッションは要求ごとに作って壊す独立の資源で、ブラウザが同時の `prompt()` を順に処理しても互いの結果を壊さないため
-//!   （画面のマウント同士と同じ扱い）。画面の挙動は移す前と同じ
+//!   （画面のマウント同士と同じ扱い）
 //! - discard は記録を捨て、途中の要求を `abort()` で取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。Promise が確定して
 //!   セッションを壊すまで次の begin は busy で、確定した結果は id で照合して捨てる
 //! - `pagehide` で途中の要求を `abort()` し、`Err(Internal(`[`INTERRUPTED`]`))` で確定する。

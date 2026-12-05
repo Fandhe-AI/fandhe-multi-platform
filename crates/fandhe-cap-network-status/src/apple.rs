@@ -1,4 +1,4 @@
-//! macOS / iOS 向けネットワーク接続状態実装（Issue #1282、iOS は #1283）。
+//! macOS / iOS 向けネットワーク接続状態実装。
 //! `driver.rs::platform_network_status` の macOS 経路と、iOS 経路
 //! （`ios.rs` が返す）から呼ばれ、`apple/fandhe_apple_network_status.m`
 //! （`NWPathMonitor`、`build.rs` がコンパイル）を C ABI で呼ぶ。

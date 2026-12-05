@@ -1,4 +1,4 @@
-//! macOS 向け音楽ライブラリ実装（Issue #482、親 #108）。`macos/fandhe_macos_music_library.m`
+//! macOS 向け音楽ライブラリ実装。`macos/fandhe_macos_music_library.m`
 //! （iTunesLibrary `ITLibrary`。`build.rs` が macOS 分岐でコンパイルし
 //! iTunesLibrary をリンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ
 //! `// SAFETY:` で契約を明記する。`driver.rs` の macOS 経路からワーカースレッドで

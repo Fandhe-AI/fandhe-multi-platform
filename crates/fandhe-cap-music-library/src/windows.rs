@@ -1,4 +1,4 @@
-//! Windows 向け音楽ライブラリ実装（Issue #483、親 #108、#482 が骨格）。
+//! Windows 向け音楽ライブラリ実装。
 //! `driver.rs::platform_music_library` の Windows 経路から呼ばれ、ワーカースレッド上で
 //! [`MusicLibrary::list_tracks`] が走る。契約（0 曲と失敗の区別・期限・曲名を出さない）の SSOT は
 //! `crate::contract`。

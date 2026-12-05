@@ -1,4 +1,4 @@
-//! Windows 向けネットワーク接続状態実装（Issue #1282、親 #1130）。
+//! Windows 向けネットワーク接続状態実装。
 //! `driver.rs::platform_network_status` の Windows 経路から呼ばれ、WinRT
 //! `Windows.Networking.Connectivity.NetworkInformation` を UI スレッドで同期に読む
 //! （1 秒に 1 回。変化通知 `NetworkStatusChanged` は購読しない）。

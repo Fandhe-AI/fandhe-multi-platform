@@ -1,4 +1,4 @@
-//! Android 向け音楽ライブラリ実装（Issue #485、親 #108）。`driver.rs::platform_music_library`
+//! Android 向け音楽ライブラリ実装。`driver.rs::platform_music_library`
 //! の Android 経路から呼ばれ、`MediaStore.Audio.Media` の曲のタイトルとアーティストを
 //! 期限付きで 1 回読む。Java 側は `MusicLibraryHelper`（許可確認・クエリ・取り消し）。
 //!
@@ -300,14 +300,14 @@ mod tests {
         assert_eq!(r, Err(MusicLibraryFailure::Timeout));
         assert_eq!(cancelled.get(), 1);
         assert!(slot.snapshot().is_none());
-        // 上限は止まらないことだけを見る。寝過ごしの検査は下の timeout_is_not_overshot_by_poll_interval（#1463）。
+        // 上限は止まらないことだけを見る。寝過ごしの検査は下の timeout_is_not_overshot_by_poll_interval。
         let e = t0.elapsed();
         assert!(e >= Duration::from_millis(150), "期限より前に戻った: {e:?}");
         assert!(e < Duration::from_secs(1), "期限で止まらなかった: {e:?}");
     }
 
     /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
-    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Outcome>::new();
