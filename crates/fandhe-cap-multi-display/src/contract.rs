@@ -1,4 +1,4 @@
-//! 複数ディスプレイ・外部ディスプレイの一覧の契約（Issue #1341、親 #1134）。接続中の画面を
+//! 複数ディスプレイ・外部ディスプレイの一覧の契約。接続中の画面を
 //! 画面ごとの物理解像度・倍率・主画面か・名前で返す橋渡しで、
 //! `fandhe-cap-multi-display/src/driver.rs` が間隔つきで [`MultiDisplay::read`] を呼ぶ（pull 型。OS の変化
 //! 通知は購読しない）。Web は本 crate の `web.rs` が同じ [`validate`] を通す（下の「Web（wasm32）」）。
@@ -29,7 +29,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）。`window.getScreenDetails()` は Promise を返し、許可を求めることがあるため、同期の `platform_multi_display()` は wasm32 でも
+//! Web の実装は本 crate の `web.rs`。`window.getScreenDetails()` は Promise を返し、許可を求めることがあるため、同期の `platform_multi_display()` は wasm32 でも
 //! [`UnsupportedMultiDisplay`]。
 //!
 //! - 入口: `begin_multi_display()` が要求 id を返し、`poll_multi_display(id)` が

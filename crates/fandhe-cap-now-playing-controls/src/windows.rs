@@ -1,4 +1,4 @@
-//! Windows 向けロック画面・OS のメディア操作実装（Issue #385、親 #98）。
+//! Windows 向けロック画面・OS のメディア操作実装。
 //! `SystemMediaTransportControls`（SMTC）へ曲名と再生状態を渡し、メディアキー・SMTC フライアウトの
 //! 再生・一時停止を今の受け口へ積む。
 //!

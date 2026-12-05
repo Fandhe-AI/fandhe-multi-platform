@@ -1,4 +1,4 @@
-//! macOS 向け複数ディスプレイ実装（Issue #1341）。`macos/fandhe_macos_multi_display.m`
+//! macOS 向け複数ディスプレイ実装。`macos/fandhe_macos_multi_display.m`
 //! （`NSScreen.screens`、`build.rs` が macOS ターゲットでコンパイルする）
 //! を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を
 //! 明記する。`fandhe-cap-multi-display/src/driver.rs` の macOS 経路から呼ばれ、契約は
@@ -8,7 +8,7 @@
 //! テストできるようモジュールは `cfg(any(macos, test))`。`.m` は main thread 以外では失敗を返す
 //! （`cargo test` のワーカースレッドで実 FFI を呼ぶと `Internal` になる。成功系は #1340 の Mac 目視）。
 //!
-//! `Raw` / `from_raw` / `CAP` は iOS 実装（本 crate の `ios.rs`、Issue #27）と共用する
+//! `Raw` / `from_raw` / `CAP` は iOS 実装（本 crate の `ios.rs`）と共用する
 //! （`.m` の `FandheScreenRaw` が両 OS で同じレイアウトのため）。
 //!
 //! # 既知の天井

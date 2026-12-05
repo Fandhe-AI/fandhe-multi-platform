@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #98、Issue #381）「ロック画面・OS のメディア操作」の effect ドライバ。
+//! 「ロック画面・OS のメディア操作」の effect ドライバ。
 //! `fandhe_core::screens::audio_play`（端末依存ゼロ）が `Playing` / `Paused` の間だけ、
 //! `crate::contract::NowPlaying` で曲名と再生状態を OS の「再生中」表示へ渡し、
 //! OS から来た再生・一時停止を画面の状態へ返す。`fandhe-gallery` の `audio_play` の effect が
@@ -9,9 +9,9 @@
 //!
 //! `platform_now_playing` の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、Android: `android`、Windows: `windows`。いずれも実装済み）。
-//! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。Web は `web`（`navigator.mediaSession`、
-//! #1517 で `fandhe-web-dom` から移した）で、[`platform_now_playing_controls`] がそれを渡す。DOM 出力の画面は同名の
-//! wasm32 版 `sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの [`SharedOsCommand`] を持って使う。
+//! それ以外は `UnsupportedNowPlaying` 固定で、ダミーの成功実装へは倒さない。Web は `web`（`navigator.mediaSession`）で、
+//! [`platform_now_playing_controls`] がそれを渡す。DOM 出力の画面は同名の wasm32 版 `sync_audio_play`
+//! （`fandhe_platform_web::Applier` を受け取る）がマウントごとの [`SharedOsCommand`] を持って使う。
 //! 本ファイルのネイティブ版の `sync_audio_play`（`CompletionSender` を使う）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
 //! # 並行性
@@ -269,7 +269,7 @@ pub fn shutdown() {
     platform_now_playing().shutdown();
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t =
@@ -284,7 +284,7 @@ pub(crate) fn register_teardown() {
 #[cfg(target_arch = "wasm32")]
 pub use dom::sync_audio_play;
 
-/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の demo が media-playback の effect の後に呼ぶ（#1517 で `fandhe-web-dom` から移した）。
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の demo が media-playback の effect の後に呼ぶ。
 /// マウントごとに受け口（[`SharedOsCommand`]）と出した状態・番号を持つ。
 /// `Applier::apply` と `crate::web` の呼び出しは表の借用の外で行う。
 #[cfg(target_arch = "wasm32")]

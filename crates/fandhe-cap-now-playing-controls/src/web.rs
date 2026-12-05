@@ -1,4 +1,4 @@
-//! now-playing-controls の Web 実装（Media Session API。#1517 で `fandhe-web-dom` の `now_playing.rs` から移した）。
+//! now-playing-controls の Web 実装（Media Session API）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。番号と受け口は `router.rs`、登録中の handler は thread_local の `Page` が持つ。
 //! `driver` の `platform_now_playing()` の wasm32 分岐（[`WebNowPlaying`]）と、wasm32 版 `sync_audio_play` が使う。

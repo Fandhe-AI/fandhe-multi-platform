@@ -1,7 +1,6 @@
 //! now-playing-controls（ロック画面・OS のメディア操作: 曲名と再生状態を OS の「再生中」表示へ渡し、OS から来た再生・一時停止を
-//! 画面へ返す）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。macOS・iOS は MediaPlayer、Android は
-//! `MediaSession` と通知、Windows は `SystemMediaTransportControls`。Web は `web.rs`（`navigator.mediaSession`、#1517 で
-//! `fandhe-web-dom` から移した。`contract` の「Web（wasm32）」）。
+//! 画面へ返す）の機能 crate（REQ-21 / TASK-21.4）。macOS・iOS は MediaPlayer、Android は
+//! `MediaSession` と通知、Windows は `SystemMediaTransportControls`。Web は `web.rs`（`navigator.mediaSession`。`contract` の「Web（wasm32）」）。
 //! `fandhe-gallery` の `audio_play` の effect が、`fandhe-cap-media-playback` の再生の後で [`driver::sync_audio_play`] を呼ぶ
 //! （2 機能は driver で互いに依存させない。Apple の `.m` だけが再生状態を読むため、iOS・macOS で `fandhe-cap-media-playback` に依存する）。
 //!
