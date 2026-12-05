@@ -1,4 +1,4 @@
-//! Phase 11（親 #1003）型サンプル「通知」（Issue #1004）の effect ドライバ。
+//! 型サンプル「通知」の effect ドライバ。
 //! `fandhe_core::screens::notification_send`（端末依存ゼロ）の `pending` 要求を観測し、
 //! `crate::contract::Notifier` で OS へローカル通知の表示を依頼して
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -20,7 +20,7 @@
 //! バンドル無しのまま起動するため使えない。`osascript display notification` は
 //! バンドル無しでも動く代替経路（`crate::contract` の設計判断参照）。
 //!
-//! # iOS/Android: pull 型 `bridge`（OS の許可ダイアログはコールバック型、Issue #1005・#1006）
+//! # iOS/Android: pull 型 `bridge`（OS の許可ダイアログはコールバック型）
 //!
 //! iOS はバンドル化されたプロセスから起動するため `UNUserNotificationCenter` を
 //! 使える（上記「macOS が使わない理由」と対照）。`requestAuthorizationWithOptions:`
@@ -31,7 +31,7 @@
 //! Android は `ActivityResultContracts.RequestPermission`（`POST_NOTIFICATIONS`、
 //! Android 13+ のみ）が同じくコールバック型のため、iOS と同じ [`bridge`]/
 //! [`drive_callback`] へ相乗りする（`fandhe-cap-biometric-auth` の `driver.rs` が Apple/Android で
-//! `bridge` を共有しているのと同型、Issue #1006）。iOS/Android の分岐だけをこの形に
+//! `bridge` を共有しているのと同型）。iOS/Android の分岐だけをこの形に
 //! し、macOS/Windows/その他の既存 [`drive`]（スレッド + `Notifier`）は変えない。
 //!
 //! 前面表示（`willPresent`）で Banner + List を返す（`ios/fandhe_ios_notification.m`
@@ -40,10 +40,9 @@
 //! 確かめられないため。画面の文言は既存の [`fandhe_core::screens::notification_send::
 //! SUBMITTED_STATUS`]（「送信しました（表示されるかは OS の通知設定次第です）」）の
 //! ままで、「表示しました」とは言い切らない。通知タップへの応答
-//! （`didReceiveNotificationResponse`）は実装しない（タップ時はアプリが開くだけ、
-//! 実装計画のスコープ外節参照）。Android も同様に `contentIntent`（`PendingIntent`）を
-//! 設定しない（スコープ外、security.md A01 の観点でも mutable な `PendingIntent` を
-//! 作らずに済む）。
+//! （`didReceiveNotificationResponse`）は実装しない（タップ時はアプリが開くだけ。スコープ外）。
+//! Android も同様に `contentIntent`（`PendingIntent`）を設定しない（スコープ外、security.md A01 の
+//! 観点でも mutable な `PendingIntent` を作らずに済む）。
 //!
 //! # Android: `Cancelled`（コード 1）は返らない（既知の制約）
 //!
@@ -56,7 +55,7 @@
 //! 期限は設けない: 権限ダイアログの応答時間は利用者次第で、OS は completion を
 //! 必ず呼ぶ契約（iOS の生体認証経路と同じ判断）。Android も同じ理由で期限を掛けない。
 //!
-//! # Web（wasm32、#1509）
+//! # Web（wasm32）
 //!
 //! [`begin_notification`] / [`poll_notification`] / [`discard_notification`] の wasm32 分岐と、DOM 出力の画面用の
 //! 同名の wasm32 版 `notification_send_effect`（`fandhe_platform_web::Applier` を受け取る）が [`bridge`] の同じ slot を使う
@@ -758,7 +757,7 @@ mod tests {
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -830,9 +829,7 @@ mod outcome_from_code_tests {
         }
     }
 
-    /// `PermissionDenied` が `to_message` を通っても成功の文言にならないことを
-    /// 固定する（実装計画 §5「PermissionDenied が to_message を通っても成功の
-    /// 文言にならないこと」）。
+    /// `PermissionDenied` が `to_message` を通っても成功の文言にならないことを固定する。
     #[test]
     fn permission_denied_message_does_not_contain_success_wording() {
         let Err(e) = outcome_from_code(2) else {
@@ -894,7 +891,7 @@ mod bridge_tests {
         assert_eq!(poll(id), None);
     }
 
-    /// 先行が進行中・未取得の間は busy（旧版のように置き換えて先行を `Cancelled` にしない）。
+    /// 先行が進行中・未取得の間は busy（置き換えて先行を `Cancelled` にしない）。
     /// 提示依頼の失敗は slot を空けて返し、次を受け付ける。
     #[test]
     fn busy_while_in_flight_and_failed_present_frees_the_slot() {

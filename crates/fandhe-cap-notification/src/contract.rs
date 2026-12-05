@@ -1,19 +1,18 @@
-//! ローカル通知の抽象（Phase 11、親 #1003、Issue #1004）。
+//! ローカル通知の抽象。
 //!
 //! `Share`/`Tts` と同じ request/response の一発呼び出し型（1 回の `notify()` = OS へ
 //! 通知の表示を 1 回依頼する）。継続 push の共有状態は持たない。プッシュ通知
 //! （APNs/FCM）は扱わない（対応表 `docs/device/capabilities/notification.json` の
-//! トップレベル `note` 参照。本 Issue はローカル通知のみ）。
+//! トップレベル `note` 参照。ローカル通知のみ）。
 //!
 //! # 契約（各実装・呼び出し元が守る不変条件）
 //!
-//! - 結果は 3 値: OS から表示されたことを確かめられた `Ok(Shown)`（本 Issue の
-//!   macOS/Windows 実装では返さない。iOS の `willPresent`・Web の `onshow` 等、
-//!   確認手段を持つ実装が後続 Issue で使う）/ OS へ渡したが表示されたかは確かめ
-//!   られない `Ok(Submitted)`（macOS `osascript`・Windows Toast はこちら）/
+//! - 結果は 3 値: OS から表示されたことを確かめられた `Ok(Shown)`（現状どの実装も返さない。
+//!   iOS の `willPresent` も Web の `show` イベントも OS の抑止を確かめられないため）/ OS へ渡したが
+//!   表示されたかは確かめられない `Ok(Submitted)`（macOS `osascript`・Windows Toast はこちら）/
 //!   権限ダイアログを閉じただけで未決定の `Ok(Cancelled)`（失敗ではない。
 //!   `device-bridge-contracts.md` の「10. キャンセル・正常終了・失敗の三値」参照。
-//!   本 Issue の macOS/Windows 実装では発生しない）
+//!   macOS/Windows 実装では発生しない）
 //! - 失敗は `Err(NotificationError)`。写像は次のとおり
 //!   - タイトル・本文の検証違反 → `InvalidInput`（[`NotificationRequest::new`]）
 //!   - 利用者が通知を拒否 → `PermissionDenied("notification")`
@@ -30,7 +29,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（#1509 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! 権限の要求が Promise を返すため `platform_notification()` は wasm32 でも [`UnsupportedNotifier`]。
 //!
 //! - 入口: `begin_notification` / `poll_notification` / `discard_notification` の wasm32 分岐（iOS・Android と同じ関数）。
@@ -49,9 +48,9 @@
 use crate::error::NotificationError;
 
 /// タイトルの最大長（バイト）。macOS 実装は `osascript` へ標準入力経由で
-/// AppleScript ソースを渡す（`macos.rs` の `osascript_script` 参照。argv には出さない、
-/// codex 指摘 P1、PR #1008）が、通知の実用上十分な長さとして OS 標準的な
-/// 通知のタイトル欄の目安を採用し、際限なく長い入力は事前に弾く。
+/// AppleScript ソースを渡す（`macos.rs` の `osascript_script` 参照。argv には出さない）。
+/// 上限は通知の実用上十分な長さとして OS 標準的な通知のタイトル欄の目安を採用し、
+/// 際限なく長い入力は事前に弾く。
 const TITLE_MAX_LEN: usize = 256;
 
 /// 本文の最大長（バイト）。[`TITLE_MAX_LEN`] と同じ理由。通知本文は複数行を
@@ -61,7 +60,7 @@ const BODY_MAX_LEN: usize = 4096;
 /// 通知の結果。[`Notifier::notify`] の契約（モジュール doc）を参照。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotifyOutcome {
-    /// OS から実際に表示されたことを確かめられた（本 Issue の実装では返さない）。
+    /// OS から実際に表示されたことを確かめられた（現状どの実装も返さない）。
     Shown,
     /// OS へ渡したが、表示されたかどうかは確かめられない。
     Submitted,
@@ -87,7 +86,7 @@ impl NotificationRequest {
     /// - 値は trim せずそのまま保持する（`device-bridge-contracts.md` の「8. 秘密値」の
     ///   「入力どおりに保存する」方針を通知文にも適用する）
     /// - 長さ上限は際限のない入力による子プロセスへの負荷・スクリプト生成コストを
-    ///   避けるための事前検証（codex 指摘、PR #1008）
+    ///   避けるための事前検証
     pub fn new(title: &str, body: &str) -> Result<Self, NotificationError> {
         if title.trim().is_empty() {
             return Err(NotificationError::InvalidInput("notification title"));

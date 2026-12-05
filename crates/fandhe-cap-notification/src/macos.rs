@@ -1,4 +1,4 @@
-//! macOS 向けローカル通知実装（Phase 11、親 #1003、Issue #1004）。`osascript display notification` を子プロセスで起動する
+//! macOS 向けローカル通知実装。`osascript display notification` を子プロセスで起動する
 //! [`OsascriptNotifier`]。`crate::driver` の macOS 経路が使う（`UNUserNotificationCenter` を使わない理由は `crate::driver` の
 //! モジュール doc 参照）。ホストの `cargo test` でも純関数（AppleScript の組み立て・エスケープ）と子プロセスの挙動を検証できるよう、
 //! cfg は macOS とテストにしている（実体は std だけで OS 非依存）。
@@ -35,8 +35,7 @@ fn escape_applescript_string(value: &str) -> String {
 }
 
 /// 任意の文字列を AppleScript の文字列式へ変換する純関数。生の LF/CR を
-/// 含む文字列リテラルは `osascript` のコンパイルに失敗する（cursor[bot]
-/// 指摘、PR #1008 #discussion_r4135556169）ため、改行位置で分割し
+/// 含む文字列リテラルは `osascript` のコンパイルに失敗するため、改行位置で分割し
 /// AppleScript の `linefeed`（LF）/`return`（CR）定数との連結式
 /// （`"a" & linefeed & "b"`）へ組み立て直す。改行を含まない場合は単純な
 /// 二重引用符リテラルを返す。
@@ -67,7 +66,7 @@ fn applescript_string_literal(value: &str) -> String {
 
 /// `osascript` へ標準入力として渡す AppleScript ソースを組み立てる純関数。
 /// タイトル・本文は **argv には一切出さない**（`ps`/プロセス一覧から通知内容が
-/// 読める機密情報露出を防ぐ、codex 指摘 P1、PR #1008）。スクリプト文字列への
+/// 読める機密情報露出を防ぐ）。スクリプト文字列への
 /// 連結によるインジェクションは [`escape_applescript_string`] のエスケープで
 /// 防ぐ（security.md A03。シェルコマンドではなく AppleScript の文字列リテラル
 /// 文脈への埋め込みのため、シェルメタ文字ではなく `\`/`"` のみが特別な意味を
@@ -76,9 +75,8 @@ fn applescript_string_literal(value: &str) -> String {
 /// 定数との連結式へ変換し、コンパイル失敗を防ぐ）。改行を含む値は
 /// `applescript_string_literal` が `"a" & linefeed & "b"` の連結式を返すため、
 /// `display notification`/`with title` の各引数を括弧で括ってグルーピングする
-/// （cursor Bugbot 指摘、PR #1008 #discussion_r4135838290。括弧なしだと
-/// AppleScript のラベル付き引数構文が `&` 連結を単一の引数として解釈できず
-/// コンパイルに失敗する）。単純な二重引用符リテラルの場合も括弧は無害。
+/// （括弧なしだと AppleScript のラベル付き引数構文が `&` 連結を
+/// 単一の引数として解釈できずコンパイルに失敗する）。単純な二重引用符リテラルの場合も括弧は無害。
 fn osascript_script(title: &str, body: &str) -> String {
     format!(
         "on run\n  display notification ({}) with title ({})\nend run\n",
@@ -120,7 +118,7 @@ impl Notifier for OsascriptNotifier {
         use std::process::{Command, Stdio};
 
         // タイトル・本文を argv に出さない（`ps`/プロセス一覧からの機密情報露出を
-        // 防ぐ、codex 指摘 P1、PR #1008）。`osascript -` は標準入力から AppleScript
+        // 防ぐ）。`osascript -` は標準入力から AppleScript
         // ソースを読む契約（Apple 公式ドキュメント）。
         let script = osascript_script(request.title(), request.body());
         let mut child = Command::new(&self.program)
@@ -133,8 +131,7 @@ impl Notifier for OsascriptNotifier {
 
         // 期限は書き込み開始時点から測る。子プロセスが標準入力を読まず、かつ
         // スクリプトがパイプ容量（OS 既定で数十 KB）を超える場合、書き込み側の
-        // `write_all` がブロックしうる（codex 指摘 P1、PR #1008
-        // #discussion_r4135813630）。`write_all` 自体には期限を渡せないため、
+        // `write_all` がブロックしうる。`write_all` 自体には期限を渡せないため、
         // 別スレッドで実行し、この期限までに完了しなければ子プロセスを
         // kill してパイプの読み手を失わせ、書き込みのブロックを解除する
         // （kill 後は書き込み側が EPIPE で即座に返る。Rust はデフォルトで
@@ -215,7 +212,7 @@ impl Notifier for OsascriptNotifier {
                 Err(_) => {
                     // `try_wait` 自体の失敗（OS 側のプロセス監視エラー等）でも子プロセスは
                     // 残存しうるため、タイムアウト分岐と同じく kill + wait で回収してから
-                    // 返す（Bugbot 指摘、PR #1008。`device-bridge-contracts.md` の
+                    // 返す（`device-bridge-contracts.md` の
                     // 「9. 失敗時のリソース解放」参照。Unix ではゾンビ化を防ぐ）。
                     let _ = child.kill();
                     let _ = child.wait();
@@ -295,7 +292,7 @@ mod tests {
     #[test]
     fn osascript_script_embeds_newline_containing_body_as_concatenation_not_raw_newline() {
         // 改行を生のまま二重引用符リテラルへ埋め込むと `osascript` のコンパイルに
-        // 失敗する（cursor[bot] 指摘、PR #1008 #discussion_r4135556169）。
+        // 失敗する。
         // `display notification` の行に生の LF/CR が含まれないことを確認する。
         let script = osascript_script("title", "line1\nline2");
         let notification_line = script
@@ -310,8 +307,7 @@ mod tests {
         // 改行を含む値は `applescript_string_literal` が `&` 連結式を返すため、
         // `display notification`/`with title` の各引数を括弧で括らないと
         // AppleScript のラベル付き引数構文が連結式を単一引数として解釈できず
-        // コンパイルに失敗する（cursor Bugbot 指摘、PR #1008
-        // #discussion_r4135838290）。
+        // コンパイルに失敗する。
         let script = osascript_script("t1\nt2", "b1\nb2");
         assert!(script.contains("display notification (\"b1\" & linefeed & \"b2\") with title (\"t1\" & linefeed & \"t2\")"));
     }

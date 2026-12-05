@@ -1,5 +1,5 @@
-//! ドラッグ & ドロップ受け取り（親 #1013）iOS 経路（Issue #1015）向けの、ターゲット
-//! 非依存な集約器。`UIDropInteraction` の delegate（`ios/fandhe_ios_drag_drop.m`）は
+//! ドラッグ & ドロップ受け取りの iOS/Android 経路向けの、ターゲット非依存な集約器。
+//! `UIDropInteraction` の delegate（`ios/fandhe_ios_drag_drop.m`）は
 //! `NSItemProvider` の読み込み完了ごとに別々のバックグラウンドスレッドから
 //! `fandhe_rust_drag_drop_item` を呼ぶため、「全アイテムの読み込みが揃うまで待つ」
 //! 「重複・古い世代の完了を無視する」の状態機械をここへ切り出し、
@@ -25,16 +25,15 @@
 //! `dead_code` 誤検知を避けるためモジュール全体に `cfg_attr` で許可する
 //! （`fandhe-cap-gamepad` の `android.rs` と同じ判断）。
 //!
-//! # Android 経路（Issue #1016）
+//! # Android 経路
 //!
 //! Android は `View.setOnDragListener`（`DragDropHelper.java` の `dragListener`）が
 //! push する 1 件ずつの読み込み結果を、iOS と同じくこの集約器へ渡す
-//! （`android.rs` の `nativeOnDragDropItem` 経由）。iOS の completion 側
-//! （`NSItemProvider`）と異なり、Android の読み取りスレッド（`DragDropHelper.java`）は
-//! 「このセッションはまだ現在のものか」を事前に問い合わせてから I/O を始めたいため、
-//! [`wants`] を追加した（iOS は completion が既に非同期に開始済みで問い合わせる余地が
-//! 無く、[`item`] の世代照合だけで十分だった）。Activity 再生成時は [`reset`] を呼び
-//! （`android_main` が回す登録表 `fandhe_runtime::teardown` から、モジュール doc 参照）、進行中のセッションと未適用イベントを
+//! （`android.rs` の `nativeOnDragDropItem` 経由）。Android の読み取りスレッド
+//! （`DragDropHelper.java`）は「このセッションはまだ現在のものか」を事前に問い合わせてから
+//! I/O を始めたいため [`wants`] がある（iOS は completion が既に非同期に開始済みで問い合わせる余地が
+//! 無く、[`item`] の世代照合だけで十分）。Activity 再生成時は [`reset`] を呼び
+//! （`android_main` が回す登録表 `fandhe_runtime::teardown` から）、進行中のセッションと未適用イベントを
 //! 破棄する。
 
 // `wants` と `reset` は Android だけが使う。デスクトップ・iOS では未使用になるため許可する。

@@ -1,7 +1,7 @@
-//! drag-drop（ファイルのドラッグ & ドロップ受け取り）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1302）。
+//! drag-drop（ファイルのドラッグ & ドロップ受け取り）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`drag_drop_effect`）。契約（読み取りの検証・上限）は
-//! `fandhe_device::drag_drop` に残る（file-association が未移行で共有するため）。Web は `web.rs`（#1521 で `fandhe-web-dom` から移した）。
+//! `fandhe_device::drag_drop` に残る（file-association が未移行で共有するため）。
 //! デスクトップ（macOS・Windows）はウィンドウへのドロップを `fandhe_runtime::HostView::file_drag` 越しに観測し
 //! （egui を知らない）、iOS（`UIDropInteraction`、`ios/fandhe_ios_drag_drop.m`）と Android（DecorView の
 //! `View.OnDragListener`、`DragDropHelper` を `DragDropLifecycle` が束ねる）は OS のコールバックを集約器
@@ -13,7 +13,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は `web.rs`（#1521 で `fandhe-web-dom` の `drag_drop.rs` から移した）。ブラウザは HTML Drag and Drop API の
+//! Web の実装は `web.rs`。ブラウザは HTML Drag and Drop API の
 //! 出来事を文書全体へ届け、File API で中身を読ませるので、`#[fandhe::main]`（egui の canvas）の Web でも扱う
 //! （デスクトップの `HostView::file_drag` と [`read_dropped`] はブラウザがパスを渡さないので使えない）。
 //! `platform_drag_drop()` の wasm32 分岐は iOS・Android と同じく、通常は [`drop_session`] へ積んだ出来事を返し、
@@ -37,10 +37,10 @@
 //!   試験（`cfg(test)`）の一時ファイル名だけで、wasm32 の本実装からは届かないので外すものは無い。期限と有効期間は
 //!   `performance.now()` と `setTimeout` で測り、`Instant`・`SystemTime` は使わない
 //! - 画面: ネイティブ版の `driver::drag_drop_effect` は wasm32 では外す（デスクトップの経路は読み取りに `std::thread::spawn` を
-//!   使い、wasm32 では panic する）。同名の wasm32 版（`fandhe_platform_web::Applier` を受け取る）を置き、中身は移す前の DOM
-//!   出力のまま（`document` のリスナーをマウントごとに持つ）。公開入口の購読とは別に持ち、同時に使わない（今の契約と同じ）
+//!   使い、wasm32 では panic する）。同名の wasm32 版（`fandhe_platform_web::Applier` を受け取る）は DOM 出力の画面向けで、
+//!   `document` のリスナーをマウントごとに持つ。公開入口の購読とは別に持ち、同時に使わない（今の契約と同じ）
 //! - マウントの破棄: DOM 出力の画面は `on_mount_release` に登録した解放で `document` の 5 本のリスナーと監視の
-//!   `setInterval` を外し、行を消す（rAF の監視は次の tick で止まる）。移す前は `release_features` に行が無く、どれも残っていた（#1635）
+//!   `setInterval` を外し、行を消す（rAF の監視は次の tick で止まる）
 //! - `register_teardown()` は Android の再生成時の破棄だけを登録し、wasm32 では何もしないが、入口・effect の 1 文目で呼ぶ形はそろえる
 //! - 守らない範囲（Web）: eframe も同じファイルを `dropped_files` へ読む（中身を 2 度読む分のメモリ）、`relatedTarget` と
 //!   座標を正しく送らない古い WebKit のちらつき、フォルダの中身、送り側、複数タブ

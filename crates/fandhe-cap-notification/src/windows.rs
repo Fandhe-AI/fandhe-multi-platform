@@ -1,4 +1,4 @@
-//! Windows 向けローカル通知実装（Issue #1004、AUMID 登録は Issue #1033）。
+//! Windows 向けローカル通知実装。
 //! `driver.rs` の Windows 経路から呼ばれ、
 //! `crate::contract::Notifier` を WinRT `Windows.UI.Notifications`
 //! （Toast）で実装する。
@@ -6,15 +6,14 @@
 //! # AUMID（Application User Model ID）の登録方式
 //!
 //! Toast の送り手（[`ToastNotificationManager::CreateToastNotifierWithId`]）には
-//! 登録済みの AUMID が要る。以前の実装は本アプリ固有・未登録の AUMID で試みるだけで、
-//! 未パッケージの実行形態では通常失敗していた（`Unsupported` を返して止まる）。
-//! さらに以前は PowerShell の既知 AUMID を借用していたが、それでは**全通知が
-//! Windows PowerShell 名義で表示され**、利用者がどのアプリからの通知か区別
-//! できない（構造的な通知元詐称、codex 指摘 P1、PR #1008）。他アプリの identity
-//! を借りることは `device-bridge-contracts.md`「6. 嘘の成功」の精神（失敗を
-//! 成功へ畳まない）に反する誤表示でもあるため、どちらの案も採らない。
+//! 登録済みの AUMID が要る。未登録の AUMID では未パッケージの実行形態で通常失敗する
+//! （`Unsupported` を返して止まる）。PowerShell 等、他アプリの既知 AUMID を借りると
+//! **全通知がそのアプリ名義で表示され**、利用者がどのアプリからの通知か区別できない
+//! （構造的な通知元詐称）。他アプリの identity を借りることは
+//! `device-bridge-contracts.md`「6. 嘘の成功」の精神（失敗を成功へ畳まない）に反する
+//! 誤表示でもあるため、借用しない。
 //!
-//! 本実装（10-01 のユーザー判断）はユーザー単位のスタートメニュー
+//! 本実装はユーザー単位のスタートメニュー
 //! （`%APPDATA%\Microsoft\Windows\Start Menu\Programs\`）に `.lnk` ショートカットを
 //! 置き、`System.AppUserModel.ID`（[`PKEY_AppUserModel_ID`]）へ [`APP_AUMID`] を
 //! 設定することで、管理者権限・レジストリ書き込み・他アプリの identity 借用の
@@ -86,7 +85,7 @@ fn setting_result(code: i32) -> Result<(), NotificationError> {
 }
 
 /// [`setting_result`] を機能ラベル付きに一般化したもの。同じ送り手（AUMID）の
-/// トーストを使う `fandhe-cap-alarm` の `windows.rs`（Issue #721）が、自機能のラベルで同じ写像を
+/// トーストを使う `fandhe-cap-alarm` の `windows.rs` が、自機能のラベルで同じ写像を
 /// 共用する。未知の値の `Internal` ラベルは呼び出し元が `internal` で渡す
 /// （機能名の文字列比較で切り替えない）。
 pub fn setting_result_for(
@@ -126,14 +125,14 @@ fn shortcut_path(appdata: &OsStr) -> PathBuf {
 /// しまうため使わない。`hard_link`〔`CreateHardLinkW`〕も宛先が既存だと失敗し
 /// 置換しない点は同じだが、ローカル NTFS でしか機能せず、`%APPDATA%` がネット
 /// ワークリダイレクトされた環境等では `AlreadyExists` 以外の理由で失敗して
-/// 恒久的に通知が出せなくなる〔Cursor Bugbot 指摘、PR #1035〕。`MoveFileExW` は
+/// 恒久的に通知が出せなくなる。`MoveFileExW` は
 /// 同一ディレクトリ内の移動であれば同じ「置換しない」保証をより広い環境で
 /// 満たすため、こちらを使う。作り直しのときだけ `MOVEFILE_REPLACE_EXISTING` で
 /// 置き換える）。新規作成で宛先に既にファイルがある場合（`path.exists()`
 /// 確認後に別プロセスが同名ファイルを作った場合を含む）は自分の一時ファイルを
 /// 捨てて「既に登録済み」として `Ok(false)` を返す。それ以外のエラー（書き込み
 /// 拒否等）は競合と確認できないため `Ok(false)` へ畳まず `Err` を返す
-/// （codex 指摘 P1、PR #1035。畳むと未登録の AUMID のまま通知を試みてしまう）。
+/// （畳むと未登録の AUMID のまま通知を試みてしまう）。
 /// 作成そのものが成功した後の `show_toast` の失敗（反映待ち等の一時的失敗を
 /// 含む）はこの関数の対象外であり、呼び出し元 `notify` は作成済みのショート
 /// カットを削除しない（削除すると次回も作成→失敗→削除を繰り返し、反映待ちで
@@ -142,8 +141,8 @@ fn shortcut_path(appdata: &OsStr) -> PathBuf {
 /// のみ呼ばれる契約。
 #[allow(unsafe_code)]
 fn ensure_shortcut(path: &Path, exe: &Path) -> Result<bool, NotificationError> {
-    // 既にある場合は中身を確かめる（存在だけで登録済み扱いにしない、codex 指摘
-    // P1・PR #1035）。自分の AUMID でリンク先も今の実行ファイルならそのまま使い、
+    // 既にある場合は中身を確かめる（存在だけで登録済み扱いにしない）。
+    // 自分の AUMID でリンク先も今の実行ファイルならそのまま使い、
     // 自分の AUMID でリンク先が古ければ作り直して置き換える。AUMID が違う（または
     // 読めない）ファイルは所有権を確認できないので触らず、明示的に失敗を返す。
     let replace = if path.exists() {
@@ -180,14 +179,13 @@ fn ensure_shortcut(path: &Path, exe: &Path) -> Result<bool, NotificationError> {
     }
     // `std::fs::rename` は Windows 上では `MOVEFILE_REPLACE_EXISTING` 付きで
     // 実装されており、宛先が既存でも黙って置換してしまう（競合時に他プロセスの
-    // ファイルを上書きしない、という上の契約に反する。codex 指摘 P1、PR #1035）。
+    // ファイルを上書きしない、という上の契約に反する）。
     // `MoveFileExW` を置換フラグ無し（`MOVE_FILE_FLAGS(0)`）で直接呼べば、宛先が
     // 既存のとき `ERROR_ALREADY_EXISTS` で失敗し置換しない。`hard_link` と違い
     // 同一ボリューム内の移動であれば動作し、`hard_link`〔`CreateHardLinkW`〕が
     // 要求するファイルシステム側のハードリンク対応（ローカル NTFS 限定）を
     // 必要としないため、ネットワークリダイレクトされた `%APPDATA%` 等でも
-    // 「所有権不明な既存ファイルを上書きしない」契約を満たせる
-    // （Cursor Bugbot 指摘、PR #1035）。
+    // 「所有権不明な既存ファイルを上書きしない」契約を満たせる。
     // SAFETY: `tmp_path`/`path` は同一ディレクトリ内の絶対パスで有効な文字列。
     // `MOVE_FILE_FLAGS(0)` は置換・コピー許可のいずれのフラグも立てないため、
     // 宛先が既存でも上書きせず失敗する（戻り値は `Result` として扱う）。
@@ -214,11 +212,11 @@ fn ensure_shortcut(path: &Path, exe: &Path) -> Result<bool, NotificationError> {
         Err(err) if err.code() == ERROR_ALREADY_EXISTS.to_hresult() => {
             // path.exists() から今までの間に別プロセスが同名ファイルを作った
             // 場合。自分の一時ファイルを片付け、先にできたファイルを確かめ直す
-            // （確かめずに登録済み扱いにしない、codex 指摘 P1・PR #1035）。
+            // （確かめずに登録済み扱いにしない）。
             // 今の実行ファイルを指す自分のものなら（同時に動いた自分の別要求が
             // 作ったもの）そのまま使う。古いリンク先（`Stale`）は登録済みとみなさず
-            // 失敗を返す（次の通知で `Stale` の置換経路に入る。codex 指摘 P2・
-            // PR #1035）。他アプリのものは触らず失敗を返す。
+            // 失敗を返す（次の通知で `Stale` の置換経路に入る）。
+            // 他アプリのものは触らず失敗を返す。
             let _ = std::fs::remove_file(&tmp_path);
             match inspect_shortcut(path, exe)? {
                 Existing::Current => Ok(false),
@@ -230,7 +228,7 @@ fn ensure_shortcut(path: &Path, exe: &Path) -> Result<bool, NotificationError> {
         }
         Err(_) => {
             // 書き込み拒否等の実エラー。競合とは確認できないため登録済み扱いに
-            // せず、呼び出し元へエラーを伝える（codex 指摘 P1、PR #1035。全ての
+            // せず、呼び出し元へエラーを伝える（全ての
             // rename/move エラーを競合とみなして `Ok(false)` を返すと、
             // 未登録の AUMID のまま通知を試みてしまう）。
             let _ = std::fs::remove_file(&tmp_path);
@@ -244,8 +242,8 @@ fn ensure_shortcut(path: &Path, exe: &Path) -> Result<bool, NotificationError> {
 /// 確認（[`inspect_shortcut`]）から置換（`MOVEFILE_REPLACE_EXISTING`）までの間に
 /// 別プロセスが同名ファイルを差し替える競合は防がない。置き場所は利用者本人の
 /// スタートメニュー（`%APPDATA%`）で、同じ利用者として動くプロセスはこの確認と
-/// 無関係にいつでもファイルを書き換えられるため、ここで排他しても守れるものが無い
-/// （PR #1035 codex 指摘への判断）。確認は「他アプリが正規に置いた同名ファイルを
+/// 無関係にいつでもファイルを書き換えられるため、ここで排他しても守れるものが無い。
+/// 確認は「他アプリが正規に置いた同名ファイルを
 /// うっかり上書きしない」ためのもの。
 enum Existing {
     /// 自分の AUMID で、リンク先も今の実行ファイル。
@@ -337,7 +335,7 @@ fn write_shortcut(path: &Path, exe: &Path) -> Result<(), NotificationError> {
 }
 
 /// スタートメニューのショートカットで [`APP_AUMID`] を登録済みにする（無ければ作る）。
-/// `notify` と `fandhe-cap-alarm` の `windows.rs`（Issue #721）が同じ送り手を使うための共通入口。
+/// `notify` と `fandhe-cap-alarm` の `windows.rs` が同じ送り手を使うための共通入口。
 /// `feature` は APPDATA・実行ファイルが取れないときの `Unsupported` のラベル。
 /// 呼び出し元が [`ComInit`] で COM を初期化済みのスレッド上でのみ呼ぶ契約。
 pub fn ensure_app_aumid(feature: &'static str) -> Result<(), NotificationError> {
@@ -382,7 +380,7 @@ fn show_toast(request: &NotificationRequest) -> Result<NotifyOutcome, Notificati
     // 生成後のワーカースレッドから呼ばれるため、この呼び出しの時点ではタスクバー
     // のまとめには既に間に合っていない。`CreateToastNotifierWithId` が明示的に
     // AUMID を渡すためトースト送信自体にも必須ではないので、失敗しても
-    // 通知自体は止めない（cursor Bugbot 指摘、PR #1035）。冪等なため毎回呼ぶ。
+    // 通知自体は止めない。冪等なため毎回呼ぶ。
     // SAFETY: `HSTRING::from(APP_AUMID)` は呼び出しの間だけ有効な一時文字列で、
     // 呼び出し先はその場で読むだけ（保持しない）。
     let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(APP_AUMID)) };
