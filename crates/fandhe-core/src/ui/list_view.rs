@@ -1,13 +1,12 @@
-//! リストウィジェット（TASK-8.3-S16、REQ-8 / REQ-13、Issue #111）。
+//! リストウィジェット（TASK-8.3-S16、REQ-8 / REQ-13）。
 //!
-//! [`super::widget::Widget`] トレイト（TASK-8.3-S2 / #97）を実装する具体ウィジェット型
-//! として、[`Label`](super::label::Label)（#105）の前例を踏襲したリスト版を提供する。
+//! [`super::widget::Widget`] トレイトを実装する具体ウィジェット型で、
+//! [`Label`](super::label::Label) のリスト版。
 //!
-//! **既存の `Node::List` / `Node::VirtualList` とは別物**: 本モジュールの
-//! [`ListView`] は `Node::Widget(Box<dyn Widget<S>>)` 経由で組み込む新ウィジェット
-//! 実装層の型であり、TASK-1.1-S1/S4 由来の `Node::List { expand }` / TASK-5.5-S2 由来の
-//! `Node::VirtualList { len, item, item_extent }`（子 `Node<S>` 列を展開する DSL 側の
-//! 機構）とは名前・責務ともに独立している。名前衝突を避けるため型名は `ListView<S>` とした。
+//! **既存の `Node::List` / `Node::VirtualList` とは別物**: [`ListView`] は
+//! `Node::Widget(Box<dyn Widget<S>>)` 経由で組み込むウィジェット実装層の型であり、
+//! `Node::List { expand }` / `Node::VirtualList { len, item, item_extent }`（子 `Node<S>`
+//! 列を展開する DSL 側の機構）とは名前・責務ともに独立している。
 //!
 //! **未配線契約（widget.rs 参照）**: `render_headless`（本クレート）・`convert_node`
 //! （`fandhe-web-dom`）・`to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>`
@@ -16,16 +15,14 @@
 //! （プレースホルダ）のままとなる。reconcile/sync パスが確立するまでこの契約は
 //! 変更しない。検証は `WidgetHarness` 等を通じた直接呼び出し経路で行う。
 //!
-//! **状態・イベント処理（TASK-8.3-S17 / REQ-8、Issue #112）**:
-//! `toggle_switch::ToggleSwitch`（#121）と同じ判断で **別型を新設せず既存
-//! [`ListView<S>`] へ直接メソッドを追加**する。縦方向の座標→行 index 解決・
-//! press/release 同一項目確定・roving focus は `radio_group::RadioGroupWidget`
-//! （#118）・`tab_bar::TabBarWidget`（#148）の縦方向版を踏襲する:
+//! **状態・イベント処理（TASK-8.3-S17 / REQ-8）**: 別型を新設せず [`ListView<S>`] が
+//! 直接持つ。縦方向の座標→行 index 解決・press/release 同一項目確定・roving focus は
+//! `radio_group::RadioGroupWidget`・`tab_bar::TabBarWidget` の縦方向版:
 //!
 //! - 項目確定（ポインタ・キーボードいずれも）は既存の [`crate::state::Event::ButtonClicked`]
 //!   （項目文字列をラベルとして使う）へブリッジするのみとし、widget 層は `&mut S` に
 //!   一切触れない（専用イベントバリアント `Event::ListItemActivated` 等の新設は
-//!   スコープ外、`.claude/rules/out-of-scope-tracking.md` へ記録）。
+//!   スコープ外、`.claude/rules/out-of-scope-tracking.md` 対象）。
 //! - キーボード入力は生キーコードを扱わず、意味づけ済み列挙 [`ListViewInput`]
 //!   のみを受け付ける（`TabBarInput` / `RadioGroupInput` と同じ設計判断で OWASP A03
 //!   対策を型レベルで担保する、`.claude/rules/security.md` 準拠）。選択は Activate
@@ -34,22 +31,14 @@
 //!   automatic activation とは異なる）。
 //! - [`InteractionState::apply`]（disabled 中の全入力無視・`PointerExited` での
 //!   pressed 解除）へ委譲し、press/release の意味論を widget.rs 側と重複実装しない。
-//! - `hit_test` は「disabled でなく、point が `origin` + `size` の矩形内」を返すよう
-//!   実配線した（半開区間 `[origin, origin + size)`、`Checkbox::hit_test` と同じ
+//! - `hit_test` は「disabled でなく、point が `origin` + `size` の矩形内」を返す
+//!   （半開区間 `[origin, origin + size)`、`Checkbox::hit_test` と同じ
 //!   ヒットジオメトリ規約）。
 //!
 //! **スコープ境界**: スクロールインタラクション実配線（`InteractionInput` にホイール系
 //! バリアントがなく、`scroll_view_widget::ScrollViewWidget` / `Node::VirtualList` の
 //! 責務）・複数選択・ドラッグ並べ替え・仮想化統合・選択状態の `S` 束縛表示（選択
 //! ハイライト描画）は本モジュールには含めない。
-//!
-//! **`WidgetCatalog` 登録・テスト拡充（TASK-8.3-S18 / Issue #113）**: `hit_test` を
-//! 常に `false` へ固定した S16 時点の契約を前提に着手されたが、PR #407 のマージ
-//! コンフリクト解消で本 S17 の実配線を取り込んだため、`catalog.rs` の `list` エントリが
-//! 実際に接続する [`ListView<S>`] は上記の実配線済み `hit_test` / 選択状態を反映する
-//! （`catalog.rs` の `builtin_entries` doc・`list_preview_screen` 参照）。`WidgetCatalog`
-//! 登録・結合テスト自体は `hit_test` の実装詳細に依存しないため、追加の実装変更は
-//! 不要だった。
 
 use crate::state::{Event, ReadFn, ReadIndexedFn};
 
@@ -58,7 +47,7 @@ use super::widget::{
     Widget, WidgetId,
 };
 
-/// リストへのキーボード入力を表す列挙（本 issue の核心）。
+/// リストへのキーボード入力を表す列挙。
 ///
 /// 外部由来の生キーコード・文字列を一切扱わず、意味づけ済みの列挙のみで構成する
 /// ことで OWASP A03（インジェクション）対策を型レベルで担保する
@@ -96,8 +85,8 @@ const APPROX_LINE_HEIGHT: f32 = 16.0;
 /// 関数ポインタ（[`ReadFn`] / [`ReadIndexedFn`]）に限定する。`Bound` は
 /// `Node::VirtualList { len, item }`（node.rs 参照）と同じ len + index ベースの形に
 /// そろえ、将来の仮想化統合（TASK-5.5 系 `virtual_list` / `recycle` / `scroll` との
-/// 接続）を見据える。ただし本 issue（基本描画スコープ）では非仮想化の全件展開のみを
-/// 行い、仮想化そのものの統合は行わない。
+/// 接続）を見据える。現状は非仮想化の全件展開のみを行い、仮想化そのものの統合は
+/// 行わない。
 pub enum ListItemSource<S> {
     /// 状態 `S` に依存しない固定項目列。
     Static(Vec<String>),
@@ -140,7 +129,7 @@ impl<S> Clone for ListItemSource<S> {
     }
 }
 
-/// リストウィジェット（TASK-8.3-S16 / Issue #111）。
+/// リストウィジェット（TASK-8.3-S16）。
 ///
 /// [`Widget<S>`] を実装する具体型。`sync_from_state` で更新される表示キャッシュ
 /// （`cached_items`）を保持し、`paint` は常にこのキャッシュ値のみを参照する
@@ -155,7 +144,7 @@ pub struct ListView<S> {
     source: ListItemSource<S>,
     cached_items: Vec<String>,
     /// hover/press(全体)/disabled/focus の一時的状態。press/release/apply_input が
-    /// 更新する（本 issue で配線）。
+    /// 更新する。
     interaction: InteractionState,
     /// roving focus の現在行（リストが `interaction.focused` の間のみ意味を持つ）。
     /// `sync_from_state` で項目数が縮んだ場合は範囲外へ残さず `None` へクランプする
@@ -278,7 +267,7 @@ impl<S> ListView<S> {
         (index < self.cached_items.len()).then_some(index)
     }
 
-    /// ポインタ押下を記録する（本 issue の核心）。
+    /// ポインタ押下を記録する。
     ///
     /// `item_at` で解決した行を `pressed_item` として追跡し、この時点ではまだ確定
     /// イベントを発火しない（確定は [`Self::release`] が同一行上でのみ行う）。あわせて
@@ -292,7 +281,7 @@ impl<S> ListView<S> {
     }
 
     /// ポインタ解放を処理し、press 時と同一行上での release のみ確定イベントを
-    /// 発火する（本 issue の核心）。
+    /// 発火する。
     ///
     /// press → 領域外へ exit（[`Self::apply_input`] の `PointerExited`）→ release と
     /// いう経路では `pressed_item` が既に `None` のため発火しない。press した行と
@@ -303,8 +292,7 @@ impl<S> ListView<S> {
     /// 確定イベントを発火する分岐では `focused_index` も確定した行へ同期する
     /// （roving focus とポインタ確定の位置がずれると、直後の `FocusNext` /
     /// `FocusPrev` / `Activate` がポインタ操作前のフォーカス位置から動作してしまう
-    /// ため。`tab_bar::TabBarWidget::release` が対応した Bugbot 指摘
-    /// 「Pointer select skips focus update」と同じ回帰防止判断）。
+    /// ため。`tab_bar::TabBarWidget::release` と同じ判断）。
     pub fn release(
         &mut self,
         point: (f32, f32),
@@ -338,7 +326,7 @@ impl<S> ListView<S> {
         }
     }
 
-    /// キーボード操作を処理する（本 issue の核心）。
+    /// キーボード操作を処理する。
     ///
     /// disabled または項目が空なら常に `None` を返し panic させない
     /// （`.claude/rules/coding-rust.md` のエラーハンドリング方針）。`Button` /
@@ -447,7 +435,7 @@ impl<S: 'static> Widget<S> for ListView<S> {
             .collect()
     }
 
-    /// リスト全体の矩形包含判定（AABB、本 issue で実配線）。`interaction.disabled` の
+    /// リスト全体の矩形包含判定（AABB）。`interaction.disabled` の
     /// 間は `false` を返し、無効化されたリストを入力対象にしない（`Checkbox::hit_test`
     /// / `tab_bar::TabBarWidget::hit_test` と同じ設計判断）。
     ///
@@ -713,14 +701,14 @@ mod tests {
     }
 
     /// `Widget<S>: Send + Sync` 境界を `ListView<S>` が満たすことの静的アサーション
-    /// （PR #357 レビュー指摘対応と同じ回帰防止パターン、widget.rs / label.rs 参照）。
+    /// （widget.rs / label.rs と同じ回帰防止パターン）。
     #[test]
     fn list_view_is_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<ListView<ItemsState>>();
     }
 
-    // 以下、TASK-8.3-S17（Issue #112）の状態・イベント処理テスト。
+    // 以下、TASK-8.3-S17 の状態・イベント処理テスト。
 
     fn full_size() -> Measurement {
         Measurement {
@@ -961,7 +949,7 @@ mod tests {
 
     #[test]
     fn keyboard_input_ignored_when_not_focused() {
-        // Cursor Bugbot 指摘の回帰テスト（PR #406）: handle_input が
+        // 回帰テスト: handle_input が
         // interaction.focused を確認していないと、フォーカス外でも FocusNext /
         // FocusPrev が focused_index を動かし、Activate が非フォーカスでも
         // Event::ButtonClicked を発火してしまう。set_disabled(true) の後

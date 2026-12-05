@@ -1,14 +1,11 @@
-//! ダイアログ・モーダルウィジェット `Dialog<S>`（TASK-8.3-S46 / REQ-8、Issue #141）。
+//! ダイアログ・モーダルウィジェット `Dialog<S>`（TASK-8.3-S46 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の分解
-//! sub-issue（46/60）。ダイアログ・モーダルの API 設計・基本描画を担い、
-//! `Widget<S>` トレイト（TASK-8.3-S2 / #97）と、先行ウィジェットが確立した
-//! 以下の 2 パターンを組み合わせて [`Dialog`] を新設する。
+//! 先行ウィジェットの次の 2 パターンを組み合わせる。
 //!
-//! - 制御型の状態バインディング（[`super::checkbox::Checkbox`] S19 / [`super::slider::Slider`]
-//!   S28）: 開閉状態の SSOT はアプリ状態 `S` に置き、[`crate::state::ReadFn`] 経由の
+//! - 制御型の状態バインディング（[`super::checkbox::Checkbox`] / [`super::slider::Slider`]
+//!   と同じ）: 開閉状態の SSOT はアプリ状態 `S` に置き、[`crate::state::ReadFn`] 経由の
 //!   [`Widget::sync_from_state`] のみが表示キャッシュ `cached_open` を更新する。
-//! - コンテナ型の単一子コンテンツ保持（[`super::scroll_view::ScrollView`] S40）:
+//! - コンテナ型の単一子コンテンツ保持（[`super::scroll_view::ScrollView`] と同じ）:
 //!   任意の `content: Option<Box<dyn Widget<S>>>` を保持し、`sync_from_state` は
 //!   子へ委譲するのみで `S` へ直接触れない。子計測の緩和制約が必要な場合は
 //!   `ScrollView` と同じ根拠の有限定数 [`MAX_CONTENT_EXTENT`] を使う
@@ -19,9 +16,7 @@
 //! - `cached_open == true` のとき、`measure` が返す確定寸法（[`Widget::paint`] /
 //!   [`Widget::hit_test`] へレイアウトエンジンから渡される `size` の根拠）は
 //!   modal か否かで異なる（`paint` が modal 時のみ scrim の `Rect` を追加で
-//!   描画する事実と整合させる。旧実装は modal でもパネルサイズのみを返し、
-//!   `hit_test` の「modal 時は `size` 全域」という契約と不整合を起こして
-//!   いた。PR #386 Bugbot 指摘・#141 で修正）:
+//!   描画する事実と、`hit_test` の「modal 時は `size` 全域」という契約に揃える）:
 //!   - **modal**: scrim がビューポート全域を覆う契約のため、`measure` も
 //!     `available` を正規化した値をそのまま返す（[`Self::panel_size`] は
 //!     パネル矩形のみに使い、scrim 側には使わない）。
@@ -31,12 +26,11 @@
 //!     を返す。
 //!   - `paint`: `[（modal 時のみ）Rect（スクリム）, Rect（パネル）, Text(title), Text(body)]`
 //!     に続けて `content.paint(..)` を連結する。`PaintCommand` は拡張しない
-//!     （`Text(String)` / `Rect` の 2 種のまま、3 バックエンドのプレースホルダ契約に
-//!     波及するため安全側に倒す判断は `ScrollView` / `Slider` と同じ）。子コンテンツの
+//!     （3 バックエンドのプレースホルダ契約に波及するため）。子コンテンツの
 //!     寸法は modal 時の `size`（ビューポート全域）ではなく常に [`Self::panel_size`]
 //!     でクランプする（パネル内に収める意図のため、scrim 分の拡大を子へ波及させない）。
-//!   - `hit_test`: modal 時は `size` 全域（スクリムを含む＝背景クリック捕捉の S47 への
-//!     布石。`measure` が返す確定寸法と一致する）、非 modal 時は [`Self::panel_size`]
+//!   - `hit_test`: modal 時は `size` 全域（スクリムも当たり判定に含める。閉じる配線はスコープ外 (a)。
+//!     `measure` が返す確定寸法と一致する）、非 modal 時は [`Self::panel_size`]
 //!     の矩形のみを対象とする。
 //!
 //! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
@@ -45,12 +39,12 @@
 //! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この契約を
 //! 変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
 //! (a) 開閉イベント配線（背景クリック・Esc・閉じるボタンによる `WriteFn<S, bool>`
 //! 書き込み）・フォーカストラップ（S47 / #142）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S48 / #143）、
+//! (b) テスト網羅拡充（S48 / #143。`WidgetCatalog` へは登録済み、`catalog.rs` 参照）、
 //! (c) 描画クリッピング・z-order（`PaintCommand` に座標・レイヤが表現できないため。
-//! `ScrollView` S40 と同じ判断で拡張を見送り）、
+//! `ScrollView` と同じ判断で拡張を見送り）、
 //! (d) `AlertDialog` ロール分岐・アニメーション（フェード等）、
 //! (e) reconcile パス未配線の既知契約（`widget.rs` モジュール doc の契約を変更しない）。
 
@@ -70,10 +64,8 @@ const PANEL_WIDTH: f32 = 320.0;
 
 /// タイトル・本文の周囲に確保する余白（論理ピクセル相当）。
 ///
-/// TASK-8.4-S15（#171）: 導出元をリテラルからスペーシングトークンの既定スケール
-/// （`spacing.md` = 16px）へ差し替えた。`SpacingValue::value()` の `const fn` 化
-/// （同 issue）により定数コンテキストから呼び出せる。値そのものは不変
-/// （16.0）のため既存の寸法検算・テストへの挙動変化はない。
+/// スペーシングトークンの既定スケール（`spacing.md` = 16px）から導出する
+/// （TASK-8.4-S15）。`SpacingValue::value()` が `const fn` のため定数コンテキストで呼べる。
 const PANEL_PADDING: f32 = crate::token::spacing_scale::MD.value();
 
 /// 子計測を緩和する際の制約上限（論理ピクセル相当のプレースホルダ定数）。
@@ -248,10 +240,9 @@ impl<S: 'static> Dialog<S> {
     /// パネル（ダイアログ本体、scrim を含まない）矩形を `size` へクランプして返す。
     ///
     /// `measure` の非 modal 分岐・`hit_test` の非 modal 分岐・`paint` の子コンテンツ
-    /// クランプの 3 箇所が共有する「パネル矩形」の単一の計算根拠（PR #386 Bugbot
-    /// 指摘対応。以前はこの 3 箇所が別々に計算しており、modal 時の `measure` が
-    /// scrim 全域を返すよう変更した際に子クランプだけ取り残されると、`content`
-    /// がパネルを越えて無制限に広がる回帰を招くため、ここへ集約する）。
+    /// クランプの 3 箇所が共有する「パネル矩形」の単一の計算根拠。別々に計算すると
+    /// modal 時に子クランプだけ scrim 全域へ広がり、`content` がパネルを越えて
+    /// 無制限に広がるため、ここへ集約する。
     fn panel_size(&self, size: Measurement) -> Measurement {
         Measurement {
             width: PANEL_WIDTH.min(size.width),
@@ -278,7 +269,7 @@ impl<S: 'static> Widget<S> for Dialog<S> {
 
     /// 閉状態はゼロ寸法（存在しないものとして扱う）。開状態は modal か否かで
     /// 異なる（モジュール doc 参照。`hit_test` へ渡される確定寸法の根拠と
-    /// 一致させるための設計、PR #386 Bugbot 指摘対応）:
+    /// 一致させるための設計）:
     /// - modal: scrim がビューポート全域を覆う契約のため、正規化した
     ///   `available` をそのまま返す。
     /// - 非 modal: [`Self::panel_size`]（パネル固定寸法プレースホルダを
@@ -327,7 +318,7 @@ impl<S: 'static> Widget<S> for Dialog<S> {
             let content_size = content.measure(relaxed);
             // modal 時の `size` は scrim 分（ビューポート全域）に拡大されているため
             // （`measure` 参照）、子コンテンツは常に `panel_size` でクランプし、
-            // scrim の拡大を子へ波及させない（PR #386 Bugbot 指摘対応）。
+            // scrim の拡大を子へ波及させない。
             commands.extend(content.paint(origin, content_size.min(self.panel_size(size))));
         }
 
@@ -335,7 +326,7 @@ impl<S: 'static> Widget<S> for Dialog<S> {
     }
 
     /// 閉状態は常に `false`（存在しないものとして扱う）。開状態は modal 時
-    /// `size` 全域（スクリムを含む＝背景クリック捕捉の S47 への布石）、非 modal 時は
+    /// `size` 全域（スクリムも含める。閉じる配線はスコープ外 (a)）、非 modal 時は
     /// パネル矩形のみを対象とする。`interaction.disabled` の間は常に `false` を返す
     /// （先行ウィジェットと同じ安全側の判断）。
     ///
@@ -614,7 +605,7 @@ mod tests {
     }
 
     // (f') measure と hit_test の確定寸法の整合性
-    // （PR #386 Bugbot 指摘対応: measure が返す確定寸法をそのまま hit_test へ
+    // （measure が返す確定寸法をそのまま hit_test へ
     // 渡すレイアウトエンジンの利用パターンを再現し、modal 時の scrim が
     // ビューポート全域をカバーできることをリテラル値ではなくパイプで検証する）。
 

@@ -1,11 +1,8 @@
-//! アイコンウィジェットの状態・イベント処理（TASK-8.3-S38 / REQ-8 / REQ-9 / REQ-13、
-//! Issue #133）。
+//! アイコンウィジェットの状態・イベント処理（TASK-8.3-S38 / REQ-8 / REQ-9 / REQ-13）。
 //!
-//! [`super::image_widget::ImageWidget`]（#130）・[`super::progress::ProgressWidget`]
-//! （#127）・[`super::label::LabelWidget`]（#106）と同じ判断（既存 main の公開 API
-//! のみに依存する自己完結実装とし、`icon::Icon` との型統合は別作業に委ねる）を
-//! 踏襲し、[`Widget<S>`] を実装する自己完結のアイコンウィジェット型 [`IconWidget`]
-//! として実装する（`measure` / `paint` は `icon::Icon` 相当の暫定実装）。
+//! [`Widget<S>`] を実装する自己完結のアイコンウィジェット型 [`IconWidget`]
+//! （`measure` / `paint` は `icon::Icon` 相当の暫定実装）。`icon::Icon` とは型統合しない
+//! （[`super::image_widget::ImageWidget`] / [`super::label::LabelWidget`] と同じ判断）。
 //!
 //! ## 状態・イベント処理
 //!
@@ -21,8 +18,7 @@
 //!   （[`InteractionState::apply`] / [`InteractionState::set_disabled`] の既存意味論に
 //!   そのまま乗る。disabled 中は全入力無視、disabled 化で hover/press/focus を解除する）。
 //! - `hit_test` は常に `false`（クリック透過、`Label` / `ImageWidget` と同じ判断）。
-//!   アイコン単体は非インタラクティブ要素とし、クリック可能アイコンはボタン（S7〜S9）の
-//!   責務としてスコープ外とする。
+//!   アイコン単体は非インタラクティブ要素とし、クリック可能アイコンはボタンの責務とする。
 //! - `paint` は `[Rect（アイコンプレースホルダ枠）, Text(アクセシビリティラベル)]` を返す。
 //!   `Text` へは開発者指定のラベル（[`IconWidget::label_text`] が返す構築時の引数）のみを出し、
 //!   アイコン識別子（`Bound` 経由で外部入力になり得る）は一切出さない（`ImageWidget` の
@@ -34,8 +30,7 @@
 //! - `accessibility_role` は既存の `AccessibilityRole::Image` を流用する（専用バリアントは
 //!   追加しない）。accesskit に Icon 専用ロールが存在せず `Role::Image` がアイコンを
 //!   包含するロールとして定義されているため（`ProgressIndicator` が `ProgressBar` /
-//!   `Spinner` を包含するのと同じ判断）。専用バリアントの要否判断は S37 / S39 に委ね、
-//!   並列 issue との衝突面を最小化する安全側の判断とする。
+//!   `Spinner` を包含するのと同じ判断）。
 //!
 //! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
@@ -43,11 +38,9 @@
 //! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。検証は `Widget`
 //! メソッドの直接呼び出しで行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) S37（#132）マージ後の型統合（S37 が `icon::Icon<S>` / `icon::IconSource` を導入した
-//! 場合の突き合わせ。型名を `IconWidget` / `IconWidgetSource`、ファイル名を
-//! `icon_widget.rs` としているため、`image_widget::ImageWidget` と同様シンボル・
-//! ファイル衝突は生じない）、
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
+//! (a) `icon::Icon<S>`（S37 / #132）との型統合（型名・ファイル名を分けているため
+//! シンボル・ファイル衝突は生じない）、
 //! (b) `WidgetCatalog` 登録・テスト網羅拡充（S39 / #134）、
 //! (c) 実グリフ解決・アセットロード（プラットフォームレイヤ）、
 //! (d) 状態別ティントの具体トークン（TASK-8.4）。
@@ -322,8 +315,7 @@ impl<S: 'static> Widget<S> for IconWidget<S> {
         false
     }
 
-    /// 既存の `AccessibilityRole::Image` を流用する（モジュール doc 参照。専用バリアント
-    /// の要否判断は S37 / S39 に委ねる）。
+    /// 既存の `AccessibilityRole::Image` を流用する（モジュール doc 参照）。
     fn accessibility_role(&self) -> AccessibilityRole {
         AccessibilityRole::Image
     }

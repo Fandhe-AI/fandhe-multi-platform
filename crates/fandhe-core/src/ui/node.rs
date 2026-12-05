@@ -2,75 +2,30 @@
 //!
 //! 状態アクセスは `fn(&S) -> T` / `fn(&mut S, T)` の関数ポインタに限定する。
 //! クロージャ（環境キャプチャ）を受け付けないことで、状態 `S` への暗黙の外部参照を
-//! 型システムで拒否し、AI 生成コードに対する安全網とする（spec REQ-13 / NFR-9、
-//! PoC-6 で実証済みの設計を踏襲）。
+//! 型システムで拒否し、AI 生成コードに対する安全網とする（spec REQ-13 / NFR-9）。
 //!
-//! `List` バリアントの子要素展開（TASK-1.1-S4 / REQ-1）は [`Node::expand_children`] と
-//! [`super::screen::Screen::visit_expanded`] で実装する。プラットフォームレイヤは
-//! `visit_expanded` を描画走査の基盤として利用する想定。
-//!
-//! 各バリアントの DSL ビルダーメソッド（`.text()` / `.text_field()` 等）は
-//! [`super::screen::Screen`] が提供する（TASK-1.1-S2 / #18）。描画マッピングは
-//! [`super::render::render_headless`] が [`super::screen::Screen::visit_expanded`] の
-//! 上に構築している。状態管理・イベント配線全体は Issue #21 が担う。
-//!
-//! TASK-13.1-S4（REQ-13）: 読み取り方向の状態アクセス（`Node::TextField::get` /
-//! `Node::List::expand`）は、`state` モジュールが提供する SSOT 型エイリアス
-//! [`crate::state::ReadFn`]（実体は同一の `fn(&S) -> T`）へ統合し、関数ポインタ表記の
-//! 集約先を明示する（非破壊変更。型の実体は変わらない）。書き込み方向
-//! （`Node::TextField::set`）は [`crate::state::WriteFn`] へ統合済み（本ファイル参照、
-//! Issue #307）。
-//!
-//! TASK-8.3-S2（REQ-8 / REQ-9 / Issue #97）: 18 種のウィジェット（ボタン〜カード・
-//! セパレータ）を追加する際、既存 4 バリアントと同様に enum バリアントを増やし続けると
-//! `match` 網羅性の破壊が走査コード全体へ線形に伝播する（`docs/architecture/widget-architecture.md`
-//! §4.1）。これを避けるため、共通トレイト [`super::widget::Widget`] を実装する型を
-//! 1 バリアント [`Node::Widget`] へ集約する。既存 4 バリアントは移行コスト回避のため
-//! 温存し、新規ウィジェットのみ `Node::Widget` 経由でトレイトオブジェクト化する
-//! 段階的移行方針を取る（設計文書 §4.1「推奨理由」）。
-//!
-//! TASK-5.5-S2（REQ-5 / Issue #85）: `Node::List` は都度全項目を展開するため、
-//! 300 項目規模のリストでは毎フレーム全件分の `Vec<Node<S>>` アロケーションが
-//! 発生する（親 issue #83、`docs/architecture/list-virtualization-architecture.md`）。
-//! これを避けるため、index ベースで項目を遅延展開する [`Node::VirtualList`] を
-//! 追加した（設計文書 §3.3 の契約）。[`Screen::visit_windowed`][super::screen::Screen::visit_windowed]
-//! が可視範囲 [`super::virtual_list::VisibleRange`] 内の index のみへ `item` を
-//! 呼び出す性能経路を担う一方、[`Node::expand_children`] / `visit_expanded` 経由の
-//! 走査は `VirtualList` も全展開する（既存の描画・スナップショット走査経路の
-//! 意味論的後方互換を優先する設計判断。性能経路は `visit_windowed` に限定する旨は
-//! 各メソッドの doc に明記する）。
-//!
-//! Issue #581（REQ-1、PR #595 codex レビュー P1 指摘）: 単一の動的テキストを
-//! `Node::List`（1 件の `Node::Text` を返す `expand`）で代用すると、`List` の
-//! 「動的な子要素一覧」という契約が崩れる。`fandhe-web-dom` は `List` を
-//! `<ul><li>…</li></ul>` へ、`fandhe-swiftui-bridge` は `SnapshotNode::List` へ
-//! 変換する契約のため、単一ラベルがリストとしてマークアップ・アクセシビリティへ
-//! 誤って公開されてしまう。状態 `S` から都度文字列を読み取る動的テキスト専用の
-//! [`Node::DynamicText`] を追加し、各バックエンドで `Node::Text` と同格の
-//! テキストとして変換させる（`.text()` は静的文字列のみ、本バリアントは
-//! `crate::state::ReadFn<S, String>` で都度評価する点のみが異なる）。
-//!
-//! Issue #491（REQ-1 / REQ-13）: `Node::List::expand` / `Node::VirtualList::item` が
-//! 動的生成する子の `Node::Button` は、[`super::event::click_button`] のラベル一致
-//! 非展開走査では解決できない（子ノードは `Screen::iter()` に現れないため）。
-//! `item`/`expand` は生成時点で項目 index を知っているため、index をノードへ
-//! 埋め込む [`Node::IndexedButton`] を追加し、ツリー上の位置（path）で解決する
-//! [`super::event::click_button_at`] を新設した（既存 `Node::Button` /
-//! `event::click_button` は変更しない、非破壊な追加）。
+//! - DSL ビルダー（`.text()` 等）は [`super::screen::Screen`]、描画写像は
+//!   [`super::render::render_headless`] が持つ。
+//! - 子要素の展開（TASK-1.1-S4 / REQ-1）は [`Node::expand_children`] と
+//!   [`super::screen::Screen::visit_expanded`]。この経路は `VirtualList` も全展開する。
+//!   可視範囲だけを展開する性能経路は [`Screen::visit_windowed`][super::screen::Screen::visit_windowed] に限る。
+//! - 新規ウィジェットは enum バリアントを増やさず [`Node::Widget`] へ集約する
+//!   （TASK-8.3-S2）。バリアント追加は `match` 網羅性の破壊を走査コード全体へ伝播させるため
+//!   （`docs/architecture/widget-architecture.md` §4.1）。
+//! - 動的テキストは [`Node::DynamicText`]、動的生成子のボタンは [`Node::IndexedButton`] を
+//!   使う（理由は各バリアントの doc）。
 
-/// `Node::List` / `Node::VirtualList` の子要素配置軸（TASK-17.2 の前提移行、
+/// `Node::List` / `Node::VirtualList` の子要素配置軸（TASK-17.2、
 /// `docs/architecture/tv-focus-navigation-architecture.md` §4.3）。
 ///
 /// 実描画後の矩形（レイアウトエンジンの計測結果）とは別種の情報であり、開発者が
 /// `Screen` 構築時に明示的に宣言する意味情報である（共通コアは実測ジオメトリを
 /// 持たない、`responsibility-boundary.md` §3 の責務分界を参照）。フォーカス移動解決
 /// （方向キーがこのコンテナの意味論をどう扱うか、TASK-17.2）と、`fandhe-render-egui` の
-/// 描画（`List` の並び、Issue #1288）の双方が読む。
+/// 描画（`List` の並び）の双方が読む。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Axis {
-    /// 子要素が縦一列に並ぶ（既定）。既存の縦一列前提の挙動を変えない安全側の
-    /// 既定値であり、これまで `axis` を持たなかった全呼び出し元は本バリアントと
-    /// 等価に振る舞う。
+    /// 子要素が縦一列に並ぶ（既定）。
     #[default]
     Vertical,
     /// 子要素が横一列に並ぶ。
@@ -84,18 +39,18 @@ pub enum Axis {
     },
 }
 
-/// テキストが担う役割（Issue #812、親 #811 の 1/3）。
+/// テキストが担う役割。
 ///
 /// AI 型安全 DSL の方針として、DSL には色を直接書かせない。開発者は役割
 /// （`Body` / `Error`）のみを宣言し、役割から実際の色（`token::semantic_color::SemanticColorRole`）
-/// への解決はプラットフォームレイヤ（`fandhe-render-egui` 等）の `TokenResolver` が担う
-/// （後続 #813）。共通コアはトークン基盤に依存しない責務分界を保つ。
+/// への解決はプラットフォームレイヤ（`fandhe-render-egui` 等）の `TokenResolver` が担う。
+/// 共通コアはトークン基盤に依存しない責務分界を保つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextRole {
     /// 通常の本文テキスト。
     Body,
     /// エラー・警告を示すテキスト。`SemanticColorRole::Error`（`"error"`）へ解決される
-    /// 想定（#813）。form 等の「エラー:」接頭辞による代替表現を置き換える受け皿となる
+    /// 想定。form 等の「エラー:」接頭辞による代替表現を置き換える受け皿となる
     /// （#814）。
     Error,
 }
@@ -177,8 +132,7 @@ pub enum Node<S> {
     /// ラベル付きテキスト入力欄。
     ///
     /// `get` で状態 `S` から現在値を取得し、ユーザー入力の反映は `set` を通じて
-    /// 状態 `S` を書き換える。プラットフォームレイヤの描画・入力ハンドリングは
-    /// S2（#18）以降で `get`/`set` をどう呼び出すかを実装する。
+    /// 状態 `S` を書き換える。
     TextField {
         /// 入力欄に添えるラベル文字列。
         label: String,
@@ -190,7 +144,7 @@ pub enum Node<S> {
         /// ユーザー入力を状態 `S` へ反映する関数ポインタ。
         ///
         /// 型は `state` モジュールの [`crate::state::WriteFn`]（`fn(&mut S, String)` の
-        /// SSOT 型エイリアス）と同一であり、代入互換である（#307 で統合）。
+        /// SSOT 型エイリアス）と同一であり、代入互換である。
         set: crate::state::WriteFn<S, String>,
     },
     /// ボタン。押下時に状態 `S` を変更するコールバックを持つ。
@@ -206,18 +160,19 @@ pub enum Node<S> {
         /// 押下時に呼ばれるハンドラ。関数ポインタに限定する理由は
         /// この variant のドキュメンテーションコメントを参照。
         on_click: fn(&mut S),
-        /// フォーカス識別・決定操作の安定識別子（TASK-17.2 の前提移行、
+        /// フォーカス識別・決定操作の安定識別子（TASK-17.2、
         /// `docs/architecture/tv-focus-navigation-architecture.md` §3.1）。
         /// `label`（表示文言）とは独立し、開発者が `Screen` 構築時に一意な
         /// 値を割り当てる契約（既存の [`super::widget::WidgetId`] 運用と同一）。
         id: super::widget::WidgetId,
     },
-    /// 状態 `S` から都度文字列を読み取る動的テキスト表示（Issue #581 / REQ-1）。
+    /// 状態 `S` から都度文字列を読み取る動的テキスト表示（REQ-1）。
     ///
     /// `.text()`（`Node::Text`、静的文字列）との使い分け: 表示内容が状態 `S` に
     /// 追随する必要がある場合は本バリアントを使う。`Node::List` を 1 件のみの
-    /// `Node::Text` 展開で代用しない（モジュール冒頭の Issue #581 コメント参照。
-    /// `List` は「動的な子要素一覧」の契約を各バックエンドが前提にしている）。
+    /// `Node::Text` 展開で代用しない。`fandhe-web-dom` は `List` を `<ul><li>` へ、
+    /// `fandhe-swiftui-bridge` は `SnapshotNode::List` へ変換するため、単一ラベルが
+    /// リストとしてマークアップ・アクセシビリティへ公開される。
     DynamicText {
         /// 状態 `S` から表示用の現在値を取得する関数ポインタ。
         ///
@@ -225,13 +180,13 @@ pub enum Node<S> {
         /// SSOT 型エイリアス）と同一であり、代入互換である。
         get: crate::state::ReadFn<S, String>,
     },
-    /// 役割付きの動的テキスト表示（Issue #812、親 #811 の 1/3）。
+    /// 役割付きの動的テキスト表示。
     ///
     /// `Node::DynamicText` との使い分け: 表示内容が状態 `S` に追随するだけでなく、
     /// 意味的な役割（[`TextRole`]）を運ぶ必要がある場合は本バリアントを使う
     /// （`Screen::error_text` 参照）。`PaintCommand::StyledText`（描画バックエンドが
     /// 役割解決後の色を運ぶ描画命令）とは別物であり、こちらは role の宣言のみを持つ。
-    /// 色への解決は本 Issue のスコープ外（#813 が `TokenResolver` で担う）。
+    /// 色への解決は描画層の `TokenResolver` が担う。
     StyledText {
         /// このテキストが担う役割。
         role: TextRole,
@@ -254,7 +209,7 @@ pub enum Node<S> {
         /// 型は `state` モジュールの [`crate::state::ReadFn`]（`fn(&S) -> Vec<Node<S>>` の
         /// SSOT 型エイリアス）と同一であり、代入互換である（TASK-13.1-S4）。
         expand: crate::state::ReadFn<S, Vec<Node<S>>>,
-        /// 子要素の配置軸（TASK-17.2 の前提移行、
+        /// 子要素の配置軸（TASK-17.2、
         /// `docs/architecture/tv-focus-navigation-architecture.md` §4.3）。
         /// 実測ジオメトリではなく開発者が宣言する意味情報であり、フォーカス移動解決
         /// （方向キーの解決規則）と egui の描画（子の並び）が参照する。
@@ -262,7 +217,7 @@ pub enum Node<S> {
         axis: Axis,
     },
     /// index ベースで項目を遅延展開するリスト（`Node::List` の仮想化版、
-    /// TASK-5.5-S2 / REQ-5、Issue #85）。
+    /// TASK-5.5-S2 / REQ-5）。
     ///
     /// `expand` の代わりに `len`（総項目数）と `item`（index から 1 項目分の
     /// `Node<S>` を生成する関数ポインタ）を持つ。[`super::screen::Screen::visit_windowed`]
@@ -285,13 +240,13 @@ pub enum Node<S> {
         item: crate::state::ReadIndexedFn<S, Node<S>>,
         /// 1 項目あたりの高さ（固定項目高さ前提、可変高さは設計文書 §5 の将来課題）。
         item_extent: f32,
-        /// 子要素の配置軸（TASK-17.2 の前提移行、
+        /// 子要素の配置軸（TASK-17.2、
         /// `docs/architecture/tv-focus-navigation-architecture.md` §4.3）。
         /// `Node::List::axis` と同じ契約。既定は [`Axis::Vertical`]。
         axis: Axis,
     },
     /// 動的生成子（`List::expand` / `VirtualList::item`）内で使う、生成時 index を
-    /// 埋め込んだボタン（Issue #491 / REQ-1 / REQ-13）。
+    /// 埋め込んだボタン（REQ-1 / REQ-13）。
     ///
     /// `Node::Button` はラベル一致の非展開走査（`event::click_button`）でのみ解決でき、
     /// 動的生成子の子までは辿れない（`event.rs` の制約参照）。本バリアントは
@@ -300,8 +255,8 @@ pub enum Node<S> {
     /// うえで `on_click(state, index)` を呼び出す契約とする。
     ///
     /// `on_click` は [`crate::state::WriteFn`]（`fn(&mut S, usize)`）と同一の
-    /// SSOT 型エイリアスを再利用し（新規型エイリアスを追加しない非破壊方針）、
-    /// 関数ポインタに限定することでクロージャの環境キャプチャを型レベルで拒否する
+    /// SSOT 型エイリアスを再利用し、関数ポインタに限定することで
+    /// クロージャの環境キャプチャを型レベルで拒否する
     /// （`Node::Button::on_click` と同じ AI 型安全 DSL の設計判断、REQ-13）。
     IndexedButton {
         /// ボタンのラベル。`click_button_at` が path 解決後の整合性ガード
@@ -311,14 +266,14 @@ pub enum Node<S> {
         index: usize,
         /// 押下時に呼ばれるハンドラ。`on_click(state, index)` の形で呼ばれる。
         on_click: crate::state::WriteFn<S, usize>,
-        /// フォーカス識別・決定操作の安定識別子（TASK-17.2 の前提移行、
+        /// フォーカス識別・決定操作の安定識別子（TASK-17.2、
         /// `docs/architecture/tv-focus-navigation-architecture.md` §3.1）。
         /// 項目の並び順（`index`）ではなく、項目が表すデータの永続的な
         /// 同一性から採番することを推奨する（`index` は挿入・削除でシフトし
         /// 得るため識別子として使うと再解決の意味が崩れる、設計文書同節）。
         id: super::widget::WidgetId,
     },
-    /// 子を左から右へ並べる行（Issue #1288）。一覧の行内に複数の操作を並べる入れ物。
+    /// 子を左から右へ並べる行。一覧の行内に複数の操作を並べる入れ物。
     ///
     /// 子は評価済みの値で持つ（関数の欄を持たない）。行の添字は `List::expand` /
     /// `VirtualList::item` の中で子（[`Node::IndexedButton`] / [`Node::CellButton`]）へ
@@ -331,7 +286,7 @@ pub enum Node<S> {
         /// （[`Node::row_tap_target`]）。
         tap: Option<usize>,
     },
-    /// 添字を 2 つ（行と行内の位置）埋め込んだボタン（Issue #1288）。
+    /// 添字を 2 つ（行と行内の位置）埋め込んだボタン。
     ///
     /// 同じ操作で値だけ違うもの（評価 1〜5 等）を 1 つのハンドラ
     /// `fn(&mut S, (row, col))` で受ける。`on_click` は [`crate::state::WriteFn`] で
@@ -349,7 +304,7 @@ pub enum Node<S> {
         id: super::widget::WidgetId,
     },
     /// 共通トレイト [`super::widget::Widget`] を実装するウィジェット実体
-    /// （TASK-8.3-S2 / REQ-8、Issue #97）。
+    /// （TASK-8.3-S2 / REQ-8）。
     ///
     /// `docs/architecture/widget-architecture.md` §4.1 が推奨する「既存 4 バリアントは
     /// 温存し、新規ウィジェット（18 種、S7〜S60）のみ本バリアント経由でトレイト
@@ -357,7 +312,7 @@ pub enum Node<S> {
     /// 要求する標準の `Clone` を実装できないため、複製は
     /// [`super::widget::Widget::clone_box`] 経由で行う（下記手動 `Clone` 実装参照）。
     Widget(Box<dyn super::widget::Widget<S>>),
-    /// 実画素（RGBA8）の画像表示（Issue #5）。`Screen::image` / `ImageWidget` が識別子
+    /// 実画素（RGBA8）の画像表示。`Screen::image` / `ImageWidget` が識別子
     /// 文字列しか持たないのに対し、本バリアントは画素そのものを運ぶ（カメラ撮影の
     /// サムネイル等）。静的な値で足りる（`Screen` は毎フレーム状態から作り直される）。
     RgbaImage {
@@ -388,8 +343,8 @@ impl<S> Node<S> {
                 (0..len(state)).map(|i| item(state, i)).collect()
             }
             // Widget が持つ状態依存の子ノード列（`DialogWidget::content` 等）を
-            // 展開する（Issue #739）。`Widget::children` の既定実装は空 `Vec` の
-            // ため、オーバーライドしないウィジェットは従来どおり子を持たない。
+            // 展開する。`Widget::children` の既定実装は空 `Vec` のため、
+            // オーバーライドしないウィジェットは子を持たない。
             Node::Widget(widget) => widget.children(state),
             Node::Row { children, .. } => children.clone(),
             _ => Vec::new(),
@@ -400,7 +355,7 @@ impl<S> Node<S> {
     ///
     /// `tap` が指す子が `Button` / `IndexedButton` / `CellButton` のときだけ `Some`。
     /// `Row` 以外・`tap: None`・範囲外・ボタンでない子は `None`（行タップなし）。
-    /// 描画層が行の当たり判定を広げる先を決めるために呼ぶ（Issue #1288）。
+    /// 描画層が行の当たり判定を広げる先を決めるために呼ぶ。
     pub fn row_tap_target(&self) -> Option<(usize, &str)> {
         let Node::Row { children, tap } = self else {
             return None;
@@ -416,8 +371,7 @@ impl<S> Node<S> {
 }
 
 impl<S> std::fmt::Debug for Node<S> {
-    /// デバッグ出力用。関数ポインタはアドレスではなくバリアント名・ラベルのみを表示し、
-    /// 後続 sub-issue（プラットフォームレイヤ・テスト）でのデバッグ出力を簡便にする。
+    /// デバッグ出力用。関数ポインタはアドレスではなくバリアント名・ラベルのみを表示する。
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Node::Text(text) => f.debug_tuple("Text").field(text).finish(),
@@ -912,7 +866,7 @@ mod tests {
         assert!(output.contains("40.0") || output.contains("40"));
     }
 
-    /// PR #357 レビュー指摘の回帰防止テスト: `Node::Widget(Box<dyn Widget<S>>)` を
+    /// 回帰防止: `Node::Widget(Box<dyn Widget<S>>)` を
     /// 保持していても `Node<S>` / `Screen<S>` が `Send` + `Sync` であり続けることを
     /// コンパイル時に固定化する。Rust の enum は全バリアントが `Send`（`Sync`）の
     /// 場合にのみ `Send`（`Sync`）になるため、`Widget` トレイト側に `Send + Sync`
