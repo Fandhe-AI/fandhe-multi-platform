@@ -1,8 +1,8 @@
-//! print の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1334）。OS の印刷ダイアログへ文章と画面の画像を渡す（対応表の print と print-screen を同居させる）。
+//! print の機能 crate（REQ-21 / TASK-21.4）。OS の印刷ダイアログへ文章と画面の画像を渡す（対応表の print と print-screen を同居させる）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`print_page_effect`・`print_screen_page_effect`）と、DOM 出力の
 //! `fandhe-web-dom`（同名の wasm32 版 effect を `mount_with_effect` に渡す）。`#[fandhe::main]` の Web は `platform_print()` が返す
-//! Web の実装（`web.rs`、#1521 で `fandhe-web-dom` から移した）を直接使う（契約は `contract` の「Web（wasm32）」。print-screen も同じ実装）。
+//! Web の実装（`web.rs`）を直接使う（契約は `contract` の「Web（wasm32）」。print-screen も同じ実装）。
 //! 画面の読み戻しは描画層の `fandhe_runtime::HostView`（`request_screenshot` / `tagged_screenshot`）で行い、寸法・長さの検査は `PrintImage::new`。
 //! 守る範囲は検査済みの値だけを OS へ渡すこと・取り込みの期限と世代照合・嘘の成功の禁止・OS が読み終えるまで画素を保持すること、
 //! 守らない範囲は紙に出たか・ジョブ投入後のプリンタ側の失敗・背景にいる間の取り込み（`contract` の doc を参照）。

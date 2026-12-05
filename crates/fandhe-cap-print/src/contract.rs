@@ -1,4 +1,4 @@
-//! 印刷（OS の印刷ダイアログを開く）機能の抽象（Phase 11 の拡充ループ、親 #94、Issue #325）。
+//! 印刷（OS の印刷ダイアログを開く）機能の抽象。
 //!
 //! 範囲は次の 2 つ。どちらも 1 ページとして OS の印刷ダイアログに渡す。
 //!
@@ -57,7 +57,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（#1521 で `fandhe-web-dom` の `print_page.rs` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! `window.print()` はページのどこからでも呼べ、印刷する中身は `body` 直下の印刷用ブロックに組めば足りるため、
 //! `#[fandhe::main]`（egui の canvas）の Web でも扱える。[`Print`] は同期の trait で `window.print()` も同期に戻るので、
 //! `platform_print()` の wasm32 分岐で Web の実装を返す（begin / poll は足さない。macOS・Windows と同じ形）。

@@ -11,7 +11,7 @@ fn main() {
             &["AVFoundation", "Foundation", "Speech", "UIKit"],
         );
     } else if target_is_macos() {
-        // Foundation は `.m` が直接使う（試験の実行体のリンクにも要る。#1741 で試験から停止の FFI へ届くようになった）。
+        // Foundation は `.m` が直接使う（試験の実行体のリンクにも要る）。
         compile_objc(
             "apple/fandhe_apple_speech_recognition.m",
             &["AVFoundation", "Foundation", "Speech"],

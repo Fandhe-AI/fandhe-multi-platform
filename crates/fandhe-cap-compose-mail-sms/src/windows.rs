@@ -1,18 +1,18 @@
-//! Windows 向けメール・SMS 作成画面の実装（Issue #1384・#31）。`ShellExecuteW` で `mailto:` /
+//! Windows 向けメール・SMS 作成画面の実装。`ShellExecuteW` で `mailto:` /
 //! `sms:` URL を開き、既定のハンドラの作成画面を出す。`driver` の Windows 経路から呼ばれ、
 //! 契約は `crate::contract`。渡すのは `ComposeRequest::to_url` が組み立てた
 //! `mailto:` / `sms:` URL の 2 種だけで、scheme は固定。任意の scheme・パス・引数を渡す経路は作らない。
 //! 添付付きの要求は URL で渡せないため、Simple MAPI（`MAPISendMailW`）を作業スレッドで呼ぶ
-//! （[`begin_attachment`]、Issue #1043・親 #156）。`compose` 自体は添付付きを `to_url` の
+//! （[`begin_attachment`]）。`compose` 自体は添付付きを `to_url` の
 //! `Unsupported` で拒否したままにし、嘘の成功を作らない。
 //! Windows 本体は `sms:` のハンドラを同梱しない。登録したアプリ（スマートフォン連携など）があれば
 //! 開き、無ければ `SE_ERR_NOASSOC` → `NoHandler`。WinRT の `ChatMessageManager` は制限付き
-//! capability とパッケージ ID が要るため採らない（#31）。
+//! capability とパッケージ ID が要るため採らない。
 //!
 //! 戻り値の写像は純関数 [`outcome_from_shell`] に置き、ホストでもテストできるよう
 //! モジュールは `cfg(any(windows, test))`。`unsafe` は `ShellExecuteW` と、MAPI の `ffi` に閉じる。
 //!
-//! # 添付付き（Simple MAPI、Issue #1043）
+//! # 添付付き（Simple MAPI）
 //!
 //! - `mapi32.dll` は `LoadLibraryExW(LOAD_LIBRARY_SEARCH_SYSTEM32)` + `GetProcAddress` で解決する
 //!   （DLL planting 対策、import table に載せない）。解決できなければ `Internal(MAPI)`
@@ -337,7 +337,7 @@ impl crate::contract::ComposeMailSms for WindowsComposeMailSms {
     }
 }
 
-/// `ShellExecuteW` で URL を開く入口は Windows 共通層へ移した（`windows_web_auth_session` も既定ブラウザを開くために使う）。
+/// `ShellExecuteW` で URL を開く入口は Windows 共通層にある（`windows_web_auth_session` も既定ブラウザを開くために使う）。
 #[cfg(target_os = "windows")]
 pub(crate) use fandhe_platform_windows::open_url;
 

@@ -1,4 +1,4 @@
-//! Windows 向け印刷の実装（Issue #326）。`PrintDlgExW`（`PD_RETURNDC`）で印刷ダイアログを出し、
+//! Windows 向け印刷の実装。`PrintDlgExW`（`PD_RETURNDC`）で印刷ダイアログを出し、
 //! 返ってきたプリンタ DC へ GDI（`StartDocW` / `DrawTextW` / `EndDoc`）で固定の短い文章を 1 ページ描く。
 //! `driver` の Windows 経路から呼ばれ、契約は `contract`。見出し・本文は
 //! `PrintRequest` で検査済みのものだけを OS へ渡す。UI スレッドで同期に呼ぶ（macOS と同じ同期モーダル）。
@@ -19,7 +19,7 @@
 //!   `Internal("print failed")`、未知の結果コード → `Internal("print outcome")`
 //! - `Unconfirmed` には到達しない
 //!
-//! 画面の内容の印刷（print-screen、Issue #1010）は `StretchDIBits`（32bpp top-down の DIB、`BI_RGB`）で
+//! 画面の内容の印刷（print-screen）は `StretchDIBits`（32bpp top-down の DIB、`BI_RGB`）で
 //! 印刷可能領域（`HORZRES` x `VERTRES`）へ縦横比を保って中央寄せで描く。ダイアログ・`StartDocW`・
 //! 解放・写像は `run_job`（`ffi` 内）で文章と共用し、`StretchDIBits` の戻り値 0 / `GDI_ERROR` は失敗にする。
 //!

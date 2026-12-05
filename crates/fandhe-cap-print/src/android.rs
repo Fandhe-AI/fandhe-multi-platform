@@ -1,4 +1,4 @@
-//! Android 向け印刷実装（Issue #328、親 #94）。`driver` の Android 経路（`begin_print`）
+//! Android 向け印刷実装。`driver` の Android 経路（`begin_print`）
 //! から呼ばれる。Java 側 `PrintHelper` が `PrintManager` + `PrintDocumentAdapter` で OS の印刷
 //! ダイアログを開く。
 //!
@@ -11,7 +11,7 @@
 //! の旧要求の破棄。守らない範囲: 紙に出たか・ジョブ投入後のプリンタ側の失敗。権限と `<queries>` は
 //! 宣言しない。見出し・本文・結果はログに出さない。
 //!
-//! 画面の印刷（#1012）: `print_screen_page_effect` → 取り込み確定 → `begin_print_image` → JNI
+//! 画面の印刷: `print_screen_page_effect` → 取り込み確定 → `begin_print_image` → JNI
 //! `PrintHelper.printImage(Activity, long, int[], int, int)`（署名 `(Landroid/app/Activity;J[III)V`。Java・`jni_sig!`・本文の
 //! 3 か所で一致させる） → 同じ `nativeOnPrintResult`。画素はログに出さない。
 //!
@@ -75,7 +75,7 @@ fn call_activity(id: u64, req: &PrintRequest) -> bool {
     .is_ok()
 }
 
-/// 画面の画像（print-screen、親 #341）の印刷依頼。`driver` の取り込み確定後に呼ばれる。
+/// 画面の画像（print-screen）の印刷依頼。`driver` の取り込み確定後に呼ばれる。
 /// `Ok` は受理済みで、結果は文章の印刷と同じ `nativeOnPrintResult` で届く。
 #[cfg(target_os = "android")]
 pub(crate) fn begin_print_image(

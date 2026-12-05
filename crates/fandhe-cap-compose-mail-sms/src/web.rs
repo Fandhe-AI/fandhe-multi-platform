@@ -1,4 +1,4 @@
-//! compose-mail-sms の Web 経路（Issue #1387、親 #1142。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! compose-mail-sms の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //! - 同期の入口 [`WebComposeMailSms`]: `driver::platform_compose_mail_sms()` の wasm32 分岐が返し、検査済みの

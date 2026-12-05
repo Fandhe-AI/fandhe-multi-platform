@@ -1,6 +1,6 @@
-//! iOS 向け印刷（Issue #327）。`driver` の iOS 経路（`begin_print`）から呼ばれ、
+//! iOS 向け印刷。`driver` の iOS 経路（`begin_print`）から呼ばれ、
 //! `ios/fandhe_ios_print.m`（`UIPrintInteractionController`）を `unsafe extern "C"` 2 関数（文章・画像）で呼ぶ。
-//! `unsafe` はこの呼び出しと結果コールバックに閉じる。画像（print-screen・#1011）は `.m` が
+//! `unsafe` はこの呼び出しと結果コールバックに閉じる。画像（print-screen）は `.m` が
 //! return 前に画素をコピーして `CGImage` → `UIImage` を `printingItem` に渡す。
 //!
 //! 結果は `.m` の completionHandler から [`fandhe_rust_print_outcome`] が呼ばれ、
@@ -56,7 +56,7 @@ pub(crate) fn begin_print(_request_id: u64, _req: &PrintRequest) -> Result<(), P
     Err(PrintError::Unsupported)
 }
 
-/// 画面の画像（print-screen、親 #341）の印刷シート表示を依頼する。`Err` / `Ok` の意味は
+/// 画面の画像（print-screen）の印刷シート表示を依頼する。`Err` / `Ok` の意味は
 /// [`begin_print`] と同じ。
 #[cfg(target_os = "ios")]
 #[allow(unsafe_code)]

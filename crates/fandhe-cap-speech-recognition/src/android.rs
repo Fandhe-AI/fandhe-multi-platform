@@ -1,4 +1,4 @@
-//! Android 向け音声認識（Issue #1026）。`crate::driver` の Android 経路から呼ばれ、提示は
+//! Android 向け音声認識。`crate::driver` の Android 経路から呼ばれ、提示は
 //! `SpeechRecognitionHelper.requestStart(Activity, long, int)` / `requestStop(Activity, long)`（static、即時 return）、結果は
 //! `nativeOnSpeechStarted`・`nativeOnSpeechResult`・`nativeOnSpeechError` で非同期に届く pull 型 bridge（`crate::driver::bridge`）。
 //! `onError` の生値は Java 側で分岐せず `nativeOnSpeechError` でそのまま渡し、写像は `crate::driver::outcome_from_android_error`
@@ -13,7 +13,7 @@ use fandhe_platform_android::{JniCallFailed, with_activity_class};
 
 use crate::error::SpeechRecognitionError;
 
-/// Java 側 `SpeechRecognitionHelper.requestStart(Activity, long, int)` を呼び、聞き取り開始（権限確認込み）を要求する（Issue #1026）。
+/// Java 側 `SpeechRecognitionHelper.requestStart(Activity, long, int)` を呼び、聞き取り開始（権限確認込み）を要求する。
 /// 結果を待たずに即座に戻る（実結果は `nativeOnSpeechStarted`/`nativeOnSpeechResult`/`nativeOnSpeechError` が非同期に届ける、
 /// `crate::driver::bridge` 参照）。`max_listen_ms` は呼び出し元（`crate::driver` の `present`、Android 分岐）が `MAX_LISTEN_MS`
 /// （30 秒固定）から変換済み。
@@ -49,7 +49,7 @@ pub(crate) fn request_speech_start(request_id: u64, max_listen_ms: i32) -> bool 
     .is_ok()
 }
 
-/// Java 側 `SpeechRecognitionHelper.requestStop(Activity, long)` を呼び、聞き取り停止を要求する（Issue #1026）。
+/// Java 側 `SpeechRecognitionHelper.requestStop(Activity, long)` を呼び、聞き取り停止を要求する。
 /// `request_speech_start` と同じ形。`request_id` が Java 側の追跡と不一致なら Java 側が no-op として無視する契約。
 pub(crate) fn request_speech_stop(request_id: u64) -> bool {
     let Some(app) = fandhe_platform_android::android_app() else {
@@ -124,7 +124,7 @@ fn decode_speech_result(
             "speech_recognition: null result on success",
         ));
     }
-    // 全文を Rust の `String` へ複製する前に長さで弾く（PR #1030 codex 指摘）。
+    // 全文を Rust の `String` へ複製する前に長さで弾く。
     // `String.length()` は UTF-16 単位数で、UTF-8 では 1 単位あたり 1 バイト以上に
     // なるため、単位数が上限を超えていれば UTF-8 でも必ず超える。上限以内なら複製は
     // 高々 3 倍で収まり、厳密なバイト数の判定は `outcome_from_transcript` が行う。
@@ -143,8 +143,8 @@ fn decode_speech_result(
     crate::contract::outcome_from_transcript(text_str)
 }
 
-/// `SpeechRecognitionHelper.nativeOnSpeechStarted`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #1026）。シンボル名の固定規約は `nativeOnMicRecordStarted` と同じ。
+/// `SpeechRecognitionHelper.nativeOnSpeechStarted`（Java 側）から呼ばれる JNI エクスポート関数。
+/// シンボル名の固定規約は `nativeOnMicRecordStarted` と同じ。
 /// `SpeechRecognizer.startListening()` に対応する `onReadyForSpeech` が届いた瞬間に
 /// Java 側から呼ばれ、[`crate::driver::bridge::mark_started`] へ橋渡しする
 /// （`crate::driver::drive_callback` が経過時間の計測を開始する合図、
@@ -165,8 +165,8 @@ extern "system" fn Java_com_fandhe_platform_SpeechRecognitionHelper_nativeOnSpee
     fandhe_runtime::request_repaint();
 }
 
-/// `SpeechRecognitionHelper.nativeOnSpeechResult`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #1026）。シンボル名の固定規約は `nativeOnMicRecordResult` と同じ。
+/// `SpeechRecognitionHelper.nativeOnSpeechResult`（Java 側）から呼ばれる JNI エクスポート関数。
+/// シンボル名の固定規約は `nativeOnMicRecordResult` と同じ。
 ///
 /// [`decode_speech_result`] で `SpeechOutcome`/`SpeechRecognitionError` へ変換し、
 /// [`crate::driver::bridge::deliver`] へ届ける。`request_id` が現在追跡中の
@@ -205,8 +205,8 @@ extern "system" fn Java_com_fandhe_platform_SpeechRecognitionHelper_nativeOnSpee
     fandhe_runtime::request_repaint();
 }
 
-/// `SpeechRecognitionHelper.nativeOnSpeechError`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #1026）。`RecognitionListener.onError(int)` の生値をそのまま受け取り、
+/// `SpeechRecognitionHelper.nativeOnSpeechError`（Java 側）から呼ばれる JNI エクスポート関数。
+/// `RecognitionListener.onError(int)` の生値をそのまま受け取り、
 /// `crate::driver::outcome_from_android_error`（SSOT、host でテスト済み）
 /// で `SpeechOutcome`/`SpeechRecognitionError` へ変換してから
 /// [`crate::driver::bridge::deliver`] へ届ける。`JString` を扱わないため

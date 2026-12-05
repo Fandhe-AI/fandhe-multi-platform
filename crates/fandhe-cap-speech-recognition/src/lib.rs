@@ -1,8 +1,7 @@
-//! 音声認識（speech-recognition）の機能 crate（REQ-21 / TASK-21.4、Issue #1354、手順は
+//! 音声認識（speech-recognition）の機能 crate（REQ-21 / TASK-21.4、手順は
 //! `docs/operations/capability-crate-migration.md`）。OS の音声認識で 1 回ぶんの聞き取り（上限 30 秒）を行い、認識した文字列を受け取る。
 //! macOS・iOS は `SFSpeechRecognizer`（`apple/fandhe_apple_speech_recognition.m`）、Android は `SpeechRecognizer`
-//! （`SpeechRecognitionHelper`）、Windows は WinRT `SpeechRecognizer` が実装する。Web は Web Speech API（`web`。#1513 で
-//! `fandhe-web-dom` から移した）が下の非同期の入口と DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::speech_recognize_effect` を渡す）を実装する。
+//! （`SpeechRecognitionHelper`）、Windows は WinRT `SpeechRecognizer` が実装する。Web は Web Speech API（`web`）が下の非同期の入口と DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::speech_recognize_effect` を渡す）を実装する。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、Android は `android`、Windows は
 //! `windows`、Web は `web`）を 1 つに集める。macOS・iOS・Android・Windows・Web は結果が非同期に届く pull 型の bridge（`RequestSlot`）で受け、

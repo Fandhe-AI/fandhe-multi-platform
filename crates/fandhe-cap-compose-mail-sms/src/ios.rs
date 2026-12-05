@@ -1,4 +1,4 @@
-//! iOS 向けメール・SMS 作成画面（Issue #1385）。`driver` の iOS 経路
+//! iOS 向けメール・SMS 作成画面。`driver` の iOS 経路
 //! （`begin_compose`）から呼ばれ、MessageUI 実装（`ios/fandhe_ios_compose_mail_sms.m`）を
 //! `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しと結果コールバックに閉じる。
 //!
@@ -10,7 +10,7 @@
 //! 4（コールバック直後に `request_repaint`）、5（main queue・`@autoreleasepool`）、
 //! 6（Failed・提示失敗・canSend false を成功に畳まない）、10（Cancelled は失敗にしない）。
 //! 守らない範囲: 作成画面を開いた後の利用者の操作、背景遷移中の作成画面の扱い（OS に任せる）。
-//! 添付（Issue #32）は一時ファイルを作らず `addAttachmentData:` へ NSData で渡す（契約表 9）。
+//! 添付は一時ファイルを作らず `addAttachmentData:` へ NSData で渡す（契約表 9）。
 //! 宛先・件名・本文・添付はログへ出さない。
 
 use crate::contract::{ComposeKind, ComposeRequest};
