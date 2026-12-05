@@ -1,5 +1,5 @@
 //! in-app-browser の Android ヘルパー（`InAppBrowserHelper.java`）が Activity を強く握らないことを
-//! JVM で確かめる（Issue #755）。
+//! JVM で確かめる。
 //!
 //! android.* と androidx.* は `tests/java-stubs/` の最小の代役で置き換え、端末なしに javac・java で回す。
 //! JDK が無い環境では何もせず通す（CI の ubuntu-latest には JDK がある）。`JAVA_HOME` があればその `bin` を使う。

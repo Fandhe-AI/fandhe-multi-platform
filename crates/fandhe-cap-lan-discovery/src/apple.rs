@@ -1,4 +1,4 @@
-//! macOS / iOS 向け LAN のサービス探索実装（Issue #486 macOS。iOS は #488）。
+//! macOS / iOS 向け LAN のサービス探索実装。
 //! `driver.rs` の macOS 経路（iOS は `ios.rs` の委譲）から呼ばれ、
 //! `apple/fandhe_apple_lan_discovery.m`（`nw_browser` による発見と dns_sd による解決、本 crate の `build.rs` が
 //! iOS / macOS 向けにコンパイル・リンクする）を `unsafe extern "C"` 2 関数

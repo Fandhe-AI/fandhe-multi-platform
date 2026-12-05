@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #86）型サンプル「音声の再生」（Issue #267）の effect ドライバ。
+//! 音声再生の effect ドライバ。
 //! `fandhe_core::screens::audio_play`（端末依存ゼロ）の要求を `take_command` で観測し、
 //! `crate::contract::MediaPlayback` を操作して、状態を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
@@ -8,7 +8,7 @@
 //!
 //! [`platform_playback`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、
-//! Android: `android`、Windows: `windows`、Web: `web`（#1517 で `fandhe-web-dom` から移した）。いずれも実装済み）。
+//! Android: `android`、Windows: `windows`、Web: `web`。いずれも実装済み）。
 //! それ以外は `UnsupportedMediaPlayback` 固定で、ダミーの成功実装へは倒さない。DOM 出力の画面は同名の wasm32 版
 //! `audio_play_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を 1 つ持ち、公開入口と共有しない。
 //! 本ファイルのネイティブ版の effect は期限を `Instant` で測るため wasm32 では外す（`contract` の「Web（wasm32）」）。
@@ -133,7 +133,7 @@ const SETTLE_WINDOW: Duration = Duration::from_secs(2);
 #[cfg(not(target_arch = "wasm32"))]
 static SESSION: OnceLock<Session> = OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、
 /// ドライバの記録を破棄して画面の再生を止める。画面状態は `default()` に戻るため、処理済み世代を残すと
 /// 次の「再生」が飲み込まれる。範囲は `docs/architecture/capability-crate-contract.md` 3.5 節。
 /// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
@@ -415,7 +415,7 @@ pub fn shutdown() {
     platform_playback().shutdown();
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("media-playback")
@@ -430,7 +430,7 @@ pub(crate) fn register_teardown() {
 pub use dom::audio_play_effect;
 
 /// DOM 出力の画面の `p`（状態・失敗・位置・OS のメディア・OS の操作の 5 行）に出す文。再生中の位置の反映は全再構築せず
-/// これだけを書き換える（#844）。ボタンは状態によらず 3 つとも出るため入れ替わらない。
+/// これだけを書き換える。ボタンは状態によらず 3 つとも出るため入れ替わらない。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &AudioPlayState) -> Vec<String> {
     use fandhe_core::screens::audio_play::{
@@ -451,7 +451,7 @@ fn is_late(started_ms: f64, now_ms: f64) -> bool {
     now_ms - started_ms >= START_DEADLINE.as_secs_f64() * 1000.0
 }
 
-/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる。
 /// マウントごとに `crate::web` の実装を 1 つ持つ。期限とポーリングは `performance.now()` と `setTimeout`・`setInterval` で張る。
 /// 実装と書き戻し（`Applier::apply`）は表の借用の外で呼ぶ。
 #[cfg(target_arch = "wasm32")]
@@ -700,7 +700,7 @@ mod dom {
                 position_ms: snap.position_ms,
                 duration_ms: snap.duration_ms,
             };
-            // 全再構築すると再生・一時停止・停止の click が成立しないため、文だけを書き換える（#844）。
+            // 全再構築すると再生・一時停止・停止の click が成立しないため、文だけを書き換える。
             // 再生中のままのときだけ。それ以外は全再構築し、effect にポーリングの止め時を観測させる。
             spawn_local(async move {
                 applier.apply_in_place(
@@ -791,7 +791,7 @@ mod tests {
     use fandhe_core::screens::audio_play::{pause, play, stop};
     use std::sync::mpsc;
 
-    /// 再生中の位置の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 再生中の位置の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn position_patch_matches_full_render() {
         use fandhe_core::render_headless;
@@ -956,7 +956,7 @@ mod tests {
 
     const D: Duration = Duration::from_secs(5);
     /// 次のフレームで必ず期限切れになる期限。sleep で実時間を待たずに期限超過を作る（実行の遅れで
-    /// 最初のフレームが期限を越えて落ちないよう、期限前のフレームは `D` で回す。#1319）。
+    /// 最初のフレームが期限を越えて落ちないよう、期限前のフレームは `D` で回す）。
     const EXPIRED: Duration = Duration::ZERO;
 
     #[test]
@@ -1247,7 +1247,7 @@ mod tests {
         assert_eq!(h.fake.0.lock().unwrap().loads, 2);
     }
 
-    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「再生」から動く（#1741）。
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「再生」から動く。
     /// 画面の再生は止める。記録が残ると、開き直した画面の世代 1 の要求が処理済みとして捨てられる。
     #[test]
     fn screen_drop_reopens_from_first_play() {

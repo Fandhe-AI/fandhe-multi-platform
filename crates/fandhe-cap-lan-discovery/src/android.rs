@@ -1,4 +1,4 @@
-//! Android 向け LAN のサービス探索（Issue #489。親 #109 の b-android）。
+//! Android 向け LAN のサービス探索。
 //!
 //! 呼び出し元: `driver.rs` の Android 経路が `present` を呼ぶ。`present` は
 //! `LanDiscoveryHelper.request(Activity, long, int)` を JNI で呼ぶだけで即座に戻る。探索そのもの

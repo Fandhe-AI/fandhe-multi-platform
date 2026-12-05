@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #109、Issue #486）型サンプル「LAN のサービス探索」の effect
-//! ドライバ。`fandhe_core::screens::lan_discover`（端末依存ゼロ）の要求を観測し、結果を
+//! LAN のサービス探索の effect ドライバ。`fandhe_core::screens::lan_discover`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約の SSOT は `crate::contract`（`_http._tcp`・10 秒・上限 50 件・
@@ -15,8 +14,7 @@
 //!
 //! # OS ごとの `present`
 //!
-//! 4 OS とも `present(request_id, duration) -> Result<(), LanDiscoveryError>` の同じ形で、後続の OS 実装は
-//! 自分のモジュールの中身だけを埋め、本ファイルの dispatch には触らない。
+//! 4 OS とも `present(request_id, duration) -> Result<(), LanDiscoveryError>` の同じ形。
 //! - macOS・iOS: `apple.rs`（`nw_browser` と dns_sd。iOS は `ios.rs` が委譲）
 //! - Android: `android.rs`（`NsdManager` と Java 側 `LanDiscoveryHelper`。窓は main Handler が閉じる）
 //! - Windows: `windows.rs`（Win32 `DnsServiceBrowse`。ワーカーが窓の間待つ）
@@ -477,7 +475,7 @@ pub fn stop_shared_discovery() {
     crate::windows::stop_shared();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("lan-discovery")
@@ -696,7 +694,7 @@ mod tests {
         PUBLIC_OWNER.release(PUBLIC_OWNER.current());
     }
 
-    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る（#1383）。
+    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る。
     #[cfg(any(
         target_os = "ios",
         target_os = "macos",

@@ -1,4 +1,4 @@
-//! Android 向けアプリ内ブラウザ（Custom Tabs）の実装（親 #135、Issue #703）。
+//! Android 向けアプリ内ブラウザ（Custom Tabs）の実装。
 //! `driver` の Android 経路（dispatch）から呼ばれる。Java 側
 //! `InAppBrowserHelper` が `CustomTabsIntent` で http / https の URL を開く。
 //!

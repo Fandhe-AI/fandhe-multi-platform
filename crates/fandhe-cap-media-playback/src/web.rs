@@ -1,4 +1,4 @@
-//! media-playback の Web 実装（`HTMLMediaElement`。#1517 で `fandhe-web-dom` の `media_playback.rs` から移した）。
+//! media-playback の Web 実装（`HTMLMediaElement`）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。[`MediaPlayback`](crate::MediaPlayback) をそのまま実装し、`driver` の
 //! `platform_media_playback()` の wasm32 分岐（外のアプリ）と、DOM 出力の画面（`driver` の wasm32 版 `audio_play_effect`。
