@@ -15,7 +15,7 @@
 //! 全ターゲットで `#![forbid(unsafe_code)]` を維持する。`android_main` の `#[no_mangle]` や
 //! iOS・Windows の FFI は `fandhe`（`#[fandhe::main]` と `src/entry/`）・機能 crate 側に置く（coding-rust.md の FFI 例外規定）。
 //!
-//! 仕様との対応: REQ-21 / TASK-21.2（Issue #1164）。
+//! 仕様との対応: REQ-21 / TASK-21.2。
 #![forbid(unsafe_code)]
 
 pub mod accessibility;

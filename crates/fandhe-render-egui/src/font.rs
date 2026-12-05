@@ -2,12 +2,11 @@
 //!
 //! `sample_screen()` はラベル・項目名に日本語文字列（「メモ」「カウントを増やす」等）を
 //! 含むが、egui は自前ラスタライザのため既定フォントに日本語グリフを持たない
-//! （未対応文字は "tofu" 表示になる。PoC-1 で「要素欠落ではなくフォント課題」と
-//! 記録済みの既知事項、REQ-10）。
+//! （未対応文字は "tofu" 表示になる。要素欠落ではなくフォント課題、REQ-10）。
 //!
-//! TASK-10.1（Issue #218）でシステムフォント依存を解消し、`fandhe-fonts` クレートが
-//! `include_bytes!` で同梱する Noto Sans JP Regular を native 版の既定フォントとして
-//! 使う（システムに CJK フォントが存在しない環境・iOS/Android でも tofu にならない）。
+//! システムフォントには依存せず、`fandhe-fonts` クレートが `include_bytes!` で同梱する
+//! Noto Sans JP Regular を native 版の既定フォントとして使う（システムに CJK フォントが
+//! 存在しない環境・iOS/Android でも tofu にならない。TASK-10.1）。
 //! 検証用に環境変数 `FANDHE_PROXY_CJK_FONT` で任意のフォントファイルへ上書きできる
 //! 経路のみ残す（読み込み失敗時は同梱フォントへフォールバックする）。
 
@@ -49,7 +48,7 @@ pub fn apply_font_bytes(ctx: &egui::Context, bytes: Vec<u8>) {
 
 /// フォント定義を組み立てて登録する。`cjk` が `Some` なら全 `FontFamily` の先頭へ挿入する。
 /// `None`（Web でフォントの取得に失敗した経路）でも、アイコンの記号専用 family は必ず登録する
-/// （登録が無いと `Proportional` に戻り、NotoEmoji → emoji-icon-font の逆順で引いて字形が変わるため。Issue #1437）。
+/// （登録が無いと `Proportional` に戻り、NotoEmoji → emoji-icon-font の逆順で引いて字形が変わるため）。
 pub fn apply_fonts(ctx: &egui::Context, cjk: Option<Vec<u8>>) {
     let mut fonts = egui::FontDefinitions::default();
     if let Some(bytes) = cjk {
@@ -62,7 +61,7 @@ pub fn apply_fonts(ctx: &egui::Context, cjk: Option<Vec<u8>>) {
             family.insert(0, font_name.clone());
         }
     }
-    // Issue #1437: アイコンの記号専用 family。CJK を先頭に入れた上の family のままだと、
+    // アイコンの記号専用 family。CJK を先頭に入れた上の family のままだと、
     // Noto Sans JP が ⬇ ⬆ ⚠ ★ ♥ ▶ を取って字形がばらつくため、CJK を入れずに egui 同梱の
     // 2 つのフォント（emoji-icon-font を先、Noto Emoji を後）だけで引く。上のループの後で登録する。
     fonts.families.insert(

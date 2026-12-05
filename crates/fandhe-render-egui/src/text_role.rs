@@ -1,10 +1,10 @@
 //! `Node::StyledText` の役割（`TextRole`）をトークン色へ解決し、egui ラベルとして
-//! 描画するプラットフォーム統合レイヤ（Issue #813、親 #811 の 2/3）。
+//! 描画するプラットフォーム統合レイヤ。
 //!
 //! 呼び出し元は `render.rs` / `fandhe-gallery` の `demo/tv_focus.rs` の各 `render_node`（`StyledText` 分岐）。
-//! `fandhe-core` の `TextRole` / `Screen::error_text`（#812）は色を持たない意味情報
+//! `fandhe-core` の `TextRole` / `Screen::error_text` は色を持たない意味情報
 //! のみを宣言し、実際の色（`color.error` 等）への解決は本モジュールが
-//! `fandhe_core::token::TokenResolver` 経由で行う（DSL に色を書かせない方針、#811）。
+//! `fandhe_core::token::TokenResolver` 経由で行う（DSL に色を書かせない方針）。
 //! 色の定数はここにも持たず、`fandhe_core::demo_resolver` が返す既定テーマ
 //! （プラットフォーム別 `platform_theme`）をそのまま使う。
 //!
@@ -77,7 +77,7 @@ pub fn text_role_color(role: TextRole, dark_mode: bool) -> Option<egui::Color32>
 /// `role` に応じた色（解決できれば）で `text` をラベル描画する。
 /// `Error` かつ macOS/Android/Windows では AX ノードを live region（`Live::Polite`）として
 /// 公開し、スクリーンリーダーがテキスト変化を能動的に読み上げられるようにする
-/// （既存 `Node::Widget` の AX 補正と同じ `cfg`、`lib.rs` 参照。Issue #1001 で Windows を追加）。
+/// （`render.rs` の `Node::Widget` の AX 補正と同じ `cfg`）。
 #[doc(hidden)]
 pub fn styled_label(ui: &mut egui::Ui, role: TextRole, text: String) -> egui::Response {
     let color = text_role_color(role, ui.visuals().dark_mode);

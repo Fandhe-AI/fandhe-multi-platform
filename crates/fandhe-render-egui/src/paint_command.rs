@@ -1,10 +1,8 @@
-//! `fandhe_core::PaintCommand::Circle`（#828）を egui の描画プリミティブへ変換する
+//! `fandhe_core::PaintCommand::Circle` を egui の描画プリミティブへ変換する
 //! プラットフォーム統合レイヤ。
 //!
-//! 本モジュールは純粋変換のみを担い、`Node::Widget` 分岐からの実配線は行わない
-//! （`lib.rs` の `render_node` は `PaintCommand` を消費する経路をまだ持たない。
-//! `ui/render.rs` の `Widget::paint()` 未配線の注記と同じ理由、Issue #98）。
-//! 実際に画面へ配線する型サンプルは #830（`tilt_ball`）が担う。
+//! 本モジュールは純粋変換のみを担う。`render.rs` の `render_node` が `Node::Widget` の
+//! `CanvasWidget` 分岐で `PaintCommand` を消費するときに呼ぶ。
 
 use egui::{Color32, Painter, Shape};
 use fandhe_core::PaintCommand;
@@ -39,7 +37,7 @@ pub fn paint_circle(painter: &Painter, command: &PaintCommand) {
 }
 
 /// `PaintCommand::InsetRect` の矩形を求める。`outer` の 4 辺から指定距離だけ内側へ寄せ、
-/// 距離が大きすぎて反転する軸は幅・高さ 0 に潰す（min > max にしない、Issue #444）。
+/// 距離が大きすぎて反転する軸は幅・高さ 0 に潰す（min > max にしない）。
 pub fn inset_rect(outer: egui::Rect, left: f32, top: f32, right: f32, bottom: f32) -> egui::Rect {
     let min = outer.min + egui::vec2(left, top);
     let max = outer.max - egui::vec2(right, bottom);
