@@ -1,9 +1,9 @@
-//! Windows 向け共有シート実装（Issue #898）。`driver.rs` の Windows 経路から
+//! Windows 向け共有シート実装。`driver.rs` の Windows 経路から
 //! 呼ばれ、WinRT `DataTransferManager` を `IDataTransferManagerInterop`
 //! （`Win32_UI_Shell`）経由でウィンドウ束縛して呼ぶ。`tts`/`file_picker`/`location`
 //! の Windows 実装（PowerShell 子プロセス方式）は使わない: 子プロセスは自分の
 //! ウィンドウを持てず `ShowShareUIForWindow` に渡す HWND が無いため、FFI・`unsafe` を
-//! 持てる本クレート（プラットフォーム最適化レイヤ）側から直接 `windows` クレートを叩く
+//! 持てる本クレートから直接 `windows` クレートを叩く
 //! （`lib.rs` の Windows `deny(unsafe_code)` 緩和・coding-rust.md の FFI 例外規定準拠）。
 //!
 //! `unsafe` は [`present`] 内の `GetForWindow` / `ShowShareUIForWindow` と [`window_is_foreground`] の
@@ -18,8 +18,7 @@
 //!
 //! メインウィンドウの HWND は `fandhe-platform-windows` が保持する（`fandhe-gallery` の起動
 //! クロージャが `remember_window` で 1 度だけ控え、本モジュールは `window()` で読む）。
-//! effect ドライバ（`driver.rs`）は `CreationContext` に触れられないため、この
-//! 共通層経由でしか HWND を得られない。
+//! effect ドライバ（`driver.rs`）は `CreationContext` に触れられないため、この共通層経由でしか HWND を得られない。
 //!
 //! # キャンセル検知の天井
 //!
@@ -100,13 +99,13 @@ pub(crate) fn present(request_id: u64, request: &ShareRequest) -> Result<(), Sha
                 // データ詰め込みの失敗（例: 不正な URL の `Uri::CreateUri`）はイベント
                 // 呼び出し元にしか伝わらず `bridge::deliver` に届かないため、ここで
                 // 捕捉して DataRequest 側（FailWithDisplayText）と画面側（bridge::deliver）
-                // の双方へ明示的に通知する（P1 修正）。
+                // の双方へ明示的に通知する。
                 let filled: windows::core::Result<()> = (|| {
                     // URL の妥当性は `package.Data()` を呼ぶ前に検証する。WinRT は
                     // `Data()` でパッケージへ書き込んだ後の `FailWithDisplayText` を
                     // 無視するため（システム UI に共有可能なパッケージが残ったまま
                     // になる）、`Uri::CreateUri` の失敗をここで先に弾いてから
-                    // パッケージへ触れる（Bugbot 指摘対応）。
+                    // パッケージへ触れる。
                     let weblink = url
                         .as_ref()
                         .map(|url| Uri::CreateUri(&HSTRING::from(url)))
@@ -141,7 +140,7 @@ pub(crate) fn present(request_id: u64, request: &ShareRequest) -> Result<(), Sha
         Err(_) => {
             // 登録の部分失敗をロールバックする: 先に成功した DataRequested を解除
             // しないと、次回 present で HELD に何も残らないまま古いハンドラが
-            // DataTransferManager に残存し、次回の共有で二重発火する（P2 / Bugbot 指摘）。
+            // DataTransferManager に残存し、次回の共有で二重発火する。
             let _ = manager.RemoveDataRequested(data_requested);
             return Err(ShareSheetError::Internal);
         }

@@ -1,10 +1,10 @@
-//! Phase 11（親 #858）型サンプル「クリップボード」（Issue #859）の effect ドライバ。
+//! クリップボードの effect ドライバ。
 //! `fandhe_core::screens::clipboard_text`（端末依存ゼロ）の `pending` 要求を観測し、
 //! `crate::contract::Clipboard` で OS のクリップボードを読み書きして
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! Web（wasm32、#1509）は Promise を待つため本経路を通らず、[`begin_clipboard`] / [`poll_clipboard`] /
+//! Web（wasm32）は Promise を待つため本経路を通らず、[`begin_clipboard`] / [`poll_clipboard`] /
 //! [`discard_clipboard`] と、DOM 出力の画面用の同名の wasm32 版 `clipboard_text_effect`（`fandhe_platform_web::Applier`
 //! を受け取る）が `bridge` の同じ要求の追跡を使う（`contract` の「Web（wasm32）」）。
 //!
@@ -12,10 +12,9 @@
 //!
 //! HTTP 取得・カメラ撮影は数秒〜数十秒かかるため別スレッド + mailbox で待つが、
 //! クリップボードは 3 OS とも同期 API で即座に返る。そのため本ドライバは呼ばれた
-//! スレッド（egui の update ループ）でそのまま OS を呼び、同じ呼び出しの中で完了を
-//! 送る。iOS の `UIPasteboard` は main スレッド前提の API であり、update ループが
-//! main スレッドで回る iOS ではこの方式がそのまま要件を満たす（別スレッドへ
-//! 逃がすと逆に契約違反になる）。
+//! スレッド（egui の update ループ）でそのまま OS を呼び、同じ呼び出しの中で完了を送る。
+//! iOS の `UIPasteboard` は main スレッド前提の API であり、update ループが main スレッドで
+//! 回る iOS ではこの方式がそのまま要件を満たす（別スレッドへ逃がすと逆に契約違反になる）。
 //!
 //! ponytail: 同期呼び出し。OS 側で数百 ms 以上ブロックする事例（iOS の許可アラート
 //! 表示中など）が実機で観測されたら `camera_capture` の mailbox 方式へ上げる。
@@ -149,7 +148,7 @@ const UNAVAILABLE: &str = "この環境では OS のクリップボードを使�
 /// [`crate::ios::IosClipboard`]、Android は
 /// `crate::android::AndroidClipboard`。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 ///
-/// **接続失敗を `DummyClipboard` で埋めない**（codex-review 指摘 P1、PR #860）。
+/// **接続失敗を `DummyClipboard` で埋めない**。
 /// プロセス内ダミーへ退避すると、OS のクリップボードには何も書けていないのに画面へ
 /// 「コピーしました」と表示され、他アプリへの貼り付けでは以前の内容が使われる
 /// （ユーザーへ嘘の成功を返す最悪の挙動）。失敗は失敗として呼び出し元へ返し、
@@ -340,7 +339,7 @@ pub fn clipboard_text_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -397,8 +396,7 @@ mod tests {
 
     #[test]
     fn drive_round_trips_through_os_clipboard() {
-        // 「自アプリで書いて自アプリで読む」往復（Issue #859 の型サンプルの本体）を
-        // `Clipboard` 実装込みで固定する。
+        // 「自アプリで書いて自アプリで読む」往復を `Clipboard` 実装込みで固定する。
         let clipboard = DummyClipboard::new();
         let (sender, rx) = sender_with_channel();
         let mut state = ClipboardTextState::default();
@@ -461,7 +459,7 @@ mod tests {
     #[test]
     fn shared_clipboard_reports_failure_instead_of_faking_success() {
         // 接続できた場合は書き込めること、できない場合（ヘッドレス等）は
-        // ダミーで成功を装わずエラーを返すことを確認する（codex-review P1、PR #860）。
+        // ダミーで成功を装わずエラーを返すことを確認する。
         match platform_clipboard() {
             Ok(clipboard) => assert!(clipboard.set_text("fandhe clipboard self check").is_ok()),
             Err(message) => assert_eq!(message, UNAVAILABLE),

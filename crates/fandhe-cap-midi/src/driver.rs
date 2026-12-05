@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1137）型サンプル「MIDI 入力」（Issue #1398）の effect ドライバ。
+//! MIDI 入力の effect ドライバ。
 //! `fandhe_core::screens::midi_show`（端末依存ゼロ）の要求を `take_command` で観測し、
 //! `crate::contract::MidiInput` の購読を始め / 止め、届いた通知を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
@@ -8,8 +8,8 @@
 //!
 //! [`platform_midi`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS / iOS: `apple_midi`（iOS 14 以上。未満は `Failed` を届ける）、
-//! Android: `android_midi`（#1400。再生成時は `reset_pending_tracking` を`android_main` が回す登録表（`fandhe_runtime::teardown`）が呼ぶ）、Windows: `windows_midi`（#1402））。それ以外は
-//! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web（#1508 で `fandhe-web-dom` から移した）は
+//! Android: `android_midi`（再生成時は `reset_pending_tracking` を`android_main` が回す登録表（`fandhe_runtime::teardown`）が呼ぶ）、Windows: `windows_midi`）。それ以外は
+//! `UnsupportedMidiInput` 固定で、ダミーの成功実装へは倒さない。Web は
 //! [`platform_midi`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `midi_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）は wasm32 では外す（Web は期限を張らない）。
 //!
@@ -146,8 +146,8 @@ impl Session {
     }
 }
 
-/// Activity 再生成時（`android_main` の再実行）に、保留中の開始とドライバの記録を破棄する
-/// （Issue #1400）。画面状態 `MidiShowState` は再生成で `default()` に戻るため、ドライバ側の
+/// Activity 再生成時（`android_main` の再実行）に、保留中の開始とドライバの記録を破棄する。
+/// 画面状態 `MidiShowState` は再生成で `default()` に戻るため、ドライバ側の
 /// 処理済み世代と購読（Rust 側 epoch・sink）も揃えて捨てる。Java 側は旧インスタンスの
 /// `onDestroy` が close 済みで、epoch が進むため旧通知は新しい購読に混ざらない。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -354,7 +354,7 @@ pub fn midi_show_effect(state: &MidiShowState, sender: &CompletionSender<MidiSho
     );
 }
 
-/// DOM 出力の画面の `p`（状態・失敗・まとめ・受信したノートの 4 行）に出す文（#844）。
+/// DOM 出力の画面の `p`（状態・失敗・まとめ・受信したノートの 4 行）に出す文。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::midi_show::MidiShowState) -> Vec<String> {
     use fandhe_core::screens::midi_show::{error_text, events_text, status_text, summary_text};
@@ -366,7 +366,7 @@ fn paragraphs(s: &fandhe_core::screens::midi_show::MidiShowState) -> Vec<String>
     ]
 }
 
-/// `update` を当て、画面に出るボタンの並びが変わらなければ `true`（文だけを書き換えてよい、#844）。
+/// `update` を当て、画面に出るボタンの並びが変わらなければ `true`（文だけを書き換えてよい）。
 /// 開始の確定・失敗ではボタンが入れ替わり、最初のノートで「消去」が出る。そのときは全再構築する。
 #[cfg(any(target_arch = "wasm32", test))]
 fn keeps_buttons(
@@ -479,7 +479,7 @@ mod web_screen {
     }
 
     /// 受信中の値の反映。全再構築すると「停止」「消去」の click が成立しないため、ボタンの並びが変わらなければ
-    /// 文だけを書き換える（#844）。受信中の値は effect の照合（フェーズ・世代・`clear_epoch`）を変えない。
+    /// 文だけを書き換える。受信中の値は effect の照合（フェーズ・世代・`clear_epoch`）を変えない。
     fn in_place(applier: &Applier<State>, update: MidiUpdate, generation: u64) {
         let keep = Rc::new(std::cell::Cell::new(false));
         let set = Rc::clone(&keep);
@@ -612,7 +612,7 @@ pub fn shutdown() {
     platform_midi().stop();
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた購読だけを止める。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面が始めた購読だけを止める。
 /// Web の画面はマウントの解放（`release_mount`）が受け持つ。
 #[cfg(not(target_arch = "wasm32"))]
 fn release_screen() {
@@ -621,7 +621,7 @@ fn release_screen() {
     }
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("midi").on_exit(crate::shutdown);
@@ -634,8 +634,8 @@ pub(crate) fn register_teardown() {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    /// 受信中のノートの反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、
-    /// #844）。最初のノートで「消去」が出るときは文だけにしない。
+    /// 受信中のノートの反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
+    /// 最初のノートで「消去」が出るときは文だけにしない。
     #[test]
     fn notes_patch_matches_full_render() {
         use super::{keeps_buttons, paragraphs};

@@ -1,8 +1,7 @@
-//! Phase 11 の拡充ループ（親 #1137、Issue #1398）: 接続中の MIDI 入力から届いたノートオン / オフを
-//! 受ける契約。`fandhe-cap-midi`（`src/driver.rs`）（effect ドライバ）が [`MidiInput::start`] /
-//! [`MidiInput::stop_if`] を呼び、各 OS 実装（macOS: CoreMIDI = #1398、iOS: #1399、Android: #1400、
-//! Windows: #1402）が本トレイトを実装する。Web（#1401。#1508 で `fandhe-web-dom` から本 crate の
-//! `web.rs` へ移した）も本トレイトを実装する（下の「Web（wasm32）」）。
+//! 接続中の MIDI 入力から届いたノートオン / オフを受ける契約。
+//! `fandhe-cap-midi`（`src/driver.rs`）（effect ドライバ）が [`MidiInput::start`] /
+//! [`MidiInput::stop_if`] を呼び、各 OS 実装（macOS・iOS は CoreMIDI、Android、
+//! Windows）が本トレイトを実装する。Web も本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! 範囲は「ノートオン / オフを新しい順に一覧へ出す」ことのみ。出力、SysEx、CC などの他メッセージ、
 //! MIDI 2.0 の高分解能値、デバイス名、タイムスタンプ、BLE ペアリング UI は扱わない。
@@ -28,7 +27,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（#1508 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //!
 //! - 入口: [`platform_midi`](crate::platform_midi) の wasm32 分岐が Web MIDI API の実装を返す。購読はページに 1 本で、
 //!   DOM 出力の画面と同じ部品を使う（画面は自分の購読をマウントごとに持つ）
