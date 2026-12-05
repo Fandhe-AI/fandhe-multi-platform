@@ -1,11 +1,11 @@
-//! Android 向け Bluetooth Classic（Issue #661。親 #130 の b-android）。範囲はペアリング済み機器の
+//! Android 向け Bluetooth Classic。範囲はペアリング済み機器の
 //! 一覧と、`DISCOVERY_WINDOW_MS` の固定窓で 1 回行う検索のみ。接続・ペアリング・Bluetooth を ON にする
 //! 操作・アドレスの表示は範囲外。
 //!
 //! 呼び出し元: 本 crate の `driver` の Android 経路が、一覧で [`implementation`]
 //! （`paired` は egui スレッドから同期で 1 回）、検索で [`present`] を呼ぶ。Activity 再生成時の保留破棄は
-//! `android.rs` が `bluetooth_classic::reset_pending_tracking` で行う（配線済み）。dispatch・fallback・
-//! `lib.rs` の `mod` 列・共通コアの画面には触らない。契約の SSOT は `crate::contract`。
+//! `driver::reset_pending_tracking`（終了処理の登録表の `on_android_recreate`）が行う。
+//! 契約の SSOT は `crate::contract`。
 //!
 //! # 役割分担
 //!

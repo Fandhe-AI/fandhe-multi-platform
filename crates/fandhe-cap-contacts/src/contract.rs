@@ -1,8 +1,8 @@
-//! 連絡先を 1 件選ぶ契約（Phase 11 の拡充ループ、親 #1117、Issue #1220）。
+//! 連絡先を 1 件選ぶ契約。
 //!
 //! 利用者が OS のピッカーで選んだ 1 件の **表示名だけ** を返す。電話番号・メール・識別子の
 //! 取得、連絡先の一覧取得、書き込みは扱わない。`fandhe-cap-contacts` の effect ドライバ
-//! （本 crate の `driver.rs`）が呼ぶ。iOS / Android / Web の実装（#1221 / #1222 / #1223）も
+//! （本 crate の `driver.rs`）が呼ぶ。iOS / Android / Web の実装も
 //! 本書の契約に従う（Web は下の「Web（wasm32）」）。
 //!
 //! # 結果の区別（嘘の成功を作らない）
@@ -36,7 +36,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! `navigator.contacts.select()` は Promise を返すため、同期の `platform_contacts()` は wasm32 でも [`UnsupportedContactPicker`]。
 //!
 //! - 入口: 新しい `begin_contacts()` が要求 id を返し、`poll_contacts(id)` が `Option<Result<PickedContact, ContactsError>>` を
@@ -44,17 +44,17 @@
 //!   （同期の [`ContactPicker`] を使う）
 //! - begin は `navigator.contacts.select(['name'], { multiple: false })` を同期で呼んでから戻る（transient activation の前に
 //!   `await` を挟まない）。secure context でない・`navigator.contacts` か `select` が無い → `Err(Unsupported)`、
-//!   要求の組み立て・同期例外 → `Err(Internal("contact_picker start"))`。結果は届かない（画面 effect は移す前と同じく、
+//!   要求の組み立て・同期例外 → `Err(Internal("contact_picker start"))`。結果は届かない（画面 effect は
 //!   同期例外も下の reject の表で写す）
 //! - 結果: 配列でない解決値 → `Err(Internal("contact_picker outcome"))`、空配列（ピッカーを閉じた）→ `Err(Cancelled)`、
 //!   先頭の `name[0]` が文字列でない → `Err(Internal("contact_picker name"))`、それ以外は [`validate_contact_name`] を通した
 //!   `Ok`（空白だけの名前は `Internal("contact_picker empty name")`）。reject はすべて `Err(Internal("contact_picker failed"))`
 //!   （`SecurityError` を含む。権限ダイアログが無く、拒否を表す例外名も無いため `PermissionDenied` は作らない）
 //! - 画面 effect（DOM 出力の `contact_pick`）と同じ `RequestSlot` を使う。どちらかが進行中・公開側の結果が未取得の間の begin は
-//!   `Err(Internal("contact_picker busy"))`。画面は移す前と同じく `Idle` 以外の押下を受けない
+//!   `Err(Internal("contact_picker busy"))`。画面は `Idle` 以外の押下を受けない
 //! - ピッカーはページから閉じられない（`select()` は `AbortSignal` を受けない）。期限は張らず、discard は記録を捨てるだけで、
 //!   Promise が確定するまで次の begin は busy。確定した結果は id で照合して捨てる（名前を保持しない）。画面のマウント破棄・
-//!   `pagehide` でも取り消さない（移す前と同じ。bfcache 退避中のピッカーはブラウザが閉じる前提で、守らない範囲）
+//!   `pagehide` でも取り消さない（bfcache 退避中のピッカーはブラウザが閉じる前提で、守らない範囲）
 //! - 読むのは `name` だけ。名前・例外の `message` は `console` 出力・送信・永続化をしない
 
 use crate::error::ContactsError;

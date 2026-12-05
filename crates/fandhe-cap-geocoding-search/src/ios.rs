@@ -1,4 +1,4 @@
-//! iOS 向け住所の座標変換実装（Issue #692、骨格は #691）。
+//! iOS 向け住所の座標変換実装。
 //! `driver` の iOS 経路から呼ばれ、macOS と共用の
 //! `apple_geocoding_search::AppleForwardGeocoder`（MapKit `MKGeocodingRequest`、
 //! `apple/fandhe_apple_geocoding_search.m`）へ委譲する薄いラッパーを返す。

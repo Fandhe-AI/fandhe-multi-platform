@@ -1,4 +1,4 @@
-//! geocoding-search の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。住所 → 座標の変換（順ジオコーディング）。
+//! geocoding-search の機能 crate（REQ-21 / TASK-21.4）。住所 → 座標の変換（順ジオコーディング）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`geocoding_search_show_effect`）。iOS・macOS は MapKit、Android は
 //! `android.location.Geocoder`（Activity ごとの `GeocodingHelper` を `GeocodingLifecycle` が束ねる）が実装し、他の OS は `Unsupported`。

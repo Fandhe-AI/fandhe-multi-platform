@@ -1,15 +1,15 @@
-//! Phase 11（親 #133）型サンプル「住所の座標変換」（Issue #691）の effect ドライバ。
+//! 型サンプル「住所の座標変換」の effect ドライバ。
 //! `fandhe_core::screens::geocoding_search_show`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::ForwardGeocoder` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `crate::contract`。
 //!
-//! # OS 別の分担（dispatch は #691 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::AppleForwardGeocoder`]（#691）
-//! - iOS: `ios`（#692。macOS と共用の `AppleForwardGeocoder` を返す）
-//! - Android: `android`（#693。`android.location.Geocoder`）
+//! - macOS: [`crate::apple::AppleForwardGeocoder`]
+//! - iOS: `ios`（macOS と共用の `AppleForwardGeocoder` を返す）
+//! - Android: `android`（`android.location.Geocoder`）
 //! - Windows・Web・Linux: `UnsupportedForwardGeocoder` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -83,7 +83,7 @@ impl Default for Session {
 
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、保留中の要求を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の押下が発送されず飲み込まれる。
 /// 古いワーカーの結果は照合で捨てられる。走っている OS 呼び出しは止めず走り切らせる。
 pub fn reset_pending_tracking() {
@@ -203,7 +203,7 @@ pub fn geocoding_search_show_effect(
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("geocoding-search")
@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(n, 1);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {

@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #130、Issue #659）型サンプル「Bluetooth Classic」の effect ドライバ。
+//! 型サンプル「Bluetooth Classic」の effect ドライバ。
 //! `fandhe_core::screens::bluetooth_classic_show`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
@@ -17,11 +17,11 @@
 //!
 //! # OS ごとの `present`
 //!
-//! 3 OS とも `present(request_id, duration) -> Result<(), BluetoothClassicError>` の同じ形で、後続の OS 実装は
-//! 自分のモジュールの中身だけを埋め、本ファイルの dispatch には触らない。
+//! 3 OS とも `present(request_id, duration) -> Result<(), BluetoothClassicError>` の同じ形で、
+//! OS 実装は [`platform_bluetooth_classic`] の cfg 分岐で選ぶ。
 //! - macOS: `macos`（IOBluetooth の `IOBluetoothDeviceInquiry`。main queue で動く）
-//! - Windows: `windows`（#660。Win32 `BluetoothFindFirstDevice`。専用ワーカー）
-//! - Android: `android`（#661。`BluetoothAdapter.startDiscovery`。窓は main Handler が閉じる）
+//! - Windows: `windows`（Win32 `BluetoothFindFirstDevice`。専用ワーカー）
+//! - Android: `android`（`BluetoothAdapter.startDiscovery`。窓は main Handler が閉じる）
 //!
 //! # 期限・終了
 //!
@@ -67,12 +67,12 @@ use fandhe_runtime::CompletionSender;
 /// 観測バッファに溜める機器数の上限。応答の洪水でメモリが膨らむのを防ぐ
 /// （最終的な件数上限は `finish` 時の `normalize_devices` が `MAX_DEVICES` で切る）。
 // ponytail: 超えた新しい機器は捨てる。上限に当たる環境が現れたら窓の中での入れ替え方を検討する。
-// Windows・Android は骨格のスタブで、#660 / #661 が使い始めるまで未使用（そのとき本 allow を外す）。
+// 機器の追加（`Observer::observe`）は各 OS 実装からだけ呼ばれ、それらが無いビルドでは未使用になる。
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 const MAX_OBSERVED: usize = 256;
 
 /// 現在のプラットフォームに応じた `BluetoothClassic` 実装を返す（状態を持たないため呼び出しごとに構築）。
-/// Windows・Android は骨格のスタブ（`Unsupported`）で、#660 / #661 が実装に置き換える。
+/// macOS・Windows・Android 以外は `UnsupportedBluetoothClassic`（`Unsupported`）を返す。
 pub fn platform_bluetooth_classic() -> Box<dyn BluetoothClassic> {
     register_teardown();
     #[cfg(target_os = "macos")]
@@ -532,7 +532,7 @@ pub fn stop_shared_discovery() {
     fire_cancelled(swept);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("bluetooth-classic")
