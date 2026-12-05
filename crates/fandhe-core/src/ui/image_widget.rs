@@ -1,29 +1,21 @@
-//! 画像ウィジェットの状態・イベント処理実装（TASK-8.3-S35 / REQ-8 / REQ-9 / REQ-13、
-//! Issue #130）。
+//! 画像ウィジェットの状態・イベント処理実装（TASK-8.3-S35 / REQ-8 / REQ-9 / REQ-13）。
 //!
-//! [`super::text_field::TextFieldWidget`]（#109）・[`super::checkbox::CheckboxWidget`]
-//! （#115）・[`super::radio_group::RadioGroupWidget`]（#118）と同じ判断（既存 main の
-//! 公開 API のみに依存する自己完結実装とし、`image::Image` との型統合は別作業に
-//! 委ねる）を踏襲し、[`Widget<S>`] を実装する自己完結の画像ウィジェット型
-//! [`ImageWidget`] として実装する（`measure` / `paint` は `image::Image` 相当の暫定実装）。
-//!
-//! 型名は `image::Image` / `image::ImageSource` との衝突を避けるため
-//! `ImageWidget` / `ImageWidgetSource` とする（`checkbox::Checkbox` /
-//! `checkbox::CheckboxWidget` と同じ命名判断）。`image::Image` との型統合は行わない。
+//! [`Widget<S>`] を実装する自己完結の画像ウィジェット型 [`ImageWidget`]（`measure` / `paint` は
+//! `image::Image` 相当の暫定実装）。`image::Image` / `image::ImageSource` との名前衝突を避けて
+//! `ImageWidget` / `ImageWidgetSource` とし、`image::Image` との型統合は行わない。
 //!
 //! ## 状態・イベント処理
 //!
 //! - 画像ソースの SSOT はアプリ状態 `S`（[`ImageWidgetSource::Bound`]）または構築時の
 //!   固定値（[`ImageWidgetSource::Static`]）。ウィジェットは [`crate::state::ReadFn`]
-//!   経由の [`Widget::sync_from_state`] で表示用キャッシュ `cached_source` を更新する
-//!   （`Label` と同じ構造上の理由）。画像ソース識別子は不透明文字列として保持するのみで、
-//!   `fandhe-core` は実デコード・I/O を一切行わない（ヘッドレス、OWASP A03 対策）。
+//!   経由の [`Widget::sync_from_state`] で表示用キャッシュ `cached_source` を更新する。
+//!   画像ソース識別子は不透明文字列として保持するのみで、`fandhe-core` は実デコード・I/O を
+//!   一切行わない（ヘッドレス、OWASP A03 対策）。
 //! - [`ImageLoadPhase`]: ロード状態機械（未開始 / ロード中 / 完了 / 失敗）。実デコード・
 //!   I/O を担うプラットフォームレイヤが `notify_load_started` / `notify_load_succeeded` /
-//!   `notify_load_failed` を通じて遷移を通知する（`fandhe-core` 自体は I/O しない契約を
-//!   維持する）。
+//!   `notify_load_failed` を通じて遷移を通知する。
 //! - **ソース照合**: 通知の引数 `source` が現在の `cached_source` と一致しない場合は
-//!   無視して `false` を返す。非同期ロードの順序逆転・ソース差し替え後に旧ソースの結果が
+//!   無視して `false` を返す。非同期ロードの順序逆転・ソース差し替え後に前のソースの結果が
 //!   届くケースで、古い結果が新しい表示へ適用される整合性不備（OWASP A08 相当）を
 //!   型・実行時の両面で遮断する。
 //! - **遷移制約**: `notify_load_started` は任意の phase から `Loading` へ遷移可（リトライ・
@@ -33,31 +25,28 @@
 //! - **disabled との直交性**: disabled はユーザー対話の無効化であり、ロードは対話ではない
 //!   ため disabled 中も通知は受理する（[`InteractionState`] とは独立）。
 //! - [`Widget::sync_from_state`] で読み取った新ソースが `cached_source` と異なる場合、
-//!   `load_phase` を `Idle` へリセットする（旧ソースの `Loaded` / `Failed` を新ソースへ
+//!   `load_phase` を `Idle` へリセットする（前のソースの `Loaded` / `Failed` を新ソースへ
 //!   持ち越さない）。同一ソースなら phase を維持する。
 //! - `paint` は `[Rect, Text(alt)]` のまま変えない（`PaintCommand` は拡張しない）。phase の
 //!   視覚表現（スピナー・エラーアイコン等）はプラットフォームレイヤが [`ImageWidget::load_phase`]
-//!   を参照して行う契約とする。**`Failed` でもソース識別子を `Text` へ出さない**
-//!   （OWASP A03、`Label` / S34 想定と同じ安全判断）。
-//! - `hit_test` は常に `false`（表示専用、`Label::hit_test` と同じ判断）。タップ可能画像等の
-//!   対話イベントは見送る（out-of-scope-tracking.md 対象）。
+//!   を参照して行う契約とする。**`Failed` でもソース識別子を `Text` へ出さない**（OWASP A03）。
+//! - `hit_test` は常に `false`（表示専用）。
 //!
-//! **実描画の経路**（Issue #1103）: `fandhe-render-egui`（`Node::Widget` の `ImageWidget`
-//! 分岐）と `fandhe-web-dom`（`convert_image_widget`）は [`Widget::as_any`] で本型へ
-//! downcast し、クローンを `sync_from_state` してから `source_text()` を読んで描く。
+//! **実描画の経路**: `fandhe-render-egui`（`Node::Widget` の `ImageWidget` 分岐）と
+//! `fandhe-web-dom`（`convert_image_widget`）は [`Widget::as_any`] で本型へ downcast し、
+//! クローンを `sync_from_state` してから `source_text()` を読んで描く。
 //! 下記の「未配線」は `render_headless` / `to_snapshot_node` の話で、この 2 経路は含まない。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
+//! **未配線の契約**（[`Widget::sync_from_state`] の doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。検証は `Widget`
-//! メソッドの直接呼び出しで行う。
+//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査し、`&mut self` の
+//! `sync_from_state` を呼ぶ経路がない。検証は `Widget` メソッドの直接呼び出しで行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
 //! (a) phase の視覚表現（スピナー・エラー表示等の描画差別化） — `PaintCommand` 拡張が
 //! 必要なためプラットフォームレイヤ / 後続タスク、
 //! (b) タップ可能画像等の対話イベント — 表示専用設計を維持、
-//! (c) `WidgetCatalog` 登録・テスト網羅拡充・S34 マージ後の型統合（S36 / #131）、
+//! (c) `image::Image` との型統合、
 //! (d) 実デコード・I/O・SSRF/パストラバーサル検証 — プラットフォームレイヤ、
 //! (e) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）。
 
@@ -75,7 +64,7 @@ const DEFAULT_INTRINSIC_WIDTH: f32 = 64.0;
 /// 既定の固有高さ。`DEFAULT_INTRINSIC_WIDTH` と同じくプレースホルダ。
 const DEFAULT_INTRINSIC_HEIGHT: f32 = 64.0;
 
-/// 画像のロード状態機械（本 issue の核心）。
+/// 画像のロード状態機械。
 ///
 /// 実デコード・I/O を担うプラットフォームレイヤからの通知（[`ImageWidget::notify_load_started`]
 /// 等）でのみ遷移する。`fandhe-core` 自体はいずれの状態でも実ロードを行わない。
@@ -161,7 +150,7 @@ pub struct ImageWidget<S> {
     intrinsic: Measurement,
     /// [`Widget::sync_from_state`] が更新する表示用キャッシュ（現在のソース識別子）。
     cached_source: String,
-    /// ロード状態機械（本 issue の核心）。プラットフォームレイヤからの通知でのみ遷移する。
+    /// ロード状態機械。プラットフォームレイヤからの通知でのみ遷移する。
     load_phase: ImageLoadPhase,
     interaction: InteractionState,
 }
@@ -282,7 +271,7 @@ impl<S> ImageWidget<S> {
         self.interaction.set_disabled(disabled);
     }
 
-    /// プラットフォームレイヤからロード開始を通知する（本 issue の核心 API）。
+    /// プラットフォームレイヤからロード開始を通知する。
     ///
     /// `source` が現在の `cached_source` と一致しない場合は無視して `false` を返す
     /// （ソース差し替え後の stale 通知を遮断、モジュール doc 参照）。一致する場合は
@@ -327,8 +316,8 @@ impl<S: 'static> Widget<S> for ImageWidget<S> {
 
     /// アプリ状態 `S` からソース識別子を読み取り `cached_source` を更新する
     /// （reconcile フェーズ）。ソースが変化した場合は `load_phase` を `Idle` へ
-    /// リセットする（旧ソースの `Loaded` / `Failed` を新ソースへ持ち越さない、
-    /// 本 issue の核心）。同一ソースなら phase を維持する。未配線の契約はモジュール
+    /// リセットする（前のソースの `Loaded` / `Failed` を新ソースへ持ち越さない）。
+    /// 同一ソースなら phase を維持する。未配線の契約はモジュール
     /// doc を参照。
     fn sync_from_state(&mut self, state: &S) {
         let new_source = match &self.source {
@@ -388,7 +377,7 @@ impl<S: 'static> Widget<S> for ImageWidget<S> {
         AccessibilityRole::Image
     }
 
-    /// 代替テキスト（alt）をアクセシブルネームとして公開する（REQ-9、Issue #1427）。空なら `None`。
+    /// 代替テキスト（alt）をアクセシブルネームとして公開する（REQ-9）。空なら `None`。
     /// ソース識別子は外部入力になり得るため出さない（`paint` と同じ方針）。
     fn accessibility_label(&self) -> Option<String> {
         if self.alt.is_empty() {
@@ -407,7 +396,7 @@ impl<S: 'static> Widget<S> for ImageWidget<S> {
     }
 
     /// 描画バックエンド（`fandhe-render-egui`・`fandhe-web-dom`）が具象型へ downcast して
-    /// `source_text()` を読み、実画素を描くための口（写真選択、Issue #1103）。
+    /// `source_text()` を読み、実画素を描くための口（写真選択）。
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }

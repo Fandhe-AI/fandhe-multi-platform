@@ -1,59 +1,40 @@
-//! ツールチップウィジェットの状態・イベント処理（TASK-8.3-S56 / REQ-8、Issue #151）。
+//! ツールチップウィジェットの状態・イベント処理（TASK-8.3-S56 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の 56/60。
-//! ツールチップの状態・イベント処理（S56 #151）を担当する。
-//! [`super::icon_widget::IconWidget`]（S38、#133）/ [`super::image_widget::ImageWidget`]
-//! （S35、#130）が採った判断（既存 main の公開 API のみに依存する自己完結実装を新設し、
-//! `tooltip::Tooltip<S>` との型統合は別作業に委ねる）を踏襲し、[`Widget<S>`] を実装する
-//! 自己完結のツールチップウィジェット型 [`TooltipWidget`] を本 issue で新設する（型名を
-//! `TooltipWidget`、ファイル名を `tooltip_widget.rs` とし、S55 が導入予定の
-//! `tooltip::Tooltip<S>` との将来的な衝突を避ける）。
+//! [`Widget<S>`] を実装する自己完結の [`TooltipWidget`]。`tooltip::Tooltip<S>` との名前衝突を
+//! 避けて別名・別ファイルとし、型統合はしない。
 //!
-//! ## 可視性状態機械（本 issue の核心）
+//! ## 可視性状態機械
 //!
 //! [`TooltipVisibility`] は `Hidden → PendingShow（表示遅延カウント中）→ Visible` の
-//! 一方向遷移と、任意状態からの `Hidden` への即時復帰で構成する。
+//! 一方向遷移と、`Hidden` への即時復帰で構成する。
 //!
 //! - `PointerEntered`（hover 開始）: `Hidden → PendingShow { remaining_secs: show_delay_secs }`
-//!   （構築時に設定する表示遅延秒数だけ待ってから表示する）
-//! - `FocusGained`: `Hidden → Visible`（**即時表示**。WAI-ARIA のツールチップ慣例に合わせ、
-//!   キーボード操作では表示遅延を挟まない。REQ-9 接続点）
-//! - `PointerExited` / `FocusLost`: いずれの状態からも `Hidden` へ即時遷移する
-//!   （`PendingShow` 中のキャンセルを含む）
+//! - `FocusGained`: `Hidden → Visible`（**即時表示**。キーボード操作では表示遅延を挟まない
+//!   WAI-ARIA の慣例。REQ-9 接続点）
+//! - `PointerExited` / `FocusLost`: `Hidden` へ即時遷移する（`PendingShow` 中のキャンセルを含む）。
+//!   ただしもう一方（focus / hover）が残っている間は表示を維持する
 //! - `set_disabled(true)`: `Hidden` へ強制遷移し、以降の入力・`advance` を無視する
-//!   （[`InteractionState::set_disabled`] の意味論に整合）
-//! - [`TooltipWidget::advance`]（`elapsed_secs` 引数）: `PendingShow` の残り時間を
-//!   減算し、0 以下で `Visible` へ遷移させる。[`super::progress::ProgressWidget::advance`]
-//!   （S32、#127）の契約を踏襲し、壁時計をウィジェット内に持たずフレーム駆動で
-//!   呼び出し元が経過秒を渡す。負値・非有限値（NaN/inf）は no-op とする
-//!   （OWASP A04 対策、安全側の判断）。
+//! - [`TooltipWidget::advance`]（`elapsed_secs` 引数）: `PendingShow` の残り時間を減算し、
+//!   0 以下で `Visible` へ遷移させる。壁時計を持たず呼び出し元が経過秒を渡す（フレーム駆動）。
+//!   負値・非有限値（NaN/inf）は no-op とする（OWASP A04 対策）
 //!
-//! ツールチップの可視性はアプリ状態 `S` に属さないウィジェット内部状態であるため、
-//! `apply_input` は [`InteractionState::apply`] へ委譲しつつ上記の可視性遷移を駆動するのみで、
-//! `state::Event` へのブリッジは行わない（`&mut S` を公開しない AI 型安全 DSL 方針に
-//! 整合。[`super::checkbox::CheckboxWidget`] がトグル確定を `Event` へブリッジしたのとは
-//! 対照的な設計判断）。
-//!
-//! `sync_from_state` はツールチップ本文を [`ReadFn<S, String>`] 経由で表示用キャッシュ
-//! `cached_text` へ反映する制御型パターンを [`super::icon_widget::IconWidget`] と同様に
-//! 採用し、静的テキスト版（[`TooltipWidget::new_static`]）と状態連動版
-//! （[`TooltipWidget::new_dynamic`]）の 2 系統を提供する。`hit_test` は常に `false`
-//! （ツールチップ overlay 自体は非インタラクティブ。ホバー判定はホスト側ウィジェットの
-//! 領域で行われ、`InteractionInput` として本 widget へ流入する契約）。`paint` は
-//! `Visible` のときのみ `PaintCommand::Text` で `cached_text` を出力し、`Hidden` /
-//! `PendingShow` では空 `Vec` を返す。
+//! 可視性はアプリ状態 `S` に属さないため、`apply_input` は [`InteractionState::apply`] へ委譲しつつ
+//! 可視性を駆動するだけで、`state::Event` へブリッジしない（`&mut S` を公開しない方針）。
+//! 本文は [`ReadFn<S, String>`] 経由で `cached_text` へ反映する（静的版
+//! [`TooltipWidget::new_static`]・状態連動版 [`TooltipWidget::new_dynamic`]）。
+//! `hit_test` は常に `false`（ホバー判定はホスト側ウィジェットの領域で行い、`InteractionInput`
+//! として流入する契約）。`paint` は `Visible` のときのみ `PaintCommand::Text` で `cached_text` を
+//! 出し、`Hidden` / `PendingShow` では空 `Vec` を返す。
 //!
 //! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
-//! (a) S55（#150）マージ後の型統合（`tooltip::Tooltip<S>` との統合・`Screen` ビルダー配線）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S57 / #152）、
-//! (c) ツールチップの配置計算（アンカー・画面端回避、S55 の基本描画スコープ）、
+//! (a) `tooltip::Tooltip<S>` との型統合・`Screen` ビルダー配線、(b) `WidgetCatalog` 登録・
+//! テスト網羅拡充、(c) ツールチップの配置計算（アンカー・画面端回避）、
 //! (d) プラットフォームレイヤからの実タイマー・実ポインタ配線。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
+//! **未配線の契約**（[`Widget::sync_from_state`] の doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。検証は `Widget`
-//! メソッドの直接呼び出しで行う。
+//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査し、`&mut self` の
+//! `sync_from_state` を呼ぶ経路がない。検証は `Widget` メソッドの直接呼び出しで行う。
 
 use crate::state::ReadFn;
 
@@ -84,7 +65,7 @@ fn normalize_show_delay(show_delay_secs: f32) -> f32 {
 }
 
 /// [`Widget::measure`] が返す 1 次元分の値を非負・有限値へ健全化する
-/// （Review 指摘対応: `f32::max` は NaN を無害化するが `+f32::INFINITY` はそのまま
+/// （`f32::max` は NaN を無害化するが `+f32::INFINITY` はそのまま
 /// 素通りするため、`is_finite` を明示的に確認して置き換える。OWASP A04 対策）。
 fn normalize_measurement_dimension(value: f32) -> f32 {
     if value.is_finite() {
@@ -94,7 +75,7 @@ fn normalize_measurement_dimension(value: f32) -> f32 {
     }
 }
 
-/// ツールチップの可視性状態（本 issue の中核。モジュール doc の遷移規則を参照）。
+/// ツールチップの可視性状態（モジュール doc の遷移規則を参照）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TooltipVisibility {
     /// 非表示（初期状態）。
@@ -280,29 +261,17 @@ impl<S> TooltipWidget<S> {
     /// ポインタ・フォーカス入力を適用し、可視性状態機械を駆動する
     /// （[`InteractionState::apply`] への委譲 + モジュール doc の遷移規則）。
     ///
-    /// disabled 中は [`InteractionState::apply`] が入力を無視するため
-    /// [`InteractionState::disabled`] を確認したうえで可視性遷移も合わせて抑止する
-    /// （`IconWidget::apply_input` と同型の判断。可視性遷移だけが disabled を
-    /// すり抜けて進行する不整合を防ぐ）。
-    ///
-    /// `show_delay_secs` が `0.0`（遅延なし即時表示指定）の場合は `PointerEntered` を
-    /// `advance` を待たず直接 `Visible` へ遷移させる（`0.0` 以下の残り時間を
-    /// `PendingShow` のまま保持しない、[`Self::advance`] の飽和的遷移と整合する判断）。
-    ///
-    /// hover（`hovered`）と focus（`focused`）は独立した入力系統であり、ホスト要素は
-    /// 両方を同時に満たしうる（例: キーボードでフォーカスした要素にマウスも乗せる）。
-    /// このため `PointerExited` / `FocusLost` は自分側の入力のみを見て即 `Hidden` にはせず、
-    /// [`InteractionState::apply`] 適用後の**もう一方の状態**（`interaction.focused` /
-    /// `interaction.hovered`）が残っている場合は `Hidden` へ遷移させない（WAI-ARIA の
-    /// 「hover または focus のいずれかが有効な間は表示を維持する」慣例に整合。モジュール
-    /// doc 参照）。同様に `PointerEntered` は既に `Visible`（`FocusGained` 由来）の場合は
-    /// `PendingShow` へ格下げしない（表示済みツールチップが hover 開始だけで一時的に消える
-    /// 不整合を防ぐ）。
-    ///
-    /// また `PendingShow` 中に `PointerEntered` を重複受信しても `remaining_secs` を
-    /// `show_delay_secs` へリセットしない（Review 指摘対応: プラットフォームレイヤから
-    /// 重複した `PointerEntered` が飛来し続けた場合に表示が無期限に遅延する事態を防ぐ、
-    /// 安全側の判断）。
+    /// - disabled 中は [`InteractionState::disabled`] を確認して可視性遷移も抑止する
+    ///   （可視性遷移だけが disabled をすり抜けて進行しないように）。
+    /// - `show_delay_secs` が `0.0` 以下なら `PointerEntered` で `advance` を待たず直接
+    ///   `Visible` へ遷移する（[`Self::advance`] の飽和的遷移と整合）。
+    /// - hover と focus は独立した入力系統のため、`PointerExited` / `FocusLost` は
+    ///   [`InteractionState::apply`] 適用後に**もう一方の状態**（`interaction.focused` /
+    ///   `interaction.hovered`）が残っていれば `Hidden` へ遷移させない（WAI-ARIA の
+    ///   「hover または focus のいずれかが有効な間は表示を維持する」慣例）。
+    /// - `PointerEntered` は既に `Visible`（`FocusGained` 由来）なら `PendingShow` へ格下げしない。
+    /// - `PendingShow` 中に `PointerEntered` を重複受信しても `remaining_secs` をリセットしない
+    ///   （重複通知が飛来し続けると表示が無期限に遅延するため）。
     pub fn apply_input(&mut self, input: InteractionInput) {
         self.interaction.apply(input);
         if self.interaction.disabled {
@@ -377,7 +346,7 @@ impl<S: 'static> Widget<S> for TooltipWidget<S> {
 
     /// ツールチップは overlay 配置のためレイアウトエンジンからの制約をそのまま
     /// 消費せず、`available` を非負・有限値にクランプした値をそのまま返す（配置計算・
-    /// テキスト量に応じた最小サイズ算出自体は S55 の基本描画スコープであり、
+    /// テキスト量に応じた最小サイズ算出自体はスコープ外であり、
     /// ここでは負値・非有限値（NaN/inf）混入を防ぐ健全化のみを行う。モジュール doc 参照）。
     fn measure(&self, available: Measurement) -> Measurement {
         Measurement {
@@ -556,7 +525,7 @@ mod tests {
 
     #[test]
     fn pointer_exited_does_not_hide_focus_only_visible_tooltip() {
-        // Review 指摘対応: FocusGained のみで表示中の場合、hover を伴わない
+        // FocusGained のみで表示中の場合、hover を伴わない
         // PointerExited（例: 別要素からのポインタ通過等）で誤って隠さない。
         // focused=true が維持されている限り Visible のまま。
         let mut tooltip: TooltipWidget<AppState> =
@@ -572,7 +541,7 @@ mod tests {
     }
 
     // (c-2) hover と focus が併存する場合、片方の解除だけでは Hidden にならない
-    // （Review 指摘対応: hovered / focused を独立に扱わないことによる誤動作の再発防止）
+    // （hovered / focused を独立に扱う）
 
     #[test]
     fn focus_gained_then_pointer_entered_stays_visible_without_downgrade() {
@@ -882,7 +851,7 @@ mod tests {
         assert_send_sync::<TooltipWidget<AppState>>();
     }
 
-    // (j-2) Review 指摘対応: PendingShow 中の重複 PointerEntered は remaining_secs を
+    // (j-2) PendingShow 中の重複 PointerEntered は remaining_secs を
     // リセットしない（無期限遅延の防止）
 
     #[test]
@@ -912,7 +881,7 @@ mod tests {
         );
     }
 
-    // (j-3) Review 指摘対応: measure() が +infinity を 0.0 へ健全化する
+    // (j-3) measure() が +infinity を 0.0 へ健全化する
     // （f32::max は NaN のみ無害化し inf は素通りするため、is_finite を明示確認）
 
     #[test]

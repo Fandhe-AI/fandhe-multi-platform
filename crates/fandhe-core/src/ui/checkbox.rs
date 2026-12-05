@@ -1,63 +1,41 @@
-//! チェックボックスウィジェット `Checkbox<S>`（TASK-8.3-S19 / REQ-8、Issue #114）と、
-//! その状態・イベント処理を担う `CheckboxWidget<S>`（TASK-8.3-S20 / REQ-8、Issue #115）。
+//! チェックボックスウィジェット `Checkbox<S>`（TASK-8.3-S19 / REQ-8）と、
+//! その状態・イベント処理を担う `CheckboxWidget<S>`（TASK-8.3-S20 / REQ-8）。
 //!
-//! `Checkbox<S>` は `Label`（#105）・`TextInput`（#108）が確立したパターンを踏襲し、
-//! 共通トレイト [`super::widget::Widget`] を実装する具体ウィジェット型である。
+//! `Checkbox<S>` は共通トレイト [`super::widget::Widget`] を実装する具体ウィジェット型。
+//! `CheckboxWidget` は `Widget<S>` を実装する自己完結の最小型で、両者は独立した実装のまま
+//! 両立させる（`label::Label` / `label::LabelWidget` と同じ判断。統合はスコープ外 (b)）。
+//! アクセシビリティロールは `AccessibilityRole::CheckBox` に揃える。
 //!
-//! **`Checkbox` / `CheckboxWidget` の型分離について**: `CheckboxWidget` は
-//! `text_field::TextFieldWidget` と同じ判断で `Widget<S>` を実装する自己完結の最小型
-//! として独立に実装されている。`Checkbox` と `CheckboxWidget` は名前が異なり実装も
-//! 独立しているため、統合は行わず両立させている（`label::Label` / `label::LabelWidget`、
-//! `text_input::TextInput` / `text_field::TextFieldWidget` と同じ判断。統合作業自体は
-//! 別 issue のスコープ）。アクセシビリティロールは `AccessibilityRole::CheckBox` の
-//! 表記へ揃え、`CheckboxWidget` 側の独自バリアント案（`Checkbox`）は採用しない。
-//!
-//! `CheckboxWidget` はテキストフィールドと異なり **制御型（controlled）** の
-//! bool 状態のみを扱う。以下を [`CheckboxWidget`] の設計判断とする。
+//! `CheckboxWidget` は **制御型（controlled）** の bool 状態のみを扱う。
 //!
 //! - チェック状態の SSOT はアプリ状態 `S`。ウィジェットは [`crate::state::ReadFn`] 経由の
 //!   [`CheckboxWidget::sync_from_state`] で表示用キャッシュ `checked: bool` を更新するのみで、
-//!   テキストフィールドのような編集バッファ・dirty 管理は不要（bool に中間編集状態が
-//!   ないため、`text_field::TextFieldWidget` の stale blur-commit 問題は構造的に
-//!   発生しない）。
+//!   編集バッファ・dirty 管理は持たない（bool に中間編集状態がないため、
+//!   `text_field::TextFieldWidget` の stale blur-commit 問題は構造的に発生しない）。
 //! - トグル確定（クリック・キーボード活性化）は **既存の [`crate::state::Event::ButtonClicked`]
 //!   を返す**（[`super::pointer::PointerDispatcher`] がクリック確定に用いる現行の
 //!   唯一のブリッジと同一）。宣言層はレガシー `.button(label, toggle_handler)`
 //!   （`fn(&mut S)` が bool を反転させる）で受け、`StateStore::dispatch` を経由して
 //!   状態へ反映後、`sync_from_state` で新値が還流する。
-//!   専用バリアント `Event::CheckboxToggled` の新設は、書き込み先となる宣言層ノード
-//!   （`state::WriteFn<S, bool>` 保持）が存在せず `Node<S>` enum への variant 追加が
-//!   設計文書 §4.1 の温存方針に反するため、**スコープ外**とする
-//!   （`WidgetId` ベースディスパッチ確立後の別作業、`.claude/rules/out-of-scope-tracking.md`
-//!   準拠。PR 本文に記録する）。
 //! - ポインタ確定は `PointerReleased` を [`InteractionState::apply`] へ適用する**前**に
 //!   `pressed && hovered` だったかで判定する（press→領域外へ exit→release では発火しない。
-//!   `InteractionState` の「`PointerExited` は pressed も解除する」という既存の意味論を
-//!   そのまま利用し、独自のドラッグアウト判定を再実装しない）。
+//!   「`PointerExited` は pressed も解除する」という既存の意味論をそのまま使う）。
 //! - キーボード確定（[`CheckboxInput::Toggle`]、Space/Enter 相当）は `focused` かつ
 //!   非 `disabled` のときのみ発火する。
-//! - disabled 中は全入力を無視する（`InteractionState` の意味論をそのまま継承し、
-//!   独自の入力遮断ロジックを再実装しない）。編集バッファを持たないため、
-//!   `text_field::TextFieldWidget::set_disabled` のような disable 前 commit は不要で、
-//!   `InteractionState::set_disabled` へそのまま委譲する。
+//! - disabled 中は全入力を無視する（`InteractionState` の意味論を継承）。編集バッファを
+//!   持たないため disable 前 commit は不要で、`InteractionState::set_disabled` へそのまま委譲する。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
+//! **未配線の契約**（[`Widget::sync_from_state`] の doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。S3（#98）確立済みの
-//! reconcile/sync パスが `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は
-//! `Node::Widget` を状態非依存のプレースホルダとして扱う契約を維持する。検証は
-//! `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
+//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査し `sync_from_state` を呼べないため、
+//! `Node::Widget` を状態非依存のプレースホルダとして扱う。検証は `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) `Event::CheckboxToggled` 専用バリアント + `WidgetId` ベースディスパッチ統合、
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
+//! (a) `Event::CheckboxToggled` 専用バリアント + `WidgetId` ベースディスパッチ統合（書き込み先
+//! となる宣言層ノード（`state::WriteFn<S, bool>` 保持）が存在せず、`Node<S>` enum への
+//! variant 追加が設計文書 §4.1 の温存方針に反するため）、
 //! (b) `Checkbox` / `CheckboxWidget` の型統合、(c) 三状態（indeterminate）対応、
 //! (d) reconcile パス（`&mut` を `Node::Widget` へ届ける経路）未配線の既知契約。
-//!
-//! (e) `WidgetCatalog` への登録・テスト網羅拡充は TASK-8.3-S21（Issue #116）で完了した。
-//! `checkbox` エントリを `catalog.rs` の `Input` カテゴリへ登録し（`Screen::checkbox`
-//! 経由で `Checkbox<S>` を配置）、クレート外部からの結合テスト
-//! （`tests/checkbox_widget.rs`）を新設した。
 
 use crate::state::{Event, ReadFn, WidgetValue, WriteFn};
 
@@ -98,8 +76,7 @@ pub struct Checkbox<S> {
     label: String,
     /// アプリ状態 `S` からチェック有無を読み取る関数ポインタ（REQ-13、環境キャプチャ不可）。
     get: ReadFn<S, bool>,
-    /// トグル結果を状態 `S` へ反映する関数ポインタ。実際のイベント配線は
-    /// [`CheckboxWidget`]（S20）が別型として提供する。
+    /// トグル結果を状態 `S` へ反映する関数ポインタ（[`Widget::apply_value`] が使う）。
     set: WriteFn<S, bool>,
     /// [`Widget::sync_from_state`] が更新する表示キャッシュ（`is_checked()` が返す値）。
     cached_checked: bool,
@@ -136,9 +113,8 @@ impl<S> Checkbox<S> {
     ///
     /// `get` / `set` は [`crate::state`] の SSOT 型エイリアス（[`ReadFn`] / [`WriteFn`]）
     /// と代入互換の関数ポインタに限定する（REQ-13、環境キャプチャクロージャを型レベルで
-    /// 拒否する）。`set` をコンストラクタに含める理由は、後続工程で
-    /// ビルダーシグネチャを破壊変更しないためであり、トグル自体の書き込み・イベント
-    /// ディスパッチは [`CheckboxWidget`] のスコープとする（`TextInput::bound` と同じ判断）。
+    /// 拒否する）。`set` は [`Widget::apply_value`] が値の書き込みに使い、ポインタ・
+    /// キーボードによるトグル確定は [`CheckboxWidget`] が担う（`TextInput::bound` と同じ判断）。
     pub fn bound(
         id: WidgetId,
         label: impl Into<String>,
@@ -167,8 +143,7 @@ impl<S> Checkbox<S> {
 
     /// イベント配線が使う書き込み経路を返す。
     ///
-    /// この関数ポインタを呼び出す経路（トグルディスパッチ）は
-    /// 実装しない契約明示のためのアクセサであり、`dead_code` 警告の回避も兼ねる
+    /// [`Widget::apply_value`] が `WidgetValue::Bool` の書き込みに使う
     /// （`TextInput::write_fn` と同型）。
     pub fn write_fn(&self) -> WriteFn<S, bool> {
         self.set
@@ -283,7 +258,7 @@ impl<S: 'static> Widget<S> for Checkbox<S> {
         Some(self)
     }
 
-    /// `WidgetValue::Bool` を `write_fn()` で状態へ書き込む（Issue #805 / 親 #804）。
+    /// `WidgetValue::Bool` を `write_fn()` で状態へ書き込む。
     /// `Number` / `Index` 等の型不一致は `false` を返し、状態を変更しない。
     fn apply_value(&self, state: &mut S, value: &WidgetValue) -> bool {
         match value {
@@ -296,7 +271,7 @@ impl<S: 'static> Widget<S> for Checkbox<S> {
     }
 }
 
-/// チェックボックスへのキーボード入力を表す列挙（[`CheckboxWidget`] の核心）。
+/// チェックボックスへのキーボード入力を表す列挙（[`CheckboxWidget`] 用）。
 ///
 /// 外部由来の生キーコード・文字列を直接扱わず、意味づけ済みの列挙のみで構成することで
 /// OWASP A03（インジェクション）対策を型レベルで担保する（`widget::InteractionInput` /
@@ -307,9 +282,9 @@ pub enum CheckboxInput {
     Toggle,
 }
 
-/// チェックボックスウィジェット（TASK-8.3-S20 で新設する自己完結の最小実装）。
+/// チェックボックスウィジェット（TASK-8.3-S20、自己完結の最小実装）。
 ///
-/// `measure` / `paint` は [`Checkbox`]（S19）の基本描画実装がスコープであるため、
+/// `measure` / `paint` は [`Checkbox`] の基本描画実装がスコープであるため、
 /// 本型では状態・イベント処理を単体で検証可能にするための暫定実装
 /// （[`super::label::LabelWidget`] と同様、文字数に応じた素朴な計測・`PaintCommand` への
 /// 変換のみ）を提供する。
@@ -407,7 +382,7 @@ impl<S> CheckboxWidget<S> {
         None
     }
 
-    /// キーボード入力を処理する（本型の核心）。
+    /// キーボード入力を処理する。
     ///
     /// disabled 中・非フォーカス中はすべての入力を無視する（`text_field` と同じ
     /// 「フォーカス保持中のみ操作可能」という設計判断）。

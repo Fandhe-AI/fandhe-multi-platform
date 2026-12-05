@@ -1,68 +1,38 @@
-//! トグルスイッチウィジェット `ToggleSwitch<S>`（TASK-8.3-S25 / REQ-8、Issue #120）。
+//! トグルスイッチウィジェット `ToggleSwitch<S>`（TASK-8.3-S25 / TASK-8.3-S26 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3、60 sub-issue）の 25/60。トグルスイッチの 3 工程
-//! （S25: API 設計・基本描画 → S26: 状態・イベント処理 → S27: テスト・カタログ登録）の
-//! うち第 1 工程であり、ウィジェット基盤（`Widget<S>` トレイト・`InteractionState`・
-//! ヒットテスト・レイアウト・`WidgetHarness`・`WidgetCatalog`）と、同型の先行ウィジェット
-//! [`super::checkbox::Checkbox`]（S19、Issue #114）が確立したパターンを踏襲し、
-//! `Widget<S>` を実装する具体型 [`ToggleSwitch`] を新設して基本描画（measure / paint /
-//! hit_test / accessibility_role）まで実装する。
+//! `Widget<S>` を実装する具体型 [`ToggleSwitch`]。基本描画（measure / paint / hit_test /
+//! accessibility_role）と、トグル確定・キーボード活性化・disabled/focus 連動を持つ。
+//! 別型を新設せず本型へ直接メソッドを足す（同型ウィジェットが 2 つ並ぶのを避けるため）。
 //!
-//! - チェック状態と同じく、on/off 状態の SSOT はアプリ状態 `S`。ウィジェットは
-//!   [`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] で表示用キャッシュ
-//!   `cached_on: bool` を更新するのみで、中間編集状態を持たない
-//!   （`Checkbox` と同じ構造上の理由）。
-//! - `set: WriteFn<S, bool>` はイベント配線（S26）に備えたシグネチャ確保のみで、
-//!   呼び出し経路（トグルディスパッチ）は実装しない（`Checkbox::bound` /
-//!   `Checkbox::write_fn` と同じ判断）。
-//! - [`super::widget::AccessibilityRole::Switch`] を本ウィジェット専用のロールとして
-//!   `widget.rs` へ加法的に追加する（`accesskit::Role::Switch` へ対応予定）。
-//!   `AccessibilityRole::CheckBox` を流用しない理由は、プラットフォーム側の
-//!   アクセシビリティロール（SwiftUI `Toggle` / accesskit `Switch`）と 1:1 対応させる
-//!   ためである。
+//! - on/off 状態の SSOT はアプリ状態 `S`。ウィジェットは [`crate::state::ReadFn`] 経由の
+//!   [`Widget::sync_from_state`] で表示用キャッシュ `cached_on: bool` を更新するのみで、
+//!   中間編集状態を持たない。
+//! - `set: WriteFn<S, bool>` は [`Widget::apply_value`] が `WidgetValue::Bool` を書き込むときだけ使う。
+//!   トグル確定（`apply_input` / `handle_input`）は `set` を呼ばない。
+//! - [`super::widget::AccessibilityRole::Switch`] を専用ロールとする（`AccessibilityRole::CheckBox`
+//!   を流用しないのは、SwiftUI `Toggle` / accesskit `Switch` と 1:1 対応させるため）。
 //! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約に波及するため安全側に倒す — `Checkbox` S19 と同じ判断）。描画列は
+//!   プレースホルダ契約に波及するため）。描画列は
 //!   `[Rect（トラック）, Rect（サム）, （on 時のみ）Text(ON マーク定数), Text(label)]` とし、
 //!   ヘッドレス環境でも on/off がコマンド列の差分として検証できる構成にする。
-//!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。reconcile/sync パスが
-//! `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は
-//! `Node::Widget` を状態非依存のプレースホルダとして扱う契約を維持する。検証は
-//! `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
-//!
-//! TASK-8.3-S26（REQ-8、Issue #121）: トグル確定・キーボード活性化・disabled/focus
-//! 連動を実装する。[`super::checkbox::CheckboxWidget`]（Issue #115）のように別型を
-//! 新設するのではなく、既存 [`ToggleSwitch<S>`] へ直接メソッドを追加する
-//! （label/text_field/checkbox で発生した「同型ウィジェットが 2 つ存在する」問題を
-//! 繰り返さないための判断）。
-//!
 //! - トグル確定（ポインタ・キーボード活性化）は既存の [`crate::state::Event::ButtonClicked`]
-//!   へブリッジするのみで、widget 層から `&mut S` へ直接触れない（`CheckboxWidget` と
-//!   同じブリッジ設計）。専用イベントバリアント `Event::ToggleSwitchChanged` の新設は
-//!   `Node<S>` enum への variant 追加が設計文書 §4.1 の温存方針に反するためスコープ外
-//!   とする（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）。
-//! - ポインタ確定は [`InteractionState::apply`] へ入力を適用する**前**の
-//!   `pressed && hovered` で判定する（press → 領域外 exit → release では発火しない、
-//!   `CheckboxWidget::apply_input` と同一の意味論）。
-//! - キーボード活性化は新設 [`ToggleSwitchInput`]（Space/Enter 相当）で表現し、
-//!   生キーコード・文字列を扱わず意味づけ済み列挙のみで構成する（OWASP A03 対策、
-//!   `CheckboxInput` と同型）。`focused` かつ非 `disabled` のときのみ発火する。
-//! - disabled は [`InteractionState::set_disabled`] へ委譲するのみ（bool に中間編集
-//!   状態がなく blur-commit 不要、`CheckboxWidget::set_disabled` と同じ）。
+//!   へブリッジするのみで、widget 層から `&mut S` へ直接触れない。
+//! - ポインタ確定は [`InteractionState::apply`] へ入力を適用する**前**の `pressed && hovered` で
+//!   判定する（press → 領域外 exit → release では発火しない）。
+//! - キーボード活性化は意味づけ済みの [`ToggleSwitchInput`]（Space/Enter 相当）だけで表し、
+//!   生キーコード・文字列を扱わない（OWASP A03 対策）。`focused` かつ非 `disabled` のときのみ発火する。
+//! - disabled は [`InteractionState::set_disabled`] へ委譲するのみ（bool に中間編集状態がなく
+//!   blur-commit 不要）。
 //!
-//! **S27（Issue #122）で実施済み**: `WidgetCatalog` への `toggle_switch` エントリ登録
-//! （`catalog.rs`）・結合テストの網羅拡充（`tests/toggle_switch_widget.rs`）。S27 の
-//! テストは `interaction_state()` 等 S25 の API のみを対象とし、S26 の
-//! `apply_input` / `handle_input` / `ToggleSwitchInput` のイベント配線検証は
-//! Issue #121（S26）側のユニットテストが担う。
+//! **未配線の契約**（[`Widget::sync_from_state`] の doc 参照）: `render_headless`
+//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
+//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査し `sync_from_state` を呼べないため、
+//! `Node::Widget` を状態非依存のプレースホルダとして扱う。検証は `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) `Event::ToggleSwitchChanged` 専用バリアント新設 + `WidgetId` ベースディスパッチ統合、
-//! (b) アニメーション（サムのスライド遷移）、(c) reconcile パス未配線の既知契約
-//! （上記参照）。
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
+//! (a) `Event::ToggleSwitchChanged` 専用バリアント新設 + `WidgetId` ベースディスパッチ統合
+//! （`Node<S>` enum への variant 追加が設計文書 §4.1 の温存方針に反するため）、
+//! (b) アニメーション（サムのスライド遷移）、(c) reconcile パス未配線の既知契約（上記参照）。
 
 use crate::state::{Event, ReadFn, WidgetValue, WriteFn};
 
@@ -95,7 +65,7 @@ const TRACK_LABEL_GAP: f32 = 8.0;
 /// テキスト内容の差分として表現する（`Checkbox::CHECK_MARK` と同じ判断）。
 const ON_MARK: &str = "ON";
 
-/// トグルスイッチへのキーボード入力を表す列挙（TASK-8.3-S26、`ToggleSwitch<S>` の核心）。
+/// トグルスイッチへのキーボード入力を表す列挙（TASK-8.3-S26）。
 ///
 /// 外部由来の生キーコード・文字列を直接扱わず、意味づけ済みの列挙のみで構成することで
 /// OWASP A03（インジェクション）対策を型レベルで担保する（`checkbox::CheckboxInput` /
@@ -116,12 +86,11 @@ pub struct ToggleSwitch<S> {
     label: String,
     /// アプリ状態 `S` から on/off を読み取る関数ポインタ（REQ-13、環境キャプチャ不可）。
     get: ReadFn<S, bool>,
-    /// トグル結果を状態 `S` へ反映する関数ポインタ。実際のイベント配線は
-    /// 後続工程（S26）が別途提供する。
+    /// トグル結果を状態 `S` へ反映する関数ポインタ（[`Widget::apply_value`] が使う）。
     set: WriteFn<S, bool>,
     /// [`Widget::sync_from_state`] が更新する表示キャッシュ（`is_on()` が返す値）。
     cached_on: bool,
-    /// hover/pressed/disabled/focus。実際のトグル配線は後続工程（S26）のスコープ。
+    /// hover/pressed/disabled/focus。
     interaction: InteractionState,
 }
 
@@ -154,9 +123,8 @@ impl<S> ToggleSwitch<S> {
     ///
     /// `get` / `set` は [`crate::state`] の SSOT 型エイリアス（[`ReadFn`] / [`WriteFn`]）
     /// と代入互換の関数ポインタに限定する（REQ-13、環境キャプチャクロージャを型レベルで
-    /// 拒否する）。`set` をコンストラクタに含める理由は、後続工程で
-    /// ビルダーシグネチャを破壊変更しないためであり、トグル自体の書き込み・イベント
-    /// ディスパッチは後続工程（S26）のスコープとする（`Checkbox::bound` と同じ判断）。
+    /// 拒否する）。`set` は [`Widget::apply_value`] が値の書き込みに使い、トグル確定は
+    /// `Event::ButtonClicked` へブリッジする（`Checkbox::bound` と同じ判断）。
     pub fn bound(
         id: WidgetId,
         label: impl Into<String>,
@@ -185,9 +153,8 @@ impl<S> ToggleSwitch<S> {
 
     /// イベント配線が使う書き込み経路を返す。
     ///
-    /// この関数ポインタを呼び出す経路（トグルディスパッチ）は
-    /// 実装しない契約明示のためのアクセサであり、`dead_code` 警告の回避も兼ねる
-    /// （`Checkbox::write_fn` と同型）。
+    /// トグル確定（`apply_input` / `handle_input`）はこの関数ポインタを呼ばない。
+    /// [`Widget::apply_value`] が `WidgetValue::Bool` の書き込みに使う（`Checkbox::write_fn` と同型）。
     pub fn write_fn(&self) -> WriteFn<S, bool> {
         self.set
     }
@@ -207,7 +174,7 @@ impl<S> ToggleSwitch<S> {
         self.interaction.set_disabled(disabled);
     }
 
-    /// ポインタ・フォーカス入力を適用する（TASK-8.3-S26 の核心）。
+    /// ポインタ・フォーカス入力を適用する（TASK-8.3-S26）。
     ///
     /// トグル確定の判定は [`InteractionState::apply`] へ入力を適用する**前**の
     /// `pressed && hovered` を見て行う。`PointerReleased` 適用前に判定することで、
@@ -231,7 +198,7 @@ impl<S> ToggleSwitch<S> {
         None
     }
 
-    /// キーボード入力を処理する（TASK-8.3-S26 の核心）。
+    /// キーボード入力を処理する（TASK-8.3-S26）。
     ///
     /// disabled 中・非フォーカス中はすべての入力を無視する（`checkbox::CheckboxWidget` と
     /// 同じ「フォーカス保持中のみ操作可能」という設計判断）。
@@ -352,7 +319,7 @@ impl<S: 'static> Widget<S> for ToggleSwitch<S> {
         Some(self)
     }
 
-    /// `WidgetValue::Bool` を `write_fn()` で状態へ書き込む（Issue #805 / 親 #804）。
+    /// `WidgetValue::Bool` を `write_fn()` で状態へ書き込む。
     /// `Number` / `Index` 等の型不一致は `false` を返し、状態を変更しない
     /// （`Checkbox::apply_value` と同型）。
     fn apply_value(&self, state: &mut S, value: &WidgetValue) -> bool {
@@ -685,8 +652,7 @@ mod tests {
         assert!(!hit);
     }
 
-    // (e-1) interaction_state（TASK-8.3-S27 / Issue #122 でのテスト拡充。`RadioButton`
-    // S24 / Issue #119 の先例と同じ観点）
+    // (e-1) interaction_state（`RadioButton` と同じ観点）
 
     #[test]
     fn interaction_state_defaults_to_not_disabled() {

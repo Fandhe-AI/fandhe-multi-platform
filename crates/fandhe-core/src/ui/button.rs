@@ -1,82 +1,43 @@
-//! ボタンウィジェット `Button<S>`（TASK-8.3-S7 / REQ-8、Issue #102）。
+//! ボタンウィジェット `Button<S>`（TASK-8.3-S7 / TASK-8.3-S8 / REQ-8）。
 //!
-//! ウィジェット基盤（`Widget<S>` トレイト・`InteractionState`・ヒットテスト・
-//! レイアウト・`WidgetHarness`・`WidgetCatalog`）と、同型の先行ウィジェット
-//! [`super::slider::Slider`]（Issue #123）・[`super::checkbox::Checkbox`]（Issue #114）が
-//! 確立したパターンを踏襲し、`Widget<S>` を実装する具体型 [`Button`] が
-//! 基本描画（measure / paint / hit_test / accessibility_role）を実装する。
+//! `Widget<S>` を実装する具体型 [`Button`]。基本描画（measure / paint / hit_test /
+//! accessibility_role）と、押下確定・キーボード活性化・disabled/focus 連動を持つ。
+//! 宣言層の `Node::Button` / `event::click_button` / `state::Event::ButtonClicked` は変えず、
+//! `Node::Widget(Box<dyn Widget<S>>)` 経由でツリーへ組み込む
+//! （`docs/architecture/widget-architecture.md` §4.1 の段階的移行方針）。
 //!
-//! [`super::widget::AccessibilityRole::Button`] は定義済みのため、
-//! `widget.rs` への変更は不要（`Slider` が専用バリアントを追加したのと異なる点）。
+//! - ラベルは静的な表示文言で `S` に束縛しない（状態束縛ラベルは下記スコープ外 (b)）。
+//!   そのため [`Widget::sync_from_state`] は no-op とする。
+//! - `on_click: fn(&mut S)` / `click_fn()` は宣言層との契約を示すアクセサで、widget 層からは
+//!   呼ばない。環境キャプチャ不可の関数ポインタに限ることで、状態アクセス経路を型レベルで
+//!   `&mut S` 引数のみに制限する（REQ-13）。
+//! - 押下確定（ポインタ・キーボード活性化）は [`crate::state::Event::ButtonClicked`] へ
+//!   ブリッジするだけで、widget 層から `&mut S` へ触れない。ディスパッチは
+//!   `StateStore::dispatch` → `event::click_button`（レガシー `.button()` ブリッジ）の既存経路が担う。
+//! - ポインタ確定は [`InteractionState::apply`] へ入力を適用する**前**の `pressed && hovered` で
+//!   判定する（press → 領域外 exit → release では発火しない）。
+//! - キーボード活性化は意味づけ済みの [`ButtonInput`]（Space/Enter 相当）だけで表し、生キーコード・
+//!   文字列を扱わない（OWASP A03 対策）。`focused` かつ非 `disabled` のときのみ発火する。
+//! - `PaintCommand` は `Text(String)` / `Rect` の 2 種から拡張しない（3 バックエンドの
+//!   プレースホルダ契約への波及を避ける）。描画列は `[Rect（ボタン背景）, Text(label)]` の 2 コマンド。
+//! - `catalog.rs` の `button` エントリ（`name` は `button`）は本型を `Node::Widget` 経由で登録する。
+//!   専用 `Screen` ビルダーは無く、`Screen::with_node(Node::Widget(Box::new(Button::new(..))))`
+//!   で構築する。
 //!
-//! 既存の宣言層 `Node::Button`（TASK-1.1 由来、`label` + `on_click: fn(&mut S)`）と
-//! `event::click_button` / `state::Event::ButtonClicked` は変更しない
-//! （後方互換な加法的追加。`docs/architecture/widget-architecture.md` §4.1 の段階的
-//! 移行方針どおり `Node::Widget(Box<dyn Widget<S>>)` 経由でツリーへ組み込む）。
-//!
-//! - ラベルは静的な表示文言であり、アプリ状態 `S` に束縛される値を持たない
-//!   （状態束縛ラベルは下記スコープ外 (c)）。そのため [`Widget::sync_from_state`] は
-//!   no-op とする。
-//! - `on_click: fn(&mut S)` はイベント配線（S8、押下ディスパッチ）に備えたシグネチャ
-//!   確保のみで、この関数ポインタを呼び出す経路は実装しない（`Slider::bound` が `set` を
-//!   先行して受けたのと同じ判断）。環境キャプチャ不可の関数ポインタに限定することで、
-//!   状態アクセス経路を型レベルで `&mut S` 引数のみに制限する（REQ-13）。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約への波及を避ける — `Checkbox` / `ToggleSwitch` / `Slider` と同じ
-//!   判断）。描画列は `[Rect（ボタン背景）, Text(label)]` の 2 コマンドとする。
-//!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
+//! **未配線の契約**（[`Widget::sync_from_state`] の doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。reconcile/sync パスが
-//! `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は `Node::Widget` を
-//! 状態非依存のプレースホルダとして扱う契約を維持する。検証は
-//! `Widget` メソッドの直接呼び出しで行う。
+//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査し `sync_from_state` を呼べないため、
+//! `Node::Widget` を状態非依存のプレースホルダとして扱う。検証は `Widget` メソッドの直接呼び出しで行う。
 //!
-//! TASK-8.3-S8（REQ-8、Issue #103）: 押下確定・キーボード活性化・disabled/focus 連動を
-//! 実装する。[`super::toggle_switch::ToggleSwitch`]（Issue #121）と同じ判断で既存
-//! [`Button<S>`] へ直接メソッドを追加する（label/text_field/checkbox で発生した
-//! 「同型ウィジェットが 2 つ存在する」問題を繰り返さないための判断）。
-//!
-//! - 押下確定（ポインタ・キーボード活性化）は既存の [`crate::state::Event::ButtonClicked`]
-//!   へブリッジするのみで、widget 層から `&mut S` へ直接触れない（`ToggleSwitch::apply_input` /
-//!   `handle_input` と同じブリッジ設計）。専用イベントバリアント `Event::ButtonActivated` の
-//!   新設は `Node<S>` enum への variant 追加が設計文書 §4.1 の温存方針に反するためスコープ外
-//!   とする（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）。
-//! - ポインタ確定は [`InteractionState::apply`] へ入力を適用する**前**の
-//!   `pressed && hovered` で判定する（press → 領域外 exit → release では発火しない、
-//!   `ToggleSwitch::apply_input` と同一の意味論）。
-//! - キーボード活性化は新設 [`ButtonInput`]（Space/Enter 相当）で表現し、生キーコード・
-//!   文字列を扱わず意味づけ済み列挙のみで構成する（OWASP A03 対策、`CheckboxInput` /
-//!   `ToggleSwitchInput` と同型）。`focused` かつ非 `disabled` のときのみ発火する。
-//! - `on_click: fn(&mut S)` / `click_fn()` は宣言層（`Node::Button` / `event::click_button`）
-//!   との契約明示アクセサのまま維持し、直接呼び出さない
-//!   （`ToggleSwitch::write_fn` が未使用アクセサのままなのと同じ判断）。確定は
-//!   すべて `state::Event::ButtonClicked` へブリッジし、ディスパッチは
-//!   `StateStore::dispatch` → `event::click_button`（レガシー `.button()` ブリッジ）の
-//!   既存経路が担う。
-//!
-//! TASK-8.3-S9（REQ-8、Issue #104）では、上記 (b) のスコープ（`WidgetHarness` を使った
-//! 網羅テスト・`WidgetCatalog` 登録・`tests/button_widget.rs` / ギャラリー掲載）を実施した。
-//! `catalog.rs` の `button` エントリをレガシー `Node::Button`（`Screen::button` ビルダー）
-//! から本モジュールの `Button<S>`（`Node::Widget` 経由）へ差し替え、`name` はキーとして
-//! `button` のまま温存した（`catalog.rs` の `builtin_entries` doc・`button_widget.rs`
-//! モジュール doc 参照）。専用 `Screen` ビルダー（`.button_widget()` 等）は新設せず、
-//! `Screen::with_node(Node::Widget(Box::new(Button::new(..))))` で構築する
-//! （`.button()` の名前がレガシーに占有されているため、命名の API 設計判断は急がない
-//! 判断。out-of-scope-tracking.md 準拠、PR 本文に記録する）。
-//!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
 //! (a) `Event::ButtonActivated` 等の専用バリアント新設 + `WidgetId` ベースディスパッチ統合
-//! （`ToggleSwitch` S26 / `Checkbox` S20 と同じ残課題）、
-//! (b) `WidgetHarness` を使った網羅テスト・`WidgetCatalog` 登録・
-//! `tests/button_widget.rs` / ギャラリー掲載（S9 / Issue #104 で実施済み）、
-//! (c) 状態束縛ラベル（`LabelSource` 相当の `ReadFn<S, String>` 対応）・アイコン付き
-//! ボタン等のバリアント（必要になった時点で別 issue）、
-//! (d) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）、
-//! (e) cosmic-text による実テキスト計測（設計文書で既にスコープ外と明記済み）、
-//! (f) `Screen<S>` に `Button<S>` 専用のビルダー（`.button_widget()` 等）を新設すること
-//! （`.button()` はレガシー `Node::Button` に占有済み、S9 では急がない判断）。
+//! （`Node<S>` enum への variant 追加が設計文書 §4.1 の温存方針に反するため）、
+//! (b) 状態束縛ラベル（`LabelSource` 相当の `ReadFn<S, String>` 対応）・アイコン付き
+//! ボタン等のバリアント、
+//! (c) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）、
+//! (d) cosmic-text による実テキスト計測（設計文書でスコープ外と明記済み）、
+//! (e) `Screen<S>` に `Button<S>` 専用のビルダー（`.button_widget()` 等）を新設すること
+//! （`.button()` はレガシー `Node::Button` に占有済み）。
 
 use crate::state::Event;
 use crate::token::TokenResolver;
@@ -87,7 +48,7 @@ use super::widget::{
     VisualState, Widget, WidgetId,
 };
 
-/// ボタンへのキーボード入力を表す列挙（TASK-8.3-S8、`Button<S>` の核心）。
+/// ボタンへのキーボード入力を表す列挙（TASK-8.3-S8）。
 ///
 /// 外部由来の生キーコード・文字列を直接扱わず、意味づけ済みの列挙のみで構成することで
 /// OWASP A03（インジェクション）対策を型レベルで担保する（`checkbox::CheckboxInput` /
@@ -124,16 +85,16 @@ const PADDING_Y: f32 = 6.0;
 pub struct Button<S> {
     id: WidgetId,
     label: String,
-    /// 押下ハンドラ（REQ-13、環境キャプチャ不可の関数ポインタ限定）。実際の呼び出し
-    /// 経路（イベントディスパッチ）は後続工程（S8）が別途配線する。
+    /// 押下ハンドラ（REQ-13、環境キャプチャ不可の関数ポインタ限定）。widget 層からは
+    /// 呼ばない（押下確定は `Event::ButtonClicked` へブリッジする。モジュール doc 参照）。
     on_click: fn(&mut S),
-    /// hover/pressed/disabled/focus。実際の値変更配線は後続工程（S8）のスコープ。
+    /// hover/pressed/disabled/focus。
     interaction: InteractionState,
-    /// 状態別スタイルトークン参照（TASK-8.4-S14、#170）。既定は
+    /// 状態別スタイルトークン参照（TASK-8.4-S14）。既定は
     /// [`action_style_refs`]（背景 Primary・文字 OnPrimary）。基本ウィジェットの中で
     /// 唯一 `style` フィールドをカスタマイズ可能にした例示実装であり、他の基本
     /// ウィジェットは既定マッピングを都度呼び出す軽量な配線に留める
-    /// （`.claude/rules/out-of-scope-tracking.md` 準拠、PR 本文に記録）。
+    /// （`.claude/rules/out-of-scope-tracking.md` 準拠）。
     style: StateStyles<StyleTokenRefs>,
 }
 
@@ -165,7 +126,7 @@ impl<S> Button<S> {
     ///
     /// `on_click` は [`crate::state`] の SSOT 型エイリアスと同型の関数ポインタに限定する
     /// （REQ-13、環境キャプチャクロージャを型レベルで拒否する）。コンストラクタに
-    /// `on_click` を含める理由は、後続の押下ディスパッチ実装（S8）でビルダーシグネチャを
+    /// `on_click` を含める理由は、押下ディスパッチの配線でビルダーシグネチャを
     /// 破壊変更しないためであり、この関数ポインタを呼び出す経路は実装しない
     /// （`Slider::bound` と同じ判断）。
     pub fn new(id: WidgetId, label: impl Into<String>, on_click: fn(&mut S)) -> Self {
@@ -215,7 +176,7 @@ impl<S> Button<S> {
         self.interaction.set_disabled(disabled);
     }
 
-    /// ポインタ・フォーカス入力を適用する（TASK-8.3-S8 の核心）。
+    /// ポインタ・フォーカス入力を適用する（TASK-8.3-S8）。
     ///
     /// 押下確定の判定は [`InteractionState::apply`] へ入力を適用する**前**の
     /// `pressed && hovered` を見て行う。`PointerReleased` 適用前に判定することで、
@@ -239,7 +200,7 @@ impl<S> Button<S> {
         None
     }
 
-    /// キーボード入力を処理する（TASK-8.3-S8 の核心）。
+    /// キーボード入力を処理する（TASK-8.3-S8）。
     ///
     /// disabled 中・非フォーカス中はすべての入力を無視する
     /// （`toggle_switch::ToggleSwitch::handle_input` と同じ「フォーカス保持中のみ
@@ -263,7 +224,7 @@ impl<S: 'static> Widget<S> for Button<S> {
     }
 
     /// ラベルは静的でアプリ状態 `S` に束縛される値を持たないため no-op
-    /// （状態束縛ラベルはモジュール doc のスコープ外 (c) を参照）。
+    /// （状態束縛ラベルはモジュール doc のスコープ外 (b) を参照）。
     fn sync_from_state(&mut self, _state: &S) {}
 
     /// 単一行モノスペース近似で必要寸法を返す（cosmic-text 導入前のプレースホルダ実装、
