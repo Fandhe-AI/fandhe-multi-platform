@@ -1,5 +1,5 @@
 //! alarm（アラーム・正確な時刻の予約: 固定時刻に 1 回だけ OS のアラームを鳴らす）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。iOS は AlarmKit（Swift 薄層を弱リンク）、Android は `AlarmManager.setAlarmClock`、
+//! （REQ-21 / TASK-21.4）。iOS は AlarmKit（Swift 薄層を弱リンク）、Android は `AlarmManager.setAlarmClock`、
 //! Windows は WinRT Toast（`scenario="alarm"`）。macOS・Linux・Web は対象外。`fandhe-gallery` の画面登録から effect
 //! `alarm_show_effect` が呼ばれる。Windows の AUMID の登録は `fandhe-cap-notification` の Windows 実装を使う。
 //!

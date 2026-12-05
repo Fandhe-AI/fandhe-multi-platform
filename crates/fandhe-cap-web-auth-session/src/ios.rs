@@ -1,4 +1,4 @@
-//! iOS 向け Web 認証セッション実装（Issue #532、親 #113）。`crates/fandhe-cap-web-auth-session/src/driver.rs` の
+//! iOS 向け Web 認証セッション実装。`crates/fandhe-cap-web-auth-session/src/driver.rs` の
 //! iOS 経路から呼ばれ、`ios/fandhe_ios_web_auth_session.m`（`ASWebAuthenticationSession`、
 //! `build.rs` がコンパイルして AuthenticationServices をリンクする）を
 //! `unsafe extern "C"` で呼ぶ。`unsafe` はこの FFI 宣言と受け口に閉じ、各所に `// SAFETY:` を書く
@@ -93,7 +93,7 @@ impl WebAuthSession for IosWebAuthSession {
     }
 }
 
-/// iOS の `WebAuthSession` 実装を返す。`crates/fandhe-cap-web-auth-session/src/driver.rs::implementation` の iOS 経路から呼ばれる。
+/// iOS の `WebAuthSession` 実装を返す。`crates/fandhe-cap-web-auth-session/src/driver.rs` の `platform_web_auth_session` の iOS 経路から呼ばれる。
 pub(crate) fn implementation() -> Arc<dyn WebAuthSession> {
     Arc::new(IosWebAuthSession)
 }

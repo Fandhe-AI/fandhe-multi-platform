@@ -1,7 +1,7 @@
-//! screen-capture（画面の録画・キャプチャ） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! screen-capture（画面の録画・キャプチャ） の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`screen_capture_effect`）と、Activity 再生成時に `reset_pending_tracking` を呼ぶ
-//! 登録表（`fandhe_runtime::teardown`）。契約（`build_capture_result`）は Web 実装（`web.rs`。#1513 で `fandhe-web-dom` から移し、wasm32 の `begin_capture` 系と
+//! 登録表（`fandhe_runtime::teardown`）。契約（`build_capture_result`）は Web 実装（`web.rs`。wasm32 の `begin_capture` 系と
 //! DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::screen_capture_effect` を渡す）で使う）と共有する。
 //! Android は MediaProjection の同意ダイアログと前景サービス（`ScreenCaptureService`）を持ち、Activity ごとの helper
 //! （`ScreenCaptureLifecycle`）が前面離脱・破棄で録画を中断する。経過時間は `fandhe-runtime` の単調時計の実測で進める。

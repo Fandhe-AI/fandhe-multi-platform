@@ -1,4 +1,4 @@
-//! Windows 向け画面録画実装（Issue #26）。`fandhe-cap-screen-capture/src/driver.rs` の dispatch から
+//! Windows 向け画面録画実装。`fandhe-cap-screen-capture/src/driver.rs` の dispatch から
 //! 呼ばれ、`Windows.Graphics.Capture` で撮った画面を WinRT `MediaTranscoder` で
 //! H.264 / MP4 へ符号化し、[`ScreenCapturer`] 実装（[`WindowsScreenCapturer`]）として
 //! バイト数・mime・録画時間だけを `screen_capture::bridge` へ返す（映像は Rust へ読み込まない）。
@@ -7,10 +7,10 @@
 //! # エンコード経路の選定
 //!
 //! `MediaStreamSource` の `SampleRequested` で `MediaStreamSample::CreateFromDirect3D11Surface`
-//! を渡すだけで `MediaTranscoder` が MP4 を作れる WinRT 経路を採る。Media Foundation の
-//! `IMFSinkWriter` は `MFStartup`・`IMFSample`・`IMFMediaType` の組み立てがすべて unsafe COM に
-//! なり、`unsafe` の範囲が数倍に広がるため採らない。出力は `InMemoryRandomAccessStream` で、
-//! 一時ファイルを作らない（契約表 9 の削除分岐が要らない）。結果は `Size()` だけを読む。
+//! を渡すだけで `MediaTranscoder` が MP4 を作れる WinRT 経路を採る（Media Foundation の
+//! `IMFSinkWriter` は組み立てがすべて unsafe COM になり `unsafe` の範囲が広がるため採らない）。
+//! 出力は `InMemoryRandomAccessStream` で一時ファイルを作らない（契約表 9 の削除分岐が要らない）。
+//! 結果は `Size()` だけを読む。
 //!
 //! # 録画対象は毎回ピッカーで選ばせる
 //!

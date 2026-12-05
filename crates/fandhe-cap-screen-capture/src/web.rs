@@ -1,4 +1,4 @@
-//! 画面の録画の Web 実装（`getDisplayMedia` + `MediaRecorder`、旧 #1338。#1513 で `fandhe-web-dom` から移した）。
+//! 画面の録画の Web 実装（`getDisplayMedia` + `MediaRecorder`）。
 //!
 //! `driver` の `platform_screen_capture()` の wasm32 分岐が返すエンジン（[`WebScreenCapturer`]）と、DOM 出力の画面
 //! （`driver` の wasm32 版 `screen_capture_effect`）が [`start`] で要求 1 件を始める。結果は `driver` の slot へ 1 度だけ

@@ -1,4 +1,4 @@
-//! web-auth-session（OAuth 用 Web 認証セッション）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。
+//! web-auth-session（OAuth 用 Web 認証セッション）の機能 crate（REQ-21 / TASK-21.4）。
 //! PKCE 付きの認可ページを OS のブラウザ系 API（iOS・macOS は `ASWebAuthenticationSession`、Android は Custom Tabs、Windows は既定ブラウザ +
 //! loopback）で開き、コールバック URL を検査して結果（成功・キャンセル・失敗）を返す。トークン交換は範囲外。
 //!

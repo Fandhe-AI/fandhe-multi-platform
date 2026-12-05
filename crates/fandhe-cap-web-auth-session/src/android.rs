@@ -1,4 +1,4 @@
-//! Android 向け Web 認証セッション実装（Issue #534、親 #113）。`driver::platform_web_auth_session`
+//! Android 向け Web 認証セッション実装。`driver::platform_web_auth_session`
 //! の Android 経路から呼ばれる。Java 側 `WebAuthSessionHelper` が Custom Tabs（開けなければ
 //! `ACTION_VIEW`）で認可ページを開く。
 //!

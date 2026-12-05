@@ -1,5 +1,4 @@
-//! Phase 11（親 #140、Issue #721）型サンプル「アラーム・正確な時刻の予約」の
-//! effect ドライバ。`fandhe_core::screens::alarm_show`（端末依存ゼロ）のボタン要求を
+//! アラーム・正確な時刻の予約の effect ドライバ。`fandhe_core::screens::alarm_show`（端末依存ゼロ）のボタン要求を
 //! 観測して `crate::contract::Alarm` を呼び、`CompletionSender` 経由で結果を
 //! 返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)`
 //! として呼ばれる契約、`fandhe-cap-background-task` の `driver.rs` と同型）。
@@ -25,7 +24,7 @@
 //! # 実装
 //!
 //! Windows は `crate::windows::WindowsAlarm`。iOS は `ios`（AlarmKit を呼ぶ
-//! Swift の C ABI ラッパー）、Android は `android`（同、#1078）。それ以外
+//! Swift の C ABI ラッパー）、Android は `android`（JNI で Java の `AlarmHelper` へ委譲）。それ以外
 //! （macOS・Linux 等）は [`crate::contract::UnsupportedAlarm`] 固定で、`Unsupported` は固定文言に
 //! 畳む（[`to_message`]）。
 
@@ -87,7 +86,7 @@ fn to_observation(state: Result<AlarmState, AlarmError>) -> Observation {
 /// 予約時刻が現在より未来であることを確かめる。過去・現在は `InvalidInput`
 /// （`AddToSchedule` も過去の時刻では失敗する、公式）。Windows・iOS・Android の `schedule` が
 /// OS を呼ぶ前に `validate_fire_at(fire_at, now_unix_ms()?)` で検査する共通の道具。
-// 他 OS の実体（#1077・#1078）が使うまで、ホストのビルドでは未使用になる。
+// Windows・iOS・Android の実体だけが使うため、ホストのビルドでは未使用になる。
 #[allow(dead_code)]
 pub(crate) fn validate_fire_at(fire_at_unix_ms: u64, now_unix_ms: u64) -> Result<(), AlarmError> {
     if fire_at_unix_ms <= now_unix_ms {
@@ -226,7 +225,7 @@ fn poll_once(
             true
         }
         Observation::Unavailable => {
-            // 従来どおり未観測として扱う（再確認しても回復しない）。
+            // 未観測として扱う（再確認しても回復しない）。
             if current != ScheduleView::Unknown {
                 let _ = sender.send(Box::new(move |s: &mut AlarmShowState| {
                     apply_snapshot(s, ScheduleView::Unknown, generation);
