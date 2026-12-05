@@ -1,5 +1,4 @@
-//! 資格情報（パスワード・トークン等）の安全な保存の抽象（Phase 11 の拡充ループ、
-//! 親 #921、Issue #922）。`storage::FsStorage` は平文ファイル保存のため資格情報の
+//! 資格情報（パスワード・トークン等）の安全な保存の抽象。`storage::FsStorage` は平文ファイル保存のため資格情報の
 //! 保存先には使えない（`storage.rs` doc 参照）。本トレイトは OS のセキュアストア
 //! （macOS/iOS Keychain・Android Keystore・Windows PasswordVault 等）への保存 /
 //! 読み出し / 削除を抽象化する。

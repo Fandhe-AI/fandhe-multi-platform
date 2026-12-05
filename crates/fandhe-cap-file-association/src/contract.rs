@@ -1,5 +1,4 @@
-//! ファイルの関連付け（OS から渡されたファイルをアプリで開く）の受け口（Phase 11 の拡充ループ、
-//! 親 #102、Issue #416）。
+//! ファイルの関連付け（OS から渡されたファイルをアプリで開く）の受け口。
 //!
 //! 扱う範囲は「OS が渡した 1 件のファイルを検査して読み、名前・サイズ・先頭
 //! [`HEAD_BYTES`] バイトだけを保持して画面が読めるようにする」ところまで。中身の解釈・
@@ -29,7 +28,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1519 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! [`FileAssociation`] は読み戻し（`snapshot`）だけの同期の trait なので、Web も `platform_file_association()` の wasm32 分岐で
 //! 実装を返す。
 //!
@@ -45,12 +44,12 @@
 //!   通知先へ流し、`fandhe_runtime::request_repaint()` を呼ぶ
 //! - 受け口（static の [`FileInbox`]）・consumer・待ち行列は、公開入口と DOM 出力の画面で共有する（launch はページに 1 つで、
 //!   consumer を 2 つ置けないため）。DOM 出力の画面ごとに持つのは通知先の `Applier` だけ
-//! - DOM 出力の画面は、同名の wasm32 版 `driver::file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が移す前と
-//!   同じに動かす。マウントの破棄は `on_mount_release` でそのマウントの通知先を外す。
+//! - DOM 出力の画面は、同名の wasm32 版 `driver::file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が受け持つ。
+//!   マウントの破棄は `on_mount_release` でそのマウントの通知先を外す。
 //!   consumer と受け口はページの寿命のあいだ残す
 //! - `shutdown` を持たないので `register_teardown()` は要らない。受信時刻は表示用で `Date.now()` の壁時計を使い、`Instant`・
 //!   `SystemTime` は使わない。名前・中身・例外は `console` へ出さない
-//! - `file_handlers` の宣言は本 crate の `web.manifest`（`Cargo.toml`、#1627）で、本 crate を選んだアプリの manifest にだけ
+//! - `file_handlers` の宣言は本 crate の `web.manifest`（`Cargo.toml`）で、本 crate を選んだアプリの manifest にだけ
 //!   `cargo fandhe gen --os web` が足す。値は固定（`.txt`（`text/plain`）、`action` は `./?file_launch=1`）で、`file_launch` は
 //!   目印。どの画面を出すかはアプリがクエリから決める。アプリの基礎 manifest に `file_handlers` を書くと `gen` がエラーにする
 //!
@@ -83,7 +82,7 @@ pub const MAX_NAME_BYTES: usize = 255;
 /// 受け付ける Windows パスの最大バイト数。
 pub const MAX_PATH_BYTES: usize = 2048;
 
-/// ファイル名を検査する。違反は `InvalidInput("file_association")`。
+/// ファイル名を検査する。違反は `InvalidInput`。
 ///
 /// 空・[`MAX_NAME_BYTES`] 超過・制御文字（NUL を含む）・区切り文字（`/` `\`）を含むものを弾く。
 pub fn validate_name(name: &str) -> Result<(), FileAssociationError> {

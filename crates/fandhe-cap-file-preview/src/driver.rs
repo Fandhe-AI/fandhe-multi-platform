@@ -1,19 +1,15 @@
-//! Phase 11（端末機能の拡充ループ、親 #182）型サンプル「ファイル・動画のプレビューとサムネイル」
-//! （Issue #917）の effect ドライバ。`fandhe_core::screens::file_preview_show`（端末依存ゼロ）の
-//! 要求を観測し、サムネイルはワーカースレッドで `crate::contract::FileThumbnailer` を、
+//! 型サンプル「ファイル・動画のプレビューとサムネイル」の effect ドライバ。
+//! `fandhe_core::screens::file_preview_show`（端末依存ゼロ）の要求を観測し、サムネイルはワーカースレッドで `crate::contract::FileThumbnailer` を、
 //! プレビューは各 OS の `present` を呼ぶ（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・
-//! 期限・守る範囲）の SSOT は `crate::contract`。
+//! 期限・守る範囲）の SSOT は `crate::contract`。Web は対象外。
 //!
-//! Web は対象外。
+//! # OS 別の分担
 //!
-//! # OS 別の分担（dispatch は #917 で最終形。後続の子は自分の OS のモジュールだけを埋める）
-//!
-//! - macOS: サムネイルは [`crate::apple::AppleFileThumbnailer`]、プレビューは
-//!   [`crate::macos::present`]（#917）
-//! - iOS: `ios_file_preview`（b-ios。サムネイルは macOS と共用の `AppleFileThumbnailer`）
-//! - Windows: `windows_file_preview`（windows の子。サムネイルのみ）
-//! - Android: `android_file_preview`（b-android）
+//! - macOS: サムネイルは [`crate::apple::AppleFileThumbnailer`]、プレビューは [`crate::macos::present`]
+//! - iOS: `ios_file_preview`（サムネイルは macOS と共用の `AppleFileThumbnailer`）
+//! - Windows: `windows_file_preview`（サムネイルのみ）
+//! - Android: `android_file_preview`
 //! - それ以外（Linux）: `UnsupportedFileThumbnailer` / `Unsupported` 固定（ダミーの成功実装へ倒さない）
 //!
 //! # 要求の追跡と期限（契約表 2・3）
@@ -233,7 +229,7 @@ impl Session {
 
 static SESSION: Session = Session::new();
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で画面の分だけを捨てる。全部を捨てる
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で画面の分だけを捨てる。全部を捨てる
 /// [`reset_pending_tracking`] は再生成用。
 fn release_screen() {
     SESSION.release_screen();
@@ -466,7 +462,7 @@ pub fn file_preview_effect(state: &FilePreviewState, sender: &CompletionSender<F
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("file-preview").on_screen_drop(release_screen);
@@ -946,7 +942,7 @@ mod tests {
         ));
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が発送済みの世代の記録を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が発送済みの世代の記録を空ける。
     /// [`SESSION`] の記録を触るのはこの試験だけ（slot は公開入口の試験が使うため触らない）。
     #[test]
     fn screen_drop_is_registered() {

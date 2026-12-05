@@ -1,11 +1,11 @@
-//! Android 向けファイルの関連付け受信（Issue #451）。`driver::platform_file_association` の Android 分岐から使われる。
+//! Android 向けファイルの関連付け受信。`driver::platform_file_association` の Android 分岐から使われる。
 //!
 //! 形は `docs/architecture/android-file-association-read.md` が正。別プロセスの読み手（Java の `FileReadService`）が読み、
 //! 本体の `FileAssociationHelper`（直列キュー `FileReadQueue`）が名前・サイズ・先頭だけを [`nativeOnResult`] で渡す。
 //! fd も中身も Rust へは来ない。本モジュールは JNI の橋渡しと、結果の符号から [`FileInbox`] への写像だけを持つ。
 //!
 //! JNI 署名は `FileAssociationHelper.java` の native 宣言と本ファイルの 2 か所で一致させる（本 crate を選んだアプリにだけ
-//! Java が入るので no-op スタブは要らない、#1194）。上限などの定数は Rust を正にし、Java は JNI で読んで読み手へ渡す（類型 5）。
+//! Java が入るので no-op スタブは要らない）。上限などの定数は Rust を正にし、Java は JNI で読んで読み手へ渡す（類型 5）。
 //! 名前・中身はログへ出さない。
 //!
 //! [`nativeOnResult`]: Java_com_fandhe_platform_FileAssociationHelper_nativeOnResult

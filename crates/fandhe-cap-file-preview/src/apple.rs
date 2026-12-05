@@ -1,4 +1,4 @@
-//! macOS / iOS 向けサムネイル実装（Issue #917 macOS、iOS は b-ios が共用）。
+//! macOS / iOS 向けサムネイル実装（iOS も共用）。
 //! `driver.rs` の macOS 経路（と `ios_file_preview`）から呼ばれ、QuickLookThumbnailing 実装
 //! （`apple/fandhe_apple_file_preview.m`、`build.rs` がコンパイル・
 //! リンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこのモジュールの extern 宣言と

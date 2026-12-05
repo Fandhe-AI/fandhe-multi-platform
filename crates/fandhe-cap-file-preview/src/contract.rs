@@ -1,5 +1,4 @@
-//! ファイル・動画のプレビューとサムネイルの抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/file-preview.json`、親 #182、Issue #917）。
+//! ファイル・動画のプレビューとサムネイルの抽象（対応表 `docs/device/capabilities/file-preview.json`）。
 //!
 //! 扱う範囲は固定のファイル 2 つ（[`FileKind`]: サンプル画像の PNG、種類不明の 64 バイト）と
 //! 固定の 3 操作（サンプルのサムネイル・種類不明ファイルのサムネイル・サンプルのプレビュー）だけ。
@@ -13,7 +12,7 @@
 //!
 //! - **サムネイルの結果**: `Ok(`[`ThumbnailResult::Thumbnail`]`)`（[`check_thumbnail`] を通ったものだけ）、
 //!   `Ok(`[`ThumbnailResult::NoThumbnail`]`)`（OS が「サムネイルを作れない」と答えた。失敗にしない）、
-//!   `Err(Unsupported("file_preview"))`、期限切れ → `Internal(`[`TIMEOUT`]`)`、
+//!   `Err(Unsupported)`、期限切れ → `Internal(`[`TIMEOUT`]`)`、
 //!   寸法・長さの不正 → `Internal(`[`SIZE`]`)`、未知の結果コード → `Internal(`[`OUTCOME`]`)`、
 //!   固定ファイルの書き出し失敗 → `Internal(`[`WRITE`]`)`
 //! - **プレビューの結果**: [`PreviewResult`]（閉じた / 他アプリへ渡した / 表示アプリなし /
@@ -32,10 +31,10 @@
 //!
 //! | OS | サムネイル | プレビュー |
 //! | --- | --- | --- |
-//! | macOS | `QLThumbnailGenerator`（#917） | 自前の窓の `QLPreviewView`（#917） |
-//! | iOS | 同上を共用（b-ios） | `QLPreviewController`（b-ios） |
-//! | Windows | `IShellItemImageFactory`（#918） | `TargetUnavailable` |
-//! | Android | `ThumbnailUtils`（API 29+。b-android） | `ACTION_VIEW` で他アプリへ（`HandedOff` / `NoHandler`） |
+//! | macOS | `QLThumbnailGenerator` | 自前の窓の `QLPreviewView` |
+//! | iOS | 同上を共用 | `QLPreviewController` |
+//! | Windows | `IShellItemImageFactory` | `TargetUnavailable` |
+//! | Android | `ThumbnailUtils`（API 29+） | `ACTION_VIEW` で他アプリへ（`HandedOff` / `NoHandler`） |
 //! | その他 | `Unsupported` | `Unsupported` |
 //!
 //! # 守る範囲と守らない範囲（契約表 11）
@@ -440,7 +439,7 @@ mod tests {
         assert_ne!(p1, p2);
         assert_eq!(std::fs::read(&p1).unwrap(), b"abc");
         assert_eq!(std::fs::read(&p2).unwrap(), b"xyz");
-        // 旧実装の固定名 tmp にリンクを仕込んでも、リンク先は書き換わらない。
+        // 固定名の tmp にリンクを仕込まれても、リンク先は書き換わらない。
         #[cfg(unix)]
         {
             let victim = dir.join("victim");
