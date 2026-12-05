@@ -2,7 +2,7 @@
 //! [`IosTts`] を返す。`ios/fandhe_ios_tts.m` を `unsafe extern "C"` 2 関数で呼び、`AVSpeechSynthesizerDelegate` の完了を
 //! `fandhe_rust_tts_outcome`（`.m` から呼ばれる受け口）で受けて [`TtsOutcome`] を解決する。呼び出し元は driver の
 //! TTS ワーカースレッド（`worker_loop`）と、公開入口 `platform_tts()` を使う任意のスレッド。`speak`/`stop` の Rust 側は
-//! [`TtsOutcome`] の `ops` で直列にする（#1451）。`unsafe` は FFI の呼び出しと受け口の `#[unsafe(no_mangle)]` に限る。
+//! [`TtsOutcome`] の `ops` で直列にする。`unsafe` は FFI の呼び出しと受け口の `#[unsafe(no_mangle)]` に限る。
 
 #[cfg(target_os = "ios")]
 use std::sync::atomic::AtomicU64;
@@ -105,7 +105,7 @@ impl TtsOutcome {
 
     /// `.m` 側の delegate コールバック（[`fandhe_rust_tts_outcome`]）から呼ぶ。
     /// 現在 `Pending` な世代と一致する場合のみ `Ready` へ進める。不一致（既に
-    /// 別世代へ置き換わった・タイムアウトで畳まれた等）は古いコールバックとして
+    /// 別世代へ置き換わった・`cancel`/`release` で畳まれた等）は古いコールバックとして
     /// 無視する。
     fn resolve(&self, generation: u64) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -120,8 +120,7 @@ impl TtsOutcome {
     /// 置き換わった）場合は古い待機として即座に `Ok(())` を返す
     /// （`Tts::wait_outcome` の既定実装と同じ契約）。
     ///
-    /// **時間による打ち切りは行わない**（codex-review P1・Bugbot Medium 是正、
-    /// PR #869 3 巡目: 発話には長さの上限が無く、`CommandTts`（macOS）の
+    /// **時間による打ち切りは行わない**（発話には長さの上限が無く、`CommandTts`（macOS）の
     /// `wait_outcome` も完了待ちに時間上限を持たない。固定時間で打ち切ると、
     /// 上限を超えて続く正常な発話が「まだ鳴っているのに失敗表示」になる）。
     /// 終了する条件は次のいずれかのみ: (1) 対象世代の結果が届く（[`resolve`]、
@@ -130,7 +129,7 @@ impl TtsOutcome {
     ///
     /// `AVSpeechSynthesizerDelegate` が必ず呼ばれるという公式の保証は確認できていない（オーディオセッションの
     /// 強制割り込み等で欠落しうる）。delegate が来なくても、呼び出し側は別スレッドから `stop` を呼べば (3) で
-    /// 戻れる（#1451）。
+    /// 戻れる。
     fn wait(&self, generation: u64) -> Result<(), TtsError> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         loop {
@@ -152,7 +151,7 @@ impl TtsOutcome {
 static TTS_OUTCOME: TtsOutcome = TtsOutcome::new();
 
 /// `ios/fandhe_ios_tts.m` の `AVSpeechSynthesizerDelegate` から呼ばれる
-/// `extern "C"` エクスポート関数（Issue #866 是正、PR #869）。
+/// `extern "C"` エクスポート関数。
 /// `AVSpeechSynthesizerDelegate` の `didFinishSpeechUtterance:`（`cancelled == 0`）/
 /// `didCancelSpeechUtterance:`（`cancelled != 0`）の双方から呼ばれ、いずれも
 /// [`TTS_OUTCOME`] を `Ok(())` として解決する（`AVSpeechSynthesizerDelegate` は
@@ -175,30 +174,26 @@ extern "C" fn fandhe_rust_tts_outcome(generation: u64, _cancelled: i32) {
     TTS_OUTCOME.resolve(generation);
 }
 
-/// iOS 実読み上げ実装（`AVSpeechSynthesizer`、Issue #866）。
+/// iOS 実読み上げ実装（`AVSpeechSynthesizer`）。
 /// `driver.rs` の TTS ワーカースレッド（`worker_loop`、proxy の FIFO キューを
 /// 処理する唯一のスレッド）から呼ばれる。公開入口 `platform_tts()` から別スレッドで呼ばれても、
-/// Rust → `.m` の呼び出し（`speak`/`stop`）は [`TtsOutcome`] の `ops` で直列にする（#1451）。
+/// Rust → `.m` の呼び出し（`speak`/`stop`）は [`TtsOutcome`] の `ops` で直列にする。
 /// `.m` 側は `isSpeaking` 時にメインキューへ積む遅延発話ブロック（`fandhe_ios_tts_speak` 参照）が別スレッド（メインキュー）で走るため、ワーカー
-/// スレッドとの間で `g_tts_lock` による排他制御を持つ（`.m` ファイルの
-/// `g_tts_lock` 宣言部コメント参照）。
+/// スレッドとの間で `g_tts_lock` による排他制御を持つ（`.m` ファイルの `g_tts_lock` 宣言部コメント参照）。
 ///
 /// `IosMotion` と違い `is_main_thread` 検査を付けない:
 /// `UIPasteboard`/`CMMotionManager` と異なり `AVSpeechSynthesizer` は main
-/// スレッド専用の契約を Apple のドキュメントに持たない。加えて、`stop_shared_tts()`
+/// スレッド専用の契約を Apple のドキュメントに持たない。加えて、`shutdown()`
 /// はアプリ終了時に main スレッドから TTS ワーカーへ要求を送りその完了を待つため
-/// （`driver.rs::stop_shared_tts` 参照）、ここで `dispatch_sync(main, ...)` の
+/// （`driver.rs::shutdown` 参照）、ここで `dispatch_sync(main, ...)` の
 /// ような main スレッドへの同期委譲を挟むと、main が完了を待つ一方でワーカーの
 /// 処理が main の空き待ちになる相互待ち（デッドロック）が起こり得る
 /// （#866 実装計画 §3-2）。
 ///
-/// 世代 id の採番元は `IosTts` インスタンス毎ではなく static
-/// [`NEXT_TTS_GENERATION`] にする（codex-review 指摘、PR #869 5 巡目是正）:
-/// 結果の保持先 [`TTS_OUTCOME`] はプロセス全体で 1 個の static のため、採番だけ
-/// インスタンス毎にすると、複数の `IosTts` インスタンス（`Tts` は公開 API で
-/// 誰でも構築できる）が同じ id を独立に払い出しうる。その結果、無関係な
-/// 2 インスタンス A・B が同じ id で `speak`/`wait_outcome` を呼ぶと、B の待機が
-/// A の結果を誤って回収してしまう（「他の世代の結果を絶対に回収しない」契約違反）。
+/// 世代 id の採番元は static [`NEXT_TTS_GENERATION`] にする: 結果の保持先 [`TTS_OUTCOME`] が
+/// プロセス全体で 1 個のため、インスタンス毎に採番すると複数の `IosTts`（`Tts` は公開 API で誰でも
+/// 構築できる）が同じ id を払い出し、B の待機が A の結果を回収してしまう（「他の世代の結果を絶対に
+/// 回収しない」契約違反）。
 #[cfg(target_os = "ios")]
 #[derive(Default)]
 pub struct IosTts;
@@ -220,7 +215,7 @@ impl Tts for IosTts {
         // 世代 id は `Tts::speak` の契約により単調増加で払い出す。`.m` 側へそのまま
         // 渡し、`AVSpeechUtterance` に紐付けた上で delegate コールバック
         // （[`fandhe_rust_tts_outcome`]）から [`TTS_OUTCOME`] を解決する識別子として
-        // 使う（codex-review 指摘 PR #869 是正、`TtsOutcome` doc 参照）。
+        // 使う（`TtsOutcome` doc 参照）。
         let generation = NEXT_TTS_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         // 空文字列・空白のみは発話するものが無いため OS を呼ばずに戻る（`Tts::speak` の契約）。
@@ -252,8 +247,7 @@ impl Tts for IosTts {
 
         match code {
             // 0 はキュー投入成功に過ぎない。真の完了・中断は
-            // `fandhe_rust_tts_outcome` が非同期に届けるため、ここでは確定させない
-            // （codex-review 指摘 PR #869: 旧実装はここで即成功にしていた）。
+            // `fandhe_rust_tts_outcome` が非同期に届けるため、ここでは確定させない。
             0 => Ok(generation),
             1 => {
                 // コールバックは二度と来ないため、登録した待ちを畳んでおく
@@ -282,8 +276,7 @@ impl Tts for IosTts {
     /// `speak` が返した世代の真の最終結果（発話完了 or 中断）を待つ
     /// （`Tts::wait_outcome` の契約）。追跡していない世代（未登録・空発話・既に
     /// 別世代へ置き換わり済み）は [`TtsOutcome::wait`] が即座に `Ok(())` を返す。
-    /// 時間による打ち切りは行わない（`TtsOutcome::wait` doc 参照、codex-review
-    /// P1・Bugbot Medium 是正）。
+    /// 時間による打ち切りは行わない（`TtsOutcome::wait` doc 参照）。
     fn wait_outcome(&self, generation: u64) -> Result<(), TtsError> {
         TTS_OUTCOME.wait(generation)
     }
@@ -296,8 +289,7 @@ mod tts_outcome_tests {
 
     /// ObjC 側の delegate コールバックを経由しない、`TtsOutcome` 単体のロジック
     /// 固定テスト（`.m` のビルドを要さず iOS ターゲットでの `cargo test` で回せる）。
-    /// static `TTS_OUTCOME` は使わずローカルに構築する（Android `tts_tests` の
-    /// P2 是正と同じ理由: 並列実行時の他テストとの干渉を避ける）。
+    /// static `TTS_OUTCOME` は使わずローカルに構築する（並列実行時の他テストとの干渉を避ける）。
 
     #[test]
     fn untracked_generation_resolves_immediately() {
@@ -354,7 +346,7 @@ mod tts_outcome_tests {
         rx
     }
 
-    /// delegate が来なくても、OS の停止が成功すれば止めた発話の待ちが戻る（#1451）。
+    /// delegate が来なくても、OS の停止が成功すれば止めた発話の待ちが戻る。
     #[test]
     fn successful_stop_releases_waiter_without_delegate() {
         let outcome = std::sync::Arc::new(TtsOutcome::new());

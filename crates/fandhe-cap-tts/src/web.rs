@@ -1,4 +1,4 @@
-//! tts の Web 経路（親 #864、Issue #867。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! tts の Web 経路。
 //!
 //! `window.speechSynthesis` / `SpeechSynthesisUtterance`（Web Speech API）で発話・停止する。画面の状態型には依存しない
 //! （`consumer-app-structure.md` §8.1）。

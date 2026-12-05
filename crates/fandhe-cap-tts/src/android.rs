@@ -22,7 +22,7 @@ use crate::error::TtsError;
 
 /// 1 件の request/response 往復を仲介する mailbox のスロット。運ぶ値の型 `T` は
 /// クリップボード（`Option<String>`）・TTS（`()`）で異なるため汎用化する
-/// （Issue #866、`ClipboardMailbox` を一般化したもの。挙動・doc は据え置き）。
+/// （`ClipboardMailbox` を一般化したもの）。
 enum Slot<T> {
     /// 要求なし。
     Idle,
@@ -67,15 +67,14 @@ impl<T> Mailbox<T> {
     }
 
     /// 現在の状態を無条件に `Pending(id)` で上書きする（単一飛行は呼び出し元が
-    /// 別途保証している前提。`AndroidTts` の読み上げ往復（Issue #866 案A）で、
+    /// 別途保証している前提。`AndroidTts` の読み上げ往復で、
     /// 「受理」の mailbox とは独立に「最終結果」の mailbox を登録する用途に使う。
     /// `begin_at_if_idle` と違い busy を返さない点に注意。
     ///
     /// 上書きされた旧 ID を待っているスレッドがあれば `notify_all` で即座に
-    /// 起こす（codex-review P1 再指摘: 通知しないと [`wait_or_ok`](Mailbox::wait_or_ok)
-    /// の待機ループが世代の変化に気づくのが次の `wait_timeout` 満了（＝ここでは
-    /// 実質タイムアウト全体）まで遅れ、`Tts::wait_outcome` の「置き換わり済みなら
-    /// 即座に `Ok(())`」契約に反してしまう）。
+    /// 起こす（通知しないと、時間で打ち切らない [`wait_or_ok`](Mailbox::wait_or_ok)
+    /// の待機ループが世代の変化に気づかず、`Tts::wait_outcome` の「置き換わり済みなら
+    /// 即座に `Ok(())`」契約に反する）。
     fn begin_at(&self, id: u64) {
         let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         *slot = Slot::Pending(id);
@@ -87,7 +86,7 @@ impl<T> Mailbox<T> {
     /// 破棄してよい理由は呼び出し元 [`deliver`](Self::deliver) 参照）。`id` が
     /// 「受理」と「最終結果」のどちらの mailbox 宛か呼び出し側では判別できない
     /// 場合に、まず一方へ届けを試み、届かなければもう一方へ回すルーティング用
-    /// （`AndroidTts` の `nativeOnTtsResult` 受信処理、Issue #866 案A）。
+    /// （`AndroidTts` の `nativeOnTtsResult` 受信処理）。
     fn try_deliver(&self, id: u64, result: Result<T, TtsError>) -> bool {
         let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         if matches!(*slot, Slot::Pending(pending_id) if pending_id == id) {
@@ -152,11 +151,10 @@ impl Mailbox<()> {
     /// [`crate::contract::Tts::wait_outcome`] の契約「対応する処理が既に無い
     /// （未起動・空発話等で登録されていない、または別の発話へ置き換わり済みの）
     /// 場合は古い待機として即座に `Ok(())` を返す」を [`TTS_OUTCOME_MAILBOX`] 用に
-    /// 実装する（Issue #866 案A）。空文字列・空白のみの発話（Java を一切呼ばない）
+    /// 実装する。空文字列・空白のみの発話（Java を一切呼ばない）
     /// はこの mailbox に登録されないため、この分岐で即 `Ok(())` になる。
     ///
-    /// **時間による打ち切りは行わない**（codex-review P1・Bugbot Medium 是正、
-    /// PR #869 3 巡目: 発話には長さの上限が無く、`CommandTts`（macOS）の
+    /// **時間による打ち切りは行わない**（発話には長さの上限が無く、`CommandTts`（macOS）の
     /// `wait_outcome` も完了待ちに時間上限を持たない。固定時間で打ち切ると、
     /// 上限を超えて続く正常な発話が「まだ鳴っているのに失敗表示」になる）。
     /// 終了する条件は次のいずれかのみ:
@@ -166,15 +164,10 @@ impl Mailbox<()> {
     /// 後続 speak による世代置換）。呼び出し元（`driver.rs::run_speak` が
     /// 切り出す背景スレッド）が固まらないよう、`Tts::stop` は `Ok` を返したときは必ずどちらかを
     /// 引き起こしている契約（`stop` は `TtsHelper` が `onStop` を待たずに発話中の世代を
-    /// キャンセルで (1) へ、後続 `speak` は (2) へ倒す。#1451）。
+    /// キャンセルで (1) へ、後続 `speak` は (2) へ倒す）。
     ///
-    /// [`wait`](Mailbox::wait) をそのまま使わず専用ループにする理由（codex-review
-    /// P1 再指摘）: `wait` は「自分が `begin_at_if_idle` した ID がそのまま `Ready` になる」
-    /// 契約のみを見るため、待機中に [`begin_at`](Mailbox::begin_at) が同じ mailbox を
-    /// 別の ID（後続の発話 B）へ無条件に差し替えても、それを検知せず古い ID の
-    /// `Ready` をひたすら待ち続けてしまう。Java 側は新しい ID にしか応答しない
-    /// ため、置き換えられた A 側の待機は目を覚まさず、`wait_outcome` の
-    /// 「置き換わり済みなら即座に `Ok(())`」契約が崩れる。本ループは
+    /// [`wait`](Mailbox::wait) をそのまま使わない理由: `wait` は待機中に [`begin_at`](Mailbox::begin_at) が
+    /// 別の ID（後続の発話 B）へ差し替えても検知せず、Java が二度と応答しない古い ID の `Ready` を待ち続ける。本ループは
     /// `notify_all`（`begin_at`/`deliver` 双方が呼ぶ）で起きるたびにスロットの ID を
     /// 再確認し、`id` と異なる `Pending`/`Ready`（＝別の世代に上書きされた）や
     /// `Idle`（＝既に誰かに消費された）を見たら古い待機として即座に `Ok(())` で抜ける。
@@ -205,72 +198,40 @@ impl Mailbox<()> {
 }
 
 // --------------------------------------------------------------------------
-// 読み上げ（Issue #866、Phase 11 型サンプル「読み上げ」の Android 経路）
+// 読み上げ（Android 経路）
 // --------------------------------------------------------------------------
 //
 // `TextToSpeech` はクリップボードと同じく Java 側の system 資源だが、初期化が
-// **非同期**（コンストラクタに渡す `OnInitListener` が後から呼ばれる）という
-// クリップボードには無い制約を持つ。この往復では「初期化未完了時に `speak` が
-// 偽の成功を返す」経路を作らないことが最重要（親 #864・#859 の再発防止点）。
+// **非同期**（コンストラクタに渡す `OnInitListener` が後から呼ばれる）。
+// この往復では「初期化未完了時に `speak` が偽の成功を返す」経路を作らないことが最重要。
 //
-// 設計（案A、PR #869 codex-review P1 是正）: 旧実装は `AndroidTts::speak` が
-// `onInit` 完了まで同期的にブロックしていた。`speak`/`stop` は `driver.rs`
-// の TTS ワーカースレッド（`worker_loop`）が同じ FIFO で逐次処理するため、
-// 初期化が長引くと `stop` 要求がキューに残ったまま初期化完了後に
-// 「キャンセル済みのテキストを発話してから停止」してしまい、Java 側
-// `TtsHelper` の INITIALIZING 中の停止分岐へ通常経路から到達できなかった。
+// `speak` は Java が要求を **受理** した時点（[`nativeOnTtsAccepted`]）で即座に戻り、
+// 真の結果は [`Tts::wait_outcome`] が [`TTS_OUTCOME_MAILBOX`] を別スレッドから待つ
+// （`CommandTts`/`IosTts` と同じ「`speak` は開始で戻り、`wait_outcome` が最終結果を持つ」契約）。
+// `speak`/`stop` は `driver.rs` のワーカー（`worker_loop`）が同じ FIFO で逐次処理するため、`speak` が
+// `onInit` 完了まで占有すると、直後の `stop` が初期化中の発話を止められない。
 //
-// 是正: `speak` は Java が要求を **受理** した時点（[`nativeOnTtsAccepted`]）で
-// 即座に戻り、真の結果は [`Tts::wait_outcome`] が [`TTS_OUTCOME_MAILBOX`] を
-// 別スレッドから待つ（`CommandTts`/`IosTts` と同じ「`speak` は開始で戻り、
-// `wait_outcome` が最終結果を持つ」契約に揃える）。これにより `speak` が
-// ワーカースレッドを占有する時間は「受理されるまで」（Java の UI スレッドへ
-// ポストする程度、通常はミリ秒オーダー）に短縮され、直後にキューへ積まれた
-// `stop` 要求を初期化完了を待たず即座に Java へ届けられる。
+// mailbox は 2 本に分け、同じ ID 空間（[`AndroidTts::next_id`]）を共有する:
+// - `TTS_ACCEPT_MAILBOX`: JNI 往復 1 回分の応答。SPEAK は [`nativeOnTtsAccepted`] の受理シグナルのみを
+//   待つ。STOP は受理を持たず、[`nativeOnTtsResult`] の最終結果をここで受ける（STOP は `onInit` を待たない）。
+// - `TTS_OUTCOME_MAILBOX`: SPEAK が受理された後の真の最終結果（`onInit` の成否・発話の成否）。
+//   `speak` が返した ID をそのまま `wait_outcome` の世代として使う。
 //
-// mailbox は 2 本に分ける（[`TTS_ACCEPT_MAILBOX`]/[`TTS_OUTCOME_MAILBOX`]）:
-// - `TTS_ACCEPT_MAILBOX`: JNI 往復 1 回分の応答を仲介する短命な mailbox。
-//   SPEAK では [`nativeOnTtsAccepted`] の受理シグナルのみを待つ（Java は
-//   受理を送った後、実処理へ進む前にこの mailbox の役目は終わる）。STOP は
-//   受理という概念を持たず、[`nativeOnTtsResult`] の最終結果をそのままここで
-//   受け取る（STOP は `onInit` を待たないため二段階に分ける必要が無い）。
-// - `TTS_OUTCOME_MAILBOX`: SPEAK が受理された後の真の最終結果（`onInit` の
-//   成否・`speak()` 呼び出し自体の成否）を仲介する。`speak` を呼んだ ID を
-//   そのまま `wait_outcome` の世代として使う（`Tts::speak` の契約「戻り値は
-//   この呼び出しを識別する世代 id」）ため、2 つの mailbox は同じ ID 空間
-//   （[`AndroidTts::next_id`]）を共有する。
+// [`Java_com_fandhe_platform_TtsHelper_nativeOnTtsResult`] は宛先を判定せず、まず `TTS_ACCEPT_MAILBOX` へ
+// 届けを試み（STOP の最終結果はここで受理される）、一致しなければ `TTS_OUTCOME_MAILBOX` へ回す。
+// Java は SPEAK について必ず受理 → 最終結果の順で呼ぶため、最終結果が届く時点で受理側の ID は
+// `Pending` ではなく、誤ってマッチしない。
 //
-// [`Java_com_fandhe_platform_TtsHelper_nativeOnTtsResult`] は「この ID の
-// 最終結果がどちらの mailbox 宛か」を判定せず、まず `TTS_ACCEPT_MAILBOX` へ
-// 届けを試み（STOP の最終結果はここで受理される）、一致しなければ
-// `TTS_OUTCOME_MAILBOX` へ回す（SPEAK が既に受理済みで、こちらが本来の宛先）。
-// SPEAK の ID は受理シグナルの消費と同時に `TTS_ACCEPT_MAILBOX` 側が空くため、
-// 受理後に届く最終結果が誤って `TTS_ACCEPT_MAILBOX` 側にマッチすることはない
-// （Java は SPEAK について必ず受理 → 最終結果の順で呼ぶため、最終結果が届く
-// 時点で受理は既に消費済みか届け済みであり、いずれにせよ `Pending` ではない）。
+// Java 側（`TtsHelper.request`）は `TTS_STATE_INITIALIZING` 中に STOP が届くと、保留中の SPEAK を
+// キャンセル（status 7）として畳んでから停止処理へ進む。キャンセルは失敗として扱わない
+// （[`decode_tts_result`] 参照、`CommandTts::wait_outcome` doc と同じ判断）。
 //
-// Java 側（`TtsHelper.request`）は `TTS_STATE_INITIALIZING` 中に STOP が
-// 届くと、保留中の SPEAK 要求をキャンセル（status 7）として畳んでから自身の
-// 停止処理へ進む。キャンセルは失敗として扱わない（[`decode_tts_result`] 参照、
-// `CommandTts::wait_outcome` doc の「ユーザー操作による停止は失敗として
-// 扱わない」と同じ判断）。
+// `TextToSpeech.speak()` の `SUCCESS` はキュー投入成功に過ぎないため、`TtsHelper` は
+// `setOnUtteranceProgressListener` の `onDone`/`onError`/`onStop` で utteranceId（`"fandhe-" + requestId`）から
+// `requestId` を復元して `nativeOnTtsResult` を呼ぶ（`TtsHelper.speakNow`/`utteranceListener` 参照）。
+// `speakNow` は `speak()` が `ERROR`（キュー投入失敗）を返した場合のみ即座に `nativeOnTtsResult(5)` を送る。
 //
-// Activity 再生成時の結果配送（#881）: 再生成中の結果は旧 `ProxyApp` の
-// `CompletionSender` へ送られ捨てられるが、`onDestroy` が `currentSpeakingRequestId`
-// を確定させて `nativeOnTtsResult` を呼ぶため、新画面が引き継ぐべき実結果は
-// 存在しない（`driver.rs` モジュール doc 参照）。
-//
-// 案A是正の続き（codex-review P1 再指摘、本 PR）: 案Aは「受理」と「結果」を
-// 分離したが、Java 側 `speakNow` はなお `TextToSpeech.speak()` の戻り値
-// （`SUCCESS`）＝キュー投入成功をそのまま `nativeOnTtsResult(0)` として送っており、
-// これは合成完了ではない（`speak()` はキューへ積んだだけで戻る非同期 API、
-// `TextToSpeech` のドキュメント）。是正: `TtsHelper` は
-// `setOnUtteranceProgressListener` で `onDone`/`onError`/`onStop` を購読し、
-// `speak()` の utteranceId（`"fandhe-" + requestId`）から `requestId` を復元して
-// `nativeOnTtsResult` を呼ぶ（`TtsHelper.speakNow`/`utteranceListener` 参照）。
-// `speakNow` 自身は `speak()` が `ERROR` を返した（キュー投入失敗、コールバックが
-// 二度と来ない）場合のみ即座に `nativeOnTtsResult(5)` を送り、投入成功時は
-// 何も送らず listener からの通知を待つ。
+// Activity 再生成時の結果配送は `driver.rs` モジュール doc「Activity 再生成と完了の配送」参照。
 
 /// 読み上げ要求の種別（Java 側 `TtsHelper.request` の `op` と対）。
 #[cfg(target_os = "android")]
@@ -285,37 +246,31 @@ const TTS_OP_STOP: i32 = 1;
 /// 想定（ponytail: 実測根拠のない安全弁。実機で timeout の報告が出たら見直す）。
 ///
 /// 「開始まで」（受理されるまで）にのみ掛ける期限であり、「発話完了まで」には
-/// 掛けない（codex-review P1・Bugbot Medium 是正、PR #869 3 巡目）。受理後の
-/// 真の最終結果（[`TTS_OUTCOME_MAILBOX`]、`wait_outcome`）は時間で打ち切らず、
+/// 掛けない。受理後の真の最終結果（[`TTS_OUTCOME_MAILBOX`]、`wait_outcome`）は時間で打ち切らず、
 /// 完了・失敗・キャンセル・世代置換でのみ終了する（`Mailbox::wait_or_ok` doc 参照）。
 /// Java 側 `TtsHelper.TTS_INIT_TIMEOUT_MS`（15 秒）は本定数とは別に、
 /// 「初期化待ち中に保留した SPEAK 要求」自体の失効判定にのみ使う
 /// （`expireStaleTtsRequest` 参照。これも「発話完了まで」ではなく「初期化完了 or
 /// 受理まで」の期限）。この期限に達した場合、Java 側は保留を破棄するだけでなく
 /// `nativeOnTtsResult(requestId, 3)` を送って [`TTS_OUTCOME_MAILBOX`] の
-/// `wait_outcome` を確定させる（codex-review 指摘、PR #869 4 巡目是正: 送らないと
-/// `wait_outcome` は時間で打ち切らないため、世代置換まで無期限に残ってしまう）。
+/// `wait_outcome` を確定させる（送らないと `wait_outcome` は時間で打ち切らないため、
+/// 世代置換まで無期限に残ってしまう）。
 #[cfg(target_os = "android")]
 const TTS_ACCEPT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// JNI 往復 1 回分の応答を仲介する mailbox（モジュール doc 参照）。
+/// JNI 往復 1 回分の応答を仲介する mailbox（「読み上げ」節のコメント参照）。
 static TTS_ACCEPT_MAILBOX: Mailbox<()> = Mailbox::new("tts accept timeout");
-/// SPEAK が受理された後の真の最終結果を仲介する mailbox（モジュール doc 参照）。
+/// SPEAK が受理された後の真の最終結果を仲介する mailbox（「読み上げ」節のコメント参照）。
 static TTS_OUTCOME_MAILBOX: Mailbox<()> = Mailbox::new("tts timeout");
 
-/// [`TTS_ACCEPT_MAILBOX`]/[`TTS_OUTCOME_MAILBOX`] が共有する ID 空間
-/// （モジュール doc 参照）。`AndroidTts` インスタンス毎ではなく static にする
-/// 理由（codex-review 指摘、PR #869 5 巡目是正）: 結果の保持先
-/// （`TTS_ACCEPT_MAILBOX`/`TTS_OUTCOME_MAILBOX`）はプロセス全体で 1 個の static
-/// のため、採番だけをインスタンス毎にすると複数の `AndroidTts` インスタンス
-/// （`Tts` は公開 API で誰でも構築できる）が同じ id を独立に払い出しうる。
-/// その結果、無関係な 2 インスタンス A・B が同じ id で `speak`/`wait_outcome`
-/// を呼ぶと、B の待機が A の結果を誤って回収してしまう（「他の世代の結果を
-/// 絶対に回収しない」契約違反）。単調増加のため、mailbox をまたいで再利用されない。
+/// [`TTS_ACCEPT_MAILBOX`]/[`TTS_OUTCOME_MAILBOX`] が共有する ID 空間（「読み上げ」節のコメント参照）。
+/// 結果の保持先がプロセス全体で 1 個の static のため、採番も static にする: インスタンス毎に採番すると
+/// 複数の `AndroidTts`（`Tts` は公開 API で誰でも構築できる）が同じ id を払い出し、B の待機が A の結果を
+/// 回収してしまう（「他の世代の結果を絶対に回収しない」契約違反）。単調増加のため、mailbox をまたいで再利用されない。
 #[cfg(target_os = "android")]
 static NEXT_TTS_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-/// Android 実読み上げ実装（`TextToSpeech`、Issue #866）。
+/// Android 実読み上げ実装（`TextToSpeech`）。
 /// `driver.rs` の TTS ワーカースレッド（`worker_loop`）から呼ばれる。
 #[cfg(target_os = "android")]
 #[derive(Default)]
@@ -426,7 +381,7 @@ impl Tts for AndroidTts {
     /// 追跡していない ID（未登録・空発話・既に消費済み）は [`Mailbox::wait_or_ok`]
     /// が即座に `Ok(())` を返す（`Tts::wait_outcome` の「対応する処理が既に無い
     /// 場合は古い待機として即座に `Ok(())`」契約）。時間による打ち切りは行わない
-    /// （`Mailbox::wait_or_ok` doc 参照、codex-review P1・Bugbot Medium 是正）。
+    /// （`Mailbox::wait_or_ok` doc 参照）。
     fn wait_outcome(&self, generation: u64) -> Result<(), TtsError> {
         TTS_OUTCOME_MAILBOX.wait_or_ok(generation)
     }
@@ -434,7 +389,7 @@ impl Tts for AndroidTts {
 
 /// Java 側から届いた読み上げ結果を解釈する（`nativeOnTtsResult` 本体）。
 /// `status` の意味は `TtsHelper.request`（Java 側実装）と対で決める
-/// （#866 実装計画 §5 の表、案A 是正で 7 を追加）。
+/// （#866 実装計画 §5 の表）。
 fn decode_tts_result(status: i32) -> Result<(), TtsError> {
     match status {
         0 => Ok(()),
@@ -447,14 +402,13 @@ fn decode_tts_result(status: i32) -> Result<(), TtsError> {
         // mailbox が単一飛行を保証しているため通常到達しない）。
         4 => Err(TtsError::Internal("tts busy")),
         // 5 = `speak()` 自体が `ERROR` を返した（キュー投入失敗）、または投入後に
-        // `UtteranceProgressListener#onError` が届いた（発話自体の失敗、PR #869
-        // 是正: 旧実装はキュー投入成功を発話成功と混同していた）。
+        // `UtteranceProgressListener#onError` が届いた（発話自体の失敗）。
         5 => Err(TtsError::Internal("tts speak")),
         // 6 = `getMaxSpeechInputLength()` 超過。契約違反ではなく入力起因。
         6 => Err(TtsError::InvalidInput("tts text")),
-        // 7 = 初期化待ち中に stop が届いたことによるキャンセル（案A 是正）、または
+        // 7 = 初期化待ち中に stop が届いたことによるキャンセル、または
         // 発話開始後に `onStop`（`stop()`・後続 speak の QUEUE_FLUSH による中断）が
-        // 届いたことによるキャンセル（PR #869 是正）。ユーザー操作による停止のため
+        // 届いたことによるキャンセル。ユーザー操作による停止のため
         // 失敗として扱わない（`CommandTts::wait_outcome` doc と同じ判断）。
         7 => Ok(()),
         // 2 = その他の内部エラー（未知の op・実行時例外・Activity 破棄で中断）。
@@ -463,8 +417,8 @@ fn decode_tts_result(status: i32) -> Result<(), TtsError> {
     }
 }
 
-/// `TtsHelper.nativeOnTtsAccepted`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #866 案A）。Java が SPEAK 要求を受理した直後（実処理へ進む前）に
+/// `TtsHelper.nativeOnTtsAccepted`（Java 側）から呼ばれる JNI エクスポート関数。
+/// Java が SPEAK 要求を受理した直後（実処理へ進む前）に
 /// 呼ばれ、[`AndroidTts::speak`] の `TTS_ACCEPT_MAILBOX` 待ちを解放するだけの
 /// 単純な仲介。生ポインタへのアクセスを行わないため `unsafe` 操作は含まない。
 ///
@@ -486,31 +440,20 @@ fn on_tts_accepted(id: u64) {
     TTS_ACCEPT_MAILBOX.deliver(id, Ok(()));
 }
 
-/// `TtsHelper.nativeOnTtsResult`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #866）。シンボル名の固定規約は `nativeOnCameraResult` と同じ。
+/// `TtsHelper.nativeOnTtsResult`（Java 側）から呼ばれる JNI エクスポート関数。
+/// シンボル名の固定規約は `nativeOnCameraResult` と同じ。
 ///
-/// STOP の最終結果、または SPEAK の真の最終結果のいずれかを運ぶ（モジュール doc
-/// 「2 本の mailbox」参照）。まず [`TTS_ACCEPT_MAILBOX`] への配送を試み
-/// （STOP はここで受理される）、一致しなければ [`TTS_OUTCOME_MAILBOX`] へ回す
-/// （SPEAK が既に受理済みで、こちらが本来の宛先）。
+/// STOP の最終結果か SPEAK の真の最終結果を運ぶ。まず [`TTS_ACCEPT_MAILBOX`] へ配送を試み
+/// （STOP はここで受理される）、一致しなければ [`TTS_OUTCOME_MAILBOX`] へ回す（受理済み SPEAK の本来の宛先）。
 ///
-/// [`TTS_ACCEPT_MAILBOX`] 側に届いた場合（＝ `nativeOnTtsAccepted` を経ない
-/// 単相応答。SPEAK が `nativeOnTtsAccepted` を送らず早期 return する分岐
-/// （最大文字数超過・`TTS_STATE_FAILED`・未知の op・破棄済み Activity、
-/// `TtsHelper.request` 参照。`READY` を含む SPEAK の全経路は PR #869
-/// 3 巡目是正で `nativeOnTtsAccepted` → `nativeOnTtsResult` の二相に統一済み
-/// のため、現在ここへ届く SPEAK は上記の早期 return 分岐のみ）も、同じ結果を
-/// [`TTS_OUTCOME_MAILBOX`] へ重ねて配送する（codex-review P1 再指摘）。
-/// `AndroidTts::speak` は [`TTS_OUTCOME_MAILBOX`] を JNI 呼び出し前に必ず
-/// 登録済み（`speak` 実装参照）のため、単相応答の場合ここで確定させないと
-/// 登録だけが残り、`wait_outcome`（[`Mailbox::wait_or_ok`]、時間では終了しない
-/// 契約、PR #869 3 巡目是正）が正常な発話を待ち続けたまま応答しなくなる
-/// （嘘の失敗ではなく、確定漏れによる無応答）。STOP はそもそも
-/// [`TTS_OUTCOME_MAILBOX`] を登録しないため、この重複配送は追跡されていない
-/// ID への配送として無視される（[`Mailbox::deliver`] 参照）。
+/// [`TTS_ACCEPT_MAILBOX`] 側に届いた単相応答（`nativeOnTtsAccepted` を経ない。SPEAK では早期 return する
+/// 分岐のみ: 最大文字数超過・`TTS_STATE_FAILED`・未知の op・破棄済み Activity、`TtsHelper.request` 参照）も、
+/// 同じ結果を [`TTS_OUTCOME_MAILBOX`] へ重ねて配送する。`AndroidTts::speak` は JNI 呼び出し前に
+/// [`TTS_OUTCOME_MAILBOX`] を登録済みのため、ここで確定させないと時間では終了しない `wait_outcome`
+/// （[`Mailbox::wait_or_ok`]）が応答しなくなる。STOP は [`TTS_OUTCOME_MAILBOX`] を登録しないため、
+/// 重複配送は追跡されていない ID への配送として無視される（[`Mailbox::deliver`] 参照）。
 ///
-/// `JNIEnv` を使わず（受け取った値を計算して mailbox へ push するのみ）、生ポインタへの
-/// アクセスを行わないため関数本体に `unsafe` 操作は含まない
+/// `JNIEnv` を使わず生ポインタにも触れないため、関数本体に `unsafe` 操作は含まない
 /// （`nativeOnMotionChanged` と同じ形）。
 ///
 /// # Safety
@@ -550,7 +493,7 @@ mod tts_tests {
 
     /// JNI エクスポート関数（`nativeOnTtsResult`）を直接呼ぶテストは
     /// static `TTS_ACCEPT_MAILBOX`/`TTS_OUTCOME_MAILBOX` を共有するため、
-    /// 並列実行で他テストの `begin_at`/`deliver` と干渉する（codex-review P2 指摘）。
+    /// 並列実行で他テストの `begin_at`/`deliver` と干渉する。
     /// それ以外のテストは `Mailbox` をローカルに構築して使い、この直列化の
     /// 対象外にする（各テストが独立したインスタンスを持つため、テスト間の
     /// ID 採番が衝突しても問題ない）。
@@ -580,7 +523,7 @@ mod tts_tests {
             decode_tts_result(6),
             Err(TtsError::InvalidInput("tts text"))
         ));
-        // 7 = stop による保留 speak のキャンセル。失敗として扱わない（案A 是正）。
+        // 7 = stop による保留 speak のキャンセル。失敗として扱わない。
         assert!(decode_tts_result(7).is_ok());
         // 未知の status も安全側（内部エラー）に畳む。
         assert!(matches!(
@@ -589,10 +532,8 @@ mod tts_tests {
         ));
     }
 
-    // 以下は JNI・実機なしで検証できる mailbox の世代識別ロジック（案A の核心）を
-    // 固定するホスト実行テスト。static を直接触らないテストはローカルな `Mailbox`
-    // インスタンスを構築するため、他テストと並列実行しても干渉しない
-    // （codex-review P2 指摘の是正）。
+    // 以下は JNI・実機なしで検証できる mailbox の世代識別ロジックを固定するホスト実行テスト。
+    // static を直接触らないテストはローカルな `Mailbox` を構築するため、並列実行しても干渉しない。
 
     /// stop による保留 speak のキャンセル（status 7）が `wait_outcome` 相当の
     /// 待ち（`TTS_OUTCOME_MAILBOX.wait_or_ok`）を失敗として扱わないことを固定する。
@@ -622,7 +563,7 @@ mod tts_tests {
     }
 
     /// 別 ID（世代）向けに登録された結果を誤って回収しないことを固定する
-    /// （codex-review P1 是正の核心: `CommandTts::wait_outcome` の
+    /// （`CommandTts::wait_outcome` の
     /// `wait_outcome_ignores_result_of_a_later_speak_with_different_generation`
     /// と同型の担保）。id_a の結果を待つ前に id_b で上書きされていても、
     /// id_a の待ちは「追跡していない」として即座に `Ok(())` で抜け、id_b 自身の
@@ -674,8 +615,7 @@ mod tts_tests {
     }
 
     /// accept 側が既に消費済み（`Idle`）の ID への配送は outcome 側へ回ることを
-    /// 固定する（SPEAK が受理された後に真の最終結果が届く経路、モジュール doc
-    /// 「2 本の mailbox」参照）。
+    /// 固定する（SPEAK が受理された後に真の最終結果が届く経路、「読み上げ」節のコメント参照）。
     #[test]
     fn result_routes_to_outcome_mailbox_once_accept_already_consumed() {
         let accept: Mailbox<()> = Mailbox::new("test accept timeout");
@@ -697,7 +637,7 @@ mod tts_tests {
     }
 
     /// `TtsHelper` の停止は、受理側が停止の id（S）を待っている間に、止めた発話（A）のキャンセルを S の結果より
-    /// 先に送る（#1451）。A の結果は受理側に合わず結果側へ回り、S の結果を待つ `stop` が戻る前に `wait_or_ok(A)` が
+    /// 先に送る。A の結果は受理側に合わず結果側へ回り、S の結果を待つ `stop` が戻る前に `wait_or_ok(A)` が
     /// 戻ることを固定する。static の mailbox を経由するため [`TEST_LOCK`] で直列化する。
     #[test]
     fn stop_cancels_speaking_outcome_before_stop_result() {
@@ -726,16 +666,11 @@ mod tts_tests {
         );
     }
 
-    /// codex-review P1 再指摘（本 PR）の再発防止: 単相応答（`nativeOnTtsAccepted` を
-    /// 経ずに `nativeOnTtsResult` が直接 `TTS_ACCEPT_MAILBOX` へ届く、SPEAK の
-    /// `READY` 経路の再読み上げ成功等）が届いたとき、`TTS_OUTCOME_MAILBOX` が
-    /// `Pending` のまま取り残されないことを固定する。`AndroidTts::speak` は
-    /// JNI 呼び出し前に必ず `TTS_OUTCOME_MAILBOX.begin_at` 済み（`speak` 実装参照）
-    /// のため、ここでも同じ順序（accept 登録 → outcome 登録 → 結果到着）を再現する。
-    ///
-    /// 実際の JNI エクスポート関数（`Java_..._nativeOnTtsResult`）を直接呼ぶため
-    /// static `TTS_ACCEPT_MAILBOX`/`TTS_OUTCOME_MAILBOX` を経由する。並列実行での
-    /// 他テストとの干渉を防ぐため [`TEST_LOCK`] で直列化する（codex-review P2 指摘）。
+    /// 単相応答（`nativeOnTtsAccepted` を経ずに `nativeOnTtsResult` が直接 `TTS_ACCEPT_MAILBOX` へ届く）が
+    /// 届いたとき、`TTS_OUTCOME_MAILBOX` が `Pending` のまま取り残されないことを固定する。
+    /// `AndroidTts::speak` は JNI 呼び出し前に必ず `TTS_OUTCOME_MAILBOX.begin_at` 済みのため、
+    /// ここでも同じ順序（accept 登録 → outcome 登録 → 結果到着）を再現する。
+    /// static `TTS_ACCEPT_MAILBOX`/`TTS_OUTCOME_MAILBOX` を経由するため [`TEST_LOCK`] で直列化する。
     #[test]
     fn native_on_tts_result_single_shot_success_also_resolves_outcome_mailbox() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -765,7 +700,7 @@ mod tts_tests {
 
     /// 同上・失敗版: 単相応答の失敗（例: `getMaxSpeechInputLength()` 超過、
     /// status 6）も outcome 側へ同じ `Err` が伝わることを固定する。static を
-    /// 経由するため [`TEST_LOCK`] で直列化する（codex-review P2 指摘）。
+    /// 経由するため [`TEST_LOCK`] で直列化する。
     #[test]
     fn native_on_tts_result_single_shot_failure_also_resolves_outcome_mailbox() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -786,9 +721,9 @@ mod tts_tests {
     }
 
     /// 対照実験: STOP のように `TTS_OUTCOME_MAILBOX` を登録しない単相応答では、
-    /// 重複配送（本 PR の是正）が無害であることを固定する（未登録 ID への
+    /// 重複配送が無害であることを固定する（未登録 ID への
     /// `deliver` は無視される、`Mailbox::deliver` 参照）。static を経由するため
-    /// [`TEST_LOCK`] で直列化する（codex-review P2 指摘）。
+    /// [`TEST_LOCK`] で直列化する。
     #[test]
     fn native_on_tts_result_stop_style_single_shot_does_not_touch_unregistered_outcome() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -807,16 +742,11 @@ mod tts_tests {
         assert!(super::TTS_OUTCOME_MAILBOX.wait_or_ok(id).is_ok());
     }
 
-    /// codex-review P1 再指摘（本 PR）の再発防止: `wait_outcome(A)` が
-    /// [`Mailbox::wait_or_ok`] の待機ループへ既に入った**後**に発話 B が来て
-    /// [`Mailbox::begin_at`] がスロットを上書きしても、（`wait_or_ok` は時間で
-    /// 打ち切らないため）`begin_at` の `notify_all` で即座に起こされて短時間で
-    /// `Ok(())` を返すことを固定する（この `notify_all` が無いと、`wait_or_ok`
-    /// は時間による打ち切りを持たないため B の後続結果が届くまで永久に眠り込む
-    /// ことになり、`Tts::stop`/後続 `speak` による即時解決の契約が崩れる）。
+    /// `wait_outcome(A)` が [`Mailbox::wait_or_ok`] の待機ループへ既に入った**後**に発話 B が来て
+    /// [`Mailbox::begin_at`] がスロットを上書きしても、`begin_at` の `notify_all` で即座に起こされて
+    /// `Ok(())` を返すことを固定する（通知が無いと、時間で打ち切らない `wait_or_ok` は永久に眠り込む）。
     /// B 側（新しい世代）の結果は A の待機に一切影響されないことも合わせて見る。
-    /// ローカル `Mailbox` を使うため static を経由せず、他テストと並列実行しても
-    /// 干渉しない。
+    /// ローカル `Mailbox` を使うため、他テストと並列実行しても干渉しない。
     #[test]
     fn wait_or_ok_wakes_immediately_when_begin_at_replaces_slot_while_waiting() {
         use std::sync::Arc;

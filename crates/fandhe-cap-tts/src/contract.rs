@@ -1,16 +1,14 @@
-//! 任意テキストの読み上げ（TTS）の抽象（Phase 11、Issue #865）。
+//! 任意テキストの読み上げ（TTS）の抽象。
 //!
 //! `Clipboard` と同じ request/response の一発呼び出し型（`one-shot` 束）で、
 //! `Motion` のような継続 push の共有状態は持たない。
 //!
 //! # なぜ `tts` クレート（crates.io）を使わないか
 //!
-//! 実査の結果、不採用とした（PR 本文に詳細）。要点:
 //! - `tts::Tts` は `Send`/`Sync` を実装しない（`OnceLock<Box<dyn Tts>>` 方式が成立しない）
 //! - macOS 経路が保守終了気味の `objc 0.2` + `cocoa-foundation 0.1` に依存する
 //! - Linux 経路は `libspeechd` という C ライブラリ必須（CI runner の事故要因）
-//! - iOS/Android/Web は OS の音声合成 API を直接使う（#866/#867 が FFI・ブラウザ API で配線）ため
-//!   共通化の利得が小さい
+//! - iOS/Android/Web は OS の音声合成 API を直接使うため共通化の利得が小さい
 //!
 //! 代替として **OS 同梱の音声合成コマンドを `std::process::Command` で起動する**方式を採る
 //! （新規依存ゼロ、`#![forbid(unsafe_code)]` 維持、`Send + Sync` が自明）。
@@ -21,12 +19,12 @@
 //!   テキストを連結しない = コード実行経路を作らない。security.md A03）
 //! - それ以外（Linux・想定外ターゲット）は `TtsError::Unsupported`
 //!
-//! iOS/Android は本 crate の `ios`・`android`（FFI 境界を持つ OS 実装、#866）で実装する。
-//! Web は本 crate の `web`（ブラウザの `SpeechSynthesis`、#867。#1490 で機能 crate へ移した）が [`Tts`] を実装する
+//! iOS/Android は本 crate の `ios`・`android`（FFI 境界を持つ OS 実装）で実装する。
+//! Web は本 crate の `web`（ブラウザの `SpeechSynthesis`）が [`Tts`] を実装する
 //! （`speak` / `stop` は同期で使える。発話の完了は取れないため `wait_outcome` は `Err(Unsupported)`。[`Tts::wait_outcome`] 参照）。
 //!
 //! ponytail: サンドボックス配布（Mac App Store・MSIX）は子プロセス起動を拒否する
-//! 天井がある。上げ先は #866 で追加される ObjC 側 `AVSpeechSynthesizer` 橋渡しを
+//! 天井がある。上げ先は `ios` の ObjC 側 `AVSpeechSynthesizer` 橋渡しを
 //! macOS へ流用すること（`AVSpeechSynthesizer` は iOS/macOS 共通 API のため、
 //! その時点で本モジュールの subprocess 方式を置き換えられる）。
 
@@ -40,14 +38,14 @@ use crate::error::TtsError;
 
 /// 起動直後の即時失敗（Windows で `System.Speech` のロード・`Speak` 呼び出しが
 /// 失敗する等）を検知するための猶予時間。通常の発話はこれよりずっと長く続くため
-/// 正常系の体感レイテンシへの影響は小さい（P1 指摘: spawn 成功と発話成功の混同）。
+/// 正常系の体感レイテンシへの影響は小さい（spawn 成功を発話成功と混同しないために待つ）。
 /// この猶予を過ぎてから失敗するケース（例: 猶予後に音声デバイス初期化が破綻する）は
 /// [`Tts::wait_outcome`] が別スレッドから非同期にポーリングして拾う
-/// （codex-review P1 指摘の是正、`wait_outcome` のトレイト doc 参照）。
+/// （`wait_outcome` のトレイト doc 参照）。
 const STARTUP_FAILURE_GRACE: Duration = Duration::from_millis(200);
 
 /// [`CommandTts::wait_outcome`] が子プロセスの終了を待つ間隔。`stop()` が
-/// 同じ `Mutex<Option<Child>>` を取り合えるよう、待機中は毎回ロックを手放す
+/// 同じ `Mutex<Option<(u64, Child)>>` を取り合えるよう、待機中は毎回ロックを手放す
 /// （ロックを持ったまま `Child::wait` すると `stop()` が発話終了までブロックされ、
 /// 中断できなくなる）。短すぎると busy loop で無駄に CPU を消費し、長すぎると
 /// 失敗検知・停止の反映が遅れるため、体感で問題にならない範囲の値にする。
@@ -139,17 +137,15 @@ pub trait Tts: Send + Sync {
     ///
     /// 戻り値はこの呼び出しを識別する世代 id（単調増加。空発話・猶予内に正常終了
     /// した場合も払い出してよい）。[`Self::wait_outcome`] へそのまま渡す契約
-    /// （codex-review P1 指摘の是正: 発話 A の待機スレッドが、後発の発話 B の
-    /// 子プロセスを誤って監視し、B の失敗を A の結果として偽装して返す競合が
-    /// あった。世代 id で「どの発話を待つか」を明示することで解消する。
-    /// `CommandTts::wait_outcome` doc 参照）。
+    /// （発話 A の待機が後発の発話 B の子プロセスを監視して B の失敗を A の結果として返さないよう、
+    /// 世代 id で「どの発話を待つか」を明示する。`CommandTts::wait_outcome` doc 参照）。
     fn speak(&self, text: &str) -> Result<u64, TtsError>;
 
     /// 発話中なら止める。発話していなければ何もせず `Ok(())`。
     ///
     /// `Ok(())` を返した後は、止める前の発話の [`Self::wait_outcome`] が戻る（OS の完了通知が来なくても戻す。
     /// 待ちを打ち切る入口は本メソッドだけで、期限は置かない）。`CommandTts` は子プロセスを止めて回収し、iOS は delegate を、
-    /// Android は `onStop` を待たずに止めた発話の待ちを確定させる（#1451）。
+    /// Android は `onStop` を待たずに止めた発話の待ちを確定させる。
     fn stop(&self) -> Result<(), TtsError>;
 
     /// `speak` が返した世代 `generation` に対応する子プロセスの最終結果を
@@ -157,8 +153,7 @@ pub trait Tts: Send + Sync {
     ///
     /// `speak` は起動直後の短い猶予（`CommandTts` の `STARTUP_FAILURE_GRACE`）しか
     /// 待たないため、その猶予を過ぎてから失敗する子プロセス（例: 音声デバイス
-    /// 初期化が遅延して失敗する等）は `speak` の戻り値だけでは検知できない
-    /// （codex-review P1 指摘: 「200ms 経過だけで発話開始を成功扱いする」）。
+    /// 初期化が遅延して失敗する等）は `speak` の戻り値だけでは検知できない。
     /// 呼び出し元（本 crate の `driver` の effect ドライバ）は UI スレッドを
     /// 塞がない別スレッドから `speak` 直後に `speak` が返した世代で本メソッドを呼び、
     /// 真の結果へ差し替える契約（ブロッキングだが `stop()` は別途 `speak`/`stop` 用の
@@ -168,7 +163,7 @@ pub trait Tts: Send + Sync {
     /// 置き換わり済み）場合は、古い待機として即座に `Ok(())` を返す
     /// （デフォルト実装。子プロセスを持たないモック実装は上書き不要）。
     ///
-    /// **Web（wasm32、#1490）は待てない**: ブラウザでは発話の終わり（`onend` / `onerror`）が非同期のイベントで届き、
+    /// **Web（wasm32）は待てない**: ブラウザでは発話の終わり（`onend` / `onerror`）が非同期のイベントで届き、
     /// 呼び出しスレッドを塞いで待てない。Web の実装は本メソッドで常に `Err(TtsError::Unsupported)` を返し、発話の完了を
     /// 成功と見せない（`Ok(())` に倒さない）。発話の完了を受け取る非同期の入口は #1466 の後続で足す。
     fn wait_outcome(&self, generation: u64) -> Result<(), TtsError> {
@@ -183,8 +178,7 @@ pub trait Tts: Send + Sync {
 /// `child` は起動中の子プロセスに世代 id（[`Tts::speak`] の戻り値）を紐付けて
 /// 保持する。世代 id が無いと、発話 A の待機（[`Tts::wait_outcome`]）が
 /// sleep 中に発話 B が始まった場合、A の待機が B の子プロセスを誤って監視し
-/// 「B の失敗を A の結果」として返してしまう（codex-review P1 指摘・
-/// `wait_outcome` doc 参照）。
+/// 「B の失敗を A の結果」として返してしまう（`wait_outcome` doc 参照）。
 pub struct CommandTts {
     program: PathBuf,
     child: Mutex<Option<(u64, Child)>>,
@@ -232,7 +226,7 @@ impl CommandTts {
     ///
     /// `child` のロックを一連の操作全体で保持し続けることで、2 スレッドが
     /// 同時に `speak` を呼んだときに片方の `Child` が上書き破棄されて発話が
-    /// 重なる・`stop` で止められなくなる競合を防ぐ（P1 指摘）。
+    /// 重なる・`stop` で止められなくなる競合を防ぐ。
     /// OS 判定（`platform_speak_command`）を経ないため、テストから実在する
     /// 任意のプログラム（`/bin/sh` 等）を注入して起動直後の失敗検知を検証できる。
     ///
@@ -248,8 +242,8 @@ impl CommandTts {
         #[cfg(windows)]
         {
             // GUI ホストで発話のたびにコンソールウィンドウが一瞬表示される
-            // 不具合を防ぐ（フォーカス奪取・ウィンドウを閉じると発話が止まる懸念、
-            // Bugbot 指摘）。CREATE_NO_WINDOW = 0x08000000。
+            // 不具合を防ぐ（フォーカス奪取・ウィンドウを閉じると発話が止まる懸念）。
+            // CREATE_NO_WINDOW = 0x08000000。
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             cmd.creation_flags(CREATE_NO_WINDOW);
@@ -339,9 +333,8 @@ impl Tts for CommandTts {
     ///
     /// 登録されている世代 `generation` と一致する間だけ待つ。登録が無い・
     /// 世代が不一致（既に別の発話に置き換わった／stop 済み）なら古い待機として
-    /// 即座に `Ok(())` で抜け、**他の世代の結果を絶対に回収しない**（codex-review
-    /// P1 指摘の是正: 発話 A の待機が sleep 中に発話 B の子プロセスへ差し替わると、
-    /// 世代を見ない旧実装は B の失敗を A の結果として誤って返していた）。
+    /// 即座に `Ok(())` で抜け、**他の世代の結果を絶対に回収しない**（世代を見ないと、
+    /// 発話 A の待機が sleep 中に発話 B の子プロセスへ差し替わったとき B の失敗を A の結果として返すため）。
     fn wait_outcome(&self, generation: u64) -> Result<(), TtsError> {
         loop {
             {
@@ -380,7 +373,7 @@ impl Tts for CommandTts {
 impl Drop for CommandTts {
     /// ハンドル破棄時に子プロセスを回収する。`Drop` が無いとアプリ終了・
     /// 差し替え時に `say`/PowerShell の発話が止まらず、終了済み子プロセスも
-    /// 回収されない（Bugbot 指摘）。
+    /// 回収されない。
     fn drop(&mut self) {
         if let Ok(mut guard) = self.child.lock() {
             Self::stop_locked(&mut guard);
@@ -423,7 +416,7 @@ mod tests {
 
     #[test]
     fn missing_program_fails_at_construction() {
-        // ダミーへ黙って落ちないことの機械的な裏付け（#859 の P1 指摘の再発防止）。
+        // ダミーへ黙って落ちないことの機械的な裏付け。
         let result = command_tts_at(Path::new("/nonexistent/fandhe-tts"));
         assert!(matches!(result, Err(TtsError::Unsupported)));
     }
@@ -491,7 +484,7 @@ mod tests {
 
     /// 実際に `say` を起動して発話できることを確認する手動テスト（macOS 限定）。
     /// `#[ignore]` を付けて既定の `cargo test` からは外す（音が出る副作用があるため）。
-    /// 実行は `cargo test -p fandhe-device --lib -- --ignored --nocapture`。
+    /// 実行は `cargo test -p fandhe-cap-tts --lib -- --ignored --nocapture`。
     #[test]
     #[ignore = "実際に音が出るため手動実行（--ignored）"]
     #[cfg(target_os = "macos")]
@@ -529,8 +522,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn run_command_reports_immediate_failure_within_grace_window() {
-        // P1 指摘の再発防止: 起動直後に失敗する子プロセスを spawn 成功のまま
-        // Ok(()) にしないこと。
+        // 起動直後に失敗する子プロセスを spawn 成功のまま Ok(()) にしないこと。
         let tts = shell_tts();
         let result = tts.run_command("exit 7", shell_command());
         assert!(matches!(result, Err(TtsError::Internal(_))), "{result:?}");
@@ -555,7 +547,7 @@ mod tests {
     fn run_command_serializes_concurrent_speak_calls() {
         // 2 スレッド同時 speak で先勝ちの Child が上書き破棄されない
         // （= 常にどちらか一方の Child だけが生き残り、stop で確実に止められる）
-        // ことを確認する（P1 指摘: 排他制御の欠如）。
+        // ことを確認する。
         use std::sync::Arc;
         let tts = Arc::new(shell_tts());
         let t1 = {
@@ -577,7 +569,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn drop_kills_still_running_child() {
-        // Bugbot 指摘の再発防止: Drop 未実装だとハンドル破棄時に子プロセスが
+        // Drop が無いとハンドル破棄時に子プロセスが
         // 回収されない。生存確認は `Child::id()` を kill 前後で捕まえて
         // シグナル送出できることで代える（ゾンビ化しても id は再利用されない
         // 前提の軽量チェック）。
@@ -602,10 +594,8 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn wait_outcome_reports_late_failure_after_grace_window() {
-        // codex-review P1 指摘の再発防止: 猶予（200ms）内はまだ実行中のため
-        // `run_command` は Ok(()) を返すが、その後（猶予を過ぎてから）失敗する
-        // 子プロセスを `wait_outcome` が拾うことの固定
-        // （「sleep 1; exit 7」のような遅延失敗、codex-review 指摘の repro と同型）。
+        // 猶予（200ms）内はまだ実行中のため `run_command` は Ok(()) を返すが、
+        // その後（猶予を過ぎてから）失敗する子プロセスを `wait_outcome` が拾うことの固定。
         let tts = shell_tts();
         let generation = tts
             .run_command("sleep 0.3; exit 7", shell_command())
@@ -640,16 +630,10 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn wait_outcome_ignores_result_of_a_later_speak_with_different_generation() {
-        // codex-review P1 指摘の再発防止（本 PR の核心）: 発話 A の待機スレッドが
-        // sleep 中に発話 B が始まると、世代を見ない旧実装は A の待機が B の子プロセスを
-        // 誤って監視し、B の失敗を A の結果として返してしまう（画面が「読み上げました」
-        // と嘘の成功を出す）。世代 id で区別すれば、A 側は古い待機として `Ok(())` で
-        // 抜け、B 側だけが本当の失敗を受け取ることを固定する。
-        //
-        // A のハンドルがまだ登録されている間に A の `wait_outcome` を別スレッドで
-        // 実行中の状態を作り、その待機中（ポーリングの合間）に B を起動して
-        // 子プロセスを差し替える。これにより「A の待機がまだ生きている最中に
-        // 監視対象が B へすり替わる」という報告どおりの競合を再現する。
+        // 世代を見ないと、発話 A の待機中に発話 B が始まったとき A の待機が B の子プロセスを
+        // 監視し、B の失敗を A の結果として返す（画面が「読み上げました」と嘘の成功を出す）。
+        // A 側は古い待機として `Ok(())` で抜け、B 側だけが本当の失敗を受け取ることを固定する。
+        // A の `wait_outcome` を別スレッドで実行中に B を起動し、監視対象のすり替わりを再現する。
         use std::sync::Arc;
         let tts = Arc::new(shell_tts());
         let generation_a = tts
@@ -688,8 +672,7 @@ mod tests {
     #[cfg(unix)]
     fn stop_interrupts_wait_outcome_instead_of_waiting_for_it() {
         // `wait_outcome` がロックを持ったまま待つ実装だと、`stop()` が発話終了まで
-        // ブロックされて中断できなくなる（P1 指摘の別の再発パターン）。`stop()` が
-        // すぐ返ることを確認する。
+        // ブロックされて中断できなくなる。`stop()` がすぐ返ることを確認する。
         use std::sync::Arc;
         let tts = Arc::new(shell_tts());
         let generation = tts

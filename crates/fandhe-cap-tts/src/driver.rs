@@ -1,86 +1,36 @@
-//! Phase 11（親 #864）型サンプル「読み上げ」（Issue #865）の effect ドライバ。
-//! `fandhe_core::screens::tts_speak`（端末依存ゼロ）の発話・停止要求を観測し、
-//! `crate::contract::Tts` で OS の音声合成を呼び、`CompletionSender` 経由で
-//! 結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
-//! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
-//!
-//! native の effect はワーカースレッドで OS を呼ぶ。wasm32 では `web.rs` の `WebTts` を返し、DOM 出力の画面には
-//! wasm32 版の effect（`Applier` 版、#1490）を渡す（ワーカーキューは wasm32 から外す）。iOS/Android は本ファイルの
-//! [`platform_tts`] が `crate::ios::IosTts`/`crate::android::AndroidTts`（Issue #866）へ分岐する。
+//! 読み上げ画面の effect ドライバ。`fandhe_core::screens::tts_speak`（端末依存ゼロ）の発話・停止要求を観測し、
+//! `crate::contract::Tts` で OS の音声合成を呼び、`CompletionSender` 経由で結果を返す（`fandhe-gallery` の
+//! `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`tts_speak_effect`）と終了処理の登録表（`fandhe_runtime::teardown`）（[`shutdown`]）。
+//! native の effect はワーカースレッドで OS を呼ぶ。wasm32 では `web.rs` の `WebTts` を返し、DOM 出力の画面には wasm32 版の
+//! effect（`Applier` 版）を渡す（ワーカーキューは wasm32 から外す）。iOS/Android は本ファイルの [`platform_tts`] が
+//! `crate::ios::IosTts`/`crate::android::AndroidTts` へ分岐する。
 //!
 //! # 別スレッドで OS を呼ぶ理由
 //!
-//! `crate::contract::CommandTts::speak` は子プロセス起動直後の即時失敗を検知する
-//! ため `STARTUP_FAILURE_GRACE`（既定 200ms）だけ同期的に待つ。`drive`/effect は
-//! `ProxyApp::update`（UI スレッド）から毎フレーム呼ばれるため、そのまま同期で呼ぶと
-//! 「読み上げ」を押すたびに描画・入力処理が最低 200ms 止まる（codex-review P1 指摘・
-//! Cursor Bugbot 指摘、`contract.rs` の `STARTUP_FAILURE_GRACE`
-//! doc 参照）。発話・停止それぞれの `dispatch_*` は要求を発送済みにする
-//! （`mark_*_dispatched`）完了だけを同期送信し、実際の OS 呼び出しは
-//! [`command_queue`] のワーカースレッドで行う（`fandhe-cap-http-get` の `driver.rs::spawn_fetch` と同型の
-//! 二段構え、`fandhe_core::screens::tts_speak` モジュール doc「発話中でも停止を
-//! 受け付ける理由」参照）。
+//! `CommandTts::speak` は起動直後の失敗検知のため `STARTUP_FAILURE_GRACE`（既定 200ms）だけ同期的に待ち、effect は UI スレッドから
+//! 毎フレーム呼ばれる。`dispatch_*` は `mark_*_dispatched` だけを同期送信し、OS 呼び出しは [`command_queue`] のワーカーで、
+//! 猶予後の失敗を拾う [`crate::contract::Tts::wait_outcome`]（ブロッキング）はワーカーからさらに別スレッドで行う。
 //!
-//! UI スレッドから切り出したことで、`speak` の猶予（200ms）を過ぎてから失敗する
-//! 子プロセスの検知（[`crate::contract::Tts::wait_outcome`]、ブロッキング）も
-//! UI スレッドを塞がずに行える（`wait_outcome` 自体はワーカースレッドからさらに
-//! 別スレッドへ切り出す、後述「OS 呼び出しを 1 本のキューで順序保証する理由」参照）。
+//! # 発話と停止を独立に発送する理由
 //!
-//! # 発話と停止を独立に発送する理由（codex-review P1・Cursor Bugbot 指摘の是正）
+//! 発話の完了（`wait_outcome` の戻り）を待たずに停止を発送し、発話中も停止ボタンを効かせるため。
+//! [`crate::contract::CommandTts::wait_outcome`] は内部ロックを短時間ずつ手放すため、発話待機と並行して `Tts::stop` で子プロセスを kill できる。
 //!
-//! 発話（[`run_speak`]、`wait_outcome` でブロッキング待機）と停止（[`run_stop`]）を
-//! それぞれ別の要求として扱う。1 本化していた旧版は、発話の完了
-//! （`wait_outcome` の戻り）を待ってからでないと停止要求を発送できず、発話中は
-//! 停止ボタンが機能しなかった。[`crate::contract::CommandTts::wait_outcome`]
-//! は内部ロックを短時間ずつ手放すため（`WAIT_OUTCOME_POLL_INTERVAL` 参照）、
-//! 発話待機と並行して `Tts::stop` を呼んでも安全に子プロセスを kill できる。
-//! [`tts_speak_effect`] は毎フレーム両方の要求を独立に観測し、それぞれ即座に
-//! [`command_queue`] へ渡す。
+//! # OS 呼び出しを 1 本のキューで順序保証する理由
 //!
-//! # OS 呼び出しを 1 本のキューで順序保証する理由（codex-review P1 指摘の是正）
+//! 要求ごとに別スレッドで OS を呼ぶと実行順が発送順とずれ、直後に発送した停止が先に空振りして発話が鳴り続ける。
+//! [`command_queue`] は発話・停止を `TtsCommand` として 1 本の FIFO へ積み、唯一のワーカー（[`worker_loop`]）が順に処理する。
+//! アプリ終了時の [`shutdown`] も同じキューへ積み（`StopAndAck`）、終了直前の未処理の発話要求より必ず後に止める。
 //!
-//! 旧版は発話・停止それぞれの発送のたびに `std::thread::spawn` で独立したスレッドを
-//! 起こし、そのスレッドの中で `Tts::speak`/`Tts::stop` を呼んでいた。スレッドの
-//! spawn 順序と実際にスケジューラが実行する順序は一致する保証が無いため、
-//! 「発話要求を発送した直後のフレームで停止要求を発送する」と、停止スレッドが
-//! 先に実行されて（この時点では `Tts` 内部にまだ子プロセスが無いため）
-//! 何もせず成功し、その後から発話スレッドが実際に `Tts::speak` を呼んで
-//! 発話を開始してしまう競合があった（画面は「停止しました」のまま鳴り続ける）。
+//! # Activity 再生成と完了の配送
 //!
-//! [`command_queue`] は発話・停止のいずれも `TtsCommand` として 1 本の FIFO
-//! チャンネルへ積み、唯一のワーカースレッド（[`worker_loop`]）が順番どおりに
-//! `Tts::speak`/`Tts::stop` を呼ぶ。これにより OS 呼び出しの実行順序が
-//! 発送順序と一致する。ワーカーは `Tts::speak` の起動判定（`STARTUP_FAILURE_GRACE`
-//! 分だけ同期的にブロックする）までは自スレッドで行うが、その後の
-//! `wait_outcome`（長時間ブロッキング）は別スレッドへ切り出すため、次に
-//! キューへ積まれた停止要求の処理を待たせない（発話中でも停止を即座に
-//! 受け付けられる、という上記の要件を壊さない）。
-//!
-//! アプリ終了時の [`shutdown`] も同じキューへ積む（`StopAndAck`）ことで、
-//! 「終了直前に発送されまだ処理されていない発話要求」より必ず後に停止が
-//! 実行されることを保証する（codex-review 指摘: 「終了時の shutdown にも
-//! 同じ順序保証が必要」）。
-//!
-//! # Activity 再生成と完了の配送（#881 の判断）
-//!
-//! [`run_speak`] が `wait_outcome` を待つために切り出す別スレッドは、要求元の
-//! `ProxyApp` が持つ `CompletionSender` を clone して持ち出す（push 型）。Android で
-//! Activity が再生成される（`configChanges` で止められない再生成。回転や
-//! uiMode / locale は抑止済み）と `ProxyApp` ごと作り直されるため、持ち出し済み sender は旧
-//! チャンネルを指したまま実送信は `let _ =` で無視される。
-//!
-//! ファイル選択（`fandhe-cap-file-picker`、#871）と異なり pull 型へは寄せない判断をした。
-//! 理由: Java `TtsHelper.detach`（`TtsLifecycle.onHostDestroyed`）は `speakingRequest` を
-//! `take` で読み、発話中であれば `onStop` を待たず即座に
-//! `nativeOnTtsResult` を呼んで確定させる（`detach` 実装参照）。これにより旧 sender へ送られる完了は必ず「Java が既に確定させた
-//! 結果」であり、新 `ProxyApp` の画面は再生成後 `speak_text: None` から始まる。
-//! [`fandhe_core::screens::tts_speak::finish_speak`] は `speak_text.is_none()`
-//! のとき完了を無視するため no-op で、実害は「読み上げました」の文言が新画面に
-//! 出ない既知の天井のみ（停止ボタンは新 Activity の `TextToSpeech` に対して
-//! 正しく機能する）。pull 型へ寄せて復元するには `finish_speak` が要求する
-//! `generation` 照合を `fandhe-core` 側に世代付き復元 API として追加する必要があり
-//! （コア変更を要する）、得られる利得（文言 1 つ）に見合わないと判断した。
+//! [`run_speak`] の待機スレッドは要求元の `CompletionSender` を clone して持ち出す（push 型）。Android で Activity が再生成される
+//! （`configChanges` で止められない再生成。回転や uiMode / locale は抑止済み）と、旧 sender への送信は `let _ =` で無視される。
+//! Java `TtsHelper.detach` が発話中の要求を `onStop` を待たず確定させ、新画面は `speak_text: None` から始まるため
+//! [`fandhe_core::screens::tts_speak::finish_speak`] は完了を無視する。既知の天井: 「読み上げました」の文言が新画面に出ない
+//! （停止ボタンは新 Activity の `TextToSpeech` に効く）。pull 型へ寄せるには `fandhe-core` に世代付き復元 API が要り、
+//! 文言 1 つの利得に見合わないため push 型のままにする。
 
 use std::sync::OnceLock;
 #[cfg(not(target_arch = "wasm32"))]
@@ -99,7 +49,7 @@ use fandhe_runtime::CompletionSender;
 
 /// プロセス内で共有する TTS 実装（接続失敗はエラーとして保持する）。
 ///
-/// `CommandTts` は前回の子プロセスを `Mutex<Option<Child>>` で保持し続けるため、
+/// `CommandTts` は前回の子プロセスを `Mutex<Option<(u64, Child)>>` で保持し続けるため、
 /// ハンドルを作り直さず 1 個だけ使い回す（`crate::contract::CommandTts` の doc 参照）。
 static TTS: OnceLock<Result<Box<dyn Tts>, String>> = OnceLock::new();
 
@@ -108,12 +58,11 @@ const UNAVAILABLE: &str = "この環境では読み上げを使えません";
 
 /// 実行対象プラットフォームに応じた `Tts` 実装を返す。
 ///
-/// **接続失敗を成功として偽装しない**（`fandhe-cap-clipboard` の `driver.rs` と同じ判断、
-/// #859 の P1 指摘・親 #864 の再発防止点）。iOS/Android は #866 で
-/// `IosTts`/`AndroidTts` を配線したため常に接続できる（初期化自体が失敗しない
+/// **接続失敗を成功として偽装しない**（`fandhe-cap-clipboard` の `driver.rs` と同じ判断）。
+/// iOS/Android は `IosTts`/`AndroidTts` で常に接続できる（初期化自体が失敗しない
 /// 構成、実際の発話成否は `Tts::speak`/`wait_outcome` の戻り値で個別に判定する）。
-/// Web（wasm32）は `WebTts`（`SpeechSynthesis`、#1490）で常に接続できる。それ以外（macOS/Windows は `CommandTts`、
-/// Linux 等その他は未対応）は従来どおり `CommandTts::new()` の成否に従う。
+/// Web（wasm32）は `WebTts`（`SpeechSynthesis`）で常に接続できる。それ以外（macOS/Windows は `CommandTts`、
+/// Linux 等その他は未対応）は `CommandTts::new()` の成否に従う。
 pub fn platform_tts() -> Result<&'static dyn Tts, &'static str> {
     register_teardown();
     let cached = TTS.get_or_init(|| {
@@ -152,15 +101,14 @@ fn to_message(e: TtsError) -> String {
 }
 
 /// [`command_queue`] へ積む要求。発話・停止いずれも唯一のワーカースレッド
-/// （[`spawn_worker`]）が受信順（FIFO）に処理するため、`Tts::speak`/`Tts::stop`
+/// （[`worker_loop`]）が受信順（FIFO）に処理するため、`Tts::speak`/`Tts::stop`
 /// の実行順序が発送順序と一致する（モジュール doc「OS 呼び出しを 1 本のキューで
 /// 順序保証する理由」参照）。
 #[cfg(not(target_arch = "wasm32"))]
 enum TtsCommand {
     /// 発話要求。`generation` は [`fandhe_core::screens::tts_speak::take_speak_request`]
     /// が返した世代番号で、[`finish_speak`] へそのまま引き渡して完了通知の照合に使う
-    /// （codex-review P1・Cursor Bugbot 指摘の是正:
-    /// `fandhe_core::screens::tts_speak` モジュール doc「完了通知を要求 ID（世代）で
+    /// （`fandhe_core::screens::tts_speak` モジュール doc「完了通知を要求 ID（世代）で
     /// 識別する理由」参照）。
     Speak {
         generation: u64,
@@ -233,23 +181,18 @@ fn worker_loop(
 /// アプリ終了時に共有 TTS の発話を止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる契約）。
 ///
 /// [`TTS`] は `static OnceLock` で保持しているため、プロセス終了時に `Drop`
-/// （`crate::contract::CommandTts` の子プロセス回収処理）が走らない
-/// （Rust の `static` は正常終了時に破棄されない仕様、codex-review P1 指摘）。
+/// （`crate::contract::CommandTts` の子プロセス回収処理）が走らない（Rust の `static` は正常終了時に破棄されない）。
 /// ウィンドウを閉じても子プロセス（`say`/PowerShell）が発話を続けたまま
 /// プロセスだけ終了するのを防ぐため、`on_exit` から明示的に `stop()` する。
 ///
 /// キューがあるときは [`command_queue`] 経由で発送する（直接 `TTS.get()` を呼んで即座に止めない。キューが無いときの例外は後述）。
-/// 終了直前に発送されまだワーカーが処理していない発話要求がキューに残っている
-/// ケースで、この停止が先に実行されて子プロセス未登録のまま成功してしまうと
-/// （＝停止直後に発話要求が実際の子プロセスを起動する）意味がない（codex-review
-/// 指摘「終了時の shutdown にも同じ順序保証が必要」）。FIFO キューへ積み、
-/// ワーカーが実際に処理し終える（＝先行する発話要求の `Tts::speak` 呼び出しが
-/// 既に終わっている）まで待ってから戻る。
+/// 未処理の発話要求より先に止めると、停止直後にその要求が子プロセスを起動するため、FIFO キューへ積み、
+/// ワーカーが処理し終える（＝先行する発話要求の `Tts::speak` 呼び出しが終わっている）まで待ってから戻る。
 ///
 /// まだキューが 1 度も使われていない（[`COMMAND_QUEUE`] が `None`）場合、画面の effect は
 /// 発話も停止も発送していない。ただし公開入口 [`platform_tts`] から直接 `speak` された発話は
 /// キューを通らないため、初期化済みの TTS があればその場で `stop` する（未初期化なら何もしない）。
-/// 応答待ちには上限（2 秒）を設け、ワーカーが `wait_outcome` の長時間ポーリングで
+/// 応答待ちには上限（2 秒）を設け、ワーカーが先行する要求の `Tts::speak`/`Tts::stop` で
 /// 詰まっている場合でもプロセス終了処理自体をブロックし続けない。
 pub fn shutdown() {
     // wasm32 はキュー（ワーカースレッド）を持たない。ページの発話を止める（`WebTts` と DOM 出力の画面の両方に届く）。
@@ -309,7 +252,7 @@ fn dispatch_stop(state: &TtsSpeakState, sender: &CompletionSender<TtsSpeakState>
 ///
 /// Android の Activity 再生成時、`wait_outcome` から戻った完了は旧 `ProxyApp` の
 /// sender へ送られ無視される（`onDestroy` が既に確定させているため実結果は
-/// 不要、モジュール doc「Activity 再生成と完了の配送（#881 の判断）」参照）。
+/// 不要、モジュール doc「Activity 再生成と完了の配送」参照）。
 #[cfg(not(target_arch = "wasm32"))]
 fn run_speak(
     tts: &'static dyn Tts,
@@ -489,7 +432,7 @@ mod tests {
         }
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");
@@ -536,8 +479,7 @@ mod tests {
 
     #[test]
     fn dispatch_stop_can_fire_while_speak_is_dispatched() {
-        // codex-review P1・Cursor Bugbot 指摘の是正: 発話が発送済み（進行中）
-        // でも停止要求は独立に発送できる。
+        // 発話が発送済み（進行中）でも停止要求は独立に発送できる。
         let (sender, rx) = sender_with_channel();
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "発話テスト".to_string());
@@ -644,20 +586,16 @@ mod tests {
 
     #[test]
     fn worker_loop_serializes_speak_and_stop_in_enqueue_order() {
-        // codex-review P1 指摘の再発防止: 発話・停止をそれぞれ独立した
-        // `std::thread::spawn` で扱っていた旧版は、spawn した順序と実際に
-        // スケジューラが `Tts::speak`/`Tts::stop` を実行する順序が一致する
-        // 保証が無く、発話の直後に停止を発送しても停止が先に実行されてしまう
-        // 競合があった。`worker_loop` は 1 本の FIFO チャンネルから受信した
-        // 順にこの 2 つを同じスレッドで逐次呼ぶため、発送順序と実行順序が
-        // 必ず一致することを固定する。
+        // 発話・停止を別々のスレッドで呼ぶと実行順が発送順とずれ、発話直後の停止が先に走り得る。
+        // `worker_loop` は 1 本の FIFO チャンネルから受信した順に同じスレッドで逐次呼ぶため、
+        // 発送順序と実行順序が必ず一致することを固定する。
         struct OrderRecordingTts {
             order: std::sync::Mutex<Vec<&'static str>>,
         }
         impl Tts for OrderRecordingTts {
             fn speak(&self, _text: &str) -> Result<u64, TtsError> {
                 // 「まだ子プロセスを起動していない」隙間を模して記録前に少し待つ
-                // （旧版はこの隙間で停止スレッドが先に走ってしまった）。
+                // （順序が守られないと、この隙間で停止が先に走る）。
                 std::thread::sleep(std::time::Duration::from_millis(30));
                 self.order
                     .lock()
@@ -709,7 +647,7 @@ mod tests {
     #[test]
     fn platform_tts_reports_failure_instead_of_faking_success() {
         // 接続できた場合は発話できること、できない場合（Linux CI・想定外環境）は
-        // ダミーで成功を装わずエラーを返すことを確認する（#859 の P1 指摘と同型の担保）。
+        // ダミーで成功を装わずエラーを返すことを確認する。
         match platform_tts() {
             Ok(tts) => assert!(tts.speak("fandhe tts self check").is_ok()),
             Err(message) => assert_eq!(message, UNAVAILABLE),
@@ -719,7 +657,7 @@ mod tests {
     #[test]
     fn shutdown_does_not_panic_before_connection() {
         // まだ `platform_tts()` を呼んでいない（`TTS.get()` が `None`）プロセスで
-        // `on_exit` から呼ばれても panic しないことの固定（codex-review P1 指摘の是正）。
+        // `on_exit` から呼ばれても panic しないことの固定。
         // `TTS` はプロセス内で共有される static のため、他テストが先に初期化済みの
         // 場合は分岐が変わるだけで、いずれの場合も panic しないことを見る。
         shutdown();
@@ -728,8 +666,7 @@ mod tests {
     #[test]
     fn tts_speak_effect_completes_without_blocking_caller() {
         // UI スレッド解放の固定: `tts_speak_effect` 自体は `STARTUP_FAILURE_GRACE`
-        // （200ms）分ブロックせずに戻ることを確認する（codex-review P1・Cursor Bugbot
-        // 指摘の是正）。実際の発話完了は別スレッドから非同期に届く。
+        // （200ms）分ブロックせずに戻ることを確認する。実際の発話完了は別スレッドから非同期に届く。
         let (sender, rx) = sender_with_channel();
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "非同期テスト".to_string());
@@ -754,12 +691,10 @@ mod tests {
 
     #[test]
     fn tts_speak_effect_dispatches_stop_in_same_frame_as_in_flight_speak() {
-        // codex-review P1・Cursor Bugbot 指摘の是正の統合確認: 発話を発送した
-        // 直後のフレームで停止要求を立てても、同じ `tts_speak_effect` 呼び出しで
-        // 停止側の `mark_stop_dispatched` が届く（発話完了を待たされない）。
-        // 本テストはプロセス共有の `COMMAND_QUEUE`（実ワーカースレッド）を経由する
-        // 統合確認であり、ワーカーの発話完了（`finish_speak`）が同じチャンネルへ
-        // 混入することがある（#966）。
+        // 統合確認: 発話を発送した直後のフレームで停止要求を立てても、同じ `tts_speak_effect`
+        // 呼び出しで停止側の `mark_stop_dispatched` が届く（発話完了を待たされない）。
+        // プロセス共有の `COMMAND_QUEUE`（実ワーカースレッド）を経由するため、ワーカーの
+        // 発話完了（`finish_speak`）が同じチャンネルへ混入することがある（#966）。
         let (sender, rx) = sender_with_channel();
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "長い発話".to_string());
@@ -771,13 +706,8 @@ mod tests {
         stop(&mut state);
         assert!(state.speak_text.is_none(), "停止で発話要求は打ち切られる");
 
-        // `tts_speak_effect` の呼び出し自体（`dispatch_stop` の同期送信のみで
-        // 完結する）が発話完了を待ってブロックしていないかは、下の try_recv
-        // ループでは検出できない（呼び出しがブロックして戻っても、戻った時点で
-        // 完了がチャンネルに揃っていればループはそのまま通過してしまう。
-        // codex-review P2 指摘 #976 の是正）。呼び出し自体の経過時間で
-        // 独立に確認する。呼び出し後の完了混入待ち（下の try_recv ループ）とは
-        // 別物のため、このタイマーは呼び出しの前後だけを計測する。
+        // 呼び出し自体が発話完了を待ってブロックしていないかは、下の try_recv ループでは
+        // 検出できない（戻った時点で完了が揃っていれば通過する）ため、呼び出しの前後だけを計測する。
         let started = std::time::Instant::now();
         tts_speak_effect(&state, &sender);
         assert!(
