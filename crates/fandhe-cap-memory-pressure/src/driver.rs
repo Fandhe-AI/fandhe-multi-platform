@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #179）型サンプル「メモリ逼迫・負荷」（Issue #911）の effect ドライバ。
+//! 型サンプル「メモリ逼迫・負荷」の effect ドライバ。
 //! `fandhe_core::screens::memory_pressure_show`（端末依存ゼロ）の要求を `take_init` / `take_start` で
 //! 観測し、`crate::contract::MemoryPressure` を呼んで、結果を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
@@ -6,13 +6,12 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_memory_pressure`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `macos_memory_pressure`、Windows: `windows_memory_pressure`（いずれも
-//! #911）、iOS: `ios_memory_pressure`、Android: `android_memory_pressure`）。それ以外（Linux 等）は
-//! `UnsupportedMemoryPressure` 固定で、ダミーの成功実装へは倒さない。Web（#1507 で `fandhe-web-dom` から移した）は
-//! [`platform_memory_pressure`] の wasm32 分岐が
-//! `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `memory_pressure_show_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）を持つ。どちらも先頭で `register_teardown()` を呼ぶ。OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。
+//! [`platform_memory_pressure`] の cfg 分岐が全対象 OS を網羅し、各 OS は `implementation()` を持つ
+//! モジュール（macOS: `macos`、Windows: `windows`、iOS: `ios`、Android: `android`）を呼ぶ。それ以外
+//! （Linux 等）は `UnsupportedMemoryPressure` 固定で、ダミーの成功実装へは倒さない。Web は
+//! [`platform_memory_pressure`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
+//! `memory_pressure_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。どちらも先頭で
+//! `register_teardown()` を呼ぶ。OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。
 //! macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_memory_pressure_fire` を使う。
 //!
 //! # 方式と並行性
@@ -378,7 +377,7 @@ pub fn memory_pressure_show_effect(state: &MemoryPressureShowState, sender: &Sen
     drive(state, sender, &ACTIVE, platform_memory_pressure().as_ref());
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("memory-pressure")
@@ -568,7 +567,7 @@ mod web_screen {
     }
 
     /// マウントごとに 1 回、pagehide を登録する。bfcache 入りで止めて Left にする（契約表 1）。
-    /// 復帰では再開しない（再開経路は画面の開始操作だけ、#1525）。
+    /// 復帰では再開しない（再開経路は画面の開始操作だけ）。
     fn ensure_pagehide(applier: &Applier<State>, id: u64) {
         let has = ENTRIES.with(|m| m.borrow().get(&id).is_some_and(|e| e.pagehide.is_some()));
         if has {

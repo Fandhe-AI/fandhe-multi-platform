@@ -1,4 +1,4 @@
-//! アプリの前面・背面・凍結の Web 実装（親 #178、Issue #896。#1507 で `fandhe-web-dom` から機能 crate へ移した）。
+//! アプリの前面・背面・凍結の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ購読の仕組み（[`subscribe`]）を使う。
 //! - 同期の入口 [`WebAppLifecycle`]: `driver::platform_app_lifecycle()` の wasm32 分岐が返す。

@@ -1,5 +1,4 @@
-//! Android の位置を契約の座標（開始地点が原点・y 上・右手系・-z が前方）へ写す（Issue #1702、
-//! `docs/architecture/android-ar.md` 5 節）。ARCore の世界座標は y 上だが、原点と x/z の向きが開始の姿勢と一致する
+//! Android の位置を契約の座標（開始地点が原点・y 上・右手系・-z が前方）へ写す（`docs/architecture/android-ar.md` 5 節）。ARCore の世界座標は y 上だが、原点と x/z の向きが開始の姿勢と一致する
 //! 保証が無いため、(再)開始ごとに最初の `TRACKING` の値から平行移動と鉛直軸まわりの向きを取り直す。
 //! 呼び出し元は Android の実装（`android.rs`）で、原点はそこの 1 か所（`Mutex`）だけに持つ。OS に触れない純関数。
 
@@ -35,7 +34,7 @@ pub(crate) fn to_start_frame(
         _ => {
             *origin = None;
             let len = f[0].hypot(f[1]);
-            // NaN・無限大も弾く（無限大を通すと `heading` が NaN になり、その `epoch` の間戻らない。#1708）。
+            // NaN・無限大も弾く（無限大を通すと `heading` が NaN になり、その `epoch` の間戻らない）。
             if !len.is_finite() || len < MIN_HEADING_LEN {
                 return None;
             }

@@ -1,4 +1,4 @@
-//! Android 向けメモリ逼迫の通知実装（Issue #913、親 #179。共通コアと macOS / Windows は #911）。
+//! Android 向けメモリ逼迫の通知実装。
 //! `driver.rs::platform_memory_pressure` の android 経路から UI スレッドで呼ばれ、
 //! `onTrimMemory(level)` を Java の `MemoryPressureHelper` 経由で受け、今の状態を
 //! `ActivityManager.MemoryInfo.lowMemory` で読む。契約は `crate::contract`。

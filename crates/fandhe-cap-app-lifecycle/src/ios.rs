@@ -1,4 +1,4 @@
-//! iOS 向けアプリの前面・背面の通知実装（Issue #894）。`ios/fandhe_ios_app_lifecycle.m`
+//! iOS 向けアプリの前面・背面の通知実装。`ios/fandhe_ios_app_lifecycle.m`
 //! （`UIScene` の通知。`build.rs` が iOS 分岐でコンパイルする）を
 //! `unsafe extern "C"` 3 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `driver.rs` の ios 経路から呼ばれ、契約は `crate::contract`。

@@ -1,4 +1,4 @@
-//! AR 表示の Web 実装（親 #90、Issue #309。#1520 で `fandhe-web-dom` から機能 crate へ移した）。
+//! AR 表示の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。WebXR のセッションはページに 1 本で、2 つの入口が同じものを読む。
 //! - 同期の入口 `WebAr`: `driver::platform_ar()` の wasm32 分岐が返す。`#[fandhe::main]`（egui の canvas）のアプリが

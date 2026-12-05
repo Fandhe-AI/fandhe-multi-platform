@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #90、Issue #307）「AR 表示」の effect ドライバ。
+//! 「AR 表示」の effect ドライバ。
 //! `fandhe_core::screens::ar_show`（端末依存ゼロ）の `wanted` の立ち上がりで
 //! `crate::contract::ArTracking::start`、立ち下がりで `stop` を呼び、実行中は
 //! [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -6,15 +6,14 @@
 //!
 //! 読んだら送信を省く分岐でも次回を必ず予約する（契約表 4）。失敗（開始失敗・読み取り失敗・期限切れ）
 //! を確定する前に必ず `stop()` する（契約表 3・9）。期限は単調時計（`Instant`）由来のミリ秒だけで測る。
-//! 差分: [`ArSample::AwaitingPermission`]（権限ダイアログ待ち）は期限に数えず、起点を捨てて待つ。
+//! compass-heading との違い: [`ArSample::AwaitingPermission`]（権限ダイアログ待ち）は期限に数えず、起点を捨てて待つ。
 //!
 //! 映像は `Reading` を得た読み取りでだけ `read_frame` で読み、検査して同じ世代の `apply_frame` で送る。
 //! 背景では映像を消す。
 //!
-//! dispatch（[`platform_ar`]）は全対象 OS の最終形。iOS は `ios.rs`（ARKit、Issue #308。
-//! 非対応端末は `Unsupported`）、Android は `android.rs`（ARCore、Issue #1702。ARCore の無い・非対応の端末は
-//! `Unsupported`）、Web（wasm32）は `src/web.rs` の `WebAr`（#1520 で `fandhe-web-dom` から移した）、
-//! 他 OS は対象外で `UnsupportedAr` 固定。
+//! dispatch（[`platform_ar`]）は全対象 OS を網羅する。iOS は `ios.rs`（ARKit。非対応端末は
+//! `Unsupported`）、Android は `android.rs`（ARCore。ARCore の無い・非対応の端末は
+//! `Unsupported`）、Web（wasm32）は `src/web.rs` の `WebAr`、他 OS は対象外で `UnsupportedAr` 固定。
 //!
 //! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
 //! `setInterval(READ_INTERVAL)` で `WebAr` を読み、期限は `performance.now()` で測る
@@ -319,7 +318,7 @@ pub fn ar_show_effect(state: &ArShowState, sender: &CompletionSender<ArShowState
     );
 }
 
-/// DOM 出力の画面の `p`（主表示・位置・水平面の 3 行）に出す文。値の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（主表示・位置・水平面の 3 行）に出す文。値の反映は全再構築せずこれだけを書き換える。
 /// Web は映像を `apply_frame` で送らないため、`p` の前に `img` は出ない。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::ar_show::ArShowState) -> Vec<String> {
@@ -480,7 +479,7 @@ mod web_screen {
                 }
                 Some((session, Step::Ended)) => applier.apply(move |s| apply_ended(s, session)),
                 Some((session, Step::Send(v))) => {
-                    // 全再構築すると「停止」の click が成立しないため、3 行の文だけを書き換える（#844）。
+                    // 全再構築すると「停止」の click が成立しないため、3 行の文だけを書き換える。
                     // 値の反映は `wanted` を変えず、ボタンは入れ替わらない。
                     applier.apply_in_place(
                         move |s| apply_reading(s, session, v),
@@ -680,7 +679,7 @@ mod tests {
         t0 + Duration::from_secs_f64(ms / 1000.0)
     }
 
-    /// 値の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 値の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn reading_patch_matches_full_render() {
         use fandhe_core::render_headless;

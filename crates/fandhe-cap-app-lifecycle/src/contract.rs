@@ -1,8 +1,7 @@
-//! Phase 11 の拡充ループ（親 #178、Issue #893）: アプリの前面・背面・凍結の出来事を OS の通知で
-//! 受け取る契約。`driver.rs`（effect ドライバ）が
-//! [`AppLifecycle::start`] で購読を開始し、各 OS 実装（macOS・Windows: #893、iOS: b-ios、Android:
-//! b-android）が本トレイトを実装する。それ以外の環境は [`UnsupportedAppLifecycle`] が非対応を返す。
-//! Web は `web.rs`（#1507 で `fandhe-web-dom` から移した）が本トレイトを実装する（下の「Web（wasm32）」）。
+//! アプリの前面・背面・凍結の出来事を OS の通知で受け取る契約。`driver.rs`（effect ドライバ）が
+//! [`AppLifecycle::start`] で購読を開始し、各 OS 実装（macOS・Windows・iOS・Android）が本トレイトを
+//! 実装する。それ以外の環境は [`UnsupportedAppLifecycle`] が非対応を返す。
+//! Web は `web.rs` が本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 出来事は OS の通知、今の状態は OS へ問い直す
 //!

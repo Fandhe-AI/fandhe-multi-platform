@@ -1,4 +1,4 @@
-//! Windows 向けアプリの前面・背面の通知実装（Issue #893、契約は `crate::contract`）。
+//! Windows 向けアプリの前面・背面の通知実装（契約は `crate::contract`）。
 //! `driver.rs` の dispatch から UI スレッドで呼ばれる。
 //!
 //! メインウィンドウ（`fandhe_platform_windows::window()`）へ `SetWindowSubclass` で観測専用のサブクラスを付け、

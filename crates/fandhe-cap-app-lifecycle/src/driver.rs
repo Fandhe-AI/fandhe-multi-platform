@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #178）型サンプル「アプリの前面・背面」（Issue #893）の effect ドライバ。
+//! 型サンプル「アプリの前面・背面」の effect ドライバ。
 //! `fandhe_core::screens::app_lifecycle_show`（端末依存ゼロ）の要求を `take_init` / `take_start` で
 //! 観測し、`crate::contract::AppLifecycle` を呼んで、結果を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
@@ -6,12 +6,12 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_app_lifecycle`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `macos_app_lifecycle`、Windows: `windows_app_lifecycle`（いずれも #893）、
-//! iOS: `ios_app_lifecycle`、Android: `android_app_lifecycle`）。それ以外（Linux 等）は `UnsupportedAppLifecycle` 固定で、ダミーの成功実装へは倒さない。
-//! Web（#1507 で `fandhe-web-dom` から移した）は
+//! [`platform_app_lifecycle`] の cfg 分岐が全対象 OS を網羅し、各 OS は `implementation()` を持つ
+//! モジュール（macOS: `macos`、Windows: `windows`、iOS: `ios`、Android: `android`）を呼ぶ。それ以外
+//! （Linux 等）は `UnsupportedAppLifecycle` 固定で、ダミーの成功実装へは倒さない。Web は
 //! [`platform_app_lifecycle`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
-//! `app_lifecycle_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。Web の購読は本ファイルの登録表を通らない。OS のコールバックは [`register`] で得た `id` を持ち、
+//! `app_lifecycle_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。Web の購読は本ファイルの
+//! 登録表を通らない。OS のコールバックは [`register`] で得た `id` を持ち、
 //! [`fire`] を呼ぶ。macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_app_lifecycle_fire` を使う。
 //!
 //! # 方式と並行性
@@ -389,7 +389,7 @@ pub fn app_lifecycle_show_effect(state: &AppLifecycleShowState, sender: &Sender)
 }
 
 /// 保持中の購読を止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。画面を離れる / 終了する
-/// とき、停止ボタンや次回の `drive` を待たずに guard と OS の購読を解放する（Issue #934）。
+/// とき、停止ボタンや次回の `drive` を待たずに guard と OS の購読を解放する。
 /// 解除はロックの外で行う（OS コールバックが同じロックを取りうるため）。
 ///
 /// wasm32 は購読をマウントが持ち、破棄は `on_mount_release` で行うため何もしない。
@@ -404,7 +404,7 @@ fn take_active(active: &Mutex<Option<ActiveSubscription>>) {
     drop(stale);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#934）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// effect の先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("app-lifecycle")
@@ -716,7 +716,7 @@ mod tests {
         }
     }
 
-    /// 登録表の画面破棄・終了処理が、停止ボタンや次の `drive` を待たずに [`ACTIVE`] の購読を外す（#934）。
+    /// 登録表の画面破棄・終了処理が、停止ボタンや次の `drive` を待たずに [`ACTIVE`] の購読を外す。
     /// [`ACTIVE`] を触るのはこの試験だけ（ほかは `Env::active` を使う）。
     #[test]
     fn teardown_releases_active_subscription() {

@@ -1,7 +1,6 @@
-//! iOS 向け AR 実装（Issue #308、親 #90 の (b-ios)）。`ios/fandhe_ios_ar.m`（ARKit の `ARSession`、
+//! iOS 向け AR 実装。`ios/fandhe_ios_ar.m`（ARKit の `ARSession`、
 //! 本 crate の `build.rs` が iOS ターゲットでコンパイルする）を `unsafe extern "C"` 3 関数で
-//! 呼ぶ。(a) のスタブを置き換えたもので、dispatch（`driver.rs`）・共通コア画面・trait 契約
-//! （`crate::contract`）は変えない。
+//! 呼ぶ。dispatch は `driver.rs`、trait 契約は `crate::contract`。
 //!
 //! `.m` は OS の生値と状態コードを返すだけで、範囲検査と契約値への写像は `crate::codes` が行う
 //! （Android と共有する。下の試験が iOS から見た写像の挙動を固める）。
@@ -19,7 +18,7 @@
 //! - 守らない: 姿勢・アンカー・hit-test、OS 間の値の一致、複数プロセス、映像の向き・なめらかさ・
 //!   数値と同じフレーム由来であること・色の厳密さ
 //!
-//! # カメラ映像（Issue #1009）
+//! # カメラ映像
 //!
 //! `read_frame` は driver の 100 ms pull に相乗りして `.m` の `fandhe_ios_ar_read_frame` を呼ぶ。
 //! `.m` は main 限定で `currentFrame.capturedImage`（二面 YCbCr 4:2:0 full range）を lock し、生の面を

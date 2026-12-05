@@ -1,4 +1,4 @@
-//! iOS 向けメモリ逼迫の通知実装（Issue #912）。`ios/fandhe_ios_memory_pressure.m`
+//! iOS 向けメモリ逼迫の通知実装。`ios/fandhe_ios_memory_pressure.m`
 //! （メモリ警告の main キュー observer と `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE`。`build.rs` が iOS 分岐で
 //! コンパイルする）を `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの呼び出しに
 //! 閉じ `// SAFETY:` で契約を明記する。`driver.rs` の ios 経路から呼ばれ、
