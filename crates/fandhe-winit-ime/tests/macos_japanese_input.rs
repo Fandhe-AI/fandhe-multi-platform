@@ -1,8 +1,7 @@
 //! macOS 日本語入力（かな漢字変換）動作のシミュレーション結合テスト
-//! （TASK-8.5-S10 / REQ-8 / M3、Issue #191）。
+//! （TASK-8.5-S10 / REQ-8 / M3）。
 //!
-//! 親 issue #181（TASK-8.5「IME 統合実装」）配下、S9（#190）が winit
-//! macOS バックエンドのソースコードレベルで確定させた実イベント列・実挙動を、
+//! S9 が winit macOS バックエンドのソースコードレベルで確定させた実イベント列・実挙動を、
 //! 本クレートの変換レイヤ（[`fandhe_winit_ime::ime_event_from_winit`] /
 //! [`fandhe_winit_ime::apply_ime_request`]）→ `fandhe-core` のコンポジション状態モデル
 //! （[`fandhe_core::TextFieldWidget::apply_ime`] / [`fandhe_core::ui::ime_cursor_area`]）
@@ -124,7 +123,7 @@ fn kana_kanji_conversion_reaches_commit_without_preedit_leak() {
 
     // 変換候補「日本語」を選択（カーソル範囲付き）。winit の Preedit カーソルは UTF-8
     // バイトオフセットであり、「日本語」の各文字は 3 バイトなので全選択は (0, 9) となる
-    // （Bugbot 指摘対応: (0, 3) では先頭 1 文字分しか選択されず S9 §3 表 #6 を再現できない）。
+    // （(0, 3) では先頭 1 文字分しか選択されず S9 §3 表 #6 を再現できない）。
     let event = ime_event_from_winit(Ime::Preedit("日本語".to_string(), Some((0, 9))));
     field.apply_ime(event);
     assert_eq!(field.buffer(), "");

@@ -1,5 +1,5 @@
 //! `ImePurpose::Password` の学習・予測変換抑止をプラットフォーム API で代替担保する
-//! ための状態機械（Issue #586）。
+//! ための状態機械。
 //!
 //! `crate::lib` の `apply_ime_request`（`SetPurpose` を winit へ委譲するのみ）とは独立した
 //! 経路として並列に呼び出す（呼び出し側契約は [`SensitiveInputTracker::observe`] 参照）。
@@ -11,7 +11,7 @@
 //! [`crate::macos_secure_input`]）へ伝える。
 //!
 //! `ImeRequest::SetEnabled` を Password に紐づけて直接送出する方式は採らない
-//! （iOS/Android ではソフトウェアキーボードごと隠れるため、PR #457）。
+//! （iOS/Android ではソフトウェアキーボードごと隠れるため）。
 //! 本モジュールは `fandhe-core` 側の `SetEnabled` 契約には一切干渉しない（観測のみ）。
 
 use fandhe_core::ui::{ImePurpose, ImeRequest};
@@ -65,7 +65,7 @@ impl SensitiveInputTracker {
         match request {
             ImeRequest::SetPurpose(purpose) => self.purpose = (*purpose).into(),
             ImeRequest::SetEnabled(enabled) => self.enabled = *enabled,
-            // フォーカス遷移の帰属セッション識別（Issue #587、`session` モジュール参照）
+            // フォーカス遷移の帰属セッション識別（`session` モジュール参照）
             // のみに関わる要求で、Password 抑止状態（purpose/enabled）を変更しない。
             ImeRequest::SetCursorArea { .. } | ImeRequest::BeginSession(_) => return None,
         }
@@ -79,8 +79,8 @@ impl SensitiveInputTracker {
     }
 
     /// [`Self::observe`] が `Some(requested_active)` を返した後、呼び出し側が実際に
-    /// [`apply_sensitive_input`] を呼んだ結果を報告する契約（Issue #586。
-    /// `requested_active` は `observe` の戻り値をそのまま渡す）。
+    /// [`apply_sensitive_input`] を呼んだ結果を報告する契約（`requested_active` は
+    /// `observe` の戻り値をそのまま渡す）。
     ///
     /// - `requested_active: true`（有効化）が失敗した場合: `active` を実際の状態（無効）へ
     ///   戻し、「保護済み」という誤った前提での処理継続や、対応しない `disable()` の発行
@@ -119,8 +119,8 @@ impl Drop for SensitiveInputTracker {
 /// 戻り値は「要求どおりの状態に実際に到達したか」（`active: true` を要求して
 /// `EnableSecureEventInput` が成功したか、`active: false` を要求して
 /// `DisableSecureEventInput` が成功したか）。この戻り値と渡した `active` は
-/// [`SensitiveInputTracker::record_apply_result`] へそのまま渡す契約とする（Issue #586。
-/// 無効化側の失敗を握りつぶすと、`DisableSecureEventInput` が実際には失敗しても
+/// [`SensitiveInputTracker::record_apply_result`] へそのまま渡す契約とする（無効化側の
+/// 失敗を握りつぶすと、`DisableSecureEventInput` が実際には失敗しても
 /// プロセス全体の SecureEventInput ロックが残存したまま tracker は成功済みとみなし
 /// 再試行されなくなる）。非対応プラットフォームでは抑止できていない実態を反映し
 /// `false` を返す。

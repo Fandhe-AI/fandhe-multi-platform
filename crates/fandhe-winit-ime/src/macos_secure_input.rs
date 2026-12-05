@@ -1,6 +1,6 @@
 //! macOS 専用: Carbon HIToolbox の SecureEventInput（`NSSecureTextField` が内部で使う機構と
 //! 同じ API）で、パスワードフィールドのフォーカス中に IME の学習・予測変換・他プロセスの
-//! キー入力傍受を抑止する（Issue #586、`crate::sensitive_input::SensitiveInputTracker` から
+//! キー入力傍受を抑止する（`crate::sensitive_input::SensitiveInputTracker` から
 //! 呼ばれる。呼び出し側は enable/disable を 1:1 で対にする契約を守る責務を持つ）。
 //!
 //! # unsafe 境界
@@ -26,8 +26,8 @@ extern "C" {
     fn IsSecureEventInputEnabled() -> Boolean;
 }
 
-/// [`enable`] が `EnableSecureEventInput()` の失敗を検知したことを表すエラー
-/// （codex-review P1 対応、Issue #586）。権限不足等で有効化が実効を持たなかった場合に
+/// [`enable`] が `EnableSecureEventInput()` の失敗を検知したことを表すエラー。
+/// 権限不足等で有効化が実効を持たなかった場合に
 /// 「パスワード入力が保護された」という誤った前提で処理を続行させないための型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("EnableSecureEventInput failed (OSStatus={0})")]
@@ -55,8 +55,8 @@ pub fn enable() -> Result<(), EnableSecureEventInputError> {
     }
 }
 
-/// [`disable`] が `DisableSecureEventInput()` の失敗を検知したことを表すエラー
-/// （codex-review P1 対応、Issue #586）。無効化に失敗した場合、プロセス全体の
+/// [`disable`] が `DisableSecureEventInput()` の失敗を検知したことを表すエラー。
+/// 無効化に失敗した場合、プロセス全体の
 /// SecureEventInput ロックが（他アプリの IME 入力も含め）残存しうるため、
 /// 成功したものとして状態機械を進めてはならない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
