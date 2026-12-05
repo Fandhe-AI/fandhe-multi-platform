@@ -1,6 +1,5 @@
-//! iOS 向け画面キャプチャの検知実装（Issue #583、親 #120）。
-//! `driver` の iOS 経路が `implementation()` を呼ぶ（dispatch・共通コア画面・
-//! 文言は #582 で確定済みで触らない）。
+//! iOS 向け画面キャプチャの検知実装。
+//! `driver` の iOS 経路が `implementation()` を呼ぶ。
 //!
 //! iOS に防止の公式 API は無い。録画・ミラーリングは `ios/fandhe_ios_capture_protection.m` が
 //! `sceneCaptureState`（iOS 17+）を pull で読み、スクリーンショットは同 `.m` が通知 observer を

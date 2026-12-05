@@ -1,15 +1,15 @@
-//! Phase 11 の拡充ループ（親 #181、Issue #903）型サンプル「アプリ・端末の識別子」の effect ドライバ。
+//! アプリ・端末の識別子の effect ドライバ。
 //! `fandhe_core::screens::device_identifier_show`（端末依存ゼロ）の要求を `take_request` で観測し、
 //! `DeviceIdentifier`（`crate::contract`） を UI スレッドから同期で 1 回だけ読んで、
 //! 伏せた結果（末尾 4 文字と文字数）だけを `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる）。契約の SSOT は
-//! `crate::contract`。機能 crate へ移行済み（Issue #1183）で、`fandhe_core::screens` を参照してよいのは本ファイルだけ。
+//! `crate::contract`。`fandhe_core::screens` を参照してよいのは本ファイルだけ。
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_device_identifier`] の cfg 分岐が全対象 OS の最終形で、iOS（`crate::ios`、
+//! [`platform_device_identifier`] の cfg 分岐が全対象 OS を担い、iOS（`crate::ios`、
 //! `UIDevice.identifierForVendor`）と Android（`crate::android`、`Settings.Secure.ANDROID_ID`）
-//! は #904 で実体になっている。
+//! の実装を返す。
 //! それ以外（macOS・Windows・Linux・Web）は対応表で `no` のため `Unsupported` 固定で、成功には届かない。
 //! 識別子の全体（`DeviceId`）はここで捨てて画面へ渡さない。ログ出力はしない。
 

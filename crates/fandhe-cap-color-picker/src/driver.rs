@@ -1,22 +1,19 @@
-//! Phase 11 の拡充ループ型サンプル「システムの色選択ダイアログ」（親 #184、Issue #941 (a)）の
-//! effect ドライバ。`fandhe_core::screens::color_picker_pick`（端末依存ゼロ）の要求を観測し、
+//! システムの色選択ダイアログの effect ドライバ。`fandhe_core::screens::color_picker_pick`（端末依存ゼロ）の要求を観測し、
 //! 結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。契約の SSOT は
 //! `crate::contract` のモジュール doc。
 //!
-//! # dispatch（最終形）
+//! # dispatch
 //!
 //! - macOS・iOS: コールバック型。pull 型 `bridge`（`RequestSlot` の facade）と [`drive_callback`]。
-//!   OS 別の `present` は macOS が `macos_color_picker`、iOS が `ios_color_picker`
-//! - Windows: `ColorPicker` トレイトを UI スレッドで同期に呼ぶ [`drive`]（`windows_color_picker`、
+//!   OS 別の `present` は macOS が `macos.rs`、iOS が `ios.rs`
+//! - Windows: `ColorPicker` トレイトを UI スレッドで同期に呼ぶ [`drive`]（`windows.rs`、
 //!   print と同じ同期モーダル）
 //! - Android・Linux: `UnsupportedColorPicker` で `Unsupported` を画面へ出す（成功にしない）
-//! - Web（wasm32）は #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の
+//! - Web（wasm32）: 公開入口の
 //!   [`begin_color_pick`] / [`poll_color_pick`] / [`discard_color_pick`] の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版
 //!   `color_picker_pick_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は slot を共有しない。
 //!   ネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）
-//!
-//! 後続の子（#942・#943）はこのファイルの dispatch・cfg・fallback を触らない。
 
 use crate::error::ColorPickerError;
 use fandhe_core::screens::color_picker_pick::{ColorPickerOutcome, ColorPickerState};
@@ -231,7 +228,7 @@ pub fn color_picker_pick_effect(
     drive(state, sender, platform_color_picker().as_ref());
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 /// やめて `Idle` へ戻った要求の input を閉じ、要求があれば `Picking` へ進めて開き、確定を `finish_pick` で反映する。
 /// 開く・検査は `web.rs`（画面の状態型に依存しない）、状態遷移はここが持つ（§8.1）。
 #[cfg(target_arch = "wasm32")]

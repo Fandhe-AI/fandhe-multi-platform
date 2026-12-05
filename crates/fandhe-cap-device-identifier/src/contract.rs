@@ -1,7 +1,7 @@
-//! Phase 11 の拡充ループ（親 #181、Issue #903）: アプリ・端末の識別子（iOS の IDFV、Android の
+//! アプリ・端末の識別子（iOS の IDFV、Android の
 //! `ANDROID_ID`）を 1 回読み、伏せて表示するための契約。`driver.rs`
-//! （移行前は `fandhe-egui-proxy` の `device/device_identifier.rs`）が「識別子を読む」押下時に [`DeviceIdentifier::read`] を 1 回だけ呼び、
-//! OS 実装（iOS・Android: #904）が本トレイトを実装する。macOS・Windows・Linux・Web は
+//! が「識別子を読む」押下時に [`DeviceIdentifier::read`] を 1 回だけ呼び、
+//! OS 実装（iOS・Android）が本トレイトを実装する。macOS・Windows・Linux・Web は
 //! 対応表で `no` のため [`UnsupportedDeviceIdentifier`] 固定。
 //!
 //! # 範囲
@@ -13,7 +13,7 @@
 //! - [`IdentifierRead::Identifier`]: OS の値
 //! - [`IdentifierRead::NotYetAvailable`]: iOS の `identifierForVendor` が nil（ロック直後など）。失敗にしない
 //! - `Err(DeviceIdentifierError::Internal)`: Android の null・空・例外、JNI 失敗、iOS の空文字
-//! - `Err(DeviceIdentifierError::Unsupported)`: 非対応 OS と実装前のスタブ
+//! - `Err(DeviceIdentifierError::Unsupported)`: 非対応 OS
 //!
 //! キャンセルと権限ダイアログの経路は無い。
 //!
@@ -38,7 +38,7 @@
 //! 並行性: UI スレッドの effect 1 本だけで、ワーカー・コールバック・購読を持たない。保留中の要求を
 //! 持たないため、Activity 再生成で破棄するものも無い。
 //!
-//! # 後続 OS 実装の要点（#904）
+//! # OS 実装の要点
 //!
 //! 権限・usage description・`<queries>`・privacy manifest は足さない。`ANDROID_ID` は minSdk 24 の全域で使える。
 
@@ -92,7 +92,7 @@ pub trait DeviceIdentifier: Send + Sync {
     fn read(&self) -> Result<IdentifierRead, DeviceIdentifierError>;
 }
 
-/// 非対応 OS・実装前のスタブ。常に `Unsupported`。
+/// 非対応 OS。常に `Unsupported`。
 pub struct UnsupportedDeviceIdentifier;
 
 impl DeviceIdentifier for UnsupportedDeviceIdentifier {

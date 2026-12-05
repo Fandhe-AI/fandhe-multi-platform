@@ -1,4 +1,4 @@
-//! Windows 向けシステムの色選択ダイアログ実装（Issue #941）。`ChooseColorW`（従来型の簡易ダイアログ）を
+//! Windows 向けシステムの色選択ダイアログ実装。`ChooseColorW`（従来型の簡易ダイアログ）を
 //! 固定の初期色で開き、OK で非 0 の `rgbResult`（`COLORREF` = `0x00bbggrr`）を受ける。
 //! `driver.rs` の Windows 経路から呼ばれ、契約は `crate::contract`。
 //! UI スレッドで同期に呼ぶ（print と同じ同期モーダル）。

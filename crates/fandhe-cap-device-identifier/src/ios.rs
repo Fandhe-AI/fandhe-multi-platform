@@ -1,7 +1,6 @@
-//! iOS 向けアプリ・端末の識別子実装（Issue #904、親 #181）。`driver.rs` の
+//! iOS 向けアプリ・端末の識別子実装。`driver.rs` の
 //! iOS 経路（`platform_device_identifier`）から呼ばれる。`ios/fandhe_ios_device_identifier.m`
-//! （`UIDevice.identifierForVendor`、本 crate の `build.rs` が iOS ターゲットでコンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。dispatch・共通コア画面・`registry.rs` は
-//! 変えない。契約は `crate::contract`。
+//! （`UIDevice.identifierForVendor`、本 crate の `build.rs` が iOS ターゲットでコンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。契約は `crate::contract`。
 //!
 //! `.m` の戻り値コードとバッファは [`from_raw`] で契約の値へ写す（ホストでテストできるよう
 //! モジュールは `cfg(any(ios, test))`）。

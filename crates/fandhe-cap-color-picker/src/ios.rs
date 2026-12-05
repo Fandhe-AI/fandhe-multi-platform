@@ -1,4 +1,4 @@
-//! iOS 向けシステムの色選択ダイアログ実装（Issue #942）。`driver.rs` の iOS 経路から
+//! iOS 向けシステムの色選択ダイアログ実装。`driver.rs` の iOS 経路から
 //! 呼ばれ、`ios/fandhe_ios_color_picker.m`（`UIColorPickerViewController`。`build.rs` が feature
 //! `device` 有効時のみコンパイルする）を `unsafe extern "C"` 1 関数（[`present`]）で呼ぶ。
 //! `unsafe` はこの呼び出しと受け口に閉じ `// SAFETY:` で契約を明記する

@@ -1,4 +1,4 @@
-//! システムの色選択ダイアログの契約（Phase 11 の拡充ループ、親 #184、Issue #941）。
+//! システムの色選択ダイアログの契約。
 //!
 //! 固定の初期色 [`INITIAL_RGB`] から OS 標準の色選択 UI で 1 色を選ばせ、sRGB の `#rrggbb` で返す。
 //! 呼び出し元は本 crate の effect ドライバ（`driver.rs`。macOS・Windows・iOS）と Web 実装（`web.rs`、下の「Web（wasm32）」）。
@@ -36,9 +36,9 @@
 //!
 //! # Web（wasm32）
 //!
-//! #1515 で Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した。
+//! Web の実装は本 crate の `web.rs`。
 //! `<input type="color">` の結果は `change` の後に届くため [`ColorPicker`] の同期の戻り値では返せず、同期の
-//! `platform_color_picker()` は wasm32 でも `Unsupported` のまま。macOS・iOS と同じく begin / poll を使い、discard を足した。
+//! `platform_color_picker()` は wasm32 でも `Unsupported` のまま。macOS・iOS と同じく begin / poll を使い、加えて discard を持つ。
 //!
 //! - 入口: `begin_color_pick` / `poll_color_pick` の wasm32 分岐と、全ターゲットにある `discard_color_pick(id) -> bool`。
 //!   wasm32 以外の discard は `false` で何もしない（macOS・iOS の動きを変えない）
@@ -51,9 +51,8 @@
 //! - `Cancelled` は返さない: `<input type="color">` は閉じた通知を出さず、色を変えずに閉じても `change` が来ない（上の「守らない」の
 //!   区別できない場合）。そのため要求は確定しないまま残り、呼び出し側が「やめる」の操作で `discard_color_pick` を呼ぶ。discard は
 //!   記録を捨て、土台の `close_input` で input と購読を外し、確定を待たずに次の begin を通す（ブラウザの選択画面は閉じない）
-//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `color_picker_pick`。マウントごと）と共有しない（#1512〜#1514 の
-//!   例外と同じ）
-//! - DOM 出力の画面の挙動（画面の「やめる」・世代の古い input の解放）は移す前と同じ。画面の破棄で土台がそのマウントの input を閉じる
+//! - 公開入口は自分だけの `RequestSlot` を持ち、画面（DOM 出力の `color_picker_pick`。マウントごと）と共有しない
+//! - DOM 出力の画面は「やめる」・世代の古い input の解放を行い、画面の破棄で土台がそのマウントの input を閉じる
 //! - 期限は張らない。`pagehide` でも閉じない。選んだ色・例外の `message` はログへ出さない
 
 use crate::error::ColorPickerError;
