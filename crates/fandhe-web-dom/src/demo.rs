@@ -1,5 +1,5 @@
 //! アクセシビリティ・SEO 要件の実ブラウザ確認用エントリポイント（`wasm32` 専用、
-//! TASK-4.4-S4 / Issue #82）。
+//! TASK-4.4-S4）。
 //!
 //! `super::mount` は wasm32 専用の実 DOM マウント層だが、`Screen<S>` を組み立てて
 //! `mount` へ渡す呼び出し元（本来はアプリ層、TASK-4.4-S3 の `RenderMode` 選択導線経由）が
@@ -282,7 +282,7 @@ pub fn mount_sample_screen(root_id: &str) -> Result<(), JsValue> {
     super::mount(root, sample_screen(), initial_state)
 }
 
-/// `root_id` が指す要素へ Phase 11 型サンプル「クリップボード」（Issue #859）を
+/// `root_id` が指す要素へ型サンプル「クリップボード」を
 /// マウントする検証専用エントリポイント。`fandhe_cap_clipboard::driver::clipboard_text_effect` を
 /// effect として渡すため、`navigator.clipboard` 経由のコピー → 貼り付けの往復が動く。
 ///
@@ -307,8 +307,8 @@ pub fn mount_clipboard_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ Phase 11 型サンプル「読み上げ」（Issue #867）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_tts::driver::tts_speak_effect`（#1490 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「読み上げ」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_tts::driver::tts_speak_effect`を
 /// effect として渡すため、`window.speechSynthesis` 経由の発話 → 停止が動く。
 ///
 /// 画面は `current_screen(&TtsSpeakState::default())`（= 要求なしの状態）で
@@ -331,8 +331,8 @@ pub fn mount_tts_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ Phase 11 型サンプル「ファイル選択」（Issue #875）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_file_picker::driver::file_pick_effect`（wasm32 版、#1515）を
+/// `root_id` が指す要素へ型サンプル「ファイル選択」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_file_picker::driver::file_pick_effect`（wasm32 版）を
 /// effect として渡すため、非表示 `<input type="file">` 経由の選択 → 読み取りが動く。
 ///
 /// 画面は `current_screen(&FilePickState::default())`（= 要求なしの状態）で固定する。
@@ -355,8 +355,8 @@ pub fn mount_file_pick_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ Phase 11 型サンプル「写真選択」（Issue #1103）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_photo_picker::driver::photo_pick_effect`（wasm32 版、#1515）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「写真選択」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_photo_picker::driver::photo_pick_effect`（wasm32 版）を effect として渡すため、
 /// `<input type="file" accept="image/*">` 経由の選択 → `createImageBitmap` での復号確認 →
 /// `<img src="blob:...">` 表示が動く。`root_id` が見つからなければエラーを返す。
 #[wasm_bindgen]
@@ -372,8 +372,8 @@ pub fn mount_photo_pick_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「動画の撮影」（Issue #824）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_video_capture::driver::video_capture_show_effect`（wasm32 版、#1515）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「動画の撮影」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_video_capture::driver::video_capture_show_effect`（wasm32 版）を effect として渡すため、
 /// `<input type="file" accept="video/*" capture="environment">` 経由の選択 →
 /// `<video>` の `loadedmetadata` での長さ・寸法の読み取りが動く。
 #[wasm_bindgen]
@@ -389,8 +389,8 @@ pub fn mount_video_capture_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「バーコード・QR 読み取り」（Issue #559）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_barcode_scan::driver::barcode_scan_effect`（wasm32 版、#1515）を effect として渡す。
+/// `root_id` が指す要素へ型サンプル「バーコード・QR 読み取り」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_barcode_scan::driver::barcode_scan_effect`（wasm32 版）を effect として渡す。
 #[wasm_bindgen]
 pub fn mount_barcode_scan_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -404,7 +404,7 @@ pub fn mount_barcode_scan_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「パスワード・ワンタイムコードの自動入力」（Issue #587）を
+/// `root_id` が指す要素へ型サンプル「パスワード・ワンタイムコードの自動入力」を
 /// マウントする検証専用エントリポイント。`fandhe_cap_autofill_otp::driver::autofill_otp_effect` を effect として渡す。
 #[wasm_bindgen]
 pub fn mount_otp_input_screen(root_id: &str) -> Result<(), JsValue> {
@@ -419,7 +419,7 @@ pub fn mount_otp_input_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「位置情報」（Issue #891）をマウントする検証専用
+/// `root_id` が指す要素へ型サンプル「位置情報」をマウントする検証専用
 /// エントリポイント。`fandhe_cap_location::driver::location_effect` を effect として渡すため、
 /// `navigator.geolocation.watchPosition` 経由の継続測位が動く。
 ///
@@ -443,7 +443,7 @@ pub fn mount_location_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「共有」（Issue #900）をマウントする検証専用
+/// `root_id` が指す要素へ型サンプル「共有」をマウントする検証専用
 /// エントリポイント。`fandhe_cap_share_sheet::driver::share_text_effect` を effect として渡すため、
 /// `navigator.share` 経由の共有シート表示 → 結果反映が動く。
 ///
@@ -467,8 +467,8 @@ pub fn mount_share_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「BLE スキャン」（Issue #1063）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_bluetooth_le::driver::ble_scan_effect`（#1511 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「BLE スキャン」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_bluetooth_le::driver::ble_scan_effect`を effect として渡すため、
 /// Web Bluetooth の `requestDevice` による 1 台選択 → 結果反映が動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -485,8 +485,8 @@ pub fn mount_ble_scan_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「USB・HID 機器」（親 #112、Issue #508）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_usb_device::driver::usb_device_show_effect`（#1511 で機能 crate へ移した）が WebUSB / WebHID の
+/// `root_id` が指す要素へ型サンプル「USB・HID 機器」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_usb_device::driver::usb_device_show_effect`が WebUSB / WebHID の
 /// `requestDevice` を駆動する。初期状態は要求なし（2 つの選択ボタンから始まる）。
 #[wasm_bindgen]
 pub fn mount_usb_device_show_screen(root_id: &str) -> Result<(), JsValue> {
@@ -500,8 +500,8 @@ pub fn mount_usb_device_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「シリアルポート」（親 #131、Issue #672）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_serial_port::driver::serial_port_show_effect`（#1511 で機能 crate へ移した）が Web Serial API の
+/// `root_id` が指す要素へ型サンプル「シリアルポート」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_serial_port::driver::serial_port_show_effect`が Web Serial API の
 /// `requestPort` と固定 1 行の往復を駆動する。初期状態は要求なし（ボタン「ポートを選んで往復」から始まる）。
 /// 処理中の二重押下は core 側で no-op になる。
 #[wasm_bindgen]
@@ -516,8 +516,8 @@ pub fn mount_serial_port_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「アプリの前面・背面」（親 #178、Issue #896）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_app_lifecycle::driver::app_lifecycle_show_effect`（#1507 で機能 crate へ移した）が focus / visibilitychange 等を購読する。
+/// `root_id` が指す要素へ型サンプル「アプリの前面・背面」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_app_lifecycle::driver::app_lifecycle_show_effect`が focus / visibilitychange 等を購読する。
 #[wasm_bindgen]
 pub fn mount_app_lifecycle_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -530,8 +530,8 @@ pub fn mount_app_lifecycle_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「メモリ逼迫・負荷」（親 #179、Issue #914）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_memory_pressure::driver::memory_pressure_show_effect`（#1507 で機能 crate へ移した）が Compute Pressure API を駆動する。
+/// `root_id` が指す要素へ型サンプル「メモリ逼迫・負荷」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_memory_pressure::driver::memory_pressure_show_effect`が Compute Pressure API を駆動する。
 #[wasm_bindgen]
 pub fn mount_memory_pressure_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -544,7 +544,7 @@ pub fn mount_memory_pressure_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ジャイロ・磁気・線形加速度」（親 #180、Issue #902）をマウントする検証専用
+/// `root_id` が指す要素へ型サンプル「ジャイロ・磁気・線形加速度」をマウントする検証専用
 /// エントリポイント。`fandhe_cap_motion_raw_sensors::driver::motion_raw_sensors_show_effect` が `devicemotion` を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、止められるよう「停止」を最初から足す
@@ -566,8 +566,8 @@ pub fn mount_motion_raw_sensors_show_screen(root_id: &str) -> Result<(), JsValue
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「スリープ・ロックの通知」（Issue #1063）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_sleep_lock_events::driver::sleep_lock_events_show_effect`（#1507 で機能 crate へ移した）が Idle Detection API を駆動する。
+/// `root_id` が指す要素へ型サンプル「スリープ・ロックの通知」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_sleep_lock_events::driver::sleep_lock_events_show_effect`が Idle Detection API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、状態でラベルを切り替える `current_screen` の単一ボタンは
 /// 使えない（受信中も「始める」のまま固定される）。開始と停止を別ボタンに固定する。どちらも状態に
@@ -596,8 +596,8 @@ pub fn mount_sleep_lock_events_show_screen(root_id: &str) -> Result<(), JsValue>
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「無操作時間の検知」（親 #125、Issue #632）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_user_idle::driver::user_idle_show_effect`（#1507 で機能 crate へ移した）が Idle Detection API を駆動する。
+/// `root_id` が指す要素へ型サンプル「無操作時間の検知」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_user_idle::driver::user_idle_show_effect`が Idle Detection API を駆動する。
 /// 許可ボタンは固定 Screen のため全状態で表示され、`request_watch` が再要求を担う。
 #[wasm_bindgen]
 pub fn mount_user_idle_show_screen(root_id: &str) -> Result<(), JsValue> {
@@ -611,8 +611,8 @@ pub fn mount_user_idle_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「連絡先を選ぶ」（Issue #1223）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_contacts::driver::contact_pick_effect`（#1511 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「連絡先を選ぶ」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_contacts::driver::contact_pick_effect`を effect として渡すため、
 /// Contact Picker API による 1 件選択 → 結果反映が動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -629,8 +629,8 @@ pub fn mount_contact_pick_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「生体認証」（Issue #909）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_biometric_auth::driver::biometric_check_effect`（#1510 で機能 crate へ移した）を effect として
+/// `root_id` が指す要素へ型サンプル「生体認証」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_biometric_auth::driver::biometric_check_effect`を effect として
 /// 渡すため、`navigator.credentials` 経由の WebAuthn 登録・認証 → 結果反映が動く。
 ///
 /// 画面は `current_screen(&BiometricCheckState::default())`（= 要求なしの状態）で
@@ -653,8 +653,8 @@ pub fn mount_biometric_check_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「文字サイズ追従」（Issue #915）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_dynamic_type::driver::text_scale_effect`（#1485 で機能 crate へ移した）を effect として
+/// `root_id` が指す要素へ型サンプル「文字サイズ追従」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_dynamic_type::driver::text_scale_effect`を effect として
 /// 渡すため、`getComputedStyle` 経由の既定フォントサイズ読み取り → 状態反映と、
 /// `ResizeObserver` 経由の再読込が動く。
 ///
@@ -676,8 +676,8 @@ pub fn mount_text_scale_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ゲームコントローラ」（Issue #936）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_gamepad::driver::gamepad_show_effect`（#1490 で機能 crate へ移した）を effect として
+/// `root_id` が指す要素へ型サンプル「ゲームコントローラ」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_gamepad::driver::gamepad_show_effect`を effect として
 /// 渡すため、`navigator.getGamepads()` 経由の毎フレームポーリングが動く。
 ///
 /// 画面は `current_screen(&GamepadShowState::default())`（= 未接続・代替入力状態）で
@@ -702,8 +702,8 @@ pub fn mount_gamepad_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「電源状態」（Issue #1277）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_power_state::driver::power_state_show_effect`（#1507 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「電源状態」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_power_state::driver::power_state_show_effect`を effect として渡すため、
 /// `navigator.getBattery()` 経由の 1 秒ごとの読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -721,8 +721,8 @@ pub fn mount_power_state_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「端末・OS 情報」（Issue #1307）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_device_info::driver::device_info_show_effect`（#1509 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「端末・OS 情報」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_device_info::driver::device_info_show_effect`を effect として渡すため、
 /// ボタン押下で `navigator.userAgentData` / `deviceMemory` 経由の読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -740,8 +740,8 @@ pub fn mount_device_info_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「音声デバイス」（Issue #1333）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_audio_devices::driver::audio_devices_show_effect`（#1509 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「音声デバイス」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_audio_devices::driver::audio_devices_show_effect`を effect として渡すため、
 /// 起動時と「再取得」で `enumerateDevices()` の読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -759,7 +759,7 @@ pub fn mount_audio_devices_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「画面のスポイト」（Issue #763）をマウントする検証専用
+/// `root_id` が指す要素へ型サンプル「画面のスポイト」をマウントする検証専用
 /// エントリポイント。`fandhe_cap_eye_dropper::driver::eye_dropper_pick_effect` を effect として渡す。
 /// 起動時には呼ばず、ボタン押下（ユーザー操作）の中で `EyeDropper.open()` が動く。
 ///
@@ -778,8 +778,8 @@ pub fn mount_eye_dropper_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「システムの色選択ダイアログ」（Issue #943）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_color_picker::driver::color_picker_pick_effect`（#1515 で機能 crate へ移した wasm32 版）を effect として渡す。
+/// `root_id` が指す要素へ型サンプル「システムの色選択ダイアログ」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_color_picker::driver::color_picker_pick_effect`（wasm32 版）を effect として渡す。
 /// 起動時には開かず、ボタン押下（ユーザー操作）の中で `<input type="color">` が開く。
 ///
 /// mount は画面を最初に 1 回しか組まず、ボタンは状態で出し分けられない。そのため
@@ -808,8 +808,8 @@ pub fn mount_color_picker_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「OS 搭載フォント」（Issue #1379）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_local_fonts::driver::local_fonts_show_effect`（#1509 で機能 crate へ移した）を effect として渡す。
+/// `root_id` が指す要素へ型サンプル「OS 搭載フォント」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_local_fonts::driver::local_fonts_show_effect`を effect として渡す。
 /// 起動時には読まず、ボタン押下で `queryLocalFonts()` の許可要求と 1 回読みが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -827,8 +827,8 @@ pub fn mount_local_fonts_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「複数ディスプレイ」（Issue #1344）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_multi_display::driver::multi_display_show_effect`（#1512 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「複数ディスプレイ」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_multi_display::driver::multi_display_show_effect`を effect として渡すため、
 /// ボタン押下で `getScreenDetails()` の許可要求と 1 秒ごとの読み取りが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -846,8 +846,8 @@ pub fn mount_multi_display_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ウィンドウ管理」（Issue #638）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_window_management::driver::window_management_show_effect`（#1485 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「ウィンドウ管理」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_window_management::driver::window_management_show_effect`を effect として渡すため、
 /// ボタン押下で `moveTo` / `resizeTo` の依頼と読み戻しが動く。
 ///
 /// `mount` はボタン構成を組み直さないため、マウント時に読んだ display-mode で画面を作る。
@@ -868,8 +868,8 @@ pub fn mount_window_management_show_screen(root_id: &str) -> Result<(), JsValue>
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「アクセシビリティ設定の追従」（Issue #1311）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_accessibility_prefs::driver::accessibility_prefs_show_effect`（#1485 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「アクセシビリティ設定の追従」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_accessibility_prefs::driver::accessibility_prefs_show_effect`を
 /// effect として渡すため、`matchMedia` 経由の 1 秒ごとの読み取りと丸の更新が動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -886,8 +886,8 @@ pub fn mount_accessibility_prefs_show_screen(root_id: &str) -> Result<(), JsValu
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「システムのアクセント色」（Issue #423）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_system_accent_color::driver::system_accent_color_show_effect`（#1485 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「システムのアクセント色」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_system_accent_color::driver::system_accent_color_show_effect`を
 /// effect として渡すため、CSS `AccentColor` の 1 秒ごとの読み直しが動く。
 /// 画面は「ブラウザが返した色」の注記付き（`system_accent_color_show_web_screen`）。
 ///
@@ -904,8 +904,8 @@ pub fn mount_system_accent_color_show_screen(root_id: &str) -> Result<(), JsValu
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「セーフエリア」（Issue #447）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_safe_area_insets::driver::safe_area_insets_show_effect`（#1485 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「セーフエリア」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_safe_area_insets::driver::safe_area_insets_show_effect`を effect として渡すため、
 /// CSS `env(safe-area-inset-*)` の 1 秒ごとの読み直しが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -921,8 +921,8 @@ pub fn mount_safe_area_insets_show_screen(root_id: &str) -> Result<(), JsValue> 
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「折りたたみの姿勢・ヒンジ」（Issue #724）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_foldable_posture::driver::foldable_posture_show_effect`（#1485 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「折りたたみの姿勢・ヒンジ」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_foldable_posture::driver::foldable_posture_show_effect`を effect として渡すため、
 /// Device Posture API と Viewport Segments API の 1 秒ごとの読み直しが動く。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -938,8 +938,8 @@ pub fn mount_foldable_posture_show_screen(root_id: &str) -> Result<(), JsValue> 
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ファイルの関連付け」（Issue #419）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_file_association::driver::file_association_show_effect`（Web 版、#1519 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「ファイルの関連付け」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_file_association::driver::file_association_show_effect`（Web 版）を
 /// effect として渡すため、インストール済み PWA から `.txt` を開くと `launchQueue` 経由で受信結果が出る。
 /// Web は登録操作が不要（manifest の `file_handlers` のみ）なので登録ボタンは足さない。
 ///
@@ -956,8 +956,8 @@ pub fn mount_file_association_show_screen(root_id: &str) -> Result<(), JsValue> 
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「マイク録音」（Issue #958）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_mic_record::driver::mic_record_effect`（Web 版、#1513 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「マイク録音」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_mic_record::driver::mic_record_effect`（Web 版）を
 /// effect として渡すため、`navigator.mediaDevices.getUserMedia` + `MediaRecorder` 経由の録音 → 停止が動く。
 ///
 /// 画面は `current_screen(&MicRecordState::default())`（= 待機状態、「録音開始」ボタン）で
@@ -979,8 +979,8 @@ pub fn mount_mic_record_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「画面の録画・キャプチャ」（Issue #1338）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_screen_capture::driver::screen_capture_effect`（#1513 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「画面の録画・キャプチャ」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_screen_capture::driver::screen_capture_effect`を effect として渡すため、
 /// `getDisplayMedia()` + `MediaRecorder` 経由の録画が動く。
 ///
 /// 「停止」ボタンは出ない（`mount` は `Screen<S>` を再構築しない、`mic_record` と同じ天井）。
@@ -998,9 +998,9 @@ pub fn mount_screen_capture_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「TSV 読み込み」（親 #979、Issue #981）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_file_picker::driver::tsv_import_effect`（wasm32 版、#1515）を effect として
-/// 渡すため、`file_pick`（Issue #875）と共有する非表示 `<input type="file">` 経由の
+/// `root_id` が指す要素へ型サンプル「TSV 読み込み」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_file_picker::driver::tsv_import_effect`（wasm32 版）を effect として
+/// 渡すため、`file_pick`と共有する非表示 `<input type="file">` 経由の
 /// 選択 → 読み取り → `fandhe_core::tsv::parse_tsv` での解析が動く。
 ///
 /// 画面は `current_screen(&TsvImportState::default())`（= 要求なしの状態）で固定する。
@@ -1024,7 +1024,7 @@ pub fn mount_tsv_import_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「HTTP 取得（GET 限定）」（Issue #985）をマウントする
+/// `root_id` が指す要素へ型サンプル「HTTP 取得（GET 限定）」をマウントする
 /// 検証専用エントリポイント。`fandhe_cap_http_get::driver::http_fetch_effect` を effect として
 /// 渡すため、ブラウザの `fetch`（Fetch API）経由の GET 取得が動く。
 ///
@@ -1049,7 +1049,7 @@ pub fn mount_http_fetch_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ端末機能「HTTP の送信」（Issue #1483）をマウントする検証専用エントリポイント。
+/// `root_id` が指す要素へ端末機能「HTTP の送信」をマウントする検証専用エントリポイント。
 /// `fandhe_cap_http_request::driver::http_request_effect` が公開の非同期の入口（ブラウザの `fetch`）で送る。
 /// 送信先は確認用のサーバー（`scripts/device/serve-http-echo.mjs`）。
 #[wasm_bindgen]
@@ -1065,9 +1065,9 @@ pub fn mount_http_request_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「メモ保存」（Issue #987）をマウントする検証専用
+/// `root_id` が指す要素へ型サンプル「メモ保存」をマウントする検証専用
 /// エントリポイント。`storage_note_screen()` は他画面と異なり effect を使わない（`localStorage` は同期 API）。
-/// 初期状態は `fandhe_cap_local_storage_kv::driver::storage_note_state`（Web は `localStorage`。#1490 で機能 crate へ移した）で、
+/// 初期状態は `fandhe_cap_local_storage_kv::driver::storage_note_state`（Web は `localStorage`）で、
 /// 保存済みメモの読み込みによる復元・保存・失敗表示は core 側の既存ロジックがそのまま処理する。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -1080,7 +1080,7 @@ pub fn mount_storage_note_screen(root_id: &str) -> Result<(), JsValue> {
     super::mount(root, storage_note_screen(), initial_state)
 }
 
-/// `root_id` が指す要素へ型サンプル「傾きで玉が転がる」（Issue #989）をマウントする
+/// `root_id` が指す要素へ型サンプル「傾きで玉が転がる」をマウントする
 /// 検証専用エントリポイント。`fandhe_cap_tilt_motion::driver::tilt_ball_effect` を effect として渡すため、
 /// `window` の `deviceorientation` 経由の継続取得と毎フレームの物理更新が動く。
 ///
@@ -1104,8 +1104,8 @@ pub fn mount_tilt_ball_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「カメラ撮影」（親 #990、Issue #991）をマウントする
-/// 検証専用エントリポイント。機能 crate の `camera_capture_effect`（wasm32 版、#1516）を effect
+/// `root_id` が指す要素へ型サンプル「カメラ撮影」をマウントする
+/// 検証専用エントリポイント。機能 crate の `camera_capture_effect`（wasm32 版）を effect
 /// として渡すため、`navigator.mediaDevices.getUserMedia` 経由の撮影 → サムネイル反映が動く。
 ///
 /// 画面は `current_screen(&CameraCaptureState::default())`（= 未撮影、「撮影」ボタン）で
@@ -1128,8 +1128,8 @@ pub fn mount_camera_capture_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「カメラのライブ映像・フレーム取得」（親 #168、Issue #815）を
-/// マウントする検証専用エントリポイント。機能 crate の `camera_preview_stream_show_effect`（wasm32 版、#1516）を
+/// `root_id` が指す要素へ型サンプル「カメラのライブ映像・フレーム取得」を
+/// マウントする検証専用エントリポイント。機能 crate の `camera_preview_stream_show_effect`（wasm32 版）を
 /// effect として渡すため、`getUserMedia` 経由の映像開始 → フレーム表示が動く。
 ///
 /// 起動時には映像を始めない（「映像を始める」ボタンの操作を起点にする）。画面は
@@ -1150,8 +1150,8 @@ pub fn mount_camera_preview_stream_show_screen(root_id: &str) -> Result<(), JsVa
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「通知」（親 #1003、Issue #1007）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_notification::driver::notification_send_effect`（#1509 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「通知」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_notification::driver::notification_send_effect`を
 /// effect として渡すため、`Notification`（Web Notifications API）経由の権限確認 → 表示が動く。
 ///
 /// 画面は `current_screen(&NotificationSendState::default())`（= 要求なしの状態、
@@ -1175,9 +1175,8 @@ pub fn mount_notification_send_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ドラッグ & ドロップ受け取り」（親 #1013、
-/// Issue #1017）をマウントする検証専用エントリポイント。
-/// `fandhe_cap_drag_drop::driver::drag_drop_effect`（#1521 で機能 crate へ移した）を effect として渡すため、`document` の
+/// `root_id` が指す要素へ型サンプル「ドラッグ & ドロップ受け取り」をマウントする検証専用エントリポイント。
+/// `fandhe_cap_drag_drop::driver::drag_drop_effect`を effect として渡すため、`document` の
 /// `dragenter`/`dragover`/`dragleave`/`drop`（HTML Drag and Drop API）経由の
 /// ホバー・受け取りが動く。
 ///
@@ -1200,7 +1199,7 @@ pub fn mount_drag_drop_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「設定」（Issue #993、UI 部品拡張の Web 配線検証用）を
+/// `root_id` が指す要素へ型サンプル「設定」（UI 部品拡張の Web 配線検証用）を
 /// マウントする検証専用エントリポイント。`settings_screen()` はネイティブ複製せず
 /// そのまま使い、`effect` は使わない（`storage_note` と同じ理由、`toggle_switch`/
 /// `Widget(Slider)`/`radio_button` の値変更は `fandhe_core::Widget::apply_value` 経由で
@@ -1227,8 +1226,8 @@ pub fn mount_settings_screen(root_id: &str) -> Result<(), JsValue> {
     super::mount(root, screen, SettingsState::default())
 }
 
-/// `root_id` が指す要素へ型サンプル「音声認識」（親 #1023、Issue #1027）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_speech_recognition::driver::speech_recognize_effect`（#1513 で機能 crate へ移した）を
+/// `root_id` が指す要素へ型サンプル「音声認識」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_speech_recognition::driver::speech_recognize_effect`を
 /// effect として渡すため、Web Speech API（`SpeechRecognition`/`webkitSpeechRecognition`）
 /// 経由の聞き取り → 結果反映が動く。
 ///
@@ -1252,13 +1251,13 @@ pub fn mount_speech_recognize_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「チェックボックス一覧」（親 #1036、Issue #1037）を
+/// `root_id` が指す要素へ型サンプル「チェックボックス一覧」を
 /// マウントする検証専用エントリポイント。`checkbox_list_screen()` は他画面と異なり
 /// effect を使わない（`storage_note`/`mount_settings_screen` と同じ理由、
 /// `Checkbox` の変更は `apply_value` 経由で core 側の setter がそのまま処理する）。
 ///
 /// `Node::List` は `dom_tree.rs` で `ul > li` へ変換され、子の `Node::Widget` も
-/// 再帰変換されるため（Issue #993）、追加配線なしで一覧の各行が
+/// 再帰変換されるため、追加配線なしで一覧の各行が
 /// `<input type="checkbox">` として表示・操作できる。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す
@@ -1270,7 +1269,7 @@ pub fn mount_checkbox_list_screen(root_id: &str) -> Result<(), JsValue> {
     super::mount(root, checkbox_list_screen(), CheckboxListState::default())
 }
 
-/// `root_id` が指す要素へ型サンプル「バックグラウンド処理」（親 #1042、Issue #1047）を
+/// `root_id` が指す要素へ型サンプル「バックグラウンド処理」を
 /// マウントする検証専用エントリポイント。`fandhe_cap_background_task::driver::background_task_effect`
 /// を effect として渡すため、「予約する」「予約を取り消す」ボタン → Background
 /// Synchronization API（`web/background-task-sw.js`）経由の予約・取り消しと、
@@ -1296,7 +1295,7 @@ pub fn mount_background_task_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「バックグラウンドダウンロード」（親 #100、Issue #393）を
+/// `root_id` が指す要素へ型サンプル「バックグラウンドダウンロード」を
 /// マウントする検証専用エントリポイント。`fandhe_cap_background_download::driver::background_download_effect`
 /// が Background Fetch（機能 crate の `web/background-download-sw.js`）への依頼・取り消し・ポーリングを行う。
 #[wasm_bindgen]
@@ -1312,8 +1311,8 @@ pub fn mount_background_download_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「メール・SMS の作成」（親 #1142、Issue #1387）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_compose_mail_sms::driver::compose_mail_sms_effect`（#1490 で機能 crate へ移した）が `mailto:` / `sms:` へ遷移する。
+/// `root_id` が指す要素へ型サンプル「メール・SMS の作成」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_compose_mail_sms::driver::compose_mail_sms_effect`が `mailto:` / `sms:` へ遷移する。
 #[wasm_bindgen]
 pub fn mount_compose_mail_sms_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1327,8 +1326,8 @@ pub fn mount_compose_mail_sms_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「他アプリの起動」（親 #176、Issue #864）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_external_app_launch::driver::external_app_launch_show_effect`（#1490 で機能 crate へ移した）が `tel:` / `geo:` へ遷移する。
+/// `root_id` が指す要素へ型サンプル「他アプリの起動」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_external_app_launch::driver::external_app_launch_show_effect`が `tel:` / `geo:` へ遷移する。
 #[wasm_bindgen]
 pub fn mount_external_app_launch_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1342,8 +1341,8 @@ pub fn mount_external_app_launch_show_screen(root_id: &str) -> Result<(), JsValu
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「画面のリフレッシュレート・HDR・広色域」（親 #177、Issue #873）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_display_refresh_hdr::driver::display_refresh_hdr_show_effect`（#1485 で機能 crate へ移した）が `matchMedia` を読む。
+/// `root_id` が指す要素へ型サンプル「画面のリフレッシュレート・HDR・広色域」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_display_refresh_hdr::driver::display_refresh_hdr_show_effect`が `matchMedia` を読む。
 #[wasm_bindgen]
 pub fn mount_display_refresh_hdr_show_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1357,8 +1356,8 @@ pub fn mount_display_refresh_hdr_show_screen(root_id: &str) -> Result<(), JsValu
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「端末内 LLM」（親 #93、Issue #347）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_on_device_llm::driver::on_device_llm_effect`（#1513 で機能 crate へ移した）が Prompt API を呼ぶ。
+/// `root_id` が指す要素へ型サンプル「端末内 LLM」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_on_device_llm::driver::on_device_llm_effect`が Prompt API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_on_device_llm_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1372,8 +1371,8 @@ pub fn mount_on_device_llm_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「端末内翻訳」（親 #115、Issue #539）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_translation::driver::translation_effect`（#1513 で機能 crate へ移した）が Translator API を呼ぶ。
+/// `root_id` が指す要素へ型サンプル「端末内翻訳」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_translation::driver::translation_effect`が Translator API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_translation_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1387,8 +1386,8 @@ pub fn mount_translation_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「デジタル身分証の提示要求」（親 #186、Issue #959）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_digital_credentials::driver::digital_credentials_effect`（#1510 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「デジタル身分証の提示要求」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_digital_credentials::driver::digital_credentials_effect`が
 /// Digital Credentials API を呼ぶ。起動時には要求を出さず、ボタンを押したときに出す。
 /// mount は画面を 1 回しか組まないため処理中もボタンは出たままだが、`request` は Idle 以外で no-op、
 /// 二重発送は effect 側の世代記録が防ぐので挙動は変わらない。
@@ -1405,8 +1404,8 @@ pub fn mount_digital_credentials_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「NFC タグ読み取り」（親 #157、Issue #1046）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_nfc::driver::nfc_read_effect`（#1508 で機能 crate へ移した）が Web NFC を呼ぶ。起動時には要求を出さず、
+/// `root_id` が指す要素へ型サンプル「NFC タグ読み取り」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_nfc::driver::nfc_read_effect`が Web NFC を呼ぶ。起動時には要求を出さず、
 /// ボタンを押したときに出す（`scan()` を利用者操作の同期チェーンで呼ぶため）。
 #[wasm_bindgen]
 pub fn mount_nfc_read_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1421,8 +1420,8 @@ pub fn mount_nfc_read_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「パスキー・サインイン連携」（親 #92、Issue #344）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_passkey_signin::driver::passkey_signin_effect`（#1510 で機能 crate へ移した）が WebAuthn を呼ぶ。
+/// `root_id` が指す要素へ型サンプル「パスキー・サインイン連携」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_passkey_signin::driver::passkey_signin_effect`が WebAuthn を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_passkey_signin_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1436,8 +1435,8 @@ pub fn mount_passkey_signin_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「物・サービスの決済」（親 #114、Issue #542）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_payment_request::driver::payment_request_effect`（#1510 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「物・サービスの決済」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_payment_request::driver::payment_request_effect`が
 /// Payment Request API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_payment_request_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1452,8 +1451,8 @@ pub fn mount_payment_request_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「印刷」（親 #94、Issue #329）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_print::driver::print_page_effect`（#1521 で機能 crate へ移した）が `window.print()` を呼ぶ。
+/// `root_id` が指す要素へ型サンプル「印刷」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_print::driver::print_page_effect`が `window.print()` を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_print_page_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1467,8 +1466,8 @@ pub fn mount_print_page_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「画面の印刷」（親 #341、Issue #1013）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_print::driver::print_screen_page_effect`（#1521 で機能 crate へ移した）が画面 DOM の複製を印刷する。
+/// `root_id` が指す要素へ型サンプル「画面の印刷」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_print::driver::print_screen_page_effect`が画面 DOM の複製を印刷する。
 #[wasm_bindgen]
 pub fn mount_print_screen_page_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1482,8 +1481,8 @@ pub fn mount_print_screen_page_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「バッジの設定」（親 #1141、Issue #1363）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_app_badge::driver::app_badge_set_effect`（#1509 で機能 crate へ移した）が Badging API を呼ぶ。
+/// `root_id` が指す要素へ型サンプル「バッジの設定」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_app_badge::driver::app_badge_set_effect`が Badging API を呼ぶ。
 #[wasm_bindgen]
 pub fn mount_app_badge_set_screen(root_id: &str) -> Result<(), JsValue> {
     let root = root_element(root_id)?;
@@ -1497,8 +1496,8 @@ pub fn mount_app_badge_set_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「触覚フィードバック」（親 #1090、Issue #1091）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_haptics::driver::haptics_tap_effect`（#1490 で機能 crate へ移した）を effect
+/// `root_id` が指す要素へ型サンプル「触覚フィードバック」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_haptics::driver::haptics_tap_effect`を effect
 /// として渡すため、`navigator.vibrate` 経由の振動要求が動く。
 ///
 /// 画面は `current_screen(&HapticsTapState::default())` で固定する（`mount` は
@@ -1517,7 +1516,7 @@ pub fn mount_haptics_tap_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「共有の受け取り」（親 #122、Issue #608）をマウントする
+/// `root_id` が指す要素へ型サンプル「共有の受け取り」をマウントする
 /// 検証専用エントリポイント。受信は effect が読み込み時に 1 回クエリから行う。Web には登録・解除の
 /// 操作が無いためボタンは足さない。
 #[wasm_bindgen]
@@ -1531,7 +1530,7 @@ pub fn mount_share_receive_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「カスタム URL scheme」（親 #1116、Issue #1219）を
+/// `root_id` が指す要素へ型サンプル「カスタム URL scheme」を
 /// マウントする検証専用エントリポイント。登録ボタンは Web だけに必要なためここで足す
 /// （core の画面と登録 UI の状態は他 OS と共用。結果の文言は core の画面が出す）。クエリ `url` の受信は effect が読み込み時に 1 回行う。
 /// effect は `url_scheme_show_effect`（下）で 2 機能を合成する。
@@ -1548,8 +1547,8 @@ pub fn mount_url_scheme_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `url_scheme_show` 画面の effect。ショートカットの状態（`fandhe-cap-app-shortcuts`、#1519）の後で、URL の受信と登録
-/// （`fandhe-cap-url-scheme`、#1519）を動かす。順序は移す前と同じ。
+/// `url_scheme_show` 画面の effect。ショートカットの状態（`fandhe-cap-app-shortcuts`）の後で、URL の受信と登録
+/// （`fandhe-cap-url-scheme`）を動かす。
 /// 2 機能の crate は互いに依存させず、合成はここ（gallery の `registry.rs` と同じ形）に置く。
 fn url_scheme_show_effect(
     state: &UrlSchemeShowState,
@@ -1559,8 +1558,8 @@ fn url_scheme_show_effect(
     fandhe_cap_url_scheme::driver::url_scheme_show_effect(state, applier);
 }
 
-/// `root_id` が指す要素へ型サンプル「単語分割」（親 #1093、Issue #1094）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_nlp::driver::nlp_segment_effect`（#1490 で機能 crate へ移した）を effect として渡すため、
+/// `root_id` が指す要素へ型サンプル「単語分割」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_nlp::driver::nlp_segment_effect`を effect として渡すため、
 /// `Intl.Segmenter` 経由の単語分割が動く。
 ///
 /// 画面は `current_screen(&NlpSegmentState::default())` で固定する（`mount` は `Screen<S>` の
@@ -1579,8 +1578,8 @@ pub fn mount_nlp_segment_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ネットワーク接続状態」（Issue #1285）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_network_status::driver::network_status_show_effect`（#1456 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「ネットワーク接続状態」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_network_status::driver::network_status_show_effect`が
 /// 1 秒ごとに `navigator.onLine` 等を読み直す。
 ///
 /// 呼び出し元が渡す `root_id` の要素が見つからない場合はエラーを返す。
@@ -1595,8 +1594,8 @@ pub fn mount_network_status_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「画面スリープの抑止」（親 #1129、Issue #1281）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_screen_wake_lock::driver::wake_lock_toggle_effect`（#1512 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「画面スリープの抑止」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_screen_wake_lock::driver::wake_lock_toggle_effect`が
 /// Screen Wake Lock API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、解除できるよう「抑止をやめる」を最初から足す
@@ -1619,8 +1618,8 @@ pub fn mount_wake_lock_toggle_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ライト（トーチ）」（親 #106、Issue #462）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_flashlight::driver::flashlight_toggle_effect`（#1512 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「ライト（トーチ）」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_flashlight::driver::flashlight_toggle_effect`が
 /// `getUserMedia` + `torch` 制約を駆動する。`Idle` の画面は点灯・消灯の両ボタンを持つため足さない。
 #[wasm_bindgen]
 pub fn mount_flashlight_toggle_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1635,8 +1634,8 @@ pub fn mount_flashlight_toggle_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「全画面表示」（親 #1133、Issue #1315）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_fullscreen_immersive::driver::fullscreen_toggle_effect`（#1512 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「全画面表示」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_fullscreen_immersive::driver::fullscreen_toggle_effect`が
 /// Fullscreen API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、戻せるよう「通常の表示に戻す」を最初から足す
@@ -1659,8 +1658,8 @@ pub fn mount_fullscreen_toggle_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「画面の向き」（親 #128、Issue #658）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_screen_orientation::driver::screen_orientation_show_effect`（#1512 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「画面の向き」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_screen_orientation::driver::screen_orientation_show_effect`が
 /// Screen Orientation API と Fullscreen API を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築せず、初期状態（未読み取り）の画面にはボタンが無い。操作できるよう
@@ -1691,9 +1690,9 @@ pub fn mount_screen_orientation_show_screen(root_id: &str) -> Result<(), JsValue
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ピクチャ・イン・ピクチャ」（親 #97、Issue #367）を
+/// `root_id` が指す要素へ型サンプル「ピクチャ・イン・ピクチャ」を
 /// マウントする検証専用エントリポイント。機能 crate の wasm32 版 `driver::pip_show_effect` が
-/// Picture-in-Picture API を駆動する（Web 実装は `fandhe-cap-picture-in-picture` の `web.rs`、#1517。画面がボタンを常時出すため
+/// Picture-in-Picture API を駆動する（Web 実装は `fandhe-cap-picture-in-picture` の `web.rs`。画面がボタンを常時出すため
 /// 追加ボタンは不要）。
 #[wasm_bindgen]
 pub fn mount_pip_show_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1708,9 +1707,9 @@ pub fn mount_pip_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「外部機器への再生」（親 #99、Issue #389）を
+/// `root_id` が指す要素へ型サンプル「外部機器への再生」を
 /// マウントする検証専用エントリポイント。機能 crate の wasm32 版 `driver::cast_show_effect` が
-/// Remote Playback API を駆動する（Web 実装は `fandhe-cap-media-cast` の `web.rs`、#1517。画面がボタンを常時出すため
+/// Remote Playback API を駆動する（Web 実装は `fandhe-cap-media-cast` の `web.rs`。画面がボタンを常時出すため
 /// 追加ボタンは不要）。
 #[wasm_bindgen]
 pub fn mount_cast_show_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1725,8 +1724,8 @@ pub fn mount_cast_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「フォルダの変更監視」（親 #1143、Issue #1414）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_file_watch::driver::file_watch_show_effect`（wasm32 版、#1514）が
+/// `root_id` が指す要素へ型サンプル「フォルダの変更監視」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_file_watch::driver::file_watch_show_effect`（wasm32 版）が
 /// `FileSystemObserver` + OPFS を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、先頭のトグルボタンのラベルは「監視を開始」のまま固定される
@@ -1749,8 +1748,8 @@ pub fn mount_file_watch_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「音声の再生」（親 #86、Issue #271）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_media_playback::driver::audio_play_effect`（wasm32 版、#1517 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「音声の再生」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_media_playback::driver::audio_play_effect`（wasm32 版）が
 /// `<audio>` を駆動する。core 画面は 再生 / 一時停止 / 停止 の 3 ボタンを常に出すため、追加のボタンは不要。
 #[wasm_bindgen]
 pub fn mount_audio_play_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1770,8 +1769,8 @@ fn audio_play_with_now_playing(
     fandhe_cap_now_playing_controls::driver::sync_audio_play(state, applier);
 }
 
-/// `root_id` が指す要素へ型サンプル「動画・音声の変換」（親 #91、Issue #315）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_media_transcode::driver::media_transcode_effect`（Web 版、#1514 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「動画・音声の変換」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_media_transcode::driver::media_transcode_effect`（Web 版）が
 /// WebCodecs を駆動する。
 #[wasm_bindgen]
 pub fn mount_media_transcode_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1786,8 +1785,8 @@ pub fn mount_media_transcode_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「動画の変換」（親 #340、Issue #1018）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_video_transcode::driver::video_transcode_effect`（Web 版、#1514 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「動画の変換」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_video_transcode::driver::video_transcode_effect`（Web 版）が
 /// WebCodecs を駆動する。
 #[wasm_bindgen]
 pub fn mount_video_transcode_screen(root_id: &str) -> Result<(), JsValue> {
@@ -1802,8 +1801,8 @@ pub fn mount_video_transcode_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「MIDI 入力」（親 #1137、Issue #1401）をマウントする
-/// 検証専用エントリポイント。`fandhe_cap_midi::driver::midi_show_effect`（#1508 で機能 crate へ移した）が Web MIDI を駆動する。
+/// `root_id` が指す要素へ型サンプル「MIDI 入力」をマウントする
+/// 検証専用エントリポイント。`fandhe_cap_midi::driver::midi_show_effect`が Web MIDI を駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、初期状態（`Idle`）の「受信開始」だけが固定される。
 /// 受信中・開始中でも止められるよう、「停止」「消去」を最初から足す（ID は画面内部の値と同じ）。
@@ -1823,8 +1822,8 @@ pub fn mount_midi_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「AR 表示」（親 #90、Issue #309）をマウントする検証専用
-/// エントリポイント。`fandhe_cap_ar::driver::ar_show_effect`（#1520 で機能 crate へ移した）が WebXR セッションを駆動する。
+/// `root_id` が指す要素へ型サンプル「AR 表示」をマウントする検証専用
+/// エントリポイント。`fandhe_cap_ar::driver::ar_show_effect`が WebXR セッションを駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、止められるよう「停止」を最初から足す
 /// （`stop` は冪等のため二重押下は実害にならない）。
@@ -1843,8 +1842,8 @@ pub fn mount_ar_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「方位（コンパス）」（親 #1154、Issue #1407）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_compass_heading::driver::compass_show_effect`（#1506 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「方位（コンパス）」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_compass_heading::driver::compass_show_effect`が
 /// 方位イベントを駆動する。
 ///
 /// `mount` は `Screen<S>` を再構築しないため、止められるよう「停止」を最初から足す
@@ -1867,8 +1866,8 @@ pub fn mount_compass_show_screen(root_id: &str) -> Result<(), JsValue> {
     )
 }
 
-/// `root_id` が指す要素へ型サンプル「ペン・筆圧で描く」（親 #95、Issue #358）を
-/// マウントする検証専用エントリポイント。`fandhe_cap_pen_stylus::driver::pen_draw_effect`（#1521 で機能 crate へ移した）が
+/// `root_id` が指す要素へ型サンプル「ペン・筆圧で描く」を
+/// マウントする検証専用エントリポイント。`fandhe_cap_pen_stylus::driver::pen_draw_effect`が
 /// Pointer Events を駆動する。
 #[wasm_bindgen]
 pub fn mount_pen_draw_screen(root_id: &str) -> Result<(), JsValue> {

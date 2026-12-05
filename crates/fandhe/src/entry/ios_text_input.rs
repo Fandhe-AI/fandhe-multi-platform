@@ -8,31 +8,28 @@
 //! `UITextField` を代わりに first responder にすることで `UITextInput` 実装一式を
 //! 借用し、変更のたびに本モジュールの `no_mangle` コールバックを呼ぶ。
 //!
-//! 変換ロジック本体（差分 → egui イベント列）は Android（#796）と共有する
-//! [`super::soft_keyboard`] の純関数へ委譲する。`.m` 側のコールバックは 3 種類
-//! （文字列変更 `_changed` / Backspace / Enter）が UIKit のメインスレッドから任意の
-//! 順序・タイミングで届く（イベント駆動でありポーリングではない）。egui へ届ける際は
-//! この到着順を保つ必要がある（例: 「あ」入力 → 確定 → Enter の順に届いたのに
-//! Enter が確定より先に注入されると壊れる）ため、[`PendingInput`] の順序付きキュー
-//! （[`QUEUE`]、`VecDeque`）へいったん積み、[`TextInputApp::update`] が毎フレーム
-//! 先頭から順に処理する（[`drain_pending`]）。
+//! 変換ロジック本体（差分 → egui イベント列）は Android と共有する
+//! [`super::soft_keyboard`] の純関数へ委譲する。`.m` 側のコールバック 3 種類
+//! （文字列変更 `_changed` / Backspace / Enter）は UIKit のメインスレッドから任意の
+//! 順序・タイミングで届く（イベント駆動でありポーリングではない）。egui へは到着順を
+//! 保って届ける必要がある（「あ」入力 → 確定 → Enter の順に届いたのに Enter が確定より
+//! 先に注入されると壊れる）ため、[`PendingInput`] の順序付きキュー（[`QUEUE`]、
+//! `VecDeque`）へいったん積み、[`TextInputApp::update`] が毎フレーム先頭から順に処理する
+//! （[`drain_pending`]）。
 //!
 //! `keyboard_events` の `defer` 契約（未確定領域を閉じるだけの 1 フレーム目、実際の
-//! Backspace は「次回の評価」で発火する設計）はフレーム単位で 1 回だけ評価される
-//! ことを前提にしている。そのため [`drain_pending`] は `Snapshot` を変換した結果が
-//! まだ defer 中（`keyboard_events` の戻り値の `prev` が渡した snapshot と不一致）の
-//! 場合、そのスナップショットをキュー先頭へ戻して処理を打ち切る
-//! （同一フレーム内で defer の 1 フレーム目・2 フレーム目が両方消化されるのを防ぎ、
-//! かつキュー内の後続アイテムがこの `Snapshot` を追い越して先に配送されるのも防ぐ）。
+//! Backspace は「次回の評価」で発火する設計）は、フレーム単位で 1 回だけ評価されることを
+//! 前提にする。そのため [`drain_pending`] は `Snapshot` の変換結果がまだ defer 中
+//! （`keyboard_events` の戻り値の `prev` が渡した snapshot と不一致）なら、そのスナップ
+//! ショットをキュー先頭へ戻して処理を打ち切る（同一フレーム内で defer の 1・2 フレーム目が
+//! 両方消化されること、後続アイテムが `Snapshot` を追い越して先に配送されることを防ぐ）。
 //!
-//! egui 側で focus が別ウィジェットへ直接移った場合（A → B、`resignFirstResponder`/
-//! `becomeFirstResponder` の往復を経ない egui 内部の focus 遷移）、ObjC 側の
-//! `FandheTextField` はテキストを保持したままになる。[`TextInputApp::update`] は
-//! `self.inner.update`（今回のフレームの入力処理）の後に
-//! `ctx.memory(|m| m.focused())` を見て変化を検知し、[`PREV`]/[`QUEUE`] のリセットと
-//! `fandhe_ios_text_input_clear()`（`.m` 側、フィールドの `text` を直接空にする）の
-//! 両方を行う（今回受け取った入力を消費し終えてから切り替えるため、`inner.update` の
-//! 後に検知する）。
+//! egui 内部の focus 遷移（A → B、`resignFirstResponder`/`becomeFirstResponder` の往復を
+//! 経ない）では、ObjC 側の `FandheTextField` がテキストを保持したままになる。
+//! [`TextInputApp::update`] は `self.inner.update`（今回のフレームの入力処理）の後に
+//! `ctx.memory(|m| m.focused())` の変化を見て、[`PREV`]/[`QUEUE`] のリセットと
+//! `fandhe_ios_text_input_clear()`（`.m` 側、フィールドの `text` を直接空にする）の両方を
+//! 行う（今回受け取った入力を消費し終えてから切り替えるため、`inner.update` の後に見る）。
 
 use std::collections::VecDeque;
 
@@ -434,7 +431,7 @@ mod tests {
             .count()
     }
 
-    /// レビュー指摘: `Snapshot` → `Key` の到着順が変換後も保たれることを確認する
+    /// `Snapshot` → `Key` の到着順が変換後も保たれることを確認する
     /// （changed("a") → return() が Text("a") → Enter の順で発火する）。
     #[test]
     fn drain_pending_preserves_snapshot_then_key_order() {
@@ -483,7 +480,7 @@ mod tests {
         );
     }
 
-    /// レビュー指摘: defer（IME 変換中の Backspace、`soft_keyboard` の 2 フレーム契約）が
+    /// defer（IME 変換中の Backspace、`soft_keyboard` の 2 フレーム契約）が
     /// 起きた `Snapshot` はキュー先頭へ戻され、後続アイテムより先に次フレームで
     /// 再処理されることを確認する。
     #[test]
@@ -511,8 +508,8 @@ mod tests {
 
         // 2 フレーム目: 呼び出し元は `prev_after_first`/`remaining` をそのまま渡す。
         // 今度は実際に Backspace が発火する。ただし同フレームで Ime（変換再開の
-        // `Enabled`/`Preedit`）も発火するため、レビュー指摘（Ime 後の Key は打ち切り）に
-        // より後ろの `Enter` はこのフレームでは処理されず残る。
+        // `Enabled`/`Preedit`）も発火するため、Ime 後の Key は打ち切る規則により
+        // 後ろの `Enter` はこのフレームでは処理されず残る。
         let (events2, prev_after_second, remaining2) = drain_pending(prev_after_first, remaining);
         assert_eq!(key_count(&events2), 1); // Backspace のみ（Enter はまだ）
         assert!(
@@ -524,7 +521,7 @@ mod tests {
         assert_eq!(prev_after_second, deferred_snap);
     }
 
-    /// レビュー指摘: 同一フレーム内で `Ime(_)` を発行した後は `Key` を消費しない
+    /// 同一フレーム内で `Ime(_)` を発行した後は `Key` を消費しない
     /// （egui は IME 有効状態で開始したフレームの Backspace 等を捨てるため）。
     /// `Snapshot` は `Ime` 発行後も続けて処理してよい（ここでは 1 個のみ）。
     #[test]

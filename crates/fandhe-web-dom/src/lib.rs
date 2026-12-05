@@ -14,19 +14,18 @@
 //! - [`html`]: `DomNode` → HTML 文字列のシリアライズ（SEO / SSR 用途・native テスト用）
 //! - [`ime`]: ターゲット非依存。DOM composition イベント（`compositionstart` /
 //!   `compositionupdate` / `compositionend`）を `fandhe-core` の `ImeEvent` へ変換する
-//!   純粋な変換レイヤ（TASK-8.5-S21 / REQ-8、Issue #202）
+//!   純粋な変換レイヤ（TASK-8.5-S21 / REQ-8）
 //! - [`mount`]: `wasm32` 専用。`DomNode` を `web-sys` 経由で実 DOM へ構築し、
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
-//!   composition イベントも配線する）
-//!   `Applier` と生存管理は `fandhe-platform-web`（Web 共通層、#1185）の再公開
+//!   composition イベントも配線する）。`Applier` と生存管理は `fandhe-platform-web`
+//!   （Web 共通層）の再公開
 //!
-//! # 他 sub-issue との分界（TASK-4.4）
+//! # スコープ（TASK-4.4）
 //!
 //! - 画面単位の出力方式選択導線（本レンダラと独自レンダラの切り替え API）は
 //!   S3（#81）のスコープ
-//! - アクセシビリティ・SEO 要件の実ブラウザ確認テストは S4（#82）のスコープ
-//! - 本 sub-issue（S2）は DOM ツリーへの変換・HTML シリアライズ・実 DOM マウントの
-//!   最小実装（全再構築のみ、差分更新なし）にとどめる
+//! - DOM ツリーへの変換・HTML シリアライズ・実 DOM マウントの最小実装で、
+//!   マウントは全再構築のみ（差分更新なし）
 //!
 //! `#![forbid(unsafe_code)]`: `mount` モジュールの `wasm-bindgen` 連携も safe API
 //! （`Closure` 等）のみで構成し、`unsafe` を要求しない（coding-rust.md 準拠）。
@@ -40,7 +39,7 @@ pub mod ime;
 #[cfg(target_arch = "wasm32")]
 pub mod mount;
 
-/// `wasm32` 専用。TASK-4.4-S4（Issue #82）のアクセシビリティ・SEO 要件の実ブラウザ確認
+/// `wasm32` 専用。TASK-4.4-S4 のアクセシビリティ・SEO 要件の実ブラウザ確認
 /// （`scripts/web/verify-dom-a11y.sh`）専用のエントリポイント。検証専用であり、
 /// 画面単位の出力方式選択導線（S3、`fandhe-core::ui::RenderMode`）の正式なエントリポイントではない
 /// （モジュールコメント参照）。

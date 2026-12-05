@@ -1,4 +1,4 @@
-//! アクセシビリティ・SEO 要件の確認テスト（TASK-4.4-S4 / Issue #82 / REQ-4 L76・REQ-9 L133）。
+//! アクセシビリティ・SEO 要件の確認テスト（TASK-4.4-S4 / REQ-4 L76・REQ-9 L133）。
 //!
 //! `dom_tree.rs` / `html.rs` の単体テストは既に h1/p/label+input/button/ul-li の
 //! マッピング・エスケープを個々に固定化済みであり、本ファイルはそれらを重複して
@@ -101,10 +101,9 @@ fn sample_screen_html_escapes_malicious_state_end_to_end() {
 
 #[test]
 fn sample_screen_html_escapes_attribute_breakout_payload_end_to_end() {
-    // レビュー指摘: 上記の script タグペイロードはダブルクォートを含まず、
-    // input value 属性（TextField::get(state) が書き込む先）のクォート境界を
-    // 破る攻撃（attribute-breakout: `"` で属性値を閉じて任意属性を注入する）を
-    // 経由した end-to-end 検証になっていなかった。html.rs 単体では `"` の
+    // 上記の script タグペイロードはダブルクォートを含まないため、input value 属性
+    // （TextField::get(state) が書き込む先）のクォート境界を破る攻撃（attribute-breakout:
+    // `"` で属性値を閉じて任意属性を注入する）は検証できない。html.rs 単体では `"` の
     // エスケープを確認済みだが、sample_screen() 経由の組み立て経路でも
     // 属性値コンテキストで安全であることをここで固定化する。
     let screen = sample_screen();
@@ -149,7 +148,7 @@ fn empty_list_state_produces_ul_with_no_listitem() {
 
 #[test]
 fn form_screen_error_text_renders_as_alert_role_p() {
-    // #814: form の検証エラー 3 種は `Screen::error_text`（`StyledText { role: Error, .. }`）
+    // form の検証エラー 3 種は `Screen::error_text`（`StyledText { role: Error, .. }`）
     // で表示され、Web DOM 出力で `role="alert"`（暗黙 `aria-live="assertive"`）を持つ
     // `<p>` に変換される想定（`dom_tree.rs` の変換規則自体の単体検証は別ファイルで
     // 済ませているため、ここでは form 画面を通しで使う経路のみ確認する）。

@@ -13,23 +13,23 @@
 //! |---|---|
 //! | タイトル（`Screen::title()`） | `h1` |
 //! | `Node::Text` | `p` |
-//! | `Node::DynamicText`（Issue #581） | `p`（`Node::Text` と同じ。テキストは `get(state)` の都度評価） |
-//! | `Node::StyledText`（Issue #812） | `Error` → `p role="alert" class="fandhe-text-error"`、`Body` → `p`（#814） |
+//! | `Node::DynamicText` | `p`（`Node::Text` と同じ。テキストは `get(state)` の都度評価） |
+//! | `Node::StyledText` | `Error` → `p role="alert" class="fandhe-text-error"`、`Body` → `p` |
 //! | `Node::TextField` | `label` + `input`（`value` 属性は `get(state)`） |
 //! | `Node::Button` | `button` |
-//! | `Node::IndexedButton` / `Node::CellButton`（Issue #491・#1288） | `button`（イベントは未配線） |
+//! | `Node::IndexedButton` / `Node::CellButton` | `button`（イベントは未配線） |
 //! | `Node::List` | `ul`（子要素は `li` でラップし、ネストした `List` も再帰的に `ul` へ。軸が縦以外のときだけ flex / grid の style） |
-//! | `Node::Row`（Issue #1288） | `div.fandhe-row`（`display:flex`。子は順に並ぶ） |
-//! | `Node::Widget(Checkbox)` | `label` + `input type="checkbox"`（Issue #993） |
-//! | `Node::Widget(ToggleSwitch)` | `label` + `input type="checkbox" role="switch"`（Issue #993） |
-//! | `Node::Widget(Slider)` | `label` + `input type="range"`（Issue #993） |
-//! | `Node::Widget(RadioButton)` | `label` + `input type="radio"`（Issue #993） |
-//! | `Node::RgbaImage` | `img`（`src` は無圧縮 PNG の data URL、Issue #5） |
-//! | `Node::Widget(ImageWidget)`（ソースが `blob:` で始まるとき） | `img`（Issue #1103） |
-//! | `Node::Widget(ImageWidget)`（ソースの画素が `image_store` にある。一覧の行ごとの画像、#1291） | `img`（`src` は無圧縮 PNG の data URL。画素数が 512 x 512 を超えると下の `div`） |
-//! | `Node::Widget(ImageWidget)`（ソースが空でなく `blob:` でも `image_store` にも無い） | `div role="img" aria-label=alt`（Issue #1427。画素は出ない） |
+//! | `Node::Row` | `div.fandhe-row`（`display:flex`。子は順に並ぶ） |
+//! | `Node::Widget(Checkbox)` | `label` + `input type="checkbox"` |
+//! | `Node::Widget(ToggleSwitch)` | `label` + `input type="checkbox" role="switch"` |
+//! | `Node::Widget(Slider)` | `label` + `input type="range"` |
+//! | `Node::Widget(RadioButton)` | `label` + `input type="radio"` |
+//! | `Node::RgbaImage` | `img`（`src` は無圧縮 PNG の data URL） |
+//! | `Node::Widget(ImageWidget)`（ソースが `blob:` で始まるとき） | `img` |
+//! | `Node::Widget(ImageWidget)`（ソースの画素が `image_store` にある。一覧の行ごとの画像） | `img`（`src` は無圧縮 PNG の data URL。画素数が 512 x 512 を超えると下の `div`） |
+//! | `Node::Widget(ImageWidget)`（ソースが空でなく `blob:` でも `image_store` にも無い） | `div role="img" aria-label=alt`（画素は出ない） |
 //! | `Node::Widget(ImageWidget)`（ソースが空。写真選択の選ぶ前など） | 属性なしの空 `div` |
-//! | `Node::Widget(Icon)`（Issue #1437） | `span.fandhe-icon`（本文は `IconName::glyph` + U+FE0E。ラベルがあれば `role="img" aria-label`、空なら `aria-hidden="true"`） |
+//! | `Node::Widget(Icon)` | `span.fandhe-icon`（本文は `IconName::glyph` + U+FE0E。ラベルがあれば `role="img" aria-label`、空なら `aria-hidden="true"`） |
 
 use fandhe_core::{
     CanvasWidget, Checkbox, Icon, ImageWidget, Measurement, Node, PaintCommand, RadioButton,
@@ -68,7 +68,7 @@ pub enum EventHook {
     /// `Node::TextField::set` への配線要求（`input` イベント）。
     Input { handler_index: usize },
     /// `Node::Widget(Checkbox|ToggleSwitch|Slider|RadioButton)` への配線要求
-    /// （`change` イベント、Issue #993）。`handler_index` は
+    /// （`change` イベント）。`handler_index` は
     /// [`Rendered::widget_handlers`] の添字、`kind` は組み立てるべき
     /// [`fandhe_core::WidgetValue`] の種別（[`super::mount`] が `HtmlInputElement` の
     /// 値をこの種別へ変換する）。
@@ -85,7 +85,7 @@ pub enum EventHook {
 /// `RadioButton` の `Index` は自身の `value()`（`usize`）を運ぶ（[`super::mount`] が
 /// `input.value()` を読まずこの値をそのまま使う。ラジオの `value` 属性は表示・native
 /// シリアライズ用の付随情報であり、`change` 時の書き込み値は常にこの `kind` が運ぶ
-/// 自分の `value()` で確定する設計、Issue #993）。
+/// 自分の `value()` で確定する設計）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WidgetValueKind {
     /// `Checkbox` / `ToggleSwitch`（`input.checked()` を読む）。
@@ -131,7 +131,7 @@ pub struct Rendered<S> {
     /// `handler_index` 順に並んだ `Node::TextField::set`。
     pub input_handlers: Vec<fn(&mut S, String)>,
     /// `handler_index` 順に並んだ、`sync_from_state(state)` 済みの複製
-    /// （`Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton`、Issue #993）。
+    /// （`Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton`）。
     /// [`super::mount`] は `change` イベントでこの複製の
     /// [`fandhe_core::Widget::apply_value`] を直接呼ぶ（複製は描画に使ったのと同じ id・
     /// 現在値を持つため、`id` の再照合は不要。`fandhe_core::ui::set_widget_value_at` の
@@ -153,8 +153,7 @@ struct HandlerCollector<S> {
     widget_handlers: Vec<Box<dyn Widget<S>>>,
     /// このツリーを変換しているマウントの識別子（[`super::mount::Applier::mount_id`]
     /// と同じ役割）。`RadioButton` の `name` 属性へ埋め込み、同一画面を同一ページの
-    /// 複数 root へマウントしたときにラジオグループが衝突しないようにする
-    /// （codex レビュー指摘 P1、PR #999）。native シリアライズ（[`super::html`]）は
+    /// 複数 root へマウントしたときにラジオグループが衝突しないようにする。native シリアライズ（[`super::html`]）は
     /// 単一マウント概念を持たないため `0` 固定でよい。
     mount_id: u64,
 }
@@ -204,7 +203,7 @@ pub fn render<S: 'static>(screen: &Screen<S>, state: &S, mount_id: u64) -> Rende
     }
 }
 
-/// `ul` に `axis` の並びを style で付ける（Issue #1288）。縦（既定）は属性なしのまま。
+/// `ul` に `axis` の並びを style で付ける。縦（既定）は属性なしのまま。
 /// `li` の中身は 1 子なので、`ul` を flex / grid にすれば子が横・格子に並ぶ。
 fn axis_styled(mut ul: DomNode, axis: fandhe_core::Axis) -> DomNode {
     let style = match axis {
@@ -240,9 +239,9 @@ fn convert_node<S: 'static>(
                 // 通常本文は `DynamicText` と同じ無属性の `p` のまま。
                 TextRole::Body => {}
                 // `role="alert"` は暗黙に `aria-live="assertive"` を持ち、支援技術へ
-                // 即時通知される（検証エラー文の想定用途、#811/#814）。色はここでは
+                // 即時通知される（検証エラー文の想定用途）。色はここでは
                 // 付けず、`class` をセレクタの受け皿としてホスト側 CSS へ委ねる
-                // （DSL に色を書かせない方針、#811）。属性値は定数のみで、状態由来の
+                // （DSL に色を書かせない方針）。属性値は定数のみで、状態由来の
                 // 文字列は `text`（`html.rs::escape_html` / `mount.rs::set_text_content`
                 // 経由）にしか流れない。
                 //
@@ -290,7 +289,7 @@ fn convert_node<S: 'static>(
             }
         }
         Node::IndexedButton { label, .. } | Node::CellButton { label, .. } => {
-            // 動的生成子内のボタン（Issue #491。`CellButton`〔#1288〕も同じ扱い）。
+            // 動的生成子内のボタン（`CellButton` も同じ扱い）。
             // `HandlerCollector::click_handlers` は `fn(&mut S)`（引数なし）固定のため、
             // `fn(&mut S, usize)` の `on_click` をそのまま登録できない。
             // `(handler, index)` を持つ新 binding 種別の設計は本モジュールの対象外とし、
@@ -312,7 +311,7 @@ fn convert_node<S: 'static>(
                 .collect();
             axis_styled(DomNode::container("ul", items), *axis)
         }
-        // 行（Issue #1288）。子を横に並べる。行タップのイベントは未配線
+        // 行。子を横に並べる。行タップのイベントは未配線
         // （`IndexedButton` と同じく既存の未対応。入口のボタンは見える）。
         Node::Row { children, .. } => {
             let mut row = DomNode::container(
@@ -373,8 +372,8 @@ fn convert_node<S: 'static>(
         }
         Node::Widget(widget) => {
             // `Checkbox`/`ToggleSwitch`/`Slider`/`RadioButton` はネイティブ `<input>`
-            // として実 DOM マッピングする（Issue #993）。それ以外のウィジェットは
-            // 下記の従来ロジック（`CanvasWidget` の盤面 or 空プレースホルダ）へ委ねる。
+            // として実 DOM マッピングする。それ以外のウィジェットは
+            // 下記のロジック（`CanvasWidget` の盤面 or 空プレースホルダ）へ委ねる。
             if let Some(dom) = convert_input_widget(widget.as_ref(), state, collector) {
                 return dom;
             }
@@ -384,31 +383,18 @@ fn convert_node<S: 'static>(
             if let Some(dom) = convert_icon_widget(widget.as_ref(), state) {
                 return dom;
             }
-            // `Widget<S>` トレイトオブジェクトの実 DOM マッピング（属性・イベント
-            // フック含む）はレイアウトプロトコル（S4、#99）・個別ウィジェット実装
-            // （S7 以降）確定後に行う。既定はプレースホルダ（空の `div`）のまま
-            // （下記の盤面（`Circle`）専用の分岐を除く）。
+            // `Widget<S>` の実 DOM マッピングは、上の入力部品と下記の盤面（`Circle`・`InsetRect`）だけ。
+            // それ以外は reconcile/sync パス（S3・#98）の確立まで空 `div` のプレースホルダのまま。
             //
-            // `widget.paint()` を素の `widget` へ呼んで内容を反映しない理由: この
-            // マッピングは `&Node<S>` の共有参照のみを持つ変換経路から呼ばれ、
-            // `Widget::sync_from_state`（`&mut self` 要求、`fandhe_core` widget.rs
-            // 参照）を先に呼ぶ手段がない。この状態で `paint()` を呼ぶとウィジェット
-            // 構築時点の古いキャッシュ値を状態非依存に DOM へ反映してしまう
-            // （TASK-8.3-S2 レビューで指摘、Issue #97）。
+            // 素の `widget` へ `paint()` を呼んで内容を反映しない理由: この変換経路は `&Node<S>` の
+            // 共有参照しか持たず、`Widget::sync_from_state`（`&mut self` 要求、doc「未配線の契約」節）を
+            // 先に呼べない。呼ぶと構築時点の古いキャッシュ値を状態非依存に DOM へ反映してしまう。
+            // 代わりに `clone_box()` した複製へ `sync_from_state(state)` をかける。複製はこのスコープ
+            // 限りの一時オブジェクトなので `&mut` を安全に取れ、元の `widget` には触れない。
             //
-            // Issue #989（`tilt_ball` の Web 配線）でこの制約を `clone_box()` した
-            // 複製へ `sync_from_state(state)` をかけることで解消した: 複製は
-            // このスコープでのみ生存する一時オブジェクトのため `&mut` を安全に取れ、
-            // 元の `widget`（共有参照）には触れない。`circle_to_dom_node` で
-            // 変換できる `Circle` を 1 つ以上持つウィジェット（`CanvasWidget` が
-            // 唯一の出力元、`ball_commands` 参照）だけ盤面コンテナを描き、それ以外の
-            // ウィジェットは reconcile/sync パス（S3・#98 のスコープ）確立後に本アーム
-            // 全体を実マッピングへ置き換えるまで、従来どおりの空プレースホルダのまま
-            // 据え置く。
-            //
-            // 複製・描画は `CanvasWidget` に限る（`as_any` の型判定は `sync_from_state`
-            // 前でも変わらない）。他のウィジェットで DOM 再構築のたびに `paint` まで
-            // 走らせないため（PR #997 codex 指摘）。
+            // 複製・描画は `CanvasWidget`（`circle_to_dom_node` で変換できる `Circle` の唯一の出力元、
+            // `ball_commands` 参照）に限る（`as_any` の型判定は `sync_from_state` 前でも変わらない）。
+            // 他のウィジェットで DOM 再構築のたびに `paint` まで走らせないため。
             let is_canvas = widget
                 .as_any()
                 .is_some_and(|any| any.is::<CanvasWidget<S>>());
@@ -434,8 +420,7 @@ fn convert_node<S: 'static>(
             // ただし `Widget::children` （既定は空、`DialogWidget` は開状態のとき
             // 確認文言・ボタンを返す）経由の状態依存の子は `List` と同じ変換で
             // プレースホルダ div の子として出力する。ウィジェット本体（属性・イベント
-            // フック）の描画は円が無い限り上記のとおり未配線のまま（Issue #739
-            // codex-review 指摘）。
+            // フック）の描画は円が無い限り上記のとおり未配線のまま。
             let children: Vec<DomNode> = widget
                 .children(state)
                 .iter()
@@ -486,10 +471,9 @@ fn convert_node<S: 'static>(
                     event_hook: None,
                 }
             } else {
-                // 円が無い場合は従来どおりの空プレースホルダ表現を維持する
-                // （既存ウィジェットの DOM 出力を変えないため、Issue #739）。
+                // 円が無い場合は空プレースホルダ表現にする。
                 // ただしラベルを持つウィジェット（`convert_input_widget` が扱わない
-                // 残り 14 種、Issue #993 受入基準 (a)）は `role="group"` +
+                // 残り 14 種）は `role="group"` +
                 // `aria-label` で a11y 名だけ出す（ダミー部品への置き換えはしない）。
                 let mut attrs = Vec::new();
                 // `Tooltip::bound` 等は本文を `sync_from_state` で初めて持つため、状態を反映した
@@ -572,14 +556,14 @@ fn stored_data_url(source: &str) -> Stored {
     Stored::Url(url)
 }
 
-/// `ImageWidget` を `img` へ変換する（Issue #1103、写真選択）。`src` へ出すのは次の 2 つだけ
+/// `ImageWidget` を `img` へ変換する（写真選択）。`src` へ出すのは次の 2 つだけ
 /// （`javascript:`・`data:` 入りの識別子・リモート URL・未配線の識別子は出さない、A03）。
 /// - `blob:` で始まるソース（橋渡し層が復号確認後に作った URL）
-/// - `fandhe_runtime::image_store` に画素があるソース（一覧の行ごとの画像、#1291）。復号確認済みの画素を
+/// - `fandhe_runtime::image_store` に画素があるソース（一覧の行ごとの画像）。復号確認済みの画素を
 ///   `Node::RgbaImage` と同じ無圧縮 PNG の data URL にして出す。`(識別子, 通し番号)` で URL を覚えて作り直さず、
 ///   画素数が [`DATA_URL_MAX_PIXELS`] を超える画像は data URL にせず alt の `div` に落とす
 ///
-/// どちらでもないときは、ソースが空なら属性なしの空 `div`、空でなければ alt を名前にした `role="img"` の `div`（Issue #1427）にする。
+/// どちらでもないときは、ソースが空なら属性なしの空 `div`、空でなければ alt を名前にした `role="img"` の `div` にする。
 /// 複製へ `sync_from_state` をかけて読む（`convert_input_widget` と同じ）。
 fn convert_image_widget<S: 'static>(widget: &dyn Widget<S>, state: &S) -> Option<DomNode> {
     if !widget
@@ -634,7 +618,7 @@ fn convert_image_widget<S: 'static>(widget: &dyn Widget<S>, state: &S) -> Option
     })
 }
 
-/// `Icon` を `span` へ変換する（Issue #1437）。本文は egui と同じ `IconName::glyph` に U+FE0E（テキスト表示）を付けた文字列。
+/// `Icon` を `span` へ変換する。本文は egui と同じ `IconName::glyph` に U+FE0E（テキスト表示）を付けた文字列。
 /// ラベル（開発者指定）があれば `role="img"` + `aria-label` で読み上げ名にし、空なら装飾用として
 /// `aria-hidden="true"`（記号の文字が読み上げに混ざらない）。複製へ `sync_from_state` をかけて読む。
 fn convert_icon_widget<S: 'static>(widget: &dyn Widget<S>, state: &S) -> Option<DomNode> {
@@ -673,13 +657,13 @@ fn convert_icon_widget<S: 'static>(widget: &dyn Widget<S>, state: &S) -> Option<
 }
 
 /// `Checkbox`/`ToggleSwitch`/`Slider`/`RadioButton`（egui 系で実描画済みの 4 種、
-/// `ui-widget-catalog` 対応表参照）をネイティブ `<input>` へ変換する（Issue #993）。
+/// `ui-widget-catalog` 対応表参照）をネイティブ `<input>` へ変換する。
 ///
 /// 対象外の型（`as_any` が上記 4 型のいずれとも一致しない）は `None` を返し、
-/// 呼び出し元（[`convert_node`]）が従来の盤面 / 空プレースホルダ変換へフォールバックする。
+/// 呼び出し元（[`convert_node`]）が盤面 / 空プレースホルダ変換へフォールバックする。
 ///
 /// `widget.clone_box()` した複製へ `sync_from_state(state)` をかけてから値を読む
-/// （`Node::Widget` の他分岐と同じ設計判断、モジュール doc「未配線の契約」節参照）。
+/// （`Node::Widget` の他分岐と同じ設計判断、`Widget::sync_from_state` の doc「未配線の契約」節参照）。
 /// 複製は [`Rendered::widget_handlers`] へ蓄積し、[`super::mount`] の `change`
 /// イベントが `handler_index` でこの複製の [`fandhe_core::Widget::apply_value`] を
 /// 直接呼べるようにする（`id` 一致は描画に使ったのと同一の複製を経由するため
@@ -759,24 +743,22 @@ fn convert_input_widget<S: 'static>(
     } else {
         // 上の `is_checkbox`/`is_toggle`/`is_slider`/`is_radio` のいずれかが `true` で
         // 型判定した直後のため `?` が `None` を返すことはない（`as_any` は
-        // `sync_from_state` 前後で型が変わらない、モジュール doc「未配線の契約」節参照）。
+        // `sync_from_state` 前後で型が変わらない、`Widget::sync_from_state` の doc「未配線の契約」節参照）。
         let radio = synced
             .as_any()
             .and_then(|any| any.downcast_ref::<RadioButton<S>>())?;
-        // `name` はグループ内で共通にする（codex レビュー指摘 #999: 未設定だと各選択肢が
-        // 独立したラジオボタン扱いになり、矢印キーでの選択肢移動・Tab での単一巡回が
-        // 壊れる）。同一グループの全 `RadioButton<S>` は同じ `get`（グループの現在選択値
+        // `name` はグループ内で共通にする（未設定だと各選択肢が独立したラジオボタン扱いに
+        // なり、矢印キーでの選択肢移動・Tab での単一巡回が壊れる）。同一グループの全 `RadioButton<S>` は同じ `get`（グループの現在選択値
         // を読む関数ポインタ）を共有する設計（radio_button.rs モジュール doc 参照）のため、
         // そのアドレスをグループ識別子として使う。異なる状態フィールドを読む別グループは
         // 別アドレスになり、自然に別 `name` へ分かれる。
         //
-        // 加えて `collector.mount_id` を先頭に含める（codex レビュー指摘 P1、PR #999
-        // 2 巡目: 同じ `settings_screen()` を同一ページの異なる root へ 2 回マウントすると
-        // 各マウントは独立した状態 `S` を持つにもかかわらず `read_fn` の関数アドレスは
-        // 同一のためラジオグループが衝突していた）。`mount_id` は
+        // 加えて `collector.mount_id` を先頭に含める。同じ `settings_screen()` を同一ページの
+        // 異なる root へ 2 回マウントすると、各マウントは独立した状態 `S` を持つにもかかわらず
+        // `read_fn` の関数アドレスは同一でラジオグループが衝突するため。`mount_id` は
         // [`super::mount::Applier::mount_id`] と同じ「マウント呼び出しごとに一意」な値
         // （native シリアライズ・テストは `0` 固定）で、同一マウント内の全 `RadioButton`
-        // は同じ `mount_id` を共有するため、グループ分けは従来どおり `read_fn` のみで決まる。
+        // は同じ `mount_id` を共有するため、グループ分けは `read_fn` のみで決まる。
         let mut attrs = vec![
             ("type".to_string(), "radio".to_string()),
             (
@@ -824,12 +806,12 @@ fn convert_input_widget<S: 'static>(
     })
 }
 
-/// `PaintCommand::Circle`（#828）を `border-radius: 50%` の `div` へ変換する。
+/// `PaintCommand::Circle` を `border-radius: 50%` の `div` へ変換する。
 ///
 /// 上記マッピング方針表（`Node<S>` バリアント → HTML 要素）とは別枠の変換関数
 /// （`PaintCommand` は `Node<S>` ではない）。`Node::Widget` 分岐から本関数を実際に
-/// 呼ぶ配線は #989（型サンプル `tilt_ball` の Web 配線）で完了済み（上記
-/// `convert_node` の `Node::Widget` アーム参照）。`Circle` 以外のバリアントは
+/// 呼ぶ配線は型サンプル `tilt_ball` の Web 配線として上記
+/// `convert_node` の `Node::Widget` アームにある。`Circle` 以外のバリアントは
 /// `None` を返す。
 pub fn circle_to_dom_node(command: &PaintCommand) -> Option<DomNode> {
     let PaintCommand::Circle {
@@ -861,7 +843,7 @@ pub fn circle_to_dom_node(command: &PaintCommand) -> Option<DomNode> {
     })
 }
 
-/// `PaintCommand::InsetRect`（#444、Issue #447）を、キャンバス `size` の各辺から内側へ寄せた
+/// `PaintCommand::InsetRect` を、キャンバス `size` の各辺から内側へ寄せた
 /// 絶対配置の `div` へ変換する。反転する軸は egui 側（`paint_command::inset_rect`）と同じく
 /// 大きさ 0 に潰す。`InsetRect` 以外は `None`。`Node::Widget` の canvas 分岐が円と並べて呼ぶ。
 pub fn inset_rect_to_dom_node(command: &PaintCommand, size: Measurement) -> Option<DomNode> {
@@ -1037,7 +1019,7 @@ mod tests {
     }
 
     /// `Node::DynamicText` は `Node::Text` と同じ `p` 要素へ変換され、`get(state)` の
-    /// 現在値が反映されることを検証する（Issue #581）。
+    /// 現在値が反映されることを検証する。
     #[test]
     fn dynamic_text_maps_to_p_element_with_current_value() {
         fn get_note_label(state: &CounterState) -> String {
@@ -1171,7 +1153,7 @@ mod tests {
         );
     }
 
-    /// `Row` は `div.fandhe-row`（flex）で子の順を保ち、`ul` は軸が縦以外のときだけ style が付く（#1288）。
+    /// `Row` は `div.fandhe-row`（flex）で子の順を保ち、`ul` は軸が縦以外のときだけ style が付く。
     #[test]
     fn row_maps_to_flex_div_and_list_axis_adds_style() {
         fn noop_cell(_: &mut CounterState, _: (usize, usize)) {}
@@ -1215,7 +1197,7 @@ mod tests {
         assert!(dom.children[1].attrs.is_empty());
     }
 
-    /// `Horizontal` は flex の style、`VirtualList` の `ul` にも軸の style が付く（#1288）。
+    /// `Horizontal` は flex の style、`VirtualList` の `ul` にも軸の style が付く。
     #[test]
     fn horizontal_and_virtual_list_axis_add_ul_style() {
         let style = |n: &DomNode| {
@@ -1370,13 +1352,13 @@ mod tests {
 
         // 先頭の h1（タイトル）+ トップレベルノード 1 件につき DomNode 1 件
         // （`convert_node` は 1:1 変換）。sample_screen() の要素数を件数へ
-        // 固定せず screen.len() から都度導出する（Issue #694）。
+        // 固定せず screen.len() から都度導出する。
         assert_eq!(dom.children.len(), screen.len() + 1);
         assert_eq!(dom.children[0].text.as_deref(), Some(screen.title()));
     }
 
     /// `Node::Widget` は状態非依存の空 `div` プレースホルダへ変換されることを
-    /// 検証する（`widget.paint()` を呼ばない、TASK-8.3-S2 レビュー指摘・Issue #97）。
+    /// 検証する（`widget.paint()` を呼ばない、TASK-8.3-S2）。
     #[test]
     fn widget_node_converts_to_empty_placeholder_div() {
         use fandhe_core::{
@@ -1438,7 +1420,7 @@ mod tests {
 
     /// `Node::Widget(DialogWidget)` は `Widget::children` 経由の子ノード（確認文言 +
     /// 「キャンセル」「削除」）を出力し、非表示時（`pending = None`）は出さないことを
-    /// 検証する（PR #792 codex-review 2 巡目 P1 指摘、Issue #739）。
+    /// 検証する。
     #[test]
     fn confirm_dialog_widget_children_appear_only_while_pending() {
         use fandhe_core::screens::confirm_dialog::{confirm_dialog_screen, ConfirmDialogState};
@@ -1510,8 +1492,8 @@ mod tests {
         assert!(circle_to_dom_node(&PaintCommand::Text("x".to_string())).is_none());
     }
 
-    /// drag capture 付きキャンバス（`pen_draw`）は点が 0 個でもコンテナを出し、`touch-action:none` を付ける
-    /// （Issue #358）。drag capture の無い `tilt_ball` の style は変えない。
+    /// drag capture 付きキャンバス（`pen_draw`）は点が 0 個でもコンテナを出し、`touch-action:none` を付ける。
+    /// drag capture の無い `tilt_ball` の style は変えない。
     #[test]
     fn drag_capture_canvas_renders_empty_container_with_touch_action_none() {
         use fandhe_core::screens::pen_draw::{current_screen, PenDrawState};
@@ -1575,7 +1557,7 @@ mod tests {
         assert!(html.contains("background-color:#0a84ffff"));
     }
 
-    /// `Node::Widget(CanvasWidget)` が円を実際に描くことを確認する（Issue #989、
+    /// `Node::Widget(CanvasWidget)` が円を実際に描くことを確認する（
     /// `tilt_ball` の盤面が Web でも見える契約）。`fandhe-circle` の `left` は
     /// `BALL_RADIUS`（玉半径）を引いた値になる（`circle_to_dom_node` は中心座標から
     /// 半径ぶん引いた位置を左上に置く）。
@@ -1651,7 +1633,7 @@ mod tests {
         assert!(!style.contains("left:146"));
     }
 
-    // --- Issue #993: Checkbox/ToggleSwitch/Slider/RadioButton の実 DOM マッピング ---
+    // --- Checkbox/ToggleSwitch/Slider/RadioButton の実 DOM マッピング ---
 
     fn find_input<'a>(node: &'a DomNode, attr: &str, value: &str) -> Option<&'a DomNode> {
         if node.tag == "input" && node.attrs.iter().any(|(k, v)| k == attr && v == value) {
@@ -1726,8 +1708,8 @@ mod tests {
         assert!(!has_attr(radios[2], "checked", ""));
     }
 
-    // Issue #999 codex レビュー指摘: name 未設定だと各選択肢が独立したラジオボタン扱いに
-    // なり、矢印キー選択・Tab 巡回が壊れる。同一グループ内で name が共通であることを検証する。
+    // name 未設定だと各選択肢が独立したラジオボタン扱いになり、矢印キー選択・Tab 巡回が壊れる。
+    // 同一グループ内で name が共通であることを検証する。
     #[test]
     fn settings_screen_radio_group_shares_common_name() {
         use fandhe_core::screens::settings::{settings_screen, SettingsState};
@@ -1762,7 +1744,7 @@ mod tests {
         assert_eq!(names[0], names[2]);
     }
 
-    // codex レビュー指摘 P1（PR #999 2 巡目）: `name` が `read_fn` のアドレスのみで
+    // `name` が `read_fn` のアドレスのみで
     // 決まると、同じ `settings_screen()` を同一ページの異なる root に 2 回マウントした
     // ときに、独立した状態を持つ両画面のラジオグループが同一 `name` になり衝突する
     // （一方の選択操作でもう一方の選択表示が外れる）。`mount_id` を含めることで
@@ -1931,7 +1913,7 @@ mod tests {
 
     /// 未対応ウィジェット（`convert_input_widget` が扱わない残り 14 種）は空
     /// プレースホルダのままだが、`accessibility_label` を持つ場合は `role="group"` +
-    /// `aria-label` で a11y 名を出す（Issue #993 受入基準 (a)）。
+    /// `aria-label` で a11y 名を出す。
     #[test]
     fn unsupported_widget_with_label_gets_group_role_and_aria_label() {
         use fandhe_core::{
@@ -1993,7 +1975,7 @@ mod tests {
     }
 
     /// `Tooltip::bound` の本文は状態を反映して初めて持つ。`aria-label` はその本文になる
-    /// （未反映の widget から読むと空になる、PR #1443 codex 指摘）。
+    /// （未反映の widget から読むと空になる）。
     #[test]
     fn bound_tooltip_gets_aria_label_from_state() {
         use fandhe_core::{Node, Tooltip, WidgetId};
@@ -2011,7 +1993,7 @@ mod tests {
     }
 
     /// `.image()` の識別子が `blob:` でなければ `img` にはならず、alt を `aria-label` に持つ
-    /// `role="img"` のプレースホルダになる。ソースが空なら属性なしの空 `div`（Issue #1427）。
+    /// `role="img"` のプレースホルダになる。ソースが空なら属性なしの空 `div`。
     #[test]
     fn image_without_blob_source_is_placeholder_with_alt() {
         let screen: Screen<CounterState> = Screen::new("t").image(
@@ -2032,7 +2014,7 @@ mod tests {
         assert!(dom.children[1].attrs.is_empty());
     }
 
-    /// `.icon()` は記号の `span`。ラベルがあれば名前付きの `img`、空なら装飾用（Issue #1437）。
+    /// `.icon()` は記号の `span`。ラベルがあれば名前付きの `img`、空なら装飾用。
     #[test]
     fn icon_emits_glyph_span_with_label_or_hidden() {
         use fandhe_core::IconName;
@@ -2064,7 +2046,7 @@ mod tests {
         assert_eq!(dom.children[1].text.as_deref(), Some("\u{2665}\u{FE0E}"));
     }
 
-    /// 実画素の画像ノード（Issue #5）: `img` + PNG の data URL + alt で出る。
+    /// 実画素の画像ノード: `img` + PNG の data URL + alt で出る。
     #[test]
     fn rgba_image_emits_img_with_png_data_url() {
         let pixels = fandhe_core::RgbaPixels::new(1, 1, vec![1u8, 2, 3, 4]).unwrap();
@@ -2115,7 +2097,7 @@ mod tests {
         out
     }
 
-    /// 一覧の行ごとの画像（#1291）: `image_store` に置いた画素が行ごとに別の `img` になり、置いていない行は alt の `div`。
+    /// 一覧の行ごとの画像: `image_store` に置いた画素が行ごとに別の `img` になり、置いていない行は alt の `div`。
     #[test]
     fn list_rows_emit_img_per_stored_source() {
         use fandhe_core::{ImageWidget, Node, WidgetId};
@@ -2212,7 +2194,7 @@ mod tests {
         fandhe_runtime::image_store::remove_prefix("web-cache:");
     }
 
-    /// 写真選択（Issue #1103）: `blob:` のソースだけ `img` を出し、他は出さない。
+    /// 写真選択: `blob:` のソースだけ `img` を出し、他は出さない。
     #[test]
     fn image_widget_emits_img_only_for_blob_source() {
         use fandhe_core::screens::photo_pick::{current_screen, PhotoPickState, ShownPhoto};

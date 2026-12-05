@@ -1,6 +1,5 @@
 //! DOM の composition イベント（W3C UI Events）を `fandhe-core` の IME 境界型
-//! （[`fandhe_core::ui::ImeEvent`]）へ変換するターゲット非依存レイヤ（REQ-8 / TASK-8.5-S21、
-//! Issue #202）。
+//! （[`fandhe_core::ui::ImeEvent`]）へ変換するターゲット非依存レイヤ（REQ-8 / TASK-8.5-S21）。
 //!
 //! `docs/architecture/ime-architecture.md` §4.5「Web（`compositionevent`、S21〜S22）」の
 //! 実装。デスクトップ向け `fandhe-winit-ime`（S7〜S14）と同様に、本モジュールは
@@ -40,10 +39,10 @@
 //! `ime_event_from_composition` が返す `Enabled` / `Preedit` をコア描画へ反映せず
 //! （no-op）、`Commit` 到達時のみ既存の commit 経路（`TextFieldWidget::set` 相当）を呼ぶ。
 //! これは既存の「`isComposing` 中は state 反映をスキップし `compositionend` で commit する」
-//! 判断（PR #341、TASK-4.4-S2）を変更しない（§4.5「既存 `fandhe-web-dom/src/mount.rs` との
+//! 判断（TASK-4.4-S2）を変更しない（§4.5「既存 `fandhe-web-dom/src/mount.rs` との
 //! 整合」）。
 //!
-//! # ブラウザ差異（S22・#203 実機検証への申し送り）
+//! # ブラウザ差異（S22 実機検証への申し送り）
 //!
 //! - Chromium・Safari を含め、`compositionend` 後に `isComposing: false` の後続
 //!   `input` イベントが必ず発火するとは限らない（`mount.rs` の既存モジュールコメント
