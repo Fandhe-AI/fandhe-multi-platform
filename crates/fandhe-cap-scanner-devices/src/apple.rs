@@ -1,4 +1,4 @@
-//! macOS / iOS 共用のスキャナー・カメラ機器からの取り込み（Issue #981 macOS、#982 iOS）。
+//! macOS / iOS 共用のスキャナー・カメラ機器からの取り込み。
 //! `driver` の macOS 経路（iOS は `crate::ios` 経由で委譲）から呼ばれ、
 //! `apple/fandhe_apple_scanner_devices.m`（ImageCaptureCore で USB 接続のカメラ機器を探し、最新の
 //! 画像 1 枚を一時ディレクトリへ取り込んで ImageIO で長辺 2048 画素以下の JPEG にする）を

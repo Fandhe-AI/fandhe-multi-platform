@@ -1,16 +1,16 @@
-//! Phase 11（親 #192）型サンプル「接続した機器からの取り込み」（Issue #981）の effect ドライバ。
+//! 「接続した機器からの取り込み」の effect ドライバ。
 //! `fandhe_core::screens::scanner_devices_import`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::ScannerDevices` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`app::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `crate::contract`。
 //!
-//! # OS 別の分担（dispatch は #981 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::AppleScannerDevices`]（#981。ImageCaptureCore）
-//! - iOS: `ios_scanner_devices`（#982。macOS と共用の `AppleScannerDevices` へ委譲し、許可・背景遷移は `.m` の iOS 区画）
-//! - Android: `android_scanner_devices`（#983。`UsbManager` + `MtpDevice`）
-//! - Windows: `windows_scanner_devices`（#984。WinRT `ImageScanner`）
+//! - macOS: [`crate::apple::AppleScannerDevices`]（ImageCaptureCore）
+//! - iOS: `ios::implementation()`（macOS と共用の `AppleScannerDevices` へ委譲し、許可・背景遷移は `.m` の iOS 区画）
+//! - Android: `android::implementation()`（`UsbManager` + `MtpDevice`）
+//! - Windows: `windows::implementation()`（WinRT `ImageScanner`）
 //! - Web・Linux: `UnsupportedScannerDevices` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -56,7 +56,7 @@ struct Imported {
 
 type Outcome = Result<Imported, ScannerImportFailure>;
 
-/// 現在のプラットフォームに応じた `ScannerDevices` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `ScannerDevices` 実装を返す。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 pub fn platform_scanner_devices() -> Arc<dyn ScannerDevices> {
     register_teardown();
@@ -123,7 +123,7 @@ impl Session {
 
 static SESSION: OnceLock<Session> = OnceLock::new();
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面の effect だけが使う [`SESSION`] を空ける。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面の effect だけが使う [`SESSION`] を空ける。
 /// 残すと、取り出す画面の無い結果が slot に残り、開き直した画面の最初の要求が発送されない。
 /// Android の橋渡しの slot は公開入口 [`platform_scanner_devices`] と共有するため空けない（公開入口の待ちを失わせない）。
 fn release_screen() {
@@ -317,7 +317,7 @@ pub fn scanner_devices_import_effect(
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t =
@@ -648,7 +648,7 @@ mod tests {
     }
 
     /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守りを空け、公開入口と共有する
-    /// Android の橋渡しの slot の待ちは残す（#1741）。OS 実装は呼ばない。[`SESSION`] と橋渡しの slot を触るのはこの試験だけ。
+    /// Android の橋渡しの slot の待ちは残す。OS 実装は呼ばない。[`SESSION`] と橋渡しの slot を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {
         register_teardown();

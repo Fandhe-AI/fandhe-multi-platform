@@ -1,10 +1,11 @@
-//! Android 向け電源状態実装（Issue #1276）。`driver.rs` の Android 経路から
+//! Android 向け電源状態実装。`driver.rs` の Android 経路から
 //! egui スレッドで 1 秒ごとに同期で呼ばれる。契約は `crate::contract`。
 //!
-//! Java 側 `PowerStateHelper.read(Context)`（static。JNI シグネチャ `(Landroid/content/Context;)J`）が5 項目（電池の有無・残量・充電状態・省電力・熱）を 1 つの `long` に詰めて返す。
+//! Java 側 `PowerStateHelper.read(Context)`（static。JNI シグネチャ `(Landroid/content/Context;)J`）が 5 項目
+//! （電池の有無・残量・充電状態・省電力・熱）を 1 つの `long` に詰めて返す。
 //! 詰め方の SSOT は `PowerStateHelper.java` 冒頭の表。1 回の呼び出しで全項目を読むので、
 //! 項目間は同じ時点の値になる。OS 定数 -> 契約の値の写像は純関数 [`from_android`] に置き、
-//! ホストでもテストする（#1257 の反省）。
+//! ホストでもテストする。
 //!
 //! - `android_app()` が無い（Activity 準備前）ときは `Internal` を返す。`Unsupported` にすると
 //!   effect ドライバが恒久停止し、起動直後の一時状態で画面が固まるため（`AndroidHaptics` と同判断）

@@ -1,4 +1,4 @@
-//! scanner-devices の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。接続したスキャナー・カメラ機器から画像を 1 枚取り込む。
+//! scanner-devices の機能 crate（REQ-21 / TASK-21.4）。接続したスキャナー・カメラ機器から画像を 1 枚取り込む。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`scanner_devices_import_effect`）と、Activity 再生成時の
 //! `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）から、Android のみ）。機器名・画像・id・コードはログに出さない。

@@ -1,4 +1,4 @@
-//! 電源状態の Web 実装（Issue #1277、親 #1128。#1507 で `fandhe-web-dom` から機能 crate へ移した）。
+//! 電源状態の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。`getBattery()` はページに 1 回だけ呼び、
 //! 2 つの入口が同じ `BatteryManager` を読む。
