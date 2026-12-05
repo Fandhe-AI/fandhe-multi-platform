@@ -1,5 +1,5 @@
-//! 人の在席・離席の検知（現在の在席を 1 回読む）の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/human-presence.json`、親 #187、Issue #960）。
+//! 人の在席・離席の検知（現在の在席を 1 回読む）の抽象（対応表
+//! `docs/device/capabilities/human-presence.json`）。
 //!
 //! 扱う範囲は「ボタンを押すと既定の在席センサーの現在値を 1 回読む」ことだけ。継続配信
 //! （`ReadingChanged`）・距離・注視・覗き見・複数センサー・`HumanPresenceSettings`・
@@ -9,7 +9,7 @@
 //!
 //! # 契約
 //!
-//! - 結果は成功（[`Presence`]）か [`HumanPresenceFailure`]。移行前の共有エラー型に variant を足すと
+//! - 結果は成功（[`Presence`]）か [`HumanPresenceFailure`]。共有エラー型に variant を足すと
 //!   既存の網羅 match が壊れるため機能固有の enum にする（`pedometer` と同じ判断）
 //! - **嘘の成功の禁止**: OS が判定できないと返した [`Presence::Unknown`] は成功値として表示するが、
 //!   離席に畳まない。`Unsupported` / `PermissionDenied` / `NoReading` / `Failed` も離席にしない

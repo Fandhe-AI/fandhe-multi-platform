@@ -1,4 +1,4 @@
-//! Phase 11（親 #147）型サンプル「スマートホーム」（Issue #1079）の effect ドライバ。
+//! 型サンプル「スマートホーム」の effect ドライバ。
 //! `fandhe_core::screens::smart_home_list`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::SmartHome` で家と機器の名前を読んで
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -12,8 +12,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_smart_home`] の cfg 分岐が最終形で、iOS は `ios_smart_home`（#1080）の
-//! `platform_smart_home()` だけを埋める。Android は保留で dispatch に入れない。
+//! [`platform_smart_home`] の cfg 分岐で、iOS は `crate::ios::implementation()` が実装する。
+//! Android は保留で dispatch に入れない。
 //! それ以外は `UnsupportedSmartHome` 固定で、ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;

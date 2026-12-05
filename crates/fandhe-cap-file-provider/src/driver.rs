@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #194、Issue #1019）型サンプル「クラウド保存先として OS のファイル画面に出る」
-//! の effect ドライバ。`fandhe_core::screens::file_provider_show`（端末依存ゼロ）の要求を
+//! 型サンプル「クラウド保存先として OS のファイル画面に出る」の effect ドライバ。`fandhe_core::screens::file_provider_show`（端末依存ゼロ）の要求を
 //! `take_request` で観測し、`crate::contract::FileProvider` をワーカーで呼んで、
 //! 操作の結果と操作後に読み直した一覧を `CompletionSender` 経由で 1 件にまとめて注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる、`app::EffectFn` 参照）。

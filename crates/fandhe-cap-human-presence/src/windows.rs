@@ -1,4 +1,4 @@
-//! Windows 向け在席検知実装（Issue #960）。`driver.rs` の Windows 経路から呼ばれ、
+//! Windows 向け在席検知実装。`driver.rs` の Windows 経路から呼ばれ、
 //! WinRT `Windows.Devices.Sensors.HumanPresenceSensor` から現在の在席を 1 回読む
 //! （`HumanPresence` トレイトを実装。呼び出し側がワーカースレッドで呼ぶ前提）。
 //!
