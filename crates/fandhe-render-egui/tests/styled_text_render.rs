@@ -1,10 +1,9 @@
-//! `Node::StyledText` が `color.error` 等のトークン色で実描画されることの結合テスト
-//! （Issue #813、親 #811 の 2/3）。`text_role.rs`（`lib.rs` の `render_node` から
-//! `StyledText` 分岐が委譲する先）が対象。
+//! `Node::StyledText` が `color.error` 等のトークン色で実描画されることの結合テスト。
+//! `text_role.rs`（`render.rs` の `render_node` から `StyledText` 分岐が委譲する先）が対象。
 //!
 //! テスト 1（PNG 画素検証）は `tests/widget_render.rs` と同型のハーネス構築
 //! （`WgpuTestRenderer`・GPU 欠如環境でのスキップ判定・`GPU_SERIAL` 直列化）を踏襲する。
-//! テスト 2・3（AX ノードの live region 検証）は `tests/ax_tree.rs` と同じく
+//! テスト 2・3（AX ノードの live region 検証）は `fandhe-gallery/tests/ax_tree.rs` と同じく
 //! 既定レンダラ（`LazyRenderer`、wgpu 不要）で GPU アダプタに依存しない。
 
 #[cfg(any(target_os = "macos", target_os = "android"))]

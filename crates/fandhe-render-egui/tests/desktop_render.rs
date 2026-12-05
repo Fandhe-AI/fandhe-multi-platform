@@ -2,29 +2,21 @@
 //!
 //! `fandhe_core::sample_screen()`（見出し・本文テキスト・「メモ」入力欄・
 //! 「カウントを増やす」「項目を追加」ボタン・リスト項目の 4 種の要素）を
-//! [`fandhe_render_egui::render_screen`] で描画し、AccessKit ツリー経由で全要素の
-//! 存在を確認する（PoC-1 の「macOS AX ツリーで要素確認」と同型の検証を
-//! クロスプラットフォームに再現する）。ボタン押下・テキスト入力による状態反映も
-//! あわせて検証し、wgpu バックエンドでレンダ画像（PNG エビデンス）を
+//! [`fandhe_render_egui::render_screen`] で描画し、AccessKit ツリー経由で全要素の存在を確認する。
+//! ボタン押下・テキスト入力による状態反映も検証し、wgpu バックエンドのレンダ画像（PNG）を
 //! `CARGO_TARGET_TMPDIR` へ保存する。
 //!
-//! ## GPU アダプタが存在しない環境でのふるまい（Issue #23 の CI 指摘対応）
+//! ## GPU アダプタが存在しない環境でのふるまい
 //!
-//! `egui_kittest::wgpu::WgpuTestRenderer` は wgpu アダプタ（ソフトウェアラスタライザ
-//! 含む）が 1 つも見つからない環境では `Harness` 構築時に panic する
-//! （`CustomNativeAdapterSelectionError("No adapter found")`）。CI
-//! ランナーは ci.md によりグローバル状態を汚す野良インストール（Mesa llvmpipe 導入等）を
-//! workflow に書けないため、この crate 側でアダプタ欠如を検出し、
-//! 各テストを（失敗ではなく）スキップする。スキップ判定は `catch_unwind` した panic
-//! メッセージが実際にアダプタ欠如由来（`is_adapter_unavailable_panic` が判定する
-//! 部分文字列に一致）である場合に限定し、それ以外の `Harness` 構築時 panic（API 不一致・
-//! 初期化バグ等の regression）は再送出してテストを失敗させる。`Harness` 構築後の
-//! 描画結果・アサーションもこれまで通り実行し、失敗ならテストを失敗させる
-//! （いずれも fake-green 化を防ぐ。Issue #23 の Bugbot 指摘対応）。
+//! `egui_kittest::wgpu::WgpuTestRenderer` は wgpu アダプタ（ソフトウェアラスタライザ含む）が
+//! 1 つも無いと `Harness` 構築時に panic する（`CustomNativeAdapterSelectionError("No adapter found")`）。
+//! CI ランナーにアダプタが無い環境があるため、アダプタ欠如を検出したテストはスキップする。
+//! 判定は `catch_unwind` した panic メッセージが `is_adapter_unavailable_panic` の部分文字列に
+//! 一致する場合に限る。それ以外の構築時 panic（API 不一致・初期化バグ等）は再送出して失敗させ、
+//! 構築後の描画・アサーションも通常どおり実行する（fake-green を防ぐ）。
 //!
-//! アダプタ欠如を「隠れた仕様」にしないため、環境変数 `FANDHE_REQUIRE_DESKTOP_RENDER=1`
-//! を設定するとスキップせず本来の panic を再送出する（実機・ローカルでの GPU 前提の
-//! 明示的な検証や、ランナーへソフトウェアラスタライザを導入した後の再有効化に使う）。
+//! 環境変数 `FANDHE_REQUIRE_DESKTOP_RENDER=1` を設定するとスキップせず本来の panic を再送出する
+//! （GPU のある実機での強制検証用）。
 
 use egui_kittest::kittest::Queryable;
 use fandhe_core::{sample_screen, SampleState, StateStore};
@@ -39,7 +31,7 @@ static GPU_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// プロセス内で一度でも「アダプタなし」と判定したら記録し、以降の `build_harness_or_skip`
 /// 呼び出しでは `Harness` の再構築（と再度の panic/catch_unwind）を省略する。
-/// 5 テストのうち最初の 1 回だけ実際にプローブすれば十分なため。
+/// 最初の 1 回だけ実際にプローブすれば十分なため。
 static GPU_UNAVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// `render_screen` を `build_ui_state` の状態（`StateStore<SampleState>`）越しに
@@ -64,9 +56,8 @@ fn build_harness() -> egui_kittest::Harness<'static, StateStore<SampleState>> {
 /// panic メッセージにのみ現れる部分文字列。`build_harness` 内の
 /// `.expect("Failed to create render state")` は `WgpuError` を `{:?}`（Debug）で
 /// 展開するため、アダプタ欠如以外の panic（API 不一致・初期化バグ等）ではこれらの
-/// 文字列は現れない。ここに一致しない panic を「アダプタ欠如」として握りつぶすと
-/// fake-green の原因になるため（Issue #23 の Bugbot 指摘）、判定はこの部分文字列
-/// 一致に限定する。
+/// 文字列は現れない。一致しない panic を「アダプタ欠如」として握りつぶすと
+/// fake-green になるため、判定はこの部分文字列一致に限定する。
 const ADAPTER_UNAVAILABLE_PANIC_MARKERS: [&str; 2] =
     ["CustomNativeAdapterSelectionError", "No adapter found"];
 
@@ -96,8 +87,7 @@ fn is_adapter_unavailable_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 ///
 /// 捕捉した panic が [`is_adapter_unavailable_panic`] に一致しない場合（API 不一致・
 /// 初期化バグ等、アダプタ欠如以外の regression）は `std::panic::resume_unwind` で
-/// そのまま再送出し、テストを失敗させる（fake-green 化を防ぐ。Issue #23 の
-/// Bugbot 指摘対応）。
+/// そのまま再送出し、テストを失敗させる（fake-green 化を防ぐ）。
 ///
 /// `FANDHE_REQUIRE_DESKTOP_RENDER=1` が設定されている場合はスキップせず、
 /// 捕捉した panic をそのまま再送出する（アダプタ欠如を隠さない明示的な検証用）。
@@ -213,10 +203,9 @@ fn typing_into_memo_field_updates_state() {
     assert_eq!(harness.state().state().memo, "こんにちは");
 }
 
-/// Issue #614: 単一行 TextField で Enter（IME 確定操作と同じキー）を押しても
-/// フォーカスが外れず、クリックし直さず続けて入力できることを検証する。
-/// 修正前は `text_edit_singleline` の既定挙動（`return_key` に一致すると
-/// `surrender_focus` する）により 2 回目の `type_text` が無視されていた。
+/// 単一行 TextField で Enter（IME 確定操作と同じキー）を押してもフォーカスが外れず、
+/// クリックし直さず続けて入力できることを検証する。`TextEdit` の既定は `return_key`（Enter）に
+/// 一致すると `surrender_focus` するため、描画側は `return_key(None)` で無効化している。
 #[test]
 fn pressing_enter_in_memo_field_keeps_focus_for_continuous_input() {
     let _gpu_guard = GPU_SERIAL
@@ -269,8 +258,8 @@ fn renders_to_png_evidence_for_verification_report() {
 }
 
 /// `is_adapter_unavailable_panic` の判定ロジック単体の検証（GPU 非依存）。
-/// Issue #23 の Bugbot 指摘（アダプタ欠如以外の panic をスキップとして握りつぶす）が
-/// 再発していないことを、実際の `Harness` 構築を伴わずに保証する。
+/// アダプタ欠如以外の panic をスキップとして握りつぶさないことを、
+/// 実際の `Harness` 構築を伴わずに保証する。
 #[cfg(test)]
 mod is_adapter_unavailable_panic_tests {
     use super::is_adapter_unavailable_panic;

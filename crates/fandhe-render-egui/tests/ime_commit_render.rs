@@ -1,8 +1,7 @@
-//! IME 確定文字列の反映を egui_kittest 実描画で検証する回帰テスト
-//! （Issue #616 症状 B / #663）。
+//! IME 確定文字列の反映を egui_kittest 実描画で検証する回帰テスト。
 //!
 //! `render_screen_with_recyclers` が呼ぶ
-//! [`fandhe_render_egui::inject_preedit_before_ime_commit`]（非公開・`lib.rs` の
+//! [`fandhe_render_egui::inject_preedit_before_ime_commit`]（非公開・`render.rs` の
 //! `#[cfg(test)]` ユニットテストで純関数として検証済み）の効果を、実際の
 //! `egui::Event` 列注入 → 描画 → 状態反映という結合経路で確認する。
 //!
@@ -83,9 +82,8 @@ fn build_harness_or_skip() -> Option<egui_kittest::Harness<'static, StateStore<S
 ///
 /// Linux の XIM `PreeditNothing`（fcitx5 既定設定）経路を模倣し、`Enabled`/`Preedit`
 /// を一切送らず `Ime(Commit(..))` のみを注入する。カーソルが先頭（index 0）以外の
-/// 既存テキスト末尾へ確定文字列が反映されることを確認する（修正前はこのテストが
-/// 失敗する: `ime_cursor_range` の既定値とカーソル位置が不一致のため `Commit` が
-/// 無言で破棄される）。
+/// 既存テキスト末尾へ確定文字列が反映されることを確認する（`inject_preedit_before_ime_commit` が無いと、
+/// `ime_cursor_range` の既定値とカーソル位置が不一致のため `Commit` が無言で破棄される）。
 #[test]
 fn commit_without_preceding_preedit_appends_at_non_zero_cursor() {
     let _gpu_guard = GPU_SERIAL

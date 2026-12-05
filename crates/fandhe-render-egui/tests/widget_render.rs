@@ -1,13 +1,12 @@
-//! `render_node`（`lib.rs`）の `Node::Widget` 分岐が `Checkbox` / `ToggleSwitch` /
+//! `render_node`（`render.rs`）の `Node::Widget` 分岐が `Checkbox` / `ToggleSwitch` /
 //! `RadioButton` を egui 標準部品で実描画し、クリック操作を
-//! `Event::WidgetValueChanged` として dispatch することを egui_kittest で検証する
-//! （Issue #806・親 #804）。
+//! `Event::WidgetValueChanged` として dispatch することを egui_kittest で検証する。
 //!
 //! `tests/dialog_render.rs` と同型のハーネス構築
 //! （`egui_kittest::wgpu::WgpuTestRenderer`、GPU アダプタ欠如環境でのスキップ判定・
 //! `GPU_SERIAL` による直列化）を踏襲する。`Slider` のドラッグ操作（値の書き込み）は
 //! kittest 上の座標計算が煩雑なため本テストでは対象外とする（目視・実機確認は
-//! 人間担当）。ただし「描画するだけで値が書き変わらないこと」（PR #809 P1 回帰）は
+//! 人間担当）。ただし「描画するだけで値が書き変わらないこと」は
 //! ドラッグ不要のため別途検証する。
 
 use egui_kittest::kittest::Queryable;
@@ -173,7 +172,7 @@ fn clicking_toggle_switch_flips_state() {
 }
 
 /// トグルのラベル文字（`ts.label_text()`）をクリックしても、`Checkbox` /
-/// `RadioButton` と同じく `notify` が反転することを検証する（Bugbot 指摘、PR #809）。
+/// `RadioButton` と同じく `notify` が反転することを検証する。
 #[test]
 fn clicking_toggle_switch_label_flips_state() {
     let _gpu_guard = GPU_SERIAL
@@ -215,7 +214,7 @@ fn clicking_second_radio_selects_it() {
 }
 
 /// `min=0, max=10, step=2` のスライダーに値 `3`（step 境界外）を持たせた状態で
-/// 1 フレーム描画するだけでは値が書き変わらないことを検証する（P1、PR #809）。
+/// 1 フレーム描画するだけでは値が書き変わらないことを検証する。
 /// 既定の `SliderClamping::Always` は描画のたびに step 丸めで `changed()` を立てて
 /// `Event::WidgetValueChanged` を発火させてしまうため、`clamping(Edits)` で
 /// ユーザー編集時のみ丸めるよう固定した回帰テスト。
@@ -289,7 +288,7 @@ fn build_display_harness() -> egui_kittest::Harness<'static, StateStore<WidgetSt
 }
 
 /// `ProgressBar` と `Spinner` の AX ノードが合成ノードと egui 自前のノードで二重にならず、
-/// それぞれ 1 個ずつ（計 2 個）になる（Issue #1428）。合成ノードは macOS・Android・Windows のみ。
+/// それぞれ 1 個ずつ（計 2 個）になる。合成ノードは macOS・Android・Windows のみ。
 #[test]
 fn display_widgets_have_single_ax_node() {
     let _gpu_guard = GPU_SERIAL
@@ -306,7 +305,7 @@ fn display_widgets_have_single_ax_node() {
     assert_eq!(n, 2);
 }
 
-/// `ProgressBar` の AX は名前がラベルだけ（% を含まない）で、値が四捨五入した数値になる（Issue #1428）。
+/// `ProgressBar` の AX は名前がラベルだけ（% を含まない）で、値が四捨五入した数値になる。
 #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
 #[test]
 fn progress_bar_ax_name_is_label_and_value_is_percent() {

@@ -1,4 +1,4 @@
-//! `.icon()` / `.icon_bound()` の記号の描画と AX を検証する（Issue #1437）。
+//! `.icon()` / `.icon_bound()` の記号の描画と AX を検証する。
 //!
 //! 記号は `IconName::glyph` の Unicode 1 文字を、CJK を入れない記号専用の family（emoji-icon-font・
 //! Noto Emoji）で描く。字形が無いと豆腐になり、CJK が先頭だと一部の字を取られるため、全名前が専用

@@ -1,4 +1,4 @@
-//! `Renderer` trait 経由の egui 描画の結合テスト（Issue #1163）。
+//! `Renderer` trait 経由の egui 描画の結合テスト。
 //!
 //! `EguiRenderer` が `fandhe_runtime::Renderer` として画面を描き、クリックが
 //! `store.dispatch` へ届くことを検証する。GPU を使わない既定の `Harness` で動く。

@@ -1,5 +1,5 @@
 //! `render_screen` が `Node` の各種・各 `Widget` を実際に egui の描画（shape）へ出すかを、
-//! GPU を使わない `egui::Context::run` で 1 種ずつ確かめる（Issue #1290）。
+//! GPU を使わない `egui::Context::run` で 1 種ずつ確かめる。
 //!
 //! 結果は `docs/ai/SCHEMA.md`「egui で描画される部品・されない部品」の表の根拠。
 //! 描画されない部品は、空画面と同じ shape 数のまま（何も出ない）であることを固定する。
@@ -293,14 +293,14 @@ fn rendered_or_not() {
             )))),
             true,
         ),
-        // `.text_input()` は非推奨（#260）。描かれないまま残す。入力欄は `.text_field()`。
+        // `.text_input()` は非推奨。描かれない。入力欄は `.text_field()`。
         (
             "TextInput",
             Screen::new("t").text_input(id(1), "X", rd_str, wr_str),
             false,
         ),
-        // ListView・ScrollView・Dialog はビルダーを削除した（Issue #1427）。型を `.with_node()` で
-        // 直接置くと今も描かれない（`.list()`・ルートのスクロール・`DialogWidget` を使う）。
+        // ListView・ScrollView は型を `.with_node()` で直接置いても描かれない
+        // （`.list()`・ルートのスクロール・`DialogWidget` を使う）。
         (
             "ListView（型を直接置く）",
             Screen::new("t").with_node(fandhe_core::Node::Widget(Box::new(
@@ -326,7 +326,7 @@ fn rendered_or_not() {
             ))),
             false,
         ),
-        // 子は `Checkbox` と `Label`（Issue #1427 で `Label` も描かれる）。
+        // 子は `Checkbox` と `Label`（`Label` も描かれる）。
         (
             "Stack",
             Screen::new("t").stack(
@@ -457,7 +457,7 @@ fn texts_for(screen: &Screen<St>, v: f32) -> Vec<String> {
     text.split('|').map(str::to_owned).collect()
 }
 
-/// `ProgressBar` が状態の値を割合として描き、範囲外・非有限値は 0..=1 に収まる（Issue #1428）。
+/// `ProgressBar` が状態の値を割合として描き、範囲外・非有限値は 0..=1 に収まる。
 #[test]
 fn progress_bar_follows_state() {
     let screen = Screen::<St>::new("t").progress_bar(id(1), "", rd_f32);

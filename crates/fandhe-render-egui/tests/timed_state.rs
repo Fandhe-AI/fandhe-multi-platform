@@ -1,4 +1,4 @@
-//! 「一定時間後に状態を変える」書き方（`CompletionSender::after`）が `ProxyApp` で動くことの検証（Issue #1291）。
+//! 「一定時間後に状態を変える」書き方（`CompletionSender::after`）が `ProxyApp` で動くことの検証。
 //!
 //! effect は毎フレーム「状態が copied なら 2 秒後に戻す」と書くだけで、スレッドも sleep も要らない。
 //! ここでは待ちを短くし（150 ms）、実時間で確かめる。時計を差し替えた厳密な期限の判定は
