@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #181）型サンプル「アプリ・端末の識別子」（Issue #903）。
+//! 型サンプル「アプリ・端末の識別子」。
 //! 「識別子を読む」ボタン → OS の識別子を 1 回読み、**末尾 4 文字と文字数だけ**を表示する 1 画面。
 //! `FANDHE_PROXY_APP=device_identifier_show` で選ばれ、`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod` と対）。
@@ -7,7 +7,7 @@
 //! `fandhe-cap-device-identifier` の `driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
 //! （`device_info_show.rs` と同型。読み取りは全 OS で同期のため読み取り中の相は置かない）。
 //!
-//! 全対象 OS の文言・状態をここで確定済みで、後続の OS 実装（#904）は本画面を触らない。
+//! 全対象 OS の文言・状態をここで確定しており、OS 実装は本画面を触らない。
 //! 識別子の全体は状態に持たない（[`IdentifierReading`] は末尾と文字数のみ）。全体を表示するボタンも置かない。
 
 use crate::{Screen, WidgetId};

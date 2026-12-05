@@ -1,11 +1,11 @@
-//! Phase 11（端末機能の拡充ループ、親 #186）型サンプル「デジタル身分証の提示要求」（Issue #958）。
+//! 型サンプル「デジタル身分証の提示要求」。
 //! 「身分証の提示を求める（18 歳以上か）」ボタン 1 つだけの 1 画面。
 //! `FANDHE_PROXY_APP=digital_credentials` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod digital_credentials;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは機能 crate の effect
 //! ドライバが [`take_request`] で要求を観測して行い、[`finish`] で結果を注入する。
-//! Web 分の状態・文言もここで定義済みで、後続の子（Web）は画面に触らない。
+//! Web 分の状態・文言もここで定義しており、Web 実装は画面に触らない。
 //!
 //! # 本人確認と言わない理由
 //!

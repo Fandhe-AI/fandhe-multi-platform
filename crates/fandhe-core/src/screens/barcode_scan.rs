@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ）型サンプル「バーコード・QR 読み取り」（Issue #557、親 #116）。
+//! 型サンプル「バーコード・QR 読み取り」。
 //! 「写真を選んでコードを読む」ボタン → OS の画像選択 → 選んだ 1 枚のバーコード・QR を読んで
 //! 中身の文字列を一覧表示する 1 画面（URL でも自動で開かない）。`FANDHE_PROXY_APP=barcode_scan` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは本モジュール外
 //! （機能 crate `fandhe-cap-barcode-scan` の `driver.rs`）が [`take_request`] で要求を観測し、
 //! [`mark_scanning`]・[`finish_scan`] で状態を進める。全対象 OS（macOS / iOS / Web）で
-//! 同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。
+//! 同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。
 //!
 //! # 成功・キャンセル・失敗を混同しない
 //!
@@ -38,7 +38,7 @@ pub const NO_CODE_STATUS: &str = "コードは見つかりませんでした";
 pub const FAILED_PREFIX: &str = "失敗しました: ";
 /// 非対応 OS のときの案内。
 pub const UNSUPPORTED_STATUS: &str = "この端末では使えません";
-/// ブラウザがバーコード検出に対応しないときの案内（Web 用。#559）。
+/// ブラウザがバーコード検出に対応しないときの案内（Web 用）。
 pub const BROWSER_UNSUPPORTED_STATUS: &str = "このブラウザではコードを読めません";
 /// 画像の辺が上限を超えるときの案内。
 pub const INVALID_INPUT_STATUS: &str = "画像が大きすぎます";

@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #99）型サンプル「外部機器への再生」（Issue #386）。
+//! 型サンプル「外部機器への再生」。
 //! 「再生」「停止」「出力先を選ぶ」の 3 ボタンで、実行時に生成した音をループ再生し、OS の出力先
 //! （AirPlay・Cast 等）へ切り替える 1 画面。`FANDHE_PROXY_APP=cast_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! `fandhe-cap-media-cast` の `driver.rs` が [`take_command`] で要求を観測し、
 //! [`apply_update`] で通知を注入する（`pip_show.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（macOS / iOS / Windows / Web）の状態・文言をここで確定済みで、後続の OS 実装は本画面を
+//! 全対象 OS（macOS / iOS / Windows / Web）の状態・文言をここで確定しており、OS 実装は本画面を
 //! 触らない。ボタンは Web の `mount` が `Screen` を作り直さない制約のため状態によらず常に出す。
 //! Apple は OS のボタンが画面の右下に重なるため（[`PickerView::Native`]）、「出力先を選ぶ」は要求を出さず
 //! [`NATIVE_PICKER_GUIDE`] を案内する。

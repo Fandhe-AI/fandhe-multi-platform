@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #86）型サンプル「音声の再生」（Issue #267）。
+//! 型サンプル「音声の再生」。
 //! 「再生」「一時停止」「停止」の 3 ボタンで、同梱の短い音声 1 本を鳴らす 1 画面。
 //! `FANDHE_PROXY_APP=audio_play` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod audio_play;` と対）。
@@ -7,7 +7,7 @@
 //! `fandhe-cap-media-playback` の `driver.rs` が [`take_command`] で要求を観測し、
 //! [`apply_update`] で通知を注入する（`midi_show.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（macOS / iOS / Android / Windows / Web）の状態・文言をここで確定済みで、後続の OS 実装は
+//! 全対象 OS（macOS / iOS / Android / Windows / Web）の状態・文言をここで確定しており、OS 実装は
 //! 本画面を触らない。ボタンは Web の `mount` が `Screen` を作り直さない制約のため状態によらず常に出す。
 //!
 //! ```text
@@ -17,10 +17,10 @@
 //! Loading --期限切れ expire--> Failed(Timeout)
 //! ```
 //!
-//! **OS のメディア操作（Issue #381、now-playing-controls）**: `Playing` / `Paused` の間だけ、
+//! **OS のメディア操作（now-playing-controls）**: `Playing` / `Paused` の間だけ、
 //! 曲名と再生状態が OS の「再生中」表示へ渡る（`Loading` は保留、それ以外は消える）。OS から来た
 //! 再生・一時停止は [`apply_os_command`] で `Paused` / `Playing` への遷移として反映し、失敗にはしない。
-//! 渡した結果は [`OsMediaStatus`]、最後に受けた操作は [`OsCommandSeen`] で表示する（全 OS 分をここで確定済み）。
+//! 渡した結果は [`OsMediaStatus`]、最後に受けた操作は [`OsCommandSeen`] で表示する。
 //!
 //! 利用者の一時停止・停止は失敗ではない。`Interrupted`（OS による中断）も失敗ではなく、復帰しても
 //! 自動では再開しない。世代の違う通知と、`Loading` / `Playing` 以外で届いた通知は捨てる。

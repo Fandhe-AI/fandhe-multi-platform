@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #152）型サンプル「車載ディスプレイ」（Issue #1116）。
+//! 型サンプル「車載ディスプレイ」。
 //! 候補ボタンで車載画面の 1 行テキストを渡し、車載画面が出ているかを表示する 1 画面。
 //! `FANDHE_PROXY_APP=car_display_show` で選ばれ、`crates/fandhe-gallery/src/screens/
 //! registry.rs` の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod car_display_show;` と対）。
@@ -10,7 +10,7 @@
 //! # 設計の要点
 //!
 //! - 要求は文言ではなく候補の添字（[`CarDisplayRequest::Set`]）。文言が状態の `Debug` やログに
-//!   出る経路を作らないため、状態は `Debug` を derive しない（親 #152「文言をログ・`Debug` に出さない」）
+//!   出る経路を作らないため、状態は `Debug` を derive しない（文言をログ・`Debug` に出さない）
 //! - trait に読み戻しは無いので、表示する「最後に受け付けた文字」は画面状態だけが持つ。初期値は未設定
 //! - `set` は処理中ボタンを外して高々 1 件。`state` の読み出しは世代で古い完了を捨てる
 //! - 車載画面側の文言（タイトル・未設定表示）は Java の strings.xml に置き、ここへは複製しない

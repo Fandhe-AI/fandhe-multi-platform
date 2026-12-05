@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #87）型サンプル「通話 UI 統合」（Issue #276）。
+//! 型サンプル「通話 UI 統合」。
 //! 「着信を模擬する」を押すと OS の着信 UI に疑似着信を 1 件出し、応答・拒否・終了の結果を表示する 1 画面。
 //! `FANDHE_PROXY_APP=call_ui_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod call_ui_show;` と対）。範囲は疑似着信 1 件のみで、
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 呼び出しは
 //! `fandhe-cap-call-ui` の `driver.rs` が [`take_command`] で要求を観測し、[`apply_update`] で
 //! 通知を注入する（`midi_show.rs` と同型）。iOS・Android の操作案内も含め、全対象 OS の状態・文言を
-//! ここで確定済みで、後続の OS 実装（#277・#278）は本画面を触らない。
+//! ここで確定しており、OS 実装は本画面を触らない。
 //!
 //! ```text
 //! Idle/Ended/Failed --「着信を模擬する」--> Reporting（generation += 1, command = Report）
