@@ -1,4 +1,4 @@
-//! NFC カードエミュレーション（HCE、nfc-card-emulation）の機能 crate（REQ-21 / TASK-21.3、Issue #1172）。
+//! NFC カードエミュレーション（HCE、nfc-card-emulation）の機能 crate（REQ-21 / TASK-21.3）。
 //!
 //! 契約（[`CardEmulation`]・[`HceStatus`]・[`AID`]・[`CardEmulationError`]・[`UnsupportedCardEmulation`]）、
 //! Android 実装（JNI 経由で `NfcCardEmulationHelper`）、画面の状態機械
@@ -31,7 +31,7 @@
 //!   無い。実行時の権限ダイアログも無い（`NFC` は normal 権限）ので拒否も無い。成功・NFC オフ（正常）・
 //!   失敗を混ぜない
 //! - **AID の正はこの crate の [`AID`] だけ**。Java へは JNI の引数で渡す。`android/res/xml/apduservice.xml`
-//!   への複製は Android 実装（#1129）の `include_str!` テストで固定する
+//!   への複製は Android 実装（`android.rs`）の `include_str!` テストで固定する
 //! - **応答の中身・OS の例外文言をログ・`Debug`・エラー文言に出さない**
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
@@ -63,7 +63,7 @@ use std::sync::{Arc, OnceLock};
 /// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 
