@@ -1,7 +1,7 @@
-//! メール・SMS の作成画面を OS で開く機能の抽象（Phase 11 の拡充ループ、親 #1142、Issue #1384）。
+//! メール・SMS の作成画面を OS で開く機能の抽象。
 //!
 //! 範囲は「宛先・件名・本文を渡して OS の作成画面を開く」ことだけ。メールは To（複数）・CC・BCC を
-//! 渡せる（Issue #33）。添付はメールに 1 件だけ（Issue #32、[`ComposeAttachment`]、iOS / Android / macOS / Windows）で、
+//! 渡せる。添付はメールに 1 件だけ（[`ComposeAttachment`]、iOS / Android / macOS / Windows）で、
 //! SMS の添付・複数宛先は扱わない。検証の SSOT は
 //! [`ComposeRequest::mail`] / [`ComposeRequest::sms`]（これ以外では要求を作れない）で、
 //! Web と、添付なしの macOS / Windows が共用する URL の組み立ても [`ComposeRequest::to_url`] に置く。
@@ -43,7 +43,7 @@
 //! メールの To は 1〜10 件、CC と BCC は各 0〜10 件。1 件ずつ同じ規則で検査し、1 件でも不正、または
 //! 件数が範囲外なら、そのフィールドのエラー（`compose to` / `compose cc` / `compose bcc`）で拒否する
 //! （黙って切り詰めない）。宛先に `,` `;` `&` `?` `\n` などの区切りは現れないので、区切りによる
-//! 宛先・パラメータ・ヘッダの差し込みは起きない。SMS の宛先は従来どおり 0〜1 件。
+//! 宛先・パラメータ・ヘッダの差し込みは起きない。SMS の宛先は 0〜1 件。
 //!
 //! - Web と、添付なしの macOS / Windows: `mailto:{to,to}?cc=..&bcc=..&subject=..&body=..`。宛先は 1 件ずつ
 //!   percent-encode し、リテラルの `,` で連結する（RFC 6068）。CC / BCC が空ならパラメータを出さない
@@ -51,7 +51,7 @@
 //!   1 本の文字列で渡し、受け側で配列に戻す（`\n` は検証で必ず拒否されるため宛先の中に現れない。
 //!   空文字列は空配列）
 //!
-//! # 添付（Issue #32）
+//! # 添付
 //!
 //! 添付はメールに 1 件、ファイル名 `[A-Za-z0-9._-]` 1〜64 バイト（先頭 `.` 不可）・MIME は
 //! `type/subtype` の 1 組（パラメータ不可）・データ 1 バイト〜1 MiB。0 バイトは嘘の成功を避けるため拒否する。
@@ -59,7 +59,7 @@
 //! CC / BCC を外す（`NSSharingService` が渡せないため。iOS / Android は渡す）。`mailto:` は添付を持てないため、
 //! [`ComposeRequest::to_url`] が `Unsupported("compose attachment")` を返し、添付を黙って落として
 //! 開くことはしない。macOS は `NSSharingService`（`composeEmail`）へ To・件名・本文・添付だけを渡し、
-//! CC / BCC 付きは `Unsupported("compose cc")`、完了は待たず `HandedOff`。Windows は Simple MAPI（`MAPISendMailW`、#1043）を
+//! CC / BCC 付きは `Unsupported("compose cc")`、完了は待たず `HandedOff`。Windows は Simple MAPI（`MAPISendMailW`）を
 //! 作業スレッドで呼び、`MAPI_USER_ABORT` は `Cancelled`、返ったらすぐ一時ファイルを消す。CC / BCC は渡す。iOS は `addAttachmentData`（一時ファイルなし）、Android は `FileProvider` の
 //! content URI（`cache/compose/` に要求ごとに残し、10 分超の古いものだけ回収する）で渡す。
 //!

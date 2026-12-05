@@ -1,10 +1,10 @@
-//! macOS 向け印刷の実装（Issue #325）。`macos/fandhe_macos_print.m`（`NSPrintPanel` +
+//! macOS 向け印刷の実装。`macos/fandhe_macos_print.m`（`NSPrintPanel` +
 //! `NSPrintOperation` の 2 段構成、`build.rs` が macOS ターゲットで
 //! コンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ
 //! `// SAFETY:` で契約を明記する。`driver` の macOS 経路から呼ばれ、契約は
 //! `contract`。見出し・本文は `PrintRequest` で検査済みのものだけを渡す。
 //!
-//! 画面の内容の印刷（print-screen、Issue #1010）は `fandhe_macos_print_image`（`NSBitmapImageRep` を
+//! 画面の内容の印刷（print-screen）は `fandhe_macos_print_image`（`NSBitmapImageRep` を
 //! `NSImageView` に入れ、縦横比を保って印刷可能領域に収める）。パネルと結果コードは文章と共用する。
 //!
 //! 結果コードの写像 [`outcome_from_code`] はホストでもテストできるようモジュールは

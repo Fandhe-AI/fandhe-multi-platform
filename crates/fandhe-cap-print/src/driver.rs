@@ -1,17 +1,15 @@
-//! Phase 11（親 #94）型サンプル「印刷」（Issue #325）の effect ドライバ。
+//! 型サンプル「印刷」の effect ドライバ。
 //! `fandhe_core::screens::print_page`（端末依存ゼロ）の要求を観測し、値を
 //! `crate::contract::PrintRequest` で検査してから OS へ渡し、結果を `CompletionSender` 経由で
 //! 返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。
 //! 契約と守る範囲は `contract` のモジュール doc を参照。
 //!
 //! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
-//!   `drive_callback` が結果を反映する。Android（#328）・iOS（#327）とも実装済み。
-//!   **dispatch はここで最終形にしてあり、後続 issue は OS 別
-//!   モジュールだけを埋める**
+//!   `drive_callback` が結果を反映する。Android・iOS とも実装済み。
 //! - macOS / Windows / それ以外: [`Print`] を UI スレッドで同期に呼ぶ（同期モーダル）。Linux は
 //!   `UnsupportedPrint` で「非対応」を表示する
 //!
-//! # 画面の内容の印刷（print-screen、親 #341、Issue #1010）
+//! # 画面の内容の印刷（print-screen）
 //!
 //! `fandhe_core::screens::print_screen_page`（状態は `print_page` と共用）の要求を
 //! [`print_screen_page_effect`] が観測し、次の順で進める。ダイアログ・結果の三値・橋渡しは
@@ -22,13 +20,12 @@
 //!    [`capture_step`] が判定と除去を同じロックの中で行う（契約表 2）。期限切れ・寸法不正は
 //!    OS を呼ばず `Internal("print capture")` で確定する（ダイアログを出す前の失敗）
 //! 2. OS への受け渡し: macOS / Windows は [`Print::print_image`] を UI スレッドで同期に呼ぶ。
-//!    iOS / Android は OS 別モジュールの `begin_print_image` に委譲して [`bridge`] をポーリングする
-//!    （**後続の b-ios #1011 / b-android #1012 は自分の OS 別モジュールだけを書き換える**。
-//!    dispatch・fallback・core 画面は触らない）。Linux ほかは取り込まず非対応で即確定する
+//!    iOS / Android は OS 別モジュールの `begin_print_image` に委譲して [`bridge`] をポーリングする。
+//!    Linux ほかは取り込まず非対応で即確定する
 //!
 //! 背景にいる間は読み戻しが届かず、期限切れで失敗になる（守らない範囲）。
 //!
-//! Web（wasm32）は [`platform_print`] の wasm32 分岐が `web.rs` の `WebPrint` を返す（#1521 で `fandhe-web-dom` から移した）。
+//! Web（wasm32）は [`platform_print`] の wasm32 分岐が `web.rs` の `WebPrint` を返す。
 //! DOM 出力の画面は同名の wasm32 版 `print_page_effect`・`print_screen_page_effect`（`fandhe_platform_web::Applier` を受け取る）が
 //! 動かし、本ファイルのネイティブ版の effect と取り込み段（`Instant::now()` に届く）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 
@@ -196,7 +193,7 @@ fn begin_print(request_id: u64, req: &PrintRequest) -> Result<(), PrintError> {
 }
 
 /// 画面の画像を印刷ダイアログへ渡す依頼（iOS / Android）。契約は [`begin_print`] と同じ。
-/// 実体は OS 別モジュール（b-ios #1011 / b-android #1012 が埋める）。
+/// 実体は OS 別モジュール（`ios`・`android`）。
 #[cfg(target_os = "ios")]
 fn begin_print_image(request_id: u64, img: &PrintImage) -> Result<(), PrintError> {
     crate::ios::begin_print_image(request_id, img)
@@ -679,7 +676,7 @@ mod web_screen {
 #[cfg(target_arch = "wasm32")]
 pub use web_screen::{print_page_effect, print_screen_page_effect};
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -748,8 +745,8 @@ mod tests {
         assert_ne!(cap, to_outcome(Err(PrintError::Internal("print failed"))));
     }
 
-    /// Web の失敗の種類は、移す前の DOM 出力の画面（`fandhe-web-dom` の `print_page.rs` の `PRINT_FAILED`・
-    /// `capture_failure`）と同じ文言になる（#1521）。
+    /// Web の失敗の種類は画面の失敗文言へ写る（`print present`・`print failed` は同じ文言、
+    /// `print capture` は `CAPTURE_FAILED_TEXT`）。
     #[test]
     fn web_error_kinds_keep_dom_output_texts() {
         let failed = Err(PrintFailure::Failed(

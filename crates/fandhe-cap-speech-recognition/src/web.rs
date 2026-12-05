@@ -1,4 +1,4 @@
-//! 音声認識の Web 実装（Web Speech API、旧 #1027。#1513 で `fandhe-web-dom` から移した）。
+//! 音声認識の Web 実装（Web Speech API）。
 //!
 //! 公開入口（`driver` の `begin_speech_recognition` 系の wasm32 分岐）と DOM 出力の画面（`driver` の wasm32 版
 //! `speech_recognize_effect`）が [`start`] で要求 1 件を始める。結果は `driver` の slot へ 1 度だけ届け（`bridge::deliver`）、

@@ -1,10 +1,9 @@
-//! Phase 11 の拡充ループ（親 #1023、Issue #1024）: 型サンプル「音声認識」の effect
-//! ドライバ。`fandhe_core::screens::speech_recognize`（端末依存ゼロ）の要求を観測し、
+//! 型サンプル「音声認識」の effect ドライバ。`fandhe_core::screens::speech_recognize`（端末依存ゼロ）の要求を観測し、
 //! 結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect`
 //! 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! 全ターゲットでコンパイルされる（OS ごとの実装は各 OS の cfg で切り替える）。実装済みは macOS・Windows（#1024）・iOS（#1025）・
-//! Android（#1026）。Web は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した。下の「Web（wasm32）」）。
+//! 全ターゲットでコンパイルされる（OS ごとの実装は各 OS の cfg で切り替える）。実装済みは macOS・Windows・iOS・
+//! Android。Web は本 crate の `web.rs`（下の「Web（wasm32）」）。
 //!
 //! # macOS/iOS/Windows/Android: pull 型 `bridge`（`fandhe-cap-mic-record` の `driver.rs` と同型）
 //!
@@ -16,7 +15,7 @@
 //! 「同期 drive 経路が使えない理由」と同じ判断）。3 OS とも `SpeechRecognizer`
 //! トレイトを **通らず**コアの状態機械へ直接書き戻す（`crate::contract` の doc 参照）。Android の `present`/`request_stop` は
 //! `android::request_speech_start`/`android::request_speech_stop` へ振り分ける
-//! （`fandhe-cap-mic-record` の `driver.rs` の Android 分岐と同型、Issue #1026）。
+//! （`fandhe-cap-mic-record` の `driver.rs` の Android 分岐と同型）。
 //!
 //! # macOS/iOS/Windows/Android/Web 以外: `SpeechRecognizer` トレイト経由（`UnsupportedSpeechRecognizer` 固定）
 //!
@@ -123,7 +122,7 @@ fn to_outcome(
 /// | 1 | 権限拒否（マイク / 音声認識） | `PermissionDenied("speech_recognition")` |
 /// | 3 | 二重開始（busy） | `Internal("speech_recognition busy")` |
 /// | 4 | 許可確認中に利用者が「停止」でキャンセル | `Ok(Cancelled)`（`to_outcome` が写す） |
-/// | 5 | 中断（iOS: バックグラウンド遷移で破棄、Issue #1025。Android: 構成変更でない `onStop`・`onDestroy`・非前景での開始） | `Internal("speech_recognition interrupted")` |
+/// | 5 | 中断（iOS: バックグラウンド遷移で破棄。Android: 構成変更でない `onStop`・`onDestroy`・非前景での開始） | `Internal("speech_recognition interrupted")` |
 /// | 6 | 認識器を作れない（`SFSpeechRecognizer` が nil・言語未対応。Android: `isRecognitionAvailable == false`） | `Unsupported("speech_recognition")` |
 /// | 7 | 認識器が一時的に使えない（`isAvailable == NO`） | `Disabled("speech_recognition")` |
 /// | 8 | 無音（`kAFAssistantErrorDomain` 1110 等） | `Ok(NoMatch)`（`to_outcome` が写す） |
@@ -155,8 +154,7 @@ pub(crate) fn error_from_code(
 /// 表参照）。Java 側では switch に書かず本関数へ委譲する（API 31 以降の定数を直接
 /// 参照すると `InlinedApi` 警告が出るうえ、host での単体テストができなくなるため、
 /// `biometric_auth::outcome_from_android_code` と同じ判断）。定数値は
-/// developer.android.com/reference/android/speech/SpeechRecognizer で一次確認済み
-/// （取得日 2026-10-01）。
+/// developer.android.com/reference/android/speech/SpeechRecognizer で一次確認済み。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn outcome_from_android_error(
     error: i32,
@@ -231,9 +229,7 @@ pub(crate) fn outcome_from_status(
     // GrammarLanguageMismatch = 2、GrammarCompilationFailure = 3、
     // AudioQualityFailure = 4、UserCanceled = 5、Unknown = 6、
     // TimeoutExceeded = 7、PauseLimitExceeded = 8、NetworkFailure = 9、
-    // MicrophoneUnavailable = 10。cursor 指摘: 旧実装は実際の値と異なる並びを
-    // 誤って仮定しており、UserCanceled を NoMatch へ、Unknown を Cancelled へ
-    // 誤写像していた）。
+    // MicrophoneUnavailable = 10）。
     match status {
         0 => outcome_from_transcript(text),
         // 無音・沈黙起因の打ち切りは「結果なし」として扱う（AudioQualityFailure/
@@ -397,7 +393,7 @@ fn request_stop(request_id: u64) -> bool {
 }
 
 /// 直近の `speech_recognize_effect` 呼び出し時刻（経過時間の実測用）。`fandhe-cap-mic-record` の `driver.rs::
-/// LAST_TICK`/`measure_dt_ms` を共用する（Issue #1024、複製回避、`fandhe-cap-mic-record` の `driver.rs`
+/// LAST_TICK`/`measure_dt_ms` を共用する（複製回避、`fandhe-cap-mic-record` の `driver.rs`
 /// 「1 回の呼び出しで進める経過ミリ秒の上限」節参照）。
 #[cfg(any(
     target_os = "macos",
@@ -576,7 +572,7 @@ pub fn speech_recognize_effect(
     drive(state, sender, &crate::contract::UnsupportedSpeechRecognizer);
 }
 
-/// Web のエンジンが返した失敗 → 画面の表示（移す前の DOM 出力の画面と同じ文言）。`pagehide` の中断はキャンセル、
+/// Web のエンジンが返した失敗 → 画面の表示。`pagehide` の中断はキャンセル、
 /// 開始の同期例外と文字列の上限超過は汎用の内部エラーにし、それ以外はネイティブと同じ（[`to_outcome`]）。
 #[cfg(any(target_arch = "wasm32", test))]
 fn web_screen_outcome(
@@ -657,7 +653,7 @@ pub fn speech_recognize_effect(
         };
         let a = applier.clone();
         let notify = move |e: Event| match e {
-            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える（#844）。
+            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える。
             // 聞き取り中のままのときだけ。上限で止めの要求が立ったら全再構築し、effect に観測させる。
             Event::Elapsed(ms) => a.apply_in_place(
                 move |s| {
@@ -697,7 +693,7 @@ pub fn speech_recognize_effect(
 /// 通らない（モジュール doc 参照）ため、成功を偽装せず `UnsupportedSpeechRecognizer`（常に `Unsupported`）を返す。
 /// 画面の外のアプリが聞き取るなら [`begin_speech_recognition`] / [`request_stop_speech_recognition`] / [`poll_speech_recognition`] を使う。
 /// 画面は effect（`speech_recognize_effect`）の経路を使う。それ以外の OS（Linux 等）も同じく `Unsupported` で、固定の案内（`UNAVAILABLE`）が画面へ出る。
-/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
+/// Web（wasm32）も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 /// 同期実装が要る OS が出たら、ここで OS ごとの実装へ分岐する。
 pub fn platform_speech_recognition() -> Box<dyn SpeechRecognizer> {
     register_teardown();
@@ -950,7 +946,7 @@ pub fn reset_pending_tracking() {
     crate::android::abort_pending();
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた聞き取りだけを止めて slot と持ち主を空ける。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面が始めた聞き取りだけを止めて slot と持ち主を空ける。
 /// 残すと、離れた後も上限まで聞き取りが続く。公開入口の聞き取りは持ち主が違うので触らない。
 /// Web の画面はマウントの解放（`release_screen_mount`）が受け持つ。
 #[cfg(any(
@@ -989,7 +985,7 @@ fn release_screen_with(stop: impl FnOnce(u64)) {
     bridge::SCREEN_OWNER.release(request_id);
 }
 
-/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("speech-recognition");
@@ -1005,7 +1001,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。聞き取り中の経過の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。聞き取り中の経過の反映は全再構築せずこれだけを書き換える。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::speech_recognize::SpeechRecognizeState) -> Vec<String> {
     use fandhe_core::screens::speech_recognize::{error_text, status_text};
@@ -1223,7 +1219,7 @@ mod tests {
     fn outcome_from_status_maps_timeout_and_quality_to_no_match() {
         use crate::contract::SpeechOutcome;
         // TimeoutExceeded = 7, PauseLimitExceeded = 8, AudioQualityFailure = 4
-        // （実際の WinRT 値。cursor 指摘で修正済み）。
+        // （実際の WinRT 値）。
         assert_eq!(
             outcome_from_status(7, String::new()).unwrap(),
             SpeechOutcome::NoMatch
@@ -1241,7 +1237,7 @@ mod tests {
     #[test]
     fn outcome_from_status_maps_user_canceled_to_cancelled() {
         use crate::contract::SpeechOutcome;
-        // UserCanceled = 5（実際の WinRT 値。cursor 指摘で修正済み）。
+        // UserCanceled = 5（実際の WinRT 値）。
         assert_eq!(
             outcome_from_status(5, String::new()).unwrap(),
             SpeechOutcome::Cancelled
@@ -1263,7 +1259,7 @@ mod tests {
     #[test]
     fn outcome_from_status_maps_microphone_and_network_to_internal() {
         // GrammarCompilationFailure = 3, NetworkFailure = 9,
-        // MicrophoneUnavailable = 10（実際の WinRT 値。cursor 指摘で修正済み）。
+        // MicrophoneUnavailable = 10（実際の WinRT 値）。
         assert!(matches!(
             outcome_from_status(3, String::new()).unwrap_err(),
             SpeechRecognitionError::Internal("speech_recognition grammar")
@@ -1280,8 +1276,7 @@ mod tests {
 
     #[test]
     fn outcome_from_status_maps_unknown_variant_to_internal() {
-        // Unknown = 6（実際の WinRT 値。旧実装は誤って Cancelled へ写していた、
-        // cursor 指摘で修正済み）。
+        // Unknown = 6（実際の WinRT 値）。
         assert!(matches!(
             outcome_from_status(6, String::new()).unwrap_err(),
             SpeechRecognitionError::Internal("speech_recognition")
@@ -1472,7 +1467,7 @@ mod tests {
     }
 
     /// 画面の破棄は画面の要求だけを外す。開始待ち（権限確認中）・聞き取り中は OS へ停止を依頼し、
-    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の聞き取りは止めずに残す（#1741）。
+    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の聞き取りは止めずに残す。
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
     #[test]
     fn screen_release_stops_only_screen_request() {
@@ -1503,7 +1498,7 @@ mod tests {
         bridge::reset();
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける。
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
     #[test]
     fn screen_drop_is_registered() {
@@ -1656,7 +1651,7 @@ mod tests {
         assert!(!discard_speech_recognition(1));
     }
 
-    /// 聞き取り中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 聞き取り中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn elapsed_patch_matches_full_render() {
         use fandhe_core::render_headless;

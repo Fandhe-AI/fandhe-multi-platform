@@ -1,4 +1,4 @@
-//! 印刷の Web 実装（親 #94、Issue #329・#1013。#1521 で `fandhe-web-dom` の `print_page.rs` から機能 crate へ移した）。
+//! 印刷の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。印刷用ブロックの組み立てを 2 つの入口が共用する。
 //! - 同期の入口 `WebPrint`: `driver::platform_print()` の wasm32 分岐が返す。`#[fandhe::main]`（egui の canvas）の

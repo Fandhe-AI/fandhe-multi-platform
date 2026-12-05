@@ -1,4 +1,4 @@
-//! iOS/macOS 向け音声認識実装（Issue #1024 macOS + #1025 iOS）。`crate::driver` の iOS/macOS 経路から呼ばれ、`Speech`
+//! iOS/macOS 向け音声認識実装。`crate::driver` の iOS/macOS 経路から呼ばれ、`Speech`
 //! （`SFSpeechRecognizer`）実装（`apple/fandhe_apple_speech_recognition.m`、
 //! `build.rs` が iOS/macOS ターゲットでコンパイル・リンクする）を
 //! `unsafe extern "C"` 2 関数（[`present`]/[`request_stop`]）で呼ぶ。`unsafe` は
@@ -64,7 +64,7 @@ pub(crate) fn request_stop(request_id: u64) -> bool {
     code == 0
 }
 
-/// `.m` 側の完了コールバックから呼ばれる `extern "C"` エクスポート関数（Issue #1024）。
+/// `.m` 側の完了コールバックから呼ばれる `extern "C"` エクスポート関数。
 /// 契約（`.m` ファイル冒頭コメント）:
 ///   `code`: 0 = 成功（`text` が有効、空文字列もあり得る）。1 = 権限拒否。
 ///   2 = 内部エラー。3 = 二重開始（busy）。4 = 許可確認中に利用者が「停止」で

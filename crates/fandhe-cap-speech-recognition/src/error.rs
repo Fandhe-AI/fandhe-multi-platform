@@ -1,4 +1,4 @@
-//! speech-recognition の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ（Issue #1183）。
+//! speech-recognition の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ。
 //! 表示文言は移行前の `DeviceError` と完全に一致させ（識別子は `speech_recognition`）、OS の文言は持たない（ログ・`Debug` に出さない契約）。
 
 /// speech-recognition の失敗。使うバリアントだけを持つ。

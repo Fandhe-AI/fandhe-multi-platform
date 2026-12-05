@@ -1,4 +1,4 @@
-//! Android 向けメール・SMS 作成画面実装（Issue #1386、親 #1142）。`driver` の
+//! Android 向けメール・SMS 作成画面実装。`driver` の
 //! Android 経路（`begin_compose`）から呼ばれる。Java 側 `ComposeHelper` が `ACTION_SENDTO`
 //! （メールは `mailto:`、SMS は `smsto:` + `sms_body`）で OS の作成画面を開く。
 //!
@@ -6,7 +6,7 @@
 //! Java が `nativeOnComposeResult(id, code)` で返す → `outcome_from_android_code` で契約の結果へ
 //! 写像 → `driver::bridge::deliver` が `SLOT` の id と照合して置く。
 //! 値は `ComposeRequest` の検証を通ったものだけを渡す（URL は組み立てない）。
-//! 添付（Issue #32、メールのみ）は長さ 0 の配列と空文字列が「なし」。ありのとき Java は
+//! 添付（メールのみ）は長さ 0 の配列と空文字列が「なし」。ありのとき Java は
 //! `cache/compose/` に要求ごとのディレクトリで書き（10 分超の古いものだけ回収）、機能専用の `ComposeMailFileProvider` の content URI で `ACTION_SEND` する。
 //!
 //! 守る範囲: 1 プロセス内の要求順序・NoHandler / 非前景を成功に畳まないこと・Activity 再生成時の

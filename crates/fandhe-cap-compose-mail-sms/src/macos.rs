@@ -1,10 +1,10 @@
-//! macOS 向けメール・SMS 作成画面の実装（Issue #1384）。`macos/fandhe_macos_compose_mail_sms.m`
+//! macOS 向けメール・SMS 作成画面の実装。`macos/fandhe_macos_compose_mail_sms.m`
 //! （`NSWorkspace openURL:`、`build.rs` が macOS ターゲットでコンパイル
 //! する）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を
 //! 明記する。`driver` の macOS 経路から呼ばれ、契約は
 //! `crate::contract`。URL は `ComposeRequest::to_url`（scheme は `mailto:` /
 //! `sms:` 固定）で組み立て済みのものだけを渡す。
-//! 添付付きの要求（Issue #1042）は URL で渡せないため、`NSSharingService`（composeEmail）へ To・件名・
+//! 添付付きの要求は URL で渡せないため、`NSSharingService`（composeEmail）へ To・件名・
 //! 本文・添付だけを渡す（[`compose_attachment`]）。CC / BCC 付きは渡す API が無く、黙って落とさず
 //! `Unsupported("compose cc")`。一時ファイルは `compose_attachment_file` が持ち、`HandedOff` では
 //! 受け手が後から読むため残して同じプロセスの次の添付要求で 10 分超を回収、それ以外は即消す。

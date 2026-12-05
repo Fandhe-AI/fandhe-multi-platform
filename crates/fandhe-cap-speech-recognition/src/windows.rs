@@ -1,4 +1,4 @@
-//! Windows 向け音声認識実装（Issue #1024）。`crate::driver` の
+//! Windows 向け音声認識実装。`crate::driver` の
 //! Windows 経路から呼ばれ、WinRT `Windows.Media.SpeechRecognition.SpeechRecognizer`
 //! を [`present`]/[`request_stop`] のセッション管理（ワーカースレッド・期限タイマ・
 //! 停止合図）で駆動する（`SpeechRecognizer` トレイトは通さない、`fandhe_device::
@@ -138,11 +138,11 @@ fn run_session(
 
     // 既定の `EndSilenceTimeout`（150ms）/`InitialSilenceTimeout`（5s）のままだと
     // 発話中の短い間や話し始めの間で `RecognizeAsync` が自然完了し、以降の発話が
-    // 失われる（cursor 指摘）。Rust 側の期限（`max`、`MAX_LISTEN_MS`）と揃えて
+    // 失われる。Rust 側の期限（`max`、`MAX_LISTEN_MS`）と揃えて
     // 「利用者が話し終えるまで OS 側では打ち切らない」方針にする（打ち切りは
     // `request_stop`/期限到来のポーリングが担う、上記ループ参照）。取得・設定の
     // いずれかに失敗すると既定値のまま `RecognizeAsync` が進んでしまい、画面が
-    // 示す 30 秒契約より前に `NoMatch` になり得る（codex 指摘）ため、続行せず
+    // 示す 30 秒契約より前に `NoMatch` になり得るため、続行せず
     // 開始エラーとして返す。
     let timeouts = recognizer.Timeouts().map_err(|_| init_error())?;
     let span = windows::Foundation::TimeSpan {
@@ -180,7 +180,7 @@ fn run_session(
     // 停止合図（`Ok`）・期限到来・`RecognizeAsync` の自然完了（`op.Status()` が
     // `Started` を脱した）のいずれか最初に起きたものまで待つ。`recv_timeout(max)`
     // を待ち切ってから読むと、確定済みの結果が最大 `max` 秒間画面へ届かない
-    // （codex 指摘）ため、短い間隔（`POLL_INTERVAL`）でポーリングして早期に
+    // ため、短い間隔（`POLL_INTERVAL`）でポーリングして早期に
     // 気づく。送信側 drop（`Disconnected`）は通常起きないが防御的に停止扱いする
     // （`windows.rs::present` の待ち方と同型）。
     const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -222,7 +222,7 @@ fn run_session(
     let status = result.Status().map_err(|_| init_error())?;
     // `Status() == Success`（0）のとき `Text()` の取得失敗を無音（空文字列）へ
     // 畳むと `outcome_from_status` が `NoMatch` を返し、WinRT 側の実際の取得
-    // 失敗が嘘の成功（無音）に化ける（codex 指摘、device-bridge-contracts.md
+    // 失敗が嘘の成功（無音）に化ける（device-bridge-contracts.md
     // 「6. 嘘の成功」）。Success 以外は `outcome_from_status` がテキストを見ない
     // ため、取得失敗は空文字列で許容する。
     let text = if status.0 == 0 {

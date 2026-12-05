@@ -1,4 +1,4 @@
-//! Phase 11（親 #1142）型サンプル「メール・SMS の作成」（Issue #1384）の effect ドライバ。
+//! 型サンプル「メール・SMS の作成」の effect ドライバ。
 //! `fandhe_core::screens::compose_mail_sms`（端末依存ゼロ）の要求を観測し、値を
 //! `crate::contract::ComposeRequest` で検査してから OS へ渡し、結果を
 //! `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、
@@ -10,10 +10,10 @@
 //!   モジュールだけを埋める**
 //! - macOS / Windows / それ以外: [`ComposeMailSms`] を UI スレッドで同期に呼ぶ（macOS の添付付きも
 //!   `NSSharingService` を同期に呼び、完了は待たない）。Windows の添付付きは modal の Simple MAPI を
-//!   作業スレッドで呼び、結果を `CompletionSender` で後から届ける（#1043、`crate::windows`）。
+//!   作業スレッドで呼び、結果を `CompletionSender` で後から届ける（`crate::windows`）。
 //!   Linux は `UnsupportedComposeMailSms` で「非対応」を表示する
-//! - Web（wasm32）: `web.rs` の `WebComposeMailSms`（`location.href` を `mailto:` / `sms:` へ、#1387。#1490 で
-//!   `fandhe-web-dom` から移した）を同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の
+//! - Web（wasm32）: `web.rs` の `WebComposeMailSms`（`location.href` を `mailto:` / `sms:` へ）を
+//!   同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の
 //!   effect（`Applier` 版）を渡す
 
 use crate::contract::{self, ComposeAttachment, ComposeOutcome, ComposeRequest};
@@ -467,7 +467,7 @@ pub fn compose_mail_sms_effect(
     applier.apply(move |s| finish_compose(s, generation, outcome));
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
@@ -491,7 +491,7 @@ mod tests {
     }
     use fandhe_core::screens::compose_mail_sms as screen;
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");

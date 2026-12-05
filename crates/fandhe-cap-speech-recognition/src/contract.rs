@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1023、Issue #1024・#1026）: 音声認識（「ボタンを押して
+//! 音声認識（「ボタンを押して
 //! 1 回話した内容を文字列で受け取る」だけの範囲。連続認識・オンデバイス認識の強制・
 //! 言語選択（システム言語固定）は対象外）。
 //!
@@ -46,7 +46,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! Web Speech API（`SpeechRecognition` / `webkitSpeechRecognition`）は結果をイベントで返し、[`SpeechRecognizer::stop`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_speech_recognition()` は wasm32 でも [`UnsupportedSpeechRecognizer`]。
 //!
@@ -56,11 +56,11 @@
 //!   先の聞き取りを `aborted` で終わらせる）。そこで公開入口と画面（DOM 出力の `speech_recognize`。マウントごと）は、ネイティブと同じく
 //!   `driver` の slot 1 つを共有し、進行中・未取得の要求があれば他方は busy で断る（`consumer-app-structure.md` 8.2 節の既定）。
 //!   `SpeechRecognition` の実体は slot の要求 1 件に結びつけて 1 つだけ持ち、作る・`stop()`・`abort()`・捨てるのは slot の持ち主の経路だけ。
-//!   入口とマウントは実体を持たない。1 つのマウントの挙動は移す前と同じで、マウント同士・公開入口とは同時に 1 つ（後から始めた側は
+//!   入口とマウントは実体を持たない。マウント同士・公開入口とは同時に 1 つ（後から始めた側は
 //!   処理中の失敗。ネイティブの画面と同じ）
 //! - begin: `max` はネイティブと同じく検証して丸める（1 ms 未満は `Err(InvalidInput)`、上限は [`MAX_LISTEN_MS`]）。busy → `Err(Internal("speech_recognition busy"))`。
 //!   secure context でない・コンストラクタが無い → `Err(Unsupported)`。コンストラクタは `SpeechRecognition` → `webkitSpeechRecognition` の順に
-//!   実在する関数を探し、移す前と同じ `continuous = false`・`interimResults = false`・`lang = "ja-JP"` で作る。`start()` は begin の中で同期に呼び、同期例外
+//!   実在する関数を探し、`continuous = false`・`interimResults = false`・`lang = "ja-JP"` で作る。`start()` は begin の中で同期に呼び、同期例外
 //!   （`InvalidStateError` など）→ `Err(Internal("speech_recognition start"))`。どれも結果は届かず、slot を空ける
 //! - 結果の写像（画面と同じ表）: `onresult` の先頭の文字列を [`outcome_from_transcript`] に通す。`onerror` の `error` は
 //!   `not-allowed`・`service-not-allowed` → `Err(PermissionDenied)`、`no-speech` → `Ok(NoMatch)`、`aborted` → `Ok(Cancelled)`、
@@ -72,7 +72,7 @@
 //! - discard: 記録を捨て、進行中なら `abort()` を呼ぶ（取り消せる操作。`consumer-app-structure.md` 8.2 節）。`onend` が届いて実体を
 //!   捨てるまで次の begin は busy で、届いた結果は id で照合して捨てる。マイクの許可ダイアログは閉じられないため、閉じるまで busy が続く
 //! - `pagehide` で進行中の聞き取りを `abort()` し、公開入口の要求は `Err(Internal("speech_recognition interrupted"))`（ネイティブの中断と
-//!   同じ）で確定する。画面の表示は移す前と同じ `Cancelled`。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）
+//!   同じ）で確定する。画面の表示は `Cancelled`。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）
 //!   では止めない（ブラウザが止めたときは上の写像表で確定する）。リスナーは初回の begin・effect で登録し、ページの寿命まで持つ
 //! - 画面のマウントの破棄は、そのマウントの要求だけを `abort()` して捨てる（`fandhe_platform_web::on_mount_release`。公開入口の要求には
 //!   触れない）。ページ終了時の後片付けはブラウザに任せる
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn outcome_from_transcript_rejects_oversized_whitespace_only_text() {
-        // サイズ検査は空白判定より先に行う契約（PR #1028 codex 指摘）。
+        // サイズ検査は空白判定より先に行う契約。
         // 空白のみでも上限超過なら NoMatch へすり抜けさせず InvalidInput にする。
         let err = outcome_from_transcript(" ".repeat(MAX_TRANSCRIPT_BYTES + 1)).unwrap_err();
         assert!(matches!(
