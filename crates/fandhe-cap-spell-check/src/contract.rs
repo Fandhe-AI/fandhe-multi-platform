@@ -1,5 +1,4 @@
-//! スペルチェックの抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/spell-check.json`、
-//! 親 #119、Issue #578）。
+//! スペルチェックの抽象（対応表 `docs/device/capabilities/spell-check.json`）。
 //!
 //! 扱う範囲は「入力した短い文（[`MAX_TEXT_CHARS`] 文字まで）を、BCP 47 で指定した言語の OS 辞書で
 //! 1 回検査し、誤り語ごとに位置・語・修正候補（最大 [`MAX_SUGGESTIONS`] 件）を出現順に返す」こと。

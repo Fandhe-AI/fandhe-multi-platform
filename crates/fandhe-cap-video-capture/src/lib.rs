@@ -1,7 +1,7 @@
-//! video-capture の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。OS の撮影 UI（Windows はアプリが組むパネル）で動画を 1 本撮る。
+//! video-capture の機能 crate（REQ-21 / TASK-21.4）。OS の撮影 UI（Windows はアプリが組むパネル）で動画を 1 本撮る。
 //!
 //! 呼び出し元は画面側の effect（`driver`）とフレームワーク外のアプリ（`platform_video_capture()`）。Web の実体は `web.rs`
-//! （#1515 で `fandhe-web-dom` から移した。wasm32 の `platform_video_capture()` と DOM 出力の画面の wasm32 版 effect が使う）。
+//! （wasm32 の `platform_video_capture()` と DOM 出力の画面の wasm32 版 effect が使う）。
 //! 守る範囲は、1 プロセス内の要求の順序・失敗や 0 バイトを成功表示へ畳まないこと・一時ファイルの解放。
 //! 守らない範囲は、`EXTRA_OUTPUT` を無視して別の場所へ保存するカメラアプリ（空のファイルとして失敗にする）、
 //! 撮影中の背景遷移の扱い（OS 任せ）、撮影中のプロセス死（詳細は `contract`）。

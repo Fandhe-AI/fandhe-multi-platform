@@ -1,4 +1,4 @@
-//! iOS 向けスペルチェック実装（Issue #579、親 #119）。`ios/fandhe_ios_spell_check.m`
+//! iOS 向けスペルチェック実装。`ios/fandhe_ios_spell_check.m`
 //! （UIKit `UITextChecker`。`build.rs` が iOS 分岐で コンパイルする）を
 //! `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` は [`ffi`] に閉じ `// SAFETY:` で契約を明記する。
 //! `driver` の iOS 経路（ワーカースレッド）から呼ばれ、契約は

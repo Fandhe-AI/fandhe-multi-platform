@@ -1,4 +1,4 @@
-//! 端末内翻訳の Web 実装（Translator API、Issue #539。#1513 で `fandhe-web-dom` から移した）。
+//! 端末内翻訳の Web 実装（Translator API）。
 //!
 //! 公開入口（`driver` の `begin_translation` 系）と DOM 出力の画面（`driver` の wasm32 版 `translation_effect`）が
 //! [`start`] で要求 1 件を始め、結果は渡した `done` で 1 度だけ受け取る。画面の状態型には依存しない（画面への写像は `driver`）。
@@ -42,7 +42,7 @@ pub(crate) fn error_from_name(name: Option<&str>) -> TranslationError {
     }
 }
 
-/// `availability()` の同期例外 → 失敗。公開入口は契約どおり `Internal("translation")`、画面は移す前と同じく例外の `name` で写す
+/// `availability()` の同期例外 → 失敗。公開入口は契約どおり `Internal("translation")`、画面は例外の `name` で写す
 /// （`NotAllowedError` → `PermissionDenied`）。
 pub(crate) fn availability_throw(public: bool, name: Option<&str>) -> TranslationError {
     if public {
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(error_from_name(None), FAILED);
     }
 
-    /// 画面は移す前と同じく `NotAllowedError` を許可なしに写し、公開入口は汎用の失敗にする（退行の固定）。
+    /// 画面は `NotAllowedError` を許可なしに写し、公開入口は汎用の失敗にする。
     #[test]
     fn availability_throw_keeps_screen_mapping() {
         assert_eq!(

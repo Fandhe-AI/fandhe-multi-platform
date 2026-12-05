@@ -1,12 +1,11 @@
-//! 動画の撮影の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/video-capture.json`、親 #169、Issue #821）。
+//! 動画の撮影の抽象（対応表 `docs/device/capabilities/video-capture.json`）。
 //!
 //! 扱う範囲は「撮影 UI（macOS はアプリが組む撮影パネル）を開き、撮れた動画の長さ・表示の寸法・ファイルサイズを出す」ことまで。
 //! 再生・保存・共有・編集は扱わない。長さの上限は [`MAX_DURATION_SECS`] 秒で、OS の撮影 UI へ渡す。
-//! 担当 OS は iOS（`UIImagePickerController`、#822）、Android（`ACTION_VIDEO_CAPTURE`、#823）、
-//! Web（`<input type="file" capture>`、#824。下の「Web（wasm32）」。長さの上限は渡せない）、
-//! macOS（`AVCaptureMovieFileOutput` と `AVCaptureVideoPreviewLayer` のパネル。音声は録らない。#1071）。
-//! Windows は WinRT `MediaCapture` で組む（#1150。Windows App SDK の `CameraCaptureUI` は採らない）:
+//! 担当 OS は iOS（`UIImagePickerController`）、Android（`ACTION_VIDEO_CAPTURE`）、
+//! Web（`<input type="file" capture>`。下の「Web（wasm32）」。長さの上限は渡せない）、
+//! macOS（`AVCaptureMovieFileOutput` と `AVCaptureVideoPreviewLayer` のパネル。音声は録らない）。
+//! Windows は WinRT `MediaCapture` で組む（Windows App SDK の `CameraCaptureUI` は採らない）:
 //!
 //! - 撮影 UI は macOS と同じ egui の撮影パネル（開始・停止・キャンセル）。プレビューは出さない
 //! - 30 秒の上限（[`MAX_DURATION_SECS`]）は単調時計（`Instant`）で測り、上限で自動停止する。壁時計を使わない
@@ -15,7 +14,7 @@
 //! - `InitializeWithSettingsAsync`・`StartRecordToStorageFileAsync`・`StopRecordAsync`・`GetVideoPropertiesAsync` は
 //!   `SetCompleted` のコールバックから直列キューへ積み、開始の各段を世代で照合して進める。ワーカー上で `.get()`
 //!   しない。キャンセルは `Cancel` して即座に戻り、取り消しを含む完了が届いてから `MediaCapture` を `Close` する
-//!   （camera-preview-stream の Windows #1112 と同じ形。契約表 11）
+//!   （camera-preview-stream の Windows と同じ形。契約表 11）
 //! - 追加するのは `windows` クレートの feature だけで、新しい依存は足さない
 //! - 守らない範囲: 撮影パネルの見た目・画質、音声（録らない）、複数プロセス。権限拒否（`E_ACCESSDENIED`）は
 //!   `PermissionDenied` に写す
@@ -80,10 +79,10 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1515 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! [`VideoCapturer::capture`] は受理だけを同期で返し、結果は bridge へ後から届ける形のため、Web もそのまま実装する。
 //!
-//! - 入口: `platform_video_capture()` の wasm32 分岐（`raw_platform` に wasm32 の腕を足す）が Web の実装を返す。外のアプリは
+//! - 入口: `platform_video_capture()` の wasm32 分岐（`raw_platform` の wasm32 の腕）が Web の実装を返す。外のアプリは
 //!   ネイティブと同じく `capture(id, ..)` してから `take_capture_result(id)` で結果を 1 度だけ取り出す。`capture_panel` は `None`、
 //!   `send_panel_command` は何もしない（Windows 以外と同じ）
 //! - `capture`: OS 層の義務どおり `try_begin_present(id)` が真のときだけ、`fandhe_platform_web` の隠した input の土台
@@ -95,9 +94,9 @@
 //!   回転 0 で [`VideoClip::from_os`] に通す（0 バイト → `Empty`、`error`・寸法 0 → `Unreadable`）。`duration` は有限かつ正のときだけ
 //!   長さにする。キャンセル（`cancel`・ファイル 0 件の `change`）→ `Ok(Cancelled)`。動画の中身は `ArrayBuffer` へ読まない
 //! - 解放: object URL・`<video>` の `src`・待ち受けは、成功・失敗・取り消しのどの経路でも確定の時点で外す（`Closure` は作らず、
-//!   イベントを Promise の `resolve` / `reject` へ直接つなぐ。今と同じ）
+//!   イベントを Promise の `resolve` / `reject` へ直接つなぐ）
 //! - 公開入口は bridge（ネイティブと同じ受け口）を使い、画面（DOM 出力の `video_capture_show`。マウントごと）は bridge を使わない
-//!   （input と `<video>` は要求ごとに独立した資源のため）。画面の挙動（`ClipOrigin::Received` で出す）は移す前と同じで、画面の破棄で
+//!   （input と `<video>` は要求ごとに独立した資源のため）。画面は `ClipOrigin::Received` で出す。画面の破棄で
 //!   土台がそのマウントの input を閉じ、本 crate の `on_mount_release` が読み取り中の `<video>` を reject して URL を外す
 //! - 期限は張らない。`pagehide`・`visibilitychange` でも取り消さない（モバイルはカメラアプリへ移ってページが隠れるのが正常なため）。
 //!   守らない範囲（ネイティブと同じ）: `cancel` を出さない古いブラウザで結果が届かない場合（次の `capture` は bridge が `Internal` で断る）

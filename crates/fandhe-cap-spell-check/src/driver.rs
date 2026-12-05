@@ -1,4 +1,4 @@
-//! Phase 11（親 #119）型サンプル「スペルチェック」（Issue #578）の effect ドライバ。
+//! スペルチェックの effect ドライバ。
 //! `fandhe_core::screens::spell_check`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::SpellChecker` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -7,13 +7,13 @@
 //!
 //! Web は呼べる API が無く対象外。
 //!
-//! # OS 別の分担（dispatch は #578 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: [`crate::macos`]（#578。`NSSpellChecker`）
-//! - iOS: [`crate::ios`]（#579。`UITextChecker`。バッファ解釈 [`parse_apple_issue_buffer`]・
+//! - macOS: [`crate::macos`]（`NSSpellChecker`）
+//! - iOS: [`crate::ios`]（`UITextChecker`。バッファ解釈 [`parse_apple_issue_buffer`]・
 //!   [`languages_from_nul_buffer`] は macOS と共用）
-//! - Android: [`crate::android`]（#580。`TextServicesManager`）
-//! - Windows: [`crate::windows`]（#581。`ISpellChecker`）
+//! - Android: [`crate::android`]（`TextServicesManager`）
+//! - Windows: [`crate::windows`]（`ISpellChecker`）
 //! - Linux ほか: `UnsupportedSpellChecker` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -42,7 +42,7 @@ use fandhe_runtime::request_slot::{POLL_INTERVAL, RequestSlot, poll_and_finish};
 
 const FAILED_MESSAGE: &str = "検査できませんでした";
 
-/// 現在のプラットフォームに応じた `SpellChecker` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `SpellChecker` 実装を返す。
 pub fn platform_spell_check() -> Arc<dyn SpellChecker> {
     register_teardown();
     #[cfg(target_os = "macos")]
@@ -77,7 +77,7 @@ pub fn platform_spell_check() -> Arc<dyn SpellChecker> {
 /// NUL 終端の UTF-8 で並べる。ちょうど `count` 件で過不足なく終わらない・途中で切れている・
 /// 不正な UTF-8 を含む場合は `None`（嘘の成功にしない）。
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
-// macOS（#578）と iOS（#579）が使う。ホストのテストでは呼び出し元が無く未使用になる。
+// macOS と iOS が使う。ホストのテストでは呼び出し元が無く未使用になる。
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 pub(super) fn parse_apple_issue_buffer(
     buf: &[u8],
@@ -113,7 +113,7 @@ pub(super) fn parse_apple_issue_buffer(
 /// Apple（macOS・iOS）の `.m` が返す利用可能な言語の一覧（NUL 区切りの UTF-8）を解釈する。
 /// 件数が `count` と合わない・不正な UTF-8 を含む場合は `None`。
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
-// macOS（#578）と iOS（#579）が使う。ホストのテストでは呼び出し元が無く未使用になる。
+// macOS と iOS が使う。ホストのテストでは呼び出し元が無く未使用になる。
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 pub(super) fn languages_from_nul_buffer(buf: &[u8], count: usize) -> Option<Vec<String>> {
     let names: Vec<String> = buf
@@ -144,7 +144,7 @@ impl Default for Session {
 
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、保留中の要求を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の検査が発送されず飲み込まれる。
 /// 古いワーカーの結果は照合で捨てられる。走っている OS 呼び出しは止めず走り切らせる。
 pub fn reset_pending_tracking() {
@@ -275,7 +275,7 @@ pub fn spell_check_effect(state: &SpellCheckState, sender: &CompletionSender<Spe
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("spell-check")
@@ -599,7 +599,7 @@ mod tests {
         assert_eq!(n, 1);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {

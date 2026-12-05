@@ -1,4 +1,4 @@
-//! Android 向けスペルチェック（Issue #580、親 #119）。`driver` の dispatch の Android 経路から
+//! Android 向けスペルチェック。`driver` の dispatch の Android 経路から
 //! 呼ばれ、`TextServicesManager.newSpellCheckerSession` + `SpellCheckerSession.getSentenceSuggestions`
 //! （権限・`<queries>` 不要）で短い文を 1 回検査する。Java 側は `SpellCheckHelper`（専用 HandlerThread・
 //! session の生成と解放・取り消し）。
@@ -426,7 +426,7 @@ mod tests {
     }
 
     /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
-    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Raw>::new();

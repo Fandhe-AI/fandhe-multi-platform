@@ -1,5 +1,5 @@
-//! macOS / iOS 向け端末内翻訳実装（Issue #535 macOS、iOS は #536）。
-//! `crate::driver` の macOS 経路（と #536 以降の iOS 経路）から呼ばれ、
+//! macOS / iOS 向け端末内翻訳実装。
+//! `crate::driver` の macOS 経路と iOS 経路から呼ばれ、
 //! `apple/fandhe_apple_translation.swift`（Translation。`build.rs` が
 //! swiftc で静的ライブラリ化）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出し
 //! 1 か所に閉じる（coding-rust.md の FFI 例外規定準拠）。`build.rs` のコンパイル条件・
