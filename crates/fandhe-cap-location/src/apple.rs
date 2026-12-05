@@ -1,4 +1,4 @@
-//! iOS / macOS 向け位置情報実装（Issue #889）。`driver.rs` の Apple cfg 分岐
+//! iOS / macOS 向け位置情報実装。`driver.rs` の Apple cfg 分岐
 //! （`any(target_os = "ios", target_os = "macos")`）から呼ばれ、CoreLocation
 //! （`CLLocationManager`）実装（`apple/fandhe_apple_location.m`、本 crate の `build.rs` が
 //! iOS・macOS 向けにコンパイル・リンクする）を

@@ -1,4 +1,4 @@
-//! location（現在地の取得）の機能 crate（REQ-21 / TASK-21.4、Issue #1332）。
+//! location（現在地の取得）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! # アプリからの使い方
 //!
@@ -64,7 +64,7 @@
 //! # 構成
 //!
 //! iOS・macOS は CoreLocation、Android は `LocationManager`（Play services 不使用）、Windows は PowerShell 子プロセス経由の
-//! `Geolocator`。Web は `navigator.geolocation`（`web.rs`。#1506 で `fandhe-web-dom` の `location.rs` から移した）。
+//! `Geolocator`。Web は `navigator.geolocation`（`web.rs`）。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_location()` は状態型に依存しないため、
 //! フレームワークの外のアプリも使える。

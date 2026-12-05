@@ -1,40 +1,27 @@
-//! Phase 11 の拡充ループ（親 #887）型サンプル「位置情報」（Issue #888、Android は #890）の
-//! effect ドライバ。`fandhe_core::screens::location_show`（端末依存ゼロ）へ、
+//! 型サンプル「位置情報」の effect ドライバ。`fandhe_core::screens::location_show`（端末依存ゼロ）へ、
 //! `crate::contract::SharedLocation` から読んだ最新の測位結果を渡す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)`
 //! として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! # 実装スコープ（#888/#889/#890）
+//! # 実装スコープ
 //!
-//! Windows は [`shared_location`] が初回アクセス時に [`crate::contract::CommandLocation`]
-//! を起動し、書き込み先として `SHARED` を渡す（`fandhe-cap-tilt-motion` の `driver.rs` の `DummyMotion` と異なり、
-//! 本モジュールでは書き手も本ファイル側で確保する）。Android は [`shared_location`] が
-//! 初回アクセス時に [`crate::android::request_location_updates`] を 1 度だけ
-//! 呼び、以後の実測位は Java 側 `LocationListener` → `nativeOnLocationChanged`/
-//! `nativeOnLocationFailure` が [`shared_location_sink`] へ直接 push する
-//! （継続 push 型のため Windows のような「本ファイル側が子プロセスを起動して push する」
-//! 形にはならない）。
-//!
-//! iOS / macOS（Apple、Issue #889）は [`location_effect`]・[`platform_location`]・[`begin_location`] が
-//! 初回呼び出し時に `apple::start()` を呼ぶ（CoreLocation の `CLLocationManager` は
-//! 生成したスレッドの run loop で delegate を呼ぶため、`.m` が main 以外からの呼び出しを
-//! main queue へ載せ替えて main スレッドで生成する。呼ぶスレッドは問わないが、main の
-//! run loop（egui のイベントループ）が回っている必要があり、Windows のようにドライバ自体を
-//! 子プロセスで起動する構成は取れない。`shared_location()` からは起動しない: `cargo test`/clippy がテストの
-//! 一部として `shared_location()` を呼ぶと `CLLocationManager` を生成し TCC
-//! プロンプトを出す事故になるため）。「再試行」ボタン押下時は `reset_to_waiting()`
-//! してから `start()` を再度呼ぶ（`.m` 側は冪等で現在の権限状態を再評価して
-//! 再 push する。`.m` ファイル冒頭コメント参照）。
-//!
-//! Web（wasm32）は [`shared_location`] が初回アクセス時に `web.rs` の購読（`watchPosition`）をページに 1 本始め、
-//! 結果は `web.rs` のコールバックが `SHARED` へ push する（#1506 で `fandhe-web-dom` から移した）。
-//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
-//! `web.rs` の変化の通知を受けて画面へ反映する。
-//!
-//! それ以外（実質 Linux）は [`shared_location`] が
-//! 初回アクセス時に `push_failure(LocationFailure::Unsupported)` を 1 回入れて
-//! 「使えない」表示にする（`fandhe-cap-clipboard` の `shared_clipboard` の cfg
-//! カスケードと同型。ここではダミー座標へフォールバックしない）。
+//! - Windows: [`shared_location`] が初回アクセス時に [`crate::contract::CommandLocation`] を起動し、
+//!   書き込み先として `SHARED` を渡す（書き手も本ファイル側で確保する）。
+//! - Android: [`shared_location`] が初回アクセス時に [`crate::android::request_location_updates`] を 1 度だけ呼ぶ。
+//!   以後の実測位は Java 側 `LocationListener` → `nativeOnLocationChanged`/`nativeOnLocationFailure` が
+//!   [`shared_location_sink`] へ直接 push する（継続 push 型のため、本ファイル側が子プロセスを起動して push する形にはならない）。
+//! - iOS / macOS（Apple）: [`location_effect`]・[`platform_location`]・[`begin_location`] が初回呼び出し時に `apple::start()` を呼ぶ。
+//!   `CLLocationManager` は生成したスレッドの run loop で delegate を呼ぶため、`.m` が main 以外からの呼び出しを
+//!   main queue へ載せ替えて main スレッドで生成する。呼ぶスレッドは問わないが、main の run loop（egui のイベントループ）が
+//!   回っている必要があり、ドライバ自体を子プロセスで起動する構成は取れない。`shared_location()` からは起動しない:
+//!   `cargo test`/clippy が `shared_location()` を呼ぶと `CLLocationManager` を生成し TCC プロンプトを出す事故になるため。
+//!   「再試行」ボタン押下時は `reset_to_waiting()` してから `start()` を再度呼ぶ（`.m` 側は冪等で現在の権限状態を
+//!   再評価して再 push する。`.m` ファイル冒頭コメント参照）。
+//! - Web（wasm32）: [`shared_location`] が初回アクセス時に `web.rs` の購読（`watchPosition`）をページに 1 本始め、
+//!   結果は `web.rs` のコールバックが `SHARED` へ push する。画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が
+//!   呼ぶ `Applier` 版で、`web.rs` の変化の通知を受けて画面へ反映する。
+//! - それ以外（実質 Linux）: [`shared_location`] が初回アクセス時に `push_failure(LocationFailure::Unsupported)` を
+//!   1 回入れて「使えない」表示にする（ダミー座標へフォールバックしない）。
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -80,13 +67,13 @@ static ONCE: Mutex<OnceSlot> = Mutex::new(OnceSlot {
 });
 
 /// プロセス内で共有する測位状態（読み手・書き手の橋渡し）。`apple.rs`
-/// からも push 元として参照するため `pub(super)`（Issue #889）。
+/// からも push 元として参照するため `pub(super)`。
 pub(crate) static SHARED: OnceLock<SharedLocation> = OnceLock::new();
 
 /// Windows のみ生存する子プロセス駆動の書き手（`SHARED` への push 元）。
 /// 他ターゲットでは常に `None` のまま。`OnceLock` ではなく `Mutex` で保持する
 /// （denied/disabled 後・予期しない終了後の「再試行」でドライバごと差し替えるため。
-/// codex-review 指摘: `OnceLock` 固定だと初回失敗後は二度と再起動できない）。
+/// `OnceLock` 固定だと初回失敗後は二度と再起動できない）。
 #[cfg(target_os = "windows")]
 static WINDOWS_DRIVER: Mutex<Option<crate::contract::CommandLocation>> = Mutex::new(None);
 
@@ -96,9 +83,8 @@ static WINDOWS_DRIVER: Mutex<Option<crate::contract::CommandLocation>> = Mutex::
 /// `LocationShowState::default()` と同じ `0`）。表示状態（`view`）の遷移では判定しない:
 /// OS 起点の回復通知（Android `onProviderEnabled`/`onResume` 経由の
 /// `nativeOnLocationRetrying` 等）は `apply_waiting` を呼ぶだけで世代番号を進めないため、
-/// 表示だけを見る旧方式（`is_retry_request`、削除済み）だと OS 起点の回復と利用者操作を
-/// 区別できず、取得済みの fix を誤って破棄する経路があった
-/// （codex-review P1 指摘、PR #894）。
+/// 表示だけを見る方式では OS 起点の回復と利用者操作を
+/// 区別できず、取得済みの fix を誤って破棄しうるため。
 #[cfg(any(
     target_os = "windows",
     target_os = "android",
@@ -109,7 +95,7 @@ static WINDOWS_DRIVER: Mutex<Option<crate::contract::CommandLocation>> = Mutex::
 static LAST_PROCESSED_RETRY_SEQ: Mutex<u64> = Mutex::new(0);
 
 /// Android 専用: [`crate::android::request_location_updates`] を初回のみ
-/// 呼んだかどうか（Issue #890）。JNI 呼び出し自体の成否だけを扱う（実測位・失敗の
+/// 呼んだかどうか。JNI 呼び出し自体の成否だけを扱う（実測位・失敗の
 /// 通知は Java 側コールバックが [`shared_location_sink`] へ非同期に push する）。
 #[cfg(target_os = "android")]
 static ANDROID_STARTED: OnceLock<()> = OnceLock::new();
@@ -120,7 +106,7 @@ static ANDROID_STARTED: OnceLock<()> = OnceLock::new();
 static ANDROID_PRECISE_STARTED: OnceLock<()> = OnceLock::new();
 
 /// 画面の分だけの片付け: [`LAST_PROCESSED_RETRY_SEQ`] を `0` へ戻す。登録表（`fandhe_runtime::teardown`）が画面
-/// （`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Android の再生成（`reset_retry_tracking` 経由）で呼ぶ。
+/// （`ProxyApp`）の破棄（`on_screen_drop`）と Android の再生成（`reset_retry_tracking` 経由）で呼ぶ。
 ///
 /// `LocationShowState`（`retry_seq` を含む）は画面を作り直すたびに既定値（`retry_seq: 0`）へ戻るが、
 /// [`LAST_PROCESSED_RETRY_SEQ`] はプロセス生存中残り続ける。新しい画面を作る前に基準値を `0` へ戻し、両者を揃える。
@@ -149,7 +135,7 @@ pub fn reset_retry_tracking() {
 }
 
 /// Apple（iOS/macOS）で `apple::start()` を初回呼び出し済みかどうか
-/// （Issue #889。`location_effect` から呼ばれる）。
+/// （`location_effect` から呼ばれる）。
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 static APPLE_STARTED: OnceLock<()> = OnceLock::new();
 
@@ -416,7 +402,7 @@ pub(crate) fn shared_location_sink() -> &'static SharedLocation {
 /// `force` が真（「再試行」で `location_effect` から呼ばれる）なら
 /// [`crate::contract::CommandLocation::start`] を呼び直す。既存ドライバは
 /// `Drop`（内部で `stop()`）により子プロセス・読み取りスレッドを回収してから
-/// 差し替える。`force` 時は新ドライバが初回結果を出す前に画面が旧結果へ
+/// 差し替える。`force` 時は新ドライバが初回結果を出す前に画面が前の結果へ
 /// 一瞬戻らないよう、先に共有状態を「取得中」へ戻す。
 #[cfg(target_os = "windows")]
 fn ensure_windows_driver(shared: &SharedLocation, force: bool) {
@@ -439,7 +425,7 @@ fn ensure_windows_driver(shared: &SharedLocation, force: bool) {
 }
 
 /// 測位を明示的に再起動する（location 画面の「再試行」と geofence 画面の再取得が共有する入口）。
-/// 古い失敗・座標を保持したまま再起動すると、新しい結果が出る前に画面が旧結果へ一瞬戻るため、
+/// 古い失敗・座標を保持したまま再起動すると、新しい結果が出る前に画面が前の結果へ一瞬戻るため、
 /// 先に「取得中」へ倒してから各 OS の起動経路を呼ぶ。どのスレッドから呼んでもよい（Apple は `.m` が
 /// main queue へ載せ替えるが、main の run loop が回っている必要がある）。wasm32 は購読を張り直す。Linux にはない。
 #[cfg(any(
@@ -535,7 +521,7 @@ fn view_failure_kind(
 /// 読んで `apply_waiting` をキューへ送った直後に新しい fix が JNI から届くと、次フレームで
 /// `apply_waiting` 適用後の `view` 遷移だけを見る判定は「再試行」と誤認し、
 /// 取得済みの fix を [`SharedLocation::reset_to_waiting`] で破棄してしまう
-/// （codex-review P1 指摘、PR #894）。[`fandhe_core::screens::location_show::retry`]
+/// 。[`fandhe_core::screens::location_show::retry`]
 /// のみが加算する世代番号 [`fandhe_core::screens::location_show::LocationShowState::retry_seq`]
 /// は利用者の明示操作でしか進まないため、この誤検知経路が構造的に存在しない。
 #[cfg_attr(
@@ -555,7 +541,7 @@ fn is_new_retry(current_seq: u64, last_processed_seq: u64) -> bool {
 /// 表示（`view`）が測位結果 `next` と実質的に同じか。同じなら画面へ送らない。
 ///
 /// `Waiting`・`Fixed`（同一座標）・失敗状態（同一種別）のいずれも、変化が無い間は送らない。
-/// 失敗状態をここに含めないと、測位に失敗している間フルフレームレートで再描画が張り付く（cursor[bot] 指摘、L111-132）。
+/// 失敗状態をここに含めないと、測位に失敗している間フルフレームレートで再描画が張り付く。
 fn is_unchanged(
     view: fandhe_core::screens::location_show::LocationView,
     next: &Result<Option<Fix>, LocationError>,
@@ -609,8 +595,7 @@ fn drive(
 /// `retry_seq`（[`LAST_PROCESSED_RETRY_SEQ`]）より今回の `state.retry_seq` が
 /// 大きいことだけを条件にする（[`is_new_retry`] の doc 参照）。OS 起点の回復通知
 /// （Android `onProviderEnabled`/`onResume` 等）は世代番号を進めないため、これだけで
-/// 「利用者が明示的に retry を押した」ときにのみ再要求・共有状態のリセットが走る
-/// （codex-review P1 指摘、PR #894）。wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
+/// 「利用者が明示的に retry を押した」ときにのみ再要求・共有状態のリセットが走る。wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn location_effect(
     state: &fandhe_core::screens::location_show::LocationShowState,
@@ -630,7 +615,7 @@ pub fn location_effect(
             restart_location(shared, false);
         }
     }
-    // Apple（iOS/macOS、Issue #889）: `CLLocationManager` は生成したスレッドの run loop
+    // Apple（iOS/macOS）: `CLLocationManager` は生成したスレッドの run loop
     // を要求するため、egui の update ループ（main スレッド）から呼ばれる本関数で起動する
     // （モジュール doc 参照。Windows のように `shared_location()` 側では起動しない）。
     #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -641,7 +626,7 @@ pub fn location_effect(
                 .unwrap_or_else(|p| p.into_inner());
             std::mem::replace(&mut *last_seq, state.retry_seq)
         };
-        // 初回起動のフレームでは再試行判定を行わない（従来の if / else if と同じ）。
+        // 初回起動のフレームでは再試行判定を行わない。
         if !start_apple_location_once() && is_new_retry(state.retry_seq, previous_seq) {
             restart_location(shared, false);
         }
@@ -649,7 +634,7 @@ pub fn location_effect(
     drive(state, sender, shared);
 }
 
-/// DOM 出力の画面の `p`（状態の 1 行）に出す文。測位の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（状態の 1 行）に出す文。測位の反映は全再構築せずこれだけを書き換える。
 /// 画面は状態によらず「再試行」を出すため、ボタンは入れ替わらない。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::location_show::LocationShowState) -> Vec<String> {
@@ -699,7 +684,7 @@ mod web_screen {
             Some(e.applier.clone())
         });
         if let Some(applier) = applier {
-            // 全再構築すると「再試行」の click が成立しないため、文だけを書き換える（#844）。
+            // 全再構築すると「再試行」の click が成立しないため、文だけを書き換える。
             // effect が呼ばれないので、送るかどうかの比較に使う表示の記録もここで進める。
             applier.apply_in_place(
                 move |s| apply_result(s, next),
@@ -762,7 +747,7 @@ pub fn location_effect(
     web_screen::effect(state, applier);
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("location")
@@ -799,7 +784,7 @@ mod tests {
 
     /// wasm32 の初回アクセスと再試行が `web.rs` の購読へつながっていること（wasm32 の分岐は native の test から
     /// 呼べないため、ソースで固定する）。消すと Web が `Unsupported` のまま・再試行が効かなくなる。
-    /// 測位の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 測位の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn fix_patch_matches_full_render() {
         use fandhe_core::render_headless;
@@ -835,8 +820,7 @@ mod tests {
 
     #[test]
     fn is_new_retry_true_only_when_seq_increases() {
-        // 「再試行」ボタン押下（retry_seq の加算）でのみ真になる（codex-review P1
-        // 指摘、PR #894）。
+        // 「再試行」ボタン押下（retry_seq の加算）でのみ真になる。
         assert!(is_new_retry(1, 0));
         assert!(is_new_retry(5, 4));
     }
@@ -853,7 +837,7 @@ mod tests {
         // モジュール doc: OS 起点の回復通知（例: Android onProviderEnabled が
         // nativeOnLocationRetrying を呼ぶ）は表示を Waiting へ戻すだけで retry_seq を
         // 進めない。取得済みの fix が届いた直後に表示が Fixed→Waiting とすれ違っても、
-        // seq 比較のみを見る判定は再要求を出さない（codex-review P1 指摘、PR #894）。
+        // seq 比較のみを見る判定は再要求を出さない。
         let mut last_processed = 0u64;
         for _ in 0..3 {
             // 複数フレームにわたり seq は動かない（OS 起点の回復通知のみが挟まる想定）。
@@ -1168,9 +1152,9 @@ mod tests {
 
     #[test]
     fn shared_location_is_unavailable_on_non_windows_non_apple_host() {
-        // CI は Linux/macOS のみ（Windows/Android 実機は Issue #888/#890 の
-        // スコープ外、実装計画 §3.3「Windows 実機では確認できない」参照）。macOS は
-        // Apple 分岐（下記テスト）のため対象外にする（Issue #889）。
+        // CI は Linux/macOS のみ（Windows/Android 実機は対象外、
+        // 実装計画 §3.3「Windows 実機では確認できない」参照）。macOS は
+        // Apple 分岐（下記テスト）のため対象外にする。
         #[cfg(not(any(
             target_os = "windows",
             target_os = "android",
@@ -1197,7 +1181,7 @@ mod tests {
     }
 
     /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が再試行の基準値を戻し、公開入口の 1 回取得の待ちは
-    /// 残す（#1741）。[`LAST_PROCESSED_RETRY_SEQ`] と [`ONCE`] の要求を書くのはこの試験だけ（id は他の試験と重ねない）。
+    /// 残す。[`LAST_PROCESSED_RETRY_SEQ`] と [`ONCE`] の要求を書くのはこの試験だけ（id は他の試験と重ねない）。
     #[test]
     fn screen_drop_is_registered() {
         register_teardown();

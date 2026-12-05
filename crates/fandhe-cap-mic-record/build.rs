@@ -11,7 +11,7 @@ fn main() {
             &["AVFoundation", "AudioToolbox", "Foundation", "UIKit"],
         );
     } else if target_is_macos() {
-        // Foundation は `.m` が直接使う（試験の実行体のリンクにも要る。#1741 で試験から停止の FFI へ届くようになった）。
+        // Foundation は `.m` が直接使う（試験の実行体も停止の FFI を通るためリンクが要る）。
         compile_objc(
             "apple/fandhe_apple_mic_record.m",
             &["AVFoundation", "AudioToolbox", "Foundation"],

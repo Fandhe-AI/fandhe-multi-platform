@@ -1,40 +1,39 @@
-//! Phase 11 の拡充ループ（親 #911）型サンプル「文字サイズ追従」（Issue #912）の
+//! 型サンプル「文字サイズ追従」の
 //! effect ドライバ。`fandhe_core::screens::text_scale_preview`（端末依存ゼロ）へ
 //! OS 値の読み取り結果を渡しつつ、スライダー値（実描画へ反映する倍率）を
 //! `HostView::set_zoom_factor` 経由で毎フレーム実描画へ適用する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)`
 //! として呼ばれる契約）。
 //!
-//! # OS 値の読み取りは Windows / iOS / Android で実装（Issue #913 / #914）
+//! # OS 値の読み取りは Windows / iOS / Android で実装
 //!
 //! [`platform_dynamic_type`] は Windows では [`crate::windows::WindowsTextScale`]
-//! （`UISettings.TextScaleFactor` を読む、Issue #913）、iOS/Android では
-//! `IosTextScale`/`AndroidTextScale`（`crate::ios`/`crate::android`、
-//! Issue #914）、Web では `crate::web::WebTextScale`（ブラウザの既定フォントサイズ、#915・#1485）を返し、
+//! （`UISettings.TextScaleFactor` を読む）、iOS/Android では
+//! `IosTextScale`/`AndroidTextScale`（`crate::ios`/`crate::android`）、
+//! Web では `crate::web::WebTextScale`（ブラウザの既定フォントサイズ）を返し、
 //! それ以外のターゲットは `UnsupportedTextScale` を返す
 //! （macOS は一次情報調査の結果、第三者アプリ向け公開 API が無いため恒久的に
-//! `Unsupported`、`fandhe_device::text_scale` モジュール doc 参照）。
+//! `Unsupported`、`crate::contract` のモジュール doc 参照）。
 //!
 //! # zoom の適用元はスライダー値に一本化
 //!
 //! OS 値が読めた場合も `finish_read` が `state.scale` を上書きするのみで、
 //! 実際に `set_zoom_factor` へ渡す値は常にその時点の `state.scale`（スライダー値）
 //! を使う。これにより「OS 値 → スライダーで上書き」の順で見た目確認ができる
-//! （Issue #912 実装計画 §3.1）。直前に適用した値と異なる値のときだけ
+//! （実装計画 §3.1）。直前に適用した値と異なる値のときだけ
 //! `set_zoom_factor` を呼び、描画層のキーボード zoom（egui は既定 `zoom_with_keyboard =
 //! true`、Ctrl+/−）を毎フレーム上書きしない（ponytail: キーボード zoom との
 //! 競合が要件上問題になった場合は `zoom_with_keyboard` を無効化する設計に上げる）。
 //! 「直前に適用した値」は `HostView::applied_zoom_factor` 経由で
 //! 描画コンテキスト単位のキャッシュとして持つ（`HostView` 実装側の doc 参照。プロセス
-//! グローバルな `static` にすると複数コンテキスト間でキャッシュが混線するため、
-//! codex-review 指摘 P2・PR #920 是正で移した）。
+//! グローバルな `static` にすると複数コンテキスト間でキャッシュが混線するため）。
 //!
 //! # ドラッグ中は zoom 適用を保留する
 //!
 //! スライダーのドラッグ中（ポインタの主ボタンが押下中）は `set_zoom_factor` を呼ばない。
 //! ドラッグと同じフレームで `pixels_per_point` を変えると、egui はスライダー自身を含む
 //! レイアウトを次パスで別の point 空間の矩形へ再マップし、指/カーソルの追従を失って
-//! 倍率が飛ぶ（Cursor Bugbot 指摘 "Slider drag fights live zoom"、PR #920 是正）。
+//! 倍率が飛ぶ。
 //! ポインタを離した最初のフレームで、その時点の `state.scale`（＝ドラッグ終了時の値）を
 //! 一度だけ適用する。`HostView::pointer_primary_down` 参照。
 
@@ -66,8 +65,7 @@ pub fn platform_dynamic_type() -> &'static dyn TextScale {
     &crate::android::AndroidTextScale
 }
 
-/// OS の文字サイズ追従実装（iOS/Android 以外の分岐、モジュール doc 参照。Windows・Web（ブラウザの既定フォントサイズ、
-/// #1485 で `fandhe-web-dom` から移した）は実装済み、他は `UnsupportedTextScale` 固定）。
+/// OS の文字サイズ追従実装（iOS/Android 以外の分岐、モジュール doc 参照。Windows・Web（ブラウザの既定フォントサイズ）は実装済み、他は `UnsupportedTextScale` 固定）。
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn platform_dynamic_type() -> &'static dyn TextScale {
     #[cfg(target_os = "windows")]
@@ -256,7 +254,7 @@ mod tests {
         assert_eq!(last, Some(1.5));
     }
 
-    /// Cursor Bugbot 指摘（PR #920）の回帰チェック: ドラッグ中は zoom を適用せず、
+    /// ドラッグ中は zoom を適用せず、
     /// 離した後にドラッグ終了時点の値を一度だけ適用する。
     #[test]
     fn zoom_is_deferred_while_dragging_and_applied_on_release() {
@@ -329,7 +327,7 @@ mod tests {
         assert_eq!(SCALE_MAX, crate::contract::SCALE_MAX);
     }
 
-    /// codex-review 指摘 P2（PR #920）の回帰チェック: `text_scale_effect` が使う
+    /// `text_scale_effect` が使う
     /// 「直近に適用した値」キャッシュは 描画コンテキスト単位に分離されている必要がある。
     /// Context A に倍率を適用したあと、別 Context B の effect が同じ倍率を「適用済み」と
     /// 誤判定して省略しない（= B 側の `set_zoom_factor` が実際に呼ばれる）ことを、
@@ -351,7 +349,7 @@ mod tests {
         assert_eq!(sender_b.host_view().applied_zoom_factor(), Some(1.5));
     }
 
-    /// Issue #914 の回帰チェック: iOS/Android 以外のターゲット（このテストが走る
+    /// iOS/Android 以外のターゲット（このテストが走る
     /// ホスト環境を含む）では [`platform_dynamic_type`] が引き続き `Unsupported` を
     /// 返す（誤って「読めた」扱いにしていない、モジュール doc 参照）。
     #[cfg(not(any(target_os = "windows", target_os = "ios", target_os = "android")))]

@@ -1,4 +1,4 @@
-//! Windows 向け傾き実装（Issue #1675）。WinRT `Windows.Devices.Sensors.Accelerometer` の最新値を `tilt` のたびに
+//! Windows 向け傾き実装。WinRT `Windows.Devices.Sensors.Accelerometer` の最新値を `tilt` のたびに
 //! 同期で読む（`ReadingChanged` は購読しない）。返す値の契約は [`crate::Motion`] の doc の「Windows」節。
 //!
 //! - センサは `Gravity`（動きの加速度を除いた重力）を使い、無ければ `Standard` を使う（Android と同じ考え方）

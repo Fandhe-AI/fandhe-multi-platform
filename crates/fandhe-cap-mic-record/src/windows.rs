@@ -1,4 +1,4 @@
-//! Windows 向けマイク録音実装（Issue #955）。`crate::driver` の Windows 経路
+//! Windows 向けマイク録音実装。`crate::driver` の Windows 経路
 //! から呼ばれ、WinRT `Windows.Media.Capture.MediaCapture` による音声録音を
 //! [`MicRecorder`] 実装（[`WindowsMicRecorder`]、OS 呼び出しのエンジン）として書く。
 //! セッション管理（ワーカースレッド・期限タイマ・停止合図）は本モジュールの
@@ -7,24 +7,21 @@
 //!
 //! # 同期 `drive` 経路が使えない理由
 //!
-//! `crate::driver` の非 macOS/Windows 経路（`drive`）は `start`→`stop` を
-//! 同一フレーム内で連続呼び出しするため、実録音を通すと 0 ms で停止し
-//! `build_recording` の `duration_ms == 0` 拒否で必ず `Err` になる。Windows は
-//! macOS と同じ pull 型 `bridge`（`fandhe-runtime/src/request_slot.rs::RequestSlot`）へ乗せ、
-//! `present`/`request_stop` を `crate::driver::drive_callback` の
-//! Windows 分岐から呼ぶ（`fandhe-cap-biometric-auth` の `driver.rs` の Windows 分岐と同型）。
+//! `crate::driver` の非 macOS/Windows 経路（`drive`）は `start`→`stop` を同一フレーム内で
+//! 連続呼び出しするため、実録音を通すと 0 ms で停止し `build_recording` の
+//! `duration_ms == 0` 拒否で必ず `Err` になる。Windows は macOS と同じ pull 型 `bridge`
+//! （`fandhe-runtime/src/request_slot.rs::RequestSlot`）へ乗せ、`present`/`request_stop` を
+//! `crate::driver::drive_callback` の Windows 分岐から呼ぶ。
 //!
 //! # WinRT 呼び出しはワーカースレッド + `.get()` で同期待ち
 //!
 //! `InitializeWithSettingsAsync`/`StartRecordToStreamAsync`/`StopRecordAsync`/
-//! `DataReader::LoadAsync` は `windows-future` の `.get()`（`fandhe-cap-biometric-auth` の `windows.rs`
-//! 参照）でブロック待ちできるが、egui update ループ（UI スレッド）をブロックしない
-//! よう `std::thread::spawn` のワーカー上で呼ぶ（`fandhe-cap-secure-credential` の `driver.rs::drive` の
-//! スレッド方式と同型）。`RoInitialize` は呼ばない（`windows-core` の
-//! `CO_E_NOTINITIALIZED` → MTA フォールバック、#898/#907/#913/#923 と同じ前提）。
+//! `DataReader::LoadAsync` は `windows-future` の `.get()` でブロック待ちできるが、
+//! egui update ループ（UI スレッド）をブロックしないよう `std::thread::spawn` の
+//! ワーカー上で呼ぶ。`RoInitialize` は呼ばない（`windows-core` の
+//! `CO_E_NOTINITIALIZED` → MTA フォールバック）。
 //! `windows` クレート側が safe fn としてラップ済みのため `unsafe` は不要
-//! （`fandhe-cap-secure-credential` の `windows.rs`/`fandhe-cap-system-sound` の `windows.rs` と同型。`lib.rs` の
-//! Windows `deny(unsafe_code)` に対する `allow` も付けない）。
+//! （`lib.rs` の Windows `deny(unsafe_code)` に対する `allow` も付けない）。
 //!
 //! # 期限はワーカーのタイマで一致させる
 //!
@@ -132,8 +129,7 @@ impl MicRecorder for WindowsMicRecorder {
         // `InitializeWithSettingsAsync` 成功後にここから先で失敗すると、`capture` を
         // 束縛したまま drop するだけではマイクを掴んだままになる（`Close`/
         // `StopRecordAsync` を呼ばない限り解放されない）。次回録音が汎用の内部
-        // エラーで失敗し続ける（PR #960 レビュー指摘）ため、失敗時は必ず `Close()`
-        // で解放してから返す。
+        // エラーで失敗し続けるため、失敗時は必ず `Close()` で解放してから返す。
         match start_recording_stream(&capture) {
             Ok((stream, started_at)) => {
                 ACTIVE.with_borrow_mut(|a| {
@@ -166,8 +162,7 @@ impl MicRecorder for WindowsMicRecorder {
         // （正常終了・即時キャンセル・停止失敗・サイズ不正・読み出し失敗の
         // どの経路でも解放する。`Close()` 自体の失敗は握りつぶす —
         // `stop()` の戻り値は録音データの成否を表すため、後始末の失敗で
-        // 上書きしない。PR #960 レビュー指摘・device-bridge-contracts.md
-        // 「嘘の成功」節）。
+        // 上書きしない。device-bridge-contracts.md「嘘の成功」節）。
         let result = stop_and_read(&capture, &stream, elapsed);
         let _ = capture.Close();
         result
@@ -188,12 +183,11 @@ fn stop_and_read(
     // 復帰直後の数 ms（スケジューリング遅延を含む）で `stop()` が呼ばれる。
     // これは実際には録音が始まる前のキャンセルであり失敗ではないため、
     // macOS 実装（`apple.rs`/`driver.rs::error_from_code` の code 4）と
-    // 同じく `Cancelled` として扱う（PR #960 レビュー指摘、Bugbot 再指摘）。
-    // 開始直後は WinRT 側もまだ録音状態へ遷移しきっていないことがあり、
-    // `StopRecordAsync` 自体が stop-too-soon の HRESULT で失敗する場合が
-    // あるため、その失敗（`Internal` 化）や後続の size==0 判定（`InvalidInput`
-    // 化）より先に、経過時間だけでキャンセル判定を確定させる（0ms 固定では
-    // 数 ms のスケジューリング遅延を取りこぼすため閾値で判定する）。
+    // 同じく `Cancelled` として扱う。開始直後は WinRT 側もまだ録音状態へ
+    // 遷移しきっていないことがあり、`StopRecordAsync` 自体が stop-too-soon の
+    // HRESULT で失敗しうるため、その失敗（`Internal` 化）や後続の size==0 判定
+    // （`InvalidInput` 化）より先に、経過時間だけでキャンセル判定を確定させる
+    // （数 ms のスケジューリング遅延を取りこぼさないよう閾値で判定する）。
     const IMMEDIATE_STOP_THRESHOLD: Duration = Duration::from_millis(50);
     let stop_result = capture.StopRecordAsync().and_then(|op| op.get());
     if elapsed < IMMEDIATE_STOP_THRESHOLD {
@@ -282,8 +276,7 @@ pub(crate) fn present(request_id: u64, max_duration: Duration) -> Result<(), Mic
         // 完了後）のため解除して安全。順序を逆にすると、UI スレッドが
         // `bridge::deliver` の結果を取り込んで即座に次の録音を開始したとき、
         // まだ `SESSION` が `Some` のままで `present` が誤って busy を返す
-        // （PR #960 レビュー指摘、codex-review P1・device-bridge-contracts.md
-        // 「並行性・世代」節）。
+        // （device-bridge-contracts.md「並行性・世代」節）。
         let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
         if session.as_ref().is_some_and(|s| s.request_id == request_id) {
             *session = None;
@@ -297,8 +290,7 @@ pub(crate) fn present(request_id: u64, max_duration: Duration) -> Result<(), Mic
     // 達した状態での録音開始）、`std::thread::spawn` は panic するため
     // `std::thread::Builder::spawn` の `Result` を必ず処理する。ここで積んだ
     // `SESSION` はワーカーが存在しない以上誰も解除しないため、この場で
-    // （ワーカー側と同じ「自分の request_id のときだけ解除」の作法で）解除する
-    // （PR #960 レビュー指摘、codex-review P1）。
+    // （ワーカー側と同じ「自分の request_id のときだけ解除」の作法で）解除する。
     if spawn_result.is_err() {
         let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
         if session.as_ref().is_some_and(|s| s.request_id == request_id) {

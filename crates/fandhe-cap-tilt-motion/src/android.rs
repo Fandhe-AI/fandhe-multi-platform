@@ -1,12 +1,12 @@
-//! Android 向け傾きセンサの受け口（Issue #831、Phase 10 型サンプル「傾けると玉が転がる」の実センサ経路）。
+//! Android 向け傾きセンサの受け口（型サンプル「傾けると玉が転がる」の実センサ経路）。
 //! Java 側 `TiltMotionHelper.nativeOnMotionChanged`（UI スレッドの `SensorEventListener#onSensorChanged`）が受けた重力センサ値
 //! `(x, y)` と画面回転 `rotation`（`Surface.ROTATION_*`）を、[`crate::gravity_to_tilt`] で画面座標の傾きへ写像して
 //! 共有の `DummyMotion`（`crate::driver::motion_store`）へ push する。`tilt_ball_effect` が毎フレームここを読むだけで実機の傾きが反映される。
 //! 公開入口 `platform_tilt_motion()` は [`AndroidMotion`] を返し、Java が知らせるセンサの有無と値の到着（[`PUSHED`]）を重ねて、
-//! センサが無い端末・値が届く前に `(0, 0)` を成功として返さない（#1467）。
+//! センサが無い端末・値が届く前に `(0, 0)` を成功として返さない。
 //!
 //! Java から Rust への一方向（Rust から Java を呼ぶ入口は無い）。画面が傾きを使わないときの再描画の抑制は
-//! [`set_screen_active`] のゲートで行う（codex-review 指摘 P2、Issue #831）。
+//! [`set_screen_active`] のゲートで行う。
 //!
 //! 守る範囲: 傾きの値を毎回保存すること、傾きを使わない画面で再描画を要求し続けないこと。
 //! 守らない範囲: センサの精度・周期。
@@ -39,7 +39,7 @@ pub fn set_screen_active(active: bool) {
     SCREEN_ACTIVE.store(active, Ordering::Relaxed);
 }
 
-/// `TiltMotionHelper.nativeOnMotionChanged`（Java 側）から呼ばれる JNI エクスポート関数（Issue #831）。
+/// `TiltMotionHelper.nativeOnMotionChanged`（Java 側）から呼ばれる JNI エクスポート関数。
 /// 値の保存自体は画面に関わらず毎回行うが、`request_repaint` は [`set_screen_active`] が真の場合に限る。傾き画面が有効な場合は、
 /// 静止時にセンサが厳密な `(0, 0)` を送ってきた場合（水平置き等）や初回センサ通知前に `drive` が非送信で描画が止まっていても、
 /// 以後の非ゼロ値到着で確実に再開する（`drive` 自体の自走に依存しない）。
@@ -65,7 +65,7 @@ extern "system" fn Java_com_fandhe_platform_TiltMotionHelper_nativeOnMotionChang
     }
 }
 
-/// `TiltMotionHelper.nativeResetReading`（Java 側、UI スレッド）から呼ばれる JNI エクスポート関数（#1467）。
+/// `TiltMotionHelper.nativeResetReading`（Java 側、UI スレッド）から呼ばれる JNI エクスポート関数。
 /// `Activity` の生成時と `onPause`（センサの購読を止めた後）に呼ばれ、届いていた値を捨てたことにしてセンサの有無を記録する。
 /// `sensor_present` は `jboolean`（0 が偽）。
 ///

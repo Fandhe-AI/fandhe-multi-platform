@@ -1,4 +1,4 @@
-//! Android 向け文字サイズ追従実装（`Configuration.fontScale`、Issue #914）。`driver` の Android 経路から
+//! Android 向け文字サイズ追従実装（`Configuration.fontScale`）。`driver` の Android 経路から
 //! 呼ばれ、Java 側 `TextScaleHelper.textScaleFactor(Context)` の static メソッドを JNI で同期に呼ぶ。
 //!
 //! JNI 窓口の署名は Java（`TextScaleHelper`）と本ファイルの `jni_sig!` の 2 か所でそろえる。

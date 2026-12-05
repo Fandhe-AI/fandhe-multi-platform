@@ -1,4 +1,4 @@
-//! Android 向け位置情報（Issue #890。ジオフェンス #1058 も共用）の JNI 橋渡し。
+//! Android 向け位置情報（ジオフェンスも共用）の JNI 橋渡し。
 //!
 //! 呼び出し元: `driver.rs`（開始要求）。`SharedLocation` は継続 push 型で request/response の mailbox を持たない
 //! ため、開始要求だけ Rust → Java の片道 JNI 呼び出し（static の `LocationHelper.requestLocationUpdates(Activity,

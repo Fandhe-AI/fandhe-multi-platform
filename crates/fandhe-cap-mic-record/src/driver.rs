@@ -1,21 +1,18 @@
-//! Phase 11 の拡充ループ（親 #953、Issue #954・#956）: 型サンプル「マイク録音」の
+//! 型サンプル「マイク録音」の
 //! effect ドライバ。`fandhe_core::screens::mic_record`（端末依存ゼロ）の要求を観測し、
 //! 結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect`
 //! 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
 //! 全ターゲットでコンパイルされる（OS ごとの実装は各 OS の cfg で切り替える）。
 //!
-//! # macOS/iOS/Android/Windows: pull 型 `bridge`（`fandhe-cap-biometric-auth` の `driver.rs`/`fandhe-cap-share-sheet` の `driver.rs` と同型）
+//! # macOS/iOS/Android/Windows: pull 型 `bridge`
 //!
 //! macOS/iOS の権限確認（`AVCaptureDevice.requestAccessForMediaType:`）・Android の
 //! `RECORD_AUDIO` ランタイム許可ダイアログ、および録音完了（利用者の「停止」操作、
 //! `MediaRecorder`/`AVAudioRecorder` の自動停止、`onStop`/`onDestroy` による中断）は
-//! いずれも非同期に届く。Windows（Issue #955）は権限プロンプト自体は出ないが、
-//! `MediaCapture` の初期化・録音開始・停止がいずれも `IAsyncAction`/
-//! `IAsyncOperation` の非同期 API で、同一フレーム内で `start`→`stop` を
-//! 呼び切る同期 `drive` では `duration_ms == 0` になり必ず失敗するため
-//! （`windows.rs` モジュール doc 参照）、macOS/iOS/Android と同じ
-//! pull 型に乗せる。4 OS とも `MicRecorder` トレイトを **通らず**コアの状態機械へ
+//! いずれも非同期に届く。Windows は権限プロンプト自体は出ないが、同一フレーム内で
+//! `start`→`stop` を呼び切る同期 `drive` では `duration_ms == 0` になり必ず失敗するため
+//! （`windows.rs` モジュール doc 参照）、macOS/iOS/Android と同じ pull 型に乗せる。4 OS とも `MicRecorder` トレイトを **通らず**コアの状態機械へ
 //! 直接書き戻す（`crate::contract` の doc 参照。Windows の
 //! `WindowsMicRecorder` はエンジンとしてのみ `MicRecorder` を実装し、駆動は
 //! `windows.rs::present`/`request_stop` が担う）。`bridge` は
@@ -37,7 +34,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。公開入口の `begin_mic_record` / `request_stop_mic_record` / `poll_mic_record` /
+//! 本 crate の `web.rs`。公開入口の `begin_mic_record` / `request_stop_mic_record` / `poll_mic_record` /
 //! `discard_mic_record` の wasm32 分岐と、DOM 出力の画面用の同名の wasm32 版 `mic_record_effect`（`fandhe_platform_web::Applier` を受け取る）が
 //! `web.rs` を使う。両者はネイティブと同じく本ドライバの slot 1 つとマイクのストリーム 1 つを共有し、進行中は他方が busy。
 //! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
@@ -58,7 +55,7 @@ use fandhe_core::screens::mic_record::{
 // それ以外の `drive_reports_unsupported_via_finish_record`（テストのみ）から使う。
 // macOS/iOS/Android/Windows 以外の本番コード（`drive`）は中間状態を持たないため
 // 参照しない（`RecordPhase` を常時インポートするとその通常ビルドで unused import
-// になる、CI clippy 指摘参照）。
+// になる）。
 #[cfg(any(
     target_os = "macos",
     target_os = "ios",
@@ -115,9 +112,9 @@ fn to_summary(recording: crate::contract::Recording) -> RecordSummary {
 /// OS/`MicRecorder` からの生の結果 → [`finish_record`] へ渡す `Result<RecordOutcome,
 /// String>` への変換（SSOT）。`MicRecordError::Cancelled` は正常な利用者操作
 /// （権限確認プロンプト中の停止）であり失敗ではないため、`to_message` を経由させず
-/// `Ok(RecordOutcome::Cancelled)` へ写す（PR #959 レビュー指摘「Cancel shown as
-/// recording failure」対応。`to_message` を通すと `FAILED_PREFIX` 付きの `error` に
-/// 畳まれ、内部識別子 `"mic_record"` まで画面へ漏れていた）。
+/// `Ok(RecordOutcome::Cancelled)` へ写す
+/// （`to_message` を通すと `FAILED_PREFIX` 付きの `error` に畳まれ、内部識別子
+/// `"mic_record"` まで画面へ漏れるため）。
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn to_outcome(
     result: Result<crate::contract::Recording, MicRecordError>,
@@ -130,7 +127,7 @@ fn to_outcome(
 }
 
 /// OS 側から届く結果コード（`code`）→ `MicRecordError` の写像（macOS/iOS `.m`/Android
-/// `MicRecordHelper` 共通の SSOT。3 実装とも二重に写像しない、Issue #957）。
+/// `MicRecordHelper` 共通の SSOT。3 実装とも二重に写像しない）。
 ///
 /// | code | 意味 | 写像 |
 /// |---|---|---|
@@ -140,7 +137,7 @@ fn to_outcome(
 ///   キャンセル」節、Android: `MicRecordHelper.requestMicRecordStop` の権限確認中
 ///   分岐参照） | `Cancelled("mic_record")` |
 /// | 5 | ライフサイクル中断（iOS: バックグラウンド遷移により破棄、`.m` 側
-///   「バックグラウンド」節参照、Issue #956。Android: 構成変更でない `onStop`・
+///   「バックグラウンド」節参照。Android: 構成変更でない `onStop`・
 ///   終了による `onDestroy` で破棄、`MicRecordHelper` 参照） | `Internal("mic_record
 ///   interrupted")` |
 /// | それ以外 | 内部エラー（エンコード失敗等） | `Internal("mic_record")` |
@@ -253,7 +250,7 @@ pub(crate) mod bridge {
     /// 実際にネイティブ側の録音が開始した request_id（`0` は「まだ未開始」の
     /// 番兵、`RequestSlot::next_request_id` が `1` から採番するのと同じ流儀）。
     /// 権限確認待ちの間は経過時間を進めないための合図
-    /// （[`mark_started`]/[`has_started`] 参照、Issue #954 レビュー指摘）。
+    /// （[`mark_started`]/[`has_started`] 参照）。
     static STARTED_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     /// 持ち主を付けずに登録する（テスト用。本番は [`SCREEN_OWNER`]・[`PUBLIC_OWNER`] 経由で登録する）。
@@ -360,7 +357,7 @@ fn request_stop(request_id: u64) -> bool {
 static LAST_TICK: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
 
 /// 前回呼び出しからの経過ミリ秒を実測する。実体は `fandhe_runtime::tick::measure_dt_ms`
-/// （画面録画の機能 crate と共用。`fandhe-cap-speech-recognition` の driver が自前の `LAST_TICK` を渡して共用する、Issue #1024）。
+/// （画面録画の機能 crate と共用。`fandhe-cap-speech-recognition` の driver が自前の `LAST_TICK` を渡して共用する）。
 #[cfg(any(
     target_os = "macos",
     target_os = "ios",
@@ -433,7 +430,7 @@ fn drive_callback(state: &MicRecordState, sender: &CompletionSender<MicRecordSta
     // 進めない: `mark_recording` 自体は「停止」ボタンを出すため権限確認開始
     // 時点で先に届くが、その待ち時間まで 30 秒の予算に含めると初回の許可
     // ダイアログが遅い環境で録音が短く打ち切られる（device-bridge-contracts.md
-    // 「期限・キャンセル」節・Issue #954 レビュー指摘）。
+    // 「期限・キャンセル」節）。
     let own = bridge::SCREEN_OWNER.current();
     let started = own != 0 && bridge::has_started(own);
     let dt_ms = measure_dt_ms(&LAST_TICK, state.phase == RecordPhase::Recording && started);
@@ -535,7 +532,7 @@ pub fn mic_record_effect(state: &MicRecordState, sender: &CompletionSender<MicRe
     drive(state, sender, &crate::contract::UnsupportedMicRecorder);
 }
 
-/// Web の画面へ出す文言（移す前の DOM 出力の画面と同じ）。
+/// Web の画面へ出す文言。
 #[cfg(any(target_arch = "wasm32", test))]
 mod web_text {
     pub(super) const UNAVAILABLE: &str = "このブラウザではマイク録音を使えません";
@@ -545,8 +542,8 @@ mod web_text {
     pub(super) const INTERRUPTED: &str = "録音が中断されました";
 }
 
-/// Web のエンジンが返した結果 → 画面の表示（移す前の DOM 出力の画面と同じ文言）。`no_device` はマイクが見つからない reject の印。
-/// busy だけはネイティブの画面と同じ文言（移す前はマウントごとに録音できたため、この失敗は無かった）。
+/// Web のエンジンが返した結果 → 画面の表示。`no_device` はマイクが見つからない reject の印。
+/// busy はネイティブの画面と同じ文言。
 #[cfg(any(target_arch = "wasm32", test))]
 fn web_screen_outcome(
     raw: Result<crate::contract::Recording, MicRecordError>,
@@ -634,7 +631,7 @@ pub fn mic_record_effect(
         };
         let a = applier.clone();
         let notify = move |e: Event| match e {
-            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える（#844）。
+            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える。
             // 録音中のままのときだけ。上限で止めの要求が立ったら全再構築し、effect に観測させる。
             Event::Elapsed(ms) => a.apply_in_place(
                 move |s| {
@@ -915,7 +912,7 @@ pub fn reset_pending_tracking() {
     crate::android::abort_pending();
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた録音だけを止めて slot と持ち主を空ける。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面が始めた録音だけを止めて slot と持ち主を空ける。
 /// 残すと、離れた後も最大 30 秒録音が続く。公開入口の録音は持ち主が違うので触らない。
 /// Web の画面はマウントの解放（`release_screen_mount`）が受け持つ。
 #[cfg(any(
@@ -954,7 +951,7 @@ fn release_screen_with(stop: impl FnOnce(u64)) {
     bridge::SCREEN_OWNER.release(request_id);
 }
 
-/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("mic-record");
@@ -970,7 +967,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。録音中の経過の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。録音中の経過の反映は全再構築せずこれだけを書き換える。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::mic_record::MicRecordState) -> Vec<String> {
     use fandhe_core::screens::mic_record::{error_text, status_text};
@@ -1424,7 +1421,7 @@ mod tests {
     }
 
     /// 画面の破棄は画面の要求だけを外す。開始待ち（権限確認中）・録音中は OS へ停止を依頼し、
-    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の録音は止めずに残す（#1741）。
+    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の録音は止めずに残す。
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
     #[test]
     fn screen_release_stops_only_screen_request() {
@@ -1455,7 +1452,7 @@ mod tests {
         bridge::reset();
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける。
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
     #[test]
     fn screen_drop_is_registered() {
@@ -1533,7 +1530,7 @@ mod tests {
         assert!(!discard_mic_record(1));
     }
 
-    /// 録音中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 録音中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn elapsed_patch_matches_full_render() {
         use fandhe_core::render_headless;

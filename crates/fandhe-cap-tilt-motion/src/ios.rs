@@ -1,15 +1,15 @@
-//! iOS 向け傾きセンサ実装（[`IosMotion`]、Issue #832）。`ios/fandhe_ios_motion.m`（CoreMotion の `CMMotionManager`）を
+//! iOS 向け傾きセンサ実装（[`IosMotion`]）。`ios/fandhe_ios_motion.m`（CoreMotion の `CMMotionManager`）を
 //! `unsafe extern "C"` 1 関数で呼び、本 crate の `driver` の effect ドライバから毎フレーム pull される。
 //! 共有の `CMMotionManager`（`fandhe_ios_shared_motion_manager` など）は motion-raw-sensors の iOS 実装（`.m`）も使うため、
 //! motion-raw-sensors の機能 crate が iOS の target 依存で本 crate に依存する（consumer-app-structure.md §8）。
 //!
-//! 守る範囲: main スレッド以外の呼び出しを FFI へ進めないこと、FFI 境界を越えた値の正規化、値の前に `(0, 0)` を成功にしないこと（#1678）。
+//! 守る範囲: main スレッド以外の呼び出しを FFI へ進めないこと、FFI 境界を越えた値の正規化、値の前に `(0, 0)` を成功にしないこと。
 //! 守らない範囲: センサの精度・周期、UI 向きの変化の即時反映。
 
 use crate::contract::{Motion, ios_read_result};
 use crate::error::TiltMotionError;
 // main thread 判定は Apple 共通層（`fandhe-platform-apple`）が持つ。UIKit を触る呼び出し
-// （`fandhe_ios_motion_read` 等）の前に、ワーカースレッドからの誤用をここで弾く（codex-review 指摘 P1、PR #844）。
+// （`fandhe_ios_motion_read` 等）の前に、ワーカースレッドからの誤用をここで弾く。
 use fandhe_platform_apple::is_main_thread;
 
 // SAFETY: `ios/fandhe_ios_motion.m` が定義する C ABI（`build.rs` が iOS ターゲットの
@@ -20,7 +20,7 @@ unsafe extern "C" {
     fn fandhe_ios_motion_read(out_x: *mut f32, out_y: *mut f32) -> i32;
 }
 
-/// iOS 実センサ実装（`CMMotionManager` の gravity、Issue #832）。
+/// iOS 実センサ実装（`CMMotionManager` の gravity）。
 /// 本 crate の `driver` の effect ドライバから毎フレーム pull される
 /// （push ではなく pull にする設計判断はモジュール doc・`driver.rs` 冒頭コメント参照）。
 pub struct IosMotion;

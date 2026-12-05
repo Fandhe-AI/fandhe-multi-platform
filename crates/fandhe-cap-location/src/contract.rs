@@ -1,4 +1,4 @@
-//! 位置情報（測位）の抽象（Phase 11 の拡充ループ、親 #887、Issue #888）。
+//! 位置情報（測位）の抽象。
 //!
 //! `Motion` と同じ継続 push 型（束 `continuous-push`）で、最新の測位結果だけを
 //! 保持する共有状態 [`SharedLocation`] を持つ。「まだ 1 度も測位できていない」と
@@ -14,7 +14,7 @@
 //! - Android: 本 crate の `android.rs`（`LocationManager` の JNI コールバックから push する）
 //! - Linux: 本 crate の `driver.rs` が初回に `push_failure(LocationFailure::Unsupported)` を 1 回入れる
 //!   （ダミー座標へフォールバックしない）
-//! - wasm32: 本 crate の `web.rs`（#1506 で `fandhe-web-dom` から移した）が
+//! - wasm32: 本 crate の `web.rs` が
 //!   `navigator.geolocation.watchPosition` の結果を push する（購読はページに 1 本で、DOM 出力の画面と共有する）。
 //!   `PositionError.code` は 1 → `PermissionDenied`、3 → `Timeout`、2・その他 → `Failed` へ写し、`geolocation` が無い・
 //!   非 secure context・`watchPosition` の起動失敗は `Unsupported` を入れる。Web には位置情報サービスの無効を区別する
@@ -169,7 +169,7 @@ impl SharedLocation {
 
 /// 緯度・経度・精度が実在しうる範囲内かつ有限であるかを検証する純関数。
 ///
-/// Web 経路（本 crate の `web.rs`、Issue #891）も `navigator.geolocation` から
+/// Web 経路（本 crate の `web.rs`）も `navigator.geolocation` から
 /// 得た座標を同じ基準で検証するため `pub` にする（検証ロジックの SSOT を本関数に一本化する）。
 pub fn is_valid_fix(fix: Fix) -> bool {
     fix.latitude_deg.is_finite()
@@ -212,27 +212,23 @@ impl Location for SharedLocation {
 // ---------------------------------------------------------------------------
 
 /// PowerShell へ渡す固定スクリプト。外部入力を一切連結しない
-/// （security.md A03、tts/file_picker の Windows 経路と同じ方針）。位置情報は
-/// 入力テキストを持たないため、そもそも注入面が無い。
+/// （security.md A03。位置情報は入力テキストを持たないため注入面が無い）。
 ///
 /// `Geolocator.RequestAccessAsync` の結果で分岐し、許可されればループで測位して
 /// 1 行ずつ標準出力へ書く。数値は `InvariantCulture` で整形する（ja-JP/de-DE 等
 /// 小数点カンマのロケールで Rust 側 `f64` パースが壊れるのを防ぐ）。
 ///
 /// WinRT の `IAsyncOperation.AsTask()` は C# の拡張メソッドで、Windows PowerShell の
-/// ドット呼び出しはインスタンスへ自動バインドできない（`$op.AsTask()` は
-/// `MethodNotFound` になる。cursor[bot] 指摘 L168-179）。`Add-Type` で
-/// アセンブリを読み込むだけでは解決しないため、`Wait-WinRtOperation` でリフレクション
-/// 経由に明示的にバインドして呼ぶ。
+/// ドット呼び出しは自動バインドできない（`MethodNotFound`）ため、`Wait-WinRtOperation` で
+/// リフレクション経由に明示的にバインドして呼ぶ。
 ///
-/// `GetGeopositionAsync` は引数無しだと GPS ロック不能時に無言で待ち続ける
-/// （cursor[bot] 指摘 L177-179）。`(maximumAge, timeout)` オーバーロードで
-/// 明示的にタイムアウトを持たせ、`Stopwatch` で実測した経過時間がタイムアウト
-/// 以上なら `ERR timeout` を返す（WinRT 例外の型が .NET 側でどう写像されるかに
-/// 依存しないため）。
+/// `GetGeopositionAsync` は引数無しだと GPS ロック不能時に無言で待ち続けるため、
+/// `(maximumAge, timeout)` オーバーロードでタイムアウトを持たせ、`Stopwatch` で実測した
+/// 経過時間がタイムアウト以上なら `ERR timeout` を返す（WinRT 例外の型の .NET 側での
+/// 写像に依存しないため）。
 ///
 /// ループ先頭・catch 節の両方で `Geolocator.LocationStatus` を見て `Disabled`
-/// （OS 設定で位置情報サービス自体が無効）を区別する（cursor[bot] 指摘 L170-187）。
+/// （OS 設定で位置情報サービス自体が無効）を区別する。
 /// 行プロトコルは `parse_line` の対応表どおり: `OK <lat> <lon> <acc>` /
 /// `ERR denied|disabled|timeout|failed`。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -390,7 +386,7 @@ fn parse_line(line: &str) -> Option<Result<Fix, LocationFailure>> {
 /// ループを抜けた時点で `stopping`（[`CommandLocation::stop`] が立てる）が偽、かつ
 /// 直前に処理した行が `denied`（`PermissionDenied`、スクリプトが意図して `exit 0`
 /// する唯一の到達可能な終了経路）でなければ、予期しない終了とみなし
-/// [`LocationFailure::Failed`] を共有状態へ反映する（codex-review 指摘: EOF・読み取り
+/// [`LocationFailure::Failed`] を共有状態へ反映する（EOF・読み取り
 /// エラーで共有状態を放置すると `Waiting` の張り付き・古い座標の表示継続が起きる）。
 fn read_lines_into(
     reader: BufReader<ChildStdout>,
@@ -774,8 +770,8 @@ mod tests {
     #[cfg(unix)]
     fn start_with_abnormal_exit_reflects_failed_state() {
         // 子プロセスが出力なしに終了しても「取得中」のまま固まらせず、予期しない
-        // 終了として LocationFailure::Failed を反映する（codex-review 指摘：
-        // read_lines_into が EOF/読み取りエラーで共有状態を更新しない問題の修正）。
+        // 終了として LocationFailure::Failed を反映する（read_lines_into が
+        // EOF/読み取りエラーでも共有状態を更新すること）。
         let shared = SharedLocation::new();
         let location = CommandLocation::start_with(shell_command("exit 7"), shared.clone())
             .expect("起動できる");
@@ -788,7 +784,7 @@ mod tests {
     #[cfg(unix)]
     fn stop_does_not_push_failed_for_intentional_kill() {
         // stop() による意図した終了は「予期しない終了」ではないため Failed を
-        // 反映しない（denied/disabled と並ぶ区別、codex-review 指摘）。
+        // 反映しない（denied/disabled と並ぶ区別）。
         let shared = SharedLocation::new();
         let location = CommandLocation::start_with(shell_command("sleep 5"), shared.clone())
             .expect("起動できる");

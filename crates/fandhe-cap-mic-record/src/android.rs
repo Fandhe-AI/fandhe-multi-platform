@@ -1,4 +1,4 @@
-//! Android 向けマイク録音（Issue #957）。`crate::driver` の Android 経路から呼ばれ、提示は `MicRecordHelper.requestStart(Activity, long, int)` /
+//! Android 向けマイク録音。`crate::driver` の Android 経路から呼ばれ、提示は `MicRecordHelper.requestStart(Activity, long, int)` /
 //! `requestStop(Activity, long)`（static、即時 return）、結果は `nativeOnMicRecordStarted`・`nativeOnMicRecordResult` で非同期に届く
 //! pull 型 bridge（`crate::driver::bridge`）。コードの写像は `crate::driver::error_from_code` に一本化する（Java 側 `MIC_RESULT_*`
 //! が SSOT）。`MicRecordHelper` が無い（生成前・破棄後）要求は Java 側が内部エラー（code 2）で確定し、結果が来ないまま待たせない。
@@ -11,7 +11,7 @@ use fandhe_platform_android::{JniCallFailed, with_activity_class};
 
 use crate::error::MicRecordError;
 
-/// Java 側 `MicRecordHelper.requestStart(Activity, long, int)` を呼び、録音開始（権限確認込み）を要求する（Issue #957）。
+/// Java 側 `MicRecordHelper.requestStart(Activity, long, int)` を呼び、録音開始（権限確認込み）を要求する。
 /// 結果を待たずに即座に戻る（実結果は `nativeOnMicRecordStarted`/`nativeOnMicRecordResult` が非同期に届ける、
 /// `crate::driver::bridge` 参照）。`max_duration_ms` は呼び出し元（`crate::driver` の `present`、Android 分岐）が `MAX_RECORD_MS`
 /// （30 秒固定）から変換済み。
@@ -47,7 +47,7 @@ pub(crate) fn request_mic_record_start(request_id: u64, max_duration_ms: i32) ->
     .is_ok()
 }
 
-/// Java 側 `MicRecordHelper.requestStop(Activity, long)` を呼び、録音停止を要求する（Issue #957）。`request_mic_record_start` と同じ形。
+/// Java 側 `MicRecordHelper.requestStop(Activity, long)` を呼び、録音停止を要求する。`request_mic_record_start` と同じ形。
 /// `request_id` が Java 側の追跡と不一致（権限確認中の別要求・旧要求）なら Java 側が no-op として無視する契約
 /// （`MicRecordHelper.requestStop` 参照）。
 pub(crate) fn request_mic_record_stop(request_id: u64) -> bool {
@@ -142,8 +142,8 @@ fn decode_mic_record_result(
     crate::contract::build_recording(owned_bytes, mime_str, duration_ms.max(0) as u64)
 }
 
-/// `MicRecordHelper.nativeOnMicRecordStarted`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #957）。シンボル名の固定規約は `nativeOnBiometricResult` と同じ。
+/// `MicRecordHelper.nativeOnMicRecordStarted`（Java 側）から呼ばれる JNI エクスポート関数。
+/// シンボル名の固定規約は `nativeOnBiometricResult` と同じ。
 /// `MediaRecorder.start()` が成功した瞬間に Java 側から呼ばれ、
 /// [`crate::driver::bridge::mark_started`] へ橋渡しする（`crate::driver::
 /// drive_callback` が経過時間の計測を開始する合図、モジュール doc 参照）。
@@ -163,8 +163,8 @@ extern "system" fn Java_com_fandhe_platform_MicRecordHelper_nativeOnMicRecordSta
     fandhe_runtime::request_repaint();
 }
 
-/// `MicRecordHelper.nativeOnMicRecordResult`（Java 側）から呼ばれる JNI エクスポート関数
-/// （Issue #957）。シンボル名の固定規約は `nativeOnFilePickerResult` と同じ。
+/// `MicRecordHelper.nativeOnMicRecordResult`（Java 側）から呼ばれる JNI エクスポート関数。
+/// シンボル名の固定規約は `nativeOnFilePickerResult` と同じ。
 ///
 /// [`decode_mic_record_result`] で `Recording`/`MicRecordError` へ変換し、
 /// [`crate::driver::bridge::deliver`] へ届ける。`request_id` が現在追跡中の要求と

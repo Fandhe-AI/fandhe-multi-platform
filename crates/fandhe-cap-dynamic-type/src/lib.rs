@@ -1,7 +1,7 @@
-//! dynamic-type（OS の文字サイズ設定への追従）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1302）。
+//! dynamic-type（OS の文字サイズ設定への追従）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`text_scale_effect`）と、DOM 出力の画面に wasm32 版の effect を
-//! 渡す `fandhe-web-dom`（Web 実装は本 crate の `web.rs`、#1485）。OS の倍率は pull で読み、拡大率の適用と
+//! 渡す `fandhe-web-dom`（Web 実装は本 crate の `web.rs`）。OS の倍率は pull で読み、拡大率の適用と
 //! ドラッグ中の保留は `fandhe_runtime::HostView` 越しに行う（egui を知らない）。iOS（`UIFont`）・Android
 //! （`Configuration.fontScale`）・Windows（`UISettings.TextScaleFactor`）・Web（ブラウザの既定フォントサイズ）が実装し、
 //! macOS は公開 API が無く `Unsupported`。
