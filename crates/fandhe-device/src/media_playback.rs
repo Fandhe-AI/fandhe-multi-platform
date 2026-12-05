@@ -1,7 +1,7 @@
 //! 素材の WAV 生成（media-playback・media-cast・media-transcode が共有する純関数）。
 //!
 //! 再生の契約（`MediaPlayback`・`PlaybackSnapshot`・`START_DEADLINE`・`POLL_INTERVAL`・`secs_to_ms` など）は
-//! `fandhe-cap-media-playback` が持つ。ここに残すのは、2 機能以上が使う OS に触れない部品だけ
+//! `fandhe-cap-media-playback` が持つ。ここにあるのは、2 機能以上が使う OS に触れない部品だけ
 //! （`docs/architecture/consumer-app-structure.md` §8）。`fandhe-cap-media-playback` の `contract` が再公開する。
 
 use std::f32::consts::TAU;

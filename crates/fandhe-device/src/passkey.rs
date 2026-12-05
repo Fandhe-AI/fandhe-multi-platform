@@ -1,7 +1,7 @@
 //! base64url（パディングなし）の符号化・復号（RFC 4648 §5）。
 //!
-//! パスキー本体（契約・OS 実装・effect ドライバ）は機能 crate `fandhe-cap-passkey-signin` へ移した（Issue #1188）。
-//! 本モジュールには OS に触れない base64url だけを残す。`digital_credentials`・`web_auth_session` が PKCE や
+//! パスキー本体（契約・OS 実装・effect ドライバ）は機能 crate `fandhe-cap-passkey-signin` が持つ。
+//! 本モジュールは OS に触れない base64url だけを置く。`digital_credentials`・`web_auth_session` が PKCE や
 //! challenge の符号化に使い、機能 crate も同じものを再公開する（`http.rs` と同じ形。機能 crate は本 crate へ依存し、
 //! 本 crate から機能 crate へは依存しない）。
 

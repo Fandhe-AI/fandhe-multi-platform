@@ -1,13 +1,12 @@
-//! 写真選択（既存の画像 1 枚の取り込み）の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/photo-picker.json`）。
+//! 写真選択（既存の画像 1 枚の取り込み）の抽象（対応表 `docs/device/capabilities/photo-picker.json`）。
 //!
 //! 扱う範囲は「画像を 1 枚選んで画面に表示する」ことだけ。複数選択・動画・EXIF・保存は
 //! 扱わない。対象は iOS（`PHPickerViewController`）/ Android（`PickVisualMedia`、GMS 無しは
 //! `ACTION_OPEN_DOCUMENT`）/ macOS（`PHPicker` または `NSOpenPanel`）/ Windows
 //! （`IFileOpenDialog`）/ Web（`<input type=file accept="image/*">`）。
 //!
-//! 機能の契約（`PhotoPicker` trait）と OS 実装・effect ドライバは機能 crate `fandhe-cap-photo-picker` へ移した
-//! （Issue #1355）。ここに残るのは、写真選択・文字認識（`fandhe-cap-image-recognition`）・バーコード読み取り
+//! 機能の契約（`PhotoPicker` trait）と OS 実装・effect ドライバは機能 crate `fandhe-cap-photo-picker` が持つ。
+//! ここにあるのは、写真選択・文字認識（`fandhe-cap-image-recognition`）・バーコード読み取り
 //! （`fandhe-cap-barcode-scan`）・書類スキャン・スキャナー機器・Web（`fandhe-web-dom`）が共有する、OS に触れない部品
 //! （型・定数・[`validate_photo`]・寸法の検査・表示用の復号）だけで、`fandhe-device` から機能 crate へは依存しない
 //! （`docs/operations/capability-crate-migration.md` §7）。
@@ -32,7 +31,7 @@
 //!   2. 表示前の復号確認（橋渡し層。機能 crate / `fandhe-web-dom`）: 実際に
 //!      画像として復号し、失敗したら `Err(Internal)` として画面へ返す。**利用者に成功として
 //!      見せてよいのは 2 段目まで通ったものだけ**（`device-bridge-contracts.md`「6. 嘘の成功」）。
-//!      復号は任意の feature `display-decode` の `decode_for_display` に 1 つにまとめた
+//!      復号は任意の feature `display-decode` の `decode_for_display` に 1 つにまとめてある
 //!      （既定では画像復号の依存を持たない。共通コアの依存を増やさないため）
 //! - **キャンセルは `Err(Cancelled)`**（失敗として見せない。「10. 三値」）。ピッカーの
 //!   起動失敗等は `Err(Internal)`、非対応 OS は `Err(Unsupported)`。権限は不要のため

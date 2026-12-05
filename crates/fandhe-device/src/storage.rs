@@ -1,4 +1,4 @@
-//! ローカル保存の抽象（Phase 8 / Issue #746）。画面（`fandhe-cap-local-storage-kv` の effect ドライバ経由）が
+//! ローカル保存の抽象。画面（`fandhe-cap-local-storage-kv` の effect ドライバ経由）が
 //! key-value 形式でファイルを読み書きするための境界。
 //!
 //! `FsStorage` は `DataDir` 配下に閉じたファイル I/O のみを行い、`key` はパス区切りや
@@ -6,7 +6,7 @@
 
 use crate::DataDir;
 
-/// 保存の失敗（`DeviceError` の後継、#1194）。使うバリアントだけを持ち、表示文言は旧型と同じ書き出し。
+/// 保存の失敗。使うバリアントだけを持つ。
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
     #[error("入出力エラー: {0}")]
@@ -27,7 +27,7 @@ static TMP_NONCE: AtomicU64 = AtomicU64::new(0);
 /// 一時ファイルを通常 key の名前空間から分離するためのサブディレクトリ名。
 /// `validate_key` は `.` を許可するため理論上 key と同名になり得るが、その場合は
 /// パスがディレクトリと衝突して `fs::write`/`rename` がエラーを返すだけで済み、
-/// 他 key の値が消えることはない（P0 指摘対応、ponytail: 名前衝突時はエラーで
+/// 他 key の値が消えることはない（ponytail: 名前衝突時はエラーで
 /// 止まる設計。key の禁止語化までは行わない）。
 const TMP_SUBDIR: &str = ".fandhe-tmp";
 
@@ -44,7 +44,7 @@ pub trait Storage: Send + Sync {
 ///
 /// 空文字列・`.`/`..` そのもの・区切り文字（`/`・`\`）を含む値はすべて拒否する。
 /// `pub`: 機能 crate `fandhe-cap-secure-credential` の `validate_key` が同じ許可文字集合・トラバーサル
-/// 拒否ロジックを再利用する（Issue #922・#1330、二重実装を避ける）。
+/// 拒否ロジックを再利用する（二重実装を避ける）。
 pub fn validate_key(key: &str) -> Result<(), StorageError> {
     let is_valid = !key.is_empty()
         && key != "."
@@ -63,8 +63,8 @@ pub fn validate_key(key: &str) -> Result<(), StorageError> {
 ///
 /// `validate_key` は大文字・小文字を両方許可するため、`key` をそのままファイル名に
 /// 使うと Windows・大文字小文字を区別しない既定の macOS ボリューム上で `"Note.txt"` と
-/// `"note.txt"` が同一ファイルとして衝突し、保存キーの一意性契約が OS 依存で崩れる
-/// （P1 指摘対応）。16 進表現は元の大文字・小文字の違いをすべて別の文字列へ写すため、
+/// `"note.txt"` が同一ファイルとして衝突し、保存キーの一意性契約が OS 依存で崩れる。
+/// 16 進表現は元の大文字・小文字の違いをすべて別の文字列へ写すため、
 /// 大文字小文字を区別しないファイルシステムでもキーごとに別ファイルへ分離される。
 fn encode_key(key: &str) -> String {
     key.bytes()
@@ -121,18 +121,18 @@ impl Storage for FsStorage {
         // 原子的に置き換える（security.md A08 整合性の不備対策）。
         // 一時ファイルは通常 key の名前空間（`self.dir` 直下）ではなく専用サブ
         // ディレクトリ `TMP_SUBDIR` に置く。key 直下にプロセス ID + 連番を付けた
-        // ファイル名を作る方式（旧実装）だと、`validate_key` を通る任意の key 文字列
+        // ファイル名を作ると、`validate_key` を通る任意の key 文字列
         // （例: "note.<pid>.<nonce>.tmp"）が他 key の一時パスと衝突しうる
         // （同一プロセス内で pid は固定、nonce は連番のため字面から逆算可能）。
         // サブディレクトリで名前空間を分離すれば、通常 key のパス（`self.dir` 直下）
-        // と一時パス（`self.dir/TMP_SUBDIR` 配下）が構造的に重ならない（P0 指摘対応）。
+        // と一時パス（`self.dir/TMP_SUBDIR` 配下）が構造的に重ならない。
         let tmp_dir = self.dir.join(TMP_SUBDIR);
         fs::create_dir_all(&tmp_dir)?;
         let nonce = TMP_NONCE.fetch_add(1, Ordering::Relaxed);
         let tmp_name = format!("{}.{}.tmp", std::process::id(), nonce);
         let tmp_path = tmp_dir.join(tmp_name);
         // fs::write / fs::rename が失敗した場合、生成済みの一時ファイルを残すと
-        // TMP_SUBDIR にゴミが溜め込まれ続ける（P2 指摘対応）。削除自体の失敗は
+        // TMP_SUBDIR にゴミが溜め込まれ続ける。削除自体の失敗は
         // 元のエラーより優先度が低いため無視し、必ず元のエラーを返す。
         if let Err(e) = fs::write(&tmp_path, bytes) {
             let _ = fs::remove_file(&tmp_path);
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn stem_sharing_keys_do_not_collide_on_tmp_path() {
         // note.tmp / note.txt は with_extension("tmp") 方式だと同一の一時パスを
-        // 奪い合い、後勝ちで先の値が消失していた（P0 指摘の回帰テスト）。
+        // 奪い合い、後勝ちで先の値が消失する。
         let storage = temp_storage();
         storage.write("note.tmp", b"A").expect("write は成功する");
         storage.write("note.txt", b"B").expect("write は成功する");
@@ -214,7 +214,7 @@ mod tests {
     fn differently_cased_keys_map_to_distinct_files() {
         // 大文字小文字を区別しないファイルシステム（Windows・macOS 既定）でも
         // "Note.txt" と "note.txt" が別ファイルへ写ることを、符号化後のファイル名
-        // レベルで保証する（P1 指摘の回帰テスト）。
+        // レベルで保証する。
         let storage = temp_storage();
         let upper = storage.path_for("Note.txt").expect("valid key");
         let lower = storage.path_for("note.txt").expect("valid key");
@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn failed_write_does_not_leave_tmp_file_behind() {
         // rename 先を先にディレクトリとして作っておき、fs::rename を確実に失敗させる
-        // （P2 指摘の回帰テスト: 失敗時に TMP_SUBDIR 配下のゴミが残らないことを確認する）。
+        // （失敗時に TMP_SUBDIR 配下のゴミが残らないことを確認する）。
         let storage = temp_storage();
         fs::create_dir_all(&storage.dir).expect("dir 作成は成功する");
         let target = storage.path_for("busy").expect("valid key");

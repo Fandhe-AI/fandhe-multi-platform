@@ -1,6 +1,6 @@
-//! ファイル選択（機能 crate `fandhe-cap-file-picker`）・写真選択・ドラッグ & ドロップが共有する、OS に触れない部品（Phase 11、Issue #872）。
+//! ファイル選択（機能 crate `fandhe-cap-file-picker`）・写真選択・ドラッグ & ドロップが共有する、OS に触れない部品。
 //!
-//! 機能の契約（`FilePicker` trait と 3 値の結果契約）と OS 実装は `fandhe-cap-file-picker` へ移した（Issue #1354）。ここに残すのは
+//! 機能の契約（`FilePicker` trait と 3 値の結果契約）と OS 実装は `fandhe-cap-file-picker` が持つ。ここにあるのは
 //! 他の機能（写真選択 `photo_picker`・ドラッグ & ドロップ・ファイル関連付け・フォルダ監視・Web）も使う部品だけで、
 //! `fandhe-device` から機能 crate へは依存しない（`docs/operations/capability-crate-migration.md` §7）。
 //!
@@ -14,7 +14,7 @@
 //!   [`run_windows_pick`]・[`PickCommand`]・フォルダ選択の [`windows_folder_command`]）、二重表示を防ぐ [`BusyGuard`]
 //! - OS の UI API（Cocoa・Win32 等）は呼ばない。Windows の標準ダイアログは PowerShell の子プロセスで開く組み立てと実行
 //!   （`std::process`）で、非 Windows でも `/bin/sh` を差して 3 値の写像を試験できる。macOS のフォルダ選択（`NSOpenPanel`）は
-//!   `fandhe-cap-file-watch` が持つ（#1194）
+//!   `fandhe-cap-file-watch` が持つ
 //!
 //! ファイルパスは返さない・表示しない・ログに出さない（モバイル/Web ではパス自体が無意味であり、返り値に含めると呼び出し元が
 //! うっかり表示してしまう）。Web はパスを持たない（DOM の `File` を読む）ため [`MAX_FILE_BYTES`] と 3 値の結果契約のみを共有する。
@@ -25,8 +25,8 @@ use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// ファイル選択・写真選択の部品の失敗（`DeviceError` の後継、#1194）。使うバリアントだけを持つ。
-/// 表示文言は旧 `DeviceError` と同じ書き出しにする（機能 crate の失敗型が写すときの互換）。
+/// ファイル選択・写真選択の部品の失敗。使うバリアントだけを持つ。
+/// 表示文言は、機能 crate の失敗型が写すときの互換のため書き出しを揃えてある。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PickError {
     /// 上限超過など入力が契約外（`&'static str` は固定の識別子で、パス・内容を含めない）。
@@ -46,8 +46,8 @@ pub const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
 /// 選択されたファイルの中身。`name` は UTF-8・NUL 無し、
 /// `bytes.len() <= MAX_FILE_BYTES` を実装・呼び出し元双方の不変条件とする。
 ///
-/// `bytes` は公開 API のため `Vec<u8>` のまま維持する（既存呼び出し元の破壊を防ぐ、
-/// Issue #980 codex-review 指摘）。モバイル橋渡し（`fandhe-cap-file-picker` の
+/// `bytes` は公開 API のため `Vec<u8>` のまま維持する（既存呼び出し元の破壊を防ぐ）。
+/// モバイル橋渡し（`fandhe-cap-file-picker` の
 /// `driver.rs::bridge`）が毎フレーム `RequestSlot::snapshot` する際の
 /// 複製コストは、本型ではなく橋渡し側で `Arc<PickedFile>` として保持することで
 /// 軽量化する（`driver.rs` の `bridge::Outcome` 参照）。
@@ -146,7 +146,7 @@ pub fn picked_from_path_bytes(
 /// `code`: 0 = 選択・1 = キャンセル・それ以外 = 失敗（Java 側が名前解決不能・fd 取得失敗・`launch()` 例外などを一律 2 へ畳む）。
 /// `file` は `code == 0` かつ fd が有効なときだけ呼び出し元が `OwnedFd::from_raw_fd`（`unsafe`、呼び出し元に 1 か所）で包んで渡す。
 /// 名前の検証より **先に** fd の所有権を取る順序を呼び出し元が守れば、ここのどの失敗経路でも `file` の drop で必ず 1 回 close され、
-/// detach 済み fd がリークしない（codex P1）。`raw_name` は Java から受け取った DISPLAY_NAME（取れなかったら `None`）。
+/// detach 済み fd がリークしない。`raw_name` は Java から受け取った DISPLAY_NAME（取れなかったら `None`）。
 /// 名前は [`sanitize_picked_name`] で検証し、読み取りと上限判定は [`read_picked_from`] に委譲する。
 pub fn picked_from_document(
     code: i32,
@@ -181,7 +181,7 @@ const WINDOWS_PICK_CANCELLED_EXIT: i32 = 2;
 /// の子プロセスから開いたダイアログが `output()` で止まっている親ウィンドウの背面に隠れ、
 /// タスクバー項目も無いため hang に見える。
 /// キャンセル時: 何も書かず [`WINDOWS_PICK_CANCELLED_EXIT`] で終了。
-/// 例外時（COM 初期化失敗等、codex-review P1 指摘の本題）: 標準エラーへ理由を書いて
+/// 例外時（COM 初期化失敗等）: 標準エラーへ理由を書いて
 /// それ以外の非ゼロで終了する。rfd 0.17 の同期 API は Windows でこの種の失敗を
 /// `.ok()` で握り潰しキャンセルへ化けさせるため、rfd を使わずここで自前に区別する。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -220,7 +220,7 @@ pub struct PickCommand {
 /// （PATH 乗っ取り対策、tts の `windows_speak_command` と同じ理由）。
 ///
 /// `filter` はファイル種別フィルタ（`OpenFileDialog.Filter` 書式）。呼び出し元（写真選択）が渡す
-/// ASCII の固定定数だけを受け付け、外部入力は渡さない（A03）。`None` は従来どおり全ファイル。
+/// ASCII の固定定数だけを受け付け、外部入力は渡さない（A03）。`None` は全ファイル。
 /// 値はスクリプト先頭の `$filter = '...'` 代入として埋め込むため、`'` を含む値は
 /// 組み立て前に拒否できるよう debug_assert で守る。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -503,8 +503,8 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn run_windows_pick_returns_internal_error_on_other_nonzero_exit() {
-        // codex-review P1 指摘の再発防止: COM 初期化失敗等（キャンセル専用コード
-        // 以外の非ゼロ）はキャンセルへ化けさせず `Err` にする。
+        // COM 初期化失敗等（キャンセル専用コード以外の非ゼロ）は
+        // キャンセルへ化けさせず `Err` にする。
         let result = run_windows_pick(shell_pick_command("exit 1"), MAX_FILE_BYTES);
         assert!(matches!(result, Err(PickError::Internal(_))), "{result:?}");
     }

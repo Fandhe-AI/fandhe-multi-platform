@@ -1,7 +1,7 @@
-//! ドラッグ & ドロップ受け取り（drop target）の抽象（Phase 11、親 #1013、Issue #1014）。
+//! ドラッグ & ドロップ受け取り（drop target）の抽象。
 //!
 //! アプリの画面へファイルを落として受け取る側のみを扱う。アプリからドラッグを
-//! 始める送り側は親 issue の方針でスコープ外（実装計画 §8）。
+//! 始める送り側はスコープ外（実装計画 §8）。
 //!
 //! [`file_picker`](crate::file_picker) の型をそのまま使い回す。ドロップは OS の
 //! 「要求 → 応答」の往復を経ないユーザー操作そのもの（ウィンドウへ落とした瞬間に
@@ -20,7 +20,7 @@
 //!   超過は [`DropError::TooLarge`]
 //! - フォルダは受け取れない（[`DropError::Folder`]）
 //! - ファイル名・パスをエラー文言に含めない（security.md A09）
-//! - 後続の iOS / Android / Web（兄弟の子 issue）は本モジュールの [`DropError`]・
+//! - iOS / Android / Web の実装は本モジュールの [`DropError`]・
 //!   上限定数（[`MAX_FILE_BYTES`]・[`MAX_DROP_FILES`]）を共有すること
 
 use std::fs::{File, OpenOptions};
@@ -60,8 +60,7 @@ pub enum DropError {
 /// 別途 `File::open` する 2 段構えにしない。2 段構えだと、確認と open の間に
 /// パスの実体が差し替わる TOCTOU（例: 通常ファイル → FIFO）が生まれ、
 /// 差し替え後の `File::open` が書き手の現れない FIFO を無期限に待って UI
-/// スレッドを停止させ得る（契約表 1「ライフサイクル境界」・codex 指摘 #1018
-/// 対応）。代わりに [`open_for_type_check`] で 1 回だけ開き、以後の種別確認・
+/// スレッドを停止させ得る（契約表 1「ライフサイクル境界」）。代わりに [`open_for_type_check`] で 1 回だけ開き、以後の種別確認・
 /// 読み取りは同じハンドルに対して行う（symlink は open 時に辿った後の実体を
 /// 見るので、通常ファイルを指す symlink は許可する）。
 ///
@@ -70,7 +69,7 @@ pub enum DropError {
 ///
 /// 呼び出し元: `fandhe-cap-drag-drop` の `driver.rs`（macOS/Windows。egui
 /// `RawInput::dropped_files` が渡すパスをそのまま渡す）と `fandhe-cap-drag-drop` の `ios.rs`
-/// （iOS、Issue #1015。`NSItemProvider` の `loadFileRepresentation...` completion が
+/// （iOS。`NSItemProvider` の `loadFileRepresentation...` completion が
 /// 渡す一時ファイルの絶対パスを渡す。この一時ファイルは completion が return すると
 /// OS が削除する契約のため、completion の中で同期に読み切る）。
 pub fn read_dropped(path: &Path) -> Result<PickedFile, DropError> {
@@ -80,7 +79,7 @@ pub fn read_dropped(path: &Path) -> Result<PickedFile, DropError> {
         .ok_or(DropError::Unreadable)?;
 
     // Windows はフォルダを `File::open` で開けず失敗するため、開けなかったときは
-    // パスの種別を見てフォルダなら `Folder` を返す（Cursor Bugbot 指摘、PR #1018）。
+    // パスの種別を見てフォルダなら `Folder` を返す。
     // ここでの `is_dir` は失敗理由の分類にだけ使い、読み取りには使わない
     // （TOCTOU の対象外）。
     let file = open_for_type_check(path).map_err(|_| {
@@ -108,7 +107,7 @@ pub fn read_dropped(path: &Path) -> Result<PickedFile, DropError> {
 /// [`DropError::Unreadable`] へ写す（[`read_dropped`] と Android 経路の唯一の写像箇所、
 /// 実装計画 §3-4「fd 読み取り」）。
 ///
-/// 呼び出し元（後続 Android、Issue #1016）: `fandhe-cap-drag-drop` の
+/// 呼び出し元（Android）: `fandhe-cap-drag-drop` の
 /// `android.rs` の `nativeOnDragDropItem` 実体。SAF が返す fd は pipe のことがあり
 /// `is_file()` 検査が使えないため、[`read_dropped`] の種別確認（`open_for_type_check`/
 /// `metadata().is_file()`）は経由せず、Java 側で既に「通常ファイル」と判定済みの fd を
@@ -123,8 +122,8 @@ pub fn read_dropped_from(file: File, name: String) -> Result<PickedFile, DropErr
 
 /// [`read_dropped`] が種別確認と読み取りを同一ハンドルで行うための open。
 ///
-/// Unix（macOS・Linux 等）では `O_NONBLOCK` を付けて開く（codex 指摘、PR #1018:
-/// Linux でも FIFO の open は書き手を無期限に待つ）。付けないと、パスが FIFO であるとき
+/// Unix（macOS・Linux 等）では `O_NONBLOCK` を付けて開く（Linux でも FIFO の open は
+/// 書き手を無期限に待つ）。付けないと、パスが FIFO であるとき
 /// （直接ドロップされた場合・open 直前に差し替えられた場合のいずれも）open
 /// 自体が書き手を無期限に待ってしまう。`O_NONBLOCK` は通常ファイルの読み取り
 /// 動作には影響しない（読み取りは即座に完了する）ため、返したハンドルを
@@ -239,7 +238,7 @@ mod tests {
     }
 
     /// 名前付きパイプ（FIFO）は通常ファイルではないため、`File::open` が書き手
-    /// 待ちで無期限停止する前に `Unreadable` で弾く（codex 指摘 #1018 対応）。
+    /// 待ちで無期限停止する前に `Unreadable` で弾く。
     /// `mkfifo` が無い環境（CI 等）ではスキップする。
     #[test]
     fn read_dropped_rejects_named_pipe_without_blocking() {

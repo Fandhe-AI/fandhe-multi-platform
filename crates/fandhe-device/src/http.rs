@@ -1,26 +1,26 @@
 //! 取得先 URL の検証と応答本文の上限（`check_url`・`MAX_BODY_BYTES`）。
 //!
-//! HTTP 取得の契約・共通実装は機能 crate `fandhe-cap-http-get` へ移した（Issue #1186）。ここに残すのは、
+//! HTTP 取得の契約・共通実装は機能 crate `fandhe-cap-http-get` が持つ。ここにあるのは、
 //! 未移行の背景ダウンロード・アップロード（`background_download`・`background_upload`）も使う共有部分だけ
 //! （`docs/architecture/consumer-app-structure.md` §8。移行が済めば機能 crate 側へ寄せる）。wasm32 でも使える。
 
-/// `check_url` が拒否した（`DeviceError::Http` の後継、#1194）。URL 全体は含めない（A09）。
+/// `check_url` が拒否した。URL 全体は含めない（A09）。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("unsupported scheme or host")]
 pub struct UrlRejected;
 
 /// 応答本文の上限（メモリ枯渇防止、security.md A05）。`fandhe-web-dom` の Web 実装
-/// （Issue #985）と共有するため wasm32 も含めた全ターゲットへ公開する。
+/// と共有するため wasm32 も含めた全ターゲットへ公開する。
 pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 
 /// 取得先 URL の検証（security.md A02・A03）。許可するのは `https://`（ホストが空でないもの）と、
-/// ループバック・RFC 1918 私設 IPv4 宛ての `http://`（実機テストで Mac の LAN IP から取得するため、
-/// Issue #660）のみ。ASCII の空白・制御文字を含む URL は拒否する。エラーに URL 全体は含めない（A09）。
-/// `\` と userinfo（`user:pass@`）を含む URL も拒否する（docs/architecture/http-request.md §4.1、#1483）。
+/// ループバック・RFC 1918 私設 IPv4 宛ての `http://`（実機テストで Mac の LAN IP から取得するため）のみ。
+/// ASCII の空白・制御文字を含む URL は拒否する。エラーに URL 全体は含めない（A09）。
+/// `\` と userinfo（`user:pass@`）を含む URL も拒否する（docs/architecture/http-request.md §4.1）。
 /// ブラウザは `\` を `/` と同じに扱うため、`http://<公開ホスト>\@127.0.0.1/` がここではループバック宛て、
 /// ブラウザでは公開ホスト宛てになる。userinfo は秘密で、認証はヘッダで渡す。
 /// 外れたポート（[`has_valid_port`]）も拒否する。
-/// http-get・http-request・背景ダウンロード・アップロード（OS 管理の転送、Issue #390）が共有し、wasm32 でも使える。
+/// http-get・http-request・背景ダウンロード・アップロード（OS 管理の転送）が共有し、wasm32 でも使える。
 pub fn check_url(url: &str) -> Result<(), UrlRejected> {
     let ok = !url
         .bytes()
@@ -81,7 +81,7 @@ fn is_loopback_host(host: &str) -> bool {
 /// ループバック、または RFC 1918 私設 IPv4 リテラル（`10.0.0.0/8` /
 /// `172.16.0.0/12` / `192.168.0.0/16`）宛てかどうかを判定する。実機テストで
 /// iPhone/Android 実機から Mac の LAN IP へ平文 http で取得しに行くケースを
-/// 許可するため（Issue #660）。ホスト名（`.local` 含む）・公開 IP・IPv6 の
+/// 許可するため。ホスト名（`.local` 含む）・公開 IP・IPv6 の
 /// 私設アドレスは対象外（`Ipv4Addr` の parse に失敗し `false` になる）。
 fn is_local_plain_http_host(host: &str) -> bool {
     is_loopback_host(host)
@@ -91,8 +91,7 @@ fn is_local_plain_http_host(host: &str) -> bool {
 }
 
 /// `parse_items` は wasm32 の `fandhe-cap-http-get` の Web 実装からも呼ばれるため、
-/// desktop 限定の `mod tests`（`UreqHttp` を使う）とは別に全ターゲットで通す
-/// （Issue #985）。
+/// desktop 限定の `mod tests`（`UreqHttp` を使う）とは別に全ターゲットで通す。
 #[cfg(test)]
 mod check_url_tests {
     use super::*;
@@ -179,7 +178,6 @@ mod host_tests {
     #[test]
     fn private_ipv4_plain_http_is_allowed() {
         // 実機テストで Mac の LAN IP（RFC 1918）宛てに取得しに行くケースを許可する
-        // （Issue #660）。
         assert!(is_local_plain_http_host("192.168.1.2"));
         assert!(is_local_plain_http_host("10.0.0.5"));
         assert!(is_local_plain_http_host("172.16.0.1"));

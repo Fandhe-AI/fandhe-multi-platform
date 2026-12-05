@@ -1,11 +1,11 @@
 //! 画像を 1 枚、写真ライブラリへ保存する機能（photo-library）の契約のうち、OS に触れず複数の機能が使う部品だけを置く
-//! （Issue #1332。残りの契約・OS 実装は機能 crate `fandhe-cap-photo-library`）。
+//! （残りの契約・OS 実装は機能 crate `fandhe-cap-photo-library`）。
 //!
 //! 検査済みの PNG [`PngImage`] は、写真ライブラリへの保存（photo-library）と壁紙の設定（wallpaper-set）の両方が
 //! OS へ渡す前の入力検査として使う（`consumer-app-structure.md` §8）。PNG でない・空・上限超過は
 //! `InvalidInput("photo_library png")` で弾く。画像のバイト列はログにも画面にも出さない（security.md A09）。
 
-/// 保存する PNG が契約外（`DeviceError::InvalidInput` の後継、#1194）。
+/// 保存する PNG が契約外。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("入力が不正です: photo_library png")]
 pub struct InvalidPng;

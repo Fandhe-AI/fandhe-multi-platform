@@ -1,7 +1,7 @@
 //! MP4 box 読みの共有部品（音声変換の機能 crate `fandhe-cap-media-transcode` と、動画変換 [`crate::video_transcode`] が使う）。
 //!
-//! 音声変換の本体（契約・OS 実装・effect ドライバ）は機能 crate へ移した（Issue #1188）。ここには OS に触れない
-//! box の走査と、動画変換の読み直しでも共用する検査だけを残す（`http.rs` と同じ形。機能 crate は本 crate へ
+//! 音声変換の本体（契約・OS 実装・effect ドライバ）は機能 crate が持つ。ここには OS に触れない
+//! box の走査と、動画変換の読み直しでも共用する検査だけを置く（`http.rs` と同じ形。機能 crate は本 crate へ
 //! 依存し、本 crate から機能 crate へは依存しない）。失敗は理由を持たない [`Unreadable`] で、呼び出し側が
 //! 自機能のエラー種別へ写す。
 
