@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #115）型サンプル「端末内翻訳」（Issue #535）。
+//! 型サンプル「端末内翻訳」。
 //! 固定の日本語の原文を、選んだ言語へ端末内で 1 回訳して表示する 1 画面。使えない端末・言語の
 //! 組み合わせでは理由つきの失敗を出す。`FANDHE_PROXY_APP=translation` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-translation` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_translate`] で状態を進める。全対象 OS（macOS / iOS /
-//! Android / Web）で同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。Web でだけ
+//! Android / Web）で同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。Web でだけ
 //! 起きる失敗種別（[`TranslateFailure::PermissionDenied`]・[`TranslateFailure::Interrupted`]）の
 //! 文言もここで定義する。
 //!

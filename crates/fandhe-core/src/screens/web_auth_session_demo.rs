@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #113）型サンプル「OAuth 用の Web 認証セッション」（Issue #530）。
+//! 型サンプル「OAuth 用の Web 認証セッション」。
 //! 「認可画面を開く」「取り消す」の 2 ボタンだけの 1 画面。`FANDHE_PROXY_APP=web_auth_session_demo` で
 //! 選ばれ、`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod web_auth_session_demo;` と対）。
@@ -6,7 +6,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS の認証 UI・デモ認可サーバー・
 //! コールバック URL の検査は機能 crate の effect ドライバ（`crates/fandhe-cap-web-auth-session/src/driver.rs`）が
 //! [`take_request`] で要求を観測して行い、[`finish`] で結果を注入する。全 OS 分の状態・文言は
-//! ここで定義し、後続の OS 別 issue は画面に触らない。
+//! ここで定義し、OS 別の実装は画面に触らない。
 //!
 //! # 認可の成立と言わない理由
 //!

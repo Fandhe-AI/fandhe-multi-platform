@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #188）型サンプル「壁紙・ロック画面の設定」（Issue #970）。
+//! 型サンプル「壁紙・ロック画面の設定」。
 //! 説明文と「ホーム画面の壁紙にする」「ロック画面の壁紙にする」ボタンだけの 1 画面。
 //! `FANDHE_PROXY_APP=wallpaper_set` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod wallpaper_set;` と対）。
@@ -7,8 +7,8 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節の制約どおり）。PNG の検査と OS 呼び出しは effect ドライバが
 //! [`take_request`] で要求を観測して行い、[`finish_set`] で結果を注入する。本画面は
-//! 二重押し防止と文言だけを持つ。全 OS 分の文言と選択肢は (a) で確定しておき、後続の OS 別 PR
-//! （Android、#971）は共通ファイルに触れない。
+//! 二重押し防止と文言だけを持つ。全 OS 分の文言と選択肢はここで確定しており、OS 別の実装は
+//! 共通ファイルに触れない。
 //!
 //! # 結果を混同しない理由
 //!

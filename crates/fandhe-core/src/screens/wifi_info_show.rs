@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #111）型サンプル「Wi-Fi 情報」（Issue #514）。
+//! 型サンプル「Wi-Fi 情報」。
 //! 「読む」ボタン → 今つないでいる Wi-Fi の名前（SSID）と電波強度（dBm）、OS が持つ直近のスキャン結果
 //! から周辺のネットワークを強い順に 5 件まで出す 1 画面。`FANDHE_PROXY_APP=wifi_info_show` で
 //! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは `fandhe-cap-wifi-info` の `driver.rs` が
 //! [`take_request`] で要求を観測し [`finish_read`] で結果を注入する（`music_library_list.rs` と同型）。
 //!
-//! 全対象 OS（macOS / Windows / Android）の文言・状態をここで確定済みで、後続の OS 実装は本画面を
+//! 全対象 OS（macOS / Windows / Android）の文言・状態をここで確定済みで、OS 実装は本画面を
 //! 触らない。起動時には読まない（許可ダイアログを開いただけで出さないため）。
 //!
 //! # 0 件と失敗の区別

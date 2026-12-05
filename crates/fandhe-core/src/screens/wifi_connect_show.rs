@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #165）型サンプル「指定した Wi-Fi への接続」（Issue #791）。
+//! 型サンプル「指定した Wi-Fi への接続」。
 //! SSID とパスワードを入力して「接続」を押すと、その Wi-Fi への接続を 1 回要求し、OS の結果を出す
 //! 1 画面。`FANDHE_PROXY_APP=wifi_connect_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod wifi_connect_show;` と対）。
@@ -7,7 +7,7 @@
 //! OS 呼び出しは `fandhe-cap-wifi-connect` の `driver.rs` が [`take_request`] で要求を観測し
 //! [`finish_connect`] で結果を注入する（`wifi_info_show.rs` と同型）。
 //!
-//! 全対象 OS（macOS / Windows / Android）の文言・状態をここで確定済みで、後続の OS 実装は本画面を触らない。
+//! 全対象 OS（macOS / Windows / Android）の文言・状態をここで確定済みで、OS 実装は本画面を触らない。
 //! 起動時には接続しない。
 //!
 //! # 秘密値の扱い

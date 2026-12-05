@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #340）型サンプル「動画の変換」（Issue #1014）。
+//! 型サンプル「動画の変換」。
 //! 「変換する」で実行時に作った 2 秒の元動画（1280×720）を小さい解像度の MP4 へ 1 回書き出し、
 //! 元動画と出力の寸法・長さ・大きさを表示する 1 画面。`FANDHE_PROXY_APP=video_transcode` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-video-transcode` の `driver`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_transcode`]・[`interrupt_transcode`] で状態を進める。
-//! 全対象 OS（macOS / iOS / Windows / Android / Web）で同じ UI・文言を使うため、OS 別の子 issue は
+//! 全対象 OS（macOS / iOS / Windows / Android / Web）で同じ UI・文言を使うため、OS 別の実装は
 //! このファイルを触らない。Web はコンテナなしの出力のため [`VideoContainer::Raw`] を持ち、
 //! ページを離れた場合の [`VideoTranscodePhase::Interrupted`] も定義する。
 //!

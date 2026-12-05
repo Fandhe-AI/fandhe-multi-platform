@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1129）型サンプル「画面スリープの抑止」（Issue #1278）。
+//! 型サンプル「画面スリープの抑止」。
 //! ボタンで抑止を ON / OFF し、**実際に効いているか**を表示する 1 画面。
 //! `FANDHE_PROXY_APP=wake_lock_toggle` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod wake_lock_toggle;` と対）。
@@ -14,7 +14,7 @@
 //! [`WakeLockToggleState::held`] で決める（`device-bridge-contracts.md`「6. 嘘の成功」）。
 //! 要求したのに効いていない間（Web のタブが隠れている間・Android の再生成直後など）は
 //! [`PENDING_STATUS`] を出す。OS 側で非同期に起きる変化（Web の `release` イベント等）は
-//! 後続の端末別実装が [`apply_held`] で注入する。
+//! 端末別の実装が [`apply_held`] で注入する。
 //!
 //! ```text
 //! Idle --「抑止する/やめる」--> phase=Requested, generation += 1
@@ -168,7 +168,7 @@ pub fn finish(
 }
 
 /// OS 側で非同期に起きた変化（Web の `release` / `visibilitychange`、Android の Activity
-/// 再生成など）を反映する。後続の端末別実装が呼ぶ口。世代は進めない。
+/// 再生成など）を反映する。端末別の実装が呼ぶ口。世代は進めない。
 pub fn apply_held(state: &mut WakeLockToggleState, held: bool) {
     state.held = held;
 }

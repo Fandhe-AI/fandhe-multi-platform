@@ -1,4 +1,4 @@
-//! 一覧の行ごとの画像と、時間で変わる表示の確認用画面（Issue #1291）。
+//! 一覧の行ごとの画像と、時間で変わる表示の確認用画面。
 //! 各行に別の画像を出し、「コピー」を押すと文言が 2 秒後に戻り、秒カウンタが 1 秒ごとに進む。
 //!
 //! `FANDHE_PROXY_APP=row-images` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から

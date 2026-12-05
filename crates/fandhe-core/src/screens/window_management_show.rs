@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #127）型サンプル「ウィンドウ管理」（Issue #636）。
+//! 型サンプル「ウィンドウ管理」。
 //! ウィンドウの位置・大きさ・最前面を **OS から読み戻した値** で表示し、ボタンで左上へ移動・
 //! 既定サイズへ復帰・最前面の ON / OFF を行う 1 画面。
 //! `FANDHE_PROXY_APP=window_management_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
@@ -8,7 +8,7 @@
 //! （`fandhe-cap-window-management` の `driver.rs`。Web の DOM 出力も同じ crate の wasm32 版 effect）が
 //! [`take_request`] で要求を観測し、[`finish`] / [`apply_observed`] / [`apply_support`] で読み戻した値を
 //! 注入する（`fullscreen_toggle.rs` と同型）。契約の SSOT は `fandhe_cap_window_management`。
-//! 後続の OS 実装（Windows #637・Web #638）が共通コア画面を触らないよう、状態・定数・文言は
+//! OS 実装（Windows・Web）が共通コア画面を触らないよう、状態・定数・文言は
 //! 全対象 OS 分をここに置く。
 //!
 //! ```text
@@ -69,7 +69,7 @@ pub const NOT_APPLIED_REASON: &str = "時間内に反映されませんでした
 pub const UNREADABLE_REASON: &str = "ウィンドウの状態を読み取れません";
 /// 失敗時の案内の接頭辞。
 pub const FAILED_PREFIX: &str = "できませんでした: ";
-/// OS ごとの注意（後続の OS 実装が共通コア画面を触らないよう全 OS 分をここに置く）。
+/// OS ごとの注意（OS 実装が共通コア画面を触らないよう全 OS 分をここに置く）。
 pub const HINT: &str = "注意: Windows は外枠の見えない縁のため左上へ寄せた見た目が数 px 内側になります。Web は Chromium 系でインストールしたアプリの窓のみ動かせます（Safari と Firefox は非対応）";
 
 /// 画面が受け付ける操作。

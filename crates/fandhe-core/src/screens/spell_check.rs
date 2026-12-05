@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #119）型サンプル「スペルチェック」（Issue #578）。
+//! 型サンプル「スペルチェック」。
 //! 入力した短い文を OS の辞書で 1 回検査し、誤り語の位置・語・修正候補を一覧する 1 画面。
 //! 辞書の無い言語は「誤り 0 件」ではなく失敗として出す。`FANDHE_PROXY_APP=spell_check` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-spell-check` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_check`] で状態を進める。全対象 OS（macOS / iOS / Android /
-//! Windows）で同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。
+//! Windows）で同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。
 //!
 //! ```text
 //! Idle/Done/Failed --ボタン--> Requested (generation += 1, 前回の結果を消す)

@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #117）型サンプル「OS の検索への登録」（Issue #560）。
+//! 型サンプル「OS の検索への登録」。
 //! 固定のメモ 1 件を OS の検索へ登録・自ドメインの全削除をする 1 画面。OS の検索結果から開かれたら
 //! `fandhe://spotlight/<id>` として届く URL の id を表示する（Android は受信経路なし）。
 //! `FANDHE_PROXY_APP=spotlight_index` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`crates/fandhe-cap-spotlight-index/src/driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish`]・[`apply_opened`] で状態を進める。全対象 OS で同じ UI・文言を
-//! 使うため、OS 別の子 issue はこのファイルを触らない。
+//! 使うため、OS 別の実装はこのファイルを触らない。
 //!
 //! ```text
 //! Idle/Done/Failed --ボタン--> Requested (generation += 1, 前回の結果を消す)

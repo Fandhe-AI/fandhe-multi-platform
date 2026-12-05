@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1116）型サンプル「カスタム URL scheme」（Issue #1215）。
+//! 型サンプル「カスタム URL scheme」。
 //! `FANDHE_PROXY_APP=url_scheme_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod url_scheme_show;` と対）。
@@ -7,12 +7,12 @@
 //! `fandhe_device::url_scheme`、スナップショットを本モジュールへ注入するのは
 //! 機能 crate の effect ドライバ（`crates/fandhe-cap-url-scheme/src/driver.rs`）の責務。
 //!
-//! Issue #1216（Windows）: Windows にはアプリ側の宣言で scheme を登録する手段がないため、
+//! Windows にはアプリ側の宣言で scheme を登録する手段がないため、
 //! 画面の操作でレジストリ登録・解除を行う（`registrable` が立った OS だけボタンを出す。
 //! 要求の受け渡しは `background_task` と同型の `Phase` / 世代番号）。
 //! 登録 UI の状態は 1 系統で、Windows と Web（`fandhe-web-dom`）が共用する。
 //!
-//! Issue #1148: macOS の App Intents も同じ受け口へ固定 URL（[`INTENT_URL`]）を入れる。
+//! macOS の App Intents も同じ受け口へ固定 URL（[`INTENT_URL`]）を入れる。
 //!
 //! 「使えない」と「まだ届いていない」は別の状態（[`UrlSchemeView::Unsupported`] と
 //! [`UrlSchemeView::Waiting`]）で、文言も分ける。弾いた URL は中身を表示せず件数だけ出す。
@@ -20,14 +20,14 @@
 use crate::screens::background_task::format_utc;
 use crate::{Screen, WidgetId};
 
-/// アプリショートカットの表示名（OS に登録する文言の SSOT。Issue #424）。
+/// アプリショートカットの表示名（OS に登録する文言の SSOT）。
 pub const SHORTCUT_TITLE: &str = "デモを開く";
 /// ショートカットが開く URL（ネイティブ。受信は既存の `UrlInbox` が行う）。
 pub const SHORTCUT_URL: &str = "fandhe://shortcut/open-demo";
 /// ショートカットが開く URL（Web。`registerProtocolHandler` が `web+` 接頭辞を要するため）。
 pub const WEB_SHORTCUT_URL: &str = "web+fandhe://shortcut/open-demo";
 
-/// macOS の App Intents（ショートカット App・Siri）のアクション名（SSOT。Issue #1148）。
+/// macOS の App Intents（ショートカット App・Siri）のアクション名（SSOT）。
 /// Swift 側 `FandheShowIntent.swift` の `title` と一致させる（`crates/fandhe-cap-url-scheme/src/driver.rs` のテストが検査）。
 pub const INTENT_TITLE: &str = "Fandhe に表示";
 /// App Intents の `perform` が開く URL（受信は既存の `UrlInbox`）。Swift 側と一致させる。

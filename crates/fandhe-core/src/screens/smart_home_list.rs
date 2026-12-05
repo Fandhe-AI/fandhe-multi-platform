@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #147）型サンプル「スマートホーム」（Issue #1079）。
+//! 型サンプル「スマートホーム」。
 //! 「家と機器の一覧を読む」ボタン → 端末に登録済みの家の数と機器の名前を OS の返す順で先頭 20 件だけ
 //! 読んで一覧にする 1 画面。`FANDHE_PROXY_APP=smart_home_list` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -9,7 +9,7 @@
 //! `fandhe-cap-smart-home` の `driver.rs` が [`take_request`] で要求を観測し [`finish_list`] で結果を注入する
 //! （`music_library_list.rs` と同型の状態機械）。
 //!
-//! 全対象 OS の文言・状態をここで確定済みで、後続の OS 実装（iOS の #1080）は本画面を触らない。
+//! 全対象 OS の文言・状態をここで確定済みで、OS 実装は本画面を触らない。
 //! 起動時には読まない（他の画面で HomeKit の許可ダイアログを出さないため）。
 //!
 //! # 0 件と失敗の区別
