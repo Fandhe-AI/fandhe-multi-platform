@@ -1,5 +1,5 @@
-//! 接続したスキャナー・カメラ機器からの取り込みの抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/scanner-devices.json`、親 #192、Issue #981）。
+//! 接続したスキャナー・カメラ機器からの取り込みの抽象（対応表
+//! `docs/device/capabilities/scanner-devices.json`）。
 //!
 //! 扱う範囲は「操作 1 回で、探索窓 [`DISCOVERY_WINDOW`] の間に機器を探し、先頭の 1 台から最新の
 //! 画像 1 枚を取り込んで表示する」ことまで。機器の選択 UI・複数枚・RAW・テザー撮影・ネットワーク
@@ -13,7 +13,7 @@
 //! - **結果の種類**: 成功 1 値（[`ImportedImage`]）と失敗（[`ScannerImportFailure`]）だけ。
 //!   キャンセルという結果は無い（契約表 10）。Android の USB 許可ダイアログを利用者が閉じた
 //!   場合は拒否と区別できないため `PermissionDenied`
-//! - **失敗の理由**（写像表。OS 列は後続の子 #982〜#984 への指示を兼ねる）:
+//! - **失敗の理由**（写像表。OS 列は各 OS 実装が返す条件）:
 //!
 //! | 状況 | macOS | iOS | Android | Windows | 返す値 |
 //! | --- | --- | --- | --- | --- | --- |

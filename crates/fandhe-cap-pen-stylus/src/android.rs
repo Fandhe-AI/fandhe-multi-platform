@@ -1,4 +1,4 @@
-//! Android 向けペン・筆圧入力実装（Issue #357、親 #95、契約は `contract`）。
+//! Android 向けペン・筆圧入力実装（契約は `contract`）。
 //! `driver` の dispatch から呼ばれ、effect ドライバが押下中に `latest()` を pull する。
 //!
 //! winit は tool type と `AXIS_TILT` を捨てるため、Java 側 `PenStylusHelper`（SSOT）が

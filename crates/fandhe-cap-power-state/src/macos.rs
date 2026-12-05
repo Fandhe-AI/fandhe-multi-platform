@@ -1,4 +1,4 @@
-//! macOS 向け電源状態実装（Issue #1274）。`macos/fandhe_macos_power_state.m`（IOKit +
+//! macOS 向け電源状態実装。`macos/fandhe_macos_power_state.m`（IOKit +
 //! `NSProcessInfo`、本 crate の `build.rs` が macOS ターゲットでコンパイル・
 //! リンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で
 //! 契約を明記する。`driver.rs` の macOS 経路から呼ばれ、契約は

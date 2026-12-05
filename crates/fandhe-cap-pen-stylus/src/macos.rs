@@ -1,4 +1,4 @@
-//! macOS 向けペン・筆圧入力実装（Issue #355、親 #95）。`macos/fandhe_macos_pen_stylus.m`
+//! macOS 向けペン・筆圧入力実装。`macos/fandhe_macos_pen_stylus.m`
 //! （`NSEvent` の local monitor、`build.rs` が macOS ターゲットでコンパイルする）を `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ
 //! `// SAFETY:` で契約を明記する。`driver` の macOS 経路から呼ばれ、契約は
 //! `contract`。

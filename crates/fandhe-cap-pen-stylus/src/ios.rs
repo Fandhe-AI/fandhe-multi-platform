@@ -1,4 +1,4 @@
-//! iOS 向けペン・筆圧入力実装（Issue #356、親 #95）。`ios/fandhe_ios_pen_stylus.m`
+//! iOS 向けペン・筆圧入力実装。`ios/fandhe_ios_pen_stylus.m`
 //! （winit の base view に付ける観測専用の `UIGestureRecognizer`、`build.rs` が iOS ターゲットで
 //! コンパイルする）が `UITouch` の種類・筆圧・傾きを読み、
 //! `fandhe_rust_pen_stylus_set` / `_clear` でこのモジュールの [`SharedPen`] へ置く（push 型）。

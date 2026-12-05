@@ -1,4 +1,4 @@
-//! Windows 向けスキャナー取り込み（Issue #984。骨格は #981 (a)）。WinRT
+//! Windows 向けスキャナー取り込み。WinRT
 //! `Windows.Devices.Scanners.ImageScanner`（WIA ドライバーのスキャナーのみ。カメラ機器は範囲外）を呼ぶ。
 //!
 //! 呼び出し元: `driver::platform` の Windows 経路が、ワーカースレッドから

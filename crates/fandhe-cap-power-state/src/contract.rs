@@ -1,8 +1,8 @@
-//! Phase 11 の拡充ループ（親 #1128、Issue #1274）: 電源状態（電池残量・充電状態・省電力モード・
+//! 電源状態（電池残量・充電状態・省電力モード・
 //! 熱状態）を 1 回読む契約。`driver.rs` が 1 秒間隔の pull で
 //! [`PowerState::read`] を呼び、各 OS 実装（macOS: IOKit + `NSProcessInfo`、Windows:
-//! `GetSystemPowerStatus`、iOS: #1275、Android: #1276、Web: `web.rs` の Battery Status API（#1277。#1507 で
-//! `fandhe-web-dom` から移した）が本トレイトを実装する（Web は下の「Web（wasm32）」）。
+//! `GetSystemPowerStatus`、iOS、Android、Web: `web.rs` の Battery Status API）が本トレイトを実装する
+//! （Web は下の「Web（wasm32）」）。
 //!
 //! # 結果の種類（契約表 6・10）
 //!

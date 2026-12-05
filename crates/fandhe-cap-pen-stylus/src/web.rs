@@ -1,4 +1,4 @@
-//! pen-stylus の Web 実装（親 #95、Issue #358。#1521 で `fandhe-web-dom` の `pen_stylus.rs` から機能 crate へ移した）。
+//! pen-stylus の Web 実装。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。Pointer Events の値の写し方を 2 つの入口が共用する。
 //! - 同期の入口 `WebPen`: `driver::platform_pen_stylus()` の wasm32 分岐が返す。`window` の capture 段で購読し、

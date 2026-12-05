@@ -1,10 +1,10 @@
-//! Windows 向けペン・筆圧入力実装（Issue #359、親 #95、契約は `contract`）。
+//! Windows 向けペン・筆圧入力実装（契約は `contract`）。
 //! `driver` の dispatch から呼ばれ、effect ドライバが UI スレッドから `latest()` を pull する。
 //!
 //! winit 0.30 は `WM_POINTER*` を `WindowEvent::Touch` に変換するとき、種類（ペン・指）と傾きを捨て、
 //! メッセージ自体も消費する。そこでメインウィンドウ（`fandhe_platform_windows::window()`）へ `SetWindowSubclass` で
 //! 観測専用のサブクラスを 1 回だけ付け、主ポインタ 1 本の種類・筆圧・傾きを `SharedPen` へ置く。
-//! 位置は従来どおり egui のポインタから取る。サブクラスは常に `DefSubclassProc` へ流し、メッセージを消費しない。
+//! 位置は egui のポインタから取る。サブクラスは常に `DefSubclassProc` へ流し、メッセージを消費しない。
 //!
 //! - 筆圧・傾きは `Pen`（ペン・消しゴム）で、かつ OS が値の有効を示すマスクを立てたときだけ出す
 //! - 傾きは X・Y の両方が有効なときだけ出す（片方欠けた 0 を垂直と取り違えない）

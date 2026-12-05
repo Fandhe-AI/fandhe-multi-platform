@@ -1,9 +1,9 @@
-//! Windows 向け電源状態実装（Issue #1274）。`driver.rs` の Windows 経路から呼ばれ、
+//! Windows 向け電源状態実装。`driver.rs` の Windows 経路から呼ばれ、
 //! Win32 `GetSystemPowerStatus` を UI スレッドから同期で 1 回呼ぶ（数 µs。package identity 不要）。
 //! `PowerState` の契約は `crate::contract`。
 //!
 //! 値の写像は純関数 [`from_win32`] に切り出し、ホストでもテストする（Windows でしか走らない
-//! 写像テストを作らない、#1257 の反省）。
+//! 写像テストを作らない）。
 //!
 //! 一次情報: <https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-system_power_status>
 //!

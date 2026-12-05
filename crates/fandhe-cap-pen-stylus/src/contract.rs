@@ -1,4 +1,4 @@
-//! ペン・筆圧入力の契約（Issue #355、親 #95）。ペン / 指 / マウスの区別、筆圧、傾き（ペンと
+//! ペン・筆圧入力の契約。ペン / 指 / マウスの区別、筆圧、傾き（ペンと
 //! 画面の角度）を、OS の薄い層から「いま接触している主ポインタの最新値」として画面へ渡す橋渡し。
 //! 本 crate の `driver` が押下中だけ [`PenStylus::latest`] を pull し、
 //! 位置は egui のポインタから取る（winit / egui-winit はペンか指かの区別・傾きを渡さず、
@@ -19,11 +19,11 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は `fandhe-web-dom` の `pen_stylus.rs` から本 crate の `web.rs` へ移した（#1521）。ブラウザは Pointer Events を
+//! Web の実装は本 crate の `web.rs`。ブラウザは Pointer Events を
 //! `window` へ届け、種類（`pointerType`）・筆圧（`pressure`）・傾き（`tiltX` / `tiltY`）を載せるので、`#[fandhe::main]`
 //! （egui の canvas）の Web でも扱える。位置はネイティブと同じく egui から取り、本 trait は種類・筆圧・傾きだけを返す。
 //! [`PenStylus`] は最新値を読み戻す同期の trait なので、`platform_pen_stylus()` の wasm32 分岐で
-//! [`SharedPen`] に書く Web の実装を返す（begin / poll は足さない）。
+//! [`SharedPen`] に書く Web の実装を返す（begin / poll は持たない）。
 //!
 //! - 購読: `window` の capture 段に `pointerdown` / `pointermove` / `pointerup` / `pointercancel` と、`blur`・`pagehide`・
 //!   `visibilitychange` を付ける（egui の canvas の要素は eframe のもので、canvas 側のリスナーは伝播を止めることがあるため）。
@@ -38,9 +38,9 @@
 //! - 結果: `window.PointerEvent` が無い → `Err(Unsupported)`。リスナーの登録の失敗 → 登録済みの分を外し、以後
 //!   `Err(Internal)`（再読み込みまで。登録の再試行はしない）
 //! - 画面: ネイティブ版の `driver::pen_draw_effect` は wasm32 では外し、同名の wasm32 版（`fandhe_platform_web::Applier` を
-//!   受け取る）を置く。中身は今の DOM 出力のまま（マウント root の Pointer Events を `requestAnimationFrame` 1 本でまとめて
+//!   受け取る）を置く。中身は DOM 出力で、マウント root の Pointer Events を `requestAnimationFrame` 1 本でまとめて
 //!   反映し、位置も DOM から取る）。公開入口の購読とは別に持つ。マウントの破棄は `fandhe_platform_web::on_mount_release` に
-//!   登録した解放で、そのマウントのリスナー・rAF・キャプチャを外す（`fandhe-web-dom` の `release_features` の行を消す）
+//!   登録した解放で、そのマウントのリスナー・rAF・キャプチャを外す
 //! - `shutdown` を持たないので `register_teardown()` は呼ばない。`Instant`・`SystemTime` は使わない
 //! - 守らない範囲（Web）: 押したままウィンドウの外へ出て離したときに `pointerup` が届かない環境（次の同じ種類の `pointerdown` か
 //!   上の契機まで値が残る）、筆圧を報告しないペンが返す 0.5、傾きを報告しない機器の 0、`altitudeAngle` / `azimuthAngle`・

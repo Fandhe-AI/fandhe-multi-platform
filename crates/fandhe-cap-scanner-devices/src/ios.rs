@@ -1,4 +1,4 @@
-//! iOS 向けスキャナー・カメラ機器からの取り込み（骨格は #981 (a)、実装は #982）。
+//! iOS 向けスキャナー・カメラ機器からの取り込み。
 //! `driver::platform` の iOS 経路から呼ばれ、macOS と共用の
 //! `crate::apple::AppleScannerDevices`（`apple/fandhe_apple_scanner_devices.m`、
 //! ImageCaptureCore）へ委譲する薄いラッパーを返す。iOS 固有の動き（取り込みの許可
@@ -6,8 +6,8 @@
 //!
 //! 契約表 4（再描画）: 結果は `RequestSlot::deliver` で置く pull 型。委譲から戻った直後に
 //! `fandhe_runtime::request_repaint` で次フレームを起こす。この呼び出しは `deliver` より前に走るが、
-//! 保留中は `poll_and_finish` が `request_repaint_after` で次の確認を予約するので結果は拾われる
-//! （geocoding #692 と同じ形）。守る範囲・守らない範囲は `crate::contract` の doc を正とする。
+//! 保留中は `poll_and_finish` が `request_repaint_after` で次の確認を予約するので結果は拾われる。
+//! 守る範囲・守らない範囲は `crate::contract` の doc を正とする。
 
 use std::sync::Arc;
 use std::time::Duration;

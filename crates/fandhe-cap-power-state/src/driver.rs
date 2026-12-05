@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1128）型サンプル「電源状態」（Issue #1274）の effect ドライバ。
+//! 「電源状態」の effect ドライバ。
 //! `crate::contract::PowerState` を 1 秒間隔で UI スレッドから同期 pull し、
 //! `fandhe_core::screens::power_state_show`（端末依存ゼロ）へ結果を `CompletionSender` 経由で
 //! 渡す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -6,9 +6,9 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_power_state`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
+//! [`platform_power_state`] の cfg 分岐が全対象 OS を受け持ち、各 OS は `implementation()` を
 //! 持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、
-//! iOS: `ios`（#1275）、Android: `android`（#1276））。それ以外は
+//! iOS: `ios`、Android: `android`）。それ以外は
 //! `UnsupportedPowerState` 固定で、ダミーの成功実装へは倒さない。wasm32 は `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版 `power_state_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取り、マウントごとに 1 秒間隔で読む）を持つ。
 //!

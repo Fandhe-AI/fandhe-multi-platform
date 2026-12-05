@@ -1,4 +1,4 @@
-//! Android 向け「接続したスキャナー・カメラ機器からの取り込み」実装（Issue #983、親 #192）。
+//! Android 向け「接続したスキャナー・カメラ機器からの取り込み」実装。
 //! `driver::platform` の Android 経路から [`implementation`] が呼ばれ、
 //! Java 側 `ScannerDevicesHelper`（`UsbManager` + `MtpDevice`）を JNI で橋渡しする。
 //! 契約の SSOT は `crate::contract`。

@@ -1,10 +1,10 @@
-//! pen-stylus の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1334）。ペンの種類・筆圧・傾きを読む。
+//! pen-stylus の機能 crate（REQ-21 / TASK-21.4）。ペンの種類・筆圧・傾きを読む。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`pen_draw_effect`）と、DOM 出力の `fandhe-web-dom`（同名の wasm32 版
 //! effect を `mount_with_effect` に渡す）。
 //! 位置は描画層の `fandhe_runtime::HostView`（`canvas_pointer` / `canvas_pressed` / `canvas_released`）から、種類・筆圧・傾きは
 //! OS 実装から取る（winit / egui-winit がそれらを渡さないため）。macOS・iOS・Android・Windows が実装し、他の OS は `Unsupported`。
-//! Web は `web.rs`（#1521 で `fandhe-web-dom` から移した）。`#[fandhe::main]` の Web は `platform_pen_stylus()` が返す
+//! Web は `web.rs`。`#[fandhe::main]` の Web は `platform_pen_stylus()` が返す
 //! Web の実装を読む（契約は `contract` の「Web（wasm32）」）。
 //! Android は `PenStylusLifecycle` が共通層 `HostInput` へタッチの観測者を登録する（イベントは消費しない）。
 //! 守る範囲は指・マウスの値を筆圧にしないこと・離したら値を出し続けないこと、守らない範囲は主ポインタ以外・履歴サンプル（`contract` の doc を参照）。
