@@ -1,4 +1,4 @@
-//! multi-display の Web 経路（Window Management API の `window.getScreenDetails()`。旧 #1344、#1512 で `fandhe-web-dom` から移した）。
+//! multi-display の Web 経路（Window Management API の `window.getScreenDetails()`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が使う。
 //! - 公開入口: `driver` の `begin_multi_display` 系が `call_get_screen_details` と `settle`・`read_screens` で一覧を 1 回読む。

@@ -1,4 +1,4 @@
-//! ロック画面・OS のメディア操作の契約（Issue #381、親 #98）。再生中の曲名と再生状態を OS の
+//! ロック画面・OS のメディア操作の契約。再生中の曲名と再生状態を OS の
 //! 「再生中」表示（macOS はコントロールセンターとメディアキー）へ渡し、OS から来た再生・一時停止を
 //! 画面へ返す橋渡し。本 crate の `driver.rs` が `audio_play` 画面
 //! （media-playback）の再生・一時停止の間だけ [`NowPlaying::publish`] を呼び、OS 側の操作は
@@ -25,7 +25,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
+//! Web の実装は本 crate の `web.rs`。
 //! 本トレイトは同期で渡して OS の操作を [`SharedOsCommand`] から読む形のため、Web もそのまま実装する。
 //!
 //! - 入口: `platform_now_playing_controls()` の wasm32 分岐が Web の実装を返す。実装は JS の値を持たず、登録した handler の
@@ -33,12 +33,12 @@
 //! - publish: `navigator.mediaSession` か `MediaMetadata` が無ければ `Err(Unsupported)`。[`DEMO_TITLE`] の `MediaMetadata` と
 //!   `playbackState`（`playing` / `paused`）を渡し、`play`・`pause` の action handler を登録する。途中で例外が出たら表示を消して
 //!   `Err(Internal)`（前の表示も残らない）。`Ok` はブラウザへ渡しただけを表し、表示されたとは言わない。位置（`setPositionState`）は渡さない
-//! - handler: `document.hidden` の間に届いた操作は捨てる（移す前と同じ）。それ以外は受け口へ置き、置けたら利用者の画面を起こす
+//! - handler: `document.hidden` の間に届いた操作は捨てる。それ以外は受け口へ置き、置けたら利用者の画面を起こす
 //!   （公開入口は `fandhe_runtime::request_repaint()`）
 //! - clear: `metadata` を外して `playbackState` を `none` にする。action handler は `null` にせず残す（`null` にするとブラウザの
 //!   既定動作がページの `<audio>` を直接動かすため）。handler を外すのは shutdown と、最後に publish したマウントの破棄
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::sync_audio_play`（`fandhe_platform_web::Applier` を受け取る）がマウントごとの
-//!   [`SharedOsCommand`] を使う。`Loading` の間は操作を残すことは移す前と同じ
+//!   [`SharedOsCommand`] を使う。`Loading` の間は操作を残す
 //! - 曲名・例外の `message` はログへ出さない
 //!
 //! # 守る範囲と守らない範囲

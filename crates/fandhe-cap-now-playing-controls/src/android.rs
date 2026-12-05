@@ -1,4 +1,4 @@
-//! Android 向けロック画面・OS のメディア操作実装（Issue #383、親 #98）。
+//! Android 向けロック画面・OS のメディア操作実装。
 //! 本 crate の `driver::platform_now_playing` の Android 経路から呼ばれ、契約は
 //! `crate::contract`。Java 側の SSOT は `NowPlayingHelper`（コード表・UI スレッドへの
 //! 橋渡し・`MediaSession` と通知）で、egui スレッドから static の `publish` /

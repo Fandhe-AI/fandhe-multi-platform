@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1134、Issue #1341）「複数ディスプレイ」の effect ドライバ。
-//! `crate::contract::MultiDisplay` を一定間隔で読み、結果を
+//! 「複数ディスプレイ」の effect ドライバ。`crate::contract::MultiDisplay` を一定間隔で読み、結果を
 //! `fandhe_core::screens::multi_display_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
 //!
@@ -8,16 +7,15 @@
 //! 状態が変わらなければ送信を省略する。OS の結果は必ず `validate` を通す（空の一覧・サイズ 0 を
 //! 成功にしない）。
 //!
-//! dispatch（[`platform_multi_display`]）は全対象 OS の最終形。Android は
-//! 本 crate の `android.rs`（`DisplayManager` を JNI で読む実装）、Web は begin / poll（下の「Web（wasm32）」）、
-//! iOS は本 crate の `ios.rs`（scene の `UIScreen`、Issue #27）、Linux 等は
-//! `UnsupportedMultiDisplay` 固定でダミーの成功へ倒さない。
+//! dispatch（[`platform_multi_display`]）は全対象 OS の最終形。Android は本 crate の `android.rs`
+//! （`DisplayManager` を JNI で読む実装）、Web は begin / poll（下の「Web（wasm32）」）、iOS は本 crate の `ios.rs`
+//! （scene の `UIScreen`）、Linux 等は `UnsupportedMultiDisplay` 固定でダミーの成功へ倒さない。
 //!
 //! # Web（wasm32）
 //!
 //! 公開入口の [`begin_multi_display`] / [`poll_multi_display`] / [`discard_multi_display`] と、
 //! DOM 出力の画面用の同名の wasm32 版 `multi_display_show_effect`（`fandhe_platform_web::Applier` を受け取る）が本 crate の
-//! `web.rs`（#1512 で `fandhe-web-dom` から移した）を使う。両者は記録を共有しない（公開入口は `bridge` の slot、画面はマウントの id を
+//! `web.rs` を使う。両者は記録を共有しない（公開入口は `bridge` の slot、画面はマウントの id を
 //! key にした発送記録とタイマー。`contract` の「Web（wasm32）」）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
 //! 使うため wasm32 では外す。Web 専用の `MultiDisplayError::PermissionDenied` は画面では許可なしの表示へ写す。
 

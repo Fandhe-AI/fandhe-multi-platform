@@ -1,11 +1,9 @@
-//! NFC タグ読み取りの抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/nfc.json`、
-//! 親 #157、Issue #1044）。
+//! NFC タグ読み取りの抽象（対応表 `docs/device/capabilities/nfc.json`）。
 //!
 //! 扱う範囲は「操作 1 回で、期限 [`READ_DEADLINE`] の間に最初にかざした 1 枚の NDEF を読む」
 //! ことまで。書き込み・UID・生データ・連続読み取り・intent の配送は扱わない。
 //! `driver`（effect ドライバ）が [`NfcReader`] をワーカースレッドから
-//! 呼び、Android の OS 層が実装する。Web（#1046。#1508 で `fandhe-web-dom` から
-//! 本 crate の `web.rs` へ移した）は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
+//! 呼び、Android の OS 層が実装する。Web は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
 //! NDEF の解釈は OS 非依存の純関数（[`parse_ndef`]）にまとめ、Android は
 //! `NdefMessage.toByteArray()` を渡すだけにする。
 //!
@@ -13,7 +11,7 @@
 //!
 //! - **結果の種類**: 成功は [`NfcReadOutcome::Read`] と [`NfcReadOutcome::EmptyTag`]、
 //!   失敗は [`NfcReadFailure`]。利用者が取り消す操作は置かない。
-//! - **失敗の写像表**（OS 列は後続の子 (b-android)・(c) への指示を兼ねる）:
+//! - **失敗の写像表**:
 //!
 //! | 状況 | Android | Web | 返す値 |
 //! | --- | --- | --- | --- |
@@ -45,7 +43,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（#1508 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //!
 //! Web NFC は `JsValue` を持ち、待つ間にブロックできないため、[`NfcReader::read_one`]（ブロッキング）は wasm32 でも
 //! `Unsupported` のまま（`platform_nfc()` は [`UnsupportedNfcReader`]）。Web の値は別の同期の入口で読む。

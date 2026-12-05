@@ -1,4 +1,4 @@
-//! iOS 向けロック画面・OS のメディア操作実装（Issue #382。親 #98 の b-ios）。
+//! iOS 向けロック画面・OS のメディア操作実装。
 //! 本 crate の `driver::platform_now_playing` の iOS 経路から呼ばれ、macOS と共用の
 //! `apple`（`apple/fandhe_apple_now_playing.m`、MediaPlayer）を返す。
 //! Linux ホストの `cargo test` では共用実装が存在しないため、関数と import は iOS 限定にしている。

@@ -1,4 +1,4 @@
-//! iOS 向け複数ディスプレイ実装（Issue #27）。`ios/fandhe_ios_multi_display.m`
+//! iOS 向け複数ディスプレイ実装。`ios/fandhe_ios_multi_display.m`
 //! （`UIApplication.connectedScenes` の `UIWindowScene.screen`、`build.rs` が iOS ターゲットの
 //! コンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの
 //! 呼び出しに閉じる。`fandhe-cap-multi-display/src/driver.rs` の iOS 経路から呼ばれ、契約は

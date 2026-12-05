@@ -1,4 +1,4 @@
-//! macOS・iOS 共用のロック画面・OS のメディア操作実装（Issue #381、親 #98、契約は `crate::contract`）。
+//! macOS・iOS 共用のロック画面・OS のメディア操作実装（契約は `crate::contract`）。
 //! 本 crate の `driver::platform_now_playing` の macOS・iOS 経路（`ios`）から呼ばれる。
 //! `apple/fandhe_apple_now_playing.m`（MediaPlayer の `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`、
 //! `build.rs` の macOS・iOS 分岐がコンパイル）を C ABI で呼ぶ薄いラッパー。曲名は
@@ -11,7 +11,7 @@
 //!
 //! 結果は `.m` の戻りコードを [`result_from_code`] で固定の種別へ写す。Apple は表示の確定が返らないので
 //! `Ok` は「OS へ渡した」までを意味する。`unsafe` は extern 呼び出しと `#[no_mangle]` の受け口に閉じ、
-//! 曲名・位置・OS の生エラーはログに出さない。iOS（#382）は handler が結果を共有状態へ入れた直後に
+//! 曲名・位置・OS の生エラーはログに出さない。iOS は handler が結果を共有状態へ入れた直後に
 //! `fandhe_runtime::request_repaint` で次フレームを起こす（入力が無いと egui が止まる。契約表 4）。
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]

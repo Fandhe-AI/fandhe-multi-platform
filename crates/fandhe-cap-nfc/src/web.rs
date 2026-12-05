@@ -1,4 +1,4 @@
-//! nfc の Web（wasm32）実装（Issue #1046、#1508 で `fandhe-web-dom` から移した）。Web NFC（`NDEFReader.scan()`）で
+//! nfc の Web（wasm32）実装。Web NFC（`NDEFReader.scan()`）で
 //! 最初にかざした 1 枚の NDEF を読む。契約（写像表の Web 列・期限・守る範囲）の SSOT は `crate::contract` の
 //! 「Web（wasm32）」節。
 //!

@@ -1,4 +1,4 @@
-//! Android 向け NFC タグ読み取り実装（Issue #1045、親 #157）。`driver::platform_nfc` の Android 経路から
+//! Android 向け NFC タグ読み取り実装。`driver::platform_nfc` の Android 経路から
 //! [`implementation`] が呼ばれ、Java 側 `NfcReadHelper`（`NfcAdapter.enableReaderMode`）を JNI で橋渡しする。
 //! 契約の SSOT は `crate::contract`（写像表・`MAX_NDEF_BYTES`・`parse_ndef`）。
 //!

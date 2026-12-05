@@ -1,4 +1,4 @@
-//! Windows 向け複数ディスプレイ実装（Issue #1341）。`fandhe-cap-multi-display/src/driver.rs` の Windows 経路から
+//! Windows 向け複数ディスプレイ実装。`fandhe-cap-multi-display/src/driver.rs` の Windows 経路から
 //! 呼ばれ、Win32 の `EnumDisplayMonitors` / `GetMonitorInfoW` / `GetDpiForMonitor` を UI スレッドから
 //! 同期で呼ぶ（package identity・管理者権限は不要。WinAppSDK `DisplayArea` は使わない）。
 //! 契約は `fandhe_cap_multi_display`。
