@@ -1,4 +1,4 @@
-//! Phase 11（親 #1133）型サンプル「全画面表示」（Issue #1312）の effect ドライバ。
+//! 型サンプル「全画面表示」の effect ドライバ。
 //! `fandhe_core::screens::fullscreen_toggle`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::Fullscreen` で切り替えを依頼して、毎フレーム
 //! 読み戻した実際の状態が目標に一致したら成功として `CompletionSender` 経由で返す
@@ -10,11 +10,9 @@
 //! # 実装
 //!
 //! macOS / Windows は描画層の口（`HostView::request_window(WindowCommand::Fullscreen)` と
-//! `window_state().fullscreen` の読み戻し、Issue #1334）で足りるため、FFI・新規依存・`unsafe` は無い（`ViewportFullscreen`）。macOS はネイティブ全画面で
+//! `window_state().fullscreen` の読み戻し）で足りるため、FFI・新規依存・`unsafe` は無い（`ViewportFullscreen`）。macOS はネイティブ全画面で
 //! メニューバーと Dock が、Windows は枠なし全画面でタスクバーが隠れる。
-//! iOS（#1313）/ Android（#1314）は OS 別モジュールの実装を返す。
-//! dispatch（[`platform_fullscreen_immersive`]）は全 OS の最終形。
-//! 他の OS（Linux 等）は `UnsupportedFullscreen` 固定。
+//! iOS / Android は OS 別モジュールの実装を返す。他の OS（Linux 等）は `UnsupportedFullscreen` 固定。
 //!
 //! # スレッド・再描画
 //!
@@ -24,7 +22,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! [`platform_fullscreen_immersive`] の wasm32 分岐が `web.rs` の実装を返し（`sender` は使わない。#1512 で `fandhe-web-dom` から移した）、
+//! [`platform_fullscreen_immersive`] の wasm32 分岐が `web.rs` の実装を返し（`sender` は使わない）、
 //! DOM 出力の画面用の同名の wasm32 版 `fullscreen_toggle_effect`（`fandhe_platform_web::Applier` を受け取る）も
 //! 同じ呼び出し（`web::prepare`・`web::observed`）を使う。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため
 //! wasm32 では外し、wasm32 版の期限は `setTimeout` で測る（`contract` の「Web（wasm32）」）。
@@ -77,7 +75,7 @@ impl<S> Fullscreen for ViewportFullscreen<'_, S> {
     }
 }
 
-/// 現在のプラットフォームに応じた `Fullscreen` 実装を返す。全 OS の最終形（後続の子は触らない）。
+/// 現在のプラットフォームに応じた `Fullscreen` 実装を返す。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "windows")),
@@ -261,7 +259,7 @@ pub fn fullscreen_toggle_effect(
 }
 
 /// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
-/// 挙動は移す前の `fandhe-web-dom` と同じ: 呼び出しは effect の同期区間で行い（transient activation を保つ）、
+/// 呼び出しは effect の同期区間で行い（transient activation を保つ）、
 /// `fullscreenchange` で目標に届いたら成功、Promise の reject・`fullscreenerror`・同期例外は失敗、
 /// 呼び出し開始から `CONFIRM_TIMEOUT_SECS` 秒で未到達なら確定する。マウントごとの発送済み世代で二重に発送しない
 /// （effect はマイクロタスクへ退避された書き戻しの後にも同じ世代を観測する）。
@@ -295,7 +293,7 @@ mod dom {
 
     type State = FullscreenToggleState;
 
-    /// 拒否・例外時の固定文言（移す前と同じ）。
+    /// 拒否・例外時の固定文言。
     const REJECTED: &str = "ブラウザが全画面への切り替えを拒否しました";
     /// マウント破棄時の解放の登録 key（`fandhe_platform_web::on_mount_release`）。
     const RELEASE_KEY: &str = "fullscreen-immersive";

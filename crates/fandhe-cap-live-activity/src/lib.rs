@@ -1,7 +1,7 @@
 //! 機能 crate「ライブアクティビティ」（live-activity）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ
 //! （`driver`）・OS 別実装（`android`＝進行中通知、`ios`＝ActivityKit の FFI、`ios/*.swift`、`android/java/*`）・
 //! 機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`live_activity_show_effect`] を画面
 //! （`fandhe_core::screens::live_activity_show`）の effect として登録する。Activity 再生成では gallery の
@@ -38,7 +38,7 @@ pub use driver::{
     begin_live_activity, discard_live_activity, platform_live_activity, poll_live_activity,
     reset_pending_tracking, run_live_activity,
 };
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::LiveActivityError;

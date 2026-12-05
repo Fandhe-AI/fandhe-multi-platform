@@ -1,6 +1,5 @@
-//! Android 向け全画面表示実装（Issue #1314、親 #1133）。`driver` の
-//! Android 経路が [`implementation`] を呼ぶ。Java 側の SSOT は `FullscreenHelper`
-//! （結果コード・UI スレッドへの橋渡し・insets からの状態判定）。
+//! Android 向け全画面表示実装。`driver` の Android 経路が [`implementation`] を呼ぶ。
+//! Java 側の SSOT は `FullscreenHelper`（結果コード・UI スレッドへの橋渡し・insets からの状態判定）。
 //!
 //! 切り替え: `request(on)` は JNI `FullscreenHelper.set(Activity, boolean)`（static）を同期で呼ぶ。Java 側は
 //! UI スレッドで `WindowInsetsControllerCompat.hide/show(systemBars())` を呼び終えるまで

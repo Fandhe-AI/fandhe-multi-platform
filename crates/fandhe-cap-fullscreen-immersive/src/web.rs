@@ -1,9 +1,9 @@
-//! fullscreen-immersive の Web 経路（Fullscreen API。旧 #1315、#1512 で `fandhe-web-dom` から移した）。
+//! fullscreen-immersive の Web 経路（Fullscreen API）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ呼び出し（[`prepare`] と [`observed`]）を使う。
 //! - 公開入口: `driver::platform_fullscreen_immersive` の wasm32 分岐が [`implementation`] を返す
 //! - 画面 effect: `driver` の wasm32 版 `fullscreen_toggle_effect`（DOM 出力の画面）が [`prepare`]・[`Listeners`]・[`Timer`] を使い、
-//!   Promise の reject と `fullscreenerror` も失敗として画面へ返す（移す前と同じ挙動）
+//!   Promise の reject と `fullscreenerror` も失敗として画面へ返す
 //!
 //! 契約は `contract.rs` の「Web（wasm32）」節が正。
 //!

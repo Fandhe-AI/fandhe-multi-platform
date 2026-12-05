@@ -1,8 +1,6 @@
-//! iOS 向け全画面表示実装（Issue #1313、親 #1133）。`ios/fandhe_ios_fullscreen_immersive.m`
-//! （`build.rs` が iOS 分岐でコンパイルする）を `unsafe extern "C"`
-//! 2 関数で書く / 読む。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
-//! `driver` の iOS 経路が `implementation()` を呼ぶ（dispatch・共通コア
-//! 画面は #1312 で確定済みで触らない）。
+//! iOS 向け全画面表示実装。`ios/fandhe_ios_fullscreen_immersive.m`（`build.rs` が iOS 分岐でコンパイルする）を
+//! `unsafe extern "C"` 2 関数で書く / 読む。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
+//! `driver` の iOS 経路が `implementation()` を呼ぶ。
 //!
 //! # 方式
 //!

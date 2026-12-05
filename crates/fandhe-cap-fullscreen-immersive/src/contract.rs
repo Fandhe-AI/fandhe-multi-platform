@@ -1,8 +1,7 @@
-//! 全画面表示（システムバー非表示）（Phase 11 の拡充ループ、親 #1133、Issue #1312、対応表
-//! `docs/device/capabilities/fullscreen-immersive.json`）。
+//! 全画面表示（システムバー非表示）（対応表 `docs/device/capabilities/fullscreen-immersive.json`）。
 //!
 //! 扱う範囲は「ウィンドウ（画面）を全画面にする / 通常へ戻す」ことと、実際に全画面かの読み戻しだけ。
-//! 対象は macOS / Windows（#1312）、iOS（#1313）、Android（#1314）、Web（#1315）。
+//! 対象は macOS・Windows・iOS・Android・Web。
 //! 本 crate の `driver` が UI スレッドから [`Fullscreen::request`] で切り替えを依頼し、
 //! [`Fullscreen::is_fullscreen`] を毎フレーム読み戻して画面
 //! （`fandhe_core::screens::fullscreen_toggle`）へ返す。
@@ -29,7 +28,7 @@
 //! 複数ウィンドウ、プロセス終了時の後片付け（OS がウィンドウごと片付ける）。いずれも表示が一時的に
 //! 食い違うだけで、データ消失・資源漏れ・嘘の成功には至らない。
 //!
-//! # 後続 OS の目安
+//! # OS ごとの方式
 //!
 //! - iOS: `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden`
 //! - Android: `WindowInsetsControllerCompat.hide(systemBars())`（ジェスチャーで一時表示される）
@@ -37,7 +36,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1512 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! [`Fullscreen`] は依頼と読み戻しに分かれているので、Web も同期の `platform_fullscreen_immersive()` の wasm32 分岐で実装を返す
 //! （begin / poll は足さない。`sender` は使わない）。Promise の結果は読み戻しにだけ表れ、`Ok` は macOS・Windows と同じく依頼を出しただけを表す。
 //!
@@ -50,7 +49,7 @@
 //! - `is_fullscreen()`: `document.fullscreenElement` が `null` → `Some(false)`、object → `Some(true)`、それ以外 → `None`
 //! - 初回の呼び出しで `fullscreenchange`（Esc での解除もここに届く）を購読し、`fandhe_runtime::request_repaint()` で次のフレームに
 //!   読み戻させる。購読はページの寿命まで持つ
-//! - 画面（DOM 出力の `fullscreen_toggle`）の挙動は移す前と同じ。画面と公開入口は同じ document の全画面を読み書きするので、
+//! - 画面（DOM 出力の `fullscreen_toggle`）と公開入口は同じ document の全画面を読み書きするので、
 //!   片方の切り替えは他方の読み戻しにも表れる（OS の全画面と同じ）
 //! - 守らない範囲: 期限の後にブラウザが遅れて切り替えたときの失敗（表示は追従する）、iframe に `allow="fullscreen"` が無いことによる
 //!   `Unsupported`、ページ終了時の後片付け（ブラウザが戻す）

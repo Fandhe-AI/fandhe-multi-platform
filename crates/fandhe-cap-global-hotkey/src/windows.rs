@@ -1,4 +1,4 @@
-//! Windows 向けグローバルホットキーの実装（Issue #767、親 #150）。`driver`
+//! Windows 向けグローバルホットキーの実装。`driver`
 //! （effect ドライバ）の windows 経路から UI スレッドで同期に呼ばれ、契約は
 //! `crate::contract`（`GlobalHotkey` / `OnPress` / 結果の 4 種）。
 //! 組み合わせは Ctrl + Shift + Alt + K の固定 1 つ。ホストテストのため test でもコンパイルする

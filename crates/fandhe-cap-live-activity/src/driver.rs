@@ -1,15 +1,14 @@
-//! Phase 11 の拡充ループ（親 #88、Issue #294）型サンプル「ライブアクティビティ」の effect ドライバ。
+//! 型サンプル「ライブアクティビティ」の effect ドライバ。
 //! `fandhe_core::screens::live_activity_show`（端末依存ゼロ）の要求を観測し、値を
 //! `crate::contract::LiveValue` で検査してから OS へ渡し、結果を `CompletionSender`
 //! 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。契約と守る範囲は
-//! `fandhe_device::live_activity` のモジュール doc を参照。
+//! `crate::contract` のモジュール doc を参照。
 //!
-//! # dispatch（最終形）
+//! # dispatch
 //!
-//! [`platform_live_activity`] が OS ごとに実装を選ぶ。iOS は `ios_live_activity::implementation()`、
-//! Android は `android_live_activity::implementation()`、それ以外（macOS・Windows・Linux）は
-//! `UnsupportedLiveActivity` 固定。**後続の b 層は各 OS モジュールの `implementation()` だけを埋め**、
-//! 本ファイル・`lib.rs` の `mod` 列・共通コア画面には触らない。実装は完了時に
+//! [`platform_live_activity`] が OS ごとに実装を選ぶ。iOS は `crate::ios::implementation()`、
+//! Android は `crate::android::implementation()`、それ以外（macOS・Windows・Linux）は
+//! `UnsupportedLiveActivity` 固定。実装は完了時に
 //! [`bridge::deliver`] を 1 回だけ呼ぶ（pull 型。`request_slot::RequestSlot` の facade）。
 //!
 //! # 並行性
@@ -140,7 +139,7 @@ pub(crate) mod bridge {
 
     /// OS からの結果を置く。`request_id` 不一致・未登録・既に結果ありは捨てて `false`（先に届いたものだけを採る）。
     /// 打ち切られた要求の遅れた結果は持ち主がいないため、次の開始が置き換えて捨てる。
-    /// b 層の実装は完了時に 1 回だけ呼ぶ。
+    /// OS 実装は完了時に 1 回だけ呼ぶ。
     #[allow(dead_code)]
     pub(crate) fn deliver(request_id: u64, result: Outcome) -> bool {
         SLOT.deliver(request_id, result)
@@ -232,7 +231,7 @@ pub fn reset_pending_tracking() {
     platform_live_activity().dismiss_all();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
