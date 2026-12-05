@@ -1,4 +1,4 @@
-//! HTTP 取得（GET 限定）の契約と共通実装（http-get。機能 crate へ移行、Issue #1183・#1186）。
+//! HTTP 取得（GET 限定）の契約と共通実装（http-get）。
 //!
 //! [`Http`] は固定 URL へ `GET` する最小契約、[`UreqHttp`] は `ureq` + rustls による desktop 向けの共通実装。
 //! 取得先 URL の検証（`fandhe_device::http::check_url`）と本文上限（`MAX_BODY_BYTES`）は、
@@ -15,12 +15,12 @@ use fandhe_device::http::{MAX_BODY_BYTES, check_url};
 
 use crate::error::HttpGetError;
 
-/// URL 取得の契約。実装はスレッド間で共有されうる（`Storage` と同じ理由、#745 参照）。
+/// URL 取得の契約。実装はスレッド間で共有されうる（`Storage` と同じ理由）。
 pub trait Http: Send + Sync {
     /// `url` へ `GET` する。許可されるのは `https://` 全般と、ループバックホスト
     /// （`127.0.0.1` / `::1` / `localhost`）または RFC 1918 私設 IPv4 リテラル宛ての
     /// `http://` のみ（それ以外は `HttpGetError::Http` を返す、security.md A02 準拠。
-    /// 私設 IPv4 許可の経緯は Issue #660。この平文許可は開発・実機検証用の固定 URL
+    /// この平文許可は開発・実機検証用の固定 URL
     /// を前提とし、実行時のユーザー入力 URL には適用しない。SSRF の到達範囲が
     /// 私設網まで広がるため）。応答本文には実装ごとの上限があり、
     /// リダイレクトは追跡しない契約（`UreqHttp` のコメント参照）。同期の入口が無いターゲット（wasm32）は
@@ -29,16 +29,16 @@ pub trait Http: Send + Sync {
 }
 
 /// タイムアウト（無応答での無限待機防止、security.md A05）。`fandhe-web-dom` の Web 実装
-/// （Issue #985、`AbortController` の期限に使う）と共有するため wasm32 も含めた
+/// （`AbortController` の期限に使う）と共有するため wasm32 も含めた
 /// 全ターゲットへ公開する。`Duration` は `fandhe-core` 同様プラットフォーム非依存の型。
 pub const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// 一覧の表示件数上限（旧 `fandhe-egui-proxy::device::http_fetch` から移設、Issue #985）。
+/// 一覧の表示件数上限。
 // ponytail: 8MB 上限の body を全行描画しない保険。件数が要件になったら VirtualList 化。
 pub const MAX_ITEMS: usize = 100;
 
 /// `http.get(url)` の応答（JSON 配列）を `Vec<String>` へ変換する（本 crate の `driver.rs` と
-/// `fandhe-web-dom` の両方が呼ぶ共有ロジック、Issue #985）。エラーメッセージに応答本文・
+/// `fandhe-web-dom` の両方が呼ぶ共有ロジック）。エラーメッセージに応答本文・
 /// URL 全体は含めない（security.md A09 ログ方針）。`serde_json` のエラー文字列は入力値
 /// （応答本文の一部）を含み得るため `err.to_string()` をそのまま返さず、固定の解析失敗
 /// メッセージへ変換する（画面の `status_text` へそのまま表示されるため、応答本文の
@@ -50,7 +50,7 @@ pub fn parse_items(body: &[u8]) -> Result<Vec<String>, String> {
 }
 
 /// 常に非対応を返す実装（wasm32 の [`crate::platform_http_get`] が返す）。ブラウザの `fetch` は非同期で、
-/// 同期の [`Http::get`] に載らないため（#1456）。成功へは倒さない。
+/// 同期の [`Http::get`] に載らないため。成功へは倒さない。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedHttp;
 
@@ -74,15 +74,13 @@ impl UreqHttp {
     pub fn new() -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
-            // リダイレクト先 URL はスキーム/ホスト検証（`get` 冒頭）を経由しないため、
-            // ureq の既定の自動追跡（既定 10 回）を無効化する。追跡したままだと
-            // 許可したループバック URL が 302 で外部ホストの平文 http へ誘導した場合に
-            // 検証を迂回して通信してしまう（P1 指摘対応、security.md A02）。
+            // リダイレクト先 URL は検証（`get` 冒頭）を経由しないため、自動追跡を無効化する。
+            // 追跡すると、許可したループバック URL が 302 で外部ホストの平文 http へ
+            // 誘導した場合に検証を迂回して通信してしまう（security.md A02）。
             .max_redirects(0)
             // ureq の既定は `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 環境変数を読み、
-            // それらが設定された環境では検証済みホストではなく外部プロキシへ転送されて
-            // しまい、ループバック限定チェック（`get` 冒頭）を迂回しうる。プロキシを
-            // 明示的に無効化する（Bugbot 指摘対応、security.md A02）。
+            // 設定された環境では検証済みホストではなく外部プロキシへ転送され、
+            // 検証（`get` 冒頭）を迂回しうる。プロキシを明示的に無効化する（security.md A02）。
             .proxy(None)
             .build()
             .into();
@@ -279,7 +277,7 @@ mod tests {
     #[test]
     fn external_plain_http_is_rejected() {
         // security.md A02: 通信は TLS 前提。外部宛ての平文 http はネットワークへ
-        // 出る前に拒否する（P1 指摘の回帰テスト）。
+        // 出る前に拒否する。
         let http = UreqHttp::new();
         assert!(matches!(
             http.get("http://example.com/"),
@@ -289,7 +287,7 @@ mod tests {
 
     #[test]
     fn userinfo_and_backslash_are_rejected_before_connecting() {
-        // http-request.md §4.1（#1483）: `check_url` の拒否で、接続の失敗ではないことを文言で確かめる。
+        // http-request.md §4.1: `check_url` の拒否で、接続の失敗ではないことを文言で確かめる。
         // 閉じたポート宛てにして、検証を通ってしまえば接続の失敗（別の文言）になるようにする。
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind は成功する");
         let port = listener.local_addr().expect("local_addr は成功する").port();
@@ -310,8 +308,7 @@ mod tests {
     #[test]
     fn redirect_to_external_host_is_not_followed() {
         // ループバック宛ての最初のリクエストは許可されるが、応答が外部ホストへの
-        // 302 を返しても ureq の自動追跡を無効化しているため外部へは遷移しない
-        // （P1 指摘の回帰テスト。追跡していれば body に "external" が入ってしまう）。
+        // 302 を返しても ureq の自動追跡を無効化しているため外部へは遷移しない。
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind は成功する");
         let port = listener.local_addr().expect("local_addr は成功する").port();
         std::thread::spawn(move || {
@@ -331,11 +328,9 @@ mod tests {
 
     #[test]
     fn proxy_is_disabled() {
-        // Bugbot 指摘の回帰テスト: ureq の既定は `HTTP_PROXY` 等の環境変数からプロキシを
-        // 読む（`Proxy::try_from_env()`）ため、明示的に無効化していないとループバック
-        // 限定チェックを迂回して外部プロキシへ転送されうる。crate 全体が
-        // `#![forbid(unsafe_code)]` のためプロセス環境変数の書き換え（`unsafe` 必須）は
-        // 使わず、構築した `Agent` の設定を直接検査する。
+        // ureq の既定は `HTTP_PROXY` 等の環境変数からプロキシを読む（`Proxy::try_from_env()`）ため、
+        // 無効化していないと検証を迂回して外部プロキシへ転送されうる。`#![forbid(unsafe_code)]` の
+        // ためプロセス環境変数の書き換えは使わず、構築した `Agent` の設定を直接検査する。
         let http = UreqHttp::new();
         assert!(http.agent.config().proxy().is_none());
     }

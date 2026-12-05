@@ -1,19 +1,16 @@
-//! Phase 11 の拡充ループ（親 #932）型サンプル「ゲームコントローラ」（Issue #933）の
-//! effect ドライバ。`fandhe_core::screens::gamepad_show`（端末依存ゼロ）へ、
+//! 型サンプル「ゲームコントローラ」の effect ドライバ。`fandhe_core::screens::gamepad_show`（端末依存ゼロ）へ、
 //! `crate::contract::Gamepad` から読んだ最新スナップショットを渡す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! # 実装スコープ（Issue #933・#934・#935）
+//! # 実装スコープ
 //!
-//! Windows は [`WindowsGamepad`](crate::windows::WindowsGamepad)、
-//! iOS / macOS は [`AppleGamepad`](crate::apple::AppleGamepad)
-//! （`GCController` を pull で読む、`apple.rs` 参照）、Android は
-//! [`AndroidGamepad`](crate::android::AndroidGamepad)
+//! Windows は [`WindowsGamepad`](crate::windows::WindowsGamepad)、iOS / macOS は [`AppleGamepad`](crate::apple::AppleGamepad)
+//! （`GCController` を pull で読む、`apple.rs` 参照）、Android は [`AndroidGamepad`](crate::android::AndroidGamepad)
 //! （`android.rs` 参照）を使う。それ以外（Linux/その他）は常に
 //! `GamepadError::Unsupported("gamepad")` を返す `UnsupportedGamepad` にする
 //! （`fandhe-cap-location` の `driver.rs` の cfg カスケードと同型。ダミー座標へフォールバックしない）。
-//! Web（wasm32）は `web.rs` の `WebGamepad`（Gamepad API、#936。#1490 で `fandhe-web-dom` から移した）を返す。
+//! Web（wasm32）は `web.rs` の `WebGamepad`（Gamepad API）を返す。
 //! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、`requestAnimationFrame` の
 //! タイムスタンプで dt を測る（`std::time::Instant` は wasm32 で panic するため、`LAST_TICK` と `drive` は native に限る）。
 //!
@@ -58,8 +55,8 @@ const LABEL_SEPARATOR: &str = "、";
 /// これらの実装はホットプラグ通知・イベント購読を持たない（モジュール doc 参照）ため、
 /// スティック中央化・押下解除で送信をスキップした後に再描画予約を切ると、次に
 /// `ProxyApp::update` が呼ばれる機会（他の UI 入力）が無い限りポーリングが止まり、
-/// 以後スティックを動かしても・未接続からコントローラを接続しても検知できない
-/// （codex-review 指摘 P1・Cursor Bugbot 指摘 High、PR #937）。`fandhe-cap-tilt-motion` の `driver.rs::
+/// 以後スティックを動かしても・未接続からコントローラを接続しても検知できない。
+/// `fandhe-cap-tilt-motion` の `driver.rs::
 /// IOS_IDLE_POLL_INTERVAL` と同じ考え方で、スキップ中も定期的に起こし直す。
 /// ponytail: 固定間隔のポーリング。取りこぼし（最大この間隔分の反応遅延）が要件上
 /// 問題になった場合は、`Windows.Gaming.Input`/`GCControllerDidConnectNotification`
@@ -164,7 +161,7 @@ fn resolve_frame(
         Ok(None) => alt_frame(state, GamepadView::DisconnectedAlt),
         Err(GamepadError::Unsupported(_)) => alt_frame(state, GamepadView::UnsupportedAlt),
         // タイムアウト・その他の一時的な読み取り失敗も代替入力へ倒す（未接続と同じ扱い。
-        // `gamepad_show::GamepadView` は 3 状態のみのため、専用の失敗表示は本 Issue の
+        // `gamepad_show::GamepadView` は 3 状態のみのため、専用の失敗表示は
         // スコープ外とする）。
         Err(_) => alt_frame(state, GamepadView::DisconnectedAlt),
     }
@@ -273,8 +270,7 @@ pub(crate) fn frame_from_read(read: Result<Option<GamepadSnapshot>, GamepadError
         Err(GamepadError::Unsupported(_)) => Frame::Unsupported,
         // タイムアウト・その他の一時的な読み取り失敗も未接続と同じ扱いへ倒す
         // （`gamepad_show::GamepadView` は 3 状態のみのため、専用の失敗表示は
-        // 本 Issue のスコープ外、`resolve_frame`
-        // と同じ判断）。
+        // スコープ外、`resolve_frame` と同じ判断）。
         Err(_) => Frame::Disconnected,
     }
 }
@@ -306,7 +302,7 @@ impl Shown {
     }
 }
 
-/// DOM 出力の画面の `p`（案内・玉の位置・押下中の 1 行）に出す文（#844）。
+/// DOM 出力の画面の `p`（案内・玉の位置・押下中の 1 行）に出す文。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &GamepadShowState) -> Vec<String> {
     vec![fandhe_core::screens::gamepad_show::status_text(s)]
@@ -316,7 +312,7 @@ fn paragraphs(s: &GamepadShowState) -> Vec<String> {
 ///
 /// DOM 出力の代替入力（スライダー・チェックボックス）は実際の `input` で、`change` が `alt_x`/`alt_y`/`alt_button` を
 /// 書き換える（`fandhe-web-dom` の `mount.rs` の `attach_change`）。未接続・非対応では view と静止に加えて
-/// [`Shown::alt_idle`] も見る。見ないと、スライダーを動かしても次の rAF で反映を省き、玉が動かない（#1690）。
+/// [`Shown::alt_idle`] も見る。見ないと、スライダーを動かしても次の rAF で反映を省き、玉が動かない。
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn can_skip(shown: &Shown, frame: &Frame) -> bool {
     match frame {
@@ -355,7 +351,7 @@ mod web_screen {
 /// 表示中の内容の写し `SHOWN` を `state` に合わせる。戻り値は記録が既にあったか（rAF ループが起動済みか）。
 ///
 /// effect とその場の反映の両方から呼ぶ（その場の反映は effect を呼ばないため、ここで書かないと写しが最後の全再構築の
-/// 時点で止まり、スティックを戻した直後に `can_skip` が反映を省いて玉が途中で止まる、#844）。
+/// 時点で止まり、スティックを戻した直後に `can_skip` が反映を省いて玉が途中で止まる）。
 #[cfg(target_arch = "wasm32")]
 fn record_shown(mount_id: u64, state: &GamepadShowState) -> bool {
     web_screen::SHOWN.with(|cell| {
@@ -396,7 +392,7 @@ fn run_tick_web(
     if let Some(shown) = shown
         && !can_skip(&shown, &frame)
     {
-        // 全再構築するとスライダー・チェックボックスの操作が途切れるため、文と盤面だけを書き換える（#844）。
+        // 全再構築するとスライダー・チェックボックスの操作が途切れるため、文と盤面だけを書き換える。
         // 写しは成否より先に書く（`false` で全再構築へ倒れたときは effect が同じ値を書き直すだけ）。
         let patcher = applier.clone();
         applier.apply_in_place(
@@ -555,7 +551,7 @@ mod tests {
         assert!(rx.try_recv().is_ok());
     }
 
-    /// Issue #934: 接続中から切断された場合、途中切断（`DisconnectedAlt`）へ
+    /// 接続中から切断された場合、途中切断（`DisconnectedAlt`）へ
     /// 速やかに遷移する（古い値の張り付き対策、モジュール doc「切断後」参照）。
     #[test]
     fn drive_sends_disconnected_when_connected_gamepad_is_removed() {
@@ -583,7 +579,7 @@ mod tests {
         assert_eq!(applied.view, GamepadView::DisconnectedAlt);
     }
 
-    /// Issue #934: `Err(Internal(..))`（読み取り失敗）は `Connected` へ倒さず
+    /// `Err(Internal(..))`（読み取り失敗）は `Connected` へ倒さず
     /// 代替入力表示（`DisconnectedAlt`）へ倒す（`resolve_frame` の `Err(_)` 分岐）。
     #[test]
     fn resolve_frame_treats_internal_error_as_disconnected_alt_not_connected() {
@@ -599,7 +595,7 @@ mod tests {
         assert_eq!(view, GamepadView::DisconnectedAlt);
     }
 
-    // 以下は DOM 出力の判定（#1490 で Web の経路から移した）。
+    // 以下は DOM 出力の判定。
     #[test]
     fn frame_from_read_maps_unsupported_and_internal_and_none() {
         assert_eq!(
@@ -694,7 +690,7 @@ mod tests {
     }
 
     /// 未接続・非対応で代わりのスライダーを動かす・チェックボックスを切り替えると、次の rAF で反映を省かず、
-    /// 玉が動き出し押下中の行が変わる。写しが view と静止だけだと省いてしまう（#1690）。
+    /// 玉が動き出し押下中の行が変わる。写しが view と静止だけだと省いてしまう。
     #[test]
     fn can_skip_false_when_alt_input_changes_while_disconnected_or_unsupported() {
         use fandhe_core::screens::gamepad_show::{set_alt_button, set_alt_x, set_alt_y};
@@ -730,7 +726,7 @@ mod tests {
     }
 
     /// その場の反映でも写し（`Shown`）を今の状態へ合わせていれば、スティックを戻した後も玉が止まるまで反映が続く。
-    /// 写しが反映の前（静止）のままだと、戻した直後のフレームを省いて玉が途中で止まる（#844）。
+    /// 写しが反映の前（静止）のままだと、戻した直後のフレームを省いて玉が途中で止まる。
     #[test]
     fn ball_rolls_to_rest_when_shown_follows_in_place_updates() {
         let stick = |x| Frame::Connected {
@@ -764,7 +760,7 @@ mod tests {
         assert!(frames > 0 && is_at_rest(&s));
     }
 
-    /// 玉の反映を `p` と盤面の書き換えだけで済ませても、全再構築と同じ文になる（#844）。接続・未接続・非対応の
+    /// 玉の反映を `p` と盤面の書き換えだけで済ませても、全再構築と同じ文になる。接続・未接続・非対応の
     /// 切り替えでも文の行の数は変わらない（盤面は `fandhe-web-dom` が全再構築と同じ変換で描き直す）。
     #[test]
     fn ball_patch_matches_full_render() {
@@ -793,7 +789,7 @@ mod tests {
         }
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1490）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");

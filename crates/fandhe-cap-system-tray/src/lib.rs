@@ -1,4 +1,4 @@
-//! system-tray（メニューバー / 通知領域アイコン）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! system-tray（メニューバー / 通知領域アイコン）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録（`system_tray_effect`）と、アプリ終了時に共有アイコンを
 //! 片付ける終了処理の登録表（`fandhe_runtime::teardown`）（`stop_shared_system_tray`）。macOS と Windows だけ実装し、

@@ -1,40 +1,28 @@
-//! Phase 11（親 #1038）型サンプル「システムトレイ」（Issue #1039）の effect ドライバ。
+//! 型サンプル「システムトレイ」の effect ドライバ。
 //! `fandhe_core::screens::system_tray`（端末依存ゼロ）の `pending` 要求を観測し、
 //! `crate::contract::SystemTray` で OS へアイコンの表示 / 非表示を依頼して
 //! `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe-cap-notification` の `driver.rs` と同型）。
 //!
-//! # `show`/`hide` を別スレッドへ逃がす理由（P1 是正、PR #1041 codex 指摘）
+//! # `show`/`hide` を別スレッドへ逃がす理由
 //!
-//! Windows 実装（本 crate の `windows.rs`）の `show` はアイコン専用スレッドの
-//! 起動完了を、`hide` は後始末メッセージの処理完了を、いずれも期限無しで待つ
-//! （同モジュール doc「待ち時間切れを持たない理由」参照）。macOS 実装
-//! （`apple.rs`）は AppKit 呼び出しのため main thread 必須だが、
-//! `.m` 側が呼び出しスレッドが main でなければ `dispatch_sync` で main へ
-//! 寄せる（`fandhe_apple_system_tray.m` 冒頭コメント参照）ため、呼び出し元は
-//! main でなくてよい。これらの待ちを UI スレッド（[`drive`] の呼び出し元、
-//! eframe のイベントループ）で行うと、待ちが長引く間 UI 全体が固まる。
-//! `fandhe-cap-notification` の `driver.rs::drive` と同型に `std::thread::spawn` した作業スレッドへ
-//! OS 呼び出し（`tray.show`/`tray.hide`）を逃がし、結果を `sender.send(...)` で
-//! 返す。固まるのは作業スレッドだけで、UI スレッドは固まらない。
+//! Windows 実装（`windows.rs`）の `show` はアイコン専用スレッドの起動完了を、`hide` は後始末メッセージの
+//! 処理完了を、いずれも期限無しで待つ（同モジュール doc「待ち時間切れを持たない理由」参照）。
+//! macOS 実装（`apple.rs`）は AppKit のため main thread 必須だが、`.m` 側が `dispatch_sync` で main へ寄せる
+//! （`fandhe_apple_system_tray.m` 冒頭コメント参照）ため、呼び出し元は main でなくてよい。
+//! これらの待ちを UI スレッド（[`drive`] の呼び出し元）で行うと UI 全体が固まるため、`fandhe-cap-notification` の
+//! `driver.rs::drive` と同型に `std::thread::spawn` した作業スレッドへ OS 呼び出し（`tray.show`/`tray.hide`）を
+//! 逃がし、結果を `sender.send(...)` で返す。
 //!
 //! # 二重 dispatch を防ぐ理由（`mark_showing`/`mark_hiding`）
 //!
-//! 以前はプロセス全体の `static Mutex<u64>`（「最後に dispatch した世代」）で
-//! 二重 dispatch を防いでいたが、`SystemTrayState::generation` は画面インスタンス
-//! ごとに 0 始まりで進むため、画面を作り直す（新しい `SystemTrayState` を作る）と
-//! 別インスタンスの dispatch 済み世代と衝突し、新しい「出す」要求が
-//! `ShowRequested` のまま固着しうった（codex-review 指摘、Issue #1039 是正、
-//! `device-bridge-contracts.md`「2. 並行性・世代」）。`fandhe-cap-notification` の `driver.rs::drive` と
-//! 同型に、OS 呼び出し前へ `sender.send(Box::new(mark_showing))`/
-//! `mark_hiding` を挟んで状態側を「要求済み→処理中」（`Showing`/`Hiding`）へ
-//! 進めることで、二重 dispatch 防止をプロセス全体の static ではなく各
-//! `SystemTrayState` 自身の `phase` で表現する（インスタンス間で衝突しない、
-//! `fandhe_core::screens::system_tray` モジュール doc 参照）。`mark_showing`/
-//! `mark_hiding` の送信は OS 呼び出し（作業スレッド）を起動する前に完了させる
-//! ため（本モジュール doc「別スレッドへ逃がす理由」参照）、`finish_show`/
-//! `finish_hide` より必ず先にチャネルへ乗る。次回フレームの `drain_completions`
-//! は両方とも順番どおり（mark が先）に適用する。
+//! `SystemTrayState::generation` は画面インスタンスごとに 0 始まりで進むため、プロセス全体の static で
+//! 「最後に dispatch した世代」を覚えると、画面を作り直したとき別インスタンスの世代と衝突し、
+//! 新しい「出す」要求が `ShowRequested` のまま固着しうる（`device-bridge-contracts.md`「2. 並行性・世代」）。
+//! そこで OS 呼び出し前へ `sender.send(Box::new(mark_showing))`/`mark_hiding` を挟み、状態側を
+//! 「要求済み→処理中」（`Showing`/`Hiding`）へ進めて、各 `SystemTrayState` 自身の `phase` で防ぐ
+//! （`fandhe_core::screens::system_tray` モジュール doc 参照）。mark の送信は作業スレッドの起動前に完了させるため、
+//! `finish_show`/`finish_hide` より必ず先にチャネルへ乗り、次回フレームの `drain_completions` は mark が先の順に適用する。
 
 use std::sync::Arc;
 
@@ -196,7 +184,7 @@ pub fn stop_shared_system_tray() {
     cleanup(&*platform_system_tray());
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("system-tray")
@@ -264,8 +252,7 @@ mod tests {
     fn drive_does_not_dispatch_while_showing_is_in_flight() {
         // `mark_showing` が「要求済み」を「処理中」へ進めるため、完了が
         // 反映された後に再び `drive` を呼んでも、処理中は `take_action` が
-        // `None` を返し二重 dispatch しない（`LAST_DISPATCHED_GEN` を使わない
-        // 新しい防止策の回帰確認、codex-review 指摘 Issue #1039 是正）。
+        // `None` を返し二重 dispatch しない。
         let (sender, rx) = sender_with_channel();
         let mut state = SystemTrayState::default();
         request_show(&mut state);

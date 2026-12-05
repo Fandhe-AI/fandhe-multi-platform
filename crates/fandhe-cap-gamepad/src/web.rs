@@ -1,4 +1,4 @@
-//! gamepad の Web 経路（Issue #936、親 #932。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! gamepad の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //! - 同期の入口 [`WebGamepad`]: `driver::platform_gamepad()` の wasm32 分岐が返し、Gamepad API（`navigator.getGamepads()`、
