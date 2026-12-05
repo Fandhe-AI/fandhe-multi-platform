@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ型サンプル「ワンタイムコードの入力」（親 #121、Issue #585）の effect ドライバ。
+//! 「ワンタイムコードの入力」の effect ドライバ。
 //! `fandhe_core::screens::otp_input`（端末依存ゼロ）の要求を観測し、OS へ「この入力欄はワンタイム
 //! コード」とヒントを 1 回伝えて結果を `CompletionSender` 経由で返す（`screens/registry.rs` の `effect`
 //! 区画から呼ばれる。画面の要求を同期で処理する経路）。契約と守る範囲は
@@ -6,9 +6,9 @@
 //!
 //! ヒント API は completion を持たない同期呼び出しで、iOS は main thread で `UITextField` を触る必要が
 //! あり effect は UI スレッドで動くため、UI スレッドで同期に呼ぶ。`RequestSlot` と bridge は持たない。
-//! **dispatch はここで最終形**（iOS 実装、それ以外は `UnsupportedAutofillOtp`）。Android・macOS は
-//! 保留、Windows は非対応、Linux は対象外で fallback に落ちる。Web は DOM を直接触る `web.rs`（c、#587。#1521 で
-//! `fandhe-web-dom` から移した）が担い、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
+//! dispatch は iOS 実装、それ以外は `UnsupportedAutofillOtp`。Android・macOS は
+//! 保留、Windows は非対応、Linux は対象外で fallback に落ちる。Web は DOM を直接触る `web.rs`
+//! が担い、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は wasm32 では外す。
 //! [`platform_autofill_otp`] は wasm32 でも描画層へ委譲して `Unsupported` を返す（`contract` の「Web（wasm32）」）。
 //!
@@ -74,7 +74,7 @@ fn drive_wait(state: &OtpInputState, sender: &CompletionSender<OtpInputState>) {
 struct HostViewAutofillOtp<'a, S>(&'a CompletionSender<S>);
 
 /// 描画層の入力欄のヒントへつなぐ [`AutofillOtp`] を返す。OS 固有の実装はこの crate に無く
-/// （iOS の UIKit 側の橋渡しは描画層が `HostView::set_text_input_hint` の裏で持つ。置き場の移動は #1194）、
+/// （iOS の UIKit 側の橋渡しは描画層が `HostView::set_text_input_hint` の裏で持つ）、
 /// 橋渡しが無い描画層では `Unsupported` を返す。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 pub fn platform_autofill_otp<S>(sender: &CompletionSender<S>) -> impl AutofillOtp + '_ {
     HostViewAutofillOtp(sender)

@@ -1,9 +1,8 @@
-//! iOS 向け環境音の分類（Issue #726、親 #142 の b-ios）。
+//! iOS 向け環境音の分類。
 //!
 //! 呼び出し元: `driver` の iOS 経路が [`implementation`] を呼ぶ。
 //! 実体は macOS と共用の `apple::implementation`（SoundAnalysis の内蔵分類器を
-//! `apple/fandhe_apple_sound_classification.m` の C ABI 経由で呼ぶ）への委譲で、dispatch・共通コア画面・
-//! ドライバ・trait 契約（`crate::contract`）は変えない。
+//! `apple/fandhe_apple_sound_classification.m` の C ABI 経由で呼ぶ）への委譲。
 //!
 //! iOS 固有の処理は `.m` の `TARGET_OS_IPHONE` 区画にある。
 //!

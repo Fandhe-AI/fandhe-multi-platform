@@ -1,4 +1,4 @@
-//! screen-orientation の Web 経路（Screen Orientation API と Fullscreen API。#658、#1512 で `fandhe-web-dom` から移した）。
+//! screen-orientation の Web 経路（Screen Orientation API と Fullscreen API）。
 //!
 //! 固定と全画面はブラウザの中で document に 1 つしかないので、document で 1 つの調停役（[`Arbiter`]）に公開入口と
 //! DOM 出力の画面の依頼をすべて通す。契約（記録と持ち主・順番・止まる点の点検・終わり方の表・交差の例）は

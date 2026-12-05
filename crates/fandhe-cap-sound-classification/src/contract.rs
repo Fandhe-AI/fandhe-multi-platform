@@ -1,9 +1,9 @@
-//! 環境音の分類の契約（Issue #725、親 #142、対応表 `sound-classification`）。マイクで拾った
+//! 環境音の分類の契約（対応表 `sound-classification`）。マイクで拾った
 //! まわりの音を OS の内蔵分類器で分類し、上位 3 件のラベルと信頼度を画面に出すための橋渡し。
 //! 本 crate の `driver` が `start` / `stop` と間隔つきの
 //! [`SoundClassifier::read`] を行う（pull 型。OS 側が最新の結果を持ち、画面側が読む。
-//! `activity_recognition` と同型）。実体は macOS の SoundAnalysis + `AVAudioEngine`（#725）、
-//! iOS は後続の b-ios。
+//! `activity_recognition` と同型）。実体は macOS・iOS の SoundAnalysis + `AVAudioEngine`
+//! （`apple.rs`。iOS は `ios.rs` が委譲する）。
 //!
 //! 分類の結果は表示のためだけの値で、認可・施錠・本人確認などの判断には使わない。
 //! 音声バッファは保存も送信もしない。
@@ -60,14 +60,13 @@
 //!
 //! ラベル・信頼度・`NSError` のコードをログへ出さない（契約表 8、`security.md`）。
 //!
-//! # 後続 iOS 実装（b-ios）への要点
+//! # iOS 実装の要点
 //!
 //! - `AVAudioSession` を Record にし、開始前の category / options を保存して、失敗を含む全終了経路で戻す
 //! - 背景遷移（[`InterruptReason::Background`]）と `AVAudioSessionInterruptionNotification`
 //!   （[`InterruptReason::AudioInterruption`]）で止め、[`SoundPoll::Interrupted`] を返す
 //! - 値の確定直後に `fandhe_runtime::request_repaint` を呼ぶ（契約表 4）
-//! - `ios.rs` を `apple::implementation` への委譲に差し替える
-//!   （dispatch・共通コア画面・`lib.rs`・`build.rs` は変えない）
+//! - `ios.rs` は `apple::implementation` へ委譲する
 
 use std::time::Duration;
 

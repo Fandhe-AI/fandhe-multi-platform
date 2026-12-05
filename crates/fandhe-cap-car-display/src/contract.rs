@@ -1,5 +1,5 @@
-//! 車載ディスプレイ（Android Auto）に出す 1 行テキストの抽象（Phase 11 の拡充ループ、親 #152、
-//! 対応表 `docs/device/capabilities/car-display.json`）。
+//! 車載ディスプレイ（Android Auto）に出す 1 行テキストの抽象（対応表
+//! `docs/device/capabilities/car-display.json`）。
 //!
 //! 扱う範囲は「アプリが渡した 1 行のテキストを、車載画面（Car App Library の 1 画面）に出す」
 //! ことと、「その車載画面が今出ているか」を読むことだけ。対象は Android（Android Auto / DHU）。

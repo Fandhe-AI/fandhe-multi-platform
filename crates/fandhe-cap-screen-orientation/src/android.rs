@@ -1,5 +1,4 @@
-//! Android 向け画面向き実装（Issue #657、親 #128）。`driver` の Android
-//! 経路から呼ばれ、`Activity.setRequestedOrientation` で縦・横の固定と解除を行い、
+//! Android 向け画面向き実装。`driver` の Android 経路から呼ばれ、`Activity.setRequestedOrientation` で縦・横の固定と解除を行い、
 //! `Display.getRotation` / `Configuration.orientation` / `getRequestedOrientation` で読み戻す。
 //! Java 側の SSOT は `ScreenOrientationHelper`（コード表・結果コード・UI スレッドへの橋渡し）。
 //!
