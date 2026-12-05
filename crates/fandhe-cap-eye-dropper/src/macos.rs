@@ -1,4 +1,4 @@
-//! macOS 向け画面のスポイト実装（Issue #762）。`driver` の macOS 経路から呼ばれ、
+//! macOS 向け画面のスポイト実装。`driver` の macOS 経路から呼ばれ、
 //! `macos/fandhe_macos_eye_dropper.m`（`NSColorSampler`。`build.rs` が
 //! コンパイルする）を `unsafe extern "C"` 1 関数（[`present`]）で呼ぶ。
 //! `unsafe` はこの呼び出しと受け口に閉じ `// SAFETY:` で契約を明記する

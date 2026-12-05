@@ -1,10 +1,10 @@
-//! eye-dropper（画面上の 1 点の色を拾う）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1191・#1359）。
+//! eye-dropper（画面上の 1 点の色を拾う）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`eye_dropper_pick_effect`）と、画面の状態型を持たない
 //! 外のアプリ（[`begin_eye_dropper`] / [`poll_eye_dropper`] / [`discard_eye_dropper`]）。契約（`PickedColor`・結果コードの写像）は
-//! `fandhe_device::eye_dropper` に残る（color-picker が未移行で共有するため）。
-//! macOS（`NSColorSampler`、`macos/fandhe_macos_eye_dropper.m`）と Web（`web.rs`、`new EyeDropper().open()`。#1359 で
-//! `fandhe-web-dom` から移した）が実装し、結果は非同期に `RequestSlot` の受け口へ届く。他の OS は `Unsupported`
+//! `fandhe_device::eye_dropper` に残る（色の型と検証を color-picker と共有するため）。
+//! macOS（`NSColorSampler`、`macos/fandhe_macos_eye_dropper.m`）と Web（`web.rs`、`new EyeDropper().open()`）が実装し、
+//! 結果は非同期に `RequestSlot` の受け口へ届く。他の OS は `Unsupported`
 //! （画面にも公開入口にも出し、成功にしない）。同期の [`platform_eye_dropper`] は常に `Unsupported` のまま。
 //!
 //! # 画面 effect と公開入口を同時に使うとき
@@ -38,7 +38,7 @@ mod web_result;
 
 pub use driver::begin_eye_dropper;
 pub use driver::{discard_eye_dropper, platform_eye_dropper, poll_eye_dropper};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::EyeDropperError;

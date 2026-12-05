@@ -1,5 +1,5 @@
 //! wifi-info（今つないでいる Wi-Fi の名前と電波強度、OS が持つ直近のスキャン結果の上位数件）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。macOS は `CoreWLAN`、Windows は WLAN API、Android は `WifiManager` で読む。
+//! （REQ-21 / TASK-21.4）。macOS は `CoreWLAN`、Windows は WLAN API、Android は `WifiManager` で読む。
 //! iOS・Web は対象外。`fandhe-gallery` の画面登録から effect `wifi_info_show_effect` が呼ばれる。
 //! Windows の電源判定 `radio_off` は wifi-connect と共有するため `fandhe-device` に残し、ここから再公開する。
 //!
@@ -37,7 +37,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_wifi_info;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::WifiInfoError;

@@ -1,4 +1,4 @@
-//! 型サンプル「画面のスポイト」の Web 経路（Issue #763、親 #148。#1359 で `fandhe-web-dom` から機能 crate へ移した）。
+//! 「画面のスポイト」の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1。画面の状態の観測と反映を行う effect は
 //! `driver::eye_dropper_pick_effect` で、本モジュールの [`start_screen`] / [`register_release`] を呼ぶ）。

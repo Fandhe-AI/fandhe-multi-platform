@@ -1,4 +1,4 @@
-//! Windows 向け進捗表示・注意喚起実装（Issue #860）。`ITaskbarList3::SetProgressValue` /
+//! Windows 向け進捗表示・注意喚起実装。`ITaskbarList3::SetProgressValue` /
 //! `SetProgressState(TBPF_NOPROGRESS)` でメインウィンドウのタスクバーボタンに進捗（0〜100 %）を
 //! 出す／消し、注意喚起は `FlashWindowEx`（`FLASHW_ALL | FLASHW_TIMERNOFG`、前面に戻るまで点滅）。
 //! HWND は `fandhe_platform_windows::window()` と共通。`driver.rs` の

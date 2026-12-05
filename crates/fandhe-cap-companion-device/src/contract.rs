@@ -1,5 +1,5 @@
-//! 付属機器のペアリングの抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/companion-device.json`、親 #143、Issue #740）。
+//! 付属機器のペアリングの抽象（対応表
+//! `docs/device/capabilities/companion-device.json`）。
 //!
 //! 扱う範囲は「OS の機器選択画面で BLE 機器を 1 台選び、その名前を知る」こと。機器との通信・
 //! ボンディング・関連付けを残すことは扱わない（作った関連付けは名前を取得したら外す）。
@@ -7,7 +7,7 @@
 //! `AccessorySetupKit` を宣言すると `bluetooth-le` と両立しないため保留（OS 別モジュールを置かず
 //! `Unsupported`。保留を解くときは dispatch の変更を別 issue で扱う）、macOS・Windows は
 //! `no`、Web は対象外。本 crate の effect ドライバ（`driver`）が
-//! 本モジュールの trait を呼び、OS 層（#741 Android）が実装する。
+//! 本モジュールの trait を呼び、OS 層（Android）が実装する。
 //!
 //! # 契約
 //!

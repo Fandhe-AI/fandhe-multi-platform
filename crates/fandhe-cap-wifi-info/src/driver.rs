@@ -1,4 +1,4 @@
-//! Phase 11（親 #111）型サンプル「Wi-Fi 情報」（Issue #514）の effect ドライバ。
+//! Wi-Fi 情報の effect ドライバ。
 //! `fandhe_core::screens::wifi_info_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::WifiInfo` で現在の接続と周辺を読んで `CompletionSender` 経由で結果を
 //! 返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -14,7 +14,7 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_wifi_info`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
-//! 埋める（macOS: `crate::macos`（#514）、Windows: `crate::windows`、Android:
+//! 埋める（macOS: `crate::macos`、Windows: `crate::windows`、Android:
 //! `crate::android`）。それ以外（iOS は対応表で `deferred`・Linux 等）は `UnsupportedWifiInfo` 固定で、
 //! ダミーの成功実装へは倒さない。
 

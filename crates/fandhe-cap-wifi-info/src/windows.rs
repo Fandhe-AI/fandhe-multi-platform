@@ -1,4 +1,4 @@
-//! Windows 向け Wi-Fi 情報実装（Issue #515、親 #111）。`driver` の
+//! Windows 向け Wi-Fi 情報実装。`driver` の
 //! Windows 経路からワーカースレッドで呼ばれる。契約の SSOT は `crate::contract`。
 //!
 //! # 流れ（Win32 wlanapi。COM・WinRT なし）

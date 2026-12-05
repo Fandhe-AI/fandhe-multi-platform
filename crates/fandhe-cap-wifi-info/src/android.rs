@@ -1,4 +1,4 @@
-//! Android 向け Wi-Fi 情報実装（Issue #516、親 #111）。`driver` の Android 経路から呼ばれ、現在の接続の SSID・dBm と OS が持つ直近のスキャン結果を
+//! Android 向け Wi-Fi 情報実装。`driver` の Android 経路から呼ばれ、現在の接続の SSID・dBm と OS が持つ直近のスキャン結果を
 //! 期限付きで 1 回読む。Java 側は `WifiInfoHelper`（許可確認・状態判定・読み取り・取り消し）。
 //! 契約の SSOT は `crate::contract`。
 //!

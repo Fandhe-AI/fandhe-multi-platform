@@ -1,5 +1,5 @@
 //! Android 向け付属機器のペアリング（`CompanionDeviceManager`、API 33 以上）の実装
-//! （親 #143、Issue #741。契約は Issue #740 の `crate::contract`）。
+//! （契約は `crate::contract`）。
 //! `driver` の Android 経路（dispatch）から呼ばれる。Java 側
 //! `CompanionDeviceHelper` が OS の機器選択画面で BLE 機器を 1 台選ばせ、名前を取って関連付けを外す。
 //!

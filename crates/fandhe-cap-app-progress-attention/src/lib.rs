@@ -1,4 +1,4 @@
-//! app-progress-attention（Dock・タスクバーの進捗表示と注意喚起）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
+//! app-progress-attention（Dock・タスクバーの進捗表示と注意喚起）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`app_progress_attention_show_effect`）。macOS（`NSDockTile` /
 //! `requestUserAttention`）と Windows（`ITaskbarList3` / `FlashWindowEx`）が実装し、他の OS は `Unsupported`（モバイルに該当機能は無い）。
@@ -31,7 +31,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_app_progress_attention;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::AppProgressAttentionError;
