@@ -2,8 +2,8 @@
 //! （`fandhe_device::file_picker::run_windows_pick`）を使う。`crate::driver` の `platform_file_picker` から呼ばれる。
 //!
 //! Windows で rfd を使わない理由: rfd 0.17 の同期 API は Windows 側で COM 初期化・ダイアログ生成の失敗を `run(self).ok()` で握り潰し
-//! `None`（キャンセル）に化けさせ、契約（キャンセルと失敗は別の結果）に違反する（#872 codex レビュー P1 指摘）。PowerShell 子プロセスなら
-//! 終了コードで両者を区別できるため、macOS だけ rfd に残し、Windows は自前の子プロセス経路へ切り替えた。
+//! `None`（キャンセル）に化けさせ、契約（キャンセルと失敗は別の結果）に違反する。PowerShell 子プロセスなら
+//! 終了コードで両者を区別できるため、Windows だけ自前の子プロセス経路を使う。
 //! 起動する PowerShell は絶対パスの固定スクリプトで、外部入力を連結しない（security.md A03）。
 
 use std::sync::atomic::{AtomicBool, Ordering};

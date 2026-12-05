@@ -1,4 +1,4 @@
-//! Phase 11（親 #164）型サンプル「BLE の周辺機器役」（Issue #778）の effect ドライバ。
+//! BLE の周辺機器役の effect ドライバ。
 //! `fandhe_core::screens::ble_peripheral`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::BlePeripheral` で OS へ公開・停止を依頼し、結果と事象を
 //! `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。
@@ -6,9 +6,8 @@
 //!
 //! `start` は非ブロッキング、`stop_if` は専用キューへの短い同期呼び出しなので UI スレッドで
 //! 同期に呼ぶ。待ち・期限・`request_repaint_after` は持たない（事象は OS の通知 →
-//! `CompletionSender::send` が UI を起こす）。**macOS は `apple`、iOS は #779 で
-//! `src/ios.rs` から `apple` へ委譲済み**。Windows は `windows`（Issue #1101）。
-//! Android は `android`（Issue #1123、`BlePeripheralHelper` と JNI）。
+//! `CompletionSender::send` が UI を起こす）。macOS は `apple`、iOS は `src/ios.rs` から `apple` へ委譲する。
+//! Windows は `windows`、Android は `android`（`BlePeripheralHelper` と JNI）。
 //!
 //! 画面が始めた公開の番号だけを [`ScreenNumber`] で覚え、停止の操作と画面の破棄では、その番号の公開だけを止める。
 //!
@@ -312,13 +311,13 @@ pub fn shutdown() {
     let _ = shared().stop();
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた公開だけを止める。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面が始めた公開だけを止める。
 /// 失敗したら番号が残り、次の停止か開始で回収し直す。
 fn release_screen() {
     let _ = SCREEN.stop(shared().as_ref());
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("ble-peripheral")
@@ -677,7 +676,7 @@ mod tests {
         assert_eq!(*delivered.lock().unwrap(), [queue[1599].1]);
     }
 
-    /// 画面の停止と破棄は、後から公開の入口が始めた公開を止めない（#1741）。
+    /// 画面の停止と破棄は、後から公開の入口が始めた公開を止めない。
     #[test]
     fn screen_stops_only_its_own_advertising() {
         let f = Fake::default();

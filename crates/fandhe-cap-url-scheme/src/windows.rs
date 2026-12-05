@@ -1,4 +1,4 @@
-//! Windows 向けカスタム URL scheme 受信（Issue #1216、親 #1116）。`driver::platform_url_scheme` の Windows 分岐と
+//! Windows 向けカスタム URL scheme 受信。`driver::platform_url_scheme` の Windows 分岐と
 //! `fandhe-gallery` の `main.rs`（起動時の [`win::startup`]）から使われる。
 //! macOS の本 crate の `apple.rs` と同じく、検査・保持は共通側の
 //! `crate::contract::UrlInbox` に任せ、本モジュールは「Windows 固有の届き方」だけを持つ。
@@ -18,7 +18,7 @@
 //!    （`fandhe://a"b` が `fandhe://ab` として通るのを防ぐ）
 //! 3. **起動済みの場合の転送**（[`win::startup`]）: 名前付き mutex で既存インスタンスを見つけ、
 //!    named pipe で URL を送って新プロセスを終了する。pipe は先頭 1 バイトの種別（`U`=URL、
-//!    `F`=ファイル。Issue #420 で file-association が相乗り。`FileRoute` の口で登録され、本 crate は file-association へ依存しない）
+//!    `F`=ファイル。file-association が相乗りする。`FileRoute` の口で登録され、本 crate は file-association へ依存しない）
 //!    で多重化する。
 //!    サーバーは受理なら 1、拒否なら 0 を 1 バイトで返す。転送に失敗したら終了コード 1（[`exit_code`]）で、成功として扱わない
 //!
@@ -367,7 +367,7 @@ pub mod win {
             unsafe {
                 let _ = CloseHandle(mutex);
             }
-            // 既存インスタンスあり。URL 起動でなければ従来どおり別ウィンドウで続行する。
+            // 既存インスタンスあり。URL 起動でなければ通常どおり別ウィンドウで続行する。
             return parsed.map(|(k, p)| {
                 let byte = if k == Kind::Url { KIND_URL } else { KIND_FILE };
                 let result = forward(byte, p.as_deref());

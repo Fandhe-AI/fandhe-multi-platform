@@ -1,5 +1,5 @@
-//! ファイル選択（file-picker）と TSV 読み込み（tsv-parse）の機能 crate（REQ-21 / TASK-21.4、Issue #1354、手順は
-//! `docs/operations/capability-crate-migration.md`）。OS 標準の「開く」ダイアログで 1 ファイルを選ばせ、内容を読み切って返す。
+//! ファイル選択（file-picker）と TSV 読み込み（tsv-parse）の機能 crate（REQ-21 / TASK-21.4）。
+//! OS 標準の「開く」ダイアログで 1 ファイルを選ばせ、内容を読み切って返す。
 //! tsv-parse は同じ選択経路（`driver` の `PickHooks`・`bridge`）を使って TSV を読み込む画面の effect（`tsv_import_effect`）で、
 //! 2 つの id が選択経路を共有するため 1 つの crate にまとめた（宣言の `id` は file-picker。対応表の `impl` は両方ともこの crate を指す）。
 //!
@@ -15,7 +15,7 @@
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`file_pick_effect`・`tsv_import_effect`）。
 //! Android の JNI 受け口（`nativeOnFilePickerResult`）と iOS の FFI 受け口は、この crate 内の `bridge::deliver` へ結果を届ける。
-//! この crate に `reset_pending_tracking` は無い。Web の実体は `web`（#1515 で `fandhe-web-dom` から移した）で、wasm32 の begin / poll / discard と
+//! この crate に `reset_pending_tracking` は無い。Web の実体は `web` で、wasm32 の begin / poll / discard と
 //! DOM 出力の 2 画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::file_pick_effect`・`tsv_import_effect` を渡す）が使う。
 //!
 //! 守る範囲: 1 プロセス内での要求と結果の順序・嘘の成功の禁止（キャンセルと失敗を区別し、古い世代の結果は捨てる。ダイアログを使えない

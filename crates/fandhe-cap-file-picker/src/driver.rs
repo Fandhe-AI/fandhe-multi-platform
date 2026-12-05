@@ -1,67 +1,27 @@
-//! Phase 11（親 #871）型サンプル「ファイル選択」（Issue #872 / #873 / #874）の effect ドライバ。
-//! `fandhe_core::screens::file_pick`（端末依存ゼロ）の要求を観測し、結果を
+//! ファイル選択の effect ドライバ。`fandhe_core::screens::file_pick`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
-//!
 //! 入口は [`platform_file_picker`]（デスクトップの同期経路）と `file_pick_effect`（画面レジストリへ配線する effect）。
 //!
-//! # Web（wasm32）
-//!
-//! #1515 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。公開入口の [`begin_file_pick`] / [`poll_file_pick`] / [`discard_file_pick`] の wasm32 分岐と、
-//! DOM 出力の画面用の同名の wasm32 版 `file_pick_effect`・`tsv_import_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。
-//! 公開入口と画面は slot を共有しない。[`platform_file_picker`] は wasm32 でも `Err` のまま。ネイティブ版の effect は OS の
-//! ダイアログへの橋渡しを使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
-//!
-//! # デスクトップ（macOS/Windows）: `FilePicker` トレイト経由の同期呼び出し
-//!
-//! `NSOpenPanel`/`IFileOpenDialog` はメインスレッド必須かつ同期 API のため、
-//! `clipboard_text` と同型: 呼ばれたスレッド（UI スレッド）でそのまま
-//! `FilePicker::pick()` をブロッキング呼び出しし、戻ってきたら同じ呼び出しの中で
-//! 完了を送る（[`drive_with`]）。固定タイムアウトは掛けない（[`crate::contract::FilePicker`] の契約）。
-//!
-//! # iOS / Android（案 B）: トレイトを通さずコア状態機械へ直接書き戻す
-//!
-//! iOS/Android は `FilePicker` トレイトを **通らない**（`fandhe-web-dom::file_picker`
-//! と同型）。OS がコールバック型（ダイアログ提示 → 結果を非同期通知）であり、
-//! トレイト実装・ワーカースレッド・mailbox・コア状態機械の 3〜4 層管理を作ると、
-//! 再生成・プロセス死・遅延配送で継ぎ目がずれるため。読み取り・8 MiB 判定・EOF・
-//! 読み取り失敗の扱いは `fandhe_device::file_picker::read_picked` に一本化する
-//! （OS 側で読み取りループを書かない）。
-//!
-//! # pull 型（改訂 4）: `bridge` は sender も generation も持たない
-//!
-//! [`bridge`] は `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で、
-//! `CompletionSender` も画面の `generation` も保持しない **pull 型**。
-//! OS コールバックは結果を置くだけで、画面への反映は毎フレーム
-//! [`drive_mobile_with`] が **その時点の** アプリ（描画層）の `sender`/`state` を使って行う
-//! （`fandhe-cap-tilt-motion` と同じ考え方）。Android の Activity 再生成で `ProxyApp`・画面状態・
-//! チャンネルが作り直されても、`bridge` 側が古い sender を握り続けることが無いため
-//! 「送ったが反映されない」という継ぎ目が構造的に起きない。完了クロージャは
-//! 自分で `finish_pick`/`finish_import` を反映できたことを確認してから
-//! [`bridge::clear`] するため、「キュー投入成功 ≠ 反映」の隙間も無い。
-//!
-//! 固定タイムアウトを掛けないため、OS がコールバックしないケースは `Picking` のまま残る。
-//! iOS のシーンの切断は `.m` が `UISceneDidDisconnectNotification` の観測で失敗として確定するので残らず（切断でピッカーが delegate を呼ばずに消える挙動は公式文書で未確認・実機でも未確認）、
-//! 残るのは UIKit が提示を捨ててコールバックが来ず、シーンも接続されたままの稀な場合と、提示先のシーンが特定できず切断で確定しない場合だけ（既知の天井、out-of-scope-tracking.md 対象外の設計上の割り切り）。
-//!
-//! # `bridge` は `file_pick`/`tsv_import` の 2 画面で共有する
-//!
-//! `bridge::SLOT` は本モジュールの `file_pick`・`tsv_import` の両 effect が使う static。
-//! `FANDHE_PROXY_APP` で起動する画面は 1 プロセスに 1 つだけのため、同じプロセスで
-//! 両方の effect ドライバが動くことは無く、共有しても要求が混線しない。`Outcome` を `PickedSummary` ではなく生の
-//! `Result<Option<Arc<PickedFile>>, FilePickerError>` に留めているのは、`tsv_import` 側は
-//! バイト列を解析に使う（要約に潰さない）ため。要約（`PickedSummary` への変換）は
-//! 各画面固有の [`PickHooks::finish`] 側で行う。
-//!
-//! # `PickHooks<S>`: ライフサイクル処理（Restore 分岐）の 1 か所化
-//!
-//! [`drive_with`]/[`drive_mobile_with`] は画面状態 `S` へのアクセスを [`PickHooks<S>`]
-//! （関数ポインタの束）経由で行うジェネリック関数にしてあり、`file_pick`/`tsv_import`
-//! はそれぞれ const の hooks を渡すだけにする。Activity 再生成時の Restore 分岐
-//! （[`next_action`] 参照）を画面ごとにコピーすると、契約表 1（ライフサイクル境界）が
-//! 再発するため（`docs/architecture/device-bridge-contracts.md`）。trait ではなく
-//! 関数ポインタの構造体にしているのは、「新しい trait は作らない」という Issue #980 の
-//! 要件と紛らわしくならないようにするため。
+//! - Web（wasm32）: 公開入口の [`begin_file_pick`] / [`poll_file_pick`] / [`discard_file_pick`] の wasm32 分岐と、DOM 出力の画面用の
+//!   同名の wasm32 版 `file_pick_effect`・`tsv_import_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は
+//!   slot を共有しない。[`platform_file_picker`] は wasm32 でも `Err` のまま。ネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
+//! - デスクトップ（macOS/Windows）: `NSOpenPanel`/`IFileOpenDialog` はメインスレッド必須かつ同期 API のため、呼ばれたスレッド（UI スレッド）で
+//!   `FilePicker::pick()` をブロッキング呼び出しし、同じ呼び出しの中で完了を送る（[`drive_with`]）。固定タイムアウトは掛けない。
+//! - iOS / Android: `FilePicker` トレイトを通らない。OS がコールバック型で、トレイト・ワーカースレッド・mailbox を挟むと再生成・プロセス死・
+//!   遅延配送で継ぎ目がずれるため。読み取り・8 MiB 判定・EOF・失敗の扱いは `fandhe_device::file_picker::read_picked` に一本化する。
+//! - pull 型: [`bridge`] は `RequestSlot` の facade で、sender も画面の `generation` も持たない。OS コールバックは結果を置くだけで、
+//!   反映は毎フレーム [`drive_mobile_with`] が **その時点の** `sender`/`state` で行う（`fandhe-cap-tilt-motion` と同じ）。Activity 再生成で
+//!   作り直されても「送ったが反映されない」は起きず、完了クロージャは反映を確認してから [`bridge::clear`] するため「キュー投入成功 ≠ 反映」の隙間も無い。`bridge::SLOT` は
+//!   `file_pick`・`tsv_import` の両 effect が共有する static で、画面は 1 プロセスに 1 つ（`FANDHE_PROXY_APP`）のため要求は混線しない。
+//!   `Outcome` を `PickedSummary` ではなく生の `Result<Option<Arc<PickedFile>>, FilePickerError>` に留めるのは、`tsv_import` が
+//!   バイト列を解析に使うため（要約は各画面の [`PickHooks::finish`] で行う）。
+//! - 既知の制約: 固定タイムアウトを掛けないため、OS がコールバックしないケースは `Picking` のまま残る。
+//!   iOS のシーンの切断は `.m` が `UISceneDidDisconnectNotification` の観測で失敗として確定するので残らず（切断でピッカーが delegate を呼ばずに消える挙動は公式文書で未確認・実機でも未確認）、
+//!   残るのは UIKit が提示を捨ててコールバックが来ず、シーンも接続されたままの稀な場合と、提示先のシーンが特定できず切断で確定しない場合だけ（既知の天井、out-of-scope-tracking.md 対象外の設計上の割り切り）。
+//! - `PickHooks<S>`: [`drive_with`]/[`drive_mobile_with`] は画面状態 `S` へのアクセスを [`PickHooks<S>`]（関数ポインタの束）経由で行い、
+//!   Activity 再生成時の Restore 分岐（[`next_action`]）を画面ごとにコピーして契約表 1（ライフサイクル境界）が再発するのを防ぐ
+//!   （`docs/architecture/device-bridge-contracts.md`）。trait にしないのは、新しい trait を作らない方針と紛らわしくならないため。
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use std::sync::OnceLock;
@@ -108,7 +68,7 @@ fn to_outcome(
 }
 
 /// `file_pick`/`tsv_import` が画面状態 `S` へのアクセスを渡す関数ポインタの束
-/// （モジュール doc「`PickHooks<S>`」節参照）。すべて `fn` ポインタ（クロージャ環境
+/// （モジュール doc「`PickHooks<S>`」の項参照）。すべて `fn` ポインタ（クロージャ環境
 /// キャプチャ不可）のため `Copy`（`derive` は `S: Copy` を要求してしまうため手実装、
 /// モジュール doc 参照）。
 pub(crate) struct PickHooks<S> {
@@ -161,7 +121,7 @@ pub(crate) fn fail_request_with<S: 'static>(
 }
 
 /// `picker.pick()` を呼び、要求 1 件を処理して完了を送るジェネリック版
-/// （デスクトップ専用の同期経路、モジュール doc「デスクトップ」節参照）。
+/// （デスクトップ専用の同期経路、モジュール doc「デスクトップ」の項参照）。
 #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub(crate) fn drive_with<S: 'static>(
     state: &S,
@@ -189,16 +149,11 @@ pub(crate) fn drive_with<S: 'static>(
 /// 変換せず、コアの状態機械へ直接書き戻す（`fandhe-web-dom::file_picker` と同型、
 /// `fandhe_device::file_picker` モジュール doc の「モバイルは trait を通らない」参照）。
 ///
-/// **pull 型**: ここは `CompletionSender` も画面の `generation` も持たない。OS コールバックは
-/// 結果を `ready` に置くだけで、反映は毎フレームの [`drive_mobile_with`] が **その時の**
-/// `ProxyApp` の sender で行う（`tilt` と同じ考え方）。Android の Activity 再生成で
-/// `ProxyApp`・画面状態・チャンネルが作り直されても、sender が app の寿命をまたがないので
-/// 「送ったが反映されない」が構造的に起きない。完了クロージャは自分で反映できたことを
-/// 確認してから [`clear`] するため、「キュー投入成功 ≠ 反映」の隙間も無い。
+/// **pull 型**: `CompletionSender` も画面の `generation` も持たない。OS コールバックは結果を `ready` に置くだけで、
+/// 反映は毎フレームの [`drive_mobile_with`] が **その時の** `ProxyApp` の sender で行う（モジュール doc「pull 型」の項参照）。
 ///
-/// 状態は `PENDING` の 1 要求ぶんのみ（プロセス内 static、`file_pick`/`tsv_import` 共有
-/// モジュール doc「`bridge` は 2 画面で共有する」節参照）。プロセス死で消えるので、
-/// OS が再配送した旧結果は `deliver` が捨てる。OS へ渡す要求 ID はプロセス内で一意な
+/// 状態は `PENDING` の 1 要求ぶんのみ（プロセス内 static、`file_pick`/`tsv_import` 共有）。
+/// プロセス死で消えるので、OS が再配送した旧結果は `deliver` が捨てる。OS へ渡す要求 ID はプロセス内で一意な
 /// 連番 `request_id`（再生成で画面の `generation` が 1 から再開しても衝突しない）。
 ///
 /// 画面 effect と公開入口（[`begin_file_pick`] / [`poll_file_pick`]）が同じ slot を共有する。
@@ -227,8 +182,7 @@ pub(crate) mod bridge {
     /// 画面へ反映する完了結果（OS からの生の結果を `Arc` で包んだもの。
     /// 要約への変換は各画面固有の `PickHooks::finish` が担う、モジュール doc 参照）。
     /// `PickedFile`（公開 API、`bytes: Vec<u8>`）自体は変更せず、ここでのみ `Arc` で
-    /// 包んで毎フレームの `snapshot` クローンを参照カウント共有に留める
-    /// （Issue #980 codex-review 指摘: 公開 API 破壊の回避）。
+    /// 包んで毎フレームの `snapshot` クローンを参照カウント共有に留める（公開 API を変えないため）。
     pub(crate) type Outcome = Result<Option<Arc<PickedFile>>, FilePickerError>;
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
@@ -314,7 +268,7 @@ pub(crate) mod bridge {
     /// 現在の要求と、届いていれば結果（クローン）。画面の effect ドライバは [`screen_snapshot`] 経由で毎フレーム観測する。
     /// 結果が届いてから `Idle` へ反映されるまでの数フレーム、この `clone` が毎フレーム走るが、`Outcome` が `PickedFile` を
     /// `Arc` で包んでいるため参照カウント共有のみで、最大 `MAX_FILE_BYTES`（8 MiB）のバイト列自体は複製されない
-    /// （Issue #980 codex-review 指摘の是正。`PickedFile.bytes` は `Vec<u8>` のまま、公開 API は変更しない）。
+    /// （`PickedFile.bytes` は `Vec<u8>` のまま、公開 API は変更しない）。
     #[cfg(test)]
     pub(crate) fn snapshot() -> Option<(u64, Option<Outcome>)> {
         SLOT.snapshot()
@@ -345,7 +299,7 @@ type MobileSnapshot = Option<(u64, Option<MobileOutcome>)>;
 
 /// [`drive_mobile_with`] の分岐（`state.phase` × [`bridge::screen_snapshot`]）をホスト側でも
 /// 単体テストできるよう切り出した純関数の出力。`drive_mobile_with` はこの結果を
-/// `CompletionSender` へ写像するだけに徹する（モジュール doc「pull 型」節参照）。
+/// `CompletionSender` へ写像するだけに徹する（モジュール doc「pull 型」の項参照）。
 #[cfg(any(test, target_os = "ios", target_os = "android"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -386,7 +340,7 @@ pub(crate) fn next_action(phase: PickPhase, snapshot: MobileSnapshot) -> Action 
 }
 
 /// モバイル版 `drive` のジェネリック版（iOS/Android 共通、毎フレーム・UI スレッドから
-/// 呼ばれる契約。モジュール doc「pull 型」節参照）。[`next_action`] が返す [`Action`] を
+/// 呼ばれる契約。モジュール doc「pull 型」の項参照）。[`next_action`] が返す [`Action`] を
 /// `CompletionSender`/OS 呼び出しへ写像するだけで、状態判定のロジック自体は持たない。
 /// ブロッキング待ちを一切行わないため、呼び出し元（`ProxyApp::update`）の UI スレッドから
 /// そのまま呼んでよい（`drive_async`/ワーカースレッドは不要）。
@@ -430,16 +384,12 @@ pub(crate) fn drive_mobile_with<S: 'static>(
             let _ = sender.send(Box::new(move |s: &mut S| {
                 // 反映できる状態か（`Idle` へ既に戻っていないか）をクロージャ内で
                 // 確かめてから `finish` し、反映できたときだけ `bridge` を畳む
-                // （モジュール doc「pull 型」節の「キュー投入成功 ≠ 反映」対策）。
+                // （モジュール doc「pull 型」の項の「キュー投入成功 ≠ 反映」対策）。
                 if (hooks.phase)(s) != PickPhase::Idle {
                     let generation = (hooks.generation)(s);
-                    // `bridge::clear` を先に呼び、`SLOT` 側が握っている参照を先に
-                    // 手放す（Issue #980 codex-review 指摘: `SLOT.pending.ready` に
-                    // 残ったままだと、ここで持つ `outcome` と合わせて強参照 2 本に
-                    // なり `Arc::try_unwrap` が毎回失敗して最大 `MAX_FILE_BYTES`
-                    // （8 MiB）を複製する退行になっていた）。反映確認後・所有権を
-                    // 剥がす前に畳めば、この時点で `outcome` が唯一の強参照になり
-                    // 複製なしで取り出せる。
+                    // `bridge::clear` を先に呼び、`SLOT` 側が握る参照を手放す。`SLOT.pending.ready` に
+                    // 残ると `outcome` と合わせて強参照が 2 本になり、`Arc::try_unwrap` が失敗して
+                    // 最大 `MAX_FILE_BYTES`（8 MiB）を複製するため。
                     bridge::clear(request_id);
                     // ここで初めて `Arc<PickedFile>` を剥がす（完了 1 回のみ、
                     // 毎フレームの `bridge::screen_snapshot` クローンとは別。`bridge::Outcome`
@@ -456,7 +406,7 @@ pub(crate) fn drive_mobile_with<S: 'static>(
     }
 }
 
-/// iOS 提示関数への委譲（`ios.rs::present_file_picker`、Issue #873）。
+/// iOS 提示関数への委譲（`ios.rs::present_file_picker`）。
 /// `request_id` は [`bridge`] が払い出したプロセス内一意な ID
 /// （画面の `generation` ではない、[`bridge`] のモジュール doc 参照）。
 #[cfg(target_os = "ios")]
@@ -464,7 +414,7 @@ fn present(request_id: u64) -> bool {
     crate::ios::present_file_picker(request_id)
 }
 
-/// Android 提示関数への委譲（`android.rs::request_file_pick`、Issue #874）。
+/// Android 提示関数への委譲（`android.rs::request_file_pick`）。
 /// `request_id` は [`bridge`] が払い出したプロセス内一意な ID
 /// （画面の `generation` ではない、[`bridge`] のモジュール doc 参照）。
 #[cfg(target_os = "android")]
@@ -605,8 +555,7 @@ pub fn poll_file_pick(request_id: u64) -> Option<Result<Option<PickedFile>, File
 }
 
 /// `file_pick` 画面用の [`PickHooks`]（`FilePickState` 版）。`finish` は `PickedFile` を
-/// `PickedSummary { name, size }` へ要約してから `finish_pick` へ渡す（本画面の
-/// 従来挙動を保つ、[`TSV_IMPORT_HOOKS`] と対）。
+/// `PickedSummary { name, size }` へ要約してから `finish_pick` へ渡す（[`TSV_IMPORT_HOOKS`] と対）。
 const FILE_PICK_HOOKS: PickHooks<FilePickState> = PickHooks {
     phase: |s| s.phase,
     generation: |s| s.generation,
@@ -624,7 +573,7 @@ const FILE_PICK_HOOKS: PickHooks<FilePickState> = PickHooks {
 };
 
 /// `registry.rs` の `effect` 区画から `file_pick` 画面用に配線される effect ドライバ
-/// （iOS/Android 版、モジュール doc「案 B」参照）。
+/// （iOS/Android 版、モジュール doc「iOS / Android」の項参照）。
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub fn file_pick_effect(state: &FilePickState, sender: &CompletionSender<FilePickState>) {
     drive_mobile_with(state, sender, FILE_PICK_HOOKS);
@@ -640,7 +589,7 @@ pub fn file_pick_effect(state: &FilePickState, sender: &CompletionSender<FilePic
     }
 }
 
-/// `tsv_import` 画面（TSV 読み込み、親 #979 / Issue #980）用の [`PickHooks`]（`TsvImportState` 版）。
+/// `tsv_import` 画面（TSV 読み込み）用の [`PickHooks`]（`TsvImportState` 版）。
 ///
 /// サイズ上限は 2 段。(1) `bridge` 側（[`MAX_FILE_BYTES`]、8 MiB）で選べるファイルを絞り、
 /// (2) 解析側（`fandhe_core::tsv::MAX_TSV_BYTES`、1 MiB）で読み込める行数・列数を絞る。
@@ -686,7 +635,7 @@ pub fn tsv_import_effect(state: &TsvImportState, sender: &CompletionSender<TsvIm
     }
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 #[cfg(target_arch = "wasm32")]
 pub fn file_pick_effect(
     state: &FilePickState,
@@ -695,7 +644,7 @@ pub fn file_pick_effect(
     crate::web::drive(state, applier, FILE_PICK_HOOKS);
 }
 
-/// DOM 出力から呼ばれる wasm32 版の `tsv_import` 画面の effect（`demo.rs` が渡す。#1515）。
+/// DOM 出力から呼ばれる wasm32 版の `tsv_import` 画面の effect（`demo.rs` が渡す）。
 #[cfg(target_arch = "wasm32")]
 pub fn tsv_import_effect(
     state: &TsvImportState,
@@ -847,7 +796,7 @@ mod tests {
 
 /// [`next_action`]（改訂 4、pull 型）の単体テスト。OS 側実装や `CompletionSender` を
 /// 一切使わない純関数のため `cfg` 無しでホスト上の `cargo test` から検証できる
-/// （モジュール doc「pull 型」節参照）。4 腕（`StartPick`/`RestoreRequested`/
+/// （モジュール doc「pull 型」の項参照）。4 腕（`StartPick`/`RestoreRequested`/
 /// `RestorePicking`/`Finish`）+ 該当なし（`Nothing`）を固定する。
 #[cfg(test)]
 mod next_action_tests {

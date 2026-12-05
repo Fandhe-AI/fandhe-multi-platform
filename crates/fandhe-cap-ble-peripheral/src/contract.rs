@@ -1,19 +1,18 @@
-//! BLE の周辺機器役（自分がアドバタイズし、読み取り専用の特性 1 つを持つ GATT サーバーになる）の抽象
-//! （Phase 11 の拡充ループ、親 #164、Issue #778）。
+//! BLE の周辺機器役（自分がアドバタイズし、読み取り専用の特性 1 つを持つ GATT サーバーになる）の抽象。
 //!
 //! 範囲は固定のサービス UUID 1 つと読み取り専用の特性 1 つ（固定の短い文字列を返す）の登録、
 //! ローカル名とサービス UUID のアドバタイズ、読み取り要求の通知だけ。書き込み・通知（購読）・
 //! ペアリング・背景でのアドバタイズは扱わない。UUID・名前・値は各 OS 実装へ定数で渡し、
 //! 利用者・ネットワークから受け取らない。本 crate の effect ドライバ（`driver.rs`）が本 trait を呼び、
 //! 事象は [`OnEvent`] 経由で画面へ反映される。macOS は CoreBluetooth `CBPeripheralManager`
-//! （Issue #778）。iOS は同じ `.m` を共用するが、背景遷移の扱いを含め b-ios（#779）で委譲する。
-//! Windows は WinRT `GattServiceProvider`（Issue #1101）。次の違いだけが macOS・iOS と異なり、
+//! iOS は同じ `.m` を共用し、背景遷移の扱いを含め `ios` から委譲する。
+//! Windows は WinRT `GattServiceProvider`。次の違いだけが macOS・iOS と異なり、
 //! 契約の 7 区分と守る範囲は同じ。(1) ローカル名を指定できず、`IsDiscoverable` により OS が端末名を
 //! 載せる（画面には「OS が決める」と出す）。(2) 中断（[`EndReason::Interrupted`]）は出さない。
 //! (3) OS の状態は `AdvertisementStatusChanged` の status と `BluetoothError` を
 //! [`event_from_windows_advertisement_status`] / [`end_reason_from_windows_bluetooth_error`] で写す。
 //!
-//! Android は `BluetoothLeAdvertiser` と `BluetoothGattServer`（Issue #1122 で契約を置き、実装は #1123）。
+//! Android は `BluetoothLeAdvertiser` と `BluetoothGattServer`。
 //! 次の違いだけが macOS・iOS と異なり、契約の 7 区分と守る範囲は同じ。
 //! (1) ローカル名を指定できない。アドバタイズ本体はサービス UUID だけを載せ、端末名は scan response の
 //! `setIncludeDeviceName(true)` で載せる（128 bit UUID と flags と独自名では legacy の 31B を超えるため）。

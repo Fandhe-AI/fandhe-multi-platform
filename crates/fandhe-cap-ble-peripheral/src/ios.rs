@@ -1,4 +1,4 @@
-//! iOS 向け BLE の周辺機器役（Issue #779、親 #164 の b-ios）。
+//! iOS 向け BLE の周辺機器役。
 //!
 //! 呼び出し元: 本 crate の `driver` の iOS 経路が [`implementation`] を呼ぶ。
 //! 実体は macOS と共用の `apple::implementation`（CoreBluetooth `CBPeripheralManager` を
