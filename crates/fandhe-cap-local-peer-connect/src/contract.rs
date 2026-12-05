@@ -1,5 +1,4 @@
-//! 近くの端末との直接通信の抽象（Phase 11 の拡充ループ、親 #110、Issue #511。
-//! 対応表 `docs/device/capabilities/local-peer-connect.json`）。
+//! 近くの端末との直接通信の抽象（対応表 `docs/device/capabilities/local-peer-connect.json`）。
 //!
 //! 扱う範囲は「同じアプリを開いた近くの 2 台が [`EXCHANGE_WINDOW_MS`] の窓の間に互いを見つけ、
 //! [`MAX_TEXT_BYTES`] 以内の固定文字列を 1 回ずつ送り合い、相手の表示名と受け取った文字列を

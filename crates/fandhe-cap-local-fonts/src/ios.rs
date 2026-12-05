@@ -1,4 +1,4 @@
-//! iOS 向け OS 搭載フォント一覧実装（Issue #1377）。`ios/fandhe_ios_local_fonts.m`
+//! iOS 向け OS 搭載フォント一覧実装。`ios/fandhe_ios_local_fonts.m`
 //! （UIKit `UIFont.familyNames`。`build.rs` が iOS 分岐でコンパイルする）を
 //! `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `fandhe-cap-local-fonts/src/driver.rs` の iOS 経路（`drive_sync`）から UI スレッドで呼ばれ、契約は

@@ -1,4 +1,4 @@
-//! Windows 向け OS 搭載フォント一覧実装（Issue #1376）。DirectWrite のシステムフォントコレクション
+//! Windows 向け OS 搭載フォント一覧実装。DirectWrite のシステムフォントコレクション
 //! （`IDWriteFactory::GetSystemFontCollection`）から各ファミリーの英語名（`en-us`、無ければ先頭の
 //! ロケール）を読む。`fandhe-cap-local-fonts/src/driver.rs` の Windows 経路（`drive_worker`）からワーカースレッド上で
 //! 呼ばれ、契約は `fandhe_cap_local_fonts`。

@@ -1,7 +1,7 @@
-//! Phase 11 の拡充ループ（親 #134、Issue #696）: ログイン時の自動起動（launch-at-login）の契約。
+//! ログイン時の自動起動（launch-at-login）の契約。
 //! 本 crate の `driver`（effect ドライバ）が、画面のボタン操作ごとに
 //! [`LaunchAtLogin`] を別スレッドで呼ぶ。macOS（`SMAppService.mainApp`）が実装し、Windows
-//! （HKCU の Run キー、Issue #697）が実装する。
+//! （HKCU の Run キー）が実装する。
 //! iOS・Android・Web は対象外（対応表 `launch-at-login.json`）。
 //!
 //! # 結果の種類（契約表 10）

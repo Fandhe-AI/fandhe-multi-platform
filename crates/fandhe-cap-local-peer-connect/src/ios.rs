@@ -1,4 +1,4 @@
-//! iOS 向け近くの端末との直接通信（Issue #512。親 #110 の b-ios）。
+//! iOS 向け近くの端末との直接通信。
 //!
 //! 呼び出し元: `driver.rs` の iOS 経路が `present` を呼ぶ。実体は macOS と共用の
 //! `apple.rs`（MultipeerConnectivity の `.m`）へ委譲するだけで、結果の通知

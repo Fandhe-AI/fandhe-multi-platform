@@ -1,16 +1,15 @@
-//! Phase 11 の拡充ループ（親 #1145）型サンプル「OS 搭載フォント」（Issue #1376）の effect ドライバ。
+//! 「OS 搭載フォント」の effect ドライバ。
 //! `fandhe_core::screens::local_fonts_show`（端末依存ゼロ）の要求を `take_request` で観測し、
 //! `crate::contract::LocalFonts` を呼んで、結果を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
 //! 契約、`app::EffectFn` 参照）。契約の SSOT は `fandhe_cap_local_fonts`。
 //!
-//! # OS 別実装の差し込み口
+//! # OS 別実装
 //!
-//! [`platform_local_fonts`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
-//! 持つモジュールだけを埋める（macOS: `macos_local_fonts`、Windows: `windows_local_fonts`、
-//! iOS: `ios_local_fonts`（#1377）、Android: `android_local_fonts`（#1378））。それ以外は
-//! `UnsupportedLocalFonts` 固定で、ダミーの成功実装へは倒さない。
-//! Web（wasm32、#1509）は `queryLocalFonts()` が Promise を返すため本経路を通らず、[`begin_local_fonts`] /
+//! [`platform_local_fonts`] の cfg 分岐が `implementation()` を持つ OS モジュールを選ぶ
+//! （macOS: `crate::macos`、Windows: `crate::windows`、iOS: `crate::ios`、Android: `crate::android`）。
+//! それ以外は `UnsupportedLocalFonts` 固定で、ダミーの成功実装へは倒さない。
+//! Web（wasm32）は `queryLocalFonts()` が Promise を返すため本経路を通らず、[`begin_local_fonts`] /
 //! [`poll_local_fonts`] / [`discard_local_fonts`] と、DOM 出力の画面用の同名の wasm32 版 `local_fonts_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が `bridge` の同じ要求の追跡を使う（`contract` の「Web（wasm32）」）。
 //! 読み取りは `web.rs`。

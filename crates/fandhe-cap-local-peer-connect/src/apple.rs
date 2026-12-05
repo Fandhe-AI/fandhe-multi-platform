@@ -1,4 +1,4 @@
-//! macOS / iOS 向け近くの端末との直接通信の実装（Issue #511 macOS。iOS は Issue #512 で委譲する）。
+//! macOS / iOS 向け近くの端末との直接通信の実装。
 //! `driver.rs` の macOS 経路（iOS は `ios.rs` の委譲）から呼ばれ、
 //! `apple/fandhe_apple_local_peer.m`（MultipeerConnectivity、`build.rs` が iOS / macOS の
 //! コンパイル・リンクする）を `unsafe extern "C"` 2 関数

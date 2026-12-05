@@ -1,4 +1,4 @@
-//! Windows 向けログイン時の自動起動（Issue #697。macOS は #696 の `SMAppService`）。
+//! Windows 向けログイン時の自動起動。
 //! HKCU の Run キーに値 `fandhe-egui-proxy` を書き、Explorer のログイン時起動に載せる。
 //! `driver`（effect ドライバ）の windows 経路から、操作ごとの
 //! ワーカースレッドで同期に呼ばれる。契約（結果の種類・守備範囲）は
@@ -32,7 +32,7 @@ const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 /// StartupApproved（HKCU 配下、読むだけ）。
 const APPROVED_KEY: &str =
     "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
-/// 値名。既存の登録を壊さないよう、移行前から変えない（`fandhe-egui-proxy` 時代の名前）。
+/// 値名。既存の登録を壊さないよう変えない（`fandhe-egui-proxy` 時代の名前）。
 const VALUE_NAME: &str = "fandhe-egui-proxy";
 /// 起動の目印となる引数。
 const LAUNCH_FLAG: &str = "--fandhe-launched-at-login";

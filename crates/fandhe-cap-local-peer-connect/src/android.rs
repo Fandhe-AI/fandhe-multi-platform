@@ -1,4 +1,4 @@
-//! Android 向け近くの端末との直接通信（Issue #513。親 #110 の b-android）。
+//! Android 向け近くの端末との直接通信。
 //!
 //! 呼び出し元: `driver.rs` の Android 経路が `present` を呼ぶ。`present` は
 //! `LocalPeerHelper.request(Activity, long, String, String, int)`（static）を JNI で呼ぶだけで即座に戻る。
