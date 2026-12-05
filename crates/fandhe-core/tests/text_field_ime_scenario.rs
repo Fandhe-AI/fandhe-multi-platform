@@ -17,10 +17,9 @@
 //!
 //! ## 前提（複数フィールド間の IME 調停の扱い）
 //!
-//! 複数フィールド間の IME 調停（S24、Issue #205）専用の調停 API は存在しないため、シナリオ 4 は
-//! 各フィールドの `TextFieldWidget<S>` per-widget 公開 API のみを用い、アプリ側が両フィールドの
-//! `apply_input` / `take_ime_requests` を呼び分ける現状の契約を固定化する（調停 API が追加された
-//! 場合はその受け入れ条件側で別途結合テストを検討する、`.claude/rules/out-of-scope-tracking.md` 準拠）。
+//! 複数フィールド間の IME 調停は `ImeFocusCoordinator`（`src/ui/ime_focus.rs`）が担う。
+//! シナリオ 4 はこれを介さず、各フィールドの `TextFieldWidget<S>` per-widget 公開 API のみを用い、
+//! アプリ側が両フィールドの `apply_input` / `take_ime_requests` を呼び分ける契約を固定化する。
 
 use fandhe_core::ui::{ImeCursorAreaParams, ime_cursor_area};
 use fandhe_core::{
@@ -203,16 +202,16 @@ fn focus_lost_during_composition_discards_preedit_but_keeps_dirty_blur_commit() 
     assert_eq!(field.buffer(), "下書き");
 }
 
-// --- シナリオ 4: 複数フィールド間のフォーカス遷移（S24 相当の現状契約） -------
+// --- シナリオ 4: 複数フィールド間のフォーカス遷移（per-widget API のみ） -------
 
 /// フィールド A（composing 中）→ A へ `FocusLost`、B へ `FocusGained` という
 /// 典型的なタブ移動シナリオで、各フィールドの `take_ime_requests()` を連結した
 /// 要求列が「A: `SetEnabled(false)` → B: `SetPurpose` → B: `SetEnabled(true)`」の
-/// 順になること（アプリ側が両ウィジェットを順に処理する現状の契約）、
+/// 順になること（アプリ側が両ウィジェットを順に処理する契約）、
 /// A 宛の遅延 `Commit` が B の buffer に混入しないこと、Normal → Password の
 /// purpose 切替が正しく行われることを固定化する。
 ///
-/// S24 の専用調停 API は存在しないため、per-widget API のみで構成する
+/// `ImeFocusCoordinator` を介さず per-widget API のみで構成する
 /// （モジュール doc「前提」参照）。
 #[test]
 fn focus_transition_between_two_fields_sequences_requests_and_isolates_delayed_commit() {

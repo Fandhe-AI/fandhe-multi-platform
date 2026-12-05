@@ -6,7 +6,7 @@
 //! 未配線のまま安全側（無出力）であることを検証する。`tests/toggle_switch_widget.rs` の
 //! パターンをスライダー向けに踏襲する。
 //!
-//! `SliderInput` / `apply_input` 等のイベント配線は本ファイルの対象外（Issue #124）の
+//! `SliderInput` / `apply_input` 等のイベント配線は本ファイルの対象外の
 //! ため、`Slider::bound` / `with_step` / `Widget` トレイト直接呼び出しの範囲で検証する。
 
 use fandhe_core::{

@@ -1,5 +1,5 @@
 //! TASK-8.3-S6 のウィジェットカタログ・サンプルギャラリーをヘッドレスで動作確認する
-//! example（親 issue #95 の分解 sub-issue 6/60、Issue #101）。
+//! example。
 //!
 //! 実描画バックエンド（`fandhe-render-egui` 配線等）は個別ウィジェットが揃う S7 以降の
 //! スコープであるため、ここでは組み込みカタログ（Text / TextField / Button / List の

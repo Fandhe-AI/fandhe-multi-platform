@@ -8,7 +8,7 @@
 //! 画像向けに踏襲する。
 //!
 //! ロード状態遷移は `ImageWidget<S>`（`image_widget.rs`）が担い、本ファイルの
-//! 対象外（Issue #130）。型としての `Image::fixed` / `Image::bound`（`Screen` の
+//! 対象外。型としての `Image::fixed` / `Image::bound`（`Screen` の
 //! ビルダーを持たない別型）は `Widget` トレイト直接呼び出しの範囲でのみ検証する。
 
 use fandhe_core::{

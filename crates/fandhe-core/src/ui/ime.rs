@@ -1,6 +1,6 @@
 //! コア⇔プラットフォーム層の IME（Input Method Editor）統合境界型。
 //!
-//! `docs/architecture/ime-architecture.md`（S1 / #182、設計文書）
+//! `docs/architecture/ime-architecture.md`（設計文書）
 //! §4.1 のシグネチャ案を実装化したもの。`fandhe-core` は `#![forbid(unsafe_code)]` の
 //! クレートであり、`winit::event::Ime` 等のプラットフォーム型に一切依存しない
 //! （REQ-2 の依存方向: 最適化レイヤ → コアの一方向）。本モジュールはその境界の
@@ -17,7 +17,7 @@
 
 use super::text_selection::CharOffset;
 
-/// IME セッション識別子（Issue #587）。フォーカス遷移直後に旧フィールドの IME セッション由来の
+/// IME セッション識別子。フォーカス遷移直後に旧フィールドの IME セッション由来の
 /// 遅延 `Preedit`/`Commit` が新フィールドへ誤配置される（機微情報混入を含む）ことを防ぐための
 /// 帰属情報。`ImeFocusCoordinator::focus`（`ime_focus.rs`）が新フィールドを IME 有効化するたびに
 /// 払い出し、`ImeRequest::BeginSession` でプラットフォーム層へ通知する。プラットフォーム層
@@ -150,7 +150,7 @@ pub enum ImeRequest {
     /// （`docs/architecture/ime-known-constraints.md` §3.3 参照）。複数フィールド間の
     /// 調停は `ime_focus.rs`（`ImeFocusCoordinator`）が担う。
     SetPurpose(ImePurpose),
-    /// 新しい IME セッションの開始宣言（Issue #587）。`ImeFocusCoordinator::focus` が新フィールドの
+    /// 新しい IME セッションの開始宣言。`ImeFocusCoordinator::focus` が新フィールドの
     /// `SetEnabled(true)` 等より前に発行し、以降の `ImeEvent` をこの識別子へ帰属させるようプラット
     /// フォーム層へ促す（付け替え規則は `ime-architecture.md` §4.8）。対応する native API を持たない
     /// プラットフォーム（`fandhe-web-dom` 等）は無視してよい。

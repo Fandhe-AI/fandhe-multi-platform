@@ -18,7 +18,7 @@ use fandhe_core::ui::{CatalogCategory, CatalogEntry, CatalogError, WidgetCatalog
 /// - `menu` / `tabs` / `tooltip`: `Menu<S>` / `Tabs<S>` / `Tooltip<S>`（`Screen::menu` /
 ///   `Screen::tabs` / `Screen::tooltip`）
 /// - `checkbox` / `slider`: `Checkbox<S>` / `Slider<S>`（`Screen::checkbox` /
-///   `Screen::slider`。slider の状態・イベント処理は Issue #124 のスコープ）
+///   `Screen::slider`。slider の状態・イベント処理は本テストの対象外）
 /// - `progress_bar` / `spinner`: `ProgressBar<S>` / `Spinner<S>`（`Screen::progress_bar` /
 ///   `Screen::spinner`）
 /// - `card` / `separator`: `Card<S>` / `Separator<S>`（`Screen::card` / `Screen::separator`）

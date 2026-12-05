@@ -2,7 +2,7 @@
 //!
 //! 実描画バックエンド（macOS / Web 等、TASK-1.2 以降のスコープ）は存在しないため、
 //! ここでは `Screen<S>` の走査・`click_button` によるイベント発火・状態更新後の
-//! 再取得値の変化に加え、`render_headless`（TASK-1.1-S2 / #18）によるヘッドレス
+//! 再取得値の変化に加え、`render_headless`（TASK-1.1-S2）によるヘッドレス
 //! 描画マッピングの出力を標準出力へ書き出すことで、DSL 一式が 1 画面をエンドツーエンド
 //! で記述・動作できることを確認する。
 //!
@@ -24,13 +24,13 @@ fn main() {
             fandhe_core::Node::StyledText { role, .. } => format!("StyledText({role:?})"),
             fandhe_core::Node::TextField { label, .. } => format!("TextField(label=\"{label}\")"),
             fandhe_core::Node::Button { label, .. } => format!("Button(label=\"{label}\")"),
-            // `sample_screen()` は Issue #491 時点で `IndexedButton` を使わない
+            // `sample_screen()` は `IndexedButton` を使わない
             // （動的生成子の対話ノードは未追加）。到達しないはずの分岐だが、
             // 網羅性のために明示する。
             fandhe_core::Node::IndexedButton { label, .. } => {
                 format!("IndexedButton(label=\"{label}\")")
             }
-            // `Row` / `CellButton`（Issue #1288）も使わない。網羅性のために明示する。
+            // `Row` / `CellButton` も使わない。網羅性のために明示する。
             fandhe_core::Node::CellButton { label, .. } => {
                 format!("CellButton(label=\"{label}\")")
             }
@@ -42,7 +42,7 @@ fn main() {
             fandhe_core::Node::VirtualList { .. } => "VirtualList".to_string(),
             // `sample_screen()` は TASK-8.3-S2 時点で `Widget` を使わない
             // （個別ウィジェット実装は S7 以降のスコープ）。到達しないはずの分岐だが、
-            // 網羅性のために明示する（Issue #97）。
+            // 網羅性のために明示する。
             fandhe_core::Node::Widget(_) => "Widget".to_string(),
             fandhe_core::Node::RgbaImage { .. } => "RgbaImage".to_string(),
         };

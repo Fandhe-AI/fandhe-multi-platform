@@ -5,7 +5,7 @@
 //! `with_builtins` / `tabs_preview_screen` / `preview_tabs` doc 参照）。
 //!
 //! タブ切替イベント配線（クリック・キーボード操作の `WriteFn` 書き込み）の結合テストは
-//! 本ファイルの対象外（Issue #148）。`Tabs::bound` / `Widget<S>` トレイト直接呼び出し・
+//! 本ファイルの対象外。`Tabs::bound` / `Widget<S>` トレイト直接呼び出し・
 //! `WidgetHarness`・`WidgetCatalog` の経路から公開 API のみを用いて検証する
 //! （`menu_widget.rs` の 4 軸構成を踏襲する）:
 //!

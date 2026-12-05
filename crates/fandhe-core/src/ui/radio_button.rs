@@ -59,7 +59,7 @@ pub struct RadioButton<S> {
     set: WriteFn<S, usize>,
     /// [`Widget::sync_from_state`] が更新する選択状態キャッシュ（`is_selected()` が返す値）。
     cached_selected: bool,
-    /// hover/pressed/disabled/focus。実際の入力配線は S23（#118）のスコープ。
+    /// hover/pressed/disabled/focus。実際の入力配線は S23（`radio_group::RadioGroupWidget`）のスコープ。
     interaction: InteractionState,
 }
 
@@ -726,7 +726,7 @@ mod tests {
         assert!(output.contains("RadioButton"));
     }
 
-    // (h) interaction_state（TASK-8.3-S24 / Issue #119 でのテスト拡充）
+    // (h) interaction_state（TASK-8.3-S24）
 
     #[test]
     fn interaction_state_defaults_to_not_disabled() {

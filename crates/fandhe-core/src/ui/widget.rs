@@ -16,8 +16,7 @@
 //! 運び、`TokenRef` 自体は保持しない契約とする（描画バックエンドはトークンの存在を
 //! 知らない、`docs/architecture/design-token-architecture.md` §5.4 準拠）。基本
 //! ウィジェット（Action/Input/Display カテゴリ、`ui/style_tokens.rs` 参照）のみが
-//! `paint_styled` をオーバーライドし、Container/Overlay カテゴリは
-//! 既定実装（`paint()` への無スタイルフォールバック）のまま据え置く。
+//! `paint_styled` をオーバーライドする（[`Widget::paint_styled`] の doc 参照）。
 //!
 //! 二層モデル（設計文書 §3）における「ウィジェット実装層」の受け皿であり、
 //! アプリ状態 `S` へは一切含めない。宣言層（`Screen<S>` / `Node<S>`）の
@@ -26,7 +25,7 @@
 
 /// ウィジェット実体を画面ツリー上で一意に特定する識別子（TASK-8.3-S1 契約）。
 ///
-/// `label` のような表示文言とは独立させ、将来のイベントディスパッチ（S3、#98）・
+/// `label` のような表示文言とは独立させ、イベントディスパッチ（S3）・
 /// マウント/reconcile（設計文書 §4.4）のキーとして用いる。ツリー上の位置から
 /// 導出する安定な値とし、ユーザー入力由来の文字列を直接キーにしない設計とする
 /// （OWASP A03 対策、`.claude/rules/security.md`）。
@@ -40,7 +39,7 @@ pub struct WidgetId(u64);
 impl WidgetId {
     /// 生の `u64` 値から `WidgetId` を構築する。
     ///
-    /// ツリー位置からの折り畳みアルゴリズム自体は S3（#98）が実装するため、
+    /// ツリー位置からの折り畳みアルゴリズム自体は S3 が実装するため、
     /// 現在は変換元を問わない最小コンストラクタとして提供する。
     pub const fn from_raw(raw: u64) -> Self {
         WidgetId(raw)
@@ -69,8 +68,8 @@ pub struct Measurement {
 /// `render_headless`（TASK-1.1-S2）との両立を前提に、ヘッドレス環境でも
 /// 生成可能な列とする（wgpu 等の具体描画 API には依存しない）。
 ///
-/// `StyledRect` / `StyledText`（TASK-8.4-S14、#170）・`CompositionText`
-/// （TASK-8.5-S5、#186）・`Circle`（#828）・`InsetRect`（#444）は既存バリアントを温存した加法的追加であり、
+/// `StyledRect` / `StyledText`（TASK-8.4-S14）・`CompositionText`
+/// （TASK-8.5-S5）・`Circle`・`InsetRect` は既存バリアントを温存した加法的追加であり、
 /// いずれも解決済み・合成済みの具体値のみを運ぶ（`crate::token::TokenRef` 等の未解決参照は
 /// 保持しない）。本クレート内で `PaintCommand` を網羅 match する箇所は
 /// `style_tokens::style_paint_commands` のみで、同関数はワイルドカード腕
@@ -79,19 +78,19 @@ pub struct Measurement {
 /// テスト内でのバリアント構築のみ）ため、バリアント追加は既存契約を壊さない
 /// （`ui/widget.rs` モジュール doc 参照）。`Circle` の実描画への変換は
 /// `fandhe-render-egui::paint_command` / `fandhe-web-dom::dom_tree` が担う
-/// （`fandhe-swiftui-bridge` は対象外、Issue #828）。
+/// （`fandhe-swiftui-bridge` は対象外）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum PaintCommand {
     /// テキスト描画（内容・位置は各ウィジェット実装が確定する）。
     Text(String),
     /// 矩形描画（背景・枠線等、詳細は S4/S2 以降の個別ウィジェットが確定する）。
     Rect,
-    /// トークン解決済みの塗り色を持つ矩形（TASK-8.4-S14、#170）。
+    /// トークン解決済みの塗り色を持つ矩形（TASK-8.4-S14）。
     StyledRect {
         /// 解決済みの塗り色。
         fill: crate::token::ColorValue,
     },
-    /// トークン解決済みの文字色・タイポグラフィを持つテキスト（TASK-8.4-S14、#170）。
+    /// トークン解決済みの文字色・タイポグラフィを持つテキスト（TASK-8.4-S14）。
     StyledText {
         /// 表示文言（既存 `Text` と同じくウィジェットが保持する表示値のみを運び、
         /// トークンキー・バインド識別子は含めない、OWASP A03 対策）。
@@ -102,7 +101,7 @@ pub enum PaintCommand {
         typography: crate::token::TypographyValue,
     },
     /// コンポジション（未確定文字列）を含む合成テキスト描画
-    /// （TASK-8.5-S5 / REQ-8、Issue #186）。
+    /// （TASK-8.5-S5 / REQ-8）。
     ///
     /// `docs/architecture/text-input-state-model.md` §4.4 の
     /// `display = buffer[..anchor] ⊕ composition.text ⊕ buffer[anchor..]` を 3 セグメント
@@ -123,7 +122,7 @@ pub enum PaintCommand {
         /// Web の `compositionupdate` がカーソル位置を提供しないケースのフォールバック）。
         preedit_cursor: Option<(usize, usize)>,
     },
-    /// 円描画（トークン解決済みの塗り色、Issue #828）。
+    /// 円描画（トークン解決済みの塗り色）。
     ///
     /// `Rect` / `StyledRect` は暗黙に外側の `origin`/`size` を境界とするが、円は
     /// その矩形境界と一致しない（内接円では表現が破綻する用途がある）ため、
@@ -139,7 +138,7 @@ pub enum PaintCommand {
         /// 解決済みの塗り色。
         fill: crate::token::ColorValue,
     },
-    /// キャンバス全面から 4 辺を引いた矩形の塗り（セーフエリアの内側、Issue #444）。
+    /// キャンバス全面から 4 辺を引いた矩形の塗り（セーフエリアの内側）。
     ///
     /// 各値はキャンバス矩形の対応する辺からの距離（論理ピクセル相当）で、位置を持たない
     /// ため平行移動の対象外。`fandhe-render-egui` は `paint_command::inset_rect` で矩形を求める
@@ -167,65 +166,65 @@ pub enum PaintCommand {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccessibilityRole {
     /// ボタン相当（`accesskit::Role::Button` へ対応予定）。
-    /// [`super::button::Button`]（TASK-8.3-S7 / #102）が返す。
+    /// [`super::button::Button`]（TASK-8.3-S7）が返す。
     Button,
     /// テキスト入力欄相当（`accesskit::Role::TextInput` へ対応予定）。
     TextInput,
     /// リスト相当（`accesskit::Role::List` へ対応予定）。
     List,
-    /// ラベル・テキスト相当（`accesskit::Role::Label` へ対応予定、TASK-8.3-S10 / #105）。
-    /// `LabelWidget`（TASK-8.3-S11 / #106）でも共用する。
+    /// ラベル・テキスト相当（`accesskit::Role::Label` へ対応予定、TASK-8.3-S10）。
+    /// `LabelWidget`（TASK-8.3-S11）でも共用する。
     Label,
     /// チェックボックス相当（`accesskit::Role::CheckBox` へ対応予定、
-    /// TASK-8.3-S19 / #114）。`checkbox::Checkbox` / `checkbox::CheckboxWidget`
+    /// TASK-8.3-S19）。`checkbox::Checkbox` / `checkbox::CheckboxWidget`
     /// の双方で共用する。
     CheckBox,
-    /// ラジオボタン相当（`accesskit::Role::RadioButton` へ対応予定、TASK-8.3-S22 / #117）。
+    /// ラジオボタン相当（`accesskit::Role::RadioButton` へ対応予定、TASK-8.3-S22）。
     RadioButton,
     /// ラジオボタングループ相当（`accesskit::Role::RadioGroup` へ対応予定、
-    /// TASK-8.3-S23 / #118）。`radio_button::RadioButton`（TASK-8.3-S22）とは別に、
+    /// TASK-8.3-S23）。`radio_button::RadioButton`（TASK-8.3-S22）とは別に、
     /// グループ単位の排他選択ウィジェット `radio_group::RadioGroupWidget`（TASK-8.3-S23）が使う。
     RadioGroup,
     /// トグルスイッチ相当（`accesskit::Role::Switch` へ対応予定、
-    /// TASK-8.3-S25 / #120）。`CheckBox` を流用せず専用バリアントとする理由は、
+    /// TASK-8.3-S25）。`CheckBox` を流用せず専用バリアントとする理由は、
     /// プラットフォーム側のアクセシビリティロール（SwiftUI `Toggle` / accesskit
     /// `Switch`）と 1:1 対応させるため（`toggle_switch::ToggleSwitch` の
     /// モジュール doc 参照）。
     Switch,
     /// スライダー相当（`accesskit::Role::Slider` へ対応予定、
-    /// TASK-8.3-S28 / #123）。`slider::Slider` が実装する。
+    /// TASK-8.3-S28）。`slider::Slider` が実装する。
     Slider,
     /// プログレス表示（バー・スピナー双方）相当（`accesskit::Role::ProgressIndicator`
-    /// へ対応予定、TASK-8.3-S31 / #126）。determinate（`progress::ProgressBar`）と
+    /// へ対応予定、TASK-8.3-S31）。determinate（`progress::ProgressBar`）と
     /// indeterminate（`progress::Spinner`）を専用ロールに分けない理由は、accesskit
     /// `Role::ProgressIndicator` / SwiftUI `ProgressView` がいずれも両者を包含する
     /// ロールとして定義されているため（`progress` モジュール doc 参照）。
-    /// `progress::ProgressWidget`（TASK-8.3-S32 / #127）も同じロールを使う。
+    /// `progress::ProgressWidget`（TASK-8.3-S32）も同じロールを使う。
     ProgressIndicator,
-    /// 画像相当（`accesskit::Role::Image` へ対応予定、TASK-8.3-S34 / #129）。
+    /// 画像相当（`accesskit::Role::Image` へ対応予定、TASK-8.3-S34）。
     /// `image::Image` が実装する。状態・イベント処理を担う
-    /// [`super::image_widget::ImageWidget`]（TASK-8.3-S35 / #130）も同じロールを共用する
+    /// [`super::image_widget::ImageWidget`]（TASK-8.3-S35）も同じロールを共用する
     /// （`image_widget` モジュール doc 参照）。
     Image,
     /// スクロールビュー相当（`accesskit::Role::ScrollView` へ対応予定、
-    /// TASK-8.3-S40 / #135）。`scroll_view::ScrollView` が実装する。
+    /// TASK-8.3-S40）。`scroll_view::ScrollView` が実装する。
     ScrollView,
     /// レイアウト専用コンテナ相当（`accesskit::Role::Group` へ対応予定、
-    /// TASK-8.3-S43 / #138）。`stack_grid::Stack` / `stack_grid::Grid` が
+    /// TASK-8.3-S43）。`stack_grid::Stack` / `stack_grid::Grid` が
     /// 共用する。SwiftUI では `Group` / `VStack` / `HStack` 系が近い概念であり、
     /// 視覚的な配置のみを担うレイアウトコンテナへ個別ロールを増やさない判断
     /// （`stack_grid` モジュール doc 参照）。状態・イベント処理を担う
     /// [`super::stack_grid_widget::StackWidget`] / [`super::stack_grid_widget::GridWidget`]
-    /// （TASK-8.3-S44 / #139）も同じロールを共用する。
+    /// （TASK-8.3-S44）も同じロールを共用する。
     Group,
     /// ダイアログ・モーダル相当（`accesskit::Role::Dialog` へ対応予定、
-    /// TASK-8.3-S46 / #141）。`dialog::Dialog` が実装する。状態・イベント処理を
-    /// 担う `dialog_widget::DialogWidget`（TASK-8.3-S47 / #142）も同じロールを共用する。
+    /// TASK-8.3-S46）。`dialog::Dialog` が実装する。状態・イベント処理を
+    /// 担う `dialog_widget::DialogWidget`（TASK-8.3-S47）も同じロールを共用する。
     /// `AlertDialog` ロール分岐は行わず本バリアントへ統一する（`dialog_widget`
     /// モジュール doc 参照）。
     Dialog,
     /// メニュー・ドロップダウン相当（`accesskit::Role::ComboBox` へ対応予定、
-    /// TASK-8.3-S49 / #144）。`menu::Menu` が実装する。SwiftUI では
+    /// TASK-8.3-S49）。`menu::Menu` が実装する。SwiftUI では
     /// `Picker` / `Menu` が近い概念だが、プラットフォームレイヤ側でのマッピング判断は
     /// スコープ外とし、`fandhe-core` 側は accesskit の 1 ロールへ寄せる（`menu`
     /// モジュール doc 参照）。項目単位の `MenuItem` ロール分割は `PaintCommand` が
@@ -233,22 +232,22 @@ pub enum AccessibilityRole {
     /// 共用ロール判断と同型）。
     ComboBox,
     /// タブリスト相当（`accesskit::Role::TabList` へ対応予定、
-    /// TASK-8.3-S52 / #147）。`tabs::Tabs` が実装する。個々のタブへの
+    /// TASK-8.3-S52）。`tabs::Tabs` が実装する。個々のタブへの
     /// `accesskit::Role::Tab` 付与は子ウィジェット階層が前提のため、`tabs` モジュール
     /// doc に記載のとおりスコープ外とする（`MenuItem` ロール分割見送りと
     /// 同型の判断）。タブはラジオボタングループと同じ「排他選択」が本質のウィジェットでも
-    /// あり、状態・イベント処理を担う `tab_bar::TabBarWidget`（TASK-8.3-S53 / #148）も
+    /// あり、状態・イベント処理を担う `tab_bar::TabBarWidget`（TASK-8.3-S53）も
     /// 同じロールを共用する（`image::Image` / `image_widget::ImageWidget` と同じ判断）。
     TabList,
     /// ツールチップ相当（`accesskit::Role::Tooltip` へ対応予定、
-    /// TASK-8.3-S55 / #150）。`tooltip::Tooltip` が実装する。バブル自体は
+    /// TASK-8.3-S55）。`tooltip::Tooltip` が実装する。バブル自体は
     /// 非インタラクティブな装飾要素であり、`hit_test` はアンカー側へ委譲する
     /// （`tooltip` モジュール doc 参照）。状態・イベント処理を担う
-    /// `tooltip_widget::TooltipWidget`（TASK-8.3-S56 / #151）も同じロールを共用する
+    /// `tooltip_widget::TooltipWidget`（TASK-8.3-S56）も同じロールを共用する
     /// （`tabs::Tabs` / `tab_bar::TabBarWidget` と同じ判断）。
     Tooltip,
     /// 区切り線相当（`accesskit::Role::Splitter` へ対応予定、WAI-ARIA `separator` 相当、
-    /// TASK-8.3-S58 / #153）。`card::Separator` が実装する。カード
+    /// TASK-8.3-S58）。`card::Separator` が実装する。カード
     /// （`card::Card`）はレイアウト専用コンテナと同じ性質のため既存の
     /// [`AccessibilityRole::Group`]（TASK-8.3-S43）を共用し、専用バリアントは
     /// 増やさない（`card` モジュール doc 参照）。
@@ -556,8 +555,8 @@ pub trait Widget<S>: std::fmt::Debug + Send + Sync {
     }
 
     /// プラットフォームレイヤが描画した標準部品（egui のネイティブチェックボックス・
-    /// トグル・スライダー・ラジオ等）の値変更を状態 `S` へ書き込む穴（Issue #805 /
-    /// 親 #804）。`Event::WidgetValueChanged` → `ui::event::set_widget_value_at` が
+    /// トグル・スライダー・ラジオ等）の値変更を状態 `S` へ書き込む穴。
+    /// `Event::WidgetValueChanged` → `ui::event::set_widget_value_at` が
     /// `path` でこのウィジェットを解決した後に呼ぶ。実装は構築時に渡された
     /// `state::WriteFn`（関数ポインタ、`&self` から呼べる）で `S` へ書き込み、
     /// クロージャキャプチャを経由しない（REQ-13 の環境キャプチャ不可方針を維持）。
