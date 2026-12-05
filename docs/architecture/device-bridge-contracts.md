@@ -190,6 +190,11 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
   （ble-peripheral の Windows #1105→#1109・camera-preview-stream の Windows #1110→#1112）
 - 開始手順の途中の停止で、Close が要る資源（`MediaCapture`・reader 等）を OS の完了前に捨てていないか。保留中の操作は `Cancel` して即座に戻り、
   取り消しを含む完了が届いてから閉じているか（camera-preview-stream の Windows #1112）
+- 守らない範囲: `fandhe_platform_windows::winrt_async` の `spawn` / `spawn_action` は、OS の操作を始めた後に
+  完了通知の登録（`SetCompleted`）だけが失敗すると `Err` を返す。このとき OS の操作は続きうるが、呼び出し側は失敗として
+  資源（`MediaCapture` 等）を閉じうる。ワーカー上で完了を待たない（上の項目）ため、今は直さない。起きた例は無い
+  （#1802。ble-peripheral の同じ穴は #1813）。直すときは、状態が不明なときの操作と資源の保持、キューを塞がない後始末を
+  先行する docs PR で契約に書いてから実装する
 
 ## 運用
 
