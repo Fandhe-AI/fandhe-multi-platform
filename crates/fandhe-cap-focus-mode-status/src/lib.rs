@@ -1,6 +1,6 @@
 //! 機能 crate「集中モードの状態」（focus-mode-status）。契約（`contract`）・失敗の種類（`error`）・
 //! effect ドライバ（`driver`）・OS 別実装（`android`・`windows`、`android/java/*`）・機能宣言
-//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める（REQ-21 / TASK-21.4、Issue #1189。
+//! （`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める（REQ-21 / TASK-21.4。
 //! 移行の手順は `docs/operations/capability-crate-migration.md`）。iOS・macOS は OS が公開しないため実装が無い。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`focus_mode_status_show_effect`] を
@@ -26,7 +26,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_focus_mode_status;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::FocusModeStatusError;

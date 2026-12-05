@@ -1,4 +1,4 @@
-//! Windows 向け集中モードの状態実装（Issue #438、親 #104）。
+//! Windows 向け集中モードの状態実装。
 //! `driver.rs::platform_focus_mode_status` の Windows 経路から呼ばれ、WinRT
 //! `FocusSessionManager`（Windows 11 22H2+）を UI スレッドで同期に読む
 //! （1 秒に 1 回。`IsFocusActiveChanged` は購読しない）。

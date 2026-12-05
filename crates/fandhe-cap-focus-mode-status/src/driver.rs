@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #104、Issue #438）「集中モードの状態」の effect ドライバ。
+//! 「集中モードの状態」の effect ドライバ。
 //! `crate::contract::FocusStatusSource` を一定間隔で読み、結果を
 //! `fandhe_core::screens::focus_mode_status_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
@@ -7,7 +7,7 @@
 //! OS を読まない。状態が変わらなければ送信を省くが、次の読み取りまでの再描画を必ず予約する
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。Windows は
+//! dispatch（[`implementation`]）: Windows は
 //! 本 crate の `windows.rs`、Android は本 crate の `android.rs`（JNI の同期 pull）、
 //! それ以外（macOS / iOS / Linux を含む）は `UnsupportedFocusStatus`。
 

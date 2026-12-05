@@ -1,10 +1,10 @@
-//! ヘルスデータ（今日の歩数を 1 回読む）の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/health-data.json`、親 #149、Issue #1089）。
+//! ヘルスデータ（今日の歩数を 1 回読む）の抽象（対応表
+//! `docs/device/capabilities/health-data.json`）。
 //!
 //! 扱う範囲は「今日 0 時から現在までの歩数の合計をヘルスストアから 1 回読む」ことだけ。
 //! 機能名は「読み書き」だが、書き込み・他のデータ型・期間指定・背景配信は扱わない。
-//! 対象は iOS（HealthKit）と Android（API 34 以上のフレームワーク API `HealthConnectManager`。
-//! 実体は #1100）。macOS・Windows・Web は対象外。
+//! 対象は iOS（HealthKit）と Android（API 34 以上のフレームワーク API `HealthConnectManager`）。
+//! macOS・Windows・Web は対象外。
 //! 本 crate の `driver.rs` がワーカースレッドで [`HealthData::read_today_steps`]
 //! を呼ぶ（ブロッキングの契約）。
 //!
@@ -39,7 +39,7 @@
 //!
 //! 使わない entitlement（`healthkit.access`・`background-delivery`）は足さない方針。
 //!
-//! # Android の写像（#1100 が従う契約）
+//! # Android の写像
 //!
 //! - API 33 以下、または `HealthConnectManager` を取得できない場合は `Unsupported`（コード 2）。
 //!   Jetpack の `connect-client` は使わない

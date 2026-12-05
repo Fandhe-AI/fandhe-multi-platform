@@ -1,11 +1,11 @@
-//! Phase 11 の拡充ループ型サンプル「アプリ内レビュー依頼」（Issue #563）の effect ドライバ。
+//! 型サンプル「アプリ内レビュー依頼」の effect ドライバ。
 //! `fandhe_core::screens::in_app_review`（端末依存ゼロ）の要求を観測し、OS のレビュー依頼を 1 回
 //! 呼んで結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる同期経路）。契約と守る範囲は `contract` の
 //! モジュール doc を参照。
 //!
 //! review API は completion を持たない同期呼び出しなので全 OS とも UI スレッドで同期に呼び、
-//! `RequestSlot` と bridge は持たない。**dispatch はここで最終形**（macOS・iOS 実装、
-//! それ以外は `UnsupportedInAppReview`）。Android・Windows は保留で fallback に落ち、
+//! `RequestSlot` と bridge は持たない。dispatch は macOS・iOS が実装、
+//! それ以外は `UnsupportedInAppReview`。Android・Windows は保留で fallback に落ち、
 //! 他の OS へ判断を広げない。
 
 use crate::contract::{InAppReview, ReviewOutcome};

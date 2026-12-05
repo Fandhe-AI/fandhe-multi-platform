@@ -1,7 +1,7 @@
-//! iOS 向け端末内での画像生成実装（Issue #976 b-ios）。
+//! iOS 向け端末内での画像生成実装。
 //! `driver` の iOS 経路から呼ばれ、macOS と共用の Image Playground 実装
 //! （`crate::apple::AppleImageGenerator`。iOS では Swift 側が UIKit で提示する）を返す。
-//! dispatch・画面・文言・契約（`crate::contract`）は触らない。
+//! dispatch・画面・文言・契約（`crate::contract`）は持たない。
 //!
 //! 契約表 4（再描画）: 結果は OS コールバックが共有状態へ入れるため、`crate::apple::on_done` が
 //! `complete_from_os` の直後に `fandhe_runtime::request_repaint` を呼ぶ（入力が無くても次フレームが起きる）。

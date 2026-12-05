@@ -1,4 +1,4 @@
-//! Android 向け集中モード・おやすみモードの状態実装（Issue #439）。
+//! Android 向け集中モード・おやすみモードの状態実装。
 //! `driver.rs::platform_focus_mode_status` の Android 経路から呼ばれ、Java 側
 //! `FocusModeStatusHelper.read(Context)` を JNI の static 呼び出しで橋渡しする（`MainActivity` には何も書かない）。
 //!
