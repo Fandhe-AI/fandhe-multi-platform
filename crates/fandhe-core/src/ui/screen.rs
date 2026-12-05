@@ -157,8 +157,8 @@ impl<S> Screen<S> {
     /// （`Node::Text`）を追加するのに対し、本メソッドは `get` が返す値を描画・走査の
     /// たびに再評価する（`.text_field()` の `get` と同じ都度評価の設計）。表示内容が
     /// カウンタ等の状態変化に追随する必要がある場合に使う。単一の動的テキストを
-    /// `.list()`（1 件だけの `Node::Text` 展開）で代用しないこと（node.rs の
-    /// Issue #581 コメント参照。`List` は各バックエンドで「動的な子要素一覧」として
+    /// `.list()`（1 件だけの `Node::Text` 展開）で代用しないこと（`Node::DynamicText` の
+    /// doc 参照。`List` は各バックエンドで「動的な子要素一覧」として
     /// 解釈される契約のため、意味論が誤って公開される）。
     pub fn dynamic_text(self, get: crate::state::ReadFn<S, String>) -> Self {
         self.with_node(Node::DynamicText { get })

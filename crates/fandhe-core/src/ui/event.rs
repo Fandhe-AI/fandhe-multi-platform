@@ -1,39 +1,23 @@
 //! ボタンのイベントハンドリング（TASK-1.1-S3 / REQ-1）。
 //!
-//! `Screen<S>` からラベル一致でボタンを探索し、その `on_click` を呼び出すヘルパーを提供する。
-//! テスト・ヘッドレス検証（実描画バックエンド不在）からの利用を想定しており、
-//! 汎用イベントディスパッチ基盤（状態更新ループ全体の配線）は S5（#21）のスコープであり、
-//! 本モジュールでは Button 単体のハンドラ呼び出しまでに留める。
+//! `Screen<S>` のボタン・ウィジェットのハンドラを呼び出すヘルパーを提供する。
+//! 状態更新ループ全体の配線は `state/store.rs` が担い、本モジュールはハンドラ呼び出しまでに留める。
 //!
-//! S1（#17）マージにより `Node<S>` が `Text`/`TextField`/`Button`/`List` を持つため、
-//! 探索は [`super::screen::Screen::iter`] を介して `Node::Button` のみを対象にする。
-//! [`click_button`] は `Node::List` / `Node::VirtualList` の展開を行わない
-//! **非展開走査**であるため、動的生成子内の `Button` は解決できない
-//! （Issue #487 で顕在化した制約）。この制約を解消する経路は本モジュールが
-//! 新設する [`click_button_at`] を参照。
-//!
-//! Issue #491（REQ-1 / REQ-13）: 動的生成子（`List::expand` / `VirtualList::item`）が
-//! 生成する子ノードは `Screen::iter()` に現れないため、ラベル一致の非展開走査では
-//! 発見できない。[`click_button_at`] はツリー上の位置（`path: &[usize]`）を降下して
-//! 対象ノードへ到達する解決経路を提供する。`path` の意味論はレンダラ側
-//! （`fandhe-render-egui::render_node` / `render_virtual_list`）が構築する
-//! `path` / `child_path` と一致させている: `path[0]` はトップレベルノードの挿入順
-//! index、以降のセグメントは直前ノードが `List` なら `expand(state)` の列挙 index、
-//! `VirtualList` なら絶対項目 index、`Widget`（[`super::widget::Widget`] 実装、
-//! 例 `DialogWidget`）なら `Widget::children(state)` の列挙 index（Issue #739）、
-//! `Row` なら `children` の添字（Issue #1288。`Row` を挟むぶん path が 1 段増える）。
-//! 降下は反復ループで行い（再帰によるスタック枯渇を避ける、A05 対策・
-//! security.md 準拠）、`VirtualList` は該当セグメントの
-//! `item(state, index)` を 1 回だけ呼ぶ（全展開しない、仮想化を維持する）。
-//! 解決した葉ノードのラベルが `label` と一致する場合のみ発火する（描画時と
-//! dispatch 時の状態乖離による誤発火を防ぐ整合性ガード、A08 対策）。
-//!
-//! TASK-17.2（REQ-17）: `docs/architecture/tv-focus-navigation-architecture.md` §5 が
-//! 定める id 版の決定操作エントリポイント [`activate_focus_at`] を追加した。
-//! `path` 降下ロジックは [`resolve_node_at`] へ抽出し、[`click_button_at`]・
-//! [`activate_focus_at`] の双方が共有する（重複実装を避ける、同節）。`super::focus`
-//! （`FocusRing`）もフォーカス移動解決のたびに同じ降下ロジックを必要とするため、
-//! `resolve_node_at` はモジュール外部（`ui` クレート内）へ `pub(super)` 公開する。
+//! - [`click_button`] は [`super::screen::Screen::iter`] のラベル一致の**非展開走査**であり、
+//!   動的生成子（`List::expand` / `VirtualList::item`）内の `Button` は解決できない。
+//! - [`click_button_at`] はツリー上の位置（`path: &[usize]`）を降下して解決する。`path` は
+//!   レンダラ側（`fandhe-render-egui::render_node` / `render_virtual_list`）の `path` /
+//!   `child_path` と一致させる: `path[0]` はトップレベルノードの挿入順 index、以降は直前ノードが
+//!   `List` なら `expand(state)` の列挙 index、`VirtualList` なら絶対項目 index、
+//!   `Widget`（[`super::widget::Widget`] 実装、例 `DialogWidget`）なら `Widget::children(state)`
+//!   の列挙 index、`Row` なら `children` の添字（`Row` を挟むぶん path が 1 段増える）。
+//! - 降下は反復ループで行い（再帰によるスタック枯渇を避ける、A05 対策）、`VirtualList` は
+//!   該当セグメントの `item(state, index)` を 1 回だけ呼ぶ（全展開しない）。
+//! - 解決した葉ノードのラベルが `label` と一致する場合のみ発火する（描画時と
+//!   dispatch 時の状態乖離による誤発火を防ぐ整合性ガード、A08 対策）。
+//! - 降下は [`resolve_node_at`] に 1 つにまとめ、id 版の決定操作 [`activate_focus_at`]
+//!   （TASK-17.2、`docs/architecture/tv-focus-navigation-architecture.md` §5）と
+//!   `super::focus`（`FocusRing`）も共有する（そのため `pub(super)`）。
 
 use super::node::Node;
 use super::screen::Screen;
@@ -68,10 +52,10 @@ pub(super) fn resolve_node_at<S>(screen: &Screen<S>, path: &[usize], state: &S) 
                 item(state, segment)
             }
             // `Node::Widget`（`DialogWidget` 等）は `Widget::children(state)` が返す
-            // 状態依存の子ノード列（`DialogWidget::content` 等）を降下する（Issue #739）。
+            // 状態依存の子ノード列（`DialogWidget::content` 等）を降下する。
             // これによりダイアログのパネル内ボタンへ `ButtonClickedAt` の path 解決が届く。
             Node::Widget(widget) => widget.children(state).into_iter().nth(segment)?,
-            // `Row`（Issue #1288）は評価済みの子を値で持つ。セグメントは `children` の添字。
+            // `Row` は評価済みの子を値で持つ。セグメントは `children` の添字。
             Node::Row { mut children, .. } => {
                 if segment >= children.len() {
                     return None;
@@ -88,7 +72,7 @@ pub(super) fn resolve_node_at<S>(screen: &Screen<S>, path: &[usize], state: &S) 
 }
 
 /// `path` で指定したツリー上の位置にある `Node::Button` / `Node::IndexedButton` の
-/// `on_click` を、ラベル一致の整合性ガードを通したうえで呼び出す（Issue #491）。
+/// `on_click` を、ラベル一致の整合性ガードを通したうえで呼び出す。
 ///
 /// `path` が空・範囲外・非コンテナ中間ノードを指す・葉ノードのラベルが `label` と
 /// 不一致、のいずれかの場合は状態 `state` を変更せず `false` を返す
@@ -177,9 +161,8 @@ pub fn click_button_at<S>(screen: &Screen<S>, path: &[usize], label: &str, state
 /// `on_click` を、`id`（`WidgetId`）一致の整合性ガードを通したうえで呼び出す
 /// （TASK-17.2 / REQ-17、`docs/architecture/tv-focus-navigation-architecture.md` §5）。
 ///
-/// [`click_button_at`]（ラベル版、既存 API・非破壊で温存）と並置する id 版であり、
-/// `path` 降下ロジックは共通の内部ヘルパー [`resolve_node_at`] を共有する
-/// （重複実装を避ける、Codex レビュー 3 巡目 P1 指摘対応）。
+/// [`click_button_at`]（ラベル版）と並置する id 版であり、`path` 降下ロジックは
+/// 共通の内部ヘルパー [`resolve_node_at`] を共有する。
 ///
 /// プラットフォームレイヤ（Android TV）が決定ボタン（`KEYCODE_DPAD_CENTER` 等）を
 /// 受信した際、`super::focus::FocusRing::current`（`FocusEntry { path, id }`）を
@@ -233,27 +216,22 @@ pub fn activate_focus_at<S>(
 }
 
 /// `path` で指定したツリー上の位置にある `Node::Widget`（`Checkbox` / `ToggleSwitch` /
-/// `Slider` / `RadioButton` / `Menu` / `Tabs`）へ値変更を反映する（Issue #805 / 親 #804）。
+/// `Slider` / `RadioButton` / `Menu` / `Tabs`）へ値変更を反映する。
 ///
 /// `click_button_at` / `activate_focus_at` と同じく `path` 降下は共通ヘルパー
 /// [`resolve_node_at`] へ委譲する。[`activate_focus_at`]（`ButtonActivatedAt` の id
 /// ガード）と対称に、解決した `Node::Widget` の [`super::widget::Widget::id`] が
 /// 引数 `id` と一致する場合のみ [`super::widget::Widget::apply_value`] を呼ぶ
-/// （id ガードは本関数が一元的に持ち、`apply_value` 側には持たせない）。`path` が
-/// 空・範囲外・非コンテナ中間ノードを指す・解決した葉ノードが `Node::Widget` でない・
-/// `id` 不一致・ウィジェットが無効化中（`interaction_state().disabled`）・`apply_value` が
-/// 型不一致や値の不正（`Slider` の `NaN` 等）を検出した、
-/// のいずれかの場合は状態 `state` を変更せず `false` を返す（panic を API 契約にしない、
-/// coding-rust.md のエラーハンドリング方針）。
+/// （id ガードは本関数が一元的に持ち、`apply_value` 側には持たせない）。
 ///
-/// `RadioButton` は `id` ガード通過後、`apply_value` 内部でさらに `WidgetValue::Index`
-/// と自身の `value()` の一致も見るため、id → index の二段ガードになる
-/// （グループ内の他の選択肢の `RadioButton` が誤って自分の値を書かないための追加防御）。
-///
-/// `path` の解決は描画時と `dispatch` 時の状態乖離（動的生成子の展開結果が変わる等）が
-/// あり得るため、誤反映の最終防御は本関数の `id` ガードと各ウィジェットの `apply_value`
-/// 実装が持つ型・値のガードの両方で担う（`click_button_at` のラベルガードと同じ
-/// 整合性検証の思想、A08 対策）。
+/// - 戻り値: `path` が空・範囲外・非コンテナ中間ノードを指す・解決した葉ノードが
+///   `Node::Widget` でない・`id` 不一致・ウィジェットが無効化中（`interaction_state().disabled`）・
+///   `apply_value` が型不一致や値の不正（`Slider` の `NaN` 等）を検出した、のいずれかの場合は
+///   状態 `state` を変更せず `false`（panic を API 契約にしない）。
+/// - `RadioButton` は `apply_value` 内部でさらに `WidgetValue::Index` と自身の `value()` の
+///   一致も見る id → index の二段ガード（グループ内の他の選択肢が自分の値を書かないため）。
+/// - 描画時と `dispatch` 時の状態乖離があり得るため、誤反映の最終防御は本関数の `id` ガードと
+///   各ウィジェットの `apply_value` の型・値のガードの両方で担う（A08 対策）。
 pub fn set_widget_value_at<S>(
     screen: &Screen<S>,
     path: &[usize],
@@ -266,9 +244,8 @@ pub fn set_widget_value_at<S>(
     };
 
     match node {
-        // 無効化中のウィジェットは値変更を受け付けない（各ウィジェットの `apply_input` が
-        // disabled 中は入力を無視する既存契約と揃える。描画後に無効化された部品へ遅延
-        // イベントが届いた場合の誤反映も防ぐ、PR #808 codex-review P1 対応）。
+        // 無効化中のウィジェットは値変更を受け付けない（`apply_input` が disabled 中は
+        // 入力を無視する契約と揃え、描画後に無効化された部品への遅延イベントも防ぐ）。
         Node::Widget(widget) if widget.id() == id && !widget.interaction_state().disabled => {
             widget.apply_value(state, value)
         }
@@ -285,7 +262,7 @@ pub fn set_widget_value_at<S>(
 /// `Node::IndexedButton` はトップレベルに直接配置された場合のみ本関数で解決できる
 /// （`Screen::iter()` の非展開走査対象であるため）。動的生成子
 /// （`List::expand` / `VirtualList::item`）が生成した子ノードの解決は
-/// [`click_button_at`] を使うこと（Issue #491、モジュール冒頭のコメント参照）。
+/// [`click_button_at`] を使うこと（モジュール冒頭のコメント参照）。
 ///
 /// # Examples
 ///
@@ -350,7 +327,7 @@ pub fn click_button<S>(screen: &Screen<S>, label: &str, state: &mut S) -> bool {
 }
 
 /// `screen` の [`Screen::back_handler`]（`.on_back()` で設定したハンドラ）を発火する
-/// （Issue #726、`click_button` と同型の窓口）。
+/// （`click_button` と同型の窓口）。
 ///
 /// プラットフォームレイヤが OS の戻る操作（macOS/Linux/Windows の Esc、Android の
 /// バックキー）を検知し、`crate::state::Event::BackRequested` 経由で呼ばれる想定
@@ -374,7 +351,7 @@ mod tests {
 
     /// テスト用の最小状態: ボタン押下回数を数えるカウンタ。
     ///
-    /// `agreed` / `level` / `choice` は `set_widget_value_at`（Issue #805）の
+    /// `agreed` / `level` / `choice` は `set_widget_value_at` の
     /// テスト専用フィールドで、それぞれ `Checkbox` / `ToggleSwitch`、`Slider`、
     /// `RadioButton` の書き込み先として使う。
     #[derive(Default)]
@@ -456,7 +433,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `click_button_at`（Issue #491）のテスト。
+    // `click_button_at` のテスト。
     // ------------------------------------------------------------------
 
     /// 動的生成子（`List` / `VirtualList`）を持つテスト用状態。項目ごとに値を持ち、
@@ -731,8 +708,7 @@ mod tests {
         assert_eq!(state.count, 0);
     }
 
-    /// `.on_back()` で設定したハンドラが `request_back` から発火することを検証する
-    /// （Issue #726）。
+    /// `.on_back()` で設定したハンドラが `request_back` から発火することを検証する。
     #[test]
     fn request_back_invokes_handler_when_set() {
         let screen: Screen<Counter> = Screen::new("test").on_back(decrement);
@@ -760,7 +736,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `Node::Widget` の子降下（Issue #739）。
+    // `Node::Widget` の子降下。
     // ------------------------------------------------------------------
 
     fn is_dialog_open(state: &Counter) -> bool {
@@ -782,7 +758,7 @@ mod tests {
     }
 
     /// `resolve_node_at` が `Node::Widget`（`DialogWidget`）経由でパネル内の
-    /// `Button` へ降下し、`click_button_at` が発火できることを検証する（Issue #739）。
+    /// `Button` へ降下し、`click_button_at` が発火できることを検証する。
     #[test]
     fn click_button_at_resolves_button_inside_dialog_widget_children() {
         use crate::DialogWidget;
@@ -811,7 +787,7 @@ mod tests {
         assert_eq!(state.count, 2);
     }
 
-    /// PR #792 codex-review 指摘 A: `set_disabled(true)` の開状態 `DialogWidget` は
+    /// `set_disabled(true)` の開状態 `DialogWidget` は
     /// `children` が空を返すため、`resolve_node_at` が子へ降下できず
     /// `click_button_at` は発火しない（disabled 中はすべての入力を無視する契約を
     /// 子ハンドラにも及ぼす）。
@@ -842,7 +818,7 @@ mod tests {
         assert_eq!(state.count, 1);
     }
 
-    // --- set_widget_value_at（Issue #805） ---
+    // --- set_widget_value_at ---
 
     fn get_agreed(state: &Counter) -> bool {
         state.agreed
@@ -1101,7 +1077,7 @@ mod tests {
     }
 
     /// id 不一致の場合は `false` を返し、状態を変更しないことを確認する
-    /// （`activate_focus_at` と対称の id ガード、レビュー指摘対応）。
+    /// （`activate_focus_at` と対称の id ガード）。
     #[test]
     fn set_widget_value_at_returns_false_when_id_mismatch() {
         let screen: Screen<Counter> =
@@ -1120,7 +1096,7 @@ mod tests {
         assert!(!state.agreed);
     }
 
-    /// 無効化中のウィジェットには値変更を適用しない（PR #808 codex-review P1）。
+    /// 無効化中のウィジェットには値変更を適用しない。
     #[test]
     fn set_widget_value_at_returns_false_when_widget_disabled() {
         let mut toggle = super::super::toggle_switch::ToggleSwitch::bound(
@@ -1146,7 +1122,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // `Row` / `CellButton`（Issue #1288）のテスト。
+    // `Row` / `CellButton` のテスト。
     // ------------------------------------------------------------------
 
     #[derive(Default)]

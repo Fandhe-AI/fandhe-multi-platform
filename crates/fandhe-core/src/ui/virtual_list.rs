@@ -1,45 +1,36 @@
-//! 可視範囲算出（TASK-5.5-S2 / REQ-5、Issue #85）。
+//! 可視範囲算出（TASK-5.5-S2 / REQ-5）。
 //!
-//! 親 issue #83（リスト仮想化・再利用機構実装）の分解 sub-issue（2/5）。
-//! S1（`docs/architecture/list-virtualization-architecture.md`、#84）が定めた
-//! §3.2〜3.3 の契約（算出式・境界条件表・型シグネチャ）をそのまま実装する。
+//! `docs/architecture/list-virtualization-architecture.md` §3.2〜3.3 の契約
+//! （算出式・境界条件表・型シグネチャ）を実装する。
 //!
 //! [`compute_visible_range`] はスクロール位置・ビューポート寸法・項目数という
 //! 数値のみを入力にとる純粋関数であり、状態 `S` にもプラットフォーム（egui 等の
-//! 描画基盤）にも依存しない（S1 設計文書 §3.1 のレイヤ分界判断）。呼び出し文脈は
-//! プラットフォームレイヤ（`fandhe-render-egui` では `egui::ScrollArea`）が
-//! ビューポート実寸・現在のスクロールオフセットを取得し、本関数へ渡して
-//! 描画すべき index 範囲を得る想定であり、`fandhe-render-egui::render_screen` への
-//! 実配線は Issue #487（親 issue #83 の残課題）で完了した
-//! （`crates/fandhe-render-egui/src/render.rs` の `render_virtual_list` 参照）。
+//! 描画基盤）にも依存しない（設計文書 §3.1 のレイヤ分界）。プラットフォームレイヤ
+//! （`fandhe-render-egui` の `render_virtual_list`）がビューポート実寸・現在の
+//! スクロールオフセットを渡し、描画すべき index 範囲を得る。
 //!
-//! **呼び出し側の前提（S5 / `scroll` モジュールとの契約）**: `scroll_offset` は
+//! **呼び出し側の前提（`scroll` モジュールとの契約）**: `scroll_offset` は
 //! 呼び出し側が [`crate::clamp_scroll_offset`] で事前にクランプ済みであることを
 //! 推奨する。本関数自身も末尾超過・負値・非有限値を安全側の範囲へ丸めるため panic
 //! はしないが、`clamp_scroll_offset` を経由しない生の `ScrollArea` オフセットを
 //! 直接渡すと「末尾超過時に空範囲を返す」（クランプ済みなら最終ページを返す設計と
-//! 異なる）挙動になり得る。`render_virtual_list`（Issue #487）は両関数を
+//! 異なる）挙動になり得る。`render_virtual_list` は両関数を
 //! この順序（`clamp_scroll_offset` → `compute_visible_range`）で組み合わせて呼ぶ。
-//!
-//! 実装は S4（性能確認テスト、#87）が契約固定のために自己完結実装していた
-//! テスト内ヘルパー（`tests/virtual_list_perf.rs`）をそのまま移植したものであり、
-//! 同テストは本モジュールの呼び出しへ置き換え済み（S2 マージ後の置き換え、
-//! 同ファイルの関数コメント参照）。
 //!
 //! [`grid_item_range`] は Grid 軸（`Axis::Grid { columns }`）専用の付随変換で、
 //! [`compute_visible_range`] が返す「可視行範囲」を「可視項目 index 範囲」へ写す。
-//! TV 側・非 TV 側の Grid 描画経路が二重実装していたものを Issue #557 で本モジュールへ
-//! 集約した（`fandhe-render-egui` の `render_virtual_list_grid` / `tv_focus` 参照）。
+//! TV 側・非 TV 側の Grid 描画経路が共有する（`fandhe-render-egui` の
+//! `render_virtual_list_grid`・`fandhe-gallery` の `demo/tv_focus.rs` 参照）。
 
 /// 可視範囲を表す半開区間。`std::ops::Range<usize>` と同じ意味論を持つが、
 /// ウィンドウイング専用の名前を与えて呼び出し側の意図を明確にする
-/// （S1 設計文書 §3.3）。
+/// （設計文書 §3.3）。
 pub type VisibleRange = std::ops::Range<usize>;
 
 /// スクロール位置・ビューポート寸法・項目数から、描画すべき項目の index 範囲を
 /// 算出する純粋関数。副作用を持たず、状態 `S` にもプラットフォームにも依存しない。
 ///
-/// 算出式（S1 設計文書 §3.2）:
+/// 算出式（設計文書 §3.2）:
 ///
 /// ```text
 /// first = floor(scroll_offset / item_extent)
@@ -51,7 +42,7 @@ pub type VisibleRange = std::ops::Range<usize>;
 /// 項目総数 `len` でクランプした範囲を最終的な可視範囲として返す。
 ///
 /// `item_extent <= 0.0` や `len == 0` はゼロ除算・空範囲として安全側に扱い、
-/// panic しない（境界条件表は S1 設計文書 §3.2、`coding-rust.md` の
+/// panic しない（境界条件表は 設計文書 §3.2、`coding-rust.md` の
 /// エラーハンドリング方針を参照）。負値・`NaN`・無限大の入力も同様に安全側の
 /// 値へ丸め、`f32 → usize` 変換は `saturating_*` 系の演算で行う。
 ///
@@ -108,22 +99,15 @@ pub fn compute_visible_range(
 
 /// Grid 軸（`Axis::Grid { columns }`）における「可視行範囲」を「可視項目 index 範囲」へ
 /// 変換する純関数。呼び出し側は [`compute_visible_range`] の戻り値（行単位で
-/// 算出した `row_range`）をそのまま `row_range` 引数へ渡す想定であり、両関数を
-/// この順序（`compute_visible_range` → `grid_item_range`）で組み合わせて使う契約は
-/// モジュール冒頭 doc の呼び出し順契約と同じ位置づけである。
+/// 算出した `row_range`）をそのまま渡し、`compute_visible_range` → `grid_item_range`
+/// の順で組み合わせる。
 ///
-/// `row_range.start`/`end` はそれぞれ `columns` 倍することで項目 index に写るが、
-/// 行数・列数がともに巨大な場合（`VirtualList` は巨大な論理件数を遅延処理する API で
-/// あり、境界条件表・panic を契約にしない方針、`.claude/rules/coding-rust.md` の
-/// エラーハンドリング規約）、素の乗算は `usize` を overflow しうる。乗算は
-/// `saturating_mul` で飽和させ、さらに項目総数 `total_len` へクランプする
-/// （末尾行の端数を取りこぼさないためのクランプでもある）。
-///
-/// `columns = 0` は panic せず空範囲（`0..0` 相当、`total_len` へのクランプにより
-/// 常に `start == end == 0`）を返す。ただし通常の呼び出し側は
-/// `rows = total_len.div_ceil(columns)` の算出にも `columns.max(1)` のガードを
-/// 必要とするため、このガードは呼び出し側に残す設計であり、本関数のガードは
-/// あくまでガードを経由しない直接呼び出しに対する安全網である。
+/// - `row_range.start`/`end` を `columns` 倍して項目 index に写す。行数・列数が巨大だと
+///   素の乗算は `usize` を overflow しうるため `saturating_mul` で飽和させ、さらに
+///   項目総数 `total_len` へクランプする（末尾行の端数を取りこぼさないためでもある）。
+/// - `columns = 0` は panic せず空範囲（`0..0` 相当、`total_len` へのクランプにより
+///   常に `start == end == 0`）を返す。`rows = total_len.div_ceil(columns)` の算出に要る
+///   `columns.max(1)` のガードは呼び出し側に残し、本関数のガードは直接呼び出しへの安全網とする。
 ///
 /// # Examples
 ///
@@ -143,7 +127,7 @@ pub fn grid_item_range(row_range: &VisibleRange, columns: usize, total_len: usiz
 mod tests {
     use super::*;
 
-    /// 境界条件表（S1 設計文書 §3.2）: 空リストは空範囲を返す。
+    /// 境界条件表（設計文書 §3.2）: 空リストは空範囲を返す。
     #[test]
     fn empty_list_returns_empty_range() {
         assert_eq!(compute_visible_range(600.0, 0.0, 40.0, 0, 3), 0..0);

@@ -1,21 +1,10 @@
 //! スタック・グリッドレイアウトウィジェット `Stack<S>` / `Grid<S>`
-//! （TASK-8.3-S43 / REQ-8 / REQ-9、Issue #138）。
+//! （TASK-8.3-S43 / REQ-8 / REQ-9）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の 43/60。
-//! スタック・グリッドレイアウトの API 設計・基本描画を担い、
-//! `Widget<S>` トレイト（TASK-8.3-S2 / #97）と、先行のコンテナ型
-//! [`super::scroll_view::ScrollView`]（S40 / #135、単一子コンテナ）が確立した
-//! パターンを踏襲し、**本ウィジェットセット初の複数子コンテナ**として `Widget<S>` を
-//! 実装する具体型 [`Stack`] / [`Grid`] を新設して基本描画（sync_from_state /
-//! measure / paint / hit_test / accessibility_role）まで実装する。
-//!
-//! `ScrollView` のモジュール doc がスコープ外 (d)「複数子コンテンツ（スタック
-//! レイアウトとの合成で扱う）」として本系列へ明示的に委ねていた受け皿である。
-//!
-//! 主軸方向の語彙は新設せず、[`super::layout::FlexDirection`]（`ui` 層へ
-//! 再 export 済み）を再利用する。ただし `ui::layout::LayoutTree`（taffy ラッパ、S4 /
-//! #99）は `Widget<S>` と未配線のため、`ScrollView` と同じく `measure`
-//! ベースの自前配置とし、taffy 統合は行わない（スコープ外 (d) 参照）。
+//! 複数の子を持つ `Widget<S>` コンテナ。基本描画（sync_from_state / measure / paint /
+//! hit_test / accessibility_role）を実装する。主軸方向は [`super::layout::FlexDirection`]
+//! を再利用する。`ui::layout::LayoutTree`（taffy）は `Widget<S>` と未配線のため、
+//! [`super::scroll_view::ScrollView`] と同じく `measure` ベースの自前配置とする。
 //!
 //! - spacing・available の非有限値（NaN/inf）・負値は構築時・使用時に安全側
 //!   （`0.0`）へ丸め、ゼロ除算・inf 伝播・panic を排除する（OWASP A04 相当、
@@ -23,13 +12,10 @@
 //!   排除する。
 //! - 子計測・集計値の緩和制約・上限には `f32::MAX` ではなく有限定数
 //!   [`MAX_CONTENT_EXTENT`] を使う（[`super::scroll_view`] と同じ安全側判断）。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3
-//!   バックエンドのプレースホルダ契約に波及するため安全側に倒す判断は先行
-//!   ウィジェットと同じ）。**コンテナ自身は `PaintCommand` を一切出力しない**
-//!   （透明コンテナ。自前の `Text` を出さないことで外部由来文字列をヘッドレス
-//!   出力へ流さない、OWASP A03 対策）。子の `paint` 結果を宣言順に連結するのみ。
-//! - 描画クリッピングは `PaintCommand` に座標・クリップ矩形が表現できないため
-//!   扱わない（S40 と同じ判断、スコープ外 (e) 参照）。
+//! - `PaintCommand` は拡張しない（3 バックエンドのプレースホルダ契約に波及するため）。
+//!   **コンテナ自身は `PaintCommand` を一切出力しない**（透明コンテナ。自前の `Text` を
+//!   出さないことで外部由来文字列をヘッドレス出力へ流さない、OWASP A03 対策）。
+//!   子の `paint` 結果を宣言順に連結するのみ。
 //!
 //! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
 //! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
@@ -37,24 +23,15 @@
 //! を要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この
 //! 契約を変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に
-//! 記録する）:
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
 //! (a) インタラクション状態・イベント処理の実配線（S44 / #139）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S45 / #140）、
+//! (b) テスト網羅拡充（S45 / #140。`WidgetCatalog` へは登録済み、`catalog.rs` 参照）、
 //! (c) アラインメント（主軸/交差軸の寄せ）・子ごとの伸縮比（flex weight）・
 //! セルスパン・行列個別 spacing 等の拡張 API、
-//! (d) `ui::layout::LayoutTree`（taffy）と `Widget<S>` 計測の統合（既存の未配線
-//! 事項。既存 Issue の有無を確認のうえユーザー承認を得てから追記・起票）、
-//! (e) 描画クリッピング（`PaintCommand` 拡張は 3 バックエンド契約に波及するため
-//! 安全側に見送り）、
+//! (d) `ui::layout::LayoutTree`（taffy）と `Widget<S>` 計測の統合、
+//! (e) 描画クリッピング（`PaintCommand` に座標・クリップ矩形が表現できず、拡張は
+//! 3 バックエンド契約に波及するため安全側に見送り）、
 //! (f) reconcile パス未配線の既知契約（既存契約を変更しない）。
-//!
-//! TASK-8.4-S15（REQ-8 / REQ-2、#171）で `crate::token::SpacingValue`
-//! （デザイントークン基盤、TASK-8.4）を受け取る `with_spacing_token` を
-//! [`Stack`] / [`Grid`] へ追加した。内部では既存の [`Stack::with_spacing`] /
-//! [`Grid::with_spacing`]（[`normalize_non_negative`] による正規化）へ委譲する
-//! （トークン値は構築時点で有限・非負が検証済みのため、正規化は防御の多重化に
-//! 留まる）。
 
 use super::layout::FlexDirection;
 use super::node::Node;
@@ -162,7 +139,7 @@ impl<S: 'static> Stack<S> {
     }
 
     /// 子同士の間隔をスペーシングトークン（[`crate::token::SpacingValue`]）から
-    /// 設定するビルダーメソッド（TASK-8.4-S15、#171）。内部では
+    /// 設定するビルダーメソッド（TASK-8.4-S15）。内部では
     /// [`Self::with_spacing`] へ委譲する（トークン値は構築時点で有限・非負が
     /// 検証済みのため、[`normalize_non_negative`] は防御の多重化に留まる）。
     pub fn with_spacing_token(self, spacing: crate::token::SpacingValue) -> Self {
@@ -290,8 +267,8 @@ impl<S: 'static> Widget<S> for Stack<S> {
     /// 受け取った `size`（レイアウトエンジンから渡される割り当て済みサイズ）
     /// 自体も非有限値・負値を取りうるため、`child.measure` へ渡す前に
     /// [`Self::normalized_available`] で正規化する（`Stack::measure` /
-    /// `Grid::paint` と同じ安全側判断。Bugbot 指摘: 正規化前の `size` を
-    /// そのまま子測定へ渡すと不正な割り当てサイズが子制約に伝播する）。
+    /// `Grid::paint` と同じ安全側判断。正規化前の `size` をそのまま子測定へ
+    /// 渡すと不正な割り当てサイズが子制約に伝播する）。
     fn paint(&self, origin: (f32, f32), size: Measurement) -> Vec<PaintCommand> {
         if self.children.is_empty() {
             return Vec::new();
@@ -779,7 +756,7 @@ mod tests {
 
     #[test]
     fn stack_with_spacing_token_matches_raw_f32_equivalent() {
-        // TASK-8.4-S15（#171）: トークン型ビルダーと生 f32 ビルダーの同値性検証。
+        // TASK-8.4-S15: トークン型ビルダーと生 f32 ビルダーの同値性検証。
         let spacing = crate::token::SpacingValue::new(8.0).expect("正当な値");
         let from_token: Stack<ProfileState> =
             Stack::new(WidgetId::from_raw(35)).with_spacing_token(spacing);
@@ -953,7 +930,7 @@ mod tests {
     /// `Stack::paint` へ渡される `size`（レイアウトエンジンが割り当てた
     /// サイズ）自体が非有限値・負値のとき、正規化せずそのまま
     /// `child.measure` の制約へ渡すと不正な値が子へ伝播する
-    /// （Bugbot 指摘・Low 重大度の回帰防止）。`Stack::measure` /
+    /// （回帰防止）。`Stack::measure` /
     /// `Grid::paint` と同じく [`Self::normalized_available`] で丸めてから
     /// 子制約として使うことを、制約を echo するプローブで直接検証する。
     #[test]
@@ -1076,7 +1053,7 @@ mod tests {
 
     #[test]
     fn grid_with_spacing_token_matches_raw_f32_equivalent() {
-        // TASK-8.4-S15（#171）: トークン型ビルダーと生 f32 ビルダーの同値性検証。
+        // TASK-8.4-S15: トークン型ビルダーと生 f32 ビルダーの同値性検証。
         let spacing = crate::token::SpacingValue::new(4.0).expect("正当な値");
         let from_token: Grid<ProfileState> =
             Grid::new(WidgetId::from_raw(36)).with_spacing_token(spacing);

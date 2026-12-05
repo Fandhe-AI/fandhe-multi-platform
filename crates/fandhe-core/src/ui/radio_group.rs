@@ -1,33 +1,22 @@
 //! ラジオボタン（グループ）ウィジェットの状態・イベント処理実装
-//! （TASK-8.3-S23 / REQ-8、Issue #118）。
+//! （TASK-8.3-S23 / REQ-8）。
 //!
-//! `TextFieldWidget`（#109）・`Checkbox`（#115）と同じ判断（既存 main の公開 API のみに
-//! 依存する自己完結実装とし、`radio_button::RadioButton` との型統合は別作業に委ねる）を
-//! 踏襲し、[`Widget<S>`] を実装する最小のラジオボタングループ型
-//! [`RadioGroupWidget`] として実装する（`measure` / `paint` は暫定実装）。
-//!
-//! **命名の衝突回避**（`.claude/rules/out-of-scope-tracking.md` 隣接の設計判断）:
-//! `radio_button::RadioButton<S>` との file-add 衝突を避けるため、本ファイルは
-//! `radio_group.rs`、型名は `RadioGroupWidget<S>` / `RadioGroupInput` とする
-//! （`TextInput`/`TextFieldWidget` が採った分離と同じ判断）。`radio_button::RadioButton`
-//! との型統合は行わない。
-//!
-//! ラジオボタンはチェックボックスと異なり**グループ内排他選択**が本質のため、
-//! チェックボックスのような単一トグル型ではなく、選択肢一覧を丸ごと保持する
-//! グループ単位のウィジェットとして実装する。以下を本 issue の設計判断とする。
+//! [`Widget<S>`] を実装する自己完結のグループ型 [`RadioGroupWidget`]
+//! （`measure` / `paint` は暫定実装）。`radio_button::RadioButton<S>` とは型統合しないため、
+//! ファイル名・型名を `radio_group.rs` / `RadioGroupWidget<S>` / `RadioGroupInput` に分ける。
+//! **グループ内排他選択**が本質のため、単一トグル型ではなく選択肢一覧を丸ごと保持する。
 //!
 //! - 排他選択の SSOT はアプリ状態 `S`（選択インデックス、`Option<usize>`）に置く
 //!   （設計文書 §3 二層モデル）。ウィジェットは表示キャッシュ（`cached_selected`）
 //!   のみを保持し、`&mut S` には触れない。編集バッファ・dirty 管理は不要
 //!   （`bool`/`index` に中間編集状態がないため `TextFieldWidget` の stale
-//!   blur-commit 問題は構造的に発生しない、`Checkbox` S20 と同じ判断）。
+//!   blur-commit 問題は構造的に発生しない、`Checkbox` と同じ判断）。
 //! - 選択確定（ポインタ・キーボードいずれも）は既存の
 //!   [`crate::state::Event::ButtonClicked`]（選択肢ラベル）を返すのみとし、widget 層は
 //!   `&mut S` に一切触れない（`TextFieldWidget::commit_if_changed` /
 //!   `PointerDispatcher` と同じブリッジ設計。状態書き換えの単一ソースを
 //!   `StateStore::dispatch` に保つ）。専用バリアント `Event::RadioSelected` の新設・
-//!   `WidgetId` ベースディスパッチ統合は本 issue のスコープ外とする
-//!   （PR 本文に記録、`.claude/rules/out-of-scope-tracking.md` 準拠）。
+//!   `WidgetId` ベースディスパッチ統合はスコープ外（下記）。
 //! - 範囲外インデックス（`options.len()` 以上）は `None` へ安全側でクランプし、
 //!   panic させない（`.claude/rules/coding-rust.md` のエラーハンドリング方針）。
 //! - 選択肢は縦積みの行（1 行高さの暫定近似）として扱い、[`RadioGroupWidget::option_at`]
@@ -46,12 +35,12 @@
 //!   常に `None` を返す（panic させない）。
 //!
 //! **未配線の契約**（[`super::widget`] モジュール doc 参照）: reconcile パス
-//! （`&mut self` を `Node::Widget` へ届ける経路）は S3 以降も未確立であり、本モジュールの
+//! （`&mut self` を `Node::Widget` へ届ける経路）は未確立であり、本モジュールの
 //! `sync_from_state` は現時点でユニットテストからのみ駆動される。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
+//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）:
 //! `Event::RadioSelected` 専用バリアントの新設・`WidgetId` ベースディスパッチ統合、
-//! S22（#117）マージ後の型統合、実描画確認（フォーカスリング等の視覚表現）。
+//! `radio_button::RadioButton`（S22 / #117）との型統合、実描画確認（フォーカスリング等の視覚表現）。
 
 use crate::state::{Event, ReadFn};
 
@@ -93,7 +82,7 @@ fn clamp_index(index: Option<usize>, len: usize) -> Option<usize> {
     index.filter(|&i| i < len)
 }
 
-/// ラジオボタングループへのキーボード入力を表す列挙（本 issue の核心）。
+/// ラジオボタングループへのキーボード入力を表す列挙。
 ///
 /// 外部由来の生キーコード・文字列を一切扱わず、意味づけ済みの列挙のみで構成する
 /// ことで OWASP A03（インジェクション）対策を型レベルで担保する
@@ -265,7 +254,7 @@ impl<S> RadioGroupWidget<S> {
         clamp_index(Some(index), self.options.len())
     }
 
-    /// ポインタ押下を記録する（本 issue の核心）。
+    /// ポインタ押下を記録する。
     ///
     /// `option_at` で解決した行を `pressed_option` として追跡し、この時点ではまだ
     /// 確定イベントを発火しない（確定は [`Self::release`] が同一選択肢上でのみ行う）。
@@ -279,7 +268,7 @@ impl<S> RadioGroupWidget<S> {
     }
 
     /// ポインタ解放を処理し、press 時と同一選択肢上での release のみ確定イベントを
-    /// 発火する（本 issue の核心）。
+    /// 発火する。
     ///
     /// press → 領域外へ exit（[`Self::cancel_press`]）→ release という経路では
     /// `pressed_option` が既に `None` のため発火しない。press した選択肢と異なる
@@ -290,7 +279,7 @@ impl<S> RadioGroupWidget<S> {
     /// 確定イベントを発火する分岐では `focused_index` も確定した選択肢へ同期する
     /// （roving focus とポインタ確定の位置がずれると、直後の `FocusNext` /
     /// `FocusPrev` / `Select` がポインタ操作前のフォーカス位置から動作してしまう
-    /// ため。Bugbot 指摘「Pointer select skips focus update」対応）。
+    /// ため）。
     pub fn release(
         &mut self,
         point: (f32, f32),
@@ -340,7 +329,7 @@ impl<S> RadioGroupWidget<S> {
         }
     }
 
-    /// キーボード操作を処理する（本 issue の核心、WAI-ARIA ラジオグループ準拠の
+    /// キーボード操作を処理する（WAI-ARIA ラジオグループ準拠の
     /// 最小実装）。
     ///
     /// `focused`（グループがフォーカス保持）かつ非 disabled のときのみ受け付ける。
@@ -655,7 +644,7 @@ mod tests {
 
     #[test]
     fn press_then_release_on_same_option_updates_focused_index() {
-        // Bugbot 指摘「Pointer select skips focus update」の回帰テスト。
+        // 回帰テスト。
         // ポインタで選択肢を確定した後、roving focus がその選択肢へ追従していないと
         // 直後の FocusNext/FocusPrev/Select がポインタ操作前の位置から動作してしまう。
         let mut group: RadioGroupWidget<FormState> = RadioGroupWidget::new_static(
