@@ -1,8 +1,7 @@
-//! iOS 向け画面スリープ抑止実装（Issue #1279）。`UIApplication.idleTimerDisabled`
+//! iOS 向け画面スリープ抑止実装。`UIApplication.idleTimerDisabled`
 //! （`ios/fandhe_ios_screen_wake_lock.m`、本 crate の `build.rs` が iOS ターゲットで
 //! コンパイルする）を `unsafe extern "C"` 2 関数で書く / 読む。`unsafe` はこの呼び出しに閉じ
-//! `// SAFETY:` で契約を明記する。`driver.rs` の iOS 経路が `implementation()`
-//! を呼ぶ（dispatch・共通コア画面は #1278 で確定済みで触らない）。
+//! `// SAFETY:` で契約を明記する。`driver.rs` の iOS 経路が `implementation()` を呼ぶ。
 //!
 //! # 状態
 //!

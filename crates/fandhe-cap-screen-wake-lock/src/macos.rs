@@ -1,4 +1,4 @@
-//! macOS 向け画面スリープ抑止実装（Issue #1278）。IOKit の電源アサーション
+//! macOS 向け画面スリープ抑止実装。IOKit の電源アサーション
 //! （`macos/fandhe_macos_screen_wake_lock.m`、本 crate の `build.rs` が macOS ターゲットで
 //! コンパイル・リンクする）を `unsafe extern "C"` 2 関数で取る / 外す。`unsafe` は
 //! この呼び出しに閉じ `// SAFETY:` で契約を明記する（`fandhe-cap-background-task` の `macos.rs` と同型、

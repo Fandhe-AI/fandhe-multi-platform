@@ -1,5 +1,4 @@
-//! serial-port の Web 経路（Web Serial API の `navigator.serial.requestPort()` と、選んだ 1 ポートでの 1 行の往復。
-//! 旧 #672、#1511 で `fandhe-web-dom` から移した）。
+//! serial-port の Web 経路（Web Serial API の `navigator.serial.requestPort()` と、選んだ 1 ポートでの 1 行の往復）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ呼び出し（[`start`]）を使う。
 //! - 公開入口: `driver::begin_serial_port` が [`begin_public`] で呼び、結果を `driver::bridge::SLOT` へ置く

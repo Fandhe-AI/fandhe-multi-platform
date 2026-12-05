@@ -1,4 +1,4 @@
-//! macOS 向けシリアルポート実装（Issue #670、親 #131）。`macos/fandhe_macos_serial_port.m`
+//! macOS 向けシリアルポート実装。`macos/fandhe_macos_serial_port.m`
 //! （IOKit の列挙と POSIX 端末入出力。`build.rs` が macOS ターゲットの
 //! コンパイルし IOKit をリンクする）を `unsafe extern "C"` 5 関数で呼ぶ。`unsafe` はこの FFI 呼び出しと
 //! ハンドルの所有に閉じ `// SAFETY:` で契約を明記する（coding-rust.md の FFI 例外規定）。

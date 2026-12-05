@@ -1,4 +1,4 @@
-//! Windows 向け画面スリープ抑止実装（Issue #1278）。Win32 の `SetThreadExecutionState` を
+//! Windows 向け画面スリープ抑止実装。Win32 の `SetThreadExecutionState` を
 //! 呼ぶ（package identity 不要）。`driver.rs` の Windows 経路から使われる。
 //!
 //! # スレッド

@@ -1,4 +1,4 @@
-//! iOS 向けセーフエリア実装（Issue #445、親 #105。#444 のスタブを置き換え）。
+//! iOS 向けセーフエリア実装。
 //! `ios/fandhe_ios_safe_area_insets.m`（key window の `safeAreaInsets`、`build.rs` が iOS
 //! ターゲットでコンパイルする）を `unsafe extern "C"` 1 関数で呼ぶ。
 //! `unsafe` はこの呼び出しに閉じる。`driver` の iOS 経路から呼ばれ、

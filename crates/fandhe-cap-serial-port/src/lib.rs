@@ -1,7 +1,7 @@
-//! serial-port の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。専用ワーカーでシリアルポートの一覧と 1 往復を行う。
+//! serial-port の機能 crate（REQ-21 / TASK-21.4）。専用ワーカーでシリアルポートの一覧と 1 往復を行う。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`serial_port_show_effect`）と、終了処理の登録表（`fandhe_runtime::teardown`）（`shutdown`）。
-//! macOS（IOKit 列挙 + POSIX 端末入出力）と Windows（`GetCommPorts` 系）が実装する。Web（Web Serial）は `web.rs` が実装し（#1511 で `fandhe-web-dom` から移した）、
+//! macOS（IOKit 列挙 + POSIX 端末入出力）と Windows（`GetCommPorts` 系）が実装する。Web（Web Serial）は `web.rs` が実装し、
 //! Promise を返すため [`begin_serial_port`] / [`poll_serial_port`] / [`discard_serial_port`] で使う（同期の [`platform_serial_port`] は wasm32 でも `Unsupported`）。
 //! 守る範囲は固定設定（8N1）・3 秒の期限・開く前の設定の復元・嘘の成功の禁止。守らない範囲は複数プロセスからの同一ポート、待ち切れない OS 呼び出し（終了時は OS が fd を閉じる）。
 //!

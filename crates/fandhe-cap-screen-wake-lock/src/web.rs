@@ -1,4 +1,4 @@
-//! screen-wake-lock の Web 経路（Screen Wake Lock API。旧 #1281、#1512 で `fandhe-web-dom` から移した）。
+//! screen-wake-lock の Web 経路（Screen Wake Lock API）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。sentinel・抑止の希望・世代・購読を **key ごと**に持ち、
 //! 2 つの入口が別の key で使う（資源を共有しない。`contract` の「Web（wasm32）」）。

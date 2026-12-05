@@ -1,11 +1,10 @@
-//! Windows 向けシリアルポート実装（Issue #671、親 #131）。Win32 の COM ポート API
+//! Windows 向けシリアルポート実装。Win32 の COM ポート API
 //! （`GetCommPorts` / `CreateFileW` / `SetCommState` / `SetCommTimeouts` / `PurgeComm` /
 //! `ReadFile` / `WriteFile`）を `windows` クレート経由で呼ぶ。WinRT `SerialDevice` は package
 //! identity が必須のため使わない（unpackaged の exe で動かすため）。
 //!
 //! 呼び出し元: `driver` の Windows 経路が [`implementation`] を呼ぶ。契約の SSOT は
-//! `crate::contract` で、往復ループ `round_trip` は共用でここには持たない。dispatch・
-//! `lib.rs`・共通コアの画面には触らない。
+//! `crate::contract` で、往復ループ `round_trip` は共用でここには持たない。
 //!
 //! # 構成
 //!

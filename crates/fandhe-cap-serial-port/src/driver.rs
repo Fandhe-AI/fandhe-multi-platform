@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #131、Issue #670）型サンプル「シリアルポート」の effect ドライバ。
+//! 型サンプル「シリアルポート」の effect ドライバ。
 //! `fandhe_core::screens::serial_port_show`（端末依存ゼロ）の要求を観測し、結果を
 //! `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
@@ -14,9 +14,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_serial_port`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
-//! 埋める（macOS: `macos`（#670）、Windows: `windows`（#671 が埋める。現状は
-//! `Unsupported` のスタブ））。それ以外（iOS・Android・Linux）は `UnsupportedSerialPorts` 固定で、
+//! [`platform_serial_port`] の cfg 分岐は、各 OS の `implementation()` を持つモジュール（macOS: `macos`、
+//! Windows: `windows`）を呼ぶ。それ以外（iOS・Android・Linux）は `UnsupportedSerialPorts` 固定で、
 //! ダミーの成功実装へは倒さない。Web はブラウザのダイアログで選ぶ別経路（本 crate の `web.rs`）のため、
 //! ネイティブに `WebPick` が来ても OS を呼ばず `Unsupported` で完了する。
 //!
@@ -25,7 +24,7 @@
 //! [`begin_serial_port`] / [`poll_serial_port`] / [`discard_serial_port`] と、DOM 出力の画面用の同名の wasm32 版
 //! `serial_port_show_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge`（wasm32 にだけ置く `RequestSlot`。
 //! ホストのテストでも slot の扱いを確かめるため `test` でもコンパイルする）を使う（`contract` の「Web（wasm32）」）。
-//! Web Serial の呼び出しは本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。`Instant::now()` に届く専用ワーカーと
+//! Web Serial の呼び出しは本 crate の `web.rs`。`Instant::now()` に届く専用ワーカーと
 //! `drive_with` は `cfg(not(target_arch = "wasm32"))` で外し、wasm32 の期限は `performance.now()` で測る。
 //!
 //! # 終了
@@ -477,7 +476,7 @@ pub fn serial_port_show_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("serial-port").on_exit(crate::shutdown);

@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #105、Issue #444）「セーフエリア」の effect ドライバ。
+//! 「セーフエリア」の effect ドライバ。
 //! `crate::contract::SafeAreaSource` を一定間隔で読み、結果を
 //! `fandhe_core::screens::safe_area_insets_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
@@ -7,8 +7,8 @@
 //! OS を読まない。状態が変わらなければ送信を省くが、次の読み取りまでの再描画を必ず予約する
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
-//! dispatch（[`platform_safe_area_insets`]）は全対象 OS の最終形。macOS は `macos.rs`、
-//! iOS は `ios.rs`、Android は `android.rs`、Web は `web.rs`（#447。#1485 で `fandhe-web-dom` から移した）。
+//! dispatch（[`platform_safe_area_insets`]）の行き先は、macOS は `macos.rs`、
+//! iOS は `ios.rs`、Android は `android.rs`、Web は `web.rs`。
 //!
 //! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
 //! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
@@ -178,7 +178,7 @@ mod tests {
     use fandhe_core::screens::safe_area_insets_show::SafeAreaView;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");
