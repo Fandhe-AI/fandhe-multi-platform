@@ -1,4 +1,4 @@
-//! map-view（決まった地点の地図の静止画を 1 枚取得して RGBA 画像で返す）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! map-view（決まった地点の地図の静止画を 1 枚取得して RGBA 画像で返す）の機能 crate（REQ-21 / TASK-21.4）。
 //! 実装は iOS・macOS の MapKit（`MKMapSnapshotter`、`apple.rs` と `apple/fandhe_apple_map_view.m`）のみで、他 OS は `Unsupported`。ライブ地図・ズーム・注釈は扱わない。
 //! 呼び出し元は `fandhe-gallery` の画面登録（`registry.rs` の `effect` 区画）が登録する effect ドライバ（`driver`）。
 //!
@@ -24,7 +24,7 @@ mod error;
 pub use contract::*;
 pub use driver::begin_map_snapshot;
 pub use driver::{platform_map_view, poll_map_snapshot};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::MapViewError;

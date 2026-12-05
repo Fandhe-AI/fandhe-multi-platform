@@ -1,4 +1,4 @@
-//! Android 向け歩数実装（Issue #1249、親 #1119）。`driver.rs::platform_pedometer` の
+//! Android 向け歩数実装。`driver.rs::platform_pedometer` の
 //! Android 経路から呼ばれ、`Sensor.TYPE_STEP_COUNTER`（再起動後の累積歩数）を 1 回だけ
 //! 期限付きで取得する。Java 側は `PedometerHelper`（許可確認・リスナー登録・解除）。
 //!
@@ -232,7 +232,7 @@ mod tests {
     }
 
     /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
-    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Outcome>::new();

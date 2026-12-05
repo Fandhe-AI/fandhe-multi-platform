@@ -1,4 +1,4 @@
-//! iOS 向け歩数実装（Issue #1248、契約と dispatch は #1247）。
+//! iOS 向け歩数実装。
 //! `driver.rs::platform_pedometer` の iOS 経路から呼ばれ、`ios/fandhe_ios_pedometer.m`
 //! （`CMPedometer.queryPedometerData`）を C ABI 経由で呼ぶ。ワーカースレッドでブロッキングに
 //! 1 回取得し、semaphore で `READ_TIMEOUT` まで待つ（継続 push は使わない）。

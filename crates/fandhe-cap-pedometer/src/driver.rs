@@ -1,4 +1,4 @@
-//! Phase 11（親 #1119）型サンプル「歩数」（Issue #1247）の effect ドライバ。
+//! 型サンプル「歩数」の effect ドライバ。
 //! `fandhe_core::screens::pedometer_read`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::Pedometer` で累積歩数を 1 回取得して `CompletionSender` 経由で
 //! 結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)`
@@ -11,8 +11,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_pedometer`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
-//! 埋める（Windows: `windows`、iOS: `ios`（#1248）、Android: `android`（#1249））。それ以外（macOS / Linux）は `UnsupportedPedometer` 固定で、
+//! [`platform_pedometer`] の cfg 分岐が、`implementation()` を持つ OS ごとのモジュール
+//! （Windows: `windows`、iOS: `ios`、Android: `android`）を選ぶ。それ以外（macOS / Linux）は `UnsupportedPedometer` 固定で、
 //! ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;

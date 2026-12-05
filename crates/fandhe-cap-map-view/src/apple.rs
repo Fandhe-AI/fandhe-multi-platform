@@ -1,4 +1,4 @@
-//! macOS / iOS 向け地図スナップショット実装（Issue #273 macOS・#274 iOS）。
+//! macOS / iOS 向け地図スナップショット実装。
 //! `driver.rs` の macOS / iOS 経路から呼ばれ、MapKit 実装
 //! （`apple/fandhe_apple_map_view.m`、本 crate の `build.rs` がコンパイル・
 //! リンクする）を `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこのモジュールの extern 宣言と

@@ -1,9 +1,9 @@
-//! 画面輝度の取得・設定（Phase 11 の拡充ループ、親 #126、Issue #633、対応表
+//! 画面輝度の取得・設定（対応表
 //! `docs/device/capabilities/screen-brightness.json`）。
 //!
 //! 扱う範囲は「アプリが前面にいる間だけ輝度を一時的に上書きする」ことだけ。現在値の読み取り、
 //! 0.0〜1.0 での上書き、解除（利用者の値へ戻す）を持つ。システム設定の輝度は変えない。
-//! 対象は iOS（#634）と Android（#635）。macOS・Web は `no`、Windows は `deferred` のため
+//! 対象は iOS と Android。macOS・Web は `no`、Windows は `deferred` のため
 //! [`UnsupportedScreenBrightness`] を返す。この crate の `driver`が UI スレッドから
 //! 呼び、[`ScreenBrightness::read`] の読み戻しを画面
 //! （`fandhe_core::screens::screen_brightness_show`）へ返す。

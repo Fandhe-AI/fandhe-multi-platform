@@ -1,4 +1,4 @@
-//! Windows 向け歩数実装（Issue #1247）。`driver.rs` の Windows 経路から呼ばれ、
+//! Windows 向け歩数実装。`driver.rs` の Windows 経路から呼ばれ、
 //! WinRT `Windows.Devices.Sensors.Pedometer` から累積歩数を 1 回読む（`Pedometer` トレイトを
 //! 実装。呼び出し側がワーカースレッドで呼ぶ前提）。
 //!

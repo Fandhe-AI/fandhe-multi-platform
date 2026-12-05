@@ -1,8 +1,8 @@
-//! iOS 向け画面輝度実装（Issue #634、親 #126）。`UIScreen.brightness`
-//! （`ios/fandhe_ios_screen_brightness.m`、`build.rs` が 有効時に
+//! iOS 向け画面輝度実装。`UIScreen.brightness`
+//! （`ios/fandhe_ios_screen_brightness.m`、`build.rs` が iOS ターゲットのときだけ
 //! コンパイルする）を `unsafe extern "C"` 3 関数で書く / 読む。`unsafe` はこの呼び出しに閉じ
 //! `// SAFETY:` で契約を明記する。`driver` の iOS 経路が `implementation()`
-//! を呼ぶ（dispatch・共通コア画面・trait 契約は #633 で確定済みで触らない）。
+//! を呼ぶ。
 //!
 //! # 状態とスレッド
 //!

@@ -1,5 +1,5 @@
 //! ノート保存の型サンプル画面（`fandhe_core::screens::storage_note`、端末依存ゼロ）と、`fandhe-device` の
-//! `Storage` を橋渡しする effect ドライバの置き場（Issue #748 以前の Phase 8、Issue #1332 で機能 crate へ移した）。
+//! `Storage` を橋渡しする effect ドライバの置き場。
 //! `fandhe-gallery` の `screens/registry.rs` の `init "storage_note"` 行から [`storage_note_state`] が呼ばれ、
 //! 構築時に 1 度だけ実行される。`fandhe-core` は `fandhe-device` に依存しないため、両者の型を橋渡しするのは
 //! 本モジュールの責務（依存方向は機能 crate → コアの一方向）。
@@ -36,8 +36,8 @@ impl NoteStorage for DeviceNoteStorage {
     }
 }
 
-/// 任意の `Storage` 実装から `StorageNoteState` を構築する（テスト・#750/#751 が
-/// Android/iOS 向け `DataDir` 注入で差し替える入口）。
+/// 任意の `Storage` 実装から `StorageNoteState` を構築する（テストや、Android/iOS 向けに
+/// `DataDir` を注入して差し替える入口）。
 pub fn storage_note_state_with(storage: Box<dyn Storage>) -> StorageNoteState {
     StorageNoteState::with_storage(Box::new(DeviceNoteStorage(storage)))
 }
@@ -141,9 +141,9 @@ mod tests {
         assert!(err.to_string().contains("../x"));
     }
 
-    /// PR #787 Bugbot 指摘: `StorageError::Io` の `Display` は既に「入出力エラー: 」を
-    /// 前置するため、`to_note_storage_error` がそれをそのまま `NoteStorageError::Io` へ
-    /// 格納すると「入出力エラー: 入出力エラー: ...」と二重表示になっていた。
+    /// `StorageError::Io` の `Display` は既に「入出力エラー: 」を前置するため、
+    /// `to_note_storage_error` がそれをそのまま `NoteStorageError::Io` へ格納すると
+    /// 「入出力エラー: 入出力エラー: ...」と二重表示になる。
     #[test]
     fn io_error_prefix_is_not_duplicated() {
         let io_err = std::io::Error::other("disk full");

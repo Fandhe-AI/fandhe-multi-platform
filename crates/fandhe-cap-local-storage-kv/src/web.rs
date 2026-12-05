@@ -1,8 +1,8 @@
-//! local-storage-kv の Web 経路（Issue #987、親 #986。#1490 で `fandhe-web-dom` から機能 crate へ移した）。
+//! local-storage-kv の Web 経路。
 //!
 //! 同期の入口 [`WebLocalStorage`]: `platform_local_storage_kv()` の wasm32 分岐が返し、ブラウザの `localStorage`（同期 API）で
 //! [`Storage`](crate::Storage) を実装する。`#[fandhe::main]`（egui の canvas）のアプリと、DOM 出力のノート保存の画面
-//! （`driver::storage_note_state`）の両方が使う。契約は `contract` のモジュール doc（#1492）。
+//! （`driver::storage_note_state`）の両方が使う。契約は `contract` のモジュール doc。
 //!
 //! `web_sys::Storage`（JS の値。`Send` / `Sync` ではない）を保持すると `Storage: Send + Sync` を満たせないため、
 //! フィールドを持たない型にして、呼び出しのたびに `window().localStorage` から取り直す。
