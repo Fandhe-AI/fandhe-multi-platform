@@ -1,4 +1,4 @@
-//! macOS / iOS 共用の音声再生実装（Issue #267。iOS は #269 が `ios` から使う）。
+//! macOS / iOS 共用の音声再生実装（iOS は `ios` から使う）。
 //! 本 crate の `driver::platform_playback` の macOS・iOS 経路から呼ばれる。
 //! `apple/fandhe_apple_media_playback.m`（`AVAudioPlayer`、`build.rs` の macOS / iOS 分岐がコンパイル）を
 //! C ABI で呼ぶ薄いラッパーで、世代の採番だけを Rust 側で持つ。戻りコードを契約上のエラーへ写す

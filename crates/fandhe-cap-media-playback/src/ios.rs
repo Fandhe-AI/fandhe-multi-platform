@@ -1,4 +1,4 @@
-//! iOS 向け音声再生実装（Issue #269。#267 の枠を埋める）。
+//! iOS 向け音声再生実装。
 //! 本 crate の `driver::platform_playback` の iOS 経路から呼ばれ、macOS と共用の
 //! `apple`（`apple/fandhe_apple_media_playback.m`、`AVAudioPlayer`）を返す。
 //! `fandhe-cap-network-status` の `ios.rs` と同様、Linux ホストの `cargo test` では共用実装が存在しないため、

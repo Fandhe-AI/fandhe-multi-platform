@@ -1,4 +1,4 @@
-//! Windows 向け LAN のサービス探索（mDNS / DNS-SD）実装（Issue #487。親 #109 の windows の子）。
+//! Windows 向け LAN のサービス探索（mDNS / DNS-SD）実装。
 //!
 //! 呼び出し元: `driver.rs` の Windows 経路が [`present`] を呼び、終了時に
 //! [`stop_shared`] を呼ぶ。結果は`driver.rs` の `OBSERVED`（request_id 照合つき）へ足し、完了は

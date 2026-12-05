@@ -1,11 +1,10 @@
-//! アプリ内ブラウザの抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/in-app-browser.json`、
-//! 親 #135、Issue #701）。
+//! アプリ内ブラウザの抽象（対応表 `docs/device/capabilities/in-app-browser.json`）。
 //!
 //! 扱う範囲は「固定の公開 URL を OS のアプリ内ブラウザ（iOS は `SFSafariViewController`、
 //! Android は Custom Tabs）で 1 件開き、利用者が閉じて戻ったことを知る」こと。閲覧内容・遷移先・
 //! 読み込みの成否は扱わない。対象は iOS・Android のみで、macOS・Windows は `Unsupported`、
 //! Web は対象外（`n-a`）。本 crate の effect ドライバ（`driver`）が
-//! 本モジュールの trait を呼び、OS 層（#702 iOS・#703 Android）が実装する。
+//! 本モジュールの trait を呼び、OS 層（iOS・Android）が実装する。
 //!
 //! # 契約
 //!

@@ -1,4 +1,4 @@
-//! media-playback の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! media-playback の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 役割: 同梱 WAV 1 本の再生・一時停止・停止を端末機能として提供する。呼び出し元は画面の effect ドライバ（`driver`）と、フレームワーク外のアプリ（入口関数）。
 //!

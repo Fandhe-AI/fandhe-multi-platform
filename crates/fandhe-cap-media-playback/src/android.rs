@@ -1,4 +1,4 @@
-//! Android 向け音声再生実装（Issue #270、親 #86 の b-android）。
+//! Android 向け音声再生実装。
 //! 本 crate の `driver::platform_playback` の Android 経路から egui スレッドで呼ばれ、
 //! `MediaPlaybackHelper` の static `load` / `control` / `snapshot` / `shutdown`（第 1 引数は Activity）を同期 JNI で呼ぶ
 //! pull 型。Java 側は `MediaPlaybackHelper`（`MediaPlayer` + `MediaDataSource`）。

@@ -1,14 +1,14 @@
-//! Phase 11 型サンプル「アプリ内ブラウザ」（親 #135、Issue #701）の effect ドライバ。
+//! アプリ内ブラウザの effect ドライバ。
 //! `fandhe_core::screens::in_app_browser_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::InAppBrowser` に URL の表示を依頼して、OS 層から届く結果を
 //! `CompletionSender` 経由で画面へ返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。契約（結果の三値・
 //! 期限・守る範囲）の SSOT は `crate::contract`。
 //!
-//! # OS 別の分担（dispatch・bridge・本ファイルは #701 で最終形。後続の子はここを触らない）
+//! # OS 別の分担
 //!
-//! - iOS: `crate::ios`（#702。`SFSafariViewController`）
-//! - Android: `crate::android`（#703。Custom Tabs）
+//! - iOS: `crate::ios`（`SFSafariViewController`）
+//! - Android: `crate::android`（Custom Tabs）
 //! - macOS・Windows・Linux: 対応する API を使わない（対応表で `no`）ため
 //!   `UnsupportedInAppBrowser` 固定（ダミーの成功実装へは倒さない）。Web は対象外
 //!
@@ -283,7 +283,7 @@ impl Bridge {
         }
     }
 
-    /// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）。画面の前の要求を適用済みとみなし、届いた結果は開き直した
+    /// 画面（`ProxyApp`）の破棄（`on_screen_drop`）。画面の前の要求を適用済みとみなし、届いた結果は開き直した
     /// 画面の次の開始で捨てさせる（[`Bridge::screen_dispatched`]）。進行中なら完了か期限まで待つ。公開入口の要求と結果は触らない。
     fn release_screen(&self) {
         self.screen_confirmed
@@ -317,14 +317,14 @@ fn bridge() -> &'static Bridge {
 }
 
 /// OS 層が表示を始める直前に呼ぶ。`false` なら表示しない（モジュール doc 参照）。
-// OS 層（#702・#703）が呼ぶまでは未使用（スタブは呼ばない）。
+// 呼ぶのは `android`・`ios` だけで、どちらもビルドしない構成では未使用（スタブは呼ばない）。
 #[allow(dead_code)]
 pub(crate) fn try_begin_present(request_id: u64) -> bool {
     bridge().try_begin_present(request_id)
 }
 
 /// OS 層が結果を 1 回だけ送る受け口（モジュール doc 参照）。
-// OS 層（#702・#703）が呼ぶまでは未使用（スタブは呼ばない）。
+// 呼ぶのは `android`・`ios` だけで、どちらもビルドしない構成では未使用（スタブは呼ばない）。
 #[allow(dead_code)]
 pub(crate) fn complete_from_os(request_id: u64, result: Outcome) {
     bridge().complete_from_os(request_id, result);
@@ -488,7 +488,7 @@ pub fn in_app_browser_show_effect(
     drive(state, sender, IMPL.get_or_init(os_implementation), bridge());
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t =
@@ -1111,7 +1111,7 @@ mod tests {
         assert!(b.begin(b.public).is_some_and(|id| id > 1));
     }
 
-    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面はそのまま受け取る（#1383）。
+    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面はそのまま受け取る。
     /// 受け取られない分は画面の次の開始で解放される。
     #[test]
     fn public_open_parks_unpolled_screen_result_and_screen_receives_it() {
@@ -1196,7 +1196,7 @@ mod tests {
         assert_eq!(poll_open(b, public), Some(Ok(InAppBrowserOutcome::Closed)));
     }
 
-    /// `mark_running` の適用前に画面が離れても、開き直した画面の最初の要求から OS へ渡る（#1741）。
+    /// `mark_running` の適用前に画面が離れても、開き直した画面の最初の要求から OS へ渡る。
     #[test]
     fn reopened_screen_dispatches_first_request() {
         let bridge = new_bridge(Duration::from_secs(30));

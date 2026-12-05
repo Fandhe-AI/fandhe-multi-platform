@@ -1,6 +1,6 @@
-//! Phase 11 の拡充ループ（親 #86、Issue #267）: 音声 1 本の再生・一時停止・停止の契約。
+//! 音声 1 本の再生・一時停止・停止の契約。
 //! 本 crate の `driver`（effect ドライバ）が [`MediaPlayback`] を呼び、
-//! 各 OS 実装（macOS: AVAudioPlayer = #267、他 OS は後続の子）が本トレイトを実装する。
+//! 各 OS 実装が本トレイトを実装する。
 //! 素材は [`demo_wav`] が実行時に生成する固定 WAV で、URL・ファイルパスは受けない。
 //!
 //! 範囲は「同梱 WAV の再生・一時停止・停止・位置・長さ」のみ。動画、バックグラウンド再生、
@@ -21,8 +21,8 @@
 //! iOS の背景遷移、Android の `onPause`、Web の `pagehide` / `visibilitychange`（hidden）では一時停止して
 //! `Interrupted` にする。Android の Activity 作り直しでは `release` まで行う。macOS / Windows は窓が
 //! 背面でも再生を続け、終了時は終了処理の登録表（`fandhe_runtime::teardown`）から止める。
-//! 画面（`ProxyApp`）を離れたら、画面が読み込んだ世代の再生だけを止めて追跡を初期値へ戻す（`reset_pending_tracking`、
-//! #1741）。公開入口が読み込み直した再生は止めない。
+//! 画面（`ProxyApp`）を離れたら、画面が読み込んだ世代の再生だけを止めて追跡を初期値へ戻す（`reset_pending_tracking`）。
+//! 公開入口が読み込み直した再生は止めない。
 //!
 //! # 世代（契約表 2）
 //!
@@ -30,7 +30,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
+//! Web の実装は本 crate の `web.rs`。
 //! 本トレイトは要求を同期で受けて結果を [`MediaPlayback::snapshot`] で読む形のため、Web もそのまま実装する。
 //!
 //! - 入口: `platform_media_playback()` の wasm32 分岐が Web の実装を返す。実装は id だけを持ち、`<audio>`・blob URL・購読・
@@ -45,14 +45,14 @@
 //!   それ以外 → `Failed(Internal)`。`ended` → `Ended`、`error` → `Failed(Decode)`
 //! - pause・stop: 同期に反映する（stop は先頭へ戻して `Ready`）。[`MediaPlayback::play_progress`] は `None`
 //! - ライフサイクル: `pagehide`（bfcache を含む）と `visibilitychange`（hidden）で一時停止して `Interrupted` にし、`pageshow`・visible で
-//!   戻っても再開しない。2 つの購読は移す前の `fandhe-web-dom::media_playback` と同じく実装が持ち、shutdown・drop で外す
+//!   戻っても再開しない。2 つの購読は実装が持ち、shutdown・drop で外す
 //! - 期限: [`START_DEADLINE`] は呼び出し側が測る（ネイティブと同じ）。Web では `performance.now()` で測り、`Instant::now()`・
 //!   `SystemTime::now()` は使わない
 //! - shutdown: 購読を外す → `pause()` → `src` を外す → blob URL を revoke の順（土台の drop 1 か所）。冪等
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::audio_play_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
 //!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。期限とポーリング
-//!   （[`POLL_INTERVAL`]）は移す前と同じく `performance.now()` と `setTimeout` で張る。マウントの破棄は `on_mount_release` で
-//!   そのマウントの分を解放する（`fandhe-web-dom` の `release_features` の行を消す）
+//!   （[`POLL_INTERVAL`]）は `performance.now()` と `setTimeout` で張る。マウントの破棄は `on_mount_release` で
+//!   そのマウントの分を解放する
 //! - now-playing-controls との合成は、gallery の `screens/registry.rs` と同じく呼ぶ側（`fandhe-web-dom` の demo）で行い、2 crate を
 //!   互いに依存させない
 //! - 例外の `message` はログへ出さない

@@ -1,4 +1,4 @@
-//! lan-discovery（同じネットワークの `_http._tcp` サービスを一定時間探して一覧で返す）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! lan-discovery（同じネットワークの `_http._tcp` サービスを一定時間探して一覧で返す）の機能 crate（REQ-21 / TASK-21.4）。
 //! iOS・macOS は Network.framework（`nw_browser`）と dns_sd、Android は `NsdManager`（Java 側 `LanDiscoveryHelper`）、Windows は Win32 `DnsServiceBrowse`。
 //! 呼び出し元は `fandhe-gallery` の画面登録（`registry.rs` の `effect` 区画）が登録する effect ドライバ（`driver`）と、終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる [`stop_shared_discovery`]。
 //!

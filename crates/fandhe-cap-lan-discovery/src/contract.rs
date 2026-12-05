@@ -1,5 +1,4 @@
-//! LAN のサービス探索（mDNS / Bonjour）の抽象（Phase 11 の拡充ループ、親 #109、
-//! 対応表 `docs/device/capabilities/lan-discovery.json`）。
+//! LAN のサービス探索（mDNS / Bonjour）の抽象（対応表 `docs/device/capabilities/lan-discovery.json`）。
 //!
 //! 扱う範囲は「同じネットワークで `_http._tcp` を公開している機器を一定時間
 //! （[`BROWSE_DURATION_MS`]）探し、サービス名・IP アドレス 1 件・ポートを一覧で返す」ことだけ。
@@ -9,8 +8,7 @@
 //! BLE スキャン（`bluetooth_le`）と同じ「固定窓の探索」で、窓が閉じたら一覧を 1 回だけ返す。
 //! 継続配信はしない。request/response 型のため、橋渡し層（本 crate の `driver.rs`）は
 //! `RequestSlot` で要求追跡を行う前提。各 OS 実装が集めた生の結果は [`normalize_services`] で
-//! 契約の形（同名まとめ・名前昇順・件数上限）に整える。後続の OS 実装（Windows・iOS・Android）も
-//! この契約のまま実装できる。
+//! 契約の形（同名まとめ・名前昇順・件数上限）に整える。
 //!
 //! # 契約
 //!

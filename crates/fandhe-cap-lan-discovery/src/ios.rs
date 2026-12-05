@@ -1,4 +1,4 @@
-//! iOS 向け LAN のサービス探索（Issue #488。親 #109 の b-ios）。
+//! iOS 向け LAN のサービス探索。
 //!
 //! 呼び出し元: `driver.rs` の iOS 経路が `present` を呼ぶ。実体は macOS と共用の
 //! `apple.rs`（`nw_browser` で発見し dns_sd で解決する `.m`）へ委譲するだけで、
