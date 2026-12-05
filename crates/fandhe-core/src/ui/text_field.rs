@@ -366,7 +366,7 @@ impl<S> TextFieldWidget<S> {
     /// - `FocusGained` はプラットフォーム層へ `ImeRequest::SetPurpose(self.ime_purpose)` →
     ///   `ImeRequest::SetEnabled(true)` の順で要求する（purpose が伝わってから有効化する順序の契約）。
     ///   `Password` でも常に `SetEnabled(true)` を要求する（`SetEnabled` は Android/iOS では
-    ///   ソフトキーボードの表示/非表示に直結するため。`ime-architecture.md` §4.7・§4.9、
+    ///   ソフトキーボードの表示/非表示に直結するため。`ime-architecture.md` §4.7・§9、
     ///   モジュール doc「Password 時のポリシー」参照）。
     /// - `FocusLost` はコンポジションを**確定せずローカルに破棄**してから既存の
     ///   blur-commit を実行し（フォーカスが外れたフィールドへ preedit を残さない、
