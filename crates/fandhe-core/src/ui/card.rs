@@ -1,119 +1,56 @@
-//! カード・セパレータウィジェット `Card<S>` / `Separator<S>`
-//! （TASK-8.3-S58/S59 / REQ-8、Issue #153/#154）。
+//! カード・セパレータウィジェット `Card<S>` / `Separator<S>`（TASK-8.3-S58/S59 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の分解
-//! sub-issue（58/59/60）。カード・セパレータの状態・イベント処理（#154）を担い、
-//! `Widget<S>` トレイト（TASK-8.3-S2 / #97）と、先行ウィジェットが確立した
-//! 以下のパターンを組み合わせて [`Card`] / [`Separator`] を新設する。
-//!
-//! - 複数子コンテナ（[`super::stack_grid::Stack`] S43）: `Card` は `children:
+//! `Card` は `children:
 //!   Vec<Box<dyn Widget<S>>>` を縦（`Stack::direction == Column` 相当）に積む
-//!   グルーピングコンテナであり、`sync_from_state` は全子へ委譲するのみで
-//!   `S` へ直接触れない。数値健全化ヘルパー（`normalize_non_negative` /
-//!   `clamp_extent` / `MAX_CONTENT_EXTENT`）も `stack_grid` と同じ安全側判断を
-//!   モジュールローカルに再定義する（`stack_grid` からは非公開のため）。
-//! - 非インタラクティブ要素（[`super::progress::ProgressBar`] S31 /
-//!   [`super::tooltip::Tooltip`] S55）: `Separator` は装飾専用であり
-//!   `hit_test` は常に `false` を返す。
-//! - 寸法プレースホルダ定数（[`super::dialog::Dialog::PANEL_PADDING`] 相当の
-//!   考え方）: `Separator::thickness` は既定 `1.0` の論理ピクセル相当値。
+//! グルーピングコンテナ、`Separator` は装飾専用の区切り線。
+//!
+//! 数値健全化ヘルパー（`normalize_non_negative` / `clamp_extent` / `MAX_CONTENT_EXTENT`）は
+//! `stack_grid` と同じ安全側判断をモジュールローカルに再定義する（`stack_grid` 側が非公開のため）。
 //!
 //! ## `Card<S>`
 //!
-//! - `padding`（構築時に非有限値・負値を `0.0` へ丸める）を持つグルーピング
-//!   コンテナ。`measure` は子を縦に積んだ集計（`Stack::measure` の Column
-//!   相当）に `padding * 2.0` を加算する。子へ渡す制約は `available` から
-//!   `padding * 2.0` を差し引いた内側の利用可能領域とする。
-//! - `paint` は `[Rect（カード背景・枠）]` に続けて子の `paint` 結果を宣言順に
-//!   連結する。`padding` 分のオフセットは `PaintCommand` に座標が表現できない
-//!   ため描画へは反映せず、`measure` の寸法計算のみに使う（`Stack` / `Grid` と
-//!   同じく `PaintCommand` を拡張しない安全側判断、モジュール doc 参照）。子の
-//!   再測定に渡す制約は、割り当てられた `size` から `padding * 2.0` を差し引
-//!   いた内側の利用可能領域とし、`measure` が `available` から導く内側領域と
-//!   同じ式（[`inner_extent`]）を用いる。水平方向に伸縮する `Separator` 等の
-//!   フレキシブルな子が `measure` と `paint` とで異なる幅を報告しないための
-//!   修正（Bugbot 指摘: PR #397 レビュー）。
-//! - `hit_test` は自身の矩形包含判定（`disabled` 時は `false`）。S58 の挙動を
-//!   変更しない（タップ可否で `hit_test` を切り替えると、既存の
-//!   `tests/card_separator_widget.rs` の前提が崩れるため。タップ
-//!   不可カードでも領域自体は変わらず存在する、という意味論を維持する）。
-//! - `accessibility_role` は既存の [`AccessibilityRole::Group`]（TASK-8.3-S43）を
-//!   共用する。レイアウト系コンテナへ個別ロールを増やさない判断を
-//!   踏襲し、タップ可能化してもロールを昇格しない（専用バリアントは新設しない）。
-//! - **状態・イベント処理（TASK-8.3-S59 / #154）**: [`CardInput`]
-//!   （`Activate` のみ）+ [`Card::apply_input`] / [`Card::handle_input`] を新設する。
-//!   `Button`（S8）/ `ToggleSwitch` と同一の押下確定意味論を踏襲する。
-//!   - `apply_input`: 押下確定は `InteractionState::apply` へ入力を適用する
-//!     **前**の `pressed && hovered` を見て `PointerReleased` で判定する
-//!     （press-and-drag-away では発火しない）。`tap_label` を持つタップカード
-//!     のときのみ [`crate::state::Event::ButtonClicked`] を返す。`tap_label` が
-//!     `None` の非タップカードでも `InteractionState` 自体への追従（hover/press/
-//!     focus の視覚状態反映）は行う。disabled 中は `InteractionState::apply` が
-//!     入力を無視するため発火しない。
-//!   - `handle_input`: `disabled || !focused || tap_label.is_none()` のいずれか
-//!     で `None`。`Activate` はフォーカス保持中のタップカードのみ発火する
-//!     （`Button::handle_input` と同じ「フォーカス保持中のみ操作可能」判断）。
-//!   - イベントは既存の `Event::ButtonClicked { label }` へブリッジするのみで、
-//!     専用バリアント（例: `Event::CardTapped`）は新設しない（Dialog の dismiss
-//!     ラベル・Menu と同じ判断。widget 層から `&mut S` へ一切触れず、状態書き
-//!     込みを `StateStore::dispatch` の関数ポインタ経路に限定する AI 型安全
-//!     DSL の中核契約を維持する）。
+//! - `sync_from_state` は全子へ委譲し、`S` へ直接触れない。
+//! - `padding` は構築時に非有限値・負値を `0.0` へ丸める。`measure` は子の縦積み集計に
+//!   `padding * 2.0` を加える。`padding` 分のオフセットは `PaintCommand` で座標を表せないため
+//!   描画へは反映しない。
+//! - `paint` は `[Rect（背景・枠）]` に子の `paint` 結果を宣言順に連結する。子へ渡す制約は
+//!   `measure`・`paint` とも [`inner_extent`] で内側領域を導き、伸縮する子の幅を両フェーズで揃える。
+//! - `hit_test` は自身の矩形包含判定（`disabled` 時は `false`）。タップ可否では切り替えない
+//!   （タップ不可でも領域は存在する意味論。`tests/card_separator_widget.rs` がこれを前提にする）。
+//! - ロールは [`AccessibilityRole::Group`] を共用し、タップ可能でも昇格しない。
+//! - [`CardInput`]（`Activate` のみ）と [`Card::apply_input`] / [`Card::handle_input`] は
+//!   `Button` / `ToggleSwitch` と同じ押下確定の意味論。
+//!   - `apply_input`: 適用**前**の `pressed && hovered` を見て `PointerReleased` で確定する
+//!     （press-and-drag-away では発火しない）。[`crate::state::Event::ButtonClicked`] を返すのは
+//!     `tap_label` を持つときだけ。非タップでも hover/press/focus の視覚状態は追従する。
+//!     disabled 中は `InteractionState::apply` が入力を無視するため発火しない。
+//!   - `handle_input`: `disabled || !focused || tap_label.is_none()` のいずれかで `None`。
+//!   - 専用バリアント（`Event::CardTapped` 等）は作らず `Event::ButtonClicked { label }` へ
+//!     ブリッジする。widget 層は `&mut S` に触れず、書き込みを `StateStore::dispatch` に限る。
 //!   - [`Card::visual_state`] は [`InteractionState::visual_state`] への委譲
-//!     （`Disabled > Pressed > Hovered > Idle`）。hover エレベーション等の
-//!     見た目解決は TASK-8.4 デザイントークン側が本アクセサを使う想定。
+//!     （`Disabled > Pressed > Hovered > Idle`）。見た目解決は TASK-8.4 側が使う。
 //!
 //! ## `Separator<S>`
 //!
-//! - 水平・垂直の向き（[`SeparatorOrientation`]）と太さ `thickness`（既定
-//!   `1.0`、非有限値・非正値は既定値へフォールバック）を持つ非インタラクティブ
-//!   な区切り線。型パラメータ `S` は `Widget<S>` 契約への適合のためのみ保持し
-//!   （`PhantomData<fn() -> S>`）、状態を束縛しない。
-//! - [`super::layout::FlexDirection`]（`Stack` が使う主軸方向）の流用は見送る。
-//!   `FlexDirection::Row`/`Column` はコンテナの子並べ方向という別の意味論を
-//!   持ち、セパレータの「線がどちらを向くか」という意味と紐付けると読み手を
-//!   混乱させるため、専用の [`SeparatorOrientation`] を新設する。
-//! - `measure`: `Horizontal` は `(available.width の正規化値, thickness)`、
-//!   `Vertical` は `(thickness, available.height の正規化値)` を返す。
-//! - `paint`: `[Rect]` のみ（自前の `Text` を出さない）。
-//! - `hit_test`: 常に `false`（[`super::progress::ProgressBar`] /
-//!   [`super::progress::Spinner`] と同じ非インタラクティブ契約）。
-//! - `accessibility_role`: [`AccessibilityRole::Separator`]（S58 で新設、
-//!   `widget.rs` 参照）。
-//! - **機能変更なし**: `Separator` は装飾専用の非インタラク
-//!   ティブ契約（`hit_test` 常時 `false`・`sync_from_state` no-op）を維持し、
-//!   `apply_input` / `handle_input` を持たない（[`super::progress::ProgressBar`]
-//!   / [`super::progress::Spinner`] と同じ「状態・イベント処理を持たない装飾
-//!   専用ウィジェット」という設計判断）。
+//! - 向き（[`SeparatorOrientation`]）と太さ `thickness`（既定 `1.0`、非有限値・非正値は既定値へ
+//!   フォールバック）を持つ装飾専用の区切り線。`S` は `PhantomData<fn() -> S>` で持つだけで束縛しない。
+//! - [`super::layout::FlexDirection`] は子の並べ方向という別の意味論のため流用しない。
+//! - `measure`: `Horizontal` は `(available.width の正規化値, thickness)`、`Vertical` は
+//!   `(thickness, available.height の正規化値)`。`paint` は `[Rect]` のみ。
+//! - `hit_test` は常に `false`、`sync_from_state` は no-op で、`apply_input` / `handle_input` を持たない
+//!   （[`super::progress::ProgressBar`] / [`super::progress::Spinner`] と同じ非インタラクティブ契約）。
+//!   ロールは [`AccessibilityRole::Separator`]。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self`
-//! を要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。
-//! この契約を変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
+//! 寸法トークン（TASK-8.4-S15）: `Card::with_padding_token` は [`crate::token::SpacingValue`]、
+//! `Separator::with_thickness_token` は [`crate::token::SizeValue`]（設計文書 §4.1 に区切り線の
+//! 割り当てが無く、意味の近い size を選ぶ）を受け取り、生 `f32` 版ビルダーへ委譲する。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に
-//! 記録する）:
-//! (a) `Event::CardTapped` 等の専用イベントバリアント新設・`WidgetId` ベースの
-//! ディスパッチ統合（全インタラクティブウィジェット共通の既知課題。
-//! `Event::ButtonClicked` ブリッジで統一する現状の設計を維持）、
-//! (b) 角丸・影・エレベーション等の視覚スタイル実体（`Card::visual_state` が
-//! 返す [`VisualState`] を消費する具体トークンは TASK-8.4 のスコープ）、
-//! (c) ヘッダー・フッター等のカード内スロット構造、
-//! (d) `PointerDispatcher` からの実ルーティング配線・プラットフォームレイヤの
-//! 実ポインタ接続（既存契約を変更しない）、
-//! (e) 子ウィジェットへのフォーカス走査（`Stack`/`Grid` S44 の `FocusNext` 系）:
-//! カードは `Stack` を内包し得るグルーピングであり、走査責務は `Stack` 側に
-//! 既存のため重複実装しない、
-//! (f) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: 既存バックエンドは `&Node<S>` の
+//! 共有参照で走査するため [`Widget::sync_from_state`] を呼ぶ経路が無い。検証は直接呼び出しで行う。
 //!
-//! TASK-8.4-S15（REQ-8 / REQ-2、#171）で `crate::token`（デザイントークン基盤、
-//! TASK-8.4）が確定した寸法トークンとの配線を追加した。`Card::with_padding_token`
-//! は [`crate::token::SpacingValue`]（余白は spacing カテゴリ、設計文書 §4.1
-//! 割り当て表準拠）、`Separator::with_thickness_token` は
-//! [`crate::token::SizeValue`]（線の太さはコントロール寸法に近いため size
-//! カテゴリを採用。§4.1 に区切り線専用の割り当ては無く、既存カテゴリのうち
-//! 意味的に近い size を選ぶ判断）を受け取り、既存の生 `f32` 版ビルダーへ
-//! 委譲する。
+//! **スコープ外**: 専用イベントバリアント・`WidgetId` ベースのディスパッチ統合（全ウィジェット共通の
+//! 既知課題）、角丸・影等の視覚スタイル実体（TASK-8.4）、カード内スロット構造、`PointerDispatcher`
+//! からの実ルーティング、子へのフォーカス走査（内包する `Stack` 側が担う）。
 
 use std::marker::PhantomData;
 
@@ -178,8 +115,7 @@ fn clamp_extent(value: f32) -> f32 {
 /// `0.0` へ丸める（[`normalize_non_negative`] と同じ安全側判断）。
 ///
 /// [`Card::measure`] と [`Card::paint`] の双方がこの関数を経由して子への
-/// 制約を導出することで、両フェーズで内側領域の計算式を一致させる
-/// （Bugbot 指摘: PR #397 レビュー、モジュール doc 参照）。
+/// 制約を導出することで、両フェーズで内側領域の計算式を一致させる。
 fn inner_extent(outer: f32, padding_total: f32) -> f32 {
     normalize_non_negative(outer - padding_total)
 }
@@ -256,7 +192,7 @@ impl<S: 'static> Card<S> {
     }
 
     /// 内側の余白をスペーシングトークン（[`crate::token::SpacingValue`]）から
-    /// 設定するビルダーメソッド（TASK-8.4-S15、#171）。内部では
+    /// 設定するビルダーメソッド（TASK-8.4-S15）。内部では
     /// [`Self::with_padding`] へ委譲する（トークン値は構築時点で有限・非負が
     /// 検証済みのため、[`normalize_non_negative`] は防御の多重化に留まる）。
     pub fn with_padding_token(self, padding: crate::token::SpacingValue) -> Self {
@@ -340,7 +276,7 @@ impl<S: 'static> Card<S> {
             .map(|label| Event::ButtonClicked { label })
     }
 
-    /// キーボード入力を処理する（TASK-8.3-S59 の核心）。
+    /// キーボード入力を処理する（TASK-8.3-S59）。
     ///
     /// disabled 中・非フォーカス中・非タップカードのいずれかであれば `None`
     /// を返す（`button::Button::handle_input` と同じ「フォーカス保持中のみ
@@ -379,11 +315,11 @@ impl<S: 'static> Widget<S> for Card<S> {
     /// 判断）。空 `children` は `padding * 2.0` のみを返す。
     ///
     /// 子へ渡す制約は `available` から `padding * 2.0` を差し引いた内側の
-    /// 利用可能領域（[`Self::inner_extent`]）とする。[`Self::paint`] が子の
+    /// 利用可能領域（[`inner_extent`]）とする。[`Self::paint`] が子の
     /// 再測定に用いる制約（カードへ実際に割り当てられた `size` から同じ式で
     /// 導く内側領域）と揃えることで、水平方向に伸縮する `Separator` のような
     /// フレキシブルな子が `measure` と `paint` とで異なる幅を報告しないよう
-    /// にする（Bugbot 指摘: PR #397 レビュー、L209-262 の食い違い）。
+    /// にする。
     fn measure(&self, available: Measurement) -> Measurement {
         let available = Measurement {
             width: normalize_non_negative(available.width),
@@ -427,7 +363,7 @@ impl<S: 'static> Widget<S> for Card<S> {
     /// 導いた内側領域と同じ式、[`inner_extent`] 参照）とする。ここを `size`
     /// そのまま（padding 未考慮）にすると、`measure` 時より `paint` 時の方が
     /// 制約が `padding * 2.0` 分大きくなり、伸縮するフレキシブルな子の幅が
-    /// 両フェーズで食い違う（Bugbot 指摘、モジュール doc 参照）。
+    /// 両フェーズで食い違う。
     fn paint(&self, origin: (f32, f32), size: Measurement) -> Vec<PaintCommand> {
         let mut commands = vec![PaintCommand::Rect];
 
@@ -453,8 +389,7 @@ impl<S: 'static> Widget<S> for Card<S> {
 
     /// 自身の矩形包含判定。`disabled` の間は常に `false` を返す
     /// （[`super::checkbox::Checkbox::hit_test`] と同じ半開区間 `[origin,
-    /// origin + size)` の判定規約）。カード自体をタップ可能にする実配線は
-    /// S59（#154）のスコープ（モジュール doc 参照）。
+    /// origin + size)` の判定規約）。タップ可否では切り替えない（モジュール doc 参照）。
     fn hit_test(&self, point: (f32, f32), origin: (f32, f32), size: Measurement) -> bool {
         if self.interaction.disabled {
             return false;
@@ -490,8 +425,8 @@ impl<S: 'static> Widget<S> for Card<S> {
     }
 }
 
-/// [`Separator`] の向き（モジュール doc 参照。[`super::layout::FlexDirection`]
-/// の流用は主軸の意味論が紛らわしいため見送り、専用の enum として新設する）。
+/// [`Separator`] の向き（[`super::layout::FlexDirection`] は子の並べ方向という
+/// 別の意味論のため流用しない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SeparatorOrientation {
     /// 水平な区切り線（既定）。縦に並ぶコンテンツの間を区切る。
@@ -574,7 +509,7 @@ impl<S: 'static> Separator<S> {
     }
 
     /// 太さをサイズトークン（[`crate::token::SizeValue`]）から設定するビルダー
-    /// メソッド（TASK-8.4-S15、#171。カテゴリ選定はモジュール doc 参照）。
+    /// メソッド（TASK-8.4-S15。カテゴリ選定はモジュール doc 参照）。
     /// 内部では [`Self::with_thickness`] へ委譲する（`size.none` 等の `0.0`
     /// トークンは既存契約どおり既定値へフォールバックする）。
     pub fn with_thickness_token(self, thickness: crate::token::SizeValue) -> Self {
@@ -649,7 +584,7 @@ impl<S: 'static> Widget<S> for Separator<S> {
         Box::new(self.clone())
     }
 
-    /// `fandhe-render-egui` が具象型へ `downcast_ref` して実描画する（Issue #1428）。
+    /// `fandhe-render-egui` が具象型へ `downcast_ref` して実描画する。
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
@@ -739,7 +674,7 @@ mod tests {
     /// `Text` へ埋め込む。`Card::measure` と `Card::paint` が子へ渡す制約
     /// （内側の利用可能領域）が一致していることを、`measure` 単独呼び出しと
     /// `paint` 経由の再測定の双方で観測される幅を突き合わせて検証するために
-    /// 使う（Bugbot 指摘の回帰テスト、モジュール doc 参照）。
+    /// 使う（モジュール doc 参照）。
     #[derive(Debug, Clone)]
     struct FlexProbe {
         id: WidgetId,
@@ -838,7 +773,7 @@ mod tests {
 
     #[test]
     fn card_with_padding_token_matches_raw_f32_equivalent() {
-        // TASK-8.4-S15（#171）: トークン型ビルダーと生 f32 ビルダーの同値性検証。
+        // TASK-8.4-S15: トークン型ビルダーと生 f32 ビルダーの同値性検証。
         let padding = crate::token::SpacingValue::new(12.0).expect("正当な値");
         let from_token: Card<ProfileState> =
             Card::new(WidgetId::from_raw(31)).with_padding_token(padding);
@@ -913,8 +848,7 @@ mod tests {
 
     #[test]
     fn card_measure_and_paint_agree_on_flexible_child_width() {
-        // Bugbot 指摘（PR #397 レビュー）の回帰テスト: `Card::measure` が子へ
-        // 渡す内側の利用可能領域（`available` - `padding * 2.0`）と、
+        // `Card::measure` が子へ渡す内側の利用可能領域（`available` - `padding * 2.0`）と、
         // `Card::paint` が再測定に渡す内側の利用可能領域（割り当てられた
         // `size` - `padding * 2.0`）が一致し、水平方向に伸縮するフレキシブル
         // な子（`FlexProbe`、`Separator` の挙動を模す）が両フェーズで同じ幅を
@@ -1199,7 +1133,7 @@ mod tests {
 
     #[test]
     fn separator_with_thickness_token_matches_raw_f32_equivalent() {
-        // TASK-8.4-S15（#171）: トークン型ビルダーと生 f32 ビルダーの同値性検証。
+        // TASK-8.4-S15: トークン型ビルダーと生 f32 ビルダーの同値性検証。
         let thickness = crate::token::SizeValue::new(2.0).expect("正当な値");
         let from_token: Separator<ProfileState> =
             Separator::new(WidgetId::from_raw(34)).with_thickness_token(thickness);

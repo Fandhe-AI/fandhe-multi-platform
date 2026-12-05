@@ -1,23 +1,17 @@
-//! ウィジェットカタログ（サンプルギャラリー土台、TASK-8.3-S6 / REQ-8 / Issue #101）。
+//! ウィジェットカタログ（サンプルギャラリー土台、TASK-8.3-S6 / REQ-8）。
 //!
-//! 親 issue #95（ウィジェットセット新規開発）の分解 sub-issue（6/60）。
-//! `docs/architecture/widget-architecture.md`（S1、PR #351）§5 が規定する
-//! 「`Widget<S>` を実装する具体型（S7〜S60、18 種）を列挙・登録する仕組み」の土台として、
-//! 登録・列挙 API（[`WidgetCatalog`]）とヘッドレスなサンプルギャラリー画面
-//! （[`gallery_screen`]）を提供する。後続の各ウィジェット実装工程（S9・S12・S15…、
-//! 計 18 件）が [`WidgetCatalog::register`] でエントリを登録する受け皿となる。
+//! `docs/architecture/widget-architecture.md` §5 が規定する「`Widget<S>` を実装する具体型を
+//! 列挙・登録する仕組み」の土台として、登録・列挙 API（[`WidgetCatalog`]）とヘッドレスな
+//! サンプルギャラリー画面（[`gallery_screen`]）を提供する。各ウィジェットは
+//! [`WidgetCatalog::register`] でエントリを登録する。
 //!
-//! **自己完結設計**: `recycle.rs` / `scroll.rs` / `hit_test.rs` / `layout/` が採った
-//! 「既存 main の API のみに依存する自己完結モジュール」方式を踏襲し、カタログは
-//! `Widget<S>` トレイトへ依存せず、既存の [`super::screen::Screen`] / [`super::node::Node`] /
-//! [`super::render::render_headless`] のみで実装する（テストコードのみ検証目的で
-//! `Widget<S>` / `AccessibilityRole` を参照する）。`Widget<S>` トレイト・
-//! `AccessibilityRole` 等のメタ情報との本接続は後続作業（out-of-scope-tracking.md 対象）。
+//! **自己完結設計**: カタログは `Widget<S>` トレイトへ依存せず、既存の [`super::screen::Screen`] /
+//! [`super::node::Node`] / [`super::render::render_headless`] のみで実装する（テストコードのみ
+//! 検証目的で `Widget<S>` / `AccessibilityRole` を参照する）。
 //!
-//! **スコープ外**（PR 本文に明記・ユーザーへ報告）:
-//! - `Widget<S>` トレイト実装後のカタログ接続（`AccessibilityRole` 等の追加）
+//! **スコープ外**:
+//! - `Widget<S>` トレイト・`AccessibilityRole` 等のメタ情報とのカタログ接続
 //! - 実描画（`fandhe-render-egui`）でのギャラリーアプリ配線
-//! - 個別 18 種ウィジェットのエントリ登録（S7〜S60 の各工程）
 
 use super::button::Button;
 use super::card::{Card, Separator, SeparatorOrientation};
@@ -57,8 +51,7 @@ pub enum CatalogCategory {
 
 /// カタログ登録・検索で失敗し得るエラー（panic を API 契約にしない、coding-rust.md）。
 ///
-/// `thiserror` は使わず手書きで実装する（S1 実装時点で `fandhe-core` の依存は
-/// taffy のみであり、本 issue で新規依存を追加しない設計判断）。
+/// `thiserror` は使わず手書きで実装している。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogError {
     /// 登録しようとした `name` が既存エントリと重複している。
@@ -144,62 +137,23 @@ impl WidgetCatalog {
             .collect()
     }
 
-    /// 既存 9 バリアント（Text / TextField / Button / List / RadioButton / ToggleSwitch /
-    /// Image / Icon / ScrollView）に対応する組み込みエントリを登録済みのカタログを返す。
-    /// 各 preview は `sample.rs` と同じ様式で関数ポインタのみを用いて構築する。
-    /// `radio_button` エントリは `RadioButton<S>`（TASK-8.3-S24 / Issue #119）を登録する。
-    /// `toggle_switch` エントリは `ToggleSwitch<S>`（TASK-8.3-S27 / Issue #122）を登録する。
-    /// `image` エントリは `Screen::image` が作る `ImageWidget<S>`（TASK-8.3-S36 / Issue #131。
-    /// Issue #1427 で `Image<S>` から変更。`image_widget.rs` 参照）を登録する。`icon` エントリは `Icon<S>`（TASK-8.3-S39 / Issue #134）を
-    /// 登録する（`icon.rs` モジュール doc 参照）。`scroll_view` エントリは `ScrollView<S>`
-    /// （コンテナ型、`Label::fixed` を子コンテンツとして配置。TASK-8.3-S42 / Issue #137）を
-    /// 登録する（`scroll_view.rs` モジュール doc 参照。状態束縛オフセットは
-    /// Issue #136 のスコープとして未接続）。`stack` / `grid` エントリは `Stack<S>` /
-    /// `Grid<S>`（`stack_grid.rs` 参照。TASK-8.3-S45 / Issue #140）を、`Screen::stack` /
-    /// `Screen::grid` 経由で登録する（[`preview_stack`] / [`preview_grid`] 参照。状態・
-    /// イベント処理は Issue #139 のスコープとして引き続き未接続、
-    /// out-of-scope-tracking.md 対象）。`dialog` エントリは `Dialog<S>`（TASK-8.3-S48 /
-    /// Issue #143）を `Screen::with_node` 経由で登録する（初の [`CatalogCategory::Overlay`]
-    /// エントリ）。`Dialog<S>` の `sync_from_state` は本
-    /// モジュールの preview 経路（`Screen::visit` の共有参照走査）からは呼び出せない契約
-    /// （`widget.rs` 参照）のため、開閉イベント処理は Issue #142 のスコープとして引き続き
-    /// 未接続とする（out-of-scope-tracking.md 対象）。`menu` エントリは `Menu<S>`
-    /// （`menu.rs` 参照。TASK-8.3-S51 / Issue #146）を `Screen::menu` 経由で登録する、
-    /// `Overlay` カテゴリの 2 件目のエントリ。`dialog` と同じ理由で、開閉・選択イベント
-    /// 配線は Issue #145 のスコープとして引き続き未接続とする）。`tabs` エントリは
-    /// `Tabs<S>`（`tabs.rs` 参照。TASK-8.3-S54 / Issue #149）を `Screen::tabs` 経由で
-    /// 登録する、`Overlay` カテゴリの 3 件目のエントリ。`dialog` / `menu` と同じ理由で
-    /// タブ切替イベント配線は Issue #148 のスコープとして引き続き未接続とする）。
-    /// `tooltip` エントリは `Tooltip<S>`（`tooltip.rs` 参照。TASK-8.3-S57 / Issue #152）を
-    /// `Screen::tooltip` 経由で登録する、`Overlay` カテゴリの 4 件目のエントリ。`dialog` /
-    /// `menu` / `tabs` と同じ理由で hover/focus 連動の表示・非表示配線は Issue #151 の
-    /// スコープとして引き続き未接続とする）。`label` エントリは `Label<S>`（`label.rs`
-    /// 参照。TASK-8.3-S12 / Issue #107）を `Screen::with_node` 経由で登録する、`Display`
-    /// カテゴリの 3 件目のエントリ。`LabelWidget<S>`（インタラクション状態の実配線、
-    /// Issue #106）は `Label<S>` とは別型であり（`label.rs`
-    /// モジュール doc 参照）、preview 経路からは呼び出せないため引き続き未接続とする）。
-    /// `checkbox` エントリは `Checkbox<S>`（`checkbox.rs` 参照。TASK-8.3-S21 /
-    /// Issue #116）を `Screen::checkbox` 経由で登録する、`Input` カテゴリの 4 件目の
-    /// エントリ。`CheckboxWidget<S>`（イベント配線の別型実装、Issue #115）は preview
-    /// 経路からは呼び出せないため、`label` エントリが `LabelWidget<S>` に対して採る
-    /// 判断と同型で引き続き未接続とする）。`slider` エントリは `Slider<S>`（`slider.rs`
-    /// 参照。TASK-8.3-S30 / Issue #125）を `Screen::slider` 経由で登録する、`Input`
-    /// カテゴリの 5 件目のエントリ。`checkbox` / `label` と同じ理由でドラッグ・キー操作に
-    /// よる値変更配線は Issue #124 のスコープとして引き続き未接続とする。なお本段落の
-    /// 「未接続」はカタログの preview 経路に限った話で、`Screen::checkbox` /
-    /// `Screen::slider` 等が組む本番経路は `fandhe-render-egui` で実描画され値変更も
-    /// `Event::WidgetValueChanged` で配線済み（Issue #805 / #806））。`progress_bar`
-    /// / `spinner` エントリは `ProgressBar<S>` / `Spinner<S>`（TASK-8.3-S33 /
-    /// Issue #128）を `Screen::progress_bar` / `Screen::spinner` 経由で登録する、
-    /// `Display` カテゴリの 5 件目・6 件目のエントリ。`ProgressWidget<S>` /
-    /// `ProgressMode`（状態・イベント処理の別型実装、Issue #127）は `label` エントリが
-    /// `LabelWidget<S>` に対して採る判断と同型で preview 経路からは呼び出せないため
-    /// 引き続き未接続とする。`progress.rs` モジュール doc のスコープ外事項 (b) を
-    /// 参照）。`card` / `separator` エントリは `Card<S>` / `Separator<S>`（TASK-8.3-S60 /
-    /// Issue #155）を `Screen::card` / `Screen::separator` 経由で登録する。`card` は
-    /// `Container` カテゴリの 5 件目、`separator` は `Display` カテゴリの 7 件目の
-    /// エントリ。`dialog` / `menu` / `tabs` / `tooltip` と同じ理由でカードのタップ・
-    /// hover エレベーション配線は Issue #154 のスコープとして引き続き未接続とする。
+    /// 組み込み 22 エントリ（`builtin_entries` 参照）を登録済みのカタログを返す。
+    ///
+    /// 各 preview は `sample.rs` と同じ様式で関数ポインタのみを用いて構築する。主な接続先:
+    /// `image` は `Screen::image` が作る `ImageWidget<S>`（`image_widget.rs` 参照）、`icon` は
+    /// `Icon<S>`、`scroll_view` は `ScrollView<S>`（`Label::fixed` を子に配置）、`stack` / `grid`
+    /// は `Screen::stack` / `Screen::grid` 経由の `Stack<S>` / `Grid<S>`（[`preview_stack`] /
+    /// [`preview_grid`] 参照）、`dialog` / `menu` / `tabs` / `tooltip` は [`CatalogCategory::Overlay`]
+    /// の `Dialog<S>` / `Menu<S>` / `Tabs<S>` / `Tooltip<S>`、`label` / `checkbox` / `slider` /
+    /// `progress_bar` / `spinner` / `card` / `separator` は同名の型。
+    ///
+    /// preview 経路（`Screen::visit` の共有参照走査）は `sync_from_state` を呼べない契約
+    /// （`widget.rs` 参照）のため、スクロールオフセットの状態束縛、開閉・選択・タブ切替・
+    /// hover/focus 連動表示・ドラッグ・キー操作・カードのタップ等のイベント配線は preview では
+    /// 未接続。別型の `LabelWidget<S>` / `CheckboxWidget<S>` / `ProgressWidget<S>` /
+    /// `ProgressMode` も preview 経路から呼べないため未接続（`progress.rs` モジュール doc 参照）。
+    /// 「未接続」は preview 経路に限った話で、`Screen::checkbox` / `Screen::slider` 等の本番経路は
+    /// `fandhe-render-egui` で実描画され、値変更も `Event::WidgetValueChanged` で配線済み。
     ///
     /// 組み込みエントリの `name` はいずれもリテラルで一意であるため、`register` が
     /// 重複エラーを返すことはない（`expect` は初期化不変条件のみに許容する
@@ -220,45 +174,18 @@ impl WidgetCatalog {
 /// Checkbox / Slider / ProgressBar / Spinner / Card / Separator）を返す。
 ///
 /// [`WidgetCatalog::with_builtins`] から利用される。各 preview は最小限の
-/// `Screen<S>` を組み立てて [`render_headless`] した結果を返す。`radio_button`
-/// （TASK-8.3-S24 / Issue #119）・`toggle_switch`（TASK-8.3-S27 / Issue #122）・
-/// `image`（TASK-8.3-S36 / Issue #131）・`icon`（TASK-8.3-S39 / Issue #134）・
-/// `scroll_view`（TASK-8.3-S42 / Issue #137）は各エントリの公開型を利用する。
-/// `stack` / `grid` は `Stack<S>` / `Grid<S>`（TASK-8.3-S45 / Issue #140）を利用する
-/// （[`WidgetCatalog::with_builtins`] doc 参照）。`dialog` は `Dialog<S>`
-/// （TASK-8.3-S48 / Issue #143）を利用する。初の [`CatalogCategory::Overlay`]
-/// エントリ。`menu` は `Menu<S>`（TASK-8.3-S51 / Issue #146）を利用する、`Overlay`
-/// カテゴリの 2 件目のエントリ。`tabs` は `Tabs<S>`（TASK-8.3-S54 / Issue #149）を
-/// 利用する、`Overlay` カテゴリの 3 件目のエントリ。`tooltip` は `Tooltip<S>`
-/// （TASK-8.3-S57 / Issue #152）を利用する、`Overlay` カテゴリの 4 件目のエントリ。
-/// `label` は `Label<S>`（TASK-8.3-S12 / Issue #107）を `Screen::with_node` 経由で
-/// 利用する、`Display` カテゴリの 3 件目のエントリ。`checkbox` は `Checkbox<S>`
-/// （TASK-8.3-S21 / Issue #116）を `Screen::checkbox` 経由で利用する、`Input`
-/// カテゴリの 4 件目のエントリ。
-/// `slider` は `Slider<S>`（TASK-8.3-S30 / Issue #125）を `Screen::slider` 経由で
-/// 利用する、`Input` カテゴリの 5 件目のエントリ。状態・イベント処理（Issue #124）は
-/// `checkbox` と同じ理由で preview 経路では未接続のまま（本番経路の `Screen::slider`
-/// は配線済み、Issue #805 / #806）。`progress_bar` / `spinner` は
-/// `ProgressBar<S>` / `Spinner<S>`（TASK-8.3-S33 / Issue #128）を
-/// `Screen::progress_bar` / `Screen::spinner` 経由で利用する、`Display` カテゴリの
-/// 5 件目・6 件目のエントリ（[`WidgetCatalog::with_builtins`] doc 参照）。
-/// `button` エントリの接続先は `Widget<S>` 実装型 [`super::button::Button`]
-/// （TASK-8.3-S9 / Issue #104。`preview_button` / [`button_preview_screen`] doc 参照）。
-/// `name` はキーとして `button` のまま温存する（`DuplicateName` 制約下でエントリ数・
-/// 件数固定テストへの影響を避ける判断、`button_widget.rs` モジュール doc 参照）。
-/// `text_field` エントリの接続先は `Widget<S>` 実装型 [`super::text_input::TextInput`]
-/// （TASK-8.3-S15 / Issue #110。`preview_text_field` / [`text_field_preview_screen`]
-/// doc 参照、`button` エントリと同型の判断）。`name` はキーとして `text_field` の
-/// まま温存する（`button` エントリと同じ理由）。
-/// `list` エントリの接続先は `Widget<S>` 実装型 [`super::list_view::ListView`]
-/// （TASK-8.3-S18 / Issue #113。`preview_list` / [`list_preview_screen`] doc 参照、
-/// `button` エントリと同じ判断）。状態・イベント処理（Issue #112）は未接続のため、
-/// `hit_test` は既定値（常に `false`）のまま接続する（`list_view.rs` モジュール doc
-/// 参照）。`name` はキーとして `list` のまま温存する（`button` と同じ理由）。
-/// `card` / `separator` は `Card<S>` / `Separator<S>`（TASK-8.3-S60 / Issue #155）を
-/// 利用する。`card` は `Container` カテゴリの 5 件目、`separator` は `Display`
-/// カテゴリの 7 件目のエントリ。新規エントリは末尾へ追記する（既存テストの件数固定を
-/// 崩さないため）。
+/// `Screen<S>` を組み立てて [`render_headless`] した結果を返す。カテゴリ別の件数は
+/// `Display` 7・`Input` 5・`Container` 5・`Overlay` 4・`Action` 1。
+///
+/// - `button` / `text_field` / `list` の接続先は `Widget<S>` 実装型 [`super::button::Button`] /
+///   [`super::text_input::TextInput`] / [`super::list_view::ListView`]（[`button_preview_screen`] /
+///   [`text_field_preview_screen`] / [`list_preview_screen`] doc 参照）。`name` は
+///   `DuplicateName` 制約下で件数固定テストへの影響を避けるため元のキーのまま温存する
+///   （`button_widget.rs` モジュール doc 参照）。
+/// - `slider` の状態・イベント処理は `checkbox` と同じ理由で preview 経路では未接続
+///   （本番経路の `Screen::slider` は配線済み）。
+///
+/// 新規エントリは末尾へ追記する（既存テストの件数固定を崩さないため）。
 fn builtin_entries() -> Vec<CatalogEntry> {
     vec![
         CatalogEntry {
@@ -411,9 +338,9 @@ fn preview_text_field_get(_state: &PreviewState) -> String {
 
 fn preview_text_field_set(_state: &mut PreviewState, _value: String) {}
 
-/// `text_field` エントリの preview 画面を組み立てる（TASK-8.3-S15 / Issue #110）。
+/// `text_field` エントリの preview 画面を組み立てる（TASK-8.3-S15）。
 ///
-/// `Widget<S>` 実装型 [`super::text_input::TextInput`]（Issue #108/#109）を
+/// `Widget<S>` 実装型 [`super::text_input::TextInput`] を
 /// `Node::Widget` 経由で 1 件だけ配置したデモ画面を返す（[`button_preview_screen`] と同じ
 /// 様式、レガシー `Node::TextField`（`Screen::text_field`）からの差し替え）。
 /// [`preview_text_field`]（`render_headless` 経由）と、`#[cfg(test)] mod tests` 側で
@@ -429,7 +356,7 @@ fn text_field_preview_screen() -> Screen<PreviewState> {
     ))))
 }
 
-/// `text_field` エントリの preview（TASK-8.3-S15 / Issue #110）。`render_headless` は
+/// `text_field` エントリの preview（TASK-8.3-S15）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `button` 等の他エントリと同様にタイトル行のみを返す（実描画・reconcile 配線は既存契約
 /// どおり引き続きスコープ外）。
@@ -437,16 +364,16 @@ fn preview_text_field() -> Vec<String> {
     render_headless(&text_field_preview_screen(), &PreviewState)
 }
 
-/// `button` エントリの preview 用押下ハンドラ（TASK-8.3-S9 / Issue #104）。
+/// `button` エントリの preview 用押下ハンドラ（TASK-8.3-S9）。
 ///
 /// プレビューは状態遷移を伴わないため（[`preview_button_on_click`] 改め、他エントリの
 /// no-op ハンドラ群と同じ判断）、no-op とする。環境キャプチャ不可の関数ポインタに
 /// 限定する（REQ-13、`Button::new` の `on_click` 契約）。
 fn preview_button_on_click(_state: &mut PreviewState) {}
 
-/// `button` エントリの preview 画面を組み立てる（TASK-8.3-S9 / Issue #104）。
+/// `button` エントリの preview 画面を組み立てる（TASK-8.3-S9）。
 ///
-/// `Widget<S>` 実装型 [`super::button::Button`]（Issue #102/#103）を
+/// `Widget<S>` 実装型 [`super::button::Button`] を
 /// `Node::Widget` 経由で 1 件だけ配置したデモ画面を返す（`stack_preview_screen` /
 /// `tabs_preview_screen` 等と同じ様式、レガシー `Node::Button`（`Screen::button`）からの
 /// 差し替え）。[`preview_button`]（`render_headless` 経由）と、`#[cfg(test)] mod tests`
@@ -461,7 +388,7 @@ fn button_preview_screen() -> Screen<PreviewState> {
     ))))
 }
 
-/// `button` エントリの preview（TASK-8.3-S9 / Issue #104）。`render_headless` は
+/// `button` エントリの preview（TASK-8.3-S9）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `stack` / `tabs` 等の他エントリと同様にタイトル行のみを返す（実描画・reconcile 配線は
 /// 既存契約どおり引き続きスコープ外）。
@@ -469,9 +396,9 @@ fn preview_button() -> Vec<String> {
     render_headless(&button_preview_screen(), &PreviewState)
 }
 
-/// `list` エントリの preview 画面を組み立てる（TASK-8.3-S18 / Issue #113）。
+/// `list` エントリの preview 画面を組み立てる（TASK-8.3-S18）。
 ///
-/// `Widget<S>` 実装型 [`super::list_view::ListView`]（Issue #111）を
+/// `Widget<S>` 実装型 [`super::list_view::ListView`] を
 /// `Node::Widget` 経由で 1 件だけ配置した
 /// デモ画面を返す（[`button_preview_screen`] と同じ様式、レガシー `Node::List`
 /// （`Screen::list` ビルダー）からの差し替え）。[`preview_list`]（`render_headless` 経由）
@@ -488,7 +415,7 @@ fn list_preview_screen() -> Screen<PreviewState> {
     ))))
 }
 
-/// `list` エントリの preview（TASK-8.3-S18 / Issue #113）。`render_headless` は
+/// `list` エントリの preview（TASK-8.3-S18）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `button` 等の他エントリと同様にタイトル行のみを返す（実描画・reconcile 配線は
 /// 既存契約どおり引き続きスコープ外）。
@@ -496,7 +423,7 @@ fn preview_list() -> Vec<String> {
     render_headless(&list_preview_screen(), &PreviewState)
 }
 
-/// `radio_button` エントリ用の get/set（TASK-8.3-S24 / Issue #119）。
+/// `radio_button` エントリ用の get/set（TASK-8.3-S24）。
 ///
 /// カタログのプレビューは状態遷移を伴わないため（`preview_text_field_*` と同じ判断）、
 /// 常に選択肢 0 を返す・書き込みは no-op とする。
@@ -506,7 +433,7 @@ fn preview_radio_button_get(_state: &PreviewState) -> usize {
 
 fn preview_radio_button_set(_state: &mut PreviewState, _value: usize) {}
 
-/// `radio_button` エントリの preview（TASK-8.3-S24 / Issue #117 の `RadioButton<S>` を
+/// `radio_button` エントリの preview（TASK-8.3-S24 の `RadioButton<S>` を
 /// 1 件だけ配置したデモ画面）。`render_headless` は `Node::Widget` を未配線のまま
 /// プレースホルダ扱いする契約（`widget.rs` 参照）のため、タイトル行のみを返す。
 fn preview_radio_button() -> Vec<String> {
@@ -520,7 +447,7 @@ fn preview_radio_button() -> Vec<String> {
     render_headless(&screen, &PreviewState)
 }
 
-/// `toggle_switch` エントリ用の get/set（TASK-8.3-S27 / Issue #122）。
+/// `toggle_switch` エントリ用の get/set（TASK-8.3-S27）。
 ///
 /// カタログのプレビューは状態遷移を伴わないため（`preview_radio_button_*` と同じ判断）、
 /// 常に off（`false`）を返す・書き込みは no-op とする。
@@ -530,8 +457,8 @@ fn preview_toggle_switch_get(_state: &PreviewState) -> bool {
 
 fn preview_toggle_switch_set(_state: &mut PreviewState, _value: bool) {}
 
-/// `toggle_switch` エントリの preview（TASK-8.3-S27 / Issue #122。`ToggleSwitch<S>`
-/// （Issue #120）を 1 件だけ配置したデモ画面）。`render_headless` は `Node::Widget` を
+/// `toggle_switch` エントリの preview（TASK-8.3-S27。`ToggleSwitch<S>`
+/// を 1 件だけ配置したデモ画面）。`render_headless` は `Node::Widget` を
 /// 未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、タイトル行のみを返す。
 fn preview_toggle_switch() -> Vec<String> {
     let screen: Screen<PreviewState> = Screen::new("ToggleSwitch プレビュー").toggle_switch(
@@ -543,7 +470,7 @@ fn preview_toggle_switch() -> Vec<String> {
     render_headless(&screen, &PreviewState)
 }
 
-/// `image` エントリの preview（TASK-8.3-S36 / Issue #131。`.image()` が作る `ImageWidget<S>`（Issue #1427）を
+/// `image` エントリの preview（TASK-8.3-S36。`.image()` が作る `ImageWidget<S>` を
 /// 1 件だけ配置したデモ画面）。`render_headless` は `Node::Widget` を
 /// 未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、タイトル行のみを
 /// 返す。ソース識別子はカタログの静的プレビュー用の固定値であり外部入力ではない。
@@ -556,7 +483,7 @@ fn preview_image() -> Vec<String> {
     render_headless(&screen, &PreviewState)
 }
 
-/// `icon` エントリの preview（TASK-8.3-S39 / Issue #134。自己完結実装した `Icon<S>`
+/// `icon` エントリの preview（TASK-8.3-S39。自己完結実装した `Icon<S>`
 /// （`icon.rs` 参照）を 1 件だけ配置したデモ画面）。`render_headless` は `Node::Widget`
 /// を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、タイトル行のみを
 /// 返す。アイコン名は preview 専用の固定リテラルであり外部入力ではない。
@@ -569,9 +496,9 @@ fn preview_icon() -> Vec<String> {
     render_headless(&screen, &PreviewState)
 }
 
-/// `scroll_view` エントリの preview（TASK-8.3-S42 / Issue #137。S40（Issue #135）の
+/// `scroll_view` エントリの preview（TASK-8.3-S42。
 /// コンテナ型 `ScrollView<S>`（`scroll_view.rs` 参照）へ、子コンテンツとして
-/// `Label::fixed`（S10 / #105）を 1 件だけ配置したデモ画面）。`render_headless` は
+/// `Label::fixed` を 1 件だけ配置したデモ画面）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// タイトル行のみを返す。ラベル文字列は preview 専用の固定リテラルであり外部入力ではない。
 fn preview_scroll_view() -> Vec<String> {
@@ -583,10 +510,10 @@ fn preview_scroll_view() -> Vec<String> {
     render_headless(&screen, &PreviewState)
 }
 
-/// `stack` エントリの preview 画面を組み立てる（TASK-8.3-S45 / Issue #140）。
+/// `stack` エントリの preview 画面を組み立てる（TASK-8.3-S45）。
 ///
-/// `Stack<S>`（`stack_grid.rs` 参照、Issue #138）へ、
-/// 子コンテンツとして `Label::fixed`（S10 / #105）を 2 件、縦方向（既定の
+/// `Stack<S>`（`stack_grid.rs` 参照）へ、
+/// 子コンテンツとして `Label::fixed` を 2 件、縦方向（既定の
 /// [`super::layout::FlexDirection::Column`]）に並べて配置したデモ画面を返す。
 /// [`preview_stack`]（`render_headless` 経由）と、テスト側で `Widget<S>` トレイト
 /// メソッド（`accessibility_role` / `measure`）越しに実配線を検証する用途の双方から
@@ -599,7 +526,7 @@ fn stack_preview_screen() -> Screen<PreviewState> {
     Screen::new("Stack プレビュー").stack(stack)
 }
 
-/// `stack` エントリの preview（TASK-8.3-S45 / Issue #140）。`render_headless` は
+/// `stack` エントリの preview（TASK-8.3-S45）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `scroll_view` エントリと同様にタイトル行のみを返す（子ラベルの実描画は `Widget<S>`
 /// の reconcile 配線後のスコープ）。
@@ -617,13 +544,13 @@ fn grid_preview_screen() -> Screen<PreviewState> {
     Screen::new("Grid プレビュー").grid(grid)
 }
 
-/// `grid` エントリの preview（TASK-8.3-S45 / Issue #140）。出力契約は
+/// `grid` エントリの preview（TASK-8.3-S45）。出力契約は
 /// [`preview_stack`] と同じ（タイトル行のみ）。
 fn preview_grid() -> Vec<String> {
     render_headless(&grid_preview_screen(), &PreviewState)
 }
 
-/// `dialog` エントリの preview 用開閉状態読み取り関数（TASK-8.3-S48 / Issue #143）。
+/// `dialog` エントリの preview 用開閉状態読み取り関数（TASK-8.3-S48）。
 ///
 /// プレビューは状態遷移を伴わないため（[`preview_radio_button_get`] 等と同じ判断）、
 /// 常に開状態（`true`）を固定で返す。環境キャプチャ不可の関数ポインタに限定する
@@ -632,9 +559,9 @@ fn preview_dialog_open(_state: &PreviewState) -> bool {
     true
 }
 
-/// `dialog` エントリの preview 画面を組み立てる（TASK-8.3-S48 / Issue #143）。
+/// `dialog` エントリの preview 画面を組み立てる（TASK-8.3-S48）。
 ///
-/// `Dialog<S>`（`dialog.rs` 参照、Issue #141）を
+/// `Dialog<S>`（`dialog.rs` 参照）を
 /// `Screen::with_node` 経由で 1 件だけ配置したデモ画面を返す。[`preview_dialog`]
 /// （`render_headless` 経由）と、`#[cfg(test)] mod tests` 側で `Widget<S>` トレイト
 /// メソッド（`accessibility_role`）越しに実配線を検証する用途の双方から参照する
@@ -649,7 +576,7 @@ fn dialog_preview_screen() -> Screen<PreviewState> {
     ))))
 }
 
-/// `dialog` エントリの preview（TASK-8.3-S48 / Issue #143）。`render_headless` は
+/// `dialog` エントリの preview（TASK-8.3-S48）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `stack` / `grid` エントリと同様にタイトル行のみを返す（`Dialog<S>` は
 /// `sync_from_state` が呼ばれるまで既定で閉状態、`dialog.rs` 参照）。
@@ -658,7 +585,7 @@ fn preview_dialog() -> Vec<String> {
 }
 
 /// `menu` エントリの preview 用開閉状態・選択中項目 index 読み取り関数
-/// （TASK-8.3-S51 / Issue #146）。
+/// （TASK-8.3-S51）。
 ///
 /// プレビューは状態遷移を伴わないため（[`preview_dialog_open`] と同じ判断）、
 /// 常に開状態（`true`）・未選択（`None`）を固定で返す。環境キャプチャ不可の
@@ -672,14 +599,14 @@ fn preview_menu_selected(_state: &PreviewState) -> Option<usize> {
 }
 
 /// プレビューは書き戻さないため、メニュー・タブの書き込み側は何もしない
-/// （Issue #1429。[`crate::state::WriteFn`] 契約）。
+/// （[`crate::state::WriteFn`] 契約）。
 fn preview_set_open(_state: &mut PreviewState, _open: bool) {}
 
 fn preview_set_index(_state: &mut PreviewState, _index: usize) {}
 
-/// `menu` エントリの preview 画面を組み立てる（TASK-8.3-S51 / Issue #146）。
+/// `menu` エントリの preview 画面を組み立てる（TASK-8.3-S51）。
 ///
-/// `Menu<S>`（`menu.rs` 参照、Issue #144）を `Screen::menu`
+/// `Menu<S>`（`menu.rs` 参照）を `Screen::menu`
 /// 経由で 1 件だけ配置したデモ画面を返す。[`preview_menu`]（`render_headless` 経由）と、
 /// `#[cfg(test)] mod tests` 側で `Widget<S>` トレイトメソッド（`accessibility_role`）
 /// 越しに実配線を検証する用途の双方から参照する
@@ -697,7 +624,7 @@ fn menu_preview_screen() -> Screen<PreviewState> {
     )
 }
 
-/// `menu` エントリの preview（TASK-8.3-S51 / Issue #146）。`render_headless` は
+/// `menu` エントリの preview（TASK-8.3-S51）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `dialog` エントリと同様にタイトル行のみを返す（`Menu<S>` は `sync_from_state` が
 /// 呼ばれるまで既定で閉状態・未選択、`menu.rs` 参照）。
@@ -705,7 +632,7 @@ fn preview_menu() -> Vec<String> {
     render_headless(&menu_preview_screen(), &PreviewState)
 }
 
-/// `tabs` エントリの preview 用選択中タブ index 読み取り関数（TASK-8.3-S54 / Issue #149）。
+/// `tabs` エントリの preview 用選択中タブ index 読み取り関数（TASK-8.3-S54）。
 ///
 /// プレビューは状態遷移を伴わないため（[`preview_menu_selected`] 等と同じ判断）、
 /// 常に先頭タブ（`0`）を固定で返す。環境キャプチャ不可の関数ポインタに限定する
@@ -714,9 +641,9 @@ fn preview_tabs_selected(_state: &PreviewState) -> usize {
     0
 }
 
-/// `tabs` エントリの preview 画面を組み立てる（TASK-8.3-S54 / Issue #149）。
+/// `tabs` エントリの preview 画面を組み立てる（TASK-8.3-S54）。
 ///
-/// `Tabs<S>`（`tabs.rs` 参照、Issue #147）を
+/// `Tabs<S>`（`tabs.rs` 参照）を
 /// `Screen::tabs` 経由で 1 件だけ配置したデモ画面を返す。[`preview_tabs`]
 /// （`render_headless` 経由）と、`#[cfg(test)] mod tests` 側で `Widget<S>` トレイト
 /// メソッド（`accessibility_role`）越しに実配線を検証する用途の双方から参照する
@@ -731,7 +658,7 @@ fn tabs_preview_screen() -> Screen<PreviewState> {
     )
 }
 
-/// `tabs` エントリの preview（TASK-8.3-S54 / Issue #149）。`render_headless` は
+/// `tabs` エントリの preview（TASK-8.3-S54）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `menu` エントリと同様にタイトル行のみを返す（`Tabs<S>` は `sync_from_state` が
 /// 呼ばれるまで既定で `cached_selected == None`、`tabs.rs` 参照）。
@@ -739,10 +666,10 @@ fn preview_tabs() -> Vec<String> {
     render_headless(&tabs_preview_screen(), &PreviewState)
 }
 
-/// `tooltip` エントリの preview 画面を組み立てる（TASK-8.3-S57 / Issue #152）。
+/// `tooltip` エントリの preview 画面を組み立てる（TASK-8.3-S57）。
 ///
-/// `Tooltip<S>`（`tooltip.rs` 参照、Issue #150）を
-/// `Screen::tooltip` 経由で、アンカーとして `Label::fixed`（S10 / #105）を 1 件だけ
+/// `Tooltip<S>`（`tooltip.rs` 参照）を
+/// `Screen::tooltip` 経由で、アンカーとして `Label::fixed` を 1 件だけ
 /// 配置したデモ画面を返す。[`preview_tooltip`]（`render_headless` 経由）と、
 /// `#[cfg(test)] mod tests` 側で `Widget<S>` トレイトメソッド（`accessibility_role`）
 /// 越しに実配線を検証する用途の双方から参照する
@@ -756,7 +683,7 @@ fn tooltip_preview_screen() -> Screen<PreviewState> {
     )
 }
 
-/// `tooltip` エントリの preview（TASK-8.3-S57 / Issue #152）。`render_headless` は
+/// `tooltip` エントリの preview（TASK-8.3-S57）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `tabs` エントリと同様にタイトル行のみを返す（`Tooltip<S>` は構築直後は既定で
 /// 非表示状態、`tooltip.rs` 参照）。
@@ -764,7 +691,7 @@ fn preview_tooltip() -> Vec<String> {
     render_headless(&tooltip_preview_screen(), &PreviewState)
 }
 
-/// `label` エントリの preview 用テキスト読み取り関数（TASK-8.3-S12 / Issue #107）。
+/// `label` エントリの preview 用テキスト読み取り関数（TASK-8.3-S12）。
 ///
 /// プレビューは状態遷移を伴わないため（`preview_dialog_open` 等と同じ判断）、
 /// 常に固定文言を返す。環境キャプチャ不可の関数ポインタに限定する
@@ -773,8 +700,8 @@ fn preview_label_get(_state: &PreviewState) -> String {
     "サンプルラベル".to_string()
 }
 
-/// `label` エントリの preview（TASK-8.3-S12 / Issue #107。
-/// `Label<S>`（`label.rs` 参照、Issue #105）を `Screen::with_node` 経由で 1 件だけ配置したデモ画面）。
+/// `label` エントリの preview（TASK-8.3-S12。
+/// `Label<S>`（`label.rs` 参照）を `Screen::with_node` 経由で 1 件だけ配置したデモ画面）。
 /// `render_headless` は `Node::Widget` を未配線のままプレースホルダ扱いする契約
 /// （`widget.rs` 参照）のため、他の `Widget<S>` 系エントリと同様にタイトル行のみを返す
 /// （`Label<S>` は `sync_from_state` が呼ばれるまで `Bound` テキストは空文字列のまま、
@@ -786,7 +713,7 @@ fn preview_label() -> Vec<String> {
     render_headless(&screen, &PreviewState)
 }
 
-/// `checkbox` エントリ用の get/set（TASK-8.3-S21 / Issue #116）。
+/// `checkbox` エントリ用の get/set（TASK-8.3-S21）。
 ///
 /// カタログのプレビューは状態遷移を伴わないため（`preview_toggle_switch_*` と同じ判断）、
 /// 常に未チェック（`false`）を返す・書き込みは no-op とする。
@@ -796,9 +723,9 @@ fn preview_checkbox_get(_state: &PreviewState) -> bool {
 
 fn preview_checkbox_set(_state: &mut PreviewState, _value: bool) {}
 
-/// `checkbox` エントリの preview 画面を組み立てる（TASK-8.3-S21 / Issue #116）。
+/// `checkbox` エントリの preview 画面を組み立てる（TASK-8.3-S21）。
 ///
-/// `Checkbox<S>`（`checkbox.rs` 参照、Issue #114）を
+/// `Checkbox<S>`（`checkbox.rs` 参照）を
 /// `Screen::checkbox` 経由で 1 件だけ配置したデモ画面を返す。[`preview_checkbox`]
 /// （`render_headless` 経由）と、`#[cfg(test)] mod tests` 側で `Widget<S>` トレイト
 /// メソッド（`accessibility_role` / `measure`）越しに実配線を検証する用途の双方から
@@ -813,7 +740,7 @@ fn checkbox_preview_screen() -> Screen<PreviewState> {
     )
 }
 
-/// `checkbox` エントリの preview（TASK-8.3-S21 / Issue #116）。`render_headless` は
+/// `checkbox` エントリの preview（TASK-8.3-S21）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `label` エントリと同様にタイトル行のみを返す（`Checkbox<S>` は `sync_from_state` が
 /// 呼ばれるまで既定で未チェック、`checkbox.rs` 参照）。
@@ -821,7 +748,7 @@ fn preview_checkbox() -> Vec<String> {
     render_headless(&checkbox_preview_screen(), &PreviewState)
 }
 
-/// `slider` エントリ用の get/set（TASK-8.3-S30 / Issue #125）。
+/// `slider` エントリ用の get/set（TASK-8.3-S30）。
 ///
 /// カタログのプレビューは状態遷移を伴わないため（`preview_checkbox_*` と同じ判断）、
 /// 常に固定値（`0.5`）を返す・書き込みは no-op とする。
@@ -831,9 +758,9 @@ fn preview_slider_get(_state: &PreviewState) -> f32 {
 
 fn preview_slider_set(_state: &mut PreviewState, _value: f32) {}
 
-/// `slider` エントリの preview 画面を組み立てる（TASK-8.3-S30 / Issue #125）。
+/// `slider` エントリの preview 画面を組み立てる（TASK-8.3-S30）。
 ///
-/// `Slider<S>`（`slider.rs` 参照、Issue #123）を
+/// `Slider<S>`（`slider.rs` 参照）を
 /// `Screen::slider` 経由で 1 件だけ配置したデモ画面を返す。[`preview_slider`]
 /// （`render_headless` 経由）と、`#[cfg(test)] mod tests` 側で `Widget<S>` トレイト
 /// メソッド（`accessibility_role` / `measure`）越しに実配線を検証する用途の双方から
@@ -850,7 +777,7 @@ fn slider_preview_screen() -> Screen<PreviewState> {
     )
 }
 
-/// `slider` エントリの preview（TASK-8.3-S30 / Issue #125）。`render_headless` は
+/// `slider` エントリの preview（TASK-8.3-S30）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `checkbox` エントリと同様にタイトル行のみを返す（`Slider<S>` は `sync_from_state` が
 /// 呼ばれるまで既定で `min` 値のまま、`slider.rs` 参照）。
@@ -858,7 +785,7 @@ fn preview_slider() -> Vec<String> {
     render_headless(&slider_preview_screen(), &PreviewState)
 }
 
-/// `progress_bar` エントリ用の進捗値読み取り関数（TASK-8.3-S33 / Issue #128）。
+/// `progress_bar` エントリ用の進捗値読み取り関数（TASK-8.3-S33）。
 ///
 /// カタログのプレビューは状態遷移を伴わないため（`preview_toggle_switch_*` と
 /// 同じ判断）、常に固定値（42%）を返す。環境キャプチャ不可の関数ポインタに
@@ -867,9 +794,9 @@ fn preview_progress_get(_state: &PreviewState) -> f32 {
     0.42
 }
 
-/// `progress_bar` エントリの preview 画面を組み立てる（TASK-8.3-S33 / Issue #128）。
+/// `progress_bar` エントリの preview 画面を組み立てる（TASK-8.3-S33）。
 ///
-/// `Screen::progress_bar` 経由で `ProgressBar<S>`（`progress.rs` 参照、Issue #126）を
+/// `Screen::progress_bar` 経由で `ProgressBar<S>`（`progress.rs` 参照）を
 /// 1 件だけ配置したデモ画面を返す。[`preview_progress_bar`]（`render_headless` 経由）
 /// から参照する。表示文言は preview 専用の固定リテラルであり外部入力ではない
 /// （A03 対策）。
@@ -881,7 +808,7 @@ fn progress_bar_preview_screen() -> Screen<PreviewState> {
     )
 }
 
-/// `progress_bar` エントリの preview（TASK-8.3-S33 / Issue #128）。`render_headless` は
+/// `progress_bar` エントリの preview（TASK-8.3-S33）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `checkbox` エントリと同様にタイトル行のみを返す（`ProgressBar<S>` は
 /// `sync_from_state` が呼ばれるまで既定で `cached_fraction == 0.0`、`progress.rs` 参照）。
@@ -889,9 +816,9 @@ fn preview_progress_bar() -> Vec<String> {
     render_headless(&progress_bar_preview_screen(), &PreviewState)
 }
 
-/// `spinner` エントリの preview 画面を組み立てる（TASK-8.3-S33 / Issue #128）。
+/// `spinner` エントリの preview 画面を組み立てる（TASK-8.3-S33）。
 ///
-/// `Screen::spinner` 経由で `Spinner<S>`（Issue #126）
+/// `Screen::spinner` 経由で `Spinner<S>`
 /// （`progress.rs` 参照、状態バインディングを持たない indeterminate 表示）を
 /// 1 件だけ配置したデモ画面を返す。[`preview_spinner`]（`render_headless` 経由）から
 /// 参照する。
@@ -899,17 +826,17 @@ fn spinner_preview_screen() -> Screen<PreviewState> {
     Screen::new("Spinner プレビュー").spinner(WidgetId::from_raw(1))
 }
 
-/// `spinner` エントリの preview（TASK-8.3-S33 / Issue #128）。`render_headless` は
+/// `spinner` エントリの preview（TASK-8.3-S33）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `progress_bar` エントリと同様にタイトル行のみを返す。
 fn preview_spinner() -> Vec<String> {
     render_headless(&spinner_preview_screen(), &PreviewState)
 }
 
-/// `card` エントリの preview 画面を組み立てる（TASK-8.3-S60 / Issue #155）。
+/// `card` エントリの preview 画面を組み立てる（TASK-8.3-S60）。
 ///
-/// `Card<S>`（`card.rs` 参照、Issue #153）へ、
-/// 子コンテンツとして `Label::fixed`（S10 / #105）を 2 件、水平の `Separator`
+/// `Card<S>`（`card.rs` 参照）へ、
+/// 子コンテンツとして `Label::fixed` を 2 件、水平の `Separator`
 /// （`SeparatorOrientation::Horizontal`、既定）を挟んで配置したデモ画面を返す。
 /// [`preview_card`]（`render_headless` 経由）と、`#[cfg(test)] mod tests` 側で
 /// `Widget<S>` トレイトメソッド（`accessibility_role` / `measure`）越しに実配線を
@@ -924,7 +851,7 @@ fn card_preview_screen() -> Screen<PreviewState> {
     Screen::new("Card プレビュー").card(card)
 }
 
-/// `card` エントリの preview（TASK-8.3-S60 / Issue #155）。`render_headless` は
+/// `card` エントリの preview（TASK-8.3-S60）。`render_headless` は
 /// `Node::Widget` を未配線のままプレースホルダ扱いする契約（`widget.rs` 参照）のため、
 /// `tooltip` エントリと同様にタイトル行のみを返す（子ラベル・セパレータの実描画は
 /// `Widget<S>` の reconcile 配線後のスコープ）。
@@ -933,7 +860,7 @@ fn preview_card() -> Vec<String> {
 }
 
 /// `separator` エントリの preview 画面を組み立てる（[`card_preview_screen`] と対、
-/// TASK-8.3-S60 / Issue #155）。`Card<S>`（Issue #153）が公開面を定めた
+/// TASK-8.3-S60）。`Card<S>` が公開面を定めた
 /// `Separator<S>` を、水平・垂直の 2 種類配置したデモ画面を返す。
 fn separator_preview_screen() -> Screen<PreviewState> {
     Screen::new("Separator プレビュー")
@@ -943,7 +870,7 @@ fn separator_preview_screen() -> Screen<PreviewState> {
         )
 }
 
-/// `separator` エントリの preview（TASK-8.3-S60 / Issue #155）。出力契約は
+/// `separator` エントリの preview（TASK-8.3-S60）。出力契約は
 /// [`preview_card`] と同じ（タイトル行のみ）。
 fn preview_separator() -> Vec<String> {
     render_headless(&separator_preview_screen(), &PreviewState)
@@ -1119,7 +1046,7 @@ mod tests {
     }
 
     /// `radio_button` エントリが `Input` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S24 / Issue #119、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S24、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_radio_button_in_input_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1134,7 +1061,7 @@ mod tests {
     }
 
     /// `toggle_switch` エントリが `Input` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S27 / Issue #122、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S27、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_toggle_switch_in_input_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1149,7 +1076,7 @@ mod tests {
     }
 
     /// `image` エントリが `Display` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S36 / Issue #131、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S36、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_image_in_display_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1164,7 +1091,7 @@ mod tests {
     }
 
     /// `icon` エントリが `Display` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S39 / Issue #134、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S39、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_icon_in_display_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1179,7 +1106,7 @@ mod tests {
     }
 
     /// `scroll_view` エントリが `Container` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S42 / Issue #137、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S42、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_scroll_view_in_container_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1194,7 +1121,7 @@ mod tests {
     }
 
     /// `stack` エントリが `Container` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S45 / Issue #140、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S45、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_stack_in_container_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1209,7 +1136,7 @@ mod tests {
     }
 
     /// `grid` エントリが `Container` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S45 / Issue #140、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S45、カタログ登録の受け入れ条件）。
     #[test]
     fn with_builtins_registers_grid_in_container_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1265,7 +1192,7 @@ mod tests {
     }
 
     /// `dialog` エントリが `Overlay` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S48 / Issue #143、カタログ登録の受け入れ条件。`Overlay` カテゴリが
+    /// （TASK-8.3-S48、カタログ登録の受け入れ条件。`Overlay` カテゴリが
     /// 空へ戻る回帰を検知する）。
     #[test]
     fn with_builtins_registers_dialog_in_overlay_category() {
@@ -1281,7 +1208,7 @@ mod tests {
     }
 
     /// `menu` エントリが `Overlay` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S51 / Issue #146、カタログ登録の受け入れ条件。`Overlay` カテゴリが
+    /// （TASK-8.3-S51、カタログ登録の受け入れ条件。`Overlay` カテゴリが
     /// `dialog` に続き 2 件目になることを検知する）。
     #[test]
     fn with_builtins_registers_menu_in_overlay_category() {
@@ -1300,7 +1227,7 @@ mod tests {
     }
 
     /// `tabs` エントリが `Overlay` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S54 / Issue #149、カタログ登録の受け入れ条件）。
+    /// （TASK-8.3-S54、カタログ登録の受け入れ条件）。
     /// 件数の固定値検証は `tooltip` エントリ追加（TASK-8.3-S57）で 4 件目になるため、
     /// このテストでは `tabs` 単体の到達性のみを検証する（`Overlay` の総数は
     /// `with_builtins_registers_tooltip_in_overlay_category` 側で固定化する）。
@@ -1318,7 +1245,7 @@ mod tests {
     }
 
     /// `tooltip` エントリが `Overlay` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S57 / Issue #152、カタログ登録の受け入れ条件。`Overlay` カテゴリが
+    /// （TASK-8.3-S57、カタログ登録の受け入れ条件。`Overlay` カテゴリが
     /// `dialog` / `menu` / `tabs` に続き 4 件目になることを検知する）。
     #[test]
     fn with_builtins_registers_tooltip_in_overlay_category() {
@@ -1336,7 +1263,7 @@ mod tests {
 
     /// [`tabs_preview_screen`]（[`preview_tabs`] が実際に利用する画面）が `Widget<S>`
     /// トレイト経由で本物の `Tabs<S>`（`Node::Widget` 経由）を保持していることを固定化する
-    /// （TASK-8.3-S54 / Issue #149）。`render_headless` は `Node::Widget` を不透過に扱う
+    /// （TASK-8.3-S54）。`render_headless` は `Node::Widget` を不透過に扱う
     /// 契約（`preview_tabs` doc 参照）のため `builtin_previews_produce_non_empty_output`
     /// 系の出力比較だけでは実 API 接続を検証できない。ここでは `Screen::visit` で
     /// `Node::Widget(widget)` を取り出し、`Widget::accessibility_role` が
@@ -1376,7 +1303,7 @@ mod tests {
 
     /// [`tooltip_preview_screen`]（[`preview_tooltip`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `Tooltip<S>`（`Node::Widget` 経由）を保持している
-    /// ことを固定化する（TASK-8.3-S57 / Issue #152）。`render_headless` は `Node::Widget`
+    /// ことを固定化する（TASK-8.3-S57）。`render_headless` は `Node::Widget`
     /// を不透過に扱う契約（`preview_tooltip` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは `Screen::visit` で `Node::Widget(widget)` を取り出し、
@@ -1415,7 +1342,7 @@ mod tests {
     }
 
     /// `card` エントリが `Container` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S60 / Issue #155、カタログ登録の受け入れ条件。`Container` カテゴリが
+    /// （TASK-8.3-S60、カタログ登録の受け入れ条件。`Container` カテゴリが
     /// `list` / `scroll_view` / `stack` / `grid` に続き 5 件目になることを検知する）。
     #[test]
     fn with_builtins_registers_card_in_container_category() {
@@ -1432,7 +1359,7 @@ mod tests {
     }
 
     /// `separator` エントリが `Display` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S60 / Issue #155、カタログ登録の受け入れ条件。`Display` カテゴリが
+    /// （TASK-8.3-S60、カタログ登録の受け入れ条件。`Display` カテゴリが
     /// `text` / `image` / `icon` / `label` / `progress_bar` / `spinner` に続き 7 件目に
     /// なることを検知する）。
     #[test]
@@ -1451,7 +1378,7 @@ mod tests {
 
     /// [`card_preview_screen`]（[`preview_card`] が実際に利用する画面）が `Widget<S>`
     /// トレイト経由で本物の `Card<S>`（`Node::Widget` 経由）を保持していることを固定化する
-    /// （TASK-8.3-S60 / Issue #155）。`render_headless` は `Node::Widget` を不透過に扱う
+    /// （TASK-8.3-S60）。`render_headless` は `Node::Widget` を不透過に扱う
     /// 契約（`preview_card` doc 参照）のため `builtin_previews_produce_non_empty_output`
     /// 系の出力比較だけでは実 API 接続を検証できない。ここでは `Screen::visit` で
     /// `Node::Widget(widget)` を取り出し、`Widget::accessibility_role` が
@@ -1489,7 +1416,7 @@ mod tests {
 
     /// [`separator_preview_screen`]（[`preview_separator`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `Separator<S>`（`Node::Widget` 経由）を 2 件
-    /// （水平・垂直）保持していることを固定化する（TASK-8.3-S60 / Issue #155）。
+    /// （水平・垂直）保持していることを固定化する（TASK-8.3-S60）。
     /// `Separator<S>` のみが持つ専用ロール [`AccessibilityRole::Separator`]（`card.rs`
     /// 参照）を検証することで、`Card` の `Group` ロール共用とは独立した強い判別を行う。
     #[test]
@@ -1510,7 +1437,7 @@ mod tests {
 
     /// [`menu_preview_screen`]（[`preview_menu`] が実際に利用する画面）が `Widget<S>`
     /// トレイト経由で本物の `Menu<S>`（`Node::Widget` 経由）を保持していることを
-    /// 固定化する（TASK-8.3-S51 / Issue #146）。`render_headless` は `Node::Widget` を
+    /// 固定化する（TASK-8.3-S51）。`render_headless` は `Node::Widget` を
     /// 不透過に扱う契約（`preview_menu` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは `Screen::visit` で `Node::Widget(widget)` を取り出し、
@@ -1552,7 +1479,7 @@ mod tests {
 
     /// [`dialog_preview_screen`]（[`preview_dialog`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `Dialog<S>`（`Node::Widget` 経由）を保持している
-    /// ことを固定化する（TASK-8.3-S48 / Issue #143）。`render_headless` は `Node::Widget`
+    /// ことを固定化する（TASK-8.3-S48）。`render_headless` は `Node::Widget`
     /// を不透過に扱う契約（`preview_dialog` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは `Screen::visit` で `Node::Widget(widget)` を取り出し、
@@ -1624,9 +1551,9 @@ mod tests {
     }
 
     /// `label` エントリが `Display` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S12 / Issue #107、カタログ登録の受け入れ条件。`Display` カテゴリは
+    /// （TASK-8.3-S12、カタログ登録の受け入れ条件。`Display` カテゴリは
     /// 最終的に `text` / `image` / `icon` / `label` / `progress_bar` / `spinner` /
-    /// `separator`（TASK-8.3-S60 / Issue #155）の 7 件になる）。
+    /// `separator`（TASK-8.3-S60）の 7 件になる）。
     #[test]
     fn with_builtins_registers_label_in_display_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1643,7 +1570,7 @@ mod tests {
 
     /// `label` エントリの preview（[`preview_label`]）が `Screen::with_node` 経由で
     /// `Label<S>`（`Node::Widget` 経由）を実際に配置していることを固定化する
-    /// （TASK-8.3-S12 / Issue #107）。`render_headless` は `Node::Widget` を不透過に
+    /// （TASK-8.3-S12）。`render_headless` は `Node::Widget` を不透過に
     /// 扱う契約（`preview_label` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは preview 用の画面を直接組み立て `Screen::visit` で
@@ -1689,7 +1616,7 @@ mod tests {
 
     /// [`button_preview_screen`]（[`preview_button`] が実際に利用する画面）が `Widget<S>`
     /// トレイト経由で本物の `Button<S>`（`Node::Widget` 経由）を保持していることを固定化する
-    /// （TASK-8.3-S9 / Issue #104）。`render_headless` は `Node::Widget` を不透過に扱う契約
+    /// （TASK-8.3-S9）。`render_headless` は `Node::Widget` を不透過に扱う契約
     /// （`preview_button` doc 参照）のため `builtin_previews_produce_non_empty_output` 系の
     /// 出力比較だけでは実 API 接続を検証できない。ここでは `Screen::visit` で
     /// `Node::Widget(widget)` を取り出し、`Widget::accessibility_role` が
@@ -1725,7 +1652,7 @@ mod tests {
 
     /// [`text_field_preview_screen`]（[`preview_text_field`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `TextInput<S>`（`Node::Widget` 経由）を保持している
-    /// ことを固定化する（TASK-8.3-S15 / Issue #110、`button_preview_widget_is_backed_by_real_button`
+    /// ことを固定化する（TASK-8.3-S15、`button_preview_widget_is_backed_by_real_button`
     /// と同型）。`render_headless` は `Node::Widget` を不透過に扱う契約
     /// （`preview_text_field` doc 参照）のため `builtin_previews_produce_non_empty_output` 系の
     /// 出力比較だけでは実 API 接続を検証できない。ここでは `Screen::visit` で
@@ -1762,7 +1689,7 @@ mod tests {
 
     /// [`list_preview_screen`]（[`preview_list`] が実際に利用する画面）が `Widget<S>`
     /// トレイト経由で本物の `ListView<S>`（`Node::Widget` 経由）を保持していることを
-    /// 固定化する（TASK-8.3-S18 / Issue #113）。`render_headless` は `Node::Widget` を
+    /// 固定化する（TASK-8.3-S18）。`render_headless` は `Node::Widget` を
     /// 不透過に扱う契約（`preview_list` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは `Screen::visit` で `Node::Widget(widget)` を取り出し、
@@ -1810,7 +1737,7 @@ mod tests {
     }
 
     /// `checkbox` エントリが `Input` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S21 / Issue #116、カタログ登録の受け入れ条件。`Input` カテゴリが
+    /// （TASK-8.3-S21、カタログ登録の受け入れ条件。`Input` カテゴリが
     /// `text_field` / `radio_button` / `toggle_switch` に続き 4 件目になることを検知する）。
     #[test]
     fn with_builtins_registers_checkbox_in_input_category() {
@@ -1827,7 +1754,7 @@ mod tests {
     }
 
     /// `slider` エントリが `Input` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S30 / Issue #125、カタログ登録の受け入れ条件。`Input` カテゴリが
+    /// （TASK-8.3-S30、カタログ登録の受け入れ条件。`Input` カテゴリが
     /// `text_field` / `radio_button` / `toggle_switch` / `checkbox` に続き 5 件目に
     /// なることを検知する）。
     #[test]
@@ -1846,7 +1773,7 @@ mod tests {
 
     /// [`slider_preview_screen`]（[`preview_slider`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `Slider<S>`（`Node::Widget` 経由）を保持している
-    /// ことを固定化する（TASK-8.3-S30 / Issue #125）。`render_headless` は `Node::Widget`
+    /// ことを固定化する（TASK-8.3-S30）。`render_headless` は `Node::Widget`
     /// を不透過に扱う契約（`preview_slider` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは `Screen::visit` で `Node::Widget(widget)` を取り出し、
@@ -1886,7 +1813,7 @@ mod tests {
 
     /// [`checkbox_preview_screen`]（[`preview_checkbox`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `Checkbox<S>`（`Node::Widget` 経由）を保持している
-    /// ことを固定化する（TASK-8.3-S21 / Issue #116）。`render_headless` は `Node::Widget`
+    /// ことを固定化する（TASK-8.3-S21）。`render_headless` は `Node::Widget`
     /// を不透過に扱う契約（`preview_checkbox` doc 参照）のため
     /// `builtin_previews_produce_non_empty_output` 系の出力比較だけでは実 API 接続を
     /// 検証できない。ここでは `Screen::visit` で `Node::Widget(widget)` を取り出し、
@@ -1926,9 +1853,9 @@ mod tests {
     }
 
     /// `progress_bar` エントリが `Display` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S33 / Issue #128、カタログ登録の受け入れ条件。`Display` カテゴリは
+    /// （TASK-8.3-S33、カタログ登録の受け入れ条件。`Display` カテゴリは
     /// 最終的に `text` / `image` / `icon` / `label` / `progress_bar` / `spinner` /
-    /// `separator`（TASK-8.3-S60 / Issue #155）の 7 件になる）。
+    /// `separator`（TASK-8.3-S60）の 7 件になる）。
     #[test]
     fn with_builtins_registers_progress_bar_in_display_category() {
         let catalog = WidgetCatalog::with_builtins();
@@ -1944,7 +1871,7 @@ mod tests {
     }
 
     /// `spinner` エントリが `Display` カテゴリで一意に検索できることを確認する
-    /// （TASK-8.3-S33 / Issue #128、カタログ登録の受け入れ条件。`Display` カテゴリの
+    /// （TASK-8.3-S33、カタログ登録の受け入れ条件。`Display` カテゴリの
     /// 6 件目、`progress_bar` エントリと対）。
     #[test]
     fn with_builtins_registers_spinner_in_display_category() {
@@ -1961,7 +1888,7 @@ mod tests {
 
     /// [`progress_bar_preview_screen`]（[`preview_progress_bar`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `ProgressBar<S>`（`Node::Widget` 経由）を保持して
-    /// いることを固定化する（TASK-8.3-S33 / Issue #128）。`render_headless` は
+    /// いることを固定化する（TASK-8.3-S33）。`render_headless` は
     /// `Node::Widget` を不透過に扱う契約（`preview_progress_bar` doc 参照）のため出力比較
     /// だけでは実 API 接続を検証できない。`Screen::visit` で `Node::Widget(widget)` を
     /// 取り出し、`Widget::accessibility_role` が [`AccessibilityRole::ProgressIndicator`]
@@ -1998,7 +1925,7 @@ mod tests {
 
     /// [`spinner_preview_screen`]（[`preview_spinner`] が実際に利用する画面）が
     /// `Widget<S>` トレイト経由で本物の `Spinner<S>`（`Node::Widget` 経由）を保持している
-    /// ことを固定化する（TASK-8.3-S33 / Issue #128、[`progress_bar_preview_widget_is_backed_by_real_progress_bar`]
+    /// ことを固定化する（TASK-8.3-S33、[`progress_bar_preview_widget_is_backed_by_real_progress_bar`]
     /// と同じ検証様式）。
     #[test]
     fn spinner_preview_widget_is_backed_by_real_spinner() {

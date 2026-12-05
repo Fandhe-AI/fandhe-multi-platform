@@ -1,106 +1,33 @@
-//! スクロールビューウィジェットの状態・イベント処理（TASK-8.3-S41 / REQ-8、Issue #136）。
+//! スクロールビューウィジェットの状態・イベント処理（TASK-8.3-S41 / REQ-8）。
 //!
-//! [`super::text_field::TextFieldWidget`]（#109）・[`super::image_widget::ImageWidget`]
-//! （#130）・[`super::icon_widget::IconWidget`]（#133）と同じ判断（既存 main の
-//! 公開 API のみに依存する自己完結実装とし、`scroll_view::ScrollView` との型統合は
-//! 別作業に委ねる）を踏襲し、[`Widget<S>`] を実装する自己完結のスクロールビュー
-//! ウィジェット型 [`ScrollViewWidget`] として実装する。
+//! [`Widget<S>`] を実装する自己完結の型 [`ScrollViewWidget`]。`scroll_view::ScrollView`
+//! とは名前・実装とも独立しており、型統合は行わない。
 //!
-//! 型名・ファイル名は `scroll_view::ScrollView` との衝突を避けるため
-//! `ScrollViewWidget` / `scroll_view_widget.rs` とする（`image_widget::ImageWidget` /
-//! `icon_widget::IconWidget` と同じ命名判断）。`scroll_view::ScrollView` との型統合は
-//! 行わない。
+//! - 状態（オフセット・ビューポート/コンテンツ実寸・ドラッグ）はウィジェットローカルに持つ。
+//!   `state::Event` にスクロール用バリアントが無いため [`Widget::sync_from_state`] は no-op。
+//! - オフセットのクランプは [`super::scroll::clamp_scroll_offset`] へ委譲し二重実装しない
+//!   （非有限値・負値も同ヘルパーが `0.0` または `[0, max_offset]` 内へ丸める）。
+//! - 入力は意味づけ済みの [`ScrollViewInput`] のみで、生キーコード・文字列を持たない（OWASP A03）。
+//! - 行送りはビューポート実寸の [`LINE_STEP_RATIO`] 倍、ページ送りは [`PAGE_STEP_RATIO`]（0.9）倍。
+//!   ビューポート未通知時は [`DEFAULT_LINE_STEP`] / [`DEFAULT_PAGE_STEP`]。0.9 は前ページの一部を残すため。
+//! - `handle_input` は `S` を変えないため、`Option<Event>` ではなくオフセットが変化したか（`bool`）を返す。
+//! - `set_viewport_extent` / `set_content_extent` は非有限値・負値を `0.0` へ正規化し、毎回再クランプする。
+//! - `DragMoved` はコンテンツがポインタに追従する（`origin_offset + (origin_position - position)`）。
+//!   `DragStarted` を経ない `DragMoved` は無視して `false` を返す。非ドラッグ入力・実寸変更・
+//!   `set_disabled(true)` は `drag` を必ずクリアする（古い基準からのジャンプ・再開を防ぐ）。
+//! - disabled 中の `handle_input` は `DragEnded` を含む全入力を無視して `false` を返す。
+//! - `paint` は枠の `Rect` と、はみ出し時（[`ScrollViewWidget::overflows`]）のみトラック・サムの
+//!   `Rect` を出す。サムの位置・長さはプラットフォームレイヤが `offset` / `max_offset` /
+//!   `viewport_extent` / `content_extent` から算出する（`PaintCommand` は拡張しない）。
+//! - `measure` は利用可能な領域を占有する。`hit_test` は矩形内判定（半開区間、disabled 中は
+//!   `false`）。ロールは [`AccessibilityRole::ScrollView`]。
 //!
-//! ## 状態・イベント処理
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: 既存バックエンドは `&Node<S>` の
+//! 共有参照で走査するため `sync_from_state` を呼ぶ経路が無く、検証は直接呼び出しで行う。
 //!
-//! - **状態はウィジェットローカル**: スクロールオフセット・ビューポート/コンテンツ実寸・
-//!   ドラッグ状態はアプリ状態 `S` ではなくウィジェット内部状態として保持する
-//!   （`state::Event` はスクロール専用バリアントを持たず、`Event::ButtonClicked` /
-//!   `Event::TextFieldChanged` の 2 種のみであり、既存全ウィジェットが行っている
-//!   ブリッジのみで済ませる判断を踏襲。新設はスコープ外）。そのため
-//!   [`Widget::sync_from_state`] は no-op とする（本モジュール §「Widget<S> 実装」参照）。
-//! - **クランプの単一情報源**: オフセットの安全域クランプは [`super::scroll::clamp_scroll_offset`]
-//!   （TASK-5.5-S5 / Issue #88）へ委譲し、二重実装しない（既存 SSOT の再利用）。
-//!   非有限値（`NaN`/無限大）・負値は同ヘルパーの防御ロジックにより安全側（`0.0` または
-//!   `[0, max_offset]` 内）へ丸まる。
-//! - **意味づけ済み入力 [`ScrollViewInput`]**: ホイール・トラックパッド（`ScrollBy`）、
-//!   プログラム的スクロール（`ScrollTo`）、キーボード相当（`LineUp`/`LineDown`/`PageUp`/
-//!   `PageDown`/`Home`/`End`）、ドラッグパン（`DragStarted`/`DragMoved`/`DragEnded`）の
-//!   意味づけ済み列挙のみで構成し、生キーコード・生文字列を一切持たない
-//!   （`ToggleSwitchInput` / `CheckboxInput` と同じ OWASP A03 対策の設計判断）。
-//! - **行送り・ページ送り量はビューポート比**: `LineUp`/`LineDown` はビューポート実寸の
-//!   [`LINE_STEP_RATIO`] 倍、`PageUp`/`PageDown` は [`PAGE_STEP_RATIO`] 倍を増減する
-//!   （ビューポート未通知時は [`DEFAULT_LINE_STEP`] / [`DEFAULT_PAGE_STEP`] へ
-//!   フォールバック）。ページ送りを 100% ではなく [`PAGE_STEP_RATIO`]（0.9）にする理由は、
-//!   前ページとの視覚的な連続性（コンテキストの一部を残す）を保つ一般的な UX 慣行に従うため。
-//! - **`handle_input` は `bool` を返す**（`Option<Event>` ではない）: スクロールはアプリ状態
-//!   `S` を変更しないため、既存の `Event` ブリッジ系ウィジェット（`ToggleSwitchInput` 等）と
-//!   異なり、オフセットが変化したかどうか（再描画要否判定用）のみを返す設計とする。
-//! - **`apply_input`**: hover/press/focus の反映は [`InteractionState::apply`] へそのまま
-//!   委譲する（`disabled` 中は同メソッド内部で全入力を無視する契約に従う）。
-//! - **`set_viewport_extent` / `set_content_extent`**: プラットフォームレイヤからの実寸通知
-//!   API（`ImageWidget::notify_*` と同じ「プラットフォームレイヤ通知」パターン）。
-//!   非有限値・負値は `0.0` へ正規化し、更新のたびに必ず [`super::scroll::clamp_scroll_offset`]
-//!   でオフセットを再クランプする（コンテンツ縮小時にオフセットがはみ出したままになる
-//!   不整合を防ぐ）。
-//! - **ドラッグの意味論**: `DragStarted` は基準位置・基準オフセットを記録するのみでオフセット
-//!   自体は変えない（`false` を返す）。`DragMoved` は「コンテンツがポインタに追従する」
-//!   （タッチパン）の意味論とし、ポインタが正方向へ動く（コンテンツを下へ引く操作）ほど
-//!   オフセットは減る（`origin_offset + (origin_position - position)`）。`drag` が `None`
-//!   （`DragStarted` を経ていない）の場面での `DragMoved` は安全側に無視して `false` を返す
-//!   （開始通知なしの移動通知という不整合な呼び出し列を拒否する、`ImageWidget` の
-//!   ロード状態機械が採る遷移制約と同じ設計判断）。`DragEnded` は `drag` を解除するのみ。
-//!   `ScrollBy`/`ScrollTo`/`LineUp`/`LineDown`/`PageUp`/`PageDown`/`Home`/`End`
-//!   （非ドラッグ経路）と [`Self::set_viewport_extent`]/[`Self::set_content_extent`]
-//!   （実寸変更に伴う再クランプ）もいずれも `drag` を必ずクリアする。これらの経路で
-//!   `offset` が `origin_offset` と無関係に変わり得るため、クリアしないと次の
-//!   `DragMoved` が古い基準位置から再計算してビューポートがジャンプ/固着し得る
-//!   （stale drag origin、本 issue で修正）。
-//! - **disabled との一体性**: `handle_input` は `interaction.disabled` の間、全入力を無視して
-//!   `false` を返す（スクロールはユーザー対話の一種であり、`ImageWidget` のロード通知
-//!   （対話ではないため disabled と直交）とは異なる）。[`Self::set_disabled(true)`]
-//!   （`Self::set_disabled`）は `drag` も併せてクリアする。disabled 中は `handle_input` が
-//!   `DragEnded` を含む全入力を無視するため、クリアしないとドラッグ中に disable した際の
-//!   stale なドラッグ状態が残り、再度 enable した時に意図せず古い基準からドラッグが
-//!   再開してしまう（disable leaves drag active、本 issue で修正）。
-//! - **横スクロールは未対応**: 垂直スクロールオフセットのみを最小スコープとする
-//!   （`scroll::clamp_scroll_offset` も単一軸の契約）。横スクロールは需要が生じた時点の
-//!   別作業とする（`.claude/rules/out-of-scope-tracking.md` 対象）。
-//!
-//! ## `Widget<S>` 実装
-//!
-//! - `sync_from_state`: no-op（上記「状態はウィジェットローカル」参照）。
-//! - `measure`: 利用可能な領域をそのまま占有する（スクロールコンテナは与えられた領域を
-//!   埋める、という一般的なコンテナ挙動。子コンテンツの計測配線は S42 以降のスコープ）。
-//! - `paint`: `[Rect（ビューポート枠）]` を基本とし、コンテンツがビューポートを超えて
-//!   いる場合（[`ScrollViewWidget::overflows`]）のみ `[Rect（スクロールバートラック）,
-//!   Rect（サム）]` を追加する。`PaintCommand` は `Text(String)` / `Rect` の 2 種のまま
-//!   拡張しない（`ToggleSwitch` 等と同じ判断、3 バックエンドのプレースホルダ契約に
-//!   波及するため安全側に倒す）。`PaintCommand::Rect` 自体は位置・寸法を持たない列挙子
-//!   であり、サムの実際の位置・長さ（オフセット/`max_offset` 比・ビューポート/コンテンツ比）
-//!   はプラットフォームレイヤが [`ScrollViewWidget::offset`] / [`ScrollViewWidget::max_offset`]
-//!   / [`ScrollViewWidget::viewport_extent`] / [`ScrollViewWidget::content_extent`] を
-//!   参照して算出する契約とする。
-//! - `accessibility_role`: TASK-8.3-S40（#135）で新設済みの
-//!   [`AccessibilityRole::ScrollView`] を返す（`scroll_view::ScrollView` と同じロールを
-//!   共用し、`List`（`ListView` が使用）とは区別する）。
-//! - `hit_test`: インタラクティブ要素（トラック/サムのドラッグ・フォーカス取得の対象）
-//!   として矩形内判定を行う（`Checkbox::hit_test` と同じ半開区間規約）。`disabled` 中は
-//!   常に `false`。
-//!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。検証は `Widget`
-//! メソッドの直接呼び出しで行う。
-//!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) S40（#135）マージ後の型統合（`scroll_view::ScrollView` との突き合わせ）、
-//! (b) プラットフォームレイヤへの実配線（`fandhe-render-egui` の `egui::ScrollArea` 統合）、
-//! (c) `WidgetCatalog` 登録・結合テスト網羅拡充（S42 / #137）、
-//! (d) 横スクロール・慣性スクロール・複数子コンテンツ、
-//! (e) 描画クリッピング（`PaintCommand` 拡張は 3 バックエンド契約に波及するため見送り）、
-//! (f) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）。
+//! **スコープ外**: `ScrollView` との型統合、`egui::ScrollArea` への実配線、横・慣性スクロール、
+//! 複数子コンテンツ、描画クリッピング（`PaintCommand` 拡張は 3 バックエンドの契約に波及する）。
+//! `WidgetCatalog` には本型ではなく `ScrollView` を登録している。
 
 use super::scroll::clamp_scroll_offset;
 use super::widget::{
@@ -144,7 +71,7 @@ fn normalize_finite(value: f32) -> f32 {
     if value.is_finite() { value } else { 0.0 }
 }
 
-/// [`ScrollViewWidget`] への意味づけ済み入力（本 issue の核心）。
+/// [`ScrollViewWidget`] への意味づけ済み入力。
 ///
 /// 生キーコード・生文字列を一切持たない列挙のみで構成し、OWASP A03（インジェクション）
 /// 対策を型レベルで担保する（`ToggleSwitchInput` / `CheckboxInput` と同型の設計判断、
@@ -187,7 +114,7 @@ pub enum ScrollViewInput {
     DragEnded,
 }
 
-/// ドラッグパン中の基準状態（本 issue の核心、内部実装詳細）。
+/// ドラッグパン中の基準状態（内部実装詳細）。
 ///
 /// `DragStarted` 時点のポインタ位置・オフセットを記録し、以降の `DragMoved` が
 /// 累積誤差なく絶対座標から追従量を算出できるようにする（相対量の逐次加算にすると
@@ -312,9 +239,7 @@ impl<S> ScrollViewWidget<S> {
     /// 現在の `offset` を現在の実寸に対して再クランプする（内部ヘルパー）。
     ///
     /// 実寸変更は `offset` を `DragMoved` の基準（`origin_offset`）と無関係に動かし得るため、
-    /// ここで `drag` を必ずクリアする。クリアしない場合、次の `DragMoved` が
-    /// `origin_offset` に旧基準を適用し続け、ビューポートがジャンプ/固着し得る
-    /// （Bugbot 指摘: stale drag origin after scroll）。
+    /// ここで `drag` を必ずクリアする（ビューポートのジャンプ・固着を防ぐ）。
     fn reclamp(&mut self) {
         self.offset = clamp_scroll_offset(self.offset, self.content_extent, self.viewport_extent);
         self.drag = None;
@@ -345,12 +270,9 @@ impl<S> ScrollViewWidget<S> {
 
     /// disabled フラグを切り替える。
     ///
-    /// [`InteractionState::set_disabled`] は hover/press/focus をクリアするが、
-    /// `drag`（ウィジェットローカル状態）は関知しないため、ここで明示的にクリアする。
-    /// `disabled` 中は [`Self::handle_input`] が `DragEnded` を含む全入力を無視するため、
-    /// クリアしないと stale なドラッグ基準が残り、再度 enable した際に途中からの
-    /// `DragMoved` が古い基準位置で不整合なオフセットへ飛ぶ可能性がある
-    /// （Bugbot 指摘: disable leaves drag active）。
+    /// [`InteractionState::set_disabled`] は `drag` を関知しないため、ここでクリアする。
+    /// `disabled` 中は [`Self::handle_input`] が `DragEnded` も無視するので、クリアしないと
+    /// 再度 enable した後の `DragMoved` が古い基準位置で不整合なオフセットへ飛ぶ。
     pub fn set_disabled(&mut self, disabled: bool) {
         self.interaction.set_disabled(disabled);
         if disabled {
@@ -365,7 +287,7 @@ impl<S> ScrollViewWidget<S> {
         self.interaction.apply(input);
     }
 
-    /// [`ScrollViewInput`] を適用し、オフセットが変化したかを返す（本 issue の核心 API）。
+    /// [`ScrollViewInput`] を適用し、オフセットが変化したかを返す。
     ///
     /// `disabled` 中は全入力を無視して `false` を返す（モジュール doc 参照、スクロールは
     /// ユーザー対話の一種であるため）。オフセット変更を伴わない入力（`DragStarted` /
@@ -379,10 +301,8 @@ impl<S> ScrollViewWidget<S> {
 
         match input {
             ScrollViewInput::ScrollBy { delta } => {
-                // wheel/トラックパッド起点の非ドラッグ経路。`drag` 基準（`origin_offset`）が
-                // ここでの `offset` 変化と無関係に stale 化するため、次の `DragMoved` が
-                // 古い基準を適用しないようクリアする
-                // （Bugbot 指摘: stale drag origin after scroll、モジュール doc 参照）。
+                // 非ドラッグ経路は `offset` を `drag` の基準と無関係に動かすため、
+                // 次の `DragMoved` が古い基準を使わないようクリアする（モジュール doc 参照）。
                 self.drag = None;
                 let delta = normalize_finite(delta);
                 self.offset = clamp_scroll_offset(

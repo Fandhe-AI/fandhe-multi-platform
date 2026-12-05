@@ -1,113 +1,55 @@
-//! メニュー・ドロップダウンウィジェット `Menu<S>`（TASK-8.3-S49 / REQ-8、Issue #144）。
+//! メニュー・ドロップダウンウィジェット `Menu<S>`（TASK-8.3-S49/S50 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の分解
-//! sub-issue（49/60）。メニュー・ドロップダウンの API 設計・基本描画を担い、直近の
-//! 前例である [`super::dialog::Dialog`]（TASK-8.3-S46 / #141）を主参照として
-//! 設計判断を流用する。
+//! - 開閉状態と選択中項目（`Option<usize>`）の SSOT はアプリ状態 `S`。[`crate::state::ReadFn`]
+//!   経由の [`Widget::sync_from_state`] だけが表示キャッシュ `cached_open` を更新する。範囲外
+//!   インデックスは表示時に `None` 相当へフォールバックし panic させない。
+//! - `measure` / `paint` / `hit_test` はトリガー・ポップアップ矩形の計算を [`Self::trigger_size`] /
+//!   [`Self::popup_size`] へ集約して共有する。**`measure` の確定寸法と `hit_test` の対象領域を
+//!   必ず一致させる**（別々に計算すると 1 箇所の変更漏れで食い違うため）。
+//! - 閉状態はトリガー矩形のみ（`Dialog` と違い閉状態でもトリガーボタンが存在する）、開状態は
+//!   トリガー + ポップアップ（項目数 × [`APPROX_LINE_HEIGHT`] + パディング）を対象にする。
+//! - `PaintCommand` は拡張しない（3 バックエンドのプレースホルダ契約への波及を避ける）。
 //!
-//! - 制御型の状態バインディング（[`super::checkbox::Checkbox`] S19 / [`super::slider::Slider`]
-//!   S28 / [`super::dialog::Dialog`] S46）: 開閉状態の SSOT はアプリ状態 `S` に置き、
-//!   [`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] のみが表示キャッシュ
-//!   `cached_open` を更新する。
-//! - 選択肢一覧をグループ単位で保持するモデル（[`super::radio_group::RadioGroupWidget`]
-//!   S23）: 選択中項目の SSOT もアプリ状態 `S`（`Option<usize>`）に置き、範囲外
-//!   インデックスは表示時に安全側で `None` 相当へフォールバックする（`clamp_index` と
-//!   同じ根拠、panic させない）。
+//! ## 状態・イベント処理
 //!
-//! - `measure` / `paint` / `hit_test` の 3 箇所は、トリガー矩形・ポップアップ矩形の
-//!   計算を [`Self::trigger_size`] / [`Self::popup_size`] へ集約して共有する。
-//!   **`measure` の返す確定寸法と `hit_test` の対象領域を必ず一致させる**（`Dialog`
-//!   が PR #386 Bugbot 指摘で修正された整合性契約と同型。以前の実装が 3 箇所で
-//!   別々に矩形を計算していると、どこか 1 箇所だけ変更が漏れて `measure` の返す
-//!   寸法と `hit_test` の対象領域が食い違う回帰を招くため、ここへ集約する）。
-//! - 閉状態: トリガー矩形のみを計測・描画・ヒットテストの対象とする（オーバーレイの
-//!   `Dialog` とは異なり、メニューは閉状態でも「トリガーボタン」が常に存在する UI
-//!   のため、`Dialog` の「閉状態はゼロ寸法」という扱いはそのまま踏襲しない）。
-//! - 開状態: トリガー + ポップアップ（項目数 × [`APPROX_LINE_HEIGHT`] + パディング）を
-//!   計測・描画・ヒットテストの対象とする。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま。3 バックエンドの
-//!   プレースホルダ契約への波及を避ける安全側判断、`ScrollView` / `Dialog` と同じ）。
+//! 別型を作らず [`Menu<S>`] へ直接メソッド・型を持たせる。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この契約を
-//! 変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
-//!
-//! ## 状態・イベント処理（TASK-8.3-S50 / Issue #145）
-//!
-//! `ToggleSwitch`（S26）/ `ListView`（S17）と同じ判断で自己完結の別型を新設せず、
-//! **既存の [`Menu<S>`] へ直接メソッド・型を追加する**。開閉・選択の確定は
-//! [`super::dialog_widget::DialogWidget`]（S47）の `hit_region` / `apply_pointer` /
-//! `handle_input` パターン（座標解決済み領域を明示引数として受け取る）と、
-//! [`super::radio_group::RadioGroupWidget`]（S23）の press/release 同一項目確定・
-//! roving focus パターンを組み合わせて実装する。
-//!
-//! - **座標解決 [`MenuHitRegion`] / [`Self::hit_region`]**: [`Self::trigger_size`] /
-//!   [`Self::popup_size`] / [`Self::open_total_size`]（S49 が集約した単一の計算根拠）を
-//!   再利用し、`measure` / `hit_test` との整合性契約を維持する。項目行の解決は
-//!   `RadioGroupWidget::option_at` と同じ「相対 y ÷ [`APPROX_LINE_HEIGHT`]」の行近似 +
-//!   [`clamp_selected`] による範囲外 `None`（＝ `Popup` 扱い）。非有限座標・disabled 中・
-//!   閉状態でのポップアップ領域は安全側で `Outside` を返す（`DialogWidget::hit_region` と
-//!   同じ判断）。
-//! - **ポインタ確定 [`Self::apply_pointer`]**: `press_region` に press 時の領域を記録し、
-//!   press 時と release 時の領域が一致した場合のみ確定する（press-and-drag-away
-//!   非発火、`DialogWidget` / `RadioGroupWidget` と同じ意味論）。
-//!   - `Trigger` + `Trigger` → 開閉トグル（`Event::ButtonClicked { label: self.label }`）。
-//!     宣言層はレガシー `.button(label, toggle_handler)` で受け、`StateStore::dispatch` →
-//!     `sync_from_state` で開閉が還流する制御型の設計。egui の描画（`fandhe-render-egui`、
-//!     #1429）は本経路ではなく、`bound` で受けた `WriteFn` を [`Widget::apply_value`]
-//!     （`WidgetValue::Bool` = 開閉、`WidgetValue::Index` = 選択して閉じる）経由で呼ぶ。
+//! - [`MenuHitRegion`] / [`Self::hit_region`]: [`Self::trigger_size`] / [`Self::popup_size`] /
+//!   [`Self::open_total_size`] を再利用して `measure` / `hit_test` と整合させる。項目行は
+//!   「相対 y ÷ [`APPROX_LINE_HEIGHT`]」で近似し、[`clamp_selected`] で範囲外は `None`（`Popup` 扱い）。
+//!   非有限座標・disabled 中・閉状態のポップアップ領域は `Outside` を返す。
+//! - [`Self::apply_pointer`]: press 時の領域を `press_region` に記録し、release 時と一致した
+//!   場合のみ確定する（press-and-drag-away では発火しない）。
+//!   - `Trigger` + `Trigger` → 開閉トグル（`Event::ButtonClicked { label: self.label }`）。宣言層は
+//!     `.button(label, toggle_handler)` で受け、`StateStore::dispatch` → `sync_from_state` で還流する。
+//!     egui の描画（`fandhe-render-egui`）は本経路ではなく、`bound` で受けた `WriteFn` を
+//!     [`Widget::apply_value`]（`WidgetValue::Bool` = 開閉、`WidgetValue::Index` = 選択して閉じる）で呼ぶ。
 //!   - 開状態で `Item(i)` + `Item(i)`（同一 index）→ 選択確定
-//!     （`Event::ButtonClicked { label: self.items[i] }`）。`focused_item` も `i` へ
-//!     同期する（`RadioGroupWidget::release` の「Pointer select skips focus update」
-//!     対応と同じ理由）。
-//!   - 開状態で `Outside` + `Outside` → 外側クリック閉じ（`Event::ButtonClicked { label:
-//!     self.label }`）。
-//!   - `PointerExited` は `press_region` をクリアする。disabled 中・閉状態は全入力を
-//!     無視し `press_region` もクリアする（stale な状態を残さない、`DialogWidget` と
-//!     同じ判断）。
-//! - **キーボード操作 [`MenuInput`] / [`Self::handle_input`]**: 生キーコード・文字列を
-//!   一切扱わない意味づけ済み列挙のみで構成する（`RadioGroupInput` / `DialogInput` と
-//!   同じ OWASP A03 対策、`.claude/rules/security.md` 準拠）。`focused`
-//!   （[`InteractionState::focused`]）かつ非 disabled のときのみ受け付ける。
-//!   `FocusNext` / `FocusPrev` はラップアラウンドで `focused_item` を移動するのみで
-//!   selection-follows-focus に**しない**（メニューは Enter で確定する WAI-ARIA
-//!   menu/listbox の慣例に従う。selection-follows-focus とする `RadioGroupWidget` とは
-//!   異なる設計判断）。`Select` は `focused_item` の選択を確定する。空 `items` では
-//!   常に `None` を返し panic させない。
-//! - **`sync_from_state` の開閉遷移リセット**: 開→閉遷移で `focused_item` /
-//!   `press_region` をクリアし、閉→開遷移で `focused_item` を
-//!   `cached_selected.unwrap_or(0)` へ初期化する（`DialogWidget::sync_from_state` の
-//!   遷移リセットと `RadioGroupWidget::apply_input(FocusGained)` の初期位置決定を
-//!   組み合わせた設計）。`set_disabled(true)` でも `press_region` / `focused_item` を
-//!   クリアする（`RadioGroupWidget::set_disabled` と同じ後始末）。
+//!     （`Event::ButtonClicked { label: self.items[i] }`）。`focused_item` も `i` へ同期する。
+//!   - 開状態で `Outside` + `Outside` → 外側クリック閉じ（`Event::ButtonClicked { label: self.label }`）。
+//!   - `PointerExited` は `press_region` をクリアする。disabled 中・閉状態は全入力を無視し
+//!     `press_region` もクリアする。
+//! - [`MenuInput`] / [`Self::handle_input`]: 意味づけ済み列挙のみで生キーコード・文字列を持たない
+//!   （OWASP A03）。`focused`（[`InteractionState::focused`]）かつ非 disabled のときだけ受け付ける。
+//!   `FocusNext` / `FocusPrev` はラップアラウンドで `focused_item` を動かすだけで
+//!   selection-follows-focus に**しない**（Enter で確定する WAI-ARIA menu/listbox の慣例）。
+//!   `Select` は `focused_item` を確定する。空 `items` では常に `None` を返す。
+//! - `sync_from_state`: 開→閉で `focused_item` / `press_region` をクリアし、閉→開で `focused_item` を
+//!   `cached_selected.unwrap_or(0)` へ初期化する。`set_disabled(true)` でも両者をクリアする。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この契約を
-//! 変更しない。検証は `Widget` メソッド・[`Self::apply_pointer`] / [`Self::handle_input`]
-//! の直接呼び出しで行う。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: 既存バックエンドは `&Node<S>` の
+//! 共有参照で走査するため [`Widget::sync_from_state`] を呼ぶ経路が無い。検証は `Widget` メソッド・
+//! [`Self::apply_pointer`] / [`Self::handle_input`] の直接呼び出しで行う。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) ~~開閉・選択イベント配線~~（S50 / #145 で解消。上記「状態・イベント処理」参照）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S51 / #146）、
-//! (c) サブメニュー（ネスト）・セパレータ付き項目・disabled 項目、
-//! (d) ポップアップの描画クリッピング・z-order（`PaintCommand` 拡張見送りのため。
-//! `ScrollView` / `Dialog` と同じ判断）、
-//! (e) 状態束縛の動的項目リスト（`ReadIndexedFn` 経由）・長大リストのポップアップ内
-//! スクロール、
-//! (f) reconcile パス未配線の既知契約（`widget.rs` モジュール doc の契約を変更しない）、
-//! (g) `items` が空の場合でもポップアップ用の余白（[`MENU_PADDING`]）を予約し、
-//! 開状態で空のポップアップ `Rect` を描画する（プレースホルダ実装の既知の制約。
-//! 項目 0 件時の特別扱いは対象外）、
-//! (h) `Event` 専用バリアント化（`apply_pointer` / `handle_input` は `Event::ButtonClicked` への
-//! ブリッジのまま。egui 経路は #1429 で `Event::WidgetValueChanged` → `apply_value` へ統合済み）・
-//! `WidgetId` ベースディスパッチ統合、
-//! (i) ディスパッチャ層での「ウィジェット外座標のイベント配送」実配線（`hit_test` が
-//! `false` を返す外側クリックを widget まで届ける経路は S5 系の汎用ディスパッチ基盤の
-//! スコープ）。
+//! **スコープ外・既知の制約**:
+//! - サブメニュー・セパレータ付き項目・disabled 項目。状態束縛の動的項目（`ReadIndexedFn`）と
+//!   長大リストのポップアップ内スクロール。
+//! - ポップアップの描画クリッピング・z-order（`PaintCommand` を拡張しないため）。
+//! - `items` が空でもポップアップの余白（[`MENU_PADDING`]）を予約し、開状態で空の `Rect` を描く。
+//! - `Event` 専用バリアント化・`WidgetId` ベースのディスパッチ統合（`apply_pointer` /
+//!   `handle_input` は `Event::ButtonClicked` へのブリッジのまま。egui 経路は
+//!   `Event::WidgetValueChanged` → `apply_value` へ統合済み）。
+//! - `hit_test` が `false` を返す外側クリックを widget まで届けるディスパッチャ層の実配線。
 
 use super::widget::{
     AccessibilityRole, InteractionInput, InteractionState, Measurement, PaintCommand, VisualState,
@@ -197,23 +139,23 @@ pub struct Menu<S> {
     id: WidgetId,
     /// トリガー（ドロップダウンボタン）の表示文言・プレースホルダ。
     label: String,
-    /// メニュー項目の表示文言（構築時固定。状態束縛の動的項目は S50 以降の
-    /// スコープ外事項、モジュール doc 参照）。
+    /// メニュー項目の表示文言（構築時固定。状態束縛の動的項目はスコープ外、モジュール
+    /// doc 参照）。
     items: Vec<String>,
     /// 開閉状態のアプリ状態 `S` からの読み取り経路（REQ-13、環境キャプチャ不可の
     /// 関数ポインタに限定）。開閉状態の SSOT は常に `S` 側に置き、本ウィジェットは
     /// キャッシュのみを保持する（`Checkbox` / `Slider` / `Dialog` と同じ制御型の
     /// 設計判断）。
     open: ReadFn<S, bool>,
-    /// 開閉の書き戻し経路（Issue #1429）。`WidgetValue::Bool` を受けた
+    /// 開閉の書き戻し経路。`WidgetValue::Bool` を受けた
     /// [`Widget::apply_value`] が呼ぶ。環境キャプチャ不可の関数ポインタ（REQ-13）。
     set_open: WriteFn<S, bool>,
     /// [`Widget::sync_from_state`] が更新する表示キャッシュ（`is_open()` が返す値）。
     cached_open: bool,
-    /// 選択中項目 index の読み取り経路（`RadioGroupWidget` S23 と同じ `Option<usize>`
+    /// 選択中項目 index の読み取り経路（`RadioGroupWidget` と同じ `Option<usize>`
     /// の SSOT パターン）。
     selected: ReadFn<S, Option<usize>>,
-    /// 選んだ項目 index の書き戻し経路（Issue #1429）。`WidgetValue::Index` を受けた
+    /// 選んだ項目 index の書き戻し経路。`WidgetValue::Index` を受けた
     /// [`Widget::apply_value`] が呼ぶ（利用者が選択を外す操作は無いため `usize`）。
     set_selected: WriteFn<S, usize>,
     /// [`Widget::sync_from_state`] が更新する表示キャッシュ。範囲外 index は
@@ -438,9 +380,8 @@ impl<S: 'static> Menu<S> {
         // `open_total_size` は trigger + popup の合計高さを `size.height` へ再クランプ
         // する（`trigger_size` / `popup_size` はそれぞれ独立にクランプするため単純合計
         // が `size.height` を超え得る）。`measure` / `hit_test` が返す確定寸法と
-        // 一致させるため、ここでもクランプ後の高さを popup の実効高さとして使う
-        // （Bugbot 指摘対応: クランプ前の `popup.height` のままだとオーバーフロー分が
-        // `Item` / `Popup` 扱いになり `Outside` 判定と食い違う）。
+        // 一致させるため、クランプ後の高さを popup の実効高さとして使う（クランプ前の
+        // `popup.height` だとはみ出し分が `Item` / `Popup` 扱いになり `Outside` 判定と食い違う）。
         let open_total = self.open_total_size(size);
         let effective_popup_height = (open_total.height - trigger.height).max(0.0);
         let popup_origin_y = origin.1 + trigger.height;
@@ -627,12 +568,9 @@ impl<S: 'static> Widget<S> for Menu<S> {
         } else if previous_open && !self.cached_open {
             self.focused_item = None;
             self.press_region = None;
-            // close 時点で pressed/hovered を残さない（Bugbot 指摘対応、
-            // `DialogWidget::sync_from_state` の close 時リセットと同型）。
-            // ポップアップ押下中にキーボード操作（Select/Dismiss 相当）で
-            // 同期的に閉じると、閉じたトリガーの `hit_test` 対象がトリガー矩形
-            // のみへ縮小されるため PointerReleased / PointerExited が届かなく
-            // なり、`interaction.pressed` / `hovered` が古い値のまま残り得る。
+            // close 時点で pressed/hovered を残さない（`DialogWidget::sync_from_state` と同型）。
+            // ポップアップ押下中にキーボード操作で同期的に閉じると、`hit_test` 対象が
+            // トリガー矩形へ縮み PointerReleased / PointerExited が届かなくなるため。
             self.interaction.pressed = false;
             self.interaction.hovered = false;
         }
@@ -640,8 +578,7 @@ impl<S: 'static> Widget<S> for Menu<S> {
 
     /// 閉状態はトリガー矩形のみ、開状態はトリガー + ポップアップの合計寸法を返す
     /// （[`Self::trigger_size`] / [`Self::open_total_size`] 参照）。`hit_test` へ
-    /// 渡される確定寸法の根拠と一致させるための設計（`Dialog` が PR #386 Bugbot
-    /// 指摘で修正された整合性契約と同型）。
+    /// 渡される確定寸法の根拠と一致させる（モジュール doc の整合性契約）。
     ///
     /// 非有限値・負値は安全側（`0.0`）へ丸める（OWASP A04 相当の数値健全性対策）。
     fn measure(&self, available: Measurement) -> Measurement {
@@ -671,17 +608,13 @@ impl<S: 'static> Widget<S> for Menu<S> {
         commands
     }
 
-    /// 閉状態はトリガー矩形のみを対象とする。開状態はトリガー + ポップアップ
-    /// （縦積みの合計領域）を対象とする（S50 での項目クリック・外側クリック閉じの
-    /// 布石）。対象領域は [`Self::trigger_size`] / [`Self::open_total_size`] へ
-    /// 集約し、`measure` が返す確定寸法と一致させる（モジュール doc の整合性契約、
-    /// `Dialog` が PR #386 Bugbot 指摘で修正した設計と同型。呼び出し側から渡される
-    /// `size` は `measure` の戻り値の使い回しを想定しない — レイアウトエンジンが
-    /// ビューポート全域の `size` をそのまま渡すケースでも対象領域を正しく限定する）。
-    /// `interaction.disabled` の間は常に `false` を返す（`checkbox::Checkbox` /
-    /// `slider::Slider` / `toggle_switch::ToggleSwitch` と同じ、無効化された
-    /// ウィジェットがポインタ入力に反応しない安全側の判断。`Dialog::hit_test` も
-    /// 同じ判断で disabled を先にガードしている）。
+    /// 閉状態はトリガー矩形のみ、開状態はトリガー + ポップアップ（縦積みの合計領域）を
+    /// 対象とする。対象領域は [`Self::trigger_size`] / [`Self::open_total_size`] へ
+    /// 集約し、`measure` が返す確定寸法と一致させる（モジュール doc の整合性契約）。
+    /// 渡される `size` が `measure` の戻り値とは限らない（レイアウトエンジンが
+    /// ビューポート全域を渡す）ため、ここでも対象領域を限定する。
+    /// `interaction.disabled` の間は常に `false` を返す（無効化されたウィジェットが
+    /// ポインタ入力に反応しない安全側の判断。`Checkbox` / `Slider` / `Dialog` と同じ）。
     ///
     /// 共有ジオメトリ契約である [`crate::ui::Rect::contains`] に合わせ、
     /// 左上を含み右下を含まない半開区間（`[origin, origin + size)`）で判定する。
@@ -723,7 +656,7 @@ impl<S: 'static> Widget<S> for Menu<S> {
         Some(self)
     }
 
-    /// 描画層が検出した操作を状態 `S` へ書き戻す（Issue #1429）。`id` の一致は呼び出し元
+    /// 描画層が検出した操作を状態 `S` へ書き戻す。`id` の一致は呼び出し元
     /// `ui::set_widget_value_at` が確認済み。
     ///
     /// - `WidgetValue::Bool(open)`: 開閉（トリガーの押下・外側クリック・Esc）を `set_open` へ書く
@@ -987,10 +920,9 @@ mod tests {
         assert!(menu.is_open());
     }
 
-    /// 開→閉の遷移で `interaction.pressed` / `hovered` もクリアされることを確認
-    /// する（`DialogWidget::sync_from_state` の close 時リセットと同型の回帰
-    /// テスト。Bugbot 指摘対応: 修正前は `focused_item` / `press_region` のみ
-    /// クリアし、`interaction.pressed` / `hovered` が古い値のまま残っていた）。
+    /// 開→閉の遷移で `focused_item` / `press_region` に加えて `interaction.pressed` /
+    /// `hovered` もクリアされることを確認する（`DialogWidget::sync_from_state` の
+    /// close 時リセットと同型）。
     #[test]
     fn sync_from_state_clears_pressed_and_hovered_on_close_transition() {
         let mut menu = make_menu();
@@ -1054,7 +986,6 @@ mod tests {
     }
 
     // (g) measure 結果をそのまま hit_test へパイプした整合性
-    // （`Dialog` の PR #386 Bugbot 対応と同型の回帰テスト）
 
     #[test]
     fn measure_result_covers_full_range_in_hit_test_when_open() {
@@ -1160,7 +1091,7 @@ mod tests {
         assert_eq!(menu.accessibility_role(), AccessibilityRole::ComboBox);
     }
 
-    // (j) hit_region（TASK-8.3-S50 / #145）
+    // (j) hit_region（TASK-8.3-S50）
 
     #[test]
     fn closed_menu_hit_region_resolves_trigger_or_outside() {
@@ -1262,9 +1193,7 @@ mod tests {
 
     /// `hit_region` が `open_total_size` の高さクランプを反映することを確認する
     /// （`measure_clamps_open_total_to_small_available_space` と同じ極小 available
-    /// を与え、クランプ後の高さを超える座標は `Outside` になる回帰テスト。
-    /// Bugbot 指摘対応: 修正前は `popup_size` の未クランプ高さをそのまま使い、
-    /// クランプ後にはみ出す座標まで `Item` / `Popup` として扱っていた）。
+    /// を与え、クランプ後の高さを超える座標は `Item` / `Popup` ではなく `Outside` になる）。
     #[test]
     fn open_menu_hit_region_respects_open_total_clamp() {
         let mut menu = make_menu();
@@ -1292,7 +1221,7 @@ mod tests {
         );
     }
 
-    // (k) apply_pointer（TASK-8.3-S50 / #145）
+    // (k) apply_pointer（TASK-8.3-S50）
 
     #[test]
     fn trigger_press_and_release_toggles_open() {
@@ -1410,7 +1339,7 @@ mod tests {
         assert_eq!(event, None);
     }
 
-    // (l) handle_input（TASK-8.3-S50 / #145）
+    // (l) handle_input（TASK-8.3-S50）
 
     fn focused_menu(open: bool) -> Menu<MenuState> {
         let mut menu = make_menu();
@@ -1538,7 +1467,7 @@ mod tests {
         assert_eq!(event, None);
     }
 
-    // (m) sync_from_state の開閉遷移リセット（TASK-8.3-S50 / #145）
+    // (m) sync_from_state の開閉遷移リセット（TASK-8.3-S50）
 
     #[test]
     fn open_transition_initializes_focused_item_from_selection() {
@@ -1593,7 +1522,7 @@ mod tests {
         assert_eq!(event, None);
     }
 
-    // Issue #1429: 描画層が積む `WidgetValue` の書き戻し
+    // 描画層が積む `WidgetValue` の書き戻し
 
     #[test]
     fn apply_value_bool_writes_open() {
