@@ -1,10 +1,9 @@
-//! macOS・iOS 向け環境音の分類実装（Issue #725、親 #142）。`apple/fandhe_apple_sound_classification.m`
+//! macOS・iOS 向け環境音の分類実装。`apple/fandhe_apple_sound_classification.m`
 //! （SoundAnalysis の内蔵分類器 `SNClassifySoundRequest` と `AVAudioEngine` の入力タップ。
 //! `build.rs` が macOS・iOS 双方の分岐でコンパイルする）を `unsafe extern "C"`
 //! 3 関数で呼ぶ。`driver` の macOS 経路が [`implementation`] を呼ぶ。
-//! iOS（Issue #726）も同じ `.m` を使い、`ios.rs` がこのモジュールへ委譲する
-//! （iOS では背景遷移・音声の割り込みを中断にし、`AVAudioSession` を保存して全終了経路で戻す）。dispatch・共通コア画面・ドライバ・trait 契約
-//! （`crate::contract`）は #725 の最終形のまま変えない。
+//! iOS も同じ `.m` を使い、`ios.rs` がこのモジュールへ委譲する
+//! （iOS では背景遷移・音声の割り込みを中断にし、`AVAudioSession` を保存して全終了経路で戻す）。
 //!
 //! `.m` は OS の生値と状態コードを返すだけで、契約値への写像は [`start_result`] / [`read_result`] が
 //! 行う（ホストでテストできるよう `cfg(any(ios, macos, test))`）。ラベルと信頼度の検証・上位 3 件の

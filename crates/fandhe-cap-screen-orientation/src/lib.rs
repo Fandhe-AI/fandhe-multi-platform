@@ -1,7 +1,7 @@
-//! screen-orientation の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1334）。画面の向きの固定・解除と読み戻し。
+//! screen-orientation の機能 crate（REQ-21 / TASK-21.4）。画面の向きの固定・解除と読み戻し。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`screen_orientation_show_effect`）と、Web の DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版 `screen_orientation_show_effect` を渡す）。
-//! iOS・Android・Web が実装し（Android は `ScreenOrientationLifecycle` が Helper を Activity ごとに付ける。Web は `web.rs` で、#1512 で `fandhe-web-dom` から移し、
+//! iOS・Android・Web が実装し（Android は `ScreenOrientationLifecycle` が Helper を Activity ごとに付ける。Web は `web.rs` で、
 //! `platform_screen_orientation()` の wasm32 分岐で返す）、他の OS は `Unsupported`。
 //! 守る範囲は依頼と完了の分離・失敗を成功と見せないこと・期限後に適用しないこと、
 //! 守らない範囲は分割画面・マルチウィンドウでの OS による無視・再生成での固定の引き継ぎ（`contract` の doc を参照）。
@@ -32,7 +32,7 @@ mod web;
 
 pub use contract::*;
 pub use driver::platform_screen_orientation;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::ScreenOrientationError;

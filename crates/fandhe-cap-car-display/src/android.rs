@@ -1,4 +1,4 @@
-//! Android 向け車載ディスプレイ（Android Auto）の実装（親 #152、Issue #1117、機能 crate 化 #1335）。
+//! Android 向け車載ディスプレイ（Android Auto）の実装。
 //! `driver.rs` の Android 経路から呼ばれ、effect ドライバのワーカースレッドで
 //! [`CarDisplay::set_text`] / [`CarDisplay::state`] として使われる。
 //!

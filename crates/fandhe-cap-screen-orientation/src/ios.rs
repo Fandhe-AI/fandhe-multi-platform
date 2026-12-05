@@ -1,8 +1,7 @@
-//! iOS 向け画面向き実装（Issue #656、親 #128）。`ios/fandhe_ios_screen_orientation.m`
+//! iOS 向け画面向き実装。`ios/fandhe_ios_screen_orientation.m`
 //! （`build.rs` が iOS ターゲットでコンパイルする）を `unsafe extern "C"`
 //! 3 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
-//! `driver` の iOS 経路が `implementation()` を呼ぶ（dispatch・共通コア
-//! 画面・trait は #655 で確定済みで触らない）。
+//! `driver` の iOS 経路が `implementation()` を呼ぶ。
 //!
 //! # 方式
 //!

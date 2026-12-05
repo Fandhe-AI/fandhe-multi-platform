@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #142、Issue #725）「環境音の分類」の effect ドライバ。
+//! 「環境音の分類」の effect ドライバ。
 //! `fandhe_core::screens::sound_classification_show`（端末依存ゼロ）の `wanted` の立ち上がりで
 //! `crate::contract::SoundClassifier::start`、立ち下がりで `stop` を呼び、
 //! 聞き取り中は [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -14,8 +14,8 @@
 //! 許可待ちは期限に数えない。結果の番号が [`STALE_AFTER_MS`] を超えて進まなければ、古い結果を
 //! 消して「聞き取り中」を送る。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。macOS は本 crate の `apple.rs`、
-//! iOS は本 crate の `ios.rs`（b-ios まではスタブ）、それ以外は `UnsupportedSoundClassifier`。
+//! dispatch（[`implementation`]）は macOS が本 crate の `apple.rs`、
+//! iOS が `ios.rs`（`apple.rs` へ委譲）、それ以外は `UnsupportedSoundClassifier`。
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;

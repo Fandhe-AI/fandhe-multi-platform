@@ -1,8 +1,7 @@
-//! 画面向きの取得・固定（Phase 11 の拡充ループ、親 #128、Issue #655、対応表
-//! `docs/device/capabilities/screen-orientation.json`）。
+//! 画面向きの取得・固定（対応表 `docs/device/capabilities/screen-orientation.json`）。
 //!
 //! 扱う範囲は 3 点。現在の向き（縦・横）と角度の読み取り、向きの変化への追従、縦固定・横固定・
-//! 解除。上下・左右の向きの選択は OS に任せる。対象は iOS（#656）・Android（#657）・Web（#658）。
+//! 解除。上下・左右の向きの選択は OS に任せる。対象は iOS・Android・Web。
 //! macOS は `n-a`、Windows は `deferred` のため [`UnsupportedScreenOrientation`] を返す。
 //! 本 crate の `driver` が UI スレッドから呼び、読み戻しを画面
 //! （`fandhe_core::screens::screen_orientation_show`）へ返す。
@@ -47,7 +46,6 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装を `fandhe-web-dom` から本 crate の `web.rs` へ移した後（#1512）の契約。移すまで wasm32 は `Unsupported`。
 //! [`ScreenOrientation`] は依頼と読み戻しに分かれているので、Web も同期の `platform_screen_orientation()` の wasm32 分岐で実装を返す
 //! （begin / poll は足さない）。Promise の結果は読み戻しにだけ表れ、`request_lock` の `Ok` は依頼を受け付けただけを表す。
 //!
@@ -123,9 +121,9 @@
 //!   調停役は `screen.orientation` の `change`・document の `fullscreenchange`・window の `pageshow` をページの寿命まで 1 つだけ購読し、
 //!   通知ごとに自分の判定（記録と全画面の印の更新、操作中の固定の成功・期限の判定、止まっていれば点検）を先に済ませてから、入口の読み直しを呼ぶ
 //!   - 公開入口: 結果を捨てる。読み直しは `fandhe_runtime::request_repaint()`。解放は無く、固定はページの寿命まで後の受付が解く
-//!   - DOM 出力の画面: 要求の世代ごとに受付番号を待ち、結果を `finish` へ写す。失敗の種類は移す前の固定文言、期限切れは
+//!   - DOM 出力の画面: 要求の世代ごとに受付番号を待ち、結果を `finish` へ写す。失敗の種類ごとの固定文言（`driver` の `FULLSCREEN_REJECTED` 等）、期限切れは
 //!     `NOT_LOCKED_REASON`、置き換えられたは固定なら `NOT_LOCKED_REASON`・解除なら `NOT_UNLOCKED_REASON`。1 つのマウントの中では
-//!     画面の処理中に次の要求が出ないので、置き換えは他の入口からだけ起き、マウント 1 つの挙動は移す前と同じ
+//!     画面の処理中に次の要求が出ないので、置き換えは他の入口からだけ起きる
 //!   - マウントの解放: そのマウントの読み直しの登録と、結果を待つ受付を捨て（結果は届けない）、そのマウントを解放済みにする。
 //!     待つ受付がそのマウントの固定なら、その受付を内部の解除に置き換える（そのマウント自身の受付なので、他の入口の受付は置き換えない）。
 //!     ほかは止まる点の点検に任せる（操作中なら、その操作が終わって止まったときに点検する）

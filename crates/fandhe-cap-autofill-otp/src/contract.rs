@@ -1,10 +1,10 @@
-//! Phase 11 の拡充ループ（親 #121、Issue #585、a）: ワンタイムコード（OTP）の自動入力。
+//! ワンタイムコード（OTP）の自動入力の契約。
 //! 本 crate の `driver`（`autofill_otp_effect`）が、画面を開いた最初の effect で
 //! [`AutofillOtp::set_one_time_code_hint`] を UI スレッドから同期で 1 回呼ぶ。iOS（隠し
-//! `UITextField` の `textContentType = .oneTimeCode`）が実装する（b-ios、#586）。Web は
+//! `UITextField` の `textContentType = .oneTimeCode`）が実装する。Web は
 //! wasm のメインスレッドで DOM（`autocomplete="one-time-code"` の本物の `<input>`、Chromium では
-//! WebOTP）を直接触るため本 trait を通らず、本モジュールの純関数と定数だけを共有する（c、#587。
-//! passkey と同じ形）。Android・macOS は保留、Windows は非対応。
+//! WebOTP）を直接触るため本 trait を通らず、本モジュールの純関数と定数だけを共有する
+//! （passkey と同じ形）。Android・macOS は保留、Windows は非対応。
 //!
 //! # 結果（契約表 10）
 //!
@@ -20,7 +20,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1521 で `fandhe-web-dom` から移した）。`#[fandhe::main]`（egui の canvas）の Web では
+//! Web の実装は本 crate の `web.rs`。`#[fandhe::main]`（egui の canvas）の Web では
 //! 扱わず、動くのは DOM 出力の画面だけ。
 //!
 //! - 公開入口: [`platform_autofill_otp`](crate::platform_autofill_otp) は wasm32 でも描画層の `HostView::set_text_input_hint`

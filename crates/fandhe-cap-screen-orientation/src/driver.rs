@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #128、Issue #655）「画面の向き」の effect ドライバ。
+//! 「画面の向き」の effect ドライバ。
 //! `crate::contract::ScreenOrientation` へ固定・解除を依頼し、読み戻しを
 //! `fandhe_core::screens::screen_orientation_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる。ワーカーは作らない）。
@@ -11,15 +11,13 @@
 //! 変わったときに読み戻す間隔つき pull で、次の読み取りまでの再描画を必ず予約する（契約表 4）。
 //! 読み取りに失敗・非対応のときは予約しない（失敗状態で再描画し続けない）。
 //!
-//! Web は本 crate の `web.rs` が Screen Orientation API を呼ぶ（下の「Web（wasm32）」）。
-//!
-//! dispatch（[`platform_screen_orientation`]）は全対象 OS の最終形。iOS は `ios.rs`（#656）、
-//! Android は `android.rs`（#657）、Web は `web.rs`（#658）が返す。macOS は `n-a`、Windows は
-//! `deferred` のため `UnsupportedScreenOrientation` 固定。
+//! dispatch（[`platform_screen_orientation`]）は iOS が `ios.rs`、Android が `android.rs`、Web が `web.rs`
+//! （Screen Orientation API を呼ぶ）を返す。macOS は `n-a`、Windows は `deferred` のため
+//! `UnsupportedScreenOrientation` 固定。
 //!
 //! # Web（wasm32）
 //!
-//! #1512 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。[`platform_screen_orientation`] の wasm32 分岐が `web.rs` の実装を返し、
+//! [`platform_screen_orientation`] の wasm32 分岐が `web.rs` の実装を返し、
 //! DOM 出力の画面用の同名の wasm32 版 `screen_orientation_show_effect`（`fandhe_platform_web::Applier` を受け取る）も同じ実装を使う。
 //! ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を使うため wasm32 では外す。wasm32 版の effect は `web.rs` の調停役へ
 //! `submit(マウント, 希望)` を出して受付番号の結果を待つだけで、固定の記録・巻き戻し・全画面の印は持たない（`contract` の「Web（wasm32）」）。
@@ -474,7 +472,7 @@ pub fn screen_orientation_show_effect(
 
 /// wasm32 版 effect の中身（`contract` の「入口」の DOM 出力の画面）。マウントごとに発送済みの世代と読み直しの登録だけを持ち、
 /// 固定の記録・巻き戻し・全画面の印は持たない。要求は `web.rs` の調停役へ `submit(マウント, 希望)` で出し、受付番号の結果を
-/// `finish` へ写す。1 マウントの中の挙動は移す前の `fandhe-web-dom` と同じ（失敗は同じ固定文言）。
+/// `finish` へ写す。失敗は種類ごとの固定文言で返す。
 #[cfg(target_arch = "wasm32")]
 mod dom {
     use std::cell::RefCell;

@@ -1,4 +1,4 @@
-//! autofill-otp の Web（wasm32）の実装（Issue #587、親 #121、共通部分は #585。#1521 で `fandhe-web-dom` から移した）。
+//! autofill-otp の Web（wasm32）の実装。
 //!
 //! 動くのは DOM 出力の画面だけ（`#[fandhe::main]` の Web では扱わない。理由は `contract` の「Web（wasm32）」）。
 //! `fandhe_core::screens::otp_input`（端末依存ゼロ）の要求を `fandhe-web-dom` の `mount_with_effect` の
