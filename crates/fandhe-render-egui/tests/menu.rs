@@ -1,4 +1,4 @@
-//! [`Menu`] が一覧から選んだ画面を開き、戻るボタンで一覧へ戻ることの回帰テスト（Issue #1199）。
+//! [`Menu`] が一覧から選んだ画面を開き、戻るボタンで一覧へ戻ることの回帰テスト。
 
 use egui_kittest::kittest::Queryable;
 use fandhe_render_egui::{menu::BACK_LABEL, EguiApp, Menu, ProxyApp};
@@ -70,9 +70,9 @@ fn on_exit_reaches_open_child() {
     assert!(exited.load(Ordering::SeqCst));
 }
 
-/// 子を閉じて一覧へ戻った後に終了しても、登録表の終了処理が呼ばれる（Codex 指摘、PR #1393）。
+/// 子を閉じて一覧へ戻った後に終了しても、登録表の終了処理が呼ばれる。
 /// 子を閉じたときは画面の破棄の処理だけが呼ばれる。登録は `fandhe` の feature を経ない第三者の機能と同じ口
-/// （`fandhe_runtime::teardown::register`）を使う（Issue #1453）。
+/// （`fandhe_runtime::teardown::register`）を使う。
 ///
 /// 登録表はプロセスで 1 つなので、同じバイナリの他のテストの `ProxyApp` の破棄もこの処理を呼ぶ。記録はスレッドごとに持ち
 /// （処理は破棄・終了したスレッドで呼ばれる）、子を開いた後に消してから見る。他のテストの破棄では立たない。

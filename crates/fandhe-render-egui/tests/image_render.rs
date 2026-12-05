@@ -1,4 +1,4 @@
-//! `.image()` / `.image_bound()` の alt 表示と AX を検証する（Issue #1427）。
+//! `.image()` / `.image_bound()` の alt 表示と AX を検証する。
 //!
 //! 画素は `fandhe_runtime::image_store::put` で同じ識別子を置いたときだけ出る。置かれていないとき
 //! （ここでは保管所を触らず、識別子を使わない）は alt を文字で描き、ソースが空なら何も描かない。
@@ -70,7 +70,7 @@ fn unmatched_source_shows_alt_text() {
     }
 }
 
-/// ソースが空（写真選択の選ぶ前など）のときは、従来どおり何も描かない。
+/// ソースが空（写真選択の選ぶ前など）のときは、何も描かない。
 #[test]
 fn empty_source_draws_nothing() {
     let text = painted_text(&Screen::new("t").image(id(1), "", "出ない代替"));

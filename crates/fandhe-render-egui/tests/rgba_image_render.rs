@@ -1,5 +1,5 @@
-//! `Node::RgbaImage`（Issue #5）が egui で描画され、alt が AX の Image ノードとして
-//! 公開されることの結合テスト。`ax_tree.rs` と同じく既定レンダラ（wgpu 不要）を使い、
+//! `Node::RgbaImage` が egui で描画され、alt が AX の Image ノードとして
+//! 公開されることの結合テスト。`fandhe-gallery` の `tests/ax_tree.rs` と同じく既定レンダラ（wgpu 不要）を使い、
 //! AX ツリーが得られる macOS / Android に限定する。
 
 #![cfg(any(target_os = "macos", target_os = "android"))]

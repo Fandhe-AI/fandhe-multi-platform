@@ -1,10 +1,10 @@
 //! `Stack` / `Grid` / `Card` / `Tooltip` の子を egui で描き、子の操作が状態へ届くことを
-//! egui_kittest で検証する（Issue #1430）。
+//! egui_kittest で検証する。
 //!
 //! 経路は 再帰描画（`render.rs` の `Node::Widget` 分岐 → `render_children`）→
 //! `Event::WidgetValueChanged { path }`（path は `Widget::children` の添字の列）→
 //! `set_widget_value_at` → 利用者の `WriteFn`。子には `Checkbox`（Widget 側で描かれる部品）を使う。
-//! 子 `Label`（文字）は Issue #1427 で描かれるようになった（`label_children_render_text` で確かめる）。
+//! 子 `Label`（文字）も描かれる（`label_children_render_text` で確かめる）。
 
 #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
 use egui_kittest::kittest::NodeT;
@@ -389,7 +389,7 @@ fn rd_tip(_: &St) -> String {
 }
 
 /// `Tooltip::bound` の本文は状態を反映して初めて持つ。合成 AX ノードのラベルはその本文になる
-/// （未反映の widget から読むと空になる、PR #1443 codex 指摘）。AX ノードを出すのは macOS・Android・Windows のみ。
+/// （未反映の widget から読むと空になる）。AX ノードを出すのは macOS・Android・Windows のみ。
 #[cfg(any(target_os = "macos", target_os = "android", target_os = "windows"))]
 #[test]
 fn bound_tooltip_text_reaches_ax_label() {
@@ -402,7 +402,7 @@ fn rd_text(_: &St) -> String {
     "状態の文字".into()
 }
 
-/// 子 `Label`（固定・状態束縛）が文字として描かれ、入れ子の `Card` の中でも出る（Issue #1427）。
+/// 子 `Label`（固定・状態束縛）が文字として描かれ、入れ子の `Card` の中でも出る。
 /// `Label` の描画分岐を外すと、どの文字も出なくなって落ちる。
 #[test]
 fn label_children_render_text() {

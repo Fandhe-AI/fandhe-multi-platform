@@ -1,5 +1,5 @@
 //! `Node::Row` / `Node::CellButton` の実描画と、`Node::List` の `axis` の並びを
-//! egui_kittest で検証する（Issue #1288）。
+//! egui_kittest で検証する。
 //!
 //! `widget_render.rs` と違い wgpu の描画器は使わない（レイアウトと入力の検証だけで、
 //! 画素を読まないため。アダプタ欠如でスキップされない）。

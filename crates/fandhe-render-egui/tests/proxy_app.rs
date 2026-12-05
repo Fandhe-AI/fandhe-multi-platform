@@ -1,5 +1,5 @@
-//! eframe 無しで `ProxyApp` が [`EguiApp::update`] 経由で描画でき、操作が状態に届くことの回帰テスト
-//! （Issue #1164）。起動口（`launch`）が eframe の `App` を包む前の、描画と状態更新だけを確かめる。
+//! eframe 無しで `ProxyApp` が [`EguiApp::update`] 経由で描画でき、操作が状態に届くことの回帰テスト。
+//! 起動口（`launch`）が eframe の `App` を包む前の、描画と状態更新だけを確かめる。
 //!
 //! GPU を使わない（kittest の既定レンダラ）ため、アダプタの無い CI でもスキップされない。
 

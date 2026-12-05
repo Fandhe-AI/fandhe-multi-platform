@@ -1,32 +1,23 @@
-//! IME の preedit（未確定文字列）が `TextEdit` へ届きインライン表示・確定される
-//! 経路の回帰テスト（#616 症状 A / Issue #662）。
+//! IME の preedit（未確定文字列）が `TextEdit` へ届きインライン表示・確定される経路の回帰テスト。
 //!
-//! 調査で判明した切り分け結果（実装計画 §2 参照）: eframe 分岐は
-//! `winit → egui-winit → egui::TextEdit` を直結しており、`fandhe-winit-ime` は
-//! 経路上にない（同クレートは `ImeEvent`/`ImeRequest` の純粋変換レイヤで、eframe には
-//! 配線されていない）。`crates/fandhe-core/src/ui/text_field.rs` の IME 処理も本経路には
-//! 使われない（`fandhe-render-egui` の `render_node` は `egui::TextEdit::text_edit_singleline`
-//! を直接呼び、`fandhe_core::ui::text_field::TextFieldWidget` には委譲しない）。
+//! eframe 分岐は `winit → egui-winit → egui::TextEdit` を直結しており、`fandhe-winit-ime` は
+//! 経路上にない（`ImeEvent`/`ImeRequest` の純粋変換レイヤで、eframe には配線されていない）。
+//! `crates/fandhe-core/src/ui/text_field.rs` の IME 処理も使われない（`render_node` は
+//! `egui::TextEdit::singleline` を直接呼び、`TextFieldWidget` へ委譲しない）。
 //!
-//! 症状 A の実体は Linux（X11 + XIM）で IM サーバーが on-the-spot スタイルを広告しない場合、
-//! winit が `Ime::Preedit` を一切発行しないことにある（winit-0.30.13 の
-//! `x11/ime/input_method.rs` / `context.rs`、fcitx5 は `useOnTheSpot` 既定 false）。
-//! この winit ← XIM 区間は本テストの対象外（環境依存であり、egui_kittest の Harness には
-//! winit が介在しないため再現できない）。本テストは egui 以降の区間
-//! （`egui::Event::Ime` が TextEdit へ渡された後の挙動）を固定し、
-//! 「Preedit が届けば正しく機能する」ことを回帰保証する。恒久制約としての文書化は
-//! `docs/architecture/ime-known-constraints.md` §3.14 を参照。
+//! Linux（X11 + XIM）で IM サーバーが on-the-spot スタイルを広告しないと、winit は
+//! `Ime::Preedit` を一切発行しない（winit-0.30.13 の `x11/ime/input_method.rs` / `context.rs`、
+//! fcitx5 は `useOnTheSpot` 既定 false）。この winit ← XIM 区間は環境依存で、egui_kittest の
+//! Harness には winit が介在しないため対象外。本テストは `egui::Event::Ime` が TextEdit へ
+//! 渡された後の挙動を固定し、「Preedit が届けば正しく機能する」ことを保証する。
+//! 恒久制約は `docs/architecture/ime-known-constraints.md` §3.14 を参照。
 //!
-//! 併せて、症状 B（カーソルが index 0 以外だと確定文字列が破棄される）が症状 A の解消で
-//! 連鎖的に解消することも確認する（egui-0.33.3 の `text_edit/builder.rs` の
-//! `ImeEvent::Commit` 処理は `cursor_range` と `state.ime_cursor_range` の一致判定に
-//! 依存するが、`ImeEvent::Enabled`/`ImeEvent::Preedit` 受信のたびに `ime_cursor_range` が
-//! 現在のカーソル位置へ更新されるため、Preedit が先行していれば後続の Commit はこの
-//! 一致判定を通過し、確定文字列が正しくバッファへ反映される）。#663（S2）はこの経路を
-//! 出発点に proxy 側の追加防御を検討する。
+//! カーソルが index 0 以外だと確定文字列が破棄される問題も、Preedit が先行すれば起きない。
+//! egui-0.33.3 の `text_edit/builder.rs` の `ImeEvent::Commit` 処理は `cursor_range` と
+//! `state.ime_cursor_range` の一致に依存し、`Enabled`/`Preedit` 受信のたびに `ime_cursor_range`
+//! が現在のカーソル位置へ更新されるため。proxy 側の追加防御は #663 で検討する。
 //!
-//! ヘルパは `tests/cjk_render.rs` と同じ枠組みを最小複製する（GPU アダプタ欠如時の
-//! スキップ判定の詳細は同ファイルのモジュールコメント参照。重複説明は避ける）。
+//! ヘルパは `tests/cjk_render.rs` と同じ枠組みの最小複製（スキップ判定の詳細は同ファイル参照）。
 
 use egui_kittest::kittest::Queryable;
 use fandhe_core::{sample_screen, SampleState, StateStore};
@@ -104,9 +95,8 @@ fn build_harness_or_skip() -> Option<egui_kittest::Harness<'static, StateStore<S
 ///
 /// 観察事項: preedit 挿入のたびに `response.changed()` が立ち、`TextFieldChanged` が
 /// 発火して `SampleState::memo` に未確定文字列が一時的に載る（例: 途中で
-/// `"こんにちはにほんご"` になる）。これは egui の仕様であり、
-/// 本クレートでは変更しない（IME 未確定文字列が状態へ一時混入する挙動自体の是非は
-/// スコープ外・#586 の文脈と合わせて別途検討）。
+/// `"こんにちはにほんご"` になる）。これは egui の仕様で、本クレートでは変更しない
+/// （未確定文字列が状態へ一時混入する挙動の是非はスコープ外。#586 の文脈で別途検討）。
 #[test]
 fn preedit_is_displayed_inline_and_commit_applies_after_existing_text() {
     let _gpu_guard = GPU_SERIAL
@@ -135,7 +125,7 @@ fn preedit_is_displayed_inline_and_commit_applies_after_existing_text() {
     harness.run();
 
     // 初回 draw で egui-winit が合成する `ImeEvent::Enabled` と、続く
-    // `ImeEvent::Preedit` を同一フレームへ注入する（`virtual_list_render.rs` の
+    // `ImeEvent::Preedit` を同一フレームへ注入する（`fandhe-gallery` の `tests/virtual_list_render.rs` の
     // イベント注入パターンを踏襲。`Node::event` は非公開のため使わない）。
     harness
         .input_mut()

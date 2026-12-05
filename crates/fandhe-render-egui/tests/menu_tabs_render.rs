@@ -1,5 +1,5 @@
 //! `Screen::menu` / `Screen::tabs` を egui で描き、クリックが状態の変化まで届くことを
-//! egui_kittest で検証する（Issue #1429）。
+//! egui_kittest で検証する。
 //!
 //! 経路は 描画（`render.rs` の `Node::Widget` 分岐）→ `Event::WidgetValueChanged`
 //! （開閉は `WidgetValue::Bool`、選択は `WidgetValue::Index`）→ `Widget::apply_value` →

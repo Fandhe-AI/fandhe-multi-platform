@@ -1,4 +1,4 @@
-//! 一覧の行ごとに別の画像が出ること、容量を超えた画像は捨てられて alt に戻ることを検証する（Issue #1291）。
+//! 一覧の行ごとに別の画像が出ること、容量を超えた画像は捨てられて alt に戻ることを検証する。
 //!
 //! 画素は `fandhe_runtime::image_store::put` で行ごとの識別子に置く。出た画像は、描画された
 //! テクスチャ塗りの `Shape::Rect`（`egui::Image`）（行ごとに別の `TextureId::Managed`）で数える（文字のフォントは id 0）。
@@ -90,7 +90,7 @@ fn rows_show_their_own_images_and_evicted_ones_fall_back_to_alt() {
         assert!(text.contains(&format!("代替{i}")), "{text}");
     }
 
-    // 行ごとに別の画像を置くと、行ごとに別のテクスチャが出る（旧版は最後の 1 枚だけ）。
+    // 行ごとに別の画像を置くと、行ごとに別のテクスチャが出る。
     for i in 0..3 {
         let _ = fandhe_runtime::image_store::put(
             format!("rowimg-test:{i}"),

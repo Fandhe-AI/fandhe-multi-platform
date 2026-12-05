@@ -1,5 +1,5 @@
-//! `fandhe_core::screens::confirm_dialog`（Issue #729 / #739）の egui 実描画
-//! 結合テスト。`render_node`（`lib.rs`）の `Node::Widget` 分岐が `DialogWidget` を
+//! `fandhe_core::screens::confirm_dialog` の egui 実描画
+//! 結合テスト。`render_node`（`render.rs`）の `Node::Widget` 分岐が `DialogWidget` を
 //! `egui::Modal` で実描画し、パネル外タップを `dismiss_label` と同名のパネル内
 //! `Button` へ変換して dispatch することを egui_kittest で検証する。
 //!
@@ -221,7 +221,7 @@ fn expand_panel_button(_state: &CountState) -> Vec<Node<CountState>> {
 
 /// `screen` を `CountState` 用の `Harness` に組んで返す（`build_harness_or_skip` と
 /// 同じスキップ判定を、`Screen<CountState>` を外部から渡せる形に一般化したもの。
-/// 追加した 2 テスト（非モーダル・disabled）が共に必要とするため切り出した）。
+/// 非モーダル・disabled の 2 テストが共有する）。
 fn build_count_harness_or_skip(
     screen: Screen<CountState>,
 ) -> Option<egui_kittest::Harness<'static, StateStore<CountState>>> {
@@ -265,7 +265,7 @@ fn build_count_harness_or_skip(
     }
 }
 
-/// PR #792 codex-review 指摘 B: `with_modal(false)` の `DialogWidget` は背景入力を
+/// `with_modal(false)` の `DialogWidget` は背景入力を
 /// 遮断してはならない。背後の「カウント」ボタンをクリックして状態が更新されることを
 /// 検証する（`egui::Modal` の backdrop に吸われると `count` は変化しない）。
 #[test]
@@ -292,7 +292,7 @@ fn non_modal_dialog_does_not_block_background_input() {
     assert_eq!(harness.state().state().count, 1);
 }
 
-/// PR #792 codex-review 指摘 A: `set_disabled(true)` の開状態 `DialogWidget` は
+/// `set_disabled(true)` の開状態 `DialogWidget` は
 /// 表示を維持しつつ入力を遮断する。パネル内ボタンのクリックが `count` を変えず、
 /// パネル外クリック（backdrop dismiss 相当の位置）でもパネルの表示状態
 /// （`query_by_label` で内部ボタンが引き続き見える）に影響しないことを検証する。

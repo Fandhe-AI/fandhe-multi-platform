@@ -1,7 +1,7 @@
-//! egui_kittest による `fandhe_core::screens::list_detail`（Issue #726 / #730）の
+//! egui_kittest による `fandhe_core::screens::list_detail` の
 //! 実描画検証。
 //!
-//! `prototype_render.rs` と同様、毎フレーム `current_screen` を引き直すループを
+//! `fandhe-gallery/tests/prototype_render.rs` と同様、毎フレーム `current_screen` を引き直すループを
 //! `Harness` 上で再現し、AccessKit ツリー経由で 1 行目（商品 01）のタップ・
 //! 「戻る」ボタン・`dispatch_back_if_requested`（Esc/BrowserBack）の 3 経路すべてが
 //! 実描画レベルで一覧⇔詳細画面を往復させることを検証する。GPU アダプタ欠如環境での
@@ -13,7 +13,7 @@ use fandhe_core::screens::list_detail::{current_screen, row_label, ListDetailSta
 use fandhe_core::StateStore;
 
 /// 一覧 1 行目（商品 01、初期状態は未お気に入り）の表示ラベル。`row_label` の書式に
-/// 追随させ、リテラルの二重管理を避ける（Issue #730、`list_detail.rs` 参照）。
+/// 追随させ、リテラルの二重管理を避ける（`list_detail.rs` 参照）。
 fn first_row_label() -> String {
     row_label(&ListDetailState::default().products[0])
 }
@@ -29,7 +29,7 @@ static GPU_UNAVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// 同型のループで `Harness` を組み立てる。描画（`render_screen`）でボタン処理により
 /// `store` の画面スタックが変わりうるため、`dispatch_back_if_requested` へ渡す画面は
 /// 描画後に `current_screen` で `store` から引き直したものを使う（描画に使った画面を
-/// そのまま使い回さない。`app.rs::update` と同じ実装、PR #733 レビュー是正）。
+/// そのまま使い回さない。`app.rs::update` と同じ実装）。
 fn build_harness() -> egui_kittest::Harness<'static, StateStore<ListDetailState>> {
     egui_kittest::Harness::builder()
         .renderer(egui_kittest::wgpu::WgpuTestRenderer::default())
@@ -142,8 +142,8 @@ fn escape_key_pops_detail_screen() {
 
 /// Esc キー押下時、フォーカスが TextEdit 以外のウィジェット（Button 等）にある場合は
 /// 除外対象ではなく通常どおり戻る操作として扱われることを検証する
-/// （Issue #726 レビュー指摘 P1: `ctx.memory(|m| m.focused().is_some())` だけでは
-/// フォーカス種別を判別できず、Button フォーカス中の Esc も誤って無効化されていた）。
+/// （フォーカスの有無だけでは種別を判別できず Button フォーカス中の Esc まで
+/// 無効化してしまうため、`TextEditState` の有無で TextEdit を見分ける）。
 #[test]
 fn escape_key_pops_detail_screen_when_button_focused() {
     let _gpu_guard = GPU_SERIAL
@@ -168,7 +168,7 @@ fn escape_key_pops_detail_screen_when_button_focused() {
     harness.get_by_label("一覧");
 }
 
-/// `BrowserBack`（Android バックキーが winit/egui-winit で正規化される先、Issue #726）
+/// `BrowserBack`（Android バックキーが winit/egui-winit で正規化される先）
 /// でも同様に詳細画面から一覧へ戻ることを検証する。
 #[test]
 fn browser_back_key_pops_detail_screen() {
@@ -192,8 +192,8 @@ fn browser_back_key_pops_detail_screen() {
 
 /// Esc を消費して閉じるオーバーレイ（`egui::Modal`）が開いている状態で Esc を押すと、
 /// そのフレームでモーダルが閉じるだけで画面スタックは pop されないことを検証する
-/// （PR #733 codex-review P1 指摘: `key_pressed` だけの判定だと、モーダルが消費した
-/// はずの Esc がそのまま `BackRequested` へも二重に渡り、詳細画面まで pop されていた）。
+/// （`key_pressed` だけの判定だと、モーダルが消費したはずの Esc がそのまま
+/// `BackRequested` へも二重に渡り、詳細画面まで pop されてしまうため）。
 #[test]
 fn escape_key_consumed_by_modal_does_not_pop_detail_screen() {
     let _gpu_guard = GPU_SERIAL
@@ -264,9 +264,8 @@ fn escape_key_consumed_by_modal_does_not_pop_detail_screen() {
 
 /// 一覧（root）画面で 1 行目タップと `BrowserBack` を同一フレームへ投入した
 /// 場合、戻る処理は描画で遷移した後の詳細画面（`on_back` を持つ）へ dispatch され、
-/// 一覧へ戻ることを検証する（PR #733 レビュー是正: 描画前に構築した古い root 画面
-/// （`on_back` なし）へ戻る操作が送られると、戻る操作が無視されて詳細画面に
-/// 取り残される回帰があった）。
+/// 一覧へ戻ることを検証する（描画前に構築した古い root 画面（`on_back` なし）へ
+/// 戻る操作を送ると、無視されて詳細画面に取り残されるため）。
 #[test]
 fn combined_open_detail_and_back_in_same_frame_uses_post_render_screen() {
     let _gpu_guard = GPU_SERIAL
