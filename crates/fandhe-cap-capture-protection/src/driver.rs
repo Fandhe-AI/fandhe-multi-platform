@@ -1,4 +1,4 @@
-//! Phase 11（親 #120）型サンプル「画面キャプチャの防止・検知」（Issue #582）の effect ドライバ。
+//! 画面キャプチャの防止・検知の effect ドライバ。
 //! `fandhe_core::screens::capture_protection_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::CaptureProtection` で防止を掛ける / 外し、直後に
 //! [`CaptureProtection::is_protected`] で実際の状態を読み戻して `CompletionSender` 経由で返す。
@@ -11,12 +11,12 @@
 //! 全 OS とも呼ばれたスレッド（egui の update ループ = UI スレッド）で同期に呼び、
 //! ワーカースレッドは作らない（Windows の `SetWindowDisplayAffinity` はウィンドウを作ったスレッドから）。
 //!
-//! # 対応 OS と後続
+//! # 対応 OS
 //!
-//! Windows: `windows_capture_protection`（防止のみ）。iOS（#583）: `ios_capture_protection`（検知のみ）、
-//! Android（#584）: `android_capture_protection`（防止と、API 34 以上でスクショ・35 以上で録画の検知）。
-//! dispatch・共通コア画面は (a)（#582）で最終形にした。macOS は対応表が `no`（公式が旧定数として
-//! 用途を否定）で、Linux などとともに `UnsupportedCaptureProtection` 固定。
+//! Windows: `windows.rs`（防止のみ）。iOS: `ios.rs`（検知のみ）、
+//! Android: `android.rs`（防止と、API 34 以上でスクショ・35 以上で録画の検知）。
+//! macOS は対応表が `no`（公式が旧定数として用途を否定）で、Linux などとともに
+//! `UnsupportedCaptureProtection` 固定。
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;

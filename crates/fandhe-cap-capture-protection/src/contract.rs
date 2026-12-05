@@ -1,5 +1,4 @@
-//! 画面キャプチャの防止・検知（Phase 11 の拡充ループ、親 #120、Issue #582、対応表
-//! `docs/device/capabilities/capture-protection.json`）。
+//! 画面キャプチャの防止・検知（対応表 `docs/device/capabilities/capture-protection.json`）。
 //!
 //! 扱う範囲は「自分のウィンドウを画面の撮影・録画に写さない（防止）」と「録画・ミラーリング中か、
 //! スクリーンショットが撮られたかを知る（検知）」。録る側の機能は別 id の `screen_capture`。
@@ -21,18 +20,18 @@
 //!   拒否は無く、利用者がキャンセルする経路も無いので `PermissionDenied` / `Cancelled` は返さない。
 //!   三値（契約表 10）のうちキャンセルは該当なしで、成功 / 失敗の二値になる
 //! - **スレッド**: UI スレッド（egui の update）から同期で呼ぶ。Android は UI スレッドで適用し期限付きで
-//!   待ち、適用の開始と放棄は CAS で排他にする（#584 の責務）。iOS の通知 observer の登録トークンは
-//!   static の strong 参照で持つ（#583 の責務）
+//!   待ち、適用の開始と放棄は CAS で排他にする。iOS の通知 observer の登録トークンは
+//!   static の strong 参照で持つ
 //! - **ログ**: 検知した事実（録画中・スクショ回数）や OS のエラーコードをログに出さない（security.md A09）
 //!
 //! # OS ごとの対応項目
 //!
-//! | OS | 防止 | 録画の検知 | スクショの検知 | 担当 |
-//! | --- | --- | --- | --- | --- |
-//! | Windows | あり | なし | なし | #582 |
-//! | iOS | なし | あり（`sceneCaptureState`、17+） | あり（通知） | #583 |
-//! | Android | `FLAG_SECURE` | 35+ | 34+ | #584 |
-//! | macOS・Linux・その他 | `Unsupported` | 同左 | 同左 | - |
+//! | OS | 防止 | 録画の検知 | スクショの検知 |
+//! | --- | --- | --- | --- |
+//! | Windows | あり | なし | なし |
+//! | iOS | なし | あり（`sceneCaptureState`、17+） | あり（通知） |
+//! | Android | `FLAG_SECURE` | 35+ | 34+ |
+//! | macOS・Linux・その他 | `Unsupported` | 同左 | 同左 |
 //!
 //! # 守る範囲と守らない範囲
 //!

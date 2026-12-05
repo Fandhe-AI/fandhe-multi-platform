@@ -1,4 +1,4 @@
-//! Android 向けアプリ・端末の識別子実装（Issue #904、親 #181。機能 crate へ移行、Issue #1183）。
+//! Android 向けアプリ・端末の識別子実装。
 //! `driver.rs` の Android 経路（`platform_device_identifier`）から egui スレッドでボタン押下ごとに同期で 1 回
 //! 呼ばれる。契約は `crate::contract`。
 //!

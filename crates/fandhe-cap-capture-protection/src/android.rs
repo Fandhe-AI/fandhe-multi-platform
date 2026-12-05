@@ -1,4 +1,4 @@
-//! Android 向け画面キャプチャの防止・検知実装（Issue #584、親 #120）。
+//! Android 向け画面キャプチャの防止・検知実装。
 //! `driver` の Android 経路から呼ばれ、`FLAG_SECURE` の付け外しと、
 //! スクリーンショット（API 34+）・録画（API 35+）の検知結果を読む。Java 側の SSOT は
 //! `CaptureProtectionHelper`（結果コード・状態値・対応ビット・UI スレッドへの橋渡し）。

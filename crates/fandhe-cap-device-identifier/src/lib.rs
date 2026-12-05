@@ -1,4 +1,4 @@
-//! アプリ・端末の識別子（device-identifier）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! アプリ・端末の識別子（device-identifier）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 契約（`contract`: [`DeviceIdentifier`]・[`DeviceId`]・[`IdentifierRead`]・[`UnsupportedDeviceIdentifier`]）・
 //! 失敗の種類（`error`: [`DeviceIdentifierError`]）・effect ドライバ（`driver`:
@@ -31,7 +31,7 @@ mod ios;
 
 pub use contract::*;
 pub use driver::platform_device_identifier;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::DeviceIdentifierError;

@@ -1,4 +1,4 @@
-//! color-picker の Web 実装（`wasm32` 専用、#1515 で `fandhe-web-dom` の `color_picker.rs` から移した）。
+//! color-picker の Web 実装（`wasm32` 専用）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。`<input type="color">` の生成・購読・解放は `fandhe_platform_web` の隠した input の土台
 //! （`open_color_input`・`close_input`）が持ち、本モジュールは「初期色で開く → `change` の値を [`color_from_input_value`] で検査」を書く。
@@ -42,7 +42,7 @@ fn open(
     })
 }
 
-/// 画面の入力を開く。開けなかったときの識別子は移す前の `fandhe-web-dom` と同じ（画面の文言を変えない）。
+/// 画面の入力を開く。開けなかったときの識別子は `color_picker open`（画面の文言を変えない）。
 pub(crate) fn pick_for_mount(
     mount_id: u64,
     done: impl FnOnce(Outcome) + 'static,
