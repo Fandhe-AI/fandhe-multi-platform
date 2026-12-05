@@ -1,8 +1,6 @@
-//! Phase 11（端末機能の拡充ループ、親 #179）型サンプル「メモリ逼迫・負荷」（Issue #911）。
-//! 「受け取りを始める」で OS のメモリ逼迫（Web は CPU 負荷）の通知を購読し、受信順の番号つきで
-//! 直近 8 件と種類ごとの回数を出す 1 画面。`FANDHE_PROXY_APP=memory_pressure_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod memory_pressure_show;` と対）。
+//! 型サンプル「メモリ逼迫・負荷」。「受け取りを始める」で OS のメモリ逼迫（Web は CPU 負荷）の通知を購読し、
+//! 受信順の番号つきで直近 8 件と種類ごとの回数を出す 1 画面。`FANDHE_PROXY_APP=memory_pressure_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは

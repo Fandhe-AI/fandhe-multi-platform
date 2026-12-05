@@ -1,4 +1,4 @@
-//! Phase 8（端末機能の型検証、親 #752）の型サンプル「メモ保存」（Issue #747）。
+//! 型サンプル「メモ保存」。
 //! 1 行入力 + 保存ボタン + 保存済み一覧という最小構成で、ローカル保存が
 //! 再起動後も残ることを示す参照実装。`FANDHE_PROXY_APP=storage_note` で
 //! `fandhe-gallery` の `screens/registry.rs` の `init` 区画から呼ばれる。
@@ -149,8 +149,8 @@ pub fn set_input(state: &mut StorageNoteState, value: String) {
 }
 
 /// 「保存」ボタンのハンドラ。空判定のみ trim して行う（前後の空白だけの入力は
-/// 保存しない）が、保存値自体は前後の空白を保持する（契約表 8「入力どおりに保存」、
-/// Issue #987 で是正）。改行はメモ 1 件 1 行の保存契約を守るため空白へ置換する
+/// 保存しない）が、保存値自体は前後の空白を保持する（契約表 8「入力どおりに保存」）。
+/// 改行はメモ 1 件 1 行の保存契約を守るため空白へ置換する
 /// （ponytail: 構造化が必要になれば JSON 化する）。書込に失敗してもメモは一覧に残し
 /// （メモリ内には反映済み）、`status` にエラーを表示する。
 pub fn save(state: &mut StorageNoteState) {
@@ -165,7 +165,7 @@ pub fn save(state: &mut StorageNoteState) {
     let Some(storage) = state.storage.as_ref() else {
         // 保存先なし（`Default` のまま、または読み込み失敗で `with_storage` が
         // `storage` を保持しなかった場合）。メモリ内には反映済みのため、直前の
-        // エラー文言を残さず件数入りの案内へ更新する（P2/Bugbot 指摘対応）。
+        // エラー文言を残さず件数入りの案内へ更新する。
         state.status = format!("保存しました（メモリ内のみ、{} 件）", state.notes.len());
         return;
     };

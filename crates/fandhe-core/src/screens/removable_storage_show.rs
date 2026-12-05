@@ -1,10 +1,7 @@
-//! Phase 11（端末機能の拡充ループ、親 #175）型サンプル「外部ストレージの着脱」（Issue #858）。
-//! 「始める」で OS の着脱通知（マウントされた・取り外しの直前・取り外された・その他の変化）を購読し、
-//! 受信順の番号つきで直近 8 件と種類ごとの回数を出す。今のボリューム一覧（名前・種類・状態）は
+//! 型サンプル「外部ストレージの着脱」。「始める」で OS の着脱通知（マウントされた・取り外しの直前・取り外された・
+//! その他の変化）を購読し、受信順の番号つきで直近 8 件と種類ごとの回数を出す。今のボリューム一覧（名前・種類・状態）は
 //! 画面を開いた時・通知が届くたび・「再取得」で OS から読み直して丸ごと置き換える 1 画面。
-//! `FANDHE_PROXY_APP=removable_storage_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod removable_storage_show;` と対）。
+//! `FANDHE_PROXY_APP=removable_storage_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは
@@ -12,10 +9,9 @@
 //! [`apply_init`] / [`apply_list`] / [`finish_start`] / [`apply_snapshot`] / [`mark_failed`] で結果を
 //! 注入する。device の型はドライバが本画面の鏡像の型へ写す。
 //!
-//! **起動時には購読しない**（ボタン起点）。全対象 OS の状態・文言をここで確定済みで、後続 OS の
-//! 実装（Android: #859）は本画面を触らない。表示は [`SupportView`]（OS が知らせる種類）で決め、
-//! OS 名では分岐しない。通知の種類が全部 false でも一覧が読める OS は非対応にしない。
-//! Android API 30 未満は通知だけ取れず（[`Outcome::EventsUnavailable`]）、一覧は出す。
+//! **起動時には購読しない**（ボタン起点）。全対象 OS の状態・文言をここで確定済みで、後続 OS の実装は本画面を触らない。
+//! 表示は [`SupportView`]（OS が知らせる種類）で決め、OS 名では分岐しない。通知の種類が全部 false でも一覧が読める OS は
+//! 非対応にしない。Android API 30 未満は通知だけ取れず（[`Outcome::EventsUnavailable`]）、一覧は出す。
 //!
 //! # 世代
 //!

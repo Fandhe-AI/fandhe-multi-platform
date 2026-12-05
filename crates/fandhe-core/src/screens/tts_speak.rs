@@ -1,38 +1,21 @@
-//! Phase 11（端末機能の拡充ループ、親 #864）型サンプル「読み上げ」（Issue #865）。
-//! 入力欄 + 「読み上げ」→ OS の音声合成で発話、「停止」→ 発話を止める 1 画面。
-//! `FANDHE_PROXY_APP=tts_speak` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod tts_speak;` と対）。
+//! 型サンプル「読み上げ」。入力欄 + 「読み上げ」→ OS の音声合成で発話、「停止」→ 発話を止める 1 画面。
+//! `FANDHE_PROXY_APP=tts_speak` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の発話は本モジュール外
-//! （機能 crate の effect ドライバ、`fandhe-cap-tts` の `driver.rs`）が
-//! [`take_speak_request`] / [`take_stop_request`] で要求を観測し
-//! [`finish_speak`] / [`finish_stop`] で結果を注入する。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。発話は `fandhe-cap-tts` の
+//! `driver.rs` が [`take_speak_request`] / [`take_stop_request`] で要求を観測し [`finish_speak`] / [`finish_stop`] で結果を注入する。
 //!
 //! # 成功と失敗を別フィールドに分ける理由
 //!
-//! 親 Issue #864 が最重要視する再発防止点は「初期化・発話に失敗したときにダミー
-//! 実装へ黙って落ち、OS 側では何も起きていないのに画面へ『成功』と出す」経路
-//! （#859 の P1 指摘と同型）。本画面は成功文言を `status`、失敗文言を `error` の
-//! 別フィールドへ書き分け、[`current_screen`] は両方を（`error_text` で意味的な
-//! 役割 `TextRole::Error` を持たせて）常に描画する。色の解決はプラットフォーム
-//! レイヤの `TokenResolver` に委ね、DSL 側には色を書かない（`screens/form.rs` 参照）。
+//! 初期化・発話に失敗したときにダミー実装へ黙って落ち、OS 側では何も起きていないのに画面へ『成功』と出す経路を塞ぐため、成功文言を
+//! `status`、失敗文言を `error` の別フィールドへ書き分け、[`current_screen`] は両方を（`error_text` で役割 `TextRole::Error` を持たせて）常に描画する。
+//! 色の解決はプラットフォームレイヤの `TokenResolver` に委ね、DSL 側には色を書かない（`screens/form.rs` 参照）。
 //!
-//! # 発話中でも停止を受け付ける理由（codex-review P1・Cursor Bugbot 指摘の是正）
+//! # 発話中でも停止を受け付ける理由
 //!
-//! 発話（`speak_text`）と停止（`stop_requested`）を別々のフィールドで持ち、
-//! 独立に発送・完了を追跡する。1 つの `pending: Option<enum>` に両方を収めていた
-//! 旧版は、発話が完了するまで停止要求そのものを受理できず（停止ボタンが発話中
-//! ずっと消える）、発話完了を待ってからでないと停止できない構造的欠陥だった。
-//!
-//! [`stop`] は発話が発送済み（OS 呼び出しが別スレッドで進行中）であっても常に
-//! 受理し、`speak_text` を即座に畳んで「打ち切り」を表す。OS 呼び出しスレッド
-//! （`fandhe-cap-tts` の `driver.rs::run_speak`、`Tts::wait_outcome` でブロッキング待機中）は
-//! 動き続けるが、後から届くその完了は [`finish_speak`] が `speak_text` が既に
-//! `None`（＝停止で打ち切り済み）であることを見て無視する（stale 判定、
-//! `stale_completion_is_ignored` テスト参照）。表示に使う結果は停止側の
-//! [`finish_stop`] が届けるものに一本化される。
+//! 発話（`speak_text`）と停止（`stop_requested`）を別々のフィールドで持ち、独立に発送・完了を追跡する（1 つにまとめると発話が完了するまで
+//! 停止を受理できず、停止ボタンが発話中ずっと消える）。[`stop`] は発話が発送済み（OS 呼び出しが別スレッドで進行中）でも常に受理し、
+//! `speak_text` を即座に畳んで「打ち切り」を表す。OS 呼び出しスレッド（`fandhe-cap-tts` の `driver.rs::run_speak`）は動き続けるが、後から届く
+//! その完了は [`finish_speak`] が `speak_text` が既に `None` であることを見て無視する（stale 判定）。表示に使う結果は停止側の [`finish_stop`] に一本化される。
 //!
 //! ```text
 //! Idle --読み上げ--> speak_text=Some, speak_dispatched=false
@@ -47,19 +30,12 @@
 //!   --finish_stop--> stop_requested=false + 結果表示
 //! ```
 //!
-//! # 完了通知を要求 ID（世代）で識別する理由（codex-review P1・Cursor Bugbot 指摘の是正）
+//! # 完了通知を要求 ID（世代）で識別する理由
 //!
-//! `speak_text` が `Some` かどうかだけでは「どの発話要求の完了か」を識別できない。
-//! 発話 A → 停止（`speak_text` は `None` に戻る）→ 発話 B（`speak_text` が再び
-//! `Some` になる）→ 打ち切られたはずの A の遅延した完了、という順で
-//! [`finish_speak`] が呼ばれると、旧版は `speak_text.is_some()` だけを見て
-//! B の要求を A の結果で誤って完了させてしまう（B は実際には OS 側で発話中の
-//! ままなのに画面は結果表示済みになり、後から届く B 本来の完了は無視される）。
-//! [`speak`] は呼ぶたびに [`TtsSpeakState::speak_generation`] を進め、
-//! [`take_speak_request`] はその世代を要求と共に返す。effect ドライバは
-//! 世代を OS 呼び出し・`wait_outcome` の結果と共に持ち回り、[`finish_speak`] へ
-//! 引き渡す。[`finish_speak`] は現在の世代と一致する完了だけを反映し、
-//! 一致しない（＝停止や新しい発話で上書き済みの）完了は無視する。
+//! `speak_text` が `Some` かどうかだけでは「どの発話要求の完了か」を識別できず、発話 A → 停止 → 発話 B → A の遅延した完了、の順で
+//! [`finish_speak`] が呼ばれると B の要求を A の結果で誤って完了させる（B は OS で発話中のまま、B 本来の完了は後で無視される）。
+//! [`speak`] は呼ぶたびに [`TtsSpeakState::speak_generation`] を進め、[`take_speak_request`] はその世代を要求と共に返す。effect ドライバは
+//! 世代を OS 呼び出し・`wait_outcome` の結果と共に持ち回って [`finish_speak`] へ渡し、[`finish_speak`] は現在の世代と一致する完了だけを反映する。
 
 use crate::{Screen, WidgetId};
 
@@ -259,8 +235,7 @@ pub fn error_text(state: &TtsSpeakState) -> String {
 /// - 停止要求が発送待ち・処理中（`stop_requested`）の間は二重発送を防ぐため
 ///   両方のボタンを外す。
 /// - 発話中（`speak_text` が立っている）は「読み上げ」ボタンだけ外し、
-///   「停止」ボタンは表示し続ける（codex-review P1・Cursor Bugbot 指摘の是正:
-///   発話完了を待たずに停止できる）。
+///   「停止」ボタンは表示し続ける（発話完了を待たずに停止できる）。
 pub fn current_screen(state: &TtsSpeakState) -> Screen<TtsSpeakState> {
     let screen = Screen::new("読み上げ")
         .text_field("読み上げる文字列", get_input, set_input)
@@ -324,8 +299,7 @@ mod tests {
 
     #[test]
     fn finish_speak_error_sets_error_text_and_no_success_status() {
-        // #859 の P1 指摘（ダミーへ黙って落ちて偽の成功を出す）と同型の経路を
-        // 型サンプル側でも塞ぐことの固定。
+        // 失敗時にダミーへ黙って落ちて偽の成功を出す経路を、型サンプル側でも塞ぐことの固定。
         let mut state = TtsSpeakState::default();
         speak(&mut state);
         let generation = state.speak_generation;
@@ -401,8 +375,7 @@ mod tests {
 
     #[test]
     fn stop_while_speaking_cancels_speak_and_keeps_stop_button() {
-        // codex-review P1 / Cursor Bugbot 指摘の是正: 発話中でも停止ボタンが
-        // 押せて、押すと発話要求は即座に打ち切られる。
+        // 発話中でも停止ボタンが押せて、押すと発話要求は即座に打ち切られる。
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "長い文章".to_string());
         speak(&mut state);
@@ -436,9 +409,8 @@ mod tests {
 
     #[test]
     fn late_speak_completion_after_newer_speak_is_ignored() {
-        // codex-review P1・Cursor Bugbot 指摘の是正: 発話 A → 停止 → 発話 B の
-        // 順で、A の遅延した完了が B の要求を誤って完了させないことの固定
-        // （`speak_text.is_some()` だけを見ていた旧版は世代を持たず区別できなかった）。
+        // 発話 A → 停止 → 発話 B の順で、A の遅延した完了が B の要求を誤って完了させないことの固定
+        // （`speak_text.is_some()` だけでは世代を区別できない）。
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "発話 A".to_string());
         speak(&mut state);
@@ -511,10 +483,8 @@ mod tests {
 
     #[test]
     fn take_speak_request_returns_none_once_dispatched() {
-        // OS 呼び出しが別スレッドへ移った（描画側の UI スレッド解放）ことで
-        // 完了まで複数フレームにまたがるようになったため、`speak_dispatched` が
-        // 立った後は同じ要求を再度 `take_speak_request` で取り出せない
-        // （＝二重発話しない）ことの固定（codex-review P1 指摘）。
+        // OS 呼び出しは別スレッドで進み完了まで複数フレームにまたがるため、`speak_dispatched` が
+        // 立った後は同じ要求を再度 `take_speak_request` で取り出せない（＝二重発話しない）ことの固定。
         let mut state = TtsSpeakState::default();
         set_input(&mut state, "1 回だけ".to_string());
         speak(&mut state);

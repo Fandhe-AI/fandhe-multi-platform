@@ -1,22 +1,18 @@
-//! Phase 11 の拡充ループ型サンプル「シリアルポート」（親 #131、Issue #670）。
-//! macOS・Windows ではポートを OS から列挙して一覧にし、選んだポートを固定設定で開いて
-//! 固定の 1 行を送り、返ってきた 1 行を表示する。Web では利用者がブラウザのダイアログで 1 つ
-//! 選び、同じ往復を行う（[`PortMode::BrowserPicker`]）。`FANDHE_PROXY_APP=serial_port_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod serial_port_show;` と対）。設定の変更・連続受信・任意文字列の
-//! 送信は扱わない。
+//! 型サンプル「シリアルポート」。macOS・Windows ではポートを OS から列挙して一覧にし、選んだポートを固定設定で開いて
+//! 固定の 1 行を送り、返ってきた 1 行を表示する。Web では利用者がブラウザのダイアログで 1 つ選び、同じ往復を行う
+//! （[`PortMode::BrowserPicker`]）。設定の変更・連続受信・任意文字列の送信は扱わない。
+//! `FANDHE_PROXY_APP=serial_port_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 呼び出しは
-//! `fandhe-cap-serial-port` の `driver.rs`（ネイティブ）と `fandhe-web-dom`（Web）が
+//! `fandhe-cap-serial-port` の `driver.rs`（ネイティブと Web。Web は `fandhe-web-dom` の `demo.rs` がマウントする）が
 //! [`take_request`] で要求を観測し、[`finish_list`] / [`finish_round_trip`] で結果を注入する。
-//! 状態・定数・文言は全 OS 分をここで確定し、後続の OS 実装（#671・#672）は画面に触らない。
+//! 状態・定数・文言は全 OS 分をここで確定し、後続の OS 実装は画面に触らない。
 //!
 //! # 0 件・キャンセル・失敗を混同しない理由
 //!
-//! 0 件は正常な結果で、権限拒否・非対応を「0 件」と見せると利用者は原因を取り違える
-//! （`device-bridge-contracts.md`「6. 嘘の成功」）。0 件は `status`（通常色）、失敗は `error`
-//! （`TextRole::Error`）へ別々に書く。Web のダイアログを閉じたキャンセルは失敗ではなく `status`
-//! に出す（同 10）。失敗とキャンセルでは前回の受信行を残さない。
+//! 0 件は正常な結果で、権限拒否・非対応を「0 件」と見せると利用者は原因を取り違える（`device-bridge-contracts.md`「6. 嘘の成功」）。
+//! 0 件は `status`（通常色）、失敗は `error`（`TextRole::Error`）へ別々に書く。Web のダイアログを閉じたキャンセルは
+//! 失敗ではなく `status` に出す（同 10）。失敗とキャンセルでは前回の受信行を残さない。
 //!
 //! # 状態遷移
 //!
@@ -220,7 +216,7 @@ impl Default for SerialPortShowState {
 }
 
 impl SerialPortShowState {
-    /// Web 用の初期状態（#672 がマウントに使う）。起動時は要求を立てない。
+    /// Web 用の初期状態（`fandhe-web-dom` の `demo.rs` がマウントに使う）。起動時は要求を立てない。
     pub fn browser_picker() -> Self {
         Self {
             mode: PortMode::BrowserPicker,

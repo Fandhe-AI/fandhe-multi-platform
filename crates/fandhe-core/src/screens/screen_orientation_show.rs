@@ -1,14 +1,10 @@
-//! Phase 11 の拡充ループ型サンプル「画面の向き」（親 #128、Issue #655）。
-//! 現在の向き（縦・横と角度）を表示し、縦固定・横固定・解除を切り替える 1 画面。
-//! `FANDHE_PROXY_APP=screen_orientation_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod screen_orientation_show;` と対）。
+//! 型サンプル「画面の向き」。現在の向き（縦・横と角度）を表示し、縦固定・横固定・解除を切り替える 1 画面。
+//! `FANDHE_PROXY_APP=screen_orientation_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの
-//! 置き場」節の制約どおり）。OS への要求・読み戻しは機能 crate の effect ドライバ
-//! （`fandhe-cap-screen-orientation` の `driver.rs`）が [`take_request`] で要求を取り、[`mark_applying`] →
-//! [`finish`] / [`apply_read`] で結果を注入する。Web（`fandhe-web-dom`、#658）も
-//! [`lock_satisfied`] など本モジュールの純関数を共有する。
+//! 置き場」節）。OS への要求・読み戻しは機能 crate の effect ドライバ
+//! （`fandhe-cap-screen-orientation` の `driver.rs`。Web は wasm32 版を `fandhe-web-dom` の `demo.rs` が渡す）が
+//! [`take_request`] で要求を取り、[`mark_applying`] → [`finish`] / [`apply_read`] で結果を注入する。
 //!
 //! # 嘘の成功を避ける
 //!
@@ -21,8 +17,7 @@
 //! - iPad・Safari・デスクトップ Chrome: 取得だけ動き、固定は `Unsupported`。[`Reading::can_lock`]
 //!   が偽、または固定の結果が `Unsupported` のとき [`LOCK_UNSUPPORTED_NOTE`] を出して操作を隠す
 //! - Web: 固定で全画面になり、解除で全画面を抜ける（[`HINT`]）
-//! - Android: 大画面・メーカー設定で固定が無視されることがあり、その場合は失敗と表示する
-//!   （[`HINT`]）
+//! - Android: 大画面・メーカー設定で固定が無視されることがあり、その場合は失敗と表示する（[`HINT`]）
 
 use crate::{Screen, WidgetId};
 
