@@ -1,5 +1,5 @@
-//! Phase 11（端末機能の拡充ループ、親 #182）型サンプル「ファイル・動画のプレビューとサムネイル」
-//! （Issue #917）。固定のサンプル画像と種類不明のファイルに対する 3 操作（サムネイル・種類不明ファイルの
+//! 型サンプル「ファイル・動画のプレビューとサムネイル」。
+//! 固定のサンプル画像と種類不明のファイルに対する 3 操作（サムネイル・種類不明ファイルの
 //! サムネイル・プレビュー）を持つ 1 画面。`FANDHE_PROXY_APP=file_preview` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod file_preview_show;` と対）。
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`crates/fandhe-cap-file-preview/src/driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_working`]・[`finish`] で状態を進める。全対象 OS で同じ UI・文言を使うため、
-//! OS 別の子 issue はこのファイルを触らない。
+//! OS 別の実装はこのファイルを触らない。
 //!
 //! ```text
 //! Idle --ボタン--> Requested(op) (generation += 1, 前回の結果を消す)

@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #102、Issue #416）型サンプル「ファイルの関連付け」。
+//! 型サンプル「ファイルの関連付け」。
 //! `FANDHE_PROXY_APP=file_association_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod file_association_show;` と対）。

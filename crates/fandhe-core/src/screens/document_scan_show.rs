@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #145）型サンプル「書類スキャン」（Issue #747）。
+//! 型サンプル「書類スキャン」。
 //! OS のスキャン UI で書類を撮影し、補正された 1 ページ目の画像を表示する 1 画面。
 //! `FANDHE_PROXY_APP=document_scan_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（機能 crate `fandhe-cap-document-scan` の `src/driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_scan`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の子 issue（#748・#1125）は対応 OS の案内文（`IDLE_HINT`）以外このファイルを触らない。
+//! ここで定義するため、OS 別の実装は対応 OS の案内文（`IDLE_HINT`）以外このファイルを触らない。
 //!
 //! キャンセルは失敗ではなく状態として出す（契約表 10）。画像の中身と OS のエラー文は
 //! エラー文に含めない（契約表 8）。画像の画素は持たず、`fandhe_runtime::image_store` への識別子だけを持つ。

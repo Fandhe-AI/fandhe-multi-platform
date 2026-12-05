@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #133）型サンプル「住所の座標変換」（Issue #691）。
+//! 型サンプル「住所の座標変換」。
 //! 画面に埋め込んだ固定の公開住所 1 件を OS の地理コードで座標へ変換し、先頭候補の緯度・経度と
 //! 候補数を表示する 1 画面。`FANDHE_PROXY_APP=geocoding_search_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-geocoding-search` の `driver.rs`）が [`take_request`] で
 //! 要求を観測し、[`mark_running`]・[`finish_geocode`] で状態を進める。全対象 OS（macOS / iOS /
-//! Android）で同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。
+//! Android）で同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。
 //!
 //! ```text
 //! Idle/Done/Failed --ボタン--> Requested (generation += 1, 前回の結果を消す)

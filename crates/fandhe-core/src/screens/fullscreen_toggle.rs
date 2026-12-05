@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1133）型サンプル「全画面表示」（Issue #1312）。
+//! 型サンプル「全画面表示」。
 //! ボタンで全画面 / 通常を切り替え、**実際の状態**を表示する 1 画面。
 //! `FANDHE_PROXY_APP=fullscreen_toggle` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod fullscreen_toggle;` と対）。
@@ -45,7 +45,7 @@ pub const NOT_SWITCHED_REASON: &str = "時間内に切り替わりませんで�
 pub const ENTER_LABEL: &str = "全画面にする";
 /// 通常へ戻すボタンの文言。
 pub const EXIT_LABEL: &str = "通常の表示に戻す";
-/// OS ごとの戻り方の案内（後続の OS 実装が共通コア画面を触らないよう全 OS 分をここに置く）。
+/// OS ごとの戻り方の案内（OS 実装が共通コア画面を触らないよう全 OS 分をここに置く）。
 pub const HINT: &str = "戻し方: macOS はウィンドウ左上の緑ボタン、Android は画面端のスワイプでバーが一時的に出ます、Web は Esc キー";
 /// 切り替えの確定を待つ期限（秒）。全 OS 共通の契約で、proxy と web-dom が参照する。
 pub const CONFIRM_TIMEOUT_SECS: u64 = 3;

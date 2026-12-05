@@ -1,4 +1,4 @@
-//! 端末機能「HTTP の送信」（http-request、Issue #1483）のカタログの画面。確認用の送信先へ `GET`・`POST` を送り、
+//! 端末機能「HTTP の送信」（http-request）のカタログの画面。確認用の送信先へ `GET`・`POST` を送り、
 //! 2xx 以外（404）・期限切れ（遅い `GET`）・同時の要求の上限・取り消しを、ボタンで試す 1 画面。
 //! `FANDHE_PROXY_APP=http_request`（Web は `?screen=http_request`）で選ばれる（`screens/mod.rs` の `pub mod http_request;` と対）。
 //!

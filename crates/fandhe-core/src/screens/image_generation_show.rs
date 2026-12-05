@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #191）型サンプル「端末内での画像生成」（Issue #975）。
+//! 型サンプル「端末内での画像生成」。
 //! OS の画像生成画面（Image Playground）で作り、確定した 1 枚を表示する 1 画面。
 //! `FANDHE_PROXY_APP=image_generation_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-image-generation` の `driver`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_generate`] で状態を進める。全対象 OS（macOS・iOS）の分の
-//! 状態・文言はここで定義するため、iOS の子 issue（#976）はこのファイルを触らない。
+//! 状態・文言はここで定義するため、iOS の実装はこのファイルを触らない。
 //!
 //! キャンセルは失敗ではなく状態として出す（契約表 10）。画素・プロンプト・OS のエラー文は
 //! エラー文に含めない（契約表 8）。画素は [`RgbaPixels`] として状態に持ち、画像ノードで描く。
