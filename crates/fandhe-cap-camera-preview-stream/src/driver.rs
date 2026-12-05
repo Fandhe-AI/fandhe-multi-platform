@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #168、Issue #812）型サンプル「カメラのライブ映像」の effect ドライバ。
+//! 型サンプル「カメラのライブ映像」の effect ドライバ。
 //! `fandhe_core::screens::camera_preview_stream_show`（端末依存ゼロ）の要求を `take_start` /
 //! `take_zoom` で観測し、`crate::contract::CameraPreview` を呼んで、結果を
 //! `CompletionSender` 経由で注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -7,12 +7,11 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_camera_preview_stream`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（iOS: `crate::ios`（#813）、Android:
-//! `crate::android`（#814）、macOS: iOS と同じ `crate::ios`（#1066）、
-//! Windows: `crate::windows`（#1102）。Linux 等は
+//! [`platform_camera_preview_stream`] の cfg 分岐が全対象 OS を網羅し、各 OS は `implementation()` を持つ
+//! モジュールだけを埋める（iOS: `crate::ios`、Android: `crate::android`、
+//! macOS: iOS と同じ `crate::ios`、Windows: `crate::windows`。Linux 等は
 //! `UnsupportedCameraPreview` 固定（ダミーの成功実装へは倒さない）。Web は [`platform_camera_preview_stream`] の wasm32 分岐が
-//! `crate::web`（#1516 で `fandhe-web-dom` から移した）を返し、DOM 出力の画面用の同名の wasm32 版
+//! `crate::web` を返し、DOM 出力の画面用の同名の wasm32 版
 //! `camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに 1 session 使う。
 //! ネイティブ版の effect（受信口と `CompletionSender`）は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`deliver_frame`] / [`deliver_event`] を呼ぶ。
@@ -134,7 +133,7 @@ fn lookup(id: u64) -> Option<Arc<dyn PreviewSink>> {
 }
 
 /// フレームを届ける。ロックの内側では sink を呼ばず、登録表に無い `id`（停止後の遅れた呼び出し）は捨てる。
-/// iOS・Android の OS 実装（#813・#814）の受け口から呼ばれる。
+/// iOS・macOS・Android の OS 実装の受け口から呼ばれる。
 #[allow(dead_code)] // iOS（#813）・macOS（#1066）・Android（#814）が使う。他 OS では未使用。
 pub(crate) fn deliver_frame(id: u64, frame: PreviewFrame) {
     if let Some(sink) = lookup(id) {
@@ -299,7 +298,7 @@ pub fn shutdown() {
     }
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Activity 再生成時に、画面の effect が始めた映像を止めて破棄する。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）と Activity 再生成時に、画面の effect が始めた映像を止めて破棄する。
 /// 残すと、一覧へ戻った後もカメラが動き続ける。公開入口の session は呼び出し側が持つので止まらない。
 /// Web は何もしない（マウントの破棄で止める）。
 pub fn reset_pending_tracking() {
@@ -624,7 +623,7 @@ fn release_mount(mount_id: u64) {
     drop(mount);
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1516）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 /// 照合・開始・ズームはネイティブ版の `drive` と同じ順。描画のたびに呼ばれ、処理すべき要求が無ければ何もしない。
 #[cfg(target_arch = "wasm32")]
 pub fn camera_preview_stream_show_effect(
@@ -681,7 +680,7 @@ pub fn camera_preview_stream_show_effect(
     }
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("camera-preview-stream")
@@ -1066,7 +1065,7 @@ mod tests {
         assert_ne!(e.state.zoom, ZoomView::Value(2.0));
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の映像を止める（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の映像を止める。
     #[test]
     fn screen_drop_releases_static_session() {
         register_teardown();

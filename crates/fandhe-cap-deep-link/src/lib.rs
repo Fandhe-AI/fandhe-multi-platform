@@ -1,4 +1,4 @@
-//! deep-link（ディープリンク: Universal Links・App Links）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。
+//! deep-link（ディープリンク: Universal Links・App Links）の機能 crate（REQ-21 / TASK-21.4）。
 //! 扱う範囲は「検証済みドメインの https URL を検査し、最新 1 件を保持して画面が読めるようにする」ところまで（パース・ルーティングはしない）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・Android 実装（`android` と `android/java`）を 1 つに集める。
@@ -7,7 +7,7 @@
 //!
 //! # Android の受け口と利用者の責務
 //!
-//! `DeepLinkLifecycle`（非公開 provider）が共通層の `deliverIntents` で起動時と `onNewIntent` を `DeepLinkHelper.deliver` へ配る（#1325）。
+//! `DeepLinkLifecycle`（非公開 provider）が共通層の `deliverIntents` で起動時と `onNewIntent` を `DeepLinkHelper.deliver` へ配る。
 //! `autoVerify` 付きの https の intent-filter（ホストは確認用ドメインに依存）は宣言では表せないため、利用者が
 //! `FANDHE_ANDROID_DEEP_LINK_HOST` を渡して flavor の Manifest（`platforms/android/app/src/deeplink/AndroidManifest.xml`）に足す。
 //! 許可ホストはビルド時の同じ環境変数で、未設定なら届いた URL を全件拒否する（成功を装わない）。

@@ -1,5 +1,5 @@
-//! Windows 向けカメラのライブ映像実装（Issue #1102）。`driver` の
-//! `platform_camera_preview`（Windows 経路）から呼ばれ、WinRT `MediaCapture` + `MediaFrameReader`
+//! Windows 向けカメラのライブ映像実装。`driver` の
+//! `platform_camera_preview_stream`（Windows 経路）から呼ばれ、WinRT `MediaCapture` + `MediaFrameReader`
 //! で Bgra8 のフレームを受け、縮小して `deliver_frame` で渡す。契約と守る範囲は
 //! `crate::contract` のモジュール doc（「Windows の違い」）、状態の写像
 //! （HRESULT・開始 status・`CameraStreamState`）はそこの純関数が SSOT。

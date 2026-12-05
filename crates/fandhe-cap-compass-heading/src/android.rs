@@ -1,4 +1,4 @@
-//! Android 向け方位実装（Issue #1406、親 #1154）。本 crate の `driver` の Android 経路から
+//! Android 向け方位実装。本 crate の `driver` の Android 経路から
 //! egui スレッドで呼ばれ、`CompassHelper` の static `start` / `read` / `stop`（第 1 引数は Activity）を
 //! 同期 JNI で呼んで最新値を pull する（要求 id・`RequestSlot` は使わない）。Java 側は
 //! `CompassHelper`（`TYPE_ROTATION_VECTOR`、無ければ加速度 + 磁気を `getRotationMatrix` で合成）。

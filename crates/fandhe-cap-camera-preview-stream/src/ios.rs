@@ -1,9 +1,8 @@
-//! iOS・macOS 向けカメラのライブ映像実装（iOS: Issue #813、macOS: Issue #1066、親 #168）。`ios/fandhe_ios_camera_preview_stream.m`
-//! （`AVCaptureSession` + `AVCaptureVideoDataOutput`。`build.rs` が iOS ターゲットで
+//! iOS・macOS 向けカメラのライブ映像実装。`ios/fandhe_ios_camera_preview_stream.m`
+//! （`AVCaptureSession` + `AVCaptureVideoDataOutput`。`build.rs` が iOS・macOS ターゲットで
 //! コンパイルする）を `extern "C"` 3 関数で呼び、`.m` からの通知・フレームは `#[no_mangle]` の受け口 3 つで
-//! 受ける。`driver` の iOS 経路（`platform_camera_preview`）が [`implementation`] を
-//! 呼ぶ。dispatch・共通コア画面・driver・trait 契約（`crate::contract`）は #812 の
-//! 最終形のまま変えない。
+//! 受ける。`driver` の iOS・macOS 経路（`platform_camera_preview_stream`）が [`implementation`] を
+//! 呼ぶ。
 //!
 //! # 流れ
 //!

@@ -1,9 +1,8 @@
-//! Phase 11 の拡充ループ（親 #168、Issue #812）: カメラのライブ映像・フレーム取得（ズーム操作を含む）の
-//! 契約。本 crate の `driver`（effect ドライバ）が
-//! [`CameraPreview::start`] で映像を開始し、各 OS 実装（iOS: #813、Android: #814、macOS: #1066。macOS は iOS と同じ `.m` を共有する）が本トレイトを実装する。
-//! Web は本 crate の `web.rs`（#815 の実装を #1516 で `fandhe-web-dom` から移した）が `getUserMedia` で本トレイトを実装する
+//! カメラのライブ映像・フレーム取得（ズーム操作を含む）の契約。本 crate の `driver`（effect ドライバ）が
+//! [`CameraPreview::start`] で映像を開始し、各 OS 実装（iOS・Android・macOS。macOS は iOS と同じ `.m` を共有する）が本トレイトを実装する。
+//! Web は本 crate の `web.rs` が `getUserMedia` で本トレイトを実装する
 //! （下の「Web（wasm32）」）。
-//! Windows は #1102（WinRT `MediaCapture` + `MediaFrameReader`）。写像の純関数
+//! Windows は WinRT `MediaCapture` + `MediaFrameReader`。写像の純関数
 //! （[`start_failure_from_windows_hresult`] 等）だけを本モジュールに置く。
 //!
 //! # 結果の種類（契約表 10）
@@ -47,7 +46,7 @@
 //!
 //! # Windows の違い
 //!
-//! 実装済み（#1102）。受付は専用スレッド 1 本の状態機械で、
+//! 受付は専用スレッド 1 本の状態機械で、
 //! そのスレッド上で OS の非同期操作の完了を待たない（完了は `SetCompleted` から積む。同期の `Close` は除く）。
 //!
 //! - 開始手順の途中の停止は、保留中の OS 操作を `Cancel` して即座に戻る。drop はワーカーが OS の完了を待たずに済ませる（同期の `Close` はワーカー上で `Stop` の ack の前に走る）
@@ -68,7 +67,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1516 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! [`CameraPreview::start`] はすぐ session を返し、結果を sink へ後から届ける形のため、Web も本トレイトをそのまま実装する。
 //!
 //! - 入口: `platform_camera_preview_stream()` の wasm32 分岐が Web の実装を返す。外のアプリはネイティブと同じく `start(sink)` で
@@ -88,21 +87,20 @@
 //!   終端のイベントの後は何も送らない
 //! - フレーム: `requestVideoFrameCallback` のたびに `videoWidth`・`videoHeight` を [`MAX_SOURCE_SIDE`] で確かめ（外れたフレームは捨てる）、
 //!   [`preview_size`] の寸法の `<canvas>` に描いて読み、[`downscale_packed`] を通した [`PreviewFrame`]（`zoom` は `None`）を
-//!   [`PreviewSink::frame`] へ渡す。描いて読む負荷を抑えるため、前回描いてから 200 ms 未満のフレームは描かない（今の画面の間引きと
+//!   [`PreviewSink::frame`] へ渡す。描いて読む負荷を抑えるため、前回描いてから 200 ms 未満のフレームは描かない（画面の間引きと
 //!   同じ間隔。間隔は rVFC の単調な時刻で測り、`Instant::now()`・`SystemTime::now()` は使わない。フレームの間隔は守らない範囲）
 //! - ズーム: [`PreviewSession::set_zoom`] は OS を呼ばず同期で `Err(ZoomFailure::Unsupported)`（macOS と同じ）
 //! - session: `Send` を満たすため id だけを持ち、土台のカメラ・購読・`Closure`・sink は `web.rs` の表に置く（JS の値は wasm32 の
 //!   1 スレッドから出ない）。drop で表から外して土台のカメラを drop し、その後に届いたフレーム・通知は sink へ渡さない
-//! - 公開入口と画面は資源を共有しない（session ごとに独立したストリーム）。同時に開いた複数の session は守る範囲の外（今の
-//!   「複数マウントの同時利用」と同じ）
+//! - 公開入口と画面は資源を共有しない（session ごとに独立したストリーム）。同時に開いた複数の session は守る範囲の外（複数マウントの同時利用と同じ）
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を受け取る。
-//!   1 文目で `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使う。表示・案内文・受信数（間引く前のフレームを数える）・
-//!   フレームを `Applier::apply_in_place` で書き換えてボタンを作り直さないことは移す前と同じ。マウントの破棄は `on_mount_release` で
-//!   そのマウントの session を drop する（`fandhe-web-dom` の `release_features` には載せない）
+//!   1 文目で `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使う。表示・案内文・受信数（間引く前のフレームを数える）を出し、
+//!   フレームは `Applier::apply_in_place` で書き換えてボタンを作り直さない。マウントの破棄は `on_mount_release` で
+//!   そのマウントの session を drop する
 //! - ネイティブ版の effect（`CompletionSender` と受信口）は wasm32 では外す。ページ終了時の後片付けはブラウザに任せる
 //! - 画素・デバイス名・トラックのラベル・例外の `message` はログへ出さない
 //!
-//! # 後続 OS の要点
+//! # OS 実装に共通の要点
 //!
 //! OS 資源は生ポインタではなく `id`（ドライバの登録表が発行）で持つ。停止は「登録解除 → OS 停止 →
 //! 実行中コールバックの終了待ち → 解放」の順で、ロックの内側では待たない。Cocoa 呼び出しは
@@ -263,7 +261,7 @@ pub fn event_from_code(code: i32, detail: i32) -> PreviewEvent {
     }
 }
 
-// ---- Windows の写像（Issue #1102）---------------------------------------------------------
+// ---- Windows の写像 ------------------------------------------------------------------------
 
 /// `InitializeWithSettingsAsync` の HRESULT を開始失敗へ写す（Windows 実装用。数値表は 1 か所）。
 ///

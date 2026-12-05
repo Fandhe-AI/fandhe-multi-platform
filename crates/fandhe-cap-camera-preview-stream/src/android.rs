@@ -1,4 +1,4 @@
-//! Android 向けカメラのライブ映像実装（Issue #814、親 #168。共通コア・契約・effect ドライバは #812）。
+//! Android 向けカメラのライブ映像実装。
 //! `driver::platform_camera_preview_stream` の android 経路から UI スレッドで呼ばれ、
 //! Java の `CameraPreviewHelper`（Camera2 + `ImageReader`）経由で背面カメラ（無ければ先頭）の映像を受け、
 //! 最新の 1 枚を `downscale_yuv420` で長辺 320 px 以下へ縮めてドライバの受け口へ渡す。契約は

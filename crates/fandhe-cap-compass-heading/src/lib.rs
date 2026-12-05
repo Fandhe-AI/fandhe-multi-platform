@@ -1,6 +1,6 @@
 //! compass-heading（方位: 端末が向いている方位を度で読み、精度と 8 方位の表記を画面に出す）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。iOS は CoreLocation の `CLHeading`、Android は回転ベクトルセンサー、
-//! Windows は WinRT の `Compass`、Web は `web`（`DeviceOrientationEvent`、#1506 で `fandhe-web-dom` から移した）。`fandhe-gallery` の画面登録から
+//! （REQ-21 / TASK-21.4）。iOS は CoreLocation の `CLHeading`、Android は回転ベクトルセンサー、
+//! Windows は WinRT の `Compass`、Web は `web`（`DeviceOrientationEvent`）。`fandhe-gallery` の画面登録から
 //! effect `compass_show_effect` が呼ばれる。値が届かない時間の追跡（`WaitTracker`・`NO_READING_TIMEOUT_MS`）は ar・
 //! environment-sensors も使うため `fandhe-device` に残し、`contract` から再公開する。
 //!

@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1154、Issue #1404）「方位（コンパス）」の effect ドライバ。
+//! 「方位（コンパス）」の effect ドライバ。
 //! `fandhe_core::screens::compass_show`（端末依存ゼロ）の `wanted` の立ち上がりで
 //! `crate::contract::Compass::start`、立ち下がりで `stop` を呼び、購読中は
 //! [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -12,8 +12,8 @@
 //! 期限は単調時計（`Instant`）由来のミリ秒だけで測る。完了は読み取り時の `session` を持たせ、
 //! 古い世代の完了は画面側で捨てられる。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。Windows は `src/windows.rs`、iOS は `src/ios.rs`、Android は
-//! `src/android.rs`、Web（wasm32）は `src/web.rs` の `WebCompass`（#1506 で `fandhe-web-dom` から移した）、
+//! dispatch（[`implementation`]）は全対象 OS を網羅する。Windows は `src/windows.rs`、iOS は `src/ios.rs`、Android は
+//! `src/android.rs`、Web（wasm32）は `src/web.rs` の `WebCompass`、
 //! macOS・Linux は非対応。
 //!
 //! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、
@@ -284,7 +284,7 @@ pub fn compass_show_effect(state: &CompassShowState, sender: &CompletionSender<C
     );
 }
 
-/// DOM 出力の画面の `p`（方位・基準と精度の 2 行）に出す文。値の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（方位・基準と精度の 2 行）に出す文。値の反映は全再構築せずこれだけを書き換える。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &CompassShowState) -> Vec<String> {
     use fandhe_core::screens::compass_show::{detail_text, heading_text};
@@ -443,7 +443,7 @@ mod web_screen {
                 Some((session, Step::Fail(v))) => fail(&applier, session, v),
                 Some((session, Step::Send(h))) => {
                     let v = h.map(to_view);
-                    // 全再構築すると「停止」の click が成立しないため、2 行の文だけを書き換える（#844）。
+                    // 全再構築すると「停止」の click が成立しないため、2 行の文だけを書き換える。
                     // 値の反映は購読の希望を変えず、ボタンは入れ替わらない。
                     applier.apply_in_place(
                         move |s| apply_reading(s, session, v),
@@ -869,7 +869,7 @@ mod tests {
         assert_eq!(s.view, CompassView::Failed(CompassFailureView::Unsupported));
     }
 
-    // 以下は DOM 出力の画面の判定（#1506 で Web の経路から移した）。
+    // 以下は DOM 出力の画面の判定。
     fn h(d: f64) -> Heading {
         Heading {
             degrees: d,
@@ -901,7 +901,7 @@ mod tests {
         );
     }
 
-    /// 値の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 値の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn reading_patch_matches_full_render() {
         use fandhe_core::render_headless;

@@ -1,4 +1,4 @@
-//! Android 向けディープリンク（App Links）受信（Issue #1279、親 #153）。
+//! Android 向けディープリンク（App Links）受信。
 //! `driver::platform_deep_link` の Android 経路から使われ、Java 側
 //! `DeepLinkHelper.deliver`（`DeepLinkLifecycle` が共通層の `deliverIntents` で起動時と `onNewIntent` を配る。
 //! scheme が https の `ACTION_VIEW` だけを扱う）が `Java_com_fandhe_platform_DeepLinkHelper_nativeOnDeepLinkReceived`
@@ -12,7 +12,7 @@
 //! manifest 側も同じ変数を読む）。値は本リポジトリに書かない。未設定・不正な形式のときは
 //! `validate_host` に通らず、届いた URL を全件拒否する（件数だけ数える。成功を装わない）。
 //! JNI 署名は Java の native 宣言と本ファイルの 2 か所で `(String) -> void` に一致させる
-//! （本 crate を選んだアプリにだけ Java が入るので no-op スタブは要らない、#1194）。
+//! （本 crate を選んだアプリにだけ Java が入るので no-op スタブは要らない）。
 
 use crate::contract::{self, DeepLink};
 use crate::error::DeepLinkError;
