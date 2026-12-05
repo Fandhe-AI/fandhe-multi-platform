@@ -1,12 +1,11 @@
-//! `RadioButton<S>`（ラジオボタンウィジェット）の結合テスト（TASK-8.3-S22 / REQ-8、
-//! Issue #117）。
+//! `RadioButton<S>`（ラジオボタンウィジェット）の結合テスト（TASK-8.3-S22 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`Screen::radio_button()` が生成する
-//! `Node::Widget` が、既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じても
+//! `Screen::radio_button()` が生成する
+//! `Node::Widget` が、既存の `WidgetHarness`（TASK-8.3-S5）を通じても
 //! フレームループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および
 //! `render_headless`（`Node::Widget` プレースホルダ契約、widget.rs 参照）に対して
-//! 未配線のまま安全側（無出力）であることを検証する。`tests/text_input_widget.rs` の
-//! パターンをラジオボタン向けに踏襲する。
+//! 未配線のまま安全側（無出力）であることを検証する。`tests/text_input_widget.rs` と
+//! 同じパターンをラジオボタン向けに用いる。
 
 use fandhe_core::{Screen, WidgetHarness, WidgetId, render_headless};
 

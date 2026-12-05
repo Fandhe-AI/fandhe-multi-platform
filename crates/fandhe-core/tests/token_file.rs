@@ -1,6 +1,6 @@
 #![cfg(feature = "token-file")]
 //! `token::file`（feature `token-file`）の公開 API 経由の結合テスト
-//! （TASK-8.4-S17、#173）。
+//! （TASK-8.4-S17）。
 //!
 //! `docs/architecture/token-resolution-architecture.md` §3.1〜§3.2・§5.3 の
 //! 契約（参照文字列パースの集約・上限値・S18 前段の構文検証のみ）を、既存の

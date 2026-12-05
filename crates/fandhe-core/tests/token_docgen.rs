@@ -1,6 +1,5 @@
-//! `token::docgen` の鮮度検証・結合テスト（TASK-8.4-S20、#176）。
+//! `token::docgen` の鮮度検証・結合テスト（TASK-8.4-S20）。
 //!
-//! `crates/fandhe-core/tests/platform_theme.rs` の前例に倣い、
 //! `fandhe_core::*` の再エクスポートのみを経由して公開 API を固定化する。
 //! 本ファイルの主眼は「コミット済み `docs/tokens/design-token-reference.md`
 //! が現在のコードから生成される内容と一致すること」（設計文書 §4 の

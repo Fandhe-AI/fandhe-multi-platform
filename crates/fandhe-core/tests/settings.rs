@@ -1,4 +1,4 @@
-//! 型サンプル「設定画面」（Issue #727 / #807）の結合テスト。`render_headless` の行内容を
+//! 型サンプル「設定画面」の結合テスト。`render_headless` の行内容を
 //! assert し、初期値・各操作・clamp・初期値へのリセットが `settings_screen()` の
 //! 実際の描画・イベント配線を通して成立することを検証する。`Node::Widget`
 //! （トグル・スライダー・ラジオボタン）は `render_headless` が行を出力しない契約
@@ -190,8 +190,7 @@ fn unknown_button_is_not_handled() {
     assert!(!click_button(&screen, "存在しない", &mut state));
 }
 
-/// 公開 setter を直接 `NaN` / `∞` で呼んでも範囲契約が破れず現在値を維持する
-/// （PR #810 codex-review P1）。
+/// 公開 setter を直接 `NaN` / `∞` で呼んでも範囲契約が破れず現在値を維持する。
 #[test]
 fn set_font_size_ignores_non_finite_values() {
     let mut state = SettingsState::default();

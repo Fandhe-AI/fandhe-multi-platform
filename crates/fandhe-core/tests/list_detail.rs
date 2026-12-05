@@ -1,4 +1,4 @@
-//! `crate::screens::list_detail`（Issue #730）の結合テスト。
+//! `crate::screens::list_detail` の結合テスト。
 //!
 //! 商品一覧（`VirtualList` + 行タップ）→詳細（お気に入りトグル）→戻る、の
 //! 画面遷移スタック（[`fandhe_core::ScreenStack`]）と、詳細で切り替えた
@@ -76,7 +76,7 @@ fn favorite_toggle_in_detail_is_reflected_in_list_after_back() {
         },
     ));
 
-    // トグル後は構築関数が状態を読み直し、ボタン文言が変わる（Issue #1289）。
+    // トグル後は構築関数が状態を読み直し、ボタン文言が変わる。
     let detail = current_screen(store.state());
     let lines = render_headless(&detail, store.state());
     assert!(

@@ -1,6 +1,5 @@
-//! `token::platform_theme` の公開 API 経由の結合テスト（TASK-8.4-S16、#172）。
+//! `token::platform_theme` の公開 API 経由の結合テスト（TASK-8.4-S16）。
 //!
-//! `crates/fandhe-core/tests/token_resolver.rs` の前例に倣い、
 //! `fandhe_core::*` の再エクスポートのみを経由して
 //! `ThemePlatform` / `platform_base_token_set` / `platform_dark_overrides` の
 //! 公開契約（iOS/Android × ライト/ダークの既定テーマが `TokenResolver` から

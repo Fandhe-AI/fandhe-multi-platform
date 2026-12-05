@@ -1,11 +1,10 @@
-//! タブ区切り値（TSV）の純粋関数パーサ（親 #979、Issue #980）。
+//! タブ区切り値（TSV）の純粋関数パーサ。
 //!
 //! myIme 設定画面のユーザー辞書（読み・単語・品詞・コメント）のような TSV を読み込む
-//! 前提機能。端末依存（`fandhe-device`・OS API）を一切持たない純粋関数として実装し、
-//! ファイルの取得は既存の `FilePicker`（`fandhe-device`）や
-//! `screens::file_pick`/`crates/fandhe-cap-file-picker/src/driver.rs` の
-//! 橋渡しをそのまま使う（新しい trait は作らない）。`screens::tsv_import` 画面から
-//! 呼ばれるほか、myIme 設定画面からの再利用も想定する。
+//! 前提機能。端末依存（`fandhe-device`・OS API）を持たない純粋関数で、ファイルの取得は
+//! 既存の `FilePicker`（`fandhe-device`）と `screens::file_pick` の橋渡しを使い、
+//! 新しい trait は作らない。`screens::tsv_import` 画面から呼ばれるほか、
+//! myIme 設定画面からの再利用も想定する。
 //!
 //! # パーサの契約
 //!

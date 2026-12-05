@@ -1,4 +1,4 @@
-//! `screens::storage_note`（Phase 8 型サンプル「メモ保存」、Issue #747）のヘッドレス
+//! `screens::storage_note`（型サンプル「メモ保存」）のヘッドレス
 //! 結合テスト。別クレートとしてコンパイルされるため、公開 API
 //! （`click_button` / `render_headless` / `screens::storage_note::*`）のみを使う。
 //!
@@ -136,7 +136,7 @@ fn newline_in_note_is_flattened() {
     assert_eq!(restored.notes, vec!["a b".to_string()]);
 }
 
-/// codex-review P1 の回帰テスト: 構築時の読み込み失敗後に save しても、
+/// 構築時の読み込み失敗後に save しても、
 /// 保存先へは書き込まない（＝既存メモを上書きしない）。`storage` を保持しない
 /// ことで、次の save は書き込みを試みず新規メモをメモリ内にのみ残す。
 #[test]
@@ -153,7 +153,7 @@ fn read_failure_disables_persistence_and_does_not_overwrite() {
     assert_eq!(state.notes, vec!["新規メモ".to_string()]);
 }
 
-/// Issue #987 の回帰テスト: 前後の空白は trim せずそのまま保存・復元される
+/// 前後の空白は trim せずそのまま保存・復元される
 /// （空判定のみ trim する、契約表 8「入力どおりに保存」）。
 #[test]
 fn leading_and_trailing_whitespace_is_preserved() {
@@ -169,7 +169,7 @@ fn leading_and_trailing_whitespace_is_preserved() {
     assert_eq!(restored.notes, vec!["  メモ  ".to_string()]);
 }
 
-/// P2 / Bugbot の回帰テスト: 保存先なし（メモリ内のみ）の save は成功として
+/// 保存先なし（メモリ内のみ）の save は成功として
 /// status を更新し、直前のエラー文言を残さない。
 #[test]
 fn memory_only_save_updates_status_after_previous_error() {

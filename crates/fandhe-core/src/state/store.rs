@@ -1,64 +1,54 @@
 //! 状態管理とイベント→状態更新の配線（TASK-1.1-S5 / REQ-1）。
 //!
-//! `ui::click_button` は「単発のボタン押下ヘルパー」に留まっていたが、本モジュールは
-//! それを一般化し、プラットフォーム統合レイヤ（未実装・platform-builder 担当）が
-//! ネイティブイベントを [`Event`] へ変換して渡す窓口（[`StateStore::dispatch`]）を提供する
+//! プラットフォーム統合レイヤ（未実装・platform-builder 担当）がネイティブイベントを
+//! [`Event`] へ変換して渡す窓口（[`StateStore::dispatch`]）を提供する
 //! （共通コア ⇔ 最適化レイヤの境界、REQ-2）。
 //!
 //! 状態 `S` への書き込み経路は `dispatch` 内部で呼ばれる `ui::Node<S>` 定義済みの
 //! 関数ポインタ（`fn(&mut S)` / `fn(&mut S, String)` 等）に限定し、`&mut S` を外部へ
 //! 直接公開しない（クロージャキャプチャや任意コード実行を型レベルで遮断する
-//! AI 型安全 DSL の方針、REQ-13 系列・PoC-6 踏襲）。
+//! AI 型安全 DSL の方針、REQ-13 系列）。
 //!
-//! ノード走査ロジックの単一ソースは `ui::event` が持つ（`Event::ButtonClicked` は
-//! 公開 API `ui::click_button` へ委譲する）。`state` モジュールは `ui` モジュールが
-//! 提供する公開 API のみに依存し、走査ロジックそのものを再実装しない。
-//!
-//! `state::read` / `state::write` は型定義（`ReadFn` / `WriteFn` 等）のみを提供し、
-//! `ui` へは依存しない（`ui::node` → `state` の一方向）。対して本モジュール
-//! （`state::store`）は逆に `ui` の公開 API（`Screen` / `Node` / `click_button`）を
-//! 呼ぶ側であり、モジュール単位では相互参照になる。クレート境界（他クレートとの
-//! 依存方向）は coding-rust.md の規約どおり一方向を維持しており、本モジュールが
-//! 生む相互参照は同一クレート内部のモジュール間に閉じている。
+//! ノード走査ロジックの単一ソースは `ui::event` が持つ。`state` は `ui` の公開 API
+//! （`Screen` / `Node` / `click_button` 等）のみに依存し、走査ロジックを再実装しない。
+//! `state::read` / `state::write` は型定義のみで `ui` へ依存しない（`ui::node` → `state`）が、
+//! 本モジュールは `ui` の公開 API を呼ぶ側で、モジュール単位では相互参照になる。
+//! 同一クレート内部に閉じ、クレート境界の依存方向は coding-rust.md の規約どおり一方向。
 //!
 //! `Event::TextFieldChanged` は `Node::TextField::set`（`state::WriteFn`）へ委譲する
-//! （`crates/fandhe-core/src/state/mod.rs` のモジュールドキュメント参照）。`Node::List`
-//! はユーザー操作で発火するイベントを持たない（状態からの一方向な子要素展開のみ）ため、
-//! 対応する `Event` バリアントは追加しない。
+//! （`crates/fandhe-core/src/state/mod.rs` のモジュール doc 参照）。`Node::List` は
+//! ユーザー操作で発火するイベントを持たない（状態からの一方向な子要素展開のみ）ため、
+//! 対応する `Event` バリアントはない。
 //!
-//! Issue #491（REQ-1 / REQ-13）: `Event::ButtonClicked`（`ui::click_button` の非展開
-//! 走査）は `List::expand` / `VirtualList::item` が動的生成する子の `Button` を
-//! 解決できない。[`Event::ButtonClickedAt`] はツリー上の位置（`path`）を伴う新
-//! バリアントとして追加し、`ui::click_button_at` へ委譲する（既存
-//! `Event::ButtonClicked` / `TextFieldChanged` は変更しない、非破壊な追加）。
-//! `TextField` の動的生成子内解決（`TextFieldChangedAt` 相当）は未対応
+//! `Event::ButtonClicked`（`ui::click_button` の非展開走査）は `List::expand` /
+//! `VirtualList::item` が動的生成する子の `Button` を解決できない。
+//! [`Event::ButtonClickedAt`] はツリー上の位置（`path`）を伴い `ui::click_button_at` へ
+//! 委譲する。`TextField` の動的生成子内解決（`TextFieldChangedAt` 相当）は未対応
 //! （out-of-scope-tracking.md 対象）。
 //!
-//! Issue #745（REQ-13 / NFR-9）: [`StateStore::apply`] は `dispatch` とは独立した
-//! 別経路。`dispatch` は「`Event` の固定バリアント → `Node<S>` の関数ポインタ」に
-//! 限定することで、AI が生成する `Node` ハンドラが環境キャプチャするクロージャを
-//! 書けないことを型で担保する（本モジュール冒頭の説明どおり）。一方、別スレッドで
-//! 完了する外部 I/O（保存・HTTP・カメラ等、Phase 8）の結果は完了時点でしか値が
-//! 定まらず、クロージャによるキャプチャが本質的に必要になる。これを `Event` の
-//! 新バリアントとして表現しようとすると、`Event` が `#[derive(PartialEq, Eq)]` の
-//! 単一列挙型でありバリアントごとに異なる完了ペイロード型を持てないことと衝突し、
-//! 「`dispatch` は同期・関数ポインタ限定」という既存契約を壊す。そのため `apply` を
-//! `Event`/`dispatch` とは別の公開 API として追加し、既存契約を変更しないまま
-//! 「外部 I/O 完了の反映」というユースケースに対応する（呼び出し元は
-//! `fandhe-runtime::drain_completions` を想定。`ui::Node` ハンドラ（AI 生成コード）
-//! からは呼べない設計で、`StateStore` を握るのはプラットフォーム統合レイヤのみ）。
+//! # `apply`（REQ-13 / NFR-9）
+//!
+//! [`StateStore::apply`] は `dispatch` とは独立した別経路。`dispatch` は「`Event` の
+//! 固定バリアント → `Node<S>` の関数ポインタ」に限定し、AI が生成する `Node` ハンドラが
+//! 環境キャプチャするクロージャを書けないことを型で担保する。一方、別スレッドで完了する
+//! 外部 I/O（保存・HTTP・カメラ等）の結果は完了時点でしか値が定まらず、クロージャによる
+//! キャプチャが本質的に必要になる。`Event` は `#[derive(PartialEq)]` の単一列挙型で
+//! バリアントごとに異なる完了ペイロード型を持てず、「`dispatch` は同期・関数ポインタ限定」
+//! の契約と衝突するため、`apply` を別の公開 API とする。呼び出し元は
+//! `fandhe-runtime::drain_completions` を想定し、`ui::Node` ハンドラ（AI 生成コード）から
+//! は呼べない（`StateStore` を握るのはプラットフォーム統合レイヤのみ）。
 
 use crate::ui::{
     Node, Screen, WidgetId, activate_focus_at, click_button, click_button_at, request_back,
     set_widget_value_at,
 };
 
-/// `Event::WidgetValueChanged` が運ぶ値のペイロード（Issue #805 / 親 #804）。
+/// `Event::WidgetValueChanged` が運ぶ値のペイロード。
 ///
 /// `Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton` は bool・f32・usize と
 /// 運ぶ値の型がそれぞれ異なるが、`Event` は単一列挙型で `#[derive(PartialEq)]` を
 /// 保つ必要があり（`ButtonActivatedAt` 等と同じ制約、`StateStore::apply` の
-/// モジュール冒頭コメント §Issue #745 参照）、バリアントごとに異なるペイロード型を
+/// モジュール冒頭コメントの `apply` の節参照）、バリアントごとに異なるペイロード型を
 /// 持たせられない。そのため本型で値を一つの列挙にまとめ、`Widget::apply_value` 側で
 /// 型不一致（例: `Checkbox` に `Number` を渡す）を判定してガードする。
 #[derive(Debug, Clone, PartialEq)]
@@ -94,8 +84,8 @@ pub enum Event {
         /// `set` へ渡す新しい入力値。
         value: String,
     },
-    /// ツリー上の位置（`path`）で特定した `Node::Button` / `Node::IndexedButton` / `Node::CellButton` の押下
-    /// （Issue #491）。動的生成子（`List::expand` / `VirtualList::item`）内のボタンは
+    /// ツリー上の位置（`path`）で特定した `Node::Button` / `Node::IndexedButton` / `Node::CellButton` の押下。
+    /// 動的生成子（`List::expand` / `VirtualList::item`）内のボタンは
     /// ラベルだけでは一意に解決できないため、`path` で位置を特定する。
     ButtonClickedAt {
         /// 解決した葉ノードのラベルと一致することを要求する整合性ガード
@@ -105,9 +95,9 @@ pub enum Event {
         /// 画面ルートからのノード位置列（`ui::click_button_at` の doc 参照）。
         path: Vec<usize>,
     },
-    /// TV フォーカスの決定操作（Issue #536）。`path` で解決した葉ノードの `WidgetId` が
+    /// TV フォーカスの決定操作。`path` で解決した葉ノードの `WidgetId` が
     /// 一致した場合のみ `on_click` を発火する `ui::event::activate_focus_at` への窓口で、
-    /// `ButtonClickedAt`（label + path ガード、#491）と対称の id 版。誤発火防止ガードを
+    /// `ButtonClickedAt`（label + path ガード）と対称の id 版。誤発火防止ガードを
     /// label ではなく `WidgetId` で行う点のみが異なる（描画時に解決した `FocusRing` の
     /// `id` をそのまま渡す想定、TASK-17.2）。TV のフォーカス移動・決定操作という
     /// プラットフォーム固有の入力を、状態 `S` への書き込みを `Event` 経由の `dispatch` に
@@ -118,7 +108,7 @@ pub enum Event {
         /// 画面ルートからのノード位置列（`ui::activate_focus_at` の doc 参照）。
         path: Vec<usize>,
     },
-    /// OS の戻る操作（Issue #726）。プラットフォームレイヤが macOS/Linux/Windows の
+    /// OS の戻る操作。プラットフォームレイヤが macOS/Linux/Windows の
     /// Esc・Android のバックキー等のネイティブ入力をこのバリアントへ変換して渡す契約
     /// （`fandhe-render-egui::dispatch_back_if_requested` 参照）。`ui::request_back` へ
     /// 委譲し、画面の `.on_back()` ハンドラ（典型的には
@@ -126,7 +116,7 @@ pub enum Event {
     /// 状態を変更せず `false` を返す。
     BackRequested,
     /// `path` で特定した `Node::Widget`（`Checkbox` / `ToggleSwitch` / `Slider` /
-    /// `RadioButton` / `Menu` / `Tabs`）の値変更（Issue #805 / 親 #804）。`ButtonActivatedAt`（#536）と
+    /// `RadioButton` / `Menu` / `Tabs`）の値変更。`ButtonActivatedAt` と
     /// 対称の id ガード付き path 方式で、プラットフォームレイヤが描画した標準部品
     /// （egui のネイティブチェックボックス・トグル・スライダー・ラジオ等）が発生させた
     /// 値変更を `ui::event::set_widget_value_at` へ委譲して状態へ反映する。
@@ -255,7 +245,7 @@ impl<S> StateStore<S> {
     /// `click_button` と同じ「宣言順で先頭一致のみ発火」である）。
     /// 走査は `Screen::iter`（非展開の線形走査）ベースのため、`List::expand` で
     /// 動的に生成された子ノード内の `TextField` は対象外。`Button` は
-    /// `Event::ButtonClickedAt`（`ui::click_button_at`、Issue #491）で解決可能に
+    /// `Event::ButtonClickedAt`（`ui::click_button_at`）で解決可能に
     /// なったが、`TextField` の動的生成子内解決は未対応（out-of-scope-tracking.md 対象。
     /// 子要素まで辿る描画走査は `Screen::visit_expanded` を参照）。
     fn dispatch_text_field_changed(
@@ -445,7 +435,7 @@ mod tests {
         assert_eq!(store.version(), 0);
     }
 
-    /// `ButtonClickedAt`（Issue #491）が動的生成子内の `IndexedButton` を正しく解決し、
+    /// `ButtonClickedAt` が動的生成子内の `IndexedButton` を正しく解決し、
     /// 状態と `version` が更新されることを確認する。
     #[test]
     fn dispatch_button_clicked_at_resolves_indexed_button_inside_list_and_bumps_version() {
@@ -476,7 +466,7 @@ mod tests {
     }
 
     /// 不正な path（範囲外）を指定した場合は `false` を返し、状態・`version` ともに
-    /// 変化しないことを確認する（Issue #491）。
+    /// 変化しないことを確認する。
     #[test]
     fn dispatch_button_clicked_at_returns_false_and_keeps_state_when_path_invalid() {
         let screen: Screen<Counter> =
@@ -496,7 +486,7 @@ mod tests {
         assert_eq!(store.version(), 0);
     }
 
-    /// `ButtonActivatedAt`（Issue #536）が id 一致で `on_click` を発火し、
+    /// `ButtonActivatedAt` が id 一致で `on_click` を発火し、
     /// 状態と `version` が更新されることを確認する。
     #[test]
     fn dispatch_button_activated_at_fires_on_id_match_and_bumps_version() {
@@ -518,7 +508,7 @@ mod tests {
     }
 
     /// id 不一致の場合は `false` を返し、状態・`version` ともに変化しないことを確認する
-    /// （誤発火防止ガードが label ではなく id で機能していることの確認、#536）。
+    /// （誤発火防止ガードが label ではなく id で機能していることの確認）。
     #[test]
     fn dispatch_button_activated_at_rejects_on_id_mismatch() {
         let screen: Screen<Counter> =
@@ -559,7 +549,7 @@ mod tests {
     }
 
     /// 動的生成子（`VirtualList` 内の `IndexedButton`）でも id 一致で発火することを確認する
-    /// （`ui::event::activate_focus_at_fires_indexed_button_on_id_match` の StateStore 版、#536）。
+    /// （`ui::event::activate_focus_at_fires_indexed_button_on_id_match` の StateStore 版）。
     #[test]
     fn dispatch_button_activated_at_resolves_indexed_button_inside_list() {
         fn expand_indexed_buttons(state: &Counter) -> Vec<Node<Counter>> {
@@ -588,7 +578,7 @@ mod tests {
         assert_eq!(store.version(), 1);
     }
 
-    /// `apply`（Issue #745）にクロージャを渡すと状態が更新され、`version` が進むことを確認する。
+    /// `apply` にクロージャを渡すと状態が更新され、`version` が進むことを確認する。
     #[test]
     fn apply_mutates_state_and_bumps_version() {
         let mut store = StateStore::new(Counter::default());
@@ -614,7 +604,7 @@ mod tests {
         assert_eq!(store.version(), 3);
     }
 
-    /// `WidgetValueChanged`（Issue #805）が一致するノードに値を反映し、`version` を
+    /// `WidgetValueChanged` が一致するノードに値を反映し、`version` を
     /// 進めることを確認する（走査ロジック自体の検証は `ui::event` 側のテストが担う）。
     #[test]
     fn dispatch_widget_value_changed_invokes_apply_value_and_bumps_version() {
@@ -676,7 +666,7 @@ mod tests {
     }
 
     /// id 不一致の場合は `false` を返し、状態・`version` ともに変化しないことを確認する
-    /// （`ButtonActivatedAt` と対称の id ガード、レビュー指摘対応）。
+    /// （`ButtonActivatedAt` と対称の id ガード）。
     #[test]
     fn dispatch_widget_value_changed_returns_false_when_id_mismatch() {
         use crate::ui::Screen as UiScreen;

@@ -1,5 +1,5 @@
 //! `Stack` / `Grid` / `Card` / `Tooltip` の `Widget::children` と、子の操作が
-//! `set_widget_value_at` の path で状態へ届くことの検証（Issue #1430）。
+//! `set_widget_value_at` の path で状態へ届くことの検証。
 //!
 //! path は `Screen` 直下の添字 + `Widget::children` の添字（`resolve_node_at` の降下規則）。
 
