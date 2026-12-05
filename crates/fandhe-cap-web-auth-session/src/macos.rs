@@ -1,4 +1,4 @@
-//! macOS 向け Web 認証セッション実装（Issue #530、親 #113）。`crates/fandhe-cap-web-auth-session/src/driver.rs` の
+//! macOS 向け Web 認証セッション実装。`crates/fandhe-cap-web-auth-session/src/driver.rs` の
 //! macOS 経路から呼ばれ、`macos/fandhe_macos_web_auth_session.m`（`ASWebAuthenticationSession`、
 //! `build.rs` がコンパイルして AuthenticationServices をリンクする）を
 //! `unsafe extern "C"` で呼ぶ。`unsafe` はこの FFI 宣言と受け口に閉じ、各所に `// SAFETY:` を書く

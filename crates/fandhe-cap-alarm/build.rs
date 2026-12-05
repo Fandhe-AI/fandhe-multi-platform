@@ -1,4 +1,4 @@
-//! iOS の Swift 薄層 `ios/fandhe_ios_alarm.swift` のコンパイル（Issue #1077）。コンパイルとリンクの手順は
+//! iOS の Swift 薄層 `ios/fandhe_ios_alarm.swift` のコンパイル。コンパイルとリンクの手順は
 //! `fandhe-platform-apple`（feature `build`）の helper に集約している。
 //!
 //! AlarmKit（iOS 26 以降）は Swift 専用 API で ObjC から呼べないため、`cc` ではなく swiftc を使い、古い OS でも起動できるよう

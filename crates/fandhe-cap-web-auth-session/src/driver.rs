@@ -1,4 +1,4 @@
-//! Phase 11（親 #113）型サンプル「OAuth 用の Web 認証セッション」（Issue #530）の effect ドライバ。
+//! OAuth 用の Web 認証セッションの effect ドライバ。
 //! `fandhe_core::screens::web_auth_session_demo`（端末依存ゼロ）の要求を観測し、デモ認可サーバー
 //! （`crate::contract::DemoAuthServer`）を起こして OS の認証 UI を開き、返った
 //! コールバック URL を検査して `CompletionSender` 経由で画面へ返す
@@ -14,9 +14,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_web_auth_session`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
-//! 埋める（macOS: `macos_web_auth_session`（#530）、Windows: `windows_web_auth_session`（#531）、
-//! iOS: `ios_web_auth_session`（#532）、Android: `android_web_auth_session`（#534））。
+//! [`platform_web_auth_session`] の cfg 分岐が各 OS の `implementation()`（`macos`・`windows`・`ios`・`android`
+//! モジュール）を選ぶ。
 //! それ以外（Linux 等）は `UnsupportedWebAuthSession` 固定で、ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;
@@ -534,7 +533,7 @@ pub fn web_auth_session_demo_effect(
     drive(state, sender, &*platform_web_auth_session());
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("web-auth-session").on_exit(crate::shutdown);
@@ -1061,7 +1060,7 @@ mod tests {
         assert!(!fake.started.load(Ordering::SeqCst));
     }
 
-    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面はそのまま受け取る（#1383）。
+    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面はそのまま受け取る。
     #[test]
     fn external_begin_parks_unpolled_screen_result_and_screen_receives_it() {
         let _g = serial();

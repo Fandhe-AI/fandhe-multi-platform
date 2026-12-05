@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1135、Issue #1335）: 画面の録画・キャプチャの抽象と契約。
+//! 画面の録画・キャプチャの抽象と契約。
 //!
 //! 録画の開始・停止（macOS の ScreenCaptureKit、iOS の ReplayKit、Android の
 //! MediaProjection、Windows の Graphics.Capture + MediaTranscoder、Web の
@@ -31,8 +31,8 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
-//! 本トレイトはもともと「依頼の受理だけを返す」形なので、Web も [`ScreenCapturer`] のエンジンとして実装し、`platform_screen_capture()`
+//! Web の実装は本 crate の `web.rs`。
+//! 本トレイトは「依頼の受理だけを返す」形なので、Web も [`ScreenCapturer`] のエンジンとして実装し、`platform_screen_capture()`
 //! の wasm32 の分岐が返す（結果は `driver` の slot へ届ける）。
 //!
 //! - 入口: ネイティブと同じ `begin_capture(max_duration)` / `poll_capture(id)` / `abandon_capture(id)` と、止める

@@ -1,4 +1,4 @@
-//! Windows 向け Web 認証セッション実装（Issue #531、親 #113）。`crates/fandhe-cap-web-auth-session/src/driver.rs` の
+//! Windows 向け Web 認証セッション実装。`crates/fandhe-cap-web-auth-session/src/driver.rs` の
 //! Windows 経路から呼ばれる。`ShellExecuteW` で既定ブラウザを開き、コールバックは
 //! `127.0.0.1` の一時ポート（`DemoAuthServer`）で受ける（RFC 8252 §7.3）。
 //! `WebAuthenticationBroker` はデスクトップアプリで使えないため使わない。契約の SSOT は

@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1135、Issue #1335）: 画面の録画・キャプチャの effect ドライバ。
+//! 画面の録画・キャプチャの effect ドライバ。
 //! `fandhe_core::screens::screen_capture`（端末依存ゼロ）の要求を観測し、OS の録画エンジン
 //! （`crate::contract::ScreenCapturer`）へ依頼して、結果を状態機械へ書き戻す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる、`app::EffectFn` 参照）。
@@ -11,13 +11,13 @@
 //! Web（wasm32）も同じ slot に結果を届けるが、毎フレームの poll が無いため、画面は届いた知らせで受け取る（下の「Web（wasm32）」）。
 //! それ以外（Linux 等）は `UnsupportedScreenCapturer` を同期で呼ぶ `drive` だけ。
 //!
-//! # OS 別の置き場（後続の子はここの dispatch を触らない）
+//! # OS 別の置き場
 //!
-//! - macOS: 本 crate の `apple.rs` + `apple/fandhe_apple_screen_capture.m`（#1335、実装済み）
-//! - iOS: 本 crate の `apple.rs` + `apple/fandhe_apple_screen_capture.m` の ReplayKit 側（#1336、実装済み）
-//! - Android: 本 crate の `android.rs` + `ScreenCaptureHelper.java` / `ScreenCaptureService.java`（#1337、実装済み）
-//! - Windows: 本 crate の `windows.rs`（Issue #26、`Windows.Graphics.Capture` + `MediaTranscoder`、実装済み）
-//! - Web: 本 crate の `web.rs`（`getDisplayMedia` + `MediaRecorder`、#1513 で `fandhe-web-dom` から移した。下の「Web（wasm32）」）
+//! - macOS: 本 crate の `apple.rs` + `apple/fandhe_apple_screen_capture.m`
+//! - iOS: 本 crate の `apple.rs` + `apple/fandhe_apple_screen_capture.m` の ReplayKit 側
+//! - Android: 本 crate の `android.rs` + `ScreenCaptureHelper.java` / `ScreenCaptureService.java`
+//! - Windows: 本 crate の `windows.rs`（`Windows.Graphics.Capture` + `MediaTranscoder`）
+//! - Web: 本 crate の `web.rs`（`getDisplayMedia` + `MediaRecorder`。下の「Web（wasm32）」）
 //!
 //! # Web（wasm32）
 //!
@@ -189,7 +189,7 @@ pub(crate) mod bridge {
     }
 }
 
-/// OS 別エンジンの dispatch（最終形。後続 OS の子 issue は各 OS のモジュール内だけを直す）。
+/// OS 別エンジンの dispatch（各 OS の差分は各 OS のモジュール内だけにある）。
 pub fn platform_screen_capture() -> &'static dyn ScreenCapturer {
     register_teardown();
     #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -577,7 +577,7 @@ pub fn screen_capture_effect(
         };
         let a = applier.clone();
         let notify = move |e: Event| match e {
-            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える（#844）。
+            // 全再構築すると「停止」の click が成立しないため、文だけを書き換える。
             // 録画中のままのときだけ。上限で止めの要求が立ったら全再構築し、effect に観測させる。
             Event::Elapsed(ms) => a.apply_in_place(
                 move |s| {
@@ -619,7 +619,7 @@ pub fn reset_pending_tracking() {
     bridge::reset();
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面が始めた録画だけを止めて slot と持ち主を空ける。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面が始めた録画だけを止めて slot と持ち主を空ける。
 /// 残すと、離れた後も上限まで録画が続く。公開入口の録画は持ち主が違うので触らない。
 /// Web の画面はマウントの解放が受け持つ。
 #[cfg(any(
@@ -655,7 +655,7 @@ fn release_screen_with(stop: impl FnOnce(u64)) {
     SCREEN_OWNER.release(request_id);
 }
 
-/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄・終了処理・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("screen-capture");
@@ -671,7 +671,7 @@ pub(crate) fn register_teardown() {
     fandhe_runtime::teardown::register(t);
 }
 
-/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。録画中の経過の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。録画中の経過の反映は全再構築せずこれだけを書き換える。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &fandhe_core::screens::screen_capture::ScreenCaptureState) -> Vec<String> {
     use fandhe_core::screens::screen_capture::{error_text, status_text};
@@ -951,7 +951,7 @@ mod tests {
     }
 
     /// 画面の破棄は画面の要求だけを外す。開始待ち（同意の確認中）・録画中は OS へ停止を依頼し、
-    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の録画は止めずに残す（#1741）。
+    /// 届いた結果・受け取り待ちの結果は止めずに捨て、公開入口の録画は止めずに残す。
     #[cfg(any(
         target_os = "ios",
         target_os = "macos",
@@ -995,7 +995,7 @@ mod tests {
         clear_slot();
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける。
     #[cfg(any(
         target_os = "ios",
         target_os = "macos",
@@ -1016,7 +1016,7 @@ mod tests {
         assert!(bridge::SLOT.snapshot().is_none());
     }
 
-    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る（#1383）。
+    /// 画面の届いた未取得の結果は、公開入口の開始が捨てずに受け取り待ちへ移し、画面の poll がそのまま受け取る。
     #[cfg(any(
         target_os = "ios",
         target_os = "macos",
@@ -1113,7 +1113,7 @@ mod tests {
         clear_slot();
     }
 
-    /// 録画中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 録画中の経過の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn elapsed_patch_matches_full_render() {
         use fandhe_core::render_headless;

@@ -1,4 +1,4 @@
-//! Android 向け画面録画（Issue #1337、親 #1135）。`fandhe-cap-screen-capture/src/driver.rs` の dispatch から
+//! Android 向け画面録画。`fandhe-cap-screen-capture/src/driver.rs` の dispatch から
 //! `capturer()` 経由で呼ばれる。実体は Java 側 `ScreenCaptureHelper`（同意ダイアログ・
 //! ライフサイクル）と `ScreenCaptureService`（`MediaProjection` を持つフォアグラウンド
 //! サービス、型 `mediaProjection`）。

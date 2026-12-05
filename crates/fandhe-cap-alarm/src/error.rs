@@ -1,5 +1,5 @@
-//! alarm の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ（Issue #1183）。
-//! 表示文言は移行前の `DeviceError` と同じ書き出しで、OS の文言は持たない（ログ・`Debug` に出さない契約）。
+//! alarm の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ。
+//! 表示文言に OS の文言を持たない（ログ・`Debug` に出さない契約）。
 
 /// alarm の失敗。使うバリアントだけを持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -23,7 +23,7 @@ pub enum AlarmError {
 }
 
 /// Windows の AUMID 登録・通知設定の写像（`fandhe-cap-notification`）の失敗を、種別ごと 1:1 に alarm の失敗へ写す。
-/// 表示文言・識別子は移行前と変えない（呼び出し側が alarm のラベルを渡す）。
+/// 呼び出し側が alarm のラベルを渡す。
 #[cfg(target_os = "windows")]
 impl From<fandhe_cap_notification::NotificationError> for AlarmError {
     fn from(e: fandhe_cap_notification::NotificationError) -> Self {

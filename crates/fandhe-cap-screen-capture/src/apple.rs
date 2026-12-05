@@ -1,4 +1,4 @@
-//! macOS / iOS 向け画面録画（macOS: Issue #1335、iOS: #1336）。
+//! macOS / iOS 向け画面録画。
 //! `fandhe-cap-screen-capture/src/driver.rs` の dispatch から呼ばれ、ScreenCaptureKit 実装
 //! （`apple/fandhe_apple_screen_capture.m`、`build.rs` が macOS で compile）を
 //! `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` は呼び出し 1 か所ずつに閉じ `// SAFETY:` を付ける
@@ -9,7 +9,7 @@
 //! `screen_capture::bridge` へ結果を push する。映像のバイト列は FFI を越えない（長さのみ）。
 //! 映像内容・ファイルパスはログへ出さない（security.md A09）。
 //!
-//! # iOS（#1336）
+//! # iOS
 //!
 //! `.m` の `#if TARGET_OS_IPHONE` 側が ReplayKit（`RPScreenRecorder`）で自アプリの画面を録画する。
 //! OS コールバックが結果を共有状態へ入れた直後に `fandhe_runtime::request_repaint` で次フレームを
