@@ -1,34 +1,25 @@
 #!/usr/bin/env bash
-# モバイル配布物・cdylib のバイナリサイズを機械的・再現可能に計測する読み取り専用
-# スクリプト（ビルドは行わない。渡された成果物のサイズを記録するのみ）。
+# measure-binary-size.sh: モバイル配布物・cdylib のバイナリサイズを機械的・再現可能に計測する読み取り専用
+# スクリプト（ビルドは行わず、渡された成果物のサイズを記録するだけ）。
 #
-# 対応: REQ-5（`docs/spec/04-requirements.md` バイナリサイズは絶対値 20MB 以内を
-# 主基準、ネイティブ実装比の相対基準は参考指標に格下げ）/ TASK-5.4（`docs/spec/05-tasks.md`）/
-# M4 完了基準（`docs/spec/06-roadmap.md`）/ Conditional Go 条件 3、Issue #239。
+# 対応: REQ-5（`docs/spec/04-requirements.md`。バイナリサイズは絶対値 20MB 以内を主基準、ネイティブ実装比の
+# 相対基準は参考指標）/ TASK-5.4（`docs/spec/05-tasks.md`）/ M4 完了基準（`docs/spec/06-roadmap.md`）/
+# Conditional Go 条件 3。
+# 呼び出し文脈: バイナリサイズ検証記録（非公開）の作成時に、`scripts/android/build-aab.sh` が生成する `.aab`・
+# cargo-ndk 出力の ABI 別 `libfandhe_gallery.so` に個別に実行し、CSV をレポートへ転記する。
+# CI へは組み込まない（measure-idle-memory.sh・measure-code-ratio.sh と同方針）。
 #
-# 呼び出し文脈: バイナリサイズ検証記録（非公開）の作成時に、
-# `scripts/android/build-aab.sh` が生成する `.aab`・cargo-ndk 出力の ABI 別
-# `libfandhe_gallery.so` に対して個別に実行し、CSV 出力をレポートへ転記する。
-# measure-idle-memory.sh・measure-code-ratio.sh と同方針で、現時点では CI へは
-# 組み込まない（ローカル実行のみ）。
+# 使い方: bash scripts/metrics/measure-binary-size.sh <成果物パス> [<成果物パス> ...]
+# 出力: 標準出力に CSV（列: path,bytes,mib,sha256）。bytes はファイル自体のサイズで参考値。
 #
-# 使い方:
-#   bash scripts/metrics/measure-binary-size.sh <成果物パス> [<成果物パス> ...]
-#
-# 出力: 標準出力に CSV（列: path,bytes,mib,sha256）を書く。bytes はファイル自体の
-# サイズで、参考値である。
-#
-# 20MiB 判定の物差し（#1179 の決定、#1294）: 端末が受け取るサイズ。`.aab` に限り
-# bundletool の `get-size total --dimensions=ABI` を使い、ABI ごとの MAX のうち最大値を
-# 20 * 1024 * 1024 バイトと比べて判定を標準エラーへ出す。AAB ファイルには配信されない
-# デバッグシンボル（BUNDLE-METADATA）と全 ABI 分が同梱されるため、ファイルサイズでは
-# 配信サイズより大きく出る。`build-apks` は署名鍵を渡さず実行する（署名ブロック分の数 KB は
-# 誤差）。`.apk`・`.so` 等は端末が受け取るサイズではないため判定対象外とし、参考値の
-# CSV だけを出す。
-# 前提: `scripts/android/setup-android-env.sh` で導入済みの bundletool と JDK
-# （`scripts/android/android-env.sh` の BUNDLETOOL_JAR・JAVA_HOME）。無い場合・bundletool が
-# 失敗した場合は、ファイルサイズへ切り替えず非 0 で終える。
+# 20MiB 判定の物差しは端末が受け取るサイズ。`.aab` に限り bundletool の `get-size total --dimensions=ABI`
+# を使い、ABI ごとの MAX のうち最大値を 20 * 1024 * 1024 バイトと比べて判定を標準エラーへ出す（AAB ファイルには
+# 配信されないデバッグシンボル（BUNDLE-METADATA）と全 ABI 分が同梱され、ファイルサイズでは配信サイズより
+# 大きく出るため）。`build-apks` は署名鍵を渡さず実行する（署名ブロック分の数 KB は誤差）。
+# `.apk`・`.so` 等は端末が受け取るサイズではないため判定対象外とし、参考値の CSV だけを出す。
 # `.apk` には、zip エントリ単位の ABI 別 `lib/<abi>/*.so` 内訳（概算）も標準エラーへ出す。
+# 前提: `scripts/android/setup-android-env.sh` で導入済みの bundletool と JDK（`scripts/android/android-env.sh` の
+# BUNDLETOOL_JAR・JAVA_HOME）。無い場合・bundletool が失敗した場合は、ファイルサイズへ切り替えず非 0 で終える。
 set -euo pipefail
 
 readonly TWENTY_MIB_BYTES=$((20 * 1024 * 1024))

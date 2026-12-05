@@ -1,50 +1,27 @@
 #!/usr/bin/env bash
-# TASK-11.3（REQ-11 / M4、Issue #246）: TASK-11.2 で完成した `.aab` 生成・開発署名
-# パイプライン（`scripts/android/build-aab.sh`）の成果物を、実際に Android 端末へ
-# インストール・起動確認する。
+# verify-aab-install.sh: `scripts/android/build-aab.sh` が作る署名済み `.aab` を Android 端末へ
+# インストールし起動確認する（TASK-11.3 / REQ-11 の「インストール・起動できる」の実証）。
 #
-# REQ-11 受け入れ基準「単一コマンドから Android `.aab`（開発用署名鍵）が生成され、
-# エミュレータへインストール・起動できる」のうち、「単一コマンドから `.aab` が
-# 生成・署名される」までは TASK-11.2 系列（#224）で達成済み。本スクリプトは
-# 残りの「インストール・起動できる」を実証する。
+# - `.aab` は adb で直接インストールできない（`docs/architecture/android-aab-pipeline.md` §6・§8）。
+#   bundletool（`scripts/android/versions.env` BUNDLETOOL_* が SSOT）で `.aab` → `.apks`
+#   （対象端末向け split APK 集合）へ変換してからインストールする。
+# - 本ホストには KVM が無く実用速度のエミュレータを動かせないため、実機（Pixel 10a）を主経路とする。
+#   ただし adb 接続端末に依存しないデバイス非依存設計で、エミュレータでも動作する。
+# - REQ-11 が「開発用署名鍵」を明示するため、未署名 `.aab` での代替検証はしない（フェーズ 1 で fail-closed）。
 #
-# 位置づけ（重要な前提）:
-#   - `.aab` は adb で直接インストールできない（設計書
-#     `docs/architecture/android-aab-pipeline.md` §6・§8 参照）。Google 公式ツール
-#     bundletool（`scripts/android/versions.env` BUNDLETOOL_* が SSOT）で
-#     `.aab` → `.apks`（対象端末向け split APK 集合）へ変換してからインストールする。
-#   - 本ホストには KVM が無く（TASK-1.6 / #230 で確認済み）実用速度のエミュレータが
-#     動かせないため、実機（Pixel 10a）を
-#     主経路とする。ただしスクリプト自体は adb 接続端末に依存しないデバイス非依存
-#     設計であり、エミュレータでもそのまま動作する。
-#   - REQ-11 の受け入れ基準が「開発用署名鍵」を明示するため、未署名 `.aab` での
-#     代替検証はしない（フェーズ 1 で fail-closed）。
+# 呼び出し元: ローカル開発者（人間担当: 実機の USB 接続・USB デバッグ許可・keystore 準備）。
+# CI には組み込まない（CI runner にデバイスが無いため）。
+# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・bundletool・cargo-ndk 導入済み）。
+# 開発署名鍵は docs/operations/android-aab-signing.md の手順で事前に生成しておくこと。
 #
-# 呼び出し元: ローカル開発者（人間担当: 実機の USB 接続・USB デバッグ許可・keystore
-# 準備）が直接実行する。CI 組み込みは行わない（CI runner にデバイスが
-# 存在しないため。`.claude/rules/ci.md` の CI 制約と独立に対象外）。
-#
-# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・
-# bundletool・cargo-ndk 導入済み）。開発署名鍵は
-# docs/operations/android-aab-signing.md の手順で事前に生成しておくこと。
-#
-# 環境変数インターフェース（build-aab.sh / verify-android-launch.sh の
-# FANDHE_ANDROID_* と同じ設計方針。build-aab.sh へそのままパススルーする）:
-#   FANDHE_ANDROID_KEYSTORE          必須。開発署名鍵（.jks / PKCS12）のパス。
-#                                    未設定時は fail-closed（下記フェーズ 1 参照）。
-#                                    REQ-11 が「開発用署名鍵」を明示しているため、
-#                                    未署名 .aab での代替検証は行わない。
-#   FANDHE_ANDROID_KEYSTORE_PASSWORD 必須（FANDHE_ANDROID_KEYSTORE 設定時）。
-#                                    keystore パスフレーズ。ログ・エラーメッセージへ
-#                                    一切出力しない（security.md 準拠）。
+# 環境変数（build-aab.sh / verify-android-launch.sh と同じ方針。署名関連は build-aab.sh へそのまま渡す）:
+#   FANDHE_ANDROID_KEYSTORE          必須。開発署名鍵（.jks / PKCS12）のパス。未設定時は fail-closed。
+#   FANDHE_ANDROID_KEYSTORE_PASSWORD 必須。keystore パスフレーズ。ログ・エラーへ出力しない（security.md）。
 #   FANDHE_ANDROID_KEY_ALIAS         既定: "fandhe-dev"。鍵エイリアス。
-#   FANDHE_ANDROID_KEY_PASSWORD      既定: FANDHE_ANDROID_KEYSTORE_PASSWORD と同値
-#                                    （build-aab.sh / build.gradle.kts と同じ既定）。
-#   FANDHE_ANDROID_ABIS              既定: "arm64-v8a"（実機（Pixel 10a）向けの
-#                                    単一 ABI。verify-android-launch.sh と同じ既定）。
-#   FANDHE_ANDROID_SERIAL            既定: 空（`adb devices` で 1 台のみ接続されている
-#                                    前提）。複数台接続時の対象端末指定。値はログへ
-#                                    出力しない（個体識別子は記録しない方針）。
+#   FANDHE_ANDROID_KEY_PASSWORD      既定: FANDHE_ANDROID_KEYSTORE_PASSWORD と同値（build-aab.sh / build.gradle.kts と同じ）。
+#   FANDHE_ANDROID_ABIS              既定: "arm64-v8a"（実機 Pixel 10a 向けの単一 ABI。verify-android-launch.sh と同じ）。
+#   FANDHE_ANDROID_SERIAL            既定: 空（`adb devices` で 1 台だけ接続されている前提）。複数台接続時の
+#                                    対象端末指定。値はログへ出力しない（個体識別子は記録しない方針）。
 #   FANDHE_ANDROID_KEEP_APP          既定: 空（起動確認後に adb uninstall する）。
 #
 # 使い方:
@@ -64,9 +41,8 @@ repo_root="$(cd -- "${script_dir}/../.." >/dev/null 2>&1 && pwd -P)"
 . "${script_dir}/android-env.sh"
 
 application_id="com.fandhe.androidapp"
-# GameActivity 方式（TASK-9.3-S1 / #242 で NativeActivity から確定。
-# platforms/android/app/src/main/AndroidManifest.xml SSOT、verify-android-launch.sh と
-# 同じ値）。
+# GameActivity 方式（platforms/android/app/src/main/AndroidManifest.xml が SSOT。
+# verify-android-launch.sh と同じ値）。
 activity_name="com.fandhe.platform.MainActivity"
 aab_path="${repo_root}/platforms/android/app/build/outputs/bundle/release/app-release.aab"
 apks_out_dir="${repo_root}/target/android/verify-aab-install"
@@ -113,8 +89,8 @@ command -v adb >/dev/null 2>&1 || fail "adb が見つかりません（PATH に 
 [ -f "${BUNDLETOOL_JAR}" ] \
   || fail "bundletool（${BUNDLETOOL_JAR}）が見つかりません。scripts/android/setup-android-env.sh を先に実行してください"
 
-# REQ-11 受け入れ基準が「開発用署名鍵」を明示するため、未署名 .aab での代替検証は
-# 行わない（fail-closed。docs/operations/android-aab-signing.md の keystore 生成手順を案内）。
+# REQ-11 が「開発用署名鍵」を明示するため、未署名 .aab での代替検証は行わない
+# （fail-closed。docs/operations/android-aab-signing.md の keystore 生成手順を案内）。
 if [ -z "${keystore_path}" ]; then
   fail "FANDHE_ANDROID_KEYSTORE が未設定です。REQ-11 受け入れ基準（開発用署名鍵での
   インストール確認）を満たすため、開発署名鍵での実行が必須です。

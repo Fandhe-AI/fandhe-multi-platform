@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/metrics/measure-binary-size.sh の自己チェック（Issue #1294）。
+# scripts/metrics/measure-binary-size.sh の自己チェック。
 #
 # 偽の java と空の bundletool jar を FANDHE_ANDROID_ROOT 配下に置き、20MiB 判定が
 # get-size の結果で行われること、bundletool が使えないときにファイルサイズへ倒れず

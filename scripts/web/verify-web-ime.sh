@@ -1,28 +1,22 @@
 #!/usr/bin/env bash
-# TASK-8.5-S22（REQ-8 / Issue #203、親 #181）: build-wasm-dom.sh が組み立てた
-# web/dist を 127.0.0.1 限定のローカル HTTP サーバーで配信し、chromium headless を
-# --remote-debugging-port 付きで起動して、Chrome DevTools Protocol（Runtime.evaluate
-# 経由で合成 CompositionEvent を dispatch）で `crates/fandhe-web-dom/src/mount.rs`
-# の `attach_input` composition 配線（compositionstart/update/end →
-# `ime_event_from_composition` → 二重表示回避の no-op / commit 経路）が実 DOM 上で
-# end-to-end に動作することを確認する。
+# verify-web-ime.sh: build-wasm-dom.sh が組み立てた web/dist を 127.0.0.1 限定のローカル HTTP サーバーで配信し、
+# chromium headless を --remote-debugging-port 付きで起動して、Chrome DevTools Protocol（Runtime.evaluate 経由で
+# 合成 CompositionEvent を dispatch）で `crates/fandhe-web-dom/src/mount.rs` の `attach_input` composition 配線
+# （compositionstart/update/end → `ime_event_from_composition` → 二重表示回避の no-op / commit 経路）が
+# 実 DOM 上で end-to-end に動作することを確認する（TASK-8.5-S22 / REQ-8）。
 #
-# scripts/web/verify-dom-a11y.sh（TASK-4.4-S4）の安全設計をそのまま踏襲する:
+# scripts/web/verify-dom-a11y.sh の安全設計をそのまま踏襲する:
 #   - HTTP / CDP ポートは 127.0.0.1 バインド・検証時のみ起動・trap で確実に停止
-#   - ポートは固定値ではなく実行のたびに動的取得し、並列 worktree 実行下の
-#     ポート衝突・false pass を避ける（ss による listener PID 検証で TOCTOU を検出）
+#   - ポートは固定値ではなく実行のたびに動的取得し、並列 worktree 実行下のポート衝突・false pass を避ける
+#     （ss による listener PID 検証で TOCTOU を検出）
 #   - chromium にサンドボックス無効化フラグ（--no-sandbox 等）は使用しない
-#   - 一時プロファイルは snap chromium の書き込み許可領域（~/snap/chromium/common/）
-#     配下に mktemp で一意生成する
+#   - 一時プロファイルは snap chromium の書き込み許可領域（~/snap/chromium/common/）配下に mktemp で一意生成する
 #
-# CDP の IME シミュレーション（`Input.imeSetComposition`）は headless 環境・
-# 単純な `<input>` 要素に対して確実に compositionevent 列を発火させる保証がない
-# ため、本スクリプトは `Runtime.evaluate` によるページ内スクリプト実行で合成
-# `CompositionEvent`/`InputEvent` を `dispatchEvent` する方式（フォールバック方式。
-# 限界は検証記録に明記しているが非公開）を採用する。
-# `Runtime.evaluate` はページの内容を読み取らず、こちらが用意した固定スクリプトの
-# 実行のみに使う（検証対象ページの内容を評価・実行しない、`dump-ax-tree.mjs` と
-# 同じ A03 対策の考え方）。
+# CDP の IME シミュレーション（`Input.imeSetComposition`）は headless 環境・単純な `<input>` 要素に対して
+# 確実に compositionevent 列を発火させる保証がないため、`Runtime.evaluate` によるページ内スクリプト実行で
+# 合成 `CompositionEvent`/`InputEvent` を `dispatchEvent` する方式（フォールバック方式。限界は検証記録に
+# 明記しているが非公開）を採る。`Runtime.evaluate` はページの内容を読み取らず、こちらが用意した固定スクリプトの
+# 実行のみに使う（検証対象ページの内容を評価・実行しない。`dump-ax-tree.mjs` と同じ A03 対策）。
 #
 # 使い方: scripts/web/verify-web-ime.sh <出力先ディレクトリ>
 #   出力先ディレクトリに result.json（各シナリオの期待値照合結果）を生成する。

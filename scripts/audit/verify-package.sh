@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 公開する crate が `cargo package` の同梱物だけでビルドできるかと、公開しない crate が `publish = false` のままかを確かめる。
 #
-# 対応: REQ-21 / TASK-21.6（Issue #1216）。公開の判定規則は docs/architecture/consumer-app-structure.md §3
+# 対応: REQ-21 / TASK-21.6。公開の判定規則は docs/architecture/consumer-app-structure.md §3
 # （入口 `fandhe`・CLI `cargo-fandhe`・`fandhe-web-dom` から通常依存でたどれる crate を公開する）。
 # 呼び出し元: CI（ci.yml の test ジョブ）と開発者のローカル。crates.io へは何も送らない（`cargo publish` は使わない）。
 #
 # 処理:
 #   1. `cargo metadata` で `publish = false` でない workspace の crate を集める
-#   2. 機能 crate・OS 共通層に docs.rs の対象ターゲットがあり、書いた crate の間で一覧が同じかを確かめる（#1226）
+#   2. 機能 crate・OS 共通層に docs.rs の対象ターゲットがあり、書いた crate の間で一覧が同じかを確かめる
 #   3. 1 のうち公開の起点から通常依存（dev を除く）でたどれない crate があれば失敗する（公開しない crate の取り違え）
 #   4. 各 crate の git 管理下のファイルが `cargo package --list` にすべて載るかを照合する。CI のホスト（Linux）では
 #      コンパイルされない iOS の ObjC・Swift、`cargo fandhe gen` が拾う Java・res の同梱漏れ（include・exclude の誤り）はここで落ちる
@@ -46,7 +46,7 @@ report="$(jq -r --argjson roots "${roots}" <<<"${metadata}" '
   | $ws[] as $id | $pkg[$id] | select(.publish != [])
   | (if ($public | index($id)) then "ok" else "private" end) + " " + .name + " " + (.manifest_path | rtrimstr("/Cargo.toml"))')"
 
-# docs.rs の対象ターゲット（[package.metadata.docs.rs] の targets、#1226）。OS 別のコードを持つ機能 crate・OS 共通層には必須で、
+# docs.rs の対象ターゲット（[package.metadata.docs.rs] の targets）。OS 別のコードを持つ機能 crate・OS 共通層には必須で、
 # 書いた crate の間では同じ一覧にする（consumer-app-structure.md §3.4）。
 docsrs="$(jq -r '.workspace_members as $ws
   | [.packages[] | select(.id as $i | $ws | index($i)) | select(.publish != []) | {name, t: .metadata.docs.rs.targets}] as $p

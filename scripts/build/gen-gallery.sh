@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# カタログアプリ（fandhe-gallery）の各 OS の設定を、機能 crate の宣言とアプリ設定から作り直す（Issue #1194）。
+# カタログアプリ（fandhe-gallery）の各 OS の設定を、機能 crate の宣言とアプリ設定から作り直す。
 #
 # 出力: crates/fandhe-gallery/gen/（git 管理外。`cargo fandhe gen` の出力をそのまま置く）
 #   - android/: platforms/android の殻が取り込む Manifest の overlay・Java / res の置き場・Gradle 依存

@@ -1,37 +1,25 @@
 #!/usr/bin/env bash
-# TASK-11.1-S1（REQ-11 / M3、Issue #220、親 #219）: ストア提出パイプライン
-# 「単一コマンド・終了コードで成否判別」（REQ-11 受け入れ基準）を満たす CLI の
-# 構成・引数設計を固定化する骨格実装。
+# build-and-sign.sh: ストア提出パイプライン「単一コマンド・終了コードで成否判別」（REQ-11 受け入れ基準）の CLI。
+# 引数表・終了コード体系・PoC-3 実証ステップとの対応は docs/architecture/build-and-sign-cli.md。
 #
-# 実処理（Rust クロスビルド・.app/.ipa 生成・ad-hoc 署名）は
-# scripts/ios/build-simulator-app.sh（TASK-11.1-S2/S3、#221・#222）へ委譲する
-# （TASK-11.1、Issue #486 で配線）。本スクリプトの 4 フェーズ関数は
-# build-simulator-app.sh をフェーズ引数（build/bundle/sign/ipa+verify）付きで
-# 呼び出し、失敗を CLI の終了コード体系（4/5/6）へ対応付ける薄い委譲層である。
-# macOS 実環境での動作確認・文書化は TASK-11.1-S4（#223）で扱う（人間担当）。
-# 設計の詳細（引数表・終了コード体系・PoC-3 実証ステップとの対応）は
-# docs/architecture/build-and-sign-cli.md を参照。
+# 実処理（Rust クロスビルド・.app/.ipa 生成・ad-hoc 署名）は scripts/ios/build-simulator-app.sh
+# （TASK-11.1-S2/S3）へフェーズ引数（build/bundle/sign/ipa+verify）付きで委譲し、失敗を終了コード
+# （4/5/6）へ対応付ける薄い委譲層。macOS 実環境での動作確認・文書化は TASK-11.1-S4（人間担当）。
 #
-# REQ-11 は「Android・Windows へも同型で拡張する」と規定するため、プラットフォームを
-# 第 1 位置引数のサブコマンドとする（TASK-11.2 で android を追加できる構造。
-# 未対応値は usage エラーとして扱う）。
+# REQ-11 は「Android・Windows へも同型で拡張する」と規定するため、プラットフォームを第 1 位置引数の
+# サブコマンドとする（android は TASK-11.2 で追加できる構造。未対応値は usage エラー）。
 #
-# CI 上での位置づけ: .github/workflows/ci.yml は Linux ランナーのみで
-# macOS ランナーが存在しないため（ci.md）、本スクリプトは --dry-run により
-# Linux 環境でも引数解析・前提検査の構造検証が完結する設計とする。
+# CI 上の位置づけ: ci.yml は Linux ランナーのみで macOS ランナーが無い（ci.md）ため、--dry-run により
+# Linux でも引数解析・前提検査の構造検証が完結する。
 #
 # 使い方: scripts/build/build-and-sign.sh <platform> [options]
 #   詳細は本スクリプトを --help 付きで実行するか docs/architecture/build-and-sign-cli.md を参照。
 set -euo pipefail
 
-# CDPATH が設定された環境では、相対パスへの `cd` が意図しないディレクトリ
-# （CDPATH 側の同名ディレクトリ）へ解決されうる（`cd` は相対パスかつ `./`/`../`
-# で始まらない場合に CDPATH を探索するため、`>/dev/null` で解決先の出力を
-# 抑止しても探索そのものは止まらない）。本スクリプトは CDPATH に一切依存
-# しないため、起点で無効化する（Issue #488 Bugbot 指摘対応 / A05 対策）。
-# `--output-dir` に相対パスが指定された場合、この値はそのまま
-# `FANDHE_IOS_OUT_DIR` として scripts/ios/build-simulator-app.sh へ委譲される
-# ため、呼び出し側・委譲先の双方で CDPATH を無効化しておく必要がある。
+# CDPATH 設定下では、相対パスへの `cd` が CDPATH 側の同名ディレクトリへ解決されうる
+# （`>/dev/null` で出力を抑止しても探索は止まらない。A05）。`--output-dir` の相対パスはそのまま
+# `FANDHE_IOS_OUT_DIR` として scripts/ios/build-simulator-app.sh へ委譲されるため、
+# 呼び出し側・委譲先の双方で CDPATH を起点で無効化する。
 unset CDPATH
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)"
@@ -164,9 +152,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 # --- 既定値の解決（CLI オプション > 環境変数 > 既定値） ---
-# 環境変数名・既定値は scripts/ios/build-simulator-app.sh（TASK-11.1-S2/S3、
-# #221・#222）の呼び出し契約に合わせている（FANDHE_IOS_SIM_TARGET / FANDHE_IOS_PROFILE /
-# FANDHE_IOS_APP_BINARY / FANDHE_IOS_OUT_DIR）。
+# 環境変数名・既定値は scripts/ios/build-simulator-app.sh（TASK-11.1-S2/S3）の呼び出し契約に合わせる
+# （FANDHE_IOS_SIM_TARGET / FANDHE_IOS_PROFILE / FANDHE_IOS_APP_BINARY / FANDHE_IOS_OUT_DIR）。
 : "${FANDHE_IOS_SIM_TARGET:=aarch64-apple-ios-sim}"
 : "${FANDHE_IOS_PROFILE:=release}"
 : "${FANDHE_IOS_APP_BINARY:=}"
@@ -181,11 +168,9 @@ if [[ -z "${output_dir}" ]]; then
   fi
 fi
 
-# build-simulator-app.sh（委譲先）は環境変数経由でのみ入力を受け取るため、
-# CLI 側で解決した値をここで export する（Issue #486）。
-# FANDHE_IOS_OUT_DIR: CLI の --output-dir（既定 target/build-and-sign/<platform>/）と
-# build-simulator-app.sh 単体実行時の固定出力先（target/ios-sim/）の不整合を
-# 解消するための注入点。
+# build-simulator-app.sh（委譲先）は環境変数経由でのみ入力を受け取るため、CLI 側で解決した値をここで
+# export する。FANDHE_IOS_OUT_DIR は、CLI の --output-dir（既定 target/build-and-sign/<platform>/）と
+# build-simulator-app.sh 単体実行時の固定出力先（target/ios-sim/）の不整合を解消する注入点。
 export FANDHE_IOS_SIM_TARGET
 export FANDHE_IOS_APP_BINARY
 export FANDHE_IOS_OUT_DIR="${output_dir}"
@@ -222,8 +207,8 @@ export FANDHE_IOS_PROFILE="${build_mode}"
 # dry-run 時は非 macOS 環境（Linux CI 等）でも構造検証だけを完結させるため、
 # 不足していても警告表示に留め exit 0 で継続する（実 macOS 実行時は不足即 exit 3）。
 #
-# 非 dry-run 時の分岐（Issue #486、設計 §3.3）:
-#   - macOS: 従来どおり必須コマンド不足を exit 3 とする。ただし cargo/rustup は
+# 非 dry-run 時の分岐（設計 §3.3）:
+#   - macOS: 必須コマンド不足を exit 3 とする。ただし cargo/rustup は
 #     FANDHE_IOS_APP_BINARY 未指定時のみ、codesign は署名実施時
 #     （FANDHE_IOS_SKIP_SIGN != 1）のみ必須とする（過剰な前提要求をしない）。
 #   - 非 macOS + FANDHE_IOS_APP_BINARY 指定あり: 「構造検証モード」として続行する。
@@ -250,11 +235,9 @@ check_environment() {
   if [[ "${dry_run}" -eq 1 ]]; then
     local missing=()
     local structure_mode=0
-    # 非 macOS + FANDHE_IOS_APP_BINARY 指定時は、実行時には check_environment が
-    # 「構造検証モード」として続行する（下記の非 dry-run 分岐と同じ判定）。
-    # dry-run 側だけが無条件に macOS 必須を報告すると、実際の実行結果（continue）と
-    # 矛盾するため、FANDHE_IOS_APP_BINARY 未指定の場合のみ不足として扱う
-    # （Issue #488 Bugbot 指摘対応: dry-run が構造検証モードを無視していた）。
+    # 非 macOS + FANDHE_IOS_APP_BINARY 指定時は、実行時には check_environment が「構造検証モード」として
+    # 続行する（下記の非 dry-run 分岐と同じ判定）。dry-run だけが無条件に macOS 必須を報告すると実際の
+    # 実行結果と矛盾するため、FANDHE_IOS_APP_BINARY 未指定の場合のみ不足として扱う。
     if [[ "${platform}" == "ios" && "${os_name}" != "Darwin" ]]; then
       if [[ -z "${FANDHE_IOS_APP_BINARY}" ]]; then
         missing+=("非 macOS 環境（uname -s = ${os_name}）: iOS ビルドには macOS が必須（FANDHE_IOS_APP_BINARY 未指定のため構造検証モードにも入れない）")
@@ -262,9 +245,8 @@ check_environment() {
         structure_mode=1
       fi
     fi
-    # 非 dry-run の check_environment（macOS 分岐・非 macOS 構造検証モード分岐）と
-    # 同じ条件式で必須コマンドを絞り込む（Issue #488 Bugbot 指摘対応: dry-run が
-    # 構造検証モードの緩和ルールを無視し、無関係なツール不足を警告していた）。
+    # 非 dry-run の check_environment と同じ条件式で必須コマンドを絞り込む
+    # （構造検証モードの緩和ルールを無視して無関係なツール不足を警告しないため）。
     #   - cargo/rustup: FANDHE_IOS_APP_BINARY 未指定時のみ必須（実 cargo build を行う場合）
     #   - codesign: 実際に署名する場合のみ必須。構造検証モードは自動で
     #     FANDHE_IOS_SKIP_SIGN=1 になる（下記で dry-run 側にも同じ値を反映する）ため対象外
@@ -331,10 +313,9 @@ check_environment() {
 
   # 非 macOS: FANDHE_IOS_APP_BINARY 指定時のみ「構造検証モード」として続行する。
   if [[ -n "${FANDHE_IOS_APP_BINARY}" ]]; then
-    # 構造検証モードでも bundle/ipa/verify フェーズ（build-simulator-app.sh 委譲先）は
-    # python3 を必要とするため、ここで存在確認する。未検出のまま続行すると、後段の
-    # 委譲フェーズ内で失敗し、環境前提エラー（exit 3）ではなく EXIT_BUILD(4)/EXIT_PACKAGE(6)
-    # にマッピングされてしまう（Issue #488 Bugbot 指摘対応）。
+    # 構造検証モードでも bundle/ipa/verify フェーズ（委譲先）は python3 を必要とするため、ここで存在確認する。
+    # 未検出のまま続行すると後段で失敗し、環境前提エラー（exit 3）ではなく
+    # EXIT_BUILD(4)/EXIT_PACKAGE(6) にマップされてしまう。
     if ! command -v python3 >/dev/null 2>&1; then
       echo "[build-and-sign] ERROR: 構造検証モードでも python3 が必要です（bundle/ipa/verify フェーズで使用）が見つかりません。" >&2
       exit "${EXIT_ENV}"
@@ -354,11 +335,10 @@ check_environment() {
   exit "${EXIT_ENV}"
 }
 
-# --- フェーズ関数（scripts/ios/build-simulator-app.sh への委譲、Issue #486） ---
-# build-simulator-app.sh はフェーズ位置引数（build/bundle/sign/ipa/verify）を
-# 受け取れるよう TASK-11.1-S2/S3 の既存 5 フェーズを関数化済み（本 Issue で対応）。
-# CLI 側は各フェーズを個別に呼び出し、失敗を CLI の終了コード体系（4/5/6）へ
-# マップする。環境変数の解決・export は既定値解決ブロックで完了済み。
+# --- フェーズ関数（scripts/ios/build-simulator-app.sh への委譲） ---
+# build-simulator-app.sh はフェーズ位置引数（build/bundle/sign/ipa/verify）を受け取る。
+# CLI 側は各フェーズを個別に呼び出し、失敗を CLI の終了コード体系（4/5/6）へマップする。
+# 環境変数の解決・export は既定値解決ブロックで完了済み。
 delegate_phase() {
   local phase="$1"
   local exit_code="$2"

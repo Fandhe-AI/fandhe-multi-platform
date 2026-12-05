@@ -1,42 +1,25 @@
 #!/usr/bin/env bash
-# TASK-17.2（REQ-17 / M6、Issue #280）: Android TV エミュレータでの TV フォーカス
-# ナビゲーション最小動作確認スクリプト。
+# verify-tv-focus.sh: Android TV エミュレータでの TV フォーカスナビゲーション最小動作確認（TASK-17.2 / REQ-17）。
 #
-# 位置づけ: `docs/architecture/tv-focus-navigation-architecture.md` 8 節が定める
-# 後続タスク（TASK-17.2）の確認事項 1〜9 のうち、単一画面（`crates/fandhe-gallery/src/demo/tv_sample.rs` の
-# `tv_sample_screen()`）で機械的に再現できるものを、D-pad キーイベント送出 →
-# スクリーンショット/logcat 回収まで自動化する。判定そのもの（合否）は証跡を見た
-# 人間・レポート作成側が行う（機械的な pass/fail 判定は行わない。egui は独自
-# レンダラのため OS 標準ウィジェットツリーに現れない）。
+# `docs/architecture/tv-focus-navigation-architecture.md` 8 節の確認事項 1〜9 のうち、単一画面
+# （`crates/fandhe-gallery/src/demo/tv_sample.rs` の `tv_sample_screen()`）で機械的に再現できるものを、
+# D-pad キーイベント送出 → スクリーンショット/logcat 回収まで自動化する。合否は判定せず、証跡を見た
+# 人間・レポート作成側が行う（egui は独自レンダラで OS 標準ウィジェットツリーに現れない）。
 #
-# **`uiautomator dump` は意図的に使わない**: Android の Accessibility フレームワークへ
-# a11y ツリーを照会する操作（`uiautomator dump` を含む）は、`accesskit_android`
-# （TASK-9.3-S2 で有効化した Android 向け accessibility 統合）の遅延初期化アダプタを
-# 活性化させる。活性化後は画面内容が変化する操作のたびに accesskit_android が
-# 既知のクラッシュ（`accesskit_android-0.4.2/src/event.rs:64` の `.unwrap()` が
-# JNI 例外を Rust パニックへ変換、`SIGABRT`）を起こす。upstream 最新
-# （accesskit_android 0.7.5）でも同一の `.unwrap()` が残存し未修正であることを確認済み
-# （検証記録は非公開）。
-# `uiautomator dump` を使わなければこの経路は発火しない。
+# **`uiautomator dump` は使わない**: a11y ツリーの照会は accesskit_android の遅延初期化アダプタを活性化させ、
+# 活性化後は画面内容が変わる操作のたびに既知のクラッシュ（`accesskit_android-0.4.2/src/event.rs:64` の
+# `.unwrap()` が JNI 例外を Rust パニックへ変換、`SIGABRT`）を起こす。upstream 最新（0.7.5）でも未修正。
 #
-# `scripts/android/verify-android-launch.sh`（TASK-1.6）・`verify-talkback-a11y.sh`
-# （TASK-9.3-S3）との関係: フェーズ構成（前提検査 → デバイス検出/起動 → クロスビルド →
-# APK 生成 → インストール・起動 → 証跡取得 → 後片付け）と fail-fast の判定ロジックは
-# 両スクリプトの構成を踏襲する。共通化（関数抽出）は行わず本スクリプトへ複製している
-# （理由は verify-talkback-a11y.sh 冒頭コメントと同じ: 各スクリプトが持つ固有フェーズの
-# 独立した進化を妨げないため）。本スクリプトに固有な差分は次の 2 点:
-#   (a) 実機ではなくエミュレータ（AVD `fandhe-tv-test`）を起動対象にする
-#       （`FANDHE_ANDROID_SERIAL` 指定時は実機/既存エミュレータへの接続も可能）。
-#   (b) `FANDHE_PROXY_APP=tv-focus` を `adb shell am start` の環境変数注入では実現できない
-#       （Android に env var 注入の標準手段がない）ため、`fandhe-gallery` の `select.rs` が読む
-#       `debug.fandhe.proxy_app` システムプロパティを `adb shell setprop` で設定してから
-#       起動する。このプロパティ読み取りは `debug-proxy-app` feature でしかコンパイル
-#       されない（Issue #718、ストア提出物に切替経路を残さないため）ので、フェーズ 3 の
-#       クロスビルドで同 feature を明示的に有効化する。
+# verify-android-launch.sh・verify-talkback-a11y.sh のフェーズ構成と fail-fast の判定を踏襲し、各スクリプト固有
+# フェーズの独立した進化を妨げないよう共通化せず複製している。固有の差分は次の 2 点:
+#   (a) 実機ではなくエミュレータ（AVD `fandhe-tv-test`）を起動対象にする（`FANDHE_ANDROID_SERIAL` 指定時は
+#       実機/既存エミュレータへの接続も可能）。
+#   (b) Android に env var を注入する標準手段が無く `FANDHE_PROXY_APP=tv-focus` を `am start` で渡せないため、
+#       `fandhe-gallery` の `select.rs` が読む `debug.fandhe.proxy_app` システムプロパティを `adb shell setprop`
+#       で設定してから起動する。この読み取りは `debug-proxy-app` feature でしかコンパイルされない
+#       （ストア提出物に切替経路を残さないため）ので、フェーズ 3 で同 feature を有効化する。
 #
-# 呼び出し元: ローカル開発者が直接実行する。CI 組み込みは行わない（エミュレータの
-# ヘッドレス起動自体は CI 化可能だが、D-pad 操作結果の目視確認が前提のため、
-# ci.md の CI 制約とは別に人間担当のスコープとする）。
+# 呼び出し元: ローカル開発者。D-pad 操作結果の目視確認が前提のため CI には組み込まない。
 #
 # 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・
 # cargo-ndk 導入済み）、および `fandhe-tv-test`（tv_1080p・android-tv・arm64-v8a・API 34）
@@ -124,12 +107,11 @@ cleanup() {
   if [ -n "${proxy_app_property_was_set}" ]; then
     adb_cmd shell setprop "${proxy_app_property}" "" >/dev/null 2>&1 || true
   fi
-  # 検証用に `debug-proxy-app` feature 付きでビルドした .so を共有ディレクトリに残さない
-  # （Issue #718 の PR レビュー P1）。${jnilibs_out_dir} は Gradle プロジェクトが
-  # jniLibs.srcDirs として常時参照する（platforms/android/app/build.gradle.kts）ため、
-  # 残置すると Rust を再ビルドせずに `:app:bundleRelease` した場合に切替経路つきの .so が
-  # ストア提出物へ収録され得る。フェーズ 3 に到達した実行でのみ削除する（前提検査で
-  # 落ちた場合に既存の成果物を巻き添えにしない）。
+  # 検証用に `debug-proxy-app` feature 付きでビルドした .so を共有ディレクトリに残さない。
+  # ${jnilibs_out_dir} は Gradle プロジェクトが jniLibs.srcDirs として常時参照する
+  # （platforms/android/app/build.gradle.kts）ため、残置すると Rust を再ビルドせずに
+  # `:app:bundleRelease` した場合に切替経路つきの .so がストア提出物へ収録され得る。
+  # フェーズ 3 に到達した実行でのみ削除する（前提検査で落ちた場合に既存の成果物を巻き添えにしない）。
   if [ -n "${jnilibs_written}" ]; then
     rm -rf "${jnilibs_out_dir}"
   fi
@@ -266,19 +248,18 @@ cargo_ndk_args+=(
   build
   -p "${package}"
   --release
-  # Issue #718: `debug.fandhe.proxy_app` フォールバックは opt-in feature。
-  # 検証専用ビルドのためここでのみ有効化する（配布ビルドでは無効のまま）。
+  # `debug.fandhe.proxy_app` フォールバックは opt-in feature。検証専用ビルドのためここでのみ有効化する
+  # （配布ビルドでは無効のまま）。
   --features debug-proxy-app
 )
 
 log "cargo ndk ${cargo_ndk_args[*]}"
 jnilibs_written="1"
-# 呼び出し元シェルの FANDHE_PROXY_APP を明示的に落としてからビルドする（Issue #718 の PR レビュー P1）。
+# 呼び出し元シェルの FANDHE_PROXY_APP を明示的に落としてからビルドする。
 # `android_main` は `screens::selected_app_name()` 経由でビルド時 `option_env!("FANDHE_PROXY_APP")` を
-# 解決するため、環境変数が設定されたシェルから本スクリプトを実行するとその値がバイナリへ焼き込まれ、
-# 後段の `adb shell setprop debug.fandhe.proxy_app tv-focus` が参照されない（本スクリプトが検証したい
-# system property 経路そのものが無効化される）。ここで `tv-focus` を焼き込む選択は取らない
-# （それでは setprop 経路を検証したことにならないため）。
+# 解決するため、環境変数が設定されたシェルから実行するとその値がバイナリへ焼き込まれ、後段の
+# `adb shell setprop debug.fandhe.proxy_app tv-focus` が参照されない（検証したい system property 経路が
+# 無効化される）。`tv-focus` を焼き込む選択は、setprop 経路を検証したことにならないため取らない。
 env -u FANDHE_PROXY_APP cargo ndk "${cargo_ndk_args[@]}"
 
 for abi in "${abi_list[@]}"; do
@@ -337,23 +318,14 @@ fi
 log "  - Activity RESUMED 状態を確認 OK"
 
 # --- フェーズ 6: D-pad 操作シーケンス・証跡取得 --------------------------------
-# 各ステップは 8 節の確認事項（コメントで番号を付す）に対応する。判定は行わず、
-# キー送出直後のスクリーンショットを集めるのみ（目視・レポート側での判定に委ねる、
-# 本スクリプト冒頭コメント参照）。
+# 各ステップは 8 節の確認事項（コメントで番号を付す）に対応する。判定は行わず、キー送出直後の
+# スクリーンショットを集めるだけ（判定は目視・レポート側。冒頭コメント参照）。
 #
-# **`uiautomator dump` は使わない（重要・既知のクラッシュ誘発手順）**: `uiautomator dump`
-# は Android の Accessibility フレームワークへ a11y ツリーを照会するため、これを 1 回
-# 実行しただけで `accesskit_android`（TASK-9.3-S2 で有効化した accessibility 統合）の
-# 遅延初期化アダプタが活性化する。活性化後は、画面内容が変化する操作（ラベル変更・
-# `VirtualList` のスクロール等）のたびに `accesskit_android` が
-# `ViewParent.requestSendAccessibilityEvent` を JNI 経由で呼ぼうとして
-# `JavaException` を投げ、`accesskit_android-0.4.2/src/event.rs:64` の `.unwrap()` が
-# そのまま Rust パニック（`SIGABRT`）に変換される（既知の不具合、upstream 最新
-# （accesskit_android 0.7.5）でも同一の `.unwrap()` が残存し未修正）。TalkBack の有効/無効
-# （`accessibility_enabled` システム設定）には依存しない——`uiautomator dump` 自体が
-# a11y クエリの発生源になる。`uiautomator dump` を一切使わなければこの経路は
-# 発火せず、確認事項 2・4・7・8・9 を含む全シーケンスがクラッシュせず完走することを
-# コールドブートしたエミュレータで実証済み。
+# **`uiautomator dump` は使わない**: a11y クエリの発生源になり、1 回実行しただけで accesskit_android の
+# アダプタが活性化し、画面内容が変わる操作（ラベル変更・`VirtualList` のスクロール等）のたびに
+# `ViewParent.requestSendAccessibilityEvent` の JNI 例外が `event.rs:64` の `.unwrap()` で Rust パニック
+# （`SIGABRT`）になる（TalkBack の有効/無効には依存しない）。使わなければ発火せず、確認事項
+# 2・4・7・8・9 を含む全シーケンスがクラッシュせず完走する（コールドブートしたエミュレータで実証済み）。
 mkdir -p "${evidence_dir}"
 rm -f "${evidence_dir}"/*.png "${evidence_dir}"/*.txt 2>/dev/null || true
 
@@ -397,14 +369,11 @@ log "確認事項 3: 棚2 右端で Right → no-op（同一項目に留まる�
 send_key KEYCODE_DPAD_RIGHT
 capture "right-edge-noop"
 
-# 確認事項 2（DPAD_CENTER での決定操作）: 可視領域（棚 2、画面上部）にあるボタンで
-# 1 回 probe する。ラベルの押下回数表示がスクリーンショットで直接確認できる位置を
-# 選ぶ（grid/大規模リストは画面下部の可視域外に描画されるため、決定操作の証跡としては
-# 使えない。トップレベル `Screen` 自体はスクロールしない設計であり、`_/tv-focus-verify/`
-# の実測で 1080p 解像度だと棚 2 段の直後で画面下端に達することを確認済み）。
-# クラッシュのおそれ（accesskit_android の既知の不具合）は `uiautomator dump` を
-# 使わない限り発生しないことをコールドブート実験で確認済みのため、シーケンス中盤で
-# 実行してよい。
+# 確認事項 2（DPAD_CENTER での決定操作）: 可視領域（棚 2、画面上部）にあるボタンで 1 回 probe する。
+# ラベルの押下回数表示がスクリーンショットで直接確認できる位置を選ぶ（grid/大規模リストは画面下部の
+# 可視域外に描画され、トップレベル `Screen` 自体はスクロールしない設計で、1080p だと棚 2 段の直後で
+# 画面下端に達するため、決定操作の証跡に使えない）。`uiautomator dump` を使わない限りクラッシュしない
+# ため、シーケンス中盤で実行してよい。
 log "確認事項 2・6: Enter/決定（DPAD_CENTER、可視領域の棚 2 で probe）"
 send_key KEYCODE_DPAD_CENTER
 capture "decide-shelf2-visible"

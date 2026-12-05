@@ -1,34 +1,23 @@
 #!/usr/bin/env bash
-# TASK-5.1（REQ-5 / M4、Issue #236）: Android 実機での fandhe / ネイティブ SDK 比較
-# コールドスタート計測スクリプト。
+# measure-cold-start.sh: Android 実機での fandhe / ネイティブ SDK 比較コールドスタート計測（TASK-5.1 / REQ-5）。
 #
-# 位置づけ: TASK-1.6（#230、scripts/android/verify-android-launch.sh）が確立した
-# 「クロスビルド → APK 生成 → adb install/起動 → 機械的判定」のパターンを踏襲しつつ、
-# 本スクリプトは fandhe（`platforms/android/app`、GameActivity（MainActivity.java）、
-# TASK-9.3-S1 / #242 で NativeActivity から移行済み）と同一機能の
-# Jetpack Compose 比較アプリ（`benchmarks/coldstart/android-native/`）の双方を
-# 同一条件（release ビルド・force-stop 済み cold 起動）で計測し、
-# `adb shell am start -W -S` の TotalTime を中央値化・絶対値/相対値判定まで行う。
-#
-# sub-issue 間のスコープ境界:
-#   - `.aab` のインストール検証は TASK-11.3（#246）のスコープ。本スクリプトは
-#     verify-android-launch.sh と同様に debug 署名の release ビルドタイプ APK を使う
-#     （release ビルドタイプは debuggable=false による起動オーバーヘッド排除が目的、
-#     配布署名（TASK-11.2-S3）とは独立）。
-#   - メモリ増分（TASK-5.2 / #237）・フレームレート（TASK-5.3 / #238）は対象外。
+# verify-android-launch.sh と同じ「クロスビルド → APK 生成 → adb install/起動 → 機械的判定」の流れで、
+# fandhe（`platforms/android/app`、GameActivity の MainActivity.java）と同一機能の Jetpack Compose
+# 比較アプリ（`benchmarks/coldstart/android-native/`）を同一条件（release ビルド・force-stop 済み cold
+# 起動）で計測し、`adb shell am start -W -S` の TotalTime を中央値化して絶対値・相対値で判定する。
+# - `.aab` のインストール検証は対象外（verify-aab-install.sh）。使う APK は debug 署名の release
+#   ビルドタイプ（debuggable=false による起動オーバーヘッド排除が目的で、配布署名とは独立）。
+# - メモリ増分・フレームレートは対象外（measure-idle-memory-device.sh・measure-frame-rate.sh）。
 #
 # 判定基準:
-#   - 主判定: 絶対値 400ms 以内（fandhe 実装のみに適用。ネイティブ比較アプリは
-#     参考値として同時に記録する）
-#   - 参考指標: ネイティブ実装比 +30% 以内（絶対値未達時は主判定を優先する方針、
-#     REQ-5 / 04-requirements.md 準拠）
+#   - 主判定: 絶対値 400ms 以内（fandhe のみに適用。ネイティブ比較アプリは参考値として記録する）
+#   - 参考指標: ネイティブ実装比 +30% 以内（絶対値未達時は主判定を優先。REQ-5 / 04-requirements.md）
 #
-# 環境変数インターフェース（verify-android-launch.sh と同じ設計方針）:
-#   FANDHE_ANDROID_SERIAL   既定: 空（adb devices で 1 台のみ接続されている前提）。
-#                           値はログへ出力しない（個体識別子の記載禁止・security.md 準拠）。
-#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機（Pixel 10a）向け単一 ABI）。
+# 環境変数（verify-android-launch.sh と同じ方針）:
+#   FANDHE_ANDROID_SERIAL    既定: 空（adb devices で 1 台だけ接続されている前提）。
+#                            値はログへ出力しない（個体識別子の記載禁止・security.md）。
+#   FANDHE_ANDROID_ABIS      既定: "arm64-v8a"（実機 Pixel 10a 向けの単一 ABI）。
 #   FANDHE_COLD_START_TRIALS 既定: 5（各実装の試行回数。中央値を採用する）。
-#
 # 使い方: scripts/android/measure-cold-start.sh
 set -euo pipefail
 
@@ -44,17 +33,16 @@ repo_root="$(cd -- "${script_dir}/../.." >/dev/null 2>&1 && pwd -P)"
 fandhe_package="fandhe-gallery"
 fandhe_lib_name="fandhe_gallery"
 fandhe_application_id="com.fandhe.androidapp"
-# TASK-9.3-S1（#242）以降 platforms/android は GameActivity（MainActivity.java）を
-# 起動する。NativeActivity のままでは `am start -W -S` が実コンポーネントを解決できず
-# TotalTime 抽出に失敗するため、verify-android-launch.sh と同一の値を使う
-# （Bugbot 指摘対応）。
+# platforms/android は GameActivity（MainActivity.java）を起動する。コンポーネントが
+# 違うと `am start -W -S` が実コンポーネントを解決できず TotalTime 抽出に失敗するため、
+# verify-android-launch.sh と同一の値を使う。
 fandhe_activity_name="com.fandhe.platform.MainActivity"
 fandhe_gradle_project_dir="${repo_root}/platforms/android"
 fandhe_jnilibs_out_dir="${repo_root}/target/android/jniLibs"
 # 署名済み（app-release.apk）を前提とする。未署名 APK（app-release-unsigned.apk）は
-# `adb install` が INSTALL_PARSE_FAILED_NO_CERTIFICATES で拒否するため実機計測には
-# 使えない（Review 指摘対応）。署名は docs/operations/android-aab-signing.md の
-# 開発署名鍵契約（FANDHE_ANDROID_KEYSTORE 等）を再利用する（下記フェーズ 1 で必須化）。
+# `adb install` が INSTALL_PARSE_FAILED_NO_CERTIFICATES で拒否するため実機計測に使えない。
+# 署名は docs/operations/android-aab-signing.md の開発署名鍵契約（FANDHE_ANDROID_KEYSTORE 等）を
+# 再利用する（フェーズ 1 で必須化）。
 fandhe_apk_path="${fandhe_gradle_project_dir}/app/build/outputs/apk/release/app-release.apk"
 
 # applicationId は com.fandhe.coldstart.nativeapp（native は Java 予約キーワードのため
@@ -64,9 +52,8 @@ native_application_id="com.fandhe.coldstart.nativeapp"
 native_activity_name="com.fandhe.coldstart.nativeapp.MainActivity"
 native_gradle_project_dir="${repo_root}/benchmarks/coldstart/android-native"
 # 比較アプリは AGP 既定の debug signingConfig で release をデバッグ署名する
-# （benchmarks/coldstart/android-native/app/build.gradle.kts 参照）。debuggable=false
-# による起動オーバーヘッド排除は維持しつつ、`adb install` が受け付ける
-# 署名済み APK にする（Review 指摘対応）。
+# （benchmarks/coldstart/android-native/app/build.gradle.kts 参照）。debuggable=false による
+# 起動オーバーヘッド排除を保ちつつ、`adb install` が受け付ける署名済み APK にする。
 native_apk_path="${native_gradle_project_dir}/app/build/outputs/apk/release/app-release.apk"
 
 
@@ -75,9 +62,8 @@ abis="${FANDHE_ANDROID_ABIS:-arm64-v8a}"
 trials="${FANDHE_COLD_START_TRIALS:-5}"
 
 log() {
-  # 標準エラー出力へ書く（標準出力は関数の戻り値専用に保つ）。`run_trials` は
-  # 中央値を `$( ... )`（コマンド置換）経由で受け取るため、標準出力へ書くと
-  # ログ行まで戻り値に混入して数値判定が壊れる（Review 指摘対応）。
+  # 標準エラー出力へ書く（標準出力は関数の戻り値専用）。`run_trials` は中央値を `$( ... )` で
+  # 受け取るため、標準出力へ書くとログ行が戻り値に混入して数値判定が壊れる。
   echo "[measure-cold-start] $*" >&2
 }
 
@@ -112,12 +98,11 @@ command -v cargo-ndk >/dev/null 2>&1 || fail "cargo-ndk が見つかりません
 command -v gradle >/dev/null 2>&1 || fail "gradle が見つかりません"
 command -v adb >/dev/null 2>&1 || fail "adb が見つかりません"
 
-# fandhe 側 APK は署名済みでないと `adb install` が
-# INSTALL_PARSE_FAILED_NO_CERTIFICATES で拒否するため、開発署名鍵
-# （docs/operations/android-aab-signing.md の契約、TASK-11.2-S3）を必須化する。
-# `platforms/android/app/build.gradle.kts` は FANDHE_ANDROID_KEYSTORE が非空の
-# 場合のみ signingConfigs を定義するため、ここで未設定を検知して案内する
-# （values そのものはログへ出力しない。security.md 準拠）。
+# fandhe 側 APK は署名済みでないと `adb install` が INSTALL_PARSE_FAILED_NO_CERTIFICATES で
+# 拒否するため、開発署名鍵（docs/operations/android-aab-signing.md の契約）を必須化する。
+# `platforms/android/app/build.gradle.kts` は FANDHE_ANDROID_KEYSTORE が非空の場合のみ
+# signingConfigs を定義するため、ここで未設定を検知して案内する
+# （値そのものはログへ出力しない。security.md）。
 [ -n "${FANDHE_ANDROID_KEYSTORE:-}" ] || fail "FANDHE_ANDROID_KEYSTORE が未設定です。
 docs/operations/android-aab-signing.md の手順で開発署名鍵を生成し、
 FANDHE_ANDROID_KEYSTORE（・必要に応じ FANDHE_ANDROID_KEYSTORE_PASSWORD /
@@ -175,11 +160,9 @@ for abi in "${abi_list[@]}"; do
 done
 
 abi_csv="$(IFS=,; echo "${abi_list[*]}")"
-# release ビルドタイプで assemble する。debuggable=false による起動オーバーヘッド
-# 排除が目的（手順書「計測方法」節参照）。署名済み（app-release.apk）が前提であり、
-# 上記フェーズ 1 の FANDHE_ANDROID_KEYSTORE 必須化ガードで担保する
-# （未署名 APK は adb install が INSTALL_PARSE_FAILED_NO_CERTIFICATES で拒否するため
-# 実機計測には使えない。Review 指摘対応：旧コメントとの矛盾を解消）。
+# release ビルドタイプで assemble する（debuggable=false による起動オーバーヘッド排除が目的。
+# 手順書「計測方法」節参照）。署名済み（app-release.apk）が前提で、フェーズ 1 の
+# FANDHE_ANDROID_KEYSTORE 必須化ガードで担保する。
 fandhe_gen_gallery
 log "gradle -p ${fandhe_gradle_project_dir} :app:assembleRelease -PfandheAndroidAbis=${abi_csv}"
 gradle -p "${fandhe_gradle_project_dir}" :app:assembleRelease --console=plain \
@@ -201,10 +184,9 @@ gradle -p "${native_gradle_project_dir}" :app:assembleRelease --console=plain
 adb_cmd uninstall "${fandhe_application_id}" >/dev/null 2>&1 || true
 adb_cmd uninstall "${native_application_id}" >/dev/null 2>&1 || true
 
-# インストール以降はどこで終了しても計測用アプリを端末へ残さない。統制条件の検証
-# （フェーズ 6）は画面消灯・非充電などの通常起こりうる入力で fail し、2 本目の
-# インストール自体が失敗することもあるため、1 本目の install より前に登録する
-# （codex review 指摘対応、Issue #568）。未インストールへの uninstall は no-op。
+# インストール以降はどこで終了しても計測用アプリを端末へ残さない。統制条件の検証（フェーズ 6）は
+# 画面消灯・非充電などの通常起こりうる入力で fail し、2 本目のインストール自体が失敗することも
+# あるため、1 本目の install より前に登録する。未インストールへの uninstall は no-op。
 cleanup_installed_apps() {
   adb_cmd uninstall "${fandhe_application_id}" >/dev/null 2>&1 || true
   adb_cmd uninstall "${native_application_id}" >/dev/null 2>&1 || true
@@ -217,11 +199,10 @@ log "adb install -r -t ${native_apk_path}"
 adb_cmd install -r -t "${native_apk_path}"
 
 # --- フェーズ 6: 統制条件の確認・記録 ----------------------------------------
-# 手順書 §6 が定める統制条件のうち、adb から機械的に確認できるものを計測直前に取得し、
-# ログへ残す。人手の記憶に頼ると「どの条件下の値か」が後から追えず、性能ゲートの判定を
-# 他プラットフォームと比較できなくなるため（codex review 指摘対応、Issue #568）。
-# 取得した条件は記録するだけでなく、下部で fail-closed に検証する（充電中・節電モード無効・
-# 機内モードオフ・画面点灯・ロック解除のいずれかを満たさない、または取得できない場合は中止）。
+# 手順書 §6 の統制条件のうち adb から機械的に確認できるものを計測直前に取得してログへ残す
+# （人手の記憶に頼ると「どの条件下の値か」が追えず、他プラットフォームと比較できない）。
+# 記録するだけでなく fail-closed で検証する（充電中・節電モード無効・機内モードオフ・
+# 画面点灯・ロック解除のいずれかを満たさない、または取得できない場合は中止）。
 # 条件外の値がそのまま性能ゲートの結果として転記されるのを防ぐため。
 log "=== 計測時の統制条件（手順書 §6） ==="
 battery_dump="$(adb_cmd shell dumpsys battery 2>/dev/null | tr -d '\r' || true)"
@@ -233,15 +214,13 @@ low_power="$(adb_cmd shell settings get global low_power 2>/dev/null | tr -d '\r
 airplane_mode="$(adb_cmd shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r' || true)"
 wakefulness="$(adb_cmd shell dumpsys power 2>/dev/null | grep -oE 'mWakefulness=[A-Za-z]+' | head -n 1 | tr -d '\r' || true)"
 # keyguard（ロック画面）の表示状態。フィールド名は Android バージョン・機種で異なり、
-# `mDreamingLockscreen` は dream 状態のロック画面を指すもので通常の keyguard を一意には
-# 表さない（codex review 指摘対応、Issue #568）。そのため候補を優先順に探索し、最初に
-# 見つかったものを採る。いずれも見つからなければ判定不能として中止する（fail-closed）。
+# `mDreamingLockscreen` は dream 状態のロック画面を指すだけで通常の keyguard を一意には表さない。
+# そのため候補を優先順に探索し、最初に見つかったものを採る。いずれも無ければ判定不能として中止する（fail-closed）。
 window_policy_dump="$(adb_cmd shell dumpsys window policy 2>/dev/null | tr -d '\r' || true)"
 
-# 探索範囲は KeyguardServiceDelegate セクション内に限定する。`dumpsys window policy` 全体から
-# 汎用的な `showing=` を拾うと、別 UI の状態を keyguard の状態と誤認して「ロック解除済み」と
-# 判定しかねないため（codex review 指摘対応、Issue #568）。セクションは、見出し行より
-# 深くインデントされた行の連なりとして切り出す。
+# 探索範囲は KeyguardServiceDelegate セクション内に限る。`dumpsys window policy` 全体から
+# 汎用的な `showing=` を拾うと別 UI の状態を keyguard と誤認して「ロック解除済み」と判定しかねない。
+# セクションは、見出し行より深くインデントされた行の連なりとして切り出す。
 keyguard_section="$(printf '%s\n' "${window_policy_dump}" | awk '
   /KeyguardServiceDelegate/ { header_indent = match($0, /[^ ]/); in_section = 1; print; next }
   in_section {
@@ -296,9 +275,9 @@ case "${screen_locked}" in
   ください。ロック中は起動が抑制され、比較可能な値になりません。" ;;
 esac
 
-# 電源接続・節電モード・機内モードも手順書 §6 の必須条件。値を記録するだけでは
-# 条件外の測定値がそのまま性能ゲートの結果として転記され得るため、画面・ロックと同様に
-# fail-closed で検証する（取得できない場合も中止する。codex review 指摘対応、Issue #568）。
+# 電源接続・節電モード・機内モードも手順書 §6 の必須条件。記録するだけでは条件外の測定値が
+# そのまま性能ゲートの結果として転記され得るため、画面・ロックと同様に fail-closed で検証する
+# （取得できない場合も中止する）。
 case "${ac_powered}" in
   *ACpowered:true* | *USBpowered:true* | *Wirelesspowered:true*) ;;
   "") fail "端末の電源接続状態（dumpsys battery）を取得できませんでした。充電中であることを
@@ -334,10 +313,9 @@ esac
 measure_one() {
   local application_id="$1"
   local activity_name="$2"
-  # `adb shell` はデバイス側の CRLF 改行をそのまま中継するため、抽出値の末尾に
-  # `\r` が付いたまま `sort -n` / 数値比較（`-le` 等）へ渡すと壊れる
-  # （verify-android-launch.sh が `pidof` 出力に `tr -d '\r\n[:space:]'` を
-  # 適用しているのと同じ理由。Review 指摘対応）。
+  # `adb shell` はデバイス側の CRLF 改行を中継するため、抽出値の末尾に `\r` が付いたまま
+  # `sort -n` / 数値比較（`-le` 等）へ渡すと壊れる（verify-android-launch.sh が `pidof` 出力に
+  # `tr -d '\r\n[:space:]'` を適用しているのと同じ理由）。
   adb_cmd shell am start -W -S -n "${application_id}/${activity_name}" \
     | grep -E "^TotalTime:" | awk '{print $2}' | tr -d '\r'
 }

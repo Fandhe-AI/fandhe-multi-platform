@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# SurfaceFlinger レイヤ選択の共通ロジック（Issue #658 P1 レビュー対応）。
-#
-# measure-frame-drop-rate.sh の find_layer と measure-frame-rate.sh フェーズ 7 が
-# それぞれ独自にレイヤ選択を実装すると、SurfaceView 優先規則がずれて別レイヤの
-# presentation 間隔を拾い得る（codex P1 / Cursor Medium 指摘）。両方から本関数を
-# source して使う。
+# SurfaceFlinger レイヤ選択の共通ロジック。measure-frame-drop-rate.sh の find_layer と
+# measure-frame-rate.sh フェーズ 7 の両方から source し、SurfaceView 優先規則を 1 箇所に保つ
+# （別実装だと規則がずれて別レイヤの presentation 間隔を拾い得る）。
 #
 # 引数: $1 = `dumpsys SurfaceFlinger --list` の生出力（改行区切り）
 #       $2 = 対象パッケージ名
@@ -14,21 +11,17 @@
 select_surfaceflinger_layer() {
   local list="$1" pkg="$2" escaped_pkg pattern sv_matches fallback_matches layer count
 
-  # grep -F の単純部分一致では `com.example.app` が `com.example.app.debug` や
-  # `com.example.application` にも一致し、別アプリのレイヤを誤って選びうる
-  # （codex P1 レビュー指摘、Issue #658）。パッケージ名を正規表現のリテラルとして
-  # エスケープした上で、前後が識別子文字（英数字・アンダースコア・ドット）で
-  # 続かないことを要求し、SurfaceFlinger のレイヤ表記上のパッケージ境界
-  # （`/` `]` `#` 空白等）まで検証して一意に選択する。
+  # grep -F の部分一致では `com.example.app` が `com.example.app.debug` や
+  # `com.example.application` にも一致し、別アプリのレイヤを選びうる。パッケージ名を正規表現の
+  # リテラルとしてエスケープし、前後が識別子文字（英数字・アンダースコア・ドット）で続かない
+  # ことを要求して、SurfaceFlinger のレイヤ表記上のパッケージ境界（`/` `]` `#` 空白等）まで検証する。
   escaped_pkg="$(printf '%s' "${pkg}" | sed 's/[.[\*^$/]/\\&/g')"
   pattern="(^|[^A-Za-z0-9_.])${escaped_pkg}([^A-Za-z0-9_.]|\$)"
 
   # SurfaceView レイヤを優先する（fandhe / Flutter 等の native surface はこちらに現れる）。
   # Android は SurfaceView ごとに "Background for SurfaceView[...]" というコンパニオン
-  # レイヤ（Z 順で SurfaceView の背後に置かれる不透明色埋めレイヤ）を追加で生成する。
-  # これも `SurfaceView` にマッチしてしまい、フォアグラウンド SurfaceView 1 つに対して
-  # 2 レイヤがヒットして一意性チェック（複数候補 fail-closed）を誤って発火させる
-  # （Cursor Bugbot High 指摘、Issue #658）。コンパニオンレイヤを除外し、
+  # レイヤ（SurfaceView の背後の不透明色埋め）を追加で生成し、これも `SurfaceView` に一致して
+  # 一意性チェック（複数候補 fail-closed）を誤発火させる。コンパニオンを除外し、
   # 実際の SurfaceView（presentation 間隔の計測対象）だけを残す。
   sv_matches="$(printf '%s\n' "${list}" | grep -E "${pattern}" | grep -i 'SurfaceView' | grep -vi 'Background for' || true)"
   if [ -n "${sv_matches}" ]; then
@@ -39,9 +32,8 @@ select_surfaceflinger_layer() {
     fallback_matches="$(printf '%s\n' "${list}" | grep -E "${pattern}" || true)"
     [ -n "${fallback_matches}" ] || return 1
     count="$(printf '%s\n' "${fallback_matches}" | grep -c '')"
-    # 複数候補が残る場合、無条件に先頭行を選ぶと背景/Activity ウィンドウ等の
-    # 別レイヤを誤って presentation 計測対象にしうるため、一意に絞れないとして
-    # fail-closed にする（P1 レビュー指摘、Issue #658）。
+    # 複数候補が残る場合、先頭行を選ぶと背景/Activity ウィンドウ等の別レイヤを計測対象にしうる
+    # ため、一意に絞れないとして fail-closed にする。
     [ "${count}" -eq 1 ] || return 3
     layer="${fallback_matches}"
   fi
