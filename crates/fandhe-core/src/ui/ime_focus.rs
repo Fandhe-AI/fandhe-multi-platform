@@ -1,87 +1,46 @@
-//! 複数 `TextFieldWidget` 間のフォーカス・IME 状態遷移の調停実装
-//! （TASK-8.5-S24 / REQ-8、Issue #205）。
+//! 複数 `TextFieldWidget` 間のフォーカス・IME 状態遷移の調停（TASK-8.5-S24 / REQ-8）。
 //!
-//! 親 issue #181（TASK-8.5「IME 統合実装」）の sub-issue 24/30。単一フィールド内の
-//! フォーカス・IME 配線は S8（#189、`text_field.rs` の `apply_input` / `apply_ime` /
-//! `take_ime_requests`）が既に完了しているが、各フィールドは独立にキューを持つのみで、
-//! **フィールド横断の調停者が存在しなかった**。呼び出し側（プラットフォーム層・アプリ層）が
-//! 複数フィールドの `take_ime_requests()` を drain する順序を誤ると、
-//! 「新フィールドの enable が旧フィールドの disable より先に出る」「2 フィールド同時に
-//! IME が有効になる」状態を防げない。本モジュールはその調停をコア側に閉じて提供する。
+//! 各フィールドは独立に `ImeRequest` キューを持つだけなので、呼び出し側が drain 順を誤ると
+//! 「新フィールドの enable が旧フィールドの disable より先に出る」「2 フィールド同時に IME が
+//! 有効になる」を防げない。本モジュールはこの調停をコア側に閉じて提供する
+//! （`docs/architecture/ime-architecture.md` §4.7 の実装契約）。
 //!
-//! `docs/architecture/ime-architecture.md` §4.7 が定める実装契約:
-//!
-//! - 複数テキストフィールド間のフォーカス移動（A → B）では
-//!   **A の `FocusLost` → A の `ImeRequest::SetEnabled(false)` → B の `FocusGained` →
-//!   B の `ImeRequest::SetEnabled(true)`** の順序を保証する
-//! - **同時に 2 つのフィールドが IME 有効になる状態を作らない**
-//! - `set_disabled(true)` がフォーカスを奪う経路も同じ `FocusLost` 相当の
-//!   IME 無効化契約に従う
+//! - フィールド間のフォーカス移動（A → B）では **A の `FocusLost` → A の
+//!   `ImeRequest::SetEnabled(false)` → B の `FocusGained` → B の `ImeRequest::SetEnabled(true)`**
+//!   の順序を保証する。
+//! - **同時に 2 つのフィールドが IME 有効になる状態を作らない**。
+//! - `set_disabled(true)` がフォーカスを奪う経路も同じ `FocusLost` 相当の IME 無効化契約に従う。
 //!
 //! [`ImeFocusCoordinator`] はウィジェットの所有権を持たない（呼び出しごとに
-//! `&mut [&mut TextFieldWidget<S>]` を受け取る）。フォーカスの実 SSOT は各ウィジェットの
-//! `InteractionState::focused` のままであり、coordinator の内部記録はあくまで
-//! 「次にどのフィールドを blur すべきか」を追跡する調停用の索引に過ぎない。
+//! `&mut [&mut TextFieldWidget<S>]` を受け取る）。フォーカスの SSOT は各ウィジェットの
+//! `InteractionState::focused` のままで、内部記録は「次にどのフィールドを blur すべきか」の索引に過ぎない。
 //!
-//! **フォーカス遷移直後の遅延 `Commit` に対するガード**（PR #458 Bugbot 指摘
-//! （High severity）対応）: `TextFieldWidget::apply_ime` 側のフォーカスガード
-//! （`text-input-state-model.md` §4.3・§4.5 手順 0）は「フォーカスを失った
-//! フィールド自身」しか保護しない。A → B のフォーカス移動後に A の IME セッション
-//! 由来の遅延 `Commit` が届いた場合、B は `focused == true` であるためフィールド
-//! 単体のガードはこれを破棄できず、B への誤った入力挿入になってしまう
-//! （`dispatch_ime` は `WidgetId` のみでルーティングし、`ImeEvent` 自体はどの
-//! IME セッション由来かを示すトークンを持たないため、フィールド側だけでは
-//! 判別不能）。本モジュールはこれを [`ImeFocusCoordinator::armed`] という
-//! **`Commit` 専用**のゲートで防ぐ: `fandhe-winit-ime` の既存契約
-//! （「`Commit` の直前には必ず空文字列の `Preedit` が届く」、全プラットフォーム
-//! ソース検証済み — `s9-macos-nstextinputclient-findings.md` §3 表 #5、
-//! `s11-windows-imm32-tsf-findings.md` §3 表 #5、
-//! `s13-linux-ibus-fcitx-findings.md` §3.1 表 #5・§3.2 表 #4）を利用し、
-//! **現在のフォーカス先へ `Preedit` を転送済みの場合のみ**、直後に届く
-//! `Commit` を転送する。ゲートは `focus()` によるフォーカス遷移（初回含む）と
-//! `Disabled` 受信で「未 armed（閉）」に戻り、`Preedit` 転送のたびに「armed（開）」
-//! になり、`Commit` を 1 件消費するたびに再び閉じる（次の `Commit` には新しい
-//! `Preedit` を要求する 1 ショットゲート）。
+//! **遅延 `Commit` の防御（二段構え）**: `ImeEvent` はセッションを示すトークンを持たず、フィールド
+//! 単体のフォーカスガードは `focused == true` の新フィールド B を守れない。A 由来の遅延 `Commit`
+//! が B へ挿入されるのを次の 2 段で防ぐ。
+//! - 第一段: [`ImeFocusCoordinator::dispatch_ime`] は `ImeSessionId` による帰属照合を行い、`focus()`
+//!   が払い出した現在のセッションと一致しない `Enabled` / `Preedit` / `Commit` を破棄する。`focus()` は
+//!   新フィールドの `SetEnabled(true)` 等より前に `ImeRequest::BeginSession` を発行する（§4.8）。
+//! - 第二段: [`ImeFocusCoordinator::armed`] は **`Commit` 専用**の 1 ショットゲート。「`Commit` の
+//!   直前には必ず空の `Preedit` が届く」という全プラットフォームでソース検証済みの契約を使い、現在の
+//!   フォーカス先へ `Preedit` を転送済みの場合のみ直後の `Commit` を転送する。`focus()`（初回含む）と
+//!   `Disabled` で閉じ、`Preedit` 転送で開き、`Commit` を 1 件消費すると閉じる。
+//! - 起点を `Enabled` にしないのは、macOS では `Enabled` が最初の `Preedit` / `Commit` より遅れる・
+//!   届かないことがあり、正当な入力を落とすため（`crates/fandhe-winit-ime/tests/macos_japanese_input.rs`
+//!   の `enabled_event_may_arrive_late_or_be_skipped_before_first_preedit` 参照）。
+//! - `Preedit` はフォーカス中フィールドへ無条件に転送する（誤転送しても一時表示に留まり、`buffer`
+//!   への不可逆な確定挿入を伴わないため）。
+//! - `armed` ゲートは、識別子照合をすり抜けうる Wayland の `Enabled` 後 in-flight バッチ（winit の
+//!   `zwp_text_input_v3` の `done` ハンドラが `ime_allowed` / `serial` を見ない限界）への多層防御として
+//!   残す（残存限界は `ime-known-constraints.md` §3.6）。
 //!
-//! `Enabled` ではなく `Preedit` を起点に選んだのは、`Enabled` がプラットフォームに
-//! よっては最初の `Preedit`/`Commit` より前に届くとは限らないため（macOS は
-//! `Ime::Enabled` 自体が届かない場合すらある。
-//! `crates/fandhe-winit-ime/tests/macos_japanese_input.rs` の
-//! `enabled_event_may_arrive_late_or_be_skipped_before_first_preedit` 参照）。
-//! `Enabled` を起点にすると macOS で正当な `Preedit`/`Commit` を丸ごと
-//! 破棄しかねない。一方 `Preedit`（特に `Commit` 直前の空 `Preedit`）は
-//! 全プラットフォームでソース検証済みの普遍的な前置契約であり、これを
-//! 起点にすれば正当な入力を落とすリスクなく `Commit` のみを狙って保護できる。
-//! `Preedit` 自体はフォーカス中フィールドへ無条件に転送する（`Commit` と異なり
-//! 誤って転送されても一時的な変換中表示に留まり、`buffer` への確定挿入という
-//! 不可逆な副作用を持たないため、多層防御の対象を絞った設計判断）。
+//! 本モジュールは特定プラットフォームへ依存せず、`fandhe-core` の `#![forbid(unsafe_code)]` を維持する。
 //!
-//! **セッション識別子照合 + `armed` ゲートの二段構え**（Issue #587）: 上記
-//! `armed` ゲートは「旧セッションの空 `Preedit` → `Commit` がペアで遅延到着する」
-//! ケースを防げない（旧セッションの `Preedit` 自体がゲートを開けてしまうため）。
-//! [`ImeFocusCoordinator::dispatch_ime`] は `ImeSessionId`（`ime.rs`）による
-//! 帰属照合を `armed` ゲートより前段に置き、`focus()` が払い出した現在の
-//! セッションと一致しないイベント（`Enabled`/`Preedit`/`Commit` いずれも）を
-//! 無条件に破棄する。`focus()` は新フィールドの `SetEnabled(true)` 等より前に
-//! `ImeRequest::BeginSession` を発行し、プラットフォーム層（`fandhe-winit-ime`
-//! 等）へ以降の `ImeEvent` の帰属先を伝える（付け替え規則・プラットフォーム別
-//! 挙動は `ime-architecture.md` §4.8）。`armed` ゲートは撤去せず、識別子照合を
-//! すり抜けうる残存経路（Wayland の `Enabled` 後 in-flight バッチ。winit
-//! `zwp_text_input_v3` の `done` ハンドラが `ime_allowed`/`serial` を見ない
-//! 実装上の限界、`fandhe-winit-ime` doc 参照）に対する多層防御として維持する
-//! （残存限界は `ime-known-constraints.md` §3.6 に記録する）。
+//! **機微情報の露出防止**: [`FocusTransition::events`] は確定文字列を運ぶ `Event::TextFieldChanged`
+//! を含みうる。本モジュール・呼び出し側ともこれをログへそのまま出力しないこと。
 //!
-//! 呼び出し元はプラットフォーム統合レイヤ（S7・S15・S18・S21 等、winit・AppKit・
-//! Win32 IME・IBus/Fcitx 各実装）を想定する。本モジュール自体は特定プラットフォームへ
-//! 依存せず、`fandhe-core` の `#![forbid(unsafe_code)]` を維持する。
-//!
-//! **機微情報の露出防止**（`.claude/rules/security.md`）: [`FocusTransition::events`] は
-//! `Event::TextFieldChanged` を含みうる（確定文字列を運ぶ）。本モジュール・呼び出し側とも
-//! これをログへそのまま出力しないこと。
-//!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠）: プラットフォーム層
-//! への実配線（winit イベントループでの coordinator 使用）・網羅的な結合テスト
-//! （S27 #208 / S28 #209 のスコープ）。
+//! **スコープ外**: winit イベントループでの coordinator 使用の実配線・網羅的な結合テスト
+//! （TASK-8.5-S27/S28、#208）。
 
 use crate::state::Event;
 
@@ -137,7 +96,7 @@ pub struct ImeFocusCoordinator {
     /// 本フィールドを明示的にリセットしない（次の `focus()` が必ず `false` へ
     /// 戻すため無害）。
     armed: bool,
-    /// 現在フォーカス中フィールドに割り当てた IME セッション識別子（Issue #587）。
+    /// 現在フォーカス中フィールドに割り当てた IME セッション識別子。
     /// `focus()` が新フィールドを有効化するたびに払い出し、`blur_all()` /
     /// `set_field_disabled()` でフォーカス記録をクリアする経路と併せてクリアする。
     /// `dispatch_ime` はこの値と一致しない `ImeEvent` を破棄する
@@ -171,7 +130,7 @@ impl ImeFocusCoordinator {
         self.focused
     }
 
-    /// 現在フォーカス中フィールドに割り当てた IME セッション識別子（Issue #587）。
+    /// 現在フォーカス中フィールドに割り当てた IME セッション識別子。
     /// プラットフォーム層の配線・テストでの観測用に公開する。
     pub fn session(&self) -> Option<ImeSessionId> {
         self.session
@@ -253,7 +212,7 @@ impl ImeFocusCoordinator {
         }
 
         // 新セッションを払い出し、新フィールドの SetPurpose/SetEnabled(true) より前に
-        // BeginSession を積む（Issue #587。プラットフォーム層への付け替え規則は
+        // BeginSession を積む（プラットフォーム層への付け替え規則は
         // `ime-architecture.md` §4.8）。
         let session = self.next_session;
         self.next_session = session.next();
@@ -335,34 +294,18 @@ impl ImeFocusCoordinator {
 
     /// `ImeEvent` をルーティングする。
     ///
-    /// `session` は呼び出し元（プラットフォーム層）が当該イベントの帰属セッションと
-    /// して添える `ImeSessionId`（Issue #587、`ime.rs` `ImeSessionId` doc・
-    /// `ime-architecture.md` §4.8 参照）。`Disabled` 以外は `self.session()` と
-    /// 一致しない場合（`None` を含む）無条件に破棄する — これが本モジュールの
-    /// 第一段の防御であり、フォーカス遷移直後に旧セッション由来の `Preedit` が
-    /// 「`Commit` 直前の空 `Preedit`」契約を装って `armed` ゲートを開けてしまう
-    /// 経路を、`Preedit` 自体を破棄することで塞ぐ（モジュール doc「セッション
-    /// 識別子照合 + `armed` ゲートの二段構え」参照）。
-    ///
-    /// `Enabled` / `Preedit` / `Commit` はフォーカス中フィールドのみへ届ける
-    /// （フォーカスなしなら破棄する。`apply_ime` 自身が持つフォーカスガードと
-    /// 二重の防御になる）。`Disabled` は全フィールドへ配る（§4.6 の
-    /// 「フォーカス状態によらず composition を必ずクリアする」冪等クリーンアップ
-    /// 契約に一致する。フォーカスが記録とずれていても取りこぼさないための設計。
-    /// セッション不問で必ず処理する — Wayland 等でセッション帰属が不確かな
-    /// タイミングでも composition のクリーンアップだけは取りこぼさないため）。
-    ///
-    /// **`Commit` 専用ゲート**（モジュール doc「フォーカス遷移直後の遅延 `Commit`
-    /// に対するガード」参照、セッション照合の第二段防御）: `Commit` は、直近で
-    /// フォーカス中フィールドへ `Preedit` を転送済み（`armed == true`）の場合の
-    /// みさらに転送する。`focus()` によるフォーカス遷移直後・`Disabled` 受信
-    /// 直後はゲートが閉じており、旧フィールド由来の遅延 `Commit` を取りこぼす
-    /// 前に破棄する。`Preedit` 自体はゲート対象外で（セッション照合を通過すれば）
-    /// 常にフォーカス中フィールドへ転送し、転送するたびにゲートを開く副作用を
-    /// 持つ。`Enabled` はゲートに影響しない（macOS では `Enabled` が最初の
-    /// `Preedit`/`Commit` より前に届くとは限らない・届かないことすらあるため、
-    /// `Enabled` を起点にすると正当な入力を丸ごと落としかねない。モジュール doc
-    /// 参照）。
+    /// - `session`: 呼び出し元が添える帰属セッション（`ime.rs` `ImeSessionId` doc・
+    ///   `ime-architecture.md` §4.8 参照）。`Disabled` 以外は `self.session()` と一致しない場合
+    ///   （`None` を含む）無条件に破棄する。旧セッションの `Preedit` が `armed` ゲートを開ける
+    ///   経路を塞ぐ第一段の防御。
+    /// - `Enabled` / `Preedit` / `Commit` はフォーカス中フィールドのみへ届ける（フォーカスなしなら
+    ///   破棄。`apply_ime` のフォーカスガードと二重の防御）。
+    /// - `Disabled` はセッション不問で全フィールドへ配る（§4.6 の冪等クリーンアップ契約。
+    ///   フォーカス記録のずれやセッション帰属が不確かな Wayland 等でも取りこぼさないため）。
+    /// - `Commit` は直近でフォーカス中フィールドへ `Preedit` を転送済み（`armed == true`）の
+    ///   場合のみ転送する（第二段の防御）。`focus()` 直後・`Disabled` 直後はゲートが閉じている。
+    ///   `Preedit` はゲート対象外で、転送するたびにゲートを開く。`Enabled` はゲートに影響しない
+    ///   （モジュール doc 参照）。
     pub fn dispatch_ime<S: 'static>(
         &mut self,
         fields: &mut [&mut TextFieldWidget<S>],
@@ -396,8 +339,8 @@ impl ImeFocusCoordinator {
 
         if session != self.session {
             // 旧セッション（または帰属不明 = None）由来のイベントは、フォーカス
-            // 先が一致していても破棄する（Issue #587 の核心。この判定がなければ
-            // 旧セッションの空 Preedit が armed ゲートを開けてしまう）。
+            // 先が一致していても破棄する（この判定がなければ旧セッションの
+            // 空 Preedit が armed ゲートを開けてしまう）。
             return events;
         }
 
@@ -405,9 +348,8 @@ impl ImeFocusCoordinator {
             if !self.armed {
                 // ゲートが閉じている（フォーカス遷移直後・Disabled 直後、または
                 // 既に 1 件消費済み）間に届いた Commit は旧セッション由来の遅延
-                // イベントとみなして破棄する（Bugbot #458 指摘対応。フィールド
-                // 単体のフォーカスガードでは `focused == true` の新フィールドを
-                // 保護できないための coordinator 側の多層防御）。
+                // イベントとみなして破棄する（フィールド単体のフォーカスガードでは
+                // `focused == true` の新フィールドを保護できないための多層防御）。
                 return events;
             }
             // 1 ショット: この Commit を消費したらゲートを再び閉じる
@@ -460,8 +402,7 @@ mod tests {
         // §4.7 順序契約: 旧フィールドの SetEnabled(false) が新フィールドの
         // SetEnabled(true) より必ず前に来ること。新フィールドの FocusGained は
         // `SetPurpose(現在の purpose)` → `SetEnabled(true)` の順で要求する
-        // （S23 / #204、`text_field.rs::apply_input` の doc 参照。マージで
-        // 取り込まれた挙動）。
+        // （`text_field.rs::apply_input` の doc 参照）。
         assert_eq!(
             transition.requests,
             vec![
@@ -644,9 +585,9 @@ mod tests {
 
     #[test]
     fn dispatch_ime_discards_stale_commit_after_focus_transition_before_preedit() {
-        // Bugbot #458 指摘（High severity）の再現ケース: A → B へフォーカスが
-        // 移った直後、B が自身の `Preedit` を受け取るより先に A の IME セッション
-        // 由来の遅延 `Commit` が届いた場合、B へ誤って適用されないことを検証する。
+        // A → B へフォーカスが移った直後、B が自身の `Preedit` を受け取るより先に
+        // A の IME セッション由来の遅延 `Commit` が届いた場合、B へ誤って適用されない
+        // ことを検証する。
         let mut a = field(24, "a", "");
         let mut b = field(25, "b", "");
         let mut coordinator = ImeFocusCoordinator::new();
@@ -795,7 +736,7 @@ mod tests {
         let mut coordinator = ImeFocusCoordinator::new();
 
         // 初回フォーカスは旧フィールドが存在しないため SetPurpose → SetEnabled(true)
-        // のみ（S23 / #204、`text_field.rs::apply_input` の doc 参照）。
+        // のみ（`text_field.rs::apply_input` の doc 参照）。
         {
             let mut fields: Vec<&mut TextFieldWidget<FormState>> = vec![&mut a, &mut b, &mut c];
             let t1 = coordinator.focus(&mut fields, WidgetId::from_raw(17));
@@ -914,7 +855,7 @@ mod tests {
 
     #[test]
     fn focus_issues_distinct_session_ids_and_emits_begin_session_before_enable() {
-        // Issue #587 受入基準の前提: focus() が払い出す ImeSessionId はフォーカス
+        // 前提: focus() が払い出す ImeSessionId はフォーカス
         // 遷移ごとに異なり、BeginSession は SetEnabled(false)（旧フィールドが
         // ある場合）の直後・SetPurpose/SetEnabled(true) より前に積まれる。
         let mut a = field(36, "a", "");
@@ -936,7 +877,7 @@ mod tests {
     #[test]
     fn dispatch_ime_discards_events_without_session() {
         // フォーカス中でも session が現在のセッションと一致しない（ここでは
-        // None）イベントは破棄する（Issue #587。プラットフォーム層がセッション
+        // None）イベントは破棄する（プラットフォーム層がセッション
         // 帰属を特定できなかったイベントを誤って適用しないための契約）。
         let mut a = field(38, "a", "");
         let mut coordinator = ImeFocusCoordinator::new();
@@ -960,7 +901,7 @@ mod tests {
     #[test]
     fn disabled_is_broadcast_regardless_of_session() {
         // Disabled は §4.6 の冪等クリーンアップ契約によりセッション不問で
-        // 全フィールドへ配る（Issue #587 でもこの契約は変更しない）。
+        // 全フィールドへ配る。
         let mut a = field(39, "a", "");
         let mut b = field(40, "b", "");
         let mut coordinator = ImeFocusCoordinator::new();
@@ -980,10 +921,9 @@ mod tests {
 
     #[test]
     fn dispatch_ime_discards_batched_preedit_and_commit_from_previous_session() {
-        // Issue #587 受入基準 1: 旧セッションの「空 Preedit → Commit」がフォーカス
-        // 遷移直後にペアで遅延到着しても、旧来の armed ゲート単独では防げなかった
-        // （旧 Preedit がゲートを開けてしまう）。セッション識別子照合が Preedit
-        // 自体を破棄することで防ぐ（`ime-architecture.md` §4.8）。
+        // 旧セッションの「空 Preedit → Commit」がフォーカス遷移直後にペアで遅延到着
+        // しても、armed ゲート単独では防げない（旧 Preedit がゲートを開けてしまう）。
+        // セッション識別子照合が Preedit 自体を破棄することで防ぐ（`ime-architecture.md` §4.8）。
         let mut a = field(41, "a", "");
         let mut b = field(42, "b", "");
         let mut coordinator = ImeFocusCoordinator::new();

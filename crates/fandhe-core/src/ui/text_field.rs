@@ -1,133 +1,79 @@
-//! テキストフィールドウィジェットの状態・イベント処理実装
-//! （TASK-8.3-S14 / REQ-8、Issue #109）。
+//! テキストフィールドウィジェットの状態・イベント処理（TASK-8.3-S14 / REQ-8）。
 //!
-//! `super::label`（ラベル・テキスト、Issue #106）が採った判断（既存 main の
-//! 公開 API のみに依存する自己完結実装とし、`text_input::TextInput` との型統合は
-//! 別作業に委ねる）を踏襲し、[`Widget<S>`] を実装する最小のテキストフィールド
-//! ウィジェット型 [`TextFieldWidget`] として実装する（`measure` / `paint` は
-//! 暫定実装）。
+//! [`Widget<S>`] を実装する最小のテキストフィールド [`TextFieldWidget`]（`measure` / `paint` は
+//! 暫定実装）。既存の公開 API のみに依存する自己完結実装で、`text_input::TextInput` との型統合は
+//! 行わない。
 //!
-//! テキストフィールドはラベル・テキストと異なりインタラクティブ要素であり、
-//! 以下を設計判断とする。
-//!
-//! - 編集中の一時的 UI 状態（編集バッファ・カーソル位置）はアプリ状態 `S` には含めない
-//!   （設計文書 §3 二層モデル。`super::widget` モジュール doc 参照）。確定値のみ
-//!   [`crate::state::Event::TextFieldChanged`] 経由で `S` へブリッジする。
-//! - カーソル操作・挿入・削除はすべて **char 単位**で行う（byte index を使わず、
-//!   「こんにちは」等マルチバイト文字列で panic しない。panic を API 契約にしない、
-//!   `.claude/rules/coding-rust.md` 準拠）。
+//! - 編集バッファ・カーソル位置はアプリ状態 `S` に含めない（設計文書 §3 二層モデル、`super::widget`
+//!   モジュール doc 参照）。確定値のみ [`crate::state::Event::TextFieldChanged`] 経由で `S` へ渡す。
+//! - カーソル位置は **char 単位**で持ち（byte index を使わず、マルチバイト文字列で panic しない）、
+//!   削除・カーソル移動は grapheme cluster 単位で行う（`text_selection.rs` の境界ヘルパー参照）。
 //! - `InsertText` は制御文字（`char::is_control`、改行含む）を除去してから挿入する
-//!   （単一行フィールドの意味論・OWASP A03 系の防御的入力検証、`.claude/rules/security.md`）。
-//! - `Commit`（Enter 相当）は `Event::TextFieldChanged { label, value }` を返すのみで、
-//!   widget 層は `&mut S` に一切触れない（[`super::pointer::PointerDispatcher`] と
-//!   同じブリッジ設計。状態書き換えの単一ソースを `StateStore::dispatch` に保つ）。
-//! - disabled 中・非フォーカス中はすべての編集入力を無視する（`InteractionState` から
-//!   意味論を継承し、独自の入力遮断ロジックを再実装しない）。
-//! - フォーカス喪失（`FocusLost`）時、`buffer` がユーザー編集で変化しており
-//!   （`dirty`）かつ確定値と実際に異なる場合のみ blur-commit として
-//!   `Event::TextFieldChanged` を返す（`buffer != committed_value` の単純な差分
-//!   比較だけでは、`sync_from_state` がフォーカス中も `committed_value` を進める
-//!   ため外部由来の更新とユーザー編集を区別できず、無編集フィールドが古い
-//!   `buffer` で外部更新を上書きしてしまう。`commit_if_changed` の doc 参照）。
-//! - `set_disabled(true)` はフォーカスを奪う前に上記と同じ blur-commit を実行する
-//!   （`InteractionState::set_disabled` が `focused` を無条件でクリアするため、
-//!   先に commit しないとダーティな編集が `TextFieldChanged` を一度も発火せずに
-//!   破棄される）。
+//!   （単一行フィールドの意味論・OWASP A03 の防御的入力検証）。
+//! - `Commit`（Enter 相当）は `Event::TextFieldChanged { label, value }` を返すだけで、widget 層は
+//!   `&mut S` に触れない（[`super::pointer::PointerDispatcher`] と同じブリッジ。書き換えの単一
+//!   ソースを `StateStore::dispatch` に保つ）。
+//! - disabled 中・非フォーカス中はすべての編集入力を無視する（`InteractionState` の意味論を継承）。
+//! - `FocusLost` 時、`buffer` がユーザー編集で変化しており（`dirty`）かつ確定値と実際に異なる場合
+//!   のみ blur-commit として `Event::TextFieldChanged` を返す（`commit_if_changed` の doc 参照）。
+//! - `set_disabled(true)` はフォーカスを奪う前に同じ blur-commit を実行する
+//!   （`InteractionState::set_disabled` が `focused` を無条件でクリアし、編集が破棄されるため）。
 //!
-//! **機微情報の露出防止**（`.claude/rules/security.md`）: `Debug` 実装は編集バッファ・
-//! 確定値の**内容を出力しない**（文字数のみ）。テキストフィールドはパスワード等の
-//! 機微情報を保持しうるため、ログ経由の情報漏えいを防ぐ。
+//! **機微情報の露出防止**: `Debug` 実装は編集バッファ・確定値の**内容を出力しない**（文字数のみ）。
+//! パスワード等を保持しうるため、ログ経由の情報漏えいを防ぐ。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: reconcile パス
-//! （`&mut self` を `Node::Widget` へ届ける経路）は S3 以降も未確立であり、本モジュールの
-//! `sync_from_state` は現時点でユニットテストからのみ駆動される。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `&mut self` を `Node::Widget` へ届ける
+//! reconcile パスが未確立のため、`sync_from_state` はユニットテストからのみ駆動される。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! テキスト選択範囲・`Node::TextField::set` の `WriteFn` 統合・S13 マージ後の型統合。
-//! IME 変換合成（composition）は本 issue（TASK-8.5-S8 / #189）で配線済み（下記参照）。
-//! **grapheme cluster 単位のカーソル処理は TASK-8.5-S26（#207）で実装済み**
-//! （`DeleteBackward` / `DeleteForward` / `MoveCursorLeft` / `MoveCursorRight` の doc
-//! コメント・`text_selection.rs` の grapheme 境界ヘルパー参照）。
+//! ## IME 統合配線（TASK-8.5-S8）
 //!
-//! **S15（Issue #110）の消化状況**: テスト網羅拡充・`WidgetCatalog` への登録は S15 で
-//! 完了した。`catalog.rs` の `text_field` エントリは本モジュールの兄弟型
-//! [`super::text_input::TextInput`] へ接続済み（`TextFieldWidget<S>` 自体との型統合は
-//! 上記スコープ外のまま引き続き未実施）。結合テストは `tests/text_input_widget.rs` に
-//! `TextFieldWidget<S>` の E2E（フォーカス → 入力 → Commit → `StateStore::dispatch`）を
-//! 追加し、本ファイル内ユニットテストと重複する軸は代表ケースに絞った
-//! （モジュール doc・`tests/text_input_widget.rs` 冒頭コメント参照）。
+//! `docs/architecture/text-input-state-model.md` §4.2〜§4.9・§5 不変条件 1〜9 のコンポジション
+//! 状態モデルを本モジュール内に自己完結で実装する（詳細は同文書 §6）。
 //!
-//! ## IME 統合配線（TASK-8.5-S8 / REQ-8、Issue #189）
+//! - [`Composition`][]: 進行中のコンポジション（未確定文字列）。§4.2 の型案どおり
+//!   （`Debug` は文字数のみ出力）。
+//! - [`TextFieldWidget::apply_ime`][]: `ImeEvent` を受け付ける公開 API（§4.3〜§4.6 の状態遷移）。
+//!   プラットフォーム層（`fandhe-winit-ime` 等）がネイティブ IME イベントを `ImeEvent` へ変換して
+//!   呼ぶ（`ime.rs` モジュール doc 参照）。
+//! - [`TextFieldWidget::take_ime_requests`][]: コアからプラットフォーム層への要求を drain する
+//!   最小のキュー（`ime-architecture.md` §4.2 の要求チャネルのコア側実装）。
+//! - `FocusLost` はコンポジションを確定せずローカルに破棄してから blur-commit を行う（preedit は
+//!   `buffer` へ混入しない）。その他 `apply_input` / `set_disabled` / `handle_input` /
+//!   `sync_from_state` / `paint` / `paint_styled` / `measure` への配線は各メソッドの doc を参照。
 //!
-//! `docs/architecture/text-input-state-model.md`（#183）§4.2〜§4.9 が確定した
-//! コンポジション状態モデルを本ウィジェットへ配線する。`composition_display.rs`
-//! （#186）と同じ判断（設計文書 §4.2 のシグネチャ案を一字一句変えずに実装する）を
-//! 踏襲し、[`Composition`] 型を本モジュール内に自己完結で実装している
-//! （設計文書 §4.2〜§4.9・§5 不変条件 1〜9 と 1 対 1 で対応。[`Composition`] 型・
-//! [`apply_ime`][TextFieldWidget::apply_ime]・フォーカスガード・`sync_from_state` の
-//! Composing 中据え置き（§4.9）はいずれも設計契約どおりに実装されている。
-//! 別モジュールへの切り出しは行わない判断。詳細は `text-input-state-model.md` §6 を
-//! 参照）。
+//! **フォーカスガード**（§4.3・§4.5 手順 0・不変条件 8）: `interaction.focused == false` の間に
+//! 届いた `ImeEvent::Preedit` / `ImeEvent::Commit` は破棄する（`buffer` / `cursor` / `dirty` /
+//! `composition` 不変）。`ImeEvent::Disabled` のみ対象外（フォーカスによらず `composition` を
+//! 必ずクリアする）。
 //!
-//! - [`Composition`][]: 進行中のコンポジション（未確定文字列）。`text-input-state-model.md`
-//!   §4.2 の型案をそのまま実装（`Debug` は文字数のみ出力、機微情報マスク）。
-//! - [`TextFieldWidget::apply_ime`][]: `ImeEvent` を受け付ける公開 API（同文書 §4.3〜§4.6
-//!   の状態遷移の実体）。プラットフォーム層（`fandhe-winit-ime` 等、S7・S9〜S22）が
-//!   ネイティブ IME イベントを `ImeEvent` へ変換して呼び出す想定（`ime.rs` モジュール doc
-//!   参照）。
-//! - [`TextFieldWidget::take_ime_requests`][]: コアからプラットフォーム層への要求
-//!   （`ImeRequest::SetEnabled`）を drain する最小のキュー（`ime-architecture.md` §4.2
-//!   が実装形態をプラットフォーム層に委ねる要求チャネルのコア側最小実装）。
-//! - `apply_input` / `set_disabled` / `handle_input` / `sync_from_state` / `paint` /
-//!   `paint_styled` / `measure` への配線は各メソッドの doc コメントを参照。
+//! ## IME オン/オフ・入力目的の公開 API（TASK-8.5-S23）
 //!
-//! **フォーカスガード**（`text-input-state-model.md` §4.3・§4.5 手順 0・不変条件 8）:
-//! `interaction.focused == false` の間に届いた `ImeEvent::Preedit` / `ImeEvent::Commit` は
-//! 破棄する（`buffer` / `cursor` / `dirty` / `composition` 不変）。`ImeEvent::Disabled` の
-//! みこのガードの対象外（フォーカス状態によらず `composition` を必ずクリアする）。
-//!
-//! ## IME オン/オフ・入力目的の公開 API（TASK-8.5-S23 / REQ-8、Issue #204）
-//!
-//! 親 issue #181 の sub-issue 23/30。`ime-architecture.md` §4.2 の入力目的ヒント契約
-//! （`SetPurpose` はコアの公開 API 経由でアプリ側が設定する）を実装する。
-//!
-//! - [`TextFieldWidget::set_ime_purpose`]: `ImePurpose` を設定する公開 API。設計文書の
-//!   例示名は `set_purpose` だが、本モジュールの `ime` 接頭辞系命名（`apply_ime` /
-//!   `take_ime_requests`）に合わせ `set_ime_purpose` とする（意図的な逸脱）。
+//! - [`TextFieldWidget::set_ime_purpose`]: `ImePurpose` を設定する（`ime-architecture.md` §4.2 の
+//!   入力目的ヒント契約）。設計文書の例示名は `set_purpose` だが、`apply_ime` / `take_ime_requests`
+//!   の `ime` 接頭辞系命名に合わせる。
 //! - [`TextFieldWidget::ime_purpose`] / [`TextFieldWidget::ime_enabled`] /
-//!   [`TextFieldWidget::is_composing`]: 現在の IME 状態を読み取る公開 API。
-//!   `is_composing` は `composition.is_some()` を返すのみで、preedit 内容自体は
-//!   公開しない（機微情報の露出防止方針を維持、`.claude/rules/security.md`）。
+//!   [`TextFieldWidget::is_composing`]: 現在の IME 状態の読み取り。`is_composing` は
+//!   `composition.is_some()` を返すだけで、preedit 内容自体は公開しない（機微情報の露出防止）。
 //!
-//! **Password 時のポリシー**（`ime.rs` の `ImeRequest::SetPurpose` doc・
-//! `ime-architecture.md` §9 参照。Bugbot #457 レビュー指摘 1・2 を受け S23 時点の
-//! 実装から変更した）: winit 0.30 系では `set_ime_purpose` が Wayland 以外で no-op の
-//! ため、`ImePurpose::Password` のヒントだけでは IME の学習・予測変換抑止を担保
-//! できない。**S23 時点ではこれを `ImeRequest::SetEnabled(false)` の併送で補っていたが、
-//! `SetEnabled` は Android/iOS ではソフトキーボードの表示/非表示に直結するため、
-//! パスワードフィールドにフォーカスした瞬間にキーボードごと隠れて入力できなくなる
-//! 欠陥があった（Bugbot 指摘 1）。** そのため本モジュールは `ImePurpose::Password` の
-//! フィールドでも `SetEnabled` は他の purpose と同様に扱う（`SetEnabled(false)` は
-//! `FocusLost` / `set_disabled(true)` 等、フィールドが入力対象でなくなる経路でのみ
-//! 発行する）。学習・予測変換の抑止は `SetPurpose(Password)` の意図表明のみに委ね、
-//! ヒントが no-op なプラットフォームでの実現手段（`ime-architecture.md` の各
-//! プラットフォーム節が指す `set_ime_editor_info` 等）はプラットフォーム層に委譲する
-//! （REQ-2 の依存方向 = コアは意図を表明し、機構はプラットフォーム層が選ぶ、を
-//! 強める判断）。
+//! **Password 時のポリシー**（`ime.rs` の `ImeRequest::SetPurpose` doc・`ime-architecture.md` §9
+//! 参照）: winit 0.30 系の `set_ime_purpose` は Wayland 以外で no-op のため、`ImePurpose::Password`
+//! のヒントだけでは IME の学習・予測変換抑止を担保できない。それでも `SetEnabled` は Android/iOS
+//! ではソフトキーボードの表示/非表示に直結し、送るとフォーカスした瞬間にキーボードごと隠れて
+//! 入力できなくなるため、`Password` でも `SetEnabled` は他の purpose と同様に扱う
+//! （`SetEnabled(false)` は `FocusLost` / `set_disabled(true)` 等、入力対象でなくなる経路でのみ
+//! 発行する）。抑止は `SetPurpose(Password)` の意図表明のみに委ね、ヒントが no-op な
+//! プラットフォームでの実現手段（`set_ime_editor_info` 等）はプラットフォーム層が選ぶ
+//! （REQ-2 の依存方向: コアは意図を表明し、機構はプラットフォーム層が選ぶ）。
 //!
-//! 進行中のコンポジションはフォーカス中の `Password` 切替時も引き続き（確定せず）
-//! ローカルに破棄する。ただし `SetEnabled(false)` を送らなくなったことで、破棄した
-//! preedit がその後 `Commit` として遅延到着する可能性が残る（Windows の
-//! `WM_IME_ENDCOMPOSITION` 等、Bugbot 指摘 2）。これを防ぐため
-//! `ime_purpose_switch_guard`（フィールド doc・`apply_ime` の doc 参照）という
-//! ワンショットガードを導入し、破棄直後に届く最初の `Commit` のみを飲み込む。
-//! 複数フィールド間の調停は S24（#205）のスコープであり本 issue では扱わない。
+//! フォーカス中の `Password` 切替でも進行中のコンポジションは（確定せず）ローカルに破棄する。
+//! 破棄した preedit が後で `Commit` として遅延到着しうる（Windows の `WM_IME_ENDCOMPOSITION`
+//! 等）ため、ワンショットガード `ime_purpose_switch_guard` で破棄直後の遅延 `Commit` を飲み込む
+//! （解除条件はフィールド doc・`apply_ime` の doc 参照）。複数フィールド間の調停は `ime_focus.rs` が担う。
 //!
-//! **スコープ外**（本 issue、`out-of-scope-tracking.md` 準拠）: 兄弟型 `TextInput` への
-//! IME 配線・`ImeRequest::SetCursorArea`（S6 #187）・winit `Ime::*` との実接続
-//! （S7 #188）・複数フィールド調停（S24 #205）・preedit 装飾（下線・背景色）の
-//! デザイントークン化。grapheme cluster・サロゲートペアの網羅検証・編集操作の
-//! grapheme 対応は TASK-8.5-S26（#207）で実装済み（上記モジュール doc 参照）。
+//! **スコープ外**: テキスト選択範囲・`Node::TextField::set` の `WriteFn` 統合・兄弟型 `TextInput`
+//! との型統合と IME 配線・`ImeRequest::SetCursorArea` の配線（現在は発行しない、#187）・preedit 装飾
+//! （下線・背景色）のデザイントークン化。`WidgetCatalog` の `text_field` エントリは兄弟型
+//! [`super::text_input::TextInput`] へ接続している。
 
 use crate::state::{Event, ReadFn};
 
@@ -176,7 +122,7 @@ impl std::fmt::Debug for Composition {
     }
 }
 
-/// テキストフィールドへの編集入力を表す列挙（本 issue の核心）。
+/// テキストフィールドへの編集入力を表す列挙。
 ///
 /// 外部由来の生バイト列やキーコードを直接扱わず、意味づけ済みの列挙のみで構成することで
 /// OWASP A03（インジェクション）対策を型レベルで担保する（`widget::InteractionInput` と
@@ -185,13 +131,13 @@ impl std::fmt::Debug for Composition {
 pub enum TextFieldInput {
     /// カーソル位置へ文字列を挿入する（制御文字は挿入前に除去される）。
     InsertText(String),
-    /// カーソル直前の 1 文字を削除する（char 単位、境界では no-op）。
+    /// カーソル直前の grapheme cluster を削除する（境界では no-op）。
     DeleteBackward,
-    /// カーソル直後の 1 文字を削除する（char 単位、境界では no-op）。
+    /// カーソル直後の grapheme cluster を削除する（境界では no-op）。
     DeleteForward,
-    /// カーソルを 1 文字左へ移動する（境界では no-op）。
+    /// カーソルを直前の grapheme cluster 境界へ移動する（境界では no-op）。
     MoveCursorLeft,
-    /// カーソルを 1 文字右へ移動する（境界では no-op）。
+    /// カーソルを直後の grapheme cluster 境界へ移動する（境界では no-op）。
     MoveCursorRight,
     /// カーソルを先頭へ移動する。
     MoveCursorToStart,
@@ -203,11 +149,11 @@ pub enum TextFieldInput {
     Cancel,
 }
 
-/// テキストフィールドウィジェット（TASK-8.3-S14 で新設する自己完結の最小実装）。
+/// テキストフィールドウィジェット（TASK-8.3-S14、自己完結の最小実装）。
 ///
-/// `measure` / `paint` は S13（#108）の基本描画実装がスコープであるため、本 issue では
-/// 状態・イベント処理を単体で検証可能にするための暫定実装（[`super::label::LabelWidget`]
-/// と同様、文字数に応じた素朴な計測・`PaintCommand` への変換のみ）を提供する。
+/// `measure` / `paint` は状態・イベント処理を単体で検証するための暫定実装
+/// （[`super::label::LabelWidget`] と同様、文字数に応じた素朴な計測・`PaintCommand` への
+/// 変換のみ）。
 pub struct TextFieldWidget<S> {
     id: WidgetId,
     /// `Event::TextFieldChanged` へのブリッジに使うラベル（宣言層 `Node::TextField` と
@@ -226,35 +172,33 @@ pub struct TextFieldWidget<S> {
     /// `buffer` が直近の同期以降にユーザー編集で変化したかを表すフラグ。
     ///
     /// `commit_if_changed` の「編集されたか」の判定を `buffer != committed_value` から
-    /// 分離するために導入する（Bugbot 指摘 #362 review comment 3683619206 対応）。
-    /// `sync_from_state` はフォーカス中でも `committed_value` を進めるため、
-    /// 単純な差分比較では「外部由来の `committed_value` 更新」と「ユーザー編集」を
-    /// 区別できず、無編集のフォーカス中フィールドが古い `buffer` で外部更新を
-    /// 上書きしてしまう（stale blur commit）。実際に `handle_input` が `buffer` を
-    /// 変更した場合にのみ `true` にし、`Commit` / `Cancel` / 非編集中の
-    /// `sync_from_state` で `false` へ戻す。
+    /// 分離するために持つ。`sync_from_state` はフォーカス中でも `committed_value` を
+    /// 進めるため、単純な差分比較では外部由来の更新とユーザー編集を区別できず、
+    /// 無編集のフォーカス中フィールドが古い `buffer` で外部更新を上書きしてしまう
+    /// （stale blur commit）。実際に `handle_input` が `buffer` を変更した場合にのみ
+    /// `true` にし、`Commit` / `Cancel` / 非編集中の `sync_from_state` で `false` へ戻す。
     dirty: bool,
     interaction: InteractionState,
     /// 進行中のコンポジション。`None` は非コンポジション中（Idle）を表す
     /// （`text-input-state-model.md` §4.3 のステートマシン、`apply_ime` 参照）。
     composition: Option<Composition>,
     /// コアからプラットフォーム層への `ImeRequest` を保持する最小のキュー。
-    /// プラットフォーム層（S7 以降）が [`Self::take_ime_requests`] で drain する
+    /// プラットフォーム層が [`Self::take_ime_requests`] で drain する
     /// 想定（`ime-architecture.md` §4.2 の要求チャネルのコア側最小実装）。
     pending_ime_requests: Vec<ImeRequest>,
     /// プラットフォーム層から届いた最後の `ImeEvent::Enabled`/`Disabled` を反映する
-    /// **観測値**（S23 / #204）。要求（`ImeRequest::SetEnabled`）を発行したかどうかとは
+    /// **観測値**。要求（`ImeRequest::SetEnabled`）を発行したかどうかとは
     /// 独立しており、プラットフォームからの応答が届くまで反映されない（`apply_ime`
     /// 参照）。Windows は変換確定のたびに `Disabled`→`Enabled` を高頻度に再サイクル
     /// しうる契約（`ime.rs` の `ImeEvent::Enabled`/`Disabled` doc 参照）ため、本フィールドは
     /// 直近 1 件の値のみを保持する単純な観測値である。
     ime_enabled: bool,
-    /// 入力目的ヒント（S23 / #204）。既定は `ImePurpose::Normal`。
+    /// 入力目的ヒント。既定は `ImePurpose::Normal`。
     /// [`Self::set_ime_purpose`] でのみ変更される。
     ime_purpose: ImePurpose,
-    /// Bugbot #457 指摘 2 対応: フォーカス中に `Password` へ切り替えてローカルの
-    /// `composition` を破棄した直後、次に届く `ImeEvent` を 1 件だけガードする
-    /// ワンショットフラグ（`set_ime_purpose` の doc 参照）。
+    /// フォーカス中に `Password` へ切り替えてローカルの `composition` を破棄した直後の
+    /// 遅延 `Commit` を 1 件だけ飲み込むワンショットフラグ（`set_ime_purpose` /
+    /// `apply_ime` の doc 参照）。
     ///
     /// `FocusLost` のフォーカスガード（`interaction.focused == false`）と同じ動機だが、
     /// Password 切替はフォーカスを保ったまま起こるため既存ガードでは防げない。
@@ -263,10 +207,10 @@ pub struct TextFieldWidget<S> {
     /// 戻していても `apply_ime` の `Commit` 腕は `self.cursor` へフォールバックして
     /// 挿入してしまう（防げないと機微情報がパスワードバッファへ混入する）。
     ///
-    /// 常に 1 件で解除されるバウンデッドガードとする（`ime_purpose_switch_guard` を
-    /// 参照する `apply_ime` 側の各腕の doc 参照）。`ImeEvent` に相関トークンがないため
-    /// 「本当に stale か」を厳密には区別できないが、デッドロックしない
-    /// （ガードが無期限に残り続けて以降の正当な入力まで飲み込む）ことを優先する。
+    /// 以降の正当な入力まで飲み込まないよう、次に届いた IME イベントで解除する（非フォーカス中の
+    /// `Preedit` / `Commit` は解除しない。解除条件は `apply_ime` の doc 参照）。`ImeEvent` に相関
+    /// トークンがないため「本当に stale か」は厳密に区別できないが、ガードが残り続けるデッドロックを
+    /// 避けることを優先する。
     ime_purpose_switch_guard: bool,
 }
 
@@ -284,7 +228,7 @@ fn byte_index_at(buffer: &str, char_index: usize) -> usize {
 }
 
 /// 挿入直後のカーソル位置を `buffer` の grapheme cluster 境界へスナップする
-/// （Bugbot #461 指摘対応・TASK-8.5-S26 / #207）。
+/// （TASK-8.5-S26）。
 ///
 /// `InsertText` / `ImeEvent::Commit` はカーソルを挿入した char 数分だけ前進させるが、
 /// 挿入文字列の末尾が `buffer` 内の後続文字（結合文字・地域指標記号・肌色トーン
@@ -386,7 +330,7 @@ impl<S> TextFieldWidget<S> {
     /// 実行してダーティな編集を確定させる。これを行わないと、フォーカス喪失後に
     /// `FocusLost` が来なくなり（`was_focused` が既に `false`）、後続の
     /// `sync_from_state` が編集内容を `TextFieldChanged` を一度も発火せずに
-    /// 破棄してしまう（Bugbot 指摘 #362 review comment 3683619228 対応）。
+    /// 破棄してしまう。
     ///
     /// フォーカスを奪う経路は `FocusLost` 相当のクリーンアップに従い（IME の
     /// コンポジションを確定せず先に破棄し、`ImeRequest::SetEnabled(false)` を
@@ -419,20 +363,15 @@ impl<S> TextFieldWidget<S> {
     /// フォーカス遷移自体が起きず blur-commit も発火しない（意図した設計）。
     ///
     /// IME 統合配線（`ime-architecture.md` §4.7、`text-input-state-model.md` §4.6）:
-    /// `FocusGained` はプラットフォーム層へ `ImeRequest::SetPurpose(self.ime_purpose)` →
-    /// `ImeRequest::SetEnabled(true)` の順で要求する（S23 / #204。purpose が
-    /// プラットフォームへ伝わってから有効化する順序を契約化する）。
-    /// `Password` の場合も含めて常に `SetEnabled(true)` を要求する（Bugbot #457 指摘 1
-    /// 対応。`SetEnabled` は Android/iOS ではソフトキーボードの表示/非表示に直結する
-    /// （`ime-architecture.md` §4.7・§4.9 Android/iOS 節）ため、`Password` フィールドで
-    /// `SetEnabled(false)` を要求するとキーボードごと隠れて入力できなくなる。
-    /// 学習・予測変換の抑止はコアが `SetEnabled` を乗っ取るのではなく `SetPurpose(Password)`
-    /// の意図表明のみで行い、ヒントが no-op なプラットフォームでの実現手段（無効化する
-    /// か等）はプラットフォーム層に委ねる、モジュール doc「Password 時のポリシー」参照）。
-    /// `FocusLost` はコンポジションを**確定せずローカルに破棄**してから既存の
-    /// blur-commit を実行し（フォーカスが外れたフィールドへ preedit を残さない、
-    /// §4.6 のフォーカスガードと対になる防御）、`ImeRequest::SetEnabled(false)` を
-    /// 要求する（フィールド自体が入力対象でなくなるため、こちらは引き続き無効化する）。
+    /// - `FocusGained` はプラットフォーム層へ `ImeRequest::SetPurpose(self.ime_purpose)` →
+    ///   `ImeRequest::SetEnabled(true)` の順で要求する（purpose が伝わってから有効化する順序の契約）。
+    ///   `Password` でも常に `SetEnabled(true)` を要求する（`SetEnabled` は Android/iOS では
+    ///   ソフトキーボードの表示/非表示に直結するため。`ime-architecture.md` §4.7・§4.9、
+    ///   モジュール doc「Password 時のポリシー」参照）。
+    /// - `FocusLost` はコンポジションを**確定せずローカルに破棄**してから既存の
+    ///   blur-commit を実行し（フォーカスが外れたフィールドへ preedit を残さない、
+    ///   §4.6 のフォーカスガードと対になる防御）、`ImeRequest::SetEnabled(false)` を
+    ///   要求する（フィールド自体が入力対象でなくなるため、こちらは無効化する）。
     pub fn apply_input(&mut self, input: InteractionInput) -> Option<Event> {
         let was_focused = self.interaction.focused;
         self.interaction.apply(input);
@@ -455,34 +394,29 @@ impl<S> TextFieldWidget<S> {
         None
     }
 
-    /// プラットフォーム層（S7・S9〜S22）へ送出すべき `ImeRequest` を drain する。
+    /// プラットフォーム層へ送出すべき `ImeRequest` を drain する。
     ///
     /// コアはコールバック・イベントキュー等の実装形態を持たないため、要求は本キューに
     /// 蓄積され、プラットフォーム層が描画ループ等で定期的に本メソッドを呼び出して
-    /// 取り出す想定（`ime-architecture.md` §4.2、`out-of-scope-tracking.md` 準拠で
-    /// 具体的な配信機構は S9 以降に委ねる）。
+    /// 取り出す想定（`ime-architecture.md` §4.2。具体的な配信機構はプラットフォーム層が選ぶ）。
     pub fn take_ime_requests(&mut self) -> Vec<ImeRequest> {
         std::mem::take(&mut self.pending_ime_requests)
     }
 
-    /// 入力目的ヒントを設定する（S23 / #204、`ime-architecture.md` §4.2）。
+    /// 入力目的ヒントを設定する（TASK-8.5-S23、`ime-architecture.md` §4.2）。
     ///
     /// `ime_purpose` を更新し、変更があった場合のみ `ImeRequest::SetPurpose` を
     /// キューへ積む（同値再設定では要求を積まない）。**フォーカス中に呼ばれた場合**は
-    /// 追加で以下を行う（モジュール doc「Password 時のポリシー」参照。Bugbot #457
-    /// 指摘 1・2 対応で S23 時点の実装から変更した）。
+    /// 追加で以下を行う（モジュール doc「Password 時のポリシー」参照）。
     ///
     /// - `Password` へ切替時: 進行中のコンポジションを（確定せず）破棄する。
-    ///   `ImeRequest::SetEnabled(false)` は**もう要求しない**（`SetEnabled` は
-    ///   Android/iOS でソフトキーボードの表示/非表示に直結するため、これを要求すると
-    ///   パスワードフィールドにフォーカスした瞬間にキーボードごと隠れて入力できなく
-    ///   なる、Bugbot 指摘 1）。学習・予測変換の抑止は `ImeRequest::SetPurpose(Password)`
-    ///   の意図表明のみに委ね、ヒントが no-op なプラットフォームでの実現手段は
-    ///   プラットフォーム層に委譲する（REQ-2 の依存方向を強める判断）。
-    ///   代わりに `ime_purpose_switch_guard` を立て、破棄した preedit がその後
-    ///   `Commit` として遅延到着しても `apply_ime` が挿入しないようにする
-    ///   （Bugbot 指摘 2。`FocusLost` の非フォーカスガードでは、フォーカスを保った
-    ///   ままの purpose 切替を防げないため専用ガードが必要、フィールド doc 参照）。
+    ///   `ImeRequest::SetEnabled(false)` は要求しない（Android/iOS でソフトキーボードの
+    ///   表示/非表示に直結し、フォーカスした瞬間にキーボードごと隠れて入力できなくなるため）。
+    ///   学習・予測変換の抑止は `ImeRequest::SetPurpose(Password)` の意図表明のみに委ね、
+    ///   ヒントが no-op なプラットフォームでの実現手段はプラットフォーム層に委譲する。
+    ///   代わりに `ime_purpose_switch_guard` を立て、破棄した preedit がその後 `Commit` として
+    ///   遅延到着しても `apply_ime` が挿入しないようにする（フォーカスを保ったままの切替は
+    ///   `FocusLost` の非フォーカスガードでは防げないため、フィールド doc 参照）。
     /// - `Password` から `Normal`/`Terminal` へ復帰時: 追加の `ImeRequest` は発行しない
     ///   （`SetEnabled(false)` を送っていないため、対称的な再有効化要求も不要）。
     ///
@@ -503,7 +437,7 @@ impl<S> TextFieldWidget<S> {
             // 機微情報の入力目的へ切り替わった時点で、確定していない preedit を
             // 残さない（フォーカス喪失時のガードと同じ防御方針、§4.6 参照）。
             self.composition = None;
-            // Bugbot #457 指摘 2: 破棄した preedit の遅延 Commit を次の 1 件に限り
+            // 破棄した preedit の遅延 Commit を次の 1 件に限り
             // 無視する（フィールド doc・`apply_ime` の各腕の doc 参照）。
             self.ime_purpose_switch_guard = true;
         }
@@ -530,25 +464,22 @@ impl<S> TextFieldWidget<S> {
     }
 
     /// プラットフォーム層から届く IME コンポジションの状態遷移を適用する
-    /// （本 issue の核心。`text-input-state-model.md` §4.3〜§4.6 の配線）。
+    /// （`text-input-state-model.md` §4.3〜§4.6 の配線）。
     ///
     /// フォーカスガード（§4.3・§4.5 手順 0・不変条件 8）: `interaction.focused == false`
     /// の間に届いた `Preedit` / `Commit` は破棄し、`buffer` / `cursor` / `dirty` /
     /// `composition` を一切変更しない。`Disabled` のみこのガードの対象外（フォーカス
     /// 状態によらず `composition` を必ずクリアする、§4.6）。
     ///
-    /// `ime_purpose_switch_guard`（Bugbot #457 指摘 2 対応、フィールド doc・
-    /// `set_ime_purpose` の doc 参照）: `Password` へのフォーカス中切替で破棄した
-    /// preedit の遅延到着を捕まえるワンショットガード。デッドロック（ガードが
-    /// 解除されず以降の正当な入力まで飲み込む）を避けるため、届いた `ImeEvent` の
-    /// 種類を問わず**最初の 1 件で必ず解除する**（`Enabled` は素通し、`Disabled` は
-    /// 元々の処理のみ、`Preedit` は新しいコンポジション開始とみなして素通し、
-    /// `Commit` のみ「破棄すべき遅延応答」として飲み込んで解除する）。
+    /// `ime_purpose_switch_guard`（フィールド doc・`set_ime_purpose` の doc 参照）:
+    /// `Password` へのフォーカス中切替で破棄した preedit の遅延到着を捕まえるワンショット
+    /// ガード。以降の正当な入力まで飲み込まないよう、`Enabled` / `Disabled` と、フォーカス中の
+    /// `Preedit` / `Commit` のいずれかが届いた時点で解除する。飲み込むのは `Commit` だけで、
+    /// `Enabled` / `Preedit` は通常どおり処理し、`Disabled` は元々の処理のみを行う。
     pub fn apply_ime(&mut self, event: ImeEvent) -> Option<Event> {
         match event {
-            // ime_enabled 観測値を true にする（S23 / #204、`ime_enabled` フィールドの
-            // doc 参照）。プラットフォームによっては即時応答ではない（`ImeEvent::Enabled`
-            // の doc 参照）。
+            // ime_enabled 観測値を true にする（`ime_enabled` フィールドの doc 参照）。
+            // プラットフォームによっては即時応答ではない（`ImeEvent::Enabled` の doc 参照）。
             ImeEvent::Enabled => {
                 self.ime_purpose_switch_guard = false;
                 self.ime_enabled = true;
@@ -560,7 +491,7 @@ impl<S> TextFieldWidget<S> {
                     return None;
                 }
                 // 新しいコンポジションの開始は、直前の Password 切替で破棄した
-                // preedit とは無関係な入力とみなしガードを解除する（指摘 2 対応）。
+                // preedit とは無関係な入力とみなしガードを解除する。
                 self.ime_purpose_switch_guard = false;
                 if text.is_empty() {
                     // 空 Preedit はコンポジションのクリアを表す契約（§4.3 表）。
@@ -592,9 +523,9 @@ impl<S> TextFieldWidget<S> {
                     return None;
                 }
                 if self.ime_purpose_switch_guard {
-                    // Bugbot #457 指摘 2: Password 切替で破棄した preedit の遅延 Commit
-                    // （Windows の WM_IME_ENDCOMPOSITION 等）を 1 件だけ飲み込み、
-                    // パスワードバッファへの混入を防ぐ。ワンショットのため即座に解除する。
+                    // Password 切替で破棄した preedit の遅延 Commit（Windows の
+                    // WM_IME_ENDCOMPOSITION 等）を 1 件だけ飲み込み、パスワードバッファへの
+                    // 混入を防ぐ。ワンショットのため即座に解除する。
                     self.ime_purpose_switch_guard = false;
                     return None;
                 }
@@ -602,7 +533,7 @@ impl<S> TextFieldWidget<S> {
                 let sanitized: String = text.chars().filter(|c| !c.is_control()).collect();
                 if sanitized.is_empty() {
                     // 手順 2: 除去後が空なら挿入せず composition のみクリアする
-                    // （dirty は変更しない、Bugbot #439 指摘対応・§4.5 手順 2）。
+                    // （dirty は変更しない、§4.5 手順 2）。
                     self.composition = None;
                     return None;
                 }
@@ -611,8 +542,7 @@ impl<S> TextFieldWidget<S> {
                 let byte_index = byte_index_at(&self.buffer, insert_at);
                 self.buffer.insert_str(byte_index, &sanitized);
                 // 手順 4: カーソルを挿入した文字列の char 数だけ前進させ、後続文字との
-                // 結合で生じた grapheme cluster の途中に落ちないよう境界へスナップする
-                // （Bugbot #461 指摘対応）。
+                // 結合で生じた grapheme cluster の途中に落ちないよう境界へスナップする。
                 let advanced = insert_at + sanitized.chars().count();
                 self.cursor = snap_cursor_forward_to_grapheme_boundary(&self.buffer, advanced);
                 // 手順 5: dirty を立て、既存 commit_if_changed 経路に乗せる
@@ -625,11 +555,11 @@ impl<S> TextFieldWidget<S> {
             ImeEvent::Disabled => {
                 // §4.6: composition のクリアのみを行い、buffer/cursor/dirty は
                 // 再適用・巻き戻ししない（フォーカス状態によらず冪等に適用できる）。
-                // ime_enabled 観測値も false にする（S23 / #204）。
+                // ime_enabled 観測値も false にする。
                 self.composition = None;
                 self.ime_enabled = false;
-                // Bugbot #457 指摘 2: Disabled はセッション終了を意味し、以降に
-                // 届く Commit はこの解除より後の新しいセッションのものとみなせる。
+                // Disabled はセッション終了を意味し、以降に届く Commit は
+                // 新しいセッションのものとみなせるためガードを解除する。
                 self.ime_purpose_switch_guard = false;
                 None
             }
@@ -657,10 +587,10 @@ impl<S> TextFieldWidget<S> {
     /// `dirty` と値の差分比較の**両方**を必要とする。`dirty` のみで判定すると、
     /// 挿入して削除するなど正味の変化がない編集列でも `Commit` のたびに
     /// no-op イベントを発火し `StateStore::dispatch` の version が空更新で
-    /// 進んでしまう。差分比較のみで判定すると（旧実装）、`sync_from_state` が
+    /// 進んでしまう。差分比較のみで判定すると、`sync_from_state` が
     /// フォーカス中も `committed_value` を進める設計のため、外部由来の更新と
     /// ユーザー編集を区別できず stale blur-commit を起こす（`dirty` フィールドの
-    /// doc 参照）。両方を要求することで両方の不整合を防ぐ。
+    /// doc 参照）。
     fn commit_if_changed(&mut self) -> Option<Event> {
         if !self.dirty || self.buffer == self.committed_value {
             // 編集済みでも確定値と一致した（挿入後に取り消す等）場合はダーティ状態を
@@ -676,7 +606,7 @@ impl<S> TextFieldWidget<S> {
         })
     }
 
-    /// 編集入力を処理する（本 issue の核心）。
+    /// 編集入力を処理する。
     ///
     /// disabled 中・非フォーカス中はすべての入力を無視する（フォーカス保持中のみ
     /// 編集可能という設計判断）。`Commit` は `Event::TextFieldChanged` を返し、
@@ -687,8 +617,7 @@ impl<S> TextFieldWidget<S> {
     /// `DeleteForward` / カーソル移動系）を no-op とする（IME がキー入力を占有する
     /// ため、プラットフォーム層の実装差異に対する防御）。`Commit` / `Cancel` は
     /// 既存処理をそのまま実行するが、**既存処理より先に `composition` をクリアする**
-    /// （クリア → 既存処理の順序。`anchor` が新しい `buffer` の意図しない位置を
-    /// 指し続けることを防ぐ、Bugbot #439 指摘対応）。
+    /// （`anchor` が新しい `buffer` の意図しない位置を指し続けることを防ぐ）。
     pub fn handle_input(&mut self, input: TextFieldInput) -> Option<Event> {
         if self.interaction.disabled || !self.interaction.focused {
             return None;
@@ -712,8 +641,7 @@ impl<S> TextFieldWidget<S> {
                 let byte_index = byte_index_at(&self.buffer, self.cursor);
                 self.buffer.insert_str(byte_index, &sanitized);
                 // 挿入した char 数だけ前進させ、後続文字との結合で生じた grapheme
-                // cluster の途中に落ちないよう境界へスナップする（Bugbot #461 指摘
-                // 対応・TASK-8.5-S26 / #207）。
+                // cluster の途中に落ちないよう境界へスナップする。
                 let advanced = self.cursor + sanitized.chars().count();
                 self.cursor = snap_cursor_forward_to_grapheme_boundary(&self.buffer, advanced);
                 self.dirty = true;
@@ -723,9 +651,9 @@ impl<S> TextFieldWidget<S> {
                 if self.cursor == 0 {
                     return None;
                 }
-                // TASK-8.5-S26（#207）: char 1 個ではなく直前の grapheme cluster
-                // 全体を削除する（肌色修飾子つき絵文字・ZWJ 連結絵文字・国旗等の
-                // 分断防止、text_selection.rs のモジュール doc 参照）。
+                // char 1 個ではなく直前の grapheme cluster 全体を削除する
+                // （肌色修飾子つき絵文字・ZWJ 連結絵文字・国旗等の分断防止、
+                // text_selection.rs のモジュール doc 参照）。
                 let boundary = prev_grapheme_boundary(&self.buffer, self.cursor);
                 let start = byte_index_at(&self.buffer, boundary);
                 let end = byte_index_at(&self.buffer, self.cursor);
@@ -739,8 +667,7 @@ impl<S> TextFieldWidget<S> {
                 if self.cursor >= char_count {
                     return None;
                 }
-                // TASK-8.5-S26（#207）: 直後の grapheme cluster 全体を削除する
-                // （`DeleteBackward` と対称の是正）。
+                // 直後の grapheme cluster 全体を削除する（`DeleteBackward` と対称）。
                 let boundary = next_grapheme_boundary(&self.buffer, self.cursor);
                 let start = byte_index_at(&self.buffer, self.cursor);
                 let end = byte_index_at(&self.buffer, boundary);
@@ -749,13 +676,13 @@ impl<S> TextFieldWidget<S> {
                 None
             }
             TextFieldInput::MoveCursorLeft => {
-                // TASK-8.5-S26（#207）: char 1 個ではなく直前の grapheme cluster
-                // 境界へ移動する（カーソルが grapheme 内部に立たない不変条件）。
+                // char 1 個ではなく直前の grapheme cluster 境界へ移動する
+                // （カーソルが grapheme 内部に立たない不変条件）。
                 self.cursor = prev_grapheme_boundary(&self.buffer, self.cursor);
                 None
             }
             TextFieldInput::MoveCursorRight => {
-                // TASK-8.5-S26（#207）: 直後の grapheme cluster 境界へ移動する。
+                // 直後の grapheme cluster 境界へ移動する。
                 self.cursor = next_grapheme_boundary(&self.buffer, self.cursor);
                 None
             }
@@ -839,15 +766,13 @@ impl<S: 'static> Widget<S> for TextFieldWidget<S> {
         self.committed_value = new_value.clone();
         // buffer を追随させるのは「非編集中」または「フォーカス中だがユーザーが
         // まだ何も編集していない（!dirty）」場合のみ。ユーザー編集済み（dirty）の
-        // buffer は上書きしない（ユーザー入力を状態同期で破壊しない、本 issue の
-        // 設計判断）。逆に dirty でなければ、フォーカス中でも安全に外部更新へ
-        // 追随させることで、無編集フィールドが古い buffer を保持し続け
-        // stale blur-commit を起こす不整合を防ぐ（Bugbot 指摘 #362 review comment
-        // 3683619206 対応、`dirty` フィールドの doc 参照）。
+        // buffer は上書きしない（ユーザー入力を状態同期で破壊しない）。逆に dirty で
+        // なければフォーカス中でも外部更新へ追随させ、無編集フィールドが古い buffer を
+        // 保持して stale blur-commit を起こすのを防ぐ（`dirty` フィールドの doc 参照）。
         //
         // `composition.is_some()`（Composing 中）の間は `dirty` の値によらず
-        // `buffer` / `cursor` を変更しない（`text-input-state-model.md` §4.9、
-        // Bugbot #439 指摘対応）。`ImeEvent::Preedit` 自体は `dirty` を立てないため、
+        // `buffer` / `cursor` を変更しない（`text-input-state-model.md` §4.9）。
+        // `ImeEvent::Preedit` 自体は `dirty` を立てないため、
         // この条件がないと固定された `anchor` が外部 sync 後の新しい `buffer` の
         // 意図しない位置を指し、表示合成（§4.4）が破壊されるおそれがある。
         if (!self.interaction.focused || !self.dirty) && self.composition.is_none() {
@@ -855,8 +780,7 @@ impl<S: 'static> Widget<S> for TextFieldWidget<S> {
             // `new_value` が現在の buffer と同一なら書き換えない。カーソル移動
             // （`MoveCursorLeft` 等）は `dirty` を立てないため、無条件に
             // `cursor = len` へ飛ばすとフォーカス中にカーソルを中央へ置いた
-            // ユーザーが、値の変わらない reconcile のたびにカーソル位置を
-            // 失ってしまう（advisor 指摘の再発防止）。
+            // ユーザーが、値の変わらない reconcile のたびにカーソル位置を失う。
             if new_value != self.buffer {
                 self.buffer = new_value;
                 self.cursor = self.buffer.chars().count();
@@ -865,7 +789,7 @@ impl<S: 'static> Widget<S> for TextFieldWidget<S> {
     }
 
     fn measure(&self, available: Measurement) -> Measurement {
-        // 暫定計測（S13 が正式なテキストレイアウトへ置き換える想定、`LabelWidget` を踏襲）。
+        // 暫定計測（`LabelWidget` を踏襲した文字数ベースの近似）。
         // Composing 中は表示合成後（preedit 込み）の char 数で暫定計測する
         // （preedit 分の幅を反映、`text-input-state-model.md` §4.4）。
         let char_count = match &self.composition {
@@ -885,8 +809,7 @@ impl<S: 'static> Widget<S> for TextFieldWidget<S> {
 
     fn paint(&self, _origin: (f32, f32), _size: Measurement) -> Vec<PaintCommand> {
         // Composing 中は CompositionDisplay 経由で PaintCommand::CompositionText を
-        // 出力する（`composition_display.rs` モジュール doc が S8 に委ねていた配線、
-        // `text-input-state-model.md` §4.4）。Idle 時は従来の PaintCommand::Text を維持する。
+        // 出力する（`text-input-state-model.md` §4.4）。Idle 時は PaintCommand::Text。
         match &self.composition {
             Some(composition) => vec![
                 PaintCommand::Rect,
@@ -897,18 +820,12 @@ impl<S: 'static> Widget<S> for TextFieldWidget<S> {
     }
 
     fn hit_test(&self, point: (f32, f32), origin: (f32, f32), size: Measurement) -> bool {
-        // 設計判断: テキストフィールドはラベルと異なりインタラクティブ要素であり、
-        // 矩形内判定を行う（フォーカス取得のためのポインタターゲットとして機能する）。
-        // 右端・下端は半開区間 `[origin, origin + size)` として扱う
-        // （`Rect::contains` / `hit_test::hit_test` が採用する共通のヒットジオメトリ規約に
-        // 揃え、隣接するウィジェットが共有エッジ上の点を両方とも自分のものと
-        // 判定してしまう不整合を防ぐ、Bugbot 指摘 #362 review comment 3683619239 対応）。
+        // インタラクティブ要素として矩形内判定を行う（フォーカス取得のポインタターゲット）。右端・下端は
+        // 半開区間 `[origin, origin + size)`（`Rect::contains` / `hit_test::hit_test` と共通の
+        // 規約。隣接ウィジェットが共有エッジ上の点を両方とも自分のものと判定しないため）。
         //
-        // `interaction.disabled` の間は `false` を返し、無効化されたテキストフィールドを
-        // ポインタ当たり判定の対象から外す（兄弟実装 `TextInput::hit_test` と同じ設計）。
-        // これを怠ると `handle_input` / `apply_input` 側で無効化入力を無視していても、
-        // hit_test の時点で下に重なる他ウィジェットへのヒットを奪ってしまう
-        // （Bugbot 指摘 #362 review, disabled field still receives hits, 対応）。
+        // `interaction.disabled` の間は `false` を返す（兄弟実装 `TextInput::hit_test` と同じ）。
+        // 入力側で無視していても、hit_test で下に重なる他ウィジェットへのヒットを奪わないため。
         if self.interaction.disabled {
             return false;
         }
@@ -1041,12 +958,12 @@ mod tests {
         assert_eq!(field.cursor(), 1);
     }
 
-    // --- TASK-8.5-S26（#207）: grapheme cluster 単位の編集操作 ---
+    // --- TASK-8.5-S26: grapheme cluster 単位の編集操作 ---
 
     #[test]
     fn delete_backward_removes_whole_skin_tone_modifier_emoji_cluster() {
         // 👍🏽 = 👍 + 肌色修飾子の 2 char。DeleteBackward 1 回でクラスタ全体が
-        // 消え、修飾子だけが残って分断されないことを確認する（S8/S23 申し送りの是正）。
+        // 消え、修飾子だけが残って分断されないことを確認する。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(40), "emoji", "a👍🏽b");
         focus(&mut field);
@@ -1139,11 +1056,11 @@ mod tests {
 
     #[test]
     fn insert_text_snaps_cursor_past_grapheme_cluster_formed_with_following_char() {
-        // Bugbot #461 指摘の固定化テスト。カーソル位置 0 の直後には結合文字
+        // カーソル位置 0 の直後には結合文字
         // （U+0301 COMBINING ACUTE ACCENT）+ "x" が続く状態で "e" を挿入すると、
         // "e" + U+0301 が 1 個の grapheme cluster（"é" 相当）を形成する。素朴な
         // char 数前進ではカーソルがそのクラスタの途中（char index 1）に落ちるが、
-        // 本修正により境界（char index 2）へスナップされることを検証する。
+        // 境界（char index 2）へスナップされることを検証する。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(46), "combining", "\u{0301}x");
         focus(&mut field);
@@ -1163,7 +1080,7 @@ mod tests {
 
     #[test]
     fn ime_commit_snaps_cursor_past_grapheme_cluster_formed_with_following_char() {
-        // 上記テストの `ImeEvent::Commit` 版（#207 の指摘箇所 L587-588）。
+        // 上記テストの `ImeEvent::Commit` 版。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(47), "combining", "\u{0301}x");
         focus(&mut field);
@@ -1290,8 +1207,8 @@ mod tests {
     #[test]
     fn commit_after_edit_that_nets_back_to_committed_value_returns_none() {
         // dirty のみで判定すると、挿入して打ち消す等の正味の変化がない編集列でも
-        // Commit のたびに no-op イベントを発火してしまう（advisor 指摘の再発防止。
-        // `commit_if_changed` は `dirty` と値の差分比較の両方を要求する）。
+        // Commit のたびに no-op イベントを発火してしまう（`commit_if_changed` は
+        // `dirty` と値の差分比較の両方を要求する）。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(29), "greeting", "ab");
         focus(&mut field);
@@ -1424,8 +1341,7 @@ mod tests {
     #[test]
     fn sync_from_state_while_focused_but_not_dirty_tracks_external_update() {
         // フォーカス中でもユーザーがまだ何も編集していない（dirty == false）場合は
-        // 外部更新へ追随してよい（Bugbot 指摘 #362 review comment 3683619206 の
-        // 再発防止テスト）。
+        // 外部更新へ追随してよい。
         let mut field =
             TextFieldWidget::new_dynamic(WidgetId::from_raw(26), "greeting", "", read_name);
         focus(&mut field);
@@ -1441,11 +1357,9 @@ mod tests {
 
     #[test]
     fn stale_blur_commit_does_not_overwrite_external_update_when_not_dirty() {
-        // 修正前の再現手順: フォーカス中に何も編集せず（dirty == false）、
-        // sync_from_state で committed_value のみが外部更新へ進んだ状態で
-        // FocusLost が来ても、古い buffer で TextFieldChanged を発火して
-        // 外部更新を上書きしてはならない（Bugbot 指摘 #362 review comment
-        // 3683619206 の再発防止テスト）。
+        // フォーカス中に何も編集せず（dirty == false）、sync_from_state で
+        // committed_value のみが外部更新へ進んだ状態で FocusLost が来ても、
+        // 古い buffer で TextFieldChanged を発火して外部更新を上書きしてはならない。
         let mut field =
             TextFieldWidget::new_dynamic(WidgetId::from_raw(27), "greeting", "初期値", read_name);
         focus(&mut field);
@@ -1499,7 +1413,6 @@ mod tests {
 
     #[test]
     fn hit_test_returns_false_when_disabled_even_if_point_inside_rect() {
-        // Bugbot 指摘 #362 review（disabled field still receives hits）の再発防止テスト。
         // 無効化中は矩形内の点でも hit_test が false を返し、下に重なる別ウィジェットへ
         // ヒットを譲る（兄弟実装 `TextInput` と同じ設計）。
         let mut field: TextFieldWidget<FormState> =
@@ -1517,8 +1430,7 @@ mod tests {
     fn hit_test_excludes_right_and_bottom_closed_edge() {
         // `Rect::contains`（`hit_test::hit_test` が使う共通のヒットジオメトリ）は
         // 半開区間 `[origin, origin + size)` のため、本ウィジェットの矩形内判定も
-        // 右端・下端を含めてはならない（Bugbot 指摘 #362 review comment 3683619239
-        // の再発防止テスト。含めると隣接ウィジェットが共有エッジ上の点を
+        // 右端・下端を含めてはならない（含めると隣接ウィジェットが共有エッジ上の点を
         // 両方とも自分のものと判定してしまう）。
         let field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(28), "greeting", "");
@@ -1615,7 +1527,7 @@ mod tests {
         );
     }
 
-    // TASK-8.5-S8（#189）: IME 統合配線のテスト。
+    // TASK-8.5-S8: IME 統合配線のテスト。
 
     #[test]
     fn preedit_starts_composing_and_updates_in_place() {
@@ -1795,7 +1707,7 @@ mod tests {
 
     #[test]
     fn focus_gained_requests_purpose_then_enable_and_requests_drain() {
-        // S23 / #204: FocusGained は SetPurpose(現在の purpose) → SetEnabled(true) の
+        // FocusGained は SetPurpose(現在の purpose) → SetEnabled(true) の
         // 順で要求する（既定 purpose は Normal のため SetEnabled(true)）。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(307), "greeting", "ab");
@@ -1915,7 +1827,7 @@ mod tests {
             height: 20.0,
         };
 
-        // Idle 時は従来どおり PaintCommand::Text。
+        // Idle 時は PaintCommand::Text。
         assert_eq!(
             field.paint((0.0, 0.0), size),
             vec![
@@ -1962,7 +1874,7 @@ mod tests {
         assert!(!output.contains("秘密の未確定文字列"));
     }
 
-    // TASK-8.5-S23（#204）: IME オン/オフ・入力モード状態の公開 API のテスト。
+    // TASK-8.5-S23: IME オン/オフ・入力モード状態の公開 API のテスト。
 
     #[test]
     fn ime_enabled_tracks_enabled_and_disabled_events() {
@@ -2012,10 +1924,10 @@ mod tests {
 
     #[test]
     fn focus_gained_with_password_purpose_does_not_disable_ime() {
-        // Bugbot #457 指摘 1 対応: SetEnabled は Android/iOS でソフトキーボードの
-        // 表示/非表示に直結するため、Password フィールドでも SetEnabled(false) を
-        // 発行しない（発行するとフォーカスした瞬間にキーボードが隠れて入力できなく
-        // なる。モジュール doc「Password 時のポリシー」参照）。
+        // SetEnabled は Android/iOS でソフトキーボードの表示/非表示に直結するため、
+        // Password フィールドでも SetEnabled(false) を発行しない（発行するとフォーカス
+        // した瞬間にキーボードが隠れて入力できなくなる。モジュール doc「Password 時の
+        // ポリシー」参照）。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(403), "greeting", "");
         field.set_ime_purpose(ImePurpose::Password);
@@ -2051,7 +1963,7 @@ mod tests {
             "Password 切替時に未確定 preedit を残さない"
         );
         assert_eq!(field.buffer(), "ab", "確定挿入は行わない");
-        // Bugbot #457 指摘 1 対応: SetEnabled(false) はもう発行しない。
+        // Password でも SetEnabled(false) は発行しない。
         assert_eq!(
             field.take_ime_requests(),
             vec![ImeRequest::SetPurpose(ImePurpose::Password)]
@@ -2068,8 +1980,7 @@ mod tests {
 
         field.set_ime_purpose(ImePurpose::Normal);
 
-        // SetEnabled(false) を送っていないため、対称的な再有効化要求も不要
-        // （Bugbot #457 指摘 1 対応）。
+        // SetEnabled(false) を送っていないため、対称的な再有効化要求も不要。
         assert_eq!(
             field.take_ime_requests(),
             vec![ImeRequest::SetPurpose(ImePurpose::Normal)]
@@ -2078,7 +1989,7 @@ mod tests {
 
     #[test]
     fn late_commit_after_switching_to_password_is_discarded() {
-        // Bugbot #457 指摘 2: フォーカス中に Password へ切り替えて preedit を破棄した
+        // フォーカス中に Password へ切り替えて preedit を破棄した
         // 直後、プラットフォームから遅延到着した Commit（Windows の
         // WM_IME_ENDCOMPOSITION 等）はパスワードバッファへ挿入されてはならない。
         let mut field: TextFieldWidget<FormState> =
@@ -2104,7 +2015,7 @@ mod tests {
     #[test]
     fn commit_after_guard_consumed_still_inserts_normally() {
         // late_commit ガードはワンショットであり、以降の正当な Commit まで
-        // 飲み込んでは（Bugbot 指摘 1 の再発を防ぐため）ならない。
+        // 飲み込んではならない。
         let mut field: TextFieldWidget<FormState> =
             TextFieldWidget::new_static(WidgetId::from_raw(410), "greeting", "ab");
         focus(&mut field);
@@ -2190,9 +2101,9 @@ mod tests {
         assert!(output.contains("Password"));
     }
 
-    // 以下、TASK-8.5-S27（#208）が追加する状態モデル・コンポジションの棚卸しテスト。
+    // 以下、状態モデル・コンポジションの棚卸しテスト（TASK-8.5-S27）。
     // `docs/architecture/text-input-state-model.md` §4.3 遷移表・§5 不変条件を軸に、
-    // S4〜S8・S23 が既に配線したテストの欠落セルを補う（プロダクションコードは無変更）。
+    // 他のテストが覆わないセルを補う。
 
     #[test]
     fn idle_direct_commit_inserts_at_cursor_without_preceding_preedit() {
