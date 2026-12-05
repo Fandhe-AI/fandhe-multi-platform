@@ -1,6 +1,6 @@
-//! window-management の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1334）。ウィンドウの位置・大きさ・最前面を依頼し、読み戻しで確かめる。
+//! window-management の機能 crate（REQ-21 / TASK-21.4）。ウィンドウの位置・大きさ・最前面を依頼し、読み戻しで確かめる。
 //!
-//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`window_management_show_effect`）と、DOM 出力の画面に wasm32 版の effect を渡す `fandhe-web-dom`（Web 実装は本 crate の `web.rs`、#1485）。
+//! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`window_management_show_effect`）と、DOM 出力の画面に wasm32 版の effect を渡す `fandhe-web-dom`（Web 実装は本 crate の `web.rs`）。
 //! 書き込みと読み戻しは描画層の `fandhe_runtime::HostView`（`request_window` / `window_state`）で行い、その口に無い最前面と作業領域だけを
 //! macOS・Windows の OS 実装が読む。Web（PWA の窓）は `moveTo` / `resizeTo` と `window` の値で読み書きする。
 //! iOS・Android は対応表で対象外のため `Unsupported`。
@@ -32,7 +32,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_window_management;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::WindowManagementError;

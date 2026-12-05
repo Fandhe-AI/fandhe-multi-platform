@@ -1,4 +1,4 @@
-//! Android 向け予定追加実装（Issue #1226、#1187）。`driver.rs` の effect ドライバから呼ばれ、Java の
+//! Android 向け予定追加実装。`driver.rs` の effect ドライバから呼ばれ、Java の
 //! `CalendarHelper.request(Activity, id, title, ...)`（static）を JNI で呼んでカレンダーアプリの編集画面
 //! （`ACTION_INSERT`）を開く。権限は使わない。結果は Java の `nativeOnCalendarResult` が
 //! `driver::bridge`（pull 型）へ非同期に届ける（`outcome_from_android_code` で契約の結果へ写す）。

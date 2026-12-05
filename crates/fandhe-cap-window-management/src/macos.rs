@@ -1,4 +1,4 @@
-//! macOS 向けウィンドウ管理の読み取り（Issue #636、親 #127）。
+//! macOS 向けウィンドウ管理の読み取り。
 //! `macos/fandhe_macos_window_management.m`（窓の `level` と、窓がいる画面の `visibleFrame`。
 //! `build.rs` が macOS ターゲットでコンパイルする）を
 //! `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` は呼び出し 1 つずつに閉じる。

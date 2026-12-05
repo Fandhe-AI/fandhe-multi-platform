@@ -1,4 +1,4 @@
-//! Android 向け端末・アプリの真正性証明（Issue #677 で骨格、#678 で実体。親 #132 の b-android）。
+//! Android 向け端末・アプリの真正性証明。
 //! `driver` の Android 経路から、ドライバのワーカースレッド（`app-attest`）で呼ばれ、
 //! `AppAttestHelper.random` / `AppAttestHelper.attest`（static）を `fandhe_platform_android::with_activity_class` 経由の同期 JNI で呼ぶ。
 //! Java 側は `AppAttestHelper`（AndroidKeyStore の EC 鍵 + `setAttestationChallenge` の Key Attestation）。
@@ -16,7 +16,7 @@
 //!
 //! 期限は呼び出しに渡す残り時間で、Java が単調時計で確かめる（期限後に届いた成功は捨てて 1 を返す）。
 //! Activity の作り直しでは Rust 側の保留記録を `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）が呼ぶ） が捨てる
-//! （`android.rs` から配線済み。要求 id は単調に増えるので、古い要求の完了が新しい要求を消費しない）。
+//! （`driver` の `register_teardown` が登録する。要求 id は単調に増えるので、古い要求の完了が新しい要求を消費しない）。
 //! 鍵は要求ごとに一意の alias で作り、Java が finally で削除する。前回プロセスの残りは初回に掃除する。
 //!
 //! 守る範囲: 1 プロセス内の要求と完了の順序、失敗を成功値へ畳まないこと、鍵エントリの解放、

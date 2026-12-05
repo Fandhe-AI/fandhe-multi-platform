@@ -1,24 +1,22 @@
-//! Phase 11（親 #127）型サンプル「ウィンドウ管理」（Issue #636）の effect ドライバ。
+//! 型サンプル「ウィンドウ管理」の effect ドライバ。
 //! `fandhe_core::screens::window_management_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::WindowManager` で位置・大きさ・最前面の変更を依頼して、
 //! 毎フレーム読み戻した実際の状態が目標に一致したら成功として `CompletionSender` 経由で返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
-//! 契約（依頼と完了の分離・全画面中の拒否・エラー種別・守る範囲）の SSOT は
-//! `contract` のモジュール doc。
+//! 契約（依頼と完了の分離・全画面中の拒否・エラー種別・守る範囲）の SSOT は `contract` のモジュール doc。
 //!
-//! Web（wasm32）は `web.rs` の `WebWindowManager`（#638。#1485 で `fandhe-web-dom` から移した）を返す。
-//! wasm32 の画面 effect は DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、毎フレームの
-//! 描画ループが無いため、確認待ちと平常時の読み直しを `web.rs` の `setTimeout` で刻み、期限は `performance.now()` で測る
-//! （`std::time::Instant` は wasm32 で panic するため、下の `drive` は native に限る）。判定（`plan`・`reached`・`confirm_step`）と写像（`observed_from`・`to_failure`）は共有する。
+//! Web（wasm32）は `web.rs` の `WebWindowManager` を返す。wasm32 の画面 effect は DOM 出力
+//! （`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、毎フレームの描画ループが無いため、
+//! 確認待ちと平常時の読み直しを `web.rs` の `setTimeout` で刻み、期限は `performance.now()` で測る
+//! （`std::time::Instant` は wasm32 で panic するため、下の `drive` は native に限る）。
+//! 判定（`plan`・`reached`・`confirm_step`）と写像（`observed_from`・`to_failure`）は共有する。
 //!
 //! # 実装
 //!
-//! 書き込みと viewport 情報の読み戻しは描画層の口（`HostView::request_window` / `window_state`、
-//! Issue #1326）で行う（[`ViewportWindowManager`]）。その口に無い「最前面の読み戻し」と「今いる画面の
-//! 作業領域」だけを OS 別の [`NativeReads`] が読む（macOS は `macos.rs`、
-//! Windows は `windows.rs`）。
-//! [`platform_window_management`] は全 OS の最終形で、後続の子は触らない。iOS・Android は対応表で `n-a` のため
-//! `UnsupportedWindowManager` 固定。
+//! 書き込みと viewport 情報の読み戻しは描画層の口（`HostView::request_window` / `window_state`）で行う
+//! （[`ViewportWindowManager`]）。その口に無い「最前面の読み戻し」と「今いる画面の作業領域」だけを
+//! OS 別の [`NativeReads`] が読む（macOS は `macos.rs`、Windows は `windows.rs`）。
+//! iOS・Android は対応表で `n-a` のため [`platform_window_management`] は `UnsupportedWindowManager` 固定。
 //!
 //! # スレッド・再描画
 //!
@@ -57,7 +55,7 @@ use fandhe_runtime::request_slot;
 #[cfg(not(target_arch = "wasm32"))]
 const IDLE_REFRESH: Duration = Duration::from_secs(1);
 
-/// egui の viewport 情報に無い 2 つの読み取り（OS 別実装）。Windows は #637 が実装するまで使われない。
+/// egui の viewport 情報に無い 2 つの読み取り（OS 別実装）。
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) trait NativeReads: Send + Sync {
@@ -142,8 +140,8 @@ impl<S, R: NativeReads> WindowManager for ViewportWindowManager<'_, S, R> {
     }
 }
 
-/// 現在のプラットフォームに応じた `WindowManager` 実装を返す。全 OS の最終形（後続の子は触らない）。
-/// iOS・Android は対応表で `n-a`。Web は `web.rs` の `WebWindowManager`（#638、#1485）。
+/// 現在のプラットフォームに応じた `WindowManager` 実装を返す。
+/// iOS・Android は対応表で `n-a`。Web は `web.rs` の `WebWindowManager`。
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "windows")),
     allow(unused_variables)
@@ -692,7 +690,7 @@ mod tests {
         apply_all(state, &rx);
     }
 
-    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる（#1485）。
+    /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
         let src = include_str!("driver.rs");
@@ -703,7 +701,7 @@ mod tests {
         assert!(cfg.starts_with("target_arch = \"wasm32\")]"), "{cfg}");
     }
 
-    /// Web の提供範囲（移動・サイズ変更はできるが最前面はできない）で最前面を頼むと、依頼を出さずに非対応で返す（#1485）。
+    /// Web の提供範囲（移動・サイズ変更はできるが最前面はできない）で最前面を頼むと、依頼を出さずに非対応で返す。
     #[test]
     fn plan_refuses_always_on_top_when_only_move_resize_is_supported() {
         let snap = WindowSnapshot {
@@ -725,7 +723,7 @@ mod tests {
         );
     }
 
-    /// 期限を一致より先に判定し、期限後の一致は失敗、読めない値は一致しない（#1485 で Web の経路から共有へ移した）。
+    /// 期限を一致より先に判定し、期限後の一致は失敗、読めない値は一致しない。
     #[test]
     fn confirm_step_checks_deadline_before_match() {
         let frame = |x, y, w, h| WindowFrame {

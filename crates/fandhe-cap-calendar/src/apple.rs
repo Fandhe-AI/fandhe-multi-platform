@@ -1,4 +1,4 @@
-//! macOS / iOS 向け予定追加実装（Issue #1224・#1225）。`driver.rs` の
+//! macOS / iOS 向け予定追加実装。`driver.rs` の
 //! iOS / macOS 経路から呼ばれ、
 //! EventKit 実装（`apple/fandhe_apple_calendar.m`、`build.rs` が
 //! コンパイル・リンクする。iOS は main queue で
@@ -7,7 +7,7 @@
 //! （`fandhe-cap-biometric-auth` の `apple.rs` と同型、coding-rust.md の FFI 例外規定準拠）。
 //!
 //! `.m` 側の完了から [`fandhe_rust_calendar_outcome`] が呼ばれ、`driver::bridge`
-//! へ結果を置く（pull 型）。結果コード → 結果の写像は `driver.rs`::outcome_from_code`
+//! へ結果を置く（pull 型）。結果コード → 結果の写像は `driver.rs` の `outcome_from_code`
 //! に一本化する。件名・日時はログへ出力しない（security.md A09）。
 
 use std::ffi::CString;
@@ -57,7 +57,7 @@ pub(crate) fn present(request_id: u64, draft: &EventDraft) -> bool {
 }
 
 /// `.m` 側の完了から呼ばれる `extern "C"` 関数。コードの解釈は
-/// `driver.rs`::outcome_from_code`。任意スレッドから呼ばれてよい
+/// `driver.rs` の `outcome_from_code`。任意スレッドから呼ばれてよい
 /// （`bridge` は `Mutex`）。画面への反映は毎フレームの `drive_callback` が行う。
 ///
 /// iOS では EventKitUI の delegate が egui の `update` 外から呼ぶため、結果を置いた後に

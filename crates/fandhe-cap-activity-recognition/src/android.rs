@@ -1,4 +1,4 @@
-//! Android 向け行動認識実装（Issue #1127、親 #124。骨格は #1126）。`driver` の
+//! Android 向け行動認識実装。`driver` の
 //! Android 経路から egui スレッドで呼ばれ、`ActivityRecognitionHelper.start(Activity)` /
 //! `read(Activity)` / `stop(Activity)`（static）を同期 JNI で呼んで最新値を pull する
 //! （継続配信の pull 型。要求 id・`RequestSlot` は使わない）。Java 側は `ActivityRecognitionHelper`

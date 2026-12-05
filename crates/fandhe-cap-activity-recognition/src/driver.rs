@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #124、Issue #613）「行動認識（歩行・乗車等）」の effect ドライバ。
+//! 「行動認識（歩行・乗車等）」の effect ドライバ。
 //! `fandhe_core::screens::activity_recognition_show`（端末依存ゼロ）の `wanted` の立ち上がりで
 //! `crate::contract::ActivityRecognizer::start`、立ち下がりで `stop` を呼び、
 //! 購読中は [`READ_INTERVAL`] ごとに `read` して結果を注入する（`registry.rs` の `effect` 区画から
@@ -12,9 +12,8 @@
 //! 期限は単調時計（`Instant`）由来のミリ秒だけで測り、期限の起点はこのドライバの
 //! [`FirstReadingDeadline`] だけが持つ（OS 側に別の期限を持たせない）。許可待ちは数えない。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。Windows は `windows.rs`、
-//! iOS は `ios.rs`、Android は `android.rs`
-//! （Issue #1127）、macOS・Linux は `UnsupportedActivityRecognizer`。
+//! dispatch（[`implementation`]）は Windows が `windows.rs`、
+//! iOS が `ios.rs`、Android が `android.rs`、macOS・Linux が `UnsupportedActivityRecognizer`。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -133,7 +132,7 @@ static RESUME_EPOCH: AtomicU64 = AtomicU64::new(0);
 /// 背景中か。背景中は期限を進めない。
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
-/// 背景遷移を記録する。iOS の実装（#614）が `ios.rs` の C ABI 受け口から呼ぶ。
+/// 背景遷移を記録する。iOS（`ios.rs`）と Android（`android.rs`）の実装が、それぞれの受け口から呼ぶ。
 #[cfg(any(target_os = "ios", target_os = "android", test))]
 pub(crate) fn note_backgrounded() {
     BACKGROUND.store(true, Ordering::SeqCst);

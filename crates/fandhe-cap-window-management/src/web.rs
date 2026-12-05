@@ -1,4 +1,4 @@
-//! window-management の Web 経路（親 #127、Issue #638。#1485 で `fandhe-web-dom` から機能 crate へ移した）。
+//! window-management の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //! - 同期の入口 [`WebWindowManager`]: `driver::platform_window_management()` の wasm32 分岐が返す。`#[fandhe::main]`

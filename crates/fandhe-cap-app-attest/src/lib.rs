@@ -1,4 +1,4 @@
-//! app-attest の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。端末・アプリの真正性証明（Android の Key Attestation）。
+//! app-attest の機能 crate（REQ-21 / TASK-21.4）。端末・アプリの真正性証明（Android の Key Attestation）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`app_attest_effect`）。Android のみ実装（`AppAttestHelper` の static を JNI で呼ぶ）で、
 //! 他の OS は `Unsupported`。Activity の作り直しと画面の破棄では登録表（`fandhe_runtime::teardown`）が `reset_pending_tracking` を呼ぶ。
@@ -23,7 +23,7 @@ mod error;
 
 pub use contract::*;
 pub use driver::{platform_app_attest, reset_pending_tracking};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::AppAttestError;
