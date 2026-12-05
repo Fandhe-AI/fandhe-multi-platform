@@ -1,13 +1,9 @@
-//! Phase 11 の拡充ループ型サンプル「システム音量」（親 #166、Issue #785）。
-//! 既定の出力の音量と消音状態を表示し、「＋」「－」で 1 段階ずつ変える 1 画面。
-//! `FANDHE_PROXY_APP=volume_control_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod volume_control_show;` と対）。
+//! 型サンプル「システム音量」。既定の出力の音量と消音状態を表示し、「＋」「－」で 1 段階ずつ変える 1 画面。
+//! `FANDHE_PROXY_APP=volume_control_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの
-//! 置き場」節の制約どおり）。OS への要求と読み戻しは機能 crate の effect ドライバ
-//! （`fandhe-cap-volume-control` の `driver.rs`）が [`take_step`] / [`wants_read`] で観測し、[`begin`] →
-//! [`finish_step`] / [`apply_read`] / [`expire`] で結果を注入する。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。
+//! OS への要求と読み戻しは機能 crate の effect ドライバ（`fandhe-cap-volume-control` の `driver.rs`）が
+//! [`take_step`] / [`wants_read`] で観測し、[`begin`] → [`finish_step`] / [`apply_read`] / [`expire`] で結果を注入する。
 //!
 //! # 嘘の成功を避ける
 //!

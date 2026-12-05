@@ -1,14 +1,11 @@
-//! Phase 11 の拡充ループ型サンプル「TSV 読み込み」（親 #979、Issue #980）。
-//! 「TSV を選ぶ」→ OS 標準の「開く」ダイアログ（`screens::file_pick` と同じ
+//! 型サンプル「TSV 読み込み」。「TSV を選ぶ」→ OS 標準の「開く」ダイアログ（`screens::file_pick` と同じ
 //! `PickPhase`/世代番号の状態機械）→ [`crate::tsv::parse_tsv`] で解析 → 行数・列数・
 //! 先頭数行を表示する 1 画面。ファイル選択が使えない環境向けに、同梱のサンプル TSV
 //! （[`SAMPLE_TSV`]）を解析するボタンも置く。`FANDHE_PROXY_APP=tsv_import` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod tsv_import;` と対）。
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない）。実際のダイアログ表示・
-//! バイト列の取得は本モジュール外（
-//! `fandhe-cap-file-picker` の `tsv_import.rs`）が [`take_request`] で要求を観測し [`finish_import`] で
+//! **端末依存はゼロ**（`fandhe-device` を import しない）。ダイアログ表示・バイト列の取得は
+//! `fandhe-cap-file-picker` の `tsv_import.rs` が [`take_request`] で要求を観測し [`finish_import`] で
 //! 結果を注入する。橋渡しの実体（`bridge`・effect ドライバ）は `screens::file_pick` と
 //! 共有する（`fandhe-cap-file-picker` の `driver.rs` の `PickHooks` 参照）。`FANDHE_PROXY_APP` で起動する
 //! 画面は 1 つだけのため、同じプロセスで file_pick と tsv_import の両方が動くことはない
@@ -16,8 +13,7 @@
 //!
 //! # 成功・キャンセル・失敗・0 行を混同しない理由
 //!
-//! `file_pick`/`tts_speak` と同じ再発防止方針: 0 行（データが無いだけ）・
-//! UTF-8 でない・使えない環境を「成功」に丸めると、ユーザーは自分の TSV が
+//! 0 行（データが無いだけ）・UTF-8 でない・使えない環境を「成功」に丸めると、ユーザーは自分の TSV が
 //! 読めているのか区別できない（A08 対策）。本画面は成功（1 行以上）・0 行・
 //! キャンセル・失敗を別々の文言・別々のフィールド（`status`/`error`）に書き分ける。
 //!

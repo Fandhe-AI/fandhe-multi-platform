@@ -1,29 +1,22 @@
-//! Phase 11（端末機能の拡充ループ、親 #112）型サンプル「USB 機器」（Issue #505）。
-//! 画面を開くと接続中の USB 機器（ベンダー ID・製品 ID・製品名）を OS から 1 回読んで一覧にし、
+//! 型サンプル「USB 機器」。画面を開くと接続中の USB 機器（ベンダー ID・製品 ID・製品名）を OS から 1 回読んで一覧にし、
 //! 「再取得」で読み直す 1 画面。`FANDHE_PROXY_APP=usb_device_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod usb_device_show;` と対）。機器は開かず、読み書きも扱わない。
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。機器は開かず、読み書きも扱わない。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 呼び出しは
-//! `fandhe-cap-usb-device` の `driver.rs` が [`take_request`] で要求を観測し
-//! [`finish_read`] で結果を注入する（`audio_devices_show.rs` と同型の状態機械）。
+//! `fandhe-cap-usb-device` の `driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する。
 //!
-//! 全対象 OS の状態・文言をここで確定済みで、後続の OS 実装（#506 / #507 / #508）は本画面を
-//! 触らない。画面モードは [`ListMode`]:
+//! 全対象 OS の状態・文言をここで確定済みで、後続の OS 実装は本画面を触らない。画面から OS を cfg で判定しない
+//! （共通コアに target cfg を持ち込まない）。画面モードは [`ListMode`]:
 //!
 //! - [`ListMode::System`]（既定）: 起動時に 1 回読み、`Idle` の間「再取得」を出す
-//! - [`ListMode::BrowserPicker`]（Web 専用。#508 が [`UsbDeviceShowState::browser_picker`] で
-//!   マウントする）: WebUSB / WebHID は利用者操作（user activation）が要るため起動時に要求を立てず、
-//!   「USB 機器を選ぶ」「HID 機器を選ぶ」の 2 ボタンを常に出す（Web の Screen は初期状態から 1 回
-//!   だけ組み立てられ静的なため）。選択ダイアログを閉じた場合は [`ReadFailure::Cancelled`] で、
-//!   失敗にせず status 側へ出す（契約表 10）
-//!
-//! 画面から OS を cfg で判定しない（共通コアに target cfg を持ち込まない）。
+//! - [`ListMode::BrowserPicker`]（Web 専用。`fandhe-web-dom` が [`UsbDeviceShowState::browser_picker`] でマウントする）:
+//!   WebUSB / WebHID は利用者操作（user activation）が要るため起動時に要求を立てず、「USB 機器を選ぶ」「HID 機器を選ぶ」の
+//!   2 ボタンを常に出す（Web の Screen は初期状態から 1 回だけ組み立てられ静的なため）。選択ダイアログを閉じた場合は
+//!   [`ReadFailure::Cancelled`] で、失敗にせず status 側へ出す（契約表 10）
 //!
 //! # 0 件と失敗の区別
 //!
-//! 0 件は成功として [`EMPTY_STATUS`] を出し、失敗とは別物（契約表 6）。失敗・キャンセルでは前回の
-//! 一覧を残さない。
+//! 0 件は成功として [`EMPTY_STATUS`] を出し、失敗とは別物（契約表 6）。失敗・キャンセルでは前回の一覧を残さない。
 //!
 //! ```text
 //! Idle --「再取得」/ 選ぶ--> Requested, generation += 1
@@ -277,7 +270,7 @@ pub fn current_screen(state: &UsbDeviceShowState) -> Screen<UsbDeviceShowState> 
     let mut screen = Screen::new(TITLE)
         .dynamic_text(status_text)
         .error_text(error_text);
-    // 操作を前、長い一覧を最後に置く（窓外へ出てもボタンへ届く。Issue #77）。
+    // 操作を前、長い一覧を最後に置く（窓外へ出てもボタンへ届く）。
     match state.mode {
         ListMode::System if state.phase == ReadPhase::Idle => {
             screen = screen.button(READ_BUTTON_ID, READ_LABEL, read);

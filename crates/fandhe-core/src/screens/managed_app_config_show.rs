@@ -1,17 +1,14 @@
-//! Phase 11（端末機能の拡充ループ、親 #185）型サンプル「MDM の管理アプリ設定」（Issue #944）。
-//! 「管理設定を読む」ボタン → MDM が配った管理アプリ設定のうち固定 3 キー（真偽・整数・文字列）を
-//! 1 回読み、キーごとの状態を表示する 1 画面。`FANDHE_PROXY_APP=managed_app_config_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod managed_app_config_show;` と対）。
+//! 型サンプル「MDM の管理アプリ設定」。「管理設定を読む」ボタン → MDM が配った管理アプリ設定のうち
+//! 固定 3 キー（真偽・整数・文字列）を 1 回読み、キーごとの状態を表示する 1 画面。
+//! `FANDHE_PROXY_APP=managed_app_config_show` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは
-//! `crates/fandhe-cap-managed-app-config/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
-//! （`device_info_show.rs` と同型の状態機械）。キー名は `fandhe-device` 側の定数が SSOT で、
-//! 二重管理を避けるため画面には書かない。
+//! `crates/fandhe-cap-managed-app-config/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する。
+//! キー名は `fandhe-device` 側の定数が SSOT で、二重管理を避けるため画面には書かない。
 //!
-//! 全対象 OS（macOS / iOS / Android）の文言・状態をここで確定済みで、後続の OS 実装は本画面を
-//! 触らない。
+//! 全対象 OS（macOS / iOS / Android）の文言・状態をここで確定済みで、後続の OS 実装は本画面を触らない。
 //!
 //! # 設定なしと失敗の区別
 //!

@@ -1,13 +1,10 @@
-//! Phase 11 の拡充ループ型サンプル「画面の明るさ」（親 #126、Issue #633）。
-//! アプリが前面にいる間だけ、スライダーで画面輝度を上書きし、「元に戻す」で解除する 1 画面。
-//! `FANDHE_PROXY_APP=screen_brightness_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod screen_brightness_show;` と対）。
+//! 型サンプル「画面の明るさ」。アプリが前面にいる間だけ、スライダーで画面輝度を上書きし、「元に戻す」で解除する 1 画面。
+//! `FANDHE_PROXY_APP=screen_brightness_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの
-//! 置き場」節の制約どおり）。OS への要求・読み戻しは機能 crate の effect ドライバ
+//! 置き場」節）。OS への要求・読み戻しは機能 crate の effect ドライバ
 //! （`fandhe-cap-screen-brightness` の `driver.rs`）が [`take_request`] で要求を取り、[`mark_applying`] →
-//! [`finish`] / [`apply_read`] で結果を注入する（`wake_lock_toggle` と同型）。
+//! [`finish`] / [`apply_read`] で結果を注入する。
 //!
 //! # 嘘の成功を避ける
 //!
@@ -31,7 +28,7 @@ pub const CLEAR_BUTTON_ID: WidgetId = WidgetId::from_raw(2);
 /// 「読み直す」ボタンの `WidgetId`。
 pub const RELOAD_BUTTON_ID: WidgetId = WidgetId::from_raw(3);
 
-/// スライダーの下限（真っ暗で操作不能になるのを避ける。親 #126 の決定）。
+/// スライダーの下限（真っ暗で操作不能になるのを避ける）。
 pub const SLIDER_MIN: f32 = 0.1;
 /// スライダーの上限。
 pub const SLIDER_MAX: f32 = 1.0;

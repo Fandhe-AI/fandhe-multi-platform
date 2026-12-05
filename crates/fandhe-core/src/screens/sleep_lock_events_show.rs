@@ -1,8 +1,6 @@
-//! Phase 11（端末機能の拡充ループ、親 #167）型サンプル「スリープ・ロックの通知」（Issue #810）。
-//! 「受け取りを始める」で OS のスリープ・復帰・画面の消灯と点灯・ロックと解除の通知を購読し、
-//! 受信順の番号つきで直近 8 件と種類ごとの回数を出す 1 画面。`FANDHE_PROXY_APP=sleep_lock_events_show`
-//! で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod sleep_lock_events_show;` と対）。
+//! 型サンプル「スリープ・ロックの通知」。「受け取りを始める」で OS のスリープ・復帰・画面の消灯と点灯・ロックと解除の
+//! 通知を購読し、受信順の番号つきで直近 8 件と種類ごとの回数を出す 1 画面。`FANDHE_PROXY_APP=sleep_lock_events_show`
+//! で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節）。OS 呼び出しは
@@ -11,7 +9,7 @@
 //! device の型はドライバが本画面の鏡像の型へ写す。
 //!
 //! **起動時には購読しない**（ボタン起点）。全対象 OS の状態・文言をここで確定済みで、後続 OS の
-//! 実装（Android: #811）は本画面を触らない。表示は [`SupportView`]（OS が知らせる種類と読める状態）で
+//! 実装は本画面を触らない。表示は [`SupportView`]（OS が知らせる種類と読める状態）で
 //! 決め、OS 名では分岐しない。OS ごとの違い:
 //! macOS はロックを取れず今の状態も読めない、Windows は画面の消灯・点灯を取れずロック状態は読める、
 //! Android はスリープとロックした瞬間を取れず画面とロックの状態は読める。

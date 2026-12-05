@@ -1,39 +1,24 @@
-//! Phase 11 の拡充ループ（親 #1023）型サンプル「音声認識」（Issue #1024）。
-//! 「話す」ボタン → 聞き取り中（経過秒数を表示）→「停止」ボタンまたは
-//! [`MAX_LISTEN_MS`] 到達で自動停止 → 認識結果の文字列・「聞き取れませんでした」・
-//! 「キャンセルしました」・失敗理由・Unsupported を表示する 1 画面。
-//! `FANDHE_PROXY_APP=speech_recognize` で選ばれ、`crates/fandhe-gallery/src/
-//! screens/registry.rs` の `effect` 区画から呼ばれる（`screens/mod.rs` の
-//! `pub mod speech_recognize;` と対）。
+//! 型サンプル「音声認識」。「話す」ボタン → 聞き取り中（経過秒数を表示）→「停止」ボタンまたは [`MAX_LISTEN_MS`] 到達で自動停止 →
+//! 認識結果の文字列・「聞き取れませんでした」・「キャンセルしました」・失敗理由・Unsupported を表示する 1 画面。
+//! `FANDHE_PROXY_APP=speech_recognize` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
-//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の聞き取り開始・停止・権限確認は
-//! 本モジュール外（`fandhe-cap-speech-recognition` の
-//! `driver.rs`）が [`take_start_request`]/[`take_stop_request`] で要求を
-//! 観測し [`finish_listen`] で結果を注入する（`mic_record.rs`「端末依存はゼロ」節と
-//! 同じ構造。macOS/Windows は認識開始・完了が非同期に届くため、`fandhe-cap-speech-recognition`
-//! の effect ドライバは `SpeechRecognizer` トレイトを通さず本状態機械へ直接書き戻す契約になる、
-//! `fandhe-cap-speech-recognition` の `contract` の doc 参照）。
+//! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの置き場」節）。聞き取り開始・停止・
+//! 権限確認は `fandhe-cap-speech-recognition` の `driver.rs` が [`take_start_request`]/[`take_stop_request`] で要求を観測し
+//! [`finish_listen`] で結果を注入する。macOS/Windows は認識開始・完了が非同期に届くため、ドライバは `SpeechRecognizer` トレイトを
+//! 通さず本状態機械へ直接書き戻す（`fandhe-cap-speech-recognition` の `contract` の doc 参照）。
 //!
 //! # 経過秒数は画面側の時刻で表示する（OS からの継続 push は受けない）
 //!
-//! [`tick`] は effect ドライバが毎フレーム実測した経過ミリ秒（dt）を渡して呼ぶ
-//! 純関数で、OS 側からの継続的な通知は前提にしない（`mic_record::tick` と同じ
-//! 「継続 push 型ではなく画面側で時間を進める」設計）。[`MAX_LISTEN_MS`] に達したら
-//! 本関数自身が [`ListenPhase::StopRequested`] へ進め、明示的な「停止」ボタン操作と
-//! 同じ経路で終了させる（Rust 側と OS 側（macOS の `dispatch_after`、Windows の
-//! `recv_timeout`）の期限を [`MAX_LISTEN_MS`] という単一の定数で揃える、
-//! `device-bridge-contracts.md` 「期限・キャンセル」節参照）。
+//! [`tick`] は effect ドライバが毎フレーム実測した経過ミリ秒（dt）を渡して呼ぶ純関数で、OS 側からの継続的な通知は前提にしない。
+//! [`MAX_LISTEN_MS`] に達したら本関数自身が [`ListenPhase::StopRequested`] へ進め、明示的な「停止」ボタン操作と同じ経路で終了させる。
+//! Rust 側と OS 側（macOS の `dispatch_after`、Windows の `recv_timeout`）の期限は [`MAX_LISTEN_MS`] の 1 定数で揃える
+//! （`device-bridge-contracts.md`「期限・キャンセル」節）。
 //!
 //! # 「停止」ボタンの意味（[`ListenOutcome`] の三値）
 //!
-//! 「停止」は「話し終わった」の合図として OS に結果の確定を求める。確定した文字列が
-//! あれば [`ListenOutcome::Recognized`]、無ければ [`ListenOutcome::NoMatch`] になる。
-//! 権限確認中など、まだ聞き始めていない段階の停止・OS 側の利用者キャンセルは
-//! [`ListenOutcome::Cancelled`]（正常な利用者操作であり失敗ではないため、
-//! [`FAILED_PREFIX`] を付けた `error` ではなく通常色の `status` へ載せる、
-//! `mic_record.rs::RecordOutcome::Cancelled` と同型）。停止を失敗として見せる経路は
-//! 作らない（`fandhe-cap-speech-recognition` の `contract` の doc 参照）。
+//! 「停止」は「話し終わった」の合図として OS に結果の確定を求め、確定した文字列があれば [`ListenOutcome::Recognized`]、無ければ
+//! [`ListenOutcome::NoMatch`] になる。権限確認中など、まだ聞き始めていない段階の停止・OS 側の利用者キャンセルは [`ListenOutcome::Cancelled`]
+//! （正常な利用者操作で失敗ではないため、[`FAILED_PREFIX`] を付けた `error` ではなく通常色の `status` へ載せる）。停止を失敗として見せる経路は作らない。
 //!
 //! ```text
 //! Idle --「話す」--> Requested, generation += 1
@@ -44,10 +29,8 @@
 //!   --finish_listen（世代が一致する完了のみ反映）--> Idle + 結果表示
 //! ```
 //!
-//! 世代番号（`generation`）は [`take_start_request`]/[`finish_listen`] の照合に使う
-//! （`mic_record::MicRecordState` と同じ判断）。停止操作
-//! （[`request_stop`]/[`take_stop_request`]/[`mark_stopping`]）は世代を進めない
-//! （同じ聞き取りセッションの継続のため）。
+//! 世代番号（`generation`）は [`take_start_request`]/[`finish_listen`] の照合に使う。停止操作
+//! （[`request_stop`]/[`take_stop_request`]/[`mark_stopping`]）は同じ聞き取りセッションの継続のため世代を進めない。
 
 use crate::{Screen, WidgetId};
 

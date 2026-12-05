@@ -1,28 +1,18 @@
-//! Phase 11 の拡充ループ（親 #953）型サンプル「マイク録音」（Issue #954）。
-//! 「録音開始」ボタン → 録音中（経過秒数を表示）→「停止」ボタンまたは
-//! [`MAX_RECORD_MS`] 到達で自動停止 → 結果（サイズ・mime・長さ）または失敗理由・
-//! Unsupported を表示する 1 画面。`FANDHE_PROXY_APP=mic_record` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod mic_record;` と対）。
+//! 型サンプル「マイク録音」。「録音開始」ボタン → 録音中（経過秒数を表示）→「停止」ボタンまたは
+//! [`MAX_RECORD_MS`] 到達で自動停止 → 結果（サイズ・mime・長さ）または失敗理由・Unsupported を表示する
+//! 1 画面。`FANDHE_PROXY_APP=mic_record` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の録音開始・停止・権限確認は
-//! 本モジュール外（`fandhe-cap-mic-record` の effect ドライバ、`driver.rs`）が
-//! [`take_start_request`]/[`take_stop_request`] で要求を観測し [`finish_record`] で
-//! 結果を注入する（`biometric_check.rs`「認証した・キャンセル・使えない・失敗を
-//! 混同しない理由」と同じ構造。マイク録音は権限確認・録音完了が非同期に届くため、
-//! `fandhe-cap-mic-record` の effect ドライバは `MicRecorder` トレイトを通さず本状態機械へ直接書き戻す
-//! 契約になる、`fandhe-cap-mic-record` の `contract` の doc 参照）。
+//! 「新規画面ファイルの置き場」節）。録音開始・停止・権限確認は `fandhe-cap-mic-record` の
+//! effect ドライバ（`driver.rs`）が [`take_start_request`]/[`take_stop_request`] で要求を観測し
+//! [`finish_record`] で結果を注入する。権限確認・録音完了が非同期に届くため、ドライバは
+//! `MicRecorder` トレイトを通さず本状態機械へ直接書き戻す（`fandhe-cap-mic-record` の `contract` の doc 参照）。
 //!
 //! # 経過秒数は画面側の時刻で表示する（OS からの継続 push は受けない）
 //!
-//! [`tick`] は effect ドライバが毎フレーム実測した経過ミリ秒（dt）を渡して呼ぶ
-//! 純関数で、OS 側からの継続的な通知は前提にしない（`tilt_ball::step` と同じ
-//! 「継続 push 型ではなく画面側で時間を進める」設計）。[`MAX_RECORD_MS`] に達したら
-//! 本関数自身が [`RecordPhase::StopRequested`] へ進め、明示的な「停止」ボタン操作と
-//! 同じ経路で終了させる（Rust 側と OS 側（ネイティブの `recordForDuration:`）の
-//! 期限を [`MAX_RECORD_MS`] という単一の定数で揃える、`device-bridge-contracts.md`
-//! 「期限・キャンセル」節参照）。
+//! [`tick`] は effect ドライバが毎フレーム実測した経過ミリ秒（dt）を渡して呼ぶ純関数で、OS 側からの継続的な通知は前提にしない。
+//! [`MAX_RECORD_MS`] に達したら本関数自身が [`RecordPhase::StopRequested`] へ進め、明示的な「停止」ボタン操作と同じ経路で終了させる。
+//! Rust 側と OS 側（ネイティブの `recordForDuration:`）の期限は [`MAX_RECORD_MS`] の 1 定数で揃える（`device-bridge-contracts.md`「期限・キャンセル」節）。
 //!
 //! ```text
 //! Idle --「録音開始」--> Requested, generation += 1
@@ -33,10 +23,8 @@
 //!   --finish_record（世代が一致する完了のみ反映）--> Idle + 結果表示
 //! ```
 //!
-//! 世代番号（`generation`）は [`take_start_request`]/[`finish_record`] の照合に使う
-//! （`biometric_check::BiometricCheckState` と同じ判断）。停止操作
-//! （[`request_stop`]/[`take_stop_request`]/[`mark_stopping`]）は世代を進めない
-//! （同じ録音セッションの継続のため）。
+//! 世代番号（`generation`）は [`take_start_request`]/[`finish_record`] の照合に使う。停止操作
+//! （[`request_stop`]/[`take_stop_request`]/[`mark_stopping`]）は同じ録音セッションの継続のため世代を進めない。
 
 use crate::{Screen, WidgetId};
 
@@ -51,10 +39,8 @@ pub const MAX_RECORD_MS: u64 = 30_000;
 
 /// 待機中の案内。
 pub const IDLE_STATUS: &str = "待機";
-/// 権限確認中に利用者がキャンセルした際の案内（`biometric_check::CANCELLED_STATUS`
-/// と同型。キャンセルは正常な利用者操作であり失敗ではないため、[`FAILED_PREFIX`]
-/// を付けた `error` ではなく通常色の `status` へ載せる、Issue #954/#959 レビュー
-/// 指摘「Cancel shown as recording failure」対応）。
+/// 権限確認中に利用者がキャンセルした際の案内。キャンセルは正常な利用者操作であり失敗ではないため、
+/// [`FAILED_PREFIX`] を付けた `error` ではなく通常色の `status` へ載せる。
 pub const CANCELLED_STATUS: &str = "キャンセルしました";
 /// 内部エラー・Unsupported 時の案内の接頭辞（`{接頭辞}{エラー文字列}` の形で表示する）。
 pub const FAILED_PREFIX: &str = "失敗しました: ";
@@ -89,10 +75,9 @@ pub struct RecordSummary {
     pub duration_ms: u64,
 }
 
-/// [`finish_record`] へ渡す正常系の結果（`biometric_check::AuthOutcome` と同型）。
+/// [`finish_record`] へ渡す正常系の結果。
 /// 「録音できた」と「利用者が権限確認中にキャンセルした」（正常な操作）を区別し、
-/// 後者を [`FAILED_PREFIX`] 付きの `error` へ畳まないための型（Issue #954/#959
-/// レビュー指摘「Cancel shown as recording failure」対応）。
+/// 後者を [`FAILED_PREFIX`] 付きの `error` へ畳まないための型。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordOutcome {
     /// 録音できた。
@@ -468,8 +453,7 @@ mod tests {
     #[test]
     fn finish_record_cancelled_sets_status_without_error() {
         // 権限確認中のキャンセルは正常な利用者操作であり、`FAILED_PREFIX` 付きの
-        // `error` ではなく通常色の `status` へ載せる（Issue #954/#959 レビュー
-        // 指摘「Cancel shown as recording failure」対応）。
+        // `error` ではなく通常色の `status` へ載せる。
         let mut state = MicRecordState::default();
         start_recording(&mut state);
         mark_recording(&mut state);

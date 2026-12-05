@@ -1,18 +1,15 @@
-//! Phase 11（端末機能の拡充ループ、親 #169）型サンプル「動画の撮影」（Issue #821）。
-//! 撮影画面で動画を撮り、撮れた動画の長さ・寸法・ファイルサイズを表示する 1 画面。
-//! `FANDHE_PROXY_APP=video_capture_show` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod video_capture_show;` と対）。
+//! 型サンプル「動画の撮影」。撮影画面で動画を撮り、撮れた動画の長さ・寸法・ファイルサイズを表示する 1 画面。
+//! `FANDHE_PROXY_APP=video_capture_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しは
 //! 本モジュール外（`fandhe-cap-video-capture` の driver.rs）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_capture`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の子 issue（#822・#823・#824）はこのファイルを触らない。
+//! ここで定義するため、OS ごとの実装はこのファイルを触らない。
 //! Web はファイル入力経由で「撮った動画」か「既存の動画」かを区別できないため、
 //! [`ClipOrigin::Received`]（「受け取った動画」）で表示する。
 //!
 //! Windows は OS の撮影 UI が無いため、アプリが組む撮影パネル（準備完了・録画中のボタン）を
-//! `Running` 中の画面に出す（Issue #1150）。パネルの状態（[`PanelPhase`]）は OS 層（ワーカー）が
+//! `Running` 中の画面に出す。パネルの状態（[`PanelPhase`]）は OS 層（ワーカー）が
 //! 観測した事実を effect が [`set_panel`] で写したもので、ボタンは命令（[`PanelCommand`]）を
 //! 立てるだけ。状態を進めるのは OS の観測であり、画面側では進めない。
 //!

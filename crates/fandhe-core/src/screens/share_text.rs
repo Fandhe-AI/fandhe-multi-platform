@@ -1,21 +1,16 @@
-//! Phase 11（端末機能の拡充ループ、親 #896）型サンプル「共有」（Issue #897）。
-//! テキスト欄 + URL 欄 + 「共有」ボタン → OS の共有シートが開き、結果（共有した/
+//! 型サンプル「共有」。テキスト欄 + URL 欄 + 「共有」ボタン → OS の共有シートが開き、結果（共有した/
 //! キャンセル/共有先なし/失敗）を表示する 1 画面。`FANDHE_PROXY_APP=share_text` で
-//! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から
-//! 呼ばれる（`screens/mod.rs` の `pub mod share_text;` と対）。
+//! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の共有シート提示・入力検証は
-//! 本モジュール外（`fandhe-cap-share-sheet` の effect ドライバ（`driver.rs`）が
-//! [`take_request`] で要求を観測し [`finish_share`] で結果を注入する。
+//! 「新規画面ファイルの置き場」節）。共有シート提示・入力検証は `fandhe-cap-share-sheet` の
+//! effect ドライバ（`driver.rs`）が [`take_request`] で要求を観測し [`finish_share`] で結果を注入する。
 //!
 //! # 成功・キャンセル・共有先なし・失敗を混同しない理由
 //!
-//! `file_pick`/`tts_speak` と同じ再発防止方針: キャンセルや共有先なしを黙って
-//! 「失敗しました」に丸めると、利用者は自分の共有が本当に失敗したのか単に閉じた/
-//! 共有先が無かっただけなのか区別できない。本画面は成功・キャンセル・共有先なしを
-//! `status`（通常色）、失敗を `error`（`error_text` で `TextRole::Error`）の
-//! 別フィールドへ書き分ける（`file_pick::FilePickState` と同型）。
+//! キャンセルや共有先なしを黙って「失敗しました」に丸めると、利用者は自分の共有が本当に失敗したのか
+//! 単に閉じた/共有先が無かっただけなのか区別できない。本画面は成功・キャンセル・共有先なしを
+//! `status`（通常色）、失敗を `error`（`error_text` で `TextRole::Error`）の別フィールドへ書き分ける。
 //!
 //! ```text
 //! Idle --「共有」--> phase=Requested, generation += 1
@@ -25,8 +20,7 @@
 //! ```
 //!
 //! 世代番号（`generation`）は [`take_request`]/[`finish_share`] の照合に使い、
-//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する
-//! （`file_pick::PickPhase` と同じ判断）。
+//! `Idle` へ戻った後や新しい要求で上書きされた古い完了を無視する。
 
 use crate::{Screen, WidgetId};
 
@@ -42,8 +36,7 @@ pub const CANCELLED_STATUS: &str = "キャンセルしました";
 /// 共有先が無かったときの案内（失敗ではない、モジュール doc 参照）。
 pub const NO_TARGET_STATUS: &str = "共有先がありません";
 /// 結果不明だったときの案内（失敗ではない。Android の `Intent.createChooser` が
-/// 選択完了を通知できなかったケースで使う、Issue #899）。「共有しました」を含めない
-/// （#859 型の事故防止: 共有できたと誤解させる文言を混ぜない）。
+/// 選択完了を通知できなかったケースで使う）。共有できたと誤解させないため「共有しました」を含めない。
 pub const UNKNOWN_STATUS: &str = "共有シートを閉じました（共有したかは確認できません）";
 /// 失敗時の案内の接頭辞（`{接頭辞}{エラー文字列}` の形で表示する）。
 pub const FAILED_PREFIX: &str = "失敗しました: ";
@@ -71,8 +64,7 @@ pub enum ShareOutcome {
     Cancelled,
     /// 共有できる先が端末に 1 つも無い。
     NoTarget,
-    /// 共有 UI は閉じたが、共有したかどうかを判定できない（Android のみ発生し得る、
-    /// Issue #899）。
+    /// 共有 UI は閉じたが、共有したかどうかを判定できない（Android のみ発生し得る）。
     Unknown,
 }
 
@@ -136,14 +128,13 @@ pub fn share(state: &mut ShareTextState) {
     }
     if state.input.trim().is_empty() {
         state.status = EMPTY_INPUT_STATUS.to_string();
-        // 前回の共有失敗エラーを残さない（Bugbot 指摘: 空入力パスでの error 取り残し）。
+        // 前回の共有失敗エラーを残さない。
         state.error = String::new();
         return;
     }
     state.phase = SharePhase::Requested;
     state.generation = state.generation.wrapping_add(1);
-    // 前回の結果表示（status/error）を残さない（codex-review 指摘: 再共有中に
-    // 前回の「共有しました」やエラーが新しい操作の前に表示され続ける）。
+    // 前回の結果表示（status/error）を残さない（再共有中に前回の「共有しました」やエラーが出続けないように）。
     state.status = String::new();
     state.error = String::new();
 }
@@ -256,8 +247,7 @@ mod tests {
 
     #[test]
     fn share_rejects_blank_input_clears_previous_error() {
-        // 直前の共有失敗エラーが、空入力での再押下後まで残らないことを確認する
-        // （Bugbot 指摘: 空入力パスで error が取り残される）。
+        // 直前の共有失敗エラーが、空入力での再押下後まで残らないことを確認する。
         let mut state = ShareTextState {
             input: "   ".to_string(),
             error: format!("{FAILED_PREFIX}前回の失敗"),
@@ -270,8 +260,8 @@ mod tests {
 
     #[test]
     fn share_clears_previous_status_and_error_on_new_request() {
-        // codex-review 指摘: 成功後に入力を変えて再共有すると前回の「共有しました」が
-        // 新しい要求中も表示され続ける。失敗後の再共有でも前回エラーが残らないことを確認する。
+        // 成功後に入力を変えて再共有しても前回の「共有しました」が新しい要求中に残らず、
+        // 失敗後の再共有でも前回エラーが残らないことを確認する。
         let mut state = ShareTextState {
             input: "hello again".to_string(),
             status: SHARED_STATUS.to_string(),

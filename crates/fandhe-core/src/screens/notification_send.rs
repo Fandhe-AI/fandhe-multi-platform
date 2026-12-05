@@ -1,21 +1,16 @@
-//! Phase 11（端末機能の拡充ループ、親 #1003）型サンプル「通知」（Issue #1004）。
-//! タイトル欄 + 本文欄 + 「通知する」ボタン → OS へローカル通知の表示を依頼し、
+//! 型サンプル「通知」。タイトル欄 + 本文欄 + 「通知する」ボタン → OS へローカル通知の表示を依頼し、
 //! 結果（表示した/送信した/キャンセル/失敗）を表示する 1 画面。
 //! `FANDHE_PROXY_APP=notification_send` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod notification_send;` と対）。
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の OS 呼び出し・入力検証は
-//! 本モジュール外（`fandhe-cap-notification` の effect ドライバ（`driver.rs`）が
-//! [`take_request`] で要求を観測し [`finish_notify`] で結果を注入する
-//! （`share_text.rs` と同型の状態機械）。
+//! 「新規画面ファイルの置き場」節）。OS 呼び出し・入力検証は `fandhe-cap-notification` の
+//! effect ドライバ（`driver.rs`）が [`take_request`] で要求を観測し [`finish_notify`] で結果を注入する。
 //!
 //! # 成功・キャンセル・失敗を混同しない理由
 //!
-//! `share_text`/`file_pick` と同じ再発防止方針: OS へ渡せたが表示されたかどうか
-//! 確かめられない（`Submitted`）ことと、実際に表示を確認できた（`Shown`）ことを
-//! 混同しない。本画面は「表示しました」と言い切らず、`SUBMITTED_STATUS` は
+//! OS へ渡せたが表示されたかどうか確かめられない（`Submitted`）ことと、実際に表示を確認できた
+//! （`Shown`）ことを混同しない。本画面は「表示しました」と言い切らず、`SUBMITTED_STATUS` は
 //! 「送信しました（表示されるかは OS の通知設定次第です）」に留める
 //! （`device-bridge-contracts.md` の「6. 嘘の成功」参照）。
 //!
@@ -32,11 +27,11 @@ const NOTIFY_BUTTON_ID: WidgetId = WidgetId::from_raw(1);
 
 /// タイトルが空のまま「通知する」を押したときの案内。
 pub const EMPTY_TITLE_STATUS: &str = "タイトルを入力してください";
-/// OS から実際に表示されたことを確かめられたときの案内（本 Issue の実装では
-/// 到達しない。iOS 等、確認手段を持つ実装が後続 Issue で使う）。
+/// OS から実際に表示されたことを確かめられたときの案内（今の OS 実装は `Shown` を返さないため
+/// 到達しない。`fandhe-cap-notification` の守らない範囲）。
 pub const SHOWN_STATUS: &str = "通知を表示しました";
-/// OS へ渡せたが表示されたかどうかは確かめられないときの案内。「表示しました」を
-/// 含めない（#859 型の事故防止: 表示できたと誤解させる文言を混ぜない）。
+/// OS へ渡せたが表示されたかどうかは確かめられないときの案内。表示できたと誤解させないため
+/// 「表示しました」を含めない。
 pub const SUBMITTED_STATUS: &str = "送信しました（表示されるかは OS の通知設定次第です）";
 /// 権限ダイアログを閉じただけで未決定のまま終わったときの案内（失敗ではない）。
 pub const CANCELLED_STATUS: &str = "キャンセルしました";

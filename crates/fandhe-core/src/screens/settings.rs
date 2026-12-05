@@ -1,12 +1,12 @@
-//! M7（#724）の型サンプル「設定画面」（Issue #727）。通知トグル・文字サイズ調整・
+//! 型サンプル「設定画面」。通知トグル・文字サイズ調整・
 //! テーマ選択・初期値リセットの操作結果を画面下部へ集約表示する 1 画面。
 //! `FANDHE_PROXY_APP=settings` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
-//! から呼び出される（`screens/mod.rs` の `pub mod settings;` と対）。
+//! から呼び出される。
 //!
 //! `Screen::toggle_switch` / `slider` / `radio_button`（`ui/screen.rs`）が組み立てる
-//! `Node::Widget` は `fandhe-render-egui`（#806）で実描画され、値変更は
-//! `Event::WidgetValueChanged` → `ui::set_widget_value_at`（#805）経由で状態へ反映される
-//! （Issue #807）。`render_headless` はヘッドレス契約により `Node::Widget` の行を
+//! `Node::Widget` は `fandhe-render-egui` で実描画され、値変更は
+//! `Event::WidgetValueChanged` → `ui::set_widget_value_at` 経由で状態へ反映される。
+//! `render_headless` はヘッドレス契約により `Node::Widget` の行を
 //! 出力しない（`ui/render.rs` 参照）ため、下部の集約テキスト（`summary`）で
 //! ヘッドレス結合テストからも状態を検証できるようにしている。
 
@@ -68,7 +68,7 @@ impl Theme {
 ///
 /// `font_size` は非公開。`FONT_SIZE_MIN..=FONT_SIZE_MAX` の範囲契約を
 /// 型で保証するため、読み取りは [`SettingsState::font_size`]、更新は
-/// [`set_font_size`] 経由に限る（codex-review 指摘対応）。
+/// [`set_font_size`] 経由に限る。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsState {
     /// 通知の有効・無効（トグル相当）。
@@ -90,7 +90,7 @@ impl Default for SettingsState {
     /// 画面レジストリ（`generated_screens!`）は `Default::default()` で初期状態を
     /// 作るため、通知オン・文字サイズ 16・テーマ「端末に合わせる」を返す
     /// （derive では `bool`/`u32` の既定値 `false`/`0` になり要件の初期値と一致しないため
-    /// 手動実装、Issue #727 コメント参照）。
+    /// 手動実装）。
     fn default() -> Self {
         SettingsState {
             notifications_on: true,
@@ -120,8 +120,7 @@ pub fn get_font_size(state: &SettingsState) -> f32 {
 /// （`Slider::bound` の setter）。`apply_value` 側で `NaN` は既に拒否済みだが、
 /// 公開関数として直接呼ばれる経路もあるため、`FONT_SIZE_MIN..=FONT_SIZE_MAX` の
 /// 範囲契約（[`SettingsState`] doc 参照）をこの関数でも保証する。非有限値
-/// （`NaN` / `∞`）は `clamp` を素通りして `as u32` で 0 になり得るため現在値を維持する
-/// （PR #810 codex-review P1）。
+/// （`NaN` / `∞`）は `clamp` を素通りして `as u32` で 0 になり得るため現在値を維持する。
 pub fn set_font_size(state: &mut SettingsState, value: f32) {
     if !value.is_finite() {
         return;

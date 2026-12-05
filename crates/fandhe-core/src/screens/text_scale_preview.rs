@@ -1,24 +1,18 @@
-//! Phase 11 の拡充ループ（親 #911）型サンプル「文字サイズ追従」（Issue #912）。
-//! `FANDHE_PROXY_APP=text_scale_preview` で選ばれ、
-//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
-//! （`screens/mod.rs` の `pub mod text_scale_preview;` と対）。
+//! 型サンプル「文字サイズ追従」。`FANDHE_PROXY_APP=text_scale_preview` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。OS 値の取得・実描画への倍率反映は
-//! 本モジュール外（`fandhe-cap-dynamic-type` の
-//! `driver.rs`）が [`OsScale::Unread`] を観測し [`finish_read`] で
-//! 結果を注入する（`http_fetch` の Requested/Idle 型状態機械と同型）。
+//! 「新規画面ファイルの置き場」節）。OS 値の取得・実描画への倍率反映は `fandhe-cap-dynamic-type` の
+//! `driver.rs` が [`OsScale::Unread`] を観測し [`finish_read`] で結果を注入する。
 //!
-//! 見出し・本文・注釈のサイズ差を持つ描画プリミティブは DSL に無く、親 #911 で
-//! 「1 段目は不要」と判断済みのため、`Screen::new` のタイトル（proxy 側で
-//! `ui.heading` として描かれる）と本文 2 種（通常文 + 接頭辞つき短文）で
+//! 見出し・本文・注釈のサイズ差を持つ描画プリミティブは DSL に無いため、`Screen::new` のタイトル
+//! （proxy 側で `ui.heading` として描かれる）と本文 2 種（通常文 + 接頭辞つき短文）で
 //! 見出し/本文/注釈の 3 段を表す（ponytail: 専用ウィジェットが要る場合は
 //! `Screen` にサイズ指定つきテキストノードを追加する設計に上げる）。
 //!
 //! # 「使えない」と「失敗」を混同しない理由
 //!
-//! `biometric_check`/`share_text` と同じ再発防止方針。OS 値が読めない
-//! （`fandhe_device::text_scale::TextScale::scale_factor` が `Unsupported`）ことと、
+//! OS 値が読めない（`fandhe_device::text_scale::TextScale::scale_factor` が `Unsupported`）ことと、
 //! 何らかの内部エラーで読み取りに失敗したことは別の事象であり、[`OsScale::Unavailable`]
 //! と [`OsScale::Failed`] の別バリアントで表現する（`1.0` を「読めた」と偽らない、
 //! `fandhe_device::text_scale` モジュール doc の契約に対応）。
@@ -165,9 +159,8 @@ pub fn applied_text(state: &TextScalePreviewState) -> String {
 /// 状態・適用中の倍率を表示し、スライダーで倍率を差し替えられる。
 ///
 /// スライダーをタイトル直下（本文・注釈より前）に置く。本画面は `CentralPanel` 直下に
-/// ノードを並べるだけで `ScrollArea` を持たない（codex-review P1 #920 指摘）ため、
-/// 倍率 3.0 で本文・注釈が折り返して縦に伸びてもスライダー自身の手前の行数が増えず、
-/// 常に到達可能な位置（タイトルの次）に留まる。
+/// ノードを並べるだけで `ScrollArea` を持たないため、倍率 3.0 で本文・注釈が折り返して
+/// 縦に伸びてもスライダー自身の手前の行数が増えず、常に到達可能な位置（タイトルの次）に留まる。
 pub fn text_scale_preview_screen() -> Screen<TextScalePreviewState> {
     Screen::new("文字サイズ追従")
         .slider(

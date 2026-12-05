@@ -1,14 +1,10 @@
-//! Phase 11（端末機能の拡充ループ、親 #1038）型サンプル「システムトレイ」
-//! （Issue #1039）。「出す」ボタン → メニューバー / 通知領域にアイコンを表示し、
-//! メニュー選択で画面の文言を切り替える 1 画面。`FANDHE_PROXY_APP=system_tray` で
-//! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から
-//! 呼ばれる（`screens/mod.rs` の `pub mod system_tray;` と対）。
+//! 型サンプル「システムトレイ」。「出す」ボタン → メニューバー / 通知領域にアイコンを表示し、
+//! メニュー選択で画面の文言を切り替える 1 画面。`FANDHE_PROXY_APP=system_tray` で選ばれ、
+//! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
-//! 「新規画面ファイルの置き場」節の制約どおり）。実際の OS 呼び出しは本モジュール外
-//! （`fandhe-cap-system-tray` の effect ドライバ、`src/driver.rs`）が
-//! [`take_action`] で要求を観測し [`finish_show`]/[`finish_hide`] で結果を注入する
-//! （`notification_send.rs` と同型の状態機械）。
+//! 「新規画面ファイルの置き場」節）。OS 呼び出しは `fandhe-cap-system-tray` の effect ドライバ
+//! （`src/driver.rs`）が [`take_action`] で要求を観測し [`finish_show`]/[`finish_hide`] で結果を注入する。
 //!
 //! ```text
 //! Hidden --「出す」--> ShowRequested, generation += 1
@@ -24,22 +20,15 @@
 //!
 //! # 失敗時に Hidden/Shown のどちらへ戻すか（嘘の成功を出さない）
 //!
-//! `show` 失敗時は「表示できていない」が事実なので `Hidden` へ戻す。`hide` 失敗時は
-//! OS 側のアイコンが残っている可能性が高いため `Shown` のままにする（利用者が
-//! 「消す」を再度押せるようにする。`device-bridge-contracts.md`「6. 嘘の成功」参照）。
+//! `show` 失敗時は「表示できていない」が事実なので `Hidden` へ戻す。`hide` 失敗時は OS 側のアイコンが残っている可能性が高いため
+//! `Shown` のままにし、利用者が「消す」を再度押せるようにする（`device-bridge-contracts.md`「6. 嘘の成功」参照）。
 //!
-//! # `Showing`/`Hiding`（処理中フェーズを分ける理由、codex-review 指摘 Issue #1039 是正）
+//! # `Showing`/`Hiding`（処理中フェーズを分ける理由）
 //!
-//! 以前は `take_action` が観測した時点の `phase`（`ShowRequested`/`HideRequested`）を
-//! そのまま OS 呼び出し中も保持し、二重 dispatch の防止は `fandhe-egui-proxy` 側の
-//! プロセス全体 `static Mutex<u64>`（「直近に dispatch した世代」）に頼っていた。
-//! しかし `generation` は `SystemTrayState` インスタンスごとに 0 始まりで進むため、
-//! 画面を作り直す（新しい `SystemTrayState` を作る）と世代が 1 から再び使われ、
-//! 別インスタンスの dispatch 済み世代と衝突し、新しい「出す」要求が
-//! `ShowRequested` のまま固着しうった（`device-bridge-contracts.md`「2. 並行性・
-//! 世代」）。`notification_send::mark_sending` と同型の「要求済み→処理中」遷移を
-//! 状態機械側に持たせることで、二重 dispatch 防止をプロセス全体の static ではなく
-//! 各 `SystemTrayState` 自身の `phase` で表現する（インスタンス間で衝突しない）。
+//! `generation` は `SystemTrayState` ごとに 0 始まりで進む。二重 dispatch の防止をプロセス全体の static
+//! （直近に dispatch した世代）に頼ると、画面を作り直したとき別インスタンスの世代と衝突し、新しい「出す」要求が
+//! `ShowRequested` のまま固着しうる（`device-bridge-contracts.md`「2. 並行性・世代」）。そのため「要求済み→処理中」の
+//! 遷移を状態機械に持たせ、二重 dispatch 防止を各 `SystemTrayState` 自身の `phase` で表す（インスタンス間で衝突しない）。
 
 use crate::{Screen, WidgetId};
 
@@ -229,7 +218,7 @@ pub fn mark_hiding(state: &mut SystemTrayState) {
 /// 表示結果を反映する。`generation` は [`take_action`] が返した世代番号。現在の
 /// 世代と一致しない、または `Showing`（[`mark_showing`] 済み）以外で届いた完了は
 /// 無視する（`notification_send::finish_notify` と同型の世代照合）。失敗時は
-/// `Hidden` へ戻す（モジュール doc「失敗時にどちらへ戻すか」参照）。
+/// `Hidden` へ戻す（モジュール doc「失敗時に Hidden/Shown のどちらへ戻すか」参照）。
 pub fn finish_show(
     state: &mut SystemTrayState,
     generation: u64,
@@ -259,7 +248,7 @@ pub fn finish_show(
 
 /// 非表示結果を反映する。[`finish_show`] と対になる世代照合（`Hiding`、
 /// [`mark_hiding`] 済み以外で届いた完了は無視する）。失敗時は `Shown` の
-/// ままにする（モジュール doc「失敗時にどちらへ戻すか」参照）。
+/// ままにする（モジュール doc「失敗時に Hidden/Shown のどちらへ戻すか」参照）。
 pub fn finish_hide(
     state: &mut SystemTrayState,
     generation: u64,
@@ -485,7 +474,7 @@ mod tests {
     fn take_action_returns_none_after_marked_showing() {
         // effect ドライバが OS 呼び出し前に mark_showing すると、同じフレーム内で
         // 再度 take_action されても dispatch 済みの要求を返さない（モジュール doc
-        // 「`Showing`/`Hiding`」の二重 dispatch 防止、codex-review 指摘参照）。
+        // 「`Showing`/`Hiding`」の二重 dispatch 防止）。
         let mut state = SystemTrayState::default();
         request_show(&mut state);
         mark_showing(&mut state);
@@ -507,11 +496,7 @@ mod tests {
     fn fresh_state_instances_dispatch_generation_one_independently() {
         // 画面を作り直した相当: 複数の独立した `SystemTrayState` がそれぞれ
         // generation=1 から正しく dispatch できることを確認する回帰テスト
-        // （codex-review 指摘、Issue #1039 是正: 以前はプロセス全体の
-        // `static Mutex<u64>`（`fandhe-egui-proxy` 側）で二重 dispatch を
-        // 防いでいたため、別インスタンスが同じ世代番号を使うと衝突していた。
-        // 二重 dispatch 防止を `phase` 自身（`Showing`/`Hiding`）へ移したことで、
-        // インスタンス間の世代の重複は問題にならない）。
+        // （二重 dispatch 防止は各インスタンスの `phase` で行うため、世代番号が重複しても衝突しない）。
         let mut state_a = SystemTrayState::default();
         request_show(&mut state_a);
         assert_eq!(
