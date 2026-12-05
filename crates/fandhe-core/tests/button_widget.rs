@@ -1,24 +1,21 @@
-//! `Button<S>`（ボタンウィジェット）の結合テスト（TASK-8.3-S9 / REQ-8、Issue #104）。
+//! `Button<S>`（ボタンウィジェット）の結合テスト（TASK-8.3-S9 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
 //! `crates/fandhe-core/src/ui/catalog.rs` の `button` エントリの接続先はレガシー
-//! `Node::Button`（`Screen::button` ビルダー）ではなく `Button<S>`（`button.rs` 参照、
-//! Issue #102、#103）（`catalog.rs` の `builtin_entries` / `button_preview_screen` /
-//! `preview_button` doc 参照）。
+//! `Node::Button`（`Screen::button` ビルダー）ではなく `Button<S>`（`button.rs` 参照。
+//! `catalog.rs` の `builtin_entries` / `button_preview_screen` / `preview_button` doc 参照）。
 //!
-//! `tabs_widget.rs`・`tooltip_widget.rs` が確立した 4 軸構成を踏襲しつつ、
-//! 以下 3 の「イベント処理」軸に押下確定・キーボード活性化・`StateStore::dispatch` への
-//! ブリッジまでを含める（`button.rs` 内ユニットテストと重複する軸は代表ケースに絞り、
-//! クレート外部・公開 API 経由での契約固定化を主眼にする）:
+//! `tabs_widget.rs`・`tooltip_widget.rs` の 4 軸構成を踏襲しつつ、軸 3 に押下確定・
+//! キーボード活性化・`StateStore::dispatch` へのブリッジまでを含める
+//! （`button.rs` 内ユニットテストと重複する軸は代表ケースに絞り、クレート外部・
+//! 公開 API 経由での契約固定化を主眼にする）:
 //!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `Node::Widget(Button)` を含む画面でもフレーム
-//!    ループのバージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）
-//!    が壊れないこと。
+//! 1. `WidgetHarness` 契約: `Node::Widget(Button)` を含む画面でもフレームループの
+//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
+//!    壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget` は未配線のまま安全側
 //!    （無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し + イベント処理（クレート外部・公開 API 経由の契約
-//!    固定化）: measure / paint / hit_test / accessibility_role・押下確定（ポインタ・
-//!    キーボード）・`StateStore::dispatch` へのブリッジ。
+//! 3. `Widget` トレイト直接呼び出し + イベント処理: measure / paint / hit_test /
+//!    accessibility_role・押下確定（ポインタ・キーボード）・`StateStore::dispatch` へのブリッジ。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("button")` で
 //!    エントリが取得でき、`category == Action`・preview が panic せずタイトル行を返すこと。
 
@@ -289,7 +286,7 @@ fn dispatching_button_clicked_event_increments_state_via_legacy_bridge() {
 
 /// `WidgetCatalog::with_builtins()` から `button` エントリが取得でき、
 /// `category == Action`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S9 / Issue #104、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S9、カタログ登録の受け入れ条件）。
 #[test]
 fn button_entry_is_registered_in_action_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();

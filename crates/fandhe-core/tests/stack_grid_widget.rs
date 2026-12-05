@@ -1,7 +1,5 @@
-//! `stack` / `grid` ウィジェットカタログエントリの結合テスト（TASK-8.3-S45 / REQ-8、
-//! Issue #140）。
+//! `stack` / `grid` ウィジェットカタログエントリの結合テスト（TASK-8.3-S45 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
 //! `crates/fandhe-core/src/ui/catalog.rs` の `stack` / `grid` エントリは `Stack<S>` /
 //! `Grid<S>`（`stack_grid.rs` 参照）へ `Screen::stack` / `Screen::grid` 経由で接続する
 //! （`catalog.rs` の `with_builtins` / `preview_stack` / `preview_grid` doc 参照）。
@@ -10,14 +8,12 @@
 //! 分類・preview 契約を検証し、(3)(4) で `render_headless` の `Node::Widget`
 //! プレースホルダ契約（`widget.rs` 参照。子の実描画は reconcile 配線後のスコープの
 //! ため出力はタイトル行のみ）を固定化する。`preview_stack` / `preview_grid` が
-//! 実際に `Stack<S>` / `Grid<S>` の子を保持していること自体の固定化（クレート内部の
-//! `Node::Widget` を `Screen::visit` で取り出し `Widget::measure` / `accessibility_role`
-//! で検証する回帰テスト）は `catalog.rs` の
+//! 実際に `Stack<S>` / `Grid<S>` の子を保持していること自体の固定化は、本ファイルが
+//! crate 外部でクレート非公開の `Node<S>` 走査ができないため `catalog.rs` の
 //! `stack_preview_widget_is_backed_by_real_stack_with_two_children` /
 //! `grid_preview_widget_is_backed_by_real_grid_with_children`（`#[cfg(test)] mod tests`）
-//! で行う（本ファイルは crate 外部のためクレート非公開の `Node<S>` 走査ができない）。
-//! `WidgetHarness` フレームループ検証（インタラクション状態の遷移）は本ファイルの
-//! 対象外（Issue #139 のスコープ）。
+//! で行う。`WidgetHarness` フレームループ検証（インタラクション状態の遷移）は本ファイルの
+//! 対象外（Issue #139）。
 
 use fandhe_core::render_headless;
 use fandhe_core::ui::{CatalogCategory, WidgetCatalog};

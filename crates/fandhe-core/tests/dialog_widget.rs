@@ -1,24 +1,20 @@
-//! `Dialog<S>`（ダイアログ・モーダルウィジェット）の結合テスト（TASK-8.3-S48 / REQ-8、
-//! Issue #143）。
+//! `Dialog<S>`（ダイアログ・モーダルウィジェット）の結合テスト（TASK-8.3-S48 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
 //! `crates/fandhe-core/src/ui/catalog.rs` の `dialog` エントリは `Dialog<S>`
 //! （`dialog.rs` 参照）へ `Screen::with_node` 経由で接続する（`catalog.rs` の
 //! `with_builtins` / `dialog_preview_screen` / `preview_dialog` doc 参照）。
 //!
 //! 開閉イベント配線（背景クリック・Esc・閉じるボタンによる書き込み）・フォーカス
-//! トラップの結合テストは本ファイルの対象外（Issue #142 のスコープ）。本ファイルは
-//! `Dialog::bound` / `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・
-//! `WidgetCatalog` の 3 経路から公開 API のみを用いて検証する:
+//! トラップの結合テストは本ファイルの対象外（Issue #142）。`Dialog::bound` /
+//! `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・`WidgetCatalog` の経路から
+//! 公開 API のみを用いて検証する:
 //!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `Dialog` を含む画面でもフレームループの
-//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
-//!    壊れないこと。
+//! 1. `WidgetHarness` 契約: `Dialog` を含む画面でもフレームループのバージョン再利用・
+//!    初回ライフサイクル順（Declared → Mounted → Layout → Paint）が壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget` は未配線のまま安全側
 //!    （無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由の契約固定化。
-//!    `dialog.rs` 内のユニットテスト（約 30 件）と重複する軸は代表ケースに絞り、
-//!    外部から見える契約の固定化を主眼にする）。
+//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由。`dialog.rs` 内の
+//!    ユニットテストと重複する軸は代表ケースに絞る）。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("dialog")` で
 //!    エントリが取得でき、`category == Overlay`・preview が panic せずタイトル行を
 //!    返すこと。
@@ -291,7 +287,7 @@ fn accessibility_role_is_dialog() {
 
 /// `WidgetCatalog::with_builtins()` から `dialog` エントリが取得でき、
 /// `category == Overlay`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S48 / Issue #143、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S48、カタログ登録の受け入れ条件）。
 #[test]
 fn dialog_entry_is_registered_in_overlay_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();

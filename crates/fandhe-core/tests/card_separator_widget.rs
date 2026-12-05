@@ -1,23 +1,19 @@
 //! `Card<S>` / `Separator<S>`（カード・セパレータウィジェット）の結合テスト
-//! （TASK-8.3-S60 / REQ-8、Issue #155）。
+//! （TASK-8.3-S60 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
 //! `crates/fandhe-core/src/ui/card.rs` は `Widget<S>` のみに依存する自己完結モジュール
-//! （`card.rs` モジュール doc 参照。公開面は Issue #153 に完全一致させてある）。
+//! （`card.rs` モジュール doc 参照）。disabled 状態・イベント処理（タップ・hover
+//! エレベーション等）の結合テストは本ファイルの対象外（Issue #154）。
+//! `tooltip_widget.rs` の 4 軸構成を踏襲し、公開 API のみを用いて検証する:
 //!
-//! disabled 状態・イベント処理（タップ・hover エレベーション等）の結合テストは
-//! 本ファイルの対象外（Issue #154 のスコープ）。本ファイルは `tooltip_widget.rs`
-//! が確立した 4 軸構成を踏襲し、公開 API のみを用いて検証する:
-//!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `.card()` / `.separator()` を含む画面でも
-//!    フレームループのバージョン再利用・初回ライフサイクル順（Declared → Mounted →
-//!    Layout → Paint）が壊れないこと。
+//! 1. `WidgetHarness` 契約: `.card()` / `.separator()` を含む画面でもフレームループの
+//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
+//!    壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget`（Card / Separator）は
 //!    未配線のまま安全側（無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由の契約固定化。
-//!    `card.rs` 内のユニットテストと重複する軸は代表ケースに絞り、外部から見える
-//!    契約の固定化を主眼にする。Bugbot 回帰（`measure` / `paint` の内側幅一致）は
-//!    `Horizontal` な `Separator` を子に持つ `Card` で検証する）。
+//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由。`card.rs` 内の
+//!    ユニットテストと重複する軸は代表ケースに絞る）。`measure` / `paint` の内側幅の
+//!    一致は `Horizontal` な `Separator` を子に持つ `Card` で検証する。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("card")` /
 //!    `find("separator")` でエントリが取得でき、`category` が期待どおりで、preview が
 //!    panic せずタイトル行を返すこと。
@@ -155,8 +151,7 @@ fn card_children_len_reflects_with_child_calls_via_public_api() {
 /// `Card::measure` と `Card::paint` が子へ渡す内側の利用可能領域（`available` /
 /// 割り当て済み `size` から `padding * 2.0` を差し引いた領域）が一致することを、
 /// 水平方向に伸縮する実際の子（`Separator`、`Horizontal` は `available.width` を
-/// そのまま報告する）を用いて外部から固定化する（Bugbot 指摘の回帰、PR #397
-/// レビュー・`card.rs` モジュール doc 参照）。
+/// そのまま報告する）を用いて外部から固定化する（`card.rs` モジュール doc 参照）。
 #[test]
 fn card_measure_and_paint_agree_on_flexible_separator_child_width_via_public_api() {
     let card: Card<FormState> = Card::new(WidgetId::from_raw(1))
@@ -253,7 +248,7 @@ fn separator_accessibility_role_is_separator_via_public_api() {
 
 /// `WidgetCatalog::with_builtins()` から `card` エントリが取得でき、
 /// `category == Container`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S60 / Issue #155、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S60、カタログ登録の受け入れ条件）。
 #[test]
 fn card_entry_is_registered_in_container_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();
@@ -272,7 +267,7 @@ fn card_entry_is_registered_in_container_category_with_non_empty_preview() {
 
 /// `WidgetCatalog::with_builtins()` から `separator` エントリが取得でき、
 /// `category == Display`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S60 / Issue #155、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S60、カタログ登録の受け入れ条件）。
 #[test]
 fn separator_entry_is_registered_in_display_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();

@@ -1,28 +1,24 @@
-//! `Menu<S>`（メニュー・ドロップダウンウィジェット）の結合テスト（TASK-8.3-S51 / REQ-8、
-//! Issue #146）。
+//! `Menu<S>`（メニュー・ドロップダウンウィジェット）の結合テスト（TASK-8.3-S51 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
-//! `crates/fandhe-core/src/ui/catalog.rs` の `menu` エントリは `Menu<S>`
-//! （`menu.rs` 参照）へ `Screen::menu` 経由で接続する（`catalog.rs` の
-//! `with_builtins` / `menu_preview_screen` / `preview_menu` doc 参照）。
+//! `crates/fandhe-core/src/ui/catalog.rs` の `menu` エントリは `Menu<S>`（`menu.rs` 参照）へ
+//! `Screen::menu` 経由で接続する（`catalog.rs` の `with_builtins` / `menu_preview_screen` /
+//! `preview_menu` doc 参照）。
 //!
 //! 開閉・選択イベント配線（トリガークリック・項目クリック・外側クリック閉じ・
-//! キーボード操作）は `Menu` の `apply_pointer` / `handle_input` が担う（Issue #145）。
-//! 本ファイルの (5) に、`StateStore::dispatch` を介したトリガークリック → open 反映 →
-//! 項目クリック → 選択 + close 反映のエンドツーエンドシナリオを含む（宣言層はレガシー
+//! キーボード操作）は `Menu` の `apply_pointer` / `handle_input` が担う。本ファイルの (5) に、
+//! `StateStore::dispatch` を介したトリガークリック → open 反映 → 項目クリック →
+//! 選択 + close 反映のエンドツーエンドシナリオを含む（宣言層はレガシー
 //! `.button(label, handler)` ノードで受ける、`checkbox` の検証パターン踏襲）。
 //!
-//! 本ファイルは `Menu::bound` / `Widget<S>` トレイト直接呼び出し・
-//! `WidgetHarness`・`WidgetCatalog` の 3 経路から公開 API のみを用いて検証する:
+//! `Menu::bound` / `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・`WidgetCatalog` の
+//! 経路から公開 API のみを用いて検証する:
 //!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `.menu()` を含む画面でもフレームループの
-//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
-//!    壊れないこと。
+//! 1. `WidgetHarness` 契約: `.menu()` を含む画面でもフレームループのバージョン再利用・
+//!    初回ライフサイクル順（Declared → Mounted → Layout → Paint）が壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget` は未配線のまま安全側
 //!    （無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由の契約固定化。
-//!    `menu.rs` 内のユニットテスト（約 20 件）と重複する軸は代表ケースに絞り、
-//!    外部から見える契約の固定化を主眼にする）。
+//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由。`menu.rs` 内の
+//!    ユニットテストと重複する軸は代表ケースに絞る）。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("menu")` で
 //!    エントリが取得でき、`category == Overlay`・preview が panic せずタイトル行を
 //!    返すこと。
@@ -209,8 +205,8 @@ fn closed_menu_is_measured_and_painted_as_trigger_only() {
 }
 
 /// 開状態はトリガー + ポップアップの `PaintCommand` 列を返し、`hit_test` が `measure`
-/// の返す確定寸法全域をカバーすることを固定化する（`Dialog` が PR #386 Bugbot 指摘で
-/// 修正した整合性契約と同型、`menu.rs` モジュール doc 参照）。
+/// の返す確定寸法全域をカバーすることを固定化する（`Dialog` と同型の整合性契約、
+/// `menu.rs` モジュール doc 参照）。
 #[test]
 fn open_menu_paints_trigger_and_popup_and_hit_test_covers_measured_size() {
     let mut menu: Menu<FormState> = Menu::bound(
@@ -325,7 +321,7 @@ fn accessibility_role_is_combo_box() {
 
 /// `WidgetCatalog::with_builtins()` から `menu` エントリが取得でき、
 /// `category == Overlay`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S51 / Issue #146、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S51、カタログ登録の受け入れ条件）。
 #[test]
 fn menu_entry_is_registered_in_overlay_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();
@@ -342,7 +338,7 @@ fn menu_entry_is_registered_in_overlay_category_with_non_empty_preview() {
     assert!(overlay_entries.iter().any(|e| e.name == "menu"));
 }
 
-// --- (5) 開閉・選択イベント配線（TASK-8.3-S50 / Issue #145、StateStore::dispatch 経由） ---
+// --- (5) 開閉・選択イベント配線（TASK-8.3-S50、StateStore::dispatch 経由） ---
 
 /// トリガークリック → open 反映 → 項目クリック → 選択 + close 反映という一連の
 /// エンドツーエンドシナリオを検証する（宣言層はレガシー `.button(label, handler)` で

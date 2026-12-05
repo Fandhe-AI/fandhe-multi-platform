@@ -1,12 +1,11 @@
 //! `Checkbox<S>` / `CheckboxWidget<S>`（チェックボックスウィジェット）の結合テスト
-//! （TASK-8.3-S21 / REQ-8、Issue #116）。
+//! （TASK-8.3-S21 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`Screen::checkbox()` が生成する `Node::Widget` が、
-//! 既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じてもフレームループ・バージョン
-//! 再利用の意味論（S5 契約）を壊さないこと、および `render_headless`（`Node::Widget`
-//! プレースホルダ契約、`widget.rs` 参照）に対して未配線のまま安全側（無出力）であることを
-//! 検証する。`tests/toggle_switch_widget.rs` / `tests/radio_button_widget.rs` のパターンを
-//! チェックボックス向けに踏襲する。
+//! `Screen::checkbox()` が生成する `Node::Widget` が、既存の `WidgetHarness` を通じても
+//! フレームループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および
+//! `render_headless`（`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して
+//! 未配線のまま安全側（無出力）であることを検証する。`tests/toggle_switch_widget.rs` /
+//! `tests/radio_button_widget.rs` のパターンをチェックボックス向けに踏襲する。
 //!
 //! クレート外部の公開 re-export（`fandhe_core::{CheckboxWidget, CheckboxInput}`）経由での
 //! イベント疎通も併せて最小検証する（`checkbox.rs` の inline tests と重複しすぎない
@@ -165,8 +164,8 @@ fn checkbox_screen_builds_one_widget_node_with_checkbox_role() {
     assert_eq!(count, 1);
 }
 
-/// (7) S20（#115）が確定済みのため、`CheckboxWidget<S>` のイベント経路も外部公開 API
-/// として最小検証する（inline tests との重複を避け、公開 re-export の疎通確認に留める）。
+/// (7) `CheckboxWidget<S>` のイベント経路も外部公開 API として最小検証する
+/// （inline tests との重複を避け、公開 re-export の疎通確認に留める）。
 ///
 /// ポインタ press→release でのトグル確定を検証する。`apply_input` はクリック確定の
 /// 判定を `PointerReleased` 適用前の `pressed && hovered` で行う契約（`checkbox.rs`

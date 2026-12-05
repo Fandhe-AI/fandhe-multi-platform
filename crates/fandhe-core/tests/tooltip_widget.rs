@@ -1,24 +1,19 @@
-//! `Tooltip<S>`（ツールチップウィジェット）の結合テスト（TASK-8.3-S57 / REQ-8、
-//! Issue #152）。
+//! `Tooltip<S>`（ツールチップウィジェット）の結合テスト（TASK-8.3-S57 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
 //! `crates/fandhe-core/src/ui/catalog.rs` の `tooltip` エントリは `Tooltip<S>`
 //! （`tooltip.rs` 参照）へ `Screen::tooltip` 経由で接続する（`catalog.rs` の
 //! `with_builtins` / `tooltip_preview_screen` / `preview_tooltip` doc 参照）。
 //!
 //! hover/focus 起因の表示・非表示イベント配線の結合テストは本ファイルの対象外
-//! （Issue #151 のスコープ）。本ファイルは `Tooltip::fixed` / `Widget<S>` トレイト
-//! 直接呼び出し・`WidgetHarness`・`WidgetCatalog` の 4 経路から公開 API のみを用いて
-//! 検証する（`tabs_widget.rs` が確立した 4 軸構成を踏襲する）:
+//! （Issue #151）。`Tooltip::fixed` / `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・
+//! `WidgetCatalog` の経路から公開 API のみを用いて検証する（`tabs_widget.rs` の 4 軸構成を踏襲）:
 //!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `.tooltip()` を含む画面でもフレームループの
-//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
-//!    壊れないこと。
+//! 1. `WidgetHarness` 契約: `.tooltip()` を含む画面でもフレームループのバージョン再利用・
+//!    初回ライフサイクル順（Declared → Mounted → Layout → Paint）が壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget` は未配線のまま安全側
 //!    （無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由の契約固定化。
-//!    `tooltip.rs` 内のユニットテストと重複する軸は代表ケースに絞り、外部から見える
-//!    契約の固定化を主眼にする）。
+//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由。`tooltip.rs` 内の
+//!    ユニットテストと重複する軸は代表ケースに絞る）。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("tooltip")` で
 //!    エントリが取得でき、`category == Overlay`・preview が panic せずタイトル行を
 //!    返すこと。
@@ -244,7 +239,7 @@ fn accessibility_role_is_tooltip() {
 
 /// `WidgetCatalog::with_builtins()` から `tooltip` エントリが取得でき、
 /// `category == Overlay`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S57 / Issue #152、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S57、カタログ登録の受け入れ条件）。
 #[test]
 fn tooltip_entry_is_registered_in_overlay_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();

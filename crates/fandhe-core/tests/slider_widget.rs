@@ -1,14 +1,13 @@
-//! `Slider<S>`（スライダーウィジェット）の結合テスト（TASK-8.3-S30 / REQ-8、Issue #125）。
+//! `Slider<S>`（スライダーウィジェット）の結合テスト（TASK-8.3-S30 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`Screen::slider()` が生成する `Node::Widget` が、
-//! 既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じてもフレームループ・バージョン
-//! 再利用の意味論（S5 契約）を壊さないこと、および `render_headless`（`Node::Widget`
-//! プレースホルダ契約、`widget.rs` 参照）に対して未配線のまま安全側（無出力）であることを
-//! 検証する。`tests/toggle_switch_widget.rs` のパターンをスライダー向けに踏襲する。
+//! `Screen::slider()` が生成する `Node::Widget` が、既存の `WidgetHarness` を通じても
+//! フレームループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および
+//! `render_headless`（`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して
+//! 未配線のまま安全側（無出力）であることを検証する。`tests/toggle_switch_widget.rs` の
+//! パターンをスライダー向けに踏襲する。
 //!
-//! `SliderInput` / `apply_input` 等のイベント配線は本ファイルの対象外（Issue #124 の
-//! スコープ）のため、`Slider::bound` / `with_step` / `Widget` トレイト直接呼び出しの
-//! 範囲で検証する。
+//! `SliderInput` / `apply_input` 等のイベント配線は本ファイルの対象外（Issue #124）の
+//! ため、`Slider::bound` / `with_step` / `Widget` トレイト直接呼び出しの範囲で検証する。
 
 use fandhe_core::{
     LifecyclePhase, Measurement, Node, PaintCommand, Screen, Slider, Widget, WidgetHarness,

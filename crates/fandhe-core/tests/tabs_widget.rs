@@ -1,23 +1,20 @@
-//! `Tabs<S>`（タブウィジェット）の結合テスト（TASK-8.3-S54 / REQ-8、Issue #149）。
+//! `Tabs<S>`（タブウィジェット）の結合テスト（TASK-8.3-S54 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」）の一部。
 //! `crates/fandhe-core/src/ui/catalog.rs` の `tabs` エントリは `Tabs<S>`
 //! （`tabs.rs` 参照）へ `Screen::tabs` 経由で接続する（`catalog.rs` の
 //! `with_builtins` / `tabs_preview_screen` / `preview_tabs` doc 参照）。
 //!
 //! タブ切替イベント配線（クリック・キーボード操作の `WriteFn` 書き込み）の結合テストは
-//! 本ファイルの対象外（Issue #148 のスコープ）。本ファイルは `Tabs::bound` / `Widget<S>`
-//! トレイト直接呼び出し・`WidgetHarness`・`WidgetCatalog` の 4 経路から公開 API のみを
-//! 用いて検証する（`menu_widget.rs` が確立した 4 軸構成を踏襲する）:
+//! 本ファイルの対象外（Issue #148）。`Tabs::bound` / `Widget<S>` トレイト直接呼び出し・
+//! `WidgetHarness`・`WidgetCatalog` の経路から公開 API のみを用いて検証する
+//! （`menu_widget.rs` の 4 軸構成を踏襲する）:
 //!
-//! 1. `WidgetHarness` 契約（S5 / #100）: `.tabs()` を含む画面でもフレームループの
-//!    バージョン再利用・初回ライフサイクル順（Declared → Mounted → Layout → Paint）が
-//!    壊れないこと。
+//! 1. `WidgetHarness` 契約: `.tabs()` を含む画面でもフレームループのバージョン再利用・
+//!    初回ライフサイクル順（Declared → Mounted → Layout → Paint）が壊れないこと。
 //! 2. `render_headless` プレースホルダ契約: `Node::Widget` は未配線のまま安全側
 //!    （無出力）であること。
-//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由の契約固定化。
-//!    `tabs.rs` 内のユニットテストと重複する軸は代表ケースに絞り、外部から見える契約の
-//!    固定化を主眼にする）。
+//! 3. `Widget` トレイト直接呼び出し（クレート外部・公開 API 経由。`tabs.rs` 内の
+//!    ユニットテストと重複する軸は代表ケースに絞る）。
 //! 4. カタログ経由の到達性: `WidgetCatalog::with_builtins()` から `find("tabs")` で
 //!    エントリが取得でき、`category == Overlay`・preview が panic せずタイトル行を
 //!    返すこと。
@@ -208,7 +205,7 @@ fn selected_tab_is_reflected_in_painted_labels_via_public_api() {
 }
 
 /// `hit_test` が `measure` の返す確定寸法全域をカバーすることを、クレート外部から
-/// 固定化する（`Dialog` / `Menu` が PR #386 Bugbot 指摘で修正した整合性契約と同型、
+/// 固定化する（`Dialog` / `Menu` と同型の整合性契約、
 /// `tabs.rs` モジュール doc 参照）。
 #[test]
 fn hit_test_covers_measured_size() {
@@ -250,7 +247,7 @@ fn accessibility_role_is_tab_list() {
 
 /// `WidgetCatalog::with_builtins()` から `tabs` エントリが取得でき、
 /// `category == Overlay`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S54 / Issue #149、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S54、カタログ登録の受け入れ条件）。
 #[test]
 fn tabs_entry_is_registered_in_overlay_category_with_non_empty_preview() {
     let catalog = WidgetCatalog::with_builtins();

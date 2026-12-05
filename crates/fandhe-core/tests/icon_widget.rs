@@ -1,16 +1,14 @@
-//! `Icon<S>`（アイコンウィジェット）の結合テスト（TASK-8.3-S39 / REQ-8、Issue #134）。
+//! `Icon<S>`（アイコンウィジェット）の結合テスト（TASK-8.3-S39 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`Screen::icon()` / `Screen::icon_bound()` が
-//! 生成する `Node::Widget` が、既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じても
-//! フレームループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および
-//! `render_headless`（`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して
-//! 未配線のまま安全側（無出力）であることを検証する。`tests/image_widget.rs` のパターンを
-//! アイコン向けに踏襲する。
+//! `Screen::icon()` / `Screen::icon_bound()` が生成する `Node::Widget` が、既存の
+//! `WidgetHarness` を通じてもフレームループ・バージョン再利用の意味論（S5 契約）を
+//! 壊さないこと、および `render_headless`（`Node::Widget` プレースホルダ契約、
+//! `widget.rs` 参照）に対して未配線のまま安全側（無出力）であることを検証する。
+//! `tests/image_widget.rs` のパターンをアイコン向けに踏襲する。
 //!
-//! `Icon<S>` 本体は `Widget<S>` のみに依存する自己完結の最小実装（`src/ui/icon.rs`、
-//! Issue #132 が定める API 面に合わせたもの）。本テストは `Icon::fixed` / `Icon::bound` /
-//! `Widget` トレイト直接呼び出しの範囲でのみ検証し、タップ可能アイコン等の状態遷移・
-//! イベント処理は本ファイルの対象外（Issue #133 のスコープ）。
+//! `Icon<S>` 本体は `Widget<S>` のみに依存する自己完結の最小実装（`src/ui/icon.rs`）。
+//! 本テストは `Icon::fixed` / `Icon::bound` / `Widget` トレイト直接呼び出しの範囲でのみ
+//! 検証し、タップ可能アイコン等の状態遷移・イベント処理は本ファイルの対象外（Issue #133）。
 
 use fandhe_core::{
     Icon, IconName, LifecyclePhase, Measurement, Node, PaintCommand, Screen, Widget, WidgetHarness,

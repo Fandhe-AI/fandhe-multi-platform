@@ -1,15 +1,14 @@
-//! プログレス表示ウィジェット `ProgressBar<S>` / `Spinner<S>`（TASK-8.3-S31 / REQ-8、
-//! Issue #126）と、状態・イベント処理を担う `ProgressWidget<S>` / `ProgressMode`
-//! （TASK-8.3-S32 / REQ-8、Issue #127）の結合テスト（TASK-8.3-S33 / REQ-8、Issue #128）。
+//! プログレス表示ウィジェット `ProgressBar<S>` / `Spinner<S>`（TASK-8.3-S31 / REQ-8）と、
+//! 状態・イベント処理を担う `ProgressWidget<S>` / `ProgressMode`（TASK-8.3-S32 / REQ-8）の
+//! 結合テスト（TASK-8.3-S33 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3）の一部。`Screen::progress_bar()` / `Screen::spinner()` が
-//! 生成する `Node::Widget` が、既存の `WidgetHarness`（TASK-8.3-S5 / #100）を通じても
-//! フレームループ・バージョン再利用の意味論（S5 契約）を壊さないこと、および
-//! `render_headless`（`Node::Widget` プレースホルダ契約、`widget.rs` 参照）に対して
-//! 未配線のまま安全側（無出力）であることを検証する。`tests/toggle_switch_widget.rs`
-//! のパターンをプログレス表示向けに踏襲する。
+//! `Screen::progress_bar()` / `Screen::spinner()` が生成する `Node::Widget` が、既存の
+//! `WidgetHarness` を通じてもフレームループ・バージョン再利用の意味論（S5 契約）を
+//! 壊さないこと、および `render_headless`（`Node::Widget` プレースホルダ契約、
+//! `widget.rs` 参照）に対して未配線のまま安全側（無出力）であることを検証する。
+//! `tests/toggle_switch_widget.rs` のパターンをプログレス表示向けに踏襲する。
 //!
-//! `progress.rs` 内の 46 件のユニットテストと重複する軸（`normalize_fraction` の
+//! `progress.rs` 内のユニットテストと重複する軸（`normalize_fraction` の
 //! 詳細な境界値等）は避け、クレート外部から公開 API 経由で「`Screen` ビルダー →
 //! `WidgetHarness` / `render_headless` の配線が壊れていないこと」「`ProgressBar` /
 //! `Spinner` / `ProgressWidget` の公開契約（クランプ・no-op 条件・視覚状態）が

@@ -1,17 +1,17 @@
-//! `ListView`（TASK-8.3-S16 / REQ-8 / REQ-13、Issue #111）の結合テスト。
+//! `ListView`（TASK-8.3-S16 / REQ-8 / REQ-13）の結合テスト。
 //!
-//! 親 issue #95 の一部。`tests/label_widget.rs`・`tests/button_widget.rs` の構成を
-//! 踏襲し、`ListView::bound`（`.with_node()`） ビルダーを含む画面を `WidgetHarness` で駆動して、
+//! `tests/label_widget.rs`・`tests/button_widget.rs` の構成を踏襲し、`ListView::bound`
+//! （`.with_node()`）ビルダーを含む画面を `WidgetHarness` で駆動して、
 //! (a) フレームループ・バージョン再利用の意味論が `Node::Widget` 追加によって
 //! 壊れないこと、(b) `render_headless` スナップショットにウィジェット行が現れない
 //! （`widget.rs` の未配線契約の固定化）ことを検証する。加えて `ListView` を直接駆動
 //! する「宣言 → sync_from_state → measure → paint」のライフサイクル順テスト
-//! （状態変更を反映することを含む）と、`WidgetCatalog` 経由の到達性テスト
-//! （Issue #113）を置く。ユニットレベルの `measure` / `paint` / `hit_test` /
-//! `accessibility_role` / `sync_from_state` 網羅は
-//! `crates/fandhe-core/src/ui/list_view.rs` の `#[cfg(test)] mod tests` 側に
-//! まとめている（`Label` / `Button` と同じ分担方針）。選択状態・`hit_test` 差し替え等
-//! は本ファイルの対象外（Issue #112 のスコープ、`list_view.rs` モジュール doc 参照）。
+//! （状態変更を反映することを含む）と、`WidgetCatalog` 経由の到達性テストを置く。
+//! ユニットレベルの `measure` / `paint` / `hit_test` / `accessibility_role` /
+//! `sync_from_state` 網羅は `crates/fandhe-core/src/ui/list_view.rs` の
+//! `#[cfg(test)] mod tests` 側にまとめている（`Label` / `Button` と同じ分担方針）。
+//! 選択状態・`hit_test` 差し替え等は本ファイルの対象外（Issue #112、
+//! `list_view.rs` モジュール doc 参照）。
 
 use fandhe_core::{
     CatalogCategory, ListView, Measurement, Node, Screen, Widget, WidgetCatalog, WidgetHarness,
@@ -69,8 +69,7 @@ fn list_view_screen_does_not_break_harness_frame_loop_semantics() {
 ///
 /// `label_widget.rs` と異なり、`ListView` は `paint()` が空リストなら空コマンド列を
 /// 返すため、`sync_from_state` を経ていない（キャッシュが空の）状態のまま検証すると
-/// `paint()` への委譲が復活しても出力が変わらず、回帰を検知できない
-/// （Cursor Bugbot 指摘 f3f6d4a1-a385-4529-a118-3373d45fbec7）。そのため本テストは
+/// `paint()` への委譲が復活しても出力が変わらず、回帰を検知できない。そのため本テストは
 /// `ListView::bound`（`.with_node()`） ビルダー（キャッシュ未同期）を使わず、`ListView::bound` を
 /// 直接 `sync_from_state` で同期して項目を非空にしたうえで `Node::Widget` として
 /// 組み込み、`render_headless` を直接呼び出す。これにより `paint()` への委譲が
@@ -150,7 +149,7 @@ fn list_view_direct_drive_sync_measure_paint_lifecycle() {
 
 /// `WidgetCatalog::with_builtins()` から `list` エントリが取得でき、
 /// `category == Container`・preview が panic せずタイトル行を返すことを確認する
-/// （TASK-8.3-S18 / Issue #113、カタログ登録の受け入れ条件、`button_widget.rs` の
+/// （TASK-8.3-S18、カタログ登録の受け入れ条件、`button_widget.rs` の
 /// `button_entry_is_registered_in_action_category_with_non_empty_preview` と同型）。
 #[test]
 fn list_entry_is_registered_in_container_category_with_non_empty_preview() {

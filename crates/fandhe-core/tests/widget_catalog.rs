@@ -1,11 +1,9 @@
-//! `ui::WidgetCatalog`（TASK-8.3-S6 / REQ-8 / Issue #101）の結合テスト。
+//! `ui::WidgetCatalog`（TASK-8.3-S6 / REQ-8）の結合テスト。
 //!
 //! `crates/fandhe-core/src/ui/catalog.rs` が公開する登録・列挙 API とサンプル
 //! ギャラリー画面について、「組み込みエントリの構成」「ギャラリーのヘッドレス描画」
 //! 「重複登録エラー」「カテゴリ絞り込み」を、クレート外部（`tests/`）から公開 API のみを
-//! 用いて検証する（親 issue #95、ウィジェットセット新規開発）。
-//! `progress_bar` / `spinner` エントリは `ProgressBar<S>` / `Spinner<S>`（Issue #126）を
-//! `Screen::progress_bar` / `Screen::spinner` 経由で登録する。
+//! 用いて検証する。
 
 use fandhe_core::render_headless;
 use fandhe_core::ui::{CatalogCategory, CatalogEntry, CatalogError, WidgetCatalog};
@@ -13,24 +11,21 @@ use fandhe_core::ui::{CatalogCategory, CatalogEntry, CatalogError, WidgetCatalog
 /// 組み込みカタログが Text / TextField / Button / List / RadioButton / ToggleSwitch /
 /// Image / Icon / ScrollView / Stack / Grid / Dialog / Menu / Tabs / Tooltip / Label /
 /// Checkbox / Slider / ProgressBar / Spinner / Card / Separator の 22 エントリをこの順で
-/// 保持することを確認する。`stack` / `grid` は `Stack<S>` / `Grid<S>`（Issue #138）へ
-/// `Screen::stack` / `Screen::grid` 経由で接続するエントリ。`dialog` は `Dialog<S>`
-/// （Issue #141）へ `Screen::with_node` 経由で接続するエントリ。`menu` は `Menu<S>`
-/// （Issue #144）へ `Screen::menu` 経由で接続するエントリ。`tabs` は `Tabs<S>`
-/// （Issue #147）へ `Screen::tabs` 経由で接続するエントリ。`tooltip` は `Tooltip<S>`
-/// （Issue #150）へ `Screen::tooltip` 経由で接続するエントリ。`label` は `Label<S>`
-/// （Issue #105）へ `Screen::with_node` 経由で接続するエントリ（`catalog.rs` の
-/// `with_builtins` doc 参照）。`checkbox` は `Checkbox<S>`（Issue #114）へ
-/// `Screen::checkbox` 経由で接続するエントリ。`slider` は `Slider<S>`（Issue #123）へ
-/// `Screen::slider` 経由で接続するエントリ（状態・イベント処理は Issue #124 のスコープ、
-/// `catalog.rs` の `builtin_entries` doc 参照）。`progress_bar` / `spinner` は
-/// `ProgressBar<S>` / `Spinner<S>`（Issue #126）へ `Screen::progress_bar` /
-/// `Screen::spinner` 経由で接続するエントリ。`card` / `separator` は `Card<S>` /
-/// `Separator<S>`（Issue #153）へ `Screen::card` / `Screen::separator` 経由で接続する
-/// エントリ（`catalog.rs` の `with_builtins` doc 参照）。`button` の接続先はレガシー
-/// `Node::Button`（`Screen::button` ビルダー）ではなく `Widget<S>` 実装型 `Button<S>`
-/// （Issue #102、#103）。`name` はキーとして登録順・件数を規定する（`catalog.rs` の
-/// `builtin_entries` doc 参照）。
+/// 保持することを確認する。接続先は `catalog.rs` の `with_builtins` / `builtin_entries`
+/// doc 参照:
+/// - `stack` / `grid`: `Stack<S>` / `Grid<S>`（`Screen::stack` / `Screen::grid`）
+/// - `dialog` / `label`: `Dialog<S>` / `Label<S>`（`Screen::with_node`）
+/// - `menu` / `tabs` / `tooltip`: `Menu<S>` / `Tabs<S>` / `Tooltip<S>`（`Screen::menu` /
+///   `Screen::tabs` / `Screen::tooltip`）
+/// - `checkbox` / `slider`: `Checkbox<S>` / `Slider<S>`（`Screen::checkbox` /
+///   `Screen::slider`。slider の状態・イベント処理は Issue #124 のスコープ）
+/// - `progress_bar` / `spinner`: `ProgressBar<S>` / `Spinner<S>`（`Screen::progress_bar` /
+///   `Screen::spinner`）
+/// - `card` / `separator`: `Card<S>` / `Separator<S>`（`Screen::card` / `Screen::separator`）
+/// - `button`: レガシー `Node::Button`（`Screen::button` ビルダー）ではなく `Widget<S>`
+///   実装型 `Button<S>`
+///
+/// `name` はキーとして登録順・件数を規定する。
 #[test]
 fn with_builtins_contains_twenty_two_entries_in_order() {
     let catalog = WidgetCatalog::with_builtins();
@@ -224,7 +219,7 @@ fn entries_in_filters_builtin_catalog_by_category() {
 }
 
 /// `label` エントリが `Display` カテゴリで一意に検索できることを確認する
-/// （TASK-8.3-S12 / Issue #107、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S12、カタログ登録の受け入れ条件）。
 #[test]
 fn with_builtins_registers_label_findable_in_display_category() {
     let catalog = WidgetCatalog::with_builtins();
@@ -237,7 +232,7 @@ fn with_builtins_registers_label_findable_in_display_category() {
 }
 
 /// `checkbox` エントリが `Input` カテゴリで一意に検索できることを確認する
-/// （TASK-8.3-S21 / Issue #116、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S21、カタログ登録の受け入れ条件）。
 #[test]
 fn with_builtins_registers_checkbox_findable_in_input_category() {
     let catalog = WidgetCatalog::with_builtins();
@@ -250,7 +245,7 @@ fn with_builtins_registers_checkbox_findable_in_input_category() {
 }
 
 /// `slider` エントリが `Input` カテゴリで一意に検索できることを確認する
-/// （TASK-8.3-S30 / Issue #125、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S30、カタログ登録の受け入れ条件）。
 #[test]
 fn with_builtins_registers_slider_findable_in_input_category() {
     let catalog = WidgetCatalog::with_builtins();
@@ -263,7 +258,7 @@ fn with_builtins_registers_slider_findable_in_input_category() {
 }
 
 /// `progress_bar` エントリが `Display` カテゴリで一意に検索できることを確認する
-/// （TASK-8.3-S33 / Issue #128、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S33、カタログ登録の受け入れ条件）。
 #[test]
 fn with_builtins_registers_progress_bar_findable_in_display_category() {
     let catalog = WidgetCatalog::with_builtins();
@@ -276,7 +271,7 @@ fn with_builtins_registers_progress_bar_findable_in_display_category() {
 }
 
 /// `spinner` エントリが `Display` カテゴリで一意に検索できることを確認する
-/// （TASK-8.3-S33 / Issue #128、カタログ登録の受け入れ条件）。
+/// （TASK-8.3-S33、カタログ登録の受け入れ条件）。
 #[test]
 fn with_builtins_registers_spinner_findable_in_display_category() {
     let catalog = WidgetCatalog::with_builtins();
