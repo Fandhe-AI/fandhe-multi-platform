@@ -1,4 +1,4 @@
-//! Android 向け「OS の設定画面を開く」実装（親 #171、Issue #800）。`driver.rs` の
+//! Android 向け「OS の設定画面を開く」実装。`driver.rs` の
 //! Android 経路（dispatch）から呼ばれる。Java 側 `SystemSettingsHelper` が固定の 2 頁
 //! （自アプリの詳細設定・通知設定）を `startActivity` で開く。契約の SSOT は
 //! `crate::contract`。

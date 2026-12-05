@@ -1,4 +1,4 @@
-//! Windows 向けパスキー実装（Issue #343）。`fandhe-cap-passkey-signin/src/driver.rs` の Windows 経路が UI スレッドで
+//! Windows 向けパスキー実装。`fandhe-cap-passkey-signin/src/driver.rs` の Windows 経路が UI スレッドで
 //! [`implementation`] を呼び、返った [`Passkey`] をワーカースレッドで走らせる（`RequestSlot` による
 //! 二重起動防止・世代照合は呼び出し側が持つ）。`webauthn.h`（`windows` crate の
 //! `Win32::Networking::WindowsWebServices`）の `WebAuthNAuthenticatorMakeCredential` /

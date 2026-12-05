@@ -1,4 +1,4 @@
-//! Issue #1280（親 #92）: Android 向けパスキー（Credential Manager）の実装。`fandhe-cap-passkey-signin/src/driver.rs` の
+//! Android 向けパスキー（Credential Manager）の実装。`fandhe-cap-passkey-signin/src/driver.rs` の
 //! Android 経路（`drive_callback`）から呼ばれ、パスキーの登録・サインイン要求を出す。Java 側は
 //! `PasskeyHelper`（`androidx.credentials`）。契約の SSOT は `fandhe_cap_passkey_signin`。
 //!

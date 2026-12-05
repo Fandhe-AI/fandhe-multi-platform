@@ -1,4 +1,4 @@
-//! open-system-settings（OS の設定画面を開く）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
+//! open-system-settings（OS の設定画面を開く）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`open_system_settings_show_effect`）と、Activity 再生成時の
 //! 登録表（`fandhe_runtime::teardown`）（`reset_pending_tracking`）。Android（`startActivity`）・iOS（`UIApplication`）・

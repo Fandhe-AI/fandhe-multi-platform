@@ -1,4 +1,4 @@
-//! payment-request の Web 経路（Payment Request API + Google Pay、TEST 環境。旧 #542、#1510 で `fandhe-web-dom` から移した）。
+//! payment-request の Web 経路（Payment Request API + Google Pay、TEST 環境）。
 //! **実決済はしない**。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ要求（`browser::start`）を使う。

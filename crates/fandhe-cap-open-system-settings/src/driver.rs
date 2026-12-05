@@ -1,4 +1,4 @@
-//! Phase 11（親 #171）型サンプル「OS の設定画面を開く」（Issue #798）の effect ドライバ。
+//! 型サンプル「OS の設定画面を開く」の effect ドライバ。
 //! `fandhe_core::screens::open_system_settings_show`（端末依存ゼロ）の要求を観測し、頁を
 //! `crate::contract::SettingsPage` へ写して OS へ渡し、結果を
 //! `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、
@@ -7,8 +7,7 @@
 //!
 //! - Windows: [`OpenSystemSettings`] を UI スレッドで同期に呼ぶ
 //! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
-//!   `drive_callback` が結果を反映する。OS 別モジュールは #799 / #800 が埋めるまでスタブ
-//!   （`Unsupported`）。**dispatch はここで最終形にしてあり、後続 issue は OS 別モジュールだけを埋める**
+//!   `drive_callback` が結果を反映する。OS 別の実装は `ios.rs` / `android.rs`
 //! - macOS・Linux・それ以外: `UnsupportedOpenSystemSettings` で「非対応」を表示する（Web は対象外）
 
 use crate::contract::{OpenSettingsOutcome, SettingsPage};
@@ -289,7 +288,7 @@ pub fn open_system_settings_show_effect(
     drive(state, sender, platform_open_system_settings().as_ref());
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

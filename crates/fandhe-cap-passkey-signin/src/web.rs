@@ -1,4 +1,4 @@
-//! passkey-signin の Web 経路（WebAuthn の `navigator.credentials.create()` / `get()`。旧 #344、#1510 で `fandhe-web-dom` から移した）。
+//! passkey-signin の Web 経路（WebAuthn の `navigator.credentials.create()` / `get()`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ要求（`browser::start`）を使う。
 //! - 公開入口: `driver::begin_passkey_signin` が [`begin_request`] で呼び、結果を `driver::bridge::SLOT` へ置く。
@@ -35,7 +35,7 @@ use crate::error::PasskeySigninError;
 type Outcome = Result<PasskeyOutcome, PasskeySigninError>;
 
 /// 開始の失敗。結果は届かない。`create` / `get` を呼ぶ前の失敗と、その同期例外を分ける
-/// （公開入口は同期例外を `Unsupported` か `Internal` に、画面は移す前と同じく reject と同じ表で写す。`contract.rs` の「Web（wasm32）」）。
+/// （公開入口は同期例外を `Unsupported` か `Internal` に、画面は reject と同じ表で写す。`contract.rs` の「Web（wasm32）」）。
 #[derive(Debug)]
 pub(crate) enum StartError {
     /// 事前判定・RP ID・乱数・`AbortController` の失敗。
@@ -54,7 +54,7 @@ impl StartError {
         }
     }
 
-    /// 画面へ返す結果（移す前の `fandhe-web-dom` と同じ）。
+    /// 画面へ返す結果。`Threw` は reject と同じ表で写した値のまま返す。
     pub(crate) fn for_screen(self) -> Outcome {
         match self {
             Self::Before(e) => Err(e),

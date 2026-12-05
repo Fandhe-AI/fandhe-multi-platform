@@ -1,7 +1,7 @@
-//! passkey-signin（パスキーの登録とサインイン） の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
+//! passkey-signin（パスキーの登録とサインイン） の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の画面登録と `fandhe-web-dom` の DOM 出力の画面（どちらも `passkey_signin_effect`）と、
-//! Activity 再生成時に `reset_pending_tracking` を呼ぶ登録表（`fandhe_runtime::teardown`）。Web（WebAuthn）は `web.rs` が実装し（#1510）、
+//! Activity 再生成時に `reset_pending_tracking` を呼ぶ登録表（`fandhe_runtime::teardown`）。Web（WebAuthn）は `web.rs` が実装し、
 //! Promise を返すため [`begin_passkey_signin`] / [`poll_passkey_signin`] / [`discard_passkey_signin`] で使う
 //! （同期の `platform_passkey_signin()` は wasm32 でも `Unsupported`）。base64url は `digital_credentials`・`web_auth_session` も使うため `fandhe-device::passkey` に残し、ここから再公開する。
 //! Android は Credential Manager を使い、Activity ごとの helper（`PasskeyLifecycle`）で要求と OS の UI を持つ。

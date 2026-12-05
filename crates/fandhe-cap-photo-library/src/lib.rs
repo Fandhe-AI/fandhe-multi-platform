@@ -1,4 +1,4 @@
-//! photo-library（アプリが作った PNG を 1 枚、写真ライブラリへ保存する）の機能 crate（REQ-21 / TASK-21.4、Issue #1332）。
+//! photo-library（アプリが作った PNG を 1 枚、写真ライブラリへ保存する）の機能 crate（REQ-21 / TASK-21.4）。
 //! iOS・macOS は `PHPhotoLibrary`（add-only 認可）、Android は `MediaStore`、Windows は Pictures フォルダへのファイル書き込み。
 //! アルバムの作成・一覧・削除は扱わない。呼び出し元は `fandhe-gallery` の画面登録（`photo_save_effect`）。
 //! 検査済みの PNG（`PngImage`）は壁紙の設定（wallpaper-set）も使うため `fandhe-device` に残り、契約から再公開する。

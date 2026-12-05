@@ -1,4 +1,4 @@
-//! Phase 11（親 #92）型サンプル「パスキー・サインイン連携」（Issue #342）の effect ドライバ。
+//! 型サンプル「パスキー・サインイン連携」の effect ドライバ。
 //! `fandhe_core::screens::passkey_signin`（端末依存ゼロ）の要求を観測し、`fandhe_cap_passkey_signin`
 //! の [`Passkey`] を呼んで結果を `CompletionSender` 経由で返す
 //! （`screens/registry.rs` の `effect` 区画から呼ばれる契約）。契約と守る範囲は
@@ -6,15 +6,14 @@
 //!
 //! - Windows: OS の UI はブロッキングのため、ワーカースレッドで [`Passkey::run`] を呼び、結果を
 //!   pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム反映する。実装は
-//!   `windows_passkey::implementation()`（#343 で実装済み。**dispatch はここで最終形にしてあり、
-//!   後続 issue は OS 別モジュールだけを埋める**）
-//! - Android（#1280）: Credential Manager はコールバック型のため、`Passkey` trait は実装せず、
+//!   `windows_passkey::implementation()`
+//! - Android: Credential Manager はコールバック型のため、`Passkey` trait は実装せず、
 //!   `android_passkey::begin` が JNI で依頼して結果を同じ [`bridge`] へ [`drive_callback`] が毎フレーム反映する。
 //!   画面の外の入口（同期の [`platform_passkey_signin`] と打ち切れる [`begin_passkey_signin`] /
 //!   [`poll_passkey_signin`] / [`discard_passkey_signin`]）も同じ slot を使う
 //! - macOS / Linux / iOS: 対応表で保留または非対応のため、同期で `UnsupportedPasskey`
 //!   を呼び「使えない」を表示する
-//! - Web（wasm32、#1510）: WebAuthn は Promise を返すため [`Passkey`] は通らず、[`begin_passkey_signin`] 系の wasm32 分岐と
+//! - Web（wasm32）: WebAuthn は Promise を返すため [`Passkey`] は通らず、[`begin_passkey_signin`] 系の wasm32 分岐と
 //!   DOM 出力の画面用の同名の wasm32 版 `passkey_signin_effect`（`fandhe_platform_web::Applier` を受け取る）が
 //!   同じ [`bridge`] を共有する（`contract` の「Web（wasm32）」）。要求の発行は `web.rs`
 
@@ -510,7 +509,7 @@ pub(crate) fn fresh_bridge() -> std::sync::MutexGuard<'static, ()> {
     g
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、画面の分の追跡だけを空ける。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、画面の分の追跡だけを空ける。
 /// Windows は slot を画面のワーカーだけが使う（公開入口は同期で slot を通らない）ため全部空ける。残すと取り出す画面の
 /// 無い結果が残り、開き直した画面の要求が発送されない。OS の UI はウィンドウに対してモーダルで、走っている間に画面は離れない。
 /// Android は画面の開始が自分の未取得の結果を置き換えるため何もしない（slot は公開入口と共有し、その待ちを失わせない）。
@@ -520,7 +519,7 @@ fn release_screen() {
     bridge::SLOT.reset();
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t =
@@ -819,7 +818,7 @@ mod tests {
                 assert!(begin().is_ok());
             }
 
-            /// 画面の破棄（登録表の `on_screen_drop`、#1741）は、公開側の届いた未取得の結果を消さない。
+            /// 画面の破棄（登録表の `on_screen_drop`）は、公開側の届いた未取得の結果を消さない。
             #[test]
             fn screen_drop_keeps_public_ready_result() {
                 let _g = fresh();
