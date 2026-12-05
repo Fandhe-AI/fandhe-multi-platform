@@ -1,4 +1,4 @@
-//! macOS 向けプレビュー実装（Issue #917）。`driver.rs` の macOS 経路から呼ばれ、
+//! macOS 向けプレビュー実装。`driver.rs` の macOS 経路から呼ばれ、
 //! `macos/fandhe_macos_file_preview.m`（自前の窓に載せる `QLPreviewView`。`build.rs` が feature
 //! `device` 有効時のみコンパイルする）を `unsafe extern "C"` 1 関数（[`present`]）で呼ぶ。
 //! `unsafe` はこの呼び出しと受け口に閉じ `// SAFETY:` で契約を明記する

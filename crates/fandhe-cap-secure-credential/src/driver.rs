@@ -1,11 +1,11 @@
-//! Phase 11（親 #921）型サンプル「資格情報」（Issue #922・#924）の effect ドライバ。
+//! 型サンプル「資格情報」の effect ドライバ。
 //! `fandhe_core::screens::credential_vault`（端末依存ゼロ）の `pending` 要求を観測し、
 //! `crate::contract::SecureCredential` で OS のセキュアストアを
 //! 保存・読み出し・削除して `CompletionSender` 経由で結果を返す（`crate::screens::
 //! registry` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、
 //! `fandhe-cap-clipboard` の `driver.rs` と同型）。
 //!
-//! # 別スレッドで OS を呼ぶ理由（codex-review P1 指摘の是正）
+//! # 別スレッドで OS を呼ぶ理由
 //!
 //! Keychain Services（`SecItem*`）・Android Keystore・Windows PasswordVault は
 //! いずれも同期 API だが、OS 側がユーザー確認ダイアログ（Keychain アクセス許可等）を

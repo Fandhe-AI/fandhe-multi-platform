@@ -1,6 +1,5 @@
-//! Phase 11 の拡充ループ（親 #102、Issue #416）型サンプル「ファイルの関連付け」の
-//! effect ドライバ。`fandhe_core::screens::file_association_show`（端末依存ゼロ）へ、
-//! `crate::contract::FileAssociation` が持つ受信状態を注入する
+//! 型サンプル「ファイルの関連付け」の effect ドライバ。`fandhe_core::screens::file_association_show`
+//! （端末依存ゼロ）へ、`crate::contract::FileAssociation` が持つ受信状態を注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、url-scheme の driver と同型）。
 //!
@@ -14,8 +13,8 @@
 //!
 //! # 実装のある OS
 //!
-//! [`platform_file_association`] が全 OS の最終形。macOS・iOS は `apple`（Issue #416・#417）、Windows は
-//! `windows`、Android は `android`、Web は `web`（`launchQueue`、#1519 で `fandhe-web-dom` から移した）が返る。
+//! [`platform_file_association`] が全 OS の実装を返す。macOS・iOS は `apple`、Windows は
+//! `windows`、Android は `android`、Web は `web`（`launchQueue`）。
 //! DOM 出力の画面は同名の wasm32 版 `file_association_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、
 //! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
@@ -180,8 +179,7 @@ pub fn file_association_show_effect(
     drive(state, sender, platform_file_association());
 }
 
-/// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が `mount_with_effect` へ渡す（#1519 で `fandhe-web-dom` から移した。
-/// 挙動は移す前と同じ）。マウントごとに 1 回だけ通知先を登録し、以後は受信のたびに `crate::web` から流れてくる。
+/// DOM 出力の画面（wasm32）の effect。`fandhe-web-dom` の demo が `mount_with_effect` へ渡す。マウントごとに 1 回だけ通知先を登録し、以後は受信のたびに `crate::web` から流れてくる。
 /// `shutdown` を持たないので `register_teardown()` は使わない（通知先は `on_mount_release` で外れる）。
 #[cfg(target_arch = "wasm32")]
 pub fn file_association_show_effect(
@@ -296,7 +294,7 @@ mod tests {
         assert_eq!(show::registration_text(&state), "");
     }
 
-    /// 移す前の `fandhe-web-dom` の写像（#1519 で driver の `latest_file` にまとめた）を固める。
+    /// `latest_file` の写像を固める。
     #[test]
     fn latest_file_mapping() {
         assert_eq!(

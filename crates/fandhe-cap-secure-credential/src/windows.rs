@@ -1,12 +1,9 @@
-//! Windows 向け資格情報保存実装（Issue #923）。本 crate の `driver.rs` の
+//! Windows 向け資格情報保存実装。本 crate の `driver.rs` の
 //! Windows 経路から呼ばれ、`crate::contract::SecureCredential` を
 //! WinRT `Windows.Security.Credentials.PasswordVault`（Credential Locker）で
-//! 実装する。macOS 実装（本 crate の `apple.rs`、Keychain FFI）と異なり
-//! `windows` クレート側が safe fn としてラップ済みのため `unsafe` は不要
-//! （`fandhe-cap-system-sound` の `windows.rs` と同型。`lib.rs` の Windows `deny(unsafe_code)` に対する
-//! `#[allow(unsafe_code)]` も付けない）。RoInitialize も呼ばない
-//! （`windows-core` が `CO_E_NOTINITIALIZED` 時に MTA へフォールバックする既定挙動、
-//! #898/#907/#913 と同じ前提）。
+//! 実装する。`windows` クレート側が safe fn としてラップ済みのため `unsafe` は不要
+//! （`lib.rs` の Windows `deny(unsafe_code)` に対する `#[allow(unsafe_code)]` も付けない）。
+//! RoInitialize も呼ばない（`windows-core` が `CO_E_NOTINITIALIZED` 時に MTA へフォールバックする既定挙動）。
 //!
 //! 識別子は macOS 実装（`apple/fandhe_apple_secure_credential.m`: service
 //! `com.fandhe.egui-proxy-desktop`、account `fandhe.` + key）と揃える: resource は
@@ -90,7 +87,7 @@ impl SecureCredential for WindowsPasswordVault {
         .map_err(|_| SecureCredentialError::Internal("secure_credential store"))?;
         // `Add` は同一 resource + user の既存項目があると「置き換え」として成功する
         // （PasswordVault の仕様。Microsoft のドキュメントに準拠）。したがって
-        // Remove→再 Add のフォールバックは不要（PR #930 レビュー指摘）だけでなく
+        // Remove→再 Add のフォールバックは不要なだけでなく
         // 危険: 既存値がある状態で最初の Add が失敗 → Retrieve/Remove 成功 → 再 Add と
         // 復元 Add がいずれも失敗、という順序で旧資格情報が失われる窓を作ってしまう。
         // Add の失敗はそのまま返す。

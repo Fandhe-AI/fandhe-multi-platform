@@ -1,4 +1,4 @@
-//! Android の本体側の直列キュー（`FileReadQueue.java`）の状態遷移を JVM で確かめる（Issue #451）。
+//! Android の本体側の直列キュー（`FileReadQueue.java`）の状態遷移を JVM で確かめる。
 //!
 //! キューは Android の型に触れないので、代役なしに javac・java で回す。タイマーは手で発火し、時間を待たない。
 //! JDK が無い環境では何もせず通す（CI の ubuntu-latest には JDK がある）。`JAVA_HOME` があればその `bin` を使う。

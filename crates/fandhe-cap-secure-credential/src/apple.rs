@@ -1,9 +1,9 @@
-//! iOS / macOS 向け資格情報保存実装（Issue #922・#924）。本 crate の `driver.rs`
+//! iOS / macOS 向け資格情報保存実装。本 crate の `driver.rs`
 //! の iOS/macOS 経路から呼ばれ、`crate::contract::SecureCredential` を
 //! Keychain Services（`apple/fandhe_apple_secure_credential.m`、`build.rs` が iOS・
 //! macOS 双方のターゲットでコンパイル・リンクする）で
 //! 実装する。Security Services は iOS/macOS 同一 API のため `.m` はそのまま共用する
-//! （分岐なし、Issue #924 調査）。
+//! （分岐なし）。
 //!
 //! `unsafe` はこのファイルの 3 呼び出しに閉じ、各 `// SAFETY:` で契約を明記する
 //! （`fandhe-cap-biometric-auth` の `apple.rs::present` と同型、coding-rust.md の FFI 例外規定準拠）。

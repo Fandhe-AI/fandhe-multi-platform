@@ -1,4 +1,4 @@
-//! Windows 向けファイルの関連付け受信（Issue #416 で土台、#420 で中身）。
+//! Windows 向けファイルの関連付け受信。
 //! `driver::platform_file_association` の Windows 経路と `fandhe-gallery` の `main.rs` から使われる。検査・保持は
 //! 共通側の `crate::contract::FileInbox` に任せ、本モジュールは Windows 固有の
 //! 「登録」と「届き方」だけを持つ。

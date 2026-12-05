@@ -1,4 +1,4 @@
-//! Android 実資格情報保存実装（`EncryptedSharedPreferences`、Issue #924）。`driver::platform_secure_credential` の
+//! Android 実資格情報保存実装（`EncryptedSharedPreferences`）。`driver::platform_secure_credential` の
 //! Android 経路から使われ、ドライバが別スレッドで呼ぶ（「別スレッドで OS を呼ぶ理由」は `driver` doc 参照）。
 //!
 //! Java 側は `SecureCredentialHelper.request(Context, int, String, String)`（static）。同期 API を直接呼ぶだけで
@@ -6,7 +6,7 @@
 //! Activity のライフサイクルに参加しないため provider も不要。
 //!
 //! Java 側は保存値に固定プレフィックス `"v1:"` を付けて格納する（`EncryptedSharedPreferences` が復号後の
-//! `"__NULL__"` を null 番兵として扱うため。codex-review 指摘、PR #931）。ここへ届く `Secret` は Java 側で
+//! `"__NULL__"` を null 番兵として扱うため）。ここへ届く `Secret` は Java 側で
 //! 既にプレフィックスを除去済みで、この契約を意識する必要はない。
 //!
 //! `unsafe` は共通層 `fandhe_platform_android::with_activity_class` に閉じており、本ファイルには無い。

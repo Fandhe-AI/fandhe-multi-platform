@@ -1,9 +1,9 @@
 //! file-association（ファイルの関連付け: OS から「このアプリで開く」と渡された `.txt` の受信）の機能 crate
-//! （REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。扱う範囲は「OS から push で届いたファイルを検査して読み、最新 1 件を保持して
+//! （REQ-21 / TASK-21.4）。扱う範囲は「OS から push で届いたファイルを検査して読み、最新 1 件を保持して
 //! 画面が読めるようにする」ところまで（登録・解除は Windows の画面操作のみ）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`・`ios` と `apple/*.m`、
-//! Windows は `windows`、Web は `web`（`launchQueue`、#1519 で `fandhe-web-dom` から移した。契約は `contract` の「Web（wasm32）」）、
+//! Windows は `windows`、Web は `web`（`launchQueue`。契約は `contract` の「Web（wasm32）」）、
 //! Android は `android`。別プロセスの読み手が読み、結果だけを受ける）・宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_file_association()` は状態型に依存しない。
 //!

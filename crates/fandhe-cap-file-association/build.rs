@@ -4,7 +4,7 @@
 use fandhe_platform_apple::build::{compile_objc, target_is_ios, target_is_macos};
 
 fn main() {
-    // iOS は scene 通知を購読する（Issue #417）。macOS は Apple Event（odoc）。
+    // iOS は scene 通知を購読する。macOS は Apple Event（odoc）。
     if target_is_ios() {
         compile_objc(
             "apple/fandhe_apple_file_association.m",

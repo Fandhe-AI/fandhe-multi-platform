@@ -1,5 +1,4 @@
-//! file-association の Web（wasm32）実装（#1519 で `fandhe-web-dom` の `file_association` から移した。契約は `contract` の
-//! 「Web（wasm32）」）。
+//! file-association の Web（wasm32）実装。契約は `contract` の「Web（wasm32）」。
 //!
 //! PWA の manifest `file_handlers` で `.txt` を宣言し、インストール済みのアプリから開かれると `window.launchQueue` の consumer に
 //! `FileSystemFileHandle` が届く。web-sys に `LaunchQueue` は無く、`FileSystemFileHandle` も unstable API のため `js_sys::Reflect` で

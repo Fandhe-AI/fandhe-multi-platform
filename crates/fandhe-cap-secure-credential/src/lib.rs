@@ -1,5 +1,4 @@
-//! 資格情報（パスワード・トークン等）の安全な保存の機能 crate（REQ-21 / TASK-21.4、Issue #1330、手順は
-//! `docs/operations/capability-crate-migration.md`）。
+//! 資格情報（パスワード・トークン等）の安全な保存の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! OS のセキュアストア（iOS・macOS は Keychain、Android は `EncryptedSharedPreferences`、Windows は
 //! `PasswordVault`）へ保存・読み出し・削除する。契約（`contract`）・失敗の種類（`error`）・effect ドライバ

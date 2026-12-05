@@ -1,4 +1,4 @@
-//! Android 向けファイル・動画のプレビューとサムネイル（Issue #920、親 #182 の b-android）。
+//! Android 向けファイル・動画のプレビューとサムネイル。
 //!
 //! 呼び出し元: `driver.rs` の Android 経路が [`thumbnailer`]・[`present_preview`] を呼ぶ。
 //! 期限（サムネイル 10 秒）・世代・`request_id` の照合・期限後の結果の破棄はドライバ側で済んでいる。

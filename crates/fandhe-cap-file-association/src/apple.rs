@@ -1,7 +1,7 @@
-//! macOS / iOS 向けファイルの関連付け受信（Issue #416。親 #102 の a・b-ios）。
+//! macOS / iOS 向けファイルの関連付け受信。
 //! `crates/fandhe-cap-file-association/src/driver.rs::platform_file_association` の macOS 分岐と入口（`fandhe` の `src/entry/lifecycle.rs`、登録）から使われる。
 //! macOS は `apple/fandhe_apple_file_association.m` が登録する Apple Event `kAEOpenDocuments`
-//! ハンドラから [`fandhe_rust_file_association_received`] が呼ばれる。iOS（Issue #417）は同じ `.m` の
+//! ハンドラから [`fandhe_rust_file_association_received`] が呼ばれる。iOS は同じ `.m` の
 //! `TARGET_OS_IOS` 分岐が scene の通知（`FandheSceneOpenURLNotification`）から同じ関数を呼ぶ。
 //!
 //! 受け口 [`INBOX`] はプロセス全体の static で、UI ができる前（コールドスタート）に届いた

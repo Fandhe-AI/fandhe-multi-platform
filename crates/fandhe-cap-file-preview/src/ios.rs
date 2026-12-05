@@ -1,4 +1,4 @@
-//! iOS 向けファイル・動画のプレビューとサムネイル（Issue #919、親 #182）。
+//! iOS 向けファイル・動画のプレビューとサムネイル。
 //!
 //! 呼び出し元: `driver.rs` の iOS 経路が [`thumbnailer`]・[`present_preview`] を呼ぶ。
 //! - サムネイルは macOS と共用の `apple_file_preview::AppleFileThumbnailer`（QuickLookThumbnailing。
