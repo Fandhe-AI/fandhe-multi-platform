@@ -1,4 +1,4 @@
-//! Windows 向け文字認識（Issue #1251）。WinRT `Windows.Media.Ocr.OcrEngine` を呼ぶ。
+//! Windows 向け文字認識。WinRT `Windows.Media.Ocr.OcrEngine` を呼ぶ。
 //!
 //! 呼び出し元: `crate::driver` の Windows 経路。写真選択とヘッダー検査
 //! （辺・画素数）のあと、ワーカースレッド上で `recognize` を同期に呼ぶ。世代照合・

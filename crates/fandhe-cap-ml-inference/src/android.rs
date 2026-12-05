@@ -1,6 +1,6 @@
-//! Android 向け機械学習推論（Issue #292、親 #89 の b-android）。NNAPI（`libneuralnetworks.so`）を
+//! Android 向け機械学習推論。NNAPI（`libneuralnetworks.so`）を
 //! `dlopen` で動的に読み、固定の線形モデル `y = 2·x0 + 3·x1 + 1` を `FULLY_CONNECTED` 1 演算で
-//! 組んで 1 回推論する。`driver.rs` の Android 経路（dispatch は #289 で最終形）から
+//! 組んで 1 回推論する。`driver.rs` の Android 経路から
 //! 呼ばれ、契約（結果の種類・期限・守る範囲）の SSOT は `crate::contract`。
 //!
 //! - NNAPI は API 27 以上。minSdk 24 のためリンクせず `dlopen` し、読めなければ `Unsupported`。

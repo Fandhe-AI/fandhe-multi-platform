@@ -1,29 +1,27 @@
-//! Phase 11（親 #1120）型サンプル「画像の文字認識」（Issue #1250）の effect ドライバ（機能 crate `fandhe-cap-image-recognition` の中核、
-//! Issue #1355）。`fandhe_core::screens::image_recognize`（端末依存ゼロ）の要求を観測し、写真選択（機能 crate `fandhe-cap-photo-picker`）で
-//! 選ばせた画像 1 枚を [`TextRecognizer`] で OCR して `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の
-//! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
-//!
+//! 画像の文字認識の effect ドライバ（機能 crate `fandhe-cap-image-recognition` の中核）。`fandhe_core::screens::image_recognize`（端末依存ゼロ）の
+//! 要求を観測し、写真選択（`fandhe-cap-photo-picker`）で選ばせた画像 1 枚を [`TextRecognizer`] で OCR して `CompletionSender` 経由で結果を返す
+//! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //! Web は対象外（対応表で `no`）。契約（結果の形・失敗の区別・守る範囲）の SSOT は [`crate::contract`]。
 //!
 //! # OS 別の分担
 //!
-//! - macOS: `apple::AppleTextRecognizer`（#1250）
-//! - Windows: `windows`（#1251。WinRT `OcrEngine`）
-//! - iOS: `picker_effect::drive`（#1252。PHPicker + Vision（`.m` は macOS と共用））。写真選択がコールバック型のため同期の `PhotoPicker` を通らず、
+//! - macOS: `apple::AppleTextRecognizer`
+//! - Windows: `windows`（WinRT `OcrEngine`）
+//! - iOS: `picker_effect::drive`（PHPicker + Vision。`.m` は macOS と共用）。写真選択がコールバック型のため同期の `PhotoPicker` を通らず、
 //!   `fandhe_cap_photo_picker::present_ios_photo_picker` へ要求ごとの受け取りを登録する。状態型に依存しない入口は begin / poll / discard 型の
 //!   非同期（[`begin_image_recognition`] / [`poll_image_recognition`] / [`discard_image_recognition`]）で、画面 effect と slot を持ち主で分けて共有する
 //!   （`consumer-app-structure.md` §8.2）
-//! - Android: `picker_effect::drive`（#1697。iOS と同じ経路で、写真選択は `fandhe_cap_photo_picker::present_android_photo_picker`、
-//!   OCR は `android`（ML Kit を Java のワーカーで回し、結果は JNI で slot へ届く。`docs/architecture/android-image-recognition.md`））
-//! - wasm32: `unsupported_effect::drive`（Web は対象外。写真選択の crate に依存しない）
+//! - Android: iOS と同じ `picker_effect::drive`。写真選択は `fandhe_cap_photo_picker::present_android_photo_picker`、OCR は `android`
+//!   （ML Kit を Java のワーカーで回し、結果は JNI で slot へ届く。`docs/architecture/android-image-recognition.md`）
+//! - wasm32: `unsupported_effect::drive`（写真選択の crate に依存しない）
 //! - それ以外（Linux）: `UnsupportedTextRecognizer` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # スレッド（デスクトップ）
 //!
 //! `NSOpenPanel` は main スレッド必須のため、`photo_pick` と同じく呼ばれたスレッド（egui の update ループ = main）で `pick()` を同期に呼ぶ。
-//! OCR は数百 ms〜秒単位で UI を止めるため、選択後はワーカースレッドで実行して完了を送る（`http_fetch` と同型）。
-//! 二重起動は、`mark_recognizing` の適用前に effect が再度走っても、`pick()` が main を塞いで完了が先に積まれるため起きず、
-//! 画面側の `Idle` 以外 no-op でも防がれる。ワーカーが持つバイト列は完了送信後に drop される。
+//! OCR は数百 ms〜秒単位で UI を止めるため、選択後はワーカースレッドで実行して完了を送る（`http_fetch` と同型）。二重起動は、`mark_recognizing` の適用前に
+//! effect が再度走っても、`pick()` が main を塞いで完了が先に積まれるため起きず、画面側の `Idle` 以外 no-op でも防がれる。
+//! ワーカーが持つバイト列は完了送信後に drop される。
 //!
 //! # 入力の検査
 //!
@@ -412,11 +410,11 @@ fn drive_desktop(
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 mod picker_effect {
-    //! iOS・Android 向け文字認識の effect ドライバ（iOS は Issue #1252、Android は #1697）。`crate::driver` の iOS・Android 経路
-    //! （`image_recognize_effect`）から毎フレーム呼ばれる。写真選択の結果を受け、iOS は `apple::AppleTextRecognizer`（Vision。`.m` は
-    //! macOS と共用）、Android は `crate::android`（ML Kit）で OCR して画面状態へ反映する。契約（結果の形・失敗の区別）の SSOT は
-    //! [`crate::contract`]。以下の経路の 2 は iOS の形で、Android は受け取りで検査だけを済ませて OCR を Java のワーカーへ積み、
-    //! 完了が JNI（`nativeOnImageRecognitionResult`）で slot へ届く（`docs/architecture/android-image-recognition.md` §3）。
+    //! iOS・Android 向け文字認識の effect ドライバ。`crate::driver` の iOS・Android 経路（`image_recognize_effect`）から毎フレーム呼ばれ、
+    //! 写真選択の結果を受けて、iOS は `apple::AppleTextRecognizer`（Vision。`.m` は macOS と共用）、Android は `crate::android`（ML Kit）で
+    //! OCR して画面状態へ反映する。契約（結果の形・失敗の区別）の SSOT は [`crate::contract`]。以下の経路の 2 は iOS の形で、Android は
+    //! 受け取りで検査だけを済ませて OCR を Java のワーカーへ積み、完了が JNI（`nativeOnImageRecognitionResult`）で slot へ届く
+    //! （`docs/architecture/android-image-recognition.md` §3）。
     //!
     //! # 経路
     //!
@@ -430,8 +428,7 @@ mod picker_effect {
     //! 3. `drive` が毎フレーム `request_slot::poll_and_finish_owned` で自分の分の結果を拾い、`finish_recognize` で反映する。slot の要求が
     //!    失われたとき（reset 等）は処理中のまま止めず失敗で確定する。
     //!
-    //! 以前は要求 id の最上位ビットのタグ（`1 << 63`）で写真選択・バーコード読み取りと受け口を共有していたが、要求ごとに受け取りを登録する
-    //! 形にしたため、機能ごとの目印・振り分けの順序への依存は無い。
+    //! 要求ごとに受け取りを登録するため、写真選択・バーコード読み取りと受け口を共有しても、機能ごとの目印・振り分けの順序には依存しない。
     //!
     //! # 守る範囲 / 守らない範囲
     //!

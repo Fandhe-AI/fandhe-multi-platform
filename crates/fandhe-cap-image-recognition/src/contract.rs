@@ -1,5 +1,4 @@
-//! 画像内の文字認識（OCR）の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/image-recognition.json`、親 #1120）。
+//! 画像内の文字認識（OCR）の抽象（対応表 `docs/device/capabilities/image-recognition.json`）。
 //!
 //! 扱う範囲は「写真選択（`fandhe-cap-photo-picker`）で選んだ画像 1 枚の文字を認識し、行の
 //! 一覧を返す」ことだけ。位置枠・顔・矩形検出・カメラ入力は扱わない。対象は iOS / macOS

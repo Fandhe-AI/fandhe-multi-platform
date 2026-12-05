@@ -1,4 +1,4 @@
-//! macOS / iOS 向け機械学習推論実装（Issue #289 macOS、#291 iOS）。
+//! macOS / iOS 向け機械学習推論実装。
 //! `driver.rs` の macOS 経路と iOS 経路（`ios` 経由）から呼ばれ、`apple/fandhe_apple_ml_inference.m`
 //! （Core ML。本 crate の `build.rs` がコンパイル）を `unsafe extern "C"` 1 関数で
 //! 呼ぶ。`unsafe` はこの呼び出し 1 か所に閉じる（coding-rust.md の FFI 例外規定準拠）。

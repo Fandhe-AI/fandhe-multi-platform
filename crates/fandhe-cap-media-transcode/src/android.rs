@@ -1,4 +1,4 @@
-//! Android 向け動画・音声の変換実装（Issue #314、親 #91 の b-android）。
+//! Android 向け動画・音声の変換実装。
 //! 本 crate の `driver.rs::platform_media_transcode` の Android 経路から、ドライバのワーカースレッド
 //! （`media-transcode`）で呼ばれ、`MediaTranscodeHelper.transcode`（static）を同期 JNI で 1 回呼ぶ。
 //! Java 側は `MediaTranscodeHelper`（`MediaCodec` の AAC エンコーダ + `MediaMuxer` の MPEG-4）。

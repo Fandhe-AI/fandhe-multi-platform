@@ -1,16 +1,16 @@
-//! Phase 11（親 #89）型サンプル「機械学習モデル推論」（Issue #289）の effect ドライバ。
+//! 機械学習モデル推論の effect ドライバ。
 //! `fandhe_core::screens::ml_infer`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::MlInference` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。契約（結果の種類・期限・守る範囲）の SSOT は
 //! `crate::contract`。Web は対象外（gallery が wasm32 では本 crate を依存に入れない）。
 //!
-//! # OS 別の分担（dispatch は #289 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: `apple::AppleMlInference`（#289）
-//! - iOS: `ios`（b-ios）
-//! - Windows: `windows`（windows の子。WinML）
-//! - Android: `android`（b-android。NNAPI）
+//! - macOS: `apple::AppleMlInference`
+//! - iOS: `ios`
+//! - Windows: `windows`（WinML）
+//! - Android: `android`（NNAPI）
 //! - それ以外（Linux）: `UnsupportedMlInference` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -36,7 +36,7 @@ use fandhe_core::screens::ml_infer::{
 
 use fandhe_runtime::CompletionSender;
 
-/// 現在のプラットフォームに応じた `MlInference` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `MlInference` 実装を返す。
 ///
 /// 画面の状態型に依存しない入口。フレームワークの外のアプリはこれで OS 実装を取得し、effect を自分で書く
 /// （`docs/architecture/consumer-app-structure.md` §8.2）。
@@ -84,7 +84,7 @@ impl Session {
 
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）と Activity 再生成時に、ドライバの処理済み記録を破棄する。
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）と Activity 再生成時に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録（世代 1）を残すと次の
 /// 「推論する」が発送されず飲み込まれる。古いワーカーの結果は古いアプリのチャネルへ届くので
 /// 新しい画面には適用されない。走っている OS 呼び出しは止めず走り切らせる。
@@ -219,7 +219,7 @@ pub fn ml_infer_effect(state: &MlInferState, sender: &CompletionSender<MlInferSt
     );
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("ml-inference")
@@ -290,7 +290,7 @@ mod tests {
         }
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の処理済みの世代を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の処理済みの世代を空ける。
     /// [`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {
@@ -301,7 +301,7 @@ mod tests {
         assert!(session.inflight.lock().unwrap().is_none());
     }
 
-    /// 一覧へ戻って同じ画面を開き直すと、最初の「推論する」から動く（#1741）。
+    /// 一覧へ戻って同じ画面を開き直すと、最初の「推論する」から動く。
     /// 処理済みの世代 1 が残ると、開き直した画面の世代 1 の要求と重なって発送されない。
     #[test]
     fn screen_drop_reopens_from_first_request() {

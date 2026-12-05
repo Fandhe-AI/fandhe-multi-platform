@@ -1,4 +1,4 @@
-//! iOS 向け動画・音声の変換実装（Issue #313 b-ios）。
+//! iOS 向け動画・音声の変換実装。
 //! `fandhe-cap-media-transcode/src/driver.rs` の iOS 経路から呼ばれ、macOS と共用の `AVAudioFile` 実装
 //! （`apple_media_transcode::AppleMediaTranscode`）を返す。dispatch・画面・文言は触らない。
 //!

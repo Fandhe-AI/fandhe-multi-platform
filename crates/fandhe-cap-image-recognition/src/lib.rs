@@ -1,4 +1,4 @@
-//! 画像の文字認識（image-recognition）の機能 crate（REQ-21 / TASK-21.4、Issue #1355、手順は
+//! 画像の文字認識（image-recognition）の機能 crate（REQ-21 / TASK-21.4、手順は
 //! `docs/operations/capability-crate-migration.md`）。写真選択（機能 crate `fandhe-cap-photo-picker`）で選んだ画像 1 枚の文字（OCR）を
 //! 認識して行の一覧を返す。macOS・iOS は Vision `VNRecognizeTextRequest`、Windows は `Windows.Media.Ocr.OcrEngine`、Android は ML Kit
 //! Text Recognition v2（bundled の日本語モデル。GMS が使えない端末は `Unsupported`）。Web は標準 API が無く対象外。

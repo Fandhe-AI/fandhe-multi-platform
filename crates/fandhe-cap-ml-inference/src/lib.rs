@@ -1,7 +1,7 @@
 //! 機能 crate「機械学習モデル推論」（ml-inference）。契約（`contract`）・失敗の種類（`error`）・effect ドライバ
 //! （`driver`）・OS 別実装（`android`＝NNAPI、`apple`＝Core ML の FFI、`ios`、`windows`＝WinML、
 //! `apple/*.m`）・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1187。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`ml_infer_effect`] を画面
 //! （`fandhe_core::screens::ml_infer`）の effect として登録する。画面の破棄と Activity 再生成では
