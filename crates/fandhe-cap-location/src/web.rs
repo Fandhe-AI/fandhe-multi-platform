@@ -1,5 +1,5 @@
 //! Web（wasm32）の位置情報。`navigator.geolocation.watchPosition` の結果を `driver.rs` の共有の
-//! [`crate::SharedLocation`] へ push する（#891 の実装を #1506 で `fandhe-web-dom` の `location.rs` から移した）。
+//! [`crate::SharedLocation`] へ push する。
 //!
 //! 購読はページに 1 本で、`#[fandhe::main]` の Web（`platform_location()`・`begin_location()`）と DOM 出力の画面
 //! （`driver.rs` の wasm32 版 `location_effect`）が共有する。入口は `driver.rs` だけが呼ぶ:

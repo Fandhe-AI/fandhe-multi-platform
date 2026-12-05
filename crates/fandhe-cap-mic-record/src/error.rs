@@ -1,22 +1,22 @@
-//! mic-record の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ（Issue #1183）。
-//! 表示文言は移行前の `DeviceError` と完全に一致させ（識別子は `mic_record`）、OS の文言は持たない（ログ・`Debug` に出さない契約）。
+//! mic-record の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ。
+//! 表示文言は固定で（識別子は `mic_record`）、OS の文言は持たない（ログ・`Debug` に出さない契約）。
 
 /// mic-record の失敗。使うバリアントだけを持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum MicRecordError {
-    /// `DeviceError::InvalidInput` に相当する。呼び出し側が固定の識別子を渡す。
+    /// 入力が契約外。呼び出し側が固定の識別子を渡す。
     #[error("入力が不正です: {0}")]
     InvalidInput(&'static str),
-    /// `DeviceError::Unsupported` に相当する。
+    /// このプラットフォームでは使えない。
     #[error("このプラットフォームでは未対応です: mic_record")]
     Unsupported,
-    /// `DeviceError::Internal` に相当する。呼び出し側が固定の識別子を渡す。
+    /// 内部エラー。呼び出し側が固定の識別子を渡す。
     #[error("内部エラーが発生しました: {0}")]
     Internal(&'static str),
-    /// `DeviceError::Cancelled` に相当する。呼び出し側が固定の識別子を渡す。
+    /// 操作がキャンセルされた。呼び出し側が固定の識別子を渡す。
     #[error("操作がキャンセルされました: {0}")]
     Cancelled(&'static str),
-    /// `DeviceError::PermissionDenied` に相当する。
+    /// 権限が拒否された。
     #[error("権限が拒否されました: mic_record")]
     PermissionDenied,
 }

@@ -1,22 +1,22 @@
-//! 端末の傾き（重力ベクトル）検知の抽象（Phase 10、Issue #829）。
+//! 端末の傾き（重力ベクトル）検知の抽象。
 //!
 //! `Camera`/`Http` が単発の request/response なのに対し、傾きセンサは継続 push で
 //! 値が更新され続けるため、本モジュールは「最新値だけを保持する共有状態」を持つ
-//! （`DummyMotion` の `Arc<Mutex<(f32, f32)>>`）。実センサ実装（Android/iOS、#831/#832）は
+//! （`DummyMotion` の `Arc<Mutex<(f32, f32)>>`）。実センサ実装（Android/iOS）は
 //! push 側から `DummyMotion` 相当の `set` を呼ぶ想定で、本 crate の `driver` への配線・
-//! スライダー UI は #830〜#832 のスコープであり本モジュールでは行わない。
+//! スライダー UI は本モジュールでは行わない。
 
 use crate::error::TiltMotionError;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// 傾き検知の契約。戻り値は重力ベクトル `(x, y)` で各成分 `-1.0..=1.0` に正規化されている
-/// 前提（`Storage`/`Camera` と同じくスレッド間で共有されうるため `Send + Sync`、#745 参照）。
+/// 前提（`Storage`/`Camera` と同じくスレッド間で共有されうるため `Send + Sync`）。
 /// 対応不可プラットフォームは `TiltMotionError::Unsupported("motion")` を返す契約とする。
 ///
 /// # Web（wasm32）
 ///
-/// wasm32 の [`crate::platform_tilt_motion`] は本 crate の `web.rs` の実装を返す（#1506 で `fandhe-web-dom` から移した）。
+/// wasm32 の [`crate::platform_tilt_motion`] は本 crate の `web.rs` の実装を返す。
 ///
 /// - 最初の `tilt` でページの `deviceorientation` を購読する（購読はページに 1 本で、DOM 出力の画面と共有する）。
 ///   止める入口は持たず、購読はページの寿命ぶん続く
@@ -64,7 +64,7 @@ pub trait Motion: Send + Sync {
 }
 
 /// 外部から値を書き換えられるダミー実装（デスクトップの画面カタログのスライダー代替と Android の push が `set` を呼ぶ）。
-/// デスクトップの [`crate::platform_tilt_motion`] はこれを返さない（#1467）。`Clone` した先で状態を共有する（複数箇所が同じ最新値を参照する想定の
+/// デスクトップの [`crate::platform_tilt_motion`] はこれを返さない。`Clone` した先で状態を共有する（複数箇所が同じ最新値を参照する想定の
 /// 回帰確認はユニットテスト参照）。
 #[derive(Clone)]
 pub struct DummyMotion(Arc<Mutex<(f32, f32)>>);
@@ -118,7 +118,7 @@ impl Motion for DummyMotion {
 }
 
 /// 常に非対応を返す実装。センサの無い環境の代替として使う（[`DummyMotion`] の初期値 `(0, 0)` を成功として返さない）。
-/// macOS・Linux の [`crate::platform_tilt_motion`] が返す（#1467）。
+/// macOS・Linux の [`crate::platform_tilt_motion`] が返す。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedMotion;
 
@@ -129,7 +129,7 @@ impl Motion for UnsupportedMotion {
 }
 
 /// push 型のセンサ（Android）の状態。値そのものは [`DummyMotion`] が持ち、これはセンサの有無と値の到着だけを持つ。
-/// 値が届く前・センサが無い端末で、[`DummyMotion`] の初期値 `(0, 0)` を傾きの成功として返さないために使う（#1467）。
+/// 値が届く前・センサが無い端末で、[`DummyMotion`] の初期値 `(0, 0)` を傾きの成功として返さないために使う。
 /// 書き手は Java の UI スレッド（`src/android.rs` の JNI）、読み手は任意のスレッド。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) struct PushedState(AtomicU8);
@@ -168,7 +168,7 @@ impl PushedState {
     }
 }
 
-/// iOS の `fandhe_ios_motion_read`（`ios/fandhe_ios_motion.m`）の戻り値と out 引数を `tilt` の結果へ写す（#1678）。
+/// iOS の `fandhe_ios_motion_read`（`ios/fandhe_ios_motion.m`）の戻り値と out 引数を `tilt` の結果へ写す。
 /// 0 は値あり、2 は値なし（`NoReading`）、1（device motion 非対応）と未知のコードは `Unsupported("motion")`。
 /// ホストの試験で確かめられるよう `src/ios.rs` から切り出している。
 ///

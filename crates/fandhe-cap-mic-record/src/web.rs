@@ -1,4 +1,4 @@
-//! マイク録音の Web 実装（`getUserMedia` + `MediaRecorder`、旧 #958。#1513 で `fandhe-web-dom` から移した）。
+//! マイク録音の Web 実装（`getUserMedia` + `MediaRecorder`）。
 //!
 //! 公開入口（`driver` の `begin_mic_record` 系の wasm32 分岐）と DOM 出力の画面（`driver` の wasm32 版 `mic_record_effect`）が
 //! [`start`] で要求 1 件を始める。結果は `driver` の slot へ 1 度だけ届け（`bridge::deliver`）、届けたことを渡した `notify` へ知らせる。

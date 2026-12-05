@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #953、Issue #954・#956）: マイク録音の抽象。
+//! マイク録音の抽象。
 //!
 //! `biometric_auth`/`share` と同じ理由（OS 側の権限確認・録音完了がいずれも
 //! コールバック型で非同期に届く）で、iOS/macOS（実装済み）は本トレイトを
@@ -21,7 +21,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! `getUserMedia`（許可ダイアログを含む）・`MediaRecorder` の停止・`Blob.arrayBuffer()` はどれも非同期で、[`MicRecorder::stop`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_mic_record()` は wasm32 でも [`UnsupportedMicRecorder`]。
 //!
@@ -30,7 +30,7 @@
 //! - マイクのストリームと録音器は、ネイティブと同じく 1 つだけ持つ。公開入口と画面（DOM 出力の `mic_record`。マウントごと）は `driver` の
 //!   slot 1 つを共有し、進行中・未取得の要求があれば他方は busy で断る（`consumer-app-structure.md` 8.2 節の既定）。ストリーム・
 //!   `MediaRecorder`・タイマーは slot の要求 1 件に結びつけて持ち、作る・止める・捨てるのは slot の持ち主の経路だけ。入口とマウントは
-//!   資源を持たない。1 つのマウントの挙動は移す前と同じで、マウント同士・公開入口とは同時に 1 つ（後から始めた側は処理中の失敗。ネイティブの画面と同じ）
+//!   資源を持たない。マウント同士・公開入口とは同時に 1 つ（後から始めた側は処理中の失敗。ネイティブの画面と同じ）
 //! - begin: `max_duration` はネイティブと同じく検証して丸める（1 ms 未満は `Err(InvalidInput)`、上限 30 秒）。busy → `Err(Internal("mic_record busy"))`。
 //!   secure context でない・`navigator.mediaDevices.getUserMedia` か `MediaRecorder` が無い → `Err(Unsupported)`。`getUserMedia({ audio: true })`
 //!   は begin の中で同期に呼び、同期例外 → `Err(Internal("mic_record start"))`。どれも結果は届かず、slot を空ける
@@ -46,12 +46,12 @@
 //! - discard: 記録を捨て、録音中なら録音器とトラックを止めて中身を読まない。許可ダイアログはページから閉じられないため、応答が届く
 //!   までは busy のまま残し、届いたストリームはすぐ止める。資源を止めて確定するまで次の begin は busy で、確定した結果は id で照合して捨てる
 //! - `pagehide` で録音中・応答待ちの要求を止め（中身は読まない）、公開入口の要求は `Err(Internal("mic_record interrupted"))`（ネイティブの
-//!   中断と同じ）で確定する。画面の表示は移す前と同じ。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）
+//!   中断と同じ）で確定する。`pageshow` で戻っても再開しない。裏に回っただけ（`visibilitychange` で hidden）
 //!   では止めない（ブラウザは裏のタブでも録音を続け、上限で止まる）。リスナーは初回の begin・effect で登録し、ページの寿命まで持つ
 //! - 資源: 成功・失敗・キャンセル・discard・`pagehide`・マウントの破棄のすべての経路で、トラックを止め（マイクの表示が消える）、
 //!   録音器のハンドラとタイマーを外す。画面のマウントの破棄は、そのマウントの要求だけを止めて捨てる（`fandhe_platform_web::on_mount_release`。
 //!   公開入口の要求には触れない）。ページ終了時の後片付けはブラウザに任せる
-//! - 録音のバイト列は poll で渡すまでの間だけ記録に持つ（画面は移す前と同じく大きさ・mime・長さだけを持つ）。バイト列・デバイス名・
+//! - 録音のバイト列は poll で渡すまでの間だけ記録に持つ（画面は大きさ・mime・長さだけを持つ）。バイト列・デバイス名・
 //!   例外の `message` はログへ出さない
 
 use std::time::Duration;

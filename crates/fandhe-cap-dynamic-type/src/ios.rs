@@ -1,4 +1,4 @@
-//! iOS 向け文字サイズ追従実装（`UIFont.preferredFontForTextStyle:`、Issue #914）。
+//! iOS 向け文字サイズ追従実装（`UIFont.preferredFontForTextStyle:`）。
 //! `apple/fandhe_apple_text_scale.m`（`build.rs` が iOS のときだけコンパイルする）の C ABI を呼ぶ。
 //! `driver` の effect が毎フレーム pull する（push にしない判断は `contract` の doc 参照）。
 //! `unsafe` はこの呼び出しに閉じ、`// SAFETY:` で契約を明記する。

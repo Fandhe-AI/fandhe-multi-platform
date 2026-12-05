@@ -1,4 +1,4 @@
-//! iOS / macOS 向けマイク録音実装（Issue #954 macOS + #956 iOS）。
+//! iOS / macOS 向けマイク録音実装。
 //! `crate::driver` の iOS/macOS 経路から呼ばれ、`AVAudioRecorder` 実装
 //! （`apple/fandhe_apple_mic_record.m`、`build.rs` が iOS/macOS ターゲットで
 //! コンパイル・リンクする）を `unsafe extern "C"` 2 関数（[`present`]/
@@ -27,7 +27,7 @@ unsafe extern "C" {
 }
 
 /// `.m` 側が実際に `recordForDuration:` を開始した瞬間に呼ぶ `extern "C"`
-/// エクスポート関数（Issue #954 レビュー指摘）。権限確認待ちの間は呼ばれない。
+/// エクスポート関数。権限確認待ちの間は呼ばれない。
 /// `crate::driver::bridge` へ「実際に開始した request_id」を記録し、
 /// 経過時間の計測（`tick`）をこの時点から始められるようにする
 /// （`.m` ファイル冒頭 `fandhe_rust_mic_record_started` 節参照）。
@@ -66,10 +66,9 @@ pub(crate) fn request_stop(request_id: u64) -> bool {
 }
 
 /// `.m` 側から届く結果コード（`code`）→ `MicRecordError` の写像は Android と共有の
-/// SSOT（`crate::driver::error_from_code`、Issue #957 で移動）へ一本化した。
+/// SSOT（`crate::driver::error_from_code`）へ一本化している。
 ///
-/// `.m` 側の完了コールバックから呼ばれる `extern "C"` エクスポート関数（Issue #954・
-/// #956）。契約（`.m` ファイル冒頭コメント）:
+/// `.m` 側の完了コールバックから呼ばれる `extern "C"` エクスポート関数。契約（`.m` ファイル冒頭コメント）:
 ///   `code`: 0 = 成功（`bytes`/`bytes_len`/`mime`/`duration_ms` が有効）。
 ///   1 = 権限拒否。2 = 内部エラー。3 = 二重開始（busy）。4 = 許可確認中に
 ///   利用者が「停止」でキャンセル。5 = バックグラウンド遷移により破棄

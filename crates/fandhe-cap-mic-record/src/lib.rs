@@ -1,7 +1,7 @@
-//! マイク録音（mic-record）の機能 crate（REQ-21 / TASK-21.4、Issue #1354、手順は `docs/operations/capability-crate-migration.md`）。
+//! マイク録音（mic-record）の機能 crate（REQ-21 / TASK-21.4、手順は `docs/operations/capability-crate-migration.md`）。
 //! OS のマイクで 1 回ぶんの録音（上限 30 秒）を行い、録音データ（サイズ・MIME・長さ）を受け取る。macOS・iOS は `AVAudioRecorder`
 //! （`apple/fandhe_apple_mic_record.m`）、Android は `MediaRecorder`（`MicRecordHelper`）、Windows は WinRT `MediaCapture` が実装する。
-//! Web は `getUserMedia` + `MediaRecorder`（`web`。#1513 で `fandhe-web-dom` から移した）が下の非同期の入口と DOM 出力の画面
+//! Web は `getUserMedia` + `MediaRecorder`（`web`）が下の非同期の入口と DOM 出力の画面
 //! （`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::mic_record_effect` を渡す）を実装する。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、Android は `android`、Windows は

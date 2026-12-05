@@ -1,28 +1,27 @@
-//! Phase 10（親 #827）型サンプル「傾きで玉が転がる」（Issue #830）の effect ドライバ。
+//! 型サンプル「傾きで玉が転がる」の effect ドライバ。
 //! `fandhe_core::screens::tilt_ball::{TiltBallState, step}`（端末依存ゼロ）へ、
 //! `crate::contract::Motion` から読んだ傾き値と実測 `dt` を渡して毎フレーム
 //! 物理を進める（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S,
 //! &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //!
-//! # デスクトップのスライダー代替と実機センサ（#831/#832）の関係
+//! # デスクトップのスライダー代替と実機センサの関係
 //!
 //! `motion_store` が返す `DummyMotion` はプロセス内で 1 個だけ共有する（`OnceLock`）。
 //! デスクトップ（macOS/Windows/Linux）は [`drive`] が毎フレーム
 //! `motion.set(state.tilt_x, state.tilt_y)` でスライダー値を書き込んでから読み戻す
 //! （スライダー UI がセンサの代替として振る舞う、`crate::contract` モジュール doc
-//! 参照）。Windows で加速度センサの値が取れるときは、スライダー値の代わりにその値を書き込む（#1675）。iOS（#832）は [`drive`] が毎フレーム `crate::ios::IosMotion` を pull し、
-//! 読んだ値を `motion_store().set(x, y)` へ書き込む（CoreMotion に push
-//! コールバックを持たせず、既存の読み出し経路（`Motion::tilt()` 経由）をそのまま
-//! 流用できる設計、`ios.rs` のモジュール doc 参照）。Android（#831）は
+//! 参照）。Windows で加速度センサの値が取れるときは、スライダー値の代わりにその値を書き込む。iOS は [`drive`] が毎フレーム `crate::ios::IosMotion` を pull し、
+//! 読んだ値を `motion_store().set(x, y)` へ書き込む（`Motion::tilt()` 経由の既存の
+//! 読み出し経路をそのまま流用する設計、`ios.rs` のモジュール doc 参照）。Android は
 //! 実センサの push コールバックから直接 `motion_store().set(x, y)` を呼ぶ想定
 //! （`set` 呼び出し自体はデスクトップ/iOS 側の pull・Android の push で行い、
 //! 実機では [`drive`] のデスクトップ分岐が上書きしないようにする）。
 //!
 //! デスクトップの公開入口 [`platform_tilt_motion`] は共有の `DummyMotion` を返さず、Windows は `WindowsMotion`、
-//! macOS・Linux は `UnsupportedMotion` を返す（#1467・#1675）。
+//! macOS・Linux は `UnsupportedMotion` を返す。
 //! スライダー値は画面カタログの確認用で、センサの値ではないため、利用者のアプリへ傾きの成功として届けない。
 //! Android の公開入口は `crate::android::AndroidMotion`（同じ共有の値に、センサの有無と値の到着を重ねる）を返す。
-//! 共有の値をそのまま返す公開関数 [`shared_motion`] は非推奨（センサの有無・値の未着を区別できないため、#1467）。
+//! 共有の値をそのまま返す公開関数 [`shared_motion`] は非推奨（センサの有無・値の未着を区別できないため）。
 //!
 //! # Web（wasm32）
 //!
@@ -56,7 +55,7 @@ const DEFAULT_DT: f32 = 1.0 / 60.0;
 /// 「傾き無し」とみなす閾値（重力ベクトル成分の絶対値、約 1 度相当）。
 /// 実センサ（iOS `CMMotionManager` の `gravity`）は水平静置でも厳密な `0.0` を
 /// 返さず微小ノイズが乗るため、`== 0.0` の等値比較では静止判定がほぼ成立しない
-/// （Cursor Bugbot 指摘 Medium、PR #844: 毎フレーム完了送信が続き `request_repaint`
+/// （毎フレーム完了送信が続き `request_repaint`
 /// が止まらない）。閾値以下をノイズとして無視することで、デスクトップのスライダー
 /// 入力（厳密な `0.0` を作れる）・実センサ双方で同じ静止判定を成立させる。
 const TILT_EPSILON: f32 = 0.02;
@@ -66,8 +65,8 @@ const TILT_EPSILON: f32 = 0.02;
 ///
 /// どちらのセンサ実装も push コールバックを持たないため、ここで再描画予約を
 /// 切ると次にセンサ値を読みに来る機会が無くなり、静止後に端末を傾けても
-/// `update` が呼ばれなくなる（codex-review 指摘 P1、PR #844）。無条件に
-/// 60fps で pull し続けると静止判定を入れた意味（Issue #830 実装計画 §2(d)）が
+/// `update` が呼ばれなくなる。無条件に
+/// 60fps で pull し続けると静止判定を入れた意味（実装計画 §2(d)）が
 /// 薄れるため、この間隔での定期 pull に妥協する。
 /// ponytail: 固定間隔のポーリング。取りこぼし（最大 `IDLE_POLL_INTERVAL` 分の
 /// 反応遅延）が要件上問題になった場合は、加速度の変化量をトリガーに即時
@@ -84,7 +83,7 @@ const IDLE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis
 #[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
 const FAILED_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// プロセス内で共有する `DummyMotion`（デスクトップのスライダー代替・#831/#832 の
+/// プロセス内で共有する `DummyMotion`（デスクトップのスライダー代替と実センサの
 /// push 先、モジュール doc 参照）。
 static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 
@@ -93,7 +92,7 @@ static MOTION: OnceLock<DummyMotion> = OnceLock::new();
 /// （センサが無い端末は `Unsupported("motion")`、値が届くまでは `NoReading`。[`crate::Motion`] の doc の「Android」節）、wasm32 は `crate::web::WebMotion`（`deviceorientation` を読む。返す値の契約は
 /// [`crate::Motion`] の doc の「Web（wasm32）」節）、Windows は加速度センサを直接 pull する `WindowsMotion`
 /// （センサが無い端末は `Unsupported("motion")`。同「Windows」節）。それ以外（macOS・Linux）は常に `Unsupported("motion")` を返す
-/// `UnsupportedMotion`（画面のスライダーが書く共有の値を傾きの成功として返さない、#1467）。
+/// `UnsupportedMotion`（画面のスライダーが書く共有の値を傾きの成功として返さない）。
 pub fn platform_tilt_motion() -> Box<dyn Motion> {
     // iOS は画面の effect を経由しなくても測れるよう、実センサを直接 pull する実装を返す
     // （共有値は effect ドライバだけが書くため、返しても初期値のままになる）。
@@ -141,7 +140,7 @@ pub fn shared_motion() -> &'static DummyMotion {
 pub(crate) const GRAVITY_EARTH: f32 = 9.80665;
 
 /// Android の重力センサ値（`TYPE_GRAVITY`、無ければ `TYPE_ACCELEROMETER`）を画面座標の
-/// 傾き `(tilt_x, tilt_y)` へ写像する純関数（Issue #831）。`src/android.rs` の JNI
+/// 傾き `(tilt_x, tilt_y)` へ写像する純関数。`src/android.rs` の JNI
 /// エクスポートから呼ばれ、ホストの `cargo test` で検証できるようロジックをここへ
 /// 切り出している。
 ///
@@ -179,8 +178,7 @@ static LAST_TICK: Mutex<Option<Instant>> = Mutex::new(None);
 /// 加え、「表示用の `state.tilt_x`/`tilt_y` も既に [`TILT_EPSILON`] 以下まで収束済み」
 /// の 3 条件がすべて揃ったときのみスキップする。表示値が収束する前（端末を傾けてから
 /// 水平へ戻した直後）にスキップすると、`state.tilt_x`/`tilt_y` が最後に傾けた値の
-/// まま更新されずステータス・スライダーが水平を示さない（人間レビュアー指摘 P2、PR
-/// #844）。収束するまでは `false` を返し、通常経路の完了送信で表示値を更新させる。
+/// まま更新されずステータス・スライダーが水平を示さない。収束するまでは `false` を返し、通常経路の完了送信で表示値を更新させる。
 #[cfg(not(target_arch = "wasm32"))]
 fn can_skip_send(state: &TiltBallState, x: f32, y: f32) -> bool {
     x.abs() <= TILT_EPSILON
@@ -221,9 +219,9 @@ fn measure_dt() -> f32 {
 /// `motion` へ書き込む（モジュール doc 参照。Android/iOS と、値が取れた Windows は実センサ値を上書きしない）。
 /// `Motion::tilt()` が `Err` を返す（未対応プラットフォーム）場合は何もしない。
 /// 傾きが [`TILT_EPSILON`] 以下（実センサのノイズをノイズとして無視するための
-/// 閾値、PR #844 是正）かつ玉が静止中は送信をスキップし、egui をスリープさせる
+/// 閾値）かつ玉が静止中は送信をスキップし、egui をスリープさせる
 /// （`CompletionSender::send` が毎回 `request_repaint` を呼ぶため、無条件送信だと
-/// 静止中も毎フレーム描画が回り続けてしまう、Issue #830 実装計画 §2(d)）。iOS と
+/// 静止中も毎フレーム描画が回り続けてしまう、実装計画 §2(d)）。iOS と
 /// Windows は、このスキップ中も定期的に起こし直し、次のセンササンプルを取りこぼさない
 /// ようにする（間隔は `IDLE_POLL_INTERVAL`。Windows は `idle_poll_interval` が読み取りの結果で決める）。
 #[cfg(not(target_arch = "wasm32"))]
@@ -238,7 +236,7 @@ fn drive(
 
     // iOS は実センサを pull し、共有状態（`motion`）へ書き込んでから下記で
     // 読み戻す（モジュール doc 参照）。`IosMotion::tilt()` が `Err` を返す
-    // （device motion 非対応・最初の値の前・背景との行き来の直後、#1678）場合は共有状態を書き換えず、
+    // （device motion 非対応・最初の値の前・背景との行き来の直後）場合は共有状態を書き換えず、
     // 直前の値（最初は `(0.0, 0.0)` の初期値）のまま扱う。
     #[cfg(target_os = "ios")]
     if let Ok((x, y)) = crate::ios::IosMotion.tilt() {
@@ -260,7 +258,7 @@ fn drive(
 
     if can_skip_send(state, x, y) {
         // iOS と Windows: 定期的に起こして pull し直す（IDLE_POLL_INTERVAL のコメント参照）。
-        // Android/それ以外のデスクトップは push（#831 実装後）・次回入力で再度呼ばれる想定のため不要。
+        // Android/それ以外のデスクトップは push・次回入力で再度呼ばれる想定のため不要。
         #[cfg(target_os = "ios")]
         sender.request_repaint_after(IDLE_POLL_INTERVAL);
         #[cfg(target_os = "windows")]
@@ -271,8 +269,7 @@ fn drive(
     // 物理更新へ渡す入力は [`TILT_EPSILON`] 以下をゼロ扱いにする（表示用の
     // `state.tilt_x`/`tilt_y` は実測値 x/y をそのまま使う）。閾値が送信スキップの
     // 判定にしか使われないと、玉が動いている間は閾値内のノイズがそのまま
-    // `step` の入力になり続け、水平に置いても玉が止まりきらない
-    // （codex-review 指摘 P2、PR #844）。
+    // `step` の入力になり続け、水平に置いても玉が止まりきらない。
     let phys_x = if x.abs() <= TILT_EPSILON { 0.0 } else { x };
     let phys_y = if y.abs() <= TILT_EPSILON { 0.0 } else { y };
 
@@ -315,7 +312,7 @@ impl Shown {
     }
 }
 
-/// DOM 出力の画面の `p`（傾きと玉の位置の 1 行）に出す文（#844）。
+/// DOM 出力の画面の `p`（傾きと玉の位置の 1 行）に出す文。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(s: &TiltBallState) -> Vec<String> {
     vec![fandhe_core::screens::tilt_ball::status_text(s)]
@@ -379,7 +376,7 @@ mod web_screen {
 /// 表示中の内容の写し `SHOWN` を `state` に合わせる。戻り値は記録が既にあったか（rAF ループが起動済みか）。
 ///
 /// effect とその場の反映の両方から呼ぶ（その場の反映は effect を呼ばないため、ここで書かないと写しが最後の全再構築の
-/// 時点で止まり、傾きを戻した直後に `can_skip_web` が反映を省いて玉が途中で止まる、#844）。
+/// 時点で止まり、傾きを戻した直後に `can_skip_web` が反映を省いて玉が途中で止まる）。
 #[cfg(target_arch = "wasm32")]
 fn record_shown(mount_id: u64, state: &TiltBallState) -> bool {
     web_screen::SHOWN.with(|cell| {
@@ -389,7 +386,7 @@ fn record_shown(mount_id: u64, state: &TiltBallState) -> bool {
     })
 }
 
-/// root 配下のスライダー（傾き X・Y）の値を `values` で書き換える。数が違えば何も書かずに `false`（#844）。
+/// root 配下のスライダー（傾き X・Y）の値を `values` で書き換える。数が違えば何も書かずに `false`。
 #[cfg(target_arch = "wasm32")]
 fn patch_sliders(root: &web_sys::Element, values: [f32; 2]) -> bool {
     use wasm_bindgen::JsCast;
@@ -431,7 +428,7 @@ fn run_tick_web(
     if let Some(shown) = shown
         && !can_skip_web(&shown, &read)
     {
-        // 全再構築するとスライダーの操作が途切れるため、文・スライダーの値・盤面だけを書き換える（#844）。
+        // 全再構築するとスライダーの操作が途切れるため、文・スライダーの値・盤面だけを書き換える。
         // 写しは成否より先に書く（`false` で全再構築へ倒れたときは effect が同じ値を書き直すだけ）。
         let patcher = applier.clone();
         applier.apply_in_place(
@@ -469,7 +466,7 @@ pub fn tilt_ball_effect(
 mod tests {
     use super::*;
 
-    /// wasm32 の dispatch が共有の `DummyMotion`（初期値 `(0, 0)` の嘘の成功）へ落ちず、Web の実装を返すこと（#1456・#1506）。
+    /// wasm32 の dispatch が共有の `DummyMotion`（初期値 `(0, 0)` の嘘の成功）へ落ちず、Web の実装を返すこと。
     /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {
@@ -482,7 +479,7 @@ mod tests {
     }
 
     /// Android の dispatch が、共有の `DummyMotion`（センサが無い・値が届く前も `(0, 0)` の成功）をそのまま返さず、
-    /// センサの有無と値の到着を重ねる `AndroidMotion` を返すこと（#1467）。Android のテストは CI で走らないため source で確かめる。
+    /// センサの有無と値の到着を重ねる `AndroidMotion` を返すこと。Android のテストは CI で走らないため source で確かめる。
     /// `AndroidMotion` の返す値は `contract.rs` の `pushed_state_*` の試験で確かめる。
     #[test]
     fn android_dispatch_returns_android_motion() {
@@ -494,7 +491,7 @@ mod tests {
         assert!(cfg.starts_with("target_os = \"android\")]"), "{cfg}");
     }
 
-    /// Windows の dispatch が常に非対応の `UnsupportedMotion` へ落ちず、加速度センサの実装を返すこと（#1675）。
+    /// Windows の dispatch が常に非対応の `UnsupportedMotion` へ落ちず、加速度センサの実装を返すこと。
     /// Windows のテストは CI で走らないため source で確かめる。
     #[test]
     fn windows_dispatch_returns_windows_motion() {
@@ -506,7 +503,7 @@ mod tests {
         assert!(cfg.starts_with("target_os = \"windows\")]"), "{cfg}");
     }
 
-    /// センサの実装が無いデスクトップの公開入口が、画面のスライダーが書いた共有の値を傾きの成功として返さないこと（#1467）。
+    /// センサの実装が無いデスクトップの公開入口が、画面のスライダーが書いた共有の値を傾きの成功として返さないこと。
     #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
     #[test]
     fn desktop_public_entry_returns_unsupported() {
@@ -551,8 +548,7 @@ mod tests {
     fn drive_is_noop_when_tilt_is_within_noise_epsilon() {
         // 実センサのノイズ相当（`TILT_EPSILON` 以下）は「傾き無し」として扱い、
         // 厳密な `0.0` でなくても静止判定が成立することを確認する
-        // （Cursor Bugbot 指摘 Medium、PR #844: 等値比較だと静止判定が成立せず
-        // 毎フレーム完了が送られ続けてしまっていた）。
+        // （等値比較だと静止判定が成立せず毎フレーム完了が送られ続けてしまう）。
         let motion = DummyMotion::new();
         let (sender, rx) = sender_with_channel();
         let mut state = TiltBallState::default();
@@ -579,8 +575,8 @@ mod tests {
     #[test]
     fn can_skip_send_is_false_while_stale_display_has_not_converged() {
         // 端末を傾けてから水平へ戻した直後を模す: 実測 (x, y) は閾値以下・玉は
-        // 静止済みだが、表示用の state.tilt_x はまだ以前の傾き値のまま。
-        // 収束前にスキップすると水平が表示されない（人間レビュアー指摘 P2、PR #844）。
+        // 静止済みだが、表示用の state.tilt_x はまだ前の傾き値のまま。
+        // 収束前にスキップすると水平が表示されない。
         let mut state = TiltBallState::default();
         state.tilt_x = 0.5;
 
@@ -755,7 +751,7 @@ mod tests {
     }
 
     /// その場の反映でも写し（`Shown`）を今の状態へ合わせていれば、傾きを戻した後も玉が止まるまで反映が続く。
-    /// 写しが反映の前（静止）のままだと、戻した直後のフレームを省いて玉が途中で止まる（#844）。
+    /// 写しが反映の前（静止）のままだと、戻した直後のフレームを省いて玉が途中で止まる。
     #[test]
     fn ball_rolls_to_rest_when_shown_follows_in_place_updates() {
         let mut s = TiltBallState::default();
@@ -783,7 +779,7 @@ mod tests {
     }
 
     /// 読み取りの反映を `p` の書き換えだけで済ませても、全再構築と同じ文になる（盤面は `fandhe-web-dom` が全再構築と
-    /// 同じ変換で描き直し、スライダーの値は `patch_sliders` が書く、#844）。
+    /// 同じ変換で描き直し、スライダーの値は `patch_sliders` が書く）。
     #[test]
     fn read_patch_matches_full_render() {
         use fandhe_core::render_headless;

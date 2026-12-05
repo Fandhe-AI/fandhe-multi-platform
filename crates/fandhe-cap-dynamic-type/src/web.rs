@@ -1,4 +1,4 @@
-//! dynamic-type の Web 経路（Issue #915。#1485 で `fandhe-web-dom` から機能 crate へ移した）。
+//! dynamic-type の Web 経路。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。
 //! - 同期の入口 [`WebTextScale`]: `driver::platform_dynamic_type()` の wasm32 分岐が返す。
@@ -9,8 +9,8 @@
 //! # 倍率を Rust 側から再適用しない理由（DOM 出力）
 //!
 //! DOM 出力の見出し・本文は UA 既定（`h1 { font-size: 2em }` 等、`em`/`rem` 相当）を継承するため、ブラウザ自身が
-//! 既定フォントサイズの変更をテキストへ反映済み（`fandhe-web-dom` の `html.rs`/`dom_tree.rs` に `font-size` の px 固定が
-//! 無いことを同 crate のテスト `dom_output_has_no_pixel_font_size` で固定する）。root へ倍率を掛け直すと二重拡大になるため、
+//! 既定フォントサイズの変更をテキストへ反映済み（`fandhe-web-dom` に `font-size` の px 固定が無いことは
+//! 同 crate のテスト `dom_output_has_no_pixel_font_size` で固定）。root へ倍率を掛け直すと二重拡大になるため、
 //! 読んだ値は状態の表示用にのみ使う。egui の canvas へ倍率を反映するかはアプリの判断（`HostView::set_zoom_factor`）。
 //!
 //! # 再読込は `ResizeObserver`
