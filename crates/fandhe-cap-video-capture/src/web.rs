@@ -1,4 +1,4 @@
-//! video-capture の Web 実装（`wasm32` 専用、#1515 で `fandhe-web-dom` の `video_capture.rs` から移した）。
+//! video-capture の Web 実装（`wasm32` 専用）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。`<input type="file" accept="video/*" capture="environment">` の生成・購読・解放は
 //! `fandhe_platform_web` の隠した input の土台（`open_file_input`）が持ち、本モジュールは「開く → `File.size` と `<video>` の

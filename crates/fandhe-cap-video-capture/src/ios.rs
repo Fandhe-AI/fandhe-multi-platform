@@ -1,4 +1,4 @@
-//! iOS 向け動画の撮影実装（親 #169、Issue #822）。本 crate の `driver.rs` の iOS 経路（`platform_video_capture`）から
+//! iOS 向け動画の撮影実装。本 crate の `driver.rs` の iOS 経路（`platform_video_capture`）から
 //! [`implementation`] が呼ばれ、`ios/fandhe_ios_video_capture.m`（`UIImagePickerController` の動画モード。
 //! `build.rs` がコンパイルして CoreMedia をリンクする）を `unsafe extern "C"` で
 //! 呼ぶ。`unsafe` はこの FFI 宣言と受け口に閉じ、各所に `// SAFETY:` を書く（coding-rust.md の FFI 例外規定）。
@@ -14,8 +14,7 @@
 //!   数値表の写像は `crate::contract::result_from_code` を使い、再実装しない。
 //!   取り消しは失敗にしない（10）。
 //! - 一時ファイルは `.m` が全経路で消す。パスと OS のエラー文は Rust へ渡さず、ログにも出さない（8・9）。
-//! - 期限・タイマーを持たない。撮影は利用者の操作時間に依存し、完了は OS の delegate 通知だけで決める（3）。
-//!   新しい権限・依存は足さない。
+//! - 期限・タイマーを持たない。撮影は利用者の操作時間に依存し、完了は OS の delegate 通知だけで決める（3）。新しい権限・依存は足さない。
 //!
 //! 守らない範囲: 提示の completion が届かない場合の救済、録画中の背景遷移の扱い（OS 任せ）、撮影 UI の
 //! 表示中に Rust 側から閉じること、複数プロセス、プロセス死後の結果。

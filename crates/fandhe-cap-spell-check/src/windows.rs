@@ -1,8 +1,7 @@
-//! Windows 向けスペルチェック実装（Issue #581、親 #119）。OS 標準の Spell Checking API
+//! Windows 向けスペルチェック実装。OS 標準の Spell Checking API
 //! （`ISpellCheckerFactory` / `ISpellChecker` / `IEnumSpellingError`、spellcheck.h、Windows 8+、
 //! package identity 不要）を呼ぶ。`driver` の Windows 経路（ドライバのワーカー
-//! スレッド）から呼ばれ、契約は `crate::contract`。dispatch・画面・registry は #578 で
-//! 最終形になっており、本ファイルでは触らない。
+//! スレッド）から呼ばれ、契約は `crate::contract`。
 //!
 //! 流れ: MTA で COM 初期化 → Factory 生成 → `SupportedLanguages` で辞書の有無を確認し
 //! `resolve_language` で解決（`None` なら `Internal(LANGUAGE_UNAVAILABLE)`。「誤り 0 件」にしない）

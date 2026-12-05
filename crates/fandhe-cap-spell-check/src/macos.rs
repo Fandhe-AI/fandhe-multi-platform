@@ -1,4 +1,4 @@
-//! macOS 向けスペルチェック実装（Issue #578、親 #119）。`macos/fandhe_macos_spell_check.m`
+//! macOS 向けスペルチェック実装。`macos/fandhe_macos_spell_check.m`
 //! （`NSSpellChecker`。`build.rs` が macOS 分岐で コンパイルする）を
 //! `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` は [`ffi`] に閉じ `// SAFETY:` で契約を明記する。
 //! `driver` の macOS 経路（ワーカースレッド）から呼ばれ、契約は

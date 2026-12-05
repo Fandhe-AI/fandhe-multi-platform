@@ -1,5 +1,4 @@
-//! 端末内翻訳の抽象（Phase 11 の拡充ループ、対応表 `docs/device/capabilities/translation.json`、
-//! 親 #115、Issue #535）。
+//! 端末内翻訳の抽象（対応表 `docs/device/capabilities/translation.json`）。
 //!
 //! 扱う範囲は「固定の原文を、元言語と訳先言語を明示して端末内で 1 回訳し、結果を表示する。
 //! 使えない端末・組み合わせでは理由つきの失敗を出す」ことだけ。元言語の自動判定・言語パックの
@@ -33,7 +32,7 @@
 //!   期限後に届いた成功は捨てる。Web の `pagehide` は「中断」として失敗にする
 //! - **並行性**（契約表 2）: 世代は画面が要求ごとに進め、完了は「処理中かつ同じ世代」の
 //!   ときだけ適用する。処理中の再押下は無視する
-//! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる（#1741）
+//! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる
 //! - **資源の解放**（契約表 9）: Apple のセッションは呼び出しごとに作り、期限切れで `cancel()`
 //!   する。Android・Web は全経路で `destroy()` する
 //!
@@ -46,7 +45,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）。
+//! Web の実装は本 crate の `web.rs`。
 //! Translator API（`Translator`）は `availability()` → `create()` → `translate()` の Promise の連なりで、[`TextTranslator::translate`] の
 //! 同期の戻り値では返せない。そのため同期の `platform_translation()` は wasm32 でも [`UnsupportedTextTranslator`]。
 //!
@@ -62,8 +61,7 @@
 //! - 期限: [`TRANSLATE_DEADLINE`] を begin の呼び出しから単調時計 `performance.now()` で測り（`Instant::now()` は wasm32 で panic する）、
 //!   `setTimeout` で `abort()` して `Err(Internal(`[`TIMEOUT`]`))` で確定する。期限の後に届いた成功も `TIMEOUT` にする
 //! - 公開入口は自分だけの要求の記録（公開入口だけの `RequestSlot`）を持ち、画面（DOM 出力の `translation`。マウントごと）と共有しない。
-//!   `Translator` は要求ごとに作って壊す独立の資源で、同時の `translate()` が互いの結果を壊さないため（画面のマウント同士と同じ扱い）。
-//!   画面の挙動は移す前と同じ
+//!   `Translator` は要求ごとに作って壊す独立の資源で、同時の `translate()` が互いの結果を壊さないため（画面のマウント同士と同じ扱い）
 //! - discard は記録を捨て、途中の要求を `abort()` で取り消す（取り消せる操作。`consumer-app-structure.md` 8.2 節）。Promise が確定して
 //!   `Translator` を壊すまで次の begin は busy で、確定した結果は id で照合して捨てる
 //! - `pagehide` で途中の要求を `abort()` し、`Err(Internal(`[`INTERRUPTED`]`))` で確定する（上の「期限」の

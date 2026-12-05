@@ -1,4 +1,4 @@
-//! Android 向け動画の撮影（Issue #823、親 #169）。`driver` の Android 経路
+//! Android 向け動画の撮影。`driver` の Android 経路
 //! （`platform`）から呼ばれ、OS 標準のカメラアプリ（`MediaStore.ACTION_VIDEO_CAPTURE`）で撮った動画の
 //! 長さ・寸法・サイズを契約（`crate::contract`）どおりに返す。実体は Java 側
 //! `VideoCaptureHelper`（許可・起動・結果・メタデータ・一時ファイルの掃除）で、本ファイルは

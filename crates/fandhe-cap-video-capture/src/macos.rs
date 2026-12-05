@@ -1,8 +1,7 @@
-//! macOS 向け動画の撮影実装（親 #169、Issue #1071）。本 crate の `driver.rs` の macOS 経路（`platform_video_capture`）から
+//! macOS 向け動画の撮影実装。本 crate の `driver.rs` の macOS 経路（`platform_video_capture`）から
 //! [`implementation`] が呼ばれ、`macos/fandhe_macos_video_capture.m`（AppKit の撮影パネル +
-//! `AVCaptureMovieFileOutput`。`build.rs` がコンパイルする）を `unsafe extern "C"` で
-//! 呼ぶ。`unsafe` はこの FFI 宣言と受け口に閉じ、各所に `// SAFETY:` を書く（coding-rust.md の FFI 例外規定）。
-//! 契約の SSOT は `crate::contract`。
+//! `AVCaptureMovieFileOutput`。`build.rs` がコンパイルする）を `unsafe extern "C"` で呼ぶ。
+//! `unsafe` はこの FFI 宣言と受け口に閉じ、各所に `// SAFETY:` を書く（coding-rust.md の FFI 例外規定）。契約の SSOT は `crate::contract`。
 //!
 //! 世代照合・二重完了の破棄・表示記録のない成功値の拒否は effect ドライバの `bridge` が担い、ここは
 //! 撮影パネルの表示依頼・結果の受け取り・数値表の写像だけをする。契約表との対応:

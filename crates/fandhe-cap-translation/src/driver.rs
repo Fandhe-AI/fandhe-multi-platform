@@ -1,4 +1,4 @@
-//! Phase 11（親 #115）型サンプル「端末内翻訳」（Issue #535）の effect ドライバ。
+//! 端末内翻訳の effect ドライバ。
 //! `fandhe_core::screens::translation`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::TextTranslator` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -7,17 +7,17 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）を、公開入口の [`begin_translation`] / [`poll_translation`] /
+//! 本 crate の `web.rs` を、公開入口の [`begin_translation`] / [`poll_translation`] /
 //! [`discard_translation`] と、DOM 出力の画面用の同名の wasm32 版 `translation_effect`（`fandhe_platform_web::Applier` を受け取る）が使う。
 //! 両者は slot と翻訳器を共有しない（要求ごとに作って捨てるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
 //! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
-//! # OS 別の分担（dispatch は #535 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担
 //!
-//! - macOS: `crate::apple::AppleTextTranslator`（#535）
-//! - iOS: `crate::ios`（#536。macOS と共用の `AppleTextTranslator` を返す）
-//! - Android: `crate::android`（#537。`android.view.translation`）
-//! - Web: 本 crate の `web.rs`（#539。Translator API。上の「Web（wasm32）」）
+//! - macOS: `crate::apple::AppleTextTranslator`
+//! - iOS: `crate::ios`（macOS と共用の `AppleTextTranslator` を返す）
+//! - Android: `crate::android`（`android.view.translation`）
+//! - Web: 本 crate の `web.rs`（Translator API。上の「Web（wasm32）」）
 //! - Windows・Linux: `UnsupportedTextTranslator` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）
@@ -25,9 +25,9 @@
 //! 期限は本ドライバだけが持つ。起点は要求を観測した時の `Instant`（単調時計）。毎フレーム、
 //! 処理中で結果が未着のとき `elapsed >= deadline` なら `Timeout` を確定してスロットを空にし、
 //! まだなら `poll_and_finish` の再描画予約（`POLL_INTERVAL`）で次の判定に回る。要求の追跡は
-//! `request_slot::RequestSlot`（pull 型）。確定後に
-//! ワーカーが返す結果は画面側の世代・状態照合（`finish_translate`）で捨てられる。ワーカー自身も
-//! 期限超過を `Timeout` にし、期限後に届いた成功を成功として扱わない。
+//! `request_slot::RequestSlot`（pull 型）。確定後にワーカーが返す結果は
+//! 画面側の世代・状態照合（`finish_translate`）で捨てられる。ワーカー自身も期限超過を `Timeout` にし、
+//! 期限後に届いた成功を成功として扱わない。
 
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -55,7 +55,7 @@ use fandhe_runtime::request_slot::{POLL_INTERVAL, RequestSlot, poll_and_finish};
 
 const FAILED_MESSAGE: &str = "翻訳できませんでした";
 
-/// 現在のプラットフォームに応じた `TextTranslator` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `TextTranslator` 実装を返す。
 fn platform() -> Arc<dyn TextTranslator> {
     #[cfg(target_os = "macos")]
     {
@@ -98,7 +98,7 @@ impl Default for Session {
 #[cfg(not(target_arch = "wasm32"))]
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、保留中の要求を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、保留中の要求を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、保留が残ると次の「英語に訳す」が発送されず
 /// 飲み込まれる。古いワーカーの結果は照合で捨てられる。走っている OS 呼び出しは止めず走り切らせる。
 pub fn reset_pending_tracking() {
@@ -210,7 +210,7 @@ fn drive(
 
 /// 入口。現在の OS に応じた [`TextTranslator`] を返す（画面の状態型に依存しないため、フレームワークの外のアプリも使える）。
 /// 契約を通らず pull 型で結果を返す経路はなく、Windows・Linux は `Unsupported` 固定の実装を返す。
-/// Web（wasm32）は移した後も `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
+/// Web（wasm32）は `Unsupported` で、begin / poll を使う（`contract` の「Web（wasm32）」）。
 pub fn platform_translation() -> Arc<dyn TextTranslator> {
     register_teardown();
     platform()
@@ -346,7 +346,7 @@ pub fn discard_translation(request_id: u64) -> bool {
 }
 
 /// DOM 出力の画面（`fandhe-web-dom` の `demo.rs`）用の effect ドライバ（Web 版、`contract` の「Web（wasm32）」）。
-/// 挙動は移す前の `fandhe-web-dom` と同じ: 要求 1 件ごとに 1 回だけ固定の原文を訳先へ訳し、結果を画面へ書き戻す。
+/// 要求 1 件ごとに 1 回だけ固定の原文を訳先へ訳し、結果を画面へ書き戻す。
 /// マウント破棄でそのマウントの要求を止める（`on_mount_release`）。
 #[cfg(target_arch = "wasm32")]
 pub fn translation_effect(
@@ -368,7 +368,7 @@ pub fn translation_effect(
     if web::is_running(Key::Mount(mount), Some(g)) {
         return;
     }
-    // 前の世代の要求は止める（移す前と同じ）。
+    // 前の世代の要求は止める。
     web::release_mount(mount);
     applier.apply(mark_running);
     let post = move |a: fandhe_platform_web::Applier<_>, r: Result<String, TranslationError>| {
@@ -390,7 +390,7 @@ pub fn translation_effect(
     }
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("translation")
@@ -672,7 +672,7 @@ mod tests {
         assert_eq!(n, 1);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の発送の守り（slot）を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {

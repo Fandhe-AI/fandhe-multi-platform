@@ -1,9 +1,9 @@
-//! 端末内翻訳の機能 crate（REQ-21 / TASK-21.4、Issue #1330、手順は `docs/operations/capability-crate-migration.md`）。
+//! 端末内翻訳の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 固定の原文を元言語・訳先言語を明示して端末内で 1 回訳す。契約（`contract`）・失敗の種類（`error`）・
 //! effect ドライバ（`driver`）・OS 実装（macOS / iOS は Swift 薄層経由の `apple`・`ios`、Android は
 //! `android.view.translation` を呼ぶ `android`）を 1 つに集める。Windows・Linux は `Unsupported` 固定。
-//! Web は Translator API を呼ぶ `web.rs`（#1513 で `fandhe-web-dom` から移した）で、wasm32 の [`begin_translation`] 系と
+//! Web は Translator API を呼ぶ `web.rs` で、wasm32 の [`begin_translation`] 系と
 //! DOM 出力の画面（`fandhe-web-dom` の `demo.rs` が wasm32 版の `driver::translation_effect` を渡す）で使う。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリ（`translation_effect`）と、

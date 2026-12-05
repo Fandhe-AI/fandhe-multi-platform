@@ -1,4 +1,4 @@
-//! Windows 向け動画の撮影実装（Issue #1150）。本 crate の `driver.rs` の `platform_video_capture()`
+//! Windows 向け動画の撮影実装。本 crate の `driver.rs` の `platform_video_capture()`
 //! （Windows 経路）から呼ばれ、WinRT `MediaCapture` で動画を MP4 に録り、撮れた動画の長さ・寸法・
 //! 向き・ファイルサイズを `crate::contract::VideoClip::from_os` で検査して返す。
 //! 契約（三値・数値表・守る範囲）の SSOT は `crate::contract`。OS の撮影 UI が無いため、
@@ -46,7 +46,7 @@
 //! # 既知の天井
 //!
 //! `InitializeAsync` は公式には STA 指定で、本実装は MTA のワーカーで呼ぶ（camera-preview-stream
-//! の Windows #1112 と同じ。実機で失敗したら UI スレッドでの初期化へ寄せる）。Windows 実機での撮影・
+//! の Windows と同じ。実機で失敗したら UI スレッドでの初期化へ寄せる）。Windows 実機での撮影・
 //! 取り消し・30 秒の自動停止・権限拒否・カメラなしの挙動は #819 で確認する。保留中の操作の `Cancel`
 //! に対する完了が届かない場合、その要求は完了しない（期限を持たない守らない範囲）。
 
@@ -709,7 +709,7 @@ mod tests {
     }
 
     /// テストごとの専用の置き場。テストは並行に走るため、置き場を共有すると
-    /// 先に終わったテストの `remove_dir_all` が他のテストのファイルを消す（#1275）。
+    /// 先に終わったテストの `remove_dir_all` が他のテストのファイルを消す。
     fn base(test: &str) -> PathBuf {
         let base =
             std::env::temp_dir().join(format!("fandhe-vc-test-{}-{test}", std::process::id()));

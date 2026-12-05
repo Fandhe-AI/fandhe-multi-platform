@@ -1,4 +1,4 @@
-//! Android 向け端末内翻訳（Issue #537、親 #115）。`crate::driver` の dispatch の
+//! Android 向け端末内翻訳。`crate::driver` の dispatch の
 //! Android 経路から呼ばれ、`android.view.translation`（API 31 以上）で固定文を 1 回訳す。
 //! Java 側は `TranslationHelper`（状態確認・Translator の生成と破棄・取り消し）。
 //!
@@ -303,7 +303,7 @@ mod tests {
     }
 
     /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
-    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Raw>::new();

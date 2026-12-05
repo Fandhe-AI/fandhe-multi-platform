@@ -1,6 +1,6 @@
-//! iOS 向け端末内翻訳実装（Issue #536 b-ios）。
+//! iOS 向け端末内翻訳実装。
 //! `crate::driver` の iOS 経路から呼ばれ、macOS と共用の Translation 実装
-//! （`crate::apple::AppleTextTranslator`）を返す。dispatch・画面・文言は触らない。
+//! （`crate::apple::AppleTextTranslator`）を返す。
 //!
 //! 契約表 4（再描画）: 結果は専用ワーカーが Swift の同期呼び出し（セマフォ待ち）から戻ったあと
 //! `RequestSlot::deliver` で置く pull 型で、Rust の共有状態へ書き込む OS コールバックは無い。

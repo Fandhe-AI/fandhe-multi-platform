@@ -1,4 +1,4 @@
-//! spell-check の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。短い文のスペルチェック。
+//! spell-check の機能 crate（REQ-21 / TASK-21.4）。短い文のスペルチェック。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`spell_check_effect`）。macOS（`NSSpellChecker`）・iOS（`UITextChecker`）・
 //! Android（`TextServicesManager`、Activity ごとの `SpellCheckHelper` を `SpellCheckLifecycle` が束ねる）・Windows（`ISpellChecker`）が実装する。

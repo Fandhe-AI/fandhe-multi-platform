@@ -1,27 +1,27 @@
-//! spell-check の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ（Issue #1183）。
-//! 表示文言は移行前の `DeviceError` と同じ書き出しで、OS の文言は持たない（ログ・`Debug` に出さない契約）。
+//! spell-check の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ。
+//! 表示文言は固定で、OS の文言は持たない（ログ・`Debug` に出さない契約）。
 //! `Internal` / `Disabled` は識別子（`TIMEOUT`・`LANGUAGE_UNAVAILABLE` など）で画面の失敗種別へ分岐するため、
-//! 元の `DeviceError` と同じく `&'static str` を持つ。
+//! `&'static str` を持つ。
 
 /// spell-check の失敗。使うバリアントだけを持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SpellCheckError {
-    /// `DeviceError::Unsupported` に相当する。
+    /// この OS・環境ではスペルチェックできない。
     #[error("このプラットフォームでは未対応です: spell-check")]
     Unsupported,
-    /// `DeviceError::InvalidInput` に相当する。
+    /// 入力が不正。
     #[error("入力が不正です: spell-check")]
     InvalidInput,
-    /// `DeviceError::Internal` に相当する。識別子は契約の定数（`TIMEOUT` など）。
+    /// 内部エラー。識別子は契約の定数（`TIMEOUT` など）。
     #[error("内部エラーが発生しました: {0}")]
     Internal(&'static str),
-    /// `DeviceError::Disabled` に相当する（OS 側でスペルチェッカーが無効）。
+    /// OS 側でスペルチェッカーが無効。
     #[error("端末側で機能が無効化されています: {0}")]
     Disabled(&'static str),
-    /// `DeviceError::PermissionDenied` に相当する。
+    /// 権限が拒否された。
     #[error("権限が拒否されました: spell-check")]
     PermissionDenied,
-    /// `DeviceError::Cancelled` に相当する。
+    /// 操作がキャンセルされた。
     #[error("操作がキャンセルされました: spell-check")]
     Cancelled,
 }

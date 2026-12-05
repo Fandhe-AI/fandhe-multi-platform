@@ -1,20 +1,20 @@
-//! Phase 11 型サンプル「動画の撮影」（親 #169、Issue #821）の effect ドライバ。
+//! 動画の撮影の effect ドライバ。
 //! `fandhe_core::screens::video_capture_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::VideoCapturer` に撮影 UI の表示を依頼して、
 //! OS 層から届く結果を `CompletionSender` 経由で画面へ返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。
 //! 契約（結果の三値・数値表・守る範囲）の SSOT は `crate::contract`。
 //!
-//! # OS 別の分担（dispatch・bridge・本ファイルは #821 で最終形。後続の子はここを触らない）
+//! # OS 別の分担
 //!
-//! - iOS: `ios`（#822。`UIImagePickerController`）
-//! - Android: `android`（#823。`ACTION_VIDEO_CAPTURE`）
-//! - Web: `web`（#824、#1515 で `fandhe-web-dom` から移した）。`raw_platform` の wasm32 の腕が Web の実装を返し
+//! - iOS: `ios`（`UIImagePickerController`）
+//! - Android: `android`（`ACTION_VIDEO_CAPTURE`）
+//! - Web: `web`。`raw_platform` の wasm32 の腕が Web の実装を返し
 //!   （外のアプリは [`platform_video_capture`] と [`take_capture_result`] をそのまま使う）、DOM 出力の画面用の同名の wasm32 版
 //!   `video_capture_show_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。画面は bridge を使わない。ネイティブ版の
 //!   effect は撮影パネルの経路とワーカーを使うため wasm32 では外す（`contract` の「Web（wasm32）」）
-//! - macOS: `macos`（#1071。AppKit の撮影パネル + `AVCaptureMovieFileOutput`）
-//! - Windows: `windows`（#1150。WinRT `MediaCapture` + アプリが組む撮影パネル）。
+//! - macOS: `macos`（AppKit の撮影パネル + `AVCaptureMovieFileOutput`）
+//! - Windows: `windows`（WinRT `MediaCapture` + アプリが組む撮影パネル）。
 //!   Linux は対象外で `UnsupportedVideoCapturer` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 撮影パネル（Windows）の経路
@@ -64,7 +64,7 @@ use fandhe_runtime::request_slot::{POLL_INTERVAL, RequestSlot, poll_and_finish};
 /// OS 層から届いて検査を終えた結果。
 type Outcome = Result<VideoCaptureOutcome, VideoCaptureFailure>;
 
-/// 現在のプラットフォームに応じた `VideoCapturer` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `VideoCapturer` 実装を返す。
 ///
 /// 画面の状態型に依存しない入口で、フレームワークの外のアプリも契約を直接呼べる。
 /// `capture(request_id, ..)` は渡した id で要求を bridge へ登録してから OS へ渡すため、撮影 UI が出る。
@@ -360,7 +360,7 @@ pub(crate) fn try_begin_present(request_id: u64) -> bool {
 }
 
 /// OS 層が結果を 1 回だけ送る受け口（モジュール doc 参照）。
-// iOS・Android 以外のビルドでは未使用（スタブ段階では #822・#823 が呼ぶ）。
+// iOS・Android 以外のビルドでは未使用。
 #[allow(dead_code)]
 pub(crate) fn complete_from_os(request_id: u64, result: Outcome) {
     bridge().complete_from_os(request_id, result);
@@ -400,7 +400,7 @@ pub fn reset_pending_tracking() {
     }
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で画面の分の要求だけを捨てる。残すと取り出す画面の無い
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で画面の分の要求だけを捨てる。残すと取り出す画面の無い
 /// 結果が slot を埋め、開き直した画面の最初の要求が発送されない。全部を捨てる [`reset_pending_tracking`] は再生成用。
 /// Web の画面は bridge を使わず、マウントの解放が受け持つ。
 fn release_screen() {
@@ -545,7 +545,7 @@ pub fn video_capture_show_effect(
     );
 }
 
-/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す。#1515）。
+/// DOM 出力（`fandhe-web-dom` の `mount_with_effect`）から呼ばれる wasm32 版の effect（`demo.rs` が渡す）。
 /// 要求があれば撮影中へ進めて input を開き、確定を `finish_capture` で反映する。開けなければ `Unsupported`。
 /// 開く・読む・検査は `web.rs`（画面の状態型に依存しない）、`ShownClip` への写しと状態遷移はここが持つ（§8.1）。
 #[cfg(target_arch = "wasm32")]
@@ -579,7 +579,7 @@ fn forward_panel_command(request_id: u64, command: PanelOp) {
     let _ = (request_id, command);
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("video-capture").on_screen_drop(release_screen);
@@ -1197,7 +1197,7 @@ mod tests {
         );
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける（#1741）。[`BRIDGE`] を触るのはこの試験だけ。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が画面の分を空ける。[`BRIDGE`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {
         register_teardown();
