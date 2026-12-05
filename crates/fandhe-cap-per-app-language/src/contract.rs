@@ -1,7 +1,6 @@
-//! Phase 11 の拡充ループ（親 #137、Issue #1073）: アプリ別の言語設定（アプリが使う言語のタグと
-//! 設定の出どころ）を 1 回読む契約。この crate の `driver` が
-//! 「言語を読む」ボタン押下時に [`PerAppLanguage::read`] を 1 回だけ呼び、各 OS 実装
-//! （macOS: #1073、iOS: #1074、Android: #1075）が本トレイトを実装する。Web・Windows・Linux は
+//! アプリ別の言語設定（アプリが使う言語のタグと設定の出どころ）を 1 回読む契約。
+//! この crate の `driver` が「言語を読む」ボタン押下時に [`PerAppLanguage::read`] を 1 回だけ呼び、
+//! 各 OS 実装（macOS・iOS・Android）が本トレイトを実装する。Web・Windows・Linux は
 //! [`UnsupportedPerAppLanguage`] 固定。
 //!
 //! # 結果の種類（契約表 6・10）
@@ -18,7 +17,7 @@
 //!
 //! キャンセル・権限ダイアログの経路は無い（契約表 10 は該当なし）。
 //!
-//! # null・空の写像の向き（契約表 6。レビューの指摘に合わせて反転させない）
+//! # null・空の写像の向き（契約表 6。反転させない）
 //!
 //! - Android の空の `getApplicationLocales()` は「アプリ別の設定なし」で、成功（`System`）。
 //!   公式文書が空の LocaleList を「アプリ別の設定なし」と定めているため

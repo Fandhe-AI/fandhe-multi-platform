@@ -1,4 +1,4 @@
-//! removable-storage（外部ストレージの着脱の通知と一覧）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
+//! removable-storage（外部ストレージの着脱の通知と一覧）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`removable_storage_show_effect`）。Android（`StorageVolumeCallback`・
 //! `StorageManager`）・macOS（`NSWorkspace` の通知）・Windows（`WM_DEVICECHANGE`）が実装し、他の OS は `Unsupported`。
@@ -36,7 +36,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::platform_removable_storage;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::RemovableStorageError;

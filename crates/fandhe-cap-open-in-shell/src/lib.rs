@@ -1,4 +1,4 @@
-//! open-in-shell の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。ファイルを OS の既定アプリで開く・ファイル管理画面で選択して見せる。
+//! open-in-shell の機能 crate（REQ-21 / TASK-21.4）。ファイルを OS の既定アプリで開く・ファイル管理画面で選択して見せる。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`open_in_shell_effect`）と、recent-documents の機能 crate
 //! （`ShellPath`・`prepare_sample_file_in`・`to_win32_path` を使う）。OS へ渡すパスは検査・正規化済みの `ShellPath` だけで、
@@ -31,7 +31,7 @@ mod windows;
 
 pub use contract::*;
 pub use driver::{platform_open_in_shell, prepare_sample_file_in};
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::OpenInShellError;

@@ -1,7 +1,7 @@
-//! Windows 向け「既定アプリで開く・Explorer で表示」の実装（Issue #750、親 #146）。
+//! Windows 向け「既定アプリで開く・Explorer で表示」の実装。
 //! `driver`（effect ドライバ）の windows 経路から UI スレッドで同期に呼ばれ、
 //! 契約は `crate::contract`（`OpenInShell` / `ShellPath` / `ShellOutcome`）。
-//! ゴミ箱（`IFileOperation`）は破壊的なため親 #146 の判断で範囲外。
+//! ゴミ箱（`IFileOperation`）は破壊的なため範囲外。
 //!
 //! # 方式
 //!
@@ -9,7 +9,7 @@
 //!   パスは 1 つの引数として渡し、コマンドラインは組み立てない。失敗時に OS のダイアログを出さない
 //! - 選択表示: `ILCreateFromPathW` + `SHOpenFolderAndSelectItems`（cidl = 0）。PIDL は RAII で
 //!   全経路で `ILFree` する
-//! - COM は STA で初期化する（`fandhe-cap-launch-at-login` の `windows.rs` の `ComGuard` と同型。可視性を変えずここへ複製）
+//! - COM は STA で初期化する（`fandhe-cap-launch-at-login` の `windows.rs` の `ComGuard` と同型。可視性を変えないためここへ複製）
 //!
 //! # パスの正規化（[`to_win32_path`]）
 //!
@@ -18,7 +18,7 @@
 //! デバイスパス（`\\.\`）、`\\?\Volume{` 等その他の `\\?\`、ドライブ文字なし、`/` 混在、
 //! 代替データストリーム（ドライブの `:` 以外の `:`）、要素末尾の `.` と空白、UTF-16 で 260 文字以上。
 //! ドライブルート（`X:\` のみ）は要素を持たないため受け付ける（選択表示の対象になる）。途中の空要素（`\\`）と
-//! 末尾の `\` は引き続き拒否する。
+//! 末尾の `\` は拒否する。
 //!
 //! # 型検査（「開く」のみ・fail-closed）
 //!
@@ -45,8 +45,7 @@
 //!
 //! 同期呼び出しで保留中の要求を持たないため期限は設けない。守らない範囲: 検査から OS 呼び出しまでの
 //! ファイル差し替え（TOCTOU）、アプリ・Explorer が実際に表示したか、文書型を受けたアプリ側の挙動、
-//! 複数プロセス。成功は OS が受理したことだけを表す。関連付けの無い型は
-//! `ShellExecuteExW` の失敗（`ERROR_NO_ASSOCIATION` / `SE_ERR_NOASSOC`）で `NoHandler` にする。
+//! 複数プロセス。成功は OS が受理したことだけを表す。
 //! `SEE_MASK_FLAG_NO_UI` 下で関連付けなしの「アプリを選ぶ」ダイアログが出ないことは実機で未確認（確認用 issue #744）。
 //! 出た場合は表示が一時的に食い違うだけで、守備範囲の外として扱う。
 //!

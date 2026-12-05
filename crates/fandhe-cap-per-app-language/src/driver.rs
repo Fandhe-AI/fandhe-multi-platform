@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #137）型サンプル「アプリの言語」（Issue #1073）の effect ドライバ。
+//! 型サンプル「アプリの言語」の effect ドライバ。
 //! `fandhe_core::screens::per_app_language_show`（端末依存ゼロ）の要求を `take_request` で観測し、
 //! `crate::contract::PerAppLanguage` を UI スレッドから同期で 1 回だけ読んで、
 //! 結果を `CompletionSender` 経由で注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
@@ -8,8 +8,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_per_app_language`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
-//! 持つモジュールだけを埋める（macOS: `apple`、iOS: `ios`（#1074、macOS と共用の実装へ委譲）、
-//! Android: `android`（#1075））。それ以外は `UnsupportedPerAppLanguage` 固定で、
+//! 持つモジュールだけを埋める（macOS: `apple`、iOS: `ios`（macOS と共用の実装へ委譲）、
+//! Android: `android`）。それ以外は `UnsupportedPerAppLanguage` 固定で、
 //! ダミーの成功実装へは倒さない。
 //!
 //! # 同期読み取り

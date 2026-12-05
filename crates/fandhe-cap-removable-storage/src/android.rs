@@ -1,4 +1,4 @@
-//! Android 向け外部ストレージの着脱実装（Issue #859、親 #175。共通コアと macOS / Windows は #858）。
+//! Android 向け外部ストレージの着脱実装。
 //! `driver.rs::platform_removable_storage` の android 経路から UI スレッドで呼ばれ、
 //! ボリュームの状態変化を Java の `RemovableStorageHelper`（`StorageVolumeCallback`、API 30）経由で受け、
 //! 今の一覧を `StorageManager.getStorageVolumes()`（API 24）で読む。契約は
@@ -36,8 +36,8 @@
 //! 同じ着脱での複数回通知、一覧の読み取りの期限、複数プロセス、OS 側の遅れ。ボリューム名・状態・id・
 //! 例外の内容はログ・エラーに出さない。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `removableStorageStart` を経た後でしか呼ばれず、
-//! この crate を選ばないアプリではその経路に届かない（sleep-lock-events と同じ根拠）。
+//! no-op スタブは置かない: Java の native（`nativeOnRemovableStorageEvent`）は
+//! Rust が `RemovableStorageHelper.start` を呼んだ後でしか呼ばれず、この crate を選ばないアプリではその経路に届かない（sleep-lock-events と同じ根拠）。
 //!
 //! 一次情報:
 //! <https://developer.android.com/reference/android/os/storage/StorageManager>、
@@ -57,7 +57,7 @@ use crate::contract::{OnSignal, Signal, SubscriptionGuard, event_from_android_st
 use crate::contract::{Volume, volumes};
 use crate::error::RemovableStorageError;
 
-/// `removableStorageStart` の成功コード（SSOT は Java 側 `RemovableStorageHelper.START_OK`）。
+/// `RemovableStorageHelper.start` の成功コード（SSOT は Java 側 `RemovableStorageHelper.START_OK`）。
 const START_OK: i32 = 0;
 /// 非対応（API 30 未満。SSOT は `START_UNSUPPORTED`）。
 const START_UNSUPPORTED: i32 = 2;
@@ -76,7 +76,7 @@ fn decode_start(code: i32) -> Result<(), RemovableStorageError> {
     }
 }
 
-/// `removableStorageSupport` の戻り値を写像する。1 以外は取れないことにする（嘘の対応を出さない）。
+/// `RemovableStorageHelper.support` の戻り値を写像する。1 以外は取れないことにする（嘘の対応を出さない）。
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn decode_support(code: i32) -> EventSupport {
     if code == 1 {

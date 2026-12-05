@@ -1,4 +1,4 @@
-//! Android 向けアプリ別の言語設定の実装（Issue #1075、親 #137）。`driver` の
+//! Android 向けアプリ別の言語設定の実装。`driver` の
 //! Android 経路（`platform_per_app_language`）から egui スレッドでボタン押下ごとに同期で 1 回
 //! 呼ばれる。契約は `crate::contract`。
 //!

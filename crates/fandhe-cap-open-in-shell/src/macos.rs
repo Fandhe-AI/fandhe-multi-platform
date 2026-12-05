@@ -1,4 +1,4 @@
-//! macOS 向け「既定アプリで開く・Finder で表示」の実装（Issue #749）。
+//! macOS 向け「既定アプリで開く・Finder で表示」の実装。
 //! `macos/fandhe_macos_open_in_shell.m`（`NSWorkspace`、`build.rs` が macOS ターゲットの
 //! コンパイルする）を `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの
 //! 呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver` の macOS 経路から

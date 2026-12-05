@@ -1,11 +1,10 @@
-//! OS の「最近使った項目」へのファイル登録と読み戻しの抽象（Phase 11 の拡充ループ、親 #193、
-//! Issue #988）。
+//! OS の「最近使った項目」へのファイル登録と読み戻しの抽象。
 //!
 //! 登録 API は macOS・Windows とも成否を返さない。そのため登録の直後に OS の一覧を読み戻し、
 //! 載っていたかで結果を決める（登録 API の無戻り値を成功に畳まない）。OS へ渡せるパスは
 //! [`ShellPath`]（`fandhe-cap-open-in-shell` の検査済み型）だけ。`driver`（effect ドライバ）が
-//! サンプルファイルを用意して検査し、OS 実装（macOS は `NSDocumentController`、Windows は #989）を
-//! UI スレッドから同期に呼ぶ。
+//! サンプルファイルを用意して検査し、OS 実装（macOS は `NSDocumentController`、
+//! Windows は `SHAddToRecentDocs` と `IApplicationDocumentLists`）を UI スレッドから同期に呼ぶ。
 //!
 //! # 結果の種類
 //!

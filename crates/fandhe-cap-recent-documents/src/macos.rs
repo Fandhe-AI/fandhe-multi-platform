@@ -1,4 +1,4 @@
-//! macOS 向け「最近使った項目」の実装（Issue #988）。
+//! macOS 向け「最近使った項目」の実装。
 //! `macos/fandhe_macos_recent_documents.m`（`NSDocumentController`、`build.rs` が macOS ターゲットの
 //! コンパイルする）を `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの
 //! 呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver` の macOS 経路から

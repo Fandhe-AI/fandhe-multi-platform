@@ -1,4 +1,4 @@
-//! Phase 11（親 #146）型サンプル「既定アプリで開く・ファイルマネージャーで表示」（Issue #749）の
+//! 型サンプル「既定アプリで開く・ファイルマネージャーで表示」の
 //! effect ドライバ。`fandhe_core::screens::open_in_shell`（端末依存ゼロ）の要求を観測し、一時
 //! フォルダーのサンプルファイルを用意して `crate::contract::ShellPath` で検査してから
 //! OS へ渡し、結果を `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から
@@ -6,8 +6,7 @@
 //! `crate::contract` のモジュール doc を参照。
 //!
 //! OS の呼び出しは Bool を同期で返す軽い呼び出しなので UI スレッドで同期に呼ぶ。
-//! **dispatch はここで最終形にしてあり、後続 issue（Windows は #750）は OS 別モジュール
-//! （`crate::windows`）だけを埋める**。macOS は `crate::macos`、
+//! dispatch は OS ごとに、macOS は `crate::macos`、Windows は `crate::windows`、
 //! それ以外は `UnsupportedOpenInShell` で「非対応」を表示する。
 
 use std::path::{Path, PathBuf};
@@ -59,7 +58,7 @@ fn prepare_sample_file(base: &Path) -> Result<PathBuf, OpenInShellError> {
 
 /// [`prepare_sample_file`] の本体。`base/<dir>/<file>` に `content` のサンプルを用意する。
 /// 同じ安全な作成処理（シンボリックリンク拒否・`create_new`）を recent-documents の driver からも
-/// 使うため括り出し、crate ルートから公開している（Issue #988。公開するのは関数だけで、検査は変えない）。
+/// 使うため括り出し、crate ルートから公開している（公開するのは関数だけで、検査は変えない）。
 pub fn prepare_sample_file_in(
     base: &Path,
     dir: &str,

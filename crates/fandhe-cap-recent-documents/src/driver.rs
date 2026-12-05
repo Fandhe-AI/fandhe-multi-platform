@@ -1,11 +1,11 @@
-//! Phase 11（親 #193）型サンプル「最近使った項目への登録」（Issue #988）の effect ドライバ。
+//! 型サンプル「最近使った項目への登録」の effect ドライバ。
 //! `fandhe_core::screens::recent_documents_show`（端末依存ゼロ）の要求を観測し、一時フォルダーの
 //! サンプルファイルを用意して `ShellPath` で検査してから OS へ渡し、結果を `CompletionSender` 経由で
 //! 返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、`fandhe-cap-open-in-shell` の driver と同型）。
 //! 契約と守る範囲は `crate::contract` のモジュール doc を参照。
 //!
 //! OS の呼び出しは同期で結果を返す軽い呼び出しなので UI スレッド（macOS は main thread）で同期に呼ぶ。
-//! dispatch はここで最終形。Windows は `crate::windows`（#989）、
+//! dispatch は OS ごとに、Windows は `crate::windows`、
 //! macOS は `crate::macos`、それ以外は `UnsupportedRecentDocuments` で「非対応」を表示する。
 
 use std::path::Path;
