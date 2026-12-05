@@ -1,11 +1,10 @@
-//! システム音量・消音状態の取得と変更（Phase 11 の拡充ループ、親 #166、Issue #785、対応表
-//! `docs/device/capabilities/volume-control.json`）。
+//! システム音量・消音状態の取得と変更（対応表 `docs/device/capabilities/volume-control.json`）。
 //!
 //! 扱う範囲は「既定の出力（Android はメディア音量）の現在の音量と消音状態を読む」ことと、
 //! 「1 段階ずつ上げ下げする」ことだけ。消音の切り替え・着信音などほかの音量・出力機器の選択は
 //! 扱わない。本 crate の橋渡し層（`driver`）が呼び、結果を
-//! 画面（`fandhe_core::screens::volume_control_show`）へ返す。対象は macOS・Windows（#785）、
-//! iOS（#786）、Android（#787）。Web は `no` のため [`UnsupportedVolumeControl`] を返す。
+//! 画面（`fandhe_core::screens::volume_control_show`）へ返す。対象は macOS・Windows・iOS・Android。
+//! Web は `no` のため [`UnsupportedVolumeControl`] を返す。
 //!
 //! # 契約
 //!
@@ -31,13 +30,13 @@
 //! - **スレッド**: macOS・iOS・Android は UI スレッドから同期で呼ぶ。Windows は COM（MTA）の都合で
 //!   ワーカー上で呼び、期限 [`OS_CALL_DEADLINE`] を単調時計で測って、期限後に届いた結果は捨てる
 //!
-//! # OS ごとの写像（後続の OS 実装はこの契約で埋める）
+//! # OS ごとの写像
 //!
-//! - iOS（#786）: `AVAudioSession.outputVolume` → `level`、`muted` は `None`（消音スイッチを読む公開
+//! - iOS: `AVAudioSession.outputVolume` → `level`、`muted` は `None`（消音スイッチを読む公開
 //!   API は無い）、`mode` は常に `OsSlider`（`MPVolumeView` は画面に 1 個だけ置く）。音声セッションの
 //!   category・有効化は変えない。UI を要する呼び出しは main queue で行い、値の取得後に
 //!   `fandhe_runtime::request_repaint` で次フレームを起こす
-//! - Android（#787）: `STREAM_MUSIC` の `getStreamVolume / getStreamMaxVolume` → `level`、
+//! - Android: `STREAM_MUSIC` の `getStreamVolume / getStreamMaxVolume` → `level`、
 //!   `isStreamMute`（API 23+。minSdk 未満なら `None`）→ `muted`、`isVolumeFixed` が真なら
 //!   `NotChangeable`、それ以外は `Steps`（`adjustStreamVolume(ADJUST_RAISE | ADJUST_LOWER, 0)`）。
 //!   `SecurityException` は `PermissionDenied`。JNI の署名は Java 側・no-op スタブ・実体の 3 か所で一致させる

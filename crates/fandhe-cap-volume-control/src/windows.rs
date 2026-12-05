@@ -1,4 +1,4 @@
-//! Windows 向けシステム音量実装（Issue #785）。Core Audio の MMDevice API で既定の出力
+//! Windows 向けシステム音量実装。Core Audio の MMDevice API で既定の出力
 //! （`GetDefaultAudioEndpoint(eRender, eConsole)`）を毎回 OS へ問い、`IAudioEndpointVolume` の
 //! `GetMasterVolumeLevelScalar` / `GetMute` で読み、`VolumeStepUp` / `VolumeStepDown` で 1 段階
 //! 動かして同じ呼び出しの中で読み戻す。`driver` の Windows 経路

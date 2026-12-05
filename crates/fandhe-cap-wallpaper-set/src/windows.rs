@@ -1,4 +1,4 @@
-//! Windows 向け壁紙設定実装（Issue #970、親 #188）。`driver.rs` の Windows 経路から
+//! Windows 向け壁紙設定実装。`driver.rs` の Windows 経路から
 //! UI スレッドで呼ばれ、`SystemParametersInfoW(SPI_SETDESKWALLPAPER)` を 1 回呼ぶ。契約は
 //! `crate::contract`。素の exe で動き、権限・package identity は要らない。
 //!

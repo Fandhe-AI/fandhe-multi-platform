@@ -1,11 +1,9 @@
-//! Phase 11（親 #188）型サンプル「壁紙・ロック画面の設定」（Issue #970）の effect ドライバ。
+//! 型サンプル「壁紙・ロック画面の設定」の effect ドライバ。
 //! `fandhe_core::screens::wallpaper_set`（端末依存ゼロ）の要求を観測し、アプリが生成した PNG
 //! （[`sample_png`]）を `fandhe_device::photo_library::PngImage` で検査してから OS へ渡し、
 //! 結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約）。契約と守る範囲は `crate::contract` のモジュール doc。
 //!
-//! # dispatch（最終形）
-//!
-//! Android は [`crate::android::begin_set`] を埋める形で、本ファイルの分岐は変えない。
+//! # dispatch
 //!
 //! | OS | 経路 |
 //! |---|---|
@@ -81,11 +79,11 @@ pub(crate) mod bridge {
 
     pub(crate) static SLOT: RequestSlot<Outcome> = RequestSlot::new();
 
-    /// 依頼直前に呼ぶ。戻り値の `request_id` を OS へ渡す。
     /// 画面の effect が登録した要求の印。公開入口の要求を置き換えたり、その結果を取り出したりしないために使う。
     pub(crate) static SCREEN: SlotOwner = SlotOwner::new();
 
-    /// 画面用の登録。公開入口の進行中の要求・未取得の結果があれば `None`（置き換えて落とさない）。
+    /// 画面用の登録。依頼直前に呼び、戻り値の `request_id` を OS へ渡す。
+    /// 公開入口の進行中の要求・未取得の結果があれば `None`（置き換えて落とさない）。
     pub(crate) fn begin() -> Option<u64> {
         SCREEN.begin_keeping_foreign(&SLOT)
     }
@@ -266,7 +264,7 @@ pub fn platform_wallpaper_set() -> Box<dyn crate::contract::Wallpaper> {
     return Box::new(crate::contract::UnsupportedWallpaper);
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]
