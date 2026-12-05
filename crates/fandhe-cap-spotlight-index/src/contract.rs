@@ -1,5 +1,4 @@
-//! OS の検索への登録の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/spotlight-index.json`、親 #117、Issue #560）。
+//! OS の検索への登録の抽象（対応表 `docs/device/capabilities/spotlight-index.json`）。
 //!
 //! 扱う範囲は「固定のメモ 1 件を OS の検索へ登録すること」と「自アプリのドメインに属する項目の
 //! 全削除」だけ。OS の検索結果から開かれたときの受信は `url_scheme` の入口（`fandhe://spotlight/<id>`）

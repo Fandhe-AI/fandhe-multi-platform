@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #167）型サンプル「スリープ・ロックの通知」（Issue #810）の effect ドライバ。
+//! 型サンプル「スリープ・ロックの通知」の effect ドライバ。
 //! `fandhe_core::screens::sleep_lock_events_show`（端末依存ゼロ）の要求を `take_init` / `take_start` で
 //! 観測し、`crate::contract::SleepLockEvents` を呼んで、結果を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
@@ -7,9 +7,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_sleep_lock_events`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（macOS: `macos_sleep_lock_events`、Windows: `windows_sleep_lock_events`
-//! （いずれも #810）、Android: `android_sleep_lock_events`（#811 が埋めるスタブ））。それ以外（iOS・Linux 等）は
-//! `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web（#1507 で `fandhe-web-dom` から移した）は
+//! モジュールだけを埋める（macOS: `macos.rs`、Windows: `windows.rs`、Android: `android.rs`）。
+//! それ以外（iOS・Linux 等）は `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web は
 //! [`platform_sleep_lock_events`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
 //! `sleep_lock_events_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。
 //! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS は `extern "C"` の
@@ -445,7 +444,7 @@ fn web_lock_view(v: Option<LockState>) -> CurrentView {
     }
 }
 
-/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。受信中の出来事の反映は全再構築せずこれだけを書き換える（#844）。
+/// DOM 出力の画面の `p`（状態・失敗の 2 行）に出す文。受信中の出来事の反映は全再構築せずこれだけを書き換える。
 /// 反映はフェーズを変えないため、「停止」は入れ替わらない。
 #[cfg(any(target_arch = "wasm32", test))]
 fn paragraphs(
@@ -540,7 +539,7 @@ mod web_screen {
                     .map(|(n, e)| (n, kind_from_device(e)))
                     .collect();
                 let current = web_lock_view(lock);
-                // 全再構築すると「停止」の click が成立しないため、文だけを書き換える（#844）。
+                // 全再構築すると「停止」の click が成立しないため、文だけを書き換える。
                 applier.apply_in_place(
                     move |s| apply_snapshot(s, generation, recent, counts, Some(current)),
                     |root, s| fandhe_platform_web::patch_paragraphs(root, &paragraphs(s)),
@@ -654,7 +653,7 @@ mod tests {
     use super::*;
     use fandhe_core::screens::sleep_lock_events_show::{Outcome, RUNTIME_FAILED_TEXT, start, stop};
 
-    /// 受信中の出来事の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま、#844）。
+    /// 受信中の出来事の反映を `p` の書き換えだけで済ませても、全再構築と同じ表示になる（ボタンは反映の前のまま）。
     #[test]
     fn snapshot_patch_matches_full_render() {
         use fandhe_core::render_headless;

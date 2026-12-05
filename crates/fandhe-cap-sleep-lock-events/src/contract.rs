@@ -1,8 +1,7 @@
-//! Phase 11 の拡充ループ（親 #167、Issue #810）: スリープ・画面の消灯と点灯・ロックと解除の
-//! 出来事を OS の通知で受け取る契約。本 crate の `driver`
-//! （effect ドライバ）が [`SleepLockEvents::start`] で購読を開始し、各 OS 実装（macOS・Windows: #810、
-//! Android: #811）が本トレイトを実装する。iOS は対応表で保留（`UnsupportedSleepLockEvents`）。Web（wasm32）は
-//! 本 crate の `web.rs`（#1507 で `fandhe-web-dom` から移した）が本トレイトを実装する（下の「Web（wasm32）」）。
+//! スリープ・画面の消灯と点灯・ロックと解除の出来事を OS の通知で受け取る契約。本 crate の `driver`
+//! （effect ドライバ）が [`SleepLockEvents::start`] で購読を開始し、各 OS 実装（macOS・Windows・Android）が
+//! 本トレイトを実装する。iOS は対応表で保留（`UnsupportedSleepLockEvents`）。Web（wasm32）は
+//! 本 crate の `web.rs` が本トレイトを実装する（下の「Web（wasm32）」）。
 //!
 //! # 方式: 出来事は OS の通知、今の状態は OS へ問い直す
 //!
@@ -45,7 +44,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs`（#1507）の契約。
+//! 本 crate の `web.rs` の契約。
 //!
 //! - [`SleepLockEvents::support`]: secure context かつ `IdleDetector` があるときだけ `Locked` / `Unlocked` とロック状態。
 //!   スリープ・復帰・画面の消灯と点灯は Web に通知が無く、知らせないと宣言する
@@ -61,7 +60,7 @@
 //! - [`SleepLockEvents::read_current`]: ロックは生きている購読の `screenState` を読む（購読が無い・null・未知の値は
 //!   [`LockState::Unknown`]）。画面の状態は `None`。対応しない環境は `Err(Unsupported)`
 //!
-//! # 後続 OS の要点
+//! # OS 実装の要点
 //!
 //! OS 資源は `id` で持ち、生ポインタを渡さない。停止は「登録解除 → OS の解除 → 解放」の順で、ロックの
 //! 内側では待たない。経過時間・時刻・タイマーを使わない。

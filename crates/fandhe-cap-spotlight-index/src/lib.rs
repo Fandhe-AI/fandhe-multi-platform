@@ -1,4 +1,4 @@
-//! spotlight-index（OS の検索への登録: Core Spotlight・AppSearch）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。
+//! spotlight-index（OS の検索への登録: Core Spotlight・AppSearch）の機能 crate（REQ-21 / TASK-21.4）。
 //! 固定メモ 1 件の登録と自ドメインの全削除だけを行い、macOS・iOS は検索結果から開かれたとき `fandhe://spotlight/<id>` を
 //! url-scheme の受信箱へ渡す。Android は AppSearch（API 31 以上）への登録だけで受信経路は無い。
 //!

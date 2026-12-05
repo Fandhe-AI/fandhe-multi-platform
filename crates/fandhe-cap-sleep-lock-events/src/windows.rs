@@ -1,6 +1,6 @@
-//! Windows 向けスリープ・ロックの通知実装（Issue #810、親 #167）。`driver`
+//! Windows 向けスリープ・ロックの通知実装。`driver`
 //! （effect ドライバ）の windows 経路から UI スレッドで呼ばれ、契約は
-//! `crate::contract`。ホストでは写像（`fandhe_device` の純関数）だけをテストし、
+//! `crate::contract`。ホストでは写像（`crate::contract` の純関数）だけをテストし、
 //! Win32 を呼ぶ部分は Windows ビルドだけ。
 //!
 //! # 方式

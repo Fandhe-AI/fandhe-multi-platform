@@ -1,4 +1,4 @@
-//! iOS 向け OS の検索（Core Spotlight）への登録（Issue #561）。`driver::platform_spotlight_index` の
+//! iOS 向け OS の検索（Core Spotlight）への登録。`driver::platform_spotlight_index` の
 //! iOS 経路から呼ばれ、登録・削除は macOS と共用の `apple` へ委譲する。
 //!
 //! 受信: 検索結果から開かれると、scene の `scene:continueUserActivity:`（起動中）または

@@ -1,4 +1,4 @@
-//! macOS / iOS 向け OS の検索（Core Spotlight）への登録実装（Issue #560 macOS、iOS は #561）。
+//! macOS / iOS 向け OS の検索（Core Spotlight）への登録実装。
 //! `apple/fandhe_apple_spotlight_index.m` の C ABI を呼ぶ薄いラッパーで、
 //! `driver::platform_spotlight_index` から [`implementation`] 経由で使われる。契約（結果の
 //! 種類・期限・守る範囲）の SSOT は `crate::contract`。
@@ -94,7 +94,7 @@ impl SpotlightIndex for AppleSpotlightIndex {
     }
 }
 
-/// `driver::platform_spotlight_index`（macOS）、`ios`（#561）が使う実装。
+/// `driver::platform_spotlight_index`（macOS）、`ios` が使う実装。
 pub(crate) fn implementation() -> Arc<dyn SpotlightIndex> {
     Arc::new(AppleSpotlightIndex)
 }

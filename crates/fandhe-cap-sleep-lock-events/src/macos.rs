@@ -1,4 +1,4 @@
-//! macOS 向けスリープ・ロックの通知実装（Issue #810）。`macos/fandhe_macos_sleep_lock_events.m`
+//! macOS 向けスリープ・ロックの通知実装。`macos/fandhe_macos_sleep_lock_events.m`
 //! （NSWorkspace の通知センター。`build.rs` が macOS 分岐でコンパイルする）を
 //! `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `driver` の macOS 経路から UI スレッドで呼ばれ、契約は
