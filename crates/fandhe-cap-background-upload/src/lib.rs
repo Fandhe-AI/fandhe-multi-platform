@@ -1,4 +1,4 @@
-//! background-upload（OS 管理のバックグラウンド送信）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1333）。
+//! background-upload（OS 管理のバックグラウンド送信）の機能 crate（REQ-21 / TASK-21.4）。
 //! 固定内容の 1 MiB のファイルを OS に送らせ、アプリの終了・再生成をまたいで続ける（iOS・macOS は背景 `NSURLSession`、
 //! Android は WorkManager の Worker）。状態の SSOT は OS で、画面は合図（`set_signal`）を受けて読み直す。
 //!

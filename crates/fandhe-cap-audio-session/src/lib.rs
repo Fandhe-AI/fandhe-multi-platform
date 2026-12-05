@@ -1,4 +1,4 @@
-//! audio-session（音声セッションの種別と割り込みの通知）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行、#1192）。
+//! audio-session（音声セッションの種別と割り込みの通知）の機能 crate（REQ-21 / TASK-21.4）。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`audio_session_show_effect`）、終了処理の登録表（`fandhe_runtime::teardown`）
 //! （`shutdown`。再生成時は `reset_pending_tracking`）。

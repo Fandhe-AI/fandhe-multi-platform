@@ -1,8 +1,8 @@
-//! Phase 11 の拡充ループ（親 #1136、Issue #1330）: 接続中の音声入力・出力デバイスの名前を
-//! 一覧で 1 回読む契約。`fandhe-cap-audio-devices`（`src/driver.rs`） が起動時と「再取得」
-//! ボタン押下時に [`AudioDevices::list`] を 1 回だけ呼び、各 OS 実装（macOS: Core Audio、
-//! Windows: MMDevice、iOS: #1331、Android: #1332）が本トレイトを実装する。Web は `enumerateDevices` を
-//! 使い、本トレイトは経由しない（下の「Web（wasm32）」）。
+//! 接続中の音声入力・出力デバイスの名前を一覧で 1 回読む契約。`fandhe-cap-audio-devices`
+//! （`src/driver.rs`）が起動時と「再取得」ボタン押下時に [`AudioDevices::list`] を 1 回だけ呼び、
+//! 各 OS 実装（macOS: Core Audio、Windows: MMDevice、iOS: AVAudioSession、Android: AudioManager）が
+//! 本トレイトを実装する。Web は `enumerateDevices` を使い、本トレイトは経由しない
+//! （下の「Web（wasm32）」）。
 //!
 //! 範囲は「一覧を出すだけ」。出力先の選択・切り替え・音量操作は扱わない。
 //!
@@ -44,7 +44,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! 実装は本 crate の `web.rs`（旧 #1333。#1509 で `fandhe-web-dom` から移した）。
+//! 実装は本 crate の `web.rs`。
 //! `enumerateDevices()` は Promise を返すため `platform_audio_devices()` は wasm32 でも [`UnsupportedAudioDevices`]。
 //!
 //! - 入口: wasm32 だけの `begin_audio_devices()` が要求 id を返し、`poll_audio_devices(id)` が
@@ -79,7 +79,7 @@ pub enum AudioDirection {
     Listed(Vec<AudioDevice>),
     /// この方向を列挙する手段が無い、または信頼できる値が取れない。
     Unavailable,
-    /// 入力を許すセッションのときだけ取れる（iOS の入力。#1331 が使う）。
+    /// 入力を許すセッションのときだけ取れる（iOS の入力）。
     OnlyWhileMicActive,
     /// マイクの許可後でないと名前も件数も信用できない（Web の許可前。名前が 1 件も無いとき）。
     AfterMicPermission,

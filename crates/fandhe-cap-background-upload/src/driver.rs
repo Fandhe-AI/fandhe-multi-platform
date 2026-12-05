@@ -1,12 +1,12 @@
-//! Phase 11 の拡充ループ（親 #170、Issue #835）型サンプル「バックグラウンド送信」の effect ドライバ。
+//! 型サンプル「バックグラウンド送信」の effect ドライバ。
 //! `fandhe_core::screens::background_upload`（端末依存ゼロ）のボタン要求を観測して
 //! `crate::contract::BackgroundUpload` を呼び、`CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約。`crates/fandhe-cap-background-download/src/driver.rs` と同じ立ち位置）。
 //!
 //! # OS 実装の差し込み口
 //!
-//! [`platform_background_upload`] は全対象 OS の最終形。macOS・iOS は `apple`、Android は
-//! `ios_background_upload`（#836、macOS と共用実装）・`android_background_upload`（後続の子 #837 が埋めるスタブ）が返る。
+//! [`platform_background_upload`] は全対象 OS の最終形。macOS は `apple`、iOS は `ios`（`apple` と共用の実装）、
+//! Android は `android`（WorkManager）が返る。
 //! Windows・Web は対応表で保留のため、fallback 行で `Unsupported` 固定にする。
 //!
 //! # OS を正にする（ポーリングしない）

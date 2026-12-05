@@ -1,6 +1,6 @@
-//! Android 向け音声セッション実装（Issue #842、親 #172）。`driver.rs` の Android 経路
+//! Android 向け音声セッション実装。`driver.rs` の Android 経路
 //! （`platform_audio_session`）から呼ばれ、Java の `AudioSessionHelper`（`AudioFocusRequest` と
-//! `ACTION_AUDIO_BECOMING_NOISY` の動的レシーバー）を `AudioSessionHelper` の static メソッド `start` / `stop` / `read` 経由の
+//! `ACTION_AUDIO_BECOMING_NOISY` の動的レシーバー）の static メソッド `start` / `stop` / `read` を
 //! JNI で呼ぶ。契約は `crate::contract` のモジュール doc（方式・結果の種類・解放・守る範囲 /
 //! 守らない範囲）で、本ファイルは重複して書かない。
 //!

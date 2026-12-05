@@ -1,12 +1,12 @@
-//! iOS 向けバックグラウンド送信実装（Issue #836。親 #170 の b-ios）。
-//! `crates/fandhe-cap-background-upload/src/driver.rs::implementation` の iOS 経路から呼ばれ、macOS と共用の
+//! iOS 向けバックグラウンド送信実装。
+//! `crates/fandhe-cap-background-upload/src/driver.rs` の `platform_background_upload` の iOS 経路から呼ばれ、macOS と共用の
 //! `apple_background_upload`（`apple/fandhe_apple_background_upload.m`、background `NSURLSession`）を返す。
 //! session を作れなければ `Unsupported`（成功を装うダミーにはしない）。
 //!
 //! # iOS 固有の挙動
 //!
 //! - 転送は OS が行い、アプリが suspend されても続く。OS が転送完了でアプリを背景起動すると、
-//!   共通層（`fandhe-platform-apple` の `ios/fandhe_ios_app_delegate.m`、Issue #1325）の application delegate が
+//!   共通層（`fandhe-platform-apple` の `ios/fandhe_ios_app_delegate.m`）の application delegate が
 //!   `application:handleEventsForBackgroundURLSession:completionHandler:` を受け、identifier が upload の
 //!   ものなら [`register`] で登録した `.m` の `fandhe_apple_bgul_handle_events` が同じ identifier の session を
 //!   作り直して保留中のイベントを配らせ、配り終えたら completion handler を 1 回だけ呼ぶ。identifier は

@@ -1,4 +1,4 @@
-//! macOS 向け音声デバイス一覧実装（Issue #1330）。`macos/fandhe_macos_audio_devices.m`
+//! macOS 向け音声デバイス一覧実装。`macos/fandhe_macos_audio_devices.m`
 //! （Core Audio のデバイス列挙、`build.rs` が macOS ターゲットで
 //! コンパイルし CoreAudio をリンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` は
 //! この呼び出しに閉じ `// SAFETY:` で契約を明記する。`fandhe-cap-audio-devices/src/driver.rs` の macOS 経路から

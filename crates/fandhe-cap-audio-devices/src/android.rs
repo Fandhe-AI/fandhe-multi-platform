@@ -1,11 +1,10 @@
-//! Android 向け音声デバイス一覧実装（Issue #1332）。`fandhe-cap-audio-devices/src/driver.rs` の Android 経路
+//! Android 向け音声デバイス一覧実装。`fandhe-cap-audio-devices/src/driver.rs` の Android 経路
 //! （`drive_sync`）から egui スレッドでボタン押下ごとに同期で 1 回呼ばれる。契約は
 //! `fandhe_cap_audio_devices`（範囲は接続中デバイス名の一覧のみ。選択・切り替え・音量は範囲外）。
 //!
-//! Java 側 `AudioDevicesHelper.list`（JNI シグネチャ `()Ljava/lang/String;`）が
-//! `AudioDevicesHelper.list` へ委譲し、入力・出力の名前を U+001D 区切りの 2 区画で返す。
-//! 詰め方の SSOT は `AudioDevicesHelper.java` 冒頭。文字列から契約の値への写像は純関数
-//! [`from_android`] に置き、ホストでもテストする。
+//! Java 側 `AudioDevicesHelper.list`（JNI シグネチャ `(Landroid/content/Context;)Ljava/lang/String;`）が
+//! 入力・出力の名前を U+001D 区切りの 2 区画で返す。詰め方の SSOT は `AudioDevicesHelper.java` 冒頭。
+//! 文字列から契約の値への写像は純関数 [`from_android`] に置き、ホストでもテストする。
 //!
 //! - 区画が空は取得不可（`Unavailable`）、`"0"` は 0 件（`Listed`）。両者を区別する
 //! - `android_app()` が無い・JNI 失敗・null・形が不正は `Internal`（起動直後の一時状態で
@@ -17,9 +16,7 @@
 //!
 //! 守る範囲: 1 プロセス内の取得、0 件と取得不可の区別、失敗の非隠蔽。守らない範囲: 読み取り後の
 //! 接続・取り外しの反映（再取得まで）、OS 間の名前の表記の一致（内蔵機器は機種名で並ぶ）。
-//!
-//! 一次情報:
-//! <https://developer.android.com/reference/android/media/AudioManager#getDevices(int)>、
+//! 一次情報: <https://developer.android.com/reference/android/media/AudioManager#getDevices(int)>、
 //! <https://developer.android.com/reference/android/media/AudioDeviceInfo>
 
 use crate::contract::{AudioDeviceList, AudioDirection, listed};
