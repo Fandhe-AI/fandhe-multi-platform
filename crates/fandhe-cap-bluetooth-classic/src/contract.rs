@@ -1,5 +1,4 @@
-//! Bluetooth Classic（BR/EDR）の機器一覧と検索の抽象（Phase 11 の拡充ループ、親 #130、
-//! Issue #659、対応表 `docs/device/capabilities/bluetooth-classic.json`）。
+//! Bluetooth Classic（BR/EDR）の機器一覧と検索の抽象（対応表 `docs/device/capabilities/bluetooth-classic.json`）。
 //!
 //! 扱う範囲は「ペアリング済み機器の一覧（画面を開いたときに読む）」と「周辺の機器を固定窓
 //! （[`DISCOVERY_WINDOW_MS`]）で 1 回検索する」ことだけ。結果の 1 件は名前・種別・ペアリング済みか・

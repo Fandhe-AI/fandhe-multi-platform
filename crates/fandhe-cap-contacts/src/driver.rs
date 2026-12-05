@@ -1,16 +1,15 @@
-//! Phase 11（端末機能の拡充ループ、親 #1117）型サンプル「連絡先選択」（Issue #1220 macOS）の
-//! effect ドライバ。`fandhe_core::screens::contact_pick`（端末依存ゼロ）の要求を観測し、
+//! 型サンプル「連絡先選択」の effect ドライバ。`fandhe_core::screens::contact_pick`（端末依存ゼロ）の要求を観測し、
 //! 結果を `CompletionSender` 経由で返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`app::EffectFn` 参照）。契約本体は
 //! `crate::contract` のモジュール doc。
 //!
 //! # macOS / iOS: pull 型 `bridge`
 //!
-//! `CNContactPicker`（macOS）/ `CNContactPickerViewController`（iOS、Issue #1221）のデリゲートは非同期に届くため、`ContactPicker` トレイトを通さず
+//! `CNContactPicker`（macOS）/ `CNContactPickerViewController`（iOS）のデリゲートは非同期に届くため、`ContactPicker` トレイトを通さず
 //! `biometric_auth` と同じ `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で受ける。
 //! 画面への反映は毎フレーム [`drive_callback`] が行う。
 //!
-//! # Android（Issue #1222）
+//! # Android
 //!
 //! `bridge` は macOS / iOS と共有。提示は `crate::android::request_contact_pick`、結果は
 //! `nativeOnContactPickerResult` が Java のコード 0（選択）/ 1（キャンセル）/ 3（提示・
@@ -27,7 +26,7 @@
 //!
 //! [`begin_contacts`] / [`poll_contacts`] / [`discard_contacts`] と、DOM 出力の画面用の同名の wasm32 版 `contact_pick_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う（`contract` の「Web（wasm32）」）。
-//! Contact Picker API の呼び出しは本 crate の `web.rs`（#1511 で `fandhe-web-dom` から移した）。
+//! Contact Picker API の呼び出しは本 crate の `web.rs`。
 
 use fandhe_core::screens::contact_pick::{ContactPickOutcome, ContactPickState};
 
@@ -84,7 +83,7 @@ pub(crate) fn outcome_from_code(
     }
 }
 
-/// Web の画面へ出す案内（`SecurityError`・名前が取れない・呼び出しの失敗は移す前の `fandhe-web-dom` と同じ文言）。
+/// Web の画面へ出す案内（`SecurityError`・名前が取れない・呼び出しの失敗の案内文言）。
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_SECURITY_TEXT: &str =
     "連絡先の呼び出しが許可されませんでした（ボタン操作・https が必要です）";
@@ -145,7 +144,7 @@ pub(crate) mod bridge {
     use fandhe_runtime::request_slot::PublicEntry;
     use fandhe_runtime::request_slot::{RequestSlot, SlotOwner};
 
-    /// macOS / iOS / Android: 画面へ反映する完了結果（`super::to_outcome` 後の形。移す前と同じ）。
+    /// macOS / iOS / Android: 画面へ反映する完了結果（`super::to_outcome` 後の形）。
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) type Outcome = ContactPickOutcome;
     /// Web: ブラウザの結果。公開入口 `poll_contacts` がそのまま返す（画面 effect は slot の結果を使わず、
@@ -454,7 +453,7 @@ pub fn contact_pick_effect(
     }
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     #[cfg(target_os = "android")]

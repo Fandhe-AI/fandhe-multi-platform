@@ -1,4 +1,4 @@
-//! macOS / iOS 向け連絡先選択実装（Issue #1220・#1221）。`crate::driver` の Apple 経路から呼ばれ、
+//! macOS / iOS 向け連絡先選択実装。`crate::driver` の Apple 経路から呼ばれ、
 //! `apple/fandhe_apple_contact_picker.m`（macOS は `CNContactPicker`、iOS は
 //! `CNContactPickerViewController` で権限確認なし。
 //! `build.rs` がコンパイル・リンクする）を

@@ -1,4 +1,4 @@
-//! Android 向け住所の座標変換（Issue #693、親 #133）。`driver::platform_geocoding_search` の
+//! Android 向け住所の座標変換。`driver::platform_geocoding_search` の
 //! Android 経路から呼ばれ、`android.location.Geocoder` で画面の固定住所 1 件を座標へ変換する。
 //! Java 側は `GeocodingHelper`（API 33 以上は `GeocodeListener` 版、24〜32 は同期版）。
 //!
@@ -17,7 +17,7 @@
 //!
 //! ライフサイクル: Activity 再生成（`onDestroy`）で保留中の要求を Java が中断扱いで確定する。
 //! `SLOT` の id は単調増加で、新しい `GeocodingHelper` は未追跡から始まるため旧結果が新しい
-//! 要求を消費しない。Rust 側の Session は `android.rs` から `reset_pending_tracking` で破棄する。
+//! 要求を消費しない。Rust 側の Session は登録表の `on_android_recreate` が `reset_pending_tracking` で破棄する。
 //!
 //! 守る範囲: 1 プロセス内の要求順序・嘘の成功の禁止・期限後の結果の破棄。守らない範囲: 期限後も
 //! OS 側の変換が走り切ること（Geocoder に取り消し API は無い）、同期版が詰まったときの後続要求の
@@ -313,7 +313,7 @@ mod tests {
     }
 
     /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
-    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Raw>::new();

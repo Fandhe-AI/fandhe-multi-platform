@@ -1,4 +1,4 @@
-//! macOS / iOS 向け住所の座標変換実装（Issue #691 macOS、iOS は #692）。
+//! macOS / iOS 向け住所の座標変換実装。
 //! `driver` の macOS 経路と iOS 経路（`ios` 経由）から呼ばれ、
 //! `apple/fandhe_apple_geocoding_search.m`（MapKit `MKGeocodingRequest`。`build.rs` が feature
 //! `device` 有効時に `cc` でコンパイル）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの

@@ -1,9 +1,9 @@
-//! 連絡先選択の機能 crate（REQ-21 / TASK-21.4、Issue #1330、手順は `docs/operations/capability-crate-migration.md`）。
+//! 連絡先選択の機能 crate（REQ-21 / TASK-21.4、手順は `docs/operations/capability-crate-migration.md`）。
 //!
 //! OS の連絡先ピッカーで利用者に 1 件を選ばせ、表示名だけを受け取る（連絡先の一覧取得・書き込み・名前以外の項目は扱わない）。
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装（macOS・iOS は `apple`、Android は `android`）を
 //! 1 つに集める。macOS・iOS・Android は OS コールバックの結果を pull 型の bridge（`RequestSlot`）で受ける。Web（Contact Picker API）は
-//! `web.rs` が実装し（#1511 で `fandhe-web-dom` から移した）、Promise を返すため [`begin_contacts`] / [`poll_contacts`] /
+//! `web.rs` が実装し、Promise を返すため [`begin_contacts`] / [`poll_contacts`] /
 //! [`discard_contacts`] で使う（同期の [`platform_contacts`] は wasm32 でも `Unsupported`）。それ以外は `Unsupported` 固定。
 //!
 //! 呼び出し元は最終成果物（`fandhe-gallery`）の画面レジストリと `fandhe-web-dom` の DOM 出力の画面（どちらも

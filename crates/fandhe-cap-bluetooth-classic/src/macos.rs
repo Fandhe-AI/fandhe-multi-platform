@@ -1,4 +1,4 @@
-//! macOS 向け Bluetooth Classic 実装（Issue #659、親 #130）。`macos/fandhe_macos_bluetooth_classic.m`
+//! macOS 向け Bluetooth Classic 実装。`macos/fandhe_macos_bluetooth_classic.m`
 //! （IOBluetooth の `pairedDevices` と `IOBluetoothDeviceInquiry`。`build.rs` が macOS ターゲットの
 //! コンパイルし IOBluetooth をリンクする）を `unsafe extern "C"` 3 関数
 //! （[`paired`](MacBluetoothClassic) の一覧・[`present`]・[`stop`]）で呼ぶ。`unsafe` はこの FFI 呼び出しと

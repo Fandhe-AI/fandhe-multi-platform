@@ -1,4 +1,4 @@
-//! Android 向け連絡先選択（Issue #1222、親 #1117）。`crate::driver` の Android 経路から呼ばれ、
+//! Android 向け連絡先選択。`crate::driver` の Android 経路から呼ばれ、
 //! 提示は `ContactsHelper.request(Activity, long)`（static）、結果は `nativeOnContactPickerResult` で 1 度だけ届く
 //! pull 型 bridge。コードは 0 = 選択（name 有効）/ 1 = キャンセル / 3 = 失敗で、写像は
 //! `crate::driver::outcome_from_code` に一本化する。

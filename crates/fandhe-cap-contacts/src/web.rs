@@ -1,4 +1,4 @@
-//! contacts の Web 経路（Contact Picker API の `navigator.contacts.select()`。旧 #1223、#1511 で `fandhe-web-dom` から移した）。
+//! contacts の Web 経路（Contact Picker API の `navigator.contacts.select()`）。
 //!
 //! 画面の状態型には依存しない（`consumer-app-structure.md` §8.1）。2 つの入口が同じ呼び出し（[`start`]）を使う。
 //! - 公開入口: `driver::begin_contacts` が [`begin_public`] で呼び、結果を `driver::bridge::SLOT` へ置く
@@ -28,7 +28,7 @@ use crate::error::ContactsError;
 pub(crate) const START_FAILED: ContactsError = ContactsError::Internal("contact_picker start");
 /// reject（公開入口は `SecurityError` を含めすべてこれ）。
 pub(crate) const FAILED: ContactsError = ContactsError::Internal("contact_picker failed");
-/// 画面だけが見分ける `SecurityError`（移す前の「ボタン操作・https が必要」の案内を保つ）。公開入口へは
+/// 画面だけが見分ける `SecurityError`（「ボタン操作・https が必要」の案内を出すため）。公開入口へは
 /// [`for_public`] が [`FAILED`] に畳むため、`poll_contacts` からは返らない。
 pub(crate) const SECURITY_FAILED: ContactsError =
     ContactsError::Internal("contact_picker security");
