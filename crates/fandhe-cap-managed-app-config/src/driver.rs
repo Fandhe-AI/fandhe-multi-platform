@@ -1,4 +1,4 @@
-//! Phase 11（親 #185）型サンプル「MDM の管理アプリ設定」（Issue #944）の effect ドライバ。
+//! 型サンプル「MDM の管理アプリ設定」の effect ドライバ。
 //! `fandhe_core::screens::managed_app_config_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::ManagedAppConfig` で固定 3 キーを読んで `CompletionSender`
 //! 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)`
@@ -12,8 +12,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_managed_app_config`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
-//! 埋める（macOS: `macos`（#944）、iOS: `ios`（#945）、Android: `android`（#946））。それ以外は `UnsupportedManagedAppConfig` 固定で、
+//! [`platform_managed_app_config`] の cfg 分岐が各 OS のモジュールの `implementation()` を選ぶ
+//! （macOS: `macos`、iOS: `ios`、Android: `android`）。それ以外は `UnsupportedManagedAppConfig` 固定で、
 //! ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;

@@ -1,11 +1,11 @@
-//! Android 向けライブアクティビティ実装（Issue #296、親 #88）。`driver.rs` の
+//! Android 向けライブアクティビティ実装。`driver.rs` の
 //! `platform_live_activity` android 経路から呼ばれる。Java 側 `LiveActivityHelper` が
 //! `NotificationCompat` の進行中通知（`setOngoing(true)` + `setProgress`）を固定 tag/ID で 1 件
 //! 出し、開始・更新・終了を行う。Android 16 の Live Updates（`ProgressStyle`）は範囲外。
 //!
 //! 流れ: `submit`（UI スレッド）→ JNI `LiveActivityHelper.submit(activity, id, op, value)`（static） → Java が
 //! 結果コードを `nativeOnLiveActivityResult(id, op, code)` で返す → [`decode`] で契約の結果へ
-//! 写像 → `live_activity::bridge::deliver` が `SLOT` の id と照合して置く。
+//! 写像 → `driver::bridge::deliver` が `SLOT` の id と照合して置く。
 //!
 //! 結果コード: 0 Started / 1 Updated / 2 Ended / 3 Dismissed / 4 Unsupported（API 24〜25）/
 //! 5 PermissionDenied（未許可・通知オフ・channel ブロック）/ 6 Failed。操作と結果の組み合わせが

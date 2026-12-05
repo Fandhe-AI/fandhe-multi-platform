@@ -1,11 +1,10 @@
-//! グローバルホットキー（アプリが前面でなくても押下を受け取る固定のキー組み合わせ 1 つ）の抽象
-//! （Phase 11 の拡充ループ、親 #150、Issue #766）。
+//! グローバルホットキー（アプリが前面でなくても押下を受け取る固定のキー組み合わせ 1 つ）の抽象。
 //!
 //! 範囲は固定の組み合わせ 1 つ（macOS は Control + Shift + Option + K、Windows は
 //! Ctrl + Shift + Alt + K）の登録・解除・押下通知だけ。組み合わせは利用者・ネットワークから
 //! 受け取らず、各 OS 実装が定数で持つ。本 crate の `driver`（effect ドライバ）が本 trait を呼び、
 //! 押下は [`OnPress`] 経由で画面の回数へ反映される。macOS は Carbon の `RegisterEventHotKey`
-//! （許可不要）、Windows は `RegisterHotKey`（#767）で実装する。
+//! （許可不要）、Windows は `RegisterHotKey` で実装する。
 //!
 //! # 結果の 4 種（契約表 10）
 //!
@@ -111,7 +110,7 @@ pub fn unregister_outcome_from_macos(status: i32) -> Result<UnregisterOutcome, G
     }
 }
 
-/// Windows の `RegisterHotKey` の結果 → 結果（#767 の実装が使う）。
+/// Windows の `RegisterHotKey` の結果 → 結果（`windows.rs` が使う）。
 pub fn register_outcome_from_windows(
     succeeded: bool,
     last_error: u32,

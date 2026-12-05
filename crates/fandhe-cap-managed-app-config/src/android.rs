@@ -1,4 +1,4 @@
-//! Android 向け MDM 管理アプリ設定の読み取り実装（Issue #946、親 #185）。`driver.rs` の
+//! Android 向け MDM 管理アプリ設定の読み取り実装。`driver.rs` の
 //! Android 経路から、押下ごとにワーカースレッドで 1 回呼ばれる。契約は
 //! `crate::contract`（固定 3 キーを読むだけ。購読・定期 pull はしない）。
 //!

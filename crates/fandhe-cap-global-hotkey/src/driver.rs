@@ -1,4 +1,4 @@
-//! Phase 11（親 #150）型サンプル「グローバルホットキー」（Issue #766）の effect ドライバ。
+//! 型サンプル「グローバルホットキー」の effect ドライバ。
 //! `fandhe_core::screens::global_hotkey`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::GlobalHotkey` で OS へ登録・解除し、結果と押下を
 //! `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。
@@ -7,8 +7,7 @@
 //! 登録・解除は OS が即時に結果を返す軽い呼び出しなので UI スレッドで同期に呼ぶ（macOS は
 //! main thread 必須で、eframe の UI スレッドは macOS では main thread）。待ち・期限・
 //! `request_repaint_after` は持たない（押下は OS の通知 → `CompletionSender::send` が UI を起こす）。
-//! **dispatch はここで最終形にしてあり、後続 issue（Windows は #767）は OS 別モジュール
-//! （本 crate の `windows.rs`）だけを埋める**。macOS は本 crate の `macos.rs`、
+//! OS 別の実装は macOS が本 crate の `macos.rs`、Windows が `windows.rs`、
 //! それ以外は `UnsupportedGlobalHotkey` で「非対応」を表示する。
 //!
 //! 押下は「世代つきのまとめ送り」にする: 未適用件数を数え、0 → 1 になったときだけ完了を 1 件送る。
@@ -152,7 +151,7 @@ pub fn shutdown() {
     let _ = shared_impl().unregister();
 }
 
-/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453）。
+/// 終了処理と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("global-hotkey").on_exit(crate::shutdown);

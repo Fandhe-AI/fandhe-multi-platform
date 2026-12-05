@@ -1,4 +1,4 @@
-//! macOS 向けグローバルホットキーの実装（Issue #766、親 #150）。
+//! macOS 向けグローバルホットキーの実装。
 //! `macos/fandhe_macos_global_hotkey.m`（Carbon の `RegisterEventHotKey`、`build.rs` が macOS ターゲットの
 //! コンパイルする）を `extern "C"` 2 関数で呼ぶ。`unsafe` はこの呼び出しに
 //! 閉じ `// SAFETY:` で契約を明記する。`driver` の macOS 経路から呼ばれ、契約は
