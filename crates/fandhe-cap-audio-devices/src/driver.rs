@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1136）型サンプル「音声デバイス」（Issue #1330）の effect ドライバ。
+//! 型サンプル「音声デバイス」の effect ドライバ。
 //! `fandhe_core::screens::audio_devices_show`（端末依存ゼロ）の要求を `take_request` で観測し、
 //! `crate::contract::AudioDevices` を呼んで、結果を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる
@@ -7,10 +7,10 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_audio_devices`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を
-//! 持つモジュールだけを埋める（macOS: `macos_audio_devices`、Windows: `windows_audio_devices`、
-//! iOS: `ios_audio_devices`（#1331）、Android: `android_audio_devices`（#1332））。それ以外は
+//! 持つモジュールだけを埋める（macOS: `macos`、Windows: `windows`、
+//! iOS: `ios`、Android: `android`）。それ以外は
 //! `UnsupportedAudioDevices` 固定で、ダミーの成功実装へは倒さない。
-//! Web（wasm32、#1509）は `enumerateDevices()` が Promise を返すため本経路を通らず、[`begin_audio_devices`] /
+//! Web（wasm32）は `enumerateDevices()` が Promise を返すため本経路を通らず、[`begin_audio_devices`] /
 //! [`poll_audio_devices`] / [`discard_audio_devices`] と、DOM 出力の画面用の同名の wasm32 版 `audio_devices_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が `bridge` の同じ要求の追跡を使う（`contract` の「Web（wasm32）」）。読み取りは `web.rs`。
 //!

@@ -1,4 +1,4 @@
-//! audio-session の Android の解除失敗の記録（`AudioSessionLostIds.java`）を JVM で確かめる（Issue #1336）。
+//! audio-session の Android の解除失敗の記録（`AudioSessionLostIds.java`）を JVM で確かめる。
 //!
 //! 記録は android.* に依存しないので、Android の端末なしに javac・java で回せる。JDK が無い環境では
 //! 何もせず通す（CI の ubuntu-latest には JDK がある）。`JAVA_HOME` があればその `bin` を使う。

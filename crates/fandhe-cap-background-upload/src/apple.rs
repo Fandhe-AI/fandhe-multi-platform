@@ -1,5 +1,5 @@
-//! macOS・iOS 共用のバックグラウンド送信実装（Issue #835 macOS、#836 iOS）。
-//! `crates/fandhe-cap-background-upload/src/driver.rs::implementation` の macOS 経路と、`ios_background_upload`（#836）から呼ばれる。
+//! macOS・iOS 共用のバックグラウンド送信実装。
+//! `crates/fandhe-cap-background-upload/src/driver.rs` の `platform_background_upload` の macOS 経路と、`ios.rs` の `implementation` から呼ばれる。
 //! `apple/fandhe_apple_background_upload.m`（background `NSURLSession`。`build.rs` の macOS・iOS 分岐が
 //! コンパイル）を C ABI で呼ぶ薄いラッパー。`crates/fandhe-cap-background-download/src/apple.rs` の送信版だが、
 //! 「アプリ内に状態を持たない」点が異なる。

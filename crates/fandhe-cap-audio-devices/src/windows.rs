@@ -1,4 +1,4 @@
-//! Windows 向け音声デバイス一覧実装（Issue #1330）。Core Audio の MMDevice API
+//! Windows 向け音声デバイス一覧実装。Core Audio の MMDevice API
 //! （`IMMDeviceEnumerator::EnumAudioEndpoints`、`DEVICE_STATE_ACTIVE`）で接続中の入力（capture）
 //! と出力（render）のエンドポイントを列挙し、`PKEY_Device_FriendlyName` を名前にする。
 //! `fandhe-cap-audio-devices/src/driver.rs` の Windows 経路（`drive_worker`）からワーカースレッド上で呼ばれ、

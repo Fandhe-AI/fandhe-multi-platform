@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #172）型サンプル「音声の割り込み・セッション種別」（Issue #840）の
-//! effect ドライバ。`fandhe_core::screens::audio_session_show`（端末依存ゼロ）の要求を
+//! 型サンプル「音声の割り込み・セッション種別」の effect ドライバ。`fandhe_core::screens::audio_session_show`（端末依存ゼロ）の要求を
 //! `take_command` で観測し、`crate::contract::AudioSession` でセッションを開始 / 停止し、
 //! 届いた出来事と読み戻した状態を `CompletionSender` 経由で注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
@@ -8,8 +7,8 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_audio_session`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
-//! モジュールだけを埋める（iOS: `ios_audio_session`（#841）、Android: `android_audio_session`（#842。
-//! 再生成時は `reset_pending_tracking` を登録表（`fandhe_runtime::teardown`）が呼ぶ））。それ以外は
+//! モジュールだけを埋める（iOS: `ios`、Android: `android`。
+//! Android の再生成時は `reset_pending_tracking` を登録表（`fandhe_runtime::teardown`）が呼ぶ）。それ以外は
 //! `UnsupportedAudioSession` 固定で、ダミーの成功実装へは倒さない。
 //!
 //! # 並行性
@@ -99,7 +98,7 @@ impl Driver {
     }
 }
 
-/// 画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）で、ドライバの記録（処理済みの要求世代・対応範囲の注入済みの印・
+/// 画面（`ProxyApp`）の破棄（`on_screen_drop`）で、ドライバの記録（処理済みの要求世代・対応範囲の注入済みの印・
 /// 読み戻しの番号）を初期値へ戻す。開き直した画面は世代 0 から始まるため、残すと最初の「開始」が捨てられ、対応範囲も届かない。
 /// 音声セッションはプロセス全体で共有する資源（`Stage::Shared`）なので止めない。終了処理か、開き直した画面の次の
 /// 「開始」が古い guard を解放する（`docs/architecture/capability-crate-contract.md` 3.5 節）。
@@ -333,7 +332,7 @@ pub fn audio_session_show_effect(
     );
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("audio-session")
@@ -610,7 +609,7 @@ mod tests {
         assert_eq!(r.state.phase, AudioSessionPhase::Active);
     }
 
-    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、対応範囲が届き、最初の「開始」から動く（#1741）。
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、対応範囲が届き、最初の「開始」から動く。
     /// 共有の音声セッション（guard）は画面の破棄では止めず、開き直した画面の「開始」が解放してから始め直す。
     #[test]
     fn screen_drop_keeps_shared_session_and_reopens_from_first_start() {

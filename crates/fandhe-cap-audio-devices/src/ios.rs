@@ -1,15 +1,12 @@
-//! iOS 向け音声デバイス一覧実装（Issue #1331）。`ios/fandhe_ios_audio_devices.m`
+//! iOS 向け音声デバイス一覧実装。`ios/fandhe_ios_audio_devices.m`
 //! （`AVAudioSession` の読み取り。`build.rs` が iOS 分岐でコンパイルする）を
 //! `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。
 //! `fandhe-cap-audio-devices/src/driver.rs` の iOS 経路から呼ばれ、契約は `fandhe_cap_audio_devices`。
 //!
 //! 写像（[`from_raw`]）はホストでもテストできるようモジュールは `cfg(any(ios, test))`。
 //!
-//! # 再描画
-//!
-//! 同期読み取りで OS コールバックを持たないため `fandhe_runtime::request_repaint` は呼ばない。結果は
-//! `CompletionSender::send` で渡り、その中の `ctx.request_repaint()` が次フレームを起こす
-//! （device-info の iOS 実装と同じ形）。
+//! 再描画: 同期読み取りで OS コールバックを持たないため `fandhe_runtime::request_repaint` は呼ばない。
+//! 結果は `CompletionSender::send` で渡り、その中の `ctx.request_repaint()` が次フレームを起こす。
 //!
 //! # 守る範囲 / 守らない範囲
 //!

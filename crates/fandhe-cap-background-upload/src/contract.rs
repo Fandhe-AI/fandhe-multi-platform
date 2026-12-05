@@ -1,6 +1,6 @@
-//! Phase 11 の拡充ループ（親 #170、Issue #835）: OS 管理のバックグラウンド送信の契約。
+//! OS 管理のバックグラウンド送信の契約。
 //! `crates/fandhe-cap-background-upload/src/driver.rs`（effect ドライバ）が [`BackgroundUpload`] を呼び、
-//! 各 OS 実装（macOS: background `NSURLSession` = #835、iOS = #836、Android = #837）が本トレイトを実装する。
+//! 各 OS 実装（macOS・iOS: background `NSURLSession`、Android: WorkManager）が本トレイトを実装する。
 //! アプリが作る固定内容のファイル 1 つ（[`FILE_SIZE`] バイト）の送信を OS に依頼し、アプリが閉じても OS が続ける。
 //! `background_download`（受信）の逆向きで、`http-get`（前面の GET 1 回）・`background_task`（短時間の処理）とは別機能。
 //!
@@ -124,7 +124,7 @@ pub type OnSignal = Arc<dyn Fn() + Send + Sync>;
 
 /// OS 管理のバックグラウンド送信。
 pub trait BackgroundUpload: Send + Sync {
-    /// 送信を開始する（置き換え）。最初に [`crate::http::check_url`] を通す。前の転送を取り消してから
+    /// 送信を開始する（置き換え）。最初に `fandhe_device::http::check_url` を通す。前の転送を取り消してから
     /// ファイルを書き、新しい転送を OS に依頼する。
     fn start(&self, url: &str) -> Result<(), BackgroundUploadError>;
     /// 送信を取り消す。冪等（何もなくても `Ok`）。

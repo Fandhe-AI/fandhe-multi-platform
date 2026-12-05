@@ -1,5 +1,5 @@
-//! Android 向けバックグラウンド送信実装（Issue #837、親 #170 の b-android）。
-//! `crates/fandhe-cap-background-upload/src/driver.rs::implementation` の Android 経路から呼ばれる。ドライバの直列ワーカー
+//! Android 向けバックグラウンド送信実装。
+//! `crates/fandhe-cap-background-upload/src/driver.rs` の `platform_background_upload` の Android 経路から呼ばれる。ドライバの直列ワーカー
 //! スレッドが `start` / `cancel` / `status` / `set_signal` を呼び、`MainActivity.backgroundUpload*` を
 //! 同期 JNI で叩く。Java 側は `BackgroundUploadHelper`（WorkManager の一意名 + `BackgroundUploadWorker` が
 //! `HttpURLConnection` で PUT）。アプリ内に状態を持たず、`status` は呼ぶたびに OS を読み直す。
