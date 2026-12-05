@@ -1,4 +1,4 @@
-//! in-app-review の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。OS のレビュー依頼を 1 回呼ぶ。
+//! in-app-review の機能 crate（REQ-21 / TASK-21.4）。OS のレビュー依頼を 1 回呼ぶ。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`in_app_review_effect`）。守る範囲は押下 1 回につき呼び出し 1 回と嘘の成功の禁止、
 //! 守らない範囲はダイアログの表示有無・投稿の有無（`contract` の doc を参照）。iOS・macOS が実装し、他の OS は `Unsupported`。
@@ -25,7 +25,7 @@ mod macos;
 
 pub use contract::*;
 pub use driver::platform_in_app_review;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;
 pub use error::InAppReviewError;

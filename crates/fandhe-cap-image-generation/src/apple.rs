@@ -1,4 +1,4 @@
-//! macOS / iOS 向け端末内での画像生成実装（Issue #975 macOS、#976 iOS）。
+//! macOS / iOS 向け端末内での画像生成実装。
 //! `driver` の macOS 経路と iOS 経路（`crate::ios`）から呼ばれ、
 //! `apple/fandhe_apple_image_generation.swift`（Image Playground の `ImagePlaygroundViewController`。
 //! `build.rs` が swiftc で静的ライブラリ化）を `unsafe extern "C"` 1 関数で呼ぶ。

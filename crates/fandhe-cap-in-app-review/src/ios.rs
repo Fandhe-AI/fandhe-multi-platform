@@ -1,4 +1,4 @@
-//! iOS 向けアプリ内レビュー依頼実装（Issue #564、b-ios）。`ios/fandhe_ios_in_app_review.m`
+//! iOS 向けアプリ内レビュー依頼実装。`ios/fandhe_ios_in_app_review.m`
 //! （前面の `UIWindowScene` を `SKStoreReviewController requestReviewInScene:` へ渡す、`build.rs` が
 //! iOS 分岐の コンパイルし StoreKit をリンクする）を `unsafe extern "C"` 1 関数で
 //! 呼ぶ。`unsafe` はこの呼び出しに閉じ `// SAFETY:` で契約を明記する。`driver` の

@@ -1,4 +1,4 @@
-//! 集中モード・おやすみモードの状態の契約（Issue #438、親 #104）。「いま集中モード中か」を
+//! 集中モード・おやすみモードの状態の契約。「いま集中モード中か」を
 //! 1 つの `bool` で取得するための橋渡しで、機能 crate の
 //! `driver.rs` が間隔つきで [`FocusStatusSource::read`] を呼ぶ
 //! （pull 型。OS の変更通知は購読しない）。
@@ -34,7 +34,7 @@ pub trait FocusStatusSource: Send + Sync {
     fn read(&self) -> Result<bool, FocusModeStatusError>;
 }
 
-/// 常に非対応を返す実装（未実装 OS の dispatch 先・スタブ）。
+/// 常に非対応を返す実装（Windows・Android 以外の dispatch 先）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedFocusStatus;
 

@@ -1,9 +1,9 @@
-//! 端末内での画像生成の抽象（Phase 11 の拡充ループ、対応表
-//! `docs/device/capabilities/image-generation.json`、親 #191、Issue #975）。
+//! 端末内での画像生成の抽象（対応表
+//! `docs/device/capabilities/image-generation.json`）。
 //!
 //! 扱う範囲は「OS の画像生成画面（Image Playground）を出し、利用者が確定した 1 枚を表示する」ことまで。
 //! 画面なしの生成（`ImageCreator`）・複数枚・元画像の指定・人物の取り込み・保存・共有は扱わない。
-//! 生成の元にする文は固定の [`PROMPT`] で、外部入力を受けない。対象は macOS（#975）と iOS（#976）。
+//! 生成の元にする文は固定の [`PROMPT`] で、外部入力を受けない。対象は macOS と iOS。
 //! Android・Windows・Web は対応表で `no` のため OS 別モジュールを置かず `Unsupported`。
 //! `driver`（effect ドライバ）が本モジュールの trait を呼び、
 //! OS 層が実装する。
@@ -14,7 +14,7 @@
 //!   「キャンセル」（[`ImageGenerationOutcome::Cancelled`]。利用者が閉じた。失敗にしない）/
 //!   失敗（[`ImageGenerationFailure`] の理由別、非対応を含む）。OS の画面の中で起きた失敗は
 //!   利用者が閉じれば `Cancelled` になり、失敗として区別しない（守らない範囲）
-//! - **失敗の理由と OS 層の戻りコード**（[`outcome_from_apple_code`] が写像の SSOT。iOS 欄は #976 への指示）:
+//! - **失敗の理由と OS 層の戻りコード**（[`outcome_from_apple_code`] が写像の SSOT）:
 //!
 //! | コード | 状況 | macOS | iOS | 返す値 |
 //! | --- | --- | --- | --- | --- |

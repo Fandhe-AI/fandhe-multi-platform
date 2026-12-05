@@ -1,14 +1,14 @@
-//! Phase 11 型サンプル「端末内での画像生成」（親 #191、Issue #975）の effect ドライバ。
+//! 型サンプル「端末内での画像生成」の effect ドライバ。
 //! `fandhe_core::screens::image_generation_show`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::ImageGenerator` に生成画面の表示を依頼して、
 //! OS 層から届く結果を `CompletionSender` 経由で画面へ返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //! 契約（結果の三値・期限・守る範囲）の SSOT は `crate::contract`。
 //!
-//! //! # OS 別の分担（dispatch・bridge・本ファイルは #975 で最終形。後続の子はここを触らない）
+//! # OS 別の分担
 //!
-//! - macOS: `crate::apple`（#975。Image Playground の `ImagePlaygroundViewController`）
-//! - iOS: `crate::ios`（#976。macOS と共用の実体を UIKit で提示）
+//! - macOS: `crate::apple`（Image Playground の `ImagePlaygroundViewController`）
+//! - iOS: `crate::ios`（macOS と共用の実体を UIKit で提示）
 //! - Android・Windows・Linux: 対応表で `no` のため `UnsupportedImageGenerator` 固定
 //!   （ダミーの成功実装へは倒さない）。Web は対象外
 //!
@@ -62,7 +62,7 @@ enum CoreGen {
 /// OS 層から届いて検査を終えた結果。
 type Outcome = Result<CoreGen, ImageGenerationFailure>;
 
-/// 現在のプラットフォームに応じた `ImageGenerator` 実装を返す（dispatch の最終形）。
+/// 現在のプラットフォームに応じた `ImageGenerator` 実装を返す。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 pub fn platform_image_generation() -> Arc<dyn ImageGenerator> {
     #[cfg(target_os = "macos")]

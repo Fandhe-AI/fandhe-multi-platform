@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（Issue #563、a）: アプリ内レビュー依頼。OS のレビュー依頼 API を
+//! アプリ内レビュー依頼。OS のレビュー依頼 API を
 //! 1 回呼ぶ契約。同じ crate の `driver` が「レビューを依頼する」ボタン
 //! 押下時に [`InAppReview::request`] を UI スレッドから同期で呼ぶ。macOS（`SKStoreReviewController
 //! requestReview`、10.14 以上・15.0 で非推奨）が実装し、iOS（`requestReviewInScene:`、14 以上・

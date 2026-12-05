@@ -1,4 +1,4 @@
-//! macOS 向けアプリ内レビュー依頼実装（Issue #563）。`macos/fandhe_macos_in_app_review.m`
+//! macOS 向けアプリ内レビュー依頼実装。`macos/fandhe_macos_in_app_review.m`
 //! （`SKStoreReviewController requestReview`、`build.rs` が macOS ターゲットで
 //! コンパイルし StoreKit をリンクする）を `unsafe extern "C"` 1 関数で呼ぶ。`unsafe` はこの呼び出しに
 //! 閉じ `// SAFETY:` で契約を明記する。`driver` の macOS 経路から呼ばれ、契約は

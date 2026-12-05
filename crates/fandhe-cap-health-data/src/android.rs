@@ -1,4 +1,4 @@
-//! Android 向けヘルスデータ（今日の歩数）実装（Issue #1100、親 #149）。
+//! Android 向けヘルスデータ（今日の歩数）実装。
 //! `driver.rs` の Android 経路から呼ばれ、Health Connect の歩数の合計
 //! （API 34 以上のフレームワーク API `HealthConnectManager.aggregate`）を 1 回だけ期限付きで
 //! 取得する。Java 側は `HealthDataHelper`（許可の確認・集計・id の照合）。
@@ -238,7 +238,7 @@ mod tests {
     }
 
     /// 期限が POLL_INTERVAL より短くても、1 回の待ちで期限を越えて寝過ごさない。期限を短く取り、
-    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする（#1463）。
+    /// 寝過ごしたとき（POLL_INTERVAL 以上）との差を広げて、混んだ runner の遅れで落ちないようにする。
     #[test]
     fn timeout_is_not_overshot_by_poll_interval() {
         let slot = RequestSlot::<Outcome>::new();

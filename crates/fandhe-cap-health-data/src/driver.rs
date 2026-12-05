@@ -1,4 +1,4 @@
-//! Phase 11（親 #149）型サンプル「ヘルスケアの歩数」（Issue #1089）の effect ドライバ。
+//! 型サンプル「ヘルスケアの歩数」の effect ドライバ。
 //! `fandhe_core::screens::health_steps_read`（端末依存ゼロ）の要求を観測し、
 //! `crate::contract::HealthData` で今日の歩数を 1 回読んで `CompletionSender` 経由で
 //! 結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)`
@@ -16,7 +16,7 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_health_data`] の cfg 分岐が最終形。iOS は `ios.rs`、Android は
+//! [`platform_health_data`] の cfg 分岐で選ぶ。iOS は `ios.rs`、Android は
 //! `android.rs`、それ以外は `UnsupportedHealthData`
 //! 固定でダミーの成功実装へは倒さない。
 

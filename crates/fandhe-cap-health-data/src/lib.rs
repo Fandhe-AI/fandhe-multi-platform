@@ -1,7 +1,7 @@
 //! 機能 crate「ヘルスデータ」（health-data。今日の歩数を 1 回だけ期限付きで読む）。契約（`contract`）・
 //! effect ドライバ（`driver`）・OS 別実装（`android`＝Health Connect、`ios`＝HealthKit の `.m`）・`ios/*.m`・
 //! `android/java/*`・機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）を 1 つに集める
-//! （REQ-21 / TASK-21.4、Issue #1335。移行の手順は `docs/operations/capability-crate-migration.md`）。
+//! （REQ-21 / TASK-21.4。移行の手順は `docs/operations/capability-crate-migration.md`）。
 //! 失敗の種類は契約の [`HealthDataFailure`] が持つため、独立の `error` モジュールは無い。
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`health_steps_read_effect`] を画面
@@ -30,6 +30,6 @@ mod ios;
 
 pub use contract::*;
 pub use driver::platform_health_data;
-// OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
+// `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
 pub(crate) use driver::*;

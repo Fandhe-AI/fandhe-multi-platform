@@ -1,4 +1,4 @@
-//! iOS 向けヘルスデータ（歩数）実装（Issue #1090、契約と dispatch は #1089、親 #149）。
+//! iOS 向けヘルスデータ（歩数）実装。
 //! `driver.rs` の iOS 経路から呼ばれ、`ios/fandhe_ios_health_data.m`（HealthKit の
 //! `HKStatisticsQuery`）を C ABI 経由で呼ぶ。契約の正は `contract.rs`。
 //! 戻りコード（0 歩数 / 1 記録なし / 2 非対応 / 3 期限切れ / 4 取り消し / 5 失敗）の写像は
