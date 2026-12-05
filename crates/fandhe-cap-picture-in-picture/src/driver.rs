@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #97）型サンプル「ピクチャ・イン・ピクチャ」（Issue #364）の effect ドライバ。
+//! 型サンプル「ピクチャ・イン・ピクチャ」の effect ドライバ。
 //! `fandhe_core::screens::pip_show`（端末依存ゼロ）の要求を `take_command` で観測し、
 //! `crate::contract::PictureInPicture` を操作して、状態を `CompletionSender` 経由で
 //! 注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から呼ばれる契約、`app::EffectFn` 参照）。
@@ -8,7 +8,7 @@
 //!
 //! [`platform_picture_in_picture`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple.rs`、iOS: `ios.rs`、
-//! Android: `android.rs`、Web: `web.rs`（#1517 で `fandhe-web-dom` から移した）。いずれも実装済み）。それ以外（Windows は保留、
+//! Android: `android.rs`、Web: `web.rs`。いずれも実装済み）。それ以外（Windows は保留、
 //! Linux）は `UnsupportedPictureInPicture` 固定で、ダミーの成功実装へは倒さない。DOM 出力の画面は同名の wasm32 版 `pip_show_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）がマウントごとに Web の実装を 1 つ持ち、公開入口と共有しない。本ファイルのネイティブ版の
 //! effect は期限を `Instant` で測るため wasm32 では外す（`contract.rs` の「Web（wasm32）」）。
@@ -134,7 +134,7 @@ fn reset_session(session: &Session, pip: &Arc<dyn PictureInPicture>) {
 }
 
 /// 画面（`ProxyApp`）の破棄で、effect ドライバが画面のために持つ小窓の資源と追跡を片付ける
-/// （`on_screen_drop`、#1731。範囲は `docs/architecture/capability-crate-contract.md` 3.5 節）。
+/// （`on_screen_drop`。範囲は `docs/architecture/capability-crate-contract.md` 3.5 節）。
 /// 開き直した画面は `Default` と要求世代 0 から始まるため、追跡を残すと自動の準備も利用者の要求も捨てられる。
 /// Web の DOM 出力の画面はマウントの破棄（`on_mount_release`）が片付けるため、ここでは何もしない。
 pub(crate) fn release_screen() {
@@ -382,7 +382,7 @@ pub fn shutdown() {
     platform_picture_in_picture().shutdown();
 }
 
-/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1731）。
+/// 終了処理・画面の破棄・Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("picture-in-picture")
@@ -414,7 +414,7 @@ fn follow_self_stop(state: &mut PipShowState, device: PipPhase) {
 }
 
 /// snapshot とプレビューの色を画面へ写す。フェーズが変わったら `true`（effect に要求・期限の変化を観測させるため
-/// 全再構築する）。色だけの変化は `false` で、[`dom`] は `img` と `p` の書き換えで済ませる（#844）。
+/// 全再構築する）。色だけの変化は `false` で、[`dom`] は `img` と `p` の書き換えで済ませる。
 #[cfg(any(target_arch = "wasm32", test))]
 fn apply_report(state: &mut PipShowState, device: PipPhase, color: Option<[u8; 3]>) -> bool {
     let before = state.phase.clone();
@@ -436,7 +436,7 @@ fn paragraphs(state: &PipShowState) -> Vec<String> {
     vec![status_text(state), error_text(state)]
 }
 
-/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる（#1517 で `fandhe-web-dom` から移した）。
+/// DOM 出力の画面（wasm32）。`fandhe-web-dom` の `mount_with_effect` から呼ばれる。
 /// マウントごとに `crate::web` の実装を 1 つ持ち、snapshot はネイティブと同じ [`report_for`] で画面へ写す。期限は
 /// `performance.now()` と `setTimeout` で測る。実装の呼び出しと書き戻し（`Applier::apply`）は表の借用の外で行う。
 #[cfg(target_arch = "wasm32")]
@@ -588,7 +588,7 @@ mod dom {
             return;
         }
         let color = t0.map(|t0| color_at(now - t0));
-        // 全再構築すると 2 つのボタンの click が成立しないため、色だけの変化は `img` と文だけを書き換える（#844）。
+        // 全再構築すると 2 つのボタンの click が成立しないため、色だけの変化は `img` と文だけを書き換える。
         let phase_changed = Rc::new(std::cell::Cell::new(false));
         let flag = Rc::clone(&phase_changed);
         applier.apply_in_place(
@@ -716,8 +716,8 @@ mod dom {
 mod tests {
     use super::*;
 
-    /// 色だけの変化は全再構築に倒さず、`p` の書き換えで全再構築と同じ表示になる（ボタンと `img` の数は反映の前のまま、
-    /// #844）。フェーズが変わる snapshot は全再構築へ倒す。
+    /// 色だけの変化は全再構築に倒さず、`p` の書き換えで全再構築と同じ表示になる（ボタンと `img` の数は反映の前のまま）。
+    /// フェーズが変わる snapshot は全再構築へ倒す。
     #[test]
     fn color_patch_matches_full_render() {
         use fandhe_core::render_headless;
@@ -1102,7 +1102,7 @@ mod tests {
         assert!(h.session.inner.lock().unwrap().device_gen.is_none());
     }
 
-    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、自動の準備から動き、開始も通る（#1731）。
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、自動の準備から動き、開始も通る。
     /// 追跡が残ると `auto_prepared` で準備が送られず、開始の要求も処理済みの世代と重なって捨てられる。
     #[test]
     fn screen_drop_reopens_from_first_prepare() {

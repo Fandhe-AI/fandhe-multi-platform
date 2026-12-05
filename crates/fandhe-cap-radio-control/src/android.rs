@@ -1,4 +1,4 @@
-//! Android 向け「無線の状態と切り替え」実装（Issue #974、親 #189）。`driver` の
+//! Android 向け「無線の状態と切り替え」実装。`driver` の
 //! Android 経路から [`implementation`] が呼ばれ、Java 側 `RadioControlHelper` を JNI で橋渡しする。
 //! 契約の SSOT は `crate::contract`。
 //!

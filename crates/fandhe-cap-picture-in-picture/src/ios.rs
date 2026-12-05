@@ -1,4 +1,4 @@
-//! iOS 向けピクチャ・イン・ピクチャ実装（Issue #365。親 #97 の b-ios）。
+//! iOS 向けピクチャ・イン・ピクチャ実装。
 //! `driver.rs` の `platform_picture_in_picture` の iOS 経路から呼ばれ、macOS と共用の
 //! `apple.rs`（`apple/fandhe_apple_picture_in_picture.m`、AVKit の sample buffer 経路）を返す。
 //! Linux ホストの `cargo test` では共用実装が存在しないため、関数と import は iOS 限定にしている。

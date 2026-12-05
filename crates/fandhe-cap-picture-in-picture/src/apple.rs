@@ -1,4 +1,4 @@
-//! macOS・iOS 共用のピクチャ・イン・ピクチャ実装（Issue #364 macOS、#365 iOS）。
+//! macOS・iOS 共用のピクチャ・イン・ピクチャ実装。
 //! `driver.rs` の `platform_picture_in_picture` の macOS・iOS 経路から呼ばれる。
 //! `apple/fandhe_apple_picture_in_picture.m`（AVKit の sample buffer 経路、`build.rs` の macOS・iOS 分岐が
 //! コンパイル）を C ABI で呼ぶ薄いラッパーで、世代の採番だけを Rust 側で持つ。色の表・間隔・寸法は

@@ -1,4 +1,4 @@
-//! picture-in-picture の Web 実装（Picture-in-Picture API。#1517 で `fandhe-web-dom` の `picture_in_picture.rs` から移した）。
+//! picture-in-picture の Web 実装（Picture-in-Picture API）。
 //!
 //! 契約は `contract` の「Web（wasm32）」節。[`PictureInPicture`](crate::PictureInPicture) をそのまま実装し、`driver` の
 //! `platform_picture_in_picture()` の wasm32 分岐（外のアプリ）と、DOM 出力の画面（`driver` の wasm32 版 `pip_show_effect`。

@@ -1,5 +1,4 @@
-//! Phase 11 の拡充ループ（親 #139）型サンプル「クイック設定タイル・コントロール」（Issue #719）の
-//! effect ドライバ。`fandhe_core::screens::quick_settings_tile_show`（端末依存ゼロ）へ、
+//! 型サンプル「クイック設定タイル・コントロール」の effect ドライバ。`fandhe_core::screens::quick_settings_tile_show`（端末依存ゼロ）へ、
 //! `crate::contract::QuickSettingsTile` が読んだ回数と追加方法の案内を注入する
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
 //! 呼ばれる契約、`fandhe-cap-share-receive` の `drive` と同型）。
@@ -17,8 +16,8 @@
 //!
 //! # 実装のある OS
 //!
-//! macOS（[`apple`](crate::apple)、Issue #719）と
-//! Android（[`android`](crate::android)、Issue #720）。iOS は保留、Windows は
+//! macOS（[`apple`](crate::apple)）と
+//! Android（[`android`](crate::android)）。iOS は保留、Windows は
 //! 対象外で `UnsupportedQuickSettingsTile` 固定のため、画面には「未対応」と出る。
 
 use std::sync::{Arc, Mutex, OnceLock};

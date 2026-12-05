@@ -1,4 +1,4 @@
-//! radio-control の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。無線（Wi-Fi・Bluetooth）の状態の読み取りと切り替えを OS に依頼する。
+//! radio-control の機能 crate（REQ-21 / TASK-21.4）。無線（Wi-Fi・Bluetooth）の状態の読み取りと切り替えを OS に依頼する。
 //!
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`radio_control_show_effect`）と、Activity 再生成時の
 //! `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）から、Android のみ）。守る範囲は 1 プロセス内の要求の順序・

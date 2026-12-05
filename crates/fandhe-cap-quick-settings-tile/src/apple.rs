@@ -1,4 +1,4 @@
-//! Issue #719（macOS）: クイック設定タイル・コントロールの Apple 向け実装。
+//! クイック設定タイル・コントロールの Apple（macOS）向け実装。
 //! `crate::contract::QuickSettingsTile` を、App Group コンテナ内の回数ファイル
 //! 1 つを**読むだけ**で満たす。書くのは WidgetKit 拡張（`platforms/apple/FandheTextWidget` の
 //! `FandheCountControl.swift`）の `AppIntent` で、別プロセス。本 crate の `driver` の

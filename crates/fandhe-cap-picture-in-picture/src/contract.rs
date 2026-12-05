@@ -1,6 +1,6 @@
-//! Phase 11 の拡充ループ（親 #97、Issue #364）: ピクチャ・イン・ピクチャ（映像の小窓表示）の契約。
+//! ピクチャ・イン・ピクチャ（映像の小窓表示）の契約。
 //! 本 crate の `driver.rs`（effect ドライバ）が [`PictureInPicture`] を
-//! 呼び、各 OS 実装（macOS: AVKit の sample buffer 経路 = #364、iOS・Android・Web は後続の子）が
+//! 呼び、各 OS 実装（macOS・iOS: `apple.rs`〔AVKit の sample buffer 経路〕、Android: `android.rs`、Web: `web.rs`）が
 //! 本トレイトを実装する。小窓に出す映像は実行時に生成する単色フレーム（[`FRAME_COLORS`] を
 //! [`FRAME_INTERVAL`] ごとに切り替え）で、URL・ファイルパス・バイナリ素材は受けない。
 //!
@@ -21,7 +21,7 @@
 //!
 //! - macOS: 窓が背面・最小化でも小窓は続く。終了時は終了処理の登録表（`fandhe_runtime::teardown`）が `shutdown` で止めて解放する
 //! - 全 OS（Web の DOM 出力を除く）: 画面（`ProxyApp`）を離れたら、画面が準備した小窓を `stop` → `shutdown` で解放し、ドライバの
-//!   追跡を初期値へ戻す（`driver::release_screen`、#1731）。公開入口が準備し直した小窓は止めない
+//!   追跡を初期値へ戻す（`driver::release_screen`）。公開入口が準備し直した小窓は止めない
 //! - iOS: 小窓中の背景遷移は正常（中断にしない）
 //! - Android: 小窓に入るときの `onPause` を中断と扱わない。Activity の作り直しでは `reset_pending_tracking`
 //! - Web: `pagehide` で小窓を閉じる
@@ -33,7 +33,7 @@
 //!
 //! # Web（wasm32）
 //!
-//! Web の実装は #1517 で `fandhe-web-dom` から本 crate の `web.rs` へ移した。
+//! Web の実装は本 crate の `web.rs`。
 //! 本トレイトは要求を同期で受けて結果を [`PictureInPicture::snapshot`] で読む形のため、Web もそのまま実装する。
 //! 音声の土台は使わない。
 //!
@@ -53,13 +53,12 @@
 //! - 期限: [`START_DEADLINE`] は呼び出し側が測る（ネイティブと同じ。Web では `performance.now()`）
 //! - 小窓はページに 1 つ（`document.pictureInPictureElement`）なので、最後に開いた側が持つ。別の持ち主が開いたら、前の持ち主は
 //!   `leavepictureinpicture` で `Exited` になる。自分の小窓かどうかは要素の一致で見る
-//! - ライフサイクル: `pagehide`（bfcache を含む）で自分の小窓を閉じ、`visibilitychange` では閉じない（小窓はタブを離れても見せるため。
-//!   移す前と同じ）
+//! - ライフサイクル: `pagehide`（bfcache を含む）で自分の小窓を閉じ、`visibilitychange` では閉じない（小窓はタブを離れても見せるため）
 //! - shutdown: 自分の小窓を閉じる → タイマーを解く → 購読を外す → トラックを `stop()` → `<video>` を DOM から除く。冪等。
 //!   `driver::shutdown` は公開入口の実装に加え、DOM 出力の画面の全マウントの資源も解放する（持ち主の種類を問わない）
 //! - DOM 出力の画面は、同名の wasm32 版 `driver::pip_show_effect`（`fandhe_platform_web::Applier` を受け取る。1 文目で
 //!   `register_teardown()` を呼ぶ）が Web の実装をマウントごとに 1 つ使い、公開入口と共有しない。マウントの破棄は `on_mount_release` で
-//!   行う（`fandhe-web-dom` の `release_features` の行を消す）
+//!   行う
 //! - 例外の `message` はログへ出さない
 //!
 //! # 守る範囲 / 守らない範囲（契約表 11）

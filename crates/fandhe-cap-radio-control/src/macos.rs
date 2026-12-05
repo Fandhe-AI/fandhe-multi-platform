@@ -1,4 +1,4 @@
-//! macOS 向け「無線の状態と切り替え」実装（Issue #972、親 #189）。
+//! macOS 向け「無線の状態と切り替え」実装。
 //! `macos/fandhe_macos_radio_control.m`（CoreWLAN の `CWInterface.powerOn` / `setPower:error:` と
 //! IOBluetooth の `IOBluetoothHostController.powerState`。`build.rs` が macOS 分岐で
 //! コンパイルする）を `unsafe extern "C"` 2 関数で呼ぶ。`unsafe` はこの呼び出しに閉じ
