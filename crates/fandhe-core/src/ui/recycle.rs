@@ -1,34 +1,17 @@
-//! リスト項目再利用機構（TASK-5.5-S3 / REQ-5、Issue #86）。
+//! リスト項目再利用機構（TASK-5.5-S3 / REQ-5）。
 //!
-//! 可視範囲算出（`virtual_list`、#84・#85）の型・API には依存しない自己完結モジュール
-//! として実装する。可視ウィンドウは `std::ops::Range<usize>` を引数で受け取る
-//! 汎用 API とし、呼び出し側（`fandhe-render-egui`）からの配線で統合する。
+//! `Node::List::expand`（[`crate::ui::Node::expand_children`]）は走査のたびに全項目分の
+//! `Vec<Node<S>>` を再構築するため、300 項目規模のリストではフレームごとの全項目ノード生成
+//! （`String` アロケーション含む）がスクロール時の性能劣化要因となる（REQ-5 受け入れ基準
+//! 「immediate mode に起因する性能劣化がないこと」）。[`ListRecycler`] は可視ウィンドウ内の
+//! 各項目インデックスに対応する `Node<S>` をスロットに保持し、新規構築を「新たに可視域へ
+//! 入った項目」または「状態変化時」のみに限定する。
 //!
-//! `Node::List::expand`（[`crate::ui::Node::expand_children`]）は走査のたびに
-//! 全項目分の `Vec<Node<S>>` を再構築する都度評価設計であり、300 項目規模の
-//! リストではフレームごとに全項目分のノード生成（`String` アロケーション含む）が
-//! 発生し、スクロール時の性能劣化要因となる（REQ-5 受け入れ基準「immediate mode に
-//! 起因する性能劣化がないこと」）。本モジュールが提供する [`ListRecycler`] は、
-//! 可視ウィンドウ内の各項目インデックスに対応する `Node<S>` をスロットに保持し、
-//! フレーム間・スクロール間で構築済みノードを再利用することで、新規構築を
-//! 「新たに可視域へ入った項目」または「状態変化時」のみに限定する。
-//!
-//! 呼び出し文脈: プラットフォームレイヤ／仮想化リストコア（S2 マージ後）が
-//! 毎フレーム [`ListRecycler::acquire`] を呼び出し、可視ウィンドウと
-//! [`crate::state::StateStore::version`] を渡す想定。本クレートはプラットフォーム
-//! 固有クレートへ依存しないため（coding-rust.md）、実際の呼び出し配線は
-//! プラットフォームレイヤ側の責務とする。
-//!
-//! Issue #487（親 issue #83 の残課題）で `fandhe-render-egui::render_screen` への
-//! `egui::ScrollArea::show_viewport` + `compute_visible_range` 配線は完了し、
-//! Issue #490 で本型（フレーム間のノード再利用キャッシュ）の呼び出し配線も完了した。
-//! `ListRecycler<S>` はフレームをまたいで `Node<S>` を保持する必要がある一方、
-//! `render_screen<S>` は `S: 'static` を要求しないため egui 側の永続領域
-//! （`Ui::memory` 等、`'static` 前提）へそのまま保持できない（`Widget<S>` への
-//! `Send + Sync` 追加という、より大きな破壊的変更を伴う）。そのため
-//! `fandhe-render-egui::VirtualListRecyclers<S>` が呼び出し側（`ProxyApp` /
-//! `PrototypeApp` 等のアプリ構造体）のフィールドとしてフレームをまたいで保持し、
-//! `render_screen_with_recyclers` へ明示的に渡す設計を採る
+//! 可視範囲算出（`virtual_list`）の型・API には依存せず、可視ウィンドウは
+//! `std::ops::Range<usize>` で受け取る。本クレートはプラットフォーム固有クレートへ依存しない
+//! （coding-rust.md）ため、呼び出し側が毎フレーム [`ListRecycler::acquire`] へ可視ウィンドウと
+//! [`crate::state::StateStore::version`] を渡す。egui では `fandhe-render-egui::VirtualListRecyclers<S>` を
+//! アプリ構造体（`ProxyApp` 等）がフィールドとしてフレームをまたいで保持する
 //! （`crates/fandhe-render-egui/src/recyclers.rs` モジュール doc 参照）。
 
 use std::collections::BTreeMap;
@@ -42,7 +25,7 @@ use crate::ui::Node;
 ///   `Node<S>` をそのまま返し、`expand_item` を呼ばない。
 /// - **無効化条件**: 状態バージョン（[`crate::state::StateStore::version`]）が進んだら
 ///   全キャッシュを無効化して再構築する（正しさ優先の安全側設計。項目単位の差分
-///   無効化は S4（#87）の計測結果を見て後続改善として検討する）。
+///   無効化は TASK-5.5-S4 の計測結果を見て後続改善として検討する）。
 /// - **有界性**: キャッシュスロット数は可視ウィンドウ幅に有界であり、ウィンドウ外へ
 ///   出た項目のスロットは解放する（項目総数に比例したメモリ増加を防ぎ、A05/資源枯渇の
 ///   観点でも安全）。
@@ -128,7 +111,7 @@ impl<S> ListRecycler<S> {
         self.version = None;
     }
 
-    /// 累計の新規構築回数（`expand_item` 呼び出し回数）。S4（#87）の性能確認テストが
+    /// 累計の新規構築回数（`expand_item` 呼び出し回数）。性能確認テストが
     /// 「再構築が新規可視分のみに限定されている」ことを assert するための統計値。
     pub fn built_count(&self) -> u64 {
         self.built
@@ -254,7 +237,7 @@ mod tests {
     }
 
     /// 300 項目規模の状態で可視 30 項目のみが構築されることを検証する
-    /// （S4（#87）の性能確認テストの前提となる機能検証。REQ-5 の 300 項目規模基準）。
+    /// （性能確認テストの前提となる機能検証。REQ-5 の 300 項目規模基準）。
     #[test]
     fn acquire_builds_only_visible_window_out_of_300_items() {
         let mut recycler: ListRecycler<()> = ListRecycler::new();

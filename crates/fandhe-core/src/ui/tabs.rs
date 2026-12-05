@@ -1,52 +1,30 @@
-//! タブウィジェット `Tabs<S>`（TASK-8.3-S52 / REQ-8、Issue #147）。
+//! タブウィジェット `Tabs<S>`（TASK-8.3-S52 / REQ-8）。
 //!
-//! 親 issue #95（TASK-8.3「ウィジェットセット新規開発」、60 sub-issue）の分解
-//! sub-issue（52/60）。タブの API 設計・基本描画を担い、直近の前例である
-//! [`super::menu::Menu`]（TASK-8.3-S49 / #144）と
-//! [`super::dialog::Dialog`]（TASK-8.3-S46 / #141）が確立した
-//! 「選択インデックス束縛 + 子コンテンツ合成」のパターンを組み合わせて [`Tabs`] を
-//! 新設する。
+//! 選択インデックス束縛と子コンテンツ合成（[`super::menu::Menu`] / [`super::dialog::Dialog`] と同型）。
 //!
-//! - 制御型の状態バインディング（[`super::checkbox::Checkbox`] S19 / [`super::slider::Slider`]
-//!   S28 / [`super::dialog::Dialog`] S46 / [`super::menu::Menu`] S49）: 選択中タブ
-//!   index の SSOT はアプリ状態 `S`（`usize`）に置き、[`crate::state::ReadFn`] 経由の
+//! - 選択中タブ index の SSOT はアプリ状態 `S`（`usize`）に置き、[`crate::state::ReadFn`] 経由の
 //!   [`Widget::sync_from_state`] のみが表示キャッシュ `cached_selected` を更新する。
-//!   範囲外 index は [`clamp_selected`] により安全側で `None` へフォールバックする
-//!   （`menu::clamp_selected` / `radio_group::clamp_index` と同じ根拠、panic させない）。
-//! - コンテナ型の子コンテンツ保持（[`super::dialog::Dialog::with_content`]）:
-//!   各タブに任意の `content: Option<Box<dyn Widget<S>>>` を保持させ、
-//!   `sync_from_state` は選択中タブの子だけでなく全タブの子へ委譲する
-//!   （非選択タブも将来のアニメーション・プリフェッチ等で状態同期が必要になり得るため、
-//!   `Dialog` の単一子委譲より広い契約を採る。子を持たないタブは委譲が no-op）。
-//! - `measure` / `paint` / `hit_test` の 3 箇所は、タブ見出し 1 個の寸法
-//!   [`Self::tab_size`]・タブバー全体の寸法 [`Self::bar_size`]・コンテンツ領域の寸法
-//!   [`Self::content_area_size`] をプライベートヘルパーへ集約して共有する
-//!   （`Dialog` が PR #386 Bugbot 指摘で確立し `Menu` が踏襲した「`measure` の確定寸法と
-//!   `hit_test` 対象領域を必ず一致させる」整合性契約と同型）。
+//!   範囲外 index は [`clamp_selected`] により安全側で `None` へフォールバックする（panic させない）。
+//! - 選んだタブは `bound` で受けた `WriteFn` へ書き戻す（egui の描画が積む `WidgetValue::Index` を
+//!   [`Widget::apply_value`] が受ける。キーボード操作は egui 側の標準動作）。
+//! - `sync_from_state` は選択中タブの子だけでなく全タブの子（`content: Option<Box<dyn Widget<S>>>`）へ
+//!   委譲する（非選択タブも状態同期が必要になり得るため。子を持たないタブは委譲が no-op）。
+//! - `measure` / `paint` / `hit_test` は [`Self::tab_size`]・[`Self::bar_size`]・
+//!   [`Self::content_area_size`] を共有し、`measure` の確定寸法と `hit_test` の対象領域を必ず一致させる
+//!   （整合性契約）。
 //! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま。3 バックエンドの
-//!   プレースホルダ契約への波及を避ける安全側判断、`ScrollView` / `Dialog` / `Menu` と
-//!   同じ）。出力は `[Rect（タブバー背景）, Text(各タブ。選択中は装飾表記で判別可能),
-//!   Rect（コンテンツ領域プレースホルダ）]` に続けて、選択中タブの `content.paint(..)`
-//!   を連結する。
-//! - `AccessibilityRole::TabList` を新設する（`accesskit::Role::TabList` へ対応予定）。
-//!   個々のタブへの `accesskit::Role::Tab` 付与は子ウィジェット階層が前提のため
-//!   スコープ外とする（下記スコープ外事項 (c) 参照）。
+//!   プレースホルダ契約への波及を避ける）。出力は `[Rect（タブバー背景）, Text(各タブ。選択中は装飾表記で
+//!   判別可能), Rect（コンテンツ領域プレースホルダ）]` に続けて、選択中タブの `content.paint(..)` を連結する。
+//! - ロールは `AccessibilityRole::TabList`（`accesskit::Role::TabList` へ写る）。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。この契約を
-//! 変更しない。検証は `Widget` メソッドの直接呼び出しで行う。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`（`fandhe-core`）・
+//! `convert_node`（`fandhe-web-dom`）・`to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>` の
+//! 共有参照のみで走査するため、`&mut self` を要求する [`Widget::sync_from_state`] を呼ぶ経路が
+//! 存在しない。この契約を変更しない。
 //!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) ~~タブ切替イベント配線~~（#1429 で解消。`WriteFn` を `bound` で受け、egui の描画が積む
-//! `WidgetValue::Index` を [`Widget::apply_value`] が書き戻す。キーボード操作は egui 側の標準動作）、
-//! (b) `WidgetCatalog` 登録・テスト網羅拡充（S54 / #149）、
-//! (c) 個々のタブへの `AccessibilityRole::Tab` 付与（子ウィジェット階層が前提）、
-//! (d) スクロール可能タブバー・アイコン付きタブ・閉じるボタン・縦置きタブ、
-//! (e) ポップアップ/コンテンツの描画クリッピング・z-order（`PaintCommand` 拡張見送りの
-//! ため。`ScrollView` / `Dialog` / `Menu` と同じ判断）、
-//! (f) reconcile パス未配線の既知契約（`widget.rs` モジュール doc）は変更しない。
+//! **スコープ外**: 個々のタブへの `AccessibilityRole::Tab` 付与（子ウィジェット階層が前提）、
+//! スクロール可能タブバー・アイコン付きタブ・閉じるボタン・縦置きタブ、
+//! ポップアップ/コンテンツの描画クリッピング・z-order（`PaintCommand` を拡張しないため）。
 
 use super::widget::{
     AccessibilityRole, InteractionState, Measurement, PaintCommand, VisualState, Widget, WidgetId,
@@ -140,19 +118,19 @@ impl<S> Clone for TabItem<S> {
 pub struct Tabs<S> {
     id: WidgetId,
     /// タブ見出しと（任意の）コンテンツの一覧（構築時固定。状態束縛の動的項目リストは
-    /// S53 以降のスコープ外事項、モジュール doc 参照）。
+    /// 未対応）。
     items: Vec<TabItem<S>>,
     /// 選択中タブ index の読み取り経路（REQ-13、環境キャプチャ不可の関数ポインタに
     /// 限定）。選択中タブの SSOT は常に `S` 側に置き、本ウィジェットはキャッシュのみを
     /// 保持する（`Checkbox` / `Slider` / `Dialog` / `Menu` と同じ制御型の設計判断）。
     selected: ReadFn<S, usize>,
-    /// 選んだタブ index の書き戻し経路（Issue #1429）。`WidgetValue::Index` を受けた
+    /// 選んだタブ index の書き戻し経路。`WidgetValue::Index` を受けた
     /// [`Widget::apply_value`] が呼ぶ。環境キャプチャ不可の関数ポインタ（REQ-13）。
     set_selected: WriteFn<S, usize>,
     /// [`Widget::sync_from_state`] が更新する表示キャッシュ。範囲外 index は
     /// [`clamp_selected`] により安全側で `None` へフォールバック済み。
     cached_selected: Option<usize>,
-    /// hover/pressed/disabled/focus。実際のタブ切替イベント配線は S53 のスコープ。
+    /// hover/pressed/disabled/focus。
     interaction: InteractionState,
 }
 
@@ -320,8 +298,8 @@ impl<S: 'static> Widget<S> for Tabs<S> {
     }
 
     /// タブバー + コンテンツ領域の合計寸法を返す（[`Self::total_size`] 参照）。
-    /// `hit_test` へ渡される確定寸法の根拠と一致させるための設計（`Dialog` が
-    /// PR #386 Bugbot 指摘で修正された整合性契約と同型）。
+    /// `hit_test` へ渡される確定寸法の根拠と一致させるための設計（`Dialog` と同じ
+    /// 整合性契約）。
     ///
     /// 非有限値・負値は安全側（`0.0`）へ丸める（OWASP A04 相当の数値健全性対策）。
     fn measure(&self, available: Measurement) -> Measurement {
@@ -359,10 +337,9 @@ impl<S: 'static> Widget<S> for Tabs<S> {
         commands
     }
 
-    /// タブバー + コンテンツ領域（縦積みの合計領域）を対象とする（S53 でのタブ
-    /// クリックの布石）。対象領域は [`Self::total_size`] へ集約し、`measure` が
-    /// 返す確定寸法と一致させる（モジュール doc の整合性契約、`Dialog` /
-    /// `Menu` が PR #386 Bugbot 指摘で修正した設計と同型。呼び出し側から渡される
+    /// タブバー + コンテンツ領域（縦積みの合計領域）を対象とする。対象領域は
+    /// [`Self::total_size`] へ集約し、`measure` が返す確定寸法と一致させる
+    /// （モジュール doc の整合性契約、`Dialog` / `Menu` と同型。呼び出し側から渡される
     /// `size` は `measure` の戻り値の使い回しを想定しない — レイアウトエンジンが
     /// ビューポート全域の `size` をそのまま渡すケースでも対象領域を正しく限定する）。
     /// `interaction.disabled` の間は常に `false` を返す（`checkbox::Checkbox` /
@@ -400,7 +377,7 @@ impl<S: 'static> Widget<S> for Tabs<S> {
         Some(self)
     }
 
-    /// 描画層が検出したタブの選択を `set_selected` へ書き戻す（Issue #1429）。`id` の一致は
+    /// 描画層が検出したタブの選択を `set_selected` へ書き戻す。`id` の一致は
     /// 呼び出し元 `ui::set_widget_value_at` が確認済み。`WidgetValue::Index(i)` で `i` が
     /// タブ数未満のときだけ書く。型不一致・範囲外は状態を変えず `false`。
     fn apply_value(&self, state: &mut S, value: &WidgetValue) -> bool {
@@ -608,7 +585,7 @@ mod tests {
     }
 
     // (f) hit_test: measure が返す寸法と同一矩形で true、外側で false
-    // （整合性契約の回帰テスト、`Dialog` / `Menu` の PR #386 Bugbot 対応と同型）
+    // （整合性契約の回帰テスト、`Dialog` / `Menu` と同型）
 
     #[test]
     fn measure_result_covers_full_range_in_hit_test() {
@@ -723,7 +700,7 @@ mod tests {
         assert!(found_widget);
     }
 
-    // Issue #1429: 描画層が積む `WidgetValue::Index` の書き戻し
+    // 描画層が積む `WidgetValue::Index` の書き戻し
 
     #[test]
     fn apply_value_index_writes_selected_tab() {

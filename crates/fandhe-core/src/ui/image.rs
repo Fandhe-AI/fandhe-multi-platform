@@ -1,51 +1,31 @@
-//! 画像ウィジェット `Image<S>`（TASK-8.3-S34 / REQ-8 / REQ-9 / REQ-13、Issue #129）。
+//! 画像ウィジェット `Image<S>`（TASK-8.3-S34 / REQ-8 / REQ-9 / REQ-13）。
 //!
-//! `Widget<S>` トレイト（TASK-8.3-S2 / #97）と、同型の先行ウィジェット
-//! [`super::label::Label`]（#105）・[`super::slider::Slider`]（#123）が確立した
-//! パターンを踏襲し、`Widget<S>` を実装する具体型 [`Image`] が基本描画
-//! （sync_from_state / measure / paint / hit_test / accessibility_role）を実装する。
+//! `Node<S>` enum は温存し `Node::Widget(Box<dyn Widget<S>>)` 経由でツリーへ組み込む
+//! （`docs/architecture/widget-architecture.md` §4.1）。
 //!
-//! 設計文書 `docs/architecture/widget-architecture.md` §4.1 の方針に従い、
-//! `Node<S>` enum は温存し `Node::Widget(Box<dyn Widget<S>>)` 経由でツリーへ組み込む。
+//! - 画像ソースの SSOT はアプリ状態 `S`（[`ImageSource::Bound`]）または構築時の固定値
+//!   （[`ImageSource::Static`]）。[`crate::state::ReadFn`] 経由の [`Widget::sync_from_state`] で
+//!   表示用キャッシュ `cached_source` を更新するのみで、中間編集状態を持たない。
+//! - 画像ソース識別子（パス・URL 等）は不透明文字列として保持するのみで、`fandhe-core` は実デコード・
+//!   テクスチャアップロード・ファイル I/O を一切行わない（ヘッドレス、OWASP A03 対策・
+//!   `.claude/rules/security.md`）。実ロードはプラットフォームレイヤの責務で、パストラバーサル・SSRF 検証は
+//!   実 I/O 導入側の責務とする。
+//! - ロールは [`super::widget::AccessibilityRole::Image`]（`accesskit::Role::Image` へ写る）。
+//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま。3 バックエンドの
+//!   プレースホルダ契約に波及するため）。描画列は `[Rect（画像プレースホルダ枠）, Text(alt)]`。
+//!   `alt` は開発者指定の代替テキストであり、ソース識別子（外部入力になり得る）は `Text` へ一切出さない
+//!   （ヘッドレス出力へ外部由来文字列を流さない、OWASP A03 対策）。
+//! - 固有サイズ（`intrinsic`）の非有限値（NaN/inf）または `<= 0.0` の成分は、構築時に既定プレースホルダ
+//!   寸法（`DEFAULT_INTRINSIC_WIDTH` / `DEFAULT_INTRINSIC_HEIGHT`）へフォールバックする（OWASP A04 相当）。
 //!
-//! - 画像ソースの SSOT はアプリ状態 `S`（[`ImageSource::Bound`]）または構築時の
-//!   固定値（[`ImageSource::Static`]）。ウィジェットは [`crate::state::ReadFn`]
-//!   経由の [`Widget::sync_from_state`] で表示用キャッシュ `cached_source` を
-//!   更新するのみで、中間編集状態を持たない（`Label` と同じ構造上の理由）。
-//! - 画像ソース識別子（パス・URL 等）は不透明文字列として保持するのみで、`fandhe-core`
-//!   は実デコード・テクスチャアップロード・ファイル I/O を一切行わない（ヘッドレス、
-//!   OWASP A03 対策・`.claude/rules/security.md`）。実ロードはプラットフォームレイヤ・
-//!   後続タスクのスコープとする。
-//! - [`super::widget::AccessibilityRole::Image`] を本ウィジェット専用のロールとして
-//!   `widget.rs` へ加法的に追加する（`accesskit::Role::Image` へ対応予定）。
-//! - `PaintCommand` は拡張しない（`Text(String)` / `Rect` の 2 種のまま、3 バックエンドの
-//!   プレースホルダ契約に波及するため安全側に倒す — `Checkbox` / `ToggleSwitch` /
-//!   `Slider` と同じ判断）。描画列は `[Rect（画像プレースホルダ枠）, Text(alt)]` とする。
-//!   `alt` は開発者指定の代替テキストであり、ソース識別子（外部入力になり得る）は
-//!   `Text` へ一切出さない（ヘッドレス出力へ外部由来文字列を流さない安全側の判断、
-//!   OWASP A03 対策）。
-//! - 固有サイズ（`intrinsic`）は構築時に数値健全性を担保する: 非有限値（NaN/inf）または
-//!   `<= 0.0` の成分は既定プレースホルダ寸法（`DEFAULT_INTRINSIC_WIDTH` /
-//!   `DEFAULT_INTRINSIC_HEIGHT`）へフォールバックする（`Slider::normalize_range` と
-//!   同型の安全側判断、OWASP A04 相当）。
+//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`（`fandhe-core`）・
+//! `convert_node`（`fandhe-web-dom`）・`to_snapshot_node`（`fandhe-swiftui-bridge`）は `&Node<S>` の
+//! 共有参照のみで走査するため、`&mut self` を要求する [`Widget::sync_from_state`] を呼ぶ経路が
+//! 存在しない。reconcile/sync パスが `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は
+//! `Node::Widget` を状態非依存のプレースホルダとして扱う契約を維持する。
 //!
-//! **未配線の契約**（[`super::widget`] モジュール doc 参照）: `render_headless`
-//! （`fandhe-core`）・`convert_node`（`fandhe-web-dom`）・`to_snapshot_node`
-//! （`fandhe-swiftui-bridge`）は `&Node<S>` の共有参照のみで走査するため、`&mut self` を
-//! 要求する [`Widget::sync_from_state`] を呼ぶ経路が存在しない。S3（#98）確立済みの
-//! reconcile/sync パスが `Node::Widget` へ実際に `&mut` を届けるまで、上記 3 箇所は
-//! `Node::Widget` を状態非依存のプレースホルダとして扱う契約を維持する。検証は
-//! `Widget` メソッドの直接呼び出し（＋必要なら [`super::harness::WidgetHarness`]）で行う。
-//!
-//! **スコープ外事項**（`.claude/rules/out-of-scope-tracking.md` 準拠。PR 本文に記録する）:
-//! (a) 画像の実デコード・テクスチャアップロード・I/O（プラットフォームレイヤ / 後続
-//! タスクのスコープ。core はヘッドレス・識別子は不透明文字列扱い。パストラバーサル・
-//! SSRF 検証は実 I/O 導入側の責務として引き継ぐ）、
-//! (b) ロード中・エラー時の状態遷移とイベント処理（S35）、
-//! (c) `WidgetCatalog` 登録・テスト網羅拡充（S36）、
-//! (d) content mode（Fill / Stretch 等）の切り替え・角丸等の装飾（Fit 相当の
-//! アスペクト比維持縮小のみ実装）、
-//! (e) reconcile パス未配線の既知契約（上記参照、既存契約を変更しない）。
+//! **スコープ外**: ロード中・エラー時の状態遷移とイベント処理（別型 `ImageWidget`（`image_widget.rs`）が担う）、
+//! content mode（Fill / Stretch 等）の切り替え・角丸等の装飾（Fit 相当のアスペクト比維持縮小のみ実装）。
 
 use crate::state::ReadFn;
 
@@ -305,7 +285,7 @@ impl<S: 'static> Widget<S> for Image<S> {
     }
 
     /// 画像は表示専用要素であり、常に `false` を返す（`Label::hit_test` と同じ
-    /// 安全側の判断）。タップ可能画像等の対話は後続工程（S35）で再検討する。
+    /// 安全側の判断）。タップ可能画像等の対話はスコープ外。
     fn hit_test(&self, _point: (f32, f32), _origin: (f32, f32), _size: Measurement) -> bool {
         false
     }

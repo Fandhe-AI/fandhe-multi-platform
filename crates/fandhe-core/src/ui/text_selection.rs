@@ -1,46 +1,31 @@
-//! カーソル・選択範囲管理モジュール（TASK-8.5-S4 / REQ-8、Issue #185）。
+//! カーソル・選択範囲管理モジュール（TASK-8.5-S4 / REQ-8）。
 //!
-//! 親 issue #181（TASK-8.5「IME 統合実装」）の 30 分割 sub-issue（4/30）。
-//! `docs/architecture/ime-architecture.md`（S1・#182）§4.6「文字インデックス正規化方針」を
-//! 実装へ落とす。winit は byte offset（UTF-8）、iOS/Android は UTF-16 code unit offset、
-//! Web はカーソル位置非公開という各プラットフォームの差異を、`fandhe-core` 契約の
-//! **char 単位オフセット**（[`CharOffset`]、`chars().count()` 基準）へ正規化する変換層を
-//! 提供する。既存 `text_field.rs` の `TextFieldWidget::cursor`（char 単位 `usize`）と型を
-//! 揃えており、両者は同じ座標系で扱える。
+//! `docs/architecture/ime-architecture.md` §4.6「文字インデックス正規化方針」の実装。winit は byte
+//! offset（UTF-8）、iOS/Android は UTF-16 code unit offset、Web はカーソル位置非公開という差異を、
+//! `fandhe-core` 契約の **char 単位オフセット**（[`CharOffset`]、`chars().count()` 基準）へ正規化する。
+//! `text_field.rs` の `TextFieldWidget::cursor`（char 単位 `usize`）と同じ座標系。
 //!
-//! - **呼び出し文脈**: プラットフォーム層（S7・S15・S18・S21、winit/UIKit/
-//!   `InputConnection`/DOM の各イベントハンドラ）が本モジュールの変換関数を呼び出し、
-//!   ネイティブ表現のオフセットを [`CharOffset`] へ変換してからコアへ渡す（コアへ
-//!   winit/UIKit 等のプラットフォーム型を一切露出させない契約、設計文書 §4.1）。
-//!   コア側の利用側は S5（preedit 表示、#186）・S8（`TextFieldWidget` への選択範囲配線、
-//!   #189）。
-//! - **設計文書 §4.6 の実装対象**: `str::char_indices()` を使い panic を API 契約にしない
-//!   （範囲外・不正境界は文字境界へクランプ）。サロゲートペア中間点等の不正オフセットは
-//!   `Result` を返す変換関数として設計する（既存 `text_field.rs` の `byte_index_at` の
-//!   「境界外は末尾へフォールバック」設計判断を継承）。
+//! - **呼び出し文脈**: プラットフォーム層がネイティブ表現のオフセットを [`CharOffset`] へ変換してから
+//!   コアへ渡す（コアへ winit/UIKit 等のプラットフォーム型を一切露出させない、設計文書 §4.1）。
+//! - **panic を API 契約にしない**: `str::char_indices()` を使い、範囲外・不正境界は文字境界へ
+//!   クランプする。サロゲートペア中間点等の不正オフセットは `Result` を返す変換関数（`try_*`）で扱う。
 //!
 //! **機微情報の露出防止**（`.claude/rules/security.md` / 設計文書 §7）: [`OffsetError`] /
 //! [`SelectionRange`] の `Debug` / `Display` 出力には対象文字列の内容を一切含めない
 //! （数値オフセット・長さのみ）。変換関数はすべて `&str` を借用するのみで内容の複製・
 //! 保持・ログ出力は行わない。
 //!
-//! **スコープ外**（out-of-scope-tracking.md 準拠）: `TextFieldWidget<S>` への選択範囲の
-//! 配線・Shift+矢印等の選択操作入力は S8（#189）、preedit 状態モデル本体は S2/S3
-//! （#183/#184）、winit 等からの実イベント変換呼び出しは S7/S15/S18/S21。
+//! **スコープ外**: `TextFieldWidget<S>` への選択範囲の配線・Shift+矢印等の選択操作入力、
+//! UIKit / `InputConnection` / DOM からの変換呼び出し（現在の呼び出し元は `fandhe-winit-ime`）。
 //!
-//! ## grapheme cluster 境界（TASK-8.5-S26 / REQ-8、Issue #207）
+//! ## grapheme cluster 境界（TASK-8.5-S26 / REQ-8）
 //!
-//! 親 issue #181 の sub-issue 26/30。上記 char 単位オフセット契約
-//! （[`CharOffset`]・設計文書 §4.6）はプラットフォーム境界の座標系として維持しつつ、
-//! `text_field.rs` の編集操作（削除・カーソル移動）が grapheme cluster を分断する
-//! 不具合（肌色修飾子つき絵文字・ZWJ 連結絵文字・Regional Indicator 国旗・結合文字が
-//! char 単位の削除で壊れる）を是正するため、[`prev_grapheme_boundary`] /
-//! [`next_grapheme_boundary`] / [`is_grapheme_boundary`] を追加する。UAX #29 準拠の
-//! 判定は `unicode-segmentation` クレート（`grapheme_indices`）に委譲し、自前実装
-//! しない（正しさのリスクと工数を回避、`Cargo.toml` の依存追加コメント参照）。
-//! いずれも入出力は char 単位オフセットのまま（byte offset を呼び出し側へ漏らさない）で、
-//! `text_field.rs` の `DeleteBackward` / `DeleteForward` / `MoveCursorLeft` /
-//! `MoveCursorRight` から呼ばれる。
+//! char 単位オフセット契約はプラットフォーム境界の座標系として維持しつつ、`text_field.rs` の
+//! `DeleteBackward` / `DeleteForward` / `MoveCursorLeft` / `MoveCursorRight` が grapheme cluster
+//! （肌色修飾子つき絵文字・ZWJ 連結絵文字・Regional Indicator 国旗・結合文字）を分断しないよう、
+//! [`prev_grapheme_boundary`] / [`next_grapheme_boundary`] / [`is_grapheme_boundary`] を提供する。
+//! UAX #29 準拠の判定は `unicode-segmentation`（`grapheme_indices`）に委譲し自前実装しない。
+//! 入出力は char 単位オフセットのまま（byte offset を呼び出し側へ漏らさない）。
 
 /// バイト/UTF-16 表現に依存しない char 単位オフセット（`ime-architecture.md` §4.1・§4.6）。
 ///
@@ -300,7 +285,7 @@ pub fn utf16_offset_at(text: &str, char_offset: CharOffset) -> usize {
     text.chars().take(char_offset).map(char::len_utf16).sum()
 }
 
-/// `char_offset` が `text` の grapheme cluster 境界上にあるか（TASK-8.5-S26 / #207）。
+/// `char_offset` が `text` の grapheme cluster 境界上にあるか（TASK-8.5-S26）。
 ///
 /// 文字列先頭・末尾は常に境界とする（`unicode_segmentation::UnicodeSegmentation` の
 /// `grapheme_indices` が返す byte offset 集合に `text.len()`（末尾）を加えた集合に
@@ -319,7 +304,7 @@ pub fn is_grapheme_boundary(text: &str, char_offset: CharOffset) -> bool {
 }
 
 /// `char_offset` より厳密に小さい直近の grapheme cluster 境界を返す（`DeleteBackward` /
-/// `MoveCursorLeft` から呼ばれる、TASK-8.5-S26 / #207）。
+/// `MoveCursorLeft` から呼ばれる、TASK-8.5-S26）。
 ///
 /// `char_offset` が既に文字列先頭（`0`）の場合はクランプして `0` を返す（no-op、
 /// panic を API 契約にしない）。呼び出し側（`text_field.rs`）はカーソルを常に
@@ -342,7 +327,7 @@ pub fn prev_grapheme_boundary(text: &str, char_offset: CharOffset) -> CharOffset
 }
 
 /// `char_offset` より厳密に大きい直近の grapheme cluster 境界を返す（`DeleteForward` /
-/// `MoveCursorRight` から呼ばれる、TASK-8.5-S26 / #207）。
+/// `MoveCursorRight` から呼ばれる、TASK-8.5-S26）。
 ///
 /// `char_offset` が既に文字列末尾以上の場合はクランプして `text` の char 数を返す
 /// （no-op、panic を API 契約にしない）。`prev_grapheme_boundary` と対称に、境界か
@@ -535,7 +520,7 @@ mod tests {
         assert_eq!(try_char_offset_from_utf16(text, 3), Ok(3));
     }
 
-    // --- grapheme cluster 境界（TASK-8.5-S26 / #207）---
+    // --- grapheme cluster 境界（TASK-8.5-S26）---
     //
     // 代表文字セット（計画書で統一）: 𩸽（U+29E3D、非 BMP・サロゲートペア）・
     // 👍🏽（肌色修飾子列、2 char）・🇯🇵（Regional Indicator 2 個）・
