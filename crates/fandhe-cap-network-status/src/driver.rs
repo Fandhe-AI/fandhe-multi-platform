@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1130、Issue #1282）「ネットワーク接続状態」の effect ドライバ。
+//! 「ネットワーク接続状態」の effect ドライバ。
 //! `crate::contract::NetworkStatus` を一定間隔で読み、結果を
 //! `fandhe_core::screens::network_status_show`（端末依存ゼロ）へ注入する
 //! （`registry.rs` の `effect` 区画から毎フレーム同期に呼ばれる）。
@@ -9,7 +9,7 @@
 //!
 //! dispatch（[`platform_network_status`]）は全対象 OS の最終形。iOS は
 //! `ios.rs`（Apple 共用実装）を返し、Android は `android.rs`
-//! （`ConnectivityManager`、#1284）を返す。Web は `web.rs`（`navigator.onLine`、#1285。#1456 で `fandhe-web-dom` から移した）を返す。
+//! （`ConnectivityManager`）を返す。Web は `web.rs`（`navigator.onLine`）を返す。
 //!
 //! wasm32 の画面 effect は、DOM 出力（`fandhe-web-dom` の `mount_with_effect`）が呼ぶ `Applier` 版で、間隔は
 //! `web.rs` の `setInterval` が刻む（`std::time::Instant` は wasm32 で panic するため、下の間隔つき pull は native に限る）。
@@ -309,7 +309,7 @@ mod tests {
         assert!(!matches!(state.view, NetworkView::Online { .. }));
     }
 
-    /// Web の dispatch が `Unsupported` へ落ちないこと（#1456。`#[fandhe::main]` の Web が未対応になった）。
+    /// Web の dispatch が `Unsupported` へ落ちないこと。
     /// wasm32 のテストは CI で走らないため、分岐の存在を本ファイルの source で確かめる。
     #[test]
     fn wasm32_dispatch_returns_web_impl() {

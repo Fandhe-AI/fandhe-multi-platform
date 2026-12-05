@@ -1,4 +1,4 @@
-//! on-device-llm の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ（Issue #1183）。
+//! on-device-llm の失敗の種類。画面の状態型にも `fandhe-device` にも依存しないよう、機能 crate ごとに持つ。
 //! `Internal` の識別子（`MODEL_NOT_READY` など）は契約（`contract`）が定める失敗の細分類で、画面側の
 //! 分岐に使う。OS の文言は持たない（ログ・`Debug` に出さない契約）。
 

@@ -1,4 +1,4 @@
-//! ブラウザの値（`navigator.onLine`・`navigator.connection.type`）を契約の [`NetworkSnapshot`] へ写す純関数（#1456）。
+//! ブラウザの値（`navigator.onLine`・`navigator.connection.type`）を契約の [`NetworkSnapshot`] へ写す純関数。
 //! ブラウザ API に触れないため wasm32 の外でもテストする。呼び出し元は `web.rs` の読み取り。
 
 use crate::contract::{ConnectionKind, NetworkSnapshot};

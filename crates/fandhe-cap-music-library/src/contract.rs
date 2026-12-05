@@ -1,9 +1,9 @@
-//! 音楽ライブラリ（曲のタイトルとアーティストを先頭 20 件だけ読む）の抽象（Phase 11 の拡充ループ、
-//! 対応表 `docs/device/capabilities/music-library.json`、親 #108、Issue #482）。
+//! 音楽ライブラリ（曲のタイトルとアーティストを先頭 20 件だけ読む）の抽象
+//! （対応表 `docs/device/capabilities/music-library.json`）。
 //!
 //! 扱う範囲は「ボタンを押すと端末内の曲のタイトルとアーティストを OS の返す順で先頭
 //! [`MAX_TRACKS`] 件だけ読む」ことだけ。再生・アートワーク・アルバム・総件数は扱わない。
-//! 対象は macOS（#482）・Windows（#483）・iOS（#484）・Android（#485）。Web は対応表で `no`。
+//! 対象は macOS・Windows・iOS・Android。Web は対応表で `no`。
 //! 本 crate の `driver.rs` がワーカースレッドで
 //! [`MusicLibrary::list_tracks`] を呼ぶ（ブロッキングの契約）。全 OS が [`tracks_from`] を通して
 //! 整形する。

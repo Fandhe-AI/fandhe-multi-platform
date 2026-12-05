@@ -1,4 +1,4 @@
-//! Phase 11（親 #93）型サンプル「端末内 LLM」（Issue #345）の effect ドライバ。
+//! 型サンプル「端末内 LLM」の effect ドライバ。
 //! `fandhe_core::screens::on_device_llm`（端末依存ゼロ）の要求を観測し、ワーカースレッドで
 //! `crate::contract::OnDeviceLlm` を呼んで `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として
@@ -7,15 +7,15 @@
 //!
 //! # Web（wasm32）
 //!
-//! 本 crate の `web.rs`（#1513 で `fandhe-web-dom` から移した）を、公開入口の [`begin_on_device_llm`] / [`poll_on_device_llm`] /
+//! 本 crate の `web.rs` を、公開入口の [`begin_on_device_llm`] / [`poll_on_device_llm`] /
 //! [`discard_on_device_llm`] と、DOM 出力の画面用の同名の wasm32 版 `on_device_llm_effect`（`fandhe_platform_web::Applier` を受け取る）が使う。
 //! 両者は slot とセッションを共有しない（要求ごとに作って捨てるため）。ネイティブ版の effect は `Instant::now()`（wasm32 で panic する）を
 //! 使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
 //!
-//! # OS 別の分担（dispatch は #345 で最終形。後続の子は自分の OS のモジュールだけを埋める）
+//! # OS 別の分担（dispatch は最終形）
 //!
-//! - macOS: `apple::AppleOnDeviceLlm`（#345）
-//! - iOS: `ios_on_device_llm`（#346。macOS と共用の `AppleOnDeviceLlm`）
+//! - macOS: `apple::AppleOnDeviceLlm`
+//! - iOS: `ios::implementation()`（macOS と共用の `AppleOnDeviceLlm`）
 //! - Web: 本 crate の `web.rs`（Prompt API。上の「Web（wasm32）」）
 //! - Android・Windows: 保留・申請待ちのため `UnsupportedOnDeviceLlm` 固定
 //!   （ダミーの成功実装へは倒さない）
@@ -84,7 +84,7 @@ impl Session {
 #[cfg(not(target_arch = "wasm32"))]
 static SESSION: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
 
-/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`、#1741）に、ドライバの処理済み記録を破棄する。
+/// Activity 再生成時（`android_main` の再実行）と画面（`ProxyApp`）の破棄（`on_screen_drop`）に、ドライバの処理済み記録を破棄する。
 /// 画面状態は `default()`（世代 0）に戻るため、完了後も残る記録（世代 1）を残すと次の
 /// 「質問する」が発送されず飲み込まれる。古いワーカーの結果は古いアプリのチャネルへ届くので
 /// 新しい画面には適用されない。走っている OS 呼び出しは止めず走り切らせる。
@@ -355,7 +355,7 @@ pub fn on_device_llm_effect(
     }
 }
 
-/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する（Issue #1453・#1741）。
+/// 画面の破棄と Android の再生成時の破棄を登録表（`fandhe_runtime::teardown`）へ登録する。
 /// 公開の入口・effect・公開型のメソッドの先頭で呼ぶ。初めて使われたときに登録され、2 回目以降は何もしない。
 pub(crate) fn register_teardown() {
     let t = fandhe_runtime::teardown::Teardown::new("on-device-llm")
@@ -583,7 +583,7 @@ mod tests {
         assert_eq!(n, 2);
     }
 
-    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の処理済みの世代を空ける（#1741）。
+    /// 登録表の画面破棄（描画層が `ProxyApp` の `Drop` から回す）が [`SESSION`] の処理済みの世代を空ける。
     /// OS 実装は呼ばない。[`SESSION`] を触るのはこの試験だけ。
     #[test]
     fn screen_drop_is_registered() {
@@ -597,7 +597,7 @@ mod tests {
         assert!(SESSION.get().unwrap().inflight.lock().unwrap().is_none());
     }
 
-    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「質問する」から動く（#1741）。
+    /// 一覧へ戻って（`ProxyApp` の破棄）同じ画面を開き直すと、最初の「質問する」から動く。
     /// 処理済みの世代 1 が残ると、開き直した画面の世代 1 の要求と重なって発送されない。
     #[test]
     fn screen_drop_reopens_from_first_request() {

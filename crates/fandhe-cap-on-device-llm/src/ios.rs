@@ -1,6 +1,6 @@
-//! iOS 向け端末内 LLM 実装（Issue #346 b-ios）。
+//! iOS 向け端末内 LLM 実装。
 //! `fandhe-cap-on-device-llm/src/driver.rs` の iOS 経路から呼ばれ、macOS と共用の FoundationModels 実装
-//! （`apple_on_device_llm::AppleOnDeviceLlm`）を返す。dispatch・画面・文言は触らない。
+//! （`apple::AppleOnDeviceLlm`）を返す。dispatch・画面・文言は触らない。
 //!
 //! 契約表 4（再描画）: 結果はワーカーから `CompletionSender::send` で届き、`send` が同じ
 //! `egui::Context` の `request_repaint` を呼ぶため、入力が無くても次フレームが起きる。Rust の共有状態へ

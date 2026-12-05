@@ -1,6 +1,6 @@
-//! network-status（接続の有無・種別・従量制を読む）の機能 crate（REQ-21 / TASK-21.4、Issue #1183 の手順で移行）。
-//! iOS・macOS は `NWPathMonitor`、Android は `ConnectivityManager`、Windows は `NetworkInformation`、Web は `navigator.onLine`（`web.rs`、#1456 で
-//! `fandhe-web-dom` から移した。`#[fandhe::main]` の Web でも [`platform_network_status`] で読める）。
+//! network-status（接続の有無・種別・従量制を読む）の機能 crate（REQ-21 / TASK-21.4）。
+//! iOS・macOS は `NWPathMonitor`、Android は `ConnectivityManager`、Windows は `NetworkInformation`、Web は `navigator.onLine`（`web.rs`。
+//! `#[fandhe::main]` の Web でも [`platform_network_status`] で読める）。
 //! 呼び出し元は `fandhe-gallery` の画面登録（`registry.rs` の `effect` 区画）が登録する effect ドライバ（`driver`）と、DOM 出力の
 //! `fandhe-web-dom` のマウント（wasm32 版の effect）で、[`READ_INTERVAL`] ごとに pull で読む。
 //!

@@ -1,4 +1,4 @@
-//! 端末内 LLM の Web 実装（Prompt API、Issue #347。#1513 で `fandhe-web-dom` から移した）。
+//! 端末内 LLM の Web 実装（Prompt API）。
 //!
 //! 公開入口（`driver` の `begin_on_device_llm` 系）と DOM 出力の画面（`driver` の wasm32 版 `on_device_llm_effect`）が
 //! [`start`] で要求 1 件を始め、結果は渡した `done` で 1 度だけ受け取る。画面の状態型には依存しない（画面への写像は `driver`）。
