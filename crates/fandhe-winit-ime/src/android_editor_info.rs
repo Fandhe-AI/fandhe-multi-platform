@@ -1,9 +1,9 @@
 //! Android: `ImePurpose::Password` を `AndroidApp::set_ime_editor_info`（`EditorInfo`）へ
-//! 反映し、ソフトウェアキーボード（Gboard 等）の学習辞書・予測変換候補への残留を抑止する
-//! （Issue #586）。winit の `Window::set_ime_purpose` は Android では no-op
-//! （`window.rs` L926、`lib.rs` の `apply_ime_request` doc 参照）であり、winit を介さず
-//! `android-activity`（winit が re-export する `winit::platform::android::activity::*`）の
-//! API へ直接委譲する、`crate::lib` の変換経路とは独立した並列の経路。
+//! 反映し、ソフトウェアキーボード（Gboard 等）の学習辞書・予測変換候補への残留を抑止する。
+//! winit の `Window::set_ime_purpose` は Android では no-op（winit
+//! `platform_impl/android/mod.rs` L926、`lib.rs` の `apply_ime_request` doc 参照）であり、
+//! winit を介さず `android-activity`（winit が re-export する
+//! `winit::platform::android::activity::*`）の API へ直接委譲する、`crate::lib` の変換経路とは独立した並列の経路。
 //!
 //! `docs/architecture/ime-android-input-connection.md` §4.6 で設計済みの方針の実装化。
 
@@ -19,8 +19,7 @@ mod bits {
     pub const TYPE_MASK_CLASS: u32 = 0x0000_000f;
     /// `TYPE_MASK_VARIATION`（`inputType` の bit 4-11。variation も class 同様に排他的な値
     /// であり、既存 variation を残したまま別 variation を OR すると未定義値になる。
-    /// Password 合成時は本マスクで既存 variation を消してから置換する、Bugbot/codex-review
-    /// 指摘対応）。
+    /// Password 合成時は本マスクで既存 variation を消してから置換する）。
     pub const TYPE_MASK_VARIATION: u32 = 0x0000_0ff0;
     /// `TYPE_CLASS_TEXT`。
     pub const TYPE_CLASS_TEXT: u32 = 0x0000_0001;
@@ -40,8 +39,8 @@ mod bits {
 /// `set_ime_editor_info` へ渡した値（ホスト側で設定済みの capitalization・multiline 等）を
 /// そのまま渡す契約とする。`android-activity` の `AndroidApp::set_ime_editor_info` は
 /// 現在の `EditorInfo` を読み出す API を持たない一方向 set のみのため、本関数は全置換
-/// ではなく `Password` 適用時のみ password/no-learning ビットを既存値へ追加する（Issue #586。
-/// purpose のみから全ビットを再構築すると、purpose 切替のたびにホスト設定済みの
+/// ではなく `Password` 適用時のみ password/no-learning ビットを既存値へ追加する（purpose
+/// のみから全ビットを再構築すると、purpose 切替のたびにホスト設定済みの
 /// Enter アクション・capitalization・multi-line 等が失われる）。
 ///
 /// - `Password`: `class`/`variation`（`TYPE_MASK_CLASS`/`TYPE_MASK_VARIATION`）を
@@ -50,14 +49,14 @@ mod bits {
 ///   候補の双方を抑止する）。class/variation は Android の `InputType` 定義上、独立フラグでは
 ///   なく排他的な値（下位 4bit/次続 8bit の数値）のため、既存 email/URI 等の variation を
 ///   残したまま `TYPE_TEXT_VARIATION_PASSWORD` を OR すると未定義値になり Password として
-///   認識されない（codex-review/Bugbot 指摘対応）。
+///   認識されない。
 /// - `Normal` / `Terminal`: 既存ビットを一切変更せずそのまま返す（受け取った値を Password
 ///   適用前の値として素通しするのみ）。password 関連ビット（`TYPE_TEXT_FLAG_NO_SUGGESTIONS`
 ///   / `IME_FLAG_NO_PERSONALIZED_LEARNING`）を無条件 AND-NOT で除去しないのは、本関数からは
 ///   これらのビットが「自分が Password 適用時に足したもの」なのか「ホストが元々別の目的で
-///   設定していたもの」なのか区別できず、後者まで消してしまうため（Issue #586）。
-///   呼び出し元は Password 適用前の
-///   `existing_input_type` / `existing_ime_options`（ホストが本来望む値そのもの）を保持し、
+///   設定していたもの」なのか区別できず、後者まで消してしまうため。
+///   呼び出し元は Password 適用前の `existing_input_type` / `existing_ime_options`
+///   （ホストが本来望む値そのもの）を保持し、
 ///   `Normal` / `Terminal` 復帰時にその保持値をそのまま渡す契約とする（本関数側では一切
 ///   加工しない）。
 pub fn merge_editor_info_bits(
@@ -108,8 +107,7 @@ mod android_apply {
     ///
     /// `existing_input_type` / `existing_ime_options` は呼び出し元がホストの
     /// EditorInfo として維持したい既存設定（Enter アクション相当の capitalization・
-    /// multiline 等）をそのまま渡す（`merge_editor_info_bits` の doc・codex-review P1
-    /// 対応参照。`AndroidApp` は現在の EditorInfo を読み出す API を持たないため
+    /// multiline 等）をそのまま渡す（`merge_editor_info_bits` の doc 参照。`AndroidApp` は現在の EditorInfo を読み出す API を持たないため
     /// 呼び出し元が状態を保持する契約とする）。`existing_text_input_action` は
     /// purpose に関わらずそのまま素通しし、Enter キーの意味論を変更しない
     /// （`ImeRequest` はコアの契約上 Enter アクションを持たないため）。
@@ -159,7 +157,7 @@ mod tests {
     }
 
     /// ホスト側が設定済みの capitalization/multiline 相当のビット（password 関連以外）は
-    /// purpose 切替をまたいで保持されなければならないことの検証（Issue #586）。
+    /// purpose 切替をまたいで保持されなければならないことの検証。
     #[test]
     fn password_preserves_unrelated_existing_input_type_bits() {
         const HOST_MULTILINE_LIKE_BIT: u32 = 0x0002_0000; // TYPE_TEXT_FLAG_MULTI_LINE 相当
@@ -197,8 +195,8 @@ mod tests {
         );
     }
 
-    /// Password → Normal/Terminal 復帰時、本関数はビットを一切加工せず素通しすることの検証
-    /// （Issue #586）。password 関連ビット（`TYPE_TEXT_FLAG_NO_SUGGESTIONS` /
+    /// Password → Normal/Terminal 復帰時、本関数はビットを一切加工せず素通しすることの検証。
+    /// password 関連ビット（`TYPE_TEXT_FLAG_NO_SUGGESTIONS` /
     /// `IME_FLAG_NO_PERSONALIZED_LEARNING`）を AND-NOT で除去しないのは、それが
     /// 「自分が Password 適用時に足したもの」なのか「ホストが元々別目的で設定していたもの」
     /// なのか本関数からは判別できず、後者まで誤って消してしまうため。呼び出し元が

@@ -1,13 +1,11 @@
 //! Linux（X11/XIM・Wayland/`zwp_text_input_v3`）での日本語入力（ibus/fcitx 経由）
-//! シナリオ再現テスト（TASK-8.5-S14 / REQ-8 / M3、Issue #195、親 #181）。
+//! シナリオ再現テスト（TASK-8.5-S14 / REQ-8 / M3）。
 //!
 //! `docs/architecture/ime-architecture.md` §4.4 は Linux バックエンドについて
 //! 「ibus/fcitx への委譲も winit 内部で完結し、`fandhe-core` 契約には影響しない」と
-//! している。本ファイルは S9（#190、macOS）・S12（#193、Windows）が確立した
-//! 「winit バックエンドソースの読解で確定したイベント列を実際に
-//! `ime_event_from_winit()` → `TextFieldWidget::apply_ime()` へ流す」検証方式を
-//! Linux（X11・Wayland 両バックエンド）へ適用したもので、
-//! 検証で得た対応表を実行可能な形で固定化する。
+//! している。本ファイルは「winit バックエンドソースの読解で確定したイベント列を実際に
+//! `ime_event_from_winit()` → `TextFieldWidget::apply_ime()` へ流す」検証方式（S9・S12 と同じ）を
+//! Linux（X11・Wayland 両バックエンド）へ適用し、対応表を実行可能な形で固定化する。
 //!
 //! 参照した winit 0.30.13（Cargo.lock 固定）の Linux バックエンドソース:
 //! - X11: `src/platform_impl/linux/x11/ime/{mod.rs,context.rs,callbacks.rs}`

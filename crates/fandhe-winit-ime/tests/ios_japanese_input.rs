@@ -1,15 +1,12 @@
-//! iOS 日本語入力動作検証のシーケンス再現結合テスト
-//! （TASK-8.5-S17 / REQ-8 / M3、Issue #198、親 #181）。
+//! iOS 日本語入力動作検証のシーケンス再現結合テスト（TASK-8.5-S17 / REQ-8 / M3）。
 //!
-//! S16（#197、`tests/ios_software_keyboard_input.rs`）が確立した「iOS では `Ime::*` が
+//! S16（`tests/ios_software_keyboard_input.rs`）が確立した「iOS では `Ime::*` が
 //! 一切発火せず、`insertText:`/`deleteBackward` 由来の per-char `KeyboardInput` のみが
 //! `text_field_input_from_key` を経由して `TextFieldInput::InsertText`/`DeleteBackward`
 //! へ変換される」契約を土台に、S16 の 6 テストが扱っていない次の観点を追加で固定化する。
 //!
 //! - かな漢字変換で確定した複数文字列が **1 回の `insertText:` 呼び出し**（1 つの
-//!   `KeyboardInput`）にまとまって届いた場合の原子的挿入（候補バー確定の典型パターン。
-//!   S16 のテストは 1 文字ずつ個別の `insertText_char` 呼び出しを模しており、この
-//!   「複数文字が 1 回で届く」経路は未検証だった）。
+//!   `KeyboardInput`）にまとまって届いた場合の原子的挿入（候補バー確定の典型パターン）。
 //! - 複数文字を原子的に挿入した直後の `deleteBackward` が、挿入ブロック単位ではなく
 //!   文字単位で末尾 1 文字のみを削除すること。
 //! - iOS には preedit（未確定合成）が存在しないため、フォーカス喪失（`resignFirstResponder`
@@ -20,8 +17,7 @@
 //!
 //! 実行環境は Linux（iOS 実機は検証環境に無い）であるため、本ファイルは
 //! **ソース照合済みの契約のシミュレーション**であり、実機（ソフトウェアキーボードでの
-//! 実際のかな漢字変換・候補バー表示位置等）の確認は
-//! 実機チェックリスト（人間担当）へ委ねる。
+//! 実際のかな漢字変換・候補バー表示位置等）の確認は実機チェックリスト（人間担当）へ委ねる。
 
 use fandhe_core::{Event, InteractionInput, TextFieldWidget, WidgetId};
 use fandhe_winit_ime::text_field_input_from_key;

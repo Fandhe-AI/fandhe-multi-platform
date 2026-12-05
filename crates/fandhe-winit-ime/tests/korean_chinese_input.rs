@@ -1,17 +1,15 @@
 //! 韓国語（ハングル 2 ボル式・漢字変換）・中国語（拼音・注音）入力のシーケンス再現
-//! 結合テスト（TASK-8.5-S25 / REQ-8 / M3、Issue #206、親 #181）。
+//! 結合テスト（TASK-8.5-S25 / REQ-8 / M3）。
 //!
-//! `docs/architecture/ime-architecture.md` §1 の分担表は S25（#206）を「本文書の契約が
-//! CJK 全般で成立することを検証する」と位置づけている。issue タイトルの「CJK 以外
-//! （韓国語・中国語）」は表記の揺れであり、実体は「**日本語以外の CJK（韓国語・
-//! 中国語）**」の入力検証である（韓国語・中国語は CJK に含まれる）。
+//! `docs/architecture/ime-architecture.md` §1 の分担表は S25 を「本文書の契約が
+//! CJK 全般で成立することを検証する」と位置づけており、本ファイルは日本語以外の CJK
+//! （韓国語・中国語）を扱う。
 //!
 //! S9〜S14（macOS・Windows・Linux）・S16〜S21（iOS・Android・Web）が確立した
 //! 「winit バックエンドソース読解で確定したイベント列を `ime_event_from_winit()` →
 //! `TextFieldWidget::apply_ime()` へ流すシーケンス再現テスト」の検証方式を、
 //! 韓国語（ハングル 2 ボル式・漢字変換）・中国語（拼音・注音）固有のイベント
-//! パターンへ適用したものであり、
-//! 検証で得た対応表と対になる。
+//! パターンへ適用したもの。
 //!
 //! `winit::event::Ime` は環境依存フィールドを持たないプレーンな enum であり、IME 方式
 //! （2 ボル式・拼音・注音等）に関わらず `Enabled`/`Preedit(text, cursor)`/`Commit(text)`/
@@ -19,8 +17,7 @@
 //! 韓国語・中国語で特徴的になるイベント**パターン**（音節単位の高頻度確定・ASCII
 //! preedit と CJK commit の乖離・字母単位の部分入力等）を、この共通契約の上で
 //! ヘッドレスに再現する。実 IME（macOS 韓国語 IME・Microsoft Pinyin・ibus-hangul /
-//! fcitx5-rime 等）での実操作検証は
-//! 実機チェックリストへ申し送る。
+//! fcitx5-rime 等）での実操作検証は実機チェックリストへ委ねる。
 
 use fandhe_core::{Event, ImeRequest, InteractionInput, TextFieldInput, TextFieldWidget, WidgetId};
 use fandhe_winit_ime::{ime_event_from_winit, text_field_input_from_key};

@@ -1,13 +1,12 @@
 //! Windows（Microsoft IME・IMM32）での日本語入力シナリオ再現テスト
-//! （TASK-8.5-S12 / REQ-8 / M3、Issue #193、親 #181）。
+//! （TASK-8.5-S12 / REQ-8 / M3）。
 //!
 //! `docs/architecture/ime-architecture.md` §4.4 は Windows バックエンドについて
 //! 「winit 内部で IMM32（`WM_IME_*` メッセージ）へ委譲されるため、`fandhe-core` から見た
-//! 契約は winit マッピング表のみで完結する」としている。本ファイルは S9（#190、macOS）が
-//! 確立した「winit バックエンドソースの読解で確定したイベント列を実際に
-//! `ime_event_from_winit()` → `TextFieldWidget::apply_ime()` へ流す」検証方式を Windows へ
-//! 適用したもので、
-//! 検証で得た対応表を実行可能な形で固定化する。
+//! 契約は winit マッピング表のみで完結する」としている。本ファイルは「winit バックエンド
+//! ソースの読解で確定したイベント列を実際に `ime_event_from_winit()` →
+//! `TextFieldWidget::apply_ime()` へ流す」検証方式（S9 と同じ）を Windows へ適用し、
+//! 対応表を実行可能な形で固定化する。
 //!
 //! 参照した winit 0.30.13（Cargo.lock 固定）の Windows バックエンドソース:
 //! - `src/platform_impl/windows/event_loop.rs` L1513-1612

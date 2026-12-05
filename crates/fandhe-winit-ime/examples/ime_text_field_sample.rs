@@ -1,10 +1,8 @@
-//! TASK-8.5-S30 使用ガイド用の IME 実配線サンプル（REQ-8 / M3、Issue #211）。
+//! TASK-8.5-S30 使用ガイド用の IME 実配線サンプル（REQ-8 / M3）。
 //!
-//! 親 issue #181（TASK-8.5「IME 統合実装」）の最終 sub-issue（30/30）。既存の実機検証
-//! ハーネス `macos_ime_probe.rs`（S10 / #191）は winit `Ime::*` → コア境界型変換の確認に
-//! 特化したプローブであり、`TextFieldWidget` / `ImeFocusCoordinator` を含む実際のアプリ
-//! 配線例ではなかった。本サンプルは `docs/ime/ime-usage-guide.md` の一次情報（ガイドの
-//! コード例はここから抜粋する）として、以下をすべて 1 つのウィンドウで配線する:
+//! 変換だけを確かめる `macos_ime_probe.rs` と異なり、`TextFieldWidget` /
+//! `ImeFocusCoordinator` を含む実際のアプリ配線例である。`docs/ime/ime-usage-guide.md` の
+//! 一次情報（ガイドのコード例はここから抜粋する）として、以下を 1 つのウィンドウで配線する:
 //!
 //! - 2 個のテキストフィールド（[`fandhe_core::ui::TextFieldWidget`]）と
 //!   [`fandhe_core::ui::ImeFocusCoordinator`] によるフォーカス調停（Tab キーで切替）
@@ -15,20 +13,16 @@
 //! - 非 IME 経路の文字入力（`WindowEvent::KeyboardInput`）を
 //!   [`fandhe_winit_ime::text_field_input_from_key`] 経由で編集反映
 //!
-//! 対応 REQ/TASK: REQ-8（IME 統合）/ TASK-8.5（親 #181）。設計文書は
-//! `docs/architecture/ime-architecture.md` §4.7（複数フィールド調停）・
-//! `docs/architecture/text-input-state-model.md`（コンポジション状態モデル）を参照。
+//! 設計文書は `docs/architecture/ime-architecture.md` §4.7（複数フィールド調停）を参照。
 //!
 //! # コンポジション矩形計算の制約（本サンプル固有）
 //!
 //! [`fandhe_core::ui::TextFieldWidget`] はコンポジション内部状態（`Composition` の
 //! `anchor`/`preedit` テキスト）を `is_composing()`（真偽値のみ）以外に公開しない
-//! （`ime_cursor_area.rs` モジュール doc「`Composition` 型統合は TASK-8.5-S8 へ申し送り」
-//! 参照）。そのため本サンプルは、フィールド側から届く
-//! `ImeEvent::Preedit` の `text`/`cursor` をアプリ層で一時的に保持し、
-//! [`fandhe_core::ui::ime_cursor_area`] の入力として直接渡す（`TextFieldWidget` の
-//! `buffer`/`cursor` から得られる `anchor` と組み合わせる）。実アプリでレイアウトの
-//! 変更に追随する場合も同様の橋渡しが必要になる点に注意する。
+//! （`Composition` 型統合は TASK-8.5-S8、`ime_cursor_area.rs` モジュール doc 参照）。
+//! そのため本サンプルは `ImeEvent::Preedit` の `text`/`cursor` をアプリ層で保持し、`TextFieldWidget` の
+//! `buffer`/`cursor` から得る `anchor` と組み合わせて [`fandhe_core::ui::ime_cursor_area`]
+//! へ渡す。実アプリでも同様の橋渡しが要る。
 //!
 //! # セキュリティ考慮（`.claude/rules/security.md` 準拠）
 //!
@@ -39,20 +33,19 @@
 //! それらから導出した値（ハッシュ等）は一切出力しない。手元実行時も検証入力には
 //! ダミー文字列のみを使うこと（`macos_ime_probe.rs` と同じ方針）。
 //!
-//! 内容一致の検証は行わない（codex-review P0 指摘対応: 受信イベントが発生元の
-//! どちらのフィールドに属するかはイベント受信時点の `coordinator.focused()`
-//! でしか判別できず、遅延到着したイベント（Issue #587 の既知限界）では
+//! 内容一致の検証は行わない。受信イベントが発生元のどちらのフィールドに属するかは
+//! イベント受信時点の `coordinator.focused()` でしか判別できず、遅延到着したイベント
+//! （`ime-known-constraints.md` §3.6 の既知限界）では
 //! `field_b`（[`fandhe_core::ui::ImePurpose::Password`]）由来の内容が `field_a`
 //! 扱いで内容比較へ渡りうる。発生元を証明できないイベントに対して内容一致の
 //! 真偽値を出力すると、それ自体が Password 欄の内容を推測する照合オラクルに
-//! なるため、内容由来の比較・出力を実装しない。本ハーネスは文字描画を持たないため
-//! （画面上にテキストが見えない）、確認は
-//! ログの `Commit` イベント受信・`text_len`（確定文字数）によるイベント受信確認に
-//! 限定し、フィールドへの実際の反映（表示）は確認しない）。
+//! なるため、内容由来の比較・出力を実装しない。本ハーネスは文字描画を持たないため、
+//! 確認はログの `Commit` イベント受信・`text_len`（確定文字数）によるイベント受信確認に
+//! 限定し、フィールドへの実際の反映（表示）は確認しない。
 //!
 //! `dispatch_ime` 直後、field_a（非 Password）に限り
-//! `[ime] field_a buffer_len=<N> composing=<bool>` を追加出力する（codex-review P1・
-//! Cursor 指摘対応、PR #682）。`buffer_len` は `TextFieldWidget::buffer()`、`composing` は
+//! `[ime] field_a buffer_len=<N> composing=<bool>` を追加出力する。`buffer_len` は
+//! `TextFieldWidget::buffer()`、`composing` は
 //! `TextFieldWidget::is_composing()`（いずれも文字数・真偽値のみ、内容は出力しない）から
 //! 得る。アプリ層が保持する `preedit_text` のコピー長は使わない（キャンセル経路では
 //! dispatch 前に必ずクリアされるため、ウィジェットが composition を保持していても
@@ -66,19 +59,16 @@
 //! cargo run -p fandhe-winit-ime --example ime_text_field_sample
 //! ```
 //!
-//! ウィンドウ内をクリックしてフォーカスし、日本語 IME 等で入力を確定する。
-//! Tab キーで 2 つのフィールド間のフォーカスを切り替えられる（切替時に
-//! `ImeFocusCoordinator` が §4.7 の順序契約で `SetEnabled(false)` →
-//! `SetEnabled(true)` を発行する）。対話的な実行確認はディスプレイ・IME を要するため
-//! CI では不可（コンパイル確認のみ）。実機での確認は人間担当とする
-//! （既存 S10 検証ハーネスと同じ運用）。
+//! ウィンドウ内をクリックしてフォーカスし、日本語 IME 等で入力を確定する。Tab キーで
+//! フィールドを切り替える（切替時に `ImeFocusCoordinator` が §4.7 の順序契約で
+//! `SetEnabled(false)` → `SetEnabled(true)` を発行する）。ディスプレイ・IME を要するため
+//! CI ではコンパイル確認のみで、実機での確認は人間担当とする。
 //!
 //! `field_b` は [`fandhe_core::ui::ImePurpose::Password`] に設定済みで、
-//! [`fandhe_winit_ime::sensitive_input::SensitiveInputTracker`] の実配線例を兼ねる
-//! （Issue #586）。macOS 実行時、`field_b` へフォーカスすると SecureEventInput が
-//! 有効化され日本語入力ソースが使えなくなる（メニューバーの入力ソースがロック表示 /
-//! かな入力が ASCII 直接入力になる）ことが実挙動確認になる。`field_a` へ戻ると
-//! 日本語入力が復帰する。
+//! [`fandhe_winit_ime::sensitive_input::SensitiveInputTracker`] の実配線例を兼ねる。
+//! macOS 実行時、`field_b` へフォーカスすると SecureEventInput が有効化され日本語入力
+//! ソースが使えなくなる（メニューバーの入力ソースがロック表示 / かな入力が ASCII 直接
+//! 入力になる）ことが実挙動確認になる。`field_a` へ戻ると日本語入力が復帰する。
 #![forbid(unsafe_code)]
 
 use fandhe_core::ui::{
@@ -149,15 +139,15 @@ struct ImeTextFieldSample {
     field_b: FieldSlot,
     coordinator: ImeFocusCoordinator,
     /// `coordinator` が払い出す `ImeSessionId` を winit の `Ime::*` イベント列へ帰属させる
-    /// 状態機械（Issue #587）。フォーカス遷移直後に旧フィールドの IME セッション由来の
+    /// 状態機械。フォーカス遷移直後に旧フィールドの IME セッション由来の
     /// 遅延イベントが新フィールドへ誤配置されないよう、`dispatch_ime` へ渡す帰属セッションを
     /// 算出する（`fandhe_winit_ime::session` モジュール doc 参照）。
     tracker: ImeSessionTracker,
     /// `field_b`（`ImePurpose::Password`）の学習・予測変換抑止の代替担保配線
-    /// （Issue #586、モジュール doc「`field_b` は Password」参照）。
+    /// （モジュール doc「`field_b` は Password」参照）。
     sensitive_tracker: SensitiveInputTracker,
     /// `WindowEvent::Focused(false)` による `blur_all_fields` 直前にフォーカスしていた
-    /// フィールドを退避する（Cursor Bugbot 指摘対応）。`blur_all_fields` は
+    /// フィールドを退避する。`blur_all_fields` は
     /// `coordinator.focused()` を必ず `None` にするため、これを退避しておかないと
     /// `WindowEvent::Focused(true)` でアプリへ復帰した際に `focus_other_field`（Tab）が
     /// 「現在フォーカスなし」を「field_b からの切替」と区別できず常に field_a を対象にし、
@@ -189,10 +179,10 @@ impl ImeTextFieldSample {
     /// `requests` を順序どおりウィンドウへ適用する（§4.7 の
     /// 「旧 disable → 新 enable」順序契約を維持したまま、生成順に処理するだけでよい）。
     /// 各要求を `apply_ime_request` へ渡す前に `tracker.observe_request` へも通し、
-    /// `ImeRequest::BeginSession`（Issue #587）を状態機械へ反映させる。
+    /// `ImeRequest::BeginSession` を状態機械へ反映させる。
     ///
     /// `apply_ime_request`（winit への委譲）とは独立に、各要求を
-    /// `sensitive_tracker`（`field_b` の Password 抑止、Issue #586）へも観測させる
+    /// `sensitive_tracker`（`field_b` の Password 抑止）へも観測させる
     /// （両者は並列に呼ぶ設計で、どちらの呼び出し順でも構わない）。
     fn apply_requests(
         &mut self,
@@ -204,9 +194,8 @@ impl ImeTextFieldSample {
             if let Some(active) = self.sensitive_tracker.observe(&request) {
                 let succeeded = apply_sensitive_input(active);
                 // 有効化・無効化のいずれが実際に成功したかを tracker へ報告する
-                // （codex-review P1 対応: 無効化（DisableSecureEventInput）の失敗を無視すると
-                // プロセス全体の SecureEventInput ロックが残存したまま「無効化済み」の
-                // 前提で処理が続行されてしまう、`record_apply_result` の doc 参照）。
+                // （無効化の失敗を無視すると SecureEventInput ロックが残存したまま
+                // 「無効化済み」の前提で続行される、`record_apply_result` の doc 参照）。
                 self.sensitive_tracker
                     .record_apply_result(active, succeeded);
             }
@@ -242,13 +231,9 @@ impl ImeTextFieldSample {
         } else {
             self.field_a.widget.id()
         };
-        // フォーカスを外すフィールドの preedit 状態をクリアする（モジュール doc「コンポジション
-        // 矩形計算の制約」参照）。`TextFieldWidget` 側の composition は `FocusLost` でクリアされる
-        // が、アプリ層がここで保持する preedit_text/preedit_cursor は別管理のブリッジ状態で
-        // あり、`handle_ime_event` の Commit/Disabled 分岐でしかクリアされない。Tab 切替は
-        // FocusLost 経由でも上記分岐を通らないため、ここで明示的にクリアしないと、再度
-        // フォーカスが戻った際に update_cursor_area が古い preedit オフセットを候補ウィンドウ
-        // 位置計算へ渡してしまう（Bugbot 指摘対応）。
+        // フォーカスを外すフィールドの preedit 状態をクリアする。アプリ層のブリッジ状態は
+        // `handle_ime_event` の Commit/Disabled 分岐でしかクリアされず、Tab 切替はそこを
+        // 通らないため、戻った際に古い preedit オフセットで候補ウィンドウ位置を計算してしまう。
         if current == Some(self.field_a.widget.id()) {
             self.field_a.preedit_text.clear();
             self.field_a.preedit_cursor = None;
@@ -266,9 +251,8 @@ impl ImeTextFieldSample {
     }
 
     /// アプリ全体がフォーカスを失った際（`WindowEvent::Focused(false)`、Cmd-Tab 等での
-    /// 他アプリへの切替）にすべてのフィールドを blur する（Cursor Bugbot 指摘対応:
-    /// `SensitiveInputTracker` は `SetEnabled(false)` か `Drop` でしか SecureEventInput を
-    /// 無効化しないため、`field_b`（Password）にフォーカスしたまま本イベントを無視すると、
+    /// 他アプリへの切替）にすべてのフィールドを blur する（`SensitiveInputTracker` は
+    /// `SetEnabled(false)` か `Drop` でしか SecureEventInput を無効化しないため、`field_b`（Password）にフォーカスしたまま本イベントを無視すると、
     /// アプリ全体が非アクティブになってもプロセス全体で SecureEventInput が有効なまま残り、
     /// 他アプリの IME をロックしたままになりうる。`ImeFocusCoordinator::blur_all` が
     /// `SetEnabled(false)` を回収するため、`apply_requests` 経由で sensitive_tracker が
@@ -293,8 +277,7 @@ impl ImeTextFieldSample {
     }
 
     /// `WindowEvent::Focused(true)` でアプリへ復帰した際、`blur_all_fields` 直前に
-    /// フォーカスしていたフィールドへ戻す（Cursor Bugbot 指摘対応。`focus_other_field`
-    /// の doc 参照）。
+    /// フォーカスしていたフィールドへ戻す（struct doc `focus_before_app_blur` 参照）。
     fn restore_focus_after_app_focus(&mut self, window: &Window) {
         let Some(target) = self.focus_before_app_blur.take() else {
             return;
@@ -313,9 +296,8 @@ impl ImeTextFieldSample {
         // フィールド ID（"field_a"/"field_b"、機微情報を含まない）を付記する。付記しない
         // と、Tab 切替時にどちらのフィールドが本イベントを受け取ったか標準出力から判別
         // できない。ただしこの `field=` はイベント受信時点の `coordinator.focused()` を
-        // 示すのみで、遅延到着したイベント（Issue #587 の既知限界）の実際の発生元を
-        // 証明しない（codex-review P0 指摘対応。
-        // そのためこの ID を根拠に内容一致の可否を判定する処理は実装しない）。
+        // 示すのみで、遅延到着したイベントの実際の発生元を証明しない（そのためこの ID を
+        // 根拠に内容一致の可否を判定する処理は実装しない）。
         let focused_field = match self.coordinator.focused() {
             Some(id) if id == self.field_a.widget.id() => "field_a",
             Some(id) if id == self.field_b.widget.id() => "field_b",
@@ -326,14 +308,14 @@ impl ImeTextFieldSample {
         let event_debug = format!("{event:?}");
 
         // tracker が観測済みの BeginSession/Enabled/Preedit/Disabled から、この event の
-        // 帰属セッションを算出する（Issue #587。付け替え規則は `session` モジュール doc）。
+        // 帰属セッションを算出する（付け替え規則は `session` モジュール doc）。
         let session = self.tracker.stamp(&event);
 
         // Preedit の内容をアプリ層で一時保持する（候補ウィンドウ位置計算の入力、
         // モジュール doc「コンポジション矩形計算の制約」参照）。dispatch 前に保持する
         // ことで、dispatch 後の cursor_area 計算がこの値を使える。旧セッション由来の
         // Preedit（session が現在のセッションと不一致）は candidate window の位置計算
-        // にも使わせない（Issue #587。dispatch_ime 側のセッション照合と揃える）。
+        // にも使わせない（dispatch_ime 側のセッション照合と揃える）。
         match &event {
             fandhe_core::ImeEvent::Preedit { text, cursor }
                 if session == self.coordinator.session() =>
@@ -370,22 +352,9 @@ impl ImeTextFieldSample {
         // イベント受信確認に限定する。フィールドへの実際の反映（表示）は確認しない。
         println!("[ime] field={focused_field} {event_debug}");
 
-        // 上記の `Commit`/`text_len` ログだけでは `dispatch_ime` 後に `TextFieldWidget` の
-        // buffer 更新自体が失敗しても PASS 扱いになってしまう（PR #682）。field_a
-        // （非 Password）に限り、確定・変換のたびに buffer の実際の長さを安全な
-        // 読み取り専用照会（`buffer()` は文字数のみを扱い内容は出力しない、§3 の
-        // 内容非記録方針に準拠）で記録する。field_b（Password）はこのログを一切
-        // 出力しない。
-        //
-        // 出力条件を `coordinator.focused() == field_a` に限定する（PR #682）:
-        // フォーカス判定を欠くと field_b 操作時・無フォーカス時にも field_a のログが出て
-        // 「field_a に限り出力」の契約に反する。
-        //
-        // `preedit_len`（ハーネス側 `preedit_text` のコピー長）は持たない（PR #682）:
-        // キャンセル経路では dispatch 前に必ずクリアされる（本関数冒頭
-        // の match 参照）ため、ウィジェットが composition を保持していても常に 0 を示す
-        // 同語反復になる。代わりにウィジェット自身の composition 状態
-        // （`TextFieldWidget::is_composing`）を記録する。
+        // `Commit`/`text_len` ログだけでは buffer 更新の失敗を検出できないため、field_a
+        // （非 Password）にフォーカスがあるときに限り buffer の文字数と composition 状態を
+        // 記録する（内容は出力しない。`preedit_text` の長さを使わない理由はモジュール doc）。
         if self.coordinator.focused() == Some(self.field_a.widget.id()) {
             println!(
                 "[ime] field_a buffer_len={} composing={}",
@@ -395,13 +364,10 @@ impl ImeTextFieldSample {
         }
 
         // apply_ime が積んだ ImeRequest を適用する。フォーカス中フィールドのみを drain する
-        // （Cursor Bugbot 指摘対応、origin/main #681: 両フィールドを無条件に drain して結合
-        // すると、未フォーカスの field_b が構築時に積んだままの SetPurpose(Password) が
-        // 次の Ime イベント（field_a 側で発火）と同一バッチで sensitive_tracker へ渡り、
-        // field_a の通常入力中に SecureEventInput が誤って有効化されうる。フォーカスなし
-        // フィールドの pending_ime_requests は `ImeFocusCoordinator::focus` がそのフィールド
-        // 自身の FocusGained/FocusLost 処理時に drain する契約のため、ここで触れなくてよい
-        // ── `ime_focus.rs::blur_field`/`focus_field` 参照）。
+        // （未フォーカスの field_b の SetPurpose(Password) が同一バッチで sensitive_tracker へ
+        // 渡り、field_a の入力中に SecureEventInput が有効化されうるため。フォーカスなし
+        // フィールドの要求は `ImeFocusCoordinator::focus` が FocusGained/FocusLost 処理時に
+        // drain する、`ime_focus.rs::blur_field`/`focus_field` 参照）。
         let requests: Vec<_> = match self.coordinator.focused() {
             Some(id) if id == self.field_a.widget.id() => self.field_a.widget.take_ime_requests(),
             Some(id) if id == self.field_b.widget.id() => self.field_b.widget.take_ime_requests(),
@@ -447,8 +413,8 @@ impl ImeTextFieldSample {
         }
 
         // ASCII 直接入力・Backspace で buffer/cursor が変化するため、候補ウィンドウ位置を
-        // 再計算して通知する（Bugbot 指摘対応: handle_input 後に呼ばないと SetCursorArea が
-        // 古い位置のまま残り、次の IME コンポジション開始時に候補ウィンドウがずれる）。
+        // 再計算して通知する（呼ばないと SetCursorArea が古い位置のまま残り、次の
+        // コンポジション開始時に候補ウィンドウがずれる）。
         self.update_cursor_area(window);
     }
 }
@@ -488,10 +454,10 @@ impl ApplicationHandler for ImeTextFieldSample {
             WindowEvent::Ime(ime) => self.handle_ime_event(&window, ime),
             WindowEvent::KeyboardInput { event, .. } => self.handle_key_event(&window, &event),
             // Cmd-Tab 等でアプリ全体がフォーカスを失った際に全フィールドを blur する
-            // （Cursor Bugbot 指摘対応、`blur_all_fields` の doc 参照）。
+            // （`blur_all_fields` の doc 参照）。
             WindowEvent::Focused(false) => self.blur_all_fields(&window),
             // アプリへ復帰した際、blur 前にフォーカスしていたフィールドへ戻す
-            // （Cursor Bugbot 指摘対応、`restore_focus_after_app_focus` の doc 参照）。
+            // （`restore_focus_after_app_focus` の doc 参照）。
             WindowEvent::Focused(true) => self.restore_focus_after_app_focus(&window),
             _ => {}
         }

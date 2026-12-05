@@ -1,5 +1,5 @@
 //! Android ソフトウェアキーボード・IME 統合のシミュレーション結合テスト
-//! （TASK-8.5-S19 / REQ-8 / M3、Issue #200、親 #181）。
+//! （TASK-8.5-S19 / REQ-8 / M3）。
 //!
 //! winit 0.30.13
 //! Android バックエンド・android-activity 0.6.1 のソースレベル検証が確定させた
@@ -210,8 +210,8 @@ fn keycode_del_key_event_removes_last_character() {
 /// 加工されず 1 個の文字として挿入され、buffer が破壊されないことを確認する
 /// （`char` 単位の分割挿入で UTF-8 境界が破壊されないことを担保する。iOS 版と同じ検証観点）。
 ///
-/// **TASK-8.5-S26（#207）契約更新**: `DeleteBackward` は char 1 個ではなく
-/// grapheme cluster 単位で削除する（`fandhe-core` の `handle_input` 是正）。単一
+/// **TASK-8.5-S26**: `DeleteBackward` は char 1 個ではなく
+/// grapheme cluster 単位で削除する（`fandhe-core` の `handle_input`）。単一
 /// コードポイントの絵文字（🎉）では挙動に差が出ないため、下の
 /// `emoji_with_skin_tone_modifier_is_deleted_as_whole_cluster` で複数 char クラスタの
 /// 削除契約を追加検証する。
@@ -225,7 +225,7 @@ fn emoji_input_is_not_corrupted_by_char_by_char_insertion() {
     assert_eq!(field.buffer(), "🎉");
 
     // 絵文字を削除しても panic せず、grapheme cluster 単位（本ケースは 1 char のため
-    // 従来の char 単位削除と同じ結果）で削除される。
+    // char 単位削除と同じ結果）で削除される。
     let backspace = Key::Named(NamedKey::Backspace);
     let pressed = text_field_input_from_key(ElementState::Pressed, &backspace, None)
         .expect("Backspace は DeleteBackward に変換される");

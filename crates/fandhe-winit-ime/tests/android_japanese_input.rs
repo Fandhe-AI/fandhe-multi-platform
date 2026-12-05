@@ -1,40 +1,26 @@
-//! Android 日本語入力動作検証のシーケンス再現結合テスト
-//! （TASK-8.5-S20 / REQ-8 / M3、Issue #201、親 #181）。
+//! Android 日本語入力動作検証のシーケンス再現結合テスト（TASK-8.5-S20 / REQ-8 / M3）。
 //!
-//! S19（#200、`tests/android_software_keyboard_input.rs`）が確定させた「Android
+//! S19（`tests/android_software_keyboard_input.rs`）が確定させた「Android
 //! （NativeActivity 方式）では `Ime::*` が一切発火せず、`InputEvent::KeyEvent` 由来の
 //! per-key `KeyboardInput` のみが `text_field_input_from_key` を経由して
-//! `TextFieldInput::InsertText`/`DeleteBackward` へ変換される」契約を土台に、S19 の
-//! 7 テストが扱っていない次の観点を追加で固定化する。
+//! `TextFieldInput::InsertText`/`DeleteBackward` へ変換される」契約を土台に、次を固定化する。
 //!
-//! - `text_field_input_from_key` の契約そのもの（`text: Option<&str>` を分割せず丸ごと
-//!   1 つの `InsertText` へ変換する）を、複数文字列（「日本語」）を渡すケースで直接固定化
-//!   する（S19 のテストは `insert_char_via_android_key_event` ヘルパーで 1 文字ずつ個別の
-//!   `KeyboardInput` を模しており、複数文字を渡す経路は未検証だった）。**ただし
-//!   winit 0.30.13 の Android バックエンドの現行実装は `character_map_and_combine_key`
-//!   （JNI `KeyCharacterMap` 照会 + dead-key 結合）が常に結合済みの 1 文字を `text` として
-//!   返す（`s19-android-software-keyboard-ime.md` §2 事実 3）ため、この経路（複数文字が
-//!   1 回の `KeyEvent` にまとまって届く）は**現行の winit 実装では発生しない**。
-//!   iOS（S17・#198）が「候補バー確定文字列が 1 回の `insertText:` にまとまって届く」
-//!   経路について winit の現行実装が常に 1 文字ずつ分解して送出することを確認したうえで
-//!   将来の実装変更に備えた回帰ガードとして維持した（`s17-ios-japanese-input.md` §7）のと
-//!   同じ位置づけで、本シナリオも将来の winit 変更・GameActivity 移行時
-//!   （`ime-android-input-connection.md` §4.1、既存 issue #241・TASK-9.3）の回帰ガードとして
-//!   維持する。
+//! - `text_field_input_from_key` が複数文字列（「日本語」）を分割せず 1 つの `InsertText`
+//!   へ変換すること。winit 0.30.13 の Android バックエンドは `character_map_and_combine_key`
+//!   が常に結合済みの 1 文字を返すため**現行の winit 実装ではこの経路は発生しない**が、
+//!   将来の winit 変更・GameActivity 移行時（`ime-android-input-connection.md` §4.1、
+//!   TASK-9.3）の回帰ガードとして維持する。
 //! - 複数文字を原子的に挿入した直後の `deleteBackward`（`KEYCODE_DEL`）が、挿入ブロック
 //!   単位ではなく文字単位で末尾 1 文字のみを削除すること。
 //!
-//! Android には（NativeActivity 方式では）そもそも preedit 経路が存在しないため、
-//! 「フォーカス喪失時に未確定文字列を破棄しない」観点は S19 テスト 1 が既に
-//! blur-commit 契約として検証済みであり、本ファイルでは重複させない。
+//! preedit 経路が存在しないため、「フォーカス喪失時に未確定文字列を破棄しない」観点は
+//! S19 テスト 1 の blur-commit 契約で検証済みとし、本ファイルでは重複させない。
 //!
-//! 実行環境は Linux（Android 実機/エミュレータは検証環境に無い）であるため、
-//! 本ファイルは**ソース照合済みの契約のシミュレーション**であり、実機（日本語
-//! ソフトウェアキーボードでの実際のかな漢字変換・候補確定等）の確認は
-//! 実機チェックリスト（人間担当）へ委ねる。**Android のインライン preedit（`setComposingText` の反映）は
-//! winit 0.30 が `InputEvent::TextEvent` を無視するため実現不可能であり、
-//! 本ファイルはその前提を検証対象とはしない**（未対応の有無ではなく、経路が存在しない
-//! ことそのものが S19/S20 の確定事実である）。
+//! 実行環境は Linux（Android 実機/エミュレータは検証環境に無い）であるため、本ファイルは
+//! **ソース照合済みの契約のシミュレーション**であり、実機での確認は実機チェックリスト
+//! （人間担当）へ委ねる。**Android のインライン preedit（`setComposingText` の反映）は
+//! winit 0.30 が `InputEvent::TextEvent` を無視するため実現不可能であり、本ファイルの
+//! 検証対象ではない**。
 
 use fandhe_core::{Event, InteractionInput, TextFieldWidget, WidgetId};
 use fandhe_winit_ime::text_field_input_from_key;

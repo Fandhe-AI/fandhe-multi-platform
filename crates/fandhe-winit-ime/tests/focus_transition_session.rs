@@ -1,4 +1,4 @@
-//! `ImeSessionTracker` + `ImeFocusCoordinator` の結合テスト（Issue #587 受入基準 2）。
+//! `ImeSessionTracker` + `ImeFocusCoordinator` の結合テスト。
 //!
 //! `ime_focus.rs` のユニットテストは `ImeFocusCoordinator` 単体を `ImeSessionId` を
 //! 直接組み立てて駆動するが、本ファイルは実配線（`ime_event_from_winit` →
@@ -82,9 +82,8 @@ fn windows_style_batched_stale_events_after_focus_transition_do_not_leak_into_ne
 fn macos_style_non_empty_preedit_promotes_session_without_disabled() {
     // field へのフォーカス遷移は `ImeFocusCoordinator::focus` が必ず旧フィールドの
     // `SetEnabled(false)` を発行する（§4.7 順序契約）ため、フィールド間の遷移では
-    // `current_blur_requested` が立ち、「Enabled ゲート」（`session` モジュール doc、
-    // Issue #680 レビュー指摘 P0: PRRT_kwDOTl73E86degYY）により非空 Preedit だけでは
-    // 昇格しない。field_b 自身の Enabled 到着で昇格することを確認する。
+    // `current_blur_requested` が立ち、「Enabled ゲート」（`session` モジュール doc）により
+    // 非空 Preedit だけでは昇格しない。field_b 自身の Enabled 到着で昇格することを確認する。
     let mut a = TextFieldWidget::<()>::new_static(WidgetId::from_raw(3), "field_a", "");
     let mut b = TextFieldWidget::<()>::new_static(WidgetId::from_raw(4), "field_b", "");
     let mut coordinator = ImeFocusCoordinator::new();
@@ -119,8 +118,7 @@ fn macos_style_non_empty_preedit_promotes_session_without_disabled() {
 #[test]
 fn triple_focus_transition_does_not_leak_intermediate_field_commit_into_latest_field() {
     // A→B→C とイベント到着前に連続でフォーカス遷移した後、A の Disabled → 中間
-    // フィールド B 由来の遅延「空 Preedit → Commit」が届くケース（PR #680 レビュー
-    // 指摘、Issue #587 の主対象を 3 フィールドへ拡張）。B の確定文字列が最新の
+    // フィールド B 由来の遅延「空 Preedit → Commit」が届くケース。B の確定文字列が最新の
     // フィールド C へ誤って混入しないことを確認する。
     let mut a = TextFieldWidget::<()>::new_static(WidgetId::from_raw(5), "field_a", "");
     let mut b = TextFieldWidget::<()>::new_static(WidgetId::from_raw(6), "field_b", "");
@@ -179,8 +177,7 @@ fn triple_focus_transition_does_not_leak_intermediate_field_commit_into_latest_f
 
 #[test]
 fn blurred_field_delayed_non_empty_preedit_does_not_leak_commit_into_next_field() {
-    // Issue #680 P0（codex 指摘、PRRT_kwDOTl73E86degYY）の再現列を実配線で確認する:
-    // field_a: 非空 Preedit → focus(field_b)/SetEnabled(false) → 遅延した field_a
+    // 次の到着列を実配線で確認する。field_a: 非空 Preedit → focus(field_b)/SetEnabled(false) → 遅延した field_a
     // 由来の非空 Preedit → 空 Preedit → Commit、という順序で届いても、field_a の
     // 確定文字列が field_b の buffer へ混入しないことを検証する（「Enabled ゲート」
     // 設計、`session` モジュール doc 参照）。

@@ -1,6 +1,6 @@
 //! `fandhe-core` の IME 境界型（[`fandhe_core::ui::ImeEvent`] / [`fandhe_core::ui::ImeRequest`]）と
 //! winit（`WindowEvent::Ime(Ime::*)` / `Window::set_ime_*`）を接続するプラットフォーム統合レイヤー
-//! （REQ-8 / TASK-8.5-S7、Issue #188）。
+//! （REQ-8 / TASK-8.5-S7）。
 //!
 //! `docs/architecture/ime-architecture.md` §4.4「winit マッピング（デスクトップ: macOS・
 //! Windows・Linux、S7・S9〜S14）」の実装。二層アーキテクチャ（coding-rust.md: 依存方向は
@@ -10,7 +10,7 @@
 //! # スコープ
 //!
 //! 本クレートが提供するのは**純粋な変換レイヤ**（関数・トレイト）に加え、
-//! [`session::ImeSessionTracker`]（Issue #587。winit にはネイティブなセッション概念が
+//! [`session::ImeSessionTracker`]（winit にはネイティブなセッション概念が
 //! ないため、`ImeRequest::BeginSession`/`ImeEvent` の観測列から帰属セッションを算出する
 //! 小さな状態機械）である。
 //! - [`ime_event_from_winit`]: winit → コア（`WindowEvent::Ime` 受信時に呼ぶ）
@@ -20,53 +20,25 @@
 //!
 //! イベントループへの実際の配線（`winit::event_loop::ApplicationHandler` 実装からの
 //! 呼び出し）・`TextFieldWidget<S>` との結線は本クレートには含まない
-//! （TASK-8.5-S8・Issue #189、設計文書 §8「スコープ外」）。同様にコンポジション状態モデルの
+//! （TASK-8.5-S8、設計文書 §8「スコープ外」）。同様にコンポジション状態モデルの
 //! 保持（Issue #184）、preedit 描画（Issue #186）、候補ウィンドウ位置計算（Issue #187）も対象外。
 //!
-//! macOS 向けの本レイヤ（winit 経由で `NSTextInputClient` へ委譲される契約）は
-//! TASK-8.5-S9（#190）でソースレベル検証済み。
-//! Windows 向けの本レイヤ（winit 経由で IMM32 API へ委譲される契約。TSF ベースの
-//! IME は OS 側の IMM32 互換レイヤ経由で連携する）も TASK-8.5-S11（#192）で
-//! ソースレベル検証済み。
-//! Linux 向けの本レイヤ（winit 経由で X11 は XIM、Wayland は `zwp_text_input_v3` へ
-//! 委譲される契約。ibus/fcitx はそれぞれ XIM サーバー・コンポジタ実装経由で連携する）
-//! も TASK-8.5-S14（#195）でソースレベル + シーケンス再現検証済み。
-//! X11・Wayland いずれも `Ime::Enabled`/`Disabled` が `SetEnabled` 要求・
-//! フォーカス変化に同期して即時発火する点
-//! （macOS・Windows の遅延発火とは異なる）、`set_ime_purpose` が Wayland でのみ実際に
-//! 有効である点（X11 は macOS・Windows と同様に no-op）が判明している。macOS・Windows
-//! での実機（日本語入力等）動作検証（Issue #191・#193）、Linux での実機検証
-//! （ibus-mozc / fcitx5-mozc 等、S14 検証記録 §6 のチェックリスト対象）は、
-//! いずれも本クレートには含まない。
+//! デスクトップ（macOS: TASK-8.5-S9 / Windows: TASK-8.5-S11 / Linux: TASK-8.5-S14）は
+//! winit 経由で `NSTextInputClient`・IMM32（TSF ベースの IME は OS 側の IMM32 互換レイヤ
+//! 経由）・XIM / `zwp_text_input_v3`（ibus/fcitx は XIM サーバー・コンポジタ経由）へ
+//! 委譲される契約をソースレベルで検証済み（Linux はシーケンス再現検証も済み）。OS ごとの
+//! 差異は [`ime_event_from_winit`]・[`apply_ime_request`] の doc に書く。
 //!
-//! iOS 向けの本レイヤ（TASK-8.5-S16・Issue #197）は上記の `Ime::*` 経路とは異なる
-//! **確定文字列のみの commit 型経路**を提供する（
-//! ソースレベル検証済み）。
-//! winit iOS バックエンドは `UITextInput`（marked text API）を実装せず `UIKeyInput`
-//! （`insertText:`/`deleteBackward`）のみを実装するため、`Ime::*` イベントは iOS では
-//! 一切発火しない。[`text_field_input_from_key`] は `insertText:`/`deleteBackward` 由来の
-//! `KeyboardInput`（`ElementState`・`Key`・`text`）を、既存の編集入力契約
-//! `fandhe_core::ui::TextFieldInput`（`InsertText`/`DeleteBackward`）へ変換する
-//! （[`ime_event_from_winit`] とは排他に使うこと。iOS では前者のみ、デスクトップ
-//! （macOS/Windows/Linux）では後者のみが実際にイベントを送出するため通常は競合しないが、
-//! 呼び出し側が誤って両方へ同一イベントを流すと二重挿入になりうる）。
-//! iOS 実機（日本語かな入力・候補バー確定等）での動作検証（Issue #198）は
-//! 人間担当であり、本クレートには含まない。
+//! iOS（TASK-8.5-S16）・Android（TASK-8.5-S19、NativeActivity 方式）では winit が
+//! `Ime::*` を一切発火しない（iOS は `UIKeyInput` のみ実装、Android は
+//! `InputEvent::TextEvent` を無視）。代わりに [`text_field_input_from_key`] が確定文字列
+//! のみの commit 型経路を提供する（[`ime_event_from_winit`] とは排他に使う）。Android の
+//! インライン preedit（`setComposingText` 相当）は NativeActivity 方式では実現不可であり、
+//! 本クレートの対象外（§9 参照）。
 //!
-//! Android 向けの本レイヤ（TASK-8.5-S19・Issue #200）は iOS（S16）と同型の
-//! **確定文字列のみの commit 型経路**を提供する（
-//! ソースレベル検証済み）。
-//! winit 0.30.13 の Android バックエンド（NativeActivity 方式）は
-//! `InputEvent::KeyEvent` のみを `WindowEvent::KeyboardInput` へ変換し、
-//! `InputEvent::TextEvent`（android-activity の GameActivity バックエンド限定で発火する
-//! composing text）は `warn!` ログのみで無視するため、`WindowEvent::Ime(Ime::*)` は
-//! Android では一切発火しない。したがって [`text_field_input_from_key`] を iOS と同一の
-//! 変換規則のままそのまま再利用でき、`ImeRequest::SetEnabled` は
-//! `AndroidApp::show_soft_input`/`hide_soft_input` に委譲されて**ソフトウェアキーボードの
-//! 表示/非表示そのもの**を意味する（iOS の `becomeFirstResponder`/`resignFirstResponder`
-//! と同型の意味論）。`SetCursorArea`/`SetPurpose` は winit Android バックエンドでは
-//! no-op（`mod.rs` L916・L926）。インライン preedit（`setComposingText` 相当）は
-//! NativeActivity 方式では実現不可であり、本クレートの対象外（§9 参照）。
+//! 実機での動作検証（macOS・Windows は Issue #191・#193、iOS は Issue #198、Linux は
+//! ibus-mozc / fcitx5-mozc 等の S14 検証記録 §6 のチェックリスト）は本クレートには含まない
+//! （iOS は人間担当）。
 //!
 //! # セキュリティ考慮（§7、`.claude/rules/security.md` 準拠）
 //!
@@ -80,7 +52,7 @@
 //! - ログ出力・`println!` を一切行わない（`ImeEvent` の Debug マスクは `fandhe-core` 側の
 //!   契約であり、本クレートはそれをさらに漏らさない）。
 //!
-//! # `ImePurpose::Password` の学習・予測変換抑止（Issue #586）
+//! # `ImePurpose::Password` の学習・予測変換抑止
 //!
 //! [`apply_ime_request`] の `SetPurpose` doc のとおり、winit の `set_ime_purpose` は
 //! Wayland 以外で no-op である。本クレートは [`sensitive_input`]（macOS の
@@ -95,7 +67,7 @@
 //! `forbid` はクレート内のどこからも `#[allow(unsafe_code)]` で局所的に上書きできないため。
 //! `fandhe-swiftui-bridge` と同じ方式、`scripts/audit/unsafe-audit.sh` の
 //! `FORBID_EXEMPT_CRATES` に登録済み）。`macos_secure_input` 以外の全モジュールは
-//! 引き続き `unsafe` を一切含まない。
+//! `unsafe` を一切含まない。
 #![deny(unsafe_code)]
 
 pub mod android_editor_info;
@@ -143,8 +115,7 @@ use winit::window::{ImePurpose as WinitImePurpose, Window};
 /// - **`Disabled` はコンポジションが確定するたびに `WM_IME_ENDCOMPOSITION` で発火する。**
 ///   macOS（入力ソース切替時のみ）より高頻度であり、フォーカス継続中でも変換確定の
 ///   たびに `Disabled`→（次回変換開始で）`Enabled` の再サイクルが起こりうる。呼び出し元の
-///   コンポジション状態モデルはこの高頻度な再サイクルを許容する必要がある
-///   （S3・#184 / S8・#189 への申し送り）。
+///   コンポジション状態モデルはこの高頻度な再サイクルを許容する必要がある。
 /// - 韓国語（Hangul）IME が `WM_IME_ENDCOMPOSITION` 後に `WM_IME_COMPOSITION` を送出する
 ///   既知の quirk は winit 側（`ime_state` 判定）で吸収済みであり、本関数が受け取る
 ///   `Ime::*` イベント列には影響しない（S25・#206 は実機での実発火順序確認）。
@@ -191,16 +162,15 @@ pub fn ime_event_from_winit(ime: Ime) -> ImeEvent {
 }
 
 /// winit の `WindowEvent::KeyboardInput`（`ElementState`・論理キー・確定済みテキスト）を、
-/// `fandhe-core` の編集入力契約 [`TextFieldInput`] へ変換する（TASK-8.5-S16・Issue #197）。
+/// `fandhe-core` の編集入力契約 [`TextFieldInput`] へ変換する（TASK-8.5-S16）。
 ///
 /// 主対象は iOS（`UIKeyInput::insertText:`/`deleteBackward` 経由で 1 文字ずつ送出される
 /// `KeyboardInput`。§2 の 2・3）だが、コンポジションを伴わない `KeyboardInput` 経路
-/// （デスクトップの ASCII 直接入力等、S9 申し送り）にも同様に適用できる。
+/// （デスクトップの ASCII 直接入力等）にも同様に適用できる。
 ///
-/// Android（TASK-8.5-S19・Issue #200）も
-/// 主対象に含む。winit 0.30.13 Android バックエンドは `InputEvent::KeyEvent` を
-/// `character_map_and_combine_key`（JNI `KeyCharacterMap` 照会・dead-key 結合）経由で
-/// `WindowEvent::KeyboardInput` へ変換し、`Ime::*` は一切発火しないため、iOS と同一の
+/// Android（TASK-8.5-S19）も主対象に含む。winit 0.30.13 Android バックエンドは
+/// `InputEvent::KeyEvent` を `character_map_and_combine_key`（JNI `KeyCharacterMap` 照会・
+/// dead-key 結合）経由で `WindowEvent::KeyboardInput` へ変換し、`Ime::*` は一切発火しないため、iOS と同一の
 /// 変換規則がそのまま適用できる（`KEYCODE_DEL` → `NamedKey::Backspace`、dead-key は
 /// winit 側で結合済みの文字列が `text` に届く）。
 ///
@@ -285,22 +255,20 @@ impl ImeWindow for Window {
 /// **Wayland のみ唯一の対応プラットフォームであり**、`ContentHint`/`ContentPurpose`
 /// へマップされコンポジタへ実際に伝わる（ただし実際に IME が学習抑止へ
 /// 反映するかは保証ではなくヒントに留まる）。本関数自体は契約どおり `SetPurpose` を
-/// 委譲するのみで、no-op プラットフォームでの代替担保は行わない（Issue #586 で
-/// macOS・Android 向けに追加した [`sensitive_input`] / [`android_editor_info`] は、
-/// 本関数と並列に呼ぶ独立した経路であり、本関数の実装・契約には影響しない）。
+/// 委譲するのみで、no-op プラットフォームでの代替担保は行わない（macOS・Android 向けの
+/// [`sensitive_input`] / [`android_editor_info`] は、本関数と並列に呼ぶ独立した経路で
+/// あり、本関数の実装・契約には影響しない）。
 ///
-/// `ImePurpose::Password` 時も `SetEnabled(false)` を追加発行しない（Issue #204、
-/// PR #457 のレビュー指摘）。下記 iOS/Android 固有挙動のとおり、この 2 プラットフォーム
-/// では `SetEnabled` が IME の学習・予測変換ではなく**ソフトウェアキーボードの
-/// 表示/非表示そのもの**に委譲されるため、`SetEnabled(false)` を送ると
+/// `ImePurpose::Password` 時も `SetEnabled(false)` を追加発行しない。下記 iOS/Android
+/// 固有挙動のとおり、この 2 プラットフォームでは `SetEnabled` が IME の学習・予測変換
+/// ではなく**ソフトウェアキーボードの表示/非表示そのもの**に委譲されるため、`SetEnabled(false)` を送ると
 /// パスワードフィールドにフォーカスした瞬間にキーボードごと隠れて入力できなくなる。
 /// `fandhe-core` 側の `TextFieldWidget::set_ime_purpose` / `apply_input` は
 /// `Password` でも `SetPurpose` のみを発行し `SetEnabled` は他の purpose と同様に扱う
 /// （`crates/fandhe-core/src/ui/text_field.rs` モジュール doc「Password 時の
-/// ポリシー」参照）。no-op プラットフォームでの学習・予測変換抑止の代替担保は
-/// 未解決のまま `fandhe-core` 側からプラットフォーム層へ委譲されており、
-/// 複数フィールド間の調停（Issue #205）とあわせて申し送り事項とする
-/// （設計文書 `ime-architecture.md` §9 参照）。
+/// ポリシー」参照）。macOS・Android 以外の no-op プラットフォームでは学習・予測変換
+/// 抑止の代替担保が無い（Windows は未実装、iOS・X11・Web は対応不能。
+/// `ime-known-constraints.md` §3.3 参照）。
 ///
 /// iOS 固有の挙動（TASK-8.5-S16 ソース検証）:
 /// - `SetEnabled` は `view.becomeFirstResponder()`/`resignFirstResponder()` に委譲され、
@@ -334,7 +302,7 @@ pub fn apply_ime_request(window: &impl ImeWindow, request: &ImeRequest) {
         }
         ImeRequest::SetPurpose(purpose) => window.set_ime_purpose(winit_purpose_from(*purpose)),
         ImeRequest::BeginSession(_) => {
-            // winit にセッション開始を通知する native API は存在しない（Issue #587）。
+            // winit にセッション開始を通知する native API は存在しない。
             // `ImeSessionTracker::observe_request` が別途この要求を解釈し、以降の
             // `ImeEvent` の帰属セッションを算出する（`session` モジュール doc 参照）。
         }
@@ -593,7 +561,7 @@ mod tests {
         );
     }
 
-    // --- Android（TASK-8.5-S19・Issue #200）変換規則のユニットテスト ------------
+    // --- Android（TASK-8.5-S19）変換規則のユニットテスト ------------
     // `text_field_input_from_key`/`apply_ime_request` は iOS（S16）と同一の関数を
     // そのまま再利用する契約（`Ime::*` が発火せず KeyEvent 経路のみが届く点が共通）。
     // ここでは Android 固有の入力パターン（KEYCODE_DEL・日本語文字・二重挿入防止）を
