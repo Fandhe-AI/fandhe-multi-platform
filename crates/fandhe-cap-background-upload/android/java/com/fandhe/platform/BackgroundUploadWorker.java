@@ -1,4 +1,4 @@
-// OS 管理のバックグラウンド送信（Issue #837、親 #170）の Worker。`BackgroundUploadHelper.start` が
+// OS 管理のバックグラウンド送信の Worker。`BackgroundUploadHelper.start` が
 // `enqueueUniqueWork(REPLACE)` で予約する唯一の Worker クラス。
 //
 // プロセスが冷えた状態から WorkManager に起動されうるため、Rust と JNI には依存しない

@@ -26,7 +26,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// BLE スキャン（Issue #1062）の Android 実装ヘルパー。Activity ごとに 1 つ、`BluetoothLeLifecycle`
+// BLE スキャンの Android 実装ヘルパー。Activity ごとに 1 つ、`BluetoothLeLifecycle`
 // （`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。Rust の `fandhe-cap-bluetooth-le`
 // （`src/android.rs`）の `request_ble_scan` が static の `requestBleScan(Activity, long, int)` を呼び、広告ごとに
 // `nativeOnBleScanResult`、終了時に 1 回だけ `nativeOnBleScanFinished` で通知する
@@ -44,8 +44,6 @@ import java.util.WeakHashMap;
 // 期限: Rust の `SCAN_DURATION_MS` を `durationMs` で受けてそのまま使う（複製しない）。
 // `startScan` 成功時点から数え、権限ダイアログの回答待ちには掛けない（macOS と同じ
 // 既知の天井）。周辺機器の名前・アドレスはログへ出さない（security.md A09）。
-//
-// 許可ランチャーは `attach`（`Activity.onCreate` の中、STARTED より前）で登録する。登録キーは従来の文字列のまま。
 //
 // 結果コード（Rust 側 `error_from_android_code` と一致させる）: 0=成功／1=Bluetooth オフ／
 // 2=権限拒否／3=非搭載・LE 非対応／4=内部エラー／5=中断（`onPause`/`onDestroy`/非前景での
@@ -116,8 +114,7 @@ final class BluetoothLeHelper {
     }
 
     // `BluetoothLeLifecycle` から（UI スレッド）。許可結果が非前景中に届き開始を保留していた要求を再開する。
-    // `Activity.onResume()` の中、つまり `super.onResume()` の中で届く。従来の `MainActivity` は `super` の後で
-    // 呼んでいたため、`super` に対する前後だけが違う。
+    // `Activity.onResume()` の中、つまり `super.onResume()` の中で届く。
     static void resumed(Activity activity) {
         BluetoothLeHelper helper = HELPERS.get(activity);
         if (helper != null) {

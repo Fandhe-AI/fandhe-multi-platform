@@ -1,4 +1,4 @@
-// Issue #1046: WorkManager の `OneTimeWorkRequest` から起動される Worker。
+// WorkManager の `OneTimeWorkRequest` から起動される Worker。
 // `BackgroundTaskHelper.schedule(Context)` が `enqueueUniqueWork(...,
 // ExistingWorkPolicy.REPLACE, ...)` で予約する唯一の Worker クラス。
 //
@@ -40,7 +40,7 @@ public final class BackgroundTaskWorker extends Worker {
 
     // 既存記録の時刻比較から rename までを、同じプロセス内で並行する Worker 同士で
     // 直列化する（REPLACE で置き換え前後の Worker が重なったとき、遅れて保存を終えた
-    // 古い方が新しい記録を上書きしないようにする。PR #1052 codex・Bugbot 指摘、
+    // 古い方が新しい記録を上書きしないようにする。
     // `fandhe_cap_background_task` 契約「実行記録は時刻の新しい方を残す」）。
     private static final Object RECORD_LOCK = new Object();
 
@@ -50,7 +50,7 @@ public final class BackgroundTaskWorker extends Worker {
 
     // 保存に失敗したら `Result.retry()` で WorkManager の再試行（バックオフ付き）に
     // 任せる。`failure()` で終えると記録が無いまま予約も消え、画面は「予約中」のまま
-    // 食い違う（PR #1052 codex 指摘）。再試行中は実際に未完了なので「予約中」と一致する。
+    // 食い違う。再試行中は実際に未完了なので「予約中」と一致する。
     @NonNull
     @Override
     public Result doWork() {
@@ -98,7 +98,7 @@ public final class BackgroundTaskWorker extends Worker {
                     }
                     Long existingAt = decodeRanAt(existing);
                     // Rust の `decode_record` で読める記録のときだけ比べる。読めない
-                    // （壊れた・未対応の形式）記録は上書きして回復する（PR #1052 codex 指摘）。
+                    // （壊れた・未対応の形式）記録は上書きして回復する。
                     if (existingAt != null && existingAt > ranAtUnixMs) {
                         return Result.success();
                     }
@@ -131,7 +131,7 @@ public final class BackgroundTaskWorker extends Worker {
         try {
             JSONObject json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
             // `optInt` は文字列の数値も受け入れるため、JSON の整数型であることを確かめる
-            // （Rust の `decode_record` と同じ型規則。PR #1052 codex 指摘）。
+            // （Rust の `decode_record` と同じ型規則）。
             Object version = json.opt("version");
             if (!(version instanceof Integer || version instanceof Long)
                     || ((Number) version).longValue() != RECORD_VERSION) {

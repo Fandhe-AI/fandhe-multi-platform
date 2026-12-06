@@ -35,7 +35,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// カメラのライブ映像画面（Issue #814、親 #168）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない
+// カメラのライブ映像画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない
 // （Rust の `fandhe-cap-camera-preview-stream/src/android.rs` が static の `start(Activity, long)` /
 // `stop(Activity, long)` / `zoomRange(Activity, long)` / `setZoom(Activity, long, float)` を JNI で呼び、結果を
 // `nativeOnCameraPreviewEvent` / `nativeOnCameraPreviewFrame` で受ける）。Activity の生成・破棄・Resumed / Paused は

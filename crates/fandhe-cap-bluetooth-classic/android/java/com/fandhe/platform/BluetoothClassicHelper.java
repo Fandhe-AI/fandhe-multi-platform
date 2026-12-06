@@ -29,7 +29,7 @@ import androidx.lifecycle.Lifecycle;
 import java.util.Map;
 import java.util.Set;
 
-// Bluetooth Classic（Issue #661、親 #130 の b-android）の Android 実装ヘルパー。範囲はペアリング済み機器の
+// Bluetooth Classic の Android 実装ヘルパー。範囲はペアリング済み機器の
 // 一覧（同期 1 回）と、固定窓の検索 1 回のみ。接続・ペアリング・Bluetooth を ON にする操作・アドレスの表示は範囲外。
 // Activity ごとに 1 つ、`BluetoothClassicLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。
 // Rust の `fandhe-cap-bluetooth-classic`（`src/android.rs`）が static の `paired`（一覧）と `request`（検索。第 1 引数は Activity）を JNI で呼び、

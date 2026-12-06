@@ -11,7 +11,7 @@ import androidx.lifecycle.Lifecycle;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 
-// 予定の追加（Issue #1226、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// 予定の追加の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が static の `request(Activity, id, title, ...)` を JNI で呼び、結果を
 // `nativeOnCalendarResult` で受けて `driver::bridge` と pull 型で橋渡しする。状態は新しい要求に差し替えられた
 // 旧要求を UI スレッド側で捨てるための追跡（`request`）だけで、Activity のライフサイクルへ参加する必要はない。

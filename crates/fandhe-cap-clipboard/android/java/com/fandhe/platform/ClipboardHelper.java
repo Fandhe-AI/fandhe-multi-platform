@@ -6,7 +6,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
-// クリップボード（Issue #859、Phase 11 型サンプル「クリップボード」）の Android 実装ヘルパー。
+// クリップボードの Android 実装ヘルパー。
 // 利用者の `MainActivity` には何も書かせない。Rust の `src/android.rs` が egui スレッドから static の
 // `request(Context, long, int, String)` を JNI で呼び、結果を `nativeOnClipboardResult` で受けて
 // 契約（`contract`）の結果へ写像する。
@@ -71,7 +71,7 @@ final class ClipboardHelper {
             }
             // `getText()` でテキストそのものだけを取る。`coerceToText` は Intent を `intent:` URI へ、
             // Uri を文字列へ強制変換するため、契約の「非テキスト内容は Ok(None)」と食い違う
-            // （呼び出し側がテキストか否かを区別できなくなる。codex-review 指摘 P1、PR #860）。
+            // （呼び出し側がテキストか否かを区別できなくなる）。
             // テキストが無ければ STATUS_NO_TEXT。
             CharSequence value = clip.getItemAt(0).getText();
             if (value == null || value.length() == 0) {

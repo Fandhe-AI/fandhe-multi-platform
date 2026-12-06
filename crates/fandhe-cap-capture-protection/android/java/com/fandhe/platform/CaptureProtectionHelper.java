@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
-// 画面キャプチャの防止・検知（Issue #584、親 #120）の Android 実装ヘルパー。利用者の Activity には何も書かせない
+// 画面キャプチャの防止・検知の Android 実装ヘルパー。利用者の Activity には何も書かせない
 // （Rust の `fandhe-cap-capture-protection/src/android.rs` が egui スレッドから static の `set(Activity, boolean)` などを
 // JNI で呼ぶ。`driver` が要求の直後と 1 秒間隔で読み戻す pull 型で、Java から Rust への push は作らない）。
 // Activity の生成・破棄・Started / Stopped は `CaptureProtectionLifecycle`（非公開 ContentProvider、
@@ -38,7 +38,7 @@ import java.util.function.Consumer;
 //
 // ライフサイクル: Activity 再生成では保留中の `Call` を `destroyed` で破棄し（旧要求は新しい
 // Window に触れない）、保護の要求値 `requested` は static で持ち越して新インスタンスの `onCreate`
-// で掛け直す（親の決定事項 1）。検知コールバックは `onStart` で登録し `onStop` で解除する。登録は
+// で掛け直す。検知コールバックは `onStart` で登録し `onStop` で解除する。登録は
 // main executor で届き `onStart` も main で走るため、登録から初期値の保存までの間に通知が
 // 割り込まない。解除後に main queue に残っていた旧通知は世代（`recordingEpoch`）で捨てる。
 // 背景にいる間の録画状態は「読めない」とし、最後の値を返し続けない。スクショ回数は
@@ -101,7 +101,7 @@ final class CaptureProtectionHelper {
     }
 
     // Activity の生成時（`CaptureProtectionLifecycle` から、UI スレッド）。生成と同時に要求値を掛け直す
-    // （最初のフレームと Recents のサムネイルより前。従来の `MainActivity.onCreate` の `super.onCreate` 直後と同じ時点）。
+    // （最初のフレームと Recents のサムネイルより前）。
     static void attach(Activity activity) {
         CaptureProtectionHelper helper = new CaptureProtectionHelper(activity);
         HELPERS.put(activity, helper);

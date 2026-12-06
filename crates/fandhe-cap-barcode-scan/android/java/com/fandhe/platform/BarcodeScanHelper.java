@@ -19,7 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-// 画像内のバーコード・QR 読み取り（Issue #1705、親 #1570）の Android 実装ヘルパー。設計は docs/architecture/android-barcode-scan.md。
+// 画像内のバーコード・QR 読み取りの Android 実装ヘルパー。設計は docs/architecture/android-barcode-scan.md。
 // Rust の `fandhe-cap-barcode-scan/src/android.rs` が、写真選択の受け取りの中で検査を済ませた JPEG/PNG のバイト列を
 // static の `scan` へ渡し、結果を `nativeOnBarcodeScanResult` で受ける。`scan` はワーカーへ積むだけですぐ戻る。
 //

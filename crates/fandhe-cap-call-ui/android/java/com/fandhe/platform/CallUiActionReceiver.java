@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 
-// 通話 UI 統合（Issue #278）の着信通知の応答・拒否ボタンの受け口。exported=false、明示 Intent
+// 通話 UI 統合の着信通知の応答・拒否ボタンの受け口。exported=false、明示 Intent
 // 宛ての PendingIntent（FLAG_IMMUTABLE）だけが届く。extras の id が `CallUiHelper.currentId` と
 // 一致し Connection が生きているときだけ処理する。プロセス死後に残った通知のボタンは
 // currentId が NONE なので native を呼ばず、通知を消すだけで戻る（現在の通話があれば旧 id は何もせず捨てる）。

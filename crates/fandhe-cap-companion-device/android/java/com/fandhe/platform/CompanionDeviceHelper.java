@@ -31,7 +31,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 付属機器のペアリング（Issue #741、親 #143 の b-android）の Android 実装ヘルパー。範囲は Android 13
+// 付属機器のペアリングの Android 実装ヘルパー。範囲は Android 13
 // （API 33）以上で OS の機器選択画面を出し、BLE 機器を 1 台選ばせて名前を返すこと。名前を取ったら関連付けを
 // 外す（関連付けを残すこと・機器との通信・ボンディングは範囲外）。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が static の `pick(Activity, long)` を JNI で呼び、結果を `nativeOnCompanionDeviceResult` で受けて
@@ -89,7 +89,7 @@ final class CompanionDeviceHelper {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     // Activity は弱参照で持つ。OS（CompanionDeviceManager）へ渡すコールバックから旧 Activity へ到達させない
-    // （GeocodingHelper #714 と同じ方針）。OS 呼び出しに要る Context は Application Context を使う。
+    // （GeocodingHelper と同じ方針）。OS 呼び出しに要る Context は Application Context を使う。
     private final WeakReference<ComponentActivity> activityRef;
     // Application Context は Activity.attach 前に取れない（NPE になる）ため、`attach`（onCreate 内）の `init` または初回の
     // `start` で取る。コンストラクタでは触らない。

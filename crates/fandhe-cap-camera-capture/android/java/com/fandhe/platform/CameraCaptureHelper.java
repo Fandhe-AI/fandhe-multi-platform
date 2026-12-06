@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// カメラ撮影（camera-capture、Issue #750 / #1170 / #1257）の Android 実装ヘルパー。
+// カメラ撮影（camera-capture）の Android 実装ヘルパー。
 // 機能 crate `fandhe-cap-camera-capture` が持つ Java で、利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs`（`AndroidCamera::capture`）が static の `request(Activity, long)` を JNI で呼び、
 // 結果を本クラスの `nativeOnCameraResult`（Rust の `Java_com_fandhe_platform_CameraCaptureHelper_nativeOnCameraResult`）で受ける。
