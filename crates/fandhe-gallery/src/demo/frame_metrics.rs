@@ -16,15 +16,15 @@
 //! **計測プロトコル**: [`fandhe_core::Screen::virtual_list`] の 300 項目 `Node::VirtualList` を
 //! `fandhe_render_egui::render_screen` の実描画パス（可視範囲限定描画）で描き、`ctx.request_repaint()`
 //! で毎フレーム再描画を要求して vsync 律速の連続再描画を駆動する。可視項目のテキストを
-//! [`FrameMetricsState::tick`]（`Cell` による内部可変性。状態アクセスは `fn(&S) -> T` 限定という
+//! `FrameMetricsState::tick`（`Cell` による内部可変性。状態アクセスは `fn(&S) -> T` 限定という
 //! DSL の制約 REQ-13 の範囲内）で毎フレーム切り替え、実レイアウトの再計算を伴う脈動負荷を生む。
 //! `ScrollArea` へスクロール位置を外部から注入する API が無いため、自動スクロールではなくこの脈動負荷を採る。
 //! warmup 120 フレームを破棄し、600 フレーム（約 10 秒 @ 60Hz）の間隔から p50 / p95 / max /
-//! 16.6ms 超過率を算出する（[`summarize`]）。判定は「p95 が 16.6ms 以内かつ超過率 5% 未満」（REQ-5）。
+//! 16.6ms 超過率を算出する（`summarize`）。判定は「p95 が 16.6ms 以内かつ超過率 5% 未満」（REQ-5）。
 //!
-//! 結果は 3 経路（[`FrameMetricsApp::on_measurement_complete`]）: (a) 画面内オーバーレイ（`egui::Window`、
+//! 結果は 3 経路（`FrameMetricsApp::on_measurement_complete`）: (a) 画面内オーバーレイ（`egui::Window`、
 //! 実機スクリーンショット用）、(b) stderr の 1 行 `FANDHE_FRAME_METRICS=<json>`（`--console` 捕捉用）、
-//! (c) Android のみ `result_path`（`AndroidApp::internal_data_path()` 配下、[`run_android`] が設定）への JSON ファイル。
+//! (c) Android のみ `result_path`（`AndroidApp::internal_data_path()` 配下、`run_android` が設定）への JSON ファイル。
 
 use std::cell::Cell;
 
