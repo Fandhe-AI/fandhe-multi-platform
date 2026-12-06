@@ -14,7 +14,7 @@ import androidx.car.app.model.Template;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
-// 車載ディスプレイ（Issue #1117、親 #152）の画面。`CarDisplayService` の Session が作り、
+// 車載ディスプレイの画面。`CarDisplayService` の Session が作り、
 // ホスト（Android Auto）が `onGetTemplate` の `PaneTemplate` を描く。見出しと行の title は固定で、
 // 行の本文だけ共通コアの文言に差し替える（テンプレート数の上限に数えられない、公式）。
 // 文言と「現在出ている Screen」は MainActivity ではなくプロセス内 static に置く。Activity が

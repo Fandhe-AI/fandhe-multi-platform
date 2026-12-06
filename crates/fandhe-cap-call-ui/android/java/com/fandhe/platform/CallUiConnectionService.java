@@ -11,7 +11,7 @@ import android.telecom.TelecomManager;
 
 import androidx.annotation.RequiresApi;
 
-// 通話 UI 統合（Issue #278）の self-managed ConnectionService。`CallUiHelper` が
+// 通話 UI 統合の self-managed ConnectionService。`CallUiHelper` が
 // `TelecomManager.addNewIncomingCall` で出した着信を Telecom 経由で受け、`CallConnection` を作る。
 // self-managed では着信 UI を OS が出さないため、`onShowIncomingCallUi` で `CallUiHelper` が着信通知を出す。
 // bind できるのは `BIND_TELECOM_CONNECTION_SERVICE` を持つ Telecom だけ（マニフェスト参照）。

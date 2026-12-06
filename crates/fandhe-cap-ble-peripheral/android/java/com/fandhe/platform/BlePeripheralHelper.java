@@ -39,7 +39,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 
-// BLE の周辺機器役（Issue #1123、親 #164 の b-android）の Android 実装ヘルパー。固定の GATT サービス 1 つと
+// BLE の周辺機器役の Android 実装ヘルパー。固定の GATT サービス 1 つと
 // 読み取り専用の特性 1 つを公開し、アドバタイズする。書き込み・通知・ペアリング・背景でのアドバタイズは範囲外。
 // Activity ごとに 1 つ、`BlePeripheralLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。
 // Rust の `fandhe-cap-ble-peripheral`（`src/android.rs`）が static の `start`（開始）と `stop`（停止）（第 1 引数は Activity、第 2 引数は開始の番号 token）を JNI で呼び、事象は native 2 本で返す。

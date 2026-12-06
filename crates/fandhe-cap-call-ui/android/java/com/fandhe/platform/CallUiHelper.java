@@ -34,7 +34,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 通話 UI 統合（Issue #278、親 #87、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// 通話 UI 統合の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が static の `report(Activity, id)` / `end(Activity, id)` を JNI で呼び、
 // 結果を `nativeOnCallUiEvent` で受ける。Activity への参加は `CallUiLifecycle`（非公開 ContentProvider、
 // `FeatureLifecycleProvider` 継承）が行い、生成時に `attach`、破棄時に `detach` を呼ぶ。Activity ごとの helper は
@@ -46,7 +46,7 @@ import java.util.WeakHashMap;
 // 状態は static に置き、main looper の上だけで読み書きする（`ScreenCaptureService.active` と同型）。
 // 確定は `finish` / `answered` の 1 か所に集め、状態を確定してから Rust へ届ける（契約表 2）。
 //
-// 通知の許可待ち（Issue #287）: API 33+ で未許可なら、前景のときだけ許可ダイアログを出し、
+// 通知の許可待ち: API 33+ で未許可なら、前景のときだけ許可ダイアログを出し、
 // `EVENT_PERMISSION_REQUESTED` を届けて結果を待つ。許可なら `EVENT_PERMISSION_GRANTED` を届けてから
 // 着信を出し、拒否なら権限不足で確定する。待つ相手は `permissionId`（現在の通話と同じ id）だけで、
 // `close`（取り消し・差し替え・破棄）で外し、Rust が許可を受け付けなければ（期限後）閉じるため、

@@ -9,7 +9,7 @@ import androidx.car.app.Screen;
 import androidx.car.app.Session;
 import androidx.car.app.validation.HostValidator;
 
-// 車載ディスプレイ（Issue #1117、親 #152）の `CarAppService`。AndroidManifest の exported な
+// 車載ディスプレイの `CarAppService`。AndroidManifest の exported な
 // `<service>` で宣言され、Android Auto のホストが bind する。exported のため接続元は
 // `createHostValidator` で絞る（debuggable だけ全ホストを許し、それ以外は同梱の許可リスト）。
 // 文言の受け渡しは MainActivity とは独立したプロセス内 static（`CarDisplayScreen`）で行う。

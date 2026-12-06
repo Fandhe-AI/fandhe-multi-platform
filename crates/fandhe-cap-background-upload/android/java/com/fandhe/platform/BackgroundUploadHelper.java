@@ -26,11 +26,11 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutionException;
 
-// OS 管理のバックグラウンド送信（Issue #837、親 #170）の Android 実装ヘルパー。
-// `BackgroundUploadLifecycle`（非公開 provider、Issue #1333）が Activity ごとに生成して `HELPERS` に持つ（Rust の
+// OS 管理のバックグラウンド送信の Android 実装ヘルパー。
+// `BackgroundUploadLifecycle`（非公開 provider）が Activity ごとに生成して `HELPERS` に持つ。Rust の
 // `crates/fandhe-cap-background-upload/src/android.rs` がドライバの直列ワーカースレッドから static の `start` / `cancel` /
-// `status` / `observe` を同期 JNI で呼ぶ。利用者の `MainActivity` に受け口は要らない）。Helper が無い（生成前・破棄後）要求は
-// 成功にも待ちにもせず失敗（start=3・cancel=1・status=null・observe=1）で確定する。
+// `status` / `observe` を同期 JNI で呼ぶ。Helper が無い（生成前・破棄後）要求は成功にも待ちにもせず失敗
+// （start=3・cancel=1・status=null・observe=1）で確定する。
 //
 // 戻り値のコードの SSOT はここで、Rust 側が同じ値で解釈する。
 //   start  : 0=OK / 2=ファイルを用意できない / 3=開始失敗
@@ -46,8 +46,8 @@ import java.util.concurrent.ExecutionException;
 //
 // 状態の SSOT は WorkManager。アプリが持つのは SharedPreferences の「今の要求の UUID」1 つだけで、
 // `getWorkInfosForUniqueWork` が REPLACE で置き換えた前の世代の履歴も返すため、UUID の一致する
-// WorkInfo だけを使う（契約表 2。PR #1052 の教訓）。転送の持ち主は OS で、Activity の再生成を
-// またいで続けるのが目的なので onDestroy では取り消さない。
+// WorkInfo だけを使う（契約表 2）。転送の持ち主は OS で、Activity の再生成をまたいで続けるのが目的なので
+// onDestroy では取り消さない。
 //
 // 合図: LiveData（getWorkInfosForUniqueWorkLiveData）の変化で Rust の「読み直せ」を呼ぶだけで、
 // 状態は運ばない。Activity の作り直しでは新しいインスタンスが onCreate で登録し直す（Rust の
@@ -83,7 +83,6 @@ final class BackgroundUploadHelper {
 
     // Activity の生成時（`BackgroundUploadLifecycle.onHostCreated`、`Activity.onCreate` の中・main thread）。
     // 作り直し後の新しいインスタンスで、合図が要る状態なら登録し直す（Rust の `set_signal` はプロセスにつき 1 回のため）。
-    // 従来は `MainActivity.onCreate` が `super.onCreate` の後に呼んでいたが、本経路は `super.onCreate` の中で届く。
     static void attach(ComponentActivity activity) {
         BackgroundUploadHelper helper = new BackgroundUploadHelper(activity);
         HELPERS.put(activity, helper);
@@ -117,7 +116,7 @@ final class BackgroundUploadHelper {
 
     // WorkManager の Operation の確定を待つ（ワーカースレッドから呼ぶため、無期限に待っても画面は固まらない）。
     // 割込みでも中断せず確定まで待ち、割込み状態は最後に戻す。戻り値: 0 = 成功、1 = 失敗。
-    // ponytail: background-task の `MainActivity.awaitOperation`（#1347 で `BackgroundTaskHelper` へ移る）と同じ内容の写し。
+    // ponytail: background-task の `BackgroundTaskHelper.awaitOperation` と同じ内容の写し。
     // WorkManager の共通部品が要る機能が 3 つ目になったとき一本化する。
     private static int awaitOperation(androidx.work.Operation operation) {
         boolean interrupted = false;

@@ -11,7 +11,7 @@ import androidx.fragment.app.FragmentActivity;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 生体認証（Issue #908）の Android 実装ヘルパー。`BiometricAuthLifecycle` が Activity ごとに生成する
+// 生体認証の Android 実装ヘルパー。`BiometricAuthLifecycle` が Activity ごとに生成する
 // （Rust の `fandhe-cap-biometric-auth/src/android.rs` が static メソッド `request(Activity, long, String)` を JNI で呼び、
 // 結果を `nativeOnBiometricResult` で受ける）。画面の経路は `BiometricAuth` trait を通らない（pull 型 bridge）。公開入口も同じ要求 id の追跡を使う。
 //
@@ -38,9 +38,8 @@ import java.util.WeakHashMap;
 // UI スレッドで読み書きする。`promptId` は JNI を呼ぶスレッド（`request`）からも書くため volatile。
 //
 // 前面判定: `BiometricPrompt.authenticate` は `onSaveInstanceState` 済み（state-save 後）に呼ぶと例外もコールバックも
-// 無しで打ち切られる（codex-review P1 指摘、PR #917）。`resumed` は `onHostResumed` で true、`onHostPaused` で false にする
-// （`Activity.onPause` は `onSaveInstanceState` より必ず先に走る）。従来の `MainActivity.activityResumed` と同じ判定で、
-// 届く位置だけが `super.onResume()` / `super.onPause()` の内側になる点が違う。
+// 無しで打ち切られる。`resumed` は `onHostResumed` で true、`onHostPaused` で false にする（`Activity.onPause` は
+// `onSaveInstanceState` より必ず先に走る）。どちらも `super.onResume()` / `super.onPause()` の内側で届く。
 final class BiometricAuthHelper {
     private static native void nativeOnBiometricResult(long requestId, int code);
 
