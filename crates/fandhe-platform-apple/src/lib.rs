@@ -10,7 +10,7 @@
 //! - [`app_group_id`]・`macos_app_group_dir`: 拡張を持つ機能（home-widget・quick-settings-tile）が共有する
 //!   App Group の ID / コンテナパスの組み立てと Team ID 検証。
 //!
-//! - [`ios_scene_install`]（iOS）: UIScene 化シム `ios/fandhe_ios_scene.m` を有効にする。
+//! - `ios_scene_install`（iOS）: UIScene 化シム `ios/fandhe_ios_scene.m` を有効にする。
 //!   Info.plist の `UIApplicationSceneManifest` が名指す `FandheSceneDelegate` はレンダラに依存せず、
 //!   外部ディスプレイ・URL・ショートカットの通知を受ける機能 crate が本 crate に依存するため、ここに置く。
 //!   winit が scene に対応（upstream #4723）したら削除する。

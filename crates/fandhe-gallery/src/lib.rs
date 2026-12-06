@@ -2,9 +2,9 @@
 //!
 //! 位置づけ（`docs/architecture/consumer-app-structure.md` §3、TASK-21.2）:
 //! 画面の登録（[`screens`]）と、各 OS の最終成果物を持つ。各 OS の入口は `#[fandhe::main]` が
-//! 本ファイルの [`app`] から生成する（利用者のアプリと同じ形）。
+//! 本ファイルの `app` から生成する（利用者のアプリと同じ形）。
 //!
-//! - デスクトップ・iOS の実行体: `main.rs`（bin `fandhe-gallery-desktop`）が生成された [`main`] を呼ぶ
+//! - デスクトップ・iOS の実行体: `main.rs`（bin `fandhe-gallery-desktop`）が生成された `main` を呼ぶ
 //! - Android の cdylib: 生成された `android_main`
 //! - Web の wasm cdylib: 生成された `#[wasm_bindgen(start)]`
 //!

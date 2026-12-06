@@ -166,7 +166,7 @@ pub fn import_link_args(links: &str) {
 ///
 /// `frameworks` はその `.m` が `#import` する framework を完全に書く。
 ///
-/// docs.rs のビルドでは何もしない（[`is_docs_rs`]）。
+/// docs.rs のビルドでは何もしない（`is_docs_rs`）。
 ///
 /// # Panics
 ///
@@ -266,7 +266,7 @@ fn swift_target(target: &str) -> Option<(&'static str, &'static str, &'static st
 /// `spec.weak` が `true` の framework は弱リンクにする。SDK に無い場合（古い Xcode）は
 /// リンクしない（Swift 側の `canImport` が不成立で Unsupported 経路になるため）。
 /// Apple ツール（`xcrun`）が無いホストでは警告を出してスキップする（型検査専用。リンクは失敗する）。
-/// `spec.require_env`=1（本番・配布ビルド）ではスキップせず panic する。docs.rs のビルドでは何もしない（[`is_docs_rs`]）。
+/// `spec.require_env`=1（本番・配布ビルド）ではスキップせず panic する。docs.rs のビルドでは何もしない（`is_docs_rs`）。
 ///
 /// `rustc-link-arg`（弱リンク・`-rpath`・clang_rt）を出すため、依存元へは自動では伝わらない
 /// （モジュール doc の「制約」）。[`export_link_args`] 用にも記録する。
