@@ -1,6 +1,6 @@
-//! Phase 11 の拡充ループ（親 #125）型サンプル「無操作時間の検知」（Issue #631）。
+//! 型サンプル「無操作時間の検知」。
 //! `FANDHE_PROXY_APP=user_idle_show` で選ばれ、`fandhe-gallery` の `screens/registry.rs` の
-//! `effect` 区画（native）と `fandhe-web-dom`（Web、#632）から呼ばれる。
+//! `effect` 区画（native）と `fandhe-web-dom`（Web）から呼ばれる。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。native は
 //! `fandhe-cap-user-idle` の `driver.rs` が 1 秒間隔で最後の入力からの経過秒を読み、
@@ -9,7 +9,7 @@
 //! [`pending_request`] / [`finish_request`]）で、世代を照合して古い完了を捨てる。pagehide /
 //! bfcache 復帰は [`pause_web`] / [`resume_web`] で扱う。
 //!
-//! 全対象 OS の状態・定数・文言をここで確定済みで、後続の Web 実装（#632）は本画面を触らない。
+//! 全対象 OS の状態・定数・文言をここで確定済みで、Web 実装は本画面を触らない。
 //!
 //! 嘘の「操作中」を出さない: 未読み取り・失敗・非対応・許可なし・一時停止では、前回の値を残さず
 //! 「判定できません」と出す。しきい値は [`IDLE_THRESHOLD`] 以上（`>=`）で「離席中」とする
@@ -20,7 +20,7 @@ use std::time::Duration;
 use crate::{Screen, WidgetId};
 
 /// 離席中とみなすしきい値の SSOT。Web の `start({threshold})` の下限（60,000 ms）にそろえ、
-/// #632 はこの値の ms を渡す。
+/// Web 実装はこの値の ms を渡す。
 pub const IDLE_THRESHOLD: Duration = Duration::from_secs(60);
 /// 題名。
 pub const TITLE: &str = "無操作時間の検知";
@@ -116,7 +116,7 @@ pub struct UserIdleShowState {
     pub is_web: bool,
 }
 
-/// Web の要求の種別（#632 が `pending_request` で観測する）。
+/// Web の要求の種別（Web 実装が `pending_request` で観測する）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WebRequestKind {
     /// `requestPermission()` + `start()`。

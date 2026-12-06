@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1135）型サンプル「画面の録画・キャプチャ」（Issue #1335）。
+//! 型サンプル「画面の録画・キャプチャ」。
 //! 「録画開始」→ 録画中（経過秒数）→「停止」または [`MAX_CAPTURE_MS`] 到達で自動停止 →
 //! 結果（バイト数・mime・録画時間）または失敗理由・Unsupported を表示する 1 画面。
 //! `FANDHE_PROXY_APP=screen_capture` で選ばれ、`fandhe-gallery` の `screens/registry.rs`
@@ -9,7 +9,7 @@
 //! [`take_start_request`] / [`take_stop_request`] で要求を観測し、[`finish_capture`] で
 //! 結果を注入する（`mic_record` と同型の pull 型）。
 //!
-//! 文言・定数は全 OS 分（Web 固有の案内を含む）をここで持つ。後続 OS の実装はこの画面を
+//! 文言・定数は全 OS 分（Web 固有の案内を含む）をここで持つ。OS 別の実装はこの画面を
 //! 触らない。
 //!
 //! ```text

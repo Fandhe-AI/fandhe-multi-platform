@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #139）型サンプル「クイック設定タイル・コントロール」（Issue #719）。
+//! 型サンプル「クイック設定タイル・コントロール」。
 //! OS のシステム UI に置いた 1 操作のボタンが押された回数を表示する 1 画面。
 //! `FANDHE_PROXY_APP=quick_settings_tile_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -11,7 +11,7 @@
 //!
 //! 全対象 OS（macOS・Android）分の状態・定数・文言を本モジュールで持つ。本機能には操作ボタンが
 //! 無く（追加はユーザーが OS の UI から行う）、OS ごとの差は [`TileGuide`] の案内文言だけなので、
-//! 後続の OS 別の子 issue はこのファイルに触れない。「0 回」「読み出せない」「未対応」は別の
+//! OS 別の実装はこのファイルに触れない。「0 回」「読み出せない」「未対応」は別の
 //! 状態で、文言も分ける。読み出せない理由（パス・OS の文言）は表示しない。
 
 use crate::Screen;
@@ -20,7 +20,7 @@ use crate::Screen;
 /// FandheCountControl.swift` の `ControlWidget` の表示名と一致させる（双方のコメントで相互参照する）。
 pub const CONTROL_TITLE: &str = "Fandhe カウント";
 
-/// Android のクイック設定タイル名。後続の b-android が `strings.xml` / Manifest のラベルに使う。
+/// Android のクイック設定タイル名。Android 側が `strings.xml` / Manifest のラベルに使う。
 pub const TILE_LABEL: &str = "Fandhe カウント";
 
 /// 追加方法の案内の種別。effect ドライバが一度だけ注入する。

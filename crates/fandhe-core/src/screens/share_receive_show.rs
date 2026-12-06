@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #122）型サンプル「共有の受け取り」（Issue #606）。
+//! 型サンプル「共有の受け取り」。
 //! `FANDHE_PROXY_APP=share_receive_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod share_receive_show;` と対）。
@@ -9,7 +9,7 @@
 //!
 //! 全対象 OS（macOS・Android・Web）分の状態・定数・文言を本モジュールで持つ。本機能には
 //! OS 固有の登録・解除ボタンが無く（macOS は plist、Android・Web は manifest の宣言で済む）、
-//! OS ごとの差は [`ShareGuide`] の案内文言だけなので、後続の OS 別の子 issue はこのファイルに
+//! OS ごとの差は [`ShareGuide`] の案内文言だけなので、OS 別の実装はこのファイルに
 //! 触れない。「使えない」と「まだ届いていない」は別の状態で、文言も分ける。
 //! 弾いた入力は中身を表示せず件数だけ出す。
 

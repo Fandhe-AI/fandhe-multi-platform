@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #183）「システムの効果音・ビープ」（Issue #939）。
+//! 型サンプル「システムの効果音・ビープ」。
 //! 「ビープ」ボタン → OS 標準の警告音を 1 回要求し、結果（OS に渡した / 鳴らされなかった /
 //! 非対応 / 失敗）を表示する 1 画面。`FANDHE_PROXY_APP=system_sound_beep` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる。

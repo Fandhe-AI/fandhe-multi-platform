@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #192）型サンプル「接続した機器からの取り込み」（Issue #981）。
+//! 型サンプル「接続した機器からの取り込み」。
 //! USB 等で接続したカメラ機器・スキャナーから画像を 1 枚取り込み、表示する 1 画面。
 //! `FANDHE_PROXY_APP=scanner_devices_import` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-scanner-devices` の `driver`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_import`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の子 issue（#982〜#984）はこのファイルを触らない。
+//! ここで定義するため、OS 別の実装はこのファイルを触らない。
 //!
 //! キャンセルという結果は無い（OS の選択 UI を出さない。契約表 10）。機器名・画像の中身・OS の
 //! エラー文は画面に出さない（契約表 8）。画像の画素は持たず、`image_store` への識別子だけを持つ。

@@ -1,14 +1,14 @@
-//! Phase 10（親 #827）型サンプル「傾きで玉が転がる」（Issue #830）。
+//! 型サンプル「傾きで玉が転がる」。
 //! `FANDHE_PROXY_APP=tilt_ball` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼び出される（`screens/mod.rs` の `pub mod tilt_ball;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節の制約どおり）。物理更新（[`step`]）は純関数で
 //! テスト可能にし、傾きセンサ値の取得・供給は `fandhe_cap_tilt_motion::driver`
-//! （Mac は `DummyMotion` へスライダーが書き込む、実機は #831/#832 が push する）が
+//! （Mac は `DummyMotion` へスライダーが書き込む、実機は OS 側の実装が値を供給する）が
 //! 毎フレーム [`step`] を呼び出す effect ドライバとして担う。
 //!
-//! # 座標系（#831/#832 が実機の軸を合わせる基準）
+//! # 座標系（実機の軸を合わせる基準）
 //!
 //! キャンバス左上原点、x は右方向・y は下方向が正。`tilt.0 > 0.0` で玉は右へ、
 //! `tilt.1 > 0.0` で玉は下へ加速する。玉は盤面の縁（`[BALL_RADIUS, FIELD_SIZE -
@@ -38,7 +38,7 @@ const CANVAS_ID: WidgetId = WidgetId::from_raw(1);
 const TILT_X_SLIDER_ID: WidgetId = WidgetId::from_raw(2);
 const TILT_Y_SLIDER_ID: WidgetId = WidgetId::from_raw(3);
 
-/// センサ取得状況（Issue #989）。egui 経路（macOS/Windows のスライダー・iOS/Android の
+/// センサ取得状況。egui 経路（macOS/Windows のスライダー・iOS/Android の
 /// 実センサ）は常に値を持てるため既定 `Live` のまま挙動が変わらない。Web はセンサ無し・
 /// 許可拒否・無応答を `Unavailable` へ、取得試行中を `Waiting` へ明示することで、
 /// 0 の傾きを成功値として出さない（device-bridge-contracts.md 6「嘘の成功」）。

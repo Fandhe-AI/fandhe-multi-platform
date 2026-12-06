@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #189）型サンプル「無線の状態と切り替え」（Issue #972）。
+//! 型サンプル「無線の状態と切り替え」。
 //! Wi-Fi・Bluetooth の 2 行それぞれに「状態を読む」「オンにする」「オフにする」を置き、押すと 1 回だけ
 //! OS に問い合わせ・要求して結果を出す 1 画面。`FANDHE_PROXY_APP=radio_control_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! OS 呼び出しは `fandhe-cap-radio-control` の `driver` が [`take_request`] で要求を観測し
 //! [`finish_read`] / [`finish_switch`] で結果を注入する（`wifi_connect_show.rs` と同型）。
 //!
-//! 全対象 OS（macOS / Windows / Android）の状態・文言をここで確定済みで、後続の OS 実装は本画面を
+//! 全対象 OS（macOS / Windows / Android）の状態・文言をここで確定済みで、OS 実装は本画面を
 //! 触らない。ボタンは全 OS で同じで、事前判定で隠さない。起動時には何もしない。購読もしない。
 //!
 //! 切り替えの結果（[`Switched`]）は「結果の文言」と「読み直した状態」を並べて出す。`Accepted` /
