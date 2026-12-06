@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 端末機能 1 件の「人手の確認」issue を 1 回だけ起票して番号を出す（Issue #1107）。
+ * 端末機能 1 件の「人手の確認」issue を 1 回だけ起票して番号を出す。
  *
  * expand-capability の Step 7 から呼ばれる。確認用 issue は親を持たず機能 issue の子にもしない
  * （verify-close が確認を待って機能のクローズを止めないため）。`device-check-pending` ラベルと本文先頭の

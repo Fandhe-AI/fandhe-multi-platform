@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 端末機能 1 件の「子 issue」（層ごとの実装 issue）をまとめて起票し、親 issue の sub_issues に付ける（Issue #1107）。
+ * 端末機能 1 件の「子 issue」（層ごとの実装 issue）をまとめて起票し、親 issue の sub_issues に付ける。
  *
  * expand-capability の Step 2 から呼ばれる。確認用 issue は作らない（先に human-check-issue.mjs を呼ぶ運用）。
  * 層の分け方（(c) を (a) へ併合する・Windows を分ける等）はここでは判断せず、--layout で受け取る。

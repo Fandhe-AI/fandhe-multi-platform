@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OS 管理のバックグラウンド送信（background-upload、Issue #835）の確認用の受け口。
+// OS 管理のバックグラウンド送信（background-upload）の確認用の受け口。
 // 開発・実機確認専用の道具で、配布物ではない。Node 標準のみを使い、npm 依存を足さない。
 //
 // 使い方:

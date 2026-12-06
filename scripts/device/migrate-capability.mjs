@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 端末機能 1 件を `fandhe-egui-proxy` / `fandhe-device` から機能 crate `crates/fandhe-cap-<id>` へ移す作業の道具（Issue #1183）。
+ * 端末機能 1 件を `fandhe-egui-proxy` / `fandhe-device` から機能 crate `crates/fandhe-cap-<id>` へ移す作業の道具。
  * 手順は docs/operations/capability-crate-migration.md。機能 crate の構成の正は docs/architecture/consumer-app-structure.md。
  *
  * 使い方:
@@ -266,7 +266,7 @@ export function replaceBlock(text, n, makeLines) {
 }
 
 export const depLines = (ids) => (ind) => ids.map((id) => `${ind}fandhe-cap-${id} = { path = "../fandhe-cap-${id}" }`);
-/** 入口 crate `fandhe` の全機能の feature（gallery の入口が全機能の起動前の登録・終了処理を行うため、#1200）。 */
+/** 入口 crate `fandhe` の全機能の feature（gallery の入口が全機能の起動前の登録・終了処理を行うため）。 */
 export const fandheFeatureLines = (ids) => (ind) => [`${ind}fandhe = { path = "../fandhe", features = [`, ...ids.map((id) => `${ind}    "${id}",`), `${ind}] }`];
 // ---- 実体 ----
 

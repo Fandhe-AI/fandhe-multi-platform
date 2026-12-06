@@ -1,5 +1,5 @@
 /**
- * Issue #948・#1719 の自己検査。checkImplPaths が「実在しない impl パス」と、
+ * 自己検査。checkImplPaths が「実在しない impl パス」と、
  * joinDeclarations / permText が対応表と crate 宣言の結合を検出して非ゼロ終了相当
  * （エラー配列が空でない）になることを確認する。fixture は一時ディレクトリに作り、
  * リポジトリには置かない。
@@ -94,7 +94,7 @@ test("badUrls: https 以外の url（大文字 scheme・非文字列を含む）
   assert.deepEqual(badUrls({ url: [1] }), [1]);
 });
 
-// --- 段階（Issue #1719。docs/architecture/capability-support-tiers.md §4・§6） ---
+// --- 段階（docs/architecture/capability-support-tiers.md §4・§6） ---
 
 test("tierOf: verified=true 以外は Tier 1 にならず、CI 検査なしは Tier 1・2 にならず、done 以外は段階なし", () => {
   for (const status of ["done", "possible", "no", "n-a", "unrated"]) {

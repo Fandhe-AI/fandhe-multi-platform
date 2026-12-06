@@ -1,5 +1,5 @@
 /**
- * migrate-capability.mjs の自己検査（Issue #1183）。純関数（名前変換・移動先・書き換え・目印ブロック）だけを確かめる。
+ * migrate-capability.mjs の自己検査。純関数（名前変換・移動先・書き換え・目印ブロック）だけを確かめる。
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
