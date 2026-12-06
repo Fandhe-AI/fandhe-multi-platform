@@ -2,7 +2,7 @@
 //! Android は WorkManager、iOS は BGTaskScheduler、macOS は NSBackgroundActivityScheduler、Windows は Task Scheduler 2.0。
 //! Web は Background Synchronization API と IndexedDB（`web.rs`、専用の Service Worker は `web/background-task-sw.js`。契約は
 //! `contract` の「Web（wasm32）」）。呼び出し元は `fandhe-gallery` の画面登録・`fandhe-web-dom` の DOM 出力（`background_task_effect`）と、起動時の入口
-//! （Windows の [`parse_scheduled_args`] / [`run_scheduled`]、iOS の [`register`]）。実行記録の保存先は
+//! （Windows の `parse_scheduled_args` / `run_scheduled`、iOS の `register`）。実行記録の保存先は
 //! `fandhe-cap-local-storage-kv` の `data_dir()`（Java の Worker が書く場所と一致させる）。
 //!
 //! 守る範囲: 保存失敗・読み出し失敗を「未実行」へ畳まないこと、二重予約は置き換えること、時刻の新しい記録を残すこと。
@@ -35,8 +35,6 @@
 #[cfg(target_os = "android")]
 mod android;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(any(target_os = "ios", test))]
