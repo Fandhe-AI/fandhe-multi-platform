@@ -1,4 +1,4 @@
-// TASK-5.1（REQ-5 / M4、Issue #236）: Android コールドスタート計測用ネイティブ SDK
+// TASK-5.1（REQ-5 / M4）: Android コールドスタート計測用ネイティブ SDK
 // 比較アプリ（Jetpack Compose）の独立 Gradle プロジェクト設定。
 //
 // `platforms/android/`（fandhe 実装、TASK-11.2-S2）とは独立したプロジェクトとして

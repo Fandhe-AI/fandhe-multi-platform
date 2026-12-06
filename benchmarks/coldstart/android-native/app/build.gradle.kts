@@ -1,4 +1,4 @@
-// Android アプリモジュール（TASK-5.1 / REQ-5、Issue #236）。
+// Android アプリモジュール（TASK-5.1 / REQ-5）。
 //
 // `fandhe_core::sample_screen()`（テキスト・テキスト入力・ボタン 2 種・リストの
 // 6 要素構成、`crates/fandhe-core/src/ui/sample.rs`）と同一機能を Jetpack Compose で
@@ -49,7 +49,7 @@ android {
             // debuggable=false による起動オーバーヘッドを排除する（計測の公平性、
             // scripts/android/measure-cold-start.sh フェーズ 3 のコメント参照）。
             // 未署名 APK は `adb install` が INSTALL_PARSE_FAILED_NO_CERTIFICATES で
-            // 拒否するため実機計測に使えない（Review 指摘対応）。AGP 既定の
+            // 拒否するため実機計測に使えない。AGP 既定の
             // debug signingConfig（`~/.android/debug.keystore`、開発用固定鍵）で
             // 署名することで、`debuggable=false` は維持したまま `adb install`
             // 可能にする（本アプリは計測専用フィクスチャでありストア配布物では
@@ -71,7 +71,7 @@ android {
 
 dependencies {
     // Compose BOM は scripts/android/versions.env の COMPOSE_BOM_VERSION（TASK-5.2 /
-    // Issue #237 で導入した Compose 比較アプリ用 SSOT）と一致させる（Bugbot 指摘対応）。
+    // Compose 比較アプリ用の SSOT）と一致させる。
     val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
     implementation(composeBom)
 

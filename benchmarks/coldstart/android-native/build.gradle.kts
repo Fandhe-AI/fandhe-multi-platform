@@ -1,10 +1,10 @@
-// ルートビルドスクリプト（TASK-5.1 / REQ-5、Issue #236）。
+// ルートビルドスクリプト（TASK-5.1 / REQ-5）。
 //
 // AGP バージョンは `scripts/android/versions.env` の AGP_VERSION と一致させる
 // （fandhe 実装（platforms/android）と同一 AGP で計測条件を揃えるため）。
 // Kotlin / Compose コンパイラプラグインのバージョンも同ファイルの
-// KOTLIN_VERSION（TASK-5.2 / Issue #237 で導入した Compose 比較アプリ用 SSOT）に
-// 揃える（Bugbot 指摘対応。二重管理を避けるため本比較アプリ（TASK-5.1）でも
+// KOTLIN_VERSION（TASK-5.2 の Compose 比較アプリ用 SSOT）に
+// 揃える（二重管理を避けるため本比較アプリ（TASK-5.1）でも
 // 同一 SSOT を参照する）。
 //
 // 選定根拠（取得日 2026-08-01）:

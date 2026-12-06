@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * TASK-5.1（REQ-5 / M4、Issue #236）: Android コールドスタート計測用ネイティブ SDK
+ * TASK-5.1（REQ-5 / M4）: Android コールドスタート計測用ネイティブ SDK
  * 比較アプリのエントリ Activity。
  *
  * `fandhe_core::sample_screen()`（`crates/fandhe-core/src/ui/sample.rs`）と同一の
