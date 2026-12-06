@@ -1,5 +1,5 @@
 //! Windows 向けカスタム URL scheme 受信。`driver::platform_url_scheme` の Windows 分岐と
-//! `fandhe-gallery` の `main.rs`（起動時の [`win::startup`]）から使われる。
+//! `fandhe-gallery` の `main.rs`（起動時の `win::startup`）から使われる。
 //! macOS の本 crate の `apple.rs` と同じく、検査・保持は共通側の
 //! `crate::contract::UrlInbox` に任せ、本モジュールは「Windows 固有の届き方」だけを持つ。
 //!
@@ -7,7 +7,7 @@
 //!
 //! Windows には Info.plist に当たる宣言がないため、次の 3 つを自前で用意する。
 //!
-//! 1. **登録**（[`win::register`] / [`win::unregister`]）: `HKCU\Software\Classes\fandhe` に
+//! 1. **登録**（`win::register` / `win::unregister`）: `HKCU\Software\Classes\fandhe` に
 //!    既定値 `URL:fandhe Protocol`・値 `URL Protocol`（空文字）・`shell\open\command` の既定値
 //!    `"<exe>" "%1"` を書く。起動のたびに黙って書かず、型サンプル画面のボタン操作で登録・解除する。
 //!    HKCU のみのため管理者権限は要らない
@@ -16,7 +16,7 @@
 //!    URL 中の `"` や引用符直前の `\` を消費して値を変えるため、引数解析前の生コマンドライン
 //!    （`GetCommandLineW`）が [`launch_unaltered`] を満たさない起動は拒否として数える
 //!    （`fandhe://a"b` が `fandhe://ab` として通るのを防ぐ）
-//! 3. **起動済みの場合の転送**（[`win::startup`]）: 名前付き mutex で既存インスタンスを見つけ、
+//! 3. **起動済みの場合の転送**（`win::startup`）: 名前付き mutex で既存インスタンスを見つけ、
 //!    named pipe で URL を送って新プロセスを終了する。pipe は先頭 1 バイトの種別（`U`=URL、
 //!    `F`=ファイル。file-association が相乗りする。`FileRoute` の口で登録され、本 crate は file-association へ依存しない）
 //!    で多重化する。
@@ -29,7 +29,7 @@
 //! 守らない: 同一ユーザー・同一セッションの別プロセスによる pipe の占有や妨害（同じ信頼境界）、
 //! セッション間の転送、他アプリが同じ scheme を登録した場合の上書き。
 //!
-//! URL は秘密値を含みうるためログ・エラー文言へ出さない。`unsafe` は [`win`] に閉じ、各呼び出しに
+//! URL は秘密値を含みうるためログ・エラー文言へ出さない。`unsafe` は `win` に閉じ、各呼び出しに
 //! `// SAFETY:` を付ける。純関数は全 OS でコンパイルしホストの `cargo test` で検査する。
 
 use std::ffi::OsString;

@@ -10,7 +10,7 @@
 //! 処理完了を、いずれも期限無しで待つ（同モジュール doc「待ち時間切れを持たない理由」参照）。
 //! macOS 実装（`apple.rs`）は AppKit のため main thread 必須だが、`.m` 側が `dispatch_sync` で main へ寄せる
 //! （`fandhe_apple_system_tray.m` 冒頭コメント参照）ため、呼び出し元は main でなくてよい。
-//! これらの待ちを UI スレッド（[`drive`] の呼び出し元）で行うと UI 全体が固まるため、`fandhe-cap-notification` の
+//! これらの待ちを UI スレッド（`drive` の呼び出し元）で行うと UI 全体が固まるため、`fandhe-cap-notification` の
 //! `driver.rs::drive` と同型に `std::thread::spawn` した作業スレッドへ OS 呼び出し（`tray.show`/`tray.hide`）を
 //! 逃がし、結果を `sender.send(...)` で返す。
 //!
@@ -65,7 +65,7 @@ fn to_hide_result(outcome: HideOutcome) -> HideResult {
 /// 現在のプラットフォームに応じた `SystemTray` 実装を返す。macOS/Windows 以外
 /// （Linux・Web・iOS・Android、対応表 `system-tray.json` で `n-a`）は
 /// `UnsupportedSystemTray` 固定（`fandhe-cap-gamepad` の `platform_gamepad` と同型の cfg
-/// カスケード）。`Arc` で返すのは [`drive`] が `show`/`hide` を作業スレッドへ
+/// カスケード）。`Arc` で返すのは `drive` が `show`/`hide` を作業スレッドへ
 /// 逃がすため（`'static` 参照ではなく `std::thread::spawn` へ move できる所有権が
 /// 要る、`fandhe-cap-notification` の `driver.rs::implementation` と同型）。
 pub fn platform_system_tray() -> Arc<dyn SystemTray> {

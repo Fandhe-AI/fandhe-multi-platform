@@ -7,9 +7,9 @@
 //!
 //! | OS | 経路 |
 //! |---|---|
-//! | macOS | 同期（egui の update は main スレッド）。[`crate::macos`] |
-//! | Windows | 同期（UI スレッドで `SystemParametersInfoW` を 1 回）。[`crate::windows`] |
-//! | Android | コールバック型。pull 型 [`bridge`] + [`crate::android::begin_set`] |
+//! | macOS | 同期（egui の update は main スレッド）。`crate::macos` |
+//! | Windows | 同期（UI スレッドで `SystemParametersInfoW` を 1 回）。`crate::windows` |
+//! | Android | コールバック型。pull 型 `bridge` + `crate::android::begin_set` |
 //! | iOS・Linux | `UnsupportedWallpaper`（「この端末では使えません」） |
 
 use crate::contract::WallpaperTarget;

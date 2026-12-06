@@ -51,13 +51,10 @@ mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(any(target_arch = "wasm32", test))]
 mod web;
-/// Windows の起動引数・単一インスタンス転送・レジストリ登録。file-association（Windows）が部品を使うため公開する。
 pub mod windows;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]

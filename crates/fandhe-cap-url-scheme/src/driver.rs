@@ -13,7 +13,7 @@
 //! # 実装のある OS
 //!
 //! macOS・iOS（`apple` mod）、Android（`android` mod）と Windows（`windows` mod）。他 OS は
-//! [`UnsupportedUrlScheme`] 固定で、画面には「未対応」と出る。
+//! `UnsupportedUrlScheme` 固定で、画面には「未対応」と出る。
 //! Web は [`platform_url_scheme`] の wasm32 分岐が本 crate の `web.rs` の実装を返す。
 //! DOM 出力の画面は同名の wasm32 版 `url_scheme_show_effect`（`fandhe_platform_web::Applier` を受け取る）が動かし、
 //! 本ファイルのネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。

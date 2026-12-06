@@ -7,9 +7,9 @@
 //!
 //! # スレッド
 //!
-//! OS の認証 UI は非同期に完了を通知する。結果は pull 型 [`bridge`]（`RequestSlot` の facade）へ
-//! 置き、毎フレームの effect が拾う。OS からの唯一の受け口は [`bridge::complete_from_os`]。
-//! 期限・取り消し・終了はすべて「進行中の 1 件」（[`bridge`] の `ACTIVE`）の判定と更新を同じロックの
+//! OS の認証 UI は非同期に完了を通知する。結果は pull 型 `bridge`（`RequestSlot` の facade）へ
+//! 置き、毎フレームの effect が拾う。OS からの唯一の受け口は `bridge::complete_from_os`。
+//! 期限・取り消し・終了はすべて「進行中の 1 件」（`bridge` の `ACTIVE`）の判定と更新を同じロックの
 //! 内側で行い、ロックを外してから OS のセッションを閉じ、サーバーを止める。
 //!
 //! # OS 別実装の差し込み口
