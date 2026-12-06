@@ -4,7 +4,7 @@ import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 
-// screen-capture が Activity のライフサイクルへ参加するための非公開 ContentProvider（Issue #1257）。
+// screen-capture が Activity のライフサイクルへ参加するための非公開 ContentProvider。
 // 宣言は `fandhe-cap-screen-capture` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 // 実処理は `ScreenCaptureHelper` の `attach` / `detach` に任せる（仕組みは `FeatureLifecycleProvider` 参照）。
 public final class ScreenCaptureLifecycle extends FeatureLifecycleProvider {

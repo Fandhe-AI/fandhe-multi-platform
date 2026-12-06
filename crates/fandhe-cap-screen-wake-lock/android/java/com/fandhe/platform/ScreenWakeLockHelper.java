@@ -11,13 +11,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// 画面スリープ抑止（Issue #1280、親 #1129、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には
+// 画面スリープ抑止の Android 実装ヘルパー。利用者の `MainActivity` には
 // 何も書かせない。Rust の `src/android.rs` が egui スレッドから static の `set(Activity, keep)` /
 // `isHeld(Activity)` を JNI で同期呼び出しする。Activity への参加は `ScreenWakeLockLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が行い、生成時に `attach`、破棄時に `detach` を呼ぶ。
 // Activity ごとの helper は `HELPERS` に持つ（egui スレッドと UI スレッドの両方から触るので同期化し、
 // 破棄時に必ず外す）。表に無い Activity への要求は RESULT_FAILED / false を返す（嘘の成功にしない）。
-//
 //
 // `Window.addFlags/clearFlags(FLAG_KEEP_SCREEN_ON)` は UI スレッドで呼ぶ必要があるため、
 // `set` は `runOnUiThread` へ渡して最長 APPLY_TIMEOUT_MS だけ待つ。Rust 側 `drive` は

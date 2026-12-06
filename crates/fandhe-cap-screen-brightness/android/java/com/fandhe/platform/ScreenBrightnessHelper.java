@@ -11,7 +11,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// 画面輝度の上書き（Issue #635、親 #126）の Android 実装ヘルパー。利用者の Activity には何も書かせない。
+// 画面輝度の上書きの Android 実装ヘルパー。利用者の Activity には何も書かせない。
 // Rust の `src/android.rs` が egui スレッドから static の `set(Activity, float)` / `clear(Activity)` /
 // `read(Activity)` を JNI で同期呼び出しする（Java から Rust への push は無い）。Activity の生成・破棄は
 // `ScreenBrightnessLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が `attach` / `detach` で

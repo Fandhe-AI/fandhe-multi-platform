@@ -10,7 +10,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 傾きセンサ（Issue #831、Phase 10 型サンプル「傾けると玉が転がる」の Android 実センサ経路）の Android 実装ヘルパー。
+// 傾きセンサの Android 実装ヘルパー。
 // Activity ごとに 1 つ、`TiltMotionLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。
 // Rust の `fandhe-cap-tilt-motion`（`src/android.rs`）が、画面が傾きを使うかの判定（`set_screen_active`）と、
 // 重力センサ値の受け口（`nativeOnMotionChanged`）を持つ。Rust から Java へ呼ぶ入口は無い（値は Java から Rust へ push するだけ）。
@@ -27,7 +27,7 @@ final class TiltMotionHelper {
     // `x`, `y`: 重力センサ（TYPE_GRAVITY、無ければ TYPE_ACCELEROMETER）の生値。`rotation`: `Surface.ROTATION_*`。
     private static native void nativeOnMotionChanged(float x, float y, int rotation);
 
-    // 届いていた値を捨てたことにして、センサの有無を Rust へ知らせる（生成時と onPause、#1467）。
+    // 届いていた値を捨てたことにして、センサの有無を Rust へ知らせる（生成時と onPause）。
     // Rust の公開入口は、センサが無ければ Unsupported、値が届くまでは NoReading を返す（(0, 0) を成功にしない）。
     private static native void nativeResetReading(boolean sensorPresent);
 
@@ -84,14 +84,13 @@ final class TiltMotionHelper {
     }
 
     // `TiltMotionLifecycle` から（UI スレッド）。前面へ戻るたびに登録する（`onPause` で解除済みのため）。
-    // `Activity.onResume()` の中、つまり `super.onResume()` の中で届く。従来の `MainActivity` は `super` の後で
-    // 登録していたため、`super` に対する前後だけが違う。
+    // `Activity.onResume()` の中、つまり `super.onResume()` の中で届く。
     static void resumed(Activity activity) {
         TiltMotionHelper helper = HELPERS.get(activity);
         if (helper != null && helper.sensorManager != null && helper.motionSensor != null) {
             boolean registered = helper.sensorManager.registerListener(
                     helper.motionListener, helper.motionSensor, SensorManager.SENSOR_DELAY_GAME);
-            // 登録に失敗すると値は届かないため、NoReading のまま待たせず Unsupported にする（#1467）。
+            // 登録に失敗すると値は届かないため、NoReading のまま待たせず Unsupported にする。
             if (!registered) {
                 nativeResetReading(false);
             }

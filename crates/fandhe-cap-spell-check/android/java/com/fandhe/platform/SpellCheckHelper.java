@@ -20,7 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// スペルチェック（Issue #580、親 #119）の Android 実装ヘルパー。利用者の Activity には何も書かせない。
+// スペルチェックの Android 実装ヘルパー。利用者の Activity には何も書かせない。
 // Rust の `src/android.rs` が static の `request(ComponentActivity, ...)` / `cancel(ComponentActivity, long)` を
 // JNI で呼び、結果を `nativeOnSpellCheckResult` で受ける。Activity の生成・破棄は `SpellCheckLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。

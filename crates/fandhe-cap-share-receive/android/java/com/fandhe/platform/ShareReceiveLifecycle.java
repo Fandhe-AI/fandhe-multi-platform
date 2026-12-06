@@ -4,7 +4,7 @@ import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 
-// share-receive が Activity のライフサイクルへ参加するための非公開 ContentProvider（Issue #1257）。
+// share-receive が Activity のライフサイクルへ参加するための非公開 ContentProvider。
 // 宣言は `fandhe-cap-share-receive` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 // 利用者の `MainActivity` の `onCreate` / `onNewIntent` に `ShareReceiveHelper.deliver` を書かせない。
 //

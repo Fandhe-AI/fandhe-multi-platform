@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-// OS の検索への登録（Issue #562、親 #117 の b-android）の Android 実装ヘルパー。
+// OS の検索への登録の Android 実装ヘルパー。
 // Rust の `crates/fandhe-cap-spotlight-index/src/android.rs` がドライバのワーカースレッドから
 // static の `index` / `removeAll` を同期 JNI で呼ぶ（第 1 引数は Context。先頭で `getApplicationContext()` を取る）。
 // Java から Rust への native コールバックは無く、JNI 署名の照合先は Java の 1 か所だけ。

@@ -18,7 +18,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// スリープ・画面ロック・解除の通知画面（Issue #811、親 #167）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// スリープ・画面ロック・解除の通知画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が static の `start(Activity, long)` / `stop(Activity, long)` / `read(Context)` を JNI で呼び、
 // 出来事を `nativeOnSleepLockEvent` で受ける。Activity の生成・破棄は `SleepLockEventsLifecycle`（非公開 ContentProvider、
 // `FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。Activity ごとの helper は `HELPERS` に持つ

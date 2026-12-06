@@ -9,7 +9,7 @@ import androidx.security.crypto.MasterKey;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 
-// 資格情報保存（Issue #924）の Android 実装。Rust の `fandhe-cap-secure-credential/src/android.rs` が
+// 資格情報保存の Android 実装。Rust の `fandhe-cap-secure-credential/src/android.rs` が
 // static メソッド `request(Context, int, String, String)` を JNI で呼ぶ（Context は Activity を渡し、
 // 先頭で `getApplicationContext()` を取る）。状態は `EncryptedSharedPreferences` の static 1 つだけで、
 // Activity のライフサイクルに参加しないため provider は作らない。
@@ -28,8 +28,8 @@ final class SecureCredentialHelper {
 
     // 保存値に付ける固定プレフィックス。`EncryptedSharedPreferences.getDecryptedObject`
     // （androidx.security:security-crypto の内部実装）は復号後の文字列が `"__NULL__"`
-    // と一致すると null 番兵として扱い、`getString` の戻り値を強制的に null にする
-    // （codex-review 指摘、PR #931）。値が偶然この文字列と一致すると LOAD が `Ok(None)`
+    // と一致すると null 番兵として扱い、`getString` の戻り値を強制的に null にする。
+    // 値が偶然この文字列と一致すると LOAD が `Ok(None)`
     // になり Rust 側の「無い」と区別が付かなくなるため、任意の値が番兵と衝突しない
     // 可逆表現として全値にこのプレフィックスを付けて保存する。
     private static final String SECURE_CREDENTIAL_VALUE_PREFIX = "v1:";
@@ -42,7 +42,7 @@ final class SecureCredentialHelper {
     }
 
     // 読み出し直後に呼ぶ。プレフィックスを検証して外す。プレフィックスが無い値は
-    // 想定外（このプレフィックス方式導入前の値、または外部からの改変）のため
+    // 想定外（プレフィックス無しで保存された値、または外部からの改変）のため
     // 「破損」として `null` ではなく例外で失敗させる。呼び出し元でそのまま
     // `Ok(None)` として扱われる（＝「無い」と誤認される）ことを防ぐ。
     private static String decodeSecureCredentialValue(String stored) {
@@ -93,7 +93,7 @@ final class SecureCredentialHelper {
     //
     // `EncryptedSharedPreferences`（androidx.security:security-crypto）は
     // 1.1.0-alpha07 で全 API が deprecated 済み（Android Keystore 直接利用が
-    // 推奨）だが、動作はするため Issue #924 の明示要件どおり採用する。
+    // 推奨）だが、動作はするため採用する。
     @SuppressWarnings("deprecation")
     static String request(Context activity, int op, String key, String value) {
         // pref キーは `"fandhe." + key`（Apple Keychain 実装の `kSecAttrAccount`
