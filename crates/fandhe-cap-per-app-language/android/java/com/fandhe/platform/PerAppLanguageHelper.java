@@ -7,7 +7,7 @@ import android.os.LocaleList;
 import java.util.Locale;
 
 /**
- * アプリ別の言語設定（Issue #1075、親 #137）の Android ヘルパー。
+ * アプリ別の言語設定の Android ヘルパー。
  *
  * <p>呼び出し元: Rust 側 {@code src/android.rs} が static の {@code read(Context)}（JNI シグネチャ
  * {@code (Landroid/content/Context;)Ljava/lang/String;}）を

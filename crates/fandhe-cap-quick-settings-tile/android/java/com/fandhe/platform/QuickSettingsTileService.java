@@ -2,7 +2,7 @@ package com.fandhe.platform;
 
 import android.service.quicksettings.TileService;
 
-// クイック設定タイル（Issue #720、親 #139）の `TileService`。AndroidManifest の `<service>`
+// クイック設定タイルの `TileService`。AndroidManifest の `<service>`
 // （exported=true、`BIND_QUICK_SETTINGS_TILE` 要求、intent-filter は `QS_TILE`）で宣言され、
 // bind できるのはシステムだけ。タイルの追加はユーザーがクイック設定の編集から行う。
 // 非アクティブモード（ACTIVE_TILE の meta-data なし）で、タイル側への回数表示はしない。

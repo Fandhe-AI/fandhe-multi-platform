@@ -30,7 +30,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 物・サービスの決済（Issue #1131、親 #114 の b-android）の Android 実装ヘルパー。範囲は Google Pay API の
+// 物・サービスの決済の Android 実装ヘルパー。範囲は Google Pay API の
 // TEST 環境で「使えるか」の確認と固定 1 円の決済シートを出し、結果の種別だけを Rust へ返すこと。
 // `PaymentRequestLifecycle`（`FeatureLifecycleProvider` 派生）が Activity ごとに生成・破棄し、Rust の `android.rs` が
 // static の `request(Activity, id, pay, isReadyJson, paymentDataJson)` を JNI（`with_activity_class`）で呼び、結果を
@@ -46,8 +46,8 @@ import java.util.WeakHashMap;
 //
 // ライフサイクル: Activity は WeakReference で持つ。onPause / onStop では取り消さない（決済シートが自身を
 // pause させる）。要求 id・シート起動中の id・pay は static で、Activity 再生成をまたいで残る。
-// 再生成と結果（androidx.activity 1.8.0 の `ActivityResultRegistry` / `ComponentActivity` で確認。`fandhe-cap-contacts` の
-// `ContactsHelper` と同じ根拠）: シートは `StartIntentSenderForResult`（ActivityResult API）で起動する。registry は
+// 再生成と結果（androidx.activity 1.8.0 の `ActivityResultRegistry` / `ComponentActivity` で確認）:
+// シートは `StartIntentSenderForResult`（ActivityResult API）で起動する。registry は
 // `onSaveInstanceState` で登録キーと要求コードを保存し、新 Activity の `onCreate` で復元する。シートの結果が再生成の最中に
 // 届くと registry が保留し、新 Activity が同じキーで `register` した後、STARTED で新しい callback へ届ける。
 // - シート起動後の再生成・終了ではないシステム破棄: 何も捨てない。新 helper の callback が結果を 1 度だけ届ける。

@@ -14,7 +14,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// OS の設定画面を開く機能（Issue #800、親 #171）の Android 実装ヘルパー。利用者の Activity には何も書かせない
+// OS の設定画面を開く機能の Android 実装ヘルパー。利用者の Activity には何も書かせない
 // （Rust の `fandhe-cap-open-system-settings/src/android.rs` が static の `open(Activity, id, page)` を JNI で呼び、
 // 結果を `nativeOnOpenSettingsResult` で受けて `driver::outcome_from_android_code` で契約の結果へ写像する）。
 // Activity の生成・破棄は `SystemSettingsLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が

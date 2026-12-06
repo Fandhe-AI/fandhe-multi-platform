@@ -32,7 +32,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 印刷ダイアログ（Issue #328、親 #94）の Android 実装ヘルパー。`PrintLifecycle` が Activity ごとに生成・破棄する
+// 印刷ダイアログの Android 実装ヘルパー。`PrintLifecycle` が Activity ごとに生成・破棄する
 // （Rust の `fandhe-cap-print/src/android.rs` が static メソッド `print` / `printImage` を JNI で呼び、結果を
 // `nativeOnPrintResult` で受けて `print::outcome_from_android_code` で契約の結果へ写像する）。
 //
@@ -42,8 +42,7 @@ import java.util.WeakHashMap;
 // 2 秒（単調時計）だけ再確認し、それでも CREATED なら UNCONFIRMED（嘘の成功にしない）。
 // 利用者が操作するダイアログなので固定の期限は掛けない。
 // Helper が無い Activity（生成前・破棄後）への要求は、結果が来ないまま待たせず RESULT_PRESENT_FAILED で確定する。
-// 破棄は `PrintLifecycle.onHostDestroyed`（`Activity.onDestroy()` の `super` の中）から届く。従来の `MainActivity` は
-// `super.onDestroy()` の前に呼んでいたため、`super` に対する前後だけが違う。
+// 破棄は `PrintLifecycle.onHostDestroyed`（`Activity.onDestroy()` の `super` の中）から届く。
 // ライフサイクル: `request` はインスタンスフィールド。Activity の破棄で印刷ダイアログは閉じ、結果は再生成後の
 // Activity へ引き継がれない（AOSP `PrintManager.PrintDocumentAdapterDelegate.onActivityDestroyed` が adapter を
 // 手放し、保留中の onLayout / onWrite / onFinish を捨てる）。よって `onDestroy` で追跡中の id があれば、
@@ -52,7 +51,7 @@ import java.util.WeakHashMap;
 // RESULT_UNCONFIRMED、ダイアログ表示中なら RESULT_PRESENT_FAILED。外部アプリは `reset_pending_tracking()` を
 // 呼ばないため、この確定が無いと busy が残る。破棄後に届く `onFinish` は `complete` が false になり何も送らない。
 // 限界: プロセスごと消えた場合は届かないが、Rust 側の状態も同時に消えるので busy は残らない。
-// 画面の内容の印刷（#1012）は `printImage`。ARGB の int[] を受け、`onWrite` の試行ごとに Bitmap を作って
+// 画面の内容の印刷は `printImage`。ARGB の int[] を受け、`onWrite` の試行ごとに Bitmap を作って
 // 印刷可能領域へ縦横比を保って描き、必ず recycle する（色は不透明前提。色の正確さは守らない範囲）。
 // ダイアログ・結果の写像・ライフサイクルは文章の印刷と共用する。画素・例外はログに出さない。
 // 守る範囲: 1 プロセス内の要求順序・取り消しを失敗にしないこと・嘘の成功の禁止・資源の解放。

@@ -13,7 +13,7 @@ import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// 写真ライブラリ保存（Issue #1256）の Java 側ヘルパー。Rust 側 `fandhe-cap-photo-library/src/android.rs` の
+// 写真ライブラリ保存の Java 側ヘルパー。Rust 側 `fandhe-cap-photo-library/src/android.rs` の
 // `begin_save` が static の `save(Context, long, byte[])` を JNI で呼び、結果を `nativeOnPhotoSaveResult` で返す
 // （`driver.rs::bridge` と pull 型の橋渡し）。Activity を握らないため provider は作らない（再生成時の破棄は
 // Rust 側の `reset_pending_tracking` と対）。

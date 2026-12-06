@@ -41,7 +41,7 @@ import androidx.lifecycle.Lifecycle;
 import java.lang.ref.WeakReference;
 import java.security.SecureRandom;
 
-// パスキー（WebAuthn）の登録・サインイン要求（Issue #1280、親 #92 の b-android）の Android 実装ヘルパー。
+// パスキー（WebAuthn）の登録・サインイン要求の Android 実装ヘルパー。
 // 範囲は Credential Manager でパスキーの登録とサインイン要求を出し、結果の種別と本文を Rust へ返すこと。
 // `PasskeyLifecycle` が Activity ごとに生成する。Rust の `fandhe-cap-passkey-signin/src/android.rs` が同期 JNI の static メソッド `random(int)`
 // で乱数を得て、static メソッド `request(activity, id, register, requestJson)` を JNI で呼び、結果を

@@ -22,14 +22,13 @@ import java.io.InputStream;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 写真選択（Issue #1104）の Android 実装ヘルパー（Issue #1355 で `MainActivity` から機能 crate へ移した）。
+// 写真選択の Android 実装ヘルパー。
 // `PhotoPickerLifecycle` が Activity ごとに生成する（Rust の `fandhe-cap-photo-picker/src/android.rs` が static メソッド
 // `request(Activity, long)` を JNI で呼び、結果を `nativeOnPhotoPickerResult` で受ける）。
 //
 // `PickVisualMedia` は端末が対応していれば ACTION_PICK_IMAGES（権限不要のシステムピッカー）を、使えない端末では
 // ACTION_OPEN_DOCUMENT（`image/*`）を自動で選ぶ。権限は要らず、マニフェスト・依存も追加しない。`registerForActivityResult` は
-// STARTED より前に呼ぶ契約のため、`attach`（`onHostCreated`、onCreate 内）で登録する。キーは従来の `MainActivity` の文字列のまま
-// （`fandhe:MainActivity:5`）。
+// STARTED より前に呼ぶ契約のため、`attach`（`onHostCreated`、onCreate 内）で登録する。キーは `fandhe:MainActivity:5` に固定する。
 //
 // helper が無い（生成前・破棄後）要求は、成功にも待ちにもせず失敗（code 2）で確定する。
 //
@@ -45,7 +44,7 @@ import java.util.WeakHashMap;
 //
 // 契約は「Activity 再生成で保留中の要求は復元せず破棄」: 「いま待っている要求 id」は static で、Rust 側（`fandhe-gallery` の
 // `android_main` が呼ぶ `reset_pending_tracking`）が再生成のたびに受け皿を捨てるため、再生成をまたいで届いた結果は Rust 側の id 照合で
-// 捨てられる。id の保持・照合そのものは `RequestTracker`（Issue #944）へ委譲する。
+// 捨てられる。id の保持・照合そのものは `RequestTracker` へ委譲する。
 final class PhotoPickerHelper {
     private static native void nativeOnPhotoPickerResult(
             long requestId, int code, String name, int fd);
@@ -62,7 +61,7 @@ final class PhotoPickerHelper {
 
     private final Activity activity;
     // Activity 再生成後は `ActivityResultRegistry` が旧要求の結果を新インスタンスへ配送し得るが、`photoPickRequest.take()` が NONE なら
-    // 捨て、そうでなくても Rust 側の id 照合で捨てられる（ファイル選択のランチャーと同じ理由）。
+    // 捨て、そうでなくても Rust 側の id 照合で捨てられる。
     private final ActivityResultLauncher<PickVisualMediaRequest> pickPhoto;
 
     // Activity ごとの helper。`PhotoPickerLifecycle`（`FeatureLifecycleProvider`）が生成時に付け、破棄時に外す。
@@ -111,7 +110,7 @@ final class PhotoPickerHelper {
     }
 
     // Rust 側 `driver.rs`（Android 分岐）から JNI 経由で呼ばれる（署名 `(Landroid/app/Activity;J)V`）。「即時 return・結果は
-    // `nativeOnPhotoPickerResult`」（ファイル選択 `FilePickerHelper.request` と同じ形）。helper が無い（生成前・破棄後）ときは
+    // `nativeOnPhotoPickerResult`」。helper が無い（生成前・破棄後）ときは
     // 失敗（code 2）で確定する（結果が来ないまま待たせない）。
     static void request(Activity activity, long requestId) {
         PhotoPickerHelper helper = of(activity);
@@ -149,7 +148,7 @@ final class PhotoPickerHelper {
                         .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
                         .build());
             } catch (RuntimeException e) {
-                // ピッカーが開かれずコールバックも来ない経路（ファイル選択の `FilePickerHelper.requestFilePick` と同じ）。
+                // ピッカーが開かれずコールバックも来ない経路。
                 // 自分の要求のときだけ外して通知する（別の経路が先に確定していれば二重にしない）。
                 if (photoPickRequest.complete(requestId)) {
                     nativeOnPhotoPickerResult(requestId, 2, null, -1);
@@ -182,8 +181,8 @@ final class PhotoPickerHelper {
                 nativeOnPhotoPickerResult(requestId, 2, null, -1);
                 return;
             }
-            // `detachFd()` で所有権が Rust へ移った後の close は no-op（ファイル選択の
-            // `FilePickerHelper.deliverPickedDocument` と同じ契約）。detach 前に失敗した場合は try-with-resources が閉じる。
+            // `detachFd()` で所有権が Rust へ移った後の close は no-op。
+            // detach 前に失敗した場合は try-with-resources が閉じる。
             try (ParcelFileDescriptor owned = pfd) {
                 int fd = owned.detachFd();
                 nativeOnPhotoPickerResult(requestId, 0, "photo", fd);

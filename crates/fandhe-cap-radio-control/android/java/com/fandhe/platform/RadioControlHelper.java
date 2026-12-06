@@ -22,7 +22,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.lifecycle.Lifecycle;
 
-// 無線（Wi-Fi・Bluetooth）の状態取得と切り替え（Issue #974、親 #189）の Android 実装ヘルパー。
+// 無線（Wi-Fi・Bluetooth）の状態取得と切り替えの Android 実装ヘルパー。
 // Rust の `src/android.rs` が static の `read(Activity, int)`（同期）と `set(Activity, long, int, boolean)`（非同期）を
 // JNI で呼び、結果を `nativeOnRadioControlResult` で受けて契約（`contract`）の結果へ写像する。
 // Activity ごとの helper は `HELPERS` に持ち、`RadioControlLifecycle`（`FeatureLifecycleProvider` 継承）が

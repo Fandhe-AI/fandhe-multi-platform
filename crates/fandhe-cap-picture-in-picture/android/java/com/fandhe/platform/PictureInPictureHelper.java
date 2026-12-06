@@ -18,7 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// ピクチャ・イン・ピクチャ（Issue #366、親 #97）の Android 実装ヘルパー。
+// ピクチャ・イン・ピクチャの Android 実装ヘルパー。
 // `PictureInPictureLifecycle`（`FeatureLifecycleProvider` 派生）が Activity ごとに生成・破棄し、Rust の `android.rs` が egui スレッドから
 // static の `prepare` / `start` / `stop` / `snapshot` / `shutdown`（第 1 引数は Activity）を同期 JNI で呼ぶ
 // pull 型（Rust 側ドライバが snapshot をポーリングするので native コールバックは無い）。
@@ -76,7 +76,7 @@ final class PictureInPictureHelper {
     private PictureInPictureParams params;
     // 小窓が OS 側に残りうる間 true。phase（操作の成否）とは別に持ち、失敗後も shutdown が解除を再試行できる。
     private boolean pipMayRemain;
-    // `ComponentActivity` の PiP リスナー（#1327）。登録と解除で同じインスタンスを渡す（重複排除と解除のため）。
+    // `ComponentActivity` の PiP リスナー。登録と解除で同じインスタンスを渡す（重複排除と解除のため）。
     private final Consumer<PictureInPictureModeChangedInfo> modeListener =
             info -> onPictureInPictureModeChanged(info.isInPictureInPictureMode());
 
@@ -362,7 +362,7 @@ final class PictureInPictureHelper {
         }
     }
 
-    // `attach` で登録した `ComponentActivity` の PiP リスナー（UI スレッド、#1327）から。
+    // `attach` で登録した `ComponentActivity` の PiP リスナー（UI スレッド）から。
     void onPictureInPictureModeChanged(boolean inPip) {
         synchronized (lock) {
             if (destroyed) {

@@ -11,7 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
-// PDF 表示画面（Issue #472、親 #107 の b-android）の Android 実装ヘルパー。
+// PDF 表示画面の Android 実装ヘルパー。
 // Rust の `src/android.rs` がドライバのワーカースレッドから static の
 // `renderFirstPage(Context, byte[], int)` を JNI（署名 `(Landroid/content/Context;[BI)[B`）で同期に呼ぶ。利用者の `MainActivity` には何も書かせない。Rust への native コールバックは無く、
 // JNI 署名の照合先は Java の 1 か所だけ。
