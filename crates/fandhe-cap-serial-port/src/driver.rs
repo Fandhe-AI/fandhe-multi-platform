@@ -7,7 +7,7 @@
 //! # 専用ワーカー 1 本
 //!
 //! ポートの一覧も往復も、1 本の専用スレッド（`mpsc` キュー）へ順に流す（`device-bridge-contracts.md`
-//! 11 節）。経路ごとに別のロックを足さない。往復の期限は**要求の受付時刻**（[`drive`] が要求を観測した
+//! 11 節）。経路ごとに別のロックを足さない。往復の期限は**要求の受付時刻**（`drive` が要求を観測した
 //! 時点）を起点に単調時計（`Instant`）で測るため、キューで待った時間も 3 秒に含まれる。
 //! 完了は、ポートを閉じ終えてから送る（結果を届ける前に資源を確定させる、同 2・9 節）。古い世代の
 //! 完了は画面側の `finish_*` が照合して捨てる。
@@ -30,7 +30,7 @@
 //! # 終了
 //!
 //! [`shutdown`] を終了処理の登録表（`fandhe_runtime::teardown`）から呼ぶ。停止フラグを立て、進行中の往復が手を離すのを
-//! [`SHUTDOWN_WAIT`] だけ待つ（`POLL_STEP` の 3 回分。往復は `POLL_STEP` ごとに停止を見る）。
+//! `SHUTDOWN_WAIT` だけ待つ（`POLL_STEP` の 3 回分。往復は `POLL_STEP` ごとに停止を見る）。
 //! 待ち切れなくてもプロセス終了で OS が fd を閉じる（守らない範囲、`crate::contract`）。
 //! main thread でロックを握ったまま待たない。
 //!
@@ -364,7 +364,7 @@ pub fn shutdown() {
 /// [`poll_serial_port`] で 1 度だけ受け取る。画面 effect と同じ slot を共有し、どちらかが進行中（後片付けの途中を含む）・
 /// 公開側の結果が未取得なら `Err(Internal)`（busy）。非対応・secure context の外は `Err(Unsupported)`、要求の組み立ては
 /// `Err(Internal)`、同期例外は `requestPort` の表で写した `Err`（どれも結果は届かない）。
-/// wasm32 以外は `Err(Unsupported)`（同期の [`platform_serial_port`] と [`round_trip`](crate::round_trip) を使う）。
+/// wasm32 以外は `Err(Unsupported)`（同期の [`platform_serial_port`] と [`round_trip`] を使う）。
 pub fn begin_serial_port() -> Result<u64, SerialPortFailure> {
     register_teardown();
     #[cfg(target_arch = "wasm32")]

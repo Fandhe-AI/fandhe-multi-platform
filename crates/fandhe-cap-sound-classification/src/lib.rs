@@ -15,8 +15,6 @@
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 #[cfg(target_os = "ios")]
 mod ios;

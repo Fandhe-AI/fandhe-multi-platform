@@ -7,7 +7,7 @@
 //! `READ_INTERVAL` 未満なら OS を読まない。状態が変わらなければ送信を省くが、次の読み取りまでの
 //! 再描画を必ず予約する（入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
-//! dispatch（[`implementation`]）は全対象 OS の最終形。macOS は本 crate の `macos.rs`、
+//! dispatch（`implementation`）は全対象 OS の最終形。macOS は本 crate の `macos.rs`、
 //! Windows は本 crate の `windows.rs`、Android は本 crate の `android.rs`
 //! （JNI の同期 pull）、Web は本 crate の `web.rs` が返す。
 //!

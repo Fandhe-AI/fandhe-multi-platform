@@ -101,8 +101,6 @@ pub use macos::register;
 
 use std::sync::{Mutex, MutexGuard};
 
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 // `driver` の項目を crate 直下の名前でも参照できるようにする。
 #[allow(unused_imports)]
