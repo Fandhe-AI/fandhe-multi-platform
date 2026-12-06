@@ -28,11 +28,8 @@ mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
-/// Web（wasm32）の実装。純関数は native でもテストするため gate の外に置く（中の `browser` だけ wasm32）。
 mod web;
 #[cfg(any(target_os = "windows", test))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]

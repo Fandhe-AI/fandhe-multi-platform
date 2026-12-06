@@ -20,11 +20,8 @@
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod android;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
-/// Web（wasm32）の実装。純関数は gate の外に置き、ネイティブのテストで確かめる。
 mod web;
 
 pub use contract::*;

@@ -6,7 +6,7 @@
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`peer_connect_effect`] を画面
 //! （`fandhe_core::screens::peer_connect`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
-//! [`reset_pending_tracking`]（Android）を、アプリ終了時は終了処理の登録表（`fandhe_runtime::teardown`）が [`shutdown`] を呼ぶ。
+//! `reset_pending_tracking`（Android）を、アプリ終了時は終了処理の登録表（`fandhe_runtime::teardown`）が [`shutdown`] を呼ぶ。
 //! 入口 [`platform_local_peer_connect`] は画面の状態型に依存しない。Windows は保留、Web は対象外のため `Unsupported` 固定。
 //! egui・`fandhe-device` には依存しない。
 //!
@@ -27,8 +27,6 @@ mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]

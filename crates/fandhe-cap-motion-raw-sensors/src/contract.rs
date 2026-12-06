@@ -51,7 +51,7 @@
 //!     守らない範囲: ウォッチャーの周期（200ms）ぶんの検出の遅れ、Connected Standby 中の null（`NotPresent` または
 //!     値なしに写す）、複数プロセスが同じセンサーを使うこと。実機で確かめる点は、センサーオブジェクトを別スレッドで
 //!     drop してよいか（agile か）と、既定の間隔で `GetCurrentReading` が値を返すか
-//!   - 一次情報: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.gyrometer.reportinterval
+//!   - 一次情報: <https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.gyrometer.reportinterval>
 //! - iOS: `CMMotionManager`（`g_motion_manager` を `tilt` と共有）。ジャイロは rad/s、磁気は µT、
 //!   線形加速度は `userAcceleration`（g）。`timestamp` と `systemUptime` を比べて古い値を捨てる。
 //!   `is*Available` が false なら `NotPresent`
