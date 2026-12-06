@@ -6,8 +6,8 @@
 //!
 //! CJK フォント（`sample_screen()` の日本語ラベル向け）は `fonts/` 配信ディレクトリから
 //! `fetch` で取得し、取得の成否にかかわらず `font::apply_fonts` で差し替える（失敗時は CJK なしで、アイコン用の family だけ登録する）。
-//! TASK-10.1（Issue #218）でコピー元を `crates/fandhe-fonts` 同梱の Noto Sans JP へ
-//! 変更し（`scripts/web/build-wasm-proxy.sh` 参照）、システムフォント非依存とした。
+//! TASK-10.1: コピー元は `crates/fandhe-fonts` 同梱の Noto Sans JP で
+//! （`scripts/web/build-wasm-proxy.sh` 参照）、システムフォント非依存とする。
 //! wasm32 向けバイナリへ直接 `include_bytes!` しないのは、配信サイズ（REQ-4 の 3MB 基準）
 //! と衝突するため（`crates/fandhe-fonts/src/lib.rs` のモジュールコメント参照）。
 //! 取得失敗時は既定フォントのまま続行する（非致命、`fandhe-render-egui` の `font.rs` のモジュールコメント参照）。
@@ -54,11 +54,11 @@ pub(crate) fn start(build: super::BuildFn) -> Result<(), JsValue> {
         let start_result = fandhe_render_egui::launch::start_web(canvas, move |lc| {
             let ctx = lc.egui_ctx();
             // 機能 crate がブラウザのコールバックから次フレームを起こす口（`fandhe_runtime::request_repaint`）。
-            // 登録しないと Promise の解決・イベントの後に入力が無い限り画面が止まる（#1507）。
+            // 登録しないと Promise の解決・イベントの後に入力が無い限り画面が止まる。
             fandhe_runtime::set_repaint_waker(std::sync::Arc::new(
                 fandhe_render_egui::app::EguiWaker::new(ctx.clone()),
             ));
-            // 取得に失敗（`None`）しても、アイコンの記号専用 family は登録する（Issue #1437）。
+            // 取得に失敗（`None`）しても、アイコンの記号専用 family は登録する。
             fandhe_render_egui::font::apply_fonts(ctx, font_bytes);
             let app: Box<dyn fandhe_render_egui::EguiApp> = build(ctx);
             app

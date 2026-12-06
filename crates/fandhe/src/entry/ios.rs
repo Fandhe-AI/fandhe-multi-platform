@@ -1,4 +1,4 @@
-//! iOS の入口（`#[fandhe::main]` が生成する `main` から呼ぶ。Issue #1200）。
+//! iOS の入口（`#[fandhe::main]` が生成する `main` から呼ぶ）。
 //!
 //! glow（GL）は iOS 非対応のため wgpu（Metal）で起動する（PoC-1、`fandhe_render_egui::launch::run_ios`）。
 //! `UIApplicationMain` より前に、選んだ端末機能の登録（URL scheme・背景処理・背景転送の完了など、

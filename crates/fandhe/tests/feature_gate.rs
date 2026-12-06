@@ -1,4 +1,4 @@
-//! 選ばなかった機能を呼ぶとコンパイルエラーになることの検査（Issue #1199 の受け入れ条件）。
+//! 選ばなかった機能を呼ぶとコンパイルエラーになることの検査。
 //!
 //! crate doc の例（`fandhe::clipboard::platform_clipboard()`）は、feature `clipboard` が無いときだけ
 //! `compile_fail` になる。CI の `cargo test --all-features` では feature が有効で通常の例として

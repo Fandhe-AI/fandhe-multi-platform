@@ -1,4 +1,4 @@
-//! 各 OS の入口の中身（Issue #1200、REQ-21 / TASK-21.5）。`#[fandhe::main]`（`fandhe-macros`）が生成するコードから呼ぶ。
+//! 各 OS の入口の中身（REQ-21 / TASK-21.5）。`#[fandhe::main]`（`fandhe-macros`）が生成するコードから呼ぶ。
 //!
 //! 利用者は直接呼ばない（`fandhe::__private` として doc から隠す）。生成コードが `::fandhe::__private::…` を
 //! 名指しするため、パスは変えない。
@@ -47,11 +47,11 @@ pub fn run(title: &str, build: BuildFn) -> Result<(), fandhe_render_egui::Launch
         lifecycle::before_launch();
         fandhe_render_egui::launch::run_desktop(title, desktop_inner_size(), move |lc| {
             // 機能 crate が OS のコールバック・作業スレッドから次フレームを起こす口（`fandhe_runtime::request_repaint`）。
-            // 登録しないと入力が無い限り画面が止まる（#1535。iOS・Android・Web と同じ形）。
+            // 登録しないと入力が無い限り画面が止まる（iOS・Android・Web と同じ形）。
             fandhe_runtime::set_repaint_waker(std::sync::Arc::new(
                 fandhe_render_egui::app::EguiWaker::new(lc.egui_ctx().clone()),
             ));
-            // Issue #898: Windows の共有シート・生体認証などが要る HWND は起動時のコンテキストからしか取れないため、
+            // Windows の共有シート・生体認証などが要る HWND は起動時のコンテキストからしか取れないため、
             // 構築時に 1 度だけ控える。
             #[cfg(target_os = "windows")]
             fandhe_platform_windows::remember_window(lc);
