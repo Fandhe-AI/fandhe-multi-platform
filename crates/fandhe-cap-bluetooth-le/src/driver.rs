@@ -121,7 +121,7 @@ pub(crate) fn rssi_from_apple(raw: i32) -> Option<i16> {
     i16::try_from(raw).ok()
 }
 
-/// Android `MainActivity` の BLE 完了コード → 契約のエラー（SSOT。Java 側で二重に
+/// Android `BluetoothLeHelper` の BLE 完了コード → 契約のエラー（SSOT。Java 側で二重に
 /// 写像しない）。0（成功）は呼び出し側が分岐する。
 ///
 /// | code | 意味 | 写像 |

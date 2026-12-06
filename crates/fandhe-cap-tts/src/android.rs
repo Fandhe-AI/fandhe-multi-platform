@@ -397,8 +397,7 @@ fn decode_tts_result(status: i32) -> Result<(), TtsError> {
         1 => Err(TtsError::Unsupported),
         // 3 = 非同期初期化（`onInit`）が ERROR。機種としては対応し得るが今回は失敗。
         3 => Err(TtsError::Internal("tts init")),
-        // 4 = 初期化待ちの要求が既にある（Java 側の単一飛行防御。Rust 側の
-        // mailbox が単一飛行を保証しているため通常到達しない）。
+        // 4 = Java は返さない。届いたら内部エラーにする。
         4 => Err(TtsError::Internal("tts busy")),
         // 5 = `speak()` 自体が `ERROR` を返した（キュー投入失敗）、または投入後に
         // `UtteranceProgressListener#onError` が届いた（発話自体の失敗）。

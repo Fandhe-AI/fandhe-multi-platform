@@ -6,10 +6,10 @@
 //!
 //! # 結果コード（SSOT は Java 側 `AppLifecycleHelper`）
 //!
-//! - `MainActivity.appLifecycleStart(long)` の戻り値: 0 = 受け付けた / 1 = 失敗。未知の値は失敗
+//! - `AppLifecycleHelper.start(Activity, long)` の戻り値: 0 = 受け付けた / 1 = 失敗。未知の値は失敗
 //! - `nativeOnAppLifecycle(id, code)` の code: `event_from_apple_code` の 0〜3（Activated / Deactivated /
 //!   Hidden / Shown）。未知の値は捨てる（出来事を捏造せず、失敗にもしない）
-//! - `MainActivity.appLifecycleRead()` の戻り値: `current_from_apple_bits` の符号化。負・規定外は失敗
+//! - `AppLifecycleHelper.read(Activity)` の戻り値: `current_from_apple_bits` の符号化。負・規定外は失敗
 //!
 //! # OS を正にする範囲
 //!
@@ -124,8 +124,8 @@ enum Call {
     Read,
 }
 
-/// `MainActivity.appLifecycleStart(long)`（戻り値は結果コード）/ `appLifecycleStop(long)` /
-/// `appLifecycleRead()`（戻り値は状態）を JNI で呼ぶ。`None` は呼び出し失敗。
+/// `AppLifecycleHelper.start(Activity, long)`（戻り値は結果コード）/ `stop(Activity, long)` /
+/// `read(Activity)`（戻り値は状態）を JNI で呼ぶ。`None` は呼び出し失敗。
 /// `unsafe` 2 箇所は `fandhe_platform_android::with_activity` と同一の根拠。
 #[cfg(target_os = "android")]
 fn call_activity(call: Call) -> Option<i32> {

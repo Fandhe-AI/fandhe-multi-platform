@@ -1,8 +1,8 @@
 //! Android 向けアラーム（正確な時刻の予約）の実装。`driver.rs` の
 //! Android 経路から、ワーカースレッドが操作ごとに同期で呼ぶ。契約の SSOT は `crate::contract`。
 //!
-//! Java 側 `MainActivity.alarmSchedule(long)I` / `alarmCancel()I` / `alarmState()J` が
-//! `AlarmHelper`（`AlarmManager.setAlarmClock` + `FLAG_ONE_SHOT` の `PendingIntent`）へ委譲する。
+//! Java 側 `AlarmHelper.schedule(Activity, long)I` / `cancel(Context)I` / `state(Context)J` が
+//! `AlarmManager.setAlarmClock` + `FLAG_ONE_SHOT` の `PendingIntent` を扱う。
 //! 戻りコードの意味は本ファイルの純関数 `match` が SSOT（Java 側の値と一致させること。ホストでもテストする）。
 //!
 //! | schedule / cancel の戻り | 意味 |

@@ -416,7 +416,7 @@ fn display_name(path: Option<&std::path::Path>) -> String {
 /// 結果を [`DroppedItem`] へ変換する、FFI を含まない純粋な分岐部分（ホストの `cargo test`
 /// で検証できるようにする切り出し、本 crate の `ios.rs::build_item` と同じ方針）。
 ///
-/// `code` の意味（`MainActivity.java` の `nativeOnDragDropItem` 宣言コメントと対）:
+/// `code` の意味（`DragDropHelper.java` の `nativeOnDragDropItem` 宣言コメントと対）:
 /// - `0`: 通常ファイル（`file` に fd から開いたハンドルが入る契約）
 /// - `1`: フォルダだった（`ContentResolver#getType` が `Document.MIME_TYPE_DIR`）
 /// - `2`: 読めなかった（URI 無し・上限到達による埋め・`openFileDescriptor` 失敗等、

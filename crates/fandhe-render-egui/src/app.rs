@@ -262,7 +262,7 @@ fn find_tagged_screenshot(events: &[egui::Event], tag: u64) -> Option<Arc<egui::
 /// window insets（物理 px、left/top/right/bottom）を `CentralPanel` の内側余白
 /// （論理 pt の `egui::Margin`）へ変換する純関数。
 ///
-/// `insets_px` は `MainActivity`（Java 側 `OnApplyWindowInsetsListener`）が
+/// `insets_px` は `HostInsets`（Java 側 `OnApplyWindowInsetsListener`）が
 /// `WindowInsetsCompat.Type.systemBars() | Type.displayCutout()` から取得し、
 /// JNI 経由で渡す値（`fandhe` の `src/entry/android.rs` の `android_inset_margin` 参照）。
 /// `AndroidApp::content_rect()` は GameActivity 経路で insets を反映しないため使わない。負値（想定外の入力）は 0 に、

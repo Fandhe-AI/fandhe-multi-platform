@@ -2,7 +2,7 @@
 //! （pull 型 `bridge`）から `begin_set` が呼ばれる。Java 側 `WallpaperHelper` が
 //! `WallpaperManager.setStream` でホーム画面・ロック画面へ設定する。
 //!
-//! 流れ: `begin_set`（UI スレッド）→ JNI `MainActivity.requestWallpaperSet(id, png, target)` →
+//! 流れ: `begin_set`（UI スレッド）→ JNI `WallpaperHelper.set(Activity, id, png, target)` →
 //! Java が単一スレッドの executor で処理し、結果コードを `nativeOnWallpaperResult(id, target, code)`
 //! で返す → [`decode`] で契約の結果へ写像 → `wallpaper::bridge::deliver` が `SLOT` の id と
 //! 照合して置く。
@@ -14,7 +14,7 @@
 //! 守らない範囲: 設定後に利用者や他アプリが壁紙を変えること、Android 12 以降の壁紙変更に伴う
 //! Activity 再生成で結果の表示が消えること。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `requestWallpaperSet` を経た後でしか呼ばれず、
+//! no-op スタブは置かない: Java の native は Rust の `WallpaperHelper.set` 呼び出しを経た後でしか呼ばれず、
 //! Android 以外のビルドではその経路に到達しない。
 
 use crate::contract::WallpaperTarget;
