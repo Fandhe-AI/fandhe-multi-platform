@@ -10,7 +10,7 @@
 /// カメラのライブ映像の縮小の部品（`downscale_packed`・`downscale_yuv420`・`preview_size`）だけ。`fandhe-cap-ar` と
 /// `fandhe-web-dom` が共有する純関数で、機能の契約は `fandhe-cap-camera-preview-stream` が持つ（consumer-app-structure.md §8）。
 pub mod camera_preview_stream;
-/// 方位（コンパス）。
+/// 方位（コンパス）。`wait_tracker` の旧パスで、再公開だけを持つ。
 pub mod compass;
 /// 端末・OS 情報（機種・OS 版・空き容量）。
 pub mod device_info;
@@ -38,6 +38,8 @@ pub mod storage;
 pub mod translation;
 /// カスタム URL scheme の受信。
 pub mod url_scheme;
+/// 値が届かない時間の追跡（`WaitTracker`・`NO_READING_TIMEOUT_MS`）。ar・compass-heading・environment-sensors が共有する。
+pub mod wait_tracker;
 /// Wi-Fi の電源状態の判定（`radio_off`）だけ。wifi-info と wifi-connect が共有する純関数で、機能の契約は `fandhe-cap-wifi-info`
 /// が持つ（consumer-app-structure.md §8）。
 pub mod wifi_info;
