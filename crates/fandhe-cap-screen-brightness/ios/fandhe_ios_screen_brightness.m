@@ -1,4 +1,4 @@
-// 画面輝度の取得・設定: iOS 実装（Issue #634、親 #126）。`UIScreen.brightness` を、アプリが
+// 画面輝度の取得・設定: iOS 実装。`UIScreen.brightness` を、アプリが
 // 前面にいる間だけ上書きする。
 //
 // `src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が iOS 分岐の

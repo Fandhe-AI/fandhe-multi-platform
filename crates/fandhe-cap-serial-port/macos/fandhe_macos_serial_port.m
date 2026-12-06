@@ -1,10 +1,10 @@
-// Phase 11 の拡充ループ（親 #131）型サンプル「シリアルポート」: macOS 実装（Issue #670）。
+// 「シリアルポート」: macOS 実装。
 // IOKit でシリアルポート（callout の `/dev/cu.*`）を列挙し、POSIX の端末入出力で選んだポートを
 // 固定設定（9600 bps・8N1・フロー制御なし）で開いて読み書きする。送る内容・往復の手順・期限は
 // Rust 側 `crate::contract`（`round_trip`）の責務で、ここは 1 回ごとの OS 呼び出しだけを持つ。
 //
 // `crates/fandhe-cap-serial-port/src/macos.rs` から C ABI 経由で呼ばれる。
-// `build.rs` の `build_macos()` が のみコンパイルし、IOKit をリンクする。
+// `build.rs` が macOS ターゲットのときだけコンパイルし、IOKit をリンクする。
 // Info.plist・entitlement は足さない（サンドボックスなしで動かす前提。TCC の許可ダイアログは無い
 // 見込みだが推測で、Mac 目視 #667 で確かめる）。
 //

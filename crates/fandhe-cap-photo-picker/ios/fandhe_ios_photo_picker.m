@@ -1,4 +1,4 @@
-// Phase 11（端末機能の拡張ループ、親 #1101）: iOS 側の実写真選択実装（Issue #1104）。
+// iOS 側の実写真選択実装。
 //
 // `crates/fandhe-cap-photo-picker/src/ios.rs`（`present_ios_photo_picker`/
 // `fandhe_rust_photo_picker_outcome`）から C ABI 経由で呼ばれる。`PHPickerViewController`

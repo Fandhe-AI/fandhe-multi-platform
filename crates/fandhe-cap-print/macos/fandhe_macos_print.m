@@ -1,6 +1,5 @@
-// Phase 11 の拡充ループ（親 #94）型サンプル「印刷」: macOS 実装（Issue #325）。
-// 画面の内容の印刷（print-screen、親 #341、Issue #1010）も同じファイルで、ダイアログの出し方・
-// 結果コードは文章と共用する。
+// 「印刷」: macOS 実装。
+// 画面の内容の印刷（print-screen）も同じファイルで、ダイアログの出し方・結果コードは文章と共用する。
 // `NSPrintPanel` で取り消しを先に確定し、`showsPrintPanel = NO` の `NSPrintOperation` で実行する
 // 2 段構成。1 回の `NSPrintOperation` だと `runOperation` の NO が取り消しか失敗か区別できない。
 // 権限は不要。

@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #921）型サンプル「資格情報」: iOS / macOS Keychain 実装
-// （Issue #922・#924）。Security.framework（Keychain Services、`SecItem*` C API）で
+// 「資格情報」: iOS / macOS Keychain 実装。Security.framework（Keychain Services、`SecItem*` C API）で
 // `kSecClassGenericPassword` 項目を保存・読み出し・削除する。
 //
 // `crates/fandhe-cap-secure-credential/src/apple.rs` から C ABI 経由で
@@ -38,7 +37,7 @@
 // `docs/device/capabilities/secure-credential.json` の `note` 参照。
 // ログインキーチェーンでは `kSecUseDataProtectionKeychain` 無指定のとき
 // `kSecAttrAccessible` の "ThisDeviceOnly" 側面（バックアップ対象外）は
-// Apple の仕様上そのままでは保証されない（codex-review P1 指摘）。
+// Apple の仕様上そのままでは保証されない。
 // `ThisDeviceOnly` 系の値は `kSecAttrSynchronizable` が真の項目には設定できない
 // （相互排他）ため、`kSecAttrSynchronizable = false` を明示して項目を非同期
 // （iCloud キーチェーン対象外）に固定し、"この端末限定" の意図を
@@ -81,8 +80,7 @@ int32_t fandhe_apple_secure_credential_store(const char *key, const uint8_t *sec
     // スレッドには Cocoa のランループが張る autorelease pool が存在しない。
     // `FandheBaseQuery` の `NSString`/`NSDictionary` リテラルや `NSData`
     // 生成物は autorelease されうるため、関数本体を明示的な pool で囲む
-    // （Bugbot 指摘: pool が無いと呼び出しのたびに秘密値を保持するオブジェクトが
-    // リークしうる）。
+    // （pool が無いと呼び出しのたびに秘密値を保持するオブジェクトがリークしうる）。
     @autoreleasepool {
         NSMutableDictionary *query = FandheBaseQuery(key);
         if (query == nil || secret == NULL) {
@@ -105,7 +103,7 @@ int32_t fandhe_apple_secure_credential_store(const char *key, const uint8_t *sec
             // 既存項目がある場合は値のみ更新する（削除 + 再作成ではなく `SecItemUpdate`
             // で上書きを明示する、security.md A08）。
             // `kSecAttrSynchronizable` は `SecItemUpdate` の attributes 辞書には含めない:
-            // この属性は更新不可能で、含めると `errSecParam` で失敗する（Bugbot 指摘）。
+            // この属性は更新不可能で、含めると `errSecParam` で失敗する。
             // 新規追加時（`SecItemAdd`）に既に `@NO` を設定済みのため、更新時は
             // 変更不要（値の書き換えのみ行う）。
             NSDictionary *update = @{

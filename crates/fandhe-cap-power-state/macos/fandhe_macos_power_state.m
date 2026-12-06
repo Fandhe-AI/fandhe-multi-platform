@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1128）型サンプル「電源状態」: macOS 実装（Issue #1274）。
+// 「電源状態」: macOS 実装。
 // IOKit `IOPSCopyPowerSourcesInfo` で電池の有無・残量・充電状態を、`NSProcessInfo` で
 // 省電力モード・熱状態を同期で読む。macOS 専用（iOS は UIDevice を使い API が異なるため
 // `apple/*.m` ではなく `macos/` に置く、`fandhe_macos_url_scheme.m` と同じ判断）。

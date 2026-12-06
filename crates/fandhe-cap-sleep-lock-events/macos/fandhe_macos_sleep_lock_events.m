@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #167）型サンプル「スリープ・ロックの通知」: macOS 実装（Issue #810）。
+// 「スリープ・ロックの通知」: macOS 実装。
 // NSWorkspace の通知センターで、システムのスリープ・復帰と画面のスリープ・復帰の 4 通知を受け、
 // 出来事のコードだけを Rust へ返す。画面ロックを知らせる公開 API は無いため、分散通知
 // （com.apple.screenIsLocked 等）や CGSessionCopyCurrentDictionary は使わない（ロックは取れない扱い）。

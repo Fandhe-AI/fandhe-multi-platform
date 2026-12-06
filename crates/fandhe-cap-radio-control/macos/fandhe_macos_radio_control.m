@@ -1,10 +1,10 @@
-// Phase 11 の拡充ループ（親 #189）型サンプル「無線の状態と切り替え」: macOS 実装（Issue #972）。
+// 「無線の状態と切り替え」: macOS 実装。
 // Wi-Fi は CoreWLAN の `CWInterface.powerOn` で読み、`setPower:error:` で切り替える。Bluetooth は
 // IOBluetooth の `IOBluetoothHostController.powerState` の読み取りのみ（切り替えの公開 API はなく、
 // 非公開の `IOBluetoothPreferenceSetControllerPowerState` は使わない）。接続できるかを事前に判定せず
 // OS の戻り値を写す。NSError はログに出さない。
 //
-// `crate::macos` から C ABI 経由で呼ばれる。`build.rs` の
+// `crate::macos` から C ABI 経由で呼ばれる。
 // `build.rs` がコンパイルし、CoreWLAN と IOBluetooth をリンクする。
 // 権限宣言は不要（`setPower` は管理者パスワードを求めることがある）。Rust のテスト実行体からは
 // 実物を呼ばない（無線の状態を変えてしまうため）。

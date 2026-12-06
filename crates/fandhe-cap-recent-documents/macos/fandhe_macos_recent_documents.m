@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #193）型サンプル「最近使った項目への登録」: macOS 実装（Issue #988）。
+// 「最近使った項目への登録」: macOS 実装。
 // `NSDocumentController` の `noteNewRecentDocumentURL:` で登録し、`recentDocumentURLs` で読み戻す。
 // 権限は不要。一覧の消去（`clearRecentDocuments:`）は呼ばない。
 //

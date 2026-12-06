@@ -1,6 +1,5 @@
-// Phase 11 の拡充ループ（親 #192）型サンプル「接続したスキャナー・カメラ機器からの取り込み」:
-// macOS 実装（Issue #981）。iOS 実装（#982）と共用できるよう、ImageCaptureCore / ImageIO /
-// Foundation だけを使い AppKit に触れない。iOS 実装（Issue #982）の区画（`#if TARGET_OS_IOS`）だけが、
+// 「接続したスキャナー・カメラ機器からの取り込み」: macOS・iOS の共用実装。
+// ImageCaptureCore / ImageIO / Foundation だけを使い AppKit に触れない。iOS の区画（`#if TARGET_OS_IOS`）だけが、
 // 取り込みの許可（`requestContentsAuthorization`）と背景遷移の検知のために UIKit の通知名と
 // `applicationState` を使う。
 //

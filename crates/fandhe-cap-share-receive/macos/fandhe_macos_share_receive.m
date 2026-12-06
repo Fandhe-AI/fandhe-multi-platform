@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #122）型サンプル「共有の受け取り」: macOS 実装（Issue #606）。
+// 「共有の受け取り」: macOS 実装。
 // Info.plist の `NSServices`（サービスメニュー）と `NSApp.servicesProvider` でテキストを受ける。
 // Share Extension は使わない（拡張ターゲット・entitlement が要るため）。
 // 参考: Apple「System Services」の providing / properties

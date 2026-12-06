@@ -1,4 +1,4 @@
-// iOS 向け印刷（Issue #327）。`src/ios.rs` から呼ばれ、`UIPrintInteractionController` の
+// iOS 向け印刷。`src/ios.rs` から呼ばれ、`UIPrintInteractionController` の
 // 印刷シートを main queue で提示する。権限・Info.plist キー・追加 framework は不要。
 //
 // C ABI:
@@ -7,7 +7,7 @@
 //     文字列は return 前に NSString へコピーし、所有権は移らない。
 //   int32_t fandhe_ios_print_present_image(uint64_t request_id, const uint8_t *rgba, size_t len,
 //                                          uint32_t width, uint32_t height)
-//     画面の画像（print-screen・Issue #1011）。rgba は RGBA 8bit（premultiplied）・行を詰めた
+//     画面の画像（print-screen）。rgba は RGBA 8bit（premultiplied）・行を詰めた
 //     width*height*4 バイトで、Rust 側（PrintImage）で検査済み。.m でも len を再検査する。
 //     戻り値: 0 = 受理（結果は後で非同期に届く）、1 = 受理できない（NULL・0 寸法・長さ不一致）。
 //     画素は return 前に NSData へコピーし、所有権は移らない。結果コード表は文章版と共用。

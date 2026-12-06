@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #97）型サンプル「ピクチャ・イン・ピクチャ」: macOS（Issue #364）と iOS（Issue #365）の共用実装。
+// 「ピクチャ・イン・ピクチャ」: macOS と iOS の共用実装。
 // macOS 固有の部分は TARGET_OS_OSX、iOS 固有の部分は TARGET_OS_IOS で囲む。
 // 実行時に生成した単色フレーム（RGB の表を interval_ms ごとに切り替え）を AVSampleBufferDisplayLayer へ
 // 流し、AVKit の sample buffer 経路（AVPictureInPictureControllerContentSource、macOS 12.0+ / iOS 15.0+）で OS の
@@ -32,7 +32,7 @@
 // （呼び出し元が main のためデッドロックする）。
 // 権限・entitlement・usage description は不要。映像の内容はログへ出力しない。
 //
-// iOS 固有（Issue #365）:
+// iOS 固有:
 //   - Info.plist の UIBackgroundModes に audio が必要（AVKit が PiP の条件とする。背景での音声再生には使わない）。
 //   - prepare で AVAudioSession の category / mode / options を保存し playback + mixWithOthers にする。
 //     release_all の全経路で保存値へ復元する。設定に失敗しても prepare は失敗にしない

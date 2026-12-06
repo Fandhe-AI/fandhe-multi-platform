@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1129）型サンプル「画面スリープの抑止」: macOS 実装（Issue #1278）。
+// 「画面スリープの抑止」: macOS 実装。
 // IOKit の電源アサーション（`kIOPMAssertionTypePreventUserIdleDisplaySleep`）を取る / 外す。
 // macOS 専用 API のため `apple/*.m` ではなく `macos/` に置く。
 //
