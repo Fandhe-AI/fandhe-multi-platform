@@ -193,7 +193,7 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
 - 既知の未対応（上の 2 項目への契約違反。契約は変えない）: `fandhe_platform_windows::winrt_async` の
   `spawn` / `spawn_action` は、OS の操作を始めた後に完了通知の登録（`SetCompleted`）だけが失敗すると `Err` を返す。
   このとき OS の操作は続きうるが、呼び出し側は失敗として資源（`MediaCapture` 等）を閉じうる。追跡は #1802
-  （ble-peripheral の同じ穴は #1813）。直す形（登録の失敗では `Err` を返さず、監視役が終わりを確かめてから完了を積む）は
+  （ble-peripheral も `winrt_async` を使うので同じ）。直す形（登録の失敗では `Err` を返さず、監視役が終わりを確かめてから完了を積む）は
   [windows-winrt-async.md](windows-winrt-async.md)
 
 ## 運用

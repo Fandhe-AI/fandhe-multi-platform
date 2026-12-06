@@ -21,7 +21,9 @@ jni = { workspace = true }
 # GATT サーバー（`GattServiceProvider`・`GattLocalCharacteristic`、windows.rs）。
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["std", "Devices_Bluetooth", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Radios", "Foundation", "Storage_Streams", "Win32_Foundation"] }
-# WinRT 非同期操作の型（`IAsyncOperation`・`AsyncOperationCompletedHandler`）。ルート Cargo.toml の `windows-future` コメント参照。
+# 完了の積み込みは共通層（`fandhe_platform_windows::winrt_async`）。
+fandhe-platform-windows = { workspace = true }
+# 保留中の非同期操作の型（`IAsyncInfo`）。ルート Cargo.toml の `windows-future` コメント参照。
 windows-future = { workspace = true }
 
 [build-dependencies]
