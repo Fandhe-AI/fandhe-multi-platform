@@ -14,8 +14,8 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 # カメラ映像の縮小（`camera_preview_stream::{ScaledFrame, downscale_yuv420, PREVIEW_MAX_SIDE}`）と
-# 待ちの追跡（`compass::{WaitTracker, NO_READING_TIMEOUT_MS}`）。OS に触れない純粋なコードで、
-# 他機能（camera-preview-stream・compass）も使うため `fandhe-device` に残してある（consumer-app-structure.md §8）。
+# 待ちの追跡（`wait_tracker::{WaitTracker, NO_READING_TIMEOUT_MS}`）。OS に触れない純粋なコードで、
+# 他機能（camera-preview-stream・compass-heading・environment-sensors）も使うため `fandhe-device` に残してある（consumer-app-structure.md §8）。
 fandhe-device = { workspace = true }
 
 # Web 実装（`web.rs`）は WebXR `immersive-ar` を使う（#1520 で `fandhe-web-dom` から移した）。
