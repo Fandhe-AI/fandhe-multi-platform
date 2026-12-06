@@ -7,7 +7,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import androidx.core.util.Consumer;
 
-// ゲームコントローラ入力（Issue #935 / #1303）の Java 側。Rust 側
+// ゲームコントローラ入力の Java 側。Rust 側
 // （`crates/fandhe-cap-gamepad/src/android.rs`）の JNI エクスポート 5 本へ生値を渡すだけで、
 // ソース判定の最終判断・デッドゾーン・値域正規化・keyCode の写像・状態遷移は Rust 側の状態機械が担う
 // （`platforms/android/app/src/` に Java のテスト基盤が無く、ロジックはホストの `cargo test` で検証するため）。
@@ -20,7 +20,7 @@ final class GamepadHelper {
     // begin → (見つかった deviceId ごとに) scanId → end の 3 段で通知する。1 台の物理コントローラが
     // ボタン用・ジョイスティック用の 2 つの deviceId に分かれて見える機種（split pad、Joy-Con 等）は
     // Android 上で別々の InputDevice として扱われ、公開 API に再結合の手段が無いため束ねない
-    // （Rust 側の状態機械は走査で見つかった先頭 1 台のみを追跡する、PR #939）。
+    // （Rust 側の状態機械は走査で見つかった先頭 1 台のみを追跡する）。
     private static native void nativeOnGamepadPresenceScanBegin();
     private static native void nativeOnGamepadPresenceScanId(int deviceId);
     private static native void nativeOnGamepadPresenceScanEnd();
@@ -72,7 +72,7 @@ final class GamepadHelper {
     private static final Consumer<KeyEvent> KEY_OBSERVER = GamepadHelper::observeKey;
     private static final Consumer<MotionEvent> MOTION_OBSERVER = GamepadHelper::observeMotion;
 
-    // 共通層 `HostInput`（#1327）へキー・汎用モーションの観測者を登録する。イベントは消費されない。
+    // 共通層 `HostInput` へキー・汎用モーションの観測者を登録する。イベントは消費されない。
     static void wrap(Activity activity) {
         HostInput.addKeyObserver(activity, KEY_OBSERVER);
         HostInput.addGenericMotionObserver(activity, MOTION_OBSERVER);
@@ -160,7 +160,7 @@ final class GamepadHelper {
     // 物理キーボードの打鍵（パスワード等）をゲームパッド経路へ誤って流さないための防御。
     // HAT 軸を持たず十字キーを SOURCE_DPAD（KEYBOARD ビット無し）の KeyEvent でのみ通知する機種があるため、
     // SOURCE_DPAD かつ SOURCE_KEYBOARD を含まない場合も通す（TV リモコンは SOURCE_KEYBOARD | SOURCE_DPAD で来る
-    // ため誤って混ざらない、PR #939）。
+    // ため誤って混ざらない）。
     private static void observeKey(KeyEvent event) {
         int source = event.getSource();
         boolean isGamepad = (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;

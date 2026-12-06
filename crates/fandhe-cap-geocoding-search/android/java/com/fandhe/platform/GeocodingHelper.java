@@ -17,7 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
-// 住所 → 座標の変換（Issue #693、親 #133）の Android 実装ヘルパー。利用者の Activity には何も書かせない。
+// 住所 → 座標の変換の Android 実装ヘルパー。利用者の Activity には何も書かせない。
 // Rust の `src/android.rs` が static の `request(ComponentActivity, ...)` / `cancel(ComponentActivity, long)` を
 // JNI で呼び、結果を `nativeOnGeocodeResult` で受ける。Activity の生成・破棄は `GeocodingLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。

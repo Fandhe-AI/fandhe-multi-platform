@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 折りたたみの姿勢・ヒンジ（Issue #1098、親 #141）の Android 実装ヘルパー。利用者の Activity には何も書かせない
+// 折りたたみの姿勢・ヒンジの Android 実装ヘルパー。利用者の Activity には何も書かせない
 // （Rust の `fandhe-cap-foldable-posture/src/android.rs` が egui スレッドから static の `read(Activity)` を JNI で
 // 1 秒間隔に呼ぶ pull 型。Java から Rust への push は作らない）。値の解釈と検査は Rust 側 `decode` が行い、
 // ここでは生の整数のまま渡す。Activity の生成・破棄・Started / Stopped は `FoldablePostureLifecycle`

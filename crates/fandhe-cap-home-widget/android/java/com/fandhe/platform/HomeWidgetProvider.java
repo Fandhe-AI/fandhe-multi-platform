@@ -7,12 +7,12 @@ import android.content.Context;
 import android.widget.RemoteViews;
 
 /**
- * ホーム画面ウィジェット（Issue #1067、親 #1064）の `AppWidgetProvider`。アプリが
+ * ホーム画面ウィジェットの `AppWidgetProvider`。アプリが
  * 保存した 1 行テキストを表示するだけの最小実装（Glance は依存が増えるため使わない）。
  *
  * <p>保存先は SharedPreferences（{@link #PREFS_NAME} / {@link #KEY_TEXT}）。書き込みは
  * Rust 側（`crates/fandhe-cap-home-widget/src/android.rs`）から JNI 経由で呼ばれる
- * static の {@link #setText}（利用者の `MainActivity` に受け口は要らない、#1257）が行い、
+ * static の {@link #setText}（利用者の `MainActivity` に受け口は要らない）が行い、
  * 読み出し（{@link #readText}）と再描画要求も本クラスが担う。
  * `android:process` を指定していないため、アプリ本体と同じプロセスで動く。
  * 反映は OS 側で非同期（契約は `fandhe_cap_home_widget::HomeWidget` 参照）。

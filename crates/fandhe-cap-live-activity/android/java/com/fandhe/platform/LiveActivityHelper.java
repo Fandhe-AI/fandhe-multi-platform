@@ -20,7 +20,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// ライブアクティビティ画面（Issue #296、親 #88、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には
+// ライブアクティビティ画面の Android 実装ヘルパー。利用者の `MainActivity` には
 // 何も書かせない。Rust の `src/android.rs` が static の `submit(Activity, id, op, value)` /
 // `dismissAll(Activity)` を JNI で呼び、結果を `nativeOnLiveActivityResult` で受ける。Activity への参加は
 // `LiveActivityLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が行い、生成時に `attach`、
@@ -83,7 +83,7 @@ final class LiveActivityHelper {
 
     // Activity の生成時（`LiveActivityLifecycle` から）。プロセスで最初の生成では、前のプロセスが残した通知
     // （固定 tag/ID なので同じ通知）を閉じる。Rust 側の再生成時の破棄（`dismissAll` を含む）は、この機能が
-    // 使われたときにだけ登録されるため（Issue #1453）、起動時の片付けはここで行う。
+    // 使われたときにだけ登録されるため、起動時の片付けはここで行う。
     static void attach(ComponentActivity activity) {
         HELPERS.put(activity, new LiveActivityHelper(activity));
         if (!leftoverDismissed) {

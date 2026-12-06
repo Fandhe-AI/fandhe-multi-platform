@@ -27,7 +27,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-// ファイル・動画のプレビューとサムネイル機能（Issue #920、親 #182 の b-android）の Android 実装ヘルパー。
+// ファイル・動画のプレビューとサムネイル機能の Android 実装ヘルパー。
 // 利用者の Activity には何も書かせない（Rust の `fandhe-cap-file-preview/src/android.rs` が static の
 // `thumbnail(Activity, ...)` / `preview(Activity, ...)` を JNI で呼ぶ）。Activity の生成・破棄は `FilePreviewLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。Activity ごとの helper は
@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit;
 //   戻り byte[] のコード表の SSOT は Rust の `fandhe_cap_file_preview::thumbnail_from_apple_code`
 //   （Apple と同じ表）。成功 = [0][w:int32 BE][h:int32 BE][RGBA]、失敗 = コード 1 バイト
 //   （1 非対応 / 2 サムネイルなし / 3 期限切れ / 4 引数・寸法の不正 / 5 その他）。null は Rust 側で Internal。
-//   成功の判定は Rust の `check_thumbnail` が行う（Java は OS の結果を契約の形へ合わせるだけ）。
+//   成功の判定は Rust の `check_thumbnail` が行い、Java は OS の結果を契約の形へ合わせるだけ。
 //   期限は専用の daemon スレッドで CancellationSignal を取り消す（main Looper を使わないので UI キューの
 //   遅延で OS 側の期限がずれない）。OS 呼び出しは同期なので、戻った時点で取り消しは済んでいる。
 //
@@ -50,8 +50,7 @@ import java.util.concurrent.TimeUnit;
 //   `ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION` で他アプリへ渡す。結果は `HandedOff`（startActivity が戻った
 //   だけで、表示された保証ではない）/ `NoHandler`（ActivityNotFoundException）まで。期限は持たない。
 //   `resolveActivity` は呼ばず、`<queries>` と権限は宣言しない。
-//   ライフサイクル: `request` はインスタンスフィールド。再生成後の新インスタンスは NONE から始まり、
-//   旧インスタンスの結果は Rust 側 `reset_pending_tracking()` と id 照合で捨てられる。
+//   `request` はインスタンスフィールドなので、再生成後の新インスタンスは NONE から始まる。
 //
 // 置き場: `getCacheDir()/file_preview/<固定名>`。一時名へ書いてから rename で置き換える（読み途中の受け手は
 // 旧 inode を読み切る）。同名上書きなので溜まらず、削除の予約は置かない。
