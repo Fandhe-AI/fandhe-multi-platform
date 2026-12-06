@@ -1,4 +1,4 @@
-// TASK-8.5-S22（REQ-8 / Issue #203、親 #181）: Chrome DevTools Protocol
+// TASK-8.5-S22（REQ-8）: Chrome DevTools Protocol
 // （Runtime.evaluate）を Node 標準の WebSocket クライアント（Node 24 組み込み）のみで
 // 叩き、headless chromium 上で日本語入力（IME composition）シナリオを駆動して
 // `crates/fandhe-web-dom/src/mount.rs` の `attach_input` composition 配線を
@@ -179,8 +179,8 @@ function currentMarkerLabel() {
  * ことを確認する。
  *
  * `value` の読み返しだけではテストスクリプト自身が書いた値を読み返しているに
- * すぎず、`attach_input` のリスナーが実際に発火したかを区別できない
- * （§4.2 レビュー指摘）。`compositionend` 発火直前にマーカーを付与し、`mount.rs`
+ * すぎず、`attach_input` のリスナーが実際に発火したかを区別できない。
+ * `compositionend` 発火直前にマーカーを付与し、`mount.rs`
  * の全再構築（要素差し替え）でマーカーが消えていることを合わせて確認することで、
  * commit 経路が実際に動作したことを検証する。`focused` も同じ理由で、マーカー
  * 消失（＝要素が実際に差し替わったこと）を前提にして初めて `restore_focus_state`
@@ -285,7 +285,7 @@ async function scenarioCancelledComposition(call) {
  * どちらの経路からも呼ばれる、`mount.rs` 参照）。2 回とも実際に再構築が起きた
  * ことをマーカー消失で確認したうえで、最終的な値が二重挿入されていないことを
  * 確認する（マーカーを見ない場合、配線が完全に不活性でも「値が変わらない」の
- * 一点だけで pass してしまう、§4.2 レビュー指摘）。
+ * 一点だけで pass してしまう）。
  */
 async function scenarioNoDoubleCommitAfterTrailingInput(call) {
   await evaluate(

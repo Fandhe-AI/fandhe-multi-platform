@@ -1,4 +1,4 @@
-// TASK-4.4-S4（REQ-4 / Issue #82）: Chrome DevTools Protocol
+// TASK-4.4-S4（REQ-4）: Chrome DevTools Protocol
 // （Accessibility.getFullAXTree）を Node 標準の WebSocket クライアント（Node 24 組み込み）
 // のみで叩き、指定 URL のページのブラウザ標準 Accessibility Tree を取得・検査する。
 //
@@ -12,11 +12,10 @@
 // 期待ロール（design dom-output-architecture.md §2.2 のマッピング表 + sample_screen()
 // の構成）: heading（name にタイトルを含む）/ textbox（name="メモ"）/ button×2/
 // list / listitem×2。1 つでも欠けていれば非 0 終了する（PoC-5 の「意味情報 0 件」との
-// 対比が本 issue の検証の骨子であり、期待ロールの欠落を検知漏れにしない）。
+// 対比が検証の骨子であり、期待ロールの欠落を検知漏れにしない）。
 // heading は role の有無だけでなく、accessible name に EXPECTED_HEADING_NAME
-// （sample_screen() のタイトル文字列）を含むことまで確認する（レビュー指摘:
-// textbox は name="メモ" を既に検査しているのに heading だけ空・誤った
-// accessible name の h1 でも通ってしまっていた）。
+// （sample_screen() のタイトル文字列）を含むことまで確認する（textbox は
+// name="メモ" を検査するため、heading だけ空・誤った name の h1 を通さない）。
 
 const [, , cdpAddress, targetUrl, outPath] = process.argv;
 
@@ -61,7 +60,7 @@ function makeRpc(ws) {
   const pending = new Map();
   // WebSocket がエラー・切断した場合、pending 中の call() の Promise が
   // 一切 reject/resolve されないと chromium クラッシュ時にタイムアウトなく
-  // ハングしうる（レビュー指摘）。error/close で pending 全件を reject する。
+  // ハングしうる。error/close で pending 全件を reject する。
   const rejectAllPending = (reason) => {
     for (const { reject } of pending.values()) {
       reject(reason);

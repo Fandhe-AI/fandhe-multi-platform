@@ -3,10 +3,10 @@
  * ローカルで模した簡易配信サーバー。measure-web-metrics.mjs のローカル計測対象として
  * scripts/web/build-wasm-proxy.sh の dist/ を配信する。
  *
- * PoC-5（docs/spec/03-poc/web-wasm/scripts/serve-brotli.js）からの移植。差分:
- *   - CommonJS → ESM 化（Node 標準機能のみ、npm 依存追加なし。security.md A06 準拠）
+ * 原型は PoC-5（docs/spec/03-poc/web-wasm/scripts/serve-brotli.js）。原型との違い:
+ *   - ESM（Node 標準機能のみ、npm 依存追加なし。security.md A06 準拠）
  *   - 127.0.0.1 バインド固定（verify-wasm-proxy.sh の作法に合わせる。security.md A05 準拠）
- *   - パストラバーサル拒否を realpath 突合に強化（`path.startsWith` だけでは
+ *   - パストラバーサル拒否は realpath 突合で行う（`path.startsWith` だけでは
  *     `../dist-evil` のような兄弟ディレクトリ名の前方一致を誤って許可し得るため）
  *   - dist ディレクトリ配下限定（配布物ではない検証用サーバーである旨を明記）
  *
@@ -97,7 +97,7 @@ const server = http.createServer(async (req, res) => {
     const etag = `"${createHash("sha256").update(data).digest("hex").slice(0, 32)}"`;
     res.setHeader("ETag", etag);
 
-    // 単一 Range（`bytes=a-b` / `a-` / `-n`）。BITS（background-download、Issue #394）が
+    // 単一 Range（`bytes=a-b` / `a-` / `-n`）。BITS（background-download）が
     // 転送前に HEAD でサイズを取り、Range で GET する。Range の値は数値として検証し、
     // 応答にそのまま出さない（A03）。HEAD は Range を無視して 200 を返す（GET のみ対象）。
     const rangeHeader = req.headers.range;
