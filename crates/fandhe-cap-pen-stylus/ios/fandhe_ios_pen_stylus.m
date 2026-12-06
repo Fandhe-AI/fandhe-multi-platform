@@ -1,4 +1,4 @@
-// ペン・筆圧入力の iOS 実装（Issue #356、親 #95）。winit / egui-winit は iOS でペンか指かと
+// ペン・筆圧入力の iOS 実装。winit / egui-winit は iOS でペンか指かと
 // `altitudeAngle` を捨てるため、winit の base view へ観測専用の `UIGestureRecognizer` を付けて
 // 主ポインタ 1 本の種類・筆圧・傾きを読み、Rust へ渡す。位置は扱わない（egui のポインタから取る）。
 //

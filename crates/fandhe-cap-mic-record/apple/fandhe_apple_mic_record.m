@@ -1,19 +1,17 @@
-// Phase 11 の拡充ループ（親 #953）型サンプル「マイク録音」: macOS 実装（Issue #954）+
-// iOS 実装（Issue #956）。iOS / macOS 共用ファイル
-// （`fandhe_apple_location.m`/`fandhe_apple_biometric.m` と同じ判断）。iOS 側は
+// 「マイク録音」: macOS・iOS 共用の実装。iOS 側は
 // `#if TARGET_OS_IPHONE` で以下を追加する:
 //   - 録音直前に `AVAudioSession` の category を Record にして `setActive:YES`
 //     （マイク使用を OS へ宣言する。macOS の素の実行体には `AVAudioSession` の
 //     概念が無いため macOS では no-op）
 //   - 完了時（成功・失敗いずれも）に `setActive:NO`
 //   - バックグラウンド遷移（`UIApplicationDidEnterBackgroundNotification`）で
-//     録音中なら破棄して新設 code=5 で完了通知する（バックグラウンド録音は
+//     録音中なら破棄して code=5 で完了通知する（バックグラウンド録音は
 //     v1 の範囲外、下記「バックグラウンド」節参照）
 // `build.rs` は macOS・iOS 双方の分岐からコンパイルする。
 //
 // `crates/fandhe-cap-mic-record/src/apple.rs` から C ABI 経由で呼ばれる。
 //
-// 契約（pull 型。`fandhe_apple_biometric.m` と同型、coding-rust.md の FFI 例外規定）:
+// 契約（pull 型、coding-rust.md の FFI 例外規定）:
 //   fandhe_apple_mic_record_start(uint64_t request_id, double max_duration_seconds)
 //     -> int32_t 戻り値: 常に 0（依頼を受理し `dispatch_async(main)` へ積んで
 //        即座に戻る）。二重開始の判定自体も main queue 上でのみ行う
@@ -43,15 +41,15 @@
 //        開始した瞬間（`FandheMicRecordBeginRecording` が成功した直後）に 1 回
 //        だけ呼ぶ。権限確認待ちの間は呼ばない。Rust 側はこれを見て経過時間の
 //        計測を始める（`mark_recording` 自体は「停止」ボタンを出すため権限確認
-//        開始時点で先に届く。device-bridge-contracts.md「期限・キャンセル」節・
-//        Issue #954 レビュー指摘: 初回の許可ダイアログが遅いと Rust 側の 30 秒
-//        予算をダイアログ表示中に消費してしまう問題への対応）。
+//        開始時点で先に届く。device-bridge-contracts.md「期限・キャンセル」節。
+//        初回の許可ダイアログが遅いと Rust 側の 30 秒予算をダイアログ表示中に
+//        消費してしまうため、実際の録音開始を別に知らせる）。
 //
 // 権限: `AVCaptureDevice.authorizationStatusForMediaType:` で既知の状態
 // （authorized/denied/restricted）を同期判定し、denied/restricted は即座に
 // code=1 で完了通知する。notDetermined のときのみ
 // `requestAccessForMediaType:completionHandler:` で非同期に確認する
-// （complection は任意スレッドから届く、Apple のドキュメント上の契約）。
+// （completion は任意スレッドから届く、Apple のドキュメント上の契約）。
 //
 // 録音: 許可が得られたら一時ファイル（NSTemporaryDirectory）へ AAC
 // （kAudioFormatMPEG4AAC、モノラル、`.m4a`）で `AVAudioRecorder` を構築し、
@@ -68,20 +66,18 @@
 // 二重開始防御: `g_mic_context != nil` の間に `fandhe_apple_mic_record_start` が
 // 呼ばれた場合、進行中のセッションを潰さず、新しい request_id へ code=3（busy）で
 // 即座に完了通知する。通常は Rust 側の状態機械（`Idle` 以外はボタン非表示）が
-// 二重要求自体を防ぐため、この分岐は防御的コードに留まる
-// （`fandhe_apple_biometric.m` の同種の分岐と同じ位置づけ）。
+// 二重要求自体を防ぐため、この分岐は防御的コードに留まる。
 //
 // スレッド: 開始・停止依頼はいずれも `dispatch_async(main)` で実処理する
-// （`fandhe_apple_biometric.m`/`fandhe_apple_share.m` と同じ方針。`g_mic_context`
-// への全アクセスを main queue に閉じ、形式的なデータレースも作らない）。
+// （`g_mic_context` への全アクセスを main queue に閉じ、形式的なデータレースも作らない）。
 //
 // 許可確認中のキャンセル（device-bridge-contracts.md 観点 1「ライフサイクル境界」・
-// 観点 3「期限・キャンセル」、Issue #954 レビュー指摘）: `g_mic_context` は
+// 観点 3「期限・キャンセル」）: `g_mic_context` は
 // 「録音中」だけでなく「許可確認中（`requestAccessForMediaType:` の完了待ち）」も
 // 含めて 1 つのワーカー世代として `FandheMicRecordStartOnMainThread` の冒頭で
-// 予約する（`AVAudioRecorder` 自体は許可が下りてから生成するため、以前は
-// この間 `g_mic_context` が nil のままで `fandhe_apple_mic_record_stop` から見えず、
-// 停止依頼が握り潰されていた）。`fandhe_apple_mic_record_stop` は
+// 予約する（`AVAudioRecorder` 自体は許可が下りてから生成するため、この間
+// `g_mic_context` が nil のままだと `fandhe_apple_mic_record_stop` から見えず、
+// 停止依頼が握り潰される）。`fandhe_apple_mic_record_stop` は
 // `g_mic_recorder`（実際の録音）がまだ nil ならこの予約段階と判断し、
 // delegate の `cancelled` を立てて即座に code=4 で完了通知する。
 // `requestAccessForMediaType:` の completion（`delegate` を直接キャプチャする）は
@@ -92,26 +88,24 @@
 // 情報非保持: 録音データ本体以外（マイクの入力レベル・端末識別子等）は Rust 側へ
 // 渡さない。`NSLog` を含むログ出力は一切行わない（security.md A09）。
 //
-// AVAudioSession（iOS のみ、Issue #956）: 録音直前に category を
+// AVAudioSession（iOS のみ）: 録音直前に category を
 // `AVAudioSessionCategoryRecord` にして `setActive:YES` する。macOS の素の
 // 実行体には `AVAudioSession` の概念が無いため、macOS では no-op マクロに
 // している（TARGET_OS_IPHONE で分岐）。有効化前の category / categoryOptions
 // を保存し、完了時（成功・失敗いずれも、`finishWithCode:recorder:` 内）に
 // `setActive:NO` して解放したうえで両方を復元する（他アプリへの通知が目的で
-// 失敗は無視する。codex-review #961 P1 指摘: categoryOptions を保存せず戻すと
-// 既定値へ置き換わり、他機能が設定した
-// `AVAudioSessionCategoryOptionMixWithOthers` 等が録音後に失われる）。
+// 失敗は無視する。categoryOptions も戻さないと既定値へ置き換わり、他機能が設定した
+// `AVAudioSessionCategoryOptionMixWithOthers` 等が録音後に失われるため両方を復元する）。
 //
-// バックグラウンド（iOS のみ、Issue #956）: `UIApplicationDidEnterBackgroundNotification`
-// を購読し（`fandhe_apple_gamepad.m` の `dispatch_once` 購読と同じ書式）、
+// バックグラウンド（iOS のみ）: `UIApplicationDidEnterBackgroundNotification`
+// を購読し、
 // 録音中（`g_mic_recorder != nil`）ならセッションを破棄して code=5 で完了通知する
 // （v1 の天井。バックグラウンド録音・割り込みからの復帰再開は範囲外、
 // device-bridge-contracts.md「対応表・権限」節参照）。許可確認中
 // （`g_mic_recorder == nil`）に到達した場合も同じ天井を守るため、直ちに
 // code=5 で完了通知して世代を解放する（システムの許可ダイアログは通常
 // DidEnterBackground を発火しないため稀な経路だが、発火時に放置すると
-// `granted` completion がバックグラウンドのまま録音を開始してしまうため、
-// codex-review #961 P1 指摘を受けて対応した）。
+// `granted` completion がバックグラウンドのまま録音を開始してしまうため）。
 
 #import <TargetConditionals.h>
 #import <AVFoundation/AVFoundation.h>
@@ -123,7 +117,7 @@
 #endif
 
 // 録音時間の計測には壁時計（`NSDate`）を使わない（システム時刻の変更・時刻同期補正で
-// 差分が負や異常値になり得るため、codex-review #959 P1 指摘・
+// 差分が負や異常値になり得るため、
 // device-bridge-contracts.md「嘘の成功」節）。`mach_continuous_time` は単調増加かつ
 // スリープ時間も含むため、実測の録音時間として扱える。フレームワーク追加リンクが
 // 不要（libSystem 提供）な点も `CACurrentMediaTime`（要 QuartzCore）より軽い。
@@ -152,7 +146,7 @@ extern void fandhe_rust_mic_record_finished(uint64_t request_id,
 
 // `recordForDuration:` が実際に開始した瞬間に呼ぶ（Rust 側が権限確認中の待ち時間を
 // 録音時間として数え始めないための合図、device-bridge-contracts.md「期限・
-// キャンセル」節・Issue #954 レビュー指摘）。`.rs` 側が
+// キャンセル」節）。`.rs` 側が
 // `crate::driver::bridge` へ「実際に開始した request_id」を記録する。
 extern void fandhe_rust_mic_record_started(uint64_t request_id);
 
@@ -164,7 +158,7 @@ extern void fandhe_rust_mic_record_started(uint64_t request_id);
 // delegate 側で開始時刻を保持する（`stop` 後は `recorder.currentTime` が
 // リセットされうるため、`currentTime` を信用しない）。壁時計（`NSDate`）は
 // システム時刻変更・同期補正で異常値になり得るため、単調増加時計
-// （`mach_continuous_time`）の tick 値で保持する（codex-review #959 P1 指摘）。
+// （`mach_continuous_time`）の tick 値で保持する。
 @property(nonatomic, assign) uint64_t startedAtTicks;
 // 許可確認中に「停止」が押されたことを示す（上記「許可確認中のキャンセル」節
 // 参照）。true のときは許可が下りても `FandheMicRecordBeginRecording` は録音を
@@ -175,7 +169,7 @@ extern void fandhe_rust_mic_record_started(uint64_t request_id);
 // `audioRecorderDidFinishRecording:successfully:`/`audioRecorderEncodeErrorDidOccur:`
 // が同一セッションで両方届いた場合に、2 回目の完了通知・共有状態の二重解放を
 // 防ぐ。1 回目で YES を立て、2 回目以降は即座に return する
-// （codex-review #954 P1 指摘・device-bridge-contracts.md「FFI 境界」節）。
+// （device-bridge-contracts.md「FFI 境界」節）。
 @property(nonatomic, assign) BOOL finished;
 // バックグラウンド遷移（iOS のみ）で破棄されたことを示す（doc 冒頭
 // 「バックグラウンド」節参照）。true のときは `finishWithCode:recorder:` が
@@ -189,7 +183,7 @@ extern void fandhe_rust_mic_record_started(uint64_t request_id);
 
 #if TARGET_OS_IPHONE
 // `finishWithCode:recorder:` が Inactive を検出したときの猶予秒数（doc 冒頭
-// 「バックグラウンド」節・codex-review #961 P1 再指摘）。Control Center・
+// 「バックグラウンド」節）。Control Center・
 // 通知センター・システム警告等フォアグラウンドのままの一時的な Inactive は
 // 通常 1 秒未満で Active に戻るため、実際にバックグラウンドへ遷移する場合との
 // 判別に十分な長さとして 0.5 秒とした（実測に基づく調整可能な値、固定契約では
@@ -208,12 +202,12 @@ static FandheMicRecordDelegate *g_mic_context = nil;
 // 参照）。失敗（他アプリとの競合等）は NO を返し、呼び出し元が code=2 で
 // 完了通知する。
 // 有効化前の category / categoryOptions を記憶し、解放時に復元する（doc 冒頭
-// 「AVAudioSession」節・Bugbot #961 指摘: Record カテゴリのまま放置すると、
+// 「AVAudioSession」節。Record カテゴリのまま放置すると、
 // 後続の再生（`AVSpeechSynthesizer` 等、独自にカテゴリを設定しない経路）が
-// 無音化する）。categoryOptions も合わせて復元する（codex-review #961 P1 指摘:
+// 無音化する）。categoryOptions も合わせて復元する。
 // options（例: `AVAudioSessionCategoryOptionMixWithOthers`）を保存せず
 // `setCategory:error:`（options なし版）で戻すと既定値へ置き換わり、他アプリの
-// 音声を止めない設定だった呼び出し元の挙動が録音後に変化する）。
+// 音声を止めない設定だった呼び出し元の挙動が録音後に変化するため。
 // セッションは単一グローバル（`g_mic_recorder` と同様に同時に 1 件のみ）のため
 // static 変数で足りる。
 static NSString *g_mic_previous_category = nil;
@@ -230,7 +224,7 @@ static BOOL FandheMicRecordActivateSession(void) {
     if (![session setActive:YES error:&error]) {
         // category の変更だけ先に成功しているため、有効化に失敗した場合は
         // 元の category / categoryOptions へ戻してから NO を返す
-        // （codex/Bugbot #961 指摘: ここで戻さないと Record のまま共有セッションに
+        // （ここで戻さないと Record のまま共有セッションに
         // 残り、後続の AVSpeechSynthesizer 等の再生が無音化する）。
         [session setCategory:previousCategory withOptions:previousCategoryOptions error:nil];
         return NO;
@@ -244,8 +238,8 @@ static BOOL FandheMicRecordActivateSession(void) {
 // 「AVAudioSession」節参照）。録音は既に終わっており他アプリへ通知するのが目的の
 // ため、失敗は無視する。
 //
-// 本関数は共有セッションを無条件に `setActive:NO` する（codex-review #961 P1
-// 指摘、オーナー判断で現状維持）。他の音声 I/O が動作中は iOS 側が
+// 本関数は共有セッションを無条件に `setActive:NO` する（オーナー判断で現状維持）。
+// 他の音声 I/O が動作中は iOS 側が
 // `AVAudioSessionErrorCodeIsBusy` で拒否しセッションは有効なまま残るため、
 // TTS（`AVSpeechSynthesizer`、自前でセッションを再有効化する）発話中に録音を
 // 終えても発話は止まらない。本リポジトリで `AVAudioSession` を直接扱うのは
@@ -296,17 +290,16 @@ static void FandheMicRecordDeactivateSession(void) {
     // 起因する delegate の成功終了コールバック（既に main queue へ
     // dispatch_async 済み）より後に届く場合がある。この場合 `self.interrupted`
     // はまだ立っておらず、本来 code=5 とすべき打ち切り録音が code=0 の成功として
-    // Rust 側へ渡ってしまう（Bugbot #961 Medium 指摘）。両者は queue 上の到着
+    // Rust 側へ渡ってしまう。両者は queue 上の到着
     // 順序に依存するため、通知の到着順ではなく現在のアプリ状態を都度確認する
     // ことでこの競合を解消する。
     //
     // バックグラウンド遷移はまず `UIApplicationStateInactive` を経てから
-    // `UIApplicationStateBackground` に進む。前巡（codex-review #961 P1）は
-    // `== UIApplicationStateBackground` 比較を指摘され「Inactive 期間中に届く
-    // 成功コールバックを取りこぼす」ため Active 以外を全て破棄にしたが、今巡
-    // （codex-review #961 P1 再指摘）は逆に「Control Center・通知センター等
-    // フォアグラウンドのままの一時的な Inactive でも、その間に成功完了が届くと
-    // バックグラウンドへ実際には遷移していないのに破棄される」と指摘された。
+    // `UIApplicationStateBackground` に進む。Active 以外を全て破棄にすると、
+    // Control Center・通知センター等フォアグラウンドのままの一時的な Inactive でも、
+    // その間に成功完了が届くとバックグラウンドへ実際には遷移していないのに破棄される。
+    // 逆に `== UIApplicationStateBackground` だけを見ると、Inactive 期間中に届く
+    // 成功コールバックを取りこぼす。
     // 契約（doc 冒頭「バックグラウンド」節・対応表）は
     // `UIApplicationDidEnterBackgroundNotification` による遷移のみを破棄条件と
     // するため、Inactive を即座に破棄扱いにはできない。
@@ -348,7 +341,7 @@ static void FandheMicRecordDeactivateSession(void) {
     // （`finished` ガードにより通常はここへ二重到達しないが、識別子確認を
     // 独立した安全網として残す）、自分が現在のセッションのときだけ共有状態を
     // 解放する。他方 `fandhe_rust_mic_record_finished` への完了通知自体は
-    // 常に行う（レビュー指摘の「完了の欠落」を避ける）。
+    // 常に行う（完了の欠落を避ける）。
     BOOL isCurrentSession = (g_mic_context == self);
 
     if (code != 0) {
@@ -378,7 +371,7 @@ static void FandheMicRecordDeactivateSession(void) {
     // （`startedAtTicks`）との差分から実測時間を求める（`.h` に持たない
     // シンプルな associated object の代わりに、delegate 自身のプロパティで保持）。
     // 単調増加時計のため引き算が負になることはない（壁時計と異なりシステム時刻
-    // 変更の影響を受けない、codex-review #959 P1 指摘）。
+    // 変更の影響を受けない）。
     uint64_t durationMs = FandheMicRecordTicksToMillis(FandheMicRecordMonotonicNow() - self.startedAtTicks);
 
     FandheMicRecordDeactivateSession();
@@ -393,7 +386,7 @@ static void FandheMicRecordDeactivateSession(void) {
 - (void)audioRecorderDidFinishRecording:(AVAudioRecorder *)recorder successfully:(BOOL)flag {
     // delegate callback はメインスレッド外から届き得るため main queue へ戻す
     // （`g_mic_context`/`g_mic_recorder` への全アクセスを main queue に閉じる
-    // 方針、doc 冒頭「スレッド」節・Bugbot #954 指摘）。
+    // 方針、doc 冒頭「スレッド」節）。
     dispatch_async(dispatch_get_main_queue(), ^{
       [self finishWithCode:(flag ? 0 : 2) recorder:recorder];
     });
@@ -442,8 +435,8 @@ static void FandheMicRecordBeginRecording(FandheMicRecordDelegate *delegate, dou
     AVAudioRecorder *recorder = [[AVAudioRecorder alloc] initWithURL:url settings:settings error:&error];
     if (recorder == nil) {
         // `initWithURL:settings:error:` が失敗しても一時ファイルが作成されている
-        // 場合があるため削除する（録音データは機微情報、codex-review #959 P1
-        // 指摘・device-bridge-contracts.md「秘密値」節）。存在しなければ no-op。
+        // 場合があるため削除する（録音データは機微情報、
+        // device-bridge-contracts.md「秘密値」節）。存在しなければ no-op。
         [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
         FandheMicRecordDeactivateSession();
         fandhe_rust_mic_record_finished(requestId, 2, NULL, 0, NULL, 0);
@@ -455,8 +448,7 @@ static void FandheMicRecordBeginRecording(FandheMicRecordDelegate *delegate, dou
     recorder.delegate = delegate;
 
     if (![recorder recordForDuration:maxDurationSeconds]) {
-        // `recordForDuration:` 失敗時も同様に一時ファイルを削除する
-        // （codex-review #959 P1 指摘）。
+        // `recordForDuration:` 失敗時も同様に一時ファイルを削除する。
         [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
         FandheMicRecordDeactivateSession();
         fandhe_rust_mic_record_finished(requestId, 2, NULL, 0, NULL, 0);
@@ -472,17 +464,16 @@ static void FandheMicRecordBeginRecording(FandheMicRecordDelegate *delegate, dou
 }
 
 #if TARGET_OS_IPHONE
-// バックグラウンド遷移の購読を 1 回だけ行う（doc 冒頭「バックグラウンド」節・
-// `fandhe_apple_gamepad.m` の `dispatch_once` 購読と同じ書式）。ハンドラは
+// バックグラウンド遷移の購読を 1 回だけ行う（doc 冒頭「バックグラウンド」節）。
+// ハンドラは
 // main queue 上で呼ばれる（`addObserverForName:` の `queue:` 引数）ため、
 // `g_mic_context`/`g_mic_recorder` への全アクセスを main queue に閉じる方針
 // （doc 冒頭「スレッド」節）を保てる。
 // `addObserverForName:...usingBlock:` の戻り値（observer token）は呼び出し元が
 // 強参照し続けない限り ARC が即座に解放し、その dealloc で購読自体が
 // 解除される（NSNotificationCenter は登録時にこのトークンを強く保持しない）。
-// 戻り値を捨てていた旧実装ではバックグラウンド遷移の通知が一切届かず、
-// code=5 の破棄パスが機能していなかった（Bugbot #961 High 指摘）。
-// プロセス生存中ずっと購読させたいため static で永続的に保持する。
+// プロセス生存中ずっと購読させたいため static で永続的に保持する。捨てると通知が
+// 一切届かず、code=5 の破棄パスが働かない。
 static id g_mic_background_observer = nil;
 
 static void FandheMicRecordEnsureBackgroundObserver(void) {
@@ -509,8 +500,8 @@ static void FandheMicRecordEnsureBackgroundObserver(void) {
                       // DidEnterBackground を発火しないため稀な経路だが、
                       // 発火した場合に何もしないと `granted` completion が
                       // バックグラウンドのまま録音を開始してしまう
-                      // （v1 の「バックグラウンド録音は範囲外」契約に反する、
-                      // codex-review #961 P1 指摘）。`fandhe_apple_mic_record_stop`
+                      // （v1 の「バックグラウンド録音は範囲外」契約に反する）。
+                      // `fandhe_apple_mic_record_stop`
                       // の許可確認中キャンセル分岐と同じ手順で、直ちに破棄扱いの
                       // 完了通知（code=5）を送って世代を解放する。completion は
                       // `delegate.cancelled` を見て録音開始を取りやめる

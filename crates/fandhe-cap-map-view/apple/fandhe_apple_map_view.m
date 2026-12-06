@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #85）型サンプル「地図表示」: macOS（Issue #273）と iOS（Issue #274）の実装。
+// 「地図表示」: macOS と iOS の実装。
 // macOS / iOS は実装本体を共用し、画像型・CGImage の取り出し・scale の指定だけ小さな #if で分ける。
 // それ以外（visionOS 等。build.rs からは呼ばれない）は常に Unsupported のスタブ。
 //
@@ -6,7 +6,7 @@
 // `build.rs` の macOS / iOS 両分岐が `cc` でコンパイルし、MapKit と
 // CoreGraphics をリンクする。
 //
-// 契約（pull 型。`fandhe_apple_photo_library.m` と同型）:
+// 契約（pull 型）:
 //   fandhe_apple_map_view_start(request_id, lat, lon, span_m, w, h) -> int32_t
 //     戻り値: 0 = 受理（結果は非同期に fandhe_rust_map_view_outcome で届く）、
 //     1 = 非対応、5 = main スレッド以外から呼ばれた。受理しなかった場合は outcome を呼ばない。

@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #179）型サンプル「メモリ逼迫・負荷」: macOS 実装（Issue #911）。
+// 「メモリ逼迫・負荷」: macOS 実装。
 // libdispatch の DISPATCH_SOURCE_TYPE_MEMORYPRESSURE（normal / warn / critical の変化）を受け、
 // dispatch source の data（NORMAL=0x1 / WARN=0x2 / CRITICAL=0x4）をそのまま Rust へ返す。
 // 起動時の段階を合図として捏造しない（変化したときだけ届く）。今の段階を読む公開 API は無く、

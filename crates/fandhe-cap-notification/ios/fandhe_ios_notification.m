@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #1003）型サンプル「通知」の iOS 実装（Issue #1005）。
-// macOS（#1004、`osascript`）とは別経路: iOS はバンドル化されたプロセスから起動する
+// 「通知」の iOS 実装。
+// macOS（`osascript`）とは別経路: iOS はバンドル化されたプロセスから起動する
 // ため `UNUserNotificationCenter` が使える（macOS が使わない理由は `crates/
 // src/driver.rs` モジュール doc 参照）。
 //
@@ -7,7 +7,7 @@
 // 呼ばれる。`build.rs` が `cc` コンパイルし、
 // UserNotifications をリンクする。
 //
-// 契約（pull 型。`fandhe_apple_biometric.m` と同型、coding-rust.md の FFI 例外規定）:
+// 契約（pull 型、coding-rust.md の FFI 例外規定）:
 //   int32_t fandhe_ios_notification_post(uint64_t request_id, const char *title,
 //                                        const char *body)
 //     -> 戻り値: 0 = 提示依頼を受理（結果は非同期に fandhe_rust_notification_outcome
@@ -43,8 +43,8 @@
 // weak のため、static で強参照してプロセスの寿命の間保持する。
 //
 // スレッド: 公開関数は文字列を即座に `NSString` へコピーしたあと
-// `dispatch_async(main)` で本処理へ渡す（`fandhe_apple_biometric.m` と同じ
-// 方針）。`UNUserNotificationCenter` の completion ブロックは呼ばれるスレッドが
+// `dispatch_async(main)` で本処理へ渡す。
+// `UNUserNotificationCenter` の completion ブロックは呼ばれるスレッドが
 // 契約上未規定のため、`fandhe_rust_notification_outcome` の呼び出し自体も
 // `dispatch_async(main)` でラップし、Rust 側へは常に main queue から届ける
 // （呼び出し元（本 crate の `ios.rs::present`）の `@autoreleasepool` 前提と

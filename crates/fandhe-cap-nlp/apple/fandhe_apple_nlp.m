@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #1093）型サンプル「単語分割」: macOS 実装（Issue #1094）と
-// iOS 実装（Issue #1095）で共用する。`TARGET_OS` では分けない（NaturalLanguage と
+// 「単語分割」: macOS・iOS 共用の実装。
+// `TARGET_OS` では分けない（NaturalLanguage と
 // Foundation だけを使い、UIKit / AppKit に触れない）。
 //
 // `crates/fandhe-cap-nlp/src/apple.rs` から C ABI 経由で呼ばれる。

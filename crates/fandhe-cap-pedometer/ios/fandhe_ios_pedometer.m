@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1116）型サンプル「歩数」: iOS 実装（Issue #1248）。
+// 「歩数」: iOS 実装。
 //
 // `crates/fandhe-cap-pedometer/src/ios.rs` の `IosPedometer::read_steps` から
 // C ABI 経由で呼ばれる。本 crate の `build.rs` がコンパイルする（iOS のみ）。

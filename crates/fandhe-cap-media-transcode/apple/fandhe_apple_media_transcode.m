@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #91）型サンプル「動画・音声の変換」: macOS 実装（Issue #311）。
-// iOS 実装（b-ios の子 issue）と共用できるよう `TARGET_OS` では分けない（AVFoundation と
+// 「動画・音声の変換」: macOS・iOS 共用の実装。
+// `TARGET_OS` では分けない（AVFoundation と
 // Foundation だけを使い、UIKit / AppKit に触れない）。
 //
 // `crates/fandhe-cap-media-transcode/src/apple.rs` から C ABI 経由で呼ばれる。

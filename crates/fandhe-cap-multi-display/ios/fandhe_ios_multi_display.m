@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1134）「複数ディスプレイ」: iOS 実装（Issue #27）。
+// 「複数ディスプレイ」: iOS 実装。
 // `UIApplication.connectedScenes` の `UIWindowScene.screen` を毎回読み、画面ごとの物理ピクセル
 // （`bounds.size` × `scale`）・倍率・主画面か（application ロールの scene の画面）を返す。
 // 外部ディスプレイは `UIWindowSceneSessionRoleExternalDisplayNonInteractive` の scene として

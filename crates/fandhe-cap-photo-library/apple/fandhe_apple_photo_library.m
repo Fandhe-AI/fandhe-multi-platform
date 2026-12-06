@@ -1,12 +1,11 @@
-// Phase 11 の拡充ループ（親 #1121）型サンプル「写真の保存」: macOS 実装（Issue #1254）と
-// iOS 実装（Issue #1255）。Photos の API が iOS / macOS で同じで UIKit も要らないため、
+// 「写真の保存」: Photos の API が iOS / macOS で同じで UIKit も要らないため、
 // `#if TARGET_OS_IPHONE` 分岐なしで共用する。
 //
 // 本 crate の `src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` の macOS / iOS 両分岐が `cc` でコンパイルし、Photos を
 // リンクする。
 //
-// 契約（pull 型。`fandhe_apple_calendar.m` と同型、coding-rust.md の FFI 例外規定）:
+// 契約（pull 型、coding-rust.md の FFI 例外規定）:
 //   fandhe_apple_photo_library_save(uint64_t request_id, const uint8_t *bytes, size_t len)
 //       -> int32_t
 //     戻り値: 0 = 依頼を受理（結果は非同期に fandhe_rust_photo_library_outcome で届く）、

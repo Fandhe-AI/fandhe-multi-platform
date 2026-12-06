@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #179）型サンプル「メモリ逼迫・負荷」: iOS 実装（Issue #912）。
+// 「メモリ逼迫・負荷」: iOS 実装。
 // メモリ警告（UIApplicationDidReceiveMemoryWarningNotification、main キューの observer）と、
 // libdispatch の DISPATCH_SOURCE_TYPE_MEMORYPRESSURE（normal / warn / critical の変化）を受け、
 // 値をそのまま Rust へ返す。起動時の段階を合図として捏造しない。今の段階を読む公開 API は無い。

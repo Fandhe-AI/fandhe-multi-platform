@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #137）「アプリ別の言語設定」: macOS / iOS 共用の読み取り
-// （Issue #1073 が macOS、#1074 が iOS）。
+// 「アプリ別の言語設定」: macOS / iOS 共用の読み取り。
 //
 // `crates/fandhe-cap-per-app-language/src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` が macOS・iOS 双方の分岐で コンパイルする。

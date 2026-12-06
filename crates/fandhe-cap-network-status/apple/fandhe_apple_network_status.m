@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #1130）: ネットワーク接続状態を Apple（macOS / iOS）へ橋渡しする
-// （Issue #1282）。Network.framework の `NWPathMonitor` は iOS と macOS で同一 API のため
+// ネットワーク接続状態を Apple（macOS / iOS）へ橋渡しする。
+// Network.framework の `NWPathMonitor` は iOS と macOS で同一 API のため
 // 1 ファイルを共用する（UIKit / AppKit 非依存）。
 //
 // 本 crate の `src/apple.rs` から C ABI 経由で呼ばれる。
@@ -11,7 +11,7 @@
 // されない。停止しない（プロセス終了で OS が片付ける）。handler が届く前は 0（不明）。
 // 「接続あり」は path が satisfied の場合のみ。
 //
-// iOS でもコンパイルされる（Issue #1283）。handler は値を atomic に確定させた後で Rust の
+// iOS でもコンパイルされる。handler は値を atomic に確定させた後で Rust の
 // 受け口 `fandhe_rust_network_status_changed` を呼ぶ（値の確定→再描画の順、契約表 2）。
 // iOS では受け口が `request_repaint` を呼び次フレームを起こし、macOS では何もしない。
 //
