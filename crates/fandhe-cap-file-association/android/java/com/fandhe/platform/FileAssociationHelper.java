@@ -15,12 +15,12 @@ import android.os.Process;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
-// ファイルの関連付け（Issue #451）の本体側。`ACTION_VIEW` の `content:` を `FileReadQueue` に積み、
+// ファイルの関連付けの本体側。`ACTION_VIEW` の `content:` を `FileReadQueue` に積み、
 // 読み手（`FileReadService`、`:fileread`）との bind・送受信・タイマーを main looper の上で担う。
 //
 // 呼び出し元: `FileAssociationLifecycle`（起動時と `onNewIntent` を共通層の `deliverIntents` で配る）。
 // 呼び出し先: `crates/fandhe-cap-file-association/src/android.rs` の JNI 実体。署名はここの native 宣言と Rust の 2 か所で一致させる
-// （本 crate を選んだアプリにだけ入るので no-op スタブは要らない、#1194）。
+// （本 crate を選んだアプリにだけ入るので no-op スタブは要らない）。
 //
 // 拾うのは `content:` と `file:` の VIEW だけ（`file:` は読まずに拒否）。他の scheme は url-scheme・deep-link が拾う
 // （拾う条件は機能どうしで互いに素にする。`UrlSchemeHelper.deliver` と一致させる）。

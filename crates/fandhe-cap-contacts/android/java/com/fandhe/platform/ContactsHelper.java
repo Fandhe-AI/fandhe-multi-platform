@@ -12,7 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 連絡先選択（Issue #1222）の Android 実装ヘルパー。`ContactsLifecycle` が Activity ごとに生成する
+// 連絡先選択の Android 実装ヘルパー。`ContactsLifecycle` が Activity ごとに生成する
 // （Rust の `fandhe-cap-contacts/src/android.rs` が static メソッド `request(Activity, long)` を JNI で呼び、
 // 結果を `nativeOnContactPickerResult` で受ける）。
 //
@@ -50,7 +50,7 @@ final class ContactsHelper {
 
     private final ComponentActivity activity;
     // `registerForActivityResult` は STARTED より前に呼ぶ契約のため、`attach`（`onHostCreated`、onCreate 内）で生成する。
-    // キーは従来の MainActivity の文字列のまま（再生成をまたいで保留中の結果を同じ登録へ配送するため）。
+    // キーは固定の文字列（再生成をまたいで保留中の結果を同じ登録へ配送するため）。
     private final ActivityResultLauncher<Void> pickContact;
 
     // Activity ごとの helper。`ContactsLifecycle`（`FeatureLifecycleProvider`）が生成時に付け、破棄時に外す。

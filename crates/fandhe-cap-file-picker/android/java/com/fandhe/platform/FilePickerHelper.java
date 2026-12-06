@@ -16,14 +16,14 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// ファイル選択（Issue #874、案 B）の Android 実装ヘルパー（Issue #1354 で `MainActivity` から機能 crate へ移した）。
+// ファイル選択（案 B）の Android 実装ヘルパー。
 // `FilePickerLifecycle` が Activity ごとに生成する（Rust の `fandhe-cap-file-picker/src/android.rs` が static メソッド
 // `request(Activity, long)` を JNI で呼び、結果を `nativeOnFilePickerResult` で受ける）。
 //
 // 案 B: OS 側は「提示・1 回だけの通知・後始末」のみを担い、`FilePicker` trait は通らない（`crate::contract` の doc の
 // 「モバイルは trait を通らない」参照）。Storage Access Framework の `ACTION_OPEN_DOCUMENT` + `CATEGORY_OPENABLE` を組み立てる
 // `OpenDocument` contract を使う。`registerForActivityResult` は STARTED より前に呼ぶ契約のため、`attach`（`onHostCreated`、
-// onCreate 内）で登録する。キーは従来の `MainActivity` の文字列のまま（再生成をまたいで保留中の結果を同じ登録へ配送するため）。
+// onCreate 内）で登録する。キーは固定の文字列（再生成をまたいで保留中の結果を同じ登録へ配送するため）。
 //
 // helper が無い（生成前・破棄後）要求は、成功にも待ちにもせず失敗（code 2）で確定する。
 //
@@ -39,14 +39,13 @@ import java.util.WeakHashMap;
 // `fandhe_device::file_picker::read_picked_from` に一本化する（Java 側では読み取りループを書かない）。
 //
 // 「いま待っている要求 id」は static で、追跡（`RequestTracker`）の照合で単一飛行を守る: 追跡中は新しい要求を busy（code 3）で断り、
-// 追跡は結果の通知・`launch()` 失敗・「launch した helper の Activity」の終了による破棄（`detach`）で外れる。別のフラグ・ロックは持たない。画面回転等の Activity 再生成は同一プロセス内で新しい helper を作るが、
-// `ActivityResultRegistry` は再生成前から保留中だった選択結果を新 helper の callback へ実際に配送し得る。id を instance field に
-// すると新 helper では `NONE` に初期化され、実際に届く結果を「`NONE` なら捨てる」判定で誤って破棄し、コアが `Picking` のまま
-// 固着する（画面回転中に選択、という頻出シナリオ）。static なら再生成を跨いで生き残るため、新 helper の callback でも requestId が
-// 一致し正しく反映される。プロセス死では `NONE` に戻るため、死後に OS が新プロセスへ配送してきた旧結果は
-// 「`NONE` なら捨てる」判定で無視される（Rust 側 `bridge` もプロセスと運命を共にし空になるため、二重に防御される）。
+// 追跡は結果の通知・`launch()` 失敗・「launch した helper の Activity」の終了による破棄（`detach`）で外れる。別のフラグ・ロックは持たない。
+// 再生成後の新 helper の callback へは保留中の選択結果が配送され得る（`pickDocument` の注記参照）。id を instance field に
+// すると新 helper では `NONE` に初期化され、届いた結果を誤って捨ててコアが `Picking` のまま固着する（画面回転中に選択、
+// という頻出シナリオ）。static なら再生成を跨いで残る。プロセス死では `NONE` に戻り、死後に新プロセスへ配送された旧結果は
+// 「`NONE` なら捨てる」判定で無視される（Rust 側 `bridge` も空になるため、二重に防御される）。
 // 書き込みは `request` を呼ぶネイティブスレッド（`android_main`）。直後の `runOnUiThread` の post が happens-before を張るため、
-// UI スレッド（callback）から正しく見える。id の保持・照合そのものは `RequestTracker`（Issue #944）へ委譲する。
+// UI スレッド（callback）から正しく見える。id の保持・照合そのものは `RequestTracker` へ委譲する。
 final class FilePickerHelper {
     private static native void nativeOnFilePickerResult(
             long requestId, int code, String name, int fd);
@@ -58,7 +57,7 @@ final class FilePickerHelper {
 
     private final ComponentActivity activity;
     // この helper が `pickDocument.launch` した要求の id。終了時に外してよいのは自分が launch した要求だけ（別の Activity の
-    // 終了で他の Activity の選択を失敗にしない、#1361）。UI スレッドでのみ読み書きする。
+    // 終了で他の Activity の選択を失敗にしない）。UI スレッドでのみ読み書きする。
     // 結果 callback（`take()`）では消さない。要求 id は Rust 側で単調に採番され、`save` と `detach` が `current()` / `complete()` で
     // 照合するため、結果受領後に古い id が残っても別の要求を巻き込まない。
     private long launchedId = RequestTracker.NONE;
@@ -135,7 +134,7 @@ final class FilePickerHelper {
                 });
     }
 
-    // Rust 側 bridge（`driver.rs`）の `drive_mobile_with` から JNI 経由で呼ばれる（Issue #874、案 B）。`android_main` は Java の UI
+    // Rust 側 bridge（`driver.rs`）の `drive_mobile_with` から JNI 経由で呼ばれる（案 B）。`android_main` は Java の UI
     // スレッドとは別のネイティブスレッドで走るため、`ActivityResultLauncher` の起動を `runOnUiThread` へ委譲する。呼び出し元は
     // 即時 return（FFI）で、結果は非同期に `nativeOnFilePickerResult` で通知する。helper が無い（生成前・破棄後）ときは
     // 失敗（code 2）で確定する（結果が来ないまま待たせない）。
@@ -219,7 +218,7 @@ final class FilePickerHelper {
         return name;
     }
 
-    // `pickDocument` が選択を受け取った後、バックグラウンドスレッドで名前解決と fd 取得を行う（Issue #874、案 B、
+    // `pickDocument` が選択を受け取った後、バックグラウンドスレッドで名前解決と fd 取得を行う（案 B、
     // 「Android: fd を開き直さない」）。内容の読み取り・8 MiB 判定は Rust 側 `read_picked_from` に一本化するため、ここでは
     // `detachFd()` で所有権を渡した生 fd を渡すのみで読み取りループを持たない。`/proc/self/fd/N` の再 open は pipe 型プロバイダで
     // 権限再確認に失敗するため使わない（fd をそのまま借用させる）。

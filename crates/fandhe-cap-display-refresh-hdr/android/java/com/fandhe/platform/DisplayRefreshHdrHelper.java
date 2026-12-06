@@ -6,7 +6,7 @@ import android.view.Display;
 import android.view.WindowManager;
 
 /**
- * 画面のリフレッシュレート・HDR・広色域の読み取り（親 #177、Issue #872）。
+ * 画面のリフレッシュレート・HDR・広色域の読み取り。
  *
  * <p>呼び出し元: Rust 側 {@code fandhe-cap-display-refresh-hdr/src/android.rs} が egui スレッドから、
  * ボタン押下ごとに static の {@link #read(Activity)}（JNI シグネチャ {@code (Landroid/app/Activity;)[F}）

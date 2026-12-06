@@ -12,7 +12,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 電話発信・地図など他アプリの起動機能（Issue #863、親 #176）の Android 実装ヘルパー。利用者の Activity には何も書かせない
+// 電話発信・地図など他アプリの起動機能の Android 実装ヘルパー。利用者の Activity には何も書かせない
 // （Rust の `fandhe-cap-external-app-launch/src/android.rs` が static の `launch(Activity, id, target, uri)` を JNI で呼び、
 // 結果を `nativeOnExternalAppLaunchResult` で受けて `driver::outcome_from_android_code` で契約の結果へ写像する）。
 // Activity の生成・破棄は `ExternalAppLaunchLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が

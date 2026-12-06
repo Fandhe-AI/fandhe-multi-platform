@@ -4,7 +4,7 @@ import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 
-// file-association が Activity のライフサイクルへ参加するための非公開 ContentProvider（Issue #451、共通層の口は #1325）。
+// file-association が Activity のライフサイクルへ参加するための非公開 ContentProvider。
 // 宣言は `fandhe-cap-file-association` の Cargo.toml（`android.components`）にあり、OS が本体プロセスの開始時に生成する
 // （読み手の `:fileread` プロセスには生成されない）。利用者の `MainActivity` には何も書かせない。
 //

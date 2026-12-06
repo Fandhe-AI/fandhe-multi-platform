@@ -19,8 +19,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// ドラッグ & ドロップ受け取り（Issue #1016、親 #1013 の子 (b')、#1302 で MainActivity から移動）の Android 実装ヘルパー。
-// 受け取り側のみ（送り側 `View.startDragAndDrop` は親 issue の方針でスコープ外）。利用者の `MainActivity` には
+// ドラッグ & ドロップ受け取りの Android 実装ヘルパー。
+// 受け取り側のみ（送り側 `View.startDragAndDrop` は対象外）。利用者の `MainActivity` には
 // 何も書かせない。DecorView へ `View.OnDragListener` を取り付け、観測した 1 件ずつのイベントを Rust 側の集約器
 // （`fandhe-cap-drag-drop/src/drop_session.rs`）へ push する。要求 1 件 → 応答 1 件の `RequestTracker` 型ではなく、
 // iOS（`fandhe_ios_drag_drop.m`）と同じ「セッション id を世代として push し続ける」型。
@@ -137,7 +137,7 @@ final class DragDropHelper {
     // `ACTION_DROP` を受け取った UI スレッドから呼ぶ。権限取得・セッション開始・読み取り枠の確保は同期に行い
     // （軽量な同期呼び出しのみ）、実読み取りは専用スレッドへ渡す。読み取り枠は必ずスレッド生成前に確保する
     // （生成後の判定だと、短時間に多数のドロップが届いたとき枠を取れない要求にもスレッドが立ち上がり続け、
-    // スレッド数・メモリ使用量が無制限に増える。PR #1022）。
+    // スレッド数・メモリ使用量が無制限に増える）。
     private void handleDrop(DragEvent event) {
         ClipData clipData = event.getClipData();
         int total = clipData == null ? 0 : clipData.getItemCount();
@@ -214,7 +214,7 @@ final class DragDropHelper {
         String name = resolveDisplayName(uri);
         // `detachFd()` は fd の所有権を Rust 側へ移す。移した後はこの `ParcelFileDescriptor` の `close()`
         // （try-with-resources の暗黙の呼び出しを含む）は no-op になる（Android の契約）。失敗時も解決済みの
-        // `name` を渡す（null に畳むと、複数ドロップ混在時にどの項目が失敗したか利用者に伝わらない。PR #1022）。
+        // `name` を渡す（null に畳むと、複数ドロップ混在時にどの項目が失敗したか利用者に伝わらない）。
         try (ParcelFileDescriptor pfd = activity.getContentResolver().openFileDescriptor(uri, "r")) {
             if (pfd == null) {
                 nativeOnDragDropItem(session, index, CODE_UNREADABLE, name, -1);
@@ -229,8 +229,8 @@ final class DragDropHelper {
 
     // SAF の DISPLAY_NAME を解決する。プロバイダの `query` 自体が例外を送出しても `getLastPathSegment()` の
     // fallback へ続ける（名前解決の失敗として扱うのみ）。名前の検証は Rust 側 `sanitize_picked_name` が行う。
-    // ファイル選択（`MainActivity` の同名メソッド）と同じ手順を持つが、機能 crate は `MainActivity` を参照しないため
-    // ここに置く（Rust 側の検証規則は `fandhe_device::file_picker` に一本化している）。
+    // ファイル選択（`FilePickerHelper`）と同じ手順を機能 crate ごとに独立して持つ
+    // （Rust 側の検証規則は `fandhe_device::file_picker` に一本化している）。
     private String resolveDisplayName(Uri uri) {
         String name = null;
         try (Cursor cursor = activity.getContentResolver().query(

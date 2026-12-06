@@ -5,11 +5,11 @@ import android.content.Context;
 import android.provider.Settings;
 
 /**
- * アプリ・端末の識別子（Issue #904、親 #181）の Android ヘルパー。
+ * アプリ・端末の識別子の Android ヘルパー。
  *
  * <p>呼び出し元: Rust 側 {@code crates/fandhe-cap-device-identifier/src/android.rs} が、ボタン押下ごとに
- * static の {@code read(Context)} を JNI で直接 1 回呼ぶ（利用者の {@code MainActivity} に受け口は要らない、
- * Issue #1183）。JNI シグネチャ {@code (Landroid/content/Context;)Ljava/lang/String;} は Rust 側と一致させる。
+ * static の {@code read(Context)} を JNI で直接 1 回呼ぶ（利用者の {@code MainActivity} に受け口は要らない）。
+ * JNI シグネチャ {@code (Landroid/content/Context;)Ljava/lang/String;} は Rust 側と一致させる。
  * Java から Rust への native コールバックは無いので no-op スタブは要らない。
  *
  * <p>{@code Settings.Secure.ANDROID_ID} をそのまま返す（trim しない）。権限は不要で minSdk 24 の

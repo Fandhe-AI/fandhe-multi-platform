@@ -28,7 +28,7 @@ import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// ファイルの関連付け（Issue #451）の読み手。`android:process=":fileread"` の非公開 bound Service で、
+// ファイルの関連付けの読み手。`android:process=":fileread"` の非公開 bound Service で、
 // 送り手の ContentProvider を呼ぶのはこのプロセスだけにする。止まった読み取りはプロセスの自己終了で回収する。
 // 設計の正は docs/architecture/android-file-association-read.md（§4〜§6）。
 //
