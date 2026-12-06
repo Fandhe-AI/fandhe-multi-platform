@@ -24,8 +24,6 @@
 #![cfg_attr(not(target_os = "macos"), forbid(unsafe_code))]
 #![cfg_attr(target_os = "macos", deny(unsafe_code))]
 
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(target_os = "macos")]

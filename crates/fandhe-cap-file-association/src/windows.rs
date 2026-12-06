@@ -5,7 +5,7 @@
 //!
 //! # 届き方
 //!
-//! 1. **登録**（[`win::register`] / [`win::unregister`]）: `HKCU\Software\Classes\Fandhe.EguiProxy.Txt.1`
+//! 1. **登録**（`win::register` / `win::unregister`）: `HKCU\Software\Classes\Fandhe.EguiProxy.Txt.1`
 //!    の ProgID（`shell\open\command` = `"<exe>" --fandhe-open-file "%1"`）を作り、
 //!    `.txt\OpenWithProgids` に値を足すだけ。`.txt` の既定値と UserChoice には触れないので既定アプリは
 //!    奪わず、エクスプローラーの「プログラムから開く」に出る。起動のたびに黙って書かず、画面のボタン操作で
@@ -14,8 +14,8 @@
 //!    取り違えない。[`checked_path`] が `validate_windows_path`・`"` の拒否・拡張子を確かめ、通ったものだけ
 //!    `FileInbox::receive_path` へ渡す
 //! 3. **起動済みの場合の転送**: `fandhe-cap-url-scheme` の named pipe に種別 1 バイト（`F`）を付けて多重化し、
-//!    既存インスタンスの [`receive`] へ渡す。単一インスタンスの調停は url-scheme が持ち、本 crate は
-//!    [`register_route`] で「ファイル起動の経路」（目印の引数・解釈・受け口）だけを渡す（url-scheme は本 crate へ依存しない）
+//!    既存インスタンスの `receive` へ渡す。単一インスタンスの調停は url-scheme が持ち、本 crate は
+//!    `register_route` で「ファイル起動の経路」（目印の引数・解釈・受け口）だけを渡す（url-scheme は本 crate へ依存しない）
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
 //!
@@ -25,7 +25,7 @@
 //! 同じセッションの別プロセスによる pipe の妨害、ポーリング間隔の間に届いた複数件は最後の 1 件だけ出ること、
 //! 遅いボリュームでの同期読み取り、解除後に残る空の `OpenWithProgids` キー。
 //!
-//! パスは画面にもログにも出さない。`unsafe` は [`win`] に閉じ、各呼び出しに `// SAFETY:` を付ける。
+//! パスは画面にもログにも出さない。`unsafe` は `win` に閉じ、各呼び出しに `// SAFETY:` を付ける。
 //! 純関数は全 OS でコンパイルしホストの `cargo test` で検査する。
 
 // ホストの `cargo test` でも純関数を検査するため全 OS でコンパイルする。Windows 以外では OS 実装の入口が未使用になる。

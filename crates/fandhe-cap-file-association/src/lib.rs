@@ -10,7 +10,7 @@
 //! # 依存方向
 //!
 //! Windows だけ `fandhe-cap-url-scheme` に依存する（単一インスタンスの named pipe・レジストリの部品を使うため。機能 crate 同士の依存、
-//! `consumer-app-structure.md` §8）。url-scheme は本 crate へ依存しない。ファイル起動の解釈は [`windows::register_route`] で
+//! `consumer-app-structure.md` §8）。url-scheme は本 crate へ依存しない。ファイル起動の解釈は `windows::register_route` で
 //! url-scheme へ渡す（`fandhe-gallery` の `main` が起動直後に呼ぶ）。iOS・macOS の `register()` も `main` が起動前に呼ぶ。
 //!
 //! 守る範囲・守らない範囲は `contract` と各 OS 実装の doc を参照（1 プロセス内の受信順・不正入力の非表示・コールドスタート分の保持を守り、
@@ -44,15 +44,12 @@ mod android;
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(any(target_arch = "wasm32", test))]
 mod web;
-/// Windows の登録・ファイル起動の経路。gallery の `main` が `register_route` を呼ぶため公開する。
 pub mod windows;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]

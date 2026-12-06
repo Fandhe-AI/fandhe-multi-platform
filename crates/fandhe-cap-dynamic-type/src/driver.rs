@@ -7,7 +7,7 @@
 //!
 //! # OS 値の読み取りは Windows / iOS / Android で実装
 //!
-//! [`platform_dynamic_type`] は Windows では [`crate::windows::WindowsTextScale`]
+//! [`platform_dynamic_type`] は Windows では `crate::windows::WindowsTextScale`
 //! （`UISettings.TextScaleFactor` を読む）、iOS/Android では
 //! `IosTextScale`/`AndroidTextScale`（`crate::ios`/`crate::android`）、
 //! Web では `crate::web::WebTextScale`（ブラウザの既定フォントサイズ）を返し、

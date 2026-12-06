@@ -8,10 +8,10 @@
 //! # デスクトップ（macOS/Windows）と iOS/Android で経路が分かれる理由
 //!
 //! iOS/Android では egui-winit がドラッグ & ドロップイベントを一切発火させないため（`HostView::file_drag` は
-//! 常に空を返す）、[`drive`] をそのまま流用できない。[`drag_drop_effect`] は `target_os` に応じて
-//! [`drive`]（デスクトップ）と [`drive_events`] + [`crate::drop_session`]（iOS は `crate::ios` 経由で
+//! 常に空を返す）、`drive` をそのまま流用できない。[`drag_drop_effect`] は `target_os` に応じて
+//! `drive`（デスクトップ）と `drive_events` + [`crate::drop_session`]（iOS は `crate::ios` 経由で
 //! `UIDropInteraction` を橋渡し。Android は `fandhe_runtime::request_repaint` 呼び出し込みの JNI 受け口が
-//! 直接 `drop_session` を駆動）の経路に分かれる。デスクトップの [`drive`] を iOS/Android で呼んではいけない
+//! 直接 `drop_session` を駆動）の経路に分かれる。デスクトップの `drive` を iOS/Android で呼んではいけない
 //! （`file_drag()` が常に「ホバー無し」を返すため、ホバー中の間、毎フレーム誤って `cancel_hover` が送られてしまう）。
 //! Windows の OLE ドロップ登録は winit の既定に任せている（本モジュールは何も登録しない）。
 //! Web（wasm32）の DOM 出力の画面は同名の wasm32 版 `drag_drop_effect`（`fandhe_platform_web::Applier` を受け取る）が
@@ -33,15 +33,15 @@
 //! 実ファイルの読み取り（最大 [`MAX_DROP_FILES`] 件 × `fandhe_device::drag_drop::MAX_FILE_BYTES`、
 //! 合計最大 256 MiB）はワーカースレッドへ逃がす（低速ディスク・ネットワーク越しのファイルで UI スレッドが
 //! 応答しなくなるのを防ぐ）。「要求 → 完了」の往復が生じるため、
-//! `fandhe_core::screens::drag_drop::DragDropState::generation` による最小限の世代照合（[`drive`] 参照）が必要になる。
-//! 二重送信自体は（生成した世代を確認する前段の）[`drive`] の分岐順（ドロップ優先 → ホバー開始 →
+//! `fandhe_core::screens::drag_drop::DragDropState::generation` による最小限の世代照合（`drive` 参照）が必要になる。
+//! 二重送信自体は（生成した世代を確認する前段の）`drive` の分岐順（ドロップ優先 → ホバー開始 →
 //! ホバー取り消し）と `state.hovering` の比較で防ぐ。
 //!
-//! 読み取りはドロップごとに専用スレッドで行い、同時に生きる読み取りスレッドを [`MAX_READERS`] 本までに抑える
-//! （[`ReaderSlot`]）。ドロップのたびにスレッドが無制限に増えるのと、単一ワーカーだと応答しないファイル
+//! 読み取りはドロップごとに専用スレッドで行い、同時に生きる読み取りスレッドを `MAX_READERS` 本までに抑える
+//! （`ReaderSlot`）。ドロップのたびにスレッドが無制限に増えるのと、単一ワーカーだと応答しないファイル
 //! （低速なネットワークドライブ等）の読み取り中に新しいドロップが進まないのを避けるため、上限付きで並べる。
 //! 上限に達している間のドロップは待たせずに即座に失敗として返す（固まった表示にしない、契約表 2・6）。
-//! 追い越された仕事は [`LATEST_GENERATION`] との照合で次のファイル 1 件を読み終えた時点で切り上がり、
+//! 追い越された仕事は `LATEST_GENERATION` との照合で次のファイル 1 件を読み終えた時点で切り上がり、
 //! 完了通知も世代照合で捨てられる。
 //!
 //! ドロップ開始時は [`begin_drop_read`] が前回の結果表示（`items`/`status`/`error`）を即座にクリアする。

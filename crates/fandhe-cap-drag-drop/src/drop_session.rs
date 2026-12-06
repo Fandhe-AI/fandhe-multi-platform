@@ -8,10 +8,10 @@
 //!
 //! # 判定と更新は同じロックの内側（契約表 2）
 //!
-//! [`SESSIONS`] の `Mutex` の内側で「現在のセッションか」「その slot は空きか」
+//! `SESSIONS` の `Mutex` の内側で「現在のセッションか」「その slot は空きか」
 //! 「全 slot が埋まったか」をまとめて判定・更新する。ファイルの実読み取り
 //! （`fandhe_device::drag_drop::read_dropped`）はロックの外（呼び出し元
-//! `ios.rs::fandhe_rust_drag_drop_item`）で済ませてから [`DropSessions::item`]
+//! `ios.rs::fandhe_rust_drag_drop_item`）で済ませてから `DropSessions::item`
 //! を呼ぶ契約にし、ロック保持中に I/O を行わない。
 //!
 //! # イベントは push 型・`take_events` で drain
@@ -225,36 +225,36 @@ fn lock() -> std::sync::MutexGuard<'static, DropSessions> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// [`DropSessions::hover`] へ委譲する（本 crate の `ios.rs::fandhe_rust_drag_drop_hover` から）。
+/// `DropSessions::hover` へ委譲する（本 crate の `ios.rs::fandhe_rust_drag_drop_hover` から）。
 pub fn hover(entered: bool) {
     lock().hover(entered);
 }
 
-/// [`DropSessions::begin`] へ委譲する（本 crate の `ios.rs::fandhe_rust_drag_drop_begin` から）。
+/// `DropSessions::begin` へ委譲する（本 crate の `ios.rs::fandhe_rust_drag_drop_begin` から）。
 pub fn begin(total: usize) -> (u64, usize) {
     lock().begin(total)
 }
 
-/// [`DropSessions::item`] へ委譲する（`ios.rs::fandhe_rust_drag_drop_item` から。
+/// `DropSessions::item` へ委譲する（`ios.rs::fandhe_rust_drag_drop_item` から。
 /// 呼び出し元がロックの外で読み取りを済ませている契約、モジュール doc 参照）。
 pub fn item(session: u64, index: usize, result: DroppedItem) {
     lock().item(session, index, result);
 }
 
-/// [`DropSessions::take_events`] へ委譲する（`driver::drag_drop_effect` の
+/// `DropSessions::take_events` へ委譲する（`driver::drag_drop_effect` の
 /// iOS 分岐から毎フレーム呼ばれる）。
 pub fn take_events() -> Vec<DropEvent> {
     lock().take_events()
 }
 
-/// [`DropSessions::wants`] へ委譲する（`android.rs::
+/// `DropSessions::wants` へ委譲する（`android.rs::
 /// Java_..._nativeDragDropWants` から、読み取りスレッドが I/O を始める前に呼ぶ、
 /// モジュール doc「Android 経路」参照）。
 pub fn wants(session: u64, index: usize) -> bool {
     lock().wants(session, index)
 }
 
-/// [`DropSessions::reset`] へ委譲する（Activity 再生成のたびに `android_main` が回す登録表から呼ばれる、
+/// `DropSessions::reset` へ委譲する（Activity 再生成のたびに `android_main` が回す登録表から呼ばれる、
 /// モジュール doc「Android 経路」参照）。iOS では呼ばれない（`UIDropInteraction` の
 /// 登録が破棄されないため、`ensure_installed`/`INSTALLED` 側で別途扱う）。
 pub fn reset() {
