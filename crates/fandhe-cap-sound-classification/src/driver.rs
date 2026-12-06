@@ -11,10 +11,10 @@
 //! 失敗（開始失敗・読み取り失敗・期限切れ）と中断を確定する前に必ず `stop()` する（契約表 3・9）。
 //! 期限と古さの判定は単調時計（`Instant`）由来のミリ秒だけで測り、起点はこのドライバの
 //! [`FirstResultDeadline`] / [`StaleTracker`] だけが持つ（OS 側に別の期限を持たせない）。
-//! 許可待ちは期限に数えない。結果の番号が [`STALE_AFTER_MS`] を超えて進まなければ、古い結果を
+//! 許可待ちは期限に数えない。結果の番号が `STALE_AFTER_MS` を超えて進まなければ、古い結果を
 //! 消して「聞き取り中」を送る。
 //!
-//! dispatch（[`implementation`]）は macOS が本 crate の `apple.rs`、
+//! dispatch（`implementation`）は macOS が本 crate の `apple.rs`、
 //! iOS が `ios.rs`（`apple.rs` へ委譲）、それ以外は `UnsupportedSoundClassifier`。
 
 use std::sync::{Arc, Mutex};

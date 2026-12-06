@@ -13,8 +13,8 @@
 //!
 //! # 対応 OS
 //!
-//! macOS: [`crate::macos`]、Windows: [`crate::windows`]、
-//! Android: `ToneGenerator`（JNI）[`crate::android`]。
+//! macOS: `crate::macos`、Windows: `crate::windows`、
+//! Android: `ToneGenerator`（JNI）`crate::android`。
 //! iOS（OS 標準の音を鳴らせない）・Linux は `UnsupportedSystemSound`。
 
 use std::sync::Arc;

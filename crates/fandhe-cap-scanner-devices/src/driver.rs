@@ -7,7 +7,7 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::AppleScannerDevices`]（ImageCaptureCore）
+//! - macOS: `crate::apple::AppleScannerDevices`（ImageCaptureCore）
 //! - iOS: `ios::implementation()`（macOS と共用の `AppleScannerDevices` へ委譲し、許可・背景遷移は `.m` の iOS 区画）
 //! - Android: `android::implementation()`（`UsbManager` + `MtpDevice`）
 //! - Windows: `windows::implementation()`（WinRT `ImageScanner`）

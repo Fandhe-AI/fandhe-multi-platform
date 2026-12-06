@@ -64,7 +64,7 @@ pub fn validate_secret(secret: &str) -> Result<&str, SecureCredentialError> {
 }
 
 /// key を検証する。`storage::validate_key`（許可文字集合・パストラバーサル拒否）に
-/// 加え、[`KEY_MAX_LEN`] 超過を拒否する。
+/// 加え、`KEY_MAX_LEN` 超過を拒否する。
 pub fn validate_key(key: &str) -> Result<&str, SecureCredentialError> {
     // 許可文字集合・パストラバーサル拒否は `fandhe_device::storage` の検査を共用する（二重実装を避ける）。
     if storage::validate_key(key).is_err() || key.len() > KEY_MAX_LEN {

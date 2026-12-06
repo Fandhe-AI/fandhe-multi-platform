@@ -9,20 +9,20 @@
 //! `Intent.createChooser`（Android）/ `DataTransferManager`（Windows）は
 //! delegate・コールバック型（提示 → 結果を非同期通知）のため、`Share` トレイトを
 //! 通さずコアの状態機械へ直接書き戻す（`fandhe-cap-file-picker` の `driver.rs` の iOS/Android 経路と
-//! 同型）。[`bridge`] は `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で、
+//! 同型）。`bridge` は `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で、
 //! `CompletionSender` も画面の `generation` も保持しない pull 型: OS 側コールバックは
-//! 結果を置くだけで、画面への反映は毎フレーム [`drive_callback`] が **その時点の**
+//! 結果を置くだけで、画面への反映は毎フレーム `drive_callback` が **その時点の**
 //! `sender`/`state` を使って行う（`RequestSlot`/`poll_and_finish` のモジュール doc
-//! 参照）。macOS/iOS/Android は [`present`] が
+//! 参照）。macOS/iOS/Android は `present` が
 //! OS ごとの提示処理（`apple::present`/`android::request_share`）へ振り分ける。
 //!
 //! Windows のみ、`DataTransferManager` に「共有 UI を閉じた」イベントが無いため
 //! （公知の制約）、`drive_callback` がフォーカス復帰ヒューリスティックでキャンセルを
-//! 補う（[`cancel_due`] 参照）。
+//! 補う（`cancel_due` 参照）。
 //!
 //! # 上記 4 OS 以外（Linux）: `Share` トレイト経由
 //!
-//! Linux は [`UnsupportedShare`]（`crate::contract::UnsupportedShare`）を
+//! Linux は `UnsupportedShare`（`crate::contract::UnsupportedShare`）を
 //! `Share` トレイト経由で呼び、`Unsupported` を画面へ「この環境では共有
 //! シートを使えません」として表示する。
 //!

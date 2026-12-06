@@ -41,9 +41,9 @@ fn to_message(e: SecureCredentialError) -> String {
 
 /// 現在のプラットフォームに応じた `SecureCredential` 実装を返す。
 ///
-/// iOS・macOS は [`crate::apple::AppleKeychain`]、Android は
-/// [`crate::android::AndroidSecureCredential`]、Windows は
-/// [`crate::windows::WindowsPasswordVault`]。それ以外（Linux・Web）は
+/// iOS・macOS は `crate::apple::AppleKeychain`、Android は
+/// `crate::android::AndroidSecureCredential`、Windows は
+/// `crate::windows::WindowsPasswordVault`。それ以外（Linux・Web）は
 /// `UnsupportedSecureCredential`。
 pub fn platform_secure_credential() -> Arc<dyn SecureCredential> {
     #[cfg(any(target_os = "ios", target_os = "macos"))]

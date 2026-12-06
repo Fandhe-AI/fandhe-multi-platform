@@ -9,11 +9,11 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: [`crate::macos`]（`NSSpellChecker`）
-//! - iOS: [`crate::ios`]（`UITextChecker`。バッファ解釈 [`parse_apple_issue_buffer`]・
-//!   [`languages_from_nul_buffer`] は macOS と共用）
-//! - Android: [`crate::android`]（`TextServicesManager`）
-//! - Windows: [`crate::windows`]（`ISpellChecker`）
+//! - macOS: `crate::macos`（`NSSpellChecker`）
+//! - iOS: `crate::ios`（`UITextChecker`。バッファ解釈 `parse_apple_issue_buffer`・
+//!   `languages_from_nul_buffer` は macOS と共用）
+//! - Android: `crate::android`（`TextServicesManager`）
+//! - Windows: `crate::windows`（`ISpellChecker`）
 //! - Linux ほか: `UnsupportedSpellChecker` 固定（ダミーの成功実装へは倒さない）
 //!
 //! # 期限（契約表 3）

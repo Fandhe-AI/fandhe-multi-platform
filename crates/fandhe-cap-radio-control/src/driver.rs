@@ -14,7 +14,7 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`implementation`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
+//! `implementation` の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
 //! （macOS: `macos`、Windows: `windows`、
 //! Android: `android`）。それ以外（iOS・Linux 等）は
 //! `UnsupportedRadioControl` 固定で、ダミーの成功実装へは倒さない。

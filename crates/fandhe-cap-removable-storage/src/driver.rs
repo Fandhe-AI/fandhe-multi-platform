@@ -10,15 +10,15 @@
 //! [`platform_removable_storage`] の cfg 分岐が OS ごとに `implementation()` を持つモジュールを選ぶ
 //! （macOS: `macos`、Windows: `windows`、Android: `android`（JNI 実装））。それ以外（iOS・Linux 等）は
 //! `UnsupportedRemovableStorage` 固定で、ダミーの成功実装へは倒さない。Web は本ドライバを通らない。
-//! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS は `extern "C"` の
+//! OS のコールバックは `register` で得た `id` を持ち、`fire` を呼ぶ。macOS は `extern "C"` の
 //! 受け口 `fandhe_rust_removable_storage_fire` を使う。
 //!
 //! # 方式と並行性
 //!
-//! OS コールバックは出来事を受信順の列（[`ActiveSubscription::queue`]）へ積み、wake 用の空の完了を
+//! OS コールバックは出来事を受信順の列（`ActiveSubscription::queue`）へ積み、wake 用の空の完了を
 //! 1 件だけ送る（`pending` で畳む）。取り出し・記録・OS への一覧の読み直しは UI スレッドのこの effect が
 //! 行い、開始・停止・取り出しは全てこの 1 本に集約する（契約表 11）。共通コアは `fandhe-device` の型を
-//! 持てず effect は `&S` しか受け取れないため、購読と記録は [`ACTIVE`] に置く。停止は guard の drop で、
+//! 持てず effect は `&S` しか受け取れないため、購読と記録は `ACTIVE` に置く。停止は guard の drop で、
 //! ロックの外で行う。一覧は覚えず、出来事が届くたびに `read_volumes` で OS から読み直して丸ごと置き換える。
 //!
 //! エラー文言・ログに OS のコード・ボリューム名を出さない（security.md A09）。

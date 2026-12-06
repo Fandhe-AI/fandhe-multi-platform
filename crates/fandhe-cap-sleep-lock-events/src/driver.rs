@@ -11,15 +11,15 @@
 //! それ以外（iOS・Linux 等）は `UnsupportedSleepLockEvents` 固定で、ダミーの成功実装へは倒さない。Web は
 //! [`platform_sleep_lock_events`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
 //! `sleep_lock_events_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。
-//! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS は `extern "C"` の
+//! OS のコールバックは `register` で得た `id` を持ち、`fire` を呼ぶ。macOS は `extern "C"` の
 //! 受け口 `fandhe_rust_sleep_lock_events_fire` を使う。
 //!
 //! # 方式と並行性
 //!
-//! OS コールバックは出来事を受信順の列（[`ActiveSubscription::queue`]）へ積み、wake 用の空の完了を
+//! OS コールバックは出来事を受信順の列（`ActiveSubscription::queue`）へ積み、wake 用の空の完了を
 //! 1 件だけ送る（`pending` で畳む）。取り出し・記録・OS への問い直しは UI スレッドのこの effect が行い、
 //! 開始・停止・取り出しは全てこの 1 本に集約する（契約表 11）。共通コアは `fandhe-device` の型を持てず
-//! effect は `&S` しか受け取れないため、購読と記録は [`ACTIVE`] に置く。停止は guard の drop で、
+//! effect は `&S` しか受け取れないため、購読と記録は `ACTIVE` に置く。停止は guard の drop で、
 //! ロックの外で行う。ロック状態は覚えず、出来事が届くたびに `read_current` で OS へ問い直す。
 //!
 //! エラー文言・ログに OS のコード・メッセージを出さない（security.md A09）。
