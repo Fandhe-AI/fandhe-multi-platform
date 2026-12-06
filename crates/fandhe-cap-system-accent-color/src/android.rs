@@ -8,7 +8,7 @@
 //! Activity 再生成・期限・世代の問題は構造上起きない（再生成後も `android_app()` が最新の
 //! Activity を指すため、旧結果が新しい要求を消費する経路が無い）。
 //!
-//! # 結果コード表（JNI 署名 `()I`）
+//! # 結果コード表（JNI 署名 `(Landroid/content/Context;)I`）
 //!
 //! 写像の SSOT は `crate::contract::rgb_from_code`。ここでは二重に持たず
 //! Java の戻り値をそのまま渡す（`-2` = API 30 以下で `Unsupported`、`-1` と範囲外は `Internal`）。

@@ -9,7 +9,7 @@
 //! コールバック登録・要求 id・保留状態を持たないので、Activity 再生成・期限・世代の問題は
 //! 構造上起きない（再生成後も `android_app()` が最新の Activity を指す）。
 //!
-//! # 結果コード表（SSOT は Java の `NetworkStatusHelper` 定数。JNI 署名 `()I`）
+//! # 結果コード表（SSOT は Java の `NetworkStatusHelper` 定数。JNI 署名 `(Landroid/content/Context;)I`）
 //!
 //! | 値 | 意味 | 写像 |
 //! |---|---|---|
