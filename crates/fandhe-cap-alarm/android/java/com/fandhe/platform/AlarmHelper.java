@@ -17,7 +17,7 @@ import android.provider.Settings;
 
 import androidx.core.app.NotificationManagerCompat;
 
-// アラーム・正確な時刻の予約（Issue #1078、親 #1056）。Rust の `fandhe-cap-alarm`（`src/android.rs`）が
+// アラーム・正確な時刻の予約。Rust の `fandhe-cap-alarm`（`src/android.rs`）が
 // static の `schedule` / `cancel` / `state`（第 1 引数は Activity）をワーカースレッドから JNI で同期に呼ぶ。
 // 保留中の要求・要求 id・native コールバックを持たないので、Activity 再生成時に破棄するものは無い。
 //

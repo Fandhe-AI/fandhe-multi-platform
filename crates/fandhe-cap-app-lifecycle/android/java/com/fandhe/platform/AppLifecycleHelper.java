@@ -8,7 +8,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// アプリの前面・背面の通知画面（Issue #895、親 #178。共通コアと macOS / Windows は #893）の Android 実装
+// アプリの前面・背面の通知画面の Android 実装
 // ヘルパー。利用者の Activity には何も書かせない（Rust の `fandhe-cap-app-lifecycle/src/android.rs` が static の
 // `start(Activity, long)` / `stop(Activity, long)` / `read(Activity)` を JNI で呼び、出来事を `nativeOnAppLifecycle` で受ける）。
 // Activity の生成・破棄・Started / Stopped / Resumed / Paused は `AppLifecycleLifecycle`（非公開 ContentProvider、

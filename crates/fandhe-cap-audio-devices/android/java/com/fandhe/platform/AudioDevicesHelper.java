@@ -4,9 +4,9 @@ import android.content.Context;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 
-// 音声デバイス一覧画面（Issue #1332、親 #1136）の Android 実装ヘルパー。static メソッド list(Context)
+// 音声デバイス一覧画面の Android 実装ヘルパー。static メソッド list(Context)
 // から委譲される。Rust の `fandhe-cap-audio-devices/src/android.rs` が egui スレッドからボタン押下ごとに
-// JNI（`()Ljava/lang/String;`）で 1 回呼ぶ同期 getter で、Java -> Rust の native コールバックは
+// JNI（`(Landroid/content/Context;)Ljava/lang/String;`）で 1 回呼ぶ同期 getter で、Java -> Rust の native コールバックは
 // 無い（no-op スタブ不要）。
 //
 // 戻り値は「入力区画」+ U+001D（GS）+「出力区画」。Rust 側 `from_android` と対で決める:

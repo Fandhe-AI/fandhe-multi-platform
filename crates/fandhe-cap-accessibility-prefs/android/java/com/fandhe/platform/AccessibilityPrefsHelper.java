@@ -6,7 +6,7 @@ import android.content.Context;
 import android.os.Build;
 import android.provider.Settings;
 
-// アクセシビリティ設定画面（Issue #1310）の Android 実装ヘルパー。
+// アクセシビリティ設定画面の Android 実装ヘルパー。
 // Rust の `fandhe-cap-accessibility-prefs/src/android.rs` が static メソッド `read(Context)` を
 // 1 秒間隔に同期で呼ぶ（JNI 署名 `(Landroid/content/Context;)I`）。OS の事実を 2 ビット x 2 に詰めて返すだけで、
 // 値の検証は Rust 側 `prefs_from_code`（ホストの `cargo test` で検査）が行う。

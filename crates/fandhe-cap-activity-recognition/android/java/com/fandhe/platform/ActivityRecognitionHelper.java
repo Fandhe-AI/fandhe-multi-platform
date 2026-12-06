@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 行動認識（歩行・乗車等、Issue #1127、親 #124）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない
+// 行動認識（歩行・乗車等）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない
 // （Rust の `fandhe-cap-activity-recognition/src/android.rs` が egui スレッドから static の `start(Activity)` /
 // `read(Activity)` / `stop(Activity)` を同期 JNI で呼ぶ継続配信の pull 型。`RequestTracker` は使わない）。
 // Activity の生成・破棄・Started / Stopped は `ActivityRecognitionLifecycle`（非公開 ContentProvider、
@@ -54,10 +54,12 @@ import java.util.WeakHashMap;
 // - 望む状態は `wanted` 1 つ。start / stop / onStart / onStop / 許可結果 / Task 完了は状態を更新して
 //   `reconcile()` を呼ぶだけで、reconcile が冪等に購読・解除・許可要求を決める。
 //
-// 守る範囲: 嘘の値を出さない・二重に購読しない・停止/背景/破棄/失敗で解除を発行する。解除（removeActivityUpdates）の
-// は発行した時点で `unreleased`（main thread）を立て、その Task の成功を確認するまで下ろさない。解除 Task が未完了の間は
+// 守る範囲: 嘘の値を出さない・二重に購読しない・停止/背景/破棄/失敗で解除を発行する。解除（removeActivityUpdates）は
+// 発行した時点で `unreleased`（main thread）を立て、その Task の成功を確認するまで下ろさない。解除 Task が未完了の間は
 // 新しい購読も解除の二重発行もせず、失敗（Task 失敗・同期例外）で完了したあとは `reconcile()` が再発行する。
-// 失敗が確定している間（`wanted`）は read が Failed を返し、成功と偽らない（完了待ちの間は待機）。開始 Task の失敗でも解除を発行する。再試行のきっかけは start・onStart・onStop・許可結果・Task 完了・Receiver の配送という既存の入口だけで、
+// 失敗が確定している間（`wanted`）は read が Failed を返し、成功と偽らない（完了待ちの間は待機）。
+// 開始 Task の失敗でも解除を発行する。
+// 再試行のきっかけは start・onStart・onStop・許可結果・Task 完了・Receiver の配送という既存の入口だけで、
 // 自前のタイマーや再試行回数は持たない。プロセス再起動後に残った購読も、固定 PendingIntent の次の配送を受けた
 // `onResult` が、`wanted` が下りているか前景でなければ解除して値を捨てる。
 // 守らない範囲: 入口がまったく来ない間の再試行（プロセス終了時に OS が購読を残しうるが、固定 PendingIntent なので

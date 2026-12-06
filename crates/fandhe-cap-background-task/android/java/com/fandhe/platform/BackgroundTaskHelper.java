@@ -9,7 +9,7 @@ import androidx.work.WorkManager;
 
 import java.util.concurrent.ExecutionException;
 
-// バックグラウンド処理（Issue #1046）の Android 実装ヘルパー。Rust の `fandhe-cap-background-task/src/android.rs` が
+// バックグラウンド処理の Android 実装ヘルパー。Rust の `fandhe-cap-background-task/src/android.rs` が
 // static の `schedule(Context)` / `cancel(Context)` を JNI で同期に呼ぶ（状態を持たないため provider は作らない）。
 // 予約の実体（記録の書き込み）は `BackgroundTaskWorker` が `getFilesDir()` 直下へ直接行う
 // （Rust 側 JNI 呼び出しは `schedule` / `cancel` の橋渡しのみ。記録を書く主体は `android.rs` のモジュール doc 参照）。

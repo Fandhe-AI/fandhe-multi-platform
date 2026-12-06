@@ -18,7 +18,7 @@ import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
 
-// 端末・アプリの真正性証明（Issue #678、親 #132 の b-android）の Android 実装ヘルパー。
+// 端末・アプリの真正性証明の Android 実装ヘルパー。
 // Rust の `android` がドライバ（`driver`）のワーカースレッドから
 // static の `random(int)` / `attest(byte[], long)` を `with_activity_class` 経由で同期 JNI で呼ぶ。Java から Rust への native
 // コールバックは無く、JNI 署名の照合先は Java の static メソッドと Rust の呼び出し箇所の 2 か所。

@@ -9,7 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import java.util.Collections;
 
-// アプリショートカット（Issue #426、親 #101）の Android 実装ヘルパー。
+// アプリショートカットの Android 実装ヘルパー。
 // Rust の `crates/fandhe-cap-app-shortcuts/src/android.rs` がワーカースレッドから static メソッドとして同期に呼ぶ
 // （JNI 署名 `(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)I`）。利用者の `MainActivity` に受け口は要らない。
 // 動的ショートカットを使う。静的ショートカットは CLEAR_TASK が固定で MainActivity が

@@ -18,9 +18,9 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 音声の割り込み・セッション種別（Issue #842、親 #172）の Android 実装ヘルパー。MainActivity から生成・委譲される
-// （Rust の `android.rs` が `MainActivity.audioSessionStart` / `Stop` / `Read` を JNI で呼び、
-// 出来事を `nativeOnAudioSessionEvent` で受ける）。
+// 音声の割り込み・セッション種別の Android 実装ヘルパー。`AudioSessionLifecycle` から生成・委譲される
+// （Rust の `android.rs` が static の `start(Activity, long, int)` / `stop(Activity, long)` / `read(Activity)` を
+// JNI で呼び、出来事を `nativeOnAudioSessionEvent` で受ける）。
 // フォーカスは AudioFocusRequest（API 26+）で要求し、フォーカス変化と ACTION_AUDIO_BECOMING_NOISY を受ける。
 // 選べる種別は StopOthers（AUDIOFOCUS_GAIN）と DuckOthers（GAIN_TRANSIENT_MAY_DUCK）だけ。MixWithOthers は
 // 「フォーカスを要求しない」ことにあたり要求の API が無いので、Rust 側が Java を呼ぶ前に拒否する。
@@ -131,7 +131,7 @@ final class AudioSessionHelper {
                 return START_ERROR;
             }
             // 古い購読を残さないための片付け（通常は購読が 1 本なので起きない）。releaseLocked は current を
-            // 空にするので、失敗したら古い id を記録し、その stop が成功を返さないようにする（#1336）。
+            // 空にするので、失敗したら古い id を記録し、その stop が成功を返さないようにする。
             long old = current;
             if (!releaseLocked()) {
                 if (old != NONE) {
