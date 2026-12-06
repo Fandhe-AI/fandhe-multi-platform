@@ -8,7 +8,7 @@
 //! Activity 再生成・期限・世代の問題は構造上起きない（再生成後も `android_app()` が最新の
 //! Activity を指すため、旧結果が新しい要求を消費する経路が無い）。
 //!
-//! # 結果コード表（SSOT は Java の `AccessibilityPrefsHelper` 定数。JNI 署名 `()I`）
+//! # 結果コード表（SSOT は Java の `AccessibilityPrefsHelper` 定数。JNI 署名 `(Landroid/content/Context;)I`）
 //!
 //! Apple 実装（本 crate の `apple.rs`）と同じ詰め方。
 //!

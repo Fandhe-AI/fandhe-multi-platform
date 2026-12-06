@@ -5,10 +5,10 @@
 //!
 //! # 結果コード（SSOT は Java 側 `MemoryPressureHelper`）
 //!
-//! - `MainActivity.memoryPressureStart(long)` の戻り値: 0 = 受け付けた / 1 = 失敗。未知の値は失敗
+//! - `MemoryPressureHelper.start(Activity, long)` の戻り値: 0 = 受け付けた / 1 = 失敗。未知の値は失敗
 //! - `nativeOnMemoryTrim(id, level)` の level: `onTrimMemory` の値をそのまま `PressureEvent::Trim` に持つ
 //!   （段階は今後増えうるため判定せず、未知値も捨てない）
-//! - `MainActivity.memoryPressureRead()` の戻り値: 1 = Low / 0 = NotLow / それ以外は失敗
+//! - `MemoryPressureHelper.read(Activity)` の戻り値: 1 = Low / 0 = NotLow / それ以外は失敗
 //!
 //! # OS を正にする範囲
 //!
@@ -131,8 +131,8 @@ enum Call {
     Read,
 }
 
-/// `MainActivity.memoryPressureStart(long)`（戻り値は結果コード）/ `memoryPressureStop(long)` /
-/// `memoryPressureRead()`（戻り値は状態）を JNI で呼ぶ。`None` は呼び出し失敗。
+/// `MemoryPressureHelper` の static `start(Activity, long)`（戻り値は結果コード）/ `stop(Activity, long)` /
+/// `read(Activity)`（戻り値は状態）を JNI で呼ぶ。`None` は呼び出し失敗。
 /// `unsafe` 2 箇所は `fandhe-cap-app-lifecycle` の `android.rs::call_activity` と同一の根拠。
 #[cfg(target_os = "android")]
 fn call_activity(call: Call) -> Option<i32> {
