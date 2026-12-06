@@ -1,6 +1,6 @@
 // swift-tools-version:5.9
 //
-// FandheMemBaselineApp: TASK-5.2（REQ-5 / REQ-6 実施後、Issue #237）のメモリ増分実機計測
+// FandheMemBaselineApp: TASK-5.2（REQ-5 / REQ-6 実施後）のメモリ増分実機計測
 // における iOS 側ベースラインアプリのソース一式。
 //
 // PoC-4（docs/spec/03-poc/performance/README.md）のベースライン手法（空ウィンドウのみ）を

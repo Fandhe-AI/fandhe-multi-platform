@@ -1,10 +1,9 @@
-// REQ-3 / TASK-3.3-S4（Issue #68）: visionOS ウィンドウ（1 ウィンドウ＋1 操作要素）の表示専任ビュー。
+// REQ-3 / TASK-3.3-S4: visionOS ウィンドウ（1 ウィンドウ＋1 操作要素）の表示専任ビュー。
 //
-// 責務分割の意図: 状態の生成・`FandheSwiftUIBridge`（S5・Issue #62）経由でのスナップショット
+// 責務分割の意図: 状態の生成・`FandheSwiftUIBridge` 経由でのスナップショット
 // 取得・イベントディスパッチは `VisionScreenModel` に閉じ込め、本ビューは受け取った
-// `labelText` / `buttonLabel` の表示とタップ操作の委譲のみに徹する（watchOS 側 `ContentView`、
-// Issue #65 と同じ分割方針）。S3（Issue #67）の静的プレースホルダ `Text` を、ブリッジ由来の
-// テキスト表示＋ボタン（1 操作要素）へ差し替える。
+// `labelText` / `buttonLabel` の表示とタップ操作の委譲のみに徹する（watchOS 側 `ContentView`
+// と同じ分割方針）。ブリッジ由来のテキスト表示＋ボタン（1 操作要素）を並べる。
 import SwiftUI
 
 struct ContentView: View {

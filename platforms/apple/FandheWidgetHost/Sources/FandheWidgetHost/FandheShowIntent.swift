@@ -1,4 +1,4 @@
-// Issue #1148: ショートカット App・Siri へ固定アクション 1 つ「Fandhe に表示」を公開する
+// ショートカット App・Siri へ固定アクション 1 つ「Fandhe に表示」を公開する
 // App Intents。公開の主体はこのホストアプリ（FandheWidgetHost）で、Xcode ビルドの過程で
 // App Intents のメタデータが抽出される。
 //

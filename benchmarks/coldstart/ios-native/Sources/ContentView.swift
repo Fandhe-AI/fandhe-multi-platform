@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// `fandhe_core::sample_screen()` と同一の 6 要素（見出し・テキスト・テキスト入力・
-/// ボタン 2 種・リスト）を SwiftUI ネイティブ実装で再現する画面（TASK-5.1 / Issue #236）。
+/// ボタン 2 種・リスト）を SwiftUI ネイティブ実装で再現する画面（TASK-5.1）。
 ///
 /// 状態は `sample_screen()`（`SampleState`: `memo` / `count` / `items`）と対応させ、
 /// 見た目の複雑さを揃える（計測の公平性のため、要素数・状態遷移の複雑さを
@@ -43,7 +43,7 @@ struct ContentView: View {
             let elapsedMs = Int(Date().timeIntervalSince(startTime) * 1000)
             // 末尾 `;` は行終端マーカー（fandhe 側 `crates/fandhe-gallery/src/demo/cold_start.rs` の `ColdStartProbe` と対称の
             // 契約）。疑似 TTY 経由での折り返しによる数値断片化を、抽出側の正規表現が
-            // `;` 必須で検知できるようにするため（Bugbot 指摘対応、review id 4834058437）。
+            // `;` 必須で検知できるようにするため。
             print("COLD_START_MS=\(elapsedMs);")
         }
     }

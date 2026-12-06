@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Personal Team（無料 Apple ID）のプロビジョニングプロファイルを自動生成させるための
-/// 検証専用ホストアプリ（TASK-1.4 系 / Issue #567）。
+/// 検証専用ホストアプリ（TASK-1.4 系）。
 ///
 /// **配布対象の `FandheIosApp` 本体ではない**。実際に実機へ配布・計測される iOS アプリは
 /// `scripts/ios/measure-cold-start.sh` 等が `aarch64-apple-ios` 向けにビルドした Rust

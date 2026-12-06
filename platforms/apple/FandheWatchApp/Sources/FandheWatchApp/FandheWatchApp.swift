@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// watchOS アプリのエントリポイント（REQ-3 / TASK-3.3-S1、Issue #65）。
+/// watchOS アプリのエントリポイント（REQ-3 / TASK-3.3）。
 ///
 /// PoC-2（`docs/spec/03-poc/watchos-visionos/watchos-app/Sources/main.swift`）の
 /// `@main` App + `WindowGroup` 構成を、本実装（型安全ラッパ経由の `FandheStore` 利用）向けに

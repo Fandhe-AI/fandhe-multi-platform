@@ -2,16 +2,16 @@ import Foundation
 import FandheSwiftUIBridge
 import Observation
 
-/// visionOS 画面（1 ウィンドウ＋1 操作要素）の状態保持モデル（REQ-3 / TASK-3.3-S4、Issue #68）。
+/// visionOS 画面（1 ウィンドウ＋1 操作要素）の状態保持モデル（REQ-3 / TASK-3.3-S4）。
 ///
-/// `FandheStore`（`FandheSwiftUIBridge` が公開する型安全ラッパ、TASK-3.2-S5 / Issue #62）を
+/// `FandheStore`（`FandheSwiftUIBridge` が公開する型安全ラッパ、TASK-3.2-S5）を
 /// 生成・保持し、`fandhe_core::sample_screen()` の描画スナップショットから
 /// 「最初のテキストノードの文言」と「最初のボタンノードのラベル」を導出して `ContentView` へ渡す。
 /// ボタンタップ時は `activateElement()` を通じて `FandheEvent.buttonClicked` をディスパッチし、
 /// 再描画が必要であれば表示値を更新する。
 ///
 /// `ContentView` は表示専任とし、状態の生成・スナップショット取得・イベントディスパッチは
-/// 本モデルに閉じ込める（watchOS 側 `WatchScreenModel`、Issue #65 と同じ責務分割を踏襲する）。
+/// 本モデルに閉じ込める（watchOS 側 `WatchScreenModel` と同じ責務分割を踏襲する）。
 @Observable
 final class VisionScreenModel {
     /// 画面に表示するラベル文言。取得成功時は Rust コアのスナップショット由来、
@@ -23,7 +23,7 @@ final class VisionScreenModel {
     /// ボタンを無効化表示させる（存在しない操作を押せる状態にしない）。
     private(set) var buttonLabel: String?
 
-    /// `VisionScreenModel` がフォールバック表示に切り替えた理由（#69 の起動確認での切り分け用）。
+    /// `VisionScreenModel` がフォールバック表示に切り替えた理由（起動確認での切り分け用）。
     /// 成功時は nil。
     private(set) var lastError: VisionScreenModelError?
 
@@ -108,7 +108,7 @@ final class VisionScreenModel {
 }
 
 /// `VisionScreenModel` がフォールバック表示に切り替えた、または操作に失敗した理由
-/// （#69 のシミュレータ起動確認での切り分け用）。
+/// （シミュレータ起動確認での切り分け用）。
 enum VisionScreenModelError: Error {
     /// `FandheStore` の生成（Rust ⇔ Swift のハンドル確立）自体に失敗した。
     case storeInitializationFailed(Error)
