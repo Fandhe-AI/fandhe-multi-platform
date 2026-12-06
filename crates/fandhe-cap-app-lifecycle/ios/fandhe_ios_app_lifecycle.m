@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #178）型サンプル「アプリの前面・背面」: iOS 実装（Issue #894）。
+// 「アプリの前面・背面」: iOS 実装。
 // UIScene の 4 通知（didActivate = 0 / willDeactivate = 1 / didEnterBackground = 2 / willEnterForeground = 3）を
 // 受け、出来事のコードだけを Rust へ返す。本アプリは scene 対応のため UIApplication の通知は使わない。
 // 見るのは application ロールの scene だけで、外部画面の scene は捨てる。権限の宣言は増やさない。

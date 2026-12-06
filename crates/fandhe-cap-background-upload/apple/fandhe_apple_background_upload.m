@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #170）: OS 管理のバックグラウンド送信を Apple（macOS / iOS）へ橋渡しする
-// （Issue #835 macOS、#836 iOS）。background `NSURLSession` は macOS と iOS で同一 API のため 1 ファイルを
+// OS 管理のバックグラウンド送信を Apple（macOS / iOS）へ橋渡しする。
+// background `NSURLSession` は macOS と iOS で同一 API のため 1 ファイルを
 // 共用する。iOS だけ背景起動の受け口（`TARGET_OS_IOS` の区画）を持つ。
 //
 // `crates/fandhe-cap-background-upload/src/apple.rs` から C ABI 経由で呼ばれ、delegate の
@@ -33,7 +33,7 @@
 //   int32_t fandhe_apple_bgul_list(FandheBgulTask *out, size_t cap, size_t *out_len);
 //     // 0 / 1。`cap` 件までしか書かない。`out_len` は書いた件数
 //   void fandhe_apple_bgul_register_events(void);   // iOS のみ、main thread から `UIApplicationMain` より前に
-//     // 共通層（`fandhe-platform-apple` の `fandhe_ios_register_background_session`、Issue #1325）へ、upload の
+//     // 共通層（`fandhe-platform-apple` の `fandhe_ios_register_background_session`）へ、upload の
 //     // session identifier の完了を受ける登録をする。冪等
 //   bool fandhe_apple_bgul_handle_events(NSString *identifier, void (^handler)(void));   // iOS のみ、main thread から
 //     // 共通層が identifier の一致で呼ぶ。identifier が upload の session なら true（handler を保持し、

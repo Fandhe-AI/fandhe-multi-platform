@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #1132）「アクセシビリティ設定の追従」: macOS / iOS 共用の読み取り
-// （Issue #1308 が macOS、#1309 が iOS）。
+// アクセシビリティ設定の追従: macOS / iOS 共用の読み取り。
 //
 // `crates/fandhe-cap-accessibility-prefs/src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` が macOS・iOS 双方の分岐でコンパイルする。

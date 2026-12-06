@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #164）型サンプル「BLE の周辺機器役」: macOS（Issue #778）と
-// iOS（b-ios、Issue #779）の共用実装（`fandhe_apple_bluetooth_le.m` と同じ iOS/macOS 共用方針）。
+// 「BLE の周辺機器役」: macOS と iOS の共用実装（`fandhe_apple_bluetooth_le.m` と同じ iOS/macOS 共用方針）。
 // Foundation と CoreBluetooth だけを使い AppKit / UIKit は使わない。
 //
 // `src/apple.rs` から C ABI 経由で呼ばれる。

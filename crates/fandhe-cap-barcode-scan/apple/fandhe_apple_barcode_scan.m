@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #116）型サンプル「バーコード・QR 読み取り」: macOS 実装（Issue #557）。
-// iOS 実装（#558）と共用できるよう `TARGET_OS` では分けない（Vision と Foundation だけを使い、
+// 「バーコード・QR 読み取り」: macOS・iOS 共用の実装。`TARGET_OS` では分けない（Vision と Foundation だけを使い、
 // UIKit / AppKit に触れない）。
 //
 // `crates/fandhe-cap-barcode-scan/src/apple.rs` から C ABI 経由で呼ばれる。

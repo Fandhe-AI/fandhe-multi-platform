@@ -1,6 +1,5 @@
-// Phase 11 の拡充ループ（親 #1042）型サンプル「バックグラウンド処理」の iOS 実装
-// （Issue #1045）。macOS（#1043、`NSBackgroundActivityScheduler`）は macOS 専用 API の
-// ため使えず、iOS は `BackgroundTasks`（`BGTaskScheduler`）を使う
+// 「バックグラウンド処理」の iOS 実装。macOS の `NSBackgroundActivityScheduler` は
+// macOS 専用 API のため使えず、iOS は `BackgroundTasks`（`BGTaskScheduler`）を使う
 // （`macos/fandhe_macos_background_task.m` 冒頭コメント参照）。
 //
 // 本 crate の `src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が `cc` で
@@ -39,11 +38,11 @@
 // 両方を呼ぶキュー」、直上コメント参照）。block 内は `@autoreleasepool` で囲む
 // （device-bridge-contracts.md「5. FFI 境界」）。
 //
-// # 完了経路の単純化（オーナー承認済み方針、2026-10-02、#1050 未解決スレッド 3 件への対処）
+// # 完了経路の単純化（オーナー承認済み方針）
 //
 // - 期限切れ経路（`expirationHandler`）は、まだ誰も完了を確定していなければ
 //   `Expired` を保存してから `setTaskCompletedWithSuccess:NO` を呼ぶ（完了通知後は
-//   プロセスが止まり得るため保存を後回しにしない。PR #1050 codex 指摘）
+//   プロセスが止まり得るため保存を後回しにしない）
 // - 通常完了経路（launchHandler 本体）は `g_work_queue` で保存し、まだ確定して
 //   いなければ保存の成否で完了を通知する。既に期限切れで確定済みなら保存しない
 // - 通常完了の保存は専用シリアルキュー `g_work_queue` 上で行い、OS が
@@ -55,8 +54,8 @@
 // - 記録の最終的な内容は Rust 側 `src/ios.rs` の `on_fired` の「時刻の新しい方を
 //   残す」規則で決まる
 
-// 識別子は Info.plist の `BGTaskSchedulerPermittedIdentifiers` と一致させる
-// （この定数 1 箇所と Info.plist の 2 か所でのみ定義、相互参照コメントあり）。
+// 識別子は `Cargo.toml` の `info-plist`（`BGTaskSchedulerPermittedIdentifiers`）と一致させる
+// （この定数と `Cargo.toml` の 2 か所でのみ定義、相互参照コメントあり）。
 //
 // 情報非保持: `NSError` の文言をログへ出力しない（security.md A09）。
 
@@ -64,7 +63,7 @@
 #import <TargetConditionals.h>
 #import <dispatch/dispatch.h>
 
-// 識別子: `platforms/apple/FandheIosApp/Resources/Info.plist` の
+// 識別子: `Cargo.toml` の `info-plist` の
 // `BGTaskSchedulerPermittedIdentifiers` と一致させる（相互参照コメントあり）。
 static NSString *const kFandheBackgroundTaskIdentifier = @"com.fandhe.iosapp.background-task";
 
@@ -103,13 +102,12 @@ int32_t fandhe_ios_background_task_register(void) {
                          // （ファイル冒頭コメント「完了経路の単純化」参照）。
                          __block BOOL finished = NO;
                          // `task` は `expirationHandler` を保持するため、handler からは
-                         // 弱参照で触る（強参照すると循環してタスクが解放されない。
-                         // PR #1050 codex 指摘）。
+                         // 弱参照で触る（強参照すると循環してタスクが解放されない）。
                          __weak BGTask *weakTask = task;
                          task.expirationHandler = ^{
                            // 期限切れ経路: `Expired` を保存してから完了を通知する。完了
                            // 通知後は OS がプロセスを止め得るため、保存を通知後の非同期
-                           // 処理に頼らない（PR #1050 codex 指摘。データの消失を避ける
+                           // 処理に頼らない（データの消失を避ける
                            // ことを、通知を数ミリ秒早めることより優先する。保存は 60 バイト
                            // 程度の 1 回の書き込みで、Rust 側 `RECORD_LOCK` の待ちも同程度）。
                            BGTask *task = weakTask;
@@ -175,10 +173,10 @@ int32_t fandhe_ios_background_task_submit(double earliest_begin_secs) {
   // ロックで直列化された Rust ワーカースレッドから呼ばれる契約で、このスレッドには
   // 呼び出し元が autoreleasepool を張らない。`dateWithTimeIntervalSinceNow:` 等が
   // 返す autorelease オブジェクトをこの呼び出し内で drain する
-  // （device-bridge-contracts.md「5. FFI 境界」、cursor Low 指摘、#1050）。
+  // （device-bridge-contracts.md「5. FFI 境界」）。
   @autoreleasepool {
     // 置き換え契約（`src/ios.rs` のモジュール doc「世代管理をしない」
-    // 参照、codex P1 指摘 #1050 discussion_r4163129008）: 同じ識別子を
+    // 参照）: 同じ識別子を
     // 取り消さずに再 submit しても OS 側で自動的に置き換わる保証はない
     // （`BGTaskSchedulerErrorCodeTooManyPendingTaskRequests` で失敗し得る）。
     // 既存要求の有無を見ずに毎回先に取り消す（未予約でも安全・べき等、

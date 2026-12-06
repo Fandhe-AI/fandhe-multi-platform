@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #178）型サンプル「アプリの前面・背面」: macOS 実装（Issue #893）。
+// 「アプリの前面・背面」: macOS 実装。
 // NSApplication の通知で、アプリが操作の対象になった・外れたこと（didBecomeActive / didResignActive）と、
 // 見える・見えなくなったこと（didChangeOcclusionState。受けたらその場で occlusionState を問い直す）を受け、
 // 出来事のコードだけを Rust へ返す。didHide / didUnhide は occlusion に含まれるため別に取らない。

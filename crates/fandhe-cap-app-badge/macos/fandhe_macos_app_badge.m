@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1141）型サンプル「バッジの設定」: macOS 実装（Issue #1360）。
+// 「バッジの設定」: macOS 実装。
 // `NSDockTile.badgeLabel` に件数の文字列を設定し、0 なら nil で消す。権限は不要。
 //
 // `crates/fandhe-cap-app-badge/src/macos.rs` から C ABI 経由で呼ばれる。

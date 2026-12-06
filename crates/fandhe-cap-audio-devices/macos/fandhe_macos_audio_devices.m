@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1136）型サンプル「音声デバイス」: macOS 実装（Issue #1330）。
+// 「音声デバイス」: macOS 実装。
 // Core Audio で接続中のオーディオデバイスを列挙し、入力（input scope にチャンネルを持つ）と
 // 出力（output scope にチャンネルを持つ）の名前を同期で読む。I/O は開かない
 // （`AudioDeviceCreateIOProcID` を呼ばない）ので TCC のマイク確認は掛からず、権限の宣言も増やさない。

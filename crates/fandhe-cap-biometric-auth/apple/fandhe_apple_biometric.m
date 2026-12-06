@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #905）型サンプル「生体認証」: macOS 実装（Issue #906）・
-// iOS 実装（Issue #908）。iOS / macOS 共用ファイル（`fandhe_apple_location.m`/
+// 「生体認証」: macOS・iOS 実装。iOS / macOS 共用ファイル（`fandhe_apple_location.m`/
 // `fandhe_apple_share.m` と同じ判断）。`LAContext.evaluatePolicy` は提示 VC を要求
 // しないため、iOS/macOS で分岐せず同じ共通関数を呼ぶだけで完了する。
 //
