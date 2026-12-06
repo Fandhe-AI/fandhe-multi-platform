@@ -1,6 +1,6 @@
 // swift-tools-version:5.9
 //
-// FandheMemNativeApp: TASK-5.2（REQ-5 / REQ-6 実施後、Issue #237）のメモリ増分実機計測
+// FandheMemNativeApp: TASK-5.2（REQ-5 / REQ-6 実施後）のメモリ増分実機計測
 // における iOS 側「ネイティブ SDK 実装比較」アプリのソース一式。
 //
 // PoC-4 の比較対象言語（SwiftUI）を踏襲しつつ、比較画面は PoC-4 の

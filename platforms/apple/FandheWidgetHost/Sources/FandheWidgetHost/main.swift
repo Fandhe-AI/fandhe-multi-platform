@@ -1,9 +1,9 @@
-// Issue #1065: WidgetKit 拡張（FandheTextWidget）を同梱するための最小ホストアプリ。
+// WidgetKit 拡張（FandheTextWidget）を同梱するための最小ホストアプリ。
 // 役割は 1 つだけで、Rust 側（fandhe-cap-home-widget の macos.rs）が
 // `open -n -g -b com.fandhe.widgethost` で起こしたら、`WidgetCenter.reloadAllTimelines()`
 // を呼んで自分で終了する。`reloadAllTimelines` は拡張を含むアプリから呼ぶ必要があり、
 // 素の実行体（Rust バイナリ）からは呼べないための迂回。
-// Issue #1148: App Intents（FandheShowIntent.swift）の公開主体も兼ねる。intent 経由で
+// App Intents（FandheShowIntent.swift）の公開主体も兼ねる。intent 経由で
 // 起動されたときもこの「1 秒後に終了」が走るため、perform が 1 秒を超えると中断され
 // Shortcuts 側は失敗になる（嘘の成功にはならない）。
 // ponytail: 1 秒上限。Mac 目視で足りなければ applicationShouldTerminate で実行中の intent を待つ。

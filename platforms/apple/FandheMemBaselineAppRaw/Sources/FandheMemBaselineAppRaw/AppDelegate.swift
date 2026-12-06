@@ -1,7 +1,6 @@
 import UIKit
 
-/// iOS メモリ増分計測の「UIKit 版ベースライン」アプリのエントリポイント（TASK-5.2、Issue #237、
-/// PR #497）。
+/// iOS メモリ増分計測の「UIKit 版ベースライン」アプリのエントリポイント（TASK-5.2）。
 ///
 /// `FandheMemBaselineApp`（SwiftUI `App`/`Color.clear`）は、SwiftUI ネイティブ比較アプリ
 /// （`FandheMemNativeApp`）の増分計測では正しく機能する（両者とも SwiftUI ランタイムの
@@ -9,7 +8,7 @@ import UIKit
 /// （`fandhe-gallery`、`winit`/`UIApplicationMain` 経由で起動し SwiftUI には一切
 /// 依存しない）から SwiftUI 版ベースラインを差し引くと、`FandheIosApp` が実際には
 /// 負っていない SwiftUI フレームワークのコストまで誤って除去してしまい、REQ-5 の
-/// 相対・絶対チェックの pass/fail を歪める（PR #497）。
+/// 相対・絶対チェックの pass/fail を歪める。
 ///
 /// 本アプリは UIKit のみ（`import SwiftUI` なし）で構成した空の `UIWindow` +
 /// `UIViewController`（背景 `.clear`）であり、`FandheIosApp` と同じ

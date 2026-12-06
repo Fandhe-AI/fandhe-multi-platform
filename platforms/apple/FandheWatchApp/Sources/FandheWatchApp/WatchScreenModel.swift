@@ -2,9 +2,9 @@ import Foundation
 import FandheSwiftUIBridge
 import Observation
 
-/// watchOS 最小画面の状態保持モデル（REQ-3 / TASK-3.3-S1 → S2、Issue #65 → #66）。
+/// watchOS 最小画面の状態保持モデル（REQ-3 / TASK-3.3）。
 ///
-/// `FandheStore`（`FandheSwiftUIBridge` が公開する型安全ラッパ、TASK-3.2-S5 / Issue #62）を
+/// `FandheStore`（`FandheSwiftUIBridge` が公開する型安全ラッパ、TASK-3.2-S5）を
 /// 生成・保持し、`fandhe_core::sample_screen()` の描画スナップショットから
 /// 「最初のテキストノードの文言」と「最初のボタンノードのラベル」を導出して
 /// `ContentView` へ渡す。加えてボタン操作 → イベントディスパッチ → スナップショット再取得
@@ -23,8 +23,8 @@ final class WatchScreenModel {
     private(set) var buttonLabel: String?
 
     /// `FandheStore` の生成・スナップショット取得・イベントディスパッチに失敗した場合の要因。
-    /// フォールバック表示時のみ非 nil。#69 のシミュレータ実機確認・デバッグ用に、
-    /// 失敗の種類を区別して保持する（advisor 指摘: フォールバック理由を 1 種類に潰さない）。
+    /// フォールバック表示時のみ非 nil。シミュレータ実機確認・デバッグ用に、
+    /// 失敗の種類を区別して保持する。
     private(set) var lastError: WatchScreenModelError?
 
     /// `FandheStore` の生成に失敗した場合でも画面自体はクラッシュさせずフォールバック表示する
@@ -76,8 +76,7 @@ final class WatchScreenModel {
     /// 操作要素（ボタン）がタップされた際に呼ばれる。`FandheStore.dispatch` で
     /// Rust コアへ `Event::ButtonClicked` を送り、戻り値が再描画要（`true`）であれば
     /// スナップショットを再取得して `labelText` / `buttonLabel` を更新する
-    /// （Swift → Rust → 再スナップショット → 表示更新、というブリッジ接続の往復。
-    /// TASK-3.3-S2 / #66 の中心的な追加分）。
+    /// （Swift → Rust → 再スナップショット → 表示更新、というブリッジ接続の往復）。
     ///
     /// `buttonLabel` が導出できていない場合は送るラベルが存在しないため何もしない
     /// （`ContentView` 側もボタン非表示分岐と併せて二重に安全側へ倒す）。
@@ -91,7 +90,7 @@ final class WatchScreenModel {
             }
         } catch {
             // ディスパッチ失敗時も画面をクラッシュさせず、現在の表示を維持したまま
-            // 失敗理由のみ記録する（#69 の切り分け用。UI 本文には出さない、A05 対策）。
+            // 失敗理由のみ記録する（切り分け用。UI 本文には出さない、A05 対策）。
             self.lastError = .dispatchFailed(error)
         }
     }
@@ -126,7 +125,7 @@ final class WatchScreenModel {
     }
 }
 
-/// `WatchScreenModel` がフォールバック表示に切り替えた理由（#69 の起動確認での切り分け用）。
+/// `WatchScreenModel` がフォールバック表示に切り替えた理由（起動確認での切り分け用）。
 enum WatchScreenModelError: Error {
     /// `FandheStore` の生成（Rust ⇔ Swift のハンドル確立）自体に失敗した。
     case storeInitializationFailed(Error)
@@ -135,7 +134,5 @@ enum WatchScreenModelError: Error {
     /// スナップショットは取得できたが、`.text` ノードが 1 つも含まれていなかった。
     case noTextNodeInSnapshot
     /// `tapPrimaryButton()` からのイベントディスパッチ（Swift → Rust）に失敗した。
-    /// #59（`ffi` モジュール）未実装のため、実行時には常にこの経路（もしくは
-    /// リンクエラー）に到達する制約が残っている（検証レポート参照）。
     case dispatchFailed(Error)
 }

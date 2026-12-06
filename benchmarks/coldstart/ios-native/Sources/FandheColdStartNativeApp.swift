@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// TASK-5.1（REQ-5 / M4、Issue #236）: iOS 実機コールドスタート計測のネイティブ SDK
+/// TASK-5.1（REQ-5 / M4）: iOS 実機コールドスタート計測のネイティブ SDK
 /// 比較アプリ（SwiftUI）のエントリポイント。
 ///
 /// `crates/fandhe-core/src/ui/sample.rs` の `sample_screen()` と同一の 6 要素
@@ -9,7 +9,7 @@ import SwiftUI
 /// `crates/fandhe-gallery/src/demo/cold_start.rs` の `ColdStartProbe`）と同一条件で
 /// 起動時間を比較するための計測専用フィクスチャである。
 /// `benchmarks/` 配下に隔離しており、`platforms/` のストア提出パイプラインには
-/// 影響しない（本ファイル冒頭 `project.yml` のコメント参照）。
+/// 影響しない（`project.yml` 冒頭のコメント参照）。
 ///
 /// `t0` の取り方: `static let startTime` は Swift の遅延初期化規則により
 /// 最初に参照された時点で評価される。`init()` の冒頭でアクセスすることで、

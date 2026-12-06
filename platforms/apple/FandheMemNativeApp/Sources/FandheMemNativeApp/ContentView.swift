@@ -2,7 +2,7 @@ import SwiftUI
 
 /// `crates/fandhe-core/src/ui/sample.rs::sample_screen()` の 6 要素（見出しテキスト・
 /// テキスト入力・ボタン 2 種・リスト）を SwiftUI で再現した比較用ビュー
-/// （TASK-5.2、Issue #237）。状態は `@State` のみで管理し、Rust コア・
+/// （TASK-5.2）。状態は `@State` のみで管理し、Rust コア・
 /// FandheSwiftUIBridge には一切依存しない（比較対象を最小構成に保つ）。
 struct SampleScreenView: View {
     @State private var memo: String = ""
