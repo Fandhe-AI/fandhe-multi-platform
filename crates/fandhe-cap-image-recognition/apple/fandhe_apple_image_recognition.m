@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #1120）型サンプル「画像の文字認識」: macOS 実装（Issue #1250）。
-// iOS 実装（#1252）と共用できるよう `TARGET_OS` では分けない（Vision と Foundation だけを使い、
+// 「画像の文字認識」: macOS・iOS 共用の実装。`TARGET_OS` では分けない（Vision と Foundation だけを使い、
 // UIKit / AppKit に触れない）。
 //
 // `crates/fandhe-cap-image-recognition/src/apple.rs` から C ABI 経由で呼ばれる。

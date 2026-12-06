@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #109）型サンプル「LAN のサービス探索」: macOS（Issue #486）の実装。
-// iOS（b-ios）も同じファイルを共用する。Foundation / Network / dns_sd（libSystem）だけを使い、
+// 「LAN のサービス探索」: macOS・iOS 共用の実装。Foundation / Network / dns_sd（libSystem）だけを使い、
 // AppKit / UIKit は使わない。
 //
 // 本 crate の `src/apple.rs` から C ABI 経由で呼ばれる。

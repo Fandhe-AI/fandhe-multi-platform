@@ -1,6 +1,5 @@
-// Phase 11 の拡充ループ（親 #182）型サンプル「ファイル・動画のプレビューとサムネイル」:
-// macOS（Issue #917）のサムネイル実装。iOS（b-ios）も同じ実装を共用する（QuickLookThumbnailing は
-// iOS にもあり、`#if` 分岐は要らない）。
+// 「ファイル・動画のプレビューとサムネイル」: macOS・iOS 共用のサムネイル実装
+// （QuickLookThumbnailing は iOS にもあり、`#if` 分岐は要らない）。
 //
 // `crates/fandhe-cap-file-preview/src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` の macOS / iOS 両分岐で `cc` でコンパイルし、

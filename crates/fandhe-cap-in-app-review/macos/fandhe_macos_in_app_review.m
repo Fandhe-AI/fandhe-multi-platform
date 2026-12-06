@@ -1,8 +1,8 @@
-// Phase 11 の拡充ループ型サンプル「アプリ内レビュー依頼」: macOS 実装（Issue #563）。
+// 「アプリ内レビュー依頼」: macOS 実装。
 // `[SKStoreReviewController requestReview]` を 1 回呼ぶ。権限は不要。
 //
 // `crates/fandhe-cap-in-app-review/src/macos.rs` から C ABI 経由で呼ばれる。
-// `build.rs` の `build_macos()` が のみコンパイルし、StoreKit をリンクする。
+// `build.rs` がコンパイルし、StoreKit をリンクする。
 //
 // 契約:
 //   fandhe_macos_in_app_review_request(void) -> int32_t

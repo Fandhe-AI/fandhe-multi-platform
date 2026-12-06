@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #932）: ゲームコントローラ入力を Apple（iOS / macOS）へ
-// 橋渡しする（Issue #934）。GameController.framework（`GCController`）は iOS と
+// ゲームコントローラ入力を Apple（iOS / macOS）へ橋渡しする。
+// GameController.framework（`GCController`）は iOS と
 // macOS で同一 API のため、`apple/fandhe_apple_location.m` と同じく 1 ファイルを
 // 両 OS で共用する。
 //
@@ -10,8 +10,7 @@
 // 設計判断: スナップショットの読み取りは通知キャッシュではなく **pull 型**にする
 // （Windows 実装 `windows.rs`・iOS `fandhe_ios_motion.m` と同じ形）。状態を
 // 一切キャッシュしないため、「切断後も最後の値を返し続ける」事故が構造上起こらない
-// （Issue #859 型の「嘘の成功」の再発防止、`fandhe_cap_gamepad::contract` モジュール doc
-// 参照）。
+// （「嘘の成功」の再発防止、`fandhe_cap_gamepad::contract` モジュール doc 参照）。
 //
 // ただし `GCControllerDidConnectNotification` を一度も購読しないと、GameController
 // フレームワークが内部の検出処理を開始せず、アプリ起動前から接続済みだったコント
@@ -19,7 +18,7 @@
 // 既知の挙動）。そのため `fandhe_apple_gamepad_ensure_discovery_started` で検出処理の
 // 起動だけを目的に通知を購読する（`dispatch_once` で 1 回のみ）。通知ハンドラは
 // no-op であり、読み取りは引き続き `fandhe_apple_gamepad_read` 呼び出しのたびに
-// `[GCController controllers]` を直接 pull する（Issue #934 レビュー指摘対応）。
+// `[GCController controllers]` を直接 pull する。
 //
 // 契約:
 //   int32_t fandhe_apple_gamepad_read(float *out_axes /* 6 要素 */,

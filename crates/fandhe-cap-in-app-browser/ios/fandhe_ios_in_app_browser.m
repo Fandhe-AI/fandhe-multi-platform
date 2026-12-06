@@ -1,4 +1,4 @@
-// iOS 向けアプリ内ブラウザ（SafariServices `SFSafariViewController`、Issue #702、親 #135）。
+// iOS 向けアプリ内ブラウザ（SafariServices `SFSafariViewController`）。
 // `src/ios.rs` から呼ばれ、`build.rs` が
 // コンパイルして SafariServices をリンクする。Info.plist・entitlement の追加は要らない。
 //

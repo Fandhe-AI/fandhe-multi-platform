@@ -1,10 +1,11 @@
-// Phase 11 の拡充ループ（親 #149）型サンプル「ヘルスデータ読み書き」: iOS 実装（Issue #1090）。
+// 「ヘルスデータ読み書き」: iOS 実装。
 // HealthKit で今日 0 時から現在までの歩数の合計を 1 回だけ読む。書き込み・他の型・履歴・背景配信はしない。
 //
 // `crates/fandhe-cap-health-data/src/ios.rs` から C ABI 経由で呼ばれる。
 // `build.rs` の iOS 分岐でコンパイルし、HealthKit をリンクする。
-// 権限宣言は `platforms/apple/FandheIosApp/Resources/Info.plist` の `NSHealthShareUsageDescription`
-// （無いと許可の要求でクラッシュする）と、同ターゲットの entitlement `com.apple.developer.healthkit`。
+// 権限宣言は本 crate の `Cargo.toml`（`[package.metadata.fandhe.ios]`）の `usage-descriptions` の
+// `NSHealthShareUsageDescription`（無いと許可の要求でクラッシュする）と、`entitlements` の
+// `com.apple.developer.healthkit`。
 //
 // 契約:
 //   fandhe_ios_health_data_read(uint64_t timeout_ms, double *out_steps) -> int32_t
