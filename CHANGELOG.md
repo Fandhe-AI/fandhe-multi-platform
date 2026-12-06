@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### Windows で removable-storage だけを依存したときのビルドを直す（#1923）
+
+#### 修正
+
+- `removable-storage` を Windows 向けにビルドすると、`windows` crate の feature が足りず `RegisterClassW`・`WNDCLASSW`
+  の未解決（E0432）で失敗していたのを直した。同じ feature を有効にする他の機能 crate と一緒に使う場合は、これまでも通っていた
+
 ### Windows で端末の傾きを読む（#1675）
 
 #### 追加
