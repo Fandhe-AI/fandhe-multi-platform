@@ -326,7 +326,7 @@ impl<S> TextFieldWidget<S> {
     /// disabled フラグを切り替える。
     ///
     /// `true` へ切り替える場合、[`InteractionState::set_disabled`] が `focused` を
-    /// 無条件でクリアするため、その前に blur-commit（[`Self::commit_if_changed`]）を
+    /// 無条件でクリアするため、その前に blur-commit（`Self::commit_if_changed`）を
     /// 実行してダーティな編集を確定させる。これを行わないと、フォーカス喪失後に
     /// `FocusLost` が来なくなり（`was_focused` が既に `false`）、後続の
     /// `sync_from_state` が編集内容を `TextFieldChanged` を一度も発火せずに
