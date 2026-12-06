@@ -13,7 +13,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 
-// 画面録画（Issue #1337）の Android 実装ヘルパー。`ScreenCaptureLifecycle` が Activity ごとに生成する
+// 画面録画の Android 実装ヘルパー。`ScreenCaptureLifecycle` が Activity ごとに生成する
 // （Rust の `fandhe-cap-screen-capture/src/android.rs` が static メソッド `start(Activity, long, int)` /
 // `stop(Activity, long)` を JNI で呼び、結果を `nativeOnScreenCaptureResult` で受ける）。
 // 録画の実体は `ScreenCaptureService`（フォアグラウンドサービス）で、本クラスは
@@ -134,7 +134,7 @@ final class ScreenCaptureHelper {
             report(starting, RESULT_INTERRUPTED, 0, 0);
         }
         // 画面消灯・ロックによる onPause は中断にせず、OS が止める onStop 経路（得られた分を
-        // 成功で返す）へ委ねる。画面が点灯したままの背景遷移は従来どおり中断。
+        // 成功で返す）へ委ねる。画面が点灯したままの背景遷移は中断する。
         PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
         if (pm == null || pm.isInteractive()) {
             ScreenCaptureService.abortActive();

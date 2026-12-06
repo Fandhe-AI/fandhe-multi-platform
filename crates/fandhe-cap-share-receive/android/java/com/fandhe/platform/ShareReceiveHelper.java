@@ -2,14 +2,14 @@ package com.fandhe.platform;
 
 import android.content.Intent;
 
-// 共有の受け取り（Issue #607、親 #122）。他アプリの共有シートから届いたテキスト 1 件を
+// 共有の受け取り。他アプリの共有シートから届いたテキスト 1 件を
 // Rust 側の受け口へ渡す。
 //
 // 呼び出し元: `ShareReceiveLifecycle`（非公開 provider。コールドスタートは Activity の生成時、起動中は
-// `addOnNewIntentListener`）。利用者の `MainActivity` には何も書かせない（#1257）。
+// `addOnNewIntentListener`）。利用者の `MainActivity` には何も書かせない。
 // 呼び出し先: `crates/fandhe-cap-share-receive/src/android.rs` の JNI 実体。
 // JNI 署名は本ファイルの宣言と Rust 実体の 2 か所で `(String) -> void` に一致させる
-// （本 crate を選んだアプリにだけ入るので no-op スタブは要らない、#1194）。
+// （本 crate を選んだアプリにだけ入るので no-op スタブは要らない）。
 //
 // 検査（長さ・制御文字・UTF-8）は Rust 側の共通層に一本化し、ここでは文字列を加工しない
 // （trim もしない）。受け取るのは `EXTRA_TEXT` だけで、`EXTRA_STREAM`・`ClipData`・件名は

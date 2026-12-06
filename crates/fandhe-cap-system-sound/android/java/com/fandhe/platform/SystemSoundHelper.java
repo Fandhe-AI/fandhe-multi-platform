@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * システムの効果音（ビープ）の Android 実装（Issue #940、親 #183）。
+ * システムの効果音（ビープ）の Android 実装。
  *
  * <p>呼び出し元: Rust の {@code fandhe-cap-system-sound/src/android.rs} が egui スレッドから
  * static の {@link #beep(Activity)} を JNI で同期に呼ぶ。結果コード（{@code BEEP_*}）の

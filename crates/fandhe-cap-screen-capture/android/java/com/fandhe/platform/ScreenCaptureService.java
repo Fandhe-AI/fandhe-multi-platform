@@ -24,7 +24,7 @@ import androidx.core.content.IntentCompat;
 
 import java.io.File;
 
-// 画面録画（Issue #1337）の実体。`MediaProjection` は Android 10 以降
+// 画面録画の実体。`MediaProjection` は Android 10 以降
 // 「型 mediaProjection のフォアグラウンドサービス」からしか取得できないため、
 // `ScreenCaptureHelper`（同意ダイアログ・ライフサイクル）から起動される。
 // Rust 側 `fandhe-cap-screen-capture/src/android.rs` へは `ScreenCaptureHelper.report` 経由で結果を返す。

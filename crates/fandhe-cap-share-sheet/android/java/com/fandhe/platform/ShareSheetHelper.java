@@ -19,7 +19,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 共有シート（Issue #899、親 #896、#1302 で MainActivity から移動）の Android 実装ヘルパー。範囲は
+// 共有シートの Android 実装ヘルパー。範囲は
 // `Intent.createChooser` を出し、選択完了を `IntentSender` の broadcast で検出して Rust へ返すこと。
 // 利用者の `MainActivity` には何も書かせない。Rust の `src/android.rs` が static の
 // `share(Activity, id, text, url)` を JNI で呼び、結果を `nativeOnShareResult` で受けて
@@ -40,7 +40,7 @@ import java.util.WeakHashMap;
 // 状態の持ち方（Activity 再生成を跨ぐため static）: 要求 id は `shareRequest`（`RequestTracker`）、
 // 受信器は Application Context へ登録する `shareChosenReceiver`。Activity 単位の receiver は再生成の
 // `onDestroy` で消えてしまうため。要求ごとに一意な action にして、遅延した旧要求の broadcast が
-// 新しい要求の受信器へ届かないようにする（PR #903）。自パッケージ限定（`setPackage`）で外部からの偽装を防ぐ。
+// 新しい要求の受信器へ届かないようにする。自パッケージ限定（`setPackage`）で外部からの偽装を防ぐ。
 // 守る範囲: 1 プロセス内の要求順序・嘘の成功の禁止・受信器の解除。守らない範囲: chooser 表示中の
 // プロセス死・複数プロセス・共有先アプリが選択 broadcast を返さない場合（結果不明で返す）。
 // 共有テキスト・URL・例外メッセージはログに出さない（security.md A09）。

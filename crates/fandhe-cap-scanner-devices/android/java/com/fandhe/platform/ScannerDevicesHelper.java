@@ -35,8 +35,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// 接続したスキャナー・カメラ機器（USB の PTP / MTP）からの取り込み（Issue #983、親 #192）の
-// Android 実装ヘルパー。Rust の `src/android.rs` が static の `start(Activity, long, long, int)` /
+// 接続したスキャナー・カメラ機器（USB の PTP / MTP）からの取り込みの Android 実装ヘルパー。
+// Rust の `src/android.rs` が static の `start(Activity, long, long, int)` /
 // `cancel(Activity, long)` を JNI で呼び、結果を `nativeOnScannerDevicesResult` で受けて
 // 契約（`contract`）の結果へ写像する。Activity ごとの helper は `HELPERS` に持ち、`ScannerDevicesLifecycle`
 // （`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。helper が無い（生成前・破棄後）`start` は

@@ -20,16 +20,16 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.HashMap;
 
-// 音声認識（Issue #1026）の Android 実装ヘルパー（Issue #1354 で `MainActivity` から機能 crate へ移した）。
+// 音声認識の Android 実装ヘルパー。
 // `SpeechRecognitionLifecycle` が Activity ごとに生成する（Rust の `fandhe-cap-speech-recognition/src/android.rs` が static メソッド
 // `requestStart(Activity, long, int)` / `requestStop(Activity, long)` を JNI で呼び、結果を `nativeOnSpeechStarted` /
 // `nativeOnSpeechResult` / `nativeOnSpeechError` で受ける）。
 //
 // helper が無い（生成前・破棄後）要求は、成功にも待ちにもせず内部エラー（code 2）で確定する（結果が来ないまま待たせない）。
-// 許可ランチャーは `attach`（`onHostCreated`、STARTED より前）で登録する。キーは従来の `MainActivity` の文字列のまま。
+// 許可ランチャーは `attach`（`onHostCreated`、STARTED より前）で登録する。
 // 前面かどうか（`resumed`）は `SpeechRecognitionLifecycle` の `onHostResumed` / `onHostPaused` が写す。どちらも `super.onResume()` /
-// `super.onPause()` の中で届き、従来の `MainActivity` が `super` の後で更新していたのとは前後だけが違う。許可ダイアログの応答との
-// 到着順（契約表 1）は、応答側が `resumed` を見て保留（`speechStartPendingResume`）にし、次の `onHostResumed` で再開する形で保つ。
+// `super.onPause()` の中で届く。許可ダイアログの応答との到着順（契約表 1）は、応答側が `resumed` を見て保留
+// （`speechStartPendingResume`）にし、次の `onHostResumed` で再開する形で保つ。
 //
 // 再生成（回転等の構成変更）: 認識器（`speechRecognizer`）・リスナー・タイマー・要求 id・ロックは static で、新しい helper へそのまま
 // 引き継がれる。認識器は旧 Activity でなくアプリケーション Context で作り（Activity で作ると破棄時にサービス接続が漏れとして
@@ -44,9 +44,9 @@ import java.util.HashMap;
 // `RecognitionService` の検出（Android 11 以降のパッケージ可視性）は宣言の `android.queries` が担う。
 final class SpeechRecognitionHelper {
     private final Activity activity;
-    // UI スレッドだけが読み書きする前面の写し（従来の `MainActivity.activityResumed`）。`attach` の時点では前面ではない。
+    // UI スレッドだけが読み書きする前面の写し。`attach` の時点では前面ではない。
     private boolean resumed;
-    // 音声認識の実行時許可要求（マイク録音の許可と同型）。許可が下りたら `startSpeechRecognizer` を呼ぶ。
+    // 音声認識の実行時許可要求。許可が下りたら `startSpeechRecognizer` を呼ぶ。
     // `registerForActivityResult` は STARTED より前に呼ぶ契約のため、`attach`（`onHostCreated`、onCreate 内）で生成する。
     private final ActivityResultLauncher<String> requestSpeechPermission;
 
@@ -163,7 +163,7 @@ final class SpeechRecognitionHelper {
     }
 
     // 前面へ戻った（`SpeechRecognitionLifecycle.onHostResumed`）: 許可結果が非前景中に届き `startSpeechRecognizer` を保留していた
-    // 要求を再開する（マイク録音の `micStartPendingResume` と同型）。
+    // 要求を再開する。
     static void resumed(Activity activity) {
         SpeechRecognitionHelper helper = of(activity);
         if (helper == null) {
@@ -254,8 +254,7 @@ final class SpeechRecognitionHelper {
                     }
                     if (!this.resumed) {
                         // `RequestPermission` ダイアログの起動自体が Activity を pause
-                        // するため、初回許可はほぼ必ずここを通る（`requestMicPermission`
-                        // の同じ分岐、PR #962 是正と同じ理由）。「保留」として扱い、次の
+                        // するため、初回許可はほぼ必ずここを通る。「保留」として扱い、次の
                         // `onResume`（`speechStartPendingResume` 参照）で
                         // `startSpeechRecognizer` を実行する。
                         speechStartPendingResume = true;
@@ -290,13 +289,13 @@ final class SpeechRecognitionHelper {
         }
     }
 
-    // 音声認識（Issue #1026、Phase 11 型サンプル「音声認識」の Android 経路）。
+    // 音声認識の Android 経路。
     // `SpeechRecognizer` trait は通らない（`fandhe-cap-speech-recognition/src/driver.rs` モジュール
-    // doc「macOS/Windows/Android は pull 型 bridge」参照）。Rust 側は
+    // doc「pull 型 `bridge`」節参照）。Rust 側は
     // `SpeechRecognitionHelper.requestStart(Activity, long, int)`/
     // `requestStop(Activity, long)`（提示依頼）を呼び、結果は
     // `nativeOnSpeechStarted`/`nativeOnSpeechResult`/`nativeOnSpeechError` で非同期に
-    // 返す（`micRecordRequest`/`requestMicRecordStart` と同型）。
+    // 返す。
     private static native void nativeOnSpeechStarted(long requestId);
 
     // code の意味（本ファイルが SSOT、Rust 側 `speech_recognition::error_from_code` の
@@ -319,18 +318,17 @@ final class SpeechRecognitionHelper {
     private static final int SPEECH_RESULT_UNAVAILABLE = 6;
 
     // 手動停止後、`onResults`/`onError` が届かないまま要求を固着させないための保険の
-    // 期限（読み上げの `TTS_ACCEPT_TIMEOUT_MS` と同型。PR #1030 レビュー指摘: `stopListening()` 後に
-    // 認識サービスが応答しない場合、Rust 側の `tick` は `Stopping` では上限判定を
-    // 進めないため、Android 側で決着させる必要がある）。
+    // 期限（`stopListening()` 後に認識サービスが応答しない場合、Rust 側の `tick` は
+    // `Stopping` では上限判定を進めないため、Android 側で決着させる必要がある）。
     private static final long SPEECH_STOP_RESULT_GRACE_MS = 5_000L;
 
     // `startListening()` 呼び出しから `onReadyForSpeech`/`onError` のどちらも届かない
-    // まま画面が Listening 固着するのを防ぐ保険の期限（PR #1030 レビュー指摘）。
+    // まま画面が Listening 固着するのを防ぐ保険の期限。
     // `onReadyForSpeech` 到達後は本来の聞き取り上限タイマー（`maxListenMs`）へ
     // `cancelSpeechTimeout()` 経由で切り替わるため、本タイマーは準備段階にのみ効く。
     private static final long SPEECH_READY_TIMEOUT_MS = 10_000L;
 
-    // 「いま待っている要求 id」（`micRecordRequest` と同じ位置づけ）。UI スレッドのみで
+    // 「いま待っている要求 id」。UI スレッドのみで
     // 読み書きするが、`SpeechRecognizer`（`speechRecognizer`）とまとめて `speechLock` の
     // 内側で判定・更新する（並行性の契約を単一ロックへ集約する、
     // device-bridge-contracts.md「並行性・世代」節）。
@@ -353,7 +351,7 @@ final class SpeechRecognitionHelper {
     // は結果到着まで true のままのため、この別フラグが無いと自動停止タイマーの発火後に
     // 手動「停止」が届いた場合（またはその逆）、同じ認識器へ `stopListening()` を二重に
     // 送ってしまい、かつ先に仕掛けた決着用の保険タイマー（`scheduleSpeechStopGrace`）を
-    // 無条件に解除・再設定してしまう（PR #1030 レビュー指摘）。自動・手動どちらが先でも
+    // 無条件に解除・再設定してしまう。自動・手動どちらが先でも
     // 停止要求と保険タイマーの設定を一度きりにするための番人。`speechLock` の内側で
     // のみ読み書きする。
     private static boolean speechStopRequested;
@@ -361,7 +359,7 @@ final class SpeechRecognitionHelper {
     // （`requestSpeechRecognitionStart` が受け取った値をそのまま退避する）。
     private static volatile int speechRequestedMaxListenMs;
     // 許可結果が非前景中に届いたため `startSpeechRecognizer` の実行を次の `onResume` へ
-    // 保留していることを示すフラグ（`micStartPendingResume` と同型）。`speechLock` の
+    // 保留していることを示すフラグ。`speechLock` の
     // 内側でのみ読み書きする。
     private static boolean speechStartPendingResume;
 
@@ -384,7 +382,7 @@ final class SpeechRecognitionHelper {
     // される、という順でもう 1 回ダイアログを起動してしまうと、2 回目の launch が
     // `speechPermissionRequestId` を新要求の id で上書きし、まだ届いていない旧ダイアログの
     // コールバックが新要求の id と一致してしまい、旧ダイアログへの許可・拒否結果が新要求
-    // のものとして誤適用される（PR #1030 レビュー指摘、device-bridge-contracts.md
+    // のものとして誤適用される（device-bridge-contracts.md
     // 「並行性・世代」節）。本フラグが true の間は `requestSpeechRecognitionStart` が
     // 新しいダイアログを起動せず BUSY を返し、先行する権限要求が決着する（コールバックが
     // 届く）まで再起動を保留する。`speechLock` の内側でのみ読み書きする。
@@ -392,8 +390,8 @@ final class SpeechRecognitionHelper {
 
 
     // Rust 側 bridge（`fandhe-cap-speech-recognition/src/driver.rs`）の `present`
-    // （Android 分岐）から `requestStart`（static の入口）経由で呼ばれる（Issue #1026）。
-    // マイク録音の `requestMicRecordStart` と同じ「即時 return・結果は非同期通知」の形。`maxListenMs` は Rust 側
+    // （Android 分岐）から `requestStart`（static の入口）経由で呼ばれる。
+    // 「即時 return・結果は非同期通知」の形。`maxListenMs` は Rust 側
     // `MAX_LISTEN_MS`（30 秒固定）をそのまま `Handler.postDelayed` へ渡す（期限を
     // 複製しない、device-bridge-contracts.md「期限・キャンセル」節）。
     private void requestSpeechRecognitionStart(long requestId, int maxListenMs) {
@@ -422,7 +420,7 @@ final class SpeechRecognitionHelper {
                 speechOwnerOrphaned = false;
                 speechRequestedMaxListenMs = maxListenMs;
                 if (activity.isFinishing() || activity.isDestroyed() || !resumed) {
-                    // `requestMicRecordStart` と同じ非前景ガード。
+                    // 非前景ガード。
                     speechRequest.take();
                     nativeOnSpeechResult(requestId, SPEECH_RESULT_INTERRUPTED, null);
                     return;
@@ -448,8 +446,8 @@ final class SpeechRecognitionHelper {
                     speechPermissionPending = true;
                     requestSpeechPermission.launch(Manifest.permission.RECORD_AUDIO);
                 } catch (RuntimeException e) {
-                    // `launch()` 自体が例外を送出した場合（`requestMicRecordStart` と
-                    // 同じ理由）。コールバックは二度と来ないため、ここで直接失敗を
+                    // `launch()` 自体が例外を送出した場合。
+                    // コールバックは二度と来ないため、ここで直接失敗を
                     // 通知し、保留フラグも解除する。
                     speechPermissionRequestId = RequestTracker.NONE;
                     speechPermissionPending = false;
@@ -508,7 +506,7 @@ final class SpeechRecognitionHelper {
         speechStopRequested = false;
         // 準備待ちの保険タイマー（`SPEECH_READY_TIMEOUT_MS` doc 参照）。
         // `onReadyForSpeech`/`onError` のどちらも届かないまま画面が Listening
-        // 固着するのを防ぐ（PR #1030 レビュー指摘）。`onReadyForSpeech` 到達時は
+        // 固着するのを防ぐ。`onReadyForSpeech` 到達時は
         // 上の分岐で `cancelSpeechTimeout()` により解除される。
         speechTimeout = () -> {
             synchronized (speechLock) {
@@ -539,24 +537,21 @@ final class SpeechRecognitionHelper {
                         // 期限は `onReadyForSpeech`（認識サービスの準備完了）起点で
                         // 数える。Rust 側 `nativeOnSpeechStarted` も同じ到達を起点に
                         // 経過時間を数える契約のため、`startListening()` 直後を起点に
-                        // すると準備待ちの遅延ぶん OS 側の期限が先に来てしまう
-                        // （PR #1030 レビュー指摘）。
+                        // すると準備待ちの遅延ぶん OS 側の期限が先に来てしまう。
                         speechTimeout = () -> {
                             synchronized (speechLock) {
                                 if (speechRequest.current() == requestId
                                         && speechRecognizer != null
                                         && !speechStopRequested) {
                                     // 手動 `requestSpeechRecognitionStop` と停止要求の
-                                    // 送出を一度きりにする番人（PR #1030 レビュー指摘。
-                                    // `speechStopRequested` doc 参照）。
+                                    // 送出を一度きりにする番人（`speechStopRequested` doc 参照）。
                                     speechStopRequested = true;
                                     if (!stopListeningOrFail(requestId)) {
                                         return;
                                     }
                                     // 自動停止後も手動停止と同じ保険期限を掛ける
-                                    // （PR #1030 レビュー指摘: 自動停止だけ
-                                    // `onResults`/`onError` 未到達の決着期限が無く、
-                                    // 要求が永久に残っていた）。
+                                    // （自動停止でも `onResults`/`onError` 未到達の
+                                    // 決着期限が無いと要求が永久に残るため）。
                                     scheduleSpeechStopGrace(requestId);
                                 }
                             }
@@ -609,11 +604,10 @@ final class SpeechRecognitionHelper {
     }
 
     // Rust 側（`fandhe-cap-speech-recognition` の driver の「停止」ボタンハンドラ）から `requestStop` 経由で
-    // 呼ばれる（Issue #1026）。「停止」＝「話し終わった」の合図として OS に結果の確定を
+    // 呼ばれる。「停止」＝「話し終わった」の合図として OS に結果の確定を
     // 求めるだけで、確定結果は `onResults`/`onError` が別途届ける
     // （`fandhe-cap-speech-recognition` の `contract` の doc「停止ボタンの意味」節）。
-    // `requestId` が現在の要求と一致しない場合は no-op（旧要求の遅延到着、
-    // `requestMicRecordStop` の Android 版）。
+    // `requestId` が現在の要求と一致しない場合は no-op（旧要求の遅延到着）。
     private void requestSpeechRecognitionStop(long requestId) {
         activity.runOnUiThread(() -> {
             synchronized (speechLock) {
@@ -632,8 +626,7 @@ final class SpeechRecognitionHelper {
                     // `fandhe-cap-speech-recognition` の `contract` の「聞き始めていない段階の
                     // 停止は Cancelled」）。`stopListening()` を呼ぶと後続の
                     // `onError` が Cancelled ではなくエラーへ写ってしまうため、
-                    // `onStop`/`onDestroy` と同じ `cancel()`→`destroy()` で終える
-                    // （PR #1030 レビュー指摘）。
+                    // `onStop`/`onDestroy` と同じ `cancel()`→`destroy()` で終える。
                     abortSpeech(SPEECH_RESULT_CANCELLED);
                     return;
                 }
@@ -642,13 +635,13 @@ final class SpeechRecognitionHelper {
                 // 既に発火して停止要求を送出済みの場合（`speechStopRequested`）は
                 // 何もしない。ここで `stopListening()` を再送すると同じ認識器への
                 // 二重呼び出しになり、かつ既に仕掛けた決着用の保険タイマーを
-                // 無条件に解除・再設定してしまう（PR #1030 レビュー指摘）。
+                // 無条件に解除・再設定してしまう。
                 if (speechStopRequested) {
                     return;
                 }
                 // 結果到着前に期限タイマーが発火すると同じ認識器へ
-                // `stopListening()` を二重に呼んでしまう（PR #1030 レビュー指摘）
-                // ため、手動停止の時点でタイマーを解除し、停止要求を一度だけ送る。
+                // `stopListening()` を二重に呼んでしまうため、手動停止の時点でタイマーを解除し、
+                // 停止要求を一度だけ送る。
                 speechStopRequested = true;
                 cancelSpeechTimeout();
                 if (!stopListeningOrFail(requestId)) {
@@ -663,9 +656,8 @@ final class SpeechRecognitionHelper {
     // 期限（`SPEECH_STOP_RESULT_GRACE_MS`）を仕掛ける（`speechLock` の内側であることを
     // 呼び出し元が保証する）。認識サービスが `stopListening()` に対して
     // `onResults`/`onError` のどちらも返さない場合、要求が永久に完了せず画面が固着
-    // する（PR #1030 レビュー指摘。Rust 側 `tick` は `Stopping` では上限判定を進めない
-    // ため Android 側で決着させる必要がある。自動停止だけこの保険が無いと再発した
-    // ため、手動停止と共用の 1 箇所にまとめる）。期限に達してもまだ現在の要求のままなら
+    // する（Rust 側 `tick` は `Stopping` では上限判定を進めないため Android 側で決着させる
+    // 必要がある。手動停止と自動停止で共用する）。期限に達してもまだ現在の要求のままなら
     // 内部エラーとして畳んで破棄する。呼び出し元が既に `speechTimeout` を使い切っている
     // 前提（直前に `cancelSpeechTimeout()` 済み、または `stopListening()` 直前の
     // タイマー発火自身からの呼び出し）で上書きする。
@@ -707,7 +699,7 @@ final class SpeechRecognitionHelper {
     // （「停止」の未開始分岐・`onStop`・`onDestroy` から、`speechLock` の内側で
     // `speechRecognizer != null` を確かめてから呼ぶ）。認識サービスの障害で `cancel()` /
     // `destroy()` が `RuntimeException` を送出しても、状態を解除して結果を必ず届ける
-    // （ここで抜けると要求が永久に残り以後の開始が busy になる。PR #1030 レビュー指摘、
+    // （ここで抜けると要求が永久に残り以後の開始が busy になる。
     // `finishSpeech` と同じ方針）。
     private static void abortSpeech(int resultCode) {
         long id = speechRequest.take();
@@ -730,8 +722,8 @@ final class SpeechRecognitionHelper {
 
     // `stopListening()` を呼ぶ（手動停止・自動停止の両方から、`speechLock` の内側で呼ぶ）。
     // 認識サービスの障害で `RuntimeException` が出ると UI スレッドの処理が未捕捉例外で
-    // 終了するため、捕捉して認識器とタイマーを破棄し、要求を内部エラーとして完了させる
-    // （PR #1030 codex 指摘）。false を返したら呼び出し元は保険タイマーを掛けずに抜ける。
+    // 終了するため、捕捉して認識器とタイマーを破棄し、要求を内部エラーとして完了させる。
+    // false を返したら呼び出し元は保険タイマーを掛けずに抜ける。
     private static boolean stopListeningOrFail(long requestId) {
         try {
             speechRecognizer.stopListening();
@@ -749,7 +741,7 @@ final class SpeechRecognitionHelper {
     // は `onReadyForSpeech` 到達後にのみ設定されるため、到達前の停止・エラー経路
     // （`requestSpeechRecognitionStop` の未開始分岐・`onError` 経由の `finishSpeech`・
     // `onStop`/`onDestroy`）では null のままになる。`Handler.removeCallbacks(null)` を
-    // 無条件に呼ばない（PR #1030 レビュー指摘）。
+    // 無条件に呼ばない。
     private static void cancelSpeechTimeout() {
         if (speechTimeout != null) {
             speechTimeoutHandler.removeCallbacks(speechTimeout);

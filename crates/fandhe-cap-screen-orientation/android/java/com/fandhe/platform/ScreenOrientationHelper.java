@@ -12,7 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// 画面向きの取得・固定（Issue #657、親 #128）の Android 実装ヘルパー。`ScreenOrientationLifecycle` が
+// 画面向きの取得・固定の Android 実装ヘルパー。`ScreenOrientationLifecycle` が
 // Activity ごとに生成・破棄する（Rust の `fandhe-cap-screen-orientation/src/android.rs` が egui スレッドから
 // static メソッド `request(Activity, int)` / `read(Activity)` を JNI で同期呼び出しする。
 // Java から Rust への push は無い。Helper が無い Activity への呼び出しは失敗・読めない扱いで確定する）。
@@ -34,7 +34,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 // 経路は無い。`onDestroy` 以降に UI キューで走る旧要求は OS に触れず RESULT_FAILED。固定は
 // 再生成へ持ち越さない。背景（`onPause`/`onStop`）では何もしない（守らない範囲）。
 // 破棄は `ScreenOrientationLifecycle.onHostDestroyed`（`Activity.onDestroy()` の `super` の中）から届く。
-// 従来の `MainActivity` は `super.onDestroy()` の前に呼んでいたため、`super` に対する前後だけが違う。
 //
 // コード表の SSOT はここで、Rust 側 `android.rs` が同じ値で写像する。
 // lock: 0 = 解除 / 1 = 縦 / 2 = 横。read: int[3] = {orientation(1 縦・2 横), degrees, lock}。
