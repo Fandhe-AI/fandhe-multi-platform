@@ -5,7 +5,7 @@ import android.content.pm.PackageManager;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 
-// USB・HID 機器一覧画面（Issue #507、親 #112）の Android 実装ヘルパー。static の `list(Context)`
+// USB・HID 機器一覧画面の Android 実装ヘルパー。static の `list(Context)`
 // を JNI で直接呼ぶ。Rust の `src/android.rs` が egui スレッドからボタン押下ごとに
 // JNI（`(Landroid/content/Context;)Ljava/lang/String;`）で 1 回呼ぶ同期 getter で、Java -> Rust の native コールバックは
 // 無い（no-op スタブ不要）。

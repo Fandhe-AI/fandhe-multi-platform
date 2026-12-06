@@ -26,7 +26,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// 動画の撮影（Issue #823、親 #169）の Android 実装ヘルパー。Activity の生成・破棄は `VideoCaptureLifecycle`
+// 動画の撮影の Android 実装ヘルパー。Activity の生成・破棄は `VideoCaptureLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。
 // Activity ごとの helper は `HELPERS` に持つ（JNI スレッドと UI スレッドの両方から触るので同期化し、
 // 値の helper が Activity を強参照するので、`detach` の明示 remove で解放する）。helper が無い要求は `capture` が false を返し、Rust が失敗で確定する。

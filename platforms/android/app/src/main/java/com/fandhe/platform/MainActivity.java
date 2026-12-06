@@ -1,4 +1,4 @@
-// GameActivity サブクラス（TASK-9.3-S1 / REQ-9 / M4、Issue #242）。
+// GameActivity サブクラス（TASK-9.3-S1 / REQ-9 / M4）。
 //
 // android-activity（"android-game-activity" feature、crates/fandhe-gallery・
 // fandhe-winit-ime の Cargo.toml 参照）は GameActivity バックエンドを使うが、
@@ -6,24 +6,15 @@
 // （com.google.androidgamesdk.GameActivity は抽象的な起動口のみを提供し、
 // NativeActivity と異なりネイティブライブラリの自動ロードを行わない。
 // developer.android.com/games/agdk/game-activity/get-started の
-// 「Implement GameActivity in your game」節、取得日 2026-08-01。
+// 「Implement GameActivity in your game」節。
 // 決定記録: docs/architecture/android-activity-method.md）。
 //
-// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断、破棄時に共通層の終了の入口を呼ぶこと（#259）だけ。
-// 機能 crate へ移した機能（カメラ撮影・書類スキャン・NFC カードエミュレーション・ホーム画面ウィジェット・
-// 共有テキスト受信・ゲームコントローラ・カスタム URL scheme・ディープリンク・Web 認証セッション・アプリショートカット・
-// OS の検索への登録・バックグラウンドダウンロード・バックグラウンド送信・読み上げ・ファイル選択・マイク録音・音声認識・写真選択）の
-// JNI 入口と Activity への参加は、各 crate の Java（static 入口と非公開 provider）が持つ
-// ためここには無い（Issue #1257・#1354）。
-// window insets 中継（現在は共通層 `HostInsets` が持つ、#1327）の経緯（Issue #579: `AndroidApp::content_rect()` は GameActivity
-// 経路（android-activity 0.6.1、Pixel 10a / Android 16 実機）で insets を反映せず常に
-// 画面全体を返すことを logcat で実測確認した。`GameActivity_getWindowInsets` C API は
-// `GameActivity*` 構造体ポインタを要求するが、Rust 公開 API（`activity_as_ptr()` =
-// JNI jobject）からは得られないため、Java 側で `WindowInsetsCompat` を取得し
-// native メソッドで Rust 側 static へ橋渡しする以外に手段がない）。
+// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断、破棄時に共通層の終了の入口を呼ぶことだけ。
+// 機能の JNI 入口と Activity への参加は、各機能 crate の Java（static 入口と非公開 provider）が持つためここには無い。
+// window insets 中継は共通層 `HostInsets` が持つ。
 // これ以外の実描画・入力処理はすべて cdylib 側（fandhe-gallery が公開する
 // android_main、crates/fandhe-gallery/src/lib.rs 参照）に委譲する
-// （Java/Kotlin コードを最小限に保つ方針は維持）。
+// （Java/Kotlin コードを最小限に保つ方針）。
 // AndroidManifest.xml の android:name はこのクラスを指す。
 package com.fandhe.platform;
 
@@ -72,12 +63,11 @@ public class MainActivity extends GameActivity {
     }
 
 
-    // 機能 crate へ移した機能（読み上げ・ファイル選択・マイク録音・音声認識・写真選択を含む）は、機能 crate が JNI の入口（static）と
-    // Activity への参加（非公開 provider）を持つため、ここには何も書かない
-    // （#1257・#1354・#1355、docs/architecture/consumer-app-structure.md §Android の MainActivity）。
+    // 機能は、機能 crate が JNI の入口（static）と Activity への参加（非公開 provider）を持つため、
+    // ここには何も書かない（docs/architecture/consumer-app-structure.md §Android の MainActivity）。
 
     /**
-     * a11y 無効時の accesskit イベント送信を親 View で止める（Issue #2）。
+     * a11y 無効時の accesskit イベント送信を親 View で止める。
      *
      * <p>役割: accesskit_android は `send_completed_event` で UI スレッドから
      * `host.getParent().requestSendAccessibilityEvent` を呼び、結果を `unwrap()` する。a11y
@@ -114,7 +104,7 @@ public class MainActivity extends GameActivity {
     }
 
     // 破棄ではプロセスを終わらせる。GameActivity の onDestroy が UI スレッドで止まるため、super より前に
-    // 共通層の終了の入口を呼ぶ（Issue #259、docs/architecture/android-process-lifecycle.md）。
+    // 共通層の終了の入口を呼ぶ（docs/architecture/android-process-lifecycle.md）。
     @Override
     protected void onDestroy() {
         FeatureLifecycleProvider.endHostProcess(this);
@@ -123,8 +113,8 @@ public class MainActivity extends GameActivity {
 
     // WorkManager の `Operation`（背景アップロードの予約・取り消し）の結果を、確定するまで待つ。
     // 待ち上限を設けると、上限を過ぎた後に操作が確定して戻り値と実際の予約が
-    // 食い違い、取り消しで巻き戻そうとすると置き換え前の予約まで失う（PR #1052
-    // codex 指摘）。呼び出し元（Rust 側 `AndroidBackgroundTask`）は UI スレッド外の
+    // 食い違い、取り消しで巻き戻そうとすると置き換え前の予約まで失う。
+    // 呼び出し元（Rust 側 `AndroidBackgroundTask`）は UI スレッド外の
     // 作業スレッドから呼ぶため、無期限に待っても画面は固まらない（システムトレイと
     // 同じ判断）。割込みでも中断せず
     // 確定まで待ち、割込み状態は最後に戻す。戻り値: 0 = 成功、1 = 失敗。

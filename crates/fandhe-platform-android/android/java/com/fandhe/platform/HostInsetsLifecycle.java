@@ -4,7 +4,7 @@ import androidx.activity.ComponentActivity;
 import androidx.core.util.Consumer;
 import androidx.core.view.WindowInsetsCompat;
 
-// 描画の余白用の window insets を、端末機能の有無によらず Rust へ届けるための非公開 ContentProvider（Issue #1200）。
+// 描画の余白用の window insets を、端末機能の有無によらず Rust へ届けるための非公開 ContentProvider。
 // 宣言は `fandhe-platform-android` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 //
 // `HostInsets` の取り付けは最初の `addListener` で起きる。機能を 1 つも選ばないアプリ（入口 `#[fandhe::main]` だけのアプリ）でも

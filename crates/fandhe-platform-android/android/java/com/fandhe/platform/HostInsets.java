@@ -13,7 +13,7 @@ import androidx.lifecycle.LifecycleEventObserver;
 import java.util.HashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-// window insets の変化を複数の機能 crate へ配る共通層の口（Issue #1327）。
+// window insets の変化を複数の機能 crate へ配る共通層の口。
 //
 // `ViewCompat.setOnApplyWindowInsetsListener` は View につき 1 つしか付けられないため、decorView への
 // リスナーは本クラスが 1 つだけ付け、(1) Rust の static へ px を送る（`fandhe_platform_android::window_insets_px`）、
@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 // そのまま返し、GameActivity 自身の insets 処理を妨げない。
 //
 // 呼び出し元: 機能 crate の `FeatureLifecycleProvider`（`onHostStarted` / `onHostResumed`。decorView を
-// 触るため `onHostCreated` では呼ばない）。旧構造の `MainActivity` は `onCreate` の末尾で呼ぶ。
+// 触るため `onHostCreated` では呼ばない）。
 // 値だけが要る機能（safe-area-insets）も、取り付けは最初の登録で起きるため provider から登録する。
 // 守らない範囲: 破棄中の Window から届く報告の抑止（受け手が自分の破棄フラグで捨てる）、
 // Activity 再生成直後に前の値が 1 回残ること。

@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// Wi-Fi 情報画面（Issue #516）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない
+// Wi-Fi 情報画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない
 // （Rust の `fandhe-cap-wifi-info/src/android.rs` が static の `read(Activity, long)` / `cancel(Activity, long)` を
 // JNI で呼び、結果を `nativeOnWifiInfoResult` で受ける）。Activity の生成・破棄は `WifiInfoLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。Activity ごとの
@@ -218,7 +218,7 @@ final class WifiInfoHelper {
                 finishIf(id, RESULT_RADIO_OFF);
                 return;
             }
-            // API 31 以降は非推奨だが、位置情報の許可があれば SSID が得られる（#510 で実機確認）。
+            // API 31 以降は非推奨だが、位置情報の許可があれば SSID が得られる（実機で確認済み）。
             WifiInfo info = wm.getConnectionInfo();
             boolean connected = info != null && info.getNetworkId() != -1;
             // SSID が非公開（"<unknown ssid>"）でも接続は接続。unquote が null を返し ssid=None になる。

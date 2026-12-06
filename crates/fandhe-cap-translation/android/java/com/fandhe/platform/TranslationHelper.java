@@ -23,7 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
-// 端末内翻訳（Issue #537、親 #115）の Android 実装ヘルパー。`TranslationLifecycle` が Activity ごとに生成する
+// 端末内翻訳の Android 実装ヘルパー。`TranslationLifecycle` が Activity ごとに生成する
 // （Rust の `fandhe-cap-translation/src/android.rs` が static メソッド `request(Activity, ...)` /
 // `cancel(Activity, long)` を JNI で呼び、結果を `nativeOnTranslationResult` で受ける）。
 //

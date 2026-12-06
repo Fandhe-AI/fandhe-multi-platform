@@ -19,11 +19,10 @@ import com.google.androidgamesdk.GameActivity;
 import java.util.ArrayList;
 import java.util.List;
 
-// 機能 crate が Activity のライフサイクルへ参加するための共通の土台（Issue #1257、TASK-21.3）。
+// 機能 crate が Activity のライフサイクルへ参加するための共通の土台（TASK-21.3）。
 //
-// 目的: 機能の追加・削除を依存の追加・削除だけで済ませる。これまで機能の helper は利用者の
-// `MainActivity` のフィールド初期化子・`onCreate`・`onSaveInstanceState`・`onDestroy` から手で配線され、
-// 機能を選ぶたびに利用者の Activity を書き換える必要があった。機能 crate はこのクラスを継承した
+// 目的: 機能の追加・削除を依存の追加・削除だけで済ませ、機能を選ぶたびに利用者の Activity を書き換えさせない。
+// 機能 crate はこのクラスを継承した
 // 非公開の ContentProvider を 1 つ宣言し（`[[package.metadata.fandhe.android.components]]`）、
 // Activity への参加をその中で完結させる。provider はアプリのプロセス開始時（`Application.onCreate` の前）に
 // OS が生成するので、利用者のコードは何も呼ばない。
@@ -36,10 +35,10 @@ import java.util.List;
 // 登録キーは必ず明示する（`getActivityResultRegistry().register(key, owner, contract, cb)`）。連番キーだと
 // 生成順が変わるだけで再生成後の結果が別のランチャーへ届く。
 //
-// Intent の配送（Issue #1325）: 起動時の Intent と起動中の `onNewIntent` を機能が受けたいときは、
+// Intent の配送: 起動時の Intent と起動中の `onNewIntent` を機能が受けたいときは、
 // `onHostCreated` から `deliverIntents` を呼ぶ。利用者の `MainActivity` に配線を書かせない。
 //
-// ホストの破棄（Issue #259）: winit はループを抜けず、GameActivity の `onDestroy` が UI スレッドで止まる。
+// ホストの破棄: winit はループを抜けず、GameActivity の `onDestroy` が UI スレッドで止まる。
 // ホストの `onDestroy` は `super.onDestroy()` より前に `endHostProcess` を呼び、プロセスを終わらせる。
 // OS の経路（`onActivityDestroyed`）には届かなくなるため、破棄の通知は `endHostProcess` が先に届ける。
 // 状態遷移と機能が前提にすることは docs/architecture/android-process-lifecycle.md が正。
@@ -56,7 +55,7 @@ public abstract class FeatureLifecycleProvider extends ContentProvider
     private static final List<FeatureLifecycleProvider> PROVIDERS = new ArrayList<>();
 
     /**
-     * ホストの破棄でプロセスを終わらせる（終了の入口、Issue #259）。ホストの {@code onDestroy} から、
+     * ホストの破棄でプロセスを終わらせる（終了の入口）。ホストの {@code onDestroy} から、
      * {@code super.onDestroy()} より前に UI スレッドで呼ぶ。戻らない。
      *
      * <p>全 provider の {@code onHostDestroyed} → 作り直し（{@code isChangingConfigurations()}）なら起動の依頼 →
@@ -94,35 +93,33 @@ public abstract class FeatureLifecycleProvider extends ContentProvider
 
     /**
      * Activity が前面へ戻った時（`Activity.onResume()` の中、つまり `super.onResume()` の中）。
-     * 従来の `MainActivity.onResume` は `super.onResume()` の後で helper を呼んでいた。super に対する
-     * 前後だけが違い、同じ `onResume` の内側で呼ばれる。既定は何もしない。
+     * 同じ `onResume` の内側で呼ばれる。既定は何もしない。
      */
     protected void onHostResumed(ComponentActivity activity) {}
 
     /**
      * Activity が見えるようになった時（`Activity.onStart()` の中、つまり `super.onStart()` の中）。
-     * 従来の `MainActivity.onStart` は `super.onStart()` の後で helper を呼んでいた。super に対する前後だけが違い、
      * 同じ `onStart` の内側で呼ばれる。既定は何もしない。
      */
     protected void onHostStarted(ComponentActivity activity) {}
 
     /**
      * Activity が見えなくなった時（`Activity.onStop()` の中、つまり `super.onStop()` の中）。
-     * 従来の `MainActivity.onStop` は `super.onStop()` の前に helper を呼んでいた。同じ `onStop` の内側で呼ばれるため、
-     * `isChangingConfigurations()` の判定など Activity の状態を読む処理は変わらずここで行える。既定は何もしない。
+     * 同じ `onStop` の内側で呼ばれるため、
+     * `isChangingConfigurations()` の判定など Activity の状態を読む処理をここで行える。既定は何もしない。
      */
     protected void onHostStopped(ComponentActivity activity) {}
 
     /**
      * Activity が前面を離れる時（`Activity.onPause()` の中、つまり `super.onPause()` の中）。
-     * 従来の `MainActivity.onPause` は `super.onPause()` の後で helper を呼んでいた。同じ `onPause` の内側で
+     * 同じ `onPause` の内側で
      * 呼ばれるため、権限ダイアログの応答との到着順（契約表 1）はこの通知を受ける側で実際の状態を見て判断する。
      * 既定は何もしない。
      */
     protected void onHostPaused(ComponentActivity activity) {}
 
     /**
-     * 起動時の Intent と起動中の `onNewIntent` を `sink` へ配る。`onHostCreated` の中から呼ぶ（Issue #1325）。
+     * 起動時の Intent と起動中の `onNewIntent` を `sink` へ配る。`onHostCreated` の中から呼ぶ。
      *
      * <ul>
      *   <li>起動時: `savedInstanceState == null` かつ `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` 無しのときだけ 1 回配る。
