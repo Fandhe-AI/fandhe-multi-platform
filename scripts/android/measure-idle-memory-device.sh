@@ -1,48 +1,29 @@
 #!/usr/bin/env bash
-# TASK-5.2（REQ-5 / REQ-6 実施後、Issue #237）: Android 実機（Pixel 10a）での
-# アイドル時メモリ増分計測スクリプト。
+# measure-idle-memory-device.sh: Android 実機（Pixel 10a）でのアイドル時メモリ増分計測（TASK-5.2 / REQ-5）。
 #
-# 位置づけ: TASK-6.3（#93）が Linux プロキシ（fandhe-gallery-desktop）で計測した
-# アイドル時メモリを、実機・実 UI フレームワーク比較へ発展させる。本スクリプトは
-# 配布用アプリ（platforms/android/app、GameActivity + fandhe-gallery。
-# TASK-9.3-S1 / #242 で NativeActivity から確定）と、
-# 検証専用の 2 アプリ（scripts/metrics/android-memory/baseline・native-sample、
-# 配布ビルドから分離。README 参照）の計 3 アプリを対象に、
-# `adb shell dumpsys meminfo <pkg>` の TotalPSS を主指標として計測する
-# （verify-android-launch.sh のデバイス検出・前提検査パターンを踏襲）。
+# Linux プロキシ（fandhe-gallery-desktop）の計測を実機・実 UI フレームワーク比較へ発展させる。
+# 配布用アプリ（platforms/android/app、GameActivity + fandhe-gallery）と検証専用の 2 アプリ
+# （scripts/metrics/android-memory/baseline・native-sample。配布ビルドから分離、README 参照）の計 3 アプリを、
+# `adb shell dumpsys meminfo <pkg>` の TotalPSS を主指標として計測する。
+# 判定は行わず値を記録するだけ（REQ-5 受け入れ基準への当てはめは人間担当）。
+# 呼び出し元は人間担当（実機接続前提のため CI には組み込まない。verify-android-launch.sh と同じ運用）。
 #
-# 判定はここでは行わない（値の記録のみ）。REQ-5 受け入れ基準（fandhe 増分が
-# ネイティブ SDK 実装比 +50% 以内・絶対値 20MB 以内）への当てはめは
-# 人間担当が結果を見て行う。
+# 前提: scripts/android/setup-android-env.sh 実行済み。debug APK 3 本は gradle assembleDebug を
+# 本スクリプトが都度実行する。fandhe は gradle だけでは jniLibs（.so）が生成されないため、
+# verify-android-launch.sh と同様に cargo ndk で先にビルドして target/android/jniLibs へ配置する
+# （baseline・native-sample は Rust コアに依存しないため対象外）。
 #
-# 呼び出し元: 人間担当（Pixel 10a を本 Linux マシンへ USB 接続して実行）。
-# CI 組み込みは行わない（実機接続前提のため、ci.md の CI 制約とも独立。
-# verify-android-launch.sh と同じ運用方針）。
-#
-# 前提: scripts/android/setup-android-env.sh 実行済み。3 アプリの debug APK
-# （platforms/android/app、scripts/metrics/android-memory/{baseline,native-sample}）が
-# それぞれ既にビルド済み、またはビルド可能であること（本スクリプトが gradle
-# assembleDebug を都度実行する）。
-#
-# fandhe（platforms/android/app）は GameActivity（MainActivity.java）+
-# fandhe-gallery の cdylib（libfandhe_gallery.so）を起動する薄いラッパーであり
-# （TASK-9.3-S1 / #242、README 参照）、gradle :app:assembleDebug だけでは jniLibs（.so）は
-# 生成されず、verify-android-launch.sh と同様に本スクリプトが cargo ndk で先に
-# ビルドして target/android/jniLibs へ配置する（Bugbot 指摘対応、Issue #237）。
-# baseline・native-sample の 2 アプリは Rust コアに依存しないため対象外。
-#
-# 環境変数インターフェース（verify-android-launch.sh と同じ設計方針）:
-#   FANDHE_ANDROID_SERIAL   既定: 空（`adb devices` で 1 台のみ接続されている前提）。
-#                           値はログ・CSV へ出力しない（security.md 準拠）。
+# 環境変数（verify-android-launch.sh と同じ方針）:
+#   FANDHE_ANDROID_SERIAL   既定: 空（`adb devices` で 1 台だけ接続されている前提）。
+#                           値はログ・CSV へ出力しない（security.md）。
 #   FANDHE_ANDROID_TRIALS   既定: 5。各アプリの試行回数。
-#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機（Pixel 10a）向けの単一 ABI）。
-#                           cargo-ndk へ渡す ABI 一覧（空白区切り、verify-android-launch.sh と同じ）。
+#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機向けの単一 ABI）。cargo-ndk へ渡す ABI 一覧（空白区切り）。
 #   FANDHE_ANDROID_KEEP_APP 既定: 空（計測後に adb uninstall する）。非空で残置する。
 #
 # 使い方: bash scripts/android/measure-idle-memory-device.sh
-#
-# 出力: 標準出力に CSV（列: app,run,total_pss_kb_at_3s,total_pss_kb_at_10s）を書き、
-# 各アプリごとに中央値・平均を標準エラーへ出力する。
+# 出力: 標準出力に CSV（列: app,run,total_pss_kb_at_3s,total_pss_kb_at_10s）、
+# 各アプリごとの中央値・平均を標準エラーへ。有効な TotalPSS が 1 件も取れなかったアプリがあれば
+# 計測完走後に exit 1。
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)"
@@ -153,10 +134,9 @@ declare -a APP_ACTIVITIES=(
 )
 
 # --- フェーズ 3.5: fandhe（platforms/android/app）のネイティブライブラリビルド ---
-# gradle :app:assembleDebug は Java/Kotlin ソースを持たない薄いラッパーのビルドのみ
-# 行い、libfandhe_gallery.so は生成しない。verify-android-launch.sh と同じ手順
-# （cargo ndk → target/android/jniLibs 配置）を先に実行し、GameActivity が
-# 起動時にロードするライブラリを用意する（Bugbot 指摘対応、Issue #237）。
+# gradle :app:assembleDebug は libfandhe_gallery.so を生成しないため、verify-android-launch.sh と
+# 同じ手順（cargo ndk → target/android/jniLibs 配置）を先に実行し、GameActivity が起動時に
+# ロードするライブラリを用意する。
 cd "${repo_root}"
 log "jniLibs 出力先をクリア: ${jnilibs_out_dir}"
 rm -rf "${jnilibs_out_dir}"
@@ -214,20 +194,15 @@ sample_total_pss_kb() {
   fi
 }
 
-# `dumpsys meminfo` の見出し表記に起因する fail-fast は、プロセスが実際に起動できて
-# いる（pidof で確認できた）場合にのみ発火させる。起動自体に失敗したアプリ（PSS
-# サンプルが得られないのはプロセスが存在しないため）まで「dumpsys 形式の問題」と
-# 誤診断しないよう、両者を区別して扱う（Bugbot 指摘対応、Issue #237）。
-# fandhe（i=0、GameActivity + Vulkan）は 3 アプリ中もっとも起動失敗しやすいため、
-# fandhe 単体の起動失敗で baseline / native-sample の計測まで巻き込んで中断しない
-# ように、fail-fast はアプリ番号を問わず「プロセス起動済みなのに TotalPSS が
-# 一度も取れない」ケースにのみ限定する。
+# `dumpsys meminfo` の見出し表記に起因する fail-fast は、プロセスが実際に起動できている
+# （pidof で確認できた）場合にのみ発火させる。起動自体に失敗したアプリを「dumpsys 形式の問題」と
+# 誤診断せず、fandhe 単体の起動失敗で baseline / native-sample の計測まで巻き込んで中断しないよう、
+# fail-fast はアプリ番号を問わず「プロセス起動済みなのに TotalPSS が一度も取れない」ケースに限る。
 dumpsys_format_confirmed_ok=""
-# アプリごとに 3 秒・10 秒の両時点とも全試行で TotalPSS が 1 件も取れなかった場合を
-# 記録する（dumpsys 形式の問題として fail-fast しなかったケース、例えば起動失敗が
-# 起きたアプリ）。3 アプリ（iOS は 4 アプリ）を空振りさせたまま exit 0 で完走させると、
-# 真の原因（起動失敗等）が「計測完了」の陰に埋もれてしまうため、全アプリの計測後に
-# まとめて exit 1 とする（Bugbot 指摘対応、Issue #237）。
+# アプリごとに 3 秒・10 秒の両時点とも全試行で TotalPSS が 1 件も取れなかった場合を記録する
+# （dumpsys 形式の問題として fail-fast しなかったケース、例えば起動失敗）。空振りのまま
+# exit 0 で完走させると真の原因が「計測完了」の陰に埋もれるため、全アプリの計測後に
+# まとめて exit 1 とする。
 declare -a FAILED_APPS=()
 
 for i in "${!APP_IDS[@]}"; do
@@ -308,12 +283,9 @@ for i in "${!APP_IDS[@]}"; do
     if [ "${pss_3s}" != "NA" ]; then PSS_AT_3S+=("${pss_3s}"); fi
     if [ "${pss_10s}" != "NA" ]; then PSS_AT_10S+=("${pss_10s}"); fi
 
-    # プロセス自体は起動できたのに TotalPSS を一度も取得できていない場合のみ、
-    # `dumpsys meminfo` の見出し表記が本端末・OS バージョンで想定外である可能性が
-    # 高いと判断して fail-fast する。i==0（fandhe）の起動失敗（pid が確認できない
-    # ケース）はここでは扱わず、単なる警告に留めて baseline / native-sample の計測へ
-    # 進める（起動失敗を dumpsys 形式の問題と誤診断しないための区別、Bugbot 指摘対応、
-    # Issue #237）。
+    # プロセスは起動できたのに TotalPSS を一度も取得できていない場合のみ、`dumpsys meminfo` の
+    # 見出し表記が本端末・OS で想定外の可能性が高いとして fail-fast する。i==0（fandhe）の
+    # 起動失敗（pid が確認できないケース）は警告に留め、baseline / native-sample の計測へ進める。
     if [ "${run}" -eq 1 ] && { [ -n "${pid_3s}" ] || [ -n "${pid_10s}" ]; } \
       && [ -z "${dumpsys_format_confirmed_ok}" ]; then
       fail "${label}（${app_id}）でプロセスは起動できましたが、1 回目の計測で TotalPSS を

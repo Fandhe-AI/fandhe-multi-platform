@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/audit/unsafe-audit.sh の has_forbid_attr の自己チェック（Issue #1183）。
+# scripts/audit/unsafe-audit.sh の has_forbid_attr の自己チェック。
 #
 # スクリプト本体は実行すると監査が走るため、関数定義だけを抜き出して一時ファイルの
 # crate ルートに対して判定させる。誤判定 4 例が「未適用」、正しい形が「適用済み」になることを assert する。

@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# TASK-4.2（REQ-4 / M3、条件 4）: build-wasm-proxy.sh が組み立てた web/dist を 127.0.0.1 限定の
-# ローカル HTTP サーバーで配信し、Firefox で実描画確認を行う。
+# verify-wasm-proxy-firefox.sh: build-wasm-proxy.sh が組み立てた web/dist を 127.0.0.1 限定のローカル HTTP
+# サーバーで配信し、Firefox で実描画確認を行う（TASK-4.2 / REQ-4 条件 4）。
 # scripts/web/verify-wasm-proxy.sh（chromium 用）の作法（set -euo pipefail・127.0.0.1 バインド・
 # trap による確実なサーバー停止・ポート応答ポーリング・サンドボックス無効化フラグ不使用）を踏襲する。
 #
 # Firefox 固有の事情（chromium との差異）:
-#   - chromium の `--virtual-time-budget` に相当する「仮想時間を進めて確実に描画完了後に撮る」
-#     オプションが Firefox の `--screenshot`（純粋 headless）には無い。`--screenshot` は
-#     document の load イベント時点で撮影するため、WASM 初期化（fetch + instantiate、非同期）
-#     完了前の白紙画像になることを実機確認で確認した（本スクリプト作成時の検証ログ参照）。
+#   - chromium の `--virtual-time-budget`（仮想時間を進めて描画完了後に撮る）に相当するオプションが
+#     Firefox の `--screenshot`（純粋 headless）には無い。`--screenshot` は document の load イベント時点で
+#     撮影するため、WASM 初期化（fetch + instantiate、非同期）完了前の白紙画像になる（実機確認済み）。
 #   - そのため xvfb（仮想 X サーバー）上で通常起動の Firefox を `--kiosk`（ブラウザ chrome 非表示・
-#     指定ウィンドウサイズそのまま）で開き、WASM 初期化完了を待つ固定ディレイの後に
-#     画面全体（PIL ImageGrab、Xlib 経由）をキャプチャする方式へフォールバックする。
+#     指定ウィンドウサイズそのまま）で開き、WASM 初期化完了を待つ固定ディレイの後に画面全体
+#     （PIL ImageGrab、Xlib 経由）をキャプチャする。
 #   - 初回起動時の "Welcome to Firefox" オンボーディング画面が描画結果を覆ってしまうため、
 #     一時プロファイルの user.js でオンボーディング・データ収集通知を無効化する
 #     （新規インストールのプロファイルのみに適用され、リポジトリにも既存プロファイルにも影響しない）。
@@ -65,7 +64,7 @@ cleanup() {
   fi
   # Firefox は xvfb-run のサブシェル内で ff_inner_pid として起動され、同サブシェル内の
   # kill/wait で撮影直後に停止される（下段参照）ため、この外側スコープで停止対象になる
-  # Firefox プロセスは存在しない（レビュー指摘・Low: 未使用の ff_pid を削除）。
+  # Firefox プロセスは存在しない。
   rm -rf "${profile_dir}"
 }
 trap cleanup EXIT
@@ -102,8 +101,7 @@ if [[ "${server_ready}" -ne 1 ]]; then
 fi
 
 # out_png は引数として渡し、Python ヒアドキュメント文字列へ直接埋め込まない
-# （レビュー指摘・Low: パスに `"` を含む場合に壊れるのを避けるため、下段の
-# 非ブランク検査と同様 sys.argv 経由で受け取る）。
+# （パスに `"` を含む場合に壊れるのを避けるため、下段の非ブランク検査と同様 sys.argv 経由で受け取る）。
 capture_script="$(mktemp --suffix=.py)"
 cat > "${capture_script}" <<'PYEOF'
 import sys
@@ -115,18 +113,17 @@ img.save(out_path)
 print("[verify-wasm-proxy-firefox] capture size:", img.size)
 PYEOF
 
-# 使い回し画像による見かけ上の成功を防ぐ（レビュー指摘・High: stale screenshot false success）。
-# out_png に既存ファイル（git 管理下の証跡 PNG 等）が残っていると、内側シェルで撮影が失敗しても
-# 後段の `[[ -f "${out_png}" ]]` 判定が古いファイルを検出して素通りしてしまうため、
+# 使い回し画像による見かけ上の成功を防ぐ。out_png に既存ファイル（git 管理下の証跡 PNG 等）が残っていると、
+# 内側シェルで撮影が失敗しても後段の `[[ -f "${out_png}" ]]` 判定が古いファイルを検出して素通りしてしまうため、
 # 撮影前に必ず削除して「新規キャプチャが実際に成功したか」だけを判定基準にする。
 rm -f "${out_png}"
 
 echo "[verify-wasm-proxy-firefox] xvfb 上で firefox --kiosk 起動 → WASM 初期化待ち → スクリーンショット取得"
 xvfb_log="$(mktemp)"
-# レビュー指摘・Medium 対応: `set -euo pipefail` 環境下では `xvfb-run` が非ゼロ終了した瞬間に
-# スクリプトが即 abort し、直後の `xvfb_status=$?` 代入と後段の診断ログ出力（xvfb_log の cat）
-# が実行されないまま終了してしまう。`xvfb_status=0; ... || xvfb_status=$?` の形にして
-# `set -e` の影響を受けずに終了コードを捕捉し、必ず診断ログを出力できるようにする。
+# `set -euo pipefail` 環境下では `xvfb-run` が非ゼロ終了した瞬間にスクリプトが即 abort し、直後の
+# `xvfb_status=$?` 代入と後段の診断ログ出力（xvfb_log の cat）が実行されないまま終了してしまう。
+# `xvfb_status=0; ... || xvfb_status=$?` の形にして `set -e` の影響を受けずに終了コードを捕捉し、
+# 必ず診断ログを出力できるようにする。
 xvfb_status=0
 xvfb-run -a --server-args="-screen 0 ${window_w}x${window_h}x24" bash -c "
   set -u
@@ -144,10 +141,9 @@ xvfb-run -a --server-args="-screen 0 ${window_w}x${window_h}x24" bash -c "
 cat "${xvfb_log}"
 rm -f "${capture_script}" "${xvfb_log}"
 
-# レビュー指摘・High の本体対応: 内側シェルは `set -e` を持たず `wait ... || true` で
-# 常に終了コード 0 を返していたため、python3 のキャプチャ失敗が握り潰されていた。
-# capture_status を明示的に内側シェルの終了コードとして伝搬させ、ここで検査する
-# （xvfb-run 自体の終了コードにも capture_status が反映される）。
+# 内側シェルは `set -e` を持たず `wait ... || true` で常に終了コード 0 を返すため、そのままでは
+# python3 のキャプチャ失敗が握り潰される。capture_status を明示的に内側シェルの終了コードとして
+# 伝搬させ、ここで検査する（xvfb-run 自体の終了コードにも capture_status が反映される）。
 if [[ ${xvfb_status} -ne 0 ]]; then
   echo "[verify-wasm-proxy-firefox] エラー: スクリーンショット撮影コマンドが失敗した（終了コード ${xvfb_status}）。" >&2
   exit 1
@@ -160,7 +156,7 @@ fi
 
 echo "[verify-wasm-proxy-firefox] 完了: ${out_png}"
 
-# 非ブランク検査（verify-wasm-proxy.sh の Bugbot 指摘と同趣旨: 「見かけ上の成功」の排除）。
+# 非ブランク検査（verify-wasm-proxy.sh と同趣旨: 「見かけ上の成功」の排除）。
 # 撮影に成功していても、WASM 初期化前の白紙画像のままではピクセル値が一様になるため、
 # ピクセル値の標準偏差がしきい値を上回ることを「描画済み」の判定条件とする。
 python3 - "${out_png}" <<'PYEOF'

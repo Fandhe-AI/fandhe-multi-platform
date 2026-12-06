@@ -1,29 +1,21 @@
 #!/usr/bin/env bash
-# TASK-7.2（REQ-7 / M3、Issue #94）: 全対象プラットフォームの Rust ターゲットへ
-# `rustup target add` のみ（`-Zbuild-std` 不要）でコンパイルできることを一括確認する。
+# verify-all-targets.sh: 全対象プラットフォームの Rust ターゲットへ `rustup target add` のみ
+# （`-Zbuild-std` 不要）でコンパイルできることを一括確認する（TASK-7.2 / REQ-7）。
 #
-# 「全対象」は docs/spec/04-requirements.md の段階戦略に基づき、v1 スコープ
-# （第 1 段階: iOS/Android/Web、第 2 段階: watchOS/visionOS）の 11 ターゲットとする。
-# 第 3 段階（Android TV・iPad・macOS・Windows・Linux）は REQ-19 で Won't（v1）判定済み
-# のため対象外（検証記録は非公開）。
+# 「全対象」は docs/spec/04-requirements.md の段階戦略に基づく v1 スコープ（第 1 段階: iOS/Android/Web、
+# 第 2 段階: watchOS/visionOS）の 11 ターゲット。第 3 段階（Android TV・iPad・macOS・Windows・Linux）は
+# REQ-19 で Won't（v1）判定済みのため対象外（検証記録は非公開）。
 #
-# 前提タスク（TASK-1.3: iOS、TASK-1.5: Android、TASK-3.1: watchOS/visionOS）は
-# いずれもマージ済みで、各プラットフォームの検証スクリプトが既に存在する:
-#   - scripts/ios/build-cross-targets.sh（iOS 3 ターゲット）
-#   - scripts/apple/build-watchos-visionos-targets.sh（watchOS/visionOS 4 ターゲット）
-# 本スクリプトはこの 2 つを呼び出し、加えて Android 3 ターゲット・Web 1 ターゲットの
-# コンパイル確認を追加することで、11 ターゲット全体を一括実行できるようにする
-# エントリポイントである。
+# 既存の検証スクリプトを呼ぶ: scripts/ios/build-cross-targets.sh（iOS 3 ターゲット）・
+# scripts/apple/build-watchos-visionos-targets.sh（watchOS/visionOS 4 ターゲット）。
+# 加えて Android 3 ターゲット・Web 1 ターゲットのコンパイル確認を持つ。
 #
-# Android について: cargo-ndk 経由で `.so` を生成する scripts/android/build-android.sh
-# とは目的が異なる。本スクリプトは NDK リンカを用いない rlib 生成のみの
-# 「コンパイル確認」に限定し、REQ-7 受け入れ基準（`rustup target add` のみでの
-# コンパイル成功）の確認に閉じる。対象ターゲット一覧は
-# scripts/android/versions.env の RUST_ANDROID_TARGETS を SSOT として source する。
-#
-# Web について: wasm-bindgen CLI 依存を持ち込む scripts/web/build-wasm-proxy.sh
-# （TASK-1.2）は呼ばず、`cargo build --target wasm32-unknown-unknown` によるコンパイル
-# 確認のみに限定する。
+# Android: cargo-ndk で `.so` を作る scripts/android/build-android.sh とは目的が異なり、NDK リンカを
+# 使わない rlib 生成だけの「コンパイル確認」で、REQ-7 受け入れ基準（`rustup target add` のみでの
+# コンパイル成功）の確認に閉じる。対象一覧は scripts/android/versions.env の RUST_ANDROID_TARGETS を
+# SSOT として source する。
+# Web: wasm-bindgen CLI 依存を持ち込む scripts/web/build-wasm-proxy.sh は呼ばず、
+# `cargo build --target wasm32-unknown-unknown` のコンパイル確認だけに限定する。
 #
 # 使い方: scripts/build/verify-all-targets.sh
 #   個別プラットフォームのターゲット・パッケージ上書きは各下位スクリプトの環境変数

@@ -1,35 +1,24 @@
 #!/usr/bin/env bash
-# TASK-9.3-S3（REQ-9 / M4、Issue #244）: TalkBack 読み上げ実機検証の支援スクリプト。
+# verify-talkback-a11y.sh: TalkBack 読み上げ実機検証の支援（TASK-9.3-S3 / REQ-9）。
 #
-# 位置づけ: TASK-9.3-S2（#243、PR #505）で accesskit_android（GameActivity 限定）との
-# 依存チェーン・feature 整合を機械的に確認済み。本スクリプトはその成果物を実機へ
-# インストール・起動し、`adb shell uiautomator dump` による a11y ツリーの機械的検証
-# （accesskit_android の InjectingAdapter が Android の Accessibility フレームワークへ
-# 実際にノードを公開していることの証跡）までを担う。TalkBack の音声読み上げそのものの
-# 確認は Linux 環境では実施不可能なため人間担当とし、本スクリプトはそこへ至るまでの
-# ビルド・インストール・起動・機械的証跡取得を自動化する
-# （AccessKit 統合の手順書を実装化。検証記録は非公開）。
+# accesskit_android（GameActivity 限定）の成果物を実機へインストール・起動し、
+# `adb shell uiautomator dump` による a11y ツリーの機械的検証（accesskit_android の InjectingAdapter が
+# Android の Accessibility フレームワークへ実際にノードを公開している証跡）までを担う。
+# TalkBack の音声読み上げそのものの確認は人間担当（Linux 環境では実施できない）。
 #
-# `scripts/android/verify-android-launch.sh`（TASK-1.6 / #230）との関係:
-#   フェーズ構成（前提検査 → デバイス検出 → クロスビルド → APK 生成 → インストール・起動
-#   → 起動判定 → 証跡取得 → 後片付け）と fail-fast の判定ロジックは同スクリプトの構成を
-#   踏襲する。共通化（関数抽出）は行わず本スクリプトへ複製している。理由:
-#   verify-android-launch.sh は「起動確認」のみがスコープで a11y ツリー検証を持たず、
-#   本スクリプトは a11y 固有のフェーズ（フェーズ 6b）を追加で持つため、共通部を
-#   切り出すと両スクリプトの独立した進化（起動確認側の変更が a11y 側に無関係な影響を
-#   与える等）を妨げるおそれがあるとの判断による。
+# verify-android-launch.sh のフェーズ構成（前提検査 → デバイス検出 → クロスビルド → APK 生成 →
+# インストール・起動 → 起動判定 → 証跡取得 → 後片付け）と fail-fast の判定ロジックを踏襲し、共通化せず
+# 複製している。a11y 固有のフェーズ 6b を持つため、共通部を切り出すと両スクリプトの独立した進化
+# （起動確認側の変更が a11y 側へ無関係な影響を与える等）を妨げるおそれがあるため。
 #
-# 呼び出し元: ローカル開発者（人間担当: 実機の USB 接続・USB デバッグ許可・TalkBack の
-# 有効化・音声読み上げの目視/聴取確認）が直接実行する。CI 組み込みは行わない
-# （実機接続が前提のため、ci.md の CI 制約とも独立）。
+# 呼び出し元: ローカル開発者（人間担当: 実機の USB 接続・USB デバッグ許可・TalkBack の有効化・
+# 音声読み上げの確認）。実機接続が前提のため CI には組み込まない。
+# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・cargo-ndk 導入済み）。
 #
-# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・
-# cargo-ndk 導入済み）。
-#
-# 環境変数インターフェース（verify-android-launch.sh の FANDHE_ANDROID_* と同じ設計方針）:
-#   FANDHE_ANDROID_SERIAL   既定: 空（`adb devices` で 1 台のみ接続されている前提）。
-#                           値はログへ出力しない（個体識別子の記載禁止・security.md 準拠）。
-#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機（Pixel 10a）向けの単一 ABI）。
+# 環境変数（verify-android-launch.sh と同じ方針）:
+#   FANDHE_ANDROID_SERIAL   既定: 空（`adb devices` で 1 台だけ接続されている前提）。
+#                           値はログへ出力しない（個体識別子の記載禁止・security.md）。
+#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機 Pixel 10a 向けの単一 ABI）。
 #   FANDHE_ANDROID_KEEP_APP 既定: 空（検証後に adb uninstall する）。非空指定で残置。
 #
 # 使い方: scripts/android/verify-talkback-a11y.sh
@@ -169,10 +158,9 @@ done
 
 # --- フェーズ 4: APK 生成（debug、起動確認専用） ------------------------------
 # debug ビルドタイプは自動デバッグ署名されるため adb install 可能。配布成果物ではない
-# （A05 対策。.aab のインストール検証は TASK-11.3（#246）のスコープ、
-# release 署名は TASK-11.2-S3 のスコープであり本スクリプトでは触れない）。
+# （A05 対策。.aab のインストール検証・release 署名は本スクリプトの範囲外）。
 abi_csv="$(IFS=,; echo "${abi_list[*]}")"
-# 殻が取り込む gen の出力（Manifest の overlay・Java / res・Gradle 依存）を作り直す（#1194）。
+# 殻が取り込む gen の出力（Manifest の overlay・Java / res・Gradle 依存）を作り直す。
 fandhe_gen_gallery
 log "gradle -p ${gradle_project_dir} :app:assembleDebug -PfandheAndroidAbis=${abi_csv}"
 gradle -p "${gradle_project_dir}" :app:assembleDebug --console=plain \

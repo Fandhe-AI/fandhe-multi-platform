@@ -1,34 +1,24 @@
 #!/usr/bin/env bash
-# TASK-4.4-S4（REQ-4 / Issue #82）: build-wasm-dom.sh が組み立てた web/dist を
-# 127.0.0.1 限定のローカル HTTP サーバーで配信し、chromium headless を
-# --remote-debugging-port 付きで起動して、Chrome DevTools Protocol
-# （Accessibility.getFullAXTree、dump-ax-tree.mjs 経由）でブラウザ標準の
-# Accessibility Tree に見出し・textbox・button・list・listitem の意味情報が
-# 実際に公開されることを確認する。PoC-5（独自レンダラ、意味情報 0 件）との
-# 対比が本 issue の検証の骨子（docs/architecture/dom-output-architecture.md §2.2）。
+# verify-dom-a11y.sh: build-wasm-dom.sh が組み立てた web/dist を 127.0.0.1 限定のローカル HTTP サーバーで配信し、
+# chromium headless を --remote-debugging-port 付きで起動して、Chrome DevTools Protocol
+# （Accessibility.getFullAXTree、dump-ax-tree.mjs 経由）でブラウザ標準の Accessibility Tree に
+# 見出し・textbox・button・list・listitem の意味情報が実際に公開されることを確認する（TASK-4.4-S4 / REQ-4）。
+# PoC-5（独自レンダラ、意味情報 0 件）との対比が検証の骨子（docs/architecture/dom-output-architecture.md §2.2）。
 #
-# セキュリティ（security.md A05 準拠）:
-#   - HTTP サーバー・CDP ポートはいずれも 127.0.0.1 バインド・検証時のみ起動し、
-#     trap で確実に停止する。http.server は --directory 起動でサブシェルを
-#     経由しないため "$!" が実プロセスの PID と一致し kill で確実に止まる
-#     （旧: cd ... && python3 ... のサブシェル経由起動だと "$!" がサブシェルの
-#     PID になり、実体の http.server が孤児化する不具合があった。実プロセスで
-#     再現・修正後の無孤児化を確認済み）。chromium は /snap/bin/chromium の
-#     ラッパーが exec するため "$!" は実ブラウザのメインプロセス PID と一致し、
-#     kill で renderer 等の子プロセスも含めて確実に終了することを実プロセスで
-#     確認済み
-#   - HTTP / CDP のポートは固定値ではなく OS が割り当てる空きポートを
-#     実行のたびに動的取得し、並列 worktree 実行下でのポート衝突・
-#     false pass を避ける
+# セキュリティ（security.md A05）:
+#   - HTTP サーバー・CDP ポートはいずれも 127.0.0.1 バインド・検証時のみ起動し、trap で確実に停止する。
+#     http.server は --directory 起動でサブシェルを経由しないため "$!" が実プロセスの PID と一致し、
+#     kill で確実に止まる（サブシェル経由だと "$!" がサブシェルの PID になり実体が孤児化する）。
+#     chromium は /snap/bin/chromium のラッパーが exec するため "$!" は実ブラウザのメインプロセス PID と
+#     一致し、kill で renderer 等の子プロセスも終了する
+#   - HTTP / CDP のポートは固定値ではなく OS が割り当てる空きポートを実行のたびに動的取得し、
+#     並列 worktree 実行下でのポート衝突・false pass を避ける
 #   - chromium にサンドボックス無効化フラグ（--no-sandbox 等）は使用しない
-#   - 一時プロファイルは snap chromium の書き込み許可領域
-#     （~/snap/chromium/common/、AppArmor 制約）配下に作成し、既定プロファイルを
-#     汚さない。ディレクトリ名はスクリプト実行のたびに mktemp で一意に生成し、
-#     並列実行中の他エージェントの chromium プロセスと衝突しない
+#   - 一時プロファイルは snap chromium の書き込み許可領域（~/snap/chromium/common/、AppArmor 制約）配下に
+#     mktemp で一意に作る（既定プロファイルを汚さず、並列実行中の他の chromium と衝突しない）
 #
 # 使い方: scripts/web/verify-dom-a11y.sh <出力先ディレクトリ>
-#   出力先ディレクトリに ax-tree.json（getFullAXTree 抽出結果）と
-#   screenshot.png（目視確認用）を生成する。
+#   出力先ディレクトリに ax-tree.json（getFullAXTree 抽出結果）と screenshot.png（目視確認用）を生成する。
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
@@ -43,20 +33,13 @@ repo_root="$(cd "${script_dir}/../.." && pwd)"
 dist_dir="${repo_root}/crates/fandhe-web-dom/web/dist"
 host="127.0.0.1"
 
-# ポートは固定値だと並列 worktree 実行下で衝突しうる（run B の bind 失敗 →
-# readiness probe が run A のサーバーへ誤って成功し、run A のビルドに対する
-# AX ツリーを記録して false pass になる）。プロセスごとに空きポートを
-# 動的に払い出して衝突を避ける。
+# ポートは固定値だと並列 worktree 実行下で衝突しうる（別 run のサーバーへ readiness probe が誤って成功し、
+# その run のビルドの AX ツリーを記録して false pass になる）ため、プロセスごとに空きポートを動的に払い出す。
 #
-# find_free_port() は空きポート番号を得るために一度 bind してすぐ close する
-# ため、close してから実際のサーバー（http.server / chromium）が bind する
-# までの間に別プロセスがそのポートを奪う TOCTOU（time-of-check to
-# time-of-use）の隙が残る（レビュー指摘）。この隙自体はポート払い出し方式を
-# 変えない限り原理的に消せないため、wait_for_listener() 側で「curl が通った
-# こと」だけでなく「そのポートの listen ソケットを実際に保持しているのが
-# 自分が起動したプロセスの PID であること」まで ss で検証し、他プロセスが
-# 同じポートを奪って先に listen してしまった場合は false pass にせず
-# エラーとして検出する。
+# find_free_port() は一度 bind して close するため、サーバーが bind するまでの間に別プロセスが
+# ポートを奪う TOCTOU の隙が残る（払い出し方式を変えない限り原理的に消せない）。wait_for_listener() で
+# 「curl が通ったこと」だけでなく「そのポートの listen ソケットを保持しているのが自分が起動した
+# プロセスの PID であること」まで ss で検証し、奪われた場合は false pass にせずエラーとして検出する。
 find_free_port() {
   python3 - <<'PY'
 import socket
@@ -159,11 +142,9 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[verify-dom-a11y] python3 -m http.server ${http_port} --bind ${host} (${dist_dir})"
-# サブシェル（cd ... && python3 ...）経由で起動すると "$!" がサブシェルの
-# PID になり、実体の http.server プロセスの PID を取得できない。cleanup() の
-# kill がサブシェル（既に終了済み）にしか効かず、http.server が孤児化して
-# ポートを掴んだまま生き残る不具合があったため、--directory で作業ディレクトリを
-# 指定し、サブシェルを介さずに直接起動する（Python 3.7+ で利用可能）。
+# サブシェル（cd ... && python3 ...）経由で起動すると "$!" がサブシェルの PID になり、cleanup() の kill が
+# 効かず http.server が孤児化してポートを掴んだまま残る。--directory で作業ディレクトリを指定し、
+# サブシェルを介さず直接起動する（Python 3.7+ で利用可能）。
 python3 -m http.server "${http_port}" --bind "${host}" --directory "${dist_dir}" >"${http_log}" 2>&1 &
 http_pid=$!
 

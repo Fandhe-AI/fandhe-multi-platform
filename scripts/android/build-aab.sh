@@ -1,84 +1,38 @@
 #!/usr/bin/env bash
-# TASK-11.2-S2（REQ-11 / M3、Issue #226、親: TASK-11.2 系列 / #224）:
-# cargo-ndk が生成する Android 向け cdylib（libfandhe_gallery.so、
-# crates/fandhe/src/entry/android.rs の android_main エントリ。Activity 方式は
-# TASK-9.3-S1 / Issue #242 で GameActivity に確定、docs/architecture/android-activity-method.md
-# 参照）を
-# platforms/android/ の Gradle プロジェクトへ統合し、`.aab` を単一スクリプトから
-# 生成する。開発署名鍵による署名処理は TASK-11.2-S3（#227）で本スクリプトへ
-# 統合済み（下記環境変数インターフェース・フェーズ 1 / フェーズ 3 参照）。
+# build-aab.sh: cargo-ndk で作る cdylib（libfandhe_gallery.so。android_main は
+# crates/fandhe/src/entry/android.rs、Activity 方式は
+# docs/architecture/android-activity-method.md）を platforms/android/ の Gradle
+# プロジェクトへ統合し、`.aab` を生成する（TASK-11.2）。
+# 署名の手順・秘密情報の扱いは docs/operations/android-aab-signing.md。
+# エミュレータへのインストール・起動確認は本スクリプトの範囲外。
 #
-# 呼び出し文脈: scripts/ios/build-simulator-app.sh（TASK-11.1-S2）の
-# 「S1（CLI 構成設計）未マージでも単独実行可能なスクリプト + 環境変数インターフェース」
-# という先例に倣う。TASK-11.2-S1（.aab 生成パイプライン CLI 構成設計、#225）は
-# 本コミット時点で open・未マージのため、本スクリプトは単独実行可能な形で実装し、
-# 下記の環境変数インターフェースを経由して S1 の CLI から呼び出せるようにする。
-#
-# sub-issue 間のスコープ境界（重要）:
-#   - 開発署名鍵による signingConfigs 統合・署名検証は本スクリプトと
-#     platforms/android/app/build.gradle.kts で実装済み（TASK-11.2-S3 / #227）。
-#     keystore の生成手順・秘密情報の取り扱いは
-#     docs/operations/android-aab-signing.md を参照。
-#   - エミュレータへのインストール・起動確認は TASK-11.3（#246）のスコープ。
-#   - CI（.github/workflows/ci.yml）への `.aab` 生成ステップ組み込み・
-#     GitHub Secrets 経由での鍵配布は TASK-11.2-S4（#228）へ申し送る。
-#
-# 環境変数インターフェース（S1 の CLI から呼び出す契約として明記。
-# scripts/ios/build-simulator-app.sh の FANDHE_IOS_* と同じ設計方針）:
-#   FANDHE_ANDROID_PROFILE           既定: release（release のみ対応。debug は
-#                                    本スクリプトの対象外とする。デバッグ署名鍵付きの
-#                                    bundleDebug を既定経路にしないための意図的な
-#                                    制限。security.md A05 対策）。それ以外の値は
-#                                    成果物パス導出規約が崩れるため拒否する。
-#   FANDHE_ANDROID_ABIS              既定: "arm64-v8a armeabi-v7a x86_64"（空白区切り）。
-#                                    値は scripts/android/lib/abis.sh で許可する ABI の
-#                                    集合に照らして解決し、未設定・空・集合外の値を含む
-#                                    ときは 3 ABI に倒す（verify-android-artifacts.sh と
-#                                    同じ解決。CI の ABI 別のジョブは 1 ABI ずつ渡す）。
-#                                    cargo-ndk へ渡す ABI 一覧（-t フラグ）。同じ一覧を
-#                                    `-PfandheAndroidAbis=<カンマ区切り>` として Gradle へも
-#                                    転送し、platforms/android/app/build.gradle.kts の
-#                                    ndk.abiFilters に反映させる（stale ABI 混入対策）。
-#   FANDHE_ANDROID_AAB_STAGE         既定: all。行う段を選ぶ（CI の ABI 別の並列ビルドで追加）。
-#                                    all     = cargo-ndk の .so の作成（フェーズ 2）と Gradle の
-#                                              .aab 生成・検証（フェーズ 3）を続けて行う（従来どおり）
-#                                    so      = フェーズ 2 だけ（jniLibs を作り直し、対象 ABI の .so を
-#                                              書き出して存在を確かめる）。CI の ABI 別のジョブ
-#                                              （android-so-<abi>）が FANDHE_ANDROID_ABIS=<abi> で使う
-#                                    package = フェーズ 3 だけ。jniLibs を消さず、既にある jniLibs
-#                                              （CI では ABI 別のジョブから受け取った成果物）で .aab を
-#                                              組み立てる。jniLibs の ABI のディレクトリが対象 ABI と
-#                                              ちょうど一致し、各 ABI の .so があることを先に確かめる
-#                                    それ以外の値は拒否する。
-#   FANDHE_ANDROID_KEYSTORE          既定: 空（署名しない・未署名 `.aab` を生成する。
-#                                    S2 までと同じ後方互換の既定挙動）。開発署名鍵
-#                                    （`.jks` / PKCS12）のパス。非空の場合のみ署名する。
-#   FANDHE_ANDROID_KEYSTORE_PASSWORD 既定: 空。keystore パスフレーズ。環境変数経由の
-#                                    みで受け取り、ログ・エラーメッセージへ一切
-#                                    出力しない（security.md 準拠）。
-#                                    FANDHE_ANDROID_KEYSTORE 非空時は必須（部分設定は
-#                                    fail-closed でエラーにする。下記フェーズ 1 参照）。
-#   FANDHE_ANDROID_KEY_ALIAS         既定: "fandhe-dev"。鍵エイリアス。
-#   FANDHE_ANDROID_KEY_PASSWORD      既定: FANDHE_ANDROID_KEYSTORE_PASSWORD と同値
-#                                    （PKCS12 keystore では store と鍵のパスワードが
-#                                    同一であることが多いための既定流用）。
-#
-# keystore・パスワードの生成手順は docs/operations/android-aab-signing.md を参照。
-#
-# 使い方:
-#   scripts/android/build-aab.sh                                    # 未署名 .aab
-#   FANDHE_ANDROID_KEYSTORE=/path/to/dev.jks \
-#   FANDHE_ANDROID_KEYSTORE_PASSWORD=xxxx \
-#     scripts/android/build-aab.sh                                  # 開発署名済み .aab
+# 環境変数（scripts/ios/build-simulator-app.sh の FANDHE_IOS_* と同じ方針）:
+#   FANDHE_ANDROID_PROFILE   既定: release。release のみ対応し、それ以外は成果物パス導出規約が
+#                            崩れるため拒否する（デバッグ署名鍵付きの bundleDebug を既定経路に
+#                            しないための制限。security.md A05）。
+#   FANDHE_ANDROID_ABIS      既定: "arm64-v8a armeabi-v7a x86_64"（空白区切り）。
+#                            scripts/android/lib/abis.sh の許可集合に照らして解決し、未設定・空・
+#                            集合外を含むときは 3 ABI に倒す（verify-android-artifacts.sh と同じ。
+#                            CI の ABI 別ジョブは 1 ABI ずつ渡す）。cargo-ndk の -t に渡し、同じ
+#                            一覧を -PfandheAndroidAbis=<カンマ区切り> で Gradle の
+#                            ndk.abiFilters へも渡す（stale ABI 混入対策）。
+#   FANDHE_ANDROID_AAB_STAGE 既定: all。all = フェーズ 2・3 / so = フェーズ 2 だけ（jniLibs を作り直し
+#                            .so の存在を確かめる。CI の android-so-<abi> が使う）/ package = フェーズ 3
+#                            だけ（jniLibs を消さず既存を使う。ABI ディレクトリが対象 ABI と
+#                            ちょうど一致し各 .so があることを先に確かめる）。それ以外は拒否する。
+#   FANDHE_ANDROID_KEYSTORE  既定: 空（未署名 .aab）。開発署名鍵（.jks / PKCS12）のパス。非空のときだけ署名する。
+#   FANDHE_ANDROID_KEYSTORE_PASSWORD  既定: 空。環境変数でだけ受け取り、ログ・エラーへ出さない
+#                            （security.md）。KEYSTORE 非空時は必須（部分設定は fail-closed）。
+#   FANDHE_ANDROID_KEY_ALIAS     既定: "fandhe-dev"。
+#   FANDHE_ANDROID_KEY_PASSWORD  既定: KEYSTORE_PASSWORD と同値（PKCS12 では同一が多いため）。
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)"
 repo_root="$(cd -- "${script_dir}/../.." >/dev/null 2>&1 && pwd -P)"
 
-# android-env.sh が versions.env の読み込みと JAVA_HOME / ANDROID_HOME /
-# ANDROID_NDK_HOME / GRADLE_HOME の export を行う（scripts/android/build-android.sh と
-# 同じ前提。cargo-ndk は ANDROID_NDK_HOME からしか NDK を発見できず、
-# 本スクリプトの Gradle 呼び出しも GRADLE_HOME 経由の Gradle 本体を使うため必須）。
+# android-env.sh が versions.env の読み込みと JAVA_HOME / ANDROID_HOME / ANDROID_NDK_HOME /
+# GRADLE_HOME の export を行う（cargo-ndk は ANDROID_NDK_HOME からしか NDK を発見できず、
+# Gradle 呼び出しも GRADLE_HOME の Gradle 本体を使うため必須）。
 # shellcheck source=android-env.sh
 # shellcheck disable=SC1091
 . "${script_dir}/android-env.sh"
@@ -95,8 +49,7 @@ aab_path="${gradle_project_dir}/app/build/outputs/bundle/release/app-release.aab
 profile="${FANDHE_ANDROID_PROFILE:-release}"
 stage="${FANDHE_ANDROID_AAB_STAGE:-all}"
 abis="$(fandhe_resolve_android_abis "${FANDHE_ANDROID_ABIS-}")"
-# 開発署名鍵（TASK-11.2-S3 / #227）。値そのものは fail() / log() へ渡さない
-# （security.md 準拠。パスワードをログ・エラーメッセージへ出力しない）。
+# 開発署名鍵。値そのものは fail() / log() へ渡さない（security.md。ログ・エラーへ出さない）。
 keystore_path="${FANDHE_ANDROID_KEYSTORE:-}"
 keystore_password="${FANDHE_ANDROID_KEYSTORE_PASSWORD:-}"
 
@@ -109,8 +62,7 @@ fail() {
   exit 1
 }
 
-# FANDHE_ANDROID_PROFILE は release のみを受け付ける（上記スコープ境界コメント参照）。
-# 未クォート展開・eval は行わない（security.md A03 対策）。
+# FANDHE_ANDROID_PROFILE は release のみ受け付ける。未クォート展開・eval は行わない（security.md A03）。
 case "${profile}" in
   release) ;;
   *)
@@ -135,9 +87,9 @@ command -v cargo-ndk >/dev/null 2>&1 || fail "cargo-ndk が見つかりません
   || fail "JAVA_HOME（${JAVA_HOME}）が見つかりません。scripts/android/setup-android-env.sh を先に実行してください"
 command -v gradle >/dev/null 2>&1 || fail "gradle が見つかりません（PATH に GRADLE_HOME/bin が含まれているか確認してください）"
 
-# 開発署名鍵の前提検査（TASK-11.2-S3 / #227）。cargo-ndk の長時間ビルドに入る前に
-# fail-fast する。部分設定（keystore のみ／パスワードのみ）は「署名したつもりで
-# 未署名になる」事故を防ぐため即エラーにする（fail-closed。security.md A05 対策）。
+# 開発署名鍵の前提検査。cargo-ndk の長時間ビルドに入る前に fail-fast する。部分設定
+# （keystore のみ／パスワードのみ）は「署名したつもりで未署名」を防ぐため即エラー
+# （fail-closed。security.md A05）。
 if [ -n "${keystore_path}" ] && [ -z "${keystore_password}" ]; then
   fail "FANDHE_ANDROID_KEYSTORE を設定する場合は FANDHE_ANDROID_KEYSTORE_PASSWORD も必須です"
 fi
@@ -162,12 +114,9 @@ fi
 # active toolchain に紐づく）。
 cd "${repo_root}"
 
-# jniLibs_out_dir を実行のたびにクリアしてから cargo-ndk を実行する。
-# `cargo ndk -o` は今回のビルド対象 ABI 分の .so しかコピーしないため、
-# 過去に FANDHE_ANDROID_ABIS をより広い集合で実行した際の残置 ABI ディレクトリが
-# 残ったままだと、以降 build.gradle.kts の jniLibs.srcDirs 経由でそれらが
-# 拾われ続けて .aab に混入してしまう
-#（Cursor Bugbot 指摘: stale ABI libs packaged into AAB）。
+# jniLibs_out_dir を実行のたびにクリアする。`cargo ndk -o` は今回の対象 ABI 分の .so しか
+# コピーしないため、過去により広い集合で実行した際の残置 ABI ディレクトリが残ると
+# build.gradle.kts の jniLibs.srcDirs 経由で .aab に混入する。
 if [ "${stage}" != "package" ]; then
   log "jniLibs 出力先をクリア: ${jnilibs_out_dir}"
   rm -rf "${jnilibs_out_dir}"
@@ -221,16 +170,11 @@ if [ "${stage}" = "so" ]; then
 fi
 
 # --- フェーズ 3: Gradle による .aab 生成（未署名） --------------------------
-# 本スクリプトは署名を行わない。bundleRelease はデフォルトの signingConfig が
-# 未設定のため未署名の .aab を出力する（S3 / #227 が signingConfigs を追加した
-# 後は、本フェーズの成果物は開発署名済みになる。挿入ポイントは
-# platforms/android/app/build.gradle.kts のコメント参照）。
-#
-# fandheAndroidAbis プロジェクトプロパティで今回要求した ABI 一覧を Gradle 側へ
-# 明示的に伝える。build.gradle.kts はこれを defaultConfig.ndk.abiFilters に
-# 反映し、jniLibs.srcDirs 経由で万一余分な ABI ディレクトリが残っていても
-# .aab へは要求 ABI のみが収載されるようにする（フェーズ 2 の rm -rf と
-# 二重の防御。Cursor Bugbot 指摘: stale ABI libs packaged into AAB）。
+# 本フェーズの成果物は、FANDHE_ANDROID_KEYSTORE 未設定なら未署名、設定済みなら開発署名済み
+# （signingConfigs は platforms/android/app/build.gradle.kts）。
+# fandheAndroidAbis プロジェクトプロパティで要求 ABI 一覧を Gradle へ渡す。build.gradle.kts は
+# defaultConfig.ndk.abiFilters に反映し、jniLibs.srcDirs 経由で余分な ABI ディレクトリが
+# 残っていても .aab へは要求 ABI のみ収載する（フェーズ 2 の rm -rf と二重の防御）。
 abi_csv="$(IFS=,; echo "${abi_list[*]}")"
 fandhe_gen_gallery
 log "gradle -p ${gradle_project_dir} :app:bundleRelease -PfandheAndroidAbis=${abi_csv}"
@@ -241,35 +185,17 @@ gradle -p "${gradle_project_dir}" :app:bundleRelease --console=plain \
 log ".aab 生成 OK: ${aab_path}"
 
 # --- フェーズ 3 検証: .aab 内に要求 ABI（abi_list）分の .so が収載されていること ---
-# `unzip -l | grep` は set -o pipefail 下で grep が先に終了すると unzip 側が
-# SIGPIPE で終了しうる（scripts/ios/build-simulator-app.sh と同じ注意点）ため、
-# 一覧をいったん変数へ capture してから照合する。
+# `unzip -l | grep` は set -o pipefail 下で grep が先に終了すると unzip が SIGPIPE で終了しうる
+# （scripts/ios/build-simulator-app.sh と同じ）ため、一覧をいったん変数へ capture してから照合する。
+# 変数へ capture した後も `printf '%s\n' "${var}" | grep -q` のパイプは同じ問題を再発させる
+# （grep -q が最初の一致で読み取りを止め、上流の printf が SIGPIPE で非 0 終了し、pipefail で
+# 一致していても偽陰性になる）。一致判定の grep -q には here-string（`<<<`）で変数を渡す。
 #
-# 変数へ capture した後の照合でも、`printf '%s\n' "${var}" | grep -q ...` の形は
-# 同じ問題を再発させる（CI 実障害。Issue #236 PR #498 レビュー指摘）: `grep -q` は
-# 最初の一致で即座に読み取りを止めるため、パイプ上流の `printf` が SIGPIPE を受けて
-# 非 0 終了（例: exit 141、標準エラーに `printf: write error: Broken pipe`）する。
-# `set -o pipefail` 下ではパイプ全体の終了ステータスが「最後に非 0 だったコマンド」
-# （この場合は printf 側）に引きずられるため、`grep -q` 自体は一致を検出して
-# 成功していても `if ! printf ... | grep -q ...` が偽陰性で失敗扱いになる
-# （実際には armeabi-v7a も .aab 内に収載されていたが、この偽陰性により
-# 「見つからない」と誤検知して exit code 1 になっていた）。
-# 一致判定に `grep -q` を使う箇所はパイプではなく here-string（`<<<`）で変数を
-# 直接渡す。here-string は一時ファイル経由でリダイレクトされるため、
-# `grep -q` が早期に読み取りを終えてもパイプ書き込み側が存在せず SIGPIPE が
-# 発生しない。
-#
-# `unzip -l` と `python3 -m zipfile -l`（unzip 未インストール環境向けフォールバック）は
-# 列順が異なる（unzip -l は「Length Date Time Name」でファイル名が末尾、
-# python3 -m zipfile -l は「File Name Modified Size」でファイル名が先頭）。
-# 下記フェーズ 3 の署名ブロック検出（`\.(RSA|DSA|EC)$` の末尾アンカー付き正規表現）は
-# 「ファイル名が行末に来る」前提のため、python3 フォールバック経路では常に不一致になり
-# 署名モード・未署名モードいずれの検証も無効化されてしまう（A08 整合性チェックの
-# silent pass）。aab_listing とは別に「ファイル名のみ 1 行 1 エントリ」の
-# aab_entry_names を使用ツールに応じて正しい列から抽出し、署名ブロック検出は
-# aab_listing ではなく aab_entry_names に対して行う（ABI 検出側の
-# grep -q "base/lib/${abi}/..." や grep -oE 'base/lib/[^/]+/' は非アンカーの部分一致で
-# 列順に依存しないため aab_listing のままで問題ない）。
+# `unzip -l` はファイル名が行末、`python3 -m zipfile -l`（unzip が無い環境のフォールバック）は
+# 先頭で列順が異なる。署名ブロック検出（`\.(RSA|DSA|EC)$` の末尾アンカー）は行末のファイル名が前提で、
+# python3 経路では常に不一致になり検証が silent pass する（A08）ため、使用ツールに応じた列から
+# 抽出した「1 行 1 エントリ」の aab_entry_names に対して行う。ABI 検出の grep は
+# 非アンカーの部分一致で列順に依存しないため aab_listing のままでよい。
 if command -v unzip >/dev/null 2>&1; then
   aab_listing="$(unzip -l "${aab_path}")"
   # unzip -l はファイル名が各行の最終フィールド（末尾）。
@@ -291,12 +217,9 @@ for abi in "${abi_list[@]}"; do
 done
 
 # --- フェーズ 3 検証: 要求外 ABI が混入していないこと -------------------------
-# 上記は「要求した ABI が存在すること」のみの確認であり、フェーズ 2 の
-# rm -rf・build.gradle.kts の ndk.abiFilters が効いていない場合に
-# 「要求していない ABI が余分に含まれてしまう」退行を検知できない
-# （Cursor Bugbot 指摘: stale ABI libs packaged into AAB のポストチェック強化案）。
-# base/lib/<ABI>/ 配下に現れる ABI ディレクトリ名を列挙し、要求 ABI 一覧の
-# 部分集合であることを確認する。
+# 上記は「要求した ABI が存在すること」だけの確認で、フェーズ 2 の rm -rf や
+# ndk.abiFilters が効かなかったときに余分な ABI が含まれる退行を検知できない。
+# base/lib/<ABI>/ 配下の ABI ディレクトリ名を列挙し、要求 ABI 一覧の部分集合であることを確かめる。
 present_abis="$(printf '%s\n' "${aab_listing}" | grep -oE 'base/lib/[^/]+/' | sed -E 's#base/lib/([^/]+)/#\1#' | sort -u)"
 while IFS= read -r present_abi; do
   [ -z "${present_abi}" ] && continue

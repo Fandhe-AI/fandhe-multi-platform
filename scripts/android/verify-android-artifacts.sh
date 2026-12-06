@@ -1,66 +1,36 @@
 #!/usr/bin/env bash
-# TASK-1.5-S3（REQ-1 / M3、Issue #46）: Android 向けクロスビルド成果物の生成確認。
+# verify-android-artifacts.sh: Android 向けクロスビルド成果物の生成確認（TASK-1.5-S3 / REQ-1）。
+# rustup ターゲット追加・cargo ndk 呼び出しを自己完結で行う（build-android.sh との cargo-ndk 引数の
+# 二重管理は未解消。out-of-scope-tracking.md に記録）。fandhe-core は rlib、fandhe-gallery は対象 ABI 分の
+# libfandhe_gallery.so を検証する（package ごとに成果物種別が違うため単一ループで両方を処理する）。
 #
-# 前提タスク（TASK-1.5-S1: cargo-ndk ビルド設定・ターゲット追加 Issue #44、
-# TASK-1.5-S2: Android Vulkan バックエンド初期化 Issue #45）は本コミット時点で
-# いずれも未マージ（open）。そのため #44 が追加する scripts/android/build-android.sh
-# には依存せず、本スクリプトは rustup ターゲット追加・cargo ndk 呼び出しを自己完結で
-# 行う（iOS 側ミラータスク TASK-1.3-S3 / Issue #42 / PR #311 が確立した前例に倣う）。
-# #44 マージ後は本スクリプトを build-android.sh 呼び出しへ置き換え、cargo-ndk 引数の
-# 二重管理を解消することが望ましい（out-of-scope-tracking.md に記録。TASK-11.2-S4
-# 時点でも #44/#45 は既にマージ済みだが、本二重管理自体は未解消のまま残っている）。
+# `--aab`: build-aab.sh が生成した platforms/android/app/build/outputs/bundle/release/app-release.aab を
+# 独立に事後検証する（zip 構造・AndroidManifest.xml 収載・対象 ABI 分の .so 収載）。build-aab.sh も同様の
+# 検証を内蔵するが、別プロセス・別タイミング（CI の別ステップ、異常系確認等）から再検証できるよう
+# 検証ロジックだけを本スクリプトに置く。事前に build-aab.sh の実行が必要（未生成時は案内付きで非 0 終了）。
 #
-# TASK-11.2-S4（REQ-11 / M3、Issue #228）: fandhe-gallery（cdylib、TASK-1.5-S2）の
-# .so 検証を追加した（下記 PACKAGES 参照）。fandhe-core は rlib のみ、fandhe-gallery は
-# 対象 ABI（下記 FANDHE_ANDROID_ABIS。既定は 3 ABI）分の libfandhe_gallery.so を検証する。
-# cargo-ndk 呼び出しは package ごとに対象成果物種別（rlib / so）が異なるため、本スクリプトの
-# 単一ループで両方を処理する（新規スクリプトを並置しない）。
+# `--jnilibs <dir>`: fandhe-gallery を作り直さず、build-aab.sh が `cargo ndk -o` で書き出した jniLibs
+# （`<dir>/<abi>/libfandhe_gallery.so`。.aab に収載されるのと同じ実物）の対象 ABI 分の存在と固定シンボルを
+# 検査する（PR の CI の所要時間短縮）。fandhe-core の rlib は専用 target-dir で `-p fandhe-core` だけ
+# ビルドして確かめる。`--release` と併用し（jniLibs は build-aab.sh の release ビルドの出力のため）、
+# ディレクトリ・ABI 別の .so・llvm-nm のどれかが無ければ失敗する
+# （fail-closed）。省略時（main への push・ローカルの既定）は fandhe-core と fandhe-gallery を専用の
+# target-dir で作り直して検証する。
 #
-# `--aab` フラグ（TASK-11.2-S4 で追加）: TASK-11.2-S2（Issue #226、Gradle 統合・
-# build-aab.sh）が本コミット時点でマージ済みのため実装した。build-aab.sh が生成する
-# platforms/android/app/build/outputs/bundle/release/app-release.aab を対象に、
-# 「生成済み成果物の独立した事後検証」（zip 構造・AndroidManifest.xml 収載・対象 ABI 分の
-# .so 収載）を行う。build-aab.sh 自身も生成直後に同様の検証を内蔵しているが、本フラグは
-# 別プロセス・別タイミング（CI の別ステップ、生成物を退避しての異常系確認等）から
-# 独立して再検証できることに意味があるため、生成ロジックとは責務を分けて二重管理しない
-# （検証ロジックのみを本スクリプトに置き、cargo-ndk 呼び出し等の生成ロジックは
-# build-aab.sh 側に閉じる）。
+# `--no-build`（`--jnilibs` と併用）: cargo を呼ばず、jniLibs の対象 ABI 分の .so の存在・固定シンボル
+# （と `--aab`）だけを検査する。CI の組み立てのジョブが、ABI 別のジョブ（android-so-<abi>）から受け取った
+# .so の再検査に使う。fandhe-core の rlib と作り直しの検証は ABI 別のジョブが行い、ここでは繰り返さない。
 #
-# 呼び出し元: ローカル開発者が直接実行する。.github/workflows/ci.yml では、ABI 別の
-# android-so-<abi> ジョブが FANDHE_ANDROID_ABIS=<abi> で `.so` の検証（PR は `--release --jnilibs`、
-# main への push は `--release`）を、組み立ての android-build ジョブが `build-aab.sh` の後段で
-# `--release --aab --jnilibs target/android/jniLibs --no-build` を行う（TASK-11.2-S4 で組み込み）。
-# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・NDK・cargo-ndk 導入済み）。
-# `--aab` を付ける場合は事前に scripts/android/build-aab.sh の実行が必要（未生成時は
-# 案内メッセージ付きで非 0 終了する）。
+# 対象 ABI（FANDHE_ANDROID_ABIS、空白区切り）: build-aab.sh と同じ scripts/android/lib/abis.sh で解決する。
+# 許可集合は arm64-v8a・armeabi-v7a・x86_64 で、未設定・空・集合外を含むときは 3 ABI に倒す。ビルドより
+# 狭い ABI で検証しないよう、`--jnilibs` のディレクトリと `.aab` に対象外の ABI があれば失敗する。
 #
-# `--jnilibs <dir>`（PR の CI の所要時間短縮で追加）: fandhe-gallery を専用の target-dir で
-# 作り直さず、build-aab.sh が `cargo ndk -o` で書き出した jniLibs（`<dir>/<abi>/libfandhe_gallery.so`、
-# .aab に収載されるのと同じ実物）の対象 ABI 分の存在と固定シンボルを検査する。fandhe-core の
-# rlib は従来どおり専用の target-dir で `-p fandhe-core` だけをビルドして対象 ABI 分を確かめる。
-# `--release` と併用する（jniLibs は build-aab.sh の release ビルドの出力のため）。指定した
-# ディレクトリ・ABI 別の .so・llvm-nm のどれかが無ければ失敗する（fail-closed）。
-# 省略時（main への push・ローカルの既定）は従来どおり fandhe-core と fandhe-gallery を
-# 専用の target-dir で作り直す独立した検証を行う。
-#
-# `--no-build`（`--jnilibs` と併用。CI の ABI 別の並列ビルドで追加）: cargo を呼ばず、`--jnilibs` の
-# jniLibs の対象 ABI 分の .so の存在・固定シンボル（と `--aab` の検証）だけを行う。CI の組み立てのジョブ
-# （android クロスビルド）が、ABI 別のジョブ（android-so-<abi>）から成果物として受け取った .so を
-# 再検査するために使う。fandhe-core の rlib と（main への push での）作り直しの検証は ABI 別の
-# ジョブが ABI ごとに行っており、組み立てのジョブでは繰り返さない。
-#
-# 対象 ABI（環境変数 FANDHE_ANDROID_ABIS、空白区切り）: build-aab.sh と同じ
-# scripts/android/lib/abis.sh で解決する。許可する集合は arm64-v8a・armeabi-v7a・x86_64 で、
-# 未設定・空・集合外の値を含むときは 3 ABI に倒す。CI の ABI 別のジョブはそれぞれ 1 ABI を渡し、
-# 組み立てのジョブは未設定（3 ABI）で検証する。PR でも 3 ABI のすべてを検査する。ビルドより狭い
-# ABI で検証しないよう、`--jnilibs` のディレクトリと `.aab` に対象外の ABI があれば失敗する。
-#
-# scripts/android/setup-android-env.sh・scripts/ios/build-cross-targets.sh と同様に
-# 冪等（何度実行しても同じ結果）・set -euo pipefail に揃える。
-#
-# 自己チェック（NDK 不要。偽の cargo / cargo-ndk / llvm-nm で失敗経路を確かめる）:
-#   bash scripts/android/tests/verify-android-artifacts-jnilibs-test.sh
-#   bash scripts/android/tests/android-abis-test.sh
+# 呼び出し元: ローカル開発者と .github/workflows/ci.yml。ABI 別の android-so-<abi> ジョブは
+# FANDHE_ANDROID_ABIS=<abi> で `.so` を検証（PR は `--release --jnilibs`、main への push は `--release`）、
+# 組み立ての android-build ジョブは build-aab.sh の後段で `--release --aab --jnilibs target/android/jniLibs
+# --no-build`（3 ABI）を行う。前提: scripts/android/setup-android-env.sh 実行済み。冪等・set -euo pipefail。
+# 自己チェック（NDK 不要）: bash scripts/android/tests/verify-android-artifacts-jnilibs-test.sh と
+# android-abis-test.sh（偽の cargo / cargo-ndk / llvm-nm で失敗経路を確かめる）。
 #
 # 使い方: scripts/android/verify-android-artifacts.sh [--release] [--aab] [--jnilibs <dir> [--no-build]]
 set -euo pipefail
@@ -82,8 +52,7 @@ release=0
 aab=0
 no_build=0
 jnilibs_dir=""
-# --release / --aab / --jnilibs / --no-build はどの順序で渡しても解釈できるよう単純な走査で処理する
-# （引数は 4 つのみで getopts 導入は過剰なため既存の素朴な流儀を維持）。
+# --release / --aab / --jnilibs / --no-build はどの順序で渡しても解釈できるよう単純な走査で処理する。
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --release) release=1 ;;
@@ -131,17 +100,11 @@ fi
 
 # 検証対象パッケージ・ABI・成果物名。
 # fandhe-core: 共通コア（#![forbid(unsafe_code)]・プラットフォーム非依存）の rlib のみ。
-# fandhe-gallery: crate-type = ["cdylib", "rlib"]（TASK-1.5-S2。Issue #1165 で fandhe-egui-proxy から移した）。Android 分岐は
-# `android-activity` の NativeActivity 方式 + wgpu Backends::VULKAN 固定
-# （crates/fandhe-gallery/src/lib.rs の android_main）で cdylib（libfandhe_gallery.so）を
-# 生成する。--lib（後述 cargo ndk 呼び出し）を付けて `[[bin]]
-# fandhe-gallery-desktop`（src/main.rs、native/デスクトップ向け。Android では
-# no-op 化済み、src/main.rs 冒頭コメント参照）をビルド対象から除外する。TASK-11.2-S4 で
-# `--lib` 無指定でも当該 bin は no-op 化により実際にはビルドが壊れないことを実機確認
-# 済みだが、本検証スクリプトは cdylib/rlib 成果物の生成確認のみが責務のため、対象外の
-# bin ビルドを含めない最小構成として --lib を明示する（設計判断）。
-# ここに新たな package を追加する場合は package_artifact_suffixes にも同名キーで
-# 対応する成果物種別（rlib / so、スペース区切りで複数可）を追加する。
+# fandhe-gallery: crate-type = ["cdylib", "rlib"]。cdylib（libfandhe_gallery.so）を生成する。
+# 本スクリプトは cdylib/rlib の生成確認だけが責務のため、`[[bin]] fandhe-gallery-desktop`
+# （src/main.rs。Android では no-op）をビルド対象から除外する --lib を cargo ndk 呼び出しで明示する。
+# package を追加する場合は package_artifact_suffixes にも同名キーで成果物種別
+# （rlib / so、スペース区切りで複数可）を追加する。
 packages="fandhe-core fandhe-gallery"
 # --jnilibs 指定時は fandhe-gallery を作り直さず、build-aab.sh の jniLibs の実物を下で検査する。
 if [ -n "${jnilibs_dir}" ]; then
@@ -170,42 +133,25 @@ for abi in ${abis}; do
   triples="${triples:+${triples} }${triple}"
 done
 log "対象 ABI: ${abis}"
-# Android 最小 API レベル（TASK-11.2-S4 で versions.env の ANDROID_MIN_API を単一の
-# SSOT として参照する形へ統一。build-android.sh と同じ参照方法）。
+# Android 最小 API レベル（versions.env の ANDROID_MIN_API が SSOT。build-android.sh と同じ参照方法）。
 : "${ANDROID_MIN_API:?ANDROID_MIN_API が未設定です（android-env.sh の source に失敗している可能性）}"
 android_min_api="${ANDROID_MIN_API}"
 
 cd "${repo_root}"
 
-# PR #483 CI 是正（Issue #228 フォローアップ、run 30658486536 / 30659149425 /
-# 30659770016 / 30660444124 で継続的に再現）: 当初はメインの `target/` を
-# そのまま使い、(a) fandhe-core を先に -p 単独ビルド、(b) cargo clean してから
-# 再ビルド、(c) fandhe-core と fandhe-gallery（当時は fandhe-egui-proxy）を単一呼び出しの root unit に
-# まとめる、の 3 段階で対策したが、CI runner の実 CI ではいずれも
-# `target/<triple>/release/libfandhe_core.rlib` が見つからない事象を解消できな
-# かった（fandhe-core は fandhe-gallery の依存クレートでもあるため、直前の
-# ステップ（build-aab.sh の `-p fandhe-gallery -o <jniLibs dir>` 呼び出し）が
-# メインの `target/` に対して行った処理の影響を受けていると推測されるが、
-# CI runner 環境でしか再現せず、cargo・cargo-ndk 側の詳細な原因は
-# 特定できていない）。
-#
-# 対策として、本スクリプトの release 検証ビルドはメインの `target/` を一切
-# 共有せず、`--target-dir` で専用ディレクトリ（`target/android-verify`）を
-# 指定する。build-aab.sh・build-android.sh 等の他ステップの cargo 呼び出しが
-# 一切触れないディレクトリのため、cargo の uplift 挙動（他ステップの呼び出し
-# 内容に左右される）に依存せず、本スクリプト自身が要求した `-p` 対象の
-# ビルド結果のみが確実に uplift された状態で存在する（ローカル再現で確認済み）。
-# 初回実行時は実コンパイルが発生する分コストが増えるが（fandhe-gallery は
-# eframe/egui 等の重い依存を含むため数分規模）、本スクリプトを繰り返し実行する
-# 限りは `target/android-verify` 自体がキャッシュとして機能し、2 回目以降は
-# 通常の fresh 判定で高速に完了する（冪等性は保たれる）。
+# release 検証ビルドはメインの `target/` を共有せず、`--target-dir` で専用ディレクトリ
+# （`target/android-verify`）に隔離する。CI で `target/<triple>/release/libfandhe_core.rlib` が見つからない
+# 事象があり（fandhe-core は fandhe-gallery の依存でもあり、直前の build-aab.sh の呼び出しが `target/` に
+# 行った処理の影響と推測されるが、CI でしか再現せず原因は未特定）、他ステップの cargo 呼び出しが触れない
+# ディレクトリなら本スクリプトが要求した `-p` 対象のビルド結果だけが確実に uplift されるため。
+# 初回は実コンパイルで数分かかるが（fandhe-gallery は eframe/egui 等の重い依存を含む）、
+# 2 回目以降は `target/android-verify` がキャッシュとして機能し、冪等性は保たれる。
 verify_target_dir="${repo_root}/target/android-verify"
 
 # --- cargo-ndk 呼び出し（全 package を単一呼び出しで --lib ビルド） ---
 # 対象 ABI を一括ビルド（-t 複数指定）し、その後 triple ごとに成果物の存在を検証する。
-# `fandhe-core` と `fandhe-gallery` を同一 cargo 呼び出しの `-p` root unit として
-# 一緒にビルドする（package ごとに呼び出しを分けない。上記 `--target-dir` 隔離が
-# 主対策のため必須ではなくなったが、cargo-ndk への呼び出し回数を減らせるため維持する）。
+# `fandhe-core` と `fandhe-gallery` を同一 cargo 呼び出しの `-p` root unit として一緒にビルドする
+# （cargo-ndk の呼び出し回数を減らすため）。
 # --no-build のときはビルドも成果物の存在検証も行わない（ABI 別の CI ジョブが行う。冒頭コメント参照）。
 if [ "${no_build}" -eq 0 ]; then
   declare -a cargo_ndk_args=()
@@ -225,19 +171,10 @@ if [ "${no_build}" -eq 0 ]; then
   cargo ndk "${cargo_ndk_args[@]}"
 
   # --- 成果物検証（存在のみ） ---
-  # 上の `cargo ndk ... build` は set -euo pipefail 下で実行されており、
-  # ビルドが失敗すれば非 0 で exit してこの行には到達しない。したがって
-  # ここに到達した時点で cargo 自身が「今回の呼び出しで成果物が有効である」ことを
-  # 保証済みであり、本スクリプトが独自に鮮度（mtime）を再検証する必要はない。
-  #
-  # 過去の実装は「ビルド開始直前に作成したマーカーより成果物の mtime が新しいか」
-  # を追加で検証していたが、ソース差分がなく cargo-ndk 呼び出しが実質 no-op
-  # （リンクのみで既存 .rlib の mtime を更新しない）で完了するケースで、
-  # 有効な成果物が存在するにもかかわらず -nt 比較が失敗し、ウォームな
-  # ローカル再実行やキャッシュ有効な CI リトライで偽陽性の失敗を起こしていた
-  # （冪等性の要件（本ファイル冒頭コメント参照）に反する）。cargo の終了コードで
-  # 実行成否を判定できるため、ここでの検証は「期待するパスに成果物が存在するか」
-  # のみに絞る（`--target-dir` 隔離により、上記の uplift 欠落問題自体を踏まない）。
+  # ここに到達した時点で、set -euo pipefail 下の `cargo ndk ... build` が成功しており成果物は有効。
+  # 鮮度（mtime）は再検証しない: cargo-ndk がリンクのみの実質 no-op で既存 .rlib の mtime を更新しない
+  # とき、-nt 比較が偽陽性で失敗し、ウォームなローカル再実行や CI リトライが落ちる（冪等性に反する）。
+  # 検証は「期待するパスに成果物が存在するか」だけに絞る。
   for package in ${packages}; do
     lib_name="lib${package//-/_}"
     artifact_suffixes="${package_artifact_suffixes[${package}]}"
@@ -255,7 +192,7 @@ else
   log "--no-build: cargo を呼ばず、${jnilibs_dir} の .so だけを検査します"
 fi
 
-# --- 固定シンボルの書き出し検証（Issue #1165） ---
+# --- 固定シンボルの書き出し検証 ---
 # `android_main`（android-activity が探す）と `Java_com_fandhe_platform_*`（JNI）は、cdylib を作る
 # fandhe-gallery の依存 rlib（機能 crate・fandhe-platform-android）が持つ。rlib のシンボルが
 # cdylib へ書き出されないと、起動時に UnsatisfiedLinkError / android_main 未解決で落ちるため、
@@ -299,9 +236,8 @@ done
 log "完了: ${triples}"
 
 # --- .aab 検証（--aab 指定時のみ） -------------------------------------------
-# build-aab.sh が生成した未署名 .aab に対する独立した事後検証。上記の cargo-ndk
-# ループとは異なるプロセス（Gradle）が生成した成果物を対象とするため、ここまでの
-# rlib/so 検証とは節を分けて実行する。
+# build-aab.sh が生成した .aab に対する独立した事後検証。上記の cargo-ndk ループとは別プロセス
+# （Gradle）が生成した成果物が対象のため、rlib/so 検証とは節を分ける。
 if [ "${aab}" -eq 1 ]; then
   gradle_project_dir="${repo_root}/platforms/android"
   aab_path="${gradle_project_dir}/app/build/outputs/bundle/release/app-release.aab"
@@ -312,17 +248,11 @@ if [ "${aab}" -eq 1 ]; then
   fi
   log ".aab 存在確認 OK: ${aab_path}"
 
-  # build-aab.sh と同じ SIGPIPE 対策（unzip -l | grep は set -o pipefail 下で
-  # grep が先に終了すると unzip 側が SIGPIPE で終了しうるため、一覧をいったん
-  # 変数へ capture してから照合する）。
-  #
-  # さらに、capture 後の照合であっても `printf '%s\n' "${var}" | grep -q ...` の
-  # 形は同じ問題を再発させる（scripts/android/build-aab.sh で発覚した CI 実障害。
-  # Issue #236 PR #498 レビュー指摘。詳細は build-aab.sh 側のコメント参照）:
-  # `grep -q` が最初の一致で読み取りを止めると上流の `printf` が SIGPIPE を受けて
-  # 非 0 終了し、`set -o pipefail` 下ではパイプ全体の終了ステータスがそれに
-  # 引きずられて偽陰性になる。ここでは here-string（`<<<`）で変数を直接渡し、
-  # パイプを経由させないことで同じ再発を防ぐ。
+  # build-aab.sh と同じ SIGPIPE 対策。`unzip -l | grep` は pipefail 下で grep が先に終了すると
+  # unzip が SIGPIPE で終了しうるため、一覧をいったん変数へ capture してから照合する。capture 後も
+  # `printf '%s\n' "${var}" | grep -q` のパイプは、grep -q の早期終了で上流の printf が SIGPIPE を受けて
+  # 非 0 終了し、pipefail で偽陰性になる（詳細は build-aab.sh）。here-string（`<<<`）で変数を
+  # 直接渡し、パイプを経由させない。
   if command -v unzip >/dev/null 2>&1; then
     aab_listing="$(unzip -l "${aab_path}")"
   elif command -v python3 >/dev/null 2>&1; then

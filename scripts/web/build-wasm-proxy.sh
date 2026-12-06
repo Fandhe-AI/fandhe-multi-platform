@@ -1,28 +1,21 @@
 #!/usr/bin/env bash
-# TASK-1.2（REQ-1 / M2）: fandhe-gallery の wasm32 ビルド → wasm-bindgen → 検証用
-# 配信ディレクトリ（web/dist）組み立てを行う冪等スクリプト。
-#
+# build-wasm-proxy.sh: fandhe-gallery の wasm32 ビルド → wasm-bindgen → 検証用配信ディレクトリ（web/dist）
+# 組み立てを行う冪等スクリプト（TASK-1.2 / REQ-1）。
 # scripts/android/setup-android-env.sh と同様の作法（set -euo pipefail・冪等）に揃える。
 #
-# TASK-10.1（REQ-10 / M3、Issue #218）: CJK フォント（Noto Sans JP）はシステムフォントへの
-# 依存をやめ、`crates/fandhe-fonts` にリポジトリ同梱済みの資産（SHA-256 等は
-# crates/fandhe-fonts/assets/README.md 参照）から dist/fonts/ へコピーする。
-# native 分岐（`fandhe-render-egui` の `cfg(not(target_arch = "wasm32"))`）は
-# `include_bytes!` で直接埋め込むが、wasm32 は配信サイズ（REQ-4 の 3MB 基準）と
-# 衝突するため埋め込まず、本スクリプトによる `fonts/` への配置 + `fandhe` の `src/entry/web.rs` の
-# `fetch` で自己完結させる（crates/fandhe/src/entry/web.rs のモジュールコメント参照）。
+# CJK フォント（Noto Sans JP）はシステムフォントに依存せず、`crates/fandhe-fonts` にリポジトリ同梱済みの
+# 資産（SHA-256 等は crates/fandhe-fonts/assets/README.md 参照）から dist/fonts/ へコピーする（TASK-10.1）。
+# native 分岐（`fandhe-render-egui` の `cfg(not(target_arch = "wasm32"))`）は `include_bytes!` で
+# 埋め込むが、wasm32 は配信サイズ（REQ-4 の 3MB 基準）と衝突するため埋め込まず、`fonts/` への配置 +
+# `fandhe` の `src/entry/web.rs` の `fetch` で自己完結させる（crates/fandhe/src/entry/web.rs のモジュールコメント参照）。
 #
 # 使い方: scripts/web/build-wasm-proxy.sh
-#   環境変数 FANDHE_PROXY_CJK_FONT でコピー元フォントパスを上書きできる
-#   （検証用途。未設定時は同梱資産を使う）。
+#   環境変数 FANDHE_PROXY_CJK_FONT でコピー元フォントパスを上書きできる（検証用途。未設定時は同梱資産を使う）。
 #
-# TASK-4.5（REQ-4 / M4、Issue #235）: PoC-5 の性能計測（配信サイズ/TTI/フレームタイム）は
-# ヘッドレス Chrome + debug wasm による簡易値であり、REQ-4 受け入れ基準は実機・実 CDN
-# 配信での再計測を要求する。再計測には release + wasm-opt 最適化を経た成果物が要る
-# （debug 成果物は配信サイズが最適化後より大きく、基準（3MB 以内）との比較材料にならない）。
-# `FANDHE_WASM_RELEASE=1` を指定すると release ビルド → wasm-bindgen → `wasm-opt -Os`
-# の経路で dist/ を組み立てる。既定（未設定）では従来どおり debug 経路を維持し、
-# 開発時のビルド速度を優先する（後方互換）。
+# REQ-4 受け入れ基準は実機・実 CDN 配信での配信サイズ再計測を要求し、それには release + wasm-opt 最適化を経た
+# 成果物が要る（debug 成果物は最適化後より大きく、基準（3MB 以内）との比較材料にならない。TASK-4.5）。
+# `FANDHE_WASM_RELEASE=1` を指定すると release ビルド → wasm-bindgen → `wasm-opt -Os` の経路で dist/ を
+# 組み立てる。既定（未設定）は debug 経路で、開発時のビルド速度を優先する。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -80,9 +73,8 @@ if [[ -f "${font_src}" ]]; then
   cp "${font_src}" "${dist_dir}/fonts/${font_dist_name}"
   echo "[build-wasm-proxy] CJK フォントを配置した: ${font_src} -> ${dist_dir}/fonts/${font_dist_name}"
 else
-  # TASK-10.1 で同梱資産が既定の取得元になったため、見つからないのは
-  # 「同梱資産が壊れている／FANDHE_PROXY_CJK_FONT の指定ミス」であり、
-  # 既定フォントへ黙って続行せず失敗させる（A08 整合性・気づかない tofu 化の防止）。
+  # 同梱資産が既定の取得元のため、見つからないのは「同梱資産が壊れている／FANDHE_PROXY_CJK_FONT の
+  # 指定ミス」であり、既定フォントへ黙って続行せず失敗させる（A08 整合性・気づかない tofu 化の防止）。
   echo "[build-wasm-proxy] エラー: CJK フォントが見つからない（${font_src}）" >&2
   exit 1
 fi

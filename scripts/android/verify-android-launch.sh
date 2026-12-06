@@ -1,39 +1,26 @@
 #!/usr/bin/env bash
-# TASK-1.6（REQ-1 / M4、Issue #230）: Android 実機（Pixel 10a）または
-# エミュレータでの起動確認スクリプト。
+# verify-android-launch.sh: Android 実機（Pixel 10a）またはエミュレータでの起動確認（TASK-1.6 / REQ-1）。
 #
-# 位置づけ: TASK-1.5（#43〜#46）が確立した cargo-ndk クロスビルド・
-# GameActivity 方式の Vulkan バックエンド（crates/fandhe/src/entry/android.rs、
-# TASK-9.3-S1 / #242 で NativeActivity から確定）を、実機/エミュレータへ実際に
-# インストール・起動し、REQ-1 受け入れ基準
-# 「Android NDK・cargo-ndk を用いたクロスビルドが成立し、実機またはエミュレータで
-# 起動する」を実証する。
+# cargo-ndk クロスビルドと GameActivity 方式の Vulkan バックエンド
+# （crates/fandhe/src/entry/android.rs）を実機/エミュレータへインストール・起動し、REQ-1 受け入れ基準
+# 「Android NDK・cargo-ndk を用いたクロスビルドが成立し、実機またはエミュレータで起動する」を実証する。
+# - `.aab` のインストール検証は対象外（verify-aab-install.sh）。debug APK（gradle :app:assembleDebug）を使う。
+#   debug APK は自動でデバッグ署名され `adb install` 可能だが**配布成果物ではない**（A05。release 署名・
+#   ストア提出経路には触れない）。
+# - jniLibs（.so）は release ビルド（cargo ndk --release）を使い、クロスビルド確認と同一条件にする。
 #
-# sub-issue 間のスコープ境界（重要）:
-#   - `.aab` の実機/エミュレータへのインストール検証は TASK-11.3（#246）のスコープ。
-#     本スクリプトは debug APK（gradle :app:assembleDebug）を使う。debug APK は
-#     自動でデバッグ署名され `adb install` 可能だが、**配布成果物ではない**
-#     （A05 対策。release 署名（TASK-11.2-S3）・ストア提出経路には触れない）。
-#   - jniLibs（.so）は release ビルド（cargo ndk --release）を使用し、
-#     TASK-1.5 の成果物と同一条件で確認する。
+# 呼び出し元: ローカル開発者（人間担当: 実機の USB 接続・USB デバッグ許可・画面の目視確認）。
+# 実機接続が前提のため CI には組み込まない。
+# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・cargo-ndk 導入済み）。
 #
-# 呼び出し元: ローカル開発者（人間担当: 実機の USB 接続・USB デバッグ許可・
-# 画面の目視確認）が直接実行する。CI 組み込みは行わない（実機接続が前提のため、
-# ci.md の CI 制約とも独立）。
-#
-# 前提: scripts/android/setup-android-env.sh 実行済み（JDK・SDK・NDK・Gradle・
-# cargo-ndk 導入済み）。
-#
-# 環境変数インターフェース（build-aab.sh の FANDHE_ANDROID_* と同じ設計方針）:
-#   FANDHE_ANDROID_SERIAL   既定: 空（`adb devices` で 1 台のみ接続されている前提）。
-#                           複数台接続時にどの端末を対象にするか指定する
-#                           （`adb -s <serial>`）。値はログへ出力しない
-#                           （個体識別子の記載禁止・security.md 準拠）。
-#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機（Pixel 10a）向けの単一 ABI）。
+# 環境変数（build-aab.sh の FANDHE_ANDROID_* と同じ方針）:
+#   FANDHE_ANDROID_SERIAL   既定: 空（`adb devices` で 1 台だけ接続されている前提）。
+#                           複数台接続時の対象端末（`adb -s <serial>`）。値はログへ出力しない
+#                           （個体識別子の記載禁止・security.md）。
+#   FANDHE_ANDROID_ABIS     既定: "arm64-v8a"（実機 Pixel 10a 向けの単一 ABI）。
 #                           cargo-ndk へ渡す ABI 一覧（空白区切り）。
-#   FANDHE_ANDROID_KEEP_APP 既定: 空（起動確認後に adb uninstall する）。
-#                           非空を指定すると検証端末に debug アプリを残置する
-#                           （繰り返し検証時の再インストール省略用）。
+#   FANDHE_ANDROID_KEEP_APP 既定: 空（起動確認後に adb uninstall する）。非空なら検証端末に
+#                           debug アプリを残置する（繰り返し検証時の再インストール省略用）。
 #
 # 使い方: scripts/android/verify-android-launch.sh
 set -euo pipefail
@@ -107,10 +94,8 @@ if [ -z "${device_lines}" ]; then
   再実行してください。"
 fi
 
-# unauthorized 判定は device_count（有効な device 状態の端末数）を見てから行う。
-# 複数台接続時、他に 1 台でも device 状態の端末があれば検証は続行可能なため、
-# unauthorized の存在だけで即 fail にはしない（有効な端末があるのに検証をブロック
-# しないための fail-safe の精緻化）。
+# unauthorized 判定は device_count（有効な device 状態の端末数）を見てから行う。複数台接続時に
+# 他に device 状態の端末が 1 台でもあれば検証は続行できるため、unauthorized の存在だけで即 fail にしない。
 device_count="$(printf '%s\n' "${device_lines}" | grep -c "device$" || true)"
 
 if [ "${device_count}" -lt 1 ] && printf '%s\n' "${device_lines}" | grep -q "unauthorized"; then
@@ -127,11 +112,10 @@ if [ "${device_count}" -lt 1 ]; then
   端末側のダイアログ承認・USB 接続状態を確認してください。"
 fi
 
-# FANDHE_ANDROID_SERIAL 指定時は「device 状態の端末が 1 台以上ある」だけでは
-# 不十分（指定シリアルとは別の端末が device 状態であるだけで検出をすり抜け、
-# 後段の adb_cmd 実行時に初めて失敗しうるため）。`adb devices` の出力を
-# シリアル単位で照合し、指定シリアルそのものが device 状態であることを
-# 明示的に確認する（値はログへ出力しない。security.md 準拠）。
+# FANDHE_ANDROID_SERIAL 指定時は「device 状態の端末が 1 台以上ある」だけでは不十分
+# （指定シリアルとは別の端末が device 状態なだけで検出をすり抜け、後段の adb_cmd で初めて失敗しうる）。
+# `adb devices` の出力をシリアル単位で照合し、指定シリアルそのものが device 状態であることを
+# 確認する（値はログへ出力しない。security.md）。
 if [ -n "${serial}" ]; then
   serial_state="$(printf '%s\n' "${device_lines}" | awk -v s="${serial}" '$1 == s { print $2 }')"
   if [ -z "${serial_state}" ]; then
@@ -181,10 +165,8 @@ for abi in "${abi_list[@]}"; do
 done
 
 # --- フェーズ 4: APK 生成（debug、起動確認専用） ------------------------------
-# debug ビルドタイプは自動デバッグ署名されるため adb install 可能。
-# .aab のインストール検証は TASK-11.3（#246）のスコープであり、ここでは
-# 「起動確認」という目的に対して最短経路の debug APK を用いる（A05 注意点は
-# 上記スクリプト冒頭コメント参照）。
+# debug ビルドタイプは自動デバッグ署名されるため adb install 可能。「起動確認」という目的に
+# 最短経路の debug APK を用いる（A05 注意点は冒頭コメント参照）。
 abi_csv="$(IFS=,; echo "${abi_list[*]}")"
 fandhe_gen_gallery
 log "gradle -p ${gradle_project_dir} :app:assembleDebug -PfandheAndroidAbis=${abi_csv}"
@@ -216,9 +198,8 @@ done
 # 試行する（未インストール時は no-op、エラーは無視してよい）。
 adb_cmd uninstall "${application_id}" >/dev/null 2>&1 || true
 
-# logcat をここでクリアし、以降の起動判定（フェーズ 6(b)）を「今回の起動」に
-# スコープする（クリアせず末尾 N 行だけを見る方式だと、無関係な既存アプリの
-# クラッシュ痕跡が残っていた場合に誤検知しうるため）。
+# logcat をここでクリアし、以降の起動判定（フェーズ 6(b)）を「今回の起動」にスコープする
+# （末尾 N 行だけを見る方式だと、無関係な既存アプリのクラッシュ痕跡を誤検知しうるため）。
 adb_cmd logcat -c
 
 log "adb install -r ${apk_path}"
@@ -241,14 +222,12 @@ fi
 log "  - プロセス生存確認 OK（pid=${pid}）"
 
 # (b) logcat 内のクラッシュ痕跡確認
-# `logcat -c`（上記フェーズ 5）で当該起動以降のログのみに絞ってあるため、
-# 無関係な既存プロセスの過去のクラッシュ痕跡を拾わない。`--pid` は minSdk 24 で
-# 対応済みの adb logcat オプションのため、当該 pid のログのみへさらに絞る。
-# Vulkan/NDK バックエンド（crates/fandhe-render-egui/src/launch.rs の Android 経路）で起こりやすいネイティブ
-# クラッシュ（SIGSEGV 等）は "abort" という語を含まない tombstone 行になりうるため、
-# debuggerd が出力する "Fatal signal" 行・代表的なシグナル名も検出対象に含める
-# （直前の (a) プロセス生存確認が既にプロセス終了ケースの大半をカバーしているため、
-# 本チェックはあくまで defense-in-depth であり、これで全網羅を保証するものではない）。
+# `logcat -c`（フェーズ 5）で当該起動以降のログに絞ってあり、`--pid`（minSdk 24 で対応済み）で
+# さらに当該 pid のログだけにする。Vulkan/NDK バックエンド
+# （crates/fandhe-render-egui/src/launch.rs の Android 経路）のネイティブクラッシュ（SIGSEGV 等）は
+# "abort" を含まない tombstone 行になりうるため、debuggerd の "Fatal signal" 行・代表的なシグナル名も
+# 検出対象にする。(a) のプロセス生存確認が大半をカバーするため、本チェックは defense-in-depth であり
+# 全網羅は保証しない。
 crash_log="$(adb_cmd logcat -d --pid="${pid}" 2>/dev/null | grep -iE "FATAL EXCEPTION|tombstone|libc.*abort|Fatal signal|SIGSEGV|SIGABRT|SIGBUS|SIGILL" || true)"
 if [ -n "${crash_log}" ]; then
   fail "logcat にクラッシュ痕跡が見つかりました:
@@ -260,9 +239,8 @@ log "  - logcat クラッシュ痕跡なしを確認 OK"
 # `dumpsys activity activities` は ActivityRecord ヘッダー行と state= 行が
 # 数十行離れているため行数固定の grep -A では捕捉できない。代わりに
 # フォアグラウンド Activity 名を直接含む要約行を対象にする。
-# 要約行のラベルは OS バージョンで異なる（Android 15 以前: `mResumedActivity` /
-# `topResumedActivity`、Android 16: `ResumedActivity:` / `Resumed:`）ため、
-# 両表記を許容する（Issue #566 の Pixel 10a / Android 16 実機確認で判明）。
+# 要約行のラベルは OS バージョンで異なる（Android 15 以前: `mResumedActivity` / `topResumedActivity`、
+# Android 16: `ResumedActivity:` / `Resumed:`）ため、両表記を許容する（Pixel 10a / Android 16 実機で確認）。
 resumed_line="$(adb_cmd shell dumpsys activity activities 2>/dev/null \
   | grep -E "ResumedActivity|^[[:space:]]*Resumed:" || true)"
 if ! printf '%s\n' "${resumed_line}" | grep -q "${application_id}"; then
@@ -279,17 +257,16 @@ screenshot_path="${screenshot_dir}/launch-screenshot.png"
 # 撮影前に画面を点灯させる。
 adb_cmd shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 sleep 1
-# ロック画面表示中は screencap が黒画像を返すため、非空チェックだけでは
-# 無効な証跡を PASS させてしまう（fail-open）。ここは fail-closed とし、
-# 人間がロックを解除してからの再実行を求める（ロック解除は自動化できない）。
+# ロック画面表示中は screencap が黒画像を返し、非空チェックだけでは無効な証跡を PASS させてしまう
+# （fail-open）。ここは fail-closed とし、人間がロックを解除してからの再実行を求める
+# （ロック解除は自動化できない）。
 #
-# `dumpsys window` の KeyguardStateMonitor が出力する `mIsShowing=<true|false>`
-# を明示的に解析し、`false`（ロック解除済み）を確認できた場合だけ撮影へ進む。
-# `mIsShowing` は OS バージョンによって出力されない（Pixel 10a / Android 16 系で
-# 未出力を確認、Issue #801）。その場合は同じ出力中の `mDreamingLockscreen=<true|false>`
-# をフォールバックとして使う（Pixel 10a で 2026-09-07 に動作確認済み。ロック中 true /
-# 解除後 false）。dumpsys の失敗・両フィールドとも不在で値を取得できない場合は
-# 「ロック状態が不明」として fail にする（判定不能を PASS にしない）。
+# `dumpsys window` の KeyguardStateMonitor が出力する `mIsShowing=<true|false>` を解析し、
+# `false`（ロック解除済み）を確認できた場合だけ撮影へ進む。`mIsShowing` は OS バージョンによって
+# 出力されない（Pixel 10a / Android 16 系で未出力を確認）。その場合は同じ出力中の
+# `mDreamingLockscreen=<true|false>` をフォールバックに使う（Pixel 10a でロック中 true / 解除後 false を
+# 確認）。dumpsys の失敗・両フィールドとも不在で値を取得できない場合は「ロック状態が不明」として
+# fail にする（判定不能を PASS にしない）。
 keyguard_dump="$(adb_cmd shell dumpsys window 2>/dev/null || true)"
 keyguard_field="mIsShowing"
 keyguard_showing="$(printf '%s\n' "${keyguard_dump}" \

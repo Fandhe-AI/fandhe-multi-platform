@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 成果物（APK / .app）に、選ばなかった機能の宣言が 0 件であることを検査する薄い入口。
 #
-# 対応: REQ-21 / TASK-21.3（Issue #1178）。判定の本体は `cargo fandhe verify-scope`
+# 対応: REQ-21 / TASK-21.3。判定の本体は `cargo fandhe verify-scope`
 # （crates/cargo-fandhe/src/scope.rs）。ここは成果物から外部ツールの出力を集めて渡すだけ。
 # 呼び出し元: 開発者のローカル、および最小アプリ側の CI。本体の必須 CI には載せない
 # （判定ロジックは `cargo test -p cargo-fandhe` が守る）。

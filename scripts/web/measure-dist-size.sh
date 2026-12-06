@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# TASK-4.5（REQ-4 / M4、Issue #235）: build-wasm-proxy.sh（FANDHE_WASM_RELEASE=1）が
-# 組み立てた web/dist の brotli 圧縮後サイズを集計する。
+# measure-dist-size.sh: build-wasm-proxy.sh（FANDHE_WASM_RELEASE=1）が組み立てた web/dist の
+# brotli 圧縮後サイズを集計する（TASK-4.5 / REQ-4）。
 #
-# REQ-4 受け入れ基準の「配信サイズ 3MB 以内」は wasm 本体（fandhe_gallery_bg.wasm +
-# fandhe_gallery.js + index.html）を対象とし、fonts/（TASK-10.1 の CJK フォント同梱）は
-# 別枠として扱う（TASK-10.2 / Issue #245 のフォント同梱影響計測で本スクリプトを再利用する
-# 前提のため、wasm 単体と fonts 込み合計を分離して出力する）。
+# REQ-4 受け入れ基準の「配信サイズ 3MB 以内」は wasm 本体（fandhe_gallery_bg.wasm + fandhe_gallery.js +
+# index.html）を対象とし、fonts/（TASK-10.1 の CJK フォント同梱）は別枠として扱う（フォント同梱影響の計測
+# （TASK-10.2）で本スクリプトを再利用するため、wasm 単体と fonts 込み合計を分離して出力する）。
 #
 # サイズは実行環境（CPU・回線）に依存しない確定値であり、TTI・フレームタイムのような
 # 実機差のある計測値とは性質が異なる（検証記録は非公開）。

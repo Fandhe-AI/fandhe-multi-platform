@@ -1,28 +1,22 @@
 #!/usr/bin/env bash
-# CI の `cargo test` job で GNU ld が desktop_render（fandhe-render-egui、GUI 依存の
-# 大量 rlib を静的リンクするテストバイナリ）のリンク時に OOM killer に kill される
-# 事象（親 Issue #630）を、rust-toolchain.toml 固定の rustc 1.88.0 に同梱される
-# rust-lld（`<sysroot>/lib/rustlib/<host>/bin/gcc-ld/ld.lld`）へ切り替えて回避する
-# ための RUSTFLAGS 算出・検証スクリプト（Issue #631）。
+# lld-rustflags.sh: CI の `cargo test` job で GNU ld が desktop_render（fandhe-render-egui、GUI 依存の大量 rlib を
+# 静的リンクするテストバイナリ）のリンク時に OOM killer に kill される事象を、rust-toolchain.toml 固定の
+# rustc に同梱される rust-lld（`<sysroot>/lib/rustlib/<host>/bin/gcc-ld/ld.lld`）へ切り替えて回避するための
+# RUSTFLAGS 算出・検証スクリプト。system lld / clang は追加導入しない（toolchain 同梱の rust-lld なら
+# 追加インストール不要で、toolchain と同じ供給元でバージョンが固定される）。
 #
-# system lld / clang は追加導入しない。toolchain 同梱の rust-lld なら追加インストール
-# 不要かつ toolchain と同じ供給元でバージョンが固定される。
-#
-# 重要な落とし穴（実測で確認済み）: `-C link-arg=-fuse-ld=lld` を単独で渡すと、
-# lld が見つからない環境では collect2 が `[cannot find ld]` を出しつつ
-# GNU ld へ黙って fallback してリンクが成功してしまう。「ビルドが通った」ことは
+# 重要な落とし穴: `-C link-arg=-fuse-ld=lld` を単独で渡すと、lld が見つからない環境では collect2 が
+# `[cannot find ld]` を出しつつ GNU ld へ黙って fallback してリンクが成功する。「ビルドが通った」ことは
 # lld 使用の証拠にならないため、`--verify-link` モードで fail-closed に機械検証する。
 #
 # 使い方（ローカル）:
 #   RUSTFLAGS="$(bash scripts/build/lld-rustflags.sh)" cargo test -p fandhe-render-egui --test desktop_render --no-run
-#
-# 使い方（CI・.github/workflows/ci.yml の test job から呼ばれる想定）:
+# 使い方（CI。.github/workflows/ci.yml の test job から呼ばれる）:
 #   bash scripts/build/lld-rustflags.sh            # RUSTFLAGS の値を stdout へ出力
 #   bash scripts/build/lld-rustflags.sh --verify-link  # lld が実際に使われることを検証
 #
-# 将来的な撤去について: rustc 1.90 以降は x86_64-unknown-linux-gnu の既定リンカが
-# lld になる予定のため、ランナーの toolchain を 1.90 以上へ上げた時点で本スクリプトと
-# ci.yml 側の呼び出しステップは撤去してよい。
+# 撤去: rustc 1.90 以降は x86_64-unknown-linux-gnu の既定リンカが lld になる予定のため、ランナーの
+# toolchain を 1.90 以上へ上げた時点で本スクリプトと ci.yml 側の呼び出しステップは撤去してよい。
 set -euo pipefail
 
 mode="${1:-}"

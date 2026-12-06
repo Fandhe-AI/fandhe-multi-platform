@@ -7,7 +7,7 @@
 # - `--jnilibs` の成功経路では fandhe-core だけをビルドし、fandhe-gallery を作り直さない
 # - `--jnilibs` の失敗経路（ディレクトリ・ABI 別の .so・固定シンボル・llvm-nm・fandhe-core の
 #   rlib の欠け、`--release` なし、値なし）がどれも非 0 で終わる（fail-closed）
-# - 省略時は従来どおり fandhe-gallery も専用の target-dir で作り直す
+# - 省略時は fandhe-gallery も専用の target-dir で作り直す
 # - FANDHE_ANDROID_ABIS（scripts/android/lib/abis.sh で解決）で対象 ABI を絞れ、未知の値・空では
 #   3 ABI に倒れる。jniLibs・.aab に対象外の ABI があれば失敗する（検証がビルドより狭くならない）
 # - `--no-build` は cargo を呼ばずに jniLibs の .so（と `--aab`）だけを検査し、欠けでは失敗する
@@ -247,7 +247,7 @@ run_case --release --jnilibs
 assert_eq "ケース 10b: 値なしは終了コード 1" "1" "${rc}"
 assert_contains "ケース 10b: 理由を出す" "${out}" "ディレクトリを指定してください"
 
-# --- ケース 11: 省略時は従来どおり fandhe-gallery も作り直して検査する ---
+# --- ケース 11: 省略時は fandhe-gallery も作り直して検査する ---
 run_case --release
 assert_eq "ケース 11: 終了コード 0" "0" "${rc}"
 cargo_log="$(cat "${FAKE_CARGO_LOG}")"

@@ -6,7 +6,7 @@
 # - so: 対象 ABI の .so だけを jniLibs へ作り、Gradle を呼ばない（CI の ABI 別のジョブ）
 # - package: cargo を呼ばず、jniLibs を消さずに Gradle で .aab を組み立てる（CI の組み立てのジョブ）。
 #   jniLibs が無い・ABI の .so の欠け・対象外の ABI のディレクトリでは Gradle の前に失敗する
-# - all（既定）: 従来どおり cargo と Gradle を続けて呼ぶ。不明な値は拒否する
+# - all（既定）: cargo と Gradle を続けて呼ぶ。不明な値は拒否する
 # 実物の cargo-ndk・Gradle での動作は CI の android クロスビルドで確かめる。
 # assert_eq / assert_contains 様式・jq 非依存の方針を measure-frame-drop-rate-test.sh に揃える。
 #

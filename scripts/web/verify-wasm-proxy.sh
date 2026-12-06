@@ -41,9 +41,8 @@ echo "[verify-wasm-proxy] python3 -m http.server ${port} --bind ${host} (${dist_
 server_pid=$!
 
 # サーバー起動待ち（固定 sleep ではなくポート応答をポーリング）。
-# タイムアウトしてもそのまま chromium を起動すると、接続失敗のまま
-# headless chromium が exit 0 を返すことがあり「見かけ上の成功」が生じる
-# （Bugbot 指摘: サーバー起動未確認のまま検証完了扱いになる不整合の是正）。
+# タイムアウトしてもそのまま chromium を起動すると、接続失敗のまま headless chromium が exit 0 を返す
+# ことがあり「見かけ上の成功」が生じる。
 server_ready=0
 for _ in $(seq 1 20); do
   if curl -sf "http://${host}:${port}/index.html" >/dev/null 2>&1; then
@@ -68,10 +67,9 @@ chromium \
   --screenshot="${out_png}" \
   "http://${host}:${port}/index.html"
 
-# chromium は screenshot 書き込みに失敗しても（例: 出力先ディレクトリへの権限問題）
-# 終了コード 0 を返すことがあり、その場合でも `set -euo pipefail` では検出できず
-# 「見かけ上の成功」のまま完了扱いになってしまう（後段の canvas サイズ検査は
-# PNG の存在を前提にしていないため防げない）。Issue #76 レビュー対応で発見。
+# chromium は screenshot 書き込みに失敗しても（例: 出力先ディレクトリへの権限問題）終了コード 0 を
+# 返すことがあり、その場合でも `set -euo pipefail` では検出できず「見かけ上の成功」のまま完了扱いに
+# なってしまう（後段の canvas サイズ検査は PNG の存在を前提にしていないため防げない）。
 if [[ ! -f "${out_png}" ]]; then
   echo "[verify-wasm-proxy] エラー: スクリーンショットが生成されなかった: ${out_png}" >&2
   exit 1

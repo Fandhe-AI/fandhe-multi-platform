@@ -1,79 +1,63 @@
 #!/usr/bin/env bash
-# workspace 全クレートの `unsafe` 使用状況を一覧化・監査する再現可能スクリプト。
-#
-# 対応: REQ-7 / TASK-7.1（docs/spec/05-tasks.md）。
-# 呼び出し元: 開発者がローカルで直接実行する（`docs/architecture/unsafe-audit.md` の
-# 「監査手順」から参照される）。現時点では CI への組み込みは行っていない
-# （PR 本文の申し送り事項を参照）。
+# unsafe-audit.sh: workspace 全クレートの `unsafe` 使用状況を一覧化・監査する（REQ-7 / TASK-7.1、docs/spec/05-tasks.md）。
+# 呼び出し元: 開発者がローカルで直接実行する（`docs/architecture/unsafe-audit.md` の「監査手順」から参照）。
+# CI には組み込んでいない。
 #
 # 処理内容:
-#   1. `cargo metadata` で workspace メンバーのクレート情報（名前・クレートルート・
-#      対象ディレクトリ）を取得する（jq で構造的にパースし、シェル展開に生入力を渡さない）。
+#   1. `cargo metadata` で workspace メンバーのクレート情報（名前・クレートルート・対象ディレクトリ）を
+#      取得する（jq で構造的にパースし、シェル展開に生入力を渡さない）。
 #   2. 各クレートルート（lib.rs / main.rs / build.rs 等のターゲット src_path）に
-#      `#![forbid(unsafe_code)]` が付与されているか検査する
-#      （FORBID_EXEMPT_CRATES に列挙したクレートは対象外。coding-rust.md が forbid を
-#      求めるのは共通コアのみで、FFI 境界を持つプラットフォーム統合レイヤーは対象外のため、
-#      新規クレート追加時は本リストへ明示的に登録する運用とする）。
-#   3. 各クレートの src/ tests/ examples/ benches/ 配下および crate root 直下の build.rs
-#      から `unsafe` トークンを単語境界一致（grep -w）で検出する。コメント行
-#      （trim 後に `//` から始まる行。`#![forbid(unsafe_code)]` の行を含む）は
-#      「使用箇所」として数えない。
+#      `#![forbid(unsafe_code)]` が付与されているか検査する（FORBID_EXEMPT_CRATES は対象外。
+#      coding-rust.md が forbid を求めるのは共通コアのみで、FFI 境界を持つ統合レイヤーは対象外のため、
+#      新規クレート追加時は本リストへ明示的に登録する）。
+#   3. 各クレートの src/ tests/ examples/ benches/ 配下および crate root 直下の build.rs から
+#      `unsafe` トークンを単語境界一致（grep -w）で検出する。コメント行（trim 後に `//` から始まる行。
+#      `#![forbid(unsafe_code)]` の行を含む）は「使用箇所」として数えない。
 #
 # SAFETY コメントの有無はこのスクリプトでは判定しない。clippy の lint が構文を読んで検査する
 # （workspace の `[workspace.lints]`: `undocumented_unsafe_blocks`・`missing_safety_doc`・
 # `unsafe_op_in_unsafe_fn`、非公開の `unsafe fn` は `clippy.toml` の `check-private-items`。
-# Issue #1269、受け付ける形は docs/architecture/unsafe-audit.md）。行単位の照合は別の文の
+# 受け付ける形は docs/architecture/unsafe-audit.md）。行単位の照合は別の文の
 # SAFETY を借りる穴を塞げないため廃止した。
 #
-# 違反判定（exit 1）:
-#   - クレートルートに `#![forbid(unsafe_code)]` が無い（FORBID_EXEMPT_CRATES 記載クレートを除く）
-#
-# macOS 標準の BSD ツール（sed 等）でも最後まで走ること（#1264）。GNU 専用の書き方を足さない。
-#
-# 出力: クレートごとに forbid 適用有無・unsafe 検出件数・各検出箇所（ファイル:行）を表示し、
-# 最後に集計（forbid 適用クレート数 / 全クレート数、unsafe 総検出件数）を出力する。
+# 違反判定（exit 1）: クレートルートに `#![forbid(unsafe_code)]` が無い（FORBID_EXEMPT_CRATES 記載を除く）。
+# macOS 標準の BSD ツール（sed 等）でも最後まで走ること。GNU 専用の書き方を足さない。
+# 出力: クレートごとの forbid 適用有無・unsafe 検出件数・各検出箇所（ファイル:行）と、最後の集計
+# （forbid 適用クレート数 / 全クレート数、unsafe 総検出件数）。
 set -euo pipefail
 
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." >/dev/null 2>&1 && pwd -P)"
 cd -- "${REPO_ROOT}"
 
-# forbid(unsafe_code) の適用を免除するクレート名の一覧（SSOT）。
-# coding-rust.md の規約上、共通コアには forbid を必須とするが、FFI 境界を持つ
-# プラットフォーム統合レイヤーのクレートは forbid を付けられない想定のため、
-# 該当クレートを追加する際はここへ明示的に登録する（scripts/android/versions.env と
-# 同様に、監査基準の変更を diff で追跡可能にする狙い）。
+# forbid(unsafe_code) の適用を免除するクレート名の一覧（SSOT）。coding-rust.md は共通コアに forbid を
+# 必須とするが、FFI 境界を持つ統合レイヤーは forbid を付けられないため、該当クレートはここへ明示的に
+# 登録する（scripts/android/versions.env と同様に、監査基準の変更を diff で追跡可能にする）。
 #
-# fandhe-swiftui-bridge: クレートルートは forbid 属性ではなく `#![deny(unsafe_code)]`
-# を採用する（`ffi` モジュールのみ `unsafe` を許可し他モジュールは禁止するという
-# 設計上の境界を forbid では表現できないため、
-# docs/architecture/swiftui-bridge-architecture.md §3.1「unsafe 境界の規約」・
-# TASK-3.2-S3 / #60 参照）。forbid ではなく deny を採用している事実を、
-# grep -qF の偶然の一致に頼らずここへ明示的に登録することで正しく反映する
-#
-# fandhe-winit-ime: クレートルートは forbid 属性ではなく `#![deny(unsafe_code)]` を
-# 採用する（`macos_secure_input` モジュールのみ Carbon FFI（SecureEventInput）で
-# `unsafe` が不可避なため、`ImePurpose::Password` の学習・予測変換抑止を代替担保する
-# Issue #586 で追加。fandhe-swiftui-bridge と同じ理由・同じ方式）。
-#
-# fandhe-platform-android: クレートルートは forbid ではなく `#![deny(unsafe_code)]`。
-# `with_activity`（JavaVM と Activity の取得）だけが `unsafe` を許可する（Issue #1166）。
-# fandhe-platform-apple: クレートルートは forbid 属性ではなく `#![deny(unsafe_code)]` を
-# 採用する（`main_thread` モジュールのみ `pthread_main_np` の FFI 宣言と呼び出しで `unsafe` が
-# 不可避なため。fandhe-egui-proxy の `device/ios.rs` から移した 1 組で、TASK-21.2 / Issue #1168）。
-# fandhe-platform-windows: クレートルートは forbid ではなく `#![deny(unsafe_code)]`。
-# `ComInit` の `CoInitializeEx` / `CoUninitialize` の 2 呼び出しだけが `unsafe` を許可する
-# （fandhe-egui-proxy の `windows_notification.rs` から移した 1 組で、TASK-21.4 / Issue #1184）。
-# fandhe-cap-*（機能 crate）: 1 機能ごとに本一覧へ足すと並列の移行作業で衝突するため、名前の接頭辞で扱う
-# （Issue #1183）。ただしクレートルートに `has_forbid_attr` が通す形の
-# forbid 属性が必要（コメント中の言及は数えない）。OS 限定で `deny` へ緩める crate も、他の OS では forbid を保つ。
-# fandhe-gallery: クレートルートは Android のみ `deny(unsafe_code)` で、`android_main`（`#[fandhe::main]` の生成分と
-# 計測専用の 1 関数）の `no_mangle` と debug システムプロパティの読み出しにだけ `#[allow(unsafe_code)]` を付ける
-# （android-activity の固定シンボルは最終成果物の cdylib が持つ必要がある。Issue #1165・#1200）。
-# fandhe: 入口 crate。クレートルートは iOS のみ `deny(unsafe_code)`（それ以外は forbid）。iOS の入力欄の橋渡し
-# （`src/entry/ios_text_input.rs`、ObjC の C ABI と `no_mangle` のコールバック）にだけ SAFETY 付きで `allow` を付ける（Issue #1200）。
-# fandhe-cap-document-scan: クレートルートは iOS・Android のみ `deny(unsafe_code)`（それ以外の OS は
-# forbid）。iOS の FFI（`ios.rs`）と Android の JNI エクスポート（`android.rs`）にだけ SAFETY 付きで
-# `allow` を付ける（機能 crate に OS 実装を持たせるため。TASK-21.3 / Issue #1171）。
+# fandhe-swiftui-bridge: クレートルートは forbid ではなく `#![deny(unsafe_code)]`。`ffi` モジュールのみ
+# `unsafe` を許可し他モジュールは禁止する境界を forbid では表現できないため
+# （docs/architecture/swiftui-bridge-architecture.md §3.1、TASK-3.2-S3）。grep -qF の偶然の一致に
+# 頼らず、deny を採用している事実をここへ明示的に登録する。
+# fandhe-winit-ime: `#![deny(unsafe_code)]`。`macos_secure_input` モジュールのみ Carbon FFI
+# （SecureEventInput）で `unsafe` が不可避なため（`ImePurpose::Password` の学習・予測変換抑止を
+# 代替担保する。fandhe-swiftui-bridge と同じ理由・同じ方式）。
+# fandhe-platform-android: `#![deny(unsafe_code)]`。`with_activity`（JavaVM と Activity の取得）だけが
+# `unsafe` を許可する。
+# fandhe-platform-apple: `#![deny(unsafe_code)]`。`main_thread` モジュールのみ `pthread_main_np` の
+# FFI 宣言と呼び出しで `unsafe` が不可避なため（TASK-21.2）。
+# fandhe-platform-windows: `#![deny(unsafe_code)]`。`ComInit` の `CoInitializeEx` / `CoUninitialize` の
+# 2 呼び出しだけが `unsafe` を許可する（TASK-21.4）。
+# fandhe-cap-*（機能 crate）: 1 機能ごとに本一覧へ足すと並列の移行作業で衝突するため、名前の接頭辞で扱う。
+# ただしクレートルートに `has_forbid_attr` が通す形の forbid 属性が必要（コメント中の言及は数えない）。
+# OS 限定で `deny` へ緩める crate も、他の OS では forbid を保つ。
+# fandhe-gallery: Android のみ `deny(unsafe_code)`。`android_main`（`#[fandhe::main]` の生成分と計測専用の
+# 1 関数）の `no_mangle` と debug システムプロパティの読み出しにだけ `#[allow(unsafe_code)]` を付ける
+# （android-activity の固定シンボルは最終成果物の cdylib が持つ必要がある）。
+# fandhe: 入口 crate。iOS のみ `deny(unsafe_code)`（それ以外は forbid）。iOS の入力欄の橋渡し
+# （`src/entry/ios_text_input.rs`、ObjC の C ABI と `no_mangle` のコールバック）にだけ SAFETY 付きで
+# `allow` を付ける。
+# fandhe-cap-document-scan: iOS・Android のみ `deny(unsafe_code)`（それ以外の OS は forbid）。iOS の FFI
+# （`ios.rs`）と Android の JNI エクスポート（`android.rs`）にだけ SAFETY 付きで `allow` を付ける
+# （機能 crate に OS 実装を持たせるため。TASK-21.3）。
 FORBID_EXEMPT_CRATES=("fandhe" "fandhe-gallery" "fandhe-swiftui-bridge" "fandhe-winit-ime" "fandhe-platform-android" "fandhe-platform-apple" "fandhe-platform-windows")
 
 # 機能 crate（fandhe-cap-*）のクレートルートに有効な forbid 属性があるか。
@@ -83,7 +67,7 @@ FORBID_EXEMPT_CRATES=("fandhe" "fandhe-gallery" "fandhe-swiftui-bridge" "fandhe-
 #   2. `#![cfg_attr(not(target_os = "X"), forbid(unsafe_code))]`
 #   3. `#![cfg_attr(not(any(target_os = "X", target_os = "Y", ..)), forbid(unsafe_code))]`
 # 2・3 は同じファイルに対の `#![cfg_attr(<同じ条件>, deny(unsafe_code))]` が必要
-# （feature 条件や外側属性 `#[..]` で forbid が外れる形を「適用済み」にしないため。#1183）。
+# （feature 条件や外側属性 `#[..]` で forbid が外れる形を「適用済み」にしないため）。
 has_forbid_attr() {
   # 行頭が `#![` の属性を、コメントと空白を除いて 1 属性 1 行にする。
   local attrs
@@ -204,7 +188,7 @@ while IFS=$'\t' read -r pkg_name crate_roots crate_dir; do
   crate_forbid_ok=0
   while IFS= read -r -d $'\x1f' root_path || [ -n "${root_path}" ]; do
     [ -z "${root_path}" ] && continue
-    # 機能 crate は厳格な属性判定のみ。他は従来どおり文字列一致（コメント内の一致は免除登録で扱う）。
+    # 機能 crate は厳格な属性判定のみ。他は文字列一致（コメント内の一致は免除登録で扱う）。
     if [ -f "${root_path}" ] && {
       if [[ "${pkg_name}" == fandhe-cap-* ]]; then
         has_forbid_attr "${root_path}"

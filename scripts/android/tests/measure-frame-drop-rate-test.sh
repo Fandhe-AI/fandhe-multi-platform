@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/android/measure-frame-drop-rate.sh の自己チェック（#647 S3 / Issue #658）。
+# scripts/android/measure-frame-drop-rate.sh の自己チェック。
 #
 # `--parse` のオフライン集計に閉じたケース（実機不要）と、不正パッケージ名で
 # adb を一切呼ばないこと（A03 対策の検証）を assert する。
@@ -118,7 +118,7 @@ if command -v python3 >/dev/null 2>&1; then
   fi
 fi
 
-# --- ケース H: 1 行目が正整数でない不正入力は非 0 終了（P1 レビュー対応） ---
+# --- ケース H: 1 行目が正整数でない不正入力は非 0 終了 ---
 fixture_bad_header="${work_dir}/fixture-bad-header.latency"
 cat >"${fixture_bad_header}" <<'EOF'
 error: no layer found
@@ -160,8 +160,7 @@ assert_eq "ケース J: interval が 0 件は終了コード 1" "1" "${code_j}"
 assert_contains "ケース J: エラーメッセージが出る" "$(cat "${work_dir}/err-j.txt")" "集計可能な presentation 間隔"
 
 # --- ケース K: --layer に制御文字（改行・タブ）を含んでも妥当な JSON になる ---
-# （P1 レビュー対応: json_escape の制御文字未対応 + `awk -v` 自体のエスケープ展開の
-#   二重の不備を、ENVIRON 経由の受け渡し + \uXXXX エスケープで解消したことの確認）
+# （json_escape の制御文字対応と、`awk -v` のエスケープ展開を避ける ENVIRON 経由の受け渡しの確認）
 out_k="$("${target_script}" --parse "${fixture}" --package 'pkg' --layer "$(printf 'line1\nline2\ttab')")"
 if command -v python3 >/dev/null 2>&1; then
   if echo "${out_k}" | python3 -c 'import json,sys; d=json.load(sys.stdin)["apps"][0]; assert d["layer"]=="line1\nline2\ttab", d["layer"]' >/dev/null 2>&1; then
@@ -175,7 +174,7 @@ else
 fi
 
 # --- ケース L: レイヤ allowlist が SurfaceView 標準表記（角括弧・丸括弧）を許容する ---
-# （lib/sf-layer.sh の select_surfaceflinger_layer を直接 source して検証。Medium レビュー対応）
+# （lib/sf-layer.sh の select_surfaceflinger_layer を直接 source して検証）
 # shellcheck source=../lib/sf-layer.sh
 # shellcheck disable=SC1091
 . "${script_dir}/../lib/sf-layer.sh"
@@ -185,9 +184,8 @@ assert_eq "ケース L: SurfaceView[...]#0 形式のレイヤ名を選択でき�
   "Layer 0x1 (SurfaceView[com.example.a/com.example.a.MainActivity]#0)" "${sf_layer_l}"
 
 # --- ケース M: パッケージ名の部分一致で別アプリのレイヤを誤選択しない ---
-# （grep -F の単純部分一致対策。com.example.app に対して .debug / .application が
-#   続く別パッケージのレイヤを候補にせず、境界の合う本来のレイヤのみ選ぶことを検証。
-#   P1 レビュー対応、Issue #658）
+# （grep -F の単純部分一致対策。com.example.app に対して .debug / .application が続く別パッケージの
+#   レイヤを候補にせず、境界の合う本来のレイヤのみ選ぶことを検証）
 sf_list_boundary="$(printf 'Layer 0x1 (SurfaceView[com.example.app.debug/com.example.app.debug.MainActivity]#0)\nLayer 0x2 (SurfaceView[com.example.application/com.example.application.MainActivity]#0)\nLayer 0x3 (SurfaceView[com.example.app/com.example.app.MainActivity]#0)\n')"
 sf_layer_m="$(select_surfaceflinger_layer "${sf_list_boundary}" "com.example.app")"
 assert_eq "ケース M: 部分一致する別パッケージのレイヤを誤選択しない" \
@@ -203,8 +201,7 @@ assert_eq "ケース N: 複数候補は戻り値 3 で fail-closed" "3" "${code_
 
 
 # --- ケース O: "Background for SurfaceView" コンパニオンレイヤを誤って候補にしない ---
-# （Cursor Bugbot High 指摘対応: SurfaceView 優先フィルタがコンパニオンレイヤにも
-#   一致し、複数候補で fail-closed してしまうのを防ぐ、Issue #658）
+# （SurfaceView 優先フィルタがコンパニオンレイヤにも一致し、複数候補で fail-closed してしまうのを防ぐ）
 sf_list_companion="$(printf 'Layer 0x1 (Background for SurfaceView[com.example.app/com.example.app.MainActivity]#0)\nLayer 0x2 (SurfaceView[com.example.app/com.example.app.MainActivity]#0)\n')"
 sf_layer_o="$(select_surfaceflinger_layer "${sf_list_companion}" "com.example.app")"
 assert_eq "ケース O: コンパニオンレイヤを除外し本来の SurfaceView のみ選択する" \
