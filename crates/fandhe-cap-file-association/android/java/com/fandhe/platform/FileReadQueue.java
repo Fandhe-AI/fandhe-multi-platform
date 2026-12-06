@@ -2,7 +2,7 @@ package com.fandhe.platform;
 
 import java.util.ArrayDeque;
 
-// ファイルの関連付け（Issue #451）の本体側の直列キュー。届いた `content:` URI を 1 件ずつ別プロセスの読み手
+// ファイルの関連付けの本体側の直列キュー。届いた `content:` URI を 1 件ずつ別プロセスの読み手
 // （`FileReadService`）へ回し、期限・読み手の終了待ち・回収できない状態を 1 つの状態機械で扱う。
 // 設計の正は docs/architecture/android-file-association-read.md（§4・§5）。
 //
@@ -73,7 +73,7 @@ final class FileReadQueue {
     private long currentId;
     private Object currentUri;
     private String currentName;
-    // 判定で取りやめた要求。読み手の応答を待つ間に期限切れ・死が来ても拒否として確定し、`latest` を変えない（#1738）。
+    // 判定で取りやめた要求。読み手の応答を待つ間に期限切れ・死が来ても拒否として確定し、`latest` を変えない。
     private boolean currentRejected;
 
     FileReadQueue(Host host) {
@@ -234,7 +234,7 @@ final class FileReadQueue {
         }
     }
 
-    /** 処理中の要求を読めずに終えるときの符号。取りやめ済みなら拒否のまま（#1738）。 */
+    /** 処理中の要求を読めずに終えるときの符号。取りやめ済みなら拒否のまま。 */
     private int failure() {
         return currentRejected ? RESULT_REJECTED : RESULT_UNREADABLE;
     }

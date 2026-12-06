@@ -6,10 +6,10 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.StatFs;
 
-// 端末・OS 情報画面（Issue #1306、親 #1131）の Android 実装ヘルパー。Rust の `fandhe-cap-device-info` の
-// `src/android.rs` が JNI の static 呼び出し（`fandhe_platform_android::with_activity_class`、第 1 引数は Activity）で
-// 呼ぶ。Rust の `src/android.rs` が egui スレッドからボタン押下ごとに
-// JNI（`()Ljava/lang/String;`）で 1 回呼ぶ同期 getter で、Java -> Rust の native コールバックは
+// 端末・OS 情報画面の Android 実装ヘルパー。Rust の `fandhe-cap-device-info` の
+// `src/android.rs` が egui スレッドからボタン押下ごとに JNI の static 呼び出し
+// （`fandhe_platform_android::with_activity_class`、第 1 引数は Activity、署名 `(Landroid/content/Context;)Ljava/lang/String;`）で
+// 1 回呼ぶ同期 getter で、Java -> Rust の native コールバックは
 // 無い（no-op スタブ不要）。
 //
 // 戻り値は 4 項目を U+001F（Unit Separator）でつないだ文字列。Rust 側 `from_android` と対で決める:

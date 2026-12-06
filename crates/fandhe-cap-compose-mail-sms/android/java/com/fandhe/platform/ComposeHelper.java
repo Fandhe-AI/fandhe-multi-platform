@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-// メール・SMS 作成画面（Issue #1386、親 #1142）の Android 実装ヘルパー。Rust の `src/android.rs` が
+// メール・SMS 作成画面の Android 実装ヘルパー。Rust の `src/android.rs` が
 // static の `compose(Activity, ...)` を JNI で呼び、結果を `nativeOnComposeResult` で受けて
 // `driver::outcome_from_android_code` で契約の結果へ写像する。Activity ごとの helper は `HELPERS` に持ち、
 // `ComposeLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` / `detach` で知らせる。helper が無い
@@ -36,10 +36,10 @@ import java.util.WeakHashMap;
 // 旧インスタンスの結果も Rust 側 `reset_pending_tracking()` と id 照合で捨てられる。起動の直前に RESUMED・破棄中でないことを見直す（`start`）。
 // 守る範囲: 1 プロセス内の要求順序・嘘の成功の禁止。守らない範囲: 渡した後の送信可否。
 //
-// 添付（Issue #32、メールのみ・1 件）: URL では渡せないため `ACTION_SEND` + `EXTRA_STREAM`
+// 添付（メールのみ・1 件）: URL では渡せないため `ACTION_SEND` + `EXTRA_STREAM`
 // （機能専用の `ComposeMailFileProvider` の content URI）にし、`setSelector(ACTION_SENDTO mailto:)` でメールアプリに絞る。
 // 一時ファイルは `getCacheDir()/compose/<要求ごとの乱数>/<検証済みファイル名>` だけ（`ComposeMailFileProvider` の paths は
-// `compose/` 配下だけに限り、cache-path は配下ディレクトリも許可する。共有の `${applicationId}.compose` からは外した）。同名でも URI が毎回異なる。
+// `compose/` 配下だけに限り、cache-path は配下ディレクトリも許可する）。同名でも URI が毎回異なる。
 // 書き込み前に `compose/` のうち 10 分より古い要求ディレクトリだけを回収し、直近の要求の添付は残す
 // （受け手が使用中の前回 URI を壊さない）。書き込み失敗と startActivity の例外では自要求のディレクトリ
 // だけをその場で消し、前回の添付には触れない。HANDED_OFF では受け手が後から読むため残す

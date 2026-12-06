@@ -11,7 +11,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.SystemClock;
 
-// 気圧・照度・近接センサー画面（Issue #611、親 #123）の Android 実装ヘルパー。Activity ごとに 1 つ、
+// 気圧・照度・近接センサー画面の Android 実装ヘルパー。Activity ごとに 1 つ、
 // `EnvironmentSensorsLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ
 // （Rust の `fandhe-cap-environment-sensors`（`src/android.rs`）が egui スレッドから static の `start` / `read` / `stop`
 // （第 1 引数は Activity）を同期 JNI で呼ぶ。継続配信型のため要求 id・RequestSlot は使わない）。

@@ -36,7 +36,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// 書類スキャン（Issue #1125、親 #145 の b-android、#1257）の Android 実装ヘルパー。範囲は ML Kit Document Scanner
+// 書類スキャンの Android 実装ヘルパー。範囲は ML Kit Document Scanner
 // （Google Play services 提供の撮影 UI）を出し、返った 1 ページ目を長辺 2048 以下の JPEG にして Rust へ返すこと。
 // 利用者の `MainActivity` には何も書かせない。Rust の `src/android.rs` が static の
 // `scan(Activity, id, maxBytes)` を JNI で呼び、結果を `nativeOnDocumentScanResult` で受けて

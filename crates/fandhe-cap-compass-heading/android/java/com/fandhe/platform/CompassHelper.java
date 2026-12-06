@@ -11,7 +11,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.SystemClock;
 
-// 方位（コンパス）画面（Issue #1406、親 #1154）の Android 実装ヘルパー。Activity ごとに 1 つ、`CompassLifecycle`
+// 方位（コンパス）画面の Android 実装ヘルパー。Activity ごとに 1 つ、`CompassLifecycle`
 // （`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ（Rust の `fandhe-cap-compass-heading`
 // （`src/android.rs`）が egui スレッドから static の `start` / `read` / `stop`（第 1 引数は Activity）を同期 JNI で呼ぶ）。
 // helper が無い（生成前・破棄後）要求は成功にも待ちにもせず、`start` は失敗・`read` は購読喪失（READ_LOST）で確定する。
