@@ -1,17 +1,17 @@
 //! Android 向けバックグラウンド送信実装。
 //! `crates/fandhe-cap-background-upload/src/driver.rs` の `platform_background_upload` の Android 経路から呼ばれる。ドライバの直列ワーカー
-//! スレッドが `start` / `cancel` / `status` / `set_signal` を呼び、`MainActivity.backgroundUpload*` を
-//! 同期 JNI で叩く。Java 側は `BackgroundUploadHelper`（WorkManager の一意名 + `BackgroundUploadWorker` が
+//! スレッドが `start` / `cancel` / `status` / `set_signal` を呼び、`BackgroundUploadHelper` の static メソッドを
+//! 同期 JNI で叩く。Java 側は同クラス（WorkManager の一意名 + `BackgroundUploadWorker` が
 //! `HttpURLConnection` で PUT）。アプリ内に状態を持たず、`status` は呼ぶたびに OS を読み直す。
 //!
 //! # 結果コード（SSOT は Java `BackgroundUploadHelper`）
 //!
-//! - `backgroundUploadStart(String) -> int`: 0 = OK / 2 = ファイルを用意できない / 3 = 開始失敗
-//! - `backgroundUploadCancel() -> int`: 0 = OK / 1 = 失敗
-//! - `backgroundUploadStatus() -> long[5]`: `{kind, sent, total, http, err}`。例外では `null`。
+//! - `BackgroundUploadHelper.start(Activity, String) -> int`: 0 = OK / 2 = ファイルを用意できない / 3 = 開始失敗
+//! - `BackgroundUploadHelper.cancel(Activity) -> int`: 0 = OK / 1 = 失敗
+//! - `BackgroundUploadHelper.status(Activity) -> long[5]`: `{kind, sent, total, http, err}`。例外では `null`。
 //!   kind 0 = 無し / 1 = 待機 / 2 = 送信中 / 3 = 終了 / 4 = 取り消し。http 無しは -1。
 //!   err（kind 3 のみ）0 = 応答あり / 1 = 3xx / 2 = 接続の失敗 / 3 = ファイル無し / 4 = その他
-//! - `backgroundUploadObserve() -> int`: 0 = 受け付けた / 1 = 失敗
+//! - `BackgroundUploadHelper.observe(Activity) -> int`: 0 = 受け付けた / 1 = 失敗
 //!
 //! JNI 署名は Java と本ファイルの `jni_sig!` の 2 か所で一致させる。native コールバック
 //! （`nativeOnBackgroundUploadChanged`）は `set_signal` が `observe` を呼んだ後でしか Java から

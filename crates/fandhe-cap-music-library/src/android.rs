@@ -3,16 +3,16 @@
 //! 期限付きで 1 回読む。Java 側は `MusicLibraryHelper`（許可確認・クエリ・取り消し）。
 //!
 //! 流れ: `MusicLibrary::list_tracks`（ワーカースレッド）→ [`RequestSlot::begin`] で id 採番 →
-//! JNI `MainActivity.requestMusicLibraryList(id)` → Java が結果コードと行を
+//! JNI `MusicLibraryHelper.read(Activity, id)` → Java が結果コードと行を
 //! `nativeOnMusicLibraryResult` で返す → [`decode`] で契約の失敗種別へ写像し、整形は
 //! `tracks_from` に一本化 → ワーカーが slot を見て受け取る。期限は契約の `LIST_TIMEOUT`
-//! 1 つだけで、切れたら `cancelMusicLibraryList(id)` でクエリを取り消し `Timeout`
+//! 1 つだけで、切れたら `MusicLibraryHelper.cancel(Activity, id)` でクエリを取り消し `Timeout`
 //! （0 曲にしない）。
 //!
 //! 守る範囲: 1 プロセス内の要求順序・0 曲と失敗の区別・拒否/破棄/壊れた入力を成功に
 //! 畳まないこと。守らない範囲: 並び順、読み取り後の変化、期限後に OS 側の処理が走り切ること。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `requestMusicLibraryList` を経た後でしか
+//! no-op スタブは置かない: Java の native は Rust の `MusicLibraryHelper.read` 呼び出しを経た後でしか
 //! 呼ばれない（歩数計と同じ）。
 
 use std::sync::Arc;

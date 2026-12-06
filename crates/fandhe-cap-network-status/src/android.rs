@@ -70,7 +70,7 @@ use std::sync::Arc;
 #[cfg(target_os = "android")]
 use crate::contract::NetworkStatus;
 
-/// Android 実装（`MainActivity.networkStatusRead` を同期で呼ぶ）。
+/// Android 実装（`NetworkStatusHelper.read` を同期で呼ぶ）。
 #[cfg(target_os = "android")]
 struct AndroidNetworkStatus;
 
