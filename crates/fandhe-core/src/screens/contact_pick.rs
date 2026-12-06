@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1117）型サンプル「連絡先選択」（Issue #1220）。
+//! 型サンプル「連絡先選択」。
 //! 「連絡先を選ぶ」ボタン → OS の連絡先ピッカー → 選んだ 1 件の表示名を出す 1 画面。
 //! `FANDHE_PROXY_APP=contact_pick` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod contact_pick;` と対）。

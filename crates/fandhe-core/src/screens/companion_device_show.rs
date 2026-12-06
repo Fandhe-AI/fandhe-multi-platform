@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #143）型サンプル「付属機器のペアリング」（Issue #740）。
+//! 型サンプル「付属機器のペアリング」。
 //! OS の機器選択画面で BLE 機器を 1 台選び、その名前（または名前がなかったこと）を表示する 1 画面。
 //! `FANDHE_PROXY_APP=companion_device_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-companion-device` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_pick`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の子 issue（#741）はこのファイルを触らない。
+//! ここで定義するため、OS 別の実装はこのファイルを触らない。
 //!
 //! キャンセルは失敗ではなく状態として出す（契約表 10）。機器名と OS のエラー文はエラー文に
 //! 含めず、`Debug` にも出さない（契約表 8）。

@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #164）型サンプル「BLE の周辺機器役」（Issue #778）。
+//! 型サンプル「BLE の周辺機器役」。
 //! 「公開」ボタンで固定のサービス UUID と読み取り専用の特性を登録してアドバタイズし、
 //! 今回の公開で読み取られた回数を画面に出す。「停止」ボタン・アプリ終了・iOS の背景遷移・Android の `onStop` で止める。
 //! `FANDHE_PROXY_APP=ble_peripheral` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
@@ -9,7 +9,7 @@
 //! （`fandhe-cap-ble-peripheral` の `driver.rs`）が [`take_action`] で要求を観測して行い、[`finish_start`] /
 //! [`finish_stop`] / [`apply_event`] / [`apply_reads`] で結果を注入する。本画面は二重押し防止・
 //! 世代の照合・結果の種類ごとの文言だけを持つ。全対象 OS 分（iOS の背景遷移・Android の `onStop` による中断を含む）の
-//! 状態・文言を本ファイルで定義し、b-ios（#779）は画面を変えない。
+//! 状態・文言を本ファイルで定義し、OS 別の実装は画面を変えない。
 //!
 //! # 状態機械
 //!

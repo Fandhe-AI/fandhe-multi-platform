@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1131）型サンプル「端末・OS 情報」（Issue #1304）。
+//! 型サンプル「端末・OS 情報」。
 //! 「端末情報を読む」ボタン → OS から OS 名・版・機種・メモリ量・空き容量を 1 回読み、5 行で
 //! 表示する 1 画面。`FANDHE_PROXY_APP=device_info_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -9,8 +9,8 @@
 //! `crates/fandhe-cap-device-info/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
 //! （`pedometer_read.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（macOS / Windows / iOS / Android / Web）の文言・状態をここで確定済みで、後続の
-//! OS 実装（#1305 / #1306 / #1307）は本画面を触らない。Web は空き容量を取れないため `None`
+//! 全対象 OS（macOS / Windows / iOS / Android / Web）の文言・状態をここで確定しており、
+//! OS 実装は本画面を触らない。Web は空き容量を取れないため `None`
 //! （「不明」）で渡す（`StorageManager.estimate()` は端末の空き容量ではない）。
 //!
 //! # 不明と 0 の区別

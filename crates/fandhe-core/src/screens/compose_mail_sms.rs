@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1142）型サンプル「メール・SMS の作成」（Issue #1384）。
+//! 型サンプル「メール・SMS の作成」。
 //! 固定の宛先・件名・本文で OS の作成画面を開く 2 ボタンだけの 1 画面。
 //! `FANDHE_PROXY_APP=compose_mail_sms` で選ばれ、`crates/fandhe-gallery/src/screens/
 //! registry.rs` の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod compose_mail_sms;` と対）。
@@ -32,7 +32,7 @@ pub const SMS_TO: &[&str] = &[];
 /// 固定の SMS 本文。
 pub const SMS_BODY: &str = "テスト & 確認\n2行目";
 
-/// 固定の添付ファイル名（Issue #32。出どころは固定値で、選択ファイルとの連携は扱わない）。
+/// 固定の添付ファイル名（出どころは固定値で、選択ファイルとの連携は扱わない）。
 pub const MAIL_ATTACHMENT_NAME: &str = "fandhe-sample.txt";
 /// 固定の添付の MIME type。
 pub const MAIL_ATTACHMENT_MIME: &str = "text/plain";

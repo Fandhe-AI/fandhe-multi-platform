@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1141）型サンプル「バッジの設定」（Issue #1360）。
+//! 型サンプル「バッジの設定」。
 //! 数値入力欄と「設定する」「消す（0）」ボタンだけの 1 画面。`FANDHE_PROXY_APP=app_badge_set` で
 //! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod app_badge_set;` と対）。
@@ -6,7 +6,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`
 //! 「新規画面ファイルの置き場」節の制約どおり）。値の範囲検証と OS 呼び出しは effect ドライバ
 //! （`fandhe-cap-app-badge/src/driver.rs`）が [`take_request`] で要求を観測して行い、[`finish_set`] で結果を注入する。
-//! 全 OS 分の文言は (a) で確定し、後続の OS 別 PR は共通ファイルに触れない。
+//! 全 OS 分の文言をここで確定し、OS 別の実装は共通ファイルに触れない。
 //!
 //! # 結果を混同しない理由
 //!

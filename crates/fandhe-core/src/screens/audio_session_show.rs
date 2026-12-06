@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #172）型サンプル「音声の割り込み・セッション種別」（Issue #840）。
+//! 型サンプル「音声の割り込み・セッション種別」。
 //! セッション種別（他の音を止める / 下げる / 混ぜる）を選んで「開始」を押すと OS に音声セッションを
 //! 有効化し、割り込み・フォーカスの出来事を新しい順に一覧へ出す 1 画面。
 //! `FANDHE_PROXY_APP=audio_session_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
@@ -9,8 +9,8 @@
 //! [`apply_update`] で通知を注入する（`midi_show.rs` と同型の状態機械 + 継続配信）。
 //! 種別・出来事・読み戻しの列挙は `fandhe_cap_audio_session` と同順で複製している（依存方向のため）。
 //!
-//! 全対象 OS（iOS / Android。macOS・Windows・Web は非対応）の状態・文言をここで確定済みで、後続の
-//! OS 実装（#841・#842）は本画面を触らない。何を選べて何が読めるかは OS が宣言する [`SupportView`] で
+//! 全対象 OS（iOS / Android。macOS・Windows・Web は非対応）の状態・文言をここで確定しており、
+//! OS 実装は本画面を触らない。何を選べて何が読めるかは OS が宣言する [`SupportView`] で
 //! 決め、画面は OS 名で分岐しない。今の状態は OS から読み戻した値（[`CurrentView`]）だけを出し、
 //! 選んだ値で上書きしない。
 //!
@@ -593,7 +593,7 @@ pub fn current_screen(state: &AudioSessionShowState) -> Screen<AudioSessionShowS
     if state.support.is_some_and(|s| s.any_readable()) {
         screen = screen.button(REFRESH_BUTTON_ID, REFRESH_LABEL, refresh);
     }
-    // 操作を前、増える一覧を最後に置く（窓外へ出てもボタンへ届く。Issue #77）。
+    // 操作を前、増える一覧を最後に置く（窓外へ出てもボタンへ届く）。
     screen.dynamic_text(counts_text).dynamic_text(events_text)
 }
 
