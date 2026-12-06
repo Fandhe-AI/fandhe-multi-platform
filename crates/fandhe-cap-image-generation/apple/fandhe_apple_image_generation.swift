@@ -1,4 +1,4 @@
-// 端末内での画像生成（Image Playground）の Swift 薄層（Issue #975 macOS、#976 iOS）。
+// 端末内での画像生成（Image Playground）の Swift 薄層。
 //
 // `ImagePlaygroundViewController` は Swift 専用の型を含むため、`build.rs` の
 // `compile_apple_image_generation` が swiftc で静的ライブラリ化し、Rust の
@@ -22,7 +22,6 @@
 //   - iOS: UIKit で最前面の VC から present する。アプリが background なら 6、提示元が無い・他の画面を
 //     出している最中なら 3、提示に失敗したら 7。Inactive（権限ダイアログ・通知センター）は中断扱いにしない。
 //     スワイプで閉じた場合は `presentationControllerDidDismiss` でキャンセル（1）にする。
-//     画面は dismiss が終わってから `done` を呼ぶ（契約「画面を閉じてから done」）。
 //
 // - 寸法は復号の前に ImageIO のプロパティで読んで検査する（0 は 4、`max_side` 超は 5）。縮小して成功にしない。
 // - 描画は白で塗った RGBA8 の bitmap context（premultipliedLast）へ行う。不透明が保証されるため、

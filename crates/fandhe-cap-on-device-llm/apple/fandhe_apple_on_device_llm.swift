@@ -1,4 +1,4 @@
-// 端末内 LLM（FoundationModels）の Swift 薄層（Issue #345 macOS、Issue #346 iOS）。
+// 端末内 LLM（FoundationModels）の Swift 薄層。
 //
 // `LanguageModelSession` は Swift 専用 API で ObjC から呼べないため、`build.rs` の
 // `compile_apple_on_device_llm` が swiftc で静的ライブラリ化し、Rust の

@@ -1,4 +1,4 @@
-// アラーム・正確な時刻の予約（AlarmKit）の Swift 薄層（Issue #1077、親 #1056）。
+// アラーム・正確な時刻の予約（AlarmKit）の Swift 薄層。
 //
 // `AlarmManager` は Swift 専用 API で ObjC から呼べないため、`build.rs` の `compile_ios_alarm` が
 // swiftc で静的ライブラリ化し、Rust の `fandhe-cap-alarm` の `src/ios.rs` が `@_cdecl` の C ABI 3 関数だけを呼ぶ。

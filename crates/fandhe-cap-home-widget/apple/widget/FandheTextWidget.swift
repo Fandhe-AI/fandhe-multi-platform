@@ -1,5 +1,5 @@
-// Issue #1065: アプリが保存した 1 行テキストを表示する WidgetKit 拡張（macOS / iOS 共用）。
-// 機能 crate `fandhe-cap-home-widget`（Issue #1174）が持つウィジェット本体。拡張のエントリポイント
+// アプリが保存した 1 行テキストを表示する WidgetKit 拡張（macOS / iOS 共用）。
+// 機能 crate `fandhe-cap-home-widget` が持つウィジェット本体。拡張のエントリポイント
 // `FandheWidgets`（WidgetBundle）は複数機能を束ねるアプリ側の入口なので、
 // `platforms/apple/FandheTextWidget/Sources/FandheTextWidget/FandheWidgets.swift` に置く。
 // 保存は Rust 側（`crates/fandhe-cap-home-widget/src/macos.rs`）が App Group コンテナのファイル
