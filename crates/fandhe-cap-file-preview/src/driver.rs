@@ -6,7 +6,7 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: サムネイルは [`crate::apple::AppleFileThumbnailer`]、プレビューは [`crate::macos::present`]
+//! - macOS: サムネイルは `crate::apple::AppleFileThumbnailer`、プレビューは `crate::macos::present`
 //! - iOS: `ios_file_preview`（サムネイルは macOS と共用の `AppleFileThumbnailer`）
 //! - Windows: `windows_file_preview`（サムネイルのみ）
 //! - Android: `android_file_preview`
@@ -14,8 +14,8 @@
 //!
 //! # 要求の追跡と期限（契約表 2・3）
 //!
-//! サムネイルとプレビューは同じ [`Session`]（`RequestSlot` 1 本）を共用する（画面は 1 回に 1 操作）。
-//! 結果はワーカー（サムネイル）か OS コールバック（プレビュー、[`bridge::deliver`]）が `slot` に置き、
+//! サムネイルとプレビューは同じ `Session`（`RequestSlot` 1 本）を共用する（画面は 1 回に 1 操作）。
+//! 結果はワーカー（サムネイル）か OS コールバック（プレビュー、`bridge::deliver`）が `slot` に置き、
 //! 毎フレーム `poll_and_finish` が画面へ反映する。期限はサムネイルだけで、起点は要求を観測した
 //! `Instant`（単調時計）。期限が来て結果が未着なら `clear_if_pending` が真のときだけ `Timeout` を
 //! 確定し、遅れて届いた結果は `slot` の `request_id` 照合で捨てられる。プレビューに期限は無い。
