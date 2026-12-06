@@ -48,7 +48,7 @@ const ITEMS_URL: &str = match option_env!("FANDHE_ITEMS_URL") {
 /// 取得に使う共通の `Http` 実装を返す。ネイティブは [`UreqHttp`]。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 ///
-/// wasm32 は [`UnsupportedHttp`]（`get` が常に `HttpGetError::Unsupported`）。ブラウザの `fetch` は非同期で同期の
+/// wasm32 は `UnsupportedHttp`（`get` が常に `HttpGetError::Unsupported`）。ブラウザの `fetch` は非同期で同期の
 /// `Http::get` に載らないため。`#[fandhe::main]` の Web からも呼べるが取得はできない（状態型に依存しない
 /// 非同期の入口は後続、#1456）。DOM 出力の画面 effect（wasm32 版 [`http_fetch_effect`]）は `web.rs` の fetch を使う。
 pub fn platform_http_get() -> Box<dyn Http> {
