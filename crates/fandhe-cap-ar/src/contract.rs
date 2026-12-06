@@ -14,7 +14,7 @@
 //! - 水平面の数は数えられない環境（Web）では `None`。0 で代用しない
 //! - 中断（iOS の背景遷移・`sessionWasInterrupted`）の後は原点を取り直す
 //! - **三値**: 利用者の「停止」と Web の `end`（戻る操作）は失敗でなく待機へ戻す。権限拒否・非対応・
-//!   期限切れ（`compass::NO_READING_TIMEOUT_MS` の間値が届かない）・その他の失敗はそれぞれ別表示
+//!   期限切れ（`wait_tracker::NO_READING_TIMEOUT_MS` の間値が届かない）・その他の失敗はそれぞれ別表示
 //! - 位置・NSError・OS 固有値をログへ出さない（security.md A09）
 //!
 //! # カメラ映像（`ar-camera-view`、iOS・Android）
@@ -77,8 +77,7 @@
 //! 契約表 10（三値）・11（並行経路）への対応: 経路は画面の driver 1 本に集約され、開始・停止は
 //! `wanted` の立ち上がり・立ち下がりでだけ行う。
 //!
-//! 期限の追跡は `fandhe_device::compass::WaitTracker` をそのまま使う。
-//! ponytail: 共通モジュールへ移す（compass-heading・environment-sensors と合わせて 3 機能が使う）。
+//! 期限の追跡は `fandhe_device::wait_tracker::WaitTracker` をそのまま使う（compass-heading・environment-sensors と共有）。
 
 use std::time::Duration;
 
@@ -159,7 +158,7 @@ pub trait ArTracking: Send + Sync {
     fn stop(&self);
     /// 直前の [`ArTracking::read`] が `Ok(ArSample::Reading(_))` を返した同じ読み取りでだけ呼ばれ、
     /// 同じセッションの最新のカメラ映像を縮小して返す（長辺は
-    /// [`crate::camera_preview_stream::PREVIEW_MAX_SIDE`] 以下、RGBA8）。形式違い・フレームなし・
+    /// `crate::camera_preview_stream::PREVIEW_MAX_SIDE` 以下、RGBA8）。形式違い・フレームなし・
     /// 検査不合格は `None`（失敗にも成功にもしない）。OS のフレーム・バッファを呼び出しの外で保持しない。
     /// 既定は `None`（映像を出さない OS・未実装 OS）。契約の全体はモジュール doc の「カメラ映像」節。
     fn read_frame(&self) -> Option<ScaledFrame> {

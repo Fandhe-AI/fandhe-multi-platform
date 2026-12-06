@@ -15,7 +15,7 @@
 //! - [`ime`]: ターゲット非依存。DOM composition イベント（`compositionstart` /
 //!   `compositionupdate` / `compositionend`）を `fandhe-core` の `ImeEvent` へ変換する
 //!   純粋な変換レイヤ（TASK-8.5-S21 / REQ-8）
-//! - [`mount`]: `wasm32` 専用。`DomNode` を `web-sys` 経由で実 DOM へ構築し、
+//! - `mount`: `wasm32` 専用。`DomNode` を `web-sys` 経由で実 DOM へ構築し、
 //!   `Button` / `TextField` のイベントを状態 `S` へ配線する（[`ime`] の変換関数経由で
 //!   composition イベントも配線する）。`Applier` と生存管理は `fandhe-platform-web`
 //!   （Web 共通層）の再公開

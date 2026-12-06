@@ -74,7 +74,7 @@ pub(crate) const APP_GROUPS_KEY: &str = "com.apple.security.application-groups";
 pub struct Generated {
     pub gen_dir: PathBuf,
     pub files: BTreeMap<String, String>,
-    /// 成功時に添える通知（生成を飛ばした OS と理由、`eject/` のファイルで差し替えた分の「eject 済み: <rel>」）。失敗ではないため終了コードは変えない。
+    /// 成功時に添える通知（生成を飛ばした OS と理由、`eject/` のファイルで差し替えた分の「eject 済み: `<rel>`」）。失敗ではないため終了コードは変えない。
     pub notes: Vec<String>,
 }
 
@@ -1338,7 +1338,7 @@ pub(crate) fn app_root(meta: &Value) -> Result<(PathBuf, Value, Value), Vec<Stri
 }
 
 /// `manifest`（省略時はカレントのパッケージ）のアプリが選んだ機能から、ネイティブ設定を生成する。
-/// 宣言・入力に問題が 1 件でもあれば何も返さない（check と同じ厳しさ）。書き出しは [`write`]。
+/// 宣言・入力に問題が 1 件でもあれば何も返さない（check と同じ厳しさ）。書き出しは [`write()`]。
 pub fn generate(manifest: Option<&Path>) -> Result<Generated, Vec<String>> {
     generate_for(manifest, None, None, IOS_TRIPLE).map(|(g, _)| g)
 }

@@ -13,8 +13,6 @@
 #![forbid(unsafe_code)]
 
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 // 純関数は native からもテストできるよう test でも組む（ブラウザに触れる部分は内側の `mod browser` だけ wasm32）。

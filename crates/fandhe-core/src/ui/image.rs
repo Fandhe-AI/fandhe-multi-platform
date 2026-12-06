@@ -186,7 +186,7 @@ impl<S> Image<S> {
     /// 固有サイズ（幅・高さ）を設定するビルダーメソッド。
     ///
     /// 非有限値（NaN/inf）または `<= 0.0` の成分は既定プレースホルダ寸法へ
-    /// フォールバックする（[`normalize_intrinsic_size`] 参照、安全側の判断）。
+    /// フォールバックする（`normalize_intrinsic_size` 参照、安全側の判断）。
     pub fn with_intrinsic_size(mut self, width: f32, height: f32) -> Self {
         let (width, height) = normalize_intrinsic_size(width, height);
         self.intrinsic = Measurement { width, height };

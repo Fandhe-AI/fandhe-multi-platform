@@ -8,23 +8,23 @@
 //! `LAContext.evaluatePolicy`（macOS/iOS）・`BiometricPrompt.AuthenticationCallback`
 //! （Android）・`UserConsentVerifier`（Windows、`IAsyncOperation` の完了ハンドラ）は
 //! いずれも reply が非同期に届くため、`BiometricAuth` トレイトを通さずコアの状態機械へ
-//! 直接書き戻す（`fandhe-cap-share-sheet` の `driver.rs` と同型）。[`bridge`] は `fandhe-runtime/src/request_slot.rs::
+//! 直接書き戻す（`fandhe-cap-share-sheet` の `driver.rs` と同型）。`bridge` は `fandhe-runtime/src/request_slot.rs::
 //! RequestSlot` の facade で、`CompletionSender` も画面の `generation` も保持しない
 //! pull 型: OS 側コールバックは結果を置くだけで、画面への反映は毎フレーム
-//! [`drive_callback`] が **その時点の** `sender`/`state` を使って行う
-//! （`RequestSlot`/`poll_and_finish` のモジュール doc 参照）。[`present`] が Apple/Android 向けの提示処理へ振り分ける
-//! （Windows は `crate::windows::present` を [`drive_callback`] から直接呼ぶ、後述）。
+//! `drive_callback` が **その時点の** `sender`/`state` を使って行う
+//! （`RequestSlot`/`poll_and_finish` のモジュール doc 参照）。`present` が Apple/Android 向けの提示処理へ振り分ける
+//! （Windows は `crate::windows::present` を `drive_callback` から直接呼ぶ、後述）。
 //!
 //! # 上記 4 OS と Web 以外（Linux）: `BiometricAuth` トレイト経由
 //!
-//! [`UnsupportedBiometricAuth`]（`crate::contract::UnsupportedBiometricAuth`）
+//! `UnsupportedBiometricAuth`（`crate::contract::UnsupportedBiometricAuth`）
 //! を `BiometricAuth` トレイト経由で呼び、`Unsupported("biometric_auth")` を画面へ
 //! 固定文言として表示する。
 //!
 //! # Web（wasm32）
 //!
 //! [`begin_biometric_auth`] / [`poll_biometric_auth`] / [`discard_biometric_auth`] と、DOM 出力の画面用の同名の
-//! wasm32 版 `biometric_check_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う
+//! wasm32 版 `biometric_check_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う
 //! （`contract` の「Web（wasm32）」）。WebAuthn の呼び出しは本 crate の `web.rs`。
 
 #[cfg(not(any(

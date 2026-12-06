@@ -6,13 +6,13 @@
 //!
 //! # 公開するもの
 //!
-//! - 機能向け（`wasm32`）: [`Applier`]・[`WebEffect`]（状態の書き戻し）、[`patch_paragraphs`]（文だけの書き換え）、[`is_live`]・[`root_of`]
-//!   （マウントの生存確認）、[`on_mount_release`]（破棄時の解放の登録）、[`query_permission`]、
-//!   隠した input の土台（[`open_file_input`]・[`open_color_input`]・[`close_input`]・[`read_file`]）、
-//!   カメラの土台（[`open_camera`]・[`Camera`]）、音声の土台（[`open_audio`]・[`play_audio`]・[`Audio`]）、
-//!   Service Worker の土台（[`service_worker_available`]・[`register_service_worker`]・[`find_service_worker`]・
-//!   [`wait_service_worker_active`]）、`fetch` の応答の本文を上限つきで読む土台（[`read_body_limited`]・[`BodyError`]）
-//! - レンダラ向け（`wasm32`）: [`register_mount`]・`Applier::new`
+//! - 機能向け（`wasm32`）: `Applier`・`WebEffect`（状態の書き戻し）、`patch_paragraphs`（文だけの書き換え）、`is_live`・`root_of`
+//!   （マウントの生存確認）、`on_mount_release`（破棄時の解放の登録）、`query_permission`、
+//!   隠した input の土台（`open_file_input`・`open_color_input`・`close_input`・`read_file`）、
+//!   カメラの土台（`open_camera`・`Camera`）、音声の土台（`open_audio`・`play_audio`・`Audio`）、
+//!   Service Worker の土台（`service_worker_available`・`register_service_worker`・`find_service_worker`・
+//!   `wait_service_worker_active`）、`fetch` の応答の本文を上限つきで読む土台（`read_body_limited`・`BodyError`）
+//! - レンダラ向け（`wasm32`）: `register_mount`・`Applier::new`
 //! - 全ターゲット: [`query_param_bytes`]（URL クエリの復号、純関数）・[`media_pref`]（`matchMedia` の結果の写像、純関数）・
 //!   [`camera_error_from_name`]（カメラの例外の分類、純関数）・[`play_error_from_name`]（`play()` の例外の分類、純関数）・
 //!   [`png_data_url`]（画素の PNG data URL 化、純関数）・[`service_worker_error_from_name`]（Service Worker まわりの例外の分類、純関数）
@@ -80,7 +80,7 @@
 //! - 画素を PNG の data URL にする部品 [`png_data_url`] は、camera-preview-stream の画面がフレームを `Applier::apply_in_place` で
 //!   書き換えるのに要るため、幅・高さ・RGBA を受け取る全ターゲットの純関数として本 crate に置く（寸法 0・長さが合わなければ `None`）。
 //!   `fandhe-web-dom` の `dom_tree` もこれを呼ぶ
-//! - [`open_camera`] が同期で返す `Err(Unsupported)` は API が無いこと、返した `Future` の `Err(Unsupported)` は
+//! - `open_camera` が同期で返す `Err(Unsupported)` は API が無いこと、返した `Future` の `Err(Unsupported)` は
 //!   `NotSupportedError`・`SecurityError` を表す（camera-preview-stream は前者だけを「この環境では使えない」にする）
 //! - 期限・タイマーは張らない（フレーム待ちの期限は camera-capture が持つ）。画素・デバイス名・トラックのラベル・例外の `message` は
 //!   ログへ出さない。新しい依存は足さず（`web-sys` の feature だけ）、`unsafe` も使わない

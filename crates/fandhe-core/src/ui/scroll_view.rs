@@ -129,7 +129,7 @@ impl<S: 'static> ScrollView<S> {
     /// 論理スクロールオフセットを設定する。
     ///
     /// 非有限値（NaN/inf）・負値は `0.0` へ丸めて保持する
-    /// （[`normalize_offset_component`] 参照）。コンテンツ・ビューポート実寸に
+    /// （`normalize_offset_component` 参照）。コンテンツ・ビューポート実寸に
     /// 応じた上限クランプは描画に使う直前に [`Self::effective_offset`] が行うため、
     /// ここでは非負・有限の保証のみを行う。
     pub fn set_offset(&mut self, x: f32, y: f32) {
@@ -228,14 +228,14 @@ impl<S: 'static> Widget<S> for ScrollView<S> {
     /// スクロールビュー自身はビューポートとして `available` を占有する
     /// （非有限・負値成分は `0.0` へ丸める、`Image::measure` と同型の安全側判断）。
     ///
-    /// ただし `available` の軸成分が [`MAX_CONTENT_EXTENT`] 以上の場合、それは
-    /// 祖先の `ScrollView` が [`Self::relaxed_constraint`] 経由で「子コンテンツの
+    /// ただし `available` の軸成分が `MAX_CONTENT_EXTENT` 以上の場合、それは
+    /// 祖先の `ScrollView` が `Self::relaxed_constraint` 経由で「子コンテンツの
     /// 自然な寸法を知るための確認用の緩和制約」として渡した値である可能性が高い
     /// （祖先から見て本ウィジェットは「入れ子にされたコンテンツ」）。この値を
     /// そのまま自身のビューポート寸法として採用すると、入れ子の `ScrollView` が
     /// 約 100 万論理ピクセルという人為的な寸法を報告し、祖先側の overflow 判定・
     /// オフセットクランプが常に破綻する。
-    /// 該当軸は自身の [`Self::relaxed_constraint`] で自身の子コンテンツを計測した
+    /// 該当軸は自身の `Self::relaxed_constraint` で自身の子コンテンツを計測した
     /// 自然な寸法に置き換える（軸ごとに独立判定。多段の入れ子でも各段が同じ判定を
     /// 適用するため再帰的に解決される）。
     fn measure(&self, available: Measurement) -> Measurement {
