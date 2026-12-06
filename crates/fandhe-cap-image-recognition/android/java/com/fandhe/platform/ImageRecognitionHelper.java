@@ -21,7 +21,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-// 画像の文字認識（Issue #1697、親 #1568）の Android 実装ヘルパー。設計は docs/architecture/android-image-recognition.md。
+// 画像の文字認識の Android 実装ヘルパー。設計は docs/architecture/android-image-recognition.md。
 // Rust の `fandhe-cap-image-recognition/src/android.rs` が、写真選択の受け取りの中で検査を済ませた JPEG/PNG のバイト列を
 // static の `recognize` へ渡し、結果を `nativeOnImageRecognitionResult` で受ける。`recognize` はワーカーへ積むだけですぐ戻る。
 //
@@ -29,8 +29,8 @@ import java.util.concurrent.Executors;
 // MlKitException.UNAVAILABLE）／2=失敗（復号できない・OutOfMemoryError・反転の失敗・ML Kit のそれ以外の失敗・結果や行が null）。
 // 要求ごとに `nativeOnImageRecognitionResult` を 1 回だけ呼ぶ。id の照合・破棄は Rust 側（`driver::bridge`）が持つ。
 //
-// 向き: EXIF は Rust が読み、時計回りの回転角 `degrees` と「回転の前に左右反転するか」`mirror` を渡す（Issue #1699。
-// 反転を含む EXIF 2・4・5・7 を回転だけで扱わない）。反転は Bitmap で行い、回転は `InputImage.fromBitmap` に任せる。
+// 向き: EXIF は Rust が読み、時計回りの回転角 `degrees` と「回転の前に左右反転するか」`mirror` を渡す。
+// 反転を含む EXIF 2・4・5・7 を回転だけで扱わない。反転は Bitmap で行い、回転は `InputImage.fromBitmap` に任せる。
 //
 // Bitmap は ML Kit の完了（成功・失敗の両方）まで持ち、`run` の finally の 1 か所で recycle する（OutOfMemoryError を含む
 // どの失敗でも）。反転で作り直したときは元の Bitmap をすぐ recycle する。画像・認識した文字・id はログへ出さない。

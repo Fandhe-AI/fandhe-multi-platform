@@ -11,7 +11,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// ライト（トーチ）（Issue #461、親 #106）の Android 実装ヘルパー。利用者の Activity には何も書かせない
+// ライト（トーチ）の Android 実装ヘルパー。利用者の Activity には何も書かせない
 // （Rust の `fandhe-cap-flashlight/src/android.rs` が egui スレッドから static の `set(Activity, boolean)` /
 // `read(Activity)` を JNI で同期呼び出しする）。Activity の生成・破棄・Started / Stopped は `FlashlightLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が知らせる。Activity ごとの helper は `HELPERS` に持つ。

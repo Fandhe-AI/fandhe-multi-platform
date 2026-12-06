@@ -17,14 +17,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// 全画面表示（システムバー非表示、Issue #1314、親 #1133）の Android 実装ヘルパー。
+// 全画面表示（システムバー非表示）の Android 実装ヘルパー。
 // `FullscreenLifecycle` が Activity ごとに生成・登録・破棄する。Rust の `fandhe-cap-fullscreen-immersive/src/android.rs` が
 // egui スレッドから static メソッド `set(Activity, boolean)` を JNI で同期呼び出しし、現在の表示状態は
 // 共通層 `HostInsets` 経由の `onInsets` が native へ push する（Rust は atomic を読むだけ）。
 // Helper が無い Activity（生成前・破棄後）への要求は RESULT_FAILED で確定する。
 // insets の配り先は `onHostStarted` で `HostInsets.addListener` へ登録する（decorView を触るため `onHostCreated` では呼ばない）。
-// 従来の `MainActivity` は `onCreate` の末尾で登録し、破棄は `super.onDestroy()` の前に呼んでいた。lifecycle の各通知は
-// `super.onXxx()` の中で届くため、`super` に対する前後だけが違う。
+// lifecycle の各通知は `super.onXxx()` の中で届く。
 //
 // `WindowInsetsControllerCompat.hide/show` は UI スレッドで呼ぶため、`set` は `runOnUiThread`
 // へ渡して最長 APPLY_TIMEOUT_MS だけ待つ。期限は GameActivity が `onPause` 等で UI スレッドを
@@ -189,7 +188,7 @@ final class FullscreenHelper {
         }
     }
 
-    // 共通層 `HostInsets` の配信（UI スレッド。登録は `onHostStarted`、#1327）から呼ぶ。変化したときだけ native へ送る。
+    // 共通層 `HostInsets` の配信（UI スレッド。登録は `onHostStarted`）から呼ぶ。変化したときだけ native へ送る。
     // API 30+ は statusBars / navigationBars を個別に見る（`systemBars()` は全種が見えるときだけ true）。
     // API 30 未満は decor の systemUiVisibility フラグで判定する。
     private void onInsets(WindowInsetsCompat insets) {

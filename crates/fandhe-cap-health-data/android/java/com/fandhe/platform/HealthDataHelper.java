@@ -22,7 +22,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// ヘルスデータ（今日の歩数）画面（Issue #1100、親 #149）の Android 実装ヘルパー。
+// ヘルスデータ（今日の歩数）画面の Android 実装ヘルパー。
 // `HealthDataLifecycle`（`FeatureLifecycleProvider` 派生）が Activity ごとに生成・破棄する（Rust の `android.rs` が
 // static の `read` / `cancel`（第 1 引数は Activity）を JNI で呼び、結果を
 // `nativeOnHealthDataResult` で受ける）。契約の SSOT は Rust の `contract.rs`。

@@ -3,7 +3,7 @@ package com.fandhe.platform;
 import android.app.NotificationManager;
 import android.content.Context;
 
-// 集中モード・おやすみモードの状態（Issue #439）の Android 実装ヘルパー。
+// 集中モード・おやすみモードの状態の Android 実装ヘルパー。
 // Rust の `src/android.rs` が static の `read(Context)` を JNI で 1 秒間隔に同期で呼ぶ（JNI 署名
 // `(Landroid/content/Context;)I`。利用者の `MainActivity` には何も書かせない）。
 // コールバック登録・要求 id・保留状態を持たないため、Activity 再生成で破棄すべき要求は無い。

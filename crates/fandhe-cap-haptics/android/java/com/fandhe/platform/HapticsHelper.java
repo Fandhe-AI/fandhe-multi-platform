@@ -6,7 +6,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 
-// 触覚フィードバック画面（Issue #1092、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// 触覚フィードバック画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が egui スレッドから static の `tap(Context)` を JNI で同期に呼ぶ。`Vibrator.vibrate` に
 // スレッド制約は無く、Java -> Rust の native コールバックも持たないため no-op スタブは不要。状態を持たない
 // ので Activity のライフサイクルへ参加する必要もない。

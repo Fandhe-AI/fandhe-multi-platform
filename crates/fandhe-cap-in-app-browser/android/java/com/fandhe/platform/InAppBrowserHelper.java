@@ -15,7 +15,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// アプリ内ブラウザ（Issue #703、親 #135）の Android 実装ヘルパー。利用者の Activity には何も書かせない。
+// アプリ内ブラウザの Android 実装ヘルパー。利用者の Activity には何も書かせない。
 // Rust の `fandhe-cap-in-app-browser/src/android.rs` が static の `open(Activity, long, String)` を JNI で呼び、
 // 結果を `nativeOnInAppBrowserResult` で受けて `complete_from_os` へ渡す。Activity の生成・破棄・Resumed / Paused は
 // `InAppBrowserLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が知らせる。Activity ごとの helper は
@@ -29,7 +29,7 @@ import java.util.WeakHashMap;
 //
 // 結果コードの SSOT は KIND_*（Rust 側 `android.rs` の定数と同じ値）。
 // ライフサイクル: Activity は WeakReference で持ち（`HELPERS` の値から鍵を強く握らない）、UI スレッドへは
-// main Looper の Handler で投げる（#755）。回収済みの Activity では起動せず KIND_INTERRUPTED で確定する。
+// main Looper の Handler で投げる。回収済みの Activity では起動せず KIND_INTERRUPTED で確定する。
 // 状態はインスタンスフィールド。再生成後の新インスタンスは NONE から始まり、
 // Rust 側 `reset_pending_tracking()` と対で旧要求を捨てる。旧要求の遅延結果は id 照合で捨てる。
 // 守る範囲: 1 プロセス内の要求順序・嘘の成功の禁止（非前景・ブラウザなしを成功に畳まない）。

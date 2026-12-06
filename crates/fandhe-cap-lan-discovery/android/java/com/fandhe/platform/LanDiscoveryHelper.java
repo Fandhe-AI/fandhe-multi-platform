@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// LAN のサービス探索（mDNS / Bonjour、Issue #489、親 #109）の Android 実装ヘルパー。
+// LAN のサービス探索（mDNS / Bonjour）の Android 実装ヘルパー。
 // Rust の `fandhe-cap-lan-discovery/src/android.rs` が static の `request(Activity, long, int)` を JNI で呼び、
 // 結果を native 2 本で返す。Activity のライフサイクルへは `LanDiscoveryLifecycle`（非公開 ContentProvider、
 // `FeatureLifecycleProvider` 継承）が `attach` / `onPause` / `detach` で知らせる。Activity ごとの helper は

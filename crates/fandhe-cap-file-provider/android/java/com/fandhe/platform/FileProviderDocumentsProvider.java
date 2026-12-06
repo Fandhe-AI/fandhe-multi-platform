@@ -24,7 +24,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 
 // OS のファイル画面（Files アプリ・他アプリの保存先選択）にアプリ専用フォルダを出す
-// DocumentsProvider（Issue #1020、親 #194）。system（MANAGE_DOCUMENTS 保持者）だけが bind する。
+// DocumentsProvider。system（MANAGE_DOCUMENTS 保持者）だけが bind する。
 // Rust の `crate::contract::DirFileProvider`（`crate::android`）と
 // 同じフォルダ `getFilesDir()/file-provider` を、同じ配置 `<id>/<表示名>` と同じ規則で触る。
 //
