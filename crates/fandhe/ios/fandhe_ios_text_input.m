@@ -1,9 +1,9 @@
-// Issue #795: iOS の日本語ソフトキーボード（変換・確定）を egui へ届けるための
+// iOS の日本語ソフトキーボード（変換・確定）を egui へ届けるための
 // ObjC 側実装。
 //
 // winit 0.30.13 の iOS ビュー（クラス名 `WinitUIView`、`platform_impl/ios/view.rs`）は
 // `UIKeyInput` のみ実装し `UITextInput`（marked text）を持たないため、日本語キーボードの
-// 変換中文字列が `insertText:` に一切来ない（英字は届く。#795 計画の実機検証記録参照）。
+// 変換中文字列が `insertText:` に一切来ない（英字は届く。`docs/architecture/ime-known-constraints.md` 参照）。
 // 本ファイルは、ゼロサイズの `UITextField`（UIKit が `UITextInput` 全体を実装済み）を
 // 代わりに first responder にすることでこれを回避する（SDL などが使う既知の手法）。
 //
@@ -27,8 +27,8 @@
 //     だけで `UIControlEventEditingChanged` は発火しない（UIKit の仕様、ユーザー操作・
 //     `sendActions:for:` 明示呼び出し以外ではこのイベントは飛ばない）ため、
 //     `fandhe_ios_text_input_changed` は呼ばれない。
-//   - `int32_t fandhe_ios_text_input_set_one_time_code_hint(int32_t on)`（Issue #586、
-//     autofill-otp。呼び出し元は `src/ios_text_input.rs`）: `on != 0` で入力欄に
+//   - `int32_t fandhe_ios_text_input_set_one_time_code_hint(int32_t on)`（autofill-otp。
+//     呼び出し元は `src/ios_text_input.rs`）: `on != 0` で入力欄に
 //     `textContentType = oneTimeCode` と数字キーボードを設定し、`on == 0` で `nil` と
 //     `UIKeyboardTypeDefault`（生成直後の既定値）へ戻す。希望状態はファイル static に保持し、
 //     入力欄の生成時にも反映する（未生成でも成功）。first responder なら `reloadInputViews` で
@@ -76,7 +76,7 @@ static void FandheApplyContentHint(UITextField *field) {
     self = [super initWithFrame:CGRectZero];
     if (self) {
         // 変換候補（かな漢字変換等）を機能させるため autocorrection は既定のまま
-        // 有効にする（#795 計画）。autocapitalization・スマート引用符/ダッシュは
+        // 有効にする。autocapitalization・スマート引用符/ダッシュは
         // ソフトキーボード入力の想定外挙動を避けるため無効化する。
         self.autocapitalizationType = UITextAutocapitalizationTypeNone;
         self.autocorrectionType = UITextAutocorrectionTypeDefault;
@@ -100,7 +100,7 @@ static void FandheApplyContentHint(UITextField *field) {
 // `deleteBackward` は `UITextInput` プロトコルの一部。`text` が既に空のときは
 // UIKit 側で「消せる文字が無い」ため何も起きず `UIControlEventEditingChanged` も
 // 発火しない。その場合のみ Rust 側へ直接 Backspace を通知する
-// （#795 計画: 既存テキストが無い状態で Backspace キーが押されたことを伝える経路）。
+// （既存テキストが無い状態で Backspace キーが押されたことを伝える経路）。
 - (void)deleteBackward {
     if (self.text.length == 0) {
         fandhe_ios_text_input_backspace();
@@ -155,7 +155,7 @@ static FandheTextField *_Nonnull FandheEnsureTextField(UIView *view) {
 static BOOL fandhe_become_first_responder(id self, SEL __unused _cmd) {
     FandheTextField *field = FandheEnsureTextField((UIView *)self);
     // 前のフォーカス先の未確定文字列・確定済みテキストを引き継がない
-    // （#795 計画: 新しいフィールドへフォーカスが移るたびに空へ戻す）。
+    // （新しいフィールドへフォーカスが移るたびに空へ戻す）。
     field.text = @"";
     fandhe_ios_text_input_reset();
     return [field becomeFirstResponder];

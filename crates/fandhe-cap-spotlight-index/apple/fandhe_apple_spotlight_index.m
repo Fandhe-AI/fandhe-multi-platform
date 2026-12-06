@@ -1,10 +1,10 @@
-// Phase 11 の拡充ループ（親 #117、Issue #560 macOS）: OS の検索（Core Spotlight）への登録と、
+// OS の検索（Core Spotlight）への登録と、
 // 検索結果から開かれたときの受信を Apple（macOS / iOS）へ橋渡しする。
 //
 // `crates/fandhe-cap-spotlight-index/src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` が `cc` コンパイルし CoreSpotlight をリンクする。
 // 登録・削除（CoreSpotlight）は iOS と共用する。受信は OS ごとに別部で、macOS は `NSApp.delegate`
-// への差し込み、iOS（#561）は scene（`ios/fandhe_ios_scene.m`）が投げる通知
+// への差し込み、iOS は scene（`ios/fandhe_ios_scene.m`）が投げる通知
 // `FandheSceneContinueUserActivityNotification`（object = NSUserActivity）の observer。
 //
 // 契約（登録・削除。任意スレッド＝ワーカーから呼ぶ。文字列は UTF-8 のポインタと長さで、呼び出し中だけ有効）:

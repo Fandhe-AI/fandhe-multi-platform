@@ -1,4 +1,4 @@
-// iOS の UIScene 化シム（Issue #27）。winit 0.30.13 の iOS は scene 非対応（`UIApplicationMain` に
+// iOS の UIScene 化シム。winit 0.30.13 の iOS は scene 非対応（`UIApplicationMain` に
 // delegate を渡さず、`UIWindow initWithFrame:` で `windowScene` 無しの window を作る）だが、
 // Apple が外部ディスプレイを契約しているのは scene 経由（`UIWindowSceneSessionRole
 // ExternalDisplayNonInteractive`）だけで、`UIScreen.screens` は iOS 16 で非推奨になった。
@@ -15,11 +15,11 @@
 //     通知 `FandheSceneOpenURLNotification`（object = NSURL）へ流す。受信側は機能の `.m`
 //     （本ファイルは機能 crate に依存しない）。通知名と署名の正本は
 //     `include/fandhe_ios_app_events.h`（旧経路の URL は `ios/fandhe_ios_app_delegate.m` が同じ通知へ合流させる）。
-//   - ホーム画面のショートカット（Issue #425）: 未起動からの起動は `connectionOptions.shortcutItem`、
+//   - ホーム画面のショートカット: 未起動からの起動は `connectionOptions.shortcutItem`、
 //     起動中は `windowScene:performActionForShortcutItem:completionHandler:` で届く。type は
 //     Info.plist の固定 URL なので、そのまま URL として同じ通知へ流す（検査は Rust 側 `UrlInbox`）。
 //     scene 形態では `application:performActionForShortcutItem:` は使わない。
-//   - 検索結果からの継続（Issue #561）: 未起動からの起動は `connectionOptions.userActivities`、
+//   - 検索結果からの継続: 未起動からの起動は `connectionOptions.userActivities`、
 //     起動中は `scene:continueUserActivity:` で届く（どちらか一方にだけ入るので二重には届かない）。
 //     `NSUserActivity` を通知 `FandheSceneContinueUserActivityNotification` へそのまま流す。
 //     種類の判定（Core Spotlight）は受信側 `apple/fandhe_apple_spotlight_index.m` が行う
@@ -27,7 +27,7 @@
 //
 // `fandhe-platform-apple` の `build.rs` が iOS で常にコンパイルする（Info.plist は 1 つのため）。
 // `fandhe_platform_apple::ios_scene_install()` が `fandhe_ios_scene_install()` を呼んで、リンカが
-// 本ファイルのクラスを捨てないようにする。呼び出しはレンダラの起動関数（`run_ios`）が行う（Issue #1292）。
+// 本ファイルのクラスを捨てないようにする。呼び出しはレンダラの起動関数（`run_ios`）が行う。
 // winit が scene に対応（upstream #4723）したら削除する。
 //
 // スレッド契約: UIKit が main thread から呼ぶ。中身は `@autoreleasepool` で囲む。

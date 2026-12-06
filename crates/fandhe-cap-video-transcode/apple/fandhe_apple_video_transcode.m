@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #340）型サンプル「動画の変換」: macOS 実装（Issue #1014）。
-// iOS 実装（#1016）と共用できるよう `TARGET_OS` では分けない（AVFoundation・CoreMedia・CoreVideo・
+// 「動画の変換」: macOS・iOS 共用の実装。
+// `TARGET_OS` では分けない（AVFoundation・CoreMedia・CoreVideo・
 // Foundation だけを使い、UIKit / AppKit に触れない）。
 //
 // `crate::apple` から C ABI 経由で呼ばれる。

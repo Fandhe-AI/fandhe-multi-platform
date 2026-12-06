@@ -1,7 +1,7 @@
-// UWB による相手までの距離: iOS 実装（Issue #654、親 #129、対応表 `uwb-ranging`）。
+// UWB による相手までの距離: iOS 実装（対応表 `uwb-ranging`）。
 // NearbyInteraction の `NISession` + `NINearbyPeerConfiguration` で距離を測り、相手の discovery token の
-// 交換に MultipeerConnectivity（MPC）を使う。最新の状態を static に保持する pull 型
-// （`activity_recognition` と同型）。範囲は UWB 搭載 iPhone 2 台・同じアプリ同士・前面の間・距離のみ。
+// 交換に MultipeerConnectivity（MPC）を使う。最新の状態を static に保持する pull 型。
+// 範囲は UWB 搭載 iPhone 2 台・同じアプリ同士・前面の間・距離のみ。
 //
 // `src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が `cc` でコンパイルし、NearbyInteraction をリンクする（MPC は local_peer 用にリンク済み）。
 //
@@ -23,7 +23,7 @@
 //
 // 流れ: start は世代を進めて探索中にし、準備（NISession 作成・MPC の advertise と browse）を serial queue で
 // 行う。最初に見つけた 1 台だけと暗号化必須（MCEncryptionRequired）のセッションを張る。招待側は表示名の
-// バイト順で決める（`fandhe_apple_local_peer.m` と同じ規則）。接続したら自分の token を送り、相手の token は
+// バイト順で決める。接続したら自分の token を送り、相手の token は
 // 長さを見てから secure coding で `NIDiscoveryToken` 1 クラスだけを解凍する。解凍できない token は捨てて交換中の
 // まま待つ。解凍できたら `runWithConfiguration:` で測距を始める。測距前に MPC が切れたら相手を捨てて探索へ戻す。
 // 距離が `NINearbyObjectDistanceNotAvailable` なら「距離なし」（前回値を捨てる）。距離の範囲検証は Rust driver

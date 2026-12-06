@@ -1,10 +1,10 @@
-// Phase 11 の拡充ループ（親 #188）型サンプル「壁紙・ロック画面の設定」: macOS 実装（Issue #970）。
+// 「壁紙・ロック画面の設定」: macOS 実装。
 // `NSWorkspace.setDesktopImageURL:forScreen:options:error:` を `NSScreen.screens` の全画面へ呼び、
 // `desktopImageURLForScreen:` で読み戻して設定した URL と一致したときだけ成功とする。権限は不要
 // （sandbox なしのアプリ）。ロック画面の壁紙は公開 API が無く、Rust 側で `Unsupported` にする。
 //
 // `crates/fandhe-cap-wallpaper-set/src/macos.rs` から C ABI 経由で呼ばれる。
-// `build.rs` の `build_macos()` がコンパイルする。
+// `build.rs` の macOS 分岐がコンパイルする。
 //
 // 契約:
 //   fandhe_macos_wallpaper_set(const char *path_utf8) -> int32_t

@@ -1,8 +1,7 @@
-// iOS 向け Web 認証セッション（Issue #532、親 #113）。
+// iOS 向け Web 認証セッション。
 // ASWebAuthenticationSession でデモ認可ページ（127.0.0.1）を OS の認証 UI に出し、返ってきた
 // コールバック URL を Rust へ渡す。Rust 側は crates/fandhe-cap-web-auth-session/src/ios.rs。
-// macOS 版（macos/fandhe_macos_web_auth_session.m）と同じ形で、違いは表示先（前面 scene の
-// key window）だけ。
+// 表示先は前面 scene の key window。
 //
 // C ABI の契約（Rust 側の SAFETY コメントの根拠）:
 //   int32_t fandhe_ios_web_auth_start(uint64_t request_id, const char *url, const char *callback_scheme)
