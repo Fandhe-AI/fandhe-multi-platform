@@ -11,7 +11,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
-// 動画・音声の変換画面（Issue #314、親 #91 の b-android）の Android 実装ヘルパー。
+// 動画・音声の変換画面の Android 実装ヘルパー。
 // Rust の `fandhe-cap-media-transcode/src/android.rs` がドライバのワーカースレッドから
 // static メソッド `transcode(Context, ...)` を同期 JNI で呼ぶ。Java から Rust への native コールバックは無く、
 // JNI 署名の照合先は Java の 1 か所だけ。

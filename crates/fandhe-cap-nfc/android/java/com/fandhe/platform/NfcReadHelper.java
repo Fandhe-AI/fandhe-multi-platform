@@ -15,7 +15,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// NFC タグ読み取り（Issue #1045、親 #157）の Android 実装ヘルパー。
+// NFC タグ読み取りの Android 実装ヘルパー。
 // Rust の `src/android.rs` が static の `start(Activity, long, int)` / `cancel(Activity, long)` を JNI で呼び、
 // 結果を `nativeOnNfcReadResult` で受けて契約（`contract`）の結果へ写像する。
 // Activity ごとの helper は `HELPERS` に持ち、`NfcReadLifecycle`（`FeatureLifecycleProvider` 継承）が

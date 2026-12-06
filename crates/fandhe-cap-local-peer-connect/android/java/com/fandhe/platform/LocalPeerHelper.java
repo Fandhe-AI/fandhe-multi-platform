@@ -37,7 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 近くの端末との直接通信（Issue #513、親 #110、Wi-Fi Aware のメッセージのみ）の Android 実装ヘルパー。
+// 近くの端末との直接通信（Wi-Fi Aware のメッセージのみ）の Android 実装ヘルパー。
 // `LocalPeerLifecycle`（`FeatureLifecycleProvider` 派生）が Activity ごとに生成・破棄する（Rust の `android.rs` が
 // static の `request` を JNI（`with_activity_class`）で呼び、受信と完了を native 2 本で返す）。
 //

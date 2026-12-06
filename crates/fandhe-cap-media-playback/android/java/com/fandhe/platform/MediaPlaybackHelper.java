@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-// 音声再生画面（Issue #270、親 #86 の b-android）の Android 実装ヘルパー。Activity ごとに 1 つ、`MediaPlaybackLifecycle`
+// 音声再生画面の Android 実装ヘルパー。Activity ごとに 1 つ、`MediaPlaybackLifecycle`
 // （`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ（Rust の `fandhe-cap-media-playback/src/android.rs` が
 // egui スレッドから static の `load` / `control` / `snapshot` / `shutdown`（第 1 引数は Activity）を同期 JNI で呼ぶ）。
 // helper が無い（生成前・破棄後）要求は成功にも待ちにもせず失敗で確定する。
@@ -31,8 +31,8 @@ import java.util.WeakHashMap;
 // 状態はすべて `lock` 1 本の内側で読み書きし、post した Runnable・リスナーは実行時に
 // 「破棄されていない・世代が一致・player が同一」を照合してから動く。
 //
-// ライフサイクル（`Activity.onResume()` / `onPause()` の中、つまり `super.onXxx()` の中で届く。従来の `MainActivity` は
-// `super` の後で helper を呼んでいたため、`super` に対する前後だけが違う）: `onPause` で再生中なら一時停止して Interrupted にし、準備中の再生待ちは
+// ライフサイクル（`Activity.onResume()` / `onPause()` の中、つまり `super.onXxx()` の中で届く）:
+// `onPause` で再生中なら一時停止して Interrupted にし、準備中の再生待ちは
 // 取り消す（準備完了でも開始しない）。`onResume` は自動再開しない。`onDestroy`（再生成を含む）
 // は積み残しを除去して release する。新インスタンスは Idle・世代 0 から始まる。
 //
