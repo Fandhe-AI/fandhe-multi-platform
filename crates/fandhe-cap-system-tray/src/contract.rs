@@ -220,7 +220,7 @@ impl SelectionQueue {
     }
 
     /// OS コールバックから選択を積む。有効で、`generation` が一致し、
-    /// `0..item_count` の範囲内で、上限 [`QUEUE_CAP`] 未満のときだけ積んで `true`
+    /// `0..item_count` の範囲内で、上限 `QUEUE_CAP` 未満のときだけ積んで `true`
     /// を返す。それ以外（無効・世代不一致・範囲外・上限超過）は黙って捨てて
     /// `false`（判定と更新を同じロック内で行う、`device-bridge-contracts.md`
     /// 「2. 並行性・世代」）。

@@ -9,7 +9,7 @@
 //! # 別スレッドで OS を呼ぶ理由
 //!
 //! `CommandTts::speak` は起動直後の失敗検知のため `STARTUP_FAILURE_GRACE`（既定 200ms）だけ同期的に待ち、effect は UI スレッドから
-//! 毎フレーム呼ばれる。`dispatch_*` は `mark_*_dispatched` だけを同期送信し、OS 呼び出しは [`command_queue`] のワーカーで、
+//! 毎フレーム呼ばれる。`dispatch_*` は `mark_*_dispatched` だけを同期送信し、OS 呼び出しは `command_queue` のワーカーで、
 //! 猶予後の失敗を拾う [`crate::contract::Tts::wait_outcome`]（ブロッキング）はワーカーからさらに別スレッドで行う。
 //!
 //! # 発話と停止を独立に発送する理由
@@ -20,12 +20,12 @@
 //! # OS 呼び出しを 1 本のキューで順序保証する理由
 //!
 //! 要求ごとに別スレッドで OS を呼ぶと実行順が発送順とずれ、直後に発送した停止が先に空振りして発話が鳴り続ける。
-//! [`command_queue`] は発話・停止を `TtsCommand` として 1 本の FIFO へ積み、唯一のワーカー（[`worker_loop`]）が順に処理する。
+//! `command_queue` は発話・停止を `TtsCommand` として 1 本の FIFO へ積み、唯一のワーカー（`worker_loop`）が順に処理する。
 //! アプリ終了時の [`shutdown`] も同じキューへ積み（`StopAndAck`）、終了直前の未処理の発話要求より必ず後に止める。
 //!
 //! # Activity 再生成と完了の配送
 //!
-//! [`run_speak`] の待機スレッドは要求元の `CompletionSender` を clone して持ち出す（push 型）。Android で Activity が再生成される
+//! `run_speak` の待機スレッドは要求元の `CompletionSender` を clone して持ち出す（push 型）。Android で Activity が再生成される
 //! （`configChanges` で止められない再生成。回転や uiMode / locale は抑止済み）と、旧 sender への送信は `let _ =` で無視される。
 //! Java `TtsHelper.detach` が発話中の要求を `onStop` を待たず確定させ、新画面は `speak_text: None` から始まるため
 //! [`fandhe_core::screens::tts_speak::finish_speak`] は完了を無視する。既知の天井: 「読み上げました」の文言が新画面に出ない
@@ -180,16 +180,16 @@ fn worker_loop(
 
 /// アプリ終了時に共有 TTS の発話を止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる契約）。
 ///
-/// [`TTS`] は `static OnceLock` で保持しているため、プロセス終了時に `Drop`
+/// `TTS` は `static OnceLock` で保持しているため、プロセス終了時に `Drop`
 /// （`crate::contract::CommandTts` の子プロセス回収処理）が走らない（Rust の `static` は正常終了時に破棄されない）。
 /// ウィンドウを閉じても子プロセス（`say`/PowerShell）が発話を続けたまま
 /// プロセスだけ終了するのを防ぐため、`on_exit` から明示的に `stop()` する。
 ///
-/// キューがあるときは [`command_queue`] 経由で発送する（直接 `TTS.get()` を呼んで即座に止めない。キューが無いときの例外は後述）。
+/// キューがあるときは `command_queue` 経由で発送する（直接 `TTS.get()` を呼んで即座に止めない。キューが無いときの例外は後述）。
 /// 未処理の発話要求より先に止めると、停止直後にその要求が子プロセスを起動するため、FIFO キューへ積み、
 /// ワーカーが処理し終える（＝先行する発話要求の `Tts::speak` 呼び出しが終わっている）まで待ってから戻る。
 ///
-/// まだキューが 1 度も使われていない（[`COMMAND_QUEUE`] が `None`）場合、画面の effect は
+/// まだキューが 1 度も使われていない（`COMMAND_QUEUE` が `None`）場合、画面の effect は
 /// 発話も停止も発送していない。ただし公開入口 [`platform_tts`] から直接 `speak` された発話は
 /// キューを通らないため、初期化済みの TTS があればその場で `stop` する（未初期化なら何もしない）。
 /// 応答待ちには上限（2 秒）を設け、ワーカーが先行する要求の `Tts::speak`/`Tts::stop` で
@@ -319,8 +319,8 @@ fn fail_stop(sender: &CompletionSender<TtsSpeakState>, message: &'static str) {
 
 /// `registry.rs` の `effect` 区画から `tts_speak` 画面用に配線される effect ドライバ。
 /// `ProxyApp::update`（UI スレッド）から毎フレーム呼ばれるが、実際の OS 呼び出しは
-/// [`dispatch_speak`]/[`dispatch_stop`] で要求を発送済みにした直後にそれぞれ
-/// [`command_queue`] へ渡し、UI スレッドは待たない。発話・停止は独立に発送するため、
+/// `dispatch_speak`/`dispatch_stop` で要求を発送済みにした直後にそれぞれ
+/// `command_queue` へ渡し、UI スレッドは待たない。発話・停止は独立に発送するため、
 /// 発話が進行中でも同じフレームで停止要求を発送できる
 /// （モジュール doc「発話と停止を独立に発送する理由」参照）。キューは 1 本の
 /// ワーカースレッドが FIFO で処理するため、`Tts::speak`/`Tts::stop` の実行順序は

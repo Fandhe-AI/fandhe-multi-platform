@@ -7,15 +7,15 @@
 //! # デスクトップのスライダー代替と実機センサの関係
 //!
 //! `motion_store` が返す `DummyMotion` はプロセス内で 1 個だけ共有する（`OnceLock`）。
-//! デスクトップ（macOS/Windows/Linux）は [`drive`] が毎フレーム
+//! デスクトップ（macOS/Windows/Linux）は `drive` が毎フレーム
 //! `motion.set(state.tilt_x, state.tilt_y)` でスライダー値を書き込んでから読み戻す
 //! （スライダー UI がセンサの代替として振る舞う、`crate::contract` モジュール doc
-//! 参照）。Windows で加速度センサの値が取れるときは、スライダー値の代わりにその値を書き込む。iOS は [`drive`] が毎フレーム `crate::ios::IosMotion` を pull し、
+//! 参照）。Windows で加速度センサの値が取れるときは、スライダー値の代わりにその値を書き込む。iOS は `drive` が毎フレーム `crate::ios::IosMotion` を pull し、
 //! 読んだ値を `motion_store().set(x, y)` へ書き込む（`Motion::tilt()` 経由の既存の
 //! 読み出し経路をそのまま流用する設計、`ios.rs` のモジュール doc 参照）。Android は
 //! 実センサの push コールバックから直接 `motion_store().set(x, y)` を呼ぶ想定
 //! （`set` 呼び出し自体はデスクトップ/iOS 側の pull・Android の push で行い、
-//! 実機では [`drive`] のデスクトップ分岐が上書きしないようにする）。
+//! 実機では `drive` のデスクトップ分岐が上書きしないようにする）。
 //!
 //! デスクトップの公開入口 [`platform_tilt_motion`] は共有の `DummyMotion` を返さず、Windows は `WindowsMotion`、
 //! macOS・Linux は `UnsupportedMotion` を返す。
@@ -28,7 +28,7 @@
 //! [`platform_tilt_motion`] は `crate::web::WebMotion`（ページに 1 本の `deviceorientation` の購読）を返す。
 //! DOM 出力（`fandhe-web-dom` の `mount_with_effect`）の画面は wasm32 版の `tilt_ball_effect`（`Applier` 版）が
 //! マウントごとに rAF ループを起こし、毎フレーム `WebMotion` を読んで [`step`] を進める（dt は rAF のタイムスタンプで測る）。
-//! native の [`drive`] / `tilt_ball_effect` は `Instant` を使うため wasm32 から外す。
+//! native の `drive` / `tilt_ball_effect` は `Instant` を使うため wasm32 から外す。
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;

@@ -2,7 +2,7 @@
 //! （REQ-21 / TASK-21.4）。iOS は `CMMotionManager` の gravity を毎フレーム pull し、Android は
 //! `SensorManager` の重力センサ値を Java から push で受ける。Windows は `Accelerometer` を pull する。macOS・Linux は画面のスライダー値を `DummyMotion` へ書いて代替し（公開入口は `UnsupportedMotion`。共有の値を返す `shared_motion()` は非推奨）、
 //! Web は `src/web.rs`（`DeviceOrientationEvent`）。`fandhe-gallery` の画面登録から effect `tilt_ball_effect` が呼ばれる。
-//! Android の画面ゲート（[`set_screen_active`]）は `fandhe-gallery` の起動画面の選択（`select.rs`）が画面の決定直後に呼ぶ。
+//! Android の画面ゲート（`set_screen_active`）は `fandhe-gallery` の起動画面の選択（`select.rs`）が画面の決定直後に呼ぶ。
 //!
 //! iOS の共有 `CMMotionManager`（`ios/fandhe_ios_motion.m`）は motion-raw-sensors の iOS 実装も使うため、
 //! motion-raw-sensors が iOS の target 依存で本 crate に依存する。
@@ -24,8 +24,6 @@
 #[cfg(target_os = "android")]
 mod android;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]

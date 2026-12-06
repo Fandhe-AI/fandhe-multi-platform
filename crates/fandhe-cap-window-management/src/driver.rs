@@ -14,8 +14,8 @@
 //! # 実装
 //!
 //! 書き込みと viewport 情報の読み戻しは描画層の口（`HostView::request_window` / `window_state`）で行う
-//! （[`ViewportWindowManager`]）。その口に無い「最前面の読み戻し」と「今いる画面の作業領域」だけを
-//! OS 別の [`NativeReads`] が読む（macOS は `macos.rs`、Windows は `windows.rs`）。
+//! （`ViewportWindowManager`）。その口に無い「最前面の読み戻し」と「今いる画面の作業領域」だけを
+//! OS 別の `NativeReads` が読む（macOS は `macos.rs`、Windows は `windows.rs`）。
 //! iOS・Android は対応表で `n-a` のため [`platform_window_management`] は `UnsupportedWindowManager` 固定。
 //!
 //! # スレッド・再描画

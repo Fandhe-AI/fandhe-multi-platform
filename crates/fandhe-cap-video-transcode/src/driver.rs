@@ -14,7 +14,7 @@
 //!
 //! # OS 別の分担（dispatch は [`platform_video_transcode`]。各 OS は自分のモジュールの `implementation()` を持つ）
 //!
-//! - macOS: [`crate::apple::AppleVideoTranscode`]
+//! - macOS: `crate::apple::AppleVideoTranscode`
 //! - iOS: `crate::ios::implementation()` 経由で `AppleVideoTranscode`
 //! - Windows: `crate::windows::implementation()`
 //! - Android: `crate::android::implementation()`
@@ -30,8 +30,8 @@
 //!
 //! # 一時ファイルの追跡（契約表 9）
 //!
-//! 変換は一時ファイルを経由する実装（Apple・Windows）が使う [`Leftovers`] を本モジュールに置く。
-//! 消せなかった一時ファイルは記録し、次の要求の開始前に [`Leftovers::ensure_released`] で再削除する。
+//! 変換は一時ファイルを経由する実装（Apple・Windows）が使う `Leftovers` を本モジュールに置く。
+//! 消せなかった一時ファイルは記録し、次の要求の開始前に `Leftovers::ensure_released` で再削除する。
 //! 確かめられなければ OS を呼ばずに `RELEASE_PENDING` で失敗にする。
 
 use std::path::{Path, PathBuf};
