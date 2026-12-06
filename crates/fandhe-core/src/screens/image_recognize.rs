@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1120）型サンプル「画像の文字認識」（Issue #1250）。
+//! 型サンプル「画像の文字認識」。
 //! 「写真を選んで文字を読む」ボタン → OS の画像選択 → 選んだ 1 枚の文字を OCR して
 //! 行の一覧を表示する 1 画面。`FANDHE_PROXY_APP=image_recognize` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは本モジュール外
 //! （機能 crate `fandhe-cap-image-recognition` の `driver.rs`）が [`take_request`] で要求を観測し、
 //! [`mark_recognizing`]・[`finish_recognize`] で状態を進める。全対象 OS（macOS / Windows /
-//! iOS / Android）で同じ UI・文言を使うため、OS 別の子 issue はこのファイルを触らない。
+//! iOS / Android）で同じ UI・文言を使うため、OS 別の実装はこのファイルを触らない。
 //!
 //! # 成功・キャンセル・失敗を混同しない
 //!

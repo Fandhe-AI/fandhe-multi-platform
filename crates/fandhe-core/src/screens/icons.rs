@@ -1,4 +1,4 @@
-//! `icon` / `icon_bound` の確認用画面（Issue #1437）。
+//! `icon` / `icon_bound` の確認用画面。
 //!
 //! `FANDHE_PROXY_APP=icons` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! から呼ばれる（`screens/mod.rs` の `pub mod icons;` と対）。語彙 [`IconName`] の全名前を格子で並べ、

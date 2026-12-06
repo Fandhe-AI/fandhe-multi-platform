@@ -1,5 +1,5 @@
-//! Phase 11（端末機能の拡充ループ、親 #177）型サンプル「画面のリフレッシュレート・HDR・広色域」
-//! （Issue #870）。「画面の表示能力を読む」ボタン → OS から今と最大のリフレッシュレート・HDR・
+//! 型サンプル「画面のリフレッシュレート・HDR・広色域」。
+//! 「画面の表示能力を読む」ボタン → OS から今と最大のリフレッシュレート・HDR・
 //! 広色域を 1 回読み、4 行で表示する 1 画面。`FANDHE_PROXY_APP=display_refresh_hdr_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod display_refresh_hdr_show;` と対）。
@@ -9,7 +9,7 @@
 //! `crates/fandhe-cap-display-refresh-hdr/src/driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を
 //! 注入する（`device_info_show.rs` と同型の状態機械）。
 //!
-//! 全対象 OS の文言・状態をここで確定済みで、後続の OS 実装（#871 / #872）と Web（#873）は
+//! 全対象 OS の文言・状態をここで確定しており、OS 実装と Web 実装は
 //! 本画面を触らない。
 //!
 //! # 取れないと「いいえ」の区別

@@ -1,10 +1,10 @@
-//! Phase 11 の拡充ループ型サンプル「アプリ内レビュー依頼」（Issue #563）。ボタン 1 つだけの 1 画面。
+//! 型サンプル「アプリ内レビュー依頼」。ボタン 1 つだけの 1 画面。
 //! `FANDHE_PROXY_APP=in_app_review` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod in_app_review;` と対）。
 //!
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは effect ドライバ
 //! （`fandhe-cap-in-app-review` の `driver.rs`）が [`take_request`] で要求を観測して行い、[`finish_request`] で結果を
-//! 注入する。全 OS 分の文言は (a) で確定し、後続の OS 別 PR は本ファイルに触れない。
+//! 注入する。全 OS 分の文言をここで確定し、OS 別の実装は本ファイルに触れない。
 //!
 //! # 結果を混同しない理由
 //!

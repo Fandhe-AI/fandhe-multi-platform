@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #106）型サンプル「ライト（トーチ）」（Issue #458）。
+//! 型サンプル「ライト（トーチ）」。
 //! ボタンでライトを点灯 / 消灯し、**実際に点いているか**を表示する 1 画面。
 //! `FANDHE_PROXY_APP=flashlight_toggle` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod flashlight_toggle;` と対）。

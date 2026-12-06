@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1056）型サンプル「ジオフェンス」（Issue #1057）。
+//! 型サンプル「ジオフェンス」。
 //! `FANDHE_PROXY_APP=geofence_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod geofence_show;` と対）。
 //!

@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #88）型サンプル「ライブアクティビティ」（Issue #294）。
+//! 型サンプル「ライブアクティビティ」。
 //! 数値 1 つを OS のライブ表示（iOS はロック画面と Dynamic Island、Android は進行中通知）に出し、
 //! 「開始」「更新」「終了」の 3 操作だけを行う 1 画面。`FANDHE_PROXY_APP=live_activity_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 呼び出しは
 //! `fandhe-cap-live-activity` の `driver.rs` が [`take_command`] で要求を観測し、
 //! [`apply_result`] で結果を注入する（`call_ui_show.rs` と同型）。iOS・Android の案内も含め全対象 OS の
-//! 状態・文言をここで確定済みで、後続の OS 実装（b 層）は本画面を触らない。
+//! 状態・文言をここで確定しており、OS 実装は本画面を触らない。
 //!
 //! ```text
 //! Idle --「開始」--> Starting --Started--> Active{0}
