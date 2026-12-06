@@ -10,7 +10,7 @@
 //! モジュールが実装する（macOS: `macos_file_watch`、Windows: `windows_file_watch`、
 //! iOS: `ios_file_watch`、Android: `android_file_watch`）。それ以外は
 //! `UnsupportedFileWatch` 固定で、ダミーの成功実装へは倒さない。Web は下の「Web（wasm32）」。
-//! OS のコールバックは [`register`] で得た `id` を持ち、[`fire`] を呼ぶ。macOS / iOS は
+//! OS のコールバックは `register` で得た `id` を持ち、`fire` を呼ぶ。macOS / iOS は
 //! `extern "C"` の受け口 `fandhe_rust_file_watch_fire` を使う。
 //!
 //! # 方式と並行性

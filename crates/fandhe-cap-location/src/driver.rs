@@ -7,9 +7,9 @@
 //!
 //! - Windows: [`shared_location`] が初回アクセス時に [`crate::contract::CommandLocation`] を起動し、
 //!   書き込み先として `SHARED` を渡す（書き手も本ファイル側で確保する）。
-//! - Android: [`shared_location`] が初回アクセス時に [`crate::android::request_location_updates`] を 1 度だけ呼ぶ。
+//! - Android: [`shared_location`] が初回アクセス時に `crate::android::request_location_updates` を 1 度だけ呼ぶ。
 //!   以後の実測位は Java 側 `LocationListener` → `nativeOnLocationChanged`/`nativeOnLocationFailure` が
-//!   [`shared_location_sink`] へ直接 push する（継続 push 型のため、本ファイル側が子プロセスを起動して push する形にはならない）。
+//!   `shared_location_sink` へ直接 push する（継続 push 型のため、本ファイル側が子プロセスを起動して push する形にはならない）。
 //! - iOS / macOS（Apple）: [`location_effect`]・[`platform_location`]・[`begin_location`] が初回呼び出し時に `apple::start()` を呼ぶ。
 //!   `CLLocationManager` は生成したスレッドの run loop で delegate を呼ぶため、`.m` が main 以外からの呼び出しを
 //!   main queue へ載せ替えて main スレッドで生成する。呼ぶスレッドは問わないが、main の run loop（egui のイベントループ）が
@@ -592,8 +592,8 @@ fn drive(
 /// `retry`（`location_show::retry`）は画面状態を `Waiting` へ戻し `retry_seq` を進める
 /// だけで、実際の測位再開は本関数が担う契約（`fandhe-core` は端末依存ゼロのため）。
 /// 「再試行ボタン押下」の検知には `state.view` の遷移を使わず、直前呼び出しで処理済みの
-/// `retry_seq`（[`LAST_PROCESSED_RETRY_SEQ`]）より今回の `state.retry_seq` が
-/// 大きいことだけを条件にする（[`is_new_retry`] の doc 参照）。OS 起点の回復通知
+/// `retry_seq`（`LAST_PROCESSED_RETRY_SEQ`）より今回の `state.retry_seq` が
+/// 大きいことだけを条件にする（`is_new_retry` の doc 参照）。OS 起点の回復通知
 /// （Android `onProviderEnabled`/`onResume` 等）は世代番号を進めないため、これだけで
 /// 「利用者が明示的に retry を押した」ときにのみ再要求・共有状態のリセットが走る。wasm32 では同名の関数（`Applier` 版）を下に別に定義する。
 #[cfg(not(target_arch = "wasm32"))]

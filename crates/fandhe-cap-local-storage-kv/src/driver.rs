@@ -22,7 +22,7 @@ fn to_note_storage_error(e: StorageError) -> NoteStorageError {
 }
 
 /// `fandhe_device::storage::Storage` 実装を `fandhe_core::screens::storage_note::NoteStorage`
-/// へ橋渡しする newtype。エラーは [`to_note_storage_error`] で型付きのまま変換する
+/// へ橋渡しする newtype。エラーは `to_note_storage_error` で型付きのまま変換する
 /// （`.claude/rules/coding-rust.md`「ライブラリクレート: thiserror 等による型付きエラー」準拠）。
 pub struct DeviceNoteStorage(pub Box<dyn Storage>);
 

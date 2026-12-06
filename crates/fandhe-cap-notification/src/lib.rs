@@ -2,7 +2,7 @@
 //! （REQ-21 / TASK-21.4）。macOS は `osascript`、Windows は WinRT Toast、iOS は `UserNotifications`、
 //! Android は `NotificationManagerCompat`（権限ダイアログの結果をコールバックで受ける iOS・Android は `bridge`）。Web は `Notification`（`web.rs`。wasm32 の begin / poll と DOM 出力の画面 effect が同じ `bridge` を使う）。
 //! `fandhe-gallery` の画面登録から effect `notification_send_effect` が呼ばれる。Windows のスタートメニューのショートカットによる
-//! AUMID の登録（[`ensure_app_aumid`]・[`APP_AUMID`]・[`setting_result_for`]）は alarm も使うため、Windows 限定で公開する。
+//! AUMID の登録（`ensure_app_aumid`・`APP_AUMID`・`setting_result_for`）は alarm も使うため、Windows 限定で公開する。
 //!
 //! 守る範囲: 嘘の成功を出さないこと（拒否・無効を成功にしない）、子プロセス・ショートカットの確実な回収、タイトル・本文をログ・エラーに出さないこと。
 //! 守らない範囲: 通知が実際に表示されたかの確認（`Submitted` までで `Shown` は返さない）、通知タップへの応答、プッシュ通知。
@@ -25,8 +25,6 @@
 #[cfg(target_os = "android")]
 mod android;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]

@@ -9,7 +9,7 @@
 //! [`platform_live_activity`] が OS ごとに実装を選ぶ。iOS は `crate::ios::implementation()`、
 //! Android は `crate::android::implementation()`、それ以外（macOS・Windows・Linux）は
 //! `UnsupportedLiveActivity` 固定。実装は完了時に
-//! [`bridge::deliver`] を 1 回だけ呼ぶ（pull 型。`request_slot::RequestSlot` の facade）。
+//! `bridge::deliver` を 1 回だけ呼ぶ（pull 型。`request_slot::RequestSlot` の facade）。
 //!
 //! # 並行性
 //!

@@ -14,7 +14,7 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::AppleMediaTranscode`]
+//! - macOS: `crate::apple::AppleMediaTranscode`
 //! - iOS: `ios_media_transcode`
 //! - Windows: `windows_media_transcode`（MediaTranscoder）
 //! - Android: `android_media_transcode`（MediaCodec + MediaMuxer）

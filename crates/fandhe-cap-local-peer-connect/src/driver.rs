@@ -8,8 +8,8 @@
 //! # iOS / macOS / Android: pull 型 `bridge`
 //!
 //! 相手の発見と受信は OS のスレッドから非同期に届くため、`LocalPeer` トレイトを通さずコアの状態機械へ
-//! 直接書き戻す（[`bridge`] は `RequestSlot` の facade）。OS 側は [`PENDING`] へ [`Pending::offer`] で
-//! 受け取った文字列を足し、窓が閉じたら [`finish`] を 1 回呼ぶ。照合と取り出しは 1 つのロックの
+//! 直接書き戻す（`bridge` は `RequestSlot` の facade）。OS 側は `PENDING` へ `Pending::offer` で
+//! 受け取った文字列を足し、窓が閉じたら `finish` を 1 回呼ぶ。照合と取り出しは 1 つのロックの
 //! 内側で行い（`device-bridge-contracts.md` 2 節）、失敗時は受け取り済みの結果を捨てる（同 6 節）。
 //!
 //! # OS ごとの `present`

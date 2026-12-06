@@ -418,7 +418,7 @@ fn read_lines_into(
 }
 
 /// Windows 向け実装。長命の PowerShell 子プロセスを 1 個起動し、更新を 1 行 1 件で
-/// stdout から読み続ける（モジュール doc・[`WINDOWS_LOCATION_SCRIPT`] 参照）。
+/// stdout から読み続ける（モジュール doc・`WINDOWS_LOCATION_SCRIPT` 参照）。
 pub struct CommandLocation {
     child: Mutex<Option<Child>>,
     reader_thread: Mutex<Option<JoinHandle<()>>>,

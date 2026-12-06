@@ -5,10 +5,10 @@
 //!
 //! # pull 型のポーリングと別スレッド読み出し
 //!
-//! 押下は OS 側の拡張が書くため、画面へは本ドライバが [`POLL_INTERVAL`] ごとに回数を読んで届ける。
+//! 押下は OS 側の拡張が書くため、画面へは本ドライバが `POLL_INTERVAL` ごとに回数を読んで届ける。
 //! macOS 15 以降は App Group コンテナへの初回アクセスで OS の確認が出て読み出しがブロックしうる
 //! ため、読み出しは UI スレッドではなくワーカースレッドで行う。毎フレーム呼ばれるため、
-//! 読み出しは [`Poller`] が高々 1 件に絞る（判定と状態更新は同じロックの内側）。期限は単調時計
+//! 読み出しは `Poller` が高々 1 件に絞る（判定と状態更新は同じロックの内側）。期限は単調時計
 //! （`Instant`）で測る。期限前の分岐でも次回のポーリングは必ず予約する
 //! （`device-bridge-contracts.md`「4. ポーリング・再描画」）。完了は先に次回の期限と空きを確定して
 //! から画面へ送る。失敗の後も読み出しを続け、復帰したら回数を出す。非対応 OS は結果が変わらない
@@ -16,8 +16,8 @@
 //!
 //! # 実装のある OS
 //!
-//! macOS（[`apple`](crate::apple)）と
-//! Android（[`android`](crate::android)）。iOS は保留、Windows は
+//! macOS（`apple`）と
+//! Android（`android`）。iOS は保留、Windows は
 //! 対象外で `UnsupportedQuickSettingsTile` 固定のため、画面には「未対応」と出る。
 
 use std::sync::{Arc, Mutex, OnceLock};

@@ -6,7 +6,7 @@
 //! モジュール doc を参照。
 //!
 //! - macOS・Windows: [`ExternalAppLaunch`] を UI スレッドで同期に呼ぶ
-//! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
+//! - iOS / Android: コールバック型のため pull 型 `bridge`（`RequestSlot` の facade）で毎フレーム
 //!   `drive_callback` が結果を反映する。iOS は `ios`、Android は `android` が実装する。
 //!   **dispatch はここで最終形にしてあり、OS 別モジュールだけを埋める**
 //! - Web（wasm32）: `web.rs` の `WebExternalAppLaunch`（`location.href` へ固定の URI）を同期に呼ぶ。DOM 出力（`fandhe-web-dom` の `mount_with_effect`）には wasm32 版の effect（`Applier` 版）を渡す
