@@ -8,8 +8,7 @@
 //!
 //! `ScrollView<S>` は単一の子 `Widget<S>` をスクロール可能なビューポート内に配置する
 //! コンテナ型 API で、`ScrollAxis` でスクロール可能軸を指定する。本テストはこの
-//! コンテナ型 API のみを対象とし、状態束縛のスクロールオフセットは本ファイルの対象外
-//! （Issue #136）。
+//! コンテナ型 API のみを対象とし、状態束縛のスクロールオフセットは本ファイルの対象外。
 
 use fandhe_core::{
     Label, LifecyclePhase, Measurement, Node, PaintCommand, Screen, ScrollAxis, ScrollView, Widget,

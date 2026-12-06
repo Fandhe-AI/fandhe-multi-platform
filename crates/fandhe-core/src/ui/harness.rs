@@ -1,18 +1,17 @@
-//! ウィジェットテストハーネス（TASK-8.3-S5 / REQ-8、Issue #100）。
+//! ウィジェットテストハーネス（TASK-8.3-S5 / REQ-8）。
 //!
-//! 設計文書 `docs/architecture/widget-architecture.md`（Issue #96）§4.4 が定義する
+//! 設計文書 `docs/architecture/widget-architecture.md` §4.4 が定義する
 //! 7 状態ライフサイクル（宣言 → mount → update → layout → paint → event → unmount）と、
 //! `ui::ListRecycler` と同じ再利用条件（状態バージョンが不変ならスナップショットを
 //! 再構築しない）を、各ウィジェット実装が個別に組み立て直さず共通利用できる形で
 //! テストケース化するための駆動・観測 API を提供する。
 //!
-//! `ui::hit_test` / `ui::pointer`（TASK-8.3-S3、Issue #98）と同じ判断で、既存 main の
+//! `ui::hit_test` / `ui::pointer`（TASK-8.3-S3）と同じ判断で、
 //! 公開 API（[`super::screen::Screen`] / [`crate::state::StateStore`] /
 //! [`super::render::render_headless`] / [`super::hit_test::HitRegion`] /
 //! [`super::pointer::PointerDispatcher`]）のみに依存する自己完結の実装とする。
-//! S2 マージ後は `InteractionState` の観測 API を、S4 マージ後は宣言から矩形を
-//! 自動算出する経路をそれぞれ追加する拡張点として、[`WidgetHarness::set_regions`] の
-//! ドキュメンテーションコメントに残す。
+//! `InteractionState` の観測 API と、宣言から矩形を自動算出する経路は持たない
+//! （矩形はテスト側が [`WidgetHarness::set_regions`] で明示的に渡す）。
 
 use super::hit_test::HitRegion;
 use super::pointer::{PointerDispatcher, PointerEvent, PointerEventKind};
@@ -50,7 +49,7 @@ pub enum LifecyclePhase {
     Unmounted,
 }
 
-/// ウィジェットテストハーネス（TASK-8.3-S5 / REQ-8、Issue #100）。
+/// ウィジェットテストハーネス（TASK-8.3-S5 / REQ-8）。
 ///
 /// [`Screen`] + [`StateStore`] + [`HitRegion`] + [`PointerDispatcher`] +
 /// [`render_headless`] を束ね、S7〜S60 の個別ウィジェットテストが共通で使う
@@ -139,8 +138,7 @@ impl<S> WidgetHarness<S> {
 
     /// レイアウト確定後の矩形ツリーを登録する。
     ///
-    /// S4（レイアウトプロトコル、Issue #99）マージ後は、ここが「宣言（`Screen`）から
-    /// 矩形を自動算出する」実装に置き換わる拡張点。それまではテスト側が明示的に
+    /// 宣言（`Screen`）から矩形を自動算出する経路は無く、テスト側が明示的に
     /// 矩形を組み立てて渡す（`ui::hit_test` の `HitRegion` 手動構築と同じ運用）。
     /// 本メソッド自体は [`LifecyclePhase::Layout`] を記録しない
     /// （設計文書 §4.4 の layout は mount/update（reconcile）の**後**・paint の**前**に

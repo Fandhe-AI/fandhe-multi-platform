@@ -2,9 +2,9 @@
 //!
 //! `ui::layout` モジュール内で完結させる公開型で、taffy の座標・サイズ型を
 //! `fandhe-core` の公開 API へ直接露出させないための変換先として使う
-//! （TASK-8.3-S4 / REQ-8、Issue #99）。
+//! （TASK-8.3-S4 / REQ-8）。
 //!
-//! `ui::geometry::{Point, Size, Rect}`（イベントディスパッチ・ヒットテスト、Issue #98）
+//! `ui::geometry::{Point, Size, Rect}`（イベントディスパッチ・ヒットテスト）
 //! との名前衝突を避けるため `Layout` 接頭辞を付けている。型統合は
 //! 後続作業とする（out-of-scope-tracking.md 対象）。
 

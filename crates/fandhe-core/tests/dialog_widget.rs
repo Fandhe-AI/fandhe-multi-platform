@@ -5,7 +5,7 @@
 //! `with_builtins` / `dialog_preview_screen` / `preview_dialog` doc 参照）。
 //!
 //! 開閉イベント配線（背景クリック・Esc・閉じるボタンによる書き込み）・フォーカス
-//! トラップの結合テストは本ファイルの対象外（Issue #142）。`Dialog::bound` /
+//! トラップの結合テストは本ファイルの対象外。`Dialog::bound` /
 //! `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・`WidgetCatalog` の経路から
 //! 公開 API のみを用いて検証する:
 //!

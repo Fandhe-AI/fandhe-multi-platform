@@ -7,7 +7,7 @@
 //! パターンをトグルスイッチ向けに踏襲する。
 //!
 //! `ToggleSwitchInput` / `apply_input` 等のイベント配線は本ファイルの対象外
-//! （Issue #121）のため、`ToggleSwitch::bound` / `Widget` トレイト直接呼び出しの
+//! のため、`ToggleSwitch::bound` / `Widget` トレイト直接呼び出しの
 //! 範囲で検証する。
 
 use fandhe_core::{

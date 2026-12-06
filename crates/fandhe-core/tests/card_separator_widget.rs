@@ -3,7 +3,7 @@
 //!
 //! `crates/fandhe-core/src/ui/card.rs` は `Widget<S>` のみに依存する自己完結モジュール
 //! （`card.rs` モジュール doc 参照）。disabled 状態・イベント処理（タップ・hover
-//! エレベーション等）の結合テストは本ファイルの対象外（Issue #154）。
+//! エレベーション等）の結合テストは本ファイルの対象外。
 //! `tooltip_widget.rs` の 4 軸構成を踏襲し、公開 API のみを用いて検証する:
 //!
 //! 1. `WidgetHarness` 契約: `.card()` / `.separator()` を含む画面でもフレームループの

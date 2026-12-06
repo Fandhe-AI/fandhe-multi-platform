@@ -10,8 +10,8 @@
 //! ユニットレベルの `measure` / `paint` / `hit_test` / `accessibility_role` /
 //! `sync_from_state` 網羅は `crates/fandhe-core/src/ui/list_view.rs` の
 //! `#[cfg(test)] mod tests` 側にまとめている（`Label` / `Button` と同じ分担方針）。
-//! 選択状態・`hit_test` 差し替え等は本ファイルの対象外（Issue #112、
-//! `list_view.rs` モジュール doc 参照）。
+//! 選択状態・`hit_test` 差し替え等は本ファイルの対象外
+//! （`list_view.rs` モジュール doc 参照）。
 
 use fandhe_core::{
     CatalogCategory, ListView, Measurement, Node, Screen, Widget, WidgetCatalog, WidgetHarness,

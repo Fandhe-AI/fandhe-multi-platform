@@ -81,15 +81,13 @@
 //!   （宣言 → mount → update → layout → paint → event → unmount）と再利用条件
 //!   （状態バージョン不変ならスナップショットを再構築しない）をテストケース化する
 //!   駆動・観測 API。
-//! - [`button::Button`]: ボタン（TASK-8.3-S7/S8 / REQ-8 / REQ-13）。押下（`ButtonInput`、
-//!   `apply_input` / `handle_input`）は `state::Event::ButtonClicked` へブリッジするのみで
-//!   widget 層は `&mut S` に触れない。
+//! - [`button::Button`]: ボタン（TASK-8.3-S7/S8 / REQ-8 / REQ-13）。押下（`ButtonInput`）は
+//!   `state::Event::ButtonClicked` へブリッジするのみで widget 層は `&mut S` に触れない。
 //! - [`list_view::ListView`] / [`list_view::ListItemSource`] / [`list_view::ListViewInput`]:
 //!   リスト（TASK-8.3-S16/S17 / REQ-8 / REQ-13）。`Node::List` / `Node::VirtualList`
-//!   （DSL 側の子ノード展開機構）とは別物。状態・イベント処理（`item_at` / `press` /
-//!   `release` / `apply_input` / `handle_input` / `set_disabled` / `visual_state`）は
-//!   `ListView<S>` が直接持ち、行確定は `ButtonClicked` へブリッジするのみで `&mut S` へ
-//!   直接触れない。`hit_test` は矩形内判定（`list_view` モジュール doc 参照）。
+//!   （DSL 側の子ノード展開機構）とは別物。状態・イベント処理は `ListView<S>` が直接持ち、
+//!   行確定は `ButtonClicked` へブリッジするのみで `&mut S` へ直接触れない。
+//!   `hit_test` は矩形内判定（`list_view` モジュール doc 参照）。
 //! - [`checkbox::Checkbox`]: チェックボックス（TASK-8.3-S19 / REQ-8 / REQ-13）。
 //! - [`checkbox::CheckboxWidget`][] / [`checkbox::CheckboxInput`][]: チェックボックスの
 //!   状態・イベント処理（TASK-8.3-S20 / REQ-8）。チェック状態は制御型（`ReadFn<S, bool>`
@@ -107,9 +105,8 @@
 //!   で `CheckBox` と区別する。状態・イベント処理は `ToggleSwitch` が直接持ち、トグル確定は
 //!   `ButtonClicked` へブリッジするのみで widget 層から `&mut S` へ直接触れない。
 //! - [`slider::Slider`]: スライダー（TASK-8.3-S28/S29 / REQ-8 / REQ-13）。
-//!   `min`/`max`/`step` は構築時に正規化し（非有限値・逆転範囲の
-//!   フォールバック）、ドラッグ（`press`/`drag`/`release`/`cancel_press`）・キーボード
-//!   （[`slider::SliderInput`] 経由の `handle_input`）で値を変え `step` へスナップする。
+//!   `min`/`max`/`step` は構築時に正規化し（非有限値・逆転範囲のフォールバック）、
+//!   ドラッグ・キーボード（[`slider::SliderInput`]）で値を変え `step` へスナップする。
 //! - [`progress::ProgressBar`] / [`progress::Spinner`]: プログレス表示（TASK-8.3-S31 /
 //!   REQ-8）。`ProgressBar` は determinate（`ReadFn<S, f32>` 経由・0.0..=1.0 へ正規化）、
 //!   `Spinner` は indeterminate（状態バインディングなし）。専用ロール
@@ -117,16 +114,14 @@
 //! - [`progress::ProgressWidget`] / [`progress::ProgressMode`]: プログレス表示の
 //!   状態・イベント処理（TASK-8.3-S32 / REQ-8）。determinate は `sync_from_state` のみが
 //!   `cached_fraction` を更新する制御型（`[0.0, 1.0]` クランプ・非有限値は `0.0`）、
-//!   indeterminate は位相 `phase` を `advance(elapsed_secs)` で前進させる（壁時計は
-//!   プラットフォームレイヤが駆動）。`hit_test` は常に `false`。preview 経路からは
-//!   呼び出せないため `WidgetCatalog` には未接続（`catalog::WidgetCatalog::with_builtins`
-//!   doc 参照）。
+//!   indeterminate は位相を `advance(elapsed_secs)` で前進させる（壁時計はプラットフォーム
+//!   レイヤが駆動）。`hit_test` は常に `false`。preview 経路からは呼び出せないため
+//!   `WidgetCatalog` には未接続（`catalog::WidgetCatalog::with_builtins` doc 参照）。
 //! - [`image::Image`]: 画像（TASK-8.3-S34 / REQ-8 / REQ-9 / REQ-13）。画像ソース識別子は
 //!   不透明文字列として保持するのみで実デコード・I/O は行わない。
 //! - [`image_widget::ImageWidget`][]: 画像の状態・イベント処理（TASK-8.3-S35 / REQ-8）。
 //!   ロード状態機械 [`image_widget::ImageLoadPhase`]（未開始 / ロード中 / 完了 / 失敗）を
-//!   持ち、実デコード・I/O を担うプラットフォームレイヤからの通知（`notify_load_started` /
-//!   `notify_load_succeeded` / `notify_load_failed`）でのみ遷移する。
+//!   持ち、実デコード・I/O を担うプラットフォームレイヤからの `notify_load_*` でのみ遷移する。
 //! - [`icon_widget::IconWidget`][] / [`icon_widget::IconWidgetSource`][]: アイコンの
 //!   状態・イベント処理（TASK-8.3-S38 / REQ-8 / REQ-9 / REQ-13）。アイコン識別子は
 //!   不透明文字列として `sync_from_state` でキャッシュするのみで実グリフ解決は行わない。
@@ -135,9 +130,8 @@
 //! - [`icon::Icon`]: アイコン（TASK-8.3-S39 / REQ-8 / REQ-9 / REQ-13）。API 面の判断根拠は
 //!   `icon.rs` モジュール doc 参照。`AccessibilityRole::Image` を共用する。
 //! - [`scroll_view::ScrollView`] / [`scroll_view::ScrollAxis`]: スクロールビュー
-//!   （TASK-8.3-S40 / REQ-8 / REQ-9）。単一の子コンテンツ（`Box<dyn Widget<S>>`）を
-//!   ビューポート内に配置するコンテナ型で、`sync_from_state` は子へ委譲するのみ。
-//!   オフセットの上限クランプは [`scroll::clamp_scroll_offset`] を再利用する。
+//!   （TASK-8.3-S40 / REQ-8 / REQ-9）。単一の子コンテンツをビューポート内に配置する
+//!   コンテナ型で、オフセットの上限クランプは [`scroll::clamp_scroll_offset`] を再利用する。
 //!   専用ロール `AccessibilityRole::ScrollView`。
 //! - [`scroll_view_widget::ScrollViewWidget`][] / [`scroll_view_widget::ScrollViewInput`][]:
 //!   スクロールビューの状態・イベント処理（TASK-8.3-S41 / REQ-8）。オフセット・
@@ -149,9 +143,9 @@
 //!   （[`layout::FlexDirection`]）へ、`Grid` は固定列数の行優先（row-major）で配置する。
 //!   専用ロール `AccessibilityRole::Group` を両者で共用する。
 //! - [`stack_grid_widget::StackWidget`] / [`stack_grid_widget::GridWidget`]: スタック・
-//!   グリッドの状態・イベント処理（TASK-8.3-S44 / REQ-8）。子ごとの配置矩形算出
-//!   （`child_rect`/`child_at`）とフォーカス走査（disabled スキップ・端クランプ。ラップ
-//!   しない点で `radio_group::RadioGroupWidget` の roving focus とは異なる）を提供する。
+//!   グリッドの状態・イベント処理（TASK-8.3-S44 / REQ-8）。子ごとの配置矩形算出と
+//!   フォーカス走査（disabled スキップ・端クランプ。ラップしない点で
+//!   `radio_group::RadioGroupWidget` の roving focus とは異なる）を提供する。
 //! - [`dialog::Dialog`]: ダイアログ・モーダル（TASK-8.3-S46 / REQ-8）。開閉状態の SSOT は
 //!   アプリ状態 `S`（`ReadFn<S, bool>` 経由）に置き、`sync_from_state` のみが表示キャッシュ
 //!   `cached_open` を更新する。閉状態は「存在しないもの」として扱い（`measure` ゼロ寸法・
@@ -163,23 +157,18 @@
 //! - [`menu::Menu`]: メニュー・ドロップダウン（TASK-8.3-S49 / REQ-8）。開閉状態・選択中
 //!   項目 index の SSOT はアプリ状態 `S`（`ReadFn<S, bool>` / `ReadFn<S, Option<usize>>`
 //!   経由）。閉状態はトリガー矩形のみ、開状態はトリガー + ポップアップ（項目数分の
-//!   `Text`）を計測・描画・ヒットテストの対象とする。矩形計算は `trigger_size` /
-//!   `popup_size` へ集約し `measure` / `paint` / `hit_test` で共有する。専用ロール
-//!   `AccessibilityRole::ComboBox`。
+//!   `Text`）を計測・描画・ヒットテストの対象とする。専用ロール `AccessibilityRole::ComboBox`。
 //! - [`menu::MenuHitRegion`][] / [`menu::MenuInput`][]: メニューの状態・イベント処理
 //!   （TASK-8.3-S50 / REQ-8）。座標解決済み領域 [`menu::MenuHitRegion`] を受け取る
 //!   `apply_pointer` で開閉トグル・項目選択・外側クリック閉じを `ButtonClicked` へ
 //!   ブリッジするのみで widget 層は `&mut S` に触れない。キーボードは roving focus
 //!   （`focused_item`）だが selection-follows-focus は**しない**（`menu.rs` モジュール doc 参照）。
 //! - [`tabs::Tabs`]: タブ（TASK-8.3-S52 / REQ-8）。選択中タブ index の SSOT はアプリ状態
-//!   `S`（`ReadFn<S, usize>` 経由）。タブ見出し・タブバー・コンテンツ領域の寸法計算は
-//!   `tab_size` / `bar_size` / `content_area_size` へ集約して 3 箇所で共有する。専用ロール
-//!   `AccessibilityRole::TabList`。
+//!   `S`（`ReadFn<S, usize>` 経由）。専用ロール `AccessibilityRole::TabList`。
 //! - [`tab_bar::TabBarWidget`] / [`tab_bar::TabBarInput`]: タブの状態・イベント処理
 //!   （TASK-8.3-S53 / REQ-8）。選択中インデックスの SSOT はアプリ状態 `S`
 //!   （`Option<usize>`）に置き、確定は `ButtonClicked` へブリッジするのみで widget 層は
-//!   `&mut S` に触れない。
-//!   `AccessibilityRole::TabList` を共用する。
+//!   `&mut S` に触れない。`AccessibilityRole::TabList` を共用する。
 //! - [`tooltip::Tooltip`] / [`tooltip::TooltipSource`]: ツールチップ（TASK-8.3-S55 /
 //!   REQ-8）。`measure` はアンカーの計測結果をそのまま返す（バブルはレイアウト空間を
 //!   消費しないオーバーレイ）。表示・非表示は明示 API（`show` / `hide`）のみで切り替える。
@@ -202,8 +191,7 @@
 //!   基本ウィジェット（Action/Input/Display カテゴリ）へのトークン適用配線
 //!   （TASK-8.4-S14 / REQ-8）。`ui::widget::StateStyles` を `T = StyleTokenRefs` で
 //!   インスタンス化し、`crate::token::TokenResolver` 経由で解決した具体値を
-//!   `PaintCommand::StyledRect` / `StyledText` へ橋渡しする（`style_tokens.rs` モジュール
-//!   doc 参照）。
+//!   `PaintCommand::StyledRect` / `StyledText` へ橋渡しする。
 //! - [`text_selection::CharOffset`] / [`text_selection::SelectionRange`] /
 //!   [`text_selection::OffsetError`] 等: カーソル・選択範囲管理（TASK-8.5-S4 / REQ-8）。
 //!   `docs/architecture/ime-architecture.md` §4.6「文字インデックス正規化方針」に従い、
@@ -212,8 +200,7 @@
 //! - [`composition_display::CompositionDisplay`][]: コンポジション（未確定文字列）表示合成
 //!   （TASK-8.5-S5 / REQ-8）。`docs/architecture/text-input-state-model.md` §4.4 の
 //!   表示文字列導出（純関数）を [`widget::PaintCommand::CompositionText`] へ落とす。
-//!   `Composition` 型に依存しない純関数構成を維持する（`composition_display.rs`
-//!   モジュール doc 参照）。
+//!   `Composition` 型に依存しない純関数構成を維持する。
 //! - [`ime_cursor_area::ImeCursorAreaParams`] / [`ime_cursor_area::ime_cursor_area`]:
 //!   変換候補ウィンドウの位置計算（TASK-8.5-S6 / REQ-8）。カーソル座標（`anchor` /
 //!   `preedit` / `preedit_cursor`）から `ImeRequest::SetCursorArea` へ渡す論理ピクセル

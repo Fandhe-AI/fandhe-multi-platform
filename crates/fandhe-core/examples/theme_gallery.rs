@@ -1,5 +1,5 @@
 //! サンプル・カタログへのテーマ適用デモをヘッドレスで動作確認する example
-//! （TASK-8.4-S23、Issue #179。親 issue #156 の分解 sub-issue 23/24）。
+//! （TASK-8.4-S23）。
 //!
 //! `ui::theme_demo`（`demo_resolver` / `themed_sample_lines` /
 //! `themed_catalog_lines`）を用い、iOS / Android それぞれでライト → ダーク

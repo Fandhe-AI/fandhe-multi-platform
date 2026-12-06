@@ -8,7 +8,7 @@
 //!
 //! `Icon<S>` 本体は `Widget<S>` のみに依存する自己完結の最小実装（`src/ui/icon.rs`）。
 //! 本テストは `Icon::fixed` / `Icon::bound` / `Widget` トレイト直接呼び出しの範囲でのみ
-//! 検証し、タップ可能アイコン等の状態遷移・イベント処理は本ファイルの対象外（Issue #133）。
+//! 検証し、タップ可能アイコン等の状態遷移・イベント処理は本ファイルの対象外。
 
 use fandhe_core::{
     Icon, IconName, LifecyclePhase, Measurement, Node, PaintCommand, Screen, Widget, WidgetHarness,

@@ -3,7 +3,7 @@
 //!
 //! [`Measure`] は object-safe なトレイトとして定義しており、`ui::layout::LayoutTree` は
 //! `Box<dyn Measure>` をリーフノードのコンテキストとして保持する。ウィジェット実装層
-//! （`Widget<S>` トレイト、S2 / Issue #97）とはまだ未接続であり、
+//! （`Widget<S>` トレイト）とはまだ未接続であり、
 //! `Widget<S>::measure` はこのトレイトの実装として `LayoutTree` へ接続される想定
 //! （out-of-scope-tracking.md 対象）。
 

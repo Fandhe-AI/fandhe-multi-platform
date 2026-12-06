@@ -13,7 +13,7 @@
 //! `stack_preview_widget_is_backed_by_real_stack_with_two_children` /
 //! `grid_preview_widget_is_backed_by_real_grid_with_children`（`#[cfg(test)] mod tests`）
 //! で行う。`WidgetHarness` フレームループ検証（インタラクション状態の遷移）は本ファイルの
-//! 対象外（Issue #139）。
+//! 対象外。
 
 use fandhe_core::render_headless;
 use fandhe_core::ui::{CatalogCategory, WidgetCatalog};

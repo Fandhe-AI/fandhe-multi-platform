@@ -4,8 +4,8 @@
 //! （`tooltip.rs` 参照）へ `Screen::tooltip` 経由で接続する（`catalog.rs` の
 //! `with_builtins` / `tooltip_preview_screen` / `preview_tooltip` doc 参照）。
 //!
-//! hover/focus 起因の表示・非表示イベント配線の結合テストは本ファイルの対象外
-//! （Issue #151）。`Tooltip::fixed` / `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・
+//! hover/focus 起因の表示・非表示イベント配線の結合テストは本ファイルの対象外。
+//! `Tooltip::fixed` / `Widget<S>` トレイト直接呼び出し・`WidgetHarness`・
 //! `WidgetCatalog` の経路から公開 API のみを用いて検証する（`tabs_widget.rs` の 4 軸構成を踏襲）:
 //!
 //! 1. `WidgetHarness` 契約: `.tooltip()` を含む画面でもフレームループのバージョン再利用・
