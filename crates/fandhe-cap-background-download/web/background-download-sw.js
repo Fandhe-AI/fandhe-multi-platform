@@ -1,4 +1,4 @@
-// Issue #393: 型サンプル「バックグラウンドダウンロード」の Background Fetch 実体。
+// 型サンプル「バックグラウンドダウンロード」の Background Fetch 実体。
 // 完了・失敗・取り消しの 3 イベントだけを扱い、結果を Cache Storage に書く。ページ側
 // （crates/fandhe-web-dom/src/background_download.rs）が同じ key を読んで状態を決める。
 //

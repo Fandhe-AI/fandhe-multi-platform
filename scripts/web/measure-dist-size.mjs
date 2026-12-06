@@ -1,5 +1,5 @@
 /**
- * TASK-4.5（REQ-4 / M4、Issue #235）: measure-dist-size.sh から呼ばれる実体。
+ * TASK-4.5（REQ-4 / M4）: measure-dist-size.sh から呼ばれる実体。
  * dist/ 配下のファイルを brotli 圧縮した後のバイト数を集計し、
  * 「wasm 本体（REQ-4 の 3MB 基準対象）」と「fonts/ 込み合計（TASK-10.2 参照）」を
  * 分離した JSON を標準出力へ書く。
@@ -34,7 +34,7 @@ function walk(dir) {
       // dist 配下を超えるシンボリックリンクは無視する（A08 整合性・想定外ファイル混入防止）。
       // `startsWith(distDirReal)` だけでは "dist" に対する兄弟パス "dist-evil" 等も
       // マッチしてしまうため、path.sep で区切った境界比較にする
-      // （serve-brotli.mjs の realpath 突合と同じ対処、レビュー指摘）。
+      // （serve-brotli.mjs の realpath 突合と同じ対処）。
       const real = realpathSync(fullPath);
       if (real !== distDirReal && !real.startsWith(distDirReal + sep)) {
         continue;

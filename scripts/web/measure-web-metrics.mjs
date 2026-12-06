@@ -1,10 +1,9 @@
 /**
- * TASK-4.5（REQ-4 / M4、Issue #235）: chromium headless を CDP（Chrome DevTools Protocol）
+ * TASK-4.5（REQ-4 / M4）: chromium headless を CDP（Chrome DevTools Protocol）
  * 経由で操作し、対象 URL（ローカル配信 / 実 CDN 配信どちらも可）の TTI・フレームタイム
  * p50/p95/max・転送量を計測して JSON を標準出力へ書く。
  *
- * PoC-5（docs/spec/03-poc/web-wasm/scripts/measure-tti-and-size.js）からの移植・簡略化。
- * 差分:
+ * 原型は PoC-5（docs/spec/03-poc/web-wasm/scripts/measure-tti-and-size.js）。原型との違い:
  *   - puppeteer-core（npm 依存）を使わず、Node 24 標準の WebSocket で CDP に直接接続する
  *     （security.md A06「脆弱な依存」対策・依存追加なし。Node 22 以降で WebSocket は
  *     グローバル安定 API）。
@@ -92,8 +91,8 @@ class CdpClient {
     ws.addEventListener("message", (ev) => this._onMessage(ev));
     // WebSocket がエラー・切断した場合、pending 中の send() の Promise が一切
     // resolve/reject されないと、chromium がリクエスト途中で落ちたときに計測ループ内の
-    // await が永久解決されずハングしうる（dump-ax-tree.mjs の rejectAllPending と同じ対処、
-    // レビュー指摘）。error/close で pending 全件を reject する。
+    // await が永久解決されずハングしうる（dump-ax-tree.mjs の rejectAllPending と同じ対処）。
+    // error/close で pending 全件を reject する。
     ws.addEventListener("error", (err) => {
       this._rejectAllPending(new Error(`CDP WebSocket エラー: ${err.message ?? err}`));
     });
@@ -217,7 +216,7 @@ async function main() {
     const wallStart = Date.now();
     // `Page.loadEventFired` はコマンドではなくイベントのため、send() ではなく
     // イベントリスナーで待ち受ける（送信するとサーバー側で存在しないメソッドとして
-    // エラー扱いになり、navigate 直後に無条件で先へ進んでしまうバグを是正）。
+    // エラー扱いになり、navigate 直後に無条件で先へ進んでしまう）。
     const loadEventPromise = new Promise((resolve) => {
       client.on("Page.loadEventFired", resolve);
     });
