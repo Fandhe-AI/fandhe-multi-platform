@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #107）型サンプル「PDF 表示」（Issue #469）。
+//! 型サンプル「PDF 表示」。
 //! 「サンプル PDF を表示」でアプリに埋め込んだ 3 ページの PDF の 1 ページ目を画像にして表示し、
 //! 総ページ数を添える 1 画面。`FANDHE_PROXY_APP=pdf_first_page` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-pdf-viewer` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_loading`]・[`finish`] で状態を進める。全対象 OS で同じ UI・文言を使うため、
-//! OS 別の子 issue はこのファイルを触らない。
+//! OS 別の実装はこのファイルを触らない。
 //!
 //! ```text
 //! Idle --ボタン--> Requested (generation += 1, 前回の結果を消す)

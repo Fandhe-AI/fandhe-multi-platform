@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1137）型サンプル「MIDI 入力」（Issue #1398）。
+//! 型サンプル「MIDI 入力」。
 //! 「受信開始」を押すと接続中の MIDI 入力から届いたノートオン / オフを新しい順に一覧へ出す 1 画面。
 //! `FANDHE_PROXY_APP=midi_show` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod midi_show;` と対）。範囲はノートオン / オフの
@@ -8,8 +8,8 @@
 //! `fandhe-cap-midi`（`src/driver.rs`） が [`take_command`] で要求を観測し、[`apply_update`] で
 //! 通知を注入する（`audio_devices_show.rs` と同型の状態機械 + 継続配信）。
 //!
-//! 全対象 OS（macOS / iOS / Android / Windows / Web）の文言・状態をここで確定済みで、後続の OS 実装
-//! （#1399〜#1402）は本画面を触らない。0 台は成功表示（[`NO_SOURCES_STATUS`]）で、エラーにしない。
+//! 全対象 OS（macOS / iOS / Android / Windows / Web）の文言・状態をここで確定済みで、OS 実装は
+//! 本画面を触らない。0 台は成功表示（[`NO_SOURCES_STATUS`]）で、エラーにしない。
 //!
 //! ```text
 //! Idle/Failed --「受信開始」--> Starting（generation += 1, command = Start）
@@ -358,7 +358,7 @@ pub fn current_screen(state: &MidiShowState) -> Screen<MidiShowState> {
     if state.total > 0 || !state.events.is_empty() {
         screen = screen.button(CLEAR_BUTTON_ID, CLEAR_LABEL, clear);
     }
-    // 操作を前、長い一覧を最後に置く（窓外へ出てもボタンへ届く。Issue #77）。
+    // 操作を前、長い一覧を最後に置く（窓外へ出てもボタンへ届く）。
     screen.dynamic_text(events_text)
 }
 

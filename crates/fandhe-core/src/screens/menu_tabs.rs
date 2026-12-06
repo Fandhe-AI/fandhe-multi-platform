@@ -1,4 +1,4 @@
-//! `menu`（ドロップダウン）と `tabs` を並べた確認用画面（Issue #1429）。
+//! `menu`（ドロップダウン）と `tabs` を並べた確認用画面。
 //!
 //! `FANDHE_PROXY_APP=menu-tabs` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! から呼ばれる（`screens/mod.rs` の `pub mod menu_tabs;` と対）。`fandhe-render-egui` が

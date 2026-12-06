@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #1134）型サンプル「複数ディスプレイ」（Issue #1341）。
+//! 型サンプル「複数ディスプレイ」。
 //! `FANDHE_PROXY_APP=multi_display_show` で選ばれ、`fandhe-gallery` の `screens/registry.rs`
 //! の `effect` 区画（native）と `fandhe-web-dom` の `demo.rs`（Web）から呼ばれる。
 //!

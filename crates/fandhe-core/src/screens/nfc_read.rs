@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #157）型サンプル「NFC タグ読み取り」（Issue #1044）。
+//! 型サンプル「NFC タグ読み取り」。
 //! かざした NFC タグの NDEF を 1 枚読み、レコードの種類と内容を表示する 1 画面。
 //! `FANDHE_PROXY_APP=nfc_read` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod nfc_read;` と対）。
@@ -6,7 +6,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-nfc` の `driver`）が [`take_request`] で要求を観測し、
 //! [`mark_running`]・[`finish_read`] で状態を進める。Web（`fandhe-web-dom`）も同じ関数と文言を使う。
-//! 全対象 OS の分の状態・文言はここで定義するため、OS 別の子 issue はこのファイルを触らない。
+//! 全対象 OS の分の状態・文言はここで定義するため、OS 別の実装はこのファイルを触らない。
 //!
 //! 取り消しボタンは置かない。中断（`Interrupted`）は失敗の色にしない（契約表 10）。
 //! タグの中身・UID・OS のエラー文は `Debug` とエラー文に出さない（契約表 8）。

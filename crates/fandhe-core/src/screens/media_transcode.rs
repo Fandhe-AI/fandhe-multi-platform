@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #91）型サンプル「動画・音声の変換」（Issue #311）。
+//! 型サンプル「動画・音声の変換」。
 //! 「変換する」で実行時に作った 5 秒の音声を AAC へ 1 回変換し、入力と出力の大きさ・長さを
 //! 表示する 1 画面。`FANDHE_PROXY_APP=media_transcode` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! 本モジュール外（`fandhe-cap-media-transcode`（`src/driver.rs`））が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_transcode`]・[`interrupt_transcode`] で状態を進める。
 //! 全対象 OS（macOS / iOS / Windows / Android / Web）で同じ UI・文言・形式の定義を使うため、
-//! OS 別の子 issue はこのファイルを触らない。Web はコンテナなしの AAC / Opus を出すため
+//! OS 別の実装はこのファイルを触らない。Web はコンテナなしの AAC / Opus を出すため
 //! [`TranscodeFormat`] に両方を持ち、ページを離れた場合の [`TranscodePhase::Interrupted`] も定義する。
 //!
 //! ```text

@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #341）型サンプル「画面の印刷」（Issue #1010）。
+//! 型サンプル「画面の印刷」。
 //! 押した直後の描画領域を 1 枚の画像として取り込み、1 ページに収めて OS の印刷ダイアログへ渡す
 //! 1 ボタンの 1 画面。`FANDHE_PROXY_APP=print_screen_page` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。状態・遷移
 //! （`print` / `take_request` / `mark_printing` / `finish_print`）・結果の三値・文言は
 //! [`print_page`](super::print_page) をそのまま共用し、本画面が持つのは見た目（色見本の図形）と
-//! 画面固有の文言だけ。全 OS 分の状態・定数・文言はここで揃えてあり、後続の OS 実装は core を触らない。
+//! 画面固有の文言だけ。全 OS 分の状態・定数・文言はここで揃えてあり、OS 実装は core を触らない。
 //!
 //! 処理中（`phase != Idle`）はボタンを外す。取り込まれる画像にボタンが写らないことの担保でもあり、
 //! 二重押しの防止でもある。

@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #92）型サンプル「パスキー・サインイン連携」（Issue #342）。
+//! 型サンプル「パスキー・サインイン連携」。
 //! 「パスキーを登録」「パスキーでサインイン」の 2 ボタンだけの 1 画面。
 //! `FANDHE_PROXY_APP=passkey_signin` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の
 //! `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod passkey_signin;` と対）。
@@ -6,7 +6,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`「新規画面ファイルの
 //! 置き場」節の制約どおり）。OS 呼び出しと応答の整合確認は機能 crate の effect ドライバ
 //! （`fandhe-cap-passkey-signin/src/driver.rs`）が [`take_request`] で要求を観測して行い、[`finish`] で結果を注入する。
-//! Windows・Web の分の状態・文言はここですべて定義する（後続の OS 別 issue は画面に触らない）。
+//! Windows・Web の分の状態・文言はここですべて定義する（OS 別の実装は画面に触らない）。
 //!
 //! # サインインの成立と言わない理由
 //!

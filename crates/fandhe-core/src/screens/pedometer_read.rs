@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #1119）型サンプル「歩数」（Issue #1247）。
+//! 型サンプル「歩数」。
 //! 「歩数を取得」ボタン → OS から累積歩数を 1 回取得し、結果（歩数/非対応/権限拒否/未取得/失敗）を
 //! 表示する 1 画面。`FANDHE_PROXY_APP=pedometer_read` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -9,7 +9,7 @@
 //! `driver.rs` が [`take_request`] で要求を観測し [`finish_read`] で結果を注入する
 //! （`haptics_tap.rs` と同型の状態機械）。
 //!
-//! 全対象 OS（Windows / iOS / Android）の文言・状態をここで定義済みで、後続の OS 実装は
+//! 全対象 OS（Windows / iOS / Android）の文言・状態をここで定義済みで、OS 実装は
 //! 本画面を触らない。権限要求は取得ボタン押下時に OS 側が出すため、登録・解除ボタンは無い。
 //!
 //! # 0 歩と未取得の区別
