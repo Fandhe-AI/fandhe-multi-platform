@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #132）型サンプル「端末・アプリの真正性証明」（Issue #677）。
+//! 型サンプル「端末・アプリの真正性証明」。
 //! 端末の鍵の証明データ（Android の Key Attestation）を 1 回取得し、件数と合計サイズだけを表示する
 //! 1 画面。`FANDHE_PROXY_APP=app_attest_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -7,7 +7,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-app-attest` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_attest`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の子 issue はこのファイルを触らない。iOS 再開時の
+//! ここで定義するため、OS 別の実装はこのファイルを触らない。iOS 再開時の
 //! `serverUnavailable` は対応表で deferred のため、今は [`AttestFailure::Failed`] に寄せる。
 //!
 //! 画面に出すのは件数とバイト数だけ。challenge・証明データ・鍵名は表示しない。端末上では

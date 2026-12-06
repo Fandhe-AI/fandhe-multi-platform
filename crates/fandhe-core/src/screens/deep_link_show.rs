@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ型サンプル「ディープリンク」（親 #153、Issue #1278）。
+//! 型サンプル「ディープリンク」。
 //! `FANDHE_PROXY_APP=deep_link_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod deep_link_show;` と対）。
@@ -9,7 +9,7 @@
 //!
 //! OS 固有の操作 UI は置かない。リンクの検証も既定の設定も OS が持ち、アプリから登録・解除
 //! する操作が無いため（url-scheme の Windows にある登録ボタンに当たるものが不要）。
-//! 後続の OS 実装（Issue #1279 ほか）は本ファイルを触らない。
+//! OS 実装は本ファイルを触らない。
 //!
 //! 「使えない」と「まだ届いていない」は別の状態（[`DeepLinkView::Unsupported`] と
 //! [`DeepLinkView::Waiting`]）で、文言も分ける。弾いた URL は中身を表示せず件数だけ出す。

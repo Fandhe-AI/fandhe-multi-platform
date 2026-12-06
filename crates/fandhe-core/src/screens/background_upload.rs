@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ（親 #170、Issue #835）型サンプル「バックグラウンド送信」。
+//! 型サンプル「バックグラウンド送信」。
 //! 「送信を始める」「取り消し」の 2 ボタンと状態 1 行を持つ 1 画面。`FANDHE_PROXY_APP=background_upload`
 //! で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod background_upload;` と対）。
@@ -6,7 +6,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない）。OS 呼び出しは機能 crate の
 //! effect ドライバ（`crates/fandhe-cap-background-upload/src/driver.rs`）が [`take_request`] で要求を観測し
 //! [`finish_action`] で結果を注入する（`background_download.rs` と同型の状態機械）。全 OS 分の文言と
-//! 状態の型はここに置き、OS ごとの子 issue はこの画面を触らない。
+//! 状態の型はここに置き、OS ごとの実装はこの画面を触らない。
 //!
 //! 送信は OS が利用者の操作なしに進めるため、状態の SSOT は OS の一覧だけとし、ドライバが画面を開いたとき
 //! （[`needs_read`]）と OS の合図のたびに読み直して [`apply_snapshot`] を呼ぶ。周期のポーリングはしない。
