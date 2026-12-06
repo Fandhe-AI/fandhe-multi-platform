@@ -1,4 +1,4 @@
-﻿# TASK-5.3（REQ-5 / M4、Issue #238 / #594）: Windows デスクトップ版のフレームレート計測。
+﻿# TASK-5.3（REQ-5 / M4）: Windows デスクトップ版のフレームレート計測。
 #
 # 位置づけ: `frame-metrics` feature（`crates/fandhe-gallery/src/demo/frame_metrics.rs`）が
 # 出力する `FANDHE_FRAME_METRICS=<json>` を回収する。計測プロトコル（300 項目

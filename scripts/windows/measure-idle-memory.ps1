@@ -1,4 +1,4 @@
-﻿# TASK-5.2（REQ-5 / REQ-6、Issue #237 / #594）: Windows 上でのアイドル時メモリ計測。
+﻿# TASK-5.2（REQ-5 / REQ-6）: Windows 上でのアイドル時メモリ計測。
 #
 # 位置づけ: `scripts/metrics/measure-idle-memory.sh`（Linux・Xvfb 版）および
 # `scripts/apple/measure-idle-memory-macos.sh`（macOS 版）の Windows 対応物。

@@ -1,5 +1,5 @@
-// RN 最小比較アプリの Gradle 設定（#647 S1 / Issue #656）。fandhe 側 sample_screen() と
-// 同一画面構成の release APK を計測用にビルドするための単独プロジェクト。S3（#658）で
+// RN 最小比較アプリの Gradle 設定。fandhe 側 sample_screen() と
+// 同一画面構成の release APK を計測用にビルドするための単独プロジェクト。
 // scripts/metrics/android-memory/measure-idle-memory-device.sh から起動される想定。
 pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
 plugins { id("com.facebook.react.settings") }
