@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は issue #48（TASK-2.2-S1、親 issue #47 = TASK-2.2 の sub-issue 1/6）の成果物であり、
-REQ-2（`docs/spec/04-requirements.md` L46〜49）の受け入れ基準「複数画面プロトタイプで共通コード比率を
+REQ-2（`docs/spec/archive/04-requirements.pre-behavior.md` L46〜49）の受け入れ基準「複数画面プロトタイプで共通コード比率を
 再計測する」ための母集団を構成するプロトタイプアプリ（3〜5 画面規模）の**画面構成・状態設計**を確定する。
 
 - **PoC-1 実測**: 70/126 行 ≈ 55.6%（`docs/spec/03-poc/ui-rendering/README.md`）。画面数増加による

@@ -8,7 +8,7 @@
 
 ### spec 対応
 
-- **REQ-5**（`docs/spec/04-requirements.md` L80-94）の受け入れ基準:
+- **REQ-5**（`docs/spec/archive/04-requirements.pre-behavior.md` L80-94）の受け入れ基準:
   「300 項目規模のリストスクロール時、immediate mode（毎フレーム全項目再描画）に
   起因する性能劣化がないことを、リスト仮想化・再利用機構の実装により確認する」
   （L89）。同 REQ-5 のフレームレート基準（L87: 95 パーセンタイルで 16.6ms 以内）を
@@ -232,7 +232,7 @@ S3（`ListRecycler`、#86）・S5（`total_content_extent` / `clamp_scroll_offse
     幾何演算のみを切り出して呼び出される。
 
   **REQ-5 受け入れ基準・M3 完了基準との整合**（親 issue #83 の受け入れ条件）: REQ-5
-  （`docs/spec/04-requirements.md` L89）の受け入れ基準は「300 項目規模のリストスクロール時、
+  （`docs/spec/archive/04-requirements.pre-behavior.md` L89）の受け入れ基準は「300 項目規模のリストスクロール時、
   immediate mode に起因する性能劣化がないことを、リスト仮想化・再利用機構の実装により
   確認する」であり、`scroll.rs` はそのうち「スクロールバーの縮尺・位置整合」という
   挙動面の契約を幾何演算として固定する。性能面の確認（フレームタイム計測）は S4（#87）の

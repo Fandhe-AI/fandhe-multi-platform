@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-4.3（`docs/spec/06-roadmap.md` L80「TASK-4.3（0.5日・Claude Code・WebGL2 固定）」、
-REQ-4（`docs/spec/04-requirements.md` L66〜75）の受け入れ基準「WebGPU は当面 WebGL2 固定（`glow`）とし、
+REQ-4（`docs/spec/archive/04-requirements.pre-behavior.md` L66〜75）の受け入れ基準「WebGPU は当面 WebGL2 固定（`glow`）とし、
 WebGPU→WebGL2 の自動フォールバックは実装しない」（L75、条件4）の実装として作成しています。
 
 - **`docs/spec/` との関係**: `docs/spec/` は読み取り専用サブモジュールのため、本書は本リポジトリ側

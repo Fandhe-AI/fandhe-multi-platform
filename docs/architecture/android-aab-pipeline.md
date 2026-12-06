@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-11.2-S1（Issue #225、親: TASK-11.2 / Issue #224、`docs/spec/05-tasks.md`）の成果物であり、
-REQ-11（`docs/spec/04-requirements.md` 147〜156 行）の受け入れ基準「単一コマンドから Android `.aab`
+REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` 147〜156 行）の受け入れ基準「単一コマンドから Android `.aab`
 （開発用署名鍵）が生成され、エミュレータへインストール・起動できる」および roadmap M3 の完了基準を
 満たすための**構成設計**を確定するものです。
 

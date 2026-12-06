@@ -4,7 +4,7 @@
 
 - **対応 Issue**: #247（docs(build): TASK-11.4 Android NDK/Gradle インストール手順文書化）
 - **spec 対応**: REQ-11（ストア提出パイプライン・CLI ベース・開発署名まで、
-  `docs/spec/04-requirements.md` L147-159）受け入れ基準 3「Android NDK・Gradle の
+  `docs/spec/archive/04-requirements.pre-behavior.md` L147-159）受け入れ基準 3「Android NDK・Gradle の
   インストール手順を開発環境セットアップ手順として文書化する」/ TASK-11.4
   （`docs/spec/05-tasks.md` L364-370、想定 0.5 日）/ M4 完了基準「Android `.aab`
   パイプラインがエミュレータへインストール・起動できることを確認し、NDK/Gradle
@@ -149,7 +149,7 @@ adb・実機/エミュレータへの端末接続そのものは本手順書の�
 
 | 本書の該当箇所 | 対応する spec 記述 |
 | --- | --- |
-| 3 章（インストール手順）・4 章（検証手順） | REQ-11 受け入れ基準「Android NDK・Gradle のインストール手順を開発環境セットアップ手順として文書化する」（`docs/spec/04-requirements.md` L157） |
+| 3 章（インストール手順）・4 章（検証手順） | REQ-11 受け入れ基準「Android NDK・Gradle のインストール手順を開発環境セットアップ手順として文書化する」（`docs/spec/archive/04-requirements.pre-behavior.md` L157） |
 | 本書全体 | TASK-11.4「内容: Android NDK・Gradle のインストール手順を開発環境セットアップ手順として文書化する」「成果物: 環境セットアップ手順書」（`docs/spec/05-tasks.md` L364-368） |
 | 本書全体（TASK-11.3 の検証結果と合わせて） | M4 完了基準「Android `.aab` パイプラインがエミュレータへインストール・起動できることを確認し、NDK/Gradle インストール手順が文書化されている」（`docs/spec/06-roadmap.md` L148。前半のエミュレータ確認は TASK-11.3・Issue #246 で達成済み、後半の文書化を本書で達成） |
 

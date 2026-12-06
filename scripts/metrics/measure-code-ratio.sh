@@ -2,7 +2,7 @@
 # 共通コード（crates/fandhe-prototype）とプラットフォーム別コードの行数を機械的・
 # 再現可能に計測し、共通コードベース比率を算出する読み取り専用スクリプト。
 #
-# 対応: REQ-2 / TASK-2.2-S6（docs/spec/04-requirements.md・05-tasks.md）。
+# 対応: REQ-2 / TASK-2.2-S6（docs/spec/archive/04-requirements.pre-behavior.md・05-tasks.md）。
 # 呼び出し文脈: TASK-2.3（M3 Conditional Go 条件 2 の再計測）が実行し、出力を
 # 検証記録（非公開）へ転記する想定（分類・計測規則の確定内容は
 # docs/architecture/code-ratio-classification.md を参照）。unsafe-audit.sh と同方針で

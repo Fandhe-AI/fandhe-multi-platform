@@ -3,7 +3,7 @@
 ## 1. 目的・spec 対応
 
 - **対応 Issue**: #12（chore(env): TASK-18.2 Apple Developer Program 登録・証明書・プロビジョニングプロファイル取得）
-- **spec 対応**: REQ-18（開発環境整備、`docs/spec/04-requirements.md` L225-236）/ TASK-18.2（`docs/spec/05-tasks.md` L518-523）/ M1（`docs/spec/06-roadmap.md`）
+- **spec 対応**: REQ-18（開発環境整備、`docs/spec/archive/04-requirements.pre-behavior.md` L225-236）/ TASK-18.2（`docs/spec/05-tasks.md` L518-523）/ M1（`docs/spec/06-roadmap.md`）
 - **本タスクの性質**: Apple Developer Program の登録・証明書発行・プロビジョニングプロファイル発行そのものは
   Apple アカウント保有者（人間）でなければ実行できない外部手続きである。本ドキュメントは
   CLAUDE.md の規約（「実機・証明書・外部手続きが必要なタスクは『人間担当』としてユーザーへ明示的に依頼する」）
@@ -92,7 +92,7 @@
 
 ## 4. 完了チェックリスト（Issue #12 受け入れ条件との対応）
 
-`docs/spec/04-requirements.md` L231（REQ-18 受け入れ基準）と `docs/spec/06-roadmap.md`（M1 完了基準）の
+`docs/spec/archive/04-requirements.pre-behavior.md` L231（REQ-18 受け入れ基準）と `docs/spec/06-roadmap.md`（M1 完了基準）の
 該当項目に 1 対 1 で対応する。
 
 | チェック項目 | 対応する spec 記述 |

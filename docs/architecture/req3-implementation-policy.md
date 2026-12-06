@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-8.6（`docs/spec/05-tasks.md` L288〜294、前提タスク: TASK-3.1・TASK-8.1、
-推定工数 0.5 日、Issue #212）の成果物であり、REQ-8（`docs/spec/04-requirements.md` L114〜124）
+推定工数 0.5 日、Issue #212）の成果物であり、REQ-8（`docs/spec/archive/04-requirements.pre-behavior.md` L114〜124）
 受け入れ基準 3（L121）を満たすために作成しています。
 
 - **入力**: `docs/architecture/crate-feature-matrix.md`「2. 基盤クレート機能マトリクス
@@ -115,7 +115,7 @@ SwiftUI＝描画・イベントループ・アクセシビリティ）を**必�
 
 ## 5. 監視運用との接続
 
-- `winit`/`accesskit` の watchOS/visionOS 対応は NFR-6（`docs/spec/04-requirements.md`）が
+- `winit`/`accesskit` の watchOS/visionOS 対応は NFR-6（`docs/spec/archive/04-requirements.pre-behavior.md`）が
   定める継続監視対象の一部です。`docs/operations/upstream-watch-wgpu-libloading.md` は
   §1 で明記のとおり `wgpu`/`libloading`（watchOS・visionOS）のみを対象とし、`winit`/`accesskit`
   は本書（TASK-8.6・Issue #212）が監視ベースラインを持つ運用としています（重複管理の回避）。
@@ -171,7 +171,7 @@ SwiftUI＝描画・イベントループ・アクセシビリティ）を**必�
 
 ## 9. 出典
 
-- `docs/spec/04-requirements.md` L53〜66（REQ-3）、L114〜124（REQ-8、特に L121 受け入れ基準 3）
+- `docs/spec/archive/04-requirements.pre-behavior.md` L53〜66（REQ-3）、L114〜124（REQ-8、特に L121 受け入れ基準 3）
 - `docs/spec/05-tasks.md` L288〜294（TASK-8.6）
 - `docs/spec/06-roadmap.md` L60〜135（M3、REQ-3・REQ-8 該当タスクと M3 リスク項）
 - `docs/spec/03-poc/watchos-visionos/README.md`（PoC-2）

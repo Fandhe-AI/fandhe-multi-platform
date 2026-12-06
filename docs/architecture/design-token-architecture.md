@@ -23,7 +23,7 @@ precedent は以下のとおりで、いずれも「S1 は設計、S2 以降が�
 
 ### spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md` L114）: 「`wgpu`（描画）・`taffy`
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md` L114）: 「`wgpu`（描画）・`taffy`
   （レイアウト）・`cosmic-text`（テキスト）・`winit`（ウィンドウ/入力）・`accesskit`
   （アクセシビリティ橋渡し）を基盤として採用し、その上にウィジェットセット・
   デザイントークン・IME 統合・ストア提出パイプラインを新規開発する」。本文書は

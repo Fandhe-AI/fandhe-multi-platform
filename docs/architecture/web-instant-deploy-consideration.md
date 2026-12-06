@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は REQ-16（`docs/spec/04-requirements.md` L204〜214）の受け入れ基準2項目目「Web（WASM）ターゲットに限り、
+本書は REQ-16（`docs/spec/archive/04-requirements.pre-behavior.md` L204〜214）の受け入れ基準2項目目「Web（WASM）ターゲットに限り、
 審査を経ない即時反映の技術的な可能性を Could 項目として記録する（PoC-6 では机上の推論にとどまり実装検証は
 未実施）」に対応する TASK-16.2（`docs/spec/05-tasks.md` L479〜484、M6）の成果物です。
 

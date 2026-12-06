@@ -162,7 +162,8 @@ git submodule update --init --checkout docs/spec
 
 | ドキュメント | 内容 |
 | --- | --- |
-| [`docs/spec/04-requirements.md`](./docs/spec/04-requirements.md) | MoSCoW 優先度付き要件・受け入れ基準 |
+| [`docs/spec/04-behavior/`](./docs/spec/04-behavior/README.md) | ビヘイビア定義（前提・操作・期待、優先度・ステータス付き。振る舞いの正本） |
+| [`docs/spec/archive/04-requirements.pre-behavior.md`](./docs/spec/archive/04-requirements.pre-behavior.md) | 旧要件定義（歴史資料。正本ではありません） |
 | [`docs/spec/05-tasks.md`](./docs/spec/05-tasks.md) | タスク分解（依存関係・工数） |
 | [`docs/spec/06-roadmap.md`](./docs/spec/06-roadmap.md) | マイルストーン M1〜M6・着手判定（Go・2026-07-08） |
 

@@ -2,7 +2,7 @@
 # アイドル時メモリ（RSS）を Xvfb + ソフトウェア GL（llvmpipe）環境で機械的・再現可能に
 # 計測する読み取り専用スクリプト。
 #
-# 対応: REQ-6 / TASK-6.3（docs/spec/04-requirements.md L101-102・
+# 対応: REQ-6 / TASK-6.3（docs/spec/archive/04-requirements.pre-behavior.md L101-102・
 # docs/spec/05-tasks.md L228-232）。PoC-4（docs/spec/03-poc/performance/README.md 2 節）の
 # 計測手法（プロセスをバックグラウンド起動し n 秒後に `ps -o rss=` でサンプリング）を
 # Linux ヘッドレス環境向けに踏襲する。

@@ -1,6 +1,6 @@
 //! 宣言的 UI 記述の入口モジュール。
 //!
-//! `docs/spec/04-requirements.md` のデータ要件（`Screen<S>`/`Node<S>` から成る
+//! `docs/spec/archive/04-requirements.pre-behavior.md` のデータ要件（`Screen<S>`/`Node<S>` から成る
 //! 型付きツリー構造、状態アクセスは関数ポインタ限定）を実装したもの。
 //! `docs/spec/03-poc/ai-optimization/dsl`（PoC-6）の型設計を土台とする。
 //!

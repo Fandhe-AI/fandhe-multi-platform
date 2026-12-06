@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-13.4（`docs/spec/05-tasks.md` L424〜429、推定工数 0.5 日）の成果物であり、REQ-13
-（`docs/spec/04-requirements.md` L171〜181、Must）の受け入れ基準 4「状態アクセス API の『関数ポインタ
+（`docs/spec/archive/04-requirements.pre-behavior.md` L171〜181、Must）の受け入れ基準 4「状態アクセス API の『関数ポインタ
 限定（安全性優先）』と『クロージャ許容（利便性優先）』のトレードオフを設計判断として文書化する」
 （L179）を満たすために作成しています。
 
@@ -129,7 +129,7 @@ coerce できるため、この中間案が案 A に対して追加で提供す�
 
 ## 7. 出典
 
-- `docs/spec/04-requirements.md` L171〜181（REQ-13）、L268（データ要件・状態アクセス）
+- `docs/spec/archive/04-requirements.pre-behavior.md` L171〜181（REQ-13）、L268（データ要件・状態アクセス）
 - `docs/spec/05-tasks.md` L424〜429（TASK-13.4）
 - `docs/spec/06-roadmap.md` L30〜58（M2）
 - `docs/spec/03-poc/ai-optimization/dsl/src/lib.rs`（PoC-6 実装）

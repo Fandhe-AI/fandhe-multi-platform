@@ -30,7 +30,7 @@ S1 が確定した契約（要約、詳細は `ime-architecture.md` 参照）:
 
 ## 2. spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md` L114-124）: IME 統合は欠落 5 領域の 1 つ。本文書は
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md` L114-124）: IME 統合は欠落 5 領域の 1 つ。本文書は
   その状態モデル設計を担う。
 - **REQ-2**: 共通コア（`fandhe-core`）⇔ プラットフォーム最適化レイヤの二層アーキテクチャ。
   本文書が設計する状態型はプラットフォーム型（`winit`/`web_sys`/`UIKit`/`InputConnection`）に

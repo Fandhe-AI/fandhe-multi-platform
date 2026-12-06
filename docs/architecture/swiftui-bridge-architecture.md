@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は REQ-3（`docs/spec/04-requirements.md` L53〜66）の受け入れ基準「Rust コア ⇔
+本書は REQ-3（`docs/spec/archive/04-requirements.pre-behavior.md` L53〜66）の受け入れ基準「Rust コア ⇔
 SwiftUI の型安全なブリッジ層（引数・戻り値のシリアライズ方式、エラー伝播）を設計し
 文書化する」（L60）を満たすために作成しています。`crates/fandhe-swiftui-bridge` と
 `platforms/apple/FandheSwiftUIBridge` の設計 SSOT であり、両者のコード側 doc コメントが
@@ -408,7 +408,7 @@ fandhe_last_error_message(store: *const FandheStore) -> FandheBuffer
 
 ## 7. 出典
 
-- `docs/spec/04-requirements.md` L53〜66（REQ-3）
+- `docs/spec/archive/04-requirements.pre-behavior.md` L53〜66（REQ-3）
 - `docs/spec/05-tasks.md` L96〜135（TASK-3.1〜TASK-3.6）
 - `docs/spec/06-roadmap.md` L60〜（M3）
 - `docs/spec/03-poc/watchos-visionos/README.md`、

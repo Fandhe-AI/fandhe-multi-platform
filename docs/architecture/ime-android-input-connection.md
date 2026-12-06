@@ -25,7 +25,7 @@ S15・#196 → `ime-ios-uikit-text-input.md` と同じパターンを踏襲す�
 
 ## 2. spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md`）: TASK-8.5「IME 統合」の一部。CJK かな漢字変換・
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md`）: TASK-8.5「IME 統合」の一部。CJK かな漢字変換・
   拼音変換等のコンポジション入力を Android で成立させるための詳細設計。
 - **TASK-8.5**（`docs/spec/05-tasks.md`）: 成果物「IME 統合モジュール」への寄与。前提タスクは
   TASK-1.1（完了済み）・TASK-1.5（Android 実行基盤、後述 §3.1）。

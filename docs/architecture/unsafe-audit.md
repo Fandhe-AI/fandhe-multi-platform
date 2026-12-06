@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は TASK-7.1（`docs/spec/05-tasks.md` L237〜242）の成果物であり、REQ-7（`docs/spec/04-requirements.md`
+本書は TASK-7.1（`docs/spec/05-tasks.md` L237〜242）の成果物であり、REQ-7（`docs/spec/archive/04-requirements.pre-behavior.md`
 L104〜113）の受け入れ基準 1「共通コア・最適化レイヤーのすべてのコードが Rust で実装され、`unsafe` ブロック
 の使用箇所が一覧化・監査される」（L109）を満たすために、workspace 全クレートを対象に `unsafe` の使用箇所を
 一覧化・監査したものです。
@@ -194,7 +194,7 @@ workspace メンバー自身のコードに限定）。既知脆弱性確認（`
 
 ## 8. 出典
 
-- `docs/spec/04-requirements.md` L104〜113（REQ-7）
+- `docs/spec/archive/04-requirements.pre-behavior.md` L104〜113（REQ-7）
 - `docs/spec/05-tasks.md` L235〜249（REQ-7 に関するタスク、TASK-7.1・TASK-7.2）
 - `docs/spec/06-roadmap.md` L30〜58（M2）
 - `crates/fandhe-core/src/lib.rs`・`crates/fandhe-device/src/lib.rs`（`#![forbid(unsafe_code)]` の適用箇所）
