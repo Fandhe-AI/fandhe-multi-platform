@@ -29,7 +29,7 @@
 //! システム全体の値であること、API 34 以上は 2 段階しか届かないこと、複数プロセス。id・例外の内容・
 //! OS のコードはログ・エラーに出さない。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `memoryPressureStart` を経た後でしか呼ばれず、
+//! no-op スタブは置かない: Java の native は Rust の `MemoryPressureHelper.start` を経た後でしか呼ばれず、
 //! この crate を選ばないアプリではその経路に届かない（app_lifecycle・sleep_lock_events と同じ根拠）。
 
 use std::sync::Arc;
@@ -41,7 +41,7 @@ use crate::contract::{EventSupport, OnSignal, PressureEvent, Signal, Subscriptio
 use crate::contract::{MemoryLevel, MemoryPressure};
 use crate::error::MemoryPressureError;
 
-/// `memoryPressureStart` の成功コード（SSOT は Java 側 `MemoryPressureHelper.START_OK`）。
+/// `MemoryPressureHelper.start` の成功コード（SSOT は Java 側 `MemoryPressureHelper.START_OK`）。
 const START_OK: i32 = 0;
 
 /// 開始の結果コードを写像する。未知の値は失敗で、成功へは倒さない。

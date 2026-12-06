@@ -49,7 +49,7 @@ fn schedule_result(code: i32) -> Result<(), AlarmError> {
     }
 }
 
-/// `alarmCancel` の戻りコードを契約の結果へ写す。
+/// `AlarmHelper.cancel` の戻りコードを契約の結果へ写す。
 fn cancel_result(code: i32) -> Result<(), AlarmError> {
     match code {
         0 => Ok(()),

@@ -12,7 +12,7 @@
 //! 畳まないこと・リスナーの解除。守らない範囲: センサー遅延による値の鮮度、許可ダイアログ
 //! への応答に時間がかかり期限を超えた場合の「未取得」表示。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `requestPedometerRead` を経た後でしか
+//! no-op スタブは置かない: Java の native は Rust の `PedometerHelper.read` を経た後でしか
 //! 呼ばれず、この crate を選ばないアプリではその経路に到達しない（mic-record / BLE と同じ）。
 
 use std::sync::Arc;

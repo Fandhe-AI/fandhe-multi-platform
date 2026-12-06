@@ -8,8 +8,8 @@
 //! # 結果コード（SSOT は Java `MotionRawSensorsHelper`）
 //!
 //! - kind: 0 = 角速度 / 1 = 磁場 / 2 = 線形加速度（`RawKind::ALL` の順）
-//! - `motionRawSensorsStart`: 0 = OK / 1 = 端末に無い（`NotPresent`）/ 2 = 登録失敗・破棄済み・不正な kind（`Failed`）
-//! - `motionRawSensorsRead`: `long[4] = [state, xBits, yBits, zBits]`。state は -1 = 購読喪失（`Failed`）/
+//! - `MotionRawSensorsHelper.start`: 0 = OK / 1 = 端末に無い（`NotPresent`）/ 2 = 登録失敗・破棄済み・不正な kind（`Failed`）
+//! - `MotionRawSensorsHelper.read`: `long[4] = [state, xBits, yBits, zBits]`。state は -1 = 購読喪失（`Failed`）/
 //!   0 = 値なし / 1 = 値あり。各 bits は double の生ビット（rad/s・µT・m/s²）。
 //!   JNI 失敗・null・長さ違いは `Failed`
 //!
@@ -60,7 +60,7 @@ fn unit_of(kind: RawKind) -> RawUnit {
     }
 }
 
-/// `motionRawSensorsStart` の結果コードを契約の結果へ写像する。未知のコードは `Failed`。
+/// `MotionRawSensorsHelper.start` の結果コードを契約の結果へ写像する。未知のコードは `Failed`。
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn decode_start(code: i32) -> Result<(), RawSensorFailure> {
     match code {
@@ -70,7 +70,7 @@ fn decode_start(code: i32) -> Result<(), RawSensorFailure> {
     }
 }
 
-/// `motionRawSensorsRead` の配列を契約の結果へ写像する。長さ違い・購読喪失・未知の状態は
+/// `MotionRawSensorsHelper.read` の配列を契約の結果へ写像する。長さ違い・購読喪失・未知の状態は
 /// `Failed`、値なし・非有限は `Ok(None)`。
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn decode_read(kind: RawKind, v: &[i64]) -> Result<Option<RawReading>, RawSensorFailure> {
