@@ -2,7 +2,7 @@
 # measure-binary-size.sh: モバイル配布物・cdylib のバイナリサイズを機械的・再現可能に計測する読み取り専用
 # スクリプト（ビルドは行わず、渡された成果物のサイズを記録するだけ）。
 #
-# 対応: REQ-5（`docs/spec/04-requirements.md`。バイナリサイズは絶対値 20MB 以内を主基準、ネイティブ実装比の
+# 対応: REQ-5（`docs/spec/archive/04-requirements.pre-behavior.md`。バイナリサイズは絶対値 20MB 以内を主基準、ネイティブ実装比の
 # 相対基準は参考指標）/ TASK-5.4（`docs/spec/05-tasks.md`）/ M4 完了基準（`docs/spec/06-roadmap.md`）/
 # Conditional Go 条件 3。
 # 呼び出し文脈: バイナリサイズ検証記録（非公開）の作成時に、`scripts/android/build-aab.sh` が生成する `.aab`・

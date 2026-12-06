@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-11.1-S1（`docs/spec/05-tasks.md` L343〜348、Issue #220、親 #219）の成果物であり、
-REQ-11（`docs/spec/04-requirements.md` L147〜156）が要求する「単一コマンドから iOS/Android の
+REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` L147〜156）が要求する「単一コマンドから iOS/Android の
 開発署名（ad-hoc 署名）までを CLI ベースで自動生成できる」パイプラインの CLI 構成・引数・終了コード
 体系を設計し、それを固定化する CLI 骨格（`scripts/build/build-and-sign.sh`）として実装したものです。
 

@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は TASK-8.1（`docs/spec/05-tasks.md` L253〜258）の成果物であり、REQ-8（`docs/spec/04-requirements.md`
+本書は TASK-8.1（`docs/spec/05-tasks.md` L253〜258）の成果物であり、REQ-8（`docs/spec/archive/04-requirements.pre-behavior.md`
 L114〜127）の受け入れ基準 1「基盤クレートのカバー範囲・欠落範囲が機能マトリクスとして文書化されている」を満たすために、
 PoC-7（`docs/spec/03-poc/crate-ecosystem/README.md`、実施日 2026-07-08）の機能マトリクスを本実装フェーズ向けに
 更新したものです。
@@ -82,7 +82,7 @@ TASK-8.6 のスコープであり、本書では現状整理のみを行いま�
 - **`accesskit`**: watchOS/visionOS 向けの公式アダプタは PoC-7 時点で未確認であり、本調査でも新規の一次情報は
   確認できませんでした（要再検証）。
 - **示唆**: 上記 2 クレートとも watchOS/visionOS 対応が発展途上であるという PoC-7 の判定は、本調査時点でも
-  覆す一次情報が見つからず維持されます。TASK-8.6 では、この制約を踏まえて REQ-3（`docs/spec/04-requirements.md`
+  覆す一次情報が見つからず維持されます。TASK-8.6 では、この制約を踏まえて REQ-3（`docs/spec/archive/04-requirements.pre-behavior.md`
   該当節）の網羅範囲・優先度への反映方針を別途検討する必要があります。
 - **反映先（TASK-8.6 成果物）**: 上記制約を踏まえた REQ-3 の網羅範囲・優先度への反映方針は
   `docs/architecture/req3-implementation-policy.md`（Issue #212）で確定しています。

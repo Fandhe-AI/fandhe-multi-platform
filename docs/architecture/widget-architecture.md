@@ -12,7 +12,7 @@ S2〜S60 が実装する契約（シグネチャ案・状態遷移・境界条�
 
 ### spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md` L114-124）: 「`wgpu`（描画）・`taffy`
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md` L114-124）: 「`wgpu`（描画）・`taffy`
   （レイアウト）・`cosmic-text`（テキスト）・`winit`（ウィンドウ/入力）・`accesskit`
   （アクセシビリティ橋渡し）を基盤として採用し、その上にウィジェットセット・
   デザイントークン・IME 統合・ストア提出パイプラインを新規開発する」。本文書は
@@ -20,7 +20,7 @@ S2〜S60 が実装する契約（シグネチャ案・状態遷移・境界条�
 - **TASK-8.3**（`docs/spec/05-tasks.md` L267-272）: 成果物「ウィジェットセット一式」、
   推定工数 30 日、前提タスク TASK-1.1、担当「Claude Code（分野: コア Rust）」。
   M3 所属（同 L629: TASK-8.3〜8.5 は TASK-1.1 完了後に相互並行実施可能な最長系列）。
-- **REQ-13 / NFR-9**（`docs/spec/04-requirements.md` L171 以降・L256・L268）: 状態
+- **REQ-13 / NFR-9**（`docs/spec/archive/04-requirements.pre-behavior.md` L171 以降・L256・L268）: 状態
   アクセスは `fn(&S) -> T` / `fn(&mut S, T)` の関数ポインタに限定し、クロージャに
   よる環境キャプチャを型システムで拒否する（PoC-6 実測: 安全網検知率 100%）。本設計は
   この制約を宣言層（`Screen<S>` / `Node<S>`）に維持したまま、ウィジェット実装層を

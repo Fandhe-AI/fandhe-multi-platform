@@ -1,7 +1,7 @@
 //! CJK 対応フォント（Noto Sans JP）の同梱資産クレート（TASK-10.1 / REQ-10 / M3）。
 //!
 //! PoC-1 で判明したとおり egui は自前ラスタライザのため、既定フォント（ラテン文字のみ）
-//! では日本語テキストが「豆腐（tofu）」表示になる（`docs/spec/04-requirements.md` REQ-10）。
+//! では日本語テキストが「豆腐（tofu）」表示になる（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-10）。
 //! 本クレートはその是正として、Noto Sans JP Regular を `include_bytes!` でバイナリ埋め込み
 //! し、システムフォントの有無に依存しない配布物を実現する。
 //!

@@ -15,12 +15,12 @@ TASK-8.4-S1・#157 → `design-token-architecture.md`、TASK-8.4-S2・#158 →
 
 ### spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md` L114-124）: デザイントークン領域のうち
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md` L114-124）: デザイントークン領域のうち
   「ライト/ダーク切替」を担う。
 - **TASK-8.4**（`docs/spec/05-tasks.md` L274-279）: 成果物「デザイントークン基盤
   モジュール」、推定工数 12 日、前提タスク TASK-1.1、担当「Claude Code（分野:
   コア Rust）」。
-- **REQ-2**（`docs/spec/04-requirements.md` L42 以降）: 共通コア（`fandhe-core`）と
+- **REQ-2**（`docs/spec/archive/04-requirements.pre-behavior.md` L42 以降）: 共通コア（`fandhe-core`）と
   プラットフォーム最適化レイヤーの二層アーキテクチャ、依存方向は最適化レイヤー →
   コアの一方向。テーマのデータ構造・切替 API は `fandhe-core` に置き、OS のライト/
   ダーク設定検出等の具体実装はプラットフォームレイヤーの責務とする（§3.4）。

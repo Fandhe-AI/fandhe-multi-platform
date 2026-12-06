@@ -14,7 +14,7 @@ TASK-4.4-S1・#79 → PR #340 `dom-output-architecture.md` のパターンを踏
 
 ### spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md` L114-124）: 「`wgpu`（描画）・`taffy`
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md` L114-124）: 「`wgpu`（描画）・`taffy`
   （レイアウト）・`cosmic-text`（テキスト）・`winit`（ウィンドウ/入力）・`accesskit`
   （アクセシビリティ橋渡し）を基盤として採用し、その上にウィジェットセット・
   デザイントークン・IME 統合・ストア提出パイプラインを新規開発する」。本文書は
@@ -22,7 +22,7 @@ TASK-4.4-S1・#79 → PR #340 `dom-output-architecture.md` のパターンを踏
 - **TASK-8.4**（`docs/spec/05-tasks.md` L274-279）: 成果物「デザイントークン基盤
   モジュール」、推定工数 12 日、前提タスク TASK-1.1、担当「Claude Code（分野:
   コア Rust）」。
-- **REQ-2**（`docs/spec/04-requirements.md` L42 以降）: 共通コア（`fandhe-core`）と
+- **REQ-2**（`docs/spec/archive/04-requirements.pre-behavior.md` L42 以降）: 共通コア（`fandhe-core`）と
   プラットフォーム最適化レイヤーの二層アーキテクチャ、依存方向は最適化レイヤー →
   コアの一方向。本設計の解決エンジンは `fandhe-core` に置き、特定プラットフォームの
   具体実装（描画バックエンド等）には依存しない純粋なデータ変換として定義する。

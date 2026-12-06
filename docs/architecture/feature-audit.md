@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は TASK-6.1（`docs/spec/05-tasks.md` L214〜219）の成果物であり、REQ-6（`docs/spec/04-requirements.md`
+本書は TASK-6.1（`docs/spec/05-tasks.md` L214〜219）の成果物であり、REQ-6（`docs/spec/archive/04-requirements.pre-behavior.md`
 L93〜104、Must・Conditional Go 条件 6）の受け入れ基準 1「`egui`/`eframe`（または本実装で採用する基盤クレート
 組み合わせ）の cargo feature を監査し、フレームワークが使用しない機能を無効化する」のうち、**監査（洗い出し）
 部分のみ**を満たすために作成しました。
@@ -226,7 +226,7 @@ rustc 1.88.0 固定、6.1 節参照）から選定されたものであり、既
   [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436)、
   [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192)）
 - `docs/spec/03-poc/performance/README.md`（PoC-4、egui-app/Cargo.toml の実際の構成の確認）
-- `docs/spec/04-requirements.md`（REQ-6・REQ-5・REQ-9）、`docs/spec/05-tasks.md`（TASK-6.1〜6.3）、
+- `docs/spec/archive/04-requirements.pre-behavior.md`（REQ-6・REQ-5・REQ-9）、`docs/spec/05-tasks.md`（TASK-6.1〜6.3）、
   `docs/spec/06-roadmap.md`（M2）
 - `docs/architecture/crate-feature-matrix.md`（TASK-8.1、体裁・スコープ分界の参照元）
 - `Cargo.toml`・`Cargo.lock`・`crates/fandhe-egui-proxy/Cargo.toml`（§6.1 現行構成の一次情報）

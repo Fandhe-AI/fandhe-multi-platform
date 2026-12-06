@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は TASK-17.1（`docs/spec/05-tasks.md` L495〜500）の成果物であり、REQ-17（`docs/spec/04-requirements.md`
+本書は TASK-17.1（`docs/spec/05-tasks.md` L495〜500）の成果物であり、REQ-17（`docs/spec/archive/04-requirements.pre-behavior.md`
 L215〜223）の受け入れ基準 1「独自レンダラ方式でのフォーカス移動・ハイライト表示の実装方針を設計する
 （自前実装が前提）」（L220）を満たすために作成した。
 
@@ -873,7 +873,7 @@ TASK-17.2（Android TV エミュレータでの最小動作確認、`05-tasks.md
 
 ## 10. 出典
 
-- `docs/spec/04-requirements.md` L215〜223（REQ-17）
+- `docs/spec/archive/04-requirements.pre-behavior.md` L215〜223（REQ-17）
 - `docs/spec/05-tasks.md` L495〜507（TASK-17.1・TASK-17.2）
 - `docs/spec/06-roadmap.md` L175〜201（M6）
 - `docs/spec/03-poc/ui-rendering/README.md`（PoC-1、REQ-17 の根拠。定性評価のみで実装・実測は未実施）

@@ -47,7 +47,7 @@
 
 ## 2. spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md` L114-124）: `wgpu`・`taffy`・`cosmic-text`・
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md` L114-124）: `wgpu`・`taffy`・`cosmic-text`・
   `winit`・`accesskit` を基盤として採用し、その上に「IME 統合」を含む欠落 5 領域を新規開発する。
   受け入れ基準 3「watchOS/visionOS 向けの `winit`/`accesskit` 対応が発展途上である制約を
   REQ-3 へ反映する」は TASK-8.6（別 issue）のスコープであり、本文書は §9 で参照のみ行う。

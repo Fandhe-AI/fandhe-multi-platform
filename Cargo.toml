@@ -314,7 +314,7 @@ android-activity = "0.6"
 # と判断した（工数超過・fandhe-egui-proxy は検証専用プロキシのため、TASK-6.3 の
 # メモリ実測結果次第で再検討）。
 # TASK-8.3-S4（REQ-8 / M3、Issue #99）: `fandhe-core` のレイアウトプロトコル
-# （サイズ計測・配置）基盤が使うレイアウトエンジン。REQ-8（`docs/spec/04-requirements.md`
+# （サイズ計測・配置）基盤が使うレイアウトエンジン。REQ-8（`docs/spec/archive/04-requirements.pre-behavior.md`
 # L114-124）が taffy を採用基盤として明示している。最新安定 0.12.2 は
 # `rust-version = "1.71"` でランナー（rust-toolchain.toml 固定の 1.88.0）以下のため解決可能。
 # `cargo audit`（ローカル導入 0.22.2）で taffy と推移的依存の RUSTSEC 勧告なしを確認済み

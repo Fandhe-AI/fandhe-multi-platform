@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は TASK-2.1（`docs/spec/05-tasks.md` L66〜71）の成果物であり、REQ-2（`docs/spec/04-requirements.md`
+本書は TASK-2.1（`docs/spec/05-tasks.md` L66〜71）の成果物であり、REQ-2（`docs/spec/archive/04-requirements.pre-behavior.md`
 L42〜50）の受け入れ基準 1「共通コアとプラットフォーム最適化レイヤーの責務分界がアーキテクチャ図として
 文書化されている（PoC-1 の境界図を踏襲）」（`04-requirements.md` L47）を満たすために、PoC-1
 （`docs/spec/03-poc/ui-rendering/README.md`、実施日 2026-07-08）の境界図（L59〜79）を、本実装フェーズの
@@ -111,7 +111,7 @@ PoC-1 の境界図（`03-poc/ui-rendering/README.md` L77〜79）が明記した�
 
 - [PoC-1: UI レンダリング方式の実現可能性 - README.md](../../docs/spec/03-poc/ui-rendering/README.md)
   （`docs/spec/03-poc/ui-rendering/README.md` L59〜79「アーキテクチャ境界（本プロトタイプで確認した構成）」）
-- `docs/spec/04-requirements.md` L42〜50（REQ-2）、L53〜65（REQ-3）
+- `docs/spec/archive/04-requirements.pre-behavior.md` L42〜50（REQ-2）、L53〜65（REQ-3）
 - `docs/spec/05-tasks.md` L64〜71（REQ-2・TASK-2.1）
 - `docs/spec/06-roadmap.md` L30〜58（M2）
 - `crates/fandhe-core/src/lib.rs`（公開 API の現状。`Screen`/`Node`/`Event`/`StateStore`/`ReadFn`/

@@ -152,7 +152,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   `fandhe-winit-ime` / `fandhe-render-egui` / 機能 crate `fandhe-cap-*`）→ 配布プロジェクト（`platforms/`）の
   層構造に反する依存方向・責務の混入（例: fandhe-core への OS 固有 API・FFI の
   持ち込み）: **P1**
-- **`docs/spec/` 準拠**: 仕様（MoSCoW 要件 `04-requirements.md`・タスク分解
+- **`docs/spec/` 準拠**: 仕様（ビヘイビア定義 `04-behavior/`・タスク分解
   `05-tasks.md`・ロードマップ `06-roadmap.md`）と不整合な実装、`docs/spec/`
   サブモジュール自体への直接編集（読み取り専用・別リポ管理）: **P1**。仕様の本文は
   レビュー環境に無いため、整合は本リポジトリの文書・コードに書かれた要件

@@ -33,7 +33,7 @@ winit 0.30.13 の iOS バックエンドは `UITextInput` プロトコル（mark
 
 ## 2. spec 対応
 
-- **REQ-8**（`docs/spec/04-requirements.md`）: TASK-8.5「IME 統合」の一部。CJK かな漢字変換・
+- **REQ-8**（`docs/spec/archive/04-requirements.pre-behavior.md`）: TASK-8.5「IME 統合」の一部。CJK かな漢字変換・
   拼音変換等のコンポジション入力を iOS で成立させるための詳細設計。
 - **TASK-8.5**（`docs/spec/05-tasks.md`）: 成果物「IME 統合モジュール」への寄与。前提タスクは
   TASK-1.1。

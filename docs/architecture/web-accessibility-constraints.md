@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-9.4（Issue #217、`docs/spec/05-tasks.md` L318〜323、推定工数 0.5 日、前提タスク
-TASK-4.4）の成果物であり、REQ-9（`docs/spec/04-requirements.md` L125〜135）の受け入れ基準
+TASK-4.4）の成果物であり、REQ-9（`docs/spec/archive/04-requirements.pre-behavior.md` L125〜135）の受け入れ基準
 4 項目目（L133）「Web（WASM）ではブラウザ標準のアクセシビリティツリーに要素が公開されないと
 いう制約（PoC-5 で確認済み）を前提に、DOM 出力方式（REQ-4）での代替を明記する」を満たすために
 作成する、**制約・代替方針の正式なドキュメント**である。
@@ -28,7 +28,7 @@ TASK-4.4）の成果物であり、REQ-9（`docs/spec/04-requirements.md` L125�
 
 独自レンダラ方式のネイティブプラットフォーム（macOS・iOS・Android）は `accesskit` を通じて
 OS 標準のアクセシビリティ API（VoiceOver・TalkBack 等）へ UI ツリーを公開できる
-（`docs/spec/04-requirements.md` L127「詳細」、macOS は PoC-1 で実証済み）。しかし
+（`docs/spec/archive/04-requirements.pre-behavior.md` L127「詳細」、macOS は PoC-1 で実証済み）。しかし
 Web（WASM）では `accesskit` に Web バックエンドが存在しないため、この経路は成立しない
 （同 L127・L276「AccessKit の Web バックエンド不在」）。
 

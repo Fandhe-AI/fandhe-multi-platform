@@ -6,7 +6,7 @@
 `docs/architecture/prototype-app-design.md` 6 章（issue #48 = TASK-2.2-S1）の「分類方針」を
 確定版に昇格したものである。
 
-REQ-2 の受け入れ基準（`docs/spec/04-requirements.md`）は「複数画面（3〜5 画面）規模の
+REQ-2 の受け入れ基準（`docs/spec/archive/04-requirements.pre-behavior.md`）は「複数画面（3〜5 画面）規模の
 プロトタイプで共通コードベース比率を再計測し、結果を記録する」ことを求めている。
 PoC-1（`docs/spec/03-poc/ui-rendering/README.md`）の最小デモ実測値は 70/126 行 ≈ 55.6%
 （成功基準 70% 未達）であり、画面数増加による固定費希釈での改善見込みを実測で裏付ける

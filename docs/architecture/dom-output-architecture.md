@@ -3,7 +3,7 @@
 ## 1. 目的・位置づけ
 
 本書は TASK-4.4-S1（Issue #79、親: TASK-4.4 / Issue #78、`docs/spec/05-tasks.md` L161〜166、
-推定工数 2 日のうち本 sub-issue は約 4h）の成果物であり、REQ-4（`docs/spec/04-requirements.md`
+推定工数 2 日のうち本 sub-issue は約 4h）の成果物であり、REQ-4（`docs/spec/archive/04-requirements.pre-behavior.md`
 L66〜78）の受け入れ基準「アクセシビリティ・SEO が重要な画面について、DOM 出力方式を選択できる
 導線を提供する」（L76）の**設計部分**を満たすために作成する。
 
@@ -296,7 +296,7 @@ DOM 出力へそのまま拡張する）。本方針は `security-auditor` の�
   PoC-5 で実測済みだが、DOM 出力方式については実装比較用の別実装を作る工数を確保できず、
   机上調査に留まった（同 README L25）。したがって本書で選んだ DOM 出力方式についても、
   同等の定量比較は本 issue のスコープ外であり、REQ-4 の受け入れ基準にも「実装による定量比較は
-  追加検証とする」と明記されている（`docs/spec/04-requirements.md` L76）。
+  追加検証とする」と明記されている（`docs/spec/archive/04-requirements.pre-behavior.md` L76）。
 
 ## 4. 未解決事項・将来課題
 

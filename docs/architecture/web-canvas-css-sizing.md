@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本書は TASK-4.1（`docs/spec/05-tasks.md`）・REQ-4（`docs/spec/04-requirements.md` L66〜75）・
+本書は TASK-4.1（`docs/spec/05-tasks.md`）・REQ-4（`docs/spec/archive/04-requirements.pre-behavior.md` L66〜75）・
 `06-roadmap.md` M3 の Conditional Go 条件 4（Issue #75）に対応する成果物です。
 Web（wasm32-unknown-unknown）ターゲットで `egui`/`eframe` を用いる際、canvas 要素への
 CSS サイズ明示が Safari 対策として必須であることを、リポジトリの実装規約として明文化します。

@@ -2,8 +2,8 @@
 # verify-all-targets.sh: 全対象プラットフォームの Rust ターゲットへ `rustup target add` のみ
 # （`-Zbuild-std` 不要）でコンパイルできることを一括確認する（TASK-7.2 / REQ-7）。
 #
-# 「全対象」は docs/spec/04-requirements.md の段階戦略に基づく v1 スコープ（第 1 段階: iOS/Android/Web、
-# 第 2 段階: watchOS/visionOS）の 11 ターゲット。第 3 段階（Android TV・iPad・macOS・Windows・Linux）は
+# 「全対象」は docs/spec/archive/04-requirements.pre-behavior.md の段階戦略に基づく v1 スコープ
+# （第 1 段階: iOS/Android/Web、第 2 段階: watchOS/visionOS）の 11 ターゲット。第 3 段階（Android TV・iPad・macOS・Windows・Linux）は
 # REQ-19 で Won't（v1）判定済みのため対象外（検証記録は非公開）。
 #
 # 既存の検証スクリプトを呼ぶ: scripts/ios/build-cross-targets.sh（iOS 3 ターゲット）・
