@@ -1,7 +1,7 @@
 //! `Screen<S>` / `Node<S>` からターゲット非依存の中間表現 `DomNode` への変換
 //! （TASK-4.4-S2 / REQ-4）。
 //!
-//! `DomNode` は wasm32 の実 DOM（[`super::mount`]）・native の HTML シリアライズ
+//! `DomNode` は wasm32 の実 DOM（`super::mount`）・native の HTML シリアライズ
 //! （[`super::html`]）の双方から共通に参照される中間表現であり、`web-sys` 等の
 //! ターゲット固有型に依存しない。`fandhe-core` の `Node::expand_children` と同じ
 //! 「`List` は都度 `expand(state)` を評価し再帰展開する」契約を踏襲する
@@ -39,7 +39,7 @@ use fandhe_core::{
 /// `Screen<S>` / `Node<S>` から変換した、ターゲット非依存の DOM 中間表現。
 ///
 /// タグ名・属性・テキスト・子ノード・イベントフック識別子（`event_hook`）を保持する。
-/// `event_hook` は [`super::mount`] が `Button::on_click` / `TextField::set` の
+/// `event_hook` は `super::mount` が `Button::on_click` / `TextField::set` の
 /// どちらへ配線すべきかを判別するために使う（HTML シリアライズ側では無視する）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DomNode {
@@ -56,7 +56,7 @@ pub struct DomNode {
     pub event_hook: Option<EventHook>,
 }
 
-/// [`DomNode`] に配線するイベントの種別（[`super::mount`] 専用のフック識別子）。
+/// [`DomNode`] に配線するイベントの種別（`super::mount` 専用のフック識別子）。
 ///
 /// バリアントに紐づくインデックスは、元の `Screen<S>` を走査した際の
 /// 「ボタン押下ハンドラ / テキスト入力の書き込みハンドラの通し番号」であり、
@@ -70,7 +70,7 @@ pub enum EventHook {
     /// `Node::Widget(Checkbox|ToggleSwitch|Slider|RadioButton)` への配線要求
     /// （`change` イベント）。`handler_index` は
     /// [`Rendered::widget_handlers`] の添字、`kind` は組み立てるべき
-    /// [`fandhe_core::WidgetValue`] の種別（[`super::mount`] が `HtmlInputElement` の
+    /// [`fandhe_core::WidgetValue`] の種別（`super::mount` が `HtmlInputElement` の
     /// 値をこの種別へ変換する）。
     Change {
         handler_index: usize,
@@ -82,7 +82,7 @@ pub enum EventHook {
 ///
 /// `WidgetValue` 自体は値を保持する enum のため `EventHook`（`Copy` 前提、`mount.rs` が
 /// `DomNode` を都度クローンせず参照するために `Copy` を要求する）へそのまま埋め込めない。
-/// `RadioButton` の `Index` は自身の `value()`（`usize`）を運ぶ（[`super::mount`] が
+/// `RadioButton` の `Index` は自身の `value()`（`usize`）を運ぶ（`super::mount` が
 /// `input.value()` を読まずこの値をそのまま使う。ラジオの `value` 属性は表示・native
 /// シリアライズ用の付随情報であり、`change` 時の書き込み値は常にこの `kind` が運ぶ
 /// 自分の `value()` で確定する設計）。
@@ -120,7 +120,7 @@ impl DomNode {
 
 /// [`build_dom_tree`] / [`render`] の変換結果一式。`dom` は [`super::html::to_html`]
 /// が消費するターゲット非依存の中間表現、`click_handlers` / `input_handlers` は
-/// wasm32 専用の [`super::mount`] が [`EventHook::handler_index`] を引くための
+/// wasm32 専用の `super::mount` が `EventHook::handler_index` を引くための
 /// 実体（`Button::on_click` / `TextField::set` の関数ポインタ）を、DOM ツリーの
 /// 変換と同一走査順で保持する。
 pub struct Rendered<S> {
@@ -132,7 +132,7 @@ pub struct Rendered<S> {
     pub input_handlers: Vec<fn(&mut S, String)>,
     /// `handler_index` 順に並んだ、`sync_from_state(state)` 済みの複製
     /// （`Checkbox` / `ToggleSwitch` / `Slider` / `RadioButton`）。
-    /// [`super::mount`] は `change` イベントでこの複製の
+    /// `super::mount` は `change` イベントでこの複製の
     /// [`fandhe_core::Widget::apply_value`] を直接呼ぶ（複製は描画に使ったのと同じ id・
     /// 現在値を持つため、`id` の再照合は不要。`fandhe_core::ui::set_widget_value_at` の
     /// disabled ガードは複製の `interaction_state()` から同一に再現する、
@@ -162,8 +162,8 @@ struct HandlerCollector<S> {
 ///
 /// ハンドラ関数ポインタの採番結果は破棄する薄いラッパー。HTML シリアライズ
 /// （[`super::html`]）専用に、DOM 構造のみを要する呼び出し元向けの糖衣構文。
-/// 実 DOM へのイベント配線が必要な呼び出し元（[`super::mount`]）は [`render`] を使う。
-/// `mount_id` はマウントごとに一意な識別子（[`super::mount::Applier::mount_id`]
+/// 実 DOM へのイベント配線が必要な呼び出し元（`super::mount`）は [`render`] を使う。
+/// `mount_id` はマウントごとに一意な識別子（`super::mount::Applier::mount_id`
 /// 参照）。native シリアライズ・テスト等、単一マウント概念を持たない呼び出し元は
 /// `0` 固定でよい。
 pub fn build_dom_tree<S: 'static>(screen: &Screen<S>, state: &S, mount_id: u64) -> DomNode {
@@ -176,9 +176,9 @@ pub fn build_dom_tree<S: 'static>(screen: &Screen<S>, state: &S, mount_id: u64) 
 /// `List` の子要素は変換のたびに `expand(state)` が再評価される（都度評価の契約、
 /// `render_headless` と同じ）。`Button::on_click` / `TextField::set` は呼び出さず、
 /// [`Rendered::click_handlers`] / [`Rendered::input_handlers`] へ蓄積するのみに留める
-/// （実際の呼び出しは wasm32 専用の [`super::mount`] がイベント発火時に行う）。
+/// （実際の呼び出しは wasm32 専用の `super::mount` がイベント発火時に行う）。
 ///
-/// `mount_id` はマウントごとに一意な識別子（[`super::mount::Applier::mount_id`]
+/// `mount_id` はマウントごとに一意な識別子（`super::mount::Applier::mount_id`
 /// 参照）。`RadioButton` の `name` 属性へ埋め込み、同一画面を同一ページの複数 root
 /// へマウントしたときのラジオグループ衝突を防ぐ。単一マウント概念を持たない
 /// 呼び出し元（native シリアライズ・テスト）は `0` 固定でよい。

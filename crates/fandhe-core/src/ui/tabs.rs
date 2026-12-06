@@ -200,7 +200,7 @@ impl<S: 'static> Tabs<S> {
     }
 
     /// `cached_selected`（直近の [`Widget::sync_from_state`] が読み取った選択中タブ
-    /// index。範囲外は [`clamp_selected`] により `None` へフォールバック済み）を返す。
+    /// index。範囲外は `clamp_selected` により `None` へフォールバック済み）を返す。
     pub fn selected_index(&self) -> Option<usize> {
         self.cached_selected
     }
@@ -287,7 +287,7 @@ impl<S: 'static> Widget<S> for Tabs<S> {
     /// （reconcile フェーズ）、全タブの子コンテンツへ `sync_from_state` を委譲する
     /// （[`Dialog::sync_from_state`][super::dialog::Dialog::sync_from_state] と同じ
     /// コンテナ委譲パターン。タブ自身は選択中 index 以外で `S` へ直接触れない）。
-    /// 範囲外 index は [`clamp_selected`] により安全側で `None` へフォールバックする。
+    /// 範囲外 index は `clamp_selected` により安全側で `None` へフォールバックする。
     fn sync_from_state(&mut self, state: &S) {
         self.cached_selected = clamp_selected((self.selected)(state), self.items.len());
         for item in &mut self.items {
@@ -297,7 +297,7 @@ impl<S: 'static> Widget<S> for Tabs<S> {
         }
     }
 
-    /// タブバー + コンテンツ領域の合計寸法を返す（[`Self::total_size`] 参照）。
+    /// タブバー + コンテンツ領域の合計寸法を返す（`Self::total_size` 参照）。
     /// `hit_test` へ渡される確定寸法の根拠と一致させるための設計（`Dialog` と同じ
     /// 整合性契約）。
     ///
@@ -338,7 +338,7 @@ impl<S: 'static> Widget<S> for Tabs<S> {
     }
 
     /// タブバー + コンテンツ領域（縦積みの合計領域）を対象とする。対象領域は
-    /// [`Self::total_size`] へ集約し、`measure` が返す確定寸法と一致させる
+    /// `Self::total_size` へ集約し、`measure` が返す確定寸法と一致させる
     /// （モジュール doc の整合性契約、`Dialog` / `Menu` と同型。呼び出し側から渡される
     /// `size` は `measure` の戻り値の使い回しを想定しない — レイアウトエンジンが
     /// ビューポート全域の `size` をそのまま渡すケースでも対象領域を正しく限定する）。

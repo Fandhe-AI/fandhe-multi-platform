@@ -65,7 +65,7 @@ pub struct HttpRequestState {
     pub last_order: u64,
     /// 送信中の要求の id。
     pub in_flight: Vec<u64>,
-    /// 結果の欄（新しい順、最大 [`LOG_LINES`] 行）。
+    /// 結果の欄（新しい順、最大 `LOG_LINES` 行）。
     pub log: Vec<String>,
 }
 

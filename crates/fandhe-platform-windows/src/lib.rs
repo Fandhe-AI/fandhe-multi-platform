@@ -1,27 +1,27 @@
 //! Windows 共通層（TASK-21.4）。機能をまたいで使う Windows 固有の部品だけを置く。
 //!
-//! - メインウィンドウの HWND の保持: 起動側（`fandhe-gallery`）が [`remember_window`] で 1 度控え、
-//!   各機能の Windows 実装が [`window`] で読む。1 プロセス 1 ウィンドウが前提
-//! - COM 初期化（MTA）の RAII ガード [`ComInit`]: 機能ごとの作業スレッドで使う
-//! - 既定の関連付けで URL を開く [`open_url`] と、その戻り値 [`SE_ERR_NOASSOC`]: メール・SMS の作成、OS の設定画面、
+//! - メインウィンドウの HWND の保持: 起動側（`fandhe-gallery`）が `remember_window` で 1 度控え、
+//!   各機能の Windows 実装が `window` で読む。1 プロセス 1 ウィンドウが前提
+//! - COM 初期化（MTA）の RAII ガード `ComInit`: 機能ごとの作業スレッドで使う
+//! - 既定の関連付けで URL を開く `open_url` と、その戻り値 `SE_ERR_NOASSOC`: メール・SMS の作成、OS の設定画面、
 //!   Web 認証の既定ブラウザの起動が共用する。渡すのは各機能が組み立てた固定 scheme の URL だけで、任意の scheme・引数を受ける口ではない
-//! - `&str` を VT_LPWSTR の `PROPVARIANT` にする [`lpwstr_variant`]: スタートメニューのショートカットとジャンプリストの
+//! - `&str` を VT_LPWSTR の `PROPVARIANT` にする `lpwstr_variant`: スタートメニューのショートカットとジャンプリストの
 //!   プロパティ書き込み（通知の AUMID 登録・アプリのショートカット）が共用する
-//! - メインウィンドウの最小化・復元の切り替わりを配る [`minimize`]: 最小化で保持を手放し復元で取り直す機能（environment-sensors・
+//! - メインウィンドウの最小化・復元の切り替わりを配る `minimize`: 最小化で保持を手放し復元で取り直す機能（environment-sensors・
 //!   motion-raw-sensors）が、互いの OS 実装を呼び合わずに同じ判定を共用する
-//! - WinRT 非同期操作の完了をキューへ積む [`winrt_async`]: 作業スレッドで完了を待たない機能が共用する
-//! - Known Folder のパス解決 [`known_folder`]: Pictures（photo-library）・Music（music-library）が共用する
-//! - 今の画面の回転 [`display_rotation`]: 端末固定の座標で届くセンサの値を画面の向きへ直す機能（tilt-motion）が使う
-//! - パッケージ ID の照会 [`package_family_name`]: ID が無いと動かない機能が、実行時に有無を見て非対応を返すために使う
+//! - WinRT 非同期操作の完了をキューへ積む `winrt_async`: 作業スレッドで完了を待たない機能が共用する
+//! - Known Folder のパス解決 `known_folder`: Pictures（photo-library）・Music（music-library）が共用する
+//! - 今の画面の回転 `display_rotation`: 端末固定の座標で届くセンサの値を画面の向きへ直す機能（tilt-motion）が使う
+//! - パッケージ ID の照会 `package_family_name`: ID が無いと動かない機能が、実行時に有無を見て非対応を返すために使う
 //!
 //! egui・eframe・winit・`fandhe-device` には依存しない（機能 crate の依存グラフに入れないため）。
 //! Windows 以外ではクレート全体が空。`unsafe` は次の計 10 か所だけで、
-//! - [`ComInit`] の COM 呼び出し 2 か所
-//! - [`open_url`] の `ShellExecuteW` 1 か所
-//! - [`lpwstr_variant`] の `PropVariantChangeType` 1 か所
-//! - [`minimize`] の `IsIconic`・`InvalidateRect` 2 か所
-//! - [`known_folder`] の `SHGetKnownFolderPath`・`PWSTR` 変換・`CoTaskMemFree` 3 か所
-//! - [`display_rotation`] の `EnumDisplaySettingsW`（と、書き込まれた共用体の読み取り）1 か所
+//! - `ComInit` の COM 呼び出し 2 か所
+//! - `open_url` の `ShellExecuteW` 1 か所
+//! - `lpwstr_variant` の `PropVariantChangeType` 1 か所
+//! - `minimize` の `IsIconic`・`InvalidateRect` 2 か所
+//! - `known_folder` の `SHGetKnownFolderPath`・`PWSTR` 変換・`CoTaskMemFree` 3 か所
+//! - `display_rotation` の `EnumDisplaySettingsW`（と、書き込まれた共用体の読み取り）1 か所
 //!
 //! クレートルートは `deny(unsafe_code)`。
 

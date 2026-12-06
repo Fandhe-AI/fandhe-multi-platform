@@ -1,7 +1,7 @@
 //! `crates/fandhe-core/src/screens/` へ登録された画面を、端末アプリが実行時に
 //! 名前で選んで描画するためのレジストリ。
 //!
-//! [`generated_screens!`] マクロで「画面名 → 画面ビルダー関数」を列挙し、[`build_app`] が
+//! `generated_screens!` マクロで「画面名 → 画面ビルダー関数」を列挙し、[`build_app`] が
 //! 名前から [`fandhe_render_egui::ProxyApp`]（型消去済み、[`fandhe_render_egui::ProxyAppDyn`]）を構築する。
 //! 呼び出し元は本 crate の `main.rs`（デスクトップ・iOS）・`lib.rs`（Android・Web）の各エントリで、
 //! 未登録名・未指定時は `None` を返し、呼び出し元が既定の `ProxyApp::<SampleState>::new`
@@ -9,7 +9,7 @@
 //!
 //! 新規画面を追加するときは、`fandhe-core` 側の
 //! `crates/fandhe-core/src/screens/mod.rs` の `pub mod` 行と対で、子モジュール
-//! [`registry`]（`screens/registry.rs`）のマクロ呼び出しへ 1 行（`"画面名" => クレートパス::関数名,`）
+//! `registry`（`screens/registry.rs`）のマクロ呼び出しへ 1 行（`"画面名" => クレートパス::関数名,`）
 //! を足す。`registry.rs` はマクロ呼び出しのみを持つ小さなファイルで、マクロ定義や
 //! 名前解決（本ファイル）とは分けてある。
 
@@ -67,7 +67,7 @@ macro_rules! generated_screens {
             ]
         }
 
-        /// `name` に対応する画面から [`ProxyApp`]（型消去済み）を構築する。
+        /// `name` に対応する画面から `ProxyApp`（型消去済み）を構築する。
         /// 未登録名は `None`（呼び出し元は既定の sample 画面へフォールバックする契約）。
         pub fn build_app(
             name: &str,

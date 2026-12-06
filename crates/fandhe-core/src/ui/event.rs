@@ -162,7 +162,7 @@ pub fn click_button_at<S>(screen: &Screen<S>, path: &[usize], label: &str, state
 /// （TASK-17.2 / REQ-17、`docs/architecture/tv-focus-navigation-architecture.md` §5）。
 ///
 /// [`click_button_at`]（ラベル版）と並置する id 版であり、`path` 降下ロジックは
-/// 共通の内部ヘルパー [`resolve_node_at`] を共有する。
+/// 共通の内部ヘルパー `resolve_node_at` を共有する。
 ///
 /// プラットフォームレイヤ（Android TV）が決定ボタン（`KEYCODE_DPAD_CENTER` 等）を
 /// 受信した際、`super::focus::FocusRing::current`（`FocusEntry { path, id }`）を
@@ -219,7 +219,7 @@ pub fn activate_focus_at<S>(
 /// `Slider` / `RadioButton` / `Menu` / `Tabs`）へ値変更を反映する。
 ///
 /// `click_button_at` / `activate_focus_at` と同じく `path` 降下は共通ヘルパー
-/// [`resolve_node_at`] へ委譲する。[`activate_focus_at`]（`ButtonActivatedAt` の id
+/// `resolve_node_at` へ委譲する。[`activate_focus_at`]（`ButtonActivatedAt` の id
 /// ガード）と対称に、解決した `Node::Widget` の [`super::widget::Widget::id`] が
 /// 引数 `id` と一致する場合のみ [`super::widget::Widget::apply_value`] を呼ぶ
 /// （id ガードは本関数が一元的に持ち、`apply_value` 側には持たせない）。

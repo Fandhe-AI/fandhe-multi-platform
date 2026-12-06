@@ -26,15 +26,15 @@ use crate::{rgba_image, text_role};
 /// - 走査中は `store.state()`（共有参照）のみ借用し、発火したイベントは走査完了後に
 ///   まとめて `dispatch` する。
 /// - 走査: `Screen::visit_expanded` は `List` / `VirtualList` を区別せず無条件に全展開するため、
-///   `Node::VirtualList` だけを [`render_virtual_list`]（`ScrollArea::show_viewport` +
-///   `compute_visible_range` による可視範囲限定描画）へ分岐できない。そこで [`render_node`] による
+///   `Node::VirtualList` だけを `render_virtual_list`（`ScrollArea::show_viewport` +
+///   `compute_visible_range` による可視範囲限定描画）へ分岐できない。そこで `render_node` による
 ///   自前の事前順（pre-order）再帰走査にする。走査順序と「`List` 自身は行を描かない」契約は
 ///   `visit_node_expanded` と同一に保つ（TASK-1.2 の要素欠落 0 件テストが依存する）。
 ///   窓掛け走査 `Screen::visit_windowed` も使えない: 可視範囲を呼び出し前に確定させる契約、
 ///   単一 range を全 `VirtualList` へ一律適用する設計（ネストごとの独立スクロールと非両立）、
 ///   コールバックへ絶対 index を渡さない（`id_salt` に必須）ため。
 ///
-/// `S: 'static` 境界は [`render_node`] 内の `DialogWidget<S>` への `downcast_ref`
+/// `S: 'static` 境界は `render_node` 内の `DialogWidget<S>` への `downcast_ref`
 /// （`Any` の要件）に必要。アプリ状態は通常所有型で借用を含まないため、実務上の制約にはならない。
 pub fn render_screen<S: 'static>(ui: &mut egui::Ui, screen: &Screen<S>, store: &mut StateStore<S>) {
     // フレーム跨ぎの再利用が不要な呼び出し元向けの互換ラッパー。関数ローカルの一時プールへ
@@ -194,7 +194,7 @@ fn virtual_list_max_height(ui: &egui::Ui, item_extent: f32) -> f32 {
 /// - キーリピート: `Escape` / `BrowserBack` の長押しで OS は毎フレーム
 ///   `Event::Key { pressed: true, repeat: true, .. }` を送る（egui 0.33.3 `input_state/mod.rs`
 ///   の `count_and_consume_key` は `pressed: true` のみで一致判定し `repeat` を見ない）。
-///   リピートのフレームでは発火させない（[`consume_key_ignoring_repeat`] 参照）が、
+///   リピートのフレームでは発火させない（`consume_key_ignoring_repeat` 参照）が、
 ///   一致したイベントは consume する（放置すると別のフレーム・別の判定ロジックへ漏れて二重処理される）。
 pub fn dispatch_back_if_requested<S>(
     ctx: &egui::Context,

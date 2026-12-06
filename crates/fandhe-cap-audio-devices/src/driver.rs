@@ -16,9 +16,9 @@
 //!
 //! # 同期とワーカー
 //!
-//! macOS / iOS / Android は UI スレッドから同期で 1 回呼ぶ（[`drive_sync`]）。Windows は COM
+//! macOS / iOS / Android は UI スレッドから同期で 1 回呼ぶ（`drive_sync`）。Windows は COM
 //! 初期化の都合（UI スレッドは STA、実装は MTA）と戻らない場合の備えのため、ワーカーで呼び
-//! 5 秒の期限を付ける（[`drive_worker`]）。期限切れ後に遅れて届いた結果は捨て、前回の OS 呼び出しが未終了の間は新しい呼び出しを起こさず失敗で確定する。
+//! 5 秒の期限を付ける（`drive_worker`）。期限切れ後に遅れて届いた結果は捨て、前回の OS 呼び出しが未終了の間は新しい呼び出しを起こさず失敗で確定する。
 
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]

@@ -1,6 +1,6 @@
 //! 画面カタログ `fandhe-gallery` のデスクトップ（macOS・Windows・Linux）・iOS の実行体（TASK-1.2）。
 //!
-//! 通常は `lib.rs` の `#[fandhe::main]` が生成した [`fandhe_gallery::main`] を呼ぶだけ（入口の中身は `fandhe`）。
+//! 通常は `lib.rs` の `#[fandhe::main]` が生成した `fandhe_gallery::main` を呼ぶだけ（入口の中身は `fandhe`）。
 //! Android・Web では生成された `main` は何もしない（入口は cdylib の `android_main`・`#[wasm_bindgen(start)]`）。
 //!
 //! `FANDHE_PROXY_AUTOSHOT=<path>`（デスクトップ）を指定すると数フレーム後に撮影して PNG を保存し、ウィンドウを閉じる
