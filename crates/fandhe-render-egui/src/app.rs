@@ -507,7 +507,7 @@ pub trait ProxyAppDyn: EguiApp {
     /// builder メソッド（`self -> Self`）を trait object 越しには呼べないため。
     fn set_inset_margin_supplier(&mut self, supplier: InsetMarginSupplier);
 
-    /// [`ProxyApp::set_autoshot`] の dyn 越し版。名前指定で解決した
+    /// `ProxyApp::set_autoshot` の dyn 越し版。名前指定で解決した
     /// 生成画面にも native 自動撮影（`FANDHE_PROXY_AUTOSHOT`）を配線できるようにする。
     fn set_autoshot(&mut self, output_path: std::path::PathBuf, save_failed: Arc<AtomicBool>);
 

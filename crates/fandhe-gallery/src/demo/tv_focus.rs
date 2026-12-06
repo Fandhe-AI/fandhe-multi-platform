@@ -10,7 +10,7 @@
 //! （`KEYCODE_DPAD_UP`/`DOWN`/`LEFT`/`RIGHT`/`CENTER`）は、`fandhe-render-egui` の `launch.rs`
 //! （`run_android`）が委譲する `eframe`（winit の Android バックエンド）の内部で
 //! `egui::Event::Key`（`Arrow*` / `Enter`）へ正規化済みのため、独自の Android FFI・`unsafe` は要らない。
-//! [`read_navigation_input`] がこれを `FocusDirection`（十字キー）・決定操作（Enter/Space）へ変換する。
+//! `read_navigation_input` がこれを `FocusDirection`（十字キー）・決定操作（Enter/Space）へ変換する。
 //! デスクトップの矢印キー・Enter も同じ経路を通るため、同一コードでローカル検証できる。
 //!
 //! **未検証事項**: `KEYCODE_DPAD_CENTER` が winit 経由で `egui::Key::Enter` へ正規化されるかは
@@ -19,13 +19,13 @@
 //!
 //! **reveal（可視範囲追随、§4.6）の実装方式（能動的）**: `egui::Response::scroll_to_me` だけに頼る
 //! 受動的実装は、フォーカス先が前フレームの描画窓（`VisibleRange`）の外へ着地すると対象ボタンが
-//! 描画されず `scroll_to_me` が呼ばれないため、窓外のまま復帰できない。そこで [`render_virtual_list`] は
+//! 描画されず `scroll_to_me` が呼ばれないため、窓外のまま復帰できない。そこで `render_virtual_list` は
 //! `ScrollArea` を構築する**前**に、`FocusEntry.path` のこのコンテナ内の対象 index と前フレームの
-//! `VisibleRange`（[`TvRenderCtx::old_hints`]、§4.4 の探索窓ヒントを転用）を比較し、窓外なら
-//! [`compute_reveal_offset`] で算出したオフセットを `ScrollArea::vertical_scroll_offset` で**その場で上書き**する。
+//! `VisibleRange`（`TvRenderCtx::old_hints`、§4.4 の探索窓ヒントを転用）を比較し、窓外なら
+//! `compute_reveal_offset` で算出したオフセットを `ScrollArea::vertical_scroll_offset` で**その場で上書き**する。
 //! これで今フレームの `show_viewport` が返す `VisibleRange` が対象を含み、`scroll_to_me`（受動的な保険として
 //! 残す）も効く。§4.6 の「上方向へ外れたら窓の先頭、下方向なら窓の末尾に対象 index が入る位置へ揃える」は
-//! [`compute_reveal_offset`] の分岐が実装し、窓内なら上書きしない（最小移動）。
+//! `compute_reveal_offset` の分岐が実装し、窓内なら上書きしない（最小移動）。
 //! ネストした `VirtualList` でも、各コンテナが自身の `path` だけを基準に独立して算出し、外側 → 内側の
 //! 再帰描画の順序がそのまま §4.6 の更新順になる。
 //!

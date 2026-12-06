@@ -260,7 +260,7 @@ pub fn run_windows_pick(command: PickCommand, max: usize) -> Result<Option<Picke
 
 /// ダイアログ用 PowerShell を起動し、標準出力のパス文字列を返す共通部
 /// （ファイル選択 [`run_windows_pick`] と、フォルダ監視（`fandhe-cap-file-watch`）のフォルダ選択が共有する）。
-/// 終了コード 0 = 選択（`Some`）、[`WINDOWS_PICK_CANCELLED_EXIT`] = キャンセル（`None`）、
+/// 終了コード 0 = 選択（`Some`）、`WINDOWS_PICK_CANCELLED_EXIT` = キャンセル（`None`）、
 /// それ以外・空の標準出力 = `Err`。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn run_windows_dialog(command: PickCommand) -> Result<Option<String>, PickError> {
