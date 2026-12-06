@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-// クイック設定タイル（Issue #720、親 #139）の回数の保存先。`QuickSettingsTileService.onClick` が
+// クイック設定タイルの回数の保存先。`QuickSettingsTileService.onClick` が
 // `increment` を呼び、Rust の `fandhe-cap-quick-settings-tile`（`src/android.rs`）が
 // `readRaw(Context)` / `failedPresses()` を JNI の static 呼び出しで読む。TileService と MainActivity は同じプロセスで動くため、
 // 排他の `LOCK` と失敗件数 `FAILED` は static で共有できる。

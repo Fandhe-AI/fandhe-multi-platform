@@ -18,7 +18,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 歩数画面（Issue #1249、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// 歩数画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が static の `read(Activity, id)` / `cancel(Activity, id)` を JNI で呼び、
 // 結果を `nativeOnPedometerResult` で受ける。Activity への参加は `PedometerLifecycle`
 // （非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が行い、生成時に `attach`、破棄時に `detach` を呼ぶ。

@@ -7,7 +7,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 
-// 電源状態画面（Issue #1276、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// 電源状態画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が egui スレッドから static の `read(Context)` を JNI で
 // 1 秒に 1 回呼ぶ同期 getter で、Java -> Rust の native コールバックは無い（no-op スタブ不要）。
 //

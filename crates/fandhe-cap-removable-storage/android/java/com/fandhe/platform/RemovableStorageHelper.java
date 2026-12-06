@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 外部ストレージの着脱画面（Issue #859、親 #175）の Android 実装ヘルパー。利用者の Activity には何も書かせない
+// 外部ストレージの着脱画面の Android 実装ヘルパー。利用者の Activity には何も書かせない
 // （Rust の `fandhe-cap-removable-storage/src/android.rs` が static の `support(Activity)` / `start(Activity, long)` /
 // `stop(Activity, long)` / `list(Activity)` を JNI で呼び、出来事を `nativeOnRemovableStorageEvent` で受ける）。
 // Activity の生成・破棄は `RemovableStorageLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が

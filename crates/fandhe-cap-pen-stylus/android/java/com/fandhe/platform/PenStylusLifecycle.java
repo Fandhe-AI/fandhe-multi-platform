@@ -4,7 +4,7 @@ import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 
-// pen-stylus が Activity のライフサイクルへ参加するための非公開 ContentProvider（Issue #1334）。
+// pen-stylus が Activity のライフサイクルへ参加するための非公開 ContentProvider。
 // 宣言は `fandhe-cap-pen-stylus` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 // 実処理は `PenStylusHelper` に任せる（仕組みは `FeatureLifecycleProvider` 参照）。
 //

@@ -4,7 +4,7 @@ import androidx.activity.ComponentActivity;
 import androidx.core.util.Consumer;
 import androidx.core.view.WindowInsetsCompat;
 
-// safe-area-insets が Activity のライフサイクルへ参加するための非公開 ContentProvider（Issue #1334）。
+// safe-area-insets が Activity のライフサイクルへ参加するための非公開 ContentProvider。
 // 宣言は `fandhe-cap-safe-area-insets` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 //
 // 値そのもの（`systemBars | displayCutout` の px）は共通層 `HostInsets` が Rust の static へ送り、本機能の Rust は

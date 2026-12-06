@@ -10,15 +10,14 @@ import androidx.core.util.Consumer;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// ペン・筆圧入力（Issue #357、親 #95）の Android 側観測ヘルパー。
-// winit の Android backend は tool type と AXIS_TILT を捨てるため、`PenStylusLifecycle` が `onHostCreated` で共通層 `HostInput`（#1327）へ
+// ペン・筆圧入力の Android 側観測ヘルパー。
+// winit の Android backend は tool type と AXIS_TILT を捨てるため、`PenStylusLifecycle` が `onHostCreated` で共通層 `HostInput` へ
 // 登録したタッチの観測者として MotionEvent を受け（消費しない）、主ポインタ 1 本の
 // 種類・筆圧・傾きを Rust の `fandhe-cap-pen-stylus/src/android.rs`（SharedPen）へ push する。
 // 位置は送らない（egui のポインタから取る）。UI スレッドだけで呼ばれるため lock は持たない。
 // 観測者は `static` ではなくこのインスタンスが持つ同一の `Consumer`（再登録の重複排除が効くよう、メソッド参照を毎回書かない）。
-// 背景遷移・破棄は `onHostPaused` / `onHostDestroyed` から届く（`Activity.onPause()` / `onDestroy()` の `super` の中。従来の
-// `MainActivity` は `super.onPause()` の後・`onDestroy` では `super` の前だったので、`super` に対する前後だけが違う。
-// どちらも接触なしへ戻す冪等な操作）。
+// 背景遷移・破棄は `onHostPaused` / `onHostDestroyed` から届く（`Activity.onPause()` / `onDestroy()` の `super` の中。
+// どちらも接触なしへ戻す冪等な操作で、`super` との前後で結果は変わらない）。
 // ponytail: 主ポインタ 1 本・履歴サンプルを読まない。速い筆致で点が粗くなるなら getHistorical* を足す。
 final class PenStylusHelper {
     private static final int INVALID = -1;
