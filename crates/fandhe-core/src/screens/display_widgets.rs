@@ -1,4 +1,4 @@
-//! 表示専用部品（`progress_bar` / `spinner` / `separator`）を並べた確認用画面（Issue #1428）。
+//! 表示専用部品（`progress_bar` / `spinner` / `separator`）を並べた確認用画面。
 //!
 //! `FANDHE_PROXY_APP=display-widgets` で選ばれ、`crates/fandhe-gallery/src/screens/registry.rs`
 //! から呼ばれる（`screens/mod.rs` の `pub mod display_widgets;` と対）。

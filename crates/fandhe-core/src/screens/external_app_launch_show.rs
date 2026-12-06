@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #176）型サンプル「電話発信・地図など他アプリの起動」（Issue #861）。
+//! 型サンプル「電話発信・地図など他アプリの起動」。
 //! 固定の電話・固定の地点（東京駅）を OS に渡す 2 ボタンだけの 1 画面。
 //! `FANDHE_PROXY_APP=external_app_launch_show` で選ばれ、`crates/fandhe-gallery/src/screens/
 //! registry.rs` の `effect` 区画から呼ばれる（`screens/mod.rs` の `pub mod external_app_launch_show;` と対）。
@@ -7,7 +7,7 @@
 //! 置き場」節の制約どおり）。OS 呼び出しは機能 crate の effect ドライバ
 //! （`crates/fandhe-cap-external-app-launch/src/driver.rs`）が [`take_request`] で要求を観測して行い、[`finish_launch`] で
 //! 結果を注入する。本画面は二重押し防止と文言だけを持ち、全対象 OS（macOS・Windows・iOS・Android・Web）の
-//! 文言をここで決める（後続の OS 実装は画面を触らない）。
+//! 文言をここで決める（OS 実装は画面を触らない）。
 //!
 //! # 結果を混同しない理由
 //!

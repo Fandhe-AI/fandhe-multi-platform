@@ -1,4 +1,4 @@
-//! Phase 11 の拡充ループ型サンプル「LAN のサービス探索」（親 #109、Issue #486）。
+//! 型サンプル「LAN のサービス探索」。
 //! 「探索（10 秒）」ボタン → 同じネットワークで `_http._tcp`（mDNS / Bonjour）を公開している
 //! 機器を約 10 秒探し、名前とアドレスを一覧表示する 1 画面。`FANDHE_PROXY_APP=lan_discover` で
 //! 選ばれ、`crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
@@ -8,7 +8,7 @@
 //! 「新規画面ファイルの置き場」節の制約どおり）。実際の探索は本モジュール外
 //! （`fandhe-cap-lan-discovery` の effect ドライバ（`driver.rs`）が
 //! [`take_request`] で要求を観測し、[`finish_browse`] で結果を注入する。状態・定数・文言は
-//! 全 OS 分をここで確定し、後続の OS 実装は画面に触らない。
+//! 全 OS 分をここで確定し、OS 実装は画面に触らない。
 //!
 //! # 0 件・未接続・許可なし・非対応を混同しない理由
 //!

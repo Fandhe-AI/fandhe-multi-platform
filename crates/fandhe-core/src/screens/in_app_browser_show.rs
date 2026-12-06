@@ -1,4 +1,4 @@
-//! Phase 11（端末機能の拡充ループ、親 #135）型サンプル「アプリ内ブラウザ」（Issue #701）。
+//! 型サンプル「アプリ内ブラウザ」。
 //! 固定の公開 URL を OS のアプリ内ブラウザ（iOS の `SFSafariViewController`、Android の
 //! Custom Tabs）で 1 回開き、閉じて戻ったことを表示する 1 画面。
 //! `FANDHE_PROXY_APP=in_app_browser_show` で選ばれ、
@@ -8,7 +8,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-in-app-browser` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_open`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の子 issue（#702・#703）はこのファイルを触らない。
+//! ここで定義するため、OS 別の実装はこのファイルを触らない。
 //!
 //! 開く URL は [`TARGET_URL`] の固定値で、入力欄は置かない。開いた後に閉じる取り消しも置かない
 //! （守らない範囲）。「閉じた」の文言は読み込みの成功を言わない。OS のエラー文は表示しない。
