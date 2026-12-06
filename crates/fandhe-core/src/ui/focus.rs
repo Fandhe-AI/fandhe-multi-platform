@@ -291,10 +291,10 @@ impl FocusRing {
     /// を最新化しておく想定（設計文書 §4.4「軸解決アルゴリズム」冒頭の前提）。
     ///
     /// `VirtualList` コンテナ内の移動探索は直近の `rebuild` で受け取った
-    /// [`WindowHints`]（[`Self::window_hints`] フィールド）と固定マージンで有界化する
-    /// （1 入力で全項目を生成しうる仮想化契約違反を防ぐ、[`find_candidate_in_container`] 参照）。
+    /// [`WindowHints`]（`Self::window_hints` フィールド）と固定マージンで有界化する
+    /// （1 入力で全項目を生成しうる仮想化契約違反を防ぐ、`find_candidate_in_container` 参照）。
     /// 窓の外までは移動できず移動失敗（フォーカス維持）として扱う。窓境界で打ち切った探索は
-    /// [`Self::search_cursor`]（[`SearchCursor`]）に再開位置を記録し、同一コンテナ・同一方向への
+    /// `Self::search_cursor`（`SearchCursor`）に再開位置を記録し、同一コンテナ・同一方向への
     /// 入力が続く限り続きから探索する（連打で到達可能な項目へ最終的に移動できる）。
     pub fn move_focus<S>(
         &mut self,

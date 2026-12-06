@@ -21,7 +21,7 @@ use crate::demo::tv_sample::{tv_sample_screen, TvState};
 // fandhe-prototype:begin
 /// プロトタイプアプリ（`fandhe-prototype`、TASK-2.2）の実描画対象。
 ///
-/// `sample_screen()` を固定で保持する [`ProxyApp`] と異なり、`AppState::route` の
+/// `sample_screen()` を固定で保持する `ProxyApp` と異なり、`AppState::route` の
 /// 変化に追従して表示画面を毎フレーム引き直す必要があるため、`Screen<AppState>` を
 /// キャッシュせず `update` のたびに `fandhe_prototype::current_screen` へ問い合わせる
 /// （設計書 4 章のシーケンス「dispatch → version 進行 → current_screen 引き直し →

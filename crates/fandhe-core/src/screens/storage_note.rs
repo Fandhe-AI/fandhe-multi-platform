@@ -6,7 +6,7 @@
 //! # 端末保存との接続方式
 //!
 //! `fandhe-core` は `fandhe-device` に依存しない（依存方向は最適化レイヤ → コアの
-//! 一方向、coding-rust.md 準拠）ため、本モジュールは [`fandhe_device::storage::Storage`]
+//! 一方向、coding-rust.md 準拠）ため、本モジュールは `fandhe_device::storage::Storage`
 //! と同形の最小トレイト [`NoteStorage`] を独自に定義する。純粋なトレイト定義のみで
 //! I/O を持たないため「端末依存」には当たらず、画面ファイルと一緒に削除できる
 //! （保存の実装は `fandhe-cap-local-storage-kv`）。

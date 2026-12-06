@@ -132,7 +132,7 @@ impl<S: 'static> Stack<S> {
     }
 
     /// 子同士の間隔を設定するビルダーメソッド。非有限値（NaN/inf）・負値は
-    /// `0.0` へ丸める（[`normalize_non_negative`] 参照）。
+    /// `0.0` へ丸める（`normalize_non_negative` 参照）。
     pub fn with_spacing(mut self, spacing: f32) -> Self {
         self.spacing = normalize_non_negative(spacing);
         self
@@ -141,7 +141,7 @@ impl<S: 'static> Stack<S> {
     /// 子同士の間隔をスペーシングトークン（[`crate::token::SpacingValue`]）から
     /// 設定するビルダーメソッド（TASK-8.4-S15）。内部では
     /// [`Self::with_spacing`] へ委譲する（トークン値は構築時点で有限・非負が
-    /// 検証済みのため、[`normalize_non_negative`] は防御の多重化に留まる）。
+    /// 検証済みのため、`normalize_non_negative` は防御の多重化に留まる）。
     pub fn with_spacing_token(self, spacing: crate::token::SpacingValue) -> Self {
         self.with_spacing(spacing.value())
     }
@@ -260,13 +260,13 @@ impl<S: 'static> Widget<S> for Stack<S> {
     /// `Widget<S>` のメソッドであり、NaN/inf/負値を返す実装が存在しうる。
     /// モジュール doc（非有限値・負値は使用時に安全側へ丸める契約）を
     /// 兄弟要素の origin 計算まで徹底するため、主軸寸法は
-    /// [`normalize_non_negative`] で丸めたうえで累積し、累積値自体も
-    /// [`clamp_extent`] で上限を維持する（1 子の異常値が後続の兄弟すべての
+    /// `normalize_non_negative` で丸めたうえで累積し、累積値自体も
+    /// `clamp_extent` で上限を維持する（1 子の異常値が後続の兄弟すべての
     /// origin へ inf/NaN として伝播するのを防ぐ）。
     ///
     /// 受け取った `size`（レイアウトエンジンから渡される割り当て済みサイズ）
     /// 自体も非有限値・負値を取りうるため、`child.measure` へ渡す前に
-    /// [`Self::normalized_available`] で正規化する（`Stack::measure` /
+    /// `Self::normalized_available` で正規化する（`Stack::measure` /
     /// `Grid::paint` と同じ安全側判断。正規化前の `size` をそのまま子測定へ
     /// 渡すと不正な割り当てサイズが子制約に伝播する）。
     fn paint(&self, origin: (f32, f32), size: Measurement) -> Vec<PaintCommand> {
@@ -332,7 +332,7 @@ impl<S: 'static> Widget<S> for Stack<S> {
 /// 固定列数グリッドレイアウトウィジェット（TASK-8.3-S43、`Widget<S>` 実装型）。
 ///
 /// `children` を行優先（row-major）で `columns` 列に配置する。セル幅は
-/// 均等割り（[`Self::cell_width`]）、行高さはその行の子の高さの最大値。
+/// 均等割り（`Self::cell_width`）、行高さはその行の子の高さの最大値。
 ///
 /// `Debug` / `Clone` は [`Stack`] と同じ理由・同じ方針で手動実装する。
 pub struct Grid<S> {
@@ -390,7 +390,7 @@ impl<S: 'static> Grid<S> {
     }
 
     /// 行・列共通の間隔を設定するビルダーメソッド。非有限値・負値は `0.0` へ
-    /// 丸める（[`normalize_non_negative`] 参照）。
+    /// 丸める（`normalize_non_negative` 参照）。
     pub fn with_spacing(mut self, spacing: f32) -> Self {
         self.spacing = normalize_non_negative(spacing);
         self
@@ -507,12 +507,12 @@ impl<S: 'static> Widget<S> for Grid<S> {
     /// 宣言順に連結する。コンテナ自身は `PaintCommand` を一切出力しない
     /// （モジュール doc・OWASP A03 参照）。
     ///
-    /// `heights`（[`Self::row_heights`]）は各行内で `f32::max` により集約する
+    /// `heights`（`Self::row_heights`）は各行内で `f32::max` により集約する
     /// ため NaN は自己修復するが、子 `Widget<S>::measure` が `+inf` を返した
     /// 場合は `max` を経由しても `inf` のまま残りうる。[`Stack::paint`] と
     /// 同じ理由（呼び出し元が自由に実装できる公開トレイトの戻り値を信用
-    /// しない）で、行高さは [`normalize_non_negative`] で丸めたうえで
-    /// `row_offset` へ累積し、累積値自体も [`clamp_extent`] で上限を維持する
+    /// しない）で、行高さは `normalize_non_negative` で丸めたうえで
+    /// `row_offset` へ累積し、累積値自体も `clamp_extent` で上限を維持する
     /// （1 行の異常値が後続の行すべての origin へ inf として伝播するのを
     /// 防ぐ）。
     fn paint(&self, origin: (f32, f32), size: Measurement) -> Vec<PaintCommand> {

@@ -293,7 +293,7 @@ impl<S> Icon<S> {
     /// サイズ（1 辺長）を設定するビルダーメソッド。
     ///
     /// 非有限値（NaN/inf）または `<= 0.0` は既定プレースホルダ寸法へフォールバックする
-    /// （[`normalize_icon_size`] 参照、安全側の判断）。
+    /// （`normalize_icon_size` 参照、安全側の判断）。
     pub fn with_size(mut self, size: f32) -> Self {
         self.size = normalize_icon_size(size);
         self

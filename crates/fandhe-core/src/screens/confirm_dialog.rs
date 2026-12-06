@@ -9,12 +9,12 @@
 //! [`crate::ui::DialogWidget`]（S47）の `Widget::children` 経由の子ノード降下（[`DialogWidget::with_content`]）
 //! を使い、「一覧区画は常に描画したまま、その後ろに `Node::Widget(DialogWidget)` を重ねる」構成にする。
 //! `fandhe-render-egui` は開状態の `DialogWidget` を前面パネル + スクリムで描画し、パネル外タップを
-//! `dismiss_label` と同名のパネル内 `Button`（[`DISMISS_LABEL`] = 「キャンセル」 = [`CANCEL_ID`]）へ
+//! `dismiss_label` と同名のパネル内 `Button`（`DISMISS_LABEL` = 「キャンセル」 = `CANCEL_ID`）へ
 //! `Event::ButtonClickedAt` として dispatch する。背後の一覧が常に存在するため「外側」領域が実在し、
 //! 外側タップで閉じる UI を実現できる。
 //!
-//! 開閉状態の SSOT はアプリ状態 `S`（[`is_confirming`] が `state.pending` から導出、
-//! [`set_confirming`] が閉方向のみ書き込む）。
+//! 開閉状態の SSOT はアプリ状態 `S`（`is_confirming` が `state.pending` から導出、
+//! `set_confirming` が閉方向のみ書き込む）。
 //!
 //! 確認文言は `DialogWidget` 本体の `body`（空文字）ではなく、`expand_confirm` が返す子ノード（`Node::Text`、先頭要素）
 //! として持つ。`body` を使うと `render_headless` / `convert_node` 等の非展開走査（`Widget::children` を呼ばない経路）に文言が出ないため。
@@ -62,7 +62,7 @@ impl Default for ConfirmDialogState {
 
 /// 一覧行の「削除」ボタンのハンドラ。`index` が範囲外なら何もしない
 /// （panic を API 契約にしない、coding-rust.md のエラーハンドリング方針）。
-/// 確認パネルが実際に表示中（[`is_confirming`]）の場合のみ無視する。`fandhe-render-egui` の
+/// 確認パネルが実際に表示中（`is_confirming`）の場合のみ無視する。`fandhe-render-egui` の
 /// backdrop（前面パネル + スクリム描画）は視覚的に背景操作を遮るのみで、
 /// `StateStore::dispatch` 経由の一覧ボタン操作（path 解決した `ButtonClickedAt`）は
 /// ハンドラに直接届くため防げない。「モーダル表示中は背景操作を無効化する」契約を

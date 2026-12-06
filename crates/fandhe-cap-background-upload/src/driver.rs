@@ -13,7 +13,7 @@
 //!
 //! 送信の状態はアプリ内に持たない。画面を開いたとき（`needs_read`）と、OS の通知が
 //! [`BackgroundUpload::set_signal`] の合図を呼んだときに、OS の一覧を `status()` で読み直して画面へ反映する。
-//! 周期のタイマー（`request_repaint_after`）で状態を推測しない。合図は [`ReadGate`] の `pending` に畳み、
+//! 周期のタイマー（`request_repaint_after`）で状態を推測しない。合図は `ReadGate` の `pending` に畳み、
 //! 立っていなかったときだけ wake 用の空の完了を 1 件送る（OS コールバックから egui を起こす）。
 //!
 //! # 並行性（契約表 2・11）

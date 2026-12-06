@@ -30,7 +30,7 @@ pub const READ_INTERVAL: Duration = Duration::from_millis(100);
 
 // 値が届かない時間の追跡（`WaitTracker`）と期限（`NO_READING_TIMEOUT_MS`）は ar・environment-sensors も使う OS に触れない部品なので
 // `fandhe-device` に残してあり、ここから再公開する（consumer-app-structure.md §8）。
-pub use fandhe_device::compass::{NO_READING_TIMEOUT_MS, WaitTracker};
+pub use fandhe_device::wait_tracker::{NO_READING_TIMEOUT_MS, WaitTracker};
 
 /// 方位の精度。表示するだけで判定には使わない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

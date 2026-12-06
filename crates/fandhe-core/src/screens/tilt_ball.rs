@@ -107,7 +107,7 @@ fn normalize_tilt(value: f32) -> f32 {
 /// 傾き `tilt` と経過時間 `dt`（秒）から玉の物理状態を 1 ステップ進める純関数。
 ///
 /// `dt` が非有限・0 以下の場合は何もしない（フレーム間隔の異常値で状態が壊れない
-/// ようにするガード）。`dt` は [`MAX_DT`] でクランプし、`tilt` は [`normalize_tilt`]
+/// ようにするガード）。`dt` は `MAX_DT` でクランプし、`tilt` は `normalize_tilt`
 /// で NaN 除去・範囲クランプしてから使う。速度 → 減衰 → 位置の順に更新し、盤面の縁で
 /// 位置をクランプ・当該軸の速度を 0 にする（跳ね返らず「縁で止まる」、モジュール doc
 /// の座標系参照）。
@@ -147,7 +147,7 @@ pub fn step(state: &mut TiltBallState, tilt: (f32, f32), dt: f32) {
     state.velocity = (vx, vy);
 }
 
-/// 玉がほぼ静止しているか（速度成分が両方とも [`REST_EPSILON`] 未満）を判定する。
+/// 玉がほぼ静止しているか（速度成分が両方とも `REST_EPSILON` 未満）を判定する。
 /// `fandhe_cap_tilt_motion::driver` が「傾き 0 かつ静止中はフレームを回し続けない」
 /// 判定に使う。
 pub fn is_at_rest(state: &TiltBallState) -> bool {

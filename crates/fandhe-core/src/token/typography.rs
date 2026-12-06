@@ -132,7 +132,7 @@ impl TypographyValue {
     /// 以下のいずれかに該当する場合 [`TokenError::InvalidTypography`] を返す。
     /// - `family` が空文字列
     /// - `family` が制御文字を含む
-    /// - `family` が [`MAX_FAMILY_LEN`] バイトを超える
+    /// - `family` が `MAX_FAMILY_LEN` バイトを超える
     /// - `size` が非有限（`NaN` / `±inf`）
     /// - `size` が `0.0` 以下
     /// - `line_height` が非有限、または `0.0` 以下

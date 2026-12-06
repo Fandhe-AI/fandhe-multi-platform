@@ -7,37 +7,29 @@
 //! `fandhe-core` から本クレートを参照することはない（coding-rust.md の二層アーキテクチャ原則）。
 #![forbid(unsafe_code)]
 
-/// カメラのライブ映像の縮小の部品（`downscale_packed`・`downscale_yuv420`・`preview_size`）だけ。`fandhe-cap-ar` と
-/// `fandhe-web-dom` が共有する純関数で、機能の契約は `fandhe-cap-camera-preview-stream` が持つ（consumer-app-structure.md §8）。
 pub mod camera_preview_stream;
-/// 方位（コンパス）。
+/// 方位（コンパス）。`wait_tracker` の旧パスで、再公開だけを持つ。
 pub mod compass;
 /// 端末・OS 情報（機種・OS 版・空き容量）。
 pub mod device_info;
-/// ドラッグ & ドロップ受け取り。
 pub mod drag_drop;
-/// 画面のスポイト（画面上の 1 点の色を `#rrggbb` で返す）。
 pub mod eye_dropper;
-/// ファイル選択ダイアログ。
 pub mod file_picker;
 pub mod http;
 /// 音声 1 本の再生・一時停止・停止。
 pub mod media_playback;
-/// MP4 box 読みの共有部品（音声変換は機能 crate `fandhe-cap-media-transcode`、動画変換 `video_transcode` が使う）。
 pub mod media_transcode;
-/// 符号化済みのサンプルを m4a（AAC）・MP4（H.264）へ包む書き出し（Web の音声・動画変換が使う）。
 pub mod mp4_mux;
 /// base64url の共有部品（パスキー本体は機能 crate `fandhe-cap-passkey-signin`）。
 pub mod passkey;
-/// 画像 1 枚の写真ライブラリ保存。
 pub mod photo_library;
-/// 写真 1 枚の選択の共有部品（型・検証・寸法の検査・表示用の復号）。契約と OS 実装は機能 crate `fandhe-cap-photo-picker`。
 pub mod photo_picker;
 pub mod storage;
 /// 端末内翻訳（固定の原文を 1 回訳す）。
 pub mod translation;
-/// カスタム URL scheme の受信。
 pub mod url_scheme;
+/// 値が届かない時間の追跡（`WaitTracker`・`NO_READING_TIMEOUT_MS`）。ar・compass-heading・environment-sensors が共有する。
+pub mod wait_tracker;
 /// Wi-Fi の電源状態の判定（`radio_off`）だけ。wifi-info と wifi-connect が共有する純関数で、機能の契約は `fandhe-cap-wifi-info`
 /// が持つ（consumer-app-structure.md §8）。
 pub mod wifi_info;
