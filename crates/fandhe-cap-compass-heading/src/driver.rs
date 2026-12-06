@@ -12,7 +12,7 @@
 //! 期限は単調時計（`Instant`）由来のミリ秒だけで測る。完了は読み取り時の `session` を持たせ、
 //! 古い世代の完了は画面側で捨てられる。
 //!
-//! dispatch（[`implementation`]）は全対象 OS を網羅する。Windows は `src/windows.rs`、iOS は `src/ios.rs`、Android は
+//! dispatch（`implementation`）は全対象 OS を網羅する。Windows は `src/windows.rs`、iOS は `src/ios.rs`、Android は
 //! `src/android.rs`、Web（wasm32）は `src/web.rs` の `WebCompass`、
 //! macOS・Linux は非対応。
 //!

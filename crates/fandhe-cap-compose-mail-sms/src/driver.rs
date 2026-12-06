@@ -5,7 +5,7 @@
 //! `fandhe-cap-app-badge/src/driver.rs` と同型）。契約と守る範囲は `crate::contract` の
 //! モジュール doc を参照。
 //!
-//! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
+//! - iOS / Android: コールバック型のため pull 型 `bridge`（`RequestSlot` の facade）で毎フレーム
 //!   `drive_callback` が結果を反映する。**dispatch はここで最終形にしてあり、後続 issue は OS 別
 //!   モジュールだけを埋める**
 //! - macOS / Windows / それ以外: [`ComposeMailSms`] を UI スレッドで同期に呼ぶ（macOS の添付付きも

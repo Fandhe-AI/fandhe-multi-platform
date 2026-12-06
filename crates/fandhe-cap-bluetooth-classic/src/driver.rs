@@ -7,11 +7,11 @@
 //!
 //! 一覧と検索は別の経路で駆動する。
 //!
-//! - **ペアリング済み一覧**: `usb_device` と同型の同期読み（[`drive_paired_sync`]）。UI スレッドから
+//! - **ペアリング済み一覧**: `usb_device` と同型の同期読み（`drive_paired_sync`）。UI スレッドから
 //!   `BluetoothClassic::paired` を 1 回呼ぶ。OS 実装は [`platform_bluetooth_classic`] の cfg 分岐が
 //!   最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
-//! - **検索**: `lan_discovery` と同型の pull 型 `bridge`。OS 側が [`OBSERVED`] へ
-//!   [`Observer::observe`] で機器を足し、窓が閉じたら [`finish`] を 1 回呼ぶ。バッファの照合・取り出しは
+//! - **検索**: `lan_discovery` と同型の pull 型 `bridge`。OS 側が `OBSERVED` へ
+//!   `Observer::observe` で機器を足し、窓が閉じたら `finish` を 1 回呼ぶ。バッファの照合・取り出しは
 //!   1 つのロックの内側で行い（`device-bridge-contracts.md` 2 節）、成功のときだけ
 //!   `normalize_devices` を通す。失敗時は部分結果を捨てる（同 6 節）
 //!
@@ -510,7 +510,7 @@ fn invalidate_for_stop() -> Option<DiscoverCallback> {
 /// アプリ終了時に進行中の検索を止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる）。
 /// Rust 側のロックを握ったまま OS 側の停止を呼ばない（macOS の停止は main queue へ同期ディスパッチし、
 /// main 側のコールバックが同じロックを取るため、`device-bridge-contracts.md` 11 節）。
-/// 完了通知と観測の無効化は [`START`] の内側で一括して行い（停止と並行する新しい要求の登録を、途中で
+/// 完了通知と観測の無効化は `START` の内側で一括して行い（停止と並行する新しい要求の登録を、途中で
 /// 巻き込まない）、`START` を解放してから OS 側を止める（macOS の停止は main へ同期ディスパッチする）。
 pub fn stop_shared_discovery() {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "android"))]
