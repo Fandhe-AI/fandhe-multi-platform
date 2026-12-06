@@ -1,4 +1,4 @@
-// ルートビルドスクリプト（TASK-11.2-S2 / REQ-11、Issue #226）。
+// ルートビルドスクリプト（TASK-11.2-S2 / REQ-11）。
 //
 // AGP（Android Gradle Plugin）プラグイン宣言のみを担う。実際の適用は
 // app/build.gradle.kts（`:app` モジュール）側で行う。

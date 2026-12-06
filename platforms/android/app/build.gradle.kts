@@ -1,22 +1,22 @@
-// Android アプリモジュール（TASK-11.2-S2 / REQ-11、Issue #226。
-// Activity 方式は TASK-9.3-S1 / REQ-9 / M4、Issue #242 で GameActivity へ変更。
+// Android アプリモジュール（TASK-11.2-S2 / REQ-11）。
+// Activity 方式は GameActivity（TASK-9.3-S1 / REQ-9 / M4。
 // 決定記録: docs/architecture/android-activity-method.md）。
 //
-// GameActivity 方式（NativeActivity から変更）。実描画は `fandhe-gallery`
+// 実描画は `fandhe-gallery`
 // （crates/fandhe-gallery/src/lib.rs の android_main）が cdylib（`libfandhe_gallery.so`）として
 // 提供し、本モジュールは最小の Java サブクラス
 // （src/main/java/com/fandhe/platform/MainActivity.java、GameActivity 継承）経由で
 // それを起動する薄いラッパー。GameActivity は NativeActivity と異なりサブクラス化と
-// ネイティブライブラリの明示ロードが必須のため、`hasCode="false"` 前提は撤回した
+// ネイティブライブラリの明示ロードが必須のため、コードを持たない（`hasCode="false"`）構成にはできない
 // （追加コードは MainActivity.java と、共通層・機能 crate の android/java に閉じる）。
 //
-// sub-issue 間のスコープ境界（重要）:
-//   - 開発署名鍵による署名（signingConfigs）は本ファイルで実装済み（TASK-11.2-S3 /
-//     #227）。契約（環境変数インターフェース・keystore 生成手順）は
+// スコープ境界（重要）:
+//   - 開発署名鍵による署名（signingConfigs）は本ファイルで実装する（TASK-11.2-S3）。
+//     契約（環境変数インターフェース・keystore 生成手順）は
 //     scripts/android/build-aab.sh と docs/operations/android-aab-signing.md を参照。
-//   - CI（.github/workflows/ci.yml）への組み込みは TASK-11.2-S4（#228）へ申し送る。
-//   - accesskit（accesskit_android）の有効化・動作整合は TASK-9.3-S2（#243）へ申し送る。
-//     本ファイルは GameActivity への切替とビルド成立確認のみが範囲。
+//   - CI（.github/workflows/ci.yml）での実行は scripts/android/build-aab.sh が担う（TASK-11.2-S4）。
+//   - accesskit（accesskit_android）の有効化は Cargo 側（crates/fandhe-render-egui/Cargo.toml）が
+//     担う（TASK-9.3-S2）。本ファイルは GameActivity 化とビルド成立確認のみが範囲。
 //
 // compileSdk / buildToolsVersion / minSdk は scripts/android/versions.env の
 // PLATFORM_PACKAGE（platforms;android-35）/ BUILD_TOOLS_PACKAGE（build-tools;36.0.0）/
@@ -45,8 +45,7 @@ android {
         // 今回のクロスビルド対象 ABI を明示的に渡す。ndk.abiFilters で要求外 ABI を
         // 確実に除外することで、jniLibs.srcDirs 側（target/android/jniLibs/）に
         // 過去ビルドの残置ディレクトリが万一残っていても .aab には収載させない
-        //（Cursor Bugbot 指摘: stale ABI libs packaged into AAB。build-aab.sh 側の
-        // `rm -rf` によるクリアと二重の防御）。プロパティ未指定時（gradle 単独実行等）は
+        // （build-aab.sh 側の `rm -rf` によるクリアと二重の防御）。プロパティ未指定時（gradle 単独実行等）は
         // scripts/android/build-aab.sh の既定 ABI 一覧と一致させる。
         val abiCsv = (project.findProperty("fandheAndroidAbis") as String?)
             ?: "arm64-v8a,armeabi-v7a,x86_64"
@@ -77,9 +76,9 @@ android {
         }
     }
 
-    // 開発署名鍵（TASK-11.2-S3 / #227）: FANDHE_ANDROID_KEYSTORE が非空の環境変数として
+    // 開発署名鍵（TASK-11.2-S3）: FANDHE_ANDROID_KEYSTORE が非空の環境変数として
     // 渡された場合のみ signingConfigs を定義し、下の buildTypes.release へ割り当てる。
-    // 未設定時は S2 までと同じ「未署名 .aab」挙動を完全に維持する（後方互換）。
+    // 未設定時は「未署名 .aab」のままにする。
     // 鍵・パスワードはこのファイルへ直書きせず、System.getenv() で都度読む
     // （security.md 準拠。Gradle -P プロパティは使わない。プロセス一覧・ログへの
     // 露出を避けるため scripts/android/build-aab.sh 側もコマンドラインへは渡さない）。
@@ -90,9 +89,8 @@ android {
         val devKeystorePassword = System.getenv("FANDHE_ANDROID_KEYSTORE_PASSWORD")
         // `?:` は null のみをフォールバック対象とし空文字列を通してしまうため、
         // devKeystorePath と同じ isNullOrEmpty() 判定に揃える（GitHub Actions 等で
-        // 未設定の secrets が空文字列として展開される典型パターン。S4 / #228 の
-        // GitHub Secrets 経由配布で起こりうる。docs/operations/android-aab-signing.md
-        // §3 の契約表と実装を一致させる）。
+        // 未設定の secrets が空文字列として展開される典型パターン。
+        // docs/operations/android-aab-signing.md §3 の契約表と実装を一致させる）。
         val envKeyAlias = System.getenv("FANDHE_ANDROID_KEY_ALIAS")
         val devKeyAlias = if (envKeyAlias.isNullOrEmpty()) "fandhe-dev" else envKeyAlias
         // PKCS12 keystore では鍵パスワードと store パスワードが同一であることが多いため、
@@ -126,7 +124,7 @@ android {
             isMinifyEnabled = false
             // FANDHE_ANDROID_KEYSTORE 未設定時は signingConfigs.fandheDev 自体が
             // 定義されないため、意図的に signingConfig を割り当てず未署名のままにする
-            // （S2 までの後方互換。挙動の分岐は上の signingConfigs 定義箇所のコメント参照）。
+            // （挙動の分岐は上の signingConfigs 定義箇所のコメント参照）。
             if (!devKeystorePath.isNullOrEmpty()) {
                 signingConfig = signingConfigs.getByName("fandheDev")
             }
@@ -134,7 +132,7 @@ android {
     }
 }
 
-// ディープリンク（App Links、Issue #1279）。許可ホストはビルド時の環境変数
+// ディープリンク（App Links）。許可ホストはビルド時の環境変数
 // FANDHE_ANDROID_DEEP_LINK_HOST で渡す（Rust 側 `option_env!` も同じ変数を読む。値は書かない）。
 // 設定時だけ src/deeplink/AndroidManifest.xml（autoVerify の https intent-filter）を重ねる。
 // 未設定なら filter を出さない（host なしの https 宣言は全 https を受けるため）。形式の正は
