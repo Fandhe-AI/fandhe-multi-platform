@@ -9,7 +9,7 @@
 //! `CompletionSender::send` が UI を起こす）。macOS は `apple`、iOS は `src/ios.rs` から `apple` へ委譲する。
 //! Windows は `windows`、Android は `android`（`BlePeripheralHelper` と JNI）。
 //!
-//! 画面が始めた公開の番号だけを [`ScreenNumber`] で覚え、停止の操作と画面の破棄では、その番号の公開だけを止める。
+//! 画面が始めた公開の番号だけを `ScreenNumber` で覚え、停止の操作と画面の破棄では、その番号の公開だけを止める。
 //!
 //! 読み取りは「世代つきのまとめ送り」にする: 未適用件数を数え、0 → 1 になったときだけ完了を
 //! 1 件送る。読み取りが大量に届いても完了キューが伸びない。

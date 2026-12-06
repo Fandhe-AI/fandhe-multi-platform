@@ -90,8 +90,6 @@
 use std::fmt;
 use std::time::Duration;
 
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 pub use driver::{
     ScanResult, platform_document_scan, poll_scan, reset_pending_tracking, start_scan,

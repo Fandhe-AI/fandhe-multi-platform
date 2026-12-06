@@ -7,7 +7,7 @@
 //! OS を読まない。状態が変わらなければ送信を省くが、次の読み取りまでの再描画を必ず予約する
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
-//! dispatch（[`implementation`]）: Windows は
+//! dispatch（`implementation`）: Windows は
 //! 本 crate の `windows.rs`、Android は本 crate の `android.rs`（JNI の同期 pull）、
 //! それ以外（macOS / iOS / Linux を含む）は `UnsupportedFocusStatus`。
 

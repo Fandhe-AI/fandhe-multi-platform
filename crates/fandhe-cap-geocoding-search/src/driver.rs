@@ -7,7 +7,7 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::AppleForwardGeocoder`]
+//! - macOS: `crate::apple::AppleForwardGeocoder`
 //! - iOS: `ios`（macOS と共用の `AppleForwardGeocoder` を返す）
 //! - Android: `android`（`android.location.Geocoder`）
 //! - Windows・Web・Linux: `UnsupportedForwardGeocoder` 固定（ダミーの成功実装へは倒さない）
