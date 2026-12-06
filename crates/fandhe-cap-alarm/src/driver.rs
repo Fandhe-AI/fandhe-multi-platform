@@ -16,8 +16,8 @@
 //! 利用者へ見せるため `state()` を読み、画面の値と差があるときだけ送る
 //! （`device-bridge-contracts.md`「4. ポーリング・再描画」）。予約は画面外・別アプリ
 //! からも変わりうるため、表示内容（未予約・未観測・操作失敗後を含む）で再確認の要否を
-//! 絞らず、画面が表示されている間は [`POLL_INTERVAL`] ごとに OS を確かめ直す。止めるのは
-//! 回復しない `Unsupported`（[`Observation::Unavailable`]）のときだけ。操作の完了直後は
+//! 絞らず、画面が表示されている間は `POLL_INTERVAL` ごとに OS を確かめ直す。止めるのは
+//! 回復しない `Unsupported`（`Observation::Unavailable`）のときだけ。操作の完了直後は
 //! 次の間隔を待たずに確かめ直す。取得の失敗は直前の確定表示を消さず、固定文言（OS のエラー文は出さない）
 //! を併記して確認を続け、回復したら自動で正しい状態へ戻す。
 //!
@@ -26,7 +26,7 @@
 //! Windows は `crate::windows::WindowsAlarm`。iOS は `ios`（AlarmKit を呼ぶ
 //! Swift の C ABI ラッパー）、Android は `android`（JNI で Java の `AlarmHelper` へ委譲）。それ以外
 //! （macOS・Linux 等）は [`crate::contract::UnsupportedAlarm`] 固定で、`Unsupported` は固定文言に
-//! 畳む（[`to_message`]）。
+//! 畳む（`to_message`）。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

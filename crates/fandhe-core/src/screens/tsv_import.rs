@@ -69,7 +69,7 @@ pub struct TsvImportState {
     pub status: String,
     /// 失敗理由（`TextRole::Error` で表示）。成功・0 行・キャンセル時は空文字列。
     pub error: String,
-    /// 先頭 [`PREVIEW_ROWS`] 行のプレビュー（` | ` 連結・[`PREVIEW_CHARS`] 文字で切り詰め）。
+    /// 先頭 `PREVIEW_ROWS` 行のプレビュー（` | ` 連結・`PREVIEW_CHARS` 文字で切り詰め）。
     pub preview: Vec<String>,
 }
 

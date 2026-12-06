@@ -4,7 +4,7 @@
 //! `docs/architecture/ime-architecture.md` §4.5「Web（`compositionevent`、S21〜S22）」の
 //! 実装。デスクトップ向け `fandhe-winit-ime`（S7〜S14）と同様に、本モジュールは
 //! **純粋な変換関数のみ**を提供し、DOM イベントの購読・配線（`web-sys` の
-//! `CompositionEvent` は `wasm32` 専用型）は [`super::mount`] が担う。変換関数自体は
+//! `CompositionEvent` は `wasm32` 専用型）は `super::mount` が担う。変換関数自体は
 //! フェーズ列挙 + `&str` という target 非依存の入力で設計してあるため、native
 //! （`cargo test`、ホスト環境）でもユニットテストできる（coding-rust.md「クロスターゲットに
 //! 関わる変更は対象ターゲットのビルド確認まで行う」の前提を満たしつつ、変換ロジック自体は
@@ -26,7 +26,7 @@
 //!
 //! `ImeRequest::SetEnabled` に対応する DOM API はない（ブラウザの IME 制御はネイティブ
 //! `<input>`/`<textarea>` 要素の存在に暗黙依存する、§4.5 表の最終行）。本モジュールは
-//! `ImeRequest` 側の変換関数を提供しない（[`super::mount`] 側で no-op として扱う）。
+//! `ImeRequest` 側の変換関数を提供しない（`super::mount` 側で no-op として扱う）。
 //!
 //! `ImeEvent::Disabled` に対応する DOM イベントは存在しない（blur 時はブラウザが
 //! `compositionend` を発火する契約であり、`Disabled` の合成は行わない。フォーカス遷移調停
@@ -35,7 +35,7 @@
 //! # 二重表示の回避（配線判断、§4.5 既存整合の節）
 //!
 //! `fandhe-web-dom` は DOM `<input>` へブラウザの IME を素通しする方式であり、`<input>`
-//! 要素自体が preedit をネイティブ表示する。したがって [`super::mount`] は
+//! 要素自体が preedit をネイティブ表示する。したがって `super::mount` は
 //! `ime_event_from_composition` が返す `Enabled` / `Preedit` をコア描画へ反映せず
 //! （no-op）、`Commit` 到達時のみ既存の commit 経路（`TextFieldWidget::set` 相当）を呼ぶ。
 //! これは既存の「`isComposing` 中は state 反映をスキップし `compositionend` で commit する」

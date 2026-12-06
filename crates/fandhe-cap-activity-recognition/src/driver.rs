@@ -12,7 +12,7 @@
 //! 期限は単調時計（`Instant`）由来のミリ秒だけで測り、期限の起点はこのドライバの
 //! [`FirstReadingDeadline`] だけが持つ（OS 側に別の期限を持たせない）。許可待ちは数えない。
 //!
-//! dispatch（[`implementation`]）は Windows が `windows.rs`、
+//! dispatch（`implementation`）は Windows が `windows.rs`、
 //! iOS が `ios.rs`、Android が `android.rs`、macOS・Linux が `UnsupportedActivityRecognizer`。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

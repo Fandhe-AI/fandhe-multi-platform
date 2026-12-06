@@ -79,7 +79,7 @@ fn windows_style_batched_stale_events_after_focus_transition_do_not_leak_into_ne
 }
 
 #[test]
-fn macos_style_non_empty_preedit_promotes_session_without_disabled() {
+fn macos_style_non_empty_preedit_promotes_only_after_enabled() {
     // field へのフォーカス遷移は `ImeFocusCoordinator::focus` が必ず旧フィールドの
     // `SetEnabled(false)` を発行する（§4.7 順序契約）ため、フィールド間の遷移では
     // `current_blur_requested` が立ち、「Enabled ゲート」（`session` モジュール doc）により

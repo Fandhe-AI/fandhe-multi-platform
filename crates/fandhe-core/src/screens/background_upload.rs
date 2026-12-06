@@ -255,7 +255,7 @@ fn failure_text(failure: &FailureView) -> String {
 }
 
 /// 状態 1 行の文言。`total == 0` は割り算せずバイト数だけ、送信が総数を超えても 100% で止める。
-/// 失敗・読み出しの失敗・非対応は空（エラー行 [`error_text`] に出す）。
+/// 失敗・読み出しの失敗・非対応は空（エラー行 `error_text` に出す）。
 pub fn format_status(view: &UploadView) -> String {
     match view {
         UploadView::Unknown | UploadView::Idle => IDLE.to_string(),
