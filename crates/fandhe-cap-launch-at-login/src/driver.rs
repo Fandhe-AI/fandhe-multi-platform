@@ -5,8 +5,8 @@
 //! 登録の駆動を 1 つの effect にまとめる他機能のドライバと同型）。契約と守る範囲は
 //! `contract` のモジュール doc を参照。
 //!
-//! - macOS: [`crate::macos`]（`SMAppService.mainApp`）
-//! - Windows: [`crate::windows`]（HKCU の Run キー）
+//! - macOS: `crate::macos`（`SMAppService.mainApp`）
+//! - Windows: `crate::windows`（HKCU の Run キー）
 //! - それ以外: `UnsupportedLaunchAtLogin` 固定で、画面には「未対応」と出る
 //!
 //! # 流れ

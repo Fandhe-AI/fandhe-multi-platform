@@ -5,8 +5,8 @@
 //!
 //! # 実装スコープ
 //!
-//! Windows は [`WindowsGamepad`](crate::windows::WindowsGamepad)、iOS / macOS は [`AppleGamepad`](crate::apple::AppleGamepad)
-//! （`GCController` を pull で読む、`apple.rs` 参照）、Android は [`AndroidGamepad`](crate::android::AndroidGamepad)
+//! Windows は `WindowsGamepad`、iOS / macOS は `AppleGamepad`
+//! （`GCController` を pull で読む、`apple.rs` 参照）、Android は `AndroidGamepad`
 //! （`android.rs` 参照）を使う。それ以外（Linux/その他）は常に
 //! `GamepadError::Unsupported("gamepad")` を返す `UnsupportedGamepad` にする
 //! （`fandhe-cap-location` の `driver.rs` の cfg カスケードと同型。ダミー座標へフォールバックしない）。
