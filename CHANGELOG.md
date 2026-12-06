@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### `TokenResolver::with_themes` で Light と Dark の取り違えを debug ビルドで検出する（#1925）
+
+#### 変更
+
+- `TokenResolver::with_themes` に渡す `light`・`dark` の `Theme::variant()` が、それぞれ `Light`・`Dark` でなければ
+  debug ビルドで panic する。これまでは黙って逆のテーマで解決していた。release ビルドの挙動は変わらない
+
 ### Windows で removable-storage だけを依存したときのビルドを直す（#1923）
 
 #### 修正

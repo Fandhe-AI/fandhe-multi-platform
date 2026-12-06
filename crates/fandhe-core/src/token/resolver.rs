@@ -133,16 +133,28 @@ impl TokenResolver {
     /// [`Self::set_active_theme`] でライト/ダーク間を行き来できる（両方の
     /// 差分をこのコンストラクタで受け取っているため）。`light` / `dark` の
     /// [`Theme::variant`] は呼び出し元がそれぞれ `ThemeVariant::Light` /
-    /// `ThemeVariant::Dark` を渡す前提だが、本コンストラクタ自体は
-    /// `variant()` の値を検証しない（`themes` 配列への格納順は `light` /
-    /// `dark` という引数の位置のみで決まる。誤った variant を持つ `Theme` を
-    /// 渡す契約違反は検出しない）。
+    /// `ThemeVariant::Dark` を渡す（`themes` 配列への格納順は引数の位置だけで決まる）。
+    ///
+    /// # Panics
+    ///
+    /// debug ビルドでは、`light` / `dark` の `variant()` が上の前提と違えば panic する
+    /// （取り違えを黙って通さない）。release ビルドでは検査しない。
     pub fn with_themes(
         base: TokenSet,
         light: Theme,
         dark: Theme,
         initial_theme: ThemeVariant,
     ) -> Self {
+        debug_assert_eq!(
+            light.variant(),
+            ThemeVariant::Light,
+            "with_themes の light 引数"
+        );
+        debug_assert_eq!(
+            dark.variant(),
+            ThemeVariant::Dark,
+            "with_themes の dark 引数"
+        );
         let light_overrides = light.into_overrides();
         let dark_overrides = dark.into_overrides();
         let active_overrides = match initial_theme {
@@ -1165,6 +1177,18 @@ mod tests {
     // `theme_generation`）のテスト（TASK-8.4-S5、#161）。
 
     use super::super::theme::Theme;
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "with_themes の light 引数")]
+    fn with_themes_rejects_swapped_variants_in_debug() {
+        let _ = TokenResolver::with_themes(
+            TokenSet::new(),
+            Theme::new(ThemeVariant::Dark, TokenSet::new()),
+            Theme::new(ThemeVariant::Light, TokenSet::new()),
+            ThemeVariant::Light,
+        );
+    }
 
     #[test]
     fn with_themes_constructs_with_initial_theme_and_resolves_active_diff() {
