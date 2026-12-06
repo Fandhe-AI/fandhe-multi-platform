@@ -182,8 +182,8 @@ impl<S: 'static> Dialog<S> {
         self
     }
 
-    /// 単一の子コンテンツを設定するビルダーメソッド（[`ScrollView::new`]
-    /// [super::scroll_view::ScrollView::new] と同型の単一子コンテナパターン）。
+    /// 単一の子コンテンツを設定するビルダーメソッド（[`ScrollView::new`](super::scroll_view::ScrollView::new)
+    /// と同型の単一子コンテナパターン）。
     pub fn with_content(mut self, content: impl Widget<S> + 'static) -> Self {
         self.content = Some(Box::new(content));
         self
@@ -272,7 +272,7 @@ impl<S: 'static> Widget<S> for Dialog<S> {
     /// 一致させるための設計）:
     /// - modal: scrim がビューポート全域を覆う契約のため、正規化した
     ///   `available` をそのまま返す。
-    /// - 非 modal: [`Self::panel_size`]（パネル固定寸法プレースホルダを
+    /// - 非 modal: `Self::panel_size`（パネル固定寸法プレースホルダを
     ///   `available` へクランプした値）を返す。
     ///
     /// 非有限値・負値は安全側（`0.0`）へ丸める（OWASP A04 相当の数値健全性対策）。

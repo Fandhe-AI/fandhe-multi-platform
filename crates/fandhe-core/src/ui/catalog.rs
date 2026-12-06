@@ -142,8 +142,8 @@ impl WidgetCatalog {
     /// 各 preview は `sample.rs` と同じ様式で関数ポインタのみを用いて構築する。主な接続先:
     /// `image` は `Screen::image` が作る `ImageWidget<S>`（`image_widget.rs` 参照）、`icon` は
     /// `Icon<S>`、`scroll_view` は `ScrollView<S>`（`Label::fixed` を子に配置）、`stack` / `grid`
-    /// は `Screen::stack` / `Screen::grid` 経由の `Stack<S>` / `Grid<S>`（[`preview_stack`] /
-    /// [`preview_grid`] 参照）、`dialog` / `menu` / `tabs` / `tooltip` は [`CatalogCategory::Overlay`]
+    /// は `Screen::stack` / `Screen::grid` 経由の `Stack<S>` / `Grid<S>`（`preview_stack` /
+    /// `preview_grid` 参照）、`dialog` / `menu` / `tabs` / `tooltip` は [`CatalogCategory::Overlay`]
     /// の `Dialog<S>` / `Menu<S>` / `Tabs<S>` / `Tooltip<S>`、`label` / `checkbox` / `slider` /
     /// `progress_bar` / `spinner` / `card` / `separator` は同名の型。
     ///

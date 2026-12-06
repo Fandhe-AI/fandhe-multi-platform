@@ -243,7 +243,7 @@ impl<S> StackWidget<S> {
 
     /// disabled フラグを切り替える。
     ///
-    /// `true` にする際はフォーカスインデックスも解除する（[`super::scroll_view_widget`]
+    /// `true` にする際はフォーカスインデックスも解除する（`super::scroll_view_widget`
     /// の `drag` クリアと同じ、stale なフォーカス位置が再度 enable 時に残らないようにする
     /// 判断）。
     pub fn set_disabled(&mut self, disabled: bool) {
@@ -369,7 +369,7 @@ impl<S: 'static> Widget<S> for StackWidget<S> {
     }
 
     /// 主軸方向に子の計測値の合計 + ギャップ、交差軸は最大値を返す
-    /// （モジュール doc §「Widget<S> 実装」参照）。
+    /// （モジュール doc §「`Widget<S>` 実装」参照）。
     fn measure(&self, available: Measurement) -> Measurement {
         if self.children.is_empty() {
             return Measurement {
@@ -406,7 +406,7 @@ impl<S: 'static> Widget<S> for StackWidget<S> {
     }
 
     /// 各子の `paint` 結果を [`Self::child_rect`] の位置でそのまま連結する
-    /// （モジュール doc §「Widget<S> 実装」参照）。
+    /// （モジュール doc §「`Widget<S>` 実装」参照）。
     fn paint(&self, origin: (f32, f32), size: Measurement) -> Vec<PaintCommand> {
         let mut commands = Vec::new();
         for index in 0..self.children.len() {
@@ -682,10 +682,10 @@ impl<S> GridWidget<S> {
     }
 
     /// 子 `index` の配置矩形（原点・寸法）を算出する（等幅セルの最小実装、
-    /// モジュール doc §「Widget<S> 実装」参照）。
+    /// モジュール doc §「`Widget<S>` 実装」参照）。
     ///
     /// セル位置オフセット（`col`/`row` × セル寸法 + ギャップ）は [`Self::measure`] の
-    /// 総幅・総高さクランプと同じ [`clamp_total_extent`] を通す。クランプせず生の
+    /// 総幅・総高さクランプと同じ `clamp_total_extent` を通す。クランプせず生の
     /// 乗算のみで配置すると、[`Self::measure`] が返すクランプ後の計測サイズと
     /// 実際の描画・ヒットテスト位置が食い違いうる。
     pub fn child_rect(
@@ -771,11 +771,11 @@ impl<S: 'static> Widget<S> for GridWidget<S> {
     }
 
     /// `列数 × セル幅 + ギャップ` / `行数 × セル高 + ギャップ` を返す
-    /// （モジュール doc §「Widget<S> 実装」参照）。
+    /// （モジュール doc §「`Widget<S>` 実装」参照）。
     ///
-    /// 総幅・総高さは複数セル分の累積・乗算後の値のため [`clamp_total_extent`] で
+    /// 総幅・総高さは複数セル分の累積・乗算後の値のため `clamp_total_extent` で
     /// クランプする（[`Self::child_rect`] のセル位置オフセットと同じ関数、
-    /// オーバーフロー時は `0.0` ではなく [`MAX_CONTENT_EXTENT`] へ丸める）。
+    /// オーバーフロー時は `0.0` ではなく `MAX_CONTENT_EXTENT` へ丸める）。
     fn measure(&self, available: Measurement) -> Measurement {
         if self.children.is_empty() {
             return Measurement {

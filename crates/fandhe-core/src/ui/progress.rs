@@ -159,7 +159,7 @@ impl<S: 'static> Widget<S> for ProgressBar<S> {
         self.id
     }
 
-    /// アプリ状態 `S` から進捗値を読み取り、[`normalize_fraction`] で正規化した上で
+    /// アプリ状態 `S` から進捗値を読み取り、`normalize_fraction` で正規化した上で
     /// `cached_fraction` を更新する（reconcile フェーズ）。未配線の契約はモジュール doc
     /// を参照。
     fn sync_from_state(&mut self, state: &S) {
@@ -185,7 +185,7 @@ impl<S: 'static> Widget<S> for ProgressBar<S> {
     /// ヘッドレス環境でも進捗値がコマンド列の差分（フィル Rect の有無・パーセント
     /// 文字列）として検証できる構成とし、`PaintCommand` 自体は拡張しない
     /// （モジュール doc 参照）。パーセント文字列生成は `cached_fraction` が
-    /// [`normalize_fraction`] 済みのため `as u32` キャストが安全に成立する。
+    /// `normalize_fraction` 済みのため `as u32` キャストが安全に成立する。
     fn paint(&self, _origin: (f32, f32), _size: Measurement) -> Vec<PaintCommand> {
         let mut commands = vec![PaintCommand::Rect];
 

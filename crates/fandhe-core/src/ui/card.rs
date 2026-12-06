@@ -185,7 +185,7 @@ impl<S: 'static> Card<S> {
     }
 
     /// 内側の余白を設定するビルダーメソッド。非有限値（NaN/inf）・負値は
-    /// `0.0` へ丸める（[`normalize_non_negative`] 参照）。
+    /// `0.0` へ丸める（`normalize_non_negative` 参照）。
     pub fn with_padding(mut self, padding: f32) -> Self {
         self.padding = normalize_non_negative(padding);
         self
@@ -194,7 +194,7 @@ impl<S: 'static> Card<S> {
     /// 内側の余白をスペーシングトークン（[`crate::token::SpacingValue`]）から
     /// 設定するビルダーメソッド（TASK-8.4-S15）。内部では
     /// [`Self::with_padding`] へ委譲する（トークン値は構築時点で有限・非負が
-    /// 検証済みのため、[`normalize_non_negative`] は防御の多重化に留まる）。
+    /// 検証済みのため、`normalize_non_negative` は防御の多重化に留まる）。
     pub fn with_padding_token(self, padding: crate::token::SpacingValue) -> Self {
         self.with_padding(padding.value())
     }
@@ -311,11 +311,11 @@ impl<S: 'static> Widget<S> for Card<S> {
     /// 子を縦に積んだ自然寸法（`Stack::measure` の Column 相当: 高さ = 子の
     /// 高さ合計、幅 = 子の幅の最大値）に `padding * 2.0` を加算して返す。
     /// `available` の非有限値・負値成分は `0.0` へ正規化し、集計値は
-    /// [`MAX_CONTENT_EXTENT`] でクランプする（`Stack::measure` と同じ安全側
+    /// `MAX_CONTENT_EXTENT` でクランプする（`Stack::measure` と同じ安全側
     /// 判断）。空 `children` は `padding * 2.0` のみを返す。
     ///
     /// 子へ渡す制約は `available` から `padding * 2.0` を差し引いた内側の
-    /// 利用可能領域（[`inner_extent`]）とする。[`Self::paint`] が子の
+    /// 利用可能領域（`inner_extent`）とする。[`Self::paint`] が子の
     /// 再測定に用いる制約（カードへ実際に割り当てられた `size` から同じ式で
     /// 導く内側領域）と揃えることで、水平方向に伸縮する `Separator` のような
     /// フレキシブルな子が `measure` と `paint` とで異なる幅を報告しないよう
@@ -360,7 +360,7 @@ impl<S: 'static> Widget<S> for Card<S> {
     ///
     /// 子の再測定に渡す制約は、割り当てられた `size` から `padding * 2.0` を
     /// 差し引いた内側の利用可能領域（[`Self::measure`] が `available` から
-    /// 導いた内側領域と同じ式、[`inner_extent`] 参照）とする。ここを `size`
+    /// 導いた内側領域と同じ式、`inner_extent` 参照）とする。ここを `size`
     /// そのまま（padding 未考慮）にすると、`measure` 時より `paint` 時の方が
     /// 制約が `padding * 2.0` 分大きくなり、伸縮するフレキシブルな子の幅が
     /// 両フェーズで食い違う。
@@ -478,7 +478,7 @@ impl<S> Clone for Separator<S> {
 }
 
 impl<S: 'static> Separator<S> {
-    /// 既定（水平・太さ [`DEFAULT_SEPARATOR_THICKNESS`]）のセパレータを構築する。
+    /// 既定（水平・太さ `DEFAULT_SEPARATOR_THICKNESS`）のセパレータを構築する。
     pub fn new(id: WidgetId) -> Self {
         Self {
             id,
@@ -496,7 +496,7 @@ impl<S: 'static> Separator<S> {
     }
 
     /// 太さを設定するビルダーメソッド。非有限値（NaN/inf）・非正値は既定値
-    /// [`DEFAULT_SEPARATOR_THICKNESS`] へフォールバックする（`0.0` へ丸めると
+    /// `DEFAULT_SEPARATOR_THICKNESS` へフォールバックする（`0.0` へ丸めると
     /// 見えない区切り線になり構築者の意図に反するため、`Stack`/`Grid` の
     /// spacing とは異なりゼロを許容しない安全側判断）。
     pub fn with_thickness(mut self, thickness: f32) -> Self {
