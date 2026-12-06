@@ -7,7 +7,7 @@
 //!
 //! `CNContactPicker`（macOS）/ `CNContactPickerViewController`（iOS）のデリゲートは非同期に届くため、`ContactPicker` トレイトを通さず
 //! `biometric_auth` と同じ `fandhe-runtime/src/request_slot.rs::RequestSlot` の facade で受ける。
-//! 画面への反映は毎フレーム [`drive_callback`] が行う。
+//! 画面への反映は毎フレーム `drive_callback` が行う。
 //!
 //! # Android
 //!
@@ -15,7 +15,7 @@
 //! `nativeOnContactPickerResult` が Java のコード 0（選択）/ 1（キャンセル）/ 3（提示・
 //! 読み取り失敗）で届ける（インテント経由なので 2 = 権限拒否は送られない）。Activity 再生成では
 //! Java 側が要求 id を引き継いで結果を 1 度だけ届ける。再生成を伴わない破棄は Java 側が中断（3）を 1 度だけ届ける。
-//! どちらも待ち手は機能 crate 自身で確定する。登録表（`fandhe_runtime::teardown`）が [`reset_pending_tracking`] を呼ぶ構成では、
+//! どちらも待ち手は機能 crate 自身で確定する。登録表（`fandhe_runtime::teardown`）が `reset_pending_tracking` を呼ぶ構成では、
 //! 待ち手を先に `Internal` で戻し、引き継いだ結果は旧 id として捨てる。
 //!
 //! # macOS / iOS / Android 以外
@@ -25,7 +25,7 @@
 //! # Web（wasm32）
 //!
 //! [`begin_contacts`] / [`poll_contacts`] / [`discard_contacts`] と、DOM 出力の画面用の同名の wasm32 版 `contact_pick_effect`
-//! （`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う（`contract` の「Web（wasm32）」）。
+//! （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）。
 //! Contact Picker API の呼び出しは本 crate の `web.rs`。
 
 use fandhe_core::screens::contact_pick::{ContactPickOutcome, ContactPickState};

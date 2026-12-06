@@ -7,8 +7,8 @@
 //! # iOS / macOS / Windows / Android: pull 型 `bridge`
 //!
 //! 発見と解決は OS のスレッドから非同期に届くため、`LanDiscovery` トレイトを通さずコアの状態機械へ
-//! 直接書き戻す（[`bridge`] は `RequestSlot` の facade）。OS 側は [`OBSERVED`]（観測バッファ）へ
-//! [`Observer::observe`] でサービスを足し、窓が閉じたら [`finish`] を 1 回呼ぶ。バッファの照合・
+//! 直接書き戻す（`bridge` は `RequestSlot` の facade）。OS 側は `OBSERVED`（観測バッファ）へ
+//! `Observer::observe` でサービスを足し、窓が閉じたら `finish` を 1 回呼ぶ。バッファの照合・
 //! 取り出しは 1 つのロックの内側で行い（`device-bridge-contracts.md` 2 節）、成功のときだけ
 //! `normalize_services` を通す。失敗時は部分結果を捨てる（同 6 節）。
 //!
@@ -346,7 +346,7 @@ pub fn reset_pending_tracking() {
 }
 
 /// 画面の状態型に依存しない入口。LAN 探索は結果が OS のスレッドから非同期に届く（`OBSERVED` の観測と
-/// `finish` の 1 回の完了通知）ため、結果が届くまで塞ぐ同期の [`LanDiscovery`] 実装は提供しない。
+/// `finish` の 1 回の完了通知）ため、結果が届くまで塞ぐ同期の `LanDiscovery` 実装は提供しない。
 /// 画面の外のアプリが探索するなら [`begin_lan_discovery`] / [`poll_lan_discovery`] を使う。ここは同期 trait 経由の呼び出しに
 /// 対して「未対応」を正直に返す（成功の 0 件にしない）。
 // ponytail: 同期 trait の実装は要求が出たら足す（`OBSERVED.finish` を待つワーカーが要る）。

@@ -4,7 +4,7 @@
 //! `web.rs` が実装し、Promise を返すため [`begin_bluetooth_le`] / [`poll_bluetooth_le`] /
 //! [`discard_bluetooth_le`] で使う（同期の [`platform_bluetooth_le`] は wasm32 でも `Unsupported`）。
 //! `fandhe-gallery` の画面登録と `fandhe-web-dom` の DOM 出力の画面から effect `ble_scan_effect` が呼ばれる。終了時のスキャンの停止（[`stop_shared_scan`]）と
-//! Activity 再生成時の保留の破棄（Android の [`reset_pending_tracking`]）は `fandhe-gallery` が呼ぶ。
+//! Activity 再生成時の保留の破棄（Android の `reset_pending_tracking`）は `fandhe-gallery` が呼ぶ。
 //!
 //! 守る範囲: 嘘の成功を出さないこと（0 台と失敗の区別。失敗時は部分結果を捨てる）、スキャンの確実な停止と資源の解放、
 //! 機器名・識別子をログに出さないこと。守らない範囲: スキャン結果の網羅性と鮮度、権限ダイアログの回答待ちへの期限、複数プロセス。
@@ -28,8 +28,6 @@ mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]
