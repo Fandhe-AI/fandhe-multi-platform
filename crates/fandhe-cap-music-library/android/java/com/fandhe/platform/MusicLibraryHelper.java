@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 音楽ライブラリ画面（Issue #485）の Android 実装ヘルパー。Rust の `fandhe-cap-music-library/src/android.rs` が
+// 音楽ライブラリ画面の Android 実装ヘルパー。Rust の `fandhe-cap-music-library/src/android.rs` が
 // static の `read(Activity, long)` / `cancel(Activity, long)` を JNI で呼び、結果を `nativeOnMusicLibraryResult` で受ける。
 // Activity のライフサイクルへは `MusicLibraryLifecycle`（非公開 ContentProvider、`FeatureLifecycleProvider` 継承）が
 // `attach` / `detach` で知らせる。Activity ごとの helper は `HELPERS` に持つ（JNI スレッドと UI スレッドの両方から
@@ -68,7 +68,7 @@ final class MusicLibraryHelper {
     private static final Map<Activity, MusicLibraryHelper> HELPERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    // 許可ランチャーの登録は `attach`（`Activity.onCreate` の中、STARTED より前）で行う。キーは従来の文字列のまま。
+    // 許可ランチャーの登録は `attach`（`Activity.onCreate` の中、STARTED より前）で行う。
     private MusicLibraryHelper(ComponentActivity activity) {
         this.activity = activity;
         this.permissionLauncher = activity.getActivityResultRegistry().register("fandhe:MusicLibraryHelper:1", activity,

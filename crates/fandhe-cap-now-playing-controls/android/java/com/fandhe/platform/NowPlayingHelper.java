@@ -18,7 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// ロック画面・OS のメディア操作（Issue #383、親 #98）の Android 実装ヘルパー。Activity ごとに 1 つ、`NowPlayingLifecycle`
+// ロック画面・OS のメディア操作の Android 実装ヘルパー。Activity ごとに 1 つ、`NowPlayingLifecycle`
 // （`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。Rust の `fandhe-cap-now-playing-controls` の
 // `src/android.rs` が egui スレッドから static の `publish` / `clear`（第 1 引数は Activity）を JNI で同期呼び出しし、OS からの
 // 再生・一時停止は `nativeOnNowPlayingCommand` で Rust の `SharedOsCommand` へ返す。
@@ -123,7 +123,7 @@ final class NowPlayingHelper {
 
     // Activity の生成時（`NowPlayingLifecycle` から、UI スレッド）。プロセスで最初の生成では、前のプロセスが残した通知
     // （固定 TAG/ID なので同じ通知）を 1 回だけ取り下げる。Rust 側の再生成時の破棄（`clear` → 取り下げ）は、この機能が
-    // 使われたときにだけ登録されるため（Issue #1453）、起動時の取り下げはここで行う。
+    // 使われたときにだけ登録されるため、起動時の取り下げはここで行う。
     static void attach(Activity activity) {
         HELPERS.put(activity, new NowPlayingHelper(activity));
         if (!leftoverCancelled) {
@@ -392,8 +392,7 @@ final class NowPlayingHelper {
         }
     }
 
-    // `NowPlayingLifecycle` の `onHostPaused`（`Activity.onPause()` の中、UI スレッド）から呼ぶ。従来の `MainActivity.onPause` は
-    // `super.onPause()` の後で呼んでいたため、`super` に対する前後だけが違う。
+    // `NowPlayingLifecycle` の `onHostPaused`（`Activity.onPause()` の中、UI スレッド）から呼ぶ。
     void onPause() {
         long failedId = 0;
         synchronized (lock) {
@@ -414,7 +413,7 @@ final class NowPlayingHelper {
         }
     }
 
-    // `NowPlayingLifecycle` の `onHostResumed`（`Activity.onResume()` の中、UI スレッド）から呼ぶ。`super` に対する前後だけが従来と違う。
+    // `NowPlayingLifecycle` の `onHostResumed`（`Activity.onResume()` の中、UI スレッド）から呼ぶ。
     void onResume() {
         long failedId = 0;
         synchronized (lock) {

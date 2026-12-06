@@ -5,9 +5,9 @@ import android.hardware.display.DisplayManager;
 import android.util.DisplayMetrics;
 import android.view.Display;
 
-// 複数ディスプレイ画面（Issue #1343、親 #1134）の Android 実装ヘルパー。
+// 複数ディスプレイ画面の Android 実装ヘルパー。
 // Rust の `fandhe-cap-multi-display/src/android.rs` が static メソッド read(Context) を egui スレッドから 1 秒ごとに
-// JNI（`()Ljava/lang/String;`）で呼ぶ同期 getter で、Java -> Rust の native コールバックは
+// JNI（`(Landroid/content/Context;)Ljava/lang/String;`）で呼ぶ同期 getter で、Java -> Rust の native コールバックは
 // 無い（no-op スタブ不要）。
 //
 // 戻り値は画面ごとのレコードを U+001E でつないだ文字列。レコード内の 5 項目は U+001F でつなぐ

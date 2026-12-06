@@ -17,7 +17,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// ローカル通知（Issue #1006、Phase 11 型サンプル「通知」の Android 経路）の Android 実装ヘルパー。Activity ごとに 1 つ、
+// ローカル通知の Android 実装ヘルパー。Activity ごとに 1 つ、
 // `NotificationLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ。
 // Rust の `fandhe-cap-notification`（`src/android.rs`）が static の `requestNotification`（第 1 引数は Activity）を JNI で呼び、
 // 結果は `nativeOnNotificationResult` で非同期に返す（Rust 側 `driver::bridge`（`RequestSlot` の facade）と pull 型で橋渡しする）。
@@ -31,7 +31,7 @@ import java.util.WeakHashMap;
 //   4=内部エラー（`notify()` 呼び出し自体の失敗）
 //   5=中断（権限ダイアログ待ちの Activity 破棄。利用者のキャンセルとは区別し、Rust 側で内部エラーに写す）
 //
-// 許可ランチャーは `attach`（`Activity.onCreate` の中、STARTED より前）で登録する。登録キーは従来の文字列のまま。
+// 許可ランチャーは `attach`（`Activity.onCreate` の中、STARTED より前）で登録する。
 // 権限ダイアログ待ちの要求は Activity の破棄で `RESULT_INTERRUPTED` として確定する（復元しない。公開側の poll や同期の待ちを止めたままにしないため。
 // Rust 側の登録表（`fandhe_runtime::teardown`、`android_main` が回す）の `reset_pending_tracking` と対）。後から届く許可コールバックは `take()` が NONE で no-op（二重確定しない）。
 // ダイアログ自体が Activity を pause させるため、許可コールバックでは前面かどうかを見ない（通知の投稿は背景でも正当）。

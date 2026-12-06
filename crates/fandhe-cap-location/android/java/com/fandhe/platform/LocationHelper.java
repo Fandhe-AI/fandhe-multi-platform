@@ -20,7 +20,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// 位置情報（Issue #890。ジオフェンス #1058 も共用）の Android 実装ヘルパー。
+// 位置情報（ジオフェンスも共用）の Android 実装ヘルパー。
 // Rust の `fandhe-cap-location/src/android.rs` が static の `requestLocationUpdates(Activity, boolean)` を JNI で
 // 呼び、実測位は `nativeOnLocationChanged` / `nativeOnLocationFailure` / `nativeOnLocationRetrying` で継続的に
 // 届く（継続 push 型。要求 id を持たない）。Activity のライフサイクルへは `LocationLifecycle`（非公開
@@ -29,7 +29,7 @@ import java.util.WeakHashMap;
 // GC されれば項目も消える）。
 //
 // 「測位を続けたい」意思・権限ダイアログの結果待ち・失敗通知済みの印は Activity 再生成を跨いで保持するため
-// static に置く（従来の `MainActivity` のフィールドと同じ。UI スレッドでのみ読み書きする）。
+// static に置く（UI スレッドでのみ読み書きする）。
 // 権限は ACCESS_COARSE_LOCATION が基本で、ジオフェンスが精密位置を求めたとき（`locationPreciseWanted`）だけ
 // ACCESS_FINE_LOCATION を同時に要求する（最小権限、security.md A05）。BACKGROUND は要求しない。
 final class LocationHelper {
@@ -48,7 +48,7 @@ final class LocationHelper {
     private static final int LOCATION_FAILURE_SERVICE_DISABLED = 2;
     private static final int LOCATION_FAILURE_FAILED = 3;
 
-    // 位置情報の更新間隔（ponytail: 型サンプルの表示更新用途で強い実測根拠はない。頻度が問題になったら見直す）。
+    // 位置情報の更新間隔（ponytail: 表示更新用途で強い実測根拠はない。頻度が問題になったら見直す）。
     private static final long LOCATION_UPDATE_INTERVAL_MS = 1000L;
 
     private static final Map<Activity, LocationHelper> HELPERS =
@@ -86,7 +86,7 @@ final class LocationHelper {
     private boolean activityResumed;
 
     // `registerForActivityResult` は STARTED より前に呼ぶ契約のため、`LocationLifecycle.onHostCreated`
-    // （`Activity.onCreate` の中）から `attach` で本クラスを生成してここで登録する。キーは従来の文字列のまま。
+    // （`Activity.onCreate` の中）から `attach` で本クラスを生成してここで登録する。
     private final ActivityResultLauncher<String[]> requestLocationPermission;
 
     // OS からの継続コールバック。`hasAccuracy()` が偽のサンプルは `Fix.accuracy_m`「有限・0 以上」の契約を

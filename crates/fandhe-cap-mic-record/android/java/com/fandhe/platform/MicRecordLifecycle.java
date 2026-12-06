@@ -4,7 +4,7 @@ import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 
-// マイク録音が Activity のライフサイクルへ参加するための非公開 ContentProvider（Issue #1354）。
+// マイク録音が Activity のライフサイクルへ参加するための非公開 ContentProvider。
 // 宣言は `fandhe-cap-mic-record` の Cargo.toml（`android.components`）にあり、OS がプロセス開始時に生成する。
 // 実処理は `MicRecordHelper` の `attach` / `detach` / `resumed` / `paused` / `stopped` に任せる（仕組みは `FeatureLifecycleProvider` 参照）。
 // `onHostCreated` は STARTED より前に呼ばれるため、許可ランチャーの登録（`register`）はここで行える。

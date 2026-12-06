@@ -3,7 +3,7 @@ package com.fandhe.platform;
 import android.nfc.cardemulation.HostApduService;
 import android.os.Bundle;
 
-// NFC カードエミュレーション（HCE、Issue #1129）の `HostApduService`。AndroidManifest の `<service>`
+// NFC カードエミュレーション（HCE）の `HostApduService`。AndroidManifest の `<service>`
 // （exported=true、`BIND_NFC_SERVICE` 要求）で宣言され、bind できるのはシステムだけ。OS は
 // `res/xml/apduservice.xml` に登録した AID への SELECT だけをここへ振るので、AID のバイト列とは
 // 照合せずヘッダ（CLA=00, INS=A4, P1=04）だけを見る。AID の正は Rust の `AID` 定数。

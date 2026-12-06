@@ -19,15 +19,15 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.HashMap;
 
-// マイク録音（Issue #957）の Android 実装ヘルパー（Issue #1354 で `MainActivity` から機能 crate へ移した）。
+// マイク録音の Android 実装ヘルパー。
 // `MicRecordLifecycle` が Activity ごとに生成する（Rust の `fandhe-cap-mic-record/src/android.rs` が static メソッド
 // `requestStart(Activity, long, int)` / `requestStop(Activity, long)` を JNI で呼び、結果を `nativeOnMicRecordStarted` /
 // `nativeOnMicRecordResult` で受ける）。
 //
 // helper が無い（生成前・破棄後）要求は、成功にも待ちにもせず内部エラー（code 2）で確定する（結果が来ないまま待たせない）。
-// 許可ランチャーは `attach`（`onHostCreated`、STARTED より前）で登録する。キーは従来の `MainActivity` の文字列のまま。
+// 許可ランチャーは `attach`（`onHostCreated`、STARTED より前）で登録する。
 // 前面かどうか（`resumed`）は `MicRecordLifecycle` の `onHostResumed` / `onHostPaused` が写す。どちらも `super.onResume()` /
-// `super.onPause()` の中で届き、従来の `MainActivity` が `super` の後で更新していたのとは前後だけが違う。許可ダイアログの応答との
+// `super.onPause()` の中で届く。許可ダイアログの応答との
 // 到着順（契約表 1）は、応答側が `resumed` を見て保留（`micStartPendingResume`）にし、次の `onHostResumed` で再開する形で保つ。
 //
 // 再生成（回転等の構成変更）: 録音器（`micRecorder`）・一時ファイル・開始時刻・要求 id・ロックは static で、新しい helper へそのまま
@@ -38,7 +38,7 @@ import java.util.HashMap;
 // 透過 Activity で `onPause` だけを起こし `onStop` は起こさないため、許可待ちを誤って中断しない。
 final class MicRecordHelper {
     private final Activity activity;
-    // UI スレッドだけが読み書きする前面の写し（従来の `MainActivity.activityResumed`）。`attach` の時点では前面ではない。
+    // UI スレッドだけが読み書きする前面の写し。`attach` の時点では前面ではない。
     private boolean resumed;
     // マイク録音の実行時許可要求。許可が下りたら `startMicRecorder` を呼ぶ。`registerForActivityResult` は STARTED より前に
     // 呼ぶ契約のため、`attach`（`onHostCreated`、onCreate 内）で生成する。
@@ -157,7 +157,7 @@ final class MicRecordHelper {
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
     // 前面へ戻った（`MicRecordLifecycle.onHostResumed`）: 許可結果が非前景中に届き `startMicRecorder` を保留していた要求を
-    // 再開する（cursor Bugbot 指摘、PR #962。`micStartPendingResume` doc 参照）。
+    // 再開する（`micStartPendingResume` doc 参照）。
     static void resumed(Activity activity) {
         MicRecordHelper helper = of(activity);
         if (helper == null) {
@@ -244,13 +244,11 @@ final class MicRecordHelper {
                         return;
                     }
                     if (!this.resumed) {
-                        // cursor Bugbot 是正（PR #962）: `RequestPermission` ダイアログの
-                        // 起動自体が Activity を pause するため、初回許可はほぼ必ず
-                        // ここを通る。旧実装はこれを `MIC_RESULT_INTERRUPTED` として
-                        // 畳み、正常な許可でも `startMicRecorder` を一度も呼んでい
-                        // なかった。location の `locationStartRequestPending` と同型に
-                        // 「保留」として扱い、次の `onResume`（`micStartPendingResume`
-                        // 参照）で `startMicRecorder` を実行する。
+                        // `RequestPermission` ダイアログの起動自体が Activity を pause
+                        // するため、初回許可はほぼ必ずここを通る。中断にはせず、
+                        // location の `locationStartRequestPending` と同型に「保留」として
+                        // 扱い、次の `onResume`（`micStartPendingResume` 参照）で
+                        // `startMicRecorder` を実行する。
                         micStartPendingResume = true;
                         return;
                     }
@@ -284,7 +282,7 @@ final class MicRecordHelper {
         }
     }
 
-    // マイク録音（Issue #957、Phase 11 型サンプル「マイク録音」の Android 経路）。
+    // マイク録音の Android 経路。
     // `MicRecorder` trait は通らない（`fandhe-cap-mic-record/src/driver.rs` モジュール doc の
     // 「macOS/Android は pull 型 bridge」参照）。Rust 側は
     // `MicRecordHelper.requestStart(Activity, long, int)`/`requestStop(Activity, long)`
@@ -324,7 +322,7 @@ final class MicRecordHelper {
     private static volatile int micRequestedMaxDurationMs;
 
     // 許可結果が非前景中に届いたため `startMicRecorder` の実行を次の `onResume` へ
-    // 保留していることを示すフラグ（cursor Bugbot 指摘、PR #962。location の
+    // 保留していることを示すフラグ（location の
     // `locationStartRequestPending` と同型）。`micLock` の内側でのみ読み書きする。
     private static boolean micStartPendingResume;
 
@@ -343,7 +341,7 @@ final class MicRecordHelper {
     // と同型）。許可が下りたら `startMicRecorder` を呼ぶ。
 
     // Rust 側 bridge（`fandhe-cap-mic-record/src/driver.rs`）の `present`（Android 分岐）から
-    // `requestStart`（static の入口）経由で呼ばれる（Issue #957）。「即時 return・結果は
+    // `requestStart`（static の入口）経由で呼ばれる。「即時 return・結果は
     // 非同期通知」の形。`maxDurationMs` は Rust 側 `MAX_RECORD_MS`（30 秒固定）を
     // そのまま `MediaRecorder.setMaxDuration` へ渡す（期限を複製しない、
     // device-bridge-contracts.md「期限・キャンセル」節）。
@@ -437,7 +435,7 @@ final class MicRecordHelper {
                 if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
                     synchronized (micLock) {
                         // `MEDIA_RECORDER_INFO_MAX_DURATION_REACHED` の時点で
-                        // `MediaRecorder` は既に内部で停止済み（Cursor Bugbot 指摘）。
+                        // `MediaRecorder` は既に内部で停止済み。
                         // ここで再度 `stop()` を呼ぶと `IllegalStateException` になり、
                         // 完成した録音を内部エラー扱いで捨ててしまう。
                         finishMicRecord(requestId, MIC_RESULT_SUCCESS, true);
@@ -467,8 +465,8 @@ final class MicRecordHelper {
         nativeOnMicRecordStarted(requestId);
     }
 
-    // Rust 側（`fandhe-cap-mic-record` の driver の「停止」ボタンハンドラ）から `requestStop` 経由で呼ばれる
-    // （Issue #957）。`requestId` が現在の要求と一致しない場合は no-op（旧要求の遅延
+    // Rust 側（`fandhe-cap-mic-record` の driver の「停止」ボタンハンドラ）から `requestStop` 経由で呼ばれる。
+    // `requestId` が現在の要求と一致しない場合は no-op（旧要求の遅延
     // 到着、`apple.rs::request_stop` の Android 版）。
     private void requestMicRecordStop(long requestId) {
         activity.runOnUiThread(() -> {
@@ -544,8 +542,8 @@ final class MicRecordHelper {
     }
 
     // `tempFile` を全読み込みする（`finishMicRecord` 専用）。`java.nio.file.Files` は
-    // API 26 以降専用で minSdk 24/25 端末では `NoClassDefFoundError` になるため
-    // （codex-review 指摘）、`FileInputStream` で読む。
+    // API 26 以降専用で minSdk 24/25 端末では `NoClassDefFoundError` になるため、
+    // `FileInputStream` で読む。
     private static byte[] readFileFully(File file) throws IOException {
         long length = file.length();
         if (length < 0 || length > Integer.MAX_VALUE) {

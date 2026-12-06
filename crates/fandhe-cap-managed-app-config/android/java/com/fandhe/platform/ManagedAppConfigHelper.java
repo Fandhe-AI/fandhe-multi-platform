@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.RestrictionsManager;
 import android.os.Bundle;
 
-// MDM 管理アプリ設定の読み取り（Issue #946、親 #185）の Android 実装ヘルパー。Rust の
+// MDM 管理アプリ設定の読み取りの Android 実装ヘルパー。Rust の
 // `fandhe-cap-managed-app-config/src/android.rs` がワーカースレッドから押下ごとに static の
 // `read(Context)`（JNI `(Landroid/content/Context;)Ljava/lang/String;`）で 1 回呼ぶ同期 getter で、Java -> Rust の native
 // コールバックは無い（no-op スタブ不要）。getApplicationRestrictions はディスク I/O を伴うので UI

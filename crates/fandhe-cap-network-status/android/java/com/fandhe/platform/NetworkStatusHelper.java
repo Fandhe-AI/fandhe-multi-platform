@@ -5,7 +5,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 
-// ネットワーク接続状態画面（Issue #1284）の Android 実装ヘルパー。
+// ネットワーク接続状態画面の Android 実装ヘルパー。
 // Rust の `fandhe-cap-network-status` の `android.rs` が JNI の static 呼び出しで
 // 1 秒間隔に同期で呼ぶ。判定ロジックは Rust 側の `snapshot_from_code`（ホストの
 // `cargo test` で検査）に寄せ、ここは OS の事実を int のビットに詰めて返すだけにする。

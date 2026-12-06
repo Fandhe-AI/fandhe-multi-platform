@@ -10,7 +10,7 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 
-// ジャイロ・磁気・線形加速度の生値画面（Issue #901、親 #180）の Android 実装ヘルパー。Activity ごとに 1 つ、
+// ジャイロ・磁気・線形加速度の生値画面の Android 実装ヘルパー。Activity ごとに 1 つ、
 // `MotionRawSensorsLifecycle`（`FeatureLifecycleProvider` 継承）が `attach` で生成して `HELPERS` に持つ
 // （Rust の `fandhe-cap-motion-raw-sensors`（`src/android.rs`）が egui スレッドから static の `start` / `read` / `stop`
 // （第 1 引数は Activity）を同期 JNI で呼ぶ。継続配信型のため要求 id・RequestSlot は使わない）。構造は EnvironmentSensorsHelper と同型。

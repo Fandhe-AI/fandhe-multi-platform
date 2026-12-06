@@ -2,7 +2,7 @@ package com.fandhe.platform;
 
 import java.text.BreakIterator;
 
-// 単語分割画面（Issue #1095、#1187）の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
+// 単語分割画面の Android 実装ヘルパー。利用者の `MainActivity` には何も書かせない。
 // Rust の `src/android.rs` が egui スレッドから static の `segment(String)` を JNI で同期に呼ぶ。Java -> Rust の
 // native コールバックを持たないため no-op スタブは不要で、状態も持たないので Activity のライフサイクルへ
 // 参加する必要もない。`BreakIterator`（API 24 = minSdk）の語境界で切った部分文字列を出現順に U+0000 で連結して

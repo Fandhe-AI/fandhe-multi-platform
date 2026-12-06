@@ -11,9 +11,9 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// メモリ逼迫・負荷の通知画面（Issue #913、親 #179。共通コアと macOS / Windows は #911）の Android 実装
-// ヘルパー。MainActivity から生成・委譲される（Rust の `android.rs` が
-// `MainActivity.memoryPressureStart` / `Stop` / `Read` を JNI で呼び、合図を `nativeOnMemoryTrim` で受ける）。
+// メモリ逼迫・負荷の通知画面の Android 実装
+// ヘルパー。`MemoryPressureLifecycle` が Activity ごとに生成する（Rust の `android.rs` が
+// static の `start` / `stop` / `read`（第 1 引数は Activity）を JNI で呼び、合図を `nativeOnMemoryTrim` で受ける）。
 // Application Context へ ComponentCallbacks2 を登録し、onTrimMemory(level) の level を値のまま Rust へ流す。
 // 段階は今後増えうるため大小・特定値の判定はせず、未知値も捨てない。onLowMemory は API 34 以上で呼ばれず
 // 対応する種類も無いため何もしない（trim 値を捏造しない）。

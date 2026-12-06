@@ -20,7 +20,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
-// MIDI 入力画面（Issue #1400、親 #1137）の Android 実装ヘルパー。`MidiLifecycle` が Activity ごとに生成する
+// MIDI 入力画面の Android 実装ヘルパー。`MidiLifecycle` が Activity ごとに生成する
 // （Rust の `fandhe-cap-midi/src/android.rs` が static メソッド `start(Activity, long)` / `stop(Activity)` を JNI で呼び、
 // 結果を `nativeOnMidi*` で受ける）。範囲は USB 等で `getDevices` に出る入力（出力ポートを持つ
 // デバイス）の受信のみ。BLE の接続（`openBluetoothDevice`）、出力、デバイス名は扱わない。
