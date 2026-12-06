@@ -1,5 +1,5 @@
 /**
- * capability-child-issues.mjs の自己検査（Issue #1107）。layout 検証と本文生成の純関数だけを確かめる。
+ * capability-child-issues.mjs の自己検査。layout 検証と本文生成の純関数だけを確かめる。
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

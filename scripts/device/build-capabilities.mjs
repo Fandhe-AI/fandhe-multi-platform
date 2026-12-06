@@ -1,5 +1,5 @@
 /**
- * Issue #852: 端末機能 対応表のジェネレータ。
+ * 端末機能 対応表のジェネレータ。
  *
  * SSOT は docs/device/capabilities/ 配下のみで、本スクリプトが
  * capabilities.md（ピボット表）と capabilities.html（棚に置くビューア）を生成する。
@@ -8,20 +8,18 @@
  * --check で SSOT の検査と生成が通ることだけを確かめる。
  *
  * 1 機能 = 1 ファイル（docs/device/capabilities/<id>.json）で、共通定義は _meta.json に置く。
- * 1 機能を足すときに触るのがその 1 ファイルだけで済むようにするのが本構成の目的
- * （旧構成は 5 ファイル手同期で、1 機能の追加に全ファイルの編集を要した）。
- * 単一ファイルにまとめないのは、拡張ループを並列で回すと同じファイルへの書き込みが
- * 毎回コンフリクトするため。
+ * 1 機能を足すときに触るのがその 1 ファイルだけで済むようにするのが本構成の目的。
+ * 並列の拡張ループが同じファイルへ書いて毎回コンフリクトするため、単一ファイルにはまとめない。
  *
  * 使い方: node scripts/device/build-capabilities.mjs [--check]
  *   --check を付けると書き込まず、スキーマ・url の scheme（https のみ）・実装パスを検査し、生成が例外なく通るかを
  *   確かめる（終了コードで通知）。
  *
- * 権限欄は対応表には書かない（Issue #1195）。正本は各機能 crate の `[package.metadata.fandhe]` で、
+ * 権限欄は対応表には書かない。正本は各機能 crate の `[package.metadata.fandhe]` で、
  * `cargo metadata` で読んだ宣言を JSON の id（別名・基盤は `crate` キー）と結合して生成時に出す。
  * 結合が欠けた・食い違った場合は拒否する（宣言を見ずに「権限なし」と出す嘘の成功を避ける）。
  *
- * 段階（Tier 1〜3。Issue #1719）も対応表に書かず、セルの status・verified・experimental と ci.yml の
+ * 段階（Tier 1〜3）も対応表に書かず、セルの status・verified・experimental と ci.yml の
  * 検査範囲（CI_SCOPE）から生成時に出す。定義は docs/architecture/capability-support-tiers.md。
  */
 import { execFileSync } from "node:child_process";
@@ -231,7 +229,7 @@ function fillPermFromDeclarations(features, decls) {
   }
 }
 
-// --- 段階（Issue #1719。定義は docs/architecture/capability-support-tiers.md） ------
+// --- 段階（定義は docs/architecture/capability-support-tiers.md） ------
 // 段階は JSON に書かず、生成のたびに対応表と ci.yml から出し直す。判定できないときは上げない。
 
 /**
@@ -339,7 +337,7 @@ function fillTiers(features, packages, scope) {
   }
 }
 
-// --- --check 専用の追加検査（Issue #948） ----------------------------------
+// --- --check 専用の追加検査 ----------------------------------
 // スキーマ検証（validate）は「型が正しいか」までで、impl の自由文が指す実体
 // （ファイル）までは見ない。ここは通常生成時には走らせず、
 // --check でのみ実行する。
