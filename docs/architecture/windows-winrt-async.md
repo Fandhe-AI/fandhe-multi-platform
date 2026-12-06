@@ -92,7 +92,7 @@ ble-peripheral（#1813 で自前の `spawn` を置き換える）を除き、呼
 
 | 呼び出し側 | 使う段 | 今 | この約束で |
 | --- | --- | --- | --- |
-| camera-capture（`windows.rs`・`desktop.rs`） | 初期化・撮影・復号（`Session::stage`） | 初期化・撮影の段では、`stage` がすぐ `Err` で戻り、`release` がカメラを閉じる（復号はカメラを閉じた後に走る）。操作が続く間に閉じうる（[desktop-camera-capture.md](desktop-camera-capture.md) 7 節） | `Ok` を受け、受け口で `Done` を待つ。取り消しは `Cancel` して `Done` を待つ。閉じるのは `Done` の後。待つのは撮影のスレッド（`capture` は同期で、ワーカーのキューではない） |
+| camera-capture（`windows.rs`・`desktop.rs`） | 初期化・撮影・復号（`Session::stage`） | 初期化・撮影の段では、`stage` がすぐ `Err` で戻り、`release` がカメラを閉じる（復号はカメラを閉じた後に走る）。操作が続く間に閉じうる | `Ok` を受け、受け口で `Done` を待つ。取り消しは `Cancel` して `Done` を待つ。閉じるのは `Done` の後。待つのは撮影のスレッド（`capture` は同期で、ワーカーのキューではない） |
 | video-capture（`windows.rs`） | ファイル取得・初期化・録画の開始・録画の停止・属性の読み取り | `finish` が保留の操作無しで `release` へ進み、`MediaCapture` を閉じて置き場を消す | 保留の操作を持ち、監視役からの完了で段を進める。失敗・取り消しは今の `finish`（`Cancel` して完了を待つ）を通る |
 | camera-preview-stream（`windows.rs`） | 列挙・初期化・reader の作成・`StartAsync`・`StopAsync` | 開始の段は保留の操作無しで `close` → `advance` へ進み、capture を閉じる。`StopAsync` は保留の操作を持たずに止まり、次の開始で `StopAsync` を出し直す（前の停止が動いたまま） | 保留の操作を持ち、完了で段を進める。`StopAsync` は `StopDone` で reader → capture の順に閉じる |
 | ble-peripheral（`windows.rs`。#1813 で `winrt_async` へ寄せた後） | アダプタ・ラジオの取得、Provider・特性の作成 | 自前の `spawn` が `Err` を返し、`Ended` で `Idle` へ戻る。操作は取り消されずに走り続ける（この段の資源は参照を捨てれば解放されるため、閉じる順の違反は無い） | `Opening` のまま保留の操作を持ち、完了で段を進める。停止は今どおり `Cancel` して即 `Stopped`、後から届く完了は `session` で照合して捨てる |
