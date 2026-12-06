@@ -17,7 +17,7 @@
 //! 守る範囲: 1 プロセス内の要求順序・0 歩と未取得の区別・拒否/破棄/例外を成功に畳まないこと。
 //! 守らない範囲: 期限後に届く `aggregate` の結果、既定で許可時点の 30 日前までしか読めないこと。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `requestHealthDataRead` を経た後でしか
+//! no-op スタブは置かない: Java の native は Rust の `HealthDataHelper.read` を経た後でしか
 //! 呼ばれず、この crate を選ばないアプリではその経路に到達しない（pedometer と同じ）。
 
 use std::sync::Arc;

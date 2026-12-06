@@ -6,8 +6,8 @@
 //! # 結果コード（SSOT は Java `EnvironmentSensorsHelper`）
 //!
 //! - kind: 0 = 気圧 / 1 = 照度 / 2 = 近接
-//! - `environmentSensorsStart`: 0 = OK / 1 = 端末に無い（`NotPresent`）/ 2 = 登録失敗・破棄済み・不正な kind（`Failed`）
-//! - `environmentSensorsRead`: `long[5] = [state, valueBits, extraBits, receivedAtMs, nowMs]`。
+//! - `EnvironmentSensorsHelper.start`: 0 = OK / 1 = 端末に無い（`NotPresent`）/ 2 = 登録失敗・破棄済み・不正な kind（`Failed`）
+//! - `EnvironmentSensorsHelper.read`: `long[5] = [state, valueBits, extraBits, receivedAtMs, nowMs]`。
 //!   state は -1 = 購読喪失（`Failed`）/ 0 = 値なし / 1 = 値あり。valueBits は double の生ビット
 //!   （hPa / lx / 距離 cm）、extraBits は近接だけ最大測定範囲の double 生ビット。時刻は
 //!   `SystemClock.elapsedRealtime()`（単調時計）。JNI 失敗・null・長さ違いは `Failed`
@@ -51,7 +51,7 @@ fn kind_code(kind: SensorKind) -> i32 {
     }
 }
 
-/// `environmentSensorsStart` の結果コードを契約の結果へ写像する。未知のコードは `Failed`。
+/// `EnvironmentSensorsHelper.start` の結果コードを契約の結果へ写像する。未知のコードは `Failed`。
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn decode_start(code: i32) -> Result<(), EnvSensorFailure> {
     match code {
@@ -61,7 +61,7 @@ fn decode_start(code: i32) -> Result<(), EnvSensorFailure> {
     }
 }
 
-/// `environmentSensorsRead` の配列を契約の結果へ写像する。長さ違い・購読喪失・未知の状態は
+/// `EnvironmentSensorsHelper.read` の配列を契約の結果へ写像する。長さ違い・購読喪失・未知の状態は
 /// `Failed`、値なし・範囲外・古い気圧・無効な近接は `Ok(None)`。検査は変換の前に行う。
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn decode_read(kind: SensorKind, v: &[i64]) -> Result<Option<EnvReading>, EnvSensorFailure> {

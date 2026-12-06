@@ -36,7 +36,7 @@
 //! 順序と畳み込み、鍵なしのキーガード表示でもロック中と読む OS の定義、画面を開く前・止めた後の
 //! 出来事、複数プロセス、OS 側の遅れ。id・例外の内容・OS のコードはログ・エラーに出さない。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `sleepLockEventsStart` を経た後でしか呼ばれず、
+//! no-op スタブは置かない: Java の native は Rust の `SleepLockEventsHelper.start` を経た後でしか呼ばれず、
 //! この crate を選ばないアプリではその経路に届かない（midi・call_ui と同じ根拠）。
 
 use std::sync::Arc;
@@ -48,7 +48,7 @@ use crate::contract::{CurrentState, LockState, ScreenState, SleepLockEvent, Slee
 use crate::contract::{EventSupport, OnSignal, Signal, SubscriptionGuard};
 use crate::error::SleepLockEventsError;
 
-/// `sleepLockEventsStart` の成功コード（SSOT は Java 側 `SleepLockEventsHelper.START_OK`）。
+/// `SleepLockEventsHelper.start` の成功コード（SSOT は Java 側 `SleepLockEventsHelper.START_OK`）。
 const START_OK: i32 = 0;
 
 /// 開始の結果コードを写像する。未知の値は失敗で、成功へは倒さない。
@@ -73,7 +73,7 @@ fn decode_event(code: i32) -> Option<SleepLockEvent> {
     }
 }
 
-/// `sleepLockEventsRead` の戻り値を今の状態へ写像する。負の値・規定外のフィールドは失敗。
+/// `SleepLockEventsHelper.read` の戻り値を今の状態へ写像する。負の値・規定外のフィールドは失敗。
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn decode_current(raw: i32) -> Result<CurrentState, SleepLockEventsError> {
     let fail = SleepLockEventsError::Internal("sleep_lock_events read");

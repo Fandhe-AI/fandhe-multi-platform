@@ -33,7 +33,7 @@
 //! マルチウィンドウでフォーカスが無くても FOREGROUND と読まれうる定義の差、停止中の Activity の再生成、
 //! 画面を開く前・止めた後の出来事、複数プロセス。id・例外の内容・OS のコードはログ・エラーに出さない。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `appLifecycleStart` を経た後でしか呼ばれず、
+//! no-op スタブは置かない: Java の native は Rust の `AppLifecycleHelper.start` を経た後でしか呼ばれず、
 //! この crate を選ばないアプリではその経路に届かない（sleep_lock_events・midi と同じ根拠）。
 
 use std::sync::Arc;
@@ -48,7 +48,7 @@ use crate::contract::{
 };
 use crate::error::AppLifecycleError;
 
-/// `appLifecycleStart` の成功コード（SSOT は Java 側 `AppLifecycleHelper.START_OK`）。
+/// `AppLifecycleHelper.start` の成功コード（SSOT は Java 側 `AppLifecycleHelper.START_OK`）。
 const START_OK: i32 = 0;
 
 /// 開始の結果コードを写像する。未知の値は失敗で、成功へは倒さない。

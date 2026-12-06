@@ -20,7 +20,7 @@
 //! 既定ブラウザの UI の差・複数プロセス・プロセス死後のコールバック・他アプリによる `fandhe` scheme の
 //! 横取り（PKCE で緩和）・トークン交換。URL・state・code はログに出さない。
 //!
-//! no-op スタブは置かない: Java の native は Rust の `requestWebAuthStart` を経た後でしか呼ばれない
+//! no-op スタブは置かない: Java の native は Rust の `WebAuthSessionHelper.requestStart` を経た後でしか呼ばれない
 //! （`compose_mail_sms` と同じ）。
 
 use std::sync::Arc;
