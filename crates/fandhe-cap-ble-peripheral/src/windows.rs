@@ -5,9 +5,9 @@
 //!
 //! # 流れ（専用ワーカーの待たない状態機械）
 //!
-//! 開始手順の各段は WinRT の非同期操作で、完了を `SetCompleted` から [`Cmd`] としてキューへ積む
-//! （`fandhe-cap-pedometer` の `windows.rs` と同じ形）。ワーカーが待つのは `rx.recv()` だけで、ワーカー上で
-//! `.get()` は使わない。
+//! 開始手順の各段は WinRT の非同期操作で、完了を共通層の `fandhe_platform_windows::winrt_async::spawn` で
+//! [`Cmd`] としてキューへ積む（完了通知の登録に失敗したときの扱いも共通層と同じ。契約表 11）。
+//! ワーカーが待つのは `rx.recv()` だけで、ワーカー上で `.get()` は使わない。
 //!
 //! 1. `BluetoothAdapter::GetDefaultAsync`: null（code 0）と `IsPeripheralRoleSupported() ==
 //!    false` は `Unsupported`、`E_ACCESSDENIED` は `PermissionDenied`、その他は `Failed`
@@ -44,6 +44,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, OnceLock};
 use std::thread::ThreadId;
 
+use fandhe_platform_windows::winrt_async::spawn;
 use windows::Devices::Bluetooth::BluetoothAdapter;
 use windows::Devices::Bluetooth::GenericAttributeProfile::{
     GattCharacteristicProperties, GattLocalCharacteristic, GattLocalCharacteristicParameters,
@@ -55,8 +56,8 @@ use windows::Devices::Bluetooth::GenericAttributeProfile::{
 use windows::Devices::Radios::{Radio, RadioState};
 use windows::Foundation::TypedEventHandler;
 use windows::Storage::Streams::DataWriter;
-use windows::core::{GUID, HRESULT, Interface, Ref, RuntimeType};
-use windows_future::{AsyncOperationCompletedHandler, AsyncStatus, IAsyncInfo, IAsyncOperation};
+use windows::core::{GUID, Ref};
+use windows_future::IAsyncInfo;
 
 use crate::contract::{
     BlePeripheral, CHARACTERISTIC_UUID, EndReason, OnEvent, PeripheralEvent, READ_VALUE,
@@ -69,8 +70,6 @@ use crate::SessionSlot;
 
 /// `E_ACCESSDENIED`。
 const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
-/// `E_FAIL`（完了が成功以外で、OS が理由を返さないときの代用）。
-const E_FAIL: i32 = 0x8000_4005_u32 as i32;
 
 /// 開始の番号と、現在の公開の通知先（OS のハンドラとワーカーが共有する受け口）。
 static SESSION: SessionSlot = SessionSlot::new();
@@ -194,31 +193,6 @@ fn adapter_reason(e: &windows::core::Error) -> EndReason {
     } else {
         reason_of(e)
     }
-}
-
-/// 非同期操作の完了を `wrap` で [`Cmd`] にしてキューへ積む。待たない。保留操作を返す（`Cancel` 用）。
-fn spawn<T: RuntimeType + 'static>(
-    op: windows::core::Result<IAsyncOperation<T>>,
-    tx: &Sender<Cmd>,
-    wrap: impl Fn(windows::core::Result<T>) -> Cmd + Send + 'static,
-) -> windows::core::Result<IAsyncInfo> {
-    let op = op?;
-    let tx = tx.clone();
-    op.SetCompleted(&AsyncOperationCompletedHandler::new(move |op, status| {
-        let result = match (op.ok(), status) {
-            (Ok(op), AsyncStatus::Completed) => op.GetResults(),
-            // 失敗・取り消しは成功にしない（理由が取れなければ E_FAIL）。
-            (Ok(op), _) => Err(op
-                .GetResults()
-                .err()
-                .unwrap_or_else(|| HRESULT(E_FAIL).into())),
-            _ => Err(HRESULT(E_FAIL).into()),
-        };
-        // 受信側（ワーカー）が終わっていても無視してよい。
-        let _ = tx.send(wrap(result));
-        Ok(())
-    }))?;
-    op.cast()
 }
 
 /// Windows 実装。開始手順の途中の停止は保留操作を `Cancel` して即 `Stopped` を返す。
@@ -616,6 +590,9 @@ fn handle_read(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::core::HRESULT;
+
+    const E_FAIL: i32 = 0x8000_4005_u32 as i32;
 
     #[test]
     fn fixed_uuids_parse() {
