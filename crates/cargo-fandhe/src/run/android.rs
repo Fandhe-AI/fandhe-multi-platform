@@ -510,7 +510,7 @@ apply(from = "{GEN_GRADLE}")
         ("app/src/main/AndroidManifest.xml", shell_manifest(app)),
         (
             "app/src/main/java/com/fandhe/platform/MainActivity.java",
-            "// cargo fandhe run|build が生成。編集しない\npackage com.fandhe.platform;\n\nimport com.google.androidgamesdk.GameActivity;\n\npublic class MainActivity extends GameActivity {\n    static {\n        System.loadLibrary(FandheLibrary.NAME);\n    }\n\n    // 破棄ではプロセスを終わらせる。GameActivity の onDestroy が UI スレッドで止まるため、super より前に\n    // 共通層の終了の入口を呼ぶ（#259、docs/architecture/android-process-lifecycle.md）\n    @Override\n    protected void onDestroy() {\n        FeatureLifecycleProvider.endHostProcess(this);\n        super.onDestroy();\n    }\n}\n".to_string(),
+            "// cargo fandhe run|build が生成。編集しない\npackage com.fandhe.platform;\n\nimport com.google.androidgamesdk.GameActivity;\n\npublic class MainActivity extends GameActivity {\n    static {\n        System.loadLibrary(FandheLibrary.NAME);\n    }\n\n    // 破棄ではプロセスを終わらせる。GameActivity の onDestroy が UI スレッドで止まるため、super より前に\n    // 共通層の終了の入口を呼ぶ（docs/architecture/android-process-lifecycle.md）。\n    @Override\n    protected void onDestroy() {\n        FeatureLifecycleProvider.endHostProcess(this);\n        super.onDestroy();\n    }\n}\n".to_string(),
         ),
         (
             "app/src/main/res/values/themes.xml",
