@@ -1,4 +1,4 @@
-// Phase 11（端末機能の拡張ループ、親 #871）: iOS 側の実ファイル選択実装（Issue #873、案 B）。
+// iOS 側の実ファイル選択実装。
 //
 // `crates/fandhe-cap-file-picker/src/ios.rs`（`present_file_picker`/
 // `fandhe_rust_file_picker_outcome`）から C ABI 経由で呼ばれる。
@@ -7,21 +7,19 @@
 // 側へ公開する（`lib.rs` の iOS `deny(unsafe_code)` 緩和と対になる、
 // coding-rust.md の FFI 例外規定）。
 //
-// `build.rs` が iOS ターゲット（`CARGO_CFG_TARGET_OS == "ios"`）
-// のみ `cc` でコンパイルし、`fandhe_ios_file_picker` という静的ライブラリへ
-// リンクする（他ターゲットのビルドには一切関与しない）。
+// `build.rs` が iOS ターゲットのときだけ `cc` でコンパイルする。
 //
-// 案 B（旧実装からの変更点、codex-review 指摘の再発防止は次の構造で解消する）:
+// 設計:
 //   読み取りは Rust 側 `read_picked` に一本化し、本ファイルはパスを渡すだけ
 //   （EOF・短い読み込みの取り違えを構造上排除）。提示成否は presentViewController
 //   直前の判定のみで決め、completion に依存しない。スワイプ dismiss は
-//   `presentationControllerDidDismiss:` で検知する（変更なし）。
+//   `presentationControllerDidDismiss:` で検知する。
 //
 // 契約（`ios.rs` のコメントと対）:
 //   fandhe_ios_file_picker_pick(requestId) -> 0 で「提示を依頼できた」。
 //   実際の選択結果は非同期に fandhe_rust_file_picker_outcome(requestId, code, ...)
 //   経由で届く（本関数内でブロックしない。`FilePicker::pick` トレイトを通らない
-//   案 B では、Rust 側も待たない。固定タイムアウトの安全網も持たない）。
+//   ため、Rust 側も待たない。固定タイムアウトの安全網も持たない）。
 //   iOS は常に 0 を返し、提示失敗（top view controller 不在等）も code 2 で
 //   非同期に通知する（同期 false は Android の JNI 失敗専用。iOS 側に到達不能な
 //   同期失敗経路は残さない）。
@@ -62,9 +60,6 @@ static __weak UIDocumentPickerViewController *g_activePicker = nil;
 extern void fandhe_rust_file_picker_outcome(uint64_t requestId, int32_t code,
                                              const uint8_t *_Nullable path_ptr, size_t path_len);
 
-// `FandheTopmostViewController` は `fandhe_ios_common.h` へ移した（Issue #899 で
-// 3 箇所目の利用（共有シート）が出たため。`fandhe_ios_camera.m` と同型の複製だった。
-
 // `UIDocumentPickerDelegate` を実装し、結果を Rust へ橋渡しする。
 // `UIAdaptivePresentationControllerDelegate` も併せて実装する:
 // `UIDocumentPickerViewController` は既定で page-sheet スタイルで提示され、
@@ -81,7 +76,7 @@ extern void fandhe_rust_file_picker_outcome(uint64_t requestId, int32_t code,
     didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     // programmatic dismiss（この成功パス自体が picker を閉じる遷移を引き起こす）で
     // `presentationControllerDidDismiss:` が後から届き、成功済みの結果をキャンセルへ
-    // 化けさせる競合を遮断する（改訂 2、Cursor Medium 指摘）。先に delegate を外す。
+    // 化けさせる競合を遮断する。先に delegate を外す。
     controller.presentationController.delegate = nil;
 
     uint64_t requestId = self.requestId;
@@ -220,7 +215,7 @@ int32_t fandhe_ios_file_picker_pick(uint64_t requestId) {
         UIViewController *top = FandheTopmostViewController();
         // `top.view.window == nil` は `presentViewController` がデリゲートを
         // 一切呼ばずに失敗する既知の失敗系（`fandhe_ios_camera.m` と同じ）。
-        // 提示成否の判定は completion に頼らず、ここで一度だけ決める（案 B）。
+        // 提示成否の判定は completion に頼らず、ここで一度だけ決める。
         if (top == nil || top.view.window == nil) {
             fandhe_rust_file_picker_outcome(requestId, 2, NULL, 0);
             return;

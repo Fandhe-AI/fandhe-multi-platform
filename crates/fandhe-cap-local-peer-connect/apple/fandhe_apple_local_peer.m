@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #110）型サンプル「近くの端末との直接通信」: macOS（Issue #511）の実装。
-// iOS（Issue #512）も同じファイルを共用する。共通部分は Foundation と MultipeerConnectivity だけを使い、
+// 「近くの端末との直接通信」: macOS・iOS 共用の実装。共通部分は Foundation と MultipeerConnectivity だけを使い、
 // UIKit は `#if TARGET_OS_IPHONE` の背景遷移の購読にだけ使う（AppKit は使わない）。
 //
 // `crates/fandhe-cap-local-peer-connect/src/apple.rs` から C ABI 経由で呼ばれる。
@@ -34,7 +33,7 @@
 // 呼ばれうるため、受け口はすべて専用キューへ `dispatch_async` して、現在の request_id か確かめる。
 // MPC の delegate は weak なので、セッション全体を global 変数が強参照で持つ（同 1 節）。
 //
-// iOS の背景遷移（Issue #512）: iOS は背景で MPC が止まる。何もしないと窓切れが「相手なし」
+// iOS の背景遷移: iOS は背景で MPC が止まる。何もしないと窓切れが「相手なし」
 // （code 0 の成功）に化けるため、`UIApplicationDidEnterBackgroundNotification` で現在のセッションを
 // 確定する（未受信は 4、受信済みで猶予中なら 0）。背景のまま開始された場合も 4 で確定する。
 // 購読前から背景だった場合は通知が来ないため、初回購読時に main へ非同期で現在状態を読みに行く

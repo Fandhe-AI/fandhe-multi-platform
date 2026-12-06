@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #182）型サンプル「ファイル・動画のプレビューとサムネイル」:
-// macOS（Issue #917）のプレビュー実装。自前の窓に `QLPreviewView` を載せて固定ファイルを表示し、
+// 「ファイル・動画のプレビューとサムネイル」: macOS のプレビュー実装。自前の窓に `QLPreviewView` を載せて固定ファイルを表示し、
 // 窓が閉じた通知で Rust へ「閉じた」を伝える。
 //
 // `crates/fandhe-cap-file-preview/src/macos.rs` から C ABI 経由で呼ばれる。

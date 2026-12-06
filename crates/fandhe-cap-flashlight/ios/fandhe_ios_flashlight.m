@@ -1,4 +1,4 @@
-// ライト（トーチ）: iOS 実装（Issue #460、親 #106）。`AVCaptureDevice` の torch を点け消しする。
+// ライト（トーチ）: iOS 実装。`AVCaptureDevice` の torch を点け消しする。
 //
 // `src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が iOS 分岐の
 // `cc` でコンパイルする（AVFoundation / UIKit はリンク済み）。

@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #133）型サンプル「住所の座標変換」: macOS（Issue #691）と iOS
-// （#692）の実装。macOS / iOS は実装本体を共用する。それ以外（visionOS 等。build.rs からは
+// 「住所の座標変換」: macOS・iOS の実装。実装本体は共用する。それ以外（visionOS 等。build.rs からは
 // 呼ばれない）は常に Unsupported のスタブ。
 //
 // `crates/fandhe-cap-geocoding-search/src/apple.rs` から C ABI 経由で呼ばれる。

@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #1090）型サンプル「触覚フィードバック」: macOS 実装（Issue #1091）
-// と iOS 実装（Issue #1092）。
+// 「触覚フィードバック」: macOS・iOS 実装。
 //
 // `crates/fandhe-cap-haptics/src/apple.rs` から C ABI 経由で呼ばれる。
 // 本 crate の `build.rs` が macOS（AppKit）・iOS（UIKit + CoreHaptics）ターゲットで

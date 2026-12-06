@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #150）型サンプル「グローバルホットキー」: macOS 実装（Issue #766）。
+// 「グローバルホットキー」: macOS 実装。
 // Carbon の `RegisterEventHotKey` で Control + Shift + Option + K を排他登録する。アクセシビリティ・
 // 入力監視の許可は不要（`NSEvent` の global monitor は許可が要るため採らない）。
 //

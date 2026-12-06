@@ -1,4 +1,4 @@
-// Issue #944: macOS 向け MDM 管理アプリ設定の読み取り。
+// macOS 向け MDM 管理アプリ設定の読み取り。
 // `src/macos.rs` から呼ばれる C ABI（契約の SSOT は
 // `fandhe_cap_managed_app_config`）。固定 3 キーを CFPreferences で読み、**強制されている値**
 // （構成プロファイル由来）だけを管理値として、数値と記号だけのワイヤ文字列にして返す。

@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1145）型サンプル「OS 搭載フォント」: macOS 実装（Issue #1376）。
+// 「OS 搭載フォント」: macOS 実装。
 // AppKit の `NSFontManager.sharedFontManager.availableFontFamilies` で、端末にあるフォントの
 // ファミリー名を同期で読む。書体（fullName・PostScript 名・スタイル）・ファイルパス・バイト列は
 // 読まない。名前はログに出さない（フィンガープリントになりうるため）。権限の宣言は増やさない。

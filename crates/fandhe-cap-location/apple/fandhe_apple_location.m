@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #887）型サンプル「位置情報」: iOS / macOS 共通の実装
-// （Issue #889）。CoreLocation（`CLLocationManager`）は iOS と macOS で同一 API のため、
+// 「位置情報」: iOS / macOS 共通の実装。CoreLocation（`CLLocationManager`）は iOS と macOS で同一 API のため、
 // 1 ファイルを両 OS で共用する（`ios/` 配下の他ファイルと違い `apple/` に置く理由）。
 //
 // 本 crate の `src/apple.rs` から C ABI 経由で呼ばれる。
@@ -63,8 +62,7 @@ static void FandheEvaluateAuthorization(CLLocationManager *manager) {
 #if TARGET_OS_OSX
             // ネイティブ macOS では `requestWhenInUseAuthorization` はプロンプトを
             // 表示しない（iOS 専用の挙動）。macOS 用の `requestAlwaysAuthorization`
-            // を呼ぶ（Info.plist の `NSLocationUsageDescription` と対応、Cursor
-            // Bugbot 指摘）。
+            // を呼ぶ（Info.plist の `NSLocationUsageDescription` と対応）。
             [manager requestAlwaysAuthorization];
 #else
             [manager requestWhenInUseAuthorization];
@@ -91,8 +89,8 @@ static void FandheEvaluateAuthorization(CLLocationManager *manager) {
 #endif
             [manager startUpdatingLocation];
             // 既に authorized 済みで `startUpdatingLocation` が動いている manager
-            // では、この呼び出しは新規イベントを発火しない（cursor[bot] 指摘:
-            // 「再試行」で `fandhe_apple_location_start` → 本関数が再入しても、
+            // では、この呼び出しは新規イベントを発火しない
+            // （「再試行」で `fandhe_apple_location_start` → 本関数が再入しても、
             // CoreLocation は状態変化が無ければ delegate を呼び直さないため
             // waiting のまま止まる）。キャッシュ済みの最新座標があれば、ここで
             // 即座に再 push して解消する（`delegate` の `didUpdateLocations` を

@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ型サンプル「アプリ内レビュー依頼」: iOS 実装（Issue #564）。
+// 「アプリ内レビュー依頼」: iOS 実装。
 // 前面の UIWindowScene を渡して `[SKStoreReviewController requestReviewInScene:]` を 1 回呼ぶ。権限は不要。
 //
 // `crates/fandhe-cap-in-app-review/src/ios.rs` から C ABI 経由で呼ばれる。

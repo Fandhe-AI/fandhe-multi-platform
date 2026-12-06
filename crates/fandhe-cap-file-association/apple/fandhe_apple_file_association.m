@@ -1,8 +1,8 @@
-// Phase 11 の拡充ループ（親 #102）型サンプル「ファイルの関連付け」: macOS 実装（Issue #416）。
+// 「ファイルの関連付け」: macOS・iOS 実装。
 // `NSAppleEventManager` の `kAEOpenDocuments`（odoc）ハンドラでファイルを受ける。
 // winit の application delegate は差し替えず、url-scheme（`macos/fandhe_macos_url_scheme.m`）と
 // 同じ Apple Event 方式にする。macOS・iOS で受け口（Rust 側の本 crate の `apple.rs`）を共用
-// するため `apple/` に置く。iOS 側（`TARGET_OS_IOS`、Issue #417）は scene の通知から同じ C ABI 関数を呼ぶ。
+// するため `apple/` に置く。iOS 側（`TARGET_OS_IOS`）は scene の通知から同じ C ABI 関数を呼ぶ。
 //
 // `crates/fandhe-cap-file-association/src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` がコンパイルする。
@@ -106,7 +106,7 @@ void fandhe_apple_file_association_register(void) {
 
 #import <UIKit/UIKit.h>
 
-// iOS 実装（Issue #417、親 #102 の b-ios）。scene 形態（Issue #27）では
+// iOS 実装。scene 形態では
 // `application:openURL:options:` が呼ばれないため、`ios/fandhe_ios_scene.m` が投げる通知
 // `FandheSceneOpenURLNotification`（object = NSURL、main thread）を購読し、ファイル URL だけを
 // 受ける。URL scheme の URL は `ios/fandhe_ios_url_scheme.m` が受け、ファイル URL はそちらで除外する。

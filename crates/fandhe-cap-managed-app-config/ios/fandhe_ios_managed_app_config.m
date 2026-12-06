@@ -1,4 +1,4 @@
-// Issue #945: iOS 向け MDM 管理アプリ設定の読み取り。
+// iOS 向け MDM 管理アプリ設定の読み取り。
 // `src/ios.rs` から呼ばれる C ABI（契約の SSOT は
 // `fandhe_cap_managed_app_config`）。MDM が `NSUserDefaults` のキー
 // `com.apple.configuration.managed` に置いた辞書から固定 3 キーを読み、数値と記号だけの
