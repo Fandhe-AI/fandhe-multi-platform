@@ -1,4 +1,4 @@
-// 電源状態: iOS 実装（Issue #1275）。`UIDevice`（電池）と `NSProcessInfo`（省電力・熱）を読む。
+// 電源状態: iOS 実装。`UIDevice`（電池）と `NSProcessInfo`（省電力・熱）を読む。
 //
 // `crates/fandhe-cap-power-state/src/ios.rs` から C ABI 経由で呼ばれる。本 crate の `build.rs` が iOS ターゲットで `cc` コンパイルする。
 //

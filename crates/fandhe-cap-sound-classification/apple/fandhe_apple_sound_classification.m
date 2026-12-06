@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #142）型サンプル「環境音の分類」: macOS 実装（Issue #725）と
-// iOS 実装（Issue #726）。iOS / macOS 共用ファイル（`fandhe_apple_speech_recognition.m` と同じ判断）。
+// 「環境音の分類」: macOS 実装と iOS 実装。iOS / macOS 共用ファイル（`fandhe_apple_speech_recognition.m` と同じ判断）。
 // iOS 固有の区画（AVAudioSession、背景・割り込みの購読、再描画の通知）は `#if TARGET_OS_IPHONE`。
 // Android / Windows / Web は対応表で「できない」のまま（Rust 側の `UnsupportedSoundClassifier`）。
 //
@@ -40,7 +39,7 @@
 // 入力機器の変更（AVAudioEngineConfigurationChangeNotification）は中断（3）として資源を解放し、
 // 自動では再開しない。
 //
-// iOS（Issue #726）:
+// iOS:
 // - AVAudioSession: 開始前に category / categoryOptions を保存して Record + active にし、
 //   Teardown（全終了経路）で setActive:NO（他アプリへ通知）と保存値への復元を行う。有効化に失敗
 //   したら start は失敗（9）で、成功を偽らない。mode は変えない（復元対象を増やさない）。

@@ -1,8 +1,7 @@
-// Phase 11 の拡充ループ（親 #1135）型サンプル「画面の録画・キャプチャ」: macOS 実装
-// （Issue #1335）。ScreenCaptureKit の SCStream + SCRecordingOutput（macOS 15 以降）で
+// 「画面の録画・キャプチャ」: macOS 実装。ScreenCaptureKit の SCStream + SCRecordingOutput（macOS 15 以降）で
 // 一時 mp4（H.264、マイク音声なし）へ直接書き出す。対象はメインディスプレイ全体の固定
 // （ピッカーは使わない）。macOS 15 未満は code=6（Unsupported）で完了通知する。
-// iOS 実装（Issue #1336）は `#if TARGET_OS_IPHONE` 側。ReplayKit の `RPScreenRecorder` で
+// iOS 実装は `#if TARGET_OS_IPHONE` 側。ReplayKit の `RPScreenRecorder` で
 // 自アプリの画面だけを一時 mp4 へ録画する（マイク・カメラなし。アプリ音声は ReplayKit の既定で含まれうる）。
 // iOS の結果コード: 1 = 録画が無効（RPRecordingErrorDisabled）、4 = 同意 UI を閉じた・拒否
 // （RPRecordingErrorUserDeclined）または同意中に停止、5 = 背景遷移（書き出し済みでも成功にしない。
@@ -11,7 +10,7 @@
 // 得られなければ失敗（実機での取得可否は #1334 で確認）。録画時間は停止要求時点までで測る。
 // ReplayKit 側の占有は未完了操作の数（g_native_pending）で結果の確定・タイムアウトと分けて管理し、
 // 各操作は自分の completion でだけ解放する。0 でない間の新規開始は code=3（busy）で拒否する。
-// 破棄停止が上限まで失敗して録画が残る場合は次の開始・停止・背景通知で破棄を再要求する。6 = 6 = `isAvailable == false`・iOS 14 未満・
+// 破棄停止が上限まで失敗して録画が残る場合は次の開始・停止・背景通知で破棄を再要求する。6 = `isAvailable == false`・iOS 14 未満・
 // シミュレータ（嘘の成功を避け固定で非対応）。
 //
 // `crates/fandhe-cap-screen-capture/src/apple.rs` から C ABI 経由で呼ばれる。

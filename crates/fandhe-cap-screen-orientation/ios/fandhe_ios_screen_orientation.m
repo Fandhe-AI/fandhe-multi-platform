@@ -1,4 +1,4 @@
-// 画面向きの取得・固定: iOS 実装（Issue #656、親 #128、#655 で dispatch・trait 確定済み）。
+// 画面向きの取得・固定: iOS 実装。
 //
 // `src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が iOS ターゲットで
 // `cc` コンパイルする（UIKit / objc ランタイムはリンク済み）。

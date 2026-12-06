@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #105）型サンプル「セーフエリア」: macOS 実装（Issue #444）。
+// 「セーフエリア」: macOS 実装。
 // 窓の `contentView.safeAreaInsets`（NSView、macOS 11+）を読む。`NSScreen.safeAreaInsets`
 // （画面についての値）は使わない。通知は購読しない（呼び出し側が 1 秒間隔で読み直す）。
 //

@@ -1,4 +1,4 @@
-// 画面スリープの抑止: iOS 実装（Issue #1279）。`UIApplication.idleTimerDisabled` を書く / 読む。
+// 画面スリープの抑止: iOS 実装。`UIApplication.idleTimerDisabled` を書く / 読む。
 //
 // `crates/fandhe-cap-screen-wake-lock/src/ios.rs` から C ABI 経由で呼ばれる。本 crate の `build.rs` が iOS ターゲットで
 // `cc` コンパイルする（UIKit / Foundation はリンク済み）。

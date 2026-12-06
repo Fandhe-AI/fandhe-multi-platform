@@ -1,5 +1,4 @@
-// Phase 11 の拡充ループ（親 #896）型サンプル「共有」: macOS 実装（Issue #897）+
-// iOS 実装（Issue #899、`UIActivityViewController`）。iOS / macOS 共用ファイル
+// 「共有」: macOS 実装 + iOS 実装（`UIActivityViewController`）。iOS / macOS 共用ファイル
 // （`fandhe_apple_location.m` と同じ判断）。
 //
 // `crates/fandhe-cap-share-sheet/src/apple.rs` から C ABI 経由で呼ばれる。
@@ -15,8 +14,8 @@
 //        よい（所有権は移らない）。
 //   fandhe_rust_share_outcome(uint64_t request_id, int32_t code) -> Rust 側
 //     （本 crate の `apple.rs`）が公開する `extern "C"` 関数。結果コードの意味は
-//     本 crate の `driver.rs::outcome_from_code` の表（iOS/macOS/Android 共通、Issue #899
-//     §2.2）を参照。macOS: 0=共有した（service 非 nil）/1=キャンセル（service nil）/
+//     本 crate の `driver.rs::outcome_from_code` の表（iOS/macOS/Android 共通）を参照。
+//     macOS: 0=共有した（service 非 nil）/1=キャンセル（service nil）/
 //     2=共有先なし/3=内部エラー（ウィンドウ不在等）。iOS: 0=共有した（completed==YES）/
 //     1=キャンセル（completed==NO && error==nil）/3=内部エラー（VC 不在・error!=nil・
 //     URL 解釈失敗）。iOS は 2（NoTarget）を使わない（`UIActivityViewController` は
@@ -48,27 +47,20 @@ extern void fandhe_rust_share_outcome(uint64_t request_id, int32_t code);
 // `NSURL URLWithString:` は未エンコードの非 ASCII 文字を含む文字列に対し nil を返す
 // （国際化されたパスは現実的な入力）。まず素通しで試し、失敗した場合のみ authority
 // （userinfo/host/port）と残り（パス/クエリ/フラグメント）を分けて組み立て直す。
-// host は `NSURLComponents` の `host` セッター経由で IDNA（punycode）変換させ、
-// 残りだけ percent-encode する（Bugbot 指摘: 文字列全体を percent-encode すると
-// IDN ホストが punycode（`xn--...`）ではなく `%E4%BE%8B` のような無効な形になり
-// 解決できないため）。
-//
-// Bugbot 指摘 (Double-slash paths rewrite shared URL): 残り文字列を
-// `URLWithString:relativeToURL:` で base に対し相対解決すると、残りが "//" で
-// 始まる場合 RFC 3986 の network-path reference として解釈され host が丸ごと
-// 置き換わる。相対解決を使わず、authority を含む絶対文字列へ直接連結してから
-// 1 回でパースすることで回避する。
-//
-// Bugbot 指摘 (IDN share URLs drop port): host 抽出が "/?#" までを丸ごと host に
-// 入れていたため、port・userinfo を含む authority（例: "host:8080"）を渡すと
-// host セッターの IDNA 変換が失敗しうる。userinfo（"@" 区切り）と port（末尾の
-// ":<数字>"）を先に分離し、host には素の host 文字列だけを渡す。
-// userinfo の user/password 各部分が `percentEncodedUser` / `percentEncodedPassword`
-// セッターへそのまま渡せる形（英数字・sub-delims・"%XX" の pct-encoded 三つ組のみ）
-// かを検証する。この 2 セッターは事前に正しく percent-encode 済みの文字列を要求し、
-// 単独の "%" や不正な hex を渡すと NSInvalidArgumentException で例外送出するため
-// （codex-review P1 / Bugbot 指摘: userinfo に不正な "%" を含む共有 URL でクラッシュ）、
-// 例外を踏む前にここで弾いて回復可能なエラー（nil → 呼び出し元がエラー扱い）に倒す。
+// - host は `NSURLComponents` の `host` セッター経由で IDNA（punycode）変換させ、残りだけ percent-encode する。
+//   文字列全体を percent-encode すると IDN ホストが punycode（`xn--...`）ではなく `%E4%BE%8B` のような
+//   無効な形になり解決できない。
+// - 残りを `URLWithString:relativeToURL:` で base に対し相対解決しない。残りが "//" で始まると
+//   RFC 3986 の network-path reference として解釈され host が丸ごと置き換わるため、authority を含む
+//   絶対文字列へ直接連結して 1 回でパースする。
+// - host の抽出は "/?#" の手前までを authority とし、userinfo（"@" 区切り）と port（末尾の
+//   ":<数字>"）を先に分離して、host には素の host 文字列だけを渡す。port 付き（例: "host:8080"）の
+//   まま渡すと host セッターの IDNA 変換が失敗しうる。
+// - userinfo の user/password は、`percentEncodedUser` / `percentEncodedPassword` セッターへそのまま
+//   渡せる形（英数字・sub-delims・"%XX" の pct-encoded 三つ組のみ）かを検証する。この 2 セッターは
+//   事前に percent-encode 済みの文字列を要求し、単独の "%" や不正な hex を渡すと
+//   NSInvalidArgumentException を送出するため、例外を踏む前に弾いて回復可能なエラー
+//   （nil → 呼び出し元がエラー扱い）に倒す。
 static BOOL FandheIsValidPercentEncodedUserinfoComponent(NSString *component) {
     static NSCharacterSet *allowed;
     static NSCharacterSet *hexDigits;
@@ -217,7 +209,7 @@ static void FandhePresentShareOnMainThread(uint64_t request_id, NSString *text, 
     NSURL *url = (urlString != nil) ? FandheURLFromString(urlString) : nil;
     if (urlString != nil && url == nil) {
         // URL 指定があったのに解釈できない場合、テキストのみで黙って共有せず
-        // エラーとして呼び出し元へ返す（Bugbot 指摘: 非 ASCII URL の黙落防止）。
+        // エラーとして呼び出し元へ返す（非 ASCII URL を黙って落とさない）。
         fandhe_rust_share_outcome(request_id, 3);
         return;
     }
@@ -271,7 +263,7 @@ int32_t fandhe_apple_share_present(uint64_t request_id, const char *text, const 
 
 #else
 
-// iOS 実装（Issue #899）。`UIActivityViewController` を最前面 VC（`fandhe_ios_common.h`
+// iOS 実装。`UIActivityViewController` を最前面 VC（`fandhe_ios_common.h`
 // の `FandheTopmostViewController`）から提示する。iPad では popover の
 // `sourceView`/`sourceRect` を必ず設定する（未設定はクラッシュ、実装計画 R2）。
 
@@ -280,7 +272,7 @@ static void FandhePresentShareOnMainThread(uint64_t request_id, NSString *text, 
     NSURL *url = (urlString != nil) ? FandheURLFromString(urlString) : nil;
     if (urlString != nil && url == nil) {
         // URL 指定があったのに解釈できない場合、テキストのみで黙って共有せず
-        // エラーとして呼び出し元へ返す（macOS 経路と同じ方針、Bugbot 指摘参照）。
+        // エラーとして呼び出し元へ返す（macOS 経路と同じ方針）。
         fandhe_rust_share_outcome(request_id, 3);
         return;
     }

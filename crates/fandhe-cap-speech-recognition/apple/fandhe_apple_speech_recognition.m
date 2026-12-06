@@ -1,13 +1,12 @@
-// Phase 11 の拡充ループ（親 #1023）型サンプル「音声認識」: macOS 実装（Issue #1024）+
-// iOS 実装（Issue #1025）。iOS / macOS 共用ファイル（`fandhe_apple_mic_record.m`/
-// `fandhe_apple_location.m` と同じ判断）。Android/Web は兄弟 issue が担当する。
+// 「音声認識」: macOS 実装 + iOS 実装。iOS / macOS 共用ファイル（`fandhe_apple_mic_record.m`/
+// `fandhe_apple_location.m` と同じ判断）。
 // iOS 側は `#if TARGET_OS_IPHONE` で以下を追加する:
 //   - 聞き取り直前に `AVAudioSession` の category を Record にして `setActive:YES`
 //     （マイク使用を OS へ宣言する。macOS の素の実行体には `AVAudioSession` の
 //     概念が無いため macOS では no-op、下記「AVAudioSession」節参照）
 //   - 完了時（成功・失敗いずれも）に有効化前の category / options へ復元する
 //   - バックグラウンド遷移（`UIApplicationDidEnterBackgroundNotification`）で
-//     破棄して新設 code=5 で完了通知する（バックグラウンド聞き取りは v1 の範囲外、
+//     破棄して code=5 で完了通知する（バックグラウンド聞き取りは v1 の範囲外、
 //     下記「バックグラウンド」節参照）
 // `build.rs` は macOS・iOS 双方の分岐からコンパイルする。
 //
@@ -90,14 +89,13 @@
 // デスクトップは 1 画面 = 1 プロセスのため、画面離脱（Activity 再生成・bfcache
 // 復帰相当）は扱わない（プロセス終了のみ、実装計画 §2.2「画面離脱」節）。
 //
-// AVAudioSession（iOS のみ、Issue #1025）: 聞き取り直前に category を
+// AVAudioSession（iOS のみ）: 聞き取り直前に category を
 // `AVAudioSessionCategoryRecord` にして `setActive:YES` する。macOS の素の実行体には
 // `AVAudioSession` の概念が無いため、macOS では no-op マクロにしている
 // （TARGET_OS_IPHONE で分岐）。有効化前の category / categoryOptions はセッション
-// ごとの `FandheSpeechContext` のプロパティに保持し（`fandhe_apple_mic_record.m` の
-// static 変数と異なり、後始末を `FandheSpeechFinish`/`FandheSpeechFinalize` の
-// 1 か所に既に集約済みのため、context 単位で持てば「自分が有効化したときだけ
-// 解放する」が自然に書ける）、完了時（成功・失敗いずれも、`FandheSpeechFinalize`
+// ごとの `FandheSpeechContext` のプロパティに保持し（後始末が `FandheSpeechFinish`/
+// `FandheSpeechFinalize` の 1 か所に集約されているため、context 単位で持てば
+// 「自分が有効化したときだけ解放する」が自然に書ける）、完了時（成功・失敗いずれも、`FandheSpeechFinalize`
 // 内）に `setActive:NO` して解放したうえで両方を復元する（他アプリへの通知が目的で
 // 失敗は無視する。`fandhe_apple_mic_record.m` の同種の判断と同じ）。
 //
@@ -110,23 +108,22 @@
 // 同時実行が無いため衝突しない）。同一プロセスで 2 画面を同時に出す日が来たら
 // 一元管理へ移行する。
 //
-// バックグラウンド（iOS のみ、Issue #1025）: `UIApplicationDidEnterBackgroundNotification`
+// バックグラウンド（iOS のみ）: `UIApplicationDidEnterBackgroundNotification`
 // を購読し（`fandhe_apple_mic_record.m`/`fandhe_apple_gamepad.m` の `dispatch_once`
 // 購読と同じ書式）、進行中セッション（聞き取り中・許可確認中のいずれも）があれば
 // 直ちに破棄扱い（`interrupted`/`cancelled` を立てて `FandheSpeechFinish(context, 5,
 // nil)`）にする。`FandheSpeechFinish` は聞き取り未開始（`task`/`engine` が nil）でも
 // 安全に呼べる（`FandheSpeechStopAudioInput`/`FandheSpeechDeactivateSession` は nil
 // 安全）ため、聞き取り中・許可確認中を分岐させず 1 本で済ませられる
-// （`fandhe_apple_mic_record.m` は録音実体の有無で分岐が必要だったが、本モジュールは
-// 既に後始末が 1 箇所に集約済みのため分岐が不要）。
+// （`fandhe_apple_mic_record.m` は録音実体の有無で分岐が必要だが、本モジュールは
+// 後始末が 1 箇所に集約されているため分岐が不要）。
 //
 // `resultHandler`/期限到達のコールバックがバックグラウンド遷移の通知より後に main
-// queue へ届く競合（`fandhe_apple_mic_record.m` の Bugbot #961 Medium 指摘と同じ
-// 種類）への対処として、`FandheSpeechFinish` は成功・失敗を問わず到達時に現在の
-// `UIApplicationState` を都度確認する（PR #1029 の codex/Bugbot 指摘により、
-// 当初の「成功コード（0）到達時のみ確認」から拡張した。バックグラウンド遷移は
-// `resultHandler` へエラー・無音を先に届けることがあり、code==0 に限定すると
-// バックグラウンド起因の失敗が internal failure/NoMatch へ化けるため）:
+// queue へ届く競合（`fandhe_apple_mic_record.m` と同種）への対処として、
+// `FandheSpeechFinish` は成功・失敗を問わず到達時に現在の `UIApplicationState` を
+// 都度確認する（バックグラウンド遷移は `resultHandler` へエラー・無音を先に届ける
+// ことがあり、code==0 に限定するとバックグラウンド起因の失敗が
+// internal failure/NoMatch へ化けるため）:
 // Background なら即座に code=5 へ上書きし、Inactive（Control Center 等、
 // フォアグラウンドのままの一時的な状態）ならマイク入力を即座に止めたうえで
 // `kFandheSpeechInactiveGraceSeconds` だけ確定を猶予し、猶予後に本物のバックグラウンド
@@ -205,8 +202,8 @@ static FandheSpeechContext *g_speech_context = nil;
 // エンジン停止・タップ除去・`endAudio` をまとめる（`FandheSpeechFinish` と
 // 「停止」要求・期限到達の両方から呼ばれる冪等な下請け）。`engine.isRunning` で
 // 二重停止を防ぐ。マイク入力の遮断は結果確定を待たず即座に行う必要がある
-// （codex 指摘: `endAudio` 後もタップが `appendAudioPCMBuffer:` を呼び続け、
-// 最終結果または猶予切れまでマイク入力が投入され続けていた）。
+// （`endAudio` 後もタップが `appendAudioPCMBuffer:` を呼び続け、最終結果または
+// 猶予切れまでマイク入力が投入され続けるため）。
 static void FandheSpeechStopAudioInput(FandheSpeechContext *context) {
     if (context.engine.isRunning) {
         [context.engine stop];
@@ -314,8 +311,7 @@ static void FandheSpeechFinish(FandheSpeechContext *context, int32_t code, NSStr
     // Background/Inactive の判定は成功（code==0）に限定しない。バックグラウンド
     // 遷移は `AVAudioSession` を横取りし、`resultHandler` へ内部エラー・無音等を
     // 先に届けることがあるため、code==0 だけを見ると「バックグラウンド起因の
-    // 失敗」が通常の internal failure/NoMatch へ化けてしまう
-    // （Cursor Bugbot 指摘、PR #1029）。
+    // 失敗」が通常の internal failure/NoMatch へ化けてしまう。
     // Background は即座に破棄。Inactive は `FandheSpeechFinalize` の呼び出しを
     // `kFandheSpeechInactiveGraceSeconds` だけ猶予し、猶予後に `context.interrupted`
     // か `applicationState == Background` のいずれかが真なら破棄コード（5）、
@@ -325,7 +321,7 @@ static void FandheSpeechFinish(FandheSpeechContext *context, int32_t code, NSStr
     if (state == UIApplicationStateBackground) {
         code = 5;
     } else if (state == UIApplicationStateInactive) {
-        // マイク入力は猶予を待たず即座に止める（codex 指摘、PR #1029）。猶予中に
+        // マイク入力は猶予を待たず即座に止める。猶予中に
         // 本物のバックグラウンド遷移が起きても、通知オブザーバーは `finished` が
         // 既に真であるため何もしない（先頭の二重実行防御）ので、遮断は必ずここで
         // 行っておく必要がある（device-bridge-contracts.md「切断・破棄後に最後の
@@ -433,8 +429,7 @@ static void FandheSpeechBeginListening(FandheSpeechContext *context, double maxS
                          // stop 起因の `endAudio` や締切到達では、確定済みの結果と
                          // ハウスキーピング用の `error` が同一コールバックで同時に届く
                          // ことがある。ここで `error` を先に見て `return` すると、
-                         // 認識済みの発話を内部失敗として即座に破棄してしまう
-                         // （Cursor Bugbot 指摘、PR #1028）。未確定（非 final）の
+                         // 認識済みの発話を内部失敗として即座に破棄してしまう。未確定（非 final）の
                          // `result` しかない状態での `error` は、これまでどおり
                          // 内部失敗として扱う（`result` を先に見て何でも成功に畳むと
                          // 嘘の成功に戻るため。device-bridge-contracts.md「嘘の成功」
@@ -632,7 +627,7 @@ int32_t fandhe_apple_speech_stop(uint64_t request_id) {
           }
           // 話し終わったの合図として、OS に結果の確定を求める（実装計画 §2.2）。
           // マイク入力は即座に遮断する（`endAudio` だけではタップが動き続け、
-          // 最終結果または猶予切れまで音声が投入され続けるため、codex 指摘）。
+          // 最終結果または猶予切れまで音声が投入され続けるため）。
           // 確定は `resultHandler` の `isFinal` 到着、または猶予切れの
           // フォールバックで行う（`FandheSpeechBeginListening` 参照）。
           FandheSpeechStopAudioInput(context);

@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #175）型サンプル「外部ストレージの着脱」: macOS 実装（Issue #858）。
+// 「外部ストレージの着脱」: macOS 実装。
 // NSWorkspace の通知センターでボリュームのマウント・取り外しの直前・取り外しの 3 通知を受けて出来事の
 // コードだけを Rust へ返し、今のボリューム一覧は NSFileManager.mountedVolumeURLs で読む。
 // 通知の userInfo（NSDevicePath）は読まず、URL・パス・UUID は Rust へ渡さない（フィンガープリント防止）。
