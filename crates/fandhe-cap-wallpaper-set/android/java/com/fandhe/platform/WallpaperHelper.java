@@ -9,7 +9,7 @@ import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// 壁紙・ロック画面の設定画面（Issue #971、親 #188）の Java 側ヘルパー。利用者の Activity には何も書かせない
+// 壁紙・ロック画面の設定画面の Java 側ヘルパー。利用者の Activity には何も書かせない
 // （Rust 側 `fandhe-cap-wallpaper-set/src/android.rs` の `begin_set` が static の `set(Activity, ...)` を JNI で呼び、
 // 結果を `nativeOnWallpaperResult` で返す。`driver::bridge` との pull 型の橋渡し）。
 //

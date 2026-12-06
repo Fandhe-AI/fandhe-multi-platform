@@ -3,7 +3,7 @@ package com.fandhe.platform;
 import android.content.Context;
 import android.media.AudioManager;
 
-// システム音量・消音状態の取得と変更（Issue #787、親 #166）の Android 実装ヘルパー。
+// システム音量・消音状態の取得と変更の Android 実装ヘルパー。
 // 利用者の `MainActivity` には何も書かせない。Rust の `src/android.rs` が egui スレッドから
 // static の `read(Context)` / `adjust(Context, int)` を JNI で同期呼び出しする。
 //

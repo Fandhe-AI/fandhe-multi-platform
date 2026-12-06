@@ -16,7 +16,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-// 動画の変換画面（Issue #1017、親 #340 の b-android）の Android 実装ヘルパー。
+// 動画の変換画面の Android 実装ヘルパー。
 // Rust の `src/android.rs` がドライバのワーカースレッドから static の `transcode(Context, ...)` を
 // 同期 JNI で呼ぶ（`MainActivity` は経由しない）。Java から Rust への native コールバックは無く、
 // JNI 署名の照合先は Java の 1 か所だけ。

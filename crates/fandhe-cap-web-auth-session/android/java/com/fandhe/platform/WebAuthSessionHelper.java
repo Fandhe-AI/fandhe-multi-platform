@@ -16,8 +16,8 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// OAuth 用 Web 認証セッション（Issue #534、親 #113）の Android 実装ヘルパー。`WebAuthSessionLifecycle`
-// （非公開 provider、Issue #1333）が Activity ごとに生成して `HELPERS` に持つ。Rust の
+// OAuth 用 Web 認証セッションの Android 実装ヘルパー。`WebAuthSessionLifecycle`
+// （非公開 provider）が Activity ごとに生成して `HELPERS` に持つ。Rust の
 // `crates/fandhe-cap-web-auth-session/src/android.rs` が static の `requestStart` 等を JNI で呼び（利用者の
 // `MainActivity` に受け口は要らない）、結果を `nativeOnWebAuthSessionResult` で受けて `web_auth_session::bridge::complete_from_os`
 // へ渡す（コールバック URL の検査は Rust 側 `verify_callback` に一本化）。
@@ -27,7 +27,7 @@ import java.util.WeakHashMap;
 // `onNewIntent`（Activity が破棄されていたときは起動 Intent）へ届き、
 // `WebAuthSessionLifecycle` が共通層の `deliverIntents` 経由で確定する。url-scheme 受信箱へは流さない（code・state を別画面に出さない。
 // `UrlSchemeHelper.deliver` が同じ条件で除外する）。コールバックなしで戻った（onPause 後の onResume）はキャンセル。
-// 従来の `MainActivity.onNewIntent` は `setIntent` を呼ばずに返していたため、code を含む intent は残らない（本経路も保持しない）。
+// `onNewIntent` の intent は `setIntent` で保持しない（code を含む intent を残さない）。
 // 期限（300 秒）は Rust 側の単調時計だけが持ち、ここには持たない。
 //
 // コールバックは開始 URL の state と一致する現在の要求にだけ確定する（不一致は破棄）。
@@ -133,7 +133,6 @@ final class WebAuthSessionHelper {
     }
 
     // `WebAuthSessionLifecycle` から（UI スレッド）。`Activity.onPause()` / `onResume()` の中（`super` の中）で届く。
-    // 従来の `MainActivity` は `super` の後で呼んでいたため、`super` に対する前後だけが違う。
     static void paused(Activity activity) {
         WebAuthSessionHelper helper = HELPERS.get(activity);
         if (helper != null) {
