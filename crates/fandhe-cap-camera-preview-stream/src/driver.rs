@@ -14,7 +14,7 @@
 //! `crate::web` を返し、DOM 出力の画面用の同名の wasm32 版
 //! `camera_preview_stream_show_effect`（`fandhe_platform_web::Applier` を受け取る）がマウントごとに 1 session 使う。
 //! ネイティブ版の effect（受信口と `CompletionSender`）は wasm32 では外す（`contract` の「Web（wasm32）」）。
-//! OS のコールバックは [`register`] で得た `id` を持ち、[`deliver_frame`] / [`deliver_event`] を呼ぶ。
+//! OS のコールバックは `register` で得た `id` を持ち、`deliver_frame` / `deliver_event` を呼ぶ。
 //!
 //! # 方式と並行性（契約表 11）
 //!

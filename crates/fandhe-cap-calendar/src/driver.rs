@@ -6,10 +6,10 @@
 //! `crate::contract` のモジュール doc を参照。
 //!
 //! - macOS / iOS: EventKit（iOS は EventKitUI の編集画面）はコールバック型のため
-//!   `CalendarEvents` を通らず、pull 型 [`bridge`]（`RequestSlot` の facade）で
-//!   毎フレーム [`drive_callback`] が結果を反映する
+//!   `CalendarEvents` を通らず、pull 型 `bridge`（`RequestSlot` の facade）で
+//!   毎フレーム `drive_callback` が結果を反映する
 //! - Android: `Intent.ACTION_INSERT` でカレンダーアプリの編集画面を開く（権限なし）。
-//!   同じ pull 型 [`bridge`]。編集画面へ渡せたら `HandedToOs`（「保存した」とは見せない）、
+//!   同じ pull 型 `bridge`。編集画面へ渡せたら `HandedToOs`（「保存した」とは見せない）、
 //!   アプリ無し・非前景・起動失敗は失敗
 //! - それ以外（Linux・Windows）: `UnsupportedCalendar` を同期に呼び「非対応」を表示する
 

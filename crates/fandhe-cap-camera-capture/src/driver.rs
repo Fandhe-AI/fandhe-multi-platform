@@ -87,7 +87,7 @@ fn spawn_capture(
 }
 
 /// 画面カタログの `effect "camera_capture"` 行から呼ばれる effect ドライバ
-/// （`fn(&S, &CompletionSender<S>)`）。[`screen_camera`] が返す実装を撮影対象にする。
+/// （`fn(&S, &CompletionSender<S>)`）。`screen_camera` が返す実装を撮影対象にする。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn camera_capture_effect(
     state: &CameraCaptureState,

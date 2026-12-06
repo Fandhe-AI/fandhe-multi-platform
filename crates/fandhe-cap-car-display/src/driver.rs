@@ -1,16 +1,16 @@
 //! 「車載ディスプレイ」の effect ドライバ。
 //! `fandhe_core::screens::car_display_show`（端末依存ゼロ）の `pending` 要求を観測して
 //! `crate::contract::CarDisplay::set_text` を呼び、車載画面が出ているかを
-//! [`POLL_INTERVAL`] ごとに `state` で読んで `CompletionSender` 経由で返す
+//! `POLL_INTERVAL` ごとに `state` で読んで `CompletionSender` 経由で返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる）。
 //!
-//! 実装の選択: Android は [`crate::android`]（Car App Library 実装）、
+//! 実装の選択: Android は `crate::android`（Car App Library 実装）、
 //! 他 OS は `UnsupportedCarDisplay` 固定（iOS の CarPlay は承認待ちで dispatch に入れない）。
 //!
 //! # 並行性
 //!
 //! - set: 画面側が処理中のボタンを外すため高々 1 件。起動済みマークで二重起動を防ぐ
-//! - state: [`Poller`] が高々 1 件に絞る（判定と状態更新は同じロックの内側）。期限は単調時計
+//! - state: `Poller` が高々 1 件に絞る（判定と状態更新は同じロックの内側）。期限は単調時計
 //!   （`Instant`）で測り、期限前の分岐でも次回の再描画を予約する。完了は先に次回の期限と空きを
 //!   確定してから画面へ送り、古い世代の完了は画面側が捨てる
 //! - `Unsupported` は結果が変わらないため 1 回だけ送り、以後は読みも再描画の予約もしない。
