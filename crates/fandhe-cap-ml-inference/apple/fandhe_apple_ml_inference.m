@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #89）型サンプル「機械学習モデル推論」: macOS 実装（Issue #289）。
-// iOS 実装（b-ios）と共用できるよう `TARGET_OS` では分けない（CoreML と Foundation だけを使い、
+// 「機械学習モデル推論」: macOS・iOS 共用の実装。
+// `TARGET_OS` では分けない（CoreML と Foundation だけを使い、
 // UIKit / AppKit に触れない）。
 //
 // `crates/fandhe-cap-ml-inference/src/apple.rs` から C ABI 経由で呼ばれる。

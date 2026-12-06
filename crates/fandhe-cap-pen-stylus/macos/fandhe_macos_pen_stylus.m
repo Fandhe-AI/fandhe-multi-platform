@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #95）「ペン・筆圧入力」: macOS 実装（Issue #355）。
+// 「ペン・筆圧入力」: macOS 実装。
 // `NSEvent` の local monitor でマウス系イベント（ペンタブレットはマウスイベントに
 // `subtype == NSEventSubtypeTabletPoint` で届く）を見て、種類・筆圧（`pressure`）・傾き（`tilt`）の
 // 最新値を static に持つ。イベントは消費も改変もせずそのまま返す（global monitor は使わない）。

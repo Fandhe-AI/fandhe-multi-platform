@@ -1,10 +1,10 @@
-// 「OS の設定画面を開く」（親 #171、Issue #799）の iOS 実装。
+// 「OS の設定画面を開く」の iOS 実装。
 // `UIApplication.openURL:options:completionHandler:` で自アプリの設定頁・通知の設定頁を開く。
 //
 // `crates/fandhe-cap-open-system-settings/src/ios.rs` から C ABI 経由で呼ばれる。
 // `build.rs` が iOS 分岐で `cc` コンパイルする（UIKit は既にリンク済み）。
 //
-// 契約（pull 型。`fandhe_ios_app_badge.m` と同型）:
+// 契約（pull 型）:
 //   int32_t fandhe_ios_open_system_settings_open(uint64_t request_id, int32_t page)
 //     page: 0 = 自アプリの設定、1 = 通知の設定（写像の SSOT は Rust 側 `page_code`。ここでは重複定義しない）。
 //     -> 戻り値 0 = 受理（結果は fandhe_rust_open_system_settings_outcome にちょうど 1 回届く）。

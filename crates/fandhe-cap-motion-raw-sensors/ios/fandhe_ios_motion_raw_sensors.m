@@ -1,4 +1,4 @@
-// ジャイロ・磁気・線形加速度の生値: iOS 実装（Issue #900、親 #180）。
+// ジャイロ・磁気・線形加速度の生値: iOS 実装。
 // CoreMotion `CMMotionManager` の `gyroData.rotationRate`（rad/s）・`magnetometerData.magneticField`
 // （µT）・`deviceMotion.userAcceleration`（G）を OS が返した単位と軸のまま保持する（pull 型）。
 //

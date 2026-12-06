@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1134）「複数ディスプレイ」: macOS 実装（Issue #1341）。
+// 「複数ディスプレイ」: macOS 実装。
 // `[NSScreen screens]` を毎回読み、画面ごとの物理ピクセル（`frame` × `backingScaleFactor`）・
 // 倍率・主画面か（配列の先頭）・名前（`localizedName`）を返す。個体識別子
 // （`CGDisplaySerialNumber` / EDID）は読まない。名前・値をログへ出さない。

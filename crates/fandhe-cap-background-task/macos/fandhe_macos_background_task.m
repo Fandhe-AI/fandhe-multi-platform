@@ -2,7 +2,7 @@
 // しない）のため、iOS/macOS 共用の `apple/*.m` ではなくここ（`macos/` 配下）に置く
 // （`apple/fandhe_apple_location.m` 等との違い）。
 //
-// 本 crate の `src/macos.rs` から C ABI 経由で呼ばれる。`build.rs` の `build_macos()` が
+// 本 crate の `src/macos.rs` から C ABI 経由で呼ばれる。`build.rs` の macOS 分岐が
 // コンパイルし、Foundation をリンクする。
 //
 // 契約:

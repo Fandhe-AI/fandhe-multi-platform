@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #98）型サンプル「ロック画面・OS のメディア操作」: macOS（Issue #381）・iOS（Issue #382）の共用実装。
+// 「ロック画面・OS のメディア操作」: macOS・iOS 共用の実装。
 //
 // MediaPlayer の `MPNowPlayingInfoCenter`（曲名・長さ・位置・再生速度）と `MPRemoteCommandCenter`
 // （再生・一時停止・切り替え）で、OS の「再生中」表示（macOS はコントロールセンターとメディアキー、iOS はコントロールセンター）へ渡す。

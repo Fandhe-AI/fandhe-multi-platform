@@ -1,7 +1,6 @@
-// Phase 11 の拡充ループ（親 #99）型サンプル「外部機器への再生」: macOS 実装（Issue #386）と
-// iOS 実装（Issue #387。TARGET_OS_IOS の内側で足す。macOS の挙動は変えない）。
+// 「外部機器への再生」: macOS と iOS の実装（iOS 固有の部分は TARGET_OS_IOS の内側）。
 //
-// 方式（案 A）: 実行時に生成した WAV を AVAudioPlayer（numberOfLoops = -1）でループ再生し、窓の右下に
+// 方式: 実行時に生成した WAV を AVAudioPlayer（numberOfLoops = -1）でループ再生し、窓の右下に
 // AVRoutePickerView（player = nil。システムの出力先を切り替える OS のボタン）を重ねる。
 // 経路の状態は（macOS では）snapshot のたびに Core Audio の既定出力デバイスの transport type を読んで決める
 // （kAudioDeviceTransportTypeAirPlay なら Connected、名前は kAudioObjectPropertyName）。Core Audio の
@@ -28,7 +27,7 @@
 //     name: route が Connected のとき NUL 終端の UTF-8（取れなければ空）。それ以外は空。
 //   void fandhe_apple_cast_release(void)  冪等。
 //
-// iOS 固有（Issue #387）:
+// iOS 固有:
 //   - ピッカーは FandheRootViewController().view の右下に固定した AVRoutePickerView。player は設定しない
 //     （iOS では AVAudioSession 全体の経路が切り替わる）。
 //   - prepare で AVAudioSession の category / mode / options / routeSharingPolicy を一度だけ保存し、

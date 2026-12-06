@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1137）型サンプル「MIDI 入力」: macOS（Issue #1398）・iOS（Issue #1399）共用の実装。
+// 「MIDI 入力」: macOS・iOS 共用の実装。
 // CoreMIDI で接続中の MIDI 入力ソースを購読し、UMP（MIDI 1.0 プロトコル）のワード列を Rust へ渡す。
 //
 // `crates/fandhe-cap-midi/src/apple.rs` から C ABI 経由で呼ばれる。`build.rs::build_macos`
