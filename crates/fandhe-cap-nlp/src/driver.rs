@@ -18,8 +18,8 @@
 //!
 //! # 対応 OS
 //!
-//! macOS / iOS: [`crate::apple::AppleWordSegmenter`]、Windows:
-//! [`crate::windows::WindowsWordSegmenter`]、Android:
+//! macOS / iOS: `crate::apple::AppleWordSegmenter`、Windows:
+//! `crate::windows::WindowsWordSegmenter`、Android:
 //! `android::AndroidWordSegmenter`、Web: `web::WebWordSegmenter`。それ以外（Linux）は
 //! `UnsupportedWordSegmenter` 固定（ダミーの成功実装へは倒さない）。
 

@@ -6,7 +6,7 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_playback`] の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
+//! `platform_playback` の cfg 分岐が全対象 OS の最終形で、各 OS は `implementation()` を持つ
 //! モジュールだけを埋める（macOS: `apple`、iOS: `ios`、
 //! Android: `android`、Windows: `windows`、Web: `web`。いずれも実装済み）。
 //! それ以外は `UnsupportedMediaPlayback` 固定で、ダミーの成功実装へは倒さない。DOM 出力の画面は同名の wasm32 版

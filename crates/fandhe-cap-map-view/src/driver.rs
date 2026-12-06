@@ -6,11 +6,11 @@
 //!
 //! OS 別の置き場:
 //! - macOS: `apple.rs` + `apple/fandhe_apple_map_view.m`。コールバック型のため
-//!   pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム [`drive_callback`] が結果を反映する
+//!   pull 型 `bridge`（`RequestSlot` の facade）で毎フレーム `drive_callback` が結果を反映する
 //! - iOS: 同じ `.m` の iOS 分岐（macOS と実装を共用）
 //! - それ以外: `UnsupportedMapSnapshotter` を同期に呼んで「非対応」を表示する
 //!
-//! 期限（[`SNAPSHOT_DEADLINE`]）は `start` を呼んだ時刻を起点に単調時計で測り、切れたら
+//! 期限（`SNAPSHOT_DEADLINE`）は `start` を呼んだ時刻を起点に単調時計で測り、切れたら
 //! 失敗で確定する。確定後に届いた結果は `RequestSlot` の first-wins と id 照合で捨てる。
 
 use crate::contract::MapRegion;

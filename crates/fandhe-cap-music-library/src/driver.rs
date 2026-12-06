@@ -16,7 +16,7 @@
 //! 埋める（macOS: `macos.rs`、Windows: `windows.rs`、iOS: `ios.rs`、Android: `android.rs`）。
 //! それ以外（Linux 等）は `UnsupportedMusicLibrary` 固定で、ダミーの成功実装へは倒さない。
 //!
-//! 文字列バッファの解釈 [`tracks_from_nul_buffer`] は macOS・iOS の `.m` が共用する。
+//! 文字列バッファの解釈 `tracks_from_nul_buffer` は macOS・iOS の `.m` が共用する。
 
 use std::sync::Arc;
 
