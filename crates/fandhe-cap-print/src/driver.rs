@@ -4,7 +4,7 @@
 //! 返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約）。
 //! 契約と守る範囲は `contract` のモジュール doc を参照。
 //!
-//! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
+//! - iOS / Android: コールバック型のため pull 型 `bridge`（`RequestSlot` の facade）で毎フレーム
 //!   `drive_callback` が結果を反映する。Android・iOS とも実装済み。
 //! - macOS / Windows / それ以外: [`Print`] を UI スレッドで同期に呼ぶ（同期モーダル）。Linux は
 //!   `UnsupportedPrint` で「非対応」を表示する
@@ -15,12 +15,12 @@
 //! [`print_screen_page_effect`] が観測し、次の順で進める。ダイアログ・結果の三値・橋渡しは
 //! 文章の印刷と共用する。
 //!
-//! 1. 取り込み段（全 OS 共通）: 要求の世代を [`CAPTURE`] に期限（単調時計 `Instant` で 2 秒）つきで置き、
+//! 1. 取り込み段（全 OS 共通）: 要求の世代を `CAPTURE` に期限（単調時計 `Instant` で 2 秒）つきで置き、
 //!    `HostView::request_screenshot` で次フレームの読み戻しを依頼する。届いた読み戻しは世代タグで照合し、
-//!    [`capture_step`] が判定と除去を同じロックの中で行う（契約表 2）。期限切れ・寸法不正は
+//!    `capture_step` が判定と除去を同じロックの中で行う（契約表 2）。期限切れ・寸法不正は
 //!    OS を呼ばず `Internal("print capture")` で確定する（ダイアログを出す前の失敗）
 //! 2. OS への受け渡し: macOS / Windows は [`Print::print_image`] を UI スレッドで同期に呼ぶ。
-//!    iOS / Android は OS 別モジュールの `begin_print_image` に委譲して [`bridge`] をポーリングする。
+//!    iOS / Android は OS 別モジュールの `begin_print_image` に委譲して `bridge` をポーリングする。
 //!    Linux ほかは取り込まず非対応で即確定する
 //!
 //! 背景にいる間は読み戻しが届かず、期限切れで失敗になる（守らない範囲）。
@@ -494,7 +494,7 @@ fn on_screen_request(generation: u64, sender: &CompletionSender<PrintPageState>)
 }
 
 /// `registry.rs` から `print_screen_page` 画面用に配線される effect ドライバ（macOS・Windows・Linux）。
-/// 要求を受けたら取り込みを始め、以後のフレームで [`drive_screen`] が進める。wasm32 では同名の関数（`Applier` 版）を
+/// 要求を受けたら取り込みを始め、以後のフレームで `drive_screen` が進める。wasm32 では同名の関数（`Applier` 版）を
 /// 下に別に定義する。
 #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
 pub fn print_screen_page_effect(state: &PrintPageState, sender: &CompletionSender<PrintPageState>) {

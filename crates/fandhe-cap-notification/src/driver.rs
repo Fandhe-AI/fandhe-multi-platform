@@ -26,13 +26,13 @@
 //! 使える（上記「macOS が使わない理由」と対照）。`requestAuthorizationWithOptions:`
 //! （権限ダイアログ）は利用者の操作を待つため時間に上限がなく、`Notifier` trait
 //! （同期呼び出し）+ ワーカースレッドでブロックする形は採れない。`fandhe-cap-biometric-auth` の
-//! `driver.rs` の Apple 経路と同型（[`bridge`] は `fandhe-runtime/src/request_slot.rs::
-//! RequestSlot` の facade、[`drive_callback`] が毎フレーム観測する pull 型）にする。
+//! `driver.rs` の Apple 経路と同型（`bridge` は `fandhe-runtime/src/request_slot.rs::
+//! RequestSlot` の facade、`drive_callback` が毎フレーム観測する pull 型）にする。
 //! Android は `ActivityResultContracts.RequestPermission`（`POST_NOTIFICATIONS`、
-//! Android 13+ のみ）が同じくコールバック型のため、iOS と同じ [`bridge`]/
-//! [`drive_callback`] へ相乗りする（`fandhe-cap-biometric-auth` の `driver.rs` が Apple/Android で
+//! Android 13+ のみ）が同じくコールバック型のため、iOS と同じ `bridge`/
+//! `drive_callback` へ相乗りする（`fandhe-cap-biometric-auth` の `driver.rs` が Apple/Android で
 //! `bridge` を共有しているのと同型）。iOS/Android の分岐だけをこの形に
-//! し、macOS/Windows/その他の既存 [`drive`]（スレッド + `Notifier`）は変えない。
+//! し、macOS/Windows/その他の既存 `drive`（スレッド + `Notifier`）は変えない。
 //!
 //! 前面表示（`willPresent`）で Banner + List を返す（`ios/fandhe_ios_notification.m`
 //! 参照）が、それでも `Shown` は返さない: `willPresent` で表示オプションを返しても、
@@ -48,7 +48,7 @@
 //!
 //! `ActivityResultContracts.RequestPermission` は「拒否」と「ダイアログを閉じた
 //! だけ」をどちらも `granted == false` で返し区別できない（Android の契約上の制約、
-//! mic-record の Android 実装と同じ理由）。そのため Android は [`outcome_from_code`]
+//! mic-record の Android 実装と同じ理由）。そのため Android は `outcome_from_code`
 //! の `Cancelled`（1）を使わず、非許可はすべて `PermissionDenied`（2）に倒す
 //! （`docs/device/capabilities/notification.json` の android note にも明記）。
 //!
@@ -58,7 +58,7 @@
 //! # Web（wasm32）
 //!
 //! [`begin_notification`] / [`poll_notification`] / [`discard_notification`] の wasm32 分岐と、DOM 出力の画面用の
-//! 同名の wasm32 版 `notification_send_effect`（`fandhe_platform_web::Applier` を受け取る）が [`bridge`] の同じ slot を使う
+//! 同名の wasm32 版 `notification_send_effect`（`fandhe_platform_web::Applier` を受け取る）が `bridge` の同じ slot を使う
 //! （`contract` の「Web（wasm32）」）。`Notification` の呼び出しは `web.rs`。画面は slot を進行中の印にだけ使い、
 //! 確定したら空けてから書き戻す（DOM 出力の画面は毎フレーム effect を呼ばないため pull できない）。
 
@@ -97,14 +97,14 @@ fn to_outcome(outcome: NotifyOutcome) -> CoreOutcome {
 
 /// 現在のプラットフォームに応じた `Notifier` 実装を返す。
 ///
-/// macOS は [`crate::macos::OsascriptNotifier`]（初期化失敗時は
+/// macOS は `crate::macos::OsascriptNotifier`（初期化失敗時は
 /// `UnsupportedNotifier` へ、ダミーの成功実装へは倒さない。`device-bridge-contracts.md`
 /// の「6. 嘘の成功」参照）、Windows は `crate::windows::WindowsToastNotifier`。
-/// それ以外（Linux・Web）は `UnsupportedNotifier`（Web は権限の要求が Promise を返すため、非同期の [`begin_notification`] を使う）。iOS/Android は [`bridge`]/
-/// [`drive_callback`] 経由の別経路（モジュール doc 参照）のため本関数の対象外にする
+/// それ以外（Linux・Web）は `UnsupportedNotifier`（Web は権限の要求が Promise を返すため、非同期の [`begin_notification`] を使う）。iOS/Android は `bridge`/
+/// `drive_callback` 経由の別経路（モジュール doc 参照）のため本関数の対象外にする
 /// （cfg を揃える、`device-bridge-contracts.md`「7. 対応表・権限」の cfg 一致チェック）。
 /// 画面の状態型に依存しないため、フレームワークの外のアプリも使える入口。iOS / Android は権限ダイアログの結果を
-/// コールバックで受けるため、[`NativeNotifier`]（結果が届くまで呼び出しスレッドを塞ぐ。UI スレッドから呼ばない）を返す。
+/// コールバックで受けるため、`NativeNotifier`（結果が届くまで呼び出しスレッドを塞ぐ。UI スレッドから呼ばない）を返す。
 /// 待ちを打ち切りたいときは [`begin_notification`] / [`poll_notification`] / [`discard_notification`] を使う。
 pub fn platform_notification() -> Arc<dyn Notifier> {
     register_teardown();

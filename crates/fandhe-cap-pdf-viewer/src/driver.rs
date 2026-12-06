@@ -9,7 +9,7 @@
 //!
 //! # OS 別の分担
 //!
-//! - macOS: [`crate::apple::ApplePdfPageRenderer`]
+//! - macOS: `crate::apple::ApplePdfPageRenderer`
 //! - iOS: `ios_pdf_viewer`（macOS と共用の `ApplePdfPageRenderer` を返す）
 //! - Windows: `windows_pdf_viewer`（`Windows.Data.Pdf`）
 //! - Android: `android_pdf_viewer`（`PdfRenderer`）
