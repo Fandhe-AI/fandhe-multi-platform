@@ -145,7 +145,7 @@ const UNAVAILABLE: &str = "この環境では OS のクリップボードを使�
 /// 実行対象プラットフォームに応じたクリップボード実装を返す。
 ///
 /// デスクトップ（macOS/Windows/Linux）は `ArboardClipboard`、iOS は
-/// [`crate::ios::IosClipboard`]、Android は
+/// `crate::ios::IosClipboard`、Android は
 /// `crate::android::AndroidClipboard`。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 ///
 /// **接続失敗を `DummyClipboard` で埋めない**。
