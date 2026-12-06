@@ -1,4 +1,4 @@
-// fandhe `sample_screen()` との性能比較用の計測専用フィクスチャ（#647 S2 / Issue #657）。
+// fandhe `sample_screen()` との性能比較用の計測専用フィクスチャ（#647 S2）。
 // platforms/android の配布用プロジェクトとは分離しており、ストア提出パイプラインの
 // 対象外。compileSdk / minSdk / targetSdk / NDK は Flutter テンプレートの
 // `flutter.*` 既定値をそのまま使う（scripts/android/versions.env の SSOT とは独立、
