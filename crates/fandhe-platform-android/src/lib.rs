@@ -4,12 +4,12 @@
 //! レンダラ非依存で切り出した crate。依存方向は `fandhe`・機能 crate → 本 crate
 //! の一方向で、egui / eframe / winit は参照しない。
 //!
-//! - [`set_android_app`] / [`android_app`]: `android_main` が受け取る [`AndroidApp`] の保持
-//! - [`JniCallFailed`]: JNI 呼び出し中のエラーの受け皿
-//! - [`with_activity`]: JavaVM への attach と Activity 取得の定型（`unsafe` はここに閉じる）
-//! - [`with_activity_class`]: 上に加え、機能の Java クラスを解決して static メソッドを呼ぶ定型
+//! - `set_android_app` / `android_app`: `android_main` が受け取る `AndroidApp` の保持
+//! - `JniCallFailed`: JNI 呼び出し中のエラーの受け皿
+//! - `with_activity`: JavaVM への attach と Activity 取得の定型（`unsafe` はここに閉じる）
+//! - `with_activity_class`: 上に加え、機能の Java クラスを解決して static メソッドを呼ぶ定型
 //!
-//! - [`window_insets_px`]: `HostInsets`（Java）が decorView の insets リスナーから送る物理 px の読み出し
+//! - `window_insets_px`: `HostInsets`（Java）が decorView の insets リスナーから送る物理 px の読み出し
 //!
 //! Java 側の共有クラス（`RequestTracker`・`FeatureLifecycleProvider`・`HostInsets`・`HostInput`、`android/java`）も本 crate が持つ。
 //! 機能 crate の宣言ではなくこの crate の宣言（`[package.metadata.fandhe]`）が srcDirs に載せる。

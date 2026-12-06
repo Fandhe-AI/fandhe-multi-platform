@@ -3,7 +3,7 @@
 //! `docs/architecture/tv-focus-navigation-architecture.md` §8「後続タスクで確認すべき
 //! こと」のうち、単一画面で機械的に再現できるもの（上下左右移動・決定操作・`Axis::Grid` の
 //! 行境界・大規模 `VirtualList` での性能）を検証できる構成にする。入力駆動・フォーカス
-//! ハイライト・reveal 配線は [`crate::tv_focus`] が担い、本モジュールは `Screen<TvState>` の構築のみを持つ。
+//! ハイライト・reveal 配線は `crate::tv_focus` が担い、本モジュールは `Screen<TvState>` の構築のみを持つ。
 //!
 //! 画面構成（同文書 §4.4「机上検証」のツリー例に対応）:
 //! - 見出しテキスト（フォーカス不可）

@@ -101,7 +101,7 @@ fn clamp_selected(selected: Option<usize>, len: usize) -> Option<usize> {
 pub enum MenuHitRegion {
     /// トリガー（ドロップダウンボタン）矩形上。
     Trigger,
-    /// 開状態のポップアップ内の項目行（[`clamp_selected`] で範囲内に収まる index）。
+    /// 開状態のポップアップ内の項目行（`clamp_selected` で範囲内に収まる index）。
     Item(usize),
     /// ポップアップ内だが項目行に該当しない余白（パディング等）。
     Popup,
@@ -256,7 +256,7 @@ impl<S: 'static> Menu<S> {
     }
 
     /// `cached_selected`（直近の [`Widget::sync_from_state`] が読み取った選択中項目
-    /// index。範囲外は [`clamp_selected`] により `None` へフォールバック済み）を返す。
+    /// index。範囲外は `clamp_selected` により `None` へフォールバック済み）を返す。
     pub fn selected_index(&self) -> Option<usize> {
         self.cached_selected
     }
@@ -346,8 +346,8 @@ impl<S: 'static> Menu<S> {
     /// 「状態・イベント処理」参照）。
     ///
     /// 非有限座標・disabled 中・閉状態は安全側の [`MenuHitRegion::Outside`] を返す
-    /// （`DialogWidget::hit_region` と同じ判断）。`size` は [`Self::trigger_size`] /
-    /// [`Self::open_total_size`] へ渡し、`measure` が返す確定寸法と一致させる
+    /// （`DialogWidget::hit_region` と同じ判断）。`size` は `Self::trigger_size` /
+    /// `Self::open_total_size` へ渡し、`measure` が返す確定寸法と一致させる
     /// （`hit_test` と同じ整合性契約）。
     pub fn hit_region(
         &self,
@@ -549,7 +549,7 @@ impl<S: 'static> Widget<S> for Menu<S> {
 
     /// アプリ状態 `S` から開閉状態・選択中項目 index を読み取り `cached_open` /
     /// `cached_selected` を更新する（reconcile フェーズ）。範囲外 index は
-    /// [`clamp_selected`] により安全側で `None` へフォールバックする。開閉遷移も
+    /// `clamp_selected` により安全側で `None` へフォールバックする。開閉遷移も
     /// あわせて検知し、開→閉で `focused_item` / `press_region` をクリア、閉→開で
     /// `focused_item` を `cached_selected.unwrap_or(0)` へ初期化する（モジュール doc
     /// 「状態・イベント処理」参照、`DialogWidget::sync_from_state` の遷移リセットと
@@ -577,7 +577,7 @@ impl<S: 'static> Widget<S> for Menu<S> {
     }
 
     /// 閉状態はトリガー矩形のみ、開状態はトリガー + ポップアップの合計寸法を返す
-    /// （[`Self::trigger_size`] / [`Self::open_total_size`] 参照）。`hit_test` へ
+    /// （`Self::trigger_size` / `Self::open_total_size` 参照）。`hit_test` へ
     /// 渡される確定寸法の根拠と一致させる（モジュール doc の整合性契約）。
     ///
     /// 非有限値・負値は安全側（`0.0`）へ丸める（OWASP A04 相当の数値健全性対策）。
@@ -609,7 +609,7 @@ impl<S: 'static> Widget<S> for Menu<S> {
     }
 
     /// 閉状態はトリガー矩形のみ、開状態はトリガー + ポップアップ（縦積みの合計領域）を
-    /// 対象とする。対象領域は [`Self::trigger_size`] / [`Self::open_total_size`] へ
+    /// 対象とする。対象領域は `Self::trigger_size` / `Self::open_total_size` へ
     /// 集約し、`measure` が返す確定寸法と一致させる（モジュール doc の整合性契約）。
     /// 渡される `size` が `measure` の戻り値とは限らない（レイアウトエンジンが
     /// ビューポート全域を渡す）ため、ここでも対象領域を限定する。

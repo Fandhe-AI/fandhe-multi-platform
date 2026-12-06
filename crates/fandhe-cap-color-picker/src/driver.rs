@@ -5,9 +5,9 @@
 //!
 //! # dispatch
 //!
-//! - macOS・iOS: コールバック型。pull 型 `bridge`（`RequestSlot` の facade）と [`drive_callback`]。
+//! - macOS・iOS: コールバック型。pull 型 `bridge`（`RequestSlot` の facade）と `drive_callback`。
 //!   OS 別の `present` は macOS が `macos.rs`、iOS が `ios.rs`
-//! - Windows: `ColorPicker` トレイトを UI スレッドで同期に呼ぶ [`drive`]（`windows.rs`、
+//! - Windows: `ColorPicker` トレイトを UI スレッドで同期に呼ぶ `drive`（`windows.rs`、
 //!   print と同じ同期モーダル）
 //! - Android・Linux: `UnsupportedColorPicker` で `Unsupported` を画面へ出す（成功にしない）
 //! - Web（wasm32）: 公開入口の

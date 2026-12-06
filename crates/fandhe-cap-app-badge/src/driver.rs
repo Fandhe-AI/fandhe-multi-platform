@@ -4,12 +4,12 @@
 //! 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、`fandhe-cap-photo-library` の `driver.rs`
 //! と同型）。契約と守る範囲は `fandhe_cap_app_badge` のモジュール doc を参照。
 //!
-//! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot`
+//! - iOS / Android: コールバック型のため pull 型 `bridge`（`RequestSlot`
 //!   の facade）で毎フレーム `drive_callback` が結果を反映する。画面の外の入口（同期の [`platform_app_badge`] と
 //!   打ち切れる [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`]）も同じ slot を使う。
 //! - Web（wasm32）: [`begin_app_badge`] 系の wasm32 分岐と DOM 出力の画面用の同名の wasm32 版 `app_badge_set_effect`
 //!   （`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う。`setAppBadge` の呼び出しは `web.rs`
-//! - macOS / Windows / それ以外: [`AppBadge`] を UI スレッドで同期に呼ぶ。Linux は
+//! - macOS / Windows / それ以外: `AppBadge` を UI スレッドで同期に呼ぶ。Linux は
 //!   `UnsupportedAppBadge` で「非対応」を表示する
 
 use crate::contract::{BadgeOutcome, BadgeValue};
@@ -305,7 +305,7 @@ fn drive(
     }));
 }
 
-/// OS 別の [`AppBadge`] 実装を返す（画面の状態型に依存しない入口、`docs/architecture/consumer-app-structure.md` §8.2）。
+/// OS 別の `AppBadge` 実装を返す（画面の状態型に依存しない入口、`docs/architecture/consumer-app-structure.md` §8.2）。
 /// iOS / Android はコールバック型のため、`set` は OS の完了（許可ダイアログの応答を含む）まで待つ（期限は置かない。
 /// 推測の期限で失敗にすると、後から設定が効くため）。UI スレッド（iOS / Android のメイン）から呼ばない。
 /// 待ちを打ち切りたいときは [`begin_app_badge`] / [`poll_app_badge`] / [`discard_app_badge`] を使う。

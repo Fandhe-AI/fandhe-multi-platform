@@ -2,7 +2,7 @@
 //! （REQ-21 / TASK-21.4）。macOS・iOS は CoreBluetooth の `CBPeripheralManager`（`apple`、iOS は `ios` から委譲）、
 //! Windows は WinRT の GATT サーバー、Android は `BluetoothLeAdvertiser` と `BluetoothGattServer`。Web は対象外。
 //! `fandhe-gallery` の画面登録から effect `ble_peripheral_effect` が呼ばれる。終了時の停止（[`shutdown`]）・画面の破棄で画面が始めた
-//! 公開だけを止める処理・Activity 再生成時の通知先の破棄（Android の [`reset_pending_tracking`]）は、
+//! 公開だけを止める処理・Activity 再生成時の通知先の破棄（Android の `reset_pending_tracking`）は、
 //! 登録表（`fandhe_runtime::teardown`）から呼ばれる。
 //!
 //! 守る範囲: 公開の開始・停止を 1 本の順序にすること、嘘の成功を出さないこと、失敗経路を含む資源の解放（未解放は `stop` で回収し直せる）。
@@ -28,8 +28,6 @@ mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 // OS 実装（`apple.rs` 等）が crate 直下の名前で使うドライバ内の共有の状態・関数。
 #[allow(unused_imports)]

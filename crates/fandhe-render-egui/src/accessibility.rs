@@ -92,7 +92,7 @@ fn has_click_action(role: AccessibilityRole) -> bool {
 
 /// ロール・アクセシブルネーム・インタラクション状態から `accesskit::Node` を構築する。
 ///
-/// `label` は [`fandhe_core::ui::widget::Widget::accessibility_label`] が返す値を
+/// `label` は `fandhe_core::ui::widget::Widget::accessibility_label` が返す値を
 /// そのまま渡す想定（画面上に既に表示されているラベル文字列のみを運ぶ契約、
 /// OWASP A03 対策・`.claude/rules/security.md` 準拠）。`interaction.disabled` を
 /// `Node::set_disabled` へ反映し、操作可能ロールには `Action::Focus`（および

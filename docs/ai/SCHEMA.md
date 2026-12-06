@@ -1606,7 +1606,7 @@ crates/fandhe-core/examples/<name>.rs          # ヘッドレス動作確認（�
 crates/fandhe-core/tests/<name>.rs             # 結合テスト（パターン 7 の方針で書く）
 ```
 
-`crates/fandhe-core/src/ui/mod.rs` は 600 行超で大半がドキュメンテーションコメントのため、
+`crates/fandhe-core/src/ui/mod.rs` は大半がドキュメンテーションコメントのため、
 **手を入れない**。代わりに新設した `crates/fandhe-core/src/screens/mod.rs`
 （登録した画面を切り替えて起動するための置き場、冒頭にモジュールの役割を説明する
 ドキュメンテーションコメントを持つ）へ `pub mod <name>;` を 1 行足す。既存内容を一切

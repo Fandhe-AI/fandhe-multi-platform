@@ -7,9 +7,9 @@
 //!
 //! 広告は OS のスレッドから非同期に届き、完了も非同期のため、`BluetoothLe` トレイトを
 //! 通さずコアの状態機械へ直接書き戻す（`fandhe-cap-biometric-auth` の `driver.rs` /
-//! `fandhe-cap-speech-recognition` の `driver.rs` と同型。[`bridge`] は `RequestSlot` の facade）。
-//! OS 側は [`OBSERVED`]（観測バッファ）へ [`Observer::observe`] で広告を足し、終了時に
-//! [`finish`] を 1 回呼ぶ。バッファの照合・取り出しは 1 つのロックの内側で行い
+//! `fandhe-cap-speech-recognition` の `driver.rs` と同型。`bridge` は `RequestSlot` の facade）。
+//! OS 側は `OBSERVED`（観測バッファ）へ `Observer::observe` で広告を足し、終了時に
+//! `finish` を 1 回呼ぶ。バッファの照合・取り出しは 1 つのロックの内側で行い
 //! （`device-bridge-contracts.md` 2 節）、成功のときだけ `normalize_scan` を通して
 //! 契約の形（同一 id 統合・RSSI 降順・上限）にする。失敗時は部分結果を捨てる
 //! （同 6 節「嘘の成功」）。
@@ -25,7 +25,7 @@
 //!
 //! # Android
 //!
-//! iOS / macOS / Windows と同じ pull 型 [`bridge`] / [`OBSERVED`] を使う。Java 側
+//! iOS / macOS / Windows と同じ pull 型 `bridge` / `OBSERVED` を使う。Java 側
 //! （`BluetoothLeHelper.requestBleScan`）が `BluetoothLeScanner` を UI スレッド 1 本に集約して
 //! 動かし、広告ごとに `nativeOnBleScanResult`、終了時に 1 回 `nativeOnBleScanFinished`
 //! を呼ぶ（`crate::android`）。期限は `SCAN_DURATION_MS` を JNI 引数で渡し Java は
@@ -39,7 +39,7 @@
 //! # Web（wasm32）
 //!
 //! [`begin_bluetooth_le`] / [`poll_bluetooth_le`] / [`discard_bluetooth_le`] と、DOM 出力の画面用の同名の wasm32 版
-//! `ble_scan_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ [`bridge`] を使う（`contract` の「Web（wasm32）」）。
+//! `ble_scan_effect`（`fandhe_platform_web::Applier` を受け取る）が同じ `bridge` を使う（`contract` の「Web（wasm32）」）。
 //! Web Bluetooth の呼び出しは本 crate の `web.rs`。選択ダイアログはページから
 //! 閉じられないため、[`stop_shared_scan`] は wasm32 では Web の要求に触れない。
 //!
@@ -711,7 +711,7 @@ pub fn reset_pending_tracking() {
 /// `onResume` 待ちの開始・要求の追跡を取り消すので、権限ダイアログの後に許可されても古い要求の走査は始まらない。
 ///
 /// OS 側コールバックが取るロック（観測バッファ・待ち手・受け口）は握ったまま OS の停止を呼ばない
-/// （`device-bridge-contracts.md` 11 節）。無効化も OS 側の停止も [`START`] の内側で行う。iOS / macOS の停止は専用キューへの同期ディスパッチで
+/// （`device-bridge-contracts.md` 11 節）。無効化も OS 側の停止も `START` の内側で行う。iOS / macOS の停止は専用キューへの同期ディスパッチで
 /// main を使わず、そのキューのコールバックも `START` を取らないためデッドロックしない。Windows の停止は
 /// 送信のみ。Android の取り消しは UI スレッドへ積むだけで Rust へ同期でコールバックしない（後に来る開始依頼と同じ
 /// キューに積むので、取り消しが次の要求を消さない）。いずれも利用者コードは走らない（待ち手の通知は別スレッドの `recv` が起こされるだけ）。

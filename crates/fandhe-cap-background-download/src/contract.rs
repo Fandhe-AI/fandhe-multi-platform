@@ -95,7 +95,7 @@ pub enum DownloadStatus {
 
 /// OS 管理のバックグラウンドダウンロード。
 pub trait BackgroundDownload: Send + Sync {
-    /// 転送を開始する（置き換え）。最初に [`crate::http::check_url`] を通し、前回のファイルを消す。
+    /// 転送を開始する（置き換え）。最初に `crate::http::check_url` を通し、前回のファイルを消す。
     fn start(&self, url: &str) -> Result<(), BackgroundDownloadError>;
     /// 転送を取り消し、途中まで落としたファイルと完了済みファイルを消す。冪等（何もなくても `Ok`）。
     fn cancel(&self) -> Result<(), BackgroundDownloadError>;
