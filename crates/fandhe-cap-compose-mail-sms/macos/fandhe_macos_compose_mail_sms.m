@@ -1,7 +1,7 @@
-// Phase 11 の拡充ループ（親 #1142）型サンプル「メール・SMS の作成」: macOS 実装（Issue #1384）。
+// 「メール・SMS の作成」: macOS 実装。
 // `NSWorkspace openURL:` で `mailto:` / `sms:` の URL を開き、既定のメール / メッセージアプリの
-// 作成画面を出す。添付付きのメールは `NSSharingService`（composeEmail）で To・件名・本文・添付を渡す
-// （Issue #1042）。権限は不要。
+// 作成画面を出す。添付付きのメールは `NSSharingService`（composeEmail）で To・件名・本文・添付を渡す。
+// 権限は不要。
 //
 // `crate::macos` から C ABI 経由で呼ばれる。
 // `build.rs` がコンパイルする。

@@ -1,4 +1,4 @@
-// iOS 向けメール・SMS 作成画面（Issue #1385）。`crate::ios` から
+// iOS 向けメール・SMS 作成画面。`crate::ios` から
 // 呼ばれ、MessageUI の作成画面を main queue で提示する。権限・Info.plist キーは不要。
 //
 // C ABI:
@@ -7,7 +7,7 @@
 //       const char *body, const uint8_t *att_data, size_t att_len, const char *att_mime,
 //       const char *att_name)
 //     to / cc / bcc は宛先を `\n` で連結した文字列（空文字列 = 宛先なし。SMS の cc / bcc は空）。
-//     att_* はメールの添付 1 件（Issue #32）。att_len == 0 は添付なし（att_data は NULL 可）。
+//     att_* はメールの添付 1 件。att_len == 0 は添付なし（att_data は NULL 可）。
 //     att_len > 0 で data / mime / name のいずれかが NULL、または SMS に添付があれば 1 を返す。
 //     添付は一時ファイルを作らず `addAttachmentData:` へ NSData で渡す。
 //     kind: 0 = メール、1 = SMS。戻り値: 0 = 受理（結果は後で非同期に届く）、

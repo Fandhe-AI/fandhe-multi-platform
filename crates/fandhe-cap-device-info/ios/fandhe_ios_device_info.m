@@ -1,4 +1,4 @@
-// 端末・OS 情報: iOS 実装（Issue #1305）。`NSProcessInfo` で OS の版と物理メモリを、
+// 端末・OS 情報: iOS 実装。`NSProcessInfo` で OS の版と物理メモリを、
 // `sysctlbyname("hw.machine")` で機種の型番（`iPhone16,1` 等）を、
 // `NSURLVolumeAvailableCapacityForImportantUsageKey` でホームのボリュームの空き容量
 // （OS の見積り）を同期で読む。Foundation のみで UIKit に触れないため main スレッド制約は無い。

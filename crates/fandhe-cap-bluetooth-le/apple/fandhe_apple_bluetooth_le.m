@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #1059）型サンプル「BLE スキャン」: macOS（Issue #1060）と
-// iOS（Issue #1061）の共用実装（`fandhe_apple_biometric.m` と同じ iOS/macOS 共用方針）。
+// 「BLE スキャン」: macOS と iOS の共用実装
+// （`fandhe_apple_biometric.m` と同じ iOS/macOS 共用方針）。
 // Foundation と CoreBluetooth だけを使い AppKit / UIKit は使わない。
 //
 // `src/apple.rs` から C ABI 経由で呼ばれる。
@@ -29,7 +29,7 @@
 // 使わない（main 側が取るロックとのデッドロックを避ける、`device-bridge-contracts.md`
 // 11 節）。セッション状態（g_*）への読み書きはすべてこのキュー上に閉じる。
 //
-// 背景遷移（iOS）: 失敗として扱わない（オーナー判断 10/5、`fandhe-device` の
+// 背景遷移（iOS）: 失敗として扱わない（`fandhe-device` の
 // `bluetooth_le` 契約）。監視も順序判定もせず、期限で通常どおり終了して届いた結果を成功で
 // 返す。背景中は OS が広告を間引くため件数が減りうる（既知の制約）。背景モードは宣言しない。
 //

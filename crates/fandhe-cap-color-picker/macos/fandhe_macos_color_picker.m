@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #184）: システムの色選択ダイアログ macOS 実装（Issue #941）。
+// システムの色選択ダイアログ: macOS 実装。
 // 共有の `NSColorPanel` を固定の初期色で開き、閉じた時点の色を sRGB に直して 0xRRGGBB の整数で Rust へ通知する。
 //
 // `crates/fandhe-cap-color-picker/src/macos.rs` から C ABI 経由で呼ばれる。

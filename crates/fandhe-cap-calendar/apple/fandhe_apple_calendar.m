@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #1118）型サンプル「予定の追加」: macOS 実装（Issue #1224）+
-// iOS 実装（Issue #1225、`EKEventEditViewController`）。iOS / macOS 共用ファイル
+// 「予定の追加」: macOS 実装 + iOS 実装（`EKEventEditViewController`）。
+// iOS / macOS 共用ファイル
 // （`fandhe_apple_share.m` と同じ分け方。`#if TARGET_OS_IPHONE` が iOS 側）。
 //
 // `crates/fandhe-cap-calendar/src/apple.rs` から C ABI 経由で呼ばれる。

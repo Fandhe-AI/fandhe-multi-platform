@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #184）: システムの色選択ダイアログ iOS 実装（Issue #942）。
+// システムの色選択ダイアログ: iOS 実装。
 // `UIColorPickerViewController`（supportsAlpha = NO）を固定の初期色で提示し、閉じた時点の色を
 // sRGB に直して 0xRRGGBB の整数で Rust へ通知する。
 //

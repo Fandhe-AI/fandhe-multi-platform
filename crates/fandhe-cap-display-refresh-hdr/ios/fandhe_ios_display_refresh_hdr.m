@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #177）型サンプル「画面のリフレッシュレート・HDR・広色域」:
-// iOS 実装（Issue #871）。アプリの窓がある画面 1 枚について、最大 Hz
+// 「画面のリフレッシュレート・HDR・広色域」:
+// iOS 実装。アプリの窓がある画面 1 枚について、最大 Hz
 // （UIScreen.maximumFramesPerSecond）、HDR 用の headroom（UIScreen.potentialEDRHeadroom）、
 // 広色域（UITraitCollection.displayGamut）を同期で読む。
 // 今の Hz は CADisplayLink で毎フレーム観測しないと取れないため、読まず・推定しない。

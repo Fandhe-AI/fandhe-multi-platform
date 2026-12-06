@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #176）型サンプル「電話発信・地図など他アプリの起動」: macOS 実装（Issue #861）。
+// 「電話発信・地図など他アプリの起動」: macOS 実装。
 // `NSWorkspace openURL:` で固定の `tel:` / Apple 地図の URL を開き、既定のアプリに渡す。権限は不要。
 //
 // `crates/fandhe-cap-external-app-launch/src/macos.rs` から C ABI 経由で呼ばれる。

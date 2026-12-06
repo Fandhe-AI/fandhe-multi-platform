@@ -1,4 +1,4 @@
-// 「電話発信・地図など他アプリの起動」（親 #176、Issue #862）の iOS 実装。
+// 「電話発信・地図など他アプリの起動」の iOS 実装。
 // `UIApplication.openURL:options:completionHandler:` で固定の URL（`tel:` / Apple 地図の統一 URL）を開く。
 //
 // `crates/fandhe-cap-external-app-launch/src/ios.rs` から C ABI 経由で呼ばれる。

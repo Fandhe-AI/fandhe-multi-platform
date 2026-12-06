@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #148）型サンプル「画面のスポイト」: macOS 実装（Issue #762）。
+// 「画面のスポイト」: macOS 実装。
 // `NSColorSampler` で画面上の 1 点の色を拾い、sRGB に直して 0xRRGGBB の整数で Rust へ通知する。
 //
 // `crates/fandhe-cap-eye-dropper/src/macos.rs` から C ABI 経由で呼ばれる。

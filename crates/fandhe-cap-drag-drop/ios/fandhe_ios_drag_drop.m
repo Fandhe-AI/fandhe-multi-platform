@@ -1,6 +1,5 @@
-// Phase 11 の拡充ループ（親 #1013）型サンプル「ドラッグ & ドロップ」の iOS 実装
-// （Issue #1015、macOS/Windows 実装 #1014 の横展開）。受け取り側のみ（送り側は
-// 親 issue の方針でスコープ外、`fandhe-device` 側 doc 参照）。
+// 「ドラッグ & ドロップ」の iOS 実装。受け取り側のみ（送り側は
+// 方針としてスコープ外、`fandhe-device` 側 doc 参照）。
 //
 // `crates/fandhe-cap-drag-drop/src/ios.rs` から C ABI 経由で呼ばれる。
 // `UIDropInteraction`/`NSItemProvider` は Rust バインディングを持たないため、この 1
@@ -73,7 +72,7 @@ extern void fandhe_rust_drag_drop_item(uint64_t session, size_t index, int32_t c
                                         const uint8_t *_Nullable path_ptr, size_t path_len,
                                         const uint8_t *_Nullable name_ptr, size_t name_len);
 // ドラッグ & ドロップ画面が現在表示中か（`ios.rs::mark_active`/
-// `fandhe_rust_drag_drop_is_active` doc 参照、codex 指摘 #1019）。`UIDropInteraction`
+// `fandhe_rust_drag_drop_is_active` doc 参照）。`UIDropInteraction`
 // はウィンドウ全体へ一度取り付けたら取り外さないため、画面の有効期間はこの問い合わせで
 // 都度確認する（非表示中は 0）。
 extern int32_t fandhe_rust_drag_drop_is_active(void);
@@ -113,7 +112,7 @@ static NSArray<NSProgress *> *g_activeProgresses = nil;
 // `UIDropInteraction` はウィンドウ全体へ一度取り付けたきり取り外されないため
 // （モジュール冒頭コメント「ライフサイクル・登録トークン」参照）、ここで断らないと
 // 別画面表示中に受けたドロップが、後で本画面へ戻ったときの結果として誤って
-// 処理される（codex 指摘 #1019、契約表 1）。`canHandleSession:` で NO を返せば
+// 処理される（契約表 1）。`canHandleSession:` で NO を返せば
 // UIKit はこのセッションに対して以降の delegate 呼び出し（`sessionDidEnter:`/
 // `performDrop:` 等）を行わない契約（Apple ドキュメント）。
 - (BOOL)dropInteraction:(UIDropInteraction *)interaction canHandleSession:(id<UIDropSession>)session {
@@ -230,8 +229,8 @@ static void FandheReportDropItem(uint64_t sessionId, size_t index, NSURL *_Nulla
         return;
     }
 
-    // ドロップ元本来のファイル名（`itemProvider.suggestedName`）を優先する
-    // （codex 指摘、#1019）。取得できない場合のみ一時ファイル名へフォールバックする。
+    // ドロップ元本来のファイル名（`itemProvider.suggestedName`）を優先する。
+    // 取得できない場合のみ一時ファイル名へフォールバックする。
     NSString *displayName = suggestedName != nil ? suggestedName : url.lastPathComponent;
     NSData *nameData = [displayName dataUsingEncoding:NSUTF8StringEncoding];
     const uint8_t *namePtr = nameData != nil ? nameData.bytes : NULL;

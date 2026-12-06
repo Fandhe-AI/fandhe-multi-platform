@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1117）型サンプル「連絡先選択」: macOS（Issue #1220）+ iOS（Issue #1221）実装。
+// 「連絡先選択」: macOS + iOS 実装。
 //
 // `crates/fandhe-cap-contacts/src/apple.rs` から C ABI 経由で呼ばれる。
 // `build.rs` が macOS / iOS ターゲットで `cc` コンパイルし、
@@ -24,7 +24,7 @@
 // スレッド: 提示・static へのアクセスはすべて main queue に限る。許可の completion は任意
 // スレッドで届くため main queue へ戻してから続きを行う。
 //
-// iOS（#1221）: `CNContactPickerViewController` を最前面の VC から提示する（プロセス外で動く
+// iOS: `CNContactPickerViewController` を最前面の VC から提示する（プロセス外で動く
 // ため権限は不要。認可状態の確認・要求はせず code 2 も出さない。`NSContactsUsageDescription`
 // も足さない）。`contactPicker:didSelectContacts:`（複数形）は実装しない（実装すると複数選択
 // になる）。キャンセルボタンは `contactPickerDidCancel:`、スワイプ dismiss は

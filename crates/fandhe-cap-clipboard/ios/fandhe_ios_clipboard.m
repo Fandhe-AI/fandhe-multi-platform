@@ -1,4 +1,4 @@
-// Phase 11（親 #858）型サンプル「クリップボード」: iOS 側の実実装（Issue #859）。
+// 「クリップボード」: iOS 側の実実装。
 //
 // `crates/fandhe-cap-clipboard/src/ios.rs`（`IosClipboard`）から C ABI 経由で
 // 呼ばれる。`UIPasteboard` は Rust バインディングを持たないため、この 1 ファイルの
@@ -16,9 +16,9 @@
 //     out 引数は書き換えない）。
 //
 //     長さを別途返すのは、埋め込み NUL を含む文字列で `strlen` が途中までしか数えず、
-//     Rust 側が黙って切り詰めた結果を「成功」として返していたため（codex-review 指摘
-//     P1、PR #860）。長さを渡せば Rust 側が全バイトを検査でき、書き込み側
-//     （`CString::new` が内部 NUL を弾く）と同じ判定へ揃えられる。
+//     Rust 側が黙って切り詰めた結果を「成功」として返すのを防ぐため。長さを渡せば
+//     Rust 側が全バイトを検査でき、書き込み側（`CString::new` が内部 NUL を弾く）と
+//     同じ判定へ揃えられる。
 //   fandhe_ios_clipboard_write(text) -> 0 で成功。`text` は NUL 終端の UTF-8 で、
 //     本関数はコピーを取るため呼び出し後に Rust 側が解放してよい。
 //     2 = 内部エラー（NULL 引数・UTF-8 として解釈できない）。
