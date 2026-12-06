@@ -3,7 +3,7 @@
 //! 選ばせた画像 1 枚を [`BarcodeReader`] で読んで `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の
 //! `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
 //!
-//! 契約（結果の形・失敗の区別・守る範囲）の SSOT は [`crate::contract`]。
+//! 契約（結果の形・失敗の区別・守る範囲）の SSOT は `crate::contract`。
 //!
 //! # Web（wasm32）
 //!

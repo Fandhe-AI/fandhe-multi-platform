@@ -414,7 +414,7 @@ impl<S: 'static> Widget<S> for ScrollViewWidget<S> {
     }
 
     /// `[Rect（ビューポート枠）]` を基本とし、オーバーフロー時のみスクロールバー
-    /// （トラック・サム）の `Rect` を追加する（モジュール doc §「Widget<S> 実装」参照）。
+    /// （トラック・サム）の `Rect` を追加する（モジュール doc §「`Widget<S>` 実装」参照）。
     fn paint(&self, _origin: (f32, f32), _size: Measurement) -> Vec<PaintCommand> {
         let mut commands = vec![PaintCommand::Rect];
         if self.overflows() {

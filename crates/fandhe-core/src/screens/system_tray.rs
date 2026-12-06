@@ -90,7 +90,7 @@ pub enum TrayPhase {
     Hiding,
 }
 
-/// [`fandhe_cap_system_tray::ShowOutcome`] と 1 対 1 対応するコア側の 2 値
+/// `fandhe_cap_system_tray::ShowOutcome` と 1 対 1 対応するコア側の 2 値
 /// （`fandhe-core` は `fandhe-device` に依存しないため、写像は機能 crate
 /// 側の責務、モジュール doc 参照）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +101,7 @@ pub enum ShowResult {
     AlreadyShown,
 }
 
-/// [`fandhe_cap_system_tray::HideOutcome`] と 1 対 1 対応するコア側の 2 値。
+/// `fandhe_cap_system_tray::HideOutcome` と 1 対 1 対応するコア側の 2 値。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HideResult {
     /// アイコンを削除した。

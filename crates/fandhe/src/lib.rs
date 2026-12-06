@@ -86,7 +86,6 @@ pub use fandhe_macros::main;
 #[doc = include_str!("../../../skills/fandhe-app/reference.md")]
 mod reference_md {}
 
-/// `#[fandhe::main]` が生成するコードから呼ぶ各 OS の入口。利用者は直接使わない（互換を保証しない）。
 #[cfg(feature = "egui")]
 #[doc(hidden)]
 #[path = "entry/mod.rs"]

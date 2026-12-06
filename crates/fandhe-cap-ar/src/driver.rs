@@ -44,7 +44,7 @@ use fandhe_core::screens::ar_show::{
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_device::camera_preview_stream::{PREVIEW_MAX_SIDE, ScaledFrame};
 #[cfg(not(target_arch = "wasm32"))]
-use fandhe_device::compass::WaitTracker;
+use fandhe_device::wait_tracker::WaitTracker;
 
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
@@ -330,7 +330,7 @@ fn paragraphs(s: &fandhe_core::screens::ar_show::ArShowState) -> Vec<String> {
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Debug, Default)]
 struct ScreenTick {
-    tracker: fandhe_device::compass::WaitTracker,
+    tracker: fandhe_device::wait_tracker::WaitTracker,
     /// 反映済みの可視復帰の回数。
     resume_seen: u64,
     /// 反映済みのブラウザ側の終了の回数。
@@ -572,7 +572,7 @@ mod tests {
     use super::*;
     use crate::contract::UnsupportedAr as Unsupported;
     use fandhe_core::screens::ar_show::{main_text, start, stop};
-    use fandhe_device::compass::NO_READING_TIMEOUT_MS;
+    use fandhe_device::wait_tracker::NO_READING_TIMEOUT_MS;
     use std::sync::Mutex as StdMutex;
     use std::sync::atomic::AtomicUsize;
     use std::time::Duration;

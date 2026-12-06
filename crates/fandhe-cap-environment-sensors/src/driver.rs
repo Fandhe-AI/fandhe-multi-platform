@@ -32,7 +32,7 @@ use fandhe_core::screens::environment_sensors_show::{
     SensorView, apply_failure, apply_reading, display_equal,
 };
 
-use fandhe_device::compass::WaitTracker;
+use fandhe_device::wait_tracker::WaitTracker;
 use fandhe_runtime::CompletionSender;
 
 /// 現在のプラットフォームに応じた実装を返す（プロセスで 1 個。購読を二重に作らないため

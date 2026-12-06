@@ -23,7 +23,7 @@
 //! # 対応 OS と Web
 //!
 //! macOS・Windows・iOS・Android 以外は [`crate::contract::UnsupportedBackgroundTask`]
-//! 固定（`Unsupported` は画面側で固定文言へ畳む、[`to_message`]）。
+//! 固定（`Unsupported` は画面側で固定文言へ畳む、`to_message`）。
 //! Web は [`platform_background_task`] の wasm32 分岐が本 crate の `web.rs` の実装を返す。
 //! DOM 出力の画面は同名の wasm32 版 `background_task_effect`（`fandhe_platform_web::Applier` を受け取る）が動かす。
 //! ネイティブ版の effect は `std::thread::spawn` を使うため wasm32 では外す（`contract` の「Web（wasm32）」）。
@@ -108,13 +108,13 @@ pub(crate) fn submit_code_to_result(code: i32) -> Result<(), BackgroundTaskError
 }
 
 /// 現在のプラットフォームに応じた `BackgroundTask` 実装を返す。macOS は
-/// [`crate::macos::MacBackgroundTask`]（初期化失敗時は
+/// `crate::macos::MacBackgroundTask`（初期化失敗時は
 /// `UnsupportedBackgroundTask` へ、ダミーの成功実装へは倒さない。
 /// `device-bridge-contracts.md`「6. 嘘の成功」参照）。Windows は
-/// [`crate::windows::WindowsBackgroundTask`]（同じく初期化失敗時は
+/// `crate::windows::WindowsBackgroundTask`（同じく初期化失敗時は
 /// `UnsupportedBackgroundTask` へ。構築時に COM は呼ばないため、保存先の解決（`data_dir()`）の失敗のみがここで倒す対象）。iOS は
-/// [`crate::ios::IosBackgroundTask`]、Android は
-/// [`crate::android::AndroidBackgroundTask`]（初期化失敗時は同様）。
+/// `crate::ios::IosBackgroundTask`、Android は
+/// `crate::android::AndroidBackgroundTask`（初期化失敗時は同様）。
 /// Web（wasm32）は `crate::web::WebBackgroundTask`（`contract` の「Web（wasm32）」）。それ以外は `UnsupportedBackgroundTask`。
 pub fn platform_background_task() -> Arc<dyn BackgroundTask> {
     #[cfg(target_os = "macos")]

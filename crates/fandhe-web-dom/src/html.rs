@@ -7,8 +7,8 @@
 //!
 //! `Node::Text` / `TextField::label` / `get(state)` の戻り値等、外部由来になり得る
 //! 文字列がテキストコンテンツ・属性値としてそのまま HTML へ展開される経路のため、
-//! [`escape_html`] を必ず経由する（テキスト・属性値のいずれもエスケープする）。
-//! `set_text_content` / `set_attribute` のみを使う wasm32 側の [`super::mount`] とは異なり、
+//! `escape_html` を必ず経由する（テキスト・属性値のいずれもエスケープする）。
+//! `set_text_content` / `set_attribute` のみを使う wasm32 側の `super::mount` とは異なり、
 //! 本モジュールは文字列連結で HTML を組み立てるため、エスケープ漏れが直接 XSS に
 //! つながる。エスケープ漏れをリグレッション検知するテストを本ファイル末尾に固定化する。
 
@@ -34,7 +34,7 @@ fn escape_html(input: &str) -> String {
 }
 
 /// `dom` を HTML 文字列へシリアライズする。テキスト・属性値はいずれも
-/// [`escape_html`] を経由するため、`Node::Text` 等に由来する文字列が
+/// `escape_html` を経由するため、`Node::Text` 等に由来する文字列が
 /// HTML タグ・属性として解釈されることはない（A03 対策）。
 pub fn to_html(dom: &DomNode) -> String {
     let mut out = String::new();

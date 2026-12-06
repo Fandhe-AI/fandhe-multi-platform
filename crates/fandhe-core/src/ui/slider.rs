@@ -225,7 +225,7 @@ impl<S> Slider<S> {
     ///
     /// `step <= 0.0` または非有限値（NaN/inf）は無視して連続値（`None`）のまま扱う
     /// （安全側の判断）。設定した `step` は [`Self::press`] / [`Self::drag`] が呼ぶ
-    /// [`Self::point_to_value`] 経由で [`Self::snap_to_step`] のスナップ間隔として使用する。
+    /// `Self::point_to_value` 経由で `Self::snap_to_step` のスナップ間隔として使用する。
     pub fn with_step(mut self, step: f32) -> Self {
         self.step = normalize_step(step);
         self
@@ -357,7 +357,7 @@ impl<S> Slider<S> {
     /// まずウィジェット全体（トラック・ギャップ・ラベルを含む）に対して行い（`disabled`
     /// 中は開始しない、安全側の判断）、ホバー/フォーカス相当の `InteractionState::apply`
     /// は常に適用する。一方でドラッグ開始・jump-to-click は「トラック本体（`[origin.0,
-    /// origin.0 + effective_track_width]`、[`Self::point_to_value`] と同じ実効幅）」に
+    /// origin.0 + effective_track_width]`、`Self::point_to_value` と同じ実効幅）」に
     /// 押下位置が収まっている場合のみ行う。`point_to_value` はトラック外の X 座標も
     /// `[0.0, 1.0]` へクランプして返すため、トラック内判定を挟まないと隙間やラベルの
     /// クリックでプレビュー値が `max` へ飛ぶ。右端は閉区間（`<=`）とし、トラック
@@ -492,7 +492,7 @@ impl<S> Slider<S> {
     /// `Event::ButtonClicked` を返す（境界（`min`/`max`）到達後の冗長な
     /// `Increase`/`Decrease` はイベントを発火しない）。
     ///
-    /// 値が変化してコミットする場合は進行中の `drag`（[`DragState`]）を破棄する。
+    /// 値が変化してコミットする場合は進行中の `drag`（`DragState`）を破棄する。
     /// キーボード操作は [`Self::press`] を経由しないため `drag` は既に `None` のはずだが、
     /// 万一ポインタドラッグ中に矢印キー等が割り込んだ場合、`drag` を残したままにすると
     /// 後続の [`Self::cancel_press`] や [`Self::set_disabled`] がここでコミット済みの値を
