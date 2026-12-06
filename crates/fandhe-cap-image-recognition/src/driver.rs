@@ -1,7 +1,7 @@
 //! 画像の文字認識の effect ドライバ（機能 crate `fandhe-cap-image-recognition` の中核）。`fandhe_core::screens::image_recognize`（端末依存ゼロ）の
 //! 要求を観測し、写真選択（`fandhe-cap-photo-picker`）で選ばせた画像 1 枚を [`TextRecognizer`] で OCR して `CompletionSender` 経由で結果を返す
 //! （`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から `fn(&S, &CompletionSender<S>)` として呼ばれる契約、`fandhe_runtime::EffectFn` 参照）。
-//! Web は対象外（対応表で `no`）。契約（結果の形・失敗の区別・守る範囲）の SSOT は [`crate::contract`]。
+//! Web は対象外（対応表で `no`）。契約（結果の形・失敗の区別・守る範囲）の SSOT は `crate::contract`。
 //!
 //! # OS 別の分担
 //!

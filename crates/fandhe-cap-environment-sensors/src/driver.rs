@@ -14,7 +14,7 @@
 //!
 //! 判定と状態更新は `DRIVER` のロックの内側で行い、経路はこのドライバ 1 本に集約する（契約表 2・11）。
 //!
-//! dispatch（[`implementation`]）: iOS・Android・Windows は `src/ios.rs`・`src/android.rs`・`src/windows.rs` の
+//! dispatch（`implementation`）: iOS・Android・Windows は `src/ios.rs`・`src/android.rs`・`src/windows.rs` の
 //! 各 OS 実装、macOS・Linux は `UnsupportedEnvironmentSensors` 固定。Web は対応表で `no` のため配線しない。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

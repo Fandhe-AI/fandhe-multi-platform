@@ -40,7 +40,7 @@ pub struct GamepadSnapshot {
     pub left_trigger: f32,
     /// 右トリガ（`0.0..=1.0`）。
     pub right_trigger: f32,
-    /// 押下中ボタンのビットマスク（[`BUTTON_*`](self) の OR 和）。未定義ビットは
+    /// 押下中ボタンのビットマスク（`BUTTON_*` の OR 和）。未定義ビットは
     /// [`pressed_labels`] が無視する。
     pub buttons: u16,
 }

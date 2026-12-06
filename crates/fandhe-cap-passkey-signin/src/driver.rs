@@ -1,21 +1,21 @@
 //! 型サンプル「パスキー・サインイン連携」の effect ドライバ。
 //! `fandhe_core::screens::passkey_signin`（端末依存ゼロ）の要求を観測し、`fandhe_cap_passkey_signin`
-//! の [`Passkey`] を呼んで結果を `CompletionSender` 経由で返す
+//! の `Passkey` を呼んで結果を `CompletionSender` 経由で返す
 //! （`screens/registry.rs` の `effect` 区画から呼ばれる契約）。契約と守る範囲は
 //! `fandhe_cap_passkey_signin` のモジュール doc を参照。
 //!
-//! - Windows: OS の UI はブロッキングのため、ワーカースレッドで [`Passkey::run`] を呼び、結果を
-//!   pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム反映する。実装は
+//! - Windows: OS の UI はブロッキングのため、ワーカースレッドで `Passkey::run` を呼び、結果を
+//!   pull 型 `bridge`（`RequestSlot` の facade）で毎フレーム反映する。実装は
 //!   `windows_passkey::implementation()`
 //! - Android: Credential Manager はコールバック型のため、`Passkey` trait は実装せず、
-//!   `android_passkey::begin` が JNI で依頼して結果を同じ [`bridge`] へ [`drive_callback`] が毎フレーム反映する。
+//!   `android_passkey::begin` が JNI で依頼して結果を同じ `bridge` へ `drive_callback` が毎フレーム反映する。
 //!   画面の外の入口（同期の [`platform_passkey_signin`] と打ち切れる [`begin_passkey_signin`] /
 //!   [`poll_passkey_signin`] / [`discard_passkey_signin`]）も同じ slot を使う
 //! - macOS / Linux / iOS: 対応表で保留または非対応のため、同期で `UnsupportedPasskey`
 //!   を呼び「使えない」を表示する
-//! - Web（wasm32）: WebAuthn は Promise を返すため [`Passkey`] は通らず、[`begin_passkey_signin`] 系の wasm32 分岐と
+//! - Web（wasm32）: WebAuthn は Promise を返すため `Passkey` は通らず、[`begin_passkey_signin`] 系の wasm32 分岐と
 //!   DOM 出力の画面用の同名の wasm32 版 `passkey_signin_effect`（`fandhe_platform_web::Applier` を受け取る）が
-//!   同じ [`bridge`] を共有する（`contract` の「Web（wasm32）」）。要求の発行は `web.rs`
+//!   同じ `bridge` を共有する（`contract` の「Web（wasm32）」）。要求の発行は `web.rs`
 
 use crate::contract::{PasskeyOp, PasskeyOutcome, PasskeySummary};
 use crate::error::PasskeySigninError;
@@ -26,7 +26,7 @@ use fandhe_core::screens::passkey_signin::{
 #[cfg(any(not(target_arch = "wasm32"), test))]
 use fandhe_runtime::CompletionSender;
 
-/// OS 別の [`Passkey`] 実装を返す（画面の状態型に依存しない入口、`docs/architecture/consumer-app-structure.md` §8.2）。
+/// OS 別の `Passkey` 実装を返す（画面の状態型に依存しない入口、`docs/architecture/consumer-app-structure.md` §8.2）。
 /// Android はコールバック型のため、`run` は Credential Manager の完了まで待つ（期限は置かない。OS の UI の応答待ちを
 /// 推測の期限で失敗にしない）。UI スレッドから呼ばない。待ちを打ち切りたいときは [`begin_passkey_signin`] /
 /// [`poll_passkey_signin`] / [`discard_passkey_signin`] を使う。同時に 1 件だけで、先行が終わるまで後から呼ぶと

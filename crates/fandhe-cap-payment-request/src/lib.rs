@@ -5,7 +5,7 @@
 //!
 //! 呼び出し元: 利用側（`fandhe-gallery` の `screens/registry.rs`）が [`payment_request_effect`] を画面
 //! （`fandhe_core::screens::payment_request`）の effect として登録し、Activity 再生成時は`android_main` が回す登録表（`fandhe_runtime::teardown`）が
-//! [`reset_pending_tracking`]（Android）を呼ぶ。`fandhe-web-dom` の DOM 出力の画面も同じ [`payment_request_effect`]（wasm32 版）を使う。
+//! `reset_pending_tracking`（Android）を呼ぶ。`fandhe-web-dom` の DOM 出力の画面も同じ [`payment_request_effect`]（wasm32 版）を使う。
 //! Web（Payment Request API）は `web.rs` が実装し、Promise を返すため [`start_payment_check`] / [`start_payment`] /
 //! [`poll_payment`] / [`discard_payment`] で使う（同期の `platform_payment_request()` は wasm32 でも `Unsupported`）。
 //! iOS・macOS は対応表で保留、Windows は非対応のため `Unsupported` 固定。egui・`fandhe-device` には依存しない。
@@ -20,8 +20,6 @@
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod android;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(any(target_arch = "wasm32", test))]

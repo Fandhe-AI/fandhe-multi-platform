@@ -7,20 +7,20 @@
 //!   同名の wasm32 版 `file_pick_effect`・`tsv_import_effect`（`fandhe_platform_web::Applier` を受け取る）が `web.rs` を使う。公開入口と画面は
 //!   slot を共有しない。[`platform_file_picker`] は wasm32 でも `Err` のまま。ネイティブ版の effect は wasm32 では外す（`contract` の「Web（wasm32）」）。
 //! - デスクトップ（macOS/Windows）: `NSOpenPanel`/`IFileOpenDialog` はメインスレッド必須かつ同期 API のため、呼ばれたスレッド（UI スレッド）で
-//!   `FilePicker::pick()` をブロッキング呼び出しし、同じ呼び出しの中で完了を送る（[`drive_with`]）。固定タイムアウトは掛けない。
+//!   `FilePicker::pick()` をブロッキング呼び出しし、同じ呼び出しの中で完了を送る（`drive_with`）。固定タイムアウトは掛けない。
 //! - iOS / Android: `FilePicker` トレイトを通らない。OS がコールバック型で、トレイト・ワーカースレッド・mailbox を挟むと再生成・プロセス死・
 //!   遅延配送で継ぎ目がずれるため。読み取り・8 MiB 判定・EOF・失敗の扱いは `fandhe_device::file_picker::read_picked` に一本化する。
-//! - pull 型: [`bridge`] は `RequestSlot` の facade で、sender も画面の `generation` も持たない。OS コールバックは結果を置くだけで、
-//!   反映は毎フレーム [`drive_mobile_with`] が **その時点の** `sender`/`state` で行う（`fandhe-cap-tilt-motion` と同じ）。Activity 再生成で
-//!   作り直されても「送ったが反映されない」は起きず、完了クロージャは反映を確認してから [`bridge::clear`] するため「キュー投入成功 ≠ 反映」の隙間も無い。`bridge::SLOT` は
+//! - pull 型: `bridge` は `RequestSlot` の facade で、sender も画面の `generation` も持たない。OS コールバックは結果を置くだけで、
+//!   反映は毎フレーム `drive_mobile_with` が **その時点の** `sender`/`state` で行う（`fandhe-cap-tilt-motion` と同じ）。Activity 再生成で
+//!   作り直されても「送ったが反映されない」は起きず、完了クロージャは反映を確認してから `bridge::clear` するため「キュー投入成功 ≠ 反映」の隙間も無い。`bridge::SLOT` は
 //!   `file_pick`・`tsv_import` の両 effect が共有する static で、画面は 1 プロセスに 1 つ（`FANDHE_PROXY_APP`）のため要求は混線しない。
 //!   `Outcome` を `PickedSummary` ではなく生の `Result<Option<Arc<PickedFile>>, FilePickerError>` に留めるのは、`tsv_import` が
-//!   バイト列を解析に使うため（要約は各画面の [`PickHooks::finish`] で行う）。
+//!   バイト列を解析に使うため（要約は各画面の `PickHooks::finish` で行う）。
 //! - 既知の制約: 固定タイムアウトを掛けないため、OS がコールバックしないケースは `Picking` のまま残る。
 //!   iOS のシーンの切断は `.m` が `UISceneDidDisconnectNotification` の観測で失敗として確定するので残らず（切断でピッカーが delegate を呼ばずに消える挙動は公式文書で未確認・実機でも未確認）、
 //!   残るのは UIKit が提示を捨ててコールバックが来ず、シーンも接続されたままの稀な場合と、提示先のシーンが特定できず切断で確定しない場合だけ（既知の天井、out-of-scope-tracking.md 対象外の設計上の割り切り）。
-//! - `PickHooks<S>`: [`drive_with`]/[`drive_mobile_with`] は画面状態 `S` へのアクセスを [`PickHooks<S>`]（関数ポインタの束）経由で行い、
-//!   Activity 再生成時の Restore 分岐（[`next_action`]）を画面ごとにコピーして契約表 1（ライフサイクル境界）が再発するのを防ぐ
+//! - `PickHooks<S>`: `drive_with`/`drive_mobile_with` は画面状態 `S` へのアクセスを `PickHooks<S>`（関数ポインタの束）経由で行い、
+//!   Activity 再生成時の Restore 分岐（`next_action`）を画面ごとにコピーして契約表 1（ライフサイクル境界）が再発するのを防ぐ
 //!   （`docs/architecture/device-bridge-contracts.md`）。trait にしないのは、新しい trait を作らない方針と紛らわしくならないため。
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]

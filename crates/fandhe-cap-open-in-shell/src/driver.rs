@@ -56,7 +56,7 @@ fn prepare_sample_file(base: &Path) -> Result<PathBuf, OpenInShellError> {
     prepare_sample_file_in(base, SAMPLE_DIR, SAMPLE_FILE, SAMPLE_CONTENT)
 }
 
-/// [`prepare_sample_file`] の本体。`base/<dir>/<file>` に `content` のサンプルを用意する。
+/// `prepare_sample_file` の本体。`base/<dir>/<file>` に `content` のサンプルを用意する。
 /// 同じ安全な作成処理（シンボリックリンク拒否・`create_new`）を recent-documents の driver からも
 /// 使うため括り出し、crate ルートから公開している（公開するのは関数だけで、検査は変えない）。
 pub fn prepare_sample_file_in(

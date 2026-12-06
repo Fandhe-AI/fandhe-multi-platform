@@ -1,12 +1,12 @@
 //! 型サンプル「写真の保存」の effect ドライバ。
 //! `fandhe_core::screens::photo_save`（端末依存ゼロ）の要求を観測し、アプリが生成した PNG
-//! （[`sample_png`]）を `fandhe_device::photo_library::PngImage` で検査してから OS へ渡し、
+//! （`sample_png`）を `fandhe_device::photo_library::PngImage` で検査してから OS へ渡し、
 //! 結果を `CompletionSender` 経由で返す（`screens/registry.rs` の `effect` 区画から呼ばれる契約、
 //! `fandhe-cap-calendar` の driver と同型）。契約と守る範囲は `crate::contract` の
 //! モジュール doc を参照。
 //!
-//! - macOS / iOS / Android: コールバック型のため pull 型 [`bridge`]
-//!   （`RequestSlot` の facade）で毎フレーム [`drive_callback`] が結果を反映する。
+//! - macOS / iOS / Android: コールバック型のため pull 型 `bridge`
+//!   （`RequestSlot` の facade）で毎フレーム `drive_callback` が結果を反映する。
 //!   Android は API 28 以下のみ `Unsupported` を返す
 //! - Windows / それ以外: [`PhotoLibrary`] を同期に呼ぶ。Windows は Pictures フォルダへ
 //!   書き、Linux は `UnsupportedPhotoLibrary` で「非対応」を表示する

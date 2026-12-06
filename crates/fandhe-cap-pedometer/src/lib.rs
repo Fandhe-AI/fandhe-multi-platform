@@ -17,8 +17,6 @@
 #![cfg_attr(any(target_os = "android", target_os = "ios"), deny(unsafe_code))]
 
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 // OS 別の実体。ホストのテストでも写像（純関数）を検査するため `test` でも載せる。
 #[cfg(any(target_os = "android", test))]
