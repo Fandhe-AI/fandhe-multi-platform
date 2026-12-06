@@ -360,7 +360,7 @@ pub fn begin_photo_pick() -> Result<u64, PhotoPickerError> {
 
 /// [`begin_photo_pick`] の結果を取り出す。届いていれば 1 度だけ `Some`、未着・旧 id・公開入口でない id・取り出し済みは `None`。
 ///
-/// 結果は 3 値: 選択 `Ok(PickedPhoto)`（[`validate_photo`] 済み。復号できることは保証しない）、キャンセル `Err(Cancelled)`
+/// 結果は 3 値: 選択 `Ok(PickedPhoto)`（`validate_photo` 済み。復号できることは保証しない）、キャンセル `Err(Cancelled)`
 /// （失敗として見せない）、失敗 `Err`（上限超過は `InvalidInput`、形式不明・変換失敗・提示失敗・busy は `Internal`）。
 /// slot の要求が失われたとき（reset 等）は、1 度だけ `Err(Internal("photo_picker lost"))` を返し、以後は `None`。
 /// 並行して同じ id を poll しても、結果と喪失が二重に返ることはない。iOS・Android・Web 以外では常に `None`。

@@ -4,8 +4,8 @@
 //! （`screens/registry.rs` の `effect` 区画から呼ばれる契約）。契約と守る範囲は
 //! `contract.rs` のモジュール doc を参照。
 //!
-//! - Android: コールバック型のため pull 型 [`bridge`]
-//!   （`RequestSlot` の facade）で毎フレーム [`drive_callback`] が結果を反映する。
+//! - Android: コールバック型のため pull 型 `bridge`
+//!   （`RequestSlot` の facade）で毎フレーム `drive_callback` が結果を反映する。
 //!   `android_payment_request::begin` が Google Pay API（TEST）を JNI で呼ぶ
 //! - それ以外のネイティブ（macOS・Linux・Windows・iOS）は対応表で保留または非対応のため、同期で
 //!   [`UnsupportedPaymentSheet`] を呼び「使えない」を表示する

@@ -6,7 +6,7 @@
 //! モジュール doc を参照。
 //!
 //! - Windows: [`OpenSystemSettings`] を UI スレッドで同期に呼ぶ
-//! - iOS / Android: コールバック型のため pull 型 [`bridge`]（`RequestSlot` の facade）で毎フレーム
+//! - iOS / Android: コールバック型のため pull 型 `bridge`（`RequestSlot` の facade）で毎フレーム
 //!   `drive_callback` が結果を反映する。OS 別の実装は `ios.rs` / `android.rs`
 //! - macOS・Linux・それ以外: `UnsupportedOpenSystemSettings` で「非対応」を表示する（Web は対象外）
 

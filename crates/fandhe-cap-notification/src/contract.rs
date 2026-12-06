@@ -80,8 +80,8 @@ impl NotificationRequest {
     /// `title`・`body` を検証して構築する。
     ///
     /// - `title`: trim 後に空なら `InvalidInput("notification title")`。NUL 混入・
-    ///   [`TITLE_MAX_LEN`] 超過も同様
-    /// - `body`: 空でもよい（trim 後の空判定はしない）。NUL 混入・[`BODY_MAX_LEN`]
+    ///   `TITLE_MAX_LEN` 超過も同様
+    /// - `body`: 空でもよい（trim 後の空判定はしない）。NUL 混入・`BODY_MAX_LEN`
     ///   超過は `InvalidInput("notification body")`
     /// - 値は trim せずそのまま保持する（`device-bridge-contracts.md` の「8. 秘密値」の
     ///   「入力どおりに保存する」方針を通知文にも適用する）
