@@ -15,7 +15,7 @@ pub enum CameraError {
     NoCamera,
     /// 他のアプリ・タブが使っている（`NotReadableError`・`TrackStartError`）。
     InUse,
-    /// この環境では使えない。[`open_camera`] が同期で返すときは secure context でない・
+    /// この環境では使えない。`open_camera` が同期で返すときは secure context でない・
     /// `getUserMedia` が無いこと、`Future` が返すときは `NotSupportedError`・`SecurityError` を表す。
     Unsupported,
     /// それ以外（`name` が無い・未知の `name`・ストリームや `<video>` を作れない）。

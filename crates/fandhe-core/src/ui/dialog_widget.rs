@@ -416,7 +416,7 @@ impl<S> DialogWidget<S> {
     /// ポインタ座標がダイアログのどの領域上にあるかを解決する（モジュール doc 参照）。
     ///
     /// 非有限座標・閉状態は安全側の [`DialogHitRegion::Outside`] を返す。
-    /// パネル・スクリムの寸法は [`Self::panel_size`] / [`normalize_non_negative_finite`]
+    /// パネル・スクリムの寸法は `Self::panel_size` / `normalize_non_negative_finite`
     /// により非有限値・負値を `0.0` へ丸めた上で判定するため、不正なサイズ通知を
     /// 受けても panic せず「常に非ヒット」に収束する。
     pub fn hit_region(
@@ -601,7 +601,7 @@ impl<S: 'static> Widget<S> for DialogWidget<S> {
 
     /// 閉状態はゼロ寸法（存在しないものとして扱う、`dialog::Dialog::measure`（S46）と
     /// 同じ契約）。開状態は modal か否かで異なる（`dialog::Dialog` モジュール doc 参照）:
-    /// modal は正規化した `available` をそのまま返し、非 modal は [`Self::panel_size`]
+    /// modal は正規化した `available` をそのまま返し、非 modal は `Self::panel_size`
     /// を返す。
     fn measure(&self, available: Measurement) -> Measurement {
         if !self.cached_open {
@@ -644,7 +644,7 @@ impl<S: 'static> Widget<S> for DialogWidget<S> {
     }
 
     /// 閉状態は常に `false`（存在しないものとして扱う）。開状態は modal 時 `size` 全域
-    /// （スクリムを含む＝背景クリック捕捉）、非 modal 時は [`Self::panel_size`] の矩形の
+    /// （スクリムを含む＝背景クリック捕捉）、非 modal 時は `Self::panel_size` の矩形の
     /// みを対象とする。`interaction.disabled` の間は常に `false` を返す
     /// （先行ウィジェットと同じ安全側の判断）。
     ///

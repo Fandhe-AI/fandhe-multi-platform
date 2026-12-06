@@ -8,7 +8,7 @@
 //!
 //! # 依存方向と起動前の登録
 //!
-//! iOS は `fandhe-platform-apple` の application delegate に背景 session の受け手を登録する（[`register`]）。`fandhe-gallery` の `main` が
+//! iOS は `fandhe-platform-apple` の application delegate に背景 session の受け手を登録する（`register`）。`fandhe-gallery` の `main` が
 //! `UIApplicationMain` より前に呼ぶ（relaunch の完了通知は起動と同じターンで届くため）。Android は `BackgroundDownloadHelper` の static
 //! メソッドを JNI で呼び、利用者の `MainActivity` に受け口は要らない（provider も作らない。状態は SharedPreferences の現在の id だけ）。
 //!
@@ -41,8 +41,6 @@ mod android;
 #[cfg(any(target_os = "ios", target_os = "macos", test))]
 mod apple;
 mod contract;
-/// 画面の状態型（`fandhe_core::screens`）とつなぐ effect ドライバ。カタログ（`fandhe-gallery`）が使い、
-/// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
 #[cfg(any(target_os = "ios", test))]

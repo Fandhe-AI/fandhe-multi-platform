@@ -11,17 +11,17 @@
 //! （Linux 等）は `UnsupportedAppLifecycle` 固定で、ダミーの成功実装へは倒さない。Web は
 //! [`platform_app_lifecycle`] の wasm32 分岐が `web.rs` の実装を返し、DOM 出力の画面用に同名の wasm32 版
 //! `app_lifecycle_show_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。Web の購読は本ファイルの
-//! 登録表を通らない。OS のコールバックは [`register`] で得た `id` を持ち、
-//! [`fire`] を呼ぶ。macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_app_lifecycle_fire` を使う。
+//! 登録表を通らない。OS のコールバックは `register` で得た `id` を持ち、
+//! `fire` を呼ぶ。macOS・iOS の `.m` は `extern "C"` の受け口 `fandhe_rust_app_lifecycle_fire` を使う。
 //!
 //! # 方式と並行性
 //!
-//! OS コールバックは出来事を受信順の列（[`ActiveSubscription::queue`]）へ積み、wake 用の空の完了を
+//! OS コールバックは出来事を受信順の列（`ActiveSubscription::queue`）へ積み、wake 用の空の完了を
 //! 1 件だけ送る（`pending` で畳む）。取り出し・記録・OS への問い直しは UI スレッドのこの effect が行い、
 //! 開始・停止・取り出しは全てこの 1 本に集約する（契約表 11）。共通コアは `fandhe-device` の型を持てず
-//! effect は `&S` しか受け取れないため、購読と記録は [`ACTIVE`] に置く。停止は guard の drop で、
+//! effect は `&S` しか受け取れないため、購読と記録は `ACTIVE` に置く。停止は guard の drop で、
 //! ロックの外で行う。画面破棄・終了時は `register_teardown` で登録した [`shutdown`] が外す。前面・見えているかは覚えず、出来事が届くたびに `read_current` で OS へ問い直す。
-//! iOS は入力が無いと egui が描画しないため、[`wake`] が `request_repaint` で次フレームを起こす（契約表 4）。
+//! iOS は入力が無いと egui が描画しないため、`wake` が `request_repaint` で次フレームを起こす（契約表 4）。
 //!
 //! エラー文言・ログに OS のコード・メッセージを出さない（security.md A09）。
 

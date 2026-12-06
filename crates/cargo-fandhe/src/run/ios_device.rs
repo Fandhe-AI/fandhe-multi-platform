@@ -16,7 +16,7 @@ use super::ios::{plist_dict, scan_top};
 use super::output_of;
 use crate::native::esc_xml;
 
-/// 署名の入力。環境変数の観測は [`detect_signing`] だけが行う。
+/// 署名の入力。環境変数の観測は `detect_signing` だけが行う。
 #[derive(Clone, Debug, Default)]
 pub struct Signing {
     /// `FANDHE_IOS_CODESIGN_IDENTITY`（未設定・空・UTF-8 でなければ `None`）。codesign の `--sign` に渡す。

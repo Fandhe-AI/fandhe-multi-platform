@@ -5,8 +5,8 @@
 //!
 //! - デスクトップ（macOS・Windows・Linux）: [`run`]（glow）
 //! - iOS: [`run`]（wgpu / Metal、`ios.rs`）
-//! - Android: [`run_android`]（wgpu / Vulkan、`android.rs`）
-//! - Web: [`start_web`]（glow / WebGL2、`web.rs`）
+//! - Android: `run_android`（wgpu / Vulkan、`android.rs`）
+//! - Web: `start_web`（glow / WebGL2、`web.rs`）
 //!
 //! どの OS でも、利用者の関数（[`BuildFn`]）を起動時に 1 回だけ呼び、返した画面を最初に出す。画面の名前や
 //! 環境変数では選ばない（画面の登録表に依存しない）。選んだ端末機能の起動前の登録は `lifecycle.rs` が持つ。終了処理と
