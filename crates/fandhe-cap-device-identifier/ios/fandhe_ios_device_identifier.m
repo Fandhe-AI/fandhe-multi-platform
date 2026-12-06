@@ -1,4 +1,4 @@
-// アプリ・端末の識別子: iOS 実装（Issue #904、親 #181）。`UIDevice.currentDevice.identifierForVendor`
+// アプリ・端末の識別子: iOS 実装。`UIDevice.currentDevice.identifierForVendor`
 // （IDFV）を同期で 1 回読み、NUL 終端の UTF-8 として呼び出し元のバッファへ書く。
 // 広告 ID（IDFA）は読まず、権限・usage description・privacy manifest は要らない。
 //

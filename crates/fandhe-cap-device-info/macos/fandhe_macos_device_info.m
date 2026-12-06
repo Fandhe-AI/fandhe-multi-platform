@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #1131）型サンプル「端末・OS 情報」: macOS 実装（Issue #1304）。
+// 「端末・OS 情報」: macOS 実装。
 // `NSProcessInfo` で OS の版と物理メモリを、`sysctlbyname("hw.model")` で機種の型番を、
 // `NSURLVolumeAvailableCapacityForImportantUsageKey` でホームのボリュームの空き容量（OS の
 // 見積り）を同期で読む。個体識別子（`hw.uuid`・シリアル）は読まない。

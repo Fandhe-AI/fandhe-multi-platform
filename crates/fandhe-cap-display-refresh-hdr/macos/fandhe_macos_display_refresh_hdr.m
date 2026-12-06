@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #177）型サンプル「画面のリフレッシュレート・HDR・広色域」:
-// macOS 実装（Issue #870）。アプリの窓がある画面 1 枚について、最大 Hz
+// 「画面のリフレッシュレート・HDR・広色域」:
+// macOS 実装。アプリの窓がある画面 1 枚について、最大 Hz
 // （NSScreen.maximumFramesPerSecond、12.0+）、今の Hz（CGDisplayModeGetRefreshRate）、HDR 用の
 // headroom（maximumPotentialExtendedDynamicRangeColorComponentValue）、広色域
 // （canRepresentDisplayGamut:NSDisplayGamutP3）を同期で読む。

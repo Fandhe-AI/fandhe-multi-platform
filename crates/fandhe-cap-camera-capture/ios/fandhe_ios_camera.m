@@ -1,4 +1,4 @@
-// Phase 8（端末機能の型検証、Issue #751）: iOS 側の実カメラ実装。
+// iOS 側の実カメラ実装。
 //
 // `crates/fandhe-cap-camera-capture/src/ios.rs`（`IosCamera`）から C ABI 経由で
 // 呼ばれる。UIKit（`UIImagePickerController`）・AVFoundation（権限確認）は Rust
@@ -32,7 +32,7 @@
 // インスタンス単位のロックへ拡張する）。
 static atomic_flag g_capture_in_flight = ATOMIC_FLAG_INIT;
 
-// delegate/completion が一切呼ばれないまま停止する経路（Bugbot 指摘: 提示失敗時に
+// delegate/completion が一切呼ばれないまま停止する経路（提示失敗時に
 // dispatch_semaphore_wait が無期限ブロックし続ける）への最終防衛線。Android 側
 // `CaptureMailbox` の待ち上限（本 crate の `src/android.rs` の `CAPTURE_TIMEOUT`）と同値に揃える。
 static const int64_t kFandheCameraCaptureTimeoutSeconds = 300;
@@ -64,11 +64,10 @@ static const int64_t kFandheCameraCaptureTimeoutSeconds = 300;
 }
 @end
 
-// `FandheTopmostViewController` は `fandhe_ios_common.h` へ移した（Issue #899 で
-// 3 箇所目の利用（共有シート）が出たため、`fandhe_ios_file_picker.m` の申し送り通り
-// 抽出。撮影 UI をそこから present するために使う（rootViewController 直下に別
-// モーダルが出ている状態でも壊れないようにするため。scene 非対応の winit 製アプリ
-// 向けフォールバックの詳細は `fandhe_ios_common.h` 側のコメント参照）。
+// `FandheTopmostViewController` は `fandhe_ios_common.h` にある。撮影 UI をそこから
+// present するために使う（rootViewController 直下に別モーダルが出ている状態でも
+// 壊れないようにするため。scene 非対応の winit 製アプリ向けフォールバックの詳細は
+// `fandhe_ios_common.h` 側のコメント参照）。
 
 // `UIImage` を長辺 `maxEdge` 以下へ縮小し、向きを正規化した RGBA8 バイト列を返す。
 // `UIGraphicsImageRenderer` は描画時に `imageOrientation` を適用するため、
@@ -119,9 +118,7 @@ static BOOL FandheEncodeImageRGBA(UIImage *image, uint32_t maxEdge, uint8_t *_Nu
     // CGBitmapContextCreate が確保するバッファは、UIKit の自動フリップ対象では
     // ないため、UIImage.CGImage を rect (0,0,w,h) へそのまま描画するだけで
     // バッファの row 0 が画像の視覚的な上端と一致する（ios.rs 側の契約）。
-    // CTM を反転させると出力画素が上下逆になるため、追加のフリップは行わない
-    // （PR #791 codex-review 指摘: 以前のフリップ追加は誤りで、上下反転を
-    // 引き起こしていた）。
+    // CTM を反転させると出力画素が上下逆になるため、追加のフリップは行わない。
     CGContextDrawImage(context, CGRectMake(0, 0, w, h), cgImage);
     CGContextRelease(context);
 
@@ -148,13 +145,12 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
     // 参照できるように保持しておく（下記 dispatch_semaphore_wait 参照）。
     __block UIImagePickerController *presentedPicker = nil;
     // delegate を保持する変数を関数スコープへ引き上げ、タイムアウト経路からも
-    // nil 化できるようにする（PR #791 コードレビュー指摘 2: 従来は
-    // presentPicker 内の __block 変数に閉じており、タイムアウト時に
-    // delegate ⇄ onFinish ブロックの循環参照が解放されないままだった）。
+    // nil 化できるようにする（タイムアウト時にも delegate ⇄ onFinish ブロックの
+    // 循環参照を解放するため）。
     __block FandheCameraDelegate *retainedDelegate = nil;
     // この撮影試行が既に終了したかどうか。権限コールバック・delegate・
     // タイムアウトの 3 経路が同時に走り得るため、最初に確定した経路以外を
-    // 弾く（PR #791 コードレビュー指摘 1）。すべて main キュー上でのみ
+    // 弾く。すべて main キュー上でのみ
     // 読み書きするため（タイムアウト側も dispatch_sync(main) 経由）、
     // main キューの直列実行だけで排他が成立し追加の同期は不要。
     __block BOOL finished = NO;
@@ -187,18 +183,18 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
 
       void (^presentPicker)(void) = ^{
         // タイムアウトが既に確定していれば、権限コールバック経由で遅延到達
-        // した場合でも UI を提示しない（PR #791 コードレビュー指摘 1）。
+        // した場合でも UI を提示しない。
         if (finished) {
             return;
         }
         UIViewController *top = FandheTopmostViewController();
         // `top.view.window == nil`（view がウィンドウ階層に無い）場合は
         // `presentViewController` がデリゲートを一切呼ばずに失敗する経路
-        // （PR #791 レビュー指摘: この場合デリゲート待ちのセマフォが永遠に
+        // （この場合デリゲート待ちのセマフォが永遠に
         // 解除されず capturing 状態のまま停止する）。呼ぶ前に判定して
         // 即座に内部エラーとして返す。`top.presentedViewController != nil`
         // は `FandheTopmostViewController` が既に最深部まで辿るため常に
-        // 偽になり判定として無意味なため置かない（Bugbot 指摘）。
+        // 偽になり判定として無意味なため置かない。
         if (top == nil || top.view.window == nil) {
             finishWith(4);
             return;
@@ -207,9 +203,8 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
         UIImagePickerController *picker = [[UIImagePickerController alloc] init];
         picker.sourceType = UIImagePickerControllerSourceTypeCamera;
         // カメラソースは iPad 上でフルスクリーン表示が必須（Automatic/page-sheet
-        // のままだと iPad で壊れた UI・クラッシュの恐れがある、PR #791 レビュー
-        // 指摘）。iPhone では既定でもフルスクリーンだが、明示して両機種で
-        // 同一の見た目にする。
+        // のままだと iPad で壊れた UI・クラッシュの恐れがある）。iPhone では既定でも
+        // フルスクリーンだが、明示して両機種で同一の見た目にする。
         picker.modalPresentationStyle = UIModalPresentationFullScreen;
         picker.allowsEditing = NO;
         FandheCameraDelegate *delegate = [[FandheCameraDelegate alloc] init];
@@ -235,8 +230,8 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
                            // `presentedViewController` は `picker` に一致しない
                            // （UIKit はこの completion をデリゲートより先に、
                            // 失敗時でも呼び得る）。この経路を検知しないと
-                           // delegate が呼ばれずセマフォが解除されない
-                           // （Bugbot 指摘）ため、ここで失敗を確定させる。
+                           // delegate が呼ばれずセマフォが解除されないため、
+                           // ここで失敗を確定させる。
                            if (top.presentedViewController != picker) {
                                finishWith(4);
                            }
@@ -248,8 +243,7 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
                                     completionHandler:^(BOOL granted) {
                                       dispatch_async(dispatch_get_main_queue(), ^{
                                         // タイムアウト後に届いた遅延コールバックは
-                                        // presentPicker() を実行させない（PR #791
-                                        // コードレビュー指摘 1）。
+                                        // presentPicker() を実行させない。
                                         if (finished) {
                                             return;
                                         }
@@ -267,14 +261,14 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
 
     // 提示失敗の completion 検知（上記）で塞げない未知の経路（delegate も
     // completion も呼ばれないまま停止する場合）への最終防衛線として、
-    // 無期限待ちではなく有限タイムアウトを設ける（Bugbot 指摘）。
+    // 無期限待ちではなく有限タイムアウトを設ける。
     dispatch_time_t deadline =
         dispatch_time(DISPATCH_TIME_NOW, kFandheCameraCaptureTimeoutSeconds * NSEC_PER_SEC);
     if (dispatch_semaphore_wait(doneSem, deadline) != 0) {
         dispatch_sync(dispatch_get_main_queue(), ^{
           // finished を確定させ、後から届く権限コールバック・delegate 呼び出しを
-          // 弾く（指摘 1）と同時に retainedDelegate を解放し、delegate ⇄
-          // onFinish ブロックの循環参照を断つ（指摘 2）。
+          // 弾くと同時に retainedDelegate を解放し、delegate ⇄
+          // onFinish ブロックの循環参照を断つ。
           finishWith(4);
           if (presentedPicker.presentingViewController != nil) {
               [presentedPicker dismissViewControllerAnimated:NO completion:nil];
@@ -293,7 +287,7 @@ int32_t fandhe_ios_camera_capture(uint32_t max_edge, uint8_t *_Nullable *_Nonnul
     }
     // `FandheEncodeImageRGBA` は `UIGraphicsImageRendererFormat.preferredFormat`
     // 等 UIKit のレンダラー API を呼ぶため main スレッド必須（`UIScreen` の
-    // trait 読み取りが内部にある、PR #791 レビュー指摘）。この関数を呼ぶ
+    // trait 読み取りが内部にある）。この関数を呼ぶ
     // ワーカースレッド上で直接実行すると未定義動作の恐れがあるため、
     // dispatch_sync で main へ委譲し、@autoreleasepool で一時オブジェクトの
     // 解放を保証する。

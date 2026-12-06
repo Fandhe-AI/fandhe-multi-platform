@@ -1,4 +1,4 @@
-// カメラのライブ映像・フレーム取得: iOS・macOS 共有実装（iOS: Issue #813、macOS: Issue #1066、親 #168）。
+// カメラのライブ映像・フレーム取得: iOS・macOS 共有実装。
 // macOS は同じ AVFoundation 経路を共有し、iOS 専用の箇所（ズーム、中断の理由、背景遷移、UIKit）だけを
 // `#if TARGET_OS_IPHONE` で分ける。macOS の差分: ズームは Rust 側が OS を呼ばずに `Unsupported` を返す
 // （`videoZoomFactor` が無い。フレームは has_zoom = false）、中断はすべて Interrupted、背景停止なし、

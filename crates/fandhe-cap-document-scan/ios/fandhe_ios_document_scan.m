@@ -1,4 +1,4 @@
-// iOS 向け書類スキャン（VisionKit `VNDocumentCameraViewController`、Issue #748、親 #145）。
+// iOS 向け書類スキャン（VisionKit `VNDocumentCameraViewController`）。
 // `src/ios.rs` から呼ばれ、`build.rs` がコンパイルして
 // AVFoundation と VisionKit を自分で宣言してリンクする（camera-capture 側のリンクに頼らない）。新しい権限キーは足さない
 // （`NSCameraUsageDescription` の文言に機能名を足すだけ）。
@@ -20,8 +20,8 @@
 //
 // 並行性: UI 操作と done フラグ・強参照は main thread だけが触る。main への dispatch_sync は使わない。
 // JPEG 変換は撮影 UI を閉じた後に global queue で行い、Rust の受け口もその queue から呼ぶ。
-// 画像は長辺 2048 画素以下に縮めてから JPEG（品質 0.8）にする（親 #145 の実装方針。
-// もともと 2048 以下なら描き直さない。Rust 側では縮めないため、縮小はこの層の義務）。
+// 画像は長辺 2048 画素以下に縮めてから JPEG（品質 0.8）にする
+// （もともと 2048 以下なら描き直さない。Rust 側では縮めないため、縮小はこの層の義務）。
 // 提示の完了コールバックが猶予（5 秒）を過ぎても来ない場合は code 7 で確定し、保留と強参照を残さない
 // （この失敗だけは撮影 UI が出ていない前提で先に返す。遅れて出た UI は提示の completion が閉じる）。
 // 結果は撮影 UI が閉じたのを観測した後にだけ送る。遷移中は UIKit の遷移コーディネータの完了を待って

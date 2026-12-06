@@ -1,4 +1,4 @@
-// macOS のカメラ撮影（AVCaptureSession + AVCapturePhotoOutput、Issue #1674）。プレビューは出さない。
+// macOS のカメラ撮影（AVCaptureSession + AVCapturePhotoOutput）。プレビューは出さない。
 // `src/macos.rs` から呼ばれ、`build.rs` がコンパイルする。契約は `docs/architecture/desktop-camera-capture.md`。
 //
 // C ABI（Rust 側の `// SAFETY:` の根拠）:
