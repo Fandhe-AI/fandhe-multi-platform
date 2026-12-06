@@ -1,4 +1,4 @@
-// ルートビルドスクリプト（TASK-5.2 / REQ-5、Issue #237）。
+// ルートビルドスクリプト（TASK-5.2 / REQ-5）。
 //
 // AGP・Compose コンパイラプラグインの宣言のみを担う。実際の適用は
 // baseline/build.gradle.kts・native-sample/build.gradle.kts（各モジュール）側で行う

@@ -1,4 +1,4 @@
-// baseline アプリ（TASK-5.2 / REQ-5、Issue #237）。
+// baseline アプリ（TASK-5.2 / REQ-5）。
 //
 // PoC-4（docs/spec/03-poc/performance/README.md）のベースライン手法（空ウィンドウのみ）を
 // Android 実機向けに再現する。UI フレームワーク（Compose・View 階層）を一切使わず、

@@ -1,5 +1,4 @@
-// Android アプリプロジェクトのルート設定（TASK-11.2-S2 / REQ-11、Issue #226。
-// 親: TASK-11.2 系列 / #224）。
+// Android アプリプロジェクトのルート設定（TASK-11.2-S2 / REQ-11）。
 //
 // 呼び出し文脈: scripts/android/build-aab.sh が
 // `gradle -p platforms/android :app:bundleRelease` として本プロジェクトを起動する。
