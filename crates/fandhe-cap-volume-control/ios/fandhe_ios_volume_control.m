@@ -1,4 +1,4 @@
-// システム音量の取得: iOS 実装（Issue #786、親 #166）。`AVAudioSession.outputVolume` を読み、
+// システム音量の取得: iOS 実装。`AVAudioSession.outputVolume` を読み、
 // 音量を変えるための `MPVolumeView`（OS の音量スライダー）を画面の下端に 1 個置く。
 //
 // `crates/fandhe-cap-volume-control/src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が iOS 分岐の

@@ -1,7 +1,7 @@
-// macOS 向け動画の撮影（AppKit の撮影パネル + AVCaptureSession / AVCaptureMovieFileOutput、Issue #1071、親 #169）。
+// macOS 向け動画の撮影（AppKit の撮影パネル + AVCaptureSession / AVCaptureMovieFileOutput）。
 // macOS には OS 標準の動画撮影 UI が無いため、アプリ側で NSPanel（プレビュー + 3 ボタン）を組む。
 // `src/macos.rs` から呼ばれ、`build.rs` が
-// コンパイルする（AppKit は既存のリンク。AVFoundation・CoreMedia・QuartzCore は明示リンク）。
+// コンパイルする（AVFoundation・AppKit・CoreMedia・QuartzCore をリンクする）。
 // 映像のみ録る（マイクは使わず、`NSMicrophoneUsageDescription` にも触れない）。
 // カメラの宣言は `macos/Info.plist` の `NSCameraUsageDescription`（文言に機能名を足すだけ）。
 //

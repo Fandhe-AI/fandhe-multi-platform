@@ -1,9 +1,9 @@
-// Phase 11 の拡充ループ（親 #165）型サンプル「指定した Wi-Fi への接続」: macOS 実装（Issue #791）。
+// 「指定した Wi-Fi への接続」: macOS 実装。
 // CoreWLAN で、指定 SSID への directed scan → SSID のバイト一致する network の選択 →
 // `associateToNetwork:password:error:` を行う。接続できるかを事前に判定せず OS の戻り値を写す。
 // 失敗したときだけ電源・許可を読み直して理由を分ける。SSID・パスワード・NSError はログに出さない。
 //
-// `crates/fandhe-cap-wifi-connect/src/macos.rs` から C ABI 経由で呼ばれる。`build.rs` の
+// `crates/fandhe-cap-wifi-connect/src/macos.rs` から C ABI 経由で呼ばれる。
 // `build.rs` がコンパイルし、CoreWLAN をリンクする
 // （CoreLocation は `fandhe_apple_location.m` のコンパイルでリンク済み）。権限宣言は
 // `macos/Info.plist` の `NSLocationUsageDescription`（Rust のテスト実行体には埋め込まれないため、
@@ -53,7 +53,7 @@
     if (manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
         if (!self.requested) {
             self.requested = YES;
-            // macOS では WhenInUse でダイアログが出ない（`fandhe_apple_location.m` と同じ事情）。
+            // macOS では WhenInUse でダイアログが出ない。
             [manager requestAlwaysAuthorization];
         }
         return;

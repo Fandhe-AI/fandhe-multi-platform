@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #183）型サンプル「システムの効果音・ビープ」: macOS 実装（Issue #939）。
+// 「システムの効果音・ビープ」: macOS 実装。
 // `NSBeep()` で OS 標準の警告音を 1 回鳴らす。権限は不要。音は利用者がシステム設定のサウンドで選ぶ。
 //
 // `crates/fandhe-cap-system-sound/src/macos.rs` から C ABI 経由で呼ばれる。

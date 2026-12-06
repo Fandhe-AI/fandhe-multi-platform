@@ -1,6 +1,6 @@
-// iOS 向け動画の撮影（`UIImagePickerController` の動画モード、Issue #822、親 #169）。
+// iOS 向け動画の撮影（`UIImagePickerController` の動画モード）。
 // `src/ios.rs` から呼ばれ、`build.rs` がコンパイルする
-// （AVFoundation・UIKit・UniformTypeIdentifiers は既存のリンクで足り、CoreMedia だけ明示リンクする）。
+// （AVFoundation・CoreMedia・UIKit・UniformTypeIdentifiers をリンクする）。
 // 新しい権限キーは足さない（`NSCameraUsageDescription`・`NSMicrophoneUsageDescription` の文言に機能名を足すだけ）。
 // マイク許可は事前に要求しない（撮影 UI が必要に応じて OS の確認を出す）。
 //

@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #103）型サンプル「システムのアクセント色」: macOS 実装（Issue #421）。
+// 「システムのアクセント色」: macOS 実装。
 // `NSColor.controlAccentColor` を `NSApp.effectiveAppearance` の下で sRGB に解決して読む。
 // 通知（NSSystemColorsDidChangeNotification）は購読しない（呼び出し側が 1 秒間隔で読み直す）。
 //

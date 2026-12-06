@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #127）型サンプル「ウィンドウ管理」: macOS 実装（Issue #636）。
+// 「ウィンドウ管理」: macOS 実装。
 // 位置・大きさ・最前面の「変更」は eframe の ViewportCommand（winit）が行うため、ここは読み取り専用。
 // egui の viewport 情報に無い 2 つだけを読む: 窓の level（最前面か）と、窓がいる画面の作業領域
 // （メニューバー・Dock を除く visibleFrame）。

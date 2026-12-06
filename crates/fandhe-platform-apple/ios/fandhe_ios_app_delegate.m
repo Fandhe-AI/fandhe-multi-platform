@@ -1,4 +1,4 @@
-// 共通層の application delegate（Issue #1325、親 #1159）。`UIApplication.delegate` は 1 枠しかなく、
+// 共通層の application delegate。`UIApplication.delegate` は 1 枠しかなく、
 // winit 0.30.13 の iOS は delegate を持たない（`UIApplicationMain(argc, argv, nil, nil)`）。機能ごとに
 // 差し込むと奪い合うため、共通層が 1 つだけ差し込み、出来事を機能の `.m` へ配る。
 // 口の宣言は `include/fandhe_ios_app_events.h`。

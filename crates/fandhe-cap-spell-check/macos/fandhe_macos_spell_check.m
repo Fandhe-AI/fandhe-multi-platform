@@ -1,11 +1,11 @@
-// Phase 11 の拡充ループ（親 #119）型サンプル「スペルチェック」: macOS 実装（Issue #578）。
+// 「スペルチェック」: macOS 実装。
 // AppKit の `NSSpellChecker` で、入力文を OS の辞書で 1 回検査し、誤り語の範囲と修正候補を返す。
 // 学習語・無視語・共有の言語設定（`learnWord:`・`ignoreWord:`・`setLanguage:`）は呼ばない
 // （端末のユーザー辞書と共有状態を変えない）。非推奨の `guessesForWord:` も使わない。
 // 入力文・誤り語・候補はログに出さない。権限の宣言は増やさない。
 //
 // `crates/fandhe-cap-spell-check/src/macos.rs` から C ABI 経由で呼ばれる。
-// `build.rs` の `build_macos()` が のみコンパイルする。
+// `build.rs` の macOS 分岐でコンパイルする。
 //
 // スレッド: `NSSpellChecker` のスレッド安全性を明記した一次情報を確認できていないため、安全側として
 // 呼び出しを main queue に集約する。ただし main を長く占有しないよう、処理を「1 ステップ = 誤り 1 件の

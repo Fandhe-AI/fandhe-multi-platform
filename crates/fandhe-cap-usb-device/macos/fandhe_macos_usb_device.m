@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #112）型サンプル「USB 機器」: macOS 実装（Issue #505）。
+// 「USB 機器」: macOS 実装。
 // IOKit の `IOUSBHostDevice` を列挙し、ベンダー ID・製品 ID・製品名を同期で読む。機器は開かない
 // ので TCC も entitlement も増やさない。シリアル番号・locationID など識別子は読まない。
 //

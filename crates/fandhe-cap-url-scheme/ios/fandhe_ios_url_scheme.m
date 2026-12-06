@@ -1,5 +1,5 @@
-// Phase 11 の拡充ループ（親 #1116）型サンプル「カスタム URL scheme」: iOS 実装
-// （Issue #1217）。`fandhe://` で起動したとき（コールドスタート）と、起動済みのアプリが
+// 「カスタム URL scheme」: iOS 実装。
+// `fandhe://` で起動したとき（コールドスタート）と、起動済みのアプリが
 // URL を受けたとき（ウォーム）の両方を、共通コアの検査（`UrlInbox::receive_bytes`）へ流す。
 //
 // `crates/fandhe-cap-url-scheme/src/apple.rs`（macOS と共用）から C ABI 経由で
@@ -9,11 +9,11 @@
 //
 // ファイル URL（`file://`）は `apple/fandhe_apple_file_association.m` が受けるため、ここでは無視する。
 //
-// 経路は 2 つ。(1) Info.plist の `UIApplicationSceneManifest`（Issue #27）で scene 形態になった今は、
+// 経路は 2 つ。(1) Info.plist の `UIApplicationSceneManifest` で scene 形態の場合は、
 // `fandhe-platform-apple` の scene delegate が受けた URL（`connectionOptions.URLContexts` と
 // `scene:openURLContexts:`）を通知 `FandheSceneOpenURLNotification` で投げ、ここで受ける。
-// (2) 旧来経路: scene 形態でない場合の `application:openURL:options:` は、共通層の application delegate
-// （`fandhe-platform-apple` の `ios/fandhe_ios_app_delegate.m`、Issue #1325）が同じ通知へ合流させる。
+// (2) scene 形態でない場合の `application:openURL:options:` は、共通層の application delegate
+// （`fandhe-platform-apple` の `ios/fandhe_ios_app_delegate.m`）が同じ通知へ合流させる。
 // 本ファイルは `fandhe_ios_app_delegate_install()` で delegate の差し込みを依頼するだけで、delegate は持たない。
 // 背景ダウンロード・背景送信の `handleEventsForBackgroundURLSession` は、各機能が
 // `fandhe_ios_register_background_session` で登録して直接受ける（本ファイルは関与しない）。
@@ -48,7 +48,7 @@ static void fandhe_forward_url(NSURL *url) {
   // `fandhe://web-auth/*` は Web 認証セッション（`fandhe_ios_web_auth_session.m`）の専用経路。
   // セッション内のコールバックは ASWebAuthenticationSession が横取りするため openURL には来ず、
   // ここへ来るのはセッションの外（Safari 等）から開かれた場合だけで信頼しない。受信箱へ入れると
-  // code・state が url-scheme 画面に出るため、拒否件数にも数えず捨てる（Issue #532）。
+  // code・state が url-scheme 画面に出るため、拒否件数にも数えず捨てる。
   // nil への caseInsensitiveCompare は 0（NSOrderedSame）を返すため、scheme・host の nil を先に除外する
   // （`fandhe:` のようなホスト無し URL は通常どおり受信箱へ転送する）。
   if (url.scheme != nil && url.host != nil &&

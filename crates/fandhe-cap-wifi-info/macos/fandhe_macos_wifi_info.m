@@ -1,4 +1,4 @@
-// Phase 11 の拡充ループ（親 #111）型サンプル「Wi-Fi 情報」: macOS 実装（Issue #514）。
+// 「Wi-Fi 情報」: macOS 実装。
 // CoreWLAN の `CWWiFiClient` で、今つないでいる Wi-Fi の SSID と電波強度、OS が持つ直近のスキャン結果
 // （`cachedScanResults`）を読む。macOS 14 以降は SSID の取得に位置情報の許可が要るため、読む前に
 // CoreLocation で許可を判定する。**自分からスキャンしない**。BSSID は読まない。SSID・NSError は
@@ -63,7 +63,7 @@ typedef struct {
     if (status == kCLAuthorizationStatusNotDetermined) {
         if (!self.requested) {
             self.requested = YES;
-            // macOS では WhenInUse でダイアログが出ない（`fandhe_apple_location.m` と同じ事情）。
+            // macOS では WhenInUse でダイアログが出ない。
             [manager requestAlwaysAuthorization];
         }
         return;

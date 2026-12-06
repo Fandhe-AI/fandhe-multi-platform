@@ -1,4 +1,4 @@
-// macOS 向け Web 認証セッション（Issue #530、親 #113）。
+// macOS 向け Web 認証セッション。
 // ASWebAuthenticationSession でデモ認可ページ（127.0.0.1）を OS の認証 UI に出し、返ってきた
 // コールバック URL を Rust へ渡す。Rust 側は crates/fandhe-cap-web-auth-session/src/macos.rs。
 //

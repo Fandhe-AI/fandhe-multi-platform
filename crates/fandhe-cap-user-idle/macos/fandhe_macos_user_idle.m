@@ -1,9 +1,9 @@
-// Phase 11 の拡充ループ（親 #125）型サンプル「無操作時間の検知」: macOS 実装（Issue #631）。
+// 「無操作時間の検知」: macOS 実装。
 // CoreGraphics の `CGEventSourceSecondsSinceLastEventType` で、ログインセッション全体の
 // 「最後の入力からの経過秒」を同期で読む（公式文書に権限の記載なし）。
 //
 // `crates/fandhe-cap-user-idle/src/macos.rs` から C ABI 経由で呼ばれる。
-// `build.rs` の `build_macos()` が のみコンパイルし、CoreGraphics を
+// `build.rs` の macOS 分岐でコンパイルし、CoreGraphics を
 // リンクする。
 //
 // 契約:
