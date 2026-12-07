@@ -12,7 +12,7 @@
 #     `-R/--repo` がローカルのリポジトリと異なる、`gh` より前の環境変数指定（`GH_REPO=...`）、`cd`、
 #     変数展開（`$`）、許可リスト外のオプション（`--admin` 等）も deny
 #   - 条件確認は **origin/main にある guarded-merge.sh** で行う。作業ツリーの版を使うと、PR 自身が
-#     ガードを緩めて同じ PR で通せてしまう（Cursor Bugbot 指摘 High、PR #952）。本 hook 自身も
+#     ガードを緩めて同じ PR で通せてしまう（レビュー指摘 High、PR #952）。本 hook 自身も
 #     `.claude/settings.json` 側で origin/main から取り出して実行する
 #
 # 脅威モデル（2026-09-22 のオーナー判断で確定した設計）:
@@ -35,7 +35,7 @@ cmd=$(printf '%s' "${input}" | jq -r '.tool_input.command // empty') || deny "ho
 folded=$(printf '%s\n' "${cmd}" | sed -e ':a' -e '/\\$/{N; s/\\\n/ /; ba' -e '}')
 # 末尾が `\` のまま終わる（畳んだ結果が空になる）等、正規化できない形は deny する
 # （POSIX/BSD sed は EOF で `N` に失敗するとパターン空間を捨てるため、空を「対象外」と読むと fail-open。
-# Cursor Bugbot 指摘 Medium、PR #952）。
+# レビュー指摘 Medium、PR #952）。
 if [ -n "${cmd}" ] && [ -z "${folded}" ]; then deny "行継続を正規化できないため deny"; fi
 cmd="${folded}"
 # 検知は引用符を除いた文字列に対して行う（`g""h` / `mer""ge` のような空の引用符で検知を外せないように）。
@@ -116,7 +116,7 @@ while IFS= read -r seg; do
   i=$((i + 1))
   sha=""
   # PR 番号以降は許可リストのオプションだけを受け付け、未知のトークン（`--admin=true`・
-  # `-Rother/repo`・`--auto` 等）は deny する（codex-review 指摘 P1・Cursor Bugbot 指摘 High、PR #952）。
+  # `-Rother/repo`・`--auto` 等）は deny する（codex-review 指摘 P1・レビュー指摘 High、PR #952）。
   while [ "${i}" -lt "${n}" ]; do
     t=$(unquote "${toks[$i]}")
     case "${t}" in

@@ -17,7 +17,7 @@ FROM rust:1-slim-bookworm
 # <repo>/target = /work/target のまま使う）。理由: scripts/web/build-wasm-proxy.sh
 # （TASK-1.2）が wasm 成果物パスを `${repo_root}/target/wasm32-unknown-unknown/...` に
 # 決め打ちしており CARGO_TARGET_DIR を参照しないため、/cargo-target 等へ逃がすと
-# `make wasm` 相当のスクリプトが成果物を見つけられず失敗する（Cursor Bugbot 指摘・
+# `make wasm` 相当のスクリプトが成果物を見つけられず失敗する（レビュー指摘・
 # PR #512 是正）。/work/target は bind mount する /work の一部としてホスト側に
 # 実体を持つため、named volume 化せずとも自然に永続化される
 # （/target は .gitignore 済みでコミット対象にもならない）。
@@ -36,7 +36,7 @@ FROM rust:1-slim-bookworm
 #   libgl1-mesa-dri までしか入らず、この 3 つは別途必要になることを Xvfb 上での
 #   実起動検証で確認した（`libXcursor.so.1` → `libXi.so.6` →
 #   `libxkbcommon-x11.so` の順に欠落エラーが発生し、追加後に起動成功。
-#   Cursor Bugbot 指摘・PR #512 是正、docs/spec 外の実機検証で確認済み）。
+#   レビュー指摘・PR #512 是正、docs/spec 外の実機検証で確認済み）。
 #   ビルド（`cargo build`）自体はこれらのライブラリなしでも成功する
 #   （x11-dl/xkbcommon-dl は dlopen 方式で実行時にのみロードするため）。
 #   Wayland 実行時ライブラリ（libwayland-client 等）は Xvfb（X11 専用）環境では
@@ -74,12 +74,12 @@ RUN base_tc="$(rustup default | awk '{print $1}')" \
 # 存在しない（初回 cargo 実行時に遅延作成される）。存在しないパスへ named
 # volume をマウントすると Docker が root:root 755 のマウントポイントを新規作成し、
 # 非 root ユーザーが書き込めず `cargo build`/`cargo fetch` が
-# `Permission denied` で失敗することを実機確認した（Cursor Bugbot 指摘・
+# `Permission denied` で失敗することを実機確認した（レビュー指摘・
 # PR #512 是正）。あらかじめ `mkdir -p` してから chown することで、volume
 # マウント時に既存ディレクトリの所有権（fandhe:fandhe）が volume 側へ
 # 引き継がれるようにする。
 #
-# コンテナ内ユーザーの UID/GID をビルド引数化する（Cursor Bugbot 指摘・
+# コンテナ内ユーザーの UID/GID をビルド引数化する（レビュー指摘・
 # PR #512 コミット 9d5af38 是正）。CARGO_TARGET_DIR を /work/target（bind mount
 # された /work の一部）に戻したことで、Linux ホストでは cargo が bind mount 先へ
 # 直接書き込むようになった。コンテナ内ユーザーの UID が固定（旧: 10001）だと、
