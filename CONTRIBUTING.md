@@ -101,7 +101,8 @@ push の前に次を通します。CI に載っていない検査もあります
 - PR の本文に、変更の目的・確かめたこと（上の検証の結果）・関係する issue（`Closes #<番号>`）を書きます
 - 必須の検査（CI と自動レビュー）がすべて通り、レビューのスレッドが解決したらマージできます。
   自動レビューの観点は [`AGENTS.md`](./AGENTS.md) にあります。指摘のうち PR の目的の外のものは、別の issue にします
-- `.github/`・`Makefile`・`Dockerfile` など [`CODEOWNERS`](./.github/CODEOWNERS) の対象を触る PR は、メンテナの承認が要ります
+- `.github/`・`Makefile`・`Dockerfile` などの CI・ビルド基盤を触る PR も、同じ条件でマージできます
+  （2026-12-08 のオーナー判断で、メンテナの承認必須を外しました）
 - 公開リポジトリのため、Issue・PR・コミット・コードに人名・端末の識別子・社内の URL・秘密情報を書きません
   （[`.claude/rules/public-repo.md`](./.claude/rules/public-repo.md)）
 
