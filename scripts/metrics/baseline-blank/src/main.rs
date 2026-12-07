@@ -36,7 +36,7 @@ impl ApplicationHandler for BlankApp {
         // ウィンドウ生成直後からプロセスが生存し続ける必要がある。ただし `Poll` は
         // イベント待機せず CPU をフル使用してビジーループしてしまい、「idle RSS」の
         // ベースラインが実際には idle でなくなる（autoshot オフ時にイベント待機する
-        // fandhe-gallery-desktop との非対称性も生じる、Bugbot 指摘: Busy-loop baseline
+        // fandhe-gallery-desktop との非対称性も生じる、レビュー指摘: Busy-loop baseline
         // not idle）。`Wait` はイベントが来るまでスレッドをブロックしつつプロセス自体は
         // 生存させ続けるため、真に idle な状態でベースラインを維持できる。
         event_loop.set_control_flow(ControlFlow::Wait);

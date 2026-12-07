@@ -260,7 +260,7 @@ try {
 
     $geolocator = New-Object Windows.Devices.Geolocation.Geolocator
     while ($geolocator.LocationStatus -eq [Windows.Devices.Geolocation.PositionStatus]::Disabled) {
-        # 起動時点で無効でもプロセスを終了しない（Bugbot 指摘 L196-200）。有効化を
+        # 起動時点で無効でもプロセスを終了しない（レビュー指摘 L196-200）。有効化を
         # 待ちながらループし、有効化されたら下の権限確認へ抜ける。
         Write-Output "ERR disabled"
         Start-Sleep -Seconds 5

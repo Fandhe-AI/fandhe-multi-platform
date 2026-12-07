@@ -15,7 +15,7 @@
 
 .DEFAULT_GOAL := help
 
-# コンテナ内ユーザーの UID/GID をホストに合わせるための変数（Cursor Bugbot 指摘・
+# コンテナ内ユーザーの UID/GID をホストに合わせるための変数（レビュー指摘・
 # PR #512 コミット 9d5af38 是正）。Linux ホストでは bind mount（.:/work）に対して
 # cargo が直接書き込むため、コンテナ内ユーザーの UID/GID がホストのリポジトリ
 # 所有者と一致しないと Permission denied になる。既定でホストの実際の値
@@ -62,7 +62,7 @@ docker-build: ## 開発用 Docker イメージ（dev サービス）をビルド
 	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) docker compose build dev
 
 # イメージ未ビルド時に compose が既定 UID/GID(1000) で暗黙ビルドしないよう、
-# docker-build と同じく HOST_UID/HOST_GID を透過する（Bugbot 指摘対応）
+# docker-build と同じく HOST_UID/HOST_GID を透過する（レビュー指摘対応）
 docker-shell: ## 開発用 Docker コンテナ（dev サービス）でシェルを起動する
 	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) docker compose run --rm dev bash
 
