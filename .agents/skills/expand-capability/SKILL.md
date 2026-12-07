@@ -306,7 +306,7 @@ node scripts/device/capability-child-issues.mjs "${ID}" --layout a,b-ios,b-andro
     "parent": "<Step 2 で起票した機能 issue の番号>",
     "branch": "main",
     "parallel": 3,
-    "externalChecks": [{ "app": "cursor", "context": "Cursor Bugbot" }],
+    "externalChecks": [],
     "autoMerge": false,
     "repo": "Fandhe-AI/fandhe-multi-platform"
   }
@@ -607,9 +607,8 @@ KNOWN_CONFLICTING="1260" scripts/device/wait-pr-ready.sh 1247 1248 1249  # 報�
 - `CONFLICTING` が出たら Step 4「兄弟 PR の競合」
 - `FAILED #<PR> <チェック名>` は現在の head でチェックが fail / cancel（終了 3。pending が残る間は出ない）。
   原因を直して push してから待機を回し直す（直さずに回すと同じ FAILED ですぐ戻る）
-- hook が checks の pending（Bugbot の再実行）でマージを止めたら、`gh pr checks <PR> --watch` で終わるのを待ってから
-  `guarded-merge.sh` をやり直す。run の監視は Bugbot が指摘 0 件でレビューを投稿しないとき `@cursor review` で
-  明示レビューを依頼するので、`READY` の後に Bugbot が走り直すことがある（9 周目に 3 回）。deny は安全側の正常動作
+- hook が checks の pending（チェックの再実行など）でマージを止めたら、`gh pr checks <PR> --watch` で終わるのを待ってから
+  `guarded-merge.sh` をやり直す。deny は安全側の正常動作
 - 処理したら同じコマンドで回し直す。**run の終了通知では子を外さない**（run は `blocked` で終わるのが正常で、
   その時点の未マージの PR こそマージ待ちの対象）。マージ・クローズ済みの PR は open でなくなるので自然に外れる。
   子をすべて閉じたら回さない（回していれば TaskStop で止める）。競合を待っていた run が終わったら、その PR を
@@ -701,7 +700,7 @@ du -sh .claude/worktrees
 
 ### Step 10: 指摘を契約表へ還流する
 
-ループ終了時に、その周の PR に付いた codex / Bugbot の指摘を
+ループ終了時に、その周の PR に付いた ai-review（codex・antigravity）の指摘を
 `docs/architecture/device-bridge-contracts.md` の類型へ当てはめます。
 
 契約表に無い類型、または同じ類型が 2 機能以上で再発したものがあれば、契約表を更新する PR を出します
@@ -777,7 +776,7 @@ implement-issue-tree へ渡す issue・指示には、契約表 `docs/architectu
 | `no` / `n-a` の OS まで `done` にする | 対象は着手時に `possible` だった OS だけ。非対応 OS の実装を試みない |
 | レビュースレッドを先頭 50 件だけ見る | `hasNextPage` が false になるまで全ページ取る。解決済みが溜まると未解決を取りこぼす |
 | キャプチャを原寸のまま入れる | 幅 800px・50〜150KB に抑える。100 機能でリポジトリが肥大する |
-| `gh pr checks` の `skipping` を失敗として扱う | `bucket` は pass / fail / pending / skipping / cancel。skipping まで数えると Cursor Bugbot が skipping の PR で件数が 0 にならず永久にマージへ到達しない。ブロッカーは fail / pending / cancel のみ |
+| `gh pr checks` の `skipping` を失敗として扱う | `bucket` は pass / fail / pending / skipping / cancel。skipping まで数えると skipped のチェックがある PR で件数が 0 にならず永久にマージへ到達しない。ブロッカーは fail / pending / cancel のみ |
 | ガード・前提条件をそれが守るコマンドより後に書く | **skill の手順は書いた順に実行される。** ガードは前に置き、できれば分岐の中へ入れて到達不能にする。後ろに置くと、ガードが唯一の強制点（CODEOWNERS 等）の場合に素通りする |
 | 1 周したら main を取り込まずに次の対象を選ぶ | 直前にマージした機能がローカルでは `possible` のままで重複起票する |
 | 見送った機能を候補から外さない | CODEOWNERS ガード等で見送った機能は main 上でも `possible` のまま。id を保持して除外しないと毎周回再選択される |
