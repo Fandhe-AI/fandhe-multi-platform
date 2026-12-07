@@ -10,7 +10,7 @@ paths:
 
 - GitHub Actions のジョブは GitHub ホストランナー（`ubuntu-latest`）で実行する。public リポジトリでは標準ランナーが無料で、fork PR のコードを社内の runner で動かさないため（組織のランナー方針: Fandhe-AI/actions の `docs/runner-policy.md`）。reviewer / linter が `runs-on` を検査する
 - 例外 1: `ci.yml` の `cargo clippy (apple)` ジョブは `macos-latest`。public リポジトリの GitHub ホスト runner のため費用がかからず、Apple 限定コード（`build.rs` が ObjC・Swift をビルドし `xcrun` を要する）の SAFETY lint に macOS が要る
-- 例外 2: `ai-review.yml` の codex review ジョブのみ（呼び出し先の既定で codex 専用 self-hosted runner。マシンのログインに依存するため）。wrapper に `runs-on` を書かない。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の fork PR 承認ポリシー（`all_external_contributors`）で止める。これ以外に self-hosted を足さない
+- 例外 2（ユーザー承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ `ai-review-multi.yml` の review ジョブ（provider: codex・antigravity と、gate の外の local LLM）のみ。provider ごとの self-hosted 専用ランナー（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。ラベルは provider 名、local LLM は `llm`）で、呼び出し先の既定で割り当たる。適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。例外は review ジョブに閉じる（`preflight`・`post_feedback`・集約の `ai-review-gate` は public リポジトリでは呼び出し先が `ubuntu-latest` に載せる）。wrapper に `runs-on` を書かない。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の fork PR 承認ポリシー（`all_external_contributors`）で止める。これ以外に self-hosted を足さない
 
 ## 運用
 
@@ -21,7 +21,7 @@ paths:
 
 ## runner 方針
 
-- 本リポジトリは **public**。`ci.yml`・`update-external.yml`・`main-red-notify.yml`・`ai-review.yml` の preflight / post_feedback は `ubuntu-latest`、codex review のみ self-hosted（上記の例外）
+- 本リポジトリは **public**。`ci.yml`・`update-external.yml`・`main-red-notify.yml`・`ai-review.yml` の preflight / post_feedback / ai-review-gate は `ubuntu-latest`、ai-review の review ジョブ（codex・antigravity・local LLM）のみ self-hosted（上記の例外）
 - Windows・macOS の実機が要る確認は CI に置かず、手元で行う
 - Windows 専用コードの型検査は `cargo clippy` ジョブの windows-gnu クロス clippy（`--workspace --all-targets`、mingw 導入込み）で行う。実機と MSVC の確認は手元
 - Android 限定コードの clippy は `android クロスビルド` ジョブの `cargo ndk clippy` で行う
@@ -38,7 +38,12 @@ paths:
 
 ## 必須チェックと集約ジョブ
 
-- ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `changes` / `capabilities 対応表の検査` / `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド (arm64-v8a)` / `android クロスビルド (armeabi-v7a)` / `android クロスビルド (x86_64)` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `codex / preflight` / `codex / review` / `codex / post_feedback` / `Cursor Bugbot`
+- ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `changes` / `capabilities 対応表の検査` / `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド (arm64-v8a)` / `android クロスビルド (armeabi-v7a)` / `android クロスビルド (x86_64)` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `ai-review / ai-review-gate` / `Cursor Bugbot`
+- **ai-review の必須は集約ジョブ `ai-review / ai-review-gate`（integration_id 15368）1 本だけ**（オーナー決定 2026-12-06・12-07）。provider ごとの `ai-review / codex / *`・`ai-review / antigravity / *` と、gate の外の `ai-review / local-llm / *` は必須に入れない（provider の追加・削除は `Fandhe-AI/actions` 側の変更だけで起き、列挙すると追随のたびに ruleset の PUT が要るため。gate は needs の codex・antigravity が通ったときだけ成功する）。provider 別を必須に足して G0 を通す運用に戻さない
+  - implement-issue-tree の autoMerge G0 は PR HEAD の全 check-run が必須であることを要求する。例外はこの provider 別だけで、args `coveredChecks` で「gate が代表するチェック」として宣言し G0 の判定から外す（Fandhe-AI/agent-cli-skills#1126）。それ以外のジョブを `coveredChecks` で外さない
+  - autoMerge で実行するときの宣言: `"externalChecks": [{"app": "cursor", "context": "Cursor Bugbot"}]` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
+  - 除外が効く条件: gate が必須に App ID 束縛で載り、HEAD で success し、PR が `.github` を変えていないとき。どれかを満たさなければ従来どおり辞退する（fail-closed）。宣言の無い実行と、`coveredChecks` を持たない版の implement-issue-tree でも止まる（スキルは `update-external.yml` の「エージェントスキルを最新に更新」PR で入る）
+  - 除外の根拠は人の判断: gate が `needs` で代表するのは codex・antigravity で、local LLM は gate の外の参考レビューのため結果をマージ条件にしない。gate の `needs` の中身は呼び出し先（`ai-review-multi.yml`）の版で変わり、G0 は検出できない。その変更は Fandhe-AI/actions 側のレビューと `multi-gate.test.mjs` で扱う
 - これらのジョブ名を変える・ジョブを削除するときは ruleset 側の更新が先に必要（人間の作業。勝手に変えるとマージ不能になる）
 - ジョブを追加したら `ci.yml` の `ci-complete` の `needs` と判定ループに必ず追加する（skipped は `changes` が `heavy=false` を返した test / android-*（`android-env`・`android-build`・`android-so-<abi>` の 3 ジョブ）/ clippy-apple のみ許容）
 - ABI 別の 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`）は 2026-11-30 に ruleset の必須チェックへ追加した（main への push の run の成功を確かめてから）。`ci-complete` の `needs` と判定からも外さない

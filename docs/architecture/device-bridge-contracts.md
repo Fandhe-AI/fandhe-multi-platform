@@ -1,6 +1,6 @@
 # 端末機能の橋渡し契約表
 
-自動レビュー（ai-review、provider: codex）は `AGENTS.md` を基準に PR を見る。実装者と push 前 reviewer は
+自動レビュー（ai-review。codex・antigravity ほか）は `AGENTS.md` を基準に PR を見る。実装者と push 前 reviewer は
 同じ基準で先に自己点検し、指摘の往復を減らす。本表は直近 28 PR の指摘 172 件の類型（#940）から
 作った。mic-record の 5 PR（#959〜#963、36 件）で 2 類型を追加した（#953）。
 システムトレイ・バックグラウンド処理の 5 PR（#1041・#1049〜#1052）で並行性の守備範囲を追加した。

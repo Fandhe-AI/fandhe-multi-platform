@@ -3,7 +3,7 @@
 ## 文書の位置づけ
 
 本リポジトリ（fandhe-multi-platform）で作業するすべての AI エージェント・開発者、
-および ai-review（provider: codex）による PR 自動レビュー（`.github/workflows/ai-review.yml`。
+および ai-review（codex・antigravity ほか）による PR 自動レビュー（`.github/workflows/ai-review.yml`。
 Fandhe-AI/actions の reusable workflow をコミット SHA 固定で呼び出す薄い wrapper）が共通で
 用いる**レビュー観点集**である。ai-review の既定 prompt は PR の base コミットの
 本書をレビュー基準として読み込む。
@@ -104,8 +104,8 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   チェックサム検証」パターンからの逸脱、検証をスキップする経路の追加: **P1**
 - **GitHub Actions の SHA 固定解除**: `uses:` の `@main`・`@vN` 等ミュータブル参照
   への変更、無検証の SHA バンプ: **P1**
-- **self-hosted runner（codex review ジョブ）の fork 経路**: fork からの pull_request で
-  codex review 用 self-hosted runner 上に untrusted コードが到達するトリガー・
+- **self-hosted runner（ai-review の review ジョブ。codex・antigravity と、gate の外の local LLM）の fork 経路**:
+  fork からの pull_request で review 用 self-hosted runner 上に untrusted コードが到達するトリガー・
   permissions 設計。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の
   承認ポリシーで止める（[ci.md](.claude/rules/ci.md) の fork 対策方針）: **P0**
 - **fail-closed 分岐の fail-open 化**: CI 検証・検証スクリプト・環境チェック・
@@ -197,7 +197,8 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （非公開・アーカイブ）の Issue 番号で、新リポの Issue を指さない。番号を根拠に新リポの
   Issue を参照・引用しない。
 - **CI 規約（[ci.md](.claude/rules/ci.md)）**: GitHub ホスト（`ubuntu-latest`）が原則。
-  self-hosted は codex review ジョブのみ（それ以外のジョブを self-hosted に戻す変更は
+  self-hosted は ai-review の reusable workflow の review ジョブ（codex・antigravity と、gate の外の local LLM）のみ
+  （それ以外のジョブを self-hosted に戻す変更は
   **P1**）。`ci-complete` 集約ジョブ
   への `needs:` 追随漏れ（ジョブ追加時）。グローバル状態を汚す処理の workflow への
   持ち込み: **P1**
@@ -273,3 +274,9 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 
 `Fandhe-AI/actions`（組織内の上流リポジトリ）への `uses:` 参照はコミット SHA に固定する。
 上流の更新は手で SHA を差し替える。`latest` タグへの追従を指摘の根拠にしない。
+
+例外（2026-12-07・オーナー判断）: `ai-review.yml` が SHA 固定で呼ぶ `ai-review-multi.yml` は、中の provider ごとのレビュー
+（`ai-review.yml`）を上流が `@latest` で呼ぶ。SHA 固定が効くのは外側の multi（gate の判定と `needs` の構成）までで、中の
+`ai-review.yml@latest` は `Fandhe-AI/actions` の `@latest` 特例の範囲として受容する（ランナーグループ `ai-review-public` が
+`ai-review.yml@refs/tags/latest` のジョブだけを受け付けるため、中を SHA にするとランナーが割り当たらない）。上流の更新時は
+外側の SHA を手で差し替える。これを SHA 固定の解除として指摘しない。
