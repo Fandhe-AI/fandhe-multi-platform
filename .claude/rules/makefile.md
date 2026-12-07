@@ -49,4 +49,3 @@ Makefile は開発コマンドの**薄い入口**であり、処理の定義は 
 ## 変更時のチェック
 
 - `make help`・変更したターゲットの `make -n`・`shellcheck`・`editorconfig-checker` を実行する
-- Makefile は CODEOWNERS（`/Makefile`）の対象。人間レビューが必須

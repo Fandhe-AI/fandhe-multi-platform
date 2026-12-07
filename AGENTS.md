@@ -126,7 +126,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
     直ちに是正する（`main-red-notify.yml` が Issue で知らせる）
   - 差分を判定できないとき（merge commit でない・差分が空・`git diff` の失敗・`grep` の異常終了）は
     `heavy=true`。`changes` ジョブ自体の失敗は `ci-complete` が不合格にする
-  - CI 定義・検証スクリプト（`.github/`〔`CODEOWNERS` を含む〕・`scripts/`・`Makefile`）・ロックファイル
+  - CI 定義・検証スクリプト（`.github/`・`scripts/`・`Makefile`）・ロックファイル
     （`Cargo.lock`・`pubspec.lock` 等）・ツールチェーン（`rust-toolchain.toml`・`scripts/android/versions.env`）・
     チェックサム定義は許可リストに含めない。`docs/tokens/`（`cargo test` が読む）・`docs/ai/SCHEMA.md`
     （`include_str!` で取り込む）・`docs/device/`（`capabilities` ジョブが読む）・`docs/spec/`（サブモジュール）も含めない
@@ -139,7 +139,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **公開リポジトリへの記載**: 本リポジトリは公開で、差分もレビューの指摘も外から読める。
   人名・GitHub ユーザー名・会議名・社内 URL・CI runner の実名やホスト名・端末の識別子
   （UDID・シリアル番号・端末の個体名）・非公開リポジトリ（spec 等）の本文の引用や要約を、
-  コード・文書・コミットへ書く変更: **P1**（秘密値は上の P0）。GitHub の設定（CODEOWNERS 等）が
+  コード・文書・コミットへ書く変更: **P1**（秘密値は上の P0）。GitHub の設定が
   機能として求めるアカウント・チーム名は除く。指摘には見つけた値を引用せず、位置と種類だけを書く
 - **依存クレートの無断追加**: ユーザー承認・監査（cargo audit / deny）の考慮なしの
   依存追加、既存依存方針（pure Rust 優先等、ルート `Cargo.toml` のコメント参照）

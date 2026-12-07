@@ -564,18 +564,17 @@ n=$(node scripts/device/human-check-issue.mjs "${ID}" "${BODY}") || exit 1   # �
 
 ### Step 8: マージする
 
-**次の 5 条件をすべて満たしたらマージします。** 満たさなければマージせず、止まる条件に従います。
+**次の 4 条件をすべて満たしたらマージします。** 満たさなければマージせず、止まる条件に従います。
 
 | 条件 | サーバー側の強制 | 確認 |
 |------|----------------|------|
 | CI にブロッカーなし（fail / pending / cancel が 0 件） | ruleset（required status checks 10 件） | 下記 `checks` |
 | 未解決レビュースレッド 0 | ruleset（`required_review_thread_resolution`） | Step 4 のページング手順 |
 | P0・セキュリティ・設計変更を伴う指摘・fix ループで直せず残った指摘が出ていない | **なし** | Step 4 の判断 |
-| **CODEOWNERS 対象パスを変更していない** | **なし** | 下記 `owned` |
 | `mergeable == MERGEABLE`（main との競合なし） | なし | 同スクリプト |
 
 条件確認は `scripts/pr/guarded-merge.sh <PR 番号>` で行います。**このスクリプトはマージを実行しません。**
-`sha=... checks=... unresolved=... codeowners=... mergeable=...` を出し、条件を満たせば実行すべき
+`sha=... checks=... unresolved=... mergeable=...` を出し、条件を満たせば実行すべき
 `gh pr merge <番号> -R <repo> --squash --delete-branch --match-head-commit <sha>` を最終行に出します。
 すべての確認を同一 head SHA に束縛し、取得失敗は fail-closed で「条件未達」にします。手順は SKILL.md に
 二重管理せず、スクリプトを SSOT とします。
@@ -624,24 +623,19 @@ KNOWN_CONFLICTING="1260" scripts/device/wait-pr-ready.sh 1247 1248 1249  # 報�
 `CONFLICTING` で拾います（Step 4「兄弟 PR の競合」）。共通ファイルに触る範囲が狭い PR（iOS・Windows・macOS の子。
 自分の機能 crate だけを触る）から先に入れると、後続の競合が減ります。(a) と Web の子は機能をまたいで共通ファイルを触ります。マージしたら、確認用 issue に PR 番号を書き足します（Step 7）。
 
-#### CODEOWNERS 対象を除外する理由
-
-`.github/CODEOWNERS` はビルド基盤・マージガードのパス（`/Dockerfile`・`/compose.yaml`・`/Makefile`・
-`/.github/`・`/scripts/pr/`・`/.claude/settings.json`）を列挙しています。所有者は付けていない（パスのみ）ため、
-これらのパスへの人間レビューは、サーバー側でも CODEOWNERS 経由でも要求されません。
-**main の ruleset は `require_code_owner_review: false`** のため、`.github/` だけを見ると、機能実装のついでに
-`Makefile` を変更した PR が人間レビューなしにマージされます。
-
-**このガードが唯一の強制点です。** 所有者が無い現状では、サーバー側の `require_code_owner_review` も
-対象パスを強制できません。多層防御の一層ではなく最後の砦なので、
-**判断に必要な情報が 1 つでも取れなければマージしない**（fail-closed）を徹底します。
+#### サーバー側で強制される条件と CODEOWNERS 条件の廃止
 
 main の ruleset（`main-protection`・`enforcement: active`・`bypass_actors` 空）は
 required status checks 10 件と `required_review_thread_resolution: true` を**サーバー側で強制**します。
-したがって上 2 条件は、この skill の判定を誤っても GitHub がマージを拒否します。
+したがって CI と未解決スレッドの 2 条件は、この skill の判定を誤っても GitHub がマージを拒否します。
 
-**サーバーが見ていないのは残り 2 条件（P0 / P1 の判断、CODEOWNERS ガード）だけ**です。
-ここは skill 側の判断が最後の砦になるため、迷ったらマージせず人間へ回します。
+**サーバーが見ていないのは P0 / P1 の判断だけ**です。ここは skill 側の判断が最後の砦になるため、
+迷ったらマージせず人間へ回します。
+
+CODEOWNERS 対象パス（`/Dockerfile`・`/compose.yaml`・`/Makefile`・`/.github/`・`/scripts/pr/`・
+`/.claude/settings.json`）を変更した PR を人間へ回す条件は、2026-12-08 のオーナー判断で外しました
+（`.github/CODEOWNERS` も削除）。エージェントによる自動開発を優先し、CI・ビルド基盤の変更も
+上の 4 条件で自動マージします。PR 内で CI の検査を緩めて green にできるリスクの上昇は受容済みです。
 
 ### Step 9: main を最新化して次の機能へ
 
@@ -777,11 +771,10 @@ implement-issue-tree へ渡す issue・指示には、契約表 `docs/architectu
 | レビュースレッドを先頭 50 件だけ見る | `hasNextPage` が false になるまで全ページ取る。解決済みが溜まると未解決を取りこぼす |
 | キャプチャを原寸のまま入れる | 幅 800px・50〜150KB に抑える。100 機能でリポジトリが肥大する |
 | `gh pr checks` の `skipping` を失敗として扱う | `bucket` は pass / fail / pending / skipping / cancel。skipping まで数えると skipped のチェックがある PR で件数が 0 にならず永久にマージへ到達しない。ブロッカーは fail / pending / cancel のみ |
-| ガード・前提条件をそれが守るコマンドより後に書く | **skill の手順は書いた順に実行される。** ガードは前に置き、できれば分岐の中へ入れて到達不能にする。後ろに置くと、ガードが唯一の強制点（CODEOWNERS 等）の場合に素通りする |
+| ガード・前提条件をそれが守るコマンドより後に書く | **skill の手順は書いた順に実行される。** ガードは前に置き、できれば分岐の中へ入れて到達不能にする。後ろに置くと、ガードが唯一の強制点の場合に素通りする |
 | 1 周したら main を取り込まずに次の対象を選ぶ | 直前にマージした機能がローカルでは `possible` のままで重複起票する |
-| 見送った機能を候補から外さない | CODEOWNERS ガード等で見送った機能は main 上でも `possible` のまま。id を保持して除外しないと毎周回再選択される |
+| 見送った機能を候補から外さない | 止まる条件等で見送った機能は main 上でも `possible` のまま。id を保持して除外しないと毎周回再選択される |
 | ガードが迂回できる形で書く | ガードは (a) **守る対象を漏れなく列挙する** — 設定ファイル（CODEOWNERS 等）から動的に読み、解釈できない入力は fail-closed で「対象」へ倒す。(b) **確認時点の状態に束縛する** — 確認とコマンド実行の間に状態が変わる余地を残さない（head SHA を固定し `--match-head-commit` へ渡す）。(c) **判断材料が PR 側で改変されうるなら base 側から取る** — CODEOWNERS を PR の作業ツリーから読むと、PR がそれを空にしてガードを緩められる。`git show <固定した base の SHA>:<path>` で取り、取得できなければ停止する。変更ファイル一覧も同様に固定 SHA 間の `git diff` から取る。ただし取り方も正確に: **`git diff -z --no-renames` を使い、事前に base を fetch する** — `--name-only` はシェル経由で非 ASCII パスを引用符付きで出し、リネームは移動先しか返さず、古い remote-tracking ref は merge-base をずらす（`gh pr view --json files` は cli が `files(first:100)` 固定で 101 件目以降を落とすため使わない） |
-| CODEOWNERS 対象パスを触る PR を自動マージする | CODEOWNERS はサーバー側で強制されていない（ruleset の `require_code_owner_review: false`、所有者なし）。skill 側でガードし人間へ回す。対象は `.github/` だけでなく `/Dockerfile`・`/compose.yaml`・`/Makefile`・`/scripts/pr/`・`/.claude/settings.json` も含む（`.github/CODEOWNERS` から読む） |
 | `priority` の無い機能へ勝手に着手する | 後回し判断済みの候補外。着手するならまず `priority` を付け、その判断を対応表に残す |
 | スニペットを実行せずに SKILL.md へ載せる | 三点リーダの誤記や `echo` による JSON 破壊が混入し、読んだ側は失敗に気づけないまま先へ進む。載せる前に実データで走らせて確認する |
 

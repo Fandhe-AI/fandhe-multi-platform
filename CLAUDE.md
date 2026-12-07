@@ -93,7 +93,6 @@ fandhe-multi-platform/
 │       └── flutter/             # Flutter 最小比較アプリ（検証専用フィクスチャ）
 │
 ├── .github/
-│   ├── CODEOWNERS               # ビルド基盤パス（Dockerfile・compose.yaml・Makefile・.github/ 等）への変更に人間レビューを必須化
 │   └── workflows/               # CI ワークフロー（GitHub ホスト ubuntu-latest、Apple 限定コードの clippy のみ macos-latest。ai-review の review ジョブ〔codex・antigravity・local LLM〕のみ self-hosted）
 │
 └── .claude/
@@ -201,5 +200,5 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 
 ## hooks（settings.json）
 
-- **PreToolUse**（Bash）: `gh ... pr merge` を含むコマンドを `scripts/pr/merge-guard-hook.sh` が検知し、**origin/main の** `scripts/pr/guarded-merge.sh`（条件確認のみ・マージはしない）で CI ブロッカー 0・未解決スレッド 0・CODEOWNERS 対象 0・`mergeable`・`--match-head-commit` の SHA 一致を確認し、満たさなければ deny する（#949）。許可外オプション（`--admin` 等）・`-R` の不一致・変数展開・`cd` も deny
+- **PreToolUse**（Bash）: `gh ... pr merge` を含むコマンドを `scripts/pr/merge-guard-hook.sh` が検知し、**origin/main の** `scripts/pr/guarded-merge.sh`（条件確認のみ・マージはしない）で CI ブロッカー 0・未解決スレッド 0・`mergeable`・`--match-head-commit` の SHA 一致を確認し、満たさなければ deny する（#949）。許可外オプション（`--admin` 等）・`-R` の不一致・変数展開・`cd` も deny
 - **PostToolUse**（Edit|Write）: `.rs` ファイル編集後、rustfmt と jq が存在する場合のみ自動整形。整形は編集ファイルが属するクレートの `Cargo.toml` の `edition` に従う。edition が判定できない場合は整形をスキップする
