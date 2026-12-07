@@ -101,7 +101,7 @@ fn drive(
     // 起動済みマーキング（二重起動防止、`http_fetch::spawn_fetch` の `mark_loading`
     // と同型）。`ProxyApp::update` は `effect` を毎フレーム呼ぶため、これが無いと
     // Keychain の許可待ち・ロック解除待ち中に同じ要求が毎フレーム別スレッドで
-    // 再起動される（cursor-bot High 指摘）。`CompletionSender` 経由の送信は次フレーム
+    // 再起動される（レビュー指摘（High））。`CompletionSender` 経由の送信は次フレーム
     // 先頭の `drain_completions` で反映されるため、この effect 呼び出し内で
     // `take_request` を再度呼んでも `state` はまだ更新されない
     // （`state` は `&` のためこの関数内では書き換えられない）が、次フレームには
@@ -202,7 +202,7 @@ mod tests {
     /// 完了を一切送らないダミー実装（`drive_does_not_respawn_while_dispatched` 用）。
     /// `MemCredential` は即座に完了するため、バックグラウンドスレッドの完了通知が
     /// 2 回目の `drive` 呼び出し・`try_recv` の直前に届く競合があり flaky だった
-    /// （cursor-bot Low 指摘）。`store` を意図的にブロックし続けて応答待ち状態を
+    /// （レビュー指摘（Low））。`store` を意図的にブロックし続けて応答待ち状態を
     /// 保つことで、テストが観測する「起動済みマーク以外は届かない」ことを
     /// タイミング非依存にする。
     struct BlockingCredential;
@@ -298,7 +298,7 @@ mod tests {
     }
 
     /// 応答待ち中に `drive` が毎フレーム呼ばれても、起動済みの要求は再起動しない
-    /// （cursor-bot High 指摘の是正）。
+    /// （レビュー指摘（High）の是正）。
     #[test]
     fn drive_does_not_respawn_while_dispatched() {
         let (sender, rx) = sender_with_channel();
