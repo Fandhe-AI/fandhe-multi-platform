@@ -24,15 +24,16 @@ on:
 permissions:
   contents: read
 
-# PR は PR 番号ごと、main への push は ref ごとの group にし、どちらも新しい push で同じ group の
-# 進行中・待機中の古い run を取り消す（.claude/rules/ci.md「発火条件の方針」。オーナー判断 2026-11-28、
-# 組織の CI 方針 Fandhe-AI/actions#227）。取り消された run の commit は main の先端の run が
-# main 全体として検査し、main の最新の push の run が成功以外なら main-red-notify.yml が Issue で知らせる。
+# PR は PR 番号ごと、main への push は ref ごとの group にする。PR は新しい push で同じ PR の
+# 進行中・待機中の古い run を取り消す。main への push は実行中の run を取り消さず、実行 1 本＋最新 1 本の
+# 待ちにする（待ちの run は、さらに新しい push の run に置き換わる）。macOS の clippy-apple は main への
+# push だけで走るため、連続マージでも実行中の commit の結果を残し、失敗を main-red-notify.yml が
+# Issue で知らせる（.claude/rules/ci.md「発火条件の方針」。2026-12-08 の利用者の決定）。
 # 本 workflow は pull_request と main への push だけで起動するため、run-<run_id> の group は使われない
 # （ほかのイベントを足したときに互いを取り消さないための既定）。
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # --------------------------------------------------
@@ -668,12 +669,16 @@ jobs:
   # （public リポジトリでは無料。.claude/rules/ci.md の runner 方針の例外）。
   # ホスト（macOS）と aarch64-apple-ios（既定 feature・--all-features）を見る。
   # iOS もテストのコンパイルまで見る（--all-targets）。iOS の cfg でだけ壊れるテストが残っていたため（#361）。
+  # PR では走らせず、main への push だけで実行する（2026-12-08 の利用者の決定。PR の CI は ubuntu だけにし、
+  # macOS の枠待ちで PR を止めない）。PR の skipped は ci-complete が許容する。skipped の check-run は PR に残り
+  # 必須チェックを満たすため、必須チェックからは外さない（autoMerge の G0 が PR の全 check-run の必須を求める）。
+  # main の失敗は main-red-notify.yml が Issue で知らせる（.claude/rules/ci.md「ランナー（必須）」の例外 1）。
   # --------------------------------------------------
   clippy-apple:
     name: cargo clippy (apple)
     runs-on: macos-latest
     needs: changes
-    if: needs.changes.outputs.heavy == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.heavy == 'true'
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -774,6 +779,7 @@ jobs:
         env:
           RESULT_CHANGES: ${{ needs.changes.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
+          EVENT_NAME: ${{ github.event_name }}
           RESULT_FMT: ${{ needs.fmt.result }}
           RESULT_CLIPPY: ${{ needs.clippy.result }}
           RESULT_TEST: ${{ needs.test.result }}
@@ -799,6 +805,11 @@ jobs:
             # changes が heavy=false（ドキュメント類のみの変更）と判定した場合に限り skipped を許容する。
             # それ以外の skipped・failure・cancelled は不合格（ABI 別のジョブの失敗で android-build が
             # skipped になったときも、heavy=true のためここで落ちる）。
+            # clippy-apple は pull_request では走らせないため、pull_request に限り heavy に依らず skipped を許容する
+            # （main への push では heavy=true のため skipped は不合格）。
+            if [ "${result}" = "skipped" ] && [ "${name}" = "clippy-apple" ] && [ "${EVENT_NAME}" = "pull_request" ]; then
+              continue
+            fi
             if [ "${result}" = "skipped" ] && [ "${HEAVY}" = "false" ] \
               && { [ "${name}" = "test" ] || [ "${name}" = "android-env" ] || [ "${name}" = "android-so-arm64-v8a" ] || [ "${name}" = "android-so-armeabi-v7a" ] || [ "${name}" = "android-so-x86_64" ] || [ "${name}" = "android-build" ] || [ "${name}" = "clippy-apple" ]; }; then
               continue
