@@ -118,7 +118,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   PR の merge commit が `HEAD^1` との差分で次の許可リストだけのとき `heavy=false` を返し、`test`・`android-env`・
   `android-build`・`android-build` の ABI 別の 3 ジョブ（`android-so-arm64-v8a`・`android-so-armeabi-v7a`・
   `android-so-x86_64`。下の「Android の ABI 別の並列ビルド」）・`clippy-apple` をジョブ単位で skipped にする
-  （ジョブ単位の skipped は必須チェックを満たし、`ci-complete` は `heavy=false` のときの skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
+  （ジョブ単位の skipped は必須チェックを満たし、`ci-complete` は `heavy=false` のときの skipped と、下の pull_request の `clippy-apple` の skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
   `docs/{architecture,decisions,environment,operations,ime,verification}/`・`skills-lock.json`・`README.md`・
   `CLAUDE.md`・`AGENTS.md`。ただし `.claude/hooks/`・`.claude/settings*.json` は常に全体を検査する。
   この許可リストを広げる・常に全体を検査するパスを狭める・次の条件を外す変更はこの例外に当たらず **P1**。
