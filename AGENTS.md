@@ -118,10 +118,13 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   PR の merge commit が `HEAD^1` との差分で次の許可リストだけのとき `heavy=false` を返し、`test`・`android-env`・
   `android-build`・`android-build` の ABI 別の 3 ジョブ（`android-so-arm64-v8a`・`android-so-armeabi-v7a`・
   `android-so-x86_64`。下の「Android の ABI 別の並列ビルド」）・`clippy-apple` をジョブ単位で skipped にする
-  （ジョブ単位の skipped は必須チェックを満たし、`ci-complete` は `heavy=false` のときの skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
+  （ジョブ単位の skipped は必須チェックを満たし、`ci-complete` は `heavy=false` のときの skipped と、下の pull_request の `clippy-apple` の skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
   `docs/{architecture,decisions,environment,operations,ime,verification}/`・`skills-lock.json`・`README.md`・
   `CLAUDE.md`・`AGENTS.md`。ただし `.claude/hooks/`・`.claude/settings*.json` は常に全体を検査する。
   この許可リストを広げる・常に全体を検査するパスを狭める・次の条件を外す変更はこの例外に当たらず **P1**。
+  - `clippy-apple`（macOS runner）は `heavy` に依らず pull_request では走らせず、main への push だけで実行する
+    （2026-12-08・利用者の決定。PR の CI は ubuntu だけにする）。`ci-complete` は pull_request の `clippy-apple` の
+    skipped を許容し、main への push では不合格にする。この扱いは上の P0 の対象外
   - 省くのは PR だけ。main への push では `heavy=true` で全ジョブを実行する。main の失敗は revert を含めて
     直ちに是正する（`main-red-notify.yml` が Issue で知らせる）
   - 差分を判定できないとき（merge commit でない・差分が空・`git diff` の失敗・`grep` の異常終了）は

@@ -9,7 +9,7 @@ paths:
 ## ランナー（必須）
 
 - GitHub Actions のジョブは GitHub ホストランナー（`ubuntu-latest`）で実行する。public リポジトリでは標準ランナーが無料で、fork PR のコードを社内の runner で動かさないため（組織のランナー方針: Fandhe-AI/actions の `docs/runner-policy.md`）。reviewer / linter が `runs-on` を検査する
-- 例外 1: `ci.yml` の `cargo clippy (apple)` ジョブは `macos-latest`。public リポジトリの GitHub ホスト runner のため費用がかからず、Apple 限定コード（`build.rs` が ObjC・Swift をビルドし `xcrun` を要する）の SAFETY lint に macOS が要る
+- 例外 1: `ci.yml` の `cargo clippy (apple)` ジョブは `macos-latest`。public リポジトリの GitHub ホスト runner のため費用がかからず、Apple 限定コード（`build.rs` が ObjC・Swift をビルドし `xcrun` を要する）の SAFETY lint に macOS が要る。**PR では走らせず、main への push だけで実行する**（2026-12-08 の利用者の決定。PR の CI は ubuntu だけにし、macOS の枠待ちで PR を止めない。Apple 限定コードの lint が PR で検査ゼロになるのは受容済み）。main の失敗は `main-red-notify.yml` が Issue で知らせる。PR では skipped の check-run が残るため、必須チェックからは外さない（下の「必須チェックと集約ジョブ」）
 - 例外 2（ユーザー承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ `ai-review-multi.yml` の review ジョブ（provider: codex・antigravity と、gate の外の local LLM）のみ。provider ごとの self-hosted 専用ランナー（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。ラベルは provider 名、local LLM は `llm`）で、呼び出し先の既定で割り当たる。適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。例外は review ジョブに閉じる（`preflight`・`post_feedback`・集約の `ai-review-gate` は public リポジトリでは呼び出し先が `ubuntu-latest` に載せる）。wrapper に `runs-on` を書かない。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の fork PR 承認ポリシー（`all_external_contributors`）で止める。これ以外に self-hosted を足さない
 
 ## 運用
@@ -25,7 +25,7 @@ paths:
 - Windows・macOS の実機が要る確認は CI に置かず、手元で行う
 - Windows 専用コードの型検査は `cargo clippy` ジョブの windows-gnu クロス clippy（`--workspace --all-targets`、mingw 導入込み）で行う。実機と MSVC の確認は手元
 - Android 限定コードの clippy は `android クロスビルド` ジョブの `cargo ndk clippy` で行う
-- Apple 限定コード（macOS ホスト・`aarch64-apple-ios` の既定 feature と `--all-features`。どちらもテストを含む `--all-targets`）の clippy は `cargo clippy (apple)` ジョブ（macOS runner）で行う
+- Apple 限定コード（macOS ホスト・`aarch64-apple-ios` の既定 feature と `--all-features`。どちらもテストを含む `--all-targets`）の clippy は `cargo clippy (apple)` ジョブ（macOS runner。main への push だけ）で行う
 - Android の Java は `android クロスビルド` の `bundleRelease`（`compileReleaseJavaWithJavac` を含む）で検査する
 - Android の debug クロスビルド（`scripts/android/build-android.sh`、3 ABI）は `android NDK/Gradle 導入` ジョブで、導入の検証の後に行う（release の `.aab` 生成・検証はこの成果物を使わないため、`android クロスビルド` の直列の経路に置かない）
 - release の `fandhe-gallery` の `.so` は ABI ごとの 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`。job id は `android-so-<abi>`）で並列にビルドする（オーナー判断 2026-11-30。PR でも 3 ABI の release ビルドとシンボル検査を保ったまま、`build-aab.sh` の cargo が 3 ABI を順にビルドしていた待ち時間を縮める）。matrix は使わない（job-level の `if` と必須チェックの context 名を固定するため）。3 ジョブは ABI の値のほかは同じ手順にする
@@ -38,7 +38,7 @@ paths:
 
 ## 必須チェックと集約ジョブ
 
-- ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `changes` / `capabilities 対応表の検査` / `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド (arm64-v8a)` / `android クロスビルド (armeabi-v7a)` / `android クロスビルド (x86_64)` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `ai-review / ai-review-gate`
+- ruleset `main-protection` の required status checks は次のジョブ名（`name:`）を参照する: `changes` / `capabilities 対応表の検査` / `cargo fmt --check` / `cargo clippy` / `cargo test` / `android NDK/Gradle 導入` / `android クロスビルド (arm64-v8a)` / `android クロスビルド (armeabi-v7a)` / `android クロスビルド (x86_64)` / `android クロスビルド` / `cargo clippy (apple)` / `ci-complete` / `ai-review / ai-review-gate`（`cargo clippy (apple)` は PR では job 単位の `if:` で skipped の check-run になり、skipped は必須チェックを満たす。PR HEAD の check-run がすべて必須であることを autoMerge の G0 が求めるため、必須に残す）
 - **ai-review の必須は集約ジョブ `ai-review / ai-review-gate`（integration_id 15368）1 本だけ**（オーナー決定 2026-12-06・12-07）。provider ごとの `ai-review / codex / *`・`ai-review / antigravity / *` と、gate の外の `ai-review / local-llm / *` は必須に入れない（provider の追加・削除は `Fandhe-AI/actions` 側の変更だけで起き、列挙すると追随のたびに ruleset の PUT が要るため。gate は needs の codex・antigravity が通ったときだけ成功する）。provider 別を必須に足して G0 を通す運用に戻さない
   - implement-issue-tree の autoMerge G0 は PR HEAD の全 check-run が必須であることを要求する。例外はこの provider 別だけで、args `coveredChecks` で「gate が代表するチェック」として宣言し G0 の判定から外す（Fandhe-AI/agent-cli-skills#1126）。それ以外のジョブを `coveredChecks` で外さない
   - autoMerge で実行するときの宣言: `"externalChecks": []` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
@@ -46,21 +46,21 @@ paths:
   - 除外の根拠は人の判断: gate が `needs` で代表するのは codex・antigravity で、local LLM は gate の外の参考レビューのため結果をマージ条件にしない。gate の `needs` の中身は呼び出し先（`ai-review-multi.yml`）の版で変わり、G0 は検出できない。その変更は Fandhe-AI/actions 側のレビューと `multi-gate.test.mjs` で扱う
   - skip 対象の PR（`ai-review.yml` の `skip-branch-prefixes: chore/skills-update-,chore/submodule-update-`）は、gate が AI レビューなしで success になる。残る防御は CI の必須チェック（AI のスレッドは付かないので、スレッドの解決が効くのは人のコメントがある場合だけ）で、これを承知のうえで 2026-12-07 にオーナーが再受容した（Fandhe-AI/actions の `ai-review/README.md`「`skip-branch-prefixes` の受容済み残留リスク」）
 - これらのジョブ名を変える・ジョブを削除するときは ruleset 側の更新が先に必要（人間の作業。勝手に変えるとマージ不能になる）
-- ジョブを追加したら `ci.yml` の `ci-complete` の `needs` と判定ループに必ず追加する（skipped は `changes` が `heavy=false` を返した test / android-*（`android-env`・`android-build`・`android-so-<abi>` の 3 ジョブ）/ clippy-apple のみ許容）
+- ジョブを追加したら `ci.yml` の `ci-complete` の `needs` と判定ループに必ず追加する（skipped は `changes` が `heavy=false` を返した test / android-*（`android-env`・`android-build`・`android-so-<abi>` の 3 ジョブ）/ clippy-apple と、pull_request の clippy-apple のみ許容）
 - ABI 別の 3 ジョブ（`android クロスビルド (arm64-v8a)`・`android クロスビルド (armeabi-v7a)`・`android クロスビルド (x86_64)`）は 2026-11-30 に ruleset の必須チェックへ追加した（main への push の run の成功を確かめてから）。`ci-complete` の `needs` と判定からも外さない
 
 ## 発火条件の方針
 
 - `ci.yml` は `pull_request`（base: main）と `push`（main のみ）。同一ブランチの二重実行を作らない
-- `ci.yml`（workflow `CI`）の `concurrency` は次の形にする。PR は新しい push で同じ PR の古い run を取り消す（従来どおり）。main への push も、新しい push が来たら main の進行中・待機中の古い run を取り消す（オーナー判断 2026-11-28。組織の CI 方針 Fandhe-AI/actions#227）。取り消された run の commit の検査は、main の先端の run（それまでの commit をすべて含む main 全体を検査する）と `main-red-notify.yml`（main の最新の push の run が成功以外なら Issue を起票する）が担う
+- `ci.yml`（workflow `CI`）の `concurrency` は次の形にする。PR は新しい push で同じ PR の古い run を取り消す（従来どおり）。main への push は実行中の run を取り消さず、実行 1 本＋最新 1 本の待ちにする（待ちの run は、さらに新しい push の run に置き換わる。2026-12-08 の利用者の決定。main への push だけで走る `cargo clippy (apple)` の結果を連続マージでも残すため）。main の失敗は `main-red-notify.yml`（main の最新の push の run が成功以外なら Issue を起票する）が知らせる
 
   ```yaml
   concurrency:
     group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   ```
 
-- 取り消してよいのは、上の `ci.yml` の `pull_request` の run と main への `push` の run だけ。`update-external.yml`（schedule・`workflow_dispatch`）・`main-red-notify.yml`（`workflow_run`）・`ai-review.yml` の `concurrency` はこの方針の対象外で変えない。deploy・release・publish・タグ更新・schedule・`workflow_dispatch` の run を取り消す設定は足さない。この条件を外れる取り消し（`ci.yml` 以外の workflow、上の 2 つ以外のイベント、main 以外のブランチへの push）は従来どおり指摘の対象とする
+- 実行中の run を取り消してよいのは、上の `ci.yml` の `pull_request` の run だけ（main への `push` の待ちの run が新しい push の run に置き換わるのは GitHub の concurrency の既定の挙動）。`update-external.yml`（schedule・`workflow_dispatch`）・`main-red-notify.yml`（`workflow_run`）・`ai-review.yml` の `concurrency` はこの方針の対象外で変えない。deploy・release・publish・タグ更新・schedule・`workflow_dispatch` の run を取り消す設定は足さない。この条件を外れる取り消し（`ci.yml` 以外の workflow、上の 2 つ以外のイベント、main 以外のブランチへの push）は従来どおり指摘の対象とする
 - **必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない**（条件不一致だと check が pending のままマージ不能になる）。絞りたい場合は `ci.yml` の `changes` ジョブのようにジョブ内で変更検知し、ジョブ単位で skipped にして `ci-complete` で許容する。許可リストは「ビルド・テストに影響しないもの」だけを列挙し、判定不能なら重い側に倒す。`grep` の終了状態は 0・1 と 2 以上を見分け、異常（2 以上）を `|| true` で握りつぶさない（出力が空になり軽い側へ倒れる）。`.claude/hooks/`・`.claude/settings*.json`・`.github/` は許可しない。変更ファイルは `git diff --no-renames` で取り、リネームの削除元も判定に含める（`docs/ai/SCHEMA.md` は crates が `include_str!` するため、`docs/tokens/` は `cargo test` の `crates/fandhe-core/tests/token_docgen.rs` がコミット済みの `design-token-reference.md` を読むため含めない）
 - draft PR は skip しない（エージェントが draft で CI を確認する運用があるため）。schedule は `update-external.yml` の日次のみ。頻度を上げない
 - `main-red-notify.yml` は `workflow_run`（`CI` の main への push の run の完了）だけで動き、main の最新の run が赤なら Issue を起票し、緑に戻れば close する（Fandhe-AI/actions の `main-red-issue`）。品質ゲートではないため `ci-complete` の `needs` にも必須チェックにも入れない。`concurrency` を付けない（待機枠の置き換えで完了通知を取りこぼす）。権限はジョブの `actions: read`・`contents: read`・`issues: write` だけで、checkout しない。`ci.yml` を作り直して workflow の ID が変わったら `if` と `workflow-id` を、`name: CI` を変えたら `workflows:` と `workflow-name` を同時に直す
