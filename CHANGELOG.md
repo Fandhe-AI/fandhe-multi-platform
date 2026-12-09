@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### Windows で「最近使った項目」への登録が常に「載っていません」になるのを直す（#968）
+
+#### 修正
+
+- `recent-documents` の Windows の読み戻しを、アプリの Jump List の「最近」から、Recent フォルダにある
+  `<ファイル名>.lnk` のリンク先へ替えた。Jump List にはアプリが「開くアプリ」として関連付けたファイル型しか載らず、
+  登録できていても `NotListed` を返していた
+
 ### Windows で通知とアラームが「notification setting」の内部エラーで出ないのを直す（#1959）
 
 #### 修正

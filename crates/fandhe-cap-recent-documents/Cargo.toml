@@ -17,9 +17,11 @@ thiserror = { workspace = true }
 # 複製せず機能 crate 同士で依存する（同じ束で移す）。
 fandhe-cap-open-in-shell = { workspace = true }
 
-# 最近使った書類への登録・読み戻し（`SHAddToRecentDocs`・`IApplicationDocumentLists`、windows.rs）と COM の初期化。
+# 最近使った書類への登録（`SHAddToRecentDocs`）と、Recent フォルダの `.lnk` の読み戻し（`IShellLinkW`、windows.rs）、COM の初期化。
+# Recent フォルダ（`FOLDERID_Recent`）の解決は Windows 共通層の `known_folder`。
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+fandhe-platform-windows = { workspace = true }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
 
 [build-dependencies]
 # iOS・macOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。

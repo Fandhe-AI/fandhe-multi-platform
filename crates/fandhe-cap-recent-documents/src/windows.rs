@@ -6,30 +6,29 @@
 //!
 //! - 登録: `SHAddToRecentDocs(SHARD_PATHW, パス)`。`pv` は必ず非 NULL（NULL は全アプリの履歴を消す）。
 //!   パスは `ShellPath` を `fandhe_cap_open_in_shell::to_win32_path` で正規化したものだけ
-//! - 読み戻し: `IApplicationDocumentLists::GetList(ADLT_RECENT, 0)`（0 は全件）。返る集合は
-//!   `IShellItem` と `IShellLink` が混在しうるため両方を扱う。`GetList` の前に、
-//!   プロセスの明示 AUMID（通知・アラームが `SetCurrentProcessExplicitAppUserModelID` で設定する
-//!   `APP_AUMID`）があれば `SetAppID` へ渡す。`SHAddToRecentDocs` の書き先と引き先を揃えるため。
-//!   未設定なら呼ばず、OS の推定（登録側と同じ規則）に任せる
+//! - 読み戻し: シェルの「最近使った項目」のフォルダ（`FOLDERID_Recent`）にある、名前が対象のファイル名で
+//!   始まる `.lnk` のリンク先（`IPersistFile::Load` → `IShellLinkW::GetPath`）。`SHAddToRecentDocs` は
+//!   ここへ `<ファイル名>.lnk` を置く。アプリの Jump List の「最近」（`IApplicationDocumentLists`）は
+//!   そのファイル型の「開くアプリ」として関連付けたときしか載らないため使わない
 //! - 登録直後に同じ読み戻しを行い、載っていれば `Listed`。登録 API は戻り値を持たず、成功に畳まない
 //!
 //! # 結果の写像
 //!
-//! 全要素のパスを読めて一致があれば `Listed`、無ければ（空を含む）`NotListed`。要素が 1 件でも読めない、
-//! または HRESULT が失敗なら `Internal("recent documents os")`（残りの要素だけで結果を決めない）。
+//! 候補の `.lnk` のリンク先をすべて読めて一致があれば `Listed`、無ければ（候補なしを含む）`NotListed`。
+//! 候補が 1 件でも読めない、フォルダを解決・列挙できない、または HRESULT が失敗なら
+//! `Internal("recent documents os")`（残りの候補だけで結果を決めない）。
 //! 比較は `\\?\` を外し大文字小文字を無視する。
 //!
 //! # 解放と期限
 //!
-//! COM 参照は windows-rs の Drop が全経路で解放し、`GetDisplayName` の PWSTR は 1 回だけ
-//! `CoTaskMemFree` する。STA 初期化は `ComGuard` が対で解放する。同期呼び出しのため期限は設けない。
+//! COM 参照は windows-rs の Drop が全経路で解放する。STA 初期化は `ComGuard` が対で解放する。
+//! 同期呼び出しのため期限は設けない。
 //!
 //! # 守らない範囲
 //!
 //! 登録後の非同期反映の時間差（再試行・待ちのタイマーは置かず、利用者が「確かめる」で OS を読み直す）、
-//! Jump List の表示そのもの、複数プロセス。既知の天井: 関連付けの無い `.txt` が一覧に載るか
-//! （常に `NotListed` なら #968 の結果で判断する）。
-//! パス・HRESULT・一覧の他の項目（他アプリの履歴を含みうる）はログにもエラー文言にも出さない。
+//! Jump List の表示そのもの、複数プロセス。名前が対象のファイル名で始まらない `.lnk` は読まない。
+//! パス・HRESULT・フォルダの他の項目（他アプリの履歴を含みうる）はログにもエラー文言にも出さない。
 
 #[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
 use crate::contract::RecentOutcome;
@@ -64,6 +63,15 @@ fn outcome_from_entries(
     })
 }
 
+/// Recent フォルダの項目名 `entry` が、ファイル名 `file_name` の登録で置かれうる `.lnk` か。
+/// `SHAddToRecentDocs` は `<ファイル名>.lnk` を置くため、ファイル名で始まり `.lnk` で終わるものを候補にする
+/// （大文字小文字は無視）。候補でない項目（他アプリの履歴）は開かない。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn is_link_candidate(entry: &str, file_name: &str) -> bool {
+    let e = entry.to_lowercase();
+    e.ends_with(".lnk") && e.starts_with(&file_name.to_lowercase())
+}
+
 /// Windows の `RecentDocuments` 実装を返す（`driver` の dispatch から呼ばれる）。
 #[cfg(target_os = "windows")]
 pub(crate) fn implementation() -> Box<dyn crate::contract::RecentDocuments> {
@@ -73,19 +81,17 @@ pub(crate) fn implementation() -> Box<dyn crate::contract::RecentDocuments> {
 #[cfg(target_os = "windows")]
 mod win {
     use std::ffi::c_void;
+    use std::path::Path;
 
     use crate::contract::{RecentDocuments, ShellPath};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
-        CoInitializeEx, CoTaskMemFree, CoUninitialize,
+        CoInitializeEx, CoUninitialize, IPersistFile, STGM_READ,
     };
-    use windows::Win32::UI::Shell::Common::IObjectArray;
     use windows::Win32::UI::Shell::{
-        ADLT_RECENT, ApplicationDocumentLists, GetCurrentProcessExplicitAppUserModelID,
-        IApplicationDocumentLists, IShellItem, IShellLinkW, SHARD_PATHW, SHAddToRecentDocs,
-        SIGDN_FILESYSPATH,
+        FOLDERID_Recent, IShellLinkW, SHARD_PATHW, SHAddToRecentDocs, ShellLink,
     };
-    use windows::core::HSTRING;
+    use windows::core::{HSTRING, Interface};
 
     use super::*;
     use fandhe_cap_open_in_shell::to_win32_path;
@@ -114,23 +120,16 @@ mod win {
         }
     }
 
-    /// 要素 1 件のファイルパス。`IShellItem` を先に試し、だめなら `IShellLinkW`。読めなければ `None`。
+    /// `.lnk` のリンク先のファイルパス。読めなければ `None`。
     #[allow(unsafe_code)]
-    fn entry_path(list: &IObjectArray, i: u32) -> Option<String> {
-        // SAFETY: `list` は有効な COM 参照、`i` は `GetCount` 未満。
-        if let Ok(item) = unsafe { list.GetAt::<IShellItem>(i) } {
-            // SAFETY: `item` は有効。成功時の PWSTR は呼び出し側の所有で、変換の成否にかかわらず
-            // 直後に 1 回だけ `CoTaskMemFree` する。
-            let s = unsafe {
-                let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-                let s = p.to_string().ok();
-                CoTaskMemFree(Some(p.0 as *const c_void));
-                s
-            };
-            return s.filter(|s| !s.is_empty());
-        }
-        // SAFETY: 同上。
-        let link = unsafe { list.GetAt::<IShellLinkW>(i) }.ok()?;
+    fn link_target(lnk: &Path) -> Option<String> {
+        // SAFETY: COM 初期化済みスレッドでの生成。戻りの参照は Drop が解放する。
+        let link: IShellLinkW =
+            unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.ok()?;
+        let file: IPersistFile = link.cast().ok()?;
+        let name = HSTRING::from(lnk.to_str()?);
+        // SAFETY: `file` は有効、`name` は呼び出しの間だけ生きる NUL 終端の UTF-16。OS は引数を保持しない。
+        unsafe { file.Load(&name, STGM_READ) }.ok()?;
         // 切り詰めによる誤一致を避けるため 32768 要素（Win32 パス長の上限）を確保する。
         let mut buf = vec![0u16; 32768];
         // SAFETY: `buf` は書き込み可能な領域で、OS はその長さを超えて書かない。`pfd` は未使用で null。
@@ -139,33 +138,31 @@ mod win {
         String::from_utf16(&buf[..n]).ok().filter(|s| !s.is_empty())
     }
 
-    /// OS の「最近」一覧の全要素のパス。取得そのものの失敗は `Internal`。
-    #[allow(unsafe_code)]
-    fn read_entries() -> Result<Vec<Option<String>>, RecentDocumentsError> {
+    /// Recent フォルダの候補 `.lnk` のリンク先。フォルダの解決・列挙の失敗は `Internal`。
+    fn read_entries(file_name: &str) -> Result<Vec<Option<String>>, RecentDocumentsError> {
+        let dir = fandhe_platform_windows::known_folder(&FOLDERID_Recent).ok_or(ERR)?;
         let _com = ComGuard::new();
-        // SAFETY: COM 初期化済みスレッドでの生成。戻りの参照は Drop が解放する。
-        let lists: IApplicationDocumentLists =
-            unsafe { CoCreateInstance(&ApplicationDocumentLists, None, CLSCTX_INPROC_SERVER) }
-                .map_err(|_| ERR)?;
-        // プロセスに明示 AUMID があるとき、SHAddToRecentDocs はその一覧へ書く。引き先も揃える。
-        // SAFETY: 成功時の PWSTR は呼び出し側の所有。`SetAppID` は引数を保持しないため、直後に 1 回だけ解放する。
-        if let Ok(id) = unsafe { GetCurrentProcessExplicitAppUserModelID() } {
-            // SAFETY: `lists` は有効な COM ポインタ、`id` は上で取得した有効な PWSTR。
-            let r = unsafe { lists.SetAppID(id) };
-            // SAFETY: `id` は上の所有を引き継いだ PWSTR で、`SetAppID` の後にここで 1 回だけ解放する。
-            unsafe { CoTaskMemFree(Some(id.0 as *const c_void)) };
-            r.map_err(|_| ERR)?;
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(dir).map_err(|_| ERR)? {
+            let e = e.map_err(|_| ERR)?;
+            // UTF-8 でない名前は、UTF-8 の対象名で始まりえないため候補にならない。
+            if e.file_name()
+                .to_str()
+                .is_some_and(|n| is_link_candidate(n, file_name))
+            {
+                out.push(link_target(&e.path()));
+            }
         }
-        // SAFETY: `lists` は有効。0 は全件。
-        let arr: IObjectArray = unsafe { lists.GetList(ADLT_RECENT, 0) }.map_err(|_| ERR)?;
-        // SAFETY: `arr` は有効。
-        let n = unsafe { arr.GetCount() }.map_err(|_| ERR)?;
-        Ok((0..n).map(|i| entry_path(&arr, i)).collect())
+        Ok(out)
     }
 
     fn read_back(path: &ShellPath) -> Result<RecentOutcome, RecentDocumentsError> {
         let p = to_win32_path(path.as_str())?;
-        outcome_from_entries(&p, read_entries()?)
+        let file_name = Path::new(&p)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or(ERR)?;
+        outcome_from_entries(&p, read_entries(file_name)?)
     }
 
     pub(super) struct WinRecentDocuments;
@@ -231,5 +228,15 @@ mod tests {
                 Err(RecentDocumentsError::Internal("recent documents os"))
             ));
         }
+    }
+
+    #[test]
+    fn link_candidate_is_file_name_prefixed_lnk() {
+        assert!(is_link_candidate("sample.txt.lnk", "sample.txt"));
+        assert!(is_link_candidate("SAMPLE.TXT.LNK", "sample.txt"));
+        assert!(is_link_candidate("sample.txt (2).lnk", "sample.txt"));
+        assert!(!is_link_candidate("other.txt.lnk", "sample.txt"));
+        assert!(!is_link_candidate("sample.txt", "sample.txt"));
+        assert!(!is_link_candidate("AutomaticDestinations", "sample.txt"));
     }
 }

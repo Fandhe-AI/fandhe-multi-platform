@@ -93,7 +93,7 @@ identity を付けると、次の挙動が変わる可能性があります。�
 | --- | --- | --- | --- |
 | `notification` | `.lnk` に固有 AUMID を付け、`CreateToastNotifierWithId` で送る | プロセスの AUMID がパッケージ由来になる見込みで、固有 AUMID との関係は公式の記述を見つけられなかった。送信元の名前・画像は manifest 由来になりうる | identity の有無で送信し、送信元の表示、通知設定の項目数、既存 `.lnk` の扱いを見る |
 | `alarm` | 同じ AUMID で `ScheduledToastNotification` を予約 | 切り替え前の予約を一覧できず、取り消せなくなる可能性 | 素の exe で予約後に identity 付きで起動し、一覧と取り消しを見る |
-| `recent-documents` | 明示 AUMID があれば `SetAppID` で渡す | 文書は明示 AUMID を全箇所で揃えるよう求めており、登録先と読み戻し先がずれる可能性 | `Listed` / `NotListed` を identity の有無で比べる |
+| `recent-documents` | ユーザーの Recent フォルダの `.lnk` で読み戻す（AUMID に依らない） | パッケージ版で Recent フォルダへの `.lnk` の置き場が変わる可能性 | `Listed` / `NotListed` を identity の有無で比べる |
 | `app-shortcuts` | AUMID を明示しない | ジャンプリストの出方が変わる可能性（明示 AUMID との干渉は既知の天井） | ジャンプリストの表示と選択時の起動を見る |
 | `camera-capture`・`camera-preview-stream`・`video-capture`・`mic-record`・`speech-recognition` | 宣言なしで、設定の「デスクトップ アプリ」の許可に従う | 公式は identity で専用の切り替えと同意プロンプトが付くと記述。公式の manifest 例に `webcam` / `microphone` は無く、full trust で宣言が要るかは読み取れなかった。要るのに宣言しないと `E_ACCESSDENIED` になり、既存の写像で権限拒否と表示される | 宣言の有無 × 許可・拒否で確かめる。プロンプトの有無、設定画面の項目、MTA のワーカーでの初期化が通るかも見る |
 | `location` | PowerShell の子プロセス経由 | 子プロセスが identity を持つかは未確認で、同意の主体が exe にならない可能性 | 子プロセスのまま許可・拒否を確かめる |
