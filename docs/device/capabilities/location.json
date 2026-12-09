@@ -51,12 +51,12 @@
       "detail": "できている（未確認）",
       "api": "WinRT（`Windows.Devices.Geolocation`）",
       "url": "https://learn.microsoft.com/en-us/uwp/api/windows.devices.geolocation",
-      "note": "実装済み（旧#888）。WinRT `Geolocator` は直接は使わず、PowerShell 経由で `Windows.Devices.Geolocation.Geolocator` を呼ぶ（`tts`/`file_picker` の Windows 経路と同型の判断）。1 回の起動で長命の子プロセスとし、測位結果を 1 行 1 件で標準出力へ流す（成功 `OK <lat> <lon> <acc>`、失敗 `ERR denied|disabled|timeout|failed`）。数値は `InvariantCulture` で整形しロケール依存の小数点カンマを避ける。unpackaged PowerShell から `Geolocator` に到達できるかは未検証で、Windows 実機での確認は未了。到達不能と判明した場合は本行の `done` を取り下げる",
+      "note": "実装済み（旧#888）。`Windows.Devices.Geolocation.Geolocator` をプロセス内で呼ぶ。許可の要求（`RequestAccessAsync`）は測位を始める呼び出し元（UI スレッド）で始め、同意の画面はアプリが前面で UI スレッドから呼んだときだけ出る。測位は専用スレッドで 30 秒の期限つきで 5 秒ごとに繰り返す。拒否 → 権限拒否、位置情報サービスの無効 → サービス無効（有効に戻れば聞き直す）、期限切れ → `Timeout`、その他 → `Internal`。Windows 実機での確認（素の exe・パッケージ版の同意の画面）は未了",
       "sourceName": [
         "位置情報"
       ],
       "implStatus": "実装済み（実機未確認）",
-      "impl": "`crates/fandhe-cap-location/src/contract.rs`（`CommandLocation`）+ `crates/fandhe-cap-location/src/driver.rs`、Issue 旧#888"
+      "impl": "`crates/fandhe-cap-location/src/windows.rs`（`WinrtLocation`）+ `crates/fandhe-cap-location/src/driver.rs`、Issue 旧#888"
     },
     "web": {
       "status": "done",

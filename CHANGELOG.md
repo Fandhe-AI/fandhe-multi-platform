@@ -21,6 +21,22 @@
   `<ファイル名>.lnk` のリンク先へ替えた。Jump List にはアプリが「開くアプリ」として関連付けたファイル型しか載らず、
   登録できていても `NotListed` を返していた
 
+### 破壊的変更: Windows の位置情報で許可を聞く（#1208）
+
+#### 破壊的変更
+
+- `fandhe-cap-location` の公開型 `CommandLocation`（PowerShell の子プロセスで測位する書き手）を消した。
+  Windows の測位はプロセス内の `Geolocator` で行う
+
+#### 移行手順
+
+1. `CommandLocation::start` を使っていたら、`platform_location()` か `begin_location()` に置き換える
+
+#### 修正
+
+- Windows で位置情報の許可を聞かずに拒否になることがあったのを直した。許可の要求を、測位を始める呼び出し元で始める。
+  同意の画面は、アプリが前面にあり UI スレッドから `platform_location()`・`begin_location()` を呼んだときに出る
+
 ### Windows で通知とアラームが「notification setting」の内部エラーで出ないのを直す（#1959）
 
 #### 修正

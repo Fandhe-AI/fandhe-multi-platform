@@ -23,6 +23,11 @@ js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Navigator", "Event", "EventTarget", "Geolocation", "Position", "Coordinates", "PositionError", "PositionOptions"] }
 
+# 測位（`src/windows.rs`）。`Foundation` は期限の `TimeSpan`。
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true, features = ["Devices_Geolocation", "Foundation"] }
+windows-future = { workspace = true }
+
 [target.'cfg(target_os = "android")'.dependencies]
 fandhe-platform-android = { workspace = true }
 jni = { workspace = true }
