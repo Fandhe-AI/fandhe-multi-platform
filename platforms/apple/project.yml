@@ -153,8 +153,8 @@ targets:
   # プロファイル自動生成専用のホストターゲット ---
   # 配布対象の FandheIosApp 本体（scripts/ios/measure-cold-start.sh 等が
   # aarch64-apple-ios 向けにビルドする Rust/winit バイナリの手組みバンドル）とは別物。
-  # 無料 Apple ID は wildcard プロファイルを発行できないため、bundle id
-  # com.fandhe.iosapp に対応する明示的なプロファイルを Xcode の
+  # 無料 Apple ID は wildcard プロファイルを発行できないため、bundle id（既定 com.fandhe.iosapp。
+  # verify-device-launch.sh は FANDHE_IOS_BUNDLE_ID で上書きする）に対応する明示的なプロファイルを Xcode の
   # `-allowProvisioningUpdates` に自動生成させる目的だけの、Rust コアにも依存しない
   # 最小 SwiftUI アプリとして定義する（詳細は Sources 側のドキュメンテーションコメント参照）。
   FandheIosApp:

@@ -8,16 +8,21 @@
 # - 範囲: 前提検査 → 接続確認 → プロファイル確保 → ビルド → 実署名 → インストール → 起動コマンド送出まで。起動後の判定は
 #   人間の目視に委ねる（devicectl に logcat・screencap 相当が無く libimobiledevice 等の追加依存が要るため。Android 版
 #   scripts/android/verify-android-launch.sh とは粒度が異なる）。uninstall は既定で行わない。
-# - 署名: Personal Team は wildcard のプロファイルを発行できない。platforms/apple/project.yml の FandheIosApp
-#   （bundle id com.fandhe.iosapp、CODE_SIGN_STYLE: Automatic）を `-allowProvisioningUpdates` でビルドさせてプロファイルを
-#   自動生成させ、その .mobileprovision を手組みの Rust/winit 製 FandheIosApp（fandhe-gallery）へ流用する。
+# - 署名: platforms/apple/project.yml の FandheIosApp（CODE_SIGN_STYLE: Automatic）を bundle id を
+#   FANDHE_IOS_BUNDLE_ID に替えて `-allowProvisioningUpdates` でビルドさせてプロファイルを自動生成させ、
+#   その .mobileprovision を手組みの Rust/winit 製 FandheIosApp（fandhe-gallery）へ流用する。
+#   App ID は全チームで重複できないため、ほかのチームが登録済みの bundle id は Personal Team では取れない。
+#   ワイルドカードのプロファイルも受ける。署名の entitlements は cargo-fandhe と同じ規則で作る
+#   （application-identifier を `<prefix>.<bundle id>` に、宣言のキーは宣言の値に。scripts/ios/lib/provisioning_profile.py）。
 #
 # 環境変数（値・個体識別子はログへ出さない。UDID・SHA1 は末尾数桁のマスク表示のみ。security.md）:
+#   FANDHE_IOS_BUNDLE_ID          既定: com.fandhe.iosapp。Personal Team ではほかのチームと重ならない値
+#                                  （自分のドメインの逆順など）にする。プロファイル生成・選定・Info.plist・起動に使う。
 #   FANDHE_IOS_DEVICE_UDID        既定: 空（`xcrun devicectl list devices` から接続中の iOS 実機を自動解決。複数台なら候補を列挙して停止）。
 #   FANDHE_DEVELOPMENT_TEAM       既定: 空（署名証明書から Team ID を自動解決。曖昧なら候補件数のみ報告して停止。
 #                                  命名は verify-device-launch-watchos.sh・verify-visionos-device-launch.sh と同じ）。
-#   FANDHE_IOS_PROVISIONING_PROFILE 既定: 空（自動生成・自動解決）。指定時も自動選定と同じ 4 条件（bundle id・development team・
-#                                  対象実機・有効期限）を検証してから採用する。署名前の必須検証を無効化しないため迂回手段は無い（fail-closed）。不一致・検証不能は原因別
+#   FANDHE_IOS_PROVISIONING_PROFILE 既定: 空（自動生成・自動解決）。指定時も自動選定と同じ 4 条件（bundle id〔完全一致か
+#                                  ワイルドカード〕・development team・対象実機・有効期限）を検証してから採用する。署名前の必須検証を無効化しないため迂回手段は無い（fail-closed）。不一致・検証不能は原因別
 #                                  （no-bundle-match / team-mismatch / device-not-provisioned / expired）に案内して停止する。
 #   FANDHE_IOS_CODESIGN_IDENTITY  既定: 空（プロファイルの証明書と `security find-identity -v -p codesigning` を SHA1 ハッシュで
 #                                  突き合わせて自動解決。曖昧なら候補数のみ報告し、手動確認コマンドを案内して停止）。
@@ -91,7 +96,11 @@ out_dir="${repo_root}/target/ios-device-launch"
 mkdir -p "${out_dir}"
 
 app_name="FandheIosApp"
-bundle_id="com.fandhe.iosapp"
+bundle_id="${FANDHE_IOS_BUNDLE_ID:-com.fandhe.iosapp}"
+# 英数・ハイフンのラベルをドットでつないだ形だけを受ける（xcodebuild の設定値・plist へ渡すため。A03）。
+bundle_id_re='^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$'
+[[ "${bundle_id}" =~ ${bundle_id_re} ]] \
+  || fail "FANDHE_IOS_BUNDLE_ID の形式が不正です（英数・ハイフンのラベルをドットでつないだ形。例: dev.example.fandhe）。"
 fandhe_target="aarch64-apple-ios"
 fandhe_bin_name="fandhe-gallery-desktop"
 # Info.plist・entitlements は機能 crate の宣言とアプリ設定から生成する（project.yml の FandheIosApp も
@@ -419,140 +428,10 @@ mask_secrets() {
 }
 
 # --- プロビジョニングプロファイルの検証・選定（共通処理） --------------------
-# 「bundle id 一致 / development team 一致 / 対象実機が ProvisionedDevices に含まれる / 有効期限内」の 4 条件を、
-# 自動選定経路（mode=select）と明示指定経路（mode=check、FANDHE_IOS_PROVISIONING_PROFILE の 1 件を検証）の
-# 両方で同じ判定ロジック（evaluate()）により検証する。
-# select: 渡された全ディレクトリ（新パス・旧パスのうち存在する分。呼び出し元 phase_profile が解決する）を横断して
-#   候補を集め、条件を満たす中で有効期限が最も新しいものを選ぶ。1 件も無ければ、全候補が共通してブロックされた
-#   最初の段階（bundle → team → device → 期限）を理由として報告する。
-# check: 指定 1 件が 4 条件を満たすか検証し、満たさなければ最初に外れた段階を理由として報告する。
+# 自動選定（select）と明示指定（check、FANDHE_IOS_PROVISIONING_PROFILE の 1 件）を同じ 4 条件（bundle id・
+# development team・対象実機・有効期限）で検証する。判定と出力の契約は scripts/ios/lib/provisioning_profile.py。
 select_or_check_profile() {
-  python3 - "$@" <<'PYEOF'
-import datetime
-import plistlib
-import subprocess
-import sys
-from pathlib import Path
-
-STAGE_RANK = {
-    "no-bundle-match": 0,
-    "team-mismatch": 1,
-    "device-not-provisioned": 2,
-    "expired": 3,
-    "ok": 4,
-}
-
-
-def evaluate(path, bundle_id, team_id, hardware_udid, now):
-    """1 件のプロファイルを検証し、(reason, expiry_or_none) を返す。
-    reason は STAGE_RANK のキーのいずれか（"ok" は成功）。
-    読み取り不能な場合は "no-bundle-match" 扱いとする（存在しない候補として除外する）。
-    """
-    try:
-        decoded = subprocess.run(
-            ["security", "cms", "-D", "-i", str(path)],
-            check=True, capture_output=True,
-        ).stdout
-        profile = plistlib.loads(decoded)
-    except Exception:
-        return "no-bundle-match", None
-
-    # Team prefix と App ID を "." で分離し、App ID 部分の完全一致で判定する
-    # （末尾一致だと "<Team>.other.com.fandhe.iosapp" のような別アプリ用
-    # プロファイルも通過してしまう誤りが実証された。Issue #567 7 巡目レビュー
-    # 指摘 S1）。Personal Team は wildcard（"TEAM.*"）プロファイルを発行できない
-    # 前提のため、完全一致に限定しても運用上の問題はない（スクリプト冒頭コメント
-    # 参照）。
-    app_id = profile.get("Entitlements", {}).get("application-identifier", "")
-    if "." not in app_id:
-        return "no-bundle-match", None
-    app_id_prefix, app_id_suffix = app_id.split(".", 1)
-    if app_id_suffix != bundle_id:
-        return "no-bundle-match", None
-
-    # development team の検証は「どちらか一方が一致すれば可」にしない（fail-closed）。
-    # com.apple.developer.team-identifier が存在する場合は指定 Team との完全一致を必須と
-    # し、ApplicationIdentifierPrefix は application-identifier の prefix と整合するかを
-    # 独立に検証する。or 条件にすると、Entitlements が別 Team を指す不整合なプロファイル
-    # でも prefix 側の一致だけで通過してしまう。
-    entitlement_team = profile.get("Entitlements", {}).get("com.apple.developer.team-identifier", "")
-    prefixes = [str(x) for x in (profile.get("ApplicationIdentifierPrefix", []) or [])]
-    if entitlement_team:
-        if entitlement_team != team_id:
-            return "team-mismatch", None
-    elif team_id not in prefixes:
-        # team-identifier を持たない古い形式のプロファイルのみ prefix へフォールバックする。
-        return "team-mismatch", None
-    # application-identifier の prefix 部（app_id_prefix）は Team ID と一致するはず。
-    # ApplicationIdentifierPrefix が申告されている場合はそこにも含まれることを確認する。
-    if app_id_prefix != team_id:
-        return "team-mismatch", None
-    if prefixes and app_id_prefix not in prefixes:
-        return "team-mismatch", None
-
-    provisioned = {str(u).upper() for u in profile.get("ProvisionedDevices", []) or []}
-    if hardware_udid.upper() not in provisioned:
-        return "device-not-provisioned", None
-
-    expiry = profile.get("ExpirationDate")
-    if not isinstance(expiry, datetime.datetime) or expiry <= now:
-        return "expired", None
-
-    return "ok", expiry
-
-
-mode = sys.argv[1]
-now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
-
-if mode == "select":
-    # 新パス（Xcode 16 以降）・旧パスのうち存在する分だけが呼び出し元から渡される
-    # （1 件以上。0 件になる場合は呼び出し元が事前に fail する）。「最も新しい有効期限」の
-    # 選定基準は渡された全ディレクトリを横断して適用する（Issue #567 10 巡目レビュー
-    # 指摘 P1: 新パス存在時に旧パス側の有効なプロファイルを見落とすバグへの対応）。
-    bundle_id, team_id, hardware_udid = sys.argv[2], sys.argv[3], sys.argv[4]
-    profiles_dirs = sys.argv[5:]
-    best_path = None
-    best_expiry = None
-    reasons = set()
-
-    for profiles_dir in profiles_dirs:
-        for path in Path(profiles_dir).glob("*.mobileprovision"):
-            reason, expiry = evaluate(path, bundle_id, team_id, hardware_udid, now)
-            if reason != "ok":
-                reasons.add(reason)
-                continue
-            if best_expiry is None or expiry > best_expiry:
-                best_expiry = expiry
-                best_path = str(path)
-
-    if best_path is None:
-        passed_bundle = any(STAGE_RANK[r] >= 1 for r in reasons)
-        passed_team = any(STAGE_RANK[r] >= 2 for r in reasons)
-        passed_device = any(STAGE_RANK[r] >= 3 for r in reasons)
-        if not passed_bundle:
-            report = "no-bundle-match"
-        elif not passed_team:
-            report = "team-mismatch"
-        elif not passed_device:
-            report = "device-not-provisioned"
-        else:
-            report = "expired"
-        print(f"REASON:{report}")
-        sys.exit(1)
-    print(best_path)
-
-elif mode == "check":
-    path, bundle_id, team_id, hardware_udid = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-    reason, _expiry = evaluate(Path(path), bundle_id, team_id, hardware_udid, now)
-    if reason != "ok":
-        print(f"REASON:{reason}")
-        sys.exit(1)
-    print(path)
-
-else:
-    print(f"REASON:unknown-mode:{mode}", file=sys.stderr)
-    sys.exit(2)
-PYEOF
+  python3 "${script_dir}/lib/provisioning_profile.py" "$@"
 }
 
 # --- フェーズ 1: profile ------------------------------------------------------
@@ -560,7 +439,8 @@ PYEOF
 # （select_or_check_profile の check モードで 4 条件を検証）。未指定時は project.yml の FandheIosApp
 # ホストターゲットを `-allowProvisioningUpdates` でビルドさせて Personal Team 向けに自動生成させ、保存先
 # ディレクトリから 4 条件（bundle id・development team・対象実機・有効期限。select モード）を満たす候補中、
-# 有効期限が最も新しいものを選ぶ。候補が複数あっても最新期限へ決定的に絞るため、追加の曖昧性検査は行わない。
+# 完全一致をワイルドカードより先に、同じ種類なら有効期限が最も新しいものを選ぶ。候補が複数あっても
+# 決定的に絞るため、追加の曖昧性検査は行わない。
 phase_profile() {
   local explicit="${FANDHE_IOS_PROVISIONING_PROFILE:-}"
   if [[ -n "${explicit}" ]]; then
@@ -686,6 +566,7 @@ phase_profile() {
     -destination "platform=iOS,id=${device_udid}"
     -destination-timeout "${destination_timeout}"
     "DEVELOPMENT_TEAM=${team_id}"
+    "PRODUCT_BUNDLE_IDENTIFIER=${bundle_id}"
     build
   )
 
@@ -703,7 +584,7 @@ phase_profile() {
   時間がかかる・失敗しやすいため、可能であれば USB 直結で再試行してください。"
   fi
 
-  log "xcodebuild -allowProvisioningUpdates -scheme FandheIosApp -destination 'platform=iOS,id=<UDID>' -destination-timeout ${destination_timeout} build"
+  log "xcodebuild -allowProvisioningUpdates -scheme FandheIosApp -destination 'platform=iOS,id=<UDID>' -destination-timeout ${destination_timeout} PRODUCT_BUNDLE_IDENTIFIER=${bundle_id} build"
   local build_log="${out_dir}/xcodebuild-profile.log"
   # スクリプト冒頭の `set -euo pipefail` により、パイプの終了ステータスは
   # 右端から見て最初の非 0（＝ xcodebuild の失敗）になる（mask_secrets は常に 0 で
@@ -720,6 +601,14 @@ phase_profile() {
      ます。FANDHE_IOS_DESTINATION_TIMEOUT でさらに延ばして再試行してください。
   3. （副次的な可能性）Xcode ビルド番号（${xcode_build_version:-不明}）が端末の OS
      バージョン（${device_os_version:-不明}）に対応していない場合があります。"
+    fi
+    if grep -qi "No Account for Team" "${build_log}"; then
+      log "署名証明書から選んだ Team のアカウントが Xcode にありません。Xcode にサインインした
+  Team を FANDHE_DEVELOPMENT_TEAM で指定してください。"
+    fi
+    if grep -qi "No profiles for\|cannot be registered" "${build_log}"; then
+      log "bundle id ${bundle_id} の App ID をこの Team で取れない可能性があります（ほかのチームが
+  登録済みなど）。FANDHE_IOS_BUNDLE_ID にほかと重ならない値を指定してください。"
     fi
     fail "xcodebuild によるプロファイル自動生成に失敗しました（詳細ログ: ${build_log}）。Xcode に
   無料 Apple ID がサインインされているか（Xcode > Settings > Accounts）、端末が信頼済みかを
@@ -867,6 +756,9 @@ phase_bundle() {
   cp "${built_binary}" "${app_dir}/${app_name}"
   "${repo_root}/scripts/ios/stage-info-plist.sh" "${app_dir}" "${app_name}" \
     || fail "Info.plist の配置に失敗しました"
+  # gen の Info.plist は Cargo.toml の bundle id を持つ。プロファイルの App ID と揃える。
+  plutil -replace CFBundleIdentifier -string "${bundle_id}" "${app_dir}/Info.plist" \
+    || fail "Info.plist の CFBundleIdentifier の差し替えに失敗しました。"
 
   # FANDHE_ITEMS_URL 指定時のみ、LAN 限定の ATS 例外を .app 側の Info.plist へ追加する（リポジトリの plist
   # ファイル自体は変更しない）。`fandhe-cap-http-get` の `driver.rs` の FANDHE_ITEMS_URL 形式検証
@@ -938,8 +830,31 @@ phase_sign() {
   local embedded_profile_plist="${sign_embedded_profile_plist}"
   trap cleanup_sign_artifacts EXIT
 
+  # entitlements の application-identifier は Info.plist の bundle id と一致させる（--phase で
+  # FANDHE_IOS_BUNDLE_ID を変えて bundle と sign を別々に走らせた食い違いを止める）。
+  local bundled_id
+  bundled_id="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${app_dir}/Info.plist" 2>/dev/null || true)"
+  [[ "${bundled_id}" == "${bundle_id}" ]] \
+    || fail ".app の CFBundleIdentifier（${bundled_id:-不明}）が FANDHE_IOS_BUNDLE_ID（${bundle_id}）と違います。--phase bundle からやり直してください。"
+
   security cms -D -i "${embedded_profile}" > "${embedded_profile_plist}"
-  /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "${embedded_profile_plist}" > "${entitlements_plist}"
+  # 宣言（gen の App.entitlements）のキーがプロファイルに無ければ、端末が入れるのを拒むため止める。
+  local declared_entitlements="${repo_root}/crates/fandhe-gallery/gen/ios/App.entitlements"
+  [[ -f "${declared_entitlements}" ]] || fail "${declared_entitlements} が見つかりません（scripts/build/gen-gallery.sh の生成物）。"
+  local entitlements_output
+  if ! entitlements_output="$(python3 "${script_dir}/lib/provisioning_profile.py" entitlements \
+    "${embedded_profile_plist}" "${bundle_id}" "${declared_entitlements}")"; then
+    case "${entitlements_output}" in
+      REASON:missing-entitlements:*)
+        fail "機能が使う entitlements がプロビジョニングプロファイルにありません（${entitlements_output#REASON:missing-entitlements:}）。
+  ワイルドカードの App ID はこれらを持てません。bundle id ${bundle_id} の App ID で作ったプロファイルを使ってください。"
+        ;;
+      *)
+        fail "embedded.mobileprovision が bundle id ${bundle_id} 向けではありません。--phase profile からやり直してください。"
+        ;;
+    esac
+  fi
+  printf '%s\n' "${entitlements_output}" > "${entitlements_plist}"
 
   log "実署名: codesign --sign <identity> --entitlements <profile 抽出分> --force ${app_dir}（identity はログへ出力しません）"
   codesign --sign "${identity}" --entitlements "${entitlements_plist}" --force "${app_dir}"
@@ -1100,12 +1015,14 @@ iPhone 実機（無料 Apple ID の Personal Team）へ fandhe アプリをビ�
   --help          このヘルプを表示する。
 
 環境変数:
+  FANDHE_IOS_BUNDLE_ID             bundle id（既定: com.fandhe.iosapp。Personal Team では
+                                    ほかのチームと重ならない値にする）
   FANDHE_IOS_DEVICE_UDID           対象実機の UDID（既定: 自動解決）
   FANDHE_DEVELOPMENT_TEAM          development team（Team ID）。既定: 自動解決
                                     （codesign 用証明書から。曖昧な場合は候補件数のみ
                                     報告して停止する）
   FANDHE_IOS_PROVISIONING_PROFILE  .mobileprovision のパス（既定: 自動生成・自動解決。
-                                    指定時も bundle id・development team・対象実機・
+                                    ワイルドカードも可。指定時も bundle id・development team・対象実機・
                                     有効期限を自動選定経路と同じ条件で検証する。
                                     この検証を迂回する手段はない）
   FANDHE_IOS_CODESIGN_IDENTITY     codesign 用の署名 ID（既定: 自動解決）
