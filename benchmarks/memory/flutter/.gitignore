@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# iOS の Runner は `flutter create --platforms=ios` で手元に作る（README.md「iOS」）。コミットしない。
+/ios/

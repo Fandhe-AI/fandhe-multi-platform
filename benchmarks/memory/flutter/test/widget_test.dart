@@ -11,7 +11,8 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(const FlutterSampleApp());
 
-    // 1. 見出し、2. メモ入力欄、6. 初期カウント表示。
+    // 画面の題、1. 見出し、2. メモ入力欄、6. 初期カウント表示。
+    expect(find.text('サンプル画面'), findsOneWidget);
     expect(find.text('代表 1 画面サンプル'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('カウント: 0'), findsOneWidget);

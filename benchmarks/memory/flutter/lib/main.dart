@@ -7,7 +7,12 @@
 // `platforms/` の配布用 Android プロジェクトとは独立している。
 // 状態管理・ルーティング・サードパーティ依存は持たない
 // （`StatefulWidget` + `setState` のみ。A06 対策）。
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+/// 最初のフレームの画面を組んだ時刻を書くファイル名（3 種のアプリで同じ契約。benchmarks/README.md）。
+const markFile = 'first_frame_epoch_ms';
 
 void main() {
   runApp(const FlutterSampleApp());
@@ -44,6 +49,18 @@ class _SampleScreenState extends State<SampleScreen> {
   final TextEditingController _memoController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // 最初のフレームの build・layout・paint の後に 1 度だけ印を書く（失敗してもアプリは止めない）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        File('${Directory.systemTemp.path}/$markFile')
+            .writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
+      } on FileSystemException catch (_) {}
+    });
+  }
+
+  @override
   void dispose() {
     _memoController.dispose();
     super.dispose();
@@ -69,6 +86,10 @@ class _SampleScreenState extends State<SampleScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 画面の題（fandhe は `Screen::new("サンプル画面")` を見出しとして描く）。
+            Text('サンプル画面',
+                style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
             // 1. 見出し（sample.rs の `.text("代表 1 画面サンプル")` 相当）。
             const Text('代表 1 画面サンプル'),
             const SizedBox(height: 8),

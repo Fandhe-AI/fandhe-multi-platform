@@ -19,12 +19,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.File
 
 /**
  * TASK-5.1（REQ-5 / M4）: Android コールドスタート計測用ネイティブ SDK
@@ -59,6 +62,15 @@ private fun SampleScreen() {
     var memo by remember { mutableStateOf("") }
     var count by remember { mutableStateOf(0) }
     var items by remember { mutableStateOf(listOf<String>()) }
+    val context = LocalContext.current
+
+    // 最初の構成の後のフレームで 1 度だけ、時刻（UNIX 時刻の ms）を cache に書く
+    // （3 種のアプリで同じ契約。benchmarks/README.md）。書けなくてもアプリは止めない。
+    LaunchedEffect(Unit) {
+        runCatching {
+            File(context.cacheDir, "first_frame_epoch_ms").writeText(System.currentTimeMillis().toString())
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -66,6 +78,7 @@ private fun SampleScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Text(text = "サンプル画面", style = MaterialTheme.typography.headlineSmall)
         Text(text = "代表 1 画面サンプル")
         OutlinedTextField(
             value = memo,
@@ -83,5 +96,6 @@ private fun SampleScreen() {
                 Text(text = item)
             }
         }
+        Text(text = "カウント: $count")
     }
 }

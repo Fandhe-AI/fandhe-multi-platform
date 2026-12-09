@@ -1225,6 +1225,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fandhe-bench-app"
+version = "0.2.0"
+dependencies = [
+ "fandhe",
+]
+
+[[package]]
 name = "fandhe-cap-accessibility-prefs"
 version = "0.2.0"
 dependencies = [
