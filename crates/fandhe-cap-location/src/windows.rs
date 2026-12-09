@@ -245,6 +245,69 @@ fn position_failure(disabled: bool, elapsed: Duration, timeout: Duration) -> Loc
     }
 }
 
+/// 開始・停止の手順（`windows-location.md` 3.2）。`W` はワーカーへの口で、初回の開始で作りプロセスに 1 本。
+#[cfg(any(target_os = "windows", test))]
+struct Control<W> {
+    tx: Option<W>,
+    running: bool,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl<W> Control<W> {
+    const fn new() -> Self {
+        Self {
+            tx: None,
+            running: false,
+        }
+    }
+
+    /// 世代を進め、許可の操作 `access()` を `Start` で送る。`force` なら動いていても始め直す。
+    /// - ワーカーを作れなければ `spawn` の失敗（`Unsupported`・`Failed`）を書く。送れなければ `Failed`
+    /// - 許可の操作を出せなければ（位置情報の API が無い）`Unsupported` を書き、`Start` は送る
+    /// - 失敗の後も動いている扱いのまま。作り直すのは次の再起動（`force`）で、毎回の開始では試さない
+    fn start<A>(
+        &mut self,
+        shared: &SharedLocation,
+        force: bool,
+        spawn: impl FnOnce() -> Result<W, LocationFailure>,
+        access: impl FnOnce() -> Option<A>,
+        send: impl FnOnce(&W, Cmd<A>) -> bool,
+    ) {
+        if self.running && !force {
+            return;
+        }
+        self.running = true;
+        let epoch = shared.begin_epoch();
+        let tx = match self.tx.take().map_or_else(spawn, Ok) {
+            Ok(tx) => self.tx.insert(tx),
+            Err(failure) => {
+                shared.push_at(epoch, Err(failure));
+                return;
+            }
+        };
+        let access = access();
+        if access.is_none() {
+            shared.push_at(epoch, Err(LocationFailure::Unsupported));
+        }
+        if !send(tx, Cmd::Start { epoch, access }) {
+            self.tx = None;
+            shared.push_at(epoch, Err(LocationFailure::Failed));
+        }
+    }
+
+    /// 世代を進めて `Stop` を送る。動いていなければ何もしない。
+    fn stop(&mut self, shared: &SharedLocation, send_stop: impl FnOnce(&W)) {
+        if !self.running {
+            return;
+        }
+        self.running = false;
+        shared.advance_epoch();
+        if let Some(tx) = &self.tx {
+            send_stop(tx);
+        }
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -257,7 +320,7 @@ mod imp {
     use windows::Foundation::TimeSpan;
     use windows_future::{IAsyncInfo, IAsyncOperation};
 
-    use super::{Cmd, Os, Worker};
+    use super::{Cmd, Control, Os, Worker};
     use crate::contract::{Fix, LocationFailure, SharedLocation};
 
     type AccessOp = IAsyncOperation<GeolocationAccessStatus>;
@@ -265,56 +328,29 @@ mod imp {
 
     /// 測位の開始・停止の口。`driver.rs` の `WINDOWS_DRIVER` が持ち、そのロックの内側で呼ぶ
     /// （命令が世代の順にキューへ入る）。
-    pub(crate) struct WinrtLocation {
-        /// ワーカーへの口。初回の開始で作り、プロセスに 1 本。
-        tx: Option<Sender<WinCmd>>,
-        running: bool,
-    }
+    pub(crate) struct WinrtLocation(Control<Sender<WinCmd>>);
 
     impl WinrtLocation {
         pub(crate) const fn new() -> Self {
-            Self {
-                tx: None,
-                running: false,
-            }
+            Self(Control::new())
         }
 
         /// 測位を始める。`force` なら動いていても始め直す。UI スレッドから呼ぶ（同意の画面はそのときだけ出る）。
-        /// - ワーカーを作れなければ `Failed` を書く（次の開始で作り直す）
-        /// - 許可の操作を出せなければ（この環境に位置情報の API が無い）`Unsupported` を書く
         pub(crate) fn start(&mut self, shared: &SharedLocation, force: bool) {
-            if self.running && !force {
-                return;
-            }
-            self.running = true;
-            let epoch = shared.begin_epoch();
-            if self.tx.is_none() {
-                self.tx = spawn_worker(shared.clone());
-            }
-            let Some(tx) = &self.tx else {
-                shared.push_at(epoch, Err(LocationFailure::Failed));
-                return;
-            };
-            let access = Geolocator::RequestAccessAsync().ok();
-            if access.is_none() {
-                shared.push_at(epoch, Err(LocationFailure::Unsupported));
-            }
-            if tx.send(Cmd::Start { epoch, access }).is_err() {
-                self.tx = None;
-                shared.push_at(epoch, Err(LocationFailure::Failed));
-            }
+            self.0.start(
+                shared,
+                force,
+                || spawn_worker(shared.clone()),
+                || Geolocator::RequestAccessAsync().ok(),
+                |tx, cmd| tx.send(cmd).is_ok(),
+            );
         }
 
         /// 測位を止める。戻った後は前の世代の結果を書かない。ワーカーの取り消しは待たない。
         pub(crate) fn stop(&mut self, shared: &SharedLocation) {
-            if !self.running {
-                return;
-            }
-            self.running = false;
-            shared.advance_epoch();
-            if let Some(tx) = &self.tx {
+            self.0.stop(shared, |tx| {
                 let _ = tx.send(Cmd::Stop);
-            }
+            });
         }
     }
 
@@ -380,8 +416,10 @@ mod imp {
         })
     }
 
-    fn spawn_worker(shared: SharedLocation) -> Option<Sender<WinCmd>> {
-        let locator = Geolocator::new().ok()?;
+    /// ワーカーを作る。`Geolocator` を作れなければ（位置情報の API が無い）`Unsupported`、
+    /// スレッドを作れなければ `Failed`。
+    fn spawn_worker(shared: SharedLocation) -> Result<Sender<WinCmd>, LocationFailure> {
+        let locator = Geolocator::new().map_err(|_| LocationFailure::Unsupported)?;
         let (tx, rx) = mpsc::channel();
         let os = WinOs {
             locator,
@@ -390,8 +428,8 @@ mod imp {
         std::thread::Builder::new()
             .name("fandhe-location".to_string())
             .spawn(move || run(Worker::new(os, shared), &rx))
-            .ok()?;
-        Some(tx)
+            .map_err(|_| LocationFailure::Failed)?;
+        Ok(tx)
     }
 
     /// ワーカーの本体。キューの受信だけを待ち、`Waiting` の期限で `tick` する。
@@ -707,6 +745,112 @@ mod tests {
         w.os.disabled = false;
         w.tick(now + RETRY_INTERVAL * 2);
         assert_eq!(measures(&w), [e, e]);
+    }
+
+    /// 開始の手順を試験用の口で呼ぶ。`spawn` の結果を返し、送った `Start` の数を `sent` に足す。
+    fn control_start(
+        c: &mut Control<()>,
+        shared: &SharedLocation,
+        force: bool,
+        spawn: Result<(), LocationFailure>,
+        sent: &mut usize,
+    ) {
+        c.start(
+            shared,
+            force,
+            || spawn,
+            || Some(()),
+            |(), _| {
+                *sent += 1;
+                true
+            },
+        );
+    }
+
+    #[test]
+    fn spawn_failures_keep_unsupported_and_failed_apart() {
+        let shared = SharedLocation::new();
+        let mut sent = 0;
+        let mut c = Control::new();
+        control_start(
+            &mut c,
+            &shared,
+            false,
+            Err(LocationFailure::Unsupported),
+            &mut sent,
+        );
+        assert_eq!(shared.last_fix(), Err(LocationError::Unsupported));
+
+        let mut c = Control::new();
+        control_start(
+            &mut c,
+            &shared,
+            false,
+            Err(LocationFailure::Failed),
+            &mut sent,
+        );
+        assert!(matches!(shared.last_fix(), Err(LocationError::Internal(_))));
+        assert_eq!(sent, 0);
+    }
+
+    #[test]
+    fn spawn_failure_is_retried_by_forced_restart_only() {
+        let shared = SharedLocation::new();
+        let mut sent = 0;
+        let mut c = Control::new();
+        control_start(
+            &mut c,
+            &shared,
+            false,
+            Err(LocationFailure::Failed),
+            &mut sent,
+        );
+        control_start(&mut c, &shared, false, Ok(()), &mut sent);
+        assert_eq!(sent, 0, "毎回の開始では作り直さない");
+        assert!(matches!(shared.last_fix(), Err(LocationError::Internal(_))));
+
+        control_start(&mut c, &shared, true, Ok(()), &mut sent);
+        assert_eq!(sent, 1, "再起動で作り直して送る");
+        assert_eq!(shared.last_fix(), Ok(None));
+    }
+
+    #[test]
+    fn send_failure_respawns_on_forced_restart() {
+        let shared = SharedLocation::new();
+        let spawned = std::cell::Cell::new(0);
+        let mut c = Control::new();
+        let start = |c: &mut Control<()>, ok: bool| {
+            c.start(
+                &shared,
+                true,
+                || {
+                    spawned.set(spawned.get() + 1);
+                    Ok(())
+                },
+                || Some(()),
+                |(), _| ok,
+            );
+        };
+        start(&mut c, false);
+        start(&mut c, true);
+        assert_eq!(spawned.get(), 2, "送れなかった口は捨てて作り直す");
+        start(&mut c, true);
+        assert_eq!(spawned.get(), 2, "送れた口は使い回す");
+        assert_eq!(shared.last_fix(), Ok(None));
+    }
+
+    #[test]
+    fn stop_sends_once_and_drops_later_results() {
+        let shared = SharedLocation::new();
+        let mut sent = 0;
+        let mut c = Control::new();
+        control_start(&mut c, &shared, false, Ok(()), &mut sent);
+        let epoch = shared.begin_epoch();
+        let mut stops = 0;
+        c.stop(&shared, |()| stops += 1);
+        c.stop(&shared, |()| stops += 1);
+        assert_eq!(stops, 1, "止まっていれば送らない");
+        assert!(!shared.push_at(epoch, Ok(fix(1.0))), "止めた後は書かない");
     }
 
     #[test]
