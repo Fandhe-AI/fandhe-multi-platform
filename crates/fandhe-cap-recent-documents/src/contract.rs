@@ -4,7 +4,7 @@
 //! 載っていたかで結果を決める（登録 API の無戻り値を成功に畳まない）。OS へ渡せるパスは
 //! [`ShellPath`]（`fandhe-cap-open-in-shell` の検査済み型）だけ。`driver`（effect ドライバ）が
 //! サンプルファイルを用意して検査し、OS 実装（macOS は `NSDocumentController`、
-//! Windows は `SHAddToRecentDocs` と `IApplicationDocumentLists`）を UI スレッドから同期に呼ぶ。
+//! Windows は `SHAddToRecentDocs` と Recent フォルダの `.lnk`）を UI スレッドから同期に呼ぶ。
 //!
 //! # 結果の種類
 //!
