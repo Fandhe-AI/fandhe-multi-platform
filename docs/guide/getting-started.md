@@ -135,11 +135,16 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 `src/main.rs` です。lib 名は package 名の `-` を `_` にしたものです。
 
 ```rust
+// Windows の release で、窓の後ろにコンソール窓を出さない。debug はログを見るためにコンソールを残す。
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 fn main() -> Result<(), fandhe::app::LaunchError> {
     my_app::main()
 }
 ```
 
+- 先頭の `windows_subsystem` の行は `src/main.rs` に書きます。crate の先頭に置く属性なので、`#[fandhe::main]` からは出せません。
+  書かないと、Windows では release の exe・パッケージ（8.4 節）でもコンソール窓が開きます
 - `#[fandhe::main]` は、デスクトップと iOS の `main`、Android の `android_main`、Web の `start` を生成します。
   付ける関数の名前は `main` 以外にします
 - `dynamic_text` の閉包には引数の型（`&Counter`）を書きます。画面の先頭の部品だと型を推論できず、コンパイルエラーになります
@@ -604,6 +609,7 @@ cargo fandhe build --release
 
 - 成果物は `target\fandhe\my-app\windows\my-app.msix` です。未署名なので、入れる前に 9.2 節の署名が要ります
 - 画像は無地の仮のものです。`eject/windows/Assets/` に PNG を置くと差し替わります（名前と大きさは `docs/architecture/run-build-cli.md` の「Windows のパッケージ」）
+- コンソール窓を出さないには、4 節の `src/main.rs` の `windows_subsystem` の行が要ります（release だけに効きます）
 - `cargo fandhe run` は、表を書いても素の exe を起動します
 - パッケージで動かすと、素の exe と挙動が変わる機能がありえます（未確認。`docs/architecture/windows-package-identity-consideration.md` 3 節）
 - 値の決まりは `docs/architecture/capability-declaration.md` 7 節、パッケージの中身は `docs/architecture/run-build-cli.md` の「Windows のパッケージ」です

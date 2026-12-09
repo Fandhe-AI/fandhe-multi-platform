@@ -514,6 +514,7 @@ fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {
 | 誤り | 症状 | 正しい書き方 |
 | --- | --- | --- |
 | `#[fandhe::main]` を `fn main` に付ける | `画面を作る関数は main 以外の名前に` のコンパイルエラー | `fn app` などにし、`src/main.rs` から `<lib 名>::main()` を呼ぶ |
+| `src/main.rs` に `windows_subsystem` の行を書かない | Windows の release の exe・パッケージ（`.msix`）でもコンソール窓が開く | getting-started.md 4 節の `src/main.rs` の先頭の `cfg_attr` の行。`#[fandhe::main]` からは出せない |
 | crate に `#![forbid(unsafe_code)]` をそのまま付ける | Android のビルドだけ失敗する | 3 節の `cfg_attr` の 2 行 |
 | 画面の先頭の `dynamic_text` の閉包に型を書かない | `type annotations needed`（E0282） | `\|s: &State\| …` と引数の型を書く |
 | effect で状態を直接変えようとする | `&S` なので変えられない | `tx.send` で完了を積む |
