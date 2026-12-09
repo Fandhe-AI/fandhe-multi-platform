@@ -516,6 +516,8 @@ adb shell cmd location providers set-test-provider-enabled fused true
 adb shell cmd location providers set-test-provider-location fused --location 35.681236,139.767125
 ```
 
+- シミュレータが複数起動しているときは、`booted` を端末名（`"<端末名>"`）に替えます。Android の端末が複数つながっているときは、
+  先に `export ANDROID_SERIAL=<adb devices の名前>` を実行します（`adb` も `cargo fandhe run` も同じ変数を見ます。8.3 節）
 - Android では `adb emu geo fix` の位置は届きません。`location` は GPS を使わないためです。出る座標は、おおよその位置の許可なので少しずれます
 - Android を元に戻すときは `adb shell cmd location providers remove-test-provider fused` と
   `adb shell appops set com.android.shell android:mock_location default` を実行します
@@ -625,6 +627,14 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 - 先にシミュレータを `xcrun simctl boot "<端末名>"` で起動しておきます（端末名は `xcrun simctl list devices available`）。
   画面は `open -a Simulator` で開きます。Xcode 27 では Simulator.app が無く、`open -a DeviceHub` です（DeviceHub を終えるとシミュレータも止まります）。
   自動では起動しません。起動中の iOS シミュレータが 0 台・複数台なら止まります（複数なら使わないものを `xcrun simctl shutdown` で止めます）
+- ほかの作業が使っていて止められないシミュレータがあるときは、`run` の代わりに `build` のあと端末名を指定して入れ、起動します（`run` で選べるようにするのは #1974）
+
+  ```sh
+  cargo fandhe build --os ios
+  xcrun simctl install "<端末名>" target/fandhe/my-app/ios/my-app.app
+  xcrun simctl launch --terminate-running-process "<端末名>" com.example.myapp
+  ```
+
 - Intel Mac では target が `x86_64-apple-ios` です（`rustup target add x86_64-apple-ios`）。cargo-fandhe がホストの CPU から選びます
 - 成果物は `target/fandhe/my-app/ios/my-app.app` です。ad-hoc 署名（`codesign --sign -`）で、シミュレータ専用です
 - Xcode プロジェクトは作りません。cargo で実行体を作り、`gen` の Info.plist と合わせて `.app` を組みます
@@ -812,6 +822,7 @@ macOS（Apple silicon）で、リポジトリの外の新しいディレクト�
 | 8.5 節の `run --os ios`・`build --os ios --release`（4 節のアプリ、依存は path） | iOS シミュレータ（iOS 26.5）で起動し、「カウンター」の画面が出る。`--release` の `.app` もできる |
 | 10.1 節の alarm を `.cargo/config.toml` なしで `run --os ios`（依存は path） | `build.rs` があれば通り、シミュレータで起動する |
 | 2 節から 8 節までを順に写し、`network-status`・`location`・`clipboard` を選んだアプリ（#1206。Rust 1.100.0、Xcode 27.1） | iOS シミュレータ（iOS 26.5）と Android エミュレータ（API 34）で起動し、接続状態・許可ダイアログ・現在地・コピーが動く |
+| 2 節から 8 節までを写し直し、`network-status`・`location` を選んだアプリ（#1206 の 2 回目。依存は git、Rust 1.100.0、Xcode 27.1）。ほかのシミュレータと Android 端末が動いている Mac | iOS シミュレータ（iOS 26.5）は `run` が複数台で止まり、8.5 節の端末名を指定する入れ方で起動して画面が出る。Android エミュレータ（API 34）は `ANDROID_SERIAL` で選んで起動し、許可ダイアログのあと現在地が出る |
 | 11 節のスキルの導入（依存は git） | `.claude/skills/fandhe-app/` に写せた |
 | 11 節のスキルの導入（依存は path） | `.claude/skills/fandhe-app/` に写せた。経緯を知らない AI が、スキルだけを頼りに位置情報（`location`）の画面を足し、`cargo fandhe check`・`gen`・macOS の `cargo build`・`cargo test` が通った |
 
