@@ -12,6 +12,8 @@
 //   - 状態を OS コールバックで変えた直後、g_lock を外してから fandhe_rust_media_playback_changed を
 //     呼ぶ（Rust 側が crate::ios::request_repaint で次フレームを起こす。ロックの入れ子を作らない）。
 //   - AVAudioSession の category は変えない（既定のまま。消音スイッチが入っていると鳴らない）。
+//     play の直前に setActive:YES を呼ぶ。AVAudioPlayer の暗黙の有効化に任せると、
+//     コントロールセンターが前にある間の再開で時間だけ進み音が出ない。失敗は play の失敗（1）。
 //
 // 契約（戻りコードは固定。NSError の生値・コードは返さない、security.md A09）:
 //   int32_t fandhe_apple_media_playback_load(const uint8_t *bytes, size_t len, uint64_t gen)
@@ -19,7 +21,8 @@
 //     ポインタを保持しない。旧 player は先に解放する（失敗しても解放済みの状態で返す）。
 //     0 = 成功、1 = 生成・デコード失敗、2 = 引数不正（NULL・len 0・gen 0）。
 //   int32_t fandhe_apple_media_playback_play(uint64_t gen) / _pause / _stop
-//     0 = 成功、3 = 世代不一致（player なしを含む）、1 = play が NO。
+//     0 = 成功、3 = 世代不一致（player なしを含む）、1 = play が NO
+//     （iOS は音声セッションの有効化の失敗を含む）。
 //     stop は pause して currentTime を 0 に戻す。
 //   void fandhe_apple_media_playback_snapshot(uint64_t *gen, int32_t *phase, double *pos, double *dur)
 //     phase: 0 = Idle、1 = Ready、2 = Playing、3 = Paused、4 = Ended、5 = Failed(Decode)、
@@ -217,6 +220,12 @@ static int32_t fandhe_op(uint64_t gen, int op) {
         }
         int32_t rc = 0;
         if (op == 0) {
+#if TARGET_OS_IOS
+            if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+                pthread_mutex_unlock(&g_lock);
+                return 1;
+            }
+#endif
             if ([g_player play]) {
                 g_phase = PHASE_PLAYING;
             } else {
