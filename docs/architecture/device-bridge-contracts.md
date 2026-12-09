@@ -193,6 +193,9 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
 - 完了通知の登録（`SetCompleted`）だけが失敗したときの形は [windows-winrt-async.md](windows-winrt-async.md)。
   `fandhe_platform_windows::winrt_async` は `Err` を返さず、監視役が終わりを確かめてから完了を積む。
   Windows の機能 crate は自前の `spawn` を持たず、これを使う
+- 許可の要求を UI スレッドで出し、繰り返しの操作をワーカーで出す機能（location の Windows）の開始・取り消し・解放は
+  [windows-location.md](windows-location.md)。許可の操作だけを呼び出し元で出してワーカーへ渡し、取り消しと次の操作は
+  ワーカーが順に出す
 
 ## 運用
 
