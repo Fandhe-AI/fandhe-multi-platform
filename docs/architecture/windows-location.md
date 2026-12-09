@@ -54,7 +54,9 @@ Android・Apple・Web は今の `push_fix`・`push_failure` を使い続け、�
 命令は世代の順にキューへ入る。`RequestAccessAsync` は待たずに戻るので、ロックの内側で呼んでよい。
 
 - 開始・再起動
-  1. ワーカーが無ければ作る（プロセスに 1 本。作れなければ新しい世代で `Failed` を書いて終わる）
+  1. ワーカーが無ければ作る（プロセスに 1 本）。作れなければ新しい世代に書いて終わる。`Geolocator` を作れない
+     （位置情報の API が無い）なら `Unsupported`、スレッドを作れない・送れないなら `Failed`。失敗の後も動いている
+     扱いのままで、作り直すのは次の再起動（`force`）。毎回の開始では試さない（失敗の書き直しで画面が往復しない）
   2. 世代を進めて「取得中」へ戻す（3.1）。これより後、前の世代の結果は書かれない
   3. `Geolocator::RequestAccessAsync()` を出す。`Err`（この環境に位置情報の API が無い）なら、新しい世代で
      `Unsupported` を書く。`begin_location` の「起動できなければ `Unsupported`」は今どおり共有状態を読んで返す
@@ -72,7 +74,7 @@ Android・Apple・Web は今の `push_fix`・`push_failure` を使い続け、�
 | `Start` | UI 側 | 世代と、許可の操作（または出せなかった印） |
 | `Stop` | UI 側 | なし |
 | `Access` | `winrt_async` | 世代と許可の結果 |
-| `Position` | `winrt_async` | 世代と測位の結果、出した時刻 |
+| `Position` | `winrt_async` | 世代と測位の結果、出してから完了までの経過（単調時計） |
 
 | 状態 | 意味 |
 | --- | --- |
@@ -96,16 +98,22 @@ Android・Apple・Web は今の `push_fix`・`push_failure` を使い続け、�
 | `Access` | 拒否・サービスは有効 | `PermissionDenied` を書いて `Idle` |
 | `Access` | 拒否・サービスが無効 | `ServiceDisabled` を書いて `Waiting { disabled: true }` |
 | `Access` | 取り消し・失敗 | `Failed` を書いて `Idle` |
-| 期限 | `Waiting { disabled: true }`・まだ無効 | 次の見直しを予約 |
-| 期限 | `Waiting { disabled: true }`・有効に戻った | ワーカーから `RequestAccessAsync` を出して `Asking`（2 節） |
+| 期限 | `Waiting { disabled: true }`・まだ無効 | 次の見直しを予約（`Waiting { disabled: true, due: 今 + 5 秒 }`） |
+| 期限 | `Waiting { disabled: true }`・有効に戻った | ワーカーから `RequestAccessAsync` を出して `spawn` し `Asking`（2 節）。どちらかが `Err` なら `Failed` を書いて `Waiting { disabled: true, due: 今 + 5 秒 }`（5 秒後に聞き直す） |
 | 期限 | `Waiting { disabled: false }` | 測位へ進む |
 | `Position` | 常に | `in_flight` を空にする |
-| `Position` | 世代と状態が一致（`Measuring`） | 結果を写して書き、`Waiting { due: 今 + 5 秒 }` |
+| `Position` | 世代と状態が一致（`Measuring`） | 結果を写して書き、`Waiting { disabled: false, due: 今 + 5 秒 }`（失敗でも測位を続ける） |
 | `Position` | 世代が違う（取り消した前の測位） | 捨てる。今の状態が `Pending` なら、ここで測位を出す |
 
-測位を出す: サービスが無効なら `ServiceDisabled` を書いて `Waiting` に戻る。`in_flight` があれば（前の世代の
-測位がまだ終わっていない）出さずに `Pending` で待ち、その `Position` を受けたときに出す。無ければ
+測位を出す: サービスが無効なら `ServiceDisabled` を書いて `Waiting { disabled: false, due: 今 + 5 秒 }` に戻る
+（許可は済んでいるので、5 秒後に測位からやり直す。聞き直さない）。`in_flight` があれば（前の世代の測位が
+まだ終わっていない）出さずに `Pending` で待ち、その `Position` を受けたときに出す。無ければ
 `GetGeopositionAsyncWithAgeAndTimeout` を出して `spawn` し、`in_flight` に入れて `Measuring`。
+`GetGeopositionAsyncWithAgeAndTimeout`・`spawn` のどちらかが `Err` なら、`Failed` を書いて
+`Waiting { disabled: false, due: 今 + 5 秒 }` に戻る（5 秒後に出し直す。PowerShell の経路の再試行と同じ）。
+
+失敗の後に `Idle` へ落とすのは、許可の結果が拒否・取り消し・失敗のときと、`Start` で許可の操作を `spawn`
+できなかったときだけ。どれも利用者の「再試行」（UI スレッドからの開始）で聞き直す。
 
 ## 4. 期限つきの測位
 

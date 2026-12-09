@@ -5,11 +5,11 @@
 //!
 //! # 実装スコープ
 //!
-//! - Windows: [`shared_location`] が初回アクセス時に [`crate::contract::CommandLocation`] を起動し、
-//!   書き込み先として `SHARED` を渡す（書き手も本ファイル側で確保する）。
+//! - Windows: [`shared_location`] が初回アクセス時に `crate::windows::WinrtLocation` で測位を始め、
+//!   書き込み先として `SHARED` を渡す。許可を聞く画面は UI スレッドから呼んだときだけ出る。
 //! - Android: [`shared_location`] が初回アクセス時に `crate::android::request_location_updates` を 1 度だけ呼ぶ。
 //!   以後の実測位は Java 側 `LocationListener` → `nativeOnLocationChanged`/`nativeOnLocationFailure` が
-//!   `shared_location_sink` へ直接 push する（継続 push 型のため、本ファイル側が子プロセスを起動して push する形にはならない）。
+//!   `shared_location_sink` へ直接 push する（継続 push 型のため、本ファイル側は書き手を持たない）。
 //! - iOS / macOS（Apple）: [`location_effect`]・[`platform_location`]・[`begin_location`] が初回呼び出し時に `apple::start()` を呼ぶ。
 //!   `CLLocationManager` は生成したスレッドの run loop で delegate を呼ぶため、`.m` が main 以外からの呼び出しを
 //!   main queue へ載せ替えて main スレッドで生成する。呼ぶスレッドは問わないが、main の run loop（egui のイベントループ）が
@@ -29,7 +29,12 @@ use std::time::Duration;
 // wasm32 の `std::time::Instant::now()` は panic するため、wasm32 で `performance.now()` を使う `web_time` にする。
 use web_time::Instant;
 
-#[cfg(not(any(target_os = "ios", target_os = "macos", target_arch = "wasm32")))]
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_arch = "wasm32",
+    target_os = "windows"
+)))]
 use crate::contract::LocationFailure;
 use crate::contract::{Fix, Location, SharedLocation};
 use crate::error::LocationError;
@@ -70,12 +75,11 @@ static ONCE: Mutex<OnceSlot> = Mutex::new(OnceSlot {
 /// からも push 元として参照するため `pub(super)`。
 pub(crate) static SHARED: OnceLock<SharedLocation> = OnceLock::new();
 
-/// Windows のみ生存する子プロセス駆動の書き手（`SHARED` への push 元）。
-/// 他ターゲットでは常に `None` のまま。`OnceLock` ではなく `Mutex` で保持する
-/// （denied/disabled 後・予期しない終了後の「再試行」でドライバごと差し替えるため。
-/// `OnceLock` 固定だと初回失敗後は二度と再起動できない）。
+/// Windows の測位の開始・停止の口。開始・再起動・停止をこのロックの内側で行い、命令を世代の順にワーカーへ送る
+/// （`docs/architecture/windows-location.md` 3.2）。
 #[cfg(target_os = "windows")]
-static WINDOWS_DRIVER: Mutex<Option<crate::contract::CommandLocation>> = Mutex::new(None);
+static WINDOWS_DRIVER: Mutex<crate::windows::WinrtLocation> =
+    Mutex::new(crate::windows::WinrtLocation::new());
 
 /// `location_effect` が最後に処理した `state.retry_seq`（Windows/Android/Apple のみ）。
 /// 「再試行」ボタン押下（[`fandhe_core::screens::location_show::retry`] による世代番号の
@@ -151,7 +155,7 @@ static UNSUPPORTED_PUSHED: OnceLock<()> = OnceLock::new();
 
 /// 画面の状態型に依存しない入口。共有の測位状態を返し、初回呼び出しで測位を始める。
 ///
-/// Windows は書き手（PowerShell の子プロセス）を起動する。Android は権限要求と測位開始を依頼する
+/// Windows は許可を聞いて測位を始める（同意の画面は UI スレッドから呼んだときだけ出る）。Android は権限要求と測位開始を依頼する
 /// （Activity が前面にないときは次の `onResume` で始まる）。iOS・macOS は `start_apple_location_once()` で
 /// CoreLocation を起動する（どのスレッドからでもよいが、main の run loop が回っている必要がある）。
 /// Linux は `Unsupported` を入れる。wasm32 は本 crate の `web.rs` が `navigator.geolocation.watchPosition` を
@@ -167,16 +171,17 @@ pub fn platform_location() -> &'static SharedLocation {
 }
 
 /// 現在地を 1 回だけ取る要求を始め、要求 id を返す。OS の分岐なしで使え、どのスレッドから呼んでもよい
-/// （iOS・macOS は main の run loop、つまり egui のイベントループが回っていること）。契約は consumer-app-structure.md §8.2。
+/// （iOS・macOS は main の run loop、つまり egui のイベントループが回っていること。Windows で許可の画面を出すには UI スレッドから呼ぶ）。
+/// 契約は consumer-app-structure.md §8.2。
 ///
 /// - 測位が止まっていれば始め、失敗中なら測位をやり直す（権限ダイアログが出ることがある）。測位中なら止めずに続ける
-///   （Windows の測位 1 回の `Timeout` は、子プロセスが測位を続けているので測位中として扱う）
+///   （Windows の測位 1 回の `Timeout` は、測位を続けているので測位中として扱う）
 /// - 結果は [`poll_location`] で 1 度だけ受け取る。この呼び出しより後に届いた最初の位置だけで、前から持っていた位置は返さない
 /// - 期限は呼び出しから [`LOCATION_TIMEOUT`]（単調時計）。権限ダイアログの応答待ちも含む。期限までに届かなければ
 ///   `Err(Timeout)` で、期限後に届いた位置は成功にしない。測位とダイアログはそのまま続き、押し直せば次の位置を取る
 /// - 期限内で未回収（poll も discard もしていない）の要求があれば `Err(Busy)`。期限を過ぎた要求は捨てて始める
 /// - Android の Activity 再生成で要求は捨てる（前の id の poll は `None`）
-/// - Linux と、Windows で測位プロセス（powershell.exe）を起動できないときは `Err(Unsupported)`
+/// - Linux と、Windows で位置情報の API を使えないときは `Err(Unsupported)`
 /// - wasm32 も他の OS と同じ契約で動く。期限は
 ///   `performance.now()` の単調時計で測り、失敗中のやり直しは `watchPosition` を張り直す（許可のプロンプトが出ることがある）。
 ///   `geolocation` が無い・非 secure context は `Err(Unsupported)`
@@ -288,12 +293,12 @@ fn begin_with(
     };
     start();
     // 失敗中だけやり直す。取得中・測位中は始め直さない（2 重起動を防ぐ）。Windows の `Timeout` は測位 1 回の期限で、
-    // 子プロセスは測位を続けるので終端の失敗ではない（やり直すと測位中の子を止めてしまう）。
+    // 測位は続くので終端の失敗ではない（やり直すと測位中のスレッドを止めてしまう）。
     if matches!(shared.last_fix(), Err(e) if e != LocationError::Unsupported && e != LocationError::Timeout)
     {
         restart(shared);
     }
-    // やり直しで起動できなかったとき（Windows で powershell.exe が無い等）も、初回と同じく `Unsupported` を返す。
+    // やり直しで起動できなかったとき（Windows で位置情報の API が無い等）も、初回と同じく `Unsupported` を返す。
     if shared.last_fix() == Err(LocationError::Unsupported) {
         discard_with(slot, id);
         return Err(LocationError::Unsupported);
@@ -398,30 +403,14 @@ pub(crate) fn shared_location_sink() -> &'static SharedLocation {
     SHARED.get_or_init(SharedLocation::new)
 }
 
-/// Windows 専用: 測位ドライバを起動・必要なら再起動する。未起動（`None`）、または
-/// `force` が真（「再試行」で `location_effect` から呼ばれる）なら
-/// [`crate::contract::CommandLocation::start`] を呼び直す。既存ドライバは
-/// `Drop`（内部で `stop()`）により子プロセス・読み取りスレッドを回収してから
-/// 差し替える。`force` 時は新ドライバが初回結果を出す前に画面が前の結果へ
-/// 一瞬戻らないよう、先に共有状態を「取得中」へ戻す。
+/// Windows 専用: 測位を始める。動いていれば何もしない。`force`（`restart_location`）なら始め直す。
+/// 形は `crate::windows::WinrtLocation::start`（世代を進めてからワーカーへ命令を送る）。
 #[cfg(target_os = "windows")]
 fn ensure_windows_driver(shared: &SharedLocation, force: bool) {
-    let mut slot = WINDOWS_DRIVER.lock().unwrap_or_else(|p| p.into_inner());
-    if slot.is_some() && !force {
-        return;
-    }
-    *slot = None;
-    if force {
-        shared.reset_to_waiting();
-    }
-    match crate::contract::CommandLocation::start(shared.clone()) {
-        Ok(driver) => *slot = Some(driver),
-        Err(_) => {
-            // 起動不能（unpackaged PowerShell から Geolocator に到達できない等）は
-            // 握り潰さず失敗として共有状態へ反映する（実装計画 §3.3 のリスク対応）。
-            shared.push_failure(LocationFailure::Unsupported);
-        }
-    }
+    WINDOWS_DRIVER
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .start(shared, force);
 }
 
 /// 測位を明示的に再起動する（location 画面の「再試行」と geofence 画面の再取得が共有する入口）。
@@ -455,16 +444,15 @@ pub fn restart_location(shared: &SharedLocation, _precise: bool) {
     crate::web::restart(shared);
 }
 
-/// アプリ終了時に Windows の測位子プロセスを止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる契約。`static` は `Drop` が走らないため、
+/// アプリ終了時に Windows の測位を止める（終了処理の登録表（`fandhe_runtime::teardown`）から呼ばれる契約。`static` は `Drop` が走らないため、
 /// 明示停止が要る、`fandhe-cap-bluetooth-le` の `stop_shared_scan` と同じ理由）。
 pub fn stop_shared_location() {
     #[cfg(target_os = "windows")]
-    if let Some(driver) = WINDOWS_DRIVER
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take()
-    {
-        driver.stop();
+    if let Some(shared) = SHARED.get() {
+        WINDOWS_DRIVER
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .stop(shared);
     }
 }
 
@@ -1034,7 +1022,7 @@ mod tests {
 
     #[test]
     fn begin_restarts_only_when_failed() {
-        // 取得中・測位中に始め直すと 2 重起動になる（Windows は子プロセスの再起動、Android は開始要求の出し直し）。
+        // 取得中・測位中に始め直すと 2 重起動になる（Windows は測位の起こし直し、Android は開始要求の出し直し）。
         let shared = SharedLocation::new();
         // 同じ時刻で begin し直すため、間で reset_once（Android の再生成で `reset_retry_tracking` が呼ぶ）で slot を空ける。
         // reset_once が空けないと 2 回目が Busy で落ちる。
@@ -1050,7 +1038,7 @@ mod tests {
         reset_once(&slot);
         begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
         assert_eq!(restarts, 1);
-        // Windows の測位 1 回の Timeout では、測位を続けている子を止めない。
+        // Windows の測位 1 回の Timeout では、続いている測位を止めない。
         shared.push_failure(LocationFailure::Timeout);
         reset_once(&slot);
         begin_with(&slot, &shared, now, || {}, |_| restarts += 1).unwrap();
@@ -1059,7 +1047,7 @@ mod tests {
 
     #[test]
     fn begin_is_unsupported_when_restart_cannot_start() {
-        // 失敗中のやり直しで起動できなかった（Windows で powershell.exe が無い等）ときも、初回と同じく Unsupported。
+        // 失敗中のやり直しで起動できなかった（Windows で位置情報の API が無い等）ときも、初回と同じく Unsupported。
         let shared = SharedLocation::new();
         let slot = empty_slot();
         shared.push_failure(LocationFailure::Failed);

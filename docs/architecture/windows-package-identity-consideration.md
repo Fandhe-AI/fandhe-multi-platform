@@ -96,7 +96,7 @@ identity を付けると、次の挙動が変わる可能性があります。�
 | `recent-documents` | ユーザーの Recent フォルダの `.lnk` で読み戻す（AUMID に依らない） | パッケージ版で Recent フォルダへの `.lnk` の置き場が変わる可能性 | `Listed` / `NotListed` を identity の有無で比べる |
 | `app-shortcuts` | AUMID を明示しない | ジャンプリストの出方が変わる可能性（明示 AUMID との干渉は既知の天井） | ジャンプリストの表示と選択時の起動を見る |
 | `camera-capture`・`camera-preview-stream`・`video-capture`・`mic-record`・`speech-recognition` | 宣言なしで、設定の「デスクトップ アプリ」の許可に従う | 公式は identity で専用の切り替えと同意プロンプトが付くと記述。公式の manifest 例に `webcam` / `microphone` は無く、full trust で宣言が要るかは読み取れなかった。要るのに宣言しないと `E_ACCESSDENIED` になり、既存の写像で権限拒否と表示される | 宣言の有無 × 許可・拒否で確かめる。プロンプトの有無、設定画面の項目、MTA のワーカーでの初期化が通るかも見る |
-| `location` | PowerShell の子プロセス経由 | 子プロセスが identity を持つかは未確認で、同意の主体が exe にならない可能性 | 子プロセスのまま許可・拒否を確かめる |
+| `location` | プロセス内の `Geolocator`。許可の要求は UI スレッドで始める | identity で同意の主体と設定の項目がパッケージ由来になる見込み | identity の有無で、許可を消してから起動し、同意の画面と設定の項目を見る |
 | `human-presence`・`radio-control`・`activity-recognition`・`ble-peripheral` | 素の exe では宣言不要の見込み | セルの記述はパッケージ時に capability（`humanPresence`・`radios`・`activity`・`bluetooth`）が要るとする | identity 付きで宣言の有無を比べる |
 | `launch-at-login`・`url-scheme`・`file-association` | HKCU へ直接書く | 公式の仮想化の記述は virtualized app 向けで、sparse の例は `unvirtualizedResources` を宣言するため変わらない見込み | 書いた値を `regedit` で見て、実際に起動を確かめる |
 | `device-info` | `RtlGetVersion` と HKLM の読み取り | manifest の影響を受ける `GetVersionEx` を使っていないため変わらない見込み | 埋め込み前後で表示を比べる |
