@@ -159,10 +159,10 @@ resolve_device_identifier() {
     exit 1
   fi
 
-  # visionOS 実機は Model 列等に "Vision" を含む行として現れる想定。
+  # visionOS 実機は Model 列等に "Vision" を含む行として現れる想定。Reality 列が simulated の行（シミュレーター）は除く。
   # UUID は `[0-9A-Fa-f-]{36}` 形式で抽出する（simulator 版の extract_udid と同一パターン）。
   local vision_lines
-  vision_lines="$(echo "${list_output}" | grep -iE 'vision' || true)"
+  vision_lines="$(echo "${list_output}" | grep -iE 'vision' | grep -viE '[[:space:]]simulated[[:space:]]*$' || true)"
 
   # available（接続・ペアリング済み）でない行を選ぶと install が失敗する。devicectl には simulator 版の
   # `list devices available` 相当のフィルタが無いため、該当時は警告ログへ状態を残す。

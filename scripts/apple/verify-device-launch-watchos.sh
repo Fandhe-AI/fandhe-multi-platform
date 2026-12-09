@@ -93,7 +93,7 @@ fi
 #   優先する。§5-3 テンプレートへそのまま転記されるため、個体名を記録に残さない。取得できない場合のみ
 #   deviceProperties.name にフォールバックする。
 # - identifier: 固定長を仮定せず `^[0-9A-Fa-f-]{8,64}$` で緩く検証する。
-# - 候補: `pairingState` が "paired" のものだけ（未ペアリングを除外）。`tunnelState` は条件にしない。
+# - 候補: `reality` が "physical"（シミュレーターを除外）で、`pairingState` が "paired" のものだけ（未ペアリングを除外）。`tunnelState` は条件にしない。
 #   ペアリング済みでも install/launch 前は "available" や "disconnected" が多く、必須にすると
 #   使用可能な実機が見つからずインストール前に中断してしまう。`connected` は成功率が高いので
 #   同じ集合の中で先に並べる（sort_by のタイブレーク。除外はしない）。
@@ -101,6 +101,7 @@ watch_devices="$(jq -r '
   [
     .result.devices[]?
     | select(.deviceProperties.platform // .hardwareProperties.platform // "" | test("watch"; "i"))
+    | select((.hardwareProperties.reality // "") == "physical")
     | select(((.connectionProperties.pairingState // "") | ascii_downcase) == "paired")
   ]
   | sort_by(if ((.connectionProperties.tunnelState // "") | ascii_downcase) == "connected" then 0 else 1 end)

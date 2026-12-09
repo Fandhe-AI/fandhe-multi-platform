@@ -18,7 +18,8 @@
 # 環境変数（値・個体識別子はログへ出さない。UDID・SHA1 は末尾数桁のマスク表示のみ。security.md）:
 #   FANDHE_IOS_BUNDLE_ID          既定: com.fandhe.iosapp。Personal Team ではほかのチームと重ならない値
 #                                  （自分のドメインの逆順など）にする。プロファイル生成・選定・Info.plist・起動に使う。
-#   FANDHE_IOS_DEVICE_UDID        既定: 空（`xcrun devicectl list devices` から接続中の iOS 実機を自動解決。複数台なら候補を列挙して停止）。
+#   FANDHE_IOS_DEVICE_UDID        既定: 空（`xcrun devicectl list devices` から接続中の iOS 実機を自動解決。シミュレーターは除く。
+#                                  複数台なら候補を列挙して停止）。Finder・Xcode の UDID でも、devicectl の Identifier でもよい。
 #   FANDHE_DEVELOPMENT_TEAM       既定: 空（署名証明書から Team ID を自動解決。曖昧なら候補件数のみ報告して停止。
 #                                  命名は verify-device-launch-watchos.sh・verify-visionos-device-launch.sh と同じ）。
 #   FANDHE_IOS_PROVISIONING_PROFILE 既定: 空（自動生成・自動解決）。指定時も自動選定と同じ 4 条件（bundle id〔完全一致か
@@ -111,25 +112,15 @@ app_dir="${out_dir}/${app_name}.app"
 profile_state_file="${out_dir}/resolved-provisioning-profile-path"
 
 # --- デバイス UDID 解決 ------------------------------------------------------
-# `xcrun devicectl list devices` のテキスト表は "unavailable" が正規表現 `connected|available` に部分一致し、
-# 利用不能な端末を利用可能と誤判定する。`--json-output` + python3 で構造的に判定する。
-# 実機の `connectionProperties`（実データで確認済み）:
-#   - pairingState: "paired" であること（未ペアリングは対象外）
-#   - tunnelState: "unavailable" は到達不能（除外）。"disconnected"（通常の待機状態。devicectl が install/launch 時に
-#     必要に応じてトンネルを再確立する）・"connected"（現在接続中）はいずれも候補に含める。"connected" は優先的に
-#     ソートする（同じペアリング済み候補内のタイブレークのみ。除外条件にはしない。
-#     scripts/apple/verify-device-launch-watchos.sh と同方針）。
-#   - hardwareProperties.platform == "iOS" で iPhone 以外（ペアリング済み Watch 等）を除外
-# A03 対策の核。以降 install/launch には UDID のみを渡す。値・候補名はログへ出力しない
-# （候補列挙時もモデル名のみ表示し、個体名は出力しない）。
+# 戻り値は CoreDevice の識別子（devicectl の identifier）。以降の devicectl・xcodebuild・照合はこの値で行う。
+# 候補の条件と指定値の照合は scripts/ios/lib/devicectl-devices.py（シミュレーターは除く）。
+# 指定値は Finder・Xcode の UDID（hardwareProperties.udid）でも identifier でもよく、どちらも identifier へ引き直す。
+# A03 対策: 指定値は形を検査してから python3 へ渡す。値・個体名はログへ出さない（機種名と末尾 4 桁だけ）。
 resolve_device_udid() {
   local override="${FANDHE_IOS_DEVICE_UDID:-}"
-  if [[ -n "${override}" ]]; then
-    if [[ ! "${override}" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
-      fail "FANDHE_IOS_DEVICE_UDID の形式が不正です（UUID 形式 8-4-4-4-12 のみ許容）。"
-    fi
-    printf '%s\n' "${override}"
-    return 0
+  if [[ -n "${override}" && ! "${override}" =~ ^[0-9A-Fa-f-]{8,64}$ ]]; then
+    fail "FANDHE_IOS_DEVICE_UDID の形式が不正です（16 進数とハイフンのみ。Finder・Xcode の UDID か、
+  xcrun devicectl list devices の Identifier を指定してください）。"
   fi
 
   local json_file
@@ -139,48 +130,24 @@ resolve_device_udid() {
     fail "xcrun devicectl list devices に失敗しました。実機接続・端末の信頼済み状態を確認してください（人間担当手順）。"
   fi
 
-  # 出力（1 行 1 候補）: "<connected 優先度: 0 か 1>\t<UDID>\t<モデル名 (productType)>"
-  local candidates
-  candidates="$(python3 - "${json_file}" <<'PYEOF' 2>/dev/null
-import json
-import sys
-
-with open(sys.argv[1]) as f:
-    data = json.load(f)
-
-for device in data.get("result", {}).get("devices", []):
-    hw = device.get("hardwareProperties", {}) or {}
-    if (hw.get("platform") or "") != "iOS":
-        continue
-    conn = device.get("connectionProperties", {}) or {}
-    if (conn.get("pairingState") or "") != "paired":
-        continue
-    tunnel_state = conn.get("tunnelState") or "unavailable"
-    if tunnel_state == "unavailable":
-        continue
-    identifier = device.get("identifier") or ""
-    if not identifier:
-        continue
-    model = hw.get("marketingName") or "unknown"
-    product_type = hw.get("productType") or "unknown"
-    priority = 0 if tunnel_state == "connected" else 1
-    print(f"{priority}\t{identifier}\t{model} ({product_type})")
-PYEOF
-  )"
+  local sorted
+  sorted="$(python3 "${script_dir}/lib/devicectl-devices.py" "${json_file}" "${override}" 2>/dev/null || true)"
   rm -f "${json_file}"
 
-  if [[ -z "${candidates}" ]]; then
-    fail "接続中の iOS 実機が見つかりません。USB/Wi-Fi 接続・端末の信頼済み状態を確認してください（人間担当手順）。"
+  if [[ -z "${sorted}" ]]; then
+    if [[ -n "${override}" ]]; then
+      fail "FANDHE_IOS_DEVICE_UDID に当たる接続中の iOS 実機が見つかりません（シミュレーターは対象外）。
+  値と、USB/Wi-Fi 接続・端末の信頼済み状態を確認してください（人間担当手順）。"
+    fi
+    fail "接続中の iOS 実機が見つかりません（シミュレーターは対象外）。USB/Wi-Fi 接続・端末の信頼済み状態を確認してください（人間担当手順）。"
   fi
-
-  local sorted
-  sorted="$(printf '%s\n' "${candidates}" | sort -t $'\t' -k1,1)"
 
   local count
   count="$(printf '%s\n' "${sorted}" | grep -c . || true)"
   if [[ "${count}" -gt 1 ]]; then
-    log "複数の利用可能な iOS 実機が見つかりました。FANDHE_IOS_DEVICE_UDID で対象を指定してください。候補（機種名のみ表示。個体名は出力しません）:"
-    while IFS=$'\t' read -r _priority udid model; do
+    log "複数の利用可能な iOS 実機が見つかりました。FANDHE_IOS_DEVICE_UDID で対象を指定してください
+  （Finder・Xcode の UDID でも、devicectl の Identifier でもよい）。候補（機種名のみ表示。個体名は出力しません）:"
+    while IFS=$'\t' read -r _priority _identifier udid model; do
       log "  - ${model}（UDID 末尾: $(mask_tail "${udid}")）"
     done <<<"${sorted}"
     exit 1
@@ -1017,7 +984,8 @@ iPhone 実機（無料 Apple ID の Personal Team）へ fandhe アプリをビ�
 環境変数:
   FANDHE_IOS_BUNDLE_ID             bundle id（既定: com.fandhe.iosapp。Personal Team では
                                     ほかのチームと重ならない値にする）
-  FANDHE_IOS_DEVICE_UDID           対象実機の UDID（既定: 自動解決）
+  FANDHE_IOS_DEVICE_UDID           対象実機の UDID（既定: 自動解決）。Finder・Xcode の
+                                    UDID でも、devicectl の Identifier でもよい
   FANDHE_DEVELOPMENT_TEAM          development team（Team ID）。既定: 自動解決
                                     （codesign 用証明書から。曖昧な場合は候補件数のみ
                                     報告して停止する）
