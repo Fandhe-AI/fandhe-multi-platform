@@ -54,6 +54,8 @@ pub struct IosEnv {
     pub simctl: bool,
     /// 起動中の iOS シミュレータ（シミュレータの `run` のときだけ調べる）。
     pub booted: Vec<Simulator>,
+    /// 環境変数 `FANDHE_IOS_SIMULATOR`（端末名か UDID。未設定・空・UTF-8 でなければ `None`）。
+    pub simulator_env: Option<String>,
     /// `xcrun --find devicectl` が通る（実機の `run` のときだけ調べる）。
     pub devicectl: bool,
     /// 接続中の iOS 実機の識別子（実機の `run` のときだけ調べる。エラー文に出さない）。
@@ -63,29 +65,64 @@ pub struct IosEnv {
 }
 
 impl IosEnv {
-    /// 使うシミュレータ。起動中で、iOS が最小 OS 以上のものがちょうど 1 台のとき。
+    /// 使うシミュレータ。[`choose_simulator`] を参照。
     fn chosen(&self) -> Result<&Simulator, String> {
-        let min = parse_version(IOS_MIN_VERSION).unwrap_or_default();
-        let names = |s: &[&Simulator]| {
-            s.iter()
-                .map(|s| format!("{}（iOS {}.{}）", s.name, s.version.0, s.version.1))
-                .collect::<Vec<_>>()
-                .join("・")
-        };
-        let all: Vec<&Simulator> = self.booted.iter().collect();
-        let usable: Vec<&Simulator> = all.iter().copied().filter(|s| s.version >= min).collect();
-        match (usable.as_slice(), all.as_slice()) {
-            ([one], _) => Ok(one),
-            ([], []) => Err("起動中の iOS シミュレータがありません。`xcrun simctl boot \"<端末名>\"` で起動してください（端末名は `xcrun simctl list devices available`。iOS のランタイムが無ければ `xcodebuild -downloadPlatform iOS` で入れます。自動では起動しません）".into()),
-            ([], old) => Err(format!(
-                "起動中の iOS シミュレータ {} は最小 OS（iOS {IOS_MIN_VERSION}）より古いため入れられません。iOS {IOS_MIN_VERSION} 以上のシミュレータを起動してください",
-                names(old)
+        choose_simulator(&self.booted, self.simulator_env.as_deref())
+    }
+}
+
+/// 起動中のシミュレータから使う 1 台を選ぶ。
+/// - `wanted`（`FANDHE_IOS_SIMULATOR`）あり: UDID（大文字小文字を問わない）か端末名がちょうど 1 台に当たるもの
+/// - `wanted` なし: iOS が最小 OS 以上のものがちょうど 1 台のとき
+/// - エラー: 直し方の 1 行。UDID と `wanted` の値は出さない（端末名と iOS の版だけ）
+pub fn choose_simulator<'a>(
+    booted: &'a [Simulator],
+    wanted: Option<&str>,
+) -> Result<&'a Simulator, String> {
+    let min = parse_version(IOS_MIN_VERSION).unwrap_or_default();
+    let names = |s: &[&Simulator]| {
+        s.iter()
+            .map(|s| format!("{}（iOS {}.{}）", s.name, s.version.0, s.version.1))
+            .collect::<Vec<_>>()
+            .join("・")
+    };
+    let all: Vec<&Simulator> = booted.iter().collect();
+    if let Some(w) = wanted {
+        let hits: Vec<&Simulator> = all
+            .iter()
+            .copied()
+            .filter(|s| s.udid.eq_ignore_ascii_case(w) || s.name == w)
+            .collect();
+        return match hits.as_slice() {
+            [one] if one.version >= min => Ok(one),
+            [old] => Err(format!(
+                "FANDHE_IOS_SIMULATOR のシミュレータ {} は最小 OS（iOS {IOS_MIN_VERSION}）より古いため入れられません。iOS {IOS_MIN_VERSION} 以上のシミュレータを指定してください",
+                names(&[old])
             )),
-            (many, _) => Err(format!(
-                "起動中の iOS シミュレータが複数あります（{}）。使う 1 台を残し、ほかを `xcrun simctl shutdown \"<端末名>\"` で止めてください",
+            [] if all.is_empty() => Err("FANDHE_IOS_SIMULATOR を指定していますが、起動中の iOS シミュレータがありません。`xcrun simctl boot \"<端末名>\"` で起動してください（端末名は `xcrun simctl list devices available`）".into()),
+            [] => Err(format!(
+                "FANDHE_IOS_SIMULATOR の指定が起動中の iOS シミュレータ（{}）のどれにも当たりません。端末名をそのまま書くか、`xcrun simctl list devices booted` の UDID を設定してください",
+                names(&all)
+            )),
+            many => Err(format!(
+                "FANDHE_IOS_SIMULATOR の端末名が起動中の iOS シミュレータの {} 台（{}）に当たります。`xcrun simctl list devices booted` の UDID を設定してください",
+                many.len(),
                 names(many)
             )),
-        }
+        };
+    }
+    let usable: Vec<&Simulator> = all.iter().copied().filter(|s| s.version >= min).collect();
+    match (usable.as_slice(), all.as_slice()) {
+        ([one], _) => Ok(one),
+        ([], []) => Err("起動中の iOS シミュレータがありません。`xcrun simctl boot \"<端末名>\"` で起動してください（端末名は `xcrun simctl list devices available`。iOS のランタイムが無ければ `xcodebuild -downloadPlatform iOS` で入れます。自動では起動しません）".into()),
+        ([], old) => Err(format!(
+            "起動中の iOS シミュレータ {} は最小 OS（iOS {IOS_MIN_VERSION}）より古いため入れられません。iOS {IOS_MIN_VERSION} 以上のシミュレータを起動してください",
+            names(old)
+        )),
+        (many, _) => Err(format!(
+            "起動中の iOS シミュレータが複数あります（{}）。環境変数 FANDHE_IOS_SIMULATOR に使う 1 台の端末名か UDID を設定するか、ほかを `xcrun simctl shutdown \"<端末名>\"` で止めてください",
+            names(many)
+        )),
     }
 }
 
@@ -182,6 +219,9 @@ pub(super) fn detect(
             i.devices = ios_device::detect_devices();
         }
     } else if action == Action::Run {
+        i.simulator_env = std::env::var_os("FANDHE_IOS_SIMULATOR")
+            .filter(|v| !v.is_empty())
+            .and_then(|v| v.into_string().ok());
         i.simctl = output_of("xcrun", &["--find", "simctl"]).is_some();
         if i.simctl {
             i.booted = output_of("xcrun", &["simctl", "list", "devices", "booted", "-j"])

@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, device_entitlements, device_info_plist, execute, identity_matches, load_app,
-    macos_host_triple, parse_adb_devices, parse_args, parse_booted_simulators,
+    check_os, choose_simulator, device_entitlements, device_info_plist, execute, identity_matches,
+    load_app, macos_host_triple, parse_adb_devices, parse_args, parse_booted_simulators,
     parse_devicectl_devices, prepare, run_cli, simulator_entitlements, simulator_info_plist,
     Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing, Simulator, Step,
 };
@@ -2592,6 +2592,66 @@ fn ios_generation_is_limited_to_ios_and_leaves_the_apps_gen_alone() {
         .expect_err("止まる")
         .join("\n");
     assert!(e.contains("bundle-id"), "{e}");
+}
+
+#[test]
+fn ios_simulator_env_picks_one_of_several_booted() {
+    // simctl の出力から、FANDHE_IOS_SIMULATOR（端末名か UDID）で 1 台を選ぶ。
+    let json = r#"{"devices": {
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+            {"udid": "AAAA-1", "name": "iPhone 17 Pro", "state": "Booted", "isAvailable": true},
+            {"udid": "BBBB-2", "name": "iPad Air", "state": "Booted", "isAvailable": true},
+            {"udid": "CCCC-3", "name": "iPad Air", "state": "Booted", "isAvailable": true}
+        ],
+        "com.apple.CoreSimulator.SimRuntime.iOS-16-4": [
+            {"udid": "DDDD-4", "name": "Old", "state": "Booted", "isAvailable": true}
+        ]
+    }}"#;
+    let booted = parse_booted_simulators(json);
+    let pick = |w| choose_simulator(&booted, w);
+    // 2 台以上が起動中: 端末名でも UDID（小文字でも）でも 1 台に決まる。
+    assert_eq!(pick(Some("iPhone 17 Pro")).expect("名前").udid, "AAAA-1");
+    assert_eq!(pick(Some("cccc-3")).expect("UDID").udid, "CCCC-3");
+    // 指定なしは今までどおり複数で止まり、変数を案内する。
+    let e = pick(None).expect_err("複数");
+    assert!(e.contains("FANDHE_IOS_SIMULATOR"), "{e}");
+    // 当たらない: 起動中の名前と直し方を出す。値・UDID は出さない。
+    let e = pick(Some("iPhone 99")).expect_err("当たらない");
+    assert!(
+        e.contains("当たりません") && e.contains("iPhone 17 Pro（iOS 26.5）"),
+        "{e}"
+    );
+    assert!(!e.contains("iPhone 99") && !e.contains("AAAA-1"), "{e}");
+    // 名前が重なる: 件数と UDID での指定を案内する。
+    let e = pick(Some("iPad Air")).expect_err("重なる");
+    assert!(e.contains("2 台") && e.contains("UDID"), "{e}");
+    assert!(!e.contains("BBBB-2"), "{e}");
+    // 当たったものが最小 OS より古い。
+    let e = pick(Some("Old")).expect_err("古い");
+    assert!(e.contains("Old（iOS 16.4）") && e.contains("17.0"), "{e}");
+    // 指定があるのに 1 台も起動していない。
+    let e = choose_simulator(&[], Some("iPhone 17 Pro")).expect_err("0 台");
+    assert!(e.contains("xcrun simctl boot"), "{e}");
+    // 1 台だけでも、指定が当たらなければ止まる（別の端末へ黙って入れない）。
+    assert!(choose_simulator(&booted[..1], Some("iPad Air")).is_err());
+}
+
+#[test]
+fn ios_run_installs_to_the_simulator_named_by_env() {
+    let app = gallery(Os::Ios);
+    let mut e = ienv();
+    e.ios.booted = vec![
+        sim("A", (26, 5)),
+        Simulator {
+            udid: "U2".into(),
+            ..sim("B", (26, 5))
+        },
+    ];
+    e.ios.simulator_env = Some("B".into());
+    let ops = prepare(&app, &opts(Action::Run, Os::Ios, false), &e).expect("通る");
+    let s = spawns(&ops);
+    assert!(s[2].args.contains(&"U2".to_string()), "{:?}", s[2].args);
+    assert!(s[3].args.contains(&"U2".to_string()), "{:?}", s[3].args);
 }
 
 #[test]

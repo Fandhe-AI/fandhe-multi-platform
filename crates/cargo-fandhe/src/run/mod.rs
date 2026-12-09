@@ -21,8 +21,8 @@ mod windows;
 
 pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
-    device_info_plist, parse_booted_simulators, simulator_entitlements, simulator_info_plist,
-    IosEnv, Simulator,
+    choose_simulator, device_info_plist, parse_booted_simulators, simulator_entitlements,
+    simulator_info_plist, IosEnv, Simulator,
 };
 pub use ios_device::{device_entitlements, identity_matches, parse_devicectl_devices, Signing};
 pub use macos::host_triple as macos_host_triple;

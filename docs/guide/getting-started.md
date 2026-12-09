@@ -626,8 +626,16 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 
 - 先にシミュレータを `xcrun simctl boot "<端末名>"` で起動しておきます（端末名は `xcrun simctl list devices available`）。
   画面は `open -a Simulator` で開きます。Xcode 27 では Simulator.app が無く、`open -a DeviceHub` です（DeviceHub を終えるとシミュレータも止まります）。
-  自動では起動しません。起動中の iOS シミュレータが 0 台・複数台なら止まります（複数なら使わないものを `xcrun simctl shutdown` で止めます）
-- ほかの作業が使っていて止められないシミュレータがあるときは、`run` の代わりに `build` のあと端末名を指定して入れ、起動します（`run` で選べるようにするのは #1974）
+  自動では起動しません。起動中の iOS シミュレータが 0 台なら止まります
+- 起動中のシミュレータが複数あるときは、環境変数 `FANDHE_IOS_SIMULATOR` に使う 1 台の端末名か UDID を設定します。
+  ほかの作業が使っていて止められないシミュレータがあっても、止めずに `run` できます（Android の `ANDROID_SERIAL` と同じ考えです。8.3 節）
+
+  ```sh
+  FANDHE_IOS_SIMULATOR="<端末名>" cargo fandhe run --os ios
+  ```
+
+  端末名が複数に当たる・どれにも当たらないときは止まります。名前が重なるときは UDID（`xcrun simctl list devices booted`）を設定します
+- `run` を使わずに入れるときは、`build` のあと端末名を指定して入れ、起動します
 
   ```sh
   cargo fandhe build --os ios

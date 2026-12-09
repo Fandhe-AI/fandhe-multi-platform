@@ -122,6 +122,10 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 - 拡張（gen の `ios/extensions/<name>/`）は `.app` に入れず、その旨を出します（拡張のビルドには Xcode のターゲットが要ります）
 - run は起動中の iOS シミュレータのうち、iOS が 17.0 以上のものがちょうど 1 台のときだけ進みます。0 台・複数台・古いものだけなら、端末名と直し方を出して止めます。
   シミュレータは自動で起動しません（Android のエミュレータと同じ）
+- 環境変数 `FANDHE_IOS_SIMULATOR`（端末名か UDID）があれば、起動中のシミュレータからそれに当たる 1 台を選びます（Android の `ANDROID_SERIAL` と同じ考え）。
+  UDID は大文字小文字を問わず、端末名は完全一致で比べます。当たらない・端末名が複数に当たる・当たったものが 17.0 より古いときは、
+  起動中の端末名と直し方（UDID での指定など）を出して止めます。指定があれば 1 台だけの起動でも当たらなければ止まり、別の端末へ黙って入れません。
+  エラー文に UDID と変数の値は出しません
 - `simctl launch` は起動に失敗すると非 0 で終わります（拒否された起動で確認）。`--terminate-running-process` で前回の起動を止めてから起動します
 - 署名は鍵の要らない ad-hoc だけで、秘密値は扱いません。Swift 薄層の `links` の出し直しはアプリの `build.rs` の役目のままです（`getting-started.md` 10.1 節）
 
@@ -191,7 +195,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   Cargo.lock の `wasm-bindgen` との版の一致、`--release` の `wasm-opt`。Android は application-id、`ANDROID_HOME`（または `ANDROID_SDK_ROOT`）、NDK、
   `cargo-ndk`・`gradle`・JDK（`gradle --version` が動くか）、run は `adb` と端末 1 台、`--release` は署名の環境変数と keystore ファイルの実在。
   iOS はホストが macOS か（ほかのホストではその 1 行だけ）、`xcrun`・iOS シミュレータの SDK（Xcode が選ばれているか）、
-  run は `xcrun simctl` と起動中のシミュレータ 1 台、bundle-id と bin 1 つ（gen と同じ条件）。
+  run は `xcrun simctl` と起動中のシミュレータ 1 台（`FANDHE_IOS_SIMULATOR` があればそれに当たる 1 台）、bundle-id と bin 1 つ（gen と同じ条件）。
   iOS の実機は、iOS 実機の SDK、署名の環境変数 2 つ・署名 ID がキーチェーンにあること・プロファイルが読めて bundle-id と機能の entitlements に合うこと、
   run は `xcrun devicectl` と接続中の実機 1 台。
   macOS は bundle-id と bin 1 つ、Info.plist に `$(` が残っていないこと、
