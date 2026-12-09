@@ -5,8 +5,11 @@
 
 ## 結論
 
-- 勝つ所: Android の起動は Compose と同じ 164 ms で、Flutter（569 ms）より速い。待機メモリも Compose 並み（PSS 59.1 MB 対 58.5 MB、Flutter 74.9 MB）
-- 負ける所: 大きさ。APK はネイティブの 2.1 倍、iOS の `.app` はネイティブの約 100 倍。iOS の起動もネイティブより 125 ms 遅い（543 ms 対 418 ms）
+- 勝つ所: Android の起動は Flutter の約半分（191 ms 対 393 ms）で、Compose（170 ms）に近い。
+  待機メモリは Flutter より少ない（Android の PSS 62.4 MB 対 78.6 MB）
+- 負ける所: 大きさ。APK はネイティブの 2.1 倍、iOS の `.app` はネイティブの約 100 倍。
+  起動はネイティブより iOS で 151 ms（570 ms 対 419 ms）、Android で 21 ms 遅い。
+  Android の待機メモリも Compose（46.8 MB）より 15.6 MB 多い
 - 次の一手: 同梱フォント（Noto Sans JP 4.5 MB）と殻の dex（R8 なし 5.8 MB）を削る。iOS の起動差の内訳を切り分け、実機で測り直す
 
 ## 表
@@ -17,16 +20,16 @@
 
 | 項目 | fandhe | Flutter | ネイティブ（Compose） |
 | --- | --- | --- | --- |
-| 起動（ms） | 164（137〜230） | 569（369〜922） | 164（152〜180） |
-| 待機メモリ（PSS、MB） | 59.1 | 74.9 | 58.5 |
+| 起動（ms） | 191（156〜302） | 393（359〜1368） | 170（148〜293） |
+| 待機メモリ（PSS、MB） | 62.4 | 78.6 | 46.8 |
 | 大きさ（APK、MB） | 17.3 | 15.7 | 8.2 |
 
 ### iOS シミュレーター（各 10 回）
 
 | 項目 | fandhe | Flutter（debug、比較外） | ネイティブ（SwiftUI） |
 | --- | --- | --- | --- |
-| 起動（ms） | 543（527〜677） | 745（708〜1012） | 418（389〜439） |
-| 待機メモリ（phys footprint、MB） | 24.7 | 108.8 | 21.5 |
+| 起動（ms） | 570（530〜579） | 722（707〜765） | 419（374〜428） |
+| 待機メモリ（phys footprint、MB） | 24.7 | 108.7 | 21.5 |
 | 大きさ（`.app`、MB） | 15.5 | 95.1 | 0.15 |
 
 Flutter は iOS シミュレーター向けに release も profile も作れません（`flutter build ios --simulator` が拒否します）。
@@ -44,10 +47,12 @@ debug（JIT）の値なので、比べる値に使いません。
 
 ## 測り方
 
-- 起動: 起動を指示した時刻から、アプリが最初のフレームの画面を組み終えた時刻まで
+- 起動: 起動を指示した時刻から、アプリが最初のフレームを描いた後の時刻まで
   - 各アプリは最初の 1 回だけ、その時刻（UNIX 時刻の ms）を一時ディレクトリの `first_frame_epoch_ms` に書きます
-    （fandhe は画面を組む関数の初回、Flutter は `addPostFrameCallback`、SwiftUI は `onAppear`、Compose は `LaunchedEffect`）。
+    （fandhe は 2 つ目のフレームの頭、Flutter は `addPostFrameCallback`、SwiftUI は `onAppear`、Compose は `LaunchedEffect`）。
     描画の提出の前後 1 フレームほどの差があります
+  - fandhe には描画の後に呼ばれる口が無いため、最初のフレームを描いた後の 2 つ目のフレームの頭で書きます。
+    ほかより最大 1 フレーム（60 Hz で約 17 ms）遅い側、つまり fandhe に不利な側へずれます
   - iOS の起点は `xcrun simctl launch` を呼ぶ直前の Mac の時刻です（シミュレーターは Mac と同じ時計）
   - Android の起点は logcat の `ActivityTaskManager: START u0` の時刻です。
     値は「印までの時間」と `am start -W` の `TotalTime` の遅い方にします。
@@ -64,11 +69,11 @@ debug（JIT）の値なので、比べる値に使いません。
 | --- | --- |
 | Mac | Mac17,2（Apple M5、10 コア、32 GB）、macOS 26.6.2、Xcode 27.1 |
 | iOS シミュレーター | iPhone 17、iOS 26.5 |
-| Android エミュレーター | Pixel 6 相当、API 34 google_apis arm64-v8a、RAM 2 GB、エミュレーター 36.1.9、`-gpu host -no-window` |
+| Android エミュレーター | Pixel 6 相当、API 34 google_apis arm64-v8a、RAM 2 GB、エミュレーター 36.1.9、`-gpu host -no-window`（AVD は新規作成） |
 | ビルド | fandhe・ネイティブは release。Flutter は Android が release、iOS が debug |
 | 版 | Flutter 3.38.5、Compose BOM 2026.06.01、AGP 9.3.1 |
 | 測った日 | 2026-12-10 |
-| 同時に動いていたもの | 別の作業の Android Studio・Gradle・ビルド。load average は Android の計測中 20〜46、iOS の計測中 8〜36 |
+| 同時に動いていたもの | 別の作業の pnpm・Gradle・OrbStack・Spotlight の索引作り。load average は Android の計測中 4〜12、iOS の計測中 6〜36。Android は load average 40〜75 の回を捨てて測り直した |
 
 ## 注記
 

@@ -33,12 +33,12 @@ import java.io.File
  * TASK-5.1（REQ-5 / M4）: Android コールドスタート計測用ネイティブ SDK
  * 比較アプリのエントリ Activity。
  *
- * `fandhe_core::sample_screen()`（`crates/fandhe-core/src/ui/sample.rs`）と同一の
- * 6 要素（見出し・テキスト・テキスト入力・ボタン 2 種・リスト）を Jetpack Compose で
+ * `fandhe_core::sample_screen()`（`crates/fandhe-core/src/ui/sample.rs`）と同じ
+ * 画面の題・見出し・テキスト入力・ボタン 2 種・リスト・カウント表示を Jetpack Compose で
  * 再現する。`scripts/android/measure-cold-start.sh` は本 Activity のコールドスタートを
- * `adb shell am start -W -S` の `TotalTime`（OS 側メトリクス）で計測するため、
- * アプリ内部での時刻計測は行わない（Android 側は iOS 側の `COLD_START_MS` 埋め込み方式
- * とは異なる計測経路になる。手順書「計測方法」節に理由を明記）。
+ * `adb shell am start -W -S` の `TotalTime`（OS 側メトリクス）で計測する。
+ * Flutter・fandhe との比較（`benchmarks/README.md`）向けには、最初のフレームの後に
+ * 時刻を cache の `first_frame_epoch_ms` へ 1 度だけ書く（[SampleScreen]）。
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -15,17 +15,22 @@ import 'package:flutter/material.dart';
 const markFile = 'first_frame_epoch_ms';
 
 void main() {
-  runApp(const FlutterSampleApp());
+  runApp(FlutterSampleApp(markPath: '${Directory.systemTemp.path}/$markFile'));
 }
 
 /// アプリのルート。`MaterialApp` → `Scaffold` の最小構成。
+///
+/// [markPath] を渡したときだけ、最初のフレームの後にそこへ印を書く。`main` だけが渡し、
+/// widget test は渡さない（試験でホストの一時ディレクトリへ書かないため）。
 class FlutterSampleApp extends StatelessWidget {
-  const FlutterSampleApp({super.key});
+  const FlutterSampleApp({super.key, this.markPath});
+
+  final String? markPath;
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: SampleScreen()),
+    return MaterialApp(
+      home: Scaffold(body: SampleScreen(markPath: markPath)),
     );
   }
 }
@@ -35,7 +40,10 @@ class FlutterSampleApp extends StatelessWidget {
 /// カウンタ・項目リストはこのウィジェットのローカル状態として持つ
 /// （fandhe 側の `SampleState` に対応。外部ストアには置かない）。
 class SampleScreen extends StatefulWidget {
-  const SampleScreen({super.key});
+  const SampleScreen({super.key, this.markPath});
+
+  /// 最初のフレームの後に印を書く先。null なら書かない。
+  final String? markPath;
 
   @override
   State<SampleScreen> createState() => _SampleScreenState();
@@ -51,10 +59,12 @@ class _SampleScreenState extends State<SampleScreen> {
   @override
   void initState() {
     super.initState();
+    final markPath = widget.markPath;
+    if (markPath == null) return;
     // 最初のフレームの build・layout・paint の後に 1 度だけ印を書く（失敗してもアプリは止めない）。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       try {
-        File('${Directory.systemTemp.path}/$markFile')
+        File(markPath)
             .writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
       } on FileSystemException catch (_) {}
     });
