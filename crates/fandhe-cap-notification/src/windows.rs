@@ -9,7 +9,7 @@
 //!   ショートカットとプロセスの AUMID は作らない（MSIX では `%APPDATA%` への書き込みがパッケージ専用の場所へ
 //!   振り替えられ、スタートメニューに届かない）
 //! - ID の無いプロセス（素の exe）: 下の方式で登録した [`APP_AUMID`] から送る。この送り手は 1 度送るまで
-//!   `Setting()` が読めないので、読めないときは止めずに送る（[`check_setting`]）
+//!   `Setting()` が読めないので、そのときの読み取りエラーに限り止めずに送る（[`check_setting`]）
 //!
 //! # AUMID（Application User Model ID）の登録方式（ID の無いプロセス）
 //!
@@ -90,19 +90,24 @@ pub fn setting_result_for(
     internal: &'static str,
 ) -> Result<(), NotificationError> {
     crate::driver::register_teardown();
-    crate::error::toast_setting_result(Some(code), feature, internal)
+    crate::error::toast_setting_result(Ok(code), false, feature, internal)
 }
 
-/// `notifier` の通知設定を読み、無効・拒否なら失敗を返す。読めないときは止めない
-/// （ID の無い送り手は 1 度送るまで読めない。写像は `crate::error::toast_setting_result`）。
+/// `notifier` の通知設定を読み、無効・拒否・読めないなら失敗を返す。
+/// 例外は ID の無い送り手がまだ送っていないときの読み取りエラーで、止めずに送る
+/// （写像は `crate::error::toast_setting_result`）。
 pub fn check_setting(
     notifier: &ToastNotifier,
     feature: &'static str,
     internal: &'static str,
 ) -> Result<(), NotificationError> {
     crate::driver::register_teardown();
-    let read = notifier.Setting().ok().map(|setting| setting.0);
-    crate::error::toast_setting_result(read, feature, internal)
+    let read = notifier
+        .Setting()
+        .map(|setting| setting.0)
+        .map_err(|err| err.code().0);
+    let packaged = package_identity()?.is_some();
+    crate::error::toast_setting_result(read, packaged, feature, internal)
 }
 
 /// このプロセスのパッケージ ID の有無（`Some` なら MSIX など ID のあるプロセス）。
