@@ -5,8 +5,8 @@
 //!
 //! # 実装スコープ
 //!
-//! - Windows: [`shared_location`] が初回アクセス時に `crate::windows::WinrtLocation` を起動し、
-//!   書き込み先として `SHARED` を渡す（書き手も本ファイル側で確保する）。許可を聞く画面は UI スレッドから呼んだときだけ出る。
+//! - Windows: [`shared_location`] が初回アクセス時に `crate::windows::WinrtLocation` で測位を始め、
+//!   書き込み先として `SHARED` を渡す。許可を聞く画面は UI スレッドから呼んだときだけ出る。
 //! - Android: [`shared_location`] が初回アクセス時に `crate::android::request_location_updates` を 1 度だけ呼ぶ。
 //!   以後の実測位は Java 側 `LocationListener` → `nativeOnLocationChanged`/`nativeOnLocationFailure` が
 //!   `shared_location_sink` へ直接 push する（継続 push 型のため、本ファイル側は書き手を持たない）。
@@ -29,7 +29,12 @@ use std::time::Duration;
 // wasm32 の `std::time::Instant::now()` は panic するため、wasm32 で `performance.now()` を使う `web_time` にする。
 use web_time::Instant;
 
-#[cfg(not(any(target_os = "ios", target_os = "macos", target_arch = "wasm32")))]
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_arch = "wasm32",
+    target_os = "windows"
+)))]
 use crate::contract::LocationFailure;
 use crate::contract::{Fix, Location, SharedLocation};
 use crate::error::LocationError;
@@ -70,12 +75,11 @@ static ONCE: Mutex<OnceSlot> = Mutex::new(OnceSlot {
 /// からも push 元として参照するため `pub(super)`。
 pub(crate) static SHARED: OnceLock<SharedLocation> = OnceLock::new();
 
-/// Windows のみ生存する測位の書き手（`SHARED` への push 元）。
-/// 他ターゲットでは常に `None` のまま。`OnceLock` ではなく `Mutex` で保持する
-/// （denied/disabled 後・予期しない終了後の「再試行」でドライバごと差し替えるため。
-/// `OnceLock` 固定だと初回失敗後は二度と再起動できない）。
+/// Windows の測位の開始・停止の口。開始・再起動・停止をこのロックの内側で行い、命令を世代の順にワーカーへ送る
+/// （`docs/architecture/windows-location.md` 3.2）。
 #[cfg(target_os = "windows")]
-static WINDOWS_DRIVER: Mutex<Option<crate::windows::WinrtLocation>> = Mutex::new(None);
+static WINDOWS_DRIVER: Mutex<crate::windows::WinrtLocation> =
+    Mutex::new(crate::windows::WinrtLocation::new());
 
 /// `location_effect` が最後に処理した `state.retry_seq`（Windows/Android/Apple のみ）。
 /// 「再試行」ボタン押下（[`fandhe_core::screens::location_show::retry`] による世代番号の
@@ -399,29 +403,14 @@ pub(crate) fn shared_location_sink() -> &'static SharedLocation {
     SHARED.get_or_init(SharedLocation::new)
 }
 
-/// Windows 専用: 測位ドライバを起動・必要なら再起動する。未起動（`None`）、または
-/// `force` が真（「再試行」で `location_effect` から呼ばれる）なら
-/// `crate::windows::WinrtLocation::start` を呼び直す。既存ドライバは
-/// `Drop`（内部で `stop()`）で止めてから差し替える。`force` 時は新ドライバが初回結果を出す前に画面が前の結果へ
-/// 一瞬戻らないよう、先に共有状態を「取得中」へ戻す。
+/// Windows 専用: 測位を始める。動いていれば何もしない。`force`（`restart_location`）なら始め直す。
+/// 形は `crate::windows::WinrtLocation::start`（世代を進めてからワーカーへ命令を送る）。
 #[cfg(target_os = "windows")]
 fn ensure_windows_driver(shared: &SharedLocation, force: bool) {
-    let mut slot = WINDOWS_DRIVER.lock().unwrap_or_else(|p| p.into_inner());
-    if slot.is_some() && !force {
-        return;
-    }
-    *slot = None;
-    if force {
-        shared.reset_to_waiting();
-    }
-    match crate::windows::WinrtLocation::start(shared.clone()) {
-        Ok(driver) => *slot = Some(driver),
-        Err(_) => {
-            // 起動不能（位置情報の API が無い等）は
-            // 握り潰さず失敗として共有状態へ反映する（実装計画 §3.3 のリスク対応）。
-            shared.push_failure(LocationFailure::Unsupported);
-        }
-    }
+    WINDOWS_DRIVER
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .start(shared, force);
 }
 
 /// 測位を明示的に再起動する（location 画面の「再試行」と geofence 画面の再取得が共有する入口）。
@@ -459,12 +448,11 @@ pub fn restart_location(shared: &SharedLocation, _precise: bool) {
 /// 明示停止が要る、`fandhe-cap-bluetooth-le` の `stop_shared_scan` と同じ理由）。
 pub fn stop_shared_location() {
     #[cfg(target_os = "windows")]
-    if let Some(driver) = WINDOWS_DRIVER
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take()
-    {
-        driver.stop();
+    if let Some(shared) = SHARED.get() {
+        WINDOWS_DRIVER
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .stop(shared);
     }
 }
 

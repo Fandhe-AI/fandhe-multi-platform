@@ -9,7 +9,7 @@
 //! 書き手（OS ごとの実測位）が [`SharedLocation::push_fix`] / [`SharedLocation::push_failure`] を呼ぶ。
 //! 読み手は [`Location::last_fix`] のみで、OS ごとの差異を意識しない。書き手は OS ごとに次のとおり。
 //!
-//! - Windows: 本 crate の `windows.rs`（プロセス内の `Geolocator`。専用スレッドが測位ごとに push する）
+//! - Windows: 本 crate の `windows.rs`（プロセス内の `Geolocator`。ワーカーが世代つきで書く `push_at`）
 //! - iOS・macOS: 本 crate の `apple.rs`（CoreLocation の delegate から push する）
 //! - Android: 本 crate の `android.rs`（`LocationManager` の JNI コールバックから push する）
 //! - Linux: 本 crate の `driver.rs` が初回に `push_failure(LocationFailure::Unsupported)` を 1 回入れる
@@ -88,6 +88,9 @@ struct Inner {
     /// 1 回取得（`driver.rs` の `begin_location`）の見張り。`Some` の間、最初に届いた有効な `Fix` と受信時刻を
     /// 中に残す（後の `Fix` で上書きされても、期限内に届いた最初の値を返すため）。
     first_fix: Option<Option<(Fix, Instant)>>,
+    /// 書き手の世代（Windows だけが使う、`docs/architecture/windows-location.md` 3.1）。
+    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    epoch: u64,
 }
 
 impl SharedLocation {
@@ -96,6 +99,7 @@ impl SharedLocation {
         Self(Arc::new(Mutex::new(Inner {
             status: LocationStatus::Waiting,
             first_fix: None,
+            epoch: 0,
         })))
     }
 
@@ -126,22 +130,42 @@ impl SharedLocation {
     /// 倒す（`DummyMotion::set` の `clamp_finite` と同じ fail-safe。OS・橋渡し側が
     /// 異常値を push しても下流へそのまま伝播させない、security.md A08）。
     pub fn push_fix(&self, fix: Fix) {
-        let mut inner = self.lock();
-        inner.status = if is_valid_fix(fix) {
-            let now = Instant::now();
-            if let Some(first @ None) = &mut inner.first_fix {
-                *first = Some((fix, now));
-            }
-            LocationStatus::Fixed(fix, now)
-        } else {
-            LocationStatus::Failed(LocationFailure::Failed)
-        };
+        self.lock().set_fix(fix);
     }
 
     /// 失敗を書き込む。保持していた `Fix` は破棄する（権限拒否後に古い座標を
     /// 返さないため、モジュール doc・§3.1 参照）。
     pub fn push_failure(&self, failure: LocationFailure) {
         self.lock().status = LocationStatus::Failed(failure);
+    }
+
+    /// 世代を 1 進めて「取得中」へ戻し、新しい世代を返す（Windows の開始・再起動）。
+    #[cfg(any(target_os = "windows", test))]
+    pub(crate) fn begin_epoch(&self) -> u64 {
+        let mut inner = self.lock();
+        inner.epoch += 1;
+        inner.status = LocationStatus::Waiting;
+        inner.epoch
+    }
+
+    /// 世代を 1 進めるだけ（Windows の停止）。戻った後、前の世代の結果は書かれない。
+    #[cfg(any(target_os = "windows", test))]
+    pub(crate) fn advance_epoch(&self) {
+        self.lock().epoch += 1;
+    }
+
+    /// `epoch` が今の世代のときだけ書き、書いたかを返す（照合と書き込みは同じロックの内側）。
+    #[cfg(any(target_os = "windows", test))]
+    pub(crate) fn push_at(&self, epoch: u64, result: Result<Fix, LocationFailure>) -> bool {
+        let mut inner = self.lock();
+        if inner.epoch != epoch {
+            return false;
+        }
+        match result {
+            Ok(fix) => inner.set_fix(fix),
+            Err(failure) => inner.status = LocationStatus::Failed(failure),
+        }
+        true
     }
 
     /// 「未取得」へ戻す。明示的な再試行でドライバを再起動する直前に呼ぶ契約
@@ -159,6 +183,20 @@ impl SharedLocation {
             LocationStatus::Fixed(_, at) => Some(at.elapsed()),
             _ => None,
         }
+    }
+}
+
+impl Inner {
+    fn set_fix(&mut self, fix: Fix) {
+        self.status = if is_valid_fix(fix) {
+            let now = Instant::now();
+            if let Some(first @ None) = &mut self.first_fix {
+                *first = Some((fix, now));
+            }
+            LocationStatus::Fixed(fix, now)
+        } else {
+            LocationStatus::Failed(LocationFailure::Failed)
+        };
     }
 }
 

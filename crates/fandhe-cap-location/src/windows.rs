@@ -1,126 +1,235 @@
 //! Windows の測位。`Windows.Devices.Geolocation.Geolocator` をプロセス内で呼ぶ。
 //!
-//! - 許可: [`WinrtLocation::start`] の呼び出し元（UI スレッド）で `RequestAccessAsync` を始める。
-//!   同意を聞く画面は、アプリが前面にあり UI スレッドから呼んだときにだけ出る（OS の要件）
-//! - 測位: 専用スレッドが許可の結果を待ち、期限 [`crate::LOCATION_TIMEOUT`] の測位を [`RETRY_INTERVAL`] ごとに繰り返す
-//! - 停止: [`Gate`] を閉じて保留中の操作を取り消す。閉じた後は共有状態へ書かない。スレッドの終わりは待たない
-//!   （取り消しが効かなくても UI スレッドを止めないため。残ったスレッドは操作の期限で抜ける）
+//! 開始・取り消し・解放の形は `docs/architecture/windows-location.md`。
+//! - 許可: [`WinrtLocation::start`] の呼び出し元（UI スレッド）で `RequestAccessAsync` を出し、待たずに
+//!   ワーカーへ渡す。同意の画面は、アプリが前面にあり UI スレッドから呼んだときにだけ出る（OS の要件）
+//! - 測位: プロセスに 1 本のワーカーが命令を順に処理する。OS の操作の完了は `winrt_async::spawn` で
+//!   キューへ積み、ワーカーは待たない。測位の操作は同時に 1 つまで（前の測位が終わるまで次を出さない）
+//! - 停止・再起動: 先に `SharedLocation` の世代を進める。前の世代の結果は `push_at` が捨てる
 //!
-//! 守らない範囲: 位置情報サービスが無効の間に拒否が返ったときは、有効に戻るのを待って専用スレッドから聞き直す。
-//! UI スレッドではないので同意の画面は出ず、未回答なら拒否になる（再試行で聞き直す）。
 //! `unsafe` は使わない。座標と HRESULT はログに出さない。
 
 #[cfg(any(target_os = "windows", test))]
-use std::sync::{Condvar, Mutex, MutexGuard};
-#[cfg(any(target_os = "windows", test))]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(any(target_os = "windows", test))]
 use crate::contract::{Fix, LocationFailure, SharedLocation};
 
-/// 測位の間隔と、サービスの無効が直ったかを見直す間隔。
-#[cfg(target_os = "windows")]
+/// 測位の間隔と、失敗・サービス無効の後に見直す間隔。
+#[cfg(any(target_os = "windows", test))]
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
+/// ワーカーへの命令。`A` は UI 側が出した許可の操作。
 #[cfg(any(target_os = "windows", test))]
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
+enum Cmd<A> {
+    /// 開始・再起動。`access` が `None` なら許可の操作を出せなかった（UI 側が `Unsupported` を書いた）。
+    Start {
+        epoch: u64,
+        access: Option<A>,
+    },
+    Stop,
+    /// 許可の結果。`Some(true)` 許可・`Some(false)` 拒否・`None` 取り消し・失敗。
+    Access {
+        epoch: u64,
+        allowed: Option<bool>,
+    },
+    /// 測位の結果（`None` は失敗・取り消し）と、出してから完了までの経過。
+    Position {
+        epoch: u64,
+        fix: Option<Fix>,
+        elapsed: Duration,
+    },
 }
 
-/// 止めた後に共有状態へ書かせない門。判定と書き込みを同じロックの内側で行う（ロックの順は門 → `SharedLocation`）。
+/// ワーカーが使う OS の操作（試験は fake を渡す）。どれも待たずに戻り、完了は命令でキューへ届く。
+/// 操作を出せなければ `None`。
 #[cfg(any(target_os = "windows", test))]
-struct Gate {
-    stopped: Mutex<bool>,
-    wake: Condvar,
+trait Os {
+    /// UI 側が出した許可の操作。
+    type Access;
+    /// 出ている操作の取り消し口。
+    type Op;
+    /// `access` の完了を `Access` で届ける。
+    fn watch_access(&mut self, epoch: u64, access: Self::Access) -> Option<Self::Op>;
+    /// ワーカーから許可を聞き直し、完了を `Access` で届ける（同意の画面は出ない）。
+    fn ask_access(&mut self, epoch: u64) -> Option<Self::Op>;
+    /// 期限つきの測位を出し、完了を `Position` で届ける。
+    fn measure(&mut self, epoch: u64) -> Option<Self::Op>;
+    /// 位置情報サービスが OS の設定で無効か。
+    fn disabled(&self) -> bool;
+    fn cancel(&mut self, op: &Self::Op);
+}
+
+#[cfg(any(target_os = "windows", test))]
+enum State<O> {
+    Idle,
+    Asking {
+        epoch: u64,
+        op: O,
+    },
+    /// 次の測位（`disabled` ならサービスの見直し）の時刻を待つ。
+    Waiting {
+        epoch: u64,
+        due: Instant,
+        disabled: bool,
+    },
+    /// 測位を出したいが、前の世代の測位（`in_flight`）の終わりを待つ。
+    Pending {
+        epoch: u64,
+    },
+    Measuring {
+        epoch: u64,
+    },
+}
+
+/// ワーカーの状態機械（`windows-location.md` 3.3・3.4）。ロックを持たず、命令と時刻を 1 つずつ受ける。
+#[cfg(any(target_os = "windows", test))]
+struct Worker<S: Os> {
+    os: S,
     shared: SharedLocation,
+    state: State<S::Op>,
+    /// 出ている測位の操作。完了（`Position`）が届くまで残し、空のときだけ次を出す。
+    in_flight: Option<S::Op>,
 }
 
 #[cfg(any(target_os = "windows", test))]
-impl Gate {
-    fn new(shared: SharedLocation) -> Self {
+impl<S: Os> Worker<S> {
+    fn new(os: S, shared: SharedLocation) -> Self {
         Self {
-            stopped: Mutex::new(false),
-            wake: Condvar::new(),
+            os,
             shared,
+            state: State::Idle,
+            in_flight: None,
         }
     }
 
-    /// 止まっていなければ書いて `true`。止まっていれば書かずに `false`。
-    fn push(&self, result: Result<Fix, LocationFailure>) -> bool {
-        let stopped = lock(&self.stopped);
-        if *stopped {
-            return false;
+    /// 次に [`tick`](Self::tick) を呼ぶ時刻。
+    fn due(&self) -> Option<Instant> {
+        match self.state {
+            State::Waiting { due, .. } => Some(due),
+            _ => None,
         }
-        match result {
-            Ok(fix) => self.shared.push_fix(fix),
-            Err(failure) => self.shared.push_failure(failure),
-        }
-        true
     }
 
-    /// `interval` だけ待つ。止められたらすぐ `false` を返す。
-    fn wait(&self, interval: Duration) -> bool {
-        let stopped = lock(&self.stopped);
-        let (stopped, _) = self
-            .wake
-            .wait_timeout_while(stopped, interval, |s| !*s)
-            .unwrap_or_else(|p| p.into_inner());
-        !*stopped
-    }
-
-    fn stop(&self) {
-        *lock(&self.stopped) = true;
-        self.wake.notify_all();
-    }
-}
-
-/// 測位スレッドの本体（OS に依らない。試験は fake を渡す）。
-/// - `access`: 許可を待つ。`Some(true)` は許可、`Some(false)` は拒否、`None` は取り消し・OS の失敗
-/// - `disabled`: 位置情報サービスが OS の設定で無効か
-/// - `position`: 1 回測る（期限つき）
-///
-/// 拒否と失敗では測位せずに終わる。許可の後は止められるまで測位を続ける。
-#[cfg(any(target_os = "windows", test))]
-fn run(
-    gate: &Gate,
-    interval: Duration,
-    mut access: impl FnMut() -> Option<bool>,
-    disabled: impl Fn() -> bool,
-    position: impl Fn() -> Result<Fix, LocationFailure>,
-) {
-    loop {
-        match access() {
-            Some(true) => break,
-            None => {
-                gate.push(Err(LocationFailure::Failed));
-                return;
+    fn handle(&mut self, cmd: Cmd<S::Access>, now: Instant) {
+        match cmd {
+            Cmd::Start { epoch, access } => {
+                self.cancel_all();
+                self.state = match access.map(|a| self.os.watch_access(epoch, a)) {
+                    None => State::Idle,
+                    Some(Some(op)) => State::Asking { epoch, op },
+                    Some(None) => {
+                        self.shared.push_at(epoch, Err(LocationFailure::Failed));
+                        State::Idle
+                    }
+                };
             }
-            Some(false) if !disabled() => {
-                gate.push(Err(LocationFailure::PermissionDenied));
-                return;
+            Cmd::Stop => {
+                self.cancel_all();
+                self.state = State::Idle;
             }
-            // サービスが無効だと許可も拒否で返る。有効に戻るのを待って聞き直す。
-            Some(false) => {
-                if !gate.push(Err(LocationFailure::ServiceDisabled)) {
+            Cmd::Access { epoch, allowed } => {
+                if !matches!(self.state, State::Asking { epoch: e, .. } if e == epoch) {
                     return;
                 }
-                while disabled() {
-                    if !gate.wait(interval) {
-                        return;
+                match allowed {
+                    Some(true) => self.measure(epoch, now),
+                    // サービスが無効だと許可も拒否で返る。有効に戻るのを待って聞き直す。
+                    Some(false) if self.os.disabled() => {
+                        self.fail(epoch, LocationFailure::ServiceDisabled, now, true);
+                    }
+                    Some(false) => {
+                        self.shared
+                            .push_at(epoch, Err(LocationFailure::PermissionDenied));
+                        self.state = State::Idle;
+                    }
+                    None => {
+                        self.shared.push_at(epoch, Err(LocationFailure::Failed));
+                        self.state = State::Idle;
                     }
                 }
             }
+            Cmd::Position {
+                epoch,
+                fix,
+                elapsed,
+            } => {
+                self.in_flight = None;
+                match self.state {
+                    State::Measuring { epoch: e } if e == epoch => {
+                        let result = fix.ok_or_else(|| {
+                            position_failure(self.os.disabled(), elapsed, crate::LOCATION_TIMEOUT)
+                        });
+                        self.shared.push_at(epoch, result);
+                        self.state = waiting(epoch, now, false);
+                    }
+                    State::Pending { epoch: e } => self.measure(e, now),
+                    _ => {}
+                }
+            }
         }
     }
-    loop {
-        let result = if disabled() {
-            Err(LocationFailure::ServiceDisabled)
-        } else {
-            position()
+
+    /// 期限が来た `Waiting` を進める。期限前・他の状態では何もしない。
+    fn tick(&mut self, now: Instant) {
+        let State::Waiting {
+            epoch,
+            due,
+            disabled,
+        } = self.state
+        else {
+            return;
         };
-        if !gate.push(result) || !gate.wait(interval) {
+        if now < due {
             return;
         }
+        if !disabled {
+            self.measure(epoch, now);
+        } else if self.os.disabled() {
+            self.state = waiting(epoch, now, true);
+        } else if let Some(op) = self.os.ask_access(epoch) {
+            self.state = State::Asking { epoch, op };
+        } else {
+            self.fail(epoch, LocationFailure::Failed, now, true);
+        }
+    }
+
+    /// 測位を出す。出せなければ失敗を書いて間隔の後に出し直す。
+    fn measure(&mut self, epoch: u64, now: Instant) {
+        if self.os.disabled() {
+            self.fail(epoch, LocationFailure::ServiceDisabled, now, false);
+        } else if self.in_flight.is_some() {
+            self.state = State::Pending { epoch };
+        } else if let Some(op) = self.os.measure(epoch) {
+            self.in_flight = Some(op);
+            self.state = State::Measuring { epoch };
+        } else {
+            self.fail(epoch, LocationFailure::Failed, now, false);
+        }
+    }
+
+    fn fail(&mut self, epoch: u64, failure: LocationFailure, now: Instant, disabled: bool) {
+        self.shared.push_at(epoch, Err(failure));
+        self.state = waiting(epoch, now, disabled);
+    }
+
+    /// 出ている許可・測位の操作を取り消す。測位は完了が届くまで `in_flight` に残す。
+    fn cancel_all(&mut self) {
+        if let State::Asking { op, .. } = &self.state {
+            self.os.cancel(op);
+        }
+        if let Some(op) = &self.in_flight {
+            self.os.cancel(op);
+        }
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn waiting<O>(epoch: u64, now: Instant, disabled: bool) -> State<O> {
+    State::Waiting {
+        epoch,
+        due: now + RETRY_INTERVAL,
+        disabled,
     }
 }
 
@@ -138,120 +247,166 @@ fn position_failure(disabled: bool, elapsed: Duration, timeout: Duration) -> Loc
 
 #[cfg(target_os = "windows")]
 mod imp {
-    use std::sync::{Arc, Mutex};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
     use std::time::Instant;
 
+    use fandhe_platform_windows::winrt_async::spawn;
     use windows::Devices::Geolocation::{
         GeolocationAccessStatus, Geolocator, Geoposition, PositionStatus,
     };
     use windows::Foundation::TimeSpan;
-    use windows_future::IAsyncOperation;
+    use windows_future::{IAsyncInfo, IAsyncOperation};
 
-    use super::{Gate, RETRY_INTERVAL, lock, position_failure, run};
+    use super::{Cmd, Os, Worker};
     use crate::contract::{Fix, LocationFailure, SharedLocation};
-    use crate::error::LocationError;
 
-    /// 測位の書き手（`driver.rs` の `WINDOWS_DRIVER` が持つ）。落とすと止まる。
+    type AccessOp = IAsyncOperation<GeolocationAccessStatus>;
+    type WinCmd = Cmd<AccessOp>;
+
+    /// 測位の開始・停止の口。`driver.rs` の `WINDOWS_DRIVER` が持ち、そのロックの内側で呼ぶ
+    /// （命令が世代の順にキューへ入る）。
     pub(crate) struct WinrtLocation {
-        gate: Arc<Gate>,
-        access: IAsyncOperation<GeolocationAccessStatus>,
-        current: Arc<Mutex<Option<IAsyncOperation<Geoposition>>>>,
+        /// ワーカーへの口。初回の開始で作り、プロセスに 1 本。
+        tx: Option<Sender<WinCmd>>,
+        running: bool,
     }
 
     impl WinrtLocation {
-        /// 許可の要求を始め、測位のスレッドを起こす。UI スレッドから呼ぶ（同意の画面はそのときだけ出る）。
-        /// - エラー: `RequestAccessAsync` を始められない（この環境に位置情報の API が無い）は `Unsupported`、
-        ///   スレッドを作れないは `Internal`
-        pub(crate) fn start(shared: SharedLocation) -> Result<Self, LocationError> {
-            let access =
-                Geolocator::RequestAccessAsync().map_err(|_| LocationError::Unsupported)?;
-            let gate = Arc::new(Gate::new(shared));
-            let current = Arc::new(Mutex::new(None));
-            let (thread_gate, first, thread_current) =
-                (Arc::clone(&gate), access.clone(), Arc::clone(&current));
-            let spawned = std::thread::Builder::new()
-                .name("fandhe-location".to_string())
-                .spawn(move || measure_loop(&thread_gate, first, &thread_current));
-            if spawned.is_err() {
-                let _ = access.Cancel();
-                return Err(LocationError::Internal("location spawn"));
+        pub(crate) const fn new() -> Self {
+            Self {
+                tx: None,
+                running: false,
             }
-            Ok(Self {
-                gate,
-                access,
-                current,
+        }
+
+        /// 測位を始める。`force` なら動いていても始め直す。UI スレッドから呼ぶ（同意の画面はそのときだけ出る）。
+        /// - ワーカーを作れなければ `Failed` を書く（次の開始で作り直す）
+        /// - 許可の操作を出せなければ（この環境に位置情報の API が無い）`Unsupported` を書く
+        pub(crate) fn start(&mut self, shared: &SharedLocation, force: bool) {
+            if self.running && !force {
+                return;
+            }
+            self.running = true;
+            let epoch = shared.begin_epoch();
+            if self.tx.is_none() {
+                self.tx = spawn_worker(shared.clone());
+            }
+            let Some(tx) = &self.tx else {
+                shared.push_at(epoch, Err(LocationFailure::Failed));
+                return;
+            };
+            let access = Geolocator::RequestAccessAsync().ok();
+            if access.is_none() {
+                shared.push_at(epoch, Err(LocationFailure::Unsupported));
+            }
+            if tx.send(Cmd::Start { epoch, access }).is_err() {
+                self.tx = None;
+                shared.push_at(epoch, Err(LocationFailure::Failed));
+            }
+        }
+
+        /// 測位を止める。戻った後は前の世代の結果を書かない。ワーカーの取り消しは待たない。
+        pub(crate) fn stop(&mut self, shared: &SharedLocation) {
+            if !self.running {
+                return;
+            }
+            self.running = false;
+            shared.advance_epoch();
+            if let Some(tx) = &self.tx {
+                let _ = tx.send(Cmd::Stop);
+            }
+        }
+    }
+
+    struct WinOs {
+        locator: Geolocator,
+        tx: Sender<WinCmd>,
+    }
+
+    impl Os for WinOs {
+        type Access = AccessOp;
+        type Op = IAsyncInfo;
+
+        fn watch_access(&mut self, epoch: u64, access: AccessOp) -> Option<IAsyncInfo> {
+            watch_access(Ok(access), &self.tx, epoch)
+        }
+
+        fn ask_access(&mut self, epoch: u64) -> Option<IAsyncInfo> {
+            watch_access(Geolocator::RequestAccessAsync(), &self.tx, epoch)
+        }
+
+        fn measure(&mut self, epoch: u64) -> Option<IAsyncInfo> {
+            let started = Instant::now();
+            let op = self.locator.GetGeopositionAsyncWithAgeAndTimeout(
+                TimeSpan::default(),
+                TimeSpan::from(crate::LOCATION_TIMEOUT),
+            );
+            spawn(op, &self.tx, move |r| Cmd::Position {
+                epoch,
+                fix: r.and_then(|p| to_fix(&p)).ok(),
+                elapsed: started.elapsed(),
             })
+            .ok()
         }
 
-        /// 測位を止める。以後は共有状態へ書かない。スレッドの終わりは待たない（モジュール doc）。
-        pub(crate) fn stop(&self) {
-            self.gate.stop();
-            let _ = self.access.Cancel();
-            if let Some(op) = lock(&self.current).take() {
-                let _ = op.Cancel();
-            }
+        fn disabled(&self) -> bool {
+            matches!(self.locator.LocationStatus(), Ok(s) if s == PositionStatus::Disabled)
         }
-    }
 
-    impl Drop for WinrtLocation {
-        fn drop(&mut self) {
-            self.stop();
+        fn cancel(&mut self, op: &IAsyncInfo) {
+            let _ = op.Cancel();
         }
     }
 
-    fn measure_loop(
-        gate: &Gate,
-        first: IAsyncOperation<GeolocationAccessStatus>,
-        current: &Mutex<Option<IAsyncOperation<Geoposition>>>,
-    ) {
-        let Ok(locator) = Geolocator::new() else {
-            gate.push(Err(LocationFailure::Failed));
-            return;
+    fn watch_access(
+        op: windows::core::Result<AccessOp>,
+        tx: &Sender<WinCmd>,
+        epoch: u64,
+    ) -> Option<IAsyncInfo> {
+        spawn(op, tx, move |r| Cmd::Access {
+            epoch,
+            allowed: r.ok().map(|s| s == GeolocationAccessStatus::Allowed),
+        })
+        .ok()
+    }
+
+    fn to_fix(p: &Geoposition) -> windows::core::Result<Fix> {
+        let c = p.Coordinate()?;
+        let at = c.Point()?.Position()?;
+        Ok(Fix {
+            latitude_deg: at.Latitude,
+            longitude_deg: at.Longitude,
+            accuracy_m: c.Accuracy()?,
+        })
+    }
+
+    fn spawn_worker(shared: SharedLocation) -> Option<Sender<WinCmd>> {
+        let locator = Geolocator::new().ok()?;
+        let (tx, rx) = mpsc::channel();
+        let os = WinOs {
+            locator,
+            tx: tx.clone(),
         };
-        let disabled =
-            || matches!(locator.LocationStatus(), Ok(s) if s == PositionStatus::Disabled);
-        let mut first = Some(first);
-        run(
-            gate,
-            RETRY_INTERVAL,
-            || {
-                // 2 回目以降（サービスの無効が直った後）はこのスレッドから聞き直す。
-                let op = first.take().map_or_else(Geolocator::RequestAccessAsync, Ok);
-                op.and_then(|op| op.get())
-                    .ok()
-                    .map(|s| s == GeolocationAccessStatus::Allowed)
-            },
-            disabled,
-            || measure(&locator, current, disabled),
-        )
+        std::thread::Builder::new()
+            .name("fandhe-location".to_string())
+            .spawn(move || run(Worker::new(os, shared), &rx))
+            .ok()?;
+        Some(tx)
     }
 
-    fn measure(
-        locator: &Geolocator,
-        current: &Mutex<Option<IAsyncOperation<Geoposition>>>,
-        disabled: impl Fn() -> bool,
-    ) -> Result<Fix, LocationFailure> {
-        let started = Instant::now();
-        let timeout = crate::LOCATION_TIMEOUT;
-        let fix = locator
-            .GetGeopositionAsyncWithAgeAndTimeout(TimeSpan::default(), TimeSpan::from(timeout))
-            .and_then(|op| {
-                // ponytail: stop() がここより前に current を見ると、この操作は取り消されず期限まで走る（門が書き込みを止める）。
-                *lock(current) = Some(op.clone());
-                let result = op.get();
-                lock(current).take();
-                result
-            })
-            .and_then(|p| p.Coordinate())
-            .and_then(|c| {
-                let at = c.Point()?.Position()?;
-                Ok(Fix {
-                    latitude_deg: at.Latitude,
-                    longitude_deg: at.Longitude,
-                    accuracy_m: c.Accuracy()?,
-                })
-            });
-        fix.map_err(|_| position_failure(disabled(), started.elapsed(), timeout))
+    /// ワーカーの本体。キューの受信だけを待ち、`Waiting` の期限で `tick` する。
+    fn run(mut worker: Worker<WinOs>, rx: &Receiver<WinCmd>) {
+        loop {
+            let received = match worker.due() {
+                Some(due) => rx.recv_timeout(due.saturating_duration_since(Instant::now())),
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match received {
+                Ok(cmd) => worker.handle(cmd, Instant::now()),
+                Err(RecvTimeoutError::Timeout) => worker.tick(Instant::now()),
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
     }
 }
 
@@ -260,11 +415,55 @@ pub(crate) use imp::WinrtLocation;
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use super::*;
     use crate::contract::Location;
     use crate::error::LocationError;
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Issued {
+        Access(u64),
+        Ask(u64),
+        Measure(u64),
+    }
+
+    /// 出した操作と取り消しを記録する fake。操作の id は出した順に 1, 2, ...。
+    #[derive(Default)]
+    struct Fake {
+        disabled: bool,
+        refuse: bool,
+        issued: Vec<Issued>,
+        cancelled: Vec<usize>,
+    }
+
+    impl Fake {
+        fn issue(&mut self, op: Issued) -> Option<usize> {
+            if self.refuse {
+                return None;
+            }
+            self.issued.push(op);
+            Some(self.issued.len())
+        }
+    }
+
+    impl Os for Fake {
+        type Access = ();
+        type Op = usize;
+        fn watch_access(&mut self, epoch: u64, (): ()) -> Option<usize> {
+            self.issue(Issued::Access(epoch))
+        }
+        fn ask_access(&mut self, epoch: u64) -> Option<usize> {
+            self.issue(Issued::Ask(epoch))
+        }
+        fn measure(&mut self, epoch: u64) -> Option<usize> {
+            self.issue(Issued::Measure(epoch))
+        }
+        fn disabled(&self) -> bool {
+            self.disabled
+        }
+        fn cancel(&mut self, op: &usize) {
+            self.cancelled.push(*op);
+        }
+    }
 
     fn fix(lat: f64) -> Fix {
         Fix {
@@ -274,133 +473,240 @@ mod tests {
         }
     }
 
-    fn gate() -> Gate {
-        Gate::new(SharedLocation::new())
+    fn worker() -> Worker<Fake> {
+        Worker::new(Fake::default(), SharedLocation::new())
     }
 
-    #[test]
-    fn denied_pushes_permission_denied_without_measuring() {
-        let g = gate();
-        let measured = Cell::new(false);
-        run(
-            &g,
-            Duration::ZERO,
-            || Some(false),
-            || false,
-            || {
-                measured.set(true);
-                Ok(fix(1.0))
+    /// UI 側の開始（世代を進めて `Start` を送る）。
+    fn start(w: &mut Worker<Fake>, now: Instant) -> u64 {
+        let epoch = w.shared.begin_epoch();
+        w.handle(
+            Cmd::Start {
+                epoch,
+                access: Some(()),
             },
+            now,
         );
-        assert!(matches!(
-            g.shared.last_fix(),
-            Err(LocationError::PermissionDenied)
-        ));
-        assert!(!measured.get());
+        epoch
+    }
+
+    fn allow(w: &mut Worker<Fake>, epoch: u64, allowed: Option<bool>, now: Instant) {
+        w.handle(Cmd::Access { epoch, allowed }, now);
+    }
+
+    fn position(w: &mut Worker<Fake>, epoch: u64, fix: Option<Fix>, now: Instant) {
+        let elapsed = Duration::from_secs(1);
+        w.handle(
+            Cmd::Position {
+                epoch,
+                fix,
+                elapsed,
+            },
+            now,
+        );
+    }
+
+    fn measures(w: &Worker<Fake>) -> Vec<u64> {
+        w.os.issued
+            .iter()
+            .filter_map(|i| match i {
+                Issued::Measure(e) => Some(*e),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
-    fn access_failure_pushes_failed() {
-        let g = gate();
-        run(&g, Duration::ZERO, || None, || false, || Ok(fix(1.0)));
+    fn restart_while_measuring_waits_for_previous_position() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e1 = start(&mut w, now);
+        allow(&mut w, e1, Some(true), now);
+        assert_eq!(measures(&w), [e1]);
+
+        let e2 = start(&mut w, now);
+        assert!(w.os.cancelled.contains(&2), "前の測位を取り消す");
+        allow(&mut w, e2, Some(true), now);
+        assert_eq!(
+            measures(&w),
+            [e1],
+            "前の測位が終わるまで新しい測位を出さない"
+        );
+
+        position(&mut w, e1, Some(fix(1.0)), now);
+        assert_eq!(measures(&w), [e1, e2]);
+        assert_eq!(w.shared.last_fix(), Ok(None), "前の世代の結果は書かない");
+
+        position(&mut w, e2, Some(fix(2.0)), now);
+        assert_eq!(w.shared.last_fix(), Ok(Some(fix(2.0))));
+    }
+
+    #[test]
+    fn stop_cancels_measurement_and_drops_its_result() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e1 = start(&mut w, now);
+        allow(&mut w, e1, Some(true), now);
+        // UI 側の停止: 世代を進めてから `Stop`。
+        w.shared.advance_epoch();
+        w.handle(Cmd::Stop, now);
+        assert_eq!(w.os.cancelled, [2]);
+        position(&mut w, e1, Some(fix(1.0)), now);
+        assert_eq!(w.shared.last_fix(), Ok(None));
+        assert_eq!(w.due(), None, "止めた後は測位を続けない");
+    }
+
+    #[test]
+    fn stale_result_is_dropped_even_before_worker_sees_restart() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e1 = start(&mut w, now);
+        allow(&mut w, e1, Some(true), now);
+        // UI 側が世代を進めた後、`Start` がまだキューにある間に前の測位が届く。
+        let _e2 = w.shared.begin_epoch();
+        position(&mut w, e1, Some(fix(1.0)), now);
+        assert_eq!(w.shared.last_fix(), Ok(None));
+    }
+
+    #[test]
+    fn start_without_access_keeps_unsupported_and_cancels_previous() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e1 = start(&mut w, now);
+        allow(&mut w, e1, Some(true), now);
+        let e2 = w.shared.begin_epoch();
+        w.shared.push_at(e2, Err(LocationFailure::Unsupported));
+        w.handle(
+            Cmd::Start {
+                epoch: e2,
+                access: None,
+            },
+            now,
+        );
+        assert_eq!(w.os.cancelled, [2]);
+        position(&mut w, e1, Some(fix(1.0)), now);
+        assert_eq!(w.shared.last_fix(), Err(LocationError::Unsupported));
+        assert_eq!(measures(&w), [e1]);
+    }
+
+    #[test]
+    fn restart_while_asking_cancels_previous_access() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e1 = start(&mut w, now);
+        let e2 = start(&mut w, now);
+        assert_eq!(w.os.cancelled, [1]);
+        allow(&mut w, e1, Some(true), now);
+        assert!(measures(&w).is_empty(), "前の世代の許可では測らない");
+        allow(&mut w, e2, Some(true), now);
+        assert_eq!(measures(&w), [e2]);
+    }
+
+    #[test]
+    fn denied_and_failed_access_do_not_measure() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e = start(&mut w, now);
+        allow(&mut w, e, Some(false), now);
+        assert_eq!(w.shared.last_fix(), Err(LocationError::PermissionDenied));
+
+        let e = start(&mut w, now);
+        allow(&mut w, e, None, now);
         assert!(matches!(
-            g.shared.last_fix(),
+            w.shared.last_fix(),
             Err(LocationError::Internal(_))
         ));
+        assert!(measures(&w).is_empty());
+        assert_eq!(w.due(), None);
     }
 
     #[test]
-    fn allowed_measures_until_stopped() {
-        let g = gate();
-        let count = Cell::new(0);
-        run(
-            &g,
-            Duration::ZERO,
-            || Some(true),
-            || false,
-            || {
-                count.set(count.get() + 1);
-                if count.get() == 2 {
-                    g.stop();
-                }
-                Ok(fix(f64::from(count.get())))
-            },
-        );
-        // 止めた後の 2 回目は書かない。
-        assert_eq!(g.shared.last_fix(), Ok(Some(fix(1.0))));
-    }
-
-    #[test]
-    fn disabled_at_start_waits_then_asks_again() {
-        let g = gate();
-        let asks = Cell::new(0);
-        // 1 回目の拒否はサービスが無効なため。2 回目の見直しで有効に戻る。
-        let checks = Cell::new(0);
-        let measured = Cell::new(0);
-        run(
-            &g,
-            Duration::ZERO,
-            || {
-                asks.set(asks.get() + 1);
-                Some(asks.get() > 1)
-            },
-            || {
-                checks.set(checks.get() + 1);
-                checks.get() <= 2
-            },
-            || {
-                measured.set(measured.get() + 1);
-                if measured.get() == 2 {
-                    g.stop();
-                }
-                Ok(fix(2.0))
-            },
-        );
-        assert_eq!(asks.get(), 2);
-        assert_eq!(g.shared.last_fix(), Ok(Some(fix(2.0))));
-    }
-
-    #[test]
-    fn disabled_while_measuring_pushes_service_disabled() {
-        let g = gate();
-        let checks = Cell::new(0);
-        run(
-            &g,
-            Duration::ZERO,
-            || Some(true),
-            || {
-                checks.set(checks.get() + 1);
-                if checks.get() == 2 {
-                    g.stop();
-                }
-                true
-            },
-            || Ok(fix(1.0)),
-        );
+    fn disabled_then_enabled_asks_again_before_measuring() {
+        let now = Instant::now();
+        let later = |s| now + RETRY_INTERVAL * s;
+        let mut w = worker();
+        w.os.disabled = true;
+        let e = start(&mut w, now);
+        allow(&mut w, e, Some(false), now);
         assert!(matches!(
-            g.shared.last_fix(),
+            w.shared.last_fix(),
             Err(LocationError::Disabled(_))
         ));
+
+        w.tick(later(1));
+        assert_eq!(w.os.issued, [Issued::Access(e)], "無効の間は聞き直さない");
+        w.os.disabled = false;
+        w.tick(later(2));
+        assert_eq!(w.os.issued, [Issued::Access(e), Issued::Ask(e)]);
+        allow(&mut w, e, Some(true), later(2));
+        assert_eq!(measures(&w), [e]);
     }
 
     #[test]
-    fn stopped_gate_refuses_push_and_wait() {
-        let g = gate();
-        g.stop();
-        assert!(!g.push(Ok(fix(1.0))));
-        assert!(!g.wait(Duration::from_secs(3600)), "止めた後は待たずに戻る");
-        assert_eq!(g.shared.last_fix(), Ok(None));
+    fn measures_again_after_interval() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e = start(&mut w, now);
+        allow(&mut w, e, Some(true), now);
+        position(&mut w, e, Some(fix(1.0)), now);
+        assert_eq!(w.due(), Some(now + RETRY_INTERVAL));
+        w.tick(now + RETRY_INTERVAL / 2);
+        assert_eq!(measures(&w), [e], "期限前は測らない");
+        w.tick(now + RETRY_INTERVAL);
+        assert_eq!(measures(&w), [e, e]);
     }
 
     #[test]
-    fn stop_wakes_waiting_thread() {
-        let g = std::sync::Arc::new(gate());
-        let waiter = {
-            let g = std::sync::Arc::clone(&g);
-            std::thread::spawn(move || g.wait(Duration::from_secs(3600)))
-        };
-        g.stop();
-        assert!(!waiter.join().unwrap_or(true));
+    fn measure_start_failure_retries_after_interval() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e = start(&mut w, now);
+        w.os.refuse = true;
+        allow(&mut w, e, Some(true), now);
+        assert!(matches!(
+            w.shared.last_fix(),
+            Err(LocationError::Internal(_))
+        ));
+        w.os.refuse = false;
+        w.tick(now + RETRY_INTERVAL);
+        assert_eq!(measures(&w), [e]);
+    }
+
+    #[test]
+    fn ask_failure_after_enabled_retries_after_interval() {
+        let now = Instant::now();
+        let mut w = worker();
+        w.os.disabled = true;
+        let e = start(&mut w, now);
+        allow(&mut w, e, Some(false), now);
+        w.os.disabled = false;
+        w.os.refuse = true;
+        w.tick(now + RETRY_INTERVAL);
+        assert!(matches!(
+            w.shared.last_fix(),
+            Err(LocationError::Internal(_))
+        ));
+        w.os.refuse = false;
+        w.tick(now + RETRY_INTERVAL * 2);
+        assert_eq!(w.os.issued.last(), Some(&Issued::Ask(e)));
+    }
+
+    #[test]
+    fn disabled_while_measuring_pushes_service_disabled_and_keeps_polling() {
+        let now = Instant::now();
+        let mut w = worker();
+        let e = start(&mut w, now);
+        allow(&mut w, e, Some(true), now);
+        position(&mut w, e, Some(fix(1.0)), now);
+        w.os.disabled = true;
+        w.tick(now + RETRY_INTERVAL);
+        assert!(matches!(
+            w.shared.last_fix(),
+            Err(LocationError::Disabled(_))
+        ));
+        w.os.disabled = false;
+        w.tick(now + RETRY_INTERVAL * 2);
+        assert_eq!(measures(&w), [e, e]);
     }
 
     #[test]

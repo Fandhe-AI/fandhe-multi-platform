@@ -23,8 +23,9 @@ js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Navigator", "Event", "EventTarget", "Geolocation", "Position", "Coordinates", "PositionError", "PositionOptions"] }
 
-# 測位（`src/windows.rs`）。`Foundation` は期限の `TimeSpan`。
+# 測位（`src/windows.rs`）。`Foundation` は期限の `TimeSpan`。完了の受け取りは `fandhe-platform-windows` の `winrt_async`。
 [target.'cfg(target_os = "windows")'.dependencies]
+fandhe-platform-windows = { workspace = true }
 windows = { workspace = true, features = ["Devices_Geolocation", "Foundation"] }
 windows-future = { workspace = true }
 
