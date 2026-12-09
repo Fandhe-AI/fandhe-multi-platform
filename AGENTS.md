@@ -115,7 +115,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   設計）の「通す側」の挙動はこの項目の対象外で、記録済みの設計判断として扱う
 - **PR での重いジョブの省略の例外**（上の「fail-closed 分岐の fail-open 化」「GitHub Actions の SHA 固定解除」
   の対象外。2026-11-28・オーナー判断・組織の CI 方針 Fandhe-AI/actions#227）: `ci.yml` の `changes` ジョブは、
-  PR の merge commit が `HEAD^1` との差分で次の許可リストだけのとき `heavy=false` を返し、`test`・`android-env`・
+  PR の merge commit が `HEAD^1` との差分で次の許可リストだけのとき `heavy=false` を返し、`clippy`（下の条件）・`test`・`android-env`・
   `android-build`・`android-build` の ABI 別の 3 ジョブ（`android-so-arm64-v8a`・`android-so-armeabi-v7a`・
   `android-so-x86_64`。下の「Android の ABI 別の並列ビルド」）・`clippy-apple` をジョブ単位で skipped にする
   （ジョブ単位の skipped は必須チェックを満たし、`ci-complete` は `heavy=false` のときの skipped と、下の pull_request の `clippy-apple` の skipped だけを許容する）。許可リストは `.claude/`・`.agents/`・
@@ -134,9 +134,15 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
     チェックサム定義は許可リストに含めない。`docs/tokens/`（`cargo test` が読む）・`docs/ai/SCHEMA.md`
     （`include_str!` で取り込む）・`docs/device/`（`capabilities` ジョブが読む）・`docs/spec/`（サブモジュール）も含めない
   - `skills-lock.json` は Agent Skill の lock であり、ビルド・テストの依存の lock ではない。省くジョブは
-    `.claude/`・`.agents/`・`skills-lock.json` を読まない（2026-11-28 に確認）。読むようにするときは、同じ PR で
+    `.claude/`・`.agents/`・`skills-lock.json` を読まない（2026-11-28 に確認。`clippy` は 2026-12-10 に確認）。読むようにするときは、同じ PR で
     許可リストから外す
-  - `fmt`・`clippy`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
+  - `clippy`（`cargo clippy`。wasm32・windows-gnu の clippy と Rust の最低版の検査を含む）は `heavy=false` の PR で省く
+    （2026-12-09・利用者の決定。ホストランナーの同時実行枠を空けるため）。許可リストのファイルは clippy の入力にならない
+    （`#[doc = include_str!]` で取り込む `docs/ai/SCHEMA.md`・`skills/fandhe-app/reference.md` は許可リストの外）。
+    `ci-complete` は `heavy=false` のときの `clippy` の skipped だけを許容し、この扱いは上の P0 の対象外
+  - ruleset の strict は無効なので、省いた PR の後で base に入った変更との組み合わせは PR では検査されない。
+    main への push の全体実行で拾う前提
+  - `fmt`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
     SHA 固定検査、シークレット・fork 経路に関する検査は PR でも省かない。省くジョブの検査内容は変えない
   - 検査を別のジョブへ置き換えるときは、置き換え前の job 名と検査項目の一覧を PR に示す
 - **公開リポジトリへの記載**: 本リポジトリは公開で、差分もレビューの指摘も外から読める。
