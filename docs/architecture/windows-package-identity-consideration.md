@@ -1,6 +1,7 @@
 # Windows パッケージ ID 導入の検討記録（ADR）
 
-- **状態: 方針決定済み（2026-11-10、2026-12-03 追記、§7）**。実行時に ID の有無を調べる所・AppxManifest の生成・未署名のパッケージの作成は実装済みです（#1208）。署名は利用者が行います
+- **状態: 方針決定済み（2026-11-10、2026-12-03 追記、§7）**。実行時に ID の有無を調べる所・AppxManifest の生成・未署名のパッケージの作成は実装済みです（#1208）。
+  署名は利用者が行います。Windows 機での確認の手順は §7.2
 - 対象: 端末機能の Windows 実装（機能 crate の `crates/fandhe-cap-*/src/windows.rs`）と対応表の Windows セル
 - 関連 Issue: #3（ストア提出パイプライン。Windows `.msix` を含む）、#335（対応表の `no` の振り分け）
 - 本書で変えないもの: コード、マニフェスト、CI、対応表 JSON（`docs/device/capabilities/*.json`）
@@ -197,6 +198,47 @@ sparse package は、自前のインストーラーで配る利用者向けの�
   まだ無く、機能 crate があるものは identity の有無によらず `Unsupported` を返す。実装する issue で同じ判定を入れる
 - 公式の identity 必須一覧に載るクラスを使うだけの実装済みの機能（§3 の後半）は、先回りして断らない。素の exe でも動く可能性があり、
   動いている機能を止めてしまうため。実機で OS が identity なしを理由に断ると分かった機能だけ、そのエラーを `Unsupported` へ写す
+
+### 7.2 Windows 機での確認の手順
+
+identity の有無で分かれるのは、`package_family_name` と、それを使う `open-system-settings`・`notification` です。
+CI には Windows で試験を回すジョブが無く、`cfg(windows)` のコードは windows-gnu の clippy で型を見るだけです（`.claude/rules/ci.md`）。
+そのため、identity なし・ありの両方を Windows 機で次のとおり確かめます。手順は Windows 機ではまだ通していません。
+
+identity なし（素の exe）。リポジトリの直下で打ちます。
+
+```powershell
+cargo test -p fandhe-platform-windows -p fandhe-cap-open-system-settings -p fandhe-cap-notification
+```
+
+- 試験の実行ファイルは素の exe です。`test_binary_has_no_package_identity`（`package_family_name()` が `Ok(None)`）と
+  `app_settings_is_unavailable_without_package_identity`（自アプリの設定が `PageUnavailable`）が通ることを見ます
+
+identity あり（自己署名のフル MSIX）。Developer PowerShell for VS を管理者として開き、リポジトリの直下で打ちます。
+`cargo fandhe` は `cargo install --path crates/cargo-fandhe --locked` で入れておきます。
+
+1. `crates/fandhe-gallery/Cargo.toml` に、手元でだけ次の表を足します（コミットしません）
+
+   ```toml
+   [package.metadata.fandhe-app.windows]
+   identity-name = "Fandhe.Gallery"
+   publisher = "CN=Fandhe Test"
+   publisher-display-name = "Fandhe"
+   ```
+
+2. 画面を組み込んで作ります。スタートメニューからの起動では環境変数を渡しにくいため、ビルド時の値で画面を選びます
+
+   ```powershell
+   $env:FANDHE_PROXY_APP = "open_system_settings_show"
+   cargo fandhe build --release --manifest-path crates/fandhe-gallery/Cargo.toml
+   ```
+
+3. `docs/guide/getting-started.md` 9.2 節の手順で自己署名して入れます。`CN=Example` は `CN=Fandhe Test`、`Example.MyApp` は `Fandhe.Gallery`、
+   `.msix` は `target\fandhe\fandhe-gallery\windows\fandhe-gallery.msix` に読み替えます
+4. `Get-AppxPackage -Name Fandhe.Gallery | Select-Object PackageFamilyName` で PFN が出ることを見ます
+5. スタートメニューから起動し、「アプリの設定を開く」で設定アプリのこのアプリの頁（`ms-settings:appsfeatures-app?<PFN>`）が開くことを見ます。
+   「通知の設定を開く」も開くことを見ます
+6. 9.2 節の手順でアプリと証明書を消し、`crates/fandhe-gallery/Cargo.toml` の表を戻します
 
 ## 8. 未確認事項
 
