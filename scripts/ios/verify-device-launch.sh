@@ -112,7 +112,8 @@ app_dir="${out_dir}/${app_name}.app"
 profile_state_file="${out_dir}/resolved-provisioning-profile-path"
 
 # --- デバイス UDID 解決 ------------------------------------------------------
-# 戻り値は CoreDevice の識別子（devicectl の identifier）。以降の devicectl・xcodebuild・照合はこの値で行う。
+# 戻り値は CoreDevice の識別子（devicectl の identifier）。devicectl にはこの値を渡す。
+# xcodebuild -destination と ProvisionedDevices の照合は UDID（resolve_device_hardware_udid）で行う。
 # 候補の条件と指定値の照合は scripts/ios/lib/devicectl-devices.py（シミュレーターは除く）。
 # 指定値は Finder・Xcode の UDID（hardwareProperties.udid）でも identifier でもよく、どちらも identifier へ引き直す。
 # A03 対策: 指定値は形を検査してから python3 へ渡す。値・個体名はログへ出さない（機種名と末尾 4 桁だけ）。
@@ -530,7 +531,7 @@ phase_profile() {
     -allowProvisioningUpdates
     -project "${xcodeproj_path}"
     -scheme "FandheIosApp"
-    -destination "platform=iOS,id=${device_udid}"
+    -destination "platform=iOS,id=${hardware_udid}"
     -destination-timeout "${destination_timeout}"
     "DEVELOPMENT_TEAM=${team_id}"
     "PRODUCT_BUNDLE_IDENTIFIER=${bundle_id}"

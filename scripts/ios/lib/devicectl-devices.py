@@ -4,6 +4,7 @@
 - 候補: platform が iOS・reality が physical（シミュレーターを除く）・ペアリング済み・tunnelState が unavailable 以外
 - 指定値: CoreDevice の識別子（identifier）か、Finder・Xcode の UDID（hardwareProperties.udid）。大文字小文字は問わない
 - 出力: 1 行 1 台 "<0: connected / 1: それ以外>\t<identifier>\t<UDID>\t<機種名 (productType)>"。connected を先に並べる
+- UDID の列は xcodebuild -destination に渡す値。UDID が無い実機は identifier（空の列を作らない。bash の read がタブを畳むため）
 """
 
 import json
@@ -31,7 +32,7 @@ for device in data.get("result", {}).get("devices", []):
     if wanted and wanted not in (identifier.upper(), udid.upper()):
         continue
     model = f"{hw.get('marketingName') or 'unknown'} ({hw.get('productType') or 'unknown'})"
-    rows.append((0 if tunnel_state == "connected" else 1, identifier, udid, model))
+    rows.append((0 if tunnel_state == "connected" else 1, identifier, udid or identifier, model))
 
 for row in sorted(rows, key=lambda r: r[0]):
     print("\t".join(str(v) for v in row))

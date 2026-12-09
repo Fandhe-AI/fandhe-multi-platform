@@ -5,6 +5,8 @@
 # - シミュレーター（reality: simulated）は数えない。実機 1 台なら指定なしで決まる
 # - FANDHE_IOS_DEVICE_UDID は Finder・Xcode の UDID でも devicectl の Identifier でもよく、Identifier へ引き直す
 # - シミュレーター・未知の値を指定したら止まる。実機 2 台で指定なしなら止まる
+# - UDID の無い実機が並んでも、候補の機種名と末尾の表示がずれない（末尾は Identifier で出す）
+# - --phase profile の xcodebuild -destination には UDID を渡す（devicectl には Identifier）
 #
 # 使い方: bash scripts/ios/tests/verify-device-launch-select-test.sh
 set -euo pipefail
@@ -19,9 +21,21 @@ trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/repo/scripts/ios" "${work}/repo/scripts/build" "${work}/bin"
 cp -R "${script_dir}/../verify-device-launch.sh" "${script_dir}/../lib" "${work}/repo/scripts/ios/"
 printf '#!/bin/sh\nexit 0\n' >"${work}/repo/scripts/build/gen-gallery.sh"
-for tool in cargo rustup security xcodebuild; do
+for tool in cargo rustup security xcodegen; do
   printf '#!/bin/sh\nexit 0\n' >"${work}/bin/${tool}"
 done
+# --phase profile で本物の xcodegen・xcodebuild を走らせないよう、生成済みの .xcodeproj を置く。
+mkdir -p "${work}/repo/platforms/apple"
+printf 'targets:\n  FandheIosApp:\n' >"${work}/repo/platforms/apple/project.yml"
+touch -t 202001010000 "${work}/repo/platforms/apple/project.yml"
+mkdir -p "${work}/repo/platforms/apple/Fandhe.xcodeproj"
+cat >"${work}/bin/xcodebuild" <<'SH'
+#!/bin/sh
+# -list には scheme を返し、build の -destination を記録する。
+[ "$1" = "-list" ] && { echo "    FandheIosApp"; exit 0; }
+while [ $# -gt 0 ]; do [ "$1" = "-destination" ] && echo "$2" >"${DESTINATION}"; shift; done
+exit 0
+SH
 cat >"${work}/bin/xcrun" <<'SH'
 #!/bin/sh
 # devicectl の 3 つの呼び出しだけを真似る。
@@ -50,6 +64,8 @@ sims="$(device "${sim_id}" "${sim_id}" simulated),$(device "BBBBBBBB-CCCC-DDDD-E
 printf '{"result":{"devices":[%s,%s]}}' "${sims}" "$(device "${phys_id}" "${phys_udid}" physical)" >"${work}/one.json"
 printf '{"result":{"devices":[%s,%s,%s]}}' "${sims}" "$(device "${phys_id}" "${phys_udid}" physical)" \
   "$(device "${phys2_id}" "00008120-8899AABBCCDDEEFF" physical)" >"${work}/two.json"
+printf '{"result":{"devices":[%s,%s]}}' "$(device "${phys_id}" "" physical)" "$(device "${phys2_id}" "" physical)" \
+  >"${work}/no-udid.json"
 
 fail_count=0
 
@@ -77,6 +93,22 @@ run_case "実機 2 台、指定なしは止まる" "${work}/two.json" "" "" "複
 run_case "シミュレーターの Identifier を指定したら止まる" "${work}/one.json" "${sim_id}" "" "当たる接続中の iOS 実機が見つかりません"
 run_case "どの端末にも当たらない値は止まる" "${work}/one.json" "00008120-FFFFFFFFFFFFFFFF" "" "当たる接続中の iOS 実機が見つかりません"
 run_case "形の不正な値は止まる" "${work}/one.json" "abc;rm" "" "形式が不正"
+run_case "UDID の無い実機 2 台、候補の機種名と末尾を Identifier で出す" "${work}/no-udid.json" "" "" \
+  "  - iPhone (iPhone15,4)（UDID 末尾: ...5555）"
+
+# --phase profile の xcodebuild -destination（その先のプロファイル探しで止まってよい。記録だけを見る）
+rm -f "${work}/destination"
+PATH="${work}/bin:${PATH}" FIXTURE="${work}/one.json" DESTINATION="${work}/destination" FANDHE_DEVELOPMENT_TEAM="TEAMID0000" \
+  FANDHE_IOS_DEVICE_UDID="${phys_id}" bash "${work}/repo/scripts/ios/verify-device-launch.sh" --phase profile \
+  >/dev/null 2>"${work}/stderr" || true
+actual="$(cat "${work}/destination" 2>/dev/null || true)"
+if [[ "${actual}" == "platform=iOS,id=${phys_udid}" ]]; then
+  echo "[verify-device-launch-select-test] OK: xcodebuild -destination に UDID を渡す"
+else
+  echo "[verify-device-launch-select-test] NG: xcodebuild -destination に UDID を渡す（-destination: ${actual:-なし}）" >&2
+  sed 's/^/    /' "${work}/stderr" >&2
+  fail_count=$((fail_count + 1))
+fi
 
 if [[ "${fail_count}" -gt 0 ]]; then
   echo "[verify-device-launch-select-test] ${fail_count} 件失敗" >&2

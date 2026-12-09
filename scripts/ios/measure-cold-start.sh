@@ -107,7 +107,6 @@ device_row="$(python3 "${script_dir}/lib/devicectl-devices.py" "${devices_json}"
 rm -f "${devices_json}"
 device_udid="$(cut -f2 <<<"${device_row}")"
 xcodebuild_udid="$(cut -f3 <<<"${device_row}")"
-xcodebuild_udid="${xcodebuild_udid:-${device_udid}}"
 if [[ -z "${device_udid}" ]]; then
   fail "指定された UDID の実機が devicectl から見つかりません（シミュレーターは対象外）。USB/Wi-Fi 接続・
   デバイスの信頼済み状態を確認してください（人間担当手順）。"
