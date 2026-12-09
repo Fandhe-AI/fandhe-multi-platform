@@ -77,3 +77,7 @@ platforms/apple/**/.build/
 # 各機能の PR が生成物まで書き換えると並列の PR どうしが必ず競合するため、コミットしない。
 docs/device/capabilities.md
 docs/device/capabilities.html
+
+# Python のバイトコード
+__pycache__/
+*.pyc

@@ -16,7 +16,8 @@
 #   （ci.md 準拠で Xcode 等は自動インストールしない）。
 #
 # 環境変数:
-#   FANDHE_IOS_DEVICE_UDID   必須（macOS 実行時）。対象実機の UDID（`xcrun devicectl list devices` で確認）。
+#   FANDHE_IOS_DEVICE_UDID   必須（macOS 実行時）。対象実機の UDID（Finder・Xcode の UDID でも、
+#                            `xcrun devicectl list devices` の Identifier でもよい）。
 #                            値はログへ出力しない（個体識別子の記載禁止・security.md）。
 #   FANDHE_IOS_TEAM_ID       必須（macOS 実行時）。Apple Developer Team ID。環境変数経由でのみ受け取り、
 #                            リポジトリ・ログには書かない（security.md）。
@@ -60,7 +61,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   3. FANDHE_IOS_DEVICE_UDID / FANDHE_IOS_TEAM_ID を設定して再実行する"
 fi
 
-for tool in xcrun xcodebuild rustup cargo xcodegen; do
+for tool in xcrun xcodebuild rustup cargo xcodegen python3; do
   command -v "${tool}" >/dev/null 2>&1 || fail "${tool} が見つかりません（Xcode / xcodegen 導入を確認してください）"
 done
 # `script`（BSD 版、疑似 TTY 割り当て用。フェーズ 5 の devicectl console 出力取得で使用）は
@@ -92,15 +93,22 @@ team_id="${FANDHE_IOS_TEAM_ID:-}"
 [ -n "${team_id}" ] || fail "FANDHE_IOS_TEAM_ID が未設定です（Apple Developer Team ID。TASK-18.2 完了後に人間担当が設定します）。"
 
 # --- フェーズ 2: 実機の接続確認（devicectl） --------------------------------
-# UDID をそのまま `grep` へ渡すため、英数字・ハイフンのみで構成されることを
-# 検証してから使う（A03 対策: 外部入力を無検証でコマンドへ展開しない）。
-if [[ ! "${device_udid}" =~ ^[0-9A-Fa-f-]+$ ]]; then
-  fail "FANDHE_IOS_DEVICE_UDID の形式が不正です（英数字・ハイフンのみ許容）。"
+# 指定値（Finder・Xcode の UDID か devicectl の Identifier）から実機を引き、2 つの値を別々に持つ。
+# - device_udid: devicectl の Identifier（devicectl 用）
+# - xcodebuild_udid: UDID（xcodebuild -destination 用。-showdestinations の id と同じ値。空なら Identifier）
+# シミュレーターは対象外（scripts/ios/lib/devicectl-devices.py）。A03 対策: 形を検査してから渡す。
+if [[ ! "${device_udid}" =~ ^[0-9A-Fa-f-]{8,64}$ ]]; then
+  fail "FANDHE_IOS_DEVICE_UDID の形式が不正です（16 進数とハイフンのみ）。"
 fi
 
-device_list="$(xcrun devicectl list devices 2>/dev/null || true)"
-if ! printf '%s\n' "${device_list}" | grep -qF "${device_udid}"; then
-  fail "指定された UDID の実機が devicectl から見つかりません。USB/Wi-Fi 接続・
+devices_json="$(mktemp)"
+xcrun devicectl list devices --json-output "${devices_json}" >/dev/null 2>&1 || true
+device_row="$(python3 "${script_dir}/lib/devicectl-devices.py" "${devices_json}" "${device_udid}" 2>/dev/null | head -n 1 || true)"
+rm -f "${devices_json}"
+device_udid="$(cut -f2 <<<"${device_row}")"
+xcodebuild_udid="$(cut -f3 <<<"${device_row}")"
+if [[ -z "${device_udid}" ]]; then
+  fail "指定された UDID の実機が devicectl から見つかりません（シミュレーターは対象外）。USB/Wi-Fi 接続・
   デバイスの信頼済み状態を確認してください（人間担当手順）。"
 fi
 log "実機接続確認 OK"
@@ -183,7 +191,7 @@ mkdir -p "${native_build_dir}"
 # DerivedData の既定パス（~/Library/Developer/Xcode/DerivedData/...）は非決定的な
 # ハッシュ付きサブディレクトリを含み後段の成果物探索が脆くなるため、
 # `CONFIGURATION_BUILD_DIR` でリポジトリ内の決定的パスへ出力先を固定する。
-log "xcodebuild build -project ${native_xcodeproj} -scheme FandheColdStartNative -configuration Release -destination id=${device_udid}"
+log "xcodebuild build -project ${native_xcodeproj} -scheme FandheColdStartNative -configuration Release -destination id=<UDID>"
 # scheme ベースビルドは `-configuration` 省略で Debug になる。fandhe 側は cargo の `--profile release` の
 # ため、明示的に Release を指定して両実装のビルド構成を揃える（揃えないとネイティブ側が最適化なしに
 # なり、コールドスタート計測が非対称になる）。
@@ -191,7 +199,7 @@ xcodebuild build \
   -project "${native_xcodeproj}" \
   -scheme "FandheColdStartNative" \
   -configuration Release \
-  -destination "id=${device_udid}" \
+  -destination "id=${xcodebuild_udid}" \
   -allowProvisioningUpdates \
   -derivedDataPath "${native_build_dir}/DerivedData" \
   CONFIGURATION_BUILD_DIR="${native_build_dir}/build" \
