@@ -65,6 +65,8 @@ pub(crate) const ANDROID_TRIPLE: &str = "aarch64-linux-android";
 pub(crate) const IOS_TRIPLE: &str = "aarch64-apple-ios";
 pub(crate) const MACOS_TRIPLE: &str = "aarch64-apple-darwin";
 pub(crate) const WEB_TRIPLE: &str = "wasm32-unknown-unknown";
+/// Windows の機能の到達判定に使う triple。`cfg(windows)` の依存はアーキテクチャに依らない前提。
+const WINDOWS_TRIPLE: &str = "x86_64-pc-windows-msvc";
 /// Web の出力先（`gen/` からの相対）。配信側（`scripts/web/build-wasm-dom.sh`）がここから dist へ写す。
 pub(crate) const WEB_MANIFEST_PATH: &str = "web/manifest.webmanifest";
 pub(crate) const APP_GROUPS_KEY: &str = "com.apple.security.application-groups";
@@ -1157,7 +1159,7 @@ pub(crate) fn render(
     cfg: &AppConfig,
     app: &AppInfo,
 ) -> Result<BTreeMap<String, String>, Vec<String>> {
-    render_for(None, android, ios, macos, cfg, app)
+    render_for(None, android, ios, macos, &BTreeSet::new(), cfg, app)
 }
 
 /// [`render`] を対象 OS（`"android"` など）に絞れる形。絞ると他 OS の殻の必須条件（iOS の bundle-id 等）を検査しない。
@@ -1166,6 +1168,7 @@ pub(crate) fn render_for(
     android: &[&Found],
     ios: &[&Found],
     macos: &[&Found],
+    windows_devices: &BTreeSet<String>,
     cfg: &AppConfig,
     app: &AppInfo,
 ) -> Result<BTreeMap<String, String>, Vec<String>> {
@@ -1296,7 +1299,7 @@ pub(crate) fn render_for(
         apple_files(&ctx, base, &m, &mut files, &mut errs);
     }
     if let Some(w) = cfg.windows.as_ref().filter(|_| want("windows")) {
-        match appx::manifest(w, app) {
+        match appx::manifest(w, app, windows_devices) {
             Ok(s) => {
                 files.insert(appx::PATH.into(), s);
             }
@@ -1375,8 +1378,12 @@ pub(crate) fn generate_macos(
 }
 
 /// `cargo fandhe build --os windows` 用の `AppxManifest.xml`。`fandhe-app.windows` を書いたアプリだけ `Some`。
-/// 書かないアプリは、ほかの欄も検査しない（素の `cargo build` のまま）。機能の宣言は使わないので依存を解かない。
-pub(crate) fn windows_manifest(cfg: &Value, app: &AppInfo) -> Result<Option<String>, Vec<String>> {
+/// 書かないアプリは、ほかの欄も検査せず依存も解かない（素の `cargo build` のまま）。
+pub(crate) fn windows_manifest(
+    manifest: Option<&Path>,
+    cfg: &Value,
+    app: &AppInfo,
+) -> Result<Option<String>, Vec<String>> {
     if cfg["windows"].is_null() {
         return Ok(None);
     }
@@ -1388,7 +1395,22 @@ pub(crate) fn windows_manifest(cfg: &Value, app: &AppInfo) -> Result<Option<Stri
         &mut BTreeMap::new(),
         &mut Vec::new(),
     )?;
-    cfg.windows.map(|w| appx::manifest(&w, app)).transpose()
+    let Some(w) = cfg.windows else {
+        return Ok(None);
+    };
+    appx::manifest(&w, app, &windows_devices(manifest)?).map(Some)
+}
+
+/// Windows 向けに依存を解いて到達した機能の `windows.capabilities` の和集合。
+fn windows_devices(manifest: Option<&Path>) -> Result<BTreeSet<String>, Vec<String>> {
+    let meta = run_metadata(manifest, Some(WINDOWS_TRIPLE))?;
+    let reach = reachable(&meta);
+    Ok(collect(&meta)?
+        .into_iter()
+        .filter(|f| reach.contains(&f.pkg_id))
+        .filter_map(|f| f.decl.windows)
+        .flat_map(|w| w.capabilities)
+        .collect())
 }
 
 /// 殻（run・build が target 配下に作る Gradle プロジェクト・`.app`）へ渡すアプリの入力。gen の出力には入らない。
@@ -1463,7 +1485,13 @@ fn generate_parts(
     let gen_dir = gen_dir.unwrap_or_else(|| dir.join("gen"));
     let info = AppInfo::from_package(&pkg, dir.clone(), gen_dir.clone());
     let r = |i: usize| sets[i].iter().collect::<Vec<_>>();
-    let files = render_for(only, &r(0), &r(1), &r(2), &cfg, &info)?;
+    // Windows の manifest を出すアプリだけ、Windows 向けにも依存を解く。
+    let devices = if cfg.windows.is_some() && only.is_none_or(|o| o == "windows") {
+        windows_devices(manifest)?
+    } else {
+        BTreeSet::new()
+    };
+    let files = render_for(only, &r(0), &r(1), &r(2), &devices, &cfg, &info)?;
     let notes = if info.cdylib.is_none() {
         vec![ANDROID_SKIPPED_NOTE.to_string()]
     } else {

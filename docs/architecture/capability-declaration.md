@@ -90,6 +90,7 @@ intent-filters = [{ actions = ["android.intent.action.VIEW_PERMISSION_USAGE"] }]
 
 [package.metadata.fandhe.windows]
 identity = true
+capabilities = ["webcam"]                    # AppxManifest の DeviceCapability（許可リストのみ）
 
 [package.metadata.fandhe.web.manifest.share_target]  # Web App Manifest のメンバー（許可リストのみ）
 action = "./"
@@ -127,7 +128,8 @@ accept = { "text/plain" = [".txt"] }
 | `application-meta-data` | `<application>` 直下の `<meta-data>` | `resource`（`@` 始まり）か `value` の一方。コンポーネントの後に `name` 順で出す |
 | `components` | `<activity>`・`<activity-alias>`・`<service>`・`<receiver>`・`<provider>` | `exported` は省略不可。`attributes` は他の `android:*` 属性。`activity-alias` は `target-activity` が必須で、alias は対象の後に出す |
 | `backup-exclusions` | `res/xml` のバックアップ規則 2 本と、`<application>` の `dataExtractionRules`・`fullBackupContent` | 除外だけで、`include`・`allowBackup` は書けない（`include` が 1 件でもあると「それ以外は全部外れる」に意味が反転し、依存 crate がアプリのバックアップ範囲を変えられるため）。`domain` は `root`・`file`・`database`・`sharedpref`・`external`。常に `cloud-backup`・`device-transfer`・`full-backup-content` の 3 か所へ同じ内容を出す |
-| `windows.identity` | なし | パッケージ ID が要る機能の印。付けるかどうかはアプリの `fandhe-app.windows` が決める（7 節） |
+| `windows.identity` | なし | パッケージ ID が要る機能の印。付けるかどうかはアプリの `fandhe-app.windows` が決める（7 節）。省略時は false |
+| `windows.capabilities` | AppxManifest の `<DeviceCapability Name>` | 書けるのは `location`・`microphone`・`webcam` だけ（許可リスト）。manifest は `fandhe-app.windows` があるときだけ出る（7 節） |
 | `web.manifest` | Web App Manifest のメンバー | 書けるのは `share_target`・`shortcuts`・`file_handlers` だけ（許可リスト、#1627）。基礎 manifest へ足される（7 節、#1238）。値はアプリに依らない形で書く |
 | `web.files` | `cargo fandhe run\|build --os web` の成果物の直下 | crate からの相対パスで、通常ファイルだけ。写し先の名前はパスの最後の要素で、`<id>-` で始める（Service Worker のスクリプトなど、#1518）。`gen` は出さない |
 
@@ -204,6 +206,7 @@ accept = { "text/plain" = [".txt"] }
 | `java`・`res`・`sources` | 統合しない。crate ごとに集める。同名リソースの衝突は Gradle のマージに任せる |
 | `web.files` | 統合しない。crate ごとに集める。写し先の名前が別の機能・アプリの `web/` 直下と重なれば `run\|build --os web` がエラー |
 | `windows.identity` | どれかが true なら true |
+| `windows.capabilities` | 名前の和集合。出力は名前順。Windows 向けに依存を解いて到達した機能だけ |
 | `web.manifest` | `info-plist` と同じ（同じ値は 1 つ、配列は和集合、オブジェクトは再帰、不一致はエラー）。`share_target` は manifest に 1 つしか置けないため、2 機能が違う値を書くとエラー。`shortcuts`・`file_handlers` は配列の和集合（同じ要素は 1 つ、機能の id 順） |
 
 エラーには欄と、食い違った 2 機能の id を含めます。
@@ -212,7 +215,7 @@ accept = { "text/plain" = [".txt"] }
 
 | 項目 | 理由・足す条件 |
 |------|--------------|
-| `windows.capabilities` | #1208 で必要になれば足す |
+| `windows.capabilities` の許可リストにない名前（`bluetooth` など） | 使う機能が出たとき許可リストに足す |
 | `shortcuts`・`file_handlers` の値をアプリが差し替える手段 | 作らない。iOS の `UIApplicationShortcutItems`・`CFBundleDocumentTypes` と同じく機能 crate の固定値。別の項目が要る利用者が出たら、全 OS をまとめて設計する（#1627） |
 | 基礎 manifest と機能の `web.manifest` の配列の和集合 | 作らない。同じメンバーを両方が書くとエラー（7 節）。アプリ自身の項目を機能の項目と並べたい要望が出たら足す（#1627） |
 | 形式の版番号 | 付けない。未知キーの拒否と crate の版で足りる（`versioning-policy.md` の 2.2 節、#1224） |
@@ -402,7 +405,7 @@ publisher-display-name = "Example"           # 利用者に見せる発行者名
 | `macos/Info.plist` | ビルド設定変数の定型 7 キー（`fandhe-app.macos.bundle-id` があれば確定値）、アプリ全体の値、説明文、`info-plist`、アプリの `info-plist` の追記 |
 | `ios/App.entitlements`・`macos/App.entitlements` | `entitlements` と、展開した App Group（ios は `group.<prefix>.<名>`、macos は `$(TeamIdentifierPrefix)<prefix>.<名>`）、アプリの `entitlements` の追記 |
 | `<os>/extensions/<name>/Info.plist`・`<name>.entitlements` | 拡張ごとの plist と entitlements |
-| `windows/AppxManifest.xml` | `fandhe-app.windows` があるときだけ。full trust のデスクトップアプリの manifest（Windows 10 2004 以降） |
+| `windows/AppxManifest.xml` | `fandhe-app.windows` があるときだけ。full trust のデスクトップアプリの manifest（Windows 10 2004 以降）。Windows で到達した機能の `windows.capabilities` を `<DeviceCapability>` に出す |
 | `web/manifest.webmanifest` | `--os web` のときだけ。基礎 manifest に、wasm32 で到達した機能の `web.manifest` を足した JSON。選ばなかった機能のメンバーは入らない |
 | `.fandhe-gen` | 生成物の印 |
 

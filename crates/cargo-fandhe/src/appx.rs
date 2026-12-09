@@ -4,6 +4,8 @@
 //! 値の形は Windows SDK の `AppxManifestTypes.xsd` に合わせて、生成の前に検査する。
 //! 画像・`ProcessorArchitecture`（組み立て時に決まる）・パッケージの作成は `run::windows`。範囲外: 署名（利用者が行う）。
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 
 use crate::declaration::no_ctrl;
@@ -133,7 +135,12 @@ fn is_publisher_key(k: &str) -> bool {
 }
 
 /// full trust のデスクトップアプリの manifest。版は crate の version に `.0` を足した 4 つ組（Store は 4 つ目を 0 に決めている）。
-pub(crate) fn manifest(cfg: &WindowsConfig, app: &AppInfo) -> Result<String, Vec<String>> {
+/// `devices` は到達した機能の `windows.capabilities`（`<DeviceCapability>` の名前。宣言の検証で許可リストに絞ってある）。
+pub(crate) fn manifest(
+    cfg: &WindowsConfig,
+    app: &AppInfo,
+    devices: &BTreeSet<String>,
+) -> Result<String, Vec<String>> {
     let mut errs = Vec::new();
     if app.bins.len() != 1 {
         errs.push(format!(
@@ -154,6 +161,11 @@ pub(crate) fn manifest(cfg: &WindowsConfig, app: &AppInfo) -> Result<String, Vec
     let identity = esc_xml(&cfg.identity_name);
     let publisher = esc_xml(&cfg.publisher);
     let publisher_name = esc_xml(&cfg.publisher_display_name);
+    // スキーマの順序で、DeviceCapability は Capability の後に置く。
+    let devices: String = devices
+        .iter()
+        .map(|d| format!("\n        <DeviceCapability Name=\"{}\" />", esc_xml(d)))
+        .collect();
     Ok(format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <!-- {GENERATED_COMMENT} -->
@@ -173,7 +185,7 @@ pub(crate) fn manifest(cfg: &WindowsConfig, app: &AppInfo) -> Result<String, Vec
         <TargetDeviceFamily Name="Windows.Desktop" MinVersion="{MIN_VERSION}" MaxVersionTested="{MIN_VERSION}" />
     </Dependencies>
     <Capabilities>
-        <rescap:Capability Name="runFullTrust" />
+        <rescap:Capability Name="runFullTrust" />{devices}
     </Capabilities>
     <Applications>
         <Application Id="App" Executable="{exe}.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
@@ -292,7 +304,7 @@ mod tests {
                 gen_dir: "/a/gen".into(),
                 dir: "/a".into(),
             };
-            manifest(&cfg, &app)
+            manifest(&cfg, &app, &BTreeSet::new())
         };
         assert!(run("1.2.65535", &["a"]).is_ok_and(|s| s.contains("Version=\"1.2.65535.0\"")));
         for v in ["1.2.65536", "1.2.3-rc.1", "1.2.3+5"] {

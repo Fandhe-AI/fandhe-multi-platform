@@ -136,6 +136,33 @@ const WINDOWS_ID: &str =
     "[package.metadata.fandhe-app.windows]\nidentity-name = \"Example.MyApp\"\n\
      publisher = \"CN=Example\"\npublisher-display-name = \"Example\"\n";
 
+/// `build --os windows` の manifest にも、到達した機能の `windows.capabilities` が出る。
+#[test]
+fn windows_build_declares_device_capabilities_of_reached_features() {
+    let m = standalone(
+        "msix-devices",
+        &format!("{WINDOWS_ID}\n[dependencies]\nfandhe-cap-cam = {{ path = \"cam\" }}\n"),
+    );
+    let cam = m.parent().expect("親").join("cam");
+    std::fs::create_dir_all(cam.join("src")).expect("作成");
+    std::fs::write(cam.join("src/lib.rs"), "").expect("書き込み");
+    std::fs::write(
+        cam.join("Cargo.toml"),
+        "[package]\nname = \"fandhe-cap-cam\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+         [package.metadata.fandhe]\nid = \"cam\"\n\
+         [package.metadata.fandhe.windows]\ncapabilities = [\"webcam\"]\n",
+    )
+    .expect("書き込み");
+    let app = load(&m, Os::Windows).unwrap_or_else(|e| panic!("{e:?}"));
+    let xml = app.appx_manifest.expect("宣言したので出る");
+    assert!(
+        xml.contains(
+            "<rescap:Capability Name=\"runFullTrust\" />\n        <DeviceCapability Name=\"webcam\" />"
+        ),
+        "{xml}"
+    );
+}
+
 /// makeappx は Windows でしか動かないため、実行せずに、入れるファイルと引数の全文を固定する。
 #[test]
 fn windows_build_packs_an_unsigned_msix_when_declared() {

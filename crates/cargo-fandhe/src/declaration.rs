@@ -376,8 +376,16 @@ pub struct MetaData {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Windows {
     /// パッケージ ID が要る機能なら true。生成には影響しない（付けるかはアプリの `fandhe-app.windows` が決める）。
+    #[serde(default)]
     pub identity: bool,
+    /// AppxManifest の `<DeviceCapability Name>`。書ける名前は [`WINDOWS_DEVICE_CAPABILITIES`] だけ。
+    #[serde(default)]
+    pub capabilities: Vec<String>,
 }
+
+/// 機能の宣言が書ける `DeviceCapability` の名前。依存 crate がアプリの権限を広げられないよう許可リストにする
+/// （security.md A05）。要る機能が出たら足す。
+pub const WINDOWS_DEVICE_CAPABILITIES: &[&str] = &["location", "microphone", "webcam"];
 
 /// 検証で見つかった問題 1 件。`field` は欄のパス（例 `android.gradle[0]`）。
 #[derive(Debug, Clone, PartialEq)]
@@ -648,6 +656,19 @@ pub fn validate(d: &Declaration) -> Vec<Problem> {
     }
     if let Some(a) = &d.android {
         validate_android(&mut c, a);
+    }
+    if let Some(w) = &d.windows {
+        for (i, n) in w.capabilities.iter().enumerate() {
+            c.check(
+                WINDOWS_DEVICE_CAPABILITIES.contains(&n.as_str()),
+                &format!("windows.capabilities[{i}]"),
+                format!("`{n}` は書けません。書けるのは {WINDOWS_DEVICE_CAPABILITIES:?} だけです"),
+            );
+        }
+        c.dup(
+            "windows.capabilities",
+            w.capabilities.iter().map(String::as_str),
+        );
     }
     if let Some(w) = &d.web {
         for (k, v) in &w.manifest {

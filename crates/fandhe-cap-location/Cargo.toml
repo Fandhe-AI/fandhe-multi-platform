@@ -62,6 +62,10 @@ usage-descriptions = ["NSLocationWhenInUseUsageDescription"]
 frameworks = ["CoreLocation"]
 usage-descriptions = ["NSLocationUsageDescription"]
 
+[package.metadata.fandhe.windows]
+# パッケージ版の AppxManifest へ出す `<DeviceCapability>` の名前。
+capabilities = ["location"]
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
