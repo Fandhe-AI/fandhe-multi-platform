@@ -139,7 +139,9 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   - `clippy`（`cargo clippy`。wasm32・windows-gnu の clippy と Rust の最低版の検査を含む）は `heavy=false` の PR で省く
     （2026-12-09・利用者の決定。ホストランナーの同時実行枠を空けるため）。許可リストのファイルは clippy の入力にならない
     （`#[doc = include_str!]` で取り込む `docs/ai/SCHEMA.md`・`skills/fandhe-app/reference.md` は許可リストの外）。
-    `ci-complete` は `heavy=false` のときの `clippy` の skipped だけを許容し、この扱いは上の P0 の対象外
+    `ci-complete` は `heavy=false` のときの `clippy` の skipped だけを許容し、この扱いは上の P0 の対象外。
+    許可リストに `.agents/`・`skills-lock.json` があるため、スキルの自動更新 PR でも `clippy` が省かれる
+    （2026-12-10・利用者が受容）
   - ruleset の strict は無効なので、省いた PR の後で base に入った変更との組み合わせは PR では検査されない。
     main への push の全体実行で拾う前提
   - `fmt`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
