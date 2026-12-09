@@ -13,6 +13,18 @@
 
 ## [Unreleased]
 
+### Windows で通知とアラームが「notification setting」の内部エラーで出ないのを直す（#1959）
+
+#### 修正
+
+- パッケージ ID の無い実行ファイルで、`notification` が 1 度も通知を出せず `Internal("notification setting")` で
+  止まっていたのを直した。まだ 1 度も送っていないために OS の通知設定が読めない
+  （`ERROR_NOT_FOUND`）ときだけ止めずに送る。読めたときは無効・拒否を返し、他の読み取りエラーは今までどおり止める。
+  `alarm` の予約も同じ
+- MSIX などパッケージ ID のある実行形態では、通知とアラームをパッケージの AUMID（アプリの名前）で送る。
+  スタートメニューのショートカットは作らない
+- `fandhe-cap-notification` に Windows 限定の `app_notifier`・`check_setting` を足した
+
 ### iOS で一時停止の後の 1 回目の再生で音が出ないのを直す（#1954）
 
 #### 修正

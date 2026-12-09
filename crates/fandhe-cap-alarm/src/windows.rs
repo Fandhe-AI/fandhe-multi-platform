@@ -6,9 +6,9 @@
 //!
 //! # 送り手（AUMID）
 //!
-//! 通知機能（`fandhe-cap-notification` の `windows.rs`）が登録するスタートメニューのショートカット
-//! の AUMID を使い回す（`fandhe_cap_notification::ensure_app_aumid`）。他アプリの
-//! AUMID は借りず、新しい権限・manifest・package identity も足さない。
+//! 通知機能（`fandhe-cap-notification` の `windows.rs`）と同じ送り手を使う
+//! （`fandhe_cap_notification::app_notifier`。パッケージ ID があればパッケージの AUMID、無ければ
+//! スタートメニューのショートカットで登録した AUMID）。他アプリの AUMID は借りない。
 //!
 //! # 嘘の成功の防止
 //!
@@ -93,9 +93,7 @@ mod imp {
     use crate::error::AlarmError;
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::DateTime;
-    use windows::UI::Notifications::{
-        ScheduledToastNotification, ToastNotificationManager, ToastNotifier,
-    };
+    use windows::UI::Notifications::{ScheduledToastNotification, ToastNotifier};
     use windows::core::HSTRING;
 
     use fandhe_platform_windows::ComInit;
@@ -105,7 +103,7 @@ mod imp {
         unix_ms_to_filetime_ticks,
     };
     use crate::{now_unix_ms, validate_fire_at};
-    use fandhe_cap_notification::{APP_AUMID, ensure_app_aumid, setting_result_for};
+    use fandhe_cap_notification::{app_notifier, check_setting, ensure_app_aumid};
 
     /// WinRT による `Alarm` 実装。`lock` は schedule・cancel・state を直列化する。
     pub(crate) struct WindowsAlarm {
@@ -120,24 +118,20 @@ mod imp {
         }
     }
 
-    /// 登録済み AUMID の送り手を作る（通知設定は確かめない）。予約一覧の読み取りと
-    /// 取り消しはこれだけで足り、通知が後から無効化されても予約を消せる・読める
-    /// ようにする。AUMID の登録（ショートカット作成）という副作用も起こさない。
+    /// 送り手を作る（通知設定は確かめない）。予約一覧の読み取りと取り消しはこれだけで足り、
+    /// 通知が後から無効化されても予約を消せる・読めるようにする。AUMID の登録の副作用も起こさない。
     /// 呼び出し元が `ComInit` 済みのスレッド上で呼ぶ契約。
     fn open_list_notifier() -> Result<ToastNotifier, AlarmError> {
-        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_AUMID))
-            .map_err(|_| AlarmError::Internal("alarm notifier"))
+        Ok(app_notifier("alarm notifier")?)
     }
 
-    /// AUMID を登録し、通知設定が有効であることを確かめた送り手を作る。予約
-    /// （schedule）だけが使う。呼び出し元が `ComInit` 済みのスレッド上で呼ぶ契約。
+    /// AUMID を登録し、通知設定が無効・拒否でないことを確かめた送り手を作る。設定が読めない
+    /// （ID の無い送り手で 1 度も送っていない）ときは止めない。予約（schedule）だけが使う。
+    /// 呼び出し元が `ComInit` 済みのスレッド上で呼ぶ契約。
     fn open_notifier() -> Result<ToastNotifier, AlarmError> {
         ensure_app_aumid("alarm")?;
         let notifier = open_list_notifier()?;
-        let setting = notifier
-            .Setting()
-            .map_err(|_| AlarmError::Internal("alarm setting"))?;
-        setting_result_for(setting.0, "alarm", "toast setting")?;
+        check_setting(&notifier, "alarm", "toast setting")?;
         Ok(notifier)
     }
 

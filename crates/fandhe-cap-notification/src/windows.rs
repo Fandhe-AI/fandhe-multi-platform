@@ -3,7 +3,15 @@
 //! `crate::contract::Notifier` を WinRT `Windows.UI.Notifications`
 //! （Toast）で実装する。
 //!
-//! # AUMID（Application User Model ID）の登録方式
+//! # 送り手（[`app_notifier`]）
+//!
+//! - パッケージ ID のあるプロセス（MSIX）: 引数なしの `CreateToastNotifier` でパッケージの AUMID から送る。
+//!   ショートカットとプロセスの AUMID は作らない（MSIX では `%APPDATA%` への書き込みがパッケージ専用の場所へ
+//!   振り替えられ、スタートメニューに届かない）
+//! - ID の無いプロセス（素の exe）: 下の方式で登録した [`APP_AUMID`] から送る。この送り手は 1 度送るまで
+//!   `Setting()` が読めないので、そのときの読み取りエラーに限り止めずに送る（[`check_setting`]）
+//!
+//! # AUMID（Application User Model ID）の登録方式（ID の無いプロセス）
 //!
 //! Toast の送り手（[`ToastNotificationManager::CreateToastNotifierWithId`]）には
 //! 登録済みの AUMID が要る。未登録の AUMID では未パッケージの実行形態で通常失敗する
@@ -32,7 +40,7 @@
 //!   常に `Submitted` を返す（`Shown` は返さない、下記参照）
 //!
 //! `unsafe` は COM・Win32 呼び出し（[`ensure_shortcut`]、
-//! [`show_toast`] 内の `SetCurrentProcessExplicitAppUserModelID`）に限り、
+//! [`ensure_app_aumid`] 内の `SetCurrentProcessExplicitAppUserModelID`）に限り、
 //! 各呼び出しの直前に `// SAFETY:` を付けて最小範囲の関数に閉じる
 //! （`lib.rs` の Windows `deny(unsafe_code)` 緩和・coding-rust.md の FFI 例外規定準拠。
 //! `fandhe-cap-share-sheet` の `windows.rs`/`fandhe-cap-biometric-auth` の `windows.rs` と同型）。PROPVARIANT の解放・COM の
@@ -50,7 +58,7 @@ use crate::error::NotificationError;
 use fandhe_platform_windows::ComInit;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::UI::Notifications::{
-    NotificationSetting, ToastNotification, ToastNotificationManager, ToastTemplateType,
+    ToastNotification, ToastNotificationManager, ToastNotifier, ToastTemplateType,
 };
 use windows::Win32::Foundation::ERROR_ALREADY_EXISTS;
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
@@ -74,33 +82,50 @@ pub const APP_AUMID: &str = "com.fandhe.egui-proxy-desktop";
 /// としても使われる。
 const SHORTCUT_FILE: &str = "Fandhe egui proxy.lnk";
 
-/// `ToastNotifier::Setting()` の値を契約上のエラー種別へ写す純関数。`cfg` を
-/// 付けず（`fandhe-cap-secure-credential` の `windows.rs::is_not_found` と異なりホスト非依存の
-/// 整数比較のみのため）どのホストでもテストできるようにする。
-/// `NotificationSetting` の discriminant は WinRT の固定値
-/// （0=Enabled, 1=DisabledForApplication, 2=DisabledForUser,
-/// 3=DisabledByGroupPolicy, 4=DisabledByManifest）。
-fn setting_result(code: i32) -> Result<(), NotificationError> {
-    setting_result_for(code, "notification", "notification setting")
-}
-
-/// [`setting_result`] を機能ラベル付きに一般化したもの。同じ送り手（AUMID）の
-/// トーストを使う `fandhe-cap-alarm` の `windows.rs` が、自機能のラベルで同じ写像を
-/// 共用する。未知の値の `Internal` ラベルは呼び出し元が `internal` で渡す
-/// （機能名の文字列比較で切り替えない）。
+/// `ToastNotifier::Setting()` の値（`NotificationSetting` の discriminant）を、機能ラベル付きの失敗へ写す。
+/// 写像は `crate::error::toast_setting_result`。未知の値の `Internal` ラベルは呼び出し元が `internal` で渡す。
 pub fn setting_result_for(
     code: i32,
     feature: &'static str,
     internal: &'static str,
 ) -> Result<(), NotificationError> {
     crate::driver::register_teardown();
-    match code {
-        0 => Ok(()),
-        1 => Err(NotificationError::PermissionDenied(feature)),
-        2 | 3 => Err(NotificationError::Disabled(feature)),
-        4 => Err(NotificationError::Unsupported(feature)),
-        _ => Err(NotificationError::Internal(internal)),
-    }
+    crate::error::toast_setting_result(Ok(code), false, feature, internal)
+}
+
+/// `notifier` の通知設定を読み、無効・拒否・読めないなら失敗を返す。
+/// 例外は ID の無い送り手がまだ送っていないときの読み取りエラーで、止めずに送る
+/// （写像は `crate::error::toast_setting_result`）。
+pub fn check_setting(
+    notifier: &ToastNotifier,
+    feature: &'static str,
+    internal: &'static str,
+) -> Result<(), NotificationError> {
+    crate::driver::register_teardown();
+    let read = notifier
+        .Setting()
+        .map(|setting| setting.0)
+        .map_err(|err| err.code().0);
+    let packaged = package_identity()?.is_some();
+    crate::error::toast_setting_result(read, packaged, feature, internal)
+}
+
+/// このプロセスのパッケージ ID の有無（`Some` なら MSIX など ID のあるプロセス）。
+fn package_identity() -> Result<Option<String>, NotificationError> {
+    fandhe_platform_windows::package_family_name()
+        .map_err(|_| NotificationError::Internal("notification package"))
+}
+
+/// このアプリのトーストの送り手を作る（モジュール doc の「送り手」）。登録の副作用は起こさない。
+/// - 前提: ID の無いプロセスで送るなら、先に [`ensure_app_aumid`] を呼ぶ
+/// - エラー: 送り手を作れなければ `Internal(internal)`
+pub fn app_notifier(internal: &'static str) -> Result<ToastNotifier, NotificationError> {
+    crate::driver::register_teardown();
+    let notifier = match package_identity()? {
+        Some(_) => ToastNotificationManager::CreateToastNotifier(),
+        None => ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_AUMID)),
+    };
+    notifier.map_err(|_| NotificationError::Internal(internal))
 }
 
 /// `%APPDATA%`（`appdata`）配下のユーザー単位スタートメニュー Programs フォルダに
@@ -334,16 +359,24 @@ fn write_shortcut(path: &Path, exe: &Path) -> Result<(), NotificationError> {
         .map_err(|_| NotificationError::Internal("notification shortcut"))
 }
 
-/// スタートメニューのショートカットで [`APP_AUMID`] を登録済みにする（無ければ作る）。
+/// ID の無いプロセスで、スタートメニューのショートカットとプロセスの AUMID に [`APP_AUMID`] を登録する
+/// （ショートカットが無ければ作る）。ID のあるプロセスでは何もしない（パッケージの AUMID を使う）。
 /// `notify` と `fandhe-cap-alarm` の `windows.rs` が同じ送り手を使うための共通入口。
-/// `feature` は APPDATA・実行ファイルが取れないときの `Unsupported` のラベル。
-/// 呼び出し元が [`ComInit`] で COM を初期化済みのスレッド上でのみ呼ぶ契約。
+/// - 前提: 呼び出し元が [`ComInit`] で COM を初期化済みのスレッド
+/// - エラー: APPDATA・実行ファイルが取れなければ `Unsupported(feature)`
+#[allow(unsafe_code)]
 pub fn ensure_app_aumid(feature: &'static str) -> Result<(), NotificationError> {
     crate::driver::register_teardown();
+    if package_identity()?.is_some() {
+        return Ok(());
+    }
     let appdata = std::env::var_os("APPDATA").ok_or(NotificationError::Unsupported(feature))?;
     let exe = std::env::current_exe().map_err(|_| NotificationError::Unsupported(feature))?;
     let path = shortcut_path(&appdata);
     ensure_shortcut(&path, &exe)?;
+    // 送り手は AUMID を明示するので必須ではなく、失敗しても止めない。冪等なため毎回呼ぶ。
+    // SAFETY: `HSTRING` は呼び出しの間だけ有効な一時文字列で、呼び出し先は保持しない。
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(APP_AUMID)) };
     Ok(())
 }
 
@@ -371,29 +404,12 @@ impl Notifier for WindowsToastNotifier {
     }
 }
 
-/// 登録済みの [`APP_AUMID`] でトーストを送る。[`ensure_shortcut`] の後にのみ
-/// 呼ばれる契約（AUMID が未登録のまま呼ぶと通常失敗する）。
-#[allow(unsafe_code)]
+/// このアプリの送り手でトーストを送る。[`ensure_app_aumid`] の後にのみ呼ばれる契約
+/// （ID の無いプロセスで AUMID が未登録のまま呼ぶと通常失敗する）。
 fn show_toast(request: &NotificationRequest) -> Result<NotifyOutcome, NotificationError> {
-    // プロセスの AUMID をここで明示する。タスクバーのまとめは UI 表示前に設定した
-    // 場合のみ効く（Microsoft のドキュメント上の推奨）が、`notify` はウィンドウ
-    // 生成後のワーカースレッドから呼ばれるため、この呼び出しの時点ではタスクバー
-    // のまとめには既に間に合っていない。`CreateToastNotifierWithId` が明示的に
-    // AUMID を渡すためトースト送信自体にも必須ではないので、失敗しても
-    // 通知自体は止めない。冪等なため毎回呼ぶ。
-    // SAFETY: `HSTRING::from(APP_AUMID)` は呼び出しの間だけ有効な一時文字列で、
-    // 呼び出し先はその場で読むだけ（保持しない）。
-    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(APP_AUMID)) };
-
-    // 登録済みの AUMID で試みる。登録後も失敗し得る（インデックス未反映等）ため
-    // `Unsupported` ではなく `Internal` へ写す（未対応ではなく実行時エラーの扱い）。
-    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_AUMID))
-        .map_err(|_| NotificationError::Internal("notification send"))?;
-
-    let setting: NotificationSetting = notifier
-        .Setting()
-        .map_err(|_| NotificationError::Internal("notification setting"))?;
-    setting_result(setting.0)?;
+    // 登録後も失敗し得る（インデックス未反映等）ため `Unsupported` ではなく `Internal` へ写す。
+    let notifier = app_notifier("notification send")?;
+    check_setting(&notifier, "notification", "notification setting")?;
 
     let xml: XmlDocument =
         ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02)
@@ -456,50 +472,5 @@ mod tests {
                 r"C:\Users\test\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Fandhe egui proxy.lnk"
             )
         );
-    }
-
-    #[test]
-    fn setting_result_maps_enabled_to_ok() {
-        assert!(setting_result(0).is_ok());
-    }
-
-    #[test]
-    fn setting_result_maps_disabled_for_application_to_permission_denied() {
-        assert!(matches!(
-            setting_result(1),
-            Err(NotificationError::PermissionDenied("notification"))
-        ));
-    }
-
-    #[test]
-    fn setting_result_maps_disabled_for_user_to_disabled() {
-        assert!(matches!(
-            setting_result(2),
-            Err(NotificationError::Disabled("notification"))
-        ));
-    }
-
-    #[test]
-    fn setting_result_maps_disabled_by_group_policy_to_disabled() {
-        assert!(matches!(
-            setting_result(3),
-            Err(NotificationError::Disabled("notification"))
-        ));
-    }
-
-    #[test]
-    fn setting_result_maps_disabled_by_manifest_to_unsupported() {
-        assert!(matches!(
-            setting_result(4),
-            Err(NotificationError::Unsupported("notification"))
-        ));
-    }
-
-    #[test]
-    fn setting_result_maps_unknown_code_to_internal() {
-        assert!(matches!(
-            setting_result(99),
-            Err(NotificationError::Internal("notification setting"))
-        ));
     }
 }
