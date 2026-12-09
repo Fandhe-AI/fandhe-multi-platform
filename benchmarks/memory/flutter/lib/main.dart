@@ -1,8 +1,8 @@
 // Flutter 側の性能比較用最小アプリ（#647 S2 / Issue #657）。
 //
 // fandhe-core の `crates/fandhe-core/src/ui/sample.rs::sample_screen()` と
-// 同じ 6 要素・同順序（見出し → メモ入力 → カウントボタン → 項目追加ボタン →
-// リスト → カウント表示）を Flutter のネイティブウィジェットのみで再現する。
+// 同じ 7 要素・同順序（画面の題 → 見出し → メモ入力 → カウントボタン →
+// 項目追加ボタン → リスト → カウント表示）を Flutter のネイティブウィジェットのみで再現する。
 // `benchmarks/memory/react-native/`（#656 S1）と対になる計測専用フィクスチャで、
 // `platforms/` の配布用 Android プロジェクトとは独立している。
 // 状態管理・ルーティング・サードパーティ依存は持たない
@@ -66,7 +66,9 @@ class _SampleScreenState extends State<SampleScreen> {
       try {
         File(markPath)
             .writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
-      } on FileSystemException catch (_) {}
+      } on FileSystemException catch (e) {
+        debugPrint('first_frame_mark: $markPath に書けない: $e');
+      }
     });
   }
 

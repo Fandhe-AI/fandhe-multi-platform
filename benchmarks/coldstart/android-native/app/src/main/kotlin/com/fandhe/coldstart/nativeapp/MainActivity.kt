@@ -5,6 +5,7 @@
 package com.fandhe.coldstart.nativeapp
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +70,7 @@ private fun SampleScreen() {
     LaunchedEffect(Unit) {
         runCatching {
             File(context.cacheDir, "first_frame_epoch_ms").writeText(System.currentTimeMillis().toString())
-        }
+        }.onFailure { Log.w("first_frame_mark", "印を書けない", it) }
     }
 
     Column(
