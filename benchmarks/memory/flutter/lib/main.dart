@@ -7,20 +7,30 @@
 // `platforms/` の配布用 Android プロジェクトとは独立している。
 // 状態管理・ルーティング・サードパーティ依存は持たない
 // （`StatefulWidget` + `setState` のみ。A06 対策）。
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+/// 最初のフレームの画面を組んだ時刻を書くファイル名（3 種のアプリで同じ契約。benchmarks/README.md）。
+const markFile = 'first_frame_epoch_ms';
+
 void main() {
-  runApp(const FlutterSampleApp());
+  runApp(FlutterSampleApp(markPath: '${Directory.systemTemp.path}/$markFile'));
 }
 
 /// アプリのルート。`MaterialApp` → `Scaffold` の最小構成。
+///
+/// [markPath] を渡したときだけ、最初のフレームの後にそこへ印を書く。`main` だけが渡し、
+/// widget test は渡さない（試験でホストの一時ディレクトリへ書かないため）。
 class FlutterSampleApp extends StatelessWidget {
-  const FlutterSampleApp({super.key});
+  const FlutterSampleApp({super.key, this.markPath});
+
+  final String? markPath;
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: SampleScreen()),
+    return MaterialApp(
+      home: Scaffold(body: SampleScreen(markPath: markPath)),
     );
   }
 }
@@ -30,7 +40,10 @@ class FlutterSampleApp extends StatelessWidget {
 /// カウンタ・項目リストはこのウィジェットのローカル状態として持つ
 /// （fandhe 側の `SampleState` に対応。外部ストアには置かない）。
 class SampleScreen extends StatefulWidget {
-  const SampleScreen({super.key});
+  const SampleScreen({super.key, this.markPath});
+
+  /// 最初のフレームの後に印を書く先。null なら書かない。
+  final String? markPath;
 
   @override
   State<SampleScreen> createState() => _SampleScreenState();
@@ -42,6 +55,20 @@ class _SampleScreenState extends State<SampleScreen> {
   // メモ入力の内部状態（`SampleState.memo` 相当）。TextField の
   // controller をそのまま保持先とし、setState での二重管理を避ける。
   final TextEditingController _memoController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final markPath = widget.markPath;
+    if (markPath == null) return;
+    // 最初のフレームの build・layout・paint の後に 1 度だけ印を書く（失敗してもアプリは止めない）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        File(markPath)
+            .writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
+      } on FileSystemException catch (_) {}
+    });
+  }
 
   @override
   void dispose() {
@@ -69,6 +96,10 @@ class _SampleScreenState extends State<SampleScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 画面の題（fandhe は `Screen::new("サンプル画面")` を見出しとして描く）。
+            Text('サンプル画面',
+                style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
             // 1. 見出し（sample.rs の `.text("代表 1 画面サンプル")` 相当）。
             const Text('代表 1 画面サンプル'),
             const SizedBox(height: 8),

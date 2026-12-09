@@ -84,7 +84,8 @@ fandhe-multi-platform/
 │       ├── FandheMemBaselineApp/ # iOS メモリ計測ベースラインアプリ（計測専用）
 │       └── FandheMemNativeApp/   # iOS メモリ計測ネイティブ比較アプリ（計測専用）
 │
-├── benchmarks/
+├── benchmarks/                  # Flutter・ネイティブとの比較（表と測り方は README.md、#1971）
+│   ├── fandhe-app/              # 比較に使う fandhe 側のアプリ（入口 crate と `#[fandhe::main]` だけで作る）
 │   ├── coldstart/               # コールドスタート計測用ネイティブ SDK 比較アプリ
 │   │   ├── ios-native/          # SwiftUI 最小アプリ（XcodeGen プロジェクト）
 │   │   └── android-native/      # Jetpack Compose 最小アプリ（独立 Gradle プロジェクト）

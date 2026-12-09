@@ -62,6 +62,23 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
+## iOS
+
+Runner はコミットせず、手元で生成します（Flutter 3.38.5 の既定のまま。比較の表は `benchmarks/README.md`）。
+シミュレーター向けは debug しか作れません。
+
+```bash
+cd benchmarks/memory/flutter
+flutter create --platforms=ios --org com.fandhe.metrics --project-name flutter_sample .
+git checkout .metadata
+# Xcode 27 は iOS 15 未満を拒否し、シミュレーターの x86_64 で止まるため、生成物を 2 か所直す
+sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' ios/Runner.xcodeproj/project.pbxproj
+echo 'EXCLUDED_ARCHS[sdk=iphonesimulator*]=x86_64' >> ios/Flutter/Debug.xcconfig
+flutter build ios --simulator --debug
+```
+
+生成物: `build/ios/iphonesimulator/Runner.app`（bundle id `com.fandhe.metrics.flutterSample`）
+
 ## 逸脱事項（S1 react-native 版との方針差）
 
 - **Gradle wrapper 同梱**: クリーン checkout から入口なしにビルド不可になるため、

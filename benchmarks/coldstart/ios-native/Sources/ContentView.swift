@@ -29,6 +29,7 @@ struct ContentView: View {
                 List(items, id: \.self) { item in
                     Text(item)
                 }
+                Text("カウント: \(count)")
             }
             .padding()
             .navigationTitle("サンプル画面")
@@ -45,6 +46,15 @@ struct ContentView: View {
             // 契約）。疑似 TTY 経由での折り返しによる数値断片化を、抽出側の正規表現が
             // `;` 必須で検知できるようにするため。
             print("COLD_START_MS=\(elapsedMs);")
+            writeFirstFrameMark()
         }
     }
+}
+
+/// 最初のフレームの画面を組んだ時刻（UNIX 時刻の ms）を tmp に書く（3 種のアプリで同じ契約。benchmarks/README.md）。
+/// 書けなくてもアプリは止めない。
+private func writeFirstFrameMark() {
+    let ms = Int64(Date().timeIntervalSince1970 * 1000)
+    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("first_frame_epoch_ms")
+    try? String(ms).write(to: url, atomically: true, encoding: .utf8)
 }

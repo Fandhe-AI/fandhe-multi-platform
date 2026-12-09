@@ -1,6 +1,8 @@
 // `SampleScreen` の要素構成・操作を検証する結合テスト（Issue #657）。
 // `crates/fandhe-core/tests/sample_screen.rs` の
 // `sample_screen_includes_text_button_and_list` に対応する Flutter 側の検証。
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,7 +13,8 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(const FlutterSampleApp());
 
-    // 1. 見出し、2. メモ入力欄、6. 初期カウント表示。
+    // 画面の題、1. 見出し、2. メモ入力欄、6. 初期カウント表示。
+    expect(find.text('サンプル画面'), findsOneWidget);
     expect(find.text('代表 1 画面サンプル'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('カウント: 0'), findsOneWidget);
@@ -42,5 +45,16 @@ void main() {
     await tester.pump();
 
     expect(find.text('テストメモ'), findsOneWidget);
+  });
+
+  testWidgets('印の書き先を渡さなければ、最初のフレームの後も印を書かない',
+      (WidgetTester tester) async {
+    final mark = File('${Directory.systemTemp.path}/$markFile');
+    if (mark.existsSync()) mark.deleteSync();
+
+    await tester.pumpWidget(const FlutterSampleApp());
+    await tester.pump();
+
+    expect(mark.existsSync(), isFalse);
   });
 }

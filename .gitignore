@@ -60,6 +60,7 @@ key.properties
 # local.xcconfig は DEVELOPMENT_TEAM 等の署名情報をローカル注入するための任意ファイル
 # （project.yml からは include しない。存在は各自のローカル環境に閉じる）。
 platforms/apple/*.xcodeproj/
+benchmarks/coldstart/ios-native/*.xcodeproj/
 xcuserdata/
 platforms/apple/local.xcconfig
 
