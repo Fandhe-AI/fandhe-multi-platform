@@ -21,6 +21,26 @@ pub enum NotificationError {
     Disabled(&'static str),
 }
 
+/// Windows のトーストの送り手で `ToastNotifier::Setting()` を読んだ結果を、送ってよいかへ写す。
+/// - `None`（読めなかった）: 止めない。パッケージ ID の無い送り手は 1 度送るまで読めないため
+///   （Windows Community Toolkit の `ToastNotifierCompat.Setting`）
+/// - `Some(code)`: `NotificationSetting` の値（0=Enabled, 1=DisabledForApplication, 2=DisabledForUser,
+///   3=DisabledByGroupPolicy, 4=DisabledByManifest）。未知の値は `Internal(internal)`
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn toast_setting_result(
+    read: Option<i32>,
+    feature: &'static str,
+    internal: &'static str,
+) -> Result<(), NotificationError> {
+    match read {
+        None | Some(0) => Ok(()),
+        Some(1) => Err(NotificationError::PermissionDenied(feature)),
+        Some(2 | 3) => Err(NotificationError::Disabled(feature)),
+        Some(4) => Err(NotificationError::Unsupported(feature)),
+        Some(_) => Err(NotificationError::Internal(internal)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,5 +71,39 @@ mod tests {
         ] {
             assert_eq!(e.to_string(), expected);
         }
+    }
+
+    fn setting(read: Option<i32>) -> Result<(), NotificationError> {
+        toast_setting_result(read, "notification", "notification setting")
+    }
+
+    #[test]
+    fn unreadable_toast_setting_does_not_block_sending() {
+        assert_eq!(setting(None), Ok(()));
+    }
+
+    #[test]
+    fn toast_setting_values_map_to_errors() {
+        assert_eq!(setting(Some(0)), Ok(()));
+        assert_eq!(
+            setting(Some(1)),
+            Err(NotificationError::PermissionDenied("notification"))
+        );
+        assert_eq!(
+            setting(Some(2)),
+            Err(NotificationError::Disabled("notification"))
+        );
+        assert_eq!(
+            setting(Some(3)),
+            Err(NotificationError::Disabled("notification"))
+        );
+        assert_eq!(
+            setting(Some(4)),
+            Err(NotificationError::Unsupported("notification"))
+        );
+        assert_eq!(
+            setting(Some(99)),
+            Err(NotificationError::Internal("notification setting"))
+        );
     }
 }
