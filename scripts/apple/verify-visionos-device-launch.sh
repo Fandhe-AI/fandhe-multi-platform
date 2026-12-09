@@ -57,7 +57,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-for tool in xcodebuild xcrun xcodegen; do
+for tool in xcodebuild xcrun xcodegen python3; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     err "${tool} が見つかりません。"
     echo "[verify-visionos-device-launch] 導入手順（自動インストールは行いません — ci.md 準拠）: Xcode / Xcode Command Line Tools を導入し、xcodegen は 'brew install xcodegen' で導入してください。" >&2
@@ -159,10 +159,32 @@ resolve_device_identifier() {
     exit 1
   fi
 
-  # visionOS 実機は Model 列等に "Vision" を含む行として現れる想定。Reality 列が simulated の行（シミュレーター）は除く。
+  # 既定の表に Reality 列は無いため、--json-output で reality が physical の Identifier を集め、
+  # その Identifier を含む行だけを残す（シミュレーターを除く。判定は scripts/ios/lib/devicectl-devices.py と同じ）。
+  local json_file physical_ids
+  json_file="$(mktemp)"
+  if ! xcrun devicectl list devices --json-output "${json_file}" >/dev/null 2>&1; then
+    rm -f "${json_file}"
+    err "xcrun devicectl list devices --json-output に失敗しました。"
+    exit 1
+  fi
+  physical_ids="$(python3 - "${json_file}" <<'PYEOF' 2>/dev/null || true
+import json, sys
+with open(sys.argv[1]) as f:
+    data = json.load(f)
+for device in data.get("result", {}).get("devices", []):
+    if (device.get("hardwareProperties") or {}).get("reality") == "physical" and device.get("identifier"):
+        print(device["identifier"])
+PYEOF
+)"
+  rm -f "${json_file}"
+
+  # visionOS 実機は Model 列等に "Vision" を含む行として現れる想定。
   # UUID は `[0-9A-Fa-f-]{36}` 形式で抽出する（simulator 版の extract_udid と同一パターン）。
-  local vision_lines
-  vision_lines="$(echo "${list_output}" | grep -iE 'vision' | grep -viE '[[:space:]]simulated[[:space:]]*$' || true)"
+  local vision_lines=""
+  if [[ -n "${physical_ids}" ]]; then
+    vision_lines="$(echo "${list_output}" | grep -iE 'vision' | grep -iF -f <(printf '%s\n' "${physical_ids}") || true)"
+  fi
 
   # available（接続・ペアリング済み）でない行を選ぶと install が失敗する。devicectl には simulator 版の
   # `list devices available` 相当のフィルタが無いため、該当時は警告ログへ状態を残す。

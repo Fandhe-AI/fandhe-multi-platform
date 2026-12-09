@@ -93,7 +93,9 @@ team_id="${FANDHE_IOS_TEAM_ID:-}"
 [ -n "${team_id}" ] || fail "FANDHE_IOS_TEAM_ID が未設定です（Apple Developer Team ID。TASK-18.2 完了後に人間担当が設定します）。"
 
 # --- フェーズ 2: 実機の接続確認（devicectl） --------------------------------
-# 指定値（Finder・Xcode の UDID か devicectl の Identifier）を、接続中の iOS 実機の Identifier へ引き直す。
+# 指定値（Finder・Xcode の UDID か devicectl の Identifier）から実機を引き、2 つの値を別々に持つ。
+# - device_udid: devicectl の Identifier（devicectl 用）
+# - xcodebuild_udid: UDID（xcodebuild -destination 用。-showdestinations の id と同じ値。空なら Identifier）
 # シミュレーターは対象外（scripts/ios/lib/devicectl-devices.py）。A03 対策: 形を検査してから渡す。
 if [[ ! "${device_udid}" =~ ^[0-9A-Fa-f-]{8,64}$ ]]; then
   fail "FANDHE_IOS_DEVICE_UDID の形式が不正です（16 進数とハイフンのみ）。"
@@ -101,8 +103,11 @@ fi
 
 devices_json="$(mktemp)"
 xcrun devicectl list devices --json-output "${devices_json}" >/dev/null 2>&1 || true
-device_udid="$(python3 "${script_dir}/lib/devicectl-devices.py" "${devices_json}" "${device_udid}" 2>/dev/null | cut -f2 || true)"
+device_row="$(python3 "${script_dir}/lib/devicectl-devices.py" "${devices_json}" "${device_udid}" 2>/dev/null | head -n 1 || true)"
 rm -f "${devices_json}"
+device_udid="$(cut -f2 <<<"${device_row}")"
+xcodebuild_udid="$(cut -f3 <<<"${device_row}")"
+xcodebuild_udid="${xcodebuild_udid:-${device_udid}}"
 if [[ -z "${device_udid}" ]]; then
   fail "指定された UDID の実機が devicectl から見つかりません（シミュレーターは対象外）。USB/Wi-Fi 接続・
   デバイスの信頼済み状態を確認してください（人間担当手順）。"
@@ -187,7 +192,7 @@ mkdir -p "${native_build_dir}"
 # DerivedData の既定パス（~/Library/Developer/Xcode/DerivedData/...）は非決定的な
 # ハッシュ付きサブディレクトリを含み後段の成果物探索が脆くなるため、
 # `CONFIGURATION_BUILD_DIR` でリポジトリ内の決定的パスへ出力先を固定する。
-log "xcodebuild build -project ${native_xcodeproj} -scheme FandheColdStartNative -configuration Release -destination id=${device_udid}"
+log "xcodebuild build -project ${native_xcodeproj} -scheme FandheColdStartNative -configuration Release -destination id=<UDID>"
 # scheme ベースビルドは `-configuration` 省略で Debug になる。fandhe 側は cargo の `--profile release` の
 # ため、明示的に Release を指定して両実装のビルド構成を揃える（揃えないとネイティブ側が最適化なしに
 # なり、コールドスタート計測が非対称になる）。
@@ -195,7 +200,7 @@ xcodebuild build \
   -project "${native_xcodeproj}" \
   -scheme "FandheColdStartNative" \
   -configuration Release \
-  -destination "id=${device_udid}" \
+  -destination "id=${xcodebuild_udid}" \
   -allowProvisioningUpdates \
   -derivedDataPath "${native_build_dir}/DerivedData" \
   CONFIGURATION_BUILD_DIR="${native_build_dir}/build" \
