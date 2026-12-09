@@ -206,7 +206,7 @@ accept = { "text/plain" = [".txt"] }
 | `java`・`res`・`sources` | 統合しない。crate ごとに集める。同名リソースの衝突は Gradle のマージに任せる |
 | `web.files` | 統合しない。crate ごとに集める。写し先の名前が別の機能・アプリの `web/` 直下と重なれば `run\|build --os web` がエラー |
 | `windows.identity` | どれかが true なら true |
-| `windows.capabilities` | 名前の和集合。出力は名前順。Windows 向けに依存を解いて到達した機能だけ |
+| `windows.capabilities` | 名前の和集合。出力は名前順。Windows 向けに依存を解いて到達した機能だけ（gen は x64 MSVC、`build --os windows` はビルドする triple で解く） |
 | `web.manifest` | `info-plist` と同じ（同じ値は 1 つ、配列は和集合、オブジェクトは再帰、不一致はエラー）。`share_target` は manifest に 1 つしか置けないため、2 機能が違う値を書くとエラー。`shortcuts`・`file_handlers` は配列の和集合（同じ要素は 1 つ、機能の id 順） |
 
 エラーには欄と、食い違った 2 機能の id を含めます。

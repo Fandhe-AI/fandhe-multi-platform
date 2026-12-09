@@ -92,7 +92,7 @@ fn png_size(png: &[u8]) -> Option<(u32, u32)> {
 
 /// この cargo-fandhe が動く CPU の (triple, manifest の `ProcessorArchitecture`)。`--target` を明示するのは、
 /// アプリの `build.target` で出力先や CPU が変わり、違う実行体を入れるのを防ぐため。
-fn host_target() -> (&'static str, &'static str) {
+pub(super) fn host_target() -> (&'static str, &'static str) {
     let gnu = cfg!(all(windows, target_env = "gnu"));
     match (std::env::consts::ARCH, gnu) {
         ("aarch64", _) => ("aarch64-pc-windows-msvc", "arm64"),

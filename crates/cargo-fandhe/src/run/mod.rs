@@ -402,7 +402,12 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             .find(|p| p["name"].as_str() == Some(name))
     };
     let appx_manifest = match (os, opts.action) {
-        (Os::Windows, Action::Build) => windows_manifest(opts.manifest.as_deref(), &cfg, &info)?,
+        (Os::Windows, Action::Build) => windows_manifest(
+            opts.manifest.as_deref(),
+            &cfg,
+            &info,
+            windows::host_target().0,
+        )?,
         _ => None,
     };
     let mut app = App {

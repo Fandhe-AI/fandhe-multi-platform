@@ -65,7 +65,7 @@ pub(crate) const ANDROID_TRIPLE: &str = "aarch64-linux-android";
 pub(crate) const IOS_TRIPLE: &str = "aarch64-apple-ios";
 pub(crate) const MACOS_TRIPLE: &str = "aarch64-apple-darwin";
 pub(crate) const WEB_TRIPLE: &str = "wasm32-unknown-unknown";
-/// Windows の機能の到達判定に使う triple。`cfg(windows)` の依存はアーキテクチャに依らない前提。
+/// gen が Windows の機能の到達判定に使う triple。gen は CPU を知らないため既定の x64 MSVC で解く。
 const WINDOWS_TRIPLE: &str = "x86_64-pc-windows-msvc";
 /// Web の出力先（`gen/` からの相対）。配信側（`scripts/web/build-wasm-dom.sh`）がここから dist へ写す。
 pub(crate) const WEB_MANIFEST_PATH: &str = "web/manifest.webmanifest";
@@ -1379,10 +1379,12 @@ pub(crate) fn generate_macos(
 
 /// `cargo fandhe build --os windows` 用の `AppxManifest.xml`。`fandhe-app.windows` を書いたアプリだけ `Some`。
 /// 書かないアプリは、ほかの欄も検査せず依存も解かない（素の `cargo build` のまま）。
+/// `triple` はビルドする triple。到達判定を同じ triple で解き、CPU・ABI 限定の依存の宣言を落とさない。
 pub(crate) fn windows_manifest(
     manifest: Option<&Path>,
     cfg: &Value,
     app: &AppInfo,
+    triple: &str,
 ) -> Result<Option<String>, Vec<String>> {
     if cfg["windows"].is_null() {
         return Ok(None);
@@ -1398,12 +1400,12 @@ pub(crate) fn windows_manifest(
     let Some(w) = cfg.windows else {
         return Ok(None);
     };
-    appx::manifest(&w, app, &windows_devices(manifest)?).map(Some)
+    appx::manifest(&w, app, &windows_devices(manifest, triple)?).map(Some)
 }
 
-/// Windows 向けに依存を解いて到達した機能の `windows.capabilities` の和集合。
-fn windows_devices(manifest: Option<&Path>) -> Result<BTreeSet<String>, Vec<String>> {
-    let meta = run_metadata(manifest, Some(WINDOWS_TRIPLE))?;
+/// `triple` 向けに依存を解いて到達した機能の `windows.capabilities` の和集合。
+fn windows_devices(manifest: Option<&Path>, triple: &str) -> Result<BTreeSet<String>, Vec<String>> {
+    let meta = run_metadata(manifest, Some(triple))?;
     let reach = reachable(&meta);
     Ok(collect(&meta)?
         .into_iter()
@@ -1487,7 +1489,7 @@ fn generate_parts(
     let r = |i: usize| sets[i].iter().collect::<Vec<_>>();
     // Windows の manifest を出すアプリだけ、Windows 向けにも依存を解く。
     let devices = if cfg.windows.is_some() && only.is_none_or(|o| o == "windows") {
-        windows_devices(manifest)?
+        windows_devices(manifest, WINDOWS_TRIPLE)?
     } else {
         BTreeSet::new()
     };
@@ -2641,5 +2643,66 @@ mod tests {
             p.contains("<key>UISupportedInterfaceOrientations~ipad</key>"),
             "{p}"
         );
+    }
+
+    /// `build --os windows` の manifest は、ビルドする triple で到達した機能の宣言を出す。
+    #[test]
+    fn windows_manifest_resolves_devices_for_the_given_triple() {
+        let root =
+            std::env::temp_dir().join(format!("cargo-fandhe-win-triple-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cap = |id: &str, caps: &str| {
+            let d = root.join(id);
+            std::fs::create_dir_all(d.join("src")).unwrap();
+            std::fs::write(d.join("src/lib.rs"), "").unwrap();
+            std::fs::write(
+                d.join("Cargo.toml"),
+                format!(
+                    "[package]\nname = \"fandhe-cap-{id}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+                     [package.metadata.fandhe]\nid = \"{id}\"\n\
+                     [package.metadata.fandhe.windows]\ncapabilities = [\"{caps}\"]\n"
+                ),
+            )
+            .unwrap();
+        };
+        cap("arm", "webcam");
+        cap("gnu", "microphone");
+        let a = root.join("app");
+        std::fs::create_dir_all(a.join("src")).unwrap();
+        std::fs::write(a.join("src/lib.rs"), "").unwrap();
+        let m = a.join("Cargo.toml");
+        std::fs::write(
+            &m,
+            "[package]\nname = \"my-app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n\n\
+             [target.'cfg(target_arch = \"aarch64\")'.dependencies]\n\
+             fandhe-cap-arm = { path = \"../arm\" }\n\
+             [target.'cfg(target_env = \"gnu\")'.dependencies]\n\
+             fandhe-cap-gnu = { path = \"../gnu\" }\n",
+        )
+        .unwrap();
+        let cfg = json!({"windows": {
+            "identity-name": "Example.App",
+            "publisher": "CN=Example",
+            "publisher-display-name": "Example",
+        }});
+        let info = AppInfo {
+            dir: a.clone(),
+            ..app()
+        };
+        for (triple, want) in [
+            ("aarch64-pc-windows-msvc", Some("webcam")),
+            ("x86_64-pc-windows-gnu", Some("microphone")),
+            ("x86_64-pc-windows-msvc", None),
+        ] {
+            let xml = windows_manifest(Some(&m), &cfg, &info, triple)
+                .unwrap_or_else(|e| panic!("{e:?}"))
+                .expect("宣言したので出る");
+            let got: Vec<_> = ["webcam", "microphone"]
+                .into_iter()
+                .filter(|c| xml.contains(&format!("<DeviceCapability Name=\"{c}\" />")))
+                .collect();
+            assert_eq!(got, want.into_iter().collect::<Vec<_>>(), "{triple}: {xml}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
