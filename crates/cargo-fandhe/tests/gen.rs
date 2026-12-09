@@ -1279,6 +1279,55 @@ fn app_application_attributes_accept_alphanumeric_keys() {
     generate(Some(&m)).unwrap();
 }
 
+/// Windows で到達した機能の `windows.capabilities` だけが、名前順・重複なしで `<DeviceCapability>` に出る。
+#[test]
+fn appx_manifest_declares_device_capabilities_of_features_reached_on_windows() {
+    let win = |id: &str, caps: &str| {
+        let name = format!("fandhe-cap-{id}");
+        let toml = pkg(
+            &name,
+            &format!(
+                "[package.metadata.fandhe]\nid = \"{id}\"\n\
+                 [package.metadata.fandhe.windows]\ncapabilities = [{caps}]\n"
+            ),
+        );
+        (name, toml)
+    };
+    let (cam, cam_toml) = win("cam", "\"webcam\", \"microphone\"");
+    let (mic, mic_toml) = win("mic", "\"microphone\"");
+    let (geo, geo_toml) = win("geo", "\"location\"");
+    let app = app_pkg(
+        "[dependencies]\n\
+         fandhe-cap-cam = { path = \"../fandhe-cap-cam\" }\n\
+         fandhe-cap-mic = { path = \"../fandhe-cap-mic\" }\n\
+         [target.'cfg(target_os = \"android\")'.dependencies]\n\
+         fandhe-cap-geo = { path = \"../fandhe-cap-geo\" }\n\
+         [package.metadata.fandhe-app.windows]\nidentity-name = \"Example.App\"\n\
+         publisher = \"CN=Example\"\npublisher-display-name = \"Example\"\n",
+    );
+    let m = make_ws(
+        "appx-devices",
+        "app",
+        &[
+            (&cam, cam_toml),
+            (&mic, mic_toml),
+            (&geo, geo_toml),
+            ("app", app),
+        ],
+    );
+    let g = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        g.files["windows/AppxManifest.xml"].contains(
+            "        <rescap:Capability Name=\"runFullTrust\" />\n\
+             \x20       <DeviceCapability Name=\"microphone\" />\n\
+             \x20       <DeviceCapability Name=\"webcam\" />\n\
+             \x20   </Capabilities>"
+        ),
+        "{}",
+        g.files["windows/AppxManifest.xml"]
+    );
+}
+
 #[test]
 fn appx_manifest_is_generated_only_when_the_app_declares_it() {
     let files = |tag: &str, rest: &str| {

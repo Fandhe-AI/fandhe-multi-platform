@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### Windows のパッケージ版の manifest にカメラ・マイク・位置情報の宣言を出す（#1208）
+
+#### 修正
+
+- `cargo fandhe gen`・`cargo fandhe build --os windows` が作る `AppxManifest.xml` に、Windows で到達した機能の
+  `<DeviceCapability>`（`webcam`・`microphone`・`location`）を出す。これまでは `runFullTrust` だけだった
+- 機能の宣言に `windows.capabilities` を足した。書ける名前は `location`・`microphone`・`webcam` だけ
+
 ### Windows で「最近使った項目」への登録が常に「載っていません」になるのを直す（#968）
 
 #### 修正

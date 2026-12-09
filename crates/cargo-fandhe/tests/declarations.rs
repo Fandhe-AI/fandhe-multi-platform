@@ -173,6 +173,22 @@ fn planned_ios_extensions_and_windows_identity_are_expressible() {
     assert!(m.windows_identity);
 }
 
+/// `windows.capabilities` は許可リストの名前を 1 度ずつだけ書ける。`identity` は省ける。
+#[test]
+fn windows_capabilities_accept_only_listed_names_once() {
+    let d = decl(json!({"id":"x","windows":{"capabilities":["webcam","microphone","location"]}}));
+    assert!(validate(&d).is_empty());
+    assert!(!d.windows.expect("宣言した").identity);
+    for (caps, field) in [
+        (json!(["bluetooth"]), "windows.capabilities[0]"),
+        (json!(["Webcam"]), "windows.capabilities[0]"),
+        (json!(["webcam", "webcam"]), "windows.capabilities"),
+    ] {
+        let p = validate(&decl(json!({"id":"x","windows":{"capabilities":caps}})));
+        assert!(p.iter().any(|p| p.field == field), "{p:?}");
+    }
+}
+
 #[test]
 fn camera_and_document_scan_share_usage_description() {
     let decls = decls_for("ws-share", &["camera-capture", "document-scan"]);
