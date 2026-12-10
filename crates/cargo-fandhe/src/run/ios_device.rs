@@ -288,6 +288,7 @@ pub(super) fn extension_signing(
 /// `application-identifier`（`<prefix>.<bundle id>` か、末尾が `*` のワイルドカード）が `bundle` に合わなければ、
 /// また `wanted` のキーがプロファイルに無ければ止める。ワイルドカードは `<prefix>.<bundle>` に置き換え、
 /// `wanted` のキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にする（Xcode の署名と同じ）。
+/// 宣言した値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく `<prefix>.`・`bundle` に置き換える。
 /// 宣言した値がプロファイルの許す範囲かは App Group だけ見て止める（ほかは端末の install が止める）。
 /// App Group は gen が `app-group-prefix` から entitlements と Info.plist の `FandheAppGroups` に同じ値で出すため、
 /// entitlements を見れば実行時に引く ID も見たことになる。
@@ -307,10 +308,12 @@ pub fn device_entitlements(
         .iter()
         .find(|e| e.key == "application-identifier")
         .and_then(|e| Some((e.string.as_deref()?, e.span.clone()?)));
+    let mut team = None;
     match id.and_then(|(id, span)| Some((id.split_once('.')?, span))) {
         Some(((prefix, pat), span))
             if pat == bundle || pat.strip_suffix('*').is_some_and(|p| bundle.starts_with(p)) =>
         {
+            team = Some(prefix);
             edits.push((
                 span,
                 format!(
@@ -340,7 +343,13 @@ pub fn device_entitlements(
                                 .filter(|g| !have.contains(g)),
                         );
                     }
-                    edits.extend(p.span.clone().zip(e.span.map(|v| w[v].to_string())));
+                    edits.extend(p.span.clone().zip(e.span.map(|v| {
+                        w[v].replace(
+                            "$(TeamIdentifierPrefix)",
+                            &esc_xml(&format!("{}.", team.unwrap_or_default())),
+                        )
+                        .replace("$(CFBundleIdentifier)", &esc_xml(bundle))
+                    })));
                 }
             }
         }
