@@ -16,14 +16,28 @@ use fandhe::{egui, sample_screen, SampleState};
 /// 最初のフレームを描いた時刻を書くファイル名。3 種のアプリで同じ名前・同じ中身（UNIX 時刻の ms）。
 pub const MARK_FILE: &str = "first_frame_epoch_ms";
 
-/// Android の印の置き場（アプリの cache）。Rust からはアプリのディレクトリを引けないため固定で書く。
-#[cfg(target_os = "android")]
-const MARK_DIR: &str = "/data/data/com.fandhe.bench.app/cache";
+/// Android のアプリの cache を、プロセスの `cmdline`（`/proc/self/cmdline` の中身）から導く。
+///
+/// Android のプロセス名は既定で application-id（`Cargo.toml` の
+/// `[package.metadata.fandhe-app.android]`）なので、ID を 2 か所で持たずに済む。
+/// `:` 以降は別プロセスの接尾辞として落とす。名前が取れなければ `None`。
+pub fn android_cache_dir(cmdline: &[u8]) -> Option<PathBuf> {
+    let name = cmdline.split(|&b| b == 0).next()?;
+    let name = std::str::from_utf8(name).ok()?.split(':').next()?;
+    if name.is_empty() || name.contains('/') {
+        return None;
+    }
+    Some(PathBuf::from(format!("/data/data/{name}/cache")))
+}
 
 fn mark_dir() -> PathBuf {
     #[cfg(target_os = "android")]
-    return PathBuf::from(MARK_DIR);
-    #[cfg(not(target_os = "android"))]
+    if let Some(dir) = std::fs::read("/proc/self/cmdline")
+        .ok()
+        .and_then(|c| android_cache_dir(&c))
+    {
+        return dir;
+    }
     std::env::temp_dir()
 }
 
@@ -51,8 +65,11 @@ pub fn install_first_frame_mark(ctx: &egui::Context, path: &Path) {
                 return;
             }
             once.call_once(|| {
-                // 書けなくてもアプリは止めない。印が無ければ計測側がその回を失敗にする。
-                let _ = std::fs::write(&path, mark_contents(SystemTime::now()));
+                // 書けなくてもアプリは止めない。印が無ければ計測側がその回を失敗にするので、原因だけ残す。
+                // Android では stderr が logcat に出ない（logger を持たないため）。端末では印の有無で見る。
+                if let Err(e) = std::fs::write(&path, mark_contents(SystemTime::now())) {
+                    eprintln!("first_frame_mark: {} に書けない: {e}", path.display());
+                }
             });
         }),
     );
@@ -77,6 +94,20 @@ mod tests {
     fn mark_contents_is_epoch_millis() {
         let t = UNIX_EPOCH + Duration::from_millis(1_765_000_000_123);
         assert_eq!(mark_contents(t), "1765000000123");
+    }
+
+    #[test]
+    fn android_cache_dir_follows_process_name() {
+        assert_eq!(
+            android_cache_dir(b"com.fandhe.bench.app\0"),
+            Some(PathBuf::from("/data/data/com.fandhe.bench.app/cache"))
+        );
+        assert_eq!(
+            android_cache_dir(b"com.example.x:remote\0"),
+            Some(PathBuf::from("/data/data/com.example.x/cache"))
+        );
+        assert_eq!(android_cache_dir(b""), None);
+        assert_eq!(android_cache_dir(b"../x\0"), None);
     }
 
     /// 印は最初のフレームの中では書かず、それを描き終えた後（2 つ目のフレームの頭）に書く。

@@ -19,7 +19,6 @@ bundle-id = "com.fandhe.bench.app"
 [package.metadata.fandhe-app.macos]
 bundle-id = "com.fandhe.bench.app"
 
-# 変えるときは `src/lib.rs` の `MARK_DIR`（Android）も直す。
 [package.metadata.fandhe-app.android]
 application-id = "com.fandhe.bench.app"
 

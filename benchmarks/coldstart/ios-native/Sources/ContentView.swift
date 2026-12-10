@@ -56,5 +56,9 @@ struct ContentView: View {
 private func writeFirstFrameMark() {
     let ms = Int64(Date().timeIntervalSince1970 * 1000)
     let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("first_frame_epoch_ms")
-    try? String(ms).write(to: url, atomically: true, encoding: .utf8)
+    do {
+        try String(ms).write(to: url, atomically: true, encoding: .utf8)
+    } catch {
+        print("first_frame_mark: \(url.path) に書けない: \(error)")
+    }
 }
