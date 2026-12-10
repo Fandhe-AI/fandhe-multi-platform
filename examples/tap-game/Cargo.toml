@@ -1,0 +1,25 @@
+[package]
+name = "fandhe-tap-game"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+description = "テスト配布（TestFlight・Play の内部テスト）で確かめる小さなタップゲーム。入口 crate と #[fandhe::main] だけで作る"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fandhe = { path = "../../crates/fandhe", features = ["haptics", "local-storage-kv", "app-lifecycle"] }
+
+# 識別子は見本の値。提出するときは利用者が自分の識別子に書き換える。
+[package.metadata.fandhe-app.ios]
+bundle-id = "com.example.fandhe.tapgame"
+display-name = "TAP"
+
+[package.metadata.fandhe-app.android]
+application-id = "com.example.fandhe.tapgame"
+
+[lints]
+workspace = true

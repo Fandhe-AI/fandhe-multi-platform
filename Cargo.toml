@@ -18,6 +18,8 @@ members = [
     "crates/fandhe-gallery",
     # Issue #1971: Flutter・ネイティブとの比較に使う fandhe 側のアプリ（benchmarks/README.md）。
     "benchmarks/fandhe-app",
+    # Issue #2016: テスト配布（TestFlight・Play の内部テスト）で確かめる小さなタップゲーム。
+    "examples/tap-game",
     # TASK-10.1（REQ-10 / M3、Issue #218）: CJK 対応フォント（Noto Sans JP）の
     # 同梱資産クレート。`fandhe-render-egui` の native 分岐と `fandhe-cap-local-fonts` から参照される
     # （wasm32 では埋め込まない、下記コメント・crates/fandhe-fonts/src/lib.rs 参照）。

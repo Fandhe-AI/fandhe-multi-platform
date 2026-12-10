@@ -3744,6 +3744,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fandhe-tap-game"
+version = "0.1.0"
+dependencies = [
+ "fandhe",
+]
+
+[[package]]
 name = "fandhe-web-dom"
 version = "0.2.0"
 dependencies = [
