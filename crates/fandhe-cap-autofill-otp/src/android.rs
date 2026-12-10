@@ -4,8 +4,9 @@
 //! 編集中の欄を読み、変わったときだけ受け皿へ送る（入る・外れる・移る）。どちらも描画スレッドから呼ばれ、
 //! View の操作は Java 側が UI スレッドへ渡す。設計は `docs/architecture/android-autofill-virtual-view.md`。
 //!
-//! OS が渡す値は Rust を通さず、受け皿が UI スレッドで空の入力欄にだけ書く。Rust は値を受けてよい欄の世代を
-//! 毎フレーム受け皿へ渡す（[`armed_generation`]）。送った欄はプロセスに 1 つの static に持つ。
+//! OS が渡す値は Rust を通さず、受け皿が UI スレッドで空の入力欄にだけ書く。Rust は欄の世代から仮想 id を作り
+//! （[`virtual_id`]）、値を受けてよい仮想 id を毎フレーム受け皿へ渡す（[`armed_generation`]）。
+//! 送った欄はプロセスに 1 つの static に持つ。
 //! Activity の破棄でプロセスを終えるため（`MainActivity`）、受け皿 View と寿命が揃う。
 
 use crate::contract::{AutofillOtp, should_fill};
@@ -29,7 +30,7 @@ pub(crate) struct Field {
 struct Tracker {
     hint: bool,
     sent: Option<Field>,
-    /// 欄を送るたびに進める（外れたときも）。受け皿は候補を出した欄の世代を覚える。
+    /// 欄に入り直すたびに進める（[`track`]）。受け皿へは [`virtual_id`] にして渡す。
     generation: u64,
     /// 受け皿へ最後に渡した、値を受けてよい欄の世代（0 は受けない）。
     armed: u64,
@@ -66,14 +67,30 @@ fn to_field(field: Option<FocusedTextField>, pixels_per_point: Option<f32>) -> O
     })
 }
 
-/// ヒントが立っていて欄が前回と変わったときだけ、次の世代と一緒に `send` を呼ぶ。
+/// ヒントが立っていて欄が前回と変わったときだけ、欄の世代と一緒に `send` を呼ぶ。
 /// 送れたら欄と世代を覚え、失敗なら次フレームで送り直す。
+/// - 世代を進める: 欄に入る（外れていた・ヒントの立て直し・画面の作り直しの後を含む）、欄の識別子が変わる
+/// - 進めない: 矩形だけが変わる（同じ仮想 id で伝え直す）、外れる（受け皿は外れた欄の値を受けない）
 fn track(t: &mut Tracker, field: Option<Field>, send: impl FnOnce(Option<Field>, u64) -> bool) {
-    let next = t.generation.wrapping_add(1);
-    if t.hint && t.sent != field && send(field, next) {
-        t.sent = field;
-        t.generation = next;
+    if !t.hint || t.sent == field {
+        return;
     }
+    let same_field = matches!((t.sent, field), (Some(a), Some(b)) if a.id == b.id);
+    let generation = if same_field || field.is_none() {
+        t.generation
+    } else {
+        t.generation.wrapping_add(1)
+    };
+    if send(field, generation) {
+        t.sent = field;
+        t.generation = generation;
+    }
+}
+
+/// 世代を受け皿の仮想 id（1 以上の `int`）へ写す。0 は「受けない」に使うので返さない。
+/// ponytail: `i32::MAX` 回の入り直しで id が一巡する。一巡まで前の候補が残ることは無いとみる。
+fn virtual_id(generation: u64) -> i32 {
+    (generation % i32::MAX as u64) as i32 + 1
 }
 
 /// ヒントの切り替えを追跡へ写す。Java の `applyHint` と同じく、前回と同じ `on` では何もしない
@@ -96,10 +113,10 @@ fn drop_hint(t: &mut Tracker, set_hint: impl FnOnce(bool) -> Option<i32>) {
 }
 
 /// 受け皿が値を受けてよい欄の世代。0 は受けない。次の全部を満たすときだけ最後に送った欄の世代を返す。
-/// - ヒントが立っていて、送った欄が今の欄（`focused`）と同じ（欄の識別子か矩形が変わる・外れると世代が進む）
+/// - ヒントが立っていて、送った欄が今の欄（`focused`）と同じ
 /// - 画面の欄の値が空（[`should_fill`]）。入力欄のバッファはフォーカスが移ると空に戻るため、欄の値はここで見る
 ///
-/// 受け皿は候補を出した欄の世代と一致するときだけ、UI スレッドで入力欄のバッファが空かを見て書く。
+/// 受け皿はこの世代の仮想 id に届いた値だけを、UI スレッドで入力欄のバッファが空かを見て書く。
 fn armed_generation(t: &Tracker, focused: Option<u64>, field_value: &str) -> u64 {
     if t.hint && t.sent.is_some_and(|f| Some(f.id) == focused) && should_fill(field_value) {
         t.generation
@@ -179,7 +196,7 @@ fn call_set_hint(on: bool) -> Option<i32> {
     })
 }
 
-/// `AutofillOtpView.setField(Activity, boolean, long, int, int, int, int)` を JNI で呼ぶ。`false` は呼び出し失敗。
+/// `AutofillOtpView.setField(Activity, boolean, int, int, int, int, int)` を JNI で呼ぶ。`false` は呼び出し失敗。
 #[cfg(target_os = "android")]
 fn call_set_field(field: Option<Field>, generation: u64) -> bool {
     use jni::objects::JValue;
@@ -188,7 +205,7 @@ fn call_set_field(field: Option<Field>, generation: u64) -> bool {
         let args = [
             JValue::Object(activity),
             JValue::Bool(field.is_some()),
-            JValue::Long(generation as i64),
+            JValue::Int(virtual_id(generation)),
             JValue::Int(l),
             JValue::Int(t),
             JValue::Int(w),
@@ -197,7 +214,7 @@ fn call_set_field(field: Option<Field>, generation: u64) -> bool {
         env.call_static_method(
             class,
             jni::jni_str!("setField"),
-            jni::jni_sig!((android.app.Activity, boolean, long, int, int, int, int) -> ()),
+            jni::jni_sig!((android.app.Activity, boolean, int, int, int, int, int) -> ()),
             &args,
         )
         .map(|_| ())
@@ -232,16 +249,21 @@ fn with_view_class<T>(
     .ok()
 }
 
-/// `AutofillOtpView.setArmed(Activity, long)` を JNI で呼ぶ。`false` は呼び出し失敗。
+/// `AutofillOtpView.setArmed(Activity, int)` を JNI で呼ぶ。世代 0 は仮想 id 0（受けない）。`false` は呼び出し失敗。
 #[cfg(target_os = "android")]
 fn call_set_armed(generation: u64) -> bool {
     use jni::objects::JValue;
+    let id = if generation == 0 {
+        0
+    } else {
+        virtual_id(generation)
+    };
     with_view_class(|env, activity, class| {
-        let args = [JValue::Object(activity), JValue::Long(generation as i64)];
+        let args = [JValue::Object(activity), JValue::Int(id)];
         env.call_static_method(
             class,
             jni::jni_str!("setArmed"),
-            jni::jni_sig!((android.app.Activity, long) -> ()),
+            jni::jni_sig!((android.app.Activity, int) -> ()),
             &args,
         )
         .map(|_| ())
@@ -455,6 +477,55 @@ mod tests {
         apply_hint(&mut t, true);
         track(&mut t, FIELD, |_, _| true);
         assert!(armed_generation(&t, Some(1), "") > before);
+    }
+
+    /// 矩形だけが変わっても世代（仮想 id）は変えず、動く前に出た候補の値も受ける。
+    #[test]
+    fn rect_only_change_keeps_virtual_id() {
+        let mut t = sent_tracker();
+        let g = t.generation;
+        let moved = Some(Field {
+            id: 1,
+            rect: [0, 300, 10, 10],
+        });
+        let mut sent = Vec::new();
+        track(&mut t, moved, |f, g| {
+            sent.push((f, g));
+            true
+        });
+        assert_eq!(sent, vec![(moved, g)], "矩形を同じ世代で伝え直していない");
+        assert_eq!(armed_generation(&t, Some(1), ""), g);
+    }
+
+    /// 入り直す・別の欄へ移ると仮想 id が変わり、前の世代の id に届いた値は受けない（受け皿は今の id だけを読む）。
+    #[test]
+    fn stale_virtual_id_is_not_armed() {
+        let mut t = sent_tracker();
+        let stale = virtual_id(t.generation);
+        track(&mut t, None, |_, _| true);
+        track(&mut t, FIELD, |_, _| true);
+        let armed = virtual_id(armed_generation(&t, Some(1), ""));
+        assert_ne!(armed, stale, "入り直す前の仮想 id の値を受けた");
+
+        let other = Some(Field {
+            id: 2,
+            rect: [0, 0, 10, 10],
+        });
+        track(&mut t, other, |_, _| true);
+        assert_ne!(
+            virtual_id(armed_generation(&t, Some(2), "")),
+            armed,
+            "別の欄で前の id の値を受けた"
+        );
+    }
+
+    /// 仮想 id は 0（受けない）にならず、続く世代で重ならない。
+    #[test]
+    fn virtual_id_is_nonzero_and_moves() {
+        for g in [0, 1, 2, i32::MAX as u64 - 1, i32::MAX as u64, u64::MAX] {
+            assert_ne!(virtual_id(g), 0);
+            assert_ne!(virtual_id(g), virtual_id(g.wrapping_add(1)));
+        }
     }
 
     /// 変わったときだけ受け皿へ渡し、失敗したら次で渡し直す。

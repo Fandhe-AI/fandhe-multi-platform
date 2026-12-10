@@ -35,7 +35,6 @@ final class AutofillOtpView extends View {
     static final int RESULT_OK = 0;
     static final int RESULT_UNSUPPORTED = 1;
 
-    private static final int VIRTUAL_ID = 1;
     // androidx の `HintConstants.AUTOFILL_HINT_SMS_OTP` と同じ文字列（androidx.autofill は足さない）。
     private static final String[] HINTS = {"smsOTPCode"};
     // 受ける値の上限（UTF-16 単位）。超える値は切り詰めずに捨てる。
@@ -46,15 +45,16 @@ final class AutofillOtpView extends View {
     private static final Map<Activity, AutofillOtpView> VIEWS = new HashMap<>();
 
     private final SurfaceView surface;
-    // 値を受けてよい欄の世代（0 は受けない）。描画スレッドの `setArmed` が書き、UI スレッドの `autofill` が読む。
-    private volatile long armedGeneration;
+    // 値を受けてよい仮想 id（0 は受けない）。描画スレッドの `setArmed` が書き、UI スレッドの `autofill` が読む。
+    private volatile int armedId;
 
-    // 以下は UI スレッド専用。`field` は受け皿 View 基準の px、`fieldGeneration` は Rust が欄ごとに進める世代。
+    // 以下は UI スレッド専用。`field` は受け皿 View 基準の px。`fieldId` は Rust が世代から作る今の仮想 id で、
+    // 欄に入り直すたびに変わり、矩形だけの変化では変わらない（設計書 5.1 節）。`enteredId` は enter した id（0 は未入場）。
     private boolean hint;
     private boolean hasField;
-    private boolean entered;
+    private int enteredId;
     private final Rect field = new Rect();
-    private long fieldGeneration;
+    private int fieldId;
 
     private AutofillOtpView(Context context, SurfaceView surface) {
         super(context);
@@ -110,22 +110,22 @@ final class AutofillOtpView extends View {
     }
 
     // JNI（描画スレッド）から。編集中の欄の矩形（受け皿 View 基準の px）。`present = false` は欄から外れた。
-    // `generation` は候補を出した欄の世代で、`setArmed` の世代と違えば値を捨てる。
-    static void setField(Activity activity, boolean present, long generation,
+    // `virtualId` はこの欄の仮想 id（0 以外）。enter・exit・構造・`autofill` の照合に使う。
+    static void setField(Activity activity, boolean present, int virtualId,
             int left, int top, int width, int height) {
         AutofillOtpView view = get(activity);
         if (view != null) {
             activity.runOnUiThread(
-                    () -> view.applyField(present, generation, left, top, width, height));
+                    () -> view.applyField(present, virtualId, left, top, width, height));
         }
     }
 
-    // JNI（描画スレッド）から。Rust が欄のフォーカスと欄の値が空かを見て、受けてよい欄の世代を渡す（0 は受けない）。
+    // JNI（描画スレッド）から。Rust が欄のフォーカスと欄の値が空かを見て、値を受けてよい仮想 id を渡す（0 は受けない）。
     // UI スレッドへ渡さずにすぐ書く（欄を離れたフレームで、後から届く値を捨てるため）。
-    static void setArmed(Activity activity, long generation) {
+    static void setArmed(Activity activity, int virtualId) {
         AutofillOtpView view = get(activity);
         if (view != null) {
-            view.armedGeneration = generation;
+            view.armedId = virtualId;
         }
     }
 
@@ -165,15 +165,22 @@ final class AutofillOtpView extends View {
                 : IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
     }
 
-    // 欄の出入りと移動。移動は出てから入り直す（OS が候補の位置を矩形から決めるため）。
-    private void applyField(boolean present, long generation,
+    // 欄の出入りと移動。移動も exit → enter で伝え直す。同じ id の enter だけでは OS が矩形を更新しない（5.1 節）。
+    private void applyField(boolean present, int virtualId,
             int left, int top, int width, int height) {
         if (!hint) {
             return;
         }
         exit();
+        if (present && virtualId != fieldId) {
+            // 新しい id は新しいセッションで始める。続きのセッションでは OS が矩形を記録しない（5.1 節）。
+            AutofillManager manager = getContext().getSystemService(AutofillManager.class);
+            if (manager != null) {
+                manager.cancel();
+            }
+        }
         hasField = present;
-        fieldGeneration = generation;
+        fieldId = virtualId;
         if (present) {
             field.set(left, top, left + width, top + height);
             enter();
@@ -192,18 +199,20 @@ final class AutofillOtpView extends View {
         getLocationOnScreen(origin);
         Rect bounds = new Rect(field);
         bounds.offset(origin[0], origin[1]);
-        manager.notifyViewEntered(this, VIRTUAL_ID, bounds);
-        entered = true;
+        manager.notifyViewEntered(this, fieldId, bounds);
+        enteredId = fieldId;
     }
 
+    // enter したときと同じ id で exit する。
     private void exit() {
-        if (!entered) {
+        if (enteredId == 0) {
             return;
         }
-        entered = false;
+        int id = enteredId;
+        enteredId = 0;
         AutofillManager manager = getContext().getSystemService(AutofillManager.class);
         if (manager != null) {
-            manager.notifyViewExited(this, VIRTUAL_ID);
+            manager.notifyViewExited(this, id);
         }
     }
 
@@ -214,13 +223,14 @@ final class AutofillOtpView extends View {
 
     // 利用者が候補を選ぶと OS が UI スレッドで呼ぶ。IME の編集も同じ UI スレッドで走るため、入力欄が空かの確認と
     // 書き込みの間に IME の文字は入らない。egui へは打鍵と同じく入口の差分で届く。
+    // 今の仮想 id の値だけを読む。前の世代の id に届いた値（入り直す前の候補への応答）は捨てる。
     @Override
     public void autofill(SparseArray<AutofillValue> values) {
-        long armed = armedGeneration;
-        if (!hint || !hasField || armed == 0 || armed != fieldGeneration) {
+        int armed = armedId;
+        if (!hint || !hasField || armed == 0 || armed != fieldId) {
             return;
         }
-        AutofillValue value = values.get(VIRTUAL_ID);
+        AutofillValue value = values.get(armed);
         if (value == null || !value.isText()) {
             return;
         }
@@ -246,16 +256,16 @@ final class AutofillOtpView extends View {
         return connection instanceof InputConnection ? (InputConnection) connection : null;
     }
 
-    // ヒントの無い間は `importantForAutofill` で構造ごと外れるが、念のためここでも出さない。
+    // 今の仮想 id で出す。ヒントか欄が無ければ出さない（ヒントの無い間は `importantForAutofill` でも外れる）。
     // 入力中の値（`setAutofillValue`）は載せない。
     @Override
     public void onProvideAutofillVirtualStructure(ViewStructure structure, int flags) {
-        if (!hint) {
+        if (!hint || !hasField) {
             return;
         }
         structure.setChildCount(1);
         ViewStructure child = structure.newChild(0);
-        child.setAutofillId(structure.getAutofillId(), VIRTUAL_ID);
+        child.setAutofillId(structure.getAutofillId(), fieldId);
         child.setAutofillType(AUTOFILL_TYPE_TEXT);
         child.setAutofillHints(HINTS);
         child.setClassName(EditText.class.getName());
@@ -263,7 +273,7 @@ final class AutofillOtpView extends View {
         child.setDataIsSensitive(true);
         child.setVisibility(View.VISIBLE);
         // 受け皿自体はフォーカスを持たないため、編集中の欄であることを構造で示す。
-        child.setFocused(hasField);
+        child.setFocused(true);
         child.setDimens(field.left, field.top, 0, 0, field.width(), field.height());
     }
 }
