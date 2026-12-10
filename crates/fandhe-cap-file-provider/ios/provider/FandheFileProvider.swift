@@ -38,6 +38,14 @@ enum Failure {
     static let invalidName = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteInvalidFileNameError) as Error
     static let readFailed = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError) as Error
     static let writeFailed = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError) as Error
+
+    /// OS へ返す直前に通す。userInfo（パス・名前を含みうる）を持つ Foundation のエラーを、無いなら
+    /// `noSuchItem`、それ以外は `fallback` に置き換える。
+    static func clean(_ e: Error, _ fallback: Error) -> Error {
+        let n = e as NSError
+        if n.userInfo.isEmpty { return e }
+        return Store.notFound(e) ? noSuchItem : fallback
+    }
 }
 
 /// 1 書類（`<dir>/<id>/<name>` の通常ファイル）。
@@ -68,7 +76,7 @@ struct Store {
         return dir
     }
 
-    private static func notFound(_ e: Error) -> Bool {
+    static func notFound(_ e: Error) -> Bool {
         let n = e as NSError
         if n.domain == NSCocoaErrorDomain, n.code == NSFileReadNoSuchFileError || n.code == NSFileNoSuchFileError { return true }
         return n.domain == NSPOSIXErrorDomain && n.code == Int(ENOENT)
@@ -119,7 +127,11 @@ struct Store {
         } catch where Store.notFound(error) {
             return []
         }
-        return try names.compactMap { try doc($0) }
+        // 並びは Rust の `list` と同じ（表示名のバイト順、同名は ID 順）。
+        return try names.compactMap { try doc($0) }.sorted {
+            $0.name.utf8.elementsEqual($1.name.utf8)
+                ? $0.id < $1.id : $0.name.utf8.lexicographicallyPrecedes($1.name.utf8)
+        }
     }
 
     /// 一覧の指紋（ID・サイズ・更新時刻）。working set の sync anchor に使う。
@@ -190,6 +202,15 @@ struct Store {
         if rmdir(d.url.deletingLastPathComponent().path) != 0 { throw Failure.writeFailed }
     }
 
+    /// 書類の更新日時を `date` にする。
+    func touch(_ d: Doc, _ date: Date) throws {
+        do {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: d.url.path)
+        } catch {
+            throw Store.notFound(error) ? Failure.noSuchItem : Failure.writeFailed
+        }
+    }
+
     /// 書類を引く。無い・規則外は `noSuchItem`。
     func lookup(_ identifier: NSFileProviderItemIdentifier) throws -> Doc {
         guard let d = try doc(identifier.rawValue) else { throw Failure.noSuchItem }
@@ -248,7 +269,7 @@ final class Enumerator: NSObject, NSFileProviderEnumerator {
             observer.didEnumerate(try store.list().map(Item.init))
             observer.finishEnumerating(upTo: nil)
         } catch {
-            observer.finishEnumeratingWithError(error)
+            observer.finishEnumeratingWithError(Failure.clean(error, Failure.readFailed))
         }
     }
 
@@ -262,7 +283,7 @@ final class Enumerator: NSObject, NSFileProviderEnumerator {
                 observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
             }
         } catch {
-            observer.finishEnumeratingWithError(error)
+            observer.finishEnumeratingWithError(Failure.clean(error, Failure.readFailed))
         }
     }
 
@@ -293,7 +314,7 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
             do {
                 completionHandler(Item(try store.lookup(identifier)), nil)
             } catch {
-                completionHandler(nil, error)
+                completionHandler(nil, Failure.clean(error, Failure.readFailed))
             }
         }
         return Progress()
@@ -318,7 +339,7 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
             }
             completionHandler(tmp, Item(d), nil)
         } catch {
-            completionHandler(nil, nil, error)
+            completionHandler(nil, nil, Failure.clean(error, Failure.readFailed))
         }
         return Progress()
     }
@@ -336,12 +357,13 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
             else { throw Failure.rejected }
             completionHandler(Item(try store.create(name: itemTemplate.filename, from: url)), [], false, nil)
         } catch {
-            completionHandler(nil, [], false, error)
+            completionHandler(nil, [], false, Failure.clean(error, Failure.writeFailed))
         }
         return Progress()
     }
 
-    /// 中身の書き換えだけを受ける。名前の変更・移動は拒否し、ほかの属性（日付等）は保存しない。
+    /// 中身と更新日時の書き換えだけを受ける。名前の変更・移動は拒否する。
+    /// ほかの属性は保存せず、未処理として `remainingFields` で返す（済んだことにしない）。
     func modifyItem(
         _ item: NSFileProviderItem, baseVersion version: NSFileProviderItemVersion, changedFields: NSFileProviderItemFields,
         contents newContents: URL?, options: NSFileProviderModifyItemOptions = [], request: NSFileProviderRequest,
@@ -355,11 +377,15 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
             }
             if changedFields.contains(.contents), let newContents {
                 try store.replace(d, from: newContents)
-                d = try store.lookup(item.itemIdentifier)
             }
-            completionHandler(Item(d), [], false, nil)
+            if changedFields.contains(.contentModificationDate), let date = item.contentModificationDate ?? nil {
+                try store.touch(d, date)
+            }
+            d = try store.lookup(item.itemIdentifier)
+            let done: NSFileProviderItemFields = [.contents, .filename, .parentItemIdentifier, .contentModificationDate]
+            completionHandler(Item(d), changedFields.subtracting(done), false, nil)
         } catch {
-            completionHandler(nil, [], false, error)
+            completionHandler(nil, [], false, Failure.clean(error, Failure.writeFailed))
         }
         return Progress()
     }
@@ -373,7 +399,7 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
             try store.delete(try store.lookup(identifier))
             completionHandler(nil)
         } catch {
-            completionHandler(error)
+            completionHandler(Failure.clean(error, Failure.writeFailed))
         }
         return Progress()
     }
