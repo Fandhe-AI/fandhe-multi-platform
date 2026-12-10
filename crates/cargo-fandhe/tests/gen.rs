@@ -601,6 +601,69 @@ fn share_extension_and_app_group_reach_only_apps_that_chose_share_receive() {
     );
 }
 
+/// home-widget の iOS は、`app-group-prefix` を変えても entitlements と本体・拡張の引く ID が一致する。
+#[test]
+fn home_widget_ios_app_group_follows_the_prefix() {
+    let real = repo("crates/fandhe-cap-home-widget/Cargo.toml");
+    let start = real.find("[package.metadata.fandhe.ios]").unwrap();
+    let end = real.find("[package.metadata.fandhe.android]").unwrap();
+    let widget = pkg(
+        "fandhe-cap-home-widget",
+        &format!(
+            "[package.metadata.fandhe]\nid = \"home-widget\"\n\n{}",
+            &real[start..end]
+        ),
+    );
+    let app = app_pkg(
+        "[package.metadata.fandhe-app]\napp-group-prefix = \"com.example\"\n\
+         [dependencies]\nfandhe-cap-home-widget = { path = \"../fandhe-cap-home-widget\" }\n",
+    );
+    let m = make_ws(
+        "widget-prefix",
+        "app",
+        &[("fandhe-cap-home-widget", widget), ("app", app)],
+    );
+    for d in ["apple/widget", "ios/widget"] {
+        fs::create_dir_all(
+            m.parent()
+                .unwrap()
+                .join("../fandhe-cap-home-widget")
+                .join(d),
+        )
+        .unwrap();
+    }
+    let f = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
+    let id = "group.com.example.widget";
+    let ext = "ios/extensions/FandheTextWidget";
+    for e in [
+        "ios/App.entitlements",
+        &format!("{ext}/FandheTextWidget.entitlements"),
+    ] {
+        assert_eq!(
+            plist_array(&f[e], "com.apple.security.application-groups"),
+            format!("<string>{id}</string>"),
+            "{e}"
+        );
+    }
+    // 本体・拡張が引く表に同じ ID があり、他の App Group ID（固定値）は Info.plist に無い。
+    for p in ["ios/Info.plist", &format!("{ext}/Info.plist")] {
+        let plist = &f[p];
+        assert_eq!(plist_string(plist, "FandheAppGroups"), id, "{p}");
+        assert_eq!(plist.matches("<string>group.").count(), 1, "{p}: {plist}");
+    }
+    // Swift 側（本体の薄層・拡張）は表の `widget` を引く。
+    for src in [
+        "ios/fandhe_ios_home_widget.swift",
+        "apple/widget/FandheTextWidget.swift",
+    ] {
+        let s = repo(&format!("crates/fandhe-cap-home-widget/{src}"));
+        assert!(
+            s.contains("\"FandheAppGroups\") as? [String: String])?[\"widget\"]"),
+            "{src}"
+        );
+    }
+}
+
 #[test]
 fn gallery_output_is_deterministic_and_marked() {
     let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fandhe-gallery/Cargo.toml");

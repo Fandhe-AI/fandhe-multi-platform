@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### iOS のホームウィジェットが `app-group-prefix` に従う（#2037）
+
+#### 修正
+
+- iOS の本体と拡張 `FandheTextWidget` は、App Group ID を Info.plist の `FandheAppGroups.widget` から引く。
+  `app-group-prefix` を `com.fandhe` 以外にすると、entitlements と食い違ってウィジェットに書けなかった。
+  iOS の Info.plist に `FandheAppGroupIdentifier` は出なくなった
+
 ### 共有の受け取りが iOS で使える（#1211）
 
 #### 破壊的変更: `ShareReceiveError` に `Unavailable` が増えた
