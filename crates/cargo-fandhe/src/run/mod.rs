@@ -20,7 +20,7 @@ mod submit;
 mod web;
 mod windows;
 
-pub use android::{parse_adb_devices, AndroidEnv};
+pub use android::{parse_adb_devices, AndroidEnv, PLAY_CREDENTIALS};
 pub use ios::{
     choose_simulator, device_info_plist, icon_info_plist, parse_booted_simulators,
     simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, IosEnv,
@@ -127,6 +127,8 @@ pub struct Options {
     pub manifest: Option<PathBuf>,
     /// `--device`（iOS の実機）。`--os ios` 以外では `check_os` が止める。
     pub device: bool,
+    /// submit（Android）だけが真。殻に Gradle Play Publisher を足し、内部テストへ送る段を足す。
+    pub publish: bool,
 }
 
 /// `args` は `run` / `build` から始まる引数列。解釈できなければ `None`（使い方を出す側が終了コード 2 にする）。
@@ -143,6 +145,7 @@ pub fn parse_args(args: &[&str]) -> Option<Options> {
         release: false,
         manifest: None,
         device: false,
+        publish: false,
     };
     let mut it = rest.iter();
     while let Some(a) = it.next() {
@@ -725,7 +728,7 @@ fn finished(stage: &str, status: std::process::ExitStatus) -> Result<(), String>
     Err(format!("{stage} の段が失敗しました（{code}）"))
 }
 
-/// [`Op::Sealed`] の実行。子の出力（devicectl は端末の名前・識別子を、codesign は署名 ID を出しうる）は捕まえて捨て、
+/// [`Op::Sealed`] の実行。子の出力（devicectl は端末の名前・識別子を、codesign は署名 ID を、Play への送信はパッケージ名を出しうる）は捕まえて捨て、
 /// 段の名前と終了状態だけを返す。写すときは写し元（プロファイルのパス）を失敗理由に含めない（security.md）。
 fn sealed(op: &Op) -> Result<(), String> {
     match op {
@@ -734,7 +737,7 @@ fn sealed(op: &Op) -> Result<(), String> {
                 .output()
                 .map_err(|e| format!("{} の段を起動できません（{}）", s.stage, e.kind()))?;
             finished(s.stage, o.status).map_err(|e| {
-                format!("{e}。出力は署名 ID・端末の識別子などを含みうるため出していません。同じコマンドを手で実行して確かめてください")
+                format!("{e}。出力は署名 ID・端末の識別子・パッケージ名などを含みうるため出していません。同じコマンドを手で実行して確かめてください")
             })
         }
         Op::Copy { from, to, within } => {

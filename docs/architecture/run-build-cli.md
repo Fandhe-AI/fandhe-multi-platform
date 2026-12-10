@@ -248,13 +248,13 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 
 ## `cargo fandhe submit`
 
-ストアの内部テストへ送ります（REQ-21 / TASK-21.6、#1213）。今は iOS の TestFlight だけです。
+ストアの内部テストへ送ります（REQ-21 / TASK-21.6、#1213）。iOS は TestFlight、Android は Play の内部テストです。
 
 ```sh
-cargo fandhe submit --os ios [--dry-run] [--manifest-path <アプリの Cargo.toml>]
+cargo fandhe submit --os ios|android [--dry-run] [--manifest-path <アプリの Cargo.toml>]
 ```
 
-- `--os` は必須です。同じオプションの重複・未知のオプション・`ios` 以外の `--os` は引数エラー（2）です
+- `--os` は必須です。同じオプションの重複・未知のオプション・`ios`・`android` 以外の `--os` は引数エラー（2）です
 - 手順は `build --os ios --device --release` と同じ `.app`（上の「iOS（実機）」）→ `<target_dir>/fandhe/<package 名>/ios/submit/` を作り直す →
   `ditto` で `Payload/<package 名>.app` へ写す → `ditto -c -k --norsrc --noextattr --keepParent Payload <package 名>.ipa` →
   `xcrun altool --upload-package <ipa> --api-key … --api-issuer … --p8-file-path …` です
@@ -271,6 +271,17 @@ cargo fandhe submit --os ios [--dry-run] [--manifest-path <アプリの Cargo.to
   altool の値は `$FANDHE_IOS_ASC_KEY_ID` のように変数名で出します
 - 利用者が用意するものと入れ方は `docs/guide/getting-started.md` 9.3 節です。App Store Connect のアプリは作りません（先に作っておく前提です）
 
+Android は次のとおりです。
+
+- 手順は `build --os android --release` と同じ（上の「Android」）で、殻に Gradle Play Publisher（`com.github.triplet.play`、
+  版は `scripts/android/versions.env` の `GPP_VERSION`）と `play { }` の設定を足し、`:app:bundleRelease` のあとに
+  `:app:publishReleaseBundle` を実行します。送り先は `internal`、`versionCode` は Play にある最大 + 1（`ResolutionStrategy.AUTO`）です
+- プラグインは submit の殻にだけ足します（`Options::publish`）。run・build はプラグインを取りに行きません
+- 前提は release の build の検査に、`FANDHE_ANDROID_PLAY_CREDENTIALS` が非空で通常ファイルを指すことを足します。
+  パスは keystore と同じく絶対パスにして Gradle へ環境変数で渡し、殻には書きません
+- 送る段の出力はパッケージ名・版を含むため `Op::Sealed` で捨てます。bundle を作る段の出力はそのまま出します
+- 利用者が用意するものと入れ方は `docs/guide/getting-started.md` 9.4 節です。Play Console のアプリと最初の 1 本は手で作ります
+
 ## 範囲外
 
 - iOS 実機・macOS の拡張の組み込み
@@ -279,4 +290,4 @@ cargo fandhe submit --os ios [--dry-run] [--manifest-path <アプリの Cargo.to
 - Windows のパッケージの署名（利用者が行う）、画像の倍率別の版（`scale-200` など）（#1208）
 - `versionCode` の設定欄（重ね置きで殻の `app/build.gradle.kts` を置き換えれば上げられる）、`--eject` による殻のファイルの書き出し
 - 既存の `scripts/` を CLI 呼び出しへ寄せること
-- `submit` の Android（Play の内部テスト）は別の PR で足します。ストアでの受理の確認は #1214 です
+- ストアでの受理の確認は #1214 です

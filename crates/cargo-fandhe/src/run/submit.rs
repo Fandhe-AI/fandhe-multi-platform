@@ -1,5 +1,7 @@
 //! `cargo fandhe submit`: 利用者のアプリをストアの内部テストへ送る（REQ-21 / TASK-21.6）。
 //!
+//! Android は `build --os android --release` の殻に Gradle Play Publisher を足し、`:app:publishReleaseBundle` で
+//! Play の内部テストへ送る（`android.rs` の `PLAY_BLOCK`。鍵は `FANDHE_ANDROID_PLAY_CREDENTIALS` のパス）。
 //! iOS は `build --os ios --device --release` と同じ手順で App Store 用のプロファイルで署名した `.app` を作り、
 //! `Payload/` の `.ipa` に包んで `xcrun altool --upload-package` で TestFlight へ送る。
 //! altool の形は Xcode 27.1（altool 27.0.5）の `--help` で確かめた: 例は `--upload-package <ipa> --api-key --api-issuer` で、
@@ -11,6 +13,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use super::ios::scan_top;
 use super::{
     check_os, detect_env, execute, load_app, out_dir, prepare as build_prepare, Action, App, Env,
     Op, Options, Os, Step,
@@ -26,7 +29,7 @@ pub const ASC_KEY_FILE: &str = "FANDHE_IOS_ASC_KEY_FILE";
 /// `submit` のオプション。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmitOptions {
-    /// 送り先の OS（今は iOS だけ）。
+    /// 送り先の OS（iOS か Android）。
     pub os: Os,
     /// `--manifest-path`。省略はカレントのパッケージ。
     pub manifest: Option<PathBuf>,
@@ -43,6 +46,7 @@ impl SubmitOptions {
             release: true,
             manifest: self.manifest.clone(),
             device: self.os == Os::Ios,
+            publish: self.os == Os::Android,
         }
     }
 }
@@ -59,6 +63,7 @@ pub fn parse_submit_args(args: &[&str]) -> Option<SubmitOptions> {
             "--dry-run" if !dry_run => dry_run = true,
             "--os" if os.is_none() => match *it.next()? {
                 "ios" => os = Some(Os::Ios),
+                "android" => os = Some(Os::Android),
                 _ => return None,
             },
             "--manifest-path" if manifest.is_none() => {
@@ -100,11 +105,18 @@ pub fn detect_submit_env() -> SubmitEnv {
     }
 }
 
-/// 端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）か。App Store 用には端末の一覧が無い。
+/// 端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）か。
+/// 最上位の dict に `ProvisionedDevices` があるか、`ProvisionsAllDevices` が `<true/>` なら真。
+/// App Store 用は端末の一覧を持たない。
 fn limited_to_devices(profile: &str) -> bool {
-    ["ProvisionedDevices", "ProvisionsAllDevices"]
-        .iter()
-        .any(|k| profile.contains(&format!("<key>{k}</key>")))
+    scan_top(profile)
+        .entries
+        .into_iter()
+        .any(|e| match e.key.as_str() {
+            "ProvisionedDevices" => true,
+            "ProvisionsAllDevices" => e.span.is_some_and(|s| profile[s].starts_with("<true")),
+            _ => false,
+        })
 }
 
 /// 前提を全件検査し、提出物を作って送る手順を返す。不足は `build` の分のあとに送る分を足して返す。
@@ -116,6 +128,30 @@ pub fn prepare(
 ) -> Result<Vec<Op>, Vec<String>> {
     let built = build_prepare(app, &s.build_options(), env);
     let mut problems = built.as_ref().err().cloned().unwrap_or_default();
+    if s.os == Os::Ios {
+        ios_problems(app, env, senv, &mut problems);
+    }
+    let mut ops = match built {
+        Ok(ops) if problems.is_empty() => ops,
+        _ => return Err(problems),
+    };
+    match s.os {
+        Os::Ios => ops.extend(ios_upload(app)),
+        // 送る段は build の手順の中（`android.rs` の publish）。
+        Os::Android => ops.push(Op::Say(
+            "送りました。Play Console の内部テストで処理が終わるのを待ってください".into(),
+        )),
+        _ => {
+            return Err(vec![
+                "cargo fandhe submit が送れるのは ios と android だけです".into(),
+            ])
+        }
+    }
+    Ok(ops)
+}
+
+/// iOS で送るための前提（配布用の署名・App Store 用のプロファイル・アイコン・API キー）。
+fn ios_problems(app: &App, env: &Env, senv: &SubmitEnv, problems: &mut Vec<String>) {
     let signing = &env.ios.signing;
     // 当たらない・2 つ以上に当たるときは build の検査が止める。
     if signing.identity_matches == 1 && !signing.distribution {
@@ -148,10 +184,10 @@ pub fn prepare(
             "{ASC_KEY_FILE} の指すファイルがありません。.p8 のパスを確かめてください（値は出しません）"
         ));
     }
-    let mut ops = match built {
-        Ok(ops) if problems.is_empty() => ops,
-        _ => return Err(problems),
-    };
+}
+
+/// `.app` を ipa に包んで altool で送る手順。
+fn ios_upload(app: &App) -> Vec<Op> {
     let ios = out_dir(app, Os::Ios);
     let (dir, within) = (ios.join("submit"), app.target_dir.clone());
     let payload = dir.join("Payload");
@@ -163,7 +199,7 @@ pub fn prepare(
         env: Vec::new(),
     };
     let p = |p: &Path| p.display().to_string();
-    ops.extend([
+    vec![
         Op::Reset {
             dir: dir.clone(),
             within,
@@ -202,8 +238,7 @@ pub fn prepare(
         Op::Say(
             "送りました。App Store Connect の TestFlight で処理が終わるのを待ってください".into(),
         ),
-    ]);
-    Ok(ops)
+    ]
 }
 
 /// `--dry-run` で出す 1 行。値を持つ段（[`Op::Sealed`]）は段の名前だけ、[`Op::EnvArgs`] は変数名のまま出す。

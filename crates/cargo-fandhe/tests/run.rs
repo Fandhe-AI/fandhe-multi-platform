@@ -14,6 +14,7 @@ use cargo_fandhe::run::{
     simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe,
     submit_perform, submit_prepare, Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing,
     Simulator, Step, SubmitEnv, SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
+    PLAY_CREDENTIALS,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -29,6 +30,7 @@ fn opts(action: Action, os: Os, release: bool) -> Options {
         release,
         manifest: Some(gallery_manifest()),
         device: false,
+        publish: false,
     }
 }
 
@@ -970,6 +972,7 @@ fn load(m: &Path, os: Os) -> Result<App, Vec<String>> {
         release: false,
         manifest: Some(m.to_path_buf()),
         device: false,
+        publish: false,
     };
     load_app(&o, os)
 }
@@ -1430,6 +1433,8 @@ fn aenv(signed: bool) -> Env {
         },
         keystore: signed.then(|| PathBuf::from(KEYSTORE)),
         keystore_file: signed,
+        play_credentials: None,
+        play_credentials_file: false,
     };
     e
 }
@@ -2964,6 +2969,7 @@ fn parses_simctl_booted_devices() {
 fn check_os_refuses_device_and_non_mac_ios_before_reading_the_app() {
     let o = |os: Os, device: bool| Options {
         device,
+        publish: false,
         ..opts(Action::Run, os, false)
     };
     assert_eq!(check_os(&o(Os::Ios, true), Some(Os::Macos)), Ok(Os::Ios));
@@ -3000,6 +3006,7 @@ fn run_cli_checks_os_before_loading_the_app() {
     let bad = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-such-app/Cargo.toml");
     let o = |os: Os, device: bool| Options {
         device,
+        publish: false,
         manifest: Some(bad.clone()),
         ..opts(Action::Build, os, false)
     };
@@ -3804,10 +3811,17 @@ fn parse_submit_args_requires_os_and_rejects_unknown() {
         (b.action, b.os, b.release, b.device),
         (Action::Build, Some(Os::Ios), true, true)
     );
+    assert!(!b.publish);
+    let a = parse_submit_args(&["submit", "--os", "android"]).expect("解釈できる");
+    let b = a.build_options();
+    assert_eq!(
+        (b.action, b.os, b.release, b.device, b.publish),
+        (Action::Build, Some(Os::Android), true, false, true)
+    );
     for bad in [
         &["submit"][..],
         &["submit", "--dry-run"],
-        &["submit", "--os", "android"],
+        &["submit", "--os", "macos"],
         &["submit", "--os", "ios", "--os", "ios"],
         &["submit", "--os", "ios", "--dry-run", "--dry-run"],
         &["submit", "--os", "ios", "--manifest-path", "--dry-run"],
@@ -3867,6 +3881,26 @@ fn submit_stops_before_building_without_the_api_key_and_a_store_profile() {
             .any(|l| l.starts_with("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル")),
         "{p:?}"
     );
+    // `ProvisionsAllDevices` が false・入れ子の dict の同名キー・コメントは App Store 用のまま。
+    for extra in [
+        "<key>ProvisionsAllDevices</key>\n\t<false/>",
+        "<key>Nested</key>\n\t<dict><key>ProvisionedDevices</key><array/></dict>",
+        "<!-- <key>ProvisionedDevices</key> -->",
+    ] {
+        let (mut e, s) = senv_full();
+        let plist = e.ios.signing.profile_plist.take().expect("ある");
+        e.ios.signing.profile_plist =
+            Some(plist.replacen("<dict>", &format!("<dict>\n\t{extra}"), 1));
+        let p = submit_prepare(&app, &submit_opts(), &e, &s)
+            .err()
+            .unwrap_or_default();
+        assert!(
+            p.iter()
+                .all(|l| !l
+                    .starts_with("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル")),
+            "{extra}: {p:?}"
+        );
+    }
 }
 
 #[test]
@@ -3986,4 +4020,120 @@ fn env_args_are_read_from_the_environment_at_execution() {
         e,
         "FANDHE_TEST_UNSET_7F3A がありません。altool の段の前で止めました"
     );
+}
+
+// ---- submit（Android の Play 内部テスト）----
+
+const PLAY_KEY: &str = "/keys/secret-play-7c2.json";
+
+fn android_submit() -> SubmitOptions {
+    parse_submit_args(&[
+        "submit",
+        "--os",
+        "android",
+        "--manifest-path",
+        &gallery_manifest().display().to_string(),
+    ])
+    .expect("解釈できる")
+}
+
+#[test]
+fn android_submit_stops_without_the_play_key_before_building() {
+    let app = gallery(Os::Android);
+    let none = SubmitEnv::default();
+    let p = errs(submit_prepare(&app, &android_submit(), &aenv(true), &none));
+    assert_eq!(
+        p,
+        [format!(
+            "{PLAY_CREDENTIALS} がありません（Play Console のサービスアカウントの鍵の JSON のパス）。設定しないと送りません"
+        )]
+    );
+    let mut e = aenv(false);
+    e.android.play_credentials = Some(PLAY_KEY.into());
+    let p = errs(submit_prepare(&app, &android_submit(), &e, &none));
+    assert!(
+        p.iter()
+            .any(|l| l.starts_with(&format!("{PLAY_CREDENTIALS} の指すファイルがありません"))),
+        "{p:?}"
+    );
+    assert!(
+        p.iter()
+            .any(|l| l.starts_with("--release は署名が必要です")),
+        "{p:?}"
+    );
+    assert!(
+        p.iter()
+            .all(|l| !l.contains(PLAY_KEY) && !l.contains(KEYSTORE)),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn android_submit_adds_play_publisher_only_to_the_submit_shell() {
+    let app = gallery(Os::Android);
+    let sh = shell(&app);
+    let mut e = aenv(true);
+    e.android.play_credentials = Some(PLAY_KEY.into());
+    e.android.play_credentials_file = true;
+    let ops = submit_prepare(&app, &android_submit(), &e, &SubmitEnv::default()).expect("通る");
+    let versions = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/android/versions.env"),
+    )
+    .expect("読める");
+    let gpp = versions
+        .lines()
+        .find_map(|l| l.strip_prefix("GPP_VERSION="))
+        .expect("GPP_VERSION がある")
+        .trim_matches('"');
+    assert!(written(&ops, "build.gradle.kts", &sh).contains(&format!(
+        "id(\"com.github.triplet.play\") version \"{gpp}\" apply false"
+    )));
+    let app_gradle = written(&ops, "app/build.gradle.kts", &sh);
+    for want in [
+        "    id(\"com.github.triplet.play\")\n",
+        "track.set(\"internal\")",
+        "ResolutionStrategy.AUTO",
+        "System.getenv(\"FANDHE_ANDROID_PLAY_CREDENTIALS\")",
+    ] {
+        assert!(app_gradle.contains(want), "{want}");
+    }
+    assert!(!app_gradle.contains(PLAY_KEY), "鍵のパスは殻に書かない");
+    // bundle を作る段はそのまま見せ、送る段だけ出力を捨てる。
+    // 鍵のパスはどちらの段にも絶対パスの環境変数で渡す（殻の `play {}` は bundle の段でも読む）。
+    let steps = spawns(&ops);
+    let (bundle, play) = (steps[steps.len() - 2], steps[steps.len() - 1]);
+    assert_eq!(
+        (bundle.stage, bundle.args[2].as_str()),
+        ("gradle", ":app:bundleRelease")
+    );
+    assert_eq!(
+        (play.stage, play.args[2].as_str()),
+        ("play", ":app:publishReleaseBundle")
+    );
+    assert!(matches!(ops.iter().rev().nth(1), Some(Op::Sealed(_))));
+    let env_of = |s: &Step| -> Vec<(String, String)> {
+        s.env
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect()
+    };
+    let want = vec![
+        ("FANDHE_ANDROID_KEYSTORE".to_string(), KEYSTORE.to_string()),
+        (PLAY_CREDENTIALS.to_string(), PLAY_KEY.to_string()),
+    ];
+    assert_eq!(env_of(bundle), want);
+    assert_eq!(env_of(play), want);
+    let shown: Vec<String> = ops.iter().map(submit_describe).collect();
+    assert!(shown.iter().all(|l| !l.contains(PLAY_KEY)), "{shown:?}");
+    // build の殻には足さない（run・build はプラグインを取りに行かない）。
+    let built = prepare(&app, &android_opts(Action::Build, true), &e).expect("通る");
+    assert!(!written(&built, "build.gradle.kts", &sh).contains("triplet"));
+    assert!(!written(&built, "app/build.gradle.kts", &sh).contains("triplet"));
+    assert!(spawns(&built).iter().all(|s| s.stage != "play"));
+    // build は Play の鍵のパスを渡さない（送らないため）。
+    let gradle = spawns(&built)
+        .into_iter()
+        .find(|s| s.stage == "gradle")
+        .expect("ある");
+    assert_eq!(env_of(gradle), want[..1]);
 }

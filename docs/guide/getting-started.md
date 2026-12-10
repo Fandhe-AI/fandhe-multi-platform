@@ -658,11 +658,11 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 
 | OS | 作り方 | 状態 |
 | --- | --- | --- |
-| Android | `cargo fandhe build --os android --release` で署名済みの `.aab` | 使える。Play への提出は手で行う |
+| Android | `cargo fandhe build --os android --release` で署名済みの `.aab`。`cargo fandhe submit --os android` で Play の内部テストへ送る（9.4 節） | `.aab` は使える。ストアでの受理は未確認 |
 | Web | `cargo fandhe build --os web --release`（`wasm-opt -Os` を通す）。`target/fandhe/my-app/web/` を静的ホスティングに置く | 使える（本書の手順では未確認、13 節） |
 | iOS | `cargo fandhe submit --os ios` で App Store 用に署名した `.ipa` を作り、TestFlight へ送る（9.3 節） | ストアでの受理は未確認 |
 | macOS | `cargo fandhe` での配布用の署名・提出は未対応 | 証明書とプロファイルの用意は `docs/environment/apple-developer-setup.md` |
-| Windows | `cargo fandhe build --release` で未署名の `.msix`（8.4 節）。署名は自分の証明書で行う（9.2 節） | Windows 実機では未確認。ストア提出は #1213 |
+| Windows | `cargo fandhe build --release` で未署名の `.msix`（8.4 節）。署名は自分の証明書で行う（9.2 節） | Windows 実機では未確認。ストア提出は未対応 |
 
 ### 9.1 Android の署名
 
@@ -749,6 +749,26 @@ cargo fandhe submit --os ios             # release の .ipa を作り、TestFlig
     --api-key "$FANDHE_IOS_ASC_KEY_ID" --api-issuer "$FANDHE_IOS_ASC_ISSUER_ID" \
     --p8-file-path "$FANDHE_IOS_ASC_KEY_FILE"
   ```
+
+### 9.4 Android の提出（Play の内部テスト）
+
+```sh
+cargo fandhe submit --os android --dry-run   # 前提を検査し、手順を出すだけ（何も送らない）
+cargo fandhe submit --os android             # release の .aab を作り、Play の内部テストへ送る
+```
+
+9.1 節の署名の 3 つに加えて、次の 1 つを入れます。欠けるとビルドの前に止まります。値はエラー・`--dry-run` の表示に出しません。
+
+| 環境変数 | 入れるもの |
+| --- | --- |
+| `FANDHE_ANDROID_PLAY_CREDENTIALS` | Play Console に招待したサービスアカウントの鍵（JSON）のパス。アプリのリポジトリの外に、自分だけが読める権限（`chmod 600`）で置きます |
+
+- サービスアカウントは Google Cloud で作り、Play Console の「ユーザーと権限」でアプリへのリリースの権限を付けます
+- 最初の 1 本は Play Console でアプリを作り、9.1 節の `.aab` を手で内部テストへ上げます（API はアプリが無いと送れません）。
+  署名の鍵はアップロード鍵として Play アプリ署名に登録されます
+- `versionCode` は Play にある最大の値 + 1 を自動で付けます。`versionName` は `Cargo.toml` の `version` です
+- 送る段は Gradle Play Publisher（`com.github.triplet.play`）の `:app:publishReleaseBundle` で、submit のときだけ殻に足します。
+  出力はパッケージ名・版を含むため出しません。失敗したときは `gradle -p target/fandhe/my-app/android :app:publishReleaseBundle` を手で実行し、理由を見ます
 
 ## 10. 既知の落とし穴
 

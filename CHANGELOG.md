@@ -13,13 +13,16 @@
 
 ## [Unreleased]
 
-### iOS のアプリを TestFlight へ送れる（#1213）
+### iOS のアプリを TestFlight へ、Android のアプリを Play の内部テストへ送れる（#1213）
 
 #### 追加
 
 - `cargo fandhe submit --os ios` が、App Store 用に署名した `.ipa` を作り、`xcrun altool --upload-package` で TestFlight へ送る。
   署名は `run --device` と同じ 2 つの変数に Distribution の値を、API キーは `FANDHE_IOS_ASC_KEY_ID`・`FANDHE_IOS_ASC_ISSUER_ID`・
   `FANDHE_IOS_ASC_KEY_FILE` で渡す。欠ければビルドの前に止まる。`--dry-run` は検査と手順の表示だけ（getting-started.md 9.3 節）
+- `cargo fandhe submit --os android` が、release の `.aab` を作り、Gradle Play Publisher で Play の内部テストへ送る。
+  署名は `build --release` と同じ 3 つの変数、Play の鍵は `FANDHE_ANDROID_PLAY_CREDENTIALS`（サービスアカウントの JSON のパス）で渡す。
+  最初の 1 本は Play Console で手で上げる（getting-started.md 9.4 節）
 
 ### iOS の `verify-scope` が QuartzCore を漏れと誤判定しない（#2016）
 

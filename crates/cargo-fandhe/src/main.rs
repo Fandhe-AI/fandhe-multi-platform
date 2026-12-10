@@ -3,7 +3,7 @@
 //! - `gen`: アプリが選んだ機能の宣言からネイティブ設定を `<アプリの crate>/gen/` へ生成する（`--os web` は Web App Manifest だけ）
 //! - `gen --eject <パス>`: 生成した設定ファイルを `<アプリの crate>/eject/` へ書き出す（以後は生成の代わりに使われる）
 //! - `run` / `build`: アプリを OS 向けにビルド・起動する（macos・windows・linux・web・android・ios シミュレータ）
-//! - `submit`: アプリをストアの内部テストへ送る（今は iOS の TestFlight）
+//! - `submit`: アプリをストアの内部テストへ送る（iOS は TestFlight、Android は Play の内部テスト）
 //! - `verify-scope`: 選ばなかった機能の宣言が成果物の観測テキストに無いことを検査する
 //!
 //! 終了コード: 0 正常 / 1 宣言・入力の不正（`run`/`build`/`submit` では前提の不足と子プロセスの失敗も 1） / 2 未知の引数。
@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方: cargo fandhe check|gen [--os web] [--manifest-path <Cargo.toml>]\n       （--os web は gen のみ。Web App Manifest だけを生成する）\n       cargo fandhe gen --eject <パス> [--eject <パス>]... [--manifest-path <Cargo.toml>]\n       （<パス> は gen/ からの相対パス）\n       （生成した設定ファイルを <アプリの crate>/eject/ へ書き出す。以後は生成の代わりに使われ、消すと生成へ戻る。\n       　対象: android/AndroidManifest.xml・{ios,macos}/Info.plist・{ios,macos}/App.entitlements・{ios,macos}/extensions/<name>/ の plist・entitlements）\n       cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [--device] [--manifest-path <アプリの Cargo.toml>]\n       （--os ios は iOS シミュレータ、--device を付けると iOS 実機。実機は FANDHE_IOS_CODESIGN_IDENTITY・FANDHE_IOS_PROVISIONING_PROFILE が要る）\n       cargo fandhe submit --os ios [--dry-run] [--manifest-path <アプリの Cargo.toml>]\n       （TestFlight へ送る。App Store 用の署名と FANDHE_IOS_ASC_KEY_ID・FANDHE_IOS_ASC_ISSUER_ID・FANDHE_IOS_ASC_KEY_FILE が要る）\n       cargo fandhe verify-scope [--catalog <Cargo.toml>] [--manifest-path <アプリの Cargo.toml>] --os android|ios|macos <観測ファイル>...";
+const USAGE: &str = "使い方: cargo fandhe check|gen [--os web] [--manifest-path <Cargo.toml>]\n       （--os web は gen のみ。Web App Manifest だけを生成する）\n       cargo fandhe gen --eject <パス> [--eject <パス>]... [--manifest-path <Cargo.toml>]\n       （<パス> は gen/ からの相対パス）\n       （生成した設定ファイルを <アプリの crate>/eject/ へ書き出す。以後は生成の代わりに使われ、消すと生成へ戻る。\n       　対象: android/AndroidManifest.xml・{ios,macos}/Info.plist・{ios,macos}/App.entitlements・{ios,macos}/extensions/<name>/ の plist・entitlements）\n       cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [--device] [--manifest-path <アプリの Cargo.toml>]\n       （--os ios は iOS シミュレータ、--device を付けると iOS 実機。実機は FANDHE_IOS_CODESIGN_IDENTITY・FANDHE_IOS_PROVISIONING_PROFILE が要る）\n       cargo fandhe submit --os ios|android [--dry-run] [--manifest-path <アプリの Cargo.toml>]\n       （TestFlight へ送る。App Store 用の署名と FANDHE_IOS_ASC_KEY_ID・FANDHE_IOS_ASC_ISSUER_ID・FANDHE_IOS_ASC_KEY_FILE が要る。\n       　Android は Play の内部テストへ送る。release の署名と FANDHE_ANDROID_PLAY_CREDENTIALS が要る）\n       cargo fandhe verify-scope [--catalog <Cargo.toml>] [--manifest-path <アプリの Cargo.toml>] --os android|ios|macos <観測ファイル>...";
 
 /// `verify-scope` の引数処理と実行。観測ファイルは UTF-8 のテキストとして連結して読む。
 fn verify_scope(args: &[&str]) -> ExitCode {
