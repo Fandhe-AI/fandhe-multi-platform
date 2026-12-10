@@ -27,6 +27,16 @@ web-sys = { workspace = true, features = ["Window", "Navigator", "CredentialsCon
 [package.metadata.fandhe]
 id = "autofill-otp"
 
+[package.metadata.fandhe.android]
+java = ["android/java"]
+
+# 受け皿 View を描画面の兄弟として足し外す非公開 provider（`AutofillOtpLifecycle`）。
+[[package.metadata.fandhe.android.components]]
+kind = "provider"
+name = "com.fandhe.platform.AutofillOtpLifecycle"
+exported = false
+attributes = { authorities = "${applicationId}.fandhe.autofill-otp" }
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
