@@ -76,8 +76,9 @@ run_case() {
   PATH="${work}/bin:${PATH}" FIXTURE="${fixture}" LAUNCHED="${launched}" FANDHE_IOS_DEVICE_UDID="${value}" \
     bash "${work}/repo/scripts/ios/verify-device-launch.sh" --phase launch >/dev/null 2>"${work}/stderr" || rc=$?
   actual="$(cat "${launched}" 2>/dev/null || true)"
+  # 選べる場合は終了コードと --device だけを見る。文言は止まる場合だけ確かめる（空の stderr に grep "" は当たらない）
   if [[ -n "${expected}" && "${rc}" -eq 0 && "${actual}" == "${expected}" ]] \
-    || [[ -z "${expected}" && "${rc}" -ne 0 && -z "${actual}" ]] && grep -qF -- "${message}" "${work}/stderr"; then
+    || { [[ -z "${expected}" && "${rc}" -ne 0 && -z "${actual}" ]] && grep -qF -- "${message}" "${work}/stderr"; }; then
     echo "[verify-device-launch-select-test] OK: ${desc}"
   else
     echo "[verify-device-launch-select-test] NG: ${desc}（終了コード: ${rc} / --device: ${actual:-なし}）" >&2
