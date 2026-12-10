@@ -23,6 +23,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 pub use android_activity::AndroidApp;
+/// GameTextInput の状態バッファ（`AndroidApp::set_text_input_state` に渡す）。
+pub use android_activity::input::{TextInputState, TextSpan};
 
 /// `android_main` が受け取った [`AndroidApp`] を保持し、JNI 呼び出しや `internal_data_path` が
 /// 読み出せるようにする。
