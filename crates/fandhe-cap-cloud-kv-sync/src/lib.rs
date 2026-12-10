@@ -12,6 +12,8 @@ pub mod driver;
 mod error;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(any(target_os = "ios", test))]
+mod keys_wire;
 
 pub use contract::*;
 pub use driver::platform_cloud_kv_sync;

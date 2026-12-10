@@ -32,7 +32,7 @@ unsafe extern "C" {
     fn fandhe_ios_cloud_kv_sync_free(p: *mut u8);
 }
 
-/// `.m` の observer から呼ばれる受け口。`keys` は変わったキーを `\n` で区切った UTF-8（呼び出しの間だけ有効）。
+/// `.m` の observer から呼ばれる受け口。`keys` は変わったキーを [`crate::keys_wire`] の形で並べたもの（呼び出しの間だけ有効）。
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 extern "C" fn fandhe_rust_cloud_kv_sync_changed(reason: i32, keys: *const u8, len: usize) {
@@ -40,12 +40,7 @@ extern "C" fn fandhe_rust_cloud_kv_sync_changed(reason: i32, keys: *const u8, le
         Vec::new()
     } else {
         // SAFETY: `.m` は呼び出しの間有効な `len` バイトの領域を渡す。
-        let bytes = unsafe { std::slice::from_raw_parts(keys, len) };
-        String::from_utf8_lossy(bytes)
-            .split('\n')
-            .filter(|k| !k.is_empty())
-            .map(str::to_string)
-            .collect()
+        crate::keys_wire::decode_keys(unsafe { std::slice::from_raw_parts(keys, len) })
     };
     let mut q = PENDING.lock().unwrap_or_else(|e| e.into_inner());
     if q.len() >= MAX_PENDING {

@@ -6,7 +6,7 @@
 //   fandhe_ios_cloud_kv_sync_start()
 //     初回だけ observer を付け、synchronize で初回の同期を促す。observer は外さない。何度呼んでもよい。
 //     通知ごとに fandhe_rust_cloud_kv_sync_changed(reason, keys, len) を呼ぶ。reason は ChangeReasonKey
-//     の値（無ければ -1）、keys は ChangedKeysKey を `\n` で連結した UTF-8（呼び出しの間だけ有効）。
+//     の値（無ければ -1）、keys は ChangedKeysKey の各キーを「u64 の長さ + UTF-8」で並べたもの（`src/keys_wire.rs`。呼び出しの間だけ有効）。
 //   fandhe_ios_cloud_kv_sync_set(key, key_len, val, val_len) -> 0 = 成功 / 1 = synchronize が false / 3 = UTF-8 でない
 //   fandhe_ios_cloud_kv_sync_get(key, key_len, out, out_len) -> 0 = 値あり / 1 = 未保存 / 2 = 文字列でない / 3 = 内部失敗
 //     0 のとき *out は malloc した val の UTF-8（NUL 終端なし）で、呼び出し側が fandhe_ios_cloud_kv_sync_free で返す。
@@ -38,9 +38,20 @@ void fandhe_ios_cloud_kv_sync_start(void) {
                         @autoreleasepool {
                             NSNumber *reason = note.userInfo[NSUbiquitousKeyValueStoreChangeReasonKey];
                             NSArray *keys = note.userInfo[NSUbiquitousKeyValueStoreChangedKeysKey];
-                            NSData *joined = [NSData data];
+                            NSMutableData *joined = [NSMutableData data];
                             if ([keys isKindOfClass:[NSArray class]]) {
-                                joined = [[keys componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+                                for (id k in keys) {
+                                    NSData *d = [k isKindOfClass:[NSString class]]
+                                                    ? [(NSString *)k dataUsingEncoding:NSUTF8StringEncoding
+                                                                  allowLossyConversion:YES]
+                                                    : nil;
+                                    if (d == nil) {
+                                        continue;
+                                    }
+                                    uint64_t n = d.length;
+                                    [joined appendBytes:&n length:sizeof n];
+                                    [joined appendData:d];
+                                }
                             }
                             int32_t r = [reason isKindOfClass:[NSNumber class]] ? (int32_t)reason.integerValue : -1;
                             fandhe_rust_cloud_kv_sync_changed(r, joined.bytes, joined.length);
@@ -80,11 +91,16 @@ int32_t fandhe_ios_cloud_kv_sync_get(const uint8_t *key, size_t key_len, uint8_t
             return 2;
         }
         NSData *d = [(NSString *)obj dataUsingEncoding:NSUTF8StringEncoding];
+        if (d == nil) {
+            return 3;
+        }
         uint8_t *buf = malloc(d.length > 0 ? d.length : 1);
         if (buf == NULL) {
             return 3;
         }
-        memcpy(buf, d.bytes, d.length);
+        if (d.length > 0) {
+            memcpy(buf, d.bytes, d.length);
+        }
         *out = buf;
         *out_len = d.length;
         return 0;
