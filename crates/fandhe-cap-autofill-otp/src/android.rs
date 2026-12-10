@@ -95,21 +95,27 @@ fn virtual_id(generation: u64) -> i32 {
 
 /// ヒントの切り替えを追跡へ写す。Java の `applyHint` と同じく、前回と同じ `on` では何もしない
 /// （切り替えたときだけ Java も欄を忘れるので、送った欄も忘れて次フレームで送り直す）。
+/// 下ろしたら値を受けない（Java の `setHint(false)` も `armedId` をすぐ 0 にする）。
 /// 世代は戻さない（前の欄で受けた値を、次に送る欄で使わないため）。
 fn apply_hint(t: &mut Tracker, on: bool) {
     if t.hint != on {
         t.hint = on;
         t.sent = None;
     }
+    if !on {
+        t.armed = 0;
+    }
 }
 
-/// 画面の破棄でヒントを下ろし、送った欄を忘れる。JNI が失敗しても忘れる（画面はもう無い）。世代は戻さない。
+/// 画面の破棄でヒントを下ろし、送った欄と値を受けてよい世代を忘れる。JNI が失敗しても忘れる（画面はもう無い）。
+/// 世代は戻さない。
 fn drop_hint(t: &mut Tracker, set_hint: impl FnOnce(bool) -> Option<i32>) {
     if t.hint {
         let _ = set_hint(false);
     }
     t.hint = false;
     t.sent = None;
+    t.armed = 0;
 }
 
 /// 受け皿が値を受けてよい欄の世代。0 は受けない。次の全部を満たすときだけ最後に送った欄の世代を返す。
@@ -410,7 +416,7 @@ mod tests {
                 hint: false,
                 sent: None,
                 generation: 3,
-                armed: 3,
+                armed: 0,
             }
         );
         track(&mut t, a, |_, _| panic!("ヒントの無い画面で欄を送った"));
@@ -429,6 +435,17 @@ mod tests {
         apply_hint(&mut t, true);
         track(&mut t, FIELD, |_, _| true);
         t
+    }
+
+    /// ヒントを下ろした直後から値を受けない（次のフレームの `arm` を待たない）。
+    #[test]
+    fn lowering_hint_disarms_at_once() {
+        let mut t = sent_tracker();
+        let g = armed_generation(&t, Some(1), "");
+        arm(&mut t, g, |_| true);
+        assert_ne!(t.armed, 0);
+        apply_hint(&mut t, false);
+        assert_eq!(t.armed, 0, "下ろした後も受けてよい世代が残った");
     }
 
     /// 送った欄にフォーカスがあり、画面の欄の値が空のときだけ、その欄の世代で受ける。

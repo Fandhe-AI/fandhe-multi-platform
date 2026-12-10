@@ -100,10 +100,14 @@ final class AutofillOtpView extends View {
     }
 
     // JNI（描画スレッド）から。受け皿が無ければ RESULT_UNSUPPORTED。反映は UI スレッドで後から行う。
+    // 下ろすときは値の受け付けだけすぐ止める（反映までに届く値を捨てる。`setArmed` と同じ理由）。
     static int setHint(Activity activity, boolean on) {
         AutofillOtpView view = get(activity);
         if (view == null) {
             return RESULT_UNSUPPORTED;
+        }
+        if (!on) {
+            view.armedId = 0;
         }
         activity.runOnUiThread(() -> view.applyHint(on));
         return RESULT_OK;

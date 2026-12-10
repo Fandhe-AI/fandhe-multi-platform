@@ -102,7 +102,8 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
   `AutofillManager.cancel()` で前のセッションを閉じ、新しい id で `notifyViewEntered` を呼ぶ
 - 矩形だけが変わる（キーボードの表示で欄が動くなど）: 世代も仮想 id も変えない。同じ id で `notifyViewExited` →
   `notifyViewEntered(view, 同じ id, 新しい矩形)` と呼び直して矩形を伝え直す。同じ id の値は受け取り続ける
-- 欄から外れる・ヒントを下ろす・画面を破棄する: 入ったときと同じ id で `notifyViewExited` を呼び、今の id を無くす
+- 欄から外れる・ヒントを下ろす・画面を破棄する: 入ったときと同じ id で `notifyViewExited` を呼び、今の id を無くす。
+  値の受け付けは UI スレッドへの反映を待たずにその場で止める
 - `onProvideAutofillVirtualStructure`: 今の id で仮想ノードを出す。今の id が無ければ出さない
 - `autofill`: 今の id の値だけを受け取る。前の世代の id の値、今の id が無いときに届いた値は捨てる
 
