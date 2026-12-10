@@ -141,6 +141,22 @@ mod imp {
         use super::*;
         #[cfg(target_os = "macos")]
         use crate::contract::demo_wav;
+        #[cfg(target_os = "macos")]
+        use std::sync::atomic::AtomicI32;
+
+        /// `.m` の player は 1 プロセスに 1 つなので、それに触る試験を直列にする。
+        #[cfg(target_os = "macos")]
+        static DEVICE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+        // SAFETY: `.m` の試験専用の差し込み口（契約は `.m` 冒頭コメント）。
+        #[cfg(target_os = "macos")]
+        #[allow(unsafe_code)]
+        unsafe extern "C" {
+            fn fandhe_apple_media_playback_set_activate_hook(
+                hook: Option<extern "C" fn(i32) -> i32>,
+            );
+            fn fandhe_apple_media_playback_interrupt_for_test();
+        }
 
         #[test]
         fn codes_map_to_contract_errors() {
@@ -177,6 +193,7 @@ mod imp {
         #[cfg(target_os = "macos")]
         #[test]
         fn load_rejects_invalid_and_stale_generation() {
+            let _device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
             let p = super::super::AppleMediaPlayback;
             let old = p.load(demo_wav()).expect("load");
             assert!(matches!(
@@ -193,6 +210,117 @@ mod imp {
             assert!(p.stop(g).is_ok());
             p.shutdown();
             assert!(p.stop(g).is_err(), "解放後の世代は拒否");
+        }
+
+        /// 有効化の間に差し込む操作（0 = なし、1 = load、2 = stop、3 = pause、4 = 中断）。
+        #[cfg(target_os = "macos")]
+        static ACTION: AtomicI32 = AtomicI32::new(0);
+        /// 0 以外なら有効化を失敗させる。
+        #[cfg(target_os = "macos")]
+        static FAIL: AtomicI32 = AtomicI32::new(0);
+        /// stop・pause を送る世代。
+        #[cfg(target_os = "macos")]
+        static TARGET: AtomicU64 = AtomicU64::new(0);
+        /// 差し込み口が見た g_lock（-1 = 呼ばれていない、0 = 空き、1 = 取られていた）。
+        #[cfg(target_os = "macos")]
+        static HELD: AtomicI32 = AtomicI32::new(-1);
+
+        /// 有効化の間に ACTION を行う（g_lock が空いているときだけ。取られていたら自己デッドロックになる）。
+        #[cfg(target_os = "macos")]
+        #[allow(unsafe_code)]
+        extern "C" fn during_activation(held: i32) -> i32 {
+            HELD.store(held, Ordering::SeqCst);
+            if held == 0 {
+                let p = super::super::AppleMediaPlayback;
+                let g = TARGET.load(Ordering::SeqCst);
+                match ACTION.load(Ordering::SeqCst) {
+                    1 => drop(p.load(demo_wav()).expect("reload")),
+                    2 => p.stop(g).expect("stop"),
+                    3 => p.pause(g).expect("pause"),
+                    // SAFETY: 引数なし。`.m` が g_lock の内側で処理する。
+                    4 => unsafe { fandhe_apple_media_playback_interrupt_for_test() },
+                    _ => {}
+                }
+            }
+            FAIL.load(Ordering::SeqCst)
+        }
+
+        /// 読み込んだ世代を、有効化の間に `action` を差し込んで play し、結果と直後の状態を返す。
+        /// `resume` なら先に再生して中断し、Interrupted からの再開にする。
+        #[cfg(target_os = "macos")]
+        #[allow(unsafe_code)]
+        fn play_with(
+            action: i32,
+            fail: bool,
+            resume: bool,
+        ) -> (u64, Result<(), MediaPlaybackError>, PlaybackSnapshot) {
+            let p = super::super::AppleMediaPlayback;
+            let g = p.load(demo_wav()).expect("load");
+            if resume {
+                p.play(g).expect("play");
+                // SAFETY: 引数なし。`.m` が g_lock の内側で処理する。
+                unsafe { fandhe_apple_media_playback_interrupt_for_test() };
+                assert_eq!(p.snapshot().phase, PlaybackPhase::Interrupted);
+            }
+            ACTION.store(action, Ordering::SeqCst);
+            FAIL.store(i32::from(fail), Ordering::SeqCst);
+            TARGET.store(g, Ordering::SeqCst);
+            HELD.store(-1, Ordering::SeqCst);
+            // SAFETY: 渡す関数は 'static で、play の後に外す。
+            unsafe { fandhe_apple_media_playback_set_activate_hook(Some(during_activation)) };
+            let r = p.play(g);
+            // SAFETY: 同上。
+            unsafe { fandhe_apple_media_playback_set_activate_hook(None) };
+            assert_eq!(HELD.load(Ordering::SeqCst), 0, "有効化は g_lock の外");
+            let snap = p.snapshot();
+            p.shutdown();
+            (g, r, snap)
+        }
+
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn play_activates_outside_lock_and_rechecks_generation() {
+            let _device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
+            for fail in [false, true] {
+                let (g, r, snap) = play_with(1, fail, false);
+                assert!(
+                    matches!(
+                        r,
+                        Err(MediaPlaybackError::InvalidInput(
+                            "media_playback generation"
+                        ))
+                    ),
+                    "世代の変化は有効化の失敗より先（fail = {fail}）"
+                );
+                assert!(snap.generation > g && snap.phase == PlaybackPhase::Ready);
+            }
+        }
+
+        /// 有効化の間に来た同じ世代の stop・pause・中断は後勝ち。play は始めず `Ok`、状態はその操作の結果。
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn play_yields_to_stop_pause_interrupt_during_activation() {
+            let _device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
+            for (action, phase) in [
+                (2, PlaybackPhase::Ready),
+                (3, PlaybackPhase::Paused),
+                (4, PlaybackPhase::Interrupted),
+            ] {
+                let (g, r, snap) = play_with(action, false, false);
+                assert!(r.is_ok(), "取り消しは失敗ではない（action = {action}）");
+                assert_eq!(
+                    (snap.generation, snap.phase),
+                    (g, phase),
+                    "action = {action}"
+                );
+            }
+            // 中断から再開する play も、有効化の間の中断で取り消す（背景で鳴らさない）。
+            let (_, r, snap) = play_with(4, false, true);
+            assert!(r.is_ok() && snap.phase == PlaybackPhase::Interrupted);
+            // 有効化の失敗は取り消しより先。状態は stop の結果のまま。
+            let (_, r, snap) = play_with(2, true, false);
+            assert!(matches!(r, Err(MediaPlaybackError::Internal(_))));
+            assert_eq!(snap.phase, PlaybackPhase::Ready);
         }
     }
 }

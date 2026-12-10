@@ -14,6 +14,8 @@
 //   - AVAudioSession の category は変えない（既定のまま。消音スイッチが入っていると鳴らない）。
 //     play の直前に setActive:YES を呼ぶ。AVAudioPlayer の暗黙の有効化に任せると、
 //     コントロールセンターが前にある間の再開で時間だけ進み音が出ない。失敗は play の失敗（1）。
+//     有効化は同期で遅いことがある（初回・コントロールセンター表示中）ため g_lock の外で呼ぶ
+//     （fandhe_op の play を参照）。有効化の間に来た中断も Interrupted にする（play は始めない）。
 //
 // 契約（戻りコードは固定。NSError の生値・コードは返さない、security.md A09）:
 //   int32_t fandhe_apple_media_playback_load(const uint8_t *bytes, size_t len, uint64_t gen)
@@ -23,12 +25,19 @@
 //   int32_t fandhe_apple_media_playback_play(uint64_t gen) / _pause / _stop
 //     0 = 成功、3 = 世代不一致（player なしを含む）、1 = play が NO
 //     （iOS は音声セッションの有効化の失敗を含む）。
+//     play は有効化の間 g_lock を外す（trait doc の play の契約）。取り直した後は、世代の変化（3）、
+//     有効化の失敗（1、状態は変えない）、取り消し（0、再生を始めない）の順に判定する。
+//     取り消しは、有効化の間に同じ世代へ来た pause・stop・中断（g_cut が進む）。状態はそれらの結果
+//     （pause → Paused、stop → Ready、中断 → Interrupted）を残す。play どうしは取り消さない。
 //     stop は pause して currentTime を 0 に戻す。
 //   void fandhe_apple_media_playback_snapshot(uint64_t *gen, int32_t *phase, double *pos, double *dur)
 //     phase: 0 = Idle、1 = Ready、2 = Playing、3 = Paused、4 = Ended、5 = Failed(Decode)、
 //     6 = Interrupted（iOS のみ）。
 //     pos / dur は秒。Rust 側が NaN・負値を未取得へ写す。
 //   void fandhe_apple_media_playback_shutdown(void)  冪等。
+//   試験専用（本番は呼ばない。macOS の `cargo test` が使う）:
+//   void fandhe_apple_media_playback_set_activate_hook(int32_t (*hook)(int32_t held))
+//   void fandhe_apple_media_playback_interrupt_for_test(void)  iOS の中断の通知と同じ処理。
 //
 // 並行性（device-bridge-contracts.md 11）: player・世代・状態は 1 本の g_lock の内側で更新する。
 // delegate は自分の世代を持ち、ロックの内側で g_gen と照合して古い世代の通知を捨てる。
@@ -73,6 +82,10 @@ static FandheAudioDelegate *g_delegate = nil;
 // 現在の世代。0 = player なし。g_lock の内側で更新する。
 static uint64_t g_gen = 0;
 static int32_t g_phase = PHASE_IDLE;
+// 取り消しの数え。同じ世代への pause・stop・中断で進める。play が有効化の前後で照合する。
+static uint64_t g_cut = 0;
+// 有効化を待っている現在の世代の play の数。世代が変わったら 0 に戻す（古い play は 3 で抜ける）。
+static uint32_t g_starting = 0;
 
 // g_lock を保持して呼ぶ。player を止めて解放し、Idle に戻す。
 static void fandhe_release_locked(void) {
@@ -84,6 +97,7 @@ static void fandhe_release_locked(void) {
     g_delegate = nil;
     g_gen = 0;
     g_phase = PHASE_IDLE;
+    g_starting = 0;
 }
 
 @implementation FandheAudioDelegate
@@ -113,16 +127,17 @@ static void fandhe_release_locked(void) {
 }
 @end
 
-#if TARGET_OS_IOS
-// g_lock を保持して呼ぶ。再生中のときだけ pause して Interrupted にし、変えたら YES。
+// g_lock を保持して呼ぶ。再生中か play の有効化中のときだけ pause して Interrupted にし、変えたら YES。
 // 判定は保持中の参照ではなく g_phase で行う（背景遷移と割り込みの通知が逆順・重複で届いても 2 回目は
-// 何もしない。isPlaying は末尾到達直後に Ended と取り違えるため使わない）。
+// 何もしない。isPlaying は末尾到達直後に Ended と取り違えるため使わない）。有効化中は Interrupted からの
+// 再開も止めるため、phase によらず取り消す。
 static BOOL fandhe_interrupt_locked(void) {
-    if (g_player == nil || g_phase != PHASE_PLAYING) {
+    if (g_player == nil || (g_phase != PHASE_PLAYING && g_starting == 0)) {
         return NO;
     }
     [g_player pause];
     g_phase = PHASE_INTERRUPTED;
+    g_cut++;
     return YES;
 }
 
@@ -135,6 +150,9 @@ static void fandhe_interrupt_and_notify(void) {
     }
 }
 
+void fandhe_apple_media_playback_interrupt_for_test(void) { fandhe_interrupt_and_notify(); }
+
+#if TARGET_OS_IOS
 // observer のトークンは static で握り続ける（捨てると ARC が解放し購読が消える、契約表 1）。
 static id g_background_observer = nil;
 static id g_interruption_observer = nil;
@@ -210,6 +228,33 @@ int32_t fandhe_apple_media_playback_load(const uint8_t *bytes, size_t len, uint6
     }
 }
 
+// 試験専用の差し込み口（本番は NULL のまま）。有効化の直前に g_lock の外で呼び、
+// その時点で g_lock が他に取られていれば held = 1 を渡す。0 以外を返すと有効化の失敗として扱う。
+static int32_t (*g_activate_hook)(int32_t held) = NULL;
+
+void fandhe_apple_media_playback_set_activate_hook(int32_t (*hook)(int32_t held)) {
+    g_activate_hook = hook;
+}
+
+// play の直前の音声セッションの有効化。g_lock を保持せずに呼ぶ。iOS は setActive:YES、macOS は何もしない。
+static BOOL fandhe_activate_session(void) {
+    int32_t (*hook)(int32_t) = g_activate_hook;
+    if (hook != NULL) {
+        BOOL held = pthread_mutex_trylock(&g_lock) != 0;
+        if (!held) {
+            pthread_mutex_unlock(&g_lock);
+        }
+        if (hook(held ? 1 : 0) != 0) {
+            return NO;
+        }
+    }
+#if TARGET_OS_IOS
+    return [[AVAudioSession sharedInstance] setActive:YES error:nil];
+#else
+    return YES;
+#endif
+}
+
 // op: 0 = play、1 = pause、2 = stop。
 static int32_t fandhe_op(uint64_t gen, int op) {
     @autoreleasepool {
@@ -220,12 +265,25 @@ static int32_t fandhe_op(uint64_t gen, int op) {
         }
         int32_t rc = 0;
         if (op == 0) {
-#if TARGET_OS_IOS
-            if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+            // 有効化の間は g_lock を外す（main・snapshot を止めない）。取り直した後は冒頭の契約の順に判定する。
+            uint64_t cut = g_cut;
+            g_starting++;
+            pthread_mutex_unlock(&g_lock);
+            BOOL activated = fandhe_activate_session();
+            pthread_mutex_lock(&g_lock);
+            if (g_player == nil || gen != g_gen) {
+                pthread_mutex_unlock(&g_lock);
+                return 3;
+            }
+            g_starting--;
+            if (!activated) {
                 pthread_mutex_unlock(&g_lock);
                 return 1;
             }
-#endif
+            if (cut != g_cut) {
+                pthread_mutex_unlock(&g_lock);
+                return 0;
+            }
             if ([g_player play]) {
                 g_phase = PHASE_PLAYING;
             } else {
@@ -233,13 +291,15 @@ static int32_t fandhe_op(uint64_t gen, int op) {
             }
         } else if (op == 1) {
             [g_player pause];
-            if (g_phase == PHASE_PLAYING) {
+            if (g_phase == PHASE_PLAYING || g_starting > 0) {
                 g_phase = PHASE_PAUSED;
             }
+            g_cut++;
         } else {
             [g_player pause];
             g_player.currentTime = 0;
             g_phase = PHASE_READY;
+            g_cut++;
         }
         pthread_mutex_unlock(&g_lock);
         return rc;
