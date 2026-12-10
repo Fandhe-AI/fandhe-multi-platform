@@ -8,13 +8,13 @@
 
 use crate::error::CloudKvSyncError;
 
-/// キーの上限（UTF-8 のバイト数）。`NSUbiquitousKeyValueStore` の上限で、超えると OS が例外を投げる。
-pub const MAX_KEY_BYTES: usize = 64;
+/// キーの上限（UTF-16 の長さ）。`NSUbiquitousKeyValueStore` の上限で、超えると OS が例外を投げる。
+pub const MAX_KEY_UTF16: usize = 128;
 
-/// キーが空でなく [`MAX_KEY_BYTES`] 以下か。外れたら [`CloudKvSyncError::InvalidKey`]。
+/// キーが空でなく [`MAX_KEY_UTF16`] 以下か。外れたら [`CloudKvSyncError::InvalidKey`]。
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 pub(crate) fn check_key(key: &str) -> Result<(), CloudKvSyncError> {
-    if key.is_empty() || key.len() > MAX_KEY_BYTES {
+    if key.is_empty() || key.encode_utf16().count() > MAX_KEY_UTF16 {
         return Err(CloudKvSyncError::InvalidKey);
     }
     Ok(())
@@ -57,7 +57,7 @@ pub struct ExternalChange {
     pub keys: Vec<String>,
 }
 
-/// iCloud のキー値ストア。キーは空でなく UTF-8 で [`MAX_KEY_BYTES`] 以下（外れたら [`CloudKvSyncError::InvalidKey`]）。
+/// iCloud のキー値ストア。キーは空でなく UTF-16 で [`MAX_KEY_UTF16`] 以下（外れたら [`CloudKvSyncError::InvalidKey`]）。
 pub trait CloudKvSync: Send + Sync {
     /// 文字列を書き、同期を要求する。`synchronize()` が false なら [`CloudKvSyncError::SyncFailed`]。
     fn set_string(&self, key: &str, value: &str) -> Result<(), CloudKvSyncError>;
@@ -84,20 +84,20 @@ impl CloudKvSync for UnsupportedCloudKvSync {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_KEY_BYTES, check_key};
+    use super::{MAX_KEY_UTF16, check_key};
     use crate::error::CloudKvSyncError;
 
     #[test]
-    fn key_must_be_non_empty_and_within_limit_in_bytes() {
+    fn key_must_be_non_empty_and_within_limit_in_utf16() {
         assert_eq!(check_key(""), Err(CloudKvSyncError::InvalidKey));
-        assert_eq!(check_key(&"a".repeat(MAX_KEY_BYTES)), Ok(()));
         assert_eq!(
-            check_key(&"a".repeat(MAX_KEY_BYTES + 1)),
+            check_key(&"a".repeat(MAX_KEY_UTF16 + 1)),
             Err(CloudKvSyncError::InvalidKey)
         );
-        // 文字数ではなくバイト数で数える（「あ」は 3 バイト）。
+        // UTF-8 のバイト数ではなく UTF-16 の長さで数える（「あ」は 1、絵文字は 2）。
+        assert_eq!(check_key(&"あ".repeat(MAX_KEY_UTF16)), Ok(()));
         assert_eq!(
-            check_key(&"あ".repeat(22)),
+            check_key(&"😀".repeat(MAX_KEY_UTF16 / 2 + 1)),
             Err(CloudKvSyncError::InvalidKey)
         );
     }
