@@ -5,7 +5,7 @@
 // # ABI
 //
 // - `fandhe_ios_home_widget_container(buf, cap) -> Int`: App Group コンテナのパスを UTF-8 で `buf` へ書き、
-//   バイト数を返す。App Group ID（Info.plist の `FandheAppGroupIdentifier`）が無い・コンテナが取れない・
+//   バイト数を返す。App Group ID（Info.plist の `FandheAppGroups.widget`。`cargo fandhe gen` が出す）が無い・コンテナが取れない・
 //   `cap` に入らないときは -1。終端の NUL は書かない。
 // - `fandhe_ios_home_widget_reload()`: 全ウィジェットの再描画を要求する（結果は返らない）。
 import Foundation
@@ -14,7 +14,7 @@ import WidgetKit
 @_cdecl("fandhe_ios_home_widget_container")
 public func fandheIosHomeWidgetContainer(_ buf: UnsafeMutablePointer<UInt8>, _ cap: Int) -> Int {
     guard
-        let group = Bundle.main.object(forInfoDictionaryKey: "FandheAppGroupIdentifier") as? String,
+        let group = (Bundle.main.object(forInfoDictionaryKey: "FandheAppGroups") as? [String: String])?["widget"],
         let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
     else {
         return -1

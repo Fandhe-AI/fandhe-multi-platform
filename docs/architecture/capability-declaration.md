@@ -259,7 +259,7 @@ accept = { "text/plain" = [".txt"] }
 | `NSPortName` | 宣言は `$(EXECUTABLE_NAME)`。macOS の `bundle-id` があれば gen が実行体名へ置き換え、無ければビルド設定変数のまま出す（Xcode が展開する） | 決着（#1176・#1194） |
 | `FandheWidgetHost` | 素の実行体に拡張を載せるホストアプリ。生成では利用者の `.app` が親になる | #1212 |
 | `FandheCountControl.swift`・`AppIntents` | quick-settings-tile の分。ソースは home-widget から分離済み（#1174）。束ねる入口 `FandheWidgets.swift` は platforms 側に残る（Xcode ターゲットの生成は #1212） | #1212 |
-| `FandheAppGroupIdentifier` | 現行どおり `$(TeamIdentifierPrefix)com.fandhe.widget` を literal で宣言。記号名との一本化は未決。生成も literal のまま出す | 未決 |
+| `FandheAppGroupIdentifier` | macOS の拡張だけ `$(TeamIdentifierPrefix)com.fandhe.widget` を literal で宣言（本体の Rust も `com.fandhe` で組む）。iOS は宣言せず、gen が出す `FandheAppGroups.widget` を引く | macOS は未決・iOS は決着（#2037） |
 | `NSMenuItem.default` | 現行どおり literal。利用者が差し替える手段は未決。生成も literal のまま出す | 未決 |
 | `CFBundle*` 等の定型キー | 生成側のテンプレートの責務。iOS 本体は確定値（実行体名・bundle id・版・`MinimumOSVersion`・`UIDeviceFamily`・`UILaunchScreen`）、macOS 本体は `bundle-id` があれば確定値、無ければ拡張と同じくビルド設定変数 7 キーを出す | 決着（#1176・#1259・#1194） |
 | Windows の `webcam` | 形式に欄がない。カメラの Windows 実装はダミー | #1208 |
