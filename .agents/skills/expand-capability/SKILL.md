@@ -102,6 +102,84 @@ push 前の検査（CI に無いものを含む）:
 選ばなかった機能の宣言が成果物に混ざらないことは、成果物を組んだときに
 `scripts/audit/verify-capability-scope.sh`（`cargo fandhe verify-scope`）で確かめます（必須 CI には載っていない）。
 
+### iOS のアプリ拡張を持つ機能
+
+Widget Extension（ウィジェット・コントロール）や Share Extension のように、本体の外のプロセスで動く拡張が要る機能の足し方です。
+前例は `crates/fandhe-cap-home-widget/`（Widget Extension）と `crates/fandhe-cap-share-receive/`（Share Extension）です。
+拡張は機能の宣言から `cargo fandhe run|build --os ios` が組み、`.app` の `PlugIns/` に入れます
+（仕組みは `docs/architecture/run-build-cli.md` の「iOS（シミュレータ）」、宣言の欄は `docs/architecture/capability-declaration.md` 2.1 節）。
+`platforms/apple/project.yml` と `scripts/ios/build-simulator-app.sh` には足しません。
+そこに載る拡張はカタログを xcodebuild で組む経路の分で、足さなければその経路のカタログでは `Unsupported` になります（home-widget と同じ）。
+
+置き場（機能 crate の中）:
+
+| 置き場 | 中身 |
+| --- | --- |
+| `ios/<dir>/`（例 `ios/widget/`・`ios/extension/`） | 拡張の Swift。入口の `@main`（`WidgetBundle` 等）を 1 つ持つ。macOS と共用する部分は `apple/<dir>/` に置き、`sources` に両方を書く（home-widget） |
+| `Cargo.toml` の `[[package.metadata.fandhe.ios.extensions]]` | `name`・`bundle-suffix`・`deployment-target`・`sources`・`frameworks`・`app-groups`・`info-plist`（`NSExtension` は必須） |
+| `Cargo.toml` の `[package.metadata.fandhe.ios]` | 本体の `app-groups`（拡張と同じ記号名）と、本体の薄層が使う `frameworks` |
+| `ios/*.swift` か `ios/*.m` と `build.rs` | 本体の薄層。共有コンテナの場所を Rust へ返す（home-widget は Swift、share-receive は ObjC） |
+
+```toml
+[package.metadata.fandhe.ios]
+app-groups = ["share"]
+
+[[package.metadata.fandhe.ios.extensions]]
+name = "FandheShareExtension"   # 全機能で一意。.appex の名前・実行体名になる
+bundle-suffix = "share"         # bundle id は <アプリの bundle-id>.<bundle-suffix>。全機能で一意
+deployment-target = "17.0"      # 拡張が使う API の最小 OS。本体（17.0）より新しい API はここで縛る
+sources = ["ios/extension"]
+frameworks = ["UIKit", "UniformTypeIdentifiers"]
+app-groups = ["share"]
+info-plist = { NSExtension = { NSExtensionPointIdentifier = "com.apple.share-services", NSExtensionPrincipalClass = "FandheShareViewController" } }
+```
+
+- 拡張は機能ごとに別に作る。ほかの機能の拡張（`FandheTextWidget` 等）の `@main` に相乗りしない。
+  `extensions` は `name` で統合し内容が違えばエラーになるうえ、相乗りすると選んだ機能だけを `.app` に入れられない
+- 本体の最小 OS より新しい API を使う拡張（コントロールの `ControlWidget` は iOS 18）は、本体側も OS の版で
+  `Unsupported` を返す（macOS の quick-settings-tile の `supports_controls` と同じ考え）
+
+App Group の ID（固定値を書かない）:
+
+- 宣言には記号名だけを、本体と拡張の両方の `app-groups` に書く。正式 ID `group.<app-group-prefix>.<記号名>` は、
+  gen が entitlements と Info.plist の `FandheAppGroups`（記号名 → 正式 ID の辞書）へ出す。アプリには
+  `[package.metadata.fandhe-app] app-group-prefix` が要る（無いと gen が止まる）
+- 本体の薄層と拡張の Swift は、ID を `FandheAppGroups` から引いて共有コンテナを開く
+
+  ```swift
+  guard
+      let id = (Bundle.main.object(forInfoDictionaryKey: "FandheAppGroups") as? [String: String])?["share"],
+      let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)
+  else { return nil }  // 本体は Unsupported、拡張は失敗の表示へ。成功に見せない
+  ```
+
+- `group.com.fandhe.…` の字面や `FandheAppGroupIdentifier` を、iOS の `info-plist`・Swift・Rust に書かない。
+  `app-group-prefix` を変えたアプリで entitlements と食い違い、コンテナが取れなくなる（#2037）
+- 記号名は Swift・ObjC と宣言の 2 か所に書くので、`Cargo.toml` の宣言の横に「Swift と揃える」旨の 1 行を残す
+- 試験: `crates/cargo-fandhe/tests/gen.rs` に、`app-group-prefix` を `com.example` にしたアプリで、本体と拡張の
+  entitlements・`FandheAppGroups` が同じ ID になり、Swift が表の記号名を引くことを確かめる試験を足す
+  （前例 `home_widget_ios_app_group_follows_the_prefix`）
+
+表示名:
+
+- gen は拡張の Info.plist に `CFBundleDisplayName` を出す。値はアプリの `[package.metadata.fandhe-app.ios] display-name`
+  （無ければ拡張の `name`）。iOS は表示名の無い Share Extension を入れない
+- 拡張の `info-plist` に `CFBundleDisplayName` を書かない。共有シートやウィジェットの一覧に出る名前はアプリが決める
+  （カタログは `crates/fandhe-gallery/Cargo.toml` の `display-name = "Fandhe"`）
+
+組んで確かめる（シミュレータ）:
+
+1. `cargo run -p cargo-fandhe -- build --os ios --manifest-path crates/fandhe-gallery/Cargo.toml` でカタログを組む
+2. `target/fandhe/fandhe-gallery/ios/fandhe-gallery.app/PlugIns/<拡張の name>.appex` があり、その `Info.plist` に
+   `CFBundleDisplayName` と `FandheAppGroups` があること（`plutil -extract FandheAppGroups json -o - <Info.plist>`）、
+   `target/fandhe/fandhe-gallery/ios/gen/ios/extensions/<name>/<name>.entitlements` と `gen/ios/App.entitlements` に
+   同じ App Group があることを `plutil -p` で見る（entitlements は署名ではなく実行体に埋めるので `codesign -d` には出ない）。
+   選ばないアプリ（`benchmarks/fandhe-app`）の成果物に拡張が出ないことは `tests/gen.rs` の既存試験が見る
+3. 起動中のシミュレータ（iOS 17 以上を 1 台）へ、1 の `build` を `run` に替えて入れる。拡張を動かして（ウィジェットを置く・共有シートで選ぶ・コントロールを置いて押す）、
+   本体の画面に反映されることを確かめる
+4. 実機向け（`--device`）は拡張を入れない（#2021）。本体は `.app` に拡張が無ければ `Unsupported` を返す
+   （`builtInPlugInsURL` に `<name>.appex` があるかを見る。前例 `crates/fandhe-cap-share-receive/ios/fandhe_ios_share_receive.m`）
+
 ## 引数
 
 | 指定 | 挙動 |
@@ -745,6 +823,8 @@ implement-issue-tree へ渡す issue・指示には、契約表 `docs/architectu
 を参照させます（失敗系テスト・Mac 目視・FFI 対称性・文書化した契約の遵守は契約表側にある）。
 置き場・登録・検査は「機能 crate の足し方」節と `docs/architecture/capability-crate-contract.md` を参照させます
 （旧構造の `fandhe-device` の trait・`fandhe-egui-proxy`・`MainActivity` への追記を前提にした指示を書かない）。
+iOS のアプリ拡張（Widget Extension・Share Extension 等）が要る OS の子 issue には、「機能 crate の足し方」節の
+「iOS のアプリ拡張を持つ機能」を参照させます（App Group の ID・表示名・組んで確かめる手順）。
 
 ## よくある失敗
 
