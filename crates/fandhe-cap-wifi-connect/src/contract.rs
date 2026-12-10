@@ -20,6 +20,7 @@
 //! | `InvalidInput(`[`FEATURE`]`)` | [`validate`] が拒んだ入力 |
 //! | `Internal(`[`UNSUPPORTED_SECURITY`]`)` | 扱わない認証方式（エンタープライズ等）しか見つからない |
 //! | `Internal(`[`CONNECT_FAILED`]`)` | 上記以外の失敗（パスワード違い・管理者パスワードの取り消しを含む） |
+//! | `Cancelled` | 利用者が OS の確認で取り消した（失敗として見せない。いまは iOS だけが返す） |
 //!
 //! - **OS を正にする**。接続できるかを事前に判定せず要求を出し、OS の戻り値を写す。電源・許可を
 //!   OS に読み直すのは、失敗したときに理由を分けるためだけに限る
@@ -37,7 +38,8 @@
 //!   出す（画面の文言は利用者を責めない言い方にする）。識別できる値が見つかれば後で分ける
 //!   （Mac 目視 #782 の確認項目）。Android は拒否・見つからない・接続の失敗・前景でない要求がすべて同じ
 //!   `onUnavailable` で届くため、Wi-Fi の電源を読み直してオフだけを分け、残りは [`CONNECT_FAILED`] にする
-//!   （[`NOT_FOUND`] は返さない）
+//!   （[`NOT_FOUND`] は返さない）。iOS は接続の確認の取り消しを識別できる値（`userDenied`）で返すため、
+//!   `Cancelled` として失敗と分けて返し、画面も失敗の表示にしない
 //! - SSID・パスワード・OS のエラー値（`CWErr` / `NSError` / HRESULT）をログ・エラー・`Debug` に出さない
 //!   （[`WifiSsid`]・[`WifiPassword`] の `Debug` は伏せ字で、`Display` は無い）
 //! - 失敗・見つからない・許可なし・電源オフ・設定を受け付けただけの状態を「接続した」に畳まない。
@@ -56,6 +58,7 @@
 //! - Android で画面を離れた後も、次の要求か Activity の破棄まで接続が残ること
 //! - Android で画面回転（Activity の再生成）により接続が切れること
 //! - メモリ上のパスワードの消去（保証しない）
+//! - iOS で apply の後に OS が遅れて接続したとき、その要求が失敗のまま残ること
 //!
 //! # OS ごとの写像
 //!
@@ -71,6 +74,11 @@
 //!   API 28 以下は `Unsupported`。16 進 64 文字の鍵は Specifier が ASCII のパスフレーズとして扱うため
 //!   OS へ渡さず [`CONNECT_FAILED`]。WPA3 だけのネットワークは [`CONNECT_FAILED`]。要求の生成・登録で
 //!   例外（`TooManyRequestsException`・`SecurityException` 等）が出たら [`CONNECT_FAILED`]
+//! - iOS: `NEHotspotConfiguration`（暗号なしか WPA/WPA2 Personal）を apply し、次の順で 1 回だけ確かめる。
+//!   1. apply の失敗: `userDenied` は `Cancelled`、それ以外は [`CONNECT_FAILED`]（電源・見つからない・許可は分けない）
+//!   2. apply の成功（`AlreadyAssociated` を含む）: apply は設定を保存しただけで接続を保証しないため、
+//!      `NEHotspotNetwork.fetchCurrent` で今の SSID を 1 回読み直す。バイト一致で `Ok(())`、不一致・読めないは
+//!      [`CONNECT_FAILED`]。待ち・再読み込みはしない（OS が後から接続しても、その要求は失敗のまま）
 
 use crate::error::WifiConnectError;
 
