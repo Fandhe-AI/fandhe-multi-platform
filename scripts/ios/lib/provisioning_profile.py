@@ -79,12 +79,22 @@ def follow_bundle_id(value, declared_bundle_id, bundle_id):
     return value
 
 
+def expand_xcode_vars(value, team, bundle_id):
+    """宣言の値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` を `<team>.`・bundle_id にする（配列の中も）。"""
+    if isinstance(value, list):
+        return [expand_xcode_vars(v, team, bundle_id) for v in value]
+    if isinstance(value, str):
+        return value.replace("$(TeamIdentifierPrefix)", f"{team}.").replace("$(CFBundleIdentifier)", bundle_id)
+    return value
+
+
 def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     """codesign に渡す entitlements を (dict, None) で、渡せなければ (None, REASON) で返す。
 
     cargo-fandhe の device_entitlements と同じ: application-identifier は `<prefix>.<bundle_id>` にし、
     宣言（wanted、gen の App.entitlements）のキーはプロファイルに無ければ止め、あれば宣言の値にする。
     - declared_bundle_id: 宣言を作ったときの bundle id。値は follow_bundle_id で bundle_id へ追従させる
+    - Xcode の変数は expand_xcode_vars で展開する。Team はプロファイルの team-identifier、無ければ App ID の接頭辞
     - REASON: "no-bundle-match" か "missing-entitlements:<キー>・…"
     """
     entitlements = (profile or {}).get("Entitlements") if isinstance(profile, dict) else None
@@ -95,8 +105,9 @@ def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     if matched is None:
         return None, "no-bundle-match"
     entitlements["application-identifier"] = f"{matched[0]}.{bundle_id}"
+    team = entitlements.get("com.apple.developer.team-identifier") or matched[0]
     declared = {
-        k: follow_bundle_id(v, declared_bundle_id, bundle_id)
+        k: expand_xcode_vars(follow_bundle_id(v, declared_bundle_id, bundle_id), team, bundle_id)
         for k, v in (wanted or {}).items()
         if k != "application-identifier"
     }

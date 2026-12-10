@@ -133,6 +133,17 @@ class SigningEntitlementsTest(unittest.TestCase):
         self.assertEqual(ents["com.apple.developer.icloud-container-identifiers"], [f"iCloud.{other}"])
         self.assertEqual(ents["x.nested"], {"id": f"{TEAM}.{BUNDLE}"})
 
+    def test_xcode_vars_are_expanded_with_team_and_effective_bundle_id(self):
+        other = "dev.example.fandhe"
+        key = "com.apple.developer.ubiquity-kvstore-identifier"
+        p = profile(app_id=f"OLDPREFIX.{other}")
+        p["Entitlements"][key] = f"{TEAM}.*"
+        wanted = {key: "$(TeamIdentifierPrefix)$(CFBundleIdentifier)"}
+        ents, problem = pp.signing_entitlements(p, other, wanted, BUNDLE)
+        self.assertIsNone(problem)
+        # Team は App ID の接頭辞ではなく team-identifier から取る。
+        self.assertEqual(ents[key], f"{TEAM}.{other}")
+
     def test_other_bundle_id_stops(self):
         self.assertEqual(
             pp.signing_entitlements(profile(app_id=f"{TEAM}.com.example.*"), BUNDLE, {}),
