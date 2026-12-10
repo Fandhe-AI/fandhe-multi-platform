@@ -6,7 +6,7 @@
   provisioning_profile.py entitlements <復号済みの profile の plist> <bundle_id> <宣言の App.entitlements> <宣言の bundle id>
 - 成功: select・check は採用するパスを、entitlements は codesign に渡す plist を stdout へ出し 0 で終わる
 - 失敗: "REASON:<段階>" を stdout へ出し 1 で終わる（段階は STAGE_RANK のキー・missing-entitlements:<キー>・
-  unreadable-profile・unreadable-entitlements）
+  unreadable-profile・unreadable-entitlements・usage）
 """
 
 import datetime
@@ -67,6 +67,8 @@ def follow_bundle_id(value, declared_bundle_id, bundle_id):
 
     gen は Cargo.toml の bundle id で宣言を作るため、FANDHE_IOS_BUNDLE_ID で変えた実効 bundle id へ追従させる。
     配列の中の文字列も見る。ワイルドカードやほかの形の値はそのまま返す。
+    - 追従しない形: `<prefix>.<declared_bundle_id>.<続き>`・辞書の中の値。いまの宣言は真偽値だけで、
+      App Group は bundle id ではなく app-group-prefix から作るため。宣言がこの形を出すようになったら広げる
     """
     if isinstance(value, list):
         return [follow_bundle_id(v, declared_bundle_id, bundle_id) for v in value]
@@ -198,6 +200,9 @@ def main(argv):
         return 0
 
     if mode == "entitlements":
+        if len(argv) != 6:
+            print("REASON:usage")
+            return 1
         profile = load_plist(argv[2])
         if not isinstance(profile, dict):
             print("REASON:unreadable-profile")

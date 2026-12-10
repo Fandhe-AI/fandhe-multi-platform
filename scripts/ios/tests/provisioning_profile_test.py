@@ -118,9 +118,11 @@ class SigningEntitlementsTest(unittest.TestCase):
         other = "dev.example.fandhe"
         p = profile(app_id=f"{TEAM}.{other}")
         p["Entitlements"]["com.apple.developer.icloud-container-identifiers"] = ["*"]
+        p["Entitlements"]["x.nested"] = {}
         wanted = {
             "keychain-access-groups": [f"{TEAM}.{BUNDLE}", f"{TEAM}.*", f"{TEAM}.{BUNDLE}.shared"],
             "com.apple.developer.icloud-container-identifiers": [f"iCloud.{BUNDLE}"],
+            "x.nested": {"id": f"{TEAM}.{BUNDLE}"},
         }
         ents, problem = pp.signing_entitlements(p, other, wanted, BUNDLE)
         self.assertIsNone(problem)
@@ -129,6 +131,7 @@ class SigningEntitlementsTest(unittest.TestCase):
             ents["keychain-access-groups"], [f"{TEAM}.{other}", f"{TEAM}.*", f"{TEAM}.{BUNDLE}.shared"]
         )
         self.assertEqual(ents["com.apple.developer.icloud-container-identifiers"], [f"iCloud.{other}"])
+        self.assertEqual(ents["x.nested"], {"id": f"{TEAM}.{BUNDLE}"})
 
     def test_other_bundle_id_stops(self):
         self.assertEqual(
@@ -222,6 +225,15 @@ class CliTest(unittest.TestCase):
             with self.subTest(decoded=decoded.name, wanted=wanted.name):
                 self.assertEqual(
                     self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE), (1, reason)
+                )
+
+    def test_entitlements_mode_reports_wrong_arg_count(self):
+        good = Path(self.tmp.name) / "good.plist"
+        good.write_bytes(plistlib.dumps(profile()))
+        for extra in ((), (BUNDLE, "extra")):
+            with self.subTest(extra=extra):
+                self.assertEqual(
+                    self.run_cli("entitlements", str(good), BUNDLE, str(good), *extra), (1, "REASON:usage")
                 )
 
     def test_check_accepts_wildcard(self):

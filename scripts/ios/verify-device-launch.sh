@@ -825,6 +825,9 @@ phase_sign() {
       REASON:unreadable-entitlements)
         fail "${declared_entitlements} が読めません（壊れています）。scripts/build/gen-gallery.sh で作り直してください。"
         ;;
+      REASON:usage)
+        fail "provisioning_profile.py entitlements への引数の数が違います（本スクリプトの不具合）。"
+        ;;
       REASON:missing-entitlements:*)
         fail "機能が使う entitlements がプロビジョニングプロファイルにありません（${entitlements_output#REASON:missing-entitlements:}）。
   ワイルドカードの App ID はこれらを持てません。bundle id ${bundle_id} の App ID で作ったプロファイルを使ってください。"
