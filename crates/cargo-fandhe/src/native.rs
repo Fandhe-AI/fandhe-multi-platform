@@ -72,6 +72,9 @@ pub(crate) const WEB_MANIFEST_PATH: &str = "web/manifest.webmanifest";
 pub(crate) const APP_GROUPS_KEY: &str = "com.apple.security.application-groups";
 /// iOS の Info.plist の App Group の表（記号名 → 正式 ID）のキー。
 pub(crate) const APP_GROUPS_PLIST_KEY: &str = "FandheAppGroups";
+pub(crate) const ICLOUD_CONTAINERS_KEY: &str = "com.apple.developer.icloud-container-identifiers";
+/// iOS・macOS の Info.plist の iCloud コンテナの表（記号名 → 正式 ID）のキー。
+pub(crate) const ICLOUD_CONTAINERS_PLIST_KEY: &str = "FandheICloudContainers";
 
 /// 生成結果。`files` のキーは `gen_dir` からの相対パス（区切りは `/`）。
 #[derive(Debug)]
@@ -95,6 +98,8 @@ Android を対象にするなら `[lib]` の `crate-type` に \"cdylib\" を足�
 pub(crate) struct AppConfig {
     /// App Group を使う機能があるときだけ必須。`com.example` のようなドット区切り。
     app_group_prefix: Option<String>,
+    /// iCloud コンテナを使う機能があるときだけ必須。App Group の接頭辞と同じ形。
+    icloud_container_prefix: Option<String>,
     #[serde(default)]
     ios: OsConfig,
     #[serde(default)]
@@ -379,9 +384,12 @@ impl AppConfig {
                 .map_err(|e| vec![format!("[package.metadata.fandhe-app]: {e}")])?
         };
         let mut errs = Vec::new();
-        if let Some(p) = &cfg.app_group_prefix {
-            if !is_reverse_dns(p) {
-                errs.push(format!("fandhe-app.app-group-prefix: `{p}` はドット区切り（2 セグメント以上）の英数字とハイフンにし、各セグメントは英数字で始めてください"));
+        for (key, p) in [
+            ("app-group-prefix", &cfg.app_group_prefix),
+            ("icloud-container-prefix", &cfg.icloud_container_prefix),
+        ] {
+            if let Some(p) = p.as_ref().filter(|p| !is_reverse_dns(p)) {
+                errs.push(format!("fandhe-app.{key}: `{p}` はドット区切り（2 セグメント以上）の英数字とハイフンにし、各セグメントは英数字で始めてください"));
             }
         }
         if let Some(b) = &cfg.ios.bundle_id {
@@ -836,6 +844,7 @@ struct AppleCtx<'a> {
     concrete_exe: Option<&'a str>,
     cfg: &'a OsConfig,
     prefix: Option<&'a str>,
+    icloud_prefix: Option<&'a str>,
     /// この OS に到達した (id, 宣言)。説明文が無いときに要求元の機能を示す。
     found: &'a [&'a Found],
 }
@@ -930,6 +939,26 @@ impl AppleCtx<'_> {
             .iter()
             .map(|g| (g.clone(), Value::String(group_id(self.os, prefix, g))));
         Some((APP_GROUPS_PLIST_KEY.into(), Value::Object(t.collect())))
+    }
+
+    /// iCloud コンテナの記号名 → 正式 ID（`iCloud.<prefix>.<名>`）。ID は iOS・macOS とも同じ形で
+    /// Xcode の変数を含まないため、entitlements と両 OS の Info.plist の表に同じ値を出す。
+    /// 記号名があって接頭辞が無いときはエラーを積んで空を返す。
+    fn icloud_ids(&self, names: &BTreeSet<String>, errs: &mut Vec<String>) -> Map<String, Value> {
+        if names.is_empty() {
+            return Map::new();
+        }
+        let Some(prefix) = self.icloud_prefix else {
+            errs.push(format!(
+                "{}: icloud-containers を使う機能があります。[package.metadata.fandhe-app] に icloud-container-prefix を書いてください",
+                self.os
+            ));
+            return Map::new();
+        };
+        names
+            .iter()
+            .map(|n| (n.clone(), Value::String(format!("iCloud.{prefix}.{n}"))))
+            .collect()
     }
 }
 
@@ -1128,6 +1157,13 @@ fn apple_files(
     let mut base = base;
     base.extend(ctx.cfg.app_keys());
     base.extend(ctx.app_group_table(&m.app_groups));
+    let icloud = ctx.icloud_ids(&m.icloud_containers, &mut local);
+    if !icloud.is_empty() {
+        base.insert(
+            ICLOUD_CONTAINERS_PLIST_KEY.into(),
+            Value::Object(icloud.clone()),
+        );
+    }
     let mut plist = ctx.plist(base, &m.usage_descriptions, &m.info_plist, &mut local);
     plist = append_app(plist, &ctx.cfg.info_plist, os, "info-plist", &mut local);
     if let Some(exe) = ctx.concrete_exe {
@@ -1139,7 +1175,11 @@ fn apple_files(
             local.push(format!("{os}: 確定値の Info.plist に Xcode の変数 {x} が残ります（機能の宣言・アプリの追記の info-plist を確定値にしてください）"));
         }
     }
-    let ent = ctx.entitlements(&m.entitlements, &m.app_groups, os, &mut local);
+    let mut ent = ctx.entitlements(&m.entitlements, &m.app_groups, os, &mut local);
+    if !icloud.is_empty() {
+        let ids = icloud.into_iter().map(|(_, id)| id).collect();
+        ent.insert(ICLOUD_CONTAINERS_KEY.into(), Value::Array(ids));
+    }
     let ent = append_app(ent, &ctx.cfg.entitlements, os, "entitlements", &mut local);
     let mut outs = vec![(format!("{os}/Info.plist"), plist_doc(&plist, "Info.plist"))];
     if !ent.is_empty() {
@@ -1332,6 +1372,7 @@ pub(crate) fn render_for(
             concrete_exe: concrete.then(|| app.bins[0].as_str()),
             cfg: if os == "ios" { &cfg.ios } else { &cfg.macos },
             prefix: cfg.app_group_prefix.as_deref(),
+            icloud_prefix: cfg.icloud_container_prefix.as_deref(),
             found: set,
         };
         apple_files(&ctx, base, &m, &mut files, &mut errs);
@@ -2127,6 +2168,8 @@ mod tests {
             json!({"ios": {"usage-descriptions": {"Camera": "a"}}}),
             json!({"app-group-prefix": "com"}),
             json!({"app-group-prefix": "com.x y"}),
+            json!({"icloud-container-prefix": "com"}),
+            json!({"icloud-container-prefix": "iCloud.com.x y"}),
             json!({"ios": {"bundle-id": "com"}}),
             json!({"ios": {"bundle-id": "com.a b"}}),
             json!({"ios": {"bundle-id": "-com.example"}}),
@@ -2248,6 +2291,36 @@ mod tests {
             "{p}"
         );
         assert!(!files["macos/Info.plist"].contains("FandheAppGroups"));
+    }
+
+    #[test]
+    fn icloud_containers_need_prefix_and_expand_on_both_os() {
+        let f = found(json!({"id": "c", "ios": {"icloud-containers": ["notes"]},
+            "macos": {"icloud-containers": ["notes"]}}));
+        let ios = json!({"bundle-id": BID});
+        let e = err(render(&[], &[&f], &[], &cfg(json!({"ios": ios})), &app()));
+        assert!(e.contains("icloud-container-prefix"), "{e}");
+        let c = cfg(json!({"icloud-container-prefix": "com.fandhe", "ios": ios}));
+        let files = render(&[], &[&f], &[&f], &c, &app()).unwrap();
+        // ID は両 OS で同じ形。entitlements と、実行時に引く Info.plist の表に同じ値が出る。
+        for os in ["ios", "macos"] {
+            let ent = &files[&format!("{os}/App.entitlements")];
+            assert!(
+                ent.contains(&format!("<key>{ICLOUD_CONTAINERS_KEY}</key>"))
+                    && ent.contains("<string>iCloud.com.fandhe.notes</string>"),
+                "{ent}"
+            );
+            let p = &files[&format!("{os}/Info.plist")];
+            assert!(
+                p.contains("<key>FandheICloudContainers</key>")
+                    && p.contains("<key>notes</key>")
+                    && p.contains("<string>iCloud.com.fandhe.notes</string>"),
+                "{p}"
+            );
+        }
+        // 使う機能が無ければ接頭辞があっても出さない。
+        let files = render(&[], &[], &[], &c, &app()).unwrap();
+        assert!(files.values().all(|v| !v.contains("iCloud.")));
     }
 
     #[test]
@@ -2555,8 +2628,10 @@ mod tests {
         };
         let e = bad(json!({"info-plist": {"K": "a\nb"}}));
         assert!(e.contains("制御文字"), "{e}");
-        let e = bad(json!({"entitlements": {APP_GROUPS_KEY: ["g"]}}));
-        assert!(e.contains("から生成されるため"), "{e}");
+        for k in [APP_GROUPS_KEY, ICLOUD_CONTAINERS_KEY] {
+            let e = bad(json!({"entitlements": {k: ["g"]}}));
+            assert!(e.contains("から生成されるため"), "{k}: {e}");
+        }
         // 説明文は文字列で、空白だけでない（`usage-descriptions` と同じ基準。修飾子つきも）。
         for v in [json!("  "), json!(3), json!(["a"])] {
             for k in ["NSFaceIDUsageDescription", "NSFaceIDUsageDescription~ipad"] {

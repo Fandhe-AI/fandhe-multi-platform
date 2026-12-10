@@ -11,6 +11,8 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use crate::native::{APP_GROUPS_KEY, ICLOUD_CONTAINERS_KEY};
+
 /// 1 機能の宣言（`[package.metadata.fandhe]`）。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -66,6 +68,9 @@ pub struct Apple {
     /// App Group の記号名。生成時に OS ごとの正式 ID へ展開する。
     #[serde(default)]
     pub app_groups: Vec<String>,
+    /// iCloud コンテナの記号名。生成時に `iCloud.<icloud-container-prefix>.<名>` へ展開する。
+    #[serde(default)]
+    pub icloud_containers: Vec<String>,
     /// 説明文以外の任意の Info.plist キー。
     #[serde(default)]
     pub info_plist: Map<String, Value>,
@@ -194,7 +199,10 @@ pub(crate) fn entitlements_problems(field: &str, m: &Map<String, Value>) -> Vec<
     c.entitlements(
         field,
         m,
-        "App Group は機能の宣言の `app-groups` と `fandhe-app.app-group-prefix` から生成されるため、ここには書けません",
+        [
+            "App Group は機能の宣言の `app-groups` と `fandhe-app.app-group-prefix` から生成されるため、ここには書けません",
+            "iCloud コンテナは機能の宣言の `icloud-containers` と `fandhe-app.icloud-container-prefix` から生成されるため、ここには書けません",
+        ],
     );
     c.0
 }
@@ -573,12 +581,13 @@ impl Ctx {
             );
         }
     }
-    fn app_groups(&mut self, field: &str, groups: &[String]) {
-        for (i, g) in groups.iter().enumerate() {
+    /// 生成時に正式 ID へ展開する記号名（`app-groups`・`icloud-containers`）。`full` は拒否する正式 ID の目印。
+    fn symbols(&mut self, field: &str, names: &[String], full: &str) {
+        for (i, g) in names.iter().enumerate() {
             self.check(
                 is_kebab(g),
                 &format!("{field}[{i}]"),
-                format!("`{g}` は記号名（小文字英数字とハイフン）にしてください。`group.`・`$`・`.` を含む正式 ID は生成時に展開します"),
+                format!("`{g}` は記号名（小文字英数字とハイフン）にしてください。{full} を含む正式 ID は生成時に展開します"),
             );
         }
     }
@@ -596,14 +605,16 @@ impl Ctx {
             );
         }
     }
-    /// `group_hint` は App Group を直接書いたときの誘導文（機能の宣言とアプリの追記で書き先が違う）。
-    fn entitlements(&mut self, field: &str, m: &Map<String, Value>, group_hint: &str) {
+    /// `hints` は生成側が組み立てるキー（App Group・iCloud コンテナの順）を直接書いたときの誘導文
+    /// （機能の宣言とアプリの追記で書き先が違う）。
+    fn entitlements(&mut self, field: &str, m: &Map<String, Value>, hints: [&str; 2]) {
         for (k, v) in m {
-            self.check(
-                k != "com.apple.security.application-groups",
-                &format!("{field}.{k}"),
-                group_hint,
-            );
+            for (key, hint) in [APP_GROUPS_KEY, ICLOUD_CONTAINERS_KEY]
+                .into_iter()
+                .zip(hints)
+            {
+                self.check(k != key, &format!("{field}.{k}"), hint);
+            }
             self.check(
                 no_ctrl(k) && json_no_ctrl(v),
                 &format!("{field}.{k}"),
@@ -795,15 +806,25 @@ fn is_ext(s: &str) -> bool {
         .is_some_and(|e| !e.is_empty() && e.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9')))
 }
 
+const GROUP_ID_MARKS: &str = "`group.`・`$`・`.`";
+
 fn validate_apple(c: &mut Ctx, os: &str, a: &Apple) {
     c.usage_descriptions(&format!("{os}.usage-descriptions"), &a.usage_descriptions);
     c.idents(&format!("{os}.frameworks"), &a.frameworks);
-    c.app_groups(&format!("{os}.app-groups"), &a.app_groups);
+    c.symbols(&format!("{os}.app-groups"), &a.app_groups, GROUP_ID_MARKS);
+    c.symbols(
+        &format!("{os}.icloud-containers"),
+        &a.icloud_containers,
+        "`iCloud.`・`.`",
+    );
     c.plist(&format!("{os}.info-plist"), &a.info_plist);
     c.entitlements(
         &format!("{os}.entitlements"),
         &a.entitlements,
-        "App Group は `app-groups` に記号名で書いてください",
+        [
+            "App Group は `app-groups` に記号名で書いてください",
+            "iCloud コンテナは `icloud-containers` に記号名で書いてください",
+        ],
     );
     c.dup(
         &format!("{os}.extensions"),
@@ -834,12 +855,15 @@ fn validate_apple(c: &mut Ctx, os: &str, a: &Apple) {
         c.paths(&format!("{p}.sources"), &e.sources);
         c.usage_descriptions(&format!("{p}.usage-descriptions"), &e.usage_descriptions);
         c.idents(&format!("{p}.frameworks"), &e.frameworks);
-        c.app_groups(&format!("{p}.app-groups"), &e.app_groups);
+        c.symbols(&format!("{p}.app-groups"), &e.app_groups, GROUP_ID_MARKS);
         c.plist(&format!("{p}.info-plist"), &e.info_plist);
         c.entitlements(
             &format!("{p}.entitlements"),
             &e.entitlements,
-            "App Group は `app-groups` に記号名で書いてください",
+            [
+                "App Group は `app-groups` に記号名で書いてください",
+                "iCloud コンテナは本体の `icloud-containers` に記号名で書いてください（拡張には出しません）",
+            ],
         );
         c.check(
             e.info_plist.contains_key("NSExtension"),

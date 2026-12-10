@@ -28,6 +28,7 @@ pub struct AppleMerged {
     pub usage_descriptions: BTreeSet<String>,
     pub frameworks: BTreeSet<String>,
     pub app_groups: BTreeSet<String>,
+    pub icloud_containers: BTreeSet<String>,
     pub entitlements: Map<String, Value>,
     pub info_plist: Map<String, Value>,
     pub extensions: BTreeMap<String, Extension>,
@@ -251,6 +252,8 @@ pub fn merge(decls: &[(&str, &Declaration)]) -> Result<Merged, Vec<MergeError>> 
                 .extend(a.usage_descriptions.iter().cloned());
             dst.frameworks.extend(a.frameworks.iter().cloned());
             dst.app_groups.extend(a.app_groups.iter().cloned());
+            dst.icloud_containers
+                .extend(a.icloud_containers.iter().cloned());
             for (kind, from, into) in [
                 ("entitlements", &a.entitlements, &mut dst.entitlements),
                 ("info-plist", &a.info_plist, &mut dst.info_plist),
