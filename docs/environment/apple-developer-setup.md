@@ -3,7 +3,9 @@
 ## 1. 目的・spec 対応
 
 - **対応 Issue**: #12（chore(env): TASK-18.2 Apple Developer Program 登録・証明書・プロビジョニングプロファイル取得）
-- **spec 対応**: REQ-18（開発環境整備、`docs/spec/archive/04-requirements.pre-behavior.md` L225-236）/ TASK-18.2（`docs/spec/05-tasks.md` L518-523）/ M1（`docs/spec/06-roadmap.md`）
+- **spec 対応**: REQ-18（開発環境整備、`docs/spec/archive/04-requirements.pre-behavior.md` L225-236）/
+  TASK-18.2（`docs/spec/05-tasks.md` L518-523）/ M1（`docs/spec/06-roadmap.md`）。
+  登録後に開発機でやること（3-7）は REQ-21 / TASK-21.6
 - **本タスクの性質**: Apple Developer Program の登録・証明書発行・プロビジョニングプロファイル発行そのものは
   Apple アカウント保有者（人間）でなければ実行できない外部手続きである。本ドキュメントは
   CLAUDE.md の規約（「実機・証明書・外部手続きが必要なタスクは『人間担当』としてユーザーへ明示的に依頼する」）
@@ -90,13 +92,26 @@
   シークレットストアに保管し、リポジトリ・CI 設定に一切含めない。
 - 保管はローカルのキーチェーン、CI では GitHub Secrets 経由のみとする（7 章）。
 
+### 3-7. 開発機でのサインイン（登録後）
+
+有料の会員になった後、署名ビルドを行う開発機ごとに一度行う。
+
+1. Xcode → Settings → Accounts で、会員の Apple ID を追加する。
+2. 追加したアカウントのチーム一覧に、会員のチーム（Personal Team ではない方）が出ることを確かめる。
+3. 署名するスクリプトへは Team ID を環境変数 `FANDHE_DEVELOPMENT_TEAM` で渡す
+   （例: `scripts/apple/build-macos-widget-host.sh`）。`project.yml`・スクリプト・文書には書かない。
+4. 証明書とプロファイルは Xcode の Automatic Signing（`-allowProvisioningUpdates`）に作らせてよい。
+   手で発行する場合は 3-4・3-5 に従う。
+
+ストアへ提出するときの手入力（App Store Connect のアプリ登録など）は #1213（提出）側で扱い、本書では扱わない。
+
 ## 4. 完了チェックリスト（Issue #12 受け入れ条件との対応）
 
 `docs/spec/archive/04-requirements.pre-behavior.md` L231（REQ-18 受け入れ基準）と `docs/spec/06-roadmap.md`（M1 完了基準）の
 該当項目に 1 対 1 で対応する。
 
 | チェック項目 | 対応する spec 記述 |
-|---|---|
+| --- | --- |
 | [ ] Apple Developer Program の登録が完了している（審査通過済み） | REQ-18 受け入れ基準「Apple Developer Program の登録・証明書・プロビジョニングプロファイルを取得する」/ M1 完了基準 |
 | [ ] Apple Developer アカウントの年会費支払いが完了している | 同上 |
 | [ ] App ID（Bundle Identifier）を登録済みである | 同上（証明書一式の前提） |
