@@ -2467,13 +2467,15 @@ fn ios_build_sequence_for_gallery() {
             env: vec![],
         })
     );
-    // 到達した機能の拡張（live-activity・home-widget）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
+    // 到達した機能の拡張（live-activity・home-widget・share-receive）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
     assert_eq!(
         spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
         [
             "cargo",
             "swiftc",
             "swiftc",
+            "swiftc",
+            "codesign-extension",
             "codesign-extension",
             "codesign-extension",
             "codesign"
@@ -2546,6 +2548,8 @@ fn ios_run_installs_and_launches_on_the_booted_simulator() {
             "cargo",
             "swiftc",
             "swiftc",
+            "swiftc",
+            "codesign-extension",
             "codesign-extension",
             "codesign-extension",
             "codesign",
@@ -3387,7 +3391,7 @@ fn profile_plist(app_id: &str, extra: &str) -> String {
     )
 }
 
-const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n\t\t<key>com.apple.security.application-groups</key>\n\t\t<array>\n\t\t\t<string>group.com.fandhe.widget</string>\n\t\t</array>\n";
+const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n\t\t<key>com.apple.security.application-groups</key>\n\t\t<array>\n\t\t\t<string>group.com.fandhe.share</string>\n\t\t\t<string>group.com.fandhe.widget</string>\n\t\t</array>\n";
 
 fn device_opts(action: Action) -> Options {
     Options {

@@ -137,7 +137,8 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert!(m.ios.frameworks.contains("AVFoundation"));
     assert!(m.ios.frameworks.contains("WidgetKit"));
     assert_eq!(m.ios.frameworks.len(), 3);
-    assert_eq!(m.ios.extensions.len(), 1);
+    // share-receive の Share Extension（iOS）と home-widget の Widget Extension（iOS・macOS）。
+    assert_eq!(m.ios.extensions.len(), 2);
     assert_eq!(m.macos.extensions.len(), 1);
     assert!(m.macos.info_plist.contains_key("NSServices"));
     assert_eq!(m.android.features.len(), 4);
@@ -147,7 +148,7 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert_eq!(m.android.gradle.len(), 1);
     assert!(m.android.permissions.contains_key("android.permission.NFC"));
     assert!(!m.windows_identity);
-    // 拡張の取り込み元は OS の所属を保持する（home-widget は macOS・iOS の両方）。
+    // 拡張の取り込み元は OS の所属を保持する（home-widget は macOS・iOS、share-receive は iOS）。
     for os in ["macos", "ios"] {
         assert!(m.extension_sources.iter().any(|(_, o, _, _)| o == os));
     }

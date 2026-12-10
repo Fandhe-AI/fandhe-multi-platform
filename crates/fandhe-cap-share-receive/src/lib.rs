@@ -4,7 +4,8 @@
 //! 保持し、画面が読めるようにする」ところまで。画像・ファイル・複数件・件名は扱わない
 //! （対応表 `docs/device/capabilities/share-receive.json` 参照）。契約（本ファイル）、
 //! 画面向け effect ドライバ（`driver`: [`share_receive_show_effect`]。画面の状態型を参照してよいのは `driver` だけ）、Android（`android` mod と
-//! `android/java/` の Java）、macOS（`macos` mod と `macos/*.m`）、Web（`web` mod）、宣言（`Cargo.toml` の
+//! `android/java/` の Java）、macOS（`macos` mod と `macos/*.m`）、iOS（`ios` mod と `ios/` の ObjC・Share Extension）、
+//! Web（`web` mod）、宣言（`Cargo.toml` の
 //! `[package.metadata.fandhe]`）を 1 crate に集める。利用者のアプリはこの crate を依存に
 //! 足すだけで受け取れる（`docs/architecture/consumer-app-structure.md` §2・§5）。
 //!
@@ -18,14 +19,14 @@
 //!
 //! # 対象 OS
 //!
-//! Android・macOS・Web。iOS は App Group と拡張が要り有料登録後の #1211、Windows は対象外。
-//! これらの OS では [`UnsupportedShareReceive`] 固定で、画面には「未対応」と出る。
+//! Android・macOS・iOS・Web。Windows ほかは [`UnsupportedShareReceive`] 固定で、画面には「未対応」と出る。
+//! iOS も Share Extension を同梱していない成果物では `Unsupported`（`ios` mod）。
 //!
 //! # 契約（各 OS 実装・呼び出し元が守る不変条件）
 //!
 //! - **結果は 3 種**: 受理（[`ShareSnapshot::last`] が更新される）、拒否（[`ShareSnapshot::rejected`]
 //!   と [`ShareSnapshot::seq`] だけが増え、`last` は変わらない）、未受信（`last == None`。通常の
-//!   起動であり失敗ではない）。非対応 OS は `Err(Unsupported)`
+//!   起動であり失敗ではない）。非対応 OS は `Err(Unsupported)`、受け口を読めないときは `Err(Unavailable)`
 //! - **キャンセル・正常終了・失敗の三値**（`device-bridge-contracts.md` 10）: 受信は OS からの
 //!   push で、利用者のキャンセル操作も権限ダイアログも無い。検査で弾いたものは失敗ではなく
 //!   件数として報告し、弾いた中身は保持も表示もしない
@@ -43,6 +44,14 @@
 //! - macOS: Info.plist の `NSServices` によるサービスメニューと
 //!   `NSApp.servicesProvider`。`.app` 化して LaunchServices に登録した場合だけ届く
 //! - Android: `ACTION_SEND` + `EXTRA_TEXT`
+//! - iOS: Share Extension が App Group の共有コンテナに置き、本体がポーリングで読む（宣言は `ios.app-groups` と
+//!   `ios.extensions`。拡張は本体を開けないため、利用者が本体へ戻ったときに届く）。配送の契約は次のとおり
+//!   - 保存: 拡張は共有コンテナの決まった 1 ファイルへ原子的に上書きする（最新 1 件だけが残る。本体へ戻る前に
+//!     重ねて共有した分は最後の 1 件だけ届き、`seq` にも数えない）
+//!   - 直列化: 本体の取り出し・読み取り・削除・受理はプロセス内で 1 つずつ（`ios` mod の `take`）
+//!   - 保存の失敗: 拡張はコンテナの取得・作成・書き込みに失敗したら共有を完了させず、エラーで閉じる（共有元に失敗が見える）
+//!   - 読み取りの失敗: 本体は `Err(Unavailable)` を返し、取り出した分を残して次回に読み直す。
+//!     画面は「読めない」と出し（未受信の表示とは分ける）、次に読めたら通常の表示へ戻る（`driver`）
 //! - Web: manifest の `share_target`（GET）。宣言は本 crate の `web.manifest`。下の「Web（wasm32）」
 //!
 //! # Web（wasm32）
@@ -77,20 +86,26 @@
 //! 守る: 1 プロセス内の受信順、不正な入力を表示しない、判定と更新を同じ lock の内側で行うこと、
 //! 嘘の成功の禁止。
 //! 守らない: ポーリング間隔内に連続して届いた場合に最後の 1 件だけ表示されること（受信回数は
-//! [`ShareSnapshot::seq`] 上で失われない）、複数プロセス間、OS 側の登録反映の遅れ、
+//! [`ShareSnapshot::seq`] 上で失われない）、iOS で本体が読む前に重ねて共有された分（最後の 1 件だけが残り、
+//! `seq` にも数えない）、複数プロセス間、OS 側の登録反映の遅れ、
 //! 表示の一時的な遅れ。
 
-// unsafe は Android の JNI 実体と macOS の FFI だけに閉じる（`FORBID_EXEMPT_CRATES`、
+// unsafe は Android の JNI 実体と macOS・iOS の FFI だけに閉じる（`FORBID_EXEMPT_CRATES`、
 // `docs/architecture/unsafe-audit.md`）。それ以外の OS では禁止を保つ。
 #![cfg_attr(
-    not(any(target_os = "android", target_os = "macos")),
+    not(any(target_os = "android", target_os = "macos", target_os = "ios")),
     forbid(unsafe_code)
 )]
-#![cfg_attr(any(target_os = "android", target_os = "macos"), deny(unsafe_code))]
+#![cfg_attr(
+    any(target_os = "android", target_os = "macos", target_os = "ios"),
+    deny(unsafe_code)
+)]
 
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod android;
+#[cfg(any(target_os = "ios", all(test, unix)))]
+mod ios;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -115,11 +130,14 @@ pub enum ShareReceiveError {
     /// 現在のプラットフォームでは共有の受け取りを提供できない。
     #[error("このプラットフォームでは共有の受け取りは未対応です")]
     Unsupported,
+    /// 受け口を読めない（iOS の共有コンテナの列挙・読み取り・削除の失敗）。未受信とは区別する。
+    #[error("共有の受け口を読めません")]
+    Unavailable,
 }
 
 /// 受信時刻（UNIX ms）。エポック前なら 0。表示用の壁時計で、経過時間の計測には使わない。
-/// Android・macOS の受信口が使う。
-#[cfg(any(target_os = "android", target_os = "macos"))]
+/// Android・macOS・iOS の受信口が使う。
+#[cfg(any(target_os = "android", target_os = "macos", target_os = "ios"))]
 pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -244,7 +262,8 @@ impl ShareReceive for UnsupportedShareReceive {
     }
 }
 
-/// 現在の OS の実装（macOS はサービスメニュー、Android は JNI 受け口、Web は `share_target` のクエリ、他は `Unsupported` 固定）。
+/// 現在の OS の実装（macOS はサービスメニュー、Android は JNI 受け口、iOS は Share Extension の共有コンテナ、
+/// Web は `share_target` のクエリ、他は `Unsupported` 固定）。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 pub fn platform_share_receive() -> &'static dyn ShareReceive {
     #[cfg(target_os = "macos")]
@@ -255,11 +274,20 @@ pub fn platform_share_receive() -> &'static dyn ShareReceive {
     {
         android::implementation()
     }
+    #[cfg(target_os = "ios")]
+    {
+        &ios::IosShareReceive
+    }
     #[cfg(target_arch = "wasm32")]
     {
         &web::WebShareReceive
     }
-    #[cfg(not(any(target_os = "macos", target_os = "android", target_arch = "wasm32")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "android",
+        target_os = "ios",
+        target_arch = "wasm32"
+    )))]
     {
         &UnsupportedShareReceive
     }
