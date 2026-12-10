@@ -4,6 +4,8 @@
 use fandhe_platform_apple::build::{compile_objc, target_is_ios, target_is_macos};
 
 fn main() {
+    // macOS・iOS の .m が共有するヘッダ（compile_objc は .m だけを見張る）。
+    println!("cargo:rerun-if-changed=apple/fandhe_wifi_net.h");
     if target_is_macos() {
         compile_objc(
             "macos/fandhe_macos_wifi_info.m",

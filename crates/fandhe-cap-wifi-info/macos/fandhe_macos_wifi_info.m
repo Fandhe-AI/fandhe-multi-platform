@@ -35,13 +35,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FANDHE_SSID_MAX 32
-
-typedef struct {
-    uint8_t ssid[FANDHE_SSID_MAX];
-    int32_t ssid_len;
-    int32_t rssi;
-} FandheWifiNet;
+#include "../apple/fandhe_wifi_net.h"
 
 // 位置情報の許可の応答を 1 回だけ受ける要求ごとの待ち合わせ。manager と delegate の寿命をここに閉じる。
 @interface FandheWifiAuthWaiter : NSObject <CLLocationManagerDelegate>
@@ -77,15 +71,10 @@ typedef struct {
 
 @end
 
-// SSID の生バイトを書く。nil・32 バイト超は ssid_len = -1。
+// SSID と電波強度を書く。SSID の規則は `FandheWifiNetSetSsid`。
 static void FandheFillNet(FandheWifiNet *out, NSData *ssidData, NSInteger rssi) {
     memset(out, 0, sizeof(*out));
-    if (ssidData != nil && ssidData.length <= FANDHE_SSID_MAX) {
-        out->ssid_len = (int32_t)ssidData.length;
-        memcpy(out->ssid, ssidData.bytes, ssidData.length);
-    } else {
-        out->ssid_len = -1;
-    }
+    FandheWifiNetSetSsid(out, ssidData != nil, ssidData.bytes, ssidData.length);
     if (rssi > INT32_MAX) {
         rssi = INT32_MAX;
     } else if (rssi < INT32_MIN) {
@@ -177,4 +166,10 @@ int32_t fandhe_macos_wifi_info_read(FandheWifiNet *current, int32_t *has_current
         *nearby_len = n;
         return 0;
     }
+}
+
+// `FandheWifiNetSetSsid` をホストの試験から呼ぶ口（`src/macos.rs` の試験だけが使う。OS には触れない）。
+void fandhe_macos_wifi_set_ssid_for_test(FandheWifiNet *out, int32_t present, const uint8_t *bytes,
+                                         size_t len) {
+    FandheWifiNetSetSsid(out, present, bytes, len);
 }

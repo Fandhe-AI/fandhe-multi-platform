@@ -7,7 +7,7 @@
 // `crates/fandhe-cap-wifi-info/src/ios.rs` から C ABI 経由で呼ばれる。`build.rs` が iOS 分岐でコンパイルする。
 //
 // 契約:
-//   FandheWifiNet は macOS 版（`macos/fandhe_macos_wifi_info.m`）と同じ配置。
+//   FandheWifiNet は `apple/fandhe_wifi_net.h`（macOS 版と共有）。
 //   fandhe_ios_wifi_info_read(current, has_current)
 //     ワーカースレッドから呼ぶブロッキング関数（main thread で呼ぶと 5）。許可ダイアログと fetchCurrent の
 //     応答を待つ間は戻らない（期限を持たない）。
@@ -25,13 +25,8 @@
 #include <stdint.h>
 #include <TargetConditionals.h>
 
-#define FANDHE_SSID_MAX 32
+#include "../apple/fandhe_wifi_net.h"
 
-typedef struct {
-    uint8_t ssid[FANDHE_SSID_MAX];
-    int32_t ssid_len;
-    int32_t rssi;
-} FandheWifiNet;
 
 // 位置情報の許可の応答を 1 回だけ受ける要求ごとの待ち合わせ。manager と delegate の寿命をここに閉じる。
 @interface FandheIosWifiAuthWaiter : NSObject <CLLocationManagerDelegate>
@@ -122,12 +117,7 @@ int32_t fandhe_ios_wifi_info_read(FandheWifiNet *current, int32_t *has_current) 
             return 0;
         }
         memset(current, 0, sizeof(*current));
-        if (ssid != nil && ssid.length <= FANDHE_SSID_MAX) {
-            current->ssid_len = (int32_t)ssid.length;
-            memcpy(current->ssid, ssid.bytes, ssid.length);
-        } else {
-            current->ssid_len = -1;
-        }
+        FandheWifiNetSetSsid(current, ssid != nil, ssid.bytes, ssid.length);
         *has_current = 1;
         return 0;
 #endif

@@ -197,6 +197,37 @@ mod tests {
         assert_eq!(n.rssi_dbm, Some(-50));
     }
 
+    /// `.m` 共有の `FandheWifiNetSetSsid`（`apple/fandhe_wifi_net.h`）を実物で呼ぶ。空の NSData は
+    /// bytes が NULL になり得るため、長さ 0 は NULL のまま渡して 0 バイトの SSID になることを見る。
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[allow(unsafe_code)]
+    fn shared_ssid_writer_handles_empty_null_and_bounds() {
+        unsafe extern "C" {
+            fn fandhe_macos_wifi_set_ssid_for_test(
+                out: *mut RawNet,
+                present: i32,
+                bytes: *const u8,
+                len: usize,
+            );
+        }
+        let set = |present: i32, bytes: *const u8, len: usize| {
+            let mut n = ZERO_NET;
+            n.ssid_len = 99;
+            // SAFETY: `n` は有効な排他領域、`bytes` は NULL か `len` バイト以上有効。C 側は保持しない。
+            unsafe { fandhe_macos_wifi_set_ssid_for_test(&mut n, present, bytes, len) };
+            n
+        };
+        let long = [b'a'; 33];
+        assert_eq!(set(1, std::ptr::null(), 0).ssid_len, 0);
+        assert_eq!(net_from_raw(&set(1, std::ptr::null(), 0)).ssid, None);
+        assert_eq!(set(0, std::ptr::null(), 0).ssid_len, -1);
+        assert_eq!(set(1, std::ptr::null(), 3).ssid_len, -1);
+        assert_eq!(set(1, long.as_ptr(), 33).ssid_len, -1);
+        let n = set(1, b"abc".as_ptr(), 3);
+        assert_eq!((n.ssid_len, &n.ssid[..3]), (3, &b"abc"[..]));
+    }
+
     #[test]
     fn zero_rssi_is_unknown_and_bad_utf8_is_hidden() {
         let n = net_from_raw(&raw(&[0xff, 0xfe], 2, 0));
