@@ -21,6 +21,10 @@ pub enum ReadFailure {
     Unsupported,
     /// 内部エラー（固定文言のみ。OS 固有値を持たない）。
     Failed(String),
+    /// 利用者が読み取りを許可していない。
+    PermissionDenied,
+    /// 許可ダイアログの応答待ち。最初の値が届く前と同じく「読み取り中」に戻す。
+    AwaitingPermission,
 }
 
 /// 画面に出す集中モードの状態。
@@ -35,6 +39,8 @@ pub enum FocusView {
     Off,
     /// 非対応。
     Unsupported,
+    /// 読み取りが許可されていない。
+    PermissionDenied,
     /// 失敗。
     Failed(String),
 }
@@ -53,6 +59,8 @@ pub fn apply_read(state: &mut FocusModeStatusShowState, result: Result<bool, Rea
         Ok(false) => FocusView::Off,
         Err(ReadFailure::Unsupported) => FocusView::Unsupported,
         Err(ReadFailure::Failed(m)) => FocusView::Failed(m),
+        Err(ReadFailure::PermissionDenied) => FocusView::PermissionDenied,
+        Err(ReadFailure::AwaitingPermission) => FocusView::Reading,
     };
 }
 
@@ -61,6 +69,10 @@ pub fn status_text(state: &FocusModeStatusShowState) -> String {
     match &state.view {
         FocusView::Reading => "集中モードの状態を読み取っています".to_string(),
         FocusView::Unsupported => "この環境では集中モードの状態を取得できません".to_string(),
+        FocusView::PermissionDenied => {
+            "集中モードの状態の読み取りが許可されていません（設定アプリでこのアプリに許可できます）"
+                .to_string()
+        }
         FocusView::Failed(_) => "集中モード: 不明".to_string(),
         FocusView::On => "集中モード: オン".to_string(),
         FocusView::Off => "集中モード: オフ".to_string(),
@@ -75,8 +87,8 @@ pub fn error_text(state: &FocusModeStatusShowState) -> String {
     }
 }
 
-/// 注記。Android は「おやすみモード」（割り込みフィルタ）、Windows は集中セッションを見る。
-pub const NOTE: &str = "Android ではおやすみモード、Windows では集中セッションの状態を表示します。変更は最大 1 秒ほどで反映されます。";
+/// 注記。Android は「おやすみモード」（割り込みフィルタ）、Windows は集中セッション、iOS は共有された集中モードを見る。
+pub const NOTE: &str = "Android ではおやすみモード、Windows では集中セッション、iOS では集中モード（許可が要ります）の状態を表示します。変更は最大 1 秒ほどで反映されます。";
 
 /// 「集中モードの状態」画面。
 pub fn focus_mode_status_show_screen() -> Screen<FocusModeStatusShowState> {
@@ -116,6 +128,7 @@ mod tests {
         for view in [
             FocusView::Reading,
             FocusView::Unsupported,
+            FocusView::PermissionDenied,
             FocusView::Failed("集中モードの取得".to_string()),
         ] {
             let s = state(view);
@@ -128,6 +141,8 @@ mod tests {
     fn failure_drops_previous_value() {
         for r in [
             Err(ReadFailure::Unsupported),
+            Err(ReadFailure::PermissionDenied),
+            Err(ReadFailure::AwaitingPermission),
             Err(ReadFailure::Failed("集中モードの取得".to_string())),
         ] {
             let mut s = FocusModeStatusShowState::default();

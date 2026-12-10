@@ -10,6 +10,12 @@ pub enum FocusModeStatusError {
     /// `DeviceError::Internal` に相当する。
     #[error("内部エラーが発生しました: focus-mode-status")]
     Internal,
+    /// 利用者が読み取りを許可していない（拒否・制限）。iOS だけが返す。
+    #[error("許可されていません: focus-mode-status")]
+    PermissionDenied,
+    /// 許可ダイアログの応答待ち。iOS だけが返す。
+    #[error("許可の応答を待っています: focus-mode-status")]
+    AwaitingPermission,
 }
 
 #[cfg(test)]
@@ -26,6 +32,14 @@ mod tests {
             (
                 FocusModeStatusError::Internal,
                 "内部エラーが発生しました: focus-mode-status",
+            ),
+            (
+                FocusModeStatusError::PermissionDenied,
+                "許可されていません: focus-mode-status",
+            ),
+            (
+                FocusModeStatusError::AwaitingPermission,
+                "許可の応答を待っています: focus-mode-status",
             ),
         ] {
             assert_eq!(e.to_string(), expected);
