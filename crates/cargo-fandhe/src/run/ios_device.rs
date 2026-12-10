@@ -334,22 +334,18 @@ pub fn device_entitlements(
             match top.entries.iter().find(|p| p.key == e.key) {
                 None => missing.push(e.key),
                 Some(p) => {
-                    if let (APP_GROUPS, Some(have), Some(want)) = (e.key.as_str(), &p.span, &e.span)
-                    {
-                        let have = strings(&ents[have.clone()]);
-                        groups.extend(
-                            strings(&w[want.clone()])
-                                .into_iter()
-                                .filter(|g| !have.contains(g)),
-                        );
-                    }
-                    edits.extend(p.span.clone().zip(e.span.map(|v| {
+                    let want = e.span.map(|v| {
                         w[v].replace(
                             "$(TeamIdentifierPrefix)",
                             &esc_xml(&format!("{}.", team.unwrap_or_default())),
                         )
                         .replace("$(CFBundleIdentifier)", &esc_xml(bundle))
-                    })));
+                    });
+                    if let (APP_GROUPS, Some(have), Some(want)) = (e.key.as_str(), &p.span, &want) {
+                        let have = strings(&ents[have.clone()]);
+                        groups.extend(strings(want).into_iter().filter(|g| !have.contains(g)));
+                    }
+                    edits.extend(p.span.clone().zip(want));
                 }
             }
         }

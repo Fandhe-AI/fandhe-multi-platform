@@ -3948,6 +3948,14 @@ fn device_entitlements_follow_the_profile() {
         out.contains("<key>com.apple.developer.ubiquity-kvstore-identifier</key>\n\t\t<string>T.com.example.app</string>"),
         "{out}"
     );
+    // App Group も置き換えた後の値でプロファイルと比べる。
+    let groups = "\t\t<key>com.apple.security.application-groups</key>\n\t\t<array><string>group.com.example.app</string></array>\n";
+    let wanted = "<plist><dict><key>com.apple.security.application-groups</key><array><string>group.$(CFBundleIdentifier)</string></array></dict></plist>";
+    let out = device_entitlements(&profile_plist("T.*", groups), b, Some(wanted)).expect("通る");
+    assert!(
+        out.contains("<string>group.com.example.app</string>"),
+        "{out}"
+    );
     // 入れ子の dict の中の同名キーは数えない。Entitlements が無ければ止める。
     let nested =
         "<plist><dict><key>Other</key><dict><key>Entitlements</key><dict/></dict></dict></plist>";
