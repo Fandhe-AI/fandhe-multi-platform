@@ -661,6 +661,7 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
   | home-widget | `FandheTextWidget` | `FANDHE_IOS_PROVISIONING_PROFILE_TEXT` | `<bundle-id>.text` |
   | share-receive | `FandheShareExtension` | `FANDHE_IOS_PROVISIONING_PROFILE_SHARE` | `<bundle-id>.share` |
   | live-activity | `FandheLiveActivity` | `FANDHE_IOS_PROVISIONING_PROFILE_LIVEACTIVITY` | `<bundle-id>.liveactivity` |
+  | file-provider | `FandheFileProvider` | `FANDHE_IOS_PROVISIONING_PROFILE_FILEPROVIDER` | `<bundle-id>.fileprovider` |
 
   - 拡張の App ID も Apple Developer で作り、本体と同じ App Group を割り当ててからプロファイルを作ります。
     App Group の ID は `group.<app-group-prefix>.<名前>`（例 `group.com.example.widget`）で、プロファイルに無ければ止まります

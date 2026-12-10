@@ -13,6 +13,21 @@
 
 ## [Unreleased]
 
+### iOS の成果物に File Provider の拡張が入る（#1218）
+
+#### 破壊的変更: `file-provider` を選ぶと iOS で App Group と拡張のプロファイルが要る
+
+- iOS の本体と拡張 `FandheFileProvider` の entitlements に App Group `group.<app-group-prefix>.file-provider` が入る。
+  実機へ入れるには、本体と拡張（`<bundle-id>.fileprovider`）の App ID に App Groups の capability を付けて
+  この App Group を割り当て、プロファイルを作り直す
+- `cargo fandhe run|build --os ios --device`・`submit --os ios` は、拡張のプロファイル
+  `FANDHE_IOS_PROVISIONING_PROFILE_FILEPROVIDER` が無ければ組み立て前に止まる（getting-started.md 8.5 節）
+
+#### 追加
+
+- `cargo fandhe run|build --os ios` が、拡張 `FandheFileProvider`（File Provider の複製型）を `PlugIns/` に入れる。
+  本体はまだドメインを登録しないため、ファイルアプリには出ず、iOS の `file-provider` は保留中のまま
+
 ### iCloud のキー値同期が iOS で使える（#154）
 
 #### 破壊的変更: `cloud-kv-sync` を選ぶと iOS に iCloud の entitlement が要り、`CloudKvSyncError` に `InvalidKey` が増える
