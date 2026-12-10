@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- アイコンの前景。3x3 の盤のうち右上の 1 マスだけ光る（assets/icon.png と同じ絵）。盤は円のマスクで欠けない 66dp の内側に収める -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2C2C30"
+        android:pathData="M33,32h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM48.5,32h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM33,47.5h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM48.5,47.5h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM64,47.5h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM33,63h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM48.5,63h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1zM64,63h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1z" />
+    <path
+        android:fillColor="#FF4F1A"
+        android:pathData="M64,32h11a1,1 0,0 1,1,1v11a1,1 0,0 1,-1,1h-11a1,1 0,0 1,-1,-1v-11a1,1 0,0 1,1,-1z" />
+</vector>

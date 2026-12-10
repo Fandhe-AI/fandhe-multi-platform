@@ -19,9 +19,13 @@ web-time = { workspace = true }
 [package.metadata.fandhe-app.ios]
 bundle-id = "com.example.fandhe.tapgame"
 display-name = "TAP"
+# 1024x1024・透過なし。Android の android/res/drawable/tap_icon_grid.xml と同じ絵。
+icon = "assets/icon.png"
 
 [package.metadata.fandhe-app.android]
 application-id = "com.example.fandhe.tapgame"
+res = ["android/res"]
+application-attributes = { icon = "@drawable/tap_icon" }
 
 [lints]
 workspace = true
