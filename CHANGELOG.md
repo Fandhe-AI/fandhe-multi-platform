@@ -13,6 +13,21 @@
 
 ## [Unreleased]
 
+### iCloud データベース同期を iOS で使える（#155）
+
+#### 破壊的変更: `cloud-db-sync` を選ぶと iOS に iCloud の entitlement と `icloud-container-prefix` が要る
+
+- iOS の `App.entitlements` に `com.apple.developer.icloud-services`（`CloudKit`）と
+  `com.apple.developer.icloud-container-identifiers`（`iCloud.<icloud-container-prefix>.cloud-db`）が入る
+- `[package.metadata.fandhe-app]` に `icloud-container-prefix` を書く。無ければ `cargo fandhe gen` が止まる
+- App ID に iCloud（CloudKit）と同じコンテナを割り当て、プロファイルを作り直す。
+  本番で使う前に CloudKit Console でレコード型 `FandheNote`（`text` は文字列）を本番環境へ配備する
+
+#### 修正
+
+- `CloudDbError`・`AccountIssue` が `Display` と `std::error::Error` を持つ（文言は固定）
+- 空の入力で保存したとき、前の失敗の文言を消す
+
 ### iOS の拡張に App Intents のメタデータが入る（#2066）
 
 #### 修正
@@ -36,12 +51,17 @@
 
 ### 機能の宣言で iCloud コンテナを書ける（#155）
 
+#### 破壊的変更: `entitlements` に iCloud コンテナ ID を直接書けない
+
+- `entitlements` に `com.apple.developer.icloud-container-identifiers` を書くと `check`・`gen` がエラーにする。
+  機能の宣言は `icloud-containers` に記号名を、アプリは `[package.metadata.fandhe-app]` の `icloud-container-prefix` に
+  接頭辞（`iCloud.` を除いた形。`iCloud.` で始めるとエラー）を書く。アプリの `entitlements` の追記に書いていた場合も同じ
+
 #### 追加
 
 - 機能の宣言の `ios`・`macos` に `icloud-containers`（記号名）、アプリの `[package.metadata.fandhe-app]` に
   `icloud-container-prefix` を足した。`cargo fandhe gen` が `iCloud.<prefix>.<名>` を entitlements の
   `com.apple.developer.icloud-container-identifiers` と Info.plist の `FandheICloudContainers` に出す
-- `entitlements` に `com.apple.developer.icloud-container-identifiers` を直接書くと `check`・`gen` がエラーにする
 
 ### iCloud データベース同期の機能 crate を足す（#155）
 

@@ -1690,7 +1690,9 @@ name = "fandhe-cap-cloud-db-sync"
 version = "0.2.0"
 dependencies = [
  "fandhe-core",
+ "fandhe-platform-apple",
  "fandhe-runtime",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

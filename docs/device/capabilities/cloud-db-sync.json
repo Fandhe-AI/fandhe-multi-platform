@@ -6,8 +6,8 @@
   "priority": 120,
   "platforms": {
     "ios": {
-      "status": "possible",
-      "api": "CloudKit（`CKContainer(identifier:)` の `privateCloudDatabase` で `CKRecord` を保存・取得。使う前に `accountStatus` で iCloud アカウントの状態（available / noAccount / restricted / couldNotDetermine / temporarilyUnavailable）を確かめ、実行中は `CKAccountChanged` で再確認する）",
+      "status": "done",
+      "api": "CloudKit（`CKContainer(identifier:)` の `privateCloudDatabase`。操作のたびに `accountStatus` で iCloud アカウントの状態（available / noAccount / restricted / couldNotDetermine / temporarilyUnavailable）を確かめ、available 以外はそのまま返す。固定の ID の `CKRecord` 1 件を `fetchRecordWithID` で読み、`saveRecord` で読んだ版を上書きする）",
       "url": [
         "https://developer.apple.com/documentation/cloudkit",
         "https://developer.apple.com/documentation/cloudkit/ckcontainer/accountstatus(completionhandler:)",
@@ -16,11 +16,13 @@
         "https://developer.apple.com/documentation/xcode/configuring-icloud-services",
         "https://developer.apple.com/help/account/reference/supported-capabilities-ios"
       ],
-      "deferred": "iCloud capability（CloudKit）とコンテナの登録は有料の Apple Developer Program だけができ（無料の Apple Developer の一覧に無い）、開発者登録が期限切れのため保留。変更通知に使う Push Notifications も有料限定。新しい entitlement と、開発者アカウント側のコンテナ・スキーマ（CloudKit Console）の運用を足すことにもなる。ベンダーの個別審査は不要で、登録を再開すれば着手できる",
-      "note": "未実装。プライベートデータベースは iCloud にサインインしたアカウントが前提で、使う前に `accountStatus` で可否を確かめる（公式）。認証できないときは `CKError.Code.notAuthenticated`。コンテナのスキーマ・操作ログは CloudKit Console で管理し、開発者アカウントでサインインする（公式）。名前の「ファイル」に当たる iCloud Documents（ubiquity container）も capability 表で有料限定",
+      "note": "実装済み。コンテナ ID は宣言の記号名 `cloud-db` から gen が `iCloud.<icloud-container-prefix>.cloud-db` を entitlements と Info.plist に出し、実行時は Info.plist から引く（App ID に iCloud〔CloudKit〕と同じコンテナが要る）。保存はサーバーの版が読んだ版と同じときだけ上書きされ（公式）、変わっていれば `serverRecordChanged` を「競合」として返してサーバーの値を残す。レコードが無いときの取得は失敗にしない。期限は 30 秒でアカウントの問い合わせ・読み・保存で共有し、期限切れの後に保存が届くことがある。変更の通知（`CKSubscription`・push）とタイマーは使わず、利用者の再取得で読む。文字列と NSError はログに出さない。スキーマは開発環境では初回の保存で作られ、本番では CloudKit Console での配備が要る。プライベートデータベースは iCloud にサインインしたアカウントが前提（公式）",
       "sourceName": [
         "iCloud データベース同期（レコード・ファイル）"
-      ]
+      ],
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#2052）",
+      "impl": "crates/fandhe-cap-cloud-db-sync/src/ios.rs + crates/fandhe-cap-cloud-db-sync/ios/fandhe_ios_cloud_db_sync.m + crates/fandhe-cap-cloud-db-sync/src/driver.rs + crates/fandhe-core/src/screens/cloud_db_sync_note.rs + crates/fandhe-cap-cloud-db-sync/src/contract.rs、Issue #155"
     },
     "android": {
       "status": "no",

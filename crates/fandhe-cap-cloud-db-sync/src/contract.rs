@@ -27,32 +27,43 @@ pub const MAX_TEXT_BYTES: usize = 1000;
 pub const OP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// iCloud アカウントが使えない理由（OS の `CKAccountStatus` の available 以外の 4 値）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 文言は固定で、OS の文言・エラー値を含まない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AccountIssue {
     /// iCloud にサインインしていない。
+    #[error("iCloud にサインインしていません")]
     NoAccount,
     /// ペアレンタルコントロール・管理設定で制限されている。
+    #[error("iCloud の利用が制限されています")]
     Restricted,
     /// 状態を確かめられなかった。
+    #[error("iCloud アカウントの状態を確かめられません")]
     CouldNotDetermine,
     /// 一時的に使えない（サインイン済みだが確認待ちなど）。
+    #[error("iCloud アカウントが一時的に使えません")]
     TemporarilyUnavailable,
 }
 
-/// 保存・取得の失敗の種類。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 保存・取得の失敗の種類。文言は固定で、保存する文字列・OS のエラー値を含まない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum CloudDbError {
     /// 対象外の OS・実装前。
+    #[error("このプラットフォームでは未対応です: cloud-db-sync")]
     Unsupported,
     /// iCloud アカウントが使えない。
+    #[error("{0}: cloud-db-sync")]
     Account(AccountIssue),
     /// 保存する文字列が空・上限超え（[`validate_text`]）。
+    #[error("保存する文字列が空か長すぎます: cloud-db-sync")]
     InvalidInput,
     /// 保存の間にサーバーの版が変わった。サーバーの値が正。
+    #[error("ほかの端末の変更と競合しました: cloud-db-sync")]
     Conflict,
     /// 期限内に結果が確定しない。
+    #[error("期限内に終わりませんでした: cloud-db-sync")]
     Timeout,
     /// 上記以外の OS 呼び出しの失敗（ネットワーク・容量・スキーマ未用意を含む）。
+    #[error("内部エラーが発生しました: cloud-db-sync")]
     Failed,
 }
 
@@ -100,6 +111,16 @@ mod tests {
             UnsupportedCloudDb.fetch_text(OP_TIMEOUT),
             Err(CloudDbError::Unsupported)
         );
+    }
+
+    #[test]
+    fn errors_have_fixed_messages() {
+        assert_eq!(
+            CloudDbError::Account(AccountIssue::NoAccount).to_string(),
+            "iCloud にサインインしていません: cloud-db-sync"
+        );
+        let e: &dyn std::error::Error = &CloudDbError::Conflict;
+        assert!(e.to_string().ends_with(": cloud-db-sync"));
     }
 
     #[test]
