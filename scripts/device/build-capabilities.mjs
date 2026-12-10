@@ -194,7 +194,7 @@ function declOf(f, decls) {
 
 /**
  * 1 セルの権限欄の文字列。done 以外は「—」（未実装で宣言が無い。「なし」と誤読させない）。
- * usage-descriptions・entitlements・app-groups（拡張を含む）・Android permissions を宣言から並べる。
+ * usage-descriptions・entitlements・app-groups（拡張を含む）・icloud-containers・Android permissions を宣言から並べる。
  * Web の宣言には権限の欄が無く、Windows は宣言する機能がまだ無いため、どちらも「なし」。
  */
 function permText(os, status, fandhe) {
@@ -211,6 +211,7 @@ function permText(os, status, fandhe) {
     for (const part of [o, ...(o?.extensions ?? [])]) {
       out.push(...(part?.["usage-descriptions"] ?? []), ...Object.keys(part?.entitlements ?? {}));
       out.push(...(part?.["app-groups"] ?? []).map((g) => `App Group: ${g}`));
+      out.push(...(part?.["icloud-containers"] ?? []).map((c) => `iCloud コンテナ: ${c}`));
     }
   }
   return out.length ? [...new Set(out)].join("、") : "なし";

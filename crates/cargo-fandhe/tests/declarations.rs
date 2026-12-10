@@ -466,6 +466,16 @@ fn rejects_apple_errors() {
         );
     }
     assert_rejected(
+        json!({"id":"x","ios":{"entitlements":{"com.apple.developer.icloud-container-identifiers":["c"]}}}),
+        "icloud-containers",
+    );
+    for bad in ["iCloud.com.x", "a.b", "Notes"] {
+        assert_rejected(
+            json!({"id":"x","ios":{"icloud-containers":[bad]}}),
+            "icloud-containers[0]",
+        );
+    }
+    assert_rejected(
         json!({"id":"x","ios":{"frameworks":["Vision Kit"]}}),
         "frameworks[0]",
     );

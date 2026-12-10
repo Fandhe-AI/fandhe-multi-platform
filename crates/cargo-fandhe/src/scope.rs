@@ -20,7 +20,8 @@ use std::path::Path;
 
 use crate::declaration::{Apple, Declaration, MAIN_ACTIVITY_ATTRIBUTES};
 use crate::native::{
-    app_root, AppConfig, ANDROID_TRIPLE, APP_GROUPS_KEY, IOS_TRIPLE, MACOS_TRIPLE, MAIN_ACTIVITY,
+    app_root, AppConfig, ANDROID_TRIPLE, APP_GROUPS_KEY, ICLOUD_CONTAINERS_KEY, IOS_TRIPLE,
+    MACOS_TRIPLE, MAIN_ACTIVITY,
 };
 use crate::reach::reachable;
 use crate::workspace::{collect, run_metadata};
@@ -65,6 +66,9 @@ fn apple_tokens(a: &Apple, out: &mut Vec<(&'static str, String)>) {
     out.extend(a.entitlements.keys().map(|v| ("entitlement", v.clone())));
     out.extend(a.info_plist.keys().map(|v| ("Info.plist キー", v.clone())));
     groups(&a.app_groups, out);
+    if !a.icloud_containers.is_empty() {
+        out.push(("entitlement", ICLOUD_CONTAINERS_KEY.to_string()));
+    }
     for e in &a.extensions {
         // 成果物では `PlugIns/<name>.appex` として現れる（`.` 続きは境界外なので拡張子まで含める）。
         out.push(("拡張ターゲット", format!("{}.appex", e.name)));

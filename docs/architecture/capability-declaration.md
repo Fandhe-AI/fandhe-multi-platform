@@ -40,6 +40,7 @@ usage-descriptions = ["NSCameraUsageDescription"]
 frameworks = ["VisionKit"]
 entitlements = { "com.apple.security.device.camera" = true }
 app-groups = ["widget"]
+icloud-containers = ["notes"]
 info-plist = { NSServices = [] }
 
 [[package.metadata.fandhe.ios.extensions]]
@@ -115,8 +116,9 @@ accept = { "text/plain" = [".txt"] }
 | `usage-descriptions` | Info.plist の `*UsageDescription` | キーだけ。文言は利用者が書く |
 | `info-plist` | Info.plist | 説明文以外の任意キー |
 | `frameworks` | リンクする framework | |
-| `entitlements` | entitlements | App Group は書かず `app-groups` を使う |
+| `entitlements` | entitlements | App Group・iCloud コンテナは書かず `app-groups`・`icloud-containers` を使う |
 | `app-groups` | `application-groups` entitlement | 記号名。OS ごとの正式 ID へ生成時に展開する。iOS は Info.plist の `FandheAppGroups`（記号名 → 正式 ID）にも出し、実行時はここから引く |
+| `icloud-containers` | `icloud-container-identifiers` entitlement | 記号名。`iCloud.<icloud-container-prefix>.<名>` へ生成時に展開する（iOS・macOS 同じ形）。Info.plist の `FandheICloudContainers`（記号名 → 正式 ID）にも出し、実行時はここから引く。`icloud-services` は機能が `entitlements` に書く。拡張には書けない |
 | `extensions` | Apple の拡張ターゲット | `sources` は crate からの相対パス。拡張の `CFBundleDisplayName` はアプリの `display-name`（無ければ `$(PRODUCT_NAME)`）。`usage-descriptions` も書ける（本体と同じくキーだけで、文言の生成は #1176） |
 | `permissions` | `<uses-permission>` | `max-sdk` は `maxSdkVersion`、`flags` は `usesPermissionFlags`（値は Android の原語。いまは `neverForLocation` だけ） |
 | `features` | `<uses-feature>` | `required` は省略不可 |
@@ -137,6 +139,7 @@ accept = { "text/plain" = [".txt"] }
 
 - `usage-descriptions` と `info-plist` を分けるのは、説明文の既定値を持たない方針（`consumer-app-structure.md` の 4 節）を型で守るためです
 - `app-groups` が記号名なのは、正式 ID が iOS と macOS で形が違い、Team ID を宣言に混ぜないためです
+- `icloud-containers` が記号名なのは、コンテナ ID がアプリの持ち物（作ると消せず、アプリごとに違う）で、機能 crate に固定値を置けないためです
 - `permissions` を文字列でなくテーブルにしたのは、`maxSdkVersion` 付きの権限が実在し、後から形を変えると破壊的変更になるためです
 - `required`・`exported` を省略不可にするのは、Android の暗黙の既定値による端末の除外や意図しない公開を防ぐためです
 - `flags` を enum にするのは、綴り間違いを `check` で落とすためです。Android がフラグを足し、使う機能が出たら足します
@@ -154,8 +157,8 @@ accept = { "text/plain" = [".txt"] }
 
 - `id` は kebab-case です。`fandhe-cap-*` の crate は名前と `id` が一致し、宣言が必須です。`id` は重複できません
 - `usage-descriptions` の各キーは `UsageDescription` で終わります（拡張の `usage-descriptions` も同じ）。`info-plist` に同名のキーを置くと、`-iphoneos`・`~ipad` 等の修飾子つき（`NSCameraUsageDescription~ipad`）も含めて拒否します（拡張も同じ）
-- `entitlements` に `com.apple.security.application-groups` を直接書くと拒否します
-- `app-groups` は記号名（小文字英数字とハイフン）です。`group.`・`$`・`.` を含む正式 ID は拒否します
+- `entitlements` に `com.apple.security.application-groups`・`com.apple.developer.icloud-container-identifiers` を直接書くと拒否します
+- `app-groups`・`icloud-containers` は記号名（小文字英数字とハイフン）です。`group.`・`iCloud.`・`$`・`.` を含む正式 ID は拒否します
 - 拡張は `NSExtension` が必須で、`deployment-target` は `数字.数字`、`sources` は 1 件以上です
 - 権限・feature・コンポーネントの `name` はドット区切りの識別子です。先頭 `.` の相対名は、利用者の applicationId で解決されて壊れるため拒否します
 - `gradle` は 3 部で、版は数字始まりの固定版です（`+`・`latest`・範囲・変数・`-SNAPSHOT` は拒否）
@@ -196,7 +199,7 @@ accept = { "text/plain" = [".txt"] }
 
 | 欄 | 規則 |
 |----|------|
-| `usage-descriptions`・`frameworks`・`app-groups`・`gradle`（完全一致） | 和集合 |
+| `usage-descriptions`・`frameworks`・`app-groups`・`icloud-containers`・`gradle`（完全一致） | 和集合 |
 | `gradle`（同じ成果物で版違い） | 両方を出力し、Gradle の解決に任せる（高い版が勝つ） |
 | `permissions` | `name` で統合。`max-sdk` は大きい方。片方が無指定なら無指定。`flags` が違えばエラー（`neverForLocation` を外すと位置を求めない機能の結果が届かなくなり、付けると位置を導く機能の結果が間引かれる。どちらへ寄せても片方が黙って壊れる） |
 | `features` | `name` で統合。`required` はどちらかが true なら true |
@@ -280,6 +283,7 @@ accept = { "text/plain" = [".txt"] }
 ```toml
 [package.metadata.fandhe-app]
 app-group-prefix = "com.example"            # app-groups を使う機能があるときだけ必須
+icloud-container-prefix = "com.example"     # icloud-containers を使う機能があるときだけ必須
 [package.metadata.fandhe-app.ios.usage-descriptions]
 NSCameraUsageDescription = "撮影に使います"  # 有効な機能が要求するキーは必須。既定値は持たない
 [package.metadata.fandhe-app.macos.usage-descriptions]
@@ -355,7 +359,8 @@ UIBackgroundModes = ["fetch"]
   文字列で、空白だけでないことが必要です（`usage-descriptions` と同じ基準。修飾子つきも同じ）
 - 修飾子つきのキー（`CFBundleName~ipad`・`-iphoneos`）は、素のキーが生成値にあるとエラーです（OS が修飾子つきを優先し、生成値を黙って上書きするため）。
   素のキーが生成値に無ければ（`UISupportedInterfaceOrientations~ipad` 等）通ります
-- `entitlements` に `com.apple.security.application-groups` を書くとエラーです。App Group は機能の `app-groups` と `app-group-prefix` から生成します
+- `entitlements` に `com.apple.security.application-groups` を書くとエラーです。App Group は機能の `app-groups` と `app-group-prefix` から生成します。
+  `com.apple.developer.icloud-container-identifiers` も同じで、機能の `icloud-containers` と `icloud-container-prefix` から生成します
 - 追記は本体の plist にだけ効きます。拡張の plist は機能の持ち物で変わりません
 - macOS は、機能も `bundle-id` も無くても、`info-plist` か `entitlements` の追記があれば `Info.plist` を出します（`bundle-id` が無ければ Xcode の変数のまま）
 - `entitlements` の追記があれば `App.entitlements` も出します（iOS・macOS 共通）
@@ -406,7 +411,7 @@ publisher-display-name = "Example"           # 利用者に見せる発行者名
 | `android/java/com/fandhe/platform/FandheLibrary.java` | `NAME` に cdylib 名（`[lib] name`）を持つ。殻は `System.loadLibrary(FandheLibrary.NAME)` と書き、ライブラリ名の正本を `[lib] name` 1 か所にする |
 | `ios/Info.plist` | 確定値の定型キー（上記）、アプリ全体の値、説明文、`info-plist`、アプリの `info-plist` の追記。機能が無くても出す |
 | `macos/Info.plist` | ビルド設定変数の定型 7 キー（`fandhe-app.macos.bundle-id` があれば確定値）、アプリ全体の値、説明文、`info-plist`、アプリの `info-plist` の追記 |
-| `ios/App.entitlements`・`macos/App.entitlements` | `entitlements` と、展開した App Group（ios は `group.<prefix>.<名>`、macos は `$(TeamIdentifierPrefix)<prefix>.<名>`）、アプリの `entitlements` の追記 |
+| `ios/App.entitlements`・`macos/App.entitlements` | `entitlements` と、展開した App Group（ios は `group.<prefix>.<名>`、macos は `$(TeamIdentifierPrefix)<prefix>.<名>`）、展開した iCloud コンテナ（`iCloud.<prefix>.<名>`）、アプリの `entitlements` の追記 |
 | `<os>/extensions/<name>/Info.plist`・`<name>.entitlements` | 拡張ごとの plist と entitlements |
 | `windows/AppxManifest.xml` | `fandhe-app.windows` があるときだけ。full trust のデスクトップアプリの manifest（Windows 10 2004 以降）。Windows で到達した機能の `windows.capabilities` を `<DeviceCapability>` に出す |
 | `web/manifest.webmanifest` | `--os web` のときだけ。基礎 manifest に、wasm32 で到達した機能の `web.manifest` を足した JSON。選ばなかった機能のメンバーは入らない |
@@ -480,7 +485,7 @@ cargo fandhe verify-scope --catalog <全機能を含む Cargo.toml> \
 - 対象は次の値です
   - Android: 権限名、`uses-feature` 名、コンポーネント名（`activity-alias` を含む）、`application-meta-data` の名前、Gradle の `group:artifact`、バックアップ除外の `(domain, path)` の組（script が `<application>` の 2 属性の参照先 XML を aapt2 で dump して観測に足し、`exclude` 要素の `domain`・`path` を組で照合する。domain が違えば同名でも別の除外として扱い、組の完全一致で比べるので親子の経路は前方一致しない。属性があるのに解決できない場合と、domain・path を読めない exclude がある場合は失敗する）。`application-meta-data` の名前が、選んだ機能の依存 library の Manifest にも現れると誤検知しうる（実例が出たら `GENERIC_KEYS` と同じ除外で扱う）
   - Android の構造照合（aapt2 xmltree を要素単位で読む）: カタログにある権限の `usesPermissionFlags` が、その権限を宣言した選んだ機能のフラグの和集合に収まるか。MainActivity の `main-activity-attributes`（許可リストの属性）が、選んだ機能の宣言値だけか。MainActivity が観測テキストに無ければ失敗します。カタログ外の権限は見ません。全機能を選んだアプリでも構造照合は走ります（トークン照合の禁止集合が空になるだけ）。検出は片方向で、宣言にあるのに成果物に無いフラグ・属性は見ません。依存 library が同名の権限にフラグを付けた場合は誤検知になりえます
-  - iOS・macOS: entitlement キー（App Group は `com.apple.security.application-groups`）、framework 名、`*UsageDescription` キー、`info-plist` のキー、拡張（`<name>.appex`）
+  - iOS・macOS: entitlement キー（App Group は `com.apple.security.application-groups`、iCloud コンテナは `com.apple.developer.icloud-container-identifiers`）、framework 名、`*UsageDescription` キー、`info-plist` のキー、拡張（`<name>.appex`）
 - 観測ファイルの集め方は `scripts/audit/verify-capability-scope.sh` が担います（aapt2・codesign・otool・plutil。Gradle の依存ツリーは任意）
 - 判定ロジックは `cargo test -p cargo-fandhe` で守ります。実成果物への実行は CI の必須経路には載せていません
 

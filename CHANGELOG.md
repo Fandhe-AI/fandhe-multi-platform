@@ -13,6 +13,15 @@
 
 ## [Unreleased]
 
+### 機能の宣言で iCloud コンテナを書ける（#155）
+
+#### 追加
+
+- 機能の宣言の `ios`・`macos` に `icloud-containers`（記号名）、アプリの `[package.metadata.fandhe-app]` に
+  `icloud-container-prefix` を足した。`cargo fandhe gen` が `iCloud.<prefix>.<名>` を entitlements の
+  `com.apple.developer.icloud-container-identifiers` と Info.plist の `FandheICloudContainers` に出す
+- `entitlements` に `com.apple.developer.icloud-container-identifiers` を直接書くと `check`・`gen` がエラーにする
+
 ### iCloud データベース同期の機能 crate を足す（#155）
 
 #### 追加
