@@ -7,14 +7,16 @@
   "bundle": "os-callback",
   "platforms": {
     "ios": {
-      "status": "possible",
-      "api": "WidgetKit の Control Widget（`ControlWidget` / `ControlWidgetButton`、iOS 18+）。操作は App Intents の `AppIntent`",
+      "status": "done",
+      "api": "WidgetKit の Control Widget（`ControlWidget` / `ControlWidgetButton`、iOS 18+）。操作は App Intents の `AppIntent`。Rust は App Group コンテナの回数ファイルを読むだけ",
       "url": [
         "https://developer.apple.com/documentation/swiftui/controlwidget",
         "https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system"
       ],
-      "deferred": "コントロールの操作は Widget Extension 内の App Intent で実行され、アプリ本体へ届ける経路が 2 つとも今は使えない。(1) App Group の共有コンテナは有料登録が前提で、登録が期限切れ（home-widget の iOS と同じ）。(2) アプリを開く `OpenIntent` はアプリ側にも intent を置く必要があるが、iOS 版は cargo の成果物を手組みで .app にしており Xcode のビルドを通らず、App Intents のメタデータが出ない（app-intents と同じ）。加えて拡張は実機ビルドへ同梱する署名手順が無い（live-activity と同じ）。登録の再開か、ビルド構成の設計が決まるまで保留",
-      "note": "未実装。ライブアクティビティ用の Widget Extension（`FandheLiveActivity`）はシミュレータ向けにだけ同梱している。再開時は macOS と同じく「拡張が共有コンテナの回数を増やし、アプリが読む」形を下敷きにする"
+      "note": "実装済み（#1218 の再開）。拡張 `FandheCountControl`（`.control`、iOS 18+）を機能 crate に置き、`cargo fandhe run|build --os ios` が `.appex` にして `PlugIns/` へ入れる。拡張の `perform()` が App Group（記号名 `quick-settings`）のコンテナのファイルの回数を増やし、アプリ（Rust）は macOS と同じ読み出しで回数を出す。iOS 18 未満・拡張を入れていない成果物・App Group が取れない場合は Unsupported。シミュレータ（iOS 26.5）で、コントロールの登録と、拡張が書いた回数を画面が出すところまで確認。App Intents のメタデータも `cargo fandhe` が `.appex` に入れ（#2066）、シミュレータでシステムの登録まで確認。押下の経路は実機で確かめる（#710）",
+      "detail": "できている（未確認）",
+      "implStatus": "実装済み（実機未確認、#710）",
+      "impl": "crates/fandhe-cap-quick-settings-tile/src/ios.rs + crates/fandhe-cap-quick-settings-tile/src/apple.rs + crates/fandhe-cap-quick-settings-tile/src/driver.rs + crates/fandhe-cap-quick-settings-tile/ios/fandhe_ios_quick_settings_tile.m + crates/fandhe-cap-quick-settings-tile/ios/control/FandheCountControl.swift、#1218"
     },
     "android": {
       "status": "done",

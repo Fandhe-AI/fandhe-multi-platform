@@ -1,5 +1,5 @@
 //! quick-settings-tile（OS のシステム UI に置いた 1 操作のボタンの押下回数を読んで画面に出す）の機能 crate
-//! （REQ-21 / TASK-21.4）。macOS は App Group の回数ファイルを読み、Android は `TileService` の
+//! （REQ-21 / TASK-21.4）。macOS・iOS は App Group の回数ファイルを読み、Android は `TileService` の
 //! 保存先を JNI で読む。`fandhe-gallery` の画面登録から effect `quick_settings_tile_show_effect` が呼ばれる。
 //! macOS の対応可否（26 以降）は `fandhe-cap-device-info` で OS の版を読んで判定する。
 //!
@@ -11,17 +11,22 @@
 //! フレームワークの外のアプリも使える。
 
 // unsafe は OS 実装の FFI・JNI エクスポートに限る（`// SAFETY:` を付ける）。該当 OS だけ deny へ緩める。
-#![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
-#![cfg_attr(target_os = "android", deny(unsafe_code))]
+#![cfg_attr(
+    not(any(target_os = "android", target_os = "ios")),
+    forbid(unsafe_code)
+)]
+#![cfg_attr(any(target_os = "android", target_os = "ios"), deny(unsafe_code))]
 
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod android;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 mod apple;
 mod contract;
 pub mod driver;
 mod error;
+#[cfg(target_os = "ios")]
+mod ios;
 
 pub use contract::*;
 pub use driver::platform_quick_settings_tile;

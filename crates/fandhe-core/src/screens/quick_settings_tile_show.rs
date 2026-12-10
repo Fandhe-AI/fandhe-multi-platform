@@ -9,15 +9,15 @@
 //! effect ドライバ（`fandhe-cap-quick-settings-tile` の `driver.rs`）の責務。ドライバは読み出しを高々 1 件に
 //! 絞り、世代番号つきで [`finish_read`] へ届ける。
 //!
-//! 全対象 OS（macOS・Android）分の状態・定数・文言を本モジュールで持つ。本機能には操作ボタンが
+//! 全対象 OS（macOS・iOS・Android）分の状態・定数・文言を本モジュールで持つ。本機能には操作ボタンが
 //! 無く（追加はユーザーが OS の UI から行う）、OS ごとの差は [`TileGuide`] の案内文言だけなので、
 //! OS 別の実装はこのファイルに触れない。「0 回」「読み出せない」「未対応」は別の
 //! 状態で、文言も分ける。読み出せない理由（パス・OS の文言）は表示しない。
 
 use crate::Screen;
 
-/// macOS のコントロール名。`platforms/apple/FandheTextWidget/Sources/FandheTextWidget/
-/// FandheCountControl.swift` の `ControlWidget` の表示名と一致させる（双方のコメントで相互参照する）。
+/// macOS・iOS のコントロール名。`FandheCountControl.swift`（macOS は `platforms/apple/FandheTextWidget/`、
+/// iOS は `fandhe-cap-quick-settings-tile/ios/control/`）の `ControlWidget` の表示名と一致させる。
 pub const CONTROL_TITLE: &str = "Fandhe カウント";
 
 /// Android のクイック設定タイル名。Android 側が `strings.xml` / Manifest のラベルに使う。
@@ -31,6 +31,8 @@ pub enum TileGuide {
     None,
     /// macOS: コントロールセンター / メニューバーのコントロール。
     MacControlCenter,
+    /// iOS: コントロールセンターのコントロール。
+    IosControlCenter,
     /// Android: クイック設定のタイル。
     AndroidQuickSettings,
 }
@@ -144,9 +146,15 @@ pub fn hint_text(state: &QuickSettingsTileShowState) -> String {
             "macOS 26 以降で、環境変数 FANDHE_DEVELOPMENT_TEAM を設定して FandheWidgetHost を導入した場合だけ使えます"
                 .to_string()
         }
+        (View::Unsupported, TileGuide::IosControlCenter) => {
+            "iOS 18 以降で、コントロールの拡張を同梱したアプリだけで使えます".to_string()
+        }
         (View::Unsupported, TileGuide::AndroidQuickSettings) => String::new(),
         (_, TileGuide::MacControlCenter) => format!(
             "コントロールセンターまたはメニューバーの編集から『{CONTROL_TITLE}』を追加して押すと増えます（macOS 26 以降・FandheWidgetHost の導入が必要）"
+        ),
+        (_, TileGuide::IosControlCenter) => format!(
+            "コントロールセンターの編集（＋）から『{CONTROL_TITLE}』を追加して押すと増えます（iOS 18 以降）"
         ),
         (_, TileGuide::AndroidQuickSettings) => format!(
             "クイック設定を開き、編集から『{TILE_LABEL}』タイルを追加して押すと増えます"
@@ -265,21 +273,27 @@ mod tests {
             hint_text(&s)
         };
         let mac = hint(TileGuide::MacControlCenter);
+        let ios = hint(TileGuide::IosControlCenter);
         let android = hint(TileGuide::AndroidQuickSettings);
         assert!(mac.contains(CONTROL_TITLE));
+        assert!(ios.contains(CONTROL_TITLE));
         assert!(android.contains(TILE_LABEL));
         assert_ne!(mac, android);
+        assert_ne!(mac, ios);
+        assert_ne!(ios, android);
         assert_eq!(hint(TileGuide::None), "");
         assert_eq!(hint_text(&QuickSettingsTileShowState::default()), "");
     }
 
     #[test]
-    fn unsupported_hint_names_mac_prerequisites_only() {
+    fn unsupported_hint_names_os_prerequisites() {
         let mut s = QuickSettingsTileShowState::default();
         set_guide(&mut s, TileGuide::MacControlCenter);
         apply_unsupported(&mut s);
         assert!(hint_text(&s).contains("macOS 26"));
         assert!(hint_text(&s).contains("FANDHE_DEVELOPMENT_TEAM"));
+        set_guide(&mut s, TileGuide::IosControlCenter);
+        assert!(hint_text(&s).contains("iOS 18"));
         set_guide(&mut s, TileGuide::None);
         assert_eq!(hint_text(&s), "");
     }

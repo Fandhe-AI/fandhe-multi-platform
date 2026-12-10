@@ -601,67 +601,94 @@ fn share_extension_and_app_group_reach_only_apps_that_chose_share_receive() {
     );
 }
 
-/// home-widget の iOS は、`app-group-prefix` を変えても entitlements と本体・拡張の引く ID が一致する。
-#[test]
-fn home_widget_ios_app_group_follows_the_prefix() {
-    let real = repo("crates/fandhe-cap-home-widget/Cargo.toml");
+/// 機能 `id` の iOS の宣言（`[package.metadata.fandhe.ios]` から `[package.metadata.fandhe.android]` の前まで）だけを持つ
+/// workspace で、`app-group-prefix` を変えても本体と拡張 `ext` の entitlements と `FandheAppGroups` が同じ ID になり、
+/// `srcs`（Swift・ObjC）が表の記号名 `group` を引くことを確かめる。`dirs` は拡張の `sources`。
+fn ios_app_group_follows_the_prefix(
+    id: &str,
+    group: &str,
+    ext: &str,
+    dirs: &[&str],
+    srcs: &[&str],
+) {
+    let name = format!("fandhe-cap-{id}");
+    let real = repo(&format!("crates/{name}/Cargo.toml"));
     let start = real.find("[package.metadata.fandhe.ios]").unwrap();
     let end = real.find("[package.metadata.fandhe.android]").unwrap();
-    let widget = pkg(
-        "fandhe-cap-home-widget",
+    let feature = pkg(
+        &name,
         &format!(
-            "[package.metadata.fandhe]\nid = \"home-widget\"\n\n{}",
+            "[package.metadata.fandhe]\nid = \"{id}\"\n\n{}",
             &real[start..end]
         ),
     );
-    let app = app_pkg(
+    let app = app_pkg(&format!(
         "[package.metadata.fandhe-app]\napp-group-prefix = \"com.example\"\n\
-         [dependencies]\nfandhe-cap-home-widget = { path = \"../fandhe-cap-home-widget\" }\n",
-    );
+         [dependencies]\n{name} = {{ path = \"../{name}\" }}\n"
+    ));
     let m = make_ws(
-        "widget-prefix",
+        &format!("{id}-prefix"),
         "app",
-        &[("fandhe-cap-home-widget", widget), ("app", app)],
+        &[(name.as_str(), feature), ("app", app)],
     );
-    for d in ["apple/widget", "ios/widget"] {
-        fs::create_dir_all(
-            m.parent()
-                .unwrap()
-                .join("../fandhe-cap-home-widget")
-                .join(d),
-        )
-        .unwrap();
+    for d in dirs {
+        fs::create_dir_all(m.parent().unwrap().join("..").join(&name).join(d)).unwrap();
     }
     let f = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
-    let id = "group.com.example.widget";
-    let ext = "ios/extensions/FandheTextWidget";
+    let gid = format!("group.com.example.{group}");
+    let dir = format!("ios/extensions/{ext}");
     for e in [
-        "ios/App.entitlements",
-        &format!("{ext}/FandheTextWidget.entitlements"),
+        "ios/App.entitlements".to_string(),
+        format!("{dir}/{ext}.entitlements"),
     ] {
         assert_eq!(
-            plist_array(&f[e], "com.apple.security.application-groups"),
-            format!("<string>{id}</string>"),
+            plist_array(&f[&e], "com.apple.security.application-groups"),
+            format!("<string>{gid}</string>"),
             "{e}"
         );
     }
     // 本体・拡張が引く表に同じ ID があり、他の App Group ID（固定値）は Info.plist に無い。
-    for p in ["ios/Info.plist", &format!("{ext}/Info.plist")] {
-        let plist = &f[p];
-        assert_eq!(plist_string(plist, "FandheAppGroups"), id, "{p}");
+    for p in ["ios/Info.plist".to_string(), format!("{dir}/Info.plist")] {
+        let plist = &f[&p];
+        assert_eq!(plist_string(plist, "FandheAppGroups"), gid, "{p}");
         assert_eq!(plist.matches("<string>group.").count(), 1, "{p}: {plist}");
     }
-    // Swift 側（本体の薄層・拡張）は表の `widget` を引く。
-    for src in [
-        "ios/fandhe_ios_home_widget.swift",
-        "apple/widget/FandheTextWidget.swift",
-    ] {
-        let s = repo(&format!("crates/fandhe-cap-home-widget/{src}"));
-        assert!(
-            s.contains("\"FandheAppGroups\") as? [String: String])?[\"widget\"]"),
-            "{src}"
-        );
+    for src in srcs {
+        let s = repo(&format!("crates/{name}/{src}"));
+        let swift = format!("\"FandheAppGroups\") as? [String: String])?[\"{group}\"]");
+        let objc = format!("((NSDictionary *)groups)[@\"{group}\"]");
+        assert!(s.contains(&swift) || s.contains(&objc), "{src}");
     }
+}
+
+/// home-widget の iOS は、`app-group-prefix` を変えても entitlements と本体・拡張の引く ID が一致する。
+#[test]
+fn home_widget_ios_app_group_follows_the_prefix() {
+    ios_app_group_follows_the_prefix(
+        "home-widget",
+        "widget",
+        "FandheTextWidget",
+        &["apple/widget", "ios/widget"],
+        &[
+            "ios/fandhe_ios_home_widget.swift",
+            "apple/widget/FandheTextWidget.swift",
+        ],
+    );
+}
+
+/// quick-settings-tile の iOS も同じ（本体は ObjC、拡張は Swift）。
+#[test]
+fn quick_settings_tile_ios_app_group_follows_the_prefix() {
+    ios_app_group_follows_the_prefix(
+        "quick-settings-tile",
+        "quick-settings",
+        "FandheCountControl",
+        &["ios/control"],
+        &[
+            "ios/fandhe_ios_quick_settings_tile.m",
+            "ios/control/FandheCountControl.swift",
+        ],
+    );
 }
 
 #[test]

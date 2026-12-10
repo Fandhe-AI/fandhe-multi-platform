@@ -179,7 +179,8 @@ App Group の ID（固定値を書かない）:
    選ばないアプリ（`benchmarks/fandhe-app`）の成果物に拡張が出ないことは `tests/gen.rs` の既存試験が見る
 3. 起動中のシミュレータ（iOS 17 以上を 1 台）へ、1 の `build` を `run` に替えて入れる。拡張を動かして（ウィジェットを置く・共有シートで選ぶ・コントロールを置いて押す）、
    本体の画面に反映されることを確かめる
-4. 実機向け（`--device`）は拡張を入れない（#2021）。本体は `.app` に拡張が無ければ `Unsupported` を返す
+4. 実機向け（`--device`）は拡張ごとのプロファイル `FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>` で拡張を署名して入れる
+   （`docs/guide/getting-started.md` 8.5）。本体は `.app` に拡張が無ければ `Unsupported` を返す
    （`builtInPlugInsURL` に `<name>.appex` があるかを見る。前例 `crates/fandhe-cap-share-receive/ios/fandhe_ios_share_receive.m`）
 
 ## 完了済みの機能で保留の欄を 1 つ再開する
@@ -232,8 +233,13 @@ xcrun simctl shutdown "${udid}"; xcrun simctl delete "${udid}"
 
 - 端末の型と runtime は `xcrun simctl list devicetypes`・`xcrun simctl list runtimes` で手元にあるものを選ぶ
 - `SIMCTL_CHILD_` を付けた環境変数は `simctl launch` がアプリへ渡す。カタログは `FANDHE_PROXY_APP` の画面で起動する
+- 作りたての端末は、拡張（Apple 製を含む）が起動しないことがある（chronod のログに `Failed to create process identity`）。
+  `xcrun simctl shutdown` → `boot` で起動し直してから拡張を確かめる
+- 拡張が動いたかはログで見る。`log show` の predicate が `log` 自身に当たらないよう除く:
+  `xcrun simctl spawn "${udid}" log show --last 5m --predicate 'eventMessage CONTAINS "<拡張の name>" AND NOT process == "log"'`
 - シミュレーターの画面を押す道具（Simulator.app の操作・idb）は無く、新しく入れない。ボタンを通す経路は、コミットしない一時パッチで確かめる。
-  例: 画面の最初の描画でボタンと同じメッセージを 1 回送る。確かめたら `git checkout -- <file>` で戻し、`git status` で消えたことを見てからコミットする。
+  例: 画面の最初の描画でボタンと同じメッセージを 1 回送る。拡張の操作（コントロールを押す等）は、拡張の入口
+  （`WidgetBundle` の `init` 等）で操作と同じ書き込みを 1 回起こし、本体の画面に出ることを見る。確かめたら `git checkout -- <file>` で戻し、`git status` で消えたことを見てからコミットする。
   PR 本文の試験の欄に「押す操作は一時パッチで代えた（コミットしていない）」と書く
 - スクリーンショットは scratchpad に置き、リポジトリ・PR・外部に置かない（`.claude/rules/public-repo.md`）
 

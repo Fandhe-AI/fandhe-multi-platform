@@ -24,6 +24,10 @@ fandhe-platform-apple = { workspace = true }
 # macOS 26 以降かの判定に OS の版を読む（他機能の OS 機能を実際に使うため機能 crate 同士の依存、consumer-app-structure.md §8）。
 fandhe-cap-device-info = { workspace = true }
 
+[build-dependencies]
+# iOS の ObjC 薄層（`ios/fandhe_ios_quick_settings_tile.m`）を build.rs でコンパイルする helper。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 [dev-dependencies]
 # 回数ファイル名の照合テストが `FsStorage` の符号化と突き合わせる。
 fandhe-device = { workspace = true }
@@ -31,6 +35,21 @@ fandhe-device = { workspace = true }
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "quick-settings-tile"
+
+# iOS: 本体は拡張と共有する App Group のコンテナの回数ファイルを読む（src/ios.rs）。
+# 記号名 quick-settings は ios/fandhe_ios_quick_settings_tile.m と拡張の Swift と揃える。
+[package.metadata.fandhe.ios]
+app-groups = ["quick-settings"]
+
+# コントロールセンターのコントロール（ControlWidget は iOS 18+）。名前は ios/fandhe_ios_quick_settings_tile.m の同梱確認と揃える。
+[[package.metadata.fandhe.ios.extensions]]
+name = "FandheCountControl"
+bundle-suffix = "control"
+deployment-target = "18.0"
+sources = ["ios/control"]
+frameworks = ["WidgetKit", "SwiftUI", "AppIntents"]
+app-groups = ["quick-settings"]
+info-plist = { NSExtension = { NSExtensionPointIdentifier = "com.apple.widgetkit-extension" } }
 
 [package.metadata.fandhe.android]
 java = ["android/java"]

@@ -16,9 +16,8 @@
 //!
 //! # 実装のある OS
 //!
-//! macOS（`apple`）と
-//! Android（`android`）。iOS は保留、Windows は
-//! 対象外で `UnsupportedQuickSettingsTile` 固定のため、画面には「未対応」と出る。
+//! macOS（`apple`）・iOS（`ios`。iOS 18 以降で拡張を同梱した成果物だけ）・Android（`android`）。
+//! Windows は対象外で `UnsupportedQuickSettingsTile` 固定のため、画面には「未対応」と出る。
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -62,7 +61,7 @@ impl Poller {
     }
 }
 
-/// 現在の OS の実装（macOS は App Group の回数ファイル、Android は `android`、
+/// 現在の OS の実装（macOS・iOS は App Group の回数ファイル、Android は `android`、
 /// 他と初期化不能は `Unsupported` 固定）。
 fn platform_tile() -> &'static Arc<dyn QuickSettingsTile> {
     static TILE: OnceLock<Arc<dyn QuickSettingsTile>> = OnceLock::new();
@@ -74,11 +73,18 @@ fn platform_tile() -> &'static Arc<dyn QuickSettingsTile> {
                 None => Arc::new(UnsupportedQuickSettingsTile),
             }
         }
+        #[cfg(target_os = "ios")]
+        {
+            match crate::ios::ios_default() {
+                Some(t) => Arc::new(t),
+                None => Arc::new(UnsupportedQuickSettingsTile),
+            }
+        }
         #[cfg(target_os = "android")]
         {
             crate::android::implementation()
         }
-        #[cfg(not(any(target_os = "macos", target_os = "android")))]
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
         {
             Arc::new(UnsupportedQuickSettingsTile)
         }
@@ -97,11 +103,15 @@ fn platform_guide() -> TileGuide {
     {
         TileGuide::MacControlCenter
     }
+    #[cfg(target_os = "ios")]
+    {
+        TileGuide::IosControlCenter
+    }
     #[cfg(target_os = "android")]
     {
         TileGuide::AndroidQuickSettings
     }
-    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     {
         TileGuide::None
     }

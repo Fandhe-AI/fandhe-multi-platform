@@ -1,8 +1,8 @@
 //! クイック設定タイル・コントロール。
 //!
-//! 扱う範囲は「OS のシステム UI（macOS のコントロールセンター、Android のクイック設定）に置いた
+//! 扱う範囲は「OS のシステム UI（macOS・iOS のコントロールセンター、Android のクイック設定）に置いた
 //! 1 操作のボタンが押された回数を、OS 側の保存先から読んで画面に出す」ところまで。押下の処理と
-//! 保存は OS 側の拡張（macOS は WidgetKit 拡張の `AppIntent`、Android は `TileService`）が担い、
+//! 保存は OS 側の拡張（macOS・iOS は WidgetKit 拡張の `AppIntent`、Android は `TileService`）が担い、
 //! 本 trait は回数の読み出しだけを持つ。アプリが起動していないときに押した分も、保存先に残って
 //! いるため次の読み出しで数に入る。呼び出し元は本 crate の
 //! `driver`（画面向け effect ドライバ）と各 OS 実装。
@@ -17,7 +17,7 @@
 //! - **押下と保存**: 押下 1 回で 1 だけ増やす。同じプロセス内で読み・増加・保存を排他にする。
 //!   保存に失敗した押下は数えない。既存の保存内容が壊れていたら 0 に戻さず失敗にする。
 //!   `u64::MAX` で溢れる場合も失敗にする（巻き戻さない）
-//! - **保存形式（macOS）**: App Group コンテナ直下の 1 ファイル（key [`COUNT_KEY`]）。中身は ASCII
+//! - **保存形式（macOS・iOS）**: App Group コンテナ直下の 1 ファイル（key [`COUNT_KEY`]）。中身は ASCII
 //!   10 進数で改行なし。読み側の厳格な解釈は [`parse_count`] に集約する。ファイルが無いのは
 //!   拡張が一度も走っていない場合で `Ok(0)`
 //! - **非対応 OS は全メソッドが `Err(Unsupported)`**: 初期化できない実装も
@@ -45,7 +45,7 @@ pub struct TileSnapshot {
     /// 押された回数。未押下は 0。
     pub count: u64,
     /// このプロセス内で保存に失敗した押下の件数。取れる実装（Android）だけが `Some`。
-    /// macOS は拡張が別プロセスで失敗をシステム UI へ throw するため `None`。
+    /// macOS・iOS は拡張が別プロセスで失敗をシステム UI へ throw するため `None`。
     pub failed_presses: Option<u64>,
 }
 

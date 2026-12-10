@@ -1,8 +1,8 @@
-//! クイック設定タイル・コントロールの Apple（macOS）向け実装。
+//! クイック設定タイル・コントロールの Apple（macOS・iOS）向け実装。
 //! `crate::contract::QuickSettingsTile` を、App Group コンテナ内の回数ファイル
-//! 1 つを**読むだけ**で満たす。書くのは WidgetKit 拡張（`platforms/apple/FandheTextWidget` の
-//! `FandheCountControl.swift`）の `AppIntent` で、別プロセス。本 crate の `driver` の
-//! macOS 経路から呼ばれる。
+//! 1 つを**読むだけ**で満たす。書くのは WidgetKit 拡張（macOS は `platforms/apple/FandheTextWidget` の、
+//! iOS は `ios/control/` の `FandheCountControl.swift`）の `AppIntent` で、別プロセス。本 crate の `driver` の
+//! macOS 経路と `ios.rs` から呼ばれる。
 //!
 //! # 保存
 //!
@@ -27,14 +27,17 @@ use crate::error::QuickSettingsTileError;
 pub const COUNT_FILE_NAME: &str = "717569636b5f73657474696e67735f636f756e74";
 
 /// コントロールを置ける最小の macOS メジャーバージョン。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const MIN_CONTROLS_MAJOR: u32 = 26;
 
 /// macOS 26 が互換モード（古い SDK でのビルド・`SYSTEM_VERSION_COMPAT=1`）で名乗るメジャー。
 /// macOS 16 は実在しないため、この値は 26 と同じ OS として扱う。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const COMPAT_TAHOE_MAJOR: u32 = 16;
 
 /// OS のメジャーバージョンがコントロールを置ける範囲か。判定できなければ `false`。
 /// 互換モードの 16 は macOS 26 なので対応扱い。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn supports_controls(major: Option<u32>) -> bool {
     matches!(major, Some(m) if m >= MIN_CONTROLS_MAJOR || m == COMPAT_TAHOE_MAJOR)
 }
