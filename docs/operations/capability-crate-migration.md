@@ -43,7 +43,7 @@ crates/fandhe-cap-<id>/
 - `unsafe` を持たなければ `#![forbid(unsafe_code)]`。持つなら、該当 OS だけ `deny` へ緩める `cfg_attr` の組にする
   （`fandhe-cap-camera-capture` と同じ形）。`scripts/audit/unsafe-audit.sh` は `fandhe-cap-*` のクレートルートに
   `forbid(unsafe_code)` が無ければ違反にする
-- 宣言の `frameworks` には基盤（Foundation・UIKit・AppKit・CoreGraphics）を書かなくてよい。`verify-scope` が基盤の framework
+- 宣言の `frameworks` には基盤（Foundation・UIKit・AppKit・CoreGraphics・QuartzCore）を書かなくてよい。`verify-scope` が基盤の framework
   （`crates/cargo-fandhe/src/scope.rs` の `BASE_FRAMEWORKS`）を禁止の対象にしないため、書いても判定は変わらない
 - 画面の状態型（`fandhe_core::screens`）を参照してよいのは `driver.rs` だけ。契約と OS 実装は依存させない
 
