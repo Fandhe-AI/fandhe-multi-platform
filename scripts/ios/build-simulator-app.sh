@@ -63,7 +63,7 @@ case "${skip_sign}" in
 esac
 
 # Info.plist は機能 crate の宣言とアプリ設定から生成する（手書きを持たない。
-# バンドルへの配置は scripts/ios/stage-info-plist.sh）。ライブアクティビティ拡張の Info.plist も同じ生成物。
+# バンドルへの配置は scripts/ios/stage-info-plist.sh）。拡張の Info.plist・entitlements も同じ生成物。
 "${repo_root}/scripts/build/gen-gallery.sh"
 info_plist_src="${repo_root}/crates/fandhe-gallery/gen/ios/Info.plist"
 # FANDHE_IOS_OUT_DIR は build-and-sign.sh（CLI）からの委譲時に --output-dir を一致させるための注入点。
@@ -118,32 +118,55 @@ resolve_built_binary_path() {
 # Apple SDK リンカが必要なため cargo build は macOS 上でのみ成功する。
 # FANDHE_IOS_APP_BINARY 指定時はビルドをスキップし、Linux 上でも
 # バンドル組み立て・.ipa 化ロジック（フェーズ 2 以降）を検証できるようにする。
-# ライブアクティビティの Widget Extension を XcodeGen + xcodebuild でビルドする。
+# 拡張（ライブアクティビティの Widget Extension・共有の受け取りの Share Extension）を XcodeGen + xcodebuild でビルドする。
 # 拡張なしで黙って進めると実行時に Unsupported になるだけで気づきにくいため、道具が無ければ失敗させる。
-live_activity_build_dir="${repo_root}/target/ios-live-activity"
-live_activity_appex="${live_activity_build_dir}/build/Release-iphonesimulator/FandheLiveActivity.appex"
+extensions=(FandheLiveActivity FandheShareExtension)
+extensions_build_dir="${repo_root}/target/ios-extensions"
+appex_path() { echo "${extensions_build_dir}/build/Release-iphonesimulator/$1.appex"; }
 
-build_live_activity_extension() {
+# 本体の実行体に埋める entitlements（gen の App.entitlements の App Group だけ。拡張と共有コンテナを使うため）。
+# シミュレータは実行体の __TEXT,__entitlements を読む（拡張は xcodebuild が同じ形で埋める）。他のキーは埋めず従来どおり。
+# cargo はリンク引数が指すファイルの中身を見ないため、名前に中身のハッシュを入れて中身が変われば再リンクさせる。
+app_group_entitlements() {
+  local dir="${repo_root}/target/ios-sim-entitlements" tmp hash
+  mkdir -p "${dir}"
+  tmp="${dir}/next.entitlements"
+  python3 - "${repo_root}/crates/fandhe-gallery/gen/ios/App.entitlements" "${tmp}" <<'PYEOF'
+import plistlib
+import sys
+
+key = "com.apple.security.application-groups"
+with open(sys.argv[1], "rb") as f:
+    ent = plistlib.load(f)
+with open(sys.argv[2], "wb") as f:
+    plistlib.dump({key: ent[key]} if key in ent else {}, f)
+PYEOF
+  hash="$(shasum -a 256 "${tmp}" | cut -c1-16)"
+  mv "${tmp}" "${dir}/${hash}.entitlements"
+  echo "${dir}/${hash}.entitlements"
+}
+
+build_extensions() {
   local archs
   case "${target}" in
     aarch64-apple-ios-sim) archs="arm64" ;;
     x86_64-apple-ios) archs="x86_64" ;;
     *)
-      echo "[build-simulator-app] エラー: ライブアクティビティ拡張はシミュレータ向けターゲットのみ対応: ${target}" >&2
+      echo "[build-simulator-app] エラー: 拡張はシミュレータ向けターゲットのみ対応: ${target}" >&2
       exit 1
       ;;
   esac
   local tool
   for tool in xcodegen xcodebuild; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
-      echo "[build-simulator-app] エラー: ${tool} が見つからない（ライブアクティビティ拡張のビルドに必要）" >&2
+      echo "[build-simulator-app] エラー: ${tool} が見つからない（拡張のビルドに必要）" >&2
       exit 1
     fi
   done
 
-  echo "[build-simulator-app] ライブアクティビティ拡張をビルド（ARCHS=${archs}）"
+  echo "[build-simulator-app] 拡張をビルド（${extensions[*]}、ARCHS=${archs}）"
   xcodegen generate --spec "${repo_root}/platforms/apple/project.yml" --project "${repo_root}/platforms/apple" >/dev/null
-  rm -rf "${live_activity_build_dir}"
+  rm -rf "${extensions_build_dir}"
   # 埋め込む拡張の版（CFBundleShortVersionString・CFBundleVersion）は本体と一致させる（Apple のバンドル要件）。
   # 本体の Info.plist は gen が crate の version から作るため、その値を xcodebuild のビルド設定で拡張へ渡す。
   local versions marketing_version build_version
@@ -157,14 +180,20 @@ print(p["CFBundleShortVersionString"], p["CFBundleVersion"])
 PYEOF
   )"
   read -r marketing_version build_version <<<"${versions}"
-  xcodebuild -project "${repo_root}/platforms/apple/Fandhe.xcodeproj" -target FandheLiveActivity \
-    -sdk iphonesimulator -configuration Release CODE_SIGNING_ALLOWED=NO "ARCHS=${archs}" \
+  # ad-hoc（`-`）で署名させると、xcodebuild が entitlements（App Group）を実行体の __entitlements に埋める。
+  # 署名しない（CODE_SIGNING_ALLOWED=NO）と埋めないため、シミュレータで共有コンテナが取れない。
+  local name target_args=()
+  for name in "${extensions[@]}"; do target_args+=(-target "${name}"); done
+  xcodebuild -project "${repo_root}/platforms/apple/Fandhe.xcodeproj" "${target_args[@]}" \
+    -sdk iphonesimulator -configuration Release CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- "ARCHS=${archs}" \
     "MARKETING_VERSION=${marketing_version}" "CURRENT_PROJECT_VERSION=${build_version}" \
-    "SYMROOT=${live_activity_build_dir}/build" "OBJROOT=${live_activity_build_dir}/obj" build >/dev/null
-  if [[ ! -d "${live_activity_appex}" ]]; then
-    echo "[build-simulator-app] エラー: 拡張の成果物が見つからない: ${live_activity_appex}" >&2
-    exit 1
-  fi
+    "SYMROOT=${extensions_build_dir}/build" "OBJROOT=${extensions_build_dir}/obj" build >/dev/null
+  for name in "${extensions[@]}"; do
+    if [[ ! -d "$(appex_path "${name}")" ]]; then
+      echo "[build-simulator-app] エラー: 拡張の成果物が見つからない: $(appex_path "${name}")" >&2
+      exit 1
+    fi
+  done
 }
 
 phase_build() {
@@ -174,7 +203,7 @@ phase_build() {
       exit 1
     fi
     echo "[build-simulator-app] FANDHE_IOS_APP_BINARY 指定によりビルドをスキップ: ${injected_binary}"
-    echo "[build-simulator-app] ライブアクティビティ拡張なし（構造検証のみ。実行時は Unsupported）"
+    echo "[build-simulator-app] 拡張なし（構造検証のみ。拡張を要る機能は実行時に Unsupported）"
     return 0
   fi
 
@@ -197,14 +226,17 @@ phase_build() {
   # macOS 標準の bash 3.2 は `set -u` 下で空配列の `"${arr[@]}"` 展開が unbound variable になる
   # （scripts/build/build-and-sign.sh の同種コメント参照）。`feature_args` は空になりうるため、
   # 配列展開を避け、features 指定の有無で cargo build 呼び出しを分岐させる。
+  # `cargo rustc` の追加引数は最終の bin のリンクにだけ渡り、依存を作り直さない。
+  local link_arg
+  link_arg="link-arg=-Wl,-sectcreate,__TEXT,__entitlements,$(app_group_entitlements)"
   if [[ -n "${cargo_features}" ]]; then
-    echo "[build-simulator-app] cargo build -p ${package} --bin ${bin_name} --target ${target} --profile ${cargo_profile} --features ${cargo_features}"
-    cargo build --manifest-path "${repo_root}/Cargo.toml" -p "${package}" --bin "${bin_name}" \
-      --target "${target}" --profile "${cargo_profile}" --features "${cargo_features}"
+    echo "[build-simulator-app] cargo rustc -p ${package} --bin ${bin_name} --target ${target} --profile ${cargo_profile} --features ${cargo_features}"
+    cargo rustc --manifest-path "${repo_root}/Cargo.toml" -p "${package}" --bin "${bin_name}" \
+      --target "${target}" --profile "${cargo_profile}" --features "${cargo_features}" -- -C "${link_arg}"
   else
-    echo "[build-simulator-app] cargo build -p ${package} --bin ${bin_name} --target ${target} --profile ${cargo_profile}"
-    cargo build --manifest-path "${repo_root}/Cargo.toml" -p "${package}" --bin "${bin_name}" \
-      --target "${target}" --profile "${cargo_profile}"
+    echo "[build-simulator-app] cargo rustc -p ${package} --bin ${bin_name} --target ${target} --profile ${cargo_profile}"
+    cargo rustc --manifest-path "${repo_root}/Cargo.toml" -p "${package}" --bin "${bin_name}" \
+      --target "${target}" --profile "${cargo_profile}" -- -C "${link_arg}"
   fi
 
   local built_binary
@@ -214,7 +246,7 @@ phase_build() {
     exit 1
   fi
 
-  build_live_activity_extension
+  build_extensions
 }
 
 # --- フェーズ 2: bundle ----------------------------------------------------
@@ -236,12 +268,15 @@ phase_bundle() {
   "${repo_root}/scripts/ios/stage-info-plist.sh" "${app_dir}" "${app_name}"
 
   if [[ -z "${injected_binary}" ]]; then
-    if [[ ! -d "${live_activity_appex}" ]]; then
-      echo "[build-simulator-app] エラー: ライブアクティビティ拡張が見つからない: ${live_activity_appex}（先に build フェーズを実行してください）" >&2
-      exit 1
-    fi
+    local name
     mkdir -p "${app_dir}/PlugIns"
-    cp -R "${live_activity_appex}" "${app_dir}/PlugIns/FandheLiveActivity.appex"
+    for name in "${extensions[@]}"; do
+      if [[ ! -d "$(appex_path "${name}")" ]]; then
+        echo "[build-simulator-app] エラー: 拡張が見つからない: $(appex_path "${name}")（先に build フェーズを実行してください）" >&2
+        exit 1
+      fi
+      cp -R "$(appex_path "${name}")" "${app_dir}/PlugIns/${name}.appex"
+    done
   fi
 
   # CFBundleExecutable（Info.plist）とバンドル直下の実行体名が一致していることを検証する。
@@ -283,12 +318,14 @@ phase_sign() {
     exit 1
   fi
 
-  # --deep を使わないため、拡張 → アプリの順に署名する。
-  if [[ -d "${app_dir}/PlugIns/FandheLiveActivity.appex" ]]; then
-    echo "[build-simulator-app] ad-hoc 署名: codesign --sign - --force FandheLiveActivity.appex"
-    codesign --sign - --force "${app_dir}/PlugIns/FandheLiveActivity.appex"
-    codesign --verify --verbose=2 "${app_dir}/PlugIns/FandheLiveActivity.appex"
-  fi
+  # --deep を使わないため、拡張 → アプリの順に署名する。entitlements は実行体の __entitlements に埋めてあり、署名には入れない。
+  local appex
+  for appex in "${app_dir}"/PlugIns/*.appex; do
+    [[ -d "${appex}" ]] || continue
+    echo "[build-simulator-app] ad-hoc 署名: codesign --sign - --force $(basename "${appex}")"
+    codesign --sign - --force "${appex}"
+    codesign --verify --verbose=2 "${appex}"
+  done
 
   echo "[build-simulator-app] ad-hoc 署名: codesign --sign - --force ${app_dir}"
   codesign --sign - --force "${app_dir}"
@@ -396,25 +433,33 @@ phase_verify() {
   # 署名が要求されていた場合（skip_sign != "1"）のみ、_CodeSignature/CodeResources の存在をバンドル直下・
   # .ipa 内の両方で必須検査する。フェーズ 3 の `codesign --verify` とは別に、.ipa 化の過程で署名済み
   # バンドルが壊れずに取り込まれたかを成果物側から確認する。痕跡が無ければ exit 1（A08。security.md 参照）。
-  local appex_rel="PlugIns/FandheLiveActivity.appex"
+  local name appex_rel
   if [[ -z "${injected_binary}" ]]; then
-    if [[ ! -f "${app_dir}/${appex_rel}/Info.plist" ]]; then
-      echo "[build-simulator-app] エラー: 拡張の Info.plist が存在しない: ${app_dir}/${appex_rel}/Info.plist" >&2
-      exit 1
-    fi
-    if ! printf '%s\n' "${ipa_listing}" | grep -q "Payload/${app_name}\.app/${appex_rel}/Info\.plist"; then
-      echo "[build-simulator-app] エラー: .ipa 内に ${appex_rel}/Info.plist が見つからない" >&2
-      exit 1
-    fi
-    echo "[build-simulator-app]   - ${appex_rel} 同梱確認 OK"
+    for name in "${extensions[@]}"; do
+      appex_rel="PlugIns/${name}.appex"
+      if [[ ! -f "${app_dir}/${appex_rel}/Info.plist" ]]; then
+        echo "[build-simulator-app] エラー: 拡張の Info.plist が存在しない: ${app_dir}/${appex_rel}/Info.plist" >&2
+        exit 1
+      fi
+      if ! printf '%s\n' "${ipa_listing}" | grep -q "Payload/${app_name}\.app/${appex_rel}/Info\.plist"; then
+        echo "[build-simulator-app] エラー: .ipa 内に ${appex_rel}/Info.plist が見つからない" >&2
+        exit 1
+      fi
+      echo "[build-simulator-app]   - ${appex_rel} 同梱確認 OK"
+    done
   fi
 
   local signed=0
   if [[ "${skip_sign}" != "1" ]]; then
     signed=1
-    if [[ -z "${injected_binary}" ]] && [[ ! -f "${app_dir}/${appex_rel}/_CodeSignature/CodeResources" ]]; then
-      echo "[build-simulator-app] エラー: 拡張の署名が見つからない: ${app_dir}/${appex_rel}/_CodeSignature/CodeResources" >&2
-      exit 1
+    if [[ -z "${injected_binary}" ]]; then
+      for name in "${extensions[@]}"; do
+        appex_rel="PlugIns/${name}.appex"
+        if [[ ! -f "${app_dir}/${appex_rel}/_CodeSignature/CodeResources" ]]; then
+          echo "[build-simulator-app] エラー: 拡張の署名が見つからない: ${app_dir}/${appex_rel}/_CodeSignature/CodeResources" >&2
+          exit 1
+        fi
+      done
     fi
     if [[ ! -f "${app_dir}/_CodeSignature/CodeResources" ]]; then
       echo "[build-simulator-app] エラー: 署名済みのはずが _CodeSignature/CodeResources が見つからない: ${app_dir}/_CodeSignature/CodeResources" >&2

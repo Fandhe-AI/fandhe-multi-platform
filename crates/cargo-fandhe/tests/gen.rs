@@ -561,7 +561,44 @@ fn macos_main_plist_is_concrete_and_widget_extension_keeps_xcode_variables() {
         .contains("../../crates/fandhe-gallery/gen/macos/extensions/FandheTextWidget/Info.plist"));
     assert!(yml
         .contains("../../crates/fandhe-gallery/gen/ios/extensions/FandheLiveActivity/Info.plist"));
+    assert!(yml.contains(
+        "../../crates/fandhe-gallery/gen/ios/extensions/FandheShareExtension/Info.plist"
+    ));
     assert!(yml.contains("../../crates/fandhe-gallery/gen/ios/App.entitlements"));
+}
+
+#[test]
+fn share_extension_and_app_group_reach_only_apps_that_chose_share_receive() {
+    // gallery は share-receive を選ぶ: 本体と拡張が同じ App Group を持ち、実行時に引く表も入る。
+    let dir = "ios/extensions/FandheShareExtension";
+    let gi = &gallery()[&format!("{dir}/Info.plist")];
+    assert_eq!(
+        plist_string(gi, "NSExtensionPointIdentifier"),
+        "com.apple.share-services"
+    );
+    assert_eq!(plist_string(gi, "CFBundleDisplayName"), "Fandhe");
+    for f in [
+        "ios/App.entitlements",
+        "ios/Info.plist",
+        &format!("{dir}/FandheShareExtension.entitlements"),
+        &format!("{dir}/Info.plist"),
+    ] {
+        assert!(gallery()[f].contains("group.com.fandhe.share"), "{f}");
+    }
+    // 選ばないアプリ（ベンチマーク）には拡張も App Group も出ない。
+    let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/fandhe-app/Cargo.toml");
+    let files = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
+    assert!(files.contains_key("ios/Info.plist"), "{files:?}");
+    assert!(
+        files.keys().all(|k| !k.contains("/extensions/")),
+        "{files:?}"
+    );
+    assert!(
+        files
+            .values()
+            .all(|v| !v.contains("application-groups") && !v.contains("FandheAppGroups")),
+        "{files:?}"
+    );
 }
 
 #[test]

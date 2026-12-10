@@ -36,7 +36,11 @@ fn platform_guide() -> ShareGuide {
     {
         ShareGuide::AndroidShare
     }
-    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    #[cfg(target_os = "ios")]
+    {
+        ShareGuide::IosShare
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "android", target_os = "ios")))]
     {
         ShareGuide::None
     }

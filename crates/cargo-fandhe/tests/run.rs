@@ -3005,7 +3005,7 @@ fn profile_plist(app_id: &str, extra: &str) -> String {
     )
 }
 
-const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n";
+const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n\t\t<key>com.apple.security.application-groups</key>\n\t\t<array>\n\t\t\t<string>group.com.fandhe.share</string>\n\t\t</array>\n";
 
 fn device_opts(action: Action) -> Options {
     Options {

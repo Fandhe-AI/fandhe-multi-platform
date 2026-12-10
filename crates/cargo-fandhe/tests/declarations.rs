@@ -136,7 +136,8 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert!(m.ios.frameworks.contains("VisionKit"));
     assert!(m.ios.frameworks.contains("AVFoundation"));
     assert_eq!(m.ios.frameworks.len(), 2);
-    assert!(m.ios.extensions.is_empty());
+    // share-receive の Share Extension（iOS）と home-widget の Widget Extension（macOS）。
+    assert_eq!(m.ios.extensions.len(), 1);
     assert_eq!(m.macos.extensions.len(), 1);
     assert!(m.macos.info_plist.contains_key("NSServices"));
     assert_eq!(m.android.features.len(), 4);
@@ -147,11 +148,12 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert!(m.android.permissions.contains_key("android.permission.NFC"));
     assert!(!m.windows_identity);
     // 拡張の取り込み元は OS の所属を保持する。
-    assert!(m
+    let oses: Vec<_> = m
         .extension_sources
         .iter()
-        .all(|(_, os, _, _)| os == "macos"));
-    assert!(!m.extension_sources.is_empty());
+        .map(|(_, os, _, _)| os.as_str())
+        .collect();
+    assert!(oses.contains(&"ios") && oses.contains(&"macos"), "{oses:?}");
 }
 
 #[test]

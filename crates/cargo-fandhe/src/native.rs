@@ -70,6 +70,8 @@ const WINDOWS_TRIPLE: &str = "x86_64-pc-windows-msvc";
 /// Web の出力先（`gen/` からの相対）。配信側（`scripts/web/build-wasm-dom.sh`）がここから dist へ写す。
 pub(crate) const WEB_MANIFEST_PATH: &str = "web/manifest.webmanifest";
 pub(crate) const APP_GROUPS_KEY: &str = "com.apple.security.application-groups";
+/// iOS の Info.plist の App Group の表（記号名 → 正式 ID）のキー。
+pub(crate) const APP_GROUPS_PLIST_KEY: &str = "FandheAppGroups";
 
 /// 生成結果。`files` のキーは `gen_dir` からの相対パス（区切りは `/`）。
 #[derive(Debug)]
@@ -894,15 +896,33 @@ impl AppleCtx<'_> {
             ));
             return m;
         };
-        let ids = groups.iter().map(|g| {
-            Value::String(if self.os == "ios" {
-                format!("group.{prefix}.{g}")
-            } else {
-                format!("$(TeamIdentifierPrefix){prefix}.{g}")
-            })
-        });
+        let ids = groups
+            .iter()
+            .map(|g| Value::String(group_id(self.os, prefix, g)));
         m.insert(APP_GROUPS_KEY.into(), Value::Array(ids.collect()));
         m
+    }
+
+    /// iOS の Info.plist に置く App Group の表（記号名 → 正式 ID、キー [`APP_GROUPS_PLIST_KEY`]）。
+    /// 本体と拡張が実行時に共有コンテナを引くのに使う。macOS は ID が Xcode の変数を含み、確定値の
+    /// Info.plist に置けないため出さない。接頭辞が無いときは [`Self::entitlements`] がエラーにする。
+    fn app_group_table(&self, groups: &BTreeSet<String>) -> Option<(String, Value)> {
+        let prefix = self
+            .prefix
+            .filter(|_| self.os == "ios" && !groups.is_empty())?;
+        let t = groups
+            .iter()
+            .map(|g| (g.clone(), Value::String(group_id(self.os, prefix, g))));
+        Some((APP_GROUPS_PLIST_KEY.into(), Value::Object(t.collect())))
+    }
+}
+
+/// App Group の正式 ID。iOS は `group.` 接頭辞、macOS は Team ID の接頭辞（Xcode の変数）。
+fn group_id(os: &str, prefix: &str, g: &str) -> String {
+    if os == "ios" {
+        format!("group.{prefix}.{g}")
+    } else {
+        format!("$(TeamIdentifierPrefix){prefix}.{g}")
     }
 }
 
@@ -1091,6 +1111,7 @@ fn apple_files(
     let mut local = Vec::new();
     let mut base = base;
     base.extend(ctx.cfg.app_keys());
+    base.extend(ctx.app_group_table(&m.app_groups));
     let mut plist = ctx.plist(base, &m.usage_descriptions, &m.info_plist, &mut local);
     plist = append_app(plist, &ctx.cfg.info_plist, os, "info-plist", &mut local);
     if let Some(exe) = ctx.concrete_exe {
@@ -1112,18 +1133,19 @@ fn apple_files(
         ));
     }
     for (name, e) in &m.extensions {
+        let groups = e.app_groups.iter().cloned().collect();
+        let mut base = plist_template();
+        // 共有シート等に出る名前。iOS は表示名の無い共有拡張を入れない。
+        let display = ctx.cfg.display_name.as_deref().unwrap_or("$(PRODUCT_NAME)");
+        base.insert("CFBundleDisplayName".into(), Value::String(display.into()));
+        base.extend(ctx.app_group_table(&groups));
         let plist = ctx.plist(
-            plist_template(),
+            base,
             &e.usage_descriptions.iter().cloned().collect(),
             &e.info_plist,
             &mut local,
         );
-        let ent = ctx.entitlements(
-            &e.entitlements,
-            &e.app_groups.iter().cloned().collect(),
-            name,
-            &mut local,
-        );
+        let ent = ctx.entitlements(&e.entitlements, &groups, name, &mut local);
         outs.push((
             format!("{os}/extensions/{name}/Info.plist"),
             plist_doc(&plist, name),
@@ -2171,6 +2193,15 @@ mod tests {
         assert!(files["ios/App.entitlements"].contains("<string>group.com.fandhe.widget</string>"));
         assert!(files["macos/App.entitlements"]
             .contains("<string>$(TeamIdentifierPrefix)com.fandhe.widget</string>"));
+        // 実行時に引く表は iOS の Info.plist にだけ出る（macOS は Xcode の変数を含むため）。
+        let p = &files["ios/Info.plist"];
+        assert!(p.contains("<key>FandheAppGroups</key>"), "{p}");
+        assert!(
+            p.contains("<key>widget</key>")
+                && p.contains("<string>group.com.fandhe.widget</string>"),
+            "{p}"
+        );
+        assert!(!files["macos/Info.plist"].contains("FandheAppGroups"));
     }
 
     #[test]

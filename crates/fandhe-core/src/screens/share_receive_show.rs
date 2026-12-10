@@ -36,6 +36,8 @@ pub enum ShareGuide {
     AndroidShare,
     /// Web: インストールした PWA を共有先に選ぶ（`share_target`）。
     WebPwa,
+    /// iOS: 共有シートで Share Extension を選び、アプリへ戻る（拡張は本体を開けない）。
+    IosShare,
 }
 
 /// 受信状態の表示区分。
@@ -146,6 +148,10 @@ pub fn hint_text(state: &ShareReceiveShowState) -> String {
         }
         ShareGuide::WebPwa => {
             "このアプリをインストールして共有先に選んだときだけ届きます（Chromium 系）".to_string()
+        }
+        ShareGuide::IosShare => {
+            "他のアプリで「共有」を選び、このアプリを選んだ後、このアプリへ戻ると届きます"
+                .to_string()
         }
     }
 }
@@ -275,6 +281,7 @@ mod tests {
             ShareGuide::MacServices,
             ShareGuide::AndroidShare,
             ShareGuide::WebPwa,
+            ShareGuide::IosShare,
         ]
         .into_iter()
         .map(|g| {
