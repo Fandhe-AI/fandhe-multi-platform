@@ -1328,6 +1328,48 @@ fn appx_manifest_declares_device_capabilities_of_features_reached_on_windows() {
     );
 }
 
+/// Windows で到達した機能の他 OS の欄が食い違っても、Windows の manifest は `windows.capabilities` だけで作る。
+#[test]
+fn appx_manifest_ignores_conflicts_outside_windows_capabilities() {
+    let win = |id: &str, caps: &str, purpose: &str| {
+        let name = format!("fandhe-cap-{id}");
+        let toml = pkg(
+            &name,
+            &format!(
+                "[package.metadata.fandhe]\nid = \"{id}\"\n\
+                 [package.metadata.fandhe.ios.info-plist]\nNSLocationDefaultAccuracyReduced = {purpose}\n\
+                 [package.metadata.fandhe.windows]\ncapabilities = [{caps}]\n"
+            ),
+        );
+        (name, toml)
+    };
+    let (a, a_toml) = win("a", "\"webcam\", \"location\"", "true");
+    let (b, b_toml) = win("b", "\"location\"", "false");
+    let app = app_pkg(
+        "[target.'cfg(windows)'.dependencies]\n\
+         fandhe-cap-a = { path = \"../fandhe-cap-a\" }\n\
+         fandhe-cap-b = { path = \"../fandhe-cap-b\" }\n\
+         [package.metadata.fandhe-app.windows]\nidentity-name = \"Example.App\"\n\
+         publisher = \"CN=Example\"\npublisher-display-name = \"Example\"\n",
+    );
+    let m = make_ws(
+        "appx-other-os-conflict",
+        "app",
+        &[(&a, a_toml), (&b, b_toml), ("app", app)],
+    );
+    let g = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        g.files["windows/AppxManifest.xml"].contains(
+            "        <rescap:Capability Name=\"runFullTrust\" />\n\
+             \x20       <DeviceCapability Name=\"location\" />\n\
+             \x20       <DeviceCapability Name=\"webcam\" />\n\
+             \x20   </Capabilities>"
+        ),
+        "{}",
+        g.files["windows/AppxManifest.xml"]
+    );
+}
+
 #[test]
 fn appx_manifest_is_generated_only_when_the_app_declares_it() {
     let files = |tag: &str, rest: &str| {
