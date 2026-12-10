@@ -6,6 +6,8 @@ rust-version.workspace = true
 description = "fandhe-multi-platform の age-range の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
+# iOS の Swift 薄層（DeclaredAgeRange の弱リンク・rpath）の link 指定を最終成果物へ届ける（`build.rs` の `export_link_args`）。
+links = "fandhe_cap_age_range"
 
 [dependencies]
 # 画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
@@ -14,9 +16,18 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
+[build-dependencies]
+# iOS の Swift 薄層を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "age-range"
+
+# Declared Age Range の capability を付けた App ID とプロファイルが要る（有料の Apple Developer Program のみ）。
+# framework は Swift 薄層が弱リンクする（build.rs）。
+[package.metadata.fandhe.ios]
+entitlements = { "com.apple.developer.declared-age-range" = true }
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
