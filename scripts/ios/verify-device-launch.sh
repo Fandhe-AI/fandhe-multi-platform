@@ -809,10 +809,22 @@ phase_sign() {
   # 宣言（gen の App.entitlements）のキーがプロファイルに無ければ、端末が入れるのを拒むため止める。
   local declared_entitlements="${repo_root}/crates/fandhe-gallery/gen/ios/App.entitlements"
   [[ -f "${declared_entitlements}" ]] || fail "${declared_entitlements} が見つかりません（scripts/build/gen-gallery.sh の生成物）。"
+  # 宣言は gen の Info.plist の bundle id で作られる。その形の値を実効 bundle id へ書き換えるために渡す。
+  local declared_bundle_id
+  declared_bundle_id="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" \
+    "${repo_root}/crates/fandhe-gallery/gen/ios/Info.plist" 2>/dev/null || true)"
+  [[ -n "${declared_bundle_id}" ]] \
+    || fail "gen の Info.plist から bundle id を読めません。scripts/build/gen-gallery.sh で作り直してください。"
   local entitlements_output
   if ! entitlements_output="$(python3 "${script_dir}/lib/provisioning_profile.py" entitlements \
-    "${embedded_profile_plist}" "${bundle_id}" "${declared_entitlements}")"; then
+    "${embedded_profile_plist}" "${bundle_id}" "${declared_entitlements}" "${declared_bundle_id}")"; then
     case "${entitlements_output}" in
+      REASON:unreadable-profile)
+        fail "embedded.mobileprovision を復号した plist が読めません（壊れています）。--phase profile からやり直してください。"
+        ;;
+      REASON:unreadable-entitlements)
+        fail "${declared_entitlements} が読めません（壊れています）。scripts/build/gen-gallery.sh で作り直してください。"
+        ;;
       REASON:missing-entitlements:*)
         fail "機能が使う entitlements がプロビジョニングプロファイルにありません（${entitlements_output#REASON:missing-entitlements:}）。
   ワイルドカードの App ID はこれらを持てません。bundle id ${bundle_id} の App ID で作ったプロファイルを使ってください。"
