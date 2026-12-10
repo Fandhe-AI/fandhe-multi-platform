@@ -41,7 +41,7 @@ jobs:
   # ruleset の必須チェックは個別のジョブ名（cargo test・android クロスビルド等）を参照するため、
   # workflow 単位の `paths` フィルタは使わない（pending のままマージ不能になる）。
   # 代わりに本ジョブで「変更ファイルがすべて下記の許可リスト（ビルド・テストに影響しない
-  # ドキュメント・エージェント設定類）に収まるか」を判定し、収まる場合のみ test / android-* を
+  # ドキュメント・エージェント設定類）に収まるか」を判定し、収まる場合のみ clippy / test / android-* を
   # ジョブ単位で skipped にする（ジョブ単位の skipped は必須チェックを満たす）。
   # 許可リスト外のパスが 1 つでもあれば heavy=true（安全側）。push（main）では常に heavy=true。
   # docs/ai/SCHEMA.md は crates が include_str! で取り込むため許可リストに含めない。
@@ -149,6 +149,10 @@ jobs:
   # --------------------------------------------------
   clippy:
     name: cargo clippy
+    # 許可リストのファイルは clippy の入力にならない（`#[doc = include_str!]` で取り込む
+    # docs/ai/SCHEMA.md・skills/fandhe-app/reference.md は許可リストの外）。
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -801,7 +805,7 @@ jobs:
           for pair in "fmt:${RESULT_FMT}" "clippy:${RESULT_CLIPPY}" "test:${RESULT_TEST}" "android-env:${RESULT_ANDROID_ENV}" "android-so-arm64-v8a:${RESULT_ANDROID_SO_ARM64_V8A}" "android-so-armeabi-v7a:${RESULT_ANDROID_SO_ARMEABI_V7A}" "android-so-x86_64:${RESULT_ANDROID_SO_X86_64}" "android-build:${RESULT_ANDROID_BUILD}" "clippy-apple:${RESULT_CLIPPY_APPLE}" "capabilities:${RESULT_CAPABILITIES}"; do
             name="${pair%%:*}"
             result="${pair#*:}"
-            # test / android-*（android-env・android-so-<abi> の 3 ジョブ・android-build）/ clippy-apple は
+            # clippy / test / android-*（android-env・android-so-<abi> の 3 ジョブ・android-build）/ clippy-apple は
             # changes が heavy=false（ドキュメント類のみの変更）と判定した場合に限り skipped を許容する。
             # それ以外の skipped・failure・cancelled は不合格（ABI 別のジョブの失敗で android-build が
             # skipped になったときも、heavy=true のためここで落ちる）。
@@ -811,7 +815,7 @@ jobs:
               continue
             fi
             if [ "${result}" = "skipped" ] && [ "${HEAVY}" = "false" ] \
-              && { [ "${name}" = "test" ] || [ "${name}" = "android-env" ] || [ "${name}" = "android-so-arm64-v8a" ] || [ "${name}" = "android-so-armeabi-v7a" ] || [ "${name}" = "android-so-x86_64" ] || [ "${name}" = "android-build" ] || [ "${name}" = "clippy-apple" ]; }; then
+              && { [ "${name}" = "clippy" ] || [ "${name}" = "test" ] || [ "${name}" = "android-env" ] || [ "${name}" = "android-so-arm64-v8a" ] || [ "${name}" = "android-so-armeabi-v7a" ] || [ "${name}" = "android-so-x86_64" ] || [ "${name}" = "android-build" ] || [ "${name}" = "clippy-apple" ]; }; then
               continue
             fi
             if [ "${result}" != "success" ]; then
