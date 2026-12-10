@@ -1,9 +1,9 @@
 //! 端末・アプリの真正性証明の抽象（対応表 `docs/device/capabilities/app-attest.json`）。
 //!
-//! 扱う範囲は「要求ごとに新しい鍵を作り、乱数の challenge を結び付けた証明データ
+//! 扱う範囲は「鍵を用意し（Android は要求ごとに作る、iOS は 1 インストールで使い回す）、乱数の challenge を結び付けた証明データ
 //! （Android は Key Attestation の証明書チェーン、iOS は App Attest の attestation object 1 件）を 1 回取得し、
 //! 件数とサイズだけを表示する」こと。
-//! 証明データの検証・信頼の判断・assertion・鍵の持ち越し・サーバーとの通信は扱わない
+//! 証明データの検証・信頼の判断・assertion・Android の鍵の持ち越し・サーバーとの通信は扱わない
 //! （判断はサーバーの責務で、端末上では根や security level を解釈しない）。対象は Android
 //! （`AndroidKeyStore` の `setAttestationChallenge`、API 24 以上、GMS 不要）と iOS（`DCAppAttestService`。
 //! clientDataHash は challenge の SHA-256）。macOS・Windows・Web は no で、`Unsupported` 固定。
@@ -27,25 +27,30 @@
 //! | 空のチェーン | チェーンが無い・空 | 0 バイトの object | `Internal(`[`EMPTY`]`)` |
 //! | 上限超過 | 件数・合計バイト超過 | object が [`MAX_TOTAL_BYTES`] 超過 | `Internal(`[`TOO_LARGE`]`)` |
 //! | 期限切れ | Rust の期限 | Rust の期限（`.m` も残り時間で待ちを打ち切る） | `Internal(`[`TIMEOUT`]`)` |
-//! | `serverUnavailable` | — | `DCError.serverUnavailable` | `Internal(`[`SERVER_UNAVAILABLE`]`)`。同じ鍵・同じ hash での再試行が公式の指示だが、本範囲では鍵を持ち越さないため再試行しない |
+//! | `serverUnavailable` | — | `DCError.serverUnavailable` | `Internal(`[`SERVER_UNAVAILABLE`]`)`。同じ鍵・同じ hash での再試行が公式の指示だが、本範囲では自動で再試行しない |
 //! | それ以外 | 他の例外 | 他のエラー | `Internal("app_attest")` |
 //!
 //! - **三値**（契約表 10）: 利用者の取り消し操作が無いため成功 / 失敗の 2 値
 //! - **期限**（契約表 3）: 期限は Rust のドライバだけが持つ（[`ATTEST_DEADLINE`]）。起点は要求を
 //!   観測した時の `Instant`（単調時計）。期限後に届いた成功は捨てる。期限後も OS の鍵生成は
-//!   走り切るが、実装側は finally で鍵を消す
+//!   走り切るが、Android は finally で鍵を消す
 //! - **並行性**（契約表 2）: 世代は画面が要求ごとに進め、完了は「処理中かつ同じ世代」のときだけ
 //!   適用する。処理中の再押下は無視する
 //! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる
 //! - **資源の解放**（契約表 9）: Android は鍵を要求ごとに一意な名前で作り、全経路で消す。iOS は鍵を消す
-//!   API が無く、keyId を捨てるだけ（鍵はアプリの削除で消える）
+//!   API が無いため、鍵を 1 インストールで 1 つに保つ。keyId を NSUserDefaults に残して要求ごとに使い回し、
+//!   作り直すのは保存が無いときと `invalidKey`（バックアップからの復元・端末の移行で鍵が無い）のときだけ。
+//!   Apple の文書（Establishing your app's integrity）が鍵の数を少なく保ち、作り直しを再インストール・移行・
+//!   復元に限るよう求めるため。同じ鍵の attest は要求ごとに行う（回数の上限は文書に無い。通信を伴う）。
+//!   NSUserDefaults はアプリの削除で消え、鍵の寿命（再インストールで無効）と揃う。期限切れの鍵生成が
+//!   後から届いたときも、保存済みの鍵が無ければ残す。アプリのアカウントごとの鍵は作らない
 //! - **秘密値**（契約表 8）: challenge・証明データ・鍵名・keyId をログ・画面・`Debug` に出さない
 //!
 //! # 守る範囲と守らない範囲（契約表 11）
 //!
 //! 守る範囲: 1 プロセス内での要求と完了の順序、嘘の成功の禁止、鍵エントリの解放、秘密値の非表示。
 //! 守らない範囲: 取得した証明の信頼性（判断はサーバーの責務）、証明データの検証、assertion と
-//! 鍵の持ち越し、iOS の鍵の削除、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。
+//! Android の鍵の持ち越し、iOS の鍵の削除とアカウントごとの鍵、サーバーが検証に失敗した keyId の破棄、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。
 //! 画面には「取得した（サーバーで検証するまで未確定）」とだけ出し、「正規」「改ざんなし」とは出さない。
 
 use std::fmt;

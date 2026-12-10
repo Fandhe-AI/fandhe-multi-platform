@@ -6,8 +6,8 @@
 //! 長さは [`MAX_TOTAL_BYTES`] を上限に Rust が確保した領域へ `.m` が写す。
 //!
 //! 守る範囲: 失敗・非対応を成功に畳まないこと、期限後の結果を成功にしないこと、FFI に渡す長さの上限。
-//! 守らない範囲: 鍵の削除（App Attest に消す API が無い。鍵はアプリの削除で消える）、
-//! `serverUnavailable` の再試行、要求ごとの鍵生成が Apple の流量の制限に当たるか。
+//! 守らない範囲: 鍵の削除（App Attest に消す API が無い）、`serverUnavailable` の再試行。
+//! 鍵は 1 インストールで 1 つを使い回す（決めごとは `crate::contract` の「資源の解放」）。
 //! シミュレータは `isSupported` が NO のため `Unsupported`。
 
 #[cfg(any(target_os = "ios", test))]
@@ -145,6 +145,44 @@ mod tests {
         for (code, expect) in cases {
             assert_eq!(decode_code(code, &[1, 2, 3], 3), Err(expect), "{code}");
         }
+    }
+
+    #[test]
+    fn zero_byte_object_is_empty_failure() {
+        let a = decode_code(0, &[], 0).unwrap();
+        assert_eq!(
+            crate::contract::check_result(a),
+            Err(AppAttestError::Internal(crate::contract::EMPTY))
+        );
+    }
+
+    /// `.m` の写し: 長さ 0 は `src` が NULL でも `out` に触れず長さ 0 を返し、上限超過は 6 で書かない。
+    #[cfg(all(target_os = "ios", target_abi = "sim"))]
+    #[test]
+    #[allow(unsafe_code)]
+    fn copy_handles_zero_length_and_cap() {
+        // SAFETY: `ios/fandhe_ios_app_attest.m` が定義する C ABI。契約は同 .m 冒頭コメント。
+        unsafe extern "C" {
+            fn fandhe_ios_app_attest_copy(
+                src: *const u8,
+                len: usize,
+                out: *mut u8,
+                out_cap: usize,
+                out_len: *mut usize,
+            ) -> i32;
+        }
+        let copy = |src: *const u8, len: usize, out: &mut [u8; 4], out_len: &mut usize| {
+            // SAFETY: `src` は NULL（`len` 0）か `len` バイト以上の読める領域、`out` は 4 バイト。
+            unsafe { fandhe_ios_app_attest_copy(src, len, out.as_mut_ptr(), out.len(), out_len) }
+        };
+        let (mut out, mut len) = ([9u8; 4], 7usize);
+        assert_eq!(copy(std::ptr::null(), 0, &mut out, &mut len), 0);
+        assert_eq!((out, len), ([9; 4], 0));
+        let src = [1u8, 2, 3, 4, 5];
+        assert_eq!(copy(src.as_ptr(), 5, &mut out, &mut len), 6);
+        assert_eq!((out, len), ([9; 4], 0));
+        assert_eq!(copy(src.as_ptr(), 3, &mut out, &mut len), 0);
+        assert_eq!((out, len), ([1, 2, 3, 9], 3));
     }
 
     /// シミュレータで実の `DCAppAttestService` を呼ぶ（`xcrun simctl spawn` でテストバイナリを回す）。
