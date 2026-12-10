@@ -93,6 +93,9 @@ fandhe-multi-platform/
 │       ├── react-native/        # RN 最小比較アプリ（検証専用フィクスチャ）
 │       └── flutter/             # Flutter 最小比較アプリ（検証専用フィクスチャ）
 │
+├── examples/
+│   └── tap-game/                # テスト配布（TestFlight・Play の内部テスト）で確かめる小さなタップゲーム（#2016）
+│
 ├── .github/
 │   └── workflows/               # CI ワークフロー（GitHub ホスト ubuntu-latest、Apple 限定コードの clippy のみ macos-latest〔main への push のみ〕。ai-review の review ジョブ〔codex・antigravity・local LLM〕のみ self-hosted。軽量の job のみ別枠で gha-light-public 可）
 │
