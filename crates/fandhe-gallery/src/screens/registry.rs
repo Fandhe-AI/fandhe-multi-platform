@@ -165,6 +165,10 @@ generated_screens! {
     fandhe_cap_calendar::driver::calendar_add_effect,
     effect
     #[cfg(not(target_arch = "wasm32"))]
+    "age_range_check" => fandhe_core::screens::age_range_check::current_screen,
+    fandhe_cap_age_range::driver::age_range_check_effect,
+    effect
+    #[cfg(not(target_arch = "wasm32"))]
     "alarm_show" => fandhe_core::screens::alarm_show::current_screen,
     fandhe_cap_alarm::driver::alarm_show_effect,
     effect

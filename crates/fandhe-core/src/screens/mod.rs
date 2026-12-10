@@ -11,6 +11,7 @@
 // 限定ではなく `pub mod` にしている。例の画面名 `todo` を使うと、AI が同名の画面を生成したとき
 // `pub mod todo;` と二重定義になりコンパイル不能になるため、生成対象と衝突しない名前にする。
 pub mod activity_recognition_show;
+pub mod age_range_check;
 pub mod alarm_show;
 pub mod app_attest_show;
 pub mod app_badge_set;

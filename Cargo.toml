@@ -67,6 +67,7 @@ unsafe_op_in_unsafe_fn = "deny"
 # ここにも足す。docs/operations/capability-crate-migration.md §30）。
 fandhe-cap-accessibility-prefs = { path = "crates/fandhe-cap-accessibility-prefs", version = "0.2.0" }
 fandhe-cap-activity-recognition = { path = "crates/fandhe-cap-activity-recognition", version = "0.2.0" }
+fandhe-cap-age-range = { path = "crates/fandhe-cap-age-range", version = "0.2.0" }
 fandhe-cap-alarm = { path = "crates/fandhe-cap-alarm", version = "0.2.0" }
 fandhe-cap-app-attest = { path = "crates/fandhe-cap-app-attest", version = "0.2.0" }
 fandhe-cap-app-badge = { path = "crates/fandhe-cap-app-badge", version = "0.2.0" }

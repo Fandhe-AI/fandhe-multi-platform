@@ -28,6 +28,7 @@ egui = [
 # 選ばなかった機能は依存グラフに載らない。並びと網羅は `tests/features.rs` が検査する。
 accessibility-prefs = ["dep:fandhe-cap-accessibility-prefs"]
 activity-recognition = ["dep:fandhe-cap-activity-recognition"]
+age-range = ["dep:fandhe-cap-age-range"]
 alarm = ["dep:fandhe-cap-alarm"]
 app-attest = ["dep:fandhe-cap-app-attest"]
 app-badge = ["dep:fandhe-cap-app-badge"]
@@ -186,6 +187,7 @@ fandhe-macros = { workspace = true, optional = true }
 
 fandhe-cap-accessibility-prefs = { workspace = true, optional = true }
 fandhe-cap-activity-recognition = { workspace = true, optional = true }
+fandhe-cap-age-range = { workspace = true, optional = true }
 fandhe-cap-alarm = { workspace = true, optional = true }
 fandhe-cap-app-attest = { workspace = true, optional = true }
 fandhe-cap-app-badge = { workspace = true, optional = true }

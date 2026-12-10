@@ -110,6 +110,7 @@ egui = { workspace = true }
 # BEGIN fandhe-cap（`node scripts/device/migrate-capability.mjs sync` が書き直す。手で編集しない）
 fandhe-cap-accessibility-prefs = { path = "../fandhe-cap-accessibility-prefs" }
 fandhe-cap-activity-recognition = { path = "../fandhe-cap-activity-recognition" }
+fandhe-cap-age-range = { path = "../fandhe-cap-age-range" }
 fandhe-cap-alarm = { path = "../fandhe-cap-alarm" }
 fandhe-cap-app-attest = { path = "../fandhe-cap-app-attest" }
 fandhe-cap-app-badge = { path = "../fandhe-cap-app-badge" }
@@ -259,6 +260,7 @@ fandhe-cap-window-management = { path = "../fandhe-cap-window-management" }
 fandhe = { path = "../fandhe", features = [
     "accessibility-prefs",
     "activity-recognition",
+    "age-range",
     "alarm",
     "app-attest",
     "app-badge",
