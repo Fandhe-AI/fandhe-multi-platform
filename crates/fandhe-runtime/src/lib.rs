@@ -285,6 +285,7 @@ mod tests {
         assert!(v.tagged_screenshot(1).is_none());
         assert_eq!(v.viewport_size(), None);
         assert_eq!(v.window_state(), WindowState::default());
+        assert_eq!(v.focused_text_field(), None);
         v.request_window(WindowCommand::AlwaysOnTop(true));
         v.request_window(WindowCommand::Fullscreen(true));
         assert_eq!(v.native_pixels_per_point(), None);
