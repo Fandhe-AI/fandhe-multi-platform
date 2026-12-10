@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- adaptive icon の無い Android 7.x（minSdk 24・25）向け。地と前景を重ねる -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/tap_icon_background" />
+    <item android:drawable="@drawable/tap_icon_grid" />
+</layer-list>
