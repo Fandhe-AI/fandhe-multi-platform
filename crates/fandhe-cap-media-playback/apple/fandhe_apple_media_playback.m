@@ -230,15 +230,18 @@ int32_t fandhe_apple_media_playback_load(const uint8_t *bytes, size_t len, uint6
 
 // 試験専用の差し込み口（本番は NULL のまま）。有効化の直前に g_lock の外で呼び、
 // その時点で g_lock が他に取られていれば held = 1 を渡す。0 以外を返すと有効化の失敗として扱う。
+// 読み書きは g_lock の内側で行う（play は外す前に写して渡す。外した後に読むとデータ競合になる）。
 static int32_t (*g_activate_hook)(int32_t held) = NULL;
 
 void fandhe_apple_media_playback_set_activate_hook(int32_t (*hook)(int32_t held)) {
+    pthread_mutex_lock(&g_lock);
     g_activate_hook = hook;
+    pthread_mutex_unlock(&g_lock);
 }
 
 // play の直前の音声セッションの有効化。g_lock を保持せずに呼ぶ。iOS は setActive:YES、macOS は何もしない。
-static BOOL fandhe_activate_session(void) {
-    int32_t (*hook)(int32_t) = g_activate_hook;
+// hook は g_lock の内側で写した g_activate_hook。
+static BOOL fandhe_activate_session(int32_t (*hook)(int32_t)) {
     if (hook != NULL) {
         BOOL held = pthread_mutex_trylock(&g_lock) != 0;
         if (!held) {
@@ -267,9 +270,10 @@ static int32_t fandhe_op(uint64_t gen, int op) {
         if (op == 0) {
             // 有効化の間は g_lock を外す（main・snapshot を止めない）。取り直した後は冒頭の契約の順に判定する。
             uint64_t cut = g_cut;
+            int32_t (*hook)(int32_t) = g_activate_hook;
             g_starting++;
             pthread_mutex_unlock(&g_lock);
-            BOOL activated = fandhe_activate_session();
+            BOOL activated = fandhe_activate_session(hook);
             pthread_mutex_lock(&g_lock);
             if (g_player == nil || gen != g_gen) {
                 pthread_mutex_unlock(&g_lock);
