@@ -89,6 +89,9 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
 - 失敗状態のまま再描画し続けていないか
 - iOS の delegate・completion（OS コールバック）が結果を共有状態へ入れた直後に、`fandhe_runtime::request_repaint()` で次フレームを起こしているか
   （入力がないと egui が描画せず、画面が処理中のまま止まる。calendar #1231・contacts #1232 で再発）
+- pull 型の `read` から OS の許可を求める機能は、要求をプロセス全体で一度だけ出し、応答を待つ間の `read` を「待ち」で返しているか
+  （オフ・失敗に畳まない）。画面を離れて戻ったときに要求を出し直さず、OS の現在の許可状態を読み直しているか
+  （focus-mode-status の iOS。形は `crates/fandhe-cap-focus-mode-status/src/contract.rs` の「許可」）
 
 ### 5. FFI 境界（15 件）
 
