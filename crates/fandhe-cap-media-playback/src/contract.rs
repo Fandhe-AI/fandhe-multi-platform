@@ -61,7 +61,7 @@
 //!
 //! 守る: 1 プロセス内の操作順、失敗を成功値へ畳まないこと、資源の解放。
 //! 守らない範囲: OS の非同期な確定と表示の時間差（位置表示がポーリング間隔ぶん遅れる）、
-//! 他アプリの音声との混ざり（音声フォーカスや `AVAudioSession` を触らない）、複数プロセス・複数タブ間。
+//! 他アプリの音声との混ざり（音声フォーカスを取らず、`AVAudioSession` の category は変えない）、複数プロセス・複数タブ間。
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -138,7 +138,8 @@ pub trait MediaPlayback: Send + Sync {
     /// 中断（背景遷移・割り込み）が来たら、後から来たそれらを優先する。再生を始めずに `Ok` を返し、状態は
     /// その操作の結果（`pause` → `Paused`、`stop` → `Ready`、中断 → `Interrupted`）を残す。待つ間に `load`・
     /// `shutdown` で世代が変わったら `InvalidInput("media_playback generation")`。同じ世代への `play` どうしは
-    /// 互いを取り消さない。
+    /// 互いを取り消さない。待ち終えた後は、世代の変化（`InvalidInput`）、OS の手順の失敗（`Internal`。状態は
+    /// 変えない）、`pause`・`stop`・中断による取り消し（`Ok`）の順に判定し、最初に当たったものを返す。
     fn play(&self, generation: u64) -> Result<(), MediaPlaybackError>;
     /// 一時停止する（位置は保つ）。古い世代は `InvalidInput`。
     fn pause(&self, generation: u64) -> Result<(), MediaPlaybackError>;
