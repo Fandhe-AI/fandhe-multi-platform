@@ -180,6 +180,61 @@ App Group の ID（固定値を書かない）:
 4. 実機向け（`--device`）は拡張を入れない（#2021）。本体は `.app` に拡張が無ければ `Unsupported` を返す
    （`builtInPlugInsURL` に `<name>.appex` があるかを見る。前例 `crates/fandhe-cap-share-receive/ios/fandhe_ios_share_receive.m`）
 
+## 完了済みの機能で保留の欄を 1 つ再開する
+
+ほかの OS は済んで機能の親 issue が閉じた後に、`deferred` の欄（例: 有料登録待ちの iOS）を 1 つだけ再開するときの短い道です。
+Step 2〜8 の issue ツリーと implement-issue-tree の run は使いません。`capability-child-issues.mjs` は layout を `a` から始めることを求め、
+閉じた親には子を作れないためです。前例は #2047（app-attest）・#2048（wifi-info）・#2049（wifi-connect）です。
+
+1. 再開を決めた issue（例 #1218）を参照元にし、新しい子 issue は作らない。1 欄 1 PR で、PR 本文は `Refs #<再開の issue>`（閉じない）
+2. 機能 crate で、その OS を cfg に足す。保留の OS は (a) の骨格に入っておらず、スタブも無い。
+   `driver.rs` の `platform_<stem>()` の分岐と fallback の `not(any(...))`、`lib.rs` の `mod` 列と再公開、
+   宣言の OS 節 `[package.metadata.fandhe.<os>]`、`contract.rs` の対象 OS の記述を広げる
+3. 画面・契約の文言の「iOS は保留中」などを直す（`crates/fandhe-core/src/screens/<screen>.rs` と trait doc）
+4. 対応表 `docs/device/capabilities/<id>.json` のその OS から `deferred` を外し、`status`・`impl`・`implStatus` を書く
+5. 人手の確認の issue（`<!-- human-check: <id> -->`）に、その OS の節を足す。下の「既存の確認用 issue に OS の節を足す」の手順で行う
+6. push 前の検査（「機能 crate の足し方」節の表）と、下の「iOS シミュレーターで確かめる」を通す。マージは Step 4・Step 8 と同じ
+
+既存の確認用 issue に OS の節を足す:
+
+- `human-check-issue.mjs` は足りない項目を見出しなしで本文の末尾へ足すので、節（`### iOS 実機` 等）は使わない。
+  open な確認用 issue があれば本文を手で直し、無ければ `human-check-issue.mjs` で節ごと起票する
+- 冒頭の説明（「iOS は保留」「iOS は対象外」など）も同じ編集で直す。スクリプトは冒頭を書き換えない
+- 書き戻す前に、本文が空でなく目印が残っていることを確かめる（取得に失敗した本文で上書きすると項目が消える）
+
+```bash
+# CHECK は確認用 issue の番号、SCRATCH は作業用の一時ディレクトリ（リポジトリの外）
+gh issue view "${CHECK}" --json body -q .body > "${SCRATCH}/check.md" || exit 1
+# check.md を編集: 冒頭の「<OS> は保留」を直し、「## 確認すること」の中に `### iOS 実機` とチェック項目を足す
+grep -q "<!-- human-check: ${ID} -->" "${SCRATCH}/check.md" || exit 1
+gh issue edit "${CHECK}" --body-file "${SCRATCH}/check.md"
+node scripts/device/human-check-add-pr.mjs "${CHECK}" "${PR}" "<OS>、#<再開の issue> の再開。実機で見ること" || exit 1
+```
+
+スクリプトに節を足させる直しは、この手順とは別の issue で扱う。
+
+## iOS シミュレーターで確かめる
+
+`cargo fandhe run --os ios` は、起動中の iOS シミュレーターが 1 台でなければ止まり、並行の作業が使う端末と取り合いになる。
+自前の端末を作り、`FANDHE_IOS_SIMULATOR` にその UDID を渡して選ばせ、終わったら消す。
+
+```bash
+udid=$(xcrun simctl create "fandhe-${ID}" "iPhone 17e" com.apple.CoreSimulator.SimRuntime.iOS-26-5) || exit 1
+xcrun simctl boot "${udid}" && xcrun simctl bootstatus "${udid}" -b
+xcrun simctl privacy "${udid}" grant location com.fandhe.iosapp   # 許可のダイアログを押さずに状態を作る（revoke・reset もある）
+FANDHE_IOS_SIMULATOR="${udid}" SIMCTL_CHILD_FANDHE_PROXY_APP=<画面名> \
+  cargo run -p cargo-fandhe -- run --os ios --manifest-path crates/fandhe-gallery/Cargo.toml
+xcrun simctl io "${udid}" screenshot "${SCRATCH}/<id>.png"
+xcrun simctl shutdown "${udid}"; xcrun simctl delete "${udid}"
+```
+
+- 端末の型と runtime は `xcrun simctl list devicetypes`・`xcrun simctl list runtimes` で手元にあるものを選ぶ
+- `SIMCTL_CHILD_` を付けた環境変数は `simctl launch` がアプリへ渡す。カタログは `FANDHE_PROXY_APP` の画面で起動する
+- シミュレーターの画面を押す道具（Simulator.app の操作・idb）は無く、新しく入れない。ボタンを通す経路は、コミットしない一時パッチで確かめる。
+  例: 画面の最初の描画でボタンと同じメッセージを 1 回送る。確かめたら `git checkout -- <file>` で戻し、`git status` で消えたことを見てからコミットする。
+  PR 本文の試験の欄に「押す操作は一時パッチで代えた（コミットしていない）」と書く
+- スクリーンショットは scratchpad に置き、リポジトリ・PR・外部に置かない（`.claude/rules/public-repo.md`）
+
 ## 引数
 
 | 指定 | 挙動 |
@@ -353,6 +408,7 @@ printf '%s\n\ndependsOn: #%s\n' "${A_BODY}" "${DOCS}" | gh issue edit "${A}" --b
   スタブは嘘の成功ではない（明示の `Unsupported` を返す）。スタブの OS は対応表で `possible` のまま、`impl` に書かない。
   スタブを置いた OS のクロスビルド（`cargo build --target ...` / `cargo ndk`）を (a) の受け入れ条件にする
   （CI が見るのはホスト・Android・Windows で、iOS のスタブは CI で検証されない）
+  `deferred` の OS は骨格に入れない。後で再開するときは「完了済みの機能で保留の欄を 1 つ再開する」節で cfg を広げる
 - (a) は **共通コア画面（`crates/fandhe-core/src/screens/`）の状態・定数・文言を全対象 OS 分**定義する。
   OS 固有の操作 UI（登録・解除ボタン等）も含む。後続の子は共通コア画面を触らない
   （url-scheme では Windows と Web が別設計の登録状態を同時に足して衝突した。#1241）
