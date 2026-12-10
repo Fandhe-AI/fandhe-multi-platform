@@ -16,7 +16,8 @@
 //! cargo には gen の Info.plist の `MinimumOSVersion` と同じ値を `IPHONEOS_DEPLOYMENT_TARGET` で渡す
 //! （cargo の `[env]` は依存先から引き継がれず、無いと rustc の既定の最小 OS でリンクされて Info.plist と食い違う）。
 //! `.app` と gen の出力は `<target_dir>/fandhe/<package>/ios/` に置く（アプリの `gen/` には触れない）。
-//! 拡張（`ios/extensions/<name>/`）は組み込まない（拡張のビルドは Xcode のターゲットを要する。#1212 系）。
+//! シミュレータ向けは、到達した機能の拡張（`ios/extensions/<name>/`）を swiftc で `.appex` にして `PlugIns/` へ入れる
+//! （リンクの形は Xcode の app-extension と同じ。実機向けは拡張ごとのプロファイルが要るため入れない。#2021）。
 //! シミュレータは自動で起動しない（Android のエミュレータと同じ）。シミュレータ向けの署名は鍵の要らない ad-hoc だけで、秘密値は扱わない。
 //! eject した Info.plist が bundle id・実行体名・最小 OS で Cargo.toml と食い違うと install・launch が原因の分からない失敗になるため、
 //! 組み立て前に突き合わせて止める。`--device` とホストの検査は `load_app` より前に `run::check_os` が行う。
@@ -26,7 +27,7 @@ use std::path::Path;
 
 use super::ios_device::{self, Signing};
 use super::{output_of, Action, App, Env, Op, Options, Step};
-use crate::native::{esc_xml, IOS_MIN_VERSION, IOS_TRIPLE};
+use crate::native::{esc_xml, IosExtension, IOS_MIN_VERSION, IOS_TRIPLE};
 
 /// gen の出力のうち本体の Info.plist と entitlements（`gen/` からの相対）。
 const INFO_PLIST: &str = "ios/Info.plist";
@@ -451,6 +452,110 @@ pub fn simulator_entitlements(body: &str, bundle: &str) -> Result<String, String
     )
 }
 
+/// 拡張の `sources`（ファイルかディレクトリ）を `.swift` のファイルへ展開する。ディレクトリは再帰し、symlink は辿らない。名前順。
+pub(crate) fn swift_files(
+    sources: &[std::path::PathBuf],
+) -> std::io::Result<Vec<std::path::PathBuf>> {
+    let mut out = Vec::new();
+    for s in sources {
+        if std::fs::symlink_metadata(s)?.is_dir() {
+            let mut entries: Vec<_> = std::fs::read_dir(s)?
+                .map(|e| e.map(|e| e.path()))
+                .collect::<Result<_, _>>()?;
+            entries.retain(|p| std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_symlink()));
+            entries.sort();
+            out.extend(swift_files(&entries)?);
+        } else if s.extension().is_some_and(|x| x == "swift") {
+            out.push(s.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// gen の拡張の Info.plist を、シミュレータ向けの `.appex` に入れる形にする。
+/// - Xcode のビルド変数（名前・bundle id `<app>.<bundle-suffix>`・種類・版）を埋める。版は本体の Info.plist（`app_plist`）にそろえる
+/// - `CFBundleSupportedPlatforms` と、無ければ `MinimumOSVersion`（宣言の `deployment-target`）を足す
+/// - エラー: 埋められない変数が残る・`CFBundleSupportedPlatforms` が既にある
+pub fn simulator_extension_info_plist(
+    body: &str,
+    e: &IosExtension,
+    bundle: &str,
+    app_plist: &str,
+) -> Result<String, String> {
+    let version = |k| plist_string(app_plist, k).unwrap_or_default();
+    let vars = [
+        ("EXECUTABLE_NAME", e.name.clone()),
+        ("PRODUCT_NAME", e.name.clone()),
+        (
+            "PRODUCT_BUNDLE_IDENTIFIER",
+            format!("{bundle}.{}", e.bundle_suffix),
+        ),
+        ("PRODUCT_BUNDLE_PACKAGE_TYPE", "XPC!".into()),
+        ("MARKETING_VERSION", version("CFBundleShortVersionString")),
+        ("CURRENT_PROJECT_VERSION", version("CFBundleVersion")),
+    ];
+    let mut out = body.to_string();
+    for (k, v) in vars {
+        out = out.replace(&format!("$({k})"), &esc_xml(&v));
+    }
+    if let Some(i) = out.find("$(") {
+        let var = out[i..].split(')').next().unwrap_or_default();
+        return Err(format!("拡張 {} の Info.plist に cargo fandhe が埋められない Xcode の変数 {var}) があります。確定値にしてください", e.name));
+    }
+    let out = with_platform(&out, "iPhoneSimulator")?;
+    if has_top_key(&out, "MinimumOSVersion") {
+        return Ok(out);
+    }
+    let min = format!("<string>{}</string>", esc_xml(&e.deployment_target));
+    insert_top(&out, "Info.plist", "MinimumOSVersion", &min)
+}
+
+/// 拡張 1 つを `.appex` の実行体にする swiftc の引数（`xcrun` の後ろ）。`arch` は swiftc の名前（`arm64`・`x86_64`）。
+/// `-e _NSExtensionMain`・`-application-extension` は Xcode の app-extension のリンクと同じ。
+fn swiftc_args(
+    e: &IosExtension,
+    arch: &str,
+    release: bool,
+    out: &Path,
+    ents: Option<&Path>,
+) -> Vec<String> {
+    let target = format!("{arch}-apple-ios{}-simulator", e.deployment_target);
+    let opt = if release { "-O" } else { "-Onone" };
+    let mut a: Vec<String> = [
+        "--sdk",
+        "iphonesimulator",
+        "swiftc",
+        "-target",
+        &target,
+        "-module-name",
+        &e.name,
+    ]
+    .into_iter()
+    .chain([
+        "-parse-as-library",
+        "-application-extension",
+        opt,
+        "-emit-executable",
+        "-o",
+    ])
+    .map(String::from)
+    .collect();
+    a.push(out.display().to_string());
+    a.extend(e.sources.iter().map(|p| p.display().to_string()));
+    let mut link = vec!["-e".to_string(), "_NSExtensionMain".into()];
+    if let Some(p) = ents {
+        link.extend(["-sectcreate", "__TEXT", "__entitlements"].map(String::from));
+        link.push(p.display().to_string());
+    }
+    for x in link {
+        a.extend(["-Xlinker".into(), x]);
+    }
+    for f in &e.frameworks {
+        a.extend(["-framework".into(), f.clone()]);
+    }
+    a
+}
+
 /// gen の出力に拡張（`<prefix><name>/`）があれば、`.app` に入れない旨の案内（iOS と macOS の `prepare` が使う）。
 pub(super) fn extensions_note(
     os: &str,
@@ -578,6 +683,32 @@ pub(super) fn prepare(
             ],
         ));
     }
+    // シミュレータ向けは拡張を `.appex` にして入れる。Info.plist・entitlements の誤りは組み立て前にまとめて出す。
+    let mut exts = Vec::new();
+    if let (false, Some(p), Some(b), Some(g)) = (device, &plist, &app.bundle_id, &app.apple_gen) {
+        for e in &app.ios_extensions {
+            let at = |f: &str| format!("{EXTENSIONS}{}/{f}", e.name);
+            let Some(body) = g.get(&at("Info.plist")).filter(|_| !e.sources.is_empty()) else {
+                problems.push(format!(
+                    "拡張 {} の .swift のファイルか、gen の Info.plist がありません",
+                    e.name
+                ));
+                continue;
+            };
+            let ext_bundle = format!("{b}.{}", e.bundle_suffix);
+            let ents = g
+                .get(&at(&format!("{}.entitlements", e.name)))
+                .and_then(|x| {
+                    simulator_entitlements(x, &ext_bundle)
+                        .map_err(|x| problems.push(x))
+                        .ok()
+                });
+            match simulator_extension_info_plist(body, e, b, p) {
+                Ok(ext_plist) => exts.push((e, ext_plist, ents)),
+                Err(x) => problems.push(x),
+            }
+        }
+    }
     let (Some(triple), Some(plist), Some(bundle), Some(bin), Some(files), true, true) = (
         triple,
         plist,
@@ -636,6 +767,41 @@ pub(super) fn prepare(
         args,
         env: vec![("IPHONEOS_DEPLOYMENT_TARGET".into(), IOS_MIN_VERSION.into())],
     }));
+    let ext_dir = dir.join("extensions");
+    if !exts.is_empty() {
+        ops.push(Op::Reset {
+            dir: ext_dir.clone(),
+            within: within.clone(),
+        });
+    }
+    let arch = if triple.starts_with("x86_64") {
+        "x86_64"
+    } else {
+        "arm64"
+    };
+    for (e, _, ents) in &exts {
+        let ent = ents.as_ref().map(|body| {
+            let p = ext_dir.join(format!("{}.entitlements", e.name));
+            ops.push(Op::Write {
+                path: p.clone(),
+                within: within.clone(),
+                body: body.clone(),
+            });
+            p
+        });
+        ops.push(Op::Spawn(Step {
+            stage: "swiftc",
+            program: "xcrun".into(),
+            args: swiftc_args(
+                e,
+                arch,
+                opts.release,
+                &ext_dir.join(&e.name),
+                ent.as_deref(),
+            ),
+            env: Vec::new(),
+        }));
+    }
     let profile = if opts.release { "release" } else { "debug" };
     // `.app` の作り直しは cargo の後ろ（コンパイルに失敗しても前回の `.app` を消さない）。
     ops.extend([
@@ -654,6 +820,32 @@ pub(super) fn prepare(
             body: plist,
         },
     ]);
+    // --deep を使わないため、拡張 → 本体の順に署名する。
+    for (e, ext_plist, _) in exts {
+        let appex = bundle_dir.join("PlugIns").join(format!("{}.appex", e.name));
+        ops.extend([
+            Op::Copy {
+                from: ext_dir.join(&e.name),
+                to: appex.join(&e.name),
+                within: within.clone(),
+            },
+            Op::Write {
+                path: appex.join("Info.plist"),
+                within: within.clone(),
+                body: ext_plist,
+            },
+            Op::Spawn(Step {
+                stage: "codesign-extension",
+                program: "codesign".into(),
+                args: ["--force", "--sign", "-", "--timestamp=none"]
+                    .map(String::from)
+                    .into_iter()
+                    .chain([appex.display().to_string()])
+                    .collect(),
+                env: Vec::new(),
+            }),
+        ]);
+    }
     // 実機はプロファイルを同梱し、その entitlements で実署名する。シミュレータは ad-hoc。
     let mut sign: Vec<String> = vec!["--force".into(), "--sign".into()];
     let what = match signed {
@@ -694,7 +886,13 @@ pub(super) fn prepare(
     } else {
         codesign
     });
-    ops.extend(extensions_note("iOS", files, EXTENSIONS));
+    if device && !app.ios_extensions.is_empty() {
+        let names: Vec<&str> = app.ios_extensions.iter().map(|e| e.name.as_str()).collect();
+        ops.push(Op::Say(format!(
+            "iOS: 実機向けには拡張（{}）を入れません（拡張の実機署名に未対応です。#2021）。拡張を要る機能は動きません",
+            names.join("・")
+        )));
+    }
     ops.push(Op::Say(format!(
         "iOS {what}向けの成果物: {}",
         bundle_dir.display()

@@ -24,7 +24,7 @@
 //! `[package.metadata.fandhe-app]` に無ければエラーにする（既定文言のまま審査に出る事故を防ぐ）。
 //! 範囲外: `CFBundleSupportedPlatforms`（シミュレータか実機かは組み立て時に決まる。`run|build --os ios` が足す）、
 //! applicationId・compileSdk・`<application>` の属性（バックアップ規則の 2 属性を除く）、macOS・拡張の Info.plist の確定値化、
-//! Xcode のターゲット・framework のリンク（#1212）、
+//! Xcode のターゲット・framework のリンク（iOS シミュレータの拡張は `run|build --os ios` が swiftc で組む）、
 //! 既存設定からの切り替え（#1194）。
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1435,6 +1435,19 @@ pub(crate) struct ShellInput {
     pub ios_bundle_id: Option<String>,
     /// `fandhe-app.macos.bundle-id`。`run|build --os macos` が必須にする（gen は無くても通す）。
     pub macos_bundle_id: Option<String>,
+    /// iOS に到達した機能の拡張。`run|build --os ios` が `.app` の `PlugIns/` へ組み込む。
+    pub ios_extensions: Vec<IosExtension>,
+}
+
+/// iOS の拡張 1 つのビルドの入力（宣言の `ios.extensions` の 1 件）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct IosExtension {
+    pub name: String,
+    pub bundle_suffix: String,
+    pub deployment_target: String,
+    pub frameworks: Vec<String>,
+    /// 宣言の `sources`（機能 crate のディレクトリを前に付けた絶対パス。ファイルかディレクトリ）。
+    pub sources: Vec<PathBuf>,
 }
 
 fn generate_for(
@@ -1498,6 +1511,19 @@ fn generate_parts(
     let gen_dir = gen_dir.unwrap_or_else(|| dir.join("gen"));
     let info = AppInfo::from_package(&pkg, dir.clone(), gen_dir.clone());
     let r = |i: usize| sets[i].iter().collect::<Vec<_>>();
+    let ios_extensions = sets[1]
+        .iter()
+        .flat_map(|f| {
+            let exts = f.decl.ios.iter().flat_map(|a| &a.extensions);
+            exts.map(|e| IosExtension {
+                name: e.name.clone(),
+                bundle_suffix: e.bundle_suffix.clone(),
+                deployment_target: e.deployment_target.clone(),
+                frameworks: e.frameworks.clone(),
+                sources: e.sources.iter().map(|s| f.dir.join(s)).collect(),
+            })
+        })
+        .collect();
     // Windows の manifest を出すアプリだけ、Windows 向けにも依存を解く。
     let devices = if cfg.windows.is_some() && only.is_none_or(|o| o == "windows") {
         windows_devices(manifest, WINDOWS_TRIPLE)?
@@ -1521,6 +1547,7 @@ fn generate_parts(
             application_attributes: cfg.android.application_attributes,
             ios_bundle_id: cfg.ios.bundle_id,
             macos_bundle_id: cfg.macos.bundle_id,
+            ios_extensions,
         },
         dir,
     ))
