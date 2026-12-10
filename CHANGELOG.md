@@ -13,6 +13,19 @@
 
 ## [Unreleased]
 
+### 破壊的変更: `cargo_fandhe::Merged` に `windows_capabilities` を足す（#1967）
+
+#### 破壊的変更
+
+- 公開型 `cargo_fandhe::Merged`（`merge` の戻り値）に欄 `windows_capabilities`（`windows.capabilities` の和集合）を足した。
+  `Merged` を構造体リテラルで全欄を書いて作るコードと、`..` の無いパターンで分解するコードはビルドが通らなくなる。
+  `cargo fandhe gen`・`build --os windows` が作る `AppxManifest.xml` の中身は変わらない
+
+#### 移行手順
+
+1. `Merged { .. }` を全欄で書いていたら、`windows_capabilities` を足すか `..Default::default()` を付ける
+2. `let Merged { .. } = m;` で全欄を分解していたら、`windows_capabilities` を足すか `..` を付ける
+
 ### 起動中の iOS シミュレータが複数でも `run` で 1 台を選べるようにする（#1974）
 
 #### 追加

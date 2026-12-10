@@ -70,6 +70,8 @@ pub struct Merged {
     pub macos: AppleMerged,
     pub android: AndroidMerged,
     pub windows_identity: bool,
+    /// `windows.capabilities` の和集合（AppxManifest の `<DeviceCapability Name>`）。
+    pub windows_capabilities: BTreeSet<String>,
     /// Web manifest のメンバー（`web.manifest`）。
     pub web_manifest: Map<String, Value>,
     /// (機能 id, OS, 拡張名, crate からの相対パス)。
@@ -395,7 +397,11 @@ pub fn merge(decls: &[(&str, &Declaration)]) -> Result<Merged, Vec<MergeError>> 
                 &mut errs,
             );
         }
-        out.windows_identity |= d.windows.as_ref().is_some_and(|w| w.identity);
+        if let Some(w) = &d.windows {
+            out.windows_identity |= w.identity;
+            out.windows_capabilities
+                .extend(w.capabilities.iter().cloned());
+        }
     }
     if errs.is_empty() {
         Ok(out)

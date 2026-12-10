@@ -1403,16 +1403,27 @@ pub(crate) fn windows_manifest(
     appx::manifest(&w, app, &windows_devices(manifest, triple)?).map(Some)
 }
 
-/// `triple` 向けに依存を解いて到達した機能の `windows.capabilities` の和集合。
+/// `triple` 向けに依存を解いて到達した機能の `windows.capabilities` を [`merge`] で統合した結果。
+/// `windows` 欄だけを残して統合する（Windows でだけ到達した機能の他 OS の欄の競合で失敗させない）。
 fn windows_devices(manifest: Option<&Path>, triple: &str) -> Result<BTreeSet<String>, Vec<String>> {
     let meta = run_metadata(manifest, Some(triple))?;
     let reach = reachable(&meta);
-    Ok(collect(&meta)?
+    let decls: Vec<Declaration> = collect(&meta)?
         .into_iter()
         .filter(|f| reach.contains(&f.pkg_id))
-        .filter_map(|f| f.decl.windows)
-        .flat_map(|w| w.capabilities)
-        .collect())
+        .map(|f| Declaration {
+            id: f.decl.id,
+            windows: f.decl.windows,
+            ios: None,
+            macos: None,
+            android: None,
+            web: None,
+        })
+        .collect();
+    let refs: Vec<_> = decls.iter().map(|d| (d.id.as_str(), d)).collect();
+    merge(&refs)
+        .map(|m| m.windows_capabilities)
+        .map_err(|e| e.into_iter().map(|e| e.to_string()).collect())
 }
 
 /// 殻（run・build が target 配下に作る Gradle プロジェクト・`.app`）へ渡すアプリの入力。gen の出力には入らない。

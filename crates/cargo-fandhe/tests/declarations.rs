@@ -173,6 +173,19 @@ fn planned_ios_extensions_and_windows_identity_are_expressible() {
     assert!(m.windows_identity);
 }
 
+#[test]
+fn windows_capabilities_merge_as_a_union() {
+    let a = decl(json!({"id":"a","windows":{"capabilities":["webcam","microphone"]}}));
+    let b = decl(json!({"id":"b","windows":{"capabilities":["microphone","location"]}}));
+    let c = decl(json!({"id":"c"}));
+    let m = merge(&[("b", &b), ("c", &c), ("a", &a)]).unwrap();
+    assert_eq!(
+        m.windows_capabilities.into_iter().collect::<Vec<_>>(),
+        ["location", "microphone", "webcam"]
+    );
+    assert!(!m.windows_identity);
+}
+
 /// `windows.capabilities` は許可リストの名前を 1 度ずつだけ書ける。`identity` は省ける。
 #[test]
 fn windows_capabilities_accept_only_listed_names_once() {
