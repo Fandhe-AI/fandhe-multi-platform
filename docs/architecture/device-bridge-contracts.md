@@ -115,6 +115,8 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
 
 - 失敗・0 バイト・未接続・権限拒否を成功値へ畳んでいないか
 - 初期化に失敗したとき、ダミー実装へ黙って倒していないか
+- アプリ拡張に頼る機能は、拡張が `.app` に無い成果物（実機向け・拡張を載せない経路で組んだもの）で `Unsupported` を返すか。
+  共有コンテナの ID が引けない・コンテナが取れないときに、保存・受け取りを成功に見せていないか（expand-capability「iOS のアプリ拡張を持つ機能」）
 - OS の結果が取れない・欠けている（読み戻しが `None`、結果の配列が空、要素が null）ときに、捨てて残りだけで
   成功（「0 件」「解除できた」等）にしていないか。成功にするのは、渡した入力に対応する結果を全部読めたときだけか
   （capture-protection の読み戻し #589・spell-check の Android #597）
@@ -134,6 +136,8 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
 - 対象外の OS まで `done` にしていないか
 - Android の `uses-permission` / `queries`、Apple の usage description を宣言したか
 - 不要な権限を追加していないか
+- App Group の ID を字面（`group.…`・`FandheAppGroupIdentifier`）で書かず、宣言の記号名と Info.plist の `FandheAppGroups` から引いているか。
+  拡張の `info-plist` に `CFBundleDisplayName` を書いていないか（gen がアプリの `display-name` から出す。#2037）
 - 使用 API が対象 OS バージョン全域（Android は minSdk）で使えるか。使えない場合は API レベルで分岐したか
 - 新しい SDK にしか無い API（シンボル・初期化子）を、実行時の分岐（`#available` 等）だけでなく、CI・手元で使う最も古い SDK（Xcode）でもコンパイルできる形にしたか。
   旧 SDK にもある形へ揃えるか、`#if compiler(>=…)` 等でコンパイル時に除外したか（alarm の iOS #1087）
