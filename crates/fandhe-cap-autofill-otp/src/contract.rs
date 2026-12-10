@@ -1,16 +1,18 @@
 //! ワンタイムコード（OTP）の自動入力の契約。
 //! 本 crate の `driver`（`autofill_otp_effect`）が、画面を開いた最初の effect で
-//! [`AutofillOtp::set_one_time_code_hint`] を UI スレッドから同期で 1 回呼ぶ。iOS（隠し
-//! `UITextField` の `textContentType = .oneTimeCode`）が実装する。Web は
+//! [`AutofillOtp::set_one_time_code_hint`] を effect のスレッドから同期で 1 回呼ぶ。iOS（隠し
+//! `UITextField` の `textContentType = .oneTimeCode`）と Android（描画面に重ねた受け皿 View の仮想ノード、
+//! `docs/architecture/android-autofill-virtual-view.md`）が実装する。Web は
 //! wasm のメインスレッドで DOM（`autocomplete="one-time-code"` の本物の `<input>`、Chromium では
 //! WebOTP）を直接触るため本 trait を通らず、本モジュールの純関数と定数だけを共有する
-//! （passkey と同じ形）。Android・macOS は保留、Windows は非対応。
+//! （passkey と同じ形）。macOS は保留、Windows は非対応。
 //!
 //! # 結果（契約表 10）
 //!
 //! ヒント（trait）:
-//! - `Ok(())`: OS へ「この入力欄はワンタイムコード」と伝えた。**候補が出るかは分からない**
-//! - `Err(Unsupported("autofill_otp"))`: Android・macOS（保留）、Windows（非対応）、Linux
+//! - `Ok(())`: OS へ「この入力欄はワンタイムコード」と伝えた。**候補が出るかは分からない**。Android は受け皿 View に
+//!   ヒントを渡しただけで、欄の出入りは effect が後のフレームで伝える
+//! - `Err(Unsupported("autofill_otp"))`: macOS（保留）、Windows（非対応）、Linux、Android の API 25 以下と受け皿 View が無いとき
 //! - `Err(Internal(..))`: 反映に失敗した
 //! - キャンセルは存在しない。`PermissionDenied` と `InvalidInput` は使わず、届いた場合も
 //!   呼び出し側は失敗として扱う
@@ -55,7 +57,7 @@ use crate::error::AutofillOtpError;
 /// （`setTimeout` / `performance.now()`）に任せ、壁時計（`Date.now()`）では測らない（契約表 3）。
 pub const WEBOTP_TIMEOUT_MS: u32 = 120_000;
 
-/// 入力欄へワンタイムコードのヒントを付ける。UI スレッドから同期で呼ばれる。契約は本モジュール doc。
+/// 入力欄へワンタイムコードのヒントを付ける。effect のスレッドから同期で呼ばれる。契約は本モジュール doc。
 pub trait AutofillOtp: Send + Sync {
     /// `on = true` で OS の自動入力に「この入力欄はワンタイムコード」と伝え、`false` で既定へ戻す。
     /// 冪等で、同じ値を何度渡しても結果は同じ。

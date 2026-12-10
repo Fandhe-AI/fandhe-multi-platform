@@ -4,10 +4,10 @@
 //! 区画から呼ばれる。画面の要求を同期で処理する経路）。契約と守る範囲は
 //! `contract` のモジュール doc を参照。
 //!
-//! ヒント API は completion を持たない同期呼び出しで、iOS は main thread で `UITextField` を触る必要が
-//! あり effect は UI スレッドで動くため、UI スレッドで同期に呼ぶ。`RequestSlot` と bridge は持たない。
-//! dispatch は iOS 実装、それ以外は `UnsupportedAutofillOtp`。Android・macOS は
-//! 保留、Windows は非対応、Linux は対象外で fallback に落ちる。Web は DOM を直接触る `web.rs`
+//! ヒント API は completion を持たない同期呼び出しで、effect のスレッドから同期に呼ぶ。`RequestSlot` と bridge は持たない。
+//! dispatch は iOS が描画層の橋渡し、Android が本 crate の `android.rs`（受け皿 View。View の操作は Java 側が
+//! UI スレッドへ渡す）。Android は加えて effect が毎フレーム編集中の欄を受け皿へ写す。macOS は
+//! 保留、Windows は非対応、Linux は対象外で描画層が `Unsupported` を返す。Web は DOM を直接触る `web.rs`
 //! が担い、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は wasm32 では外す。
 //! [`platform_autofill_otp`] は wasm32 でも描画層へ委譲して `Unsupported` を返す（`contract` の「Web（wasm32）」）。
@@ -67,16 +67,24 @@ fn drive_wait(state: &OtpInputState, sender: &CompletionSender<OtpInputState>) {
     }));
 }
 
-/// 描画層の入力欄のヒント（`HostView::set_text_input_hint`）へつなぐ [`AutofillOtp`] 実装。
+/// 描画層の入力欄のヒント（`HostView::set_text_input_hint`）へつなぐ [`AutofillOtp`] 実装（Android 以外）。
 /// 橋渡しを登録するのは iOS だけで、それ以外は描画層が `Unsupported` を返す。`AutofillOtp` は
 /// `Send + Sync` を要求するため、`&dyn HostView` ではなく `&CompletionSender`（`Send + Sync`）を持ち、
 /// 呼ぶたびに `host_view()` を引く。
+#[cfg_attr(target_os = "android", allow(dead_code))]
 struct HostViewAutofillOtp<'a, S>(&'a CompletionSender<S>);
 
-/// 描画層の入力欄のヒントへつなぐ [`AutofillOtp`] を返す。OS 固有の実装はこの crate に無く
-/// （iOS の UIKit 側の橋渡しは描画層が `HostView::set_text_input_hint` の裏で持つ）、
-/// 橋渡しが無い描画層では `Unsupported` を返す。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
+/// OS の自動入力へヒントを伝える [`AutofillOtp`] を返す。iOS は描画層の `HostView::set_text_input_hint`
+/// の裏の UIKit の橋渡し、Android は本 crate の受け皿 View（`android.rs`）。橋渡しが無い描画層では `Unsupported`。
+/// Android で欄の出入りを OS へ伝えるのは [`autofill_otp_effect`] なので、ヒントだけ立てても候補の入口にはならない。
+/// 画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 pub fn platform_autofill_otp<S>(sender: &CompletionSender<S>) -> impl AutofillOtp + '_ {
+    #[cfg(target_os = "android")]
+    {
+        let _ = sender;
+        crate::android::AndroidAutofillOtp
+    }
+    #[cfg(not(target_os = "android"))]
     HostViewAutofillOtp(sender)
 }
 
@@ -99,15 +107,18 @@ impl<S> AutofillOtp for HostViewAutofillOtp<'_, S> {
 
 /// `registry.rs` から配線される effect ドライバ。
 ///
-/// ponytail: ヒントは OS への 1 回の軽い呼び出しなので UI スレッドで同期に呼ぶ。戻らない呼び出しが
+/// Android はヒントを立てた後、毎フレーム編集中の欄を受け皿 View へ写す（変わったときだけ JNI を呼ぶ）。
+///
+/// ponytail: ヒントは OS への 1 回の軽い呼び出しなので effect のスレッドで同期に呼ぶ。戻らない呼び出しが
 /// 見つかったら作業スレッド + bridge へ移す。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn autofill_otp_effect(state: &OtpInputState, sender: &CompletionSender<OtpInputState>) {
-    if take_hint_request(state).is_none() && take_wait_request(state).is_none() {
-        return;
+    if take_hint_request(state).is_some() || take_wait_request(state).is_some() {
+        drive_hint(state, sender, &platform_autofill_otp(sender));
+        drive_wait(state, sender);
     }
-    drive_hint(state, sender, &platform_autofill_otp(sender));
-    drive_wait(state, sender);
+    #[cfg(target_os = "android")]
+    crate::android::track_focused_field(sender.host_view());
 }
 
 /// DOM 出力の画面の effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。中身は `web.rs`。

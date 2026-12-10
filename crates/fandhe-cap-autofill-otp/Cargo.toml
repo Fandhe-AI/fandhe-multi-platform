@@ -14,6 +14,11 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
+# Android 実装（`android.rs`）は JNI で受け皿 View（`android/java` の `AutofillOtpView`）を呼ぶ。
+[target.'cfg(target_os = "android")'.dependencies]
+fandhe-platform-android = { workspace = true }
+jni = { workspace = true }
+
 # Web 実装（`web.rs`）は DOM 出力の画面の本物の `<input>` に属性を付け、WebOTP（`navigator.credentials.get`）を呼ぶ
 # （#1521 で `fandhe-web-dom` から移した）。effect は `fandhe-platform-web` の `Applier` を受け取る。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
