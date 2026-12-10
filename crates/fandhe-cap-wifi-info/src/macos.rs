@@ -203,6 +203,8 @@ mod tests {
     #[test]
     #[allow(unsafe_code)]
     fn shared_ssid_writer_handles_empty_null_and_bounds() {
+        // SAFETY: `macos/fandhe_macos_wifi_info.m`（`build.rs` が macOS 分岐でコンパイルする）が
+        // 定義する C ABI。`FandheWifiNetSetSsid` を呼ぶだけで、`out` に書き `bytes` は読むのみ・保持しない。
         unsafe extern "C" {
             fn fandhe_macos_wifi_set_ssid_for_test(
                 out: *mut RawNet,
