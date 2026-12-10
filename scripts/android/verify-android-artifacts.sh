@@ -292,10 +292,15 @@ if [ "${aab}" -eq 1 ]; then
   dexdump="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_PACKAGE#build-tools;}/dexdump"
   [ -x "${dexdump}" ] || fail "dexdump が見つかりません: ${dexdump}（scripts/android/setup-android-env.sh を先に実行してください）"
   dex_dir="$(mktemp -d)"
-  python3 -c 'import sys, zipfile
+  # 取り出しも一覧と同じく unzip を先に使い、無ければ python3（どちらも無い場合は一覧の段で失敗済み）。
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "${aab_path}" 'base/dex/*.dex' -d "${dex_dir}"
+  else
+    python3 -c 'import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
 z.extractall(sys.argv[2], [n for n in z.namelist() if n.startswith("base/dex/") and n.endswith(".dex")])' \
-    "${aab_path}" "${dex_dir}" || { rm -rf "${dex_dir}"; fail ".aab から dex を取り出せません"; }
+      "${aab_path}" "${dex_dir}"
+  fi || { rm -rf "${dex_dir}"; fail ".aab から dex を取り出せません"; }
   dex_files=("${dex_dir}"/base/dex/*.dex)
   [ -f "${dex_files[0]}" ] || { rm -rf "${dex_dir}"; fail ".aab 内に base/dex/*.dex が見つかりません"; }
   dex_dump="$("${dexdump}" -d "${dex_files[@]}")" || { rm -rf "${dex_dir}"; fail "dexdump が失敗しました"; }

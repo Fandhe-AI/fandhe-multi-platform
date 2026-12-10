@@ -177,6 +177,24 @@ make_jnilibs() {
   done
 }
 
+# path_without <コマンド名>: 偽の bin と、PATH 上の実行ファイルから <コマンド名> だけを除いた
+# シンボリックリンクの置き場をつないだ PATH を出す（unzip・python3 の片方が無い環境を作る）。
+path_without() {
+  local excluded="$1" link_dir="${work_dir}/path-without-$1" dir file
+  local -a path_dirs
+  rm -rf "${link_dir}"
+  mkdir -p "${link_dir}"
+  IFS=: read -ra path_dirs <<<"${PATH}"
+  for dir in "${path_dirs[@]}"; do
+    for file in "${dir}"/*; do
+      [ -f "${file}" ] && [ -x "${file}" ] || continue
+      [ "${file##*/}" != "${excluded}" ] || continue
+      [ -e "${link_dir}/${file##*/}" ] || ln -s "${file}" "${link_dir}/${file##*/}"
+    done
+  done
+  printf '%s:%s\n' "${fake_bin}" "${link_dir}"
+}
+
 # run_case <名前> <引数...>: 終了コードと出力（stdout+stderr）を rc / out に入れる
 rc=0
 out=""
@@ -345,6 +363,26 @@ if command -v python3 >/dev/null 2>&1; then
   make_aab arm64-v8a
   FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
   assert_contains "ケース 16g: Log.i だけの dex は通す" "${out}" "Log.d・Log.v の呼び出しなしを確認 OK"
+  # unzip・python3 の片方だけの環境でも、ABI の一覧と dex の取り出しの両方が動く。
+  saved_path="${base_path}"
+  base_path="$(path_without python3)"
+  FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.d:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16h: unzip だけでも dex の Log.d で終了コード 1" "1" "${rc}"
+  assert_contains "ケース 16h: 理由を出す" "${out}" "Log.d・Log.v の呼び出しが残っています"
+  make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16i: unzip だけでも Log.i だけの dex は終了コード 0" "0" "${rc}"
+  assert_contains "ケース 16i: dex を検査する" "${out}" "Log.d・Log.v の呼び出しなしを確認 OK"
+  base_path="$(path_without unzip)"
+  FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.v:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16j: python3 だけでも dex の Log.v で終了コード 1" "1" "${rc}"
+  assert_contains "ケース 16j: 理由を出す" "${out}" "Log.d・Log.v の呼び出しが残っています"
+  make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16k: python3 だけでも Log.i だけの dex は終了コード 0" "0" "${rc}"
+  base_path="${saved_path}"
 else
   echo "[verify-android-artifacts-jnilibs-test] SKIP: ケース 16: python3 が見つかりません"
 fi
