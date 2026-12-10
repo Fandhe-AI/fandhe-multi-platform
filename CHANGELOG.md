@@ -13,6 +13,18 @@
 
 ## [Unreleased]
 
+### 指定した Wi-Fi への接続が iOS で使える（#1218）
+
+#### 破壊的変更: `wifi-connect` を選ぶと iOS の entitlement が 2 つ増え、`WifiConnectError` に `Cancelled` が増える
+
+- iOS の `App.entitlements` に `com.apple.developer.networking.HotspotConfiguration` と
+  `com.apple.developer.networking.wifi-info` が入る。実機へ入れるには、App ID に
+  Hotspot と Access Wi-Fi Information の capability を付けてプロファイルを作り直す
+- 「接続した」は、OS が依頼を受け付け、読み直した今の SSID が一致したときだけ返す。
+  見つからない・Wi-Fi オフ・読み直しの不一致は `Internal(CONNECT_FAILED)` にまとまる
+- iOS の確認で利用者が取り消すと `fandhe_cap_wifi_connect::WifiConnectError::Cancelled` を返す。
+  `WifiConnectError` を網羅して `match` しているコードは、この変種の腕（または `_`）を足す
+
 ### iCloud データベース同期を iOS で使える（#155）
 
 #### 破壊的変更: `cloud-db-sync` を選ぶと iOS に iCloud の entitlement と `icloud-container-prefix` が要る

@@ -2,8 +2,8 @@
 //! （対応表 `docs/device/capabilities/wifi-connect.json`）。
 //!
 //! 本 crate の `driver` がワーカースレッドで [`WifiConnect::connect`] を
-//! 呼ぶ（ブロッキングの契約）。対象は macOS・Windows・Android（API 29 以上）。iOS は対応表で
-//! `deferred`、Web は `no`。入力は [`validate`] を通した [`ConnectRequest`] だけが OS へ渡る。
+//! 呼ぶ（ブロッキングの契約）。対象は macOS・Windows・Android（API 29 以上）・iOS。Web は `no`。
+//! 入力は [`validate`] を通した [`ConnectRequest`] だけが OS へ渡る。
 //! 今つながっている Wi-Fi を読む `wifi_info` とは別で、本機能は書き込み側。
 //!
 //! # 契約

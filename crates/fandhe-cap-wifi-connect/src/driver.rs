@@ -15,13 +15,18 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_wifi_connect`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
-//! （macOS: `src/macos.rs`、Windows: `src/windows.rs`、Android: `src/android.rs`）。
-//! Android の JNI 照合は OS 別モジュールの内部で行う。それ以外（iOS は対応表で `deferred`・Linux 等）は `UnsupportedWifiConnect` 固定で、
+//! （macOS: `src/macos.rs`、Windows: `src/windows.rs`、Android: `src/android.rs`、iOS: `src/ios.rs`）。
+//! Android の JNI 照合は OS 別モジュールの内部で行う。それ以外（Linux 等）は `UnsupportedWifiConnect` 固定で、
 //! ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "android",
+    target_os = "ios"
+)))]
 use crate::contract::UnsupportedWifiConnect;
 use crate::contract::{NOT_FOUND, UNSUPPORTED_SECURITY, WifiConnect, validate};
 use crate::error::WifiConnectError;
@@ -51,7 +56,16 @@ pub fn platform_wifi_connect() -> Arc<dyn WifiConnect> {
             {
                 crate::android::implementation()
             }
-            #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+            #[cfg(target_os = "ios")]
+            {
+                crate::ios::implementation()
+            }
+            #[cfg(not(any(
+                target_os = "macos",
+                target_os = "windows",
+                target_os = "android",
+                target_os = "ios"
+            )))]
             {
                 Arc::new(UnsupportedWifiConnect)
             }
@@ -75,6 +89,7 @@ fn to_failure(e: WifiConnectError) -> ConnectFailure {
         WifiConnectError::Disabled(_) => ConnectFailure::RadioOff,
         WifiConnectError::InvalidInput(_) => ConnectFailure::InvalidInput,
         WifiConnectError::Internal(NOT_FOUND) => ConnectFailure::NotFound,
+        WifiConnectError::Cancelled => ConnectFailure::Cancelled,
         WifiConnectError::Internal(UNSUPPORTED_SECURITY) => {
             ConnectFailure::Failed("対応していない認証方式".to_string())
         }
@@ -144,8 +159,8 @@ mod tests {
         CONNECT_FAILED, ConnectRequest, FEATURE, RADIO_OFF, UnsupportedWifiConnect as Unsupported,
     };
     use fandhe_core::screens::wifi_connect_show::{
-        CONNECTED_STATUS, FAILED_PREFIX, INVALID_INPUT_STATUS, NOT_FOUND_STATUS, Outcome,
-        PERMISSION_SYSTEM_SETTINGS, PERMISSION_WINDOWS_SETTINGS, Phase, RADIO_OFF_STATUS,
+        CANCELLED_STATUS, CONNECTED_STATUS, FAILED_PREFIX, INVALID_INPUT_STATUS, NOT_FOUND_STATUS,
+        Outcome, PERMISSION_SYSTEM_SETTINGS, PERMISSION_WINDOWS_SETTINGS, Phase, RADIO_OFF_STATUS,
         UNSUPPORTED_STATUS, connect, set_password, set_ssid,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -291,6 +306,18 @@ mod tests {
     }
 
     #[test]
+    fn cancel_is_reported_apart_from_failure() {
+        let state = run(
+            Fake::err(|| WifiConnectError::Cancelled),
+            "home",
+            "password1",
+        );
+        assert_eq!(state.status, CANCELLED_STATUS);
+        assert_eq!(state.error, "");
+        assert_eq!(state.outcome, None);
+    }
+
+    #[test]
     fn second_drive_while_connecting_does_not_call_os_again() {
         let (sender, rx) = sender_with_channel();
         let fake = Fake::ok();
@@ -327,7 +354,12 @@ mod tests {
         assert_eq!(state.outcome, None);
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios"
+    )))]
     #[test]
     fn unsupported_os_implementation_is_unsupported() {
         let req = validate("home", "").expect("検査を通る");

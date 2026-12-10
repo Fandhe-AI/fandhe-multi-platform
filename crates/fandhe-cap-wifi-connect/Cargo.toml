@@ -32,6 +32,11 @@ fandhe-platform-apple = { workspace = true, features = ["build"] }
 [package.metadata.fandhe]
 id = "wifi-connect"
 
+# 接続の依頼（HotspotConfiguration）と、成功の確かめに今の SSID を読む fetchCurrent（wifi-info。無いと常に nil）。
+[package.metadata.fandhe.ios]
+frameworks = ["NetworkExtension"]
+entitlements = { "com.apple.developer.networking.HotspotConfiguration" = true, "com.apple.developer.networking.wifi-info" = true }
+
 [package.metadata.fandhe.macos]
 frameworks = ["CoreLocation", "CoreWLAN"]
 usage-descriptions = ["NSLocationUsageDescription"]
