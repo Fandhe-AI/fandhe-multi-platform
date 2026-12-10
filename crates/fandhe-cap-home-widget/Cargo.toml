@@ -3,7 +3,9 @@ name = "fandhe-cap-home-widget"
 version = "0.2.0"
 edition = "2024"
 rust-version.workspace = true
-description = "fandhe-multi-platform のホームウィジェット（home-widget）の機能 crate（契約・Android/macOS 実装・宣言・Swift。レンダラ非依存）"
+# iOS の Swift 薄層（WidgetKit）のリンク指定を最終成果物へ渡す（live-activity と同じ。`build.rs`）。
+links = "fandhe_cap_home_widget"
+description = "fandhe-multi-platform のホームウィジェット（home-widget）の機能 crate（契約・Android/macOS/iOS 実装・宣言・Swift。レンダラ非依存）"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 
@@ -22,8 +24,12 @@ jni = { workspace = true }
 # App Group ID / コンテナパスの組み立てと Team ID 検証（quick-settings-tile と共有）。
 fandhe-platform-apple = { workspace = true }
 
+[build-dependencies]
+# iOS の Swift 薄層を build.rs でコンパイルする helper。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 # 機能宣言（capability-declaration.md）。現行の設定と突き合わせ済み（cargo-fandhe の tests/declarations.rs）。
-# iOS の拡張は #1212、Windows のパッケージ ID は #1208 で実装時に足す（未実装の欄は宣言しない）。
+# Windows のパッケージ ID は #1208 で実装時に足す（未実装の欄は宣言しない）。
 [package.metadata.fandhe]
 id = "home-widget"
 
@@ -36,6 +42,22 @@ frameworks = ["WidgetKit", "SwiftUI"]
 app-groups = ["widget"]
 entitlements = { "com.apple.security.app-sandbox" = true }
 info-plist = { FandheAppGroupIdentifier = "$(TeamIdentifierPrefix)com.fandhe.widget", NSExtension = { NSExtensionPointIdentifier = "com.apple.widgetkit-extension" } }
+
+# iOS: アプリ本体は App Group コンテナへ保存し、WidgetKit へ再描画を頼む（`src/ios.rs`）。
+# App Group ID は `app-group-prefix` が `com.fandhe` のときの値（macOS と同じく Info.plist に確定値で書く）。
+[package.metadata.fandhe.ios]
+frameworks = ["WidgetKit"]
+app-groups = ["widget"]
+info-plist = { FandheAppGroupIdentifier = "group.com.fandhe.widget" }
+
+[[package.metadata.fandhe.ios.extensions]]
+name = "FandheTextWidget"
+bundle-suffix = "text"
+deployment-target = "17.0"
+sources = ["apple/widget", "ios/widget"]
+frameworks = ["WidgetKit", "SwiftUI"]
+app-groups = ["widget"]
+info-plist = { FandheAppGroupIdentifier = "group.com.fandhe.widget", NSExtension = { NSExtensionPointIdentifier = "com.apple.widgetkit-extension" } }
 
 [package.metadata.fandhe.android]
 java = ["android/java"]

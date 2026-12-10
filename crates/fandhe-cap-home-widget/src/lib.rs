@@ -1,11 +1,11 @@
 //! ホーム画面ウィジェットに表示する 1 行テキストの機能 crate（REQ-21 / TASK-21.3）。
 //!
 //! 契約（[`HomeWidget`]・[`HomeWidgetError`]・[`validate_text`]・[`UnsupportedHomeWidget`]）、
-//! Android 実装（JNI 経由で `HomeWidgetProvider.setText` など）、macOS 実装（App Group コンテナ +
+//! Android 実装（JNI 経由で `HomeWidgetProvider.setText` など）、macOS・iOS 実装（App Group コンテナ +
 //! WidgetKit 拡張）、画面の状態機械（`fandhe_core::screens::home_widget_show`）へ橋渡しする effect
 //! ドライバ（`driver`: [`home_widget_show_effect`]。画面の状態型を参照してよいのは `driver` だけ）、機能宣言（`Cargo.toml` の `[package.metadata.fandhe]`）、
-//! Android の Java・res（`android/`）、macOS 拡張の Swift（`apple/widget/`）を 1 つに集める。
-//! iOS は有料登録が前提のため対象外（#1212）。Windows は package identity 必須のため対象外（#1208）。
+//! Android の Java・res（`android/`）、Apple 拡張の Swift（`apple/widget/`、iOS の入口と薄層は `ios/`）を 1 つに集める。
+//! Windows は package identity 必須のため対象外（#1208）。
 //!
 //! 依存方向は本 crate → `fandhe-core` / `fandhe-runtime` / `fandhe-platform-*` の一方向で、
 //! egui・`fandhe-device` には依存しない。呼び出し元は画面カタログ
@@ -13,7 +13,7 @@
 //! `ProxyApp::update` のフレーム末尾から毎フレーム [`home_widget_show_effect`] が呼ばれる。
 //!
 //! 扱う範囲は「アプリが保存した 1 行のテキストを、ホーム画面（macOS は通知センター /
-//! デスクトップ）のウィジェットに表示する」ことだけ。対象は Android / macOS。
+//! デスクトップ）のウィジェットに表示する」ことだけ。対象は Android / macOS / iOS。
 //! その他の OS は [`UnsupportedHomeWidget`]（`Unsupported`）。複数ウィジェット・画像・操作（タップ）・
 //! 定期更新は扱わない。
 //!
@@ -48,14 +48,18 @@
 //! までの意味で、ウィジェットが今その文字を表示していることではない。複数プロセス
 //! （ウィジェット拡張プロセスを含む）が同時に保存先を触ったときの食い違いは扱わない。
 
-// unsafe は持たない。JNI の attach と Activity 取得は `fandhe-platform-android::with_activity` に閉じる。
-#![forbid(unsafe_code)]
+// unsafe は iOS の Swift 薄層の FFI（`ios.rs`）に限る（`// SAFETY:` を付ける）。iOS だけ deny へ緩める。
+// JNI の attach と Activity 取得は `fandhe-platform-android::with_activity` に閉じる。
+#![cfg_attr(not(target_os = "ios"), forbid(unsafe_code))]
+#![cfg_attr(target_os = "ios", deny(unsafe_code))]
 
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod android;
-#[cfg(any(target_os = "macos", test))]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "ios")]
+mod ios;
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 mod macos;
 
 use std::sync::Arc;
@@ -120,8 +124,8 @@ pub fn validate_text(text: &str) -> Result<(), HomeWidgetError> {
     Ok(())
 }
 
-/// 現在のプラットフォームの `HomeWidget` 実装。macOS は Team ID が取れなければ
-/// `UnsupportedHomeWidget`（iOS は #1212）。
+/// 現在のプラットフォームの `HomeWidget` 実装。macOS は Team ID、iOS は App Group コンテナが取れなければ
+/// `UnsupportedHomeWidget`。
 /// 状態型に依存しない入口（consumer-app-structure.md §8.2）。フレームワークの外のアプリも、自分の状態型の effect から使える。
 pub fn platform_home_widget() -> Arc<dyn HomeWidget> {
     #[cfg(target_os = "macos")]
@@ -135,11 +139,22 @@ pub fn platform_home_widget() -> Arc<dyn HomeWidget> {
             })
             .clone()
     }
+    #[cfg(target_os = "ios")]
+    {
+        use std::sync::OnceLock;
+        static INSTANCE: OnceLock<Arc<dyn HomeWidget>> = OnceLock::new();
+        INSTANCE
+            .get_or_init(|| match ios::ios_default() {
+                Some(w) => Arc::new(w),
+                None => Arc::new(UnsupportedHomeWidget),
+            })
+            .clone()
+    }
     #[cfg(target_os = "android")]
     {
         Arc::new(android::AndroidHomeWidget)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     {
         Arc::new(UnsupportedHomeWidget)
     }

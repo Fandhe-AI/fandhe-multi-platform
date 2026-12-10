@@ -1,7 +1,7 @@
 //! ホーム画面ウィジェットの Apple 向け実装（macOS）。
 //! [`crate::HomeWidget`] を、App Group コンテナ内のファイル 1 つ（保存）と
 //! ホストアプリ経由の `reloadAllTimelines`（再描画要求）で満たす。`lib.rs` の macOS 経路から
-//! 呼ばれる。iOS（#1212）は同じ [`AppGroupHomeWidget`] に自分の再描画関数を渡して再利用する想定。
+//! 呼ばれる。iOS（`ios.rs`）は同じ [`AppGroupHomeWidget`] に自分のコンテナと再描画関数を渡して使う。
 //!
 //! # 保存
 //!

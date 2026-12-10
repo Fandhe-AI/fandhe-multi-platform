@@ -245,7 +245,7 @@ accept = { "text/plain" = [".txt"] }
 | macOS 本体の Info.plist が確定値で、`NSServices` の `NSPortName` が実行体名になること。Widget 拡張の Info.plist・entitlements と、それを指す `project.yml` | 宣言・`platforms/apple/project.yml` |
 | 機能 crate の framework のリンク指定と Widget 拡張の Swift の `import` | 機能 crate の `build.rs`、`project.yml`（`declarations.rs`） |
 
-規則: 宣言は、その機能がいま実際に必要とするものだけを書きます。未実装の OS の欄（iOS の共有拡張 #1211・Widget 拡張 #1212、Windows のパッケージ ID #1208）は、実装する issue で足します。残すと生成で実体のない拡張と権限が出て、最小権限が崩れるためです。形式の確認は JSON を使うテストで保ちます。
+規則: 宣言は、その機能がいま実際に必要とするものだけを書きます。未実装の OS の欄（iOS の共有拡張 #1211、Windows のパッケージ ID #1208）は、実装する issue で足します。残すと生成で実体のない拡張と権限が出て、最小権限が崩れるためです。形式の確認は JSON を使うテストで保ちます。
 
 ### 差分として残すもの
 

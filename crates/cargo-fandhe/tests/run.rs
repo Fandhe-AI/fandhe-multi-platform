@@ -2461,11 +2461,25 @@ fn ios_build_sequence_for_gallery() {
             env: vec![],
         })
     );
-    // 到達した機能の拡張（live-activity）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
+    // 到達した機能の拡張（live-activity・home-widget）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
     assert_eq!(
         spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
-        ["cargo", "swiftc", "codesign-extension", "codesign"]
+        [
+            "cargo",
+            "swiftc",
+            "swiftc",
+            "codesign-extension",
+            "codesign-extension",
+            "codesign"
+        ]
     );
+    // home-widget の拡張は App Group の entitlements を実行体へ埋める（本体と同じコンテナを読む）。
+    let ents = dir.join("extensions/FandheTextWidget.entitlements");
+    assert!(ops.iter().any(|o| matches!(o, Op::Write { path, body, .. }
+        if *path == ents && body.contains("<string>group.com.fandhe.widget</string>"))));
+    assert!(spawns(&ops).iter().any(|s| s.stage == "swiftc"
+        && s.args.contains(&"FandheTextWidget".to_string())
+        && s.args.contains(&ents.display().to_string())));
     assert!(!ops
         .iter()
         .any(|o| matches!(o, Op::Say(m) if m.contains("拡張"))));
@@ -2476,7 +2490,7 @@ fn ios_build_sequence_for_gallery() {
         .expect("live-activity の拡張");
     let swiftc = spawns(&ops)
         .into_iter()
-        .find(|s| s.stage == "swiftc")
+        .find(|s| s.stage == "swiftc" && s.args.contains(&"FandheLiveActivity".to_string()))
         .expect("swiftc");
     let out = dir.join("extensions/FandheLiveActivity");
     for w in [
@@ -2525,6 +2539,8 @@ fn ios_run_installs_and_launches_on_the_booted_simulator() {
         [
             "cargo",
             "swiftc",
+            "swiftc",
+            "codesign-extension",
             "codesign-extension",
             "codesign",
             "simctl-install",
@@ -3195,7 +3211,7 @@ fn profile_plist(app_id: &str, extra: &str) -> String {
     )
 }
 
-const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n";
+const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n\t\t<key>com.apple.security.application-groups</key>\n\t\t<array>\n\t\t\t<string>group.com.fandhe.widget</string>\n\t\t</array>\n";
 
 fn device_opts(action: Action) -> Options {
     Options {
