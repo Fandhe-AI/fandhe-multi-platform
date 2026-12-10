@@ -7,15 +7,17 @@
   "bundle": "os-callback",
   "platforms": {
     "ios": {
-      "status": "possible",
+      "status": "done",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#1003）",
       "api": "File Provider（`NSFileProviderReplicatedExtension`、iOS 16 以上。ファイルアプリに表示）",
       "url": [
         "https://developer.apple.com/documentation/fileprovider",
         "https://developer.apple.com/documentation/fileprovider/nsfileproviderreplicatedextension",
         "https://developer.apple.com/documentation/fileprovider/replicated-file-provider-extension"
       ],
-      "deferred": "別ターゲットの拡張が要り、iOS 版は手組みの .app で拡張を同梱・署名する手順が無い（quick-settings-tile・live-activity と同じ）。有料の開発者登録も期限切れ。登録の再開と、拡張を含む iOS ビルド構成の設計が決まれば着手できる",
-      "note": "未実装。別プロセスの拡張が要り、単一プロセスの Rust 描画アプリには重い。`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` で `Documents` を Files に出す方法はあるが、file-association が `LSSupportsOpeningDocumentsInPlace=false` を採っており、`Documents` には file-watch の作業フォルダも置かれる"
+      "impl": "crates/fandhe-cap-file-provider/src/ios.rs + crates/fandhe-cap-file-provider/ios/fandhe_ios_file_provider.m + crates/fandhe-cap-file-provider/ios/provider/FandheFileProvider.swift + crates/fandhe-cap-file-provider/src/driver.rs + crates/fandhe-cap-file-provider/src/contract.rs、#1218",
+      "note": "実装済み（#1218 の再開）。拡張 `FandheFileProvider`（`.fileprovider`、複製型 `NSFileProviderReplicatedExtension`）を機能 crate に置き、`cargo fandhe run|build --os ios` が `.appex` にして `PlugIns/` へ入れる。置き場は App Group（記号名 `file-provider`）のコンテナの `file-provider/` で、本体（Rust の共通実装）と拡張が同じ配置 `<id>/<表示名>` を毎回読む。本体は操作の前にドメインを登録し（10 秒の期限、成功だけを覚える）、置く・消すの後に working set へ知らせる。拡張はルート直下の通常ファイルの作成・中身の書き換え・削除・読み出しだけを受け、名前の変更・移動は拒否する。拡張を入れていない成果物・App Group が取れない場合は Unsupported。シミュレータ（iOS 26.5）で、ファイルアプリに「Fandhe」の場所が出て、本体が置いた書類が出て読めること、ファイルアプリ側の作成・書き換え・削除が本体の一覧に届くことを確認"
     },
     "android": {
       "status": "done",
@@ -60,5 +62,5 @@
       "note": "ブラウザから OS のファイル画面へ保存先を出す API はない"
     }
   },
-  "note": "自アプリの保存先を OS のファイル画面に出す機能（file-picker の選択ダイアログとは別）。「クラウド」はネットワーク同期を含まない（Android は Root に `FLAG_LOCAL_ONLY` を付け「この端末内のみ」と出す）。対象 OS は Android のみ（iOS・macOS・Windows は保留）。範囲（Android）: 内部ストレージ `files/file-provider/` を `DocumentsProvider` のルート 1 件として出し、他アプリの保存ダイアログからの保存・開く・削除ができる。型サンプル画面は一覧・見本を置く・行ごとに消す・読み直すだけ。置く・消すの後は `notifyChange` で OS のファイル画面へ知らせる。ネットワーク同期・アカウント・利用者が作るサブフォルダ・名前の変更・コピー / 移動・サムネイル・検索・最近使ったものはしない。名前の規則: 空・`.` / `..`・`/`・NUL・制御文字・先頭 `.`・UTF-8 で 255 バイト超を拒否し、表示名の重複は許し（ID が違えば別の書類）、「名前 (n).拡張子」へのずらしはしない。書類の識別: 1 書類 = 再利用しない ID 1 つ、配置は `<アプリ専用フォルダ>/<id>/<表示名>`、document ID・URI・Rust API の削除キーは ID。一覧に出すのは ID サブフォルダの中身がちょうど 1 つの通常ファイルで、ID と表示名が規則を通るものだけ（作りかけの空のサブフォルダ・ファイルが 2 つ以上は出さず、失敗にもしない）。消すはファイル→サブフォルダの順で、サブフォルダの削除失敗は握りつぶさず失敗にする。Rust 側と Java 側の作成・削除は共通の排他を持たない（ID が衝突しないため）。結果の種別: 一覧は成功（0 件含む）/ 失敗（I/O エラーに限り、フォルダや項目の `metadata` を読めない場合に飛ばして成功にしない）、置くは通知の成否を並べて返す、非対応 OS は 0 件ではなく非対応。キャンセルは無い。OS を正にする: 一覧はファイルシステムだけを正とし、アプリ内に写しを持たず、操作の後は読み直す。provider も毎回フォルダを読む。「見本を置く」は既存ファイルを上書きしない。書き込み完了は `openDocument` の `OnCloseListener` で知り、推測タイマーを使わない。守る範囲: 1 プロセス内の操作順（画面の操作は 1 件ずつ、世代で古い完了を捨てる）、嘘の成功の禁止、パスの閉じ込め、作りかけのファイル・サブフォルダ・fd の解放、他アプリが保存したデータを上書きしないこと、消した書類の URI 権限が後から作った書類へ引き継がれないこと、名前・中身・パスをログに出さないこと。守らない範囲: ネットワーク同期、後始末に失敗した作りかけ（一覧に出ない残骸）の容量、OS のファイル画面の表示の遅れ、画面を開いたまま他アプリが保存したものの自動反映（「読み直す」で反映）、他アプリが書き込み中のファイルの途中のサイズ、他アプリが開いている最中の削除、容量の上限、仕事用プロファイル・複数ユーザー、アンインストールで中身が消えること、複数プロセス。"
+  "note": "自アプリの保存先を OS のファイル画面に出す機能（file-picker の選択ダイアログとは別）。「クラウド」はネットワーク同期を含まない（Android は Root に `FLAG_LOCAL_ONLY` を付け「この端末内のみ」と出す）。対象 OS は Android と iOS（macOS・Windows は保留）。範囲（iOS）: App Group のコンテナの `file-provider/` を File Provider の拡張でファイルアプリの場所 1 件（アプリの表示名）として出し、ファイルアプリからの保存・開く・書き換え・削除ができる。範囲（Android）: 内部ストレージ `files/file-provider/` を `DocumentsProvider` のルート 1 件として出し、他アプリの保存ダイアログからの保存・開く・削除ができる。型サンプル画面は一覧・見本を置く・行ごとに消す・読み直すだけ。置く・消すの後は `notifyChange` で OS のファイル画面へ知らせる。ネットワーク同期・アカウント・利用者が作るサブフォルダ・名前の変更・コピー / 移動・サムネイル・検索・最近使ったものはしない。名前の規則: 空・`.` / `..`・`/`・NUL・制御文字・先頭 `.`・UTF-8 で 255 バイト超を拒否し、表示名の重複は許し（ID が違えば別の書類）、「名前 (n).拡張子」へのずらしはしない。書類の識別: 1 書類 = 再利用しない ID 1 つ、配置は `<アプリ専用フォルダ>/<id>/<表示名>`、document ID・URI・Rust API の削除キーは ID。一覧に出すのは ID サブフォルダの中身がちょうど 1 つの通常ファイルで、ID と表示名が規則を通るものだけ（作りかけの空のサブフォルダ・ファイルが 2 つ以上は出さず、失敗にもしない）。消すはファイル→サブフォルダの順で、サブフォルダの削除失敗は握りつぶさず失敗にする。Rust 側と Java 側の作成・削除は共通の排他を持たない（ID が衝突しないため）。結果の種別: 一覧は成功（0 件含む）/ 失敗（I/O エラーに限り、フォルダや項目の `metadata` を読めない場合に飛ばして成功にしない）、置くは通知の成否を並べて返す、非対応 OS は 0 件ではなく非対応。キャンセルは無い。OS を正にする: 一覧はファイルシステムだけを正とし、アプリ内に写しを持たず、操作の後は読み直す。provider も毎回フォルダを読む。「見本を置く」は既存ファイルを上書きしない。書き込み完了は `openDocument` の `OnCloseListener` で知り、推測タイマーを使わない。守る範囲: 1 プロセス内の操作順（画面の操作は 1 件ずつ、世代で古い完了を捨てる）、嘘の成功の禁止、パスの閉じ込め、作りかけのファイル・サブフォルダ・fd の解放、他アプリが保存したデータを上書きしないこと、消した書類の URI 権限が後から作った書類へ引き継がれないこと、名前・中身・パスをログに出さないこと。守らない範囲: ネットワーク同期、後始末に失敗した作りかけ（一覧に出ない残骸）の容量、OS のファイル画面の表示の遅れ、画面を開いたまま他アプリが保存したものの自動反映（「読み直す」で反映）、他アプリが書き込み中のファイルの途中のサイズ、他アプリが開いている最中の削除、容量の上限、仕事用プロファイル・複数ユーザー、アンインストールで中身が消えること、複数プロセス。"
 }

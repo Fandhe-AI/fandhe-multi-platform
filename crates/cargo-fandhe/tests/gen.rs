@@ -691,7 +691,7 @@ fn quick_settings_tile_ios_app_group_follows_the_prefix() {
     );
 }
 
-/// file-provider の iOS も同じ（拡張は Swift）。
+/// file-provider の iOS も同じ（本体は ObjC、拡張は Swift）。
 #[test]
 fn file_provider_ios_app_group_follows_the_prefix() {
     ios_app_group_follows_the_prefix(
@@ -699,7 +699,10 @@ fn file_provider_ios_app_group_follows_the_prefix() {
         "file-provider",
         "FandheFileProvider",
         &["ios/provider"],
-        &["ios/provider/FandheFileProvider.swift"],
+        &[
+            "ios/fandhe_ios_file_provider.m",
+            "ios/provider/FandheFileProvider.swift",
+        ],
     );
 }
 
