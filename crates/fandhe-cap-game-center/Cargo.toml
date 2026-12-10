@@ -14,6 +14,10 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
+[target.'cfg(target_os = "ios")'.dependencies]
+# main thread 判定（待つ呼び出しが main を塞ぐと GameKit の handler が走らない）。
+fandhe-platform-apple = { workspace = true }
+
 [build-dependencies]
 # iOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
 fandhe-platform-apple = { workspace = true, features = ["build"] }

@@ -3,13 +3,14 @@
 // `crates/fandhe-cap-game-center/src/ios.rs` から C ABI で呼ばれ、`build.rs` がコンパイルする。
 //
 // 契約:
-//   fandhe_ios_game_center_start(uint64_t request_id) -> int32_t
-//     開始を main queue へ積んですぐ戻る。0 = 積んだ / 5 = main thread から呼ばれた（待つ側が main を塞ぐ）。
-//   結果は fandhe_rust_game_center_finish(request_id, code) で渡す（何度呼んでも Rust 側が最初の 1 回だけ採る）。
+//   fandhe_ios_game_center_start(uint64_t request_id)
+//     開始を main queue へ積んですぐ戻る。main thread からの呼び出しは Rust 側が要求を作る前に弾く。
+//   結果は fandhe_rust_game_center_finish(request_id, code) で渡す（「開始済み」の要求だけ Rust 側が採る）。
 //     0 = サインイン済み / 1 = 非対応 / 2 = 未サインイン（閉じた・拒否） / 3 = アプリが未登録
 //     4 = 制限（保護者・年齢） / 5 = その他の失敗（画面を出せない・通信等）
-//   handler の設定と画面の表示の直前に fandhe_rust_game_center_wanted(request_id) を見て、
-//   待つ側がいない（期限切れ・差し替え済み）要求では何もしない。期限・まとめ方は Rust 側が持つ。
+//   OS のサインインは fandhe_rust_game_center_try_begin、画面の表示は fandhe_rust_game_center_try_present が
+//   真のときだけ行う。判定と遷移は Rust 側の同じロックの中で 1 回で済み、期限・まとめ方も Rust 側が持つ
+//   （`src/contract.rs` の「同時の呼び出しと状態」）。
 //
 // handler は GameKit が保持し続け、後の状態変化でも古い request_id のまま呼ばれる（Rust 側が捨てる）。
 // 表示済みのサインイン画面は期限後も残る（閉じる API は無い）。ログ・NSError の文言は出さない。
@@ -21,8 +22,9 @@
 
 #import "fandhe_ios_common.h"
 
-// `src/ios.rs` が定義する受け口。どちらもロックを短く取るだけで main を待たない。
-extern bool fandhe_rust_game_center_wanted(uint64_t request_id);
+// `src/ios.rs` が定義する受け口。どれもロックを短く取るだけで main を待たない。
+extern bool fandhe_rust_game_center_try_begin(uint64_t request_id);
+extern bool fandhe_rust_game_center_try_present(uint64_t request_id);
 extern void fandhe_rust_game_center_finish(uint64_t request_id, int32_t code);
 
 // GKErrorDomain のコードを戻りコードへ写す。
@@ -49,14 +51,11 @@ static int32_t fandhe_game_center_code_from_error(NSError *error) {
     }
 }
 
-int32_t fandhe_ios_game_center_start(uint64_t request_id) {
+void fandhe_ios_game_center_start(uint64_t request_id) {
     @autoreleasepool {
-        if ([NSThread isMainThread]) {
-            return 5;
-        }
         dispatch_async(dispatch_get_main_queue(), ^{
-            // 期限切れを確定した後に積んだ開始が走っても、handler を設定しない（契約表 3）。
-            if (!fandhe_rust_game_center_wanted(request_id)) {
+            // 「待ち → 開始済み」へ移せないとき（期限切れ・差し替え済み）は handler を設定しない（契約表 3）。
+            if (!fandhe_rust_game_center_try_begin(request_id)) {
                 return;
             }
             GKLocalPlayer *player = GKLocalPlayer.localPlayer;
@@ -66,7 +65,7 @@ int32_t fandhe_ios_game_center_start(uint64_t request_id) {
             }
             player.authenticateHandler = ^(UIViewController *viewController, NSError *error) {
                 if (viewController != nil) {
-                    if (!fandhe_rust_game_center_wanted(request_id)) {
+                    if (!fandhe_rust_game_center_try_present(request_id)) {
                         return;
                     }
                     UIViewController *top = FandheTopmostViewController();
@@ -83,6 +82,5 @@ int32_t fandhe_ios_game_center_start(uint64_t request_id) {
                 fandhe_rust_game_center_finish(request_id, code);
             };
         });
-        return 0;
     }
 }
