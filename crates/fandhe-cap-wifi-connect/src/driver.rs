@@ -89,6 +89,7 @@ fn to_failure(e: WifiConnectError) -> ConnectFailure {
         WifiConnectError::Disabled(_) => ConnectFailure::RadioOff,
         WifiConnectError::InvalidInput(_) => ConnectFailure::InvalidInput,
         WifiConnectError::Internal(NOT_FOUND) => ConnectFailure::NotFound,
+        WifiConnectError::Cancelled => ConnectFailure::Cancelled,
         WifiConnectError::Internal(UNSUPPORTED_SECURITY) => {
             ConnectFailure::Failed("対応していない認証方式".to_string())
         }
@@ -158,8 +159,8 @@ mod tests {
         CONNECT_FAILED, ConnectRequest, FEATURE, RADIO_OFF, UnsupportedWifiConnect as Unsupported,
     };
     use fandhe_core::screens::wifi_connect_show::{
-        CONNECTED_STATUS, FAILED_PREFIX, INVALID_INPUT_STATUS, NOT_FOUND_STATUS, Outcome,
-        PERMISSION_SYSTEM_SETTINGS, PERMISSION_WINDOWS_SETTINGS, Phase, RADIO_OFF_STATUS,
+        CANCELLED_STATUS, CONNECTED_STATUS, FAILED_PREFIX, INVALID_INPUT_STATUS, NOT_FOUND_STATUS,
+        Outcome, PERMISSION_SYSTEM_SETTINGS, PERMISSION_WINDOWS_SETTINGS, Phase, RADIO_OFF_STATUS,
         UNSUPPORTED_STATUS, connect, set_password, set_ssid,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -302,6 +303,18 @@ mod tests {
             assert_eq!(state.error, expected);
             assert_eq!(state.outcome, None);
         }
+    }
+
+    #[test]
+    fn cancel_is_reported_apart_from_failure() {
+        let state = run(
+            Fake::err(|| WifiConnectError::Cancelled),
+            "home",
+            "password1",
+        );
+        assert_eq!(state.status, CANCELLED_STATUS);
+        assert_eq!(state.error, "");
+        assert_eq!(state.outcome, None);
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! OS 呼び出しは `fandhe-cap-wifi-connect` の `driver.rs` が [`take_request`] で要求を観測し
 //! [`finish_connect`] で結果を注入する（`wifi_info_show.rs` と同型）。
 //!
-//! 全対象 OS（macOS / Windows / Android）の文言・状態をここで確定済みで、OS 実装は本画面を触らない。
+//! 全対象 OS（macOS / Windows / Android / iOS）の文言・状態をここで確定済みで、OS 実装は本画面を触らない。
 //! 起動時には接続しない。
 //!
 //! # 秘密値の扱い
@@ -42,6 +42,8 @@ pub const CONNECT_LABEL: &str = "接続";
 pub const CONNECTING_STATUS: &str = "接続を要求しています…";
 /// 接続できたときの案内。
 pub const CONNECTED_STATUS: &str = "接続しました（この要求に対する OS の結果です）";
+/// 利用者が OS の確認で取り消したときの案内（失敗として見せない）。
+pub const CANCELLED_STATUS: &str = "接続を取り消しました";
 /// 指定の SSID が見つからないときの案内。
 pub const NOT_FOUND_STATUS: &str = "指定した Wi-Fi が見つかりません";
 /// Wi-Fi の電源がオフのときの案内。
@@ -93,6 +95,8 @@ pub enum ConnectFailure {
     InvalidInput,
     /// それ以外（表示用の固定文言）。
     Failed(String),
+    /// 利用者が OS の確認で取り消した。失敗として見せず、通常色の案内にする。
+    Cancelled,
 }
 
 /// 結果。成功は OS がこの要求に接続したと返したことだけを表す（いま接続中だとは主張しない）。
@@ -253,6 +257,7 @@ fn failure_text(f: ConnectFailure) -> String {
         ConnectFailure::Unsupported => UNSUPPORTED_STATUS.to_string(),
         ConnectFailure::InvalidInput => INVALID_INPUT_STATUS.to_string(),
         ConnectFailure::Failed(m) => format!("{FAILED_PREFIX}{m}"),
+        ConnectFailure::Cancelled => CANCELLED_STATUS.to_string(),
     }
 }
 
@@ -275,6 +280,7 @@ pub fn finish_connect(
             state.outcome = Some(Outcome::Connected);
             state.status = CONNECTED_STATUS.to_string();
         }
+        Err(ConnectFailure::Cancelled) => state.status = CANCELLED_STATUS.to_string(),
         Err(f) => state.error = failure_text(f),
     }
 }
@@ -418,6 +424,16 @@ mod tests {
             assert_eq!(s.phase, Phase::Idle);
             assert!(seen.insert(expected), "文言が重複している");
         }
+    }
+
+    #[test]
+    fn cancel_is_not_shown_as_failure() {
+        let mut s = connecting();
+        finish_connect(&mut s, 1, Err(ConnectFailure::Cancelled));
+        assert_eq!(s.status, CANCELLED_STATUS);
+        assert_eq!(s.error, "");
+        assert_eq!(s.outcome, None);
+        assert_eq!(s.phase, Phase::Idle);
     }
 
     #[test]

@@ -19,6 +19,9 @@ pub enum WifiConnectError {
     /// `DeviceError::Internal` に相当する。呼び出し側が固定の識別子を渡す。
     #[error("内部エラーが発生しました: {0}")]
     Internal(&'static str),
+    /// `DeviceError::Cancelled` に相当する。利用者が OS の確認で取り消した（失敗として見せない）。
+    #[error("利用者が取り消しました")]
+    Cancelled,
 }
 
 #[cfg(test)]
@@ -48,6 +51,7 @@ mod tests {
                 WifiConnectError::Internal("wifi-connect"),
                 "内部エラーが発生しました: wifi-connect",
             ),
+            (WifiConnectError::Cancelled, "利用者が取り消しました"),
         ] {
             assert_eq!(e.to_string(), expected);
         }
