@@ -135,8 +135,9 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert_eq!(m.ios.usage_descriptions.len(), 1);
     assert!(m.ios.frameworks.contains("VisionKit"));
     assert!(m.ios.frameworks.contains("AVFoundation"));
-    assert_eq!(m.ios.frameworks.len(), 2);
-    assert!(m.ios.extensions.is_empty());
+    assert!(m.ios.frameworks.contains("WidgetKit"));
+    assert_eq!(m.ios.frameworks.len(), 3);
+    assert_eq!(m.ios.extensions.len(), 1);
     assert_eq!(m.macos.extensions.len(), 1);
     assert!(m.macos.info_plist.contains_key("NSServices"));
     assert_eq!(m.android.features.len(), 4);
@@ -146,17 +147,15 @@ fn five_fixtures_pass_through_cargo_metadata_and_merge() {
     assert_eq!(m.android.gradle.len(), 1);
     assert!(m.android.permissions.contains_key("android.permission.NFC"));
     assert!(!m.windows_identity);
-    // 拡張の取り込み元は OS の所属を保持する。
-    assert!(m
-        .extension_sources
-        .iter()
-        .all(|(_, os, _, _)| os == "macos"));
-    assert!(!m.extension_sources.is_empty());
+    // 拡張の取り込み元は OS の所属を保持する（home-widget は macOS・iOS の両方）。
+    for os in ["macos", "ios"] {
+        assert!(m.extension_sources.iter().any(|(_, o, _, _)| o == os));
+    }
 }
 
 #[test]
 fn planned_ios_extensions_and_windows_identity_are_expressible() {
-    // 実装前の iOS 拡張・Windows の宣言は fixtures から外したので、形式の確認はここで保つ。
+    // Share Extension・Windows の宣言は実 crate に無いので、形式の確認はここで保つ。
     let d = decl(
         json!({"id":"x","windows":{"identity":true},"ios":{"app-groups":["share"],
         "extensions":[

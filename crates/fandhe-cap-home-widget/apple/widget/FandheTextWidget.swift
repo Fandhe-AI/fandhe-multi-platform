@@ -6,7 +6,7 @@
 // へ原子的に書く。ここはそれを読んで表示するだけで、中身を解釈・実行しない。
 // 更新は Rust の再描画要求（ホストアプリ経由の reloadAllTimelines）に任せ、
 // 自前の定期更新は持たない（policy は .never）。
-// iOS 追加（#1212）時にソースを共有できるよう、OS 分岐は `FandheWidgets`（コントロール側）に限る。
+// iOS の入口は `ios/widget/FandheTextWidgetBundle.swift`。OS 分岐はここに持たない。
 import SwiftUI
 import WidgetKit
 
@@ -21,7 +21,7 @@ enum WidgetText {
     case text(String)
 
     /// App Group コンテナのファイルを読む。App Group ID は Info.plist の
-    /// `FandheAppGroupIdentifier`（`$(TeamIdentifierPrefix)com.fandhe.widget`）から取る。
+    /// `FandheAppGroupIdentifier`（macOS は `$(TeamIdentifierPrefix)com.fandhe.widget`、iOS は `group.com.fandhe.widget`）から取る。
     static func load() -> WidgetText {
         guard
             let group = Bundle.main.object(forInfoDictionaryKey: "FandheAppGroupIdentifier") as? String,

@@ -6,13 +6,16 @@
   "priority": 25,
   "platforms": {
     "ios": {
-      "status": "possible",
-      "api": "WidgetKit",
+      "status": "done",
+      "api": "WidgetKit（iOS 17+、`StaticConfiguration`）+ App Group コンテナのファイル + `WidgetCenter.reloadAllTimelines`",
       "url": "https://developer.apple.com/documentation/widgetkit",
-      "note": "未実装",
+      "note": "実装済み（#1212）。Widget 拡張 `FandheTextWidget` は macOS と同じ Swift を共有し、`cargo fandhe run|build --os ios` が swiftc で `.appex` にして `PlugIns/` へ入れる（シミュレータのみ。実機の拡張の署名は未対応）。Rust は App Group `group.com.fandhe.widget` のコンテナへ原子的に保存し、Swift 薄層から再描画を要求する。コンテナが取れなければ Unsupported。シミュレータ（iOS 26.5）で、ボタンで保存した文字がホーム画面のウィジェットへ反映されることを確認。実機確認は未実施（`device-check-pending`）",
       "sourceName": [
         "ホーム画面ウィジェット"
-      ]
+      ],
+      "detail": "できている（未確認）",
+      "implStatus": "実装済み（実機未確認）",
+      "impl": "crates/fandhe-cap-home-widget/src/ios.rs + crates/fandhe-cap-home-widget/src/macos.rs + crates/fandhe-cap-home-widget/ios/fandhe_ios_home_widget.swift + crates/fandhe-cap-home-widget/ios/widget/FandheTextWidgetBundle.swift + crates/fandhe-cap-home-widget/apple/widget/FandheTextWidget.swift + crates/cargo-fandhe/src/run/ios.rs、#1212"
     },
     "android": {
       "status": "done",

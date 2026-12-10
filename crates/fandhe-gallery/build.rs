@@ -3,7 +3,7 @@
 //!
 //! `cargo:rustc-link-arg` は出した package 自身の成果物にしか効かない。最終成果物（bin・cdylib・
 //! テスト実行体）は本 crate が作るため、Swift の薄層・弱リンクを持つ機能 crate
-//! （alarm・image-generation・live-activity・on-device-llm・screen-capture・translation）が `links` メタデータとして公開した
+//! （alarm・home-widget・image-generation・live-activity・on-device-llm・screen-capture・translation）が `links` メタデータとして公開した
 //! 弱リンク・`-rpath`・clang_rt をここで受け取って出し直す
 //! （`fandhe-platform-apple` の `build` モジュール doc 参照）。Apple 以外では何もしない。
 //!
@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     fandhe_platform_apple::build::import_link_args("fandhe_cap_alarm");
+    fandhe_platform_apple::build::import_link_args("fandhe_cap_home_widget");
     fandhe_platform_apple::build::import_link_args("fandhe_cap_image_generation");
     fandhe_platform_apple::build::import_link_args("fandhe_cap_live_activity");
     fandhe_platform_apple::build::import_link_args("fandhe_cap_on_device_llm");
