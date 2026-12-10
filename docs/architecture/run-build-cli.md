@@ -70,6 +70,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   `localeConfig`・`networkSecurityConfig` は、この欄に `@xml/...` の参照を書き、
   参照先の XML をアプリの `res`（`[package.metadata.fandhe-app.android] res`）に置けば足せます。
   権限・`res`・`java`・`gradle` などの欄は機能の宣言と同じで、gen の overlay に統合されます（`capability-declaration.md` §7）
+- Android の `.aab` は、殻の既定（`@android:drawable/sym_def_app_icon`）のままでも作れます。
+  アイコンを替えるなら、画像をアプリの `res`（`[package.metadata.fandhe-app.android] res`）に置き、`application-attributes` の `icon` で指します（新しい仕組みは要りません）。
+  Play の掲載用アイコン（512x512）は `.aab` に入らず、ストアの掲載情報として別に渡します
 - 殻の重ね置き（#1202）: アプリの crate の `eject/android/shell/**` を、殻のルートの同じ相対パスへ重ねます。
   置いたファイルは同じパスの殻のファイルを置き換え、殻に無いファイル（`app/google-services.json`・アイコン等）は足します。
   殻のファイルを書いたあと、cargo-ndk の前に写します（`--os android` の `run`/`build` だけ。`gen` には効きません）。
@@ -129,6 +132,14 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   ad-hoc 署名は拡張 → 本体の順です（`--deep` は使いません）。到達した機能の拡張だけが入り、選ばなかった機能の拡張は出ません。
   解いた後の `CFBundleExecutable`・`CFBundleIdentifier`・`MinimumOSVersion` が、拡張の名前・`<bundle-id>.<bundle-suffix>`・
   宣言の `deployment-target`（swiftc の `-target`）と違えば、本体と同じく組み立て前に止めます（eject した Info.plist で起きる）
+- アプリアイコンは `[package.metadata.fandhe-app.ios] icon`（アプリの crate からの相対パス）に、1024x1024・透過なしの PNG を 1 枚書きます。
+  読み込みで crate の外・PNG でない・大きさ違い・透過あり（App Store が拒否します）を止めます。
+  `ios/icon/` に 1 枚だけの asset catalog を組み、署名の前に `xcrun actool --compile` で `Assets.car` と iPhone・iPad 用の PNG を `.app` へ入れます
+  （`--platform` は実機なら `iphoneos`、シミュレータなら `iphonesimulator`）。
+  Info.plist には actool の `--output-partial-info-plist` と同じ `CFBundleIcons`・`CFBundleIcons~ipad` を足します（Xcode 27.1 で一致を確認）。
+  既にあれば止めます。actool は画像が無くても 0 で終わるため、入力は読み込みで先に確かめます
+- アイコンを書かないアプリは止めず、既定のアイコンも入れず、ホーム画面のアイコンが空白になる旨と書き方を出します。
+  run・build は開発中の確認に使い、アイコンが無くても起動できます。既定の絵を入れると仮のまま提出まで気付かないため、無い提出を止めるのは提出の手順の役目です
 - run は起動中の iOS シミュレータのうち、iOS が 17.0 以上のものがちょうど 1 台のときだけ進みます。0 台・複数台・古いものだけなら、端末名と直し方を出して止めます。
   シミュレータは自動で起動しません（Android のエミュレータと同じ）
 - 環境変数 `FANDHE_IOS_SIMULATOR`（端末名か UDID）があれば、起動中のシミュレータからそれに当たる 1 台を選びます（Android の `ANDROID_SERIAL` と同じ考え）。

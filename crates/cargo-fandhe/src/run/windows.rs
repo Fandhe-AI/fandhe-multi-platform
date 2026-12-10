@@ -47,8 +47,8 @@ pub(super) fn images(app_dir: &Path) -> Result<Vec<&'static str>, Vec<String>> {
             continue;
         }
         match std::fs::read(root.join(name)).map(|b| png_size(&b)) {
-            Ok(Some(size)) if size == (px, px) => names.push(name),
-            Ok(Some((w, h))) => errs.push(format!(
+            Ok(Some((w, h, _))) if (w, h) == (px, px) => names.push(name),
+            Ok(Some((w, h, _))) => errs.push(format!(
                 "{at}: {px}x{px} の PNG にしてください（今は {w}x{h}）"
             )),
             Ok(None) => errs.push(format!(
@@ -65,13 +65,14 @@ pub(super) fn images(app_dir: &Path) -> Result<Vec<&'static str>, Vec<String>> {
     Ok(names)
 }
 
-/// PNG の幅と高さ。チャンクが IHDR から IEND まで揃い、IDAT があることまで見る（CRC と圧縮データは見ない）。
-/// 揃っていなければ `None`。
-fn png_size(png: &[u8]) -> Option<(u32, u32)> {
-    // 署名と、長さ 13 の IHDR の頭。続きは幅 4・高さ 4・残り 5・CRC 4。
+/// PNG の幅と高さと、透過を持つか（色の型が透過つき、または `tRNS` がある）。チャンクが IHDR から IEND まで揃い、
+/// IDAT があることまで見る（CRC と圧縮データは見ない）。揃っていなければ `None`。
+pub(super) fn png_size(png: &[u8]) -> Option<(u32, u32, bool)> {
+    // 署名と、長さ 13 の IHDR の頭。続きは幅 4・高さ 4・ビット深度 1・色の型 1・残り 3・CRC 4。
     let ihdr = png.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")?;
     let (w, rest) = ihdr.split_first_chunk()?;
     let (h, rest) = rest.split_first_chunk()?;
+    let mut alpha = matches!(rest.get(1)?, 4 | 6);
     let mut rest = rest.get(9..)?;
     let mut has_idat = false;
     loop {
@@ -81,9 +82,10 @@ fn png_size(png: &[u8]) -> Option<(u32, u32)> {
         rest = body.get(len.checked_add(4)?..)?;
         match kind {
             b"IDAT" => has_idat = true,
+            b"tRNS" => alpha = true,
             b"IEND" => {
                 return (has_idat && rest.is_empty())
-                    .then(|| (u32::from_be_bytes(*w), u32::from_be_bytes(*h)));
+                    .then(|| (u32::from_be_bytes(*w), u32::from_be_bytes(*h), alpha));
             }
             _ => {}
         }

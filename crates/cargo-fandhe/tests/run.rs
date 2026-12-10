@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, choose_simulator, device_entitlements, device_info_plist, execute, identity_matches,
-    load_app, macos_host_triple, parse_adb_devices, parse_args, parse_booted_simulators,
-    parse_devicectl_devices, prepare, run_cli, simulator_entitlements,
+    check_os, choose_simulator, device_entitlements, device_info_plist, execute, icon_info_plist,
+    identity_matches, load_app, macos_host_triple, parse_adb_devices, parse_args,
+    parse_booted_simulators, parse_devicectl_devices, prepare, run_cli, simulator_entitlements,
     simulator_extension_info_plist, simulator_info_plist, Action, AndroidEnv, App, Env, IosEnv, Op,
     Options, Os, Signing, Simulator, Step,
 };
@@ -2735,6 +2735,119 @@ fn ios_generation_is_limited_to_ios_and_leaves_the_apps_gen_alone() {
     assert!(e.contains("bundle-id"), "{e}");
 }
 
+/// [`png`] の色の型（IHDR の 10 バイト目）を `color` にしたもの。2 は RGB、4・6 は透過つき。
+fn png_color(w: u32, h: u32, color: u8) -> Vec<u8> {
+    let mut v = png(w, h);
+    v[25] = color;
+    v
+}
+
+/// `icon = "icon.png"` を宣言し、`body` を置いたアプリ。
+fn icon_app(tag: &str, body: &[u8]) -> PathBuf {
+    let m = standalone(
+        tag,
+        "[package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.myapp\"\nicon = \"icon.png\"\n",
+    );
+    std::fs::write(m.parent().expect("親").join("icon.png"), body).expect("書き込み");
+    m
+}
+
+#[test]
+fn ios_declared_icon_is_compiled_into_the_app_before_signing() {
+    let app = load(&icon_app("ios-icon", &png_color(1024, 1024, 2)), Os::Ios)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let icon = app.ios_icon.clone().expect("読む");
+    let ops = prepare(&app, &opts(Action::Build, Os::Ios, false), &ienv()).expect("通る");
+    let dir = ios_dir(&app);
+    let bundle = dir.join("my-app.app");
+    let set = dir.join("icon/Assets.xcassets/AppIcon.appiconset");
+    // actool は Info.plist の後・codesign の前（署名がアイコンも封じる）。
+    assert_eq!(
+        spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
+        ["cargo", "actool", "codesign"]
+    );
+    assert!(ops.contains(&Op::Copy {
+        from: icon,
+        to: set.join("icon.png"),
+        within: app.target_dir.clone(),
+    }));
+    assert!(ops.iter().any(|o| matches!(o, Op::Write { path, body, .. }
+        if *path == set.join("Contents.json") && body.contains("\"size\":\"1024x1024\""))));
+    let actool = spawns(&ops)[1];
+    assert_eq!(actool.program, "xcrun");
+    let a = actool.args.join(" ");
+    for want in [
+        format!("actool --compile {}", bundle.display()),
+        "--platform iphonesimulator".into(),
+        "--minimum-deployment-target 17.0".into(),
+        "--app-icon AppIcon".into(),
+        "--target-device iphone --target-device ipad".into(),
+    ] {
+        assert!(a.contains(&want), "{want}: {a}");
+    }
+    assert!(
+        a.ends_with(&dir.join("icon/Assets.xcassets").display().to_string()),
+        "{a}"
+    );
+    // Info.plist はアイコンを名前で指す。宣言したので空白のアイコンの案内は出さない。
+    let Some(Op::Write { body: plist, .. }) = ops
+        .iter()
+        .find(|o| matches!(o, Op::Write { path, .. } if *path == bundle.join("Info.plist")))
+    else {
+        panic!("Info.plist を書くはず");
+    };
+    assert!(plist.contains("<key>CFBundleIcons~ipad</key>"), "{plist}");
+    assert!(
+        plist.contains("<key>CFBundleIconName</key>\n\t\t\t<string>AppIcon</string>"),
+        "{plist}"
+    );
+    assert!(!ops
+        .iter()
+        .any(|o| matches!(o, Op::Say(m) if m.contains("アプリアイコンがありません"))));
+    // 既に CFBundleIcons があれば、食い違いうるため止める。
+    let e = icon_info_plist(plist).expect_err("二重");
+    assert!(e.contains("CFBundleIcons"), "{e}");
+}
+
+#[test]
+fn ios_without_icon_builds_and_says_the_icon_is_missing() {
+    let app = gallery(Os::Ios);
+    assert_eq!(app.ios_icon, None);
+    let ops = prepare(&app, &opts(Action::Build, Os::Ios, false), &ienv()).expect("通る");
+    assert!(!spawns(&ops).iter().any(|s| s.stage == "actool"));
+    assert!(ops.iter().any(
+        |o| matches!(o, Op::Say(m) if m.contains("アプリアイコンがありません") && m.contains("icon = "))
+    ));
+}
+
+#[test]
+fn ios_icon_must_be_an_opaque_1024_png_inside_the_crate() {
+    let e = |m: &Path| load(m, Os::Ios).expect_err("止まる").join("\n");
+    let cases: [(&str, Vec<u8>, &str); 4] = [
+        ("ios-icon-alpha", png_color(1024, 1024, 6), "透過"),
+        ("ios-icon-small", png_color(512, 512, 2), "今は 512x512"),
+        ("ios-icon-jpeg", b"\xff\xd8\xff".to_vec(), "PNG ではない"),
+        ("ios-icon-gray-alpha", png_color(1024, 1024, 4), "透過"),
+    ];
+    for (tag, body, want) in cases {
+        let got = e(&icon_app(tag, &body));
+        assert!(
+            got.contains("fandhe-app.ios.icon") && got.contains(want),
+            "{tag}: {got}"
+        );
+    }
+    let m = icon_app("ios-icon-missing", &png_color(1024, 1024, 2));
+    std::fs::remove_file(m.parent().expect("親").join("icon.png")).expect("消す");
+    assert!(e(&m).contains("存在しません"));
+    for (tag, toml, want) in [
+        ("ios-icon-abs", "[package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.myapp\"\nicon = \"../x.png\"\n", "相対パス"),
+        ("macos-icon", "[package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.myapp\"\n[package.metadata.fandhe-app.macos]\nicon = \"icon.png\"\n", "iOS だけ"),
+    ] {
+        let got = e(&standalone(tag, toml));
+        assert!(got.contains(want), "{tag}: {got}");
+    }
+}
+
 #[test]
 fn ios_simulator_env_picks_one_of_several_booted() {
     // simctl の出力から、FANDHE_IOS_SIMULATOR（端末名か UDID）で 1 台を選ぶ。
@@ -3235,6 +3348,19 @@ fn assert_no_values(p: &[String]) {
             assert!(!l.contains(v), "{v} が出ている: {l}");
         }
     }
+}
+
+#[test]
+fn ios_device_compiles_the_icon_for_iphoneos_before_the_real_signature() {
+    let mut app = gallery_device();
+    app.ios_icon = Some(PathBuf::from("/icon.png"));
+    let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
+    let steps = spawns(&ops);
+    assert_eq!(
+        steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
+        ["cargo", "actool", "codesign"]
+    );
+    assert!(steps[1].args.join(" ").contains("--platform iphoneos"));
 }
 
 #[test]

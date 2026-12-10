@@ -21,8 +21,9 @@ mod windows;
 
 pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
-    choose_simulator, device_info_plist, parse_booted_simulators, simulator_entitlements,
-    simulator_extension_info_plist, simulator_info_plist, IosEnv, Simulator,
+    choose_simulator, device_info_plist, icon_info_plist, parse_booted_simulators,
+    simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, IosEnv,
+    Simulator,
 };
 pub use ios_device::{device_entitlements, identity_matches, parse_devicectl_devices, Signing};
 pub use macos::host_triple as macos_host_triple;
@@ -198,6 +199,8 @@ pub struct App {
     pub bundle_id: Option<String>,
     /// iOS に到達した機能の拡張（iOS のときだけ読む）。`sources` は `.swift` のファイルへ展開済み（`ios::swift_files`）。
     pub ios_extensions: Vec<IosExtension>,
+    /// `fandhe-app.ios.icon` の絶対パス（iOS のときだけ読む。1024x1024・透過なしの PNG であることを確かめ済み）。
+    pub ios_icon: Option<PathBuf>,
     /// `AppxManifest.xml` の中身。`fandhe-app.windows` を書いたアプリを Windows 向けに build するときだけ作る。
     pub appx_manifest: Option<String>,
     /// `eject/windows/Assets/` に置いた画像の名前。`appx_manifest` を作るときだけ読み、仮の画像の代わりに入れる。
@@ -434,6 +437,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         apple_gen: None,
         bundle_id: None,
         ios_extensions: Vec::new(),
+        ios_icon: None,
         appx_manifest,
         windows_images: Vec::new(),
     };
@@ -528,6 +532,10 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
                     Ok(e)
                 })
                 .collect::<Result<_, Vec<String>>>()?;
+            app.ios_icon = shell
+                .ios_icon
+                .map(|rel| ios::icon_path(&app.dir, &rel))
+                .transpose()?;
         }
         Os::Macos => {
             // iOS と同じく、gen の出力はアプリの `gen/` ではなく成果物の置き場へ出す。
