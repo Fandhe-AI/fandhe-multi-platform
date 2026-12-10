@@ -13,6 +13,16 @@
 
 ## [Unreleased]
 
+### 年齢区分の確認が iOS で使える（#1218）
+
+#### 追加
+
+- iOS 26 以上で `age-range` が OS に年齢区分の共有を求め、下限・上限と申告の方法を返す。ほかの OS は `Unsupported` のまま
+- Swift 薄層を持つため、アプリの `build.rs` で `import_link_args("fandhe_cap_age_range")` を呼ぶ
+  （getting-started の 10.1 節）
+- iOS の `App.entitlements` に `com.apple.developer.declared-age-range` が入る。実機へ入れるには、
+  App ID に Declared Age Range の capability を付けてプロファイルを作り直す
+
 ### 集中モードの状態が iOS で使える（#1218）
 
 #### 破壊的変更: `focus-mode-status` を選ぶと iOS の entitlement と usage description が要る

@@ -797,7 +797,7 @@ cargo fandhe submit --os android             # release の .aab を作り、Play
 
 ### 10.1 Swift 薄層・弱リンクを持つ機能（iOS・macOS）
 
-alarm・image-generation・live-activity・on-device-llm・screen-capture・translation の 6 機能は、Swift の薄層か弱リンクを持ちます。
+age-range・alarm・image-generation・live-activity・on-device-llm・screen-capture・translation の 7 機能は、Swift の薄層か弱リンクを持ちます。
 そのリンク指定は機能 crate の `build.rs` から最終成果物へ届かないため、feature で選ぶだけでは iOS・macOS のリンクが
 `Undefined symbols` で失敗します。アプリが指定を受け取って出し直します（`docs/architecture/capability-crate-contract.md` 5.4 節）。
 
@@ -825,7 +825,7 @@ alarm・image-generation・live-activity・on-device-llm・screen-capture・tran
    }
    ```
 
-3. Swift 薄層を持つ 5 機能（screen-capture 以外）を `cargo build`・`cargo check` で直接 iOS 向けにビルドするときは、
+3. Swift 薄層を持つ 6 機能（screen-capture 以外）を `cargo build`・`cargo check` で直接 iOS 向けにビルドするときは、
    `iOS の最小 OS（IPHONEOS_DEPLOYMENT_TARGET）が 17.0 以上でない` で止まります。アプリの `.cargo/config.toml` に次を書きます。
    cargo の `[env]` は依存先から引き継がれないため、アプリ側に要ります（#1398）。
    `cargo fandhe run|build --os ios` は同じ値を cargo へ渡すため、この設定が無くても止まりません

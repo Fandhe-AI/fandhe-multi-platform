@@ -7,15 +7,17 @@
   "bundle": "request-response",
   "platforms": {
     "ios": {
-      "status": "possible",
+      "status": "done",
       "api": "`DeclaredAgeRange` の `AgeRangeService.shared.requestAgeRange(ageGates:_:_:in:)`（iOS 26 以上、Swift 専用の `async throws`。区切りは最大 3 つ・各幅 2 年以上）、`isEligibleForAgeFeatures`（26.2 以上）",
       "url": [
         "https://developer.apple.com/documentation/declaredagerange",
         "https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.declared-age-range",
         "https://developer.apple.com/forums/thread/813285"
       ],
-      "note": "未実装。返る値は `.sharing(range:)`（下限・上限、申告の方法〔本人 / 保護者 / 確認済み〕、保護者による制限）と `.declinedSharing`。エラーは `notAvailable`・`invalidRequest`（iOS 27 で `declinedOnboarding`・`invalidAccount`・`network` が加わる）。地域の法令で OS が区切りを上書きし、規制地域では共有を拒否できない。Developer Mode の sandbox で年齢帯を切り替えて試せる",
-      "deferred": "Declared Age Range の capability は有料の Apple Developer Program のチームでしか付けられず（Apple の開発者サポートの回答。Apple の対応表は未更新）、開発者登録が期限切れのため保留（wifi-info・cloud-kv-sync と同じ）。ベンダーの個別審査は不要で、登録を再開すれば着手できる。API は Swift 専用のため Swift 薄層も要る"
+      "note": "実装済み（#1218 の再開）。区切りの年齢 13・16・18 で `requestAgeRange(ageGates:_:_:in:)` を 1 回呼び、共有された区分（下限・上限。無い境界は「なし」と出し埋めない）と申告の方法（本人・保護者・確認済み）を出す。結果は 共有された・共有されなかった（`.declinedSharing`・`notAvailable`・`declinedOnboarding`）・非対応（iOS 26 未満）・失敗（`invalidRequest`・`invalidAccount`・`network` などの名前をそのまま出す）を分ける。Swift 薄層を弱リンクし、ワーカースレッドで利用者の応答まで待つ（期限なし）。結果は保存せず押すたびに聞き直す。entitlement `com.apple.developer.declared-age-range` は機能 crate の宣言。App ID に Declared Age Range の capability を付けたプロファイルが要る（有料の Apple Developer Program のみ）。区切りの選択は画面に置かず固定。Developer Mode の sandbox で年齢帯を切り替えて試せる。",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#2063）",
+      "impl": "crates/fandhe-cap-age-range/src/ios.rs + crates/fandhe-cap-age-range/ios/fandhe_ios_age_range.swift + crates/fandhe-cap-age-range/src/driver.rs + crates/fandhe-core/src/screens/age_range_check.rs、Issue #1218"
     },
     "android": {
       "status": "possible",

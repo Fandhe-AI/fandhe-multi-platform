@@ -4,6 +4,7 @@
 //!
 //! 問い合わせは利用者が OS の共有確認に答えるまで戻らないため、UI スレッドでは呼ばない。期限は掛けない。
 //! 画面を離れた後に届いた完了は送り先が無く捨てられ、古い世代の完了は画面側が無視する。
+//! dispatch は iOS が `ios`、それ以外は `UnsupportedAgeRange`。
 
 use crate::contract::{AgeRange, AgeRangeOutcome, Declaration};
 use crate::error::AgeRangeError;
@@ -14,7 +15,10 @@ use fandhe_runtime::CompletionSender;
 
 /// OS 別の [`AgeRange`] 実装を返す。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
 pub fn platform_age_range() -> Box<dyn AgeRange> {
-    Box::new(crate::contract::UnsupportedAgeRange)
+    #[cfg(target_os = "ios")]
+    return crate::ios::implementation();
+    #[cfg(not(target_os = "ios"))]
+    return Box::new(crate::contract::UnsupportedAgeRange);
 }
 
 fn declaration_text(d: Declaration) -> &'static str {
@@ -187,7 +191,8 @@ mod tests {
     }
 
     #[test]
-    fn every_os_is_unsupported() {
+    #[cfg(not(target_os = "ios"))]
+    fn other_os_is_unsupported() {
         assert_eq!(
             platform_age_range().request(),
             Err(AgeRangeError::Unsupported)
