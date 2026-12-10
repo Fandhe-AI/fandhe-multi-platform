@@ -3881,6 +3881,26 @@ fn submit_stops_before_building_without_the_api_key_and_a_store_profile() {
             .any(|l| l.starts_with("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル")),
         "{p:?}"
     );
+    // `ProvisionsAllDevices` が false・入れ子の dict の同名キー・コメントは App Store 用のまま。
+    for extra in [
+        "<key>ProvisionsAllDevices</key>\n\t<false/>",
+        "<key>Nested</key>\n\t<dict><key>ProvisionedDevices</key><array/></dict>",
+        "<!-- <key>ProvisionedDevices</key> -->",
+    ] {
+        let (mut e, s) = senv_full();
+        let plist = e.ios.signing.profile_plist.take().expect("ある");
+        e.ios.signing.profile_plist =
+            Some(plist.replacen("<dict>", &format!("<dict>\n\t{extra}"), 1));
+        let p = submit_prepare(&app, &submit_opts(), &e, &s)
+            .err()
+            .unwrap_or_default();
+        assert!(
+            p.iter()
+                .all(|l| !l
+                    .starts_with("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル")),
+            "{extra}: {p:?}"
+        );
+    }
 }
 
 #[test]

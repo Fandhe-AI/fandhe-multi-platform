@@ -13,6 +13,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use super::ios::scan_top;
 use super::{
     check_os, detect_env, execute, load_app, out_dir, prepare as build_prepare, Action, App, Env,
     Op, Options, Os, Step,
@@ -104,11 +105,18 @@ pub fn detect_submit_env() -> SubmitEnv {
     }
 }
 
-/// 端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）か。App Store 用には端末の一覧が無い。
+/// 端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）か。
+/// 最上位の dict に `ProvisionedDevices` があるか、`ProvisionsAllDevices` が `<true/>` なら真。
+/// App Store 用は端末の一覧を持たない。
 fn limited_to_devices(profile: &str) -> bool {
-    ["ProvisionedDevices", "ProvisionsAllDevices"]
-        .iter()
-        .any(|k| profile.contains(&format!("<key>{k}</key>")))
+    scan_top(profile)
+        .entries
+        .into_iter()
+        .any(|e| match e.key.as_str() {
+            "ProvisionedDevices" => true,
+            "ProvisionsAllDevices" => e.span.is_some_and(|s| profile[s].starts_with("<true")),
+            _ => false,
+        })
 }
 
 /// 前提を全件検査し、提出物を作って送る手順を返す。不足は `build` の分のあとに送る分を足して返す。
