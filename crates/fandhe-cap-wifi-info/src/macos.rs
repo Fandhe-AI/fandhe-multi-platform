@@ -40,10 +40,10 @@ const SSID_MAX: usize = 32;
 /// `.m` が書く周辺の最大件数（受け取りバッファの件数）。
 const NEARBY_CAP: usize = 256;
 
-/// `.m` の `FandheWifiNet` と同じ配置。
+/// `.m` の `FandheWifiNet` と同じ配置（iOS の `.m` も同じ。`crate::ios` が使う）。
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct RawNet {
+pub(crate) struct RawNet {
     ssid: [u8; SSID_MAX],
     /// `-1` は SSID 無し（nil・32 バイト超）。
     ssid_len: i32,
@@ -51,14 +51,14 @@ struct RawNet {
     rssi: i32,
 }
 
-const ZERO_NET: RawNet = RawNet {
+pub(crate) const ZERO_NET: RawNet = RawNet {
     ssid: [0; SSID_MAX],
     ssid_len: -1,
     rssi: 0,
 };
 
 /// 戻りコードを契約の失敗へ写す。`0`（成功）は `None`。未知の値は `Internal`（成功へ畳まない）。
-fn decode_code(rc: i32) -> Option<WifiInfoError> {
+pub(crate) fn decode_code(rc: i32) -> Option<WifiInfoError> {
     match rc {
         0 => None,
         1 => Some(WifiInfoError::Unsupported(FEATURE)),
@@ -71,7 +71,7 @@ fn decode_code(rc: i32) -> Option<WifiInfoError> {
 
 /// 生データ 1 件を契約の型へ変換する。`ssid_len` が `0..=32` の範囲外なら SSID は `None`
 /// （範囲の検証を変換より先に行う）。
-fn net_from_raw(raw: &RawNet) -> WifiNetwork {
+pub(crate) fn net_from_raw(raw: &RawNet) -> WifiNetwork {
     let ssid = usize::try_from(raw.ssid_len)
         .ok()
         .filter(|n| *n <= SSID_MAX)
@@ -195,6 +195,39 @@ mod tests {
         let n = net_from_raw(&raw(b"abc", 3, -50));
         assert_eq!(n.ssid.unwrap().expose(), "abc");
         assert_eq!(n.rssi_dbm, Some(-50));
+    }
+
+    /// `.m` 共有の `FandheWifiNetSetSsid`（`apple/fandhe_wifi_net.h`）を実物で呼ぶ。空の NSData は
+    /// bytes が NULL になり得るため、長さ 0 は NULL のまま渡して 0 バイトの SSID になることを見る。
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[allow(unsafe_code)]
+    fn shared_ssid_writer_handles_empty_null_and_bounds() {
+        // SAFETY: `macos/fandhe_macos_wifi_info.m`（`build.rs` が macOS 分岐でコンパイルする）が
+        // 定義する C ABI。`FandheWifiNetSetSsid` を呼ぶだけで、`out` に書き `bytes` は読むのみ・保持しない。
+        unsafe extern "C" {
+            fn fandhe_macos_wifi_set_ssid_for_test(
+                out: *mut RawNet,
+                present: i32,
+                bytes: *const u8,
+                len: usize,
+            );
+        }
+        let set = |present: i32, bytes: *const u8, len: usize| {
+            let mut n = ZERO_NET;
+            n.ssid_len = 99;
+            // SAFETY: `n` は有効な排他領域、`bytes` は NULL か `len` バイト以上有効。C 側は保持しない。
+            unsafe { fandhe_macos_wifi_set_ssid_for_test(&mut n, present, bytes, len) };
+            n
+        };
+        let long = [b'a'; 33];
+        assert_eq!(set(1, std::ptr::null(), 0).ssid_len, 0);
+        assert_eq!(net_from_raw(&set(1, std::ptr::null(), 0)).ssid, None);
+        assert_eq!(set(0, std::ptr::null(), 0).ssid_len, -1);
+        assert_eq!(set(1, std::ptr::null(), 3).ssid_len, -1);
+        assert_eq!(set(1, long.as_ptr(), 33).ssid_len, -1);
+        let n = set(1, b"abc".as_ptr(), 3);
+        assert_eq!((n.ssid_len, &n.ssid[..3]), (3, &b"abc"[..]));
     }
 
     #[test]

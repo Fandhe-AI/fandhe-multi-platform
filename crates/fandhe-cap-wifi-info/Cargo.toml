@@ -51,6 +51,12 @@ name = "com.fandhe.platform.WifiInfoLifecycle"
 exported = false
 attributes = { authorities = "${applicationId}.fandhe.wifi-info" }
 
+# SSID を読む `NEHotspotNetwork` には Access Wi-Fi Information の entitlement と正確な位置情報の許可が要る。
+[package.metadata.fandhe.ios]
+frameworks = ["CoreLocation", "NetworkExtension"]
+usage-descriptions = ["NSLocationWhenInUseUsageDescription"]
+entitlements = { "com.apple.developer.networking.wifi-info" = true }
+
 [package.metadata.fandhe.macos]
 frameworks = ["CoreLocation", "CoreWLAN"]
 usage-descriptions = ["NSLocationUsageDescription"]
