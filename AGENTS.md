@@ -209,6 +209,8 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   Issue を参照・引用しない。
 - **CI 規約（[ci.md](.claude/rules/ci.md)）**: GitHub ホスト（`ubuntu-latest`）が原則。
   self-hosted は ai-review の reusable workflow の review ジョブ（codex・antigravity と、gate の外の local LLM）のみ
+  （review ジョブの例外とは別枠で、軽量の job〔条件は Fandhe-AI/actions の `docs/runner-policy.md` §3〕の
+  単独のラベル `runs-on: gha-light-public` は可。承認済み 2026-12-10。`self-hosted` などほかのセルフホストのラベルは禁止のまま）
   （それ以外のジョブを self-hosted に戻す変更は
   **P1**）。`ci-complete` 集約ジョブ
   への `needs:` 追随漏れ（ジョブ追加時）。グローバル状態を汚す処理の workflow への

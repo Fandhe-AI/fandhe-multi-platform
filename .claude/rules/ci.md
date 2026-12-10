@@ -10,7 +10,8 @@ paths:
 
 - GitHub Actions のジョブは GitHub ホストランナー（`ubuntu-latest`）で実行する。public リポジトリでは標準ランナーが無料で、fork PR のコードを社内の runner で動かさないため（組織のランナー方針: Fandhe-AI/actions の `docs/runner-policy.md`）。reviewer / linter が `runs-on` を検査する
 - 例外 1: `ci.yml` の `cargo clippy (apple)` ジョブは `macos-latest`。public リポジトリの GitHub ホスト runner のため費用がかからず、Apple 限定コード（`build.rs` が ObjC・Swift をビルドし `xcrun` を要する）の SAFETY lint に macOS が要る。**PR では走らせず、main への push だけで実行する**（2026-12-08 の利用者の決定。PR の CI は ubuntu だけにし、macOS の枠待ちで PR を止めない。Apple 限定コードの lint が PR で検査ゼロになるのは受容済み）。main の失敗は `main-red-notify.yml` が Issue で知らせる。PR では skipped の check-run が残るため、必須チェックからは外さない（下の「必須チェックと集約ジョブ」）
-- 例外 2（ユーザー承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ `ai-review-multi.yml` の review ジョブ（provider: codex・antigravity と、gate の外の local LLM）のみ。provider ごとの self-hosted 専用ランナー（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。ラベルは provider 名、local LLM は `llm`）で、呼び出し先の既定で割り当たる。適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。例外は review ジョブに閉じる（`preflight`・`post_feedback`・集約の `ai-review-gate` は public リポジトリでは呼び出し先が `ubuntu-latest` に載せる）。wrapper に `runs-on` を書かない。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の fork PR 承認ポリシー（`all_external_contributors`）で止める。これ以外に self-hosted を足さない
+- 例外 2（ユーザー承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ `ai-review-multi.yml` の review ジョブ（provider: codex・antigravity と、gate の外の local LLM）のみ。provider ごとの self-hosted 専用ランナー（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。ラベルは provider 名、local LLM は `llm`）で、呼び出し先の既定で割り当たる。適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。例外は review ジョブに閉じる（`preflight`・`post_feedback`・集約の `ai-review-gate` は public リポジトリでは呼び出し先が `ubuntu-latest` に載せる）。wrapper に `runs-on` を書かない。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の fork PR 承認ポリシー（`all_external_contributors`）で止める。review ジョブの例外としては、これ以外に self-hosted を足さない（軽量の job の `gha-light-public` は次の例外 3 の別枠）
+- 例外 3（承認済み 2026-12-10。例外 2 の review ジョブとは別枠）: 軽量の job（`ci.yml` の `changes`・`ci-complete`、`main-red-notify.yml` の `notify`。条件は Fandhe-AI/actions の `docs/runner-policy.md` §3 に従い、ここへ書き写さない。要点: ビルド・テスト・Docker・sudo・apt を使わず、`GITHUB_TOKEN` 以外の secrets を受け取らず、影響の大きい書き込みをしない）の `runs-on` は、単独のラベル `runs-on: gha-light-public` と書いて、資格情報を持たない軽量のセルフホストランナーの public 用（light-public）へ載せてよい。`self-hosted` などほかのセルフホストのラベル・配列（`[self-hosted, gha-light-public]`）は従来どおり禁止。`ai-review.yml` の wrapper には及ばず、wrapper に `runs-on` を書かない
 
 ## 運用
 
@@ -21,7 +22,7 @@ paths:
 
 ## runner 方針
 
-- 本リポジトリは **public**。`ci.yml`・`update-external.yml`・`main-red-notify.yml`・`ai-review.yml` の preflight / post_feedback / ai-review-gate は `ubuntu-latest`、ai-review の review ジョブ（codex・antigravity・local LLM）のみ self-hosted（上記の例外）
+- 本リポジトリは **public**。`ci.yml`・`update-external.yml`・`main-red-notify.yml`・`ai-review.yml` の preflight / post_feedback / ai-review-gate は `ubuntu-latest`（`ci.yml`・`main-red-notify.yml` の軽量の job は上記の例外 3 で `gha-light-public` 可）、ai-review の review ジョブ（codex・antigravity・local LLM）のみ self-hosted（上記の例外 2）
 - Windows・macOS の実機が要る確認は CI に置かず、手元で行う
 - Windows 専用コードの型検査は `cargo clippy` ジョブの windows-gnu クロス clippy（`--workspace --all-targets`、mingw 導入込み）で行う。実機と MSVC の確認は手元
 - Android 限定コードの clippy は `android クロスビルド` ジョブの `cargo ndk clippy` で行う
