@@ -22,6 +22,22 @@ jni = { workspace = true }
 [package.metadata.fandhe]
 id = "file-provider"
 
+# iOS: 本体と拡張が共有する App Group のコンテナの `file-provider/` が書類の置き場。
+# 記号名 file-provider は拡張の Swift と揃える（`src/contract.rs` の試験が突き合わせる）。
+[package.metadata.fandhe.ios]
+app-groups = ["file-provider"]
+
+# Files アプリに出る File Provider（複製型）。
+# NSExtensionFileProviderDocumentGroup は書かない（複製型では任意。書くと App Group の正式 ID の字面が要る）。
+[[package.metadata.fandhe.ios.extensions]]
+name = "FandheFileProvider"
+bundle-suffix = "fileprovider"
+deployment-target = "17.0"
+sources = ["ios/provider"]
+frameworks = ["FileProvider", "UniformTypeIdentifiers", "CryptoKit"]
+app-groups = ["file-provider"]
+info-plist = { NSExtension = { NSExtensionPointIdentifier = "com.apple.fileprovider-nonui", NSExtensionPrincipalClass = "FandheFileProviderExtension", NSExtensionFileProviderSupportsEnumeration = true } }
+
 [package.metadata.fandhe.android]
 java = ["android/java"]
 # 保存先の表示名（file_provider_root_title）。

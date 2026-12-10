@@ -682,4 +682,21 @@ mod tests {
         ));
         assert!(matches!(u.delete("a"), Err(FileProviderError::Unsupported)));
     }
+
+    /// iOS の拡張（Swift）が写した定数・App Group の記号名が、この契約と宣言に一致すること。
+    #[test]
+    fn ios_extension_mirrors_the_contract() {
+        let swift = include_str!("../ios/provider/FandheFileProvider.swift");
+        for want in [
+            format!("static let folderName = \"{FOLDER_NAME}\""),
+            format!("static let maxNameBytes = {MAX_NAME_BYTES}"),
+            format!("static let maxIdLen = {MAX_ID_LEN}"),
+            format!("static let maxIdTries = {MAX_ID_TRIES}"),
+            "[\"file-provider\"]".to_owned(),
+        ] {
+            assert!(swift.contains(&want), "Swift に {want} が無い");
+        }
+        let manifest = include_str!("../Cargo.toml");
+        assert!(manifest.contains("app-groups = [\"file-provider\"]"));
+    }
 }

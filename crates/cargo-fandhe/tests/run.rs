@@ -2486,7 +2486,7 @@ fn ios_build_sequence_for_gallery() {
             env: vec![],
         })
     );
-    // 到達した機能の拡張（live-activity・home-widget・share-receive・quick-settings-tile）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
+    // 到達した機能の拡張（live-activity・home-widget・share-receive・file-provider・quick-settings-tile）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
     assert_eq!(
         spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
         [
@@ -2494,9 +2494,11 @@ fn ios_build_sequence_for_gallery() {
             "swiftc",
             "swiftc",
             "swiftc",
+            "swiftc",
             // quick-settings-tile のコントロールは AppIntents を使う。
             "appintents",
             "swiftc",
+            "codesign-extension",
             "codesign-extension",
             "codesign-extension",
             "codesign-extension",
@@ -2572,9 +2574,11 @@ fn ios_run_installs_and_launches_on_the_booted_simulator() {
             "swiftc",
             "swiftc",
             "swiftc",
+            "swiftc",
             // quick-settings-tile のコントロールは AppIntents を使う。
             "appintents",
             "swiftc",
+            "codesign-extension",
             "codesign-extension",
             "codesign-extension",
             "codesign-extension",
@@ -3417,9 +3421,11 @@ fn ios_device_build_signs_each_extension_with_its_profile_before_the_app() {
             "swiftc",
             "swiftc",
             "swiftc",
+            "swiftc",
             // quick-settings-tile のコントロールは AppIntents を使う。
             "appintents",
             "swiftc",
+            "codesign-extension",
             "codesign-extension",
             "codesign-extension",
             "codesign-extension",
@@ -3726,7 +3732,7 @@ fn gallery_device() -> App {
 }
 
 /// gallery の拡張（bundle-suffix）。
-const EXT_SUFFIXES: [&str; 4] = ["control", "liveactivity", "share", "text"];
+const EXT_SUFFIXES: [&str; 5] = ["control", "fileprovider", "liveactivity", "share", "text"];
 
 fn ext_profile_path(suffix: &str) -> PathBuf {
     PathBuf::from(format!("/fake/secret-dir/{suffix}.mobileprovision"))
@@ -3922,12 +3928,12 @@ fn ios_device_run_installs_and_launches_with_devicectl() {
 fn ios_device_prerequisites_are_all_collected_without_values() {
     let app = gallery_device();
     let run = device_opts(Action::Run);
-    // 署名 2 つ・拡張のプロファイル 4 つと端末が無ければ、7 行。無署名では作らない。
+    // 署名 2 つ・拡張のプロファイル 5 つと端末が無ければ、8 行。無署名では作らない。
     let mut e = denv();
     e.ios.signing = Signing::default();
     e.ios.devices.clear();
     let p = errs(prepare(&app, &run, &e));
-    assert_eq!(p.len(), 7, "{p:?}");
+    assert_eq!(p.len(), 8, "{p:?}");
     assert!(
         p[3..]
             .iter()
@@ -3945,7 +3951,7 @@ fn ios_device_prerequisites_are_all_collected_without_values() {
     );
     // build は端末を見ないが、署名は見る。
     let p = errs(prepare(&app, &device_opts(Action::Build), &e));
-    assert_eq!(p.len(), 6, "{p:?}");
+    assert_eq!(p.len(), 7, "{p:?}");
     // 設定してあっても、キーチェーンに無い・プロファイルが読めない。
     let mut e = denv();
     e.ios.signing.identity_matches = 0;
@@ -4011,8 +4017,8 @@ fn ios_device_values_travel_only_in_sealed_steps() {
                 .any(|v| d.contains(v))
         })
         .collect();
-    // 拡張 4 つと本体のプロファイルの同梱・codesign、devicectl の install と launch。
-    assert_eq!(carrying.len(), 12, "{carrying:?}");
+    // 拡張 5 つと本体のプロファイルの同梱・codesign、devicectl の install と launch。
+    assert_eq!(carrying.len(), 14, "{carrying:?}");
     for o in carrying {
         assert!(!matches!(o, Op::Spawn(_) | Op::Copy { .. }), "{o:?}");
     }

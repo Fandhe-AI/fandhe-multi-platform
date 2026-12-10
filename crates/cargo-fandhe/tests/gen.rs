@@ -691,6 +691,18 @@ fn quick_settings_tile_ios_app_group_follows_the_prefix() {
     );
 }
 
+/// file-provider の iOS も同じ（拡張は Swift）。
+#[test]
+fn file_provider_ios_app_group_follows_the_prefix() {
+    ios_app_group_follows_the_prefix(
+        "file-provider",
+        "file-provider",
+        "FandheFileProvider",
+        &["ios/provider"],
+        &["ios/provider/FandheFileProvider.swift"],
+    );
+}
+
 #[test]
 fn gallery_output_is_deterministic_and_marked() {
     let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fandhe-gallery/Cargo.toml");
