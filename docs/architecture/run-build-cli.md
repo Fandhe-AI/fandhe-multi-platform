@@ -263,6 +263,7 @@ cargo fandhe submit --os ios [--dry-run] [--manifest-path <アプリの Cargo.to
   - 署名 ID が当たった証明書が配布用（`Apple Distribution:`・`iPhone Distribution:`）でなければ止めます
   - プロファイルに `ProvisionedDevices`・`ProvisionsAllDevices` があれば（開発用・Ad Hoc・Enterprise）止めます
   - `FANDHE_IOS_ASC_KEY_ID`・`FANDHE_IOS_ASC_ISSUER_ID`・`FANDHE_IOS_ASC_KEY_FILE` が非空か、鍵のパスが通常ファイルか
+  - `fandhe-app.ios.icon` が無ければ止めます。run・build は続けますが、アイコンの無い `.ipa` はストアの検証で落ちます
 - API キーの 3 つは手順（`Op`）に値を持たせません。`Op::EnvArgs` が変数名だけを持ち、実行器が環境変数を読んで altool の引数へ直接渡します
   （シェルを通しません）。altool の出力は `Op::Sealed` と同じく捕まえて捨て、段の名前（`altool`）と終了状態だけを出します。
   理由は利用者が同じ `.ipa` を altool で手で送って見ます（getting-started 9.3 節）

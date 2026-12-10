@@ -8,12 +8,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, choose_simulator, device_entitlements, device_info_plist, execute, icon_info_plist, identity_matches,
-    is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
+    check_os, choose_simulator, device_entitlements, device_info_plist, execute, icon_info_plist,
+    identity_matches, is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
     parse_booted_simulators, parse_devicectl_devices, parse_submit_args, prepare, run_cli,
-    simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe, submit_perform, submit_prepare,
-    Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing, Simulator, Step, SubmitEnv,
-    SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
+    simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe,
+    submit_perform, submit_prepare, Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing,
+    Simulator, Step, SubmitEnv, SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -3763,6 +3763,8 @@ fn submit_stops_before_building_without_the_api_key_and_a_store_profile() {
         "FANDHE_IOS_ASC_KEY_ID がありません",
         "FANDHE_IOS_ASC_ISSUER_ID がありません",
         "FANDHE_IOS_ASC_KEY_FILE がありません",
+        // gallery はアイコンを宣言しない（run・build は続けるが、提出は止める）。
+        "fandhe-app.ios.icon がありません",
     ] {
         assert!(p.iter().any(|l| l.starts_with(want)), "{want}: {p:?}");
     }
@@ -3810,7 +3812,8 @@ fn dry_run_runs_nothing() {
 
 #[test]
 fn submit_packs_the_release_device_app_into_an_ipa_and_uploads_with_altool() {
-    let app = gallery_device();
+    let mut app = gallery_device();
+    app.ios_icon = Some(PathBuf::from("/icon.png"));
     let (e, s) = senv_full();
     let ops = submit_prepare(&app, &submit_opts(), &e, &s).expect("通る");
     let dir = ios_dir(&app);
@@ -3819,7 +3822,7 @@ fn submit_packs_the_release_device_app_into_an_ipa_and_uploads_with_altool() {
     let steps = spawns(&ops);
     assert_eq!(
         steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
-        ["cargo", "codesign", "ditto", "ipa"]
+        ["cargo", "actool", "codesign", "ditto", "ipa"]
     );
     assert!(steps[0].args.contains(&"--release".to_string()));
     assert!(ops.contains(&Op::Reset {
@@ -3827,14 +3830,14 @@ fn submit_packs_the_release_device_app_into_an_ipa_and_uploads_with_altool() {
         within: app.target_dir.clone(),
     }));
     assert_eq!(
-        steps[2].args,
+        steps[3].args,
         [
             dir.join("fandhe-gallery.app").display().to_string(),
             sub.join("Payload/fandhe-gallery.app").display().to_string(),
         ]
     );
     assert_eq!(
-        steps[3].args,
+        steps[4].args,
         [
             "-c",
             "-k",

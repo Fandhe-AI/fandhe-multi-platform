@@ -739,6 +739,7 @@ cargo fandhe submit --os ios             # release の .ipa を作り、TestFlig
 
 - 実機の `run --device` と同じ 2 つの変数を使います。提出のときだけ Distribution の値を渡します
 - 先に App Store Connect でアプリ（同じ bundle id）を作っておきます。送り先のアプリは作りません
+- アプリアイコン（`[package.metadata.fandhe-app.ios] icon`）が要ります。書いていなければビルドの前に止まります
 - `CFBundleVersion` は `Cargo.toml` の `version` です。2 回目以降の提出は `version` を上げます（同じ版は受け取られません）
 - 成果物は `target/fandhe/my-app/ios/submit/my-app.ipa` です。altool の出力は識別情報を含みうるため出しません。
   失敗したときは、同じ `.ipa` を次のように手で送り、理由を見ます（値は変数で渡し、シェルの履歴に残しません）

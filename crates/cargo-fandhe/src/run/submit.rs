@@ -128,6 +128,10 @@ pub fn prepare(
     {
         problems.push("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）です。提出には App Store 用のプロファイルと、FANDHE_IOS_CODESIGN_IDENTITY に Apple Distribution の署名 ID を設定してください（値は出しません）".into());
     }
+    // run・build は未宣言でも続ける（`ios.rs` の `NO_ICON`）。アイコンの無い ipa はストアの検証で落ちるため、ここで止める。
+    if app.ios_icon.is_none() {
+        problems.push("fandhe-app.ios.icon がありません。提出にはアプリアイコンが要ります。`[package.metadata.fandhe-app.ios]` に `icon = \"<1024x1024・透過なしの PNG>\"` を書いてください".into());
+    }
     for (k, what) in [
         (ASC_KEY_ID, "App Store Connect の API キーの ID"),
         (ASC_ISSUER_ID, "App Store Connect の API キーの Issuer ID"),
