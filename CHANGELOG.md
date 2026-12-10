@@ -13,6 +13,20 @@
 
 ## [Unreleased]
 
+### iCloud のキー値同期が iOS で使える（#154）
+
+#### 破壊的変更: `cloud-kv-sync` を選ぶと iOS に iCloud の entitlement が要り、`CloudKvSyncError` に `InvalidKey` が増える
+
+- iOS の `App.entitlements` に `com.apple.developer.ubiquity-kvstore-identifier` が入る。実機へ入れるには、
+  App ID に iCloud（Key-value storage）の capability を付けてプロファイルを作り直す
+- キーが空か UTF-16 で 128 文字（`MAX_KEY_UTF16`）を超えると、OS へ渡さずに
+  `fandhe_cap_cloud_kv_sync::CloudKvSyncError::InvalidKey` を返す。
+  `CloudKvSyncError` を網羅して `match` しているコードは、この変種の腕（または `_`）を足す
+
+#### 追加
+
+- iOS は `NSUbiquitousKeyValueStore` で 1 キーの文字列を読み書きし、他の端末の変更の通知を受け取る
+
 ### 年齢区分の確認が iOS で使える（#1218）
 
 #### 破壊的変更: `age-range` を選ぶと iOS でリンクの指定と Declared Age Range の capability が要る
