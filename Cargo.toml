@@ -117,6 +117,7 @@ fandhe-cap-flashlight = { path = "crates/fandhe-cap-flashlight", version = "0.2.
 fandhe-cap-focus-mode-status = { path = "crates/fandhe-cap-focus-mode-status", version = "0.2.0" }
 fandhe-cap-foldable-posture = { path = "crates/fandhe-cap-foldable-posture", version = "0.2.0" }
 fandhe-cap-fullscreen-immersive = { path = "crates/fandhe-cap-fullscreen-immersive", version = "0.2.0" }
+fandhe-cap-game-center = { path = "crates/fandhe-cap-game-center", version = "0.2.0" }
 fandhe-cap-gamepad = { path = "crates/fandhe-cap-gamepad", version = "0.2.0" }
 fandhe-cap-geocoding-search = { path = "crates/fandhe-cap-geocoding-search", version = "0.2.0" }
 fandhe-cap-geofence = { path = "crates/fandhe-cap-geofence", version = "0.2.0" }

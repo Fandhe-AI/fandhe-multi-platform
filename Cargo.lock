@@ -1119,6 +1119,7 @@ dependencies = [
  "fandhe-cap-focus-mode-status",
  "fandhe-cap-foldable-posture",
  "fandhe-cap-fullscreen-immersive",
+ "fandhe-cap-game-center",
  "fandhe-cap-gamepad",
  "fandhe-cap-geocoding-search",
  "fandhe-cap-geofence",
@@ -2061,6 +2062,15 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "fandhe-cap-game-center"
+version = "0.2.0"
+dependencies = [
+ "fandhe-core",
+ "fandhe-runtime",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3552,6 +3562,7 @@ dependencies = [
  "fandhe-cap-focus-mode-status",
  "fandhe-cap-foldable-posture",
  "fandhe-cap-fullscreen-immersive",
+ "fandhe-cap-game-center",
  "fandhe-cap-gamepad",
  "fandhe-cap-geocoding-search",
  "fandhe-cap-geofence",

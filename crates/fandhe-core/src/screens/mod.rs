@@ -55,6 +55,7 @@ pub mod text_scale_preview;
 
 pub mod credential_vault;
 
+pub mod game_center_sign_in;
 pub mod gamepad_show;
 
 pub mod mic_record;
