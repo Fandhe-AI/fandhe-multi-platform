@@ -3940,12 +3940,12 @@ fn device_entitlements_follow_the_profile() {
         out.contains("<key>get-task-allow</key>\n\t\t<integer>1</integer>"),
         "{out}"
     );
-    // 宣言した値の Xcode の変数は、プロファイルの接頭辞と bundle id に置き換える。
+    // 宣言した値の Xcode の変数は、プロファイルの Team ID（application-identifier の接頭辞 T ではない）と bundle id に置き換える。
     let kvs = "\t\t<key>com.apple.developer.ubiquity-kvstore-identifier</key>\n\t\t<string>T.*</string>\n";
     let wanted = "<plist><dict><key>com.apple.developer.ubiquity-kvstore-identifier</key><string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string></dict></plist>";
     let out = device_entitlements(&profile_plist("T.*", kvs), b, Some(wanted)).expect("通る");
     assert!(
-        out.contains("<key>com.apple.developer.ubiquity-kvstore-identifier</key>\n\t\t<string>T.com.example.app</string>"),
+        out.contains("<key>com.apple.developer.ubiquity-kvstore-identifier</key>\n\t\t<string>FAKETEAM01.com.example.app</string>"),
         "{out}"
     );
     // App Group も置き換えた後の値でプロファイルと比べる。

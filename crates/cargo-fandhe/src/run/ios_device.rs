@@ -288,7 +288,7 @@ pub(super) fn extension_signing(
 /// `application-identifier`（`<prefix>.<bundle id>` か、末尾が `*` のワイルドカード）が `bundle` に合わなければ、
 /// また `wanted` のキーがプロファイルに無ければ止める。ワイルドカードは `<prefix>.<bundle>` に置き換え、
 /// `wanted` のキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にする（Xcode の署名と同じ）。
-/// 宣言した値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく `<prefix>.`・`bundle` に置き換える。
+/// 宣言した値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく `<Team ID>.`・`bundle` に置き換える。
 /// 宣言した値がプロファイルの許す範囲かは App Group だけ見て止める（ほかは端末の install が止める）。
 /// App Group は gen が `app-group-prefix` から entitlements と Info.plist の `FandheAppGroups` に同じ値で出すため、
 /// entitlements を見れば実行時に引く ID も見たことになる。
@@ -324,6 +324,13 @@ pub fn device_entitlements(
         }
         _ => problems.push(format!("プロビジョニングプロファイルが bundle id `{bundle}` 向けではありません（application-identifier が合いません）。この bundle id の App ID で作ったプロファイルを使ってください")),
     }
+    // Xcode の `$(TeamIdentifierPrefix)` は Team ID。古い App ID では application-identifier の接頭辞と違う。
+    let team = top
+        .entries
+        .iter()
+        .find(|e| e.key == "com.apple.developer.team-identifier")
+        .and_then(|e| e.string.as_deref())
+        .or(team);
     let mut missing = Vec::new();
     let mut groups = Vec::new();
     if let Some(w) = wanted {
