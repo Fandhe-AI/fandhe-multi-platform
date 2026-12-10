@@ -624,11 +624,11 @@ mod tests {
     fn screen_drop_is_registered() {
         register_teardown();
         SESSION.get_or_init(Session::default).slot.begin();
-        let public = crate::android::SLOT.begin();
+        let public = crate::bridge::SLOT.begin();
         fandhe_runtime::teardown::run_screen_drop();
         assert!(SESSION.get().unwrap().slot.snapshot().is_none());
         assert!(
-            crate::android::SLOT.is_pending(public),
+            crate::bridge::SLOT.is_pending(public),
             "公開入口の待ちは失わない"
         );
     }

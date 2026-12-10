@@ -16,9 +16,11 @@
 #![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
 #![cfg_attr(target_os = "android", deny(unsafe_code))]
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-mod android;
+mod bridge;
 mod contract;
 pub mod driver;
 mod error;
