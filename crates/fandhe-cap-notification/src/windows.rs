@@ -96,6 +96,7 @@ pub fn setting_result_for(
 /// `notifier` の通知設定を読み、無効・拒否・読めないなら失敗を返す。
 /// 例外は ID の無い送り手がまだ送っていないときの読み取りエラーで、止めずに送る
 /// （写像は `crate::error::toast_setting_result`）。
+/// - 前提: 呼び出し元が [`ComInit`] で COM を初期化済みのスレッド
 pub fn check_setting(
     notifier: &ToastNotifier,
     feature: &'static str,
@@ -117,7 +118,8 @@ fn package_identity() -> Result<Option<String>, NotificationError> {
 }
 
 /// このアプリのトーストの送り手を作る（モジュール doc の「送り手」）。登録の副作用は起こさない。
-/// - 前提: ID の無いプロセスで送るなら、先に [`ensure_app_aumid`] を呼ぶ
+/// - 前提: 呼び出し元が [`ComInit`] で COM を初期化済みのスレッド。ID の無いプロセスで送るなら、
+///   先に [`ensure_app_aumid`] を呼ぶ
 /// - エラー: 送り手を作れなければ `Internal(internal)`
 pub fn app_notifier(internal: &'static str) -> Result<ToastNotifier, NotificationError> {
     crate::driver::register_teardown();
