@@ -25,6 +25,10 @@ pub(crate) const COMPILE_SDK: u32 = 35;
 pub(crate) const TARGET_SDK: u32 = 35;
 pub(crate) const MIN_SDK: u32 = 24;
 pub(crate) const BUILD_TOOLS: &str = "36.0.0";
+/// Gradle Play Publisher の版（`scripts/android/versions.env` の `GPP_VERSION`。選定根拠もそちら）。
+pub(crate) const GPP_VERSION: &str = "4.1.2";
+/// Play Console のサービスアカウントの鍵（JSON）のパス。submit だけが使う。
+pub const PLAY_CREDENTIALS: &str = "FANDHE_ANDROID_PLAY_CREDENTIALS";
 /// 署名に要る環境変数（`--release` は全部そろっていなければ止まる。値は読まず、非空かだけ見る）。
 pub(crate) const SIGNING_VARS: [&str; 3] = [
     "FANDHE_ANDROID_KEYSTORE",
@@ -67,6 +71,10 @@ pub struct AndroidEnv {
     pub keystore: Option<PathBuf>,
     /// `keystore` が実在する通常ファイルか。
     pub keystore_file: bool,
+    /// [`PLAY_CREDENTIALS`] を絶対パスにしたもの（`keystore` と同じ理由）。
+    pub play_credentials: Option<PathBuf>,
+    /// `play_credentials` が実在する通常ファイルか。
+    pub play_credentials_file: bool,
 }
 
 impl AndroidEnv {
@@ -111,6 +119,7 @@ pub(super) fn detect(commands: &BTreeSet<String>, action: Action) -> AndroidEnv 
             })
         });
     let keystore = var("FANDHE_ANDROID_KEYSTORE").and_then(|p| std::path::absolute(p).ok());
+    let play_credentials = var(PLAY_CREDENTIALS).and_then(|p| std::path::absolute(p).ok());
     let mut a = AndroidEnv {
         sdk: sdk_dir.is_some(),
         ndk,
@@ -123,6 +132,8 @@ pub(super) fn detect(commands: &BTreeSet<String>, action: Action) -> AndroidEnv 
             .collect(),
         keystore_file: keystore.as_ref().is_some_and(|p| p.is_file()),
         keystore,
+        play_credentials_file: play_credentials.as_ref().is_some_and(|p| p.is_file()),
+        play_credentials,
         ..AndroidEnv::default()
     };
     if action == Action::Run && commands.contains("adb") {
@@ -256,6 +267,13 @@ pub(super) fn prepare(
             ));
         }
     }
+    if opts.publish {
+        match (&a.play_credentials, a.play_credentials_file) {
+            (None, _) => problems.push(format!("{PLAY_CREDENTIALS} がありません（Play Console のサービスアカウントの鍵の JSON のパス）。設定しないと送りません")),
+            (Some(_), false) => problems.push(format!("{PLAY_CREDENTIALS} の指すファイルがありません。JSON のパスを確かめてください（値は出しません）")),
+            _ => {}
+        }
+    }
     if app.android_gen.is_none() {
         problems.push(
             "Android の gen 出力がありません（load_app を --os android で呼んでください）"
@@ -301,7 +319,7 @@ fn plan(
             within: within.clone(),
         },
     ];
-    for (rel, body) in shell_files(app, id) {
+    for (rel, body) in shell_files(app, id, opts.publish) {
         ops.push(Op::Write {
             path: dir.join(rel),
             within: within.clone(),
@@ -357,21 +375,16 @@ fn plan(
             "app/build/outputs/apk/release/app-release.apk",
         ),
     };
-    // keystore は Gradle のカレントに依らないよう絶対パスで渡す（値は秘密ではないパス。パスワードは継承のまま）。
-    let keystore_env = env
-        .android
-        .keystore
-        .iter()
-        .filter(|_| opts.release)
-        .map(|p| {
-            (
-                "FANDHE_ANDROID_KEYSTORE".to_string(),
-                p.clone().into_os_string(),
-            )
-        })
-        .collect();
-    ops.push(Op::Spawn(Step {
-        stage: "gradle",
+    // 鍵のパスは Gradle のカレントに依らないよう絶対パスで渡す（値は秘密ではないパス。パスワードは継承のまま）。
+    let paths = |pairs: &[(&str, Option<&PathBuf>)]| -> Vec<(String, std::ffi::OsString)> {
+        pairs
+            .iter()
+            .filter_map(|(k, p)| Some((k.to_string(), (*p)?.clone().into_os_string())))
+            .collect()
+    };
+    let keystore = env.android.keystore.as_ref().filter(|_| opts.release);
+    let gradle = |stage, task: &str, env_paths| Step {
+        stage,
         program: gradle_cmd(env.host).into(),
         args: vec![
             "-p".into(),
@@ -379,10 +392,27 @@ fn plan(
             task.into(),
             "--console=plain".into(),
         ],
-        env: keystore_env,
-    }));
+        env: env_paths,
+    };
+    ops.push(Op::Spawn(gradle(
+        "gradle",
+        task,
+        paths(&[("FANDHE_ANDROID_KEYSTORE", keystore)]),
+    )));
     let artifact = dir.join(artifact);
     ops.push(Op::Say(format!("Android の成果物: {}", artifact.display())));
+    if opts.publish {
+        // 出力はパッケージ名・版を含むため捨てる（段の名前と終了状態だけ）。
+        ops.push(Op::Say("Play の内部テストへ送ります".into()));
+        ops.push(Op::Sealed(Box::new(Op::Spawn(gradle(
+            "play",
+            ":app:publishReleaseBundle",
+            paths(&[
+                ("FANDHE_ANDROID_KEYSTORE", keystore),
+                (PLAY_CREDENTIALS, env.android.play_credentials.as_ref()),
+            ]),
+        )))));
+    }
     if let (Action::Run, Ok(serial)) = (opts.action, env.android.chosen()) {
         let adb = |stage, args: &[&str]| {
             let mut a = vec!["-s".to_string(), serial.to_string()];
@@ -441,12 +471,22 @@ fn shell_manifest(app: &App) -> String {
 /// 殻のファイル（殻のルートからの相対パス → 内容）。
 /// `app/build.gradle.kts` は gen の出力を相対パスで参照する（殻・gen はどちらも殻のルート配下。eject で持ち出しても
 /// target の場所に依らない）。
-fn shell_files(app: &App, id: &str) -> Vec<(&'static str, String)> {
+/// `publish` は submit のときだけ真。Gradle Play Publisher を足す（run・build はプラグインを取りに行かない）。
+fn shell_files(app: &App, id: &str, publish: bool) -> Vec<(&'static str, String)> {
+    let (root_plugin, app_plugin, play) = if publish {
+        (
+            format!("    id(\"com.github.triplet.play\") version \"{GPP_VERSION}\" apply false\n"),
+            "    id(\"com.github.triplet.play\")\n",
+            PLAY_BLOCK,
+        )
+    } else {
+        (String::new(), "", "")
+    };
     vec![
         ("settings.gradle.kts", SETTINGS.to_string()),
         (
             "build.gradle.kts",
-            format!("// cargo fandhe run|build が生成。編集しない\nplugins {{\n    id(\"com.android.application\") version \"{AGP_VERSION}\" apply false\n}}\n"),
+            format!("// cargo fandhe run|build が生成。編集しない\nplugins {{\n    id(\"com.android.application\") version \"{AGP_VERSION}\" apply false\n{root_plugin}}}\n"),
         ),
         ("gradle.properties", GRADLE_PROPERTIES.to_string()),
         (
@@ -455,7 +495,7 @@ fn shell_files(app: &App, id: &str) -> Vec<(&'static str, String)> {
                 r#"// cargo fandhe run|build が生成。編集しない
 plugins {{
     id("com.android.application")
-}}
+{app_plugin}}}
 
 android {{
     namespace = "com.fandhe.platform"
@@ -504,7 +544,7 @@ android {{
 
 // 機能 crate の Java・res・Manifest の overlay・Gradle 依存（GameActivity 等）は `cargo fandhe gen` の出力から取り込む。
 apply(from = "{GEN_GRADLE}")
-"#,
+{play}"#,
                 id = kt(id),
                 ver = kt(&app.version),
             ),
@@ -525,6 +565,19 @@ apply(from = "{GEN_GRADLE}")
         ),
     ]
 }
+
+/// submit の Play の設定。送り先は内部テスト、versionCode は Play にある最大 + 1（殻の versionCode は 1 固定のため）。
+/// 鍵は環境変数のパスから読む（値は殻に書かない）。前提の検査は cargo-fandhe が行う。
+const PLAY_BLOCK: &str = r#"
+play {
+    track.set("internal")
+    defaultToAppBundles.set(true)
+    resolutionStrategy.set(com.github.triplet.gradle.androidpublisher.ResolutionStrategy.AUTO)
+    System.getenv("FANDHE_ANDROID_PLAY_CREDENTIALS")?.takeIf { it.isNotEmpty() }?.let {
+        serviceAccountCredentials.set(file(it))
+    }
+}
+"#;
 
 /// release の R8 の規則。`platforms/android/app/proguard-rules.pro` と同じ内容（`tests/run.rs` が突き合わせる）。
 const PROGUARD_RULES: &str = include_str!("../../assets/android/proguard-rules.pro");
