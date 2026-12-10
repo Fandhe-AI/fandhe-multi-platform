@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### iOS の拡張に App Intents のメタデータが入る（#2066）
+
+#### 修正
+
+- `cargo fandhe run|build --os ios`（`--device`・`submit` を含む）が、`frameworks` に `AppIntents` を持つ拡張へ
+  `Metadata.appintents` を入れる。これまでは無く、拡張の `AppIntent`（コントロールの操作など）がシステムから届かなかった
+
 ### iCloud のキー値同期の機能 crate を足す（#154）
 
 #### 追加

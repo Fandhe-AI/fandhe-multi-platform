@@ -134,6 +134,8 @@ app-groups = ["share"]
 info-plist = { NSExtension = { NSExtensionPointIdentifier = "com.apple.share-services", NSExtensionPrincipalClass = "FandheShareViewController" } }
 ```
 
+- `AppIntent` を使う拡張（コントロール等）は `frameworks` に `AppIntents` を書く。`cargo fandhe` はそれを見て
+  App Intents のメタデータを `.appex` に入れる。書かないとシステムが intent を引けず、操作が拡張へ届かない
 - 拡張は機能ごとに別に作る。ほかの機能の拡張（`FandheTextWidget` 等）の `@main` に相乗りしない。
   `extensions` は `name` で統合し内容が違えばエラーになるうえ、相乗りすると選んだ機能だけを `.app` に入れられない
 - 本体の最小 OS より新しい API を使う拡張（コントロールの `ControlWidget` は iOS 18）は、本体側も OS の版で

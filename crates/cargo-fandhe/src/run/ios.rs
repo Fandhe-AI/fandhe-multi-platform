@@ -17,6 +17,8 @@
 //! （cargo の `[env]` は依存先から引き継がれず、無いと rustc の既定の最小 OS でリンクされて Info.plist と食い違う）。
 //! `.app` と gen の出力は `<target_dir>/fandhe/<package>/ios/` に置く（アプリの `gen/` には触れない）。
 //! 到達した機能の拡張（`ios/extensions/<name>/`）は swiftc で `.appex` にして `PlugIns/` へ入れる（リンクの形は Xcode の app-extension と同じ）。
+//! `AppIntents` を使う拡張は、Xcode と同じく swiftc の定数の抽出と `appintentsmetadataprocessor` で
+//! `Metadata.appintents` を作って `.appex` に入れる（無いとシステムが intent を引けず、コントロール等の操作が届かない）。
 //! 実機向けの拡張は拡張ごとのプロファイルを同梱し、その entitlements で本体より先に実署名する（`ios_device::extension_signing`）。
 //! シミュレータは自動で起動しない（Android のエミュレータと同じ）。シミュレータ向けの署名は鍵の要らない ad-hoc だけで、秘密値は扱わない。
 //! eject した Info.plist が bundle id・実行体名・最小 OS で Cargo.toml と食い違うと install・launch が原因の分からない失敗になるため、
@@ -64,6 +66,19 @@ pub struct IosEnv {
     pub devices: Vec<String>,
     /// 実機向けの署名の入力（`--device` のときだけ調べる）。
     pub signing: Signing,
+    /// App Intents のメタデータを作る道具の場所（`xcrun` があるときだけ調べる）。
+    pub intents: Option<IntentsTools>,
+}
+
+/// `appintentsmetadataprocessor` に渡す Xcode の場所と版。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IntentsTools {
+    /// `XcodeDefault.xctoolchain` の場所。
+    pub toolchain: PathBuf,
+    /// 対象の SDK の場所（`xcrun --sdk <sdk> --show-sdk-path`）。
+    pub sdk_root: PathBuf,
+    /// Xcode のビルド番号（`xcodebuild -version` の `Build version`）。メタデータに記録される。
+    pub xcode_build: String,
 }
 
 impl IosEnv {
@@ -214,7 +229,18 @@ pub(super) fn detect(
     } else {
         "iphonesimulator"
     };
-    i.sdk = output_of("xcrun", &["--sdk", sdk, "--show-sdk-path"]).is_some();
+    let sdk_root = output_of("xcrun", &["--sdk", sdk, "--show-sdk-path"]);
+    i.sdk = sdk_root.is_some();
+    i.intents = sdk_root.and_then(|r| {
+        // swiftc は `<toolchain>/usr/bin/swiftc`。
+        let swiftc = output_of("xcrun", &["--find", "swiftc"])?;
+        let version = output_of("xcrun", &["xcodebuild", "-version"])?;
+        Some(IntentsTools {
+            toolchain: Path::new(swiftc.trim()).ancestors().nth(3)?.to_path_buf(),
+            sdk_root: PathBuf::from(r.trim()),
+            xcode_build: xcode_build(&version)?,
+        })
+    });
     if action == Action::Run && device {
         i.devicectl = output_of("xcrun", &["--find", "devicectl"]).is_some();
         if i.devicectl {
@@ -233,6 +259,23 @@ pub(super) fn detect(
     }
     i
 }
+
+/// `xcodebuild -version` の出力からビルド番号（`Build version 27A9275` の `27A9275`）を取る。
+pub fn xcode_build(version: &str) -> Option<String> {
+    version
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Build version "))
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// 拡張が App Intents を使う（`frameworks` に `AppIntents` がある）。メタデータを作る段が要る。
+fn uses_app_intents(e: &IosExtension) -> bool {
+    e.frameworks.iter().any(|f| f == "AppIntents")
+}
+
+/// swiftc が定数を抽出する protocol（Xcode が `-const-gather-protocols-file` に渡すものと同じ）。
+const INTENTS_PROTOCOLS: &str = r#"["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutProviding","AppShortcutsProvider","AnyResolverProviding","AppIntentsPackage","DynamicOptionsProvider"]"#;
 
 /// XML の plist の最上位の dict の末尾へ、キーと値（XML の断片）を足す。位置は [`scan_top`] が決める
 /// （コメント・入れ子の中の `</dict>` は数えない）。最上位が空の `<dict/>` なら開始・終了タグへ展開して足す。
@@ -542,12 +585,12 @@ fn swiftc_args(
     out: &Path,
     ents: Option<&Path>,
 ) -> Vec<String> {
-    let (sdk, suffix) = if device {
-        ("iphoneos", "")
+    let sdk = if device {
+        "iphoneos"
     } else {
-        ("iphonesimulator", "-simulator")
+        "iphonesimulator"
     };
-    let target = format!("{arch}-apple-ios{}{suffix}", e.deployment_target);
+    let target = ext_target(e, arch, device);
     let opt = if release { "-O" } else { "-Onone" };
     let mut a: Vec<String> = [
         "--sdk",
@@ -569,6 +612,13 @@ fn swiftc_args(
     .map(String::from)
     .collect();
     a.push(out.display().to_string());
+    if uses_app_intents(e) {
+        // 定数の抽出は whole-module のときだけ 1 ファイルに出る。
+        a.extend(["-wmo".into(), "-emit-const-values-path".into()]);
+        a.push(format!("{}.swiftconstvalues", out.display()));
+        a.extend(["-Xfrontend", "-const-gather-protocols-file", "-Xfrontend"].map(String::from));
+        a.push(format!("{}.protocols.json", out.display()));
+    }
     a.extend(e.sources.iter().map(|p| p.display().to_string()));
     let mut link = vec!["-e".to_string(), "_NSExtensionMain".into()];
     if let Some(p) = ents {
@@ -582,6 +632,69 @@ fn swiftc_args(
         a.extend(["-framework".into(), f.clone()]);
     }
     a
+}
+
+/// 拡張の swiftc の `-target`（`arch` は `arm64`・`x86_64`）。
+fn ext_target(e: &IosExtension, arch: &str, device: bool) -> String {
+    let suffix = if device { "" } else { "-simulator" };
+    format!("{arch}-apple-ios{}{suffix}", e.deployment_target)
+}
+
+/// `out`（swiftc が作った拡張の実行体）から `Metadata.appintents` を `<out>.intents/` に作る段。
+fn intents_ops(
+    e: &IosExtension,
+    t: &IntentsTools,
+    target: &str,
+    out: &Path,
+    within: &Path,
+) -> Vec<Op> {
+    let o = out.display();
+    let list = |ext: &str, body: String| Op::Write {
+        path: PathBuf::from(format!("{o}.{ext}")),
+        within: within.to_path_buf(),
+        body,
+    };
+    let sources: String = e
+        .sources
+        .iter()
+        .map(|p| format!("{}\n", p.display()))
+        .collect();
+    let mut args: Vec<String> = ["appintentsmetadataprocessor", "--output"]
+        .map(String::from)
+        .into();
+    args.push(format!("{o}.intents"));
+    for (k, v) in [
+        ("--toolchain-dir", t.toolchain.display().to_string()),
+        ("--module-name", e.name.clone()),
+        ("--sdk-root", t.sdk_root.display().to_string()),
+        ("--xcode-version", t.xcode_build.clone()),
+        ("--platform-family", "iOS".into()),
+        ("--deployment-target", e.deployment_target.clone()),
+        ("--target-triple", target.into()),
+        ("--source-file-list", format!("{o}.sources")),
+        ("--swift-const-vals-list", format!("{o}.constvalues")),
+        ("--binary-file", o.to_string()),
+    ] {
+        args.extend([k.to_string(), v]);
+    }
+    args.extend(
+        [
+            "--force",
+            "--deployment-aware-processing",
+            "--no-app-shortcuts-localization",
+        ]
+        .map(String::from),
+    );
+    vec![
+        list("sources", sources),
+        list("constvalues", format!("{o}.swiftconstvalues\n")),
+        Op::Spawn(Step {
+            stage: "appintents",
+            program: "xcrun".into(),
+            args,
+            env: Vec::new(),
+        }),
+    ]
 }
 
 /// asset catalog のアイコンの名前（actool の `--app-icon`・Info.plist の `CFBundleIconName`）。
@@ -841,6 +954,13 @@ pub(super) fn prepare(
                 continue;
             };
             let ext_bundle = format!("{b}.{}", e.bundle_suffix);
+            // SDK が無いときは上の検査が既に止める。
+            if uses_app_intents(e) && i.sdk && i.intents.is_none() {
+                problems.push(format!(
+                    "拡張 {} の App Intents のメタデータを作れません（Xcode の swiftc・xcodebuild が見つかりません）。Xcode を入れ、`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` で選んでください",
+                    e.name
+                ));
+            }
             let gen_ents = g.get(&at(&format!("{}.entitlements", e.name)));
             // シミュレータは実行体に埋める entitlements、実機はプロファイルと署名に入れる entitlements。
             let (ents, ext_signed) = if device {
@@ -976,6 +1096,15 @@ pub(super) fn prepare(
             });
             p
         });
+        let out = ext_dir.join(&e.name);
+        let intents = i.intents.as_ref().filter(|_| uses_app_intents(e));
+        if intents.is_some() {
+            ops.push(Op::Write {
+                path: PathBuf::from(format!("{}.protocols.json", out.display())),
+                within: within.clone(),
+                body: INTENTS_PROTOCOLS.into(),
+            });
+        }
         ops.push(Op::Spawn(Step {
             stage: "swiftc",
             program: "xcrun".into(),
@@ -984,11 +1113,20 @@ pub(super) fn prepare(
                 arch,
                 device,
                 opts.release,
-                &ext_dir.join(&e.name),
+                &out,
                 ent.as_deref().filter(|_| !device),
             ),
             env: Vec::new(),
         }));
+        if let Some(t) = intents {
+            ops.extend(intents_ops(
+                e,
+                t,
+                &ext_target(e, arch, device),
+                &out,
+                &within,
+            ));
+        }
     }
     let profile = if opts.release { "release" } else { "debug" };
     // `.app` の作り直しは cargo の後ろ（コンパイルに失敗しても前回の `.app` を消さない）。
@@ -1023,6 +1161,12 @@ pub(super) fn prepare(
                 body: ext_plist,
             },
         ]);
+        if uses_app_intents(e) {
+            ops.push(Op::CopyDir {
+                from: ext_dir.join(format!("{}.intents/Metadata.appintents", e.name)),
+                to: appex.join("Metadata.appintents"),
+            });
+        }
         let mut sign: Vec<String> = vec!["--force".into(), "--sign".into()];
         match (&signed, ext_profile) {
             (Some(s), Some(profile)) => {
