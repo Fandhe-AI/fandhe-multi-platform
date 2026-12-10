@@ -20,11 +20,12 @@ pub const MARK_FILE: &str = "first_frame_epoch_ms";
 ///
 /// Android のプロセス名は既定で application-id（`Cargo.toml` の
 /// `[package.metadata.fandhe-app.android]`）なので、ID を 2 か所で持たずに済む。
-/// `:` 以降は別プロセスの接尾辞として落とす。名前が取れなければ `None`。
+/// `:` 以降は別プロセスの接尾辞として落とす。名前が取れないとき、`/data/data` の外を指しうる名前
+/// （`/` を含む・ちょうど `.` か `..`）のときは `None`。
 pub fn android_cache_dir(cmdline: &[u8]) -> Option<PathBuf> {
     let name = cmdline.split(|&b| b == 0).next()?;
     let name = std::str::from_utf8(name).ok()?.split(':').next()?;
-    if name.is_empty() || name.contains('/') {
+    if matches!(name, "" | "." | "..") || name.contains('/') {
         return None;
     }
     Some(PathBuf::from(format!("/data/data/{name}/cache")))
@@ -108,6 +109,8 @@ mod tests {
         );
         assert_eq!(android_cache_dir(b""), None);
         assert_eq!(android_cache_dir(b"../x\0"), None);
+        assert_eq!(android_cache_dir(b"..\0"), None);
+        assert_eq!(android_cache_dir(b".:svc\0"), None);
     }
 
     /// 印は最初のフレームの中では書かず、それを描き終えた後（2 つ目のフレームの頭）に書く。
