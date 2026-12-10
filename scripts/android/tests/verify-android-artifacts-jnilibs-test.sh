@@ -365,15 +365,19 @@ if command -v python3 >/dev/null 2>&1; then
   assert_contains "ケース 16g: Log.i だけの dex は通す" "${out}" "Log.d・Log.v の呼び出しなしを確認 OK"
   # unzip・python3 の片方だけの環境でも、ABI の一覧と dex の取り出しの両方が動く。
   saved_path="${base_path}"
-  base_path="$(path_without python3)"
-  FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.d:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
-  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
-  assert_eq "ケース 16h: unzip だけでも dex の Log.d で終了コード 1" "1" "${rc}"
-  assert_contains "ケース 16h: 理由を出す" "${out}" "Log.d・Log.v の呼び出しが残っています"
-  make_aab arm64-v8a
-  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
-  assert_eq "ケース 16i: unzip だけでも Log.i だけの dex は終了コード 0" "0" "${rc}"
-  assert_contains "ケース 16i: dex を検査する" "${out}" "Log.d・Log.v の呼び出しなしを確認 OK"
+  if command -v unzip >/dev/null 2>&1; then
+    base_path="$(path_without python3)"
+    FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.d:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
+    FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+    assert_eq "ケース 16h: unzip だけでも dex の Log.d で終了コード 1" "1" "${rc}"
+    assert_contains "ケース 16h: 理由を出す" "${out}" "Log.d・Log.v の呼び出しが残っています"
+    make_aab arm64-v8a
+    FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+    assert_eq "ケース 16i: unzip だけでも Log.i だけの dex は終了コード 0" "0" "${rc}"
+    assert_contains "ケース 16i: dex を検査する" "${out}" "Log.d・Log.v の呼び出しなしを確認 OK"
+  else
+    echo "[verify-android-artifacts-jnilibs-test] SKIP: ケース 16h・16i: unzip が見つかりません"
+  fi
   base_path="$(path_without unzip)"
   FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.v:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
   FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
