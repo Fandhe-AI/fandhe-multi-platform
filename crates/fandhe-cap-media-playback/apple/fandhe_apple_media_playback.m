@@ -14,6 +14,8 @@
 //   - AVAudioSession の category は変えない（既定のまま。消音スイッチが入っていると鳴らない）。
 //     play の直前に setActive:YES を呼ぶ。AVAudioPlayer の暗黙の有効化に任せると、
 //     コントロールセンターが前にある間の再開で時間だけ進み音が出ない。失敗は play の失敗（1）。
+//     有効化は同期で遅いことがある（初回・コントロールセンター表示中）ため g_lock の外で呼ぶ
+//     （fandhe_op の play を参照）。
 //
 // 契約（戻りコードは固定。NSError の生値・コードは返さない、security.md A09）:
 //   int32_t fandhe_apple_media_playback_load(const uint8_t *bytes, size_t len, uint64_t gen)
@@ -23,12 +25,16 @@
 //   int32_t fandhe_apple_media_playback_play(uint64_t gen) / _pause / _stop
 //     0 = 成功、3 = 世代不一致（player なしを含む）、1 = play が NO
 //     （iOS は音声セッションの有効化の失敗を含む）。
+//     play の有効化の間に load・shutdown で世代が変わったら 3（有効化の成否より先に見る）。
+//     同じ世代への pause・stop が有効化の間に来たら、それらが先に起きた扱いで play が後に勝つ
+//     （stop なら先頭から再生する）。
 //     stop は pause して currentTime を 0 に戻す。
 //   void fandhe_apple_media_playback_snapshot(uint64_t *gen, int32_t *phase, double *pos, double *dur)
 //     phase: 0 = Idle、1 = Ready、2 = Playing、3 = Paused、4 = Ended、5 = Failed(Decode)、
 //     6 = Interrupted（iOS のみ）。
 //     pos / dur は秒。Rust 側が NaN・負値を未取得へ写す。
 //   void fandhe_apple_media_playback_shutdown(void)  冪等。
+//   void fandhe_apple_media_playback_set_activate_hook(void (*hook)(int32_t held))  試験専用。
 //
 // 並行性（device-bridge-contracts.md 11）: player・世代・状態は 1 本の g_lock の内側で更新する。
 // delegate は自分の世代を持ち、ロックの内側で g_gen と照合して古い世代の通知を捨てる。
@@ -210,6 +216,31 @@ int32_t fandhe_apple_media_playback_load(const uint8_t *bytes, size_t len, uint6
     }
 }
 
+// 試験専用の差し込み口（本番は NULL のまま）。有効化の直前に g_lock の外で呼び、
+// その時点で g_lock が他に取られていれば held = 1 を渡す。macOS の `cargo test` が使う。
+static void (*g_activate_hook)(int32_t held) = NULL;
+
+void fandhe_apple_media_playback_set_activate_hook(void (*hook)(int32_t held)) {
+    g_activate_hook = hook;
+}
+
+// play の直前の音声セッションの有効化。g_lock を保持せずに呼ぶ。iOS は setActive:YES、macOS は何もしない。
+static BOOL fandhe_activate_session(void) {
+    void (*hook)(int32_t) = g_activate_hook;
+    if (hook != NULL) {
+        BOOL held = pthread_mutex_trylock(&g_lock) != 0;
+        if (!held) {
+            pthread_mutex_unlock(&g_lock);
+        }
+        hook(held ? 1 : 0);
+    }
+#if TARGET_OS_IOS
+    return [[AVAudioSession sharedInstance] setActive:YES error:nil];
+#else
+    return YES;
+#endif
+}
+
 // op: 0 = play、1 = pause、2 = stop。
 static int32_t fandhe_op(uint64_t gen, int op) {
     @autoreleasepool {
@@ -220,12 +251,18 @@ static int32_t fandhe_op(uint64_t gen, int op) {
         }
         int32_t rc = 0;
         if (op == 0) {
-#if TARGET_OS_IOS
-            if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+            // 有効化の間は g_lock を外す（main・snapshot を止めない）。取り直した後に世代を確かめ直す。
+            pthread_mutex_unlock(&g_lock);
+            BOOL activated = fandhe_activate_session();
+            pthread_mutex_lock(&g_lock);
+            if (g_player == nil || gen != g_gen) {
+                pthread_mutex_unlock(&g_lock);
+                return 3;
+            }
+            if (!activated) {
                 pthread_mutex_unlock(&g_lock);
                 return 1;
             }
-#endif
             if ([g_player play]) {
                 g_phase = PHASE_PLAYING;
             } else {

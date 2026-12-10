@@ -141,6 +141,19 @@ mod imp {
         use super::*;
         #[cfg(target_os = "macos")]
         use crate::contract::demo_wav;
+        #[cfg(target_os = "macos")]
+        use std::sync::atomic::AtomicI32;
+
+        /// `.m` の player は 1 プロセスに 1 つなので、それに触る試験を直列にする。
+        #[cfg(target_os = "macos")]
+        static DEVICE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+        // SAFETY: `.m` の試験専用の差し込み口（契約は `.m` 冒頭コメント）。
+        #[cfg(target_os = "macos")]
+        #[allow(unsafe_code)]
+        unsafe extern "C" {
+            fn fandhe_apple_media_playback_set_activate_hook(hook: Option<extern "C" fn(i32)>);
+        }
 
         #[test]
         fn codes_map_to_contract_errors() {
@@ -177,6 +190,7 @@ mod imp {
         #[cfg(target_os = "macos")]
         #[test]
         fn load_rejects_invalid_and_stale_generation() {
+            let _device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
             let p = super::super::AppleMediaPlayback;
             let old = p.load(demo_wav()).expect("load");
             assert!(matches!(
@@ -193,6 +207,51 @@ mod imp {
             assert!(p.stop(g).is_ok());
             p.shutdown();
             assert!(p.stop(g).is_err(), "解放後の世代は拒否");
+        }
+
+        /// 差し込み口が見た g_lock（-1 = 呼ばれていない、0 = 空き、1 = 取られていた）。
+        #[cfg(target_os = "macos")]
+        static HELD: AtomicI32 = AtomicI32::new(-1);
+
+        /// 有効化の間に load する（g_lock が空いているときだけ。取られていたら自己デッドロックになる）。
+        #[cfg(target_os = "macos")]
+        extern "C" fn reload_during_activation(held: i32) {
+            HELD.store(held, Ordering::SeqCst);
+            if held == 0 {
+                super::super::AppleMediaPlayback
+                    .load(demo_wav())
+                    .expect("reload");
+            }
+        }
+
+        #[cfg(target_os = "macos")]
+        #[test]
+        #[allow(unsafe_code)]
+        fn play_activates_outside_lock_and_rechecks_generation() {
+            let _device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
+            let p = super::super::AppleMediaPlayback;
+            let g = p.load(demo_wav()).expect("load");
+            HELD.store(-1, Ordering::SeqCst);
+            // SAFETY: 渡す関数は 'static で、試験の終わりに外す。
+            unsafe {
+                fandhe_apple_media_playback_set_activate_hook(Some(reload_during_activation))
+            };
+            let r = p.play(g);
+            // SAFETY: 同上。
+            unsafe { fandhe_apple_media_playback_set_activate_hook(None) };
+            assert_eq!(HELD.load(Ordering::SeqCst), 0, "有効化は g_lock の外");
+            assert!(
+                matches!(
+                    r,
+                    Err(MediaPlaybackError::InvalidInput(
+                        "media_playback generation"
+                    ))
+                ),
+                "有効化の間に世代が変わった play は世代不一致"
+            );
+            let snap = p.snapshot();
+            assert!(snap.generation > g && snap.phase == PlaybackPhase::Ready);
+            p.shutdown();
         }
     }
 }
