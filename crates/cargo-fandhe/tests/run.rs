@@ -3463,7 +3463,7 @@ fn ios_device_extension_profiles_are_checked_before_building() {
     assert_no_values(&p);
     // App Group の宣言がプロファイルの App Group に無い（キーはあっても止める）。
     let mut e = denv();
-    let other = KITS.replace("group.com.fandhe.widget", "group.com.other.widget");
+    let other = kits().replace("group.com.fandhe.widget", "group.com.other.widget");
     e.ios
         .signing
         .extension_profiles
@@ -3481,6 +3481,31 @@ fn ios_device_extension_profiles_are_checked_before_building() {
     );
     assert!(
         p[1].starts_with("FANDHE_IOS_PROVISIONING_PROFILE_TEXT"),
+        "{p:?}"
+    );
+    assert_no_values(&p);
+}
+
+#[test]
+fn ios_device_profile_without_a_declared_entitlement_stops() {
+    let build = device_opts(Action::Build);
+    // 偽プロファイルは gen の宣言から作るので、宣言どおりなら通る。
+    prepare(&gallery_device(), &build, &denv()).expect("通る");
+    // プロファイルに無い entitlement を機能が宣言すると、今までどおり止める。
+    let mut app = gallery_device();
+    let ents = app
+        .apple_gen
+        .as_mut()
+        .expect("生成済み")
+        .get_mut("ios/App.entitlements")
+        .expect("ある");
+    let at = ents.rfind("</dict>").expect("dict がある");
+    ents.insert_str(at, "\t<key>com.example.not-in-profile</key>\n\t<true/>\n");
+    let p = errs(prepare(&app, &build, &denv()));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(
+        p[0].contains("機能が使う entitlements がプロビジョニングプロファイルにありません")
+            && p[0].contains("com.example.not-in-profile"),
         "{p:?}"
     );
     assert_no_values(&p);
@@ -3578,7 +3603,21 @@ fn profile_plist(app_id: &str, extra: &str) -> String {
     )
 }
 
-const KITS: &str = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.homekit</key>\n\t\t<true/>\n\t\t<key>com.apple.security.application-groups</key>\n\t\t<array>\n\t\t\t<string>group.com.fandhe.share</string>\n\t\t\t<string>group.com.fandhe.widget</string>\n\t\t</array>\n";
+/// カタログが宣言する entitlements 全部（gen の `ios/App.entitlements` の dict の中身）。プロファイルが機能の
+/// entitlements をすべて持つ状態を作る。機能を足しても試験を直さずに済むよう、宣言から作る。
+fn kits() -> &'static str {
+    static KITS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KITS.get_or_init(|| {
+        let app = gallery_device();
+        let body = &app.apple_gen.as_ref().expect("生成済み")["ios/App.entitlements"];
+        let inner = body
+            .split_once("<dict>")
+            .and_then(|(_, r)| r.rsplit_once("</dict>"))
+            .expect("dict がある")
+            .0;
+        format!("{}\n", inner.trim_matches('\n'))
+    })
+}
 
 fn device_opts(action: Action) -> Options {
     Options {
@@ -3612,14 +3651,14 @@ fn denv() -> Env {
             identity_matches: 1,
             distribution: false,
             profile: Some(PROFILE.into()),
-            profile_plist: Some(profile_plist("FAKETEAM01.*", KITS)),
+            profile_plist: Some(profile_plist("FAKETEAM01.*", kits())),
             extension_profiles: EXT_SUFFIXES
                 .map(|x| {
                     (
                         extension_profile_var(x),
                         Profile {
                             path: ext_profile_path(x),
-                            plist: Some(profile_plist("FAKETEAM01.*", KITS)),
+                            plist: Some(profile_plist("FAKETEAM01.*", kits())),
                         },
                     )
                 })
@@ -4008,7 +4047,7 @@ fn submit_opts() -> SubmitOptions {
 fn senv_full() -> (Env, SubmitEnv) {
     let mut e = denv();
     e.ios.signing.distribution = true;
-    let store = profile_plist("FAKETEAM01.*", KITS).replace(
+    let store = profile_plist("FAKETEAM01.*", kits()).replace(
         "\t<key>ProvisionedDevices</key>\n\t<array>\n\t\t<string>x</string>\n\t</array>\n",
         "",
     );
