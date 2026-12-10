@@ -171,7 +171,10 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
     背景 URLSession の完了（identifier での登録）を機能の `.m` へ配ります
   - window insets の変化は、共通層の `HostInsets.addListener` へ登録して受けます（#1327）。decorView のリスナーは View につき 1 つのため共通層が 1 つだけ付け、Rust の static への送信と登録済みの機能への配信をそこで行います。PiP の切り替わりは `ComponentActivity.addOnPictureInPictureModeChangedListener` で足ります。手順は `docs/operations/capability-crate-migration.md` §18
   - 利用者の `MainActivity` に要るのは `GameActivity` の継承と、`static` 初期化子での `System.loadLibrary`、
+    `onCreate` で `super.onCreate()` の直後に入力欄の状態を空で 1 回流すこと（#1999）、
     `onDestroy` で `super.onDestroy()` より前に共通層の終了の入口を呼ぶこと（#259・#1693）だけです。
+    状態を流さないと、IME の状態が届くまで GameTextInput の文字列が NULL で、android-activity 0.6.1 の
+    読み出しが未定義動作になります（`crates/fandhe/src/entry/android.rs` の `poll_soft_keyboard`）。
     winit が同じプロセスで描画を作り直せないため、ホストの破棄ではプロセスを終わらせます。機能の破棄通知
     （`onHostDestroyed`）は終わらせる前に共通層が届けます。状態遷移と機能が前提にすることは
     [android-process-lifecycle.md](android-process-lifecycle.md) に定めます

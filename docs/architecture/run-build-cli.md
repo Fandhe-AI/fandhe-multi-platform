@@ -54,7 +54,8 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   続けて `adb shell pidof <application-id>` の段（`adb-check`）でプロセスがあることを確かめます。無ければ pidof が非 0 で、段名付きで失敗します
 - `versionCode` は殻では 1 固定です。Play へ 2 回目の提出（同じ applicationId で版を上げる）は、殻の `app/build.gradle.kts` を
   重ね置きで置き換えて `versionCode` を上げます（下の「殻の重ね置き」）。専用の設定欄は未対応で、必要になった時点で別 Issue にします
-- 殻は最小です。`MainActivity`（`GameActivity` の継承と `System.loadLibrary(FandheLibrary.NAME)` だけ）・
+- 殻は最小です。`MainActivity`（`GameActivity` の継承・`System.loadLibrary(FandheLibrary.NAME)`・`onCreate` で入力欄の状態を空で流す・
+  `onDestroy` で終了の入口を呼ぶ、だけ）・
   Manifest（`application` の属性だけ。MainActivity の宣言・LAUNCHER・権限は gen の Manifest を overlay で重ねる）・
   テーマ（`FandheAppTheme`）・アプリ名（`fandhe_app_name`。アプリの `res` と衝突しないよう接頭辞を付けています）・
   release の R8 の規則（`app/proguard-rules.pro`。`Log.d`・`Log.v` の呼び出しを消すだけで、クラスの削除・名前の変更はしません。
