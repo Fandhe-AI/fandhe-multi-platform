@@ -23,7 +23,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 | windows（パッケージ ID を宣言したアプリ） | `cargo build --bin <bin> --target <ホストの triple>` → 置き場を作り直す → 実行体・`AppxManifest.xml`・画像 3 枚を置く → `makeappx pack` | `cargo run`（素の exe のままで、パッケージ ID は付かない） |
 | android | gen（Android の分だけ）→ 殻を生成 → `cargo ndk -t <abi>... build --lib` → `gradle :app:assembleDebug`（`--release` は `:app:bundleRelease`、署名必須） | build のあと `adb install -r` → `adb shell am start -W -n <application-id>/com.fandhe.platform.MainActivity` → `adb shell pidof <application-id>`（`--release` は `:app:assembleRelease`） |
 | ios | gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ 拡張を `xcrun swiftc` で作る → `.app` を作り直す → 実行体・Info.plist・`PlugIns/` の拡張を置く → `codesign --force --sign - --timestamp=none` | build のあと `xcrun simctl install <UDID> <.app>` → `xcrun simctl launch --terminate-running-process <UDID> <bundle-id>` |
-| ios `--device` | gen（実機の triple）→ `cargo rustc --bin <bin> --target aarch64-apple-ios`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist・`embedded.mobileprovision` を置く → `codesign --force --sign <署名 ID> --entitlements <プロファイル由来> --timestamp=none` | build のあと `xcrun devicectl device install app --device <端末> <.app>` → `xcrun devicectl device process launch --device <端末> --terminate-existing <bundle-id>` |
+| ios `--device` | gen（実機の triple）→ `cargo rustc --bin <bin> --target aarch64-apple-ios`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ 拡張を `xcrun --sdk iphoneos swiftc` で作る → `.app` を作り直す → 実行体・Info.plist・`embedded.mobileprovision`・`PlugIns/` の拡張（拡張ごとのプロファイルで署名）を置く → `codesign --force --sign <署名 ID> --entitlements <プロファイル由来> --timestamp=none` | build のあと `xcrun devicectl device install app --device <端末> <.app>` → `xcrun devicectl device process launch --device <端末> --terminate-existing <bundle-id>` |
 | web | `cargo build --lib --target wasm32-unknown-unknown` → 出力先を作り直す → `wasm-bindgen --target web` →（`--release` は `wasm-opt -Os`）→ `web/`・機能の `web.files`・manifest・フォントを足す | build のあと、cargo-fandhe 自身が 127.0.0.1 の空きポートで配り、URL を出す（Ctrl-C で終了） |
 
 - Web の出力先は `<target_dir>/fandhe/<package 名>/web/` です。`cargo build` が成功したあと、`wasm-bindgen` の前にこのディレクトリを消して作り直します（コンパイルに失敗しても前回の成果物は残ります）
@@ -168,7 +168,18 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   0 台・複数台なら止めます（端末の名前・識別子は出しません）。一覧は一時ファイルに JSON で出して読み、読んだら消します
 - 署名 ID・プロファイルのパス・端末の識別子を扱う段（プロファイルの同梱・実機の codesign・devicectl-install・devicectl-launch）は、
   子の出力を捕まえて捨て、段の名前と終了状態だけを出します。プロファイルを写せないときも、失敗理由にそのパスを出しません
-- 拡張は `.app` に入れず、その旨を出します（拡張ごとのプロファイルでの実署名は未対応。#2021）
+- 拡張はシミュレータと同じく `PlugIns/<name>.appex` に入れます。swiftc は `--sdk iphoneos`・`-target arm64-apple-ios<deployment-target>` で、
+  entitlements は実行体に埋めません。Info.plist の `CFBundleSupportedPlatforms` は `iPhoneOS` です
+- 拡張ごとのプロファイルは `FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>`（大文字、`-` は `_`）で受け取ります。
+  bundle-suffix は App ID（`<bundle-id>.<bundle-suffix>`）を決める値で、宣言の中で拡張ごとに決まるためです。
+  無い・開けない・`application-identifier` が拡張の bundle id に合わない・宣言のキーが無いときは、変数名と拡張の名前を挙げて組み立て前に止めます
+- 拡張のプロファイルは `<name>.appex/embedded.mobileprovision` として同梱し、本体と同じ作り方の entitlements
+  （`<target_dir>/fandhe/<package 名>/ios/extensions/<name>.entitlements`）と本体と同じ署名 ID で、拡張 → 本体の順に実署名します（`--deep` は使いません）
+- 本体・拡張とも、宣言した App Group（`com.apple.security.application-groups`）がプロファイルの App Group に無ければ止めます。
+  gen は同じ ID（`app-group-prefix` から作る）を Info.plist の `FandheAppGroups` にも出し、本体・拡張は実行時にそれを引くため、
+  entitlements を見れば足ります
+  ほかのキーの値はプロファイルの許す範囲かを見ません（端末の install が止めます）
+- submit は拡張のプロファイルも App Store 用か（端末の一覧が無いか）を見ます
 
 ### macOS
 
@@ -284,7 +295,7 @@ Android は次のとおりです。
 
 ## 範囲外
 
-- iOS 実機・macOS の拡張の組み込み
+- macOS の拡張の組み込み
 - iOS 実機の端末の指定（複数台から選ぶ環境変数）・プロファイルの端末と期限の事前検査
 - macOS の実署名・entitlements の署名・notarization
 - Windows のパッケージの署名（利用者が行う）、画像の倍率別の版（`scale-200` など）（#1208）

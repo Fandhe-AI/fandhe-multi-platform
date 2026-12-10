@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::ios::scan_top;
+use super::ios_device::extension_profile_var;
 use super::{
     check_os, detect_env, execute, load_app, out_dir, prepare as build_prepare, Action, App, Env,
     Op, Options, Os, Step,
@@ -163,6 +164,18 @@ fn ios_problems(app: &App, env: &Env, senv: &SubmitEnv, problems: &mut Vec<Strin
         .is_some_and(limited_to_devices)
     {
         problems.push("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）です。提出には App Store 用のプロファイルと、FANDHE_IOS_CODESIGN_IDENTITY に Apple Distribution の署名 ID を設定してください（値は出しません）".into());
+    }
+    // 拡張のプロファイルの欠け・読めないは build の検査が止める。
+    for e in &app.ios_extensions {
+        let var = extension_profile_var(&e.bundle_suffix);
+        let limited = signing
+            .extension_profiles
+            .get(&var)
+            .and_then(|p| p.plist.as_deref())
+            .is_some_and(limited_to_devices);
+        if limited {
+            problems.push(format!("{var} が端末を限ったプロファイル（開発用・Ad Hoc・Enterprise）です。提出には拡張 {} の App Store 用のプロファイルを設定してください（値は出しません）", e.name));
+        }
     }
     // run・build は未宣言でも続ける（`ios.rs` の `NO_ICON`）。アイコンの無い ipa はストアの検証で落ちるため、ここで止める。
     if app.ios_icon.is_none() {

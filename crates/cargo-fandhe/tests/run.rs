@@ -8,12 +8,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, choose_simulator, device_entitlements, device_info_plist, execute, icon_info_plist,
-    identity_matches, is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
+    check_os, choose_simulator, device_entitlements, device_extension_info_plist,
+    device_info_plist, execute, extension_profile_var, icon_info_plist, identity_matches,
+    is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
     parse_booted_simulators, parse_devicectl_devices, parse_submit_args, prepare, run_cli,
     simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe,
-    submit_perform, submit_prepare, Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing,
-    Simulator, Step, SubmitEnv, SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
+    submit_perform, submit_prepare, Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Profile,
+    Signing, Simulator, Step, SubmitEnv, SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
     PLAY_CREDENTIALS,
 };
 
@@ -77,6 +78,14 @@ fn spawns(ops: &[Op]) -> Vec<&Step> {
             },
             _ => None,
         })
+        .collect()
+}
+
+/// 拡張（swiftc・codesign-extension）を除いた段。
+fn app_spawns(ops: &[Op]) -> Vec<&Step> {
+    spawns(ops)
+        .into_iter()
+        .filter(|s| s.stage != "swiftc" && s.stage != "codesign-extension")
         .collect()
 }
 
@@ -3303,12 +3312,190 @@ fn ios_extension_info_plist_must_match_what_is_bundled() {
 }
 
 #[test]
-fn ios_device_build_leaves_extensions_out_with_a_note() {
+fn ios_device_build_signs_each_extension_with_its_profile_before_the_app() {
     let app = gallery_device();
     let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
-    assert!(spawns(&ops).iter().all(|s| s.stage != "swiftc"));
-    assert!(ops.iter().any(|o| matches!(o, Op::Say(m)
-        if m.contains("実機向けには拡張") && m.contains("#2021"))));
+    let dir = ios_dir(&app);
+    let bundle = dir.join("fandhe-gallery.app");
+    let within = app.target_dir.clone();
+    let files = app.apple_gen.as_ref().expect("生成する");
+    assert_eq!(
+        spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
+        [
+            "cargo",
+            "swiftc",
+            "swiftc",
+            "swiftc",
+            "codesign-extension",
+            "codesign-extension",
+            "codesign-extension",
+            "codesign"
+        ]
+    );
+    assert!(!ops
+        .iter()
+        .any(|o| matches!(o, Op::Say(m) if m.contains("拡張"))));
+    // 実機の SDK・triple で作り、entitlements は実行体に埋めない（署名に入れる）。
+    let swiftc = spawns(&ops)
+        .into_iter()
+        .find(|s| s.stage == "swiftc" && s.args.contains(&"FandheTextWidget".to_string()))
+        .expect("swiftc");
+    for w in ["iphoneos", "arm64-apple-ios17.0", "_NSExtensionMain"] {
+        assert!(swiftc.args.iter().any(|a| a == w), "{w}: {:?}", swiftc.args);
+    }
+    assert!(
+        !swiftc
+            .args
+            .iter()
+            .any(|a| a.contains("simulator") || a == "-sectcreate"),
+        "{:?}",
+        swiftc.args
+    );
+    let appex = bundle.join("PlugIns/FandheTextWidget.appex");
+    let ext = app
+        .ios_extensions
+        .iter()
+        .find(|e| e.name == "FandheTextWidget")
+        .expect("home-widget の拡張");
+    let plist = device_extension_info_plist(
+        &files["ios/extensions/FandheTextWidget/Info.plist"],
+        ext,
+        "com.fandhe.iosapp",
+        &device_info_plist(&files["ios/Info.plist"]).expect("足せる"),
+    )
+    .expect("解ける");
+    assert!(plist.contains("<string>iPhoneOS</string>") && !plist.contains("iPhoneSimulator"));
+    // 拡張は実行時に `FandheAppGroups` から ID を引く。署名で見る App Group と同じ値。
+    assert!(
+        plist.contains("<key>FandheAppGroups</key>")
+            && plist.contains("<string>group.com.fandhe.widget</string>")
+            && !plist.contains("FandheAppGroupIdentifier"),
+        "{plist}"
+    );
+    assert!(ops.contains(&Op::Write {
+        path: appex.join("Info.plist"),
+        within: within.clone(),
+        body: plist,
+    }));
+    // 拡張のプロファイルを同梱し、その entitlements（App ID は拡張の bundle id、App Group は宣言の値）で署名する。
+    let copy = Op::Sealed(Box::new(Op::Copy {
+        from: ext_profile_path("text"),
+        to: appex.join("embedded.mobileprovision"),
+        within: within.clone(),
+    }));
+    assert!(ops.contains(&copy));
+    let ent = dir.join("extensions/FandheTextWidget.entitlements");
+    let body = ops
+        .iter()
+        .find_map(|o| match o {
+            Op::Write { path, body, .. } if *path == ent => Some(body.clone()),
+            _ => None,
+        })
+        .expect("entitlements を書く");
+    assert!(
+        body.contains("<string>FAKETEAM01.com.fandhe.iosapp.text</string>"),
+        "{body}"
+    );
+    assert!(
+        body.contains("<string>group.com.fandhe.widget</string>"),
+        "{body}"
+    );
+    assert!(!body.contains("group.com.fandhe.share"), "{body}");
+    let sign = Op::Sealed(Box::new(Op::Spawn(Step {
+        stage: "codesign-extension",
+        program: "codesign".into(),
+        args: vec![
+            "--force".into(),
+            "--sign".into(),
+            IDENTITY.into(),
+            "--entitlements".into(),
+            ent.display().to_string(),
+            "--timestamp=none".into(),
+            appex.display().to_string(),
+        ],
+        env: vec![],
+    })));
+    let pos = |o: &Op| ops.iter().position(|x| x == o).expect("ある");
+    let main = ops
+        .iter()
+        .position(
+            |o| matches!(o, Op::Sealed(b) if matches!(&**b, Op::Spawn(s) if s.stage == "codesign")),
+        )
+        .expect("本体の署名");
+    assert!(pos(&copy) < pos(&sign) && pos(&sign) < main);
+}
+
+#[test]
+fn ios_device_extension_profiles_are_checked_before_building() {
+    let app = gallery_device();
+    let build = device_opts(Action::Build);
+    // 拡張のプロファイルが無い・読めない・別の bundle id 向け・App Group が無い。
+    let mut e = denv();
+    let s = &mut e.ios.signing.extension_profiles;
+    s.remove(&extension_profile_var("text"));
+    s.get_mut(&extension_profile_var("share"))
+        .expect("ある")
+        .plist = None;
+    s.get_mut(&extension_profile_var("liveactivity"))
+        .expect("ある")
+        .plist = Some(profile_plist("FAKETEAM01.com.other.app", ""));
+    let p = errs(prepare(&app, &build, &e));
+    assert_eq!(p.len(), 3, "{p:?}");
+    let has = |want: &[&str]| p.iter().any(|l| want.iter().all(|w| l.contains(w)));
+    assert!(
+        has(&[
+            "FANDHE_IOS_PROVISIONING_PROFILE_TEXT がありません",
+            "FandheTextWidget"
+        ]),
+        "{p:?}"
+    );
+    assert!(
+        has(&["FANDHE_IOS_PROVISIONING_PROFILE_SHARE のファイルを読めません"]),
+        "{p:?}"
+    );
+    assert!(
+        has(&[
+            "FANDHE_IOS_PROVISIONING_PROFILE_LIVEACTIVITY（拡張 FandheLiveActivity）",
+            "`com.fandhe.iosapp.liveactivity` 向けではありません"
+        ]),
+        "{p:?}"
+    );
+    assert_no_values(&p);
+    // App Group の宣言がプロファイルの App Group に無い（キーはあっても止める）。
+    let mut e = denv();
+    let other = KITS.replace("group.com.fandhe.widget", "group.com.other.widget");
+    e.ios
+        .signing
+        .extension_profiles
+        .get_mut(&extension_profile_var("text"))
+        .expect("ある")
+        .plist = Some(profile_plist("FAKETEAM01.*", &other));
+    e.ios.signing.profile_plist = Some(profile_plist("FAKETEAM01.*", &other));
+    let p = errs(prepare(&app, &build, &e));
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(
+        p.iter().all(|l| l.contains(
+            "App Group（group.com.fandhe.widget）がプロビジョニングプロファイルにありません"
+        )),
+        "{p:?}"
+    );
+    assert!(
+        p[1].starts_with("FANDHE_IOS_PROVISIONING_PROFILE_TEXT"),
+        "{p:?}"
+    );
+    assert_no_values(&p);
+}
+
+#[test]
+fn extension_profile_var_follows_the_bundle_suffix() {
+    assert_eq!(
+        extension_profile_var("live-activity"),
+        "FANDHE_IOS_PROVISIONING_PROFILE_LIVE_ACTIVITY"
+    );
+    assert_eq!(
+        extension_profile_var("share"),
+        "FANDHE_IOS_PROVISIONING_PROFILE_SHARE"
+    );
 }
 
 #[test]
@@ -3404,7 +3591,14 @@ fn gallery_device() -> App {
     load_app(&device_opts(Action::Build), Os::Ios).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
-/// すべてそろった実機の環境（署名 2 つ・読めるプロファイル・接続中の実機 1 台）。
+/// gallery の拡張（bundle-suffix）。
+const EXT_SUFFIXES: [&str; 3] = ["liveactivity", "share", "text"];
+
+fn ext_profile_path(suffix: &str) -> PathBuf {
+    PathBuf::from(format!("/fake/secret-dir/{suffix}.mobileprovision"))
+}
+
+/// すべてそろった実機の環境（署名 2 つ・拡張ごとのプロファイル・読めるプロファイル・接続中の実機 1 台）。
 fn denv() -> Env {
     let mut e = env(Os::Macos, &["rustup", "xcrun"], "0");
     e.installed_targets = Some(BTreeSet::from(["aarch64-apple-ios".to_string()]));
@@ -3419,6 +3613,17 @@ fn denv() -> Env {
             distribution: false,
             profile: Some(PROFILE.into()),
             profile_plist: Some(profile_plist("FAKETEAM01.*", KITS)),
+            extension_profiles: EXT_SUFFIXES
+                .map(|x| {
+                    (
+                        extension_profile_var(x),
+                        Profile {
+                            path: ext_profile_path(x),
+                            plist: Some(profile_plist("FAKETEAM01.*", KITS)),
+                        },
+                    )
+                })
+                .into(),
         },
         ..IosEnv::default()
     };
@@ -3428,7 +3633,7 @@ fn denv() -> Env {
 /// エラーに署名 ID・プロファイルのパス・端末の識別子を出さない。
 fn assert_no_values(p: &[String]) {
     for l in p {
-        for v in [IDENTITY, PROFILE, DEVICE, "FAKETEAM01"] {
+        for v in [IDENTITY, "secret-dir", DEVICE, "FAKETEAM01"] {
             assert!(!l.contains(v), "{v} が出ている: {l}");
         }
     }
@@ -3439,7 +3644,7 @@ fn ios_device_compiles_the_icon_for_iphoneos_before_the_real_signature() {
     let mut app = gallery_device();
     app.ios_icon = Some(PathBuf::from("/icon.png"));
     let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
-    let steps = spawns(&ops);
+    let steps = app_spawns(&ops);
     assert_eq!(
         steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
         ["cargo", "actool", "codesign"]
@@ -3455,8 +3660,8 @@ fn ios_device_build_bundles_the_profile_and_signs_with_its_entitlements() {
     let bundle = dir.join("fandhe-gallery.app");
     let within = app.target_dir.clone();
     let files = app.apple_gen.as_ref().expect("生成する");
-    // 実機の triple。entitlements は実行体に埋めない（リンク引数が無い）。
-    let steps = spawns(&ops);
+    // 実機の triple。entitlements は実行体に埋めない（リンク引数が無い）。拡張は別の試験で見る。
+    let steps = app_spawns(&ops);
     assert_eq!(
         steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
         ["cargo", "codesign"]
@@ -3541,7 +3746,7 @@ fn ios_device_run_installs_and_launches_with_devicectl() {
     let app = gallery_device();
     let ops = prepare(&app, &device_opts(Action::Run), &denv()).expect("通る");
     let bundle = ios_dir(&app).join("fandhe-gallery.app");
-    let steps = spawns(&ops);
+    let steps = app_spawns(&ops);
     assert_eq!(
         steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
         ["cargo", "codesign", "devicectl-install", "devicectl-launch"]
@@ -3582,12 +3787,18 @@ fn ios_device_run_installs_and_launches_with_devicectl() {
 fn ios_device_prerequisites_are_all_collected_without_values() {
     let app = gallery_device();
     let run = device_opts(Action::Run);
-    // 署名 2 つと端末が無ければ、3 行。無署名では作らない。
+    // 署名 2 つ・拡張のプロファイル 3 つと端末が無ければ、6 行。無署名では作らない。
     let mut e = denv();
     e.ios.signing = Signing::default();
     e.ios.devices.clear();
     let p = errs(prepare(&app, &run, &e));
-    assert_eq!(p.len(), 3, "{p:?}");
+    assert_eq!(p.len(), 6, "{p:?}");
+    assert!(
+        p[3..]
+            .iter()
+            .all(|l| l.starts_with("FANDHE_IOS_PROVISIONING_PROFILE_")),
+        "{p:?}"
+    );
     assert!(p[0].contains("接続中の iOS 実機がありません"), "{p:?}");
     assert!(
         p[1].contains("FANDHE_IOS_CODESIGN_IDENTITY がありません"),
@@ -3599,7 +3810,7 @@ fn ios_device_prerequisites_are_all_collected_without_values() {
     );
     // build は端末を見ないが、署名は見る。
     let p = errs(prepare(&app, &device_opts(Action::Build), &e));
-    assert_eq!(p.len(), 2, "{p:?}");
+    assert_eq!(p.len(), 5, "{p:?}");
     // 設定してあっても、キーチェーンに無い・プロファイルが読めない。
     let mut e = denv();
     e.ios.signing.identity_matches = 0;
@@ -3660,11 +3871,13 @@ fn ios_device_values_travel_only_in_sealed_steps() {
         .iter()
         .filter(|o| {
             let d = format!("{o:?}");
-            [IDENTITY, PROFILE, DEVICE].iter().any(|v| d.contains(v))
+            [IDENTITY, "secret-dir", DEVICE]
+                .iter()
+                .any(|v| d.contains(v))
         })
         .collect();
-    // プロファイルの同梱・codesign・devicectl の install と launch。
-    assert_eq!(carrying.len(), 4, "{carrying:?}");
+    // 拡張 3 つと本体のプロファイルの同梱・codesign、devicectl の install と launch。
+    assert_eq!(carrying.len(), 10, "{carrying:?}");
     for o in carrying {
         assert!(!matches!(o, Op::Spawn(_) | Op::Copy { .. }), "{o:?}");
     }
@@ -3795,10 +4008,14 @@ fn submit_opts() -> SubmitOptions {
 fn senv_full() -> (Env, SubmitEnv) {
     let mut e = denv();
     e.ios.signing.distribution = true;
-    e.ios.signing.profile_plist = Some(profile_plist("FAKETEAM01.*", KITS).replace(
+    let store = profile_plist("FAKETEAM01.*", KITS).replace(
         "\t<key>ProvisionedDevices</key>\n\t<array>\n\t\t<string>x</string>\n\t</array>\n",
         "",
-    ));
+    );
+    for p in e.ios.signing.extension_profiles.values_mut() {
+        p.plist = Some(store.clone());
+    }
+    e.ios.signing.profile_plist = Some(store);
     let s = SubmitEnv {
         set: [ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_FILE].into(),
         key_file: true,
@@ -3849,6 +4066,7 @@ fn submit_stops_before_building_without_the_api_key_and_a_store_profile() {
     for want in [
         "FANDHE_IOS_CODESIGN_IDENTITY が配布用の署名 ID ではありません",
         "FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル",
+        "FANDHE_IOS_PROVISIONING_PROFILE_TEXT が端末を限ったプロファイル",
         "FANDHE_IOS_ASC_KEY_ID がありません",
         "FANDHE_IOS_ASC_ISSUER_ID がありません",
         "FANDHE_IOS_ASC_KEY_FILE がありません",
@@ -3928,7 +4146,11 @@ fn submit_packs_the_release_device_app_into_an_ipa_and_uploads_with_altool() {
     let dir = ios_dir(&app);
     let sub = dir.join("submit");
     let ipa = sub.join("fandhe-gallery.ipa");
-    let steps = spawns(&ops);
+    // 拡張も App Store 用のプロファイルで署名して入る（release の swiftc は -O）。
+    assert!(spawns(&ops)
+        .iter()
+        .any(|s| s.stage == "swiftc" && s.args.contains(&"-O".to_string())));
+    let steps = app_spawns(&ops);
     assert_eq!(
         steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
         ["cargo", "actool", "codesign", "ditto", "ipa"]

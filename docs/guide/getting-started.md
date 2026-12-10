@@ -648,11 +648,29 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 - Xcode プロジェクトは作りません。cargo で実行体を作り、`gen` の Info.plist と合わせて `.app` を組みます
 - entitlements は Xcode のシミュレータ向けと同じく実行体に埋め込み、署名には入れません（`application-identifier` は bundle id で足します）
 - `eject/ios/Info.plist` を置いたときは、`CFBundleIdentifier`・`CFBundleExecutable`・`MinimumOSVersion` を `bundle-id`・bin 名・17.0 にそろえます（違えば止まります）
-- 拡張（ウィジェット・ライブアクティビティ）は `.app` に入りません。拡張を要る機能はシミュレータでも動きません
+- 選んだ機能の拡張（ウィジェット・ライブアクティビティ・共有の受け取り）は `xcrun swiftc` で作り、`.app` の `PlugIns/` に入れます
 - アプリアイコンは `[package.metadata.fandhe-app.ios]` に `icon = "assets/icon.png"` のように、1024x1024・透過なしの PNG を書きます。
   無ければホーム画面のアイコンが空白になり、ストアの検証も通りません（その旨を出して続けます）
 - 実機は `--device` を付けます。署名 ID とプロファイルを環境変数 `FANDHE_IOS_CODESIGN_IDENTITY`・`FANDHE_IOS_PROVISIONING_PROFILE` で渡します
   （`docs/architecture/run-build-cli.md` の「iOS（実機）」。用意は `docs/environment/apple-developer-setup.md`）
+- 拡張を持つ機能を選んだアプリの実機向けは、拡張ごとのプロファイルも要ります。
+  変数名は `FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>`（大文字、`-` は `_`）で、足りない変数は名前を挙げて組み立て前に止まります
+
+  | 機能 | 拡張 | 変数 | プロファイルの App ID |
+  | --- | --- | --- | --- |
+  | home-widget | `FandheTextWidget` | `FANDHE_IOS_PROVISIONING_PROFILE_TEXT` | `<bundle-id>.text` |
+  | share-receive | `FandheShareExtension` | `FANDHE_IOS_PROVISIONING_PROFILE_SHARE` | `<bundle-id>.share` |
+  | live-activity | `FandheLiveActivity` | `FANDHE_IOS_PROVISIONING_PROFILE_LIVEACTIVITY` | `<bundle-id>.liveactivity` |
+
+  - 拡張の App ID も Apple Developer で作り、本体と同じ App Group を割り当ててからプロファイルを作ります。
+    App Group の ID は `group.<app-group-prefix>.<名前>`（例 `group.com.example.widget`）で、プロファイルに無ければ止まります
+  - 署名 ID は本体と同じ `FANDHE_IOS_CODESIGN_IDENTITY` です。プロファイルの種類（開発用・App Store 用）は本体とそろえます
+  - パスはエラー・案内に出ません。プロファイルはアプリのリポジトリの外に置きます
+
+  ```sh
+  export FANDHE_IOS_PROVISIONING_PROFILE_TEXT=~/.config/my-app/widget-dev.mobileprovision
+  cargo fandhe run --os ios --device
+  ```
 
 ## 9. 配布物を作る
 
@@ -733,6 +751,7 @@ cargo fandhe submit --os ios             # release の .ipa を作り、TestFlig
 | --- | --- |
 | `FANDHE_IOS_CODESIGN_IDENTITY` | Apple Distribution の署名 ID（`security find-identity -v -p codesigning` の SHA-1 か証明書名）。Apple Development なら止まります |
 | `FANDHE_IOS_PROVISIONING_PROFILE` | この bundle id の App Store 用プロファイル（`.mobileprovision`）のパス。開発用・Ad Hoc なら止まります |
+| `FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>` | 拡張を持つ機能を選んだときだけ。拡張ごとの App Store 用プロファイルのパス（8.5 節） |
 | `FANDHE_IOS_ASC_KEY_ID` | App Store Connect の API キーの ID |
 | `FANDHE_IOS_ASC_ISSUER_ID` | 同じキーの Issuer ID |
 | `FANDHE_IOS_ASC_KEY_FILE` | 同じキーの秘密鍵（`AuthKey_<ID>.p8`）のパス。アプリのリポジトリの外に、自分だけが読める権限（`chmod 600`）で置きます |

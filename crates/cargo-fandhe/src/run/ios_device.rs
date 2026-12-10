@@ -6,13 +6,15 @@
 //! `scripts/ios/verify-device-launch.sh` と同じ形）、ワイルドカードの `application-identifier` だけを `<prefix>.<bundle id>` に置き換える。
 //! 機能の宣言（gen の `ios/App.entitlements`）のキーがプロファイルに無ければ、端末が入れるのを拒むため組み立て前に止める。
 //! 端末は `xcrun devicectl list devices` のうち、ペアリング済みで到達できる iOS の実機（シミュレータを除く）がちょうど 1 台のときだけ使う。
+//! 拡張は拡張ごとのプロファイル（`FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>`）で同じ検査をし、同じ署名 ID で署名する。
 //! 端末の名前・識別子はエラー文・案内に出さない。
 
 use std::cmp::Reverse;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::ios::{plist_dict, scan_top};
+use super::ios::{plist_dict, scan_top, unescape_xml};
 use super::output_of;
 use crate::native::esc_xml;
 
@@ -29,6 +31,26 @@ pub struct Signing {
     pub profile: Option<PathBuf>,
     /// プロファイルの中身（`security cms -D -i` の XML の plist）。読めなければ `None`。
     pub profile_plist: Option<String>,
+    /// 拡張のプロファイル。キーは環境変数名（[`extension_profile_var`]）。未設定・空の変数は入らない。
+    pub extension_profiles: BTreeMap<String, Profile>,
+}
+
+/// 拡張 1 つ分のプロファイル。
+#[derive(Clone, Debug)]
+pub struct Profile {
+    pub path: PathBuf,
+    /// 中身（`security cms -D -i` の XML の plist）。読めなければ `None`。
+    pub plist: Option<String>,
+}
+
+const PROFILE_VAR: &str = "FANDHE_IOS_PROVISIONING_PROFILE";
+
+/// 拡張のプロファイルを渡す環境変数名。bundle-suffix（kebab-case）を大文字にし、`-` を `_` にして本体の変数名の後ろに付ける。
+pub fn extension_profile_var(bundle_suffix: &str) -> String {
+    format!(
+        "{PROFILE_VAR}_{}",
+        bundle_suffix.to_uppercase().replace('-', "_")
+    )
 }
 
 /// 組み立てに使う署名の値。
@@ -50,24 +72,41 @@ pub(super) fn detect_signing() -> Signing {
                 .map(|o| (identity_matches(&o, id), is_distribution(&o, id)))
         })
         .unwrap_or((0, false));
-    let profile = var("FANDHE_IOS_PROVISIONING_PROFILE").map(PathBuf::from);
-    let profile_plist = profile.as_ref().filter(|p| p.is_file()).and_then(|p| {
-        let o = Command::new("security")
-            .args(["cms", "-D", "-i"])
-            .arg(p)
-            .output()
-            .ok()?;
-        o.status
-            .success()
-            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
-    });
+    let profile = var(PROFILE_VAR).map(PathBuf::from);
+    let profile_plist = profile.as_deref().and_then(decode_profile);
+    let prefix = format!("{PROFILE_VAR}_");
+    let extension_profiles = std::env::vars_os()
+        .filter(|(_, v)| !v.is_empty())
+        .filter_map(|(k, v)| {
+            let k = k.into_string().ok().filter(|k| k.starts_with(&prefix))?;
+            let path = PathBuf::from(v);
+            let plist = decode_profile(&path);
+            Some((k, Profile { path, plist }))
+        })
+        .collect();
     Signing {
         identity,
         identity_matches,
         distribution,
         profile,
         profile_plist,
+        extension_profiles,
     }
+}
+
+/// `security cms -D -i` でプロファイルを復号する。ファイルでない・開けなければ `None`。
+fn decode_profile(p: &Path) -> Option<String> {
+    if !p.is_file() {
+        return None;
+    }
+    let o = Command::new("security")
+        .args(["cms", "-D", "-i"])
+        .arg(p)
+        .output()
+        .ok()?;
+    o.status
+        .success()
+        .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 /// 接続中の iOS 実機の識別子（`run` のときだけ調べる）。
@@ -224,11 +263,34 @@ pub(super) fn signing(
     }
 }
 
+/// 拡張 1 つの署名の値（プロファイルのパスと entitlements）か、不足を全件返す。署名 ID の検査は本体の [`signing`] が行う。
+/// - `ext_bundle`: 拡張の bundle id（`<本体>.<bundle-suffix>`）
+/// - `wanted`: 拡張の宣言から作った entitlements（gen の `ios/extensions/<name>/<name>.entitlements`）
+/// - エラー: 変数名と拡張の名前を挙げる。パスは出さない
+pub(super) fn extension_signing(
+    s: &Signing,
+    name: &str,
+    bundle_suffix: &str,
+    ext_bundle: &str,
+    wanted: Option<&str>,
+) -> Result<(PathBuf, String), Vec<String>> {
+    let var = extension_profile_var(bundle_suffix);
+    match s.extension_profiles.get(&var) {
+        None => Err(vec![format!("{var} がありません。拡張 {name} の bundle id（本体の bundle id に `.{bundle_suffix}` を足したもの）のプロビジョニングプロファイル（.mobileprovision）のパスを設定してください。種類は本体の FANDHE_IOS_PROVISIONING_PROFILE とそろえます（拡張を入れずには作りません）")]),
+        Some(Profile { plist: None, .. }) => Err(vec![format!("{var} のファイルを読めません。ファイルがあり、`security cms -D -i <ファイル>` で開けるか確かめてください（値は出しません）")]),
+        Some(Profile { path, plist: Some(p) }) => device_entitlements(p, ext_bundle, wanted)
+            .map(|e| (path.clone(), e))
+            .map_err(|e| e.into_iter().map(|m| format!("{var}（拡張 {name}）: {m}")).collect()),
+    }
+}
+
 /// プロファイル（復号した XML の plist）から、codesign に渡す entitlements を作る。
 /// `application-identifier`（`<prefix>.<bundle id>` か、末尾が `*` のワイルドカード）が `bundle` に合わなければ、
 /// また `wanted` のキーがプロファイルに無ければ止める。ワイルドカードは `<prefix>.<bundle>` に置き換え、
 /// `wanted` のキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にする（Xcode の署名と同じ）。
-/// 宣言した値がプロファイルの許す範囲かは見ない（端末の install が止める）。
+/// 宣言した値がプロファイルの許す範囲かは App Group だけ見て止める（ほかは端末の install が止める）。
+/// App Group は gen が `app-group-prefix` から entitlements と Info.plist の `FandheAppGroups` に同じ値で出すため、
+/// entitlements を見れば実行時に引く ID も見たことになる。
 pub fn device_entitlements(
     profile: &str,
     bundle: &str,
@@ -260,6 +322,7 @@ pub fn device_entitlements(
         _ => problems.push(format!("プロビジョニングプロファイルが bundle id `{bundle}` 向けではありません（application-identifier が合いません）。この bundle id の App ID で作ったプロファイルを使ってください")),
     }
     let mut missing = Vec::new();
+    let mut groups = Vec::new();
     if let Some(w) = wanted {
         for e in scan_top(w).entries {
             if e.key == "application-identifier" {
@@ -267,9 +330,26 @@ pub fn device_entitlements(
             }
             match top.entries.iter().find(|p| p.key == e.key) {
                 None => missing.push(e.key),
-                Some(p) => edits.extend(p.span.clone().zip(e.span.map(|v| w[v].to_string()))),
+                Some(p) => {
+                    if let (APP_GROUPS, Some(have), Some(want)) = (e.key.as_str(), &p.span, &e.span)
+                    {
+                        let have = strings(&ents[have.clone()]);
+                        groups.extend(
+                            strings(&w[want.clone()])
+                                .into_iter()
+                                .filter(|g| !have.contains(g)),
+                        );
+                    }
+                    edits.extend(p.span.clone().zip(e.span.map(|v| w[v].to_string())));
+                }
             }
         }
+    }
+    if !groups.is_empty() {
+        problems.push(format!(
+            "App Group（{}）がプロビジョニングプロファイルにありません。Apple Developer で App ID にその App Group を割り当て、プロファイルを作り直してください",
+            groups.join("・")
+        ));
     }
     if !missing.is_empty() {
         problems.push(format!(
@@ -287,6 +367,17 @@ pub fn device_entitlements(
         out.replace_range(r, &v);
     }
     Ok(out)
+}
+
+const APP_GROUPS: &str = "com.apple.security.application-groups";
+
+/// plist の断片に含まれる `<string>` の値（入れ子も含む）。
+fn strings(fragment: &str) -> Vec<String> {
+    fragment
+        .split("<string>")
+        .skip(1)
+        .filter_map(|s| s.split_once("</string>").map(|(v, _)| unescape_xml(v)))
+        .collect()
 }
 
 #[cfg(all(test, unix))]
