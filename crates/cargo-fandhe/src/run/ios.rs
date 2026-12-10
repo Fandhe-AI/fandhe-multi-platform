@@ -23,9 +23,10 @@
 //! 組み立て前に突き合わせて止める。`--device` とホストの検査は `load_app` より前に `run::check_os` が行う。
 
 use std::hash::{Hash, Hasher};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::ios_device::{self, Signing};
+use super::windows::png_size;
 use super::{output_of, Action, App, Env, Op, Options, Step};
 use crate::native::{esc_xml, IosExtension, IOS_MIN_VERSION, IOS_TRIPLE};
 
@@ -556,6 +557,119 @@ fn swiftc_args(
     a
 }
 
+/// asset catalog のアイコンの名前（actool の `--app-icon`・Info.plist の `CFBundleIconName`）。
+const APP_ICON: &str = "AppIcon";
+
+/// アイコンを宣言しないアプリへの案内。止めず、既定のアイコンも入れない。
+/// - 止めない: run・build は開発中の確認に使い、アイコンが無くても入れて起動できる
+/// - 既定を入れない: 仮の絵のまま提出まで気付かない。アイコンが無い提出を止めるのは提出の手順の役目
+const NO_ICON: &str = "iOS: アプリアイコンがありません。ホーム画面のアイコンは空白になり、ストアの検証も通りません。`[package.metadata.fandhe-app.ios]` に `icon = \"<1024x1024 の PNG>\"` を書いてください";
+
+/// `fandhe-app.ios.icon` を確かめ、絶対パスを返す（`load_app` が呼ぶ）。
+/// - 前提: `rel` は crate からの相対の形（`AppConfig::parse` が検査済み）
+/// - エラー: crate の外・通常ファイルでない・1024x1024 の PNG でない・透過あり（ストアの検証が透過を拒む）
+pub(super) fn icon_path(app_dir: &Path, rel: &str) -> Result<PathBuf, Vec<String>> {
+    let err = |m: String| vec![format!("fandhe-app.ios.icon: `{rel}` {m}")];
+    let root = app_dir
+        .canonicalize()
+        .map_err(|e| err(format!("の置き場を解決できません: {e}")))?;
+    let p = root
+        .join(rel)
+        .canonicalize()
+        .map_err(|_| err("が存在しません".into()))?;
+    if !p.starts_with(&root) {
+        return Err(err("が crate の外を指しています".into()));
+    }
+    if !p.is_file() {
+        return Err(err("は通常ファイルではありません".into()));
+    }
+    match std::fs::read(&p).map(|b| png_size(&b)) {
+        Ok(Some((1024, 1024, false))) => Ok(p),
+        Ok(Some((1024, 1024, true))) => Err(err("は透過を持っています。透過の無い PNG にしてください（App Store は透過のあるアイコンを拒否します）".into())),
+        Ok(Some((w, h, _))) => Err(err(format!("は 1024x1024 の PNG にしてください（今は {w}x{h}）"))),
+        Ok(None) => Err(err("は 1024x1024 の PNG にしてください（PNG ではないか、途中で切れています）".into())),
+        Err(e) => Err(err(format!("を読めません: {e}"))),
+    }
+}
+
+/// Info.plist に、actool が `.app` へ入れるアイコンを指す `CFBundleIcons`（iPhone・iPad）を足す。
+/// 値は 1024 の 1 枚から actool が `--output-partial-info-plist` に出すものと同じ（Xcode 27.1 で確認）。
+/// 既に書かれていれば（eject・`info-plist` の追記）、食い違いうるため拒否する。
+pub fn icon_info_plist(body: &str) -> Result<String, String> {
+    let mut out = body.to_string();
+    for (key, files) in [
+        ("CFBundleIcons", &["AppIcon60x60"][..]),
+        ("CFBundleIcons~ipad", &["AppIcon60x60", "AppIcon76x76"]),
+    ] {
+        if has_top_key(body, key) {
+            return Err(format!("Info.plist に {key} があります。`fandhe-app.ios.icon` から cargo fandhe が決める値のため、eject した Info.plist・`info-plist` の追記から消してください"));
+        }
+        let files: String = files
+            .iter()
+            .map(|f| format!("\t\t\t\t<string>{f}</string>\n"))
+            .collect();
+        let value = format!("<dict>\n\t\t<key>CFBundlePrimaryIcon</key>\n\t\t<dict>\n\t\t\t<key>CFBundleIconFiles</key>\n\t\t\t<array>\n{files}\t\t\t</array>\n\t\t\t<key>CFBundleIconName</key>\n\t\t\t<string>{APP_ICON}</string>\n\t\t</dict>\n\t</dict>");
+        out = insert_top(&out, "Info.plist", key, &value)?;
+    }
+    Ok(out)
+}
+
+/// アイコンを 1 枚の asset catalog にし、actool で `.app` へ `Assets.car` と iPhone・iPad の PNG を入れる手順。
+fn icon_ops(icon: &Path, dir: &Path, bundle_dir: &Path, within: &Path, device: bool) -> Vec<Op> {
+    let work = dir.join("icon");
+    let catalog = work.join("Assets.xcassets");
+    let set = catalog.join(format!("{APP_ICON}.appiconset"));
+    let platform = if device {
+        "iphoneos"
+    } else {
+        "iphonesimulator"
+    };
+    let mut args: Vec<String> = vec![
+        "actool".into(),
+        "--compile".into(),
+        bundle_dir.display().to_string(),
+    ];
+    for (k, v) in [
+        ("--platform", platform),
+        ("--minimum-deployment-target", IOS_MIN_VERSION),
+        ("--app-icon", APP_ICON),
+        ("--target-device", "iphone"),
+        ("--target-device", "ipad"),
+        ("--output-format", "human-readable-text"),
+    ] {
+        args.extend([k.into(), v.into()]);
+    }
+    args.extend([
+        "--output-partial-info-plist".into(),
+        work.join("partial.plist").display().to_string(),
+        "--errors".into(),
+        "--warnings".into(),
+        catalog.display().to_string(),
+    ]);
+    vec![
+        Op::Reset {
+            dir: work,
+            within: within.into(),
+        },
+        Op::Copy {
+            from: icon.into(),
+            to: set.join("icon.png"),
+            within: within.into(),
+        },
+        Op::Write {
+            path: set.join("Contents.json"),
+            within: within.into(),
+            body: r#"{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}"#.into(),
+        },
+        Op::Spawn(Step {
+            stage: "actool",
+            program: "xcrun".into(),
+            args,
+            env: Vec::new(),
+        }),
+    ]
+}
+
 /// gen の出力に拡張（`<prefix><name>/`）があれば、`.app` に入れない旨の案内（iOS と macOS の `prepare` が使う）。
 pub(super) fn extensions_note(
     os: &str,
@@ -635,6 +749,10 @@ pub(super) fn prepare(
             );
             None
         }
+    };
+    let plist = match (plist, &app.ios_icon) {
+        (Some(p), Some(_)) => icon_info_plist(&p).map_err(|e| problems.push(e)).ok(),
+        (p, _) => p,
     };
     if app.bundle_id.is_none() {
         problems.push("bundle id がありません。`[package.metadata.fandhe-app.ios]` に `bundle-id = \"com.example.app\"` を書いてください".to_string());
@@ -869,6 +987,9 @@ pub(super) fn prepare(
             }),
         ]);
     }
+    if let Some(icon) = &app.ios_icon {
+        ops.extend(icon_ops(icon, dir, &bundle_dir, &within, device));
+    }
     // 実機はプロファイルを同梱し、その entitlements で実署名する。シミュレータは ad-hoc。
     let mut sign: Vec<String> = vec!["--force".into(), "--sign".into()];
     let what = match signed {
@@ -915,6 +1036,9 @@ pub(super) fn prepare(
             "iOS: 実機向けには拡張（{}）を入れません（拡張の実機署名に未対応です。#2021）。拡張を要る機能は動きません",
             names.join("・")
         )));
+    }
+    if app.ios_icon.is_none() {
+        ops.push(Op::Say(NO_ICON.into()));
     }
     ops.push(Op::Say(format!(
         "iOS {what}向けの成果物: {}",

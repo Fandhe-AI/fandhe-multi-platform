@@ -649,6 +649,8 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 - entitlements は Xcode のシミュレータ向けと同じく実行体に埋め込み、署名には入れません（`application-identifier` は bundle id で足します）
 - `eject/ios/Info.plist` を置いたときは、`CFBundleIdentifier`・`CFBundleExecutable`・`MinimumOSVersion` を `bundle-id`・bin 名・17.0 にそろえます（違えば止まります）
 - 拡張（ウィジェット・ライブアクティビティ）は `.app` に入りません。拡張を要る機能はシミュレータでも動きません
+- アプリアイコンは `[package.metadata.fandhe-app.ios]` に `icon = "assets/icon.png"` のように、1024x1024・透過なしの PNG を書きます。
+  無ければホーム画面のアイコンが空白になり、ストアの検証も通りません（その旨を出して続けます）
 - 実機は `--device` を付けます。署名 ID とプロファイルを環境変数 `FANDHE_IOS_CODESIGN_IDENTITY`・`FANDHE_IOS_PROVISIONING_PROFILE` で渡します
   （`docs/architecture/run-build-cli.md` の「iOS（実機）」。用意は `docs/environment/apple-developer-setup.md`）
 

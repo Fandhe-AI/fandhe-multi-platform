@@ -202,6 +202,9 @@ struct OsConfig {
     /// 本体の `App.entitlements` へ足す任意のキー（機能の宣言の `entitlements` と同じ形）。
     #[serde(default)]
     entitlements: Map<String, Value>,
+    /// アプリアイコン（1024x1024・透過なしの PNG。アプリの crate からの相対パス）。iOS だけ。
+    /// gen の出力には入らず、`run|build --os ios` が `.app` へ入れる（`run/ios.rs`）。
+    icon: Option<String>,
 }
 
 impl OsConfig {
@@ -384,16 +387,29 @@ impl AppConfig {
                 errs.push(format!("fandhe-app.ios.bundle-id: `{b}` はドット区切り（2 セグメント以上）の英数字とハイフンにし、各セグメントは英数字で始めてください"));
             }
         }
-        if let Some(w) = &cfg.web {
-            let m = &w.manifest;
-            if m.is_empty()
+        let rel = |at: &str, m: &str| {
+            let bad = m.is_empty()
                 || m.starts_with('/')
                 || m.contains(['\\', ':'])
                 || m.chars().any(char::is_control)
-                || m.split('/').any(|s| s == "..")
-            {
-                errs.push(format!("fandhe-app.web.manifest: `{m}` はアプリの crate からの相対パスにしてください（空・絶対・`..`・`\\`・`:` は不可）"));
-            }
+                || m.split('/').any(|s| s == "..");
+            bad.then(|| format!("{at}: `{m}` はアプリの crate からの相対パスにしてください（空・絶対・`..`・`\\`・`:` は不可）"))
+        };
+        errs.extend(
+            cfg.web
+                .as_ref()
+                .and_then(|w| rel("fandhe-app.web.manifest", &w.manifest)),
+        );
+        errs.extend(
+            cfg.ios
+                .icon
+                .as_deref()
+                .and_then(|m| rel("fandhe-app.ios.icon", m)),
+        );
+        if cfg.macos.icon.is_some() {
+            errs.push(
+                "fandhe-app.macos.icon: アイコンは iOS だけに書けます（macOS は未対応です）".into(),
+            );
         }
         if let Some(id) = &cfg.android.application_id {
             if !is_application_id(id) {
@@ -1437,6 +1453,8 @@ pub(crate) struct ShellInput {
     pub macos_bundle_id: Option<String>,
     /// iOS に到達した機能の拡張。`run|build --os ios` が `.app` の `PlugIns/` へ組み込む。
     pub ios_extensions: Vec<IosExtension>,
+    /// `fandhe-app.ios.icon`（アプリの crate からの相対パス。形だけ検査済み）。
+    pub ios_icon: Option<String>,
 }
 
 /// iOS の拡張 1 つのビルドの入力（宣言の `ios.extensions` の 1 件）。
@@ -1548,6 +1566,7 @@ fn generate_parts(
             ios_bundle_id: cfg.ios.bundle_id,
             macos_bundle_id: cfg.macos.bundle_id,
             ios_extensions,
+            ios_icon: cfg.ios.icon,
         },
         dir,
     ))
