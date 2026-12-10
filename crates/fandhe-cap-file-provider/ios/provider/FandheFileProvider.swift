@@ -12,9 +12,9 @@ enum Rules {
     static let maxIdLen = 64
     static let maxIdTries = 8
 
-    /// Rust `validate_name` と同じ表。空・先頭 "."（"."・".." を含む）・"/"・制御文字（NUL を含む）・255 バイト超を拒否する。
+    /// Rust `validate_name` と同じ表（先頭の "." は書記素でなくバイトで見る）。空・先頭 "."（"."・".." を含む）・"/"・制御文字（NUL を含む）・255 バイト超を拒否する。
     static func validName(_ n: String) -> Bool {
-        !n.isEmpty && !n.hasPrefix(".") && n.utf8.count <= maxNameBytes
+        !n.isEmpty && n.utf8.first != 0x2E && n.utf8.count <= maxNameBytes
             && !n.unicodeScalars.contains { $0 == "/" || $0.properties.generalCategory == .control }
     }
 
@@ -353,7 +353,7 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
         do {
             let type = itemTemplate.contentType ?? .data
             guard itemTemplate.parentItemIdentifier == .rootContainer,
-                  !type.conforms(to: .folder), !type.conforms(to: .symbolicLink)
+                  !type.conforms(to: .directory), !type.conforms(to: .symbolicLink)
             else { throw Failure.rejected }
             completionHandler(Item(try store.create(name: itemTemplate.filename, from: url)), [], false, nil)
         } catch {
