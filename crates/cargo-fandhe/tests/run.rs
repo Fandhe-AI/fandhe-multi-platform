@@ -3072,6 +3072,41 @@ fn ios_extensions_are_built_only_for_apps_that_select_them() {
 }
 
 #[test]
+fn ios_extension_info_plist_must_match_what_is_bundled() {
+    // eject で確定値にした値が、同梱する実行体名・bundle id・コンパイル時の最小 OS と食い違えば組み立て前に止める。
+    let build = opts(Action::Build, Os::Ios, false);
+    let base = ios_ext_app("ios-ext-plist", true);
+    let key = "ios/extensions/W/Info.plist";
+    let gen = base.apple_gen.as_ref().expect("生成済み")[key].clone();
+    for (from, to, name) in [
+        ("$(EXECUTABLE_NAME)", "Other", "CFBundleExecutable"),
+        (
+            "$(PRODUCT_BUNDLE_IDENTIFIER)",
+            "com.example.other",
+            "CFBundleIdentifier",
+        ),
+        (
+            "<dict>",
+            "<dict>\n\t<key>MinimumOSVersion</key>\n\t<string>16.0</string>",
+            "MinimumOSVersion",
+        ),
+    ] {
+        assert!(gen.contains(from), "{from}: {gen}");
+        let mut app = base.clone();
+        app.apple_gen
+            .as_mut()
+            .expect("生成済み")
+            .insert(key.into(), gen.replacen(from, to, 1));
+        let p = errs(prepare(&app, &build, &ienv()));
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            p[0].contains(name) && p[0].contains("eject/ios/extensions/W/Info.plist"),
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
 fn ios_device_build_leaves_extensions_out_with_a_note() {
     let app = gallery_device();
     let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");

@@ -704,7 +704,30 @@ pub(super) fn prepare(
                         .ok()
                 });
             match simulator_extension_info_plist(body, e, b, p) {
-                Ok(ext_plist) => exts.push((e, ext_plist, ents)),
+                Ok(ext_plist) => {
+                    // 同梱する実行体名・bundle id・swiftc の -target の最小 OS と食い違うと拡張を起動できない。
+                    let found = info_plist_problems(
+                        &ext_plist,
+                        &format!("ios/extensions/{}", e.name),
+                        &[
+                            (
+                                "CFBundleIdentifier",
+                                "本体の bundle-id と bundle-suffix",
+                                &ext_bundle,
+                            ),
+                            ("CFBundleExecutable", "拡張の名前", &e.name),
+                            (
+                                "MinimumOSVersion",
+                                "宣言の deployment-target",
+                                &e.deployment_target,
+                            ),
+                        ],
+                    );
+                    if found.is_empty() {
+                        exts.push((e, ext_plist, ents));
+                    }
+                    problems.extend(found);
+                }
                 Err(x) => problems.push(x),
             }
         }

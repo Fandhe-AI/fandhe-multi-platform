@@ -126,7 +126,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   XML だけで通ることを確かめました
 - 拡張（gen の `ios/extensions/<name>/`）は、宣言の `sources` の `.swift` を `xcrun swiftc` で app-extension としてリンクし（入口 `_NSExtensionMain`）、
   `PlugIns/<name>.appex` に入れます。Info.plist の `$(…)` は本体の bundle id・版で解き、entitlements は本体と同じく実行体へ埋めます。
-  ad-hoc 署名は拡張 → 本体の順です（`--deep` は使いません）。到達した機能の拡張だけが入り、選ばなかった機能の拡張は出ません
+  ad-hoc 署名は拡張 → 本体の順です（`--deep` は使いません）。到達した機能の拡張だけが入り、選ばなかった機能の拡張は出ません。
+  解いた後の `CFBundleExecutable`・`CFBundleIdentifier`・`MinimumOSVersion` が、拡張の名前・`<bundle-id>.<bundle-suffix>`・
+  宣言の `deployment-target`（swiftc の `-target`）と違えば、本体と同じく組み立て前に止めます（eject した Info.plist で起きる）
 - run は起動中の iOS シミュレータのうち、iOS が 17.0 以上のものがちょうど 1 台のときだけ進みます。0 台・複数台・古いものだけなら、端末名と直し方を出して止めます。
   シミュレータは自動で起動しません（Android のエミュレータと同じ）
 - 環境変数 `FANDHE_IOS_SIMULATOR`（端末名か UDID）があれば、起動中のシミュレータからそれに当たる 1 台を選びます（Android の `ANDROID_SERIAL` と同じ考え）。
