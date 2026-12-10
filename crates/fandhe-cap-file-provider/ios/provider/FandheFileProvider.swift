@@ -363,7 +363,9 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
     }
 
     /// 中身と更新日時の書き換えだけを受ける。名前の変更・移動は拒否する。
-    /// ほかの属性は保存せず、未処理として `remainingFields` で返す（済んだことにしない）。
+    /// 実際に書いたフィールドだけを済みとし、ほかは `remainingFields` で返す（済んだことにしない）。
+    /// - `.contents` なのに中身の URL が無いときは書けないので `writeFailed`
+    /// - 更新日時が nil のときは保存せず、未処理として残す
     func modifyItem(
         _ item: NSFileProviderItem, baseVersion version: NSFileProviderItemVersion, changedFields: NSFileProviderItemFields,
         contents newContents: URL?, options: NSFileProviderModifyItemOptions = [], request: NSFileProviderRequest,
@@ -375,14 +377,17 @@ final class FandheFileProviderExtension: NSObject, NSFileProviderReplicatedExten
                 || (changedFields.contains(.parentItemIdentifier) && item.parentItemIdentifier != .rootContainer) {
                 throw Failure.rejected
             }
-            if changedFields.contains(.contents), let newContents {
+            var done: NSFileProviderItemFields = [.filename, .parentItemIdentifier]
+            if changedFields.contains(.contents) {
+                guard let newContents else { throw Failure.writeFailed }
                 try store.replace(d, from: newContents)
+                done.insert(.contents)
             }
             if changedFields.contains(.contentModificationDate), let date = item.contentModificationDate ?? nil {
                 try store.touch(d, date)
+                done.insert(.contentModificationDate)
             }
             d = try store.lookup(item.itemIdentifier)
-            let done: NSFileProviderItemFields = [.contents, .filename, .parentItemIdentifier, .contentModificationDate]
             completionHandler(Item(d), changedFields.subtracting(done), false, nil)
         } catch {
             completionHandler(nil, [], false, Failure.clean(error, Failure.writeFailed))
