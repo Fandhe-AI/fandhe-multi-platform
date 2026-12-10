@@ -392,6 +392,13 @@ impl AppConfig {
                 errs.push(format!("fandhe-app.{key}: `{p}` はドット区切り（2 セグメント以上）の英数字とハイフンにし、各セグメントは英数字で始めてください"));
             }
         }
+        // gen が `iCloud.` を付けるため、付けて書くと `iCloud.iCloud.…` になる。
+        if let Some(p) = cfg.icloud_container_prefix.as_ref().filter(|p| {
+            p.get(..7)
+                .is_some_and(|h| h.eq_ignore_ascii_case("iCloud."))
+        }) {
+            errs.push(format!("fandhe-app.icloud-container-prefix: `{p}` から先頭の `iCloud.` を外してください（gen が付けます）"));
+        }
         if let Some(b) = &cfg.ios.bundle_id {
             if !is_reverse_dns(b) {
                 errs.push(format!("fandhe-app.ios.bundle-id: `{b}` はドット区切り（2 セグメント以上）の英数字とハイフンにし、各セグメントは英数字で始めてください"));
@@ -2196,6 +2203,14 @@ mod tests {
             &json!({"ios": {"bundle-id": "com.my-app.2nd-"}, "app-group-prefix": "com.a-b"})
         )
         .is_ok());
+        // `iCloud.` 始まりは大小を問わず案内つきで拒否し、途中の `icloud` は通す。
+        for p in ["iCloud.com.x", "icloud.com.x"] {
+            let e = AppConfig::parse(&json!({"icloud-container-prefix": p}))
+                .expect_err("拒否されるはず")
+                .join("\n");
+            assert!(e.contains("`iCloud.` を外して"), "{p}: {e}");
+        }
+        assert!(AppConfig::parse(&json!({"icloud-container-prefix": "com.icloud"})).is_ok());
     }
 
     #[test]

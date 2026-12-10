@@ -3,14 +3,12 @@
 //! 呼んで `CompletionSender` 経由で結果を返す（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
 //! `fn(&S, &CompletionSender<S>)` として呼ばれる契約）。契約の SSOT は `crate::contract`。
 //!
-//! どの OS も実装前で `UnsupportedCloudDb` を返す（ダミーの成功実装へは倒さない）。
+//! iOS は `crate::ios`、ほかの OS は `UnsupportedCloudDb` を返す（ダミーの成功実装へは倒さない）。
 //! 完了は世代照合つきで画面状態へ入れる（古い世代は捨てられる）。
 
 use std::sync::Arc;
 
-use crate::contract::{
-    AccountIssue, CloudDb, CloudDbError, OP_TIMEOUT, UnsupportedCloudDb, validate_text,
-};
+use crate::contract::{AccountIssue, CloudDb, CloudDbError, OP_TIMEOUT, validate_text};
 use fandhe_core::screens::cloud_db_sync_note::{
     CloudDbNoteState, Failure, Op, Outcome, finish, mark_running, take_request,
 };
@@ -23,7 +21,16 @@ pub fn platform_cloud_db_sync() -> Arc<dyn CloudDb> {
     use std::sync::OnceLock;
     static INSTANCE: OnceLock<Arc<dyn CloudDb>> = OnceLock::new();
     INSTANCE
-        .get_or_init(|| Arc::new(UnsupportedCloudDb))
+        .get_or_init(|| {
+            #[cfg(target_os = "ios")]
+            {
+                crate::ios::implementation()
+            }
+            #[cfg(not(target_os = "ios"))]
+            {
+                Arc::new(crate::contract::UnsupportedCloudDb)
+            }
+        })
         .clone()
 }
 

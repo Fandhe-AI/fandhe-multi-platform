@@ -283,7 +283,7 @@ accept = { "text/plain" = [".txt"] }
 ```toml
 [package.metadata.fandhe-app]
 app-group-prefix = "com.example"            # app-groups を使う機能があるときだけ必須
-icloud-container-prefix = "com.example"     # icloud-containers を使う機能があるときだけ必須
+icloud-container-prefix = "com.example"     # icloud-containers を使う機能があるときだけ必須。`iCloud.` は付けない
 [package.metadata.fandhe-app.ios.usage-descriptions]
 NSCameraUsageDescription = "撮影に使います"  # 有効な機能が要求するキーは必須。既定値は持たない
 [package.metadata.fandhe-app.macos.usage-descriptions]

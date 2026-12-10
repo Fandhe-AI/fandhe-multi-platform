@@ -40,6 +40,7 @@ path = "src/main.rs"
 # 生成したものだけを使う（#1194）。macOS は `build.rs` が生成して実行体へ埋め込む。
 [package.metadata.fandhe-app]
 app-group-prefix = "com.fandhe"
+icloud-container-prefix = "com.fandhe"
 
 # Android の applicationId。`cargo fandhe run|build --os android` が殻の Gradle へ渡す（platforms/android と同じ値）。
 [package.metadata.fandhe-app.android]

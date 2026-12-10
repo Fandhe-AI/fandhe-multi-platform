@@ -12,10 +12,22 @@ repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 fandhe-core = { workspace = true }
 # 完了通知の送り口（CompletionSender）・再描画。egui には依存しない。
 fandhe-runtime = { workspace = true }
+thiserror = { workspace = true }
 
-# 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
+[build-dependencies]
+# iOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
+# 機能宣言（capability-declaration.md）。`cargo fandhe check` が現行の設定と突き合わせる。
 [package.metadata.fandhe]
 id = "cloud-db-sync"
+
+# CloudKit のプライベートデータベース。コンテナ ID はアプリの持ち物なので記号名で宣言し、gen が
+# `iCloud.<icloud-container-prefix>.cloud-db` へ展開する（App ID にも iCloud〔CloudKit〕とそのコンテナが要る）。
+[package.metadata.fandhe.ios]
+frameworks = ["CloudKit"]
+entitlements = { "com.apple.developer.icloud-services" = ["CloudKit"] }
+icloud-containers = ["cloud-db"]
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]

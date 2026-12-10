@@ -146,6 +146,7 @@ pub fn save(state: &mut CloudDbNoteState) {
     let text = state.input.trim();
     if text.is_empty() {
         state.status = EMPTY_INPUT_STATUS.to_string();
+        state.error = String::new();
         return;
     }
     let text = text.to_string();
@@ -255,13 +256,16 @@ mod tests {
         };
         save(&mut s);
         assert_eq!(take_request(&s), Some((1, Op::Save("メモ".into()))));
+        // 前の失敗の文言は残さない。
         let mut s = CloudDbNoteState {
             input: " ".into(),
+            error: "前の失敗".into(),
             ..Default::default()
         };
         save(&mut s);
         assert_eq!(take_request(&s), None);
         assert_eq!(s.status, EMPTY_INPUT_STATUS);
+        assert_eq!(s.error, "");
     }
 
     #[test]

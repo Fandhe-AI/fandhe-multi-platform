@@ -672,6 +672,10 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
   cargo fandhe run --os ios --device
   ```
 
+- iCloud のデータベース同期（`cloud-db-sync`）を選んだアプリは、`[package.metadata.fandhe-app]` に `icloud-container-prefix`
+  （`iCloud.` を除いた形。例 `com.example`）を書きます。App ID に iCloud（CloudKit）とコンテナ
+  `iCloud.<icloud-container-prefix>.cloud-db` を割り当ててからプロファイルを作ります。無ければ組み立て前に止まります
+
 ## 9. 配布物を作る
 
 | OS | 作り方 | 状態 |
