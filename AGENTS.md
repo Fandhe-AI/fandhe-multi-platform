@@ -104,7 +104,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   チェックサム検証」パターンからの逸脱、検証をスキップする経路の追加: **P1**
 - **GitHub Actions の SHA 固定解除**: `uses:` の `@main`・`@vN` 等ミュータブル参照
   への変更、無検証の SHA バンプ: **P1**
-- **self-hosted runner（ai-review の review ジョブ。codex・antigravity と、gate の外の local LLM）の fork 経路**:
+- **self-hosted runner（ai-review の review ジョブ。codex・antigravity と local LLM）の fork 経路**:
   fork からの pull_request で review 用 self-hosted runner 上に untrusted コードが到達するトリガー・
   permissions 設計。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の
   承認ポリシーで止める（[ci.md](.claude/rules/ci.md) の fork 対策方針）: **P0**
@@ -208,7 +208,7 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （非公開・アーカイブ）の Issue 番号で、新リポの Issue を指さない。番号を根拠に新リポの
   Issue を参照・引用しない。
 - **CI 規約（[ci.md](.claude/rules/ci.md)）**: GitHub ホスト（`ubuntu-latest`）が原則。
-  self-hosted は ai-review の reusable workflow の review ジョブ（codex・antigravity と、gate の外の local LLM）のみ
+  self-hosted は ai-review の reusable workflow の review ジョブ（codex・antigravity と local LLM）のみ
   （review ジョブの例外とは別枠で、軽量の job〔条件は Fandhe-AI/actions の `docs/runner-policy.md` §3〕の
   単独のラベル `runs-on: gha-light-public` は可。承認済み 2026-12-10。`self-hosted` などほかのセルフホストのラベルは禁止のまま）
   （それ以外のジョブを self-hosted に戻す変更は
