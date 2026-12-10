@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### iCloud のキー値同期の機能 crate を足す（#154）
+
+#### 追加
+
+- feature `cloud-kv-sync`（`fandhe-cap-cloud-kv-sync`）。契約 `CloudKvSync` は 1 キーの文字列の書き込み・読み出しと、
+  他の端末からの変更の通知（理由と変わったキー）を持つ。今はどの OS も `Unsupported` を返す
+
 ### 年齢区分の確認の機能 crate を足す（#1218）
 
 #### 追加
