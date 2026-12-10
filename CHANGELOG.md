@@ -13,6 +13,16 @@
 
 ## [Unreleased]
 
+### Android の debug ビルドで入力欄に触れても落ちない（#1999）
+
+#### 修正
+
+- `cargo fandhe run|build --os android` が生成する MainActivity は、`onCreate` で入力欄の状態を空で 1 回流す。
+  android-activity 0.6.1 は IME の状態が届く前の文字列を NULL のまま読み、debug では入力欄に触れた最初の
+  フレームでアプリが abort していた（release も同じ読み出しで、未定義動作が隠れていただけ）。
+  MainActivity を自分で書くアプリは、`super.onCreate` の直後に同じ 1 行
+  `stateChanged(new State("", 0, 0, -1, -1), false);` を足す
+
 ### Android の release で入力欄の文字列を logcat に出さない（#2003）
 
 #### 修正

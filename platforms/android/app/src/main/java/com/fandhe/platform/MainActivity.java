@@ -97,9 +97,13 @@ public class MainActivity extends GameActivity {
         });
     }
 
+    // 入力欄の状態を空で 1 回流し、GameTextInput の文字列を NULL でなくする。IME の状態が届くまで NULL のままだと、
+    // android-activity 0.6.1 の `text_input_state()` が NULL を slice にして UB になる（fandhe の poll_soft_keyboard が読む）。
+    // 描画の最初のフレームはこの後の surfaceCreated より後なので、Rust が読むのは必ずこの後。殻の MainActivity も同じ。
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        stateChanged(new com.google.androidgamesdk.gametextinput.State("", 0, 0, -1, -1), false);
         installAccessibilityOffGuard();
     }
 
