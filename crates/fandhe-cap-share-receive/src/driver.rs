@@ -76,8 +76,7 @@ fn drive(
                 let _ = sender.send(Box::new(apply_unsupported));
             }
         }
-        // 受け口の読み取りが他の理由で失敗する実装は現時点に無い。来た場合は成功を
-        // 装わず、状態を変えずに次回へ回す。
+        // 受け口を読めない（iOS の `Unavailable`）。成功を装わず、状態を変えずに次回へ回す。
         Err(_) => sender.request_repaint_after(POLL_INTERVAL),
     }
 }

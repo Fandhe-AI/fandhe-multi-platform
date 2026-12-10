@@ -3,6 +3,7 @@
 /// - 名前: `<受信時刻 ms の 16 桁>-<UUID>.txt`。原子的に書く（本体は名前順に読み、`.` 始まりの一時ファイルは読まない）
 /// - 上限（`MAX_TEXT_BYTES`）を超える本文は上限 + 1 バイトで切って置き、本体が上限超過の拒否に数える
 /// - 取れなかったときは空のファイルを置き、本体が拒否に数える
+/// - 置けなかった（コンテナの取得・作成・書き込みの失敗）ときは完了させず、エラーで閉じる（共有元に失敗が見える）
 /// - 本文はログへ出さない
 import UIKit
 import UniformTypeIdentifiers
@@ -17,8 +18,12 @@ final class FandheShareViewController: UIViewController {
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         Self.sharedData(items.flatMap { $0.attachments ?? [] }) { data in
             DispatchQueue.main.async {
-                Self.store(data.prefix(Self.limit))
-                self.extensionContext?.completeRequest(returningItems: nil)
+                do {
+                    try Self.store(data.prefix(Self.limit))
+                    self.extensionContext?.completeRequest(returningItems: nil)
+                } catch {
+                    self.extensionContext?.cancelRequest(withError: error)
+                }
             }
         }
     }
@@ -45,15 +50,15 @@ final class FandheShareViewController: UIViewController {
     }
 
     /// App Group の ID は Info.plist の `FandheAppGroups`（`cargo fandhe gen` が出す）から引く。
-    private static func store(_ data: Data) {
+    private static func store(_ data: Data) throws {
         guard
             let id = (Bundle.main.object(forInfoDictionaryKey: "FandheAppGroups") as? [String: String])?["share"],
             let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)
-        else { return }
+        else { throw CocoaError(.fileNoSuchFile) }
         let dir = root.appendingPathComponent("share-receive", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let ms = UInt64(max(Date().timeIntervalSince1970, 0) * 1000)
         let name = String(format: "%016llu-%@.txt", ms, UUID().uuidString)
-        try? data.write(to: dir.appendingPathComponent(name), options: .atomic)
+        try data.write(to: dir.appendingPathComponent(name), options: .atomic)
     }
 }

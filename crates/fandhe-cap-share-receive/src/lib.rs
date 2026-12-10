@@ -26,7 +26,7 @@
 //!
 //! - **結果は 3 種**: 受理（[`ShareSnapshot::last`] が更新される）、拒否（[`ShareSnapshot::rejected`]
 //!   と [`ShareSnapshot::seq`] だけが増え、`last` は変わらない）、未受信（`last == None`。通常の
-//!   起動であり失敗ではない）。非対応 OS は `Err(Unsupported)`
+//!   起動であり失敗ではない）。非対応 OS は `Err(Unsupported)`、受け口を読めないときは `Err(Unavailable)`
 //! - **キャンセル・正常終了・失敗の三値**（`device-bridge-contracts.md` 10）: 受信は OS からの
 //!   push で、利用者のキャンセル操作も権限ダイアログも無い。検査で弾いたものは失敗ではなく
 //!   件数として報告し、弾いた中身は保持も表示もしない
@@ -45,7 +45,10 @@
 //!   `NSApp.servicesProvider`。`.app` 化して LaunchServices に登録した場合だけ届く
 //! - Android: `ACTION_SEND` + `EXTRA_TEXT`
 //! - iOS: Share Extension が App Group の共有コンテナに置き、本体がポーリングで読む（宣言は `ios.app-groups` と
-//!   `ios.extensions`。拡張は本体を開けないため、利用者が本体へ戻ったときに届く）
+//!   `ios.extensions`。拡張は本体を開けないため、利用者が本体へ戻ったときに届く）。配送の契約は次のとおり
+//!   - 直列化: 本体の読み取り（列挙・読み取り・削除・受理）はプロセス内で 1 つずつ。名前順（受信時刻順）に受ける
+//!   - 保存の失敗: 拡張はコンテナの取得・作成・書き込みに失敗したら共有を完了させず、エラーで閉じる（共有元に失敗が見える）
+//!   - 読み取りの失敗: 本体は `Err(Unavailable)` を返し、読めなかったファイルから先を残して次回に読み直す
 //! - Web: manifest の `share_target`（GET）。宣言は本 crate の `web.manifest`。下の「Web（wasm32）」
 //!
 //! # Web（wasm32）
@@ -123,6 +126,9 @@ pub enum ShareReceiveError {
     /// 現在のプラットフォームでは共有の受け取りを提供できない。
     #[error("このプラットフォームでは共有の受け取りは未対応です")]
     Unsupported,
+    /// 受け口を読めない（iOS の共有コンテナの列挙・読み取り・削除の失敗）。未受信とは区別する。
+    #[error("共有の受け口を読めません")]
+    Unavailable,
 }
 
 /// 受信時刻（UNIX ms）。エポック前なら 0。表示用の壁時計で、経過時間の計測には使わない。
