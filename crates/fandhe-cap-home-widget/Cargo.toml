@@ -44,11 +44,10 @@ entitlements = { "com.apple.security.app-sandbox" = true }
 info-plist = { FandheAppGroupIdentifier = "$(TeamIdentifierPrefix)com.fandhe.widget", NSExtension = { NSExtensionPointIdentifier = "com.apple.widgetkit-extension" } }
 
 # iOS: アプリ本体は App Group コンテナへ保存し、WidgetKit へ再描画を頼む（`src/ios.rs`）。
-# App Group ID は `app-group-prefix` が `com.fandhe` のときの値（macOS と同じく Info.plist に確定値で書く）。
+# App Group ID は書かない。本体・拡張とも gen が Info.plist に出す `FandheAppGroups.widget` から引く。
 [package.metadata.fandhe.ios]
 frameworks = ["WidgetKit"]
 app-groups = ["widget"]
-info-plist = { FandheAppGroupIdentifier = "group.com.fandhe.widget" }
 
 [[package.metadata.fandhe.ios.extensions]]
 name = "FandheTextWidget"
@@ -57,7 +56,7 @@ deployment-target = "17.0"
 sources = ["apple/widget", "ios/widget"]
 frameworks = ["WidgetKit", "SwiftUI"]
 app-groups = ["widget"]
-info-plist = { FandheAppGroupIdentifier = "group.com.fandhe.widget", NSExtension = { NSExtensionPointIdentifier = "com.apple.widgetkit-extension" } }
+info-plist = { NSExtension = { NSExtensionPointIdentifier = "com.apple.widgetkit-extension" } }
 
 [package.metadata.fandhe.android]
 java = ["android/java"]
