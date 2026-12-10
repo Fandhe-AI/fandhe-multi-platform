@@ -383,6 +383,16 @@ fn plan(
             .collect()
     };
     let keystore = env.android.keystore.as_ref().filter(|_| opts.release);
+    // submit の殻は bundle の段でも `play {}` が鍵のパスを読むため、どちらの段にも渡す。
+    let play = env
+        .android
+        .play_credentials
+        .as_ref()
+        .filter(|_| opts.publish);
+    let key_paths = paths(&[
+        ("FANDHE_ANDROID_KEYSTORE", keystore),
+        (PLAY_CREDENTIALS, play),
+    ]);
     let gradle = |stage, task: &str, env_paths| Step {
         stage,
         program: gradle_cmd(env.host).into(),
@@ -394,11 +404,7 @@ fn plan(
         ],
         env: env_paths,
     };
-    ops.push(Op::Spawn(gradle(
-        "gradle",
-        task,
-        paths(&[("FANDHE_ANDROID_KEYSTORE", keystore)]),
-    )));
+    ops.push(Op::Spawn(gradle("gradle", task, key_paths.clone())));
     let artifact = dir.join(artifact);
     ops.push(Op::Say(format!("Android の成果物: {}", artifact.display())));
     if opts.publish {
@@ -407,10 +413,7 @@ fn plan(
         ops.push(Op::Sealed(Box::new(Op::Spawn(gradle(
             "play",
             ":app:publishReleaseBundle",
-            paths(&[
-                ("FANDHE_ANDROID_KEYSTORE", keystore),
-                (PLAY_CREDENTIALS, env.android.play_credentials.as_ref()),
-            ]),
+            key_paths,
         )))));
     }
     if let (Action::Run, Ok(serial)) = (opts.action, env.android.chosen()) {

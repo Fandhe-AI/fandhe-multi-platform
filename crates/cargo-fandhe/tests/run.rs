@@ -4098,7 +4098,8 @@ fn android_submit_adds_play_publisher_only_to_the_submit_shell() {
         assert!(app_gradle.contains(want), "{want}");
     }
     assert!(!app_gradle.contains(PLAY_KEY), "鍵のパスは殻に書かない");
-    // bundle を作る段はそのまま見せ、送る段だけ出力を捨てる。鍵のパスは絶対パスで環境変数として渡す。
+    // bundle を作る段はそのまま見せ、送る段だけ出力を捨てる。
+    // 鍵のパスはどちらの段にも絶対パスの環境変数で渡す（殻の `play {}` は bundle の段でも読む）。
     let steps = spawns(&ops);
     let (bundle, play) = (steps[steps.len() - 2], steps[steps.len() - 1]);
     assert_eq!(
@@ -4110,18 +4111,18 @@ fn android_submit_adds_play_publisher_only_to_the_submit_shell() {
         ("play", ":app:publishReleaseBundle")
     );
     assert!(matches!(ops.iter().rev().nth(1), Some(Op::Sealed(_))));
-    let env: Vec<_> = play
-        .env
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.to_str().unwrap_or_default()))
-        .collect();
-    assert_eq!(
-        env,
-        [
-            ("FANDHE_ANDROID_KEYSTORE", KEYSTORE),
-            (PLAY_CREDENTIALS, PLAY_KEY)
-        ]
-    );
+    let env_of = |s: &Step| -> Vec<(String, String)> {
+        s.env
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect()
+    };
+    let want = vec![
+        ("FANDHE_ANDROID_KEYSTORE".to_string(), KEYSTORE.to_string()),
+        (PLAY_CREDENTIALS.to_string(), PLAY_KEY.to_string()),
+    ];
+    assert_eq!(env_of(bundle), want);
+    assert_eq!(env_of(play), want);
     let shown: Vec<String> = ops.iter().map(submit_describe).collect();
     assert!(shown.iter().all(|l| !l.contains(PLAY_KEY)), "{shown:?}");
     // build の殻には足さない（run・build はプラグインを取りに行かない）。
@@ -4129,4 +4130,10 @@ fn android_submit_adds_play_publisher_only_to_the_submit_shell() {
     assert!(!written(&built, "build.gradle.kts", &sh).contains("triplet"));
     assert!(!written(&built, "app/build.gradle.kts", &sh).contains("triplet"));
     assert!(spawns(&built).iter().all(|s| s.stage != "play"));
+    // build は Play の鍵のパスを渡さない（送らないため）。
+    let gradle = spawns(&built)
+        .into_iter()
+        .find(|s| s.stage == "gradle")
+        .expect("ある");
+    assert_eq!(env_of(gradle), want[..1]);
 }
