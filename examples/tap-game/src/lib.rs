@@ -14,7 +14,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fandhe::app::{CompletionSender, ProxyApp, ProxyAppDyn};
-use fandhe::app_lifecycle::{platform_app_lifecycle, LifecycleEvent, Signal, SubscriptionGuard};
+use fandhe::app_lifecycle::{
+    platform_app_lifecycle, AppLifecycleError, LifecycleEvent, Signal, SubscriptionGuard,
+};
 use fandhe::haptics::{platform_haptics, HapticsError};
 use fandhe::local_storage_kv::platform_local_storage_kv;
 use fandhe::{egui, Axis, Node, Screen, WidgetId};
@@ -25,6 +27,8 @@ use rules::{decode_best, encode_best, Round, CELLS, COLUMNS};
 const BEST_KEY: &str = "tap-game.best";
 /// 残り時間の表示を進める間隔。
 const TICK: Duration = Duration::from_millis(100);
+/// 購読に失敗しているとき、これより空いたフレームの間は背面にいたとみなして時間に足さない。
+const MAX_GAP: Duration = Duration::from_secs(1);
 /// 的のマスの印。空きのマスは同じ幅の空白にして、マスの大きさをそろえる。
 const MARK: &str = "■";
 const EMPTY: &str = "\u{3000}";
@@ -42,7 +46,19 @@ enum Lifecycle {
     NotStarted,
     /// 購読中。drop で OS の購読を解く。
     Listening(#[allow(dead_code)] Box<dyn SubscriptionGuard>),
-    Unavailable,
+    /// この OS に通知が無い。
+    Unsupported,
+    /// 購読の開始・継続に失敗した。背面へ移っても止められないため、[`MAX_GAP`] を超える間を足さない。
+    Failed,
+}
+
+/// 保存した最高点の読み取りの状態。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BestRead {
+    Unread,
+    Loaded,
+    /// 読めなかった。保存すると記録を消しうるため、読めるまで書かない。回の始まり・終わりで読み直す。
+    Failed,
 }
 
 /// アプリの状態。端末機能への要求は印（`*_pending`）で立て、effect が処理して下ろす。
@@ -50,7 +66,7 @@ pub struct Game {
     phase: Phase,
     round: Round,
     best: u32,
-    best_loaded: bool,
+    best_read: BestRead,
     save_pending: bool,
     save_failed: bool,
     buzz_pending: bool,
@@ -67,7 +83,7 @@ impl Game {
             phase: Phase::Title,
             round: Round::new(seed),
             best: 0,
-            best_loaded: false,
+            best_read: BestRead::Unread,
             save_pending: false,
             save_failed: false,
             buzz_pending: false,
@@ -97,6 +113,29 @@ pub fn start(s: &mut Game) {
     s.round = Round::new(s.seed);
     s.phase = Phase::Playing;
     s.last_tick = None;
+    retry_best_read(s);
+}
+
+fn retry_best_read(s: &mut Game) {
+    if s.best_read == BestRead::Failed {
+        s.best_read = BestRead::Unread;
+    }
+}
+
+/// 最高点を読んだ結果を反映する。`None` は読み取りの失敗（未保存は `Some(0)`）。
+fn apply_best_read(s: &mut Game, stored: Option<u32>) {
+    match stored {
+        Some(best) => {
+            s.best_read = BestRead::Loaded;
+            s.best = s.best.max(best);
+        }
+        None => s.best_read = BestRead::Failed,
+    }
+}
+
+/// 保存してよいか。読めていない記録を上書きしない。
+fn can_save(s: &Game) -> bool {
+    s.save_pending && s.best_read == BestRead::Loaded
 }
 
 /// プレイ中なら止める。
@@ -127,12 +166,16 @@ pub fn tick(s: &mut Game, now: Instant) {
         return;
     }
     if let Some(last) = s.last_tick {
-        s.round.advance(now.saturating_duration_since(last));
+        let dt = now.saturating_duration_since(last);
+        if !(matches!(s.lifecycle, Lifecycle::Failed) && dt > MAX_GAP) {
+            s.round.advance(dt);
+        }
     }
     s.last_tick = Some(now);
     if s.round.is_over() {
         s.phase = Phase::Result;
         s.last_tick = None;
+        retry_best_read(s);
         if s.round.score() > s.best {
             s.best = s.round.score();
             s.save_pending = true;
@@ -156,8 +199,13 @@ fn best_line(s: &Game) -> String {
     format!("最高 {}", s.best)
 }
 
-fn save_error(_: &Game) -> String {
-    "最高点を保存できません".to_string()
+fn storage_error(s: &Game) -> String {
+    if s.best_read == BestRead::Failed {
+        "最高点を読み込めません"
+    } else {
+        "最高点を保存できません"
+    }
+    .to_string()
 }
 
 /// 段ごとの画面。
@@ -177,8 +225,8 @@ pub fn screen(s: &Game) -> Screen<Game> {
         Phase::Result => {
             let screen = Screen::new(format!("{} 点", s.round.score())).dynamic_text(best_line);
             // 空の行で余白がずれないよう、失敗したときだけ置く。
-            let screen = if s.save_failed {
-                screen.error_text(save_error)
+            let screen = if s.save_failed || s.best_read == BestRead::Failed {
+                screen.error_text(storage_error)
             } else {
                 screen
             };
@@ -190,20 +238,21 @@ pub fn screen(s: &Game) -> Screen<Game> {
 fn effect(s: &Game, tx: &CompletionSender<Game>) {
     if matches!(s.lifecycle, Lifecycle::NotStarted) {
         let lifecycle = listen(tx);
-        let _ = tx.send(Box::new(move |s: &mut Game| s.lifecycle = lifecycle));
-    }
-    if !s.best_loaded {
-        // 読めないときは 0 から始める（保存し直せば直る）。
-        let best = platform_local_storage_kv()
-            .ok()
-            .and_then(|kv| kv.read(BEST_KEY).ok().flatten());
-        let best = decode_best(best.as_deref());
         let _ = tx.send(Box::new(move |s: &mut Game| {
-            s.best_loaded = true;
-            s.best = s.best.max(best);
+            // 先に届いた Signal::Failed を上書きしない。
+            if matches!(s.lifecycle, Lifecycle::NotStarted) {
+                s.lifecycle = lifecycle;
+            }
         }));
     }
-    if s.save_pending {
+    if s.best_read == BestRead::Unread {
+        let stored = platform_local_storage_kv()
+            .ok()
+            .and_then(|kv| kv.read(BEST_KEY).ok())
+            .map(|bytes| decode_best(bytes.as_deref()));
+        let _ = tx.send(Box::new(move |s: &mut Game| apply_best_read(s, stored)));
+    }
+    if can_save(s) {
         let saved = platform_local_storage_kv()
             .is_ok_and(|kv| kv.write(BEST_KEY, &encode_best(s.best)).is_ok());
         let _ = tx.send(Box::new(move |s: &mut Game| {
@@ -234,17 +283,23 @@ fn effect(s: &Game, tx: &CompletionSender<Game>) {
 /// 背面へ移る・操作の対象でなくなったら [`pause`] を積む購読を始める。
 fn listen(tx: &CompletionSender<Game>) -> Lifecycle {
     let tx = tx.clone();
-    let on_signal = Arc::new(move |signal: Signal| {
-        if matches!(
-            signal,
-            Signal::Event(LifecycleEvent::Hidden | LifecycleEvent::Deactivated)
-        ) {
+    let on_signal = Arc::new(move |signal: Signal| match signal {
+        Signal::Event(LifecycleEvent::Hidden | LifecycleEvent::Deactivated) => {
             let _ = tx.send(Box::new(pause));
         }
+        Signal::Failed => {
+            eprintln!("app-lifecycle: 通知元が失われた");
+            let _ = tx.send(Box::new(|s: &mut Game| s.lifecycle = Lifecycle::Failed));
+        }
+        Signal::Event(_) => {}
     });
     match platform_app_lifecycle().start(on_signal) {
         Ok(guard) => Lifecycle::Listening(guard),
-        Err(_) => Lifecycle::Unavailable,
+        Err(AppLifecycleError::Unsupported(_)) => Lifecycle::Unsupported,
+        Err(e) => {
+            eprintln!("app-lifecycle: {e}");
+            Lifecycle::Failed
+        }
     }
 }
 
@@ -373,5 +428,51 @@ mod tests {
         assert_eq!(s.phase(), Phase::Result);
         assert_eq!(s.best, 5);
         assert!(!s.save_pending);
+    }
+
+    #[test]
+    fn unreadable_best_is_not_overwritten_until_read() {
+        let mut s = Game::new(3);
+        apply_best_read(&mut s, None);
+        start(&mut s);
+        let hit = s.round().target();
+        tap(&mut s, (hit / COLUMNS, hit % COLUMNS));
+        let t0 = Instant::now();
+        tick(&mut s, t0);
+        tick(&mut s, t0 + rules::ROUND);
+        assert_eq!(s.phase(), Phase::Result);
+        assert!(s.save_pending);
+        // 読めていないので書かず、終わりで読み直しを立てる。
+        assert!(!can_save(&s));
+        assert_eq!(s.best_read, BestRead::Unread);
+        apply_best_read(&mut s, Some(10));
+        assert_eq!(s.best, 10);
+        assert!(can_save(&s));
+    }
+
+    #[test]
+    fn failed_read_shows_error() {
+        let mut s = Game::new(3);
+        s.phase = Phase::Result;
+        apply_best_read(&mut s, None);
+        assert!(lines(&s)
+            .iter()
+            .any(|l| l.contains("最高点を読み込めません")));
+    }
+
+    #[test]
+    fn long_gap_is_dropped_only_when_lifecycle_failed() {
+        for (lifecycle, left) in [(Lifecycle::Failed, 29), (Lifecycle::Unsupported, 0)] {
+            let mut s = Game::new(3);
+            s.lifecycle = lifecycle;
+            start(&mut s);
+            let t0 = Instant::now();
+            tick(&mut s, t0);
+            tick(&mut s, t0 + Duration::from_millis(500));
+            // 背面にいた間に相当する。
+            tick(&mut s, t0 + Duration::from_secs(60));
+            tick(&mut s, t0 + Duration::from_millis(60_500));
+            assert_eq!(s.round().seconds_left(), left);
+        }
     }
 }

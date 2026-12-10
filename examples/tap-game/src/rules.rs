@@ -70,7 +70,7 @@ impl Round {
         if self.is_over() {
             return;
         }
-        self.elapsed = (self.elapsed + dt).min(ROUND);
+        self.elapsed = self.elapsed.saturating_add(dt).min(ROUND);
         while !self.is_over() && self.elapsed >= self.move_at {
             self.move_target();
             self.move_at += MOVE_EVERY;
