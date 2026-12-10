@@ -114,6 +114,8 @@ impl Watch {
     /// 見張る操作を 1 巡読む。まだ残っていれば `true`。読む間は一覧の錠を持たない。
     /// 仕事の中（`Status()`・`wrap` など）の panic はその 1 件だけを外し、監視役とほかの見張りを止めない。
     /// 外した操作の完了は届かない（資源を閉じさせない側。設計 5 節）。
+    /// 捕まえた panic はここでは記録しない。捕まえる前に panic フックが呼ばれ、スレッド名と場所が残る（設計 3 節）。
+    /// 1 件の仕事が戻らないと、この巡とほかの見張りは止まる（設計 3 節・5 節）。
     pub(crate) fn poll(&self) -> bool {
         let mut jobs = std::mem::take(&mut self.lock().jobs);
         jobs.retain_mut(|job| !catch_unwind(AssertUnwindSafe(job)).unwrap_or(true));
