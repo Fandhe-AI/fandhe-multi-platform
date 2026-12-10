@@ -14,7 +14,7 @@ const SIGN_IN_BUTTON_ID: WidgetId = WidgetId::from_raw(2);
 /// サインインできたときの案内。利用者の名前・ID は出さない。
 pub const SIGNED_IN_STATUS: &str = "サインインしました";
 /// 固定の注記。
-pub const NOTE_TEXT: &str = "OS のゲーム基盤へサインインします（iOS は Game Center）。\
+pub const NOTE_TEXT: &str = "iOS の Game Center へサインインします。\
 ランキング・実績は扱いません。Android・macOS は保留中、Windows・Web はできません";
 
 /// サインインの失敗の種類（写像は機能 crate 側の責務）。

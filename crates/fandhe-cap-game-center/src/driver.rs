@@ -13,8 +13,12 @@ use fandhe_core::screens::game_center_sign_in::{
 use fandhe_runtime::CompletionSender;
 
 /// OS 別の [`GameCenter`] 実装を返す。画面の状態型に依存しないため、フレームワークの外のアプリも使える。
+/// iOS 以外は `UnsupportedGameCenter`（Android・macOS は保留）。
 pub fn platform_game_center() -> Arc<dyn GameCenter> {
-    Arc::new(crate::contract::UnsupportedGameCenter)
+    #[cfg(target_os = "ios")]
+    return crate::ios::implementation();
+    #[cfg(not(target_os = "ios"))]
+    return Arc::new(crate::contract::UnsupportedGameCenter);
 }
 
 /// 契約の失敗を画面の失敗へ写す。
@@ -157,6 +161,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "ios"))]
     #[test]
     fn platform_implementation_is_unsupported() {
         assert_eq!(

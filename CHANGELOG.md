@@ -13,6 +13,15 @@
 
 ## [Unreleased]
 
+### ゲームのサインインが iOS で使える（#1218）
+
+#### 追加
+
+- feature `game-center` と `fandhe::game_center::platform_game_center()`。`sign_in` で Game Center へサインインし、
+  失敗は `GameCenterError`（未サインイン・アプリの未登録・制限など）で返す。iOS 以外は `Unsupported`
+- 宣言から iOS の `App.entitlements` に `com.apple.developer.game-center` が載る。App ID に Game Center の capability を付けた
+  プロファイルで署名する。ランキング・実績は扱わない
+
 ### ファイルアプリへの保存先の表示が iOS で使える（#1218）
 
 #### 破壊的変更: `file-provider` を選ぶと iOS で App Group と拡張のプロファイルが要る
@@ -79,6 +88,7 @@
   見つからない・Wi-Fi オフ・読み直しの不一致は `Internal(CONNECT_FAILED)` にまとまる
 - iOS の確認で利用者が取り消すと `fandhe_cap_wifi_connect::WifiConnectError::Cancelled` を返す。
   `WifiConnectError` を網羅して `match` しているコードは、この変種の腕（または `_`）を足す
+||||||| parent of d955823f (feat(cap-game-center): iOS の Game Center へサインインする)
 
 ### iCloud データベース同期を iOS で使える（#155）
 
@@ -146,6 +156,7 @@
 - 拡張ごとのプロファイルのパスを `FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>`（例 `FANDHE_IOS_PROVISIONING_PROFILE_TEXT`）で渡す。
   無ければ組み立て前に止まる。拡張の App ID と App Group の用意は getting-started.md 8.5 節
 - 本体・拡張とも、宣言した App Group がプロファイルに無ければ組み立て前に止まる
+||||||| parent of 2c7362bb (feat(cap-game-center): iOS の Game Center へサインインする)
 
 ### iOS のホームウィジェットが `app-group-prefix` に従う（#2037）
 

@@ -14,9 +14,18 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
+[build-dependencies]
+# iOS の ObjC を build.rs でコンパイルする helper。通常のビルドには cc を持ち込まない。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 # 機能宣言（capability-declaration.md）。権限・entitlement・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "game-center"
+
+# App ID に Game Center の capability を付けたプロファイルで署名する（利用者の手作業）。
+[package.metadata.fandhe.ios]
+frameworks = ["GameKit"]
+entitlements = { "com.apple.developer.game-center" = true }
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
