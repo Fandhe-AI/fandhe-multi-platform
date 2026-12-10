@@ -161,6 +161,7 @@ fandhe-cap-flashlight = { path = "../fandhe-cap-flashlight" }
 fandhe-cap-focus-mode-status = { path = "../fandhe-cap-focus-mode-status" }
 fandhe-cap-foldable-posture = { path = "../fandhe-cap-foldable-posture" }
 fandhe-cap-fullscreen-immersive = { path = "../fandhe-cap-fullscreen-immersive" }
+fandhe-cap-game-center = { path = "../fandhe-cap-game-center" }
 fandhe-cap-gamepad = { path = "../fandhe-cap-gamepad" }
 fandhe-cap-geocoding-search = { path = "../fandhe-cap-geocoding-search" }
 fandhe-cap-geofence = { path = "../fandhe-cap-geofence" }
@@ -309,6 +310,7 @@ fandhe = { path = "../fandhe", features = [
     "focus-mode-status",
     "foldable-posture",
     "fullscreen-immersive",
+    "game-center",
     "gamepad",
     "geocoding-search",
     "geofence",

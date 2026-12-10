@@ -409,6 +409,12 @@ pub mod fullscreen_immersive {
     #[allow(dead_code, hidden_glob_reexports)]
     mod driver {}
 }
+#[cfg(feature = "game-center")]
+pub mod game_center {
+    pub use fandhe_cap_game_center::*;
+    #[allow(dead_code, hidden_glob_reexports)]
+    mod driver {}
+}
 #[cfg(feature = "gamepad")]
 pub mod gamepad {
     pub use fandhe_cap_gamepad::*;

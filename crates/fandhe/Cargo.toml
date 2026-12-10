@@ -79,6 +79,7 @@ flashlight = ["dep:fandhe-cap-flashlight"]
 focus-mode-status = ["dep:fandhe-cap-focus-mode-status"]
 foldable-posture = ["dep:fandhe-cap-foldable-posture"]
 fullscreen-immersive = ["dep:fandhe-cap-fullscreen-immersive"]
+game-center = ["dep:fandhe-cap-game-center"]
 gamepad = ["dep:fandhe-cap-gamepad"]
 geocoding-search = ["dep:fandhe-cap-geocoding-search"]
 geofence = ["dep:fandhe-cap-geofence"]
@@ -236,6 +237,7 @@ fandhe-cap-flashlight = { workspace = true, optional = true }
 fandhe-cap-focus-mode-status = { workspace = true, optional = true }
 fandhe-cap-foldable-posture = { workspace = true, optional = true }
 fandhe-cap-fullscreen-immersive = { workspace = true, optional = true }
+fandhe-cap-game-center = { workspace = true, optional = true }
 fandhe-cap-gamepad = { workspace = true, optional = true }
 fandhe-cap-geocoding-search = { workspace = true, optional = true }
 fandhe-cap-geofence = { workspace = true, optional = true }

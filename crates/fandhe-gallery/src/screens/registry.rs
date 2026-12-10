@@ -533,6 +533,10 @@ generated_screens! {
     fandhe_cap_autofill_otp::driver::autofill_otp_effect,
     effect
     #[cfg(not(target_arch = "wasm32"))]
+    "game_center_sign_in" => fandhe_core::screens::game_center_sign_in::current_screen,
+    fandhe_cap_game_center::driver::game_center_sign_in_effect,
+    effect
+    #[cfg(not(target_arch = "wasm32"))]
     "in_app_review" => fandhe_core::screens::in_app_review::current_screen,
     fandhe_cap_in_app_review::driver::in_app_review_effect,
     effect
