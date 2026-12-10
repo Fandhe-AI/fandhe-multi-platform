@@ -11,7 +11,11 @@
 pub mod rules;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+
+// wasm32-unknown-unknown では std の `Instant::now`・`SystemTime::now` がパニックするため、
+// Web の時計（`performance.now`・`Date.now`）を使う web-time に寄せる。ほかの OS では std と同じ。
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use fandhe::app::{CompletionSender, ProxyApp, ProxyAppDyn};
 use fandhe::app_lifecycle::{

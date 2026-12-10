@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 fandhe = { path = "../../crates/fandhe", features = ["haptics", "local-storage-kv", "app-lifecycle"] }
+# 時計。wasm32-unknown-unknown でも Instant・SystemTime を使えるようにする（src/lib.rs）。
+web-time = { workspace = true }
 
 # 識別子は見本の値。提出するときは利用者が自分の識別子に書き換える。
 [package.metadata.fandhe-app.ios]
