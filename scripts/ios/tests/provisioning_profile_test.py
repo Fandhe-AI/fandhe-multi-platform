@@ -114,6 +114,22 @@ class SigningEntitlementsTest(unittest.TestCase):
             (None, "missing-entitlements:com.apple.developer.healthkit・com.apple.developer.homekit"),
         )
 
+    def test_declared_values_follow_overridden_bundle_id(self):
+        other = "dev.example.fandhe"
+        p = profile(app_id=f"{TEAM}.{other}")
+        p["Entitlements"]["com.apple.developer.icloud-container-identifiers"] = ["*"]
+        wanted = {
+            "keychain-access-groups": [f"{TEAM}.{BUNDLE}", f"{TEAM}.*", f"{TEAM}.{BUNDLE}.shared"],
+            "com.apple.developer.icloud-container-identifiers": [f"iCloud.{BUNDLE}"],
+        }
+        ents, problem = pp.signing_entitlements(p, other, wanted, BUNDLE)
+        self.assertIsNone(problem)
+        # `<prefix>.<既定 bundle id>` だけを書き換え、ワイルドカードやほかの形は変えない。
+        self.assertEqual(
+            ents["keychain-access-groups"], [f"{TEAM}.{other}", f"{TEAM}.*", f"{TEAM}.{BUNDLE}.shared"]
+        )
+        self.assertEqual(ents["com.apple.developer.icloud-container-identifiers"], [f"iCloud.{other}"])
+
     def test_other_bundle_id_stops(self):
         self.assertEqual(
             pp.signing_entitlements(profile(app_id=f"{TEAM}.com.example.*"), BUNDLE, {}),
@@ -176,18 +192,37 @@ class CliTest(unittest.TestCase):
         decoded.write_bytes(plistlib.dumps(profile(app_id=f"{TEAM}.*")))
         wanted = Path(self.tmp.name) / "App.entitlements"
         wanted.write_bytes(plistlib.dumps({}))
-        code, out = self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted))
+        code, out = self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE)
         self.assertEqual(code, 0)
         self.assertEqual(plistlib.loads(out.encode())["application-identifier"], f"{TEAM}.{BUNDLE}")
         wanted.write_bytes(plistlib.dumps({"com.apple.developer.homekit": True}))
         self.assertEqual(
-            self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted)),
+            self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE),
             (1, "REASON:missing-entitlements:com.apple.developer.homekit"),
         )
         decoded.write_bytes(plistlib.dumps(profile(app_id=f"{TEAM}.com.example.*")))
         self.assertEqual(
-            self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted)), (1, "REASON:no-bundle-match")
+            self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE),
+            (1, "REASON:no-bundle-match"),
         )
+
+    def test_entitlements_mode_reports_unreadable_input(self):
+        good = Path(self.tmp.name) / "good.plist"
+        good.write_bytes(plistlib.dumps(profile()))
+        broken = Path(self.tmp.name) / "broken.plist"
+        broken.write_bytes(b"not a plist")
+        missing = Path(self.tmp.name) / "missing.plist"
+        cases = [
+            (broken, good, "REASON:unreadable-profile"),
+            (missing, good, "REASON:unreadable-profile"),
+            (good, broken, "REASON:unreadable-entitlements"),
+            (good, missing, "REASON:unreadable-entitlements"),
+        ]
+        for decoded, wanted, reason in cases:
+            with self.subTest(decoded=decoded.name, wanted=wanted.name):
+                self.assertEqual(
+                    self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE), (1, reason)
+                )
 
     def test_check_accepts_wildcard(self):
         wildcard = self.put("wildcard", profile(app_id=f"{TEAM}.*"))

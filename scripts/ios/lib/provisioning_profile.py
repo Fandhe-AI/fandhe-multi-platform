@@ -3,9 +3,10 @@
 使い方:
   provisioning_profile.py select <bundle_id> <team_id> <hardware_udid> <dir>...
   provisioning_profile.py check <path> <bundle_id> <team_id> <hardware_udid>
-  provisioning_profile.py entitlements <復号済みの profile の plist> <bundle_id> <宣言の App.entitlements>
+  provisioning_profile.py entitlements <復号済みの profile の plist> <bundle_id> <宣言の App.entitlements> <宣言の bundle id>
 - 成功: select・check は採用するパスを、entitlements は codesign に渡す plist を stdout へ出し 0 で終わる
-- 失敗: "REASON:<段階>" を stdout へ出し 1 で終わる（段階は STAGE_RANK のキーか missing-entitlements:<キー>）
+- 失敗: "REASON:<段階>" を stdout へ出し 1 で終わる（段階は STAGE_RANK のキー・missing-entitlements:<キー>・
+  unreadable-profile・unreadable-entitlements）
 """
 
 import datetime
@@ -36,6 +37,15 @@ def load_profile(path):
         return None
 
 
+def load_plist(path):
+    """plist ファイルを読んで返す。読めない・壊れていれば None（呼び出し元が REASON: で案内するため）。"""
+    try:
+        with open(path, "rb") as f:
+            return plistlib.load(f)
+    except Exception:
+        return None
+
+
 def match_app_id(app_id, bundle_id):
     """application-identifier が bundle_id を許すなら (prefix, 完全一致か) を、許さなければ None を返す。
 
@@ -52,11 +62,27 @@ def match_app_id(app_id, bundle_id):
     return None
 
 
-def signing_entitlements(profile, bundle_id, wanted):
+def follow_bundle_id(value, declared_bundle_id, bundle_id):
+    """宣言の値のうち `<prefix>.<declared_bundle_id>`（prefix は `.`・`*` を含まない）を `<prefix>.<bundle_id>` にする。
+
+    gen は Cargo.toml の bundle id で宣言を作るため、FANDHE_IOS_BUNDLE_ID で変えた実効 bundle id へ追従させる。
+    配列の中の文字列も見る。ワイルドカードやほかの形の値はそのまま返す。
+    """
+    if isinstance(value, list):
+        return [follow_bundle_id(v, declared_bundle_id, bundle_id) for v in value]
+    if isinstance(value, str):
+        prefix, dot, rest = value.partition(".")
+        if dot and rest == declared_bundle_id and prefix and "*" not in prefix:
+            return f"{prefix}.{bundle_id}"
+    return value
+
+
+def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     """codesign に渡す entitlements を (dict, None) で、渡せなければ (None, REASON) で返す。
 
     cargo-fandhe の device_entitlements と同じ: application-identifier は `<prefix>.<bundle_id>` にし、
     宣言（wanted、gen の App.entitlements）のキーはプロファイルに無ければ止め、あれば宣言の値にする。
+    - declared_bundle_id: 宣言を作ったときの bundle id。値は follow_bundle_id で bundle_id へ追従させる
     - REASON: "no-bundle-match" か "missing-entitlements:<キー>・…"
     """
     entitlements = (profile or {}).get("Entitlements") if isinstance(profile, dict) else None
@@ -67,7 +93,11 @@ def signing_entitlements(profile, bundle_id, wanted):
     if matched is None:
         return None, "no-bundle-match"
     entitlements["application-identifier"] = f"{matched[0]}.{bundle_id}"
-    declared = {k: v for k, v in (wanted or {}).items() if k != "application-identifier"}
+    declared = {
+        k: follow_bundle_id(v, declared_bundle_id, bundle_id)
+        for k, v in (wanted or {}).items()
+        if k != "application-identifier"
+    }
     missing = sorted(k for k in declared if k not in entitlements)
     if missing:
         return None, "missing-entitlements:" + "・".join(missing)
@@ -168,11 +198,15 @@ def main(argv):
         return 0
 
     if mode == "entitlements":
-        with open(argv[2], "rb") as f:
-            profile = plistlib.load(f)
-        with open(argv[4], "rb") as f:
-            wanted = plistlib.load(f)
-        entitlements, problem = signing_entitlements(profile, argv[3], wanted)
+        profile = load_plist(argv[2])
+        if not isinstance(profile, dict):
+            print("REASON:unreadable-profile")
+            return 1
+        wanted = load_plist(argv[4])
+        if not isinstance(wanted, dict):
+            print("REASON:unreadable-entitlements")
+            return 1
+        entitlements, problem = signing_entitlements(profile, argv[3], wanted, argv[5])
         if problem:
             print(f"REASON:{problem}")
             return 1
