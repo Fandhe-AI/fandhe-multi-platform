@@ -13,6 +13,15 @@
 
 ## [Unreleased]
 
+### Android の release で入力欄の文字列を logcat に出さない（#2003）
+
+#### 修正
+
+- `cargo fandhe run|build --os android --release` の殻が、release で R8 を通して `Log.d`・`Log.v` の呼び出しを消す
+  （殻に `app/proguard-rules.pro` を足した）。GameTextInput（games-activity）が、打った文字列や自動入力された
+  ワンタイムコードを Debug のログで出していた。クラスの削除・名前の変更はしない。release のビルドは R8 の分だけ長くなる。
+  殻の `app/build.gradle.kts`・`app/proguard-rules.pro` を重ね置きしているアプリは、同じ設定を自分の殻へ足す
+
 ### Android でワンタイムコードの自動入力の候補を選ぶと空の欄に入る（#1734）
 
 #### 追加

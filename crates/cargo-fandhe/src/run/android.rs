@@ -492,7 +492,9 @@ android {{
 
     buildTypes {{
         release {{
-            isMinifyEnabled = false
+            // R8 は Log.d・Log.v を消すためだけに通す（規則と理由は proguard-rules.pro）。
+            isMinifyEnabled = true
+            proguardFiles("proguard-rules.pro")
             if (!keystorePath.isNullOrEmpty()) {{
                 signingConfig = signingConfigs.getByName("fandhe")
             }}
@@ -507,6 +509,7 @@ apply(from = "{GEN_GRADLE}")
                 ver = kt(&app.version),
             ),
         ),
+        ("app/proguard-rules.pro", PROGUARD_RULES.to_string()),
         ("app/src/main/AndroidManifest.xml", shell_manifest(app)),
         (
             "app/src/main/java/com/fandhe/platform/MainActivity.java",
@@ -522,6 +525,9 @@ apply(from = "{GEN_GRADLE}")
         ),
     ]
 }
+
+/// release の R8 の規則。`platforms/android/app/proguard-rules.pro` と同じ内容（`tests/run.rs` が突き合わせる）。
+const PROGUARD_RULES: &str = include_str!("../../assets/android/proguard-rules.pro");
 
 /// 殻の `app/` から見た gen の Gradle 設定（殻のルートの `gen/`、`plan` の `Op::Gen` の出力先）。
 const GEN_GRADLE: &str = "../gen/android/fandhe.gradle";

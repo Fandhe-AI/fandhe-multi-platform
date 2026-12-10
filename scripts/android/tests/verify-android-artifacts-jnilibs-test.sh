@@ -84,6 +84,22 @@ cat "${so}"
 EOF
 chmod +x "${ndk_bin}/llvm-nm"
 
+# 偽の dexdump: `-d <dex...>` の dex の中身（逆アセンブルの行に見立てた文字列）をそのまま出す。
+build_tools_version="$(
+  # shellcheck disable=SC1091
+  . "${repo}/scripts/android/versions.env"
+  echo "${BUILD_TOOLS_PACKAGE#build-tools;}"
+)"
+build_tools_dir="${android_root}/sdk/build-tools/${build_tools_version}"
+mkdir -p "${build_tools_dir}"
+cat >"${build_tools_dir}/dexdump" <<'EOF2'
+#!/usr/bin/env bash
+set -euo pipefail
+shift
+cat "$@"
+EOF2
+chmod +x "${build_tools_dir}/dexdump"
+
 good_symbols() {
   cat <<'EOF'
 0000000000001000 T android_main
@@ -290,12 +306,15 @@ assert_contains "ケース 15: 完了の triple は arm64 だけ" "${out}" "完�
 
 # --- ケース 16: --aab の ABI の収載（unzip か python3 が要る） ---
 aab_path="${repo}/platforms/android/app/build/outputs/bundle/release/app-release.aab"
-# make_aab <ABI...>: 指定した ABI の .so と AndroidManifest.xml を収載した .aab を置く
+# make_aab <ABI...>: 指定した ABI の .so・AndroidManifest.xml・dex を収載した .aab を置く。
+# dex の中身は FAKE_DEX_BODY（偽の dexdump がそのまま出す。既定は Log.i だけ）。
 make_aab() {
   local stage="${work_dir}/aab-stage" abi
   rm -rf "${stage}" "${aab_path}"
-  mkdir -p "${stage}/base/manifest" "$(dirname "${aab_path}")"
+  mkdir -p "${stage}/base/manifest" "${stage}/base/dex" "$(dirname "${aab_path}")"
   : >"${stage}/base/manifest/AndroidManifest.xml"
+  printf '%s\n' "${FAKE_DEX_BODY:-invoke-static {v0, v1}, Landroid/util/Log;.i:(Ljava/lang/String;Ljava/lang/String;)I}" \
+    >"${stage}/base/dex/classes.dex"
   for abi in "$@"; do
     mkdir -p "${stage}/base/lib/${abi}"
     good_symbols >"${stage}/base/lib/${abi}/libfandhe_gallery.so"
@@ -316,6 +335,16 @@ if command -v python3 >/dev/null 2>&1; then
   FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
   assert_eq "ケース 16d: 3 ABI の .aab を arm64-v8a だけで検証すると終了コード 1" "1" "${rc}"
   assert_contains "ケース 16d: 理由を出す" "${out}" "対象外の ABI（armeabi-v7a）が収載されています"
+  FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.d:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16e: dex に Log.d が残れば終了コード 1" "1" "${rc}"
+  assert_contains "ケース 16e: 理由を出す" "${out}" "Log.d・Log.v の呼び出しが残っています"
+  FAKE_DEX_BODY='invoke-static {v0, v1}, Landroid/util/Log;.v:(Ljava/lang/String;Ljava/lang/String;)I' make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_eq "ケース 16f: dex に Log.v が残れば終了コード 1" "1" "${rc}"
+  make_aab arm64-v8a
+  FANDHE_ANDROID_ABIS=arm64-v8a run_case --release --aab --jnilibs "${work_dir}/jl-arm64"
+  assert_contains "ケース 16g: Log.i だけの dex は通す" "${out}" "Log.d・Log.v の呼び出しなしを確認 OK"
 else
   echo "[verify-android-artifacts-jnilibs-test] SKIP: ケース 16: python3 が見つかりません"
 fi

@@ -56,7 +56,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   重ね置きで置き換えて `versionCode` を上げます（下の「殻の重ね置き」）。専用の設定欄は未対応で、必要になった時点で別 Issue にします
 - 殻は最小です。`MainActivity`（`GameActivity` の継承と `System.loadLibrary(FandheLibrary.NAME)` だけ）・
   Manifest（`application` の属性だけ。MainActivity の宣言・LAUNCHER・権限は gen の Manifest を overlay で重ねる）・
-  テーマ（`FandheAppTheme`）・アプリ名（`fandhe_app_name`。アプリの `res` と衝突しないよう接頭辞を付けています）。
+  テーマ（`FandheAppTheme`）・アプリ名（`fandhe_app_name`。アプリの `res` と衝突しないよう接頭辞を付けています）・
+  release の R8 の規則（`app/proguard-rules.pro`。`Log.d`・`Log.v` の呼び出しを消すだけで、クラスの削除・名前の変更はしません。
+  GameTextInput が入力欄の文字列をこの 2 つで logcat へ出すためです。`platforms/android` と同じ内容）。
   AGP・compileSdk・minSdk・targetSdk・build-tools は `platforms/android` と `scripts/android/versions.env` に揃えます
   （`tests/run.rs` が突き合わせます）。
   GameActivity の版は gen の `fandhe.gradle`
@@ -68,7 +70,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   参照先の XML をアプリの `res`（`[package.metadata.fandhe-app.android] res`）に置けば足せます。
   権限・`res`・`java`・`gradle` などの欄は機能の宣言と同じで、gen の overlay に統合されます（`capability-declaration.md` §7）
 - 殻の重ね置き（#1202）: アプリの crate の `eject/android/shell/**` を、殻のルートの同じ相対パスへ重ねます。
-  置いたファイルは同じパスの殻のファイルを置き換え、殻に無いファイル（`app/google-services.json`・アイコン・`app/proguard-rules.pro` 等）は足します。
+  置いたファイルは同じパスの殻のファイルを置き換え、殻に無いファイル（`app/google-services.json`・アイコン等）は足します。
   殻のファイルを書いたあと、cargo-ndk の前に写します（`--os android` の `run`/`build` だけ。`gen` には効きません）。
   - 手元の殻は一度 `run`/`build` すれば `<target_dir>/fandhe/<package 名>/android/` にできるので、直したいファイルをそこから `eject/android/shell/` の同じ相対パスへコピーして編集します
     （`cargo fandhe gen --eject android/shell/...` では書き出せません。殻は `run`/`build` の入力から作るためです）。
@@ -76,6 +78,8 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   - 殻の `app/build.gradle.kts` は gen の出力を相対パス（`../gen/android/fandhe.gradle`）で参照するため、コピーしても target の場所に依りません
   - 重ねたファイルが殻の前提を外すと、次の動作になります
     - `app/src/main/AndroidManifest.xml` を重ねると、殻の Manifest ごと置き換わるため `application-attributes` が効きません
+    - `app/proguard-rules.pro` を重ねると殻の規則ごと置き換わります。`Log.d`・`Log.v` を消す規則を残さないと、
+      release でも入力欄の文字列が logcat に出ます
     - `app/build.gradle.kts` の `applicationId` が TOML の `application-id` とずれると、
       `run` の `adb-start`・`adb-check` が失敗します（起動と確認は TOML の値を使うため）
   - 重ね置きした Gradle ファイル（`*.gradle.kts` など）はビルド時に任意のコードとして評価されます。
