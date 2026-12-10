@@ -58,7 +58,7 @@ impl FocusStatusSource for UnsupportedFocusStatus {
 ///
 /// - `0`: オフ / `1`: オン
 /// - `-2`: この OS 版では取れない（`Unsupported`）
-/// - `-3`: 許可なし（`PermissionDenied`）/ `-4`: 許可待ち（`AwaitingPermission`）。iOS だけが返す
+/// - `-3`: 許可なし（`PermissionDenied`）。iOS だけが返す（許可待ちは `ios.rs` が決める）
 /// - `-1` とそれ以外（未定義コード）: `Internal`（成功にしない）
 pub fn focus_from_code(code: i32) -> Result<bool, FocusModeStatusError> {
     match code {
@@ -66,7 +66,6 @@ pub fn focus_from_code(code: i32) -> Result<bool, FocusModeStatusError> {
         1 => Ok(true),
         -2 => Err(FocusModeStatusError::Unsupported),
         -3 => Err(FocusModeStatusError::PermissionDenied),
-        -4 => Err(FocusModeStatusError::AwaitingPermission),
         _ => Err(FocusModeStatusError::Internal),
     }
 }
@@ -99,11 +98,7 @@ mod tests {
             focus_from_code(-3),
             Err(FocusModeStatusError::PermissionDenied)
         ));
-        assert!(matches!(
-            focus_from_code(-4),
-            Err(FocusModeStatusError::AwaitingPermission)
-        ));
-        for c in [-1, 2, -5, i32::MIN, i32::MAX] {
+        for c in [-1, 2, -4, -5, i32::MIN, i32::MAX] {
             assert!(
                 matches!(focus_from_code(c), Err(FocusModeStatusError::Internal)),
                 "{c}"

@@ -22,7 +22,8 @@ mod android;
 mod contract;
 pub mod driver;
 mod error;
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", test))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod ios;
 #[cfg(target_os = "windows")]
 mod windows;
