@@ -1096,6 +1096,7 @@ dependencies = [
  "fandhe-cap-car-display",
  "fandhe-cap-clipboard",
  "fandhe-cap-cloud-db-sync",
+ "fandhe-cap-cloud-kv-sync",
  "fandhe-cap-color-picker",
  "fandhe-cap-companion-device",
  "fandhe-cap-compass-heading",
@@ -1690,6 +1691,15 @@ version = "0.2.0"
 dependencies = [
  "fandhe-core",
  "fandhe-runtime",
+]
+
+[[package]]
+name = "fandhe-cap-cloud-kv-sync"
+version = "0.2.0"
+dependencies = [
+ "fandhe-core",
+ "fandhe-runtime",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3558,6 +3568,7 @@ dependencies = [
  "fandhe-cap-car-display",
  "fandhe-cap-clipboard",
  "fandhe-cap-cloud-db-sync",
+ "fandhe-cap-cloud-kv-sync",
  "fandhe-cap-color-picker",
  "fandhe-cap-companion-device",
  "fandhe-cap-compass-heading",

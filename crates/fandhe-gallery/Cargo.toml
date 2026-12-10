@@ -137,6 +137,7 @@ fandhe-cap-capture-protection = { path = "../fandhe-cap-capture-protection" }
 fandhe-cap-car-display = { path = "../fandhe-cap-car-display" }
 fandhe-cap-clipboard = { path = "../fandhe-cap-clipboard" }
 fandhe-cap-cloud-db-sync = { path = "../fandhe-cap-cloud-db-sync" }
+fandhe-cap-cloud-kv-sync = { path = "../fandhe-cap-cloud-kv-sync" }
 fandhe-cap-color-picker = { path = "../fandhe-cap-color-picker" }
 fandhe-cap-companion-device = { path = "../fandhe-cap-companion-device" }
 fandhe-cap-compass-heading = { path = "../fandhe-cap-compass-heading" }
@@ -287,6 +288,7 @@ fandhe = { path = "../fandhe", features = [
     "car-display",
     "clipboard",
     "cloud-db-sync",
+    "cloud-kv-sync",
     "color-picker",
     "companion-device",
     "compass-heading",

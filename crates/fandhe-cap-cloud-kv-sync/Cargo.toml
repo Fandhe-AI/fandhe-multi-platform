@@ -1,0 +1,25 @@
+[package]
+name = "fandhe-cap-cloud-kv-sync"
+version = "0.2.0"
+edition = "2024"
+rust-version.workspace = true
+description = "fandhe-multi-platform の cloud-kv-sync の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
+
+[dependencies]
+# 画面の状態関数を使う（画面の状態型を参照してよいのは driver.rs だけ）。
+fandhe-core = { workspace = true }
+# 完了通知の送り口（CompletionSender）と、外部変更の通知での再描画。
+fandhe-runtime = { workspace = true }
+thiserror = { workspace = true }
+
+# 機能宣言（capability-declaration.md）。
+[package.metadata.fandhe]
+id = "cloud-kv-sync"
+
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
+[lints]
+workspace = true

@@ -265,6 +265,12 @@ pub mod cloud_db_sync {
     #[allow(dead_code, hidden_glob_reexports)]
     mod driver {}
 }
+#[cfg(feature = "cloud-kv-sync")]
+pub mod cloud_kv_sync {
+    pub use fandhe_cap_cloud_kv_sync::*;
+    #[allow(dead_code, hidden_glob_reexports)]
+    mod driver {}
+}
 #[cfg(feature = "color-picker")]
 pub mod color_picker {
     pub use fandhe_cap_color_picker::*;

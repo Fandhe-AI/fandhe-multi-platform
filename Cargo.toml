@@ -94,6 +94,7 @@ fandhe-cap-capture-protection = { path = "crates/fandhe-cap-capture-protection",
 fandhe-cap-car-display = { path = "crates/fandhe-cap-car-display", version = "0.2.0" }
 fandhe-cap-clipboard = { path = "crates/fandhe-cap-clipboard", version = "0.2.0" }
 fandhe-cap-cloud-db-sync = { path = "crates/fandhe-cap-cloud-db-sync", version = "0.2.0" }
+fandhe-cap-cloud-kv-sync = { path = "crates/fandhe-cap-cloud-kv-sync", version = "0.2.0" }
 fandhe-cap-color-picker = { path = "crates/fandhe-cap-color-picker", version = "0.2.0" }
 fandhe-cap-companion-device = { path = "crates/fandhe-cap-companion-device", version = "0.2.0" }
 fandhe-cap-compass-heading = { path = "crates/fandhe-cap-compass-heading", version = "0.2.0" }
