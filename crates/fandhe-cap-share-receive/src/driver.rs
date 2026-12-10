@@ -13,7 +13,8 @@ use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_core::screens::share_receive_show::{
-    ShareGuide, ShareReceiveShowState, apply_snapshot, apply_unsupported, set_guide,
+    ShareGuide, ShareReceiveShowState, apply_snapshot, apply_unreadable, apply_unsupported,
+    set_guide,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use fandhe_runtime::CompletionSender;
@@ -47,6 +48,9 @@ fn platform_guide() -> ShareGuide {
 }
 
 /// 受け口を 1 回読み、変化があれば画面へ送る。
+///
+/// 読めない（`Unavailable`）ときは読めない表示を 1 回送り、ポーリングを続ける。次に読めたら
+/// `seq` が同じでもスナップショットを送り直し、画面を通常の表示へ戻す（遷移は画面モジュールの doc）。
 #[cfg(not(target_arch = "wasm32"))]
 fn drive(
     state: &ShareReceiveShowState,
@@ -63,7 +67,7 @@ fn drive(
                     set_guide(s, guide);
                 }));
             }
-            if state.seq() != Some(snap.seq) {
+            if state.seq() != Some(snap.seq) || state.is_unreadable() {
                 let last = snap.last.map(|r| (r.text, r.received_at_unix_ms));
                 let _ = sender.send(Box::new(move |s: &mut ShareReceiveShowState| {
                     apply_snapshot(s, snap.seq, last, snap.rejected);
@@ -76,8 +80,13 @@ fn drive(
                 let _ = sender.send(Box::new(apply_unsupported));
             }
         }
-        // 受け口を読めない（iOS の `Unavailable`）。成功を装わず、状態を変えずに次回へ回す。
-        Err(_) => sender.request_repaint_after(POLL_INTERVAL),
+        // 受け口を読めない（iOS の `Unavailable`）。未受信と区別して画面へ出し、次回に読み直す。
+        Err(_) => {
+            if !state.is_unreadable() {
+                let _ = sender.send(Box::new(apply_unreadable));
+            }
+            sender.request_repaint_after(POLL_INTERVAL);
+        }
     }
 }
 
@@ -206,6 +215,42 @@ mod tests {
 
         drive(&state, &tx, &src, ShareGuide::MacServices);
         assert_eq!(drain(&rx, &mut state), 0);
+    }
+
+    struct Flaky(ShareInbox, std::sync::atomic::AtomicBool);
+    impl ShareReceive for Flaky {
+        fn snapshot(&self) -> Result<ShareSnapshot, ShareReceiveError> {
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                Err(ShareReceiveError::Unavailable)
+            } else {
+                Ok(self.0.snapshot())
+            }
+        }
+    }
+
+    #[test]
+    fn unavailable_is_shown_once_then_recovers() {
+        let (tx, rx) = sender_with_channel();
+        let src = Flaky(ShareInbox::new(), std::sync::atomic::AtomicBool::new(false));
+        let mut state = ShareReceiveShowState::default();
+
+        drive(&state, &tx, &src, ShareGuide::None);
+        drain(&rx, &mut state);
+        assert!(!state.is_unreadable());
+
+        src.1.store(true, std::sync::atomic::Ordering::Relaxed);
+        drive(&state, &tx, &src, ShareGuide::None);
+        assert_eq!(drain(&rx, &mut state), 1);
+        assert!(state.is_unreadable());
+        drive(&state, &tx, &src, ShareGuide::None);
+        assert_eq!(drain(&rx, &mut state), 0);
+
+        // seq は変わらないが、読めたら戻す。
+        src.1.store(false, std::sync::atomic::Ordering::Relaxed);
+        drive(&state, &tx, &src, ShareGuide::None);
+        assert_eq!(drain(&rx, &mut state), 1);
+        assert!(!state.is_unreadable());
+        assert_eq!(state.seq(), Some(0));
     }
 
     #[test]

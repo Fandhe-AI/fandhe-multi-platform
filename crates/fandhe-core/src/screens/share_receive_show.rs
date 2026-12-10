@@ -11,6 +11,9 @@
 //! OS 固有の登録・解除ボタンが無く（macOS は plist、Android・Web は manifest の宣言で済む）、
 //! OS ごとの差は [`ShareGuide`] の案内文言だけなので、OS 別の実装はこのファイルに
 //! 触れない。「使えない」と「まだ届いていない」は別の状態で、文言も分ける。
+//! 受け口を読めない障害（iOS の `Unavailable`）も「まだ届いていない」と分ける。遷移は
+//! 待ち（または受信済み）→ [`apply_unreadable`] で読めない表示 → 次に読めたら
+//! [`apply_snapshot`] が読めない印を消して元の表示へ戻る。読めない間も最後に受け取った本文は残す。
 //! 弾いた入力は中身を表示せず件数だけ出す。
 
 use crate::Screen;
@@ -66,6 +69,7 @@ pub struct ShareReceiveShowState {
     rejected: u64,
     seq: Option<u64>,
     guide: ShareGuide,
+    unreadable: bool,
 }
 
 impl ShareReceiveShowState {
@@ -79,6 +83,11 @@ impl ShareReceiveShowState {
         self.view == ShareReceiveView::Unsupported
     }
 
+    /// 受け口を読めない障害を表示中か（effect ドライバが一度だけ送り、復旧を検出するために使う）。
+    pub fn is_unreadable(&self) -> bool {
+        self.unreadable
+    }
+
     /// 注入済みの案内種別（effect ドライバが一度だけ送るために使う）。
     pub fn guide(&self) -> ShareGuide {
         self.guide
@@ -87,6 +96,7 @@ impl ShareReceiveShowState {
 
 /// 受信状態のスナップショットを反映する。`last` は `(テキスト, 受信時刻 UNIX ms)`。
 /// 既に反映した世代より古い `seq` は捨てる（遅れて届いた完了で表示を戻さない）。
+/// 読めたことの通知でもあるので、読めない印（[`apply_unreadable`]）を消す。
 pub fn apply_snapshot(
     state: &mut ShareReceiveShowState,
     seq: u64,
@@ -105,6 +115,12 @@ pub fn apply_snapshot(
     };
     state.rejected = rejected;
     state.seq = Some(seq);
+    state.unreadable = false;
+}
+
+/// 受け口を読めないことを反映する。受信状態（本文・件数・`seq`）は変えず、状態行だけを切り替える。
+pub fn apply_unreadable(state: &mut ShareReceiveShowState) {
+    state.unreadable = true;
 }
 
 /// この OS では受け取れないことを反映する。
@@ -119,6 +135,9 @@ pub fn set_guide(state: &mut ShareReceiveShowState, guide: ShareGuide) {
 
 /// 状態行の文言。Web は共有先になれるかを判定できないため「使えます」とは書かない。
 pub fn status_text(state: &ShareReceiveShowState) -> String {
+    if state.unreadable {
+        return "受け取った内容を読めませんでした".to_string();
+    }
     match &state.view {
         ShareReceiveView::Unread => "読み取り中".to_string(),
         ShareReceiveView::Unsupported => "この OS では未対応です".to_string(),
@@ -296,6 +315,24 @@ mod tests {
         assert_ne!(hints[1], hints[2]);
         assert_ne!(hints[0], hints[2]);
         assert!(hints[0].contains(SERVICE_MENU_TITLE));
+    }
+
+    #[test]
+    fn unreadable_is_distinct_from_waiting_and_clears_on_next_read() {
+        let mut s = ShareReceiveShowState::default();
+        apply_snapshot(&mut s, 0, None, 0);
+        let waiting = status_text(&s);
+
+        apply_unreadable(&mut s);
+        assert!(s.is_unreadable());
+        assert_eq!(status_text(&s), "受け取った内容を読めませんでした");
+        assert_ne!(status_text(&s), waiting);
+        assert_eq!(s.seq(), Some(0));
+
+        // 同じ世代でも読めたら戻る。
+        apply_snapshot(&mut s, 0, None, 0);
+        assert!(!s.is_unreadable());
+        assert_eq!(status_text(&s), waiting);
     }
 
     #[test]

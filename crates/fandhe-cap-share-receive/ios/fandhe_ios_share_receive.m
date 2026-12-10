@@ -22,7 +22,7 @@ size_t fandhe_ios_share_receive_dir(uint8_t *buf, size_t cap) {
         if (root == nil) return 0;
         const char *p = [root URLByAppendingPathComponent:@"share-receive" isDirectory:YES].fileSystemRepresentation;
         size_t n = p ? strlen(p) : 0;
-        if (n <= cap) memcpy(buf, p, n);
+        if (n > 0 && buf != NULL && n <= cap) memcpy(buf, p, n);
         return n;
     }
 }
