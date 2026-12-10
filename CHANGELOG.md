@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### iCloud データベース同期の機能 crate を足す（#155）
+
+#### 追加
+
+- feature `cloud-db-sync`（`fandhe-cap-cloud-db-sync`）。契約 `CloudDb` は文字列 1 件の保存・取得と、
+  iCloud アカウントが使えない理由・競合・期限切れの区別を持つ。今はどの OS も `Unsupported` を返す
+
 ### iOS 実機のビルドに拡張が入る（#2021）
 
 #### 破壊的変更: 拡張を持つ機能を選んだアプリの `--device` に、拡張ごとのプロファイルが要る
