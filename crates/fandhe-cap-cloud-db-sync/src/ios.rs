@@ -10,11 +10,9 @@ use std::sync::Arc;
 #[cfg(target_os = "ios")]
 use std::time::Duration;
 
-#[cfg(target_os = "ios")]
-use crate::contract::MAX_TEXT_BYTES;
 #[cfg(not(target_os = "ios"))]
 use crate::contract::UnsupportedCloudDb;
-use crate::contract::{AccountIssue, CloudDb, CloudDbError};
+use crate::contract::{AccountIssue, CloudDb, CloudDbError, MAX_TEXT_BYTES, validate_text};
 
 // SAFETY: `ios/fandhe_ios_cloud_db_sync.m` が定義する C ABI（`build.rs` が iOS ターゲットだけでコンパイル・
 // リンクする）。契約は同 .m 冒頭コメント。
@@ -46,6 +44,31 @@ fn decode(code: i32) -> Result<bool, CloudDbError> {
     }
 }
 
+/// 保存の手順。入力を検査してから `call`（OS 呼び出し、引数は検査済みの UTF-8）を呼ぶ。
+fn save_with(text: &str, call: impl FnOnce(&[u8]) -> i32) -> Result<(), CloudDbError> {
+    let text = validate_text(text)?;
+    match decode(call(text.as_bytes()))? {
+        true => Ok(()),
+        // 保存は 1 を返さない。返ったら契約外として失敗に倒す。
+        false => Err(CloudDbError::Failed),
+    }
+}
+
+/// 取得の手順。`call` は [`MAX_TEXT_BYTES`] の領域へ書き、書いた長さを第 2 引数へ入れる。
+fn fetch_with(
+    call: impl FnOnce(&mut [u8], &mut usize) -> i32,
+) -> Result<Option<String>, CloudDbError> {
+    let mut buf = vec![0u8; MAX_TEXT_BYTES];
+    let mut len = 0usize;
+    if !decode(call(&mut buf, &mut len))? {
+        return Ok(None);
+    }
+    buf.truncate(len.min(MAX_TEXT_BYTES));
+    String::from_utf8(buf)
+        .map(Some)
+        .map_err(|_| CloudDbError::Failed)
+}
+
 #[cfg(target_os = "ios")]
 fn millis(timeout: Duration) -> u64 {
     u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)
@@ -59,31 +82,19 @@ struct IosCloudDb;
 impl CloudDb for IosCloudDb {
     #[allow(unsafe_code)]
     fn save_text(&self, text: &str, timeout: Duration) -> Result<(), CloudDbError> {
-        // SAFETY: `text` は呼び出しの間だけ有効な UTF-8。`.m` は戻る前にだけ読み、保持しない。
-        let code = unsafe { fandhe_ios_cloud_db_save(millis(timeout), text.as_ptr(), text.len()) };
-        match decode(code)? {
-            true => Ok(()),
-            // 保存は 1 を返さない。返ったら契約外として失敗に倒す。
-            false => Err(CloudDbError::Failed),
-        }
+        save_with(text, |bytes| {
+            // SAFETY: `bytes` は呼び出しの間だけ有効な UTF-8。`.m` は戻る前にだけ読み、保持しない。
+            unsafe { fandhe_ios_cloud_db_save(millis(timeout), bytes.as_ptr(), bytes.len()) }
+        })
     }
 
     #[allow(unsafe_code)]
     fn fetch_text(&self, timeout: Duration) -> Result<Option<String>, CloudDbError> {
-        let mut buf = vec![0u8; MAX_TEXT_BYTES];
-        let mut len = 0usize;
-        // SAFETY: `buf` は `cap` バイトの書き込み可能な領域、`len` はスタック変数。どちらも呼び出しの間だけ
-        // 有効で、`.m` は戻る前の呼び出しスレッドでだけ書く（遅れて来る completion は触れない）。
-        let code = unsafe {
-            fandhe_ios_cloud_db_fetch(millis(timeout), buf.as_mut_ptr(), buf.len(), &mut len)
-        };
-        if !decode(code)? {
-            return Ok(None);
-        }
-        buf.truncate(len.min(MAX_TEXT_BYTES));
-        String::from_utf8(buf)
-            .map(Some)
-            .map_err(|_| CloudDbError::Failed)
+        fetch_with(|buf, len| {
+            // SAFETY: `buf` は `cap` バイトの書き込み可能な領域、`len` は呼び出し元の変数。どちらも呼び出しの
+            // 間だけ有効で、`.m` は戻る前の呼び出しスレッドでだけ書く（遅れて来る completion は触れない）。
+            unsafe { fandhe_ios_cloud_db_fetch(millis(timeout), buf.as_mut_ptr(), buf.len(), len) }
+        })
     }
 }
 
@@ -128,5 +139,36 @@ mod tests {
         for c in [8, 9, -1, i32::MAX] {
             assert_eq!(decode(c), Err(CloudDbError::Failed), "{c}");
         }
+    }
+
+    #[test]
+    fn save_rejects_blank_and_oversized_before_calling_os() {
+        let over = "a".repeat(MAX_TEXT_BYTES + 1);
+        for bad in ["", "  ", over.as_str()] {
+            let r = save_with(bad, |_| panic!("OS を呼んではいけない"));
+            assert_eq!(r, Err(CloudDbError::InvalidInput), "{}", bad.len());
+        }
+        let mut sent = Vec::new();
+        assert_eq!(
+            save_with(" a ", |b| {
+                sent = b.to_vec();
+                0
+            }),
+            Ok(())
+        );
+        assert_eq!(sent, b"a");
+    }
+
+    #[test]
+    fn fetch_reads_empty_string_as_some_empty() {
+        assert_eq!(
+            fetch_with(|_, len| {
+                *len = 0;
+                0
+            }),
+            Ok(Some(String::new()))
+        );
+        assert_eq!(fetch_with(|_, _| 1), Ok(None));
+        assert_eq!(fetch_with(|_, _| 6), Err(CloudDbError::Conflict));
     }
 }

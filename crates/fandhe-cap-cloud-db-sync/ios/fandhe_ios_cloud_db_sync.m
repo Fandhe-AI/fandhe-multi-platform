@@ -192,7 +192,10 @@ static int32_t FandheFetch(uint64_t timeout_ms, uint8_t *buf, size_t cap, size_t
     if (bytes == nil || bytes.length > cap) {
         return 8;
     }
-    memcpy(buf, bytes.bytes, bytes.length);
+    // 長さ 0 の NSData は bytes が NULL になりうる。NULL を memcpy に渡さない。
+    if (bytes.length > 0) {
+        memcpy(buf, bytes.bytes, bytes.length);
+    }
     *out_len = bytes.length;
     return 0;
 }
