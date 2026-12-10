@@ -1,31 +1,32 @@
 //! 端末・アプリの真正性証明の抽象（対応表 `docs/device/capabilities/app-attest.json`）。
 //!
 //! 扱う範囲は「要求ごとに新しい鍵を作り、乱数の challenge を結び付けた証明データ
-//! （Android は Key Attestation の証明書チェーン）を 1 回取得し、件数とサイズだけを表示する」こと。
+//! （Android は Key Attestation の証明書チェーン、iOS は App Attest の attestation object 1 件）を 1 回取得し、
+//! 件数とサイズだけを表示する」こと。
 //! 証明データの検証・信頼の判断・assertion・鍵の持ち越し・サーバーとの通信は扱わない
-//! （判断はサーバーの責務で、端末上では根や security level を解釈しない）。対象は Android のみ
-//! （`AndroidKeyStore` の `setAttestationChallenge`、API 24 以上、GMS 不要）。iOS は有料の開発者登録が
-//! 切れているため deferred、macOS・Windows・Web は no。それ以外は `Unsupported` 固定。
+//! （判断はサーバーの責務で、端末上では根や security level を解釈しない）。対象は Android
+//! （`AndroidKeyStore` の `setAttestationChallenge`、API 24 以上、GMS 不要）と iOS（`DCAppAttestService`。
+//! clientDataHash は challenge の SHA-256）。macOS・Windows・Web は no で、`Unsupported` 固定。
 //! 一発呼び出し型の同期 API で、呼び出し側（この crate の effect ドライバ（`driver`））は UI を止めない
 //! ようワーカースレッドから呼ぶ。
 //!
-//! challenge の乱数は本クレートでは作らない。OS 層の CSPRNG（Android は Java の `SecureRandom`）を
+//! challenge の乱数は本クレートでは作らない。OS 層の CSPRNG（Android は Java の `SecureRandom`、iOS は `SecRandomCopyBytes`）を
 //! [`AppAttest::fill_random`] 越しに使う（新しい依存は足さない）。
 //!
 //! # 契約
 //!
 //! - **成功**: 空でない証明書チェーンだけ（[`check_result`]）。空のチェーン・0 バイトの証明書・
 //!   上限超過は成功にしない。上限は切り詰めず失敗にする
-//! - **失敗の区別**（写像表。iOS は deferred のため再開時の指針）:
+//! - **失敗の区別**（写像表）:
 //!
-//! | 状況 | Android | iOS（deferred） | 返す値 |
+//! | 状況 | Android | iOS | 返す値 |
 //! | --- | --- | --- | --- |
-//! | 非対応（API 24 未満・Android 以外） | `Build.VERSION` | `featureUnsupported` | `Unsupported` |
+//! | 非対応（API 24 未満・シミュレータ・他の OS） | `Build.VERSION` | `isSupported` が NO・`featureUnsupported` | `Unsupported` |
 //! | challenge が不正 | — | `invalidInput` | `InvalidInput`（[`validate_challenge`]） |
 //! | 鍵ストアの失敗 | 鍵の生成・取得の例外 | `invalidKey` | `Internal(`[`KEYSTORE`]`)` |
-//! | 空のチェーン | チェーンが無い・空 | — | `Internal(`[`EMPTY`]`)` |
-//! | 上限超過 | 件数・合計バイト超過 | — | `Internal(`[`TOO_LARGE`]`)` |
-//! | 期限切れ | Rust の期限 | Rust の期限 | `Internal(`[`TIMEOUT`]`)` |
+//! | 空のチェーン | チェーンが無い・空 | 0 バイトの object | `Internal(`[`EMPTY`]`)` |
+//! | 上限超過 | 件数・合計バイト超過 | object が [`MAX_TOTAL_BYTES`] 超過 | `Internal(`[`TOO_LARGE`]`)` |
+//! | 期限切れ | Rust の期限 | Rust の期限（`.m` も残り時間で待ちを打ち切る） | `Internal(`[`TIMEOUT`]`)` |
 //! | `serverUnavailable` | — | `DCError.serverUnavailable` | `Internal(`[`SERVER_UNAVAILABLE`]`)`。同じ鍵・同じ hash での再試行が公式の指示だが、本範囲では鍵を持ち越さないため再試行しない |
 //! | それ以外 | 他の例外 | 他のエラー | `Internal("app_attest")` |
 //!
@@ -36,14 +37,15 @@
 //! - **並行性**（契約表 2）: 世代は画面が要求ごとに進め、完了は「処理中かつ同じ世代」のときだけ
 //!   適用する。処理中の再押下は無視する
 //! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる
-//! - **資源の解放**（契約表 9）: 鍵は要求ごとに一意な名前で作り、成功・失敗・期限切れの全経路で消す
+//! - **資源の解放**（契約表 9）: Android は鍵を要求ごとに一意な名前で作り、全経路で消す。iOS は鍵を消す
+//!   API が無く、keyId を捨てるだけ（鍵はアプリの削除で消える）
 //! - **秘密値**（契約表 8）: challenge・証明データ・鍵名・keyId をログ・画面・`Debug` に出さない
 //!
 //! # 守る範囲と守らない範囲（契約表 11）
 //!
 //! 守る範囲: 1 プロセス内での要求と完了の順序、嘘の成功の禁止、鍵エントリの解放、秘密値の非表示。
 //! 守らない範囲: 取得した証明の信頼性（判断はサーバーの責務）、証明データの検証、assertion と
-//! 鍵の持ち越し、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。
+//! 鍵の持ち越し、iOS の鍵の削除、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。
 //! 画面には「取得した（サーバーで検証するまで未確定）」とだけ出し、「正規」「改ざんなし」とは出さない。
 
 use std::fmt;
@@ -70,7 +72,7 @@ pub const KEYSTORE: &str = "app_attest keystore";
 pub const TIMEOUT: &str = "app_attest timeout";
 /// 上限超過のときの `Internal` の識別子（SSOT）。
 pub const TOO_LARGE: &str = "app_attest too_large";
-/// iOS 再開時の `DCError.serverUnavailable` 用の `Internal` の識別子（SSOT。現状どの実装も返さない）。
+/// iOS の `DCError.serverUnavailable` の `Internal` の識別子（SSOT）。
 pub const SERVER_UNAVAILABLE: &str = "app_attest server_unavailable";
 
 /// 検査済みの challenge。`Debug` は値を伏せる（契約表 8）。
@@ -98,10 +100,10 @@ pub fn validate_challenge(bytes: &[u8]) -> Result<Challenge, AppAttestError> {
     Ok(Challenge(bytes.to_vec()))
 }
 
-/// OS が返した証明書チェーン（DER の列）。中身は解釈しない。`Debug` は件数と合計バイト数だけを出す。
+/// OS が返した証明データ（Android は DER の証明書の列、iOS は attestation object 1 件）。中身は解釈しない。`Debug` は件数と合計バイト数だけを出す。
 #[derive(Clone, PartialEq, Eq)]
 pub struct Attestation {
-    /// 証明書（葉から順）。
+    /// 証明データ（Android は葉から順の証明書）。
     pub certs: Vec<Vec<u8>>,
 }
 
@@ -154,7 +156,7 @@ pub trait AppAttest: Send + Sync {
     ) -> Result<Attestation, AppAttestError>;
 }
 
-/// Android 以外の OS のフォールバック。ダミーの成功実装へは倒さない。
+/// Android・iOS 以外の OS のフォールバック。ダミーの成功実装へは倒さない。
 pub struct UnsupportedAppAttest;
 
 impl AppAttest for UnsupportedAppAttest {

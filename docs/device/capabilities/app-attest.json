@@ -7,7 +7,7 @@
   "bundle": "request-response",
   "platforms": {
     "ios": {
-      "status": "possible",
+      "status": "done",
       "api": "DeviceCheck `DCAppAttestService`（鍵生成・attestation・assertion）。能力判定は `isSupported`",
       "url": [
         "https://developer.apple.com/documentation/devicecheck/dcappattestservice",
@@ -15,8 +15,10 @@
         "https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.devicecheck.appattest-environment",
         "https://developer.apple.com/help/account/reference/supported-capabilities-ios/"
       ],
-      "note": "未実装。App Attest の capability は有料の Apple Developer Program だけで、無料の Personal Team の一覧に無い。Developer サイトに登録した App ID も要る。シミュレータでは使えない。エラーは `DCError`（`featureUnsupported`・`invalidInput`・`invalidKey`・`serverUnavailable`・`unknownSystemFailure`）で、`serverUnavailable` だけ同じ鍵・同じ hash での再試行が公式の指示。attestation は改ざんされたアプリが結果を偽れるため、サーバーで検証する前提",
-      "deferred": "App Attest の capability が有料の Apple Developer Program 限定で、登録が期限切れのため保留。ベンダーの個別審査は不要で、登録を再開すれば着手できる。entitlement を省いた無料の Personal Team で attestation が通るかは公式情報になく未確認"
+      "note": "実装済み（#1218 の再開）。範囲は Android と同じで、要求ごとに App Attest の鍵を作り、32 バイトの challenge の SHA-256 を clientDataHash にした attestation object を 1 回取得し、件数（1 件）とバイト数だけを画面に出す。challenge は `SecRandomCopyBytes`。失敗は `DCError` を写す（`featureUnsupported` と `isSupported` が false は非対応、`invalidInput`・`invalidKey`・`serverUnavailable`・それ以外を分け、成功に畳まない）。`serverUnavailable` は鍵を持ち越さないため再試行しない。期限は 30 秒で Rust と ObjC の両方が単調時計で打ち切り、期限後に届いた成功は捨てる。App Attest に鍵を消す API は無く、keyId を捨てるだけ（鍵はアプリの削除で消える）。keyId・challenge・証明データはログにも画面にも出さない。entitlement `com.apple.developer.devicecheck.appattest-environment` は機能 crate の宣言（値は development。TestFlight・App Store の版は値によらず本番環境）。App ID に App Attest の capability を付けたプロファイルが要り、有料の Apple Developer Program だけで使える。シミュレータは `isSupported` が false で「この端末では使えません」になる（確認済み）。守らない範囲: 証明の信頼性と検証（サーバーの責務）、要求ごとの鍵生成が Apple の流量の制限に当たるか、端末ごとの所要時間。実機で見る点は #674。",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#674）",
+      "impl": "crates/fandhe-cap-app-attest/src/ios.rs + crates/fandhe-cap-app-attest/ios/fandhe_ios_app_attest.m + crates/fandhe-cap-app-attest/src/driver.rs + crates/fandhe-core/src/screens/app_attest_show.rs + crates/fandhe-cap-app-attest/src/contract.rs、Issue #1218"
     },
     "android": {
       "status": "done",
@@ -52,5 +54,5 @@
       "note": "Web に相当する API はない（Digital Credentials API は MDN の URL が 404 で確認できず）"
     }
   },
-  "note": "今回の範囲: 呼び出し側が渡した challenge（最大 128 バイト）で鍵を作り、OS が出した証明データ（Android は X.509 証明書チェーン）を中身を解釈せずに返し、取得できた・失敗・非対応を画面に出す。画面は件数とバイト数だけを出し、証明データ・challenge・鍵名は出さない。鍵は 1 回の要求で作って消す。Android のみ実装対象で、iOS は有料の開発者登録が切れているため保留（deferred）、macOS は `isSupported` が false のため no、Windows・Web は no。守る範囲: 1 プロセス内の要求と完了の順序、失敗・0 件・非対応を成功にしないこと、鍵エントリの解放、秘密値をログ・画面に出さないこと。守らない範囲: 取得できた証明の信頼性（ソフトウェア実装の証明や根が Google でないチェーンでも「取得」と出る。判断はサーバーの責務）、証明データの検証（端末上では行わない）、assertion・鍵の持ち越し、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。"
+  "note": "今回の範囲: 呼び出し側が渡した challenge（最大 128 バイト）で鍵を作り、OS が出した証明データ（Android は X.509 証明書チェーン、iOS は attestation object）を中身を解釈せずに返し、取得できた・失敗・非対応を画面に出す。画面は件数とバイト数だけを出し、証明データ・challenge・鍵名は出さない。鍵は 1 回の要求で作って消す。Android と iOS が実装対象で、macOS は `isSupported` が false のため no、Windows・Web は no。守る範囲: 1 プロセス内の要求と完了の順序、失敗・0 件・非対応を成功にしないこと、鍵エントリの解放（Android。iOS は消す API が無い）、秘密値をログ・画面に出さないこと。守らない範囲: 取得できた証明の信頼性（ソフトウェア実装の証明や根が Google でないチェーンでも「取得」と出る。判断はサーバーの責務）、証明データの検証（端末上では行わない）、assertion・鍵の持ち越し、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。"
 }

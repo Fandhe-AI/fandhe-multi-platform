@@ -1,5 +1,5 @@
 //! 型サンプル「端末・アプリの真正性証明」。
-//! 端末の鍵の証明データ（Android の Key Attestation）を 1 回取得し、件数と合計サイズだけを表示する
+//! 端末の鍵の証明データ（Android の Key Attestation・iOS の App Attest）を 1 回取得し、件数と合計サイズだけを表示する
 //! 1 画面。`FANDHE_PROXY_APP=app_attest_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod app_attest_show;` と対）。
@@ -7,8 +7,8 @@
 //! **端末依存はゼロ**（`fandhe-device` を import せず、時計も持たない）。OS 呼び出しと期限は
 //! 本モジュール外（`fandhe-cap-app-attest` の `driver.rs`）が [`take_request`] で要求を
 //! 観測し、[`mark_running`]・[`finish_attest`] で状態を進める。全対象 OS の分の状態・文言は
-//! ここで定義するため、OS 別の実装はこのファイルを触らない。iOS 再開時の
-//! `serverUnavailable` は対応表で deferred のため、今は [`AttestFailure::Failed`] に寄せる。
+//! ここで定義するため、OS 別の実装はこのファイルを触らない。iOS の
+//! `serverUnavailable` は [`AttestFailure::Failed`] に寄せる（再試行しないため区別しない）。
 //!
 //! 画面に出すのは件数とバイト数だけ。challenge・証明データ・鍵名は表示しない。端末上では
 //! 検証しないため、成功の文言で「正規」「改ざんなし」とは言わない（判断はサーバーの責務）。
@@ -24,7 +24,7 @@ use crate::{Node, Screen, WidgetId};
 const ATTEST_BUTTON_ID: WidgetId = WidgetId::from_raw(1);
 
 /// 未操作時の案内。
-pub const IDLE_HINT: &str = "この端末の鍵の証明データを 1 回取得し、件数とサイズだけを表示します（対応は Android のみ。iOS は保留中、macOS では使えません）";
+pub const IDLE_HINT: &str = "この端末の鍵の証明データを 1 回取得し、件数とサイズだけを表示します（対応は Android と iOS の実機。iOS のシミュレータと macOS では使えません）";
 /// 取得を待っている間の案内。
 pub const RUNNING_STATUS: &str = "証明データを取得しています…";
 /// 失敗時の案内の接頭辞（`{接頭辞}{メッセージ}` の形で表示する）。
