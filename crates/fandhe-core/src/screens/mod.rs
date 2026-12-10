@@ -36,6 +36,7 @@ pub mod human_presence_read;
 pub mod tilt_ball;
 
 pub mod clipboard_text;
+pub mod cloud_db_sync_note;
 
 pub mod tts_speak;
 

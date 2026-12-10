@@ -53,6 +53,7 @@ camera-preview-stream = ["dep:fandhe-cap-camera-preview-stream"]
 capture-protection = ["dep:fandhe-cap-capture-protection"]
 car-display = ["dep:fandhe-cap-car-display"]
 clipboard = ["dep:fandhe-cap-clipboard"]
+cloud-db-sync = ["dep:fandhe-cap-cloud-db-sync"]
 color-picker = ["dep:fandhe-cap-color-picker"]
 companion-device = ["dep:fandhe-cap-companion-device"]
 compass-heading = ["dep:fandhe-cap-compass-heading"]
@@ -209,6 +210,7 @@ fandhe-cap-camera-preview-stream = { workspace = true, optional = true }
 fandhe-cap-capture-protection = { workspace = true, optional = true }
 fandhe-cap-car-display = { workspace = true, optional = true }
 fandhe-cap-clipboard = { workspace = true, optional = true }
+fandhe-cap-cloud-db-sync = { workspace = true, optional = true }
 fandhe-cap-color-picker = { workspace = true, optional = true }
 fandhe-cap-companion-device = { workspace = true, optional = true }
 fandhe-cap-compass-heading = { workspace = true, optional = true }

@@ -117,6 +117,10 @@ generated_screens! {
     fandhe_cap_clipboard::driver::clipboard_text_effect,
     effect
     #[cfg(not(target_arch = "wasm32"))]
+    "cloud_db_sync_note" => fandhe_core::screens::cloud_db_sync_note::current_screen,
+    fandhe_cap_cloud_db_sync::driver::cloud_db_sync_note_effect,
+    effect
+    #[cfg(not(target_arch = "wasm32"))]
     "tts_speak" => fandhe_core::screens::tts_speak::current_screen,
     fandhe_cap_tts::driver::tts_speak_effect,
     effect

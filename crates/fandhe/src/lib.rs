@@ -253,6 +253,12 @@ pub mod clipboard {
     #[allow(dead_code, hidden_glob_reexports)]
     mod driver {}
 }
+#[cfg(feature = "cloud-db-sync")]
+pub mod cloud_db_sync {
+    pub use fandhe_cap_cloud_db_sync::*;
+    #[allow(dead_code, hidden_glob_reexports)]
+    mod driver {}
+}
 #[cfg(feature = "color-picker")]
 pub mod color_picker {
     pub use fandhe_cap_color_picker::*;

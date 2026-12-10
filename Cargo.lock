@@ -1094,6 +1094,7 @@ dependencies = [
  "fandhe-cap-capture-protection",
  "fandhe-cap-car-display",
  "fandhe-cap-clipboard",
+ "fandhe-cap-cloud-db-sync",
  "fandhe-cap-color-picker",
  "fandhe-cap-companion-device",
  "fandhe-cap-compass-heading",
@@ -1670,6 +1671,14 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "fandhe-cap-cloud-db-sync"
+version = "0.2.0"
+dependencies = [
+ "fandhe-core",
+ "fandhe-runtime",
 ]
 
 [[package]]
@@ -3527,6 +3536,7 @@ dependencies = [
  "fandhe-cap-capture-protection",
  "fandhe-cap-car-display",
  "fandhe-cap-clipboard",
+ "fandhe-cap-cloud-db-sync",
  "fandhe-cap-color-picker",
  "fandhe-cap-companion-device",
  "fandhe-cap-compass-heading",
