@@ -62,16 +62,22 @@
   - `setAutofillHints({"smsOTPCode"})`（androidx の `HintConstants.AUTOFILL_HINT_SMS_OTP` と同じ文字列。
     androidx.autofill は足さず、文字列で持つ）
   - `setDimens`（入力欄の矩形。px、受け皿 View 基準）、`setInputType`（数字）、`setDataIsSensitive(true)`
+  - `setFocused(true)`（受け皿 View 自体はフォーカスを持たないため、編集中の欄であることを構造で示す）
   - `setAutofillValue` は入れません（入力中の値を構造へ載せない）
-- 矩形は描画層が持つ入力欄の位置（egui の `PlatformOutput.ime` の矩形）を、ヒントの橋渡しと一緒に渡します
+- 矩形は effect が毎フレーム `HostView::focused_text_field` で読みます（egui の `PlatformOutput.ime` の矩形、point）。
+  受け皿 View は `mSurfaceView` と同じ位置・大きさなので、`pixels_per_point` を掛けた px がそのまま受け皿 View 基準の座標です
 
 ## 5. 流れ
 
 1. 画面の effect が `set_one_time_code_hint(true)` を UI スレッドから呼ぶ（既存の driver と同じ）
-2. 描画層の橋渡し（`HostView::set_text_input_hint`）が、機能 crate の Java の static 入口を JNI で呼び、受け皿 View に
-   ヒントと矩形を渡す
-3. ヒントの付いた欄にフォーカスがある間、受け皿 View が `AutofillManager.notifyViewEntered(view, 仮想 id, 矩形)` を、
-   フォーカスが外れたら `notifyViewExited` を呼ぶ。矩形が動いたら入り直す
+2. driver は Android では機能 crate の `android.rs` を呼び、JNI で Java の static 入口から受け皿 View にヒントを立てる。
+   iOS と違い `HostView::set_text_input_hint` は通らない。受け皿 View の Java は機能 crate にあり、描画層（入口・
+   `fandhe-render-egui`）から呼ぶと、機能を選ばないアプリにもその参照が残るため。OS の呼び出しは、他の機能 crate と同じく
+   機能 crate に閉じる
+3. effect は毎フレーム `HostView::focused_text_field` で編集中の欄（識別子と矩形）を読む。ヒントが立っている間、
+   欄に入ったら受け皿 View が `AutofillManager.notifyViewEntered(view, 仮想 id, 矩形)` を、外れたら `notifyViewExited` を
+   呼ぶ。識別子か矩形が変わったら入り直す。effect は描画スレッドで動き、Java の UI スレッドではないため、View の操作は
+   UI スレッドへ渡す
 4. 自動入力サービスが候補を出すかは OS・サービス・SMS 次第（守らない範囲）
 5. 利用者が候補を選ぶと、OS が受け皿 View の `autofill(SparseArray<AutofillValue>)` を UI スレッドで呼ぶ
 6. 受け皿 View は値を Rust へ渡し、Rust は世代照合とフォーカスの確認の後、`contract::should_fill`
@@ -117,19 +123,27 @@
 
 ## 8. 実装の分け方（#1734）
 
-1 つの issue・1 本の PR で、`fandhe-cap-autofill-otp` に Android 分岐を足します。
+1 つの issue を 3 本の PR に分けます（1 本 300 行を目安にするため）。
 
-- Java: 受け皿 View・static 入口・provider（`onHostCreated` で足し、`onHostDestroyed` で外す）。宣言の
-  `android.components` に provider を足す
-- Rust: `HostView::set_text_input_hint` の Android の橋渡し（矩形を含む）、`autofill` から来た値の受け口と
-  `set_text_input_state` への書き込み、世代照合
-- 試験: 値の受け口（空欄だけ埋める・世代違いを捨てる）の単体試験。値はログ・`Debug` に出さない
-- 対応表の android セルを実装の結果に合わせて更新する。実機確認は最後にまとめる（#576 の流れ）
+1. 描画層の口: `HostView::focused_text_field`（編集中の欄の識別子と矩形）と egui の実装、本書の 9 節の結果
+2. 機能 crate の Android 分岐で、ヒントを OS へ伝えるところまで
+   - Java: 受け皿 View・static 入口・provider（`onHostCreated` で足し、`onHostDestroyed` で外す）。宣言の
+     `android.components` に provider を足す
+   - Rust: driver から `android.rs` への分岐、JNI でヒントと enter・exit を渡す、`importantForAutofill` の切り替え。
+     `autofill` の値はまだ Rust へ渡さない
+3. 値の受け口: `autofill` から来た値を JNI で受け、世代照合・フォーカスの確認・`contract::should_fill` を通して
+   `set_text_input_state` へ書く
+   - 試験: 値の受け口（空欄だけ埋める・世代違いを捨てる）の単体試験。値はログ・`Debug` に出さない
+   - 対応表の android セルを実装の結果に合わせて更新する。実機確認は最後にまとめる（#576 の流れ）
 
 ## 9. 未確認（実装 issue の最初に確かめる）
 
-- 受け皿 View にフォーカスが無いまま `notifyViewEntered(view, 仮想 id, 矩形)` を呼んで、セッションが始まるか。
-  始まらなければ本書へ戻り、(b) を #1257 の例外として扱うかを決め直す
+- 確認済み: 受け皿 View にフォーカスが無いまま `notifyViewEntered(view, 仮想 id, 矩形)` を呼んでも、セッションは始まる。
+  エミュレーター API 28・34・36.1 で、フォーカスを持つ `SurfaceView` の兄弟に 4 節の形の View を重ねて呼んだ。
+  `SurfaceView` がフォーカスを持ったまま、`onProvideAutofillVirtualStructure` → 自動入力サービスの `onFillRequest`
+  （`smsOTPCode` の仮想ノードが届く）→ 候補のドロップダウン → 選ぶと受け皿 View の `autofill` に値が届く、まで通った。
+  サービスは確かめ用の自前のもので、GameActivity の `InputEnabledSurfaceView` と GMS のサービスでは確かめていない
+  （候補が出るかは 10 節の守らない範囲）
 - GameTextInput の Java 側 `setState` が Rust の `text_input_state()` に反映されるか。`autofill` の値を Java 側で書くか、
   JNI で Rust へ渡して `set_text_input_state` で書くかをこれで決める
 - inline suggestions を出すために `EditorInfo.autofillId` を仮想ノードへ合わせられるか（6.1）
