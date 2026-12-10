@@ -3,6 +3,7 @@
 //! 契約は `docs/architecture/windows-winrt-async.md` 3 節。WinRT の状態の読み取りは引数の関数で受け、
 //! host の単体試験で「積む・見張り続ける」と「1 回だけ」を確かめる（`tests/winrt_async_watch.rs`）。
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -111,9 +112,11 @@ impl Watch {
     }
 
     /// 見張る操作を 1 巡読む。まだ残っていれば `true`。読む間は一覧の錠を持たない。
+    /// 仕事の中（`Status()`・`wrap` など）の panic はその 1 件だけを外し、監視役とほかの見張りを止めない。
+    /// 外した操作の完了は届かない（資源を閉じさせない側。設計 5 節）。
     pub(crate) fn poll(&self) -> bool {
         let mut jobs = std::mem::take(&mut self.lock().jobs);
-        jobs.retain_mut(|job| !job());
+        jobs.retain_mut(|job| !catch_unwind(AssertUnwindSafe(job)).unwrap_or(true));
         let mut state = self.lock();
         jobs.append(&mut state.jobs);
         state.jobs = jobs;
@@ -249,6 +252,20 @@ mod tests {
         assert!(once.fire(|| "notified"));
         assert!(!watch.poll());
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["notified"]);
+    }
+
+    #[test]
+    fn panic_drops_only_that_job() {
+        let watch = Watch::new();
+        let once = Once::new(|_: i32| panic!("wrap の panic"));
+        watch.after_register(Err(()), once, || Ok::<_, ()>(COMPLETED), |s| s);
+        let (tx, rx) = mpsc::channel();
+        let once = Once::new(move |r| {
+            let _ = tx.send(r);
+        });
+        watch.after_register(Err(()), once, || Ok::<_, ()>(COMPLETED), |s| s);
+        assert!(!watch.poll(), "panic した仕事を外し、後ろの仕事も読む");
+        assert_eq!(rx.try_recv(), Ok(COMPLETED));
     }
 
     #[test]
