@@ -169,7 +169,7 @@ impl SharedLocation {
     }
 
     /// 「未取得」へ戻す。明示的な再試行でドライバを再起動する直前に呼ぶ契約
-    /// （本 crate の `driver.rs::ensure_windows_driver` 参照。
+    /// （本 crate の `driver.rs::restart_location` の Android・Apple の経路参照。
     /// 古い失敗・座標を保持したまま再起動すると、新ドライバが初回結果を出す前に
     /// 画面が旧結果へ一瞬戻ってしまうため、先に「取得中」へ倒す）。
     pub fn reset_to_waiting(&self) {

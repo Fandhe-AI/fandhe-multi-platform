@@ -48,7 +48,7 @@ use fandhe_runtime::CompletionSender;
 /// ポーリングは不要）。
 pub const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// [`begin_location`] の期限。Windows の測位 1 回の期限（`contract.rs` のスクリプトの `{TIMEOUT_SECS}`）もこの値にする。
+/// [`begin_location`] の期限。Windows の測位 1 回の期限（`windows.rs` の `GetGeopositionAsyncWithAgeAndTimeout` に渡す値）もこの値にする。
 pub const LOCATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 1 回取得の受け口（1 件だけ）。継続配信には要求ごとの配送がないので `RequestSlot` は使わず、要求 id と開始時刻だけを持ち、
