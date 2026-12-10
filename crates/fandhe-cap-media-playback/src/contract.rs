@@ -61,7 +61,8 @@
 //!
 //! 守る: 1 プロセス内の操作順、失敗を成功値へ畳まないこと、資源の解放。
 //! 守らない範囲: OS の非同期な確定と表示の時間差（位置表示がポーリング間隔ぶん遅れる）、
-//! 他アプリの音声との混ざり（音声フォーカスを取らず、`AVAudioSession` の category は変えない）、複数プロセス・複数タブ間。
+//! 他アプリの音声との調停（Android は音声フォーカスを取らず、他アプリの音声と混ざる。iOS は `AVAudioSession` の
+//! category を既定のまま変えないため、`play` の直前の `setActive:YES` が他アプリの再生を止めうる）、複数プロセス・複数タブ間。
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -135,7 +136,7 @@ pub trait MediaPlayback: Send + Sync {
     ///
     /// 開始の前に OS の手順を同期で待つ実装（iOS の音声セッションの有効化）は、状態のロックを外して待つ
     /// （待つ間も [`MediaPlayback::snapshot`] と通知の処理を止めない）。待つ間に同じ世代への `pause`・`stop` か
-    /// 中断（背景遷移・割り込み）が来たら、後から来たそれらを優先する。再生を始めずに `Ok` を返し、状態は
+    /// 中断（背景遷移・割り込み）が来たら、OS の手順が失敗していなければ後から来たそれらを優先する。再生を始めずに `Ok` を返し、状態は
     /// その操作の結果（`pause` → `Paused`、`stop` → `Ready`、中断 → `Interrupted`）を残す。待つ間に `load`・
     /// `shutdown` で世代が変わったら `InvalidInput("media_playback generation")`。同じ世代への `play` どうしは
     /// 互いを取り消さない。待ち終えた後は、世代の変化（`InvalidInput`）、OS の手順の失敗（`Internal`。状態は
