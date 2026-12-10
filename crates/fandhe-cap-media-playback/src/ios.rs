@@ -9,6 +9,8 @@
 //! - 背景遷移・割り込み開始（通話など）で再生中なら一時停止して `Interrupted` にする。
 //!   復帰しても勝手に再開しない。バックグラウンド再生はしない。
 //! - `AVAudioSession` の category は変えない（既定のまま）。消音スイッチが入っていると鳴らない。
+//! - `play` の直前に音声セッションを有効にする（`setActive:YES`、同期で遅いことがある）。`g_lock` の外で待ち、
+//!   その間に来た同じ世代の `pause`・`stop`・中断は [`crate::contract::MediaPlayback::play`] の契約どおり後勝ち。
 //! - 権限・usage description は不要。
 //!
 //! # 再描画（契約表 4）
