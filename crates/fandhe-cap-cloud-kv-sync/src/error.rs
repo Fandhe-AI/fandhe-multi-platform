@@ -9,6 +9,9 @@ pub enum CloudKvSyncError {
     /// `synchronize()` が false を返した（entitlement が無い等）。書き込みは端末内に残っている。
     #[error("iCloud と同期できません: cloud-kv-sync")]
     SyncFailed,
+    /// キーが空か、UTF-8 で [`crate::MAX_KEY_BYTES`] を超える。OS へは渡さない。
+    #[error("キーが空か長すぎます: cloud-kv-sync")]
+    InvalidKey,
     /// キーに文字列以外の値が入っている。
     #[error("値が文字列ではありません: cloud-kv-sync")]
     NotText,

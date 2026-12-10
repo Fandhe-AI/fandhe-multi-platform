@@ -20,6 +20,7 @@
 - `cloud-kv-sync` を選んだ iOS のアプリは `NSUbiquitousKeyValueStore` で 1 キーの文字列を読み書きし、他の端末の変更の通知を受け取る
 - entitlement `com.apple.developer.ubiquity-kvstore-identifier` を宣言から .app に載せる。実機では App ID に
   iCloud（Key-value storage）を付けたプロファイルが要る
+- `CloudKvSyncError::InvalidKey`: キーが空か UTF-8 で 64 バイト（`MAX_KEY_BYTES`）を超えると、OS へ渡さずに返す
 
 ### 年齢区分の確認が iOS で使える（#1218）
 

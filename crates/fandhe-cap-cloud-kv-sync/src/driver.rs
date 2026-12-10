@@ -31,6 +31,7 @@ fn to_failure(e: CloudKvSyncError) -> Failure {
         CloudKvSyncError::Unsupported => Failure::Unsupported,
         CloudKvSyncError::SyncFailed => Failure::SyncFailed,
         CloudKvSyncError::NotText => Failure::NotText,
+        CloudKvSyncError::InvalidKey => Failure::Failed("キーが空か長すぎます".to_string()),
         CloudKvSyncError::Internal => Failure::Failed("iCloud のキー値ストア".to_string()),
     }
 }

@@ -8,6 +8,18 @@
 
 use crate::error::CloudKvSyncError;
 
+/// キーの上限（UTF-8 のバイト数）。`NSUbiquitousKeyValueStore` の上限で、超えると OS が例外を投げる。
+pub const MAX_KEY_BYTES: usize = 64;
+
+/// キーが空でなく [`MAX_KEY_BYTES`] 以下か。外れたら [`CloudKvSyncError::InvalidKey`]。
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub(crate) fn check_key(key: &str) -> Result<(), CloudKvSyncError> {
+    if key.is_empty() || key.len() > MAX_KEY_BYTES {
+        return Err(CloudKvSyncError::InvalidKey);
+    }
+    Ok(())
+}
+
 /// 外部変更の理由（`NSUbiquitousKeyValueStoreChangeReasonKey`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeReason {
@@ -45,7 +57,7 @@ pub struct ExternalChange {
     pub keys: Vec<String>,
 }
 
-/// iCloud のキー値ストア。
+/// iCloud のキー値ストア。キーは空でなく UTF-8 で [`MAX_KEY_BYTES`] 以下（外れたら [`CloudKvSyncError::InvalidKey`]）。
 pub trait CloudKvSync: Send + Sync {
     /// 文字列を書き、同期を要求する。`synchronize()` が false なら [`CloudKvSyncError::SyncFailed`]。
     fn set_string(&self, key: &str, value: &str) -> Result<(), CloudKvSyncError>;
@@ -67,5 +79,26 @@ impl CloudKvSync for UnsupportedCloudKvSync {
     }
     fn take_external_changes(&self) -> Vec<ExternalChange> {
         Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_KEY_BYTES, check_key};
+    use crate::error::CloudKvSyncError;
+
+    #[test]
+    fn key_must_be_non_empty_and_within_limit_in_bytes() {
+        assert_eq!(check_key(""), Err(CloudKvSyncError::InvalidKey));
+        assert_eq!(check_key(&"a".repeat(MAX_KEY_BYTES)), Ok(()));
+        assert_eq!(
+            check_key(&"a".repeat(MAX_KEY_BYTES + 1)),
+            Err(CloudKvSyncError::InvalidKey)
+        );
+        // 文字数ではなくバイト数で数える（「あ」は 3 バイト）。
+        assert_eq!(
+            check_key(&"あ".repeat(22)),
+            Err(CloudKvSyncError::InvalidKey)
+        );
     }
 }

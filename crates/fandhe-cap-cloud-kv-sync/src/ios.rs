@@ -1,15 +1,12 @@
 //! iOS の実装。`ios/fandhe_ios_cloud_kv_sync.m`（`NSUbiquitousKeyValueStore`）を C ABI で呼ぶ。契約は `.m` の冒頭。
 //!
 //! 外部変更は `.m` の observer が [`fandhe_rust_cloud_kv_sync_changed`] を呼び、ここで溜めて再描画を起こす。
-//! observer はプロセスの終わりまで外さない（画面を閉じた後の通知は溜まるだけで、上限を超えた古いものは捨てる）。
+//! observer はプロセスの終わりまで外さない。取り出されるまで通知を捨てずに持つ（契約は「前回から届いたもの全部」）。
 
 use std::sync::Mutex;
 
-use crate::contract::{ChangeReason, CloudKvSync, ExternalChange};
+use crate::contract::{ChangeReason, CloudKvSync, ExternalChange, check_key};
 use crate::error::CloudKvSyncError;
-
-// 取り出されない間の上限。画面が開いている間は毎フレーム取り出すため、通常は届かない。
-const MAX_PENDING: usize = 64;
 
 static PENDING: Mutex<Vec<ExternalChange>> = Mutex::new(Vec::new());
 
@@ -42,15 +39,13 @@ extern "C" fn fandhe_rust_cloud_kv_sync_changed(reason: i32, keys: *const u8, le
         // SAFETY: `.m` は呼び出しの間有効な `len` バイトの領域を渡す。
         crate::keys_wire::decode_keys(unsafe { std::slice::from_raw_parts(keys, len) })
     };
-    let mut q = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-    if q.len() >= MAX_PENDING {
-        q.remove(0);
-    }
-    q.push(ExternalChange {
-        reason: ChangeReason::from_raw(reason),
-        keys,
-    });
-    drop(q);
+    PENDING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(ExternalChange {
+            reason: ChangeReason::from_raw(reason),
+            keys,
+        });
     fandhe_runtime::request_repaint();
 }
 
@@ -59,6 +54,7 @@ struct IosCloudKvSync;
 impl CloudKvSync for IosCloudKvSync {
     #[allow(unsafe_code)]
     fn set_string(&self, key: &str, value: &str) -> Result<(), CloudKvSyncError> {
+        check_key(key)?;
         // SAFETY: 両方とも呼び出しの間有効な UTF-8 のスライス。`.m` は保持しない。
         let rc = unsafe {
             fandhe_ios_cloud_kv_sync_set(key.as_ptr(), key.len(), value.as_ptr(), value.len())
@@ -72,6 +68,7 @@ impl CloudKvSync for IosCloudKvSync {
 
     #[allow(unsafe_code)]
     fn string(&self, key: &str) -> Result<Option<String>, CloudKvSyncError> {
+        check_key(key)?;
         let mut out: *mut u8 = std::ptr::null_mut();
         let mut len = 0usize;
         // SAFETY: `key` は呼び出しの間有効。`out` / `len` はローカル変数への排他ポインタ。
