@@ -57,7 +57,7 @@
   タッチは下の `mSurfaceView` へ渡る）、a11y に出ない（`importantForAccessibility = no`）
 - `importantForAutofill` は、ヒントが立っている間だけ `yes`、それ以外は `noExcludeDescendants` にします。
   ヒントの無い画面で自動入力サービスに構造を渡しません
-- 仮想ノードは 1 つだけです。仮想 id は固定せず、欄に入るたびに変えます（5.1 節）。
+- 仮想ノードは 1 つだけです。仮想 id は固定せず、欄に入り直すたびに変えます（5.1 節）。
   `onProvideAutofillVirtualStructure` は今の仮想 id で次を設定します
   - `setAutofillId(親, 仮想 id)`・`setAutofillType(AUTOFILL_TYPE_TEXT)`
   - `setAutofillHints({"smsOTPCode"})`（androidx の `HintConstants.AUTOFILL_HINT_SMS_OTP` と同じ文字列。
@@ -77,8 +77,8 @@
    機能 crate に閉じる
 3. effect は毎フレーム `HostView::focused_text_field` で編集中の欄（識別子と矩形）を読む。ヒントが立っている間、
    欄に入ったら受け皿 View が `AutofillManager.notifyViewEntered(view, 仮想 id, 矩形)` を、外れたら同じ仮想 id で
-   `notifyViewExited` を呼ぶ。識別子か矩形が変わったら入り直す（仮想 id も変わる。5.1 節）。effect は描画スレッドで動き、Java の UI スレッドではないため、View の操作は
-   UI スレッドへ渡す
+   `notifyViewExited` を呼ぶ。識別子が変わったら入り直し、矩形だけが変わったら同じ仮想 id で矩形を伝え直す（5.1 節）。
+   effect は描画スレッドで動き、Java の UI スレッドではないため、View の操作は UI スレッドへ渡す
 4. 自動入力サービスが候補を出すかは OS・サービス・SMS 次第（守らない範囲）
 5. 利用者が候補を選ぶと、OS が受け皿 View の `autofill(SparseArray<AutofillValue>)` を UI スレッドで呼ぶ
 6. 受け皿 View は値を Rust へ渡し、Rust は世代照合とフォーカスの確認の後、`contract::should_fill`
@@ -89,15 +89,24 @@
 ### 5.1 仮想 id と世代
 
 OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要求への応答かは仮想 id でしか見分けられません。
-そこで、欄に入るたびに世代を進め、世代ごとに別の仮想 id を使います。
+そこで、欄に入り直すたびに世代を進め、世代ごとに別の仮想 id を使います。
 
-- 欄に入る（入り直すを含む）: 世代を進めて新しい仮想 id を作り、その id で `notifyViewEntered` を呼ぶ。
-  前の id で入ったままなら、先に前の id で `notifyViewExited` を呼ぶ
+- 世代と仮想 id を進めるのは次のときだけ: 欄の識別子が変わる、欄から外れて入り直す、ヒントを立て直す、
+  画面を作り直す。新しい id で `notifyViewEntered` を呼ぶ。前の id で入ったままなら、先に前の id で
+  `notifyViewExited` を呼ぶ
+- 矩形だけが変わる（キーボードの表示で欄が動くなど）: 世代も仮想 id も変えない。同じ id で `notifyViewExited` →
+  `notifyViewEntered(view, 同じ id, 新しい矩形)` と呼び直して矩形を伝え直す。同じ id の値は受け取り続ける
 - 欄から外れる・ヒントを下ろす・画面を破棄する: 入ったときと同じ id で `notifyViewExited` を呼び、今の id を無くす
 - `onProvideAutofillVirtualStructure`: 今の id で仮想ノードを出す。今の id が無ければ出さない
 - `autofill`: 今の id の値だけを受け取る。前の世代の id の値、今の id が無いときに届いた値は捨てる
 
 例: 世代 1 で候補を要求し、欄を離れて入り直す（世代 3）。その後に世代 1 の id で値が届いても、今の id と違うため捨てる。
+キーボードが出て欄が動いただけなら id は変わらず、動く前に出た候補を選んだ値も受け取る。
+
+矩形だけを更新する専用の API は無く、公式の記述は「子のフォーカスが変わったら `notifyViewEntered`・`notifyViewExited`
+を呼ぶ」までです。AOSP の `Session` は、外れずに同じ id で `notifyViewEntered` を呼び直すと矩形を更新せずに戻ります。
+`notifyViewExited` の後なら同じ id でも新しい入場として扱い、矩形を更新して手元の応答で候補を出し直します（新しい要求は
+出しません）。このため、矩形の伝え直しは exit → enter の組で行います。
 
 利用者がキーボードで打った値を `notifyValueChanged` で知らせるかは、OTP では保存の提案（save UI）が不要なため行いません。
 
@@ -161,6 +170,8 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
 - GameTextInput の Java 側 `setState` が Rust の `text_input_state()` に反映されるか。`autofill` の値を Java 側で書くか、
   JNI で Rust へ渡して `set_text_input_state` で書くかをこれで決める
 - inline suggestions を出すために `EditorInfo.autofillId` を仮想ノードへ合わせられるか（6.1）
+- 同じ仮想 id の exit → enter で、出ている候補が新しい矩形へ動き、選んだ値が同じ id で届くか（5.1 節。AOSP の
+  ソースから読んだ動きで、エミュレーターでは未確認）
 - 確認済み: `onHostCreated` の時点で `mSurfaceView` は親ごと content に付いている。
   エミュレーター API 34 で、受け皿 View が `InputEnabledSurfaceView` の兄弟として同じ大きさで付いた
 
@@ -176,6 +187,8 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
 
 - Autofill の最適化（仮想構造）: <https://developer.android.com/identity/autofill/autofill-optimize>
 - `AutofillManager`: <https://developer.android.com/reference/android/view/autofill/AutofillManager>
+- AOSP の `Session`（`ACTION_VIEW_ENTERED` の同じ欄の扱い）:
+  <https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/autofill/java/com/android/server/autofill/Session.java>
 - `View.onProvideAutofillVirtualStructure`:
   <https://developer.android.com/reference/android/view/View#onProvideAutofillVirtualStructure(android.view.ViewStructure,%20int)>
 - SMS User Consent（採らない、GMS 依存）: <https://developers.google.com/identity/sms-retriever/user-consent/overview>
