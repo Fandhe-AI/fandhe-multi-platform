@@ -1182,7 +1182,7 @@ pub(crate) fn render_for(
     let android: Vec<&Found> = android.iter().copied().chain([&app_found]).collect();
     let mut errs: Vec<String> = Vec::new();
     let mut files = BTreeMap::new();
-    // 対象 OS 以外の欄を落としてから統合する（未到達 OS の欄の競合で全体を失敗させない）。
+    // 対象 OS 以外の欄を落としてから統合する（対象 OS で到達する機能どうしの、ほかの OS の欄の競合で失敗させない）。
     let merged = |os: &str, set: &[&Found], errs: &mut Vec<String>| {
         let decls: Vec<_> = set
             .iter()
