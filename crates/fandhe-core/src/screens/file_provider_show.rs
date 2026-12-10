@@ -5,7 +5,7 @@
 //! **端末依存はゼロ**（`fandhe-device` を import しない、`docs/ai/SCHEMA.md`）。OS 呼び出しは
 //! `fandhe-cap-file-provider` の `driver` が [`take_request`] で要求を観測し、
 //! [`mark_in_flight`] / [`finish`] / [`apply_unsupported`] で結果を注入する。状態・定数・文言は
-//! 全対象 OS 分（Android の操作、iOS・macOS・Windows の「保留中」、その他の「非対応」）をここで
+//! 全対象 OS 分（Android・iOS の操作、macOS・Windows の「保留中」、その他の「非対応」）をここで
 //! 確定し、OS 実装は画面に触らない。
 //!
 //! # 0 件・失敗・非対応を混同しない理由
@@ -34,7 +34,7 @@ const ROW_EXTENT: f32 = 24.0;
 
 /// 画面タイトル。
 pub const TITLE: &str = "ファイル画面に出す保存先";
-/// ファイル画面に出る表示名。Android の `strings.xml` も同じ文字列を使う。
+/// Android のファイル画面に出る表示名（`strings.xml` も同じ文字列）。iOS の Files にはアプリの表示名で出る。
 pub const ROOT_TITLE: &str = "Fandhe（この端末内のみ）";
 /// 範囲の注記。
 pub const NOTE: &str = "この端末内のみ。ネットワーク同期はしない";
@@ -78,7 +78,7 @@ pub const PUT_FAILED_ERROR: &str = "失敗しました: 置けませんでした
 pub const INVALID_NAME_ERROR: &str = "失敗しました: ファイル名が使えません（255 バイトまで）";
 /// 消せなかった。
 pub const DELETE_FAILED_ERROR: &str = "失敗しました: 消せませんでした";
-/// iOS・macOS・Windows の保留中。
+/// macOS・Windows の保留中。
 pub const DEFERRED_ERROR: &str = "この OS では保留中です";
 /// その他の非対応。
 pub const UNSUPPORTED_ERROR: &str = "この端末・ブラウザでは使えません";
@@ -139,7 +139,7 @@ pub enum View {
     Listed(Vec<EntryView>),
     /// 読めなかった。
     ListFailed,
-    /// 非対応。`deferred` は iOS・macOS・Windows の「保留中」。
+    /// 非対応。`deferred` は macOS・Windows の「保留中」。
     Unsupported {
         /// 保留中か（`false` は非対応）。
         deferred: bool,

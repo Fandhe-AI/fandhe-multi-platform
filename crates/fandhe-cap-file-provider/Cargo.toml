@@ -18,16 +18,21 @@ thiserror = { workspace = true }
 fandhe-platform-android = { workspace = true }
 jni = { workspace = true }
 
+[build-dependencies]
+# iOS の ObjC 薄層（`ios/fandhe_ios_file_provider.m`）を build.rs でコンパイルする helper。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "file-provider"
 
-# iOS: 本体と拡張が共有する App Group のコンテナの `file-provider/` が書類の置き場。
-# 記号名 file-provider は拡張の Swift と揃える（`src/contract.rs` の試験が突き合わせる）。
+# iOS: 本体と拡張が共有する App Group のコンテナの `file-provider/` が書類の置き場。本体はドメインを登録する（src/ios.rs）。
+# 記号名 file-provider は ios/fandhe_ios_file_provider.m と拡張の Swift と揃える。
 [package.metadata.fandhe.ios]
 app-groups = ["file-provider"]
+frameworks = ["FileProvider"]
 
-# Files アプリに出る File Provider（複製型）。
+# Files アプリに出る File Provider（複製型）。名前は ios/fandhe_ios_file_provider.m の同梱確認と揃える。
 # NSExtensionFileProviderDocumentGroup は書かない（複製型では任意。書くと App Group の正式 ID の字面が要る）。
 [[package.metadata.fandhe.ios.extensions]]
 name = "FandheFileProvider"

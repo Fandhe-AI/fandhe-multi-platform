@@ -241,6 +241,15 @@ xcrun simctl shutdown "${udid}"; xcrun simctl delete "${udid}"
   例: 画面の最初の描画でボタンと同じメッセージを 1 回送る。拡張の操作（コントロールを押す等）は、拡張の入口
   （`WidgetBundle` の `init` 等）で操作と同じ書き込みを 1 回起こし、本体の画面に出ることを見る。確かめたら `git checkout -- <file>` で戻し、`git status` で消えたことを見てからコミットする。
   PR 本文の試験の欄に「押す操作は一時パッチで代えた（コミットしていない）」と書く
+- File Provider の拡張は、ファイルアプリを押さずに確かめられる。シミュレーターの端末のフォルダ
+  `~/Library/Developer/CoreSimulator/Devices/${udid}/data/Library/CloudStorage/<ドメインの UUID>/` がファイルアプリの場所そのもので、
+  ホストからここへ書く・上書きする・消すと拡張の作成・書き換え・削除が呼ばれ、`cat` すると読み出しが呼ばれる。
+  先に `xcrun simctl launch "${udid}" com.apple.DocumentsApp` でファイルアプリを 1 度起動する（URL で先に開いた回は、
+  ドメインが無効のままで書き込みが止まった。`fileproviderctl dump` に `user-disabled` が出ないことを見る）。
+  撮るときは `xcrun simctl openurl "${udid}" "shareddocuments://<そのフォルダの絶対パス>/"` でその場所を開く
+- 片付けは、アプリを `simctl uninstall` → `simctl shutdown` → `rm -rf` で `CloudStorage/<ドメインの UUID>` を消す →
+  `simctl delete` の順。場所を残したまま消すと `Operation not permitted` で止まり、中身が実体化されていない場所は
+  ホストから消せず、端末が削除済みのまま残る
 - スクリーンショットは scratchpad に置き、リポジトリ・PR・外部に置かない（`.claude/rules/public-repo.md`）
 
 ## 引数

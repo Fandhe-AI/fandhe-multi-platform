@@ -13,7 +13,7 @@
 
 ## [Unreleased]
 
-### iOS の成果物に File Provider の拡張が入る（#1218）
+### ファイルアプリへの保存先の表示が iOS で使える（#1218）
 
 #### 破壊的変更: `file-provider` を選ぶと iOS で App Group と拡張のプロファイルが要る
 
@@ -25,8 +25,10 @@
 
 #### 追加
 
-- `cargo fandhe run|build --os ios` が、拡張 `FandheFileProvider`（File Provider の複製型）を `PlugIns/` に入れる。
-  本体はまだドメインを登録しないため、ファイルアプリには出ず、iOS の `file-provider` は保留中のまま
+- `cargo fandhe run|build --os ios` が、拡張 `FandheFileProvider`（File Provider の複製型）を `PlugIns/` に入れる
+- iOS の `file-provider` は、App Group のコンテナの `file-provider/` をファイルアプリの場所 1 件として出す。
+  本体が操作の前にドメインを登録し、置く・消すの後にファイルアプリへ知らせる。ファイルアプリからの保存・開く・
+  書き換え・削除が本体の一覧に届く。拡張を入れていない成果物・App Group が取れない場合は `Unsupported`
 
 ### iCloud のキー値同期が iOS で使える（#154）
 

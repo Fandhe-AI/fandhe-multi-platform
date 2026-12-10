@@ -6,8 +6,8 @@
 //!
 //! # OS 別実装の差し込み口
 //!
-//! [`platform_file_provider`] の cfg 分岐が全対象 OS の最終形。Android は `crate::android::implementation()`
-//! が実装する。iOS・macOS・Windows は対応表で保留（`DEFERRED`）のため
+//! [`platform_file_provider`] の cfg 分岐が全対象 OS の最終形。Android は `crate::android::implementation()`、
+//! iOS は `crate::ios::implementation()` が実装する。macOS・Windows は対応表で保留（`DEFERRED`）のため
 //! `UnsupportedFileProvider` 固定で、画面に「保留中」と出る。それ以外は「非対応」。
 //! 後続はこのファイルの dispatch に触らない。
 //!
@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::contract::UnsupportedFileProvider;
 use crate::contract::{Entry, FileProvider, NOT_FOUND};
 use crate::error::FileProviderError;
@@ -36,11 +36,7 @@ use fandhe_runtime::CompletionSender;
 const RETRY_AFTER: Duration = Duration::from_millis(100);
 
 /// 対応表で保留の OS。非対応の結果を「保留中」と「非対応」に分ける。
-const DEFERRED: bool = cfg!(any(
-    target_os = "ios",
-    target_os = "macos",
-    target_os = "windows"
-));
+const DEFERRED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 
 /// OS 呼び出しが実行中か。
 static IN_FLIGHT: AtomicBool = AtomicBool::new(false);
@@ -52,7 +48,11 @@ pub fn platform_file_provider() -> Arc<dyn FileProvider> {
     {
         crate::android::implementation()
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios::implementation()
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         Arc::new(UnsupportedFileProvider)
     }
