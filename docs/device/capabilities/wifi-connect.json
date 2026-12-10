@@ -7,16 +7,18 @@
   "bundle": "request-response",
   "platforms": {
     "ios": {
-      "status": "possible",
-      "api": "NetworkExtension `NEHotspotConfigurationManager.apply(_:completionHandler:)`（`NEHotspotConfiguration(ssid:passphrase:isWEP:)`）",
+      "status": "done",
+      "api": "NetworkExtension `NEHotspotConfigurationManager.apply(_:completionHandler:)`（`NEHotspotConfiguration(ssid:)` / `(ssid:passphrase:isWEP:)`）→ 成功なら `NEHotspotNetwork.fetchCurrent(completionHandler:)` で今の SSID を読み直す",
       "url": [
         "https://developer.apple.com/documentation/networkextension/nehotspotconfigurationmanager",
         "https://developer.apple.com/documentation/networkextension/nehotspotconfigurationmanager/apply(_:completionhandler:)",
         "https://developer.apple.com/documentation/networkextension/nehotspotconfigurationerror",
         "https://developer.apple.com/help/account/reference/supported-capabilities-ios"
       ],
-      "note": "未実装。apply は利用者の同意ダイアログを出し、近くで見つかったときだけ接続を試みる（公式）。completion の成功は接続できたことを意味しない（公式: 状態は `fetchCurrent` で読む）。拒否は `userDenied`、前景でない呼び出しは `applicationIsNotInForeground` で返る。",
-      "deferred": "Hotspot Configuration entitlement は有料の Apple Developer Program でしか付けられない（Apple の対応表で無料の Apple Developer の列が空欄）。開発者登録が期限切れで、entitlement も新しく足すことになるため保留（wifi-info の iOS と同じ）。ベンダーの個別審査は不要で、登録を再開すれば着手できる"
+      "note": "実装済み。apply は利用者の同意ダイアログを出し、近くで見つかったときだけ接続を試みる（公式）。completion の成功は設定の保存で、接続できたことを意味しないため、成功（`alreadyAssociated` を含む）のときだけ `fetchCurrent` で今の SSID を読み直し、バイト一致したときだけ「接続した」にする（`fetchCurrent` は wifi-info の entitlement が無いと常に nil）。拒否（`userDenied`）・前景でない（`applicationIsNotInForeground`）・見つからない・読み直しの不一致はすべて「接続できませんでした」に畳み、Wi-Fi の電源は公開 API で読めないため「Wi-Fi がオフ」は出さない。設定は端末に保存される（`joinOnce` は使わない）。",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#782）",
+      "impl": "crates/fandhe-cap-wifi-connect/src/ios.rs + crates/fandhe-cap-wifi-connect/ios/fandhe_ios_wifi_connect.m + crates/fandhe-cap-wifi-connect/src/driver.rs + crates/fandhe-core/src/screens/wifi_connect_show.rs + crates/fandhe-cap-wifi-connect/src/contract.rs、Issue #1218"
     },
     "android": {
       "status": "done",

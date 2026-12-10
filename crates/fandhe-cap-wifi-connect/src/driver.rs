@@ -15,13 +15,18 @@
 //! # OS 別実装の差し込み口
 //!
 //! [`platform_wifi_connect`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを埋める
-//! （macOS: `src/macos.rs`、Windows: `src/windows.rs`、Android: `src/android.rs`）。
-//! Android の JNI 照合は OS 別モジュールの内部で行う。それ以外（iOS は対応表で `deferred`・Linux 等）は `UnsupportedWifiConnect` 固定で、
+//! （macOS: `src/macos.rs`、Windows: `src/windows.rs`、Android: `src/android.rs`、iOS: `src/ios.rs`）。
+//! Android の JNI 照合は OS 別モジュールの内部で行う。それ以外（Linux 等）は `UnsupportedWifiConnect` 固定で、
 //! ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "android",
+    target_os = "ios"
+)))]
 use crate::contract::UnsupportedWifiConnect;
 use crate::contract::{NOT_FOUND, UNSUPPORTED_SECURITY, WifiConnect, validate};
 use crate::error::WifiConnectError;
@@ -51,7 +56,16 @@ pub fn platform_wifi_connect() -> Arc<dyn WifiConnect> {
             {
                 crate::android::implementation()
             }
-            #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+            #[cfg(target_os = "ios")]
+            {
+                crate::ios::implementation()
+            }
+            #[cfg(not(any(
+                target_os = "macos",
+                target_os = "windows",
+                target_os = "android",
+                target_os = "ios"
+            )))]
             {
                 Arc::new(UnsupportedWifiConnect)
             }
@@ -327,7 +341,12 @@ mod tests {
         assert_eq!(state.outcome, None);
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios"
+    )))]
     #[test]
     fn unsupported_os_implementation_is_unsupported() {
         let req = validate("home", "").expect("検査を通る");
