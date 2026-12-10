@@ -64,8 +64,9 @@ run_case() {
     FANDHE_VISION_DEVICE="${value}" FANDHE_DEVELOPMENT_TEAM="TEAMID0000" \
     bash "${repo}/scripts/apple/verify-visionos-device-launch.sh" >/dev/null 2>"${work}/stderr" || rc=$?
   actual="$(sort -u "${work}/record" 2>/dev/null || true)"
+  # 選べる場合は終了コードと --device だけを見る。文言は止まる場合だけ確かめる（空の stderr に grep "" は当たらない）
   if [[ -n "${expected}" && "${rc}" -eq 0 && "${actual}" == "${expected}" ]] \
-    || [[ -z "${expected}" && "${rc}" -ne 0 && -z "${actual}" ]] && grep -qF -- "${message}" "${work}/stderr"; then
+    || { [[ -z "${expected}" && "${rc}" -ne 0 && -z "${actual}" ]] && grep -qF -- "${message}" "${work}/stderr"; }; then
     echo "[verify-visionos-device-select-test] OK: ${desc}"
   else
     echo "[verify-visionos-device-select-test] NG: ${desc}（終了コード: ${rc} / --device: ${actual:-なし}）" >&2
