@@ -3,7 +3,8 @@
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`autofill_otp_effect`）と、DOM 出力の `fandhe-web-dom`（同名の wasm32 版
 //! effect を `mount_with_effect` に渡す）。
 //! iOS は描画層の `fandhe_runtime::HostView::set_text_input_hint` へ委譲する（C ABI は持ち込まない）。
-//! Android は本 crate の `android.rs` が JNI で受け皿 View（`android/java`）へヒントと編集中の欄を渡す。
+//! Android は本 crate の `android.rs` が JNI で受け皿 View（`android/java`）へヒントと編集中の欄を渡し、
+//! 受け皿が OS から受けた値を GameTextInput の入力欄へ書く。
 //! 他は `Unsupported`（`#[fandhe::main]` の Web も）。Web の実装は `web.rs` で、動くのは DOM 出力の画面だけ（理由は `contract` の「Web（wasm32）」）。
 //! 守る範囲は世代照合・値を外へ出さないこと・未対応を成功と表示しないこと、守らない範囲は OS が候補を出すか・複数タブ（`contract` の doc を参照）。
 //!

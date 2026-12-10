@@ -27,7 +27,7 @@ pub const TITLE: &str = "ワンタイムコードの入力";
 pub const CODE_FIELD_LABEL: &str = "ワンタイムコード";
 /// 固定の注記。
 pub const NOTE_TEXT: &str = "OS の自動入力にこの欄がワンタイムコードだと伝えます。候補が出るかは SMS の文面や OS の設定で決まり、\
-アプリからは分かりません。iOS は数字キーボードになります。Android・macOS は保留中、Windows は非対応です。\
+アプリからは分かりません。iOS は数字キーボードになります。Android は候補を選ぶと空の欄にだけ入ります。macOS は保留中、Windows は非対応です。\
 Web の Chromium 系は「SMS を待つ」で受け取れます（SMS の最終行が「@<ホスト名> #<コード>」の形のときだけ）";
 /// ヒントを OS へ伝えている間の案内。
 pub const HINT_APPLYING_STATUS: &str = "OS に伝えています";

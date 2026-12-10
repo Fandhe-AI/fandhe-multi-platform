@@ -81,10 +81,16 @@
    effect は描画スレッドで動き、Java の UI スレッドではないため、View の操作は UI スレッドへ渡す
 4. 自動入力サービスが候補を出すかは OS・サービス・SMS 次第（守らない範囲）
 5. 利用者が候補を選ぶと、OS が受け皿 View の `autofill(SparseArray<AutofillValue>)` を UI スレッドで呼ぶ
-6. 受け皿 View は値を Rust へ渡し、Rust は世代照合とフォーカスの確認の後、`contract::should_fill`
-   （欄が空のときだけ）を満たせば GameTextInput の状態バッファへ書く（`AndroidApp::set_text_input_state`）。
-   egui へは次フレームの差分（`soft_keyboard::keyboard_events`）で、打鍵と同じ形で届く
+6. 受け皿 View は値を Rust へ渡さず、`autofill` の中（UI スレッド）で GameTextInput の `InputConnection` の
+   `Editable` が空のときだけ値を足し、`endBatchEdit` で状態バッファへ、`restartInput` で IME へ伝える。
+   IME の編集も同じ UI スレッドで走るため、空の確認と書き込みの間に IME の文字は入らない。
+   欄の照合は Rust が毎フレーム行い、値を受けてよい欄の世代（送った欄にフォーカスがあり、画面の欄の値が
+   `contract::should_fill` を満たす）の仮想 id を受け皿へ渡す。受け皿はその id に届いた値だけを読み、ほかは捨てる。
+   egui へは次フレームの差分（`soft_keyboard::keyboard_events`）で、打鍵と同じ形で届く。
+   空・64 UTF-16 単位を超える値は切り詰めずに捨てる
 7. `set_one_time_code_hint(false)` または画面の破棄で、`notifyViewExited`・`importantForAutofill` を戻す
+
+利用者がキーボードで打った値を `notifyValueChanged` で知らせるかは、OTP では保存の提案（save UI）が不要なため行いません。
 
 ### 5.1 仮想 id と世代
 
@@ -92,23 +98,25 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
 そこで、欄に入り直すたびに世代を進め、世代ごとに別の仮想 id を使います。
 
 - 世代と仮想 id を進めるのは次のときだけ: 欄の識別子が変わる、欄から外れて入り直す、ヒントを立て直す、
-  画面を作り直す。新しい id で `notifyViewEntered` を呼ぶ。前の id で入ったままなら、先に前の id で
-  `notifyViewExited` を呼ぶ
+  画面を作り直す。前の id で入ったままなら、先に前の id で `notifyViewExited` を呼ぶ。続けて
+  `AutofillManager.cancel()` で前のセッションを閉じ、新しい id で `notifyViewEntered` を呼ぶ
 - 矩形だけが変わる（キーボードの表示で欄が動くなど）: 世代も仮想 id も変えない。同じ id で `notifyViewExited` →
   `notifyViewEntered(view, 同じ id, 新しい矩形)` と呼び直して矩形を伝え直す。同じ id の値は受け取り続ける
-- 欄から外れる・ヒントを下ろす・画面を破棄する: 入ったときと同じ id で `notifyViewExited` を呼び、今の id を無くす
+- 欄から外れる・ヒントを下ろす・画面を破棄する: 入ったときと同じ id で `notifyViewExited` を呼び、今の id を無くす。
+  値の受け付けは UI スレッドへの反映を待たずにその場で止める
 - `onProvideAutofillVirtualStructure`: 今の id で仮想ノードを出す。今の id が無ければ出さない
 - `autofill`: 今の id の値だけを受け取る。前の世代の id の値、今の id が無いときに届いた値は捨てる
 
-例: 世代 1 で候補を要求し、欄を離れて入り直す（世代 3）。その後に世代 1 の id で値が届いても、今の id と違うため捨てる。
+例: 世代 1 で候補を要求し、欄を離れて入り直す（世代 2）。その後に世代 1 の id で値が届いても、今の id と違うため捨てる。
 キーボードが出て欄が動いただけなら id は変わらず、動く前に出た候補を選んだ値も受け取る。
 
 矩形だけを更新する専用の API は無く、公式の記述は「子のフォーカスが変わったら `notifyViewEntered`・`notifyViewExited`
 を呼ぶ」までです。AOSP の `Session` は、外れずに同じ id で `notifyViewEntered` を呼び直すと矩形を更新せずに戻ります。
 `notifyViewExited` の後なら同じ id でも新しい入場として扱い、矩形を更新して手元の応答で候補を出し直します（新しい要求は
 出しません）。このため、矩形の伝え直しは exit → enter の組で行います。
-
-利用者がキーボードで打った値を `notifyValueChanged` で知らせるかは、OTP では保存の提案（save UI）が不要なため行いません。
+一方、続きのセッションで新しい id に入ると、OS は新しい要求を出す分岐で矩形を記録せずに戻り、候補が欄から離れた
+位置に出ます。新しいセッションの最初の入場では矩形を記録するため、新しい id の前に `cancel()` を呼びます。
+前のセッションの応答もここで捨てられます。
 
 ## 6. 既存の経路への影響
 
@@ -154,9 +162,10 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
      `android.components` に provider を足す
    - Rust: driver から `android.rs` への分岐、JNI でヒントと enter・exit を渡す、`importantForAutofill` の切り替え。
      `autofill` の値はまだ Rust へ渡さない
-3. 値の受け口: `autofill` から来た値を JNI で受け、世代照合・フォーカスの確認・`contract::should_fill` を通して
-   `set_text_input_state` へ書く
-   - 試験: 値の受け口（空欄だけ埋める・前の世代の仮想 id の値を捨てる）の単体試験。値はログ・`Debug` に出さない
+3. 値の受け口: `autofill` から来た値を、Rust が渡す値を受けてよい仮想 id でだけ読み、UI スレッドで空の入力欄にだけ書く
+   （5 節 6・5.1 節）
+   - 試験: 値を受けてよい世代（空欄だけ・フォーカスの無い欄は受けない、入り直すと仮想 id が変わり前の id の値を
+     受けない、矩形だけの変化では id を変えない）の単体試験。値はログ・`Debug` に出さない
    - 対応表の android セルを実装の結果に合わせて更新する。実機確認は最後にまとめる（#576 の流れ）
 
 ## 9. 未確認（実装 issue の最初に確かめる）
@@ -167,19 +176,22 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
   （`smsOTPCode` の仮想ノードが届く）→ 候補のドロップダウン → 選ぶと受け皿 View の `autofill` に値が届く、まで通った。
   サービスは確かめ用の自前のもの。GameActivity の `InputEnabledSurfaceView` の上でも API 34 で候補まで出た。
   GMS のサービスでは確かめていない（候補が出るかは 10 節の守らない範囲）
-- GameTextInput の Java 側 `setState` が Rust の `text_input_state()` に反映されるか。`autofill` の値を Java 側で書くか、
-  JNI で Rust へ渡して `set_text_input_state` で書くかをこれで決める
+- 確認済み: `autofill` の値は Java 側で `InputConnection` の `Editable` へ足し、`endBatchEdit` で書く（5 節 6）。
+  エミュレーター API 34（games-activity 4.4.0）で、次フレームで egui の入力欄に値が出た。続けてソフトキーボードで
+  打つと値の後ろに足された。`commitText`・`setState` は値を logcat に出すため使わない。この経路では値は出なかった
 - inline suggestions を出すために `EditorInfo.autofillId` を仮想ノードへ合わせられるか（6.1）
-- 同じ仮想 id の exit → enter で、出ている候補が新しい矩形へ動き、選んだ値が同じ id で届くか（5.1 節。AOSP の
-  ソースから読んだ動きで、エミュレーターでは未確認）
+- 確認済み: 同じ仮想 id の exit → enter で、出ている候補が新しい矩形へ動き、選んだ値が同じ id で届く（5.1 節）。
+  エミュレーター API 34 で、候補を出したまま画面を回すと、同じ要求のまま候補が欄の下へ動き、選ぶと値が入った。
+  欄を離れて入り直すと新しい id・新しいセッションで候補が欄の下に出て、選ぶと値が入った。`cancel()` を呼ばないと、
+  入り直した候補は矩形が無く画面の端に出た
 - 確認済み: `onHostCreated` の時点で `mSurfaceView` は親ごと content に付いている。
   エミュレーター API 34 で、受け皿 View が `InputEnabledSurfaceView` の兄弟として同じ大きさで付いた
 
 ## 10. 守る範囲と守らない範囲
 
 - 守る: 未対応を成功と表示しないこと、ヒントの無い画面で構造を渡さないこと、OS から入った値を加工せず
-  （trim・全角半角変換・桁数の切り詰めをしない）空欄にだけ入れること、今の世代の仮想 id に届いた値だけを入れること、値をログ・`Debug` に出さないこと、
-  IME と a11y の経路を変えないこと
+  （trim・全角半角変換・桁数の切り詰めをしない）空欄にだけ入れること、今の世代の仮想 id に届いた値だけを
+  入れること、値をログ・`Debug` に出さないこと、IME と a11y の経路を変えないこと
 - 守らない: 候補が出るか・どの形で出るか（ドロップダウン・キーボード内）、GMS の SMS API、パスワードとユーザー名、
   複数の入力欄（仮想ノードは 1 つ）、API 25 以下
 

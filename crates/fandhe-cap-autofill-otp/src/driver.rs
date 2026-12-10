@@ -6,7 +6,7 @@
 //!
 //! ヒント API は completion を持たない同期呼び出しで、effect のスレッドから同期に呼ぶ。`RequestSlot` と bridge は持たない。
 //! dispatch は iOS が描画層の橋渡し、Android が本 crate の `android.rs`（受け皿 View。View の操作は Java 側が
-//! UI スレッドへ渡す）。Android は加えて effect が毎フレーム編集中の欄を受け皿へ写す。macOS は
+//! UI スレッドへ渡す）。Android は加えて effect が毎フレーム編集中の欄と、値を受けてよいかを受け皿へ写す。macOS は
 //! 保留、Windows は非対応、Linux は対象外で描画層が `Unsupported` を返す。Web は DOM を直接触る `web.rs`
 //! が担い、DOM 出力の画面は同名の wasm32 版 `autofill_otp_effect`
 //! （`fandhe_platform_web::Applier` を受け取る）が動かす。本ファイルのネイティブ版の effect は wasm32 では外す。
@@ -107,8 +107,8 @@ impl<S> AutofillOtp for HostViewAutofillOtp<'_, S> {
 
 /// `registry.rs` から配線される effect ドライバ。
 ///
-/// Android はヒントを立てた後、毎フレーム編集中の欄を受け皿 View へ写す（変わったときだけ JNI を呼ぶ）。
-/// 画面の破棄でヒントを下ろす片付けもここで登録する。
+/// Android はヒントを立てた後、毎フレーム編集中の欄と値を受けてよいか（欄が空か）を受け皿 View へ写す
+/// （変わったときだけ JNI を呼ぶ）。画面の破棄でヒントを下ろす片付けもここで登録する。
 ///
 /// ponytail: ヒントは OS への 1 回の軽い呼び出しなので effect のスレッドで同期に呼ぶ。戻らない呼び出しが
 /// 見つかったら作業スレッド + bridge へ移す。
@@ -121,7 +121,7 @@ pub fn autofill_otp_effect(state: &OtpInputState, sender: &CompletionSender<OtpI
     #[cfg(target_os = "android")]
     {
         crate::android::register_teardown();
-        crate::android::track_focused_field(sender.host_view());
+        crate::android::track_focused_field(sender.host_view(), &state.code);
     }
 }
 
