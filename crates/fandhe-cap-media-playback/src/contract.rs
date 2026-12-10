@@ -132,6 +132,13 @@ pub trait MediaPlayback: Send + Sync {
     /// 0 バイトは `InvalidInput("media_playback wav")`。失敗経路でも作りかけの資源を解放する。
     fn load(&self, wav: Arc<[u8]>) -> Result<u64, MediaPlaybackError>;
     /// 再生する。古い世代は `InvalidInput("media_playback generation")`。
+    ///
+    /// 開始の前に OS の手順を同期で待つ実装（iOS の音声セッションの有効化）は、状態のロックを外して待つ
+    /// （待つ間も [`MediaPlayback::snapshot`] と通知の処理を止めない）。待つ間に同じ世代への `pause`・`stop` か
+    /// 中断（背景遷移・割り込み）が来たら、後から来たそれらを優先する。再生を始めずに `Ok` を返し、状態は
+    /// その操作の結果（`pause` → `Paused`、`stop` → `Ready`、中断 → `Interrupted`）を残す。待つ間に `load`・
+    /// `shutdown` で世代が変わったら `InvalidInput("media_playback generation")`。同じ世代への `play` どうしは
+    /// 互いを取り消さない。
     fn play(&self, generation: u64) -> Result<(), MediaPlaybackError>;
     /// 一時停止する（位置は保つ）。古い世代は `InvalidInput`。
     fn pause(&self, generation: u64) -> Result<(), MediaPlaybackError>;
