@@ -39,6 +39,8 @@ pub mod tilt_ball;
 pub mod clipboard_text;
 pub mod cloud_db_sync_note;
 
+pub mod cloud_kv_sync_edit;
+
 pub mod tts_speak;
 
 pub mod file_pick;

@@ -493,6 +493,10 @@ generated_screens! {
     fandhe_cap_per_app_language::driver::per_app_language_show_effect,
     effect
     #[cfg(not(target_arch = "wasm32"))]
+    "cloud_kv_sync_edit" => fandhe_core::screens::cloud_kv_sync_edit::current_screen,
+    fandhe_cap_cloud_kv_sync::driver::cloud_kv_sync_edit_effect,
+    effect
+    #[cfg(not(target_arch = "wasm32"))]
     "fullscreen_toggle" => fandhe_core::screens::fullscreen_toggle::current_screen,
     fandhe_cap_fullscreen_immersive::driver::fullscreen_toggle_effect,
     effect
