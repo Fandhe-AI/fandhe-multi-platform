@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use crate::contract::{ChangeReason, CloudKvSync, ExternalChange};
 use crate::error::CloudKvSyncError;
 
-// ponytail: 取り出されない間の上限。画面が開いている間は毎フレーム取り出すため、通常は届かない。
+// 取り出されない間の上限。画面が開いている間は毎フレーム取り出すため、通常は届かない。
 const MAX_PENDING: usize = 64;
 
 static PENDING: Mutex<Vec<ExternalChange>> = Mutex::new(Vec::new());
