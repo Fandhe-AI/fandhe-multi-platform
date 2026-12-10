@@ -23,6 +23,8 @@ pub struct Signing {
     pub identity: Option<String>,
     /// `identity` に当たる、`security find-identity -v -p codesigning` の有効な署名 ID の数（ちょうど 1 で通す）。
     pub identity_matches: usize,
+    /// 当たった署名 ID がちょうど 1 つで、配布用（Apple Distribution・iPhone Distribution）の証明書か。submit が見る。
+    pub distribution: bool,
     /// `FANDHE_IOS_PROVISIONING_PROFILE`（未設定・空は `None`）。
     pub profile: Option<PathBuf>,
     /// プロファイルの中身（`security cms -D -i` の XML の plist）。読めなければ `None`。
@@ -41,10 +43,13 @@ pub(super) struct Signed {
 pub(super) fn detect_signing() -> Signing {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     let identity = var("FANDHE_IOS_CODESIGN_IDENTITY").and_then(|v| v.into_string().ok());
-    let identity_matches = identity.as_deref().map_or(0, |id| {
-        output_of("security", &["find-identity", "-v", "-p", "codesigning"])
-            .map_or(0, |o| identity_matches(&o, id))
-    });
+    let (identity_matches, distribution) = identity
+        .as_deref()
+        .and_then(|id| {
+            output_of("security", &["find-identity", "-v", "-p", "codesigning"])
+                .map(|o| (identity_matches(&o, id), is_distribution(&o, id)))
+        })
+        .unwrap_or((0, false));
     let profile = var("FANDHE_IOS_PROVISIONING_PROFILE").map(PathBuf::from);
     let profile_plist = profile.as_ref().filter(|p| p.is_file()).and_then(|p| {
         let o = Command::new("security")
@@ -59,6 +64,7 @@ pub(super) fn detect_signing() -> Signing {
     Signing {
         identity,
         identity_matches,
+        distribution,
         profile,
         profile_plist,
     }
@@ -98,21 +104,34 @@ fn list_devices(mut xcrun: Command) -> Vec<String> {
 /// 署名 ID は SHA-1 か証明書名（の一部）で書けるため、`N) ` で始まる行に含まれるかを大文字小文字を無視して見る。
 /// 2 つ以上に当たると codesign が候補の証明書名を出して止まるため、その前に件数だけで止める。
 pub fn identity_matches(out: &str, identity: &str) -> usize {
+    matched(out, identity).len()
+}
+
+/// `identity` がちょうど 1 つの署名 ID に当たり、その証明書名が配布用（`Apple Distribution:`・`iPhone Distribution:`）か。
+pub fn is_distribution(out: &str, identity: &str) -> bool {
+    match matched(out, identity)[..] {
+        [l] => ["\"Apple Distribution:", "\"iPhone Distribution:"]
+            .iter()
+            .any(|p| l.contains(p)),
+        _ => false,
+    }
+}
+
+/// 当たった行（`N) ` の後ろ）。SHA-1 で重複を除く。
+fn matched<'a>(out: &'a str, identity: &str) -> Vec<&'a str> {
     let want = identity.to_uppercase();
     let mut hits: Vec<&str> = out
         .lines()
         .filter_map(|l| {
             let (n, rest) = l.trim_start().split_once(") ")?;
             n.parse::<u32>().ok()?;
-            rest.to_uppercase()
-                .contains(&want)
-                .then(|| rest.split_whitespace().next())
-                .flatten()
+            rest.to_uppercase().contains(&want).then_some(rest)
         })
         .collect();
-    hits.sort_unstable();
-    hits.dedup();
-    hits.len()
+    let sha = |l: &&str| l.split_whitespace().next().unwrap_or_default().to_string();
+    hits.sort_unstable_by_key(sha);
+    hits.dedup_by_key(|l| sha(&&**l));
+    hits
 }
 
 /// `xcrun devicectl list devices --json-output <ファイル>` の JSON から、使える iOS 実機の識別子を取り出す。
@@ -182,7 +201,7 @@ pub(super) fn signing(
     }
     let ents = match (&s.profile, &s.profile_plist) {
         (None, _) => {
-            problems.push("FANDHE_IOS_PROVISIONING_PROFILE がありません。この bundle id と端末を含む開発用のプロビジョニングプロファイル（.mobileprovision）のパスを設定してください（無署名では作りません）".to_string());
+            problems.push("FANDHE_IOS_PROVISIONING_PROFILE がありません。この bundle id のプロビジョニングプロファイル（.mobileprovision）のパスを設定してください。run・build は端末を含む開発用、submit は App Store 用です（無署名では作りません）".to_string());
             None
         }
         (Some(_), None) => {
@@ -216,7 +235,7 @@ pub fn device_entitlements(
     wanted: Option<&str>,
 ) -> Result<String, Vec<String>> {
     let Some(ents) = plist_dict(profile, "Entitlements") else {
-        return Err(vec!["プロビジョニングプロファイルに Entitlements がありません。Xcode か Apple Developer で作った開発用のプロファイルを使ってください".into()]);
+        return Err(vec!["プロビジョニングプロファイルに Entitlements がありません。Xcode か Apple Developer で作ったプロファイルを使ってください".into()]);
     };
     let top = scan_top(&ents);
     let mut problems = Vec::new();

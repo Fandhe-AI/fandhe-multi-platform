@@ -246,6 +246,31 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 `capability-declaration.md` §7 を参照。
 `eject/android/shell/` は殻への重ね置きの入力で、生成物の差し替えではありません（`gen` は見ません。上の「殻の重ね置き」）。
 
+## `cargo fandhe submit`
+
+ストアの内部テストへ送ります（REQ-21 / TASK-21.6、#1213）。今は iOS の TestFlight だけです。
+
+```sh
+cargo fandhe submit --os ios [--dry-run] [--manifest-path <アプリの Cargo.toml>]
+```
+
+- `--os` は必須です。同じオプションの重複・未知のオプション・`ios` 以外の `--os` は引数エラー（2）です
+- 手順は `build --os ios --device --release` と同じ `.app`（上の「iOS（実機）」）→ `<target_dir>/fandhe/<package 名>/ios/submit/` を作り直す →
+  `ditto` で `Payload/<package 名>.app` へ写す → `ditto -c -k --norsrc --noextattr --keepParent Payload <package 名>.ipa` →
+  `xcrun altool --upload-package <ipa> --api-key … --api-issuer … --p8-file-path …` です
+- altool の形は Xcode 27.1（altool 27.0.5）の `--help` に合わせています。例が `--upload-package` と API キーで、`--upload-app` は UDP 転送の節にだけ残ります
+- 前提は実機の build の検査に、次を足して全件集めます。値は出しません
+  - 署名 ID が当たった証明書が配布用（`Apple Distribution:`・`iPhone Distribution:`）でなければ止めます
+  - プロファイルに `ProvisionedDevices`・`ProvisionsAllDevices` があれば（開発用・Ad Hoc・Enterprise）止めます
+  - `FANDHE_IOS_ASC_KEY_ID`・`FANDHE_IOS_ASC_ISSUER_ID`・`FANDHE_IOS_ASC_KEY_FILE` が非空か、鍵のパスが通常ファイルか
+  - `fandhe-app.ios.icon` が無ければ止めます。run・build は続けますが、アイコンの無い `.ipa` はストアの検証で落ちます
+- API キーの 3 つは手順（`Op`）に値を持たせません。`Op::EnvArgs` が変数名だけを持ち、実行器が環境変数を読んで altool の引数へ直接渡します
+  （シェルを通しません）。altool の出力は `Op::Sealed` と同じく捕まえて捨て、段の名前（`altool`）と終了状態だけを出します。
+  理由は利用者が同じ `.ipa` を altool で手で送って見ます（getting-started 9.3 節）
+- `--dry-run` は前提検査まで行い、手順を 1 行ずつ出して何も実行しません。署名 ID・プロファイルを扱う段は段の名前だけ、
+  altool の値は `$FANDHE_IOS_ASC_KEY_ID` のように変数名で出します
+- 利用者が用意するものと入れ方は `docs/guide/getting-started.md` 9.3 節です。App Store Connect のアプリは作りません（先に作っておく前提です）
+
 ## 範囲外
 
 - iOS 実機・macOS の拡張の組み込み
@@ -254,3 +279,4 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 - Windows のパッケージの署名（利用者が行う）、画像の倍率別の版（`scale-200` など）（#1208）
 - `versionCode` の設定欄（重ね置きで殻の `app/build.gradle.kts` を置き換えれば上げられる）、`--eject` による殻のファイルの書き出し
 - 既存の `scripts/` を CLI 呼び出しへ寄せること
+- `submit` の Android（Play の内部テスト）は別の PR で足します。ストアでの受理の確認は #1214 です
