@@ -82,6 +82,9 @@ push 前に自己点検する。各項目は実装者が○×を付けられる�
   単調時計（`CACurrentMediaTime` / `mach_absolute_time`・`performance.now()`・`Instant`）で測っているか。
   システム時刻の変更で 0 や負の値にならないか（accessibility-prefs の Web #1324・screen-capture の macOS #1349）
 - 期限切れ・キャンセルで戻る前に、登録したリスナー・非同期操作の解除が済んでいるか（UI キューへ解除を post しただけで戻っていないか。pedometer #1265）
+- 「まだ要るか」の判定と OS の開始・画面の表示を、ロックを外した後の判定結果で行っていないか。同じロックの中で
+  「待ち → 開始済み」へ移せたときだけ開始し、期限切れの確定も同じロックで行い、開始の後に期限が切れた結果は捨てているか
+  （game-center の iOS。形は `crates/fandhe-cap-game-center/src/contract.rs` の「同時の呼び出しと状態」）
 
 ### 4. ポーリング・再描画（16 件、location → text-scale → gamepad で再発）
 
