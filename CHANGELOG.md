@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### iOS の `verify-scope` が QuartzCore を漏れと誤判定しない（#2016）
+
+#### 修正
+
+- `cargo fandhe verify-scope --os ios|macos` は QuartzCore を基盤の framework として扱い、禁止の対象にしない。
+  wgpu の Metal 描画がどのアプリにも QuartzCore をリンクするため、picture-in-picture・video-capture を
+  選ばないアプリでも漏れと判定されていた
+
 ### Android の debug ビルドで入力欄に触れても落ちない（#1999）
 
 #### 修正

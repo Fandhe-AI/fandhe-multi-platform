@@ -40,8 +40,15 @@ const GENERIC_KEYS: &[&str] = &["com.apple.security.app-sandbox"];
 
 /// どのアプリも必ずリンクする基盤の framework（描画・起動の土台）。選んだ機能に関係なく成果物へ出るため、
 /// 禁止集合に入れない。宣言に書いても書かなくてもよい（既存の機能 crate は書き方が揺れている）。
+/// QuartzCore は wgpu の Metal 描画（CAMetalLayer）がリンクする。
 /// 基盤の一覧はここだけに持つ。`docs/operations/capability-crate-migration.md` の記述と合わせる。
-const BASE_FRAMEWORKS: &[&str] = &["Foundation", "UIKit", "AppKit", "CoreGraphics"];
+const BASE_FRAMEWORKS: &[&str] = &[
+    "Foundation",
+    "UIKit",
+    "AppKit",
+    "CoreGraphics",
+    "QuartzCore",
+];
 
 fn apple_tokens(a: &Apple, out: &mut Vec<(&'static str, String)>) {
     let groups = |g: &[String], out: &mut Vec<(&'static str, String)>| {
@@ -511,22 +518,24 @@ mod tests {
         assert!(forbidden_tokens(&reached, &cat, "ios", &BTreeSet::new()).contains_key("VisionKit"));
     }
 
-    /// print だけを選び、カタログに UIKit / AppKit を宣言する color-picker を含めても、
-    /// 基盤の framework（どのアプリも必ずリンクする）は禁止集合に入らない。
+    /// print だけを選び、カタログに UIKit / AppKit を宣言する color-picker と QuartzCore を宣言する
+    /// picture-in-picture を含めても、基盤の framework（どのアプリも必ずリンクする）は禁止集合に入らない。
     #[test]
     fn base_frameworks_are_never_forbidden() {
         let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
         let decls = crate::check_workspace(Some(&m)).unwrap();
         let cat: Vec<&Declaration> = decls
             .iter()
-            .filter(|d| ["print", "color-picker"].contains(&d.id.as_str()))
+            .filter(|d| ["print", "color-picker", "picture-in-picture"].contains(&d.id.as_str()))
             .collect();
-        assert_eq!(cat.len(), 2);
+        assert_eq!(cat.len(), 3);
         let reached: Vec<&Declaration> = cat.iter().copied().filter(|d| d.id == "print").collect();
         let ios = forbidden_tokens(&reached, &cat, "ios", &BTreeSet::new());
         let macos = forbidden_tokens(&reached, &cat, "macos", &BTreeSet::new());
         assert!(!ios.contains_key("UIKit"));
         assert!(!macos.contains_key("AppKit"));
+        assert!(!ios.contains_key("QuartzCore"));
+        assert!(ios.contains_key("AVKit"));
     }
 
     #[test]
