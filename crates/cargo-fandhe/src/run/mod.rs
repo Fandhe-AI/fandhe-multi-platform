@@ -22,7 +22,7 @@ mod windows;
 pub use android::{parse_adb_devices, AndroidEnv};
 pub use ios::{
     choose_simulator, device_info_plist, parse_booted_simulators, simulator_entitlements,
-    simulator_info_plist, IosEnv, Simulator,
+    simulator_extension_info_plist, simulator_info_plist, IosEnv, Simulator,
 };
 pub use ios_device::{device_entitlements, identity_matches, parse_devicectl_devices, Signing};
 pub use macos::host_triple as macos_host_triple;
@@ -33,7 +33,8 @@ use std::process::Command;
 
 use crate::native::{
     app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay,
-    windows_manifest, AppInfo, ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH, WEB_TRIPLE,
+    windows_manifest, AppInfo, IosExtension, ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH,
+    WEB_TRIPLE,
 };
 use crate::reach::reachable;
 use crate::workspace::{collect, run_metadata, Found};
@@ -195,6 +196,8 @@ pub struct App {
     pub apple_gen: Option<BTreeMap<String, String>>,
     /// `fandhe-app.<ios|macos>.bundle-id`（iOS・macOS のときだけ、対象 OS の分を読む）。iOS は `simctl launch` に渡す。
     pub bundle_id: Option<String>,
+    /// iOS に到達した機能の拡張（iOS のときだけ読む）。`sources` は `.swift` のファイルへ展開済み（`ios::swift_files`）。
+    pub ios_extensions: Vec<IosExtension>,
     /// `AppxManifest.xml` の中身。`fandhe-app.windows` を書いたアプリを Windows 向けに build するときだけ作る。
     pub appx_manifest: Option<String>,
     /// `eject/windows/Assets/` に置いた画像の名前。`appx_manifest` を作るときだけ読み、仮の画像の代わりに入れる。
@@ -430,6 +433,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         shell_overlay: Vec::new(),
         apple_gen: None,
         bundle_id: None,
+        ios_extensions: Vec::new(),
         appx_manifest,
         windows_images: Vec::new(),
     };
@@ -514,6 +518,16 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             }
             app.apple_gen = Some(g.files);
             app.bundle_id = shell.ios_bundle_id;
+            app.ios_extensions = shell
+                .ios_extensions
+                .into_iter()
+                .map(|mut e| {
+                    e.sources = ios::swift_files(&e.sources).map_err(|err| {
+                        vec![format!("拡張 {} のソースを読めません: {err}", e.name)]
+                    })?;
+                    Ok(e)
+                })
+                .collect::<Result<_, Vec<String>>>()?;
         }
         Os::Macos => {
             // iOS と同じく、gen の出力はアプリの `gen/` ではなく成果物の置き場へ出す。

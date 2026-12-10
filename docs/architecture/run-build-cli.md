@@ -22,7 +22,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 | windows・linux | `cargo build`。`--os` がホストと違えば止める | `cargo run` |
 | windows（パッケージ ID を宣言したアプリ） | `cargo build --bin <bin> --target <ホストの triple>` → 置き場を作り直す → 実行体・`AppxManifest.xml`・画像 3 枚を置く → `makeappx pack` | `cargo run`（素の exe のままで、パッケージ ID は付かない） |
 | android | gen（Android の分だけ）→ 殻を生成 → `cargo ndk -t <abi>... build --lib` → `gradle :app:assembleDebug`（`--release` は `:app:bundleRelease`、署名必須） | build のあと `adb install -r` → `adb shell am start -W -n <application-id>/com.fandhe.platform.MainActivity` → `adb shell pidof <application-id>`（`--release` は `:app:assembleRelease`） |
-| ios | gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist を置く → `codesign --force --sign - --timestamp=none` | build のあと `xcrun simctl install <UDID> <.app>` → `xcrun simctl launch --terminate-running-process <UDID> <bundle-id>` |
+| ios | gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ 拡張を `xcrun swiftc` で作る → `.app` を作り直す → 実行体・Info.plist・`PlugIns/` の拡張を置く → `codesign --force --sign - --timestamp=none` | build のあと `xcrun simctl install <UDID> <.app>` → `xcrun simctl launch --terminate-running-process <UDID> <bundle-id>` |
 | ios `--device` | gen（実機の triple）→ `cargo rustc --bin <bin> --target aarch64-apple-ios`（`IPHONEOS_DEPLOYMENT_TARGET` つき）→ `.app` を作り直す → 実行体・Info.plist・`embedded.mobileprovision` を置く → `codesign --force --sign <署名 ID> --entitlements <プロファイル由来> --timestamp=none` | build のあと `xcrun devicectl device install app --device <端末> <.app>` → `xcrun devicectl device process launch --device <端末> --terminate-existing <bundle-id>` |
 | web | `cargo build --lib --target wasm32-unknown-unknown` → 出力先を作り直す → `wasm-bindgen --target web` →（`--release` は `wasm-opt -Os`）→ `web/`・機能の `web.files`・manifest・フォントを足す | build のあと、cargo-fandhe 自身が 127.0.0.1 の空きポートで配り、URL を出す（Ctrl-C で終了） |
 
@@ -124,7 +124,11 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   （HealthKit はシミュレータでも、これが無いと `Missing application-identifier entitlement` で失敗します）。
   DER の `__TEXT,__ents_der` は埋めません。iOS 26.5 のシミュレータで、DER だけを埋めた実行体は HealthKit が entitlement 無しと答え、
   XML だけで通ることを確かめました
-- 拡張（gen の `ios/extensions/<name>/`）は `.app` に入れず、その旨を出します（拡張のビルドには Xcode のターゲットが要ります）
+- 拡張（gen の `ios/extensions/<name>/`）は、宣言の `sources` の `.swift` を `xcrun swiftc` で app-extension としてリンクし（入口 `_NSExtensionMain`）、
+  `PlugIns/<name>.appex` に入れます。Info.plist の `$(…)` は本体の bundle id・版で解き、entitlements は本体と同じく実行体へ埋めます。
+  ad-hoc 署名は拡張 → 本体の順です（`--deep` は使いません）。到達した機能の拡張だけが入り、選ばなかった機能の拡張は出ません。
+  解いた後の `CFBundleExecutable`・`CFBundleIdentifier`・`MinimumOSVersion` が、拡張の名前・`<bundle-id>.<bundle-suffix>`・
+  宣言の `deployment-target`（swiftc の `-target`）と違えば、本体と同じく組み立て前に止めます（eject した Info.plist で起きる）
 - run は起動中の iOS シミュレータのうち、iOS が 17.0 以上のものがちょうど 1 台のときだけ進みます。0 台・複数台・古いものだけなら、端末名と直し方を出して止めます。
   シミュレータは自動で起動しません（Android のエミュレータと同じ）
 - 環境変数 `FANDHE_IOS_SIMULATOR`（端末名か UDID）があれば、起動中のシミュレータからそれに当たる 1 台を選びます（Android の `ANDROID_SERIAL` と同じ考え）。
@@ -153,7 +157,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   0 台・複数台なら止めます（端末の名前・識別子は出しません）。一覧は一時ファイルに JSON で出して読み、読んだら消します
 - 署名 ID・プロファイルのパス・端末の識別子を扱う段（プロファイルの同梱・実機の codesign・devicectl-install・devicectl-launch）は、
   子の出力を捕まえて捨て、段の名前と終了状態だけを出します。プロファイルを写せないときも、失敗理由にそのパスを出しません
-- 拡張は `.app` に入れません（シミュレータと同じ）
+- 拡張は `.app` に入れず、その旨を出します（拡張ごとのプロファイルでの実署名は未対応。#2021）
 
 ### macOS
 
@@ -233,7 +237,7 @@ UTF-8 でない名前の拒否も、OS の絞り込みより前に効きます�
 
 ## 範囲外
 
-- iOS・macOS の拡張の組み込み
+- iOS 実機・macOS の拡張の組み込み
 - iOS 実機の端末の指定（複数台から選ぶ環境変数）・プロファイルの端末と期限の事前検査
 - macOS の実署名・entitlements の署名・notarization
 - Windows のパッケージの署名（利用者が行う）、画像の倍率別の版（`scale-200` など）（#1208）

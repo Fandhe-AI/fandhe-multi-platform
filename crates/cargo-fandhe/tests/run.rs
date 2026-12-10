@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use cargo_fandhe::run::{
     check_os, choose_simulator, device_entitlements, device_info_plist, execute, identity_matches,
     load_app, macos_host_triple, parse_adb_devices, parse_args, parse_booted_simulators,
-    parse_devicectl_devices, prepare, run_cli, simulator_entitlements, simulator_info_plist,
-    Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing, Simulator, Step,
+    parse_devicectl_devices, prepare, run_cli, simulator_entitlements,
+    simulator_extension_info_plist, simulator_info_plist, Action, AndroidEnv, App, Env, IosEnv, Op,
+    Options, Os, Signing, Simulator, Step,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -55,6 +56,14 @@ fn full_env(app: &App) -> Env {
 }
 
 /// 実行するコマンド（`Op::Sealed` の中身も含む）。
+/// simctl の手順だけ（拡張の swiftc・署名の数に左右されずに添字で読む）。
+fn simctl(ops: &[Op]) -> Vec<&Step> {
+    spawns(ops)
+        .into_iter()
+        .filter(|s| s.stage.starts_with("simctl"))
+        .collect()
+}
+
 fn spawns(ops: &[Op]) -> Vec<&Step> {
     ops.iter()
         .filter_map(|o| match o {
@@ -2340,7 +2349,8 @@ fn ios_build_sequence_for_gallery() {
     let dir = ios_dir(&app);
     let bundle = dir.join("fandhe-gallery.app");
     let within = app.target_dir.clone();
-    // gen（アプリの gen/ ではなく成果物の置き場）→ entitlements の置き場 → cargo → .app の作り直し → 実行体 → Info.plist → codesign。
+    // gen（アプリの gen/ ではなく成果物の置き場）→ entitlements の置き場 → cargo → 拡張の swiftc
+    // → .app の作り直し → 実行体 → Info.plist → 拡張の同梱と署名 → codesign。
     assert!(
         matches!(&ops[0], Op::Gen { dir: d, within: w, .. } if *d == dir.join("gen") && *w == within)
     );
@@ -2405,12 +2415,16 @@ fn ios_build_sequence_for_gallery() {
     assert_eq!(
         ops[4],
         Op::Reset {
-            dir: bundle.clone(),
+            dir: dir.join("extensions"),
             within: within.clone()
         }
     );
+    let m = ops
+        .iter()
+        .position(|o| matches!(o, Op::Reset { dir, .. } if *dir == bundle))
+        .expect(".app を作り直す");
     assert_eq!(
-        ops[5],
+        ops[m + 1],
         Op::Copy {
             from: app
                 .target_dir
@@ -2420,7 +2434,7 @@ fn ios_build_sequence_for_gallery() {
         }
     );
     assert_eq!(
-        ops[6],
+        ops[m + 2],
         Op::Write {
             path: bundle.join("Info.plist"),
             within: within.clone(),
@@ -2429,7 +2443,11 @@ fn ios_build_sequence_for_gallery() {
     );
     // entitlements は署名に入れない（ad-hoc 署名に制限付きの entitlements があるとシミュレータが起動を拒否する）。
     assert_eq!(
-        ops[7],
+        ops.iter()
+            .rev()
+            .find(|o| matches!(o, Op::Spawn(_)))
+            .expect("署名")
+            .clone(),
         Op::Spawn(Step {
             stage: "codesign",
             program: "codesign".into(),
@@ -2443,14 +2461,57 @@ fn ios_build_sequence_for_gallery() {
             env: vec![],
         })
     );
-    // 拡張は組み込まず、その旨を出す。build は simctl を呼ばない。
-    assert!(ops
-        .iter()
-        .any(|o| matches!(o, Op::Say(m) if m.contains("FandheLiveActivity"))));
+    // 到達した機能の拡張（live-activity）を swiftc で作り、本体より先に署名する。build は simctl を呼ばない。
     assert_eq!(
         spawns(&ops).iter().map(|s| s.stage).collect::<Vec<_>>(),
-        ["cargo", "codesign"]
+        ["cargo", "swiftc", "codesign-extension", "codesign"]
     );
+    assert!(!ops
+        .iter()
+        .any(|o| matches!(o, Op::Say(m) if m.contains("拡張"))));
+    let ext = app
+        .ios_extensions
+        .iter()
+        .find(|e| e.name == "FandheLiveActivity")
+        .expect("live-activity の拡張");
+    let swiftc = spawns(&ops)
+        .into_iter()
+        .find(|s| s.stage == "swiftc")
+        .expect("swiftc");
+    let out = dir.join("extensions/FandheLiveActivity");
+    for w in [
+        "-application-extension".to_string(),
+        "arm64-apple-ios17.0-simulator".into(),
+        "_NSExtensionMain".into(),
+        "ActivityKit".into(),
+        out.display().to_string(),
+    ] {
+        assert!(swiftc.args.contains(&w), "{w} がない: {:?}", swiftc.args);
+    }
+    let appex = bundle.join("PlugIns/FandheLiveActivity.appex");
+    let plist = simulator_extension_info_plist(
+        &files["ios/extensions/FandheLiveActivity/Info.plist"],
+        ext,
+        "com.fandhe.iosapp",
+        &simulator_info_plist(&files["ios/Info.plist"]).expect("足せる"),
+    )
+    .expect("解ける");
+    assert!(
+        plist.contains(&format!(
+            "<string>com.fandhe.iosapp.{}</string>",
+            ext.bundle_suffix
+        )) && !plist.contains("$(")
+    );
+    assert!(ops.contains(&Op::Copy {
+        from: out,
+        to: appex.join("FandheLiveActivity"),
+        within: within.clone(),
+    }));
+    assert!(ops.contains(&Op::Write {
+        path: appex.join("Info.plist"),
+        within,
+        body: plist,
+    }));
 }
 
 #[test]
@@ -2461,8 +2522,19 @@ fn ios_run_installs_and_launches_on_the_booted_simulator() {
     let steps = spawns(&ops);
     assert_eq!(
         steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
-        ["cargo", "codesign", "simctl-install", "simctl-launch"]
+        [
+            "cargo",
+            "swiftc",
+            "codesign-extension",
+            "codesign",
+            "simctl-install",
+            "simctl-launch"
+        ]
     );
+    let steps: Vec<_> = steps
+        .into_iter()
+        .filter(|s| s.stage != "swiftc" && s.stage != "codesign-extension")
+        .collect();
     // run でも cargo は build 相当（実行体はホストで動かない）。--release は release のディレクトリから写す。
     assert!(steps[0].args.contains(&"--release".to_string()));
     assert!(ops.iter().any(|o| matches!(o, Op::Copy { from, .. } if from.ends_with("aarch64-apple-ios-sim/release/fandhe-gallery-desktop"))));
@@ -2558,7 +2630,7 @@ fn ios_simulator_selection_branches() {
         },
     ];
     let ops = prepare(&app, &run, &e).expect("通る");
-    assert!(spawns(&ops)[2].args.contains(&"U2".to_string()));
+    assert!(simctl(&ops)[0].args.contains(&"U2".to_string()));
     e.ios.booted = vec![sim("Old", (16, 4))];
     let p = errs(prepare(&app, &run, &e));
     assert!(
@@ -2718,9 +2790,9 @@ fn ios_run_installs_to_the_simulator_named_by_env() {
     ];
     e.ios.simulator_env = Some("B".into());
     let ops = prepare(&app, &opts(Action::Run, Os::Ios, false), &e).expect("通る");
-    let s = spawns(&ops);
-    assert!(s[2].args.contains(&"U2".to_string()), "{:?}", s[2].args);
-    assert!(s[3].args.contains(&"U2".to_string()), "{:?}", s[3].args);
+    let s = simctl(&ops);
+    assert!(s[0].args.contains(&"U2".to_string()), "{:?}", s[0].args);
+    assert!(s[1].args.contains(&"U2".to_string()), "{:?}", s[1].args);
 }
 
 #[test]
@@ -2923,6 +2995,124 @@ fn info_plist_checks_read_only_the_top_dict() {
     assert!(simulator_entitlements(body, "com.example.app")
         .expect("足せる")
         .contains("<string>com.example.app</string>"));
+}
+
+/// iOS の拡張を宣言した機能 crate を 1 つ持つアプリ（`with_ext` が偽なら依存しない）。
+fn ios_ext_app(tag: &str, with_ext: bool) -> App {
+    let dep = if with_ext {
+        "[dependencies]\nfandhe-cap-wid = { path = \"wid\" }\n\n"
+    } else {
+        ""
+    };
+    let m = standalone(
+        tag,
+        &format!("{dep}[package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.app\"\n"),
+    );
+    let wid = m.parent().expect("親").join("wid");
+    std::fs::create_dir_all(wid.join("src")).expect("作成");
+    std::fs::create_dir_all(wid.join("ext/sub")).expect("作成");
+    for (f, body) in [
+        ("src/lib.rs", ""),
+        ("ext/b.swift", "// b\n"),
+        ("ext/a.txt", "x\n"),
+        ("ext/sub/a.swift", "// a\n"),
+    ] {
+        std::fs::write(wid.join(f), body).expect("書き込み");
+    }
+    std::fs::write(
+        wid.join("Cargo.toml"),
+        "[package]\nname = \"fandhe-cap-wid\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+         [package.metadata.fandhe]\nid = \"wid\"\n\n\
+         [[package.metadata.fandhe.ios.extensions]]\nname = \"W\"\nbundle-suffix = \"w\"\n\
+         deployment-target = \"17.0\"\nsources = [\"ext\"]\nframeworks = [\"WidgetKit\"]\n\
+         info-plist = { NSExtension = { NSExtensionPointIdentifier = \"com.apple.widgetkit-extension\" } }\n",
+    )
+    .expect("書き込み");
+    load(&m, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+#[test]
+fn ios_extensions_are_built_only_for_apps_that_select_them() {
+    let build = opts(Action::Build, Os::Ios, false);
+    let app = ios_ext_app("ios-ext", true);
+    let wid = app.manifest.parent().expect("親").join("wid");
+    // sources はディレクトリを辿り、.swift だけを並べ替えて持つ。
+    assert_eq!(app.ios_extensions.len(), 1);
+    assert_eq!(
+        app.ios_extensions[0].sources,
+        [wid.join("ext/b.swift"), wid.join("ext/sub/a.swift")]
+    );
+    let ops = prepare(&app, &build, &ienv()).expect("通る");
+    let swiftc: Vec<_> = spawns(&ops)
+        .into_iter()
+        .filter(|s| s.stage == "swiftc")
+        .collect();
+    assert_eq!(swiftc.len(), 1);
+    assert!(swiftc[0].args.contains(&"_NSExtensionMain".to_string()));
+    let appex = ios_dir(&app).join("my-app.app/PlugIns/W.appex");
+    let Some(Op::Write { body, .. }) = ops
+        .iter()
+        .find(|o| matches!(o, Op::Write { path, .. } if *path == appex.join("Info.plist")))
+    else {
+        panic!("拡張の Info.plist を書くはず");
+    };
+    for w in ["com.example.app.w", "XPC!", "iPhoneSimulator"] {
+        assert!(body.contains(w), "{w}: {body}");
+    }
+    // 宣言した機能を選ばないアプリには、拡張の生成物も組み立ても出ない。
+    let plain = ios_ext_app("ios-noext", false);
+    assert!(plain.ios_extensions.is_empty());
+    let files = plain.apple_gen.as_ref().expect("生成する");
+    assert!(files.keys().all(|k| !k.starts_with("ios/extensions/")));
+    let ops = prepare(&plain, &build, &ienv()).expect("通る");
+    assert!(spawns(&ops).iter().all(|s| s.stage != "swiftc"));
+    assert!(!ops
+        .iter()
+        .any(|o| matches!(o, Op::Reset { dir, .. } if dir.ends_with("extensions"))));
+}
+
+#[test]
+fn ios_extension_info_plist_must_match_what_is_bundled() {
+    // eject で確定値にした値が、同梱する実行体名・bundle id・コンパイル時の最小 OS と食い違えば組み立て前に止める。
+    let build = opts(Action::Build, Os::Ios, false);
+    let base = ios_ext_app("ios-ext-plist", true);
+    let key = "ios/extensions/W/Info.plist";
+    let gen = base.apple_gen.as_ref().expect("生成済み")[key].clone();
+    for (from, to, name) in [
+        ("$(EXECUTABLE_NAME)", "Other", "CFBundleExecutable"),
+        (
+            "$(PRODUCT_BUNDLE_IDENTIFIER)",
+            "com.example.other",
+            "CFBundleIdentifier",
+        ),
+        (
+            "<dict>",
+            "<dict>\n\t<key>MinimumOSVersion</key>\n\t<string>16.0</string>",
+            "MinimumOSVersion",
+        ),
+    ] {
+        assert!(gen.contains(from), "{from}: {gen}");
+        let mut app = base.clone();
+        app.apple_gen
+            .as_mut()
+            .expect("生成済み")
+            .insert(key.into(), gen.replacen(from, to, 1));
+        let p = errs(prepare(&app, &build, &ienv()));
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            p[0].contains(name) && p[0].contains("eject/ios/extensions/W/Info.plist"),
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
+fn ios_device_build_leaves_extensions_out_with_a_note() {
+    let app = gallery_device();
+    let ops = prepare(&app, &device_opts(Action::Build), &denv()).expect("通る");
+    assert!(spawns(&ops).iter().all(|s| s.stage != "swiftc"));
+    assert!(ops.iter().any(|o| matches!(o, Op::Say(m)
+        if m.contains("実機向けには拡張") && m.contains("#2021"))));
 }
 
 #[test]
