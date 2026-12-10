@@ -55,8 +55,9 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    # ci.yml の push と同じ GitHub ホスト runner（.claude/rules/ci.md「ランナー」）
-    runs-on: ubuntu-latest
+    # 軽量の job（Issue の起票・close だけ）のため light-public のランナーで動かす（GitHub ホステッドの同時実行の枠を空ける。
+    # Fandhe-AI/actions の docs/runner-policy.md §3・.claude/rules/ci.md 例外 3）。単独のラベルで書く
+    runs-on: gha-light-public
     timeout-minutes: 5
     # Issue の起票・更新・close に必要な最小権限（actions: read は CI の run の読み取り、
     # contents: read は main の ref の読み取りとタグの不在の確認に要る）。

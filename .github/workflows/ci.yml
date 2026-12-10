@@ -50,7 +50,9 @@ jobs:
   # --------------------------------------------------
   changes:
     name: changes
-    runs-on: ubuntu-latest
+    # 軽量の job（git と bash だけ）のため light-public のランナーで動かす（GitHub ホステッドの同時実行の枠を空ける。
+    # Fandhe-AI/actions の docs/runner-policy.md §3・.claude/rules/ci.md 例外 3）。単独のラベルで書く
+    runs-on: gha-light-public
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.detect.outputs.heavy }}
@@ -772,7 +774,9 @@ jobs:
   # --------------------------------------------------
   ci-complete:
     name: ci-complete
-    runs-on: ubuntu-latest
+    # 軽量の job（bash だけ）のため light-public のランナーで動かす（GitHub ホステッドの同時実行の枠を空ける。
+    # Fandhe-AI/actions の docs/runner-policy.md §3・.claude/rules/ci.md 例外 3）。単独のラベルで書く
+    runs-on: gha-light-public
     # 失敗・スキップ時にも必ず実行して fail-closed で判定する
     # （bare needs は skipped も success 扱いになるため、明示的に result を検査する）。
     if: ${{ always() }}
