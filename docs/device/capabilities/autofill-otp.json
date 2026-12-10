@@ -19,14 +19,16 @@
       "impl": "crates/fandhe-runtime/src/host_view.rs + crates/fandhe-render-egui/src/app.rs + crates/fandhe-cap-autofill-otp/src/driver.rs + crates/fandhe-cap-autofill-otp/src/contract.rs + crates/fandhe-core/src/screens/otp_input.rs、Issue #586"
     },
     "android": {
-      "status": "possible",
+      "status": "done",
       "api": "`AutofillManager`（API 26+）の仮想ビュー経路（`onProvideAutofillVirtualStructure`・hint `smsOTPCode`）",
       "url": [
         "https://developer.android.com/identity/autofill/autofill-optimize",
         "https://developer.android.com/reference/android/view/autofill/AutofillManager"
       ],
-      "note": "未実装。設計は `docs/architecture/android-autofill-virtual-view.md`（#1286）。機能 crate の Java が描画面に透明な受け皿 View を重ね、ヒントの付いた入力欄 1 つを仮想ノードとして自動入力へ出す。値は IME と同じ GameTextInput の状態バッファへ書く。IME（GameTextInput）と a11y（accesskit_android）の経路は変えない。SMS User Consent / SMS Retriever は GMS 依存のため採らない（https://developers.google.com/identity/sms-retriever/user-consent/overview）",
-      "deferred": "設計は決めた（`docs/architecture/android-autofill-virtual-view.md`、#1286）。実装は #1734。`createSurfaceView()` の差し替えは利用者の `MainActivity` に機能のコードを要し（#1257）、全画面の IME・a11y の入る View を替えるため採らず、受け皿 View を重ねる。フォーカスの無い View での `notifyViewEntered` でセッションが始まるかを実装の最初に確かめる。「出た」ことは観測できないので、成功を主張しない契約にする（iOS・macOS と同じ）。SMS User Consent / SMS Retriever は GMS 依存のため採らない"
+      "note": "実装済み（#1734）。設計は `docs/architecture/android-autofill-virtual-view.md`。機能 crate の Java（`AutofillOtpView`）が描画面に透明な受け皿 View を重ね、ヒントが立っている間だけ編集中の入力欄 1 つを `smsOTPCode` の仮想ノードとして自動入力へ出す（欄の出入りは effect が毎フレーム `HostView::focused_text_field` で読んで `notifyViewEntered` / `notifyViewExited` で伝える）。候補を選ぶと `autofill` の値を JNI で Rust へ渡し、欄の世代が同じ・その欄にフォーカスがある・欄と状態バッファが空、の全部を満たすときだけ IME と同じ GameTextInput の状態バッファへ書く（満たさなければ捨てる）。値は加工せず、ログ・`Debug` に出さない。API 25 以下と受け皿 View が無いときは `Unsupported`。IME（GameTextInput）と a11y（accesskit_android）の経路は変えない。守らない範囲は候補が出るか・どの形で出るか（自動入力サービスと SMS 次第。GMS のサービスでは未確認）、キーボード内の候補（inline suggestions）、数字キーボード、複数の入力欄。「出た」ことは観測できないので成功を主張しない（iOS・macOS と同じ）。SMS User Consent / SMS Retriever は GMS 依存のため採らない（https://developers.google.com/identity/sms-retriever/user-consent/overview）。確認は #576",
+      "detail": "できている（Android 実機確認待ち）",
+      "implStatus": "Android 実機確認待ち（#576）",
+      "impl": "crates/fandhe-cap-autofill-otp/android/java/com/fandhe/platform/AutofillOtpView.java + crates/fandhe-cap-autofill-otp/android/java/com/fandhe/platform/AutofillOtpLifecycle.java + crates/fandhe-cap-autofill-otp/src/android.rs + crates/fandhe-cap-autofill-otp/src/driver.rs + crates/fandhe-runtime/src/host_view.rs + crates/fandhe-core/src/screens/otp_input.rs、Issue #1734"
     },
     "macos": {
       "status": "possible",
@@ -56,5 +58,5 @@
       "impl": "crates/fandhe-cap-autofill-otp/src/web.rs + crates/fandhe-cap-autofill-otp/src/driver.rs（wasm32 版 `autofill_otp_effect`）+ crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/otp_input.rs + crates/fandhe-cap-autofill-otp/src/contract.rs、Issue #587・#1521"
     }
   },
-  "note": "secure-credential（端末内保存）との違い: 本機能は OS の自動入力にコードを入れてもらう側。範囲: ワンタイムコードの入力欄 1 つ。パスワード・ユーザー名・domain-bound code は範囲外。Web は WebOTP（Chromium）を含む。独自描画の橋渡し方針: iOS はソフトキーボード入力の隠し UITextField（FandheTextField）、Web は fandhe-web-dom が出す本物の `<input>` に OS 向けのヒントを付ける。Android・macOS は入力欄の橋渡しそのものが設計課題のため保留（deferred）。DSL の入力欄には種別の属性を足さず、画面単位でヒントを掛ける。"
+  "note": "secure-credential（端末内保存）との違い: 本機能は OS の自動入力にコードを入れてもらう側。範囲: ワンタイムコードの入力欄 1 つ。パスワード・ユーザー名・domain-bound code は範囲外。Web は WebOTP（Chromium）を含む。独自描画の橋渡し方針: iOS はソフトキーボード入力の隠し UITextField（FandheTextField）、Web は fandhe-web-dom が出す本物の `<input>` に OS 向けのヒントを付ける。Android は描画面に重ねた受け皿 View の仮想ノード。macOS は入力欄の橋渡しそのものが設計課題のため保留（deferred）。DSL の入力欄には種別の属性を足さず、画面単位でヒントを掛ける。"
 }
