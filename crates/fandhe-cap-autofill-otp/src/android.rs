@@ -66,6 +66,25 @@ fn track(t: &mut Tracker, field: Option<Field>, send: impl FnOnce(Option<Field>)
     }
 }
 
+/// ヒントの切り替えを追跡へ写す。Java の `applyHint` と同じく、前回と同じ `on` では何もしない
+/// （切り替えたときだけ Java も欄を忘れるので、送った欄も忘れて次フレームで送り直す）。
+fn apply_hint(t: &mut Tracker, on: bool) {
+    if t.hint != on {
+        *t = Tracker {
+            hint: on,
+            sent: None,
+        };
+    }
+}
+
+/// 画面の破棄でヒントを下ろし、追跡を初期値へ戻す。JNI が失敗しても戻す（画面はもう無い）。
+fn drop_hint(t: &mut Tracker, set_hint: impl FnOnce(bool) -> Option<i32>) {
+    if t.hint {
+        let _ = set_hint(false);
+    }
+    *t = Tracker::default();
+}
+
 fn tracker() -> std::sync::MutexGuard<'static, Tracker> {
     TRACKER.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -79,11 +98,7 @@ impl AutofillOtp for AndroidAutofillOtp {
             .ok_or(AutofillOtpError::Internal("autofill_otp hint"))
             .and_then(decode);
         if result.is_ok() {
-            // Java 側もヒントの切り替えで欄を忘れるので、次フレームで今の欄を送り直す。
-            *tracker() = Tracker {
-                hint: on,
-                sent: None,
-            };
+            apply_hint(&mut tracker(), on);
         }
         result
     }
@@ -100,6 +115,19 @@ pub(crate) fn track_focused_field(view: &dyn HostView) {
         view.window_state().pixels_per_point,
     );
     track(&mut t, field, call_set_field);
+}
+
+/// 画面の破棄でヒントを下ろす（`teardown` の `on_screen_drop`。設計書 5 節 7）。下ろすと受け皿 View は
+/// `importantForAutofill` を戻し、仮想構造を返さなくなる。Activity の破棄はプロセスごと終わるので登録しない。
+fn on_screen_drop() {
+    drop_hint(&mut tracker(), call_set_hint);
+}
+
+/// 片付けを登録表へ登録する（effect の先頭で毎回呼ぶ。2 回目以降は何もしない）。
+pub(crate) fn register_teardown() {
+    fandhe_runtime::teardown::register(
+        fandhe_runtime::teardown::Teardown::new("autofill-otp").on_screen_drop(on_screen_drop),
+    );
 }
 
 /// `AutofillOtpView.setHint(Activity, boolean)` を JNI で呼ぶ。`None` は呼び出し失敗。
@@ -254,5 +282,51 @@ mod tests {
             true
         });
         assert_eq!(t.sent, a);
+    }
+
+    /// 欄にいる間に同じヒントをもう一度立てても欄を忘れず、外れたら `None`（exit）を送る。
+    #[test]
+    fn same_hint_again_keeps_field_so_exit_is_sent() {
+        let a = Some(Field {
+            id: 1,
+            rect: [0, 0, 10, 10],
+        });
+        let mut t = Tracker::default();
+        apply_hint(&mut t, true);
+        track(&mut t, a, |_| true);
+        apply_hint(&mut t, true);
+        assert_eq!(t.sent, a);
+        let mut sent = Vec::new();
+        track(&mut t, None, |f| {
+            sent.push(f);
+            true
+        });
+        assert_eq!(sent, vec![None]);
+
+        apply_hint(&mut t, false);
+        assert_eq!(t, Tracker::default());
+    }
+
+    /// 破棄でヒントを下ろし（失敗しても）追跡を戻す。後の画面では欄を送らない。立っていなければ JNI を呼ばない。
+    #[test]
+    fn screen_drop_lowers_hint_and_resets() {
+        let a = Some(Field {
+            id: 1,
+            rect: [0, 0, 10, 10],
+        });
+        let mut t = Tracker {
+            hint: true,
+            sent: a,
+        };
+        let mut calls = Vec::new();
+        drop_hint(&mut t, |on| {
+            calls.push(on);
+            None
+        });
+        assert_eq!(calls, vec![false]);
+        assert_eq!(t, Tracker::default());
+        track(&mut t, a, |_| panic!("ヒントの無い画面で欄を送った"));
+
+        drop_hint(&mut t, |_| panic!("立っていないヒントを下ろした"));
     }
 }

@@ -108,6 +108,7 @@ impl<S> AutofillOtp for HostViewAutofillOtp<'_, S> {
 /// `registry.rs` から配線される effect ドライバ。
 ///
 /// Android はヒントを立てた後、毎フレーム編集中の欄を受け皿 View へ写す（変わったときだけ JNI を呼ぶ）。
+/// 画面の破棄でヒントを下ろす片付けもここで登録する。
 ///
 /// ponytail: ヒントは OS への 1 回の軽い呼び出しなので effect のスレッドで同期に呼ぶ。戻らない呼び出しが
 /// 見つかったら作業スレッド + bridge へ移す。
@@ -118,7 +119,10 @@ pub fn autofill_otp_effect(state: &OtpInputState, sender: &CompletionSender<OtpI
         drive_wait(state, sender);
     }
     #[cfg(target_os = "android")]
-    crate::android::track_focused_field(sender.host_view());
+    {
+        crate::android::register_teardown();
+        crate::android::track_focused_field(sender.host_view());
+    }
 }
 
 /// DOM 出力の画面の effect（`fandhe-web-dom` の `mount_with_effect` へ渡す）。中身は `web.rs`。

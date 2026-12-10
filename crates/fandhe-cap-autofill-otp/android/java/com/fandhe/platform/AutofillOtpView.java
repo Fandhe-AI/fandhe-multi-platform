@@ -14,8 +14,8 @@ import android.view.ViewStructure;
 import android.view.autofill.AutofillManager;
 import android.widget.EditText;
 
+import java.util.HashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 // 描画面の上に重ねる自動入力の受け皿 View（docs/architecture/android-autofill-virtual-view.md 4 節）。
 // 描画も入力の消費もせず、ヒントが立っている間だけ `smsOTPCode` の仮想ノードを 1 つ OS へ見せる。
@@ -33,8 +33,9 @@ final class AutofillOtpView extends View {
     // androidx の `HintConstants.AUTOFILL_HINT_SMS_OTP` と同じ文字列（androidx.autofill は足さない）。
     private static final String[] HINTS = {"smsOTPCode"};
 
-    // Activity ごとの受け皿。描画スレッドと UI スレッドの両方から引くので同期化する。
-    private static final Map<Activity, AutofillOtpView> VIEWS = new WeakHashMap<>();
+    // Activity ごとの受け皿。値の View が Activity を参照するので、`detach` で明示的に外す。
+    // 描画スレッドと UI スレッドの両方から引くので同期化する。
+    private static final Map<Activity, AutofillOtpView> VIEWS = new HashMap<>();
 
     // 以下は UI スレッド専用。`field` は受け皿 View 基準の px。
     private boolean hint;
@@ -132,6 +133,7 @@ final class AutofillOtpView extends View {
         exit();
         hint = on;
         hasField = false;
+        field.setEmpty();
         setImportantForAutofill(on
                 ? IMPORTANT_FOR_AUTOFILL_YES
                 : IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -147,6 +149,8 @@ final class AutofillOtpView extends View {
         if (present) {
             field.set(left, top, left + width, top + height);
             enter();
+        } else {
+            field.setEmpty();
         }
     }
 
