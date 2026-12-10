@@ -116,8 +116,8 @@ accept = { "text/plain" = [".txt"] }
 | `info-plist` | Info.plist | 説明文以外の任意キー |
 | `frameworks` | リンクする framework | |
 | `entitlements` | entitlements | App Group は書かず `app-groups` を使う |
-| `app-groups` | `application-groups` entitlement | 記号名。OS ごとの正式 ID へ生成時に展開する |
-| `extensions` | Apple の拡張ターゲット | `sources` は crate からの相対パス。`usage-descriptions` も書ける（本体と同じくキーだけで、文言の生成は #1176） |
+| `app-groups` | `application-groups` entitlement | 記号名。OS ごとの正式 ID へ生成時に展開する。iOS は Info.plist の `FandheAppGroups`（記号名 → 正式 ID）にも出し、実行時はここから引く |
+| `extensions` | Apple の拡張ターゲット | `sources` は crate からの相対パス。拡張の `CFBundleDisplayName` はアプリの `display-name`（無ければ `$(PRODUCT_NAME)`）。`usage-descriptions` も書ける（本体と同じくキーだけで、文言の生成は #1176） |
 | `permissions` | `<uses-permission>` | `max-sdk` は `maxSdkVersion`、`flags` は `usesPermissionFlags`（値は Android の原語。いまは `neverForLocation` だけ） |
 | `features` | `<uses-feature>` | `required` は省略不可 |
 | `gradle` | 依存の宣言 | `group:artifact:version` の固定版 |

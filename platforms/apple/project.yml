@@ -313,6 +313,25 @@ targets:
         CURRENT_PROJECT_VERSION: "0.1.0"
         CODE_SIGN_STYLE: Automatic
 
+  # 共有の受け取りの Share Extension。設定は FandheLiveActivity と同じ形（Info.plist・entitlements は
+  # share-receive の宣言から生成する。App Group は本体と同じ group.<app-group-prefix>.share）。
+  FandheShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../../crates/fandhe-cap-share-receive/ios/extension
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: ../../crates/fandhe-gallery/gen/ios/extensions/FandheShareExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../../crates/fandhe-gallery/gen/ios/extensions/FandheShareExtension/FandheShareExtension.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.fandhe.iosapp.share
+        PRODUCT_NAME: FandheShareExtension
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "0.1.0"
+        CODE_SIGN_STYLE: Automatic
+
 # 署名チーム（DEVELOPMENT_TEAM）注入について:
 # 本ファイルには一切書かない。macOS 上で Xcode の Signing & Capabilities から手動選択するか、
 # `platforms/apple/local.xcconfig`（.gitignore 済み・任意のローカルファイル。本 project.yml

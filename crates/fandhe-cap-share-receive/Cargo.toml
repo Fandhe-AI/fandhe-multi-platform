@@ -38,9 +38,24 @@ fandhe-platform-web = { workspace = true }
 fandhe-platform-apple = { workspace = true, features = ["build"] }
 
 # 機能宣言（`cargo fandhe check` が検証し、統合規則に従って各 OS の設定へ反映する）。
-# iOS の共有拡張は #1211 で実装時に足す（未実装の欄は宣言しない）。
 [package.metadata.fandhe]
 id = "share-receive"
+
+# iOS: 本体は Share Extension と共有する App Group のコンテナを読む（src/ios.rs）。
+# 正式 ID と Info.plist の `FandheAppGroups` は gen がアプリの app-group-prefix から作る。
+[package.metadata.fandhe.ios]
+app-groups = ["share"]
+
+# 共有シートに出る拡張。名前は ios/fandhe_ios_share_receive.m の同梱確認、記号名 share は拡張の Swift と揃える。
+# 受けるのはテキストと URL 1 件（画像・ファイルは対象外）。
+[[package.metadata.fandhe.ios.extensions]]
+name = "FandheShareExtension"
+bundle-suffix = "share"
+deployment-target = "17.0"
+sources = ["ios/extension"]
+frameworks = ["UIKit", "UniformTypeIdentifiers"]
+app-groups = ["share"]
+info-plist = { NSExtension = { NSExtensionPointIdentifier = "com.apple.share-services", NSExtensionPrincipalClass = "FandheShareViewController", NSExtensionAttributes = { NSExtensionActivationRule = { NSExtensionActivationSupportsText = true, NSExtensionActivationSupportsWebURLWithMaxCount = 1 } } } }
 
 [package.metadata.fandhe.macos]
 info-plist = { NSServices = [{ NSMenuItem = { default = "Fandhe で受け取る" }, NSMessage = "receiveSharedText", NSPortName = "$(EXECUTABLE_NAME)", NSSendTypes = ["public.utf8-plain-text"] }] }

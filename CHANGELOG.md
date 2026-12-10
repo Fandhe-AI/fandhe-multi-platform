@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### 共有の受け取りが iOS で使える（#1211）
+
+#### 破壊的変更: `ShareReceiveError` に `Unavailable` が増えた
+
+- iOS で共有コンテナを読めないときに `fandhe_cap_share_receive::ShareReceiveError::Unavailable` を返す。
+  `ShareReceiveError` を網羅して `match` しているコードは、この変種の腕（または `_`）を足す
+
 ### iOS のアプリを TestFlight へ、Android のアプリを Play の内部テストへ送れる（#1213）
 
 #### 追加
