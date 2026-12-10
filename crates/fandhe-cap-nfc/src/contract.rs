@@ -3,27 +3,28 @@
 //! 扱う範囲は「操作 1 回で、期限 [`READ_DEADLINE`] の間に最初にかざした 1 枚の NDEF を読む」
 //! ことまで。書き込み・UID・生データ・連続読み取り・intent の配送は扱わない。
 //! `driver`（effect ドライバ）が [`NfcReader`] をワーカースレッドから
-//! 呼び、Android の OS 層が実装する。Web は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
+//! 呼び、Android・iOS の OS 層が実装する。Web は wasm32 だけの同期の入口で読む（下の「Web（wasm32）」）。
 //! NDEF の解釈は OS 非依存の純関数（[`parse_ndef`]）にまとめ、Android は
-//! `NdefMessage.toByteArray()` を渡すだけにする。
+//! `NdefMessage.toByteArray()` を、iOS はレコードから組み直したバイト列（ID は載せない）を渡すだけにする。
 //!
 //! # 契約
 //!
 //! - **結果の種類**: 成功は [`NfcReadOutcome::Read`] と [`NfcReadOutcome::EmptyTag`]、
-//!   失敗は [`NfcReadFailure`]。利用者が取り消す操作は置かない。
+//!   失敗は [`NfcReadFailure`]。利用者が取り消す操作は置かない。iOS はシステムの読み取りシートに
+//!   取り消しがあり、押されたら `Interrupted`（失敗にしない）。
 //! - **失敗の写像表**:
 //!
-//! | 状況 | Android | Web | 返す値 |
-//! | --- | --- | --- | --- |
-//! | 非対応 | `NfcAdapter` が無い | `NDEFReader` が無い・非セキュア文脈 | `Unsupported` |
-//! | NFC がオフ | `isEnabled()` が偽 | — | `Disabled` |
-//! | 権限の拒否 | 権限が無い | `NotAllowedError` | `PermissionDenied` |
-//! | タグが空 | NDEF が 0 レコード | レコード 0 件 | `EmptyTag`（成功） |
-//! | 読めないタグ | NDEF でない・解析不能 | 同左 | `Unreadable` |
-//! | 上限超過 | [`MAX_NDEF_BYTES`] 超 | 同左 | `TooLarge` |
-//! | 期限切れ | Rust の期限 | 同左 | `TimedOut` |
-//! | 読み取り中の中断 | `onPause` 等 | ページ非表示・abort | `Interrupted` |
-//! | OS の失敗・未知のコード | 例外・`null` | その他の例外 | `Failed` |
+//! | 状況 | Android | iOS | Web | 返す値 |
+//! | --- | --- | --- | --- | --- |
+//! | 非対応 | `NfcAdapter` が無い | `readingAvailable` が偽 | `NDEFReader` が無い・非セキュア文脈 | `Unsupported` |
+//! | NFC がオフ | `isEnabled()` が偽 | `RadioDisabled` | — | `Disabled` |
+//! | 権限の拒否 | 権限が無い | — | `NotAllowedError` | `PermissionDenied` |
+//! | タグが空 | NDEF が 0 レコード | `ZeroLengthMessage` | レコード 0 件 | `EmptyTag`（成功） |
+//! | 読めないタグ | NDEF でない・解析不能 | 通信の失敗（`TagConnectionLost` 等） | 同左 | `Unreadable` |
+//! | 上限超過 | [`MAX_NDEF_BYTES`] 超 | 同左 | 同左 | `TooLarge` |
+//! | 期限切れ | Rust の期限 | 同左 | 同左 | `TimedOut` |
+//! | 読み取り中の中断 | `onPause` 等 | 背面へ移った・シートの取り消し | ページ非表示・abort | `Interrupted` |
+//! | OS の失敗・未知のコード | 例外・`null` | その他の無効化 | その他の例外 | `Failed` |
 //!
 //! - **OS を正にする**: NFC の有無・オン / オフは要求のたびに OS へ問う。機種判定は置かない。
 //! - **期限**（契約表 3）: 起点は要求を観測した時の `Instant`（単調時計）で、`read_one` へは
@@ -274,7 +275,7 @@ fn utf8(b: &[u8]) -> Result<String, NfcReadFailure> {
         .map_err(|_| NfcReadFailure::Unreadable)
 }
 
-/// NDEF メッセージのバイト列を解釈する（Android は `NdefMessage.toByteArray()` を渡す）。
+/// NDEF メッセージのバイト列を解釈する（Android は `NdefMessage.toByteArray()`、iOS は組み直したバイト列を渡す）。
 ///
 /// 長さは解析の前に [`MAX_NDEF_BYTES`] で検査し、各レコードの長さは範囲を確かめてから読む
 /// （タグの中身は信頼できない入力）。分割レコード（CF）・TNF 6/7 などは `Unreadable`。

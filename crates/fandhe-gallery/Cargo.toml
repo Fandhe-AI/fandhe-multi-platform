@@ -59,6 +59,7 @@ NSMotionUsageDescription = "型サンプル「歩数」「気圧」「行動認�
 NSLocalNetworkUsageDescription = "型サンプル「LAN のサービス探索」「近くの端末との直接通信」「UWB による距離」の動作確認に使います"
 NSNearbyInteractionUsageDescription = "型サンプル「UWB による距離」で、近くの端末までの距離を測るために使います"
 NSHomeKitUsageDescription = "型サンプル「スマートホーム操作」の動作確認に使います"
+NFCReaderUsageDescription = "型サンプル「NFC タグ読み取り」で、かざしたタグの中身を読むために使います"
 NSHealthShareUsageDescription = "型サンプル「ヘルスデータ読み書き」の動作確認で、今日の歩数を読むために使います"
 NSMicrophoneUsageDescription = "型サンプル「マイク録音」「音声認識」「動画の撮影」の動作確認に使います"
 NSSpeechRecognitionUsageDescription = "型サンプル「音声認識」の動作確認に使います"

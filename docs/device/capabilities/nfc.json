@@ -7,15 +7,18 @@
   "bundle": "request-response",
   "platforms": {
     "ios": {
-      "status": "possible",
+      "status": "done",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#1040）",
+      "impl": "crates/fandhe-cap-nfc/ios/fandhe_ios_nfc.m + crates/fandhe-cap-nfc/src/ios.rs + crates/fandhe-cap-nfc/src/bridge.rs + crates/fandhe-cap-nfc/src/driver.rs + crates/fandhe-core/src/screens/nfc_read.rs + crates/fandhe-cap-nfc/src/contract.rs",
       "api": "CoreNFC `NFCNDEFReaderSession`（`invalidateAfterFirstRead`）。`NFCTagReaderSession`（タグ種別ごとの生データ）は範囲外",
       "url": [
         "https://developer.apple.com/documentation/corenfc/nfcndefreadersession",
         "https://developer.apple.com/documentation/corenfc/building-an-nfc-tag-reader-app",
-        "https://developer.apple.com/help/account/reference/supported-capabilities-ios"
+        "https://developer.apple.com/help/account/reference/supported-capabilities-ios",
+        "https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.nfc.readersession.formats"
       ],
-      "note": "未実装。端末が対応するかは `readingAvailable` で問う。シミュレータは `readingAvailable` が偽で、成功経路を確かめられない",
-      "deferred": "NFC Tag Reading の capability は有料の Apple Developer Program だけが付けられ（無料の Apple Developer の一覧に無い、公式）、開発者登録が期限切れのため保留（app-attest・wifi-info・cloud-kv-sync の iOS と同じ）。シミュレータは `readingAvailable` が偽で読み取りを確かめられない。ベンダーの個別審査は不要で、登録を再開すれば着手できる",
+      "note": "実装済み。要求のたびに `readingAvailable` を OS へ問い、偽（シミュレータ・iPad・NFC の無い端末）は `Unsupported`。`NFCNDEFReaderSession`（`invalidateAfterFirstRead`、delegate は main queue）で最初の 1 枚を読み、レコードから NDEF のバイト列を組み直して（ID は載せない）Android と同じ `parse_ndef` に通す。結果はセッションの無効化を見届けてから 1 回だけ渡す。期限切れは Rust が取り消しを頼み、無効化の後に `TimedOut`。システムのシートの取り消し・背面への移動は `Interrupted`（失敗の色にしない）、`RadioDisabled` は `Disabled`、空のタグ（`ZeroLengthMessage`）は `EmptyTag`、通信の失敗は `Unreadable`。宣言は `NFCReaderUsageDescription`・framework `CoreNFC`・entitlement `com.apple.developer.nfc.readersession.formats`（値は Apple の文書が挙げる `TAG`）。App ID に NFC Tag Reading の capability を付けたプロファイルが要る（有料の Apple Developer Program）。シミュレータは `readingAvailable` が偽で、確かめられるのは `Unsupported` の経路だけ。実機は未確認（#1040）",
       "sourceName": [
         "NFC タグ読み取り"
       ]
@@ -66,5 +69,5 @@
       "impl": "crates/fandhe-cap-nfc/src/web.rs + crates/fandhe-cap-nfc/src/driver.rs + crates/fandhe-web-dom/src/demo.rs + crates/fandhe-web-dom/web/index.html + crates/fandhe-core/src/screens/nfc_read.rs + crates/fandhe-cap-nfc/src/contract.rs、Issue #1046、#1508"
     }
   },
-  "note": "`CoreNFC` / Android NFC API / Windows `Proximity`。macOS は NFC リーダー用の公開 API が無い（対象外）。Web は Web NFC が Chrome for Android 限定でデスクトップブラウザには無いが、BLE・音声認識と同様「対応ブラウザ限定」で API 自体は存在するため「できない（API 非公開）」ではなく「できそう」に分類する。範囲: NDEF の読み取りのみ。「タグを読む」で期限の間に最初にかざした 1 枚を読み、レコードごとに種類と中身を出す（1 枚読んだら終わり、継続配信にしない）。書き込み・タグ種別ごとの生データ・UID・続けて何枚も読むこと・アプリが閉じている間のタグ検出（intent の配送）は扱わない。タグの識別子（UID、Web の `serialNumber`）は個体識別子に当たるため画面・ログに出さない。対象 OS は Android・Web で、iOS・Windows は保留（deferred）、macOS は対象外。種別: 成功（`Read` / 中身が空の `EmptyTag`）、中断（背面へ移った `Interrupted`。失敗の色にしない）、失敗（`Unreadable` / `TooLarge` / `Disabled` / `PermissionDenied` / `TimedOut` / `Unsupported` / `Failed`）の三値で、空・読めない・NFC オフを成功に畳まない。利用者の取り消しの操作は置かない。OS を正にする: NFC の有無・オン / オフは要求のたびに OS へ問い（`getDefaultAdapter`・`isEnabled`・`'NDEFReader' in window`）、機種判定を置かない。背面へ移ったら OS が読み取りを止めるので、期限まで待たずその時点で `Interrupted` に確定し、経過時間は単調時計で測る。守る範囲: 1 プロセス内の要求と完了の順序（古い要求・期限後の検出を捨てる）、reader mode・`AbortController`・リスナーの解除を成功・失敗・期限切れ・中断の全経路で行うこと。守らない範囲: かざしたが届く前の離脱、2 枚同時にかざしたときにどちらが読まれるか、他アプリ・OS が先にタグを処理した場合、Web の権限プロンプト中に非表示になったときの扱い（ブラウザに従う）、複数プロセス・複数タブ"
+  "note": "`CoreNFC` / Android NFC API / Windows `Proximity`。macOS は NFC リーダー用の公開 API が無い（対象外）。Web は Web NFC が Chrome for Android 限定でデスクトップブラウザには無いが、BLE・音声認識と同様「対応ブラウザ限定」で API 自体は存在するため「できない（API 非公開）」ではなく「できそう」に分類する。範囲: NDEF の読み取りのみ。「タグを読む」で期限の間に最初にかざした 1 枚を読み、レコードごとに種類と中身を出す（1 枚読んだら終わり、継続配信にしない）。書き込み・タグ種別ごとの生データ・UID・続けて何枚も読むこと・アプリが閉じている間のタグ検出（intent の配送）は扱わない。タグの識別子（UID、Web の `serialNumber`）は個体識別子に当たるため画面・ログに出さない。対象 OS は Android・iOS・Web で、Windows は保留（deferred）、macOS は対象外。種別: 成功（`Read` / 中身が空の `EmptyTag`）、中断（背面へ移った `Interrupted`。失敗の色にしない）、失敗（`Unreadable` / `TooLarge` / `Disabled` / `PermissionDenied` / `TimedOut` / `Unsupported` / `Failed`）の三値で、空・読めない・NFC オフを成功に畳まない。利用者の取り消しの操作は置かない。OS を正にする: NFC の有無・オン / オフは要求のたびに OS へ問い（`getDefaultAdapter`・`isEnabled`・`'NDEFReader' in window`）、機種判定を置かない。背面へ移ったら OS が読み取りを止めるので、期限まで待たずその時点で `Interrupted` に確定し、経過時間は単調時計で測る。守る範囲: 1 プロセス内の要求と完了の順序（古い要求・期限後の検出を捨てる）、reader mode・`AbortController`・リスナーの解除を成功・失敗・期限切れ・中断の全経路で行うこと。守らない範囲: かざしたが届く前の離脱、2 枚同時にかざしたときにどちらが読まれるか、他アプリ・OS が先にタグを処理した場合、Web の権限プロンプト中に非表示になったときの扱い（ブラウザに従う）、複数プロセス・複数タブ"
 }

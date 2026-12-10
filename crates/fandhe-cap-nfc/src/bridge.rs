@@ -1,6 +1,6 @@
 //! NFC の OS 層との橋渡しの共通部分。Android と iOS で共有する部分を `android.rs` から移した。
 //! 結果コード・コードの写像・要求 1 件の待ち合わせを持つ。
-//! 結果コードの SSOT は Java 側 `NfcReadHelper.CODE_*`。
+//! 結果コードの SSOT は Java 側 `NfcReadHelper.CODE_*` で、iOS の `.m` も同じ値を使う。
 //! 期限の扱い: 呼び出し元から渡る残り時間（起点は単調時計）が切れたら OS 層へ取り消しを頼み、
 //! 解除を済ませた最終通知を待ってから `TimedOut` を返す（期限の後に届いた成功は成功にしない）。
 
@@ -22,7 +22,7 @@ pub(crate) const CODE_INTERRUPTED: i32 = 7;
 pub(crate) const CODE_FAILED: i32 = 8;
 pub(crate) const CODE_CANCELLED: i32 = 9;
 
-/// Java から届く 1 件ぶんの結果（コード・NDEF のバイト列）。
+/// OS 層から届く 1 件ぶんの結果（コード・NDEF のバイト列）。
 pub(crate) type Reply = (i32, Option<Vec<u8>>);
 pub(crate) type Outcome = Result<NfcReadOutcome, NfcReadFailure>;
 
@@ -99,7 +99,7 @@ pub(crate) fn read_with(
 }
 
 /// 橋渡しの slot。画面のワーカーと公開入口が共有する。ホストの試験が「画面の破棄で空けない」ことを確かめるため `test` でも持つ。
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 pub(crate) static SLOT: RequestSlot<Reply> = RequestSlot::new();
 
 #[cfg(test)]

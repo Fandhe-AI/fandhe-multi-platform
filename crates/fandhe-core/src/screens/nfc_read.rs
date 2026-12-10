@@ -28,7 +28,7 @@ pub const TITLE: &str = "NFC タグ読み取り";
 /// ボタンの文言。
 pub const READ_LABEL: &str = "タグを読む";
 /// 未操作時の案内。
-pub const IDLE_HINT: &str = "NFC タグを 1 枚読んで、中身の種類と内容を表示します（Android と Chrome for Android で使えます。1 枚読んだら終わります。書き込みと UID は扱いません）";
+pub const IDLE_HINT: &str = "NFC タグを 1 枚読んで、中身の種類と内容を表示します（Android・iPhone・Chrome for Android で使えます。1 枚読んだら終わります。書き込みと UID は扱いません）";
 /// 処理中の案内。
 pub const RUNNING_STATUS: &str = "タグをかざしてください…";
 /// タグが空のときの案内（失敗ではない）。

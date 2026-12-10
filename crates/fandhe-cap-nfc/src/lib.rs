@@ -4,26 +4,31 @@
 //! `reset_pending_tracking`（登録表（`fandhe_runtime::teardown`）から、Android のみ）。Web の実装は本 crate の `web.rs`
 //! で、wasm32 だけの `platform_web_nfc()` と wasm32 版 `driver::nfc_read_effect`
 //! （`fandhe-web-dom` の DOM 出力の画面が使う）から使う。タグの中身・UID・id・コードはログに出さない。
-//! 守る範囲は 1 プロセス内の要求の順序・失敗を成功と見せないこと・reader mode の解除・Activity 破棄時の保留要求の確定、
+//! 守る範囲は 1 プロセス内の要求の順序・失敗を成功と見せないこと・reader mode・読み取りセッションの解除・Activity 破棄時の保留要求の確定、
 //! 守らない範囲はかざしたが届く前の離脱・2 枚同時にかざしたときの選択・他アプリや OS が先にタグを処理した場合（`contract` の doc を参照）。
-//! Android と Web が実装し、他のネイティブ OS は `Unsupported`。
+//! Android・iOS・Web が実装し、他のネイティブ OS は `Unsupported`。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `pub fn platform_nfc()` は状態型に依存しないため、
 //! フレームワークの外のアプリも使える。
 
 // unsafe は OS 実装の FFI・JNI エクスポートに限る（`// SAFETY:` を付ける）。該当 OS だけ deny へ緩める。
-#![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]
-#![cfg_attr(target_os = "android", deny(unsafe_code))]
+#![cfg_attr(
+    not(any(target_os = "android", target_os = "ios")),
+    forbid(unsafe_code)
+)]
+#![cfg_attr(any(target_os = "android", target_os = "ios"), deny(unsafe_code))]
 
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(any(target_os = "android", test))]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
 mod bridge;
 mod contract;
 pub mod driver;
 mod error;
+#[cfg(target_os = "ios")]
+mod ios;
 mod web;
 
 pub use contract::*;

@@ -26,9 +26,19 @@ web-sys = { workspace = true, features = ["AbortController", "AbortSignal", "Doc
 fandhe-platform-android = { workspace = true }
 jni = { workspace = true }
 
+[build-dependencies]
+# iOS の ObjC を build.rs でコンパイルする helper。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "nfc"
+
+# NDEF を読むだけ。entitlement の値は Apple の文書が挙げる唯一の値 `TAG`。
+[package.metadata.fandhe.ios]
+usage-descriptions = ["NFCReaderUsageDescription"]
+frameworks = ["CoreNFC"]
+entitlements = { "com.apple.developer.nfc.readersession.formats" = ["TAG"] }
 
 [package.metadata.fandhe.android]
 permissions = [{ name = "android.permission.NFC" }]

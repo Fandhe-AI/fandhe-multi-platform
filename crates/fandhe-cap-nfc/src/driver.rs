@@ -8,7 +8,8 @@
 //! # OS 別の分担（dispatch は最終形）
 //!
 //! - Android: `crate::android`（`NfcReadHelper` を JNI で橋渡し）
-//! - iOS・Windows: 対応表で保留（スタブのモジュールは作らず `Unsupported` 固定）。macOS は対象外、Linux は非対応
+//! - iOS: `crate::ios`（CoreNFC の `NFCNDEFReaderSession` を ObjC で橋渡し）
+//! - Windows: 対応表で保留（スタブのモジュールは作らず `Unsupported` 固定）。macOS は対象外、Linux は非対応
 //! - Web: `crate::web`（`NDEFReader`）。ブロッキングの
 //!   [`NfcReader`] は通らず、wasm32 だけの `platform_web_nfc()` が `web.rs` の同期の入口を返す。DOM 出力の画面用に
 //!   同名の wasm32 版 `nfc_read_effect`（`fandhe_platform_web::Applier` を受け取る）を持つ。下の期限（`Instant`）と
@@ -59,7 +60,11 @@ pub fn platform_nfc() -> Arc<dyn NfcReader> {
     {
         crate::android::implementation()
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios::implementation()
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         Arc::new(crate::contract::UnsupportedNfcReader)
     }
@@ -611,7 +616,7 @@ mod tests {
             failure(&run(Arc::new(UnsupportedNfcReader))),
             CoreFailure::Unsupported
         );
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         assert_eq!(
             platform_nfc().read_one(Duration::ZERO),
             Err(NfcReadFailure::Unsupported)
