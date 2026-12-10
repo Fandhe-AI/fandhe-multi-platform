@@ -1821,6 +1821,35 @@ fn android_shell_versions_match_versions_env_and_platforms_android() {
     assert!(pa.contains("arm64-v8a,armeabi-v7a,x86_64"));
 }
 
+/// release は R8 で Log.d・Log.v を消す（GameTextInput が入力欄の文字列を出すため、#2003）。
+/// 生成する殻とカタログの殻が同じ規則を使う。
+#[test]
+fn release_strips_debug_logs_in_both_shells() {
+    let app = gallery(Os::Android);
+    let ops = prepare(&app, &android_opts(Action::Build, true), &aenv(true)).expect("通る");
+    let sh = shell(&app);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read =
+        |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let rules = written(&ops, "app/proguard-rules.pro", &sh);
+    assert_eq!(rules, read("platforms/android/app/proguard-rules.pro"));
+    let strip = "-assumenosideeffects class android.util.Log {\n    public static int d(...);\n    public static int v(...);\n}";
+    assert!(rules.contains(strip), "{rules}");
+    // 名前を変えず何も消さない（JNI が名前で引く）。
+    assert!(rules.contains("-keep class ** { *; }\n") && rules.contains("-dontobfuscate\n"));
+    for gradle in [
+        written(&ops, "app/build.gradle.kts", &sh).to_string(),
+        read("platforms/android/app/build.gradle.kts"),
+    ] {
+        let release = &gradle[gradle.find("release {").expect("release")..];
+        assert!(release.contains("isMinifyEnabled = true\n"), "{release}");
+        assert!(
+            release.contains("proguardFiles(\"proguard-rules.pro\")"),
+            "{release}"
+        );
+    }
+}
+
 /// 破棄のとき、GameActivity が UI スレッドを止める（`super.onDestroy()`）より前に共通層の終了の入口を呼ぶ。
 /// 生成する殻とカタログの殻の両方を見る。
 #[test]

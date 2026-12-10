@@ -287,5 +287,24 @@ if [ "${aab}" -eq 1 ]; then
   done <<<"${present_abis}"
   log "  - 対象外の ABI の収載なしを確認 OK"
 
+  # dex に Log.d・Log.v の呼び出しが無いこと。GameTextInput は入力欄の文字列をこの 2 つで出すため、
+  # release の R8 が消す（platforms/android/app/proguard-rules.pro）。
+  dexdump="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_PACKAGE#build-tools;}/dexdump"
+  [ -x "${dexdump}" ] || fail "dexdump が見つかりません: ${dexdump}（scripts/android/setup-android-env.sh を先に実行してください）"
+  dex_dir="$(mktemp -d)"
+  python3 -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+z.extractall(sys.argv[2], [n for n in z.namelist() if n.startswith("base/dex/") and n.endswith(".dex")])' \
+    "${aab_path}" "${dex_dir}" || { rm -rf "${dex_dir}"; fail ".aab から dex を取り出せません"; }
+  dex_files=("${dex_dir}"/base/dex/*.dex)
+  [ -f "${dex_files[0]}" ] || { rm -rf "${dex_dir}"; fail ".aab 内に base/dex/*.dex が見つかりません"; }
+  dex_dump="$("${dexdump}" -d "${dex_files[@]}")" || { rm -rf "${dex_dir}"; fail "dexdump が失敗しました"; }
+  rm -rf "${dex_dir}"
+  if log_calls="$(grep -E 'Landroid/util/Log;\.(d|v):' <<<"${dex_dump}")"; then
+    fail "dex に Log.d・Log.v の呼び出しが残っています（入力欄の文字列が logcat に出る。R8 の設定を確かめてください）:
+${log_calls}"
+  fi
+  log "  - dex に Log.d・Log.v の呼び出しなしを確認 OK"
+
   log ".aab 検証完了: ${aab_path}"
 fi
