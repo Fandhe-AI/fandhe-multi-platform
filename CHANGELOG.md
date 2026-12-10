@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### iCloud のキー値同期が iOS で使える（#154）
+
+#### 追加
+
+- `cloud-kv-sync` を選んだ iOS のアプリは `NSUbiquitousKeyValueStore` で 1 キーの文字列を読み書きし、他の端末の変更の通知を受け取る
+- entitlement `com.apple.developer.ubiquity-kvstore-identifier` を宣言から .app に載せる。実機では App ID に
+  iCloud（Key-value storage）を付けたプロファイルが要る
+
 ### 年齢区分の確認が iOS で使える（#1218）
 
 #### 破壊的変更: `age-range` を選ぶと iOS でリンクの指定と Declared Age Range の capability が要る

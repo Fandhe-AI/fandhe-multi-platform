@@ -1,7 +1,7 @@
 //! 型サンプル「iCloud キー値同期」の effect ドライバ。
 //! `fandhe_core::screens::cloud_kv_sync_edit` の要求を `take_request` で観測して OS を 1 回呼び、結果と
 //! 届いた外部変更を `CompletionSender` で注入する（`fandhe-gallery` の `screens/registry.rs` の `effect` 区画から
-//! 呼ばれる）。外部変更の通知は OS 実装が再描画を起こし、次のフレームでここが取り出す。
+//! 呼ばれる）。外部変更の通知は `crate::ios` が再描画を起こし、次のフレームでここが取り出す。
 
 use fandhe_core::screens::cloud_kv_sync_edit::{
     ChangeKind, ChangeView, CloudKvSyncEditState, Done, Failure, Op, SAMPLE_KEY, apply_change,
@@ -9,12 +9,21 @@ use fandhe_core::screens::cloud_kv_sync_edit::{
 };
 use fandhe_runtime::CompletionSender;
 
-use crate::contract::{ChangeReason, CloudKvSync, ExternalChange, UnsupportedCloudKvSync};
+#[cfg(not(target_os = "ios"))]
+use crate::contract::UnsupportedCloudKvSync;
+use crate::contract::{ChangeReason, CloudKvSync, ExternalChange};
 use crate::error::CloudKvSyncError;
 
-/// 現在の OS の実装を返す（どの OS もまだ `Unsupported`）。状態を持たないため呼び出しごとに作る。
+/// 現在の OS の実装を返す（iOS 以外は `Unsupported`）。状態を持たないため呼び出しごとに作る。
 pub fn platform_cloud_kv_sync() -> Box<dyn CloudKvSync> {
-    Box::new(UnsupportedCloudKvSync)
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios::implementation()
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        Box::new(UnsupportedCloudKvSync)
+    }
 }
 
 fn to_failure(e: CloudKvSyncError) -> Failure {
@@ -123,6 +132,9 @@ mod tests {
     fn unsupported_is_error_not_success() {
         let mut s = saving();
         run(&mut s, platform_cloud_kv_sync().as_ref());
+        if cfg!(target_os = "ios") {
+            return;
+        }
         assert_eq!(s.error, UNSUPPORTED_STATUS);
         assert_eq!(s.pending, None);
     }

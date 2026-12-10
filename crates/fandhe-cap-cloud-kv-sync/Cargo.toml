@@ -14,9 +14,17 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
+[build-dependencies]
+# iOS の ObjC を build.rs でコンパイルする helper。
+fandhe-platform-apple = { workspace = true, features = ["build"] }
+
 # 機能宣言（capability-declaration.md）。
 [package.metadata.fandhe]
 id = "cloud-kv-sync"
+
+# iCloud の Key-value storage。値は Xcode と同じ形で、実機の署名で Team ID の接頭辞と bundle id に置き換わる。
+[package.metadata.fandhe.ios]
+entitlements = { "com.apple.developer.ubiquity-kvstore-identifier" = "$(TeamIdentifierPrefix)$(CFBundleIdentifier)" }
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
