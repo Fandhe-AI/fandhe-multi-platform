@@ -7,15 +7,17 @@
   "bundle": "continuous-push",
   "platforms": {
     "ios": {
-      "status": "possible",
-      "api": "Intents `INFocusStatusCenter`（`focusStatus.isFocused`。iOS 15+。アプリ内に変更通知は無く、変更は Intents Extension の `INShareFocusStatusIntent` で受ける）",
+      "status": "done",
+      "api": "Intents `INFocusStatusCenter`（`authorizationStatus` を見て、許可済みなら `focusStatus.isFocused` を 1 秒間隔で読み直す。未決定なら最初の読み取りで `requestAuthorization` を 1 度だけ出す）",
       "url": [
         "https://developer.apple.com/documentation/intents/infocusstatuscenter",
         "https://developer.apple.com/documentation/bundleresources/information-property-list/nsfocusstatususagedescription",
         "https://developer.apple.com/documentation/usernotifications/handling-communication-notifications-and-focus-status-updates"
       ],
-      "note": "未実装。未許可・capability なしでは `isFocused` が nil になる",
-      "deferred": "Communication Notifications capability は有料の Apple Developer Program でしか provisioning profile に載らない。開発者登録が期限切れのため保留。ベンダーの個別審査は不要で、登録を再開すれば着手できる"
+      "note": "実装済み。Communication Notifications の entitlement を宣言から .app に載せる（App ID に同じ capability が要る）。拒否・制限は「許可されていません」、許可の応答待ちは「読み取っています」と出す。許可済みで `isFocused` が nil（entitlement の欠け等）、許可の応答後も未決定のままは「不明」と出し、「オフ」と出さない。Intents Extension の `INShareFocusStatusIntent` による変更通知は受けない",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#435）",
+      "impl": "crates/fandhe-cap-focus-mode-status/src/ios.rs + crates/fandhe-cap-focus-mode-status/ios/fandhe_ios_focus_mode_status.m + crates/fandhe-cap-focus-mode-status/src/driver.rs + crates/fandhe-core/src/screens/focus_mode_status_show.rs + crates/fandhe-cap-focus-mode-status/src/contract.rs"
     },
     "android": {
       "status": "done",

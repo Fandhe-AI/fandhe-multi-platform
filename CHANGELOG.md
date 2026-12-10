@@ -13,6 +13,17 @@
 
 ## [Unreleased]
 
+### 集中モードの状態が iOS で使える（#1218）
+
+#### 破壊的変更: `focus-mode-status` を選ぶと iOS の entitlement と usage description が要る
+
+- iOS の `App.entitlements` に `com.apple.developer.usernotifications.communication` が入る。
+  実機へ入れるには、App ID に Communication Notifications の capability を付けてプロファイルを作り直す
+- アプリの `[package.metadata.fandhe-app.ios.usage-descriptions]` に `NSFocusStatusUsageDescription` を書く
+  （無いと `cargo fandhe gen`・`build` が止まる）
+- `FocusModeStatusError` に `PermissionDenied`・`AwaitingPermission`、画面の `ReadFailure` に同名の変種、
+  `FocusView` に `PermissionDenied` が増えた。網羅して `match` しているコードは腕（または `_`）を足す
+
 ### 指定した Wi-Fi への接続が iOS で使える（#1218）
 
 #### 破壊的変更: `wifi-connect` を選ぶと iOS の entitlement が 2 つ増え、`WifiConnectError` に `Cancelled` が増える

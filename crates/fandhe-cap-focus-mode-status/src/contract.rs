@@ -44,7 +44,7 @@ pub trait FocusStatusSource: Send + Sync {
     fn read(&self) -> Result<bool, FocusModeStatusError>;
 }
 
-/// 常に非対応を返す実装（Windows・Android 以外の dispatch 先）。
+/// 常に非対応を返す実装（Windows・Android・iOS 以外の dispatch 先）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedFocusStatus;
 
@@ -54,16 +54,18 @@ impl FocusStatusSource for UnsupportedFocusStatus {
     }
 }
 
-/// ネイティブ層（Android の JNI）が返す `i32` を契約の値へ写す。SSOT。
+/// ネイティブ層（Android の JNI・iOS の C ABI）が返す `i32` を契約の値へ写す。SSOT。
 ///
 /// - `0`: オフ / `1`: オン
 /// - `-2`: この OS 版では取れない（`Unsupported`）
+/// - `-3`: 許可なし（`PermissionDenied`）。iOS だけが返す（許可待ちは `ios.rs` が決める）
 /// - `-1` とそれ以外（未定義コード）: `Internal`（成功にしない）
 pub fn focus_from_code(code: i32) -> Result<bool, FocusModeStatusError> {
     match code {
         0 => Ok(false),
         1 => Ok(true),
         -2 => Err(FocusModeStatusError::Unsupported),
+        -3 => Err(FocusModeStatusError::PermissionDenied),
         _ => Err(FocusModeStatusError::Internal),
     }
 }
@@ -92,7 +94,11 @@ mod tests {
             focus_from_code(-2),
             Err(FocusModeStatusError::Unsupported)
         ));
-        for c in [-1, 2, -3, i32::MIN, i32::MAX] {
+        assert!(matches!(
+            focus_from_code(-3),
+            Err(FocusModeStatusError::PermissionDenied)
+        ));
+        for c in [-1, 2, -4, -5, i32::MIN, i32::MAX] {
             assert!(
                 matches!(focus_from_code(c), Err(FocusModeStatusError::Internal)),
                 "{c}"

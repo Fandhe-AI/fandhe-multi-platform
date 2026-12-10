@@ -8,13 +8,13 @@
 //! （入力が無いと egui が描画せずポーリングが止まる、契約表 4）。
 //!
 //! dispatch（`implementation`）: Windows は
-//! 本 crate の `windows.rs`、Android は本 crate の `android.rs`（JNI の同期 pull）、
-//! それ以外（macOS / iOS / Linux を含む）は `UnsupportedFocusStatus`。
+//! 本 crate の `windows.rs`、Android は本 crate の `android.rs`（JNI の同期 pull）、iOS は `ios.rs`（C ABI の同期 pull）、
+//! それ以外（macOS / Linux を含む）は `UnsupportedFocusStatus`。
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-#[cfg(not(any(target_os = "windows", target_os = "android")))]
+#[cfg(not(any(target_os = "windows", target_os = "android", target_os = "ios")))]
 use crate::contract::UnsupportedFocusStatus;
 use crate::contract::{FocusStatusSource, READ_INTERVAL};
 use crate::error::FocusModeStatusError;
@@ -34,7 +34,11 @@ pub fn platform_focus_mode_status() -> Arc<dyn FocusStatusSource> {
     {
         crate::android::implementation()
     }
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(target_os = "ios")]
+    {
+        Arc::new(crate::ios::IosFocusStatus)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "android", target_os = "ios")))]
     {
         Arc::new(UnsupportedFocusStatus)
     }
@@ -46,7 +50,11 @@ fn to_result(r: Result<bool, FocusModeStatusError>) -> Result<bool, ReadFailure>
     match r {
         Ok(v) => Ok(v),
         Err(FocusModeStatusError::Unsupported) => Err(ReadFailure::Unsupported),
-        Err(_) => Err(ReadFailure::Failed("集中モードの取得".to_string())),
+        Err(FocusModeStatusError::PermissionDenied) => Err(ReadFailure::PermissionDenied),
+        Err(FocusModeStatusError::AwaitingPermission) => Err(ReadFailure::AwaitingPermission),
+        Err(FocusModeStatusError::Internal) => {
+            Err(ReadFailure::Failed("集中モードの取得".to_string()))
+        }
     }
 }
 
@@ -148,11 +156,7 @@ mod tests {
     impl FocusStatusSource for Fake {
         fn read(&self) -> Result<bool, FocusModeStatusError> {
             self.reads.fetch_add(1, Ordering::SeqCst);
-            match &self.result {
-                Ok(v) => Ok(*v),
-                Err(FocusModeStatusError::Unsupported) => Err(FocusModeStatusError::Unsupported),
-                Err(_) => Err(FocusModeStatusError::Internal),
-            }
+            self.result
         }
     }
 
@@ -217,6 +221,8 @@ mod tests {
         for r in [
             Err(FocusModeStatusError::Unsupported),
             Err(FocusModeStatusError::Internal),
+            Err(FocusModeStatusError::PermissionDenied),
+            Err(FocusModeStatusError::AwaitingPermission),
         ] {
             let (tx, rx) = sender_with_channel();
             let mut state = FocusModeStatusShowState::default();
@@ -228,10 +234,7 @@ mod tests {
                 &mut Timing::default(),
             );
             apply_all(&rx, &mut state);
-            assert!(matches!(
-                state.view,
-                FocusView::Unsupported | FocusView::Failed(_)
-            ));
+            assert!(!matches!(state.view, FocusView::On | FocusView::Off));
         }
     }
 
