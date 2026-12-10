@@ -3014,7 +3014,8 @@ fn info_plist_checks_read_only_the_top_dict() {
 }
 
 /// iOS の拡張を宣言した機能 crate を 1 つ持つアプリ（`with_ext` が偽なら依存しない）。
-fn ios_ext_app(tag: &str, with_ext: bool) -> App {
+/// `extra` は機能 crate の Cargo.toml の末尾に足す宣言（拡張を増やす）。
+fn ios_ext_app(tag: &str, with_ext: bool, extra: &str) -> App {
     let dep = if with_ext {
         "[dependencies]\nfandhe-cap-wid = { path = \"wid\" }\n\n"
     } else {
@@ -3041,7 +3042,9 @@ fn ios_ext_app(tag: &str, with_ext: bool) -> App {
          [package.metadata.fandhe]\nid = \"wid\"\n\n\
          [[package.metadata.fandhe.ios.extensions]]\nname = \"W\"\nbundle-suffix = \"w\"\n\
          deployment-target = \"17.0\"\nsources = [\"ext\"]\nframeworks = [\"WidgetKit\"]\n\
-         info-plist = { NSExtension = { NSExtensionPointIdentifier = \"com.apple.widgetkit-extension\" } }\n",
+         info-plist = { NSExtension = { NSExtensionPointIdentifier = \"com.apple.widgetkit-extension\" } }\n"
+            .to_string()
+            + extra,
     )
     .expect("書き込み");
     load(&m, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"))
@@ -3050,7 +3053,7 @@ fn ios_ext_app(tag: &str, with_ext: bool) -> App {
 #[test]
 fn ios_extensions_are_built_only_for_apps_that_select_them() {
     let build = opts(Action::Build, Os::Ios, false);
-    let app = ios_ext_app("ios-ext", true);
+    let app = ios_ext_app("ios-ext", true, "");
     let wid = app.manifest.parent().expect("親").join("wid");
     // sources はディレクトリを辿り、.swift だけを並べ替えて持つ。
     assert_eq!(app.ios_extensions.len(), 1);
@@ -3076,7 +3079,7 @@ fn ios_extensions_are_built_only_for_apps_that_select_them() {
         assert!(body.contains(w), "{w}: {body}");
     }
     // 宣言した機能を選ばないアプリには、拡張の生成物も組み立ても出ない。
-    let plain = ios_ext_app("ios-noext", false);
+    let plain = ios_ext_app("ios-noext", false, "");
     assert!(plain.ios_extensions.is_empty());
     let files = plain.apple_gen.as_ref().expect("生成する");
     assert!(files.keys().all(|k| !k.starts_with("ios/extensions/")));
@@ -3088,10 +3091,62 @@ fn ios_extensions_are_built_only_for_apps_that_select_them() {
 }
 
 #[test]
+fn ios_share_extension_goes_into_plugins_like_the_widget() {
+    // 共有拡張もウィジェットと同じ経路で `.appex` になり、種類（NSExtensionPointIdentifier）を保ったまま入る。
+    let share =
+        "\n[[package.metadata.fandhe.ios.extensions]]\nname = \"S\"\nbundle-suffix = \"share\"\n\
+         deployment-target = \"17.0\"\nsources = [\"ext/sub\"]\nframeworks = [\"UIKit\"]\n\
+         info-plist = { NSExtension = { NSExtensionPointIdentifier = \"com.apple.share-services\", \
+         NSExtensionPrincipalClass = \"S.ShareViewController\" } }\n";
+    let app = ios_ext_app("ios-ext-share", true, share);
+    assert_eq!(app.ios_extensions.len(), 2);
+    let ops = prepare(&app, &opts(Action::Build, Os::Ios, false), &ienv()).expect("通る");
+    let plugins = ios_dir(&app).join("my-app.app/PlugIns");
+    for (name, id, kind) in [
+        ("W", "com.example.app.w", "com.apple.widgetkit-extension"),
+        ("S", "com.example.app.share", "com.apple.share-services"),
+    ] {
+        let appex = plugins.join(format!("{name}.appex"));
+        let Some(Op::Write { body, .. }) = ops
+            .iter()
+            .find(|o| matches!(o, Op::Write { path, .. } if *path == appex.join("Info.plist")))
+        else {
+            panic!("{name} の Info.plist を書くはず");
+        };
+        for w in [id, kind, "XPC!", "iPhoneSimulator"] {
+            assert!(body.contains(w), "{name} {w}: {body}");
+        }
+        assert!(ops
+            .iter()
+            .any(|o| matches!(o, Op::Copy { to, .. } if *to == appex.join(name))));
+        assert!(spawns(&ops).iter().any(|s| s.stage == "swiftc"
+            && s.args.contains(&name.to_string())
+            && s.args.contains(&"_NSExtensionMain".to_string())));
+        assert!(spawns(&ops)
+            .iter()
+            .any(|s| s.stage == "codesign-extension"
+                && s.args.contains(&appex.display().to_string())));
+    }
+    // 拡張は両方とも本体より先に署名する（--deep を使わない）。
+    let stages: Vec<_> = spawns(&ops).iter().map(|s| s.stage).collect();
+    assert_eq!(
+        stages,
+        [
+            "cargo",
+            "swiftc",
+            "swiftc",
+            "codesign-extension",
+            "codesign-extension",
+            "codesign"
+        ]
+    );
+}
+
+#[test]
 fn ios_extension_info_plist_must_match_what_is_bundled() {
     // eject で確定値にした値が、同梱する実行体名・bundle id・コンパイル時の最小 OS と食い違えば組み立て前に止める。
     let build = opts(Action::Build, Os::Ios, false);
-    let base = ios_ext_app("ios-ext-plist", true);
+    let base = ios_ext_app("ios-ext-plist", true, "");
     let key = "ios/extensions/W/Info.plist";
     let gen = base.apple_gen.as_ref().expect("生成済み")[key].clone();
     for (from, to, name) in [
