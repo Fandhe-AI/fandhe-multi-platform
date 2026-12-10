@@ -16,6 +16,7 @@ mod ios;
 mod ios_device;
 mod macos;
 mod serve;
+mod submit;
 mod web;
 mod windows;
 
@@ -25,12 +26,19 @@ pub use ios::{
     simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, IosEnv,
     Simulator,
 };
-pub use ios_device::{device_entitlements, identity_matches, parse_devicectl_devices, Signing};
+pub use ios_device::{
+    device_entitlements, identity_matches, is_distribution, parse_devicectl_devices, Signing,
+};
 pub use macos::host_triple as macos_host_triple;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+pub use submit::{
+    describe as submit_describe, parse_submit_args, perform as submit_perform,
+    prepare as submit_prepare, submit_cli, SubmitEnv, SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE,
+    ASC_KEY_ID,
+};
 
 use crate::native::{
     app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay,
@@ -300,6 +308,12 @@ pub enum Op {
     /// 署名 ID・プロファイルのパス・端末の識別子を扱う手順（中身は `Spawn` か `Copy`）。
     /// 失敗理由に入力（コマンド行・写し元）を含めず、子の出力は捕まえて捨てる（`sealed`）。
     Sealed(Box<Op>),
+    /// 秘密・識別情報を引数に取るコマンド。手順には変数名だけを持ち、実行器が `from_env`（フラグ → 環境変数の名前）の値を
+    /// 環境変数から読んで `step` の引数の後ろへ足す（シェルを通さない）。出力は [`Op::Sealed`] と同じく捕まえて捨てる。
+    EnvArgs {
+        step: Step,
+        from_env: Vec<(&'static str, &'static str)>,
+    },
 }
 
 /// 対象 OS を決める。省略はホストのデスクトップ OS。決める場所はここだけ（`run_cli` と `prepare` が使う）。
@@ -670,6 +684,19 @@ pub fn execute(ops: &[Op]) -> Result<(), String> {
                 finished(s.stage, status)?;
             }
             Op::Sealed(op) => sealed(op)?,
+            Op::EnvArgs { step, from_env } => {
+                let mut s = step.clone();
+                for (flag, var) in from_env {
+                    let v = std::env::var(var)
+                        .ok()
+                        .filter(|v| !v.is_empty())
+                        .ok_or_else(|| {
+                            format!("{var} がありません。{} の段の前で止めました", step.stage)
+                        })?;
+                    s.args.extend([flag.to_string(), v]);
+                }
+                sealed(&Op::Spawn(s))?;
+            }
         }
     }
     Ok(())
@@ -707,7 +734,7 @@ fn sealed(op: &Op) -> Result<(), String> {
                 .output()
                 .map_err(|e| format!("{} の段を起動できません（{}）", s.stage, e.kind()))?;
             finished(s.stage, o.status).map_err(|e| {
-                format!("{e}。出力は署名 ID・端末の識別子を含みうるため出していません。同じコマンドを手で実行して確かめてください")
+                format!("{e}。出力は署名 ID・端末の識別子などを含みうるため出していません。同じコマンドを手で実行して確かめてください")
             })
         }
         Op::Copy { from, to, within } => {

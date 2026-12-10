@@ -8,11 +8,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
-    check_os, choose_simulator, device_entitlements, device_info_plist, execute, icon_info_plist,
-    identity_matches, load_app, macos_host_triple, parse_adb_devices, parse_args,
-    parse_booted_simulators, parse_devicectl_devices, prepare, run_cli, simulator_entitlements,
-    simulator_extension_info_plist, simulator_info_plist, Action, AndroidEnv, App, Env, IosEnv, Op,
-    Options, Os, Signing, Simulator, Step,
+    check_os, choose_simulator, device_entitlements, device_info_plist, execute, icon_info_plist, identity_matches,
+    is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
+    parse_booted_simulators, parse_devicectl_devices, parse_submit_args, prepare, run_cli,
+    simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe, submit_perform, submit_prepare,
+    Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Signing, Simulator, Step, SubmitEnv,
+    SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -3333,6 +3334,7 @@ fn denv() -> Env {
         signing: Signing {
             identity: Some(IDENTITY.into()),
             identity_matches: 1,
+            distribution: false,
             profile: Some(PROFILE.into()),
             profile_plist: Some(profile_plist("FAKETEAM01.*", KITS)),
         },
@@ -3687,4 +3689,227 @@ fn identity_is_matched_against_listed_identities_only() {
     assert_eq!(identity_matches(out, "valid identities"), 0);
     let twice = format!("{out}  3) 0123456789ABCDEF0123456789ABCDEF01234567 \"Apple Development: Fake Person (FAKE000000)\"\n");
     assert_eq!(identity_matches(&twice, "Fake Person"), 1);
+    // 配布用かは当たった 1 つの証明書名で見る。
+    assert!(!is_distribution(out, IDENTITY));
+    let dist = format!("{out}  3) FEDCBA9876543210FEDCBA9876543210FEDCBA98 \"Apple Distribution: Fake Person (FAKE000000)\"\n");
+    assert!(is_distribution(&dist, "FEDCBA98"));
+    assert!(!is_distribution(&dist, "Fake Person"), "2 つに当たる");
+}
+
+// ---- submit（iOS の TestFlight）。値はすべて作り物 ----
+
+fn submit_opts() -> SubmitOptions {
+    parse_submit_args(&[
+        "submit",
+        "--os",
+        "ios",
+        "--manifest-path",
+        &gallery_manifest().display().to_string(),
+    ])
+    .expect("解釈できる")
+}
+
+/// App Store 用のプロファイル（端末の一覧が無い）と、release の実機向けの環境。
+fn senv_full() -> (Env, SubmitEnv) {
+    let mut e = denv();
+    e.ios.signing.distribution = true;
+    e.ios.signing.profile_plist = Some(profile_plist("FAKETEAM01.*", KITS).replace(
+        "\t<key>ProvisionedDevices</key>\n\t<array>\n\t\t<string>x</string>\n\t</array>\n",
+        "",
+    ));
+    let s = SubmitEnv {
+        set: [ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_FILE].into(),
+        key_file: true,
+    };
+    (e, s)
+}
+
+#[test]
+fn parse_submit_args_requires_os_and_rejects_unknown() {
+    let o = parse_submit_args(&["submit", "--os", "ios", "--dry-run"]).expect("解釈できる");
+    assert_eq!((o.os, o.dry_run, &o.manifest), (Os::Ios, true, &None));
+    let b = o.build_options();
+    assert_eq!(
+        (b.action, b.os, b.release, b.device),
+        (Action::Build, Some(Os::Ios), true, true)
+    );
+    for bad in [
+        &["submit"][..],
+        &["submit", "--dry-run"],
+        &["submit", "--os", "android"],
+        &["submit", "--os", "ios", "--os", "ios"],
+        &["submit", "--os", "ios", "--dry-run", "--dry-run"],
+        &["submit", "--os", "ios", "--manifest-path", "--dry-run"],
+        &["submit", "--os", "ios", "--release"],
+        &["build", "--os", "ios"],
+    ] {
+        assert!(parse_submit_args(bad).is_none(), "{bad:?}");
+    }
+}
+
+#[test]
+fn submit_stops_before_building_without_the_api_key_and_a_store_profile() {
+    let app = gallery_device();
+    // 開発用のプロファイル（端末の一覧あり）・API キーの変数なし。
+    let p = errs(submit_prepare(
+        &app,
+        &submit_opts(),
+        &denv(),
+        &SubmitEnv::default(),
+    ));
+    for want in [
+        "FANDHE_IOS_CODESIGN_IDENTITY が配布用の署名 ID ではありません",
+        "FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル",
+        "FANDHE_IOS_ASC_KEY_ID がありません",
+        "FANDHE_IOS_ASC_ISSUER_ID がありません",
+        "FANDHE_IOS_ASC_KEY_FILE がありません",
+    ] {
+        assert!(p.iter().any(|l| l.starts_with(want)), "{want}: {p:?}");
+    }
+    assert_no_values(&p);
+    // 鍵のファイルが無い。署名の変数が無い（build の不足もまとめて出す）。
+    let (mut e, mut s) = senv_full();
+    s.key_file = false;
+    e.ios.signing.identity = None;
+    let p = errs(submit_prepare(&app, &submit_opts(), &e, &s));
+    assert!(
+        p.iter()
+            .any(|l| l.starts_with("FANDHE_IOS_ASC_KEY_FILE の指すファイルがありません"))
+            && p.iter()
+                .any(|l| l.starts_with("FANDHE_IOS_CODESIGN_IDENTITY がありません")),
+        "{p:?}"
+    );
+    assert_no_values(&p);
+    // Enterprise（全端末）のプロファイルも止める。
+    let (mut e, s) = senv_full();
+    let plist = e.ios.signing.profile_plist.take().expect("ある");
+    e.ios.signing.profile_plist = Some(plist.replacen(
+        "<dict>",
+        "<dict>\n\t<key>ProvisionsAllDevices</key>\n\t<true/>",
+        1,
+    ));
+    let p = errs(submit_prepare(&app, &submit_opts(), &e, &s));
+    assert!(
+        p.iter()
+            .any(|l| l.starts_with("FANDHE_IOS_PROVISIONING_PROFILE が端末を限ったプロファイル")),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn dry_run_runs_nothing() {
+    let fail = Op::Spawn(Step {
+        stage: "altool",
+        program: "/nonexistent-fandhe-7f3a".into(),
+        args: Vec::new(),
+        env: Vec::new(),
+    });
+    submit_perform(std::slice::from_ref(&fail), true).expect("dry-run は実行しない");
+    submit_perform(&[fail], false).expect_err("実行すれば失敗する");
+}
+
+#[test]
+fn submit_packs_the_release_device_app_into_an_ipa_and_uploads_with_altool() {
+    let app = gallery_device();
+    let (e, s) = senv_full();
+    let ops = submit_prepare(&app, &submit_opts(), &e, &s).expect("通る");
+    let dir = ios_dir(&app);
+    let sub = dir.join("submit");
+    let ipa = sub.join("fandhe-gallery.ipa");
+    let steps = spawns(&ops);
+    assert_eq!(
+        steps.iter().map(|s| s.stage).collect::<Vec<_>>(),
+        ["cargo", "codesign", "ditto", "ipa"]
+    );
+    assert!(steps[0].args.contains(&"--release".to_string()));
+    assert!(ops.contains(&Op::Reset {
+        dir: sub.clone(),
+        within: app.target_dir.clone(),
+    }));
+    assert_eq!(
+        steps[2].args,
+        [
+            dir.join("fandhe-gallery.app").display().to_string(),
+            sub.join("Payload/fandhe-gallery.app").display().to_string(),
+        ]
+    );
+    assert_eq!(
+        steps[3].args,
+        [
+            "-c",
+            "-k",
+            "--norsrc",
+            "--noextattr",
+            "--keepParent",
+            &sub.join("Payload").display().to_string(),
+            &ipa.display().to_string(),
+        ]
+    );
+    // altool は手順に変数名だけを持つ（値は実行器が環境変数から読む）。
+    let upload = ops
+        .iter()
+        .find_map(|o| match o {
+            Op::EnvArgs { step, from_env } => Some((step, from_env)),
+            _ => None,
+        })
+        .expect("送る段がある");
+    assert_eq!(
+        (upload.0.program.to_str(), upload.0.args.clone()),
+        (
+            Some("xcrun"),
+            vec![
+                "altool".to_string(),
+                "--upload-package".into(),
+                ipa.display().to_string()
+            ]
+        )
+    );
+    assert_eq!(
+        upload.1,
+        &[
+            ("--api-key", ASC_KEY_ID),
+            ("--api-issuer", ASC_ISSUER_ID),
+            ("--p8-file-path", ASC_KEY_FILE),
+        ]
+    );
+    // --dry-run の表示に署名 ID・プロファイルのパス・Team ID を出さない。
+    let shown: Vec<String> = ops.iter().map(submit_describe).collect();
+    assert_no_values(&shown);
+    assert!(
+        shown.iter().any(|l| l.ends_with(
+            "--api-key $FANDHE_IOS_ASC_KEY_ID --api-issuer $FANDHE_IOS_ASC_ISSUER_ID --p8-file-path $FANDHE_IOS_ASC_KEY_FILE"
+        )),
+        "{shown:?}"
+    );
+}
+
+/// 実行器は変数の値を引数へ直接足す（シェルを通さない）。無い変数は子を起動する前に名前だけで止める。
+#[cfg(unix)]
+#[test]
+fn env_args_are_read_from_the_environment_at_execution() {
+    let op = |var: &'static str, want: &str| Op::EnvArgs {
+        step: Step {
+            stage: "altool",
+            program: "sh".into(),
+            args: vec![
+                "-c".into(),
+                format!("[ \"$1\" = --k ] && [ \"$2\" = '{want}' ]"),
+                "sh".into(),
+            ],
+            env: Vec::new(),
+        },
+        from_env: vec![("--k", var)],
+    };
+    // cargo は試験の実行時に CARGO_PKG_NAME を渡す。
+    execute(&[op("CARGO_PKG_NAME", "cargo-fandhe")]).expect("値が引数に入る");
+    let e = execute(&[op("CARGO_PKG_NAME", "other")]).expect_err("値が違えば子が失敗する");
+    assert!(
+        e.starts_with("altool の段が失敗しました（終了コード 1）。"),
+        "{e}"
+    );
+    let e = execute(&[op("FANDHE_TEST_UNSET_7F3A", "x")]).expect_err("無い");
+    assert_eq!(
+        e,
+        "FANDHE_TEST_UNSET_7F3A がありません。altool の段の前で止めました"
+    );
 }

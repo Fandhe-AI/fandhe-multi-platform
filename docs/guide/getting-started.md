@@ -660,7 +660,8 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 | --- | --- | --- |
 | Android | `cargo fandhe build --os android --release` で署名済みの `.aab` | 使える。Play への提出は手で行う |
 | Web | `cargo fandhe build --os web --release`（`wasm-opt -Os` を通す）。`target/fandhe/my-app/web/` を静的ホスティングに置く | 使える（本書の手順では未確認、13 節） |
-| iOS・macOS | `cargo fandhe` での配布用の署名・提出は未対応 | #1213。証明書とプロファイルの用意は `docs/environment/apple-developer-setup.md` |
+| iOS | `cargo fandhe submit --os ios` で App Store 用に署名した `.ipa` を作り、TestFlight へ送る（9.3 節） | ストアでの受理は未確認 |
+| macOS | `cargo fandhe` での配布用の署名・提出は未対応 | 証明書とプロファイルの用意は `docs/environment/apple-developer-setup.md` |
 | Windows | `cargo fandhe build --release` で未署名の `.msix`（8.4 節）。署名は自分の証明書で行う（9.2 節） | Windows 実機では未確認。ストア提出は #1213 |
 
 ### 9.1 Android の署名
@@ -717,6 +718,36 @@ Remove-Item "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)", "Cert:\Curre
 - 証明書は Windows の証明書ストアに入れ、`/sha1` に拇印を渡して選びます。`.pfx` はダブルクリックで取り込み、暗証番号は画面で入力します。
   signtool の `/p` や設定ファイル・スクリプトに暗証番号を書きません（履歴とプロセス一覧に残さないため）
 - `publisher` と証明書の subject が違うと、署名が失敗します
+
+### 9.3 iOS の提出（TestFlight）
+
+```sh
+cargo fandhe submit --os ios --dry-run   # 前提を検査し、手順を出すだけ（何も送らない）
+cargo fandhe submit --os ios             # release の .ipa を作り、TestFlight へ送る
+```
+
+次の 5 つを、利用者が自分のアカウントで用意して環境変数で渡します（用意の仕方は `docs/environment/apple-developer-setup.md` 3 節）。
+1 つでも欠けると、ビルドの前に全件を出して止まります。値はエラー・`--dry-run` の表示に出しません。
+
+| 環境変数 | 入れるもの |
+| --- | --- |
+| `FANDHE_IOS_CODESIGN_IDENTITY` | Apple Distribution の署名 ID（`security find-identity -v -p codesigning` の SHA-1 か証明書名）。Apple Development なら止まります |
+| `FANDHE_IOS_PROVISIONING_PROFILE` | この bundle id の App Store 用プロファイル（`.mobileprovision`）のパス。開発用・Ad Hoc なら止まります |
+| `FANDHE_IOS_ASC_KEY_ID` | App Store Connect の API キーの ID |
+| `FANDHE_IOS_ASC_ISSUER_ID` | 同じキーの Issuer ID |
+| `FANDHE_IOS_ASC_KEY_FILE` | 同じキーの秘密鍵（`AuthKey_<ID>.p8`）のパス。アプリのリポジトリの外に、自分だけが読める権限（`chmod 600`）で置きます |
+
+- 実機の `run --device` と同じ 2 つの変数を使います。提出のときだけ Distribution の値を渡します
+- 先に App Store Connect でアプリ（同じ bundle id）を作っておきます。送り先のアプリは作りません
+- `CFBundleVersion` は `Cargo.toml` の `version` です。2 回目以降の提出は `version` を上げます（同じ版は受け取られません）
+- 成果物は `target/fandhe/my-app/ios/submit/my-app.ipa` です。altool の出力は識別情報を含みうるため出しません。
+  失敗したときは、同じ `.ipa` を次のように手で送り、理由を見ます（値は変数で渡し、シェルの履歴に残しません）
+
+  ```sh
+  xcrun altool --upload-package target/fandhe/my-app/ios/submit/my-app.ipa \
+    --api-key "$FANDHE_IOS_ASC_KEY_ID" --api-issuer "$FANDHE_IOS_ASC_ISSUER_ID" \
+    --p8-file-path "$FANDHE_IOS_ASC_KEY_FILE"
+  ```
 
 ## 10. 既知の落とし穴
 
