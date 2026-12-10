@@ -103,6 +103,12 @@ pub mod activity_recognition {
     #[allow(dead_code, hidden_glob_reexports)]
     mod driver {}
 }
+#[cfg(feature = "age-range")]
+pub mod age_range {
+    pub use fandhe_cap_age_range::*;
+    #[allow(dead_code, hidden_glob_reexports)]
+    mod driver {}
+}
 #[cfg(feature = "alarm")]
 pub mod alarm {
     pub use fandhe_cap_alarm::*;

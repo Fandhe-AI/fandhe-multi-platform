@@ -1069,6 +1069,7 @@ dependencies = [
  "egui",
  "fandhe-cap-accessibility-prefs",
  "fandhe-cap-activity-recognition",
+ "fandhe-cap-age-range",
  "fandhe-cap-alarm",
  "fandhe-cap-app-attest",
  "fandhe-cap-app-badge",
@@ -1262,6 +1263,15 @@ dependencies = [
  "windows 0.61.3",
  "windows-core 0.61.2",
  "windows-future",
+]
+
+[[package]]
+name = "fandhe-cap-age-range"
+version = "0.2.0"
+dependencies = [
+ "fandhe-core",
+ "fandhe-runtime",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3521,6 +3531,7 @@ dependencies = [
  "fandhe",
  "fandhe-cap-accessibility-prefs",
  "fandhe-cap-activity-recognition",
+ "fandhe-cap-age-range",
  "fandhe-cap-alarm",
  "fandhe-cap-app-attest",
  "fandhe-cap-app-badge",
