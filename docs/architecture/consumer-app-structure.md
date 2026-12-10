@@ -214,6 +214,8 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
 - 前提は #1210（人手）、#1206（文書だけで新規アプリを作れる）、#1216（`cargo package` だけでビルドできる）です
 - 利用者を受け入れる準備として、対応水準（#1220）、保証する範囲（#1221）、貢献の手順（#1222）、脆弱性の報告（#1223）、
   版と互換性（#1224）、対応する Rust の最低版（#1225）、docs.rs（#1226）を整えます
+- 公式に保証するのは Tier 1 のセルだけです。Tier 2 は不具合の報告を受け付けますが、直す約束はしません。
+  Tier 3 は保証しません（実験的）。段階の定義と保証は `capability-support-tiers.md` にあります（#1220・#1221）
 - 受理の証跡はリポジトリに置きません
 
 ## 7. 端末機能とレンダラの分離、egui の位置づけ
@@ -475,7 +477,6 @@ iOS・Android・Windows・Web の実装が文書に出ないためです。
 いずれも本書では決めません。担当 issue を併記します。
 
 - 1.0 以降の版の上げ方。案は `versioning-policy.md` の 6 節にあります（0.x の間の方針は同書で決めた、#1224）
-- 公式で保証する範囲（#1221）。機能と OS ごとの対応水準（段階）は `capability-support-tiers.md` で決めた（#1220）
 - `fandhe-platform-apple` の弱リンク・`-rpath`・clang_rt の届け方（#1168 の後続）。
   `cargo:rustc-link-arg` は、出した package 自身の bin・cdylib・テストにしか効かず、依存元へ伝わりません
   （Cargo の build-scripts 文書の `rustc-link-arg` 節）。`rustc-link-lib` は rlib 経由で伝わります。

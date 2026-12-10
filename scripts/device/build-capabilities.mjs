@@ -389,6 +389,12 @@ const TIER_DEFINITIONS = {
   2: "実装済みだが、実機確認はまだ（CI では検査している）",
   3: "実験的。実験的の指定があるか、CI 検査がない",
 };
+/** 段階ごとの保証（正本は docs/architecture/capability-support-tiers.md §2、#1221）。凡例に出す。 */
+const TIER_GUARANTEES = {
+  1: "公式に保証する。不具合は直す",
+  2: "不具合の報告は受け付ける。直す約束はしない",
+  3: "保証しない（実験的）",
+};
 const STATUS_CLASS = { done: "s-done", possible: "s-possible", no: "s-no", "n-a": "s-na", unrated: "s-unrated" };
 const GENERATED = "このファイルは生成物です。編集は `docs/device/capabilities/<id>.json`（共通定義は `_meta.json`）に対して行い、`node scripts/device/build-capabilities.mjs` で再生成してください。キャプチャは画像を埋め込まず相対参照するため、配布時は `captures/` ディレクトリを添えてください。";
 
@@ -482,8 +488,8 @@ function buildMarkdown() {
   L.push("");
   L.push("### 1.3 段階（「できている」のみ）", "");
   L.push("詳しくは `docs/architecture/capability-support-tiers.md`。対応表と CI の検査範囲から生成のたびに出す。", "");
-  L.push("| 段階 | 意味 |", "| --- | --- |");
-  for (const [k, v] of Object.entries(TIER_DEFINITIONS)) L.push(`| Tier ${k} | ${md(v)} |`);
+  L.push("| 段階 | 意味 | 保証 |", "| --- | --- | --- |");
+  for (const [k, v] of Object.entries(TIER_DEFINITIONS)) L.push(`| Tier ${k} | ${md(v)} | ${md(TIER_GUARANTEES[k])} |`);
   L.push("");
   L.push("### 1.4 備考の読み方", "");
   L.push(notes.reading, "");
@@ -653,7 +659,7 @@ ${Object.entries(statusLabels).map(([k, v]) =>
   `<dt><span class="s ${STATUS_CLASS[k]}">${esc(v)}</span></dt><dd>${esc(statusDefinitions[k] ?? "")}</dd>`).join("\n")}
 ${Object.entries(verifiedDefinitions).map(([k, v]) =>
   `<dt><code>verified: ${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("\n")}
-${Object.entries(TIER_DEFINITIONS).map(([k, v]) => `<dt>Tier ${esc(k)}</dt><dd>${esc(v)}</dd>`).join("\n")}
+${Object.entries(TIER_DEFINITIONS).map(([k, v]) => `<dt>Tier ${esc(k)}</dt><dd>${esc(v)}。保証: ${esc(TIER_GUARANTEES[k])}</dd>`).join("\n")}
 </dl>
 <p>${esc(notes.reading)}</p>
 </details>
