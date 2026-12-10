@@ -1404,7 +1404,7 @@ pub(crate) fn windows_manifest(
 }
 
 /// `triple` 向けに依存を解いて到達した機能の `windows.capabilities` を [`merge`] で統合した結果。
-/// `windows` 欄だけを残して統合する（Windows でだけ到達した機能の他 OS の欄の競合で失敗させない）。
+/// `windows` 欄だけを残して統合する（対象 OS で到達する機能どうしの、ほかの OS の欄の競合で失敗させない）。
 fn windows_devices(manifest: Option<&Path>, triple: &str) -> Result<BTreeSet<String>, Vec<String>> {
     let meta = run_metadata(manifest, Some(triple))?;
     let reach = reachable(&meta);
