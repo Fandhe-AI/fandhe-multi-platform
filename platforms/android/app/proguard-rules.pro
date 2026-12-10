@@ -10,6 +10,10 @@
 # 選ぶ機能で依存が変わり、無いクラスも変わるため一覧にしない。何も消さないので動きは変わらない。
 -ignorewarnings
 
+# -keep は消さない・名前を変えないだけで、R8 は残したメソッドの本体も書き換える。
+# 下の規則は呼び出し側の本体から Log.d・Log.v の呼び出しを除くので -keep と両立する
+# （gallery の dex で 334 件 → 0 件、うち GameTextInput は 30 件 → 0 件。
+# 残っていれば verify-android-artifacts.sh --aab が落とす）。
 -assumenosideeffects class android.util.Log {
     public static int d(...);
     public static int v(...);
