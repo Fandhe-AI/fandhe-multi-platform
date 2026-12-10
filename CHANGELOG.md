@@ -156,7 +156,6 @@
 - 拡張ごとのプロファイルのパスを `FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>`（例 `FANDHE_IOS_PROVISIONING_PROFILE_TEXT`）で渡す。
   無ければ組み立て前に止まる。拡張の App ID と App Group の用意は getting-started.md 8.5 節
 - 本体・拡張とも、宣言した App Group がプロファイルに無ければ組み立て前に止まる
-||||||| parent of 2c7362bb (feat(cap-game-center): iOS の Game Center へサインインする)
 
 ### iOS のホームウィジェットが `app-group-prefix` に従う（#2037）
 

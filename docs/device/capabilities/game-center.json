@@ -18,7 +18,7 @@
         "https://developer.apple.com/help/account/reference/supported-capabilities-ios",
         "https://developer.apple.com/documentation/gamekit/authenticating-a-player"
       ],
-      "note": "実装済み（サインインまで）。`authenticateHandler` を設定し、渡されたサインイン画面を最前面の VC から出して、確定するか期限（120 秒）まで待つ。サインイン済みなら即座に成功。`GKErrorGameUnrecognized` は `NotConfigured`、取り消し・未認証・期限切れは `NotSignedIn`、保護者の制限・年齢は `Restricted` で、どれも成功に畳まない。利用者の名前・ID は返さない。宣言は framework `GameKit` と entitlement `com.apple.developer.game-center`。App ID に Game Center の capability を付けたプロファイルと App Store Connect のアプリが要る（有料の Apple Developer Program）。シミュレータは未サインインで GameKit がサインイン画面を出せず handler を呼ばないため、期限切れの `NotSignedIn` の経路だけを確かめた。実機は未確認（#2056）"
+      "note": "実装済み（サインインまで）。`authenticateHandler` を設定し、渡されたサインイン画面を最前面の VC から出して、確定するか期限（120 秒）まで待つ。サインイン済みなら即座に成功。同時の呼び出しは進行中の 1 回にまとめて同じ結果を返し（`authenticateHandler` がプロセスに 1 つのため）、期限切れで失敗を返した要求は後から開始しない。`GKErrorGameUnrecognized` は `NotConfigured`、取り消し・未認証・期限切れは `NotSignedIn`、保護者の制限・年齢は `Restricted` で、どれも成功に畳まない。利用者の名前・ID は返さない。宣言は framework `GameKit` と entitlement `com.apple.developer.game-center`。App ID に Game Center の capability を付けたプロファイルと App Store Connect のアプリが要る（有料の Apple Developer Program）。シミュレータは未サインインで GameKit がサインイン画面を出せず handler を呼ばないため、期限切れの `NotSignedIn` の経路だけを確かめた。実機は未確認（#2056）"
     },
     "android": {
       "status": "possible",
