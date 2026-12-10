@@ -132,6 +132,10 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   ad-hoc 署名は拡張 → 本体の順です（`--deep` は使いません）。到達した機能の拡張だけが入り、選ばなかった機能の拡張は出ません。
   解いた後の `CFBundleExecutable`・`CFBundleIdentifier`・`MinimumOSVersion` が、拡張の名前・`<bundle-id>.<bundle-suffix>`・
   宣言の `deployment-target`（swiftc の `-target`）と違えば、本体と同じく組み立て前に止めます（eject した Info.plist で起きる）
+- `frameworks` に `AppIntents` を持つ拡張は、Xcode と同じく swiftc に `-wmo`・`-emit-const-values-path` と定数を抽出する protocol の一覧を渡し、
+  `xcrun appintentsmetadataprocessor` で作った `Metadata.appintents` を署名の前に `.appex` へ入れます（実機も同じ）。
+  無いとシステムが `AppIntent` を引けず（`unableToExtractStaticMetadata`）、コントロール等の操作が拡張へ届きません。
+  道具の場所（toolchain・SDK）と Xcode のビルド番号は `xcrun --find swiftc`・`--show-sdk-path`・`xcodebuild -version` から取り、取れなければ組み立て前に止めます
 - アプリアイコンは `[package.metadata.fandhe-app.ios] icon`（アプリの crate からの相対パス）に、1024x1024・透過なしの PNG を 1 枚書きます。
   読み込みで crate の外・PNG でない・大きさ違い・透過あり（App Store が拒否します）を止めます。
   `ios/icon/` に 1 枚だけの asset catalog を組み、署名の前に `xcrun actool --compile` で `Assets.car` と iPhone・iPad 用の PNG を `.app` へ入れます

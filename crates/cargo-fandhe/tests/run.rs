@@ -13,9 +13,9 @@ use cargo_fandhe::run::{
     is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
     parse_booted_simulators, parse_devicectl_devices, parse_submit_args, prepare, run_cli,
     simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe,
-    submit_perform, submit_prepare, Action, AndroidEnv, App, Env, IosEnv, Op, Options, Os, Profile,
-    Signing, Simulator, Step, SubmitEnv, SubmitOptions, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID,
-    PLAY_CREDENTIALS,
+    submit_perform, submit_prepare, xcode_build, Action, AndroidEnv, App, Env, IntentsTools,
+    IosEnv, Op, Options, Os, Profile, Signing, Simulator, Step, SubmitEnv, SubmitOptions,
+    ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID, PLAY_CREDENTIALS,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -2334,9 +2334,19 @@ fn ienv() -> Env {
         sdk: true,
         simctl: true,
         booted: vec![sim("iPhone 17 Pro", (26, 5))],
+        intents: Some(intents_tools()),
         ..IosEnv::default()
     };
     e
+}
+
+/// App Intents のメタデータを作る道具（値は偽物）。
+fn intents_tools() -> IntentsTools {
+    IntentsTools {
+        toolchain: "/fake/XcodeDefault.xctoolchain".into(),
+        sdk_root: "/fake/SDKs/iPhone.sdk".into(),
+        xcode_build: "27A9275".into(),
+    }
 }
 
 fn ios_dir(app: &App) -> PathBuf {
@@ -3277,6 +3287,79 @@ fn ios_share_extension_goes_into_plugins_like_the_widget() {
 }
 
 #[test]
+fn ios_app_intents_extension_gets_its_metadata_before_signing() {
+    // AppIntents を使う拡張だけ、定数を抽出して `Metadata.appintents` を作り、署名より前に `.appex` へ入れる。
+    let control = "\n[[package.metadata.fandhe.ios.extensions]]\nname = \"C\"\nbundle-suffix = \"c\"\n\
+         deployment-target = \"18.0\"\nsources = [\"ext/sub\"]\nframeworks = [\"WidgetKit\", \"AppIntents\"]\n\
+         info-plist = { NSExtension = { NSExtensionPointIdentifier = \"com.apple.widgetkit-extension\" } }\n";
+    let app = ios_ext_app("ios-ext-intents", true, control);
+    let build = opts(Action::Build, Os::Ios, false);
+    let ops = prepare(&app, &build, &ienv()).expect("通る");
+    let ext = ios_dir(&app).join("extensions");
+    let bin = ext.join("C").display().to_string();
+    let steps = spawns(&ops);
+    let swiftc = |name: &str| {
+        steps
+            .iter()
+            .find(|s| s.stage == "swiftc" && s.args.contains(&name.to_string()))
+            .expect("swiftc")
+    };
+    assert!(swiftc("C")
+        .args
+        .contains(&format!("{bin}.swiftconstvalues")));
+    assert!(swiftc("C").args.contains(&"-wmo".to_string()));
+    assert!(!swiftc("W").args.contains(&"-wmo".to_string()));
+    let meta: Vec<_> = steps.iter().filter(|s| s.stage == "appintents").collect();
+    assert_eq!(meta.len(), 1);
+    for w in [
+        "appintentsmetadataprocessor",
+        "27A9275",
+        "arm64-apple-ios18.0-simulator",
+        &bin,
+    ] {
+        assert!(
+            meta[0].args.contains(&w.to_string()),
+            "{w}: {:?}",
+            meta[0].args
+        );
+    }
+    // 抽出（swiftc）→ メタデータ → `.appex` へ写す → 拡張の署名、の順。
+    let pos = |f: &dyn Fn(&Op) -> bool| ops.iter().position(f).expect("ある");
+    let appex = ios_dir(&app).join("my-app.app/PlugIns/C.appex");
+    let made = pos(&|o| matches!(o, Op::Spawn(s) if s.stage == "appintents"));
+    let copied = pos(&|o| {
+        matches!(o, Op::CopyDir { from, to }
+            if *from == ext.join("C.intents/Metadata.appintents") && *to == appex.join("Metadata.appintents"))
+    });
+    let signed = pos(&|o| {
+        matches!(o, Op::Spawn(s) if s.stage == "codesign-extension"
+            && s.args.contains(&appex.display().to_string()))
+    });
+    assert!(
+        pos(
+            &|o| matches!(o, Op::Spawn(s) if s.stage == "swiftc" && s.args.contains(&"C".to_string()))
+        ) < made
+    );
+    assert!(made < copied && copied < signed);
+    // 道具が見つからなければ組み立て前に止める。
+    let mut e = ienv();
+    e.ios.intents = None;
+    let p = errs(prepare(&app, &build, &e));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(p[0].contains("拡張 C の App Intents"), "{p:?}");
+}
+
+#[test]
+fn xcode_build_reads_the_build_version() {
+    assert_eq!(
+        xcode_build("Xcode 27.0\nBuild version 27A9275\n").as_deref(),
+        Some("27A9275")
+    );
+    assert_eq!(xcode_build("Xcode 27.0\n"), None);
+    assert_eq!(xcode_build("Build version \n"), None);
+}
+
+#[test]
 fn ios_extension_info_plist_must_match_what_is_bundled() {
     // eject で確定値にした値が、同梱する実行体名・bundle id・コンパイル時の最小 OS と食い違えば組み立て前に止める。
     let build = opts(Action::Build, Os::Ios, false);
@@ -3646,6 +3729,7 @@ fn denv() -> Env {
         sdk: true,
         devicectl: true,
         devices: vec![DEVICE.into()],
+        intents: Some(intents_tools()),
         signing: Signing {
             identity: Some(IDENTITY.into()),
             identity_matches: 1,
