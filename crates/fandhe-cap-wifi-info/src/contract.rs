@@ -3,7 +3,7 @@
 //!
 //! 扱う範囲は「ボタンを押すと現在の接続の SSID と dBm、周辺ネットワークの上位 [`MAX_NEARBY`] 件を
 //! 読む」ことだけ。**自分からスキャンを起こさない**・接続操作・BSSID は扱わない。
-//! 対象は macOS・Windows・Android。iOS は対応表で `deferred`、Web は `no`。
+//! 対象は macOS・Windows・Android・iOS（iOS は現在の接続の SSID だけで、周辺は読めない）。Web は `no`。
 //! 本 crate の `driver` がワーカースレッドで [`WifiInfo::read`] を呼ぶ
 //! （ブロッキングの契約）。全 OS が [`Ssid::from_bytes`]・[`rssi_from_dbm`]・[`normalize_nearby`]
 //! を通して整形する。

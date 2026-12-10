@@ -65,7 +65,7 @@ NSSpeechRecognitionUsageDescription = "型サンプル「音声認識」の動�
 NSAlarmKitUsageDescription = "型サンプル「アラーム」の動作確認に使います"
 NSBluetoothAlwaysUsageDescription = "型サンプル「BLE スキャン」「BLE の周辺機器役」の動作確認に使います"
 NSFaceIDUsageDescription = "型サンプル「生体認証」の動作確認に使います"
-NSLocationWhenInUseUsageDescription = "型サンプル「位置情報」の動作確認に使います"
+NSLocationWhenInUseUsageDescription = "型サンプル「位置情報」「Wi-Fi 情報」の動作確認に使います"
 NSAppleMusicUsageDescription = "型サンプル「音楽ライブラリ」の動作確認に使います"
 NSPhotoLibraryAddUsageDescription = "型サンプル「写真の保存」の動作確認に使います"
 

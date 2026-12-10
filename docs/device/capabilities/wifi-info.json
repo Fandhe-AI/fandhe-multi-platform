@@ -7,14 +7,16 @@
   "bundle": "one-shot",
   "platforms": {
     "ios": {
-      "status": "possible",
-      "api": "NetworkExtension `NEHotspotNetwork`（現在の接続のみ）",
+      "status": "done",
+      "api": "NetworkExtension `NEHotspotNetwork.fetchCurrent`（現在の接続の SSID のみ）と CoreLocation の許可判定（正確な位置情報）",
       "url": [
         "https://developer.apple.com/documentation/networkextension/nehotspotnetwork",
         "https://developer.apple.com/help/account/reference/supported-capabilities-ios"
       ],
-      "note": "未実装。周辺のスキャンは不可（現在の接続の SSID などに限る）。",
-      "deferred": "Access Wi-Fi Information entitlement は有料の Apple Developer Program でしか使えない。開発者登録が期限切れのため保留。ベンダーの個別審査は不要で、登録を再開すれば着手できる"
+      "note": "実装済み。Access Wi-Fi Information の entitlement を宣言から .app に載せる（App ID に同じ capability が要る）。読む前に位置情報サービス・許可・「正確な位置情報」を判定し、「おおよそ」は拒否扱い。周辺のスキャン結果と dBm は OS が公開しないため、周辺は「読めない」と出し、電波強度は不明と出す。シミュレータは Wi-Fi が無いため許可の判定の後に非対応を返す。Wi-Fi の電源オフは判定できず未接続として出る。",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#510）",
+      "impl": "crates/fandhe-cap-wifi-info/src/ios.rs + crates/fandhe-cap-wifi-info/ios/fandhe_ios_wifi_info.m + crates/fandhe-cap-wifi-info/src/driver.rs + crates/fandhe-core/src/screens/wifi_info_show.rs + crates/fandhe-cap-wifi-info/src/contract.rs"
     },
     "android": {
       "status": "done",

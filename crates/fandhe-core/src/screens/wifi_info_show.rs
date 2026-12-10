@@ -49,6 +49,9 @@ pub const UNKNOWN_STRENGTH: &str = "強度不明";
 pub const NEARBY_HEADING: &str = "周辺のネットワーク（強い順）";
 /// 周辺が 0 件だったときの案内（失敗ではない）。
 pub const NEARBY_EMPTY: &str = "周辺のネットワークはありません（OS の直近のスキャン結果）";
+/// OS が周辺のスキャン結果を公開しないときの案内（iOS。0 件とは別）。
+pub const NEARBY_UNREADABLE: &str =
+    "この OS では周辺のネットワークを読めません（今の接続だけを表示します）";
 /// 非対応のときの案内。
 pub const UNSUPPORTED_STATUS: &str = "この端末では使えません";
 /// Wi-Fi の電源がオフのときの案内。
@@ -64,6 +67,8 @@ pub const PERMISSION_WINDOWS_SETTINGS: &str = "位置情報の許可が必要で
 /// 許可がないときの案内（Android）。
 pub const PERMISSION_ANDROID_PRECISE: &str =
     "正確な位置情報の許可が必要です（「おおよそ」では読めません）";
+/// 許可がないときの案内（iOS）。
+pub const PERMISSION_IOS_PRECISE: &str = "正確な位置情報の許可が必要です（設定 > プライバシーとセキュリティ > 位置情報サービス で許可し、「正確な位置情報」をオン）";
 /// 失敗時の案内の接頭辞（`{接頭辞}{固定文言}` の形で表示する）。
 pub const FAILED_PREFIX: &str = "読めませんでした: ";
 
@@ -85,6 +90,8 @@ pub struct WifiView {
     pub current: Option<WifiRow>,
     /// 周辺（強い順、5 件まで）。
     pub nearby: Vec<WifiRow>,
+    /// OS が周辺を公開しない（iOS）。`true` なら `nearby` は常に空で、0 件とは別の案内を出す。
+    pub nearby_unreadable: bool,
 }
 
 impl std::fmt::Debug for WifiView {
@@ -117,6 +124,8 @@ pub enum PermissionHint {
     WindowsSettings,
     /// Android の「正確な位置情報」。
     AndroidPrecise,
+    /// iOS の設定と「正確な位置情報」。
+    IosPrecise,
 }
 
 /// 失敗の種別（機能 crate の失敗型から写す責務は effect 側）。
@@ -198,6 +207,9 @@ fn failure_text(f: WifiFailure) -> String {
         WifiFailure::PermissionDenied(PermissionHint::AndroidPrecise) => {
             PERMISSION_ANDROID_PRECISE.to_string()
         }
+        WifiFailure::PermissionDenied(PermissionHint::IosPrecise) => {
+            PERMISSION_IOS_PRECISE.to_string()
+        }
         WifiFailure::Failed(m) => format!("{FAILED_PREFIX}{m}"),
     }
 }
@@ -247,6 +259,7 @@ pub fn status_text(state: &WifiInfoShowState) -> String {
 /// 周辺の見出し（成功時のみ。0 件は失敗ではない旨の案内）。
 pub fn nearby_heading(state: &WifiInfoShowState) -> String {
     match &state.view {
+        Some(v) if v.nearby_unreadable => NEARBY_UNREADABLE.to_string(),
         Some(v) if v.nearby.is_empty() => NEARBY_EMPTY.to_string(),
         Some(_) => NEARBY_HEADING.to_string(),
         None => String::new(),
@@ -351,6 +364,20 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_nearby_is_not_shown_as_zero() {
+        let mut s = loading();
+        let view = WifiView {
+            current: Some(row(Some("home"), None)),
+            nearby_unreadable: true,
+            ..Default::default()
+        };
+        finish_read(&mut s, 1, Ok(view));
+        assert_eq!(nearby_heading(&s), NEARBY_UNREADABLE);
+        assert_ne!(nearby_heading(&s), NEARBY_EMPTY);
+        assert_eq!(row_count(&s), 0);
+    }
+
+    #[test]
     fn every_failure_is_distinct_and_leaves_no_result() {
         let cases = [
             (WifiFailure::Unsupported, UNSUPPORTED_STATUS.to_string()),
@@ -368,6 +395,10 @@ mod tests {
                 WifiFailure::PermissionDenied(PermissionHint::AndroidPrecise),
                 PERMISSION_ANDROID_PRECISE.to_string(),
             ),
+            (
+                WifiFailure::PermissionDenied(PermissionHint::IosPrecise),
+                PERMISSION_IOS_PRECISE.to_string(),
+            ),
             (WifiFailure::Failed("x".into()), format!("{FAILED_PREFIX}x")),
         ];
         let mut seen = std::collections::HashSet::new();
@@ -376,6 +407,7 @@ mod tests {
             s.view = Some(WifiView {
                 current: Some(row(Some("a"), Some(-40))),
                 nearby: vec![row(Some("b"), Some(-50))],
+                ..Default::default()
             });
             finish_read(&mut s, 1, Err(f));
             assert_eq!(s.phase, Phase::Idle);
@@ -397,6 +429,7 @@ mod tests {
             Ok(WifiView {
                 current: Some(row(None, None)),
                 nearby: vec![row(Some("n"), Some(-60)), row(None, None)],
+                ..Default::default()
             }),
         );
         assert_eq!(
@@ -418,6 +451,7 @@ mod tests {
             view: Some(WifiView {
                 current: Some(row(Some("secret-home"), Some(-40))),
                 nearby: vec![row(Some("neighbor"), Some(-50))],
+                ..Default::default()
             }),
             ..Default::default()
         };

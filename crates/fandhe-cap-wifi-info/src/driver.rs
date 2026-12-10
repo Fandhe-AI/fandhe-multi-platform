@@ -15,12 +15,17 @@
 //!
 //! [`platform_wifi_info`] の cfg 分岐が最終形で、各 OS は `implementation()` を持つモジュールだけを
 //! 埋める（macOS: `crate::macos`、Windows: `crate::windows`、Android:
-//! `crate::android`）。それ以外（iOS は対応表で `deferred`・Linux 等）は `UnsupportedWifiInfo` 固定で、
+//! `crate::android`、iOS: `crate::ios`）。それ以外（Linux 等）は `UnsupportedWifiInfo` 固定で、
 //! ダミーの成功実装へは倒さない。
 
 use std::sync::Arc;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "android",
+    target_os = "ios"
+)))]
 use crate::contract::UnsupportedWifiInfo;
 use crate::contract::{LOCATION_OFF, WifiInfo, WifiNetwork, WifiReport};
 use crate::error::WifiInfoError;
@@ -49,7 +54,16 @@ pub fn platform_wifi_info() -> Arc<dyn WifiInfo> {
             {
                 crate::android::implementation()
             }
-            #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+            #[cfg(target_os = "ios")]
+            {
+                crate::ios::implementation()
+            }
+            #[cfg(not(any(
+                target_os = "macos",
+                target_os = "windows",
+                target_os = "android",
+                target_os = "ios"
+            )))]
             {
                 Arc::new(UnsupportedWifiInfo)
             }
@@ -62,9 +76,14 @@ const PERMISSION_HINT: PermissionHint = if cfg!(target_os = "windows") {
     PermissionHint::WindowsSettings
 } else if cfg!(target_os = "android") {
     PermissionHint::AndroidPrecise
+} else if cfg!(target_os = "ios") {
+    PermissionHint::IosPrecise
 } else {
     PermissionHint::SystemSettings
 };
+
+/// OS が周辺のスキャン結果を公開しない（iOS）。空の一覧を「0 件」と見せないために画面へ渡す。
+const NEARBY_UNREADABLE: bool = cfg!(target_os = "ios");
 
 /// `WifiInfoError` を画面の失敗種別へ写す。その他は固定文言へ畳み、OS 固有の値を画面へ漏らさない
 /// （security.md A09）。
@@ -91,6 +110,7 @@ fn to_view(r: WifiReport) -> WifiView {
     WifiView {
         current: r.current.map(to_row),
         nearby: r.nearby.into_iter().map(to_row).collect(),
+        nearby_unreadable: NEARBY_UNREADABLE,
     }
 }
 
@@ -144,8 +164,9 @@ mod tests {
         FEATURE, RADIO_OFF, READ_FAILED, Ssid, UnsupportedWifiInfo as Unsupported,
     };
     use fandhe_core::screens::wifi_info_show::{
-        FAILED_PREFIX, LOCATION_OFF_STATUS, PERMISSION_ANDROID_PRECISE, PERMISSION_SYSTEM_SETTINGS,
-        PERMISSION_WINDOWS_SETTINGS, Phase, RADIO_OFF_STATUS, UNSUPPORTED_STATUS, fetch,
+        FAILED_PREFIX, LOCATION_OFF_STATUS, PERMISSION_ANDROID_PRECISE, PERMISSION_IOS_PRECISE,
+        PERMISSION_SYSTEM_SETTINGS, PERMISSION_WINDOWS_SETTINGS, Phase, RADIO_OFF_STATUS,
+        UNSUPPORTED_STATUS, fetch,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -248,6 +269,8 @@ mod tests {
             PERMISSION_WINDOWS_SETTINGS
         } else if cfg!(target_os = "android") {
             PERMISSION_ANDROID_PRECISE
+        } else if cfg!(target_os = "ios") {
+            PERMISSION_IOS_PRECISE
         } else {
             PERMISSION_SYSTEM_SETTINGS
         };
@@ -316,7 +339,12 @@ mod tests {
         assert_eq!(state.view, None);
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android",
+        target_os = "ios"
+    )))]
     #[test]
     fn unsupported_os_implementation_is_unsupported() {
         assert!(matches!(

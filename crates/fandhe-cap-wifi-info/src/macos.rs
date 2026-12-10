@@ -40,10 +40,10 @@ const SSID_MAX: usize = 32;
 /// `.m` が書く周辺の最大件数（受け取りバッファの件数）。
 const NEARBY_CAP: usize = 256;
 
-/// `.m` の `FandheWifiNet` と同じ配置。
+/// `.m` の `FandheWifiNet` と同じ配置（iOS の `.m` も同じ。`crate::ios` が使う）。
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct RawNet {
+pub(crate) struct RawNet {
     ssid: [u8; SSID_MAX],
     /// `-1` は SSID 無し（nil・32 バイト超）。
     ssid_len: i32,
@@ -51,14 +51,14 @@ struct RawNet {
     rssi: i32,
 }
 
-const ZERO_NET: RawNet = RawNet {
+pub(crate) const ZERO_NET: RawNet = RawNet {
     ssid: [0; SSID_MAX],
     ssid_len: -1,
     rssi: 0,
 };
 
 /// 戻りコードを契約の失敗へ写す。`0`（成功）は `None`。未知の値は `Internal`（成功へ畳まない）。
-fn decode_code(rc: i32) -> Option<WifiInfoError> {
+pub(crate) fn decode_code(rc: i32) -> Option<WifiInfoError> {
     match rc {
         0 => None,
         1 => Some(WifiInfoError::Unsupported(FEATURE)),
@@ -71,7 +71,7 @@ fn decode_code(rc: i32) -> Option<WifiInfoError> {
 
 /// 生データ 1 件を契約の型へ変換する。`ssid_len` が `0..=32` の範囲外なら SSID は `None`
 /// （範囲の検証を変換より先に行う）。
-fn net_from_raw(raw: &RawNet) -> WifiNetwork {
+pub(crate) fn net_from_raw(raw: &RawNet) -> WifiNetwork {
     let ssid = usize::try_from(raw.ssid_len)
         .ok()
         .filter(|n| *n <= SSID_MAX)
