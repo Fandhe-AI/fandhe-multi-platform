@@ -122,6 +122,16 @@ impl std::fmt::Display for TextInputHintError {
 
 impl std::error::Error for TextInputHintError {}
 
+/// このフレームで編集中の入力欄（[`HostView::focused_text_field`]）。値は持たない。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FocusedTextField {
+    /// 入力欄の識別子。同じ欄の間は変わらず、別の欄へ移ると変わる（値の意味は描画層ごと）。
+    pub id: u64,
+    /// 入力欄の矩形（描画面の左上原点・描画層の point）。物理画素へは
+    /// [`WindowState::pixels_per_point`] を掛ける。
+    pub rect: WindowRect,
+}
+
 /// 描画層の観測値と操作の口。メソッドはすべて既定の実装を持つ。
 pub trait HostView {
     /// このフレームでウィンドウがフォーカスを持っているか。
@@ -210,6 +220,15 @@ pub trait HostView {
     /// 入力欄のヒントを描画層へ渡す。既定は [`TextInputHintError::Unsupported`]。
     fn set_text_input_hint(&self, _hint: TextInputHint) -> Result<(), TextInputHintError> {
         Err(TextInputHintError::Unsupported)
+    }
+
+    /// このフレームで編集中の入力欄。編集中でなければ（既定も）`None`。
+    ///
+    /// Android の自動入力（autofill-otp）が、受け皿の View に入力欄の位置を写し、編集の開始・終了・移動を
+    /// OS へ知らせるために読む（`docs/architecture/android-autofill-virtual-view.md` 5 節）。
+    /// effect はフレーム末尾で呼ばれるため、同じフレームで描いた欄が見える。
+    fn focused_text_field(&self) -> Option<FocusedTextField> {
+        None
     }
 }
 

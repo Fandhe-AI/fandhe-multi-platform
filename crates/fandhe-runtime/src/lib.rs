@@ -10,7 +10,7 @@
 //! - レンダラ実装は [`RepaintWaker`] を実装して [`CompletionSender`] へ渡す
 //! - OS コールバックのように sender を持たない経路は [`request_repaint`] で起こす
 //!   （レンダラ実装が起動時に [`set_repaint_waker`] で登録する）
-//! - 描画層の観測値と操作（フォーカス・ファイルのドラッグ・拡大率・画面の読み戻し・ウィンドウ操作・入力欄のヒント）は [`HostView`]。
+//! - 描画層の観測値と操作（フォーカス・ファイルのドラッグ・拡大率・画面の読み戻し・ウィンドウ操作・入力欄のヒントと編集中の欄）は [`HostView`]。
 //!   [`Renderer`] には載せず、[`RepaintWaker::host_view`] で [`CompletionSender::host_view`] へ届ける
 //! - [`image_store`] は effect ドライバが復号済みの画素を、識別子ごとに複数枚、描画側へ渡す保管所（容量上限と LRU の追い出しつき）
 //! - [`timer`] は「一定時間後に状態を変える」予約表。effect からは [`CompletionSender::after`] で使う
@@ -39,7 +39,8 @@ pub use fandhe_core::PaintCommand;
 use fandhe_core::{Screen, StateStore};
 use host_view::NoHostView;
 pub use host_view::{
-    HostView, Screenshot, TextInputHint, TextInputHintError, WindowCommand, WindowRect, WindowState,
+    FocusedTextField, HostView, Screenshot, TextInputHint, TextInputHintError, WindowCommand,
+    WindowRect, WindowState,
 };
 
 /// レンダラ差し替えの契約。1 フレーム分の `screen` を描き、UI イベントを `store.dispatch` へ流す。

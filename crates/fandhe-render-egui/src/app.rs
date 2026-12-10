@@ -28,8 +28,8 @@ use crate::recyclers::VirtualListRecyclers;
 pub type InsetMarginSupplier = Box<dyn Fn(&egui::Context) -> egui::Margin>;
 
 use fandhe_runtime::{
-    drain_completions, drain_timers, HostView, Renderer, RepaintWaker, Screenshot, TextInputHint,
-    TextInputHintError, WindowCommand, WindowRect, WindowState,
+    drain_completions, drain_timers, FocusedTextField, HostView, Renderer, RepaintWaker,
+    Screenshot, TextInputHint, TextInputHintError, WindowCommand, WindowRect, WindowState,
 };
 /// 起床と完了通知の型は egui 非依存の `fandhe-runtime` が持つ。
 /// `crate::app::CompletionSender` などのパスを保つための再公開。
@@ -199,6 +199,23 @@ impl HostView for EguiWaker {
             Some(hook) => hook(hint),
             None => Err(TextInputHintError::Unsupported),
         }
+    }
+
+    /// `PlatformOutput::ime`（編集中の `TextEdit` が同じフレームで書く欄の矩形）と、フォーカス中の
+    /// `egui::Id` を写す。編集中でない（`ime` が無い）フレームは `None`。
+    fn focused_text_field(&self) -> Option<FocusedTextField> {
+        let ime = self.0.output(|o| o.ime)?;
+        let id = self.0.memory(|m| m.focused())?;
+        let r = ime.rect;
+        Some(FocusedTextField {
+            id: id.value(),
+            rect: WindowRect {
+                x: r.min.x,
+                y: r.min.y,
+                width: r.width(),
+                height: r.height(),
+            },
+        })
     }
 }
 
@@ -866,6 +883,35 @@ mod host_view_readback_tests {
         let s = waker().window_state();
         assert!(s.outer.is_none() && s.inner.is_none());
         assert!(s.zoom_factor.is_some() && s.pixels_per_point.is_some());
+    }
+
+    /// 編集中の欄だけが、フォーカスの識別子と矩形つきで見える。フォーカスを外すと見えなくなる。
+    #[test]
+    fn focused_text_field_follows_editing_field() {
+        let w = waker();
+        let ctx = w.0.clone();
+        let field = egui::Id::new("otp_field");
+        let mut text = String::new();
+        let mut seen = Vec::new();
+        // 0: フォーカスなし、1: フォーカスを要求（反映は次のフレーム）、2: 編集中、3: 外す、4: 外れた後。
+        for frame in 0..5 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut text).id(field));
+                    match frame {
+                        1 => r.request_focus(),
+                        3 => r.surrender_focus(),
+                        _ => {}
+                    }
+                });
+                seen.push(w.focused_text_field());
+            });
+        }
+        assert_eq!(seen[0], None);
+        let editing = seen[2].expect("編集中の欄が見える");
+        assert_eq!(editing.id, field.value());
+        assert!(editing.rect.width > 0.0 && editing.rect.height > 0.0);
+        assert_eq!(seen[4], None);
     }
 
     /// フックは未登録なら非対応、登録後は戻り値がそのまま返る（static のため 1 テストにまとめる）。
