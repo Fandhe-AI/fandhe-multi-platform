@@ -77,6 +77,10 @@ impl fandhe_render_egui::EguiApp for SoftKeyboardApp {
 /// このとき旧 preedit は egui 側がフォーカス喪失で `ime_enabled = false` にするため、本関数は次回の
 /// ポーリングに向けて `prev` を初期化するだけでよい（`Ime` イベントを明示的に送る必要はない）。
 ///
+/// 前提: MainActivity の `onCreate` が状態を空で 1 回流している。流さないと IME の状態が届くまで文字列が NULL で、
+/// android-activity 0.6.1 の `text_input_state()` が UB になる（`platforms/android` の MainActivity と殻の生成元
+/// `cargo-fandhe` の run/android.rs。`set_text_input_state` は非同期で、この前提の代わりにならない）。
+///
 /// 既知の制約: このリセットにより GameTextInput バッファは空になるため、既存テキストの
 /// あるフィールドへフォーカスした直後に 1 回だけ Backspace を押すと、バッファ側には
 /// 消せる文字が無く `committed_diff` が差分なしと判定してイベントを発火できない

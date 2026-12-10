@@ -9,7 +9,8 @@
 // 「Implement GameActivity in your game」節。
 // 決定記録: docs/architecture/android-activity-method.md）。
 //
-// 本クラスの責務は「ライブラリロードの宣言」と a11y 無効時のイベント遮断、破棄時に共通層の終了の入口を呼ぶことだけ。
+// 本クラスの責務は「ライブラリロードの宣言」と生成時に入力欄の状態を空で 1 回流すこと、a11y 無効時のイベント遮断、
+// 破棄時に共通層の終了の入口を呼ぶことだけ。
 // 機能の JNI 入口と Activity への参加は、各機能 crate の Java（static 入口と非公開 provider）が持つためここには無い。
 // window insets 中継は共通層 `HostInsets` が持つ。
 // これ以外の実描画・入力処理はすべて cdylib 側（fandhe-gallery が公開する
@@ -97,9 +98,13 @@ public class MainActivity extends GameActivity {
         });
     }
 
+    // 入力欄の状態を空で 1 回流し、GameTextInput の文字列を NULL でなくする。IME の状態が届くまで NULL のままだと、
+    // android-activity 0.6.1 の `text_input_state()` が NULL を slice にして UB になる（fandhe の poll_soft_keyboard が読む）。
+    // 描画の最初のフレームはこの後の surfaceCreated より後なので、Rust が読むのは必ずこの後。殻の MainActivity も同じ。
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        stateChanged(new com.google.androidgamesdk.gametextinput.State("", 0, 0, -1, -1), false);
         installAccessibilityOffGuard();
     }
 

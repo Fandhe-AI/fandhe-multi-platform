@@ -1891,6 +1891,46 @@ fn main_activity_calls_the_exit_entry_before_game_activity_destroy() {
     }
 }
 
+/// 殻とカタログの MainActivity は、`super.onCreate` の直後に入力欄の状態を空で 1 回流す。流さないと GameTextInput の
+/// 文字列が IME の状態が届くまで NULL のままで、`poll_soft_keyboard` の読み出しが UB になる（#1999）。
+#[test]
+fn main_activity_seeds_an_empty_text_input_state_right_after_super_on_create() {
+    let app = gallery(Os::Android);
+    let ops = prepare(&app, &android_opts(Action::Build, false), &aenv(false)).expect("通る");
+    let sh = shell(&app);
+    let generated = written(
+        &ops,
+        "app/src/main/java/com/fandhe/platform/MainActivity.java",
+        &sh,
+    );
+    let catalog = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("platforms/android/app/src/main/java/com/fandhe/platform/MainActivity.java"),
+    )
+    .expect("カタログの MainActivity");
+    for (name, src) in [("殻", generated), ("platforms/android", catalog.as_str())] {
+        let body: Vec<&str> = src
+            .split("protected void onCreate(")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{name}: onCreate が無い"))
+            .lines()
+            .skip(1)
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(2)
+            .collect();
+        assert_eq!(
+            body,
+            [
+                "super.onCreate(savedInstanceState);",
+                "stateChanged(new com.google.androidgamesdk.gametextinput.State(\"\", 0, 0, -1, -1), false);"
+            ],
+            "{name}"
+        );
+    }
+}
+
 /// 終了の入口は「全 provider の破棄通知 → 作り直しなら起動の依頼 → プロセスの終了」の順に進み、
 /// 通知・依頼が投げても残りの通知と終了へ進む（docs/architecture/android-process-lifecycle.md 2.1・2.2）。
 /// Java の単体試験の基盤が無いため、入口の本文の形を読む。実際の動きはエミュレータで確かめる（同文書 4 節）。
