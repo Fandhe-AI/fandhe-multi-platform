@@ -42,7 +42,7 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     # 呼び出し先はコミット SHA で固定する（上流更新時は手で差し替える）。multi の中の provider ごとのレビュー（ai-review.yml）は
     # 上流が @latest で呼ぶため、この固定は外側の multi（gate の判定）までに留まる（2026-12-07 オーナー判断で受容）
-    uses: Fandhe-AI/actions/.github/workflows/ai-review-multi.yml@182ab92a7398f619962302f5ce20398c4d14e3ff # latest（2026-12-10 時点）
+    uses: Fandhe-AI/actions/.github/workflows/ai-review-multi.yml@7096fa277704a7f434940f01757cabe7389f6f23 # latest（2026-12-10 時点）
     # 中の ai-review.yml の post_feedback が PR レビューを投稿するため pull-requests: write を渡す
     # （入れ子の呼び出しでは、ここで渡した権限より広げられない）
     permissions:
