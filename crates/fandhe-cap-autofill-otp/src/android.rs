@@ -4,12 +4,11 @@
 //! 編集中の欄を読み、変わったときだけ受け皿へ送る（入る・外れる・移る）。どちらも描画スレッドから呼ばれ、
 //! View の操作は Java 側が UI スレッドへ渡す。設計は `docs/architecture/android-autofill-virtual-view.md`。
 //!
-//! 受け皿が OS から受けた値は JNI（`nativeOnAutofill`）で受けて置き、effect が次フレームで
-//! [`fill_autofilled`] の条件を満たすときだけ GameTextInput の状態バッファへ書く。値はログ・`Debug` に出さない。
-//! 送った欄と値はプロセスに 1 つの static に持つ。Activity の破棄でプロセスを終えるため（`MainActivity`）、
-//! 受け皿 View と寿命が揃う。
+//! OS が渡す値は Rust を通さず、受け皿が UI スレッドで空の入力欄にだけ書く。Rust は値を受けてよい欄の世代を
+//! 毎フレーム受け皿へ渡す（[`armed_generation`]）。送った欄はプロセスに 1 つの static に持つ。
+//! Activity の破棄でプロセスを終えるため（`MainActivity`）、受け皿 View と寿命が揃う。
 
-use crate::contract::{AutofillOtp, OtpCode, should_fill};
+use crate::contract::{AutofillOtp, should_fill};
 use crate::error::AutofillOtpError;
 use fandhe_runtime::{FocusedTextField, HostView};
 use std::sync::Mutex;
@@ -25,33 +24,23 @@ pub(crate) struct Field {
     rect: [i32; 4],
 }
 
-/// 受け皿が受け取る値の上限（UTF-16 単位）。超える値は切り詰めずに捨てる。
-const CODE_MAX_UNITS: i32 = 64;
-
-/// ヒントが立っているかと、受け皿へ最後に送った欄とその世代。
+/// ヒントが立っているかと、受け皿へ最後に送った欄・世代・値を受けてよい世代。
 #[derive(Debug, Default, PartialEq)]
 struct Tracker {
     hint: bool,
     sent: Option<Field>,
-    /// 欄を送るたびに進める（外れたときも）。受け皿は値と一緒に、その欄を受けたときの世代を返す。
+    /// 欄を送るたびに進める（外れたときも）。受け皿は候補を出した欄の世代を覚える。
     generation: u64,
+    /// 受け皿へ最後に渡した、値を受けてよい欄の世代（0 は受けない）。
+    armed: u64,
 }
 
 static TRACKER: Mutex<Tracker> = Mutex::new(Tracker {
     hint: false,
     sent: None,
     generation: 0,
+    armed: 0,
 });
-
-/// 受け皿が OS から受けた値と、そのときの欄の世代。
-#[derive(Debug)]
-struct Pending {
-    generation: u64,
-    code: OtpCode,
-}
-
-/// 受けた値を effect が取り出すまで置く。新しい値が来たら古い値を捨てて置き換える。
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 
 /// 結果コードを契約の結果へ写す。未知の値は `Internal`。
 fn decode(code: i32) -> Result<(), AutofillOtpError> {
@@ -106,30 +95,28 @@ fn drop_hint(t: &mut Tracker, set_hint: impl FnOnce(bool) -> Option<i32>) {
     t.sent = None;
 }
 
-/// 受け皿が受けた値を書いてよいか。次の全部を満たすときだけ `true`。
-/// - ヒントが立っていて、値が来た欄の世代が最後に送った欄の世代と同じ（欄の識別子か矩形が変わる・外れると世代が進む）
-/// - 送った欄に今もフォーカスがある（`focused` は今フォーカスのある欄の識別子）
-/// - 画面の欄の値と状態バッファの両方が空（[`should_fill`]）。バッファはフォーカスが移ると空に戻るため欄の値も見る
-fn accepts(
-    t: &Tracker,
-    generation: u64,
-    focused: Option<u64>,
-    field_value: &str,
-    buffer: &str,
-) -> bool {
-    t.hint
-        && generation == t.generation
-        && t.sent.is_some_and(|f| Some(f.id) == focused)
-        && should_fill(field_value)
-        && should_fill(buffer)
+/// 受け皿が値を受けてよい欄の世代。0 は受けない。次の全部を満たすときだけ最後に送った欄の世代を返す。
+/// - ヒントが立っていて、送った欄が今の欄（`focused`）と同じ（欄の識別子か矩形が変わる・外れると世代が進む）
+/// - 画面の欄の値が空（[`should_fill`]）。入力欄のバッファはフォーカスが移ると空に戻るため、欄の値はここで見る
+///
+/// 受け皿は候補を出した欄の世代と一致するときだけ、UI スレッドで入力欄のバッファが空かを見て書く。
+fn armed_generation(t: &Tracker, focused: Option<u64>, field_value: &str) -> u64 {
+    if t.hint && t.sent.is_some_and(|f| Some(f.id) == focused) && should_fill(field_value) {
+        t.generation
+    } else {
+        0
+    }
+}
+
+/// 値を受けてよい世代が前回と変わったときだけ `send` を呼ぶ。失敗なら次フレームで送り直す。
+fn arm(t: &mut Tracker, armed: u64, send: impl FnOnce(u64) -> bool) {
+    if t.armed != armed && send(armed) {
+        t.armed = armed;
+    }
 }
 
 fn tracker() -> std::sync::MutexGuard<'static, Tracker> {
     TRACKER.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn pending() -> std::sync::MutexGuard<'static, Option<Pending>> {
-    PENDING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// 受け皿 View へヒントを立てる・下ろす。`Ok` は受け皿に渡せたことだけを意味する（候補が出るかは分からない）。
@@ -147,8 +134,9 @@ impl AutofillOtp for AndroidAutofillOtp {
     }
 }
 
-/// 毎フレーム、編集中の欄を受け皿 View へ写す（effect から呼ぶ）。ヒントが立っていなければ何もしない。
-pub(crate) fn track_focused_field(view: &dyn HostView) {
+/// 毎フレーム、編集中の欄と値を受けてよい世代を受け皿 View へ写す（effect から呼ぶ）。`field_value` は画面の欄の値。
+/// ヒントが立っていなければ何もしない（受け皿はヒントが無い間は値を書かない）。
+pub(crate) fn track_focused_field(view: &dyn HostView, field_value: &str) {
     let mut t = tracker();
     if !t.hint {
         return;
@@ -158,32 +146,14 @@ pub(crate) fn track_focused_field(view: &dyn HostView) {
         view.window_state().pixels_per_point,
     );
     track(&mut t, field, call_set_field);
-}
-
-/// 受け皿が受けた値があれば取り出し、[`accepts`] を満たすときだけ状態バッファへ書く（effect から毎フレーム、
-/// [`track_focused_field`] の後に呼ぶ）。満たさない値は捨て、後で書き直さない。`field_value` は画面の欄の値。
-/// egui へは入口の差分（`soft_keyboard::keyboard_events`）で打鍵と同じ形で届く。
-pub(crate) fn fill_autofilled(view: &dyn HostView, field_value: &str) {
-    // `PENDING` のロックは取り出した時点で放す（JNI の受け口を待たせない）。
-    let Some(p) = pending().take() else {
-        return;
-    };
-    let focused = view.focused_text_field().map(|f| f.id);
-    let Some(buffer) = read_buffer() else {
-        return;
-    };
-    // `TRACKER` のロックは判定の間だけ持つ（持ったまま FFI を呼ばない）。
-    let ok = accepts(&tracker(), p.generation, focused, field_value, &buffer);
-    if ok {
-        write_buffer(p.code.into_string());
-    }
+    let armed = armed_generation(&t, field.map(|f| f.id), field_value);
+    arm(&mut t, armed, call_set_armed);
 }
 
 /// 画面の破棄でヒントを下ろす（`teardown` の `on_screen_drop`。設計書 5 節 7）。下ろすと受け皿 View は
 /// `importantForAutofill` を戻し、仮想構造を返さなくなる。Activity の破棄はプロセスごと終わるので登録しない。
 fn on_screen_drop() {
     drop_hint(&mut tracker(), call_set_hint);
-    pending().take();
 }
 
 /// 片付けを登録表へ登録する（effect の先頭で毎回呼ぶ。2 回目以降は何もしない）。
@@ -262,64 +232,21 @@ fn with_view_class<T>(
     .ok()
 }
 
-/// 状態バッファ（GameTextInput）の今の文字列。`AndroidApp` が無ければ `None`。
+/// `AutofillOtpView.setArmed(Activity, long)` を JNI で呼ぶ。`false` は呼び出し失敗。
 #[cfg(target_os = "android")]
-fn read_buffer() -> Option<String> {
-    Some(
-        fandhe_platform_android::android_app()?
-            .text_input_state()
-            .text,
-    )
-}
-
-/// 状態バッファを `text` にし、カーソルを末尾へ置く。位置は UTF-16 単位（GameTextInput の規約）。
-/// 描画スレッドから呼んでよい（GameActivity が UI スレッドへ渡し、IME の側の文字列も揃える）。
-#[cfg(target_os = "android")]
-fn write_buffer(text: String) {
-    use fandhe_platform_android::{TextInputState, TextSpan};
-    let Some(app) = fandhe_platform_android::android_app() else {
-        return;
-    };
-    let end = text.encode_utf16().count();
-    app.set_text_input_state(TextInputState {
-        text,
-        selection: TextSpan { start: end, end },
-        compose_region: None,
-    });
-}
-
-/// `AutofillOtpView.nativeOnAutofill`（Java 側、UI スレッド）から呼ばれる JNI エクスポート。
-/// 値を置いて次フレームを起こすだけで、書くかは effect の [`fill_autofilled`] が決める。
-/// 空・null・[`CODE_MAX_UNITS`] を超える値は捨てる。値はログに出さない。
-///
-/// # Safety
-/// この関数自体は `unsafe` 操作を含まない。`EnvUnowned::with_env` が JNI アタッチメントの扱い
-/// （`catch_unwind` によるパニックの遮断込み）を担う。`#[no_mangle]` は JNI 命名規約上の固定シンボル名で、
-/// 本クレートは cdylib として 1 つの Android 実行単位にのみリンクされるため他シンボルと衝突しない。
-#[cfg(target_os = "android")]
-#[allow(unsafe_code)]
-#[unsafe(no_mangle)]
-extern "system" fn Java_com_fandhe_platform_AutofillOtpView_nativeOnAutofill<'caller>(
-    mut unowned_env: jni::EnvUnowned<'caller>,
-    _class: jni::objects::JClass<'caller>,
-    generation: jni::sys::jlong,
-    value: jni::objects::JString<'caller>,
-) {
-    let outcome = unowned_env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let code = fandhe_platform_android::read_bounded_string(env, &value, CODE_MAX_UNITS)
-            .and_then(|v| OtpCode::new(v).ok());
-        if let Some(code) = code {
-            *pending() = Some(Pending {
-                generation: generation as u64,
-                code,
-            });
-        }
-        Ok(())
-    });
-    // JVM 境界を越えて panic させない（`with_env` が `catch_unwind` 済み）。
-    let _ = outcome.into_outcome();
-    // 入力が無いと egui が描画せず effect も回らないため次フレームを起こす。
-    fandhe_runtime::request_repaint();
+fn call_set_armed(generation: u64) -> bool {
+    use jni::objects::JValue;
+    with_view_class(|env, activity, class| {
+        let args = [JValue::Object(activity), JValue::Long(generation as i64)];
+        env.call_static_method(
+            class,
+            jni::jni_str!("setArmed"),
+            jni::jni_sig!((android.app.Activity, long) -> ()),
+            &args,
+        )
+        .map(|_| ())
+    })
+    .is_some()
 }
 
 /// `lib.rs` の `cfg(any(target_os = "android", test))` でホストのテストにも載るための形。呼ばれない。
@@ -334,12 +261,9 @@ fn call_set_field(_field: Option<Field>, _generation: u64) -> bool {
 }
 
 #[cfg(not(target_os = "android"))]
-fn read_buffer() -> Option<String> {
-    None
+fn call_set_armed(_generation: u64) -> bool {
+    false
 }
-
-#[cfg(not(target_os = "android"))]
-fn write_buffer(_text: String) {}
 
 #[cfg(test)]
 mod tests {
@@ -450,6 +374,7 @@ mod tests {
             hint: true,
             sent: a,
             generation: 3,
+            armed: 3,
         };
         let mut calls = Vec::new();
         drop_hint(&mut t, |on| {
@@ -463,6 +388,7 @@ mod tests {
                 hint: false,
                 sent: None,
                 generation: 3,
+                armed: 3,
             }
         );
         track(&mut t, a, |_, _| panic!("ヒントの無い画面で欄を送った"));
@@ -483,88 +409,69 @@ mod tests {
         t
     }
 
-    // 失敗メッセージに値を出さないため、assert には固定の文言を付ける。
-
-    /// 欄の値とバッファの両方が空のときだけ書く。埋まっている欄・入力中のバッファは変えない。
+    /// 送った欄にフォーカスがあり、画面の欄の値が空のときだけ、その欄の世代で受ける。
     #[test]
-    fn fills_only_empty_field() {
+    fn arms_only_focused_empty_field() {
         let t = sent_tracker();
         let g = t.generation;
-        assert!(accepts(&t, g, Some(1), "", ""), "空欄に書かなかった");
-        assert!(
-            !accepts(&t, g, Some(1), "9", ""),
-            "入力済みの欄を上書きした"
+        assert_ne!(g, 0);
+        assert_eq!(armed_generation(&t, Some(1), ""), g);
+        assert_eq!(
+            armed_generation(&t, Some(1), "9"),
+            0,
+            "入力済みの欄で受けた"
         );
-        assert!(
-            !accepts(&t, g, Some(1), "", "9"),
-            "入力中のバッファを上書きした"
+        assert_eq!(
+            armed_generation(&t, None, ""),
+            0,
+            "フォーカスが無いのに受けた"
         );
+        assert_eq!(armed_generation(&t, Some(2), ""), 0, "別の欄で受けた");
     }
 
-    /// 送った欄と違う世代の値は捨てる。同じ欄でも出入りすると世代が進む。
+    /// 出入り・ヒントの立て直し・画面の作り直しで世代が進み、前の欄で出た候補の値を受けない。
     #[test]
-    fn drops_other_generation() {
+    fn reentry_or_next_hint_moves_generation() {
         let mut t = sent_tracker();
-        let old = t.generation;
-        assert!(
-            !accepts(&t, old.wrapping_add(1), Some(1), "", ""),
-            "先の世代を受けた"
-        );
-        assert!(
-            !accepts(&t, old.wrapping_sub(1), Some(1), "", ""),
-            "前の世代を受けた"
-        );
+        let g = t.generation;
         track(&mut t, None, |_, _| true);
+        assert_eq!(armed_generation(&t, Some(1), ""), 0, "外れた欄で受けた");
         track(&mut t, FIELD, |_, _| true);
-        assert!(!accepts(&t, old, Some(1), "", ""), "入り直す前の値を受けた");
-        assert!(
-            accepts(&t, t.generation, Some(1), "", ""),
-            "入り直した欄の値を捨てた"
-        );
-    }
+        let reentered = armed_generation(&t, Some(1), "");
+        assert!(reentered != 0 && reentered != g, "入り直す前の世代で受けた");
 
-    /// フォーカスの無い欄・別の欄・ヒントを下ろした後の値は捨てる。
-    #[test]
-    fn drops_unfocused_field() {
-        let mut t = sent_tracker();
-        let g = t.generation;
-        assert!(!accepts(&t, g, None, "", ""), "フォーカスが無いのに書いた");
-        assert!(!accepts(&t, g, Some(2), "", ""), "別の欄に書いた");
         apply_hint(&mut t, false);
-        assert!(
-            !accepts(&t, g, Some(1), "", ""),
-            "ヒントを下ろした後に書いた"
+        assert_eq!(
+            armed_generation(&t, Some(1), ""),
+            0,
+            "ヒントを下ろした後に受けた"
         );
-    }
-
-    /// ヒントの立て直し・画面の作り直しで世代は戻らず、前に受けた値を次の欄で使わない。
-    #[test]
-    fn next_hint_or_screen_does_not_reuse_generation() {
-        let mut t = sent_tracker();
-        let g = t.generation;
-        apply_hint(&mut t, false);
         apply_hint(&mut t, true);
         track(&mut t, FIELD, |_, _| true);
-        assert!(!accepts(&t, g, Some(1), "", ""), "立て直す前の値を受けた");
+        assert!(armed_generation(&t, Some(1), "") > reentered);
 
-        let g = t.generation;
+        let before = t.generation;
         drop_hint(&mut t, |_| Some(RESULT_OK));
         apply_hint(&mut t, true);
         track(&mut t, FIELD, |_, _| true);
-        assert!(!accepts(&t, g, Some(1), "", ""), "前の画面の値を受けた");
+        assert!(armed_generation(&t, Some(1), "") > before);
     }
 
-    /// 画面の破棄で置いた値を捨てる。値は `Debug` に出ない。
+    /// 変わったときだけ受け皿へ渡し、失敗したら次で渡し直す。
     #[test]
-    fn screen_drop_discards_pending_code_and_debug_hides_it() {
-        let code = OtpCode::new("482913".to_string()).expect("空でない");
-        *pending() = Some(Pending {
-            generation: 1,
-            code,
-        });
-        let shown = format!("{:?}", pending());
-        assert!(!shown.contains("482913"), "Debug に値が出た");
-        on_screen_drop();
-        assert!(pending().is_none(), "破棄の後も値が残った");
+    fn arm_sends_only_changes() {
+        let mut t = Tracker::default();
+        let mut sent = Vec::new();
+        for g in [2, 2, 0, 0] {
+            arm(&mut t, g, |g| {
+                sent.push(g);
+                true
+            });
+        }
+        assert_eq!(sent, vec![2, 0]);
+        arm(&mut t, 3, |_| false);
+        assert_eq!(t.armed, 0);
+        arm(&mut t, 3, |_| true);
+        assert_eq!(t.armed, 3);
     }
 }

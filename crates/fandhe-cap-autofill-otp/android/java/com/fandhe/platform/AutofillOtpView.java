@@ -5,7 +5,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Rect;
 import android.os.Build;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.Selection;
 import android.util.SparseArray;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
@@ -16,6 +18,8 @@ import android.view.autofill.AutofillManager;
 import android.view.autofill.AutofillValue;
 import android.widget.EditText;
 
+import com.google.androidgamesdk.gametextinput.InputConnection;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -24,7 +28,7 @@ import java.util.Map;
 // Rust の `src/android.rs` が描画スレッドから static の `setHint` / `setField` を JNI で呼び、View の操作は
 // UI スレッドへ渡す。受け皿は `AutofillOtpLifecycle` が生成時に描画面の兄弟として足し、破棄時に外す。
 // API 25 以下と、描画面が見つからない Activity には足さない（`setHint` は RESULT_UNSUPPORTED）。
-// OS が `autofill` で渡す値は持たずに Rust へ渡し、入力欄へ書くかは Rust が決める。値はログに出さない。
+// OS が `autofill` で渡す値は持たず、UI スレッドで GameTextInput の入力欄が空のときだけ書く。値はログに出さない。
 @TargetApi(Build.VERSION_CODES.O)
 final class AutofillOtpView extends View {
     // 結果コード。SSOT はここで、Rust 側 `android.rs::decode` が同じ値で写像する。
@@ -34,10 +38,16 @@ final class AutofillOtpView extends View {
     private static final int VIRTUAL_ID = 1;
     // androidx の `HintConstants.AUTOFILL_HINT_SMS_OTP` と同じ文字列（androidx.autofill は足さない）。
     private static final String[] HINTS = {"smsOTPCode"};
+    // 受ける値の上限（UTF-16 単位）。超える値は切り詰めずに捨てる。
+    private static final int CODE_MAX_UNITS = 64;
 
     // Activity ごとの受け皿。値の View が Activity を参照するので、`detach` で明示的に外す。
     // 描画スレッドと UI スレッドの両方から引くので同期化する。
     private static final Map<Activity, AutofillOtpView> VIEWS = new HashMap<>();
+
+    private final SurfaceView surface;
+    // 値を受けてよい欄の世代（0 は受けない）。描画スレッドの `setArmed` が書き、UI スレッドの `autofill` が読む。
+    private volatile long armedGeneration;
 
     // 以下は UI スレッド専用。`field` は受け皿 View 基準の px、`fieldGeneration` は Rust が欄ごとに進める世代。
     private boolean hint;
@@ -46,8 +56,9 @@ final class AutofillOtpView extends View {
     private final Rect field = new Rect();
     private long fieldGeneration;
 
-    private AutofillOtpView(Context context) {
+    private AutofillOtpView(Context context, SurfaceView surface) {
         super(context);
+        this.surface = surface;
         setWillNotDraw(true);
         setClickable(false);
         setFocusable(false);
@@ -64,7 +75,7 @@ final class AutofillOtpView extends View {
         if (surface == null || !(surface.getParent() instanceof ViewGroup)) {
             return;
         }
-        AutofillOtpView view = new AutofillOtpView(activity);
+        AutofillOtpView view = new AutofillOtpView(activity, surface);
         // 描画面と同じ位置・大きさにする（矩形を描画面の座標のまま使うため）。後に足すので描画面より手前に来る。
         ((ViewGroup) surface.getParent()).addView(view, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -99,7 +110,7 @@ final class AutofillOtpView extends View {
     }
 
     // JNI（描画スレッド）から。編集中の欄の矩形（受け皿 View 基準の px）。`present = false` は欄から外れた。
-    // `generation` は値と一緒に Rust へ返し、欄が変わった後に届いた値を Rust が捨てるのに使う。
+    // `generation` は候補を出した欄の世代で、`setArmed` の世代と違えば値を捨てる。
     static void setField(Activity activity, boolean present, long generation,
             int left, int top, int width, int height) {
         AutofillOtpView view = get(activity);
@@ -109,8 +120,14 @@ final class AutofillOtpView extends View {
         }
     }
 
-    // 値と、値を受けた欄の世代を Rust の `android.rs` へ渡す（UI スレッドから）。
-    private static native void nativeOnAutofill(long generation, String value);
+    // JNI（描画スレッド）から。Rust が欄のフォーカスと欄の値が空かを見て、受けてよい欄の世代を渡す（0 は受けない）。
+    // UI スレッドへ渡さずにすぐ書く（欄を離れたフレームで、後から届く値を捨てるため）。
+    static void setArmed(Activity activity, long generation) {
+        AutofillOtpView view = get(activity);
+        if (view != null) {
+            view.armedGeneration = generation;
+        }
+    }
 
     private static AutofillOtpView get(Activity activity) {
         synchronized (VIEWS) {
@@ -195,17 +212,38 @@ final class AutofillOtpView extends View {
         return false; // タッチは下の描画面へ渡す。
     }
 
-    // 利用者が候補を選ぶと OS が UI スレッドで呼ぶ。ヒントと欄があるときの文字列の値だけを渡す。
+    // 利用者が候補を選ぶと OS が UI スレッドで呼ぶ。IME の編集も同じ UI スレッドで走るため、入力欄が空かの確認と
+    // 書き込みの間に IME の文字は入らない。egui へは打鍵と同じく入口の差分で届く。
     @Override
     public void autofill(SparseArray<AutofillValue> values) {
-        if (!hint || !hasField) {
+        long armed = armedGeneration;
+        if (!hint || !hasField || armed == 0 || armed != fieldGeneration) {
             return;
         }
         AutofillValue value = values.get(VIRTUAL_ID);
         if (value == null || !value.isText()) {
             return;
         }
-        nativeOnAutofill(fieldGeneration, value.getTextValue().toString());
+        String text = value.getTextValue().toString();
+        InputConnection input = inputConnection();
+        Editable editable = input == null ? null : input.getEditable();
+        if (text.isEmpty() || text.length() > CODE_MAX_UNITS
+                || editable == null || editable.length() != 0) {
+            return;
+        }
+        editable.append(text);
+        Selection.setSelection(editable, editable.length());
+        // `endBatchEdit` が今の文字列を GameActivity（Rust の `text_input_state()`）へ渡す。
+        // `commitText` と `setState` は値をログに出すため使わない。`restartInput` で IME 側の文字列も揃える。
+        input.endBatchEdit();
+        input.restartInput();
+    }
+
+    // GameActivity の描画面が持つ GameTextInput の接続。ソフトキーボードが出ていなければ null。
+    // GameActivity の `onCreateInputConnection(null)` は持っている接続を返すだけで作り直さない。
+    private InputConnection inputConnection() {
+        android.view.inputmethod.InputConnection connection = surface.onCreateInputConnection(null);
+        return connection instanceof InputConnection ? (InputConnection) connection : null;
     }
 
     // ヒントの無い間は `importantForAutofill` で構造ごと外れるが、念のためここでも出さない。

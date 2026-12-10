@@ -81,10 +81,13 @@
    effect は描画スレッドで動き、Java の UI スレッドではないため、View の操作は UI スレッドへ渡す
 4. 自動入力サービスが候補を出すかは OS・サービス・SMS 次第（守らない範囲）
 5. 利用者が候補を選ぶと、OS が受け皿 View の `autofill(SparseArray<AutofillValue>)` を UI スレッドで呼ぶ
-6. 受け皿 View は値を Rust へ渡し、Rust は世代照合とフォーカスの確認の後、`contract::should_fill`
-   （欄が空のときだけ）を満たせば GameTextInput の状態バッファへ書く（`AndroidApp::set_text_input_state`）。
+6. 受け皿 View は値を Rust へ渡さず、`autofill` の中（UI スレッド）で GameTextInput の `InputConnection` の
+   `Editable` が空のときだけ値を足し、`endBatchEdit` で状態バッファへ、`restartInput` で IME へ伝える。
+   IME の編集も同じ UI スレッドで走るため、空の確認と書き込みの間に IME の文字は入らない。
+   欄の照合は Rust が毎フレーム行い、値を受けてよい欄の世代（送った欄にフォーカスがあり、画面の欄の値が
+   `contract::should_fill` を満たす）を受け皿へ渡す。受け皿は候補を出した欄の世代と一致しなければ捨てる。
    egui へは次フレームの差分（`soft_keyboard::keyboard_events`）で、打鍵と同じ形で届く。
-   64 UTF-16 単位を超える値は切り詰めずに捨てる
+   空・64 UTF-16 単位を超える値は切り詰めずに捨てる
 7. `set_one_time_code_hint(false)` または画面の破棄で、`notifyViewExited`・`importantForAutofill` を戻す
 
 ### 5.1 仮想 id と世代
@@ -155,9 +158,8 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
      `android.components` に provider を足す
    - Rust: driver から `android.rs` への分岐、JNI でヒントと enter・exit を渡す、`importantForAutofill` の切り替え。
      `autofill` の値はまだ Rust へ渡さない
-3. 値の受け口: `autofill` から来た値を JNI で受け、世代照合・フォーカスの確認・`contract::should_fill` を通して
-   `set_text_input_state` へ書く
-   - 試験: 値の受け口（空欄だけ埋める・前の世代の仮想 id の値を捨てる）の単体試験。値はログ・`Debug` に出さない
+3. 値の受け口: `autofill` から来た値を、Rust が渡す値を受けてよい世代と照合し、UI スレッドで空の入力欄にだけ書く（5 節 6）
+   - 試験: 値を受けてよい世代（空欄だけ・フォーカスの無い欄と世代違いは受けない）の単体試験。値はログ・`Debug` に出さない
    - 対応表の android セルを実装の結果に合わせて更新する。実機確認は最後にまとめる（#576 の流れ）
 
 ## 9. 未確認（実装 issue の最初に確かめる）
@@ -168,11 +170,9 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
   （`smsOTPCode` の仮想ノードが届く）→ 候補のドロップダウン → 選ぶと受け皿 View の `autofill` に値が届く、まで通った。
   サービスは確かめ用の自前のもの。GameActivity の `InputEnabledSurfaceView` の上でも API 34 で候補まで出た。
   GMS のサービスでは確かめていない（候補が出るかは 10 節の守らない範囲）
-- 確認済み: `autofill` の値は JNI で Rust へ渡し、`set_text_input_state` で書く（5 節 6）。世代照合とフォーカスの
-  確認は Rust にしか無いため、Java 側の `setState` では書かない。エミュレーター API 34 で、描画スレッドの effect から
-  空の状態バッファへ `set_text_input_state` で書くと、次フレームで egui の入力欄に値が出た。続けてソフトキーボードで
-  打つと値の後ろに足され、IME 側の文字列も揃っていた。Java 側の `setState` が `text_input_state()` に反映されるかは
-  確かめていない
+- 確認済み: `autofill` の値は Java 側で `InputConnection` の `Editable` へ足し、`endBatchEdit` で書く（5 節 6）。
+  エミュレーター API 34（games-activity 4.4.0）で、次フレームで egui の入力欄に値が出た。続けてソフトキーボードで
+  打つと値の後ろに足された。`commitText`・`setState` は値を logcat に出すため使わない。この経路では値は出なかった
 - inline suggestions を出すために `EditorInfo.autofillId` を仮想ノードへ合わせられるか（6.1）
 - 同じ仮想 id の exit → enter で、出ている候補が新しい矩形へ動き、選んだ値が同じ id で届くか（5.1 節。AOSP の
   ソースから読んだ動きで、エミュレーターでは未確認）
@@ -185,8 +185,7 @@ OS の `autofill` に届く値は仮想 id にしか結び付かず、どの要�
   （trim・全角半角変換・桁数の切り詰めをしない）空欄にだけ入れること、今の世代の仮想 id に届いた値だけを入れること、値をログ・`Debug` に出さないこと、
   IME と a11y の経路を変えないこと
 - 守らない: 候補が出るか・どの形で出るか（ドロップダウン・キーボード内）、GMS の SMS API、パスワードとユーザー名、
-  複数の入力欄（仮想ノードは 1 つ）、API 25 以下、空の状態バッファを読んでから書くまでの間に IME が確定した文字
-  （値で上書きされる。egui へは差分で揃って届く）
+  複数の入力欄（仮想ノードは 1 つ）、API 25 以下
 
 ## 11. 出典
 
