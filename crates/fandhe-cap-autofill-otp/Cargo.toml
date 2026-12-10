@@ -14,6 +14,11 @@ fandhe-core = { workspace = true }
 fandhe-runtime = { workspace = true }
 thiserror = { workspace = true }
 
+# Android 実装（`android.rs`）は JNI で受け皿 View（`android/java` の `AutofillOtpView`）を呼ぶ。
+[target.'cfg(target_os = "android")'.dependencies]
+fandhe-platform-android = { workspace = true }
+jni = { workspace = true }
+
 # Web 実装（`web.rs`）は DOM 出力の画面の本物の `<input>` に属性を付け、WebOTP（`navigator.credentials.get`）を呼ぶ
 # （#1521 で `fandhe-web-dom` から移した）。effect は `fandhe-platform-web` の `Applier` を受け取る。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -26,6 +31,16 @@ web-sys = { workspace = true, features = ["Window", "Navigator", "CredentialsCon
 # 機能宣言（capability-declaration.md）。権限・usage description・framework は手で足す（cargo fandhe check が検証する）。
 [package.metadata.fandhe]
 id = "autofill-otp"
+
+[package.metadata.fandhe.android]
+java = ["android/java"]
+
+# 受け皿 View を描画面の兄弟として足し外す非公開 provider（`AutofillOtpLifecycle`）。
+[[package.metadata.fandhe.android.components]]
+kind = "provider"
+name = "com.fandhe.platform.AutofillOtpLifecycle"
+exported = false
+attributes = { authorities = "${applicationId}.fandhe.autofill-otp" }
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]

@@ -142,12 +142,13 @@
   エミュレーター API 28・34・36.1 で、フォーカスを持つ `SurfaceView` の兄弟に 4 節の形の View を重ねて呼んだ。
   `SurfaceView` がフォーカスを持ったまま、`onProvideAutofillVirtualStructure` → 自動入力サービスの `onFillRequest`
   （`smsOTPCode` の仮想ノードが届く）→ 候補のドロップダウン → 選ぶと受け皿 View の `autofill` に値が届く、まで通った。
-  サービスは確かめ用の自前のもので、GameActivity の `InputEnabledSurfaceView` と GMS のサービスでは確かめていない
-  （候補が出るかは 10 節の守らない範囲）
+  サービスは確かめ用の自前のもの。GameActivity の `InputEnabledSurfaceView` の上でも API 34 で候補まで出た。
+  GMS のサービスでは確かめていない（候補が出るかは 10 節の守らない範囲）
 - GameTextInput の Java 側 `setState` が Rust の `text_input_state()` に反映されるか。`autofill` の値を Java 側で書くか、
   JNI で Rust へ渡して `set_text_input_state` で書くかをこれで決める
 - inline suggestions を出すために `EditorInfo.autofillId` を仮想ノードへ合わせられるか（6.1）
-- 受け皿 View を足す時点で `mSurfaceView` の親が content に付いているか（`onHostCreated` の順序）
+- 確認済み: `onHostCreated` の時点で `mSurfaceView` は親ごと content に付いている。
+  エミュレーター API 34 で、受け皿 View が `InputEnabledSurfaceView` の兄弟として同じ大きさで付いた
 
 ## 10. 守る範囲と守らない範囲
 
