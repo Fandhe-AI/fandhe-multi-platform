@@ -276,11 +276,22 @@ pub(super) fn extension_signing(
 ) -> Result<(PathBuf, String), Vec<String>> {
     let var = extension_profile_var(bundle_suffix);
     match s.extension_profiles.get(&var) {
-        None => Err(vec![format!("{var} がありません。拡張 {name} の bundle id（本体の bundle id に `.{bundle_suffix}` を足したもの）のプロビジョニングプロファイル（.mobileprovision）のパスを設定してください。種類は本体の FANDHE_IOS_PROVISIONING_PROFILE とそろえます（拡張を入れずには作りません）")]),
-        Some(Profile { plist: None, .. }) => Err(vec![format!("{var} のファイルを読めません。ファイルがあり、`security cms -D -i <ファイル>` で開けるか確かめてください（値は出しません）")]),
-        Some(Profile { path, plist: Some(p) }) => device_entitlements(p, ext_bundle, wanted)
+        None => Err(vec![format!(
+            "{var} がありません。拡張 {name} の bundle id（本体の bundle id に `.{bundle_suffix}` を足したもの）のプロビジョニングプロファイル（.mobileprovision）のパスを設定してください。種類は本体の FANDHE_IOS_PROVISIONING_PROFILE とそろえます（拡張を入れずには作りません）"
+        )]),
+        Some(Profile { plist: None, .. }) => Err(vec![format!(
+            "{var} のファイルを読めません。ファイルがあり、`security cms -D -i <ファイル>` で開けるか確かめてください（値は出しません）"
+        )]),
+        Some(Profile {
+            path,
+            plist: Some(p),
+        }) => device_entitlements(p, ext_bundle, wanted)
             .map(|e| (path.clone(), e))
-            .map_err(|e| e.into_iter().map(|m| format!("{var}（拡張 {name}）: {m}")).collect()),
+            .map_err(|e| {
+                e.into_iter()
+                    .map(|m| format!("{var}（拡張 {name}）: {m}"))
+                    .collect()
+            }),
     }
 }
 
@@ -290,6 +301,7 @@ pub(super) fn extension_signing(
 /// `wanted` のキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にする（Xcode の署名と同じ）。
 /// 宣言した値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく `<Team ID>.`・`bundle` に置き換える。
 /// 宣言した値がプロファイルの許す範囲かは App Group だけ見て止める（ほかは端末の install が止める）。
+/// App Attest の環境は、宣言した値をプロファイルが許さず値が 1 つならその値にする（[`environment`]）。
 /// App Group は gen が `app-group-prefix` から entitlements と Info.plist の `FandheAppGroups` に同じ値で出すため、
 /// entitlements を見れば実行時に引く ID も見たことになる。
 pub fn device_entitlements(
@@ -348,6 +360,12 @@ pub fn device_entitlements(
                         )
                         .replace("$(CFBundleIdentifier)", &esc_xml(bundle))
                     });
+                    let want = match (e.key.as_str(), &p.span, want) {
+                        (APPATTEST_ENV, Some(have), Some(want)) => {
+                            Some(environment(&ents[have.clone()], want))
+                        }
+                        (_, _, want) => want,
+                    };
                     if let (APP_GROUPS, Some(have), Some(want)) = (e.key.as_str(), &p.span, &want) {
                         let have = strings(&ents[have.clone()]);
                         groups.extend(strings(want).into_iter().filter(|g| !have.contains(g)));
@@ -382,6 +400,22 @@ pub fn device_entitlements(
 }
 
 const APP_GROUPS: &str = "com.apple.security.application-groups";
+const APPATTEST_ENV: &str = "com.apple.developer.devicecheck.appattest-environment";
+
+/// App Attest の環境の署名する値（`have` はプロファイルの値の断片、`want` は宣言した値）。
+/// 宣言をプロファイルが許さず、プロファイルの値が `development`・`production` の 1 つだけならその値にする
+/// （App Store 用が production だけを許す場合）。許さない値の署名は端末・提出の検証で拒まれうるため。
+fn environment(have: &str, want: String) -> String {
+    match &strings(have)[..] {
+        [only]
+            if ["development", "production"].contains(&only.as_str())
+                && !strings(&want).contains(only) =>
+        {
+            format!("<string>{only}</string>")
+        }
+        _ => want,
+    }
+}
 
 /// plist の断片に含まれる `<string>` の値（入れ子も含む）。
 fn strings(fragment: &str) -> Vec<String> {

@@ -183,6 +183,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   gen は同じ ID（`app-group-prefix` から作る）を Info.plist の `FandheAppGroups` にも出し、本体・拡張は実行時にそれを引くため、
   entitlements を見れば足ります
   ほかのキーの値はプロファイルの許す範囲かを見ません（端末の install が止めます）
+- App Attest の環境（`com.apple.developer.devicecheck.appattest-environment`）は、宣言の値（development）をプロファイルが許さず、
+  プロファイルの値が `development`・`production` の 1 つだけなら、その値で署名します（App Store 用のプロファイルが production だけを
+  許す場合への備え。実際のプロファイルの形は実機確認で見ます）
 - submit は拡張のプロファイルも App Store 用か（端末の一覧が無いか）を見ます
 
 ### macOS
