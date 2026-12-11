@@ -36,8 +36,9 @@
 
 #### 追加
 
-- feature `game-center` と `fandhe::game_center::platform_game_center()`。`sign_in` は Game Center にサインイン済みかを返し、
-  失敗は `GameCenterError`（未サインイン・アプリの未登録・制限など）で返す。サインイン画面は出さない。iOS 以外は `Unsupported`
+- feature `game-center` と `fandhe::game_center::platform_game_center()`。`sign_in` は Game Center へサインインする。
+  未サインインなら OS のサインイン画面を出し、`SIGN_IN_TIMEOUT`（120 秒）まで利用者の操作を待つ。
+  失敗は `GameCenterError`（未サインイン・アプリの未登録・制限など）で返す。iOS 以外は `Unsupported`
 - 宣言から iOS の `App.entitlements` に `com.apple.developer.game-center` が載る。App ID に Game Center の capability を付けた
   プロファイルで署名する。ランキング・実績は扱わない
 

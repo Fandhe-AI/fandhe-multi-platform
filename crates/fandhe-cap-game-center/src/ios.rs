@@ -49,12 +49,14 @@ struct FlightState {
     phase: Phase,
 }
 
-/// 要求の状態（`contract` の「同時の呼び出しと状態」）。移るのは「待ち → 開始済み → 完了」と、
-/// 待つ呼び出しが全員期限切れになったときの「待ち・開始済み → 期限切れ」だけ。
+/// 要求の状態（`contract` の「同時の呼び出しと状態」）。移るのは「待ち → 開始済み → 完了」、
+/// 画面の表示の間の「開始済み → 表示中 → 開始済み」、全員期限切れの「待ち・開始済み → 期限切れ」だけ。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
     Waiting,
     Started,
+    /// main queue で画面を出している間。期限切れを確定しない。
+    Presenting,
     Done(i32),
     Expired,
 }
@@ -92,11 +94,16 @@ impl Coordinator {
         if is_new {
             start(flight.id);
         }
-        let (mut state, _) = flight
+        let (state, _) = flight
             .done
             .wait_timeout_while(lock(&flight.state), timeout.min(MAX_WAIT), |s| {
                 !matches!(s.phase, Phase::Done(_))
             })
+            .unwrap_or_else(PoisonError::into_inner);
+        // 表示中は期限切れを確定しない。main での表示 1 回が終わるまで待つ（`contract` の「判定と開始」）。
+        let mut state = flight
+            .done
+            .wait_while(state, |s| s.phase == Phase::Presenting)
             .unwrap_or_else(PoisonError::into_inner);
         state.waiters -= 1;
         match state.phase {
@@ -114,7 +121,10 @@ impl Coordinator {
         let mut current = lock(&self.current);
         if let Some(flight) = current.as_ref() {
             let mut state = lock(&flight.state);
-            if matches!(state.phase, Phase::Waiting | Phase::Started) {
+            if matches!(
+                state.phase,
+                Phase::Waiting | Phase::Started | Phase::Presenting
+            ) {
                 state.waiters += 1;
                 return (Arc::clone(flight), false);
             }
@@ -131,7 +141,7 @@ impl Coordinator {
         (flight, true)
     }
 
-    /// 要求 `id` の状態を同じロックの中で `f` に渡す。古い id は `false`。
+    /// 要求 `id` の状態を同じロックの中で `f` に渡す。古い id は `false`。移したら待つ側を起こす。
     fn with_phase(&self, id: u64, f: impl FnOnce(&mut Phase) -> bool) -> bool {
         let current = lock(&self.current);
         let Some(flight) = current.as_ref().filter(|f| f.id == id) else {
@@ -139,7 +149,7 @@ impl Coordinator {
         };
         let mut state = lock(&flight.state);
         let moved = f(&mut state.phase);
-        if matches!(state.phase, Phase::Done(_)) {
+        if moved {
             flight.done.notify_all();
         }
         moved
@@ -156,10 +166,38 @@ impl Coordinator {
         })
     }
 
-    /// 「開始済み → 完了」。それ以外（期限切れ・完了済み・古い id）の結果は捨てる。
+    /// 「開始済み → 表示中」へ移せたときだけ真。`.m` は真のときだけ画面を出し、出した後に [`Self::end_present`] を呼ぶ。
+    /// main thread 以外は偽（UIKit の表示は main queue だけ）。
+    pub(crate) fn try_present(&self, id: u64, on_main_thread: bool) -> bool {
+        on_main_thread
+            && self.with_phase(id, |p| {
+                let ok = *p == Phase::Started;
+                if ok {
+                    *p = Phase::Presenting;
+                }
+                ok
+            })
+    }
+
+    /// 表示を終えた。出せたら「開始済み」へ戻して OS の結果を待ち、出せなかったら未サインインで確定する。
+    pub(crate) fn end_present(&self, id: u64, presented: bool) {
+        self.with_phase(id, |p| {
+            let ok = *p == Phase::Presenting;
+            if ok {
+                *p = if presented {
+                    Phase::Started
+                } else {
+                    Phase::Done(CODE_NOT_SIGNED_IN)
+                };
+            }
+            ok
+        });
+    }
+
+    /// 「開始済み・表示中 → 完了」。それ以外（期限切れ・完了済み・古い id）の結果は捨てる。
     pub(crate) fn finish(&self, id: u64, code: i32) {
         self.with_phase(id, |p| {
-            let ok = *p == Phase::Started;
+            let ok = matches!(*p, Phase::Started | Phase::Presenting);
             if ok {
                 *p = Phase::Done(code);
             }
@@ -194,6 +232,26 @@ mod ffi {
 #[unsafe(no_mangle)]
 extern "C" fn fandhe_rust_game_center_try_begin(request_id: u64) -> bool {
     COORDINATOR.try_begin(request_id)
+}
+
+/// `.m` が画面を出す直前に呼ぶ受け口（main queue 上）。main thread 以外からは偽。
+#[cfg(target_os = "ios")]
+#[allow(unsafe_code)]
+// SAFETY: 記号名は `fandhe_rust_game_center_` 接頭辞でこの crate にだけ定義し、ほかの記号と衝突しない。
+// C ABI の引数・戻り値は値型だけでポインタを受けず、中身はロックを短く取るだけで panic しない。
+#[unsafe(no_mangle)]
+extern "C" fn fandhe_rust_game_center_try_present(request_id: u64) -> bool {
+    COORDINATOR.try_present(request_id, fandhe_platform_apple::is_main_thread())
+}
+
+/// `.m` が画面を出し終えた（`presented` は出せたか）ときの受け口（main queue 上）。
+#[cfg(target_os = "ios")]
+#[allow(unsafe_code)]
+// SAFETY: 記号名は `fandhe_rust_game_center_` 接頭辞でこの crate にだけ定義し、ほかの記号と衝突しない。
+// C ABI の引数・戻り値は値型だけでポインタを受けず、中身はロックを短く取るだけで panic しない。
+#[unsafe(no_mangle)]
+extern "C" fn fandhe_rust_game_center_end_present(request_id: u64, presented: bool) {
+    COORDINATOR.end_present(request_id, presented);
 }
 
 /// `.m` が結果を確定したときの受け口（`authenticateHandler` から。main 以外のスレッドもある）。待つ側は `Condvar` で起きる。
@@ -290,7 +348,7 @@ mod tests {
 
     #[test]
     fn os_result_before_deadline_is_returned_as_is() {
-        // 未サインイン（OS が画面を渡した）・非対応は、期限を待たずにその結果で確定する。
+        // 未サインイン（閉じた・拒否）・非対応は、期限を待たずにその結果で確定する。
         for (code, want) in [
             (CODE_NOT_SIGNED_IN, GameCenterError::NotSignedIn),
             (1, GameCenterError::Unsupported),
@@ -376,5 +434,111 @@ mod tests {
         assert!(c.try_begin(id));
         c.finish(id, 0);
         assert_eq!(worker.join().expect("worker"), 0);
+    }
+
+    fn phase(c: &Coordinator) -> Option<Phase> {
+        lock(&c.current).as_ref().map(|f| lock(&f.state).phase)
+    }
+
+    #[test]
+    fn expired_request_is_never_presented() {
+        let c = Coordinator::new();
+        let mut started = None;
+        let got = c.sign_in(Duration::ZERO, false, |id| {
+            assert!(c.try_begin(id));
+            started = Some(id);
+        });
+        assert_eq!(got, CODE_NOT_SIGNED_IN);
+        // `NotSignedIn` を返した後に main へ積んだ表示が走っても、画面は出さない。
+        assert!(!c.try_present(started.expect("開始済み"), true));
+        assert_eq!(phase(&c), Some(Phase::Expired));
+    }
+
+    #[test]
+    fn expiry_is_not_confirmed_while_presenting() {
+        let c = Arc::new(Coordinator::new());
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // 期限 0 で、開始と表示を済ませたまま main が表示を終えていない状態にする。
+        let got = c.sign_in(Duration::ZERO, false, |id| {
+            assert!(c.try_begin(id));
+            assert!(c.try_present(id, true));
+            let (c, ended) = (Arc::clone(&c), Arc::clone(&ended));
+            thread::spawn(move || {
+                ended.store(true, Ordering::SeqCst);
+                c.end_present(id, true);
+            });
+        });
+        assert!(
+            ended.load(Ordering::SeqCst),
+            "表示を終える前に期限切れを返した"
+        );
+        assert_eq!(got, CODE_NOT_SIGNED_IN);
+        assert_eq!(phase(&c), Some(Phase::Expired));
+    }
+
+    #[test]
+    fn presentation_happens_only_on_main_thread() {
+        let c = Coordinator::new();
+        c.sign_in(Duration::ZERO, false, |id| {
+            assert!(c.try_begin(id));
+            assert!(!c.try_present(id, false), "main 以外では出さない");
+            assert!(c.try_present(id, true));
+            assert!(!c.try_present(id, true), "表示は 1 回だけ");
+            c.end_present(id, true);
+        });
+    }
+
+    #[cfg(target_os = "ios")]
+    #[test]
+    fn handler_thread_is_not_main_on_ios() {
+        // 試験はワーカースレッドで走る。main 以外から来た handler の表示判定が偽になることを実機の判定で確かめる。
+        let c = Coordinator::new();
+        c.sign_in(Duration::ZERO, false, |id| {
+            assert!(c.try_begin(id));
+            assert!(!c.try_present(id, fandhe_platform_apple::is_main_thread()));
+        });
+    }
+
+    #[test]
+    fn concurrent_calls_share_one_presentation_and_its_result() {
+        let c = Arc::new(Coordinator::new());
+        let first = spawn_call(&c, Duration::from_secs(30));
+        wait_until("1 人目が待つ", || waiters(&c) == 1);
+        let id = current_id(&c);
+        assert!(c.try_begin(id));
+        assert!(c.try_present(id, true));
+        let second = spawn_call(&c, Duration::from_secs(30));
+        wait_until("2 人目が表示中の要求を待つ", || {
+            waiters(&c) == 2
+        });
+        assert!(!c.try_present(id, true), "表示中にもう 1 枚出さない");
+        c.end_present(id, true);
+        c.finish(id, 0);
+        assert_eq!(first.join().expect("1 人目"), 0);
+        assert_eq!(second.join().expect("2 人目"), 0);
+    }
+
+    #[test]
+    fn result_during_presentation_is_kept() {
+        let c = Coordinator::new();
+        let got = c.sign_in(Duration::from_secs(30), false, |id| {
+            assert!(c.try_begin(id));
+            assert!(c.try_present(id, true));
+            c.finish(id, 0);
+            c.end_present(id, true);
+        });
+        assert_eq!(got, 0);
+    }
+
+    #[test]
+    fn no_place_to_present_is_not_signed_in_without_waiting() {
+        let c = Coordinator::new();
+        let got = c.sign_in(Duration::from_secs(30), false, |id| {
+            assert!(c.try_begin(id));
+            assert!(c.try_present(id, true));
+            c.end_present(id, false);
+        });
+        assert_eq!(got, CODE_NOT_SIGNED_IN);
+        assert_eq!(phase(&c), Some(Phase::Done(CODE_NOT_SIGNED_IN)));
     }
 }
