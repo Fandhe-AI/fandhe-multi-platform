@@ -1,15 +1,16 @@
 //! 端末・アプリの真正性証明の抽象（対応表 `docs/device/capabilities/app-attest.json`）。
 //!
 //! 扱う範囲は「乱数の challenge を結び付けた証明データ（[`Proof`]）を 1 回取得し、種類とサイズだけを
-//! 表示する」こと。Android は要求ごとに鍵を作って消し、常に Key Attestation の証明書チェーンを返す。
+//! 表示する」こと。Android は要求ごとに鍵を作って消し、常に Key Attestation の証明書チェーンを返す
+//! （`AndroidKeyStore` の `setAttestationChallenge`、API 24 以上、GMS 不要）。iOS は App Attest
+//! （`DCAppAttestService`）で 1 インストールに鍵を 1 つ持ち、最初の要求で attestation、以後は assertion を返す。
 //! 証明データの検証・信頼の判断・サーバーとの通信は扱わない
-//! （判断はサーバーの責務で、端末上では根や security level を解釈しない）。対象は Android のみ
-//! （`AndroidKeyStore` の `setAttestationChallenge`、API 24 以上、GMS 不要）。iOS は有料の開発者登録が
-//! 切れているため deferred、macOS・Windows・Web は no。それ以外は `Unsupported` 固定。
+//! （判断はサーバーの責務で、端末上では根や security level を解釈しない）。Android・iOS 以外は
+//! `Unsupported` 固定（macOS・Windows・Web は対応表で no）。
 //! 一発呼び出し型の同期 API で、呼び出し側（この crate の effect ドライバ（`driver`））は UI を止めない
 //! ようワーカースレッドから呼ぶ。
 //!
-//! challenge の乱数は本クレートでは作らない。OS 層の CSPRNG（Android は Java の `SecureRandom`）を
+//! challenge の乱数は本クレートでは作らない。OS 層の CSPRNG（Android は Java の `SecureRandom`、iOS は `arc4random_buf`）を
 //! [`AppAttest::fill_random`] 越しに使う（新しい依存は足さない）。
 //!
 //! # 契約
@@ -18,43 +19,44 @@
 //!   上限超過は成功にしない。上限は切り詰めず失敗にする
 //! - **鍵を捨てる約束**: 結果の鍵をサーバーが登録していない・拒んだ、または attestation をサーバーへ
 //!   送れなかったときは、呼び出し側がその [`KeyNumber`] で [`AppAttest::discard_key`] を呼ぶ
-//! - **失敗の区別**（写像表。iOS は deferred のため再開時の指針）:
+//! - **失敗の区別**（写像表。iOS 欄は `docs/architecture/app-attest-ios.md` の 6 節）:
 //!
-//! | 状況 | Android | iOS（deferred） | 返す値 |
+//! | 状況 | Android | iOS | 返す値 |
 //! | --- | --- | --- | --- |
-//! | 非対応（API 24 未満・Android 以外） | `Build.VERSION` | `featureUnsupported` | `Unsupported` |
+//! | 非対応 | API 24 未満・Android 以外 | `isSupported` が `false`・`featureUnsupported` | `Unsupported` |
 //! | challenge が不正 | — | `invalidInput` | `InvalidInput`（[`validate_challenge`]） |
-//! | 鍵ストアの失敗 | 鍵の生成・取得の例外 | `invalidKey` | `Internal(`[`KEYSTORE`]`)` |
-//! | 空のチェーン | チェーンが無い・空 | — | `Internal(`[`EMPTY`]`)` |
-//! | 上限超過 | 件数・合計バイト超過 | — | `Internal(`[`TOO_LARGE`]`)` |
-//! | 期限切れ | Rust の期限 | Rust の期限 | `Internal(`[`TIMEOUT`]`)` |
-//! | `serverUnavailable` | — | `DCError.serverUnavailable` | `Internal(`[`SERVER_UNAVAILABLE`]`)`。同じ鍵・同じ hash での再試行が公式の指示だが、本範囲では鍵を持ち越さないため再試行しない |
-//! | それ以外 | 他の例外 | 他のエラー | `Internal("app_attest")` |
+//! | 鍵ストアの失敗 | 鍵の生成・取得の例外 | `invalidKey`・keyId の保存が読めない・結果の鍵が捨てられた | `Internal(`[`KEYSTORE`]`)` |
+//! | 鍵を作る回数の上限 | — | 1 プロセスで 2 回を超える | `Internal(`[`KEY_LIMIT`]`)` |
+//! | 空の結果 | チェーンが無い・空 | 空の attestation・assertion | `Internal(`[`EMPTY`]`)` |
+//! | 上限超過 | 件数・合計バイト超過 | 合計バイト超過 | `Internal(`[`TOO_LARGE`]`)` |
+//! | 期限切れ | Rust の期限 | Rust の期限（実行中の操作の待ちを含む） | `Internal(`[`TIMEOUT`]`)` |
+//! | `serverUnavailable` | — | `DCError.serverUnavailable`（鍵を残し、次の要求で同じ鍵を attest し直す） | `Internal(`[`SERVER_UNAVAILABLE`]`)` |
+//! | それ以外 | 他の例外 | 他のエラー（`unknownSystemFailure`・keyId を受け取れない を含む） | `Internal("app_attest")` |
 //!
 //! - **三値**（契約表 10）: 利用者の取り消し操作が無いため成功 / 失敗の 2 値
-//! - **期限**（契約表 3）: 期限は Rust のドライバだけが持つ（[`ATTEST_DEADLINE`]）。起点は要求を
-//!   観測した時の `Instant`（単調時計）。期限後に届いた成功は捨てる。期限後も OS の鍵生成は
-//!   走り切るが、実装側は finally で鍵を消す
+//! - **期限**（契約表 3）: 期限は Rust が持ち（[`ATTEST_DEADLINE`]）、OS 層には渡さない。起点は要求を
+//!   観測した時の `Instant`（単調時計）。期限後に届いた成功は捨てる。期限後も OS の操作は
+//!   走り切る。Android は finally で鍵を消し、iOS は完了を状態に反映する（渡せなかった attestation の鍵は捨てる）
 //! - **並行性**（契約表 2）: 世代は画面が要求ごとに進め、完了は「処理中かつ同じ世代」のときだけ
 //!   適用する。処理中の再押下は無視する
 //! - **ライフサイクル**（契約表 1）: Android は Activity 再生成でドライバの記録を捨てる。全 OS で画面（`ProxyApp`）を離れたときも捨てる
-//! - **資源の解放**（契約表 9）: Android は鍵を要求ごとに一意な名前で作り、成功・失敗・期限切れの全経路で消す
+//! - **資源の解放**（契約表 9）: Android は鍵を要求ごとに一意な名前で作り、成功・失敗・期限切れの全経路で消す。
+//!   iOS は鍵を消す API が無いため、作る回数を 1 プロセスで 2 回までに抑える
 //! - **秘密値**（契約表 8）: challenge・証明データ・鍵名・keyId をログ・画面・`Debug` に出さない
 //!
 //! # 守る範囲と守らない範囲（契約表 11）
 //!
-//! 守る範囲: 1 プロセス内での要求と完了の順序、嘘の成功の禁止、鍵エントリの解放、秘密値の非表示。
+//! 守る範囲: 1 プロセス内での要求と完了の順序、嘘の成功の禁止、鍵エントリの解放（Android）、秘密値の非表示。
 //! 守らない範囲: 取得した証明の信頼性（判断はサーバーの責務）、証明データの検証、
-//! OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。
+//! OS ごとの所要時間の差、期限後も OS の操作が走り切ること、複数プロセス。
 //! 画面には「取得した（サーバーで検証するまで未確定）」とだけ出し、「正規」「改ざんなし」とは出さない。
 //!
-//! # iOS（設計のみ、未実装）
+//! # iOS
 //!
 //! iOS は上の「要求ごとに鍵を作って消す」形を取らない。App Attest の鍵は消す API が無く、1 つの鍵で
-//! attestation を 1 回しか取れないため、1 インストールに鍵を 1 つ持ち、最初の要求で attestation、以後は
-//! assertion を返す。keyId の保存先・状態遷移・期限と同時の要求（実行中は次の OS の操作を始めない、
-//! 渡せなかった attestation の鍵は捨てる）・写像・型の変更・実装の分け方は
-//! `docs/architecture/app-attest-ios.md` に従う。実装までは上の写像表の iOS 欄より同文書の 6 節を正とする。
+//! attestation を 1 回しか取れないため、鍵を 1 つ持ち続ける。keyId の保存先・状態遷移・期限と同時の要求
+//! （実行中は次の OS の操作を始めない、渡せなかった attestation の鍵は捨てる）は
+//! `docs/architecture/app-attest-ios.md` に従う。宣言は DeviceCheck と entitlement `appattest-environment`。
 
 use std::fmt;
 use std::time::Duration;
@@ -72,17 +74,17 @@ pub const MAX_CERTS: usize = 10;
 /// 証明書チェーン全体の最大バイト数。仮の値。
 pub const MAX_TOTAL_BYTES: usize = 64 * 1024;
 
-/// 空のチェーン、または 0 バイトの証明書を含むときの `Internal` の識別子（SSOT）。
+/// 空のチェーン・0 バイトの証明書・空の assertion のときの `Internal` の識別子（SSOT）。
 pub const EMPTY: &str = "app_attest empty";
-/// 鍵の生成・取得に失敗したときの `Internal` の識別子（SSOT）。
+/// 鍵の生成・取得に失敗した（iOS は keyId の保存が読めない・鍵が捨てられたを含む）ときの `Internal` の識別子（SSOT）。
 pub const KEYSTORE: &str = "app_attest keystore";
 /// 期限切れのときの `Internal` の識別子（SSOT）。
 pub const TIMEOUT: &str = "app_attest timeout";
 /// 上限超過のときの `Internal` の識別子（SSOT）。
 pub const TOO_LARGE: &str = "app_attest too_large";
-/// iOS 再開時の `DCError.serverUnavailable` 用の `Internal` の識別子（SSOT。現状どの実装も返さない）。
+/// iOS の `DCError.serverUnavailable` のときの `Internal` の識別子（SSOT）。
 pub const SERVER_UNAVAILABLE: &str = "app_attest server_unavailable";
-/// 1 プロセスで鍵を作る回数の上限に達したときの `Internal` の識別子（SSOT。iOS 用で、現状どの実装も返さない）。
+/// 1 プロセスで鍵を作る回数の上限に達したときの `Internal` の識別子（SSOT。iOS だけが返す）。
 pub const KEY_LIMIT: &str = "app_attest key_limit";
 
 /// 検査済みの challenge。`Debug` は値を伏せる（契約表 8）。
@@ -219,7 +221,8 @@ pub trait AppAttest: Send + Sync {
     fn fill_random(&self, buf: &mut [u8]) -> Result<(), AppAttestError>;
 
     /// `challenge` を結び付けた証明データと、それを作った鍵の番号を返す。
-    /// `remaining` は期限までの残り時間。
+    /// `remaining` は期限までの残り時間。iOS は残りが [`ATTEST_DEADLINE`] の半分未満なら `attestKey` を始めず
+    /// `Internal(`[`TIMEOUT`]`)` を返す（鍵は生成済みのまま次の要求へ回す）。
     fn attest(
         &self,
         challenge: &Challenge,
@@ -235,7 +238,7 @@ pub trait AppAttest: Send + Sync {
     fn discard_current_key(&self);
 }
 
-/// Android 以外の OS のフォールバック。ダミーの成功実装へは倒さない。
+/// Android・iOS 以外の OS のフォールバック。ダミーの成功実装へは倒さない。
 pub struct UnsupportedAppAttest;
 
 impl AppAttest for UnsupportedAppAttest {

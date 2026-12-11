@@ -4097,6 +4097,28 @@ fn device_entitlements_follow_the_profile() {
         out.contains("<string>group.com.example.app</string>"),
         "{out}"
     );
+    // App Attest の環境は、プロファイルが宣言の値を許せば宣言の値、値が 1 つで違えばプロファイルの値。
+    let key = "com.apple.developer.devicecheck.appattest-environment";
+    let wanted =
+        format!("<plist><dict><key>{key}</key><string>development</string></dict></plist>");
+    for (have, signed) in [
+        (
+            "<array><string>development</string><string>production</string></array>",
+            "development",
+        ),
+        ("<string>production</string>", "production"),
+        ("<array><string>production</string></array>", "production"),
+        ("<string>*</string>", "development"),
+    ] {
+        let profile = profile_plist("T.*", &format!("\t\t<key>{key}</key>\n\t\t{have}\n"));
+        let out = device_entitlements(&profile, b, Some(&wanted)).expect("通る");
+        assert!(
+            out.contains(&format!(
+                "<key>{key}</key>\n\t\t<string>{signed}</string>\n"
+            )),
+            "{have}: {out}"
+        );
+    }
     // 入れ子の dict の中の同名キーは数えない。Entitlements が無ければ止める。
     let nested =
         "<plist><dict><key>Other</key><dict><key>Entitlements</key><dict/></dict></dict></plist>";

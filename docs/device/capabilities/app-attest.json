@@ -7,7 +7,10 @@
   "bundle": "request-response",
   "platforms": {
     "ios": {
-      "status": "possible",
+      "status": "done",
+      "detail": "できている（iOS 実機確認待ち）",
+      "implStatus": "iOS 実機確認待ち（#674）",
+      "impl": "crates/fandhe-cap-app-attest/ios/fandhe_ios_app_attest.m + crates/fandhe-cap-app-attest/src/ios.rs + crates/fandhe-cap-app-attest/src/ios_key.rs + crates/fandhe-cap-app-attest/src/driver.rs + crates/fandhe-core/src/screens/app_attest_show.rs + crates/fandhe-cap-app-attest/src/contract.rs、設計 docs/architecture/app-attest-ios.md",
       "api": "DeviceCheck `DCAppAttestService`（鍵生成・attestation・assertion）。能力判定は `isSupported`",
       "url": [
         "https://developer.apple.com/documentation/devicecheck/dcappattestservice",
@@ -15,8 +18,7 @@
         "https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.devicecheck.appattest-environment",
         "https://developer.apple.com/help/account/reference/supported-capabilities-ios/"
       ],
-      "note": "未実装。App Attest の capability は有料の Apple Developer Program だけで、無料の Personal Team の一覧に無い。Developer サイトに登録した App ID も要る。シミュレータでは使えない。エラーは `DCError`（`featureUnsupported`・`invalidInput`・`invalidKey`・`serverUnavailable`・`unknownSystemFailure`）で、`serverUnavailable` だけ同じ鍵・同じ hash での再試行が公式の指示。attestation は改ざんされたアプリが結果を偽れるため、サーバーで検証する前提",
-      "deferred": "App Attest の capability が有料の Apple Developer Program 限定で、登録が期限切れのため保留。ベンダーの個別審査は不要で、登録を再開すれば着手できる。entitlement を省いた無料の Personal Team で attestation が通るかは公式情報になく未確認"
+      "note": "実装済み。1 インストールに鍵を 1 つ持ち、最初の要求で `generateKey` と `attestKey` の attestation、以後は同じ鍵の `generateAssertion` の assertion を返す（attest 済みの鍵へ `attestKey` を呼ばない）。clientDataHash は challenge の SHA-256。keyId はアプリのコンテナの Application Support の下のファイル 1 つに保存し（原子的な書き込み・`CompleteUntilFirstUserAuthentication`・バックアップから除外）、保存が読めないときは鍵を作らずに `Internal(KEYSTORE)`。OS の操作は期限（30 秒）で手放さず、実行中は次の操作を始めない。期限後に届いた attestation は渡さず鍵を捨てる。鍵を作るのは 1 プロセスで 2 回まで（超えたら `Internal(KEY_LIMIT)`）、`attestKey` は残り時間が期限の半分以上のときだけ始める。`serverUnavailable` は鍵を残して `Internal(SERVER_UNAVAILABLE)`、assertion の `invalidKey` は鍵を捨てて `Internal(KEYSTORE)`。結果に鍵の番号を付け、サーバーが鍵を拒んだときは呼び出し側が `discard_key` で捨てる。keyId・challenge・証明データはログ・画面に出さない。宣言は framework `DeviceCheck` と entitlement `com.apple.developer.devicecheck.appattest-environment`（development 固定。TestFlight・App Store・Enterprise の配布版は値によらず本番の環境を使い、プロファイルが production だけを許すときは署名でその値にする）。App ID に App Attest の capability を付けたプロファイルが要る（有料の Apple Developer Program）。シミュレータは `isSupported` が `false` のため、`Unsupported` を返して鍵の操作を呼ばない経路と、keyId の保存の読み書きだけを確かめた。attestation・assertion の受理は実機で未確認（#674）。守らない範囲: サーバー側の検証、利用者アカウントごとの鍵、App Clip・拡張との鍵の共有、`attestKey` の流量の制限への対処、再起動をまたいだ鍵を作る回数"
     },
     "android": {
       "status": "done",
@@ -25,7 +27,7 @@
         "https://developer.android.com/privacy-and-security/security-key-attestation",
         "https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#setAttestationChallenge(byte[])"
       ],
-      "note": "実装済み（#678）。範囲は、要求ごとに EC P-256 鍵を AndroidKeyStore に作り、32 バイトの challenge を結び付けた Key Attestation の証明書チェーンを 1 回取得し、件数とバイト数だけを画面に出すこと。失敗は鍵ストアの失敗・空のチェーンまたは 0 バイトの証明書・件数または合計バイトの超過・期限切れを分けて表示し、成功に畳まない。期限は 30 秒で、単調時計で確かめ、期限後に届いた成功は捨てる。鍵は成功・失敗・期限切れの全経路で削除し、前回プロセスが残した鍵はプロセス内の初回の要求で掃除する。Activity を作り直したときは保留中の要求を Rust 側で破棄し、古い結果が新しい要求を消費しない。alias・challenge・証明データはログにも画面にも出さない。守らない範囲: 取得できた証明の信頼性（判断はサーバーの責務）、StrongBox の不使用、端末ごとの所要時間、期限後も鍵生成が走り切ること、複数プロセス間。【推測】実機で見る点: API 24・25 の証明に非対応の端末で例外になるか信頼できない根のチェーンが返るか、所要時間が 30 秒に収まるか、チェーンの件数とサイズが仮上限（10 件・64 KiB）に収まるか。いずれも Android 実機の目視（#674）で確かめる。元の前提: minSdk 24 から全域で使え、API レベルの分岐は要らない。challenge は最大 128 バイト。安全なハードウェアが無い・証明に非対応の端末では、失敗ではなく信頼できない証明書を根とするチェーンが返る。公式は同じ端末上での検証を禁じ、信頼できる別のサーバーで根・失効・アプリ id を確かめる前提。Play Integrity（`com.google.android.play:integrity`）は採らない: 推移依存に `play-services-basement`・`play-services-tasks` を持ち（POM で確認）GMS 依存になる（GMS が無い・使えない端末で `Unsupported` とする条件なら許す方針になったが、本セルは見直していない）、Google Cloud プロジェクトが要る、判定の復号をクライアントでできない、Play 経由の配布が前提（Play 以外は `UNLICENSED`）。Key Attestation は「鍵が端末のどこにあり、どのアプリが作ったか」の証明で、Play Integrity の「Play から入れた正規アプリか」とは粒度が違う",
+      "note": "実装済み（#678）。範囲は、要求ごとに EC P-256 鍵を AndroidKeyStore に作り、32 バイトの challenge を結び付けた Key Attestation の証明書チェーンを 1 回取得し、種類とバイト数だけを画面に出すこと。失敗は鍵ストアの失敗・空のチェーンまたは 0 バイトの証明書・件数または合計バイトの超過・期限切れを分けて表示し、成功に畳まない。期限は 30 秒で、単調時計で確かめ、期限後に届いた成功は捨てる。鍵は成功・失敗・期限切れの全経路で削除し、前回プロセスが残した鍵はプロセス内の初回の要求で掃除する。Activity を作り直したときは保留中の要求を Rust 側で破棄し、古い結果が新しい要求を消費しない。alias・challenge・証明データはログにも画面にも出さない。守らない範囲: 取得できた証明の信頼性（判断はサーバーの責務）、StrongBox の不使用、端末ごとの所要時間、期限後も鍵生成が走り切ること、複数プロセス間。【推測】実機で見る点: API 24・25 の証明に非対応の端末で例外になるか信頼できない根のチェーンが返るか、所要時間が 30 秒に収まるか、チェーンの件数とサイズが仮上限（10 件・64 KiB）に収まるか。いずれも Android 実機の目視（#674）で確かめる。元の前提: minSdk 24 から全域で使え、API レベルの分岐は要らない。challenge は最大 128 バイト。安全なハードウェアが無い・証明に非対応の端末では、失敗ではなく信頼できない証明書を根とするチェーンが返る。公式は同じ端末上での検証を禁じ、信頼できる別のサーバーで根・失効・アプリ id を確かめる前提。Play Integrity（`com.google.android.play:integrity`）は採らない: 推移依存に `play-services-basement`・`play-services-tasks` を持ち（POM で確認）GMS 依存になる（GMS が無い・使えない端末で `Unsupported` とする条件なら許す方針になったが、本セルは見直していない）、Google Cloud プロジェクトが要る、判定の復号をクライアントでできない、Play 経由の配布が前提（Play 以外は `UNLICENSED`）。Key Attestation は「鍵が端末のどこにあり、どのアプリが作ったか」の証明で、Play Integrity の「Play から入れた正規アプリか」とは粒度が違う",
       "detail": "できている（Android 実機確認待ち）",
       "implStatus": "Android 実機確認待ち（#674）",
       "impl": "crates/fandhe-cap-app-attest/src/android.rs + crates/fandhe-cap-app-attest/android/java/com/fandhe/platform/AppAttestHelper.java + crates/fandhe-cap-app-attest/src/driver.rs + crates/fandhe-core/src/screens/app_attest_show.rs + crates/fandhe-cap-app-attest/src/contract.rs、Issue #678"
@@ -52,5 +54,5 @@
       "note": "Web に相当する API はない（Digital Credentials API は MDN の URL が 404 で確認できず）"
     }
   },
-  "note": "今回の範囲: 呼び出し側が渡した challenge（最大 128 バイト）で鍵を作り、OS が出した証明データ（Android は X.509 証明書チェーン）を中身を解釈せずに返し、取得できた・失敗・非対応を画面に出す。画面は件数とバイト数だけを出し、証明データ・challenge・鍵名は出さない。鍵は 1 回の要求で作って消す。Android のみ実装対象で、iOS は有料の開発者登録が切れているため保留（deferred）、macOS は `isSupported` が false のため no、Windows・Web は no。守る範囲: 1 プロセス内の要求と完了の順序、失敗・0 件・非対応を成功にしないこと、鍵エントリの解放、秘密値をログ・画面に出さないこと。守らない範囲: 取得できた証明の信頼性（ソフトウェア実装の証明や根が Google でないチェーンでも「取得」と出る。判断はサーバーの責務）、証明データの検証（端末上では行わない）、assertion・鍵の持ち越し、OS ごとの所要時間の差、期限後も OS の鍵生成が走り切ること、複数プロセス。"
+  "note": "今回の範囲: 呼び出し側が渡した challenge（最大 128 バイト）を結び付けた証明データ（Android は X.509 証明書チェーン、iOS は attestation object か assertion object）を中身を解釈せずに返し、取得できた・失敗・非対応を画面に出す。画面は種類とバイト数だけを出し、証明データ・challenge・鍵名・keyId は出さない。Android は鍵を要求ごとに作って消す。iOS は 1 インストールに鍵を 1 つ持ち、最初の要求で attestation、以後は assertion を返す（設計は docs/architecture/app-attest-ios.md）。macOS は `isSupported` が false のため no、Windows・Web は no。守る範囲: 1 プロセス内の要求と完了の順序、失敗・0 件・非対応を成功にしないこと、鍵エントリの解放（Android）と鍵を作る回数の上限（iOS）、秘密値をログ・画面に出さないこと。守らない範囲: 取得できた証明の信頼性（ソフトウェア実装の証明や根が Google でないチェーンでも「取得」と出る。判断はサーバーの責務）、証明データの検証（端末上では行わない）、OS ごとの所要時間の差、期限後も OS の操作が走り切ること、複数プロセス。"
 }

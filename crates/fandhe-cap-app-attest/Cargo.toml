@@ -29,6 +29,12 @@ id = "app-attest"
 [package.metadata.fandhe.android]
 java = ["android/java"]
 
+# App ID に App Attest の capability を付けたプロファイルで署名する（有料の Apple Developer Program）。
+# 環境は development 固定（Xcode の既定と同じ）。配布版は値によらず production を使う（app-attest-ios.md 9 節）。
+[package.metadata.fandhe.ios]
+frameworks = ["DeviceCheck"]
+entitlements = { "com.apple.developer.devicecheck.appattest-environment" = "development" }
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
