@@ -8,7 +8,7 @@
 //! # OS 別の分担
 //!
 //! - Android: `android`（`AndroidKeyStore` の Key Attestation）
-//! - iOS: 有料の開発者登録が切れているため deferred（対応表で管理。再開時は別 issue で分岐を足す）
+//! - iOS: `ios`（App Attest。鍵の扱いは `docs/architecture/app-attest-ios.md`）
 //! - macOS・Windows・Linux・Web: 対応する公式 API が無い（no）ため `UnsupportedAppAttest` 固定
 //!   （ダミーの成功実装へは倒さない）
 //!
@@ -83,7 +83,11 @@ pub fn platform_app_attest() -> Arc<dyn AppAttest> {
     {
         crate::android::implementation()
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios::implementation()
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         Arc::new(crate::contract::UnsupportedAppAttest)
     }
@@ -817,8 +821,8 @@ mod tests {
     }
 
     #[test]
-    fn fallback_platform_is_unsupported_off_android() {
-        #[cfg(not(target_os = "android"))]
+    fn fallback_platform_is_unsupported_off_android_and_ios() {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
             let imp = platform_app_attest();
             let c = validate_challenge(&[1; CHALLENGE_LEN]).unwrap();
