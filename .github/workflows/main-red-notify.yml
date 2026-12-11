@@ -22,19 +22,14 @@
 # 前提: ci.yml の push は `branches: [main]` に限り、tags を指定しない（タグの push の run を
 # main の run と取り違えないため。上流 README の前提条件）。
 #
-# 参照 SHA の検証記録（2026-11-28 確認）:
-# - 到達性: `gh api repos/Fandhe-AI/actions/compare/main...6cf201edc8d5d43c53fb938757f96a2e5ca9b9f5`
-#   → `{"status":"identical","ahead_by":0,"behind_by":0}`（`latest` タグと同一）。upstream main の祖先であることを
-#   確認した（確認時点では main の tip そのもの）。以後 main が進めば status は behind へ
-#   変わるが、`ahead_by: 0` が保たれる限り祖先である事実は変わらない
-# - コミット: feat(ai-review): レビュー履歴を取得して渡し、決着した指摘の出し直しを防ぐ (#328)
-#   （`latest` タグが指すコミット。main-red-issue の最終変更は #313）
-# - 入力契約: 同 SHA の `main-red-issue/action.yml` で inputs が `workflow-id`（required）・
+# 参照の検証記録（2026-11-28 確認）:
+# - 参照方式: Fandhe-AI/actions は可変タグ `@latest` で参照する（AGENTS.md「Fandhe-AI/actions の参照方式」）。
+#   当初は commit SHA 固定だったが、2026-12-11 のオーナー判断で SHA 固定の例外を撤回した。
+#   入力契約が変わったときは本記録を手で更新する
+# - 入力契約: `main-red-issue/action.yml` で inputs が `workflow-id`（required）・
 #   `workflow-name`・`branch`（既定 main）であることを確かめた。下の with はこの範囲内
 # - 中身: composite の 1 step で、同梱の `main-red-issue.sh` を `github.token` で動かす。
 #   外部 action を呼ばず、checkout もしない
-# - Fandhe-AI/actions は可変タグ `latest` ではなくコミット SHA に固定する（AGENTS.md
-#   「Fandhe-AI/actions の参照方式（SHA 固定）」）。上流更新時は本記録ごと手で差し替える
 name: main-red-notify
 
 on:
@@ -67,7 +62,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: Fandhe-AI/actions/main-red-issue@6cf201edc8d5d43c53fb938757f96a2e5ca9b9f5 # latest（2026-11-28 時点）。上流更新時は手で差し替える
+      - uses: Fandhe-AI/actions/main-red-issue@latest
         with:
           workflow-id: '383932351'
           workflow-name: CI

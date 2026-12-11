@@ -78,7 +78,7 @@ TASK-8.6（Issue #212）が別途担当するため、本文書では重複管�
   - `wgpu` または `libloading` のメジャー・マイナーリリース
   - 依存更新 PR（`cargo update` を伴う PR）の作成時
   - `.github/workflows/update-external.yml`（上流 `Fandhe-AI/actions` の reusable workflow を
-    SHA 固定で呼び出す wrapper）が呼び出す上流ワークフローの対象範囲が拡張された場合、
+    `@latest` で呼び出す wrapper）が呼び出す上流ワークフローの対象範囲が拡張された場合、
     または本リポジトリ側に監視専用の別 workflow が新設された場合
     （現状は `docs/spec` サブモジュールと `.claude/skills` のみが対象で、cargo 系の
     自動検知は含まれない。本文書 §6 のスコープ外事項を参照）
@@ -121,7 +121,7 @@ TASK-8.6（Issue #212）が別途担当するため、本文書では重複管�
 
 - **監視の CI 自動化**: `wgpu`/`libloading` のバージョン検知ジョブを CI に追加すること。
   `.github/workflows/update-external.yml` は上流 `Fandhe-AI/actions` の reusable workflow を
-  SHA 固定で呼び出す wrapper であり、`uses:` で呼び出すジョブへ直接ステップ・ジョブを
+  `@latest` で呼び出す wrapper であり、`uses:` で呼び出すジョブへ直接ステップ・ジョブを
   追加することはできない。追加する場合は (a) 監視専用の別 workflow ファイルを本リポジトリに
   新設する、または (b) 上流 `Fandhe-AI/actions` の reusable workflow 側へ機能追加を提案する
   （全リポジトリへ配布されるため影響範囲が広い）、いずれかによる。現状の同ワークフローが
