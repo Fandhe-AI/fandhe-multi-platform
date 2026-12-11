@@ -117,13 +117,23 @@ pub fn start(s: &mut Game) {
     s.round = Round::new(s.seed);
     s.phase = Phase::Playing;
     s.last_tick = None;
-    retry_best_read(s);
+    retry_storage(s);
 }
 
-fn retry_best_read(s: &mut Game) {
+/// 読めなかった最高点を読み直し、書けなかった最高点を書き直す印を立てる。回の始まり・終わりで呼ぶ。
+fn retry_storage(s: &mut Game) {
     if s.best_read == BestRead::Failed {
         s.best_read = BestRead::Unread;
     }
+    if s.save_failed {
+        s.save_pending = true;
+    }
+}
+
+/// 書き込みの結果を反映する。失敗は `save_failed` に残し、[`retry_storage`] で書き直す。
+fn apply_save(s: &mut Game, saved: bool) {
+    s.save_pending = false;
+    s.save_failed = !saved;
 }
 
 /// 最高点を読んだ結果を反映する。`None` は読み取りの失敗（未保存は `Some(0)`）。
@@ -179,7 +189,7 @@ pub fn tick(s: &mut Game, now: Instant) {
     if s.round.is_over() {
         s.phase = Phase::Result;
         s.last_tick = None;
-        retry_best_read(s);
+        retry_storage(s);
         if s.round.score() > s.best {
             s.best = s.round.score();
             s.save_pending = true;
@@ -259,10 +269,7 @@ fn effect(s: &Game, tx: &CompletionSender<Game>) {
     if can_save(s) {
         let saved = platform_local_storage_kv()
             .is_ok_and(|kv| kv.write(BEST_KEY, &encode_best(s.best)).is_ok());
-        let _ = tx.send(Box::new(move |s: &mut Game| {
-            s.save_pending = false;
-            s.save_failed = !saved;
-        }));
+        let _ = tx.send(Box::new(move |s: &mut Game| apply_save(s, saved)));
     }
     if s.buzz_pending {
         // 振動しない端末（シミュレーター等）の Unsupported は遊びを止めない。
@@ -452,6 +459,29 @@ mod tests {
         apply_best_read(&mut s, Some(10));
         assert_eq!(s.best, 10);
         assert!(can_save(&s));
+    }
+
+    #[test]
+    fn failed_save_is_retried_next_round() {
+        let mut s = Game::new(3);
+        apply_best_read(&mut s, Some(0));
+        s.best = 7;
+        s.save_pending = true;
+        apply_save(&mut s, false);
+        assert!(!can_save(&s));
+        // 書き込みは毎フレーム繰り返さず、次の回の始まりで書き直す。
+        start(&mut s);
+        assert!(can_save(&s));
+        apply_save(&mut s, false);
+        let t0 = Instant::now();
+        tick(&mut s, t0);
+        tick(&mut s, t0 + rules::ROUND);
+        assert_eq!(s.phase(), Phase::Result);
+        assert!(can_save(&s));
+        apply_save(&mut s, true);
+        start(&mut s);
+        assert!(!s.save_pending);
+        assert!(!s.save_failed);
     }
 
     #[test]
