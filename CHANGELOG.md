@@ -13,6 +13,17 @@
 
 ## [Unreleased]
 
+### 破壊的変更: age-range の結果と申告の方法を後から足せる形にする（#2070）
+
+#### 破壊的変更
+
+- `fandhe::age_range::AgeRangeOutcome` と `fandhe::age_range::Declaration` に `#[non_exhaustive]` を付けた。
+  `_` の腕の無い網羅 `match` はコンパイルが壊れる
+
+#### 移行手順
+
+1. 2 つの型の `match` に `_` の腕を足す（今後足す結果・方法を、その腕でどう扱うかを決めておく）
+
 ### iOS の実機・提出の署名で、キーチェーンのグループを具体的な値にする（#2101）
 
 #### 修正

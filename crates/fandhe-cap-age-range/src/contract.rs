@@ -16,8 +16,22 @@ use crate::error::AgeRangeError;
 /// 問い合わせる区切りの年齢（最大 3 つ・各幅 2 年以上は OS の制約）。
 pub const AGE_GATES: [u8; 3] = [13, 16, 18];
 
-/// 申告の方法。
+/// 申告の方法。方法は後から足しうる（Android の Play Age Signals の `ageRangeSource` など）ため `non_exhaustive`。
+/// crate の外の `match` には `_` の腕が要る。
+///
+/// ```compile_fail,E0004
+/// use fandhe_cap_age_range::Declaration;
+/// fn text(d: Declaration) -> &'static str {
+///     match d {
+///         Declaration::SelfDeclared => "本人",
+///         Declaration::GuardianDeclared => "保護者",
+///         Declaration::Confirmed => "確認済み",
+///         Declaration::Unknown => "不明",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Declaration {
     /// 本人の申告。
     SelfDeclared,
@@ -29,8 +43,21 @@ pub enum Declaration {
     Unknown,
 }
 
-/// 問い合わせの結果。
+/// 問い合わせの結果。結果は後から足しうる（Android の「保護者の承認待ち」・地域の法令による追加の確認など、
+/// 共有とも拒否とも言えない区分）ため `non_exhaustive`。crate の外の `match` には `_` の腕が要る。
+/// 区切りの年齢は利用者が選ぶ形にせず [`AGE_GATES`] で固定する（対応表の note と同じ範囲）。
+///
+/// ```compile_fail,E0004
+/// use fandhe_cap_age_range::AgeRangeOutcome;
+/// fn shared(o: AgeRangeOutcome) -> bool {
+///     match o {
+///         AgeRangeOutcome::Shared { .. } => true,
+///         AgeRangeOutcome::NotShared(_) => false,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AgeRangeOutcome {
     /// 共有された。`None` は OS が境界を返さなかったこと。
     Shared {
