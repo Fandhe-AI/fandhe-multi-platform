@@ -70,8 +70,10 @@ const WINDOWS_TRIPLE: &str = "x86_64-pc-windows-msvc";
 /// Web の出力先（`gen/` からの相対）。配信側（`scripts/web/build-wasm-dom.sh`）がここから dist へ写す。
 pub(crate) const WEB_MANIFEST_PATH: &str = "web/manifest.webmanifest";
 pub(crate) const APP_GROUPS_KEY: &str = "com.apple.security.application-groups";
-/// iOS の Info.plist の App Group の表（記号名 → 正式 ID）のキー。
+/// Info.plist の App Group の表（記号名 → 正式 ID）のキー。iOS の本体と、iOS・macOS の拡張に出す。
 pub(crate) const APP_GROUPS_PLIST_KEY: &str = "FandheAppGroups";
+/// macOS 本体の Info.plist の App Group の接頭辞のキー。`fandhe_platform_apple::macos_app_group_dir` が読む。
+const APP_GROUP_PREFIX_PLIST_KEY: &str = "FandheAppGroupPrefix";
 pub(crate) const ICLOUD_CONTAINERS_KEY: &str = "com.apple.developer.icloud-container-identifiers";
 /// iOS・macOS の Info.plist の iCloud コンテナの表（記号名 → 正式 ID）のキー。
 pub(crate) const ICLOUD_CONTAINERS_PLIST_KEY: &str = "FandheICloudContainers";
@@ -935,17 +937,30 @@ impl AppleCtx<'_> {
         m
     }
 
-    /// iOS の Info.plist に置く App Group の表（記号名 → 正式 ID、キー [`APP_GROUPS_PLIST_KEY`]）。
-    /// 本体と拡張が実行時に共有コンテナを引くのに使う。macOS は ID が Xcode の変数を含み、確定値の
-    /// Info.plist に置けないため出さない。接頭辞が無いときは [`Self::entitlements`] がエラーにする。
+    /// Info.plist に置く App Group の表（記号名 → 正式 ID、キー [`APP_GROUPS_PLIST_KEY`]）。
+    /// 本体と拡張が実行時に共有コンテナを引くのに使う。macOS の ID は Xcode の変数を含むため、Xcode が組む
+    /// 拡張にだけ出す（本体は [`Self::main_app_group_keys`]）。接頭辞が無いときは [`Self::entitlements`] がエラーにする。
     fn app_group_table(&self, groups: &BTreeSet<String>) -> Option<(String, Value)> {
-        let prefix = self
-            .prefix
-            .filter(|_| self.os == "ios" && !groups.is_empty())?;
+        let prefix = self.prefix.filter(|_| !groups.is_empty())?;
         let t = groups
             .iter()
             .map(|g| (g.clone(), Value::String(group_id(self.os, prefix, g))));
         Some((APP_GROUPS_PLIST_KEY.into(), Value::Object(t.collect())))
+    }
+
+    /// 本体の Info.plist の App Group のキー。iOS は表。macOS は確定値の Info.plist に Team ID を書けないため
+    /// 接頭辞だけを出し、本体の Rust が Team ID と組む。本体か拡張が App Group を使うときだけ出す。
+    fn main_app_group_keys(&self, m: &AppleMerged) -> Option<(String, Value)> {
+        if self.os == "ios" {
+            return self.app_group_table(&m.app_groups);
+        }
+        let used =
+            !m.app_groups.is_empty() || m.extensions.values().any(|e| !e.app_groups.is_empty());
+        let prefix = self.prefix.filter(|_| used)?;
+        Some((
+            APP_GROUP_PREFIX_PLIST_KEY.into(),
+            Value::String(prefix.into()),
+        ))
     }
 
     /// iCloud コンテナの記号名 → 正式 ID（`iCloud.<prefix>.<名>`）。ID は iOS・macOS とも同じ形で
@@ -1163,7 +1178,7 @@ fn apple_files(
     let mut local = Vec::new();
     let mut base = base;
     base.extend(ctx.cfg.app_keys());
-    base.extend(ctx.app_group_table(&m.app_groups));
+    base.extend(ctx.main_app_group_keys(m));
     let icloud = ctx.icloud_ids(&m.icloud_containers, &mut local);
     if !icloud.is_empty() {
         base.insert(
@@ -2297,7 +2312,7 @@ mod tests {
         assert!(files["ios/App.entitlements"].contains("<string>group.com.fandhe.widget</string>"));
         assert!(files["macos/App.entitlements"]
             .contains("<string>$(TeamIdentifierPrefix)com.fandhe.widget</string>"));
-        // 実行時に引く表は iOS の Info.plist にだけ出る（macOS は Xcode の変数を含むため）。
+        // 実行時に引く表は iOS の Info.plist に出る。macOS 本体は Xcode の変数を含む表の代わりに接頭辞だけを持つ。
         let p = &files["ios/Info.plist"];
         assert!(p.contains("<key>FandheAppGroups</key>"), "{p}");
         assert!(
@@ -2305,7 +2320,16 @@ mod tests {
                 && p.contains("<string>group.com.fandhe.widget</string>"),
             "{p}"
         );
-        assert!(!files["macos/Info.plist"].contains("FandheAppGroups"));
+        let mp = &files["macos/Info.plist"];
+        assert!(!mp.contains("FandheAppGroups"), "{mp}");
+        assert!(
+            mp.contains("<key>FandheAppGroupPrefix</key>\n\t<string>com.fandhe</string>"),
+            "{mp}"
+        );
+        // App Group を使わない機能だけなら、macOS 本体に接頭辞も出ない。
+        let n = found(json!({"id": "n", "macos": {"frameworks": ["CoreWLAN"]}}));
+        let files = render(&[], &[], &[&n], &c, &app()).unwrap();
+        assert!(!files["macos/Info.plist"].contains("FandheAppGroupPrefix"));
     }
 
     #[test]

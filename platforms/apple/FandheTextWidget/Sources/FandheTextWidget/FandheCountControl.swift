@@ -43,7 +43,7 @@ enum CountStore {
         lock.lock()
         defer { lock.unlock() }
         guard
-            let group = Bundle.main.object(forInfoDictionaryKey: "FandheAppGroupIdentifier") as? String,
+            let group = (Bundle.main.object(forInfoDictionaryKey: "FandheAppGroups") as? [String: String])?["widget"],
             let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else {
             throw CountError.containerUnavailable

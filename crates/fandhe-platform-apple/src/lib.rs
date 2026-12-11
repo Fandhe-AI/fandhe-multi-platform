@@ -8,7 +8,7 @@
 //!   `cfg` で囲わない。
 //! - [`is_main_thread`]: main thread 限定の OS 呼び出しの前に使う判定（iOS・macOS のみ）。
 //! - [`app_group_id`]・`macos_app_group_dir`: 拡張を持つ機能（home-widget・quick-settings-tile）が共有する
-//!   App Group の ID / コンテナパスの組み立てと Team ID 検証。
+//!   macOS の App Group の ID / コンテナパスの組み立てと Team ID・接頭辞の検証。
 //!
 //! - `ios_scene_install`（iOS）: UIScene 化シム `ios/fandhe_ios_scene.m` を有効にする。
 //!   Info.plist の `UIApplicationSceneManifest` が名指す `FandheSceneDelegate` はレンダラに依存せず、
@@ -77,28 +77,56 @@ pub fn is_main_thread() -> bool {
     main_thread::is_main_thread()
 }
 
-/// Team ID（`[A-Z0-9]{10}`）と App Group 名（`[a-z]+`）から App Group ID `<Team ID>.com.fandhe.<group>` を作る。
+/// macOS 本体の Info.plist で App Group の接頭辞を持つキー（`cargo fandhe gen` が `app-group-prefix` から出す）。
+#[cfg(any(target_os = "macos", test))]
+const APP_GROUP_PREFIX_KEY: &str = "FandheAppGroupPrefix";
+
+/// Team ID（`[A-Z0-9]{10}`）・接頭辞（`com.example` の形）・App Group 名（`[a-z]+`）から
+/// macOS の App Group ID `<Team ID>.<prefix>.<group>` を作る。entitlements の
+/// `$(TeamIdentifierPrefix)<prefix>.<group>` と同じ値。
 ///
-/// 形式違いは `None`。ホーム画面ウィジェットとクイック設定タイル・コントロールなど、拡張を持つ機能が
-/// 同じ検証（パストラバーサル防止、security.md A01/A03）を複製せずに使う。`group` は宣言の `app-groups` に
-/// 対応する固定値だけを渡す前提（利用者入力を渡さない）。
-pub fn app_group_id(team: &str, group: &str) -> Option<String> {
+/// 形式違いは `None`。拡張を持つ機能が同じ検証（パストラバーサル防止、security.md A01/A03）を複製せずに使う。
+/// `group` は宣言の `app-groups` に対応する固定値だけを渡す前提（利用者入力を渡さない）。
+pub fn app_group_id(team: &str, prefix: &str, group: &str) -> Option<String> {
     let team_ok = team.len() == 10
         && team
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    // cargo-fandhe が `app-group-prefix` に課す形と同じ。
+    let prefix_ok = prefix.split('.').count() >= 2
+        && prefix.split('.').all(|s| {
+            s.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        });
     let group_ok = !group.is_empty() && group.bytes().all(|b| b.is_ascii_lowercase());
-    (team_ok && group_ok).then(|| format!("{team}.com.fandhe.{group}"))
+    (team_ok && prefix_ok && group_ok).then(|| format!("{team}.{prefix}.{group}"))
 }
 
-/// macOS の App Group コンテナのパスを組む。Team ID（`FANDHE_DEVELOPMENT_TEAM`、実行時 → ビルド時）・
-/// ホームが取れなければ `None`（呼び出し側が `Unsupported` へ倒す。ダミー成功にしない）。
+/// XML の Info.plist から `<key>{key}</key>` に続く `<string>` の値を取る。gen が出す形だけを読む。
+#[cfg(any(target_os = "macos", test))]
+fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
+    let rest = plist
+        .split_once(&format!("<key>{key}</key>"))?
+        .1
+        .trim_start();
+    Some(rest.strip_prefix("<string>")?.split_once("</string>")?.0)
+}
+
+/// macOS の App Group コンテナのパスを組む。
+///
+/// - 前提: 本体が `.app`（`Contents/MacOS/<bin>`）として起動している。接頭辞は `Contents/Info.plist` の
+///   `FandheAppGroupPrefix` から読む（素の実行体の埋め込み Info.plist は読まない）
+/// - Team ID: `FANDHE_DEVELOPMENT_TEAM`（実行時 → ビルド時）
+/// - 戻り値: どれかが取れない・形式違いなら `None`（呼び出し側が `Unsupported` へ倒す。ダミー成功にしない）
 #[cfg(target_os = "macos")]
 pub fn macos_app_group_dir(group: &str) -> Option<std::path::PathBuf> {
     let team = std::env::var("FANDHE_DEVELOPMENT_TEAM")
         .ok()
         .or_else(|| option_env!("FANDHE_DEVELOPMENT_TEAM").map(str::to_string))?;
-    let id = app_group_id(&team, group)?;
+    let exe = std::env::current_exe().ok()?;
+    let macos = exe.parent().filter(|d| d.ends_with("Contents/MacOS"))?;
+    let plist = std::fs::read_to_string(macos.parent()?.join("Info.plist")).ok()?;
+    let id = app_group_id(&team, plist_string(&plist, APP_GROUP_PREFIX_KEY)?, group)?;
     #[allow(deprecated)]
     let home = std::env::home_dir()?;
     Some(home.join("Library/Group Containers").join(id))
@@ -109,10 +137,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn app_group_id_validates_team_and_group() {
+    fn app_group_id_validates_team_prefix_and_group() {
         assert_eq!(
-            app_group_id("ABCDE12345", "widget").as_deref(),
-            Some("ABCDE12345.com.fandhe.widget")
+            app_group_id("ABCDE12345", "com.example", "widget").as_deref(),
+            Some("ABCDE12345.com.example.widget")
+        );
+        assert_eq!(
+            app_group_id("ABCDE12345", "com.a-b.X1", "widget").as_deref(),
+            Some("ABCDE12345.com.a-b.X1.widget")
         );
         for bad in [
             "",
@@ -122,10 +154,35 @@ mod tests {
             "../ABCDEFG",
             "ABCDE/2345",
         ] {
-            assert!(app_group_id(bad, "widget").is_none(), "{bad}");
+            assert!(
+                app_group_id(bad, "com.example", "widget").is_none(),
+                "{bad}"
+            );
+        }
+        for bad in [
+            "", "com", "com.", ".com", "com..x", "com.-x", "com/x.y", "../x.y", "com.x y",
+        ] {
+            assert!(app_group_id("ABCDE12345", bad, "widget").is_none(), "{bad}");
         }
         for bad in ["", "Widget", "../x", "a.b", "w1"] {
-            assert!(app_group_id("ABCDE12345", bad).is_none(), "{bad}");
+            assert!(
+                app_group_id("ABCDE12345", "com.example", bad).is_none(),
+                "{bad}"
+            );
         }
+    }
+
+    #[test]
+    fn plist_string_reads_the_value_after_the_key() {
+        let plist = "<dict>\n\t<key>CFBundleName</key>\n\t<string>app</string>\n\
+                     \t<key>FandheAppGroupPrefix</key>\n\t<string>com.example</string>\n</dict>";
+        assert_eq!(
+            plist_string(plist, APP_GROUP_PREFIX_KEY),
+            Some("com.example")
+        );
+        assert_eq!(plist_string(plist, "Missing"), None);
+        // 値が文字列でなければ読まない。
+        let plist = "<key>FandheAppGroupPrefix</key><true/><string>com.example</string>";
+        assert_eq!(plist_string(plist, APP_GROUP_PREFIX_KEY), None);
     }
 }

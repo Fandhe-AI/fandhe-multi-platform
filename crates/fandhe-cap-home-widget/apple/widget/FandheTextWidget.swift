@@ -21,11 +21,10 @@ enum WidgetText {
     case text(String)
 
     /// App Group コンテナのファイルを読む。App Group ID は Info.plist の `FandheAppGroups.widget`
-    /// （iOS。gen が `app-group-prefix` から出す）、無ければ `FandheAppGroupIdentifier`（macOS の宣言の字面）から取る。
+    /// （gen が `app-group-prefix` から出す）から取る。
     static func load() -> WidgetText {
         guard
-            let group = (Bundle.main.object(forInfoDictionaryKey: "FandheAppGroups") as? [String: String])?["widget"]
-                ?? Bundle.main.object(forInfoDictionaryKey: "FandheAppGroupIdentifier") as? String,
+            let group = (Bundle.main.object(forInfoDictionaryKey: "FandheAppGroups") as? [String: String])?["widget"],
             let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else {
             return .failed

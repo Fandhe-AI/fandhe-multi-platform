@@ -18,13 +18,13 @@
 //! 保存さえできていれば `Ok`（再描画要求は空振りしてよく、反映は OS 側で非同期）。
 //! 保存失敗は必ず `Err`（`Internal`）で、成功を装わない。
 //!
-//! # Team ID
+//! # App Group ID
 //!
-//! App Group ID は `<Team ID>.com.fandhe.widget`。Team ID はリポジトリに書かず、環境変数
-//! `FANDHE_DEVELOPMENT_TEAM`（実行時 → ビルド時の順）から取り、`[A-Z0-9]{10}` で検証して
-//! からパスへ組む（`fandhe_platform_apple::macos_app_group_dir`。quick-settings-tile と共有、
-//! パストラバーサル防止、security.md A01/A03）。取れなければ呼び出し側が
-//! `UnsupportedHomeWidget` へ倒す（ダミー成功へは倒さない）。
+//! App Group ID は `<Team ID>.<app-group-prefix>.widget`（拡張の entitlements と同じ値）。
+//! `fandhe_platform_apple::macos_app_group_dir` が、Team ID を環境変数 `FANDHE_DEVELOPMENT_TEAM`
+//! （実行時 → ビルド時）、接頭辞を `.app` の Info.plist から取り、検証してからパスへ組む
+//! （quick-settings-tile と共有、パストラバーサル防止、security.md A01/A03）。取れなければ
+//! 呼び出し側が `UnsupportedHomeWidget` へ倒す（ダミー成功へは倒さない）。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -98,7 +98,7 @@ impl HomeWidget for AppGroupHomeWidget {
     }
 }
 
-/// macOS 既定の実装を作る。Team ID・ホームが取れなければ `None`。
+/// macOS 既定の実装を作る。App Group のコンテナが組めなければ `None`（`macos_app_group_dir` の前提）。
 #[cfg(target_os = "macos")]
 pub fn macos_default() -> Option<AppGroupHomeWidget> {
     let dir = fandhe_platform_apple::macos_app_group_dir("widget")?;

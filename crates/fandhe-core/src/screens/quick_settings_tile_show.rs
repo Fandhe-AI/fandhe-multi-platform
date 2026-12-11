@@ -143,7 +143,7 @@ pub fn hint_text(state: &QuickSettingsTileShowState) -> String {
     match (state.view, state.guide) {
         (View::Unread, _) | (_, TileGuide::None) => String::new(),
         (View::Unsupported, TileGuide::MacControlCenter) => {
-            "macOS 26 以降で、環境変数 FANDHE_DEVELOPMENT_TEAM を設定して FandheWidgetHost を導入した場合だけ使えます"
+            "macOS 26 以降で、環境変数 FANDHE_DEVELOPMENT_TEAM を設定し、FandheWidgetHost を導入して .app で起動した場合だけ使えます"
                 .to_string()
         }
         (View::Unsupported, TileGuide::IosControlCenter) => {
