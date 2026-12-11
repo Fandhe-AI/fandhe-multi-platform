@@ -2880,11 +2880,15 @@ fn ios_without_icon_builds_and_says_the_icon_is_missing() {
 #[test]
 fn ios_icon_must_be_an_opaque_1024_png_inside_the_crate() {
     let e = |m: &Path| load(m, Os::Ios).expect_err("止まる").join("\n");
-    let cases: [(&str, Vec<u8>, &str); 4] = [
+    // 色の型 3（パレット）は透過なしの型でも、IHDR の後の tRNS で透過になる。
+    let mut trns = png_color(1024, 1024, 3);
+    trns.splice(33..33, *b"\0\0\0\x01tRNS\0crc_");
+    let cases: [(&str, Vec<u8>, &str); 5] = [
         ("ios-icon-alpha", png_color(1024, 1024, 6), "透過"),
         ("ios-icon-small", png_color(512, 512, 2), "今は 512x512"),
         ("ios-icon-jpeg", b"\xff\xd8\xff".to_vec(), "PNG ではない"),
         ("ios-icon-gray-alpha", png_color(1024, 1024, 4), "透過"),
+        ("ios-icon-trns", trns, "透過"),
     ];
     for (tag, body, want) in cases {
         let got = e(&icon_app(tag, &body));
