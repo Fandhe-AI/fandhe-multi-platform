@@ -743,6 +743,46 @@ fn home_widget_macos_app_group_follows_the_prefix() {
     }
 }
 
+/// quick-settings-tile だけを選んだアプリでも、macOS 本体は home-widget と同じ App Group `widget` の接頭辞を持つ
+/// （`apple.rs` が `macos_app_group_dir("widget")` で回数ファイルを読む）。
+#[test]
+fn quick_settings_tile_macos_main_alone_gets_the_prefix() {
+    let name = "fandhe-cap-quick-settings-tile";
+    let real = repo(&format!("crates/{name}/Cargo.toml"));
+    let start = real.find("[package.metadata.fandhe]").unwrap();
+    let end = real.find("[package.metadata.fandhe.android]").unwrap();
+    let app = app_pkg(&format!(
+        "[package.metadata.fandhe-app]\napp-group-prefix = \"com.example\"\n\
+         [package.metadata.fandhe-app.macos]\nbundle-id = \"com.example.app\"\n\
+         [dependencies]\n{name} = {{ path = \"../{name}\" }}\n"
+    ));
+    let m = make_ws(
+        "quick-settings-tile-macos-prefix",
+        "app",
+        &[(name, pkg(name, &real[start..end])), ("app", app)],
+    );
+    fs::create_dir_all(
+        m.parent()
+            .unwrap()
+            .join("..")
+            .join(name)
+            .join("ios/control"),
+    )
+    .unwrap();
+    let f = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
+    assert_eq!(
+        plist_string(&f["macos/Info.plist"], "FandheAppGroupPrefix"),
+        "com.example"
+    );
+    assert_eq!(
+        plist_array(
+            &f["macos/App.entitlements"],
+            "com.apple.security.application-groups"
+        ),
+        "<string>$(TeamIdentifierPrefix)com.example.widget</string>"
+    );
+}
+
 /// quick-settings-tile の iOS も同じ（本体は ObjC、拡張は Swift）。
 #[test]
 fn quick_settings_tile_ios_app_group_follows_the_prefix() {

@@ -202,6 +202,8 @@
 - 本体が `.app` でない起動（素の `cargo run`）では、macOS のホームウィジェットとコントロールは `Unsupported` になる。
   `cargo fandhe run --os macos` で `.app` として起動する
 - `fandhe_platform_apple::app_group_id` は接頭辞を引数に取る
+- quick-settings-tile を選んだアプリは、home-widget を選ばなくても macOS の本体に App Group `widget` が載る
+  （`App.entitlements` と Info.plist の `FandheAppGroupPrefix`）。`app-group-prefix` が要る
 
 ### iOS のホームウィジェットが `app-group-prefix` に従う（#2037）
 

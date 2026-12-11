@@ -36,6 +36,11 @@ fandhe-device = { workspace = true }
 [package.metadata.fandhe]
 id = "quick-settings-tile"
 
+# macOS: 本体は home-widget の拡張（コントロールを同梱）と共有する App Group `widget` のコンテナを読む（src/apple.rs）。
+# 本体の Info.plist に接頭辞 FandheAppGroupPrefix を出させるため、home-widget を選ばないアプリでも宣言する。
+[package.metadata.fandhe.macos]
+app-groups = ["widget"]
+
 # iOS: 本体は拡張と共有する App Group のコンテナの回数ファイルを読む（src/ios.rs）。
 # 記号名 quick-settings は ios/fandhe_ios_quick_settings_tile.m と拡張の Swift と揃える。
 [package.metadata.fandhe.ios]
