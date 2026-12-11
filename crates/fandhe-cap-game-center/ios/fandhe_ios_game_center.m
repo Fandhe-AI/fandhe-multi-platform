@@ -21,8 +21,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#import "fandhe_ios_common.h"
-
 // `src/ios.rs` が定義する受け口。どれもロックを短く取るだけで main を待たない。
 extern bool fandhe_rust_game_center_try_begin(uint64_t request_id);
 extern void fandhe_rust_game_center_finish(uint64_t request_id, int32_t code);

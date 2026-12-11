@@ -88,7 +88,6 @@
   見つからない・Wi-Fi オフ・読み直しの不一致は `Internal(CONNECT_FAILED)` にまとまる
 - iOS の確認で利用者が取り消すと `fandhe_cap_wifi_connect::WifiConnectError::Cancelled` を返す。
   `WifiConnectError` を網羅して `match` しているコードは、この変種の腕（または `_`）を足す
-||||||| parent of d955823f (feat(cap-game-center): iOS の Game Center へサインインする)
 
 ### iCloud データベース同期を iOS で使える（#155）
 
