@@ -191,6 +191,20 @@
   無ければ組み立て前に止まる。拡張の App ID と App Group の用意は getting-started.md 8.5 節
 - 本体・拡張とも、宣言した App Group がプロファイルに無ければ組み立て前に止まる
 
+### macOS のホームウィジェット・コントロールが `app-group-prefix` に従う（#2045）
+
+#### 修正
+
+- macOS の拡張 `FandheTextWidget` は、App Group ID を Info.plist の `FandheAppGroups.widget` から引く。
+  macOS の拡張の Info.plist に `FandheAppGroupIdentifier` は出なくなった
+- macOS の本体は、`.app` の Info.plist の `FandheAppGroupPrefix`（gen が `app-group-prefix` から出す）と Team ID で
+  App Group ID を組む。これまでは `com.fandhe` 固定で、接頭辞を変えると拡張と食い違った
+- 本体が `.app` でない起動（素の `cargo run`）では、macOS のホームウィジェットとコントロールは `Unsupported` になる。
+  `cargo fandhe run --os macos` で `.app` として起動する
+- `fandhe_platform_apple::app_group_id` は接頭辞を引数に取る
+- quick-settings-tile を選んだアプリは、home-widget を選ばなくても macOS の本体に App Group `widget` が載る
+  （`App.entitlements` と Info.plist の `FandheAppGroupPrefix`）。`app-group-prefix` が要る
+
 ### iOS のホームウィジェットが `app-group-prefix` に従う（#2037）
 
 #### 修正

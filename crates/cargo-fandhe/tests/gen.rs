@@ -536,7 +536,7 @@ fn macos_main_plist_is_concrete_and_widget_extension_keeps_xcode_variables() {
     let dir = "macos/extensions/FandheTextWidget";
     let gi = &gallery()[&format!("{dir}/Info.plist")];
     assert_eq!(
-        plist_string(gi, "FandheAppGroupIdentifier"),
+        plist_string(gi, "FandheAppGroups"),
         "$(TeamIdentifierPrefix)com.fandhe.widget"
     );
     assert_eq!(
@@ -673,6 +673,113 @@ fn home_widget_ios_app_group_follows_the_prefix() {
             "ios/fandhe_ios_home_widget.swift",
             "apple/widget/FandheTextWidget.swift",
         ],
+    );
+}
+
+/// home-widget の macOS も `app-group-prefix` に従う。拡張の entitlements と Info.plist の `FandheAppGroups.widget`、
+/// 本体の Rust が Team ID と組む `<Team ID>.<FandheAppGroupPrefix>.widget` が同じ ID になる。
+#[test]
+fn home_widget_macos_app_group_follows_the_prefix() {
+    let name = "fandhe-cap-home-widget";
+    let real = repo(&format!("crates/{name}/Cargo.toml"));
+    let start = real
+        .find("[[package.metadata.fandhe.macos.extensions]]")
+        .unwrap();
+    let end = real.find("[package.metadata.fandhe.ios]").unwrap();
+    let feature = pkg(
+        name,
+        &format!(
+            "[package.metadata.fandhe]\nid = \"home-widget\"\n\n{}",
+            &real[start..end]
+        ),
+    );
+    let app = app_pkg(&format!(
+        "[package.metadata.fandhe-app]\napp-group-prefix = \"com.example\"\n\
+         [package.metadata.fandhe-app.macos]\nbundle-id = \"com.example.app\"\n\
+         [dependencies]\n{name} = {{ path = \"../{name}\" }}\n"
+    ));
+    let m = make_ws(
+        "home-widget-macos-prefix",
+        "app",
+        &[(name, feature), ("app", app)],
+    );
+    fs::create_dir_all(
+        m.parent()
+            .unwrap()
+            .join("..")
+            .join(name)
+            .join("apple/widget"),
+    )
+    .unwrap();
+    let f = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
+    let gid = "$(TeamIdentifierPrefix)com.example.widget";
+    let dir = "macos/extensions/FandheTextWidget";
+    assert_eq!(
+        plist_array(
+            &f[&format!("{dir}/FandheTextWidget.entitlements")],
+            "com.apple.security.application-groups"
+        ),
+        format!("<string>{gid}</string>")
+    );
+    let ext = &f[&format!("{dir}/Info.plist")];
+    assert_eq!(plist_string(ext, "FandheAppGroups"), gid);
+    assert!(!ext.contains("com.fandhe"), "{ext}");
+    // 本体は確定値の Info.plist に接頭辞だけを持つ（Team ID は `$(TeamIdentifierPrefix)` と同じ値を実行時に足す）。
+    let main = &f["macos/Info.plist"];
+    assert_eq!(plist_string(main, "FandheAppGroupPrefix"), "com.example");
+    assert!(!main.contains("$("), "{main}");
+    let rust = repo("crates/fandhe-platform-apple/src/lib.rs");
+    assert!(rust.contains("\"FandheAppGroupPrefix\""));
+    for src in [
+        "crates/fandhe-cap-home-widget/apple/widget/FandheTextWidget.swift",
+        "platforms/apple/FandheTextWidget/Sources/FandheTextWidget/FandheCountControl.swift",
+    ] {
+        let s = repo(src);
+        assert!(
+            s.contains("\"FandheAppGroups\") as? [String: String])?[\"widget\"]"),
+            "{src}"
+        );
+        assert!(!s.contains("FandheAppGroupIdentifier"), "{src}");
+    }
+}
+
+/// quick-settings-tile だけを選んだアプリでも、macOS 本体は home-widget と同じ App Group `widget` の接頭辞を持つ
+/// （`apple.rs` が `macos_app_group_dir("widget")` で回数ファイルを読む）。
+#[test]
+fn quick_settings_tile_macos_main_alone_gets_the_prefix() {
+    let name = "fandhe-cap-quick-settings-tile";
+    let real = repo(&format!("crates/{name}/Cargo.toml"));
+    let start = real.find("[package.metadata.fandhe]").unwrap();
+    let end = real.find("[package.metadata.fandhe.android]").unwrap();
+    let app = app_pkg(&format!(
+        "[package.metadata.fandhe-app]\napp-group-prefix = \"com.example\"\n\
+         [package.metadata.fandhe-app.macos]\nbundle-id = \"com.example.app\"\n\
+         [dependencies]\n{name} = {{ path = \"../{name}\" }}\n"
+    ));
+    let m = make_ws(
+        "quick-settings-tile-macos-prefix",
+        "app",
+        &[(name, pkg(name, &real[start..end])), ("app", app)],
+    );
+    fs::create_dir_all(
+        m.parent()
+            .unwrap()
+            .join("..")
+            .join(name)
+            .join("ios/control"),
+    )
+    .unwrap();
+    let f = generate(Some(&m)).unwrap_or_else(|e| panic!("{e:?}")).files;
+    assert_eq!(
+        plist_string(&f["macos/Info.plist"], "FandheAppGroupPrefix"),
+        "com.example"
+    );
+    assert_eq!(
+        plist_array(
+            &f["macos/App.entitlements"],
+            "com.apple.security.application-groups"
+        ),
+        "<string>$(TeamIdentifierPrefix)com.example.widget</string>"
     );
 }
 
