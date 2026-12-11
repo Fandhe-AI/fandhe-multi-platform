@@ -85,7 +85,7 @@ mod imp {
     use std::time::Duration;
 
     use crate::contract::{
-        AppAttest, Attestation, Challenge, MAX_CHALLENGE_BYTES, TIMEOUT, TOO_LARGE,
+        AppAttest, Attested, Challenge, KeyNumber, MAX_CHALLENGE_BYTES, Proof, TIMEOUT, TOO_LARGE,
     };
     use crate::error::AppAttestError;
     use jni::objects::{JByteArray, JValue};
@@ -153,7 +153,7 @@ mod imp {
             &self,
             challenge: &Challenge,
             remaining: Duration,
-        ) -> Result<Attestation, AppAttestError> {
+        ) -> Result<Attested, AppAttestError> {
             let ms = i64::try_from(remaining.as_millis()).unwrap_or(i64::MAX);
             if ms == 0 {
                 return Err(AppAttestError::Internal(TIMEOUT));
@@ -181,8 +181,16 @@ mod imp {
             })
             .flatten()
             .ok_or(AppAttestError::Internal(FAILED))??;
-            decode_reply(&reply)
+            // 鍵は要求ごとに作って消すため持ち越さず、番号は常に 0（捨てる入口は何もしない）。
+            Ok(Attested {
+                proof: Proof::Attestation(decode_reply(&reply)?),
+                key: KeyNumber(0),
+            })
         }
+
+        fn discard_key(&self, _: KeyNumber) {}
+
+        fn discard_current_key(&self) {}
     }
 }
 
