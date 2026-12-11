@@ -167,6 +167,11 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   ワイルドカードは `<prefix>.<bundle-id>` に置き換えます。機能の宣言（gen の `ios/App.entitlements`）のキーがプロファイルに無ければ、
   端末が入れるのを拒むため、無いキーを挙げて止めます。宣言したキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にします
   （Xcode の署名と同じ。プロファイルの許す範囲かは見ず、端末の install が止めます）
+- 署名に残すのは、宣言したキーと、署名に要る基本のキー（`application-identifier`・`com.apple.developer.team-identifier`・
+  `get-task-allow`・`keychain-access-groups`・`beta-reports-active`）だけです。App ID で有効なだけの capability
+  （プロファイルにあって宣言に無いキー）は外します（Xcode に倣う。一覧の根拠は `ios_device.rs` の `PROFILE_KEYS`）。
+  例外として、iCloud（`com.apple.developer.icloud-services`）を宣言したときは CloudKit の環境
+  （`com.apple.developer.icloud-container-environment`）をプロファイルの値のまま残します（App Store 用での値を確かめられていないため）
 - プロファイルは `.app` の `embedded.mobileprovision` として同梱します。プロファイルに端末が含まれるか・期限切れかは見ません（`devicectl` の install が止めます）
 - run は `xcrun devicectl list devices` のうち、ペアリング済みで到達できる iOS の実機（シミュレータを除く）がちょうど 1 台のときだけ進みます。
   0 台・複数台なら止めます（端末の名前・識別子は出しません）。一覧は一時ファイルに JSON で出して読み、読んだら消します
@@ -183,7 +188,7 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   gen は同じ ID（`app-group-prefix` から作る）を Info.plist の `FandheAppGroups` にも出し、本体・拡張は実行時にそれを引くため、
   entitlements を見れば足ります
   ほかのキーの値はプロファイルの許す範囲かを見ません（端末の install が止めます）
-- App Attest の環境（`com.apple.developer.devicecheck.appattest-environment`）は、宣言の値（development）をプロファイルが許さず、
+- App Attest の環境（`com.apple.developer.devicecheck.appattest-environment`）と push の環境（`aps-environment`）は、宣言の値をプロファイルが許さず、
   プロファイルの値が `development`・`production` の 1 つだけなら、その値で署名します（App Store 用のプロファイルが production だけを
   許す場合への備え。実際のプロファイルの形は実機確認で見ます）
 - submit は拡張のプロファイルも App Store 用か（端末の一覧が無いか）を見ます

@@ -4126,6 +4126,79 @@ fn device_entitlements_follow_the_profile() {
         .contains("Entitlements がありません"));
 }
 
+/// 宣言に無いキーは、App ID で有効でも署名に入れない。基本のキーと宣言したキーは残す。
+#[test]
+fn device_entitlements_drop_undeclared_keys() {
+    let b = "com.example.app";
+    let extra = "\t\t<key>com.apple.developer.healthkit</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.associated-domains</key>\n\t\t<string>*</string>\n\t\t<key>com.apple.developer.icloud-container-identifiers</key>\n\t\t<array>\n\t\t\t<string>iCloud.com.example.app</string>\n\t\t</array>\n\t\t<key>beta-reports-active</key>\n\t\t<true/>\n\t\t<key>com.apple.developer.devicecheck.appattest-environment</key>\n\t\t<string>production</string>\n";
+    let base = [
+        "<key>application-identifier</key>\n\t\t<string>T.com.example.app</string>",
+        "<key>com.apple.developer.team-identifier</key>\n\t\t<string>FAKETEAM01</string>",
+        "<key>get-task-allow</key>\n\t\t<true/>",
+        "<key>keychain-access-groups</key>\n\t\t<array>\n\t\t\t<string>FAKETEAM01.*</string>\n\t\t</array>",
+        "<key>beta-reports-active</key>\n\t\t<true/>",
+    ];
+    let dropped = [
+        "healthkit",
+        "associated-domains",
+        "icloud-container-identifiers",
+    ];
+    // 宣言が無ければ基本のキーだけ。外した項目の跡（空行・値）は残さない。
+    let out = device_entitlements(&profile_plist("T.*", extra), b, None).expect("通る");
+    for k in base {
+        assert!(out.contains(k), "{k}: {out}");
+    }
+    for k in dropped.iter().chain(&["appattest-environment"]) {
+        assert!(!out.contains(k), "{k}: {out}");
+    }
+    assert!(
+        !out.contains("<string>*</string>") && !out.contains("\n\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("</array>\n\t\t<key>beta-reports-active</key>\n\t\t<true/>\n\t</dict>"),
+        "{out}"
+    );
+    // 宣言したキーは残り、App Attest の環境はプロファイルの値に合わせる規則のまま。
+    let wanted = "<plist><dict><key>com.apple.developer.devicecheck.appattest-environment</key><string>development</string></dict></plist>";
+    let out = device_entitlements(&profile_plist("T.*", extra), b, Some(wanted)).expect("通る");
+    assert!(
+        out.contains("<key>com.apple.developer.devicecheck.appattest-environment</key>\n\t\t<string>production</string>"),
+        "{out}"
+    );
+    for k in dropped {
+        assert!(!out.contains(k), "{k}: {out}");
+    }
+    assert!(base.iter().all(|k| out.contains(k)), "{out}");
+    // CloudKit の環境は、iCloud を宣言したときだけプロファイルの値のまま残す。
+    let env = "\t\t<key>com.apple.developer.icloud-container-environment</key>\n\t\t<array>\n\t\t\t<string>Development</string>\n\t\t\t<string>Production</string>\n\t\t</array>\n";
+    let icloud = "\t\t<key>com.apple.developer.icloud-services</key>\n\t\t<string>*</string>\n";
+    let profile = profile_plist("T.*", &format!("{env}{icloud}"));
+    let out = device_entitlements(&profile, b, None).expect("通る");
+    assert!(!out.contains("icloud"), "{out}");
+    let wanted = "<plist><dict><key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array></dict></plist>";
+    let out = device_entitlements(&profile, b, Some(wanted)).expect("通る");
+    assert!(out.contains(env.trim_end()), "{out}");
+    // push の環境も、宣言の値をプロファイルが許さなければプロファイルの 1 つの値にする。
+    let aps = "\t\t<key>aps-environment</key>\n\t\t<string>production</string>\n";
+    let wanted =
+        "<plist><dict><key>aps-environment</key><string>development</string></dict></plist>";
+    let out = device_entitlements(&profile_plist("T.*", aps), b, Some(wanted)).expect("通る");
+    assert!(
+        out.contains(aps.trim_end()) && !out.contains("development"),
+        "{out}"
+    );
+    // 先頭の項目・置き換える項目の直後の項目も外せる。
+    let first = "<plist><dict><key>Entitlements</key><dict><key>x.a</key><true/><key>application-identifier</key><string>T.*</string><key>x.b</key><array><string>v</string></array></dict></dict></plist>";
+    let out = device_entitlements(first, b, None).expect("通る");
+    assert!(
+        out.contains(
+            "<dict><key>application-identifier</key><string>T.com.example.app</string></dict>"
+        ),
+        "{out}"
+    );
+}
+
 #[test]
 fn parses_devicectl_devices_output() {
     let dev = |id: &str, platform: &str, reality: &str, pairing: &str, tunnel: &str| {

@@ -313,6 +313,8 @@ enum TopEnd {
 /// XML の plist の最上位の dict の 1 項目。
 pub(super) struct Entry {
     pub key: String,
+    /// `<key>` の開始位置（項目ごと消すときに使う）。
+    pub key_at: usize,
     /// 値が `<string>` ならその文字列（それ以外は `None`）。
     pub string: Option<String>,
     /// 値の要素（開始タグから終了タグまで）の範囲。dict・array が閉じなければ `None`。
@@ -335,7 +337,7 @@ pub(super) fn scan_top(body: &str) -> TopDict {
         end: None,
     };
     let mut depth = 0usize; // dict・array の深さ。最上位の dict の中が 1
-    let mut pending: Option<String> = None; // 値を待つ最上位のキー
+    let mut pending: Option<(String, usize)> = None; // 値を待つ最上位のキーとその `<key>` の位置
     let mut open: Option<(usize, usize)> = None; // 範囲の終わりを待つ値（項目の添字・開始位置）
     let mut pos = 0;
     // `pos` からの本文を `close` まで読み、その後ろへ進む。
@@ -389,11 +391,11 @@ pub(super) fn scan_top(body: &str) -> TopDict {
             break;
         }
         if depth == 1 && name == "key" && !empty {
-            pending = Some(text_until(&mut pos, "</key>"));
+            pending = Some((text_until(&mut pos, "</key>"), start));
             continue;
         }
         if depth == 1 {
-            if let Some(key) = pending.take() {
+            if let Some((key, key_at)) = pending.take() {
                 let string = match (name, empty) {
                     ("string", true) => Some(String::new()),
                     ("string", false) => Some(text_until(&mut pos, "</string>")),
@@ -407,7 +409,12 @@ pub(super) fn scan_top(body: &str) -> TopDict {
                 if container && !empty {
                     open = Some((t.entries.len(), start));
                 }
-                t.entries.push(Entry { key, string, span });
+                t.entries.push(Entry {
+                    key,
+                    key_at,
+                    string,
+                    span,
+                });
             }
         }
         if container && !empty {

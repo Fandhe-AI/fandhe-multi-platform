@@ -88,11 +88,23 @@ def expand_xcode_vars(value, team, bundle_id):
     return value
 
 
+# 宣言が無くてもプロファイルの値のまま署名に入れるキー（根拠は cargo-fandhe の ios_device.rs の PROFILE_KEYS）。
+# icloud-container-environment は iCloud を宣言したときだけ残す（同じく ICLOUD_ENV）。
+PROFILE_KEYS = (
+    "application-identifier",
+    "com.apple.developer.team-identifier",
+    "get-task-allow",
+    "keychain-access-groups",
+    "beta-reports-active",
+)
+
+
 def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     """codesign に渡す entitlements を (dict, None) で、渡せなければ (None, REASON) で返す。
 
     cargo-fandhe の device_entitlements と同じ: application-identifier は `<prefix>.<bundle_id>` にし、
     宣言（wanted、gen の App.entitlements）のキーはプロファイルに無ければ止め、あれば宣言の値にする。
+    宣言にも PROFILE_KEYS にも無いキーは外す（App ID で有効なだけの capability を署名に載せない）。
     - declared_bundle_id: 宣言を作ったときの bundle id。値は follow_bundle_id で bundle_id へ追従させる
     - Xcode の変数は expand_xcode_vars で展開する。Team はプロファイルの team-identifier、無ければ App ID の接頭辞
     - REASON: "no-bundle-match" か "missing-entitlements:<キー>・…"
@@ -114,6 +126,12 @@ def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     missing = sorted(k for k in declared if k not in entitlements)
     if missing:
         return None, "missing-entitlements:" + "・".join(missing)
+    icloud = "com.apple.developer.icloud-services" in declared
+    entitlements = {
+        k: v
+        for k, v in entitlements.items()
+        if k in PROFILE_KEYS or (icloud and k == "com.apple.developer.icloud-container-environment")
+    }
     entitlements.update(declared)
     return entitlements, None
 
