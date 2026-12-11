@@ -2,7 +2,7 @@
 //!
 //! 本 crate の `driver` がワーカースレッドで [`GameCenter::sign_in`] を呼ぶ（ブロッキング）。
 //! OS がサインイン画面を出す実装では、利用者の操作を [`SIGN_IN_TIMEOUT`] まで待つ。
-//! iOS は画面を出さず、サインイン済みかだけを返す（未サインインは `NotSignedIn`。表示は #2085）。
+//! iOS は未サインインのとき、GameKit が渡すサインイン画面を main queue で出す（handler は main 以外からも来る）。
 //!
 //! # 契約
 //!
