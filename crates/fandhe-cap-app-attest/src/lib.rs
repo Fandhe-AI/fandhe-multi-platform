@@ -20,6 +20,10 @@ mod contract;
 /// 入口 crate `fandhe` からは再公開しない（consumer-app-structure.md §8.1）。
 pub mod driver;
 mod error;
+// iOS の鍵の状態機械。OS 層（ObjC・FFI）は別の PR でつなぐため、それまで iOS では使われない。
+#[cfg(any(target_os = "ios", test))]
+#[cfg_attr(not(test), allow(dead_code))]
+mod ios_key;
 
 pub use contract::*;
 pub use driver::{platform_app_attest, reset_pending_tracking};
