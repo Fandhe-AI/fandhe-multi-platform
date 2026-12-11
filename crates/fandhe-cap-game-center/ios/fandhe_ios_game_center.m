@@ -1,5 +1,6 @@
 // 「ゲームのサインイン」: iOS 実装（GameKit）。
-// `GKLocalPlayer.local.authenticateHandler` を設定し、渡されたサインイン画面を最前面の VC から出す。
+// `GKLocalPlayer.local.authenticateHandler` を設定し、サインイン済みかだけを返す。サインイン画面は出さない
+// （GameKit が画面を渡したら未サインインで確定する。表示は #2085）。
 // `crates/fandhe-cap-game-center/src/ios.rs` から C ABI で呼ばれ、`build.rs` がコンパイルする。
 //
 // 契約:
@@ -7,13 +8,13 @@
 //     開始を main queue へ積んですぐ戻る。main thread からの呼び出しは Rust 側が要求を作る前に弾く。
 //   結果は fandhe_rust_game_center_finish(request_id, code) で渡す（「開始済み」の要求だけ Rust 側が採る）。
 //     0 = サインイン済み / 1 = 非対応 / 2 = 未サインイン（閉じた・拒否） / 3 = アプリが未登録
-//     4 = 制限（保護者・年齢） / 5 = その他の失敗（画面を出せない・通信等）
-//   OS のサインインは fandhe_rust_game_center_try_begin、画面の表示は fandhe_rust_game_center_try_present が
-//   真のときだけ行う。判定と遷移は Rust 側の同じロックの中で 1 回で済み、期限・まとめ方も Rust 側が持つ
-//   （`src/contract.rs` の「同時の呼び出しと状態」）。
+//     4 = 制限（保護者・年齢） / 5 = その他の失敗（通信等）
+//   OS のサインインは fandhe_rust_game_center_try_begin が真のときだけ始める。判定と遷移は Rust 側の
+//   同じロックの中で 1 回で済み、期限・まとめ方も Rust 側が持つ（`src/contract.rs` の「同時の呼び出しと状態」）。
 //
+// handler は main 以外のスレッドからも呼ばれる。中では UIKit に触れず、Rust の受け口（ロックだけ）を呼ぶ。
 // handler は GameKit が保持し続け、後の状態変化でも古い request_id のまま呼ばれる（Rust 側が捨てる）。
-// 表示済みのサインイン画面は期限後も残る（閉じる API は無い）。ログ・NSError の文言は出さない。
+// ログ・NSError の文言は出さない。
 
 #import <GameKit/GameKit.h>
 #import <UIKit/UIKit.h>
@@ -24,7 +25,6 @@
 
 // `src/ios.rs` が定義する受け口。どれもロックを短く取るだけで main を待たない。
 extern bool fandhe_rust_game_center_try_begin(uint64_t request_id);
-extern bool fandhe_rust_game_center_try_present(uint64_t request_id);
 extern void fandhe_rust_game_center_finish(uint64_t request_id, int32_t code);
 
 // GKErrorDomain のコードを戻りコードへ写す。
@@ -64,16 +64,9 @@ void fandhe_ios_game_center_start(uint64_t request_id) {
                 return;
             }
             player.authenticateHandler = ^(UIViewController *viewController, NSError *error) {
+                // サインイン画面を渡された = 未サインイン。画面は出さない。
                 if (viewController != nil) {
-                    if (!fandhe_rust_game_center_try_present(request_id)) {
-                        return;
-                    }
-                    UIViewController *top = FandheTopmostViewController();
-                    if (top != nil) {
-                        [top presentViewController:viewController animated:YES completion:nil];
-                        return;
-                    }
-                    fandhe_rust_game_center_finish(request_id, 5);
+                    fandhe_rust_game_center_finish(request_id, 2);
                     return;
                 }
                 int32_t code = error != nil

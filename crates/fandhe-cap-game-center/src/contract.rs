@@ -1,7 +1,8 @@
 //! ゲーム基盤（iOS の Game Center 等）へのサインインの契約。対応表 `docs/device/capabilities/game-center.json`。
 //!
 //! 本 crate の `driver` がワーカースレッドで [`GameCenter::sign_in`] を呼ぶ（ブロッキング）。
-//! OS がサインイン画面を出すことがあり、利用者の操作を [`SIGN_IN_TIMEOUT`] まで待つ。
+//! OS がサインイン画面を出す実装では、利用者の操作を [`SIGN_IN_TIMEOUT`] まで待つ。
+//! iOS は画面を出さず、サインイン済みかだけを返す（未サインインは `NotSignedIn`。表示は #2085）。
 //!
 //! # 契約
 //!

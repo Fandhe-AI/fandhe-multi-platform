@@ -62,7 +62,7 @@ enum Phase {
 /// 進行中のサインインをプロセス内で 1 つにまとめる（`authenticateHandler` がプロセスに 1 つのため）。
 ///
 /// - 進行中（待ち・開始済み）に呼ばれたら新しく始めず、同じ結果を自分の期限まで待つ
-/// - 状態の判定と遷移（開始・表示・完了・期限切れ）はどれも同じ要求のロックの中で 1 回で行う
+/// - 状態の判定と遷移（開始・完了・期限切れ）はどれも同じ要求のロックの中で 1 回で行う
 pub(crate) struct Coordinator {
     next_id: AtomicU64,
     current: Mutex<Option<Arc<Flight>>>,
@@ -156,11 +156,6 @@ impl Coordinator {
         })
     }
 
-    /// まだ「開始済み」のときだけ真。`.m` は真のときだけサインイン画面を出す。
-    pub(crate) fn try_present(&self, id: u64) -> bool {
-        self.with_phase(id, |p| *p == Phase::Started)
-    }
-
     /// 「開始済み → 完了」。それ以外（期限切れ・完了済み・古い id）の結果は捨てる。
     pub(crate) fn finish(&self, id: u64, code: i32) {
         self.with_phase(id, |p| {
@@ -201,17 +196,7 @@ extern "C" fn fandhe_rust_game_center_try_begin(request_id: u64) -> bool {
     COORDINATOR.try_begin(request_id)
 }
 
-/// `.m` がサインイン画面を出す直前に呼ぶ受け口（main queue 上）。
-#[cfg(target_os = "ios")]
-#[allow(unsafe_code)]
-// SAFETY: 記号名は `fandhe_rust_game_center_` 接頭辞でこの crate にだけ定義し、ほかの記号と衝突しない。
-// C ABI の引数・戻り値は値型だけでポインタを受けず、中身はロックを短く取るだけで panic しない。
-#[unsafe(no_mangle)]
-extern "C" fn fandhe_rust_game_center_try_present(request_id: u64) -> bool {
-    COORDINATOR.try_present(request_id)
-}
-
-/// `.m` が結果を確定したときの受け口（main queue 上）。待つ側は `Condvar` で起きる。
+/// `.m` が結果を確定したときの受け口（`authenticateHandler` から。main 以外のスレッドもある）。待つ側は `Condvar` で起きる。
 #[cfg(target_os = "ios")]
 #[allow(unsafe_code)]
 // SAFETY: 記号名は `fandhe_rust_game_center_` 接頭辞でこの crate にだけ定義し、ほかの記号と衝突しない。
@@ -286,22 +271,39 @@ mod tests {
     }
 
     #[test]
-    fn expired_request_is_never_started_or_presented_afterwards() {
+    fn expired_request_is_never_started_afterwards() {
         let c = Coordinator::new();
         let mut queued = None;
         assert_eq!(
             c.sign_in(Duration::ZERO, false, |id| queued = Some(id)),
             CODE_NOT_SIGNED_IN
         );
-        // main へ積んだ開始が期限切れの確定の後に走っても、開始も表示もしない。
+        // main へ積んだ開始が期限切れの確定の後に走っても、開始しない。
         let id = queued.expect("開始を積む");
         assert!(!c.try_begin(id));
-        assert!(!c.try_present(id));
         // 遅れて届いた結果は捨て、次の呼び出しは新しく始める。
         c.finish(id, 0);
         let mut next = None;
         c.sign_in(Duration::ZERO, false, |id| next = Some(id));
         assert!(next.is_some_and(|n| n != id));
+    }
+
+    #[test]
+    fn os_result_before_deadline_is_returned_as_is() {
+        // 未サインイン（OS が画面を渡した）・非対応は、期限を待たずにその結果で確定する。
+        for (code, want) in [
+            (CODE_NOT_SIGNED_IN, GameCenterError::NotSignedIn),
+            (1, GameCenterError::Unsupported),
+        ] {
+            let c = Coordinator::new();
+            let got = c.sign_in(Duration::from_secs(30), false, |id| {
+                assert!(c.try_begin(id));
+                c.finish(id, code);
+            });
+            assert_eq!(result_from_code(got), Err(want));
+            let phase = lock(&c.current).as_ref().map(|f| lock(&f.state).phase);
+            assert_eq!(phase, Some(Phase::Done(code)), "期限切れではなく OS の結果");
+        }
     }
 
     #[test]
@@ -312,8 +314,7 @@ mod tests {
         let id = current_id(&c);
         assert!(c.try_begin(id));
         assert_eq!(call.join().expect("期限切れ"), CODE_NOT_SIGNED_IN);
-        // 開始済みの後に期限が切れたら、画面は出さず結果も捨てる。
-        assert!(!c.try_present(id));
+        // 開始済みの後に期限が切れたら、遅れて届いた結果は捨てる。
         c.finish(id, 0);
         assert!(
             lock(&c.current)
@@ -339,7 +340,6 @@ mod tests {
         assert!(!c.try_begin(id), "開始は 1 回だけ");
         let second = call();
         wait_until("2 人目が同じ要求を待つ", || waiters(&c) == 2);
-        assert!(c.try_present(id));
         c.finish(id, 0);
         assert_eq!(first.join().expect("1 人目"), 0);
         assert_eq!(second.join().expect("2 人目"), 0);

@@ -6,7 +6,7 @@ pub enum GameCenterError {
     /// この OS・端末では使えない。
     #[error("このプラットフォームでは未対応です: game-center")]
     Unsupported,
-    /// 利用者がサインイン画面を閉じた、または期限内にサインインが終わらなかった。
+    /// サインインしていない（サインイン画面を閉じた・期限内に終わらなかったを含む）。
     #[error("サインインしていません: game-center")]
     NotSignedIn,
     /// アプリがゲーム基盤に登録されていない（iOS は App Store Connect のアプリと capability）。
