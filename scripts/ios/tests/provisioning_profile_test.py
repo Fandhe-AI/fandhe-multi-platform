@@ -176,6 +176,46 @@ class SigningEntitlementsTest(unittest.TestCase):
         # Team は App ID の接頭辞ではなく team-identifier から取る。
         self.assertEqual(ents[key], f"{TEAM}.{other}")
 
+    # 以下 3 つは cargo-fandhe の tests/run.rs の device_entitlements の試験と同じ入力・同じ結果。
+    def test_environment_follows_single_profile_value(self):
+        for key in (
+            "com.apple.developer.devicecheck.appattest-environment",
+            "aps-environment",
+        ):
+            for have, signed in (
+                (["development", "production"], "development"),
+                ("production", "production"),
+                (["production"], "production"),
+                ("*", "development"),
+            ):
+                with self.subTest(key=key, have=have):
+                    p = profile(app_id=f"{TEAM}.*")
+                    p["Entitlements"][key] = have
+                    ents, problem = pp.signing_entitlements(p, BUNDLE, {key: "development"})
+                    self.assertIsNone(problem)
+                    self.assertEqual(ents[key], signed)
+                    # 宣言しなければ署名に入れない。
+                    self.assertNotIn(key, pp.signing_entitlements(p, BUNDLE, {})[0])
+
+    def test_app_group_missing_from_profile_stops(self):
+        key = "com.apple.security.application-groups"
+        p = profile(app_id=f"{TEAM}.*")
+        p["Entitlements"][key] = ["group.com.other.widget"]
+        wanted = {key: ["group.com.fandhe.widget"]}
+        self.assertEqual(
+            pp.signing_entitlements(p, BUNDLE, wanted),
+            (None, "missing-app-groups:group.com.fandhe.widget"),
+        )
+
+    def test_app_group_is_compared_after_expanding_xcode_vars(self):
+        key = "com.apple.security.application-groups"
+        bundle = "com.example.app"
+        p = profile(app_id="T.*")
+        p["Entitlements"][key] = ["group.com.example.app"]
+        ents, problem = pp.signing_entitlements(p, bundle, {key: ["group.$(CFBundleIdentifier)"]})
+        self.assertIsNone(problem)
+        self.assertEqual(ents[key], ["group.com.example.app"])
+
     def test_other_bundle_id_stops(self):
         self.assertEqual(
             pp.signing_entitlements(profile(app_id=f"{TEAM}.com.example.*"), BUNDLE, {}),
@@ -245,6 +285,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(
             self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE),
             (1, "REASON:missing-entitlements:com.apple.developer.homekit"),
+        )
+        groups = profile(app_id=f"{TEAM}.*")
+        groups["Entitlements"]["com.apple.security.application-groups"] = []
+        decoded.write_bytes(plistlib.dumps(groups))
+        wanted.write_bytes(plistlib.dumps({"com.apple.security.application-groups": ["group.a", "group.b"]}))
+        self.assertEqual(
+            self.run_cli("entitlements", str(decoded), BUNDLE, str(wanted), BUNDLE),
+            (1, "REASON:missing-app-groups:group.a・group.b"),
         )
         decoded.write_bytes(plistlib.dumps(profile(app_id=f"{TEAM}.com.example.*")))
         self.assertEqual(
