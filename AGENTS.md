@@ -147,6 +147,10 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   - `fmt`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
     SHA 固定検査、シークレット・fork 経路に関する検査は PR でも省かない。省くジョブの検査内容は変えない
   - 検査を別のジョブへ置き換えるときは、置き換え前の job 名と検査項目の一覧を PR に示す
+- **`ios-py`（`scripts/ios の Python の試験`）の絞り込み**: `changes` の `ios_py` が PR の差分に `scripts/ios/` か
+  `.github/workflows/ci.yml` を含むときだけ `true` で、`false` の PR では skipped にし、`ci-complete` はそのときだけ skipped を
+  許容する。試験の入力は `scripts/ios/` と python3 の標準ライブラリだけのため。main への push・差分を判定できないとき・
+  `grep` の異常終了では `true`。この条件を外す・狭める変更は **P1**
 - **公開リポジトリへの記載**: 本リポジトリは公開で、差分もレビューの指摘も外から読める。
   人名・GitHub ユーザー名・会議名・社内 URL・CI runner の実名やホスト名・端末の識別子
   （UDID・シリアル番号・端末の個体名）・非公開リポジトリ（spec 等）の本文の引用や要約を、

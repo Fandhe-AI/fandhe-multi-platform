@@ -56,6 +56,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.detect.outputs.heavy }}
+      ios_py: ${{ steps.detect.outputs.ios_py }}
     steps:
       - name: Checkout
         # PR は merge コミット（親 2 つ）がチェックアウトされるため、depth 2 で base との差分が取れる。
@@ -71,11 +72,20 @@ jobs:
         run: |
           set -euo pipefail
           heavy=true
+          ios_py=true
           if [ "${EVENT_NAME}" = "pull_request" ] && git rev-parse --verify -q 'HEAD^2' >/dev/null; then
             # --no-renames: リネームを「削除元 + 追加先」の 2 パスとして出す。既定のリネーム検出では
             # 移動先しか出ず、ビルド対象を docs/ 配下へ移す PR を docs のみの変更と誤判定する。
             files="$(git diff --no-renames --name-only 'HEAD^1' 'HEAD')"
             if [ -n "${files}" ]; then
+              # scripts/ios の Python の試験は、scripts/ios か本 workflow を変えた PR だけで回す（0 = 一致、1 = 不一致、2 以上 = 異常で回す）。
+              ios_rc=0
+              grep -q -E '^(scripts/ios/|\.github/workflows/ci\.yml$)' <<< "${files}" || ios_rc=$?
+              if [ "${ios_rc}" -eq 1 ]; then
+                ios_py=false
+              elif [ "${ios_rc}" -ne 0 ]; then
+                echo "::warning::scripts/ios の判定で grep が異常終了した（exit ${ios_rc}）。試験を回す"
+              fi
               # grep の終了状態は 0 = 一致あり、1 = 一致なし、2 以上 = grep の異常。`|| true` で握りつぶすと
               # 異常のとき出力が空になり heavy=false へ倒れるため、終了状態を見分けて 2 以上は heavy=true のままにする。
               # 先に常時実行のパス（エージェントの hook・権限設定）を見る。一致する（0）か異常（2 以上）なら全体を検査する。
@@ -96,7 +106,8 @@ jobs:
             fi
           fi
           echo "heavy=${heavy}" >> "${GITHUB_OUTPUT}"
-          echo "[ci] heavy=${heavy}"
+          echo "ios_py=${ios_py}" >> "${GITHUB_OUTPUT}"
+          echo "[ci] heavy=${heavy} ios_py=${ios_py}"
 
   # --------------------------------------------------
   # cargo fmt --check（整形差分の検出）
@@ -711,6 +722,27 @@ jobs:
         run: cargo clippy --workspace --all-targets --target aarch64-apple-ios --all-features -- -D warnings
 
   # --------------------------------------------------
+  # scripts/ios の Python の試験（#2105）。Rust 版と同じ規則を持つ Python 版の食い違いを拾う。
+  # python3 の標準ライブラリだけで動き、macOS の `security` は試験が PATH の偽物で置き換える。
+  # PR では changes が ios_py=true（scripts/ios か本 workflow の変更）のときだけ回す。main への push では常に回す。
+  # --------------------------------------------------
+  ios-py:
+    name: scripts/ios の Python の試験
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.ios_py == 'true'
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      # 試験が 0 件なら unittest discover が 5 で終わり落ちる。
+      - name: python3 -m unittest
+        run: python3 -B -m unittest discover -s scripts/ios/tests -p '*_test.py' -v
+
+  # --------------------------------------------------
   # 端末機能 対応表の検査（Issue #852）
   #
   # docs/device/capabilities/ 配下（1 機能 1 ファイル + _meta.json）が SSOT。
@@ -780,7 +812,7 @@ jobs:
     # 失敗・スキップ時にも必ず実行して fail-closed で判定する
     # （bare needs は skipped も success 扱いになるため、明示的に result を検査する）。
     if: ${{ always() }}
-    needs: [changes, fmt, clippy, test, android-env, android-so-arm64-v8a, android-so-armeabi-v7a, android-so-x86_64, android-build, clippy-apple, capabilities]
+    needs: [changes, fmt, clippy, test, android-env, android-so-arm64-v8a, android-so-armeabi-v7a, android-so-x86_64, android-build, clippy-apple, capabilities, ios-py]
     timeout-minutes: 5
     steps:
       - name: 完遂判定（全 needs ジョブが success であること）
@@ -798,6 +830,8 @@ jobs:
           RESULT_ANDROID_BUILD: ${{ needs.android-build.result }}
           RESULT_CLIPPY_APPLE: ${{ needs.clippy-apple.result }}
           RESULT_CAPABILITIES: ${{ needs.capabilities.result }}
+          IOS_PY: ${{ needs.changes.outputs.ios_py }}
+          RESULT_IOS_PY: ${{ needs.ios-py.result }}
         run: |
           set -euo pipefail
           ok=1
@@ -806,7 +840,7 @@ jobs:
             echo "NG: changes = ${RESULT_CHANGES}"
             ok=0
           fi
-          for pair in "fmt:${RESULT_FMT}" "clippy:${RESULT_CLIPPY}" "test:${RESULT_TEST}" "android-env:${RESULT_ANDROID_ENV}" "android-so-arm64-v8a:${RESULT_ANDROID_SO_ARM64_V8A}" "android-so-armeabi-v7a:${RESULT_ANDROID_SO_ARMEABI_V7A}" "android-so-x86_64:${RESULT_ANDROID_SO_X86_64}" "android-build:${RESULT_ANDROID_BUILD}" "clippy-apple:${RESULT_CLIPPY_APPLE}" "capabilities:${RESULT_CAPABILITIES}"; do
+          for pair in "fmt:${RESULT_FMT}" "clippy:${RESULT_CLIPPY}" "test:${RESULT_TEST}" "android-env:${RESULT_ANDROID_ENV}" "android-so-arm64-v8a:${RESULT_ANDROID_SO_ARM64_V8A}" "android-so-armeabi-v7a:${RESULT_ANDROID_SO_ARMEABI_V7A}" "android-so-x86_64:${RESULT_ANDROID_SO_X86_64}" "android-build:${RESULT_ANDROID_BUILD}" "clippy-apple:${RESULT_CLIPPY_APPLE}" "capabilities:${RESULT_CAPABILITIES}" "ios-py:${RESULT_IOS_PY}"; do
             name="${pair%%:*}"
             result="${pair#*:}"
             # clippy / test / android-*（android-env・android-so-<abi> の 3 ジョブ・android-build）/ clippy-apple は
@@ -816,6 +850,10 @@ jobs:
             # clippy-apple は pull_request では走らせないため、pull_request に限り heavy に依らず skipped を許容する
             # （main への push では heavy=true のため skipped は不合格）。
             if [ "${result}" = "skipped" ] && [ "${name}" = "clippy-apple" ] && [ "${EVENT_NAME}" = "pull_request" ]; then
+              continue
+            fi
+            # ios-py は changes が ios_py=false（scripts/ios と本 workflow を変えていない PR）のときに限り skipped を許容する。
+            if [ "${result}" = "skipped" ] && [ "${name}" = "ios-py" ] && [ "${IOS_PY}" = "false" ]; then
               continue
             fi
             if [ "${result}" = "skipped" ] && [ "${HEAVY}" = "false" ] \
