@@ -8,7 +8,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::error::GameCenterError;
 
@@ -50,21 +50,25 @@ struct FlightState {
 }
 
 /// 要求の状態（`contract` の「同時の呼び出しと状態」）。移るのは「待ち → 開始済み → 完了」、
-/// 画面の表示の間の「開始済み → 表示中 → 開始済み」、全員期限切れの「待ち・開始済み → 期限切れ」だけ。
+/// 画面の表示の間の「開始済み → 表示中 → 開始済み・完了」、全員期限切れの「待ち・開始済み → 期限切れ」だけ。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
     Waiting,
     Started,
-    /// main queue で画面を出している間。期限切れを確定しない。
-    Presenting,
-    Done(i32),
+    /// main queue で画面を出している間。完了・期限切れへ移さず、届いた OS の結果（最後の 1 つ）を持つだけ。
+    Presenting(Option<i32>),
+    /// 結果と確定した時刻。各呼び出しは自分の期限と `at` を比べる。
+    Done {
+        code: i32,
+        at: Instant,
+    },
     Expired,
 }
 
 /// 進行中のサインインをプロセス内で 1 つにまとめる（`authenticateHandler` がプロセスに 1 つのため）。
 ///
-/// - 進行中（待ち・開始済み）に呼ばれたら新しく始めず、同じ結果を自分の期限まで待つ
-/// - 状態の判定と遷移（開始・完了・期限切れ）はどれも同じ要求のロックの中で 1 回で行う
+/// - 進行中（待ち・開始済み・表示中）に呼ばれたら新しく始めず、同じ結果を自分の期限まで待つ
+/// - 状態の判定と遷移（開始・表示・完了・期限切れ）はどれも同じ要求のロックの中で 1 回で行う
 pub(crate) struct Coordinator {
     next_id: AtomicU64,
     current: Mutex<Option<Arc<Flight>>>,
@@ -90,6 +94,7 @@ impl Coordinator {
         if on_main_thread {
             return CODE_INTERNAL;
         }
+        let began = Instant::now();
         let (flight, is_new) = self.join_or_create();
         if is_new {
             start(flight.id);
@@ -97,17 +102,19 @@ impl Coordinator {
         let (state, _) = flight
             .done
             .wait_timeout_while(lock(&flight.state), timeout.min(MAX_WAIT), |s| {
-                !matches!(s.phase, Phase::Done(_))
+                !matches!(s.phase, Phase::Done { .. })
             })
             .unwrap_or_else(PoisonError::into_inner);
-        // 表示中は期限切れを確定しない。main での表示 1 回が終わるまで待つ（`contract` の「判定と開始」）。
+        // 表示中は期限切れも完了も確定しない。main での表示 1 回が終わるまで待つ（`contract` の「表示」）。
         let mut state = flight
             .done
-            .wait_while(state, |s| s.phase == Phase::Presenting)
+            .wait_while(state, |s| matches!(s.phase, Phase::Presenting(_)))
             .unwrap_or_else(PoisonError::into_inner);
         state.waiters -= 1;
         match state.phase {
-            Phase::Done(code) => code,
+            // 期限は呼び出しの開始から数え、確定の時点と比べる。期限後の成功は返さない。
+            Phase::Done { code, at } if at.saturating_duration_since(began) <= timeout => code,
+            Phase::Done { .. } => CODE_NOT_SIGNED_IN,
             _ => {
                 if state.waiters == 0 {
                     state.phase = Phase::Expired;
@@ -123,7 +130,7 @@ impl Coordinator {
             let mut state = lock(&flight.state);
             if matches!(
                 state.phase,
-                Phase::Waiting | Phase::Started | Phase::Presenting
+                Phase::Waiting | Phase::Started | Phase::Presenting(_)
             ) {
                 state.waiters += 1;
                 return (Arc::clone(flight), false);
@@ -173,36 +180,48 @@ impl Coordinator {
             && self.with_phase(id, |p| {
                 let ok = *p == Phase::Started;
                 if ok {
-                    *p = Phase::Presenting;
+                    *p = Phase::Presenting(None);
                 }
                 ok
             })
     }
 
-    /// 表示を終えた。出せたら「開始済み」へ戻して OS の結果を待ち、出せなかったら未サインインで確定する。
+    /// 表示を終えた。保留した結果があれば今の時刻で確定し、無ければ出せたら「開始済み」へ戻して OS の結果を待ち、
+    /// 出せなかったら未サインインで確定する。
     pub(crate) fn end_present(&self, id: u64, presented: bool) {
         self.with_phase(id, |p| {
-            let ok = *p == Phase::Presenting;
-            if ok {
-                *p = if presented {
-                    Phase::Started
-                } else {
-                    Phase::Done(CODE_NOT_SIGNED_IN)
-                };
-            }
-            ok
+            let Phase::Presenting(pending) = *p else {
+                return false;
+            };
+            *p = match pending {
+                Some(code) => done(code),
+                None if presented => Phase::Started,
+                None => done(CODE_NOT_SIGNED_IN),
+            };
+            true
         });
     }
 
-    /// 「開始済み・表示中 → 完了」。それ以外（期限切れ・完了済み・古い id）の結果は捨てる。
+    /// 「開始済み → 完了」。表示中は結果を保留する。それ以外（期限切れ・完了済み・古い id）の結果は捨てる。
     pub(crate) fn finish(&self, id: u64, code: i32) {
-        self.with_phase(id, |p| {
-            let ok = matches!(*p, Phase::Started | Phase::Presenting);
-            if ok {
-                *p = Phase::Done(code);
+        self.with_phase(id, |p| match *p {
+            Phase::Started => {
+                *p = done(code);
+                true
             }
-            ok
+            Phase::Presenting(_) => {
+                *p = Phase::Presenting(Some(code));
+                true
+            }
+            _ => false,
         });
+    }
+}
+
+fn done(code: i32) -> Phase {
+    Phase::Done {
+        code,
+        at: Instant::now(),
     }
 }
 
@@ -360,7 +379,10 @@ mod tests {
             });
             assert_eq!(result_from_code(got), Err(want));
             let phase = lock(&c.current).as_ref().map(|f| lock(&f.state).phase);
-            assert_eq!(phase, Some(Phase::Done(code)), "期限切れではなく OS の結果");
+            assert!(
+                matches!(phase, Some(Phase::Done { code: c, .. }) if c == code),
+                "期限切れではなく OS の結果"
+            );
         }
     }
 
@@ -539,6 +561,52 @@ mod tests {
             c.end_present(id, false);
         });
         assert_eq!(got, CODE_NOT_SIGNED_IN);
-        assert_eq!(phase(&c), Some(Phase::Done(CODE_NOT_SIGNED_IN)));
+        assert!(matches!(
+            phase(&c),
+            Some(Phase::Done {
+                code: CODE_NOT_SIGNED_IN,
+                ..
+            })
+        ));
+    }
+
+    fn is_done(c: &Coordinator) -> bool {
+        matches!(phase(c), Some(Phase::Done { .. }))
+    }
+
+    #[test]
+    fn success_after_deadline_during_presentation_is_not_returned() {
+        let c = Arc::new(Coordinator::new());
+        // 期限 0 の呼び出しが表示中に期限を過ぎ、その後に成功が届いても、期限後の成功は返さない。
+        let got = c.sign_in(Duration::ZERO, false, |id| {
+            assert!(c.try_begin(id));
+            assert!(c.try_present(id, true));
+            let c = Arc::clone(&c);
+            thread::spawn(move || {
+                c.finish(id, 0);
+                c.end_present(id, true);
+            });
+        });
+        assert_eq!(got, CODE_NOT_SIGNED_IN);
+    }
+
+    #[test]
+    fn result_before_presenting_is_held_until_presentation_ends() {
+        let c = Arc::new(Coordinator::new());
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // 表示の判定の後・表示の前に別スレッドから結果が届いても、表示を終えるまで確定しない。
+        let got = c.sign_in(Duration::from_secs(30), false, |id| {
+            assert!(c.try_begin(id));
+            assert!(c.try_present(id, true));
+            c.finish(id, CODE_NOT_SIGNED_IN);
+            assert!(!is_done(&c), "表示中に完了へ移した");
+            let (c, ended) = (Arc::clone(&c), Arc::clone(&ended));
+            thread::spawn(move || {
+                ended.store(true, Ordering::SeqCst);
+                c.end_present(id, true);
+            });
+        });
+        assert!(ended.load(Ordering::SeqCst), "表示を終える前に結果を返した");
+        assert_eq!(got, CODE_NOT_SIGNED_IN);
     }
 }
