@@ -1334,12 +1334,11 @@ pub(super) fn prepare(
     Ok(ops)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::swift_files;
 
     /// `sources` に直接書いた symlink（`.swift` 名のファイル・ディレクトリ）を拾わない。通常ファイルとディレクトリは拾う。
-    #[cfg(unix)]
     #[test]
     fn swift_files_skips_symlinks_given_directly() {
         let d = std::env::temp_dir().join(format!("fandhe-ios-swift-files-{}", std::process::id()));
