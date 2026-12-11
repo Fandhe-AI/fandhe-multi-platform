@@ -92,9 +92,41 @@ class SigningEntitlementsTest(unittest.TestCase):
         ents, problem = pp.signing_entitlements(profile(app_id=f"{TEAM}.*"), BUNDLE, {})
         self.assertIsNone(problem)
         self.assertEqual(ents["application-identifier"], f"{TEAM}.{BUNDLE}")
-        # 宣言に無いキーはプロファイルのまま（cargo-fandhe と同じ）。
+        # 基本のキーはプロファイルのまま（cargo-fandhe と同じ）。
         self.assertEqual(ents["keychain-access-groups"], [f"{TEAM}.*"])
         self.assertIs(ents["get-task-allow"], True)
+
+    def test_undeclared_keys_are_dropped(self):
+        p = profile(app_id=f"{TEAM}.*")
+        p["Entitlements"]["com.apple.developer.healthkit"] = True
+        p["Entitlements"]["com.apple.developer.associated-domains"] = "*"
+        p["Entitlements"]["beta-reports-active"] = True
+        wanted = {"com.apple.developer.associated-domains": ["applinks:example.com"]}
+        ents, problem = pp.signing_entitlements(p, BUNDLE, wanted)
+        self.assertIsNone(problem)
+        self.assertEqual(
+            ents,
+            {
+                "application-identifier": f"{TEAM}.{BUNDLE}",
+                "com.apple.developer.team-identifier": TEAM,
+                "get-task-allow": True,
+                "keychain-access-groups": [f"{TEAM}.*"],
+                "beta-reports-active": True,
+                "com.apple.developer.associated-domains": ["applinks:example.com"],
+            },
+        )
+
+    def test_icloud_environment_is_kept_only_with_declared_icloud(self):
+        key = "com.apple.developer.icloud-container-environment"
+        p = profile()
+        p["Entitlements"][key] = ["Development", "Production"]
+        p["Entitlements"]["com.apple.developer.icloud-services"] = "*"
+        ents, problem = pp.signing_entitlements(p, BUNDLE, {})
+        self.assertIsNone(problem)
+        self.assertNotIn(key, ents)
+        ents, problem = pp.signing_entitlements(p, BUNDLE, {"com.apple.developer.icloud-services": ["CloudKit"]})
+        self.assertIsNone(problem)
+        self.assertEqual(ents[key], ["Development", "Production"])
 
     def test_exact_is_kept(self):
         self.assertEqual(pp.signing_entitlements(profile(), BUNDLE, {}), (profile()["Entitlements"], None))

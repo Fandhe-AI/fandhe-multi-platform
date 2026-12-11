@@ -4,6 +4,7 @@
 //! どちらかが無ければ止め、無署名・ad-hoc の成果物は作らない。値はエラー文・案内に出さない（security.md）。
 //! entitlements はプロファイルの `Entitlements` を元にし（手組みの `.app` の codesign はプロファイルから継承しないため明示する。
 //! `scripts/ios/verify-device-launch.sh` と同じ形）、ワイルドカードの `application-identifier` だけを `<prefix>.<bundle id>` に置き換える。
+//! 署名に残すのは宣言のキーと署名に要る基本のキー（[`PROFILE_KEYS`]）だけで、プロファイルのほかのキーは外す（Xcode に倣う）。
 //! 機能の宣言（gen の `ios/App.entitlements`）のキーがプロファイルに無ければ、端末が入れるのを拒むため組み立て前に止める。
 //! 端末は `xcrun devicectl list devices` のうち、ペアリング済みで到達できる iOS の実機（シミュレータを除く）がちょうど 1 台のときだけ使う。
 //! 拡張は拡張ごとのプロファイル（`FANDHE_IOS_PROVISIONING_PROFILE_<bundle-suffix>`）で同じ検査をし、同じ署名 ID で署名する。
@@ -296,12 +297,13 @@ pub(super) fn extension_signing(
 }
 
 /// プロファイル（復号した XML の plist）から、codesign に渡す entitlements を作る。
+/// 宣言（`wanted`）にも [`PROFILE_KEYS`] にも無いキーは外す（App ID で有効なだけの capability を署名に載せない）。
 /// `application-identifier`（`<prefix>.<bundle id>` か、末尾が `*` のワイルドカード）が `bundle` に合わなければ、
 /// また `wanted` のキーがプロファイルに無ければ止める。ワイルドカードは `<prefix>.<bundle>` に置き換え、
 /// `wanted` のキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にする（Xcode の署名と同じ）。
 /// 宣言した値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく `<Team ID>.`・`bundle` に置き換える。
 /// 宣言した値がプロファイルの許す範囲かは App Group だけ見て止める（ほかは端末の install が止める）。
-/// App Attest の環境は、宣言した値をプロファイルが許さず値が 1 つならその値にする（[`environment`]）。
+/// App Attest・push の環境は、宣言した値をプロファイルが許さず値が 1 つならその値にする（[`environment`]）。
 /// App Group は gen が `app-group-prefix` から entitlements と Info.plist の `FandheAppGroups` に同じ値で出すため、
 /// entitlements を見れば実行時に引く ID も見たことになる。
 pub fn device_entitlements(
@@ -345,6 +347,19 @@ pub fn device_entitlements(
         .or(team);
     let mut missing = Vec::new();
     let mut groups = Vec::new();
+    let declared: Vec<String> = wanted
+        .map(|w| scan_top(w).entries.into_iter().map(|e| e.key).collect())
+        .unwrap_or_default();
+    // 宣言に無いキーは、前の空白ごと項目を外す。
+    let icloud = declared.iter().any(|k| k == ICLOUD_SERVICES);
+    for e in &top.entries {
+        let keep = PROFILE_KEYS.contains(&e.key.as_str())
+            || declared.contains(&e.key)
+            || (icloud && e.key == ICLOUD_ENV);
+        if let (false, Some(v)) = (keep, &e.span) {
+            edits.push((ents[..e.key_at].trim_end().len()..v.end, String::new()));
+        }
+    }
     if let Some(w) = wanted {
         for e in scan_top(w).entries {
             if e.key == "application-identifier" {
@@ -361,7 +376,7 @@ pub fn device_entitlements(
                         .replace("$(CFBundleIdentifier)", &esc_xml(bundle))
                     });
                     let want = match (e.key.as_str(), &p.span, want) {
-                        (APPATTEST_ENV, Some(have), Some(want)) => {
+                        (APPATTEST_ENV | APS_ENV, Some(have), Some(want)) => {
                             Some(environment(&ents[have.clone()], want))
                         }
                         (_, _, want) => want,
@@ -399,10 +414,26 @@ pub fn device_entitlements(
     Ok(out)
 }
 
+/// 宣言が無くてもプロファイルの値のまま署名に入れるキー。Xcode もプロジェクトの entitlements に関係なく入れる。
+/// - `application-identifier`・`get-task-allow`: プロファイルが決める（Apple の Diagnosing issues with entitlements）
+/// - `com.apple.developer.team-identifier`: Team の識別。`keychain-access-groups`: 既定のキーチェーンのグループ
+/// - `beta-reports-active`: App Store 用のプロファイルにあり、TestFlight の配布に使う
+const PROFILE_KEYS: [&str; 5] = [
+    "application-identifier",
+    "com.apple.developer.team-identifier",
+    "get-task-allow",
+    "keychain-access-groups",
+    "beta-reports-active",
+];
 const APP_GROUPS: &str = "com.apple.security.application-groups";
+const ICLOUD_SERVICES: &str = "com.apple.developer.icloud-services";
+/// CloudKit の環境。iCloud を宣言したときだけ、宣言が無くてもプロファイルの値のまま残す。
+/// Xcode は署名の種類（開発・配布）で値を書くが、App Store 用でどの値になるかを一次資料で確かめられていないため。
+const ICLOUD_ENV: &str = "com.apple.developer.icloud-container-environment";
 const APPATTEST_ENV: &str = "com.apple.developer.devicecheck.appattest-environment";
+const APS_ENV: &str = "aps-environment";
 
-/// App Attest の環境の署名する値（`have` はプロファイルの値の断片、`want` は宣言した値）。
+/// App Attest・push の環境の署名する値（`have` はプロファイルの値の断片、`want` は宣言した値）。
 /// 宣言をプロファイルが許さず、プロファイルの値が `development`・`production` の 1 つだけならその値にする
 /// （App Store 用が production だけを許す場合）。許さない値の署名は端末・提出の検証で拒まれうるため。
 fn environment(have: &str, want: String) -> String {

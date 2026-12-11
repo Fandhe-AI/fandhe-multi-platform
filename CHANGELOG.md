@@ -13,6 +13,23 @@
 
 ## [Unreleased]
 
+### 破壊的変更: iOS の実機・提出の署名に、宣言に無い entitlement を入れない（#2094）
+
+#### 破壊的変更
+
+- `cargo fandhe run|build --os ios --device`・`submit` の署名（本体・拡張）は、宣言したキーと基本のキー
+  （`application-identifier`・`com.apple.developer.team-identifier`・`get-task-allow`・`keychain-access-groups`・
+  `beta-reports-active`）だけを残す。App ID で有効なだけでアプリが宣言していない capability のキーは、
+  プロファイルの値のまま署名に入らなくなる。iCloud（`com.apple.developer.icloud-services`）を宣言したときの
+  `com.apple.developer.icloud-container-environment` だけは、今までどおりプロファイルの値で残す
+
+#### 移行手順
+
+- 宣言せずにプロファイルの capability で動かしていたキー（例: `com.apple.developer.associated-domains`）は、
+  アプリの `[package.metadata.fandhe-app.ios.entitlements]` に書く
+- push は `"aps-environment" = "development"` と書く。App Attest の環境と同じく、プロファイルが宣言の値を許さず
+  値が 1 つだけなら（App Store 用の `production`）、その値で署名する
+
 ### 端末・アプリの真正性証明が iOS で使える（#1218）
 
 #### 追加
