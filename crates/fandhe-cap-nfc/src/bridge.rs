@@ -47,7 +47,7 @@ pub(crate) fn decode(code: i32, ndef: Option<Vec<u8>>) -> Outcome {
 }
 
 /// 要求 1 件を出して結果を待つ。`start` は OS へ要求を渡す（false は呼び出し失敗）。
-/// `remaining` を過ぎたら `cancel` を成功するまで呼び、Java が解除を済ませた最終通知を待って `TimedOut` を返す。
+/// `remaining` を過ぎたら `cancel` を成功するまで呼び、OS 層が解除を済ませた最終通知を待って `TimedOut` を返す。
 /// reset や差し替えで slot が他の要求のものになったら、その slot は消さずに戻る。
 pub(crate) fn read_with(
     slot: &RequestSlot<Reply>,
@@ -79,8 +79,8 @@ pub(crate) fn read_with(
                 if !timed_out && begin.elapsed() >= remaining {
                     timed_out = true;
                 }
-                // 取消の呼び出しが失敗したら slot を消さず、成功するまで毎回再試行する（reader mode の
-                // 解除を追跡し続ける）。reset・Java 側の onPause 等で確定すれば抜ける。
+                // 取消の呼び出しが失敗したら slot を消さず、成功するまで毎回再試行する（OS の読み取り待ちの
+                // 解除を追跡し続ける）。reset・OS 側の停止処理等で確定すれば抜ける。
                 // ponytail: 失敗し続けるとワーカーは最終通知まで戻らない（天井）。
                 if timed_out && !cancelled {
                     cancelled = cancel(id);
