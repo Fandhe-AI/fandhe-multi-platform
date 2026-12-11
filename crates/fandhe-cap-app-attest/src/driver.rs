@@ -23,19 +23,26 @@
 //!
 //! # 秘密値（契約表 8）
 //!
-//! スロットに置くのは件数と合計バイト数だけで、challenge・証明データ本体は保持せずその場で捨てる。
+//! スロットに置くのは種類と合計バイト数だけで、challenge・証明データ本体は保持せずその場で捨てる。
 //! 内部識別子や OS の文言は画面にもログにも出さない。
+//!
+//! # 渡せなかった attestation の鍵
+//!
+//! attestation は 1 つの鍵で 1 回しか取れない。画面へ適用しないまま落とした attestation の鍵は
+//! [`UnappliedKey`] が `Drop` で捨てる（`docs/architecture/app-attest-ios.md` 5 節）。
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::contract::{
-    ATTEST_DEADLINE, AppAttest, CHALLENGE_LEN, EMPTY, KEYSTORE, TIMEOUT, TOO_LARGE, check_result,
-    validate_challenge,
+    ATTEST_DEADLINE, AppAttest, CHALLENGE_LEN, EMPTY, KEYSTORE, KeyNumber, Proof, TIMEOUT,
+    TOO_LARGE, check_proof, validate_challenge,
 };
 use crate::error::AppAttestError;
 use fandhe_core::screens::app_attest_show::{
-    AppAttestState, AttestFailure, AttestPhase, finish_attest, mark_running, take_request,
+    AppAttestState, AttestFailure, AttestPhase, ProofKind, finish_attest, mark_running,
+    take_request,
 };
 
 use fandhe_runtime::CompletionSender;
@@ -43,8 +50,31 @@ use fandhe_runtime::request_slot::{POLL_INTERVAL, RequestSlot, poll_and_finish};
 
 const FAILED_MESSAGE: &str = "証明データを取得できませんでした";
 
-/// 取得結果の要約（件数・合計バイト数）。証明データ本体は持たない。
-type Summary = (usize, usize);
+/// 画面へ適用されないまま落ちた attestation の鍵を捨てる持ち主。
+///
+/// スロットと完了クロージャの間で `Arc` ごと複製されるため、最後の複製が落ちたときに判定する。
+/// 画面が結果を適用したら [`UnappliedKey::applied`] を立て、捨てない。
+struct UnappliedKey {
+    imp: Arc<dyn AppAttest>,
+    key: KeyNumber,
+    applied: AtomicBool,
+}
+
+impl Drop for UnappliedKey {
+    fn drop(&mut self) {
+        if !*self.applied.get_mut() {
+            self.imp.discard_key(self.key);
+        }
+    }
+}
+
+/// 取得結果の要約（種類・合計バイト数）と、attestation なら鍵の持ち主。証明データ本体は持たない。
+#[derive(Clone)]
+struct Summary {
+    kind: ProofKind,
+    total_bytes: usize,
+    owner: Option<Arc<UnappliedKey>>,
+}
 
 /// 現在のプラットフォームに応じた `AppAttest` 実装を返す（dispatch の最終形）。
 pub fn platform_app_attest() -> Arc<dyn AppAttest> {
@@ -112,21 +142,50 @@ pub(crate) fn to_failure(e: AppAttestError) -> AttestFailure {
 
 /// ワーカーの本体: challenge 生成 → 検査 → 取得 → 期限・結果の照合。
 fn run_worker(
-    imp: &dyn AppAttest,
+    imp: &Arc<dyn AppAttest>,
     started: Instant,
     deadline: Duration,
 ) -> Result<Summary, AttestFailure> {
     let mut buf = [0u8; CHALLENGE_LEN];
     imp.fill_random(&mut buf).map_err(to_failure)?;
     let challenge = validate_challenge(&buf).map_err(to_failure)?;
-    let result = imp.attest(&challenge, deadline.saturating_sub(started.elapsed()));
+    let attested = imp
+        .attest(&challenge, deadline.saturating_sub(started.elapsed()))
+        .map_err(to_failure)?;
+    // 期限切れ・検査の失敗で返さない attestation も、この持ち主が落ちて鍵を捨てる。
+    let owner = matches!(attested.proof, Proof::Attestation(_)).then(|| {
+        Arc::new(UnappliedKey {
+            imp: imp.clone(),
+            key: attested.key,
+            applied: AtomicBool::new(false),
+        })
+    });
     // 期限後に届いた結果は成功にしない。
     if started.elapsed() > deadline {
         return Err(AttestFailure::Timeout);
     }
-    let a = check_result(result.map_err(to_failure)?).map_err(to_failure)?;
-    // 証明データ本体はここで捨て、件数とサイズだけを返す。
-    Ok((a.count(), a.total_bytes()))
+    let proof = check_proof(attested.proof).map_err(to_failure)?;
+    let kind = match proof {
+        Proof::Attestation(_) => ProofKind::Attestation,
+        Proof::Assertion(_) => ProofKind::Assertion,
+    };
+    // 証明データ本体はここで捨て、種類とサイズだけを返す。
+    Ok(Summary {
+        kind,
+        total_bytes: proof.total_bytes(),
+        owner,
+    })
+}
+
+/// 結果を画面へ適用し、適用できた attestation の鍵は捨てないよう印を付ける。
+fn apply_result(s: &mut AppAttestState, generation: u64, result: Result<Summary, AttestFailure>) {
+    let owner = result.as_ref().ok().and_then(|o| o.owner.clone());
+    let shown = result.map(|o| (o.kind, o.total_bytes));
+    if finish_attest(s, generation, shown)
+        && let Some(owner) = owner
+    {
+        owner.applied.store(true, Ordering::Release);
+    }
 }
 
 /// 1 フレームぶんの処理。要求の発送・期限判定・完了の画面反映を行う。
@@ -153,7 +212,7 @@ fn drive(
         let spawned = std::thread::Builder::new()
             .name("app-attest".into())
             .spawn(move || {
-                let result = run_worker(&*worker_imp, started, deadline);
+                let result = run_worker(&worker_imp, started, deadline);
                 slot.deliver(request_id, result);
             });
         if spawned.is_err() {
@@ -184,7 +243,7 @@ fn drive(
         sender,
         |_| {},
         move |s: &mut AppAttestState, result| {
-            finish_attest(s, generation, result);
+            apply_result(s, generation, result);
             true
         },
     );
@@ -225,7 +284,7 @@ mod tests {
         fn wake_after(&self, _delay: std::time::Duration) {}
     }
 
-    use crate::contract::{Attestation, Challenge, UnsupportedAppAttest};
+    use crate::contract::{Assertion, Attestation, Attested, Challenge, UnsupportedAppAttest};
     use fandhe_core::screens::app_attest_show::request_attest;
     use std::sync::mpsc;
 
@@ -239,15 +298,21 @@ mod tests {
         )
     }
 
-    type AttestResult = fn() -> Result<Attestation, AppAttestError>;
+    type AttestResult = fn() -> Result<Proof, AppAttestError>;
 
-    /// 指定の結果を返し、`sleep` だけ待つフェイク。`fill_random` は固定の印の値で埋め、
-    /// `attest` が受け取った challenge を記録する。
+    /// フェイクが返す鍵の番号。
+    const KEY: KeyNumber = KeyNumber(7);
+
+    /// 指定の結果を鍵 [`KEY`] で返し、`sleep` だけ待つフェイク。`fill_random` は固定の印の値で埋め、
+    /// `attest` が受け取った challenge と、捨てられた鍵の番号を記録する。`gate` があれば、
+    /// `attest` は受信するまで返らない。
     struct Fake {
         result: AttestResult,
         random: fn() -> Result<(), AppAttestError>,
         sleep: Duration,
         seen: Mutex<Vec<Vec<u8>>>,
+        gate: Mutex<Option<mpsc::Receiver<()>>>,
+        discarded: Mutex<Option<mpsc::Sender<KeyNumber>>>,
     }
     impl AppAttest for Fake {
         fn fill_random(&self, buf: &mut [u8]) -> Result<(), AppAttestError> {
@@ -255,17 +320,34 @@ mod tests {
             buf.fill(0x5A);
             Ok(())
         }
-        fn attest(&self, c: &Challenge, _: Duration) -> Result<Attestation, AppAttestError> {
+        fn attest(&self, c: &Challenge, _: Duration) -> Result<Attested, AppAttestError> {
             self.seen.lock().unwrap().push(c.as_bytes().to_vec());
+            if let Some(gate) = self.gate.lock().unwrap().take() {
+                let _ = gate.recv();
+            }
             std::thread::sleep(self.sleep);
-            (self.result)()
+            (self.result)().map(|proof| Attested { proof, key: KEY })
+        }
+        fn discard_key(&self, key: KeyNumber) {
+            if let Some(tx) = &*self.discarded.lock().unwrap() {
+                let _ = tx.send(key);
+            }
+        }
+        fn discard_current_key(&self) {
+            panic!("ドライバは番号の無い捨て方をしない");
         }
     }
 
-    fn chain() -> Result<Attestation, AppAttestError> {
-        Ok(Attestation {
+    fn chain() -> Result<Proof, AppAttestError> {
+        Ok(Proof::Attestation(Attestation {
             certs: vec![vec![1; 700], vec![2; 500]],
-        })
+        }))
+    }
+
+    fn assertion() -> Result<Proof, AppAttestError> {
+        Ok(Proof::Assertion(Assertion {
+            bytes: vec![3; 300],
+        }))
     }
 
     fn fake_with(result: AttestResult, sleep: Duration) -> Arc<Fake> {
@@ -274,7 +356,17 @@ mod tests {
             random: || Ok(()),
             sleep,
             seen: Mutex::new(Vec::new()),
+            gate: Mutex::new(None),
+            discarded: Mutex::new(None),
         })
+    }
+
+    /// 捨てた鍵の番号を受け取るフェイク。
+    fn watched(result: AttestResult) -> (Arc<Fake>, mpsc::Receiver<KeyNumber>) {
+        let f = fake_with(result, Duration::ZERO);
+        let (tx, rx) = mpsc::channel();
+        *f.discarded.lock().unwrap() = Some(tx);
+        (f, rx)
     }
 
     fn fake(result: AttestResult) -> Arc<dyn AppAttest> {
@@ -344,12 +436,12 @@ mod tests {
     }
 
     #[test]
-    fn success_shows_count_and_bytes() {
+    fn success_shows_kind_and_bytes() {
         let s = run(fake(chain));
         assert_eq!(
             s.phase,
             AttestPhase::Done {
-                count: 2,
+                kind: ProofKind::Attestation,
                 total_bytes: 1200
             }
         );
@@ -380,6 +472,8 @@ mod tests {
             random: || Err(AppAttestError::Internal("app_attest")),
             sleep: Duration::ZERO,
             seen: Mutex::new(Vec::new()),
+            gate: Mutex::new(None),
+            discarded: Mutex::new(None),
         });
         let s = run(imp);
         assert_eq!(failed(&s), &AttestFailure::Failed(FAILED_MESSAGE.into()));
@@ -429,23 +523,30 @@ mod tests {
 
     #[test]
     fn empty_or_oversized_chain_is_not_success() {
-        let cases: [(AttestResult, AttestFailure); 3] = [
-            (|| Ok(Attestation { certs: vec![] }), AttestFailure::Empty),
+        let cases: [(AttestResult, AttestFailure); 4] = [
+            (
+                || Ok(Proof::Attestation(Attestation { certs: vec![] })),
+                AttestFailure::Empty,
+            ),
             (
                 || {
-                    Ok(Attestation {
+                    Ok(Proof::Attestation(Attestation {
                         certs: vec![vec![1], vec![]],
-                    })
+                    }))
                 },
                 AttestFailure::Empty,
             ),
             (
                 || {
-                    Ok(Attestation {
+                    Ok(Proof::Attestation(Attestation {
                         certs: vec![vec![1; 70_000]],
-                    })
+                    }))
                 },
                 AttestFailure::TooLarge,
+            ),
+            (
+                || Ok(Proof::Assertion(Assertion { bytes: vec![] })),
+                AttestFailure::Empty,
             ),
         ];
         for (f, expect) in cases {
@@ -506,7 +607,7 @@ mod tests {
         let mut state = AppAttestState::default();
         request_attest(&mut state);
         mark_running(&mut state);
-        finish_attest(&mut state, 99, Ok((1, 1)));
+        finish_attest(&mut state, 99, Ok((ProofKind::Attestation, 1)));
         assert_eq!(state.phase, AttestPhase::Running);
     }
 
@@ -568,7 +669,7 @@ mod tests {
         assert_eq!(
             state.phase,
             AttestPhase::Done {
-                count: 2,
+                kind: ProofKind::Attestation,
                 total_bytes: 1200
             }
         );
@@ -587,6 +688,106 @@ mod tests {
         session.slot.reset();
         drive(&state, &sender, &imp, &session, Duration::from_secs(30));
         assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+    }
+
+    /// 結果が届くまで待つ（届くことを待つだけで、起きないことの確かめには使わない）。
+    fn wait_ready(session: &Session) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while !matches!(session.slot.snapshot(), Some((_, Some(_)))) {
+            assert!(Instant::now() < end, "結果が届く");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn applied_attestation_keeps_its_key() {
+        let (f, discarded) = watched(chain);
+        let s = run(f);
+        assert!(matches!(s.phase, AttestPhase::Done { .. }));
+        assert!(discarded.try_recv().is_err(), "適用した鍵は捨てない");
+    }
+
+    #[test]
+    fn assertion_is_shown_and_never_discards() {
+        let (f, discarded) = watched(assertion);
+        let imp: Arc<dyn AppAttest> = f;
+        assert_eq!(
+            run(imp.clone()).phase,
+            AttestPhase::Done {
+                kind: ProofKind::Assertion,
+                total_bytes: 300
+            }
+        );
+        // 適用しないまま落としても、assertion の鍵は使い続けられるので捨てない。
+        let (sender, _rx) = channel();
+        let session = Session::default();
+        let mut state = AppAttestState::default();
+        request_attest(&mut state);
+        drive(&state, &sender, &imp, &session, Duration::from_secs(30));
+        wait_ready(&session);
+        session.reset();
+        assert!(discarded.try_recv().is_err());
+    }
+
+    #[test]
+    fn attestation_dropped_by_screen_reset_discards_its_key() {
+        let (f, discarded) = watched(chain);
+        let imp: Arc<dyn AppAttest> = f;
+        let (sender, _rx) = channel();
+        let session = Session::default();
+        let mut state = AppAttestState::default();
+        request_attest(&mut state);
+        drive(&state, &sender, &imp, &session, Duration::from_secs(30));
+        wait_ready(&session);
+        session.reset();
+        assert_eq!(discarded.recv_timeout(Duration::from_secs(5)), Ok(KEY));
+    }
+
+    #[test]
+    fn attestation_not_applied_to_screen_discards_its_key() {
+        let (f, discarded) = watched(chain);
+        let imp: Arc<dyn AppAttest> = f;
+        let summary = || Summary {
+            kind: ProofKind::Attestation,
+            total_bytes: 1,
+            owner: Some(Arc::new(UnappliedKey {
+                imp: imp.clone(),
+                key: KEY,
+                applied: AtomicBool::new(false),
+            })),
+        };
+        let mut state = AppAttestState::default();
+        request_attest(&mut state);
+        mark_running(&mut state);
+        let generation = state.generation;
+        apply_result(&mut state, generation + 1, Ok(summary()));
+        assert_eq!(discarded.try_recv(), Ok(KEY), "世代違いは適用されない");
+        apply_result(&mut state, generation, Ok(summary()));
+        assert!(matches!(state.phase, AttestPhase::Done { .. }));
+        assert!(discarded.try_recv().is_err(), "適用した鍵は捨てない");
+    }
+
+    #[test]
+    fn attestation_after_deadline_discards_its_key() {
+        let (f, discarded) = watched(chain);
+        let (open, gate) = mpsc::channel();
+        *f.gate.lock().unwrap() = Some(gate);
+        let imp: Arc<dyn AppAttest> = f;
+        let (sender, rx) = channel();
+        let session = Session::default();
+        let mut state = AppAttestState::default();
+        request_attest(&mut state);
+        pump(&mut state, &sender, &rx, &imp, &session, Duration::ZERO);
+        assert_eq!(failed(&state), &AttestFailure::Timeout);
+        open.send(()).unwrap();
+        assert_eq!(discarded.recv_timeout(Duration::from_secs(5)), Ok(KEY));
+    }
+
+    #[test]
+    fn empty_attestation_discards_its_key() {
+        let (f, discarded) = watched(|| Ok(Proof::Attestation(Attestation { certs: vec![] })));
+        assert_eq!(failed(&run(f)), &AttestFailure::Empty);
+        assert_eq!(discarded.recv_timeout(Duration::from_secs(5)), Ok(KEY));
     }
 
     #[test]

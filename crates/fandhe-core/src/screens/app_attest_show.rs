@@ -1,6 +1,6 @@
 //! 型サンプル「端末・アプリの真正性証明」。
-//! 端末の鍵の証明データ（Android の Key Attestation）を 1 回取得し、件数と合計サイズだけを表示する
-//! 1 画面。`FANDHE_PROXY_APP=app_attest_show` で選ばれ、
+//! 端末の鍵の証明データ（Android の Key Attestation）を 1 回取得し、種類（attestation か assertion か）と
+//! 合計サイズだけを表示する 1 画面。`FANDHE_PROXY_APP=app_attest_show` で選ばれ、
 //! `crates/fandhe-gallery/src/screens/registry.rs` の `effect` 区画から呼ばれる
 //! （`screens/mod.rs` の `pub mod app_attest_show;` と対）。
 //!
@@ -10,7 +10,7 @@
 //! ここで定義するため、OS 別の実装はこのファイルを触らない。iOS 再開時の
 //! `serverUnavailable` は対応表で deferred のため、今は [`AttestFailure::Failed`] に寄せる。
 //!
-//! 画面に出すのは件数とバイト数だけ。challenge・証明データ・鍵名は表示しない。端末上では
+//! 画面に出すのは種類とバイト数だけ。challenge・証明データ・鍵名は表示しない。端末上では
 //! 検証しないため、成功の文言で「正規」「改ざんなし」とは言わない（判断はサーバーの責務）。
 //!
 //! ```text
@@ -44,6 +44,25 @@ pub const TOO_LARGE_MESSAGE: &str = "証明データが大きすぎます";
 /// 期限切れのときの案内。
 pub const TIMEOUT_MESSAGE: &str = "時間内に取得が終わりませんでした";
 
+/// 取得した証明データの種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProofKind {
+    /// 鍵の attestation（鍵の最初の 1 回）。
+    Attestation,
+    /// attest 済みの鍵の assertion（2 回目以降）。
+    Assertion,
+}
+
+impl ProofKind {
+    /// 画面に出す種類の名前。
+    pub fn label(self) -> &'static str {
+        match self {
+            ProofKind::Attestation => "attestation",
+            ProofKind::Assertion => "assertion",
+        }
+    }
+}
+
 /// 失敗の種別（機能 crate の失敗型から写す責務は effect 側）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttestFailure {
@@ -73,10 +92,10 @@ pub enum AttestPhase {
     Requested,
     /// 取得待ち。
     Running,
-    /// 成功（証明書の件数と合計バイト数。中身は保持しない）。
+    /// 成功（種類と合計バイト数。中身は保持しない）。
     Done {
-        /// 証明書の件数。
-        count: usize,
+        /// 証明データの種類。
+        kind: ProofKind,
         /// 合計バイト数。
         total_bytes: usize,
     },
@@ -119,20 +138,21 @@ pub fn mark_running(state: &mut AppAttestState) {
     }
 }
 
-/// 結果を反映する。「`Running` かつ同じ世代」のときだけ適用し、それ以外（古い世代・
+/// 結果を反映し、反映したら `true`。「`Running` かつ同じ世代」のときだけ適用し、それ以外（古い世代・
 /// 期限で確定済み）は無視する。判定と更新はこの関数の中で完結する。
 pub fn finish_attest(
     state: &mut AppAttestState,
     generation: u64,
-    result: Result<(usize, usize), AttestFailure>,
-) {
+    result: Result<(ProofKind, usize), AttestFailure>,
+) -> bool {
     if state.phase != AttestPhase::Running || state.generation != generation {
-        return;
+        return false;
     }
     state.phase = match result {
-        Ok((count, total_bytes)) => AttestPhase::Done { count, total_bytes },
+        Ok((kind, total_bytes)) => AttestPhase::Done { kind, total_bytes },
         Err(f) => AttestPhase::Failed(f),
     };
+    true
 }
 
 /// 処理中の案内文言。
@@ -144,11 +164,11 @@ pub fn status_text(state: &AppAttestState) -> String {
     }
 }
 
-/// 成功時の文言（件数とバイト数だけ）。
+/// 成功時の文言（種類とバイト数だけ）。
 pub fn result_text(state: &AppAttestState) -> String {
     match &state.phase {
-        AttestPhase::Done { count, total_bytes } => {
-            format!("{DONE_PREFIX}{count} 件・{total_bytes} バイト")
+        AttestPhase::Done { kind, total_bytes } => {
+            format!("{DONE_PREFIX}{}・{total_bytes} バイト", kind.label())
         }
         _ => String::new(),
     }
@@ -215,11 +235,11 @@ mod tests {
         assert_eq!(take_request(&s), None);
         request_attest(&mut s);
         assert_eq!(s.generation, 1);
-        finish_attest(&mut s, 1, Ok((3, 2048)));
+        assert!(finish_attest(&mut s, 1, Ok((ProofKind::Attestation, 2048))));
         assert_eq!(
             s.phase,
             AttestPhase::Done {
-                count: 3,
+                kind: ProofKind::Attestation,
                 total_bytes: 2048
             }
         );
@@ -231,15 +251,16 @@ mod tests {
 
     #[test]
     fn stale_and_non_running_finish_are_ignored() {
+        let ok = Ok((ProofKind::Attestation, 1));
         let mut s = running();
-        finish_attest(&mut s, 0, Ok((1, 1)));
+        assert!(!finish_attest(&mut s, 0, ok.clone()));
         assert_eq!(s.phase, AttestPhase::Running);
-        finish_attest(&mut s, 1, Err(AttestFailure::Timeout));
+        assert!(finish_attest(&mut s, 1, Err(AttestFailure::Timeout)));
         // 期限で確定済みの後に届いた成功は適用しない
-        finish_attest(&mut s, 1, Ok((1, 1)));
+        assert!(!finish_attest(&mut s, 1, ok.clone()));
         assert_eq!(s.phase, AttestPhase::Failed(AttestFailure::Timeout));
         let mut idle = AppAttestState::default();
-        finish_attest(&mut idle, 0, Ok((1, 1)));
+        assert!(!finish_attest(&mut idle, 0, ok));
         assert_eq!(idle.phase, AttestPhase::Idle);
     }
 
@@ -251,15 +272,17 @@ mod tests {
     }
 
     #[test]
-    fn done_text_shows_counts_and_claims_no_trust() {
-        let mut s = running();
-        finish_attest(&mut s, 1, Ok((4, 5120)));
-        let t = result_text(&s);
-        assert!(t.contains("4 件") && t.contains("5120 バイト"), "{t}");
-        for word in ["正規", "改ざん", "安全", "信頼できる"] {
-            assert!(!t.contains(word), "{word}");
+    fn done_text_shows_kind_and_bytes_and_claims_no_trust() {
+        for kind in [ProofKind::Attestation, ProofKind::Assertion] {
+            let mut s = running();
+            finish_attest(&mut s, 1, Ok((kind, 5120)));
+            let t = result_text(&s);
+            assert!(t.contains(kind.label()) && t.contains("5120 バイト"), "{t}");
+            for word in ["正規", "改ざん", "安全", "信頼できる"] {
+                assert!(!t.contains(word), "{word}");
+            }
+            assert!(t.contains("未確定"));
         }
-        assert!(t.contains("未確定"));
     }
 
     #[test]

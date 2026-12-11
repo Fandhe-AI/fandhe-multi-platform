@@ -39,7 +39,8 @@
   （[generateAssertion][assert]）を返す。同じ鍵へ `attestKey` を 2 回呼ばない
 - 要求ごとの `clientDataHash` は challenge の SHA-256（attestation・assertion とも）。ハッシュは ObjC 層の
   `CC_SHA256` で取り、新しい依存は足さない
-- 契約の型を次のように変える（Android にも効く公開 API の変更。名前は実装の PR で確定する）
+- 契約の型を次のように変える（Android にも効く公開 API の変更。名前は `Proof`・`Assertion`・結果の `Attested`・
+  鍵の番号の `KeyNumber`・検査の `check_proof`）
   - `attest` の結果を `Proof`（`Attestation(Attestation)` か `Assertion(Assertion)`）にする。iOS の attestation
     object は `Attestation` の 1 要素、assertion object は `Assertion` の 1 つのバイト列。中身は解釈しない。
     空・上限超過は成功にしない（`check_result` と同じ）

@@ -13,6 +13,25 @@
 
 ## [Unreleased]
 
+### 破壊的変更: app-attest の結果が attestation か assertion かを持ち、鍵の番号と捨てる入口が増える（#1218）
+
+#### 破壊的変更
+
+- `fandhe::app_attest::AppAttest::attest` の戻り値が `Attestation` から `Attested`（`proof: Proof` と
+  `key: KeyNumber`）に変わる。`Proof` は `Attestation(Attestation)` か `Assertion(Assertion)`
+- `AppAttest` に `discard_key(KeyNumber)` と `discard_current_key()` が増える。`AppAttest` を実装している型は
+  この 2 つを足す
+- `Attestation` は iOS では CBOR の attestation object 1 つを `certs` の 1 要素に持つ（Android は今までどおり
+  DER の証明書チェーン）
+
+#### 移行手順
+
+- `attest` の結果は `attested.proof` を `match` して使う。Android は常に `Proof::Attestation` を返す
+- 結果の鍵をサーバーが登録していない・拒んだ、または attestation をサーバーへ送れなかったときは、
+  `discard_key(attested.key)` を呼ぶ。番号の付いた結果が無いときは `discard_current_key()` を使う。
+  Android はどちらも何もしない
+- 検査は `check_proof` を使う（`check_result` は証明書チェーンの検査として残る）
+
 ### ゲームのサインインが iOS で使える（#1218）
 
 #### 追加
