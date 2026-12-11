@@ -503,20 +503,21 @@ pub fn simulator_entitlements(body: &str, bundle: &str) -> Result<String, String
     )
 }
 
-/// 拡張の `sources`（ファイルかディレクトリ）を `.swift` のファイルへ展開する。ディレクトリは再帰し、symlink は辿らない。名前順。
+/// 拡張の `sources`（ファイルかディレクトリ）を `.swift` のファイルへ展開する。ディレクトリは再帰する。名前順。
+/// symlink は `sources` に直接書いたものもディレクトリ配下のものも辿らず、拾わない（拾うのは通常ファイルだけ）。
 pub(crate) fn swift_files(
     sources: &[std::path::PathBuf],
 ) -> std::io::Result<Vec<std::path::PathBuf>> {
     let mut out = Vec::new();
     for s in sources {
-        if std::fs::symlink_metadata(s)?.is_dir() {
+        let md = std::fs::symlink_metadata(s)?;
+        if md.is_dir() {
             let mut entries: Vec<_> = std::fs::read_dir(s)?
                 .map(|e| e.map(|e| e.path()))
                 .collect::<Result<_, _>>()?;
-            entries.retain(|p| std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_symlink()));
             entries.sort();
             out.extend(swift_files(&entries)?);
-        } else if s.extension().is_some_and(|x| x == "swift") {
+        } else if md.is_file() && s.extension().is_some_and(|x| x == "swift") {
             out.push(s.clone());
         }
     }
@@ -1331,4 +1332,33 @@ pub(super) fn prepare(
         ));
     }
     Ok(ops)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::swift_files;
+
+    /// `sources` に直接書いた symlink（`.swift` 名のファイル・ディレクトリ）を拾わない。通常ファイルとディレクトリは拾う。
+    #[test]
+    fn swift_files_skips_symlinks_given_directly() {
+        let d = std::env::temp_dir().join(format!("fandhe-ios-swift-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("dir")).expect("mkdir");
+        std::fs::write(d.join("a.swift"), "").expect("write");
+        std::fs::write(d.join("dir/b.swift"), "").expect("write");
+        std::os::unix::fs::symlink(d.join("a.swift"), d.join("link.swift")).expect("link");
+        std::os::unix::fs::symlink(d.join("dir"), d.join("ldir.swift")).expect("link");
+
+        let got = swift_files(&[
+            d.join("a.swift"),
+            d.join("dir"),
+            d.join("link.swift"),
+            d.join("ldir.swift"),
+        ]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(
+            got.expect("swift_files"),
+            vec![d.join("a.swift"), d.join("dir/b.swift")]
+        );
+    }
 }
