@@ -170,6 +170,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
 - 署名に残すのは、宣言したキーと、署名に要る基本のキー（`application-identifier`・`com.apple.developer.team-identifier`・
   `get-task-allow`・`keychain-access-groups`・`beta-reports-active`）だけです。App ID で有効なだけの capability
   （プロファイルにあって宣言に無いキー）は外します（Xcode に倣う。一覧の根拠は `ios_device.rs` の `PROFILE_KEYS`）。
+  `keychain-access-groups` はプロファイルのワイルドカード（`<prefix>.*`）を許す範囲とみなし、宣言が無ければ
+  `<application-identifier の接頭辞>.<bundle-id>` 1 つで署名します（Xcode と同じ既定のグループ）。宣言があれば宣言の値で、
+  値の `$(AppIdentifierPrefix)` も置き換えます
   例外として、iCloud（`com.apple.developer.icloud-services`）を宣言したときは CloudKit の環境
   （`com.apple.developer.icloud-container-environment`）をプロファイルの値のまま残します（App Store 用での値を確かめられていないため）
 - プロファイルは `.app` の `embedded.mobileprovision` として同梱します。プロファイルに端末が含まれるか・期限切れかは見ません（`devicectl` の install が止めます）
