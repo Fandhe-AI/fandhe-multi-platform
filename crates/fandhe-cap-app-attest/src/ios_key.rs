@@ -577,27 +577,17 @@ mod tests {
         assert_eq!(r.saved(), Some(Stored::Attested(id("k2"))));
     }
 
+    /// 作れた鍵も、id を受け取れずに見失った鍵も、上限の数に入る。
     #[test]
-    fn keys_are_made_at_most_twice_per_process() {
+    fn keys_are_made_at_most_twice_per_process_including_lost_ones() {
         let r = rig(None);
-        for k in ["k1", "k2"] {
-            let p = r.start(LONG);
-            r.expect(Call::Generate, Ok(k.as_bytes()));
-            r.expect(Call::Attest(k.into()), Err(OsError::Other));
-            assert_eq!(err(p), AppAttestError::Internal(OTHER));
-        }
-        assert_eq!(err(r.start(LONG)), AppAttestError::Internal(KEY_LIMIT));
-        r.no_more_calls();
-    }
-
-    #[test]
-    fn keys_whose_id_cannot_be_received_count_toward_the_limit() {
-        let r = rig(None);
-        for _ in 0..2 {
-            let p = r.start(LONG);
-            r.expect(Call::Generate, Err(OsError::Unusable));
-            assert_eq!(err(p), AppAttestError::Internal(OTHER));
-        }
+        let p = r.start(LONG);
+        r.expect(Call::Generate, Ok(b"k1"));
+        r.expect(Call::Attest("k1".into()), Err(OsError::Other));
+        assert_eq!(err(p), AppAttestError::Internal(OTHER));
+        let p = r.start(LONG);
+        r.expect(Call::Generate, Err(OsError::Unusable));
+        assert_eq!(err(p), AppAttestError::Internal(OTHER));
         assert_eq!(err(r.start(LONG)), AppAttestError::Internal(KEY_LIMIT));
         r.no_more_calls();
     }
