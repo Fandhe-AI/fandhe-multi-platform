@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### iOS の実機・提出の署名で、キーチェーンのグループを具体的な値にする（#2101）
+
+#### 修正
+
+- `cargo fandhe run|build --os ios --device`・`submit` の署名（本体・拡張）の `keychain-access-groups` を、
+  プロファイルのワイルドカード（`<prefix>.*`）でなく `<application-identifier の接頭辞>.<bundle id>` にする（Xcode と同じ）。
+  アプリが `keychain-access-groups` を宣言していればその値にし、値の `$(AppIdentifierPrefix)` も置き換える
+
 ### 破壊的変更: iOS の実機・提出の署名に、宣言に無い entitlement を入れない（#2094）
 
 #### 破壊的変更

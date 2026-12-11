@@ -301,7 +301,8 @@ pub(super) fn extension_signing(
 /// `application-identifier`（`<prefix>.<bundle id>` か、末尾が `*` のワイルドカード）が `bundle` に合わなければ、
 /// また `wanted` のキーがプロファイルに無ければ止める。ワイルドカードは `<prefix>.<bundle>` に置き換え、
 /// `wanted` のキーの値はプロファイルの値（`*` や候補の配列）に代えて宣言した値にする（Xcode の署名と同じ）。
-/// 宣言した値の `$(TeamIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく `<Team ID>.`・`bundle` に置き換える。
+/// 宣言した値の `$(TeamIdentifierPrefix)`・`$(AppIdentifierPrefix)`・`$(CFBundleIdentifier)` は Xcode と同じく置き換える。
+/// `keychain-access-groups` はプロファイルのワイルドカードを署名に入れない（[`KEYCHAIN_GROUPS`]）。
 /// 宣言した値がプロファイルの許す範囲かは App Group だけ見て止める（ほかは端末の install が止める）。
 /// App Attest・push の環境は、宣言した値をプロファイルが許さず値が 1 つならその値にする（[`environment`]）。
 /// App Group は gen が `app-group-prefix` から entitlements と Info.plist の `FandheAppGroups` に同じ値で出すため、
@@ -322,12 +323,13 @@ pub fn device_entitlements(
         .iter()
         .find(|e| e.key == "application-identifier")
         .and_then(|e| Some((e.string.as_deref()?, e.span.clone()?)));
-    let mut team = None;
+    let (mut team, mut app_prefix) = (None, "");
     match id.and_then(|(id, span)| Some((id.split_once('.')?, span))) {
         Some(((prefix, pat), span))
             if pat == bundle || pat.strip_suffix('*').is_some_and(|p| bundle.starts_with(p)) =>
         {
             team = Some(prefix);
+            app_prefix = prefix;
             edits.push((
                 span,
                 format!(
@@ -359,6 +361,16 @@ pub fn device_entitlements(
         if let (false, Some(v)) = (keep, &e.span) {
             edits.push((ents[..e.key_at].trim_end().len()..v.end, String::new()));
         }
+        // プロファイルの値（`<prefix>.*`）は許す範囲で、署名には要る値を書く（Xcode と同じ App ID 1 つ）。
+        if let (KEYCHAIN_GROUPS, false, Some(v)) =
+            (e.key.as_str(), declared.contains(&e.key), &e.span)
+        {
+            let id = esc_xml(&format!("{app_prefix}.{bundle}"));
+            edits.push((
+                v.clone(),
+                format!("<array>\n\t\t\t<string>{id}</string>\n\t\t</array>"),
+            ));
+        }
     }
     if let Some(w) = wanted {
         for e in scan_top(w).entries {
@@ -372,6 +384,10 @@ pub fn device_entitlements(
                         w[v].replace(
                             "$(TeamIdentifierPrefix)",
                             &esc_xml(&format!("{}.", team.unwrap_or_default())),
+                        )
+                        .replace(
+                            "$(AppIdentifierPrefix)",
+                            &esc_xml(&format!("{app_prefix}.")),
                         )
                         .replace("$(CFBundleIdentifier)", &esc_xml(bundle))
                     });
@@ -422,9 +438,11 @@ const PROFILE_KEYS: [&str; 5] = [
     "application-identifier",
     "com.apple.developer.team-identifier",
     "get-task-allow",
-    "keychain-access-groups",
+    KEYCHAIN_GROUPS,
     "beta-reports-active",
 ];
+/// 宣言が無ければ `<application-identifier の接頭辞>.<bundle id>` だけにする（既定のグループ。secure-credential が使う）。
+const KEYCHAIN_GROUPS: &str = "keychain-access-groups";
 const APP_GROUPS: &str = "com.apple.security.application-groups";
 const ICLOUD_SERVICES: &str = "com.apple.developer.icloud-services";
 /// CloudKit の環境。iCloud を宣言したときだけ、宣言が無くてもプロファイルの値のまま残す。

@@ -3849,11 +3849,16 @@ fn ios_device_build_bundles_the_profile_and_signs_with_its_entitlements() {
             _ => None,
         })
         .expect("entitlements を書く");
-    // プロファイルの Entitlements で、ワイルドカードの App ID だけを bundle id に置き換えたもの。
+    // プロファイルの Entitlements で、ワイルドカードの App ID とキーチェーンのグループを bundle id に置き換えたもの。
     assert!(body.contains(
         "<key>application-identifier</key>\n\t\t<string>FAKETEAM01.com.fandhe.iosapp</string>"
     ));
-    assert!(body.contains("<string>FAKETEAM01.*</string>") && body.contains("get-task-allow"));
+    assert!(
+        body.contains("<key>keychain-access-groups</key>\n\t\t<array>\n\t\t\t<string>FAKETEAM01.com.fandhe.iosapp</string>")
+            && !body.contains(".*")
+            && body.contains("get-task-allow"),
+        "{body}"
+    );
     assert!(!body.contains("ProvisionedDevices") && !body.contains("<key>Name</key>"));
     assert_eq!(
         steps[1].args,
@@ -4135,7 +4140,7 @@ fn device_entitlements_drop_undeclared_keys() {
         "<key>application-identifier</key>\n\t\t<string>T.com.example.app</string>",
         "<key>com.apple.developer.team-identifier</key>\n\t\t<string>FAKETEAM01</string>",
         "<key>get-task-allow</key>\n\t\t<true/>",
-        "<key>keychain-access-groups</key>\n\t\t<array>\n\t\t\t<string>FAKETEAM01.*</string>\n\t\t</array>",
+        "<key>keychain-access-groups</key>\n\t\t<array>\n\t\t\t<string>T.com.example.app</string>\n\t\t</array>",
         "<key>beta-reports-active</key>\n\t\t<true/>",
     ];
     let dropped = [
@@ -4195,6 +4200,27 @@ fn device_entitlements_drop_undeclared_keys() {
         out.contains(
             "<dict><key>application-identifier</key><string>T.com.example.app</string></dict>"
         ),
+        "{out}"
+    );
+}
+
+/// キーチェーンのグループは、プロファイルのワイルドカードでなく具体的な値で署名する。
+#[test]
+fn device_entitlements_sign_concrete_keychain_groups() {
+    let (b, key) = ("com.example.app", "<key>keychain-access-groups</key>");
+    // 宣言が無ければ App ID（application-identifier の接頭辞 T。Team ID ではない）1 つ。
+    let out = device_entitlements(&profile_plist("T.*", ""), b, None).expect("通る");
+    assert!(
+        out.contains(&format!(
+            "{key}\n\t\t<array>\n\t\t\t<string>T.com.example.app</string>\n\t\t</array>"
+        )) && !out.contains(".*"),
+        "{out}"
+    );
+    // 宣言があれば宣言の値。`$(AppIdentifierPrefix)` は application-identifier の接頭辞にする。
+    let wanted = format!("<plist><dict>{key}<array><string>$(AppIdentifierPrefix)$(CFBundleIdentifier)</string><string>$(TeamIdentifierPrefix)shared</string></array></dict></plist>");
+    let out = device_entitlements(&profile_plist("T.*", ""), b, Some(&wanted)).expect("通る");
+    assert!(
+        out.contains(&format!("{key}\n\t\t<array><string>T.com.example.app</string><string>FAKETEAM01.shared</string></array>")),
         "{out}"
     );
 }
