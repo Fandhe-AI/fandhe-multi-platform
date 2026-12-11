@@ -144,6 +144,10 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
     （2026-12-10・利用者が受容）
   - ruleset の strict は無効なので、省いた PR の後で base に入った変更との組み合わせは PR では検査されない。
     main への push の全体実行で拾う前提
+- **`ios-py`（`scripts/ios の Python の試験`）の絞り込み**: `changes` の `ios_py` が PR の差分に `scripts/ios/` か
+  `.github/workflows/ci.yml` を含むときだけ `true` で、`false` の PR では skipped にし、`ci-complete` はそのときだけ skipped を
+  許容する。試験の入力は `scripts/ios/` と python3 の標準ライブラリだけのため。main への push・差分を判定できないとき・
+  `grep` の異常終了では `true`。この条件を外す・狭める変更は **P1**
   - `fmt`・`capabilities`・`ci-complete`、`ai-review`、チェックサム検証・署名・権限の判定、シンボル検査、
     SHA 固定検査、シークレット・fork 経路に関する検査は PR でも省かない。省くジョブの検査内容は変えない
   - 検査を別のジョブへ置き換えるときは、置き換え前の job 名と検査項目の一覧を PR に示す
