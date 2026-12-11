@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::contract::{
     ATTEST_DEADLINE, Assertion, Attestation, Attested, Challenge, KEY_LIMIT, KEYSTORE, KeyNumber,
-    Proof, SERVER_UNAVAILABLE, TIMEOUT, check_proof,
+    Proof, SERVER_UNAVAILABLE, TIMEOUT, TOO_LARGE, check_proof,
 };
 use crate::error::AppAttestError;
 
@@ -55,6 +55,10 @@ pub(crate) enum OsError {
     InvalidInput,
     InvalidKey,
     ServerUnavailable,
+    /// OS が返した値が受け取りの上限を超えた（DCError ではなく OS 層の判定）。
+    TooLarge,
+    /// OS は鍵を作ったが keyId を受け取れない（鍵は見失う）。鍵を作った回数には数える。
+    Unusable,
     Other,
 }
 
@@ -65,7 +69,8 @@ impl From<OsError> for AppAttestError {
             OsError::InvalidInput => AppAttestError::InvalidInput,
             OsError::InvalidKey => AppAttestError::Internal(KEYSTORE),
             OsError::ServerUnavailable => AppAttestError::Internal(SERVER_UNAVAILABLE),
-            OsError::Other => AppAttestError::Internal(OTHER),
+            OsError::TooLarge => AppAttestError::Internal(TOO_LARGE),
+            OsError::Unusable | OsError::Other => AppAttestError::Internal(OTHER),
         }
     }
 }
@@ -183,7 +188,13 @@ impl Shared {
                 g.key = Key::Generated(k, n);
                 Ok(Step::Generated)
             }
-            Done::Generate(Err(e)) => Err(e.into()),
+            Done::Generate(Err(e)) => {
+                // 見失った鍵も端末に残るため、上限の数に入れる。
+                if e == OsError::Unusable {
+                    g.keys_made += 1;
+                }
+                Err(e.into())
+            }
             Done::Attest(k, n, out) => {
                 let proof = out
                     .map_err(AppAttestError::from)
@@ -573,6 +584,18 @@ mod tests {
             let p = r.start(LONG);
             r.expect(Call::Generate, Ok(k.as_bytes()));
             r.expect(Call::Attest(k.into()), Err(OsError::Other));
+            assert_eq!(err(p), AppAttestError::Internal(OTHER));
+        }
+        assert_eq!(err(r.start(LONG)), AppAttestError::Internal(KEY_LIMIT));
+        r.no_more_calls();
+    }
+
+    #[test]
+    fn keys_whose_id_cannot_be_received_count_toward_the_limit() {
+        let r = rig(None);
+        for _ in 0..2 {
+            let p = r.start(LONG);
+            r.expect(Call::Generate, Err(OsError::Unusable));
             assert_eq!(err(p), AppAttestError::Internal(OTHER));
         }
         assert_eq!(err(r.start(LONG)), AppAttestError::Internal(KEY_LIMIT));
