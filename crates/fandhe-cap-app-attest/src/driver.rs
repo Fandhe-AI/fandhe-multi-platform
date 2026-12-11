@@ -149,21 +149,21 @@ fn run_worker(
     let mut buf = [0u8; CHALLENGE_LEN];
     imp.fill_random(&mut buf).map_err(to_failure)?;
     let challenge = validate_challenge(&buf).map_err(to_failure)?;
-    let attested = imp
-        .attest(&challenge, deadline.saturating_sub(started.elapsed()))
-        .map_err(to_failure)?;
+    let result = imp.attest(&challenge, deadline.saturating_sub(started.elapsed()));
     // 期限切れ・検査の失敗で返さない attestation も、この持ち主が落ちて鍵を捨てる。
-    let owner = matches!(attested.proof, Proof::Attestation(_)).then(|| {
-        Arc::new(UnappliedKey {
+    let owner = match &result {
+        Ok(a) if matches!(a.proof, Proof::Attestation(_)) => Some(Arc::new(UnappliedKey {
             imp: imp.clone(),
-            key: attested.key,
+            key: a.key,
             applied: AtomicBool::new(false),
-        })
-    });
-    // 期限後に届いた結果は成功にしない。
+        })),
+        _ => None,
+    };
+    // 期限後に届いた結果は、失敗でも成功でも Timeout にする（期限を OS の結果より優先する）。
     if started.elapsed() > deadline {
         return Err(AttestFailure::Timeout);
     }
+    let attested = result.map_err(to_failure)?;
     let proof = check_proof(attested.proof).map_err(to_failure)?;
     let kind = match proof {
         Proof::Attestation(_) => ProofKind::Attestation,
@@ -781,6 +781,26 @@ mod tests {
         assert_eq!(failed(&state), &AttestFailure::Timeout);
         open.send(()).unwrap();
         assert_eq!(discarded.recv_timeout(Duration::from_secs(5)), Ok(KEY));
+    }
+
+    /// 期限後に届いた OS の結果は、失敗でも成功でも Timeout にする。成功なら鍵を捨てる。
+    #[test]
+    fn deadline_wins_over_late_os_result() {
+        let past = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+        let (f, discarded) = watched(|| Err(AppAttestError::Internal(KEYSTORE)));
+        let imp: Arc<dyn AppAttest> = f;
+        assert!(matches!(
+            run_worker(&imp, past, Duration::from_millis(1)),
+            Err(AttestFailure::Timeout)
+        ));
+        assert!(discarded.try_recv().is_err(), "失敗には捨てる鍵が無い");
+        let (f, discarded) = watched(chain);
+        let imp: Arc<dyn AppAttest> = f;
+        assert!(matches!(
+            run_worker(&imp, past, Duration::from_millis(1)),
+            Err(AttestFailure::Timeout)
+        ));
+        assert_eq!(discarded.try_recv(), Ok(KEY));
     }
 
     #[test]
