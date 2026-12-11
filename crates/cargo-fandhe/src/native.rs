@@ -1614,19 +1614,7 @@ fn generate_parts(
     let gen_dir = gen_dir.unwrap_or_else(|| dir.join("gen"));
     let info = AppInfo::from_package(&pkg, dir.clone(), gen_dir.clone());
     let r = |i: usize| sets[i].iter().collect::<Vec<_>>();
-    let ios_extensions = sets[1]
-        .iter()
-        .flat_map(|f| {
-            let exts = f.decl.ios.iter().flat_map(|a| &a.extensions);
-            exts.map(|e| IosExtension {
-                name: e.name.clone(),
-                bundle_suffix: e.bundle_suffix.clone(),
-                deployment_target: e.deployment_target.clone(),
-                frameworks: e.frameworks.clone(),
-                sources: e.sources.iter().map(|s| f.dir.join(s)).collect(),
-            })
-        })
-        .collect();
+    let ios_extensions = ios_extensions(&sets[1]);
     // Windows の manifest を出すアプリだけ、Windows 向けにも依存を解く。
     let devices = if cfg.windows.is_some() && only.is_none_or(|o| o == "windows") {
         windows_devices(manifest, WINDOWS_TRIPLE)?
@@ -1655,6 +1643,30 @@ fn generate_parts(
         },
         dir,
     ))
+}
+
+/// 到達した機能の iOS 拡張を、同名 1 件にまとめて到達順に返す。
+/// 同名は `merge::merge` と同じく機能の id が最小の宣言（`sources` はその crate 基準）を採る。
+/// 同名で内容が違う宣言は `render_for` の統合がエラーにする前提で、ここでは検査しない。
+fn ios_extensions(set: &[Found]) -> Vec<IosExtension> {
+    let mut out: Vec<(&str, IosExtension)> = Vec::new();
+    for f in set {
+        for e in f.decl.ios.iter().flat_map(|a| &a.extensions) {
+            let ext = IosExtension {
+                name: e.name.clone(),
+                bundle_suffix: e.bundle_suffix.clone(),
+                deployment_target: e.deployment_target.clone(),
+                frameworks: e.frameworks.clone(),
+                sources: e.sources.iter().map(|s| f.dir.join(s)).collect(),
+            };
+            match out.iter_mut().find(|(_, x)| x.name == e.name) {
+                Some((id, x)) if f.decl.id.as_str() < *id => (*id, *x) = (&f.decl.id, ext),
+                Some(_) => {}
+                None => out.push((&f.decl.id, ext)),
+            }
+        }
+    }
+    out.into_iter().map(|(_, e)| e).collect()
 }
 
 /// eject したファイルを置く場所（アプリの crate 直下。コミットする。`gen/` は無視する側）。
@@ -2167,6 +2179,27 @@ mod tests {
         assert!(
             e.contains("ios") && e.contains("cam") && e.contains("NSCameraUsageDescription"),
             "{e}"
+        );
+    }
+
+    #[test]
+    fn ios_extensions_keeps_one_per_name_from_the_smallest_id() {
+        let ext = |name: &str| json!({"name": name, "bundle-suffix": name, "deployment-target": "14.0", "sources": ["s"]});
+        let at = |id: &str, exts: Vec<Value>| Found {
+            dir: PathBuf::from(format!("/c/{id}")),
+            ..found(json!({"id": id, "ios": {"extensions": exts}}))
+        };
+        let set = [at("b", vec![ext("W"), ext("A")]), at("a", vec![ext("W")])];
+        let got: Vec<_> = ios_extensions(&set)
+            .into_iter()
+            .map(|e| (e.name, e.sources))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("W".to_string(), vec![PathBuf::from("/c/a/s")]),
+                ("A".to_string(), vec![PathBuf::from("/c/b/s")]),
+            ]
         );
     }
 
