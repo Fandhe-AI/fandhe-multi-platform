@@ -1,7 +1,7 @@
 # iOS の App Attest の鍵の扱い（1 度だけ attestation、以後は assertion）
 
-- 対応: Issue #1218 の app-attest（iOS の保留の再開）。実装は別 PR（この文書の 9 節）
-- 対象: `fandhe-cap-app-attest` の iOS 経路（新設する `src/ios.rs`・`src/ios_key.rs`・`ios/*.m`）と、
+- 対応: Issue #1218 の app-attest（iOS の保留の再開）。実装は 9 節の 4 本
+- 対象: `fandhe-cap-app-attest` の iOS 経路（`src/ios.rs`・`src/ios_key.rs`・`ios/*.m`）と、
   契約の型（`contract.rs`）・effect ドライバ（`driver.rs`）・画面（`fandhe-core` の `app_attest_show`）
 - 上位の決まり: `crates/fandhe-cap-app-attest/src/contract.rs` の契約（嘘の成功の禁止・期限は Rust のドライバ・
   秘密値）と [device-bridge-contracts.md](device-bridge-contracts.md)。この文書は、要求より長く生きる鍵
@@ -65,7 +65,7 @@
   「attest 済みか」の印だけ
   - 書き込みは原子的（`NSDataWritingAtomic`）で、保護は `NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication`
   - 置き場のディレクトリに `NSURLIsExcludedFromBackupKey` を付ける。鍵はバックアップからの復元・端末の移行で
-    残らないため、keyId もバックアップに入れない
+    残らないため、keyId もバックアップに入れない。付けられなければ書かない（保存の失敗として扱う）
 - `NSUserDefaults` は使わない（バックアップに入り、復元先で使えない keyId が残る。アプリの他の設定と同じ
   plist に入る）。キーチェーンも使わない（アプリを消しても残り、再インストール後に使えない keyId が残る）
 - 読むのはプロセス内の最初の要求のとき 1 回（以後はメモリの状態が正）。結果は 4 つに分ける
@@ -155,13 +155,13 @@ PR #2047 で通らなかった 2 点（期限でロックを放したため次�
 
 ## 6. 失敗の写像
 
-`contract.rs` の写像表の iOS 欄を次にする。
+`contract.rs` の写像表の iOS 欄はこの表に従う。
 
 | 状況 | 返す値 |
 | --- | --- |
 | `isSupported` が `false`・`featureUnsupported` | `Unsupported` |
 | `invalidInput` | `InvalidInput` |
-| `invalidKey`・保存の読み込みの失敗 | `Internal(KEYSTORE)` |
+| `invalidKey`・保存の読み込みの失敗・捨てた鍵の結果（5 節） | `Internal(KEYSTORE)` |
 | 鍵を作る回数の上限（5 節） | `Internal(KEY_LIMIT)` |
 | `serverUnavailable` | `Internal(SERVER_UNAVAILABLE)` |
 | 期限切れ（待ちを含む） | `Internal(TIMEOUT)` |
@@ -211,6 +211,11 @@ PR #2047 で通らなかった 2 点（期限でロックを放したため次�
 4. **宣言と記述**: `[package.metadata.fandhe.ios]` の DeviceCheck と entitlement（`appattest-environment`）、
    `contract.rs` の iOS の記述と `docs/device/capabilities/app-attest.json` の iOS 欄をこの文書に合わせ、状態を
    `done`（iOS 実機確認待ち）にする。成功の経路は実機の人手確認（#674）に積む
+   - `appattest-environment` は機能の宣言で development に固定する。Xcode で capability を足したときの既定と同じで、
+     TestFlight・App Store・Enterprise の配布版は値によらず production を使う（[prep]）。アプリの追記で別の値を書くと
+     統合の食い違いでエラーになり、開発版で本番の環境を試す形は持たない
+   - 署名（`cargo fandhe run|build --os ios --device`・`submit`）は、宣言の値をプロファイルが許さず値が 1 つなら、
+     プロファイルの値で署名する（App Store 用のプロファイルとの食い違いを避ける。[run-build-cli.md](run-build-cli.md)）
 
 ## 10. 未決
 

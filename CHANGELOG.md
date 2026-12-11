@@ -13,6 +13,21 @@
 
 ## [Unreleased]
 
+### 端末・アプリの真正性証明が iOS で使える（#1218）
+
+#### 追加
+
+- iOS の `fandhe::app_attest::platform_app_attest()` が App Attest（`DCAppAttestService`）を使う。1 インストールに鍵を 1 つ持ち、
+  最初の `attest` は `Proof::Attestation`、以後は同じ鍵の `Proof::Assertion` を返す。Mac・シミュレータは `Unsupported`
+- 失敗は `Internal(SERVER_UNAVAILABLE)`（鍵を残し、次の要求で attest し直す）と `Internal(KEY_LIMIT)`（1 プロセスで鍵を
+  作るのは 2 回まで）が増える。サーバーが鍵を拒んだときは `discard_key` で捨てる
+- iOS の `attest` は、残り時間が `ATTEST_DEADLINE` の半分未満なら attestation を始めず `Internal(TIMEOUT)` を返す
+- 宣言から iOS で framework `DeviceCheck` をリンクし、`App.entitlements` に
+  `com.apple.developer.devicecheck.appattest-environment` = `development` が載る。App ID に App Attest の capability を付けた
+  プロファイルで署名する。配布版（TestFlight・App Store）は値によらず本番の環境を使う
+- `cargo fandhe run|build --os ios --device`・`submit` は、App Attest の環境の宣言の値をプロファイルが許さず、
+  プロファイルの値が `development`・`production` の 1 つだけなら、その値で署名する
+
 ### 破壊的変更: app-attest の結果が attestation か assertion かを持ち、鍵の番号と捨てる入口が増える（#1218）
 
 #### 破壊的変更

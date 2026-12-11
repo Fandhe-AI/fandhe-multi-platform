@@ -3,8 +3,7 @@
 //! 呼び出し元は `fandhe-gallery` の `screens/registry.rs`（`app_attest_effect`）。Android は `AppAttestHelper` の static を JNI で、
 //! iOS は App Attest（`DCAppAttestService`）を ObjC で呼ぶ。他の OS は `Unsupported`。
 //! Activity の作り直しと画面の破棄では登録表（`fandhe_runtime::teardown`）が `reset_pending_tracking` を呼ぶ。
-//! 守る範囲は 1 プロセス内の要求と完了の順序・失敗を成功に畳まないこと・鍵エントリの解放。
-//! 守らない範囲はチェーンの信頼性（サーバー側の判断）・StrongBox の不使用・複数プロセス間（`android` の doc を参照）。
+//! 守る範囲・守らない範囲は `contract` のモジュール doc（Android の詳細は `android`、iOS は `docs/architecture/app-attest-ios.md`）。
 //!
 //! 契約（`contract`）・失敗の種類（`error`）・effect ドライバ（`driver`）・OS 実装を 1 つに集める。
 //! 画面の状態型を参照してよいのは `driver` だけ。入口 `platform_app_attest()` は状態型に依存しないため、
