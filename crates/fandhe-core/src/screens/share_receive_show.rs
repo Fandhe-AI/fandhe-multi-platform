@@ -311,9 +311,12 @@ mod tests {
         })
         .collect();
         assert!(hints.iter().all(|h| !h.is_empty()));
-        assert_ne!(hints[0], hints[1]);
-        assert_ne!(hints[1], hints[2]);
-        assert_ne!(hints[0], hints[2]);
+        let distinct: std::collections::BTreeSet<&String> = hints.iter().collect();
+        assert_eq!(
+            distinct.len(),
+            hints.len(),
+            "案内の文言が重複している: {hints:?}"
+        );
         assert!(hints[0].contains(SERVICE_MENU_TITLE));
     }
 
