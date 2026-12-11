@@ -6,7 +6,7 @@
   provisioning_profile.py entitlements <復号済みの profile の plist> <bundle_id> <宣言の App.entitlements> <宣言の bundle id>
 - 成功: select・check は採用するパスを、entitlements は codesign に渡す plist を stdout へ出し 0 で終わる
 - 失敗: "REASON:<段階>" を stdout へ出し 1 で終わる（段階は STAGE_RANK のキー・missing-entitlements:<キー>・
-  unreadable-profile・unreadable-entitlements・usage）
+  missing-app-groups:<App Group>・unreadable-profile・unreadable-entitlements・usage）
 """
 
 import datetime
@@ -97,6 +97,31 @@ PROFILE_KEYS = (
     "keychain-access-groups",
     "beta-reports-active",
 )
+APP_GROUPS = "com.apple.security.application-groups"
+ENVIRONMENT_KEYS = ("com.apple.developer.devicecheck.appattest-environment", "aps-environment")
+
+
+def strings(value):
+    """値に含まれる文字列（配列・辞書の中も）。"""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [s for v in value for s in strings(v)]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in strings(v)]
+    return []
+
+
+def environment(have, want):
+    """App Attest・push の環境の署名する値（have はプロファイルの値、want は宣言の値）。
+
+    宣言をプロファイルが許さず、プロファイルの値が development・production の 1 つだけならその値にする
+    （App Store 用が production だけを許す場合。cargo-fandhe の ios_device.rs の environment と同じ）。
+    """
+    have = strings(have)
+    if len(have) == 1 and have[0] in ("development", "production") and have[0] not in strings(want):
+        return have[0]
+    return want
 
 
 def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
@@ -107,7 +132,8 @@ def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     宣言にも PROFILE_KEYS にも無いキーは外す（App ID で有効なだけの capability を署名に載せない）。
     - declared_bundle_id: 宣言を作ったときの bundle id。値は follow_bundle_id で bundle_id へ追従させる
     - Xcode の変数は expand_xcode_vars で展開する。Team はプロファイルの team-identifier、無ければ App ID の接頭辞
-    - REASON: "no-bundle-match" か "missing-entitlements:<キー>・…"
+    - 宣言した値がプロファイルの許す範囲かは App Group だけ見る。App Attest・push の環境は environment で決める
+    - REASON: "no-bundle-match"・"missing-entitlements:<キー>・…"・"missing-app-groups:<App Group>・…"（この順で 1 つ）
     """
     entitlements = (profile or {}).get("Entitlements") if isinstance(profile, dict) else None
     if not isinstance(entitlements, dict):
@@ -126,6 +152,13 @@ def signing_entitlements(profile, bundle_id, wanted, declared_bundle_id=None):
     missing = sorted(k for k in declared if k not in entitlements)
     if missing:
         return None, "missing-entitlements:" + "・".join(missing)
+    have_groups = strings(entitlements.get(APP_GROUPS))
+    groups = [g for g in strings(declared.get(APP_GROUPS)) if g not in have_groups]
+    if groups:
+        return None, "missing-app-groups:" + "・".join(groups)
+    for k in ENVIRONMENT_KEYS:
+        if k in declared:
+            declared[k] = environment(entitlements[k], declared[k])
     icloud = "com.apple.developer.icloud-services" in declared
     entitlements = {
         k: v

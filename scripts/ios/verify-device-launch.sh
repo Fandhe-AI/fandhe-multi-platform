@@ -832,6 +832,10 @@ phase_sign() {
         fail "機能が使う entitlements がプロビジョニングプロファイルにありません（${entitlements_output#REASON:missing-entitlements:}）。
   ワイルドカードの App ID はこれらを持てません。bundle id ${bundle_id} の App ID で作ったプロファイルを使ってください。"
         ;;
+      REASON:missing-app-groups:*)
+        fail "App Group（${entitlements_output#REASON:missing-app-groups:}）がプロビジョニングプロファイルにありません。
+  Apple Developer で App ID にその App Group を割り当て、プロファイルを作り直してください。"
+        ;;
       *)
         fail "embedded.mobileprovision が bundle id ${bundle_id} 向けではありません。--phase profile からやり直してください。"
         ;;
