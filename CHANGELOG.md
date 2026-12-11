@@ -13,6 +13,15 @@
 
 ## [Unreleased]
 
+### ゲームのサインインが iOS で使える（#1218）
+
+#### 追加
+
+- feature `game-center` と `fandhe::game_center::platform_game_center()`。`sign_in` は Game Center にサインイン済みかを返し、
+  失敗は `GameCenterError`（未サインイン・アプリの未登録・制限など）で返す。サインイン画面は出さない。iOS 以外は `Unsupported`
+- 宣言から iOS の `App.entitlements` に `com.apple.developer.game-center` が載る。App ID に Game Center の capability を付けた
+  プロファイルで署名する。ランキング・実績は扱わない
+
 ### ファイルアプリへの保存先の表示が iOS で使える（#1218）
 
 #### 破壊的変更: `file-provider` を選ぶと iOS で App Group と拡張のプロファイルが要る
