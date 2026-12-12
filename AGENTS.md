@@ -4,7 +4,7 @@
 
 本リポジトリ（fandhe-multi-platform）で作業するすべての AI エージェント・開発者、
 および ai-review（codex・antigravity ほか）による PR 自動レビュー（`.github/workflows/ai-review.yml`。
-Fandhe-AI/actions の reusable workflow をコミット SHA 固定で呼び出す薄い wrapper）が共通で
+Fandhe-AI/actions の reusable workflow を `@latest` で呼び出す薄い wrapper）が共通で
 用いる**レビュー観点集**である。ai-review の既定 prompt は PR の base コミットの
 本書をレビュー基準として読み込む。
 
@@ -102,8 +102,9 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
 - **ツール導入のチェックサム検証の欠落・弱体化**: 外部ツール・SDK 導入
   （`scripts/android/versions.env` の SSOT 管理等）における「バージョン固定 +
   チェックサム検証」パターンからの逸脱、検証をスキップする経路の追加: **P1**
-- **GitHub Actions の SHA 固定解除**: `uses:` の `@main`・`@vN` 等ミュータブル参照
-  への変更、無検証の SHA バンプ: **P1**
+- **GitHub Actions の SHA 固定解除**: 第三者・公式 action の `uses:` の `@main`・`@vN` 等ミュータブル参照
+  への変更、無検証の SHA バンプ: **P1**。自組織の `Fandhe-AI/actions` の `@latest` 参照は対象外
+  （下の「Fandhe-AI/actions の参照方式」）
 - **self-hosted runner（ai-review の review ジョブ。codex・antigravity と local LLM）の fork 経路**:
   fork からの pull_request で review 用 self-hosted runner 上に untrusted コードが到達するトリガー・
   permissions 設計。fork PR は呼び出し先の preflight・wrapper の `if`・GitHub の
@@ -287,13 +288,10 @@ Codex code review は既定で P0/P1 を報告・ブロック対象とするた�
   （根拠: [review-criteria.md](docs/architecture/review-criteria.md)。「優先度判定の一般規則」・観点 2）。
   害の無い規約違反の P2 化と、移し替えで移動元にも無かった機能の欠けを範囲の外にすることは見送り、今の重さのまま
 
-## Fandhe-AI/actions の参照方式（SHA 固定）
+## Fandhe-AI/actions の参照方式（`@latest`）
 
-`Fandhe-AI/actions`（組織内の上流リポジトリ）への `uses:` 参照はコミット SHA に固定する。
-上流の更新は手で SHA を差し替える。`latest` タグへの追従を指摘の根拠にしない。
-
-例外（2026-12-07・オーナー判断）: `ai-review.yml` が SHA 固定で呼ぶ `ai-review-multi.yml` は、中の provider ごとのレビュー
-（`ai-review.yml`）を上流が `@latest` で呼ぶ。SHA 固定が効くのは外側の multi（gate の判定と `needs` の構成）までで、中の
-`ai-review.yml@latest` は `Fandhe-AI/actions` の `@latest` 特例の範囲として受容する（ランナーグループ `ai-review-public` が
-`ai-review.yml@refs/tags/latest` のジョブだけを受け付けるため、中を SHA にするとランナーが割り当たらない）。上流の更新時は
-外側の SHA を手で差し替える。これを SHA 固定の解除として指摘しない。
+`Fandhe-AI/actions`（組織内の上流リポジトリ）への `uses:` 参照は、reusable workflow・composite action とも
+例外なく可変タグ `@latest` にする（組織方針。当初は commit SHA 固定だったが、2026-12-11 のオーナー判断で
+SHA 固定の例外を撤回した）。上流の更新は `latest` タグの付け替えで自動的に反映される。`@latest` 参照を
+SHA 固定の解除として指摘しない。`@latest` 参照先の入力契約が変わったのに、各 workflow の検証記録・
+`with` / `secrets` を更新していない変更は指摘する。第三者・公式 action は従来どおり commit SHA 固定。

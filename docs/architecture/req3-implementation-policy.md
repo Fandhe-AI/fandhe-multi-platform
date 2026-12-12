@@ -163,7 +163,7 @@ SwiftUI＝描画・イベントループ・アクセシビリティ）を**必�
 - **`winit`/`accesskit` の監視 CI 自動化**: `docs/operations/upstream-watch-wgpu-libloading.md`
   §9 が記録する「監視の CI 自動化」の対象外事項と同様、本書が定めるベースライン確認の
   自動化は本書のスコープ外です。`.github/workflows/update-external.yml` は上流
-  `Fandhe-AI/actions` の reusable workflow を SHA 固定で呼び出す wrapper であり、`uses:` で
+  `Fandhe-AI/actions` の reusable workflow を `@latest` で呼び出す wrapper であり、`uses:` で
   呼び出すジョブへ直接ステップ・ジョブを追加することはできないため、自動化する場合は
   監視専用の別 workflow ファイルを新設するか、上流 reusable workflow 側へ機能追加を
   提案するかのいずれかによります。追加する場合は `ci.md`（GitHub ホスト runner・最小権限）に
