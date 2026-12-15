@@ -13,6 +13,21 @@
 
 ## [Unreleased]
 
+### iOS の提出で App Store Connect が .ipa を受け取るようにする（#2123）
+
+#### 修正
+
+- `cargo fandhe run|build|submit --os ios` の `.app`・`.appex` の Info.plist に、Xcode が組み立て時に足す版のキー
+  （`DTPlatformName`・`DTSDKName`・`DTXcode` など 9 個）を足す。無いと App Store Connect が 90507・90534 で拒否する
+- 実機向けの Info.plist の `UIRequiredDeviceCapabilities` に `arm64` を足す。無いと 90502 で拒否する
+- gen の iOS の Info.plist に `LSRequiresIPhoneOS` を足す（Xcode と同じ）
+
+#### 移行手順
+
+1. eject した Info.plist や `info-plist` の追記に上の版のキーがあれば消す（組み立て時に決まる値のため、あると止まる）。
+   `UIRequiredDeviceCapabilities` を書いているなら `arm64` を含める
+2. `cargo fandhe` を入れ直し、`cargo fandhe submit --os ios` で送り直す
+
 ### Android の targetSdk を 36 にする（#2120）
 
 #### 修正

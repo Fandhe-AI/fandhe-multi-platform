@@ -1053,6 +1053,8 @@ fn ios_base(app: &AppInfo, cfg: &OsConfig) -> Result<Map<String, Value>, Vec<Str
         ("CFBundlePackageType", s("APPL")),
         ("CFBundleShortVersionString", s(v)),
         ("CFBundleVersion", s(v)),
+        // Xcode が iOS のアプリに必ず入れるキー。
+        ("LSRequiresIPhoneOS", Value::Bool(true)),
         ("MinimumOSVersion", s(IOS_MIN_VERSION)),
         ("UIDeviceFamily", Value::Array(vec![1.into(), 2.into()])),
         ("UILaunchScreen", Value::Object(Map::new())),

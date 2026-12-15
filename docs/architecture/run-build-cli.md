@@ -115,6 +115,10 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   設定の生成（機能の宣言を集める依存の解決）も同じ triple で行うため、`target_abi = "sim"` で分けた依存もビルドと同じ集合になります
 - Info.plist は gen の出力に `CFBundleSupportedPlatforms`（`iPhoneSimulator`）を最上位の dict の末尾へ足したものです。
   gen はシミュレータか実機かを知らないため出しません。eject した Info.plist や `info-plist` の追記に既にあれば止めます
+- `.app`・`.appex` の Info.plist には、Xcode が組み立て時に足す版のキー（`DTPlatformName`・`DTPlatformVersion`・`DTPlatformBuild`・
+  `DTSDKName`・`DTSDKBuild`・`DTXcode`・`DTXcodeBuild`・`DTCompiler`・`BuildMachineOSBuild`）も足します。
+  値は組み立てる時に `xcrun`・`xcodebuild -version`・`sw_vers` から取ります（App Store Connect はここから SDK と Xcode の版を読みます）。
+  読めなければ止め、eject した Info.plist や `info-plist` の追記に既にあっても止めます
 - 最終の Info.plist の `CFBundleIdentifier`・`CFBundleExecutable`・`MinimumOSVersion` が、Cargo.toml の bundle-id・bin 名・17.0 と違えば止めます。
   gen は同じ値から作るため、食い違うのは eject した Info.plist だけです（install・launch が原因の分からない失敗になるのを防ぐ）
 - cargo へ gen の Info.plist の `MinimumOSVersion` と同じ値（17.0）を `IPHONEOS_DEPLOYMENT_TARGET` で渡します。
@@ -160,7 +164,8 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   署名 ID がキーチェーンの有効な署名 ID に無い・複数に当たる（件数だけ出します）・プロファイルを `security cms -D -i` で開けないときも止めます。値はエラー文・案内に出しません
 - 置き場・gen・Info.plist の検査はシミュレータと同じです（`<target_dir>/fandhe/<package 名>/ios/`）。
   target は `aarch64-apple-ios` で、設定の生成（依存の解決）も同じ triple で行います（`target_abi = "sim"` で分けた依存は入りません）。
-  Info.plist の `CFBundleSupportedPlatforms` は `iPhoneOS` です
+  Info.plist の `CFBundleSupportedPlatforms` は `iPhoneOS` で、`UIRequiredDeviceCapabilities` に `arm64` を足します（Xcode と同じ。
+  実行体は arm64 だけです）。既に書かれていれば、`arm64` を含む配列のときだけそのまま通します
 - entitlements は実行体に埋めず、プロファイルの `Entitlements` を codesign の `--entitlements` に渡します
   （手組みの `.app` の codesign はプロファイルから継承しないため。`ios/device.entitlements` に書きます）。
   `application-identifier` が `<prefix>.<bundle-id>` か、bundle-id に前方一致するワイルドカード（`<prefix>.*` など）でなければ止めます。

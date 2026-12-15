@@ -5,7 +5,7 @@
 //! プロファイル由来のものを codesign に渡し、プロファイルを `embedded.mobileprovision` として同梱して実署名し、
 //! （run は）`xcrun devicectl device install app`・`device process launch` で入れて起動する。
 //! 流れは gen（iOS の分だけ）→ `cargo rustc --bin <bin> --target <シミュレータの triple>` → `.app` の作り直し →
-//! 実行体と Info.plist（gen の出力に `CFBundleSupportedPlatforms` を足したもの）の配置 → `codesign --sign -`（ad-hoc）→
+//! 実行体と Info.plist（gen の出力に `CFBundleSupportedPlatforms` と Xcode が組み立て時に足す版のキーを足したもの）の配置 → `codesign --sign -`（ad-hoc）→
 //! （run は）`xcrun simctl install`・`launch`。
 //! entitlements は署名に入れず、実行体の `__TEXT,__entitlements` に埋める（Xcode のシミュレータ向けと同じ形）。
 //! ad-hoc 署名に HealthKit 等の制限付きの entitlements を入れると、シミュレータが起動を拒否する（SBMainWorkspace に拒否される）。
@@ -68,6 +68,29 @@ pub struct IosEnv {
     pub signing: Signing,
     /// App Intents のメタデータを作る道具の場所（`xcrun` があるときだけ調べる）。
     pub intents: Option<IntentsTools>,
+    /// Info.plist に記す Xcode・SDK の版（`xcrun` があるときだけ調べる）。
+    pub xcode: Option<XcodeStamp>,
+}
+
+/// Xcode がビルド時に Info.plist へ足す版のキー（`DT*`・`BuildMachineOSBuild`）の値。
+/// App Store Connect はここから SDK と Xcode の版を読み、無いと受け取らない（90507・90534）。
+/// 値は組み立てる時に `xcrun`・`xcodebuild -version`・`sw_vers` から取り、固定で書かない。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct XcodeStamp {
+    /// `DTPlatformVersion`（`xcrun --show-sdk-platform-version`）。
+    pub platform_version: String,
+    /// `DTPlatformBuild`（platform の `version.plist` の `ProductBuildVersion`）。
+    pub platform_build: String,
+    /// `DTSDKName` の版の部分（`xcrun --show-sdk-version`）。
+    pub sdk_version: String,
+    /// `DTSDKBuild`（`xcrun --show-sdk-build-version`）。
+    pub sdk_build: String,
+    /// `DTXcode`（`Xcode 27.1` なら `2710`。[`dt_xcode`]）。
+    pub xcode: String,
+    /// `DTXcodeBuild`（`xcodebuild -version` の `Build version`）。
+    pub xcode_build: String,
+    /// `BuildMachineOSBuild`（`sw_vers -buildVersion`）。
+    pub os_build: String,
 }
 
 /// `appintentsmetadataprocessor` に渡す Xcode の場所と版。
@@ -231,10 +254,12 @@ pub(super) fn detect(
     };
     let sdk_root = output_of("xcrun", &["--sdk", sdk, "--show-sdk-path"]);
     i.sdk = sdk_root.is_some();
+    let version = output_of("xcrun", &["xcodebuild", "-version"]);
+    i.xcode = version.as_deref().and_then(|v| detect_stamp(sdk, v));
     i.intents = sdk_root.and_then(|r| {
         // swiftc は `<toolchain>/usr/bin/swiftc`。
         let swiftc = output_of("xcrun", &["--find", "swiftc"])?;
-        let version = output_of("xcrun", &["xcodebuild", "-version"])?;
+        let version = version?;
         Some(IntentsTools {
             toolchain: Path::new(swiftc.trim()).ancestors().nth(3)?.to_path_buf(),
             sdk_root: PathBuf::from(r.trim()),
@@ -258,6 +283,49 @@ pub(super) fn detect(
         }
     }
     i
+}
+
+/// `sdk`（`iphoneos`・`iphonesimulator`）の [`XcodeStamp`] を観測する。1 つでも取れなければ `None`。
+fn detect_stamp(sdk: &str, xcodebuild_version: &str) -> Option<XcodeStamp> {
+    let x = |flag| {
+        output_of("xcrun", &["--sdk", sdk, flag])
+            .map(|o| o.trim().to_string())
+            .filter(|o| !o.is_empty())
+    };
+    let platform = x("--show-sdk-platform-path")?;
+    let version_plist = format!("{platform}/version.plist");
+    let platform_build = output_of(
+        "plutil",
+        &["-extract", "ProductBuildVersion", "raw", &version_plist],
+    )?;
+    let os_build = output_of("sw_vers", &["-buildVersion"])?;
+    let stamp = XcodeStamp {
+        platform_version: x("--show-sdk-platform-version")?,
+        platform_build: platform_build.trim().to_string(),
+        sdk_version: x("--show-sdk-version")?,
+        sdk_build: x("--show-sdk-build-version")?,
+        xcode: dt_xcode(xcodebuild_version)?,
+        xcode_build: xcode_build(xcodebuild_version)?,
+        os_build: os_build.trim().to_string(),
+    };
+    (!stamp.platform_build.is_empty() && !stamp.os_build.is_empty()).then_some(stamp)
+}
+
+/// `xcodebuild -version` の出力から `DTXcode` の値を作る（`Xcode 27.1` → `2710`、`Xcode 16.2.1` → `1621`）。
+/// Xcode の `XCODE_VERSION_ACTUAL` と同じ形: 主版を 2 桁、副版と修正版を 1 桁ずつ。どれかが範囲外なら `None`。
+pub fn dt_xcode(version: &str) -> Option<String> {
+    let v = version
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Xcode "))?
+        .trim();
+    let mut n = v.split('.').map(|p| p.parse::<u32>().ok());
+    let (major, minor, patch) = (
+        n.next()??,
+        n.next().unwrap_or(Some(0))?,
+        n.next().unwrap_or(Some(0))?,
+    );
+    (n.next().is_none() && major < 100 && minor < 10 && patch < 10)
+        .then(|| format!("{major:02}{minor}{patch}"))
 }
 
 /// `xcodebuild -version` の出力からビルド番号（`Build version 27A9275` の `27A9275`）を取る。
@@ -468,6 +536,68 @@ fn with_platform(body: &str, platform: &str) -> Result<String, String> {
         "CFBundleSupportedPlatforms",
         &format!("<array>\n\t\t<string>{platform}</string>\n\t</array>"),
     )
+}
+
+/// Xcode が組み立て時に足す、版のキー。値は [`XcodeStamp`] から決まる。
+const BUILD_KEYS: [&str; 9] = [
+    "BuildMachineOSBuild",
+    "DTCompiler",
+    "DTPlatformBuild",
+    "DTPlatformName",
+    "DTPlatformVersion",
+    "DTSDKBuild",
+    "DTSDKName",
+    "DTXcode",
+    "DTXcodeBuild",
+];
+
+/// `.app`・`.appex` の Info.plist に、Xcode 27.1 が組み立て時に足すものと同じ版のキーを足す。
+/// - 足すもの: [`BUILD_KEYS`]。実機（`device`）は `UIRequiredDeviceCapabilities` の `arm64` も
+///   （実行体は arm64 だけ。無いと App Store Connect が 90502 で拒否する）
+/// - エラー: [`BUILD_KEYS`] が既にある（eject・`info-plist` の追記。組み立て時の値と食い違いうる）。
+///   実機で `UIRequiredDeviceCapabilities` が既にあり、`arm64` を含む配列でない
+pub fn xcode_info_plist(body: &str, stamp: &XcodeStamp, device: bool) -> Result<String, String> {
+    if let Some(key) = BUILD_KEYS.iter().find(|k| has_top_key(body, k)) {
+        return Err(format!("Info.plist に {key} があります。組み立てる時に cargo fandhe が決める値のため、eject した Info.plist・`info-plist` の追記から消してください"));
+    }
+    let sdk = if device {
+        "iphoneos"
+    } else {
+        "iphonesimulator"
+    };
+    let s = |v: &str| format!("<string>{}</string>", esc_xml(v));
+    let mut out = body.to_string();
+    for (key, value) in [
+        ("BuildMachineOSBuild", s(&stamp.os_build)),
+        ("DTCompiler", s("com.apple.compilers.llvm.clang.1_0")),
+        ("DTPlatformBuild", s(&stamp.platform_build)),
+        ("DTPlatformName", s(sdk)),
+        ("DTPlatformVersion", s(&stamp.platform_version)),
+        ("DTSDKBuild", s(&stamp.sdk_build)),
+        ("DTSDKName", s(&format!("{sdk}{}", stamp.sdk_version))),
+        ("DTXcode", s(&stamp.xcode)),
+        ("DTXcodeBuild", s(&stamp.xcode_build)),
+    ] {
+        out = insert_top(&out, "Info.plist", key, &value)?;
+    }
+    let caps = "UIRequiredDeviceCapabilities";
+    match scan_top(&out).entries.iter().find(|e| e.key == caps) {
+        _ if !device => Ok(out),
+        None => insert_top(
+            &out,
+            "Info.plist",
+            caps,
+            "<array>\n\t\t<string>arm64</string>\n\t</array>",
+        ),
+        Some(e) => {
+            let v = e.span.clone().map(|r| &out[r]).unwrap_or_default();
+            if v.starts_with("<array") && v.contains("<string>arm64</string>") {
+                Ok(out)
+            } else {
+                Err(format!("Info.plist の {caps} に arm64 がありません。実行体が arm64 のため、`arm64` を含む配列にしてください"))
+            }
+        }
+    }
 }
 
 /// 最終の Info.plist の `checks`（キー・何の値か・期待値）が一致するかを見る（iOS と macOS の `prepare` が使う）。
@@ -888,9 +1018,20 @@ pub(super) fn prepare(
     } else {
         None
     };
+    // SDK が無いときは上の検査が既に止める。
+    if i.sdk && i.xcode.is_none() {
+        problems.push("Xcode と SDK の版を読めません（`xcodebuild -version`・`xcrun --show-sdk-version` 等が通りません）。Xcode を入れ、`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` で選んでください".to_string());
+    }
+    let stamp = i.xcode.clone().unwrap_or_default();
+    let with_stamp =
+        |p: Result<String, String>| p.and_then(|p| xcode_info_plist(&p, &stamp, device));
     let plist = match app.apple_gen.as_ref().and_then(|g| g.get(INFO_PLIST)) {
-        Some(p) if device => device_info_plist(p).map_err(|e| problems.push(e)).ok(),
-        Some(p) => simulator_info_plist(p).map_err(|e| problems.push(e)).ok(),
+        Some(p) if device => with_stamp(device_info_plist(p))
+            .map_err(|e| problems.push(e))
+            .ok(),
+        Some(p) => with_stamp(simulator_info_plist(p))
+            .map_err(|e| problems.push(e))
+            .ok(),
         None => {
             problems.push(
                 "iOS の gen 出力がありません（load_app を --os ios で呼んでください）".to_string(),
@@ -995,6 +1136,7 @@ pub(super) fn prepare(
             } else {
                 simulator_extension_info_plist(body, e, b, p)
             };
+            let ext_plist = with_stamp(ext_plist);
             match ext_plist {
                 Ok(ext_plist) => {
                     // 同梱する実行体名・bundle id・swiftc の -target の最小 OS と食い違うと拡張を起動できない。
