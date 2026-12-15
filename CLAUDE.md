@@ -114,62 +114,14 @@ fandhe-multi-platform/
 
 ## 委譲方針（必読）
 
-main はオーケストレーションに徹し、調査・実装・レビューは subagent へ委譲して main のコンテキスト消費を抑える。詳細は `.claude/rules/delegation.md`（調査・設計）と `.claude/rules/delegation-impl.md`（作成・編集）を参照。
-
-### パスベース切り替え表（要約）
-
-| 対象 | 調査 | 実装 |
-|------|------|------|
-| 共通コア（UI DSL・状態管理・AI 型安全 DSL） | explorer | core-builder |
-| プラットフォーム統合（iOS / Android / watchOS / visionOS / デスクトップ） | explorer | platform-builder |
-| 端末機能（機能 crate `crates/fandhe-cap-<id>/`。カタログ用の画面 `fandhe-core/src/screens/` は共通コア側） | explorer | platform-builder が主担当（画面部分は core-builder へ分けて委譲。Web の `src/web.rs`・`driver.rs` の wasm32 版 effect・`fandhe-web-dom` のマウントは web-builder） |
-| Web（wasm32 / WebGL2） | explorer | web-builder |
-| ビルド・CI・配布（.github/ / 署名・ストア提出） | explorer | build-pipeline-builder |
-| `docs/spec/`（読み取り専用） | explorer | —（spec リポ側で管理） |
-| 外部仕様（wgpu / NDK / ストア要件等） | reference-researcher | — |
-
-### model 配分表
-
-| 用途 | model |
-|------|-------|
-| 複雑な横断判断・アーキテクチャ設計 | opus または fable（fable は Opus 上位の最上位 tier。大規模設計・複雑な横断判断に限定） |
-| 調査・生成・実装・レビュー | sonnet |
-| 機械的集計・lint・ドキュメント更新 | haiku |
-
-## Sub-agents
-
-| カテゴリ | subagent_type | model | 役割 |
-|---------|--------------|-------|------|
-| research | explorer | sonnet | コードベース・docs/spec 横断調査（読み取り専用） |
-| research | reference-researcher | sonnet | 外部仕様調査（wgpu / SwiftUI バインド / NDK / ストア要件） |
-| implement | core-builder | sonnet | 共通コア（宣言的 UI DSL・状態管理・AI 型安全 DSL） |
-| implement | platform-builder | sonnet | プラットフォーム統合レイヤ（Metal / Vulkan 切替・SwiftUI バインド） |
-| implement | web-builder | sonnet | Web ターゲット（wasm32 / WebGL2・Safari 対策） |
-| implement | build-pipeline-builder | sonnet | クロスビルド・CI・ストア提出パイプライン |
-| testing | test-runner | sonnet | cargo test・クロスターゲットビルド検証（修正はしない） |
-| quality | reviewer | sonnet | 責務分界・unsafe 境界・API 設計レビュー（読み取り専用） |
-| quality | security-auditor | sonnet | OWASP・メモリ安全性・秘密情報混入監査（読み取り専用） |
-| quality | linter | haiku | clippy / fmt --check / frontmatter 検査 |
-| docs | docs-writer | haiku | CLAUDE.md・README・アーキテクチャ文書の更新 |
+main はオーケストレーションに徹し、調査・実装・レビューは subagent へ委譲して main のコンテキスト消費を抑える。詳細は `.claude/rules/delegation.md`（調査・設計）と `.claude/rules/delegation-impl.md`（作成・編集）を参照。パスごとの担当（調査・実装）と model 配分もそこにある。subagent の役割は `.claude/agents/<カテゴリ>/*.md` を参照。
 
 ## Rules
 
-| ファイル | 内容 |
-|---------|------|
-| `.claude/rules/delegation.md` | 調査・設計フェーズの委譲原則・パスベース切り替え・model 配分 |
-| `.claude/rules/delegation-impl.md` | 作成・編集フェーズの委譲マッピング・検収規約 |
-| `.claude/rules/coding-rust.md` | Rust 規約（forbid(unsafe_code) 原則・クレート構成・エラーハンドリング） |
-| `.claude/rules/security.md` | OWASP Top 10・秘密情報混入防止・unsafe 監査 |
-| `.claude/rules/japanese-style.md` | 日本語出力スタイル（表記・コミット・コード内コメント） |
-| `.claude/rules/conventional-commits.md` | Conventional Commits 詳細規約（type / scope / 破壊的変更） |
-| `.claude/rules/code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない） |
-| `.claude/rules/out-of-scope-tracking.md` | スコープ外事項の追跡規約（Issue 確認 → 承認 → 起票） |
-| `.claude/rules/ci.md` | CI 規約（**GitHub ホスト runner が原則**・必須チェック名・発火条件・ジョブ追加チェックリスト・キャッシュ方針） |
-| `docs/architecture/device-bridge-contracts.md` | 端末機能の橋渡し PR の push 前自己点検（類型別のチェック表・使う部品）。レビューからも読めるよう `docs/` に置き、`.claude/rules/` には参照だけを残す |
-| `docs/operations/pr-size.md` | PR の大きさの目安（目的 1 つ・設計が先・目的の外は別 issue。数字は目安で規則ではない）。レビューからも読めるよう `docs/` に置く |
-| `.claude/rules/makefile.md` | Makefile / scripts 編集規約（薄い入口・ターゲット追加手順・スクリプト規約） |
-| `.claude/rules/git-hooks.md` | Git hooks（lefthook）編集規約（時間予算・CI との役割分担・明示的な例外） |
-| `.claude/rules/public-repo.md` | 公開リポジトリの記載規約（Issue・PR・コミット・コード・自動投稿に書かないもの、検証記録の置き場所） |
+規約本体は `.claude/rules/*.md`（`ls` で一覧）。`.claude/rules/` の外にある次の 2 つは、レビューからも読めるよう `docs/` に置いている:
+
+- `docs/architecture/device-bridge-contracts.md` — 端末機能の橋渡し PR の push 前自己点検（類型別のチェック表・使う部品）。`.claude/rules/` には参照だけを残す
+- `docs/operations/pr-size.md` — PR の大きさの目安（目的 1 つ・設計が先・目的の外は別 issue。数字は目安で規則ではない）
 
 ## Current Skills
 
@@ -194,15 +146,14 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 ## Conventions
 
 - **日本語運用**: やりとり・報告・コメントは日本語（`japanese-style.md`）
-- **Conventional Commits 厳守**: コミットは create-commit スキル経由。lefthook による自動検査（pre-commit: fmt チェック + .env 混入防止 / commit-msg: Conventional Commits 形式）を通す。clippy・test は CI（`ci.yml`）で実行しフックには置かない（`git-hooks.md`）。**`--no-verify` 禁止**
+- **Conventional Commits 厳守**: コミットは create-commit スキル経由。フックの内容は `git-hooks.md`。**`--no-verify` 禁止**
 - **旧 Issue 番号**: 初回コミット `chore: 初回公開` に由来するコード・文書中の `#N` は旧リポジトリ（非公開・アーカイブ）の番号で、本リポジトリの Issue を指さない
-- **CI は GitHub ホスト（ubuntu-latest）が原則**: Apple 限定コードの clippy のみ macos-latest（main への push のみ。PR は ubuntu だけ）、ai-review の review ジョブ（codex・antigravity・local LLM）のみ self-hosted（`ci.md`）。review ジョブの例外とは別枠で、軽量の job の単独のラベル `runs-on: gha-light-public` は可（承認済み 2026-12-10。条件は Fandhe-AI/actions の `docs/runner-policy.md` §3。`ci.md` 例外 3）
+- **CI は GitHub ホスト（ubuntu-latest）が原則**: self-hosted の例外（ai-review の review ジョブ・軽量 job の `gha-light-public`）の範囲は `ci.md` が正
 - **セキュリティレビュー**: PR 作成前に security-auditor（OWASP Top 10）を通す
 - **ユーザー承認フロー**: implement-issue は計画承認後に実装。スコープ外 Issue の起票・既存ファイルの上書きは承認後のみ
 - **spec 準拠**: 要件・タスクは `docs/spec/`（REQ-N / TASK-N.M）に紐付けて進める。spec の変更はこのリポジトリでは行わない
 - **実機検証**: 実機・証明書・外部手続きが必要なタスクは「人間担当」としてユーザーへ明示的に依頼する
 
-## hooks（settings.json）
+## hooks
 
-- **PreToolUse**（Bash）: `gh ... pr merge` を含むコマンドを `scripts/pr/merge-guard-hook.sh` が検知し、**origin/main の** `scripts/pr/guarded-merge.sh`（条件確認のみ・マージはしない）で CI ブロッカー 0・未解決スレッド 0・`mergeable`・`--match-head-commit` の SHA 一致を確認し、満たさなければ deny する（#949）。許可外オプション（`--admin` 等）・`-R` の不一致・変数展開・`cd` も deny
-- **PostToolUse**（Edit|Write）: `.rs` ファイル編集後、rustfmt と jq が存在する場合のみ自動整形。整形は編集ファイルが属するクレートの `Cargo.toml` の `edition` に従う。edition が判定できない場合は整形をスキップする
+`.claude/settings.json` を参照（`gh pr merge` は PreToolUse の merge-guard〔`scripts/pr/merge-guard-hook.sh`〕が条件を満たさなければ deny する。`--admin` 等は使えない）。
