@@ -19,7 +19,7 @@
 //     担う（TASK-9.3-S2）。本ファイルは GameActivity 化とビルド成立確認のみが範囲。
 //
 // compileSdk / buildToolsVersion / minSdk は scripts/android/versions.env の
-// PLATFORM_PACKAGE（platforms;android-35）/ BUILD_TOOLS_PACKAGE（build-tools;36.0.0）/
+// PLATFORM_PACKAGE（platforms;android-36）/ BUILD_TOOLS_PACKAGE（build-tools;36.0.0）/
 // ANDROID_MIN_API（24）と一致させること（SSOT はそちら）。games-activity などの依存の版は
 // 共通層・機能 crate の宣言（`gradle`）が正で、gen の出力から入る（選定根拠は versions.env）。
 plugins {
@@ -28,7 +28,7 @@ plugins {
 
 android {
     namespace = "com.fandhe.platform"
-    compileSdk = 35
+    compileSdk = 36
     // AGP 9.3.1 が要求する最小 build-tools バージョン（36.0.0）を明記する
     // （scripts/android/versions.env の BUILD_TOOLS_PACKAGE と一致させること。
     // 更新履歴・根拠は同ファイルのコメント参照）。
@@ -37,7 +37,7 @@ android {
     defaultConfig {
         applicationId = "com.fandhe.androidapp"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
 

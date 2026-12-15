@@ -255,7 +255,10 @@ install_sdk_packages() {
   # 後述のアトミック mv 導入前の中断で生じた半展開ディレクトリと区別できないため。
   local -a missing=()
   [ -f "${SDK_ROOT}/platform-tools/source.properties" ] || missing+=("${PLATFORM_TOOLS_PACKAGE}")
-  [ -f "${SDK_ROOT}/platforms/$(sdk_package_dir_name "${PLATFORM_PACKAGE}")/source.properties" ] || missing+=("${PLATFORM_PACKAGE}")
+  local platform
+  for platform in "${PLATFORM_PACKAGE}" "${METRICS_PLATFORM_PACKAGE}"; do
+    [ -f "${SDK_ROOT}/platforms/$(sdk_package_dir_name "${platform}")/source.properties" ] || missing+=("${platform}")
+  done
   [ -f "${SDK_ROOT}/build-tools/$(sdk_package_dir_name "${BUILD_TOOLS_PACKAGE}")/source.properties" ] || missing+=("${BUILD_TOOLS_PACKAGE}")
   [ -f "${SDK_ROOT}/ndk/${NDK_REVISION}/source.properties" ] || missing+=("${NDK_PACKAGE}")
 
@@ -348,10 +351,11 @@ verify_sdk() {
     || fail "platform-tools が未導入です: source.properties が見つかりません"
   [ -x "${SDK_ROOT}/platform-tools/adb" ] || fail "platform-tools が未導入です: adb が見つかりません"
 
-  local platforms_dir
-  platforms_dir="${SDK_ROOT}/platforms/$(sdk_package_dir_name "${PLATFORM_PACKAGE}")"
-  [ -f "${platforms_dir}/source.properties" ] \
-    || fail "platforms（${PLATFORM_PACKAGE}）が未導入です: source.properties が見つかりません"
+  local platform
+  for platform in "${PLATFORM_PACKAGE}" "${METRICS_PLATFORM_PACKAGE}"; do
+    [ -f "${SDK_ROOT}/platforms/$(sdk_package_dir_name "${platform}")/source.properties" ] \
+      || fail "platforms（${platform}）が未導入です: source.properties が見つかりません"
+  done
 
   local build_tools_dir
   build_tools_dir="${SDK_ROOT}/build-tools/$(sdk_package_dir_name "${BUILD_TOOLS_PACKAGE}")"

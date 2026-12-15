@@ -21,8 +21,9 @@ use super::{output_of, Action, App, Env, Op, Options, Os, Step};
 use crate::native::{esc_xml, shell_overlay_dir, MAIN_ACTIVITY, SHELL_APPLICATION_ATTRIBUTES};
 
 pub(crate) const AGP_VERSION: &str = "9.3.1";
-pub(crate) const COMPILE_SDK: u32 = 35;
-pub(crate) const TARGET_SDK: u32 = 35;
+pub(crate) const COMPILE_SDK: u32 = 36;
+/// Google Play が受け付ける targetSdk の下限（36）以上にする。36 での「戻る」の扱いは `native.rs` の MainActivity の生成を参照。
+pub(crate) const TARGET_SDK: u32 = 36;
 pub(crate) const MIN_SDK: u32 = 24;
 pub(crate) const BUILD_TOOLS: &str = "36.0.0";
 /// Gradle Play Publisher の版（`scripts/android/versions.env` の `GPP_VERSION`。選定根拠もそちら）。

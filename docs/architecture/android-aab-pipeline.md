@@ -125,7 +125,7 @@ flowchart LR
 
   | 項目 | 値 | 根拠 |
   |------|-----|------|
-  | `compileSdk` | 35 | `versions.env` の `PLATFORM_PACKAGE="platforms;android-35"` と一致 |
+  | `compileSdk`・`targetSdk` | 36 | `versions.env` の `PLATFORM_PACKAGE="platforms;android-36"` と一致（Google Play の targetSdk の下限） |
   | `minSdk` | 24 | `versions.env` の `ANDROID_MIN_API="24"` と一致（cargo-ndk `--platform` と同値） |
   | AGP バージョン | **9.3.0** | Gradle 9.6.1 との互換性を一次情報で確認（下記） |
   | Gradle バージョン | 9.6.1 | `versions.env` の `GRADLE_VERSION` を変更せず流用 |

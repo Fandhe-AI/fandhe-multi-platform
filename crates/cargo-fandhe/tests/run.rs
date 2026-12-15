@@ -1818,6 +1818,11 @@ fn android_shell_versions_match_versions_env_and_platforms_android() {
         .to_string();
     let min = var("ANDROID_MIN_API");
     let agp = var("AGP_VERSION");
+    // Google Play が受け付ける targetSdk の下限。下回る .aab は内部テストにも上げられない。
+    assert!(
+        sdk.parse::<u32>().expect("API レベル") >= 36,
+        "targetSdk {sdk}"
+    );
     assert!(app_gradle.contains(&format!("compileSdk = {sdk}\n")));
     assert!(app_gradle.contains(&format!("targetSdk = {sdk}\n")));
     assert!(app_gradle.contains(&format!("buildToolsVersion = \"{tools}\"")));
