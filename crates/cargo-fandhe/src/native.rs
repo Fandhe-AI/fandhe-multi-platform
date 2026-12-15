@@ -52,6 +52,9 @@ pub(crate) const MAIN_ACTIVITY: &str = "com.fandhe.platform.MainActivity";
 /// 待たせ、Rust 側の画面状態も失うため、作り直し自体を避ける。Rust の実行層の前提でアプリ固有ではない。
 /// 古い端末では未知の flag は無視される。
 const MAIN_ACTIVITY_CONFIG_CHANGES: &str = "orientation|screenSize|keyboardHidden|uiMode|fontScale|density|locale|layoutDirection|smallestScreenSize|screenLayout|colorMode|fontWeightAdjustment|keyboard|navigation|touchscreen|mcc|mnc|grammaticalGender";
+/// 予測型の「戻る」を MainActivity で切る。targetSdk 36 以上を Android 16 以上で動かすと既定で有効になり、
+/// `KEYCODE_BACK` が届かなくなる。画面の戻るはそのキー（egui の `Key::BrowserBack`）で受けているため切る。
+const MAIN_ACTIVITY_PREDICTIVE_BACK: &str = "false";
 /// iOS の scene delegate クラス名。`fandhe-platform-apple/ios/fandhe_ios_scene.m` の `@implementation` と
 /// 一致させる（一致は tests/gen.rs が読み合わせる）。Info.plist が存在しないクラスを名指すと起動しない。
 const IOS_SCENE_DELEGATE: &str = "FandheSceneDelegate";
@@ -691,11 +694,12 @@ fn android_manifest(m: &AndroidMerged, lib: &str) -> Result<String, String> {
             extra.push_str(&xml_attr(k, v));
         }
         o.push_str(&format!(
-            "        <activity{}{}{}{}{extra}>\n",
+            "        <activity{}{}{}{}{}{extra}>\n",
             xml_attr("name", MAIN_ACTIVITY),
             xml_attr("exported", "true"),
             xml_attr("launchMode", "singleTask"),
-            xml_attr("configChanges", MAIN_ACTIVITY_CONFIG_CHANGES)
+            xml_attr("configChanges", MAIN_ACTIVITY_CONFIG_CHANGES),
+            xml_attr("enableOnBackInvokedCallback", MAIN_ACTIVITY_PREDICTIVE_BACK)
         ));
         o.push_str(&format!(
             "            <meta-data{}{} />\n",
@@ -2454,6 +2458,7 @@ mod tests {
         assert!(m.contains("android:name=\"com.fandhe.platform.MainActivity\""));
         assert!(m.contains("android:exported=\"true\""));
         assert!(m.contains("android:launchMode=\"singleTask\""));
+        assert!(m.contains("android:enableOnBackInvokedCallback=\"false\""));
         assert!(m.contains("android:name=\"android.app.lib_name\" android:value=\"my_app\""));
         assert!(m.contains("android.intent.category.LAUNCHER"));
         let g = &files["android/fandhe.gradle"];

@@ -13,6 +13,20 @@
 
 ## [Unreleased]
 
+### Android の targetSdk を 36 にする（#2120）
+
+#### 修正
+
+- `cargo fandhe run|build --os android` の殻の `compileSdk`・`targetSdk` を 35 から 36 にする。
+  Google Play は targetSdk 35 の .aab を内部テストでも受け付けない
+- MainActivity に `android:enableOnBackInvokedCallback="false"` を付ける。targetSdk 36 では Android 16 以降の端末で
+  予測型の「戻る」が既定になり、画面の戻る（`Event::BackRequested`）が届かなくなるため
+
+#### 移行手順
+
+1. `scripts/android/setup-android-env.sh` をもう一度実行し、`platforms;android-36` を入れる
+2. 作り直した .aab を Play へ上げ直す
+
 ### 破壊的変更: age-range の結果と申告の方法を後から足せる形にする（#2070）
 
 #### 破壊的変更
