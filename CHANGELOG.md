@@ -13,6 +13,22 @@
 
 ## [Unreleased]
 
+### iOS の Info.plist に向きの既定を入れる（#2125）
+
+#### 修正
+
+- gen の iOS の Info.plist に、Xcode の新規 iOS アプリと同じ向きの既定を足す。
+  `UISupportedInterfaceOrientations~ipad` は 4 方向、`~iphone` は縦と左右の横。
+  iPad の 4 方向が無いと App Store Connect が 90474 で拒否する
+- `[package.metadata.fandhe-app.ios]` の `info-plist` で向きのキー（`UISupportedInterfaceOrientations` と
+  その `~ipad`・`~iphone` など）を 1 つでも書くと、既定は出さず書いた値だけを使う
+
+#### 移行手順
+
+1. eject した `Info.plist` を使っているなら、向きのキーを書き足すか、消して生成へ戻す
+2. iPhone で横向きにしたくないなら、`info-plist` に `"UISupportedInterfaceOrientations~iphone"` を書く
+3. `cargo fandhe` を入れ直し、`cargo fandhe submit --os ios` で送り直す
+
 ### iOS の提出で App Store Connect が .ipa を受け取るようにする（#2123）
 
 #### 修正

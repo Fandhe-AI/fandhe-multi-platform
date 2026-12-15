@@ -1044,7 +1044,7 @@ fn ios_base(app: &AppInfo, cfg: &OsConfig) -> Result<Map<String, Value>, Vec<Str
         return Err(errs);
     }
     let s = |x: &str| Value::String(x.to_string());
-    Ok([
+    let mut m: Map<String, Value> = [
         ("UIApplicationSceneManifest", ios_scene_manifest()),
         ("CFBundleExecutable", s(&app.bins[0])),
         ("CFBundleIdentifier", s(&bundle)),
@@ -1061,8 +1061,28 @@ fn ios_base(app: &AppInfo, cfg: &OsConfig) -> Result<Map<String, Value>, Vec<Str
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))
-    .collect())
+    .collect();
+    // 向きは Xcode の新規 iOS アプリの既定。iPad は 4 方向が要る（無いと App Store Connect が 90474 で拒否）。
+    // アプリが `info-plist` で向きのキーを 1 つでも書いたら既定は出さない（配列は和集合になり、上書きできないため）。
+    if !cfg
+        .info_plist
+        .keys()
+        .any(|k| strip_qualifier(k) == ORIENTATIONS)
+    {
+        let o = |v: &[&str]| Value::Array(v.iter().map(|x| s(x)).collect());
+        let (p, u, l, r) = (
+            "UIInterfaceOrientationPortrait",
+            "UIInterfaceOrientationPortraitUpsideDown",
+            "UIInterfaceOrientationLandscapeLeft",
+            "UIInterfaceOrientationLandscapeRight",
+        );
+        m.insert(format!("{ORIENTATIONS}~ipad"), o(&[p, u, l, r]));
+        m.insert(format!("{ORIENTATIONS}~iphone"), o(&[p, l, r]));
+    }
+    Ok(m)
 }
+
+const ORIENTATIONS: &str = "UISupportedInterfaceOrientations";
 
 /// macOS 本体の土台（`fandhe-app.macos.bundle-id` を書いたときだけ）。Xcode を通さずに実行体へ
 /// 埋め込むため確定値を書く。`CFBundleName` は実行体名にそろえる（サービスメニューの `NSPortName` と
@@ -2885,6 +2905,46 @@ mod tests {
             p.contains("<key>UISupportedInterfaceOrientations~ipad</key>"),
             "{p}"
         );
+    }
+
+    /// 向きの既定は Xcode の新規 iOS アプリと同じ。アプリが向きのキーを書けば既定は出ず、書いた値だけになる。
+    #[test]
+    fn ios_orientations_default_and_app_override() {
+        let block = |p: &str, k: &str| {
+            let b = p.split(&format!("<key>{k}</key>")).nth(1)?;
+            Some(
+                b.split("</array>")
+                    .next()?
+                    .split_whitespace()
+                    .collect::<String>(),
+            )
+        };
+        let (pt, up, ll, lr) = (
+            "<string>UIInterfaceOrientationPortrait</string>",
+            "<string>UIInterfaceOrientationPortraitUpsideDown</string>",
+            "<string>UIInterfaceOrientationLandscapeLeft</string>",
+            "<string>UIInterfaceOrientationLandscapeRight</string>",
+        );
+        let p = &render(&[], &[], &[], &ios_cfg(), &app()).unwrap()["ios/Info.plist"];
+        let ipad = block(p, "UISupportedInterfaceOrientations~ipad").unwrap();
+        assert_eq!(ipad, format!("<array>{pt}{up}{ll}{lr}"), "{p}");
+        let iphone = block(p, "UISupportedInterfaceOrientations~iphone").unwrap();
+        assert_eq!(iphone, format!("<array>{pt}{ll}{lr}"), "{p}");
+        assert!(!p.contains("UIRequiresFullScreen"), "{p}");
+
+        for k in [
+            "UISupportedInterfaceOrientations",
+            "UISupportedInterfaceOrientations~iphone",
+        ] {
+            let c = ios_with(json!({"info-plist": {k: ["UIInterfaceOrientationPortrait"]}}));
+            let p = &render(&[], &[], &[], &c, &app()).unwrap()["ios/Info.plist"];
+            assert_eq!(block(p, k).unwrap(), format!("<array>{pt}"), "{k}: {p}");
+            assert_eq!(
+                p.matches("UISupportedInterfaceOrientations").count(),
+                1,
+                "{k}: {p}"
+            );
+        }
     }
 
     /// `build --os windows` の manifest は、ビルドする triple で到達した機能の宣言を出す。

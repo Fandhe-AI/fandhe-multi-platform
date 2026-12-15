@@ -439,6 +439,21 @@ fn ios_shell_values_and_app_keys() {
         "<integer>1</integer><integer>2</integer>"
     );
     assert!(gen.contains("<key>UILaunchScreen</key>"));
+    // 向きは Xcode の新規 iOS アプリの既定。iPad の 4 方向が無いと App Store Connect が 90474 で拒否する。
+    assert_eq!(
+        plist_array(gen, "UISupportedInterfaceOrientations~ipad"),
+        "<string>UIInterfaceOrientationPortrait</string>\
+         <string>UIInterfaceOrientationPortraitUpsideDown</string>\
+         <string>UIInterfaceOrientationLandscapeLeft</string>\
+         <string>UIInterfaceOrientationLandscapeRight</string>"
+    );
+    assert_eq!(
+        plist_array(gen, "UISupportedInterfaceOrientations~iphone"),
+        "<string>UIInterfaceOrientationPortrait</string>\
+         <string>UIInterfaceOrientationLandscapeLeft</string>\
+         <string>UIInterfaceOrientationLandscapeRight</string>"
+    );
+    assert!(!gen.contains("UIRequiresFullScreen"));
     // Xcode が iOS のアプリに必ず入れるキー。
     assert!(gen.contains("<key>LSRequiresIPhoneOS</key>\n\t<true/>"));
     assert_eq!(plist_string(gen, "CFBundleIdentifier"), "com.fandhe.iosapp");
@@ -914,6 +929,22 @@ fn missing_usage_description_is_an_error() {
     assert!(g.files["android/AndroidManifest.xml"].contains("android.permission.CAMERA"));
     // cdylib のあるアプリには Android を飛ばした通知を出さない。
     assert!(g.notes.is_empty(), "{:?}", g.notes);
+}
+
+/// アプリが `info-plist` で向きのキーを書けば、既定の向きは出ず書いた値だけになる。
+#[test]
+fn app_orientations_replace_the_default() {
+    let app = app_pkg(
+        "[package.metadata.fandhe-app.ios.info-plist]\n\
+         UISupportedInterfaceOrientations = [\"UIInterfaceOrientationPortrait\"]\n",
+    );
+    let m = make_ws("orient", "app", &[("app", app)]);
+    let p = &generate(Some(&m)).unwrap().files["ios/Info.plist"];
+    assert_eq!(
+        plist_array(p, "UISupportedInterfaceOrientations"),
+        "<string>UIInterfaceOrientationPortrait</string>"
+    );
+    assert!(!p.contains("UISupportedInterfaceOrientations~"), "{p}");
 }
 
 #[test]
