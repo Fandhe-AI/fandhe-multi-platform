@@ -439,6 +439,8 @@ fn ios_shell_values_and_app_keys() {
         "<integer>1</integer><integer>2</integer>"
     );
     assert!(gen.contains("<key>UILaunchScreen</key>"));
+    // Xcode が iOS のアプリに必ず入れるキー。
+    assert!(gen.contains("<key>LSRequiresIPhoneOS</key>\n\t<true/>"));
     assert_eq!(plist_string(gen, "CFBundleIdentifier"), "com.fandhe.iosapp");
     assert_eq!(
         plist_string(gen, "CFBundleExecutable"),

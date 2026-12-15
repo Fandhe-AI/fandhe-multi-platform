@@ -22,9 +22,10 @@ mod windows;
 
 pub use android::{parse_adb_devices, AndroidEnv, PLAY_CREDENTIALS};
 pub use ios::{
-    choose_simulator, device_extension_info_plist, device_info_plist, icon_info_plist,
+    choose_simulator, device_extension_info_plist, device_info_plist, dt_xcode, icon_info_plist,
     parse_booted_simulators, simulator_entitlements, simulator_extension_info_plist,
-    simulator_info_plist, xcode_build, IntentsTools, IosEnv, Simulator,
+    simulator_info_plist, xcode_build, xcode_info_plist, IntentsTools, IosEnv, Simulator,
+    XcodeStamp,
 };
 pub use ios_device::{
     device_entitlements, extension_profile_var, identity_matches, is_distribution,

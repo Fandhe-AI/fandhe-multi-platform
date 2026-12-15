@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use cargo_fandhe::run::{
     check_os, choose_simulator, device_entitlements, device_extension_info_plist,
-    device_info_plist, execute, extension_profile_var, icon_info_plist, identity_matches,
+    device_info_plist, dt_xcode, execute, extension_profile_var, icon_info_plist, identity_matches,
     is_distribution, load_app, macos_host_triple, parse_adb_devices, parse_args,
     parse_booted_simulators, parse_devicectl_devices, parse_submit_args, prepare, run_cli,
     simulator_entitlements, simulator_extension_info_plist, simulator_info_plist, submit_describe,
-    submit_perform, submit_prepare, xcode_build, Action, AndroidEnv, App, Env, IntentsTools,
-    IosEnv, Op, Options, Os, Profile, Signing, Simulator, Step, SubmitEnv, SubmitOptions,
-    ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID, PLAY_CREDENTIALS,
+    submit_perform, submit_prepare, xcode_build, xcode_info_plist, Action, AndroidEnv, App, Env,
+    IntentsTools, IosEnv, Op, Options, Os, Profile, Signing, Simulator, Step, SubmitEnv,
+    SubmitOptions, XcodeStamp, ASC_ISSUER_ID, ASC_KEY_FILE, ASC_KEY_ID, PLAY_CREDENTIALS,
 };
 
 const SECRET: &str = "/secret-cargo-path-7f3a";
@@ -2340,9 +2340,23 @@ fn ienv() -> Env {
         simctl: true,
         booted: vec![sim("iPhone 17 Pro", (26, 5))],
         intents: Some(intents_tools()),
+        xcode: Some(stamp()),
         ..IosEnv::default()
     };
     e
+}
+
+/// Info.plist に記す Xcode・SDK の版（値は偽物）。
+fn stamp() -> XcodeStamp {
+    XcodeStamp {
+        platform_version: "27.1".into(),
+        platform_build: "24P1".into(),
+        sdk_version: "27.0".into(),
+        sdk_build: "24S1".into(),
+        xcode: "2710".into(),
+        xcode_build: "27X1".into(),
+        os_build: "25M1".into(),
+    }
 }
 
 /// App Intents のメタデータを作る道具（値は偽物）。
@@ -2468,7 +2482,12 @@ fn ios_build_sequence_for_gallery() {
         Op::Write {
             path: bundle.join("Info.plist"),
             within: within.clone(),
-            body: simulator_info_plist(&files["ios/Info.plist"]).expect("足せる"),
+            body: xcode_info_plist(
+                &simulator_info_plist(&files["ios/Info.plist"]).expect("足せる"),
+                &stamp(),
+                false
+            )
+            .expect("足せる"),
         }
     );
     // entitlements は署名に入れない（ad-hoc 署名に制限付きの entitlements があるとシミュレータが起動を拒否する）。
@@ -2548,6 +2567,7 @@ fn ios_build_sequence_for_gallery() {
         &simulator_info_plist(&files["ios/Info.plist"]).expect("足せる"),
     )
     .expect("解ける");
+    let plist = xcode_info_plist(&plist, &stamp(), false).expect("足せる");
     assert!(
         plist.contains(&format!(
             "<string>com.fandhe.iosapp.{}</string>",
@@ -2722,6 +2742,114 @@ fn simulator_info_plist_adds_the_platform_inside_the_top_dict() {
         .expect_err("拒否")
         .contains("CFBundleSupportedPlatforms"));
     assert!(simulator_info_plist("<plist/>").is_err());
+}
+
+/// 最上位の dict の `key` の値の XML（`<string>…</string>` 等）。無ければ空。
+fn top_value(plist: &str, key: &str) -> String {
+    let k = format!("<key>{key}</key>\n\t");
+    plist.split_once(&k).map_or(String::new(), |(_, rest)| {
+        let end = if rest.starts_with("<array>") {
+            rest.find("</array>")
+                .map_or(rest.len(), |e| e + "</array>".len())
+        } else {
+            rest.find('\n').unwrap_or(rest.len())
+        };
+        rest[..end].replace(['\n', '\t'], "")
+    })
+}
+
+/// Xcode 27.1 が組み立て時に足すキーと同じものを足す。App Store Connect が版を読む DT* と、実機の arm64 の要件。
+#[test]
+fn info_plist_has_the_keys_xcode_adds_at_build_time() {
+    let body = "<plist version=\"1.0\"><dict /></plist>";
+    let dev = xcode_info_plist(body, &stamp(), true).expect("足せる");
+    let sim = xcode_info_plist(body, &stamp(), false).expect("足せる");
+    for (key, want) in [
+        ("BuildMachineOSBuild", "25M1"),
+        ("DTCompiler", "com.apple.compilers.llvm.clang.1_0"),
+        ("DTPlatformBuild", "24P1"),
+        ("DTPlatformName", "iphoneos"),
+        ("DTPlatformVersion", "27.1"),
+        ("DTSDKBuild", "24S1"),
+        ("DTSDKName", "iphoneos27.0"),
+        ("DTXcode", "2710"),
+        ("DTXcodeBuild", "27X1"),
+    ] {
+        assert_eq!(
+            top_value(&dev, key),
+            format!("<string>{want}</string>"),
+            "{key}"
+        );
+        let want = want.replace("iphoneos", "iphonesimulator");
+        assert_eq!(
+            top_value(&sim, key),
+            format!("<string>{want}</string>"),
+            "{key}"
+        );
+    }
+    assert_eq!(
+        top_value(&dev, "UIRequiredDeviceCapabilities"),
+        "<array><string>arm64</string></array>"
+    );
+    // シミュレータ向けには Xcode も足さない。
+    assert!(!sim.contains("UIRequiredDeviceCapabilities"));
+}
+
+#[test]
+fn info_plist_rejects_build_keys_written_by_the_app() {
+    let with =
+        |k: &str, v: &str| format!("<plist version=\"1.0\"><dict><key>{k}</key>{v}</dict></plist>");
+    for key in ["DTPlatformName", "DTXcode", "BuildMachineOSBuild"] {
+        let e =
+            xcode_info_plist(&with(key, "<string>x</string>"), &stamp(), true).expect_err("拒否");
+        assert!(e.contains(key), "{e}");
+    }
+    // 要件の追記は arm64 を含めば通り、そのまま残す。含まなければ拒否。
+    let caps = "<array><string>arm64</string><string>arkit</string></array>";
+    let dev = xcode_info_plist(&with("UIRequiredDeviceCapabilities", caps), &stamp(), true)
+        .expect("通す");
+    assert!(dev.contains(caps), "{dev}");
+    assert_eq!(
+        dev.matches("<key>UIRequiredDeviceCapabilities</key>")
+            .count(),
+        1
+    );
+    let e = xcode_info_plist(
+        &with(
+            "UIRequiredDeviceCapabilities",
+            "<array><string>arkit</string></array>",
+        ),
+        &stamp(),
+        true,
+    )
+    .expect_err("拒否");
+    assert!(e.contains("arm64"), "{e}");
+}
+
+#[test]
+fn dt_xcode_follows_xcode_version_actual() {
+    assert_eq!(
+        dt_xcode("Xcode 27.1\nBuild version 27A9275\n").as_deref(),
+        Some("2710")
+    );
+    assert_eq!(dt_xcode("Xcode 16.2.1\n").as_deref(), Some("1621"));
+    assert_eq!(dt_xcode("Xcode 9\n").as_deref(), Some("0900"));
+    assert_eq!(dt_xcode("Xcode 27.10\n"), None);
+    assert_eq!(dt_xcode("Build version 27A9275\n"), None);
+}
+
+/// Xcode・SDK の版を読めないと Info.plist を作れないため、組み立てずに止める。
+#[test]
+fn ios_build_stops_without_the_xcode_stamp() {
+    let app = gallery(Os::Ios);
+    let mut e = ienv();
+    e.ios.xcode = None;
+    let p = errs(prepare(&app, &opts(Action::Build, Os::Ios, false), &e));
+    assert!(
+        p.iter()
+            .any(|m| m.contains("Xcode と SDK の版を読めません")),
+        "{p:?}"
+    );
 }
 
 #[test]
@@ -3474,6 +3602,7 @@ fn ios_device_build_signs_each_extension_with_its_profile_before_the_app() {
         &device_info_plist(&files["ios/Info.plist"]).expect("足せる"),
     )
     .expect("解ける");
+    let plist = xcode_info_plist(&plist, &stamp(), true).expect("足せる");
     assert!(plist.contains("<string>iPhoneOS</string>") && !plist.contains("iPhoneSimulator"));
     // 拡張は実行時に `FandheAppGroups` から ID を引く。署名で見る App Group と同じ値。
     assert!(
@@ -3757,6 +3886,7 @@ fn denv() -> Env {
         devicectl: true,
         devices: vec![DEVICE.into()],
         intents: Some(intents_tools()),
+        xcode: Some(stamp()),
         signing: Signing {
             identity: Some(IDENTITY.into()),
             identity_matches: 1,
@@ -3839,6 +3969,7 @@ fn ios_device_build_bundles_the_profile_and_signs_with_its_entitlements() {
         within: within.clone(),
     }));
     let plist = device_info_plist(&files["ios/Info.plist"]).expect("足せる");
+    let plist = xcode_info_plist(&plist, &stamp(), true).expect("足せる");
     assert!(plist.contains("<string>iPhoneOS</string>"));
     assert!(ops.contains(&Op::Write {
         path: bundle.join("Info.plist"),
