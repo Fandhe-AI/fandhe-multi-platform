@@ -264,7 +264,7 @@ accept = { "text/plain" = [".txt"] }
 | `FandheCountControl.swift`・`AppIntents` | quick-settings-tile の分。ソースは home-widget から分離済み（#1174）。束ねる入口 `FandheWidgets.swift` は platforms 側に残る（Xcode ターゲットの生成は #1212） | #1212 |
 | `FandheAppGroupIdentifier`（廃止済み） | 宣言しない。拡張は gen が出す `FandheAppGroups.widget`、macOS の本体は `FandheAppGroupPrefix` と Team ID から ID を引く | 決着（#2037・#2045） |
 | `NSMenuItem.default` | 現行どおり literal。利用者が差し替える手段は未決。生成も literal のまま出す | 未決 |
-| `CFBundle*` 等の定型キー | 生成側のテンプレートの責務。iOS 本体は確定値（実行体名・bundle id・版・`MinimumOSVersion`・`UIDeviceFamily`・`UILaunchScreen`）、macOS 本体は `bundle-id` があれば確定値、無ければ拡張と同じくビルド設定変数 7 キーを出す | 決着（#1176・#1259・#1194） |
+| `CFBundle*` 等の定型キー | 生成側のテンプレートの責務。iOS 本体は確定値（実行体名・bundle id・版・`MinimumOSVersion`・`UIDeviceFamily`・`UILaunchScreen`・Xcode の既定の向き〔`info-plist` で向きのキーを書けば出さない〕）、macOS 本体は `bundle-id` があれば確定値、無ければ拡張と同じくビルド設定変数 7 キーを出す | 決着（#1176・#1259・#1194） |
 | Windows の `webcam` | 形式に欄がない。カメラの Windows 実装はダミー | #1208 |
 | 対応表 JSON の `perm` 文 | 対応表から外し、権限欄は crate の宣言から生成する（`crate` キーで id を結合） | 決着（#1195） |
 
