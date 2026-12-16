@@ -10,7 +10,7 @@ fandhe-multi-platform は Rust 製のマルチプラットフォーム対応フ�
 
 ## Repository Structure
 
-ソースのツリーの詳細（各 crate・`docs/`・`scripts/`・`platforms/`・`benchmarks/`・`examples/` の配下）は `docs/architecture/repo-structure-details.md` を読む。ここにはトップレベルの 1 行要約と `.claude/` を置く。
+ソースのツリーの詳細（各 crate・`docs/`・`scripts/`・`platforms/`・`benchmarks/`・`examples/` の配下）は `docs/repo-structure-details.md` を読む。ここにはトップレベルの 1 行要約と `.claude/` を置く。
 
 ```
 fandhe-multi-platform/
@@ -29,12 +29,12 @@ fandhe-multi-platform/
 ├── crates/                      # Rust の crate（入口 crate `fandhe`・端末機能 `fandhe-cap-*`・共通コア・OS 別の共通層・描画・ブリッジ・IME ほか）
 │   ├── fandhe-core/             # 共通コア（UI DSL・状態管理・AI 型安全 DSL、forbid(unsafe_code)）
 │   │   └── src/screens/         # AI が生成した画面モジュールの置き場（`ui/mod.rs` には手を入れない）
-│   └── …                        # ほかの crate は docs/architecture/repo-structure-details.md
+│   └── …                        # ほかの crate は docs/repo-structure-details.md
 │
 ├── docs/                        # 文書（設計・利用者向けの導入手順・開発環境・端末機能の対応表・運用手順・IME・デザイントークン）
 │   ├── spec/                    # 仕様書サブモジュール（読み取り専用・別リポ管理）
 │   │                             # REQ-N / TASK-N.M・マイルストーン M1〜M6
-│   └── …                        # ほかのディレクトリは docs/architecture/repo-structure-details.md
+│   └── …                        # ほかのディレクトリは docs/repo-structure-details.md
 │
 ├── skills/
 │   └── fandhe-app/              # 利用者のアプリへ配る AI スキル（SKILL.md・reference.md。reference.md は fandhe の doctest がコンパイル、#1205）。`.claude/skills/` はこのリポの開発用で別物
