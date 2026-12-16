@@ -168,6 +168,7 @@ struct Store {
         var floor: UInt64 = 0
         var last: UInt64 { max(floor, dead.map(\.n).max() ?? 0) }
 
+        /// 記録に無い ID だけを live に足す。消えた ID（dead）は live に戻さない（一覧に戻る経路が無い。決まりの §3）。
         mutating func add(_ ids: [String]) {
             var seen = Set(live).union(dead.map(\.id))
             live += ids.filter { seen.insert($0).inserted }
@@ -292,8 +293,9 @@ struct Store {
         throw Failure.writeFailed
     }
 
-    /// 書類の中身を `src` で置き換える。ID のサブフォルダに 2 つ目を置かないよう、フォルダ直下の一時ファイルから rename する。
-    /// サブフォルダが消えていれば作り直さず `noSuchItem`。
+    /// 書類の中身を `src` で置き換える。ID のサブフォルダに 2 つ目を置かないよう、フォルダ直下の一時ファイルと入れ替える。
+    /// 書類のファイルが無ければ（消えた・消えかけ）作り直さず `noSuchItem`。消えた ID を一覧に戻さないため
+    /// （記録は戻った ID を live に戻さない。決まりは docs/architecture/ios-file-provider-changes.md §3）。
     func replace(_ d: Doc, from src: URL) throws {
         let dir = try root()
         guard try Store.type(src) == .typeRegular else { throw Failure.rejected }
@@ -304,11 +306,14 @@ struct Store {
             try? FileManager.default.removeItem(at: tmp)
             throw Failure.writeFailed
         }
-        if rename(tmp.path, d.url.path) != 0 {
+        // RENAME_SWAP は入れ替え先が無ければ ENOENT で失敗する（rename と違い作らない）。
+        if renamex_np(tmp.path, d.url.path, UInt32(RENAME_SWAP)) != 0 {
             let gone = errno == ENOENT
             try? FileManager.default.removeItem(at: tmp)
             throw gone ? Failure.noSuchItem : Failure.writeFailed
         }
+        // 入れ替え後の一時ファイルは前の中身。消せずに残っても ID の規則外なので一覧に出ない。
+        try? FileManager.default.removeItem(at: tmp)
     }
 
     /// `create` して ID を記録に足す（OS が作った書類）。記録できなければ作った書類を消して throw。
