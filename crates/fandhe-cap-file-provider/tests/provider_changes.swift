@@ -173,8 +173,10 @@ enum Main {
         let text = try String(contentsOf: base.appendingPathComponent(Rules.knownFileName), encoding: .utf8)
         check(!text.contains("-"), "受け取り済みの削除が記録に残る: \(text)")
 
-        // 記録より新しい番号の anchor（記録が失われた）は取り込み直しにする。
-        check(expired(changes(ws, from: Store.anchor(1_000, Data()))), "記録より新しい anchor で syncAnchorExpired を返さない")
+        // 記録より新しい番号の anchor（記録が失われた）は取り込み直しにする。指紋は 32 バイトで渡す
+        // （短いと `Store.parse` が番号 0 と読み、間引き済みの分岐で通ってしまう）。
+        check(Store.parse(Store.anchor(1_000, Store.fingerprint([]))).last == 1_000, "試験の anchor が番号 1000 と読めない")
+        check(expired(changes(ws, from: Store.anchor(1_000, Store.fingerprint([])))), "記録より新しい anchor で syncAnchorExpired を返さない")
 
         // 記録を書けなければ列挙を失敗にする（記録の無い ID を OS に渡さない）。
         let bad = tempBase()
