@@ -53,7 +53,11 @@
 #### 移行手順
 
 1. eject した `Info.plist` を使っているなら、向きのキーを書き足すか、消して生成へ戻す
-2. iPhone で横向きにしたくないなら、`info-plist` に `"UISupportedInterfaceOrientations~iphone"` を書く
+2. iPhone で横向きにしたくないなら、`info-plist` に `"UISupportedInterfaceOrientations~iphone"` を書く。
+   向きのキーを 1 つでも書くと `~ipad` の既定も出なくなるため、`"UISupportedInterfaceOrientations~ipad"` に
+   4 方向（`UIInterfaceOrientationPortrait`・`UIInterfaceOrientationPortraitUpsideDown`・
+   `UIInterfaceOrientationLandscapeLeft`・`UIInterfaceOrientationLandscapeRight`）もあわせて書く。
+   書かないと iPad の 4 方向が欠け、App Store Connect が 90474 で拒否する
 3. `cargo fandhe` を入れ直し、`cargo fandhe submit --os ios` で送り直す
 
 ### iOS の提出で App Store Connect が .ipa を受け取るようにする（#2123）

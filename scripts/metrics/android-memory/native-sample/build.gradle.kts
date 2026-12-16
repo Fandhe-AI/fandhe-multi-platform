@@ -49,9 +49,8 @@ dependencies {
     implementation(composeBom)
     // androidx.activity は Compose BOM の管理対象外（BOM は androidx.compose グループのみ）。
     // 1.10 系以降は androidx.navigationevent（compileSdk 36 以上を要求）へ推移的に依存するため、
-    // 本プロジェクトの compileSdk（35、scripts/android/versions.env の PLATFORM_PACKAGE と
-    // 一致させる方針。distribution 側の platforms/android と同一 SDK 前提を崩さないため
-    // compileSdk 単体の引き上げは行わない）と両立する最終バージョン 1.9.3 に固定する
+    // 本プロジェクトの compileSdk（35、scripts/android/versions.env の METRICS_PLATFORM_PACKAGE と
+    // 一致させる。ストアへ出さないため 35 のまま据え置く）と両立する最終バージョン 1.9.3 に固定する
     // （ACTIVITY_COMPOSE_VERSION、scripts/android/versions.env 参照）。
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3")
