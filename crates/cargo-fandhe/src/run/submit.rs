@@ -48,6 +48,8 @@ impl SubmitOptions {
             manifest: self.manifest.clone(),
             device: self.os == Os::Ios,
             publish: self.os == Os::Android,
+            // submit は Play の最大 + 1 で足りるため受け取らない（`fandhe-app.android.version-code` は効く）。
+            version_code: None,
         }
     }
 }

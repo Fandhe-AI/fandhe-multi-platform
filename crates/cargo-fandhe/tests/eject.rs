@@ -204,6 +204,7 @@ fn android_load_app_applies_eject_and_ignores_other_os_dirs() {
                 manifest: Some(m.clone()),
                 device: false,
                 publish: false,
+                version_code: None,
             },
             Os::Android,
         )
@@ -374,6 +375,7 @@ fn build_opts(m: &Path) -> Options {
         manifest: Some(m.to_path_buf()),
         device: false,
         publish: false,
+        version_code: None,
     }
 }
 

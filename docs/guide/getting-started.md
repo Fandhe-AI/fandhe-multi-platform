@@ -588,7 +588,7 @@ cargo fandhe run --os android     # adb の端末 1 台の ABI だけ作り、�
 - Gradle プロジェクト（殻）は `target/fandhe/my-app/android/` に毎回作ります。`MainActivity` を書く必要はありません
 - `run` は端末が 0 台・複数台なら止まります。複数なら `ANDROID_SERIAL` で選びます。エミュレータは自動で起動しません。
   先に Android Studio の Device Manager か、SDK の `emulator/emulator -avd <名前>` で起動します（名前は `emulator/emulator -list-avds`）
-- アイコン・`google-services.json`・`versionCode` などの殻のファイルは、`eject/android/shell/` に同じ相対パスで置いて置き換えます
+- アイコン・`google-services.json` などの殻のファイルは、`eject/android/shell/` に同じ相対パスで置いて置き換えます
   （`docs/architecture/run-build-cli.md` の「殻の重ね置き」）
 
 ### 8.4 Windows の配布物
@@ -708,7 +708,19 @@ keytool はパスワードを 2 回、`read` は 1 回、入力を求めます�
 - 成果物は `target/fandhe/my-app/android/app/build/outputs/bundle/release/app-release.aab` です
 - 鍵のパスワードが keystore と違うときだけ `FANDHE_ANDROID_KEY_PASSWORD` を足します
 - `run --os android --release` は署名済みの `.apk` を入れて起動します
-- keystore とパスワードはリポジトリに入れません。2 回目以降の提出は `versionCode` を上げます（8.3 節の殻の置き換え）
+- keystore とパスワードはリポジトリに入れません
+- `versionCode` は既定で 1 です。Play は一度使った番号を受け取らない（はねられた本の番号も使用済み）ため、手で上げる 2 本目からは番号を上げます。
+  `[package.metadata.fandhe-app.android] version-code` に書くか、その回だけ `--version-code` で渡します（範囲は 1〜2100000000。両方あれば `--version-code`）
+
+  ```sh
+  cargo fandhe build --os android --release --version-code 2
+  ```
+
+  ```toml
+  [package.metadata.fandhe-app.android]
+  application-id = "com.example.myapp"
+  version-code = 2
+  ```
 
 ### 9.2 Windows の署名
 
@@ -790,7 +802,9 @@ cargo fandhe submit --os android             # release の .aab を作り、Play
 - サービスアカウントは Google Cloud で作り、Play Console の「ユーザーと権限」でアプリへのリリースの権限を付けます
 - 最初の 1 本は Play Console でアプリを作り、9.1 節の `.aab` を手で内部テストへ上げます（API はアプリが無いと送れません）。
   署名の鍵はアップロード鍵として Play アプリ署名に登録されます
-- `versionCode` は Play にある最大の値 + 1 を自動で付けます。`versionName` は `Cargo.toml` の `version` です
+- 2 本目以降を手で上げるときは、9.1 節のとおり `versionCode` を上げてから `.aab` を作ります
+- submit の `versionCode` は、9.1 節の値（無ければ 1）と Play にある最大の値 + 1 の大きい方です。
+  手で上げた番号を Play が持っていても重なりません。`versionName` は `Cargo.toml` の `version` です
 - 送る段は Gradle Play Publisher（`com.github.triplet.play`）の `:app:publishReleaseBundle` で、submit のときだけ殻に足します。
   出力はパッケージ名・版を含むため出しません。失敗したときは `gradle -p target/fandhe/my-app/android :app:publishReleaseBundle` を手で実行し、理由を見ます
 

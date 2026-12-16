@@ -32,6 +32,7 @@ fn opts(action: Action, os: Os, release: bool) -> Options {
         manifest: Some(gallery_manifest()),
         device: false,
         publish: false,
+        version_code: None,
     }
 }
 
@@ -982,6 +983,7 @@ fn load(m: &Path, os: Os) -> Result<App, Vec<String>> {
         manifest: Some(m.to_path_buf()),
         device: false,
         publish: false,
+        version_code: None,
     };
     load_app(&o, os)
 }
@@ -2071,7 +2073,99 @@ fn android_generation_is_limited_to_android() {
     let mut e = aenv(false);
     e.installed_targets = None;
     let ops = prepare(&app, &android_opts(Action::Build, false), &e).expect("通る");
-    assert!(written(&ops, "app/build.gradle.kts", &shell(&app)).contains("versionName = \"0.3.0\""));
+    let gradle = written(&ops, "app/build.gradle.kts", &shell(&app));
+    assert!(gradle.contains("versionName = \"0.3.0\""), "{gradle}");
+    // version-code も --version-code も無ければ 1。
+    assert!(gradle.contains("versionCode = 1\n"), "{gradle}");
+}
+
+/// 殻の versionCode は `--version-code`、`fandhe-app.android.version-code`、1 の順に採る（#2128）。
+#[test]
+fn android_version_code_comes_from_cli_then_metadata() {
+    let m = android_only(
+        "droid-vc",
+        "[package.metadata.fandhe-app.android]\napplication-id = \"com.example.droid\"\nversion-code = 5\n",
+    );
+    let app = load(&m, Os::Android).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(app.version_code, Some(5));
+    let mut e = aenv(false);
+    e.installed_targets = None;
+    let code = |o: &Options| {
+        let ops = prepare(&app, o, &e).expect("通る");
+        let g = written(&ops, "app/build.gradle.kts", &shell(&app));
+        g.lines()
+            .find_map(|l| l.trim().strip_prefix("versionCode = ").map(String::from))
+            .unwrap_or_else(|| panic!("{g}"))
+    };
+    assert_eq!(code(&android_opts(Action::Build, false)), "5");
+    let o = Options {
+        version_code: Some(9),
+        ..android_opts(Action::Build, false)
+    };
+    assert_eq!(code(&o), "9");
+    // 範囲外の値は gen と同じ検査で止める。
+    let bad = android_only(
+        "droid-vc-bad",
+        "[package.metadata.fandhe-app.android]\napplication-id = \"com.example.droid\"\nversion-code = 0\n",
+    );
+    let p = load(&bad, Os::Android).expect_err("止まる");
+    assert!(p.iter().any(|l| l.contains("version-code")), "{p:?}");
+}
+
+#[test]
+fn version_code_flag_is_parsed_in_range_and_only_for_android() {
+    let o =
+        parse_args(&["build", "--os", "android", "--version-code", "2100000000"]).expect("通る");
+    assert_eq!(o.version_code, Some(2_100_000_000));
+    assert_eq!(parse_args(&["build"]).expect("既定").version_code, None);
+    for bad in [
+        &["build", "--version-code"][..],
+        &["build", "--version-code", "0"],
+        &["build", "--version-code", "2100000001"],
+        &["build", "--version-code", "-1"],
+        &["build", "--version-code", "x"],
+        &["build", "--version-code", "2", "--version-code", "3"],
+    ] {
+        assert!(parse_args(bad).is_none(), "{bad:?}");
+    }
+    let o = |os: Os| Options {
+        version_code: Some(2),
+        ..opts(Action::Build, os, false)
+    };
+    assert_eq!(check_os(&o(Os::Android), Some(Os::Macos)), Ok(Os::Android));
+    for os in [Os::Web, Os::Ios, Os::Macos] {
+        let p = check_os(&o(os), Some(Os::Macos)).expect_err("止まる");
+        assert!(
+            p.len() == 1 && p[0].contains("--version-code は --os android"),
+            "{os:?}: {p:?}"
+        );
+    }
+}
+
+/// CLI の契約: 範囲外の `--version-code` は使い方で終了コード 2、Android 以外への指定はアプリを読む前に終了コード 1。
+#[test]
+fn version_code_flag_exit_codes() {
+    let run = |args: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_cargo-fandhe"))
+            .args(args)
+            .arg("--manifest-path")
+            .arg(gallery_manifest())
+            .output()
+            .expect("起動");
+        (
+            o.status.code(),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+    let (code, err) = run(&["build", "--os", "android", "--version-code", "0"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("--version-code <N>"), "{err}");
+    let (code, err) = run(&["build", "--os", "web", "--version-code", "3"]);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(
+        err.contains("--version-code は --os android でだけ使えます"),
+        "{err}"
+    );
 }
 
 #[test]

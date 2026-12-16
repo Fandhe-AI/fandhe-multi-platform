@@ -1518,7 +1518,7 @@ fn app_android_declaration_rejects_bad_paths_and_unknown_keys() {
         (
             "unknown",
             "colour = \"red\"\n",
-            "`application-id`・`application-attributes` を書けます",
+            "`application-id`・`version-code`・`application-attributes` を書けます",
         ),
         ("unknown-name", "colour = \"red\"\n", "colour"),
         (

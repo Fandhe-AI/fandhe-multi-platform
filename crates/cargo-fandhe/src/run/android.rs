@@ -320,7 +320,7 @@ fn plan(
             within: within.clone(),
         },
     ];
-    for (rel, body) in shell_files(app, id, opts.publish) {
+    for (rel, body) in shell_files(app, id, opts) {
         ops.push(Op::Write {
             path: dir.join(rel),
             within: within.clone(),
@@ -475,9 +475,10 @@ fn shell_manifest(app: &App) -> String {
 /// 殻のファイル（殻のルートからの相対パス → 内容）。
 /// `app/build.gradle.kts` は gen の出力を相対パスで参照する（殻・gen はどちらも殻のルート配下。eject で持ち出しても
 /// target の場所に依らない）。
-/// `publish` は submit のときだけ真。Gradle Play Publisher を足す（run・build はプラグインを取りに行かない）。
-fn shell_files(app: &App, id: &str, publish: bool) -> Vec<(&'static str, String)> {
-    let (root_plugin, app_plugin, play) = if publish {
+/// `opts.publish` は submit のときだけ真。Gradle Play Publisher を足す（run・build はプラグインを取りに行かない）。
+/// `versionCode` は `--version-code`、`fandhe-app.android.version-code`、1 の順に採る。
+fn shell_files(app: &App, id: &str, opts: &Options) -> Vec<(&'static str, String)> {
+    let (root_plugin, app_plugin, play) = if opts.publish {
         (
             format!("    id(\"com.github.triplet.play\") version \"{GPP_VERSION}\" apply false\n"),
             "    id(\"com.github.triplet.play\")\n",
@@ -510,7 +511,7 @@ android {{
         applicationId = "{id}"
         minSdk = {MIN_SDK}
         targetSdk = {TARGET_SDK}
-        versionCode = 1
+        versionCode = {code}
         versionName = "{ver}"
     }}
 
@@ -550,6 +551,7 @@ android {{
 apply(from = "{GEN_GRADLE}")
 {play}"#,
                 id = kt(id),
+                code = opts.version_code.or(app.version_code).unwrap_or(1),
                 ver = kt(&app.version),
             ),
         ),
@@ -570,7 +572,8 @@ apply(from = "{GEN_GRADLE}")
     ]
 }
 
-/// submit の Play の設定。送り先は内部テスト、versionCode は Play にある最大 + 1（殻の versionCode は 1 固定のため）。
+/// submit の Play の設定。送り先は内部テスト。
+/// `AUTO` は殻の versionCode が Play にある最大以下のときだけ最大 + 1 に替え、上回るなら殻の値のまま送る（大きい方が勝つ）。
 /// 鍵は環境変数のパスから読む（値は殻に書かない）。前提の検査は cargo-fandhe が行う。
 const PLAY_BLOCK: &str = r#"
 play {

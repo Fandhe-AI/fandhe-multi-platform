@@ -43,9 +43,9 @@ pub use submit::{
 };
 
 use crate::native::{
-    app_root, generate_android, generate_ios, generate_macos, generate_web, shell_overlay,
-    windows_manifest, AppInfo, IosExtension, ANDROID_TRIPLE, EJECT_NOTE, WEB_MANIFEST_PATH,
-    WEB_TRIPLE,
+    app_root, generate_android, generate_ios, generate_macos, generate_web, is_version_code,
+    shell_overlay, windows_manifest, AppInfo, IosExtension, ANDROID_TRIPLE, EJECT_NOTE,
+    WEB_MANIFEST_PATH, WEB_TRIPLE,
 };
 use crate::reach::reachable;
 use crate::workspace::{collect, run_metadata, Found};
@@ -131,10 +131,14 @@ pub struct Options {
     pub device: bool,
     /// submit（Android）だけが真。殻に Gradle Play Publisher を足し、内部テストへ送る段を足す。
     pub publish: bool,
+    /// `--version-code`（Android の殻の `versionCode`）。`fandhe-app.android.version-code` より優先する。
+    /// `--os android` 以外では `check_os` が止める。
+    pub version_code: Option<u32>,
 }
 
 /// `args` は `run` / `build` から始まる引数列。解釈できなければ `None`（使い方を出す側が終了コード 2 にする）。
-/// 同じオプションの重複、`-` で始まる `--manifest-path` の値、未知のオプションは拒否する。
+/// 同じオプションの重複、`-` で始まる `--manifest-path` の値、範囲外（1〜2100000000 の外）の `--version-code`、
+/// 未知のオプションは拒否する。
 pub fn parse_args(args: &[&str]) -> Option<Options> {
     let (action, rest) = match args.split_first()? {
         (&"run", r) => (Action::Run, r),
@@ -148,6 +152,7 @@ pub fn parse_args(args: &[&str]) -> Option<Options> {
         manifest: None,
         device: false,
         publish: false,
+        version_code: None,
     };
     let mut it = rest.iter();
     while let Some(a) = it.next() {
@@ -155,6 +160,9 @@ pub fn parse_args(args: &[&str]) -> Option<Options> {
             "--release" if !o.release => o.release = true,
             "--device" if !o.device => o.device = true,
             "--os" if o.os.is_none() => o.os = Some(Os::parse(it.next()?)?),
+            "--version-code" if o.version_code.is_none() => {
+                o.version_code = Some(it.next()?.parse().ok().filter(|&n| is_version_code(n))?);
+            }
             "--manifest-path" if o.manifest.is_none() => {
                 let v = it.next()?;
                 if v.starts_with('-') {
@@ -183,6 +191,8 @@ pub struct App {
     pub bins: Vec<String>,
     /// package の版。Android の殻の `versionName`。
     pub version: String,
+    /// `fandhe-app.android.version-code`（Android のときだけ読む）。殻の `versionCode` の既定（無ければ 1）。
+    pub version_code: Option<u32>,
     /// `cdylib` を含む lib の名前（`_` 区切り）。Web の wasm・Android の `.so` の元。
     pub cdylib: Option<String>,
     /// アプリの依存解決（Cargo.lock）にある `wasm-bindgen` の版（Web のときだけ調べる）。
@@ -329,11 +339,16 @@ fn resolve_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
 }
 
 /// 対象 OS を決め、アプリを読む前に分かる不足で止める（`run_cli` が `load_app` の前に、`prepare` も同じく呼ぶ）。
-/// `--device`（iOS の実機）は `--os ios` でだけ使える。`--os ios` は macOS でだけ組める。
+/// `--device`（iOS の実機）は `--os ios` で、`--version-code` は `--os android` でだけ使える。`--os ios` は macOS でだけ組める。
 /// デスクトップ OS はホストと同じときだけ（macOS も gen を走らせるため、ここで止める）。
 /// `load_app` は gen を走らせるため、これより後に判定すると gen のエラーが先に出て原因が分からなくなる。
 pub fn check_os(opts: &Options, host: Option<Os>) -> Result<Os, Vec<String>> {
     let os = resolve_os(opts, host)?;
+    if opts.version_code.is_some() && os != Os::Android {
+        return Err(vec![
+            "--version-code は --os android でだけ使えます（殻の versionCode）".into(),
+        ]);
+    }
     match (os, opts.device) {
         (Os::Ios, _) if host != Some(Os::Macos) => Err(vec![format!(
             "--os ios は macOS でだけビルドできます（ホスト: {}）",
@@ -438,6 +453,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
     let mut app = App {
         name: info.name,
         version: info.version,
+        version_code: None,
         manifest,
         dir,
         target_dir,
@@ -526,6 +542,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             }
             app.android_gen = Some(g.files);
             app.application_id = shell.application_id;
+            app.version_code = shell.android_version_code;
             app.application_attributes = shell.application_attributes;
         }
         Os::Ios => {

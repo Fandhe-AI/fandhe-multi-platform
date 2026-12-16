@@ -289,7 +289,7 @@ NSCameraUsageDescription = "撮影に使います"  # 有効な機能が要求�
 [package.metadata.fandhe-app.macos.usage-descriptions]
 ```
 
-アプリ自身も Android の宣言を足せます（#1202）。`application-id`・`application-attributes` を除く欄は、機能の宣言（`[package.metadata.fandhe.android]`）と
+アプリ自身も Android の宣言を足せます（#1202）。`application-id`・`version-code`・`application-attributes` を除く欄は、機能の宣言（`[package.metadata.fandhe.android]`）と
 同じ欄名・同じ型・同じ検証規則で、アプリを「もう 1 つの宣言者」として機能の分と §4 の規則で統合します。
 宣言者の id は `[package.metadata.fandhe-app]` です（kebab-case でないので機能の id と衝突しません）。
 `res`・`java` の相対パスはアプリの crate が基準で、実在と crate の外への脱出を機能と同じ規則で検査します。
@@ -297,6 +297,7 @@ NSCameraUsageDescription = "撮影に使います"  # 有効な機能が要求�
 ```toml
 [package.metadata.fandhe-app.android]
 application-id = "com.example.app"          # `cargo fandhe run|build --os android` で必須（gen の出力には入らない）
+version-code = 2                            # 殻の versionCode。省くと 1（`run|build --version-code` が優先。`run-build-cli.md`）
 permissions = [{ name = "android.permission.INTERNET" }]
 res = ["android/res"]                       # アイコン・locale_config.xml など。アプリの crate からの相対パス
 backup-exclusions = [{ domain = "file", path = "cache-index" }]
