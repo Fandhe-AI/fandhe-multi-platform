@@ -7,7 +7,7 @@ fn main() {
     if target_is_ios() {
         compile_objc(
             "ios/fandhe_ios_focus_mode_status.m",
-            &["Foundation", "Intents"],
+            &["Foundation", "Intents", "UserNotifications"],
         );
     }
 }

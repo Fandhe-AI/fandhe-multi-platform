@@ -31,9 +31,9 @@ fandhe-platform-apple = { workspace = true, features = ["build"] }
 [package.metadata.fandhe]
 id = "focus-mode-status"
 
-# `INFocusStatusCenter` には Communication Notifications の entitlement（App ID にも同じ capability）と利用者の許可が要る。
+# `INFocusStatusCenter` には Communication Notifications の entitlement（App ID にも同じ capability）と、集中モード・通知の両方の利用者の許可が要る。
 [package.metadata.fandhe.ios]
-frameworks = ["Intents"]
+frameworks = ["Intents", "UserNotifications"]
 usage-descriptions = ["NSFocusStatusUsageDescription"]
 entitlements = { "com.apple.developer.usernotifications.communication" = true }
 
