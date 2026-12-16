@@ -22,8 +22,6 @@ use crate::{CameraError, Image, checked_rgba_len};
 const SETTLE_STEP: u8 = 3;
 /// 明るさが変わらないまま、これだけ続いたら落ち着いたとみなす。
 const SETTLE_WINDOW: Duration = Duration::from_millis(300);
-/// 最初の映像からこれだけ経ったら、落ち着かなくても撮る（被写体が動き続けるときなど）。
-const SETTLE_LIMIT: Duration = Duration::from_secs(3);
 
 /// 自動露出が落ち着いたかを、映像の明るさの動きで決める。
 ///
@@ -31,21 +29,18 @@ const SETTLE_LIMIT: Duration = Duration::from_secs(3);
 /// 内蔵カメラは `isAdjustingExposure` をその間も偽で返すため、明るさそのものを見る。
 #[derive(Default)]
 struct Settle {
-    first: Option<Instant>,
     /// 今の明るさの基準と、その明るさになった時刻。
     anchor: Option<(Instant, u8)>,
 }
 
 impl Settle {
-    /// 映像 1 枚の明るさを足す。落ち着いたら `true`。
+    /// 映像 1 枚の明るさを足す。落ち着いたら `true`。上限は [`Inbox::expire`] が見る。
     fn push(&mut self, at: Instant, luma: u8) -> bool {
-        let first = *self.first.get_or_insert(at);
         let since = match self.anchor {
             Some((since, base)) if base.abs_diff(luma) <= SETTLE_STEP => since,
             _ => self.anchor.insert((at, luma)).0,
         };
         at.saturating_duration_since(since) >= SETTLE_WINDOW
-            || at.saturating_duration_since(first) >= SETTLE_LIMIT
     }
 }
 
@@ -79,6 +74,15 @@ impl Inbox {
     fn close(&mut self) -> Vec<u8> {
         self.tx = None;
         std::mem::take(&mut self.jpeg)
+    }
+
+    /// 露出の待ちの上限。まだ待っていれば、落ち着いたとみなして 1 度だけ完了を送る。
+    fn expire(&mut self, id: u64) {
+        if let Some(tx) = self.tx.as_ref().filter(|_| id == self.id)
+            && self.settle.take().is_some()
+        {
+            let _ = tx.send(Event::Done(Ok(())));
+        }
     }
 
     /// `.m` の知らせを受ける。kind 4 は映像 1 枚の明るさ（`data` は 1 バイト）で、落ち着いたら 1 度だけ完了を送る。
@@ -153,6 +157,8 @@ mod os {
     use crate::{CameraError, Image};
 
     static INBOX: Mutex<Inbox> = Mutex::new(Inbox::new());
+    /// カメラを開いてからこれだけ経ったら、落ち着かなくても映像が届かなくても撮る。
+    const SETTLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(3);
 
     fn inbox() -> MutexGuard<'static, Inbox> {
         INBOX.lock().unwrap_or_else(|e| e.into_inner())
@@ -190,7 +196,15 @@ mod os {
             self.stage(|| started(fandhe_macos_camera_authorize(id)), |()| {})?;
             self.check_stop()?;
             // 開いて、露出が落ち着くのを待つ（落ち着いたかは `Inbox` が明るさの知らせから決める）。
-            camera_stage(self, || started(fandhe_macos_camera_open(id)))?;
+            // 映像が届かなくても待ちが終わるよう、開いた時刻から上限を数える。
+            camera_stage(self, || {
+                started(fandhe_macos_camera_open(id))?;
+                std::thread::spawn(move || {
+                    std::thread::sleep(SETTLE_LIMIT);
+                    inbox().expire(id);
+                });
+                Ok(())
+            })?;
             camera_stage(self, || started(fandhe_macos_camera_shoot(id)))
         }
     }
@@ -354,7 +368,7 @@ mod tests {
         assert_eq!(inbox.close(), [1, 2]);
     }
 
-    /// 明るさが変わり続けても、最初の映像から上限が経ったら撮る。
+    /// 明るさが変わり続けても、映像が 1 枚も届かなくても、上限が来たら 1 度だけ撮る。
     #[test]
     fn photo_is_taken_at_the_limit_even_if_never_settled() {
         let (tx, rx) = channel();
@@ -366,8 +380,33 @@ mod tests {
             .collect();
         frames(&mut inbox, id, start, &flicker);
         assert!(rx.try_recv().is_err());
-        frames(&mut inbox, id, start, &[(3000, 60)]);
+        inbox.expire(id);
         assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+        inbox.expire(id);
+        frames(&mut inbox, id, start, &[(3100, 60), (3500, 60)]);
+        assert!(rx.try_recv().is_err(), "完了は 1 度だけ");
+
+        let (tx, rx) = channel();
+        let id = inbox.open(tx);
+        inbox.expire(id);
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+    }
+
+    /// 落ち着いた後や、前の撮影の上限は、完了を重ねて送らない。
+    #[test]
+    fn limit_after_settling_or_of_old_capture_is_ignored() {
+        let (tx, rx) = channel();
+        let mut inbox = Inbox::new();
+        let first = inbox.open(tx.clone());
+        inbox.close();
+        let id = inbox.open(tx);
+        inbox.expire(first);
+        assert!(rx.try_recv().is_err());
+        let start = Instant::now();
+        frames(&mut inbox, id, start, &[(0, 128), (300, 128)]);
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+        inbox.expire(id);
+        assert!(rx.try_recv().is_err());
     }
 
     /// 露出が合ったまま始まったカメラ（使った直後など）は、待ちの幅だけで撮る。
