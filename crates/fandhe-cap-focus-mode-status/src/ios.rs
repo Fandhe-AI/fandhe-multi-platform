@@ -78,7 +78,7 @@ mod imp {
         fn read(&self) -> Result<bool, FocusModeStatusError> {
             // SAFETY: 引数なしの C 関数。`.m` はポインタを受け取らず、static の状態と OS の API だけを触る。
             let snapshot = unsafe { fandhe_ios_focus_mode_status_snapshot() };
-            // SAFETY: 同上。通知の許可の読み直しは非同期で、待たずに戻る。
+            // SAFETY: 同上。OS の応答を上限つきで待って戻る（上限は `.m`）。
             let notify = unsafe { fandhe_ios_focus_mode_status_notifications() };
             // SAFETY: 同上。要求は非同期で、待たずに戻る。
             read_with(snapshot, notify, &REQUESTED, || unsafe {
