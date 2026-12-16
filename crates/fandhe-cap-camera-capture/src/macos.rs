@@ -2,13 +2,14 @@
 //!
 //! 同時 1 件・取り消し・解放は `desktop.rs`。C ABI の契約は `.m` の冒頭。
 //!
-//! - 撮影 UI・プレビューは出さない（Web・Windows と同じく、呼んだ時点の 1 枚を撮る）
+//! - 撮影 UI・プレビューは出さない。カメラを開き、自動露出が落ち着いてから 1 枚撮る（[`Settle`]）
 //! - 画素・デバイス名・OS のエラー文はログにも結果にも出さない
 //!
 //! 天井: 写真の色空間は sRGB とみなす（ICC プロファイルを当てない）。
 
 use std::io::Cursor;
 use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
 
 use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
@@ -17,11 +18,44 @@ use image::{DynamicImage, ImageDecoder};
 use crate::desktop::{Event, INTERNAL, Session};
 use crate::{CameraError, Image, checked_rgba_len};
 
+/// 明るさがこの幅（0〜255）に収まっている間は、変わっていないとみなす。
+const SETTLE_STEP: u8 = 3;
+/// 明るさが変わらないまま、これだけ続いたら落ち着いたとみなす。
+const SETTLE_WINDOW: Duration = Duration::from_millis(300);
+/// 最初の映像からこれだけ経ったら、落ち着かなくても撮る（被写体が動き続けるときなど）。
+const SETTLE_LIMIT: Duration = Duration::from_secs(3);
+
+/// 自動露出が落ち着いたかを、映像の明るさの動きで決める。
+///
+/// 映像が流れ始めてから露出が合うまで 1〜2 秒かかり、その間に撮るとほぼ黒い。
+/// 内蔵カメラは `isAdjustingExposure` をその間も偽で返すため、明るさそのものを見る。
+#[derive(Default)]
+struct Settle {
+    first: Option<Instant>,
+    /// 今の明るさの基準と、その明るさになった時刻。
+    anchor: Option<(Instant, u8)>,
+}
+
+impl Settle {
+    /// 映像 1 枚の明るさを足す。落ち着いたら `true`。
+    fn push(&mut self, at: Instant, luma: u8) -> bool {
+        let first = *self.first.get_or_insert(at);
+        let since = match self.anchor {
+            Some((since, base)) if base.abs_diff(luma) <= SETTLE_STEP => since,
+            _ => self.anchor.insert((at, luma)).0,
+        };
+        at.saturating_duration_since(since) >= SETTLE_WINDOW
+            || at.saturating_duration_since(first) >= SETTLE_LIMIT
+    }
+}
+
 /// 進行中の撮影へ `.m` からの知らせを渡す口。前の撮影の遅れた知らせは番号で捨てる。
 struct Inbox {
     id: u64,
     tx: Option<Sender<Event>>,
     jpeg: Vec<u8>,
+    /// 露出の待ち。落ち着いたら `None` にし、以後の明るさの知らせは捨てる。
+    settle: Option<Settle>,
 }
 
 impl Inbox {
@@ -30,12 +64,14 @@ impl Inbox {
             id: 0,
             tx: None,
             jpeg: Vec::new(),
+            settle: None,
         }
     }
 
     fn open(&mut self, tx: Sender<Event>) -> u64 {
         self.id += 1;
         self.tx = Some(tx);
+        self.settle = Some(Settle::default());
         self.id
     }
 
@@ -45,11 +81,21 @@ impl Inbox {
         std::mem::take(&mut self.jpeg)
     }
 
-    fn receive(&mut self, id: u64, kind: i32, jpeg: &[u8]) {
+    /// `.m` の知らせを受ける。kind 4 は映像 1 枚の明るさ（`data` は 1 バイト）で、落ち着いたら 1 度だけ完了を送る。
+    fn receive(&mut self, id: u64, kind: i32, data: &[u8], at: Instant) {
         let Some(tx) = self.tx.as_ref().filter(|_| id == self.id) else {
             return;
         };
-        self.jpeg = jpeg.to_vec();
+        if kind == 4 {
+            if let (Some(settle), [luma]) = (self.settle.as_mut(), data)
+                && settle.push(at, *luma)
+            {
+                self.settle = None;
+                let _ = tx.send(Event::Done(Ok(())));
+            }
+            return;
+        }
+        self.jpeg = data.to_vec();
         let _ = tx.send(match kind {
             0 => Event::Done(Ok(())),
             1 => Event::Done(Err(CameraError::PermissionDenied("camera"))),
@@ -68,9 +114,9 @@ fn started(code: i32) -> Result<(), CameraError> {
     }
 }
 
-/// 撮影の段。止まったカメラから完了が届くとは限らないため、取り消しは完了を待たずに終える。
-/// カメラは、続く `release` が止める。
-pub(crate) fn take_photo(
+/// カメラを動かしている間の段（露出の待ち・撮影）。止まったカメラから完了が届くとは限らないため、
+/// 取り消しは完了を待たずに終える。カメラは、続く `release` が止める。
+pub(crate) fn camera_stage(
     session: &Session,
     start: impl FnOnce() -> Result<(), CameraError>,
 ) -> Result<(), CameraError> {
@@ -102,7 +148,7 @@ pub(crate) use os::{Handle, close};
 mod os {
     use std::sync::{Mutex, MutexGuard};
 
-    use super::{Inbox, decode, started, take_photo};
+    use super::{Inbox, camera_stage, decode, started};
     use crate::desktop::{SLOT, Session, release};
     use crate::{CameraError, Image};
 
@@ -143,8 +189,9 @@ mod os {
             // 許可の窓は取り下げられない。取り消されても応答を待つ。
             self.stage(|| started(fandhe_macos_camera_authorize(id)), |()| {})?;
             self.check_stop()?;
-            started(fandhe_macos_camera_open(id))?;
-            take_photo(self, || started(fandhe_macos_camera_shoot(id)))
+            // 開いて、露出が落ち着くのを待つ（落ち着いたかは `Inbox` が明るさの知らせから決める）。
+            camera_stage(self, || started(fandhe_macos_camera_open(id)))?;
+            camera_stage(self, || started(fandhe_macos_camera_shoot(id)))
         }
     }
 
@@ -152,7 +199,7 @@ mod os {
     ///
     /// # Safety
     ///
-    /// `jpeg` は、`len` が 0 でなければ、呼び出しの間だけ読める `len` バイトを指す。
+    /// `jpeg` は、`len` が 0 でなければ、呼び出しの間だけ読める `len` バイトを指す（kind 4 では明るさ 1 バイト）。
     #[allow(unsafe_code)]
     #[unsafe(no_mangle)]
     unsafe extern "C" fn fandhe_rust_camera_capture_event(
@@ -167,7 +214,7 @@ mod os {
             // SAFETY: 呼び出し側（`.m`）が `len` バイトを読めることを約束する（上の `# Safety`）。この呼び出しの中で写す。
             unsafe { std::slice::from_raw_parts(jpeg, len) }
         };
-        inbox().receive(id, kind, jpeg);
+        inbox().receive(id, kind, jpeg, std::time::Instant::now());
     }
 }
 
@@ -241,24 +288,99 @@ mod tests {
         let (tx, rx) = channel();
         let mut inbox = Inbox::new();
         let id = inbox.open(tx);
-        inbox.receive(id, 1, &[]);
+        inbox.receive(id, 1, &[], Instant::now());
         assert!(matches!(
             rx.try_recv(),
             Ok(Event::Done(Err(CameraError::PermissionDenied("camera"))))
         ));
-        inbox.receive(id, 2, &[]);
+        inbox.receive(id, 2, &[], Instant::now());
         assert!(matches!(
             rx.try_recv(),
             Ok(Event::Done(Err(CameraError::Internal("camera"))))
         ));
-        inbox.receive(id, 3, &[]);
+        inbox.receive(id, 3, &[], Instant::now());
         assert!(matches!(
             rx.try_recv(),
             Ok(Event::Stop(CameraError::Internal("camera")))
         ));
-        inbox.receive(id, 0, &[1, 2]);
+        inbox.receive(id, 0, &[1, 2], Instant::now());
         assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
         assert_eq!(inbox.close(), [1, 2]);
+    }
+
+    /// 映像の明るさ（実機の内蔵カメラで測った上がり方）を、`ms` ミリ秒ごとに 1 枚ずつ送る。
+    fn frames(inbox: &mut Inbox, id: u64, start: Instant, lumas: &[(u64, u8)]) {
+        for &(ms, luma) in lumas {
+            inbox.receive(id, 4, &[luma], start + Duration::from_millis(ms));
+        }
+    }
+
+    /// 明るさが上がっている間は撮らず、変わらなくなってから 1 度だけ完了を送る。
+    #[test]
+    fn photo_waits_until_the_exposure_settles() {
+        let (tx, rx) = channel();
+        let mut inbox = Inbox::new();
+        let id = inbox.open(tx);
+        let start = Instant::now();
+        // 最初の数枚は黒いまま並ぶ。その後に露出が合っていく。
+        let rising = [
+            (0, 16),
+            (2, 16),
+            (4, 16),
+            (40, 82),
+            (190, 89),
+            (360, 105),
+            (530, 114),
+        ];
+        frames(&mut inbox, id, start, &rising);
+        frames(
+            &mut inbox,
+            id,
+            start,
+            &[(700, 122), (870, 128), (1040, 132), (1210, 136)],
+        );
+        assert!(rx.try_recv().is_err(), "露出が合う前に撮っている");
+
+        frames(&mut inbox, id, start, &[(1380, 140), (1550, 141)]);
+        assert!(rx.try_recv().is_err());
+        frames(&mut inbox, id, start, &[(1720, 142)]);
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+
+        // 落ち着いた後の明るさの知らせは、撮影の完了と取り違えず、写真も上書きしない。
+        inbox.receive(id, 0, &[1, 2], start + Duration::from_millis(1800));
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+        frames(&mut inbox, id, start, &[(1830, 10), (2200, 10), (5000, 10)]);
+        assert!(rx.try_recv().is_err());
+        assert_eq!(inbox.close(), [1, 2]);
+    }
+
+    /// 明るさが変わり続けても、最初の映像から上限が経ったら撮る。
+    #[test]
+    fn photo_is_taken_at_the_limit_even_if_never_settled() {
+        let (tx, rx) = channel();
+        let mut inbox = Inbox::new();
+        let id = inbox.open(tx);
+        let start = Instant::now();
+        let flicker: Vec<(u64, u8)> = (0..30)
+            .map(|i| (i * 100, if i % 2 == 0 { 60 } else { 90 }))
+            .collect();
+        frames(&mut inbox, id, start, &flicker);
+        assert!(rx.try_recv().is_err());
+        frames(&mut inbox, id, start, &[(3000, 60)]);
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+    }
+
+    /// 露出が合ったまま始まったカメラ（使った直後など）は、待ちの幅だけで撮る。
+    #[test]
+    fn settled_camera_is_shot_after_the_window() {
+        let (tx, rx) = channel();
+        let mut inbox = Inbox::new();
+        let id = inbox.open(tx);
+        let start = Instant::now();
+        frames(&mut inbox, id, start, &[(0, 128), (33, 129), (266, 127)]);
+        assert!(rx.try_recv().is_err());
+        frames(&mut inbox, id, start, &[(300, 128)]);
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
     }
 
     /// 前の撮影の遅れた知らせは、次の撮影へ混ざらない。
@@ -268,12 +390,12 @@ mod tests {
         let mut inbox = Inbox::new();
         let first = inbox.open(tx.clone());
         inbox.close();
-        inbox.receive(first, 0, &[1]);
+        inbox.receive(first, 0, &[1], Instant::now());
         let second = inbox.open(tx);
-        inbox.receive(first, 0, &[1]);
+        inbox.receive(first, 0, &[1], Instant::now());
         assert!(rx.try_recv().is_err());
         assert!(inbox.jpeg.is_empty());
-        inbox.receive(second, 0, &[2]);
+        inbox.receive(second, 0, &[2], Instant::now());
         assert!(rx.try_recv().is_ok());
         assert_eq!(inbox.close(), [2]);
     }

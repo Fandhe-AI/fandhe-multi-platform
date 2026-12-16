@@ -54,7 +54,7 @@ frameworks = ["AVFoundation"]
 
 [package.metadata.fandhe.macos]
 usage-descriptions = ["NSCameraUsageDescription"]
-frameworks = ["AVFoundation"]
+frameworks = ["AVFoundation", "CoreMedia", "CoreVideo"]
 
 [package.metadata.fandhe.android]
 permissions = [{ name = "android.permission.CAMERA" }]

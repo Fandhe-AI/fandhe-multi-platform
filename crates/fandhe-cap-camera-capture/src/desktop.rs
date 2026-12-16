@@ -340,7 +340,7 @@ mod tests {
             let stuck = |_: &()| false;
             let _ = tx.send(run(&SLOT, None, stuck, |s| {
                 let start = || s.tx.send(STOP).map_err(|_| INTERNAL);
-                let shot = crate::macos::take_photo(s, start);
+                let shot = crate::macos::camera_stage(s, start);
                 release(&SLOT, (), stuck, shot)
             }));
         });

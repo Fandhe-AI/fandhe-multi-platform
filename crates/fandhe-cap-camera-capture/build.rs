@@ -14,6 +14,9 @@ fn main() {
         );
     }
     if target_is_macos() {
-        compile_objc("macos/fandhe_macos_camera.m", &["AVFoundation"]);
+        compile_objc(
+            "macos/fandhe_macos_camera.m",
+            &["AVFoundation", "CoreMedia", "CoreVideo"],
+        );
     }
 }
