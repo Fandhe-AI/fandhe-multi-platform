@@ -232,9 +232,11 @@ struct Store {
         }
     }
 
-    /// 今の anchor（記録の最新番号と今の一覧の指紋）。
+    /// 今の anchor（間引いた番号 `floor` と今の一覧の指紋）。
+    /// 最新番号にしないのは、ほかの列挙器が記録しただけでこの列挙器へまだ返していない削除を飛ばさないため。
+    /// `floor` より後の削除は一覧に無い ID なので、OS が知らなければ `didDeleteItems` は何もしない。
     func currentAnchor() throws -> NSFileProviderSyncAnchor {
-        try edit { k in Store.anchor(k.last, Store.fingerprint(try list())) }
+        try edit { k in Store.anchor(k.floor, Store.fingerprint(try list())) }
     }
 
     /// 変更列挙。今の一覧を読んで記録し、記録にあって一覧に無い ID を新しい番号で消えた ID にし、

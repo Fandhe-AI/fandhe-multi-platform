@@ -94,10 +94,32 @@ func createDuringChanges() throws {
     check(Set(list(ws).ids) == Set(created), "作った書類が一覧に揃わない")
 }
 
+/// ルートの変更列挙が消えた ID を記録した直後でも、working set の `currentSyncAnchor` から尋ねればその削除を返す。
+func deleteBeforeCurrentAnchor() throws {
+    let base = tempBase()
+    defer { try? FileManager.default.removeItem(at: base) }
+    let store = Store(dir: base.appendingPathComponent(Rules.folderName, isDirectory: true))
+    let ws = Enumerator(store: store, workingSet: true)
+    let root = Enumerator(store: store, workingSet: false)
+    let a = try store.createRecorded(name: "a.txt", from: nil)
+    _ = try store.createRecorded(name: "b.txt", from: nil)
+    var anchor: NSFileProviderSyncAnchor?
+    root.currentSyncAnchor { anchor = $0 }
+    guard let start = anchor else { return check(false, "ルートの anchor が取れない") }
+    try store.delete(a)
+    check(changes(root, from: start).deleted == [a.id], "ルートに消えた書類を返さない")
+    anchor = nil
+    ws.currentSyncAnchor { anchor = $0 }
+    guard let current = anchor else { return check(false, "working set の anchor が取れない") }
+    let got = changes(ws, from: current)
+    check(got.deleted == [a.id], "working set がまだ受け取っていない削除を currentSyncAnchor から返さない: \(got.deleted)")
+}
+
 @main
 enum Main {
     static func main() throws {
         try createDuringChanges()
+        try deleteBeforeCurrentAnchor()
         let base = tempBase()
         defer { try? FileManager.default.removeItem(at: base) }
         let store = Store(dir: base.appendingPathComponent(Rules.folderName, isDirectory: true))
