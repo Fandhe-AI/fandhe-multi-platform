@@ -76,4 +76,13 @@ working set が `syncAnchorExpired` を受けるのは、記録が失われた�
 - 記録が失われたときに OS が持ち続ける写し（取り込み直しになる）
 - 消えた書類の反映が、通知から OS の変更列挙までの間に遅れること（`contract.rs` の「守らない」と同じ）
 
+## 6. 試験
+
+`crates/fandhe-cap-file-provider/tests/ios_provider.rs` が、拡張の Swift と `tests/provider_changes.swift` を
+macOS でコンパイルして変更列挙を確かめる（実機は要らない）。`cfg(target_os = "macos")` なので、PR の CI
+（ubuntu）では走らず、main への push の `cargo clippy (apple)` ジョブ（macOS）で回る。
+
+- 回す契機: 拡張 `ios/provider/FandheFileProvider.swift`・試験の Swift・この文書の決まりを変える PR は、push の前に手元の macOS で回す
+- 手順: `cargo test -p fandhe-cap-file-provider --test ios_provider`（Xcode の `xcrun swiftc` を使う）
+
 [did-delete]: https://developer.apple.com/documentation/fileprovider/nsfileproviderchangeobserver/diddeleteitems(withidentifiers:)
