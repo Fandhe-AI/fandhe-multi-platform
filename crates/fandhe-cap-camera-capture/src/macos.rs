@@ -38,7 +38,11 @@ impl Settle {
     fn push(&mut self, at: Instant, luma: u8) -> bool {
         let since = match self.anchor {
             Some((since, base)) if base.abs_diff(luma) <= SETTLE_STEP => since,
-            _ => self.anchor.insert((at, luma)).0,
+            // 幅を外れた（または最初の）映像を新しい基準にし、そこから数え直す。
+            _ => {
+                self.anchor = Some((at, luma));
+                at
+            }
         };
         at.saturating_duration_since(since) >= SETTLE_WINDOW
     }
