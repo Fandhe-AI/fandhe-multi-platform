@@ -81,7 +81,7 @@
 //!   削除・作りかけの後始末は上と同じ順。内容の取り出しは一時置き場へ複写して渡す
 //! - **変更の検出**: 拡張は OS に渡した ID をコンテナ直下の記録に残し、変更列挙で記録にあって今の一覧に無い ID を
 //!   `didDeleteItems`、指紋（ID・サイズ・更新時刻）が変わっていれば今の全書類を `didUpdateItems` で返す。
-//!   `syncAnchorExpired` は返さない。記録の世代・共有・失敗は `docs/architecture/ios-file-provider-changes.md`
+//!   変更の正は working set の列挙。記録の間引き・共有・失敗は `docs/architecture/ios-file-provider-changes.md`
 //!
 //! # 守る範囲と守らない範囲（`AGENTS.md`「端末機能の並行性は守備範囲で判定する」）
 //!
