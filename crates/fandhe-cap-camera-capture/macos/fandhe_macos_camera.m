@@ -101,7 +101,8 @@ int32_t fandhe_macos_camera_authorize(uint64_t id) {
     }
 }
 
-// カメラを開く。0 = 映像が流れている（明るさを kind 4 で知らせ続ける）/ 1 = カメラが無い / それ以外 = 失敗。
+// カメラを開く。0 = 映像が流れている（明るさを kind 4 で知らせる。映像の出力を足せないカメラでは知らせない）
+// / 1 = カメラが無い / それ以外 = 失敗。
 // どれでも `fandhe_macos_camera_close` を呼ぶ。
 int32_t fandhe_macos_camera_open(uint64_t id) {
     @autoreleasepool {
@@ -124,16 +125,16 @@ int32_t fandhe_macos_camera_open(uint64_t id) {
         }
         [session addOutput:output];
         // 自動露出が合う前の 1 枚を撮らないよう、映像の明るさを見る（`isAdjustingExposure` は内蔵カメラで偽のまま）。
+        // 足せないカメラでは足さずに開く。明るさは届かず、Rust 側の時計の期限で撮る。
         AVCaptureVideoDataOutput *frames = [[AVCaptureVideoDataOutput alloc] init];
         frames.videoSettings = @{(NSString *)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
-        if (![session canAddOutput:frames]) {
-            return 2;
+        if ([session canAddOutput:frames]) {
+            [session addOutput:frames];
+            g_frames = [FandheMacCameraFrames new];
+            g_frames.requestId = id;
+            [frames setSampleBufferDelegate:g_frames
+                                      queue:dispatch_queue_create("fandhe.camera.frames", DISPATCH_QUEUE_SERIAL)];
         }
-        [session addOutput:frames];
-        g_frames = [FandheMacCameraFrames new];
-        g_frames.requestId = id;
-        [frames setSampleBufferDelegate:g_frames
-                                  queue:dispatch_queue_create("fandhe.camera.frames", DISPATCH_QUEUE_SERIAL)];
         void (^onFailure)(NSNotification *) = ^(NSNotification *__unused n) {
             fandhe_rust_camera_capture_event(id, 3, NULL, 0);
         };
