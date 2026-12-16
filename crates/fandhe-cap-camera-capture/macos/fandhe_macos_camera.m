@@ -52,14 +52,20 @@ extern void fandhe_rust_camera_capture_event(uint64_t id, int32_t kind, const ui
     if (pixels == NULL || CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
         return;
     }
-    // 32BGRA（下の videoSettings で決めている）。
+    // 下の videoSettings で 32BGRA を頼んでいるが、届いた枚で確かめる。違う形の枚は読まずに捨てる
+    // （1 画素 4 バイトとして読むとバッファの外へ出うる）。
     const uint8_t *base = CVPixelBufferGetBaseAddress(pixels);
     size_t width = CVPixelBufferGetWidth(pixels);
     size_t height = CVPixelBufferGetHeight(pixels);
     size_t stride = CVPixelBufferGetBytesPerRow(pixels);
+    if (base == NULL || CVPixelBufferGetPixelFormatType(pixels) != kCVPixelFormatType_32BGRA ||
+        stride / 4 < width) {
+        CVPixelBufferUnlockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
+        return;
+    }
     uint64_t sum = 0;
     uint64_t count = 0;
-    for (size_t y = 0; base != NULL && y < height; y += 16) {
+    for (size_t y = 0; y < height; y += 16) {
         for (size_t x = 0; x < width; x += 16) {
             const uint8_t *p = base + y * stride + x * 4;
             sum += (p[0] + 2 * p[1] + p[2]) / 4;
