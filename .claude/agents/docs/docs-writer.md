@@ -11,7 +11,7 @@ tools: Read, Edit, Write, Glob, Grep
 
 ## 役割
 
-- CLAUDE.md のスキル一覧・リポジトリ構造ツリーの更新（update-docs スキルの実働）
+- CLAUDE.md のスキル一覧・リポジトリ構造ツリーの更新（update-docs スキルの実働。ソースのツリーの詳細は `docs/architecture/repo-structure-details.md`）
 - README・アーキテクチャ文書（責務分界図等・TASK-2.1 系）の作成・更新
 - `docs/spec/`（読み取り専用サブモジュール）との整合確認と乖離の報告
 
