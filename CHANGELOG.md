@@ -13,6 +13,18 @@
 
 ## [Unreleased]
 
+### iOS の集中モードの状態で Info.plist に NSUserActivityTypes を出す（#2139）
+
+#### 修正
+
+- `fandhe-cap-focus-mode-status` の宣言の `info-plist` に `NSUserActivityTypes = ["INStartCallIntent"]` を足す。
+  communication の entitlement を持つアプリは、このキーが無いと App Store の提出の検証で拒まれうる（ITMS-90894）
+- アプリの追記（`fandhe-app.ios.info-plist`）や別の機能が同じキーを書いたときは、配列の和集合になる
+
+#### 移行手順
+
+1. 要らない。`cargo fandhe gen` で作り直すと Info.plist に入る
+
 ### iOS の集中モードの状態で通知の許可も求める（#435）
 
 #### 修正
