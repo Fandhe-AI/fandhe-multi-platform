@@ -16,8 +16,8 @@ plugins {
 
 android {
     namespace = "com.fandhe.metrics.baseline"
-    // scripts/android/versions.env の PLATFORM_PACKAGE / BUILD_TOOLS_PACKAGE /
-    // ANDROID_MIN_API と一致させる（platforms/android/app/build.gradle.kts と同じ方針）。
+    // compileSdk は scripts/android/versions.env の METRICS_PLATFORM_PACKAGE、
+    // buildToolsVersion・minSdk は BUILD_TOOLS_PACKAGE・ANDROID_MIN_API と一致させる。
     compileSdk = 35
     buildToolsVersion = "36.0.0"
 
