@@ -536,7 +536,7 @@ android {{
 
     buildTypes {{
         release {{
-            // R8 は Log.d・Log.v を消すためだけに通す（規則と理由は proguard-rules.pro）。
+            // R8 で使われないコードと Log.d・Log.v の呼び出しを消す（規則と理由は proguard-rules.pro）。
             isMinifyEnabled = true
             proguardFiles("proguard-rules.pro")
             if (!keystorePath.isNullOrEmpty()) {{
@@ -611,4 +611,6 @@ rootProject.name = "fandhe-app"
 include(":app")
 "#;
 
-const GRADLE_PROPERTIES: &str = "# cargo fandhe run|build が生成。編集しない\nandroid.useAndroidX=true\norg.gradle.jvmargs=-Xmx2048m\n";
+// R8 は互換モード。full モードは keep したクラスの引数なしコンストラクタを残さず、依存が反射で作るクラス
+// （ML Kit の ComponentRegistrar など）が起動時に作れなくなる。
+const GRADLE_PROPERTIES: &str = "# cargo fandhe run|build が生成。編集しない\nandroid.useAndroidX=true\nandroid.enableR8.fullMode=false\norg.gradle.jvmargs=-Xmx2048m\n";

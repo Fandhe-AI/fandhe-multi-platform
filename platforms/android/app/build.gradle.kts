@@ -121,8 +121,7 @@ android {
 
     buildTypes {
         release {
-            // R8 は Log.d・Log.v を消すためだけに通す（入力欄の文字列が logcat に出るのを止める）。
-            // 縮小・名前の変更はしない。規則と理由は proguard-rules.pro。
+            // R8 で使われないコードを消し、Log.d・Log.v の呼び出しも消す。名前は変えない。規則と理由は proguard-rules.pro。
             isMinifyEnabled = true
             proguardFiles("proguard-rules.pro")
             // FANDHE_ANDROID_KEYSTORE 未設定時は signingConfigs.fandheDev 自体が
