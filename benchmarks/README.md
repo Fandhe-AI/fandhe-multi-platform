@@ -1,6 +1,6 @@
 # Flutter・ネイティブとの比較（起動・メモリ・大きさ）
 
-- 対応: #1971・#2163（大きさを削った前後）
+- 対応: #1971・#2163（大きさを削った前後）・#2162（iOS の最初の描画を早めた後）
 - 実機（Pixel 10a・iPhone 15）の値と、Mac 上のシミュレーター・エミュレーターの参考値を載せます
 
 ## 結論
@@ -49,11 +49,14 @@
 
 ### iOS シミュレーター（各 10 回）
 
-| 項目 | fandhe（前） | fandhe（後） | Flutter（debug、比較外） | ネイティブ（SwiftUI） |
-| --- | --- | --- | --- | --- |
-| 起動（ms） | 548（514〜1189） | 520（507〜586） | 722（707〜765） | 419（374〜428） |
-| 待機メモリ（phys footprint、MB） | 23.5 | 23.0 | 108.7 | 21.5 |
-| 大きさ（`.app`、MB） | 15.5 | 13.2 | 95.1 | 0.15 |
+| 項目 | fandhe（前） | fandhe（後） | fandhe（#2162 後） | Flutter（debug、比較外） | ネイティブ（SwiftUI） |
+| --- | --- | --- | --- | --- | --- |
+| 起動（ms） | 548（514〜1189） | 520（507〜586） | 363（350〜376） | 722（707〜765） | 419（374〜428） |
+| 待機メモリ（phys footprint、MB） | 23.5 | 23.0 | — | 108.7 | 21.5 |
+| 大きさ（`.app`、MB） | 15.5 | 13.2 | — | 95.1 | 0.15 |
+
+「#2162 後」は起動だけを測りました。同じ日に「後」と交互に測った「後」の値は 525（509〜548）です。
+iPhone 実機の測り直しは、ほかの実機確認とまとめます。
 
 Flutter は iOS シミュレーター向けに release も profile も作れません（`flutter build ios --simulator` が拒否します）。
 debug（JIT）の値なので、比べる値に使いません。
@@ -119,7 +122,7 @@ fandhe は `cargo fandhe build --os ios --release --device`、Flutter・ネイ�
 | Android エミュレーター | Pixel 6 相当、API 34 google_apis arm64-v8a、RAM 2 GB、エミュレーター 36.1.9、`-gpu host -no-window`（AVD は新規作成） |
 | ビルド | fandhe・ネイティブは release。Flutter は Android・iOS 実機が release、iOS シミュレーターが debug（release を作れないため） |
 | 版 | Flutter 3.38.5、Compose BOM 2026.06.01、AGP 9.3.1 |
-| シミュレーター・エミュレーターを測った日 | 2026-12-10。fandhe の前後（#2163）は 2026-12-17 |
+| シミュレーター・エミュレーターを測った日 | 2026-12-10。fandhe の前後（#2163）と #2162 の後は 2026-12-17 |
 | 同時に動いていたもの | 別の作業の pnpm・Gradle・OrbStack・Spotlight の索引作り。load average は Android の計測中 4〜12、iOS の計測中 6〜36。Android は load average 40〜75 の回を捨てて測り直した。12-17 は load average が 20 を切るのを待って始め、Android の計測中 14〜20、iOS の計測中 7〜17 |
 
 ## 注記
@@ -134,5 +137,7 @@ fandhe は `cargo fandhe build --os ios --release --device`、Flutter・ネイ�
 - fandhe の前後（#2163）は、同じアプリ ID のため同時に入れられず、前・後・後・前の順に入れ替えて測りました
   （Android は 4・4・3・3 回、iOS は 5 回ずつ）。起動・メモリの差は揺れの範囲で、R8・記号表の除去は大きさに効きます。
   実機の APK はエミュレーターと同じもの（arm64-v8a だけ）、iPhone 実機の `.app` は `--device` で作って測りました
+- #2162 の前後（iOS シミュレーター）も同じく 1 つの ID で、後・#2162 後・#2162 後・後の順に、入れた後の 1 回を捨てて 5 回ずつ測りました。
+  load average は 10〜17 です
 - Flutter の Android の起動は、Flutter が最初のフレームを描くまで Android の窓の表示を待たせるため `TotalTime` で決まります
 - iOS シミュレーターの表の `.app` の大きさはシミュレーター向けの値です。iPhone 実機の表の値は実機向け（`aarch64-apple-ios`）で、中身が違います
