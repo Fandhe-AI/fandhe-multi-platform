@@ -54,7 +54,9 @@ static int32_t FandheCodeForError(NSError *error) {
     }
 }
 
-// Info.plist の表からコンテナを作る。引けない・entitlement に無い（CloudKit が例外を投げる）ときは nil。
+// Info.plist の表からコンテナを作る。引けない・CloudKit がこの関数へ例外を投げたときは nil。
+// entitlements の不整合（例: CloudKit の環境が文字列でない）の例外は CloudKit 内の dispatch_once の
+// ブロックから出るため、libdispatch がその場で abort し、ここでは受けられない（署名側で防ぐ。cargo-fandhe の ios_device.rs）。
 static CKContainer *FandheContainer(void) {
     id table = [NSBundle.mainBundle objectForInfoDictionaryKey:@"FandheICloudContainers"];
     id ident = [table isKindOfClass:[NSDictionary class]] ? table[@"cloud-db"] : nil;

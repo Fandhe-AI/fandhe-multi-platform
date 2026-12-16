@@ -13,6 +13,19 @@
 
 ## [Unreleased]
 
+### iOS の署名で CloudKit の環境を文字列 1 つにする（#2099）
+
+#### 修正
+
+- `cargo fandhe run|build --os ios --device`・`submit` の署名で、iCloud を宣言したときの
+  `com.apple.developer.icloud-container-environment` を、プロファイルの候補の配列でなく文字列 1 つにする。
+  開発用のプロファイルなら `Development`、配布用なら `Production`。配列のままだと CloudKit を使う機能
+  （cloud-db-sync の保存・読み込み）を呼んだ時点でアプリが落ちていた
+
+#### 移行手順
+
+1. `cargo fandhe` を入れ直し、実機の run・submit で作り直す（宣言・設定の変更は要らない）
+
 ### iOS の Info.plist に向きの既定を入れる（#2125）
 
 #### 修正
