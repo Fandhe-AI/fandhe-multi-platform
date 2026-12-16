@@ -7,8 +7,11 @@ paths:
   - "Cargo.lock"
   - "**/Cargo.lock"
   - "rust-toolchain.toml"
+  - "**/rust-toolchain.toml"
   - "clippy.toml"
+  - "**/clippy.toml"
   - "rustfmt.toml"
+  - "**/rustfmt.toml"
 ---
 
 # Rust コーディング規約
