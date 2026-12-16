@@ -79,6 +79,38 @@ flutter build ios --simulator --debug
 
 生成物: `build/ios/iphonesimulator/Runner.app`（bundle id `com.fandhe.metrics.flutterSample`）
 
+### iPhone 実機（release）
+
+iOS 27 の実機は、UIScene に移っていないアプリを起動の直後に止めます（`UIApplication` の
+`NoSceneLifecycleAdoption`）。Flutter 3.38.5 の生成物は移っていないため、上の生成の後に
+Flutter の移行（`flutter config --enable-uiscene-migration` が行うもの）と同じ 2 か所を手で直します。
+グローバルの設定を変えないためです。
+
+```bash
+cat > ios/Runner/AppDelegate.swift <<'EOF'
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  }
+}
+EOF
+plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneClassName":"UIWindowScene","UISceneDelegateClassName":"FlutterSceneDelegate","UISceneConfigurationName":"flutter","UISceneStoryboardFile":"Main"}]}}' ios/Runner/Info.plist
+flutter build ios --release --no-codesign
+```
+
+生成物: `build/ios/iphoneos/Runner.app`。署名は開発用のプロファイルで入れる側が行います（`benchmarks/README.md`）。
+
 ## 逸脱事項（S1 react-native 版との方針差）
 
 - **Gradle wrapper 同梱**: クリーン checkout から入口なしにビルド不可になるため、
