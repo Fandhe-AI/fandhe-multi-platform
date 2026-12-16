@@ -721,6 +721,11 @@ jobs:
       - name: cargo clippy (aarch64-apple-ios, all-features)
         run: cargo clippy --workspace --all-targets --target aarch64-apple-ios --all-features -- -D warnings
 
+      # iOS の拡張の Swift を macOS でコンパイルして変更列挙を確かめる。cfg(target_os = "macos") の試験で
+      # PR の ubuntu の cargo test では走らない（docs/architecture/ios-file-provider-changes.md §6）。
+      - name: cargo test (iOS の File Provider の拡張)
+        run: cargo test -p fandhe-cap-file-provider --test ios_provider
+
   # --------------------------------------------------
   # scripts/ios の Python の試験（#2105）。Rust 版と同じ規則を持つ Python 版の食い違いを拾う。
   # python3 の標準ライブラリだけで動き、macOS の `security` は試験が PATH の偽物で置き換える。
