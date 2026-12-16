@@ -68,13 +68,30 @@ pub fn install_first_frame_mark(ctx: &egui::Context, path: &Path) {
             once.call_once(|| {
                 // 書けなくてもアプリは止めない。印が無ければ計測側がその回を失敗にするので、原因だけ残す。
                 // Android では stderr が logcat に出ない（logger を持たないため）。端末では印の有無で見る。
-                if let Err(e) = std::fs::write(&path, mark_contents(SystemTime::now())) {
+                let contents = mark_contents(SystemTime::now());
+                if let Err(e) = std::fs::write(&path, &contents) {
                     eprintln!("first_frame_mark: {} に書けない: {e}", path.display());
                 }
+                log_mark_to_logcat(contents);
             });
         }),
     );
 }
+
+/// Android の実機では release のアプリの cache を adb から読めない（`run-as` は debuggable のみ）ため、
+/// 同じ中身を logcat（タグ `first_frame_mark`）にも出す。logger を持たないので `/system/bin/log` に頼む。
+/// 時刻は呼ぶ前に決めてあり、子プロセスの起動は別スレッドで待つので、印の値と描画を遅らせない。
+#[cfg(target_os = "android")]
+fn log_mark_to_logcat(contents: String) {
+    std::thread::spawn(move || {
+        let _ = std::process::Command::new("/system/bin/log")
+            .args(["-t", "first_frame_mark", &contents])
+            .status();
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+fn log_mark_to_logcat(_contents: String) {}
 
 #[fandhe::main]
 fn app(ctx: &egui::Context) -> Box<dyn ProxyAppDyn> {

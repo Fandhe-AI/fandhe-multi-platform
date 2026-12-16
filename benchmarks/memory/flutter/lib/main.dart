@@ -63,9 +63,13 @@ class _SampleScreenState extends State<SampleScreen> {
     if (markPath == null) return;
     // 最初のフレームの build・layout・paint の後に 1 度だけ印を書く（失敗してもアプリは止めない）。
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ms = '${DateTime.now().millisecondsSinceEpoch}';
+      // Android の実機では release のアプリの一時ディレクトリを adb から読めないため、
+      // 同じ値を logcat（タグ flutter）にも出す。
+      // ignore: avoid_print
+      print('first_frame_mark: $ms');
       try {
-        File(markPath)
-            .writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
+        File(markPath).writeAsStringSync(ms);
       } on FileSystemException catch (e) {
         debugPrint('first_frame_mark: $markPath に書けない: $e');
       }

@@ -69,7 +69,10 @@ private fun SampleScreen() {
     // （3 種のアプリで同じ契約。benchmarks/README.md）。書けなくてもアプリは止めない。
     LaunchedEffect(Unit) {
         runCatching {
-            File(context.cacheDir, "first_frame_epoch_ms").writeText(System.currentTimeMillis().toString())
+            val ms = System.currentTimeMillis().toString()
+            // 実機では release のアプリの cache を adb から読めないため、同じ値を logcat にも出す。
+            Log.i("first_frame_mark", ms)
+            File(context.cacheDir, "first_frame_epoch_ms").writeText(ms)
         }.onFailure { Log.w("first_frame_mark", "印を書けない", it) }
     }
 
