@@ -1,0 +1,125 @@
+// 拡張 `ios/provider/FandheFileProvider.swift` の変更列挙の検査（決まりは docs/architecture/ios-file-provider-changes.md）。
+// `tests/ios_provider.rs` が macOS で拡張の Swift と一緒にコンパイルして走らせる。失敗は理由を出して終了コード 1。
+import FileProvider
+import Foundation
+
+final class Changes: NSObject, NSFileProviderChangeObserver {
+    var updated: Set<String> = []
+    var deleted: [String] = []
+    var anchor: NSFileProviderSyncAnchor?
+    var error: Error?
+
+    func didUpdate(_ items: [NSFileProviderItem]) { updated.formUnion(items.map { $0.itemIdentifier.rawValue }) }
+    func didDeleteItems(withIdentifiers ids: [NSFileProviderItemIdentifier]) { deleted += ids.map(\.rawValue) }
+    func finishEnumeratingChanges(upTo anchor: NSFileProviderSyncAnchor, moreComing: Bool) { self.anchor = anchor }
+    func finishEnumeratingWithError(_ error: Error) { self.error = error }
+}
+
+final class Items: NSObject, NSFileProviderEnumerationObserver {
+    var ids: [String] = []
+    var error: Error?
+
+    func didEnumerate(_ items: [NSFileProviderItem]) { ids += items.map { $0.itemIdentifier.rawValue } }
+    func finishEnumerating(upTo nextPage: NSFileProviderPage?) {}
+    func finishEnumeratingWithError(_ error: Error) { self.error = error }
+}
+
+func check(_ ok: Bool, _ what: String) {
+    if !ok {
+        print("失敗: \(what)")
+        exit(1)
+    }
+}
+
+func changes(_ e: Enumerator, from anchor: NSFileProviderSyncAnchor) -> Changes {
+    let r = Changes()
+    e.enumerateChanges(for: r, from: anchor)
+    return r
+}
+
+func list(_ e: Enumerator) -> Items {
+    let r = Items()
+    e.enumerateItems(for: r, startingAt: NSFileProviderPage(NSFileProviderPage.initialPageSortedByName as Data))
+    return r
+}
+
+func tempBase() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+}
+
+func expired(_ r: Changes) -> Bool {
+    (r.error as NSError?).map { $0.domain == NSFileProviderErrorDomain && $0.code == NSFileProviderError.Code.syncAnchorExpired.rawValue } ?? false
+}
+
+@main
+enum Main {
+    static func main() throws {
+        let base = tempBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = Store(dir: base.appendingPathComponent(Rules.folderName, isDirectory: true))
+        let ws = Enumerator(store: store, workingSet: true)
+        let root = Enumerator(store: store, workingSet: false)
+        let a = try store.create(name: "a.txt", from: nil)
+        let b = try store.create(name: "b.txt", from: nil)
+        check(list(ws).ids.count == 2, "一覧の列挙が 2 件を返さない")
+
+        var anchor: NSFileProviderSyncAnchor?
+        ws.currentSyncAnchor { anchor = $0 }
+        guard let start = anchor else { return check(false, "最初の anchor が取れない") }
+
+        let same = changes(ws, from: start)
+        check(same.error == nil && same.anchor == start, "変わっていないのに anchor が進む・失敗する")
+        check(same.updated.isEmpty && same.deleted.isEmpty, "変わっていないのに変更を返す")
+
+        // 指紋だけの旧形式の anchor でも、取り込み直しにせず消えた書類を返す。
+        try store.delete(a)
+        let old = changes(root, from: NSFileProviderSyncAnchor(rawValue: Store.fingerprint([a, b])))
+        check(old.error == nil && old.deleted == [a.id], "旧形式の anchor で消えた書類を返さない: \(String(describing: old.error))")
+
+        let del = changes(ws, from: start)
+        check(del.error == nil, "消した後の変更列挙が失敗する: \(String(describing: del.error))")
+        check(del.deleted == [a.id], "消した書類を didDeleteItems で返さない: \(del.deleted)")
+        check(del.updated == [b.id], "指紋が変わったのに今の全書類を返さない: \(del.updated)")
+        guard let next = del.anchor else { return check(false, "消した後の anchor が無い") }
+        check(next != start, "消した後も anchor が進まない")
+
+        // 最後に尋ねた anchor（start）からもう一度尋ねられても同じものを返す。
+        check(changes(ws, from: start).deleted == [a.id], "最後に尋ねた anchor から尋ね直すと消えた書類を返さない")
+
+        // working set が next から尋ねたら、next 以下（a）を間引く。
+        let c = try store.create(name: "c.txt", from: nil)
+        try store.touch(b, Date(timeIntervalSince1970: 1_000_000))
+        let upd = changes(ws, from: next)
+        check(upd.error == nil && upd.updated == [b.id, c.id], "置いた・書き換えた書類を返さない: \(upd.updated)")
+        check(upd.deleted.isEmpty, "受け取り済みの削除をまた返す: \(upd.deleted)")
+        guard let after = upd.anchor else { return check(false, "書き換えた後の anchor が無い") }
+
+        // ルートの古い anchor が間引き済みを指せば取り込み直しにする（補助なので黙って取りこぼさない）。
+        check(expired(changes(root, from: start)), "間引き済みの anchor で syncAnchorExpired を返さない")
+
+        // working set がまだ受け取っていない削除は、ルートにも返す。
+        try store.delete(c)
+        check(changes(root, from: after).deleted == [c.id], "working set が受け取る前の削除をルートに返さない")
+        let got = changes(ws, from: after)
+        check(got.deleted == [c.id], "消した書類を working set に返さない: \(got.deleted)")
+        guard let latest = got.anchor else { return check(false, "c を消した後の anchor が無い") }
+        check(changes(ws, from: latest).deleted.isEmpty, "受け取り済みの c をまた返す")
+        let text = try String(contentsOf: base.appendingPathComponent(Rules.knownFileName), encoding: .utf8)
+        check(!text.contains("-"), "受け取り済みの削除が記録に残る: \(text)")
+
+        // 記録より新しい番号の anchor（記録が失われた）は取り込み直しにする。
+        check(expired(changes(ws, from: Store.anchor(1_000, Data()))), "記録より新しい anchor で syncAnchorExpired を返さない")
+
+        // 記録を書けなければ列挙を失敗にする（記録の無い ID を OS に渡さない）。
+        let bad = tempBase()
+        defer { try? FileManager.default.removeItem(at: bad) }
+        try FileManager.default.createDirectory(
+            at: bad.appendingPathComponent(Rules.knownFileName, isDirectory: true), withIntermediateDirectories: true)
+        let badStore = Store(dir: bad.appendingPathComponent(Rules.folderName, isDirectory: true))
+        _ = try badStore.create(name: "x.txt", from: nil)
+        let badWs = Enumerator(store: badStore, workingSet: true)
+        check(list(badWs).error != nil, "記録を書けないのに一覧を OS に渡す")
+        check(changes(badWs, from: start).error != nil, "記録を書けないのに変更列挙が成功する")
+        print("ok")
+    }
+}
