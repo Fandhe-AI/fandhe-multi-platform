@@ -1,6 +1,6 @@
 # Flutter・ネイティブとの比較（起動・メモリ・大きさ）
 
-- 対応: #1971
+- 対応: #1971・#2163（大きさを削った前後）
 - 実機（Pixel 10a・iPhone 15）の値と、Mac 上のシミュレーター・エミュレーターの参考値を載せます
 
 ## 結論
@@ -8,48 +8,52 @@
 実機の値で書きます。
 
 - 勝つ所: Android の起動は Flutter より 83 ms 速い（207 ms 対 290 ms）。
-  iPhone の待機メモリは Flutter より少ない（64.8 MB 対 80.9 MB）
+  iPhone の待機メモリは Flutter より少ない（64.8 MB 対 80.9 MB）。
+  大きさは R8・記号表の除去（#2163）で Flutter より小さくなった（APK 15.6 MB 対 15.7 MB、iPhone の `.app` 13.2 MB 対 14.9 MB）
 - 負ける所: iPhone の起動はネイティブ・Flutter の約 2.7〜2.9 倍（674 ms 対 232 ms・252 ms）。シミュレーターより差が大きい。
   Android の待機メモリは Flutter の 1.8 倍・Compose の 2.8 倍（PSS 286.7 MB）で、大半が Graphics（GPU のメモリ）。
-  エミュレーターでは Flutter より少なかった。大きさは APK がネイティブの 2.1 倍、`.app` がネイティブの約 80 倍
+  エミュレーターでは Flutter より少なかった。大きさは APK がネイティブの 1.9 倍、`.app` がネイティブの約 70 倍
 - 次の一手: iPhone の起動の内訳と、Android の Graphics の内訳（描画の面・バッファの数と大きさ）を切り分ける。
-  同梱フォント（Noto Sans JP 4.5 MB）と殻の dex（R8 なし 5.8 MB）を削る
+  同梱フォント（Noto Sans JP 4.5 MB）を OS のフォントに替えて削る（#2171）
 
 ## 表
 
 各値は中央値です。かっこ内は最小〜最大です。
+「前」「後」は #2163（Android の殻の R8・iOS の記号表の除去）の前後の fandhe です。
+実機の「後」は大きさだけを測りました（起動・メモリは未測で「—」）。
+シミュレーター・エミュレーターは「前」も「後」と同じ日に測り直しました（Flutter・ネイティブは 2026-12-10 の値のまま）。
 
 ### Android 実機（Pixel 10a、各 7 回）
 
-| 項目 | fandhe | Flutter | ネイティブ（Compose） |
-| --- | --- | --- | --- |
-| 起動（ms） | 207（186〜221） | 290（273〜329） | 171（163〜180） |
-| 待機メモリ（PSS、MB） | 286.7 | 158.9 | 100.9 |
-| 大きさ（APK、MB） | 17.1 | 15.7 | 8.2 |
+| 項目 | fandhe（前） | fandhe（後） | Flutter | ネイティブ（Compose） |
+| --- | --- | --- | --- | --- |
+| 起動（ms） | 207（186〜221） | — | 290（273〜329） | 171（163〜180） |
+| 待機メモリ（PSS、MB） | 286.7 | — | 158.9 | 100.9 |
+| 大きさ（APK、MB） | 17.1 | 15.6 | 15.7 | 8.2 |
 
 ### iPhone 実機（iPhone 15、各 10 回）
 
-| 項目 | fandhe | Flutter | ネイティブ（SwiftUI） |
-| --- | --- | --- | --- |
-| 起動（ms） | 674（659〜702） | 252（238〜472） | 232（205〜341） |
-| 待機メモリ（phys footprint、MB） | 64.8 | 80.9 | 14.5 |
-| 大きさ（`.app`、MB） | 15.6 | 14.9 | 0.19 |
+| 項目 | fandhe（前） | fandhe（後） | Flutter | ネイティブ（SwiftUI） |
+| --- | --- | --- | --- | --- |
+| 起動（ms） | 674（659〜702） | — | 252（238〜472） | 232（205〜341） |
+| 待機メモリ（phys footprint、MB） | 64.8 | — | 80.9 | 14.5 |
+| 大きさ（`.app`、MB） | 15.6 | 13.2 | 14.9 | 0.19 |
 
 ### Android エミュレーター（各 7 回）
 
-| 項目 | fandhe | Flutter | ネイティブ（Compose） |
-| --- | --- | --- | --- |
-| 起動（ms） | 191（156〜302） | 393（359〜1368） | 170（148〜293） |
-| 待機メモリ（PSS、MB） | 62.4 | 78.6 | 46.8 |
-| 大きさ（APK、MB） | 17.3 | 15.7 | 8.2 |
+| 項目 | fandhe（前） | fandhe（後） | Flutter | ネイティブ（Compose） |
+| --- | --- | --- | --- | --- |
+| 起動（ms） | 167（161〜212） | 172（164〜224） | 393（359〜1368） | 170（148〜293） |
+| 待機メモリ（PSS、MB） | 57.5 | 54.1 | 78.6 | 46.8 |
+| 大きさ（APK、MB） | 17.1 | 15.6 | 15.7 | 8.2 |
 
 ### iOS シミュレーター（各 10 回）
 
-| 項目 | fandhe | Flutter（debug、比較外） | ネイティブ（SwiftUI） |
-| --- | --- | --- | --- |
-| 起動（ms） | 570（530〜579） | 722（707〜765） | 419（374〜428） |
-| 待機メモリ（phys footprint、MB） | 24.7 | 108.7 | 21.5 |
-| 大きさ（`.app`、MB） | 15.5 | 95.1 | 0.15 |
+| 項目 | fandhe（前） | fandhe（後） | Flutter（debug、比較外） | ネイティブ（SwiftUI） |
+| --- | --- | --- | --- | --- |
+| 起動（ms） | 548（514〜1189） | 520（507〜586） | 722（707〜765） | 419（374〜428） |
+| 待機メモリ（phys footprint、MB） | 23.5 | 23.0 | 108.7 | 21.5 |
+| 大きさ（`.app`、MB） | 15.5 | 13.2 | 95.1 | 0.15 |
 
 Flutter は iOS シミュレーター向けに release も profile も作れません（`flutter build ios --simulator` が拒否します）。
 debug（JIT）の値なので、比べる値に使いません。
@@ -113,10 +117,10 @@ fandhe は `cargo fandhe build --os ios --release --device`、Flutter・ネイ�
 | Mac | Mac17,2（Apple M5、10 コア、32 GB）、macOS 26.6.2、Xcode 27.1 |
 | iOS シミュレーター | iPhone 17、iOS 26.5 |
 | Android エミュレーター | Pixel 6 相当、API 34 google_apis arm64-v8a、RAM 2 GB、エミュレーター 36.1.9、`-gpu host -no-window`（AVD は新規作成） |
-| ビルド | fandhe・ネイティブは release。Flutter は Android が release、iOS が debug |
+| ビルド | fandhe・ネイティブは release。Flutter は Android・iOS 実機が release、iOS シミュレーターが debug（release を作れないため） |
 | 版 | Flutter 3.38.5、Compose BOM 2026.06.01、AGP 9.3.1 |
-| シミュレーター・エミュレーターを測った日 | 2026-12-10 |
-| 同時に動いていたもの | 別の作業の pnpm・Gradle・OrbStack・Spotlight の索引作り。load average は Android の計測中 4〜12、iOS の計測中 6〜36。Android は load average 40〜75 の回を捨てて測り直した |
+| シミュレーター・エミュレーターを測った日 | 2026-12-10。fandhe の前後（#2163）は 2026-12-17 |
+| 同時に動いていたもの | 別の作業の pnpm・Gradle・OrbStack・Spotlight の索引作り。load average は Android の計測中 4〜12、iOS の計測中 6〜36。Android は load average 40〜75 の回を捨てて測り直した。12-17 は load average が 20 を切るのを待って始め、Android の計測中 14〜20、iOS の計測中 7〜17 |
 
 ## 注記
 
@@ -124,7 +128,11 @@ fandhe は `cargo fandhe build --os ios --release --device`、Flutter・ネイ�
   Flutter は Graphics 93.2 MB・Native Heap 27.0 MB。差の大半は Graphics です
 - Flutter 3.38.5 の生成する iOS の Runner は UIScene に移っていないため、iOS 27 の実機では起動の直後に止まります。
   実機では UIScene に移してから測りました（`benchmarks/memory/flutter/README.md`）
-- fandhe の APK の内訳: `libfandhe_bench_app.so` 14.7 MB（うち同梱フォント 4.5 MB）、`classes.dex` 5.8 MB（殻が R8 をかけない）
+- fandhe の APK の内訳（後）: `libfandhe_bench_app.so` 14.8 MB（うち同梱フォント 4.5 MB）、`classes.dex` 0.9 MB（前は殻が R8 で縮めず 5.5 MB）。
+  dex は APK の中で圧縮されるため、APK は 1.5 MB だけ縮みます
 - ネイティブ（Compose）の APK も R8 をかけていません（`isMinifyEnabled = false`）。かければ小さくなり、差は広がります
+- fandhe の前後（#2163）は、同じアプリ ID のため同時に入れられず、前・後・後・前の順に入れ替えて測りました
+  （Android は 4・4・3・3 回、iOS は 5 回ずつ）。起動・メモリの差は揺れの範囲で、R8・記号表の除去は大きさに効きます。
+  実機の APK はエミュレーターと同じもの（arm64-v8a だけ）、iPhone 実機の `.app` は `--device` で作って測りました
 - Flutter の Android の起動は、Flutter が最初のフレームを描くまで Android の窓の表示を待たせるため `TotalTime` で決まります
-- iOS の `.app` の大きさはシミュレーター向けです。実機向け（`aarch64-apple-ios`）とは中身が違います
+- iOS シミュレーターの表の `.app` の大きさはシミュレーター向けの値です。iPhone 実機の表の値は実機向け（`aarch64-apple-ios`）で、中身が違います
