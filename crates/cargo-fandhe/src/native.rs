@@ -117,7 +117,7 @@ pub(crate) struct AppConfig {
     android: AndroidConfig,
 }
 
-/// `[package.metadata.fandhe-app.android]`。`application-id`・`application-attributes`（殻への入力）を除いた残りは、
+/// `[package.metadata.fandhe-app.android]`。`application-id`・`version-code`・`application-attributes`（殻への入力）を除いた残りは、
 /// 機能の宣言と同じ [`Android`] として読み、アプリを「もう 1 つの宣言者」として機能の分と統合する
 /// （`capability-declaration.md` §4 の規則のまま。食い違いはエラー）。
 /// アプリの Manifest に `dataExtractionRules`／`fullBackupContent` を手書きすると、overlay の属性と
@@ -129,6 +129,8 @@ struct AndroidConfig {
     decl: Android,
     /// `applicationId`。`cargo fandhe run|build --os android` で必須（殻の Gradle へ渡す。gen の出力には入らない）。
     application_id: Option<String>,
+    /// 殻の `versionCode`。無ければ 1（`run|build --version-code` が上書きする）。
+    version_code: Option<u32>,
     /// 殻の `<application>` へ足す属性（`android:` を除いた名前 → 値）。殻の既定はキー単位で置き換える。
     /// 殻への入力で、gen の overlay には出さない。
     application_attributes: BTreeMap<String, String>,
@@ -140,12 +142,17 @@ impl TryFrom<Map<String, Value>> for AndroidConfig {
     fn try_from(mut m: Map<String, Value>) -> Result<Self, String> {
         let mut take = |k: &str| m.remove(k);
         let application_id = take("application-id");
+        let version_code = take("version-code");
         let attrs = take("application-attributes");
         Ok(AndroidConfig {
             application_id: application_id
                 .map(serde_json::from_value)
                 .transpose()
                 .map_err(|e| format!("application-id: {e}"))?,
+            version_code: version_code
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|e| format!("version-code: {e}"))?,
             application_attributes: attrs
                 .map(serde_json::from_value)
                 .transpose()
@@ -153,7 +160,7 @@ impl TryFrom<Map<String, Value>> for AndroidConfig {
                 .unwrap_or_default(),
             decl: serde_json::from_value(Value::Object(m)).map_err(|e| {
                 format!(
-                    "android: {e}（`android` 欄は機能の宣言と同じ欄に加えて、`application-id`・`application-attributes` を書けます）"
+                    "android: {e}（`android` 欄は機能の宣言と同じ欄に加えて、`application-id`・`version-code`・`application-attributes` を書けます）"
                 )
             })?,
         })
@@ -316,6 +323,14 @@ fn is_ident(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Play が受け取る `versionCode` の上限。
+pub(crate) const MAX_VERSION_CODE: u32 = 2_100_000_000;
+
+/// `versionCode` に使える値か（1 以上・Play の上限以下）。
+pub(crate) fn is_version_code(n: u32) -> bool {
+    (1..=MAX_VERSION_CODE).contains(&n)
+}
+
 /// Android の `applicationId` の形（Gradle へ文字列として埋めるため、文字種はここで絞る）。
 fn is_application_id(s: &str) -> bool {
     let mut n = 0;
@@ -437,6 +452,11 @@ impl AppConfig {
             if !is_application_id(id) {
                 errs.push(format!("fandhe-app.android.application-id: `{id}` は 2 セグメント以上のドット区切りで、各セグメントは英字で始まる英数字と `_` にしてください"));
             }
+        }
+        if let Some(n) = cfg.android.version_code.filter(|&n| !is_version_code(n)) {
+            errs.push(format!(
+                "fandhe-app.android.version-code: `{n}` は 1 から {MAX_VERSION_CODE} までにしてください"
+            ));
         }
         errs.extend(
             android_problems(&cfg.android.decl)
@@ -1475,7 +1495,7 @@ pub fn generate(manifest: Option<&Path>) -> Result<Generated, Vec<String>> {
 
 /// Android の分だけ生成する（`cargo fandhe run|build --os android` 用の内部入口）。iOS・macOS の殻の必須条件を検査しない。
 /// 出力先は `gen_dir`（アプリの `gen/` には触れない）。戻りは生成結果と、殻への入力
-/// （`fandhe-app.android` の `application-id`・`application-attributes`）。
+/// （`fandhe-app.android` の `application-id`・`version-code`・`application-attributes`）。
 pub(crate) fn generate_android(
     manifest: Option<&Path>,
     gen_dir: PathBuf,
@@ -1557,6 +1577,8 @@ fn windows_devices(manifest: Option<&Path>, triple: &str) -> Result<BTreeSet<Str
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ShellInput {
     pub application_id: Option<String>,
+    /// `fandhe-app.android.version-code`（範囲は検査済み）。
+    pub android_version_code: Option<u32>,
     pub application_attributes: BTreeMap<String, String>,
     /// `fandhe-app.ios.bundle-id`。`run --os ios` が `simctl launch` に渡す。
     pub ios_bundle_id: Option<String>,
@@ -1661,6 +1683,7 @@ fn generate_parts(
         },
         ShellInput {
             application_id: cfg.android.application_id,
+            android_version_code: cfg.android.version_code,
             application_attributes: cfg.android.application_attributes,
             ios_bundle_id: cfg.ios.bundle_id,
             macos_bundle_id: cfg.macos.bundle_id,
@@ -2285,6 +2308,31 @@ mod tests {
             assert!(e.contains("`iCloud.` を外して"), "{p}: {e}");
         }
         assert!(AppConfig::parse(&json!({"icloud-container-prefix": "com.icloud"})).is_ok());
+    }
+
+    #[test]
+    fn android_version_code_is_read_within_plays_range() {
+        let code = |v: Value| AppConfig::parse(&json!({"android": {"version-code": v}}));
+        assert_eq!(code(json!(1)).expect("通る").android.version_code, Some(1));
+        assert_eq!(
+            code(json!(MAX_VERSION_CODE))
+                .expect("通る")
+                .android
+                .version_code,
+            Some(MAX_VERSION_CODE)
+        );
+        for bad in [json!(0), json!(MAX_VERSION_CODE + 1)] {
+            let e = code(bad.clone()).expect_err("範囲外").join("\n");
+            assert!(
+                e.contains("fandhe-app.android.version-code") && e.contains("1 から"),
+                "{bad}: {e}"
+            );
+        }
+        for bad in [json!(-1), json!("2"), json!(1.5)] {
+            let e = code(bad.clone()).expect_err("整数でない").join("\n");
+            assert!(e.contains("version-code"), "{bad}: {e}");
+        }
+        assert_eq!(cfg(json!({})).android.version_code, None);
     }
 
     #[test]

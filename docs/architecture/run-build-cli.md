@@ -6,7 +6,7 @@ OS ごとに PR を分けて足します（デスクトップ・Web #1422、Andr
 ## 形
 
 ```sh
-cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [--device] [--manifest-path <アプリの Cargo.toml>]
+cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [--device] [--version-code <N>] [--manifest-path <アプリの Cargo.toml>]
 ```
 
 - `--os` を省くとホストのデスクトップ OS です。同じオプションの重複と、`-` で始まる `--manifest-path` の値は引数エラー（2）です
@@ -52,8 +52,9 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   Windows ホストでは `gradle.bat` を検査・起動します
 - `am start` は Activity が見つからなくても終了コード 0 を返し、`Error:` を出力に出すだけです（エミュレータで確認）。そのため `-W` で起動完了まで待ち、
   続けて `adb shell pidof <application-id>` の段（`adb-check`）でプロセスがあることを確かめます。無ければ pidof が非 0 で、段名付きで失敗します
-- `versionCode` は殻では 1 固定です。Play へ 2 回目の提出（同じ applicationId で版を上げる）は、殻の `app/build.gradle.kts` を
-  重ね置きで置き換えて `versionCode` を上げます（下の「殻の重ね置き」）。専用の設定欄は未対応で、必要になった時点で別 Issue にします
+- 殻の `versionCode` は `--version-code`、`[package.metadata.fandhe-app.android] version-code`、1 の順に採ります。
+  範囲は 1〜2100000000（Play の上限）で、外れれば `--version-code` は使い方（終了コード 2）、`version-code` は gen と同じ検査で止めます。
+  `--version-code` は `--os android` でだけ使え、ほかの OS ではアプリを読む前に止めます
 - 殻は最小です。`MainActivity`（`GameActivity` の継承・`System.loadLibrary(FandheLibrary.NAME)`・`onCreate` で入力欄の状態を空で流す・
   `onDestroy` で終了の入口を呼ぶ、だけ）・
   Manifest（`application` の属性だけ。MainActivity の宣言・LAUNCHER・権限は gen の Manifest を overlay で重ねる）・
@@ -80,7 +81,8 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   殻のファイルを書いたあと、cargo-ndk の前に写します（`--os android` の `run`/`build` だけ。`gen` には効きません）。
   - 手元の殻は一度 `run`/`build` すれば `<target_dir>/fandhe/<package 名>/android/` にできるので、直したいファイルをそこから `eject/android/shell/` の同じ相対パスへコピーして編集します
     （`cargo fandhe gen --eject android/shell/...` では書き出せません。殻は `run`/`build` の入力から作るためです）。
-    コピーした `app/build.gradle.kts` の `applicationId`・`versionName` は、そのときの値のまま固定されます
+    コピーした `app/build.gradle.kts` の `applicationId`・`versionCode`・`versionName` は、そのときの値のまま固定されます
+    （`version-code`・`--version-code` も効きません）
   - 殻の `app/build.gradle.kts` は gen の出力を相対パス（`../gen/android/fandhe.gradle`）で参照するため、コピーしても target の場所に依りません
   - 重ねたファイルが殻の前提を外すと、次の動作になります
     - `app/src/main/AndroidManifest.xml` を重ねると、殻の Manifest ごと置き換わるため `application-attributes` が効きません
@@ -313,7 +315,8 @@ Android は次のとおりです。
 
 - 手順は `build --os android --release` と同じ（上の「Android」）で、殻に Gradle Play Publisher（`com.github.triplet.play`、
   版は `scripts/android/versions.env` の `GPP_VERSION`）と `play { }` の設定を足し、`:app:bundleRelease` のあとに
-  `:app:publishReleaseBundle` を実行します。送り先は `internal`、`versionCode` は Play にある最大 + 1（`ResolutionStrategy.AUTO`）です
+  `:app:publishReleaseBundle` を実行します。送り先は `internal`、`versionCode` は殻の値と Play にある最大 + 1 の大きい方です
+  （`ResolutionStrategy.AUTO` は殻の値が Play の最大以下のときだけ最大 + 1 に替えます）。submit は `--version-code` を受け取りません
 - プラグインは submit の殻にだけ足します（`Options::publish`）。run・build はプラグインを取りに行きません
 - 前提は release の build の検査に、`FANDHE_ANDROID_PLAY_CREDENTIALS` が非空で通常ファイルを指すことを足します。
   パスは keystore と同じく絶対パスにして Gradle へ環境変数で渡し、殻には書きません
@@ -326,6 +329,6 @@ Android は次のとおりです。
 - iOS 実機の端末の指定（複数台から選ぶ環境変数）・プロファイルの端末と期限の事前検査
 - macOS の実署名・entitlements の署名・notarization
 - Windows のパッケージの署名（利用者が行う）、画像の倍率別の版（`scale-200` など）（#1208）
-- `versionCode` の設定欄（重ね置きで殻の `app/build.gradle.kts` を置き換えれば上げられる）、`--eject` による殻のファイルの書き出し
+- `--eject` による殻のファイルの書き出し
 - 既存の `scripts/` を CLI 呼び出しへ寄せること
 - ストアでの受理の確認は #1214 です

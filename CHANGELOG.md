@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### Android の versionCode を指定できる（#2128）
+
+#### 追加
+
+- `[package.metadata.fandhe-app.android] version-code` と `cargo fandhe run|build --os android --version-code <N>` で、
+  殻の `versionCode` を指定できる（1〜2100000000。両方あれば `--version-code`、どちらも無ければ今までどおり 1）。
+  `submit --os android` は、この値と Play にある最大 + 1 の大きい方を付ける
+
 ### macOS のカメラ撮影で露出が合ってから撮る（#2153）
 
 #### 修正
