@@ -477,6 +477,19 @@ fn ios_shell_values_and_app_keys() {
         .starts_with("<dict>\n\t\t<key>NSAllowsLocalNetworking</key>\n\t\t<true/>"));
 }
 
+/// communication の entitlement を持つ本体は `NSUserActivityTypes` に通話かメッセージの intent を持つ（ITMS-90894）。
+#[test]
+fn communication_entitlement_comes_with_user_activity_types() {
+    let ent = &gallery()["ios/App.entitlements"];
+    assert!(ent.contains("<key>com.apple.developer.usernotifications.communication</key>"));
+    let types = plist_array(&gallery()["ios/Info.plist"], "NSUserActivityTypes");
+    assert!(
+        types.contains("<string>INStartCallIntent</string>")
+            || types.contains("<string>INSendMessageIntent</string>"),
+        "{types}"
+    );
+}
+
 #[test]
 fn ios_scene_manifest_names_the_shim_delegate() {
     // 無いと実機で起動直後に終了する。選んだ機能に関係なく出す。

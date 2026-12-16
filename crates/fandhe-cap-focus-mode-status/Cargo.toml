@@ -36,6 +36,10 @@ id = "focus-mode-status"
 frameworks = ["Intents", "UserNotifications"]
 usage-descriptions = ["NSFocusStatusUsageDescription"]
 entitlements = { "com.apple.developer.usernotifications.communication" = true }
+# communication の entitlement を持つアプリは `NSUserActivityTypes` に INStartCallIntent か INSendMessageIntent が無いと
+# 提出の検証で拒まれる（ITMS-90894）。状態を読むだけで送受信はしないため、通話の intent 1 つだけを名乗る。
+# 同じキーを別の機能・アプリの追記も書いたときは、配列の和集合（重複なし・宣言の並び順）になる（capability-declaration.md §4）。
+info-plist = { NSUserActivityTypes = ["INStartCallIntent"] }
 
 [package.metadata.fandhe.android]
 java = ["android/java"]
