@@ -115,11 +115,32 @@ func deleteBeforeCurrentAnchor() throws {
     check(got.deleted == [a.id], "working set がまだ受け取っていない削除を currentSyncAnchor から返さない: \(got.deleted)")
 }
 
+/// 書き換えは、ファイルを消した後・サブフォルダを消す前の書類にファイルを作り直さない（消えた ID は一覧に戻らない。
+/// 決まりの §3）。戻ると記録が消えた扱いのままになり、次に消えても `didDeleteItems` で返らない。
+func replaceDoesNotRevive() throws {
+    let base = tempBase()
+    defer { try? FileManager.default.removeItem(at: base) }
+    let store = Store(dir: base.appendingPathComponent(Rules.folderName, isDirectory: true))
+    let a = try store.create(name: "a.txt", from: nil)
+    let src = base.appendingPathComponent("src", isDirectory: false)
+    try Data("new".utf8).write(to: src)
+    try store.replace(a, from: src)
+    check(try Data(contentsOf: a.url) == Data("new".utf8), "書き換えが中身を置き換えない")
+    try FileManager.default.removeItem(at: a.url)
+    var gone = false
+    do { try store.replace(a, from: src) } catch { gone = (error as NSError) == (Failure.noSuchItem as NSError) }
+    check(gone, "ファイルを消した書類の書き換えが noSuchItem にならない")
+    check(try store.doc(a.id) == nil, "ファイルを消した書類を書き換えで作り直す")
+    let left = try FileManager.default.contentsOfDirectory(atPath: try store.root().path)
+    check(left == [a.id], "書き換えの一時ファイルが残る: \(left)")
+}
+
 @main
 enum Main {
     static func main() throws {
         try createDuringChanges()
         try deleteBeforeCurrentAnchor()
+        try replaceDoesNotRevive()
         let base = tempBase()
         defer { try? FileManager.default.removeItem(at: base) }
         let store = Store(dir: base.appendingPathComponent(Rules.folderName, isDirectory: true))
