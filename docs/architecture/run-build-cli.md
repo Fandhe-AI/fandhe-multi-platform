@@ -125,6 +125,8 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   gen は同じ値から作るため、食い違うのは eject した Info.plist だけです（install・launch が原因の分からない失敗になるのを防ぐ）
 - cargo へ gen の Info.plist の `MinimumOSVersion` と同じ値（17.0）を `IPHONEOS_DEPLOYMENT_TARGET` で渡します。
   cargo の `[env]` は依存先から引き継がれず、無いと rustc の既定の最小 OS でリンクされて Info.plist と食い違うためです（Swift 薄層を持つ機能は止まります）
+- `--release` は `cargo rustc` の追加引数 `-C strip=symbols` で実行体の記号表を除きます（Xcode の release の既定と同じ。実機も同じ）。
+  最後のリンクにだけ効くため、依存は作り直しません。debuginfo は元から無いため、クラッシュの記号を読むときは debug で作ります
 - entitlements（gen の `ios/App.entitlements`）は署名に入れず、実行体の `__TEXT,__entitlements` に埋めます（Xcode のシミュレータ向けと同じ形）。
   ad-hoc 署名に HealthKit などの制限付きの entitlements を入れると、シミュレータが起動を拒否します（SBMainWorkspace の拒否）。
   埋め込みは最終の bin のリンクだけに要るため `cargo rustc` の追加引数（`-C link-arg=-Xlinker -C link-arg=-sectcreate …`）で渡し、依存は作り直しません。

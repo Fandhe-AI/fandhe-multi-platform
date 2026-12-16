@@ -2901,6 +2901,26 @@ fn entitlements_path_changes_with_its_content() {
         .any(|o| matches!(o, Op::Reset { dir, .. } if dir.ends_with("entitlements"))));
 }
 
+/// release は最後のリンクで記号表を除く（`--` の後ろ。entitlements の有無どちらでも 1 つの `--` に続ける）。
+#[test]
+fn ios_release_strips_symbols_at_final_link() {
+    let strip = ["-C".to_string(), "strip=symbols".to_string()];
+    let app = gallery(Os::Ios);
+    let mut bare = app.clone();
+    bare.apple_gen
+        .as_mut()
+        .expect("生成済み")
+        .remove("ios/App.entitlements");
+    for a in [&app, &bare] {
+        let ops = prepare(a, &opts(Action::Build, Os::Ios, true), &ienv()).expect("通る");
+        let args = &spawns(&ops)[0].args;
+        assert!(args.ends_with(&strip), "{args:?}");
+        assert_eq!(args.iter().filter(|x| *x == "--").count(), 1, "{args:?}");
+        let ops = prepare(a, &opts(Action::Build, Os::Ios, false), &ienv()).expect("通る");
+        assert!(!spawns(&ops)[0].args.contains(&strip[1]));
+    }
+}
+
 #[test]
 fn ios_requires_gen_output_bundle_id_and_one_bin() {
     let mut app = gallery(Os::Ios);

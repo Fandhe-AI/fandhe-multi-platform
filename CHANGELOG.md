@@ -13,6 +13,14 @@
 
 ## [Unreleased]
 
+### iOS の release で実行体の記号表を除く（#2163）
+
+#### 変更
+
+- `cargo fandhe run|build --os ios --release`（`--device` も）が、実行体の記号表を除く（`-C strip=symbols`）。
+  Xcode の release の既定と同じで、比較用のアプリで `.app` が 2 MB ほど縮む。
+  クラッシュの記録で関数名を読みたいときは、`--release` を付けずに作る
+
 ### Android の release で使われない Java のコードを消す（#2163）
 
 #### 変更

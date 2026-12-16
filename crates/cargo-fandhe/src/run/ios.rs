@@ -1218,6 +1218,14 @@ pub(super) fn prepare(
             args.extend(["-C".into(), format!("link-arg={a}")]);
         }
     }
+    // release は実行体の記号表を除く（Xcode の release の既定と同じ。`.app` が 2 MB ほど縮む）。
+    // `cargo rustc` の `--` の後ろは最後のリンクにだけ効くため、依存は作り直さない。
+    if opts.release {
+        if !args.iter().any(|a| a == "--") {
+            args.push("--".into());
+        }
+        args.extend(["-C".into(), "strip=symbols".into()]);
+    }
     ops.push(Op::Spawn(Step {
         stage: "cargo",
         program: env.cargo.clone(),
