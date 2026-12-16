@@ -481,7 +481,7 @@ debug = "line-tables-only"
 [profile.test]
 debug = 1
 
-# Issue #2162: winit 0.30.13 を取り込み、iOS の起動で Resumed を didFinishLaunching の直後に出す修正を当てる
+# Issue #2162: winit 0.30.13 を取り込み、iOS で Resumed を scene の活性化より前（前面へ出る時点）に出す修正を当てる
 # （理由・外し方は third_party/winit/FANDHE.md）。[patch] はこの workspace のビルドにだけ効き、
 # crates.io・git から fandhe を使う外のアプリには届かない。
 [patch.crates-io]

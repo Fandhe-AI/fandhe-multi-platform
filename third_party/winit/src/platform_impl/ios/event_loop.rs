@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
 use std::marker::PhantomData;
@@ -34,6 +35,13 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
 use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
 use super::notification_center::create_observer;
 use super::{app_state, monitor, MonitorHandle};
+
+thread_local! {
+    // fandhe: `Resumed` を出してから `Suspended` を出すまでの間なら true。`Resumed` を
+    // willEnterForeground と didBecomeActive の両方から出すため、二重に出さないよう持つ。
+    // 通知は main thread でしか来ない。
+    static RESUMED: Cell<bool> = const { Cell::new(false) };
+}
 
 #[derive(Debug)]
 pub struct ActiveEventLoop {
@@ -191,7 +199,9 @@ impl<T: 'static> EventLoop<T> {
             // `applicationDidBecomeActive:`
             unsafe { UIApplicationDidBecomeActiveNotification },
             move |_| {
-                app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Resumed));
+                if !RESUMED.replace(true) {
+                    app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Resumed));
+                }
             },
         );
         let _will_resign_active_observer = create_observer(
@@ -199,6 +209,7 @@ impl<T: 'static> EventLoop<T> {
             // `applicationWillResignActive:`
             unsafe { UIApplicationWillResignActiveNotification },
             move |_| {
+                RESUMED.set(false);
                 app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended));
             },
         );
@@ -214,6 +225,12 @@ impl<T: 'static> EventLoop<T> {
                 // documented to be `UIApplication`.
                 let app: Retained<UIApplication> = unsafe { Retained::cast(app) };
                 send_occluded_event_for_all_windows(&app, false);
+                // fandhe: 前面へ出る時点で `Resumed` を出す。scene 型のアプリでは起動時にも
+                // didFinishLaunching の直後に来るため、eframe などが `Resumed` で作る窓と描画面を
+                // scene の活性化（didBecomeActive）まで待たずに作れる。背面での起動では来ない。
+                if !RESUMED.replace(true) {
+                    app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Resumed));
+                }
             },
         );
         let _did_enter_background_observer = create_observer(
@@ -228,6 +245,14 @@ impl<T: 'static> EventLoop<T> {
                 // documented to be `UIApplication`.
                 let app: Retained<UIApplication> = unsafe { Retained::cast(app) };
                 send_occluded_event_for_all_windows(&app, true);
+                // fandhe: 活性化しないまま背面へ戻ったとき（willResignActive が来ない）、
+                // willEnterForeground で出した `Resumed` を閉じる。
+                if RESUMED.replace(false) {
+                    app_state::handle_nonuser_event(
+                        mtm,
+                        EventWrapper::StaticEvent(Event::Suspended),
+                    );
+                }
             },
         );
         let _will_terminate_observer = create_observer(
