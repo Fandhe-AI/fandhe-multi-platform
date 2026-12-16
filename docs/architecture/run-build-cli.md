@@ -58,8 +58,10 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   `onDestroy` で終了の入口を呼ぶ、だけ）・
   Manifest（`application` の属性だけ。MainActivity の宣言・LAUNCHER・権限は gen の Manifest を overlay で重ねる）・
   テーマ（`FandheAppTheme`）・アプリ名（`fandhe_app_name`。アプリの `res` と衝突しないよう接頭辞を付けています）・
-  release の R8 の規則（`app/proguard-rules.pro`。`Log.d`・`Log.v` の呼び出しを消すだけで、クラスの削除・名前の変更はしません。
-  GameTextInput が入力欄の文字列をこの 2 つで logcat へ出すためです。`platforms/android` と同じ内容）。
+  release の R8 の規則（`app/proguard-rules.pro`。使われないクラス・メソッドを消し、`Log.d`・`Log.v` の呼び出しも消します。
+  JNI が名前で引く `com.fandhe.platform`・GameActivity は残し、名前は変えません。
+  R8 は互換モード（`gradle.properties` の `android.enableR8.fullMode=false`）で、依存が反射で作るクラスのコンストラクタを残します。
+  `Log` は GameTextInput が入力欄の文字列をこの 2 つで logcat へ出すためです。`platforms/android` と同じ内容）。
   AGP・compileSdk・minSdk・targetSdk・build-tools は `platforms/android` と `scripts/android/versions.env` に揃えます
   （`tests/run.rs` が突き合わせます）。
   GameActivity の版は gen の `fandhe.gradle`

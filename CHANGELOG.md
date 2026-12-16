@@ -13,6 +13,19 @@
 
 ## [Unreleased]
 
+### Android の release で使われない Java のコードを消す（#2163）
+
+#### 変更
+
+- `cargo fandhe run|build --os android --release` の殻の R8 が、使われないクラス・メソッドを消す
+  （比較用のアプリで `classes.dex` が 5.5 MB から 0.9 MB）。名前は変えない。R8 は互換モードで動かす。
+  JNI が名前で引く `com.fandhe.platform`・GameActivity（`com.google.androidgamesdk`）は丸ごと残す
+
+#### 移行手順
+
+1. 重ね置き（`eject/android/shell/`）で `com.fandhe.platform` の外に Java を足し、
+   それを JNI・反射だけから呼ぶアプリは、そのクラスを `-keep` する規則を殻の `app/proguard-rules.pro` へ足す
+
 ### iOS の集中モードの状態で Info.plist に NSUserActivityTypes を出す（#2139）
 
 #### 修正

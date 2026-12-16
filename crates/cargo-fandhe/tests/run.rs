@@ -1850,7 +1850,7 @@ fn android_shell_versions_match_versions_env_and_platforms_android() {
     assert!(pa.contains("arm64-v8a,armeabi-v7a,x86_64"));
 }
 
-/// release は R8 で Log.d・Log.v を消す（GameTextInput が入力欄の文字列を出すため、#2003）。
+/// release は R8 で縮小し、Log.d・Log.v を消す（GameTextInput が入力欄の文字列を出すため、#2003）。
 /// 生成する殻とカタログの殻が同じ規則を使う。
 #[test]
 fn release_strips_debug_logs_in_both_shells() {
@@ -1864,8 +1864,25 @@ fn release_strips_debug_logs_in_both_shells() {
     assert_eq!(rules, read("platforms/android/app/proguard-rules.pro"));
     let strip = "-assumenosideeffects class android.util.Log {\n    public static int d(...);\n    public static int v(...);\n}";
     assert!(rules.contains(strip), "{rules}");
-    // 名前を変えず何も消さない（JNI が名前で引く）。
-    assert!(rules.contains("-keep class ** { *; }\n") && rules.contains("-dontobfuscate\n"));
+    // JNI が名前で引く先は消さず、名前も変えない。ほかは縮小する（全部を残す規則に戻さない）。
+    for keep in [
+        "-keep class com.fandhe.platform.** { *; }\n",
+        "-keep class com.google.androidgamesdk.** { *; }\n",
+        "-dontobfuscate\n",
+    ] {
+        assert!(rules.contains(keep), "{keep}");
+    }
+    assert!(!rules.contains("-keep class ** "), "{rules}");
+    // full モードは依存が反射で作るクラスの引数なしコンストラクタを消すため、互換モードで動かす。
+    for props in [
+        written(&ops, "gradle.properties", &sh).to_string(),
+        read("platforms/android/gradle.properties"),
+    ] {
+        assert!(
+            props.contains("android.enableR8.fullMode=false\n"),
+            "{props}"
+        );
+    }
     for gradle in [
         written(&ops, "app/build.gradle.kts", &sh).to_string(),
         read("platforms/android/app/build.gradle.kts"),
