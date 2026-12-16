@@ -1,3 +1,16 @@
+---
+paths:
+  - "*.rs"
+  - "**/*.rs"
+  - "Cargo.toml"
+  - "**/Cargo.toml"
+  - "Cargo.lock"
+  - "**/Cargo.lock"
+  - "rust-toolchain.toml"
+  - "clippy.toml"
+  - "rustfmt.toml"
+---
+
 # Rust コーディング規約
 
 ## 安全性（本リポジトリの設計思想の中核）
