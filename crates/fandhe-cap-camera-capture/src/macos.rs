@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(inbox.close(), [1, 2]);
     }
 
-    /// 明るさが変わり続けても、映像が 1 枚も届かなくても、上限が来たら 1 度だけ撮る。
+    /// 明るさが変わり続けても、映像が 1 枚も届かなくても、途中で途絶えても、上限が来たら 1 度だけ撮る。
     #[test]
     fn photo_is_taken_at_the_limit_even_if_never_settled() {
         let (tx, rx) = channel();
@@ -392,6 +392,12 @@ mod tests {
 
         let (tx, rx) = channel();
         let id = inbox.open(tx);
+        inbox.expire(id);
+        assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
+
+        let (tx, rx) = channel();
+        let id = inbox.open(tx);
+        frames(&mut inbox, id, start, &[(0, 16), (40, 82), (190, 89)]);
         inbox.expire(id);
         assert!(matches!(rx.try_recv(), Ok(Event::Done(Ok(())))));
     }
