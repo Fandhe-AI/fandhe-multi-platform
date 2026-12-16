@@ -179,7 +179,10 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   `<application-identifier の接頭辞>.<bundle-id>` 1 つで署名します（Xcode と同じ既定のグループ）。宣言があれば宣言の値で、
   値の `$(AppIdentifierPrefix)` も置き換えます
   例外として、iCloud（`com.apple.developer.icloud-services`）を宣言したときは CloudKit の環境
-  （`com.apple.developer.icloud-container-environment`）をプロファイルの値のまま残します（App Store 用での値を確かめられていないため）
+  （`com.apple.developer.icloud-container-environment`）を、プロファイルの候補の配列でなく文字列 1 つで署名に入れます。
+  開発用のプロファイル（`get-task-allow` が true）なら `Development`、ほか（App Store・Ad Hoc）は `Production` です
+  （`xcodebuild -help` の `iCloudContainerEnvironment` の既定と同じ）。配列のまま署名すると、CloudKit がコンテナを作るときに
+  例外を投げてアプリが落ちます（CloudKit 内の dispatch のブロックで投げられるため、アプリ側の `@try` では受けられません）
 - プロファイルは `.app` の `embedded.mobileprovision` として同梱します。プロファイルに端末が含まれるか・期限切れかは見ません（`devicectl` の install が止めます）
 - run は `xcrun devicectl list devices` のうち、ペアリング済みで到達できる iOS の実機（シミュレータを除く）がちょうど 1 台のときだけ進みます。
   0 台・複数台なら止めます（端末の名前・識別子は出しません）。一覧は一時ファイルに JSON で出して読み、読んだら消します

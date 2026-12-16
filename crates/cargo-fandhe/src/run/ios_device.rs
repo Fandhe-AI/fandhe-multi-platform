@@ -354,6 +354,13 @@ pub fn device_entitlements(
         .unwrap_or_default();
     // 宣言に無いキーは、前の空白ごと項目を外す。
     let icloud = declared.iter().any(|k| k == ICLOUD_SERVICES);
+    // 開発用のプロファイルだけが `get-task-allow` を true にする（開発証明書としか組めない）。
+    let development = top
+        .entries
+        .iter()
+        .find(|e| e.key == "get-task-allow")
+        .and_then(|e| e.span.clone())
+        .is_some_and(|v| ents[v].trim() == "<true/>");
     for e in &top.entries {
         let keep = PROFILE_KEYS.contains(&e.key.as_str())
             || declared.contains(&e.key)
@@ -370,6 +377,16 @@ pub fn device_entitlements(
                 v.clone(),
                 format!("<array>\n\t\t\t<string>{id}</string>\n\t\t</array>"),
             ));
+        }
+        if let (ICLOUD_ENV, true, false, Some(v)) =
+            (e.key.as_str(), icloud, declared.contains(&e.key), &e.span)
+        {
+            let env = if development {
+                "Development"
+            } else {
+                "Production"
+            };
+            edits.push((v.clone(), format!("<string>{env}</string>")));
         }
     }
     if let Some(w) = wanted {
@@ -445,8 +462,10 @@ const PROFILE_KEYS: [&str; 5] = [
 const KEYCHAIN_GROUPS: &str = "keychain-access-groups";
 const APP_GROUPS: &str = "com.apple.security.application-groups";
 const ICLOUD_SERVICES: &str = "com.apple.developer.icloud-services";
-/// CloudKit の環境。iCloud を宣言したときだけ、宣言が無くてもプロファイルの値のまま残す。
-/// Xcode は署名の種類（開発・配布）で値を書くが、App Store 用でどの値になるかを一次資料で確かめられていないため。
+/// CloudKit の環境。iCloud を宣言したときだけ、宣言が無くても署名に入れる。値は文字列 1 つで、
+/// 開発用のプロファイルなら `Development`、ほか（App Store・Ad Hoc）は `Production`（`xcodebuild -help` の
+/// `iCloudContainerEnvironment` の既定と同じ）。プロファイルの候補の配列のまま署名すると、CloudKit が
+/// コンテナを作るときに例外を投げてアプリが落ちる（dispatch のブロック内のため呼び出し側で受けられない）。
 const ICLOUD_ENV: &str = "com.apple.developer.icloud-container-environment";
 const APPATTEST_ENV: &str = "com.apple.developer.devicecheck.appattest-environment";
 const APS_ENV: &str = "aps-environment";

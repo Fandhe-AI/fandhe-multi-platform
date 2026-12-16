@@ -4315,15 +4315,28 @@ fn device_entitlements_drop_undeclared_keys() {
         assert!(!out.contains(k), "{k}: {out}");
     }
     assert!(base.iter().all(|k| out.contains(k)), "{out}");
-    // CloudKit の環境は、iCloud を宣言したときだけプロファイルの値のまま残す。
+    // CloudKit の環境は iCloud を宣言したときだけ入れ、プロファイルの候補の配列でなく文字列 1 つにする
+    // （配列のまま署名すると CloudKit がコンテナを作るときに落ちる）。開発用は Development、配布用は Production。
     let env = "\t\t<key>com.apple.developer.icloud-container-environment</key>\n\t\t<array>\n\t\t\t<string>Development</string>\n\t\t\t<string>Production</string>\n\t\t</array>\n";
     let icloud = "\t\t<key>com.apple.developer.icloud-services</key>\n\t\t<string>*</string>\n";
     let profile = profile_plist("T.*", &format!("{env}{icloud}"));
     let out = device_entitlements(&profile, b, None).expect("通る");
     assert!(!out.contains("icloud"), "{out}");
     let wanted = "<plist><dict><key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array></dict></plist>";
+    let key = "<key>com.apple.developer.icloud-container-environment</key>\n\t\t";
     let out = device_entitlements(&profile, b, Some(wanted)).expect("通る");
-    assert!(out.contains(env.trim_end()), "{out}");
+    assert!(
+        out.contains(&format!("{key}<string>Development</string>\n"))
+            && !out.contains("Production"),
+        "{out}"
+    );
+    let dist = profile.replace("<true/>", "<false/>");
+    let out = device_entitlements(&dist, b, Some(wanted)).expect("通る");
+    assert!(
+        out.contains(&format!("{key}<string>Production</string>\n"))
+            && !out.contains("Development"),
+        "{out}"
+    );
     // push の環境も、宣言の値をプロファイルが許さなければプロファイルの 1 つの値にする。
     let aps = "\t\t<key>aps-environment</key>\n\t\t<string>production</string>\n";
     let wanted =
