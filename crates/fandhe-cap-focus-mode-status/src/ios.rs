@@ -2,6 +2,8 @@
 //! `unsafe extern "C"` で呼び、許可の要求をプロセス全体で一度だけ出す（`contract.rs` の「許可」）。
 //!
 //! - 前提: Communication Notifications の entitlement を宣言（`Cargo.toml`）から生成側が載せる
+//! - 前提: 集中モードと通知の両方の許可が要る（Apple のサンプル「Handling Communication Notifications and
+//!   Focus Status Updates」の `requestFocusStatus` の注記）。欠けたまま OS が返す `false` は「オフ」にしない
 //! - 判断は [`read_with`] に閉じ、OS に触れない部分を host の試験で確かめる
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,19 +11,31 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::contract::focus_from_code;
 use crate::error::FocusModeStatusError;
 
-/// `.m` の snapshot が返す「未決定で応答前」。ほかの値は [`focus_from_code`] で写す。
+/// `.m` が返す「未決定で応答前」。ほかの値は [`focus_from_code`] で写す。
 const NOT_DETERMINED: i32 = -5;
+/// `.m` が返す「拒否・制限」。
+const DENIED: i32 = -3;
+/// `.m` の notifications が返す「通知の許可あり」。
+const NOTIFY_ALLOWED: i32 = 0;
 
-/// snapshot の値と要求済みの印から結果を決める。未決定なら最初の 1 回だけ `request` を呼ぶ。
+/// 集中モードの値（`snapshot`）と通知の許可（`notify`）から結果を決める。
 ///
-/// - 戻り値: 未決定のあいだは `AwaitingPermission`。それ以外は [`focus_from_code`] の写し
-/// - 前提: `requested` はプロセス全体で 1 つ（画面を離れて戻っても同じ印を見る）
+/// - 戻り値: どちらかが拒否なら `PermissionDenied`、どちらかが未決定なら `AwaitingPermission`、
+///   通知の許可が読めなければ `Internal`。両方の許可がそろったときだけ [`focus_from_code`] の写し
+/// - 未決定なら最初の 1 回だけ `request` を呼ぶ。`requested` はプロセス全体で 1 つ（戻っても同じ印を見る）
 fn read_with(
     snapshot: i32,
+    notify: i32,
     requested: &AtomicBool,
     request: impl FnOnce(),
 ) -> Result<bool, FocusModeStatusError> {
-    if snapshot != NOT_DETERMINED {
+    if snapshot == DENIED || notify == DENIED {
+        return Err(FocusModeStatusError::PermissionDenied);
+    }
+    if snapshot != NOT_DETERMINED && notify != NOT_DETERMINED {
+        if notify != NOTIFY_ALLOWED {
+            return Err(FocusModeStatusError::Internal);
+        }
         return focus_from_code(snapshot);
     }
     if requested
@@ -48,10 +62,11 @@ mod imp {
     static REQUESTED: AtomicBool = AtomicBool::new(false);
 
     // SAFETY: `ios/fandhe_ios_focus_mode_status.m`（`build.rs` が iOS 分岐でコンパイルする）が定義する C ABI。
-    // どちらも引数を取らない。契約は `.m` のコメント。
+    // どれも引数を取らない。契約は `.m` のコメント。
     #[allow(unsafe_code)]
     unsafe extern "C" {
         fn fandhe_ios_focus_mode_status_snapshot() -> i32;
+        fn fandhe_ios_focus_mode_status_notifications() -> i32;
         fn fandhe_ios_focus_mode_status_request();
     }
 
@@ -63,8 +78,10 @@ mod imp {
         fn read(&self) -> Result<bool, FocusModeStatusError> {
             // SAFETY: 引数なしの C 関数。`.m` はポインタを受け取らず、static の状態と OS の API だけを触る。
             let snapshot = unsafe { fandhe_ios_focus_mode_status_snapshot() };
+            // SAFETY: 同上。通知の許可の読み直しは非同期で、待たずに戻る。
+            let notify = unsafe { fandhe_ios_focus_mode_status_notifications() };
             // SAFETY: 同上。要求は非同期で、待たずに戻る。
-            read_with(snapshot, &REQUESTED, || unsafe {
+            read_with(snapshot, notify, &REQUESTED, || unsafe {
                 fandhe_ios_focus_mode_status_request()
             })
         }
@@ -77,12 +94,56 @@ mod tests {
 
     use super::*;
 
+    /// 通知の許可がある場合の読み取り。
     fn read(
         snapshot: i32,
         requested: &AtomicBool,
         calls: &Cell<u32>,
     ) -> Result<bool, FocusModeStatusError> {
-        read_with(snapshot, requested, || calls.set(calls.get() + 1))
+        read_notify(snapshot, NOTIFY_ALLOWED, requested, calls)
+    }
+
+    fn read_notify(
+        snapshot: i32,
+        notify: i32,
+        requested: &AtomicBool,
+        calls: &Cell<u32>,
+    ) -> Result<bool, FocusModeStatusError> {
+        read_with(snapshot, notify, requested, || calls.set(calls.get() + 1))
+    }
+
+    #[test]
+    fn focus_is_not_off_until_notifications_are_allowed() {
+        // 集中モードだけ許可済みでも、通知の許可が未決定なら OS の false を「オフ」にせず要求を出す。
+        let requested = AtomicBool::new(false);
+        let calls = Cell::new(0);
+        for snapshot in [0, 1] {
+            assert_eq!(
+                read_notify(snapshot, NOT_DETERMINED, &requested, &calls),
+                Err(FocusModeStatusError::AwaitingPermission)
+            );
+        }
+        assert_eq!(calls.get(), 1);
+        // 通知の拒否は拒否、応答後も未決定は失敗。どちらも「オフ」にしない。
+        assert_eq!(
+            read_notify(0, DENIED, &requested, &calls),
+            Err(FocusModeStatusError::PermissionDenied)
+        );
+        assert_eq!(
+            read_notify(0, -1, &requested, &calls),
+            Err(FocusModeStatusError::Internal)
+        );
+        // 集中モードの拒否は通知の状態より先に見る。
+        assert_eq!(
+            read_notify(DENIED, NOT_DETERMINED, &requested, &calls),
+            Err(FocusModeStatusError::PermissionDenied)
+        );
+        assert_eq!(
+            read_notify(0, NOTIFY_ALLOWED, &requested, &calls),
+            Ok(false)
+        );
+        assert_eq!(read_notify(1, NOTIFY_ALLOWED, &requested, &calls), Ok(true));
+        assert_eq!(calls.get(), 1);
     }
 
     #[test]
