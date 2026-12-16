@@ -166,6 +166,34 @@ static void fandhe_post_activity(NSUserActivity *activity) {
 }
 @end
 
+// 起動を早める合図。application ロールの scene の最初の willEnterForeground で `callback` を 1 回だけ
+// main thread から同期に呼び、購読を外す（2 回目以降の登録は無視）。使い方は `fandhe-render-egui/src/ios_start.rs`。
+// willEnterForeground は前面へ出るときだけ来るので、通知・BGTask による背面での起動では呼ばれない。
+// 本物の通知を受けるだけなので、端末機能の observer には影響しない。
+void fandhe_ios_scene_on_first_foreground(void (*callback)(void)) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    __block id token = nil;
+    token = [[NSNotificationCenter defaultCenter]
+        addObserverForName:UISceneWillEnterForegroundNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification *note) {
+                  @autoreleasepool {
+                    UIScene *scene = note.object;
+                    if (token == nil || ![scene isKindOfClass:[UIWindowScene class]] ||
+                        ![scene.session.role
+                            isEqualToString:UIWindowSceneSessionRoleApplication]) {
+                      return;
+                    }
+                    [[NSNotificationCenter defaultCenter] removeObserver:token];
+                    token = nil;
+                    callback();
+                  }
+                }];
+  });
+}
+
 // リンク用アンカー（Rust から参照してクラスの dead strip を防ぐ）。
 // winit は scene 接続より後（`resumed`）に window を作って `makeKeyAndVisible` するため、window が
 // 可視・key になった通知で scene 未接続なら付け直す。観測は 1 回だけ登録する。

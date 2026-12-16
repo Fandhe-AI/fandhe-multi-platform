@@ -30,11 +30,19 @@ mod ios_scene {
     unsafe extern "C" {
         /// `ios/fandhe_ios_scene.m`（`build.rs` が iOS で常にコンパイル）が定義する引数なしの C 関数。
         fn fandhe_ios_scene_install();
+        /// 同じファイルが定義する。`callback` を保持し、最初の willEnterForeground で 1 回だけ呼ぶ。
+        fn fandhe_ios_scene_on_first_foreground(callback: extern "C" fn());
     }
 
     pub(super) fn install() {
         // SAFETY: 引数・戻り値なしの C 関数。前提条件はなく、冪等で副作用は通知の購読登録だけ。
         unsafe { fandhe_ios_scene_install() }
+    }
+
+    pub(super) fn on_first_foreground(callback: extern "C" fn()) {
+        // SAFETY: 渡すのは 'static な関数ポインタだけで、ObjC 側は呼ぶまで保持するだけ。
+        // 2 回目以降の登録は無視される（dispatch_once）。
+        unsafe { fandhe_ios_scene_on_first_foreground(callback) }
     }
 }
 
@@ -45,6 +53,16 @@ mod ios_scene {
 #[cfg(target_os = "ios")]
 pub fn ios_scene_install() {
     ios_scene::install();
+}
+
+/// application ロールの scene が最初に前面へ出るとき（willEnterForeground）に `callback` を 1 回だけ呼ぶ。
+///
+/// 背面での起動（通知・BGTask）では呼ばれない。`callback` は main thread で同期に呼ばれる。
+/// 最初の登録だけが効き、2 回目以降は無視される。`UIApplicationMain` より前に呼ぶ。
+/// レンダラの起動関数（`run_ios`）が最初の描画を早めるのに使う（Issue #2162）。
+#[cfg(target_os = "ios")]
+pub fn ios_scene_on_first_foreground(callback: extern "C" fn()) {
+    ios_scene::on_first_foreground(callback);
 }
 
 #[cfg(feature = "build")]

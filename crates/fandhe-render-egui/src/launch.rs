@@ -31,7 +31,7 @@ pub trait EguiApp {
 pub struct LaunchError(String);
 
 impl LaunchError {
-    fn from_debug(err: impl std::fmt::Debug) -> Self {
+    pub(crate) fn from_debug(err: impl std::fmt::Debug) -> Self {
         Self(format!("{err:?}"))
     }
 }
@@ -92,7 +92,7 @@ impl eframe::App for Adapter {
 }
 
 /// `build` を eframe の `AppCreator` へ包む。
-fn creator<F>(build: F) -> eframe::AppCreator<'static>
+pub(crate) fn creator<F>(build: F) -> eframe::AppCreator<'static>
 where
     F: FnOnce(&LaunchContext<'_>) -> Box<dyn EguiApp> + 'static,
 {
@@ -131,6 +131,7 @@ where
 /// 起動前に UIScene 化シムを有効にする。Info.plist の `UIApplicationSceneManifest` が名指す
 /// `FandheSceneDelegate` をリンクに残し、winit の window を scene へ付ける。
 /// 呼び出し元（gen の出力で組んだアプリを含む）が個別に呼ばなくてよいよう、起動関数の側に置く。
+/// 最初の描画を scene の活性化まで待たせないよう、eframe を `crate::ios_start` で包んで走らせる。
 #[cfg(target_os = "ios")]
 pub fn run_ios<F>(title: &str, build: F) -> Result<(), LaunchError>
 where
@@ -153,7 +154,7 @@ where
         },
         ..Default::default()
     };
-    eframe::run_native(title, native_options, creator(build)).map_err(LaunchError::from_debug)
+    crate::ios_start::run(title, native_options, build)
 }
 
 /// Android で使うバックエンド。REQ-1 は「Android = Vulkan」を要求する。
