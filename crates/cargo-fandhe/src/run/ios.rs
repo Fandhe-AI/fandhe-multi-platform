@@ -47,7 +47,8 @@ pub const RELEASE_DEFAULTS: [(&str, &str, &str); 2] = [
 
 /// TOML の本文（`Cargo.toml`・`.cargo/config.toml`）の `[profile.release]` に書かれた [`RELEASE_DEFAULTS`] の鍵。
 /// 表の見出し・ドットの鍵・インラインの表（`profile.release = { lto = true }`）を見る。
-// ponytail: 行ごとに読む簡易版。複数行の文字列・配列の中の行も鍵として読み、拾いすぎる（既定を入れない側へ倒れる）。
+/// `profile = { … }` のインラインの表は `release` の表の中だけを見る（`dev = { lto = false }` で既定を消さない）。
+// 注: 行ごとに読む簡易版。複数行の文字列・配列の中の行も鍵として読み、拾いすぎる（既定を入れない側へ倒れる）。
 pub fn release_profile_keys(body: &str) -> BTreeSet<&'static str> {
     let norm = |s: &str| -> String {
         s.chars()
@@ -69,15 +70,41 @@ pub fn release_profile_keys(body: &str) -> BTreeSet<&'static str> {
             t => format!("{t}.{}", norm(k)),
         };
         let v = norm(v);
+        let inline = match path.as_str() {
+            "profile.release" => v.as_str(),
+            "profile" => release_table(&v),
+            _ => "",
+        };
         for (key, ..) in RELEASE_DEFAULTS {
-            let inline = matches!(path.as_str(), "profile.release" | "profile")
-                && v.contains(&format!("{key}="));
-            if inline || path == format!("profile.release.{key}") {
+            if inline.contains(&format!("{key}=")) || path == format!("profile.release.{key}") {
                 found.insert(key);
             }
         }
     }
     found
+}
+
+/// 空白を除いた `profile` のインラインの表（`{dev={…},release={…}}`）から `release` の表（`{…}`）を切り出す。
+/// 無ければ空。閉じ括弧が足りなければ行の終わりまで（拾いすぎる側）。
+fn release_table(v: &str) -> &str {
+    let Some(i) = ["{release={", ",release={"]
+        .iter()
+        .find_map(|p| v.find(p).map(|i| i + p.len() - 1))
+    else {
+        return "";
+    };
+    let mut depth = 0;
+    for (j, c) in v[i..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => continue,
+        }
+        if depth == 0 {
+            return &v[i..=i + j];
+        }
+    }
+    &v[i..]
 }
 
 /// 起動中の iOS シミュレータ 1 台。
@@ -1558,6 +1585,16 @@ mod tests {
                 vec!["codegen-units", "lto"],
             ),
             ("profile.release = { \"lto\" = 'off' }\n", vec!["lto"]),
+            // #2187: インラインの表の dev の鍵で release の既定を消さない。
+            ("profile = { dev = { lto = false } }\n", vec![]),
+            (
+                "profile = { dev = { lto = false }, release = { codegen-units = 4 } }\n",
+                vec!["codegen-units"],
+            ),
+            (
+                "profile = { release = { lto = true }, dev = { codegen-units = 1 } }\n",
+                vec!["lto"],
+            ),
             ("[profile.release]\nopt-level = 3\n# lto = true\n", vec![]),
             ("[profile.dev]\nlto = true\ncodegen-units = 1\n", vec![]),
             ("[profile.release.package.foo]\ncodegen-units = 1\n", vec![]),
