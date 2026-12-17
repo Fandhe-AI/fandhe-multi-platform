@@ -40,10 +40,11 @@
 
 | 来たもの | まだ呼んでいない | もう呼んだ |
 | --- | --- | --- |
-| 合図の `user_event` | `resumed` を先に呼び、それから eframe へ渡す | eframe へ渡すだけ |
-| OS の `resumed` | eframe へ渡す | eframe へ渡す（2 回目。eframe 0.33 の iOS では再描画の要求だけ） |
+| 合図の `user_event` | `resumed` を先に呼び、それから eframe へ渡す。「もう呼んだ」へ移る | eframe へ渡すだけ |
+| OS の `resumed` | eframe へ渡す。「もう呼んだ」へ移る | eframe へ渡す（2 回目。eframe 0.33 の iOS では再描画の要求だけ） |
 | ほかのイベント | eframe へ渡す | eframe へ渡す |
 
+- 「もう呼んだ」から戻る遷移はありません。OS の `resumed` が合図より先に来たら、後の合図で `resumed` を送り直しません
 - 早めるのは起動の 1 回だけです。復帰（2 回目以降の willEnterForeground）では早めません
 - 最初の `resumed` より前に届く `UserEvent` は合図だけです。eframe は再描画の送り口を `resumed` の中で作ります
 - `about_to_wait` から `resumed` を呼びません（1 章の assert）
