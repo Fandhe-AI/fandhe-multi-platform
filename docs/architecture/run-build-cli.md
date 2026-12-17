@@ -129,6 +129,11 @@ cargo fandhe run|build [--os macos|windows|linux|web|android|ios] [--release] [-
   cargo の `[env]` は依存先から引き継がれず、無いと rustc の既定の最小 OS でリンクされて Info.plist と食い違うためです（Swift 薄層を持つ機能は止まります）
 - `--release` は `cargo rustc` の追加引数 `-C strip=symbols` で実行体の記号表を除きます（Xcode の release の既定と同じ。実機も同じ）。
   最後のリンクにだけ効くため、依存は作り直しません。debuginfo は元から無いため、クラッシュの記号を読むときは debug で作ります
+- `--release` は cargo へ `CARGO_PROFILE_RELEASE_LTO=fat`・`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` を渡し、
+  実行体を小さくします（実機も `submit` も同じ。`benchmarks/fandhe-app` で実行体 13.19 → 11.31 MB、冷えた組み立て 42 → 62 秒）。
+  環境変数は `Cargo.toml` の profile より強いため、利用者が決めた鍵は渡しません。見る所は cargo が profile を読む所と同じで、
+  ワークスペースの root の `Cargo.toml`、カレントから上と `$CARGO_HOME` の `.cargo/config.toml`、既に設定された同じ環境変数です。
+  `Cargo.toml` は書き換えません。Android・デスクトップ・Web には渡しません
 - entitlements（gen の `ios/App.entitlements`）は署名に入れず、実行体の `__TEXT,__entitlements` に埋めます（Xcode のシミュレータ向けと同じ形）。
   ad-hoc 署名に HealthKit などの制限付きの entitlements を入れると、シミュレータが起動を拒否します（SBMainWorkspace の拒否）。
   埋め込みは最終の bin のリンクだけに要るため `cargo rustc` の追加引数（`-C link-arg=-Xlinker -C link-arg=-sectcreate …`）で渡し、依存は作り直しません。

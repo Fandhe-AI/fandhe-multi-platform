@@ -13,6 +13,16 @@
 
 ## [Unreleased]
 
+### iOS の release の組み立てに LTO を既定で入れる（#2184）
+
+#### 変更
+
+- `cargo fandhe run|build --os ios --release` と `submit --os ios` は、cargo へ `lto = "fat"`・`codegen-units = 1` を
+  環境変数で渡す。実行体が小さくなり（ベンチのアプリで 13.19 → 11.31 MB）、組み立ては遅くなる（冷えた状態で 42 → 62 秒）
+- ワークスペースの root の `Cargo.toml`・`.cargo/config.toml` の `[profile.release]` か
+  `CARGO_PROFILE_RELEASE_LTO`・`CARGO_PROFILE_RELEASE_CODEGEN_UNITS` に書いた鍵は上書きしない。
+  今までどおりにするなら `lto = false`・`codegen-units = 16` を書く
+
 ### iOS の最初の描画を scene の活性化まで待たせない（#2162）
 
 #### 変更

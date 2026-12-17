@@ -651,6 +651,9 @@ cargo fandhe run --os ios     # 起動中のシミュレータへ入れて起動
 - 選んだ機能の拡張（ウィジェット・ライブアクティビティ・共有の受け取り）は `xcrun swiftc` で作り、`.app` の `PlugIns/` に入れます
 - アプリアイコンは `[package.metadata.fandhe-app.ios]` に `icon = "assets/icon.png"` のように、1024x1024・透過なしの PNG を書きます。
   無ければホーム画面のアイコンが空白になり、ストアの検証も通りません（その旨を出して続けます）
+- `--release`（`submit` も）は既定で LTO を入れ、実行体を小さくします（`lto = "fat"`・`codegen-units = 1`。組み立ては遅くなります）。
+  ワークスペースの root の `Cargo.toml`・`.cargo/config.toml` の `[profile.release]` か環境変数 `CARGO_PROFILE_RELEASE_LTO`・
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` に書いた鍵はそのまま使い、上書きしません（例: 速く作りたいなら `lto = false`）
 - 実機は `--device` を付けます。署名 ID とプロファイルを環境変数 `FANDHE_IOS_CODESIGN_IDENTITY`・`FANDHE_IOS_PROVISIONING_PROFILE` で渡します
   （`docs/architecture/run-build-cli.md` の「iOS（実機）」。用意は `docs/environment/apple-developer-setup.md`）
 - 拡張を持つ機能を選んだアプリの実機向けは、拡張ごとのプロファイルも要ります。
