@@ -9,8 +9,9 @@
 #      dev 依存も版付きで公開物の manifest に残り、crates.io が依存先の存在を確かめるため含める
 #   2. crate ごとに crates.io の sparse index を読み、同じ版があれば飛ばす。`cargo publish --workspace` は
 #      公開済みの crate が 1 つでもあると何も送らずに止まるため、続きから流せるよう自前で並べる
-#   3. 無ければ `cargo publish -p <crate> --locked` を実行する。429（新しい crate の公開上限。crates.io の既定は
-#      5 個の後 10 分に 1 個）なら待って同じ crate をやり直し、ほかの失敗はその場で止める
+#   3. 無ければ `cargo publish -p <crate> --locked --registry crates-io` を実行する。公開先は確認先の index と
+#      同じ crates.io に固定する（`CARGO_REGISTRY_DEFAULT` で別の registry を既定にしていても）。429（新しい crate の
+#      公開上限。crates.io の既定は 5 個の後 10 分に 1 個）なら待って同じ crate をやり直し、ほかの失敗はその場で止める
 #
 # 使い方: publish-crates.sh [--dry-run]
 #   --dry-run  送らずに「順番 版 公開済みか」を 1 行ずつ出す
@@ -76,7 +77,7 @@ while read -r name <&3; do
     echo "公開する ${name} ${version}"
     continue
   fi
-  until cargo publish -p "${name}" --locked 2>&1 | tee "${log}"; [[ "${PIPESTATUS[0]}" -eq 0 ]]; do
+  until cargo publish -p "${name}" --locked --registry crates-io 2>&1 | tee "${log}"; [[ "${PIPESTATUS[0]}" -eq 0 ]]; do
     grep -q 'status 429' "${log}" || { echo "エラー: ${name} の公開に失敗（429 以外）。直してから同じコマンドで続きから流す" >&2; exit 1; }
     echo "429: ${wait_secs} 秒待って ${name} をやり直す" >&2
     sleep "${wait_secs}"

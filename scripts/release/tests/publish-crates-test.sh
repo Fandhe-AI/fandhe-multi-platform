@@ -27,6 +27,7 @@ cat >"${work}/bin/cargo" <<EOF
 #!/usr/bin/env bash
 [[ "\$1" == publish ]] || exec "${real_cargo}" "\$@"
 echo "\$3" >>"${work}/calls"
+echo "\$*" >>"${work}/args"
 if [[ "\$3" == "\${FAKE_429:-}" && ! -f "${work}/429-done" ]]; then
   touch "${work}/429-done"; echo 'error: the remote server responded with an error (status 429 Too Many Requests)'; exit 101
 fi
@@ -71,6 +72,8 @@ FAKE_429=fandhe-runtime bash "${target}" >/dev/null 2>&1 && rc=0 || rc=$?
 check '429 の後も最後まで流れて終了コード 0' test "${rc}" -eq 0
 check '429 の crate を 2 回呼ぶ' test "$(grep -cx fandhe-runtime "${work}/calls")" -eq 2
 check '公開済みの crate は cargo publish を呼ばない' not grep -qx fandhe-core "${work}/calls"
+check "cargo publish に毎回 --registry crates-io を付ける（確認先の index と公開先を合わせる）" \
+  not grep -qv -- "--registry crates-io" "${work}/args"
 
 # 4. 429 以外の失敗はその場で止める（後の crate を呼ばない）。
 rm -f "${work}/calls"
