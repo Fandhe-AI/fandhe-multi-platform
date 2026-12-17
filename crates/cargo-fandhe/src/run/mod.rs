@@ -25,7 +25,7 @@ pub use ios::{
     choose_simulator, device_extension_info_plist, device_info_plist, dt_xcode, icon_info_plist,
     parse_booted_simulators, simulator_entitlements, simulator_extension_info_plist,
     simulator_info_plist, xcode_build, xcode_info_plist, IntentsTools, IosEnv, Simulator,
-    XcodeStamp,
+    XcodeStamp, RELEASE_DEFAULTS,
 };
 pub use ios_device::{
     device_entitlements, extension_profile_var, identity_matches, is_distribution,
@@ -224,6 +224,8 @@ pub struct App {
     pub ios_extensions: Vec<IosExtension>,
     /// `fandhe-app.ios.icon` の絶対パス（iOS のときだけ読む。1024x1024・透過なしの PNG であることを確かめ済み）。
     pub ios_icon: Option<PathBuf>,
+    /// 利用者が release の profile で決めた [`RELEASE_DEFAULTS`] の鍵（iOS のときだけ読む。`user_release_keys`）。
+    pub release_profile: BTreeSet<&'static str>,
     /// `AppxManifest.xml` の中身。`fandhe-app.windows` を書いたアプリを Windows 向けに build するときだけ作る。
     pub appx_manifest: Option<String>,
     /// `eject/windows/Assets/` に置いた画像の名前。`appx_manifest` を作るときだけ読み、仮の画像の代わりに入れる。
@@ -421,6 +423,33 @@ fn cargo_step(app: &App, opts: &Options, env: &Env, extra: &[&str]) -> Step {
     }
 }
 
+/// 利用者が release の profile で決めた [`RELEASE_DEFAULTS`] の鍵。cargo が profile を読む所を見る:
+/// ワークスペースの root の `Cargo.toml`（ほかの member の profile は cargo が読まない）、カレントから上の
+/// `.cargo/config.toml`・`config`、`$CARGO_HOME`（無ければ `~/.cargo`）の同じ名前、`CARGO_PROFILE_RELEASE_*`。
+fn user_release_keys(workspace_root: &Path) -> BTreeSet<&'static str> {
+    let cwd = std::env::current_dir().ok();
+    let home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cargo")));
+    let dirs = cwd
+        .iter()
+        .flat_map(|d| d.ancestors().map(|a| a.join(".cargo")))
+        .chain(home);
+    let files = std::iter::once(workspace_root.join("Cargo.toml"))
+        .chain(dirs.flat_map(|d| [d.join("config.toml"), d.join("config")]));
+    let mut keys: BTreeSet<_> = files
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|b| ios::release_profile_keys(&b))
+        .collect();
+    keys.extend(
+        RELEASE_DEFAULTS
+            .iter()
+            .filter(|(_, var, _)| std::env::var_os(var).is_some())
+            .map(|(k, ..)| *k),
+    );
+    keys
+}
+
 /// `cargo metadata` からアプリの情報を作る。Web は wasm32 向けに依存を解決し、`web/`・フォント・manifest も調べる。
 pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
     let meta = run_metadata(opts.manifest.as_deref(), os.triple(opts.device))?;
@@ -473,6 +502,7 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
         bundle_id: None,
         ios_extensions: Vec::new(),
         ios_icon: None,
+        release_profile: BTreeSet::new(),
         appx_manifest,
         windows_images: Vec::new(),
     };
@@ -558,6 +588,10 @@ pub fn load_app(opts: &Options, os: Os) -> Result<App, Vec<String>> {
             }
             app.apple_gen = Some(g.files);
             app.bundle_id = shell.ios_bundle_id;
+            app.release_profile = meta["workspace_root"]
+                .as_str()
+                .map(|r| user_release_keys(Path::new(r)))
+                .unwrap_or_default();
             app.ios_extensions = shell
                 .ios_extensions
                 .into_iter()

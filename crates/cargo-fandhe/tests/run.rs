@@ -3056,6 +3056,49 @@ fn ios_generation_is_limited_to_ios_and_leaves_the_apps_gen_alone() {
     assert!(e.contains("bundle-id"), "{e}");
 }
 
+/// iOS の release は、利用者が release の profile で決めていない鍵だけ LTO の既定を環境変数で cargo へ渡す。debug は渡さない。
+#[test]
+fn ios_release_defaults_lto_unless_the_profile_sets_it() {
+    let lto = ("CARGO_PROFILE_RELEASE_LTO", "fat");
+    let cgu = ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "1");
+    let m = standalone(
+        "ios-profile",
+        "[package.metadata.fandhe-app.ios]\nbundle-id = \"com.example.myapp\"\n\n\
+         [profile.release]\nlto = false\n",
+    );
+    let mut app = load(&m, Os::Ios).unwrap_or_else(|e| panic!("{e:?}"));
+    // ワークスペースの root の Cargo.toml を読む（利用者の Cargo.toml は書き換えない）。
+    assert!(
+        app.release_profile.contains("lto"),
+        "{:?}",
+        app.release_profile
+    );
+    let body = std::fs::read_to_string(&m).expect("読める");
+    let cargo_env = |app: &App, release: bool| -> Vec<(String, String)> {
+        let ops = prepare(app, &opts(Action::Build, Os::Ios, release), &ienv()).expect("通る");
+        let s = spawns(&ops)[0].clone();
+        assert_eq!(s.stage, "cargo");
+        s.env
+            .iter()
+            .filter(|(k, _)| k.starts_with("CARGO_PROFILE_"))
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect()
+    };
+    let own = |(k, v): (&str, &str)| (k.to_string(), v.to_string());
+    for (set, want) in [
+        (vec![], vec![lto, cgu]),
+        (vec!["lto"], vec![cgu]),
+        (vec!["codegen-units"], vec![lto]),
+        (vec!["lto", "codegen-units"], vec![]),
+    ] {
+        app.release_profile = set.iter().copied().collect();
+        let want: Vec<_> = want.into_iter().map(own).collect();
+        assert_eq!(cargo_env(&app, true), want, "{set:?}");
+        assert!(cargo_env(&app, false).is_empty(), "{set:?}");
+    }
+    assert_eq!(std::fs::read_to_string(&m).expect("読める"), body);
+}
+
 /// [`png`] の色の型（IHDR の 10 バイト目）を `color` にしたもの。2 は RGB、4・6 は透過つき。
 fn png_color(w: u32, h: u32, color: u8) -> Vec<u8> {
     let mut v = png(w, h);

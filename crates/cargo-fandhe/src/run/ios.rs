@@ -24,6 +24,7 @@
 //! eject した Info.plist が bundle id・実行体名・最小 OS で Cargo.toml と食い違うと install・launch が原因の分からない失敗になるため、
 //! 組み立て前に突き合わせて止める。`--device` とホストの検査は `load_app` より前に `run::check_os` が行う。
 
+use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
@@ -36,6 +37,48 @@ use crate::native::{esc_xml, IosExtension, IOS_MIN_VERSION, IOS_TRIPLE};
 const INFO_PLIST: &str = "ios/Info.plist";
 const ENTITLEMENTS: &str = "ios/App.entitlements";
 const EXTENSIONS: &str = "ios/extensions/";
+
+/// release の profile の既定（鍵・cargo の環境変数・値）。実行体を小さくする（fat LTO と 1 単位のコード生成）。
+/// 環境変数は利用者の `Cargo.toml` の profile より強いため、利用者が決めた鍵（[`App::release_profile`]）は渡さない。
+pub const RELEASE_DEFAULTS: [(&str, &str, &str); 2] = [
+    ("lto", "CARGO_PROFILE_RELEASE_LTO", "fat"),
+    ("codegen-units", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "1"),
+];
+
+/// TOML の本文（`Cargo.toml`・`.cargo/config.toml`）の `[profile.release]` に書かれた [`RELEASE_DEFAULTS`] の鍵。
+/// 表の見出し・ドットの鍵・インラインの表（`profile.release = { lto = true }`）を見る。
+// ponytail: 行ごとに読む簡易版。複数行の文字列・配列の中の行も鍵として読み、拾いすぎる（既定を入れない側へ倒れる）。
+pub fn release_profile_keys(body: &str) -> BTreeSet<&'static str> {
+    let norm = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !matches!(c, ' ' | '\t' | '"' | '\''))
+            .collect()
+    };
+    let mut table = String::new();
+    let mut found = BTreeSet::new();
+    for line in body.lines().map(str::trim) {
+        if let Some(h) = line.strip_prefix('[') {
+            table = norm(h.trim_start_matches('[').split(']').next().unwrap_or(""));
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let path = match table.as_str() {
+            "" => norm(k),
+            t => format!("{t}.{}", norm(k)),
+        };
+        let v = norm(v);
+        for (key, ..) in RELEASE_DEFAULTS {
+            let inline = matches!(path.as_str(), "profile.release" | "profile")
+                && v.contains(&format!("{key}="));
+            if inline || path == format!("profile.release.{key}") {
+                found.insert(key);
+            }
+        }
+    }
+    found
+}
 
 /// 起動中の iOS シミュレータ 1 台。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1226,11 +1269,21 @@ pub(super) fn prepare(
         }
         args.extend(["-C".into(), "strip=symbols".into()]);
     }
+    let mut cargo_env = vec![("IPHONEOS_DEPLOYMENT_TARGET".into(), IOS_MIN_VERSION.into())];
+    // LTO は依存を含む全体に効かせるため、`--` の後ろでなく profile（環境変数）で渡す。
+    if opts.release {
+        cargo_env.extend(
+            RELEASE_DEFAULTS
+                .iter()
+                .filter(|(k, ..)| !app.release_profile.contains(k))
+                .map(|(_, var, v)| (var.to_string(), v.into())),
+        );
+    }
     ops.push(Op::Spawn(Step {
         stage: "cargo",
         program: env.cargo.clone(),
         args,
-        env: vec![("IPHONEOS_DEPLOYMENT_TARGET".into(), IOS_MIN_VERSION.into())],
+        env: cargo_env,
     }));
     let ext_dir = dir.join("extensions");
     if !exts.is_empty() {
@@ -1486,7 +1539,37 @@ pub(super) fn prepare(
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::swift_files;
+    use super::{release_profile_keys, swift_files};
+
+    /// `[profile.release]` の見出し・ドットの鍵・インラインの表を拾い、ほかの profile・package 別の上書きは拾わない。
+    #[test]
+    fn release_profile_keys_reads_only_the_release_profile() {
+        let keys = |b: &str| release_profile_keys(b).into_iter().collect::<Vec<_>>();
+        for (body, want) in [
+            ("", vec![]),
+            ("[profile.release]\nlto = false\n", vec!["lto"]),
+            (
+                "[ profile . \"release\" ] # 注\ncodegen-units=16",
+                vec!["codegen-units"],
+            ),
+            ("profile.release.lto = \"thin\"\n", vec!["lto"]),
+            (
+                "[profile]\nrelease = { lto = true, codegen-units = 4 }\n",
+                vec!["codegen-units", "lto"],
+            ),
+            ("profile.release = { \"lto\" = 'off' }\n", vec!["lto"]),
+            ("[profile.release]\nopt-level = 3\n# lto = true\n", vec![]),
+            ("[profile.dev]\nlto = true\ncodegen-units = 1\n", vec![]),
+            ("[profile.release.package.foo]\ncodegen-units = 1\n", vec![]),
+            (
+                "[profile.release.build-override]\ncodegen-units = 1\n",
+                vec![],
+            ),
+            ("[profile.release]\n[package]\nlto = 1\n", vec![]),
+        ] {
+            assert_eq!(keys(body), want, "{body}");
+        }
+    }
 
     /// `sources` に直接書いた symlink（`.swift` 名のファイル・ディレクトリ）を拾わない。通常ファイルとディレクトリは拾う。
     #[test]
