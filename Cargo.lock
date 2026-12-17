@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-fandhe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "console_error_panic_hook",
  "egui",
@@ -1230,14 +1230,14 @@ dependencies = [
 
 [[package]]
 name = "fandhe-bench-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe",
 ]
 
 [[package]]
 name = "fandhe-cap-accessibility-prefs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-activity-recognition"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1268,7 +1268,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-age-range"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -1278,7 +1278,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-alarm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-notification",
  "fandhe-core",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-app-attest"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1305,7 +1305,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-app-badge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1324,7 +1324,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-app-lifecycle"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-app-progress-attention"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-app-shortcuts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-url-scheme",
  "fandhe-core",
@@ -1372,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-ar"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1390,7 +1390,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-audio-devices"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1410,7 +1410,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-audio-session"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-autofill-otp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1438,7 +1438,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-background-download"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1458,7 +1458,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-background-task"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-local-storage-kv",
  "fandhe-core",
@@ -1480,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-background-upload"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-barcode-scan"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-photo-picker",
  "fandhe-core",
@@ -1513,7 +1513,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-biometric-auth"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-ble-peripheral"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1549,7 +1549,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-bluetooth-classic"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1562,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-bluetooth-le"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1580,7 +1580,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-calendar"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1592,7 +1592,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-call-ui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1604,7 +1604,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-camera-capture"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1625,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-camera-preview-stream"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1646,7 +1646,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-capture-protection"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-car-display"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-clipboard"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "fandhe-core",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-cloud-db-sync"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -1699,7 +1699,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-cloud-kv-sync"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-color-picker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-companion-device"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1733,7 +1733,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-compass-heading"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1752,7 +1752,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-compose-mail-sms"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1768,7 +1768,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-contacts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1785,7 +1785,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-deep-link"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1797,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-device-identifier"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1809,7 +1809,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-device-info"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1828,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-digital-credentials"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1844,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-display-refresh-hdr"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-document-scan"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-drag-drop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1890,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-dynamic-type"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-environment-sensors"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-external-app-launch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -1937,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-eye-dropper"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-file-association"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-url-scheme",
  "fandhe-core",
@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-file-picker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -1990,7 +1990,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-file-preview"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-file-provider"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-file-watch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-flashlight"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2057,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-focus-mode-status"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2070,7 +2070,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-foldable-posture"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2085,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-fullscreen-immersive"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2102,7 +2102,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-game-center"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2112,7 +2112,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-gamepad"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-geocoding-search"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2140,7 +2140,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-geofence"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-location",
  "fandhe-core",
@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-global-hotkey"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-haptics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2179,7 +2179,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-health-data"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2191,7 +2191,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-home-widget"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2203,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-http-get"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2220,7 +2220,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-http-request"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2237,7 +2237,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-human-presence"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-runtime",
@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-image-generation"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-image-recognition"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-photo-picker",
  "fandhe-core",
@@ -2275,7 +2275,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-in-app-browser"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2288,7 +2288,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-in-app-review"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2298,7 +2298,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-lan-discovery"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-network-status",
  "fandhe-core",
@@ -2312,7 +2312,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-launch-at-login"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2324,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-live-activity"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-local-fonts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2357,7 +2357,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-local-peer-connect"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2369,7 +2369,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-local-storage-kv"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-location"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2402,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-managed-app-config"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2414,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-map-view"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-network-status",
  "fandhe-core",
@@ -2426,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-media-cast"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2445,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-media-playback"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2465,7 +2465,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-media-transcode"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2486,7 +2486,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-memory-pressure"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2504,7 +2504,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-mic-record"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-midi"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2542,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-ml-inference"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-motion-raw-sensors"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-tilt-motion",
  "fandhe-core",
@@ -2574,7 +2574,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-multi-display"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2592,7 +2592,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-music-library"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2607,7 +2607,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-network-status"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2624,7 +2624,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-nfc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2641,7 +2641,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-nfc-card-emulation"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2652,7 +2652,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-nlp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2668,7 +2668,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-notification"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-now-playing-controls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-media-playback",
  "fandhe-core",
@@ -2707,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-on-device-llm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-open-in-shell"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-open-system-settings"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2746,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-passkey-signin"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2766,7 +2766,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-payment-request"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-pdf-viewer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2797,7 +2797,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-pedometer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2811,7 +2811,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-pen-stylus"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2828,7 +2828,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-per-app-language"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2840,7 +2840,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-photo-library"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2856,7 +2856,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-photo-picker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2876,7 +2876,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-picture-in-picture"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2893,7 +2893,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-power-state"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-print"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2928,7 +2928,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-quick-settings-tile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-device-info",
  "fandhe-core",
@@ -2942,7 +2942,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-radio-control"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2956,7 +2956,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-recent-documents"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-open-in-shell",
  "fandhe-core",
@@ -2969,7 +2969,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-removable-storage"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -2983,7 +2983,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-safe-area-insets"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -2998,7 +2998,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-scanner-devices"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3014,7 +3014,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-screen-brightness"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3026,7 +3026,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-screen-capture"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3046,7 +3046,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-screen-orientation"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3063,7 +3063,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-screen-wake-lock"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3081,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-secure-credential"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3095,7 +3095,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-serial-port"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3112,7 +3112,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-share-receive"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3128,7 +3128,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-share-sheet"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3147,7 +3147,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-sleep-lock-events"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3165,7 +3165,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-smart-home"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3175,7 +3175,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-sound-classification"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -3184,7 +3184,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-speech-recognition"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3203,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-spell-check"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-spotlight-index"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-cap-url-scheme",
  "fandhe-core",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-system-accent-color"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3247,7 +3247,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-system-sound"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3260,7 +3260,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-system-tray"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -3271,7 +3271,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-tilt-motion"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3288,7 +3288,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-translation"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3306,7 +3306,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-tts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3321,7 +3321,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-url-scheme"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3339,7 +3339,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-usb-device"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3358,7 +3358,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-user-idle"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -3374,7 +3374,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-uwb-ranging"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -3384,7 +3384,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-video-capture"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-video-transcode"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3424,7 +3424,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-volume-control"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-android",
@@ -3438,7 +3438,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-wallpaper-set"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3453,7 +3453,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-web-auth-session"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3468,7 +3468,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-wifi-connect"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3482,7 +3482,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-wifi-info"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-device",
@@ -3496,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-cap-window-management"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "fandhe-platform-apple",
@@ -3512,7 +3512,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "taffy",
@@ -3523,7 +3523,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-device"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "image",
@@ -3534,14 +3534,14 @@ dependencies = [
 
 [[package]]
 name = "fandhe-fonts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ab_glyph",
 ]
 
 [[package]]
 name = "fandhe-gallery"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cargo-fandhe",
  "eframe",
@@ -3705,7 +3705,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-macros"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3714,7 +3714,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-platform-android"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "android-activity",
  "jni 0.22.4",
@@ -3722,14 +3722,14 @@ dependencies = [
 
 [[package]]
 name = "fandhe-platform-apple"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "fandhe-platform-web"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -3739,7 +3739,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-platform-windows"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "raw-window-handle",
  "windows 0.61.3",
@@ -3748,14 +3748,14 @@ dependencies = [
 
 [[package]]
 name = "fandhe-prototype"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
 ]
 
 [[package]]
 name = "fandhe-render-egui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -3779,7 +3779,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-runtime"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "web-time",
@@ -3787,7 +3787,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-swiftui-bridge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "serde",
@@ -3797,7 +3797,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-tap-game"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe",
  "web-time",
@@ -3805,7 +3805,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-web-dom"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "console_error_panic_hook",
  "fandhe-cap-accessibility-prefs",
@@ -3901,7 +3901,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-winit-ime"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fandhe-core",
  "thiserror 2.0.20",

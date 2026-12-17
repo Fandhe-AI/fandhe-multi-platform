@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-bench-app"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version.workspace = true
 description = "Flutter・ネイティブとの比較（起動・メモリ・大きさ）に使う fandhe 側のアプリ。入口 crate と #[fandhe::main] だけで作る"

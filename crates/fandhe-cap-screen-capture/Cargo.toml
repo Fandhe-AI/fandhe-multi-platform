@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-screen-capture"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 # macOS の ScreenCaptureKit の弱リンク指定を最終成果物（fandhe-gallery）へ渡す。`cargo:rustc-link-arg` は出した package 自身の

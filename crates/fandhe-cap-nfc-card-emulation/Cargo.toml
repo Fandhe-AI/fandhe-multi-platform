@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-nfc-card-emulation"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 description = "fandhe-multi-platform の NFC カードエミュレーション（nfc-card-emulation）の機能 crate（契約・Android 実装・宣言。レンダラ非依存）"

@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-call-ui"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 description = "fandhe-multi-platform の通話 UI 統合（call-ui）の機能 crate（iOS の CallKit・Android の self-managed ConnectionService・宣言。レンダラ非依存）"

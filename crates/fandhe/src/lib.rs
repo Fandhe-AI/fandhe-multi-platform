@@ -7,7 +7,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! fandhe = { version = "0.2", features = ["clipboard", "camera-capture"] }
+//! fandhe = { version = "0.3", features = ["clipboard", "camera-capture"] }
 //! ```
 //!
 //! 再公開するのは契約（trait・型）と状態型に依存しない入口（`platform_<stem>()`・begin / poll / discard など）だけで、
