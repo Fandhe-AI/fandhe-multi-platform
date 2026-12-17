@@ -70,6 +70,9 @@
 
 1. 重ね置き（`eject/android/shell/`）で `com.fandhe.platform` の外に Java を足し、
    それを JNI・反射だけから呼ぶアプリは、そのクラスを `-keep` する規則を殻の `app/proguard-rules.pro` へ足す
+2. `[package.metadata.fandhe-app.android]` の `java`（`docs/architecture/capability-declaration.md`）で足した Java を
+   JNI・反射だけから呼ぶアプリは、そのクラスを `com.fandhe.platform` の下へ移すか、
+   殻を重ね置きして同じ `-keep` の規則を `app/proguard-rules.pro` へ足す（宣言に `-keep` を書く欄は無い）
 
 ### iOS の集中モードの状態で Info.plist に NSUserActivityTypes を出す（#2139）
 
