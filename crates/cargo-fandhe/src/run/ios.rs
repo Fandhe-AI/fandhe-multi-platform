@@ -46,38 +46,95 @@ pub const RELEASE_DEFAULTS: [(&str, &str, &str); 2] = [
 ];
 
 /// TOML の本文（`Cargo.toml`・`.cargo/config.toml`）の `[profile.release]` に書かれた [`RELEASE_DEFAULTS`] の鍵。
-/// 表の見出し・ドットの鍵・インラインの表（`profile.release = { lto = true }`）を見る。
-// ponytail: 行ごとに読む簡易版。複数行の文字列・配列の中の行も鍵として読み、拾いすぎる（既定を入れない側へ倒れる）。
+/// 表の見出し・ドットの鍵・インラインの表（`profile.release = { lto = true }`・`profile = { release.lto = 1 }`）を見る。
+/// インラインの表は括弧と引用符の深さを数えて項目に分け、`release` の下の鍵だけを拾う
+/// （`profile = { dev = { lto = false } }` の入れ子で既定を消さない）。
+// 注: 行ごとに読む簡易版。複数行の文字列・配列の中の行も鍵として読み、拾いすぎる（既定を入れない側へ倒れる）。
 pub fn release_profile_keys(body: &str) -> BTreeSet<&'static str> {
-    let norm = |s: &str| -> String {
-        s.chars()
-            .filter(|c| !matches!(c, ' ' | '\t' | '"' | '\''))
-            .collect()
-    };
     let mut table = String::new();
     let mut found = BTreeSet::new();
     for line in body.lines().map(str::trim) {
         if let Some(h) = line.strip_prefix('[') {
-            table = norm(h.trim_start_matches('[').split(']').next().unwrap_or(""));
+            table = norm_key(h.trim_start_matches('[').split(']').next().unwrap_or(""));
             continue;
         }
         let Some((k, v)) = line.split_once('=') else {
             continue;
         };
         let path = match table.as_str() {
-            "" => norm(k),
-            t => format!("{t}.{}", norm(k)),
+            "" => norm_key(k),
+            t => format!("{t}.{}", norm_key(k)),
         };
-        let v = norm(v);
-        for (key, ..) in RELEASE_DEFAULTS {
-            let inline = matches!(path.as_str(), "profile.release" | "profile")
-                && v.contains(&format!("{key}="));
-            if inline || path == format!("profile.release.{key}") {
-                found.insert(key);
-            }
-        }
+        visit_profile(&path, v, &mut found);
     }
     found
+}
+
+/// 鍵の空白と引用符を除く（`"profile" . release` → `profile.release`）。
+fn norm_key(s: &str) -> String {
+    s.chars()
+        .filter(|c| !matches!(c, ' ' | '\t' | '"' | '\''))
+        .collect()
+}
+
+/// `path` に値 `v` が書かれたとき、`profile.release` の下の [`RELEASE_DEFAULTS`] の鍵を `found` へ足す。
+/// `profile`・`profile.release` のインラインの表は項目ごとに下りる。
+fn visit_profile(path: &str, v: &str, found: &mut BTreeSet<&'static str>) {
+    for (key, ..) in RELEASE_DEFAULTS {
+        if path == format!("profile.release.{key}") {
+            found.insert(key);
+        }
+    }
+    if matches!(path, "profile" | "profile.release") {
+        for (k, val) in inline_entries(v) {
+            visit_profile(&format!("{path}.{k}"), val, found);
+        }
+    }
+}
+
+/// インラインの表 `{ … }` の深さ 1 の項目（[`norm_key`] した鍵, 値）。括弧（`{}`・`[]`）と
+/// 文字列の中の `,`・`=`・括弧では切らない。表でなければ空。閉じ括弧が無ければ行の終わりまで。
+fn inline_entries(v: &str) -> Vec<(String, &str)> {
+    let Some(body) = v.trim().strip_prefix('{') else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let (mut depth, mut quote, mut esc) = (0usize, None, false);
+    let (mut start, mut eq) = (0, None);
+    let mut end = body.len();
+    for (i, c) in body.char_indices() {
+        if let Some(q) = quote {
+            if esc {
+                esc = false;
+            } else if c == '\\' && q == '"' {
+                esc = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '{' | '[' => depth += 1,
+            '}' | ']' if depth == 0 => {
+                end = i;
+                break;
+            }
+            '}' | ']' => depth -= 1,
+            '=' if depth == 0 && eq.is_none() => eq = Some(i),
+            ',' if depth == 0 => {
+                if let Some(e) = eq.take() {
+                    out.push((norm_key(&body[start..e]), body[e + 1..i].trim()));
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if let Some(e) = eq {
+        out.push((norm_key(&body[start..e]), body[e + 1..end].trim()));
+    }
+    out
 }
 
 /// 起動中の iOS シミュレータ 1 台。
@@ -1558,6 +1615,30 @@ mod tests {
                 vec!["codegen-units", "lto"],
             ),
             ("profile.release = { \"lto\" = 'off' }\n", vec!["lto"]),
+            // #2187: インラインの表は release の下だけを拾い、dev の入れ子・引用符の中は拾わない。
+            ("profile = { dev = { lto = false } }\n", vec![]),
+            (
+                "profile = { dev = { lto = false }, release = { codegen-units = 4 } }\n",
+                vec!["codegen-units"],
+            ),
+            ("profile = { release.lto = false }\n", vec!["lto"]),
+            (
+                "profile = { \"release\" . 'codegen-units' = 1, dev.lto = true }\n",
+                vec!["codegen-units"],
+            ),
+            ("profile = { dev = { release = { lto = 1 } } }\n", vec![]),
+            (
+                "profile = { dev = { x = \"{\" }, release = { lto = true } }\n",
+                vec!["lto"],
+            ),
+            (
+                "profile = { dev = { x = \"}, release.lto = 1\" } }\n",
+                vec![],
+            ),
+            (
+                "profile = { dev = { x = '{' }, release.codegen-units = 1 }\n",
+                vec!["codegen-units"],
+            ),
             ("[profile.release]\nopt-level = 3\n# lto = true\n", vec![]),
             ("[profile.dev]\nlto = true\ncodegen-units = 1\n", vec![]),
             ("[profile.release.package.foo]\ncodegen-units = 1\n", vec![]),
