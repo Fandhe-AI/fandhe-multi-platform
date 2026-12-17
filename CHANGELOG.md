@@ -4,7 +4,7 @@
 利用者のコード・設定・ビルドに効く変更を、全 crate まとめて書きます。
 書き方と版の上げ方は [docs/architecture/versioning-policy.md](docs/architecture/versioning-policy.md) にあります。
 
-- どの版も crates.io には公開していません。見出しの版は各 crate の `Cargo.toml` の版、日付は版を区切った日です
+- 0.3.0 から crates.io に公開しています（それより前の版は公開していません）。見出しの版は各 crate の `Cargo.toml` の版、日付は版を区切った日です
 - `[Unreleased]` は、版を区切った後に `main` へ入った変更です。git で依存するときは、ここも読んでください
 - 手を入れないとビルドや動作が変わりうる変更は、見出しを「破壊的変更:」で始めます
 - 機能 crate と CLI（`cargo fandhe`）の追加は網羅していません（#1224 より前の分）。使える機能は対応表
