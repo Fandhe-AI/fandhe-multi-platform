@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-gamepad"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 description = "ゲームコントローラ入力の機能 crate。契約・effect ドライバ・Android/Apple/Windows/Web 実装・宣言を 1 crate に集める"

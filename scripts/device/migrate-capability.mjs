@@ -197,7 +197,7 @@ ${tests ? `\n${tests}` : ""}`;
 export function renderCargoToml(id, { android, apple, java }) {
   return `[package]
 name = "fandhe-cap-${id}"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 description = "fandhe-multi-platform の ${id} の機能 crate（契約・OS 別実装・宣言。レンダラ非依存）"

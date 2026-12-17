@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-live-activity"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 # iOS の Swift 薄層（ActivityKit）のリンク指定（`-rpath` など）を最終成果物（fandhe-gallery）へ渡す。

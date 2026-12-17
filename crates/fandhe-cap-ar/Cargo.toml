@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-ar"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 description = "fandhe-multi-platform の AR 表示（ar）の機能 crate（契約・iOS・Android・Web の実装・宣言。レンダラ非依存）"

@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-cap-home-widget"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 # iOS の Swift 薄層（WidgetKit）のリンク指定を最終成果物へ渡す（live-activity と同じ。`build.rs`）。

@@ -1,6 +1,6 @@
 [package]
 name = "fandhe-runtime"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version.workspace = true
 description = "fandhe-multi-platform の実行基盤（起床と完了通知・Renderer trait。レンダラ非依存）"
