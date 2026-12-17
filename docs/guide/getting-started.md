@@ -6,7 +6,7 @@ fandhe でアプリを新しく作り、端末機能を足し、各 OS で動か
 本書のコマンドとコードは、リポジトリの外の新しいディレクトリで本書どおりに写して確かめました（13 節）。
 
 v1 前のため API は変わることがあります（変更と移行手順は `CHANGELOG.md`、版の上げ方は `docs/architecture/versioning-policy.md`）。
-crates.io には未公開で、依存は git か path で書きます。
+依存は crates.io の版で書きます（公開前の変更を試すときは 2.1 節の git）。
 iOS の `cargo fandhe run`・`build` はシミュレータ向けです。実機は `--device` と署名が要ります（8.5 節）。
 
 ## 1. 前提
@@ -36,11 +36,23 @@ source <clone 先>/scripts/android/android-env.sh
 ## 2. `cargo fandhe` を入れる
 
 ```sh
-cargo install --git https://github.com/Fandhe-AI/fandhe-multi-platform cargo-fandhe --locked
+cargo install cargo-fandhe --version '^0.3' --locked
 ```
+
+アプリの `fandhe` と同じ `0.<minor>` を入れます（`docs/architecture/versioning-policy.md` 1 節）。
 
 `cargo fandhe check`・`gen`・`run`・`build`・`verify-scope` が使えるようになります。
 リポジトリを clone してあれば `cargo install --path <clone 先>/crates/cargo-fandhe --locked` でも入ります。
+
+### 2.1 公開前の変更を使う（git）
+
+`main` に入ってまだ版を区切っていない変更（`CHANGELOG.md` の `[Unreleased]`）を試すときは、git から入れて依存も git で書きます。
+`cargo fandhe` と、アプリが依存する fandhe の crate はすべて同じ `rev` にします。本書のほかの節の `version = "0.3"` は、
+`git = "https://github.com/Fandhe-AI/fandhe-multi-platform", rev = "<コミット>"` に置き換えます。
+
+```sh
+cargo install --git https://github.com/Fandhe-AI/fandhe-multi-platform --rev <コミット> cargo-fandhe --locked
+```
 
 ## 3. 新しいアプリを作る
 
@@ -69,7 +81,7 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-fandhe = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform" }
+fandhe = "0.3"
 
 [package.metadata.fandhe-app.ios]
 bundle-id = "com.example.myapp"
@@ -166,7 +178,7 @@ cargo fandhe run
 接続状態（`network-status`）を足す例です。`Cargo.toml` の依存を次にします。
 
 ```toml
-fandhe = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform", features = ["network-status"] }
+fandhe = { version = "0.3", features = ["network-status"] }
 ```
 
 `src/lib.rs` を次にします。端末機能は effect（毎フレーム呼ばれる関数）から呼び、状態は `tx.send` で積んだ処理でだけ変えます。
@@ -447,7 +459,7 @@ Android の権限（`uses-permission`）は機能の宣言から自動で入り�
 位置情報（`location`）を足します。
 
 ```toml
-fandhe = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform", features = ["network-status", "location"] }
+fandhe = { version = "0.3", features = ["network-status", "location"] }
 ```
 
 `cargo fandhe gen` は、足りないキーを OS ごとに 1 行ずつ出して終了コード 1 で止まります。
@@ -824,15 +836,15 @@ age-range・alarm・home-widget・image-generation・live-activity・on-device-l
 
    ```toml
    [dependencies]
-   fandhe = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform", features = ["alarm"] }
-   fandhe-cap-alarm = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform" }
+   fandhe = { version = "0.3", features = ["alarm"] }
+   fandhe-cap-alarm = "0.3"
 
    [build-dependencies]
-   fandhe-platform-apple = { git = "https://github.com/Fandhe-AI/fandhe-multi-platform", features = ["build"] }
+   fandhe-platform-apple = { version = "0.3", features = ["build"] }
    ```
 
-   `fandhe` に `rev`・`tag`・`branch` を付けるときは、機能 crate と `fandhe-platform-apple` にも同じ値を付けます。
-   別のコミットを指すと同じ機能 crate が 2 つ入り、`links` の重複で cargo がビルドを拒否します
+   `fandhe`・機能 crate・`fandhe-platform-apple` は同じ `0.<minor>` にします（git で書くなら同じ `rev`）。
+   違う版を指すと同じ機能 crate が 2 つ入り、`links` の重複で cargo がビルドを拒否します
 
 2. アプリの直下に `build.rs` を置き、機能ごとに `import_link_args` を呼びます。引数は機能 crate の `Cargo.toml` の `links` の値
    （`fandhe_cap_<id の - を _ にした名前>`）です。Apple 以外のターゲットでは何もしません
@@ -873,6 +885,7 @@ AI（Claude Code など）に、アプリのリポジトリで画面を作らせ
 手順（画面を作る・端末機能を足す・`check` と `gen` を通す）の `SKILL.md` と、AI 向けの資料 `reference.md` からなります。
 
 依存に入れた fandhe と同じ版のスキルを、cargo が取得した fandhe のソースから写します。アプリの直下で実行します（POSIX シェル）。
+crates.io の版には `skills/` と資料（`docs/`）が入っていないため、この手順とスキルは、fandhe を git か path で依存に書いたアプリでだけ使えます（2.1 節）。
 
 ```sh
 FANDHE_SRC=$(cargo metadata --format-version 1 \
@@ -886,7 +899,8 @@ else
 fi
 ```
 
-「見つかりません」と出たら、`cargo metadata` のエラーと、`Cargo.toml` に `fandhe` の依存があるかを確かめます。
+「見つかりません」と出たら、fandhe を crates.io の版で依存に書いていないか（上の段落）、`cargo metadata` のエラー、
+`Cargo.toml` に `fandhe` の依存があるかを確かめます。
 
 - Claude Code は `.claude/skills/fandhe-app/SKILL.md` を読み、画面や端末機能を頼むとスキルを使います
 - clone したリポジトリを使うなら `cp -R <clone 先>/skills/fandhe-app .claude/skills/` でも同じです
@@ -909,10 +923,11 @@ fi
 ## 13. 確かめた範囲
 
 macOS（Apple silicon）で、リポジトリの外の新しいディレクトリに本書どおりに作り、依存は git（`main`）で確かめました。
+crates.io の版（`0.3`）を依存にした確認は、公開の後に行います（#1217）。
 
 | 手順 | 結果 |
 | --- | --- |
-| 2 節の `cargo install --git` | 入った |
+| 2 節の `cargo install --git`（今は 2.1 節） | 入った |
 | 4 節・5 節の `cargo fandhe run` | 画面が出て、接続状態（Wi-Fi）が出る |
 | 5.1 節・5.2 節の例（依存は path） | `cargo clippy` が警告なしで通る。effect と積んだ処理をフレームの順に流す試験で、5.1 節は macOS で `Unsupported` の文言が状態に入る。5.2 節は確認用のサーバー（`serve-http-echo.mjs`）へ 2 件を送って一覧に入り、旗が下りる。サーバーを止めると失敗の文言が状態に入る。5.2 節は `--target wasm32-unknown-unknown` の `cargo check` も通る |
 | 6.1 節の説明文なしの `cargo fandhe gen` | 6.1 節の 2 行で終了コード 1 |

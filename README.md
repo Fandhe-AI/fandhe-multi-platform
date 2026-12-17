@@ -31,6 +31,29 @@ iOS / Android / Android TV / iPad / watchOS / Vision Pro / macOS / Windows / Lin
 | `docs/tokens/` | デザイントークン（定義・参照ガイド） |
 | `docs/ime/` | IME 使用ガイド |
 
+## 導入
+
+crates.io から入れます。端末機能は `fandhe` の feature で選びます（一覧は `crates/fandhe/Cargo.toml` の `[features]`）。
+
+```toml
+[dependencies]
+fandhe = { version = "0.3", features = ["network-status"] }
+```
+
+```sh
+cargo install cargo-fandhe --version '^0.3' --locked
+```
+
+## 破壊的変更の扱い
+
+v1 前（0.x）の間の決まりです。詳しくは [版と互換性の方針](./docs/architecture/versioning-policy.md) にあります。
+
+- 破壊的変更は minor（`0.3` → `0.4`）で入れます。patch（`0.3.x`）は互換を保つ追加と不具合の直しだけです
+- Cargo は `"0.3"` の指定で `0.3.x` だけを選び、`0.4` へは自動で上げません
+- 上げる前に [CHANGELOG.md](./CHANGELOG.md) を読みます。見出しが「破壊的変更:」の項に移行手順があります
+- `fandhe`・直接依存に足した `fandhe-cap-*`・`fandhe-platform-apple` と `cargo fandhe` は、すべて同じ `0.<minor>` にそろえます。
+  違う minor が混ざると、起床や片付けが届かないか、cargo がビルドを拒否します
+
 ## 使い方
 
 自分のアプリを作る手順（新規作成・端末機能の追加・権限の説明文・各 OS での実行・配布）は
