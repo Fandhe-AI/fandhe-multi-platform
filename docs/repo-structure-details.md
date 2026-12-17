@@ -2,7 +2,7 @@
 
 CLAUDE.md の「Repository Structure」から移したソースのツリーの詳細。トップレベルの 1 行要約と `.claude/` は CLAUDE.md にある。
 
-```
+```text
 fandhe-multi-platform/
 ├── crates/
 │   ├── cargo-fandhe/            # 機能宣言（[package.metadata.fandhe]）の検証と統合規則。`cargo fandhe check`（#1160）・`cargo fandhe gen`（#1176、ネイティブ設定の生成）・`cargo fandhe verify-scope`（#1178、選ばなかった機能の混入検査）・`cargo fandhe run`/`build`（#1201、OS 向けのビルドと起動。`docs/architecture/run-build-cli.md`）、forbid(unsafe_code)
@@ -52,6 +52,7 @@ fandhe-multi-platform/
 │   ├── device/                  # 端末機能の対応表生成・人手確認の issue 操作・機能 crate への移行ツール（migrate-capability.mjs）
 │   ├── metrics/                 # 行数計測・メモリ計測・バイナリサイズ計測（計測専用 Gradle プロジェクト含む）
 │   ├── pr/                      # PR マージガード（guarded-merge.sh・merge-guard-hook.sh）
+│   ├── release/                 # crates.io への公開（publish-crates.sh。依存の下から流し、止まったら続きから）
 │   ├── web/                     # Web（wasm32）ビルド・検証・性能計測スクリプト
 │   └── windows/                 # Windows ビルド・計測スクリプト（PowerShell）
 │
