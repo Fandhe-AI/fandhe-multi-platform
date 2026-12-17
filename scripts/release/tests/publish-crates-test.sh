@@ -92,6 +92,15 @@ FANDHE_PUBLISH_WAIT_SECS=abc bash "${target}" --dry-run >/dev/null 2>&1 && rc=0 
 check '待ち秒数が整数でなければ終了コード 2' test "${rc}" -eq 2
 bash "${target}" --bogus >/dev/null 2>&1 && rc=0 || rc=$?
 check '不明な引数で終了コード 2' test "${rc}" -eq 2
+# 2 個以上・空文字の引数も止める（`"" --dry-run` で --dry-run を読み落として本番に進まない）。
+rm -f "${work}/calls"
+bash "${target}" --dry-run --extra >/dev/null 2>&1 && rc=0 || rc=$?
+check '引数が 2 個（--dry-run --extra）なら終了コード 2' test "${rc}" -eq 2
+bash "${target}" '' --dry-run >/dev/null 2>&1 && rc=0 || rc=$?
+check '引数が 2 個（"" --dry-run）なら終了コード 2' test "${rc}" -eq 2
+bash "${target}" '' >/dev/null 2>&1 && rc=0 || rc=$?
+check '空文字の引数なら終了コード 2' test "${rc}" -eq 2
+check '引数の誤りでは cargo publish を呼ばない' test ! -e "${work}/calls"
 
 [[ "${fail}" -eq 0 ]] || { echo "[publish-crates-test] ${fail} 件失敗" >&2; exit 1; }
 echo '[publish-crates-test] すべて OK'

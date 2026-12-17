@@ -22,12 +22,14 @@ set -euo pipefail
 
 cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 
+# 引数の誤り（2 個以上・空文字・知らない引数）は、--dry-run のつもりで本番に進まないよう公開の前に止める。
 dry_run=0
-case "${1:-}" in
-  '') ;;
-  --dry-run) dry_run=1 ;;
-  *) echo "エラー: 不明な引数: $1（使い方: publish-crates.sh [--dry-run]）" >&2; exit 2 ;;
-esac
+if [[ $# -eq 1 && "$1" == --dry-run ]]; then
+  dry_run=1
+elif [[ $# -ne 0 ]]; then
+  echo "エラー: 不明な引数: $*（使い方: publish-crates.sh [--dry-run]）" >&2
+  exit 2
+fi
 wait_secs="${FANDHE_PUBLISH_WAIT_SECS:-600}"
 [[ "${wait_secs}" =~ ^[0-9]+$ ]] || { echo "エラー: FANDHE_PUBLISH_WAIT_SECS は 0 以上の整数" >&2; exit 2; }
 index_url="${FANDHE_PUBLISH_INDEX_URL:-https://index.crates.io}"
