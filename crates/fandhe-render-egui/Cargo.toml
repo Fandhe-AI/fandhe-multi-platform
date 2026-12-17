@@ -63,6 +63,8 @@ raw-window-handle = { workspace = true }
 fandhe-platform-apple = { workspace = true }
 wgpu = { workspace = true }
 eframe = { workspace = true, default-features = false, features = ["wgpu"] }
+# `run_ios` が eframe を自前の event loop（`create_native`）に載せるため。版は eframe と同じ解決済みの 0.30。
+winit = { workspace = true }
 
 # Android: GameActivity + wgpu（Vulkan）。"vulkan" は wgpu へ直接依存して加算する。
 # `accesskit_winit` の `accesskit_android` を足すと TalkBack へ AX ツリーが公開される。
