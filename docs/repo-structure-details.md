@@ -36,6 +36,7 @@ fandhe-multi-platform/
 │   ├── ai/                      # AI 向けメタ情報（SCHEMA.md。利用者のリポジトリでの読み替えは冒頭の節）
 │   ├── operations/              # 運用手順書（ビルドパイプライン・署名）
 │   ├── ime/                     # IME 使用ガイド
+│   ├── claude-md-details.md     # `CLAUDE.md` から原文のまま移した詳細
 │   └── tokens/                  # デザイントークン（定義・参照ガイド）
 │
 ├── skills/

@@ -86,15 +86,11 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 
 ### ワークフロー系
 
-`create-commit` / `create-pr` / `create-issue` / `create-issue-tree` / `create-plan` / `implement-issue` / `implement-issue-tree` / `implement-review` / `implement-review-pr` / `update-issue-tree` / `update-docs` / `update-claude` / `update-reference` / `init-claude` / `comment-code` / `contribute-skill` / `sync-skills-lock`
+`create-commit` / `create-pr` / `create-issue` / `create-issue-tree` / `create-plan` / `implement-issue` / `implement-issue-tree` / `implement-review` / `implement-review-pr` / `update-issue-tree` / `update-docs` / `update-claude` / `update-reference` / `init-claude` / `comment-code` / `contribute-skill` / `sync-skills-lock` / `manage-worktrees` / `dev-principles`
 
 ### リファレンス系
 
-- Rust / フレームワーク: `rust` / `fandhe-backend` / `fandhe-frontend`
-- Android: `android-architecture` / `android-background-work` / `android-build-gradle` / `android-compose-components` / `android-compose-graphics-animation` / `android-compose-ui` / `android-data` / `android-media-camera` / `android-navigation` / `android-platform-core` / `android-testing` / `android-wear`
-- Apple: `apple-app-services` / `apple-appkit` / `apple-data` / `apple-distribution` / `apple-graphics` / `apple-media` / `apple-ml` / `apple-spatial` / `apple-swift` / `apple-swiftui` / `apple-uikit`
-- Windows: `windows-ai` / `windows-app-sdk` / `windows-data-storage` / `windows-design` / `windows-graphics-media` / `windows-interop-modernize` / `windows-packaging-publish` / `windows-platform-integration` / `windows-testing-performance` / `windows-winui-controls` / `windows-winui-ui`
-- ツール: `github-docs` / `commitlint` / `lefthook` / `editorconfig`
+リファレンス系スキルの一覧は [docs/claude-md-details.md](docs/claude-md-details.md) を参照。
 
 ## Conventions
 
@@ -106,6 +102,8 @@ main はオーケストレーションに徹し、調査・実装・レビュー
 - **ユーザー承認フロー**: implement-issue は計画承認後に実装。スコープ外 Issue の起票・既存ファイルの上書きは承認後のみ
 - **spec 準拠**: 要件・タスクは `docs/spec/`（REQ-N / TASK-N.M）に紐付けて進める。spec の変更はこのリポジトリでは行わない
 - **実機検証**: 実機・証明書・外部手続きが必要なタスクは「人間担当」としてユーザーへ明示的に依頼する
+- **`.claude/rules/worktree.md`**: worktree を作成・削除・棚卸しする前に必ず読む（`paths:` 付き。置き場は `_/worktrees/`、操作は `manage-worktrees`）
+- **開発原則**: 設計・実装・レビュー・デバッグで判断に迷ったら、`dev-principles` の索引から場面に合う原則を選び、`references/<群>.md` の該当節だけを読む（本書と rules の規約が優先）
 
 ## hooks
 
