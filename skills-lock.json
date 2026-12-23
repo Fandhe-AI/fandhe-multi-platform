@@ -11,13 +11,13 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-background-work/SKILL.md",
-      "computedHash": "f2a5fcd1211e8ba7f1977802a1185374df93ee8e1bcfc79918f7b2ab0f607ad1"
+      "computedHash": "5225b1d308889d53b6d795f35244cfbfa17d3eb27482be83198fd8c90e8bcbf8"
     },
     "android-build-gradle": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-build-gradle/SKILL.md",
-      "computedHash": "a4d39adcc975c9db0f7b7ef810db647e6797fc7606796497a2e51b89d407fcf5"
+      "computedHash": "d1f2ca76858fb5484c61d2cab66623de9e70e765909e829e75deed859ae33303"
     },
     "android-compose-components": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -29,7 +29,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-compose-graphics-animation/SKILL.md",
-      "computedHash": "16eae4fc0823cc3d86b527e847716ea9043b86dfdfe2f6caeb16d9be5cfffbac"
+      "computedHash": "f7c7fc76377b06042ec9230d6df09adc05d35ff19e999b607ea3daaf4039e525"
     },
     "android-compose-ui": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -53,7 +53,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-navigation/SKILL.md",
-      "computedHash": "a4490b41c56741a10f6ae7cec7bac172eb924ce97b5b0e348c1532e840dc24cd"
+      "computedHash": "27e198c05cf166e0909213a845788b20074292bde5c8fb7a7facf4ac8312bdf0"
     },
     "android-platform-core": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -203,13 +203,13 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/fandhe-backend/SKILL.md",
-      "computedHash": "c588c4a540e6c29613a967e7d9ab953e895d663ad918da877fad7a41fa147ab7"
+      "computedHash": "8ac5dfe48cc95019defee73b0e41c98680b879826f518cea12f3b8ba75bfb247"
     },
     "fandhe-frontend": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/fandhe-frontend/SKILL.md",
-      "computedHash": "6bc00a2a94d60ff6ebda2065c4e9944cbb8befd87cd9f22bf799b53b7848c6b2"
+      "computedHash": "4a53371b98646cca2616cfcd56f73f0ac535578a70a57722a753750a55d3fe01"
     },
     "github-docs": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -263,7 +263,7 @@
       "source": "Fandhe-AI/agent-cli-skills",
       "sourceType": "github",
       "skillPath": "skills/manage-worktrees/SKILL.md",
-      "computedHash": "fc9a602cf64fbc8d0f9c3b0919df605fdacd05e559302321b2d05eeb8dbc0006"
+      "computedHash": "d160d8fb29f4858a216ca791fd989d1b25f6f7169509b05f8e66f2dbfdea3f9b"
     },
     "rust": {
       "source": "Fandhe-AI/agent-reference-skills",
