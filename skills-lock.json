@@ -5,13 +5,13 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-architecture/SKILL.md",
-      "computedHash": "3052a9be5bcc0d8b4938e2f0a42be39c876504d410c0272d450b2d8945c28540"
+      "computedHash": "159194a785d1589bc548f904576a8e41e0138f47c3d1091df3408db0fafa3e54"
     },
     "android-background-work": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-background-work/SKILL.md",
-      "computedHash": "5225b1d308889d53b6d795f35244cfbfa17d3eb27482be83198fd8c90e8bcbf8"
+      "computedHash": "618a31cbafd1f48142a11bfd5f8dec46c697035373d39c0c8bbbaa300b19303b"
     },
     "android-build-gradle": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -23,31 +23,31 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-compose-components/SKILL.md",
-      "computedHash": "fe2c147445225aeb4abd3945379e63ef38ae7eae89a364778bb3bde74200e642"
+      "computedHash": "6632a8e02cdedf9b9f43e3fbaa037d44ece98b7204d710728e0b7aea757cf4c0"
     },
     "android-compose-graphics-animation": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-compose-graphics-animation/SKILL.md",
-      "computedHash": "f7c7fc76377b06042ec9230d6df09adc05d35ff19e999b607ea3daaf4039e525"
+      "computedHash": "b159a8fab8eaa459a2dc01200d6f48378568af5077ec680022b6503bc5490c18"
     },
     "android-compose-ui": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-compose-ui/SKILL.md",
-      "computedHash": "8a40a0462864f6bab37b53ff0e64ab30df04cf367bff99bc9eefaab3fe55598c"
+      "computedHash": "38b66b5f8cbd7549fd2a18e5218c7f62532b246afec1bba9b6ad2a8db7dce5e9"
     },
     "android-data": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-data/SKILL.md",
-      "computedHash": "4055fef024b41ff77a9067bcee9151abae52aef6300f411f49f1c291440738f3"
+      "computedHash": "dd1417fc6e8e2be345fdf7eae3a2be878a3c402351cd8e059e0bb52296d504cf"
     },
     "android-media-camera": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-media-camera/SKILL.md",
-      "computedHash": "7c3b9cae69a1ad752e80fa24225eb8e2388547ff79204cd07d2fbae5ae0bc8cf"
+      "computedHash": "d643b8c8549d550ef8ce361b3a041d46975199d916c6c6dc84f5a003a1233622"
     },
     "android-navigation": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -59,85 +59,85 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-platform-core/SKILL.md",
-      "computedHash": "d462338b64acf8a7fb13b01913b2947860d0da2c287b2aeaf84432e022430a36"
+      "computedHash": "b78240493dafe5c70b2abdfd1cf5d0a1ee391bf88b8faeed8d1115e9fe9934fa"
     },
     "android-testing": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-testing/SKILL.md",
-      "computedHash": "0b3274f7c1539c84539ebd089656c794d50d408820c20b752e68693ac46f39db"
+      "computedHash": "4ec2b235d2893de6fe1d90a76a6dcae18da3c197bef55b90df474d73702624f4"
     },
     "android-wear": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-wear/SKILL.md",
-      "computedHash": "91d7da5a3049db8b269fd3ee7c70c14455913f18fbddca0a0b9cf50170ee4daa"
+      "computedHash": "fc8ebc833eb8358d81a96fb1aba0370c8e7c63b9a05e56af0bc3b8051c326a9c"
     },
     "apple-app-services": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-app-services/SKILL.md",
-      "computedHash": "202416c0e2b48914e4706ef8468a5c73abf1cf251ed8d116af17b7afacbe8220"
+      "computedHash": "33ecd0bcf8d8b03628ab339dc3f580cc043630cce164dc3663816412beca3893"
     },
     "apple-appkit": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-appkit/SKILL.md",
-      "computedHash": "3eb6382d719373ce246de11b5d1d88d4caa9f6e31946cdcd958f75558db49e6f"
+      "computedHash": "486f3940b12f0a9ee9ed5ef52f42f921df5853215d9c8c1c50f6c84cae5996d2"
     },
     "apple-data": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-data/SKILL.md",
-      "computedHash": "32cf721578cc892987ccb4840a59ec6c55fcdf0aa55c1f8536f1bf0126ab4456"
+      "computedHash": "639ca4a18494c855f5ad11fb35859bed8f4449efd9f13282f4c2c20050697bab"
     },
     "apple-distribution": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-distribution/SKILL.md",
-      "computedHash": "de736bd76518fe4dca4f49ed2dac5e34608396eab87929abaefdbb706ed150db"
+      "computedHash": "11c2e69fb9833d36dd5883be88647ee8d9f0a087eac4d9ad1799d56ccdde01ad"
     },
     "apple-graphics": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-graphics/SKILL.md",
-      "computedHash": "8202e500f76db0c60d29edc86eed9f25e138bec93f97195f9bfe355fb84e35f4"
+      "computedHash": "0c16944ec2f8c322c33dd05b394210bd4bf2b2014ec0382ec73ce7f281b4e95b"
     },
     "apple-media": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-media/SKILL.md",
-      "computedHash": "20d938cb791a006b869127eb99a356b465eff3fa5ee0f0309acdeb978355b9c8"
+      "computedHash": "d3693785f1dfe8d449a3f774d3fbfe38c11fcf032bdda81d1619490547739303"
     },
     "apple-ml": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-ml/SKILL.md",
-      "computedHash": "df1a6c38689aacfc6293935914809949d1bd67e7a1dd1e709e04a555ff4c0f1d"
+      "computedHash": "0cf4b3668afc1bc35d320a00a941e2b8ec6161551ff6c1938027181acf9f6e3f"
     },
     "apple-spatial": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-spatial/SKILL.md",
-      "computedHash": "21ebdcb759438ca41dec2b2eab730a521eb8ad99b8382a15c71a5df213f56e66"
+      "computedHash": "68eae77a83d08f59e950535bf284919f09fe55686af567e7bb7cdb0f37540c0e"
     },
     "apple-swift": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-swift/SKILL.md",
-      "computedHash": "712db7638fc9390bf0d77462b433e020ec34b6a51d39e62675e551bcce1528b0"
+      "computedHash": "6b8f4c00343efbf562ebfcaacbb61264384609b4f69fbd11d1b99e57c34946ca"
     },
     "apple-swiftui": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-swiftui/SKILL.md",
-      "computedHash": "9c8e397eb8c32e3719754ef61d802255e958dc966bbd02cf7e5c50017c1a2991"
+      "computedHash": "a6308efd45b65ffeeacfd472d9feeded844ec69637caa99ce3a653a24619abca"
     },
     "apple-uikit": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/apple-uikit/SKILL.md",
-      "computedHash": "c9ced38ecfe17b53c0b05d1b093889d1abdab4e7948e24f7234a807b0c98b5bd"
+      "computedHash": "0a2fc5fe949c11f49213ef1470101f058b00da331c574585d1ebf0465433935c"
     },
     "comment-code": {
       "source": "Fandhe-AI/agent-cli-skills",
@@ -149,7 +149,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/commitlint/SKILL.md",
-      "computedHash": "f5a24e36e0532b03cc5bbb7799b90422851ae5f6ddaae30dc9a7b3181c14b677"
+      "computedHash": "be93eb5398b5b75755612cd8dcc609ad2f23d9a39953abeb717e47bb9e914e1f"
     },
     "contribute-skill": {
       "source": "Fandhe-AI/agent-cli-skills",
@@ -197,7 +197,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/editorconfig/SKILL.md",
-      "computedHash": "ec78df057424f381f9768e143672b48e23ac26dd21f615d241fc67c6f51f219d"
+      "computedHash": "698a76c0107f2f4489a20620d5e7dbdadc18e60a38eb794677dfd71918485982"
     },
     "fandhe-backend": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -215,7 +215,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/github-docs/SKILL.md",
-      "computedHash": "777cbd7e2137beeb42f66f0f13c90ed97b69ffe0dcc217ab2edeb423d2294d53"
+      "computedHash": "376783afff0d786c6fd596961ae272d26c1ace96ed7bc08037bebc7f6708b804"
     },
     "implement-issue": {
       "source": "Fandhe-AI/agent-cli-skills",
@@ -227,7 +227,7 @@
       "source": "Fandhe-AI/agent-cli-skills",
       "sourceType": "github",
       "skillPath": "skills/implement-issue-tree/SKILL.md",
-      "computedHash": "bd2de4b18019f2abee3fd5d761f8dd09316185e4e067355a2a58e4b8faead0f5"
+      "computedHash": "e8e065a7b2a5c3d18376b5a980dc0d0dc87a4274f06f86dbf058b287d6b120ff"
     },
     "implement-review": {
       "source": "Fandhe-AI/agent-cli-skills",
@@ -251,7 +251,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/lefthook/SKILL.md",
-      "computedHash": "c3a7bcc27a075583c599221c9b5663110da3d9955cdc5980a76237b92ba82358"
+      "computedHash": "e7d5d9174ecdf830b926973495437153b544929c05a8fc339264db8ca446782f"
     },
     "make": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -269,7 +269,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/rust/SKILL.md",
-      "computedHash": "bc2153892ef12a0aa1dd5c84fb424c88c8b939ef7ad3eb1a9d606790d43c758f"
+      "computedHash": "5b71b109188e50c6cf0705c123afdc28eb1bc22ba9c840c37694002f8d70ce54"
     },
     "sync-skills-lock": {
       "source": "Fandhe-AI/agent-cli-skills",
@@ -299,67 +299,67 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-ai/SKILL.md",
-      "computedHash": "3f7841c096e82550b7e18b1983291f91cbc346696c40e83ff633d9c6eb799fa4"
+      "computedHash": "a49157bddd956a1129129b0ce7eb1c3a02995e36ca7e0993be5aeb4ad144d5be"
     },
     "windows-app-sdk": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-app-sdk/SKILL.md",
-      "computedHash": "24d721dc8d237b247182c2d93652acf55b625bc248f494a979ddfa266e41ac4e"
+      "computedHash": "69907a013b853e542dd09e764b581aa6adda4fbd8d0b13e3193866785c669eaa"
     },
     "windows-data-storage": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-data-storage/SKILL.md",
-      "computedHash": "cb12a8a3d98cb80076668488a17d1f137333aba19681f0e9167b15878597d90d"
+      "computedHash": "4bcd8494b821a6955e9909f731b0d025e13c88cd1d8bcedb603a7ade00b4c440"
     },
     "windows-design": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-design/SKILL.md",
-      "computedHash": "4fc3bd23f720adf61a1e7d826154857331a7bf180e876e5c35dfa5c39d552263"
+      "computedHash": "868f2964e81aaed0d63821ff5c4438baf32cc65b632a8b5a5d3f2c4039495215"
     },
     "windows-graphics-media": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-graphics-media/SKILL.md",
-      "computedHash": "b5eea9e5fd8ad8249274f1476a70ec0f2e34da030b4737aabe28e2eba4eb7886"
+      "computedHash": "21fdba7e587bd9ef614cff50076808b94ab0cee8a3f8c89b09153602658da75b"
     },
     "windows-interop-modernize": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-interop-modernize/SKILL.md",
-      "computedHash": "b43454949d5752c10158a45987f0d7e4c3a0b682d63866b972dd2f5b83bd67e1"
+      "computedHash": "121964c23fe17869386e9e8e677da784ba6146925a9e224e0b0006553977e098"
     },
     "windows-packaging-publish": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-packaging-publish/SKILL.md",
-      "computedHash": "b7fc89eaf779dbf0ab3346e60927220768c3bb1bda1da63ddc49c43da6d3ff2b"
+      "computedHash": "2790260801c1a7d019e87ae97a24233e467bfb71ffb20e9eeb1b06f9b1493ef4"
     },
     "windows-platform-integration": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-platform-integration/SKILL.md",
-      "computedHash": "8242eae94c2cd2bebfabe155c543c949032430d694687db915e750b75898fee8"
+      "computedHash": "5b60d7b2ee9fdb7e024e59fb6b2303bbf2be11c8cfacb15b492fe1c30749d759"
     },
     "windows-testing-performance": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-testing-performance/SKILL.md",
-      "computedHash": "e41d8a6c65209cfa47d1fbcaea451b6b50fb6ef6826fb54980b0991eeeb407af"
+      "computedHash": "1afee97944a9f2a859da7333384b0bd06a3e1beec4456f5af5243a8264be33d1"
     },
     "windows-winui-controls": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-winui-controls/SKILL.md",
-      "computedHash": "69af3217d26a18ca30c5ae35c75c7d58f52a72689eef74aee31ddf3f9364ecdb"
+      "computedHash": "21911e802ae774b251a26fe886b42b519ee5ab69ec004d3f9765317061f305ba"
     },
     "windows-winui-ui": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/windows-winui-ui/SKILL.md",
-      "computedHash": "4b8ed5612d4196d28a83c0913f089a4b74be4ac49375589303f7e7884cbdfa82"
+      "computedHash": "790123bb3ce8a99f7d459edf26b22b6dceb71df5438fdb12350a380b246c20d1"
     }
   }
 }
