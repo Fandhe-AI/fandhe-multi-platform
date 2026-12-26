@@ -319,7 +319,7 @@ jobs:
         run: bash scripts/audit/verify-package.sh
 
       - name: Rust の依存の cache（保存）
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        if: steps.deps.outputs.hit != 'true'
         uses: ./.github/actions/rust-deps-cache
         with:
           mode: save
@@ -471,7 +471,7 @@ jobs:
           overwrite: true
 
       - name: Rust の依存の cache（保存）
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        if: steps.deps.outputs.hit != 'true'
         uses: ./.github/actions/rust-deps-cache
         with:
           mode: save
@@ -551,7 +551,7 @@ jobs:
           overwrite: true
 
       - name: Rust の依存の cache（保存）
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        if: steps.deps.outputs.hit != 'true'
         uses: ./.github/actions/rust-deps-cache
         with:
           mode: save
@@ -631,7 +631,7 @@ jobs:
           overwrite: true
 
       - name: Rust の依存の cache（保存）
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        if: steps.deps.outputs.hit != 'true'
         uses: ./.github/actions/rust-deps-cache
         with:
           mode: save
