@@ -16,5 +16,7 @@ note: closures can only be coerced to `fn` types if they do not capture any vari
 note: method defined here
   --> src/ui/screen_stack.rs
    |
+   | impl<S> ScreenStack<S> {
+...
    |     pub fn push(&mut self, screen: fn(&S) -> Screen<S>) {
    |            ^^^^

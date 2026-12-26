@@ -7,6 +7,8 @@ error[E0061]: this method takes 3 arguments but 4 arguments were supplied
 note: method defined here
   --> src/ui/screen.rs
    |
+   | impl<S> Screen<S> {
+...
    |     pub fn text_field(
    |            ^^^^^^^^^^
 help: remove the extra argument

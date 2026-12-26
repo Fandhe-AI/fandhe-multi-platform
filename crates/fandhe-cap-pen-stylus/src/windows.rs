@@ -114,7 +114,7 @@ fn kind_from_pointer_type(t: i32) -> PointerKind {
 /// 検証・丸めは変換の前に済ませる（`altitude_from_tilt_deg` / `PenSample::new`）。
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
 fn sample_from_pen(mask: u32, pressure: u32, tilt_x: i32, tilt_y: i32) -> PenSample {
-    let pressure = (mask & PEN_MASK_PRESSURE != 0).then(|| pressure as f32 / 1024.0);
+    let pressure = (mask & PEN_MASK_PRESSURE != 0).then_some(pressure as f32 / 1024.0);
     let altitude = (mask & PEN_MASK_TILT_X != 0 && mask & PEN_MASK_TILT_Y != 0)
         .then(|| altitude_from_tilt_deg(tilt_x as f32, tilt_y as f32))
         .flatten();

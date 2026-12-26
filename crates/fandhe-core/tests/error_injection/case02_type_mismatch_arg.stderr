@@ -11,5 +11,7 @@ error[E0308]: mismatched types
 note: associated function defined here
   --> src/state/read.rs
    |
+   | impl<S, T> ReadAccessor<S, T> {
+   |     /// 名前付き関数（または非キャプチャクロージャの `fn` への coercion）から構築する。
    |     pub fn new(read: ReadFn<S, T>) -> Self {
    |            ^^^
