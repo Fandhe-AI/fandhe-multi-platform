@@ -47,7 +47,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/android-media-camera/SKILL.md",
-      "computedHash": "d643b8c8549d550ef8ce361b3a041d46975199d916c6c6dc84f5a003a1233622"
+      "computedHash": "d1b578334e0ec2da697a688c5b9875d58aba95dad8825f1ee3ae7574516fc00a"
     },
     "android-navigation": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -269,7 +269,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/rust/SKILL.md",
-      "computedHash": "5b71b109188e50c6cf0705c123afdc28eb1bc22ba9c840c37694002f8d70ce54"
+      "computedHash": "843b2b3e10634e9af2416989659d2bde1bea8fbc0d3ce02dd3f25e9a70096ea3"
     },
     "sync-skills-lock": {
       "source": "Fandhe-AI/agent-cli-skills",
