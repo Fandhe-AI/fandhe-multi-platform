@@ -1,0 +1,76 @@
+# Rust の依存（registry と target の依存クレート）の cache（.claude/rules/ci.md「キャッシュ方針」）。
+# 復元は全イベント、保存は呼び出し側が main への push に限る。workspace のクレートの成果物は保存前に消す。
+name: Rust deps cache
+description: Restore or save the cargo registry and dependency build artifacts.
+inputs:
+  mode:
+    description: restore or save
+    required: true
+  name:
+    description: cache name per job (restore only)
+    required: false
+    default: ""
+  key:
+    description: key returned by restore (save only)
+    required: false
+    default: ""
+  clean-args:
+    description: extra arguments for cargo clean -p (save only)
+    required: false
+    default: ""
+outputs:
+  key:
+    description: cache key
+    value: ${{ steps.key.outputs.key }}
+  hit:
+    description: true on exact key hit
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: cache の key を決める
+      if: inputs.mode == 'restore'
+      id: key
+      shell: bash
+      env:
+        CACHE_NAME: ${{ inputs.name }}
+        LOCK_HASH: ${{ hashFiles('Cargo.lock') }}
+      run: |
+        set -euo pipefail
+        rustc_hash="$(rustc -vV | sha256sum | cut -c1-16)"
+        echo "key=rust-deps-v1-${RUNNER_OS}-${CACHE_NAME}-${rustc_hash}-${LOCK_HASH}" >> "${GITHUB_OUTPUT}"
+    - name: Rust の依存の cache を復元する
+      if: inputs.mode == 'restore'
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.key.outputs.key }}
+    - name: workspace の成果物を消す
+      if: inputs.mode == 'save'
+      shell: bash
+      env:
+        CLEAN_ARGS: ${{ inputs.clean-args }}
+      run: |
+        set -euo pipefail
+        members="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name')"
+        args=()
+        for m in ${members}; do args+=(-p "${m}"); done
+        # shellcheck disable=SC2086
+        cargo clean "${args[@]}" ${CLEAN_ARGS}
+        rm -rf target/android target/package
+        du -sh target "${HOME}/.cargo/registry" || true
+    - name: Rust の依存の cache を保存する
+      if: inputs.mode == 'save'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ inputs.key }}

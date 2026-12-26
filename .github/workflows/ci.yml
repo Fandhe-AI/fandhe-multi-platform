@@ -300,6 +300,14 @@ jobs:
         if: steps.detect.outputs.has_cargo == 'true' && runner.os == 'Linux'
         run: bash scripts/build/lld-rustflags.sh --verify-link
 
+      - name: Rust の依存の cache（復元）
+        id: deps
+        if: steps.detect.outputs.has_cargo == 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: test
+
       - name: cargo test --workspace --all-features
         if: steps.detect.outputs.has_cargo == 'true'
         run: cargo test --workspace --all-features
@@ -309,6 +317,13 @@ jobs:
       - name: 公開する crate の同梱物を検査（cargo package）
         if: steps.detect.outputs.has_cargo == 'true'
         run: bash scripts/audit/verify-package.sh
+
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
 
   # --------------------------------------------------
   # Android NDK・Gradle 導入（TASK-18.3 / REQ-18）。
@@ -417,6 +432,13 @@ jobs:
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
 
+      - name: Rust の依存の cache（復元）
+        id: deps
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: android-arm64-v8a
+
       - name: release の .so を作る（arm64-v8a）
         env:
           FANDHE_ANDROID_AAB_STAGE: so
@@ -447,6 +469,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
+          clean-args: --release --target aarch64-linux-android
 
   android-so-armeabi-v7a:
     name: android クロスビルド (armeabi-v7a)
@@ -482,6 +512,13 @@ jobs:
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
 
+      - name: Rust の依存の cache（復元）
+        id: deps
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: android-armeabi-v7a
+
       - name: release の .so を作る（armeabi-v7a）
         env:
           FANDHE_ANDROID_AAB_STAGE: so
@@ -512,6 +549,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
+          clean-args: --release --target armv7-linux-androideabi
 
   android-so-x86_64:
     name: android クロスビルド (x86_64)
@@ -547,6 +592,13 @@ jobs:
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
 
+      - name: Rust の依存の cache（復元）
+        id: deps
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: android-x86_64
+
       - name: release の .so を作る（x86_64）
         env:
           FANDHE_ANDROID_AAB_STAGE: so
@@ -577,6 +629,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
+          clean-args: --release --target x86_64-linux-android
 
   # --------------------------------------------------
   # Android クロスビルド（TASK-1.5-S1 / REQ-1）の組み立て。
