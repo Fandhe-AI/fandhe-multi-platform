@@ -10,6 +10,10 @@ inputs:
     description: cache name per job (restore only)
     required: false
     default: ""
+  extra-hash:
+    description: additional hash for the key, such as the NDK version file (restore only)
+    required: false
+    default: ""
   key:
     description: key returned by restore (save only)
     required: false
@@ -35,10 +39,15 @@ runs:
       env:
         CACHE_NAME: ${{ inputs.name }}
         LOCK_HASH: ${{ hashFiles('Cargo.lock') }}
+        EXTRA_HASH: ${{ inputs.extra-hash }}
       run: |
         set -euo pipefail
         rustc_hash="$(rustc -vV | sha256sum | cut -c1-16)"
-        echo "key=rust-deps-v1-${RUNNER_OS}-${CACHE_NAME}-${rustc_hash}-${LOCK_HASH}" >> "${GITHUB_OUTPUT}"
+        prefix="rust-deps-v1-${RUNNER_OS}-${CACHE_NAME}-${rustc_hash}-${EXTRA_HASH:0:16}-"
+        {
+          echo "prefix=${prefix}"
+          echo "key=${prefix}${LOCK_HASH}"
+        } >> "${GITHUB_OUTPUT}"
     - name: Rust の依存の cache を復元する
       if: inputs.mode == 'restore'
       id: restore
@@ -50,6 +59,7 @@ runs:
           ~/.cargo/git/db
           target
         key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
     - name: workspace の成果物を消す
       if: inputs.mode == 'save'
       shell: bash
@@ -62,7 +72,7 @@ runs:
         for m in ${members}; do args+=(-p "${m}"); done
         # shellcheck disable=SC2086
         cargo clean "${args[@]}" ${CLEAN_ARGS}
-        rm -rf target/android target/package
+        rm -rf target/android target/android-verify target/package
         du -sh target "${HOME}/.cargo/registry" || true
     - name: Rust の依存の cache を保存する
       if: inputs.mode == 'save'
