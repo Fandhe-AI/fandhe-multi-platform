@@ -19,5 +19,7 @@ note: closures can only be coerced to `fn` types if they do not capture any vari
 note: method defined here
   --> src/ui/screen.rs
    |
+   | impl<S> Screen<S> {
+...
    |     pub fn button(self, id: WidgetId, label: impl Into<String>, on_click: fn(&mut S)) -> Self {
    |            ^^^^^^

@@ -30,7 +30,7 @@ fn rect_size(left: i32, top: i32, right: i32, bottom: i32) -> Option<(u32, u32)>
 
 /// 有効 DPI を倍率にする（96 dpi = 1.0）。0 は取れなかったとみなして `None`。
 fn scale_from_dpi(dpi: u32) -> Option<f32> {
-    (dpi != 0).then(|| dpi as f32 / 96.0)
+    (dpi != 0).then_some(dpi as f32 / 96.0)
 }
 
 /// `MONITORINFO.dwFlags` が主画面を示すか（`MONITORINFOF_PRIMARY` = 1）。

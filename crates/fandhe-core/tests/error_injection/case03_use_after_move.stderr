@@ -12,6 +12,8 @@ error[E0382]: borrow of moved value: `screen`
 note: `fandhe_core::Screen::<S>::text` takes ownership of the receiver `self`, which moves `screen`
   --> src/ui/screen.rs
    |
+   | impl<S> Screen<S> {
+...
    |     pub fn text(self, s: impl Into<String>) -> Self {
    |                 ^^^^
 help: you can `clone` the value and consume it, but this might not be your desired behavior

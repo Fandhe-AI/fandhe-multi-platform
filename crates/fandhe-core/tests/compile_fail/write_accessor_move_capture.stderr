@@ -16,5 +16,7 @@ note: closures can only be coerced to `fn` types if they do not capture any vari
 note: associated function defined here
   --> src/state/write.rs
    |
+   | impl<S, T> WriteAccessor<S, T> {
+   |     /// 名前付き関数（または非キャプチャクロージャの `fn` への coercion）から構築する。
    |     pub fn new(write: WriteFn<S, T>) -> Self {
    |            ^^^
