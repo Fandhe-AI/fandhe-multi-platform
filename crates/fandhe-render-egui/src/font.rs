@@ -4,38 +4,112 @@
 //! 含むが、egui は自前ラスタライザのため既定フォントに日本語グリフを持たない
 //! （未対応文字は "tofu" 表示になる。要素欠落ではなくフォント課題、REQ-10）。
 //!
-//! システムフォントには依存せず、`fandhe-fonts` クレートが `include_bytes!` で同梱する
-//! Noto Sans JP Regular を native 版の既定フォントとして使う（システムに CJK フォントが
-//! 存在しない環境・iOS/Android でも tofu にならない。TASK-10.1）。
+//! 日本語のフォントの出どころは OS で分ける。
+//!
+//! - Android: OS のフォントを写像して使う（#2171。配るアプリを約 4.5 MB 小さくするため同梱しない）。
+//!   `/system/etc/fonts.xml` の日本語のファミリーから選び、使えるフォントが見つからないときは
+//!   egui の既定フォントのまま続ける（日本語は tofu になる）。
+//!   fonts.xml は OS 自身が API 24 から持つ一覧で、ここに日本語が無い端末は OS の画面でも日本語を出せない
+//! - デスクトップ・iOS: `fandhe-fonts` が同梱する Noto Sans JP Regular を使う（デスクトップは OS に日本語フォントが無い環境がある）
+//! - Web: 起動後に `fetch` する（`install_cjk_font` の wasm 版の注記）
+//!
 //! 検証用に環境変数 `FANDHE_PROXY_CJK_FONT` で任意のフォントファイルへ上書きできる
-//! 経路のみ残す（読み込み失敗時は同梱フォントへフォールバックする）。
-
-use std::borrow::Cow;
+//! 経路を残す（読み込み失敗時は上の既定へフォールバックする）。
 
 /// native 版: 環境変数 `FANDHE_PROXY_CJK_FONT`（検証用の上書き経路）が指すフォントを
-/// 優先し、未設定または読み込み失敗時は `fandhe-fonts` 同梱の Noto Sans JP Regular を
-/// egui のフォント定義に追加する。同梱フォントは常にバイナリへ埋め込まれているため、
-/// 「見つからず tofu のまま継続」という失敗分岐は同梱バイト列自体の登録が失敗しない限り
-/// 発生しない（panic を API 契約にしない、coding-rust.md のエラーハンドリング方針）。
+/// 優先し、未設定または読み込み失敗時は既定の日本語フォント（[`default_font`]）を
+/// egui のフォント定義に追加する。
 #[cfg(not(target_arch = "wasm32"))]
 pub fn install_cjk_font(ctx: &egui::Context) {
-    let bytes = std::env::var("FANDHE_PROXY_CJK_FONT")
+    let data = std::env::var("FANDHE_PROXY_CJK_FONT")
         .ok()
         .and_then(|path| match std::fs::read(&path) {
-            Ok(bytes) => Some(Cow::Owned(bytes)),
+            Ok(bytes) => Some(egui::FontData::from_owned(bytes)),
             Err(err) => {
                 eprintln!(
-                    "FANDHE_PROXY_CJK_FONT（{path}）の読み込みに失敗したため同梱フォントへフォールバックする: {err}"
+                    "FANDHE_PROXY_CJK_FONT（{path}）の読み込みに失敗したため既定のフォントへフォールバックする: {err}"
                 );
                 None
             }
         })
-        // 同梱フォントは `to_vec()` で写さず借りたまま渡す。`Cow::Owned` で渡すと epaint 0.33 は
-        // `FontVec` を作るときにもう 1 回写すため、約 4.5 MB のフォントがヒープに 2 回載る（#2175）。
-        // `Cow::Borrowed` なら epaint は `FontRef` で読み、写さない。
-        .unwrap_or(Cow::Borrowed(fandhe_fonts::NOTO_SANS_JP_REGULAR));
+        .or_else(default_font);
 
-    set_fonts(ctx, Some(bytes));
+    set_fonts(ctx, data);
+}
+
+/// デスクトップ・iOS の既定: 同梱フォント。
+///
+/// `to_vec()` で写さず借りたまま渡す。`from_owned` で渡すと epaint 0.33 は `FontVec` を作るときにもう 1 回写すため、
+/// 約 4.5 MB のフォントがヒープに 2 回載る（#2175）。`from_static` なら epaint は `FontRef` で読み、写さない。
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+fn default_font() -> Option<egui::FontData> {
+    Some(egui::FontData::from_static(
+        fandhe_fonts::NOTO_SANS_JP_REGULAR,
+    ))
+}
+
+/// Android の既定: OS の日本語フォント。無い・読めないときは `None`。
+///
+/// 写像は外さないため、画面の作り直し（Activity の再生成など）で増えないよう 1 回だけ引く。
+#[cfg(target_os = "android")]
+fn default_font() -> Option<egui::FontData> {
+    static FONT: std::sync::OnceLock<Option<egui::FontData>> = std::sync::OnceLock::new();
+    FONT.get_or_init(|| {
+        let font = std::fs::read_to_string("/system/etc/fonts.xml")
+            .ok()
+            .and_then(|xml| {
+                let (file, index) = japanese_font_entry(&xml)?;
+                Some((fandhe_platform_android::map_system_font(file)?, index))
+            });
+        let data = font.and_then(|(bytes, index)| os_font_data(bytes, index));
+        if data.is_none() {
+            eprintln!("OS の日本語フォントを使えないため、日本語の文字は表示できない");
+        }
+        data
+    })
+    .clone()
+}
+
+/// Android の `fonts.xml` から、日本語の標準の太さ（400）のフォントのファイル名と ttc の番号を取る。
+///
+/// API 35 からファイルは可変フォントになり、epaint 0.33 は軸を指定できず既定の太さで描く。AOSP の
+/// `NotoSansCJK-Regular.ttc` の既定は 400 で、API 34 までの字の太さと変わらない（API 36.1 のイメージで確認）。
+// ponytail: 属性の並び・空白だけを吸収する読み方。XML のコメントや実体参照は扱わない（要るなら XML パーサーへ）。
+#[cfg(any(target_os = "android", test))]
+fn japanese_font_entry(xml: &str) -> Option<(&str, u32)> {
+    fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+        let (_, rest) = tag.split_once(&format!("{name}=\""))?;
+        Some(rest.split_once('"')?.0)
+    }
+    xml.split("<family")
+        .skip(1)
+        .filter_map(|family| family.split("</family>").next()?.split_once('>'))
+        .filter(|(tag, _)| attr(tag, "lang") == Some("ja"))
+        .flat_map(|(_, fonts)| fonts.split("<font").skip(1))
+        .filter_map(|font| font.split_once('>'))
+        .filter(|(tag, _)| attr(tag, "weight") == Some("400") && !tag.contains("fallbackFor"))
+        .find_map(|(tag, body)| {
+            let file = body.split('<').next()?.trim();
+            let index = attr(tag, "index").map_or(Some(0), |i| i.parse().ok())?;
+            (!file.is_empty()).then_some((file, index))
+        })
+}
+
+/// OS のフォントを epaint へ渡す形にする。epaint は読めないフォントで panic するため、
+/// 同じパーサー（`ab_glyph`）で開けて、かつ「あ」の字形（番号 0 は「字が無い」印）と輪郭があるものだけを通す。
+#[cfg(any(target_os = "android", test))]
+fn os_font_data(bytes: &'static [u8], index: u32) -> Option<egui::FontData> {
+    use ab_glyph::Font as _;
+    let font = ab_glyph::FontRef::try_from_slice_and_index(bytes, index).ok()?;
+    let glyph = font.glyph_id('あ');
+    if glyph.0 == 0 {
+        return None;
+    }
+    font.outline(glyph)?;
+    Some(egui::FontData {
+        index,
+        ..egui::FontData::from_static(bytes)
+    })
 }
 
 /// wasm 版: フォント読み込みは `fandhe` の `src/entry/web.rs` 側で `fetch` により非同期に行うため、
@@ -55,22 +129,17 @@ pub fn apply_font_bytes(ctx: &egui::Context, bytes: Vec<u8>) {
 /// `None`（Web でフォントの取得に失敗した経路）でも、アイコンの記号専用 family は必ず登録する
 /// （登録が無いと `Proportional` に戻り、NotoEmoji → emoji-icon-font の逆順で引いて字形が変わるため）。
 pub fn apply_fonts(ctx: &egui::Context, cjk: Option<Vec<u8>>) {
-    set_fonts(ctx, cjk.map(Cow::Owned));
+    set_fonts(ctx, cjk.map(egui::FontData::from_owned));
 }
 
 /// CJK フォントの登録名。
 const CJK_FONT_NAME: &str = "fandhe-proxy-cjk";
 
-/// [`apply_fonts`] の本体。`cjk` は `Cow` で受け、同梱フォント（`'static`）を借りたまま
-/// epaint へ渡せるようにする（[`install_cjk_font`] の注記）。
-fn set_fonts(ctx: &egui::Context, cjk: Option<Cow<'static, [u8]>>) {
+/// [`apply_fonts`] の本体。
+fn set_fonts(ctx: &egui::Context, cjk: Option<egui::FontData>) {
     let mut fonts = egui::FontDefinitions::default();
-    if let Some(bytes) = cjk {
+    if let Some(data) = cjk {
         let font_name = CJK_FONT_NAME.to_string();
-        let data = match bytes {
-            Cow::Borrowed(bytes) => egui::FontData::from_static(bytes),
-            Cow::Owned(bytes) => egui::FontData::from_owned(bytes),
-        };
         fonts
             .font_data
             .insert(font_name.clone(), std::sync::Arc::new(data));
@@ -111,6 +180,7 @@ pub(crate) fn icon_font_family(ctx: &egui::Context) -> egui::FontFamily {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use std::borrow::Cow;
 
     /// 同梱フォントがヒープへ写らず、`include_bytes!` の領域を借りたまま epaint に渡ること（#2175）。
     /// 写すと epaint 0.33 の `Cow::Owned` の経路がもう 1 回写し、約 4.5 MB が 2 回載る。
@@ -131,5 +201,58 @@ mod tests {
             borrowed,
             "同梱フォントが Cow::Owned（ヒープへの複製）で渡っている"
         );
+    }
+
+    /// AOSP の API 28・34・36 の fonts.xml の書き方（属性・改行・`<axis>` の差）から、標準の太さのゴシックを選ぶこと。
+    #[test]
+    fn japanese_font_entry_reads_each_fonts_xml_style() {
+        let ko = r#"<family lang="ko"><font weight="400" style="normal" index="1">K.ttc</font></family>"#;
+        let api28 = r#"<family lang="ja">
+        <font weight="400" style="normal" index="0">NotoSansCJK-Regular.ttc</font>
+        <font weight="400" style="normal" index="0" fallbackFor="serif">NotoSerifCJK-Regular.ttc</font>
+    </family>"#;
+        let api34 = r#"<family lang="ja">
+        <font weight="400" style="normal" index="0" postScriptName="NotoSansCJKjp-Regular">
+            NotoSansCJK-Regular.ttc
+        </font></family>"#;
+        let api36 = r#"<family lang="ja">
+        <font weight="100" style="normal" index="0"> Thin.ttc
+            <axis tag="wght" stylevalue="100"/>
+        </font>
+        <font weight="400" style="normal" index="2">
+            NotoSansCJK-Regular.ttc
+            <axis tag="wght" stylevalue="400"/>
+        </font></family>"#;
+        for (xml, index) in [(api28, 0), (api34, 0), (api36, 2)] {
+            assert_eq!(
+                japanese_font_entry(&format!("<familyset>{ko}{xml}</familyset>")),
+                Some(("NotoSansCJK-Regular.ttc", index)),
+                "{xml}"
+            );
+        }
+        // 番号の無い単体のフォントは 0 番。
+        let single = r#"<family lang="ja"><font weight="400">J.otf</font></family>"#;
+        assert_eq!(japanese_font_entry(single), Some(("J.otf", 0)));
+        // 日本語が無い・壊れている一覧では選ばない。
+        assert_eq!(japanese_font_entry(ko), None);
+        assert_eq!(
+            japanese_font_entry(r#"<family lang="ja"><font weight="#),
+            None
+        );
+        assert_eq!(japanese_font_entry(""), None);
+    }
+
+    /// 日本語のあるフォントは写さずに通し、epaint が panic するバイト列・範囲外の番号・日本語の無いフォントは通さないこと。
+    #[test]
+    fn os_font_data_accepts_only_usable_fonts() {
+        let data = os_font_data(fandhe_fonts::NOTO_SANS_JP_REGULAR, 0).expect("使えるフォント");
+        assert!(matches!(data.font, Cow::Borrowed(_)));
+        assert!(os_font_data(b"not a font", 0).is_none());
+        assert!(os_font_data(fandhe_fonts::NOTO_SANS_JP_REGULAR, 1).is_none());
+        let latin = egui::FontDefinitions::default().font_data["Ubuntu-Light"].clone();
+        let Cow::Borrowed(latin) = latin.font else {
+            panic!("egui の既定フォントは借りたまま")
+        };
+        assert!(os_font_data(latin, 0).is_none());
     }
 }
