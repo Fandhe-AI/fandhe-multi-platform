@@ -56,15 +56,12 @@ fn default_font() -> Option<egui::FontData> {
     static FONT: std::sync::OnceLock<Option<egui::FontData>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
         #[cfg(target_os = "ios")]
-        let font = fandhe_platform_apple::ios_japanese_font();
+        let data = fandhe_platform_apple::ios_japanese_font()
+            .and_then(|(bytes, index)| os_font_data(bytes, index));
         #[cfg(target_os = "android")]
-        let font = std::fs::read_to_string("/system/etc/fonts.xml")
+        let data = std::fs::read_to_string("/system/etc/fonts.xml")
             .ok()
-            .and_then(|xml| {
-                let (file, index) = japanese_font_entry(&xml)?;
-                Some((fandhe_platform_android::map_system_font(file)?, index))
-            });
-        let data = font.and_then(|(bytes, index)| os_font_data(bytes, index));
+            .and_then(|xml| first_usable_font(&xml, fandhe_platform_android::map_system_font));
         if data.is_none() {
             eprintln!("OS の日本語フォントを使えないため、日本語の文字は表示できない");
         }
@@ -73,13 +70,35 @@ fn default_font() -> Option<egui::FontData> {
     .clone()
 }
 
-/// Android の `fonts.xml` から、日本語の標準の太さ（400）のフォントのファイル名と ttc の番号を取る。
+/// Android の `fonts.xml` の日本語の候補を上から順に試し、写像でき、描画に使える最初のフォントを返す（#2216）。
+///
+/// メーカーが書き換えた一覧には、ファイルの無い・読めない候補が先に並ぶことがありうる。試して使えなかった
+/// 候補の写像も外さないが、[`default_font`] が 1 回しか呼ばないため、増えるのは候補の数までに収まる。
+#[cfg(any(target_os = "android", test))]
+fn first_usable_font(
+    xml: &str,
+    map: impl Fn(&str) -> Option<&'static [u8]>,
+) -> Option<egui::FontData> {
+    japanese_font_entries(&without_xml_comments(xml))
+        .find_map(|(file, index)| os_font_data(map(file)?, index))
+}
+
+/// XML のコメントを除く。閉じていないコメントから後ろは残さない。
+#[cfg(any(target_os = "android", test))]
+fn without_xml_comments(xml: &str) -> String {
+    let mut parts = xml.split("<!--");
+    let head = parts.next().unwrap_or_default();
+    let rest = parts.filter_map(|part| Some(part.split_once("-->")?.1));
+    std::iter::once(head).chain(rest).collect()
+}
+
+/// コメントを除いた `fonts.xml` から、日本語の標準の太さ（400）で斜体でないフォントのファイル名と ttc の番号を、
+/// 書かれた順に取る。属性の並び・空白の差だけを吸収する読み方で、XML 全般は扱わない。
 ///
 /// API 35 からファイルは可変フォントになり、epaint 0.33 は軸を指定できず既定の太さで描く。AOSP の
 /// `NotoSansCJK-Regular.ttc` の既定は 400 で、API 34 までの字の太さと変わらない（API 36.1 のイメージで確認）。
-// 注: 属性の並び・空白だけを吸収する読み方。XML のコメント・斜体・読めない候補の次は扱わない（#2216 で足す）。
 #[cfg(any(target_os = "android", test))]
-fn japanese_font_entry(xml: &str) -> Option<(&str, u32)> {
+fn japanese_font_entries(xml: &str) -> impl Iterator<Item = (&str, u32)> {
     fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         let (_, rest) = tag.split_once(&format!("{name}=\""))?;
         Some(rest.split_once('"')?.0)
@@ -90,8 +109,12 @@ fn japanese_font_entry(xml: &str) -> Option<(&str, u32)> {
         .filter(|(tag, _)| attr(tag, "lang") == Some("ja"))
         .flat_map(|(_, fonts)| fonts.split("<font").skip(1))
         .filter_map(|font| font.split_once('>'))
-        .filter(|(tag, _)| attr(tag, "weight") == Some("400") && !tag.contains("fallbackFor"))
-        .find_map(|(tag, body)| {
+        .filter(|(tag, _)| {
+            attr(tag, "weight") == Some("400")
+                && attr(tag, "style") != Some("italic")
+                && !tag.contains("fallbackFor")
+        })
+        .filter_map(|(tag, body)| {
             let file = body.split('<').next()?.trim();
             let index = attr(tag, "index").map_or(Some(0), |i| i.parse().ok())?;
             (!file.is_empty()).then_some((file, index))
@@ -214,9 +237,14 @@ mod tests {
         );
     }
 
+    /// 最初の候補。
+    fn first_entry(xml: &str) -> Option<(&str, u32)> {
+        japanese_font_entries(xml).next()
+    }
+
     /// AOSP の API 28・34・36 の fonts.xml の書き方（属性・改行・`<axis>` の差）から、標準の太さのゴシックを選ぶこと。
     #[test]
-    fn japanese_font_entry_reads_each_fonts_xml_style() {
+    fn japanese_font_entries_reads_each_fonts_xml_style() {
         let ko = r#"<family lang="ko"><font weight="400" style="normal" index="1">K.ttc</font></family>"#;
         let api28 = r#"<family lang="ja">
         <font weight="400" style="normal" index="0">NotoSansCJK-Regular.ttc</font>
@@ -236,21 +264,50 @@ mod tests {
         </font></family>"#;
         for (xml, index) in [(api28, 0), (api34, 0), (api36, 2)] {
             assert_eq!(
-                japanese_font_entry(&format!("<familyset>{ko}{xml}</familyset>")),
+                first_entry(&format!("<familyset>{ko}{xml}</familyset>")),
                 Some(("NotoSansCJK-Regular.ttc", index)),
                 "{xml}"
             );
         }
         // 番号の無い単体のフォントは 0 番。
         let single = r#"<family lang="ja"><font weight="400">J.otf</font></family>"#;
-        assert_eq!(japanese_font_entry(single), Some(("J.otf", 0)));
+        assert_eq!(first_entry(single), Some(("J.otf", 0)));
         // 日本語が無い・壊れている一覧では選ばない。
-        assert_eq!(japanese_font_entry(ko), None);
-        assert_eq!(
-            japanese_font_entry(r#"<family lang="ja"><font weight="#),
-            None
+        assert_eq!(first_entry(ko), None);
+        assert_eq!(first_entry(r#"<family lang="ja"><font weight="#), None);
+        assert_eq!(first_entry(""), None);
+    }
+
+    /// コメントの中の定義・斜体・無い候補・読めない候補を飛ばし、後ろにある使えるフォントを選ぶこと（#2216）。
+    #[test]
+    fn first_usable_font_skips_unusable_candidates() {
+        let map = |file: &str| match file {
+            "Good.otf" => Some(fandhe_fonts::NOTO_SANS_JP_REGULAR),
+            "Broken.otf" => Some(b"not a font".as_slice()),
+            "Missing.otf" => None,
+            _ => panic!("{file} を候補にしている"),
+        };
+        let good = r#"<font weight="400" style="normal">Good.otf</font>"#;
+        for before in [
+            r#"<!-- <font weight="400" style="normal">Commented.otf</font> -->"#,
+            r#"<!-- </family> --><!-- <!-- -->"#,
+            r#"<font weight="400" style="italic">Italic.otf</font>"#,
+            r#"<font weight="400" style="normal">Missing.otf</font>"#,
+            r#"<font weight="400" style="normal">Broken.otf</font>"#,
+        ] {
+            let xml = format!(r#"<family lang="ja">{before}{good}</family>"#);
+            assert!(first_usable_font(&xml, map).is_some(), "{xml}");
+        }
+        // ファミリーごとコメントの中にある・ファイル名の前にコメントがある書き方。
+        let family = r#"<family lang="ja"><font weight="400">Commented.otf</font></family>"#;
+        let xml = format!(
+            r#"<!-- {family} --><family lang="ja"><font weight="400"><!-- 標準 -->Good.otf</font></family>"#
         );
-        assert_eq!(japanese_font_entry(""), None);
+        assert!(first_usable_font(&xml, map).is_some());
+        // 使える候補が無い一覧・閉じていないコメントの中だけの一覧では選ばない。
+        let xml = r#"<family lang="ja"><font weight="400">Missing.otf</font></family>"#;
+        assert!(first_usable_font(xml, map).is_none());
+        assert!(first_usable_font(&format!("<!-- {family}"), map).is_none());
     }
 
     /// 日本語のあるフォントは写さずに通し、epaint が panic するバイト列・範囲外の番号・日本語の無いフォントは通さないこと。
