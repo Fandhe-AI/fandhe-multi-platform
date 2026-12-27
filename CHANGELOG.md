@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### Android の GPU の用意を窓より先に始める（#2207）
+
+#### 変更
+
+- Android の起動で、GPU の用意（Vulkan の instance・adapter・device）を、窓を待つ間に別スレッドで始める
+  （エミュレーターで約 12 ms 短い）。アプリのコードと Android の殻は変えなくてよい
+
 ### Android は OS の日本語フォントで描く（#2171）
 
 #### 変更

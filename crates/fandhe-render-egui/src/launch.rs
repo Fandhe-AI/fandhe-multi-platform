@@ -164,7 +164,7 @@ fn android_wgpu_backends() -> eframe::wgpu::Backends {
 }
 
 /// Android（GameActivity）で起動する。`app` は `android_main` が受け取った `AndroidApp`。
-/// バックエンドは Vulkan に固定する。
+/// バックエンドは Vulkan に固定する。GPU の用意を窓より先に始めるため、eframe を `crate::android_start` で包んで走らせる。
 #[cfg(target_os = "android")]
 pub fn run_android<F>(
     app: winit::platform::android::activity::AndroidApp,
@@ -174,24 +174,18 @@ pub fn run_android<F>(
 where
     F: FnOnce(&LaunchContext<'_>) -> Box<dyn EguiApp> + 'static,
 {
-    let native_options = eframe::NativeOptions {
-        android_app: Some(app),
-        renderer: eframe::Renderer::Wgpu,
-        wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
-            wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(
-                eframe::egui_wgpu::WgpuSetupCreateNew {
-                    instance_descriptor: eframe::wgpu::InstanceDescriptor {
-                        backends: android_wgpu_backends(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                },
-            ),
+    let setup = eframe::egui_wgpu::WgpuSetupCreateNew {
+        instance_descriptor: eframe::wgpu::InstanceDescriptor {
+            backends: android_wgpu_backends(),
             ..Default::default()
         },
         ..Default::default()
     };
-    eframe::run_native(title, native_options, creator(build)).map_err(LaunchError::from_debug)
+    let native_options = eframe::NativeOptions {
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    crate::android_start::run(app, title, setup, native_options, build)
 }
 
 /// Web で `canvas` へアタッチして起動する。WebGL2 に固定する（TASK-4.3 / REQ-4 / 条件 4）。
