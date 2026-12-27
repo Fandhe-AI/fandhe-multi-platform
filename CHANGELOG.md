@@ -13,6 +13,15 @@
 
 ## [Unreleased]
 
+### Android でキー操作の後に起動して入力欄をタップしても画面が明るくならない（#2213）
+
+#### 修正
+
+- `cargo fandhe run|build --os android` が生成する MainActivity は、描画面に OS の既定のフォーカス強調を重ねさせない。
+  物理キーボードやリモコンのキーを押した後に起動して入力欄をタップすると、画面全体に白の半透明が重なっていた。
+  MainActivity を自分で書くアプリは、`super.onCreate` の後に
+  `mSurfaceView.setDefaultFocusHighlightEnabled(false);` を足す（API 26 以上だけで呼ぶ）
+
 ### Android で使わない GPU のメモリを持ち続けない（#1293）
 
 #### 変更
