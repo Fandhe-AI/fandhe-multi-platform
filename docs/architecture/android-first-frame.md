@@ -41,9 +41,12 @@
 
 ### 2.3 終了と失敗
 
-- アプリが閉じられると `run_android` は `Ok` で戻ります。プロセスの終わりは android-process-lifecycle.md のとおりです
-- 窓か GPU の初期化に失敗したとき（アプリを作る creator が呼ばれていない）は `Err` を返します
-- 初期化の後の描画の失敗は、eframe が event loop を終えますが、`Ok` で戻ります（`create_native` では結果を外から読めないため）
+- アプリが閉じられたとき（`ViewportCommand::Close` など）の `on_exit` の呼び出しと、event loop を終える時期は、
+  `run_native` と同じ eframe の処理のままです。包みは終える判断をしません。
+  プロセスの終わりは android-process-lifecycle.md のとおりです
+- event loop が終わったとき、アプリを作る creator が呼ばれていなければ、窓か GPU の初期化に失敗したとみなして
+  `Err` を返します。呼ばれていれば `Ok` を返します
+- 初期化の後の描画の失敗も `Ok` になります（`create_native` では eframe の結果を外から読めないため。`run_native` は `Err` でした）
 
 ## 3. 保守の決まり
 
