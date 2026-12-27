@@ -15,6 +15,8 @@
 //!   外部ディスプレイ・URL・ショートカットの通知を受ける機能 crate が本 crate に依存するため、ここに置く。
 //!   winit が scene に対応（upstream #4723）したら削除する。
 //!
+//! - `ios_japanese_font`（iOS）: OS の日本語フォントの写像（`ios/fandhe_ios_font.m`）。
+//!
 //! - `include/fandhe_ios_app_events.h`（iOS）: URL・activity の通知名と、共通層の application delegate
 //!   （`ios/fandhe_ios_app_delegate.m`）への登録口 `fandhe_ios_register_background_session`・
 //!   `fandhe_ios_app_delegate_install`。機能の `.m` が `#import` して受ける（Rust の登録 API は持たない）。
@@ -63,6 +65,35 @@ pub fn ios_scene_install() {
 #[cfg(target_os = "ios")]
 pub fn ios_scene_on_first_foreground(callback: extern "C" fn()) {
     ios_scene::on_first_foreground(callback);
+}
+
+#[cfg(target_os = "ios")]
+#[allow(unsafe_code)]
+mod ios_font {
+    unsafe extern "C" {
+        /// `ios/fandhe_ios_font.m` が定義する。写像の先頭を返し、長さと ttc の番号を書く。失敗は NULL。
+        fn fandhe_ios_japanese_font(len: *mut usize, index: *mut u32) -> *const u8;
+    }
+
+    pub(super) fn japanese_font() -> Option<(&'static [u8], u32)> {
+        let (mut len, mut index) = (0, 0);
+        // SAFETY: 渡すのは有効なローカル変数への書き込み先だけで、呼び出しの間だけ使われる。
+        let ptr = unsafe { fandhe_ios_japanese_font(&mut len, &mut index) };
+        if ptr.is_null() {
+            return None;
+        }
+        // SAFETY: `ptr` は `len` バイトの読み取り専用の `NSData` の先頭で、ObjC 側が解放しない。
+        // 写像元は読み取り専用のシステム領域のフォントで、プロセスの間に書き換わらない。
+        Some((unsafe { std::slice::from_raw_parts(ptr, len) }, index))
+    }
+}
+
+/// OS の日本語フォント（ヒラギノ角ゴシック W4）のバイト列と ttc の番号を返す。使えなければ `None`。
+///
+/// ファイル（約 40 MB）はヒープへ読まずに写像し、プロセスの終わりまで残す。呼び出し側が結果を使い回す（Issue #2171）。
+#[cfg(target_os = "ios")]
+pub fn ios_japanese_font() -> Option<(&'static [u8], u32)> {
+    ios_font::japanese_font()
 }
 
 #[cfg(feature = "build")]

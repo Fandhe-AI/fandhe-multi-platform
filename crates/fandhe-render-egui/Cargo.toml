@@ -31,14 +31,12 @@ thiserror = { workspace = true }
 # （理由と撤去条件はルート Cargo.toml の `ordered-float` コメント参照）。
 ordered-float = { workspace = true }
 
-[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-# CJK 対応フォント（Noto Sans JP）の同梱資産。`src/font.rs` のデスクトップ・iOS 版が埋め込む。
-# Android は OS のフォントを使い（Issue #2171）、Web は配信サイズ（REQ-4）のため fetch する。
-fandhe-fonts = { workspace = true }
-
 # eframe の feature 構成は移す前の fandhe-egui-proxy と同一（target 分岐ごとの理由はそちらの履歴参照）。
 # デスクトップ（macOS / Windows / Linux 共通）: glow + X11 / Wayland。iOS・Android は除外する。
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
+# CJK 対応フォント（Noto Sans JP）の同梱資産。`src/font.rs` のデスクトップ版が埋め込む。
+# iOS・Android は OS のフォントを使い（Issue #2171）、Web は配信サイズ（REQ-4）のため fetch する。
+fandhe-fonts = { workspace = true }
 eframe = { workspace = true, default-features = false, features = ["glow", "x11", "wayland"] }
 
 # macOS / Windows: AX ツリー公開（NSAccessibility / UI Automation）のため "accesskit" を加算する。
@@ -68,15 +66,18 @@ eframe = { workspace = true, default-features = false, features = ["wgpu"] }
 # `run_ios` が eframe を自前の event loop（`create_native`）に載せるため。版は eframe と同じ解決済みの 0.30。
 winit = { workspace = true }
 
+# iOS・Android: OS のフォントを epaint と同じパーサーで確かめてから渡す（`src/font.rs`、Issue #2171）。
+# epaint が既に使う版と同じで、パッケージは増えない。
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+ab_glyph = { workspace = true }
+
 # Android: GameActivity + wgpu（Vulkan）。"vulkan" は wgpu へ直接依存して加算する。
 # `accesskit_winit` の `accesskit_android` を足すと TalkBack へ AX ツリーが公開される。
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { workspace = true, default-features = false, features = ["wgpu", "android-game-activity", "accesskit"] }
 accesskit_winit = { workspace = true, features = ["accesskit_android"] }
-# OS のフォントの写像（`fandhe-platform-android`）と、epaint と同じパーサーでの確かめ（`ab_glyph`。epaint が既に使う
-# 版と同じで、パッケージは増えない）。`src/font.rs` が使う（Issue #2171）。
+# `/system/fonts` のフォントの写像（`src/font.rs`）。
 fandhe-platform-android = { workspace = true }
-ab_glyph = { workspace = true }
 wgpu = { workspace = true, features = ["vulkan"] }
 # `run_android` が受け取る `AndroidApp` の型（`winit::platform::android::activity::AndroidApp`）。
 winit = { workspace = true, features = ["android-game-activity"] }
