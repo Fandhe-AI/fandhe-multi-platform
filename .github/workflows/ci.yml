@@ -254,6 +254,8 @@ jobs:
     runs-on: ubuntu-latest
     # 使い捨て VM で target が毎回空のため、コールドビルド込みで 45 分取る
     timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
     steps:
       - name: Checkout
         # persist-credentials: false（security-auditor 指摘、medium）: checkout 後どのステップも
@@ -300,6 +302,14 @@ jobs:
         if: steps.detect.outputs.has_cargo == 'true' && runner.os == 'Linux'
         run: bash scripts/build/lld-rustflags.sh --verify-link
 
+      - name: Rust の依存の cache（復元）
+        id: deps
+        if: steps.detect.outputs.has_cargo == 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: test
+
       - name: cargo test --workspace --all-features
         if: steps.detect.outputs.has_cargo == 'true'
         run: cargo test --workspace --all-features
@@ -309,6 +319,13 @@ jobs:
       - name: 公開する crate の同梱物を検査（cargo package）
         if: steps.detect.outputs.has_cargo == 'true'
         run: bash scripts/audit/verify-package.sh
+
+      - name: Rust の依存の cache（保存）
+        if: steps.detect.outputs.has_cargo == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
 
   # --------------------------------------------------
   # Android NDK・Gradle 導入（TASK-18.3 / REQ-18）。
@@ -392,6 +409,7 @@ jobs:
     # 1 ABI の release ビルド（約 5 分）と、main への push での作り直しの検証（同程度）を含む。
     timeout-minutes: 60
     env:
+      CARGO_INCREMENTAL: "0"
       FANDHE_ANDROID_ABIS: arm64-v8a
     outputs:
       digest: ${{ steps.digest.outputs.digest }}
@@ -416,6 +434,14 @@ jobs:
 
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
+
+      - name: Rust の依存の cache（復元）
+        id: deps
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: android-arm64-v8a
+          extra-hash: ${{ hashFiles('scripts/android/versions.env') }}
 
       - name: release の .so を作る（arm64-v8a）
         env:
@@ -448,6 +474,14 @@ jobs:
           retention-days: 1
           overwrite: true
 
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
+          clean-args: --release --target aarch64-linux-android
+
   android-so-armeabi-v7a:
     name: android クロスビルド (armeabi-v7a)
     runs-on: ubuntu-latest
@@ -457,6 +491,7 @@ jobs:
     # 1 ABI の release ビルド（約 5 分）と、main への push での作り直しの検証（同程度）を含む。
     timeout-minutes: 60
     env:
+      CARGO_INCREMENTAL: "0"
       FANDHE_ANDROID_ABIS: armeabi-v7a
     outputs:
       digest: ${{ steps.digest.outputs.digest }}
@@ -481,6 +516,14 @@ jobs:
 
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
+
+      - name: Rust の依存の cache（復元）
+        id: deps
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: android-armeabi-v7a
+          extra-hash: ${{ hashFiles('scripts/android/versions.env') }}
 
       - name: release の .so を作る（armeabi-v7a）
         env:
@@ -513,6 +556,14 @@ jobs:
           retention-days: 1
           overwrite: true
 
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
+          clean-args: --release --target armv7-linux-androideabi
+
   android-so-x86_64:
     name: android クロスビルド (x86_64)
     runs-on: ubuntu-latest
@@ -522,6 +573,7 @@ jobs:
     # 1 ABI の release ビルド（約 5 分）と、main への push での作り直しの検証（同程度）を含む。
     timeout-minutes: 60
     env:
+      CARGO_INCREMENTAL: "0"
       FANDHE_ANDROID_ABIS: x86_64
     outputs:
       digest: ${{ steps.digest.outputs.digest }}
@@ -546,6 +598,14 @@ jobs:
 
       - name: 前提導入の検証
         run: bash scripts/android/setup-android-env.sh --verify-only
+
+      - name: Rust の依存の cache（復元）
+        id: deps
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: restore
+          name: android-x86_64
+          extra-hash: ${{ hashFiles('scripts/android/versions.env') }}
 
       - name: release の .so を作る（x86_64）
         env:
@@ -577,6 +637,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+
+      - name: Rust の依存の cache（保存）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.hit != 'true'
+        uses: ./.github/actions/rust-deps-cache
+        with:
+          mode: save
+          key: ${{ steps.deps.outputs.key }}
+          clean-args: --release --target x86_64-linux-android
 
   # --------------------------------------------------
   # Android クロスビルド（TASK-1.5-S1 / REQ-1）の組み立て。

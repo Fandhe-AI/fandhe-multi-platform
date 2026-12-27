@@ -81,7 +81,7 @@ paths:
 
 ## キャッシュ方針
 
-現状: android の 2 ジョブ（`android-env`・`android-build`）だけが `actions/cache` で `~/.fandhe/android`（NDK・SDK）を復元する（key は `versions.env` と `setup-android-env.sh` のハッシュ。保存は `android-env` だけ）。ABI 別の 3 ジョブ（`android-so-<abi>`）を足すときも同じ key で復元だけを行い、保存は `android-env` に限る。Rust の registry・target はキャッシュしていない。キャッシュを追加する場合は本節に従う。
+現状: android の 2 ジョブ（`android-env`・`android-build`）だけが `actions/cache` で `~/.fandhe/android`（NDK・SDK）を復元する（key は `versions.env` と `setup-android-env.sh` のハッシュ。保存は `android-env` だけ）。ABI 別の 3 ジョブ（`android-so-<abi>`）を足すときも同じ key で復元だけを行い、保存は `android-env` に限る。Rust の依存は `test` と ABI 別の 3 ジョブが `.github/actions/rust-deps-cache` で cache する（registry と `target`。workspace のクレートの成果物は保存前に消す。key はジョブ名・`rustc -vV`・Android は `versions.env`・`Cargo.lock`。復元は全イベント、保存は main への push だけ）。キャッシュを追加する場合は本節に従う。
 
 ### 前提（容量と課金）
 
