@@ -1979,6 +1979,44 @@ fn main_activity_seeds_an_empty_text_input_state_right_after_super_on_create() {
     }
 }
 
+/// 殻とカタログの MainActivity は、描画面の既定のフォーカス強調を `onCreate` で切る。残すと、キー操作の後に起動して
+/// 入力欄をタップしたとき、OS が画面全体へ白の半透明を重ねる（#2213）。API 26 未満には無い API なので版で分ける。
+#[test]
+fn main_activity_disables_the_default_focus_highlight_of_the_surface() {
+    let app = gallery(Os::Android);
+    let ops = prepare(&app, &android_opts(Action::Build, false), &aenv(false)).expect("通る");
+    let sh = shell(&app);
+    let generated = written(
+        &ops,
+        "app/src/main/java/com/fandhe/platform/MainActivity.java",
+        &sh,
+    );
+    let catalog = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("platforms/android/app/src/main/java/com/fandhe/platform/MainActivity.java"),
+    )
+    .expect("カタログの MainActivity");
+    for (name, src) in [("殻", generated), ("platforms/android", catalog.as_str())] {
+        let on_create = src
+            .split("protected void onCreate(")
+            .nth(1)
+            .and_then(|s| s.split("\n    }").next())
+            .unwrap_or_else(|| panic!("{name}: onCreate が無い"));
+        assert!(on_create.contains("disableFocusHighlight();"), "{name}");
+        let body = src
+            .split("private void disableFocusHighlight() {")
+            .nth(1)
+            .and_then(|s| s.split("\n    }").next())
+            .unwrap_or_else(|| panic!("{name}: disableFocusHighlight が無い"));
+        assert!(body.contains("Build.VERSION_CODES.O"), "{name}");
+        assert!(
+            body.contains("mSurfaceView.setDefaultFocusHighlightEnabled(false);"),
+            "{name}"
+        );
+    }
+}
+
 /// 終了の入口は「全 provider の破棄通知 → 作り直しなら起動の依頼 → プロセスの終了」の順に進み、
 /// 通知・依頼が投げても残りの通知と終了へ進む（docs/architecture/android-process-lifecycle.md 2.1・2.2）。
 /// Java の単体試験の基盤が無いため、入口の本文の形を読む。実際の動きはエミュレータで確かめる（同文書 4 節）。

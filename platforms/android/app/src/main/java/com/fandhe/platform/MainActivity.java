@@ -9,7 +9,7 @@
 // 「Implement GameActivity in your game」節。
 // 決定記録: docs/architecture/android-activity-method.md）。
 //
-// 本クラスの責務は「ライブラリロードの宣言」と生成時に入力欄の状態を空で 1 回流すこと、a11y 無効時のイベント遮断、
+// 本クラスの責務は「ライブラリロードの宣言」と生成時に入力欄の状態を空で 1 回流すこと、描画面の既定のフォーカス強調を切ること、a11y 無効時のイベント遮断、
 // 破棄時に共通層の終了の入口を呼ぶことだけ。
 // 機能の JNI 入口と Activity への参加は、各機能 crate の Java（static 入口と非公開 provider）が持つためここには無い。
 // window insets 中継は共通層 `HostInsets` が持つ。
@@ -105,7 +105,16 @@ public class MainActivity extends GameActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         stateChanged(new com.google.androidgamesdk.gametextinput.State("", 0, 0, -1, -1), false);
+        disableFocusHighlight();
         installAccessibilityOffGuard();
+    }
+
+    // 描画面に OS の既定のフォーカス強調（白の半透明）を重ねさせない。面は画面全体で 1 つの View のため、キー操作の後に
+    // 起動すると、キーボードが出たときなどに画面全体が明るくなる。項目ごとのフォーカスは egui が描く。殻の MainActivity も同じ。
+    private void disableFocusHighlight() {
+        if (mSurfaceView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            mSurfaceView.setDefaultFocusHighlightEnabled(false);
+        }
     }
 
     // 破棄ではプロセスを終わらせる。GameActivity の onDestroy が UI スレッドで止まるため、super より前に
