@@ -1791,7 +1791,8 @@ mod ime_commit_injection_tests {
 }
 
 /// app_badge_set 画面に入力欄が描画されることの回帰チェック。
-#[cfg(test)]
+// `egui_kittest` は Android の dev-dependencies に無い（Cargo.toml）。
+#[cfg(all(test, not(target_os = "android")))]
 mod app_badge_set_input_tests {
     use egui_kittest::kittest::Queryable;
     use fandhe_core::screens::app_badge_set::{current_screen, AppBadgeSetState};
@@ -1814,7 +1815,8 @@ mod app_badge_set_input_tests {
 /// [`dispatch_back_if_requested`] のフォーカス除外分岐の回帰チェック。`egui_kittest` の既定レンダラ（`LazyRenderer`）は `.render()`（画像化）
 /// を呼ばない限り wgpu アダプタを要求しないため、`tests/screen_stack_render.rs` と異なり
 /// GPU アダプタ欠如環境でもスキップなしに実行できる。
-#[cfg(test)]
+// `egui_kittest` は Android の dev-dependencies に無い（Cargo.toml）。
+#[cfg(all(test, not(target_os = "android")))]
 mod back_dispatch_focus_tests {
     use egui_kittest::kittest::Queryable;
     use fandhe_core::{Screen, StateStore, WidgetId};
