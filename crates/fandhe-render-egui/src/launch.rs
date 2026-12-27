@@ -163,6 +163,29 @@ fn android_wgpu_backends() -> eframe::wgpu::Backends {
     eframe::wgpu::Backends::VULKAN
 }
 
+/// Android で eframe と `crate::android_start` に渡す GPU の設定。バックエンドは Vulkan に固定する。
+///
+/// 確保の方針は `MemoryUsage` にする。wgpu の既定（`Performance`）は、転送用の一時バッファのために
+/// 128 MiB（GPU のヒープの 1/32 がそれより小さければその大きさ）の塊を起動時に 1 つ取り、使い切らなくても持ち続ける。
+/// egui の画面が使うのは数 MB なので、8 MiB から始めて足りなければ育つ `MemoryUsage` で足りる。
+/// 16 MiB 以上の転送は専用に確保され、終われば返る。
+#[cfg(target_os = "android")]
+fn android_wgpu_setup() -> eframe::egui_wgpu::WgpuSetupCreateNew {
+    let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew {
+        instance_descriptor: eframe::wgpu::InstanceDescriptor {
+            backends: android_wgpu_backends(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let describe = std::sync::Arc::clone(&setup.device_descriptor);
+    setup.device_descriptor = std::sync::Arc::new(move |adapter| eframe::wgpu::DeviceDescriptor {
+        memory_hints: eframe::wgpu::MemoryHints::MemoryUsage,
+        ..describe(adapter)
+    });
+    setup
+}
+
 /// Android（GameActivity）で起動する。`app` は `android_main` が受け取った `AndroidApp`。
 /// バックエンドは Vulkan に固定する。GPU の用意を窓より先に始めるため、eframe を `crate::android_start` で包んで走らせる。
 #[cfg(target_os = "android")]
@@ -174,18 +197,11 @@ pub fn run_android<F>(
 where
     F: FnOnce(&LaunchContext<'_>) -> Box<dyn EguiApp> + 'static,
 {
-    let setup = eframe::egui_wgpu::WgpuSetupCreateNew {
-        instance_descriptor: eframe::wgpu::InstanceDescriptor {
-            backends: android_wgpu_backends(),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
     let native_options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
-    crate::android_start::run(app, title, setup, native_options, build)
+    crate::android_start::run(app, title, android_wgpu_setup(), native_options, build)
 }
 
 /// Web で `canvas` へアタッチして起動する。WebGL2 に固定する（TASK-4.3 / REQ-4 / 条件 4）。
@@ -221,5 +237,24 @@ mod tests {
     #[test]
     fn android_backend_is_vulkan() {
         assert_eq!(android_wgpu_backends(), eframe::wgpu::Backends::VULKAN);
+    }
+
+    /// REQ-5: 使わない大きな塊を GPU のメモリに持ち続けない。ほかの設定は eframe の既定のまま。
+    #[test]
+    fn android_device_favors_memory_usage() {
+        let setup = android_wgpu_setup();
+        let adapters = eframe::wgpu::Instance::new(&setup.instance_descriptor)
+            .enumerate_adapters(android_wgpu_backends());
+        let adapter = adapters.first().expect("Android には Vulkan の GPU がある");
+        let desc = (setup.device_descriptor)(adapter);
+        assert!(matches!(
+            desc.memory_hints,
+            eframe::wgpu::MemoryHints::MemoryUsage
+        ));
+        let default = eframe::egui_wgpu::WgpuSetupCreateNew::default();
+        assert_eq!(
+            desc.required_limits,
+            (default.device_descriptor)(adapter).required_limits
+        );
     }
 }
