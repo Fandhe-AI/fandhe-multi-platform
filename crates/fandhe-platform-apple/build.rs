@@ -12,6 +12,8 @@ mod build;
 fn main() {
     if build::target_is_ios() {
         build::compile_objc("ios/fandhe_ios_scene.m", &["Foundation", "UIKit"]);
+        // OS の日本語フォントの写像。
+        build::compile_objc("ios/fandhe_ios_font.m", &["Foundation", "CoreText"]);
         // URL・背景転送の完了を機能へ配る delegate。
         build::compile_objc("ios/fandhe_ios_app_delegate.m", &["Foundation", "UIKit"]);
     }

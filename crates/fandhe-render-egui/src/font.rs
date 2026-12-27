@@ -6,11 +6,11 @@
 //!
 //! 日本語のフォントの出どころは OS で分ける。
 //!
-//! - Android: OS のフォントを写像して使う（#2171。配るアプリを約 4.5 MB 小さくするため同梱しない）。
-//!   `/system/etc/fonts.xml` の日本語のファミリーから選び、使えるフォントが見つからないときは
-//!   egui の既定フォントのまま続ける（日本語は tofu になる）。
-//!   fonts.xml は OS 自身が API 24 から持つ一覧で、ここに日本語が無い端末は OS の画面でも日本語を出せない
-//! - デスクトップ・iOS: `fandhe-fonts` が同梱する Noto Sans JP Regular を使う（デスクトップは OS に日本語フォントが無い環境がある）
+//! - iOS・Android: OS のフォントを写像して使う（#2171。配るアプリを約 4.5 MB 小さくするため同梱しない）。
+//!   iOS は CoreText が返すヒラギノ角ゴシック W4、Android は `/system/etc/fonts.xml` の日本語のファミリー。
+//!   使えるフォントが見つからないときは egui の既定フォントのまま続ける（日本語は tofu になる）。
+//!   Android の fonts.xml は OS 自身が API 24 から持つ一覧で、ここに日本語が無い端末は OS の画面でも日本語を出せない
+//! - デスクトップ: OS に日本語フォントが無い環境があるため、`fandhe-fonts` が同梱する Noto Sans JP Regular を使う
 //! - Web: 起動後に `fetch` する（`install_cjk_font` の wasm 版の注記）
 //!
 //! 検証用に環境変数 `FANDHE_PROXY_CJK_FONT` で任意のフォントファイルへ上書きできる
@@ -37,24 +37,27 @@ pub fn install_cjk_font(ctx: &egui::Context) {
     set_fonts(ctx, data);
 }
 
-/// デスクトップ・iOS の既定: 同梱フォント。
+/// デスクトップの既定: 同梱フォント。
 ///
 /// `to_vec()` で写さず借りたまま渡す。`from_owned` で渡すと epaint 0.33 は `FontVec` を作るときにもう 1 回写すため、
 /// 約 4.5 MB のフォントがヒープに 2 回載る（#2175）。`from_static` なら epaint は `FontRef` で読み、写さない。
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 fn default_font() -> Option<egui::FontData> {
     Some(egui::FontData::from_static(
         fandhe_fonts::NOTO_SANS_JP_REGULAR,
     ))
 }
 
-/// Android の既定: OS の日本語フォント。無い・読めないときは `None`。
+/// iOS・Android の既定: OS の日本語フォント。無い・読めないときは `None`。
 ///
-/// 写像は外さないため、画面の作り直し（Activity の再生成など）で増えないよう 1 回だけ引く。
-#[cfg(target_os = "android")]
+/// 写像は外さないため、画面の作り直し（Android の Activity 再生成など）で増えないよう 1 回だけ引く。
+#[cfg(any(target_os = "ios", target_os = "android"))]
 fn default_font() -> Option<egui::FontData> {
     static FONT: std::sync::OnceLock<Option<egui::FontData>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
+        #[cfg(target_os = "ios")]
+        let font = fandhe_platform_apple::ios_japanese_font();
+        #[cfg(target_os = "android")]
         let font = std::fs::read_to_string("/system/etc/fonts.xml")
             .ok()
             .and_then(|xml| {
@@ -74,7 +77,7 @@ fn default_font() -> Option<egui::FontData> {
 ///
 /// API 35 からファイルは可変フォントになり、epaint 0.33 は軸を指定できず既定の太さで描く。AOSP の
 /// `NotoSansCJK-Regular.ttc` の既定は 400 で、API 34 までの字の太さと変わらない（API 36.1 のイメージで確認）。
-// ponytail: 属性の並び・空白だけを吸収する読み方。XML のコメントや実体参照は扱わない（要るなら XML パーサーへ）。
+// 注: 属性の並び・空白だけを吸収する読み方。XML のコメント・斜体・読めない候補の次は扱わない（#2216 で足す）。
 #[cfg(any(target_os = "android", test))]
 fn japanese_font_entry(xml: &str) -> Option<(&str, u32)> {
     fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
@@ -97,7 +100,10 @@ fn japanese_font_entry(xml: &str) -> Option<(&str, u32)> {
 
 /// OS のフォントを epaint へ渡す形にする。epaint は読めないフォントで panic するため、
 /// 同じパーサー（`ab_glyph`）で開けて、かつ「あ」の字形（番号 0 は「字が無い」印）と輪郭があるものだけを通す。
-#[cfg(any(target_os = "android", test))]
+///
+/// epaint は行間（line gap）を全部文字の下に付ける。同梱の Noto Sans JP は行間 0（行の高さは文字サイズの約 1.45 倍）だが、
+/// ヒラギノ角ゴシックは 0.5 あり（合わせて 1.5 倍）、そのままでは文字が行の上へ寄るため、行間の半分だけ下げる。
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 fn os_font_data(bytes: &'static [u8], index: u32) -> Option<egui::FontData> {
     use ab_glyph::Font as _;
     let font = ab_glyph::FontRef::try_from_slice_and_index(bytes, index).ok()?;
@@ -106,10 +112,15 @@ fn os_font_data(bytes: &'static [u8], index: u32) -> Option<egui::FontData> {
         return None;
     }
     font.outline(glyph)?;
-    Some(egui::FontData {
+    let gap = font.line_gap_unscaled() / font.units_per_em()?;
+    let data = egui::FontData {
         index,
         ..egui::FontData::from_static(bytes)
-    })
+    };
+    Some(data.tweak(egui::FontTweak {
+        y_offset_factor: gap / 2.0,
+        ..Default::default()
+    }))
 }
 
 /// wasm 版: フォント読み込みは `fandhe` の `src/entry/web.rs` 側で `fetch` により非同期に行うため、
@@ -254,5 +265,38 @@ mod tests {
             panic!("egui の既定フォントは借りたまま")
         };
         assert!(os_font_data(latin, 0).is_none());
+    }
+
+    /// 行間を持つフォント（ヒラギノ角ゴシックの寸法）でも、文字が行の中央に来て、行の高さが同梱フォントとほぼ同じこと。
+    #[test]
+    fn os_font_with_line_gap_is_centered_in_the_row() {
+        // 同梱フォントの hhea（ascender・descender・lineGap）と OS/2 の typo 系をヒラギノの値へ書き換える。
+        let mut bytes = fandhe_fonts::NOTO_SANS_JP_REGULAR.to_vec();
+        let table = |bytes: &[u8], tag: &[u8]| {
+            let at = bytes[12..].chunks(16).position(|r| &r[..4] == tag);
+            let at = 12 + 16 * at.expect("表がある") + 8;
+            u32::from_be_bytes(bytes[at..at + 4].try_into().expect("4 バイト")) as usize
+        };
+        for at in [table(&bytes, b"hhea") + 4, table(&bytes, b"OS/2") + 68] {
+            for (i, v) in [880i16, -120, 500].into_iter().enumerate() {
+                bytes[at + 2 * i..at + 2 * i + 2].copy_from_slice(&v.to_be_bytes());
+            }
+        }
+        let data = os_font_data(bytes.leak(), 0).expect("使えるフォント");
+        let id = egui::FontId::proportional(14.0);
+        let measure = |data| {
+            let ctx = egui::Context::default();
+            set_fonts(&ctx, Some(data));
+            let _ = ctx.run(egui::RawInput::default(), |_| {});
+            let galley =
+                ctx.fonts_mut(|f| f.layout_no_wrap("国".into(), id.clone(), egui::Color32::WHITE));
+            (galley.rect.height(), galley.mesh_bounds.center().y)
+        };
+        let (bundled, _) = measure(egui::FontData::from_static(
+            fandhe_fonts::NOTO_SANS_JP_REGULAR,
+        ));
+        let (height, center) = measure(data);
+        assert!((height - bundled).abs() <= 1.0, "{height} と {bundled}");
+        assert!((center - height / 2.0).abs() < 1.0, "{center} / {height}");
     }
 }
