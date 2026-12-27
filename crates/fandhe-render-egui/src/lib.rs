@@ -19,6 +19,8 @@
 #![forbid(unsafe_code)]
 
 pub mod accessibility;
+#[cfg(any(target_os = "android", test))]
+mod android_start;
 pub mod app;
 pub mod font;
 #[cfg(any(target_os = "ios", test))]
