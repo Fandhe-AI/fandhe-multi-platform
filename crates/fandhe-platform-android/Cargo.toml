@@ -14,6 +14,8 @@ repository = "https://github.com/Fandhe-AI/fandhe-multi-platform"
 # game-activity を自分で宣言するのは、無いと android-activity がビルドできないため。
 android-activity = { workspace = true, features = ["game-activity"] }
 jni = { workspace = true }
+# OS のフォントの写像（`map_system_font`、Issue #2171）。
+memmap2 = { workspace = true }
 
 # `cargo fandhe gen` の入力。共通層も機能宣言を持つ（`fandhe-cap-*` 以外は id と crate 名の一致を求められない）。
 # 機能 crate は Android の依存にこの crate を持つので、アプリの到達判定に必ず入る。

@@ -340,6 +340,9 @@ egui_kittest = "0.33"
 # resolver = "2" の feature 統合で単一インスタンスに解決させる
 # （crates.io の epaint 0.33.0 依存メタデータで確認済み）。
 ab_glyph = "0.2.32"
+# Issue #2171: Android の OS のフォント（約 20〜30 MB）を、ヒープへ読まずに写像する。標準ライブラリに mmap は無い。
+# Cargo.lock に既にある版（winit の Linux 側の依存）と同じで、新規パッケージは増えない。
+memmap2 = "0.9.11"
 # TASK-9.1-S2（REQ-9 / M3、Issue #215）: `fandhe-render-egui::accessibility` が
 # `AccessibilityRole → accesskit::Role` 変換・AX ノード構築に使うコア型一式。
 # egui 0.33 系が推移的に使う accesskit は 0.21.1（Cargo.lock 解決済み）であり、

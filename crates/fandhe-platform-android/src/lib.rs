@@ -9,6 +9,7 @@
 //! - `with_activity`: JavaVM への attach と Activity 取得の定型（`unsafe` はここに閉じる）
 //! - `with_activity_class`: 上に加え、機能の Java クラスを解決して static メソッドを呼ぶ定型
 //!
+//! - `map_system_font`: `/system/fonts` のフォントの写像
 //! - `window_insets_px`: `HostInsets`（Java）が decorView の insets リスナーから送る物理 px の読み出し
 //!
 //! Java 側の共有クラス（`RequestTracker`・`FeatureLifecycleProvider`・`HostInsets`・`HostInput`、`android/java`）も本 crate が持つ。
@@ -140,6 +141,23 @@ pub fn read_bounded_string(
         return None;
     }
     value.try_to_string(env).ok()
+}
+
+/// `/system/fonts` のフォントを読み取り専用で写像する。無い・写像できないときは `None`。
+///
+/// 日本語のフォントは 20〜30 MB あるため、ヒープへ読まず、触ったページだけを載せる（Issue #2171）。
+/// 写像はプロセスの終わりまで残すので、呼び出し側が結果を使い回す。`file_name` はファイル名だけを受け、
+/// `/` を含むものは拒否する（下の SAFETY の前提を `/system/fonts` に閉じるため）。
+#[allow(unsafe_code)]
+pub fn map_system_font(file_name: &str) -> Option<&'static [u8]> {
+    if file_name.contains('/') {
+        return None;
+    }
+    let file = std::fs::File::open(std::path::Path::new("/system/fonts").join(file_name)).ok()?;
+    // SAFETY: 写像中にファイルが書き換わらないことが条件。`/system` は起動中ずっと読み取り専用で、
+    // OS の更新は再起動で切り替わり、フォントだけの更新は `/data/fonts` に入る。
+    let map = unsafe { memmap2::Mmap::map(&file) }.ok()?;
+    Some(Box::leak(Box::new(map)))
 }
 
 /// `HostInsets`（Java）が JNI 経由で書き込む window insets（物理 px、systemBars | displayCutout）。

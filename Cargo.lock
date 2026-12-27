@@ -3718,6 +3718,7 @@ version = "0.3.0"
 dependencies = [
  "android-activity",
  "jni 0.22.4",
+ "memmap2",
 ]
 
 [[package]]
@@ -3757,6 +3758,7 @@ dependencies = [
 name = "fandhe-render-egui"
 version = "0.3.0"
 dependencies = [
+ "ab_glyph",
  "accesskit",
  "accesskit_winit",
  "eframe",
@@ -3764,6 +3766,7 @@ dependencies = [
  "egui_kittest",
  "fandhe-core",
  "fandhe-fonts",
+ "fandhe-platform-android",
  "fandhe-platform-apple",
  "fandhe-runtime",
  "image",
