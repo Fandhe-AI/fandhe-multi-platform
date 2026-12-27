@@ -90,10 +90,12 @@ mod ios_font {
 
 /// OS の日本語フォント（ヒラギノ角ゴシック W4）のバイト列と ttc の番号を返す。使えなければ `None`。
 ///
-/// ファイル（約 40 MB）はヒープへ読まずに写像し、プロセスの終わりまで残す。呼び出し側が結果を使い回す（Issue #2171）。
+/// ファイル（約 40 MB）はヒープへ読まずに写像し、プロセスの終わりまで残す（Issue #2171）。写像するのは最初の
+/// 1 回だけで、2 回目からは同じ写像を返す。使えなかった結果も持ち続け、引き直さない（Issue #2220）。
 #[cfg(target_os = "ios")]
 pub fn ios_japanese_font() -> Option<(&'static [u8], u32)> {
-    ios_font::japanese_font()
+    static FONT: std::sync::OnceLock<Option<(&'static [u8], u32)>> = std::sync::OnceLock::new();
+    *FONT.get_or_init(ios_font::japanese_font)
 }
 
 #[cfg(feature = "build")]
@@ -184,6 +186,15 @@ pub fn macos_app_group_dir(group: &str) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 何回呼んでも同じ写像を返すこと（#2220）。iOS のシミュレーターで回す。
+    #[cfg(target_os = "ios")]
+    #[test]
+    fn ios_japanese_font_is_mapped_once() {
+        let (first, _) = ios_japanese_font().expect("OS の日本語フォント");
+        let (second, _) = ios_japanese_font().expect("OS の日本語フォント");
+        assert!(std::ptr::eq(first, second), "呼ぶたびに写像している");
+    }
 
     #[test]
     fn app_group_id_validates_team_prefix_and_group() {
