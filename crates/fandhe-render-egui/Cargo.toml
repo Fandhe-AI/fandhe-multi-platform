@@ -99,6 +99,12 @@ ab_glyph = { workspace = true }
 # テストビルド時にだけ eframe の "accesskit" を明示する。
 eframe = { workspace = true, default-features = false, features = ["accesskit"] }
 
+# `src/font.rs` の単体テストと `tests/icon_render.rs` が同梱フォントを試験の入力に使う。iOS・Android は
+# 通常の依存から外しているため（Issue #2171）、試験用にだけ足す（配るアプリには入らない）。
+# wasm32 は試験の対象外のため、条件は iOS・Android を外す前の通常の依存と揃える。
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+fandhe-fonts = { workspace = true }
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
