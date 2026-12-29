@@ -267,8 +267,8 @@
       "sourceType": "github"
     },
     "implement-issue-tree": {
-      "commit": "2a6d98c6e725ece09dd10b5d71eda9071ec29157",
-      "computedHash": "d061189223a748a17504d52c0d33eb03fd1e1c126c249cd994829ce3c7c85956",
+      "commit": "9c3cb2fc3d4264f1d3e16763ce9a5e72c6922f36",
+      "computedHash": "2189959b70d0147f127795b90dea2c0b5eefcf2fb23e74235cf67a678656f102",
       "skillPath": "skills/implement-issue-tree/SKILL.md",
       "source": "Fandhe-AI/agent-cli-skills",
       "sourceType": "github"
