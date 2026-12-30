@@ -17,7 +17,7 @@
 static atomic_bool g_answered = false;
 
 // 通知の許可の読み取りを待つ上限。超えたら失敗にする（古い値・推測で成功にしない）。
-// ponytail: 固定の上限。OS の応答が遅い端末で失敗が続くなら、上限を見直す。
+// 注: 固定の上限。OS の応答が遅い端末で失敗が続くなら、上限を見直す。
 static const int64_t kNotifyWaitNanos = 200 * NSEC_PER_MSEC;
 
 // 未決定のとき: 応答前なら -5、応答後も未決定なら -1（待ち続けて画面を止めない）。
